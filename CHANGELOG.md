@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**827 versions**, de `2026-09-28b` à `V1.2.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**828 versions**, de `2026-09-28b` à `V1.3.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9487,3 +9487,11 @@ Fred, 28/11 : « FAO : Tournage -> que sais-tu faire sur la partie tournage? » 
 **À valider sur la machine** : `G86`, axe C et outils tournants, jamais essayés.
 
 CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.0 - Le tournage dans la FAO
+
+Fred, 29/11 : « livre V1.3.0 » (V1.3.0 = le tournage de V1.2.7, première version publiée qui le contient)
+
+**README** : annonce de V1.3.0 (posage Tour, opérations de tournage, axe C, programmes Fagor 8065 et Siemens 840D, onglets Fraisage / Tournage).
+
+**Test** : `npm run ci` vert. Aucun changement dans le code de l'application. CACHE_VER et FORMES_VER inchangés.
