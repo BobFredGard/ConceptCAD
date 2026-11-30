@@ -166,6 +166,72 @@ function occSecteurSonde(inAt){
     if(runs===0||(!court&&runs===2))return{N,S,it:16};
   }
 }
+// V1.3.9 (Fred, 30/11, MERLIN-39-001 : « J'attends un congé tangent aux 2 faces de l'arête ») : section d'un
+// congé quand une face de l'arête est un CYLINDRE d'axe parallèle à l'arête (arête de 2 mm entre une face
+// plane et un arrondi R4,2 qui s'y coupent à 66°, refusée par le noyau). Dans le plan de section, c'est
+// un cercle de rayon r tangent à une droite et à un cercle (ou à deux cercles) : centre C, points de
+// tangence T1 (côté d1), T2 (côté d2). → {C,T1,T2,cy1,cy2} ; null : pas de cylindre de ce genre (calcul
+// plan) ; false : pas de solution (rayon trop grand pour ce cylindre).
+function occCongeSection(shape,A,B,M,t,d1,d2,b,r){
+  const sub=(p,q)=>[p[0]-q[0],p[1]-q[1],p[2]-q[2]],add=(p,q)=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]],mul=(p,k)=>[p[0]*k,p[1]*k,p[2]*k];
+  const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],len=p=>Math.hypot(p[0],p[1],p[2]),nrm=p=>{const l=len(p)||1;return mul(p,1/l);};
+  const cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
+  const axe=(q,cy)=>add(cy.p,mul(cy.a,dot(sub(q,cy.p),cy.a))); // pied sur l'axe
+  const cyls=[];
+  occSubShapes(shape,'TopAbs_FACE').forEach(f=>{
+    const sd=occSurfDesc(f);try{f.delete();}catch(e){}
+    if(sd.k!=='cy'||Math.abs(Math.abs(dot(sd.a,t))-1)>1e-7)return;
+    const rA=len(sub(A,axe(A,sd))),rB=len(sub(B,axe(B,sd)));
+    if(Math.abs(rA-sd.r)>1e-5||Math.abs(rB-sd.r)>1e-5)return;
+    const Cc=axe(M,sd);
+    if(!cyls.some(c=>len(sub(c.Cc,Cc))<1e-6&&Math.abs(c.Rc-sd.r)<1e-6))cyls.push({Cc,Rc:sd.r});
+  });
+  if(!cyls.length)return null;
+  // à quel côté (d1 ou d2) appartient chaque cylindre : sa tangente en M
+  const cote=[null,null];
+  cyls.forEach(cy=>{
+    const tg=cross(t,nrm(sub(M,cy.Cc))),a1=Math.abs(dot(tg,d1)),a2=Math.abs(dot(tg,d2));
+    const k=a1>=a2?0:1;if((k?a2:a1)>0.999&&!cote[k])cote[k]=cy;
+  });
+  if(!cote[0]&&!cote[1])return null;
+  const eps=Math.min(1e-3,r*0.01);
+  // contrainte de chaque côté : plan (droite) ou cylindre (cercle décalé de r côté matière)
+  const lieu=(k,d)=>{
+    const cy=cote[k];
+    if(!cy){let n=sub(b,mul(d,dot(b,d)));if(len(n)<1e-9)return null;return {pl:true,d,n:nrm(n)};}
+    const dehors=len(sub(add(M,mul(b,eps)),cy.Cc))>cy.Rc; // matière hors du cercle (creux) ou dedans (bosse)
+    const Rk=dehors?cy.Rc+r:cy.Rc-r;
+    return Rk>1e-9?{pl:false,cy,Rk}:null;
+  };
+  const L1=lieu(0,d1),L2=lieu(1,d2);
+  if(!L1||!L2)return false;
+  const ref=add(M,mul(b,r)); // près du coin, côté matière
+  let C=null;
+  if(L1.pl||L2.pl){
+    const P=L1.pl?L1:L2,Q=L1.pl?L2:L1;
+    // C = M + d·s + n·r, |C − Cc| = Rk : s² + 2(Q0·d)s + |Q0|² − Rk² = 0
+    const Q0=sub(add(M,mul(P.n,r)),Q.cy.Cc),bq=dot(Q0,P.d),cq=dot(Q0,Q0)-Q.Rk*Q.Rk,D=bq*bq-cq;
+    if(D<0)return false;
+    const ss=[-bq-Math.sqrt(D),-bq+Math.sqrt(D)].filter(s=>s>1e-9).sort((u,v)=>u-v);
+    if(!ss.length)return false;
+    C=add(add(M,mul(P.d,ss[0])),mul(P.n,r));
+  }else{
+    // deux cercles décalés : intersection dans le plan de section, la plus proche du coin
+    const c1=L1.cy.Cc,c2=sub(L2.cy.Cc,t.map((v,i)=>v*dot(sub(L2.cy.Cc,c1),t)));
+    const dd=sub(c2,c1),dl=len(dd);if(dl<1e-9)return false;
+    const a=(L1.Rk*L1.Rk-L2.Rk*L2.Rk+dl*dl)/(2*dl),h2=L1.Rk*L1.Rk-a*a;if(h2<0)return false;
+    const e=nrm(dd),f=cross(t,e),m=add(c1,mul(e,a)),h=Math.sqrt(h2);
+    const S=[add(m,mul(f,h)),sub(m,mul(f,h))].sort((u,v)=>len(sub(u,ref))-len(sub(v,ref)));
+    C=S[0];
+  }
+  if(dot(sub(C,M),b)<=0||len(sub(C,M))>20*r+10)return false; // centre du mauvais côté : pas un congé de ce coin
+  const tan=(L,d)=>L.pl?sub(C,mul(L.n,r)):add(L.cy.Cc,mul(nrm(sub(C,L.cy.Cc)),L.cy.Rc));
+  const T1=tan(L1,d1),T2=tan(L2,d2);
+  // tangence réelle : chaque point de tangence à r du centre, et du côté de sa face (devant le coin)
+  if([T1,T2].some(T=>Math.abs(len(sub(T,C))-r)>1e-6))return false;
+  if(dot(sub(T1,M),d1)<-1e-9||dot(sub(T2,M),d2)<-1e-9)return false;
+  return {C,T1,T2,cy1:L1.pl?null:L1.cy,cy2:L2.pl?null:L2.cy};
+}
 function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
   // cham/firstN (V0.11.19) : chanfrein asymétrique — options xChamOpts et normale sortante de
   // la PREMIÈRE face (celle qui porte D1) ; sans normale utilisable, l'outil renonce (null →
@@ -224,6 +290,26 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
     al=Math.acos(Math.max(-1,Math.min(1,dot(d1,d2))));
     if(!(al>0.05&&al<Math.PI-0.02))return null;
     const b=nrm(add(d1,d2));
+    // V1.3.9 : face CYLINDRIQUE parallèle à l'arête (Fred, MERLIN-39-001 : « J'attends un congé tangent aux 2 faces
+    // de l'arête ») — congé tangent au cylindre lui-même, pas à son plan tangent sur l'arête (qui laissait un
+    // retour pointu). null : aucune face courbe de ce genre (calcul plan ci-dessous) ; false : pas de solution.
+    let fc=null;
+    if(!chamfer){fc=occCongeSection(shape,A,B,M,t,d1,d2,b,r);if(fc===false)return null;}
+    // V1.3.9 : congé « strict » (repli d'une arête refusée par le noyau) : il doit tenir EN ENTIER sur ses deux
+    // faces — un peu au-delà de chaque point de tangence, la face continue (sinon : paroi trop mince, rayon trop grand)
+    if(info&&info.strict&&!chamfer){
+      const ON=occt.TopAbs_State.TopAbs_ON;
+      const surFace=q=>{const G=new occt.gp_Pnt_3(q[0],q[1],q[2]);cl.Perform(G,1e-4);const e=cl.State();try{G.delete();}catch(x){}return e===ON;};
+      const e2=Math.max(0.01,r*0.04);
+      const au=(T,d,cy)=>{
+        if(!cy)return add(T,mul(d,e2));
+        const u=nrm(sub(T,cy.Cc));let tg=cross(t,u);if(dot(tg,sub(T,M))<0)tg=mul(tg,-1);
+        return add(cy.Cc,mul(nrm(add(sub(T,cy.Cc),mul(tg,e2))),cy.Rc));
+      };
+      const s0=r/Math.tan(al/2);
+      const Ta=fc?fc.T1:add(M,mul(d1,s0)),Tb=fc?fc.T2:add(M,mul(d2,s0));
+      if(!surFace(au(Ta,d1,fc&&fc.cy1))||!surFace(au(Tb,d2,fc&&fc.cy2)))return null;
+    }
     let s=chamfer?r:r/Math.tan(al/2),s1=s,s2=s;
     if(chamfer&&cham){
       // D1 sur la première face, D2 sur l'autre. Les directions d1/d2 sont DANS les faces :
@@ -235,7 +321,8 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
       if(!(D2>0))return null;
       s1=inFirst1?r:D2;s2=inFirst1?D2:r;s=Math.max(s1,s2);
     }
-    const T1=add(M,mul(d1,s1)),T2=add(M,mul(d2,s2));
+    if(fc)s=Math.max(len(sub(fc.T1,M)),len(sub(fc.T2,M)));
+    const T1=fc?fc.T1:add(M,mul(d1,s1)),T2=fc?fc.T2:add(M,mul(d2,s2));
     // Le congé doit tenir sur ses deux faces : point de tangence hors du solide = rayon trop grand.
     // L'outil coupait quand même et rendait un bord tronqué, annoncé réussi (R60 sur un bloc de 20).
     const OUT=occt.TopAbs_State.TopAbs_OUT;
@@ -271,7 +358,12 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
     if(info)info.borne=oA<o||oB<o;
     const at0=p=>sub(p,mul(t,L/2+oA));
     const P=p=>{const q=new occt.gp_Pnt_3(p[0],p[1],p[2]);bin.push(q);return q;};
-    const poly=new occt.BRepBuilderAPI_MakePolygon_3(P(at0(Eo)),P(at0(T1)),P(at0(T2)),true);bin.push(poly);
+    // face courbe (V1.3.9) : secteur vu du centre du congé, entre ses deux rayons de tangence (le coin et le
+    // morceau de face courbe y tiennent), poussé au-delà du coin ; le cercle du congé est retiré ensuite
+    let X1=null,X2=null;
+    if(fc){const D=len(sub(M,fc.C))*1.5+r;X1=add(T1,mul(nrm(sub(T1,fc.C)),D));X2=add(T2,mul(nrm(sub(T2,fc.C)),D));}
+    const poly=fc?new occt.BRepBuilderAPI_MakePolygon_3(P(at0(fc.C)),P(at0(X1)),P(at0(X2)),true)
+      :new occt.BRepBuilderAPI_MakePolygon_3(P(at0(Eo)),P(at0(T1)),P(at0(T2)),true);bin.push(poly);
     if(!poly.IsDone())return null;
     const fm=new occt.BRepBuilderAPI_MakeFace_15(poly.Wire(),true);bin.push(fm);if(!fm.IsDone())return null;
     const lgOutil=L+oA+oB;
@@ -279,7 +371,7 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
     const pr=new occt.BRepPrimAPI_MakePrism_1(fm.Face(),vec,false,true);bin.push(pr);pr.Build();if(!pr.IsDone())return null;
     let tool=pr.Shape();
     if(!chamfer){
-      const h=r/Math.sin(al/2),C=add(M,mul(b,h)),C0=sub(C,mul(t,half+1));
+      const h=r/Math.sin(al/2),C=fc?fc.C:add(M,mul(b,h)),C0=sub(C,mul(t,half+1));
       const dd=new occt.gp_Dir_4(t[0],t[1],t[2]);bin.push(dd);
       const ax=new occt.gp_Ax2_3(P(C0),dd);bin.push(ax);
       const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax,r,2*half+2);bin.push(cy);
@@ -817,6 +909,23 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
         if(i>=0&&xTangentChainOf(edges,i).length===1){
           const m=occSingleEdgeConcavePiece(cur,edV.pts,j.r,chamfer,null,null,null);
           if(m){try{one=occSouderMorceaux(cur,[m]);}finally{try{m.delete();}catch(e){}}}
+          // V1.3.9 (Fred, 30/11, MERLIN-39-001 : « J'attends un congé tangent aux 2 faces de l'arête ») : arête droite
+          // d'un coin SAILLANT, seule dans sa chaîne, refusée par le noyau à tout rayon (2 mm entre une face plane
+          // et un arrondi R4,2 qui s'y coupent à 66°) : congé construit, tangent aux deux faces (occCongeSection),
+          // en mode strict — il doit tenir en entier sur ses deux faces, sinon l'arête reste refusée.
+          if(!one&&!chamfer){
+            let cl=null,tool=null;
+            try{
+              cl=occClassifier(cur);
+              tool=occSingleEdgeTool(cur,edV.pts,j.r,false,null,null,{cl,strict:true});
+              if(tool){
+                const nx=occCut(cur,tool);
+                if(nx){const avant=new Set(occFaceKeys(cur));
+                  if(occFaceKeys(nx).some(c=>c==='?'||!avant.has(c))&&occCoqueValide(nx))one=nx;else{try{nx.delete();}catch(e){}}}
+              }
+            }catch(e){one=null;}
+            finally{try{tool&&tool.delete();}catch(e){}try{cl&&cl.delete();}catch(e){}}
+          }
         }
       }catch(e){one=null;}
     }

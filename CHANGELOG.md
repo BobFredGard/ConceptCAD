@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**836 versions**, de `2026-09-28b` à `V1.3.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**837 versions**, de `2026-09-28b` à `V1.3.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9600,3 +9600,13 @@ CACHE_VER et FORMES_VER inchangés.
 **Test** : `test_assemblage_ordre` (24) ; vérifié dans Chromium.
 
 CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.9 - Congé tangent à une face arrondie, sur une arête refusée par le noyau
+
+**Cause** (Fred, 30/11, MERLIN-39-001 : « j'ai des congés qui ne passent pas ») : arête 107, 2 mm de haut, entre une face plane et un arrondi R4,2 (creux) qui s'y coupent à 66°. Le noyau refuse le congé à tout rayon, case « tangentes » cochée (« aucun rayon testé ne passe ») ; décochée, l'outil « tout droit » le posait tangent au PLAN tangent de l'arrondi — « Ce qui ne va pas, c'est le retour pointu » ; « J'attends un congé tangent aux 2 faces de l'arête ».
+
+**Correctif** (`20-20-aretes-et-maillage`) : `occCongeSection` — face cylindrique d'axe parallèle à l'arête : en section, cercle de rayon r tangent à la droite et au cercle (ou aux deux cercles), centre à R ± r de l'axe ; `occSingleEdgeTool` s'en sert (outil = secteur vu du centre du congé moins son cylindre), aussi case décochée ; `occFilletRun` : arête droite d'un coin saillant, seule dans sa chaîne, refusée par le noyau → congé construit en mode strict (il doit tenir en entier sur ses deux faces : le refus R6 sur une paroi de 6 mm est gardé) ; manuel Fonctions 3D.
+
+**Test** : `test_conge_face_courbe` (11 : bloc moins un trou au même coin — tangence au plan et au trou, bords lisses, matière ôtée = coin exact à R0,5 et R1) ; `test_conge_debord` vert ; vérifié dans Chromium sur MERLIN-39-001 (R0,5 : bords lisses, 0,2117 mm³ ôtés ; Fred : « nickel »).
+
+FORMES_VER changé (le rejeu d’un congé change : pièces gardées recalculées une fois) ; CACHE_VER inchangé.

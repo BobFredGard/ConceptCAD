@@ -211,6 +211,7 @@ const SUITES = [
   "test_parametre_mesure",
   "test_rejeu_repris",
   "test_conge_debord",
+  "test_conge_face_courbe",
   "test_clavette",
   "test_fao_taraudage",
   "test_fao_percage_selection",
