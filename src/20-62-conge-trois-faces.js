@@ -60,19 +60,52 @@ function t3fCotes(ct){
   });
   return out;
 }
-// Les deux côtés qui portent les flancs : 2 côtés → eux ; 4 et plus → la paire non voisine la plus longue.
-function t3fFlancs(cotes){
+// Les deux côtés qui portent les flancs : 2 côtés → eux ; 4 et plus → paires de côtés non voisins.
+// V1.3.12 (Fred, 30/11 : « on a souvent 2 possibilités » ; « Il faut aussi proposer la plus logique ! ») : toutes
+// les paires sont des solutions (bouton ⇄, numéro ref.alt), la plus logique d'abord = celle d'une nervure :
+// deux côtés VIFS (arête saillante : « celle-ci n'était pas logique » — le bout d'une plaque posée sur une
+// semelle arrondi jusque sur la semelle, coin rentrant pris pour un flanc), qui se font face (parallèles, sens
+// opposés), longs par rapport à l'écart qui les sépare. c.vif : posé par t3fCotesVifs (absent = vif).
+function t3fPaires(cotes){
   const k=cotes.length;
-  if(k===2)return[cotes[0],cotes[1]];
-  if(k<4)return null;
-  let best=null;
+  if(k===2)return[[cotes[0],cotes[1]]];
+  if(k<4)return[];
+  const dir=c=>t3fNrm(t3fSub(c.pts[c.pts.length-1],c.pts[0]));
+  const mil=c=>t3fPolyAt(c.pts,c.len/2).p;
+  const L=[];
   for(let i=0;i<k;i++)for(let j=i+2;j<k;j++){
     if(i===0&&j===k-1)continue;
-    const sc=Math.min(cotes[i].len,cotes[j].len)*2+cotes[i].len+cotes[j].len;
-    if(!best||sc>best.sc)best={i,j,sc};
+    const A=cotes[i],B=cotes[j];
+    const face=-t3fDot(dir(A),dir(B));                 // 1 = côtés qui se font face
+    const w=t3fLen(t3fSub(mil(A),mil(B)))||1e-9;      // écart entre les deux côtés
+    const el=Math.min(A.len,B.len)/w;                 // allongement : nervure longue et mince
+    const vifs=(A.vif!==false)+(B.vif!==false);
+    L.push({i,j,sc:vifs*1e7+(face>0.9?1e6:0)+face*10+el});
   }
-  return best?[cotes[best.i],cotes[best.j]]:null;
+  L.sort((a,b)=>(b.sc-a.sc)||(a.i-b.i)||(a.j-b.j));
+  return L.map(p=>[cotes[p.i],cotes[p.j]]);
 }
+// Côté vif (arête saillante) ou coin rentrant : juste au-delà du côté, un peu sous la face du milieu, on est
+// hors de la matière si l'arête est vive, dedans si c'est un coin rentrant (la face voisine remonte).
+function t3fCotesVifs(cotes,ct,cl){
+  const IN=occt.TopAbs_State.TopAbs_IN;
+  const dedans=p=>{const q=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{cl.Perform(q,1e-7);return cl.State()===IN;}finally{occFree(q);}};
+  const pts=ct.map(e=>e.pts[0]);
+  const G=pts.reduce((a,p)=>t3fAdd(a,p,1/pts.length),[0,0,0]);
+  cotes.forEach(c=>{
+    const m=t3fPolyAt(c.pts,c.len/2),P=m.p,t=m.t;
+    const v=t3fSub(G,P),vp=t3fSub(v,t3fAdd([0,0,0],t,t3fDot(v,t)));
+    if(t3fLen(vp)<1e-9)return;
+    const d=t3fNrm(vp),n=t3fNrm(t3fCross(t,d));
+    const eps=Math.max(1e-3,Math.min(0.05,0.02*t3fLen(vp)));
+    const Pm=t3fAdd(P,d,eps);
+    let nIn=null;
+    if(dedans(t3fAdd(Pm,n,-eps)))nIn=n.map(x=>-x);else if(dedans(t3fAdd(Pm,n,eps)))nIn=n;
+    if(!nIn)return;
+    c.vif=!dedans(t3fAdd(t3fAdd(P,d,-eps),nIn,eps*0.5));
+  });
+}
+function t3fFlancs(cotes){return t3fPaires(cotes)[0]||null;}
 // Point d'une polyligne à l'abscisse s, avec sa tangente
 function t3fPolyAt(P,s){
   let acc=0;
@@ -169,14 +202,24 @@ function t3fCut(a,b,fz){
     return s;
   }finally{occFree(c);occFree(la);occFree(lt);}
 }
-// → {shape, r:[min,max], n} ou {err:'raison'} ; `mid` = face du milieu (handle, non libéré ici)
-function occCongeTroisFaces(shape,mid){
+// → {shape, r:[min,max], n, alt, nAlt} ou {err:'raison', alt, nAlt} ; `mid` = face du milieu (handle, non libéré
+// ici) ; `alt` = numéro de la paire de flancs (0 = choix automatique ; hors limites → 0) ; nAlt = paires possibles.
+function occCongeTroisFaces(shape,mid,alt){
+  const info={alt:0,nAlt:0};
+  const r=t3fCongeCalc(shape,mid,alt|0,info);
+  if(r){r.alt=info.alt;r.nAlt=info.nAlt;}
+  return r;
+}
+function t3fCongeCalc(shape,mid,alt,info){
   const bin=[];
   try{
     const ct=t3fContour(shape,mid,bin);
     if(!ct)return{err:'face percée ou bord sans face voisine'};
     const cotes=t3fCotes(ct);
-    const fl=t3fFlancs(cotes);
+    {const c0=occClassifier(shape);try{t3fCotesVifs(cotes,ct,c0);}finally{try{c0.delete();}catch(e){}}}
+    const P=t3fPaires(cotes);
+    info.nAlt=P.length;info.alt=alt>0&&alt<P.length?alt:0;
+    const fl=P[info.alt];
     if(!fl)return{err:'deux côtés opposés introuvables sur la face ('+cotes.length+' côté'+(cotes.length>1?'s':'')+')'};
     const [A,B]=fl;
     const PA=A.pts,PB=B.pts.slice().reverse();
@@ -292,7 +335,7 @@ function occApply3F(base,f){
     found.push(face?1:null);
     const nm='face '+(i+1);
     if(!face){warns.push(nm+' introuvable près de ('+(ref.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')');return;}
-    let r=null;try{r=occCongeTroisFaces(cur,face);}finally{occFree(face);}
+    let r=null;try{r=occCongeTroisFaces(cur,face,ref.alt|0);}finally{occFree(face);}
     if(!r||r.err){warns.push(nm+' : '+((r&&r.err)||'congé impossible'));return;}
     if(cur!==base)occFree(cur);
     cur=r.shape;rs.push(r.r);

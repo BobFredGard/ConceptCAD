@@ -52,14 +52,25 @@ function x3Panel(p,ed){
   if(!fx.f3.length)lst.innerHTML='<span class="note">Aucune face choisie.</span>';
   fx.f3.forEach((r,i)=>{
     const rr=fx._r3&&fx._r3[i];
-    const row=mfPickRow(null,'Face '+(i+1),rr?x3RayonTexte(rr):'',{title:'Face du milieu · ('+(r.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')'});
+    const sol=r._nAlt>1?'sol. '+((r.alt|0)+1)+'/'+r._nAlt+((r.alt|0)?'':' ★'):'';
+    const row=mfPickRow(null,'Face '+(i+1),[rr?x3RayonTexte(rr):'',sol].filter(Boolean).join(' · '),{title:'Face du milieu · ('+(r.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')'});
     const ic=document.createElement('span');ic.className='mf-pick-i';ic.textContent='⤢';row.insertBefore(ic,row.firstChild);
+    // V1.3.12 : ⇄ = autre paire de faces voisines (Fred, 30/11 : « on a souvent 2 possibilités »)
+    const av=document.createElement('span');av.className='mf-pick-x x3-autre';av.textContent='⇄';
+    av.title='Autre solution : prendre l’autre paire de faces voisines (l’aperçu suit)';
+    av.onclick=e=>{e.stopPropagation();x3Autre(i);};
+    row.appendChild(av);
     const xv=document.createElement('span');xv.className='mf-pick-x';xv.textContent='✕';xv.title='Retirer';
     xv.onclick=e=>{e.stopPropagation();fx.f3.splice(i,1);if(fx._r3)fx._r3.splice(i,1);fx._prevSig=null;xPreviewUpdate();renderExactPanel();};
     row.appendChild(xv);lst.appendChild(row);
   });
   p.appendChild(lst);
   const row=document.createElement('div');row.className='pnl-btns';row.style.marginTop='8px';
+  if(fx.f3.length){
+    const au=document.createElement('button');au.id='x3Autre';au.textContent='⇄ Autre solution';
+    au.title='Prendre l’autre paire de faces voisines pour la dernière face choisie (⇄ sur une ligne pour une autre face)';
+    au.onclick=()=>x3Autre(fx.f3.length-1);row.appendChild(au);
+  }
   const ok=document.createElement('button');ok.className='primary';ok.textContent=ed?'✔ Enregistrer':'✔ Appliquer';
   ok.onclick=applyExactFillet;row.appendChild(ok);
   const q=document.createElement('button');q.textContent=ed?'✖ Annuler':'Quitter';q.onclick=()=>exitFilletMode();
@@ -82,30 +93,69 @@ function x3Toggle(e){
       faceEl.textContent='Congé 3 faces : face retirée — '+fx.f3.length+' face(s).';
       return;
     }
-    res=occCongeTroisFaces(hit.bd.shape||occLive.shape,hit.face);
+    // première solution qui marche (le choix automatique d'abord, puis les autres paires de flancs)
+    const sh=hit.bd.shape||occLive.shape;
+    res=occCongeTroisFaces(sh,hit.face,0);
+    for(let a=1;res&&res.err&&a<(res.nAlt||0);a++){const r2=occCongeTroisFaces(sh,hit.face,a);if(r2&&!r2.err){res=r2;break;}}
   }finally{occFree(hit.face);}
   if(!res||res.err){faceEl.textContent='Congé 3 faces : impossible sur cette face — '+((res&&res.err)||'calcul impossible')+'.';return;}
   occFree(res.shape);
-  ref._bid=hit.bd.id;
+  ref._bid=hit.bd.id;ref._nAlt=res.nAlt||1;if(res.alt)ref.alt=res.alt;
   try{const a=xAnchorFor(ref.pos);if(a)ref.anchor=a;}catch(err){}
   fx.f3.push(ref);
   fx._r3=(fx._r3||[]).slice(0,fx.f3.length-1);fx._r3.push(res.r);
   fx._prevSig=null;
   xPreviewUpdate();renderExactPanel();
-  faceEl.textContent='Congé 3 faces : face '+fx.f3.length+' — arrondi '+x3RayonTexte(res.r)+' d’un flanc à l’autre. « Appliquer » valide.';
+  faceEl.textContent='Congé 3 faces : face '+fx.f3.length+' — arrondi '+x3RayonTexte(res.r)+' d’un flanc à l’autre'+
+    (res.nAlt>1?' (solution '+(res.alt+1)+'/'+res.nAlt+(res.alt?'':' ★ la plus logique')+' — « ⇄ Autre solution » pour une autre paire de faces voisines)':'')+'. « Appliquer » valide.';
 }
-function x3PreviewUpdate(){
-  const fx=filModeX;if(!fx)return;
-  const F=fx.f3||[];
-  if(!F.length||!occLive||!occLive.shape){xPrevRemove();fx._prevSig=null;return;}
-  const sig='3f|'+JSON.stringify(F.map(r=>[r.pos,r.dim]));
-  if(fx._prevSig===sig)return;
+// Pièce sur laquelle on calcule : le corps de la face choisie (plusieurs corps) ou la pièce
+function x3Base(){
+  const fx=filModeX,F=fx.f3||[];
   const ed=fx.editing?doc.features.find(x=>x.id===fx.editing):null;
   const bid=(F.find(r=>r._bid)||{})._bid||(ed&&ed.body);
   const L=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost&&!b.preview&&b.shape);
   const bd=L.find(b=>b.id===bid);
   const tb=(bd&&L.length>1)?{b:bd}:null;
-  const base=tb?bd.shape:occLive.shape;
+  return{base:tb?bd.shape:(occLive&&occLive.shape),tb};
+}
+// V1.3.12 : « ⇄ Autre solution » — paire suivante de faces voisines pour la face i ; les paires qui ne donnent
+// pas de congé sont sautées ; on revient à la première après la dernière.
+function x3Autre(i){
+  const fx=filModeX;if(!fx||!fx.f3||!fx.f3[i])return;
+  const ref=fx.f3[i];
+  const {base}=x3Base();
+  if(!base){faceEl.textContent='Congé 3 faces : pièce pas prête.';return;}
+  let face=null;try{face=occFindFaceAny(base,ref);}catch(e){face=null;}
+  if(!face){faceEl.textContent='Congé 3 faces : face '+(i+1)+' introuvable.';return;}
+  let ok=null,n=ref._nAlt||0;const cur=ref.alt|0;
+  try{
+    if(!n){const r0=occCongeTroisFaces(base,face,cur);n=(r0&&r0.nAlt)||1;if(r0&&r0.shape)occFree(r0.shape);}
+    ref._nAlt=n;
+    for(let k=1;k<n&&!ok;k++){
+      const a=(cur+k)%n;
+      const r=occCongeTroisFaces(base,face,a);
+      if(r&&!r.err){occFree(r.shape);ok={a,r:r.r};}
+    }
+  }finally{occFree(face);}
+  if(!ok){
+    renderExactPanel();
+    faceEl.textContent='Congé 3 faces : face '+(i+1)+' — '+(n>1?'les autres paires de faces voisines ne donnent pas de congé':'une seule solution (la face n’a que deux côtés opposés)')+'.';
+    return;
+  }
+  if(ok.a)ref.alt=ok.a;else delete ref.alt;
+  fx._r3=fx._r3||[];fx._r3[i]=ok.r;
+  fx._prevSig=null;
+  xPreviewUpdate();renderExactPanel();
+  faceEl.textContent='Congé 3 faces : face '+(i+1)+' — solution '+(ok.a+1)+'/'+n+(ok.a?'':' ★ la plus logique')+', arrondi '+x3RayonTexte(ok.r)+'.';
+}
+function x3PreviewUpdate(){
+  const fx=filModeX;if(!fx)return;
+  const F=fx.f3||[];
+  if(!F.length||!occLive||!occLive.shape){xPrevRemove();fx._prevSig=null;return;}
+  const sig='3f|'+JSON.stringify(F.map(r=>[r.pos,r.dim,r.alt|0]));
+  if(fx._prevSig===sig)return;
+  const {base,tb}=x3Base();
   const r=occApply3F(base,{mode3f:true,f3:F.map(x=>Object.assign({},x))});
   if(!r.shape||r.shape===base){
     fx._prevMsg=r.warnings.join(' · ')||'aperçu impossible';fx._prevSig=null;
