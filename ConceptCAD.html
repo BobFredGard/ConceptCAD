@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.9';
+const APP_VER='V1.3.10';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -5074,7 +5074,7 @@ function xLabel(k){return xIsChamfer(k)?'Chanfrein exact':'Congé exact';}
 function xLabelLow(k){return xIsChamfer(k)?'chanfrein exact':'congé exact';}
 function xIcon(k){return xIsChamfer(k)?'⟋':'⤢';}
 function xDimPrefix(k){return xIsChamfer(k)?'D':'R';}
-function xFeatName(f){return xLabel(xKindOf(f))+' ('+((f&&f.edges)||[]).length+' arête(s))';}
+function xFeatName(f){if(f&&f.mode3f)return 'Congé 3 faces ('+((f.f3)||[]).length+' face(s))';return xLabel(xKindOf(f))+' ('+((f&&f.edges)||[]).length+' arête(s))';}
 /* V0.11.19 : CHANFREIN à deux distances ou distance + angle (idée SolidCraft `solid.chamfer`).
    Champs de la fonction (et du mode de commande filModeX) : cmode 'eq' (défaut, distance égale,
    comme avant) | 'd2' (D1 par arête, D2 = cd2 sur la seconde face) | 'da' (D1 par arête, angle
@@ -9444,6 +9444,7 @@ function xAnchorStill(se){
 }
 
 function occApplyXFillets(base,xfils){
+  {const f3=(xfils||[]).find(x=>x&&x.mode3f);if(f3)return occApply3F(base,f3);} // V1.3.10 : congé 3 faces
   // Congés/chanfreins exacts : 1) ancre esquisse recalculée (suit les éditions), 2) repli position+longueur.
   // Add_2 par arête, échec isolé (jamais de crash app).
   const warns=[];
@@ -10073,6 +10074,312 @@ function occTessellateBudget(shape,D,maxTris,countFn){
   return g;
 }
 
+/* ═══════════════ 20-62-conge-trois-faces.js — 62 conge trois faces ═══════════════ */
+// V1.3.10 : congé 3 faces (Fred, 30/11 : « On sélectionne celle du milieu et il retrouve automatiquement les
+// 2 faces adjacentes et fait un congé unique tangent aux 3 faces » ; « Tout, même gauche »).
+// Une boule roule entre les deux flancs en touchant le dessus : à chaque station le long d'un des deux côtés,
+// son centre et son rayon sont cherchés (Newton, distances exactes du noyau aux trois groupes de faces) ; les
+// sections (arc par les trois points de tangence + polygone au-delà des coins) sont reliées en un outil
+// (ThruSections) ôté de la pièce. Nervure droite et régulière : 2 sections suffisent (outil exact).
+
+// ---- petits calculs de vecteurs (préfixe t3f : tout le programme partage une seule portée) ----
+function t3fSub(a,b){return[a[0]-b[0],a[1]-b[1],a[2]-b[2]];}
+function t3fAdd(a,b,k){k=k==null?1:k;return[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];}
+function t3fDot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+function t3fCross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function t3fLen(a){return Math.hypot(a[0],a[1],a[2]);}
+function t3fNrm(a){const l=t3fLen(a)||1;return[a[0]/l,a[1]/l,a[2]/l];}
+
+// Contour de la face du milieu, dans l'ordre : [{pts, len, t0, t1, faces:[handles voisins]}]
+// (handles à libérer par l'appelant via bin). null si face percée ou arête sans voisine.
+function t3fContour(shape,mid,bin){
+  {const ws=occSubShapes(mid,'TopAbs_WIRE'),nw=ws.length;occDispose(ws);if(nw!==1)return null;}
+  const ow=occBinPush(bin,occt.BRepTools.OuterWire(mid));
+  const wx=occBinPush(bin,new occt.BRepTools_WireExplorer_3(ow,mid));
+  const out=[];
+  for(;wx.More();wx.Next()){
+    const e=occBinPush(bin,occEdgeCur(wx));
+    try{if(occt.BRep_Tool.Degenerated(e))continue;}catch(err){}
+    const ad=occBinPush(bin,new occt.BRepAdaptor_Curve_2(e));
+    const a=ad.FirstParameter(),b=ad.LastParameter();
+    const lin=ad.GetType()===occt.GeomAbs_CurveType.GeomAbs_Line;
+    const n=lin?1:24;
+    let pts=[];for(let k=0;k<=n;k++)pts.push(occXyz(ad.Value(a+(b-a)*k/n)));
+    let rev=false;try{rev=e.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED;}catch(err){}
+    if(rev)pts.reverse();
+    let len=0;for(let k=1;k<pts.length;k++)len+=t3fLen(t3fSub(pts[k],pts[k-1]));
+    if(len<1e-7)continue;
+    const fl=occEdgeFaces(shape,e);fl.forEach(x=>bin.push(x.f));
+    const o=fl.find(x=>!x.f.IsSame(mid));
+    if(!o)return null;
+    out.push({pts,len,lin,t0:t3fNrm(t3fSub(pts[1],pts[0])),t1:t3fNrm(t3fSub(pts[pts.length-1],pts[pts.length-2])),faces:[o.f]});
+  }
+  return out;
+}
+// Côtés du contour : arêtes consécutives qui se suivent sans cassure (< 15°) réunies.
+function t3fCotes(ct){
+  const n=ct.length;if(!n)return[];
+  const lisse=i=>t3fDot(ct[i].t1,ct[(i+1)%n].t0)>Math.cos(15*Math.PI/180);
+  let s=-1;for(let i=0;i<n;i++)if(!lisse((i+n-1)%n)){s=i;break;}
+  if(s<0)return[{es:ct.slice(),tour:true}];
+  const out=[];let cur=null;
+  for(let k=0;k<n;k++){
+    const i=(s+k)%n;
+    if(!cur){cur={es:[]};out.push(cur);}
+    cur.es.push(ct[i]);
+    if(!lisse(i))cur=null;
+  }
+  out.forEach(c=>{
+    c.len=c.es.reduce((a,e)=>a+e.len,0);
+    c.pts=[];c.es.forEach(e=>e.pts.forEach((p,k)=>{if(!c.pts.length||t3fLen(t3fSub(p,c.pts[c.pts.length-1]))>1e-9)c.pts.push(p);}));
+    c.faces=[];c.es.forEach(e=>e.faces.forEach(f=>{if(!c.faces.some(g=>g.IsSame(f)))c.faces.push(f);}));
+    c.droit=c.es.every(e=>e.lin)&&c.es.every(e=>t3fDot(e.t0,c.es[0].t0)>1-1e-9);
+  });
+  return out;
+}
+// Les deux côtés qui portent les flancs : 2 côtés → eux ; 4 et plus → la paire non voisine la plus longue.
+function t3fFlancs(cotes){
+  const k=cotes.length;
+  if(k===2)return[cotes[0],cotes[1]];
+  if(k<4)return null;
+  let best=null;
+  for(let i=0;i<k;i++)for(let j=i+2;j<k;j++){
+    if(i===0&&j===k-1)continue;
+    const sc=Math.min(cotes[i].len,cotes[j].len)*2+cotes[i].len+cotes[j].len;
+    if(!best||sc>best.sc)best={i,j,sc};
+  }
+  return best?[cotes[best.i],cotes[best.j]]:null;
+}
+// Point d'une polyligne à l'abscisse s, avec sa tangente
+function t3fPolyAt(P,s){
+  let acc=0;
+  for(let k=1;k<P.length;k++){
+    const d=t3fLen(t3fSub(P[k],P[k-1]));
+    if(acc+d>=s-1e-12||k===P.length-1){const u=d>0?Math.max(0,Math.min(1,(s-acc)/d)):0;return{p:t3fAdd(P[k-1],t3fSub(P[k],P[k-1]),u),t:t3fNrm(t3fSub(P[k],P[k-1]))};}
+    acc+=d;
+  }
+  return{p:P[0],t:[1,0,0]};
+}
+// Croisement d'une polyligne avec le plan (O, n) le plus proche de O
+function t3fPolyPlan(P,O,n){
+  let best=null;
+  for(let k=1;k<P.length;k++){
+    const a=t3fDot(t3fSub(P[k-1],O),n),b=t3fDot(t3fSub(P[k],O),n);
+    if((a>0&&b>0)||(a<0&&b<0))continue;
+    const u=Math.abs(a-b)<1e-15?0:a/(a-b);
+    const q=t3fAdd(P[k-1],t3fSub(P[k],P[k-1]),u),d=t3fLen(t3fSub(q,O));
+    if(!best||d<best.d)best={p:q,d};
+  }
+  if(!best){
+    const ends=[P[0],P[P.length-1]].map(p=>({p,a:Math.abs(t3fDot(t3fSub(p,O),n)),d:t3fLen(t3fSub(p,O))})).sort((x,y)=>x.a-y.a);
+    if(ends[0].a<0.2*ends[0].d)return ends[0].p;
+  }
+  return best&&best.p;
+}
+// Distance d'un point à un groupe de faces : {d, p} (pied le plus proche)
+function t3fDist(C,faces){
+  const pt=new occt.gp_Pnt_3(C[0],C[1],C[2]),mv=new occt.BRepBuilderAPI_MakeVertex(pt),v=mv.Vertex();
+  let best=null;
+  try{
+    for(const F of faces){
+      let x=null;
+      try{
+        x=new occt.BRepExtrema_DistShapeShape_2(v,F,occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad);
+        if(!x.IsDone()||x.NbSolution()<1)continue;
+        const d=x.Value();
+        if(!best||d<best.d)best={d,p:occXyz(x.PointOnShape2(1))};
+      }catch(e){}finally{occFree(x);}
+    }
+  }finally{occFree(v);occFree(mv);occFree(pt);}
+  return best;
+}
+// Boule tangente aux trois groupes, centre dans le plan (O ; e1, e2) : Newton sur (a, b).
+function t3fBoule(O,e1,e2,a0,b0,F1,F2,Fm,w){
+  const at=(a,b)=>t3fAdd(t3fAdd(O,e1,a),e2,b);
+  const ev=(a,b)=>{const C=at(a,b),d1=t3fDist(C,F1),d2=t3fDist(C,F2),dm=t3fDist(C,Fm);if(!d1||!d2||!dm)return null;return{C,d1,d2,dm,f:[d1.d-dm.d,d2.d-dm.d]};};
+  let a=a0,b=b0,cur=ev(a,b);if(!cur)return null;
+  const h=Math.max(1e-5,w*1e-4),tol=Math.max(1e-7,w*1e-8);
+  for(let it=0;it<30;it++){
+    if(Math.abs(cur.f[0])<tol&&Math.abs(cur.f[1])<tol)break;
+    const ea=ev(a+h,b),eb=ev(a,b+h);if(!ea||!eb)return null;
+    const J=[[(ea.f[0]-cur.f[0])/h,(eb.f[0]-cur.f[0])/h],[(ea.f[1]-cur.f[1])/h,(eb.f[1]-cur.f[1])/h]];
+    const det=J[0][0]*J[1][1]-J[0][1]*J[1][0];if(Math.abs(det)<1e-14)return null;
+    let da=-( J[1][1]*cur.f[0]-J[0][1]*cur.f[1])/det,db=-(-J[1][0]*cur.f[0]+J[0][0]*cur.f[1])/det;
+    const st=Math.hypot(da,db),mx=w*0.5;if(st>mx){da*=mx/st;db*=mx/st;}
+    let k=1,nx=null;
+    for(;k>1/64;k/=2){nx=ev(a+da*k,b+db*k);if(nx&&Math.hypot(nx.f[0],nx.f[1])<Math.hypot(cur.f[0],cur.f[1]))break;}
+    if(!nx)return null;
+    a+=da*k;b+=db*k;cur=nx;
+  }
+  if(Math.abs(cur.f[0])>1e-4*Math.max(1,w)||Math.abs(cur.f[1])>1e-4*Math.max(1,w))return null;
+  return{C:cur.C,r:cur.dm.d,T1:cur.d1.p,T2:cur.d2.p,Tm:cur.dm.p};
+}
+// Section de l'outil : arc T1→Tm→T2, puis polygone qui passe au-delà des deux coins.
+function t3fSectionPts(s,pn){
+  const {C,r,T1,T2,Tm}=s;
+  const um=t3fNrm(t3fSub(Tm,C));
+  const dirFlanc=T=>{const n=t3fNrm(t3fSub(T,C));let t=t3fNrm(t3fCross(pn,n));if(t3fDot(t,t3fSub(Tm,T))<0)t=t.map(x=>-x);return{n,t};};
+  const f1=dirFlanc(T1),f2=dirFlanc(T2);
+  const lg=n=>{const phi=Math.acos(Math.max(-1,Math.min(1,t3fDot(n,um))));const ct=Math.tan(Math.max(phi,0.05)/2);return Math.min(50*r,r*1.5/ct+r);};
+  const L1=lg(f1.n),L2=lg(f2.n),Lm=Math.max(L1,L2);
+  return{T1,Tm,T2,X1:t3fAdd(T1,f1.t,L1),X2:t3fAdd(T2,f2.t,L2),Xm:t3fAdd(Tm,um,Lm)};
+}
+function t3fFil(q,bin){
+  const P=p=>occBinPush(bin,new occt.gp_Pnt_3(p[0],p[1],p[2]));
+  const mk=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
+  const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(P(q.T1),P(q.Tm),P(q.T2)));
+  const ea=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
+  mk.Add_1(occBinPush(bin,ea.Edge()));
+  const seg=(a,b)=>{const m=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(P(a),P(b)));mk.Add_1(occBinPush(bin,m.Edge()));};
+  seg(q.T2,q.X2);seg(q.X2,q.Xm);seg(q.Xm,q.X1);seg(q.X1,q.T1);
+  mk.Build();if(!mk.IsDone())return null;
+  return occBinPush(bin,mk.Wire());
+}
+function t3fCut(a,b,fz){
+  const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=new occt.BRepAlgoAPI_Cut_1();
+  try{
+    occAjoute(la,a);occAjoute(lt,b);
+    c.SetArguments(la);c.SetTools(lt);c.SetFuzzyValue(fz);c.Build();
+    const s=c.IsDone()?c.Shape():null;
+    if(!s||s.IsNull())throw new Error('découpe impossible');
+    nomsTransmet([a,b],c,s);
+    return s;
+  }finally{occFree(c);occFree(la);occFree(lt);}
+}
+// → {shape, r:[min,max], n} ou {err:'raison'} ; `mid` = face du milieu (handle, non libéré ici)
+function occCongeTroisFaces(shape,mid){
+  const bin=[];
+  try{
+    const ct=t3fContour(shape,mid,bin);
+    if(!ct)return{err:'face percée ou bord sans face voisine'};
+    const cotes=t3fCotes(ct);
+    const fl=t3fFlancs(cotes);
+    if(!fl)return{err:'deux côtés opposés introuvables sur la face ('+cotes.length+' côté'+(cotes.length>1?'s':'')+')'};
+    const [A,B]=fl;
+    const PA=A.pts,PB=B.pts.slice().reverse();
+    const F1=A.faces,F2=B.faces,Fm=[mid];
+    const cl=occClassifier(shape),IN=occt.TopAbs_State.TopAbs_IN;
+    const dedans=p=>{const q=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{cl.Perform(q,1e-7);return cl.State()===IN;}finally{occFree(q);}};
+    try{
+      const droit=A.droit&&B.droit&&t3fDot(A.es[0].t0,B.es[0].t0)<-1+1e-9&&occSurfDesc&&(()=>{try{return occSurfDesc(mid).k==='pl';}catch(e){return false;}})();
+      const w0=t3fLen(t3fSub(PA[0],PB[0]))||1,LB=B.len;
+      const N=droit?2:Math.max(5,Math.min(31,Math.round(Math.max(A.len,LB)/Math.max(w0,1)*3)+1));
+      // station u (0..1) : même fraction de longueur sur les deux flancs, pour que les bouts tombent sur les
+      // bords du bout de la face même en biais ; le centre de la boule est cherché dans le plan (QA, QB, e2).
+      // Les trois points de tangence d'une boule sont sur son cercle de contact : l'arc qui les relie est exact,
+      // quel que soit le plan de la station.
+      const station=u=>{
+        const a=t3fPolyAt(PA,u*A.len),b=t3fPolyAt(PB,u*LB),QA=a.p,QB=b.p;
+        const w=t3fLen(t3fSub(QB,QA));if(w<1e-6)return null;
+        const tm=t3fNrm(t3fAdd(a.t,b.t)),e1=t3fNrm(t3fSub(QB,QA));
+        const e2=t3fNrm(t3fCross(tm,e1));if(!(t3fLen(t3fCross(tm,e1))>1e-6))return null;
+        return{QA,QB,t:t3fNrm(t3fCross(e1,e2)),w,e1,e2,O:t3fAdd(QA,t3fSub(QB,QA),0.5)};
+      };
+      // sens « vers la matière » pris au milieu de la face (aux bouts, les essais tomberaient sur la face du bout)
+      const sm=station(0.5);if(!sm)return{err:'flancs introuvables au milieu de la face'};
+      let ref=sm.e2;
+      if(!dedans(t3fAdd(sm.O,ref,sm.w*0.3))&&dedans(t3fAdd(sm.O,ref,-sm.w*0.3)))ref=ref.map(x=>-x);
+      const secs=[];let prev=null;
+      for(let i=0;i<N;i++){
+        const u=i/(N-1);
+        const st=station(u);if(!st)continue;
+        const {t,w,e1,O}=st;let e2=st.e2;
+        if(t3fDot(e2,prev?prev.e2:ref)<0)e2=e2.map(x=>-x);
+        const b0=prev?prev.b*w/prev.w:w*0.5;
+        const sol=t3fBoule(O,e1,e2,0,b0,F1,F2,Fm,w);
+        if(!sol)return{err:'pas de boule tangente aux trois faces à '+Math.round(u*100)+' % de la longueur'};
+        const vers=t.map(x=>x*(t3fDot(t3fSub(sm.O,O),t)>=0?1:-1));
+        if(!dedans(t3fAdd(sol.C,vers,Math.min(0.05,A.len*0.01))))return{err:'centre du congé hors de la matière'};
+        const b=t3fDot(t3fSub(sol.C,O),e2);
+        prev={e2,b,w};
+        secs.push({sol,t});
+      }
+      if(secs.length<2)return{err:'face trop courte'};
+      // tangente de la ligne des centres : plan du cercle de contact, sens des prolongements
+      secs.forEach((sc,k)=>{
+        const a=secs[Math.max(0,k-1)].sol.C,b=secs[Math.min(secs.length-1,k+1)].sol.C,d=t3fSub(b,a);
+        sc.ts=t3fLen(d)>1e-9?t3fNrm(d):sc.t;
+        if(t3fDot(sc.ts,sc.t)<0&&t3fLen(d)<=1e-9)sc.ts=sc.ts.map(x=>-x);
+      });
+      // prolongement aux bouts libres (pas de paroi au-delà), pour une découpe franche
+      const bout=(sc,sg)=>{
+        const {C,r,Tm}=sc.sol,um=t3fNrm(t3fSub(Tm,C));
+        const probe=t3fAdd(t3fAdd(Tm,um,-0.3*r),sc.ts,sg*(0.5*r+0.05));
+        return dedans(probe)?0:(r+0.5);
+      };
+      const q0=secs.map(sc=>t3fSectionPts(sc.sol,sc.t));
+      const s0=secs[0],s1=secs[secs.length-1];
+      const d0=bout(s0,-1),d1=bout(s1,1);
+      const dec=(qq,v)=>{const o={};Object.keys(qq).forEach(k=>o[k]=t3fAdd(qq[k],v));return o;};
+      const qExt=q0.slice();
+      if(d0)qExt.unshift(dec(q0[0],s0.ts.map(x=>-x*d0)));
+      if(d1)qExt.push(dec(q0[q0.length-1],s1.ts.map(x=>x*d1)));
+      const outil=q=>{
+        const ts=occBinPush(bin,new occt.BRepOffsetAPI_ThruSections(true,droit,1e-6));
+        try{ts.CheckCompatibility(false);}catch(e){} // sections faites pareil : ne pas les faire tourner
+        for(const qq of q){const w=t3fFil(qq,bin);if(!w)return null;ts.AddWire(w);}
+        try{ts.Build();}catch(e){try{ts.Build(new occt.Message_ProgressRange());}catch(e2){}}
+        if(!ts.IsDone())return null;
+        return occBinPush(bin,ts.Shape());
+      };
+      const v0=occCoqueVolume(shape);
+      const rmin=Math.min(...secs.map(s=>s.sol.r));
+      // coins de la face du milieu : un point juste dedans, près de chaque coin, doit être ôté
+      const coins=ct.map(e=>e.pts[0]);
+      const G=coins.reduce((a,p)=>t3fAdd(a,p,1/coins.length),[0,0,0]);
+      const sondes=coins.map(v=>t3fAdd(t3fAdd(v,t3fNrm(t3fSub(G,v)),0.05*rmin),ref,0.03*rmin));
+      const fini=r=>{
+        const c2=occClassifier(r);
+        try{return sondes.every(p=>{const qp=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{c2.Perform(qp,1e-7);return c2.State()!==IN;}finally{occFree(qp);}});}
+        finally{try{c2.delete();}catch(e){}}
+      };
+      // découpe : l'arrondi effleure les flancs (contact tangent) ; outil arrêté aux bouts, puis prolongé aux
+      // bouts libres ; si le résultat ressort mal refermé : découpe tolérante (flou du noyau), puis réparation.
+      // Retenu seulement si le solide est valide et que les coins de la face du milieu sont partis.
+      let res=null,v1=null,why='arrondi impossible à construire';
+      const variantes=(d0||d1)?[q0,qExt]:[q0];
+      for(const q of variantes){
+        const tool=outil(q);if(!tool)continue;
+        for(const fn of [()=>occCut(shape,tool),()=>t3fCut(shape,tool,1e-5),()=>t3fCut(shape,tool,1e-4)]){
+          let r=null;try{r=fn();}catch(e){why='découpe impossible';continue;}
+          let ok=occCoqueValide(r);
+          if(!ok){const fx=occCoqueRepare(r);if(fx&&occCoqueValide(fx)){occFree(r);r=fx;ok=true;}}
+          const v=ok?occCoqueVolume(r):null;
+          if(ok&&v<v0-1e-9&&fini(r)){res=r;v1=v;break;}
+          why=ok?'coins de la face non ôtés':'résultat invalide';
+          occFree(r);
+        }
+        if(res)break;
+      }
+      if(!res)return{err:why};
+      const rs=secs.map(s=>s.sol.r);
+      return{shape:res,r:[Math.min(...rs),Math.max(...rs)],n:secs.length,dv:v0-v1,sec:secs.map(s=>s.sol)};
+    }finally{try{cl.delete();}catch(e){}}
+  }catch(e){return{err:'erreur du noyau ('+String(e&&e.message||e).slice(0,80)+')'};}
+  finally{occDispose(bin);}
+}
+// Rejeu d'un congé 3 faces (fonction xfillet avec mode3f) : chaque face du milieu retrouvée, puis arrondie.
+// → {shape, warnings} comme occApplyXFillets ; rayons trouvés dans x3Rayons (séance seulement : ni dans le fichier
+// ni dans l'empreinte du point de contrôle), f._perdues (faces non retrouvées).
+const x3Rayons=new Map();
+function occApply3F(base,f){
+  const warns=[],found=[],rs=[];let cur=base;
+  (f.f3||[]).forEach((ref,i)=>{
+    let face=null;try{face=occFindFaceAny(cur,ref);}catch(e){face=null;}
+    found.push(face?1:null);
+    const nm='face '+(i+1);
+    if(!face){warns.push(nm+' introuvable près de ('+(ref.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')');return;}
+    let r=null;try{r=occCongeTroisFaces(cur,face);}finally{occFree(face);}
+    if(!r||r.err){warns.push(nm+' : '+((r&&r.err)||'congé impossible'));return;}
+    if(cur!==base)occFree(cur);
+    cur=r.shape;rs.push(r.r);
+  });
+  occNotePerdues(f,found);
+  if(f.id){if(rs.length)x3Rayons.set(f.id,rs);else x3Rayons.delete(f.id);}
+  if(warns.length)f._err=warns.join(' · ');else delete f._err;
+  return{shape:cur,warnings:warns};
+}
+
 /* ═══════════════ 20-70-cache-et-rejeu.js — 70 cache et rejeu ═══════════════ */
 function occCleanup(FR,keepShape){
   if(!FR)return;
@@ -10238,6 +10545,8 @@ function featSig(f){
     // appliquée : les mettre dans la signature force le cache à rejouer quand on décoche
     // « arêtes tangentes » ou qu'on change de germe — sinon le solide périmé persiste.
     // V0.11.19 : mode du chanfrein (deux distances / angle / inversion) = géométrie aussi.
+    // V1.3.10 : congé 3 faces — faces du milieu (sans leur nom, ajouté au rejeu)
+    if(f.mode3f)s+='|3f'+JSON.stringify((f.f3||[]).map(r=>[r.pos,r.n||null,r.dim||null,r.st||null,r.anchor||null]));
     s+='|'+(f.chamfer?1:0)+'|'+(f.chamfer?xChamKey(xChamOpts(f)):'')+'|'+(f.tangent?1:0)+(f.droit?'d':'')+'|'+((f.edges||[]).map(e=>
       // 2026-10-16-008 : position d'ORIGINE figée (pos0) et non le relevé pos/len rafraîchi à
       // chaque appariement — sinon la signature changeait APRÈS chaque rejeu (point de contrôle
@@ -13931,6 +14240,7 @@ function repCanFeature(id){
   // 2026-10-16-005 : perçages répétables ; 2026-10-27 : dépouilles, révolutions, déplacement et
   // suppression de face ; puis balayages. Restent exclues les opérations de CORPS ENTIER (coque, scission,
   // combinaison, déplacement de corps, import) : les répéter n'a pas de sens géométrique.
+  if(f.type==='xfillet'&&f.mode3f)return false; // V1.3.10 : congé 3 faces, pas encore répétable (faces à transformer)
   return ['extrude','revolve','sweep','hole','xfillet','xdraft','xmove','xdelface'].includes(f.type);
 }
 // Antériorité (43) : une répétition ne répète que ce qui la PRÉCÈDE — fonctions placées avant
@@ -16069,6 +16379,7 @@ function renderProps(){
     const filRims=f.rims||((f.rimTop||f.rimBot)?{top:!!f.rimTop,bottom:!!f.rimBot}:null);
     const typeLabel=f.type==='extrude'?((f.op||'add')==='cut'?'➖ ':'➕ ')+extName(f)
       :f.type==='fillet'?'Congé R'+f.radius+' · '+(f.corners||[]).length+' verticale(s)'
+      :f.type==='xfillet'&&f.mode3f?'Congé 3 faces · '+(f.f3||[]).length+' face(s)'
       :f.type==='xfillet'?xLabel(xKindOf(f))+' · '+(f.edges||[]).length+' arête(s)'+xChamLabel(f)
       :f.type==='repeat'?'Répétition'
       :f.type==='hole'?'Perçage'
@@ -16227,6 +16538,7 @@ function renderProps(){
     if(f.type==='combine'&&typeof combineProps==='function'){combineProps(p,f);}
     /* — congé exact (xfillet) — */
     if(f.type==='xfillet'){
+      if(f.mode3f)pInfo(x3Info(f)); // V1.3.10 : congé 3 faces
       if(f._m)pInfo(f._m.m>=f._m.t?`✅ ${f._m.m}/${f._m.t} arêtes retrouvées`:`⚠ ${f._m.m}/${f._m.t} arêtes retrouvées — cliquez « Modifier la sélection »`);
       if(f._err){const e=document.createElement('div');e.style.cssText='font-size:.78rem;color:#ff6b60;background:rgba(255,69,58,.09);border:1px solid rgba(255,69,58,.3);border-radius:6px;padding:5px 7px;margin-top:6px';e.textContent='⚠ '+f._err;p.appendChild(e);}
       if(f._adj&&!f._err){const e=document.createElement('div');e.style.cssText='font-size:.78rem;color:var(--warn);background:rgba(255,159,10,.09);border:1px solid rgba(255,159,10,.3);border-radius:6px;padding:5px 7px;margin-top:6px';e.textContent='⚠ '+f._adj;p.appendChild(e);} // V0.44.1 : rayon ramené (20)
@@ -48205,6 +48517,148 @@ function cgCtxAct(act,t){
   return true;
 }
 
+/* ═══════════════ 80-62-conge-3-faces.js — 62 conge 3 faces ═══════════════ */
+// V1.3.10 : congé 3 faces dans la fenêtre Congé (Fred, 30/11 : « On sélectionne celle du milieu et il retrouve
+// automatiquement les 2 faces adjacentes et fait un congé unique tangent aux 3 faces »). Type « Congé 3 faces »
+// à côté du congé sur arêtes ; un clic sur une face = ajouter / retirer ; le rayon est trouvé tout seul (la
+// boule qui touche les deux flancs et le dessus). Calcul : 20-62-conge-trois-faces.js.
+function x3RayonTexte(r){
+  if(!r)return '';
+  const f=v=>String(+(+v).toFixed(2)).replace('.',',');
+  return Math.abs(r[1]-r[0])<0.005?'R '+f(r[0]):'R '+f(r[0])+' → '+f(r[1]);
+}
+function x3Info(f){
+  const n=(f.f3||[]).length;
+  return '⤢ Congé 3 faces : '+n+' face(s) du milieu, arrondies d’un flanc à l’autre'+
+    (x3Rayons.has(f.id)?' · '+x3Rayons.get(f.id).map(x3RayonTexte).join(' · '):'')+
+    ' — le rayon est trouvé tout seul (moitié de l’épaisseur sur une nervure droite).';
+}
+function x3MemeFace(a,b){
+  if(!a||!b||!a.pos||!b.pos)return false;
+  const d=Math.hypot(a.pos[0]-b.pos[0],a.pos[1]-b.pos[1],a.pos[2]-b.pos[2]);
+  return d<0.02&&(!a.dim||!b.dim||a.dim.every((v,i)=>Math.abs(v-b.dim[i])<0.02));
+}
+function x3TypeRow(p,ed){
+  const row=document.createElement('div');row.className='pnl-row';
+  const l=document.createElement('label');l.textContent='Type';row.appendChild(l);
+  const s=document.createElement('select');s.id='xCongeType';
+  [['a','Congé sur arêtes'],['3f','Congé 3 faces (face du milieu)']].forEach(o=>{const op=document.createElement('option');op.value=o[0];op.textContent=o[1];s.appendChild(op);});
+  s.value=filModeX.mode3f?'3f':'a';
+  s.title='Congé 3 faces : cliquez le dessus d’une nervure ; ses deux flancs sont trouvés tout seuls et le dessus devient un arrondi tangent aux trois faces.';
+  s.onclick=e=>e.stopPropagation();
+  s.onchange=()=>{
+    filModeX.mode3f=s.value==='3f';
+    filModeX._prevSig=null;filModeX._prevMsg=null;filModeX._failSig=null;xHover=null;
+    xPrevRemove();xPreviewUpdate();renderExactPanel();paintExact();
+    faceEl.textContent=filModeX.mode3f
+      ?'Congé 3 faces : cliquez la face du milieu (le dessus d’une nervure) — ses deux voisines sont trouvées toutes seules.'
+      :'Congé exact : cliquez des arêtes vives.';
+  };
+  row.appendChild(s);p.appendChild(row);
+}
+function x3Panel(p,ed){
+  const fx=filModeX;
+  const nt=document.createElement('div');nt.className='note';nt.style.marginTop='4px';
+  nt.textContent='Clic sur une face = l’ajouter / la retirer. Les deux faces qui la bordent de part et d’autre sont trouvées toutes seules ; '+
+    'l’arrondi touche les trois faces, son rayon suit l’épaisseur (nervure dépouillée, amincie ou courbe comprises).';
+  p.appendChild(nt);
+  if(fx.f3.length){
+    const pv=document.createElement('div');pv.className='note';pv.style.marginTop='4px';
+    pv.textContent=xPrevBody?'🟠 Aperçu : la pièce telle qu’elle sera, l’arrondi en orange.'
+      :(fx._prevMsg?'⚠️ Aperçu impossible — '+fx._prevMsg:'🟠 Aperçu en cours…');
+    p.appendChild(pv);
+  }
+  const lst=document.createElement('div');lst.className='col';lst.style.marginTop='6px';lst.style.maxHeight='220px';lst.style.overflow='auto';
+  if(!fx.f3.length)lst.innerHTML='<span class="note">Aucune face choisie.</span>';
+  fx.f3.forEach((r,i)=>{
+    const rr=fx._r3&&fx._r3[i];
+    const row=mfPickRow(null,'Face '+(i+1),rr?x3RayonTexte(rr):'',{title:'Face du milieu · ('+(r.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')'});
+    const ic=document.createElement('span');ic.className='mf-pick-i';ic.textContent='⤢';row.insertBefore(ic,row.firstChild);
+    const xv=document.createElement('span');xv.className='mf-pick-x';xv.textContent='✕';xv.title='Retirer';
+    xv.onclick=e=>{e.stopPropagation();fx.f3.splice(i,1);if(fx._r3)fx._r3.splice(i,1);fx._prevSig=null;xPreviewUpdate();renderExactPanel();};
+    row.appendChild(xv);lst.appendChild(row);
+  });
+  p.appendChild(lst);
+  const row=document.createElement('div');row.className='pnl-btns';row.style.marginTop='8px';
+  const ok=document.createElement('button');ok.className='primary';ok.textContent=ed?'✔ Enregistrer':'✔ Appliquer';
+  ok.onclick=applyExactFillet;row.appendChild(ok);
+  const q=document.createElement('button');q.textContent=ed?'✖ Annuler':'Quitter';q.onclick=()=>exitFilletMode();
+  row.appendChild(q);p.appendChild(row);
+}
+function x3Toggle(e){
+  const fx=filModeX;if(!fx)return;
+  const h=pick(e);
+  if(!h||!h.object||!h.object.geometry){faceEl.textContent='Congé 3 faces : cliquez la face du milieu (le dessus d’une nervure).';return;}
+  const hit=occFaceOfHit(h.object,h.faceIndex);
+  if(!hit||!hit.face){faceEl.textContent='Congé 3 faces : face illisible ici.';return;}
+  let ref=null,res=null;
+  try{
+    ref=occFaceRefAny(hit.face);
+    if(!ref){faceEl.textContent='Congé 3 faces : face illisible ici.';return;}
+    const i=fx.f3.findIndex(r=>x3MemeFace(r,ref));
+    if(i>=0){
+      fx.f3.splice(i,1);if(fx._r3)fx._r3.splice(i,1);fx._prevSig=null;
+      xPreviewUpdate();renderExactPanel();
+      faceEl.textContent='Congé 3 faces : face retirée — '+fx.f3.length+' face(s).';
+      return;
+    }
+    res=occCongeTroisFaces(hit.bd.shape||occLive.shape,hit.face);
+  }finally{occFree(hit.face);}
+  if(!res||res.err){faceEl.textContent='Congé 3 faces : impossible sur cette face — '+((res&&res.err)||'calcul impossible')+'.';return;}
+  occFree(res.shape);
+  ref._bid=hit.bd.id;
+  try{const a=xAnchorFor(ref.pos);if(a)ref.anchor=a;}catch(err){}
+  fx.f3.push(ref);
+  fx._r3=(fx._r3||[]).slice(0,fx.f3.length-1);fx._r3.push(res.r);
+  fx._prevSig=null;
+  xPreviewUpdate();renderExactPanel();
+  faceEl.textContent='Congé 3 faces : face '+fx.f3.length+' — arrondi '+x3RayonTexte(res.r)+' d’un flanc à l’autre. « Appliquer » valide.';
+}
+function x3PreviewUpdate(){
+  const fx=filModeX;if(!fx)return;
+  const F=fx.f3||[];
+  if(!F.length||!occLive||!occLive.shape){xPrevRemove();fx._prevSig=null;return;}
+  const sig='3f|'+JSON.stringify(F.map(r=>[r.pos,r.dim]));
+  if(fx._prevSig===sig)return;
+  const ed=fx.editing?doc.features.find(x=>x.id===fx.editing):null;
+  const bid=(F.find(r=>r._bid)||{})._bid||(ed&&ed.body);
+  const L=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost&&!b.preview&&b.shape);
+  const bd=L.find(b=>b.id===bid);
+  const tb=(bd&&L.length>1)?{b:bd}:null;
+  const base=tb?bd.shape:occLive.shape;
+  const r=occApply3F(base,{mode3f:true,f3:F.map(x=>Object.assign({},x))});
+  if(!r.shape||r.shape===base){
+    fx._prevMsg=r.warnings.join(' · ')||'aperçu impossible';fx._prevSig=null;
+    xPrevRemove();faceEl.textContent='Congé 3 faces : '+fx._prevMsg;
+    return;
+  }
+  xPreviewShow(r.shape,base,tb,sig);
+  if(r.warnings.length){fx._prevMsg=r.warnings.join(' · ');faceEl.textContent='Congé 3 faces : '+fx._prevMsg;}
+}
+function x3Apply(ed){
+  const fx=filModeX;
+  if(!fx.f3.length){faceEl.textContent='Congé 3 faces : cliquez au moins une face du milieu.';return;}
+  const net=r=>JSON.parse(JSON.stringify(r,(k,v)=>k&&k[0]==='_'?undefined:v));
+  const F=fx.f3.map(net);
+  const bid=(fx.f3.find(r=>r._bid)||{})._bid;
+  if(ed){
+    ed.mode3f=true;ed.f3=F;ed.edges=[];delete ed.chamfer;ed.droit=true;ed.tangent=false;
+    ed.name=xFeatName(ed);repSyncForFeature(ed);sel={kind:'feature',id:ed.id};
+    exitExactFilletMode(true);renderProps();
+    faceEl.textContent='Congé 3 faces : mise à jour enregistrée ('+F.length+' face(s)).';
+    return;
+  }
+  const nf={id:uid('xf'),type:'xfillet',mode3f:true,f3:F,edges:[],visible:true,tangent:false,droit:true};
+  nf.name=xFeatName(nf);
+  if(bid&&(doc.bodies||[]).some(b=>b.id===bid))nf.body=bid;
+  const snap0=docSnap(),len0=docUndoStack.length;
+  addFeature(nf);
+  try{fdynStart(nf,snap0,len0);}catch(e){}
+  sel={kind:'feature',id:nf.id};
+  exitFilletMode(true);markDirty();rebuild();renderProps();
+  faceEl.textContent='Congé 3 faces appliqué ('+F.length+' face(s)).';
+}
+
 /* ═══════════════ 80-conges-chanfreins.js — conges chanfreins ═══════════════ */
 ﻿/* ---------- congés : mode maillage (verticales + périmètres) + mode exact OCCT (toutes arêtes) ---------- */
 let filMode=null,filHover=null;
@@ -48268,6 +48722,9 @@ function enterExactFilletMode(editF,kind){
   // V0.99.69 : congé VARIABLE — rayon de départ et d'arrivée par arête (0 permis à un bout : pointe, cône)
   filModeX.vari=!filModeX.chamfer&&!!(editing&&(editing.edges||[]).some(e=>e&&e.rv));
   filModeX.radius2=filMemo.r2;
+  // V1.3.10 : congé 3 faces — faces du milieu choisies (références durables)
+  filModeX.mode3f=!filModeX.chamfer&&(editing?!!editing.mode3f:false);
+  filModeX.f3=editing&&editing.mode3f?(editing.f3||[]).map(r=>JSON.parse(JSON.stringify(r))):[];
   if(filModeX.chamfer){
     if(editing){
       filModeX.cmode=(editing.cmode==='d2'||editing.cmode==='da')?editing.cmode:'eq';
@@ -48520,6 +48977,7 @@ function xPreviewBody(sel){
 function xPreviewUpdate(){
   try{
     if(!filModeX){xPrevRemove();return;}
+    if(filModeX.mode3f){x3PreviewUpdate();return;}
     const sel=filModeX.sel.filter(s=>s.r>0);
     if(!sel.length||!occLive||!occLive.shape){xPrevRemove();return;}
     // rien à recalculer si la sélection et les rayons n'ont pas bougé
@@ -48572,7 +49030,12 @@ function xPreviewUpdate(){
       xPrevRemove();
       return;
     }
-    const sh=pv.shape;
+    xPreviewShow(pv.shape,base,tb,sig);
+  }catch(e){xPrevRemove();}
+}
+function xPreviewShow(sh,base,tb,sig){
+  // Aperçu : le résultat à la place de la pièce, faces nouvelles en orange (sortie de xPreviewUpdate, V1.3.10)
+  try{
     let g=null,isNew=null;
     try{g=occTessellate(sh,0.5);}catch(e){g=null;}
     try{isNew=xNewFaces(base,sh);}catch(e){isNew=null;}
@@ -48703,7 +49166,7 @@ function xPreviewUpdate(){
 function exactPick(e){
   // V0.2.4 : SÉLECTION = VIVES seulement — les tangentes grises ont leur propre recherche
   // (exactPickTang).
-  if(!filModeX||!filModeX.edges||!filModeX.edges.length)return null;
+  if(!filModeX||!filModeX.edges||!filModeX.edges.length||filModeX.mode3f)return null;
   const b=edgePickScreen(e,filModeX.edges.map(x=>x.pts),pick(e),7);
   return b?b.pi:null;
 }
@@ -48792,6 +49255,7 @@ function xSelAdd(i){
 function exactToggle(e){
   try{
     if(!filModeX||!filModeX.edges)return;
+    if(filModeX.mode3f){x3Toggle(e);return;}
     const i=exactPick(e);
     if(i===null||i===undefined||!filModeX.edges[i]){
       // V0.2.4 : clic sur une arête TANGENTE (grise) — réponse explicite au lieu du silence.
@@ -48928,6 +49392,8 @@ function renderExactPanel(){
     ?`✏️ Édition — ${ed.name||xLabel(k)} · ${filModeX.sel.length} arête(s) retenue(s) · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' + '+filModeX.tang.length+' grises (raccords lisses, non arrondissables)':''} · ✕ ou clic d'une ligne = retirer, arête/face 3D = ajouter.`
     :`${xIcon(k)} ${xLabel(k)} OCCT (surfaces analytiques, lisses) · ${filModeX.sel.length?filModeX.sel.length+' arête(s) ✅':'Cliquez une arête en 3D (noire · jaune au survol) — les grises sont des raccords lisses, impossibles à arrondir.'} · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' · '+filModeX.tang.length+' grises':''}.`;
   p.appendChild(h);
+  if(!xIsChamfer(k))x3TypeRow(p,ed);
+  if(filModeX.mode3f){h.innerHTML=(ed?'✏️ Édition — ':'')+'⤢ Congé 3 faces · '+(filModeX.f3.length?filModeX.f3.length+' face(s) ✅':'Cliquez la face du milieu (dessus d’une nervure) : ses deux voisines sont trouvées toutes seules.');x3Panel(p,ed);return;}
   const r1=document.createElement('div');r1.className='pnl-row';
   const lab=document.createElement('label');lab.textContent=(xIsChamfer(k)?'Distance':(filModeX.vari?'Rayon de départ':'Rayon'))+' par défaut (mm)';r1.appendChild(lab);
   const inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.value=filModeX.radius;
@@ -49144,6 +49610,7 @@ function applyExactFillet(){
   const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
   const k=filModeX.kind||xKindOf(ed);
   const label=xLabel(k);
+  if(filModeX.mode3f){x3Apply(ed);return;}
   const r=parseFloat(filModeX.radius);
   if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
   if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
@@ -49195,7 +49662,7 @@ function applyExactFillet(){
   if(filModeX.editing){
     // Édition en place : on met À JOUR la fonction existante (pas de 2ᵉ fonction).
     const f=doc.features.find(x=>x.id===filModeX.editing);
-    if(f){f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
+    if(f){delete f.mode3f;delete f.f3;f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
     exitExactFilletMode(true); // restaure le rejeu complet avec les arêtes mises à jour
     renderProps();
     faceEl.textContent=label+' : mise à jour enregistrée ('+(f?f.edges.length:0)+' arête(s)).';
@@ -101397,7 +101864,7 @@ function gtTigeDetail(s){
     case 'extrude':return o.upto?(o.op==='cut'?'découpe':'extrusion')+' jusqu’à une face':(o.op==='cut'?'découpe ':'')+n(o.distance)+' mm';
     case 'revolve':return n(o.angle)+'°';
     case 'hole':return 'Ø'+n(o.d)+(o.end==='through'?' débouchant':' × '+n(o.depth));
-    case 'xfillet':case 'fillet':{const k=(o.edges||[]).length;return (o.chamfer?'chanfrein':'congé')+(k?' · '+k+' arête'+(k>1?'s':''):'');}
+    case 'xfillet':case 'fillet':{if(o.mode3f)return 'congé 3 faces · '+(o.f3||[]).length+' face'+((o.f3||[]).length>1?'s':'');const k=(o.edges||[]).length;return (o.chamfer?'chanfrein':'congé')+(k?' · '+k+' arête'+(k>1?'s':''):'');}
     case 'xdraft':return 'dépouille '+n(o.angle)+'°';
     case 'xmove':return n(o.dist)+' mm';
     case 'repeat':return 'répétition'+(o.mode==='circ'?' circulaire':o.mode==='lin'?' linéaire':'');

@@ -65,7 +65,7 @@ function xLabel(k){return xIsChamfer(k)?'Chanfrein exact':'Congé exact';}
 function xLabelLow(k){return xIsChamfer(k)?'chanfrein exact':'congé exact';}
 function xIcon(k){return xIsChamfer(k)?'⟋':'⤢';}
 function xDimPrefix(k){return xIsChamfer(k)?'D':'R';}
-function xFeatName(f){return xLabel(xKindOf(f))+' ('+((f&&f.edges)||[]).length+' arête(s))';}
+function xFeatName(f){if(f&&f.mode3f)return 'Congé 3 faces ('+((f.f3)||[]).length+' face(s))';return xLabel(xKindOf(f))+' ('+((f&&f.edges)||[]).length+' arête(s))';}
 /* V0.11.19 : CHANFREIN à deux distances ou distance + angle (idée SolidCraft `solid.chamfer`).
    Champs de la fonction (et du mode de commande filModeX) : cmode 'eq' (défaut, distance égale,
    comme avant) | 'd2' (D1 par arête, D2 = cd2 sur la seconde face) | 'da' (D1 par arête, angle

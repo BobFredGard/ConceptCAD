@@ -212,6 +212,7 @@ const SUITES = [
   "test_rejeu_repris",
   "test_conge_debord",
   "test_conge_face_courbe",
+  "test_conge_trois_faces",
   "test_clavette",
   "test_fao_taraudage",
   "test_fao_percage_selection",

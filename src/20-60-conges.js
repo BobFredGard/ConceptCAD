@@ -297,6 +297,7 @@ function xAnchorStill(se){
 }
 
 function occApplyXFillets(base,xfils){
+  {const f3=(xfils||[]).find(x=>x&&x.mode3f);if(f3)return occApply3F(base,f3);} // V1.3.10 : congé 3 faces
   // Congés/chanfreins exacts : 1) ancre esquisse recalculée (suit les éditions), 2) repli position+longueur.
   // Add_2 par arête, échec isolé (jamais de crash app).
   const warns=[];

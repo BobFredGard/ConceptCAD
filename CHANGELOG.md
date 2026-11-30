@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**837 versions**, de `2026-09-28b` à `V1.3.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**838 versions**, de `2026-09-28b` à `V1.3.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9610,3 +9610,16 @@ CACHE_VER et FORMES_VER inchangés.
 **Test** : `test_conge_face_courbe` (11 : bloc moins un trou au même coin — tangence au plan et au trou, bords lisses, matière ôtée = coin exact à R0,5 et R1) ; `test_conge_debord` vert ; vérifié dans Chromium sur MERLIN-39-001 (R0,5 : bords lisses, 0,2117 mm³ ôtés ; Fred : « nickel »).
 
 FORMES_VER changé (le rejeu d’un congé change : pièces gardées recalculées une fois) ; CACHE_VER inchangé.
+
+## V1.3.10 - Congé 3 faces
+
+**Cause** : Fred, 30/11 : « rajoute l'option congé 3 faces. On sélectionne celle du milieu et il retrouve automatiquement les 2 faces adjacentes et fait un congé unique tangent au 3 faces » ; portée : « Tout, même gauche ».
+
+**Correctif** :
+- `20-62-conge-trois-faces` (nouveau) : `occCongeTroisFaces` — contour de la face du milieu, côtés réunis sans cassure, les deux côtés opposés les plus longs portent les flancs. Stations à la même fraction de longueur sur les deux flancs ; à chacune, la boule tangente aux trois faces (Newton, distances exactes du noyau) donne le cercle de contact, donc l'arc exact T1 → Tm → T2. Sections reliées (ThruSections ; nervure droite : 2 sections, outil exact), prolongées aux bouts libres seulement. Découpe, puis découpe tolérante et réparation si le solide ressort mal refermé ; retenue si le solide est valide et que les coins de la face sont partis. `occApply3F` au rejeu (face retrouvée par `occFindFaceAny`), rayons de la séance dans `x3Rayons` (ni dans le fichier ni dans l'empreinte).
+- `80-62-conge-3-faces` (nouveau) : Type « Congé sur arêtes / Congé 3 faces » dans la fenêtre Congé, clic sur une face = ajouter / retirer, aperçu orange, Appliquer, Modifier la sélection. Fonction `xfillet` avec `mode3f` et `f3` (références de faces) ; empreinte (`featSig`), nom, panneau, thème goutte ; pas proposée dans les répétitions.
+- Manuel : Fonctions 3D.
+
+**Test** : `test_conge_trois_faces` (25 : nervure droite R = moitié de l'épaisseur et matière ôtée exacte, contre une paroi non entamée, dépouillée R 1,742 calculé à la main, courbe R2 tout du long, amincie en plan R 3 → 1 ; fonction dans une pièce : rejeu, fichier sans données de séance, réouverture, nervure rehaussée suivie, pas de répétition) ; vérifié dans Chromium (clic sur le dessus d'une nervure de 6 mm : R 3, volume = calcul à la main ; Modifier la sélection).
+
+CACHE_VER et FORMES_VER inchangés.
