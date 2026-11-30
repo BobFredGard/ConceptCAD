@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**833 versions**, de `2026-09-28b` à `V1.3.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**834 versions**, de `2026-09-28b` à `V1.3.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9568,5 +9568,15 @@ Fred, 30/11 (PC distant, NumPLans) : « j'ai ouvert l'assemblage et j'ai cliqué
 **Correctif** (`47-composants-lies`) : autorisation limitée à 10 s (5 s pour la lecture de l'état), comme `mffPerm` ; une seule question par enregistrement (`asmLinkPermKo`) ; aucune quand l'hôte s'enregistre dans NumPLans (le pont y trouve les sources) ; l'étape « pièce liée « … » » s'affiche dans le bandeau d'enregistrement.
 
 **Test** : `test_assemblage_piece_seule` +2 (autorisation sans réponse : 3 pièces en 0,15 s, une seule question ; NumPLans : aucune question).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.6 - Assemblage → dossier : remplacer le début des noms
+
+**Cause** (Fred, 30/11) : copier SIRAP-39 en SIRAP-40 pour le ranger à côté des originaux — « le dossier serait le même que l'original, du coup, il me faut nommer le début du fichier […] Si je n'écris rien, alors, les fichiers gardent les mêmes noms, mais cela veut dire que je les écris dans un dossier dédié ». Avant : 📦 Dossier gardait toujours les mêmes noms ; dans le dossier des originaux, il proposait de les remplacer.
+
+**Correctif** (`90-42-export-dossier`) : fenêtre « Début : MERLIN-39 / Devient : MERLIN-40 » après le choix du dossier (`packRenomDlg`), numéro suivant proposé et sélectionné (`packRenomSuivant`, Fred : « si MERLIN-39, alors MERLIN-40 ») ; `packRenom`, `packRenomPath`, `packRenomObj` : début remplacé dans les noms de fichiers, de l'assemblage, des composants, des occurrences, des pièces et de l'assemblage retenu (`asmCtx`, V1.3.4) ; une pièce dont le nom ne commence pas ainsi est gardée (pas recopiée, lien vers l'original, son dossier ne compte plus pour le dossier commun) ; nom de l'assemblage qui ne commence pas ainsi : refus ; garde-fou : un fichier de destination qui EST un original (`isSameEntry`) n'est jamais remplacé, copie refusée avec un message ; programmes CN dans les sous-dossiers renommés.
+
+**Test** : `test_export_dossier` +12 (32 à 43 : mêmes noms dans le dossier des originaux refusé, début qui ne correspond pas refusé, MERLIN-39 → SIRAP-40 à côté des originaux, liens vers les copies renommées, visserie liée à l'original, noms renommés, originaux intacts, bilan, `asmCtx`, deuxième copie = une question).
 
 CACHE_VER et FORMES_VER inchangés.

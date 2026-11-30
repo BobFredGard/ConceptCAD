@@ -137,6 +137,47 @@ const vm=require('vm');
     const rd=await derCheck(false);
     const lq=doc.derive.find(L=>L.id==='dvQ'),lh=doc.derive.find(L=>L.id==='dvH');
     att(rd&&!rd.warn.length&&!rd.updated.length&&lq.st==='ok'&&lh.st==='ok'&&parValueNow('L')===120&&parValueNow('P')===3,'31 : copie rouverte : dérivées à jour depuis les copies ('+JSON.stringify(rd)+')');
+    // ── V1.3.6 : début des noms remplacé, copie dans le dossier des originaux (Fred : MERLIN-39 → SIRAP-40) ──
+    docResetEmpty();doc.name='MERLIN-39-001';doc.cgeo.push(FR('a','A',[0,0,1]));FS['Projet/MERLIN-39-001.conceptcad']=serialise();
+    docResetEmpty();doc.name='MERLIN-39-002';doc.cgeo.push(FR('b','B',[0,0,2]));FS['Projet/MERLIN-39-002.conceptcad']=serialise();
+    docResetEmpty();doc.name='Vis M6';doc.cgeo.push(FR('t','T',[0,0,3]));FS['Visserie/Vis M6.conceptcad']=serialise();
+    docResetEmpty();doc.name='MERLIN-39-000';asmEnsure();
+    await asmLinkInsert(mkFile('Projet/MERLIN-39-001.conceptcad'),FS['Projet/MERLIN-39-001.conceptcad'],'MERLIN-39-001.conceptcad');
+    await asmLinkInsert(mkFile('Projet/MERLIN-39-002.conceptcad'),FS['Projet/MERLIN-39-002.conceptcad'],'MERLIN-39-002.conceptcad');
+    await asmLinkInsert(mkFile('Visserie/Vis M6.conceptcad'),FS['Visserie/Vis M6.conceptcad'],'Vis M6.conceptcad');
+    mffHandle=mkFile('Projet/MERLIN-39-000.conceptcad');FS['Projet/MERLIN-39-000.conceptcad']=serialise();
+    const orig3={};Object.keys(FS).forEach(k=>orig3[k]=FS[k]);
+    const nbFS=()=>Object.keys(FS).length;
+    // mêmes noms dans le dossier des originaux : refusé, rien d'écrit
+    let avert='';const n0=nbFS();
+    b=await packRun(mkDir(''),{cn:false,ask:async()=>true,warn:async m=>{avert=m;}}); // le dossier de projets lui-même : chemins = originaux
+    att(b===null&&/originaux/.test(avert)&&/MERLIN-39-000/.test(avert)&&nbFS()===n0&&Object.keys(orig3).every(k=>FS[k]===orig3[k]),'32 : mêmes noms dans le dossier des originaux : refusé, originaux intacts ('+avert.split(String.fromCharCode(10))[0]+')');
+    // début qui ne correspond pas au nom de l'assemblage : refusé
+    avert='';b=await packRun(mkDir('Projet/','Projet'),{cn:false,ren:{from:'SIRAP-14',to:'SIRAP-40'},warn:async m=>{avert=m;}});
+    att(b===null&&/ne commence pas par « SIRAP-14 »/.test(avert)&&nbFS()===n0,'33 : début qui ne correspond pas : refusé');
+    // MERLIN-39 → SIRAP-40 dans le même dossier
+    b=await packRun(mkDir('Projet/','Projet'),{cn:false,ren:{from:'merlin-39',to:'SIRAP-40'},ask:async()=>{throw new Error('aucune question attendue');}});
+    att(b&&b.host==='SIRAP-40-000.conceptcad'&&b.parts.length===2&&b.kept.length===1&&/Vis M6/.test(b.kept[0])&&!b.failed.length,'34 : assemblage + 2 pièces renommées, visserie gardée ('+JSON.stringify(b)+')');
+    att(FS['Projet/SIRAP-40-000.conceptcad']&&FS['Projet/SIRAP-40-001.conceptcad']&&FS['Projet/SIRAP-40-002.conceptcad']&&!Object.keys(FS).some(k=>/SIRAP-40.*Vis|Vis M6/.test(k)&&!/^Visserie\\/Vis M6/.test(k)),'35 : fichiers SIRAP-40-000/001/002 écrits à côté des originaux, visserie pas recopiée');
+    att(Object.keys(orig3).every(k=>FS[k]===orig3[k]),'36 : originaux MERLIN-39 intacts');
+    if(!FS["Projet/SIRAP-40-000.conceptcad"])p("FS:"+Object.keys(FS).filter(k=>/Projet/.test(k)).join(","));
+    const h4=JSON.parse(FS['Projet/SIRAP-40-000.conceptcad']),d4=h4.doc||h4;
+    const c4=d4.asm.comps.filter(c=>c.link);
+    const c41=c4.find(c=>/001/.test(c.link.rel)),c42=c4.find(c=>/002/.test(c.link.rel)),cv=c4.find(c=>/Vis/.test(c.link.rel));
+    att(c41&&c41.link.rel==='Projet/SIRAP-40-001.conceptcad'&&c41.link.name==='SIRAP-40-001.conceptcad'&&c41.link.sig===asmHash(FS['Projet/SIRAP-40-001.conceptcad'])
+      &&c42&&c42.link.rel==='Projet/SIRAP-40-002.conceptcad','37 : l’assemblage renommé lie les pièces renommées');
+    att(cv&&cv.link.rel==='Visserie/Vis M6.conceptcad','38 : la visserie reste liée à l’original');
+    const p41=JSON.parse(FS['Projet/SIRAP-40-001.conceptcad']);
+    att(d4.name==='SIRAP-40-000'&&c41.name==='SIRAP-40-001'&&(c41.doc?c41.doc.name==='SIRAP-40-001':true)&&(p41.doc||p41).name==='SIRAP-40-001'&&cv.name==='Vis M6','39 : noms renommés dans les fichiers (assemblage, composants, pièces), visserie inchangée');
+    att(packBilanLong(b).includes('« merlin-39 » → « SIRAP-40 »')&&packBilanLong(b).includes('Gardées telles quelles'),'40 : bilan : renommage et pièces gardées');
+    // l'assemblage retenu par une pièce (V1.3.4) suit le renommage
+    {const o={name:'MERLIN-39-002',asmCtx:{rel:'x',name:'MERLIN-39-000',comp:'c2',cibles:{c1:'MERLIN-39-001',c3:'Vis M6'}}};
+     packRenomObj(o,{from:'MERLIN-39',to:'SIRAP-40'});
+     att(o.name==='SIRAP-40-002'&&o.asmCtx.name==='SIRAP-40-000'&&o.asmCtx.cibles.c1==='SIRAP-40-001'&&o.asmCtx.cibles.c3==='Vis M6','41 : assemblage retenu et pièces visées renommés');}
+    att(packRenomSuivant('MERLIN-39')==='MERLIN-40'&&packRenomSuivant('A-009')==='A-010'&&packRenomSuivant('SIRAP-14b')==='SIRAP-15b'&&packRenomSuivant('SIRAP-15')==='SIRAP-16'&&packRenomSuivant('Banc')==='','43 : numéro suivant proposé (MERLIN-39 → MERLIN-40)');
+    // deuxième fois : la copie existe déjà → une question (ce ne sont pas des originaux)
+    let q4=0;b=await packRun(mkDir('Projet/','Projet'),{cn:false,ren:{from:'MERLIN-39',to:'SIRAP-40'},ask:async()=>{q4++;return false;}});
+    att(b===null&&q4===1&&Object.keys(orig3).every(k=>FS[k]===orig3[k]),'42 : copie déjà là : une question « Remplacer ? », originaux jamais concernés');
     if(ATT.length){p('ECHECS ('+ATT.length+') :');ATT.forEach(m=>p('  x '+m));}
     else p('TOUT EST CONFORME');
     return P.join(String.fromCharCode(10));
