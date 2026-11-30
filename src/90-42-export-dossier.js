@@ -19,7 +19,10 @@
    (ses propres Dérivées, ses pièces liées) sont suivis de la même façon. Un lien qui revient
    vers un fichier déjà copié (pièce qui dérive des paramètres de l'assemblage) va vers sa copie.
    Empreinte (sig) d'un lien recopié : celle de la copie si le lien était à jour avec l'original,
-   sinon l'ancienne — la copie rouverte se met alors à jour comme l'aurait fait l'original. */
+   sinon l'ancienne — la copie rouverte se met alors à jour comme l'aurait fait l'original.
+   V1.3.4 (Fred : « les liens persistent sur le dossier de copie, et non sur les originaux ») : l'assemblage
+   retenu par une pièce qui s'appuie sur d'autres pièces (doc.asmCtx, 47-assemblage-seule) est aussi un lien
+   ('ctx') : vers l'assemblage copié quand c'est celui-ci ; un autre assemblage n'est jamais copié pour autant. */
 function packSrcKey(l){return l?(l.rel?'r:'+l.rel:(l.key?'k:'+l.key:'')):'';}
 function packLinks(obj){
   // Liens d'un projet sérialisé, à tout niveau : [{kind:'asm'|'der', l}] (l = objet du lien,
@@ -29,6 +32,7 @@ function packLinks(obj){
     if(!o||typeof o!=='object'||seen.has(o))return;
     seen.add(o);
     if(Array.isArray(o.derive))o.derive.forEach(L=>{if(L&&typeof L==='object'&&(L.rel||L.key))out.push({kind:'der',l:L});});
+    if(o.asmCtx&&typeof o.asmCtx==='object'&&(o.asmCtx.rel||o.asmCtx.key))out.push({kind:'ctx',l:o.asmCtx}); // assemblage retenu par la pièce (V1.3.4)
     if(o.asm&&Array.isArray(o.asm.comps))o.asm.comps.forEach(c=>{
       if(!c)return;
       if(c.link&&typeof c.link==='object'&&(c.link.rel||c.link.key))out.push({kind:'asm',l:c.link});
@@ -70,6 +74,8 @@ async function packPlan(step){
   try{if(mffFolder&&mffHandle){const p=await mffFolder.resolve(mffHandle);if(p&&p.length)hostRel=p.join('/');}}catch(e){}
   const hostName=(mffHandle&&mffHandle.name)||(packSafe((asm&&asmRoot().name)||mffName||doc.name||'assemblage')+'.conceptcad');
   const failed=[];
+  // V1.3.4 : les pièces qui s'appuient sur d'autres pièces retiennent cet assemblage (copié avec lui)
+  try{if(mffHandle)await asmCtxNoter(mffHandle);}catch(e){}
   // l'hôte (état en mémoire) et les pièces liées : lus d'abord, leurs liens disent quoi copier d'autre
   const host={mem:true,keys:hostRel?['r:'+hostRel]:[],obj:JSON.parse(await mffData())};
   for(const g of new Set(groups.values())){
@@ -91,12 +97,14 @@ async function packPlan(step){
       const nm=String(l.name||k.slice(2).split('/').pop()||'source');
       if(step)await step('lecture de « '+nm+' »…');
       let r;try{r=await asmLinkHandle({link:Object.assign({},l)},true,'read');}catch(e){r={why:String(e&&e.message||e)};}
+      if((!r||!r.h)&&kind==='ctx'){bad.add(k);continue;} // assemblage d'une pièce, introuvable : rien à copier
       if(!r||!r.h){bad.add(k);failed.push((kind==='der'?'source de dérivée':'pièce liée')+' « '+nm+' » ('+((r&&r.why)||'introuvable')+')');continue;}
       // même fichier sous un autre chemin ou handle : l'hôte, ou un fichier déjà prévu
       let same=null;
       try{if(mffHandle&&await r.h.isSameEntry(mffHandle))same=host;}catch(e){}
       if(!same)for(const g of new Set(groups.values())){try{if(g.h&&await r.h.isSameEntry(g.h)){same=g;break;}}catch(e){}}
       if(same===host){hostKeys.add(k);host.keys.push(k);continue;}
+      if(kind==='ctx'){bad.add(k);continue;} // autre assemblage que celui-ci : jamais copié, son lien reste
       if(same){groups.set(k,same);same.keys.push(k);continue;}
       let txt;
       try{txt=await mffFileText(await r.h.getFile());}catch(e){bad.add(k);failed.push((kind==='der'?'source de dérivée':'pièce liée')+' « '+nm+' » (lecture impossible)');continue;}
@@ -148,6 +156,7 @@ function packRelink(obj,refs,mem){
   packLinks(obj).forEach(({kind,l})=>{
     const r=refs.get(packSrcKey(l));
     if(!r||r.ko)return;
+    if(kind==='ctx'){Object.assign(l,{rel:r.rel,key:r.key,fname:r.name});n++;return;} // assemblage retenu par la pièce → sa copie
     let sig=l.sig;
     if(r.done){
       // pièce liée écrite depuis la mémoire de l'hôte : copie et lien vont ensemble (V0.99.70)

@@ -152,6 +152,8 @@ function treePlacer(){
 function treePart(L){
   // ⚠ d'antériorité (43) : fonctions qui s'appuient sur une fonction placée après elles
   const ANT=antWarnMap();
+  const SOLO=typeof asmSoloIds==='function'?asmSoloIds():null; // V1.3.4 : pièce seule liée à d'autres pièces (47-assemblage-seule)
+  if(SOLO)asmSoloTreeLine(L);
   const antTag=id=>{const w=ANT.get(id);return w?'<span class="antwarn" style="color:var(--warn);flex:none;margin-left:4px" title="Antériorité : '+w.join(' ; ').replace(/"/g,'&quot;')+' — déplacez l’une ou l’autre pour rétablir l’ordre">⚠</span>':'';};
   // Section repliable (Origine, Esquisses) : un nœud comme les autres, état dans doc.fold
   // (défaut : defFold) ; jamais repliée sur ce qu'on sélectionne, ni pendant une recherche
@@ -192,7 +194,7 @@ function treePart(L){
     if(dbl)on.dbl=dbl;
     const dd=kind==='sketch'?{drag:{kind:'sketch',id}}:(mvOk?{drag:{kind:'feature',id},drop:treeDropFeat(id)}:{});
     L.push(Object.assign(dd,{lvl:1,cls:'tnode'+(estSel?' sel':'')+(visible===false?' hidden':'')+(lk?' locked':''),
-      html:`<span>${icon}</span><span class="nm">${name}</span>${kind==='feature'?antTag(id):''}${mv}<span class="eye" title="Afficher / masquer">`+(visible===false?EYE_OFF:'👁')+`</span>`,
+      html:`<span>${icon}</span><span class="nm">${name}</span>${kind==='feature'?antTag(id):''}${SOLO?asmSoloTag(id,SOLO):''}${mv}<span class="eye" title="Afficher / masquer">`+(visible===false?EYE_OFF:'👁')+`</span>`,
       title:kind==='sketch'?(info?info+' — ':'')+'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · Suppr = supprimer · double-clic = modifier l’esquisse · 👁 = afficher/masquer':
         kind==='feature'?'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · double-clic = éditer congé/chanfrein exact · 👁 = afficher/masquer · ▲▼ = décaler dans le corps':undefined,
       on}));

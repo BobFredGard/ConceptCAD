@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**831 versions**, de `2026-09-28b` à `V1.3.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**832 versions**, de `2026-09-28b` à `V1.3.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9537,5 +9537,24 @@ Fred, 30/11 (MERLIN-39-000) : « pourquoi je n'arrive plus à créer dans une pi
 **Test** : `test_composants_aretes_esquisse` +4 (esquisse du socle ouverte, capot à rejouer : elle reste ouverte ; capot rejoué après la fermeture).
 
 **Vérifié dans Chromium** sur une copie de MERLIN-39-000 : esquisse de 001 ouverte et stable, 002 et 003 rejouées à la fermeture.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.4 - Assemblage : la pièce ouverte seule suit son assemblage
+
+Fred, 30/11 : « Quand je crée dans un composant d'un assemblage et que je me sers d'un autre composant, projection d'arêtes par exemple, quand la pièce est ouverte seule, reconnait-elle son composant associé via l'assemblage? » ; « si une pièce est issue d'un assemblage en lien inter modèle, il faut que ses liens persistent. Si jamais je bouge B et que A s'en sert, à l'ouverture de A, elle se met à jour ! » ; « Il faut aussi que la copie d'un assemblage et ses pièces, les liens persistent sur le dossier de copie, et non sur les originaux ! ». Choix : mise à jour sans question, par le dossier de projets et par NumPLans.
+
+**Avant** : ouverte seule, la pièce ne savait pas d'où venaient ses arêtes d'autres pièces ; elle les gardait figées, sans rien dire.
+
+**Maintenant** (`47-assemblage-seule`) :
+- à l'enregistrement d'un assemblage (`asmLinksWrite`), chaque pièce liée qui vise une autre pièce retient l'assemblage (`doc.asmCtx` : chemin ou handle comme un lien de composant, identifiant de la pièce, noms des pièces visées) ;
+- ouverte seule (`mffLoadText`), elle lit l'assemblage (jamais écrit), les sources plus récentes des pièces visées et leurs images rangées ; l'arbre lu est posé un instant, positions telles qu'enregistrées (`asmResolve` ne réaligne rien), une pièce visée sans image est rejouée, `asmExtSync` recale la pièce, puis retour à la pièce seule — tout synchrone après la lecture ; message « mise à jour depuis l'assemblage … : 001 a bougé / a changé. À enregistrer. » (● gardé) ;
+- arbre : ligne 🔗 d'état en tête (clic = relire), 🔗 sur les esquisses et fonctions liées ; assemblage introuvable ou non autorisé : positions gardées, message ; construction : « pièce ouverte seule : position lue dans l'assemblage » ;
+- NumPLans : sans changement du pont, qui retrouve déjà un fichier lié par son nom (`linkSources`) ;
+- **📦 Dossier** (`90-42`) : le lien de contexte (`ctx`) va vers l'assemblage copié ; un autre assemblage n'est jamais copié pour autant.
+
+**Test** : `test_assemblage_piece_seule` (20 contrôles : contexte retenu et écrit, socle déplacé → capot recalé X50 → X60, ● gardé, rouverte à jour, socle sans image rejoué, assemblage introuvable, copie vers un dossier).
+
+**Vérifié dans Chromium** (noyau exact) sur une copie de MERLIN-39 : 001 déplacée de 10 mm dans l'assemblage, 002 ouverte seule → son arête projetée passe de −25 / 25 à −15 / 35, message et ●, 0,25 s ; source de 001 plus récente → relue, rejouée, retour à 002 « à jour ».
 
 CACHE_VER et FORMES_VER inchangés.

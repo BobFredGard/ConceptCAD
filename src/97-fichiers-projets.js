@@ -166,7 +166,7 @@ async function mffPerm(h,mode){
 }
 async function mffWrite(h,opt){
   // composants liés modifiés ici : leurs sources d'abord (47-composants-lies)
-  try{if(asm&&asmLinked().length)await asmLinksWrite();}catch(e){}
+  try{if(asm&&asmLinked().length)await asmLinksWrite(h);}catch(e){} // h : fichier de l'assemblage, retenu par ses pièces (V1.3.4)
   const data=await mffData();
   return await mffWriteSafe(h,data,opt&&opt.quitte?{quitte:true}:undefined);
 }
@@ -395,6 +395,7 @@ async function mffLoadText(txt,name,handle){
   setTimeout(mffMark,1500); // après le rejeu complet (le document se normalise à l'ouverture)
   if(handle)mffRecentAdd(handle);
   try{faceEl.textContent='Ouvert : '+(handle?handle.name:name)+'.';}catch(e){}
+  try{asmSoloApres();}catch(e){} // V1.3.4 : pièce seule qui s'appuie sur d'autres pièces → recalée sur son assemblage (47-assemblage-seule)
 }
 async function mffOpenHandle(h){
   try{

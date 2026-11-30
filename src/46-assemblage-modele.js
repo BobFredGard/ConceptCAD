@@ -289,6 +289,7 @@ function asmResolve(){
   // de son parent, elle est donc fixée avant que le parent n'aligne sur ses repères.
   // → true si une occurrence a bougé
   if(!asm)return false;
+  if(typeof asmSoloBusy!=='undefined'&&asmSoloBusy)return false; // pièce seule recalée (47-assemblage-seule) : positions telles qu'enregistrées
   let ch=false;const seen=new Set();
   try{if(typeof asmFxSync==='function'&&asmFxSync())ch=true;}catch(e){} // paramètres dans les champs (48-assemblage-fx)
   const visit=c=>{
@@ -666,6 +667,7 @@ function asmExtStale(){
   asm.comps.forEach(c=>{if(out.includes(c))return;
     if((c.doc.sketches||[]).some(sk=>(sk.entities||[]).some(e=>{
       if(!e||!e.ext||!e.proj)return false;const s=asmSkExtSig(e.ext,c.id);return s!=null&&s!==e.ext.sig;})))out.push(c);});
+  if(typeof asmSoloBusy!=='undefined'&&asmSoloBusy)return out.filter(c=>c.doc===doc); // pièce seule : elle seule est recalée
   return out;
 }
 /* ── arêtes des autres composants dans une esquisse (V0.8.1) ──

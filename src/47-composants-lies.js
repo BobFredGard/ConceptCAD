@@ -243,9 +243,11 @@ async function asmLinksWarnAsk(){
   try{renderTree();}catch(e){}
 }
 /* ── écrire les sources modifiées ici (avant l'hôte, Ctrl+S) ── */
-async function asmLinksWrite(){
+async function asmLinksWrite(h){
   const out={written:[],failed:[]};
   if(!asm)return out;
+  // V1.3.4 : pièces liées qui s'appuient sur une autre pièce → elles retiennent cet assemblage (47-assemblage-seule)
+  try{await asmCtxNoter(h);}catch(e){}
   for(const L of asmLinked()){
     if(!asmLinkDirty(L))continue;
     const r=await asmLinkHandle(L,true);
