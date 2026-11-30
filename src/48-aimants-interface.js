@@ -251,6 +251,10 @@ function magCtx(x,y,t,c){
   },'magCtxInfo');
   p.appendChild(info);
   btn('🎨 Apparence…',()=>{magCtxClose();try{rdLookPop(x,y,t);}catch(e){}});
+  if(Array.isArray(t.path)&&t.path.length){ // 🎯 Isoler, sous l'apparence (47)
+    btn('🎯 Isoler',()=>{magCtxClose();asmIsolate(t.path.slice());},'magCtxIso');
+    if(asmHiddenCount())btn('👁 Tout afficher',()=>{magCtxClose();asmShowAllOcc();},'magCtxAll');
+  }
   document.body.appendChild(p);
   try{ctxPlace(p,x,y);}catch(e){p.style.left=x+'px';p.style.top=y+'px';}
   setTimeout(()=>{document.addEventListener('pointerdown',magCtxOut,true);document.addEventListener('keydown',magCtxKey,true);},0);

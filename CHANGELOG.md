@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**828 versions**, de `2026-09-28b` à `V1.3.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**829 versions**, de `2026-09-28b` à `V1.3.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9495,3 +9495,21 @@ Fred, 29/11 : « livre V1.3.0 » (V1.3.0 = le tournage de V1.2.7, première vers
 **README** : annonce de V1.3.0 (posage Tour, opérations de tournage, axe C, programmes Fagor 8065 et Siemens 840D, onglets Fraisage / Tournage).
 
 **Test** : `npm run ci` vert. Aucun changement dans le code de l'application. CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.1 - Isoler un composant ; appui long de mesure sur les STEP
+
+Fred, 30/11 : « Il faut l'ajouter au menu contextuel sous le choix matériau » (Isoler, en assemblage) ; « quand on mesure avec la touche CTRL enfoncée dans l'assemblage, […] l'outil de sélection de face ou arêtes en restant appuyé 1s sur le clic gauche ne fonctionne pas sur les STEP importés ».
+
+**Avant** : « 🎯 Isoler » existait seulement pour les corps de la pièce ouverte ; le clic droit sur un composant d'assemblage ouvre la fenêtre d'apparence, sans Isoler. L'appui long (liste de ce qui est sous le clic) ne regardait que les corps de la pièce et était coupé en mode Assembler : les autres composants, STEP importés compris, n'y figuraient jamais.
+
+**Correctif** : `asmIsolate(path)` (47) : le long du chemin de l'instance, seule l'occurrence choisie reste visible à chaque niveau (ancêtres compris, contenu intact), annulable, enregistré ; `asmShowAllOcc` / `asmHiddenCount`. `rdLookIsoRow` (98-rendu-apparence) : « 🎯 Isoler » et « 👁 Tout afficher » sous le matériau de la fenêtre du clic droit (chemin pris par `rdLookAsmHit`) ; mêmes boutons dans le menu des aimants (48-aimants-interface). `choix3dListe(e, mesure)` (90-15) : avec Ctrl, la liste prend les maillages et arêtes de l'outil de mesure (pièce + composants dessinés, `asmMeasVue`, `mesEdgeSegs`), et l'appui long marche aussi en mode Assembler.
+
+**Fichiers** : `47-assemblage-interface`, `98-rendu-apparence`, `48-aimants-interface`, `90-15-choix-sous-clic`.
+
+**Manuel** : *Assemblage* (Isoler un composant ; mesure entre pièces, appui long).
+
+**Test** : `test_assemblage_isoler` (nouveau : isoler un sous-composant, contenu intact, Ctrl+Z, Tout afficher, chemins refusés, enregistrement, boutons de la fenêtre).
+
+**Vérifié dans Chromium** : assemblage Socle + Goupille + boîte STEP 10×20×30 ; clic droit sur la boîte → Isoler sous le matériau, seule la boîte dessinée, Tout afficher, Ctrl+Z ; Ctrl + appui long sur la boîte (Assembler) : 5 éléments dont les faces cachées et le Socle, face arrière puis avant → « Faces parallèles : 10.00 mm » ; même liste en Modéliser.
+
+CACHE_VER et FORMES_VER inchangés.

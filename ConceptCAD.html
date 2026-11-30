@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.0';
+const APP_VER='V1.3.1';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -19744,6 +19744,31 @@ function asmOnChange(viewOnly){
   if(asmMode==='asm'){try{asmDraw();}catch(e){}try{renderTree();}catch(e){}try{renderProps();}catch(e){}}
   else{try{asmCtxDraw();}catch(e){}}
 }
+/* ── 🎯 Isoler un composant (clic droit, sous le matériau — Fred, 30/11) ──
+   path : chemin absolu de l'instance. Le long du chemin, seule l'occurrence choisie reste
+   visible à chaque niveau (ses ancêtres compris) ; ce qu'elle contient n'est pas touché.
+   Comme l'œil de l'arbre : enregistré avec l'assemblage, Ctrl+Z revient en arrière. */
+function asmIsolate(path){
+  if(!asm||!Array.isArray(path)||!path.length||!asmPathOK(path))return false;
+  asmPush('isoler');
+  let c=asmRoot();
+  for(const id of path){
+    if(!c)break;
+    c.occ.forEach(o=>{o.visible=o.id===id;});
+    const o=c.occ.find(q=>q.id===id);c=o?asmComp(o.comp):null;
+  }
+  asmNotify();try{renderTree();}catch(e){}
+  try{faceEl.textContent='Composant isolé — clic droit › 👁 Tout afficher (ou Ctrl+Z) pour revenir.';}catch(e){}
+  return true;
+}
+function asmHiddenCount(){let n=0;if(asm)asm.comps.forEach(c=>(c.occ||[]).forEach(o=>{if(o.visible===false)n++;}));return n;}
+function asmShowAllOcc(){
+  if(!asmHiddenCount())return false;
+  asmPush('tout afficher');
+  asm.comps.forEach(c=>(c.occ||[]).forEach(o=>{o.visible=true;}));
+  asmNotify();try{renderTree();}catch(e){}
+  return true;
+}
 /* ── sélection en mode Placer ── */
 function asmPickAt(e){
   const S=asmSceneGet();
@@ -21402,6 +21427,10 @@ function magCtx(x,y,t,c){
   },'magCtxInfo');
   p.appendChild(info);
   btn('🎨 Apparence…',()=>{magCtxClose();try{rdLookPop(x,y,t);}catch(e){}});
+  if(Array.isArray(t.path)&&t.path.length){ // 🎯 Isoler, sous l'apparence (47)
+    btn('🎯 Isoler',()=>{magCtxClose();asmIsolate(t.path.slice());},'magCtxIso');
+    if(asmHiddenCount())btn('👁 Tout afficher',()=>{magCtxClose();asmShowAllOcc();},'magCtxAll');
+  }
   document.body.appendChild(p);
   try{ctxPlace(p,x,y);}catch(e){p.style.left=x+'px';p.style.top=y+'px';}
   setTimeout(()=>{document.addEventListener('pointerdown',magCtxOut,true);document.addEventListener('keydown',magCtxKey,true);},0);
@@ -87799,15 +87828,28 @@ function choix3dAreteForcee(segs){
     i=segs.findIndex(S=>S&&S.length===P.length&&((eq(S[0],a)&&eq(S[S.length-1],b))||(eq(S[0],b)&&eq(S[S.length-1],a))));}
   return i>=0?{pi:i,dc:0,d:0}:null;
 }
-function choix3dListe(e){
+function choix3dListe(e,mesure){
+  // mesure (Ctrl / Cmd) : ce que voit l'outil de mesure — les corps de la pièce ET les composants
+  // dessinés dans la vue (autour de la pièce, ou mode Assembler), STEP importés compris (mesPick,
+  // mesEdgeSegs, 90-10). Sinon : les corps de la pièce seulement, comme le clic ordinaire.
   const r=renderer.domElement.getBoundingClientRect();
   rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
   // Les faces vues de dos (le fond d'un bloc, vu à travers) ne répondent pas au rayon : leurs
   // matières passent en double face le temps de la recherche.
-  const ms=bodies.filter(b=>b.visible).map(b=>b.mesh),mats=[];
-  ms.forEach(m=>(Array.isArray(m.material)?m.material:[m.material]).forEach(x=>{if(x&&x.side!==THREE.DoubleSide){mats.push([x,x.side]);x.side=THREE.DoubleSide;}}));
+  const asmV=typeof asmMode!=='undefined'&&asmMode==='asm';
+  const ms=asmV?[]:bodies.filter(b=>b.visible).map(b=>b.mesh),mats=[];
+  const ext=[];
+  if(mesure&&!(typeof viewFaoActive==='function'&&viewFaoActive())){
+    try{const G=asmMeasVue();if(G){G.updateMatrixWorld(true);G.traverseVisible(m=>{const d=m.isMesh&&m.userData&&m.userData.rd;if(d&&!d.ghost&&m.name!=='glassIn')ext.push(m);});}}catch(err){}
+  }
+  ms.concat(ext).forEach(m=>(Array.isArray(m.material)?m.material:[m.material]).forEach(x=>{if(x&&x.side!==THREE.DoubleSide){mats.push([x,x.side]);x.side=THREE.DoubleSide;}}));
   let hits=[];
-  try{hits=rayc.intersectObjects(ms,false).sort((a,b)=>a.distance-b.distance);}finally{mats.forEach(([x,s])=>{x.side=s;});}
+  try{
+    hits=rayc.intersectObjects(ms,false);
+    // composants : raycast neutralisé au dessin (asmFill, 47) → celui d'origine de three
+    ext.forEach(m=>{try{THREE.Mesh.prototype.raycast.call(m,rayc,hits);}catch(err){}});
+    hits.sort((a,b)=>a.distance-b.distance);
+  }finally{mats.forEach(([x,s])=>{x.side=s;});}
   const front=hits[0]||null,out=[],vus=new Set();
   hits.forEach(h=>{
     if(h.faceIndex==null)return;
@@ -87822,7 +87864,7 @@ function choix3dListe(e){
   });
   // arêtes à moins de 7 px, cachées comprises
   try{
-    const segs=edgeHoverSegs();
+    const segs=mesure?mesEdgeSegs():edgeHoverSegs();
     if(segs&&segs.length){
       const scr=edgeScrPts(segs,r),S=scr.S,off=scr.off,mx=e.clientX-r.left,my=e.clientY-r.top,wv=new THREE.Vector3(),ortho=camera.isOrthographicCamera;
       let slack=0.3;
@@ -87866,12 +87908,13 @@ function choix3dSurligner(it){
 function choix3dArm(e){
   if(choix3dMinut){choix3dMinut.annuler();choix3dMinut=null;}
   choix3dOuvert=false;
-  if(!choixSouris(e)||skEdit||(typeof asmMode!=='undefined'&&asmMode==='asm'))return;
+  const mesure=ctrlMesureEv(e); // Ctrl / Cmd : la liste de l'outil de mesure (pièce + composants, STEP compris)
+  if(!choixSouris(e)||skEdit||(typeof asmMode!=='undefined'&&asmMode==='asm'&&!mesure))return;
   const mods={ctrlKey:!!e.ctrlKey,metaKey:!!e.metaKey,shiftKey:!!e.shiftKey,altKey:!!e.altKey},cx=e.clientX,cy=e.clientY;
   choix3dMinut=choixAppui(e,()=>{
     choix3dMinut=null;
     const pos={clientX:cx,clientY:cy};
-    const L=choix3dListe(pos);
+    const L=choix3dListe(pos,mesure);
     if(L.length<2)return;
     choix3dOuvert=true; // le relâcher qui suit ne sélectionne rien
     choixMenuOuvrir(cx,cy,'Sous le clic — '+L.length+' éléments',L,{
@@ -117822,6 +117865,7 @@ function rdLookCss(){
     '#rdLook .rlRow,#rdLook .rdRel{display:flex;align-items:center;gap:4px;margin:4px 0}',
     '#rdLook .rlRow>select,#rdLook .rdRel>select:first-child{flex:1;max-width:none}',
     '#rdLook .rdRel>input{width:52px}',
+    '#rdLook .rlIso>button{flex:1;padding:4px 7px}',
     '#rdLook .rlAll{display:flex;align-items:center;gap:5px;margin:2px 0 4px;cursor:pointer}',
     '#rdLook .rlAll>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '#rdLook .rdNote{color:var(--muted);font-size:.68rem;line-height:1.35;margin:4px 0 0}',
@@ -117890,8 +117934,25 @@ function rdLookFill(){
   const ci=el('input');ci.type='color';ci.value=cssHex(L.color);ci.title='Couleur de rendu (la pièce CAO garde la sienne)';
   ci.onchange=()=>{const v=parseInt(ci.value.slice(1),16);if(v>=0){const L2=rdLookGet(t);rdLookSet(t,L2.mat,v,L2.rel);}};
   r.appendChild(ci);p.appendChild(r);
+  rdLookIsoRow(p,t,el);
   p.appendChild(rdRelRow(el,select,L.rel,matDef(L.mat),rel=>{const L2=rdLookGet(t);rdLookSet(t,L2.mat,L2.color,rel);}));
   p.appendChild(el('div','rdNote','Apparence de RENDU, enregistrée avec '+(t.occ?'l’assemblage':'la pièce')+' : atelier RENDU et ambiances de la vue (⚙ → Environnement). La CAO garde sa couleur.'));
+}
+function rdLookIsoRow(p,t,el){
+  // Composant d'assemblage (clic droit dans la vue) : 🎯 Isoler / 👁 Tout afficher, sous le matériau
+  if(!t||!Array.isArray(t.path)||!t.path.length||typeof asmIsolate!=='function')return;
+  const w=el('div','rlRow rlIso');
+  const iso=el('button',null,'🎯 Isoler');iso.id='rdLookIso';
+  iso.title='Ne garder à l’écran que ce composant (les autres sont masqués, comme avec l’œil de l’arbre)';
+  iso.onclick=()=>{const P=t.path.slice();rdLookClose();asmIsolate(P);};
+  w.appendChild(iso);
+  if(asmHiddenCount()){
+    const all=el('button',null,'👁 Tout afficher');all.id='rdLookAll';
+    all.title='Réafficher tous les composants masqués';
+    all.onclick=()=>{rdLookClose();asmShowAllOcc();};
+    w.appendChild(all);
+  }
+  p.appendChild(w);
 }
 function rdLookPop(x,y,t){
   if(!t||!(t.id||t.bid))return;
@@ -117936,7 +117997,8 @@ function rdLookAsmHit(ev){
   if(!hits.length)return null;
   hits.sort((a,b)=>a.distance-b.distance);
   const d=hits[0].object.userData.rd;
-  return {t:{occ:d.occ||null,bid:d.bid,comp:d.comp},distance:hits[0].distance};
+  const ip=hits[0].object.userData.ipath; // chemin de l'instance : « Isoler » (47)
+  return {t:{occ:d.occ||null,bid:d.bid,comp:d.comp,path:Array.isArray(ip)?ip.slice():null},distance:hits[0].distance};
 }
 function rdLookList(pane,el){
   // bloc « Matériaux et reliefs » de l'atelier : une ligne par pièce (pastille, nom, matériau) ; clic → fenêtre

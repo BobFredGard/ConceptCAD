@@ -27,6 +27,7 @@ function rdLookCss(){
     '#rdLook .rlRow,#rdLook .rdRel{display:flex;align-items:center;gap:4px;margin:4px 0}',
     '#rdLook .rlRow>select,#rdLook .rdRel>select:first-child{flex:1;max-width:none}',
     '#rdLook .rdRel>input{width:52px}',
+    '#rdLook .rlIso>button{flex:1;padding:4px 7px}',
     '#rdLook .rlAll{display:flex;align-items:center;gap:5px;margin:2px 0 4px;cursor:pointer}',
     '#rdLook .rlAll>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '#rdLook .rdNote{color:var(--muted);font-size:.68rem;line-height:1.35;margin:4px 0 0}',
@@ -95,8 +96,25 @@ function rdLookFill(){
   const ci=el('input');ci.type='color';ci.value=cssHex(L.color);ci.title='Couleur de rendu (la pièce CAO garde la sienne)';
   ci.onchange=()=>{const v=parseInt(ci.value.slice(1),16);if(v>=0){const L2=rdLookGet(t);rdLookSet(t,L2.mat,v,L2.rel);}};
   r.appendChild(ci);p.appendChild(r);
+  rdLookIsoRow(p,t,el);
   p.appendChild(rdRelRow(el,select,L.rel,matDef(L.mat),rel=>{const L2=rdLookGet(t);rdLookSet(t,L2.mat,L2.color,rel);}));
   p.appendChild(el('div','rdNote','Apparence de RENDU, enregistrée avec '+(t.occ?'l’assemblage':'la pièce')+' : atelier RENDU et ambiances de la vue (⚙ → Environnement). La CAO garde sa couleur.'));
+}
+function rdLookIsoRow(p,t,el){
+  // Composant d'assemblage (clic droit dans la vue) : 🎯 Isoler / 👁 Tout afficher, sous le matériau
+  if(!t||!Array.isArray(t.path)||!t.path.length||typeof asmIsolate!=='function')return;
+  const w=el('div','rlRow rlIso');
+  const iso=el('button',null,'🎯 Isoler');iso.id='rdLookIso';
+  iso.title='Ne garder à l’écran que ce composant (les autres sont masqués, comme avec l’œil de l’arbre)';
+  iso.onclick=()=>{const P=t.path.slice();rdLookClose();asmIsolate(P);};
+  w.appendChild(iso);
+  if(asmHiddenCount()){
+    const all=el('button',null,'👁 Tout afficher');all.id='rdLookAll';
+    all.title='Réafficher tous les composants masqués';
+    all.onclick=()=>{rdLookClose();asmShowAllOcc();};
+    w.appendChild(all);
+  }
+  p.appendChild(w);
 }
 function rdLookPop(x,y,t){
   if(!t||!(t.id||t.bid))return;
@@ -141,7 +159,8 @@ function rdLookAsmHit(ev){
   if(!hits.length)return null;
   hits.sort((a,b)=>a.distance-b.distance);
   const d=hits[0].object.userData.rd;
-  return {t:{occ:d.occ||null,bid:d.bid,comp:d.comp},distance:hits[0].distance};
+  const ip=hits[0].object.userData.ipath; // chemin de l'instance : « Isoler » (47)
+  return {t:{occ:d.occ||null,bid:d.bid,comp:d.comp,path:Array.isArray(ip)?ip.slice():null},distance:hits[0].distance};
 }
 function rdLookList(pane,el){
   // bloc « Matériaux et reliefs » de l'atelier : une ligne par pièce (pastille, nom, matériau) ; clic → fenêtre
