@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**829 versions**, de `2026-09-28b` à `V1.3.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**830 versions**, de `2026-09-28b` à `V1.3.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9511,5 +9511,17 @@ Fred, 30/11 : « Il faut l'ajouter au menu contextuel sous le choix matériau »
 **Test** : `test_assemblage_isoler` (nouveau : isoler un sous-composant, contenu intact, Ctrl+Z, Tout afficher, chemins refusés, enregistrement, boutons de la fenêtre).
 
 **Vérifié dans Chromium** : assemblage Socle + Goupille + boîte STEP 10×20×30 ; clic droit sur la boîte → Isoler sous le matériau, seule la boîte dessinée, Tout afficher, Ctrl+Z ; Ctrl + appui long sur la boîte (Assembler) : 5 éléments dont les faces cachées et le Socle, face arrière puis avant → « Faces parallèles : 10.00 mm » ; même liste en Modéliser.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.2 - Isoler : boutons au-dessus du matériau
+
+Fred, 30/11 (capture de la fenêtre du clic droit) : « Mets les bouton au dessus du matériau ».
+
+**Correctif** : `rdLookFill` (98-rendu-apparence) place la ligne « 🎯 Isoler / 👁 Tout afficher » (`rdLookIsoRow`) juste sous le nom du composant, avant le choix du matériau.
+
+**Manuel** : *Assemblage* (au-dessus du matériau).
+
+**Vérifié dans Chromium** : fenêtre du clic droit d'un composant : nom, Isoler / Tout afficher, matériau, relief, patine.
 
 CACHE_VER et FORMES_VER inchangés.
