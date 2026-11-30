@@ -330,6 +330,7 @@ const SUITES = [
   "test_composants_references",
   "test_composants_aretes_esquisse",
   "test_assemblage_piece_seule",
+  "test_assemblage_ordre",
   "test_asm_jusqua",
   "test_contour_arc_rayon",
   "test_projeter_appui_long",

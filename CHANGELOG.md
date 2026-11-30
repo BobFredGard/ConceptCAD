@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**835 versions**, de `2026-09-28b` à `V1.3.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**836 versions**, de `2026-09-28b` à `V1.3.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9588,5 +9588,15 @@ CACHE_VER et FORMES_VER inchangés.
 **Correctif** (`90-42-export-dossier`) : « Devient » pré-rempli avec le début sans son numéro (`packRenomRacine` : MERLIN-39 → « MERLIN- »), curseur à la fin ; « Copier » (et Entrée) grisé tant que le numéro manque (`packRenomIncomplet` : « MERLIN- » ou nom qui finit par un tiret), avec « Ajouter le numéro… » ; tout effacer = mêmes noms, comme avant.
 
 **Test** : `test_export_dossier` 43 revu, +1 (44 : Copier grisé sans numéro, permis vide ou avec numéro) ; fenêtre vérifiée dans Chromium.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.8 - Assemblage : ranger les composants dans l'arbre (tri, glisser, dossier Normalisés)
+
+**Cause** (Fred, 30/11) : « j'aimerais pouvoir déplacer un composant […] lui et ses relations associées […] dans un but de grouper par nom les composants dans l'arbre. Ou alors, juste les trier par nom ? » ; « si cela impacte la time line aussi ? » ; choix : « Tri+glisser et un dossier pour tout ce qui est composants dits "Normalisés" ».
+
+**Correctif** (`48-assemblage-ordre`, nouveau ; `42-arbre-modele`) : l'ordre de l'arbre est celui des occurrences de chaque porteur (`c.occ`, enregistré) ; `asmSortOcc` (bouton A→Z de la ligne « Composants », tri naturel, tout l'arbre sauf les composants liés) ; `asmOccMove` / `treeDragOcc` / `treeDropOcc` : glisser une occurrence ou un groupe ×N sur une autre du même porteur (vers le bas : après, vers le haut : avant) ; dossier 🔩 Normalisés (`doc.std`) en fin de liste, replié par défaut, ouvert de lui-même quand il contient la sélection. Positions et relations inchangées (`asmResolveIn` suit les dépendances, pas la liste), timeline inchangée (étapes par identifiant ; fichier ancien : timeline construite avant le premier tri) ; une étape d'annulation par geste.
+
+**Test** : `test_assemblage_ordre` (24) ; vérifié dans Chromium.
 
 CACHE_VER et FORMES_VER inchangés.

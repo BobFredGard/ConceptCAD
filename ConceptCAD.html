@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.7';
+const APP_VER='V1.3.8';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -17268,7 +17268,7 @@ function treeComps(L,P){
       (o.align?(o.align.type?'<span class="tbadge j" title="Liaison">⚙ '+asmEsc((ASM_JOINTS[o.align.type]||{}).lab||'')+'</span>':'<span class="tbadge j" title="Alignée sur un repère (rigide)">⚙ Rigide</span>'):'')+
       (Array.isArray(o.cons)&&o.cons.length&&!o.align?'<span class="tbadge j" title="Relations entre faces : '+asmEsc(o.cons.map(k=>(ASM_CONS[k.t]||{}).lab).join(', '))+'">🧲 '+o.cons.length+'</span>':'')+
       (o.st==='warn'?'<span class="tbadge w" title="'+asmEsc(o.msg)+'">⚠</span>':'');
-    L.push({drop:treeDropComp(inst.comp),lvl:lv,cls:'tnode tocc'+(self?' tactive':'')+(direct&&asmMode==='asm'&&asmLotHas(id)?' sel':'')+(o.visible===false?' hidden':''),
+    L.push({drag:treeDragOcc([id])||undefined,drop:treeDropOcc([id],treeDropComp(inst.comp)),lvl:lv,cls:'tnode tocc'+(self?' tactive':'')+(direct&&asmMode==='asm'&&asmLotHas(id)?' sel':'')+(o.visible===false?' hidden':''),
       style:(!mine&&!self)?{opacity:'0.55'}:{},
       html:tri+'<span>'+(self?'✏️':asmCompIcon(c))+'</span><span class="nm">'+asmEsc(o.name)+sub+'</span>'+badges+
         '<span class="eye" title="Afficher / masquer">'+(o.visible===false?EYE_OFF:'👁')+'</span>',
@@ -17310,8 +17310,10 @@ function treeComps(L,P){
   const kids=(cid,path,lv)=>{
     const c=asmComp(cid);if(!c||stack.has(cid))return;
     stack.add(cid);
-    const G=[];c.occ.forEach(o=>{let g=G.find(x=>x.comp===o.comp);if(!g)G.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
-    G.forEach(g=>{
+    const G0=[];c.occ.forEach(o=>{let g=G0.find(x=>x.comp===o.comp);if(!g)G0.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
+    // V1.3.8 : pièces normalisées (catalogue) dans un dossier 🔩 Normalisés, en fin de liste (48-assemblage-ordre)
+    const GS=G0.filter(g=>asmCompStd(asmComp(g.comp))),G=G0.filter(g=>GS.indexOf(g)<0);
+    const emitG=(g,lv)=>{
       if(g.occ.length<TREE_GRP_MIN){g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv));return;}
       const gk=(path.join('/')||'/')+'#'+g.comp;
       // jamais replié quand il contient l'instance éditée ou l'occurrence sélectionnée
@@ -17320,7 +17322,8 @@ function treeComps(L,P){
       const gc=asmComp(g.comp)||{};
       const nf=g.occ.filter(o=>o.fixed).length,nj=g.occ.filter(o=>o.align).length,nh=g.occ.filter(o=>o.visible===false).length;
       const gt=()=>{if(force)return;if(treeGrpOpen.has(gk))treeGrpOpen.delete(gk);else treeGrpOpen.add(gk);renderTree();};
-      L.push({lvl:lv,cls:'tnode tgrp'+(nh===g.occ.length?' hidden':''),
+      const gids=g.occ.map(o=>o.id);
+      L.push({drag:treeDragOcc(gids)||undefined,drop:treeDropOcc(gids),lvl:lv,cls:'tnode tgrp'+(nh===g.occ.length?' hidden':''),
         html:'<span class="tri" title="Afficher / masquer les occurrences">'+(gopen?'▼':'▶')+'</span><span>'+asmCompIcon(gc)+'</span><span class="nm">'+asmEsc(gc.name)+
           ' <span style="color:var(--muted)">×'+g.occ.length+'</span>'+(nf?' <span title="'+nf+' fixée(s)">📌'+(nf<g.occ.length?nf:'')+'</span>':'')+
           (nj?' <span title="'+nj+' liée(s) / alignée(s)">⚙'+(nj<g.occ.length?nj:'')+'</span>':'')+'</span>'+
@@ -17339,7 +17342,22 @@ function treeComps(L,P){
           eye:()=>{asmPush('visibilité');const v=nh===g.occ.length;g.occ.forEach(o=>{o.visible=v;});asmNotify();renderTree();},
           dbl:()=>asmShow(path.concat(g.occ[0].id),'part')}});
       if(gopen)g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv+1));
-    });
+    };
+    G.forEach(g=>emitG(g,lv));
+    if(GS.length){
+      const sk=(path.join('/')||'/')+'#std',nS=GS.reduce((t,g)=>t+g.occ.length,0);
+      const sforce=Q||GS.some(g=>g.occ.some(o=>pre(path.concat(o.id),AP)||(asmSelId===o.id&&same(path,AP))));
+      const sopen=treeStdOpen.has(sk)||sforce;
+      const sids=GS.reduce((t,g)=>t.concat(g.occ.map(o=>o.id)),[]),sh=GS.every(g=>g.occ.every(o=>o.visible===false));
+      L.push({lvl:lv,cls:'tnode tsec tstd'+(sh?' hidden':''),
+        html:'<span class="tri" title="Déplier / replier">'+(sopen?'▼':'▶')+'</span><span>🔩</span><span class="nm">Normalisés <span style="color:var(--muted)">('+nS+')</span></span>'+
+          '<span class="eye" title="Afficher / masquer toutes les pièces normalisées">'+(sh?EYE_OFF:'👁')+'</span>',
+        title:'Pièces du catalogue normalisé (vis, écrous, rondelles…) · ▶ = les détailler · 👁 = toutes',
+        on:{tri:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
+          click:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
+          eye:()=>{asmPush('visibilité');sids.forEach(id=>{const o=asmOcc(id);if(o)o.visible=sh;});asmNotify();renderTree();}}});
+      if(sopen)GS.forEach(g=>emitG(g,lv+1));
+    }
     stack.delete(cid);
   };
   const walk=(cid,path,lv)=>{
@@ -17356,9 +17374,11 @@ function treeComps(L,P){
   const RD=(rs&&rs.c&&rs.c.doc)||{};
   if(rs&&(rs.edit||(RD.features||[]).length||(RD.sketches||[]).length))content(root,Object.assign({},rs,{open:true}),1);
   const open0=asmTreeOpen||Q||n>0; // jamais replié sur la pièce qu'on modélise
-  sec(1,open0,'📦','Composants <span style="color:var(--muted)">('+(all.length-1)+')</span>',
-    (all.length-1)+' occurrence(s) de '+(asm.comps.length-1)+' composant(s) sous la racine',
-    ()=>{if(n>0)return;asmTreeOpen=!asmTreeOpen;renderTree();});
+  {const tg=()=>{if(n>0)return;asmTreeOpen=!asmTreeOpen;renderTree();};
+   L.push({lvl:1,cls:'tnode tsec',title:(all.length-1)+' occurrence(s) de '+(asm.comps.length-1)+' composant(s) sous la racine · glisser un composant sur un autre pour le déplacer (positions, relations et timeline inchangées)',
+    html:'<span class="tri" title="Déplier / replier">'+(open0?'▼':'▶')+'</span><span>📦</span><span class="nm">Composants <span style="color:var(--muted)">('+(all.length-1)+')</span></span>'+
+      (all.length>2?'<span class="srt tbadge" style="cursor:pointer" title="Trier les composants par nom (…-002 avant …-010) — positions, relations et timeline inchangées · Ctrl+Z pour revenir">A→Z</span>':''),
+    on:{click:tg,srt:()=>{if(!asmSortOcc()){try{mffToast('Composants déjà rangés par nom.');}catch(e){}}}}});}
   const nl=asmLinked().length;
   if(nl){
     const w=asmLinked().some(Q2=>Q2.link.st==='warn');
@@ -17534,7 +17554,7 @@ function treeDropComp(cid){
 }
 
 /* ── rendu ── */
-const TREE_ACTS=['mv','tri','eye','pwr'];
+const TREE_ACTS=['mv','tri','eye','pwr','srt']; // srt : tri des composants par nom (48-assemblage-ordre)
 function treeDispatch(r,ev){
   // une ligne = un gestionnaire : la classe de la cible choisit l'action
   const on=r.on||{},tg=ev&&ev.target,cl=tg&&tg.classList;
@@ -23022,6 +23042,82 @@ function asmMeasName(m){
   for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o)break;n.push(o.name);c=asmComp(o.comp);}
   return n.join(' › ')||'pièce';
 }
+
+/* ═══════════════ 48-assemblage-ordre.js — assemblage ordre ═══════════════ */
+/* ---------- ordre des composants dans l'arbre (V1.3.8) ----------
+   Demande de Fred (30/11) : « déplacer un composant [dans l'arbre] … dans un but de grouper par nom les
+   composants » ; choix : « Tri+glisser et un dossier pour tout ce qui est composants dits "Normalisés" ».
+   L'ordre de l'arbre = l'ordre des occurrences de chaque porteur (c.occ), enregistré avec le fichier.
+   Le changer ne touche ni aux positions ni aux relations : asmResolveIn place les occurrences dans
+   l'ordre de leurs DÉPENDANCES, pas dans celui de la liste ; ni à la timeline (48-assemblage-historique) :
+   ses étapes visent les occurrences par identifiant — elle est seulement créée AVANT un premier
+   réordonnancement (fichier ancien sans timeline : elle se construit dans l'ordre de la liste).
+     · asmSortOcc : tri par nom (numéros dans l'ordre : …-002 avant …-010), tout l'arbre sauf les
+       composants liés (leur fichier ne change pas pour un ordre d'affichage) ;
+     · asmOccMove : glisser une occurrence (ou un groupe ×N) sur une autre du même porteur ;
+     · dossier 🔩 Normalisés (42-arbre-modele) : occurrences des pièces du catalogue (doc.std),
+       regroupées en fin de liste — affichage seulement, l'ordre reste celui de c.occ. */
+let treeStdOpen=new Set(); // dossiers « Normalisés » dépliés (clé = chemin du porteur)
+function asmNomCmp(a,b){
+  return String(a||'').localeCompare(String(b||''),'fr',{numeric:true,sensitivity:'base'});
+}
+function asmOrdreProteger(c){
+  // timeline construite AVANT de toucher à l'ordre (fichier ancien : sinon bâtie dans le nouvel ordre)
+  try{if(typeof asmHistOf==='function')asmHistOf(c);}catch(e){}
+}
+function asmSortOcc(){
+  // → nombre de porteurs dont l'ordre a changé
+  if(!asm)return 0;
+  const P=asm.comps.filter(c=>c&&!c.link&&Array.isArray(c.occ)&&c.occ.length>1);
+  const tri=c=>c.occ.map((o,i)=>({o,i})).sort((a,b)=>asmNomCmp(a.o.name,b.o.name)||a.i-b.i).map(x=>x.o);
+  const ch=P.filter(c=>{const s=tri(c);return s.some((o,i)=>o!==c.occ[i]);});
+  if(!ch.length)return 0;
+  ch.forEach(asmOrdreProteger);
+  asmPush('tri des composants par nom');
+  ch.forEach(c=>{c.occ=tri(c);});
+  asmNotify();
+  try{renderTree();}catch(e){}
+  return ch.length;
+}
+function asmOccMove(ids,targetId,after){
+  // Occurrences ids (même porteur) placées avant (ou après) targetId → true si l'ordre a changé
+  if(!asm||!Array.isArray(ids)||!ids.length||!targetId||ids.indexOf(targetId)>=0)return false;
+  const c=asmOccOwner(ids[0]);
+  if(!c||c.link||!c.occ.some(o=>o.id===targetId)||!ids.every(id=>c.occ.some(o=>o.id===id)))return false;
+  const mov=c.occ.filter(o=>ids.indexOf(o.id)>=0),rest=c.occ.filter(o=>ids.indexOf(o.id)<0);
+  const t=rest.findIndex(o=>o.id===targetId);
+  const out=rest.slice(0,after?t+1:t).concat(mov,rest.slice(after?t+1:t));
+  if(out.every((o,i)=>o===c.occ[i]))return false;
+  asmOrdreProteger(c);
+  asmPush('ordre des composants');
+  c.occ=out;
+  asmNotify();
+  try{renderTree();}catch(e){}
+  return true;
+}
+function treeDragOcc(ids){
+  const c=asm&&asmOccOwner(ids[0]);
+  return c&&!c.link?{kind:'occ',id:ids[0],ids:ids.slice(),owner:c.id}:null;
+}
+function treeDropOcc(ids,base){
+  // Ligne d'occurrence (ou groupe ×N) : reçoit une occurrence du même porteur ; base = autre dépôt
+  // possible sur la même ligne (corps ou esquisse vers un composant, treeDropComp)
+  return {
+    accept:D=>{
+      if(D&&D.kind==='occ'){const c=asm&&asmOccOwner(ids[0]);return !!c&&D.owner===c.id&&!D.ids.some(id=>ids.indexOf(id)>=0);}
+      return !!base&&base.accept(D);
+    },
+    fn:D=>{
+      if(D.kind!=='occ')return base&&base.fn(D);
+      const c=asmOccOwner(ids[0]);if(!c)return;
+      // vers le bas : après la cible ; vers le haut : avant
+      const iS=c.occ.findIndex(o=>o.id===D.ids[0]),iT=c.occ.findIndex(o=>o.id===ids[0]);
+      const down=iS>=0&&iS<iT;
+      asmOccMove(D.ids,down?ids[ids.length-1]:ids[0],down);
+    }
+  };
+}
+function asmCompStd(c){return !!(c&&c.doc&&c.doc.std);}
 
 /* ═══════════════ 48-assemblage-placement.js — assemblage placement ═══════════════ */
 /* ---------- composants : placement des occurrences (V0.6.0 → V0.6.1) ----------

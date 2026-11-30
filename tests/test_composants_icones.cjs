@@ -70,7 +70,8 @@ const vm=require('vm');
     att(ic==='Support=📦,CHC=chc,CHC=chc,CHC=chc,Goupille=pin','4 : timeline : '+ic);
     {const o=Rt.occ[0];o.cons=[{id:'r1',t:'coinc',a:{path:[],f:{k:'plane',c:[0,0,0],n:[0,0,1]}},b:{path:[],f:{k:'plane',c:[0,0,0],n:[0,0,-1]}},v:0,inv:false}];asmNotify();
       const s=asmHistOf(Rt).find(q=>q.k==='rel');att(s&&/^🧲/.test(asmHistIcon(Rt,s)),'4b : relation : toujours l’aimant');}
-    {const L=[];treeComps(L,null);const h=L.map(r=>r.html||'').join('\\n');
+    {treeStdOpen.add('/#std'); // V1.3.8 : pièces normalisées dans le dossier 🔩 Normalisés, ouvert ici
+     const L=[];treeComps(L,null);const h=L.map(r=>r.html||'').join('\\n');
       const g=L.find(r=>/tgrp/.test(r.cls||'')&&/CHC M6/.test(r.html||''));att(g&&/data-std="chc"/.test(g.html)&&/×3/.test(g.html),'4c : arbre : groupe des 3 vis dessiné');
       att(/data-std="pin"/.test(h),'4d : arbre : goupille dessinée');
       const sup=L.find(r=>/Support:1/.test(r.html||''));att(sup&&/📦/.test(sup.html)&&!/stdIc/.test(sup.html),'4e : arbre : pièce ordinaire = cube');}
