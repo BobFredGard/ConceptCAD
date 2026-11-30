@@ -293,6 +293,31 @@ function asmOnChange(viewOnly){
   if(asmMode==='asm'){try{asmDraw();}catch(e){}try{renderTree();}catch(e){}try{renderProps();}catch(e){}}
   else{try{asmCtxDraw();}catch(e){}}
 }
+/* ── 🎯 Isoler un composant (clic droit, sous le matériau — Fred, 30/11) ──
+   path : chemin absolu de l'instance. Le long du chemin, seule l'occurrence choisie reste
+   visible à chaque niveau (ses ancêtres compris) ; ce qu'elle contient n'est pas touché.
+   Comme l'œil de l'arbre : enregistré avec l'assemblage, Ctrl+Z revient en arrière. */
+function asmIsolate(path){
+  if(!asm||!Array.isArray(path)||!path.length||!asmPathOK(path))return false;
+  asmPush('isoler');
+  let c=asmRoot();
+  for(const id of path){
+    if(!c)break;
+    c.occ.forEach(o=>{o.visible=o.id===id;});
+    const o=c.occ.find(q=>q.id===id);c=o?asmComp(o.comp):null;
+  }
+  asmNotify();try{renderTree();}catch(e){}
+  try{faceEl.textContent='Composant isolé — clic droit › 👁 Tout afficher (ou Ctrl+Z) pour revenir.';}catch(e){}
+  return true;
+}
+function asmHiddenCount(){let n=0;if(asm)asm.comps.forEach(c=>(c.occ||[]).forEach(o=>{if(o.visible===false)n++;}));return n;}
+function asmShowAllOcc(){
+  if(!asmHiddenCount())return false;
+  asmPush('tout afficher');
+  asm.comps.forEach(c=>(c.occ||[]).forEach(o=>{o.visible=true;}));
+  asmNotify();try{renderTree();}catch(e){}
+  return true;
+}
 /* ── sélection en mode Placer ── */
 function asmPickAt(e){
   const S=asmSceneGet();

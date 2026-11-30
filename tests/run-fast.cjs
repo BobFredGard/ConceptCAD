@@ -136,6 +136,7 @@ const SUITES = [
   'test_esquisse_plan_cibles',
   'test_construction_modele',
   'test_assemblage_modele',
+  'test_assemblage_isoler',
   'test_arbre_v2',
   'test_anteriorite',
   'test_composants_modele',

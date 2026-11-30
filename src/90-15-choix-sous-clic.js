@@ -217,15 +217,28 @@ function choix3dAreteForcee(segs){
     i=segs.findIndex(S=>S&&S.length===P.length&&((eq(S[0],a)&&eq(S[S.length-1],b))||(eq(S[0],b)&&eq(S[S.length-1],a))));}
   return i>=0?{pi:i,dc:0,d:0}:null;
 }
-function choix3dListe(e){
+function choix3dListe(e,mesure){
+  // mesure (Ctrl / Cmd) : ce que voit l'outil de mesure — les corps de la pièce ET les composants
+  // dessinés dans la vue (autour de la pièce, ou mode Assembler), STEP importés compris (mesPick,
+  // mesEdgeSegs, 90-10). Sinon : les corps de la pièce seulement, comme le clic ordinaire.
   const r=renderer.domElement.getBoundingClientRect();
   rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
   // Les faces vues de dos (le fond d'un bloc, vu à travers) ne répondent pas au rayon : leurs
   // matières passent en double face le temps de la recherche.
-  const ms=bodies.filter(b=>b.visible).map(b=>b.mesh),mats=[];
-  ms.forEach(m=>(Array.isArray(m.material)?m.material:[m.material]).forEach(x=>{if(x&&x.side!==THREE.DoubleSide){mats.push([x,x.side]);x.side=THREE.DoubleSide;}}));
+  const asmV=typeof asmMode!=='undefined'&&asmMode==='asm';
+  const ms=asmV?[]:bodies.filter(b=>b.visible).map(b=>b.mesh),mats=[];
+  const ext=[];
+  if(mesure&&!(typeof viewFaoActive==='function'&&viewFaoActive())){
+    try{const G=asmMeasVue();if(G){G.updateMatrixWorld(true);G.traverseVisible(m=>{const d=m.isMesh&&m.userData&&m.userData.rd;if(d&&!d.ghost&&m.name!=='glassIn')ext.push(m);});}}catch(err){}
+  }
+  ms.concat(ext).forEach(m=>(Array.isArray(m.material)?m.material:[m.material]).forEach(x=>{if(x&&x.side!==THREE.DoubleSide){mats.push([x,x.side]);x.side=THREE.DoubleSide;}}));
   let hits=[];
-  try{hits=rayc.intersectObjects(ms,false).sort((a,b)=>a.distance-b.distance);}finally{mats.forEach(([x,s])=>{x.side=s;});}
+  try{
+    hits=rayc.intersectObjects(ms,false);
+    // composants : raycast neutralisé au dessin (asmFill, 47) → celui d'origine de three
+    ext.forEach(m=>{try{THREE.Mesh.prototype.raycast.call(m,rayc,hits);}catch(err){}});
+    hits.sort((a,b)=>a.distance-b.distance);
+  }finally{mats.forEach(([x,s])=>{x.side=s;});}
   const front=hits[0]||null,out=[],vus=new Set();
   hits.forEach(h=>{
     if(h.faceIndex==null)return;
@@ -240,7 +253,7 @@ function choix3dListe(e){
   });
   // arêtes à moins de 7 px, cachées comprises
   try{
-    const segs=edgeHoverSegs();
+    const segs=mesure?mesEdgeSegs():edgeHoverSegs();
     if(segs&&segs.length){
       const scr=edgeScrPts(segs,r),S=scr.S,off=scr.off,mx=e.clientX-r.left,my=e.clientY-r.top,wv=new THREE.Vector3(),ortho=camera.isOrthographicCamera;
       let slack=0.3;
@@ -284,12 +297,13 @@ function choix3dSurligner(it){
 function choix3dArm(e){
   if(choix3dMinut){choix3dMinut.annuler();choix3dMinut=null;}
   choix3dOuvert=false;
-  if(!choixSouris(e)||skEdit||(typeof asmMode!=='undefined'&&asmMode==='asm'))return;
+  const mesure=ctrlMesureEv(e); // Ctrl / Cmd : la liste de l'outil de mesure (pièce + composants, STEP compris)
+  if(!choixSouris(e)||skEdit||(typeof asmMode!=='undefined'&&asmMode==='asm'&&!mesure))return;
   const mods={ctrlKey:!!e.ctrlKey,metaKey:!!e.metaKey,shiftKey:!!e.shiftKey,altKey:!!e.altKey},cx=e.clientX,cy=e.clientY;
   choix3dMinut=choixAppui(e,()=>{
     choix3dMinut=null;
     const pos={clientX:cx,clientY:cy};
-    const L=choix3dListe(pos);
+    const L=choix3dListe(pos,mesure);
     if(L.length<2)return;
     choix3dOuvert=true; // le relâcher qui suit ne sélectionne rien
     choixMenuOuvrir(cx,cy,'Sous le clic — '+L.length+' éléments',L,{
