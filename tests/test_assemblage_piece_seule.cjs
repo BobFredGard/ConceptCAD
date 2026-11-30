@@ -52,6 +52,7 @@ const vm=require('vm');
     const kA=asmCacheKey(A.doc);
     asmCacheIdbOK=()=>true;asmCacheRead=async keys=>{const o={};keys.forEach(k=>{if(k===kA)o[k]=v;});return o;};
     let lu=0;
+    const __vraiHandle=asmLinkHandle;
     asmLinkHandle=async(L,ask,mode)=>{
       if(L.link&&L.link.rel==='Banc.conceptcad'){lu++;return {h:{name:'Banc.conceptcad',getFile:async()=>({text:async()=>asmTxt})}};}
       return {why:'introuvable'};
@@ -99,6 +100,17 @@ const vm=require('vm');
     att(Lk.length===1&&Lk[0].kind==='ctx'&&Lk[0].l===o.asmCtx,'17 : copie : l’assemblage retenu est un lien à reprendre');
     const refs=new Map([[packSrcKey(o.asmCtx),{rel:'Copie/Banc.conceptcad',key:null,name:'Banc.conceptcad',done:true}]]);
     att(packRelink(o,refs,true)===1&&o.asmCtx.rel==='Copie/Banc.conceptcad'&&o.asmCtx.comp===B.id,'18 : la copie de la pièce vise l’assemblage copié');
+    // 6. enregistrement de l'assemblage depuis un PC distant (Fred, 30/11 : « 1min après ; toujours rien ») :
+    // la question d'autorisation du dossier de projets reste sans réponse — limitée, posée une seule fois
+    docResetEmpty();doc.name='Banc2';asmEnsure();
+    const R2=asmRoot();const Ls=[1,2,3].map(i=>{const c=asmNewComp('P'+i).comp;c.link={rel:'P'+i+'.conceptcad',name:'P'+i+'.conceptcad',sig:'x',pend:true};return c;});
+    asmLinkHandle=__vraiHandle;asmLinkPermMs=150;
+    let dem=0;mffFolder={queryPermission:async()=>'prompt',requestPermission:()=>{dem++;return new Promise(()=>{});}};
+    let t0=Date.now();await asmLinksWrite({name:'Banc2.conceptcad'});let dt=Date.now()-t0;
+    att(dt<2000&&dem===1,'19 : autorisation sans réponse : l’enregistrement continue ('+dt+' ms), une seule question pour 3 pièces');
+    dem=0;t0=Date.now();await asmLinksWrite({name:'Banc2.conceptcad',numplans:true});dt=Date.now()-t0;
+    att(dem===0&&dt<1000,'20 : enregistrement dans NumPLans : aucune question d’accès au dossier du poste ('+dt+' ms)');
+    mffFolder=null;
     return {ATT,OK};
   `;
   const o=await vm.runInContext('(async function(){'+R+'})()',ctx);

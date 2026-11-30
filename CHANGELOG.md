@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**832 versions**, de `2026-09-28b` à `V1.3.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**833 versions**, de `2026-09-28b` à `V1.3.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9556,5 +9556,17 @@ Fred, 30/11 : « Quand je crée dans un composant d'un assemblage et que je me s
 **Test** : `test_assemblage_piece_seule` (20 contrôles : contexte retenu et écrit, socle déplacé → capot recalé X50 → X60, ● gardé, rouverte à jour, socle sans image rejoué, assemblage introuvable, copie vers un dossier).
 
 **Vérifié dans Chromium** (noyau exact) sur une copie de MERLIN-39 : 001 déplacée de 10 mm dans l'assemblage, 002 ouverte seule → son arête projetée passe de −25 / 25 à −15 / 35, message et ●, 0,25 s ; source de 001 plus récente → relue, rejouée, retour à 002 « à jour ».
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.5 - Assemblage : l'enregistrement ne reste plus bloqué sur une autorisation
+
+Fred, 30/11 (PC distant, NumPLans) : « j'ai ouvert l'assemblage et j'ai cliqué sur Sauvegarder… Cela n'aurait pas dû prendre plus de 10s et pourtant, 1min après ; toujours rien ».
+
+**Constat** : journal du serveur NumPLans — aucun envoi depuis le PC distant ce soir-là (d'habitude 8 à 10 Mo/s) : l'enregistrement restait dans le navigateur. Premier enregistrement en V1.3.4 : les 6 pièces liées de MERLIN-39-000 retiennent leur assemblage, donc leurs sources sont réécrites avant l'hôte ; pour chacune, `asmLinkHandle` demandait l'accès au dossier de projets du poste (`requestPermission`), sans limite de temps — question du navigateur invisible dans la fenêtre NumPLans (déjà vu en V1.2.1 pour l'hôte).
+
+**Correctif** (`47-composants-lies`) : autorisation limitée à 10 s (5 s pour la lecture de l'état), comme `mffPerm` ; une seule question par enregistrement (`asmLinkPermKo`) ; aucune quand l'hôte s'enregistre dans NumPLans (le pont y trouve les sources) ; l'étape « pièce liée « … » » s'affiche dans le bandeau d'enregistrement.
+
+**Test** : `test_assemblage_piece_seule` +2 (autorisation sans réponse : 3 pièces en 0,15 s, une seule question ; NumPLans : aucune question).
 
 CACHE_VER et FORMES_VER inchangés.
