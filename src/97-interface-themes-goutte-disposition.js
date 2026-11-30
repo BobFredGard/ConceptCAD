@@ -320,7 +320,7 @@ function gtTigeDetail(s){
     case 'extrude':return o.upto?(o.op==='cut'?'découpe':'extrusion')+' jusqu’à une face':(o.op==='cut'?'découpe ':'')+n(o.distance)+' mm';
     case 'revolve':return n(o.angle)+'°';
     case 'hole':return 'Ø'+n(o.d)+(o.end==='through'?' débouchant':' × '+n(o.depth));
-    case 'xfillet':case 'fillet':{const k=(o.edges||[]).length;return (o.chamfer?'chanfrein':'congé')+(k?' · '+k+' arête'+(k>1?'s':''):'');}
+    case 'xfillet':case 'fillet':{if(o.mode3f)return 'congé 3 faces · '+(o.f3||[]).length+' face'+((o.f3||[]).length>1?'s':'');const k=(o.edges||[]).length;return (o.chamfer?'chanfrein':'congé')+(k?' · '+k+' arête'+(k>1?'s':''):'');}
     case 'xdraft':return 'dépouille '+n(o.angle)+'°';
     case 'xmove':return n(o.dist)+' mm';
     case 'repeat':return 'répétition'+(o.mode==='circ'?' circulaire':o.mode==='lin'?' linéaire':'');

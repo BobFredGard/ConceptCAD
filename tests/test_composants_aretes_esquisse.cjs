@@ -68,6 +68,19 @@ const vm=require('vm');
     // le composant actif ne se vise pas lui-même
     asmActivatePath([oA.id]);inject(5,'h2');
     att(asmSkExtLists().every(l=>l.ext.path.join()!==oA.id),'14 : socle actif : ses propres instances ne sont pas proposées');
+    // V1.3.3 : esquisse ouverte dans le socle alors que le capot est à rejouer — le rejeu du capot
+    // attend la fermeture (avant : asmActivate → asmLeavePart refermait l'esquisse, MERLIN-39-001)
+    const dort=ms=>new Promise(r=>setTimeout(r,ms));
+    const skA={id:'ska',name:'Esquisse socle',plane:'XY',visible:true,origin:[0,0,0],points:{},entities:[],constraints:[],dims:[],seq:1};
+    doc.sketches.push(skA);openSketch('ska');
+    inject(5,'h3');
+    att(asmExtStale().includes(B)&&asmPartBusy(),'14b : esquisse ouverte, capot à rejouer : composant actif occupé');
+    asmExtSyncSoon();await dort(50);
+    att(skEdit&&skEdit.id==='ska'&&asm.active===A.id,'14c : l’esquisse du socle reste ouverte (rejeu du capot différé)');
+    closeSketch(false);
+    att(!asmPartBusy(),'14d : esquisse fermée : plus occupé');
+    inject(5,'h4');await dort(900);
+    att(!asmExtStale().includes(B)&&asm.active===A.id,'14e : le capot est rejoué après la fermeture, le socle reste actif');
     asmActivatePath([]);
     // fichier
     const js=serialise();await deserialise(js,{rebuild:false});

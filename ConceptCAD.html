@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.2';
+const APP_VER='V1.3.11';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -433,7 +433,7 @@ const CACHE_VER='2026-11-25-001';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-11-24-001';
+const FORMES_VER='2026-11-30-001'; // V1.3.9 : congé tangent à une face arrondie (occCongeSection)
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -5074,7 +5074,7 @@ function xLabel(k){return xIsChamfer(k)?'Chanfrein exact':'Congé exact';}
 function xLabelLow(k){return xIsChamfer(k)?'chanfrein exact':'congé exact';}
 function xIcon(k){return xIsChamfer(k)?'⟋':'⤢';}
 function xDimPrefix(k){return xIsChamfer(k)?'D':'R';}
-function xFeatName(f){return xLabel(xKindOf(f))+' ('+((f&&f.edges)||[]).length+' arête(s))';}
+function xFeatName(f){if(f&&f.mode3f)return 'Congé 3 faces ('+((f.f3)||[]).length+' face(s))';return xLabel(xKindOf(f))+' ('+((f&&f.edges)||[]).length+' arête(s))';}
 /* V0.11.19 : CHANFREIN à deux distances ou distance + angle (idée SolidCraft `solid.chamfer`).
    Champs de la fonction (et du mode de commande filModeX) : cmode 'eq' (défaut, distance égale,
    comme avant) | 'd2' (D1 par arête, D2 = cd2 sur la seconde face) | 'da' (D1 par arête, angle
@@ -5175,6 +5175,72 @@ function occSecteurSonde(inAt){
     if(runs===0||(!court&&runs===2))return{N,S,it:16};
   }
 }
+// V1.3.9 (Fred, 30/11, MERLIN-39-001 : « J'attends un congé tangent aux 2 faces de l'arête ») : section d'un
+// congé quand une face de l'arête est un CYLINDRE d'axe parallèle à l'arête (arête de 2 mm entre une face
+// plane et un arrondi R4,2 qui s'y coupent à 66°, refusée par le noyau). Dans le plan de section, c'est
+// un cercle de rayon r tangent à une droite et à un cercle (ou à deux cercles) : centre C, points de
+// tangence T1 (côté d1), T2 (côté d2). → {C,T1,T2,cy1,cy2} ; null : pas de cylindre de ce genre (calcul
+// plan) ; false : pas de solution (rayon trop grand pour ce cylindre).
+function occCongeSection(shape,A,B,M,t,d1,d2,b,r){
+  const sub=(p,q)=>[p[0]-q[0],p[1]-q[1],p[2]-q[2]],add=(p,q)=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]],mul=(p,k)=>[p[0]*k,p[1]*k,p[2]*k];
+  const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2],len=p=>Math.hypot(p[0],p[1],p[2]),nrm=p=>{const l=len(p)||1;return mul(p,1/l);};
+  const cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];
+  const axe=(q,cy)=>add(cy.p,mul(cy.a,dot(sub(q,cy.p),cy.a))); // pied sur l'axe
+  const cyls=[];
+  occSubShapes(shape,'TopAbs_FACE').forEach(f=>{
+    const sd=occSurfDesc(f);try{f.delete();}catch(e){}
+    if(sd.k!=='cy'||Math.abs(Math.abs(dot(sd.a,t))-1)>1e-7)return;
+    const rA=len(sub(A,axe(A,sd))),rB=len(sub(B,axe(B,sd)));
+    if(Math.abs(rA-sd.r)>1e-5||Math.abs(rB-sd.r)>1e-5)return;
+    const Cc=axe(M,sd);
+    if(!cyls.some(c=>len(sub(c.Cc,Cc))<1e-6&&Math.abs(c.Rc-sd.r)<1e-6))cyls.push({Cc,Rc:sd.r});
+  });
+  if(!cyls.length)return null;
+  // à quel côté (d1 ou d2) appartient chaque cylindre : sa tangente en M
+  const cote=[null,null];
+  cyls.forEach(cy=>{
+    const tg=cross(t,nrm(sub(M,cy.Cc))),a1=Math.abs(dot(tg,d1)),a2=Math.abs(dot(tg,d2));
+    const k=a1>=a2?0:1;if((k?a2:a1)>0.999&&!cote[k])cote[k]=cy;
+  });
+  if(!cote[0]&&!cote[1])return null;
+  const eps=Math.min(1e-3,r*0.01);
+  // contrainte de chaque côté : plan (droite) ou cylindre (cercle décalé de r côté matière)
+  const lieu=(k,d)=>{
+    const cy=cote[k];
+    if(!cy){let n=sub(b,mul(d,dot(b,d)));if(len(n)<1e-9)return null;return {pl:true,d,n:nrm(n)};}
+    const dehors=len(sub(add(M,mul(b,eps)),cy.Cc))>cy.Rc; // matière hors du cercle (creux) ou dedans (bosse)
+    const Rk=dehors?cy.Rc+r:cy.Rc-r;
+    return Rk>1e-9?{pl:false,cy,Rk}:null;
+  };
+  const L1=lieu(0,d1),L2=lieu(1,d2);
+  if(!L1||!L2)return false;
+  const ref=add(M,mul(b,r)); // près du coin, côté matière
+  let C=null;
+  if(L1.pl||L2.pl){
+    const P=L1.pl?L1:L2,Q=L1.pl?L2:L1;
+    // C = M + d·s + n·r, |C − Cc| = Rk : s² + 2(Q0·d)s + |Q0|² − Rk² = 0
+    const Q0=sub(add(M,mul(P.n,r)),Q.cy.Cc),bq=dot(Q0,P.d),cq=dot(Q0,Q0)-Q.Rk*Q.Rk,D=bq*bq-cq;
+    if(D<0)return false;
+    const ss=[-bq-Math.sqrt(D),-bq+Math.sqrt(D)].filter(s=>s>1e-9).sort((u,v)=>u-v);
+    if(!ss.length)return false;
+    C=add(add(M,mul(P.d,ss[0])),mul(P.n,r));
+  }else{
+    // deux cercles décalés : intersection dans le plan de section, la plus proche du coin
+    const c1=L1.cy.Cc,c2=sub(L2.cy.Cc,t.map((v,i)=>v*dot(sub(L2.cy.Cc,c1),t)));
+    const dd=sub(c2,c1),dl=len(dd);if(dl<1e-9)return false;
+    const a=(L1.Rk*L1.Rk-L2.Rk*L2.Rk+dl*dl)/(2*dl),h2=L1.Rk*L1.Rk-a*a;if(h2<0)return false;
+    const e=nrm(dd),f=cross(t,e),m=add(c1,mul(e,a)),h=Math.sqrt(h2);
+    const S=[add(m,mul(f,h)),sub(m,mul(f,h))].sort((u,v)=>len(sub(u,ref))-len(sub(v,ref)));
+    C=S[0];
+  }
+  if(dot(sub(C,M),b)<=0||len(sub(C,M))>20*r+10)return false; // centre du mauvais côté : pas un congé de ce coin
+  const tan=(L,d)=>L.pl?sub(C,mul(L.n,r)):add(L.cy.Cc,mul(nrm(sub(C,L.cy.Cc)),L.cy.Rc));
+  const T1=tan(L1,d1),T2=tan(L2,d2);
+  // tangence réelle : chaque point de tangence à r du centre, et du côté de sa face (devant le coin)
+  if([T1,T2].some(T=>Math.abs(len(sub(T,C))-r)>1e-6))return false;
+  if(dot(sub(T1,M),d1)<-1e-9||dot(sub(T2,M),d2)<-1e-9)return false;
+  return {C,T1,T2,cy1:L1.pl?null:L1.cy,cy2:L2.pl?null:L2.cy};
+}
 function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
   // cham/firstN (V0.11.19) : chanfrein asymétrique — options xChamOpts et normale sortante de
   // la PREMIÈRE face (celle qui porte D1) ; sans normale utilisable, l'outil renonce (null →
@@ -5233,6 +5299,26 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
     al=Math.acos(Math.max(-1,Math.min(1,dot(d1,d2))));
     if(!(al>0.05&&al<Math.PI-0.02))return null;
     const b=nrm(add(d1,d2));
+    // V1.3.9 : face CYLINDRIQUE parallèle à l'arête (Fred, MERLIN-39-001 : « J'attends un congé tangent aux 2 faces
+    // de l'arête ») — congé tangent au cylindre lui-même, pas à son plan tangent sur l'arête (qui laissait un
+    // retour pointu). null : aucune face courbe de ce genre (calcul plan ci-dessous) ; false : pas de solution.
+    let fc=null;
+    if(!chamfer){fc=occCongeSection(shape,A,B,M,t,d1,d2,b,r);if(fc===false)return null;}
+    // V1.3.9 : congé « strict » (repli d'une arête refusée par le noyau) : il doit tenir EN ENTIER sur ses deux
+    // faces — un peu au-delà de chaque point de tangence, la face continue (sinon : paroi trop mince, rayon trop grand)
+    if(info&&info.strict&&!chamfer){
+      const ON=occt.TopAbs_State.TopAbs_ON;
+      const surFace=q=>{const G=new occt.gp_Pnt_3(q[0],q[1],q[2]);cl.Perform(G,1e-4);const e=cl.State();try{G.delete();}catch(x){}return e===ON;};
+      const e2=Math.max(0.01,r*0.04);
+      const au=(T,d,cy)=>{
+        if(!cy)return add(T,mul(d,e2));
+        const u=nrm(sub(T,cy.Cc));let tg=cross(t,u);if(dot(tg,sub(T,M))<0)tg=mul(tg,-1);
+        return add(cy.Cc,mul(nrm(add(sub(T,cy.Cc),mul(tg,e2))),cy.Rc));
+      };
+      const s0=r/Math.tan(al/2);
+      const Ta=fc?fc.T1:add(M,mul(d1,s0)),Tb=fc?fc.T2:add(M,mul(d2,s0));
+      if(!surFace(au(Ta,d1,fc&&fc.cy1))||!surFace(au(Tb,d2,fc&&fc.cy2)))return null;
+    }
     let s=chamfer?r:r/Math.tan(al/2),s1=s,s2=s;
     if(chamfer&&cham){
       // D1 sur la première face, D2 sur l'autre. Les directions d1/d2 sont DANS les faces :
@@ -5244,7 +5330,8 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
       if(!(D2>0))return null;
       s1=inFirst1?r:D2;s2=inFirst1?D2:r;s=Math.max(s1,s2);
     }
-    const T1=add(M,mul(d1,s1)),T2=add(M,mul(d2,s2));
+    if(fc)s=Math.max(len(sub(fc.T1,M)),len(sub(fc.T2,M)));
+    const T1=fc?fc.T1:add(M,mul(d1,s1)),T2=fc?fc.T2:add(M,mul(d2,s2));
     // Le congé doit tenir sur ses deux faces : point de tangence hors du solide = rayon trop grand.
     // L'outil coupait quand même et rendait un bord tronqué, annoncé réussi (R60 sur un bloc de 20).
     const OUT=occt.TopAbs_State.TopAbs_OUT;
@@ -5280,7 +5367,12 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
     if(info)info.borne=oA<o||oB<o;
     const at0=p=>sub(p,mul(t,L/2+oA));
     const P=p=>{const q=new occt.gp_Pnt_3(p[0],p[1],p[2]);bin.push(q);return q;};
-    const poly=new occt.BRepBuilderAPI_MakePolygon_3(P(at0(Eo)),P(at0(T1)),P(at0(T2)),true);bin.push(poly);
+    // face courbe (V1.3.9) : secteur vu du centre du congé, entre ses deux rayons de tangence (le coin et le
+    // morceau de face courbe y tiennent), poussé au-delà du coin ; le cercle du congé est retiré ensuite
+    let X1=null,X2=null;
+    if(fc){const D=len(sub(M,fc.C))*1.5+r;X1=add(T1,mul(nrm(sub(T1,fc.C)),D));X2=add(T2,mul(nrm(sub(T2,fc.C)),D));}
+    const poly=fc?new occt.BRepBuilderAPI_MakePolygon_3(P(at0(fc.C)),P(at0(X1)),P(at0(X2)),true)
+      :new occt.BRepBuilderAPI_MakePolygon_3(P(at0(Eo)),P(at0(T1)),P(at0(T2)),true);bin.push(poly);
     if(!poly.IsDone())return null;
     const fm=new occt.BRepBuilderAPI_MakeFace_15(poly.Wire(),true);bin.push(fm);if(!fm.IsDone())return null;
     const lgOutil=L+oA+oB;
@@ -5288,7 +5380,7 @@ function occSingleEdgeTool(shape,pts,r,chamfer,cham,firstN,info){
     const pr=new occt.BRepPrimAPI_MakePrism_1(fm.Face(),vec,false,true);bin.push(pr);pr.Build();if(!pr.IsDone())return null;
     let tool=pr.Shape();
     if(!chamfer){
-      const h=r/Math.sin(al/2),C=add(M,mul(b,h)),C0=sub(C,mul(t,half+1));
+      const h=r/Math.sin(al/2),C=fc?fc.C:add(M,mul(b,h)),C0=sub(C,mul(t,half+1));
       const dd=new occt.gp_Dir_4(t[0],t[1],t[2]);bin.push(dd);
       const ax=new occt.gp_Ax2_3(P(C0),dd);bin.push(ax);
       const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax,r,2*half+2);bin.push(cy);
@@ -5826,6 +5918,23 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
         if(i>=0&&xTangentChainOf(edges,i).length===1){
           const m=occSingleEdgeConcavePiece(cur,edV.pts,j.r,chamfer,null,null,null);
           if(m){try{one=occSouderMorceaux(cur,[m]);}finally{try{m.delete();}catch(e){}}}
+          // V1.3.9 (Fred, 30/11, MERLIN-39-001 : « J'attends un congé tangent aux 2 faces de l'arête ») : arête droite
+          // d'un coin SAILLANT, seule dans sa chaîne, refusée par le noyau à tout rayon (2 mm entre une face plane
+          // et un arrondi R4,2 qui s'y coupent à 66°) : congé construit, tangent aux deux faces (occCongeSection),
+          // en mode strict — il doit tenir en entier sur ses deux faces, sinon l'arête reste refusée.
+          if(!one&&!chamfer){
+            let cl=null,tool=null;
+            try{
+              cl=occClassifier(cur);
+              tool=occSingleEdgeTool(cur,edV.pts,j.r,false,null,null,{cl,strict:true});
+              if(tool){
+                const nx=occCut(cur,tool);
+                if(nx){const avant=new Set(occFaceKeys(cur));
+                  if(occFaceKeys(nx).some(c=>c==='?'||!avant.has(c))&&occCoqueValide(nx))one=nx;else{try{nx.delete();}catch(e){}}}
+              }
+            }catch(e){one=null;}
+            finally{try{tool&&tool.delete();}catch(e){}try{cl&&cl.delete();}catch(e){}}
+          }
         }
       }catch(e){one=null;}
     }
@@ -9335,6 +9444,7 @@ function xAnchorStill(se){
 }
 
 function occApplyXFillets(base,xfils){
+  {const f3=(xfils||[]).find(x=>x&&x.mode3f);if(f3)return occApply3F(base,f3);} // V1.3.10 : congé 3 faces
   // Congés/chanfreins exacts : 1) ancre esquisse recalculée (suit les éditions), 2) repli position+longueur.
   // Add_2 par arête, échec isolé (jamais de crash app).
   const warns=[];
@@ -9964,6 +10074,312 @@ function occTessellateBudget(shape,D,maxTris,countFn){
   return g;
 }
 
+/* ═══════════════ 20-62-conge-trois-faces.js — 62 conge trois faces ═══════════════ */
+// V1.3.10 : congé 3 faces (Fred, 30/11 : « On sélectionne celle du milieu et il retrouve automatiquement les
+// 2 faces adjacentes et fait un congé unique tangent aux 3 faces » ; « Tout, même gauche »).
+// Une boule roule entre les deux flancs en touchant le dessus : à chaque station le long d'un des deux côtés,
+// son centre et son rayon sont cherchés (Newton, distances exactes du noyau aux trois groupes de faces) ; les
+// sections (arc par les trois points de tangence + polygone au-delà des coins) sont reliées en un outil
+// (ThruSections) ôté de la pièce. Nervure droite et régulière : 2 sections suffisent (outil exact).
+
+// ---- petits calculs de vecteurs (préfixe t3f : tout le programme partage une seule portée) ----
+function t3fSub(a,b){return[a[0]-b[0],a[1]-b[1],a[2]-b[2]];}
+function t3fAdd(a,b,k){k=k==null?1:k;return[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];}
+function t3fDot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+function t3fCross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function t3fLen(a){return Math.hypot(a[0],a[1],a[2]);}
+function t3fNrm(a){const l=t3fLen(a)||1;return[a[0]/l,a[1]/l,a[2]/l];}
+
+// Contour de la face du milieu, dans l'ordre : [{pts, len, t0, t1, faces:[handles voisins]}]
+// (handles à libérer par l'appelant via bin). null si face percée ou arête sans voisine.
+function t3fContour(shape,mid,bin){
+  {const ws=occSubShapes(mid,'TopAbs_WIRE'),nw=ws.length;occDispose(ws);if(nw!==1)return null;}
+  const ow=occBinPush(bin,occt.BRepTools.OuterWire(mid));
+  const wx=occBinPush(bin,new occt.BRepTools_WireExplorer_3(ow,mid));
+  const out=[];
+  for(;wx.More();wx.Next()){
+    const e=occBinPush(bin,occEdgeCur(wx));
+    try{if(occt.BRep_Tool.Degenerated(e))continue;}catch(err){}
+    const ad=occBinPush(bin,new occt.BRepAdaptor_Curve_2(e));
+    const a=ad.FirstParameter(),b=ad.LastParameter();
+    const lin=ad.GetType()===occt.GeomAbs_CurveType.GeomAbs_Line;
+    const n=lin?1:24;
+    let pts=[];for(let k=0;k<=n;k++)pts.push(occXyz(ad.Value(a+(b-a)*k/n)));
+    let rev=false;try{rev=e.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED;}catch(err){}
+    if(rev)pts.reverse();
+    let len=0;for(let k=1;k<pts.length;k++)len+=t3fLen(t3fSub(pts[k],pts[k-1]));
+    if(len<1e-7)continue;
+    const fl=occEdgeFaces(shape,e);fl.forEach(x=>bin.push(x.f));
+    const o=fl.find(x=>!x.f.IsSame(mid));
+    if(!o)return null;
+    out.push({pts,len,lin,t0:t3fNrm(t3fSub(pts[1],pts[0])),t1:t3fNrm(t3fSub(pts[pts.length-1],pts[pts.length-2])),faces:[o.f]});
+  }
+  return out;
+}
+// Côtés du contour : arêtes consécutives qui se suivent sans cassure (< 15°) réunies.
+function t3fCotes(ct){
+  const n=ct.length;if(!n)return[];
+  const lisse=i=>t3fDot(ct[i].t1,ct[(i+1)%n].t0)>Math.cos(15*Math.PI/180);
+  let s=-1;for(let i=0;i<n;i++)if(!lisse((i+n-1)%n)){s=i;break;}
+  if(s<0)return[{es:ct.slice(),tour:true}];
+  const out=[];let cur=null;
+  for(let k=0;k<n;k++){
+    const i=(s+k)%n;
+    if(!cur){cur={es:[]};out.push(cur);}
+    cur.es.push(ct[i]);
+    if(!lisse(i))cur=null;
+  }
+  out.forEach(c=>{
+    c.len=c.es.reduce((a,e)=>a+e.len,0);
+    c.pts=[];c.es.forEach(e=>e.pts.forEach((p,k)=>{if(!c.pts.length||t3fLen(t3fSub(p,c.pts[c.pts.length-1]))>1e-9)c.pts.push(p);}));
+    c.faces=[];c.es.forEach(e=>e.faces.forEach(f=>{if(!c.faces.some(g=>g.IsSame(f)))c.faces.push(f);}));
+    c.droit=c.es.every(e=>e.lin)&&c.es.every(e=>t3fDot(e.t0,c.es[0].t0)>1-1e-9);
+  });
+  return out;
+}
+// Les deux côtés qui portent les flancs : 2 côtés → eux ; 4 et plus → la paire non voisine la plus longue.
+function t3fFlancs(cotes){
+  const k=cotes.length;
+  if(k===2)return[cotes[0],cotes[1]];
+  if(k<4)return null;
+  let best=null;
+  for(let i=0;i<k;i++)for(let j=i+2;j<k;j++){
+    if(i===0&&j===k-1)continue;
+    const sc=Math.min(cotes[i].len,cotes[j].len)*2+cotes[i].len+cotes[j].len;
+    if(!best||sc>best.sc)best={i,j,sc};
+  }
+  return best?[cotes[best.i],cotes[best.j]]:null;
+}
+// Point d'une polyligne à l'abscisse s, avec sa tangente
+function t3fPolyAt(P,s){
+  let acc=0;
+  for(let k=1;k<P.length;k++){
+    const d=t3fLen(t3fSub(P[k],P[k-1]));
+    if(acc+d>=s-1e-12||k===P.length-1){const u=d>0?Math.max(0,Math.min(1,(s-acc)/d)):0;return{p:t3fAdd(P[k-1],t3fSub(P[k],P[k-1]),u),t:t3fNrm(t3fSub(P[k],P[k-1]))};}
+    acc+=d;
+  }
+  return{p:P[0],t:[1,0,0]};
+}
+// Croisement d'une polyligne avec le plan (O, n) le plus proche de O
+function t3fPolyPlan(P,O,n){
+  let best=null;
+  for(let k=1;k<P.length;k++){
+    const a=t3fDot(t3fSub(P[k-1],O),n),b=t3fDot(t3fSub(P[k],O),n);
+    if((a>0&&b>0)||(a<0&&b<0))continue;
+    const u=Math.abs(a-b)<1e-15?0:a/(a-b);
+    const q=t3fAdd(P[k-1],t3fSub(P[k],P[k-1]),u),d=t3fLen(t3fSub(q,O));
+    if(!best||d<best.d)best={p:q,d};
+  }
+  if(!best){
+    const ends=[P[0],P[P.length-1]].map(p=>({p,a:Math.abs(t3fDot(t3fSub(p,O),n)),d:t3fLen(t3fSub(p,O))})).sort((x,y)=>x.a-y.a);
+    if(ends[0].a<0.2*ends[0].d)return ends[0].p;
+  }
+  return best&&best.p;
+}
+// Distance d'un point à un groupe de faces : {d, p} (pied le plus proche)
+function t3fDist(C,faces){
+  const pt=new occt.gp_Pnt_3(C[0],C[1],C[2]),mv=new occt.BRepBuilderAPI_MakeVertex(pt),v=mv.Vertex();
+  let best=null;
+  try{
+    for(const F of faces){
+      let x=null;
+      try{
+        x=new occt.BRepExtrema_DistShapeShape_2(v,F,occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad);
+        if(!x.IsDone()||x.NbSolution()<1)continue;
+        const d=x.Value();
+        if(!best||d<best.d)best={d,p:occXyz(x.PointOnShape2(1))};
+      }catch(e){}finally{occFree(x);}
+    }
+  }finally{occFree(v);occFree(mv);occFree(pt);}
+  return best;
+}
+// Boule tangente aux trois groupes, centre dans le plan (O ; e1, e2) : Newton sur (a, b).
+function t3fBoule(O,e1,e2,a0,b0,F1,F2,Fm,w){
+  const at=(a,b)=>t3fAdd(t3fAdd(O,e1,a),e2,b);
+  const ev=(a,b)=>{const C=at(a,b),d1=t3fDist(C,F1),d2=t3fDist(C,F2),dm=t3fDist(C,Fm);if(!d1||!d2||!dm)return null;return{C,d1,d2,dm,f:[d1.d-dm.d,d2.d-dm.d]};};
+  let a=a0,b=b0,cur=ev(a,b);if(!cur)return null;
+  const h=Math.max(1e-5,w*1e-4),tol=Math.max(1e-7,w*1e-8);
+  for(let it=0;it<30;it++){
+    if(Math.abs(cur.f[0])<tol&&Math.abs(cur.f[1])<tol)break;
+    const ea=ev(a+h,b),eb=ev(a,b+h);if(!ea||!eb)return null;
+    const J=[[(ea.f[0]-cur.f[0])/h,(eb.f[0]-cur.f[0])/h],[(ea.f[1]-cur.f[1])/h,(eb.f[1]-cur.f[1])/h]];
+    const det=J[0][0]*J[1][1]-J[0][1]*J[1][0];if(Math.abs(det)<1e-14)return null;
+    let da=-( J[1][1]*cur.f[0]-J[0][1]*cur.f[1])/det,db=-(-J[1][0]*cur.f[0]+J[0][0]*cur.f[1])/det;
+    const st=Math.hypot(da,db),mx=w*0.5;if(st>mx){da*=mx/st;db*=mx/st;}
+    let k=1,nx=null;
+    for(;k>1/64;k/=2){nx=ev(a+da*k,b+db*k);if(nx&&Math.hypot(nx.f[0],nx.f[1])<Math.hypot(cur.f[0],cur.f[1]))break;}
+    if(!nx)return null;
+    a+=da*k;b+=db*k;cur=nx;
+  }
+  if(Math.abs(cur.f[0])>1e-4*Math.max(1,w)||Math.abs(cur.f[1])>1e-4*Math.max(1,w))return null;
+  return{C:cur.C,r:cur.dm.d,T1:cur.d1.p,T2:cur.d2.p,Tm:cur.dm.p};
+}
+// Section de l'outil : arc T1→Tm→T2, puis polygone qui passe au-delà des deux coins.
+function t3fSectionPts(s,pn){
+  const {C,r,T1,T2,Tm}=s;
+  const um=t3fNrm(t3fSub(Tm,C));
+  const dirFlanc=T=>{const n=t3fNrm(t3fSub(T,C));let t=t3fNrm(t3fCross(pn,n));if(t3fDot(t,t3fSub(Tm,T))<0)t=t.map(x=>-x);return{n,t};};
+  const f1=dirFlanc(T1),f2=dirFlanc(T2);
+  const lg=n=>{const phi=Math.acos(Math.max(-1,Math.min(1,t3fDot(n,um))));const ct=Math.tan(Math.max(phi,0.05)/2);return Math.min(50*r,r*1.5/ct+r);};
+  const L1=lg(f1.n),L2=lg(f2.n),Lm=Math.max(L1,L2);
+  return{T1,Tm,T2,X1:t3fAdd(T1,f1.t,L1),X2:t3fAdd(T2,f2.t,L2),Xm:t3fAdd(Tm,um,Lm)};
+}
+function t3fFil(q,bin){
+  const P=p=>occBinPush(bin,new occt.gp_Pnt_3(p[0],p[1],p[2]));
+  const mk=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
+  const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(P(q.T1),P(q.Tm),P(q.T2)));
+  const ea=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
+  mk.Add_1(occBinPush(bin,ea.Edge()));
+  const seg=(a,b)=>{const m=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(P(a),P(b)));mk.Add_1(occBinPush(bin,m.Edge()));};
+  seg(q.T2,q.X2);seg(q.X2,q.Xm);seg(q.Xm,q.X1);seg(q.X1,q.T1);
+  mk.Build();if(!mk.IsDone())return null;
+  return occBinPush(bin,mk.Wire());
+}
+function t3fCut(a,b,fz){
+  const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=new occt.BRepAlgoAPI_Cut_1();
+  try{
+    occAjoute(la,a);occAjoute(lt,b);
+    c.SetArguments(la);c.SetTools(lt);c.SetFuzzyValue(fz);c.Build();
+    const s=c.IsDone()?c.Shape():null;
+    if(!s||s.IsNull())throw new Error('découpe impossible');
+    nomsTransmet([a,b],c,s);
+    return s;
+  }finally{occFree(c);occFree(la);occFree(lt);}
+}
+// → {shape, r:[min,max], n} ou {err:'raison'} ; `mid` = face du milieu (handle, non libéré ici)
+function occCongeTroisFaces(shape,mid){
+  const bin=[];
+  try{
+    const ct=t3fContour(shape,mid,bin);
+    if(!ct)return{err:'face percée ou bord sans face voisine'};
+    const cotes=t3fCotes(ct);
+    const fl=t3fFlancs(cotes);
+    if(!fl)return{err:'deux côtés opposés introuvables sur la face ('+cotes.length+' côté'+(cotes.length>1?'s':'')+')'};
+    const [A,B]=fl;
+    const PA=A.pts,PB=B.pts.slice().reverse();
+    const F1=A.faces,F2=B.faces,Fm=[mid];
+    const cl=occClassifier(shape),IN=occt.TopAbs_State.TopAbs_IN;
+    const dedans=p=>{const q=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{cl.Perform(q,1e-7);return cl.State()===IN;}finally{occFree(q);}};
+    try{
+      const droit=A.droit&&B.droit&&t3fDot(A.es[0].t0,B.es[0].t0)<-1+1e-9&&occSurfDesc&&(()=>{try{return occSurfDesc(mid).k==='pl';}catch(e){return false;}})();
+      const w0=t3fLen(t3fSub(PA[0],PB[0]))||1,LB=B.len;
+      const N=droit?2:Math.max(5,Math.min(31,Math.round(Math.max(A.len,LB)/Math.max(w0,1)*3)+1));
+      // station u (0..1) : même fraction de longueur sur les deux flancs, pour que les bouts tombent sur les
+      // bords du bout de la face même en biais ; le centre de la boule est cherché dans le plan (QA, QB, e2).
+      // Les trois points de tangence d'une boule sont sur son cercle de contact : l'arc qui les relie est exact,
+      // quel que soit le plan de la station.
+      const station=u=>{
+        const a=t3fPolyAt(PA,u*A.len),b=t3fPolyAt(PB,u*LB),QA=a.p,QB=b.p;
+        const w=t3fLen(t3fSub(QB,QA));if(w<1e-6)return null;
+        const tm=t3fNrm(t3fAdd(a.t,b.t)),e1=t3fNrm(t3fSub(QB,QA));
+        const e2=t3fNrm(t3fCross(tm,e1));if(!(t3fLen(t3fCross(tm,e1))>1e-6))return null;
+        return{QA,QB,t:t3fNrm(t3fCross(e1,e2)),w,e1,e2,O:t3fAdd(QA,t3fSub(QB,QA),0.5)};
+      };
+      // sens « vers la matière » pris au milieu de la face (aux bouts, les essais tomberaient sur la face du bout)
+      const sm=station(0.5);if(!sm)return{err:'flancs introuvables au milieu de la face'};
+      let ref=sm.e2;
+      if(!dedans(t3fAdd(sm.O,ref,sm.w*0.3))&&dedans(t3fAdd(sm.O,ref,-sm.w*0.3)))ref=ref.map(x=>-x);
+      const secs=[];let prev=null;
+      for(let i=0;i<N;i++){
+        const u=i/(N-1);
+        const st=station(u);if(!st)continue;
+        const {t,w,e1,O}=st;let e2=st.e2;
+        if(t3fDot(e2,prev?prev.e2:ref)<0)e2=e2.map(x=>-x);
+        const b0=prev?prev.b*w/prev.w:w*0.5;
+        const sol=t3fBoule(O,e1,e2,0,b0,F1,F2,Fm,w);
+        if(!sol)return{err:'pas de boule tangente aux trois faces à '+Math.round(u*100)+' % de la longueur'};
+        const vers=t.map(x=>x*(t3fDot(t3fSub(sm.O,O),t)>=0?1:-1));
+        if(!dedans(t3fAdd(sol.C,vers,Math.min(0.05,A.len*0.01))))return{err:'centre du congé hors de la matière'};
+        const b=t3fDot(t3fSub(sol.C,O),e2);
+        prev={e2,b,w};
+        secs.push({sol,t});
+      }
+      if(secs.length<2)return{err:'face trop courte'};
+      // tangente de la ligne des centres : plan du cercle de contact, sens des prolongements
+      secs.forEach((sc,k)=>{
+        const a=secs[Math.max(0,k-1)].sol.C,b=secs[Math.min(secs.length-1,k+1)].sol.C,d=t3fSub(b,a);
+        sc.ts=t3fLen(d)>1e-9?t3fNrm(d):sc.t;
+        if(t3fDot(sc.ts,sc.t)<0&&t3fLen(d)<=1e-9)sc.ts=sc.ts.map(x=>-x);
+      });
+      // prolongement aux bouts libres (pas de paroi au-delà), pour une découpe franche
+      const bout=(sc,sg)=>{
+        const {C,r,Tm}=sc.sol,um=t3fNrm(t3fSub(Tm,C));
+        const probe=t3fAdd(t3fAdd(Tm,um,-0.3*r),sc.ts,sg*(0.5*r+0.05));
+        return dedans(probe)?0:(r+0.5);
+      };
+      const q0=secs.map(sc=>t3fSectionPts(sc.sol,sc.t));
+      const s0=secs[0],s1=secs[secs.length-1];
+      const d0=bout(s0,-1),d1=bout(s1,1);
+      const dec=(qq,v)=>{const o={};Object.keys(qq).forEach(k=>o[k]=t3fAdd(qq[k],v));return o;};
+      const qExt=q0.slice();
+      if(d0)qExt.unshift(dec(q0[0],s0.ts.map(x=>-x*d0)));
+      if(d1)qExt.push(dec(q0[q0.length-1],s1.ts.map(x=>x*d1)));
+      const outil=q=>{
+        const ts=occBinPush(bin,new occt.BRepOffsetAPI_ThruSections(true,droit,1e-6));
+        try{ts.CheckCompatibility(false);}catch(e){} // sections faites pareil : ne pas les faire tourner
+        for(const qq of q){const w=t3fFil(qq,bin);if(!w)return null;ts.AddWire(w);}
+        try{ts.Build();}catch(e){try{ts.Build(new occt.Message_ProgressRange());}catch(e2){}}
+        if(!ts.IsDone())return null;
+        return occBinPush(bin,ts.Shape());
+      };
+      const v0=occCoqueVolume(shape);
+      const rmin=Math.min(...secs.map(s=>s.sol.r));
+      // coins de la face du milieu : un point juste dedans, près de chaque coin, doit être ôté
+      const coins=ct.map(e=>e.pts[0]);
+      const G=coins.reduce((a,p)=>t3fAdd(a,p,1/coins.length),[0,0,0]);
+      const sondes=coins.map(v=>t3fAdd(t3fAdd(v,t3fNrm(t3fSub(G,v)),0.05*rmin),ref,0.03*rmin));
+      const fini=r=>{
+        const c2=occClassifier(r);
+        try{return sondes.every(p=>{const qp=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{c2.Perform(qp,1e-7);return c2.State()!==IN;}finally{occFree(qp);}});}
+        finally{try{c2.delete();}catch(e){}}
+      };
+      // découpe : l'arrondi effleure les flancs (contact tangent) ; outil arrêté aux bouts, puis prolongé aux
+      // bouts libres ; si le résultat ressort mal refermé : découpe tolérante (flou du noyau), puis réparation.
+      // Retenu seulement si le solide est valide et que les coins de la face du milieu sont partis.
+      let res=null,v1=null,why='arrondi impossible à construire';
+      const variantes=(d0||d1)?[q0,qExt]:[q0];
+      for(const q of variantes){
+        const tool=outil(q);if(!tool)continue;
+        for(const fn of [()=>occCut(shape,tool),()=>t3fCut(shape,tool,1e-5),()=>t3fCut(shape,tool,1e-4)]){
+          let r=null;try{r=fn();}catch(e){why='découpe impossible';continue;}
+          let ok=occCoqueValide(r);
+          if(!ok){const fx=occCoqueRepare(r);if(fx&&occCoqueValide(fx)){occFree(r);r=fx;ok=true;}}
+          const v=ok?occCoqueVolume(r):null;
+          if(ok&&v<v0-1e-9&&fini(r)){res=r;v1=v;break;}
+          why=ok?'coins de la face non ôtés':'résultat invalide';
+          occFree(r);
+        }
+        if(res)break;
+      }
+      if(!res)return{err:why};
+      const rs=secs.map(s=>s.sol.r);
+      return{shape:res,r:[Math.min(...rs),Math.max(...rs)],n:secs.length,dv:v0-v1,sec:secs.map(s=>s.sol)};
+    }finally{try{cl.delete();}catch(e){}}
+  }catch(e){return{err:'erreur du noyau ('+String(e&&e.message||e).slice(0,80)+')'};}
+  finally{occDispose(bin);}
+}
+// Rejeu d'un congé 3 faces (fonction xfillet avec mode3f) : chaque face du milieu retrouvée, puis arrondie.
+// → {shape, warnings} comme occApplyXFillets ; rayons trouvés dans x3Rayons (séance seulement : ni dans le fichier
+// ni dans l'empreinte du point de contrôle), f._perdues (faces non retrouvées).
+const x3Rayons=new Map();
+function occApply3F(base,f){
+  const warns=[],found=[],rs=[];let cur=base;
+  (f.f3||[]).forEach((ref,i)=>{
+    let face=null;try{face=occFindFaceAny(cur,ref);}catch(e){face=null;}
+    found.push(face?1:null);
+    const nm='face '+(i+1);
+    if(!face){warns.push(nm+' introuvable près de ('+(ref.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')');return;}
+    let r=null;try{r=occCongeTroisFaces(cur,face);}finally{occFree(face);}
+    if(!r||r.err){warns.push(nm+' : '+((r&&r.err)||'congé impossible'));return;}
+    if(cur!==base)occFree(cur);
+    cur=r.shape;rs.push(r.r);
+  });
+  occNotePerdues(f,found);
+  if(f.id){if(rs.length)x3Rayons.set(f.id,rs);else x3Rayons.delete(f.id);}
+  if(warns.length)f._err=warns.join(' · ');else delete f._err;
+  return{shape:cur,warnings:warns};
+}
+
 /* ═══════════════ 20-70-cache-et-rejeu.js — 70 cache et rejeu ═══════════════ */
 function occCleanup(FR,keepShape){
   if(!FR)return;
@@ -10129,6 +10545,8 @@ function featSig(f){
     // appliquée : les mettre dans la signature force le cache à rejouer quand on décoche
     // « arêtes tangentes » ou qu'on change de germe — sinon le solide périmé persiste.
     // V0.11.19 : mode du chanfrein (deux distances / angle / inversion) = géométrie aussi.
+    // V1.3.10 : congé 3 faces — faces du milieu (sans leur nom, ajouté au rejeu)
+    if(f.mode3f)s+='|3f'+JSON.stringify((f.f3||[]).map(r=>[r.pos,r.n||null,r.dim||null,r.st||null,r.anchor||null]));
     s+='|'+(f.chamfer?1:0)+'|'+(f.chamfer?xChamKey(xChamOpts(f)):'')+'|'+(f.tangent?1:0)+(f.droit?'d':'')+'|'+((f.edges||[]).map(e=>
       // 2026-10-16-008 : position d'ORIGINE figée (pos0) et non le relevé pos/len rafraîchi à
       // chaque appariement — sinon la signature changeait APRÈS chaque rejeu (point de contrôle
@@ -13822,6 +14240,7 @@ function repCanFeature(id){
   // 2026-10-16-005 : perçages répétables ; 2026-10-27 : dépouilles, révolutions, déplacement et
   // suppression de face ; puis balayages. Restent exclues les opérations de CORPS ENTIER (coque, scission,
   // combinaison, déplacement de corps, import) : les répéter n'a pas de sens géométrique.
+  if(f.type==='xfillet'&&f.mode3f)return false; // V1.3.10 : congé 3 faces, pas encore répétable (faces à transformer)
   return ['extrude','revolve','sweep','hole','xfillet','xdraft','xmove','xdelface'].includes(f.type);
 }
 // Antériorité (43) : une répétition ne répète que ce qui la PRÉCÈDE — fonctions placées avant
@@ -15960,6 +16379,7 @@ function renderProps(){
     const filRims=f.rims||((f.rimTop||f.rimBot)?{top:!!f.rimTop,bottom:!!f.rimBot}:null);
     const typeLabel=f.type==='extrude'?((f.op||'add')==='cut'?'➖ ':'➕ ')+extName(f)
       :f.type==='fillet'?'Congé R'+f.radius+' · '+(f.corners||[]).length+' verticale(s)'
+      :f.type==='xfillet'&&f.mode3f?'Congé 3 faces · '+(f.f3||[]).length+' face(s)'
       :f.type==='xfillet'?xLabel(xKindOf(f))+' · '+(f.edges||[]).length+' arête(s)'+xChamLabel(f)
       :f.type==='repeat'?'Répétition'
       :f.type==='hole'?'Perçage'
@@ -16118,6 +16538,7 @@ function renderProps(){
     if(f.type==='combine'&&typeof combineProps==='function'){combineProps(p,f);}
     /* — congé exact (xfillet) — */
     if(f.type==='xfillet'){
+      if(f.mode3f)pInfo(x3Info(f)); // V1.3.10 : congé 3 faces
       if(f._m)pInfo(f._m.m>=f._m.t?`✅ ${f._m.m}/${f._m.t} arêtes retrouvées`:`⚠ ${f._m.m}/${f._m.t} arêtes retrouvées — cliquez « Modifier la sélection »`);
       if(f._err){const e=document.createElement('div');e.style.cssText='font-size:.78rem;color:#ff6b60;background:rgba(255,69,58,.09);border:1px solid rgba(255,69,58,.3);border-radius:6px;padding:5px 7px;margin-top:6px';e.textContent='⚠ '+f._err;p.appendChild(e);}
       if(f._adj&&!f._err){const e=document.createElement('div');e.style.cssText='font-size:.78rem;color:var(--warn);background:rgba(255,159,10,.09);border:1px solid rgba(255,159,10,.3);border-radius:6px;padding:5px 7px;margin-top:6px';e.textContent='⚠ '+f._adj;p.appendChild(e);} // V0.44.1 : rayon ramené (20)
@@ -17030,6 +17451,8 @@ function treePlacer(){
 function treePart(L){
   // ⚠ d'antériorité (43) : fonctions qui s'appuient sur une fonction placée après elles
   const ANT=antWarnMap();
+  const SOLO=typeof asmSoloIds==='function'?asmSoloIds():null; // V1.3.4 : pièce seule liée à d'autres pièces (47-assemblage-seule)
+  if(SOLO)asmSoloTreeLine(L);
   const antTag=id=>{const w=ANT.get(id);return w?'<span class="antwarn" style="color:var(--warn);flex:none;margin-left:4px" title="Antériorité : '+w.join(' ; ').replace(/"/g,'&quot;')+' — déplacez l’une ou l’autre pour rétablir l’ordre">⚠</span>':'';};
   // Section repliable (Origine, Esquisses) : un nœud comme les autres, état dans doc.fold
   // (défaut : defFold) ; jamais repliée sur ce qu'on sélectionne, ni pendant une recherche
@@ -17070,7 +17493,7 @@ function treePart(L){
     if(dbl)on.dbl=dbl;
     const dd=kind==='sketch'?{drag:{kind:'sketch',id}}:(mvOk?{drag:{kind:'feature',id},drop:treeDropFeat(id)}:{});
     L.push(Object.assign(dd,{lvl:1,cls:'tnode'+(estSel?' sel':'')+(visible===false?' hidden':'')+(lk?' locked':''),
-      html:`<span>${icon}</span><span class="nm">${name}</span>${kind==='feature'?antTag(id):''}${mv}<span class="eye" title="Afficher / masquer">`+(visible===false?EYE_OFF:'👁')+`</span>`,
+      html:`<span>${icon}</span><span class="nm">${name}</span>${kind==='feature'?antTag(id):''}${SOLO?asmSoloTag(id,SOLO):''}${mv}<span class="eye" title="Afficher / masquer">`+(visible===false?EYE_OFF:'👁')+`</span>`,
       title:kind==='sketch'?(info?info+' — ':'')+'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · Suppr = supprimer · double-clic = modifier l’esquisse · 👁 = afficher/masquer':
         kind==='feature'?'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · double-clic = éditer congé/chanfrein exact · 👁 = afficher/masquer · ▲▼ = décaler dans le corps':undefined,
       on}));
@@ -17266,7 +17689,7 @@ function treeComps(L,P){
       (o.align?(o.align.type?'<span class="tbadge j" title="Liaison">⚙ '+asmEsc((ASM_JOINTS[o.align.type]||{}).lab||'')+'</span>':'<span class="tbadge j" title="Alignée sur un repère (rigide)">⚙ Rigide</span>'):'')+
       (Array.isArray(o.cons)&&o.cons.length&&!o.align?'<span class="tbadge j" title="Relations entre faces : '+asmEsc(o.cons.map(k=>(ASM_CONS[k.t]||{}).lab).join(', '))+'">🧲 '+o.cons.length+'</span>':'')+
       (o.st==='warn'?'<span class="tbadge w" title="'+asmEsc(o.msg)+'">⚠</span>':'');
-    L.push({drop:treeDropComp(inst.comp),lvl:lv,cls:'tnode tocc'+(self?' tactive':'')+(direct&&asmMode==='asm'&&asmLotHas(id)?' sel':'')+(o.visible===false?' hidden':''),
+    L.push({drag:treeDragOcc([id])||undefined,drop:treeDropOcc([id],treeDropComp(inst.comp)),lvl:lv,cls:'tnode tocc'+(self?' tactive':'')+(direct&&asmMode==='asm'&&asmLotHas(id)?' sel':'')+(o.visible===false?' hidden':''),
       style:(!mine&&!self)?{opacity:'0.55'}:{},
       html:tri+'<span>'+(self?'✏️':asmCompIcon(c))+'</span><span class="nm">'+asmEsc(o.name)+sub+'</span>'+badges+
         '<span class="eye" title="Afficher / masquer">'+(o.visible===false?EYE_OFF:'👁')+'</span>',
@@ -17308,8 +17731,10 @@ function treeComps(L,P){
   const kids=(cid,path,lv)=>{
     const c=asmComp(cid);if(!c||stack.has(cid))return;
     stack.add(cid);
-    const G=[];c.occ.forEach(o=>{let g=G.find(x=>x.comp===o.comp);if(!g)G.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
-    G.forEach(g=>{
+    const G0=[];c.occ.forEach(o=>{let g=G0.find(x=>x.comp===o.comp);if(!g)G0.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
+    // V1.3.8 : pièces normalisées (catalogue) dans un dossier 🔩 Normalisés, en fin de liste (48-assemblage-ordre)
+    const GS=G0.filter(g=>asmCompStd(asmComp(g.comp))),G=G0.filter(g=>GS.indexOf(g)<0);
+    const emitG=(g,lv)=>{
       if(g.occ.length<TREE_GRP_MIN){g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv));return;}
       const gk=(path.join('/')||'/')+'#'+g.comp;
       // jamais replié quand il contient l'instance éditée ou l'occurrence sélectionnée
@@ -17318,7 +17743,8 @@ function treeComps(L,P){
       const gc=asmComp(g.comp)||{};
       const nf=g.occ.filter(o=>o.fixed).length,nj=g.occ.filter(o=>o.align).length,nh=g.occ.filter(o=>o.visible===false).length;
       const gt=()=>{if(force)return;if(treeGrpOpen.has(gk))treeGrpOpen.delete(gk);else treeGrpOpen.add(gk);renderTree();};
-      L.push({lvl:lv,cls:'tnode tgrp'+(nh===g.occ.length?' hidden':''),
+      const gids=g.occ.map(o=>o.id);
+      L.push({drag:treeDragOcc(gids)||undefined,drop:treeDropOcc(gids),lvl:lv,cls:'tnode tgrp'+(nh===g.occ.length?' hidden':''),
         html:'<span class="tri" title="Afficher / masquer les occurrences">'+(gopen?'▼':'▶')+'</span><span>'+asmCompIcon(gc)+'</span><span class="nm">'+asmEsc(gc.name)+
           ' <span style="color:var(--muted)">×'+g.occ.length+'</span>'+(nf?' <span title="'+nf+' fixée(s)">📌'+(nf<g.occ.length?nf:'')+'</span>':'')+
           (nj?' <span title="'+nj+' liée(s) / alignée(s)">⚙'+(nj<g.occ.length?nj:'')+'</span>':'')+'</span>'+
@@ -17337,7 +17763,22 @@ function treeComps(L,P){
           eye:()=>{asmPush('visibilité');const v=nh===g.occ.length;g.occ.forEach(o=>{o.visible=v;});asmNotify();renderTree();},
           dbl:()=>asmShow(path.concat(g.occ[0].id),'part')}});
       if(gopen)g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv+1));
-    });
+    };
+    G.forEach(g=>emitG(g,lv));
+    if(GS.length){
+      const sk=(path.join('/')||'/')+'#std',nS=GS.reduce((t,g)=>t+g.occ.length,0);
+      const sforce=Q||GS.some(g=>g.occ.some(o=>pre(path.concat(o.id),AP)||(asmSelId===o.id&&same(path,AP))));
+      const sopen=treeStdOpen.has(sk)||sforce;
+      const sids=GS.reduce((t,g)=>t.concat(g.occ.map(o=>o.id)),[]),sh=GS.every(g=>g.occ.every(o=>o.visible===false));
+      L.push({lvl:lv,cls:'tnode tsec tstd'+(sh?' hidden':''),
+        html:'<span class="tri" title="Déplier / replier">'+(sopen?'▼':'▶')+'</span><span>🔩</span><span class="nm">Normalisés <span style="color:var(--muted)">('+nS+')</span></span>'+
+          '<span class="eye" title="Afficher / masquer toutes les pièces normalisées">'+(sh?EYE_OFF:'👁')+'</span>',
+        title:'Pièces du catalogue normalisé (vis, écrous, rondelles…) · ▶ = les détailler · 👁 = toutes',
+        on:{tri:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
+          click:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
+          eye:()=>{asmPush('visibilité');sids.forEach(id=>{const o=asmOcc(id);if(o)o.visible=sh;});asmNotify();renderTree();}}});
+      if(sopen)GS.forEach(g=>emitG(g,lv+1));
+    }
     stack.delete(cid);
   };
   const walk=(cid,path,lv)=>{
@@ -17354,9 +17795,11 @@ function treeComps(L,P){
   const RD=(rs&&rs.c&&rs.c.doc)||{};
   if(rs&&(rs.edit||(RD.features||[]).length||(RD.sketches||[]).length))content(root,Object.assign({},rs,{open:true}),1);
   const open0=asmTreeOpen||Q||n>0; // jamais replié sur la pièce qu'on modélise
-  sec(1,open0,'📦','Composants <span style="color:var(--muted)">('+(all.length-1)+')</span>',
-    (all.length-1)+' occurrence(s) de '+(asm.comps.length-1)+' composant(s) sous la racine',
-    ()=>{if(n>0)return;asmTreeOpen=!asmTreeOpen;renderTree();});
+  {const tg=()=>{if(n>0)return;asmTreeOpen=!asmTreeOpen;renderTree();};
+   L.push({lvl:1,cls:'tnode tsec',title:(all.length-1)+' occurrence(s) de '+(asm.comps.length-1)+' composant(s) sous la racine · glisser un composant sur un autre pour le déplacer (positions, relations et timeline inchangées)',
+    html:'<span class="tri" title="Déplier / replier">'+(open0?'▼':'▶')+'</span><span>📦</span><span class="nm">Composants <span style="color:var(--muted)">('+(all.length-1)+')</span></span>'+
+      (all.length>2?'<span class="srt tbadge" style="cursor:pointer" title="Trier les composants par nom (…-002 avant …-010) — positions, relations et timeline inchangées · Ctrl+Z pour revenir">A→Z</span>':''),
+    on:{click:tg,srt:()=>{if(!asmSortOcc()){try{mffToast('Composants déjà rangés par nom.');}catch(e){}}}}});}
   const nl=asmLinked().length;
   if(nl){
     const w=asmLinked().some(Q2=>Q2.link.st==='warn');
@@ -17532,7 +17975,7 @@ function treeDropComp(cid){
 }
 
 /* ── rendu ── */
-const TREE_ACTS=['mv','tri','eye','pwr'];
+const TREE_ACTS=['mv','tri','eye','pwr','srt']; // srt : tri des composants par nom (48-assemblage-ordre)
 function treeDispatch(r,ev){
   // une ligne = un gestionnaire : la classe de la cible choisit l'action
   const on=r.on||{},tg=ev&&ev.target,cl=tg&&tg.classList;
@@ -18544,6 +18987,7 @@ function asmResolve(){
   // de son parent, elle est donc fixée avant que le parent n'aligne sur ses repères.
   // → true si une occurrence a bougé
   if(!asm)return false;
+  if(typeof asmSoloBusy!=='undefined'&&asmSoloBusy)return false; // pièce seule recalée (47-assemblage-seule) : positions telles qu'enregistrées
   let ch=false;const seen=new Set();
   try{if(typeof asmFxSync==='function'&&asmFxSync())ch=true;}catch(e){} // paramètres dans les champs (48-assemblage-fx)
   const visit=c=>{
@@ -18921,6 +19365,7 @@ function asmExtStale(){
   asm.comps.forEach(c=>{if(out.includes(c))return;
     if((c.doc.sketches||[]).some(sk=>(sk.entities||[]).some(e=>{
       if(!e||!e.ext||!e.proj)return false;const s=asmSkExtSig(e.ext,c.id);return s!=null&&s!==e.ext.sig;})))out.push(c);});
+  if(typeof asmSoloBusy!=='undefined'&&asmSoloBusy)return out.filter(c=>c.doc===doc); // pièce seule : elle seule est recalée
   return out;
 }
 /* ── arêtes des autres composants dans une esquisse (V0.8.1) ──
@@ -19123,7 +19568,37 @@ function asmExtSync(){
   }finally{asmExtBusy=false;}
   return any;
 }
-function asmExtSyncSoon(){if(!asmExtBusy&&asm){try{setTimeout(()=>{try{if(asmExtStale().length){asmExtSync();asmNotify(true);}}catch(e){}},0);}catch(e){}}}
+function asmPartBusy(){
+  // Un travail est ouvert dans le composant actif (esquisse, fonction en cours, mise en plan…) :
+  // rejouer un AUTRE composant passe par asmActivate → asmLeavePart, qui le refermerait.
+  // V1.3.3 (Fred, 30/11 : « je rentre et sort tout de suite » d'une esquisse de MERLIN-39-001,
+  // dont 002 et 003 projettent des arêtes) — mêmes états que ceux fermés par asmLeavePart.
+  try{if(typeof skEdit!=='undefined'&&skEdit)return true;}catch(e){}
+  try{if(typeof cgMode!=='undefined'&&cgMode)return true;}catch(e){}
+  try{if(filMode||filModeX)return true;}catch(e){}
+  try{if(typeof draftMode!=='undefined'&&draftMode)return true;}catch(e){}
+  try{if(typeof coqueMode!=='undefined'&&coqueMode)return true;}catch(e){}
+  try{if(typeof splitMode!=='undefined'&&splitMode)return true;}catch(e){}
+  try{if(typeof repMode!=='undefined'&&repMode)return true;}catch(e){}
+  try{if(typeof mvMode!=='undefined'&&mvMode)return true;}catch(e){}
+  try{if(typeof extNew!=='undefined'&&extNew)return true;}catch(e){}
+  try{if(typeof revNew!=='undefined'&&revNew)return true;}catch(e){}
+  try{if(typeof faoVw!=='undefined'&&faoVw)return true;}catch(e){}
+  try{if(typeof faoToolsWin!=='undefined'&&faoToolsWin)return true;}catch(e){}
+  try{if(typeof mepIsOpen==='function'&&mepIsOpen())return true;}catch(e){}
+  return false;
+}
+let asmExtWait=null; // relance différée tant que le composant actif est occupé
+function asmExtSyncSoon(){
+  if(asmExtBusy||!asm)return;
+  try{setTimeout(()=>{
+    try{
+      // occupé : on repasse plus tard (le rejeu de sortie relance aussi, via buildDone)
+      if(asmPartBusy()){if(!asmExtWait)asmExtWait=setTimeout(()=>{asmExtWait=null;asmExtSyncSoon();},700);return;}
+      if(asmExtStale().length){asmExtSync();asmNotify(true);}
+    }catch(e){}
+  },0);}catch(e){}
+}
 
 /* ═══════════════ 47-assemblage-cache.js — assemblage cache ═══════════════ */
 /* ---------- instantanés des composants en cache persistant (V0.28.0) ----------
@@ -20138,6 +20613,242 @@ async function asmInsertText(txt,name){
   return true;
 }
 
+/* ═══════════════ 47-assemblage-seule.js — assemblage seule ═══════════════ */
+/* ---------- Pièce ouverte seule : ses liens vers les autres pièces de son assemblage (V1.3.4) ----------
+   Demande de Fred (30/11) : « si une pièce est issue d'un assemblage en lien inter modèle, il faut que ses
+   liens persistent. Si jamais je bouge B et que A s'en sert, à l'ouverture de A, elle se met à jour ! » ;
+   « la copie d'un assemblage et ses pièces, les liens persistent sur le dossier de copie, et non sur les
+   originaux ». Ses choix : mise à jour sans question, par le dossier de projets ET par NumPLans.
+   1. À l'enregistrement d'un assemblage (asmLinksWrite, 47-composants-lies), chaque pièce liée qui s'appuie
+      sur une autre pièce (arêtes projetées, faces / arêtes de construction, « jusqu'à ») retient son
+      assemblage : doc.asmCtx = {rel, key, fname, name, comp, cibles {id composant → nom}}. rel / key ont la
+      forme d'un lien de composant : asmLinkHandle le retrouve (dossier de projets, handle mémorisé, et
+      NumPLans par le nom du fichier — pont conceptcad-bridge.js, linkSources). La copie vers un dossier
+      (90-42) le fait pointer vers l'assemblage copié.
+   2. À l'ouverture de la pièce SEULE (mffLoadText), l'assemblage est lu, jamais écrit, avec les sources plus
+      récentes des pièces visées et les images rangées (cache 47-assemblage-cache, images du fichier).
+      L'arbre lu est posé un instant comme assemblage, la pièce ouverte en composant actif, positions telles
+      qu'enregistrées (asmResolve ne réaligne rien pendant ce temps) ; une pièce visée sans image est rejouée,
+      puis asmExtSync recale la pièce (asmExtStale ne regarde qu'elle). On revient ensuite à la pièce seule.
+      Après la lecture, tout est synchrone : ni clic ni minuterie ne passe entre la pose et le retour.
+   3. Assemblage introuvable, accès refusé : la pièce garde ses dernières positions ; message, ligne 🔗 en
+      tête de l'arbre (clic = réessayer), 🔗 sur les esquisses et fonctions concernées. */
+let asmSolo=null;       // {etat:'ok'|'maj'|'absent', msg, nom} : état de la dernière mise à jour (pièce seule)
+let asmSoloBusy=false;  // assemblage posé le temps de la mise à jour
+const asmCtxRefMemo=new WeakMap(); // handle de l'assemblage → {rel, key} (une clé par session, pas par enregistrement)
+function asmCtxNorm(c){
+  if(!c||typeof c!=='object')return undefined;
+  const s=v=>typeof v==='string'&&v?v:null;
+  if(!s(c.rel)&&!s(c.key))return undefined;
+  const cib={};if(c.cibles&&typeof c.cibles==='object')Object.keys(c.cibles).forEach(k=>{if(typeof c.cibles[k]==='string')cib[k]=c.cibles[k];});
+  return {rel:s(c.rel),key:s(c.key),fname:s(c.fname),name:s(c.name)||'Assemblage',comp:s(c.comp),cibles:cib};
+}
+function asmExtRefsDoc(d){
+  // Références vers une AUTRE pièce portées par le document d : [{k:'sk'|'cg'|'feat', id, nom, x}] (x : {ctx, path, …})
+  d=d||doc;const out=[];if(!d)return out;
+  const ok=x=>x&&Array.isArray(x.path)&&x.path.length;
+  (d.sketches||[]).forEach(sk=>(sk&&sk.entities||[]).forEach(e=>{if(e&&!e.sansLien&&ok(e.ext))out.push({k:'sk',id:sk.id,nom:sk.name||'Esquisse',x:e.ext});}));
+  (d.cgeo||[]).forEach(el=>{
+    if(!el)return;
+    if(el.how==='ext'&&ok(el.ext)&&!el.ext.frozen)out.push({k:'cg',id:el.id,nom:el.name||'Construction',x:el.ext});
+    (el.refs||[]).forEach(r=>{if(r&&(r.k==='xf'||r.k==='xe')&&ok(r))out.push({k:'cg',id:el.id,nom:el.name||'Construction',x:r});});
+  });
+  if(typeof asmUptoRefs==='function')(d.features||[]).forEach(f=>{if(f&&!f.repeatId)asmUptoRefs(f).forEach(r=>{if(ok(r))out.push({k:'feat',id:f.id,nom:f.name||'Fonction',x:r});});});
+  return out;
+}
+/* ── 1. l'assemblage enregistré : ses pièces liées le retiennent ── */
+async function asmCtxRef(h){
+  // {rel, key} de l'assemblage h, comme un lien de composant ; la clé d'un handle déjà retenu est reprise
+  if(!h)return null;
+  let ref=asmCtxRefMemo.get(h);if(ref)return ref;
+  const old=asmLinked().map(L=>L.doc&&L.doc.asmCtx).find(c=>c&&c.key&&!c.rel);
+  if(old&&typeof idbGet==='function'){
+    try{const h2=await idbGet(old.key);if(h2&&typeof h2.isSameEntry==='function'&&await h2.isSameEntry(h))ref={rel:null,key:old.key};}catch(e){}
+  }
+  if(!ref){try{ref=await asmLinkRef(h);}catch(e){ref=null;}}
+  if(ref&&(ref.rel||ref.key))asmCtxRefMemo.set(h,ref);else ref=null;
+  return ref;
+}
+async function asmCtxNoter(h){
+  // Avant l'écriture des sources (asmLinksWrite) → nombre de pièces liées dont le contexte a changé
+  if(!asm)return 0;
+  h=h||(typeof mffHandle!=='undefined'?mffHandle:null);
+  const L0=asmLinked();if(!L0.length)return 0;
+  const ref=L0.some(L=>asmExtRefsDoc(L.doc).length)?await asmCtxRef(h):null;
+  const r=asmRoot(),nom=(r&&(r.name||(r.doc&&r.doc.name)))||asm.name||'Assemblage';
+  let n=0;
+  L0.forEach(L=>{
+    if(!L.doc)return;
+    const R=asmExtRefsDoc(L.doc);
+    if(!R.length){if(L.doc.asmCtx){delete L.doc.asmCtx;n++;}return;}
+    if(!ref)return; // assemblage pas encore enregistré : retenu au prochain enregistrement
+    const cibles={};
+    R.forEach(q=>{const T=asmPathComp(q.x.path),c=asmComp(T);if(c&&T!==L.id)cibles[T]=c.name;});
+    const ctx={rel:ref.rel||null,key:ref.key||null,fname:(h&&h.name)||null,name:nom,comp:L.id,cibles};
+    if(JSON.stringify(L.doc.asmCtx||null)!==JSON.stringify(ctx)){L.doc.asmCtx=ctx;n++;}
+  });
+  return n;
+}
+/* ── 2. la pièce ouverte seule se recale sur son assemblage ── */
+function asmSoloAvec(A,fn){const s=asm;asm=A;try{return fn();}finally{asm=s;}}
+function asmSoloNoms(d){
+  // « 001, 003 » : pièces visées, d'après le contexte retenu
+  const C=d&&d.asmCtx,c=C&&C.cibles?Object.values(C.cibles):[];
+  return [...new Set(c)].join(', ');
+}
+function asmSoloApres(){
+  // Fin d'ouverture d'un fichier (mffLoadText) : mise à jour en arrière-plan, sans bloquer l'ouverture
+  asmSolo=null;
+  if(asm||!asmExtRefsDoc(doc).length)return;
+  // après le « enregistré » d'ouverture (mffLoadText : mffMark à 1,5 s) : la mise à jour reste à enregistrer (●)
+  setTimeout(()=>{asmSoloMaj(false).catch(e=>{try{log('Mise à jour depuis l’assemblage : '+(e&&e.message||e));}catch(x){}});},1700);
+}
+async function asmSoloLire(C,demander){
+  // Texte de l'assemblage retenu → {txt} ou {why}
+  const L={id:'asmCtx',name:C.name,link:{rel:C.rel,key:C.key,name:C.fname}};
+  let r=await asmLinkHandle(L,!!demander,'read');
+  if(!r.h&&r.perm&&!demander){
+    const c=await mffAsk('« '+(doc.name||'La pièce')+' » s’appuie sur '+(asmSoloNoms(doc)||'d’autres pièces')+' de l’assemblage « '+C.name+' ».\nAutoriser la lecture de l’assemblage pour la mettre à jour ?',
+      [['ok','Autoriser et mettre à jour',true],['non','Plus tard']]);
+    if(c!=='ok')return {why:'lecture non autorisée',plusTard:true};
+    r=await asmLinkHandle(L,true,'read');
+  }
+  if(!r.h)return {why:r.why||'introuvable'};
+  try{return {txt:await mffFileText(await r.h.getFile())};}catch(e){return {why:'lecture impossible'};}
+}
+async function asmSoloSnaps(t,A,cibles){
+  // Images (cache) des composants de l'arbre lu ; les autres composants sans image reçoivent une image
+  // vide (asmBuildSnapshots ne les rejoue pas : seules les pièces visées comptent)
+  const todo=[];
+  t.comps.forEach(c=>{if(c!==A&&c.doc){const k=asmCacheKey(c.doc);if(k)todo.push({c,k});}});
+  let got={};
+  if(todo.length&&asmCacheIdbOK()){
+    try{got=await asmCacheRead(todo.map(q=>q.k));}catch(e){got={};}
+    const al=[...new Set(todo.map(q=>got[q.k]&&got[q.k].v===ASM_CACHE_V&&got[q.k].alias).filter(k=>k&&!got[k]))];
+    if(al.length){try{Object.assign(got,await asmCacheRead(al));}catch(e){}}
+  }
+  todo.forEach(({c,k})=>{
+    let v=got[k];if(v&&v.v===ASM_CACHE_V&&v.alias)v=got[v.alias];
+    if(!v||v.v!==ASM_CACHE_V||!Array.isArray(v.items))return;
+    try{c._snap=asmCacheUnpack(v,docHashOf(c.doc));}catch(e){}
+  });
+  t.comps.forEach(c=>{if(c!==A&&!c._snap&&!cibles.includes(c))c._snap={items:[],edges:null,pedges:null,pfaces:null,thr:null,exact:true,hash:'',vide:true};});
+}
+async function asmSoloSources(cibles){
+  // Pièces visées liées : leur source, si elle a changé depuis l'assemblage, remplace la copie qu'il garde
+  const out=[];
+  for(const c of cibles){
+    if(!c.link)continue;
+    let r;try{r=await asmLinkHandle(c,false,'read');}catch(e){r={};}
+    if(!r||!r.h)continue;
+    let txt;try{txt=await mffFileText(await r.h.getFile());}catch(e){continue;}
+    if(asmHash(txt)===c.link.sig)continue;
+    let b;try{b=JSON.parse(txt);}catch(e){continue;}
+    const top=(b&&b.bundle===1&&b.doc)?b.doc:b;
+    if(!top||!Array.isArray(top.features))continue;
+    if(top.asm&&Array.isArray(top.asm.comps)&&top.asm.comps.length>1)continue; // sous-assemblage : la copie de l'assemblage fait foi
+    if(b&&b.bundle===1){try{await bundleStoreCaches(b);}catch(e){}}
+    try{c.doc=docFromSerial(top);c.doc.name=c.name;out.push(c.name);}catch(e){}
+  }
+  return out;
+}
+async function asmSoloMaj(demander){
+  // → asmSolo (état) ou null (rien à faire). demander : clic de l'utilisateur (autorisation possible)
+  if(asm||asmSoloBusy)return null;
+  const D=doc,R=asmExtRefsDoc(D);if(!R.length)return null;
+  const C=D.asmCtx,nm=D.name||'La pièce';
+  const fin=(etat,msg,genre)=>{
+    if(doc!==D||asm)return null;
+    asmSolo={etat,msg:msg||'',nom:C&&C.name||''};
+    try{renderTree();}catch(e){}
+    if(msg){try{if(genre==='calme')faceEl.textContent=msg;else mffToast(msg,genre||'ok');}catch(e){}}
+    try{log('🔗 '+(msg||etat));}catch(e){}
+    return asmSolo;
+  };
+  if(!C)return fin('absent','« '+nm+' » s’appuie sur d’autres pièces, mais ne sait pas encore de quel assemblage : enregistrez une fois l’assemblage pour qu’elle le retienne. Ses liens restent tels quels.','err');
+  const lu=await asmSoloLire(C,demander);
+  if(doc!==D)return null;
+  const garde=' — liens vers '+(asmSoloNoms(D)||'les autres pièces')+' gardés tels quels.';
+  if(!lu.txt)return fin('absent',lu.plusTard?'Assemblage « '+C.name+' » non lu'+garde+' Clic sur 🔗 en tête de l’arbre pour mettre à jour.':'Assemblage « '+C.name+' » introuvable ('+lu.why+')'+garde,lu.plusTard?'calme':'err');
+  let b;try{b=JSON.parse(lu.txt);}catch(e){return fin('absent','Assemblage « '+C.name+' » illisible'+garde,'err');}
+  const top=(b&&b.bundle===1&&b.doc)?b.doc:b;
+  if(!top||!top.asm)return fin('absent','« '+C.name+' » n’est plus un assemblage'+garde,'err');
+  if(b&&b.bundle===1){try{await bundleStoreCaches(b);}catch(e){}}
+  let t=null;try{t=asmTreeFromSerial(top.asm,docFromSerial(top));}catch(e){t=null;}
+  if(!t)return fin('absent','Assemblage « '+C.name+' » illisible'+garde,'err');
+  const T={name:t.name,root:t.root,comps:t.comps,path:[],active:t.root};
+  // la pièce ouverte dans l'arbre : son identifiant retenu, sinon le composant lié au même fichier
+  let A=t.comps.find(c=>c.id===C.comp);
+  if(!A){const f=String(mffName||D.name||'').toLowerCase();A=t.comps.find(c=>c.link&&String(c.link.rel||c.link.name||'').split(/[\\/]/).pop().replace(/(\.conceptcad(\.gz)?|\.minifusion(\.json)?|\.json)$/i,'').toLowerCase()===f);}
+  if(!A)return fin('absent','« '+nm+' » ne fait plus partie de l’assemblage « '+C.name+' »'+garde,'err');
+  const path=asmSoloAvec(T,()=>{
+    const q=R.map(r=>r.x.ctx).find(p=>Array.isArray(p)&&asmPathComp(p)===A.id);
+    return q?q.slice():asmFirstPath(A.id);
+  });
+  if(!path)return fin('absent','« '+nm+' » n’a plus d’instance dans l’assemblage « '+C.name+' »'+garde,'err');
+  const cibles=[...new Set(asmSoloAvec(T,()=>R.map(r=>asmComp(asmPathComp(r.x.path)))).filter(c=>c&&c!==A))];
+  if(!cibles.length)return fin('absent','Les pièces visées par « '+nm+' » ne sont plus dans l’assemblage « '+C.name+' »'+garde,'err');
+  const srcMaj=await asmSoloSources(cibles);
+  await asmSoloSnaps(t,A,cibles);
+  // un travail ouvert dans la pièce (esquisse, fonction…) : on attend qu'il soit fermé
+  for(let i=0;i<600&&doc===D&&!asm&&asmPartBusy();i++)await new Promise(r=>setTimeout(r,500));
+  if(doc!==D||asm||asmSoloBusy||asmPartBusy())return null;
+  // ── à partir d'ici, synchrone : l'assemblage est posé, la pièce se recale, on revient à la pièce seule ──
+  const avant={mode:typeof asmMode!=='undefined'?asmMode:'part'};
+  let bouge=[],change=[];
+  asmSoloBusy=true;
+  try{
+    A.doc=D;A._sane=true;A.link=null;delete A._snap; // la pièce ouverte : son document, jamais sa source
+    T.active=A.id;T.path=path;
+    asm=T;asmMode='part';
+    const need=cibles.filter(c=>!c._snap);
+    if(need.length){need.forEach(c=>{try{asmActivate(c.id);}catch(e){}});asmActivate(A.id,path);}
+    if(doc!==D)throw new Error('pièce non retrouvée après le rejeu des pièces visées');
+    // ce qui a changé, pièce par pièce : position (repère) ou forme (empreinte de son image)
+    R.forEach(r=>{
+      const c=asmComp(asmPathComp(r.x.path));if(!c||c===A)return;
+      const s=asmSkExtSig({ctx:r.x.ctx,path:r.x.path},A.id),o=r.x.sig;
+      if(s==null||o==null||s===o)return;
+      const i=s.lastIndexOf('|'),j=o.lastIndexOf('|');
+      if(s.slice(i)!==o.slice(j))change.push(c.name);else bouge.push(c.name);
+    });
+    if(asmExtStale().includes(A)){asmExtSync();if(!bouge.length&&!change.length)bouge=cibles.map(c=>c.name);}
+  }finally{
+    try{t.comps.forEach(c=>{if(c!==A&&c._snap&&!c._snap.vide)asmSnapFree(c._snap);});}catch(e){}
+    asm=null;asmMode=avant.mode;asmSoloBusy=false;
+    try{asmCtxDraw();}catch(e){}
+    try{renderTree();renderProps();refreshParts();buildEdgeOverlay();}catch(e){}
+  }
+  bouge=[...new Set(bouge)].filter(n=>!change.includes(n));change=[...new Set(change)];
+  const quoi=[bouge.length?bouge.join(', ')+(bouge.length>1?' ont bougé':' a bougé'):'',change.length?change.join(', ')+(change.length>1?' ont changé':' a changé'):''].filter(Boolean).join(', ');
+  try{mffTitle();}catch(e){}
+  if(quoi)return fin('maj','Pièce « '+nm+' » mise à jour depuis l’assemblage « '+C.name+' » : '+quoi+'. À enregistrer.','ok');
+  return fin('ok','Pièce « '+nm+' » à jour avec l’assemblage « '+C.name+' »'+(srcMaj.length?' ('+srcMaj.join(', ')+' relu'+(srcMaj.length>1?'s':'')+')':'')+'.','calme');
+}
+/* ── 3. arbre : ligne d'état en tête, 🔗 sur les esquisses et fonctions liées ── */
+function asmSoloIds(){
+  // ids des esquisses, constructions et fonctions qui s'appuient sur une autre pièce (pièce seule)
+  if(asm)return null;
+  const R=asmExtRefsDoc(doc);if(!R.length)return null;
+  return new Set(R.map(r=>r.id));
+}
+function asmSoloTag(id,ids){
+  if(!ids||!ids.has(id))return '';
+  const C=doc.asmCtx,e=asmSolo&&asmSolo.etat;
+  const t=e==='absent'?'Arêtes ou faces d’autres pièces : assemblage '+(C?'« '+C.name+' » ':'')+'non lu, gardées telles quelles':
+    'Arêtes ou faces d’autres pièces ('+(asmSoloNoms(doc)||'assemblage')+')'+(C?', lues dans l’assemblage « '+C.name+' »':'');
+  return '<span title="'+asmEsc(t)+'" style="flex:none;margin-left:4px;'+(e==='absent'?'color:var(--warn)':'opacity:.75')+'">🔗</span>';
+}
+function asmSoloTreeLine(L){
+  const ids=asmSoloIds();if(!ids)return;
+  const C=doc.asmCtx,e=asmSolo&&asmSolo.etat;
+  const txt=!C?'Assemblage inconnu':e==='maj'?'Mise à jour depuis « '+C.name+' »':e==='ok'?'À jour avec « '+C.name+' »':e==='absent'?'« '+C.name+' » non lu':'Lecture de « '+C.name+' »…';
+  L.push({css:'display:flex;align-items:center;gap:6px;padding:5px 8px;margin:2px 0 6px;border:1px solid var(--border);border-radius:8px;font-size:.72rem;cursor:pointer;'+(e==='absent'||!C?'background:linear-gradient(90deg,rgba(232,179,74,.16),transparent)':''),
+    title:(asmSolo&&asmSolo.msg?asmSolo.msg+'\n':'')+'Clic = relire l’assemblage et mettre la pièce à jour',
+    kids:[{tag:'span',html:'🔗 '+asmEsc(txt)}],
+    on:{click:()=>{asmSoloMaj(true).catch(()=>{});}}});
+}
+
 /* ═══════════════ 47-composants-lies.js — composants lies ═══════════════ */
 /* ---------- composants liés à un fichier externe, édités sur place (V0.6.3) ----------
    Un composant LIÉ (comp.link) vient d'un fichier .miniFusion : sa racine devient le composant,
@@ -20155,6 +20866,8 @@ async function asmInsertText(txt,name){
    Dans le dossier de projets, une seule autorisation couvre tous les liens, et le chemin suit
    le dossier d'un PC à l'autre (Dropbox). */
 let asmLinkBusy=false;
+let asmLinkPermMs=10000; // attente maximale d'une autorisation du navigateur pour une source (V1.3.4)
+let asmLinkPermKo=false;  // une autorisation refusée ou restée sans réponse (remis à zéro à chaque enregistrement)
 function asmHash(s){
   s=String(s||'');let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0).toString(36)+'_'+s.length;
@@ -20257,10 +20970,13 @@ async function asmLinkLoad(L,txt){
 async function asmLinkHandle(L,ask,mode){
   // → {h} ou {why} ; ask : demander l'autorisation (il faut un geste de l'utilisateur) ;
   // mode : 'read' pour une source seulement lue (Dérivée, 52), sinon lecture et écriture
-  const l=L.link,perm=async(h,mode)=>{
+  // V1.3.4 (Fred, 30/11 : enregistrement d'un assemblage depuis un PC distant, « 1min après ; toujours rien ») :
+  // la question d'autorisation du navigateur peut rester invisible (fenêtre NumPLans) — limitée dans le temps,
+  // comme mffPerm (97) ; refusée ou sans réponse, la source est cherchée ailleurs (pont NumPLans).
+  const l=L.link,lim=(p,ms)=>typeof mffDelai==='function'?mffDelai(p,ms,'autorisation'):p,perm=async(h,mode)=>{
     try{const o={mode};if(typeof h.queryPermission!=='function')return true; // (stockage privé : toujours permis)
-      if((await h.queryPermission(o))==='granted')return true;
-      if(!ask)return false;return (await h.requestPermission(o))==='granted';}catch(e){return false;}};
+      if((await lim(h.queryPermission(o),5000))==='granted')return true;
+      if(!ask)return false;const ok=(await lim(h.requestPermission(o),asmLinkPermMs))==='granted';if(!ok)asmLinkPermKo=true;return ok;}catch(e){asmLinkPermKo=true;return false;}};
   // V0.99.70 : copie faite par « Assemblage → dossier » hors du dossier de projets (90-42) :
   // handle mémorisé ET chemin relatif au dossier copié — le handle d'abord (cet ordinateur)
   if(l.key&&l.rel){
@@ -20384,12 +21100,19 @@ async function asmLinksWarnAsk(){
   try{renderTree();}catch(e){}
 }
 /* ── écrire les sources modifiées ici (avant l'hôte, Ctrl+S) ── */
-async function asmLinksWrite(){
+async function asmLinksWrite(h){
   const out={written:[],failed:[]};
   if(!asm)return out;
+  // V1.3.4 : pièces liées qui s'appuient sur une autre pièce → elles retiennent cet assemblage (47-assemblage-seule)
+  try{await asmCtxNoter(h);}catch(e){}
+  // une seule question d'autorisation par enregistrement ; aucune quand l'hôte s'enregistre dans NumPLans
+  // (le pont y trouve les sources : demander l'accès au dossier du poste ne sert à rien et peut bloquer)
+  let ask=!(h&&h.numplans);asmLinkPermKo=false;
   for(const L of asmLinked()){
     if(!asmLinkDirty(L))continue;
-    const r=await asmLinkHandle(L,true);
+    try{if(typeof mffEtape==='function')mffEtape('pièce liée « '+L.name+' »');}catch(e){}
+    const r=await asmLinkHandle(L,ask&&!asmLinkPermKo);
+    if(r&&r.perm)ask=false;
     if(!r.h){out.failed.push(L.name+' ('+r.why+')');continue;}
     try{
       const cur=await mffFileText(await r.h.getFile());
@@ -22740,6 +23463,82 @@ function asmMeasName(m){
   for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o)break;n.push(o.name);c=asmComp(o.comp);}
   return n.join(' › ')||'pièce';
 }
+
+/* ═══════════════ 48-assemblage-ordre.js — assemblage ordre ═══════════════ */
+/* ---------- ordre des composants dans l'arbre (V1.3.8) ----------
+   Demande de Fred (30/11) : « déplacer un composant [dans l'arbre] … dans un but de grouper par nom les
+   composants » ; choix : « Tri+glisser et un dossier pour tout ce qui est composants dits "Normalisés" ».
+   L'ordre de l'arbre = l'ordre des occurrences de chaque porteur (c.occ), enregistré avec le fichier.
+   Le changer ne touche ni aux positions ni aux relations : asmResolveIn place les occurrences dans
+   l'ordre de leurs DÉPENDANCES, pas dans celui de la liste ; ni à la timeline (48-assemblage-historique) :
+   ses étapes visent les occurrences par identifiant — elle est seulement créée AVANT un premier
+   réordonnancement (fichier ancien sans timeline : elle se construit dans l'ordre de la liste).
+     · asmSortOcc : tri par nom (numéros dans l'ordre : …-002 avant …-010), tout l'arbre sauf les
+       composants liés (leur fichier ne change pas pour un ordre d'affichage) ;
+     · asmOccMove : glisser une occurrence (ou un groupe ×N) sur une autre du même porteur ;
+     · dossier 🔩 Normalisés (42-arbre-modele) : occurrences des pièces du catalogue (doc.std),
+       regroupées en fin de liste — affichage seulement, l'ordre reste celui de c.occ. */
+let treeStdOpen=new Set(); // dossiers « Normalisés » dépliés (clé = chemin du porteur)
+function asmNomCmp(a,b){
+  return String(a||'').localeCompare(String(b||''),'fr',{numeric:true,sensitivity:'base'});
+}
+function asmOrdreProteger(c){
+  // timeline construite AVANT de toucher à l'ordre (fichier ancien : sinon bâtie dans le nouvel ordre)
+  try{if(typeof asmHistOf==='function')asmHistOf(c);}catch(e){}
+}
+function asmSortOcc(){
+  // → nombre de porteurs dont l'ordre a changé
+  if(!asm)return 0;
+  const P=asm.comps.filter(c=>c&&!c.link&&Array.isArray(c.occ)&&c.occ.length>1);
+  const tri=c=>c.occ.map((o,i)=>({o,i})).sort((a,b)=>asmNomCmp(a.o.name,b.o.name)||a.i-b.i).map(x=>x.o);
+  const ch=P.filter(c=>{const s=tri(c);return s.some((o,i)=>o!==c.occ[i]);});
+  if(!ch.length)return 0;
+  ch.forEach(asmOrdreProteger);
+  asmPush('tri des composants par nom');
+  ch.forEach(c=>{c.occ=tri(c);});
+  asmNotify();
+  try{renderTree();}catch(e){}
+  return ch.length;
+}
+function asmOccMove(ids,targetId,after){
+  // Occurrences ids (même porteur) placées avant (ou après) targetId → true si l'ordre a changé
+  if(!asm||!Array.isArray(ids)||!ids.length||!targetId||ids.indexOf(targetId)>=0)return false;
+  const c=asmOccOwner(ids[0]);
+  if(!c||c.link||!c.occ.some(o=>o.id===targetId)||!ids.every(id=>c.occ.some(o=>o.id===id)))return false;
+  const mov=c.occ.filter(o=>ids.indexOf(o.id)>=0),rest=c.occ.filter(o=>ids.indexOf(o.id)<0);
+  const t=rest.findIndex(o=>o.id===targetId);
+  const out=rest.slice(0,after?t+1:t).concat(mov,rest.slice(after?t+1:t));
+  if(out.every((o,i)=>o===c.occ[i]))return false;
+  asmOrdreProteger(c);
+  asmPush('ordre des composants');
+  c.occ=out;
+  asmNotify();
+  try{renderTree();}catch(e){}
+  return true;
+}
+function treeDragOcc(ids){
+  const c=asm&&asmOccOwner(ids[0]);
+  return c&&!c.link?{kind:'occ',id:ids[0],ids:ids.slice(),owner:c.id}:null;
+}
+function treeDropOcc(ids,base){
+  // Ligne d'occurrence (ou groupe ×N) : reçoit une occurrence du même porteur ; base = autre dépôt
+  // possible sur la même ligne (corps ou esquisse vers un composant, treeDropComp)
+  return {
+    accept:D=>{
+      if(D&&D.kind==='occ'){const c=asm&&asmOccOwner(ids[0]);return !!c&&D.owner===c.id&&!D.ids.some(id=>ids.indexOf(id)>=0);}
+      return !!base&&base.accept(D);
+    },
+    fn:D=>{
+      if(D.kind!=='occ')return base&&base.fn(D);
+      const c=asmOccOwner(ids[0]);if(!c)return;
+      // vers le bas : après la cible ; vers le haut : avant
+      const iS=c.occ.findIndex(o=>o.id===D.ids[0]),iT=c.occ.findIndex(o=>o.id===ids[0]);
+      const down=iS>=0&&iS<iT;
+      asmOccMove(D.ids,down?ids[ids.length-1]:ids[0],down);
+    }
+  };
+}
+function asmCompStd(c){return !!(c&&c.doc&&c.doc.std);}
 
 /* ═══════════════ 48-assemblage-placement.js — assemblage placement ═══════════════ */
 /* ---------- composants : placement des occurrences (V0.6.0 → V0.6.1) ----------
@@ -39934,11 +40733,18 @@ svg.addEventListener('pointermove',e=>{
           const ux=B.x-A.x,uy=B.y-A.y,ul=Math.hypot(ux,uy)||1e-9,pr=(dxB*ux+dyB*uy)/ul; // projeté sur la direction
           gx=skDown.x+ux/ul*pr;gy=skDown.y+uy/ul*pr;skInfer=Object.assign(skInfer||{},{par:bestPar});}
       }
+      // V1.3.10 : tangente = la DROITE frôle le cercle, au pied du centre (dans le trait, à la tolérance près).
+      // Avant : distance au SEGMENT — un trait qui s'arrête SUR un cercle (bout posé sur un arc projeté)
+      // était toujours à R du centre : ⦾ inféré à tort, le trait sautait sur la tangente (MERLIN-39-001,
+      // Esquisse 12 : trait vertical poussé de 1,9 mm, le trait précédent étiré).
       let bestTan=null;
       (sk.entities||[]).forEach(c=>{
         if(c.t!=='circle'&&c.t!=='arc')return;
         const C=sk.points[c.pc];if(!C)return;
-        const dd=distSeg(C.x,C.y,{x:skDown.x,y:skDown.y},{x:gx,y:gy});
+        const L2=dxB*dxB+dyB*dyB;if(L2<1e-12)return;
+        const t=((C.x-skDown.x)*dxB+(C.y-skDown.y)*dyB)/L2,mg=SK_INF/Math.sqrt(L2);
+        if(t<-mg||t>1+mg)return; // pied hors du trait : il coupe ou rejoint le cercle, il ne le frôle pas
+        const dd=Math.abs((C.x-skDown.x)*dyB-(C.y-skDown.y)*dxB)/Math.sqrt(L2);
         if(Math.abs(dd-c.r)<SK_INF*1.5)bestTan=c.id;
       });
       if(bestTan)skInfer=Object.assign(skInfer||{},{tan:bestTan});
@@ -46590,6 +47396,8 @@ function cgSlot(el,ctx,i,type,opt){
   const g=cgEvalRef(r,ctx);
   if(!g){
     if(r.k==='cg')throw new Error('référence '+(i+1)+' supprimée ou non résolue');
+    const seule=(r.k==='xf'||r.k==='xe')&&!asm&&doc&&doc.asmCtx?'pièce ouverte seule : position lue dans l’assemblage « '+doc.asmCtx.name+' »':'';
+    if(seule)throw new Error('référence '+(i+1)+' : '+seule);
     if(r.k==='xf')throw new Error('référence '+(i+1)+' : face de l’autre composant introuvable — position mémorisée');
     if(r.k==='xe')throw new Error('référence '+(i+1)+' : arête de l’autre composant introuvable — position mémorisée');
     if((r.k==='face'||r.k==='edge'||r.k==='vtx')&&!(typeof occHas==='function'&&occHas()))throw new Error('noyau exact indisponible : position mémorisée');
@@ -47716,6 +48524,148 @@ function cgCtxAct(act,t){
   return true;
 }
 
+/* ═══════════════ 80-62-conge-3-faces.js — 62 conge 3 faces ═══════════════ */
+// V1.3.10 : congé 3 faces dans la fenêtre Congé (Fred, 30/11 : « On sélectionne celle du milieu et il retrouve
+// automatiquement les 2 faces adjacentes et fait un congé unique tangent aux 3 faces »). Type « Congé 3 faces »
+// à côté du congé sur arêtes ; un clic sur une face = ajouter / retirer ; le rayon est trouvé tout seul (la
+// boule qui touche les deux flancs et le dessus). Calcul : 20-62-conge-trois-faces.js.
+function x3RayonTexte(r){
+  if(!r)return '';
+  const f=v=>String(+(+v).toFixed(2)).replace('.',',');
+  return Math.abs(r[1]-r[0])<0.005?'R '+f(r[0]):'R '+f(r[0])+' → '+f(r[1]);
+}
+function x3Info(f){
+  const n=(f.f3||[]).length;
+  return '⤢ Congé 3 faces : '+n+' face(s) du milieu, arrondies d’un flanc à l’autre'+
+    (x3Rayons.has(f.id)?' · '+x3Rayons.get(f.id).map(x3RayonTexte).join(' · '):'')+
+    ' — le rayon est trouvé tout seul (moitié de l’épaisseur sur une nervure droite).';
+}
+function x3MemeFace(a,b){
+  if(!a||!b||!a.pos||!b.pos)return false;
+  const d=Math.hypot(a.pos[0]-b.pos[0],a.pos[1]-b.pos[1],a.pos[2]-b.pos[2]);
+  return d<0.02&&(!a.dim||!b.dim||a.dim.every((v,i)=>Math.abs(v-b.dim[i])<0.02));
+}
+function x3TypeRow(p,ed){
+  const row=document.createElement('div');row.className='pnl-row';
+  const l=document.createElement('label');l.textContent='Type';row.appendChild(l);
+  const s=document.createElement('select');s.id='xCongeType';
+  [['a','Congé sur arêtes'],['3f','Congé 3 faces (face du milieu)']].forEach(o=>{const op=document.createElement('option');op.value=o[0];op.textContent=o[1];s.appendChild(op);});
+  s.value=filModeX.mode3f?'3f':'a';
+  s.title='Congé 3 faces : cliquez le dessus d’une nervure ; ses deux flancs sont trouvés tout seuls et le dessus devient un arrondi tangent aux trois faces.';
+  s.onclick=e=>e.stopPropagation();
+  s.onchange=()=>{
+    filModeX.mode3f=s.value==='3f';
+    filModeX._prevSig=null;filModeX._prevMsg=null;filModeX._failSig=null;xHover=null;
+    xPrevRemove();xPreviewUpdate();renderExactPanel();paintExact();
+    faceEl.textContent=filModeX.mode3f
+      ?'Congé 3 faces : cliquez la face du milieu (le dessus d’une nervure) — ses deux voisines sont trouvées toutes seules.'
+      :'Congé exact : cliquez des arêtes vives.';
+  };
+  row.appendChild(s);p.appendChild(row);
+}
+function x3Panel(p,ed){
+  const fx=filModeX;
+  const nt=document.createElement('div');nt.className='note';nt.style.marginTop='4px';
+  nt.textContent='Clic sur une face = l’ajouter / la retirer. Les deux faces qui la bordent de part et d’autre sont trouvées toutes seules ; '+
+    'l’arrondi touche les trois faces, son rayon suit l’épaisseur (nervure dépouillée, amincie ou courbe comprises).';
+  p.appendChild(nt);
+  if(fx.f3.length){
+    const pv=document.createElement('div');pv.className='note';pv.style.marginTop='4px';
+    pv.textContent=xPrevBody?'🟠 Aperçu : la pièce telle qu’elle sera, l’arrondi en orange.'
+      :(fx._prevMsg?'⚠️ Aperçu impossible — '+fx._prevMsg:'🟠 Aperçu en cours…');
+    p.appendChild(pv);
+  }
+  const lst=document.createElement('div');lst.className='col';lst.style.marginTop='6px';lst.style.maxHeight='220px';lst.style.overflow='auto';
+  if(!fx.f3.length)lst.innerHTML='<span class="note">Aucune face choisie.</span>';
+  fx.f3.forEach((r,i)=>{
+    const rr=fx._r3&&fx._r3[i];
+    const row=mfPickRow(null,'Face '+(i+1),rr?x3RayonTexte(rr):'',{title:'Face du milieu · ('+(r.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')'});
+    const ic=document.createElement('span');ic.className='mf-pick-i';ic.textContent='⤢';row.insertBefore(ic,row.firstChild);
+    const xv=document.createElement('span');xv.className='mf-pick-x';xv.textContent='✕';xv.title='Retirer';
+    xv.onclick=e=>{e.stopPropagation();fx.f3.splice(i,1);if(fx._r3)fx._r3.splice(i,1);fx._prevSig=null;xPreviewUpdate();renderExactPanel();};
+    row.appendChild(xv);lst.appendChild(row);
+  });
+  p.appendChild(lst);
+  const row=document.createElement('div');row.className='pnl-btns';row.style.marginTop='8px';
+  const ok=document.createElement('button');ok.className='primary';ok.textContent=ed?'✔ Enregistrer':'✔ Appliquer';
+  ok.onclick=applyExactFillet;row.appendChild(ok);
+  const q=document.createElement('button');q.textContent=ed?'✖ Annuler':'Quitter';q.onclick=()=>exitFilletMode();
+  row.appendChild(q);p.appendChild(row);
+}
+function x3Toggle(e){
+  const fx=filModeX;if(!fx)return;
+  const h=pick(e);
+  if(!h||!h.object||!h.object.geometry){faceEl.textContent='Congé 3 faces : cliquez la face du milieu (le dessus d’une nervure).';return;}
+  const hit=occFaceOfHit(h.object,h.faceIndex);
+  if(!hit||!hit.face){faceEl.textContent='Congé 3 faces : face illisible ici.';return;}
+  let ref=null,res=null;
+  try{
+    ref=occFaceRefAny(hit.face);
+    if(!ref){faceEl.textContent='Congé 3 faces : face illisible ici.';return;}
+    const i=fx.f3.findIndex(r=>x3MemeFace(r,ref));
+    if(i>=0){
+      fx.f3.splice(i,1);if(fx._r3)fx._r3.splice(i,1);fx._prevSig=null;
+      xPreviewUpdate();renderExactPanel();
+      faceEl.textContent='Congé 3 faces : face retirée — '+fx.f3.length+' face(s).';
+      return;
+    }
+    res=occCongeTroisFaces(hit.bd.shape||occLive.shape,hit.face);
+  }finally{occFree(hit.face);}
+  if(!res||res.err){faceEl.textContent='Congé 3 faces : impossible sur cette face — '+((res&&res.err)||'calcul impossible')+'.';return;}
+  occFree(res.shape);
+  ref._bid=hit.bd.id;
+  try{const a=xAnchorFor(ref.pos);if(a)ref.anchor=a;}catch(err){}
+  fx.f3.push(ref);
+  fx._r3=(fx._r3||[]).slice(0,fx.f3.length-1);fx._r3.push(res.r);
+  fx._prevSig=null;
+  xPreviewUpdate();renderExactPanel();
+  faceEl.textContent='Congé 3 faces : face '+fx.f3.length+' — arrondi '+x3RayonTexte(res.r)+' d’un flanc à l’autre. « Appliquer » valide.';
+}
+function x3PreviewUpdate(){
+  const fx=filModeX;if(!fx)return;
+  const F=fx.f3||[];
+  if(!F.length||!occLive||!occLive.shape){xPrevRemove();fx._prevSig=null;return;}
+  const sig='3f|'+JSON.stringify(F.map(r=>[r.pos,r.dim]));
+  if(fx._prevSig===sig)return;
+  const ed=fx.editing?doc.features.find(x=>x.id===fx.editing):null;
+  const bid=(F.find(r=>r._bid)||{})._bid||(ed&&ed.body);
+  const L=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost&&!b.preview&&b.shape);
+  const bd=L.find(b=>b.id===bid);
+  const tb=(bd&&L.length>1)?{b:bd}:null;
+  const base=tb?bd.shape:occLive.shape;
+  const r=occApply3F(base,{mode3f:true,f3:F.map(x=>Object.assign({},x))});
+  if(!r.shape||r.shape===base){
+    fx._prevMsg=r.warnings.join(' · ')||'aperçu impossible';fx._prevSig=null;
+    xPrevRemove();faceEl.textContent='Congé 3 faces : '+fx._prevMsg;
+    return;
+  }
+  xPreviewShow(r.shape,base,tb,sig);
+  if(r.warnings.length){fx._prevMsg=r.warnings.join(' · ');faceEl.textContent='Congé 3 faces : '+fx._prevMsg;}
+}
+function x3Apply(ed){
+  const fx=filModeX;
+  if(!fx.f3.length){faceEl.textContent='Congé 3 faces : cliquez au moins une face du milieu.';return;}
+  const net=r=>JSON.parse(JSON.stringify(r,(k,v)=>k&&k[0]==='_'?undefined:v));
+  const F=fx.f3.map(net);
+  const bid=(fx.f3.find(r=>r._bid)||{})._bid;
+  if(ed){
+    ed.mode3f=true;ed.f3=F;ed.edges=[];delete ed.chamfer;ed.droit=true;ed.tangent=false;
+    ed.name=xFeatName(ed);repSyncForFeature(ed);sel={kind:'feature',id:ed.id};
+    exitExactFilletMode(true);renderProps();
+    faceEl.textContent='Congé 3 faces : mise à jour enregistrée ('+F.length+' face(s)).';
+    return;
+  }
+  const nf={id:uid('xf'),type:'xfillet',mode3f:true,f3:F,edges:[],visible:true,tangent:false,droit:true};
+  nf.name=xFeatName(nf);
+  if(bid&&(doc.bodies||[]).some(b=>b.id===bid))nf.body=bid;
+  const snap0=docSnap(),len0=docUndoStack.length;
+  addFeature(nf);
+  try{fdynStart(nf,snap0,len0);}catch(e){}
+  sel={kind:'feature',id:nf.id};
+  exitFilletMode(true);markDirty();rebuild();renderProps();
+  faceEl.textContent='Congé 3 faces appliqué ('+F.length+' face(s)).';
+}
+
 /* ═══════════════ 80-conges-chanfreins.js — conges chanfreins ═══════════════ */
 ﻿/* ---------- congés : mode maillage (verticales + périmètres) + mode exact OCCT (toutes arêtes) ---------- */
 let filMode=null,filHover=null;
@@ -47779,6 +48729,9 @@ function enterExactFilletMode(editF,kind){
   // V0.99.69 : congé VARIABLE — rayon de départ et d'arrivée par arête (0 permis à un bout : pointe, cône)
   filModeX.vari=!filModeX.chamfer&&!!(editing&&(editing.edges||[]).some(e=>e&&e.rv));
   filModeX.radius2=filMemo.r2;
+  // V1.3.10 : congé 3 faces — faces du milieu choisies (références durables)
+  filModeX.mode3f=!filModeX.chamfer&&(editing?!!editing.mode3f:false);
+  filModeX.f3=editing&&editing.mode3f?(editing.f3||[]).map(r=>JSON.parse(JSON.stringify(r))):[];
   if(filModeX.chamfer){
     if(editing){
       filModeX.cmode=(editing.cmode==='d2'||editing.cmode==='da')?editing.cmode:'eq';
@@ -48031,6 +48984,7 @@ function xPreviewBody(sel){
 function xPreviewUpdate(){
   try{
     if(!filModeX){xPrevRemove();return;}
+    if(filModeX.mode3f){x3PreviewUpdate();return;}
     const sel=filModeX.sel.filter(s=>s.r>0);
     if(!sel.length||!occLive||!occLive.shape){xPrevRemove();return;}
     // rien à recalculer si la sélection et les rayons n'ont pas bougé
@@ -48083,7 +49037,12 @@ function xPreviewUpdate(){
       xPrevRemove();
       return;
     }
-    const sh=pv.shape;
+    xPreviewShow(pv.shape,base,tb,sig);
+  }catch(e){xPrevRemove();}
+}
+function xPreviewShow(sh,base,tb,sig){
+  // Aperçu : le résultat à la place de la pièce, faces nouvelles en orange (sortie de xPreviewUpdate, V1.3.10)
+  try{
     let g=null,isNew=null;
     try{g=occTessellate(sh,0.5);}catch(e){g=null;}
     try{isNew=xNewFaces(base,sh);}catch(e){isNew=null;}
@@ -48214,7 +49173,7 @@ function xPreviewUpdate(){
 function exactPick(e){
   // V0.2.4 : SÉLECTION = VIVES seulement — les tangentes grises ont leur propre recherche
   // (exactPickTang).
-  if(!filModeX||!filModeX.edges||!filModeX.edges.length)return null;
+  if(!filModeX||!filModeX.edges||!filModeX.edges.length||filModeX.mode3f)return null;
   const b=edgePickScreen(e,filModeX.edges.map(x=>x.pts),pick(e),7);
   return b?b.pi:null;
 }
@@ -48303,6 +49262,7 @@ function xSelAdd(i){
 function exactToggle(e){
   try{
     if(!filModeX||!filModeX.edges)return;
+    if(filModeX.mode3f){x3Toggle(e);return;}
     const i=exactPick(e);
     if(i===null||i===undefined||!filModeX.edges[i]){
       // V0.2.4 : clic sur une arête TANGENTE (grise) — réponse explicite au lieu du silence.
@@ -48439,6 +49399,8 @@ function renderExactPanel(){
     ?`✏️ Édition — ${ed.name||xLabel(k)} · ${filModeX.sel.length} arête(s) retenue(s) · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' + '+filModeX.tang.length+' grises (raccords lisses, non arrondissables)':''} · ✕ ou clic d'une ligne = retirer, arête/face 3D = ajouter.`
     :`${xIcon(k)} ${xLabel(k)} OCCT (surfaces analytiques, lisses) · ${filModeX.sel.length?filModeX.sel.length+' arête(s) ✅':'Cliquez une arête en 3D (noire · jaune au survol) — les grises sont des raccords lisses, impossibles à arrondir.'} · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' · '+filModeX.tang.length+' grises':''}.`;
   p.appendChild(h);
+  if(!xIsChamfer(k))x3TypeRow(p,ed);
+  if(filModeX.mode3f){h.innerHTML=(ed?'✏️ Édition — ':'')+'⤢ Congé 3 faces · '+(filModeX.f3.length?filModeX.f3.length+' face(s) ✅':'Cliquez la face du milieu (dessus d’une nervure) : ses deux voisines sont trouvées toutes seules.');x3Panel(p,ed);return;}
   const r1=document.createElement('div');r1.className='pnl-row';
   const lab=document.createElement('label');lab.textContent=(xIsChamfer(k)?'Distance':(filModeX.vari?'Rayon de départ':'Rayon'))+' par défaut (mm)';r1.appendChild(lab);
   const inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.value=filModeX.radius;
@@ -48655,6 +49617,7 @@ function applyExactFillet(){
   const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
   const k=filModeX.kind||xKindOf(ed);
   const label=xLabel(k);
+  if(filModeX.mode3f){x3Apply(ed);return;}
   const r=parseFloat(filModeX.radius);
   if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
   if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
@@ -48706,7 +49669,7 @@ function applyExactFillet(){
   if(filModeX.editing){
     // Édition en place : on met À JOUR la fonction existante (pas de 2ᵉ fonction).
     const f=doc.features.find(x=>x.id===filModeX.editing);
-    if(f){f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
+    if(f){delete f.mode3f;delete f.f3;f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
     exitExactFilletMode(true); // restaure le rejeu complet avec les arêtes mises à jour
     renderProps();
     faceEl.textContent=label+' : mise à jour enregistrée ('+(f?f.edges.length:0)+' arête(s)).';
@@ -90261,7 +91224,37 @@ function stlExportOpen(){
    (ses propres Dérivées, ses pièces liées) sont suivis de la même façon. Un lien qui revient
    vers un fichier déjà copié (pièce qui dérive des paramètres de l'assemblage) va vers sa copie.
    Empreinte (sig) d'un lien recopié : celle de la copie si le lien était à jour avec l'original,
-   sinon l'ancienne — la copie rouverte se met alors à jour comme l'aurait fait l'original. */
+   sinon l'ancienne — la copie rouverte se met alors à jour comme l'aurait fait l'original.
+   V1.3.4 (Fred : « les liens persistent sur le dossier de copie, et non sur les originaux ») : l'assemblage
+   retenu par une pièce qui s'appuie sur d'autres pièces (doc.asmCtx, 47-assemblage-seule) est aussi un lien
+   ('ctx') : vers l'assemblage copié quand c'est celui-ci ; un autre assemblage n'est jamais copié pour autant.
+   V1.3.6 (Fred : « le dossier serait le même que l'original, du coup, il me faut nommer le début du fichier ») :
+   début des noms remplacé (ex. MERLIN-39 → SIRAP-40) — fichiers, assemblage, composants, occurrences ; une pièce
+   dont le nom ne commence pas ainsi (visserie, pièce du commerce) n'est pas copiée : la copie la lie à l'original.
+   Rien à remplacer : mêmes noms, dans un dossier dédié. Jamais d'écriture sur un fichier original. */
+function packRenom(name,ren){
+  // début du nom remplacé (sans tenir compte de la casse) ; inchangé s'il ne commence pas ainsi
+  const n=String(name==null?'':name);
+  if(!ren||!ren.from||ren.to==null)return n;
+  return n.toLowerCase().startsWith(String(ren.from).toLowerCase())?String(ren.to)+n.slice(String(ren.from).length):n;
+}
+function packRenomActif(ren){return !!(ren&&ren.from&&ren.to!=null&&String(ren.to)!==''&&String(ren.to).toLowerCase()!==String(ren.from).toLowerCase());}
+function packRenomPath(p,ren){const s=String(p).split('/');s[s.length-1]=packSafe(packRenom(s[s.length-1],ren));return s.join('/');}
+function packRenomObj(obj,ren){
+  // noms d'un projet sérialisé : document(s), assemblage, composants, occurrences, assemblage retenu → nombre changés
+  if(!packRenomActif(ren))return 0;
+  let n=0;const seen=new Set();
+  const rn=(o,k)=>{if(o&&typeof o[k]==='string'){const v=packRenom(o[k],ren);if(v!==o[k]){o[k]=v;n++;}}};
+  const walk=o=>{
+    if(!o||typeof o!=='object'||seen.has(o))return;seen.add(o);
+    rn(o,'name');
+    if(o.asmCtx&&typeof o.asmCtx==='object'){rn(o.asmCtx,'name');const c=o.asmCtx.cibles;if(c&&typeof c==='object')Object.keys(c).forEach(k=>rn(c,k));}
+    if(o.asm&&typeof o.asm==='object'){rn(o.asm,'name');(o.asm.comps||[]).forEach(c=>{if(!c)return;rn(c,'name');(c.occ||[]).forEach(x=>rn(x,'name'));if(c.doc)walk(c.doc);});}
+    if(o.doc&&typeof o.doc==='object')walk(o.doc);
+  };
+  walk(obj);
+  return n;
+}
 function packSrcKey(l){return l?(l.rel?'r:'+l.rel:(l.key?'k:'+l.key:'')):'';}
 function packLinks(obj){
   // Liens d'un projet sérialisé, à tout niveau : [{kind:'asm'|'der', l}] (l = objet du lien,
@@ -90271,6 +91264,7 @@ function packLinks(obj){
     if(!o||typeof o!=='object'||seen.has(o))return;
     seen.add(o);
     if(Array.isArray(o.derive))o.derive.forEach(L=>{if(L&&typeof L==='object'&&(L.rel||L.key))out.push({kind:'der',l:L});});
+    if(o.asmCtx&&typeof o.asmCtx==='object'&&(o.asmCtx.rel||o.asmCtx.key))out.push({kind:'ctx',l:o.asmCtx}); // assemblage retenu par la pièce (V1.3.4)
     if(o.asm&&Array.isArray(o.asm.comps))o.asm.comps.forEach(c=>{
       if(!c)return;
       if(c.link&&typeof c.link==='object'&&(c.link.rel||c.link.key))out.push({kind:'asm',l:c.link});
@@ -90296,7 +91290,7 @@ function packUnique(path,used){
   used.add(p.toLowerCase());
   return p;
 }
-async function packPlan(step){
+async function packPlan(step,ren){
   // → {host:{path, obj, mem:true}, groups:[...], failed:[]} : chemins dans le dossier choisi
   // groupe = un fichier à copier : {key, keys, kind ('asm' : pièce liée, écrite depuis la mémoire ;
   // 'file' : copiée du disque, ex. source d'une Dérivée), via ('asm'|'der'), l (lien), Ls, L,
@@ -90312,6 +91306,8 @@ async function packPlan(step){
   try{if(mffFolder&&mffHandle){const p=await mffFolder.resolve(mffHandle);if(p&&p.length)hostRel=p.join('/');}}catch(e){}
   const hostName=(mffHandle&&mffHandle.name)||(packSafe((asm&&asmRoot().name)||mffName||doc.name||'assemblage')+'.conceptcad');
   const failed=[];
+  // V1.3.4 : les pièces qui s'appuient sur d'autres pièces retiennent cet assemblage (copié avec lui)
+  try{if(mffHandle)await asmCtxNoter(mffHandle);}catch(e){}
   // l'hôte (état en mémoire) et les pièces liées : lus d'abord, leurs liens disent quoi copier d'autre
   const host={mem:true,keys:hostRel?['r:'+hostRel]:[],obj:JSON.parse(await mffData())};
   for(const g of new Set(groups.values())){
@@ -90333,12 +91329,14 @@ async function packPlan(step){
       const nm=String(l.name||k.slice(2).split('/').pop()||'source');
       if(step)await step('lecture de « '+nm+' »…');
       let r;try{r=await asmLinkHandle({link:Object.assign({},l)},true,'read');}catch(e){r={why:String(e&&e.message||e)};}
+      if((!r||!r.h)&&kind==='ctx'){bad.add(k);continue;} // assemblage d'une pièce, introuvable : rien à copier
       if(!r||!r.h){bad.add(k);failed.push((kind==='der'?'source de dérivée':'pièce liée')+' « '+nm+' » ('+((r&&r.why)||'introuvable')+')');continue;}
       // même fichier sous un autre chemin ou handle : l'hôte, ou un fichier déjà prévu
       let same=null;
       try{if(mffHandle&&await r.h.isSameEntry(mffHandle))same=host;}catch(e){}
       if(!same)for(const g of new Set(groups.values())){try{if(g.h&&await r.h.isSameEntry(g.h)){same=g;break;}}catch(e){}}
       if(same===host){hostKeys.add(k);host.keys.push(k);continue;}
+      if(kind==='ctx'){bad.add(k);continue;} // autre assemblage que celui-ci : jamais copié, son lien reste
       if(same){groups.set(k,same);same.keys.push(k);continue;}
       let txt;
       try{txt=await mffFileText(await r.h.getFile());}catch(e){bad.add(k);failed.push((kind==='der'?'source de dérivée':'pièce liée')+' « '+nm+' » (lecture impossible)');continue;}
@@ -90350,16 +91348,24 @@ async function packPlan(step){
   }
   // dossier commun à l'hôte et aux fichiers copiés (dans le dossier de projets)
   const list=[...new Set(groups.values())];
+  const R=packRenomActif(ren)?ren:null;
+  // V1.3.6 : nom inchangé par le renommage → pas copiée, la copie la lie à l'original (et son dossier ne compte pas)
+  const nomDe=g=>{const l=g.l||{};return l.rel?String(l.rel).split('/').filter(Boolean).pop():String(l.name||((g.L?g.L.name:'piece')+'.conceptcad'));};
+  if(R)list.forEach(g=>{if(packSafe(packRenom(nomDe(g),R)).toLowerCase()===packSafe(nomDe(g)).toLowerCase())g.keep=true;});
   const dirs=[];if(hostRel)dirs.push(hostRel.split('/').slice(0,-1));
-  list.forEach(g=>{if(g.l&&g.l.rel)dirs.push(String(g.l.rel).split('/').filter(Boolean).slice(0,-1));});
+  list.forEach(g=>{if(!g.keep&&g.l&&g.l.rel)dirs.push(String(g.l.rel).split('/').filter(Boolean).slice(0,-1));});
   let base=dirs.length?dirs[0].slice():[];
   dirs.forEach(d=>{let i=0;while(i<base.length&&i<d.length&&base[i]===d[i])i++;base=base.slice(0,i);});
   const strip=rel=>String(rel).split('/').filter(Boolean).slice(base.length).map(packSafe).join('/');
   const used=new Set();
-  host.path=packUnique(hostRel?strip(hostRel):packSafe(hostName),used);
+  const hp=hostRel?strip(hostRel):packSafe(hostName);
+  host.path=packUnique(R?packRenomPath(hp,R):hp,used);
+  host.same=!!R&&host.path.toLowerCase()===hp.toLowerCase(); // nom de l'assemblage qui ne commence pas ainsi
   list.forEach(g=>{
     const l=g.l||{};
-    g.path=packUnique(l.rel?strip(l.rel):packSafe(l.name||((g.L?g.L.name:'piece')+'.conceptcad')),used);
+    if(g.keep){g.path=l.rel?String(l.rel):nomDe(g);return;}
+    const p0=l.rel?strip(l.rel):packSafe(l.name||((g.L?g.L.name:'piece')+'.conceptcad'));
+    g.path=packUnique(R?packRenomPath(p0,R):p0,used);
   });
   // fichiers dont chacun dépend (pour écrire d'abord ceux qu'il cite)
   list.forEach(g=>{
@@ -90390,6 +91396,7 @@ function packRelink(obj,refs,mem){
   packLinks(obj).forEach(({kind,l})=>{
     const r=refs.get(packSrcKey(l));
     if(!r||r.ko)return;
+    if(kind==='ctx'){Object.assign(l,{rel:r.rel,key:r.key,fname:r.name});n++;return;} // assemblage retenu par la pièce → sa copie
     let sig=l.sig;
     if(r.done){
       // pièce liée écrite depuis la mémoire de l'hôte : copie et lien vont ensemble (V0.99.70)
@@ -90459,7 +91466,8 @@ async function packRun(dest,opt){
   // opt : {cn (défaut true), ask (fonction async (msg) → bool, défaut mffAsk)} → bilan
   opt=opt||{};
   asmEnsure();
-  const bilan={host:'',parts:[],derived:[],cn:[],todo:[],failed:[],dest:dest.name||'',outside:false};
+  const ren=packRenomActif(opt.ren)?opt.ren:null;
+  const bilan={host:'',parts:[],derived:[],kept:[],cn:[],todo:[],failed:[],dest:dest.name||'',outside:false,ren};
   const say=t=>{try{faceEl.textContent='Assemblage → dossier : '+t;}catch(e){}};
   // V0.99.70 (constat de Fred, SIRAP-14-000 : « rien n'a été copié ») : les programmes CN
   // rejouent chaque pièce usinée (plus d'une minute la première fois) — écran figé sans rien
@@ -90467,15 +91475,40 @@ async function packRun(dest,opt){
   const step=async t=>{say(t);try{if(opt.progress)opt.progress(t);}catch(e){}await new Promise(r=>setTimeout(r,30));}; // laisse l'écran se redessiner
   let wasMod=true;try{wasMod=mffModified();}catch(e){}
   await step('préparation…');
-  const plan=await packPlan(step);
+  const plan=await packPlan(step,ren);
+  const warn=opt.warn||(async m=>{try{await mffAsk(m,[['ok','OK',true]]);}catch(e){try{alert(m);}catch(e2){}}});
+  if(plan.host.same){
+    say('annulé.');
+    await warn('Le nom de l’assemblage « '+plan.host.path.split('/').pop()+' » ne commence pas par « '+ren.from+' » : rien n’est copié.\nIndiquer le début de son nom, ou laisser vide pour garder les mêmes noms.');
+    return null;
+  }
+  const ecrits=plan.groups.filter(g=>!g.keep);
   let destPre=null;
   try{if(mffFolder){const p=await mffFolder.resolve(dest);if(p)destPre=p;}}catch(e){}
   bilan.outside=!destPre;
-  const withCn=opt.cn!==false&&packCnList().length>0;
+  const cnList=opt.cn!==false?packCnList():[];
+  const withCn=cnList.length>0;
   // fichiers déjà présents : une seule question (le dossier des programmes compte pour ses fichiers)
-  const all=[plan.host.path].concat(plan.groups.map(g=>g.path));
+  const all=[plan.host.path].concat(ecrits.map(g=>g.path));
   const there=[];for(const p of all)if(await packExists(dest,p))there.push(p);
-  if(withCn){try{await dest.getDirectoryHandle('Programmes CN');there.push('Programmes CN/');}catch(e){}}
+  // V1.3.6 : un fichier ORIGINAL n'est jamais remplacé (copie dans le dossier des originaux, mêmes noms)
+  const origs=[mffHandle].concat(plan.groups.map(g=>g.h)).filter(Boolean);
+  const orig=[];
+  for(const p of there){
+    let h=null;try{const seg=p.split('/');h=await (await packDir(dest,seg.slice(0,-1),false)).getFileHandle(seg[seg.length-1]);}catch(e){h=null;}
+    for(const o of origs){let same=false;try{same=!!(h&&typeof h.isSameEntry==='function'&&await h.isSameEntry(o));}catch(e){same=false;}if(same){orig.push(p);break;}}
+  }
+  if(orig.length){
+    say('annulé.');
+    const deb=((plan.host.path.split('/').pop().replace(/\.[^.]*$/,'').match(/^(.*)-[^-]*$/)||[])[1])||'NOM';
+    await warn('Ces fichiers sont les originaux : ils ne seront pas remplacés.\n• '+orig.slice(0,8).join('\n• ')+(orig.length>8?'\n…':'')
+      +'\n\nChoisir un autre dossier, ou indiquer un nouveau début de nom (« '+deb+' » → autre nom).');
+    return null;
+  }
+  if(withCn){
+    if(ren){for(const c of cnList){const sd=packSafe(packRenom(c.name,ren));try{await (await dest.getDirectoryHandle('Programmes CN')).getDirectoryHandle(sd);there.push('Programmes CN/'+sd+'/');}catch(e){}}}
+    else{try{await dest.getDirectoryHandle('Programmes CN');there.push('Programmes CN/');}catch(e){}}
+  }
   if(there.length){
     const ask=opt.ask||(async m=>(await mffAsk(m,[['over','Remplacer',true],['no','Annuler']]))==='over');
     if(!(await ask('Le dossier « '+bilan.dest+' » contient déjà '+there.length+' de ces fichiers :\n• '+there.slice(0,8).join('\n• ')+(there.length>8?'\n…':'')+'\nLes remplacer ?'))){say('annulé.');return null;}
@@ -90488,13 +91521,13 @@ async function packRun(dest,opt){
     x.keys.forEach(k=>refs.set(k,r));
     return r;
   };
-  plan.groups.forEach(g=>{g.ref=mkRef(g,g.orig);});
+  ecrits.forEach(g=>{g.ref=mkRef(g,g.orig);}); // pièce gardée (nom inchangé) : pas de référence, son lien reste vers l'original
   plan.host.ref=mkRef(plan.host,null);
   // ordre d'écriture : chaque fichier après ceux qu'il cite (leur empreinte va dans ses liens) ;
   // pièces liées les plus profondes d'abord ; un cycle se coupe (le lien garde son empreinte)
-  const todo=plan.groups.slice().sort((a,b)=>b.depth-a.depth),order=[],done=new Set();
+  const todo=ecrits.slice().sort((a,b)=>b.depth-a.depth),order=[],done=new Set();
   while(todo.length){
-    let i=todo.findIndex(g=>[...g.deps].every(d=>done.has(d)));
+    let i=todo.findIndex(g=>[...g.deps].every(d=>d.keep||done.has(d)));
     if(i<0)i=0;
     const g=todo.splice(i,1)[0];order.push(g);done.add(g);
   }
@@ -90512,8 +91545,8 @@ async function packRun(dest,opt){
       let txt;
       if(g.kind==='file'){
         // source copiée du disque : texte d'origine gardé à l'octet près si aucun lien ne change
-        txt=(g.obj&&packRelink(g.obj,refs,false))?texte(g.obj):g.txt;
-      }else{packRelink(g.obj,refs,true);txt=texte(g.obj);}
+        txt=(g.obj&&(packRelink(g.obj,refs,false)+packRenomObj(g.obj,ren)))?texte(g.obj):g.txt;
+      }else{packRelink(g.obj,refs,true);packRenomObj(g.obj,ren);txt=texte(g.obj);}
       await ecrire(g,txt);
       (g.via==='der'?bilan.derived:bilan.parts).push(g.path);
     }catch(e){g.ref.ko=true;bilan.failed.push(nm+' ('+(e&&e.message||e)+')');}
@@ -90521,18 +91554,19 @@ async function packRun(dest,opt){
   // l'assemblage
   await step('copie de l’assemblage…');
   try{
-    packRelink(plan.host.obj,refs,true);
+    packRelink(plan.host.obj,refs,true);packRenomObj(plan.host.obj,ren);
     await ecrire(plan.host,texte(plan.host.obj));
     bilan.host=plan.host.path;
   }catch(e){bilan.failed.push('assemblage ('+(e&&e.message||e)+')');}
+  plan.groups.forEach(g=>{if(g.keep)bilan.kept.push(g.path);});
   // programmes CN, après les fichiers (l'activation des pièces ne change rien de ce qui est écrit)
   let cn={files:[],todo:[]};
   if(withCn){
     await step('programmes CN : lecture des pièces usinées (peut prendre une minute)…');
     try{cn=await packCnBuild(step);}catch(e){bilan.failed.push('programmes CN ('+(e&&e.message||e)+')');}
   }
-  const cnPaths=[];{const used=new Set([plan.host.path.toLowerCase()].concat(plan.groups.map(g=>g.path.toLowerCase())));
-    cn.files.forEach(f=>cnPaths.push(packUnique('Programmes CN/'+packSafe(f.comp)+'/'+packSafe(f.name),used)));}
+  const cnPaths=[];{const used=new Set([plan.host.path.toLowerCase()].concat(ecrits.map(g=>g.path.toLowerCase())));
+    cn.files.forEach(f=>cnPaths.push(packUnique('Programmes CN/'+packSafe(packRenom(f.comp,ren))+'/'+packSafe(f.name),used)));}
   if(cn.files.length)await step('écriture des programmes CN…');
   for(let i=0;i<cn.files.length;i++){
     try{await packWrite(dest,cnPaths[i],cn.files[i].code);bilan.cn.push(cnPaths[i]);}
@@ -90547,14 +91581,15 @@ async function packRun(dest,opt){
 function packBilanCourt(b){
   const der=(b.derived||[]).length;
   return (b.failed.length?'⚠ ':'')+'copié dans « '+b.dest+' » : '+(b.host?'l’assemblage':'pas l’assemblage')+', '
-    +b.parts.length+' pièce(s) liée(s), '+(der?der+' pièce(s) source(s) de dérivée, ':'')+b.cn.length+' programme(s) CN'+(b.failed.length?' — '+b.failed.length+' échec(s)':'')+'.';
+    +b.parts.length+' pièce(s) liée(s), '+((b.kept||[]).length?(b.kept.length)+' gardée(s) (lien vers l’original), ':'')+(der?der+' pièce(s) source(s) de dérivée, ':'')+b.cn.length+' programme(s) CN'+(b.failed.length?' — '+b.failed.length+' échec(s)':'')+'.';
 }
 function packBilanLong(b){
-  const L=['Copié dans « '+b.dest+' » :'];
+  const L=['Copié dans « '+b.dest+' »'+(b.ren?' (« '+b.ren.from+' » → « '+b.ren.to+' »)':'')+' :'];
   if(b.host)L.push('• assemblage : '+b.host);
   b.parts.forEach(p=>L.push('• pièce : '+p));
   (b.derived||[]).forEach(p=>L.push('• pièce source de dérivée : '+p));
   b.cn.forEach(p=>L.push('• programme : '+p));
+  if((b.kept||[]).length)L.push('','Gardées telles quelles (leur nom ne commence pas par « '+(b.ren?b.ren.from:'')+' ») : la copie les lie aux originaux.','• '+b.kept.join('\n• '));
   if(b.todo.length)L.push('','Programmes non calculés (ouvrir la pièce, « Tout régénérer », puis recommencer) :','• '+b.todo.join('\n• '));
   if(b.failed.length)L.push('','Non copié :','• '+b.failed.join('\n• '));
   if(b.outside&&(b.parts.length||(b.derived||[]).length))L.push('','Le dossier choisi est hors du dossier de projets : sur cet ordinateur, la copie de l’assemblage ouvre les copies des pièces. Sur un autre poste, choisir ce dossier comme dossier de projets.');
@@ -90566,6 +91601,10 @@ async function packExport(){
   let dest=null;
   try{const o={id:'ccpaquet',mode:'readwrite'};if(mffFolder)o.startIn=mffFolder;dest=await window.showDirectoryPicker(o);}
   catch(e){if(!(e&&e.name==='AbortError'))alert('Dossier impossible : '+(e&&e.message||e));return null;}
+  // V1.3.6 : début des noms à remplacer (vide : mêmes noms, dossier dédié)
+  const hostNm=String((mffHandle&&mffHandle.name)||mffName||(asm&&asmRoot().name)||doc.name||'').replace(/\.(conceptcad|minifusion)(\.gz|\.json)?$/i,'');
+  const ren=await packRenomDlg(hostNm,dest.name);
+  if(ren===null)return null;
   // fenêtre de progression (V0.99.70) : on voit que la copie travaille, et où elle en est
   let bg=null,txt=null;
   try{
@@ -90576,11 +91615,58 @@ async function packExport(){
     bg.appendChild(d);document.body.appendChild(bg);
   }catch(e){}
   let b=null;
-  try{b=await packRun(dest,{progress:t=>{if(txt)txt.textContent=t.charAt(0).toUpperCase()+t.slice(1);}});}
+  try{b=await packRun(dest,{ren,progress:t=>{if(txt)txt.textContent=t.charAt(0).toUpperCase()+t.slice(1);}});}
   catch(e){try{bg&&bg.remove();}catch(e2){}alert('Copie impossible : '+(e&&e.message||e));return null;}
   try{bg&&bg.remove();}catch(e){}
   if(b){try{await mffAsk(packBilanLong(b),[['ok','OK',true]]);}catch(e){try{alert(packBilanLong(b));}catch(e2){}}}
   return b;
+}
+function packRenomRacine(from){
+  // V1.3.6 (Fred : « si je viens de MERLIN-39 -> "MERLIN-" et me laisser le choix du numéro pour ne pas faire
+  // de bêtises ») : début proposé sans son numéro (MERLIN-39 → « MERLIN- ») ; pas de numéro : rien de proposé
+  const m=/^(.*?)\d+\D*$/.exec(String(from||''));
+  return m?m[1]:'';
+}
+function packRenomIncomplet(to,racine){
+  // « Devient » sans numéro (« MERLIN- », ou qui finit par un tiret) : Copier reste grisé ; vide = mêmes noms
+  const t=String(to||'').trim();
+  if(!t)return false;
+  return (!!racine&&t.toLowerCase()===String(racine).trim().toLowerCase())||/[-_.\s]$/.test(t);
+}
+function packRenomDlg(hostNm,destNm){
+  // → {from, to} (to vide : mêmes noms) ou null (annulé)
+  return new Promise(res=>{
+    const m=/^(.*)-[^-]*$/.exec(hostNm||'');
+    const bg=document.createElement('div');bg.className='mffDlgBg';
+    const d=document.createElement('div');d.className='mffDlg';
+    const t=document.createElement('div');t.className='mffMsg';
+    t.textContent='Copie vers « '+destNm+' ».\nRemplacer le début des noms des fichiers (pour copier dans le dossier des originaux) :';d.appendChild(t);
+    const row=(lab,val,ph)=>{const r=document.createElement('div');r.style.cssText='display:flex;gap:8px;align-items:center;margin:6px 0';
+      const l=document.createElement('span');l.textContent=lab;l.style.minWidth='70px';
+      const i=document.createElement('input');i.type='text';i.value=val;i.placeholder=ph||'';i.style.flex='1';
+      r.appendChild(l);r.appendChild(i);d.appendChild(r);return i;};
+    const iFrom=row('Début :',m?m[1]:(hostNm||''),'ex. MERLIN-39');
+    const racine=packRenomRacine(m?m[1]:'');
+    const iTo=row('Devient :',racine,'vide : mêmes noms');
+    const ap=document.createElement('div');ap.className='mffMsg';ap.style.opacity='.8';d.appendChild(ap);
+    let b1=null;
+    const pret=()=>!packRenomIncomplet(iTo.value,racine);
+    const maj=()=>{const r={from:iFrom.value.trim(),to:iTo.value.trim()};
+      if(b1)b1.disabled=!pret();
+      ap.textContent=!pret()?'Ajouter le numéro (ex. « '+(racine||'NOM-')+'40 »), ou tout effacer pour garder les mêmes noms.'
+        :packRenomActif(r)?'« '+hostNm+' » → « '+packRenom(hostNm,r)+' » ; les pièces qui ne commencent pas par « '+r.from+' » restent liées aux originaux.'
+        :'Mêmes noms : à copier dans un dossier dédié (les originaux ne sont jamais remplacés).';};
+    iFrom.oninput=maj;iTo.oninput=maj;
+    const bt=document.createElement('div');bt.className='mffBtns';
+    const done=v=>{document.removeEventListener('keydown',key,true);bg.remove();res(v);};
+    const ok=()=>{if(pret())done({from:iFrom.value.trim(),to:iTo.value.trim()});};
+    b1=document.createElement('button');b1.textContent='Copier';b1.className='primary';b1.onclick=ok;maj();
+    const b2=document.createElement('button');b2.textContent='Annuler';b2.onclick=()=>done(null);
+    bt.appendChild(b1);bt.appendChild(b2);d.appendChild(bt);bg.appendChild(d);document.body.appendChild(bg);
+    const key=e=>{if(e.key==='Escape'){e.preventDefault();done(null);}else if(e.key==='Enter'){e.preventDefault();ok();}};
+    document.addEventListener('keydown',key,true);
+    setTimeout(()=>{try{iTo.focus();const n=iTo.value.length;iTo.setSelectionRange(n,n);}catch(e){}},0); // curseur après « MERLIN- »
+  });
 }
 // bouton créé ici (la coque HTML ne s'édite pas à la main) ; les menus le reprennent (96, 97)
 (function packBouton(){
@@ -90610,7 +91696,7 @@ function serialise(pretty){
 function serialiseObj(d,ui){
   // Objet d'une pièce. ui : état d'interface (repère, vue, sélection) — pièce active seulement
   // (undefined → clé absente du JSON : l'ordre et le contenu restent ceux d'avant).
-  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,mat:d.mat||undefined,env:serialEnv(d)}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
+  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
 }
 function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : ce qu'elles ont gardé
   try{return d===doc?vEnvCollect():(d._env||undefined);}catch(e){return d._env||undefined;}
@@ -90621,7 +91707,8 @@ function docFromSerial(o){
     bodySeq:o.bodySeq>0?Math.floor(o.bodySeq):1,activeBody:(typeof o.activeBody==='string')?o.activeBody:null,fold:(o.fold&&typeof o.fold==='object')?{sk:!!o.fold.sk,origin:!!o.fold.origin}:{},fao:o.fao||null,mep:o.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(o.rendu):null),_env:vEnvNorm(o.env),params:Array.isArray(o.params)?o.params.filter(p=>p&&typeof p.name==='string'):[],derive:Array.isArray(o.derive)?o.derive.filter(L=>L&&typeof L.id==='string'):undefined,configs:(typeof cfgNorm==='function'?cfgNorm(o.configs):null),cotes3d:Array.isArray(o.cotes3d)?o.cotes3d.filter(c=>c&&typeof c.id==='string'&&c.a):undefined,
     std:(o.std&&typeof o.std==='object'&&typeof o.std.key==='string')?Object.assign({key:o.std.key,norm:String(o.std.norm||''),desig:String(o.std.desig||'')},
       typeof o.std.cat==='string'&&o.std.st&&typeof o.std.st==='object'?{cat:o.std.cat,st:Object.fromEntries(Object.entries(o.std.st).filter(e=>typeof e[1]==='string'))}:{},magNorm(o.std.mag)?{mag:magNorm(o.std.mag)}:{}):undefined,
-    mat:(o.mat&&typeof o.mat==='object'&&typeof o.mat.name==='string'&&o.mat.rho>0&&isFinite(+o.mat.rho))?{name:o.mat.name,rho:+o.mat.rho}:undefined};
+    mat:(o.mat&&typeof o.mat==='object'&&typeof o.mat.name==='string'&&o.mat.rho>0&&isFinite(+o.mat.rho))?{name:o.mat.name,rho:+o.mat.rho}:undefined,
+    asmCtx:(typeof asmCtxNorm==='function'?asmCtxNorm(o.asmCtx):undefined)}; // assemblage de la pièce (47-assemblage-seule, V1.3.4)
   let mx=0;
   (d.bodies||[]).forEach(e=>{const m=/^b(\d+)$/.exec(e.id||'');if(m)mx=Math.max(mx,+m[1]);});
   if(!(d.bodySeq>mx))d.bodySeq=mx+1;
@@ -97814,7 +98901,7 @@ async function mffPerm(h,mode){
 }
 async function mffWrite(h,opt){
   // composants liés modifiés ici : leurs sources d'abord (47-composants-lies)
-  try{if(asm&&asmLinked().length)await asmLinksWrite();}catch(e){}
+  try{if(asm&&asmLinked().length)await asmLinksWrite(h);}catch(e){} // h : fichier de l'assemblage, retenu par ses pièces (V1.3.4)
   const data=await mffData();
   return await mffWriteSafe(h,data,opt&&opt.quitte?{quitte:true}:undefined);
 }
@@ -98043,6 +99130,7 @@ async function mffLoadText(txt,name,handle){
   setTimeout(mffMark,1500); // après le rejeu complet (le document se normalise à l'ouverture)
   if(handle)mffRecentAdd(handle);
   try{faceEl.textContent='Ouvert : '+(handle?handle.name:name)+'.';}catch(e){}
+  try{asmSoloApres();}catch(e){} // V1.3.4 : pièce seule qui s'appuie sur d'autres pièces → recalée sur son assemblage (47-assemblage-seule)
 }
 async function mffOpenHandle(h){
   try{
@@ -100783,7 +101871,7 @@ function gtTigeDetail(s){
     case 'extrude':return o.upto?(o.op==='cut'?'découpe':'extrusion')+' jusqu’à une face':(o.op==='cut'?'découpe ':'')+n(o.distance)+' mm';
     case 'revolve':return n(o.angle)+'°';
     case 'hole':return 'Ø'+n(o.d)+(o.end==='through'?' débouchant':' × '+n(o.depth));
-    case 'xfillet':case 'fillet':{const k=(o.edges||[]).length;return (o.chamfer?'chanfrein':'congé')+(k?' · '+k+' arête'+(k>1?'s':''):'');}
+    case 'xfillet':case 'fillet':{if(o.mode3f)return 'congé 3 faces · '+(o.f3||[]).length+' face'+((o.f3||[]).length>1?'s':'');const k=(o.edges||[]).length;return (o.chamfer?'chanfrein':'congé')+(k?' · '+k+' arête'+(k>1?'s':''):'');}
     case 'xdraft':return 'dépouille '+n(o.angle)+'°';
     case 'xmove':return n(o.dist)+' mm';
     case 'repeat':return 'répétition'+(o.mode==='circ'?' circulaire':o.mode==='lin'?' linéaire':'');

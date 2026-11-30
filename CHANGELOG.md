@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**830 versions**, de `2026-09-28b` à `V1.3.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**839 versions**, de `2026-09-28b` à `V1.3.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9523,5 +9523,111 @@ Fred, 30/11 (capture de la fenêtre du clic droit) : « Mets les bouton au dessu
 **Manuel** : *Assemblage* (au-dessus du matériau).
 
 **Vérifié dans Chromium** : fenêtre du clic droit d'un composant : nom, Isoler / Tout afficher, matériau, relief, patine.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.3 - Assemblage : l'esquisse ne se referme plus toute seule
+
+Fred, 30/11 (MERLIN-39-000) : « pourquoi je n'arrive plus à créer dans une pièce, par exemple SIRAP-39-001, une esquisse! Je rentre et sort tout de suite ! »
+
+**Cause** : MERLIN-39-002 et 003 projettent des arêtes de 001. Créer l'esquisse change le document de 001 (empreinte `docHash` de son instantané), donc 002 et 003 sont signalées à rejouer ; `asmExtSyncSoon` les rejouait aussitôt par `asmBuildSnapshots` → `asmActivate` → `asmLeavePart`, qui ferme l'esquisse ouverte.
+
+**Correctif** : `asmPartBusy` (46-assemblage-modele) — esquisse, fonction en cours (congé, dépouille, coque, scission, répétition, extrusion, révolution, élément de construction), FAO ou mise en plan ouverte : `asmExtSyncSoon` attend (nouvel essai toutes les 0,7 s) et rejoue les autres composants une fois le travail fermé.
+
+**Test** : `test_composants_aretes_esquisse` +4 (esquisse du socle ouverte, capot à rejouer : elle reste ouverte ; capot rejoué après la fermeture).
+
+**Vérifié dans Chromium** sur une copie de MERLIN-39-000 : esquisse de 001 ouverte et stable, 002 et 003 rejouées à la fermeture.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.4 - Assemblage : la pièce ouverte seule suit son assemblage
+
+Fred, 30/11 : « Quand je crée dans un composant d'un assemblage et que je me sers d'un autre composant, projection d'arêtes par exemple, quand la pièce est ouverte seule, reconnait-elle son composant associé via l'assemblage? » ; « si une pièce est issue d'un assemblage en lien inter modèle, il faut que ses liens persistent. Si jamais je bouge B et que A s'en sert, à l'ouverture de A, elle se met à jour ! » ; « Il faut aussi que la copie d'un assemblage et ses pièces, les liens persistent sur le dossier de copie, et non sur les originaux ! ». Choix : mise à jour sans question, par le dossier de projets et par NumPLans.
+
+**Avant** : ouverte seule, la pièce ne savait pas d'où venaient ses arêtes d'autres pièces ; elle les gardait figées, sans rien dire.
+
+**Maintenant** (`47-assemblage-seule`) :
+- à l'enregistrement d'un assemblage (`asmLinksWrite`), chaque pièce liée qui vise une autre pièce retient l'assemblage (`doc.asmCtx` : chemin ou handle comme un lien de composant, identifiant de la pièce, noms des pièces visées) ;
+- ouverte seule (`mffLoadText`), elle lit l'assemblage (jamais écrit), les sources plus récentes des pièces visées et leurs images rangées ; l'arbre lu est posé un instant, positions telles qu'enregistrées (`asmResolve` ne réaligne rien), une pièce visée sans image est rejouée, `asmExtSync` recale la pièce, puis retour à la pièce seule — tout synchrone après la lecture ; message « mise à jour depuis l'assemblage … : 001 a bougé / a changé. À enregistrer. » (● gardé) ;
+- arbre : ligne 🔗 d'état en tête (clic = relire), 🔗 sur les esquisses et fonctions liées ; assemblage introuvable ou non autorisé : positions gardées, message ; construction : « pièce ouverte seule : position lue dans l'assemblage » ;
+- NumPLans : sans changement du pont, qui retrouve déjà un fichier lié par son nom (`linkSources`) ;
+- **📦 Dossier** (`90-42`) : le lien de contexte (`ctx`) va vers l'assemblage copié ; un autre assemblage n'est jamais copié pour autant.
+
+**Test** : `test_assemblage_piece_seule` (20 contrôles : contexte retenu et écrit, socle déplacé → capot recalé X50 → X60, ● gardé, rouverte à jour, socle sans image rejoué, assemblage introuvable, copie vers un dossier).
+
+**Vérifié dans Chromium** (noyau exact) sur une copie de MERLIN-39 : 001 déplacée de 10 mm dans l'assemblage, 002 ouverte seule → son arête projetée passe de −25 / 25 à −15 / 35, message et ●, 0,25 s ; source de 001 plus récente → relue, rejouée, retour à 002 « à jour ».
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.5 - Assemblage : l'enregistrement ne reste plus bloqué sur une autorisation
+
+Fred, 30/11 (PC distant, NumPLans) : « j'ai ouvert l'assemblage et j'ai cliqué sur Sauvegarder… Cela n'aurait pas dû prendre plus de 10s et pourtant, 1min après ; toujours rien ».
+
+**Constat** : journal du serveur NumPLans — aucun envoi depuis le PC distant ce soir-là (d'habitude 8 à 10 Mo/s) : l'enregistrement restait dans le navigateur. Premier enregistrement en V1.3.4 : les 6 pièces liées de MERLIN-39-000 retiennent leur assemblage, donc leurs sources sont réécrites avant l'hôte ; pour chacune, `asmLinkHandle` demandait l'accès au dossier de projets du poste (`requestPermission`), sans limite de temps — question du navigateur invisible dans la fenêtre NumPLans (déjà vu en V1.2.1 pour l'hôte).
+
+**Correctif** (`47-composants-lies`) : autorisation limitée à 10 s (5 s pour la lecture de l'état), comme `mffPerm` ; une seule question par enregistrement (`asmLinkPermKo`) ; aucune quand l'hôte s'enregistre dans NumPLans (le pont y trouve les sources) ; l'étape « pièce liée « … » » s'affiche dans le bandeau d'enregistrement.
+
+**Test** : `test_assemblage_piece_seule` +2 (autorisation sans réponse : 3 pièces en 0,15 s, une seule question ; NumPLans : aucune question).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.6 - Assemblage → dossier : remplacer le début des noms
+
+**Cause** (Fred, 30/11) : copier SIRAP-39 en SIRAP-40 pour le ranger à côté des originaux — « le dossier serait le même que l'original, du coup, il me faut nommer le début du fichier […] Si je n'écris rien, alors, les fichiers gardent les mêmes noms, mais cela veut dire que je les écris dans un dossier dédié ». Avant : 📦 Dossier gardait toujours les mêmes noms ; dans le dossier des originaux, il proposait de les remplacer.
+
+**Correctif** (`90-42-export-dossier`) : fenêtre « Début : MERLIN-39 / Devient : MERLIN-40 » après le choix du dossier (`packRenomDlg`), numéro suivant proposé et sélectionné (`packRenomSuivant`, Fred : « si MERLIN-39, alors MERLIN-40 ») ; `packRenom`, `packRenomPath`, `packRenomObj` : début remplacé dans les noms de fichiers, de l'assemblage, des composants, des occurrences, des pièces et de l'assemblage retenu (`asmCtx`, V1.3.4) ; une pièce dont le nom ne commence pas ainsi est gardée (pas recopiée, lien vers l'original, son dossier ne compte plus pour le dossier commun) ; nom de l'assemblage qui ne commence pas ainsi : refus ; garde-fou : un fichier de destination qui EST un original (`isSameEntry`) n'est jamais remplacé, copie refusée avec un message ; programmes CN dans les sous-dossiers renommés.
+
+**Test** : `test_export_dossier` +12 (32 à 43 : mêmes noms dans le dossier des originaux refusé, début qui ne correspond pas refusé, MERLIN-39 → SIRAP-40 à côté des originaux, liens vers les copies renommées, visserie liée à l'original, noms renommés, originaux intacts, bilan, `asmCtx`, deuxième copie = une question).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.7 - Assemblage → dossier : le numéro, c'est Fred qui le choisit
+
+**Cause** (Fred, 30/11) : « On va juste écrire si je viens de MERLIN-39 -> "MERLIN-" et me laisser le choix du numéro pour ne pas faire de bêtises ». V1.3.6 proposait le numéro suivant (MERLIN-40), déjà sélectionné.
+
+**Correctif** (`90-42-export-dossier`) : « Devient » pré-rempli avec le début sans son numéro (`packRenomRacine` : MERLIN-39 → « MERLIN- »), curseur à la fin ; « Copier » (et Entrée) grisé tant que le numéro manque (`packRenomIncomplet` : « MERLIN- » ou nom qui finit par un tiret), avec « Ajouter le numéro… » ; tout effacer = mêmes noms, comme avant.
+
+**Test** : `test_export_dossier` 43 revu, +1 (44 : Copier grisé sans numéro, permis vide ou avec numéro) ; fenêtre vérifiée dans Chromium.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.8 - Assemblage : ranger les composants dans l'arbre (tri, glisser, dossier Normalisés)
+
+**Cause** (Fred, 30/11) : « j'aimerais pouvoir déplacer un composant […] lui et ses relations associées […] dans un but de grouper par nom les composants dans l'arbre. Ou alors, juste les trier par nom ? » ; « si cela impacte la time line aussi ? » ; choix : « Tri+glisser et un dossier pour tout ce qui est composants dits "Normalisés" ».
+
+**Correctif** (`48-assemblage-ordre`, nouveau ; `42-arbre-modele`) : l'ordre de l'arbre est celui des occurrences de chaque porteur (`c.occ`, enregistré) ; `asmSortOcc` (bouton A→Z de la ligne « Composants », tri naturel, tout l'arbre sauf les composants liés) ; `asmOccMove` / `treeDragOcc` / `treeDropOcc` : glisser une occurrence ou un groupe ×N sur une autre du même porteur (vers le bas : après, vers le haut : avant) ; dossier 🔩 Normalisés (`doc.std`) en fin de liste, replié par défaut, ouvert de lui-même quand il contient la sélection. Positions et relations inchangées (`asmResolveIn` suit les dépendances, pas la liste), timeline inchangée (étapes par identifiant ; fichier ancien : timeline construite avant le premier tri) ; une étape d'annulation par geste.
+
+**Test** : `test_assemblage_ordre` (24) ; vérifié dans Chromium.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.9 - Congé tangent à une face arrondie, sur une arête refusée par le noyau
+
+**Cause** (Fred, 30/11, MERLIN-39-001 : « j'ai des congés qui ne passent pas ») : arête 107, 2 mm de haut, entre une face plane et un arrondi R4,2 (creux) qui s'y coupent à 66°. Le noyau refuse le congé à tout rayon, case « tangentes » cochée (« aucun rayon testé ne passe ») ; décochée, l'outil « tout droit » le posait tangent au PLAN tangent de l'arrondi — « Ce qui ne va pas, c'est le retour pointu » ; « J'attends un congé tangent aux 2 faces de l'arête ».
+
+**Correctif** (`20-20-aretes-et-maillage`) : `occCongeSection` — face cylindrique d'axe parallèle à l'arête : en section, cercle de rayon r tangent à la droite et au cercle (ou aux deux cercles), centre à R ± r de l'axe ; `occSingleEdgeTool` s'en sert (outil = secteur vu du centre du congé moins son cylindre), aussi case décochée ; `occFilletRun` : arête droite d'un coin saillant, seule dans sa chaîne, refusée par le noyau → congé construit en mode strict (il doit tenir en entier sur ses deux faces : le refus R6 sur une paroi de 6 mm est gardé) ; manuel Fonctions 3D.
+
+**Test** : `test_conge_face_courbe` (11 : bloc moins un trou au même coin — tangence au plan et au trou, bords lisses, matière ôtée = coin exact à R0,5 et R1) ; `test_conge_debord` vert ; vérifié dans Chromium sur MERLIN-39-001 (R0,5 : bords lisses, 0,2117 mm³ ôtés ; Fred : « nickel »).
+
+FORMES_VER changé (le rejeu d’un congé change : pièces gardées recalculées une fois) ; CACHE_VER inchangé.
+
+## V1.3.10 - Congé 3 faces
+
+**Cause** : Fred, 30/11 : « rajoute l'option congé 3 faces. On sélectionne celle du milieu et il retrouve automatiquement les 2 faces adjacentes et fait un congé unique tangent au 3 faces » ; portée : « Tout, même gauche ».
+
+**Correctif** :
+- `20-62-conge-trois-faces` (nouveau) : `occCongeTroisFaces` — contour de la face du milieu, côtés réunis sans cassure, les deux côtés opposés les plus longs portent les flancs. Stations à la même fraction de longueur sur les deux flancs ; à chacune, la boule tangente aux trois faces (Newton, distances exactes du noyau) donne le cercle de contact, donc l'arc exact T1 → Tm → T2. Sections reliées (ThruSections ; nervure droite : 2 sections, outil exact), prolongées aux bouts libres seulement. Découpe, puis découpe tolérante et réparation si le solide ressort mal refermé ; retenue si le solide est valide et que les coins de la face sont partis. `occApply3F` au rejeu (face retrouvée par `occFindFaceAny`), rayons de la séance dans `x3Rayons` (ni dans le fichier ni dans l'empreinte).
+- `80-62-conge-3-faces` (nouveau) : Type « Congé sur arêtes / Congé 3 faces » dans la fenêtre Congé, clic sur une face = ajouter / retirer, aperçu orange, Appliquer, Modifier la sélection. Fonction `xfillet` avec `mode3f` et `f3` (références de faces) ; empreinte (`featSig`), nom, panneau, thème goutte ; pas proposée dans les répétitions.
+- Manuel : Fonctions 3D.
+
+**Test** : `test_conge_trois_faces` (25 : nervure droite R = moitié de l'épaisseur et matière ôtée exacte, contre une paroi non entamée, dépouillée R 1,742 calculé à la main, courbe R2 tout du long, amincie en plan R 3 → 1 ; fonction dans une pièce : rejeu, fichier sans données de séance, réouverture, nervure rehaussée suivie, pas de répétition) ; vérifié dans Chromium (clic sur le dessus d'une nervure de 6 mm : R 3, volume = calcul à la main ; Modifier la sélection).
+
+## V1.3.11 - Esquisse : un trait posé sur un arc projeté reste en place
+
+**Cause** (Fred, 30/11, MERLIN-39-001, Esquisse 12 : « les éléments partaient de travers » ; « presque à chaque fois qu'il y a des entités projetées » ; « Des fois je veux coter 2 droites pour les figer avant de fermer le contour et c'est là que ça part en vrille ») : l'inférence ⦾ du tracé de ligne mesurait la distance du centre au SEGMENT. Un trait qui s'arrête sur un cercle ou un arc est toujours à R du centre : tangence inférée à tort. Le trait vertical posé sur l'arc projeté R4,2 sautait sur la tangente (1,9 mm), le trait précédent s'étirait, et la cote d'entraxe suivante devenait une cote de référence grise (la fausse tangence tenait déjà le trait).
+
+**Correctif** (`60-trim-et-souris`) : ⦾ seulement si la DROITE est à R du centre et que le pied du centre tombe dans le trait (à la tolérance d'inférence près) ; un bout posé sur la courbe y est seulement accroché (point sur cercle) ; manuel Esquisse.
+
+**Test** : `test_esquisse_trait_sur_arc` (13 : géométrie de l'Esquisse 12 — bout sur l'arc sans ⦾ ni déplacement, entraxe 2 et distance 14 sur le contour ouvert ne bougent que les traits cotés, trait qui frôle l'arc toujours tangent ; 6 échecs sur V1.3.10) ; vérifié dans Chromium sur une copie de MERLIN-39-001 (tracé, cotes puis arc de fermeture : rien ne part).
 
 CACHE_VER et FORMES_VER inchangés.

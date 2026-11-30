@@ -6,7 +6,7 @@
 
 - **Tracé guidé** :
   - accroche aux points, milieux et centres ;
-  - inférences H / V, ⟂, tangente, **parallèle** et **prolongement** d'une ligne (guide tracé, contrainte posée au clic) ;
+  - inférences H / V, ⟂, tangente, **parallèle** et **prolongement** d'une ligne (guide tracé, contrainte posée au clic) ; un trait qui s'arrête **sur** un cercle ou un arc (projeté ou non) y est seulement accroché, jamais rendu tangent : il reste où on l'a posé ;
   - un point glissé s'accroche aux points, milieux, lignes et cercles, et la **contrainte est posée au lâcher** ;
   - longueur et angle tapés pendant le tracé.
 - **Outils**, avec **plusieurs façons de tracer choisies dans un bandeau** :

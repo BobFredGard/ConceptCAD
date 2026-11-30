@@ -152,6 +152,8 @@ function treePlacer(){
 function treePart(L){
   // ⚠ d'antériorité (43) : fonctions qui s'appuient sur une fonction placée après elles
   const ANT=antWarnMap();
+  const SOLO=typeof asmSoloIds==='function'?asmSoloIds():null; // V1.3.4 : pièce seule liée à d'autres pièces (47-assemblage-seule)
+  if(SOLO)asmSoloTreeLine(L);
   const antTag=id=>{const w=ANT.get(id);return w?'<span class="antwarn" style="color:var(--warn);flex:none;margin-left:4px" title="Antériorité : '+w.join(' ; ').replace(/"/g,'&quot;')+' — déplacez l’une ou l’autre pour rétablir l’ordre">⚠</span>':'';};
   // Section repliable (Origine, Esquisses) : un nœud comme les autres, état dans doc.fold
   // (défaut : defFold) ; jamais repliée sur ce qu'on sélectionne, ni pendant une recherche
@@ -192,7 +194,7 @@ function treePart(L){
     if(dbl)on.dbl=dbl;
     const dd=kind==='sketch'?{drag:{kind:'sketch',id}}:(mvOk?{drag:{kind:'feature',id},drop:treeDropFeat(id)}:{});
     L.push(Object.assign(dd,{lvl:1,cls:'tnode'+(estSel?' sel':'')+(visible===false?' hidden':'')+(lk?' locked':''),
-      html:`<span>${icon}</span><span class="nm">${name}</span>${kind==='feature'?antTag(id):''}${mv}<span class="eye" title="Afficher / masquer">`+(visible===false?EYE_OFF:'👁')+`</span>`,
+      html:`<span>${icon}</span><span class="nm">${name}</span>${kind==='feature'?antTag(id):''}${SOLO?asmSoloTag(id,SOLO):''}${mv}<span class="eye" title="Afficher / masquer">`+(visible===false?EYE_OFF:'👁')+`</span>`,
       title:kind==='sketch'?(info?info+' — ':'')+'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · Suppr = supprimer · double-clic = modifier l’esquisse · 👁 = afficher/masquer':
         kind==='feature'?'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · double-clic = éditer congé/chanfrein exact · 👁 = afficher/masquer · ▲▼ = décaler dans le corps':undefined,
       on}));
@@ -388,7 +390,7 @@ function treeComps(L,P){
       (o.align?(o.align.type?'<span class="tbadge j" title="Liaison">⚙ '+asmEsc((ASM_JOINTS[o.align.type]||{}).lab||'')+'</span>':'<span class="tbadge j" title="Alignée sur un repère (rigide)">⚙ Rigide</span>'):'')+
       (Array.isArray(o.cons)&&o.cons.length&&!o.align?'<span class="tbadge j" title="Relations entre faces : '+asmEsc(o.cons.map(k=>(ASM_CONS[k.t]||{}).lab).join(', '))+'">🧲 '+o.cons.length+'</span>':'')+
       (o.st==='warn'?'<span class="tbadge w" title="'+asmEsc(o.msg)+'">⚠</span>':'');
-    L.push({drop:treeDropComp(inst.comp),lvl:lv,cls:'tnode tocc'+(self?' tactive':'')+(direct&&asmMode==='asm'&&asmLotHas(id)?' sel':'')+(o.visible===false?' hidden':''),
+    L.push({drag:treeDragOcc([id])||undefined,drop:treeDropOcc([id],treeDropComp(inst.comp)),lvl:lv,cls:'tnode tocc'+(self?' tactive':'')+(direct&&asmMode==='asm'&&asmLotHas(id)?' sel':'')+(o.visible===false?' hidden':''),
       style:(!mine&&!self)?{opacity:'0.55'}:{},
       html:tri+'<span>'+(self?'✏️':asmCompIcon(c))+'</span><span class="nm">'+asmEsc(o.name)+sub+'</span>'+badges+
         '<span class="eye" title="Afficher / masquer">'+(o.visible===false?EYE_OFF:'👁')+'</span>',
@@ -430,8 +432,10 @@ function treeComps(L,P){
   const kids=(cid,path,lv)=>{
     const c=asmComp(cid);if(!c||stack.has(cid))return;
     stack.add(cid);
-    const G=[];c.occ.forEach(o=>{let g=G.find(x=>x.comp===o.comp);if(!g)G.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
-    G.forEach(g=>{
+    const G0=[];c.occ.forEach(o=>{let g=G0.find(x=>x.comp===o.comp);if(!g)G0.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
+    // V1.3.8 : pièces normalisées (catalogue) dans un dossier 🔩 Normalisés, en fin de liste (48-assemblage-ordre)
+    const GS=G0.filter(g=>asmCompStd(asmComp(g.comp))),G=G0.filter(g=>GS.indexOf(g)<0);
+    const emitG=(g,lv)=>{
       if(g.occ.length<TREE_GRP_MIN){g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv));return;}
       const gk=(path.join('/')||'/')+'#'+g.comp;
       // jamais replié quand il contient l'instance éditée ou l'occurrence sélectionnée
@@ -440,7 +444,8 @@ function treeComps(L,P){
       const gc=asmComp(g.comp)||{};
       const nf=g.occ.filter(o=>o.fixed).length,nj=g.occ.filter(o=>o.align).length,nh=g.occ.filter(o=>o.visible===false).length;
       const gt=()=>{if(force)return;if(treeGrpOpen.has(gk))treeGrpOpen.delete(gk);else treeGrpOpen.add(gk);renderTree();};
-      L.push({lvl:lv,cls:'tnode tgrp'+(nh===g.occ.length?' hidden':''),
+      const gids=g.occ.map(o=>o.id);
+      L.push({drag:treeDragOcc(gids)||undefined,drop:treeDropOcc(gids),lvl:lv,cls:'tnode tgrp'+(nh===g.occ.length?' hidden':''),
         html:'<span class="tri" title="Afficher / masquer les occurrences">'+(gopen?'▼':'▶')+'</span><span>'+asmCompIcon(gc)+'</span><span class="nm">'+asmEsc(gc.name)+
           ' <span style="color:var(--muted)">×'+g.occ.length+'</span>'+(nf?' <span title="'+nf+' fixée(s)">📌'+(nf<g.occ.length?nf:'')+'</span>':'')+
           (nj?' <span title="'+nj+' liée(s) / alignée(s)">⚙'+(nj<g.occ.length?nj:'')+'</span>':'')+'</span>'+
@@ -459,7 +464,22 @@ function treeComps(L,P){
           eye:()=>{asmPush('visibilité');const v=nh===g.occ.length;g.occ.forEach(o=>{o.visible=v;});asmNotify();renderTree();},
           dbl:()=>asmShow(path.concat(g.occ[0].id),'part')}});
       if(gopen)g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv+1));
-    });
+    };
+    G.forEach(g=>emitG(g,lv));
+    if(GS.length){
+      const sk=(path.join('/')||'/')+'#std',nS=GS.reduce((t,g)=>t+g.occ.length,0);
+      const sforce=Q||GS.some(g=>g.occ.some(o=>pre(path.concat(o.id),AP)||(asmSelId===o.id&&same(path,AP))));
+      const sopen=treeStdOpen.has(sk)||sforce;
+      const sids=GS.reduce((t,g)=>t.concat(g.occ.map(o=>o.id)),[]),sh=GS.every(g=>g.occ.every(o=>o.visible===false));
+      L.push({lvl:lv,cls:'tnode tsec tstd'+(sh?' hidden':''),
+        html:'<span class="tri" title="Déplier / replier">'+(sopen?'▼':'▶')+'</span><span>🔩</span><span class="nm">Normalisés <span style="color:var(--muted)">('+nS+')</span></span>'+
+          '<span class="eye" title="Afficher / masquer toutes les pièces normalisées">'+(sh?EYE_OFF:'👁')+'</span>',
+        title:'Pièces du catalogue normalisé (vis, écrous, rondelles…) · ▶ = les détailler · 👁 = toutes',
+        on:{tri:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
+          click:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
+          eye:()=>{asmPush('visibilité');sids.forEach(id=>{const o=asmOcc(id);if(o)o.visible=sh;});asmNotify();renderTree();}}});
+      if(sopen)GS.forEach(g=>emitG(g,lv+1));
+    }
     stack.delete(cid);
   };
   const walk=(cid,path,lv)=>{
@@ -476,9 +496,11 @@ function treeComps(L,P){
   const RD=(rs&&rs.c&&rs.c.doc)||{};
   if(rs&&(rs.edit||(RD.features||[]).length||(RD.sketches||[]).length))content(root,Object.assign({},rs,{open:true}),1);
   const open0=asmTreeOpen||Q||n>0; // jamais replié sur la pièce qu'on modélise
-  sec(1,open0,'📦','Composants <span style="color:var(--muted)">('+(all.length-1)+')</span>',
-    (all.length-1)+' occurrence(s) de '+(asm.comps.length-1)+' composant(s) sous la racine',
-    ()=>{if(n>0)return;asmTreeOpen=!asmTreeOpen;renderTree();});
+  {const tg=()=>{if(n>0)return;asmTreeOpen=!asmTreeOpen;renderTree();};
+   L.push({lvl:1,cls:'tnode tsec',title:(all.length-1)+' occurrence(s) de '+(asm.comps.length-1)+' composant(s) sous la racine · glisser un composant sur un autre pour le déplacer (positions, relations et timeline inchangées)',
+    html:'<span class="tri" title="Déplier / replier">'+(open0?'▼':'▶')+'</span><span>📦</span><span class="nm">Composants <span style="color:var(--muted)">('+(all.length-1)+')</span></span>'+
+      (all.length>2?'<span class="srt tbadge" style="cursor:pointer" title="Trier les composants par nom (…-002 avant …-010) — positions, relations et timeline inchangées · Ctrl+Z pour revenir">A→Z</span>':''),
+    on:{click:tg,srt:()=>{if(!asmSortOcc()){try{mffToast('Composants déjà rangés par nom.');}catch(e){}}}}});}
   const nl=asmLinked().length;
   if(nl){
     const w=asmLinked().some(Q2=>Q2.link.st==='warn');
@@ -654,7 +676,7 @@ function treeDropComp(cid){
 }
 
 /* ── rendu ── */
-const TREE_ACTS=['mv','tri','eye','pwr'];
+const TREE_ACTS=['mv','tri','eye','pwr','srt']; // srt : tri des composants par nom (48-assemblage-ordre)
 function treeDispatch(r,ev){
   // une ligne = un gestionnaire : la classe de la cible choisit l'action
   const on=r.on||{},tg=ev&&ev.target,cl=tg&&tg.classList;

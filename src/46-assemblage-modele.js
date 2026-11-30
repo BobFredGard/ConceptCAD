@@ -289,6 +289,7 @@ function asmResolve(){
   // de son parent, elle est donc fixée avant que le parent n'aligne sur ses repères.
   // → true si une occurrence a bougé
   if(!asm)return false;
+  if(typeof asmSoloBusy!=='undefined'&&asmSoloBusy)return false; // pièce seule recalée (47-assemblage-seule) : positions telles qu'enregistrées
   let ch=false;const seen=new Set();
   try{if(typeof asmFxSync==='function'&&asmFxSync())ch=true;}catch(e){} // paramètres dans les champs (48-assemblage-fx)
   const visit=c=>{
@@ -666,6 +667,7 @@ function asmExtStale(){
   asm.comps.forEach(c=>{if(out.includes(c))return;
     if((c.doc.sketches||[]).some(sk=>(sk.entities||[]).some(e=>{
       if(!e||!e.ext||!e.proj)return false;const s=asmSkExtSig(e.ext,c.id);return s!=null&&s!==e.ext.sig;})))out.push(c);});
+  if(typeof asmSoloBusy!=='undefined'&&asmSoloBusy)return out.filter(c=>c.doc===doc); // pièce seule : elle seule est recalée
   return out;
 }
 /* ── arêtes des autres composants dans une esquisse (V0.8.1) ──
@@ -868,4 +870,34 @@ function asmExtSync(){
   }finally{asmExtBusy=false;}
   return any;
 }
-function asmExtSyncSoon(){if(!asmExtBusy&&asm){try{setTimeout(()=>{try{if(asmExtStale().length){asmExtSync();asmNotify(true);}}catch(e){}},0);}catch(e){}}}
+function asmPartBusy(){
+  // Un travail est ouvert dans le composant actif (esquisse, fonction en cours, mise en plan…) :
+  // rejouer un AUTRE composant passe par asmActivate → asmLeavePart, qui le refermerait.
+  // V1.3.3 (Fred, 30/11 : « je rentre et sort tout de suite » d'une esquisse de MERLIN-39-001,
+  // dont 002 et 003 projettent des arêtes) — mêmes états que ceux fermés par asmLeavePart.
+  try{if(typeof skEdit!=='undefined'&&skEdit)return true;}catch(e){}
+  try{if(typeof cgMode!=='undefined'&&cgMode)return true;}catch(e){}
+  try{if(filMode||filModeX)return true;}catch(e){}
+  try{if(typeof draftMode!=='undefined'&&draftMode)return true;}catch(e){}
+  try{if(typeof coqueMode!=='undefined'&&coqueMode)return true;}catch(e){}
+  try{if(typeof splitMode!=='undefined'&&splitMode)return true;}catch(e){}
+  try{if(typeof repMode!=='undefined'&&repMode)return true;}catch(e){}
+  try{if(typeof mvMode!=='undefined'&&mvMode)return true;}catch(e){}
+  try{if(typeof extNew!=='undefined'&&extNew)return true;}catch(e){}
+  try{if(typeof revNew!=='undefined'&&revNew)return true;}catch(e){}
+  try{if(typeof faoVw!=='undefined'&&faoVw)return true;}catch(e){}
+  try{if(typeof faoToolsWin!=='undefined'&&faoToolsWin)return true;}catch(e){}
+  try{if(typeof mepIsOpen==='function'&&mepIsOpen())return true;}catch(e){}
+  return false;
+}
+let asmExtWait=null; // relance différée tant que le composant actif est occupé
+function asmExtSyncSoon(){
+  if(asmExtBusy||!asm)return;
+  try{setTimeout(()=>{
+    try{
+      // occupé : on repasse plus tard (le rejeu de sortie relance aussi, via buildDone)
+      if(asmPartBusy()){if(!asmExtWait)asmExtWait=setTimeout(()=>{asmExtWait=null;asmExtSyncSoon();},700);return;}
+      if(asmExtStale().length){asmExtSync();asmNotify(true);}
+    }catch(e){}
+  },0);}catch(e){}
+}

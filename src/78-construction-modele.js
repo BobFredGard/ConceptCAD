@@ -295,6 +295,8 @@ function cgSlot(el,ctx,i,type,opt){
   const g=cgEvalRef(r,ctx);
   if(!g){
     if(r.k==='cg')throw new Error('référence '+(i+1)+' supprimée ou non résolue');
+    const seule=(r.k==='xf'||r.k==='xe')&&!asm&&doc&&doc.asmCtx?'pièce ouverte seule : position lue dans l’assemblage « '+doc.asmCtx.name+' »':'';
+    if(seule)throw new Error('référence '+(i+1)+' : '+seule);
     if(r.k==='xf')throw new Error('référence '+(i+1)+' : face de l’autre composant introuvable — position mémorisée');
     if(r.k==='xe')throw new Error('référence '+(i+1)+' : arête de l’autre composant introuvable — position mémorisée');
     if((r.k==='face'||r.k==='edge'||r.k==='vtx')&&!(typeof occHas==='function'&&occHas()))throw new Error('noyau exact indisponible : position mémorisée');

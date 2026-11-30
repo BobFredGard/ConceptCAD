@@ -14,6 +14,8 @@
    Dans le dossier de projets, une seule autorisation couvre tous les liens, et le chemin suit
    le dossier d'un PC à l'autre (Dropbox). */
 let asmLinkBusy=false;
+let asmLinkPermMs=10000; // attente maximale d'une autorisation du navigateur pour une source (V1.3.4)
+let asmLinkPermKo=false;  // une autorisation refusée ou restée sans réponse (remis à zéro à chaque enregistrement)
 function asmHash(s){
   s=String(s||'');let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
   return (h>>>0).toString(36)+'_'+s.length;
@@ -116,10 +118,13 @@ async function asmLinkLoad(L,txt){
 async function asmLinkHandle(L,ask,mode){
   // → {h} ou {why} ; ask : demander l'autorisation (il faut un geste de l'utilisateur) ;
   // mode : 'read' pour une source seulement lue (Dérivée, 52), sinon lecture et écriture
-  const l=L.link,perm=async(h,mode)=>{
+  // V1.3.4 (Fred, 30/11 : enregistrement d'un assemblage depuis un PC distant, « 1min après ; toujours rien ») :
+  // la question d'autorisation du navigateur peut rester invisible (fenêtre NumPLans) — limitée dans le temps,
+  // comme mffPerm (97) ; refusée ou sans réponse, la source est cherchée ailleurs (pont NumPLans).
+  const l=L.link,lim=(p,ms)=>typeof mffDelai==='function'?mffDelai(p,ms,'autorisation'):p,perm=async(h,mode)=>{
     try{const o={mode};if(typeof h.queryPermission!=='function')return true; // (stockage privé : toujours permis)
-      if((await h.queryPermission(o))==='granted')return true;
-      if(!ask)return false;return (await h.requestPermission(o))==='granted';}catch(e){return false;}};
+      if((await lim(h.queryPermission(o),5000))==='granted')return true;
+      if(!ask)return false;const ok=(await lim(h.requestPermission(o),asmLinkPermMs))==='granted';if(!ok)asmLinkPermKo=true;return ok;}catch(e){asmLinkPermKo=true;return false;}};
   // V0.99.70 : copie faite par « Assemblage → dossier » hors du dossier de projets (90-42) :
   // handle mémorisé ET chemin relatif au dossier copié — le handle d'abord (cet ordinateur)
   if(l.key&&l.rel){
@@ -243,12 +248,19 @@ async function asmLinksWarnAsk(){
   try{renderTree();}catch(e){}
 }
 /* ── écrire les sources modifiées ici (avant l'hôte, Ctrl+S) ── */
-async function asmLinksWrite(){
+async function asmLinksWrite(h){
   const out={written:[],failed:[]};
   if(!asm)return out;
+  // V1.3.4 : pièces liées qui s'appuient sur une autre pièce → elles retiennent cet assemblage (47-assemblage-seule)
+  try{await asmCtxNoter(h);}catch(e){}
+  // une seule question d'autorisation par enregistrement ; aucune quand l'hôte s'enregistre dans NumPLans
+  // (le pont y trouve les sources : demander l'accès au dossier du poste ne sert à rien et peut bloquer)
+  let ask=!(h&&h.numplans);asmLinkPermKo=false;
   for(const L of asmLinked()){
     if(!asmLinkDirty(L))continue;
-    const r=await asmLinkHandle(L,true);
+    try{if(typeof mffEtape==='function')mffEtape('pièce liée « '+L.name+' »');}catch(e){}
+    const r=await asmLinkHandle(L,ask&&!asmLinkPermKo);
+    if(r&&r.perm)ask=false;
     if(!r.h){out.failed.push(L.name+' ('+r.why+')');continue;}
     try{
       const cur=await mffFileText(await r.h.getFile());

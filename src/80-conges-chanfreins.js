@@ -60,6 +60,9 @@ function enterExactFilletMode(editF,kind){
   // V0.99.69 : congé VARIABLE — rayon de départ et d'arrivée par arête (0 permis à un bout : pointe, cône)
   filModeX.vari=!filModeX.chamfer&&!!(editing&&(editing.edges||[]).some(e=>e&&e.rv));
   filModeX.radius2=filMemo.r2;
+  // V1.3.10 : congé 3 faces — faces du milieu choisies (références durables)
+  filModeX.mode3f=!filModeX.chamfer&&(editing?!!editing.mode3f:false);
+  filModeX.f3=editing&&editing.mode3f?(editing.f3||[]).map(r=>JSON.parse(JSON.stringify(r))):[];
   if(filModeX.chamfer){
     if(editing){
       filModeX.cmode=(editing.cmode==='d2'||editing.cmode==='da')?editing.cmode:'eq';
@@ -312,6 +315,7 @@ function xPreviewBody(sel){
 function xPreviewUpdate(){
   try{
     if(!filModeX){xPrevRemove();return;}
+    if(filModeX.mode3f){x3PreviewUpdate();return;}
     const sel=filModeX.sel.filter(s=>s.r>0);
     if(!sel.length||!occLive||!occLive.shape){xPrevRemove();return;}
     // rien à recalculer si la sélection et les rayons n'ont pas bougé
@@ -364,7 +368,12 @@ function xPreviewUpdate(){
       xPrevRemove();
       return;
     }
-    const sh=pv.shape;
+    xPreviewShow(pv.shape,base,tb,sig);
+  }catch(e){xPrevRemove();}
+}
+function xPreviewShow(sh,base,tb,sig){
+  // Aperçu : le résultat à la place de la pièce, faces nouvelles en orange (sortie de xPreviewUpdate, V1.3.10)
+  try{
     let g=null,isNew=null;
     try{g=occTessellate(sh,0.5);}catch(e){g=null;}
     try{isNew=xNewFaces(base,sh);}catch(e){isNew=null;}
@@ -495,7 +504,7 @@ function xPreviewUpdate(){
 function exactPick(e){
   // V0.2.4 : SÉLECTION = VIVES seulement — les tangentes grises ont leur propre recherche
   // (exactPickTang).
-  if(!filModeX||!filModeX.edges||!filModeX.edges.length)return null;
+  if(!filModeX||!filModeX.edges||!filModeX.edges.length||filModeX.mode3f)return null;
   const b=edgePickScreen(e,filModeX.edges.map(x=>x.pts),pick(e),7);
   return b?b.pi:null;
 }
@@ -584,6 +593,7 @@ function xSelAdd(i){
 function exactToggle(e){
   try{
     if(!filModeX||!filModeX.edges)return;
+    if(filModeX.mode3f){x3Toggle(e);return;}
     const i=exactPick(e);
     if(i===null||i===undefined||!filModeX.edges[i]){
       // V0.2.4 : clic sur une arête TANGENTE (grise) — réponse explicite au lieu du silence.
@@ -720,6 +730,8 @@ function renderExactPanel(){
     ?`✏️ Édition — ${ed.name||xLabel(k)} · ${filModeX.sel.length} arête(s) retenue(s) · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' + '+filModeX.tang.length+' grises (raccords lisses, non arrondissables)':''} · ✕ ou clic d'une ligne = retirer, arête/face 3D = ajouter.`
     :`${xIcon(k)} ${xLabel(k)} OCCT (surfaces analytiques, lisses) · ${filModeX.sel.length?filModeX.sel.length+' arête(s) ✅':'Cliquez une arête en 3D (noire · jaune au survol) — les grises sont des raccords lisses, impossibles à arrondir.'} · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' · '+filModeX.tang.length+' grises':''}.`;
   p.appendChild(h);
+  if(!xIsChamfer(k))x3TypeRow(p,ed);
+  if(filModeX.mode3f){h.innerHTML=(ed?'✏️ Édition — ':'')+'⤢ Congé 3 faces · '+(filModeX.f3.length?filModeX.f3.length+' face(s) ✅':'Cliquez la face du milieu (dessus d’une nervure) : ses deux voisines sont trouvées toutes seules.');x3Panel(p,ed);return;}
   const r1=document.createElement('div');r1.className='pnl-row';
   const lab=document.createElement('label');lab.textContent=(xIsChamfer(k)?'Distance':(filModeX.vari?'Rayon de départ':'Rayon'))+' par défaut (mm)';r1.appendChild(lab);
   const inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.value=filModeX.radius;
@@ -936,6 +948,7 @@ function applyExactFillet(){
   const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
   const k=filModeX.kind||xKindOf(ed);
   const label=xLabel(k);
+  if(filModeX.mode3f){x3Apply(ed);return;}
   const r=parseFloat(filModeX.radius);
   if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
   if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
@@ -987,7 +1000,7 @@ function applyExactFillet(){
   if(filModeX.editing){
     // Édition en place : on met À JOUR la fonction existante (pas de 2ᵉ fonction).
     const f=doc.features.find(x=>x.id===filModeX.editing);
-    if(f){f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
+    if(f){delete f.mode3f;delete f.f3;f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
     exitExactFilletMode(true); // restaure le rejeu complet avec les arêtes mises à jour
     renderProps();
     faceEl.textContent=label+' : mise à jour enregistrée ('+(f?f.edges.length:0)+' arête(s)).';
