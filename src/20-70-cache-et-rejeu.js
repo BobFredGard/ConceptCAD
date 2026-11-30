@@ -163,7 +163,7 @@ function featSig(f){
     // « arêtes tangentes » ou qu'on change de germe — sinon le solide périmé persiste.
     // V0.11.19 : mode du chanfrein (deux distances / angle / inversion) = géométrie aussi.
     // V1.3.10 : congé 3 faces — faces du milieu (sans leur nom, ajouté au rejeu)
-    if(f.mode3f)s+='|3f'+JSON.stringify((f.f3||[]).map(r=>[r.pos,r.n||null,r.dim||null,r.st||null,r.anchor||null]));
+    if(f.mode3f)s+='|3f'+JSON.stringify((f.f3||[]).map(r=>{const k=[r.pos,r.n||null,r.dim||null,r.st||null,r.anchor||null];if(r.alt)k.push(r.alt);return k;}));
     s+='|'+(f.chamfer?1:0)+'|'+(f.chamfer?xChamKey(xChamOpts(f)):'')+'|'+(f.tangent?1:0)+(f.droit?'d':'')+'|'+((f.edges||[]).map(e=>
       // 2026-10-16-008 : position d'ORIGINE figée (pos0) et non le relevé pos/len rafraîchi à
       // chaque appariement — sinon la signature changeait APRÈS chaque rejeu (point de contrôle

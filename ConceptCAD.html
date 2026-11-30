@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.11';
+const APP_VER='V1.3.12';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -10137,19 +10137,52 @@ function t3fCotes(ct){
   });
   return out;
 }
-// Les deux côtés qui portent les flancs : 2 côtés → eux ; 4 et plus → la paire non voisine la plus longue.
-function t3fFlancs(cotes){
+// Les deux côtés qui portent les flancs : 2 côtés → eux ; 4 et plus → paires de côtés non voisins.
+// V1.3.12 (Fred, 30/11 : « on a souvent 2 possibilités » ; « Il faut aussi proposer la plus logique ! ») : toutes
+// les paires sont des solutions (bouton ⇄, numéro ref.alt), la plus logique d'abord = celle d'une nervure :
+// deux côtés VIFS (arête saillante : « celle-ci n'était pas logique » — le bout d'une plaque posée sur une
+// semelle arrondi jusque sur la semelle, coin rentrant pris pour un flanc), qui se font face (parallèles, sens
+// opposés), longs par rapport à l'écart qui les sépare. c.vif : posé par t3fCotesVifs (absent = vif).
+function t3fPaires(cotes){
   const k=cotes.length;
-  if(k===2)return[cotes[0],cotes[1]];
-  if(k<4)return null;
-  let best=null;
+  if(k===2)return[[cotes[0],cotes[1]]];
+  if(k<4)return[];
+  const dir=c=>t3fNrm(t3fSub(c.pts[c.pts.length-1],c.pts[0]));
+  const mil=c=>t3fPolyAt(c.pts,c.len/2).p;
+  const L=[];
   for(let i=0;i<k;i++)for(let j=i+2;j<k;j++){
     if(i===0&&j===k-1)continue;
-    const sc=Math.min(cotes[i].len,cotes[j].len)*2+cotes[i].len+cotes[j].len;
-    if(!best||sc>best.sc)best={i,j,sc};
+    const A=cotes[i],B=cotes[j];
+    const face=-t3fDot(dir(A),dir(B));                 // 1 = côtés qui se font face
+    const w=t3fLen(t3fSub(mil(A),mil(B)))||1e-9;      // écart entre les deux côtés
+    const el=Math.min(A.len,B.len)/w;                 // allongement : nervure longue et mince
+    const vifs=(A.vif!==false)+(B.vif!==false);
+    L.push({i,j,sc:vifs*1e7+(face>0.9?1e6:0)+face*10+el});
   }
-  return best?[cotes[best.i],cotes[best.j]]:null;
+  L.sort((a,b)=>(b.sc-a.sc)||(a.i-b.i)||(a.j-b.j));
+  return L.map(p=>[cotes[p.i],cotes[p.j]]);
 }
+// Côté vif (arête saillante) ou coin rentrant : juste au-delà du côté, un peu sous la face du milieu, on est
+// hors de la matière si l'arête est vive, dedans si c'est un coin rentrant (la face voisine remonte).
+function t3fCotesVifs(cotes,ct,cl){
+  const IN=occt.TopAbs_State.TopAbs_IN;
+  const dedans=p=>{const q=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{cl.Perform(q,1e-7);return cl.State()===IN;}finally{occFree(q);}};
+  const pts=ct.map(e=>e.pts[0]);
+  const G=pts.reduce((a,p)=>t3fAdd(a,p,1/pts.length),[0,0,0]);
+  cotes.forEach(c=>{
+    const m=t3fPolyAt(c.pts,c.len/2),P=m.p,t=m.t;
+    const v=t3fSub(G,P),vp=t3fSub(v,t3fAdd([0,0,0],t,t3fDot(v,t)));
+    if(t3fLen(vp)<1e-9)return;
+    const d=t3fNrm(vp),n=t3fNrm(t3fCross(t,d));
+    const eps=Math.max(1e-3,Math.min(0.05,0.02*t3fLen(vp)));
+    const Pm=t3fAdd(P,d,eps);
+    let nIn=null;
+    if(dedans(t3fAdd(Pm,n,-eps)))nIn=n.map(x=>-x);else if(dedans(t3fAdd(Pm,n,eps)))nIn=n;
+    if(!nIn)return;
+    c.vif=!dedans(t3fAdd(t3fAdd(P,d,-eps),nIn,eps*0.5));
+  });
+}
+function t3fFlancs(cotes){return t3fPaires(cotes)[0]||null;}
 // Point d'une polyligne à l'abscisse s, avec sa tangente
 function t3fPolyAt(P,s){
   let acc=0;
@@ -10246,14 +10279,24 @@ function t3fCut(a,b,fz){
     return s;
   }finally{occFree(c);occFree(la);occFree(lt);}
 }
-// → {shape, r:[min,max], n} ou {err:'raison'} ; `mid` = face du milieu (handle, non libéré ici)
-function occCongeTroisFaces(shape,mid){
+// → {shape, r:[min,max], n, alt, nAlt} ou {err:'raison', alt, nAlt} ; `mid` = face du milieu (handle, non libéré
+// ici) ; `alt` = numéro de la paire de flancs (0 = choix automatique ; hors limites → 0) ; nAlt = paires possibles.
+function occCongeTroisFaces(shape,mid,alt){
+  const info={alt:0,nAlt:0};
+  const r=t3fCongeCalc(shape,mid,alt|0,info);
+  if(r){r.alt=info.alt;r.nAlt=info.nAlt;}
+  return r;
+}
+function t3fCongeCalc(shape,mid,alt,info){
   const bin=[];
   try{
     const ct=t3fContour(shape,mid,bin);
     if(!ct)return{err:'face percée ou bord sans face voisine'};
     const cotes=t3fCotes(ct);
-    const fl=t3fFlancs(cotes);
+    {const c0=occClassifier(shape);try{t3fCotesVifs(cotes,ct,c0);}finally{try{c0.delete();}catch(e){}}}
+    const P=t3fPaires(cotes);
+    info.nAlt=P.length;info.alt=alt>0&&alt<P.length?alt:0;
+    const fl=P[info.alt];
     if(!fl)return{err:'deux côtés opposés introuvables sur la face ('+cotes.length+' côté'+(cotes.length>1?'s':'')+')'};
     const [A,B]=fl;
     const PA=A.pts,PB=B.pts.slice().reverse();
@@ -10369,7 +10412,7 @@ function occApply3F(base,f){
     found.push(face?1:null);
     const nm='face '+(i+1);
     if(!face){warns.push(nm+' introuvable près de ('+(ref.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')');return;}
-    let r=null;try{r=occCongeTroisFaces(cur,face);}finally{occFree(face);}
+    let r=null;try{r=occCongeTroisFaces(cur,face,ref.alt|0);}finally{occFree(face);}
     if(!r||r.err){warns.push(nm+' : '+((r&&r.err)||'congé impossible'));return;}
     if(cur!==base)occFree(cur);
     cur=r.shape;rs.push(r.r);
@@ -10546,7 +10589,7 @@ function featSig(f){
     // « arêtes tangentes » ou qu'on change de germe — sinon le solide périmé persiste.
     // V0.11.19 : mode du chanfrein (deux distances / angle / inversion) = géométrie aussi.
     // V1.3.10 : congé 3 faces — faces du milieu (sans leur nom, ajouté au rejeu)
-    if(f.mode3f)s+='|3f'+JSON.stringify((f.f3||[]).map(r=>[r.pos,r.n||null,r.dim||null,r.st||null,r.anchor||null]));
+    if(f.mode3f)s+='|3f'+JSON.stringify((f.f3||[]).map(r=>{const k=[r.pos,r.n||null,r.dim||null,r.st||null,r.anchor||null];if(r.alt)k.push(r.alt);return k;}));
     s+='|'+(f.chamfer?1:0)+'|'+(f.chamfer?xChamKey(xChamOpts(f)):'')+'|'+(f.tangent?1:0)+(f.droit?'d':'')+'|'+((f.edges||[]).map(e=>
       // 2026-10-16-008 : position d'ORIGINE figée (pos0) et non le relevé pos/len rafraîchi à
       // chaque appariement — sinon la signature changeait APRÈS chaque rejeu (point de contrôle
@@ -48579,14 +48622,25 @@ function x3Panel(p,ed){
   if(!fx.f3.length)lst.innerHTML='<span class="note">Aucune face choisie.</span>';
   fx.f3.forEach((r,i)=>{
     const rr=fx._r3&&fx._r3[i];
-    const row=mfPickRow(null,'Face '+(i+1),rr?x3RayonTexte(rr):'',{title:'Face du milieu · ('+(r.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')'});
+    const sol=r._nAlt>1?'sol. '+((r.alt|0)+1)+'/'+r._nAlt+((r.alt|0)?'':' ★'):'';
+    const row=mfPickRow(null,'Face '+(i+1),[rr?x3RayonTexte(rr):'',sol].filter(Boolean).join(' · '),{title:'Face du milieu · ('+(r.pos||[]).map(v=>(+v).toFixed(1)).join(', ')+')'});
     const ic=document.createElement('span');ic.className='mf-pick-i';ic.textContent='⤢';row.insertBefore(ic,row.firstChild);
+    // V1.3.12 : ⇄ = autre paire de faces voisines (Fred, 30/11 : « on a souvent 2 possibilités »)
+    const av=document.createElement('span');av.className='mf-pick-x x3-autre';av.textContent='⇄';
+    av.title='Autre solution : prendre l’autre paire de faces voisines (l’aperçu suit)';
+    av.onclick=e=>{e.stopPropagation();x3Autre(i);};
+    row.appendChild(av);
     const xv=document.createElement('span');xv.className='mf-pick-x';xv.textContent='✕';xv.title='Retirer';
     xv.onclick=e=>{e.stopPropagation();fx.f3.splice(i,1);if(fx._r3)fx._r3.splice(i,1);fx._prevSig=null;xPreviewUpdate();renderExactPanel();};
     row.appendChild(xv);lst.appendChild(row);
   });
   p.appendChild(lst);
   const row=document.createElement('div');row.className='pnl-btns';row.style.marginTop='8px';
+  if(fx.f3.length){
+    const au=document.createElement('button');au.id='x3Autre';au.textContent='⇄ Autre solution';
+    au.title='Prendre l’autre paire de faces voisines pour la dernière face choisie (⇄ sur une ligne pour une autre face)';
+    au.onclick=()=>x3Autre(fx.f3.length-1);row.appendChild(au);
+  }
   const ok=document.createElement('button');ok.className='primary';ok.textContent=ed?'✔ Enregistrer':'✔ Appliquer';
   ok.onclick=applyExactFillet;row.appendChild(ok);
   const q=document.createElement('button');q.textContent=ed?'✖ Annuler':'Quitter';q.onclick=()=>exitFilletMode();
@@ -48609,30 +48663,69 @@ function x3Toggle(e){
       faceEl.textContent='Congé 3 faces : face retirée — '+fx.f3.length+' face(s).';
       return;
     }
-    res=occCongeTroisFaces(hit.bd.shape||occLive.shape,hit.face);
+    // première solution qui marche (le choix automatique d'abord, puis les autres paires de flancs)
+    const sh=hit.bd.shape||occLive.shape;
+    res=occCongeTroisFaces(sh,hit.face,0);
+    for(let a=1;res&&res.err&&a<(res.nAlt||0);a++){const r2=occCongeTroisFaces(sh,hit.face,a);if(r2&&!r2.err){res=r2;break;}}
   }finally{occFree(hit.face);}
   if(!res||res.err){faceEl.textContent='Congé 3 faces : impossible sur cette face — '+((res&&res.err)||'calcul impossible')+'.';return;}
   occFree(res.shape);
-  ref._bid=hit.bd.id;
+  ref._bid=hit.bd.id;ref._nAlt=res.nAlt||1;if(res.alt)ref.alt=res.alt;
   try{const a=xAnchorFor(ref.pos);if(a)ref.anchor=a;}catch(err){}
   fx.f3.push(ref);
   fx._r3=(fx._r3||[]).slice(0,fx.f3.length-1);fx._r3.push(res.r);
   fx._prevSig=null;
   xPreviewUpdate();renderExactPanel();
-  faceEl.textContent='Congé 3 faces : face '+fx.f3.length+' — arrondi '+x3RayonTexte(res.r)+' d’un flanc à l’autre. « Appliquer » valide.';
+  faceEl.textContent='Congé 3 faces : face '+fx.f3.length+' — arrondi '+x3RayonTexte(res.r)+' d’un flanc à l’autre'+
+    (res.nAlt>1?' (solution '+(res.alt+1)+'/'+res.nAlt+(res.alt?'':' ★ la plus logique')+' — « ⇄ Autre solution » pour une autre paire de faces voisines)':'')+'. « Appliquer » valide.';
 }
-function x3PreviewUpdate(){
-  const fx=filModeX;if(!fx)return;
-  const F=fx.f3||[];
-  if(!F.length||!occLive||!occLive.shape){xPrevRemove();fx._prevSig=null;return;}
-  const sig='3f|'+JSON.stringify(F.map(r=>[r.pos,r.dim]));
-  if(fx._prevSig===sig)return;
+// Pièce sur laquelle on calcule : le corps de la face choisie (plusieurs corps) ou la pièce
+function x3Base(){
+  const fx=filModeX,F=fx.f3||[];
   const ed=fx.editing?doc.features.find(x=>x.id===fx.editing):null;
   const bid=(F.find(r=>r._bid)||{})._bid||(ed&&ed.body);
   const L=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost&&!b.preview&&b.shape);
   const bd=L.find(b=>b.id===bid);
   const tb=(bd&&L.length>1)?{b:bd}:null;
-  const base=tb?bd.shape:occLive.shape;
+  return{base:tb?bd.shape:(occLive&&occLive.shape),tb};
+}
+// V1.3.12 : « ⇄ Autre solution » — paire suivante de faces voisines pour la face i ; les paires qui ne donnent
+// pas de congé sont sautées ; on revient à la première après la dernière.
+function x3Autre(i){
+  const fx=filModeX;if(!fx||!fx.f3||!fx.f3[i])return;
+  const ref=fx.f3[i];
+  const {base}=x3Base();
+  if(!base){faceEl.textContent='Congé 3 faces : pièce pas prête.';return;}
+  let face=null;try{face=occFindFaceAny(base,ref);}catch(e){face=null;}
+  if(!face){faceEl.textContent='Congé 3 faces : face '+(i+1)+' introuvable.';return;}
+  let ok=null,n=ref._nAlt||0;const cur=ref.alt|0;
+  try{
+    if(!n){const r0=occCongeTroisFaces(base,face,cur);n=(r0&&r0.nAlt)||1;if(r0&&r0.shape)occFree(r0.shape);}
+    ref._nAlt=n;
+    for(let k=1;k<n&&!ok;k++){
+      const a=(cur+k)%n;
+      const r=occCongeTroisFaces(base,face,a);
+      if(r&&!r.err){occFree(r.shape);ok={a,r:r.r};}
+    }
+  }finally{occFree(face);}
+  if(!ok){
+    renderExactPanel();
+    faceEl.textContent='Congé 3 faces : face '+(i+1)+' — '+(n>1?'les autres paires de faces voisines ne donnent pas de congé':'une seule solution (la face n’a que deux côtés opposés)')+'.';
+    return;
+  }
+  if(ok.a)ref.alt=ok.a;else delete ref.alt;
+  fx._r3=fx._r3||[];fx._r3[i]=ok.r;
+  fx._prevSig=null;
+  xPreviewUpdate();renderExactPanel();
+  faceEl.textContent='Congé 3 faces : face '+(i+1)+' — solution '+(ok.a+1)+'/'+n+(ok.a?'':' ★ la plus logique')+', arrondi '+x3RayonTexte(ok.r)+'.';
+}
+function x3PreviewUpdate(){
+  const fx=filModeX;if(!fx)return;
+  const F=fx.f3||[];
+  if(!F.length||!occLive||!occLive.shape){xPrevRemove();fx._prevSig=null;return;}
+  const sig='3f|'+JSON.stringify(F.map(r=>[r.pos,r.dim,r.alt|0]));
+  if(fx._prevSig===sig)return;
+  const {base,tb}=x3Base();
   const r=occApply3F(base,{mode3f:true,f3:F.map(x=>Object.assign({},x))});
   if(!r.shape||r.shape===base){
     fx._prevMsg=r.warnings.join(' · ')||'aperçu impossible';fx._prevSig=null;

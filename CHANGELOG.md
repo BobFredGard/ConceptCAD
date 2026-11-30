@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**839 versions**, de `2026-09-28b` à `V1.3.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**840 versions**, de `2026-09-28b` à `V1.3.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9629,5 +9629,13 @@ FORMES_VER changé (le rejeu d’un congé change : pièces gardées recalculée
 **Correctif** (`60-trim-et-souris`) : ⦾ seulement si la DROITE est à R du centre et que le pied du centre tombe dans le trait (à la tolérance d'inférence près) ; un bout posé sur la courbe y est seulement accroché (point sur cercle) ; manuel Esquisse.
 
 **Test** : `test_esquisse_trait_sur_arc` (13 : géométrie de l'Esquisse 12 — bout sur l'arc sans ⦾ ni déplacement, entraxe 2 et distance 14 sur le contour ouvert ne bougent que les traits cotés, trait qui frôle l'arc toujours tangent ; 6 échecs sur V1.3.10) ; vérifié dans Chromium sur une copie de MERLIN-39-001 (tracé, cotes puis arc de fermeture : rien ne part).
+
+## V1.3.12 - Congé 3 faces : « ⇄ Autre solution », la plus logique d'abord
+
+**Demande** (Fred, 30/11 : « comment fait-on pour changer les faces adjacentes ? Car on a souvent 2 possibilités ? Un bouton pour proposer toutes les solutions ? » ; « Il faut aussi proposer la plus logique ! » ; « celle-ci n'était pas logique » : bout d'une plaque posée sur une semelle arrondi jusque sur la semelle) : les deux flancs étaient choisis tout seuls (paire de côtés opposés la plus longue), sans moyen d'en changer.
+
+**Correctif** (`20-62-conge-trois-faces`, `80-62-conge-3-faces`) : `t3fPaires` donne toutes les paires de côtés opposés, la plus logique d'abord (arêtes vives d'abord — `t3fCotesVifs` : juste au-delà du côté, sous la face, hors matière = vive, dedans = coin rentrant —, puis côtés qui se font face, longs par rapport à leur écart : une nervure) ; `occCongeTroisFaces(shape, face, alt)` rend `alt`/`nAlt` ; `ref.alt` gardé par face (fichier, empreinte du rejeu seulement quand il est posé : pièces existantes inchangées) ; fenêtre Congé : bouton « ⇄ Autre solution » (dernière face) et ⇄ sur chaque ligne (`x3Autre` : paire suivante, paires impossibles sautées, retour à la 1re), « sol. 1/2 ★ » dans la liste ; au clic, si la solution logique échoue, la suivante qui marche est prise ; manuel Fonctions 3D.
+
+**Test** : `test_conge_trois_faces_autre` (13 : plot 10 × 12, solution 1 R5 entre les côtés longs, solution 2 R6, bout de plaque sur semelle arrondi en plan R10 et non sur la semelle, numéro hors limites, ⇄ dans la fenêtre en édition avec aperçu, retour à la 1re, enregistrement et rejeu R6, empreinte, fichier, réouverture).
 
 CACHE_VER et FORMES_VER inchangés.

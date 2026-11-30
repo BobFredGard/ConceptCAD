@@ -83,6 +83,7 @@ const SUITES = [
   'test_conge_debord',
   'test_conge_face_courbe',
   'test_conge_trois_faces',
+  'test_conge_trois_faces_autre',
   'test_clavette',
   'test_fao_murs',
   'test_fao_32_fiches',
