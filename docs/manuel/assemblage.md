@@ -52,7 +52,7 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
 - **Position de départ** : le panneau d'une pièce libre montre Distance X / Y / Z et Angle X / Y / Z depuis sa position quand elle a été choisie (ou insérée) ; le manipulateur les met à jour, « ↺ Position de départ » y revient.
 - **Aligner** un repère ou un **point d'accroche** (centre et points cardinaux d'une face, axe d'un cylindre, centre d'un cercle) sur un autre composant, de façon associative.
 - **Liaisons** : rigide, pivot, glissière, pivot glissant, plan, rotule, avec limites, curseurs et animation.
-- **Références entre composants** : faces, arêtes, sommets, plans et axes d'un autre composant servent de références, et suivent ses changements.
+- **Références entre composants** : faces, arêtes, sommets, plans et axes d'un autre composant servent de références, et suivent ses changements. Pendant une esquisse ou une fonction en cours, les composants qui s'appuient sur la pièce sont mis à jour à sa fermeture (l'esquisse ne se referme plus toute seule).
 - **Inspecter** : propriétés physiques (volume, masse, centre de gravité) et interférences.
 - **Apparence de rendu** par pièce au clic droit, appliquée d'un coup à toutes les occurrences d'un composant (visserie).
 

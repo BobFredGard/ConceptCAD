@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**830 versions**, de `2026-09-28b` à `V1.3.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**831 versions**, de `2026-09-28b` à `V1.3.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9523,5 +9523,19 @@ Fred, 30/11 (capture de la fenêtre du clic droit) : « Mets les bouton au dessu
 **Manuel** : *Assemblage* (au-dessus du matériau).
 
 **Vérifié dans Chromium** : fenêtre du clic droit d'un composant : nom, Isoler / Tout afficher, matériau, relief, patine.
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.3 - Assemblage : l'esquisse ne se referme plus toute seule
+
+Fred, 30/11 (MERLIN-39-000) : « pourquoi je n'arrive plus à créer dans une pièce, par exemple SIRAP-39-001, une esquisse! Je rentre et sort tout de suite ! »
+
+**Cause** : MERLIN-39-002 et 003 projettent des arêtes de 001. Créer l'esquisse change le document de 001 (empreinte `docHash` de son instantané), donc 002 et 003 sont signalées à rejouer ; `asmExtSyncSoon` les rejouait aussitôt par `asmBuildSnapshots` → `asmActivate` → `asmLeavePart`, qui ferme l'esquisse ouverte.
+
+**Correctif** : `asmPartBusy` (46-assemblage-modele) — esquisse, fonction en cours (congé, dépouille, coque, scission, répétition, extrusion, révolution, élément de construction), FAO ou mise en plan ouverte : `asmExtSyncSoon` attend (nouvel essai toutes les 0,7 s) et rejoue les autres composants une fois le travail fermé.
+
+**Test** : `test_composants_aretes_esquisse` +4 (esquisse du socle ouverte, capot à rejouer : elle reste ouverte ; capot rejoué après la fermeture).
+
+**Vérifié dans Chromium** sur une copie de MERLIN-39-000 : esquisse de 001 ouverte et stable, 002 et 003 rejouées à la fermeture.
 
 CACHE_VER et FORMES_VER inchangés.
