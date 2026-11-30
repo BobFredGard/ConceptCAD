@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**834 versions**, de `2026-09-28b` à `V1.3.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**835 versions**, de `2026-09-28b` à `V1.3.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9578,5 +9578,15 @@ CACHE_VER et FORMES_VER inchangés.
 **Correctif** (`90-42-export-dossier`) : fenêtre « Début : MERLIN-39 / Devient : MERLIN-40 » après le choix du dossier (`packRenomDlg`), numéro suivant proposé et sélectionné (`packRenomSuivant`, Fred : « si MERLIN-39, alors MERLIN-40 ») ; `packRenom`, `packRenomPath`, `packRenomObj` : début remplacé dans les noms de fichiers, de l'assemblage, des composants, des occurrences, des pièces et de l'assemblage retenu (`asmCtx`, V1.3.4) ; une pièce dont le nom ne commence pas ainsi est gardée (pas recopiée, lien vers l'original, son dossier ne compte plus pour le dossier commun) ; nom de l'assemblage qui ne commence pas ainsi : refus ; garde-fou : un fichier de destination qui EST un original (`isSameEntry`) n'est jamais remplacé, copie refusée avec un message ; programmes CN dans les sous-dossiers renommés.
 
 **Test** : `test_export_dossier` +12 (32 à 43 : mêmes noms dans le dossier des originaux refusé, début qui ne correspond pas refusé, MERLIN-39 → SIRAP-40 à côté des originaux, liens vers les copies renommées, visserie liée à l'original, noms renommés, originaux intacts, bilan, `asmCtx`, deuxième copie = une question).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.7 - Assemblage → dossier : le numéro, c'est Fred qui le choisit
+
+**Cause** (Fred, 30/11) : « On va juste écrire si je viens de MERLIN-39 -> "MERLIN-" et me laisser le choix du numéro pour ne pas faire de bêtises ». V1.3.6 proposait le numéro suivant (MERLIN-40), déjà sélectionné.
+
+**Correctif** (`90-42-export-dossier`) : « Devient » pré-rempli avec le début sans son numéro (`packRenomRacine` : MERLIN-39 → « MERLIN- »), curseur à la fin ; « Copier » (et Entrée) grisé tant que le numéro manque (`packRenomIncomplet` : « MERLIN- » ou nom qui finit par un tiret), avec « Ajouter le numéro… » ; tout effacer = mêmes noms, comme avant.
+
+**Test** : `test_export_dossier` 43 revu, +1 (44 : Copier grisé sans numéro, permis vide ou avec numéro) ; fenêtre vérifiée dans Chromium.
 
 CACHE_VER et FORMES_VER inchangés.

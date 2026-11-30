@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.6';
+const APP_VER='V1.3.7';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -90942,12 +90942,17 @@ async function packExport(){
   if(b){try{await mffAsk(packBilanLong(b),[['ok','OK',true]]);}catch(e){try{alert(packBilanLong(b));}catch(e2){}}}
   return b;
 }
-function packRenomSuivant(from){
-  // V1.3.6 (Fred : « si MERLIN-39, alors MERLIN-40 ») : numéro suivant proposé, zéros gardés (A-009 → A-010)
-  const m=/^(.*?)(\d+)(\D*)$/.exec(String(from||''));
-  if(!m)return '';
-  const n=String(+m[2]+1).padStart(m[2].length,'0');
-  return m[1]+n+m[3];
+function packRenomRacine(from){
+  // V1.3.6 (Fred : « si je viens de MERLIN-39 -> "MERLIN-" et me laisser le choix du numéro pour ne pas faire
+  // de bêtises ») : début proposé sans son numéro (MERLIN-39 → « MERLIN- ») ; pas de numéro : rien de proposé
+  const m=/^(.*?)\d+\D*$/.exec(String(from||''));
+  return m?m[1]:'';
+}
+function packRenomIncomplet(to,racine){
+  // « Devient » sans numéro (« MERLIN- », ou qui finit par un tiret) : Copier reste grisé ; vide = mêmes noms
+  const t=String(to||'').trim();
+  if(!t)return false;
+  return (!!racine&&t.toLowerCase()===String(racine).trim().toLowerCase())||/[-_.\s]$/.test(t);
 }
 function packRenomDlg(hostNm,destNm){
   // → {from, to} (to vide : mêmes noms) ou null (annulé)
@@ -90962,21 +90967,26 @@ function packRenomDlg(hostNm,destNm){
       const i=document.createElement('input');i.type='text';i.value=val;i.placeholder=ph||'';i.style.flex='1';
       r.appendChild(l);r.appendChild(i);d.appendChild(r);return i;};
     const iFrom=row('Début :',m?m[1]:(hostNm||''),'ex. MERLIN-39');
-    const iTo=row('Devient :',packRenomSuivant(m?m[1]:''),'vide : mêmes noms');
+    const racine=packRenomRacine(m?m[1]:'');
+    const iTo=row('Devient :',racine,'vide : mêmes noms');
     const ap=document.createElement('div');ap.className='mffMsg';ap.style.opacity='.8';d.appendChild(ap);
+    let b1=null;
+    const pret=()=>!packRenomIncomplet(iTo.value,racine);
     const maj=()=>{const r={from:iFrom.value.trim(),to:iTo.value.trim()};
-      ap.textContent=packRenomActif(r)?'« '+hostNm+' » → « '+packRenom(hostNm,r)+' » ; les pièces qui ne commencent pas par « '+r.from+' » restent liées aux originaux.'
+      if(b1)b1.disabled=!pret();
+      ap.textContent=!pret()?'Ajouter le numéro (ex. « '+(racine||'NOM-')+'40 »), ou tout effacer pour garder les mêmes noms.'
+        :packRenomActif(r)?'« '+hostNm+' » → « '+packRenom(hostNm,r)+' » ; les pièces qui ne commencent pas par « '+r.from+' » restent liées aux originaux.'
         :'Mêmes noms : à copier dans un dossier dédié (les originaux ne sont jamais remplacés).';};
-    iFrom.oninput=maj;iTo.oninput=maj;maj();
+    iFrom.oninput=maj;iTo.oninput=maj;
     const bt=document.createElement('div');bt.className='mffBtns';
     const done=v=>{document.removeEventListener('keydown',key,true);bg.remove();res(v);};
-    const ok=()=>done({from:iFrom.value.trim(),to:iTo.value.trim()});
-    const b1=document.createElement('button');b1.textContent='Copier';b1.className='primary';b1.onclick=ok;
+    const ok=()=>{if(pret())done({from:iFrom.value.trim(),to:iTo.value.trim()});};
+    b1=document.createElement('button');b1.textContent='Copier';b1.className='primary';b1.onclick=ok;maj();
     const b2=document.createElement('button');b2.textContent='Annuler';b2.onclick=()=>done(null);
     bt.appendChild(b1);bt.appendChild(b2);d.appendChild(bt);bg.appendChild(d);document.body.appendChild(bg);
     const key=e=>{if(e.key==='Escape'){e.preventDefault();done(null);}else if(e.key==='Enter'){e.preventDefault();ok();}};
     document.addEventListener('keydown',key,true);
-    setTimeout(()=>{try{iTo.focus();iTo.select();}catch(e){}},0);
+    setTimeout(()=>{try{iTo.focus();const n=iTo.value.length;iTo.setSelectionRange(n,n);}catch(e){}},0); // curseur après « MERLIN- »
   });
 }
 // bouton créé ici (la coque HTML ne s'édite pas à la main) ; les menus le reprennent (96, 97)

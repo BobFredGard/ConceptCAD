@@ -174,7 +174,8 @@ const vm=require('vm');
     {const o={name:'MERLIN-39-002',asmCtx:{rel:'x',name:'MERLIN-39-000',comp:'c2',cibles:{c1:'MERLIN-39-001',c3:'Vis M6'}}};
      packRenomObj(o,{from:'MERLIN-39',to:'SIRAP-40'});
      att(o.name==='SIRAP-40-002'&&o.asmCtx.name==='SIRAP-40-000'&&o.asmCtx.cibles.c1==='SIRAP-40-001'&&o.asmCtx.cibles.c3==='Vis M6','41 : assemblage retenu et pièces visées renommés');}
-    att(packRenomSuivant('MERLIN-39')==='MERLIN-40'&&packRenomSuivant('A-009')==='A-010'&&packRenomSuivant('SIRAP-14b')==='SIRAP-15b'&&packRenomSuivant('SIRAP-15')==='SIRAP-16'&&packRenomSuivant('Banc')==='','43 : numéro suivant proposé (MERLIN-39 → MERLIN-40)');
+    att(packRenomRacine('MERLIN-39')==='MERLIN-'&&packRenomRacine('SIRAP-15')==='SIRAP-'&&packRenomRacine('A-009')==='A-'&&packRenomRacine('Banc')==='','43 : début proposé sans numéro (MERLIN-39 → « MERLIN- »)');
+    att(packRenomIncomplet('MERLIN-','MERLIN-')&&packRenomIncomplet('SIRAP-','MERLIN-')&&!packRenomIncomplet('MERLIN-40','MERLIN-')&&!packRenomIncomplet('','MERLIN-')&&!packRenomIncomplet('SIRAP-16','MERLIN-'),'44 : sans numéro : Copier grisé ; vide (mêmes noms) ou numéro écrit : permis');
     // deuxième fois : la copie existe déjà → une question (ce ne sont pas des originaux)
     let q4=0;b=await packRun(mkDir('Projet/','Projet'),{cn:false,ren:{from:'MERLIN-39',to:'SIRAP-40'},ask:async()=>{q4++;return false;}});
     att(b===null&&q4===1&&Object.keys(orig3).every(k=>FS[k]===orig3[k]),'42 : copie déjà là : une question « Remplacer ? », originaux jamais concernés');
