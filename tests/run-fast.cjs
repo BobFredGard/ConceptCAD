@@ -132,6 +132,7 @@ const SUITES = [
   'test_esquisse_cotes_double_clic',
   'test_esquisse_cotes_souples',
   'test_esquisse_inference_glisser',
+  'test_esquisse_trait_sur_arc',
   'test_esquisse_arc_fixe_ddl',
   'test_esquisse_spline',
   'test_esquisse_polygone',

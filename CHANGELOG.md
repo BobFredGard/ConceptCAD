@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**838 versions**, de `2026-09-28b` à `V1.3.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**839 versions**, de `2026-09-28b` à `V1.3.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9621,5 +9621,13 @@ FORMES_VER changé (le rejeu d’un congé change : pièces gardées recalculée
 - Manuel : Fonctions 3D.
 
 **Test** : `test_conge_trois_faces` (25 : nervure droite R = moitié de l'épaisseur et matière ôtée exacte, contre une paroi non entamée, dépouillée R 1,742 calculé à la main, courbe R2 tout du long, amincie en plan R 3 → 1 ; fonction dans une pièce : rejeu, fichier sans données de séance, réouverture, nervure rehaussée suivie, pas de répétition) ; vérifié dans Chromium (clic sur le dessus d'une nervure de 6 mm : R 3, volume = calcul à la main ; Modifier la sélection).
+
+## V1.3.11 - Esquisse : un trait posé sur un arc projeté reste en place
+
+**Cause** (Fred, 30/11, MERLIN-39-001, Esquisse 12 : « les éléments partaient de travers » ; « presque à chaque fois qu'il y a des entités projetées » ; « Des fois je veux coter 2 droites pour les figer avant de fermer le contour et c'est là que ça part en vrille ») : l'inférence ⦾ du tracé de ligne mesurait la distance du centre au SEGMENT. Un trait qui s'arrête sur un cercle ou un arc est toujours à R du centre : tangence inférée à tort. Le trait vertical posé sur l'arc projeté R4,2 sautait sur la tangente (1,9 mm), le trait précédent s'étirait, et la cote d'entraxe suivante devenait une cote de référence grise (la fausse tangence tenait déjà le trait).
+
+**Correctif** (`60-trim-et-souris`) : ⦾ seulement si la DROITE est à R du centre et que le pied du centre tombe dans le trait (à la tolérance d'inférence près) ; un bout posé sur la courbe y est seulement accroché (point sur cercle) ; manuel Esquisse.
+
+**Test** : `test_esquisse_trait_sur_arc` (13 : géométrie de l'Esquisse 12 — bout sur l'arc sans ⦾ ni déplacement, entraxe 2 et distance 14 sur le contour ouvert ne bougent que les traits cotés, trait qui frôle l'arc toujours tangent ; 6 échecs sur V1.3.10) ; vérifié dans Chromium sur une copie de MERLIN-39-001 (tracé, cotes puis arc de fermeture : rien ne part).
 
 CACHE_VER et FORMES_VER inchangés.

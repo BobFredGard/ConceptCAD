@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.10';
+const APP_VER='V1.3.11';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -40733,11 +40733,18 @@ svg.addEventListener('pointermove',e=>{
           const ux=B.x-A.x,uy=B.y-A.y,ul=Math.hypot(ux,uy)||1e-9,pr=(dxB*ux+dyB*uy)/ul; // projeté sur la direction
           gx=skDown.x+ux/ul*pr;gy=skDown.y+uy/ul*pr;skInfer=Object.assign(skInfer||{},{par:bestPar});}
       }
+      // V1.3.10 : tangente = la DROITE frôle le cercle, au pied du centre (dans le trait, à la tolérance près).
+      // Avant : distance au SEGMENT — un trait qui s'arrête SUR un cercle (bout posé sur un arc projeté)
+      // était toujours à R du centre : ⦾ inféré à tort, le trait sautait sur la tangente (MERLIN-39-001,
+      // Esquisse 12 : trait vertical poussé de 1,9 mm, le trait précédent étiré).
       let bestTan=null;
       (sk.entities||[]).forEach(c=>{
         if(c.t!=='circle'&&c.t!=='arc')return;
         const C=sk.points[c.pc];if(!C)return;
-        const dd=distSeg(C.x,C.y,{x:skDown.x,y:skDown.y},{x:gx,y:gy});
+        const L2=dxB*dxB+dyB*dyB;if(L2<1e-12)return;
+        const t=((C.x-skDown.x)*dxB+(C.y-skDown.y)*dyB)/L2,mg=SK_INF/Math.sqrt(L2);
+        if(t<-mg||t>1+mg)return; // pied hors du trait : il coupe ou rejoint le cercle, il ne le frôle pas
+        const dd=Math.abs((C.x-skDown.x)*dyB-(C.y-skDown.y)*dxB)/Math.sqrt(L2);
         if(Math.abs(dd-c.r)<SK_INF*1.5)bestTan=c.id;
       });
       if(bestTan)skInfer=Object.assign(skInfer||{},{tan:bestTan});

@@ -233,6 +233,7 @@ const SUITES = [
   "test_draft_sens",
   "test_esquisse_cotes_souples",
   "test_esquisse_inference_glisser",
+  "test_esquisse_trait_sur_arc",
   "test_repeat_apercu",
   "test_repeat_chanfrein_depouille",
   "test_raccourcis",
