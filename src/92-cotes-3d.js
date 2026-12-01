@@ -66,11 +66,29 @@ function c3Num(v,prec){
 function c3Sgn(v){const x=+v||0;if(Math.abs(x)<1e-9)return '0';return (x>0?'+':'−')+c3Num(Math.abs(x));}
 function c3TolRange(d,v){
   // écarts {hi, lo} en mm, ou null (ajustement H7/g6 : la classe seule)
-  const t=d&&d.tol;if(!t||!t.m)return null;
+  const t=c3TolOwn(d);if(!t||!t.m)return null;
   if(t.m==='pm')return (+t.s>0)?{hi:+t.s,lo:-t.s}:null;
   if(t.m==='dbl')return {hi:+t.hi||0,lo:+t.lo||0};
   if(t.m==='cls'&&t.cls&&String(t.cls).indexOf('/')<0&&typeof iso286Range==='function'){try{return iso286Range(String(t.cls),Math.abs(v))||null;}catch(e){return null;}}
   return null;
+}
+/* V1.3.14 — trou alésé (Fred, 01/12 : « pourquoi le H7 n'est pas mis automatiquement ? Et pourquoi c'est le 3.5
+   qui le reçoit ? ») : la classe va toujours sur le Ø de l'alésage ; sans tolérance posée à la main, celle de la
+   fonction Perçage (reamTol, H7 par défaut), suivie en direct, comme la cotation de perçage du plan ;
+   « — » la retire (d.tolOff), « Auto » la remet. */
+function c3ReamOf(d){
+  if(!d||d.k!=='dia'||!d.a||typeof doc==='undefined')return null;
+  const o=c3Owner(d.a.nom),f=o&&o.what==='trou'?c3Feat(o.fid):null;
+  return f&&f.type==='hole'&&f.kind==='ream'?f:null;
+}
+function c3ReamAuto(d){const f=c3ReamOf(d);return f&&!d.tol&&!d.tolOff?{m:'cls',cls:String(f.reamTol||'H7')}:null;}
+function c3TolOf(d){return d?d.tol||c3ReamAuto(d):null;} // tolérance du trou (alésé : celle de l'alésage)
+function c3ReamKey(d,f){return d.drive&&d.drive.t==='feat'&&d.drive.f===f.id?d.drive.k:(c3HoleKeys(f,d)[0]||['d'])[0];}
+function c3TolOwn(d){
+  // tolérance de la valeur mesurée par la cote : sur un trou alésé, seulement si elle mesure l'alésage
+  if(!d)return null;if(d._nohole)return d.tol||null;
+  const f=c3ReamOf(d);if(!f)return d.tol||null;
+  return c3ReamKey(d,f)==='reamD'?c3TolOf(d):null;
 }
 function c3Mid(d,v){const r=c3TolRange(d,v);return r?v+(r.hi+r.lo)/2:v;}
 function c3AutoPre(d){
@@ -272,7 +290,7 @@ function c3TextParts(d,v){
   // affichage (Fred, 27/11 : nom de cote) : valeur, nom, nom = valeur
   const base=d.show==='nom'?c3Name(d):d.show==='both'?c3Name(d)+' = '+val:val;
   // cote encadrée (théoriquement exacte, ISO 1101) : jamais de tolérance ; nom seul : pas de tolérance non plus
-  const t=d.fmt==='box'||d.show==='nom'?{}:(d.tol||{});
+  const t=d.fmt==='box'||d.show==='nom'?{}:(c3TolOwn(d)||{});
   if(t.m==='pm'&&+t.s>0)return {main:join(pre,base),sym:'±'+c3Num(t.s)+deg,up:'',lo:'',post};
   if(t.m==='dbl')return {main:join(pre,base),sym:'',up:c3Sgn(t.hi)+deg,lo:c3Sgn(t.lo)+deg,post};
   if(t.m==='cls'&&t.cls){
@@ -285,17 +303,31 @@ function c3TextParts(d,v){
 function c3Text(d,v){
   if(d.k==='datum')return d.l||'?';
   const HO=c3HoleOf(d);
-  if(HO&&(HO.parts.length>1||HO.n>1))return HO.parts.map((q,i)=>(i===0&&HO.n>1?HO.n+'× ':'')+(q.k===HO.key?c3Text(Object.assign({},d,{_nohole:true,pre:((d.pre||'')+(q.pre?' '+q.pre:'')).trim()}),v).replace(/^\(|\)$/g,'')+(q.suf?' '+q.suf:''):(q.txt||((q.pre||'')+'Ø'+c3Num(q.dia)+(q.suf?' '+q.suf:''))))+(i===0&&HO.eqs?' EQS':'')).join(' | ');
+  if(HO&&(HO.parts.length>1||HO.n>1))return HO.parts.map((q,i)=>(i===0&&HO.n>1?HO.n+'× ':'')+(q.k===HO.key?c3Text(Object.assign({},d,{_nohole:true,tol:q.k===HO.tk?HO.tt:null,drive:d.drive||{t:'ref'},pre:((d.pre||'')+(q.pre?' '+q.pre:'')).trim()}),v)+(q.suf?' '+q.suf:'')
+    :q.k===HO.tk&&HO.tt?(q.pre?q.pre+' ':'')+c3PartsTxt(c3HoleTolParts(HO.tt,q.dia))+(q.suf?' '+q.suf:'')
+    :(q.txt||((q.pre||'')+'Ø'+c3Num(q.dia)+(q.suf?' '+q.suf:''))))+(i===0&&HO.eqs?' EQS':'')).join(' | ');
   if(d.k==='rough')return c3RghLabel(d.r);
   // texte d'une ligne (tests, info-bulles) : « 120 ±0,1 », « Ø10 H7 (+0,015 / 0) », « (35) »
-  const p=c3TextParts(d,v);let s=p.main;
-  if(p.sym)s+=' '+p.sym;
-  if(p.up||p.lo)s+=p.par?' ('+p.up+' / '+p.lo+')':' '+p.up+' / '+p.lo;
-  if(p.post&&(p.sym||p.up||p.lo))s+=' '+p.post;
+  const s=c3PartsTxt(c3TextParts(d,v));
   if(d.fmt==='box')return '['+s+']';
   if(d.fmt==='insp'){const I=d.insp||{};return '⟨'+[I.lab,s,I.rate].filter(Boolean).join(' | ')+'⟩';}
   return d.drive?s:'('+s+')';
 }
+function c3PartsTxt(p){
+  let s=p.main;
+  if(p.sym)s+=' '+p.sym;
+  if(p.up||p.lo)s+=p.par?' ('+p.up+' / '+p.lo+')':' '+p.up+' / '+p.lo;
+  if(p.post&&(p.sym||p.up||p.lo))s+=' '+p.post;
+  return s;
+}
+function c3TolTailHtml(p){
+  // ce qui suit le texte principal : « ±0,1 », écarts empilés « (+0,012 / 0) »
+  let h='';if(p.sym)h+='<span class="t">'+c3Esc(p.sym)+'</span>';
+  if(p.up||p.lo)h+=(p.par?'<span class="t">(</span>':'')+'<span class="k"><i>'+c3Esc(p.up)+'</i><i>'+c3Esc(p.lo)+'</i></span>'+(p.par?'<span class="t">)</span>':'');
+  return h;
+}
+// le Ø d'un trou qui porte la tolérance sans être celui que la cote mesure (alésage d'un trou alésé) → « Ø4 H7 » + écarts
+function c3HoleTolParts(t,dia){return c3TextParts({k:'dia',tol:t,_nohole:true,drive:{t:'ref'}},dia);}
 function c3RghLabel(r){r=r||{};const v=+r.val;return (r.par||'Ra')+' '+(isFinite(v)&&v>0?c3Num(v):'?');}
 function c3RghSvg(r){
   // symbole ISO 1302 : V à branche longue ; barre = enlèvement exigé, cercle = interdit
@@ -339,7 +371,9 @@ function c3HoleOf(d){
   let n=1;try{const sk=c3Sk(f.sketchId);if(sk&&typeof holePoints==='function')n=Math.max(1,holePoints(sk).length);else if(f.place&&Array.isArray(f.place.off))n=Math.max(1,f.place.off.length);}catch(e){}
   {const rp=c3RepOf(o.fid);if(rp)n*=c3RepCount(rp);} // Perçage répété : « 6× »
   const key=d.drive&&d.drive.t==='feat'&&d.drive.f===f.id?d.drive.k:(c3HoleKeys(f,d)[0]||['d'])[0];
-  return {f,n,parts:P,key,eqs:c3Eqs(d)};
+  // tk = ligne qui porte la tolérance (trou alésé : toujours l'alésage), tt = cette tolérance
+  const tk=f.kind==='ream'?'reamD':key,tt=d.fmt==='box'||d.show==='nom'?null:(f.kind==='ream'?c3TolOf(d):d.tol)||null;
+  return {f,n,parts:P,key,eqs:c3Eqs(d),tk,tt};
 }
 function c3Html(d,v){
   if(d.k==='datum')return '<span class="dt">'+c3Esc(d.l||'?')+'</span>';
@@ -349,8 +383,11 @@ function c3Html(d,v){
     let h='';
     HO.parts.forEach((q,i)=>{
       const pre=(i===0&&HO.n>1?HO.n+'× ':''),eq=i===0&&HO.eqs?'<span class="m">EQS</span>':'';
-      if(q.k===HO.key){const dd=Object.assign({},d,{_nohole:true,drive:d.drive||{t:'ref'},pre:(pre+(d.pre||'')+(q.pre?' '+q.pre:'')).trim(),gdt:[]}); // pas de parenthèses au milieu du trou
+      if(q.k===HO.key){const dd=Object.assign({},d,{_nohole:true,tol:q.k===HO.tk?HO.tt:null,drive:d.drive||{t:'ref'},pre:(pre+(d.pre||'')+(q.pre?' '+q.pre:'')).trim(),gdt:[]}); // pas de parenthèses au milieu du trou
         h+='<span class="hl">'+c3Html(dd,v).replace(/^<span class="v">|<\/span>$/g,'')+c3HoleSufHtml(q)+eq+'</span>';}
+      else if(q.k===HO.tk&&HO.tt){const p=c3HoleTolParts(HO.tt,q.dia),rest=p.main.slice(('Ø'+c3Num(q.dia)).length).trim();
+        h+='<span class="hl">'+c3Esc(pre+(q.pre?q.pre+' ':''))+'<span class="hv" data-hk="'+q.k+'" title="Double-clic : changer">Ø'+c3Esc(c3Num(q.dia))+'</span>'
+          +(rest?'<span class="m">'+c3Esc(rest)+'</span>':'')+c3TolTailHtml(p)+c3HoleSufHtml(q)+eq+'</span>';}
       else if(q.txt)h+='<span class="hl o">'+c3Esc(pre+q.txt)+eq+'</span>';
       else h+='<span class="hl o">'+c3Esc(pre+(q.pre?q.pre+' ':''))+'<span class="hv" data-hk="'+q.k+'" title="Double-clic : changer">Ø'+c3Esc(c3Num(q.dia))+'</span>'+c3HoleSufHtml(q)+eq+'</span>';
     });
@@ -362,8 +399,7 @@ function c3Html(d,v){
   const p=c3TextParts(d,v);
   const FX=d.drive&&d.drive.t?c3FxInfo(d):null; // valeur liée à un paramètre ou à une formule (V1.1.2)
   let h=(FX?'<span class="fx'+(FX.err?' e':'')+'">'+(FX.err?'⚠':'')+'ƒx</span>':'')+'<span class="m">'+c3Esc(p.main)+'</span>';
-  if(p.sym)h+='<span class="t">'+c3Esc(p.sym)+'</span>';
-  if(p.up||p.lo)h+=(p.par?'<span class="t">(</span>':'')+'<span class="k"><i>'+c3Esc(p.up)+'</i><i>'+c3Esc(p.lo)+'</i></span>'+(p.par?'<span class="t">)</span>':'');
+  h+=c3TolTailHtml(p);
   if(p.post&&(p.sym||p.up||p.lo))h+='<span class="m">'+c3Esc(p.post)+'</span>';
   if(d.fmt==='box')h='<span class="bx">'+h+'</span>'; // cote encadrée : théoriquement exacte
   else if(d.fmt==='insp'){const I=d.insp||{};h='<span class="ip">'+(I.lab?'<b>'+c3Esc(I.lab)+'</b>':'')+'<span class="iv">'+h+'</span>'+(I.rate?'<b>'+c3Esc(I.rate)+'</b>':'')+'</span>';} // cote d'inspection
@@ -2326,14 +2362,14 @@ function c3CardSync(){
   const K=c3.card;if(!K)return;const d=c3.sel;
   if(!d||c3Tool){if(K.style.display!=='none')K.style.display='none';c3.cardK='';return;}
   const HOc=c3HoleOf(d);
-  const key=d.id+'|'+JSON.stringify([d.drive,d.tol,d.pre,d.post,d.prec,d.gdt,d.err,c3Num(d.v),d.l,d.r,d.sup,HOc&&HOc.parts,d.fmt,d.insp,d.name,d.show,d.inplane,c3RepKey(d),c3FxKey(d,HOc)]);
+  const key=d.id+'|'+JSON.stringify([d.drive,d.tol,d.tolOff,HOc&&HOc.tt,d.pre,d.post,d.prec,d.gdt,d.err,c3Num(d.v),d.l,d.r,d.sup,HOc&&HOc.parts,d.fmt,d.insp,d.name,d.show,d.inplane,c3RepKey(d),c3FxKey(d,HOc)]);
   K.style.display='flex';
   const top=c3Top();K.style.top=top+'px';K.style.maxHeight=Math.max(160,c3.layer.clientHeight-top-70)+'px';
   if(c3.cardK===key)return;
   if(K.contains(document.activeElement)&&c3.cardK.split('|')[0]===d.id)return; // pas pendant une saisie
   c3.cardK=key;
   if(c3IsNote(d)){c3NoteCard(K,d);return;}
-  const t=d.tol||{};
+  const RF=c3ReamOf(d),TA=RF?c3ReamAuto(d):null,t=d.tol||TA||{}; // trou alésé : « Auto » = classe de la fonction
   let h='<button class="x" data-a="close" title="Fermer (Échap)">✕</button><h4>'+c3Esc(c3Lib(d))+'</h4>';
   h+='<div>'+(d.drive?'<span class="chip d">Pilotante</span>':'<span class="chip r">De référence</span>')+(d.err?' <span class="chip r" style="color:'+C3_ROUGE+';border-color:'+C3_ROUGE+'">'+c3Esc(d.err)+'</span>':'')+'</div>';
   h+='<div class="drv">'+(d.drive?'Pilote <b>'+c3Esc(c3DrvLib(d.drive))+'</b>':'Mesure seulement : elle suit la pièce')+'</div>';
@@ -2362,10 +2398,13 @@ function c3CardSync(){
     if(rp.mode==='lin'&&rp.lin2)h+='<div class="row"><label>Nombre 2</label><input data-k="rp:qty2" inputmode="numeric" value="'+c3Esc(String(parHolderVal(rp,'qty2')))+'"></div><div class="row"><label>Pas 2</label><input data-k="rp:dist2" inputmode="decimal" value="'+c3Esc(c3Num(+rp.dist2))+'"></div>';
     if(rp.mode==='circ')h+='<div class="row"><label>Angle</label><input data-k="rp:angle" inputmode="decimal" value="'+c3Esc(c3Num(+rp.angle))+'"></div>';
     h+='</div>';}}
-  h+='<div class="sec"><div class="h">Tolérance</div><div class="row"><label>Type</label><select data-k="tolm"'+(d.fmt==='box'?' disabled title="Cote encadrée : pas de tolérance"':'')+'>'+[['','—'],['pm','± symétrique'],['dbl','Double'],['cls','Classe ISO 286']].filter(o=>d.k!=='angle'||o[0]!=='cls').map(o=>'<option value="'+o[0]+'"'+((t.m||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>';
+  h+='<div class="sec"><div class="h">Tolérance</div><div class="row"><label>Type</label><select data-k="tolm"'+(d.fmt==='box'?' disabled title="Cote encadrée : pas de tolérance"':'')+'>'+(RF?[['auto','Auto (Perçage : '+String(RF.reamTol||'H7')+')']]:[]).concat([['','—'],['pm','± symétrique'],['dbl','Double'],['cls','Classe ISO 286']]).filter(o=>d.k!=='angle'||o[0]!=='cls').map(o=>'<option value="'+o[0]+'"'+((TA?'auto':(d.tol&&d.tol.m)||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>';
+  if(RF){const r=TA?c3TolRange({k:'dia',tol:TA,_nohole:true},+RF.reamD):null;
+    h+='<div class="note">Trou alésé : la tolérance s’écrit sur le Ø'+c3Esc(c3Num(+RF.reamD))+' de l’alésage.'
+      +(TA?' Classe '+c3Esc(TA.cls)+(r?' : écarts '+c3Sgn(r.hi)+' / '+c3Sgn(r.lo)+' mm':'')+', prise dans la fonction Perçage.':'')+'</div>';}
   if(t.m==='pm')h+='<div class="row"><label>± mm</label><input type="number" step="0.01" data-k="tols" value="'+(+t.s||0)+'"></div>';
   if(t.m==='dbl')h+='<div class="row"><label>+</label><input type="number" step="0.01" data-k="tolhi" value="'+(+t.hi||0)+'"></div><div class="row"><label>−</label><input type="number" step="0.01" data-k="tollo" value="'+(+t.lo||0)+'"></div>';
-  if(t.m==='cls'){const r=c3TolRange(d,+d.v);h+='<div class="row"><label>Classe</label><input data-k="tolcls" list="c3ClsL" value="'+c3Esc(t.cls||'')+'" placeholder="H7, g6, H7/k6…"></div><datalist id="c3ClsL">'+C3_CLS.map(c=>'<option value="'+c+'">').join('')+'</datalist>'
+  if(t.m==='cls'&&!TA){const r=RF?c3TolRange({k:'dia',tol:t,_nohole:true},+RF.reamD):c3TolRange(d,+d.v);h+='<div class="row"><label>Classe</label><input data-k="tolcls" list="c3ClsL" value="'+c3Esc(t.cls||'')+'" placeholder="H7, g6, H7/k6…"></div><datalist id="c3ClsL">'+C3_CLS.map(c=>'<option value="'+c+'">').join('')+'</datalist>'
     +'<div class="note">'+(r?'Écarts '+c3Sgn(r.hi)+' / '+c3Sgn(r.lo)+' mm':String(t.cls||'').indexOf('/')>=0?'Ajustement : la classe seule est écrite':'Classe inconnue')+'</div>';}
   h+='<div class="row"><label>Précision</label><select data-k="prec">'+[['','Auto'],['0','0'],['1','0,0'],['2','0,00'],['3','0,000']].map(o=>'<option value="'+o[0]+'"'+(String(d.prec==null?'':d.prec)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div></div>';
   h+='<div class="sec"><div class="h">Texte</div><div class="row"><label>Avant</label><input data-k="pre" value="'+c3Esc(d.pre||'')+'" placeholder="ex. 2×"></div><div class="row"><label>Après</label><input data-k="post" value="'+c3Esc(d.post||'')+'"></div></div>';
@@ -2443,7 +2482,10 @@ function c3CardChange(e){
   if(k==='dl'){c3Edit(d,'référence',()=>{d.l=t.value;});return;}
   if(k==='rpar'||k==='rproc'||k==='rtxt'||k==='rval'){c3Edit(d,'rugosité',()=>{d.r=d.r||{};const f={rpar:'par',rproc:'proc',rtxt:'txt',rval:'val'}[k];d.r[f]=k==='rval'?String(c3Parse(t.value)||''):t.value;c3.rgLast=Object.assign({},d.r);});return;}
   if(k==='val'){const r=c3SetText(d,t.value);c3SayFx(d,r);if(r!==true)t.value=c3FxInput(d);c3.cardK='';c3Wake();return;}
-  if(k==='tolm'){c3Edit(d,'tolérance',()=>{const m=t.value;d.tol=m?{m,s:0.1,hi:0.1,lo:-0.1,cls:m==='cls'?(d.k==='dia'?'H7':'h7'):''}:null;});return;}
+  if(k==='tolm'){c3Edit(d,'tolérance',()=>{const m=t.value,RF=c3ReamOf(d);delete d.tolOff;
+    if(m==='auto'){d.tol=null;return;}
+    if(!m&&RF)d.tolOff=true; // trou alésé : « — » retire aussi la classe de la fonction
+    d.tol=m?{m,s:0.1,hi:0.1,lo:-0.1,cls:m==='cls'?(RF?String(RF.reamTol||'H7'):d.k==='dia'?'H7':'h7'):''}:null;});return;}
   if(k==='tols'){c3Edit(d,'±',()=>{d.tol.s=Math.abs(+t.value)||0;});return;}
   if(k==='tolhi'){c3Edit(d,'+',()=>{d.tol.hi=+t.value||0;});return;}
   if(k==='tollo'){c3Edit(d,'−',()=>{d.tol.lo=+t.value||0;});return;}

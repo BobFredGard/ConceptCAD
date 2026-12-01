@@ -108,6 +108,8 @@ La cote Ø d'un trou de Perçage dit **tout le trou**, une ligne par Ø, comme l
 
 « 2× » vient du nombre de centres de perçage de l'esquisse. Seule la ligne pilotée porte la tolérance. Taraudage, fraisure (⌵ × 90°), alésage et avant-trou ont aussi leur ligne.
 
+**Trou alésé** : la tolérance va toujours sur la ligne de l'alésage, même si la cote est posée sur le petit Ø qui suit. Sans tolérance tapée, la classe de la fonction Perçage (H7 par défaut) s'écrit d'office et la suit (« 2× Ø4 H7 (+0,012 / 0) ↧6,5 » puis « Ø3,5 ↧10 »), comme la cotation de perçage de la mise en plan. Dans la fenêtre de la cote, Tolérance « Auto » = celle du Perçage ; « — » la retire (sur le plan aussi) ; ±, double ou une autre classe la remplacent.
+
 **Toutes les valeurs du trou se pilotent** : double-clic sur un nombre de la cote (Ø de perçage, Ø du lamage, profondeur du lamage, profondeur, angle de fraisure…), on tape un nombre, un paramètre ou une formule (`E/2`, `Dl = E`), `Entrée`. La carte de la cote liste aussi toutes ces valeurs (« Le trou »). Chacune change la fonction Perçage, et la pièce passe à la nouvelle valeur.
 
 La cote est **déportée** comme une planéité : flèche sur le bord du trou, trait en biais vers le haut de l'écran, petit palier, texte. Glisser le texte le place où l'on veut ; la flèche suit, sur le bord du trou du côté du texte.

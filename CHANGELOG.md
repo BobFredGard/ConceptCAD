@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**841 versions**, de `2026-09-28b` à `V1.3.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**842 versions**, de `2026-09-28b` à `V1.3.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9647,5 +9647,15 @@ CACHE_VER et FORMES_VER inchangés.
 **Correctif** (`92-cotes-3d`, `90-50-document-sauvegarde`) : `c3.hidden` lit et écrit `doc.c3Hid` (clé absente quand les cotes sont montrées : fichiers inchangés) ; `serialiseObj` / `docFromSerial` l'enregistrent et le relisent ; changer l'œil passe par `c3Dirty` (●, annulation, sans périmer la pièce calculée) ; `c3VisSync` remet le bouton à l'état de la pièce affichée (ouverture, Nouveau, changement de composant, annulation). Manuel Cotes 3D.
 
 **Test** : `test_cotes_3d` (+7 : pièce neuve montrée, œil rangé dans la pièce et document modifié, même état sans modification, autre pièce avec son propre état, retour à la 1re, clé retirée en remontrant, enregistrement et relecture) ; vérifié dans Chromium sur Axe (12 cotes posées, cachées, enregistrées, Nouveau = montrées, réouverture = cachées).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.14 - Cotes 3D : trou alésé, H7 d'office sur le Ø de l'alésage
+
+**Demande** (Fred, 01/12 : « Cotation 3D : pourquoi le H7 n'est pas mis automatiquement ? Et pourquoi c'est le 3.5 qui le reçoit manuellement ? » ; « Dans le cas d'un trou alésé ! ») : sur « Alésé Ø4 H7 + Ø3,5 ×2 », la cote posée sur le Ø3,5 n'écrivait pas la classe de la fonction (la reprise d'office n'existait que sur le plan, V0.24.0), et une classe tapée à la main se plaçait sur la ligne mesurée, le Ø3,5.
+
+**Correctif** (`92-cotes-3d`, `98-mep-77-cotes-3d`) : `c3HoleOf` donne la ligne qui porte la tolérance (`tk` : toujours `reamD` sur un alésé) et la tolérance (`tt`) ; `c3ReamAuto` = classe de la fonction (`reamTol`, H7 par défaut) quand aucune n'est posée, suivie en direct ; `c3TolOwn` : la valeur mesurée n'a la tolérance que si elle est l'alésage (`c3TolRange`, `c3Mid` : Ø3,5 usiné au nominal) ; ligne de l'alésage « Ø4 H7 (+0,012 / 0) ↧6,5 », Ø4 toujours cliquable ; fenêtre : Tolérance « Auto (Perçage : H7) », « — » la retire (`d.tolOff`, repris sur le plan en `tolManual`). Au passage : la ligne mesurée d'un trou perdait la parenthèse fermante de ses écarts dans le texte d'une ligne (info-bulles, tests). Manuel Cotes 3D.
+
+**Test** : `test_cotes_3d` (+8 : H7 d'office sur le Ø4 coté sur le Ø3,5, Ø3,5 sans tolérance ni milieu FAO, étiquette cliquable avec écarts, classe changée dans le Perçage suivie, ± tapé sur le Ø4, « — », coté sur le Ø4 avec milieu de H8, trou lamé inchangé) ; vérifié dans Chromium sur une copie de `merlin_proj_fix_perdus` (« 4× Ø5 H7 (+0,012 / 0) ↧1,5 | Ø3,5 déb. », Ø14 H7 débouchant).
 
 CACHE_VER et FORMES_VER inchangés.
