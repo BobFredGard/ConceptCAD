@@ -130,6 +130,7 @@ Un clic sur la face d'un congé, puis **Coter le rayon** : la cote « R5 » est 
 - **Clic droit sur une fonction** dans l'arbre ou la timeline : **👁 Cacher / Montrer ses cotes 3D (n)**.
 - Le bouton **œil**, à droite du bouton « cote » (touche `Maj+D`) : s'il y a des cotes cachées, il remontre tout ; sinon il cache tout.
 - Les cotes cachées restent dans la pièce (et dans le fichier). Une cote cachée choisie se redessine le temps de la modifier.
+- L'état de l'œil est gardé **par pièce** et enregistré avec elle : une pièce rouverte montre ou cache ses cotes comme on l'avait laissée ; chaque composant d'un assemblage garde le sien ; une pièce neuve les montre. Le changer compte comme une modification (●, `Ctrl+Z`).
 
 ## Placer une cote
 

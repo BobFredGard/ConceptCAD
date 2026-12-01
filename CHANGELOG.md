@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**840 versions**, de `2026-09-28b` à `V1.3.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**841 versions**, de `2026-09-28b` à `V1.3.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9637,5 +9637,15 @@ FORMES_VER changé (le rejeu d’un congé change : pièces gardées recalculée
 **Correctif** (`20-62-conge-trois-faces`, `80-62-conge-3-faces`) : `t3fPaires` donne toutes les paires de côtés opposés, la plus logique d'abord (arêtes vives d'abord — `t3fCotesVifs` : juste au-delà du côté, sous la face, hors matière = vive, dedans = coin rentrant —, puis côtés qui se font face, longs par rapport à leur écart : une nervure) ; `occCongeTroisFaces(shape, face, alt)` rend `alt`/`nAlt` ; `ref.alt` gardé par face (fichier, empreinte du rejeu seulement quand il est posé : pièces existantes inchangées) ; fenêtre Congé : bouton « ⇄ Autre solution » (dernière face) et ⇄ sur chaque ligne (`x3Autre` : paire suivante, paires impossibles sautées, retour à la 1re), « sol. 1/2 ★ » dans la liste ; au clic, si la solution logique échoue, la suivante qui marche est prise ; manuel Fonctions 3D.
 
 **Test** : `test_conge_trois_faces_autre` (13 : plot 10 × 12, solution 1 R5 entre les côtés longs, solution 2 R6, bout de plaque sur semelle arrondi en plan R10 et non sur la semelle, numéro hors limites, ⇄ dans la fenêtre en édition avec aperçu, retour à la 1re, enregistrement et rejeu R6, empreinte, fichier, réouverture).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.13 - Cotes 3D : l'œil (tout cacher / montrer) gardé par pièce
+
+**Demande** (Fred, 01/12 : « Cotation 3D : il faut sauvegarder l'état de visualisation des cotes par modèle ! ») : les cotes cachées une par une étaient déjà enregistrées, mais « tout caché » (bouton œil, `Maj+D`) restait un état de la fenêtre : perdu à la réouverture, et commun à toutes les pièces et à tous les composants.
+
+**Correctif** (`92-cotes-3d`, `90-50-document-sauvegarde`) : `c3.hidden` lit et écrit `doc.c3Hid` (clé absente quand les cotes sont montrées : fichiers inchangés) ; `serialiseObj` / `docFromSerial` l'enregistrent et le relisent ; changer l'œil passe par `c3Dirty` (●, annulation, sans périmer la pièce calculée) ; `c3VisSync` remet le bouton à l'état de la pièce affichée (ouverture, Nouveau, changement de composant, annulation). Manuel Cotes 3D.
+
+**Test** : `test_cotes_3d` (+7 : pièce neuve montrée, œil rangé dans la pièce et document modifié, même état sans modification, autre pièce avec son propre état, retour à la 1re, clé retirée en remontrant, enregistrement et relecture) ; vérifié dans Chromium sur Axe (12 cotes posées, cachées, enregistrées, Nouveau = montrées, réouverture = cachées).
 
 CACHE_VER et FORMES_VER inchangés.

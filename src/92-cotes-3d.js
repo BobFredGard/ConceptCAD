@@ -44,6 +44,12 @@ function c3IsNote(d){return !!(d&&C3_NOTE.has(d.k));}
 const C3_CLS=['H7','H8','H9','H11','G7','F7','JS7','K7','N7','P7','h6','h7','h9','g6','f7','js6','k6','m6','n6','p6','H7/g6','H7/h6','H7/k6','H7/p6','H8/f7'];
 let c3Tool=null; // outil en cours : {a:null|{ref,cy}} — lu par le clic de la vue (90-10)
 const c3={sel:null,layer:null,svg:null,els:new Map(),band:null,card:null,edit:null,drag:null,msg:'',msgBad:false,msgT:0,btn:null,cardK:'',seq:0};
+// « tout caché » (bouton œil, Maj+D) : rangé DANS la pièce (doc.c3Hid), enregistré avec elle
+// (Fred, 01/12 : « il faut sauvegarder l'état de visualisation des cotes par modèle ») — chaque pièce,
+// chaque composant d'un assemblage garde le sien ; une pièce neuve les montre
+Object.defineProperty(c3,'hidden',{enumerable:true,
+  get(){return typeof doc!=='undefined'&&!!doc&&doc.c3Hid===true;},
+  set(v){if(typeof doc==='undefined'||!doc)return;if(v)doc.c3Hid=true;else delete doc.c3Hid;}});
 const C3G=new WeakMap(); // cote → dernière lecture {v, k, p1, p2, n, c, a, r, X} (jamais enregistrée)
 function c3List(){if(typeof doc==='undefined'||!doc)return[];if(!Array.isArray(doc.cotes3d))doc.cotes3d=[];return doc.cotes3d;}
 function c3Ws(){try{return (document.body&&document.body.dataset.ws)||'cao';}catch(e){return 'cao';}}
@@ -2046,6 +2052,7 @@ function c3Callout(el,s0,so){
   return {s1,s2,lx:s2[0]+dir*4,ly:s2[1]};
 }
 function c3Render(RS){
+  c3VisSync();
   if(c3.autoQ&&c3.autoQ.size&&!c3AutoT&&!c3AutoBusy())c3AutoSoon(); // fenêtre de la fonction fermée : ses cotes
   const S=typeof scene!=='undefined'?scene:null;
   const L=c3.layer&&c3.layer.isConnected?c3.layer:null;
@@ -2495,11 +2502,19 @@ function c3Eye(){
 }
 function c3Hide(h){
   // « tout caché » (c3.hidden) ; une cote cachée seule (clic droit) garde d.hid
+  const h0=c3.hidden;
   c3.hidden=h==null?!c3.hidden:!!h;
   if(c3.hidden){c3.sel=null;c3.choice=null;}
-  const b=c3.btnVis;if(b){b.classList.toggle('on',!c3.hidden&&c3List().length>0);b.setAttribute('aria-pressed',c3.hidden?'false':'true');
-    b.title=(c3.hidden?'Montrer':'Cacher')+' les cotes 3D (Maj+D)';b.innerHTML=c3EyeSvg(c3.hidden);}
+  if(c3.hidden!==h0)try{c3Dirty();}catch(e){} // état de la pièce : ●, annulation, enregistrement
+  c3VisSync();
   c3Wake();
+}
+function c3VisSync(){
+  // bouton œil = état de la pièce affichée (ouverture, Nouveau, changement de composant, annulation)
+  const b=c3.btnVis;if(!b)return;const hd=c3.hidden,on=!hd&&c3List().length>0,k=(hd?'1':'0')+(on?'1':'0');
+  if(b.dataset.c3k===k)return;b.dataset.c3k=k;
+  b.classList.toggle('on',on);b.setAttribute('aria-pressed',hd?'false':'true');
+  b.title=(hd?'Montrer':'Cacher')+' les cotes 3D (Maj+D)';b.innerHTML=c3EyeSvg(hd);
 }
 function c3FeatOf(d){
   // fonction à laquelle appartient la cote : celle qu'elle pilote, sinon celle de sa 1re face

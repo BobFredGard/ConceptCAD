@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.12';
+const APP_VER='V1.3.13';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -91789,7 +91789,7 @@ function serialise(pretty){
 function serialiseObj(d,ui){
   // Objet d'une pièce. ui : état d'interface (repère, vue, sélection) — pièce active seulement
   // (undefined → clé absente du JSON : l'ordre et le contenu restent ceux d'avant).
-  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
+  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,c3Hid:d.c3Hid===true?true:undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
 }
 function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : ce qu'elles ont gardé
   try{return d===doc?vEnvCollect():(d._env||undefined);}catch(e){return d._env||undefined;}
@@ -91797,7 +91797,7 @@ function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : 
 function docFromSerial(o){
   // Document de pièce à partir de son objet sérialisé (ouverture, pièces d'un assemblage)
   const d={name:o.name||'Sans titre',tint:o.tint||0,entNames:o.entNames||null,sketches:o.sketches||[],features:o.features||[],cgeo:Array.isArray(o.cgeo)?o.cgeo.filter(cgValid):[],bodyVis:o.bodyVis||{},bodies:Array.isArray(o.bodies)?o.bodies.filter(e=>e&&typeof e.id==='string').map(e=>({id:e.id,name:String(e.name||e.id),c:Array.isArray(e.c)&&e.c.length===3?e.c.slice():null,color:isFinite(+e.color)?+e.color:undefined,mat:(typeof matDef==='function'&&matDef(e.mat))?e.mat:undefined,op:(e.op>0&&e.op<1)?+e.op:undefined,gl:(e.gl>0&&e.gl<1)?+e.gl:undefined,open:e.open!==false})):[],
-    bodySeq:o.bodySeq>0?Math.floor(o.bodySeq):1,activeBody:(typeof o.activeBody==='string')?o.activeBody:null,fold:(o.fold&&typeof o.fold==='object')?{sk:!!o.fold.sk,origin:!!o.fold.origin}:{},fao:o.fao||null,mep:o.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(o.rendu):null),_env:vEnvNorm(o.env),params:Array.isArray(o.params)?o.params.filter(p=>p&&typeof p.name==='string'):[],derive:Array.isArray(o.derive)?o.derive.filter(L=>L&&typeof L.id==='string'):undefined,configs:(typeof cfgNorm==='function'?cfgNorm(o.configs):null),cotes3d:Array.isArray(o.cotes3d)?o.cotes3d.filter(c=>c&&typeof c.id==='string'&&c.a):undefined,
+    bodySeq:o.bodySeq>0?Math.floor(o.bodySeq):1,activeBody:(typeof o.activeBody==='string')?o.activeBody:null,fold:(o.fold&&typeof o.fold==='object')?{sk:!!o.fold.sk,origin:!!o.fold.origin}:{},fao:o.fao||null,mep:o.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(o.rendu):null),_env:vEnvNorm(o.env),params:Array.isArray(o.params)?o.params.filter(p=>p&&typeof p.name==='string'):[],derive:Array.isArray(o.derive)?o.derive.filter(L=>L&&typeof L.id==='string'):undefined,configs:(typeof cfgNorm==='function'?cfgNorm(o.configs):null),cotes3d:Array.isArray(o.cotes3d)?o.cotes3d.filter(c=>c&&typeof c.id==='string'&&c.a):undefined,c3Hid:o.c3Hid===true?true:undefined,
     std:(o.std&&typeof o.std==='object'&&typeof o.std.key==='string')?Object.assign({key:o.std.key,norm:String(o.std.norm||''),desig:String(o.std.desig||'')},
       typeof o.std.cat==='string'&&o.std.st&&typeof o.std.st==='object'?{cat:o.std.cat,st:Object.fromEntries(Object.entries(o.std.st).filter(e=>typeof e[1]==='string'))}:{},magNorm(o.std.mag)?{mag:magNorm(o.std.mag)}:{}):undefined,
     mat:(o.mat&&typeof o.mat==='object'&&typeof o.mat.name==='string'&&o.mat.rho>0&&isFinite(+o.mat.rho))?{name:o.mat.name,rho:+o.mat.rho}:undefined,
@@ -93865,6 +93865,12 @@ function c3IsNote(d){return !!(d&&C3_NOTE.has(d.k));}
 const C3_CLS=['H7','H8','H9','H11','G7','F7','JS7','K7','N7','P7','h6','h7','h9','g6','f7','js6','k6','m6','n6','p6','H7/g6','H7/h6','H7/k6','H7/p6','H8/f7'];
 let c3Tool=null; // outil en cours : {a:null|{ref,cy}} — lu par le clic de la vue (90-10)
 const c3={sel:null,layer:null,svg:null,els:new Map(),band:null,card:null,edit:null,drag:null,msg:'',msgBad:false,msgT:0,btn:null,cardK:'',seq:0};
+// « tout caché » (bouton œil, Maj+D) : rangé DANS la pièce (doc.c3Hid), enregistré avec elle
+// (Fred, 01/12 : « il faut sauvegarder l'état de visualisation des cotes par modèle ») — chaque pièce,
+// chaque composant d'un assemblage garde le sien ; une pièce neuve les montre
+Object.defineProperty(c3,'hidden',{enumerable:true,
+  get(){return typeof doc!=='undefined'&&!!doc&&doc.c3Hid===true;},
+  set(v){if(typeof doc==='undefined'||!doc)return;if(v)doc.c3Hid=true;else delete doc.c3Hid;}});
 const C3G=new WeakMap(); // cote → dernière lecture {v, k, p1, p2, n, c, a, r, X} (jamais enregistrée)
 function c3List(){if(typeof doc==='undefined'||!doc)return[];if(!Array.isArray(doc.cotes3d))doc.cotes3d=[];return doc.cotes3d;}
 function c3Ws(){try{return (document.body&&document.body.dataset.ws)||'cao';}catch(e){return 'cao';}}
@@ -95867,6 +95873,7 @@ function c3Callout(el,s0,so){
   return {s1,s2,lx:s2[0]+dir*4,ly:s2[1]};
 }
 function c3Render(RS){
+  c3VisSync();
   if(c3.autoQ&&c3.autoQ.size&&!c3AutoT&&!c3AutoBusy())c3AutoSoon(); // fenêtre de la fonction fermée : ses cotes
   const S=typeof scene!=='undefined'?scene:null;
   const L=c3.layer&&c3.layer.isConnected?c3.layer:null;
@@ -96316,11 +96323,19 @@ function c3Eye(){
 }
 function c3Hide(h){
   // « tout caché » (c3.hidden) ; une cote cachée seule (clic droit) garde d.hid
+  const h0=c3.hidden;
   c3.hidden=h==null?!c3.hidden:!!h;
   if(c3.hidden){c3.sel=null;c3.choice=null;}
-  const b=c3.btnVis;if(b){b.classList.toggle('on',!c3.hidden&&c3List().length>0);b.setAttribute('aria-pressed',c3.hidden?'false':'true');
-    b.title=(c3.hidden?'Montrer':'Cacher')+' les cotes 3D (Maj+D)';b.innerHTML=c3EyeSvg(c3.hidden);}
+  if(c3.hidden!==h0)try{c3Dirty();}catch(e){} // état de la pièce : ●, annulation, enregistrement
+  c3VisSync();
   c3Wake();
+}
+function c3VisSync(){
+  // bouton œil = état de la pièce affichée (ouverture, Nouveau, changement de composant, annulation)
+  const b=c3.btnVis;if(!b)return;const hd=c3.hidden,on=!hd&&c3List().length>0,k=(hd?'1':'0')+(on?'1':'0');
+  if(b.dataset.c3k===k)return;b.dataset.c3k=k;
+  b.classList.toggle('on',on);b.setAttribute('aria-pressed',hd?'false':'true');
+  b.title=(hd?'Montrer':'Cacher')+' les cotes 3D (Maj+D)';b.innerHTML=c3EyeSvg(hd);
 }
 function c3FeatOf(d){
   // fonction à laquelle appartient la cote : celle qu'elle pilote, sinon celle de sa 1re face
