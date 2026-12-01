@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**842 versions**, de `2026-09-28b` à `V1.3.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**843 versions**, de `2026-09-28b` à `V1.3.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9657,5 +9657,13 @@ CACHE_VER et FORMES_VER inchangés.
 **Correctif** (`92-cotes-3d`, `98-mep-77-cotes-3d`) : `c3HoleOf` donne la ligne qui porte la tolérance (`tk` : toujours `reamD` sur un alésé) et la tolérance (`tt`) ; `c3ReamAuto` = classe de la fonction (`reamTol`, H7 par défaut) quand aucune n'est posée, suivie en direct ; `c3TolOwn` : la valeur mesurée n'a la tolérance que si elle est l'alésage (`c3TolRange`, `c3Mid` : Ø3,5 usiné au nominal) ; ligne de l'alésage « Ø4 H7 (+0,012 / 0) ↧6,5 », Ø4 toujours cliquable ; fenêtre : Tolérance « Auto (Perçage : H7) », « — » la retire (`d.tolOff`, repris sur le plan en `tolManual`). Au passage : la ligne mesurée d'un trou perdait la parenthèse fermante de ses écarts dans le texte d'une ligne (info-bulles, tests). Manuel Cotes 3D.
 
 **Test** : `test_cotes_3d` (+8 : H7 d'office sur le Ø4 coté sur le Ø3,5, Ø3,5 sans tolérance ni milieu FAO, étiquette cliquable avec écarts, classe changée dans le Perçage suivie, ± tapé sur le Ø4, « — », coté sur le Ø4 avec milieu de H8, trou lamé inchangé) ; vérifié dans Chromium sur une copie de `merlin_proj_fix_perdus` (« 4× Ø5 H7 (+0,012 / 0) ↧1,5 | Ø3,5 déb. », Ø14 H7 débouchant).
+
+## V1.3.15 - Congé 3 faces sur le fond d'une rainure
+
+**Cause** (Fred, 01/12, MERLIN-39-001 : « Impossible de faire un congé 3 faces ! », fond d'une rainure 7 × 12) : le congé 3 faces ne savait qu'ôter les coins d'une nervure (arêtes vives). Sur le fond d'une rainure, les deux parois sont des coins rentrants : la boule était cherchée dans la matière (« centre du congé hors de la matière »), et le classement de V1.3.12 mettait d'abord une paire mélangée (une arête vive, un coin rentrant), qui finissait en erreur du noyau (arc par trois points alignés).
+
+**Correctif** (`20-62-conge-trois-faces`) : paire de même nature d'abord (deux arêtes vives, sinon deux coins rentrants ; mélangée en dernier) ; deux coins rentrants → boule dans le vide, section = le coin à remplir (de l'arc jusqu'un peu derrière les coins), ajoutée à la pièce (fusion, puis fusion tolérante) ; retenue si le volume augmente et que les coins sont pleins ; pas de prolongement aux bouts ; arc impossible → solution refusée proprement ; manuel Fonctions 3D.
+
+**Test** : `test_conge_trois_faces_autre` (15, +2 : fond de rainure arrondi R3,5, coins remplis exactement, fond et milieu vides) ; vérifié dans Chromium sur une copie de MERLIN-39-001 (fond de la rainure : R 3,5, +63,093 mm³ = calcul à la main).
 
 CACHE_VER et FORMES_VER inchangés.

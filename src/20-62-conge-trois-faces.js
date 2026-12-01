@@ -79,8 +79,11 @@ function t3fPaires(cotes){
     const face=-t3fDot(dir(A),dir(B));                 // 1 = côtés qui se font face
     const w=t3fLen(t3fSub(mil(A),mil(B)))||1e-9;      // écart entre les deux côtés
     const el=Math.min(A.len,B.len)/w;                 // allongement : nervure longue et mince
-    const vifs=(A.vif!==false)+(B.vif!==false);
-    L.push({i,j,sc:vifs*1e7+(face>0.9?1e6:0)+face*10+el});
+    // V1.3.13 : deux côtés de même nature — deux arêtes vives (nervure : coins ôtés) ou deux coins rentrants
+    // (rainure : coins remplis, MERLIN-39-001) ; un côté vif et un rentrant n'est jamais logique
+    const va=A.vif!==false,vb=B.vif!==false;
+    const nat=va&&vb?3:(!va&&!vb?2:0);
+    L.push({i,j,sc:nat*1e7+(face>0.9?1e6:0)+face*10+el});
   }
   L.sort((a,b)=>(b.sc-a.sc)||(a.i-b.i)||(a.j-b.j));
   return L.map(p=>[cotes[p.i],cotes[p.j]]);
@@ -171,11 +174,17 @@ function t3fBoule(O,e1,e2,a0,b0,F1,F2,Fm,w){
   return{C:cur.C,r:cur.dm.d,T1:cur.d1.p,T2:cur.d2.p,Tm:cur.dm.p};
 }
 // Section de l'outil : arc T1→Tm→T2, puis polygone qui passe au-delà des deux coins.
-function t3fSectionPts(s,pn){
+// creux (rainure) : la section est le coin à remplir, de l'arc jusqu'un peu derrière les deux coins (ov).
+function t3fSectionPts(s,pn,creux){
   const {C,r,T1,T2,Tm}=s;
   const um=t3fNrm(t3fSub(Tm,C));
   const dirFlanc=T=>{const n=t3fNrm(t3fSub(T,C));let t=t3fNrm(t3fCross(pn,n));if(t3fDot(t,t3fSub(Tm,T))<0)t=t.map(x=>-x);return{n,t};};
   const f1=dirFlanc(T1),f2=dirFlanc(T2);
+  if(creux){
+    const ov=Math.max(0.005,Math.min(0.2,0.1*r));
+    const lc=n=>{const phi=Math.acos(Math.max(-1,Math.min(1,t3fDot(n,um))));return Math.min(50*r,r*Math.tan(Math.min(phi,3)/2))+ov;};
+    return{T1,Tm,T2,X1:t3fAdd(T1,f1.t,lc(f1.n)),X2:t3fAdd(T2,f2.t,lc(f2.n)),Xm:t3fAdd(Tm,um,ov)};
+  }
   const lg=n=>{const phi=Math.acos(Math.max(-1,Math.min(1,t3fDot(n,um))));const ct=Math.tan(Math.max(phi,0.05)/2);return Math.min(50*r,r*1.5/ct+r);};
   const L1=lg(f1.n),L2=lg(f2.n),Lm=Math.max(L1,L2);
   return{T1,Tm,T2,X1:t3fAdd(T1,f1.t,L1),X2:t3fAdd(T2,f2.t,L2),Xm:t3fAdd(Tm,um,Lm)};
@@ -184,6 +193,7 @@ function t3fFil(q,bin){
   const P=p=>occBinPush(bin,new occt.gp_Pnt_3(p[0],p[1],p[2]));
   const mk=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
   const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(P(q.T1),P(q.Tm),P(q.T2)));
+  if(!arc.IsDone())return null; // trois points alignés : pas d'arc
   const ea=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
   mk.Add_1(occBinPush(bin,ea.Edge()));
   const seg=(a,b)=>{const m=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(P(a),P(b)));mk.Add_1(occBinPush(bin,m.Edge()));};
@@ -198,6 +208,17 @@ function t3fCut(a,b,fz){
     c.SetArguments(la);c.SetTools(lt);c.SetFuzzyValue(fz);c.Build();
     const s=c.IsDone()?c.Shape():null;
     if(!s||s.IsNull())throw new Error('découpe impossible');
+    nomsTransmet([a,b],c,s);
+    return s;
+  }finally{occFree(c);occFree(la);occFree(lt);}
+}
+function t3fFuse(a,b,fz){
+  const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=new occt.BRepAlgoAPI_Fuse_1();
+  try{
+    occAjoute(la,a);occAjoute(lt,b);
+    c.SetArguments(la);c.SetTools(lt);c.SetFuzzyValue(fz);c.Build();
+    const s=c.IsDone()?c.Shape():null;
+    if(!s||s.IsNull())throw new Error('ajout impossible');
     nomsTransmet([a,b],c,s);
     return s;
   }finally{occFree(c);occFree(la);occFree(lt);}
@@ -222,6 +243,7 @@ function t3fCongeCalc(shape,mid,alt,info){
     const fl=P[info.alt];
     if(!fl)return{err:'deux côtés opposés introuvables sur la face ('+cotes.length+' côté'+(cotes.length>1?'s':'')+')'};
     const [A,B]=fl;
+    const creux=A.vif===false&&B.vif===false; // V1.3.13 : rainure — la boule est dans le vide, les coins sont remplis
     const PA=A.pts,PB=B.pts.slice().reverse();
     const F1=A.faces,F2=B.faces,Fm=[mid];
     const cl=occClassifier(shape),IN=occt.TopAbs_State.TopAbs_IN;
@@ -245,6 +267,7 @@ function t3fCongeCalc(shape,mid,alt,info){
       const sm=station(0.5);if(!sm)return{err:'flancs introuvables au milieu de la face'};
       let ref=sm.e2;
       if(!dedans(t3fAdd(sm.O,ref,sm.w*0.3))&&dedans(t3fAdd(sm.O,ref,-sm.w*0.3)))ref=ref.map(x=>-x);
+      if(creux)ref=ref.map(x=>-x);
       const secs=[];let prev=null;
       for(let i=0;i<N;i++){
         const u=i/(N-1);
@@ -255,7 +278,8 @@ function t3fCongeCalc(shape,mid,alt,info){
         const sol=t3fBoule(O,e1,e2,0,b0,F1,F2,Fm,w);
         if(!sol)return{err:'pas de boule tangente aux trois faces à '+Math.round(u*100)+' % de la longueur'};
         const vers=t.map(x=>x*(t3fDot(t3fSub(sm.O,O),t)>=0?1:-1));
-        if(!dedans(t3fAdd(sol.C,vers,Math.min(0.05,A.len*0.01))))return{err:'centre du congé hors de la matière'};
+        const cIn=dedans(t3fAdd(sol.C,vers,Math.min(0.05,A.len*0.01)));
+        if(creux?cIn:!cIn)return{err:creux?'centre du congé dans la matière':'centre du congé hors de la matière'};
         const b=t3fDot(t3fSub(sol.C,O),e2);
         prev={e2,b,w};
         secs.push({sol,t});
@@ -273,9 +297,9 @@ function t3fCongeCalc(shape,mid,alt,info){
         const probe=t3fAdd(t3fAdd(Tm,um,-0.3*r),sc.ts,sg*(0.5*r+0.05));
         return dedans(probe)?0:(r+0.5);
       };
-      const q0=secs.map(sc=>t3fSectionPts(sc.sol,sc.t));
+      const q0=secs.map(sc=>t3fSectionPts(sc.sol,sc.t,creux));
       const s0=secs[0],s1=secs[secs.length-1];
-      const d0=bout(s0,-1),d1=bout(s1,1);
+      const d0=creux?0:bout(s0,-1),d1=creux?0:bout(s1,1);
       const dec=(qq,v)=>{const o={};Object.keys(qq).forEach(k=>o[k]=t3fAdd(qq[k],v));return o;};
       const qExt=q0.slice();
       if(d0)qExt.unshift(dec(q0[0],s0.ts.map(x=>-x*d0)));
@@ -296,7 +320,7 @@ function t3fCongeCalc(shape,mid,alt,info){
       const sondes=coins.map(v=>t3fAdd(t3fAdd(v,t3fNrm(t3fSub(G,v)),0.05*rmin),ref,0.03*rmin));
       const fini=r=>{
         const c2=occClassifier(r);
-        try{return sondes.every(p=>{const qp=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{c2.Perform(qp,1e-7);return c2.State()!==IN;}finally{occFree(qp);}});}
+        try{return sondes.every(p=>{const qp=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{c2.Perform(qp,1e-7);return (c2.State()===IN)===creux;}finally{occFree(qp);}});}
         finally{try{c2.delete();}catch(e){}}
       };
       // découpe : l'arrondi effleure les flancs (contact tangent) ; outil arrêté aux bouts, puis prolongé aux
@@ -306,20 +330,22 @@ function t3fCongeCalc(shape,mid,alt,info){
       const variantes=(d0||d1)?[q0,qExt]:[q0];
       for(const q of variantes){
         const tool=outil(q);if(!tool)continue;
-        for(const fn of [()=>occCut(shape,tool),()=>t3fCut(shape,tool,1e-5),()=>t3fCut(shape,tool,1e-4)]){
+        const ops=creux?[()=>occFuse(shape,tool),()=>t3fFuse(shape,tool,1e-5),()=>t3fFuse(shape,tool,1e-4)]
+          :[()=>occCut(shape,tool),()=>t3fCut(shape,tool,1e-5),()=>t3fCut(shape,tool,1e-4)];
+        for(const fn of ops){
           let r=null;try{r=fn();}catch(e){why='découpe impossible';continue;}
           let ok=occCoqueValide(r);
           if(!ok){const fx=occCoqueRepare(r);if(fx&&occCoqueValide(fx)){occFree(r);r=fx;ok=true;}}
           const v=ok?occCoqueVolume(r):null;
-          if(ok&&v<v0-1e-9&&fini(r)){res=r;v1=v;break;}
-          why=ok?'coins de la face non ôtés':'résultat invalide';
+          if(ok&&(creux?v>v0+1e-9:v<v0-1e-9)&&fini(r)){res=r;v1=v;break;}
+          why=ok?(creux?'coins de la face non remplis':'coins de la face non ôtés'):'résultat invalide';
           occFree(r);
         }
         if(res)break;
       }
       if(!res)return{err:why};
       const rs=secs.map(s=>s.sol.r);
-      return{shape:res,r:[Math.min(...rs),Math.max(...rs)],n:secs.length,dv:v0-v1,sec:secs.map(s=>s.sol)};
+      return{shape:res,r:[Math.min(...rs),Math.max(...rs)],n:secs.length,dv:v0-v1,creux,sec:secs.map(s=>s.sol)};
     }finally{try{cl.delete();}catch(e){}}
   }catch(e){return{err:'erreur du noyau ('+String(e&&e.message||e).slice(0,80)+')'};}
   finally{occDispose(bin);}
