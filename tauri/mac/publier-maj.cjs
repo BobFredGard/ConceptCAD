@@ -17,7 +17,8 @@ const gh=(...a)=>execFileSync('gh',a,{cwd:RACINE,encoding:'utf8'}).trim();
 if(!fs.existsSync(CLE))throw new Error('clé secrète absente : '+CLE);
 
 const sha=execFileSync('git',['rev-parse','HEAD'],{cwd:RACINE,encoding:'utf8'}).trim();
-const passage=gh('run','list','--workflow','application-mac.yml','--commit',sha,'--status','success','--json','databaseId','--jq','.[0].databaseId // ""');
+// sans --status success : GitHub n'y range pas un passage relancé qui a réussi (1re tentative en échec)
+const passage=gh('run','list','--workflow','application-mac.yml','--commit',sha,'--json','databaseId,conclusion','--jq','[.[]|select(.conclusion=="success")][0].databaseId // ""');
 if(!passage)throw new Error('aucun passage GitHub réussi pour '+sha);
 
 fs.mkdirSync(SORTIE,{recursive:true});
