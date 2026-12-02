@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.24';
+const APP_VER='V1.3.25';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -83432,7 +83432,7 @@ function* faoGenPocketIslIt(mesh,o){
   o=o||{};
   const moves=[];
   const t0=Date.now();
-  const diag={pi:1,walls:0,levels:0,zs:[],strips:0,lines:0,contours:0,rest:0,ramps:0,airIn:0,lifts:0,
+  const diag={pi:1,walls:0,late:0,levels:0,zs:[],strips:0,lines:0,contours:0,rest:0,ramps:0,airIn:0,lifts:0,
     unreach:0,unreachN:0,holes:0,exact:0,stay:0,hops:0,side:0,helix:0,turns:0,skip:0,noZone:0,noRoom:0,grid:0,ms:0};
   try{moves.diag=diag;}catch(e){}
   if(!mesh||!mesh.v||!mesh.v.length)return moves;
@@ -84100,6 +84100,7 @@ function* faoGenPocketIslIt(mesh,o){
     // espacés du pas latéral, du milieu du canal vers la paroi ; regroupés par îlot (zones de proche en proche),
     // chaque tour commencé au plus près de la fraise ; on passe d'un tour au suivant par un pas latéral.
     // Le dernier laisse « Laissé aux contours » ; les tours à la cote se font à la fin (4).
+    let runLater=null;
     if(C.mode==='parois'){
       let fmax=0;for(let k=0;k<N;k++)if(P[k]&&cov[k]<LV&&!plan[k]&&f[k]>fmax)fmax=f[k];
       const ts=[];for(let t=dl;t<=fmax+1e-9;t+=C.ae)ts.push(t);
@@ -84118,29 +84119,56 @@ function* faoGenPocketIslIt(mesh,o){
       const todo=Array.from(zm.values());
       todo.forEach(function(Z){Z.sort(function(a,b){return b.t-a.t;});});
       const nearest=function(Q,px,py){let bk=0,bv=1/0;for(let k=0;k<Q.length;k++){const v=Math.hypot(Q[k][0]-px,Q[k][1]-py);if(v<bv){bv=v;bk=k;}}return [bk,bv];};
+      // départ d'un tour : au plus près, sinon au point le plus proche qui touche déjà le vidé ; null si tout est vidé
+      const prep=function(F){
+        const Q=F.Q;
+        let some=false;for(let k=0;k<Q.length&&!some;k+=Math.max(1,Math.floor(Q.length/400)))if(!airAt(Q[k][0],Q[k][1]))some=true;
+        if(!some)return null;
+        let nb=nearest(Q,cur?cur.x:zcx,cur?cur.y:zcy);
+        if(cur&&nb[1]>C.ae*1.5+0.5){
+          const px=cur.x,py=cur.y,st=Math.max(1,Math.floor(Q.length/300)),ord=[];
+          for(let k=0;k<Q.length;k+=st)ord.push([Math.hypot(Q[k][0]-px,Q[k][1]-py),k]);
+          ord.sort(function(a,b){return a[0]-b[0];});
+          const touche=function(x,y){if(airAt(x,y))return true;
+            for(let d=0.5;d<=C.ae+0.01;d+=0.5)for(let a=0;a<8;a++){const t=a*Math.PI/4;if(airAt(x+d*Math.cos(t),y+d*Math.sin(t)))return true;}return false;};
+          for(let q=0;q<ord.length;q++){const k=ord[q][1];if(touche(Q[k][0],Q[k][1])){nb=[k,ord[q][0]];break;}}
+        }
+        return {S:Q.slice(nb[0]).concat(Q.slice(0,nb[0])),kind:(cur&&nb[1]<=C.ae*1.5+0.5)?'step':'line'};
+      };
+      // V1.3.25 (Fred : « lever 3/4 fois, c'est à la fin pour enlever ce qui reste, pas en plein milieu ») : un tour
+      // n'est pris que si la fraise le rejoint à plat (comme cut le ferait sans remonter) ; sinon il attend la fin
+      const reach=function(pl){
+        const s0=pl.S[0];
+        if(!cur||cur.r||Math.abs(cur.z-z)>1e-4)return false;
+        if(Math.hypot(cur.x-s0[0],cur.y-s0[1])<1e-6)return true;
+        if(pl.kind==='step'?stepOK(cur.x,cur.y,s0[0],s0[1]):linkOK(cur.x,cur.y,s0[0],s0[1]))return true;
+        if(airAt(s0[0],s0[1]))return !!travel(cur.x,cur.y,s0[0],s0[1]);
+        for(let d=0.5;d<=C.ae+0.51;d+=0.5)for(let a=0;a<16;a++){const t=a*Math.PI/8,x=s0[0]+d*Math.cos(t),y=s0[1]+d*Math.sin(t);
+          if(!airAt(x,y)||!stepOK(x,y,s0[0],s0[1]))continue;
+          if(linkOK(cur.x,cur.y,x,y)||travel(cur.x,cur.y,x,y))return true;}
+        return false;
+      };
+      const later=[];
+      const defer=function(F){later.push(F);for(let q=0;q<F.Q.length;q++){const a=F.Q[q],b=F.Q[(q+1)%F.Q.length];stamp(a[0],a[1],b[0],b[1],plan,1);}};
       while(todo.length){
-        let bi=0,bv=1/0;const px=cur?cur.x:zcx,py=cur?cur.y:zcy;
-        todo.forEach(function(Z,zi){const v=nearest(Z[0].Q,px,py)[1];if(v<bv){bv=v;bi=zi;}});
-        const Z=todo.splice(bi,1)[0];
+        const px=cur?cur.x:zcx,py=cur?cur.y:zcy;
+        const ord=todo.map(function(Z,zi){return [nearest(Z[0].Q,px,py)[1],zi];}).sort(function(a,b){return a[0]-b[0];});
+        let pick=-1;
+        for(let q=0;q<ord.length&&pick<0;q++){const Z=todo[ord[q][1]];
+          let pl=null;for(let i=0;i<Z.length&&!pl;i++)pl=prep(Z[i]);
+          if(!pl||reach(pl))pick=ord[q][1];}
+        if(pick<0){todo.forEach(function(Z){Z.forEach(defer);});todo.length=0;break;}
+        const Z=todo.splice(pick,1)[0];
         Z.forEach(function(F){
-          const Q=F.Q;
-          let some=false;for(let k=0;k<Q.length&&!some;k+=Math.max(1,Math.floor(Q.length/400)))if(!airAt(Q[k][0],Q[k][1]))some=true;
-          if(!some){diag.skip++;return;}
-          let nb=nearest(Q,cur?cur.x:zcx,cur?cur.y:zcy);
-          if(cur&&nb[1]>C.ae*1.5+0.5){
-            // départ au point du tour le plus proche qui touche déjà le vidé (on y arrive à plat, on entre de côté)
-            const px=cur.x,py=cur.y,st=Math.max(1,Math.floor(Q.length/300)),ord=[];
-            for(let k=0;k<Q.length;k+=st)ord.push([Math.hypot(Q[k][0]-px,Q[k][1]-py),k]);
-            ord.sort(function(a,b){return a[0]-b[0];});
-            const touche=function(x,y){if(airAt(x,y))return true;
-              for(let d=0.5;d<=C.ae+0.01;d+=0.5)for(let a=0;a<8;a++){const t=a*Math.PI/4;if(airAt(x+d*Math.cos(t),y+d*Math.sin(t)))return true;}return false;};
-            for(let q=0;q<ord.length;q++){const k=ord[q][1];if(touche(Q[k][0],Q[k][1])){nb=[k,ord[q][0]];break;}}
-          }
-          const S=Q.slice(nb[0]).concat(Q.slice(0,nb[0]));
-          cut(S,true,(cur&&nb[1]<=C.ae*1.5+0.5)?'step':'line');
-          diag.walls++;
+          const pl=prep(F);if(!pl){diag.skip++;return;}
+          if(!reach(pl)){defer(F);return;}
+          cut(pl.S,true,pl.kind);diag.walls++;
         });
       }
+      runLater=function(){ // à la fin : ce qui restait hors d'atteinte à plat (entrée en hélice ou rampe)
+        lvAir=LV;
+        later.forEach(function(F){const pl=prep(F);if(!pl)return;cut(pl.S,true,pl.kind);diag.walls++;diag.late++;});
+      };
     }
     // ================= 3. REPRISE DE CE QUI RESTE =================
     if(C.rest){
@@ -84191,10 +84219,11 @@ function* faoGenPocketIslIt(mesh,o){
       }
     }
     lvPrev=z;
-    ctxB=ctxs[li]={LV:LV,z:z,travel:travel,linkOK:linkOK,airAt:airAt,fAt:fAt,exactF:exactF,stamp:stamp,setLv:function(v){lvAir=v;}};
+    ctxB=ctxs[li]={LV:LV,z:z,runLater:runLater,travel:travel,linkOK:linkOK,airAt:airAt,fAt:fAt,exactF:exactF,stamp:stamp,setLv:function(v){lvAir=v;}};
     yield moves;
   }
   // ================= 4. TOURS DES ÎLOTS ET DES PAROIS, ZONE PAR ZONE =================
+  ctxs.forEach(function(X){if(X&&X.runLater)X.runLater();});
   if(finLoops.length&&ctxB){finIslands();yield moves;}
   if(cur)push({r:1,x:cur.x,y:cur.y,z:secu});
   // arcs G2 / G3 : centres connus (coins vifs de la section, arcs et cercles de la section)

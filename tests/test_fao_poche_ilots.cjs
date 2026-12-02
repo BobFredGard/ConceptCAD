@@ -137,6 +137,10 @@ const vm=require('vm');
     att(rP1<0.5&&rP2<0.5,'parois : fond et marche vidés (reste '+rP1.toFixed(2)+' / '+rP2.toFixed(2)+' mm²)');
     att(dP.lines===0&&dP.walls>0,'parois : aucune passe droite, '+dP.walls+' tour(s) le long des parois');
     att(dP.helix>=dP.levels&&dP.lifts<=4,'parois : hélices ('+dP.helix+'), au plus 4 remontées ('+dP.lifts+')');
+    // V1.3.25 (Fred : « lever 3/4 fois, c'est à la fin pour enlever ce qui reste, pas en plein milieu ») : ce que la
+    // fraise ne rejoint pas à plat est gardé pour la fin ; aucune remontée au plan de sécurité pendant le vidage
+    {const iS=[];mvP.forEach(function(m,i){if(i>0&&m.r&&m.z>=40-1e-6&&!mvP[i-1].r)iS.push(i);});
+     att(dP.lifts===0||iS.slice(0,-1).every(function(i){return i>mvP.length*0.5;}),'parois : remontées seulement à la fin ('+iS.join(', ')+' sur '+mvP.length+')')}
     // ---- 6. branchement
     const job=faoDefaultJob();job.tools=[{id:'T1',num:1,name:'Fraise D10',kind:'flat',d:10},{id:'T5',num:5,name:'Foret 8',kind:'drill',d:8},{id:'T7',num:7,name:'Fraise D8',kind:'flat',d:8}];
     job.stock={x0:0,y0:0,z0:0,x1:120,y1:80,z1:30};
