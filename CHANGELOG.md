@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**844 versions**, de `2026-09-28b` à `V1.3.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**845 versions**, de `2026-09-28b` à `V1.3.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9677,3 +9677,13 @@ CACHE_VER et FORMES_VER inchangés.
 **Test** : `test_fao_copier_coller` (+7 : texte marqué prêt, texte ordinaire et texte abîmé refusés, autre application sans copie locale → posage collé avec ses 6 opérations, opération collée sans sélection dans le posage actif) ; vérifié dans Chrome avec deux fenêtres sans mémoire commune et de vrais `Ctrl+C` / `Ctrl+V` : posage collé (3 opérations) par `Ctrl+V` sans sélection, 2 opérations collées par le bouton Coller.
 
 CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.17 - FAO : perçage borgne à la vraie profondeur (angle du foret = angle de la pointe dessinée)
+
+**Cause** (Fred, 02/12 : « pour un perçage non débouchant, je voudrais pouvoir aller à la vraie profondeur des perçages. Mes perçages ne sont pas calculés à la pointe, mais au dernier cercle avant la pointe et il faut prendre en compte l'angle du foret aussi ») : la profondeur « Plein Ø au fond du trou » part bien du dernier cercle plein Ø et ajoute la longueur de pointe du foret, mais le foret pris ou créé par la gamme ne regardait que le Ø : toujours 118°. Les trous taraudés de sa pièce « Perçages » (M5, M8) sont dessinés avec une pointe à 140° : la pointe du foret 118° descendait 0,8 mm sous la pointe dessinée (M8 : Z 7,972 au lieu de 8,772). Rien dans la fiche ne montrait la profondeur obtenue.
+
+**Correctif** (`89-fao-percage`) : `faoHoleTipAngOf` lit l'angle de pointe des trous borgnes de l'opération ; `faoDrillAutoTool` ne reprend qu'un foret du même Ø **et** du même angle, sinon en crée un à cet angle (« Foret D6.75 140° ») — trou à 118° ou à fond plat : comme avant. `faoDrillDepthNote` écrit sous la ligne Profondeur de la fiche : « pointe à Z … = plein Ø à Z … − pointe … mm (foret …°) », en Z du repère de l'opération, avec une alerte quand l'angle du foret n'est pas celui de la pointe dessinée (de combien la pointe descend plus bas ou s'arrête plus haut). Manuel FAO.
+
+**Test** : `test_fao_percage_pointe` (11, inscrit dans la suite rapide) : M8 borgne plein Ø à 20 mm pointe 140° et Ø6 pointe 118° faits par la fonction Perçage, gamme automatique → foret 140° créé, pointe du foret = pointe dessinée à 0,001 mm près ; foret 118° du même Ø en bibliothèque écarté, foret 140° réutilisé ; textes de la fiche et alerte.
+
+CACHE_VER et FORMES_VER inchangés (parcours des opérations existantes identiques : seul le choix d'outil d'une nouvelle sélection change).

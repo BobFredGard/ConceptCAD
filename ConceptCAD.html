@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.16';
+const APP_VER='V1.3.17';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -82014,6 +82014,28 @@ function faoGenDrillPlan(plan,secuAbs,op){
   });
   return moves;
 }
+function faoHoleTipAngOf(op,d){
+  // Angle de pointe dessiné des trous BORGNES de Ø d de l'opération (0 = fond plat ou aucun).
+  const h=(op&&op.holes||[]).find(function(q){return !q.through&&+q.tipAng>0&&Math.abs(+q.d-d)<0.02;});
+  return h?Math.round(+h.tipAng):0;
+}
+function faoDrillDepthNote(op,t){
+  // Profondeur obtenue (1er trou borgne) : « pointe à Z … = plein Ø à Z … − pointe … mm (foret …°) »
+  // + alerte quand l'angle du foret n'est pas celui de la pointe dessinée.
+  if(!t||(op.cycle||'drill')!=='drill'&&op.cycle!=='peck'&&op.cycle!=='chip')return '';
+  const h=(op.holes||[]).find(function(q){return !q.through;});if(!h)return '';
+  const z=faoDrillDepthOf(op,t,h),L=faoToolTipLen(t),a=faoToolAngle(t),f=function(v){return (+(+v).toFixed(3)).toLocaleString('fr-FR');};
+  const mode=op.depthMode||'full';
+  const fz=function(v){return f(faoDsp(op,v,2));}; // Z dans le repère affiché de l'opération
+  let s='Ø'+f(h.d)+' borgne : pointe à Z '+fz(z);
+  if(mode==='full')s+=' = plein Ø à Z '+fz(h.zbot)+' − pointe '+f(L)+' mm (foret '+f(a)+'°)';
+  else if(mode==='tip')s+=' (le plein Ø s’arrête '+f(L)+' mm plus haut)';
+  if(mode==='full'&&+h.tipAng>0&&Math.abs(a-h.tipAng)>0.5){
+    const Lm=(h.d/2)/Math.tan(h.tipAng*Math.PI/360);
+    s+=' · ⚠ pointe dessinée à '+f(h.tipAng)+'° : la pointe du foret '+(L>Lm?'descend ':'s’arrête ')+f(Math.abs(L-Lm))+' mm '+(L>Lm?'plus bas':'plus haut')+' que le dessin';
+  }
+  return s;
+}
 /* ----- outil : affectation automatique ----- */
 function faoDrillAutoTool(setup,op,d){
   // Foret du bon Ø dans la bibliothèque, sinon création ; foret à centrer pour un pointage.
@@ -82040,7 +82062,10 @@ function faoDrillAutoTool(setup,op,d){
     op.toolId=tt.id;delete op.cut;return {tool:tt,made:mk};
   }
   // pointage : foret à pointer OU foret à centrer de la bibliothèque
-  const fits=function(x){ return want==='spot'?(x.kind==='spot'||x.kind==='center'):(x.kind===want&&Math.abs(+x.d-d)<0.011); };
+  // V1.3.17 : foret d'un trou borgne à pointe = même ANGLE que la pointe dessinée (Fred, 02/12 : trous
+  // taraudés dessinés à 140°, foret créé à 118° → plein Ø au fond, mais la pointe 0,8 mm sous le dessin)
+  const ta=want==='drill'?faoHoleTipAngOf(op,d):0;
+  const fits=function(x){ return want==='spot'?(x.kind==='spot'||x.kind==='center'):(x.kind===want&&Math.abs(+x.d-d)<0.011&&!(ta&&Math.abs(faoToolAngle(x)-ta)>0.5)); };
   if(cur&&fits(cur))return null;
   let t=tools.find(fits);
   let made=false;
@@ -82051,7 +82076,7 @@ function faoDrillAutoTool(setup,op,d){
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Alésoir D'+(+d.toFixed(3))+(h0?' '+h0.ream.tol:''),kind:'ream',d:+d.toFixed(3),cornerR:0,flutes:6,vc:30,fz:0.03,ang:90}
       :want==='spot'
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret à pointer D10',kind:'spot',d:10,cornerR:0,flutes:2,vc:60,fz:0.03,ang:90}
-      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2)),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:118};
+      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2))+(ta&&ta!==118?' '+ta+'°':''),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:ta||118};
     tools.push(t);made=true;
   }
   op.toolId=t.id;delete op.cut;
@@ -82277,6 +82302,8 @@ function faoDrillSections(setup,op,d){
     if((op.depthMode||'full')==='manual'){rd.appendChild(faoLab('Z')); rd.appendChild(faoNum(faoDsp(op,op.zbot,2),function(v){op.zbot=faoInp(op,v,2);},52,null,'Z de la pointe (mm)'));}
     rd.appendChild(faoLab('Débouchage'));
     rd.appendChild(faoNumFx(op,'brk',isFinite(+op.brk)?+op.brk:1,function(v){op.brk=Math.max(0,v);},44,0.5,'Trous débouchants : dépassement sous la pièce (mm)'));
+    const dn=faoDrillDepthNote(op,t);
+    if(dn){const w=document.createElement('div');w.className=dn.indexOf('⚠')>=0?'fao-note':'fao-meta';w.textContent=dn;d.appendChild(w);}
   }
   rd.appendChild(faoLab('Ordre'));
   rd.appendChild(faoSel([['auto','Plus court'],['zigzag','Zigzag']],op.order||'auto',function(v){op.order=v;},'Ordre de passage des trous'));
