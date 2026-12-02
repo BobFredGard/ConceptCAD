@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**850 versions**, de `2026-09-28b` à `V1.3.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**851 versions**, de `2026-09-28b` à `V1.3.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9733,5 +9733,14 @@ CACHE_VER et FORMES_VER inchangés (nouvelle opération, parcours existants iden
 **Correctif** (`89-fao-poche-ilots`, `89-fao-posage-repere`, `88-fao-80-interface`) : trajet à plat par la matière déjà vidée (plus court chemin sur une grille de 0,2 mm, raccourci en droites vérifiées : centres admis, outil dans le vidé, marge exacte ; maille fautive écartée et autre chemin) ; passe qui commence dans le plein : entrée par sa partie déjà vidée puis coupe de côté, ou pas latéral depuis le vidé voisin ; bandes qui touchent le vidé usinées d'abord ; contrôle approximatif de la grille remplacé par la marge exacte près des parois ; entre niveaux, petit saut à 1 mm au-dessus du niveau précédent. Zone dessinée à la cote de l'arête choisie, sinon sur Z0. Bouton « + Poche à îlots » avant « + Ébauche 3D ».
 
 **Test** : `test_fao_poche_ilots` (+5, 20) : une rampe par niveau, aucune remontée en cours d'usinage, plan de sécurité au début et à la fin seulement, zone à la cote de l'arête / plan Z0. Cavité 4S-25 : 2 rampes (une par niveau), 0 remontée, 12 mm de rapides, entaille mini −0,0017 mm, aucun reste.
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.23 - FAO : Poche à îlots, hélice au centre, tours des îlots à la fin zone par zone, en avalant
+
+**Cause** (Fred, 02/12 : « il faut privilégier l'hélice à la rampe et surtout à la rampe zigzag. Du coup, une hélice au centre et tous les usinages partent de là suivant X ou Y » ; « si au bout d'une ligne droite il y a un rayon, tu finis le tour complet » ; « pour la toute fin, quand tu finis les îlots, tu peux les faire par zone ») : entrée en rampe va-et-vient au début d'une passe ; tours des îlots faits à chaque niveau entre les passes droites et la reprise. Les tours étaient en **opposition** (matière à gauche) alors que la fiche disait avalant : les boucles de `faoPiIso` ont la matière à gauche, il fallait les retourner.
+
+**Correctif** (`89-fao-poche-ilots`, `88-fao-10-etat`) : entrée en hélice (rayon 0,4 Ø, au moins 0,15 Ø, pas = Descente par tour, un tour à plat au fond) à la place libre la plus proche du centre de la zone, contrôlée sur la marge exacte ; rampe seulement si aucune hélice n'entre. Tours des îlots et des parois gardés pour la fin : regroupés par zone (même îlot à tous les niveaux), zones de proche en proche, chaque zone du haut vers le bas, trajets à la hauteur du tour par le vidé du niveau le plus haut ; reprise sans les mailles que ces tours enlèveront. Tours retournés en avalant (matière à droite). Case « Finir les virages » (op.piVirages, non cochée) : au bout d'une passe droite, la fraise suit le milieu du canal dans le virage ; les trajets déjà coupés servent ensuite de passage. Non cochée par défaut : sur la Cavité 4S-25 les deux tours de paroi vident déjà les virages, elle coûte 1,2 min (17,6 contre 16,4).
+
+**Test** : `test_fao_poche_ilots` (+3, 23) : une hélice par niveau, tours des îlots en avalant (G2 autour des coins), tours regroupés à la fin. Cavité 4S-25 : 2 hélices au centre, 0 rampe, 0 remontée, entaille mini −0,0018 mm, aucun reste, 16,4 min (V1.3.22 : 16,4).
 
 CACHE_VER et FORMES_VER inchangés (parcours existants identiques).

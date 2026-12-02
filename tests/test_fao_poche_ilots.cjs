@@ -9,7 +9,7 @@
 // 2. aucune entaille (distance exacte centre-paroi ≥ rayon − 0,002), jamais sous le fond ;
 // 3. tout ce que la fraise peut atteindre est vidé (fond et dessus de la marche) ;
 // 4. trous ignorés : même parcours (passes, contours) qu'avec la pièce sans trous ;
-// 5. passes droites d'abord, puis contours ; une seule rampe par niveau, la fraise reste en bas (V1.3.22) ; sans section exacte (maillage seul) : même garantie ;
+// 5. passes droites d'abord, puis contours ; une seule entrée par niveau, la fraise reste en bas (V1.3.22) ; hélice au centre, tours des îlots en avalant à la fin, zone par zone (V1.3.23) ; sans section exacte (maillage seul) : même garantie ;
 // 6. défauts (fraise Ø8 prise dans la liste), bouton, nettoyage, libellé, aiguillage, fiche.
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
@@ -100,7 +100,18 @@ const vm=require('vm');
     att(mv.some(m=>m.arc),'contours en arcs (G2/G3)');
     // V1.3.22 (Fred : « une fois que l'on est dedans, pourquoi remonter et re-rentrer en zigzag ? » ; « une hélice au
     // centre suffit, ou une rampe sur un long côté ») : une seule entrée par niveau, puis la fraise reste en bas
-    att(dg.ramps===dg.levels,'une seule rampe par niveau ('+dg.ramps+' pour '+dg.levels+')');
+    // V1.3.23 (Fred : « privilégier l'hélice à la rampe et surtout à la rampe zigzag … une hélice au centre ») :
+    // une entrée par niveau, en hélice dès qu'elle tient
+    att(dg.ramps+dg.helix===dg.levels,'une seule entrée par niveau ('+dg.helix+' hélice(s) + '+dg.ramps+' rampe(s) pour '+dg.levels+')');
+    att(dg.helix===dg.levels,'entrée en hélice à chaque niveau ('+dg.helix+' pour '+dg.levels+')');
+    // tours en avalant (matière à droite) : arcs autour des coins de l'îlot et de la marche en sens horaire
+    const coins=[[45,30],[75,30],[75,50],[45,50],[35,50]];let nA=0,nCW=0,pA=null;
+    mv.forEach(function(m){if(pA&&m.arc&&!m.r){const cx=pA.x+m.arc.i,cy=pA.y+m.arc.j;
+      if(coins.some(function(c){return Math.hypot(c[0]-cx,c[1]-cy)<0.2;})){nA++;if(m.arc.cw)nCW++;}}pA=m;});
+    att(nA>0&&nCW===nA,'tours des îlots en avalant (G2 autour des coins : '+nCW+'/'+nA+')');
+    // tours des îlots à la toute fin (« quand tu finis les îlots, tu peux les faire par zone »)
+    const iPremArc=mv.findIndex(function(m){return !!m.arc;});
+    att(iPremArc>mv.length*0.5,'tours des îlots regroupés à la fin (1er arc au mouvement '+iPremArc+' sur '+mv.length+')');
     att(dg.lifts===0,'aucune remontée au plan de sécurité en cours d’usinage ('+dg.lifts+')');
     const hautes=mv.filter(function(m,i){return i>0&&m.r&&m.z>=40-1e-6;}).length;
     att(hautes<=3,'au plan de sécurité seulement au début et à la fin ('+hautes+' mouvements)');

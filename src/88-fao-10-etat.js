@@ -216,6 +216,7 @@ function faoSanitiseOps(s){
       if(op.piZig!=='uni')delete op.piZig;
       if(op.paliers!==false)delete op.paliers;
       if(op.piReste!==false)delete op.piReste;
+      if(op.piVirages!==true)delete op.piVirages; // V1.3.23 : finir les virages (absent = non)
       ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     }else if(op.type==='chamfer'){ // V0.7.9 : chanfrein — côté, entrées, recouvrement, largeur, décalage de pointe
       if(op.cside!=='ext'&&op.cside!=='int'&&op.cside!=='auto')delete op.cside;
