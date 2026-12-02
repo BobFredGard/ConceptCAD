@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**851 versions**, de `2026-09-28b` à `V1.3.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**852 versions**, de `2026-09-28b` à `V1.3.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9742,5 +9742,14 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`89-fao-poche-ilots`, `88-fao-10-etat`) : entrée en hélice (rayon 0,4 Ø, au moins 0,15 Ø, pas = Descente par tour, un tour à plat au fond) à la place libre la plus proche du centre de la zone, contrôlée sur la marge exacte ; rampe seulement si aucune hélice n'entre. Tours des îlots et des parois gardés pour la fin : regroupés par zone (même îlot à tous les niveaux), zones de proche en proche, chaque zone du haut vers le bas, trajets à la hauteur du tour par le vidé du niveau le plus haut ; reprise sans les mailles que ces tours enlèveront. Tours retournés en avalant (matière à droite). Case « Finir les virages » (op.piVirages, non cochée) : au bout d'une passe droite, la fraise suit le milieu du canal dans le virage ; les trajets déjà coupés servent ensuite de passage. Non cochée par défaut : sur la Cavité 4S-25 les deux tours de paroi vident déjà les virages, elle coûte 1,2 min (17,6 contre 16,4).
 
 **Test** : `test_fao_poche_ilots` (+3, 23) : une hélice par niveau, tours des îlots en avalant (G2 autour des coins), tours regroupés à la fin. Cavité 4S-25 : 2 hélices au centre, 0 rampe, 0 remontée, entaille mini −0,0018 mm, aucun reste, 16,4 min (V1.3.22 : 16,4).
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.24 - FAO : Poche à îlots, vidage en suivant les parois
+
+**Cause** (Fred, 02/12, après V1.3.23 : « je n'ai pas vu de différence avec ou sans [Finir les virages] ! Il faudrait faire un parcours qui aille au plus court » ; « je ne comprends pas ces traits. Mon idée est de suivre les parois et de les finir. Si parois tangentes entre elles, on continue » ; « si cela demande de lever 3/4 fois, c'est possible aussi ») : les passes droites s'arrêtent à chaque croisement et au début de chaque virage ; la fraise rejoint la passe suivante par des liaisons en travers des canaux (2,8 m sur la Cavité 4S-25), illisibles à l'écran.
+
+**Correctif** (`89-fao-poche-ilots`, `88-fao-10-etat`) : nouvelle stratégie de vidage « Suivre les parois » (op.piMode absent ; « Passes droites » = op.piMode 'droites', comme avant), par défaut : tours parallèles aux parois (lignes de niveau de la marge recalées sur la section exacte, raccords tangents suivis d'un trait), espacés du pas latéral, du milieu du canal vers la paroi ; regroupés par îlot, îlots de proche en proche ; chaque tour commence au point le plus proche qui touche déjà le vidé, on passe d'un tour au suivant par un pas latéral ; le dernier laisse « Laissé aux contours », les tours à la cote restent à la fin (V1.3.23). Entrée dans le plein : hélice dès qu'elle tient (aussi en Passes droites), rampe sinon. Essai écarté : ordre des passes droites sur la vraie distance par le vidé (calcul trop long).
+
+**Test** : `test_fao_poche_ilots` (+5, 28) : Suivre les parois par défaut ; aucune entaille, fond et marche vidés, aucune passe droite, hélices, au plus 4 remontées. Cavité 4S-25 : 72 tours, 4 hélices, 2 rampes, 2 remontées, entaille mini −0,0018 mm, aucun reste, 16,1 min (Passes droites : 16,4).
 
 CACHE_VER et FORMES_VER inchangés (parcours existants identiques).

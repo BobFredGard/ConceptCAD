@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.23';
+const APP_VER='V1.3.24';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -54161,6 +54161,7 @@ function faoSanitiseOps(s){
       if(op.paliers!==false)delete op.paliers;
       if(op.piReste!==false)delete op.piReste;
       if(op.piVirages!==true)delete op.piVirages; // V1.3.23 : finir les virages (absent = non)
+      if(op.piMode!=='droites')delete op.piMode; // V1.3.24 : vidage (absent = suivre les parois)
       ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     }else if(op.type==='chamfer'){ // V0.7.9 : chanfrein — côté, entrées, recouvrement, largeur, décalage de pointe
       if(op.cside!=='ext'&&op.cside!=='int'&&op.cside!=='auto')delete op.cside;
@@ -83114,7 +83115,8 @@ function faoPiCfg(op,D){
     trous:num(op&&op.trousMax,25,0,1000),
     tour:(op&&isFinite(+op.penteTour)&&+op.penteTour>0)?Math.max(0.01,Math.min(100,+op.penteTour)):faoPasTourAuto(d),
     sens:(op&&op.sens==='opp')?'opp':'avalant',
-    virages:!!(op&&op.piVirages)
+    virages:!!(op&&op.piVirages),
+    mode:(op&&op.piMode==='droites')?'droites':'parois'
   };
 }
 /* ---------- distance euclidienne exacte sur grille (Felzenszwalb) ---------- */
@@ -83430,7 +83432,7 @@ function* faoGenPocketIslIt(mesh,o){
   o=o||{};
   const moves=[];
   const t0=Date.now();
-  const diag={pi:1,levels:0,zs:[],strips:0,lines:0,contours:0,rest:0,ramps:0,airIn:0,lifts:0,
+  const diag={pi:1,walls:0,levels:0,zs:[],strips:0,lines:0,contours:0,rest:0,ramps:0,airIn:0,lifts:0,
     unreach:0,unreachN:0,holes:0,exact:0,stay:0,hops:0,side:0,helix:0,turns:0,skip:0,noZone:0,noRoom:0,grid:0,ms:0};
   try{moves.diag=diag;}catch(e){}
   if(!mesh||!mesh.v||!mesh.v.length)return moves;
@@ -83760,6 +83762,20 @@ function* faoGenPocketIslIt(mesh,o){
     }
     const zMat=Math.min(Math.max(lvPrev,z),ztop); // dessus de la matière là où l'on entre
     const zMatFirst=li===0?Math.max(brutTop,ztop):zMat;
+    // --- hélice d'entrée centrée en (hx,hy) : rayon admis (≤ 0,4 Ø, ≥ 0,15 Ø) ou null ; descente depuis le point
+    // (hx+rh, hy) à la hauteur courante, pas = Descente par tour, un tour à plat au fond
+    const helixFit=function(hx,hy){
+      const v=exactF(hx,hy),rh=Math.min(0.4*D,v-0.05);if(!(rh>=0.15*D))return null;
+      for(let a=0;a<32;a++){const t=a*Math.PI/16;if(exactF(hx+rh*Math.cos(t),hy+rh*Math.sin(t))<0)return null;}
+      return rh;
+    };
+    const helixDown=function(hx,hy,rh,z0){
+      const depth=Math.max(0,z0-z),turns=Math.max(1,Math.ceil(depth/C.tour-1e-9)),per=24;
+      let px=hx+rh,py=hy;
+      for(let i=1;i<=turns*per+per;i++){const a=i/per*Math.PI*2,x=hx+rh*Math.cos(a),y=hy+rh*Math.sin(a);
+        const zz=i<=turns*per?z0-depth*i/(turns*per):z;push({r:0,ent:1,x:x,y:y,z:zz});stamp(px,py,x,y);px=x;py=y;}
+      addCenter(hx,hy);diag.helix++;
+    };
     // --- entrer sur un trajet (pts[0]) puis le couper
     const cut=function(pts,closed,kind){
       if(!pts||pts.length<1)return;
@@ -83795,6 +83811,12 @@ function* faoGenPocketIslIt(mesh,o){
         if(airAt(s[0],s[1])){ // dans l'air déjà vidé à ce niveau : descente droite
           push({r:1,x:s[0],y:s[1],z:Math.min(secu,zm+1)});
           push({r:0,ent:1,x:s[0],y:s[1],z:z});diag.airIn++;
+        }else if(helixFit(s[0],s[1])){ // V1.3.24 : hélice plutôt que rampe dès qu'elle tient
+          const rh=helixFit(s[0],s[1]);
+          push({r:1,x:s[0]+rh,y:s[1],z:Math.min(secu,zm+1)});
+          push({r:0,ent:1,x:s[0]+rh,y:s[1],z:zm});
+          helixDown(s[0],s[1],rh,zm);
+          push({r:0,x:s[0],y:s[1],z:z});
         }else{
           push({r:1,x:s[0],y:s[1],z:Math.min(secu,zm+1)});
           push({r:0,ent:1,x:s[0],y:s[1],z:zm});
@@ -83846,12 +83868,9 @@ function* faoGenPocketIslIt(mesh,o){
           if(cur.z<=zHop+1e-6&&hopOK(cur.x,cur.y,sx,sy)){push({r:1,x:cur.x,y:cur.y,z:zHop});push({r:1,x:sx,y:sy,z:zHop});diag.hops++;}
           else{push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;push({r:1,x:sx,y:sy,z:secu});push({r:1,x:sx,y:sy,z:zHop});}}
       }
-      const z0=Math.min(cur.z,zm),depth=Math.max(0,z0-z),turns=Math.max(1,Math.ceil(depth/C.tour-1e-9)),per=24;
+      const z0=Math.min(cur.z,zm);
       if(cur.z>z0+1e-9)push({r:1,x:sx,y:sy,z:z0});
-      let px=sx,py=sy;
-      for(let i=1;i<=turns*per+per;i++){const a=i/per*Math.PI*2,x=hx+rh*Math.cos(a),y=hy+rh*Math.sin(a);
-        const zz=i<=turns*per?z0-depth*i/(turns*per):z;push({r:0,ent:1,x:x,y:y,z:zz});stamp(px,py,x,y);px=x;py=y;}
-      addCenter(hx,hy);diag.helix++;
+      helixDown(hx,hy,rh,z0);
     })();
     // ================= 1. PASSES DROITES =================
     const dl=C.fin;
@@ -83934,6 +83953,7 @@ function* faoGenPocketIslIt(mesh,o){
       S.len=S.lines.reduce(function(s,L){return s+Math.hypot(L[1][0]-L[0][0],L[1][1]-L[0][1]);},0)/S.lines.length;
     });
     for(let q=strips.length-1;q>=0;q--)if(!strips[q].lines.length)strips.splice(q,1);
+    if(C.mode==='parois')strips.length=0; // V1.3.24 : vidage en suivant les parois (plus bas)
     strips.sort(function(a,b){return b.len-a.len;});
     // choix : une bande n'est gardée que si elle enlève surtout de la matière neuve
     {const sel=new Uint8Array(N);
@@ -84074,6 +84094,54 @@ function* faoGenPocketIslIt(mesh,o){
       });
     }
     yield moves;
+    // ================= 1 bis. VIDAGE EN SUIVANT LES PAROIS =================
+    // V1.3.24 (Fred : « mon idée est de suivre les parois et de les finir ; si parois tangentes entre elles, on
+    // continue ») : tours parallèles aux parois (lignes de niveau de la marge, recalées sur la section exacte),
+    // espacés du pas latéral, du milieu du canal vers la paroi ; regroupés par îlot (zones de proche en proche),
+    // chaque tour commencé au plus près de la fraise ; on passe d'un tour au suivant par un pas latéral.
+    // Le dernier laisse « Laissé aux contours » ; les tours à la cote se font à la fin (4).
+    if(C.mode==='parois'){
+      let fmax=0;for(let k=0;k<N;k++)if(P[k]&&cov[k]<LV&&!plan[k]&&f[k]>fmax)fmax=f[k];
+      const ts=[];for(let t=dl;t<=fmax+1e-9;t+=C.ae)ts.push(t);
+      if(!ts.length&&fmax>0)ts.push(Math.min(dl,fmax));
+      const PL=[];
+      ts.forEach(function(t){contour(t).forEach(function(Q){let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
+        Q.forEach(function(p){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];});
+        PL.push({t:t,Q:Q,bb:[x0,y0,x1,y1]});});});
+      const n=PL.length,par=PL.map(function(F,i){return i;});
+      const root=function(i){while(par[i]!==i){par[i]=par[par[i]];i=par[i];}return i;};
+      const area=function(b){return Math.max(0,b[2]-b[0])*Math.max(0,b[3]-b[1]);};
+      for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const a=PL[i].bb,b=PL[j].bb;
+        const ix=Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0])),iy=Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
+        const u=area(a)+area(b)-ix*iy;if(u>0&&ix*iy/u>0.5)par[root(i)]=root(j);}
+      const zm=new Map();PL.forEach(function(F,i){const k=root(i);if(!zm.has(k))zm.set(k,[]);zm.get(k).push(F);});
+      const todo=Array.from(zm.values());
+      todo.forEach(function(Z){Z.sort(function(a,b){return b.t-a.t;});});
+      const nearest=function(Q,px,py){let bk=0,bv=1/0;for(let k=0;k<Q.length;k++){const v=Math.hypot(Q[k][0]-px,Q[k][1]-py);if(v<bv){bv=v;bk=k;}}return [bk,bv];};
+      while(todo.length){
+        let bi=0,bv=1/0;const px=cur?cur.x:zcx,py=cur?cur.y:zcy;
+        todo.forEach(function(Z,zi){const v=nearest(Z[0].Q,px,py)[1];if(v<bv){bv=v;bi=zi;}});
+        const Z=todo.splice(bi,1)[0];
+        Z.forEach(function(F){
+          const Q=F.Q;
+          let some=false;for(let k=0;k<Q.length&&!some;k+=Math.max(1,Math.floor(Q.length/400)))if(!airAt(Q[k][0],Q[k][1]))some=true;
+          if(!some){diag.skip++;return;}
+          let nb=nearest(Q,cur?cur.x:zcx,cur?cur.y:zcy);
+          if(cur&&nb[1]>C.ae*1.5+0.5){
+            // départ au point du tour le plus proche qui touche déjà le vidé (on y arrive à plat, on entre de côté)
+            const px=cur.x,py=cur.y,st=Math.max(1,Math.floor(Q.length/300)),ord=[];
+            for(let k=0;k<Q.length;k+=st)ord.push([Math.hypot(Q[k][0]-px,Q[k][1]-py),k]);
+            ord.sort(function(a,b){return a[0]-b[0];});
+            const touche=function(x,y){if(airAt(x,y))return true;
+              for(let d=0.5;d<=C.ae+0.01;d+=0.5)for(let a=0;a<8;a++){const t=a*Math.PI/4;if(airAt(x+d*Math.cos(t),y+d*Math.sin(t)))return true;}return false;};
+            for(let q=0;q<ord.length;q++){const k=ord[q][1];if(touche(Q[k][0],Q[k][1])){nb=[k,ord[q][0]];break;}}
+          }
+          const S=Q.slice(nb[0]).concat(Q.slice(0,nb[0]));
+          cut(S,true,(cur&&nb[1]<=C.ae*1.5+0.5)?'step':'line');
+          diag.walls++;
+        });
+      }
+    }
     // ================= 3. REPRISE DE CE QUI RESTE =================
     if(C.rest){
       let t=C.ae*0.9,guard=0;
@@ -84230,16 +84298,24 @@ function faoPocketIslRows(d,setup,op){
   chk(rz,C.floors,'Paliers aux fonds plats','Ajoute une passe exactement à la hauteur de chaque fond plat trouvé dans la zone (marche, palier) : il est usiné à sa cote, sans reste.',
     function(v){if(v)delete op.paliers;else op.paliers=false;});
   d.appendChild(rz);
-  d.appendChild(faoH('1 · Passes droites'));
+  d.appendChild(faoH('1 · Vidage'));
+  const r0=faoRow();
+  r0.appendChild(faoLab('Stratégie'));
+  r0.appendChild(faoSel([
+    ['parois','Suivre les parois','Tours parallèles aux parois, du milieu des canaux vers les parois, autour de chaque îlot (les parois qui se raccordent en tangence sont suivies d’un seul trait) ; pas latéral entre deux tours.'],
+    ['droites','Passes droites','Passes droites selon X et Y dans les parties droites, puis tours des îlots.']],
+    C.mode,function(v){if(v==='droites')op.piMode='droites';else delete op.piMode;},'Façon de vider la poche.'));
+  r0.appendChild(faoLab('Pas latéral'));
+  r0.appendChild(faoNumFx(op,'ae',C.ae,function(v){op.ae=Math.max(0.05,v);},44,0.5,
+    'Écart entre deux passes voisines (mm) : dans un canal à peine plus large que la fraise, une seule passe au milieu.'));
+  d.appendChild(r0);
   const r1=faoRow();
+  if(C.mode==='droites'){
   r1.appendChild(faoLab('Direction'));
   r1.appendChild(faoSel([
     ['auto','Auto (X et Y)','Chaque partie droite de la poche est usinée dans son sens long : canaux selon X tirés selon X, canaux selon Y tirés selon Y.'],
     ['X','Selon X','Toutes les passes droites selon X.'],
     ['Y','Selon Y','Toutes les passes droites selon Y.']],C.dir,function(v){if(v==='X'||v==='Y')op.piDir=v;else delete op.piDir;},'Sens des passes droites.'));
-  r1.appendChild(faoLab('Pas latéral'));
-  r1.appendChild(faoNumFx(op,'ae',C.ae,function(v){op.ae=Math.max(0.05,v);},44,0.5,
-    'Écart entre deux passes droites voisines (mm) : dans un canal à peine plus large que la fraise, une seule passe au milieu.'));
   r1.appendChild(faoSel([
     ['zig','Va-et-vient','Les passes droites voisines s’enchaînent dans un sens puis dans l’autre, sans remonter.'],
     ['uni','Même sens','Chaque passe droite dans le même sens : remontée et retour entre deux passes.']],
@@ -84247,6 +84323,7 @@ function faoPocketIslRows(d,setup,op){
   chk(r1,C.virages,'Finir les virages','Au bout d’une passe droite qui arrive sur un rayon, la fraise suit le milieu du canal dans le virage au lieu de s’arrêter. Inutile quand le canal fait moins de 2 Ø : les deux tours de paroi vident déjà le virage (sur la Cavité 4S-25 : 1,2 min de plus).',
     function(v){if(v)op.piVirages=true;else delete op.piVirages;});
   d.appendChild(r1);
+  }
   d.appendChild(faoH('2 · Tour des îlots et des parois'));
   const r2=faoRow();
   r2.appendChild(faoLab('Contours'));
@@ -84281,7 +84358,7 @@ function faoPocketIslRows(d,setup,op){
   if(!hasZone)warn('Choisissez la zone de la poche dans l’onglet Géométrie (Zone : chaîne d’arêtes du bord de la poche, esquisse ou rectangle).');
   if(gd.pi&&!op.stale){
     const inf=document.createElement('div');inf.className='fao-meta';
-    inf.textContent=(gd.zs||[]).length+' niveau(x) : Z '+(gd.zs||[]).join(' · ')+' — '+gd.lines+' passe(s) droite(s) en '+gd.strips+' bande(s), '+
+    inf.textContent=(gd.zs||[]).length+' niveau(x) : Z '+(gd.zs||[]).join(' · ')+' — '+(gd.walls?gd.walls+' tour(s) le long des parois, ':gd.lines+' passe(s) droite(s) en '+gd.strips+' bande(s), ')+
       gd.contours+' contour(s), '+gd.rest+' reprise(s) ; '+(gd.helix?gd.helix+' hélice(s), ':'')+gd.ramps+' rampe(s), '+gd.airIn+' descente(s) dans l’air vidé'+
       (gd.exact?' · section exacte du solide':' · section du maillage')+(gd.holes?' · '+gd.holes+' trou(s) bouché(s)':'');
     d.appendChild(inf);

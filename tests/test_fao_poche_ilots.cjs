@@ -9,7 +9,7 @@
 // 2. aucune entaille (distance exacte centre-paroi ≥ rayon − 0,002), jamais sous le fond ;
 // 3. tout ce que la fraise peut atteindre est vidé (fond et dessus de la marche) ;
 // 4. trous ignorés : même parcours (passes, contours) qu'avec la pièce sans trous ;
-// 5. passes droites d'abord, puis contours ; une seule entrée par niveau, la fraise reste en bas (V1.3.22) ; hélice au centre, tours des îlots en avalant à la fin, zone par zone (V1.3.23) ; sans section exacte (maillage seul) : même garantie ;
+// 5. passes droites d'abord, puis contours ; 5 bis : suivre les parois (V1.3.24, défaut) ; une seule entrée par niveau, la fraise reste en bas (V1.3.22) ; hélice au centre, tours des îlots en avalant à la fin, zone par zone (V1.3.23) ; sans section exacte (maillage seul) : même garantie ;
 // 6. défauts (fraise Ø8 prise dans la liste), bouton, nettoyage, libellé, aiguillage, fiche.
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
@@ -47,7 +47,8 @@ const vm=require('vm');
     const M=tess(S),M0=tess(S0);
     const loop=[[10,10],[110,10],[110,70],[10,70]];
     const base={toolD:8,secu:40,ztop:30,zbot:20,radial:0,axial:0,loop:loop,side:'center',extra:0,frame:null};
-    const cfg=function(o){return faoPiCfg(Object.assign({nZ:3},o||{}),8);};
+    // essais 1 à 5 en « Passes droites » (V1.3.21 → V1.3.23) ; « Suivre les parois » (défaut V1.3.24) en 5 bis
+    const cfg=function(o){return faoPiCfg(Object.assign({nZ:3,piMode:'droites'},o||{}),8);};
     const run=function(mesh,shapes,c){return faoGenPocketIsl(mesh,Object.assign({},base,{cfg:c||cfg(),shapes:shapes}));};
     const dRect=function(x,y,x0,y0,x1,y1){const dx=Math.max(x0-x,0,x-x1),dy=Math.max(y0-y,0,y-y1);if(dx>0||dy>0)return Math.hypot(dx,dy);return -Math.min(x-x0,x1-x,y-y0,y1-y);};
     // points de coupe tous les 0,05 mm, arcs compris
@@ -125,6 +126,17 @@ const vm=require('vm');
     // passes en Z : 1 seule (+ palier), sans paliers
     const dg1=run(M,[S],cfg({nZ:1,paliers:false})).diag||{};
     att(JSON.stringify(dg1.zs)===JSON.stringify([20]),'1 passe en Z sans palier : '+JSON.stringify(dg1.zs));
+    // ---- 5 bis. V1.3.24 (Fred : « mon idée est de suivre les parois et de les finir ; si parois tangentes entre
+    // elles, on continue » ; « si cela demande de lever 3/4 fois, c'est possible aussi ») : vidage par tours
+    // parallèles aux parois, sans passes droites ni traits de liaison en travers
+    att(faoPiCfg({},8).mode==='parois'&&faoPiCfg({piMode:'droites'},8).mode==='droites','vidage : Suivre les parois par défaut, Passes droites au choix');
+    const mvP=run(M,[S],faoPiCfg({nZ:3},8)),dP=mvP.diag||{},ptsP=samples(mvP);
+    let wP=1e9;ptsP.forEach(function(q){const e=marge(q);if(e<wP)wP=e;});
+    att(wP>=-0.002,'parois : aucune entaille (marge mini '+wP.toFixed(4)+')');
+    const rP1=reste(ptsP,20,10,10,110,70,[[45,30,75,50],[15,50,35,70]]),rP2=reste(ptsP,25,15,50,35,70,[]);
+    att(rP1<0.5&&rP2<0.5,'parois : fond et marche vidés (reste '+rP1.toFixed(2)+' / '+rP2.toFixed(2)+' mm²)');
+    att(dP.lines===0&&dP.walls>0,'parois : aucune passe droite, '+dP.walls+' tour(s) le long des parois');
+    att(dP.helix>=dP.levels&&dP.lifts<=4,'parois : hélices ('+dP.helix+'), au plus 4 remontées ('+dP.lifts+')');
     // ---- 6. branchement
     const job=faoDefaultJob();job.tools=[{id:'T1',num:1,name:'Fraise D10',kind:'flat',d:10},{id:'T5',num:5,name:'Foret 8',kind:'drill',d:8},{id:'T7',num:7,name:'Fraise D8',kind:'flat',d:8}];
     job.stock={x0:0,y0:0,z0:0,x1:120,y1:80,z1:30};
