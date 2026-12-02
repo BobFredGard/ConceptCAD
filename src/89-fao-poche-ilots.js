@@ -364,7 +364,7 @@ function* faoGenPocketIslIt(mesh,o){
   const moves=[];
   const t0=Date.now();
   const diag={pi:1,levels:0,zs:[],strips:0,lines:0,contours:0,rest:0,ramps:0,airIn:0,lifts:0,
-    unreach:0,unreachN:0,holes:0,exact:0,noZone:0,noRoom:0,grid:0,ms:0};
+    unreach:0,unreachN:0,holes:0,exact:0,stay:0,hops:0,side:0,noZone:0,noRoom:0,grid:0,ms:0};
   try{moves.diag=diag;}catch(e){}
   if(!mesh||!mesh.v||!mesh.v.length)return moves;
   const D=isFinite(+o.toolD)&&+o.toolD>0?+o.toolD:10,r=D/2;
@@ -489,6 +489,7 @@ function* faoGenPocketIslIt(mesh,o){
         if(i<0||j<0||i>=nx||j>=ny)continue;const k=j*nx+i;if(P[k]&&cov[k]!==LV)return false;}
       return true;
     };
+    let covStamp=0;
     const stamp=function(ax,ay,bx,by){ // capsule de rayon r : mailles vidées à ce niveau
       const dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy),ux=L>1e-12?dx/L:1,uy=L>1e-12?dy/L:0;
       const j0=Math.max(0,Math.floor((Math.min(ay,by)-r-G.Y0)/g)),j1=Math.min(ny-1,Math.ceil((Math.max(ay,by)+r-G.Y0)/g));
@@ -511,10 +512,11 @@ function* faoGenPocketIslIt(mesh,o){
         const i0=Math.max(0,Math.ceil((lo-G.X0)/g-0.5)),i1=Math.min(nx-1,Math.floor((hi-G.X0)/g-0.5));
         const o2=j*nx;for(let i=i0;i<=i1;i++)cov[o2+i]=LV;
       }
+      covStamp++;
     };
     const linkOK=function(ax,ay,bx,by){ // liaison à plat : centres admis et outil dans l'air vidé
       const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.ceil(L/0.5));
-      for(let s=0;s<=n;s++){const x=ax+(bx-ax)*s/n,y=ay+(by-ay)*s/n;if(fAt(x,y)<-0.01)return false;if(!airAt(x,y))return false;}
+      for(let s=0;s<=n;s++){const x=ax+(bx-ax)*s/n,y=ay+(by-ay)*s/n;if(fAt(x,y)<-0.01&&exactF(x,y)<-0.001)return false;if(!airAt(x,y))return false;}
       return exactSeg(ax,ay,bx,by);
     };
     const exactSeg=function(ax,ay,bx,by){ // aucun point du trajet plus près de la pièce que le rayon (section exacte)
@@ -524,7 +526,7 @@ function* faoGenPocketIslIt(mesh,o){
     };
     const stepOK=function(ax,ay,bx,by){ // pas latéral court (va-et-vient) : centres admis
       const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.ceil(L/0.2));
-      for(let s=0;s<=n;s++){if(fAt(ax+(bx-ax)*s/n,ay+(by-ay)*s/n)<-0.01)return false;}
+      for(let s=0;s<=n;s++){const x=ax+(bx-ax)*s/n,y=ay+(by-ay)*s/n;if(fAt(x,y)<-0.01&&exactF(x,y)<-0.001)return false;}
       return exactSeg(ax,ay,bx,by);
     };
     // marge EXACTE d'un centre d'outil (section du solide, bord de zone) : ≥ 0 = admis
@@ -536,6 +538,72 @@ function* faoGenPocketIslIt(mesh,o){
       const zn=faoPiNear(zoneI,x,y,Math.abs(Rz)+R+2);
       const fz=zn.id<0?(dZ[j*nx+i]-Rz):((faoPointInPoly(x,y,loop)?1:-1)*zn.d-Rz);
       return Math.min(m.d-R,fz);
+    };
+    // ---- TRAJET À PLAT DANS LE DÉJÀ VIDÉ (V1.3.22, Fred : « une fois que l'on est dedans, pourquoi
+    // remonter et re-rentrer en zigzag ? ») : chemin le plus court par la matière déjà enlevée à ce
+    // niveau (grille de ~0,2 mm), raccourci en droites vérifiées (linkOK : centres admis, outil dans
+    // l'air vidé, marge exacte) ; null s'il n'y en a pas.
+    const s2=Math.max(1,Math.round(0.2/g)),nx2=Math.ceil(nx/s2),ny2=Math.ceil(ny/s2),N2=nx2*ny2,g2=g*s2;
+    const cx2=function(k){return G.X0+((k%nx2)*s2+s2/2)*g;},cy2=function(k){return G.Y0+(((k/nx2)|0)*s2+s2/2)*g;};
+    const cell2=function(x,y){const i=Math.floor((x-G.X0)/g2),j=Math.floor((y-G.Y0)/g2);return (i<0||j<0||i>=nx2||j>=ny2)?-1:j*nx2+i;};
+    let okC2=null,free2=null,freeAt=-1;const vis2=new Int32Array(N2),prv2=new Int32Array(N2),q2=new Int32Array(N2);let visN=0;
+    const buildFree=function(){
+      if(!okC2){okC2=new Uint8Array(N2);for(let k=0;k<N2;k++)if(fAt(cx2(k),cy2(k))>=0.01)okC2[k]=1;}
+      const U=new Uint8Array(N2);
+      for(let j=0;j<ny;j++){const o=j*nx,o2=((j/s2)|0)*nx2;for(let i=0;i<nx;i++){const k=o+i;if(P[k]&&cov[k]!==LV)U[o2+((i/s2)|0)]=1;}}
+      const e=faoPiEdt(U,nx2,ny2,1),lim=(r-g)/g2; // un peu optimiste : chaque droite est revérifiée (linkOK)
+      free2=new Uint8Array(N2);for(let k=0;k<N2;k++)if(okC2[k]&&e[k]>lim)free2[k]=1;
+      freeAt=covStamp;
+    };
+    const near2=function(x,y){const k0=cell2(x,y);if(k0<0)return [];const i0=k0%nx2,j0=(k0/nx2)|0,out=[],W=Math.ceil(2/g2);
+      for(let dj=-W;dj<=W;dj++)for(let di=-W;di<=W;di++){const i=i0+di,j=j0+dj;if(i<0||j<0||i>=nx2||j>=ny2)continue;const k=j*nx2+i;if(free2[k])out.push(k);}
+      return out.sort(function(a,b){return Math.hypot(cx2(a)-x,cy2(a)-y)-Math.hypot(cx2(b)-x,cy2(b)-y);});};
+    const travel=function(ax,ay,bx,by){
+      if(freeAt!==covStamp)buildFree();
+      const seeds=[];{const c=near2(ax,ay);for(let q=0;q<c.length&&q<40&&seeds.length<2;q++)if(linkOK(ax,ay,cx2(c[q]),cy2(c[q])))seeds.push(c[q]);}
+      if(!seeds.length)return null;
+      const tg=new Set(near2(bx,by));if(!tg.size)return null;
+      const shut=[]; // mailles écartées (grille un peu optimiste) : rendues à la fin
+      try{
+        for(let essai=0;essai<8;essai++){
+          visN++;let h=0,t=0,end=-1;
+          seeds.forEach(function(k){if(free2[k]){vis2[k]=visN;prv2[k]=-1;q2[t++]=k;}});
+          while(h<t){const k=q2[h++];
+            if(tg.has(k)&&linkOK(cx2(k),cy2(k),bx,by)){end=k;break;}
+            const i=k%nx2,j=(k/nx2)|0;
+            for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){if(!di&&!dj)continue;const ii=i+di,jj=j+dj;
+              if(ii<0||jj<0||ii>=nx2||jj>=ny2)continue;const kk=jj*nx2+ii;if(vis2[kk]===visN||!free2[kk])continue;
+              vis2[kk]=visN;prv2[kk]=k;q2[t++]=kk;}
+          }
+          if(end<0)return null;
+          const cells=[];for(let k=end;k>=0;k=prv2[k])cells.push(k);cells.reverse();
+          const pts=[[ax,ay]].concat(cells.map(function(k){return [cx2(k),cy2(k)];}),[[bx,by]]);
+          const out=[];let i=0,bad=-1;
+          while(i<pts.length-1){
+            let j=pts.length-1;
+            while(j>i+1&&!linkOK(pts[i][0],pts[i][1],pts[j][0],pts[j][1]))j=i+1+((j-i-1)>>1);
+            if(j===i+1&&!linkOK(pts[i][0],pts[i][1],pts[j][0],pts[j][1])){bad=j<=cells.length?cells[j-1]:cells[cells.length-1];break;}
+            out.push(pts[j]);i=j;
+          }
+          if(bad<0)return out;
+          free2[bad]=0;shut.push(bad); // maille fautive : on cherche un autre chemin
+        }
+        return null;
+      }finally{shut.forEach(function(k){free2[k]=1;});}
+    };
+    // petit saut : au-dessus de la matière de ce niveau (+1 mm), tout droit, si la fraise n'y touche
+    // rien (centres admis à ce niveau = admis plus haut, et le dessus est déjà vidé)
+    const hopOK=function(ax,ay,bx,by){
+      const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.ceil(L/0.5));
+      for(let q=0;q<=n;q++){const x=ax+(bx-ax)*q/n,y=ay+(by-ay)*q/n;if(fAt(x,y)<0&&exactF(x,y)<-0.001)return false;}
+      return exactSeg(ax,ay,bx,by);
+    };
+    // premier point d'une passe droite (depuis A) où la fraise est dans l'air vidé : on y entre et
+    // l'on coupe de côté vers A, plutôt qu'une rampe en A
+    const airOnLine=function(A,B){
+      const L=Math.hypot(B[0]-A[0],B[1]-A[1]),n=Math.max(1,Math.ceil(L/0.5));
+      for(let q=1;q<=n;q++){const x=A[0]+(B[0]-A[0])*q/n,y=A[1]+(B[1]-A[1])*q/n;if(airAt(x,y))return [x,y];}
+      return null;
     };
     function trimLine(Lr){ // passe droite gardée là où la marge exacte tient (bouts et coupures)
       const A=Lr[0],B=Lr[1],L=Math.hypot(B[0]-A[0],B[1]-A[1]),n=Math.max(1,Math.ceil(L/0.1)),need=dl*0.5-1e-6,out=[];
@@ -553,14 +621,34 @@ function* faoGenPocketIslIt(mesh,o){
     const cut=function(pts,closed,kind){
       if(!pts||pts.length<1)return;
       const s=pts[0];
-      const down=cur&&Math.abs(cur.z-z)<1e-6&&!cur.r;
+      const down=cur&&Math.abs(cur.z-z)<1e-4&&!cur.r;
       if(down&&(Math.hypot(cur.x-s[0],cur.y-s[1])<1e-6||
         ((kind==='step')?stepOK(cur.x,cur.y,s[0],s[1]):linkOK(cur.x,cur.y,s[0],s[1])))){
         push({r:0,x:s[0],y:s[1],z:z});
       }else{
-        if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
-        if(!cur)push({r:1,x:s[0],y:s[1],z:secu});else push({r:1,x:s[0],y:s[1],z:secu});
         const zm=li===0?zMatFirst:zMat;
+        let via=(down&&airAt(s[0],s[1]))?travel(cur.x,cur.y,s[0],s[1]):null;
+        if(!via&&down&&!airAt(s[0],s[1])){
+          // départ dans le plein : rejoindre un point vidé tout proche (au plus le pas latéral) et
+          // entrer de côté, comme un pas latéral, plutôt qu'une rampe
+          const cand=[];
+          for(let d=0.5;d<=C.ae+0.51;d+=0.5)for(let a=0;a<16;a++){const t=a*Math.PI/8;cand.push([s[0]+d*Math.cos(t),s[1]+d*Math.sin(t),d]);}
+          for(let q=0;q<cand.length&&!via;q++){const p=cand[q];
+            if(!airAt(p[0],p[1])||!stepOK(p[0],p[1],s[0],s[1]))continue;
+            const w=(Math.hypot(cur.x-p[0],cur.y-p[1])<1e-6||linkOK(cur.x,cur.y,p[0],p[1]))?[[p[0],p[1]]]:travel(cur.x,cur.y,p[0],p[1]);
+            if(w){via=w.concat([[s[0],s[1]]]);diag.side++;}
+          }
+        }
+        if(via){via.forEach(function(q){push({r:0,x:q[0],y:q[1],z:z});});diag.stay++;}
+        else{
+        const zHop=Math.min(secu,zm+1);
+        if(cur&&cur.z<=zHop+1e-6&&hopOK(cur.x,cur.y,s[0],s[1])){
+          if(cur.z<zHop-1e-9)push({r:1,x:cur.x,y:cur.y,z:zHop});
+          push({r:1,x:s[0],y:s[1],z:zHop});diag.hops++;
+        }else{
+        if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
+        push({r:1,x:s[0],y:s[1],z:secu});
+        }
         if(airAt(s[0],s[1])){ // dans l'air déjà vidé à ce niveau : descente droite
           push({r:1,x:s[0],y:s[1],z:Math.min(secu,zm+1)});
           push({r:0,ent:1,x:s[0],y:s[1],z:z});diag.airIn++;
@@ -575,6 +663,7 @@ function* faoGenPocketIslIt(mesh,o){
           if(zz){zz.forEach(function(m){push(m);});diag.ramps++;
             // la rampe a vidé ce qu'elle a parcouru (au niveau final, au plus)
           }else push({r:0,ent:1,x:s[0],y:s[1],z:z});
+        }
         }
       }
       for(let k=1;k<pts.length;k++){push({r:0,x:pts[k][0],y:pts[k][1],z:z});stamp(pts[k-1][0],pts[k-1][1],pts[k][0],pts[k][1]);}
@@ -662,10 +751,11 @@ function* faoGenPocketIslIt(mesh,o){
     {const todo=strips.slice();let px=cur?cur.x:G.X0,py=cur?cur.y:G.Y0;
       while(todo.length){
         let bi=0,bv=1/0,bo=null;
+        todo.forEach(function(S){S.air=S.lines.some(function(L){return airAt(L[0][0],L[0][1])||airAt(L[1][0],L[1][1])||!!airOnLine(L[0],L[1]);});});
         todo.forEach(function(S,si){
           const n=S.lines.length;
           [[0,0],[0,1],[n-1,0],[n-1,1]].forEach(function(c){
-            const L=S.lines[c[0]],p=L[c[1]];let v=Math.hypot(p[0]-px,p[1]-py);
+            const L=S.lines[c[0]],p=L[c[1]];let v=Math.hypot(p[0]-px,p[1]-py)+(airAt(p[0],p[1])?0:30)+(S.air?0:1e5);
             if(v<bv){bv=v;bi=si;bo=c;}
           });
         });
@@ -674,7 +764,19 @@ function* faoGenPocketIslIt(mesh,o){
         let rev=bo[1]===1;
         lines.forEach(function(L,q){
           let A=L[0],B=L[1];if(rev){A=L[1];B=L[0];}
-          cut([A,B],false,q>0&&C.zig?'step':'line');
+          const kind=q>0&&C.zig?'step':'line';
+          const down=cur&&Math.abs(cur.z-z)<1e-4&&!cur.r;
+          const direct=down&&(kind==='step'?stepOK(cur.x,cur.y,A[0],A[1]):linkOK(cur.x,cur.y,A[0],A[1]));
+          let qa=(!direct&&!airAt(A[0],A[1]))?airOnLine(A,B):null;
+          if(!direct&&!qa&&down){ // passe décalée (coin d'îlot) : pas latéral là où elle est juste à côté
+            const Ll=Math.hypot(B[0]-A[0],B[1]-A[1]),n=Math.max(1,Math.ceil(Ll/0.5)),lim=C.ae*1.25+0.5;
+            for(let k=1;k<=n&&!qa;k++){const x=A[0]+(B[0]-A[0])*k/n,y=A[1]+(B[1]-A[1])*k/n;
+              if(Math.hypot(x-cur.x,y-cur.y)<=lim&&stepOK(cur.x,cur.y,x,y))qa=[x,y];}
+          }
+          if(qa){ // entrée dans le vidé, coupe de côté vers A, puis le reste de la passe
+            cut([qa,A],false,'line');diag.side++;
+            if(Math.hypot(B[0]-qa[0],B[1]-qa[1])>1e-3)cut([qa,B],false,'line');
+          }else cut([A,B],false,kind);
           diag.lines++;
           if(C.zig)rev=!rev;
         });

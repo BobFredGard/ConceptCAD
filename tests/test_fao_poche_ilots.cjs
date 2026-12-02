@@ -9,7 +9,7 @@
 // 2. aucune entaille (distance exacte centre-paroi ≥ rayon − 0,002), jamais sous le fond ;
 // 3. tout ce que la fraise peut atteindre est vidé (fond et dessus de la marche) ;
 // 4. trous ignorés : même parcours (passes, contours) qu'avec la pièce sans trous ;
-// 5. passes droites d'abord, puis contours ; sans section exacte (maillage seul) : même garantie ;
+// 5. passes droites d'abord, puis contours ; une seule rampe par niveau, la fraise reste en bas (V1.3.22) ; sans section exacte (maillage seul) : même garantie ;
 // 6. défauts (fraise Ø8 prise dans la liste), bouton, nettoyage, libellé, aiguillage, fiche.
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
@@ -98,6 +98,12 @@ const vm=require('vm');
     const firstLong=(function(){for(let i=1;i<mv.length;i++){const a=mv[i-1],m=mv[i];if(!m.r&&!a.r&&!m.arc&&Math.abs(m.z-a.z)<1e-9&&Math.hypot(m.x-a.x,m.y-a.y)>20)return m.x===a.x||m.y===a.y;}return false;})();
     att(firstLong,'première coupe longue = passe droite selon X ou Y');
     att(mv.some(m=>m.arc),'contours en arcs (G2/G3)');
+    // V1.3.22 (Fred : « une fois que l'on est dedans, pourquoi remonter et re-rentrer en zigzag ? » ; « une hélice au
+    // centre suffit, ou une rampe sur un long côté ») : une seule entrée par niveau, puis la fraise reste en bas
+    att(dg.ramps===dg.levels,'une seule rampe par niveau ('+dg.ramps+' pour '+dg.levels+')');
+    att(dg.lifts===0,'aucune remontée au plan de sécurité en cours d’usinage ('+dg.lifts+')');
+    const hautes=mv.filter(function(m,i){return i>0&&m.r&&m.z>=40-1e-6;}).length;
+    att(hautes<=3,'au plan de sécurité seulement au début et à la fin ('+hautes+' mouvements)');
     // ---- 4. trous ignorés : même parcours sans les trous
     const mv0=run(M0,[S0]),d0=mv0.diag||{};
     att(d0.lines===dg.lines&&d0.contours===dg.contours&&d0.strips===dg.strips,'trous ignorés : mêmes passes que sans trous ('+d0.lines+'/'+d0.contours+' contre '+dg.lines+'/'+dg.contours+')');
@@ -126,6 +132,12 @@ const vm=require('vm');
     bodies=[{id:'b1',shape:S,visible:true}];faoActiveMesh=function(){return {mesh:M};};
     let mvD=null;try{mvD=faoPocketIslMoves(op,job,{toolD:8,secu:40});}finally{bodies=keepB;faoActiveMesh=keepAM;}
     att(mvD&&mvD.length>50&&op.geoDiag&&op.geoDiag.exact===op.geoDiag.levels,'aiguillage : solide du corps natif, section exacte ('+(op.geoDiag&&op.geoDiag.exact)+')');
+    // V1.3.22 (Fred : « les zones doivent se trouver au niveau du plan Z0 ou de l'arête choisie ») : zone dessinée à la
+    // cote de l'arête choisie, sinon sur le plan Z0 (plus au fond de la poche)
+    const zl=faoZoneProjLoops(job,Object.assign({},op,{limit:Object.assign({},op.limit,{anchors:[{m:[10,10,30]},{m:[110,10,30]},{m:[110,70,30]}]})}));
+    att(zl.length===1&&zl[0].z===30,'zone dessinée à la cote de l’arête choisie (z '+(zl[0]&&zl[0].z)+')');
+    const zr=faoZoneProjLoops(job,Object.assign({},op,{limit:{mode:'rect',x0:10,y0:10,x1:110,y1:70}}));
+    att(zr.length===1&&zr[0].z===null,'rectangle : pas de cote propre (plan Z0)');
     const d=document.createElement('div');faoPocketIslRows(d,job,op);
     const txt=(function w(n){return (n.textContent||'')+(n.children||[]).map(w).join(' ');})(d);
     att(/Passes en Z/.test(txt)&&/Passes droites/.test(txt)&&/Tour des îlots/.test(txt)&&/Trous ignorés/.test(txt),'fiche : passes en Z, droites, tour des îlots, trous');

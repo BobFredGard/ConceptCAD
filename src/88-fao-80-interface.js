@@ -162,7 +162,7 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['rough3d','+ Ébauche 3D'],['pocketisl','+ Poche à îlots'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
+    ['drill','+ Perçage'],['pocketisl','+ Poche à îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
     ['pattern','+ Répétition']]; // V0.95.3 : src/89-fao-repetition.js
 }
 /* ================= interface FAO : arbre + fiches panneau droit ================= */

@@ -210,7 +210,7 @@ function faoZoneProjLoops(setup,op){
   // -> [{pts:[[x,y(,z)],…], closed, z}] — polylignes XY (repère de l'opération) ;
   //    z = cote du plan de la sélection quand elle est plane, sinon null (plan de fond)
   const out=[];
-  const pl=(op.type==='rough3d'||op.type==='geofinish'||op.type==='geodesic'); // règle du plan de la sélection
+  const pl=(op.type==='rough3d'||op.type==='geofinish'||op.type==='geodesic'||op.type==='pocketisl'); // règle du plan de la sélection (V1.3.22 : + poche à îlots)
   const live=(typeof faoChainMode!=='undefined'&&faoChainMode&&faoChainMode.opId===op.id&&faoChainMode.kind!=='z')?faoChainMode:null;
   const add=function(L,slot){
     if(!L)return;
@@ -246,7 +246,8 @@ function faoZoneProjSig(setup,op){
 function faoZoneProj(setup,op){
   const loops=faoZoneProjLoops(setup,op);
   if(!loops.length||typeof faoThickSegs!=='function')return null;
-  let zf=+op.zbot; // plan de fond
+  // V1.3.22 : poche à îlots (Fred : « au niveau du plan Z0 ou de l'arête choisie ») : hors arête plane, plan Z0
+  let zf=op.type==='pocketisl'?0:+op.zbot; // plan de fond
   if(!isFinite(zf)){try{const st=faoOpView(setup,op).stock||setup.stock;zf=+st.z0;}catch(e){zf=NaN;}}
   const arr=[];
   loops.forEach(function(l){

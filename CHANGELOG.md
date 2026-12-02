@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**849 versions**, de `2026-09-28b` à `V1.3.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**850 versions**, de `2026-09-28b` à `V1.3.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9726,3 +9726,12 @@ CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
 **Test** : `test_fao_poche_ilots` (15) sur une pièce native (poche, îlot, marche, deux trous Ø8) : section exacte à chaque niveau, 3 passes + palier, aucune entaille (≥ −0,002), fond et marche vidés, mêmes passes avec ou sans les trous, maillage seul, défauts (Ø8 prise), nettoyage, aiguillage, fiche. Cavité 4S-25 (copie) : 2 niveaux, 68 passes droites, 50 contours, entaille mini −0,0017 mm sur la section exacte, aucun reste au-delà de 0,06 mm.
 
 CACHE_VER et FORMES_VER inchangés (nouvelle opération, parcours existants identiques).
+## V1.3.22 - FAO : Poche à îlots, une seule entrée par niveau, la fraise reste en bas
+
+**Cause** (Fred, 02/12 : « une fois que l'on est dedans, pourquoi remonter et re-rentrer en zigzag ? » ; « une hélice au centre suffit ! ou une rampe sur un long côté » ; « les zones doivent se trouver au niveau du plan Z0 ou de l'arête choisie » ; « tu mettras Poche à îlots avant l'Ébauche 3D ») : la liaison n'était cherchée qu'en ligne droite ; dès qu'un îlot coupait le chemin, la fraise remontait au plan de sécurité puis rentrait en rampe (Cavité 4S-25 : 75 remontées, 27 rampes, 3 km de rapides). Profondeur non ronde (26,667) : l'arrondi du point courant faisait croire que la fraise n'était plus au fond. La zone de la poche à îlots était dessinée au fond (op.zbot).
+
+**Correctif** (`89-fao-poche-ilots`, `89-fao-posage-repere`, `88-fao-80-interface`) : trajet à plat par la matière déjà vidée (plus court chemin sur une grille de 0,2 mm, raccourci en droites vérifiées : centres admis, outil dans le vidé, marge exacte ; maille fautive écartée et autre chemin) ; passe qui commence dans le plein : entrée par sa partie déjà vidée puis coupe de côté, ou pas latéral depuis le vidé voisin ; bandes qui touchent le vidé usinées d'abord ; contrôle approximatif de la grille remplacé par la marge exacte près des parois ; entre niveaux, petit saut à 1 mm au-dessus du niveau précédent. Zone dessinée à la cote de l'arête choisie, sinon sur Z0. Bouton « + Poche à îlots » avant « + Ébauche 3D ».
+
+**Test** : `test_fao_poche_ilots` (+5, 20) : une rampe par niveau, aucune remontée en cours d'usinage, plan de sécurité au début et à la fin seulement, zone à la cote de l'arête / plan Z0. Cavité 4S-25 : 2 rampes (une par niveau), 0 remontée, 12 mm de rapides, entaille mini −0,0017 mm, aucun reste.
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
