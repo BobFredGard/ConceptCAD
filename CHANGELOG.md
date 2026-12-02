@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**843 versions**, de `2026-09-28b` à `V1.3.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**844 versions**, de `2026-09-28b` à `V1.3.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9665,5 +9665,15 @@ CACHE_VER et FORMES_VER inchangés.
 **Correctif** (`20-62-conge-trois-faces`) : paire de même nature d'abord (deux arêtes vives, sinon deux coins rentrants ; mélangée en dernier) ; deux coins rentrants → boule dans le vide, section = le coin à remplir (de l'arc jusqu'un peu derrière les coins), ajoutée à la pièce (fusion, puis fusion tolérante) ; retenue si le volume augmente et que les coins sont pleins ; pas de prolongement aux bouts ; arc impossible → solution refusée proprement ; manuel Fonctions 3D.
 
 **Test** : `test_conge_trois_faces_autre` (15, +2 : fond de rainure arrondi R3,5, coins remplis exactement, fond et milieu vides) ; vérifié dans Chromium sur une copie de MERLIN-39-001 (fond de la rainure : R 3,5, +63,093 mm³ = calcul à la main).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.16 - FAO : copier / coller d'une application à l'autre
+
+**Cause** (Fred, 02/12 : « j'ai 2 applications d'ouvertes, j'essaie de copier un posage dans l'une pour le coller dans l'autre et rien ! idem pour les opérations ») : la copie FAO ne vivait qu'en mémoire et dans le `localStorage` de la page. Deux applications (ou l'application et Chrome) n'ont pas le même `localStorage` : l'autre ne voyait rien. De plus, `Ctrl+V` n'agissait que si une opération ou un posage était déjà sélectionné ; dans une pièce qu'on vient d'ouvrir, rien ne l'est.
+
+**Correctif** (`88-fao-81-copier-coller`) : la copie est aussi posée dans le presse-papiers de Windows, en texte marqué `ConceptCAD-FAO-v1:` (événement « copy » de `Ctrl+C`, et `navigator.clipboard.writeText`). `Ctrl+V` laisse venir l'événement « paste » et y lit ce texte (sans demande d'autorisation) ; sans copie FAO dans le presse-papiers, repli sur la copie locale comme avant. Le bouton Coller lit le presse-papiers par `navigator.clipboard.readText` (`faoPasteBtn`). En FAO, `Ctrl+V` colle même sans rien de sélectionné (posage actif) ; pas en esquisse ni dans la mise en plan. Un `Ctrl+C` de texte ordinaire n'est jamais remplacé (texte FAO posé seulement dans les 300 ms qui suivent une copie FAO). Manuel FAO.
+
+**Test** : `test_fao_copier_coller` (+7 : texte marqué prêt, texte ordinaire et texte abîmé refusés, autre application sans copie locale → posage collé avec ses 6 opérations, opération collée sans sélection dans le posage actif) ; vérifié dans Chrome avec deux fenêtres sans mémoire commune et de vrais `Ctrl+C` / `Ctrl+V` : posage collé (3 opérations) par `Ctrl+V` sans sélection, 2 opérations collées par le bouton Coller.
 
 CACHE_VER et FORMES_VER inchangés.

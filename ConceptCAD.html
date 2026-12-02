@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.15';
+const APP_VER='V1.3.16';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -65037,7 +65037,7 @@ function faoInitUI(){
       r1.appendChild(bc);
       const bv=document.createElement('button'); bv.id='faoPasteBtn'; bv.textContent='Coller';
       bv.title='Coller : des opérations dans le posage actif (après l’opération sélectionnée), un posage après le posage actif — Ctrl+V.';
-      bv.onclick=function(){ if(!faoPaste())faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.'); };
+      bv.onclick=function(){ faoPasteBtn(); };
       r1.appendChild(bv);
       cnt.appendChild(r1);
       cnt.appendChild(dup(grp('Exécution')));
@@ -66838,9 +66838,51 @@ function faoSelectedOps(){
     return ops.length?{setup:s,ops:ops}:null;
   }catch(e){ return null; }
 }
+/* V1.3.16 : la copie passe AUSSI par le presse-papiers de Windows (texte marqué
+   FAO_CLIP_TAG) : deux applications ConceptCAD, ou l'appli et Chrome (NumPLans),
+   n'ont pas le même localStorage. Ctrl+V lit le presse-papiers par l'événement
+   « paste » (sans autorisation) ; le bouton Coller par navigator.clipboard.
+   Presse-papiers sans copie FAO → repli sur localStorage (comme avant). */
+const FAO_CLIP_TAG='ConceptCAD-FAO-v1:';
+let faoClipTexte=null; // texte à poser dans l'événement « copy » qui suit Ctrl+C
+let faoClipDernier=null; // texte marqué de la dernière copie FAO
+let faoPasteAttente=null; // Ctrl+V en attente de son événement « paste »
 function faoClipSave(c){
   faoClip=c;
-  try{ localStorage.setItem('minifusion_faoClip',JSON.stringify(c)); }catch(e){}
+  let t=null;
+  try{ t=JSON.stringify(c); localStorage.setItem('minifusion_faoClip',t); }catch(e){}
+  try{
+    if(t){
+      faoClipDernier=FAO_CLIP_TAG+t;
+      if(typeof navigator!=='undefined'&&navigator.clipboard&&navigator.clipboard.writeText){
+        const p=navigator.clipboard.writeText(faoClipDernier);
+        if(p&&p.catch)p.catch(function(){});
+      }
+    }
+  }catch(e){}
+}
+function faoClipFromText(t){
+  // Copie FAO lue dans un texte du presse-papiers, ou null.
+  try{
+    t=String(t||'').trim();
+    if(t.indexOf(FAO_CLIP_TAG)!==0)return null;
+    const c=JSON.parse(t.slice(FAO_CLIP_TAG.length));
+    return c&&(c.kind==='ops'||c.kind==='setup')?c:null;
+  }catch(e){ return null; }
+}
+function faoPasteBtn(){
+  // Bouton « Coller » : presse-papiers de Windows d'abord, sinon copie locale.
+  const fin=function(c){ if(!faoPaste(c||undefined))faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.'); };
+  try{
+    if(typeof navigator!=='undefined'&&navigator.clipboard&&navigator.clipboard.readText){
+      navigator.clipboard.readText().then(function(t){ fin(faoClipFromText(t)); },function(){ fin(null); });
+      return;
+    }
+  }catch(e){}
+  fin(null);
+}
+function faoInFaoWs(){
+  try{ return typeof document!=='undefined'&&document.body&&document.body.getAttribute('data-ws')==='fao'; }catch(e){ return false; }
 }
 function faoClipLoad(){
   try{ const t=localStorage.getItem('minifusion_faoClip'); if(t){ const c=JSON.parse(t); if(c&&c.kind)return c; } }catch(e){}
@@ -66895,9 +66937,10 @@ function faoFreshOp(o){
   delete n.stale; // faoStaleScan tranche (nouvel id = pas de parcours en mémoire)
   return n;
 }
-function faoPaste(){
+function faoPaste(clip){
   // Colle le presse-papiers ; renvoie le nombre d'éléments collés (0 = rien).
-  const c=faoClipLoad();
+  // clip : copie lue dans le presse-papiers de Windows (sinon la copie locale).
+  const c=clip||faoClipLoad();
   if(!c)return 0;
   try{
     const r=faoRoot();
@@ -67003,12 +67046,48 @@ function faoClipKeyTarget(t){
     if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;
     const k=String(e.key||'').toLowerCase();
     if(k!=='c'&&k!=='v')return;
-    if(typeof sel==='undefined'||!sel||!(sel.kind==='faoOp'||sel.kind==='faoSetup'))return;
+    const faoSel=typeof sel!=='undefined'&&sel&&(sel.kind==='faoOp'||sel.kind==='faoSetup');
+    // V1.3.16 : Ctrl+V colle aussi sans rien de sélectionné, dès qu'on est en FAO
+    // (pièce qu'on vient d'ouvrir dans l'autre application).
+    if(!faoSel&&!(k==='v'&&faoInFaoWs()))return;
     if(faoClipKeyTarget(e.target))return;
     try{ if(window.getSelection&&String(window.getSelection())!=='')return; }catch(err){} // texte surligné
     try{ if(document.querySelector&&document.querySelector('.mffDlgBg'))return; }catch(err){}
-    const n=k==='c'?faoCopy():faoPaste();
-    if(n){ e.preventDefault(); if(e.stopImmediatePropagation)e.stopImmediatePropagation(); }
+    try{ if(typeof mepIsOpen==='function'&&mepIsOpen())return; }catch(err){}
+    try{ if(typeof skEdit!=='undefined'&&skEdit)return; }catch(err){}
+    if(k==='c'){
+      // L'événement « copy » qui suit pose le texte dans le presse-papiers de Windows :
+      // pas de preventDefault ici, sinon il n'a pas lieu.
+      faoClipTexte=null;
+      if(!faoCopy())return;
+      faoClipTexte=faoClipDernier;
+      setTimeout(function(){ faoClipTexte=null; },300); // jamais sur une copie de texte plus tard
+      if(e.stopImmediatePropagation)e.stopImmediatePropagation();
+      return;
+    }
+    // Ctrl+V : on laisse venir l'événement « paste » (il porte le presse-papiers de
+    // Windows) ; s'il ne vient pas, copie locale au bout de 300 ms.
+    if(e.stopImmediatePropagation)e.stopImmediatePropagation();
+    const jeton={};
+    faoPasteAttente=jeton;
+    setTimeout(function(){
+      if(faoPasteAttente!==jeton)return;
+      faoPasteAttente=null;
+      if(!faoPaste())faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.');
+    },300);
+  },true);
+  window.addEventListener('copy',function(e){
+    if(!faoClipTexte)return;
+    const t=faoClipTexte; faoClipTexte=null;
+    try{ if(e.clipboardData){ e.clipboardData.setData('text/plain',t); e.preventDefault(); } }catch(err){}
+  },true);
+  window.addEventListener('paste',function(e){
+    if(!faoPasteAttente)return;
+    faoPasteAttente=null;
+    let c=null;
+    try{ c=faoClipFromText(e.clipboardData&&e.clipboardData.getData('text/plain')); }catch(err){}
+    try{ e.preventDefault(); if(e.stopImmediatePropagation)e.stopImmediatePropagation(); }catch(err){}
+    if(!faoPaste(c||undefined))faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.');
   },true);
 })();
 
