@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**848 versions**, de `2026-09-28b` à `V1.3.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**854 versions**, de `2026-09-28b` à `V1.3.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9717,3 +9717,57 @@ CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
 **Test** : `test_fao_correction_cote` (+4, 19) : +0,02 → fraise vue Ø8,02, hélice R 2,49 ; Machine → programme au rayon 6,49 ; Usure → centre outil 2,49 ; champ dans la fiche de l'alésage.
 
 CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
+## V1.3.21 - FAO : Poche à îlots (passes droites, tour des îlots, reprise, une seule fraise)
+
+**Cause** (Fred, 02/12, sur la Cavité 4S-25, import STEP : « usiner toute la poche qui correspond à l'Ébauche 3D … privilégier les parcours droits puis autour des îlots et finir ce qui reste à finir avec une fraise de 8 et pas de 6 … une passe dédiée à ce type de poche … entrer le nombre de passes en Z et surtout, que les trous Ø8 ne soient pas pris en compte » ; « il faut que ça fonctionne aussi bien sur une pièce native que STEP ») : l'Ébauche 3D ne passait pas la Ø8 dans les canaux de 9 mm sans détourer les trous.
+
+**Correctif** (`89-fao-poche-ilots` nouveau, `88-fao-80-interface`, `88-fao-50-caches-dispatch`, `88-fao-40-zone-plans`, `88-fao-10-etat`, `88-fao-58-multicoeur`, `88-fao-60-postprocesseurs`, icônes et fiche du ruban) : opération `pocketisl`. Par niveau (nombre de passes en Z égales + paliers aux fonds plats) : section EXACTE du solide (corps natif ou BRep de l'import STEP, repli sur la tranche du maillage), carte de matière, champ de distance ; 1) passes droites dans les bandes droites (X / Y, va-et-vient), rognées sur la marge exacte ; 2) contours (lignes de niveau recalées sur la section exacte, coins, arcs G2 / G3, avalant) ; 3) reprise du reste atteignable. Trous sous le fond absents des sections ; trous ouverts plus haut bouchés jusqu'à Ø 25. Entrées : droit dans le vide, sinon rampe va-et-vient ; liaisons à plat contrôlées sur la marge exacte. Calcul au fil principal (noyau).
+
+**Test** : `test_fao_poche_ilots` (15) sur une pièce native (poche, îlot, marche, deux trous Ø8) : section exacte à chaque niveau, 3 passes + palier, aucune entaille (≥ −0,002), fond et marche vidés, mêmes passes avec ou sans les trous, maillage seul, défauts (Ø8 prise), nettoyage, aiguillage, fiche. Cavité 4S-25 (copie) : 2 niveaux, 68 passes droites, 50 contours, entaille mini −0,0017 mm sur la section exacte, aucun reste au-delà de 0,06 mm.
+
+CACHE_VER et FORMES_VER inchangés (nouvelle opération, parcours existants identiques).
+## V1.3.22 - FAO : Poche à îlots, une seule entrée par niveau, la fraise reste en bas
+
+**Cause** (Fred, 02/12 : « une fois que l'on est dedans, pourquoi remonter et re-rentrer en zigzag ? » ; « une hélice au centre suffit ! ou une rampe sur un long côté » ; « les zones doivent se trouver au niveau du plan Z0 ou de l'arête choisie » ; « tu mettras Poche à îlots avant l'Ébauche 3D ») : la liaison n'était cherchée qu'en ligne droite ; dès qu'un îlot coupait le chemin, la fraise remontait au plan de sécurité puis rentrait en rampe (Cavité 4S-25 : 75 remontées, 27 rampes, 3 km de rapides). Profondeur non ronde (26,667) : l'arrondi du point courant faisait croire que la fraise n'était plus au fond. La zone de la poche à îlots était dessinée au fond (op.zbot).
+
+**Correctif** (`89-fao-poche-ilots`, `89-fao-posage-repere`, `88-fao-80-interface`) : trajet à plat par la matière déjà vidée (plus court chemin sur une grille de 0,2 mm, raccourci en droites vérifiées : centres admis, outil dans le vidé, marge exacte ; maille fautive écartée et autre chemin) ; passe qui commence dans le plein : entrée par sa partie déjà vidée puis coupe de côté, ou pas latéral depuis le vidé voisin ; bandes qui touchent le vidé usinées d'abord ; contrôle approximatif de la grille remplacé par la marge exacte près des parois ; entre niveaux, petit saut à 1 mm au-dessus du niveau précédent. Zone dessinée à la cote de l'arête choisie, sinon sur Z0. Bouton « + Poche à îlots » avant « + Ébauche 3D ».
+
+**Test** : `test_fao_poche_ilots` (+5, 20) : une rampe par niveau, aucune remontée en cours d'usinage, plan de sécurité au début et à la fin seulement, zone à la cote de l'arête / plan Z0. Cavité 4S-25 : 2 rampes (une par niveau), 0 remontée, 12 mm de rapides, entaille mini −0,0017 mm, aucun reste.
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.23 - FAO : Poche à îlots, hélice au centre, tours des îlots à la fin zone par zone, en avalant
+
+**Cause** (Fred, 02/12 : « il faut privilégier l'hélice à la rampe et surtout à la rampe zigzag. Du coup, une hélice au centre et tous les usinages partent de là suivant X ou Y » ; « si au bout d'une ligne droite il y a un rayon, tu finis le tour complet » ; « pour la toute fin, quand tu finis les îlots, tu peux les faire par zone ») : entrée en rampe va-et-vient au début d'une passe ; tours des îlots faits à chaque niveau entre les passes droites et la reprise. Les tours étaient en **opposition** (matière à gauche) alors que la fiche disait avalant : les boucles de `faoPiIso` ont la matière à gauche, il fallait les retourner.
+
+**Correctif** (`89-fao-poche-ilots`, `88-fao-10-etat`) : entrée en hélice (rayon 0,4 Ø, au moins 0,15 Ø, pas = Descente par tour, un tour à plat au fond) à la place libre la plus proche du centre de la zone, contrôlée sur la marge exacte ; rampe seulement si aucune hélice n'entre. Tours des îlots et des parois gardés pour la fin : regroupés par zone (même îlot à tous les niveaux), zones de proche en proche, chaque zone du haut vers le bas, trajets à la hauteur du tour par le vidé du niveau le plus haut ; reprise sans les mailles que ces tours enlèveront. Tours retournés en avalant (matière à droite). Case « Finir les virages » (op.piVirages, non cochée) : au bout d'une passe droite, la fraise suit le milieu du canal dans le virage ; les trajets déjà coupés servent ensuite de passage. Non cochée par défaut : sur la Cavité 4S-25 les deux tours de paroi vident déjà les virages, elle coûte 1,2 min (17,6 contre 16,4).
+
+**Test** : `test_fao_poche_ilots` (+3, 23) : une hélice par niveau, tours des îlots en avalant (G2 autour des coins), tours regroupés à la fin. Cavité 4S-25 : 2 hélices au centre, 0 rampe, 0 remontée, entaille mini −0,0018 mm, aucun reste, 16,4 min (V1.3.22 : 16,4).
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.24 - FAO : Poche à îlots, vidage en suivant les parois
+
+**Cause** (Fred, 02/12, après V1.3.23 : « je n'ai pas vu de différence avec ou sans [Finir les virages] ! Il faudrait faire un parcours qui aille au plus court » ; « je ne comprends pas ces traits. Mon idée est de suivre les parois et de les finir. Si parois tangentes entre elles, on continue » ; « si cela demande de lever 3/4 fois, c'est possible aussi ») : les passes droites s'arrêtent à chaque croisement et au début de chaque virage ; la fraise rejoint la passe suivante par des liaisons en travers des canaux (2,8 m sur la Cavité 4S-25), illisibles à l'écran.
+
+**Correctif** (`89-fao-poche-ilots`, `88-fao-10-etat`) : nouvelle stratégie de vidage « Suivre les parois » (op.piMode absent ; « Passes droites » = op.piMode 'droites', comme avant), par défaut : tours parallèles aux parois (lignes de niveau de la marge recalées sur la section exacte, raccords tangents suivis d'un trait), espacés du pas latéral, du milieu du canal vers la paroi ; regroupés par îlot, îlots de proche en proche ; chaque tour commence au point le plus proche qui touche déjà le vidé, on passe d'un tour au suivant par un pas latéral ; le dernier laisse « Laissé aux contours », les tours à la cote restent à la fin (V1.3.23). Entrée dans le plein : hélice dès qu'elle tient (aussi en Passes droites), rampe sinon. Essai écarté : ordre des passes droites sur la vraie distance par le vidé (calcul trop long).
+
+**Test** : `test_fao_poche_ilots` (+5, 28) : Suivre les parois par défaut ; aucune entaille, fond et marche vidés, aucune passe droite, hélices, au plus 4 remontées. Cavité 4S-25 : 72 tours, 4 hélices, 2 rampes, 2 remontées, entaille mini −0,0018 mm, aucun reste, 16,1 min (Passes droites : 16,4).
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.25 - FAO : Poche à îlots, ce qui est hors d'atteinte à plat gardé pour la fin
+
+**Cause** (Fred, 02/12, après V1.3.24 : « quand je disais lever 3/4 fois, c'est à la fin pour enlever ce qui reste, pas en plein milieu. Mais on avance ») : en Suivre les parois, un îlot que la fraise ne rejoignait pas par le vidé était pris à son tour, avec une remontée au plan de sécurité et une nouvelle entrée en plein vidage (Cavité 4S-25 : 2 remontées, 2 petits sauts).
+
+**Correctif** (`89-fao-poche-ilots`) : avant chaque tour, la fraise vérifie qu'elle le rejoint à plat (liaison droite, pas latéral, trajet par le vidé ou entrée de côté) ; l'îlot le plus proche joignable est pris d'abord ; ceux qu'elle ne rejoint pas attendent la fin (la reprise les laisse), puis sont faits après le vidage de tous les niveaux, avant les tours de finition.
+
+**Test** : `test_fao_poche_ilots` (+1, 29) : en Suivre les parois, remontées seulement à la fin. Cavité 4S-25 : 0 remontée pendant le vidage (une seule ensuite pour les 10 tours gardés pour la fin, plus la remontée finale), entaille mini −0,0018 mm, aucun reste, 15,9 min.
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.26 - FAO : Poche à îlots, entrée en quart d'hélice depuis le vidé, plus de zigzag, pas de repasse sans surépaisseur
+
+**Cause** (Fred, 02/12 : « pourquoi il me reste 1 zigzag dans un rayon ? » ; « ou tout simplement l'entrée en arc de cercle depuis une zone usinée … une sorte de 1/4 d'hélice … on part de 0,5 mm pour arriver à 0 … 0,5 en Z » ; « pourquoi les îlots repassent tous à la fin ? Si je ne mets pas de décalage de parois, pas la peine ») : un tour dans un couloir à peine plus large que la fraise (SIRAP-14-002 : le long de la paroi extérieure, rayon R25,5) n'avait pas la place d'une hélice et rentrait en rampe zigzag ; un tour gardé pour la fin n'était pas repris quand ses voisins le rendaient joignable ; les tours à la cote repassaient à la fin même sans Laissé aux contours.
+
+**Correctif** (`89-fao-poche-ilots`) : entrée dans le plein, dans l'ordre : quart de cercle tangent au départ du tour, commencé dans le vidé côté vidé (plus petit rayon possible, depuis 0,5 mm), en descendant de 0,5 mm (quart d'hélice) ; sinon pas latéral depuis le vidé voisin ; sinon hélice au départ ou tout près puis coupe de côté ; rampe seulement en dernier. Tours gardés pour la fin repris au même niveau dès qu'ils deviennent joignables. Suivre les parois sans Laissé aux contours : le dernier tour du vidage est à la cote, pas de tours à la fin.
+
+**Test** : `test_fao_poche_ilots` (+2, 31) : aucune rampe en Suivre les parois ; sans Laissé aux contours, aucun tour à la fin, aucune entaille, tout vidé. Cavité 4S-25 : 0 rampe, 0 remontée en cours, entaille mini −0,0018 mm, aucun reste, 15,6 min. SIRAP-14-002 (copie) : 0 rampe (2 avant), 8,6 min.
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).

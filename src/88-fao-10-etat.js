@@ -208,6 +208,17 @@ function faoSanitiseOps(s){
       if(op.cutDir!=='edge')delete op.limit;
       if(op.slotThru!==true||op.cutDir==='edge')delete op.slotThru; // V0.99.93 : à travers (absent = profondeur)
       ['cside','leadR','overlap','tabN','tabW','tabH','descente','pente','penteTour','c3d','slotDz','slotLead'].forEach(function(k){delete op[k];});
+    }else if(op.type==='pocketisl'){ // V1.3.21 : poche à îlots (src/89-fao-poche-ilots.js)
+      if(!(isFinite(+op.penteTour)&&+op.penteTour>0))delete op.penteTour;
+      ['nZ','nC'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>=1))delete op[k];});
+      ['ae','aeC','piFin','trousMax'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>=0))delete op[k];});
+      if(op.piDir!=='X'&&op.piDir!=='Y')delete op.piDir;
+      if(op.piZig!=='uni')delete op.piZig;
+      if(op.paliers!==false)delete op.paliers;
+      if(op.piReste!==false)delete op.piReste;
+      if(op.piVirages!==true)delete op.piVirages; // V1.3.23 : finir les virages (absent = non)
+      if(op.piMode!=='droites')delete op.piMode; // V1.3.24 : vidage (absent = suivre les parois)
+      ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     }else if(op.type==='chamfer'){ // V0.7.9 : chanfrein — côté, entrées, recouvrement, largeur, décalage de pointe
       if(op.cside!=='ext'&&op.cside!=='int'&&op.cside!=='auto')delete op.cside;
       ['leadR','overlap','w','tipOff','z'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&(k==='z'||+op[k]>=0)))delete op[k];});
@@ -255,7 +266,7 @@ function faoSanitiseOps(s){
     // 2026-10-08-003 : sens de passe — seuls 'avalant' et 'bidir' survivent,
     // et seulement sur l'Ebauche 3D et la finition géodésique (2026-10-13-007 :
     // rétro-ingénierie cav.txt — sens opposé alterné sur Crêtes constantes).
-    if(faoContourProfil(op)||op.type==='chamfer'||op.type==='slotcut'){ if(op.sens!=='avalant'&&op.sens!=='opp')delete op.sens; }
+    if(faoContourProfil(op)||op.type==='chamfer'||op.type==='slotcut'||op.type==='pocketisl'){ if(op.sens!=='avalant'&&op.sens!=='opp')delete op.sens; }
     else if((op.type!=='rough3d'&&op.type!=='geofinish'&&op.type!=='geodesic'&&!faoPocketAdapt(op))||(op.sens!=='avalant'&&op.sens!=='bidir'))delete op.sens;
     // 2026-10-13-007 : direction des passes parallèles — 'auto'/'x'/'y'/'ang'
     // sur Crêtes constantes (+ angle fini si 'ang'), absent = auto (axe long).

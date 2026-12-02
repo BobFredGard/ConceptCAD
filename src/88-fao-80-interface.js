@@ -75,7 +75,7 @@ function faoPocketFloor(mesh,loop,zMin){
 function faoPocketAdapt(op){ return !!(op&&op.type==='pocket'&&op.strat==='adaptive'); }
 // Opérations calculées sur le MAILLAGE du solide (clé de cache liée au solide).
 function faoMeshOp(op){ return !!(op&&(op.type==='rough3d'||op.type==='geofinish'||op.type==='geodesic'||faoPocketAdapt(op)||
-  (typeof faoContourProfil==='function'&&faoContourProfil(op))||op.type==='chamfer'||op.type==='slotcut')); }
+  (typeof faoContourProfil==='function'&&faoContourProfil(op))||op.type==='chamfer'||op.type==='slotcut'||op.type==='pocketisl')); }
 function faoOpDefaults(type){
   const s=faoStock(); const job=faoDoc();
   const tool=(job.tools&&job.tools[0])||{id:'T1',d:10};
@@ -145,6 +145,14 @@ function faoOpDefaults(type){
     return Object.assign({},base,{type:'slotcut',toolId:st?st.id:base.toolId,
       ztop:s.z1, zbot:Math.round((s.z0+s.z1)/2*10)/10, nR:1, ae:2, fin:0, sens:'avalant'});
   }
+  // V1.3.21 : POCHE À ÎLOTS — passes droites, tour des îlots, reprise, une seule fraise (src/89-fao-poche-ilots.js)
+  if(type==='pocketisl'){
+    const fl=(job.tools||[]).filter(function(t){return t&&(t.kind==='flat'||!t.kind)&&+t.d>0;});
+    const ft=fl.find(function(t){return +t.d===8;})||fl[0];
+    return Object.assign({},base,{type:'pocketisl',toolId:ft?ft.id:base.toolId,
+      limit:{mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0},
+      ztop:s.z1, zbot:s.z0, nZ:2, radial:0, axial:0, sens:'avalant'});
+  }
   if(['facing','pocket','contour','drill','rough3d','geofinish','geodesic'].indexOf(type)<0)return null;
   return Object.assign({},base,{type:type});
 }
@@ -154,7 +162,7 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
+    ['drill','+ Perçage'],['pocketisl','+ Poche à îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
     ['pattern','+ Répétition']]; // V0.95.3 : src/89-fao-repetition.js
 }
 /* ================= interface FAO : arbre + fiches panneau droit ================= */
@@ -998,7 +1006,7 @@ function faoRenderTree(){
 function faoOpShortLabel(op){
   if(faoIsPattern(op)){ try{ return faoPatternLabel(faoSetupOfOp(op),op); }catch(e){ return 'Répétition'; } }
   if(typeof tourOpIs==='function'&&tourOpIs(op))return tourOpLabel(op);
-  const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',drill:'Perçage',
+  const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition',geodesic:'Géodésique'}[op.type]||op.type;
   if(op.type==='drill'){
     // 2026-10-15-013 : libellé selon le cycle et les trous (« Taraudage M8 (4) »).
@@ -1422,7 +1430,7 @@ function faoSetupTabs(p,setup){
 function faoOpCardElement(setup,op,i){
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
-  const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',drill:'Perçage',
+  const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition',geodesic:'Géodésique'};
   const r=faoRow();
   const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=op.on!==false;
@@ -1558,6 +1566,8 @@ function faoOpCardElement(setup,op,i){
     faoChamferRows(d,setup,op); // src/89-fao-chanfrein.js
   }else if(op.type==='slotcut'){
     faoSlotCutRows(d,setup,op); // src/89-fao-decoupe-3tailles.js
+  }else if(op.type==='pocketisl'){
+    faoPocketIslRows(d,setup,op); // src/89-fao-poche-ilots.js
   }else if(faoContourProfil(op)){
     faoContourRows(d,setup,op);
   }else if((op.type==='pocket'&&!faoPocketAdapt(op))||op.type==='contour'){
