@@ -619,6 +619,28 @@ function faoGenDrillPlan(plan,secuAbs,op){
   });
   return moves;
 }
+function faoHoleTipAngOf(op,d){
+  // Angle de pointe dessiné des trous BORGNES de Ø d de l'opération (0 = fond plat ou aucun).
+  const h=(op&&op.holes||[]).find(function(q){return !q.through&&+q.tipAng>0&&Math.abs(+q.d-d)<0.02;});
+  return h?Math.round(+h.tipAng):0;
+}
+function faoDrillDepthNote(op,t){
+  // Profondeur obtenue (1er trou borgne) : « pointe à Z … = plein Ø à Z … − pointe … mm (foret …°) »
+  // + alerte quand l'angle du foret n'est pas celui de la pointe dessinée.
+  if(!t||(op.cycle||'drill')!=='drill'&&op.cycle!=='peck'&&op.cycle!=='chip')return '';
+  const h=(op.holes||[]).find(function(q){return !q.through;});if(!h)return '';
+  const z=faoDrillDepthOf(op,t,h),L=faoToolTipLen(t),a=faoToolAngle(t),f=function(v){return (+(+v).toFixed(3)).toLocaleString('fr-FR');};
+  const mode=op.depthMode||'full';
+  const fz=function(v){return f(faoDsp(op,v,2));}; // Z dans le repère affiché de l'opération
+  let s='Ø'+f(h.d)+' borgne : pointe à Z '+fz(z);
+  if(mode==='full')s+=' = plein Ø à Z '+fz(h.zbot)+' − pointe '+f(L)+' mm (foret '+f(a)+'°)';
+  else if(mode==='tip')s+=' (le plein Ø s’arrête '+f(L)+' mm plus haut)';
+  if(mode==='full'&&+h.tipAng>0&&Math.abs(a-h.tipAng)>0.5){
+    const Lm=(h.d/2)/Math.tan(h.tipAng*Math.PI/360);
+    s+=' · ⚠ pointe dessinée à '+f(h.tipAng)+'° : la pointe du foret '+(L>Lm?'descend ':'s’arrête ')+f(Math.abs(L-Lm))+' mm '+(L>Lm?'plus bas':'plus haut')+' que le dessin';
+  }
+  return s;
+}
 /* ----- outil : affectation automatique ----- */
 function faoDrillAutoTool(setup,op,d){
   // Foret du bon Ø dans la bibliothèque, sinon création ; foret à centrer pour un pointage.
@@ -645,7 +667,10 @@ function faoDrillAutoTool(setup,op,d){
     op.toolId=tt.id;delete op.cut;return {tool:tt,made:mk};
   }
   // pointage : foret à pointer OU foret à centrer de la bibliothèque
-  const fits=function(x){ return want==='spot'?(x.kind==='spot'||x.kind==='center'):(x.kind===want&&Math.abs(+x.d-d)<0.011); };
+  // V1.3.17 : foret d'un trou borgne à pointe = même ANGLE que la pointe dessinée (Fred, 02/12 : trous
+  // taraudés dessinés à 140°, foret créé à 118° → plein Ø au fond, mais la pointe 0,8 mm sous le dessin)
+  const ta=want==='drill'?faoHoleTipAngOf(op,d):0;
+  const fits=function(x){ return want==='spot'?(x.kind==='spot'||x.kind==='center'):(x.kind===want&&Math.abs(+x.d-d)<0.011&&!(ta&&Math.abs(faoToolAngle(x)-ta)>0.5)); };
   if(cur&&fits(cur))return null;
   let t=tools.find(fits);
   let made=false;
@@ -656,7 +681,7 @@ function faoDrillAutoTool(setup,op,d){
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Alésoir D'+(+d.toFixed(3))+(h0?' '+h0.ream.tol:''),kind:'ream',d:+d.toFixed(3),cornerR:0,flutes:6,vc:30,fz:0.03,ang:90}
       :want==='spot'
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret à pointer D10',kind:'spot',d:10,cornerR:0,flutes:2,vc:60,fz:0.03,ang:90}
-      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2)),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:118};
+      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2))+(ta&&ta!==118?' '+ta+'°':''),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:ta||118};
     tools.push(t);made=true;
   }
   op.toolId=t.id;delete op.cut;
@@ -853,9 +878,25 @@ function faoDrillSections(setup,op,d){
     rd.appendChild(faoLab('Parois'));
     rd.appendChild(faoNumFx(op,'radial',faoHelixWall(op),function(v){op.radial=Math.max(0,v);},44,0.05,
       'Matière laissée sur la paroi du trou (mm, au rayon) pour la finition : alésoir, outil à aléser ou passe de finition. 0 = trou fraisé à la cote.'));
+    // V1.3.18 : passe de finition et correcteur d'outil (demande de Fred, 02/12)
+    rd.appendChild(faoLab('Finition'));
+    rd.appendChild(faoNumFx(op,'helixFin',faoHelixFin(op),function(v){if(isFinite(v)&&v>0)op.helixFin=v;else delete op.helixFin;},44,0.05,
+      'Passe de finition : matière (mm, au rayon) laissée par l’ébauche puis enlevée par une dernière hélice, avec entrée et sortie tangentes. 0 = pas de passe de finition.'));
+    rd.appendChild(faoLab('Correcteur'));
+    rd.appendChild(faoSel([['off','Aucun'],['wear','Usure (G41)'],['control','Machine (G41)']],faoHelixComp(op),
+      function(v){if(v==='wear'||v==='control')op.helixComp=v;else delete op.helixComp;},
+      'Correcteur d’outil de la dernière hélice (finition) — Aucun : centre de la fraise programmé, sans G41 · Usure : G41, trajectoire au centre de la fraise, la CN ne corrige que l’usure (rayon de la table = écart, 0 au départ) · Machine : G41, trajectoire au Ø du trou, la CN décale du rayon de la table d’outils. Entrée G41 et sortie G40 dans le trou, en ligne droite puis arc tangent.'));
+    // V1.3.20 : correction de Ø de l'opération (même valeur que l'onglet Outil) juste à côté du
+    // Correcteur (Fred, 02/12 : « on ne veut pas utiliser le correcteur de la machine, mais l'ajouter à
+    // l'opération qui verra la fraise plus grande ou plus petite »)
+    if(faoToolDCorOk(tH)){
+      rd.appendChild(faoLab('Correction Ø'));
+      rd.appendChild(faoNumFx(op,'dCor',faoDCorVal(op.dCor),function(v){const c=faoDCorVal(v);if(c)op.dCor=c;else delete op.dCor;},60,0.005,
+        'Correction du Ø de la fraise pour CETTE opération (mm, + ou −), sans toucher au correcteur de la machine. + : la fraise est vue plus grosse, l’alésage sort plus petit ; − : vue plus petite, l’alésage sort plus grand. Même valeur que « Correction Ø » de l’onglet Outil, ajoutée à celle de la fiche de l’outil.'));
+    }
     const h0=(op.holes||[])[0],wall=faoHelixWall(op);
     const nt=document.createElement('span');nt.className='fao-meta';
-    if(h0){const Rr=(h0.d-dT)/2-wall;nt.textContent=Rr>0.02?('fraise Ø'+(+dT.toFixed(4))+' dans Ø'+(+h0.d.toFixed(2))+(wall>0?' · laisse '+(+wall.toFixed(3))+' à la paroi (fraisé à Ø'+(+(h0.d-2*wall).toFixed(3))+')':'')+' · rayon de trajectoire '+Rr.toFixed(3)+(Rr>dT/2*0.9?' · plusieurs anneaux':'')+' · pas '+faoHelixPitch(op,Rr,dT).toFixed(2)):('⚠ fraise Ø'+(+dT.toFixed(4))+' trop grosse pour Ø'+(+h0.d.toFixed(2))+(wall>0?' avec '+(+wall.toFixed(3))+' laissé à la paroi':''));}
+    if(h0){const Rr=(h0.d-dT)/2-wall;nt.textContent=Rr>0.02?('fraise Ø'+(+dT.toFixed(4))+' dans Ø'+(+h0.d.toFixed(2))+(wall>0?' · laisse '+(+wall.toFixed(3))+' à la paroi (fraisé à Ø'+(+(h0.d-2*wall).toFixed(3))+')':'')+' · rayon de trajectoire '+Rr.toFixed(3)+(Rr>dT/2*0.9?' · plusieurs anneaux':'')+' · pas '+faoHelixPitch(op,Rr,dT).toFixed(2)+(faoHelixFin(op)>0?' · finition '+(+faoHelixFin(op).toFixed(3))+' au rayon':'')+(faoHelixComp(op)!=='off'?' · '+(faoHelixComp(op)==='control'?'G41 au Ø du trou (rayon dans la table)':'G41 usure (centre de la fraise)'):'')):('⚠ fraise Ø'+(+dT.toFixed(4))+' trop grosse pour Ø'+(+h0.d.toFixed(2))+(wall>0?' avec '+(+wall.toFixed(3))+' laissé à la paroi':''));}
     rd.appendChild(nt);
   }else if(op.cycle==='tap'){
     rd.appendChild(faoLab('Longueur filetée'));
@@ -882,6 +923,8 @@ function faoDrillSections(setup,op,d){
     if((op.depthMode||'full')==='manual'){rd.appendChild(faoLab('Z')); rd.appendChild(faoNum(faoDsp(op,op.zbot,2),function(v){op.zbot=faoInp(op,v,2);},52,null,'Z de la pointe (mm)'));}
     rd.appendChild(faoLab('Débouchage'));
     rd.appendChild(faoNumFx(op,'brk',isFinite(+op.brk)?+op.brk:1,function(v){op.brk=Math.max(0,v);},44,0.5,'Trous débouchants : dépassement sous la pièce (mm)'));
+    const dn=faoDrillDepthNote(op,t);
+    if(dn){const w=document.createElement('div');w.className=dn.indexOf('⚠')>=0?'fao-note':'fao-meta';w.textContent=dn;d.appendChild(w);}
   }
   rd.appendChild(faoLab('Ordre'));
   rd.appendChild(faoSel([['auto','Plus court'],['zigzag','Zigzag']],op.order||'auto',function(v){op.order=v;},'Ordre de passage des trous'));
@@ -1437,17 +1480,72 @@ function faoHelixWall(op){
   const v=op?faoRA(op).radial:0;
   return isFinite(v)&&v>0?v:0;
 }
-function faoGenHelixPlan(plan,toolD,op,secuAbs){
-  const moves=[],rt=toolD/2,wall=faoHelixWall(op);
+function faoHelixFin(op){
+  // V1.3.18 : passe de finition (mm laissés au rayon par l'ébauche, enlevés par une dernière hélice)
+  const v=op?+op.helixFin:0;
+  return isFinite(v)&&v>0?v:0;
+}
+function faoHelixComp(op){
+  // V1.3.18 : correcteur d'outil de la finition — 'off' (centre outil, sans G41), 'wear' (G41,
+  // trajectoire au centre outil : la CN corrige l'usure), 'control' (G41, trajectoire au Ø du trou :
+  // la CN décale du rayon de la table d'outils)
+  const c=op&&op.helixComp;
+  return c==='wear'||c==='control'?c:'off';
+}
+function faoHelixFinPass(moves,p,R,rt,z0,z1,s,sEnd,op,toolD,comp,rtN){
+  // Passe de finition au rayon R (centre outil) : entrée dans le vide (z0) par une droite G41 puis un
+  // arc tangent, hélice jusqu'au fond, tour complet, sortie par un arc tangent et une droite G40 vers le
+  // centre, remontée. 'control' : chaque mouvement porte le point PROGRAMMÉ (Ø du trou) — pgd (droite :
+  // écart au centre outil), pgk (arc : rayon programmé / rayon centre outil, même centre).
+  const rc=R/2, lx=p.x+R-rc; // arc d'entrée : centre (lx, y), tangent intérieurement au cercle R
+  const ctl=comp==='control', on=comp!=='off';
+  // V1.3.20 : point programmé = centre outil + rayon NOMINAL (la CN ajoute le rayon de sa table) : la
+  // correction de Ø de l'opération déplace donc aussi le contour programmé
+  const rp=isFinite(+rtN)&&+rtN>0?+rtN:rt;
+  const kL=ctl?(rc+rp)/rc:0, kW=ctl?(R+rp)/R:0;
+  const add=function(m,k,d){ if(ctl){ if(k)m.pgk=k; if(d)m.pgd=d; } moves.push(m); return m; };
+  if(s!==null)moves.push({r:1,x:p.x,y:p.y,z:s});
+  moves.push({r:1,x:p.x,y:p.y,z:z0});
+  const a1=add({r:0,x:lx,y:p.y-rc,z:z0},0,[0,-rp]); if(on)a1.cmp='G41';
+  add({r:0,x:p.x+R,y:p.y,z:z0,arc:{i:0,j:rc,cw:false}},kL);
+  const pitch=faoHelixPitch(op,R,toolD);
+  const nq=Math.ceil(Math.max(0.25,(z0-z1)/pitch)*4);
+  let a=0;
+  for(let q=1;q<=nq;q++){
+    const b=q*Math.PI/2,zq=z0-(z0-z1)*q/nq;
+    add({r:0,ent:1,x:p.x+R*Math.cos(b),y:p.y+R*Math.sin(b),z:zq,arc:{i:-R*Math.cos(a),j:-R*Math.sin(a),cw:false}},kW);
+    a=b;
+  }
+  for(let q=1;q<=4;q++){
+    const b=a+q*Math.PI/2,b0=a+(q-1)*Math.PI/2;
+    add({r:0,x:p.x+R*Math.cos(b),y:p.y+R*Math.sin(b),z:z1,arc:{i:-R*Math.cos(b0),j:-R*Math.sin(b0),cw:false}},kW);
+  }
+  // fin au même angle que le départ (multiple de 90°) : sortie par un quart d'arc tangent vers l'intérieur
+  const ea=a+2*Math.PI, ex=p.x+R*Math.cos(ea), ey=p.y+R*Math.sin(ea);
+  const ux=Math.cos(ea), uy=Math.sin(ea); // direction radiale ; tangente (sens trigo) = (-uy, ux)
+  const ocx=p.x+(R-rc)*ux, ocy=p.y+(R-rc)*uy;
+  add({r:0,x:ocx-rc*uy,y:ocy+rc*ux,z:z1,arc:{i:ocx-ex,j:ocy-ey,cw:false}},kL);
+  const d1=add({r:0,x:p.x,y:p.y,z:z1}); if(on)d1.cmp='G40';
+  moves.push({r:1,x:p.x,y:p.y,z:sEnd});
+}
+function faoGenHelixPlan(plan,toolD,op,secuAbs,toolDN){
+  const moves=[],rt=toolD/2,wall=faoHelixWall(op),fin=faoHelixFin(op),comp=faoHelixComp(op);
+  const cc=faoDCorVal(op&&op.coteCor)/2; // V1.3.19 : + = alésage plus grand (au Ø)
   plan.forEach(function(p){
-    const Rf=(p.d-toolD)/2-wall;
+    const Rf0=(p.d-toolD)/2-wall;
+    const Rf=Rf0+cc; // V1.3.19 : correction de cote — rayon de la DERNIÈRE hélice seulement
     if(!(Rf>0.02))return; // fraise trop grosse : rien (signalé dans la fiche)
     const s=Math.max(+secuAbs||0,p.rfp+2);
-    // anneaux : extérieur = Rf, pas radial ≤ 1,6 × rayon fraise, jusqu'à couvrir le centre
-    const radii=[Rf];
+    // V1.3.18 : finition (ou correcteur) → dernière hélice à part, avec entrée / sortie tangentes
+    const finPass=fin>0||comp!=='off';
+    const Rr=finPass?Rf0-fin:Rf; // ébauche : rayon extérieur (finition : sans la correction de cote)
+    // anneaux : extérieur = Rr, pas radial ≤ 1,6 × rayon fraise, jusqu'à couvrir le centre
+    const radii=[Rr];
     const ae=Math.max(0.1,1.6*rt*0.9);
     while(radii[0]>rt*0.9){radii.unshift(Math.max(0,radii[0]-ae));}
     if(radii[0]<=1e-6)radii.shift();
+    if(finPass&&fin<=0)radii.pop(); // sans surépaisseur : l'anneau extérieur EST la finition
+    let cut=false;
     radii.forEach(function(R,ri){
       if(!(R>0.02))return;
       const pitch=faoHelixPitch(op,R,toolD);
@@ -1470,8 +1568,10 @@ function faoGenHelixPlan(plan,toolD,op,secuAbs){
       }
       // dégagement : vers le centre (sans marquer la paroi), puis remontée
       moves.push({r:0,x:p.x,y:p.y,z:z1});
-      moves.push({r:1,x:p.x,y:p.y,z:ri<radii.length-1?p.rfp+1:s});
+      moves.push({r:1,x:p.x,y:p.y,z:(ri<radii.length-1||finPass)?p.rfp+1:s});
+      cut=true;
     });
+    if(finPass&&Rf>0.02)faoHelixFinPass(moves,p,Rf,rt,p.rfp+0.5,p.zTip,cut?null:s,s,op,toolD,comp,(+toolDN>0?+toolDN:toolD)/2);
   });
   return moves;
 }

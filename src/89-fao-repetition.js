@@ -135,6 +135,9 @@ function faoXfMoves(mv,xf){
       q.arc=Object.assign({},m.arc,{i:xf.a*i+xf.b*j, j:xf.c*i+xf.d*j});
       if(xf.mir)q.arc.cw=!m.arc.cw;
     }
+    // V1.3.18 : correcteur d'outil — écart programmé tourné ; un miroir inverse le sens : G41 ↔ G42
+    if(m.pgd){ const dx=+m.pgd[0]||0, dy=+m.pgd[1]||0; q.pgd=[xf.a*dx+xf.b*dy, xf.c*dx+xf.d*dy]; }
+    if(m.cmp&&xf.mir)q.cmp=m.cmp==='G41'?'G42':(m.cmp==='G42'?'G41':m.cmp);
     return q;
   });
 }

@@ -79,6 +79,17 @@ function faoArcWords(m,ox,oy,oz){
   return (m.arc.cw?'G2 ':'G3 ')+'X'+faoFmtXYZ(m.x-ox)+' Y'+faoFmtXYZ(m.y-oy)+
     ' Z'+faoFmtXYZ(m.z-oz)+' I'+faoFmtXYZ(m.arc.i)+' J'+faoFmtXYZ(m.arc.j);
 }
+function faoCompProg(m,prev){
+  // V1.3.18 : correcteur « Machine » — point PROGRAMMÉ d'un mouvement (centre outil + écart) :
+  // droite : pgd = écart [dx, dy] ; arc : pgk = rayon programmé / rayon centre outil, même centre.
+  // Sans écart : le mouvement tel quel.
+  if(m&&m.pgk&&m.arc&&prev){
+    const cx=+prev.x+(+m.arc.i||0), cy=+prev.y+(+m.arc.j||0), k=+m.pgk;
+    return Object.assign({},m,{x:cx+(+m.x-cx)*k,y:cy+(+m.y-cy)*k,arc:Object.assign({},m.arc,{i:(+m.arc.i||0)*k,j:(+m.arc.j||0)*k})});
+  }
+  if(m&&m.pgd)return Object.assign({},m,{x:+m.x+(+m.pgd[0]||0),y:+m.y+(+m.pgd[1]||0)});
+  return m;
+}
 /* ----- cycle de perçage dialecte (P1-a) -----
    Mêmes valeurs que le déroulé G0/G1 (retrait = plan d'usinage de l'opération
    depuis 2026-10-08-002, plan de référence = ztop, profondeur = zbot) : la
@@ -417,8 +428,15 @@ function faoPost(job,postId){
         // dans le posage) redevient un seul G2/G3 quand tous ses segments sont là, dans l'ordre
         const emit=function(m){
           const mm=toB(m);
+          // V1.3.18 : correcteur « Machine » — écart du point programmé (plan XY de l'opération)
+          const Aq=(typeof faoArcOf!=='undefined')?faoArcOf.get(m):null;
+          if(Aq&&Aq.src&&Aq.src.pgk&&Aq.src.arc){
+            const cx=Aq.from.x+(+Aq.src.arc.i||0), cy=Aq.from.y+(+Aq.src.arc.j||0), k=+Aq.src.pgk;
+            mm.x=cx+(mm.x-cx)*k; mm.y=cy+(mm.y-cy)*k;
+          }else if(m.pgd&&!m.arc){ mm.x+=+m.pgd[0]||0; mm.y+=+m.pgd[1]||0; }
           const X='X'+faoFmtXYZ(mm.x), Y='Y'+faoFmtXYZ(mm.y), Z='Z'+faoFmtXYZ(mm.z);
           if(m.r){ g0(X,Y,Z); first=true; }
+          else if(m.cmp){ swJust=false; nc(m.cmp+' G1 '+X+' '+Y+' '+Z+fw(F)); first=false; }
           else{
             const plunge=first&&/Z/.test(Z);
             const up=!plunge&&prev&&Math.abs(m.x-prev.x)<1e-6&&Math.abs(m.y-prev.y)<1e-6&&m.z>prev.z+1e-6;
@@ -439,17 +457,20 @@ function faoPost(job,postId){
           const q=buf; buf=null;
           const p0=q.from?toB(q.from):null, s0=A.from;
           if(p0&&q.length===A.n&&Math.hypot(p0.x-s0.x,p0.y-s0.y,p0.z-s0.z)<1e-4){
-            nc(faoArcWords(A.src,0,0,0)+fw(A.src.ent?FE:F)); first=false; prev=m;
+            nc(faoArcWords(faoCompProg(A.src,A.from),0,0,0)+fw(A.src.ent?FE:F)); first=false; prev=m;
           }else q.forEach(emit);
         });
         flush();
         return;
       }
-      sq.moves.forEach(function(m){
+      sq.moves.forEach(function(m0){
+        // V1.3.18 : correcteur d'outil (alésage fraisé) — G41 / G40 et point programmé
+        const m=faoCompProg(m0,prev), CW=m0.cmp?m0.cmp+' ':'';
         // V0.61.0 : rapides déjà normalisés par faoSeqSafe (dégagement + liaisons).
         const X='X'+faoFmtXYZ(m.x-ox), Y='Y'+faoFmtXYZ(m.y-oy), Z='Z'+faoFmtXYZ(m.z-oz);
         if(m.r){ nc('G0 '+X+' '+Y+' '+Z); first=true; }
         else if(m.arc){ nc(faoArcWords(m,ox,oy,oz)+fw(m.ent?FE:F)); first=false; }
+        else if(CW){ nc(CW+'G1 '+X+' '+Y+' '+Z+fw(F)); first=false; }
         else{
           // première plongée après un rapide : avance de plongée ; mouvement d'entrée
           // (rampe, hélice, approche) : F entrée ; remontée verticale : F remontée ;
@@ -459,7 +480,7 @@ function faoPost(job,postId){
           nc('G1 '+X+' '+Y+' '+Z+fw(plunge?FP:(m.ent?FE:(up?FR:F))));
           first=false;
         }
-        prev=m;
+        prev=m0; // centre outil : base des arcs programmés suivants
       });
     });
   });

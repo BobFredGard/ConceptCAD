@@ -83,7 +83,9 @@ function faoGenContourProfil(mesh,loop0,o){
   diag.side=side;
   // offset côté libre : ext = à droite d'une boucle CCW (faoOffsetChain side +1)
   const oside=side==='ext'?1:-1;
-  const dFin=r+RA.radial;
+  // V1.3.19 : correction de cote (o.cote = moitié de la valeur au Ø) : + = la cote grandit →
+  // contour extérieur plus loin du profil, intérieur plus près
+  const dFin=r+RA.radial+(isFinite(+o.cote)?+o.cote:0)*(side==='ext'?1:-1);
   const fin=isFinite(+o.fin)&&+o.fin>0?+o.fin:0;
   const nR=Math.max(1,Math.min(20,Math.round(isFinite(+o.nR)?+o.nR:1)));
   const aeR=isFinite(+o.ae)&&+o.ae>0?+o.ae:D*0.4;

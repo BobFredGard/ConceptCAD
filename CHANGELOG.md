@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**844 versions**, de `2026-09-28b` à `V1.3.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**848 versions**, de `2026-09-28b` à `V1.3.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9677,3 +9677,43 @@ CACHE_VER et FORMES_VER inchangés.
 **Test** : `test_fao_copier_coller` (+7 : texte marqué prêt, texte ordinaire et texte abîmé refusés, autre application sans copie locale → posage collé avec ses 6 opérations, opération collée sans sélection dans le posage actif) ; vérifié dans Chrome avec deux fenêtres sans mémoire commune et de vrais `Ctrl+C` / `Ctrl+V` : posage collé (3 opérations) par `Ctrl+V` sans sélection, 2 opérations collées par le bouton Coller.
 
 CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.17 - FAO : perçage borgne à la vraie profondeur (angle du foret = angle de la pointe dessinée)
+
+**Cause** (Fred, 02/12 : « pour un perçage non débouchant, je voudrais pouvoir aller à la vraie profondeur des perçages. Mes perçages ne sont pas calculés à la pointe, mais au dernier cercle avant la pointe et il faut prendre en compte l'angle du foret aussi ») : la profondeur « Plein Ø au fond du trou » part bien du dernier cercle plein Ø et ajoute la longueur de pointe du foret, mais le foret pris ou créé par la gamme ne regardait que le Ø : toujours 118°. Les trous taraudés de sa pièce « Perçages » (M5, M8) sont dessinés avec une pointe à 140° : la pointe du foret 118° descendait 0,8 mm sous la pointe dessinée (M8 : Z 7,972 au lieu de 8,772). Rien dans la fiche ne montrait la profondeur obtenue.
+
+**Correctif** (`89-fao-percage`) : `faoHoleTipAngOf` lit l'angle de pointe des trous borgnes de l'opération ; `faoDrillAutoTool` ne reprend qu'un foret du même Ø **et** du même angle, sinon en crée un à cet angle (« Foret D6.75 140° ») — trou à 118° ou à fond plat : comme avant. `faoDrillDepthNote` écrit sous la ligne Profondeur de la fiche : « pointe à Z … = plein Ø à Z … − pointe … mm (foret …°) », en Z du repère de l'opération, avec une alerte quand l'angle du foret n'est pas celui de la pointe dessinée (de combien la pointe descend plus bas ou s'arrête plus haut). Manuel FAO.
+
+**Test** : `test_fao_percage_pointe` (11, inscrit dans la suite rapide) : M8 borgne plein Ø à 20 mm pointe 140° et Ø6 pointe 118° faits par la fonction Perçage, gamme automatique → foret 140° créé, pointe du foret = pointe dessinée à 0,001 mm près ; foret 118° du même Ø en bibliothèque écarté, foret 140° réutilisé ; textes de la fiche et alerte.
+
+CACHE_VER et FORMES_VER inchangés (parcours des opérations existantes identiques : seul le choix d'outil d'une nouvelle sélection change).
+
+## V1.3.18 - FAO : alésage fraisé en hélice, passe de finition et correcteur d'outil
+
+**Cause** (Fred, 02/12 : « Alésage en spirale -> permettre de mettre un correcteur d'outil et une passe de finition ») : le fraisage hélicoïdal (lamage, alésage fraisé) ne savait que descendre ses anneaux au centre de la fraise, jusqu'à la paroi (ou à « Parois » près) : pas de dernière passe légère pour la cote, et aucun G41 — l'usure de la fraise ne se rattrapait qu'en changeant son Ø dans ConceptCAD.
+
+**Correctif** (`89-fao-percage`, `88-fao-60-postprocesseurs`, `89-fao-repetition`) : deux réglages dans la fiche du cycle « Fraisage hélicoïdal ». **Finition** (mm au rayon) : l'ébauche s'arrête à cette distance de la paroi, une dernière hélice finit au Ø. **Correcteur** : Aucun / Usure (G41, centre de la fraise programmé, la CN ne corrige que l'écart) / Machine (G41, Ø du trou programmé, rayon de la table d'outils). La dernière hélice (`faoHelixFinPass`) entre dans le vide (0,5 au-dessus du trou) par une droite G41 et un quart d'arc tangent, descend en hélice, fait un tour au fond, sort par un quart d'arc tangent et une droite G40 vers le centre. Correcteur sans finition : l'anneau extérieur devient cette dernière hélice. « Machine » : les mouvements restent au centre de la fraise (aperçu, simulation, contrôles) et portent le point programmé (`pgd` écart d'une droite, `pgk` rapport des rayons d'un arc), écrit par `faoCompProg` (aussi en CYCLE800) ; une répétition tourne l'écart et passe G41 en G42 dans un miroir.
+
+**Test** : `test_fao_helice_finition` (30, inscrit dans la suite rapide) : sans réglage parcours et programme inchangés ; finition 0,2 → ébauche R 2,3, finition R 2,5, arcs d'entrée R 1,25 ; Usure → G41 G1 dans le vide, G3 tangent, que des G3, G40 au centre au fond ; Machine → G41 vers (1,25 ; −5,25), hélice programmée au rayon 6,5 (Ø13), aperçu au centre outil ; Siemens ; miroir G41 → G42 ; fiche ; clé de parcours.
+
+CACHE_VER et FORMES_VER inchangés (opérations existantes : parcours identiques ; les nouveaux réglages sont dans la clé de l'opération).
+
+## V1.3.19 - FAO : correction de cote par opération (+ / − la valeur mesurée)
+
+**Cause** (Fred, 02/12 : « je voudrais pouvoir mettre un correcteur par opération en +/- la valeur mesurée (cela peut être +0.02 comme -0.1) ») : seule la « Correction Ø » existait, qui agit sur le Ø de la fraise (+ = fraise vue plus grosse, donc alésage plus petit) et sur toute l'opération. Choix de Fred : + = la cote mesurée grandit de la valeur au Ø, sur toutes les opérations à paroi.
+
+**Correctif** (`89-fao-outils`, `88-fao-50-caches-dispatch`, `89-fao-contour`, `89-fao-percage`, `88-fao-10-etat`) : champ **Correction cote** (onglet Outil de la fiche, `op.coteCor`, ±2 mm) pour l'alésage fraisé en hélice, la poche classique, le contour rectangle et le contour sur arêtes (pas la fraise 3 tailles). La paroi se déplace de la moitié de la valeur : poche et contour intérieur plus grands, contour extérieur plus gros. Alésage en hélice : seule la dernière hélice bouge (ébauche inchangée) ; avec le correcteur Machine, le Ø programmé suit. Fiche : « cote +0,02 au Ø · paroi déplacée de 0,01 ». Relecture d'un fichier : valeur 0 retirée, correcteur inconnu retiré.
+
+**Test** : `test_fao_correction_cote` (15, inscrit dans la suite rapide) : alésage Ø13 / D8 +0,02 → hélice R 2,51, −0,1 → 2,45, finition 0,2 → ébauche 2,3 inchangée, Machine → programme au rayon 6,51 ; poche et contour rectangle +0,1 → 0,05 par côté ; contour sur arêtes extérieur / intérieur dans le bon sens, −0,1 ; opérations sans le réglage ; fiche ; clé de parcours.
+
+CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
+
+## V1.3.20 - FAO : alésage fraisé, Correction Ø à côté du Correcteur (fraise vue plus grande ou plus petite)
+
+**Cause** (Fred, 02/12 : « je veux cette valeur par opération, ou du moins que l'opération puisse modifier le correcteur pour l'opération en cours » ; « on ne veut pas utiliser le correcteur de la machine, mais l'ajouter à l'opération qui verra la fraise plus grande ou plus petite ») : la Correction Ø de l'opération existait (V0.99.96) mais seulement dans l'onglet Outil, loin des réglages de l'alésage ; et avec le correcteur Machine (V1.3.18) elle ne changeait pas le programme (contour programmé = centre outil + rayon corrigé = Ø du trou).
+
+**Correctif** (`89-fao-percage`, `88-fao-50-caches-dispatch`) : champ **Correction Ø** dans la ligne du fraisage hélicoïdal, à côté de Finition et Correcteur (même valeur `op.dCor` que l'onglet Outil). Correcteur Machine : point programmé = centre outil + rayon NOMINAL (`faoGenHelixPlan` reçoit le Ø de la fiche), la correction déplace donc aussi le contour programmé.
+
+**Test** : `test_fao_correction_cote` (+4, 19) : +0,02 → fraise vue Ø8,02, hélice R 2,49 ; Machine → programme au rayon 6,49 ; Usure → centre outil 2,49 ; champ dans la fiche de l'alésage.
+
+CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).

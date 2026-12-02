@@ -74,6 +74,7 @@ const SUITES = [
   'test_fao_budget_workers',
   'test_fao_suppression_multiple',
   'test_fao_percage',
+  'test_fao_percage_pointe',
   'test_fao_trous_vote',
   'test_export_stl_finesse',
   'test_percage_cylindre',
@@ -90,6 +91,8 @@ const SUITES = [
   'test_fao_surfacage_finition',
   'test_fao_hsc_fagor',
   'test_fao_arcs_correction',
+  'test_fao_helice_finition', // V1.3.18
+  'test_fao_correction_cote', // V1.3.19
   'test_fao_contour_niveaux',
   'test_fao_contour', // V1.0.1 : rapides, n'étaient que dans run.cjs (angle mort de npm run ci au « livre » de V1.0.0)
   'test_fao_contour_vide',
