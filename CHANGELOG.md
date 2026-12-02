@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**845 versions**, de `2026-09-28b` à `V1.3.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**846 versions**, de `2026-09-28b` à `V1.3.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9687,3 +9687,13 @@ CACHE_VER et FORMES_VER inchangés.
 **Test** : `test_fao_percage_pointe` (11, inscrit dans la suite rapide) : M8 borgne plein Ø à 20 mm pointe 140° et Ø6 pointe 118° faits par la fonction Perçage, gamme automatique → foret 140° créé, pointe du foret = pointe dessinée à 0,001 mm près ; foret 118° du même Ø en bibliothèque écarté, foret 140° réutilisé ; textes de la fiche et alerte.
 
 CACHE_VER et FORMES_VER inchangés (parcours des opérations existantes identiques : seul le choix d'outil d'une nouvelle sélection change).
+
+## V1.3.18 - FAO : alésage fraisé en hélice, passe de finition et correcteur d'outil
+
+**Cause** (Fred, 02/12 : « Alésage en spirale -> permettre de mettre un correcteur d'outil et une passe de finition ») : le fraisage hélicoïdal (lamage, alésage fraisé) ne savait que descendre ses anneaux au centre de la fraise, jusqu'à la paroi (ou à « Parois » près) : pas de dernière passe légère pour la cote, et aucun G41 — l'usure de la fraise ne se rattrapait qu'en changeant son Ø dans ConceptCAD.
+
+**Correctif** (`89-fao-percage`, `88-fao-60-postprocesseurs`, `89-fao-repetition`) : deux réglages dans la fiche du cycle « Fraisage hélicoïdal ». **Finition** (mm au rayon) : l'ébauche s'arrête à cette distance de la paroi, une dernière hélice finit au Ø. **Correcteur** : Aucun / Usure (G41, centre de la fraise programmé, la CN ne corrige que l'écart) / Machine (G41, Ø du trou programmé, rayon de la table d'outils). La dernière hélice (`faoHelixFinPass`) entre dans le vide (0,5 au-dessus du trou) par une droite G41 et un quart d'arc tangent, descend en hélice, fait un tour au fond, sort par un quart d'arc tangent et une droite G40 vers le centre. Correcteur sans finition : l'anneau extérieur devient cette dernière hélice. « Machine » : les mouvements restent au centre de la fraise (aperçu, simulation, contrôles) et portent le point programmé (`pgd` écart d'une droite, `pgk` rapport des rayons d'un arc), écrit par `faoCompProg` (aussi en CYCLE800) ; une répétition tourne l'écart et passe G41 en G42 dans un miroir.
+
+**Test** : `test_fao_helice_finition` (30, inscrit dans la suite rapide) : sans réglage parcours et programme inchangés ; finition 0,2 → ébauche R 2,3, finition R 2,5, arcs d'entrée R 1,25 ; Usure → G41 G1 dans le vide, G3 tangent, que des G3, G40 au centre au fond ; Machine → G41 vers (1,25 ; −5,25), hélice programmée au rayon 6,5 (Ø13), aperçu au centre outil ; Siemens ; miroir G41 → G42 ; fiche ; clé de parcours.
+
+CACHE_VER et FORMES_VER inchangés (opérations existantes : parcours identiques ; les nouveaux réglages sont dans la clé de l'opération).
