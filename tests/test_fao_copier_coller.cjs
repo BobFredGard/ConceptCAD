@@ -63,6 +63,29 @@ const vm=require('vm');
     c.stock.x1=1; A(a.stock.x1!==1,'brut indépendant');
     faoPaste(); A(faoRoot().setups.some(s=>s.name==='PA_COPIE2'),'2e collage : PA_COPIE2');
 
+    /* 5. V1.3.16 : d'une application à l'autre — le texte du presse-papiers de Windows
+       suffit (l'autre application n'a ni la copie en mémoire ni le même localStorage) */
+    faoSelectSetup('sA'); faoCopy();
+    const txt=faoClipDernier;
+    A(typeof txt==='string'&&txt.indexOf(FAO_CLIP_TAG)===0,'texte marqué prêt pour Windows');
+    A(faoClipFromText('bonjour')===null&&faoClipFromText('')===null,'texte ordinaire : pas une copie FAO');
+    A(faoClipFromText(FAO_CLIP_TAG+'{abîmé')===null,'texte marqué abîmé : refusé');
+    const autre=mk('sZ','PZ',[Object.assign({},T1)],1);
+    doc.fao={setups:[autre],activeSetupId:'sZ'};
+    faoClip=null; try{ localStorage.removeItem('minifusion_faoClip'); }catch(e){}
+    sel=null;
+    A(faoPaste()===0,'autre appli sans texte : rien à coller');
+    A(faoPaste(faoClipFromText(txt))===1,'posage collé depuis le texte de Windows');
+    A(faoRoot().setups.length===2&&faoRoot().setups[1].name==='PA_COPIE'&&faoRoot().setups[1].ops.length===6,
+      'posage PA_COPIE avec ses 6 opérations ('+faoRoot().setups.map(s=>s.name).join()+')');
+    faoSelectOp('sA','sA_op1'); faoMulti=[];
+    doc.fao={setups:[a,autre],activeSetupId:'sA'}; faoSelectOp('sA','sA_op1'); faoCopy();
+    const txtOps=faoClipDernier;
+    doc.fao={setups:[autre],activeSetupId:'sZ'}; faoClip=null;
+    try{ localStorage.removeItem('minifusion_faoClip'); }catch(e){}
+    sel=null;
+    A(faoPaste(faoClipFromText(txtOps))===1&&autre.ops.length===2,'opération collée sans sélection, dans le posage actif ('+autre.ops.length+')');
+
     const bad=P.filter(function(x){return x.indexOf('ECHEC')===0;});
     if(bad.length){P.push('');P.push('ECHECS ('+bad.length+') :');bad.forEach(function(m){P.push('  x '+m);});}
     else P.push('TOUT EST CONFORME');

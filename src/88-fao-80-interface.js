@@ -804,7 +804,7 @@ function faoInitUI(){
       r1.appendChild(bc);
       const bv=document.createElement('button'); bv.id='faoPasteBtn'; bv.textContent='Coller';
       bv.title='Coller : des opérations dans le posage actif (après l’opération sélectionnée), un posage après le posage actif — Ctrl+V.';
-      bv.onclick=function(){ if(!faoPaste())faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.'); };
+      bv.onclick=function(){ faoPasteBtn(); };
       r1.appendChild(bv);
       cnt.appendChild(r1);
       cnt.appendChild(dup(grp('Exécution')));

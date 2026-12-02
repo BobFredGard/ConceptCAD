@@ -24,7 +24,7 @@ function x3TypeRow(p,ed){
   const s=document.createElement('select');s.id='xCongeType';
   [['a','Congé sur arêtes'],['3f','Congé 3 faces (face du milieu)']].forEach(o=>{const op=document.createElement('option');op.value=o[0];op.textContent=o[1];s.appendChild(op);});
   s.value=filModeX.mode3f?'3f':'a';
-  s.title='Congé 3 faces : cliquez le dessus d’une nervure ; ses deux flancs sont trouvés tout seuls et le dessus devient un arrondi tangent aux trois faces.';
+  s.title='Congé 3 faces : cliquez le dessus d’une nervure ou le fond d’une rainure ; ses deux flancs sont trouvés tout seuls et la face devient un arrondi tangent aux trois faces.';
   s.onclick=e=>e.stopPropagation();
   s.onchange=()=>{
     filModeX.mode3f=s.value==='3f';

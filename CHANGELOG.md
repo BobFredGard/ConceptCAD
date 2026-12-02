@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**840 versions**, de `2026-09-28b` à `V1.3.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**844 versions**, de `2026-09-28b` à `V1.3.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9637,5 +9637,43 @@ FORMES_VER changé (le rejeu d’un congé change : pièces gardées recalculée
 **Correctif** (`20-62-conge-trois-faces`, `80-62-conge-3-faces`) : `t3fPaires` donne toutes les paires de côtés opposés, la plus logique d'abord (arêtes vives d'abord — `t3fCotesVifs` : juste au-delà du côté, sous la face, hors matière = vive, dedans = coin rentrant —, puis côtés qui se font face, longs par rapport à leur écart : une nervure) ; `occCongeTroisFaces(shape, face, alt)` rend `alt`/`nAlt` ; `ref.alt` gardé par face (fichier, empreinte du rejeu seulement quand il est posé : pièces existantes inchangées) ; fenêtre Congé : bouton « ⇄ Autre solution » (dernière face) et ⇄ sur chaque ligne (`x3Autre` : paire suivante, paires impossibles sautées, retour à la 1re), « sol. 1/2 ★ » dans la liste ; au clic, si la solution logique échoue, la suivante qui marche est prise ; manuel Fonctions 3D.
 
 **Test** : `test_conge_trois_faces_autre` (13 : plot 10 × 12, solution 1 R5 entre les côtés longs, solution 2 R6, bout de plaque sur semelle arrondi en plan R10 et non sur la semelle, numéro hors limites, ⇄ dans la fenêtre en édition avec aperçu, retour à la 1re, enregistrement et rejeu R6, empreinte, fichier, réouverture).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.13 - Cotes 3D : l'œil (tout cacher / montrer) gardé par pièce
+
+**Demande** (Fred, 01/12 : « Cotation 3D : il faut sauvegarder l'état de visualisation des cotes par modèle ! ») : les cotes cachées une par une étaient déjà enregistrées, mais « tout caché » (bouton œil, `Maj+D`) restait un état de la fenêtre : perdu à la réouverture, et commun à toutes les pièces et à tous les composants.
+
+**Correctif** (`92-cotes-3d`, `90-50-document-sauvegarde`) : `c3.hidden` lit et écrit `doc.c3Hid` (clé absente quand les cotes sont montrées : fichiers inchangés) ; `serialiseObj` / `docFromSerial` l'enregistrent et le relisent ; changer l'œil passe par `c3Dirty` (●, annulation, sans périmer la pièce calculée) ; `c3VisSync` remet le bouton à l'état de la pièce affichée (ouverture, Nouveau, changement de composant, annulation). Manuel Cotes 3D.
+
+**Test** : `test_cotes_3d` (+7 : pièce neuve montrée, œil rangé dans la pièce et document modifié, même état sans modification, autre pièce avec son propre état, retour à la 1re, clé retirée en remontrant, enregistrement et relecture) ; vérifié dans Chromium sur Axe (12 cotes posées, cachées, enregistrées, Nouveau = montrées, réouverture = cachées).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.14 - Cotes 3D : trou alésé, H7 d'office sur le Ø de l'alésage
+
+**Demande** (Fred, 01/12 : « Cotation 3D : pourquoi le H7 n'est pas mis automatiquement ? Et pourquoi c'est le 3.5 qui le reçoit manuellement ? » ; « Dans le cas d'un trou alésé ! ») : sur « Alésé Ø4 H7 + Ø3,5 ×2 », la cote posée sur le Ø3,5 n'écrivait pas la classe de la fonction (la reprise d'office n'existait que sur le plan, V0.24.0), et une classe tapée à la main se plaçait sur la ligne mesurée, le Ø3,5.
+
+**Correctif** (`92-cotes-3d`, `98-mep-77-cotes-3d`) : `c3HoleOf` donne la ligne qui porte la tolérance (`tk` : toujours `reamD` sur un alésé) et la tolérance (`tt`) ; `c3ReamAuto` = classe de la fonction (`reamTol`, H7 par défaut) quand aucune n'est posée, suivie en direct ; `c3TolOwn` : la valeur mesurée n'a la tolérance que si elle est l'alésage (`c3TolRange`, `c3Mid` : Ø3,5 usiné au nominal) ; ligne de l'alésage « Ø4 H7 (+0,012 / 0) ↧6,5 », Ø4 toujours cliquable ; fenêtre : Tolérance « Auto (Perçage : H7) », « — » la retire (`d.tolOff`, repris sur le plan en `tolManual`). Au passage : la ligne mesurée d'un trou perdait la parenthèse fermante de ses écarts dans le texte d'une ligne (info-bulles, tests). Manuel Cotes 3D.
+
+**Test** : `test_cotes_3d` (+8 : H7 d'office sur le Ø4 coté sur le Ø3,5, Ø3,5 sans tolérance ni milieu FAO, étiquette cliquable avec écarts, classe changée dans le Perçage suivie, ± tapé sur le Ø4, « — », coté sur le Ø4 avec milieu de H8, trou lamé inchangé) ; vérifié dans Chromium sur une copie de `merlin_proj_fix_perdus` (« 4× Ø5 H7 (+0,012 / 0) ↧1,5 | Ø3,5 déb. », Ø14 H7 débouchant).
+
+## V1.3.15 - Congé 3 faces sur le fond d'une rainure
+
+**Cause** (Fred, 01/12, MERLIN-39-001 : « Impossible de faire un congé 3 faces ! », fond d'une rainure 7 × 12) : le congé 3 faces ne savait qu'ôter les coins d'une nervure (arêtes vives). Sur le fond d'une rainure, les deux parois sont des coins rentrants : la boule était cherchée dans la matière (« centre du congé hors de la matière »), et le classement de V1.3.12 mettait d'abord une paire mélangée (une arête vive, un coin rentrant), qui finissait en erreur du noyau (arc par trois points alignés).
+
+**Correctif** (`20-62-conge-trois-faces`) : paire de même nature d'abord (deux arêtes vives, sinon deux coins rentrants ; mélangée en dernier) ; deux coins rentrants → boule dans le vide, section = le coin à remplir (de l'arc jusqu'un peu derrière les coins), ajoutée à la pièce (fusion, puis fusion tolérante) ; retenue si le volume augmente et que les coins sont pleins ; pas de prolongement aux bouts ; arc impossible → solution refusée proprement ; manuel Fonctions 3D.
+
+**Test** : `test_conge_trois_faces_autre` (15, +2 : fond de rainure arrondi R3,5, coins remplis exactement, fond et milieu vides) ; vérifié dans Chromium sur une copie de MERLIN-39-001 (fond de la rainure : R 3,5, +63,093 mm³ = calcul à la main).
+
+CACHE_VER et FORMES_VER inchangés.
+
+## V1.3.16 - FAO : copier / coller d'une application à l'autre
+
+**Cause** (Fred, 02/12 : « j'ai 2 applications d'ouvertes, j'essaie de copier un posage dans l'une pour le coller dans l'autre et rien ! idem pour les opérations ») : la copie FAO ne vivait qu'en mémoire et dans le `localStorage` de la page. Deux applications (ou l'application et Chrome) n'ont pas le même `localStorage` : l'autre ne voyait rien. De plus, `Ctrl+V` n'agissait que si une opération ou un posage était déjà sélectionné ; dans une pièce qu'on vient d'ouvrir, rien ne l'est.
+
+**Correctif** (`88-fao-81-copier-coller`) : la copie est aussi posée dans le presse-papiers de Windows, en texte marqué `ConceptCAD-FAO-v1:` (événement « copy » de `Ctrl+C`, et `navigator.clipboard.writeText`). `Ctrl+V` laisse venir l'événement « paste » et y lit ce texte (sans demande d'autorisation) ; sans copie FAO dans le presse-papiers, repli sur la copie locale comme avant. Le bouton Coller lit le presse-papiers par `navigator.clipboard.readText` (`faoPasteBtn`). En FAO, `Ctrl+V` colle même sans rien de sélectionné (posage actif) ; pas en esquisse ni dans la mise en plan. Un `Ctrl+C` de texte ordinaire n'est jamais remplacé (texte FAO posé seulement dans les 300 ms qui suivent une copie FAO). Manuel FAO.
+
+**Test** : `test_fao_copier_coller` (+7 : texte marqué prêt, texte ordinaire et texte abîmé refusés, autre application sans copie locale → posage collé avec ses 6 opérations, opération collée sans sélection dans le posage actif) ; vérifié dans Chrome avec deux fenêtres sans mémoire commune et de vrais `Ctrl+C` / `Ctrl+V` : posage collé (3 opérations) par `Ctrl+V` sans sélection, 2 opérations collées par le bouton Coller.
 
 CACHE_VER et FORMES_VER inchangés.

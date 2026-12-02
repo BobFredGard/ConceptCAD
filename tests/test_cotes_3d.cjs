@@ -126,6 +126,21 @@ const r=vm.runInContext(String.raw`(()=>{
   ok(c3HoleOf(dh).parts[0].dk==='depth'&&/↧15/.test(c3Text(dh,12)),'trou borgne : profondeur pilotable ('+c3Text(dh,12)+')');
   doc.features[0].end='through';
   ok(!/\(/.test(c3Text(Object.assign({},dh,{drive:null}),11)),'trou de référence : pas de parenthèses au milieu');
+  // ── trou alésé (V1.3.14, Fred 01/12) : H7 d'office, toujours sur le Ø de l'alésage ──
+  doc.features.push({id:'ho_9',type:'hole',sketchId:'s2',kind:'ream',reamD:4,reamH:6.5,pilot:'blind',d:3.5,end:'blind',depth:10});
+  const da=D({k:'dia',a:{nom:'ho_9/~2'},drive:{t:'feat',f:'ho_9',k:'d'}});
+  ok(c3Text(da,3.5)==='2× Ø4 H7 (+0,012 / 0) ↧6,5 | Ø3,5 ↧10','alésé coté sur le Ø3,5 : H7 d’office sur le Ø4 ('+c3Text(da,3.5)+')');
+  ok(c3HoleOf(da).tk==='reamD'&&c3TolRange(da,3.5)===null&&c3Mid(da,3.5)===3.5,'le Ø3,5 mesuré reste sans tolérance (FAO : nominal)');
+  ok(/data-hk="reamD"[^]*H7[^]*<span class="k"><i>\+0,012<\/i><i>0<\/i>/.test(c3Html(da,3.5))&&!/3,5<\/span>[^|]*H7/.test(c3Html(da,3.5)),'étiquette : Ø4 cliquable suivi de H7 et des écarts');
+  doc.features[doc.features.length-1].reamTol='H8';
+  ok(/^2× Ø4 H8 \(\+0,018 \/ 0\)/.test(c3Text(da,3.5)),'classe changée dans le Perçage : la cote suit ('+c3Text(da,3.5)+')');
+  const dm=Object.assign({},da,{tol:{m:'pm',s:0.02}});
+  ok(c3Text(dm,3.5)==='2× Ø4 ±0,02 ↧6,5 | Ø3,5 ↧10','tolérance tapée à la main : sur le Ø4 aussi ('+c3Text(dm,3.5)+')');
+  ok(c3Text(Object.assign({},da,{tolOff:true}),3.5)==='2× Ø4 ↧6,5 | Ø3,5 ↧10','« — » : plus de classe');
+  const d4=D({k:'dia',a:{nom:'ho_9/~1'},drive:{t:'feat',f:'ho_9',k:'reamD'}});
+  ok(c3Text(d4,4)==='2× Ø4 H8 (+0,018 / 0) ↧6,5 | Ø3,5 ↧10'&&Math.abs(c3Mid(d4,4)-4.009)<1e-9,'coté sur le Ø4 : même texte, FAO au milieu de H8 ('+c3Text(d4,4)+')');
+  ok(c3Text(dh,12)==='2× Ø6,6 déb. | ⌴ Ø12 ↧6,4','trou lamé inchangé');
+  doc.features.pop();
   // ── congé : rayon ──
   ok(c3IsRad(D({k:'dia',a:{nom:'congé[ex_1/e1/flanc|ex_1/e2/flanc]'}}))&&!c3IsRad(dh),'face de congé → cote R');
   ok(c3Text(D({k:'dia',a:{nom:'congé[a|b]'}}),5)==='R5','texte : R5');
@@ -252,6 +267,14 @@ const r=vm.runInContext(String.raw`(()=>{
    ok(f(c3HaxDir(V(0,0,1)))==='1,0,0'&&f(c3HaxDir(V(0,0,1),true))==='0,1,0','axe Z : horizontal X, vertical Y');
    ok(f(c3HaxDir(V(1,0,0)))==='0,1,0'&&f(c3HaxDir(V(1,0,0),true))==='0,0,1','axe X : horizontal Y, vertical Z');
    ok(c3Lib({k:'angle',hax:true,a:{nom:'?'}}).indexOf('axe horizontal')>0&&c3Lib({k:'angle',hax:true,hv:true,a:{nom:'?'}}).indexOf('axe vertical')>0,'libellé : « ↔ axe horizontal / vertical »');}
+  // ── « tout caché » gardé par pièce (Fred, 01/12 : « sauvegarder l'état de visualisation des cotes par modèle ») ──
+  {const dA=doc,dB={features:[],sketches:[],cotes3d:[]},n0=__dirty;
+   ok(c3.hidden===false&&!('c3Hid' in doc),'pièce neuve : cotes montrées');
+   c3Hide(true);ok(c3.hidden===true&&doc.c3Hid===true&&__dirty===n0+1,'œil : « tout caché » rangé dans la pièce, document modifié');
+   c3Hide(true);ok(__dirty===n0+1,'même état : rien de modifié');
+   doc=dB;ok(c3.hidden===false,'autre pièce : son propre état (montrées)');
+   doc=dA;ok(c3.hidden===true,'retour à la 1re pièce : toujours cachées');
+   c3Hide(false);ok(c3.hidden===false&&!('c3Hid' in doc)&&__dirty===n0+2,'montrer : clé retirée (fichier inchangé pour une pièce montrée)');}
   return out;
 })()`,ctx);
 r.forEach(([b,m])=>{console.log((b?'  ok ':'  KO ')+m);if(!b)ko++;});
@@ -259,6 +282,7 @@ r.forEach(([b,m])=>{console.log((b?'  ok ':'  KO ')+m);if(!b)ko++;});
 const s90=src('90-50-document-sauvegarde.js'),s30=src('30-marqueur-temps.js'),s10=src('10-scene-3d.js'),s9010=src('90-10-selection-mesure.js');
 let nchk=0;const chk=(c,m)=>{nchk++;console.log((c?'  ok ':'  KO ')+m);if(!c)ko++;};
 chk(/cotes3d:\(Array\.isArray\(d\.cotes3d\)/.test(s90)&&/cotes3d:Array\.isArray\(o\.cotes3d\)/.test(s90),'enregistrement et relecture de doc.cotes3d');
+chk(/c3Hid:d\.c3Hid===true\?true:undefined/.test(s90)&&/c3Hid:o\.c3Hid===true\?true:undefined/.test(s90),'« tout caché » enregistré et relu avec la pièce (chaque composant le sien)');
 chk(/c3AfterBuild\(\)/.test(s30),'cotes relues à chaque fin de rejeu (buildDone)');
 chk(/c3Render\(RS\)/.test(s10),'dessin dans la boucle d’image');
 chk(/c3Tool\)\{if\(e\.button===0\)c3PickAt\(e\)/.test(s9010),'clic de la vue pour l’outil');

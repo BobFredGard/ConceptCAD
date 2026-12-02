@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.12';
+const APP_VER='V1.3.16';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -10156,8 +10156,11 @@ function t3fPaires(cotes){
     const face=-t3fDot(dir(A),dir(B));                 // 1 = côtés qui se font face
     const w=t3fLen(t3fSub(mil(A),mil(B)))||1e-9;      // écart entre les deux côtés
     const el=Math.min(A.len,B.len)/w;                 // allongement : nervure longue et mince
-    const vifs=(A.vif!==false)+(B.vif!==false);
-    L.push({i,j,sc:vifs*1e7+(face>0.9?1e6:0)+face*10+el});
+    // V1.3.13 : deux côtés de même nature — deux arêtes vives (nervure : coins ôtés) ou deux coins rentrants
+    // (rainure : coins remplis, MERLIN-39-001) ; un côté vif et un rentrant n'est jamais logique
+    const va=A.vif!==false,vb=B.vif!==false;
+    const nat=va&&vb?3:(!va&&!vb?2:0);
+    L.push({i,j,sc:nat*1e7+(face>0.9?1e6:0)+face*10+el});
   }
   L.sort((a,b)=>(b.sc-a.sc)||(a.i-b.i)||(a.j-b.j));
   return L.map(p=>[cotes[p.i],cotes[p.j]]);
@@ -10248,11 +10251,17 @@ function t3fBoule(O,e1,e2,a0,b0,F1,F2,Fm,w){
   return{C:cur.C,r:cur.dm.d,T1:cur.d1.p,T2:cur.d2.p,Tm:cur.dm.p};
 }
 // Section de l'outil : arc T1→Tm→T2, puis polygone qui passe au-delà des deux coins.
-function t3fSectionPts(s,pn){
+// creux (rainure) : la section est le coin à remplir, de l'arc jusqu'un peu derrière les deux coins (ov).
+function t3fSectionPts(s,pn,creux){
   const {C,r,T1,T2,Tm}=s;
   const um=t3fNrm(t3fSub(Tm,C));
   const dirFlanc=T=>{const n=t3fNrm(t3fSub(T,C));let t=t3fNrm(t3fCross(pn,n));if(t3fDot(t,t3fSub(Tm,T))<0)t=t.map(x=>-x);return{n,t};};
   const f1=dirFlanc(T1),f2=dirFlanc(T2);
+  if(creux){
+    const ov=Math.max(0.005,Math.min(0.2,0.1*r));
+    const lc=n=>{const phi=Math.acos(Math.max(-1,Math.min(1,t3fDot(n,um))));return Math.min(50*r,r*Math.tan(Math.min(phi,3)/2))+ov;};
+    return{T1,Tm,T2,X1:t3fAdd(T1,f1.t,lc(f1.n)),X2:t3fAdd(T2,f2.t,lc(f2.n)),Xm:t3fAdd(Tm,um,ov)};
+  }
   const lg=n=>{const phi=Math.acos(Math.max(-1,Math.min(1,t3fDot(n,um))));const ct=Math.tan(Math.max(phi,0.05)/2);return Math.min(50*r,r*1.5/ct+r);};
   const L1=lg(f1.n),L2=lg(f2.n),Lm=Math.max(L1,L2);
   return{T1,Tm,T2,X1:t3fAdd(T1,f1.t,L1),X2:t3fAdd(T2,f2.t,L2),Xm:t3fAdd(Tm,um,Lm)};
@@ -10261,6 +10270,7 @@ function t3fFil(q,bin){
   const P=p=>occBinPush(bin,new occt.gp_Pnt_3(p[0],p[1],p[2]));
   const mk=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
   const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(P(q.T1),P(q.Tm),P(q.T2)));
+  if(!arc.IsDone())return null; // trois points alignés : pas d'arc
   const ea=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
   mk.Add_1(occBinPush(bin,ea.Edge()));
   const seg=(a,b)=>{const m=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(P(a),P(b)));mk.Add_1(occBinPush(bin,m.Edge()));};
@@ -10275,6 +10285,17 @@ function t3fCut(a,b,fz){
     c.SetArguments(la);c.SetTools(lt);c.SetFuzzyValue(fz);c.Build();
     const s=c.IsDone()?c.Shape():null;
     if(!s||s.IsNull())throw new Error('découpe impossible');
+    nomsTransmet([a,b],c,s);
+    return s;
+  }finally{occFree(c);occFree(la);occFree(lt);}
+}
+function t3fFuse(a,b,fz){
+  const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=new occt.BRepAlgoAPI_Fuse_1();
+  try{
+    occAjoute(la,a);occAjoute(lt,b);
+    c.SetArguments(la);c.SetTools(lt);c.SetFuzzyValue(fz);c.Build();
+    const s=c.IsDone()?c.Shape():null;
+    if(!s||s.IsNull())throw new Error('ajout impossible');
     nomsTransmet([a,b],c,s);
     return s;
   }finally{occFree(c);occFree(la);occFree(lt);}
@@ -10299,6 +10320,7 @@ function t3fCongeCalc(shape,mid,alt,info){
     const fl=P[info.alt];
     if(!fl)return{err:'deux côtés opposés introuvables sur la face ('+cotes.length+' côté'+(cotes.length>1?'s':'')+')'};
     const [A,B]=fl;
+    const creux=A.vif===false&&B.vif===false; // V1.3.13 : rainure — la boule est dans le vide, les coins sont remplis
     const PA=A.pts,PB=B.pts.slice().reverse();
     const F1=A.faces,F2=B.faces,Fm=[mid];
     const cl=occClassifier(shape),IN=occt.TopAbs_State.TopAbs_IN;
@@ -10322,6 +10344,7 @@ function t3fCongeCalc(shape,mid,alt,info){
       const sm=station(0.5);if(!sm)return{err:'flancs introuvables au milieu de la face'};
       let ref=sm.e2;
       if(!dedans(t3fAdd(sm.O,ref,sm.w*0.3))&&dedans(t3fAdd(sm.O,ref,-sm.w*0.3)))ref=ref.map(x=>-x);
+      if(creux)ref=ref.map(x=>-x);
       const secs=[];let prev=null;
       for(let i=0;i<N;i++){
         const u=i/(N-1);
@@ -10332,7 +10355,8 @@ function t3fCongeCalc(shape,mid,alt,info){
         const sol=t3fBoule(O,e1,e2,0,b0,F1,F2,Fm,w);
         if(!sol)return{err:'pas de boule tangente aux trois faces à '+Math.round(u*100)+' % de la longueur'};
         const vers=t.map(x=>x*(t3fDot(t3fSub(sm.O,O),t)>=0?1:-1));
-        if(!dedans(t3fAdd(sol.C,vers,Math.min(0.05,A.len*0.01))))return{err:'centre du congé hors de la matière'};
+        const cIn=dedans(t3fAdd(sol.C,vers,Math.min(0.05,A.len*0.01)));
+        if(creux?cIn:!cIn)return{err:creux?'centre du congé dans la matière':'centre du congé hors de la matière'};
         const b=t3fDot(t3fSub(sol.C,O),e2);
         prev={e2,b,w};
         secs.push({sol,t});
@@ -10350,9 +10374,9 @@ function t3fCongeCalc(shape,mid,alt,info){
         const probe=t3fAdd(t3fAdd(Tm,um,-0.3*r),sc.ts,sg*(0.5*r+0.05));
         return dedans(probe)?0:(r+0.5);
       };
-      const q0=secs.map(sc=>t3fSectionPts(sc.sol,sc.t));
+      const q0=secs.map(sc=>t3fSectionPts(sc.sol,sc.t,creux));
       const s0=secs[0],s1=secs[secs.length-1];
-      const d0=bout(s0,-1),d1=bout(s1,1);
+      const d0=creux?0:bout(s0,-1),d1=creux?0:bout(s1,1);
       const dec=(qq,v)=>{const o={};Object.keys(qq).forEach(k=>o[k]=t3fAdd(qq[k],v));return o;};
       const qExt=q0.slice();
       if(d0)qExt.unshift(dec(q0[0],s0.ts.map(x=>-x*d0)));
@@ -10373,7 +10397,7 @@ function t3fCongeCalc(shape,mid,alt,info){
       const sondes=coins.map(v=>t3fAdd(t3fAdd(v,t3fNrm(t3fSub(G,v)),0.05*rmin),ref,0.03*rmin));
       const fini=r=>{
         const c2=occClassifier(r);
-        try{return sondes.every(p=>{const qp=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{c2.Perform(qp,1e-7);return c2.State()!==IN;}finally{occFree(qp);}});}
+        try{return sondes.every(p=>{const qp=new occt.gp_Pnt_3(p[0],p[1],p[2]);try{c2.Perform(qp,1e-7);return (c2.State()===IN)===creux;}finally{occFree(qp);}});}
         finally{try{c2.delete();}catch(e){}}
       };
       // découpe : l'arrondi effleure les flancs (contact tangent) ; outil arrêté aux bouts, puis prolongé aux
@@ -10383,20 +10407,22 @@ function t3fCongeCalc(shape,mid,alt,info){
       const variantes=(d0||d1)?[q0,qExt]:[q0];
       for(const q of variantes){
         const tool=outil(q);if(!tool)continue;
-        for(const fn of [()=>occCut(shape,tool),()=>t3fCut(shape,tool,1e-5),()=>t3fCut(shape,tool,1e-4)]){
+        const ops=creux?[()=>occFuse(shape,tool),()=>t3fFuse(shape,tool,1e-5),()=>t3fFuse(shape,tool,1e-4)]
+          :[()=>occCut(shape,tool),()=>t3fCut(shape,tool,1e-5),()=>t3fCut(shape,tool,1e-4)];
+        for(const fn of ops){
           let r=null;try{r=fn();}catch(e){why='découpe impossible';continue;}
           let ok=occCoqueValide(r);
           if(!ok){const fx=occCoqueRepare(r);if(fx&&occCoqueValide(fx)){occFree(r);r=fx;ok=true;}}
           const v=ok?occCoqueVolume(r):null;
-          if(ok&&v<v0-1e-9&&fini(r)){res=r;v1=v;break;}
-          why=ok?'coins de la face non ôtés':'résultat invalide';
+          if(ok&&(creux?v>v0+1e-9:v<v0-1e-9)&&fini(r)){res=r;v1=v;break;}
+          why=ok?(creux?'coins de la face non remplis':'coins de la face non ôtés'):'résultat invalide';
           occFree(r);
         }
         if(res)break;
       }
       if(!res)return{err:why};
       const rs=secs.map(s=>s.sol.r);
-      return{shape:res,r:[Math.min(...rs),Math.max(...rs)],n:secs.length,dv:v0-v1,sec:secs.map(s=>s.sol)};
+      return{shape:res,r:[Math.min(...rs),Math.max(...rs)],n:secs.length,dv:v0-v1,creux,sec:secs.map(s=>s.sol)};
     }finally{try{cl.delete();}catch(e){}}
   }catch(e){return{err:'erreur du noyau ('+String(e&&e.message||e).slice(0,80)+')'};}
   finally{occDispose(bin);}
@@ -48594,7 +48620,7 @@ function x3TypeRow(p,ed){
   const s=document.createElement('select');s.id='xCongeType';
   [['a','Congé sur arêtes'],['3f','Congé 3 faces (face du milieu)']].forEach(o=>{const op=document.createElement('option');op.value=o[0];op.textContent=o[1];s.appendChild(op);});
   s.value=filModeX.mode3f?'3f':'a';
-  s.title='Congé 3 faces : cliquez le dessus d’une nervure ; ses deux flancs sont trouvés tout seuls et le dessus devient un arrondi tangent aux trois faces.';
+  s.title='Congé 3 faces : cliquez le dessus d’une nervure ou le fond d’une rainure ; ses deux flancs sont trouvés tout seuls et la face devient un arrondi tangent aux trois faces.';
   s.onclick=e=>e.stopPropagation();
   s.onchange=()=>{
     filModeX.mode3f=s.value==='3f';
@@ -65011,7 +65037,7 @@ function faoInitUI(){
       r1.appendChild(bc);
       const bv=document.createElement('button'); bv.id='faoPasteBtn'; bv.textContent='Coller';
       bv.title='Coller : des opérations dans le posage actif (après l’opération sélectionnée), un posage après le posage actif — Ctrl+V.';
-      bv.onclick=function(){ if(!faoPaste())faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.'); };
+      bv.onclick=function(){ faoPasteBtn(); };
       r1.appendChild(bv);
       cnt.appendChild(r1);
       cnt.appendChild(dup(grp('Exécution')));
@@ -66812,9 +66838,51 @@ function faoSelectedOps(){
     return ops.length?{setup:s,ops:ops}:null;
   }catch(e){ return null; }
 }
+/* V1.3.16 : la copie passe AUSSI par le presse-papiers de Windows (texte marqué
+   FAO_CLIP_TAG) : deux applications ConceptCAD, ou l'appli et Chrome (NumPLans),
+   n'ont pas le même localStorage. Ctrl+V lit le presse-papiers par l'événement
+   « paste » (sans autorisation) ; le bouton Coller par navigator.clipboard.
+   Presse-papiers sans copie FAO → repli sur localStorage (comme avant). */
+const FAO_CLIP_TAG='ConceptCAD-FAO-v1:';
+let faoClipTexte=null; // texte à poser dans l'événement « copy » qui suit Ctrl+C
+let faoClipDernier=null; // texte marqué de la dernière copie FAO
+let faoPasteAttente=null; // Ctrl+V en attente de son événement « paste »
 function faoClipSave(c){
   faoClip=c;
-  try{ localStorage.setItem('minifusion_faoClip',JSON.stringify(c)); }catch(e){}
+  let t=null;
+  try{ t=JSON.stringify(c); localStorage.setItem('minifusion_faoClip',t); }catch(e){}
+  try{
+    if(t){
+      faoClipDernier=FAO_CLIP_TAG+t;
+      if(typeof navigator!=='undefined'&&navigator.clipboard&&navigator.clipboard.writeText){
+        const p=navigator.clipboard.writeText(faoClipDernier);
+        if(p&&p.catch)p.catch(function(){});
+      }
+    }
+  }catch(e){}
+}
+function faoClipFromText(t){
+  // Copie FAO lue dans un texte du presse-papiers, ou null.
+  try{
+    t=String(t||'').trim();
+    if(t.indexOf(FAO_CLIP_TAG)!==0)return null;
+    const c=JSON.parse(t.slice(FAO_CLIP_TAG.length));
+    return c&&(c.kind==='ops'||c.kind==='setup')?c:null;
+  }catch(e){ return null; }
+}
+function faoPasteBtn(){
+  // Bouton « Coller » : presse-papiers de Windows d'abord, sinon copie locale.
+  const fin=function(c){ if(!faoPaste(c||undefined))faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.'); };
+  try{
+    if(typeof navigator!=='undefined'&&navigator.clipboard&&navigator.clipboard.readText){
+      navigator.clipboard.readText().then(function(t){ fin(faoClipFromText(t)); },function(){ fin(null); });
+      return;
+    }
+  }catch(e){}
+  fin(null);
+}
+function faoInFaoWs(){
+  try{ return typeof document!=='undefined'&&document.body&&document.body.getAttribute('data-ws')==='fao'; }catch(e){ return false; }
 }
 function faoClipLoad(){
   try{ const t=localStorage.getItem('minifusion_faoClip'); if(t){ const c=JSON.parse(t); if(c&&c.kind)return c; } }catch(e){}
@@ -66869,9 +66937,10 @@ function faoFreshOp(o){
   delete n.stale; // faoStaleScan tranche (nouvel id = pas de parcours en mémoire)
   return n;
 }
-function faoPaste(){
+function faoPaste(clip){
   // Colle le presse-papiers ; renvoie le nombre d'éléments collés (0 = rien).
-  const c=faoClipLoad();
+  // clip : copie lue dans le presse-papiers de Windows (sinon la copie locale).
+  const c=clip||faoClipLoad();
   if(!c)return 0;
   try{
     const r=faoRoot();
@@ -66977,12 +67046,48 @@ function faoClipKeyTarget(t){
     if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;
     const k=String(e.key||'').toLowerCase();
     if(k!=='c'&&k!=='v')return;
-    if(typeof sel==='undefined'||!sel||!(sel.kind==='faoOp'||sel.kind==='faoSetup'))return;
+    const faoSel=typeof sel!=='undefined'&&sel&&(sel.kind==='faoOp'||sel.kind==='faoSetup');
+    // V1.3.16 : Ctrl+V colle aussi sans rien de sélectionné, dès qu'on est en FAO
+    // (pièce qu'on vient d'ouvrir dans l'autre application).
+    if(!faoSel&&!(k==='v'&&faoInFaoWs()))return;
     if(faoClipKeyTarget(e.target))return;
     try{ if(window.getSelection&&String(window.getSelection())!=='')return; }catch(err){} // texte surligné
     try{ if(document.querySelector&&document.querySelector('.mffDlgBg'))return; }catch(err){}
-    const n=k==='c'?faoCopy():faoPaste();
-    if(n){ e.preventDefault(); if(e.stopImmediatePropagation)e.stopImmediatePropagation(); }
+    try{ if(typeof mepIsOpen==='function'&&mepIsOpen())return; }catch(err){}
+    try{ if(typeof skEdit!=='undefined'&&skEdit)return; }catch(err){}
+    if(k==='c'){
+      // L'événement « copy » qui suit pose le texte dans le presse-papiers de Windows :
+      // pas de preventDefault ici, sinon il n'a pas lieu.
+      faoClipTexte=null;
+      if(!faoCopy())return;
+      faoClipTexte=faoClipDernier;
+      setTimeout(function(){ faoClipTexte=null; },300); // jamais sur une copie de texte plus tard
+      if(e.stopImmediatePropagation)e.stopImmediatePropagation();
+      return;
+    }
+    // Ctrl+V : on laisse venir l'événement « paste » (il porte le presse-papiers de
+    // Windows) ; s'il ne vient pas, copie locale au bout de 300 ms.
+    if(e.stopImmediatePropagation)e.stopImmediatePropagation();
+    const jeton={};
+    faoPasteAttente=jeton;
+    setTimeout(function(){
+      if(faoPasteAttente!==jeton)return;
+      faoPasteAttente=null;
+      if(!faoPaste())faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.');
+    },300);
+  },true);
+  window.addEventListener('copy',function(e){
+    if(!faoClipTexte)return;
+    const t=faoClipTexte; faoClipTexte=null;
+    try{ if(e.clipboardData){ e.clipboardData.setData('text/plain',t); e.preventDefault(); } }catch(err){}
+  },true);
+  window.addEventListener('paste',function(e){
+    if(!faoPasteAttente)return;
+    faoPasteAttente=null;
+    let c=null;
+    try{ c=faoClipFromText(e.clipboardData&&e.clipboardData.getData('text/plain')); }catch(err){}
+    try{ e.preventDefault(); if(e.stopImmediatePropagation)e.stopImmediatePropagation(); }catch(err){}
+    if(!faoPaste(c||undefined))faoClipMsg('presse-papiers FAO vide — copiez d’abord des opérations ou un posage.');
   },true);
 })();
 
@@ -91789,7 +91894,7 @@ function serialise(pretty){
 function serialiseObj(d,ui){
   // Objet d'une pièce. ui : état d'interface (repère, vue, sélection) — pièce active seulement
   // (undefined → clé absente du JSON : l'ordre et le contenu restent ceux d'avant).
-  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
+  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,c3Hid:d.c3Hid===true?true:undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
 }
 function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : ce qu'elles ont gardé
   try{return d===doc?vEnvCollect():(d._env||undefined);}catch(e){return d._env||undefined;}
@@ -91797,7 +91902,7 @@ function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : 
 function docFromSerial(o){
   // Document de pièce à partir de son objet sérialisé (ouverture, pièces d'un assemblage)
   const d={name:o.name||'Sans titre',tint:o.tint||0,entNames:o.entNames||null,sketches:o.sketches||[],features:o.features||[],cgeo:Array.isArray(o.cgeo)?o.cgeo.filter(cgValid):[],bodyVis:o.bodyVis||{},bodies:Array.isArray(o.bodies)?o.bodies.filter(e=>e&&typeof e.id==='string').map(e=>({id:e.id,name:String(e.name||e.id),c:Array.isArray(e.c)&&e.c.length===3?e.c.slice():null,color:isFinite(+e.color)?+e.color:undefined,mat:(typeof matDef==='function'&&matDef(e.mat))?e.mat:undefined,op:(e.op>0&&e.op<1)?+e.op:undefined,gl:(e.gl>0&&e.gl<1)?+e.gl:undefined,open:e.open!==false})):[],
-    bodySeq:o.bodySeq>0?Math.floor(o.bodySeq):1,activeBody:(typeof o.activeBody==='string')?o.activeBody:null,fold:(o.fold&&typeof o.fold==='object')?{sk:!!o.fold.sk,origin:!!o.fold.origin}:{},fao:o.fao||null,mep:o.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(o.rendu):null),_env:vEnvNorm(o.env),params:Array.isArray(o.params)?o.params.filter(p=>p&&typeof p.name==='string'):[],derive:Array.isArray(o.derive)?o.derive.filter(L=>L&&typeof L.id==='string'):undefined,configs:(typeof cfgNorm==='function'?cfgNorm(o.configs):null),cotes3d:Array.isArray(o.cotes3d)?o.cotes3d.filter(c=>c&&typeof c.id==='string'&&c.a):undefined,
+    bodySeq:o.bodySeq>0?Math.floor(o.bodySeq):1,activeBody:(typeof o.activeBody==='string')?o.activeBody:null,fold:(o.fold&&typeof o.fold==='object')?{sk:!!o.fold.sk,origin:!!o.fold.origin}:{},fao:o.fao||null,mep:o.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(o.rendu):null),_env:vEnvNorm(o.env),params:Array.isArray(o.params)?o.params.filter(p=>p&&typeof p.name==='string'):[],derive:Array.isArray(o.derive)?o.derive.filter(L=>L&&typeof L.id==='string'):undefined,configs:(typeof cfgNorm==='function'?cfgNorm(o.configs):null),cotes3d:Array.isArray(o.cotes3d)?o.cotes3d.filter(c=>c&&typeof c.id==='string'&&c.a):undefined,c3Hid:o.c3Hid===true?true:undefined,
     std:(o.std&&typeof o.std==='object'&&typeof o.std.key==='string')?Object.assign({key:o.std.key,norm:String(o.std.norm||''),desig:String(o.std.desig||'')},
       typeof o.std.cat==='string'&&o.std.st&&typeof o.std.st==='object'?{cat:o.std.cat,st:Object.fromEntries(Object.entries(o.std.st).filter(e=>typeof e[1]==='string'))}:{},magNorm(o.std.mag)?{mag:magNorm(o.std.mag)}:{}):undefined,
     mat:(o.mat&&typeof o.mat==='object'&&typeof o.mat.name==='string'&&o.mat.rho>0&&isFinite(+o.mat.rho))?{name:o.mat.name,rho:+o.mat.rho}:undefined,
@@ -93865,6 +93970,12 @@ function c3IsNote(d){return !!(d&&C3_NOTE.has(d.k));}
 const C3_CLS=['H7','H8','H9','H11','G7','F7','JS7','K7','N7','P7','h6','h7','h9','g6','f7','js6','k6','m6','n6','p6','H7/g6','H7/h6','H7/k6','H7/p6','H8/f7'];
 let c3Tool=null; // outil en cours : {a:null|{ref,cy}} — lu par le clic de la vue (90-10)
 const c3={sel:null,layer:null,svg:null,els:new Map(),band:null,card:null,edit:null,drag:null,msg:'',msgBad:false,msgT:0,btn:null,cardK:'',seq:0};
+// « tout caché » (bouton œil, Maj+D) : rangé DANS la pièce (doc.c3Hid), enregistré avec elle
+// (Fred, 01/12 : « il faut sauvegarder l'état de visualisation des cotes par modèle ») — chaque pièce,
+// chaque composant d'un assemblage garde le sien ; une pièce neuve les montre
+Object.defineProperty(c3,'hidden',{enumerable:true,
+  get(){return typeof doc!=='undefined'&&!!doc&&doc.c3Hid===true;},
+  set(v){if(typeof doc==='undefined'||!doc)return;if(v)doc.c3Hid=true;else delete doc.c3Hid;}});
 const C3G=new WeakMap(); // cote → dernière lecture {v, k, p1, p2, n, c, a, r, X} (jamais enregistrée)
 function c3List(){if(typeof doc==='undefined'||!doc)return[];if(!Array.isArray(doc.cotes3d))doc.cotes3d=[];return doc.cotes3d;}
 function c3Ws(){try{return (document.body&&document.body.dataset.ws)||'cao';}catch(e){return 'cao';}}
@@ -93881,11 +93992,29 @@ function c3Num(v,prec){
 function c3Sgn(v){const x=+v||0;if(Math.abs(x)<1e-9)return '0';return (x>0?'+':'−')+c3Num(Math.abs(x));}
 function c3TolRange(d,v){
   // écarts {hi, lo} en mm, ou null (ajustement H7/g6 : la classe seule)
-  const t=d&&d.tol;if(!t||!t.m)return null;
+  const t=c3TolOwn(d);if(!t||!t.m)return null;
   if(t.m==='pm')return (+t.s>0)?{hi:+t.s,lo:-t.s}:null;
   if(t.m==='dbl')return {hi:+t.hi||0,lo:+t.lo||0};
   if(t.m==='cls'&&t.cls&&String(t.cls).indexOf('/')<0&&typeof iso286Range==='function'){try{return iso286Range(String(t.cls),Math.abs(v))||null;}catch(e){return null;}}
   return null;
+}
+/* V1.3.14 — trou alésé (Fred, 01/12 : « pourquoi le H7 n'est pas mis automatiquement ? Et pourquoi c'est le 3.5
+   qui le reçoit ? ») : la classe va toujours sur le Ø de l'alésage ; sans tolérance posée à la main, celle de la
+   fonction Perçage (reamTol, H7 par défaut), suivie en direct, comme la cotation de perçage du plan ;
+   « — » la retire (d.tolOff), « Auto » la remet. */
+function c3ReamOf(d){
+  if(!d||d.k!=='dia'||!d.a||typeof doc==='undefined')return null;
+  const o=c3Owner(d.a.nom),f=o&&o.what==='trou'?c3Feat(o.fid):null;
+  return f&&f.type==='hole'&&f.kind==='ream'?f:null;
+}
+function c3ReamAuto(d){const f=c3ReamOf(d);return f&&!d.tol&&!d.tolOff?{m:'cls',cls:String(f.reamTol||'H7')}:null;}
+function c3TolOf(d){return d?d.tol||c3ReamAuto(d):null;} // tolérance du trou (alésé : celle de l'alésage)
+function c3ReamKey(d,f){return d.drive&&d.drive.t==='feat'&&d.drive.f===f.id?d.drive.k:(c3HoleKeys(f,d)[0]||['d'])[0];}
+function c3TolOwn(d){
+  // tolérance de la valeur mesurée par la cote : sur un trou alésé, seulement si elle mesure l'alésage
+  if(!d)return null;if(d._nohole)return d.tol||null;
+  const f=c3ReamOf(d);if(!f)return d.tol||null;
+  return c3ReamKey(d,f)==='reamD'?c3TolOf(d):null;
 }
 function c3Mid(d,v){const r=c3TolRange(d,v);return r?v+(r.hi+r.lo)/2:v;}
 function c3AutoPre(d){
@@ -94087,7 +94216,7 @@ function c3TextParts(d,v){
   // affichage (Fred, 27/11 : nom de cote) : valeur, nom, nom = valeur
   const base=d.show==='nom'?c3Name(d):d.show==='both'?c3Name(d)+' = '+val:val;
   // cote encadrée (théoriquement exacte, ISO 1101) : jamais de tolérance ; nom seul : pas de tolérance non plus
-  const t=d.fmt==='box'||d.show==='nom'?{}:(d.tol||{});
+  const t=d.fmt==='box'||d.show==='nom'?{}:(c3TolOwn(d)||{});
   if(t.m==='pm'&&+t.s>0)return {main:join(pre,base),sym:'±'+c3Num(t.s)+deg,up:'',lo:'',post};
   if(t.m==='dbl')return {main:join(pre,base),sym:'',up:c3Sgn(t.hi)+deg,lo:c3Sgn(t.lo)+deg,post};
   if(t.m==='cls'&&t.cls){
@@ -94100,17 +94229,31 @@ function c3TextParts(d,v){
 function c3Text(d,v){
   if(d.k==='datum')return d.l||'?';
   const HO=c3HoleOf(d);
-  if(HO&&(HO.parts.length>1||HO.n>1))return HO.parts.map((q,i)=>(i===0&&HO.n>1?HO.n+'× ':'')+(q.k===HO.key?c3Text(Object.assign({},d,{_nohole:true,pre:((d.pre||'')+(q.pre?' '+q.pre:'')).trim()}),v).replace(/^\(|\)$/g,'')+(q.suf?' '+q.suf:''):(q.txt||((q.pre||'')+'Ø'+c3Num(q.dia)+(q.suf?' '+q.suf:''))))+(i===0&&HO.eqs?' EQS':'')).join(' | ');
+  if(HO&&(HO.parts.length>1||HO.n>1))return HO.parts.map((q,i)=>(i===0&&HO.n>1?HO.n+'× ':'')+(q.k===HO.key?c3Text(Object.assign({},d,{_nohole:true,tol:q.k===HO.tk?HO.tt:null,drive:d.drive||{t:'ref'},pre:((d.pre||'')+(q.pre?' '+q.pre:'')).trim()}),v)+(q.suf?' '+q.suf:'')
+    :q.k===HO.tk&&HO.tt?(q.pre?q.pre+' ':'')+c3PartsTxt(c3HoleTolParts(HO.tt,q.dia))+(q.suf?' '+q.suf:'')
+    :(q.txt||((q.pre||'')+'Ø'+c3Num(q.dia)+(q.suf?' '+q.suf:''))))+(i===0&&HO.eqs?' EQS':'')).join(' | ');
   if(d.k==='rough')return c3RghLabel(d.r);
   // texte d'une ligne (tests, info-bulles) : « 120 ±0,1 », « Ø10 H7 (+0,015 / 0) », « (35) »
-  const p=c3TextParts(d,v);let s=p.main;
-  if(p.sym)s+=' '+p.sym;
-  if(p.up||p.lo)s+=p.par?' ('+p.up+' / '+p.lo+')':' '+p.up+' / '+p.lo;
-  if(p.post&&(p.sym||p.up||p.lo))s+=' '+p.post;
+  const s=c3PartsTxt(c3TextParts(d,v));
   if(d.fmt==='box')return '['+s+']';
   if(d.fmt==='insp'){const I=d.insp||{};return '⟨'+[I.lab,s,I.rate].filter(Boolean).join(' | ')+'⟩';}
   return d.drive?s:'('+s+')';
 }
+function c3PartsTxt(p){
+  let s=p.main;
+  if(p.sym)s+=' '+p.sym;
+  if(p.up||p.lo)s+=p.par?' ('+p.up+' / '+p.lo+')':' '+p.up+' / '+p.lo;
+  if(p.post&&(p.sym||p.up||p.lo))s+=' '+p.post;
+  return s;
+}
+function c3TolTailHtml(p){
+  // ce qui suit le texte principal : « ±0,1 », écarts empilés « (+0,012 / 0) »
+  let h='';if(p.sym)h+='<span class="t">'+c3Esc(p.sym)+'</span>';
+  if(p.up||p.lo)h+=(p.par?'<span class="t">(</span>':'')+'<span class="k"><i>'+c3Esc(p.up)+'</i><i>'+c3Esc(p.lo)+'</i></span>'+(p.par?'<span class="t">)</span>':'');
+  return h;
+}
+// le Ø d'un trou qui porte la tolérance sans être celui que la cote mesure (alésage d'un trou alésé) → « Ø4 H7 » + écarts
+function c3HoleTolParts(t,dia){return c3TextParts({k:'dia',tol:t,_nohole:true,drive:{t:'ref'}},dia);}
 function c3RghLabel(r){r=r||{};const v=+r.val;return (r.par||'Ra')+' '+(isFinite(v)&&v>0?c3Num(v):'?');}
 function c3RghSvg(r){
   // symbole ISO 1302 : V à branche longue ; barre = enlèvement exigé, cercle = interdit
@@ -94154,7 +94297,9 @@ function c3HoleOf(d){
   let n=1;try{const sk=c3Sk(f.sketchId);if(sk&&typeof holePoints==='function')n=Math.max(1,holePoints(sk).length);else if(f.place&&Array.isArray(f.place.off))n=Math.max(1,f.place.off.length);}catch(e){}
   {const rp=c3RepOf(o.fid);if(rp)n*=c3RepCount(rp);} // Perçage répété : « 6× »
   const key=d.drive&&d.drive.t==='feat'&&d.drive.f===f.id?d.drive.k:(c3HoleKeys(f,d)[0]||['d'])[0];
-  return {f,n,parts:P,key,eqs:c3Eqs(d)};
+  // tk = ligne qui porte la tolérance (trou alésé : toujours l'alésage), tt = cette tolérance
+  const tk=f.kind==='ream'?'reamD':key,tt=d.fmt==='box'||d.show==='nom'?null:(f.kind==='ream'?c3TolOf(d):d.tol)||null;
+  return {f,n,parts:P,key,eqs:c3Eqs(d),tk,tt};
 }
 function c3Html(d,v){
   if(d.k==='datum')return '<span class="dt">'+c3Esc(d.l||'?')+'</span>';
@@ -94164,8 +94309,11 @@ function c3Html(d,v){
     let h='';
     HO.parts.forEach((q,i)=>{
       const pre=(i===0&&HO.n>1?HO.n+'× ':''),eq=i===0&&HO.eqs?'<span class="m">EQS</span>':'';
-      if(q.k===HO.key){const dd=Object.assign({},d,{_nohole:true,drive:d.drive||{t:'ref'},pre:(pre+(d.pre||'')+(q.pre?' '+q.pre:'')).trim(),gdt:[]}); // pas de parenthèses au milieu du trou
+      if(q.k===HO.key){const dd=Object.assign({},d,{_nohole:true,tol:q.k===HO.tk?HO.tt:null,drive:d.drive||{t:'ref'},pre:(pre+(d.pre||'')+(q.pre?' '+q.pre:'')).trim(),gdt:[]}); // pas de parenthèses au milieu du trou
         h+='<span class="hl">'+c3Html(dd,v).replace(/^<span class="v">|<\/span>$/g,'')+c3HoleSufHtml(q)+eq+'</span>';}
+      else if(q.k===HO.tk&&HO.tt){const p=c3HoleTolParts(HO.tt,q.dia),rest=p.main.slice(('Ø'+c3Num(q.dia)).length).trim();
+        h+='<span class="hl">'+c3Esc(pre+(q.pre?q.pre+' ':''))+'<span class="hv" data-hk="'+q.k+'" title="Double-clic : changer">Ø'+c3Esc(c3Num(q.dia))+'</span>'
+          +(rest?'<span class="m">'+c3Esc(rest)+'</span>':'')+c3TolTailHtml(p)+c3HoleSufHtml(q)+eq+'</span>';}
       else if(q.txt)h+='<span class="hl o">'+c3Esc(pre+q.txt)+eq+'</span>';
       else h+='<span class="hl o">'+c3Esc(pre+(q.pre?q.pre+' ':''))+'<span class="hv" data-hk="'+q.k+'" title="Double-clic : changer">Ø'+c3Esc(c3Num(q.dia))+'</span>'+c3HoleSufHtml(q)+eq+'</span>';
     });
@@ -94177,8 +94325,7 @@ function c3Html(d,v){
   const p=c3TextParts(d,v);
   const FX=d.drive&&d.drive.t?c3FxInfo(d):null; // valeur liée à un paramètre ou à une formule (V1.1.2)
   let h=(FX?'<span class="fx'+(FX.err?' e':'')+'">'+(FX.err?'⚠':'')+'ƒx</span>':'')+'<span class="m">'+c3Esc(p.main)+'</span>';
-  if(p.sym)h+='<span class="t">'+c3Esc(p.sym)+'</span>';
-  if(p.up||p.lo)h+=(p.par?'<span class="t">(</span>':'')+'<span class="k"><i>'+c3Esc(p.up)+'</i><i>'+c3Esc(p.lo)+'</i></span>'+(p.par?'<span class="t">)</span>':'');
+  h+=c3TolTailHtml(p);
   if(p.post&&(p.sym||p.up||p.lo))h+='<span class="m">'+c3Esc(p.post)+'</span>';
   if(d.fmt==='box')h='<span class="bx">'+h+'</span>'; // cote encadrée : théoriquement exacte
   else if(d.fmt==='insp'){const I=d.insp||{};h='<span class="ip">'+(I.lab?'<b>'+c3Esc(I.lab)+'</b>':'')+'<span class="iv">'+h+'</span>'+(I.rate?'<b>'+c3Esc(I.rate)+'</b>':'')+'</span>';} // cote d'inspection
@@ -95867,6 +96014,7 @@ function c3Callout(el,s0,so){
   return {s1,s2,lx:s2[0]+dir*4,ly:s2[1]};
 }
 function c3Render(RS){
+  c3VisSync();
   if(c3.autoQ&&c3.autoQ.size&&!c3AutoT&&!c3AutoBusy())c3AutoSoon(); // fenêtre de la fonction fermée : ses cotes
   const S=typeof scene!=='undefined'?scene:null;
   const L=c3.layer&&c3.layer.isConnected?c3.layer:null;
@@ -96140,14 +96288,14 @@ function c3CardSync(){
   const K=c3.card;if(!K)return;const d=c3.sel;
   if(!d||c3Tool){if(K.style.display!=='none')K.style.display='none';c3.cardK='';return;}
   const HOc=c3HoleOf(d);
-  const key=d.id+'|'+JSON.stringify([d.drive,d.tol,d.pre,d.post,d.prec,d.gdt,d.err,c3Num(d.v),d.l,d.r,d.sup,HOc&&HOc.parts,d.fmt,d.insp,d.name,d.show,d.inplane,c3RepKey(d),c3FxKey(d,HOc)]);
+  const key=d.id+'|'+JSON.stringify([d.drive,d.tol,d.tolOff,HOc&&HOc.tt,d.pre,d.post,d.prec,d.gdt,d.err,c3Num(d.v),d.l,d.r,d.sup,HOc&&HOc.parts,d.fmt,d.insp,d.name,d.show,d.inplane,c3RepKey(d),c3FxKey(d,HOc)]);
   K.style.display='flex';
   const top=c3Top();K.style.top=top+'px';K.style.maxHeight=Math.max(160,c3.layer.clientHeight-top-70)+'px';
   if(c3.cardK===key)return;
   if(K.contains(document.activeElement)&&c3.cardK.split('|')[0]===d.id)return; // pas pendant une saisie
   c3.cardK=key;
   if(c3IsNote(d)){c3NoteCard(K,d);return;}
-  const t=d.tol||{};
+  const RF=c3ReamOf(d),TA=RF?c3ReamAuto(d):null,t=d.tol||TA||{}; // trou alésé : « Auto » = classe de la fonction
   let h='<button class="x" data-a="close" title="Fermer (Échap)">✕</button><h4>'+c3Esc(c3Lib(d))+'</h4>';
   h+='<div>'+(d.drive?'<span class="chip d">Pilotante</span>':'<span class="chip r">De référence</span>')+(d.err?' <span class="chip r" style="color:'+C3_ROUGE+';border-color:'+C3_ROUGE+'">'+c3Esc(d.err)+'</span>':'')+'</div>';
   h+='<div class="drv">'+(d.drive?'Pilote <b>'+c3Esc(c3DrvLib(d.drive))+'</b>':'Mesure seulement : elle suit la pièce')+'</div>';
@@ -96176,10 +96324,13 @@ function c3CardSync(){
     if(rp.mode==='lin'&&rp.lin2)h+='<div class="row"><label>Nombre 2</label><input data-k="rp:qty2" inputmode="numeric" value="'+c3Esc(String(parHolderVal(rp,'qty2')))+'"></div><div class="row"><label>Pas 2</label><input data-k="rp:dist2" inputmode="decimal" value="'+c3Esc(c3Num(+rp.dist2))+'"></div>';
     if(rp.mode==='circ')h+='<div class="row"><label>Angle</label><input data-k="rp:angle" inputmode="decimal" value="'+c3Esc(c3Num(+rp.angle))+'"></div>';
     h+='</div>';}}
-  h+='<div class="sec"><div class="h">Tolérance</div><div class="row"><label>Type</label><select data-k="tolm"'+(d.fmt==='box'?' disabled title="Cote encadrée : pas de tolérance"':'')+'>'+[['','—'],['pm','± symétrique'],['dbl','Double'],['cls','Classe ISO 286']].filter(o=>d.k!=='angle'||o[0]!=='cls').map(o=>'<option value="'+o[0]+'"'+((t.m||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>';
+  h+='<div class="sec"><div class="h">Tolérance</div><div class="row"><label>Type</label><select data-k="tolm"'+(d.fmt==='box'?' disabled title="Cote encadrée : pas de tolérance"':'')+'>'+(RF?[['auto','Auto (Perçage : '+String(RF.reamTol||'H7')+')']]:[]).concat([['','—'],['pm','± symétrique'],['dbl','Double'],['cls','Classe ISO 286']]).filter(o=>d.k!=='angle'||o[0]!=='cls').map(o=>'<option value="'+o[0]+'"'+((TA?'auto':(d.tol&&d.tol.m)||'')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>';
+  if(RF){const r=TA?c3TolRange({k:'dia',tol:TA,_nohole:true},+RF.reamD):null;
+    h+='<div class="note">Trou alésé : la tolérance s’écrit sur le Ø'+c3Esc(c3Num(+RF.reamD))+' de l’alésage.'
+      +(TA?' Classe '+c3Esc(TA.cls)+(r?' : écarts '+c3Sgn(r.hi)+' / '+c3Sgn(r.lo)+' mm':'')+', prise dans la fonction Perçage.':'')+'</div>';}
   if(t.m==='pm')h+='<div class="row"><label>± mm</label><input type="number" step="0.01" data-k="tols" value="'+(+t.s||0)+'"></div>';
   if(t.m==='dbl')h+='<div class="row"><label>+</label><input type="number" step="0.01" data-k="tolhi" value="'+(+t.hi||0)+'"></div><div class="row"><label>−</label><input type="number" step="0.01" data-k="tollo" value="'+(+t.lo||0)+'"></div>';
-  if(t.m==='cls'){const r=c3TolRange(d,+d.v);h+='<div class="row"><label>Classe</label><input data-k="tolcls" list="c3ClsL" value="'+c3Esc(t.cls||'')+'" placeholder="H7, g6, H7/k6…"></div><datalist id="c3ClsL">'+C3_CLS.map(c=>'<option value="'+c+'">').join('')+'</datalist>'
+  if(t.m==='cls'&&!TA){const r=RF?c3TolRange({k:'dia',tol:t,_nohole:true},+RF.reamD):c3TolRange(d,+d.v);h+='<div class="row"><label>Classe</label><input data-k="tolcls" list="c3ClsL" value="'+c3Esc(t.cls||'')+'" placeholder="H7, g6, H7/k6…"></div><datalist id="c3ClsL">'+C3_CLS.map(c=>'<option value="'+c+'">').join('')+'</datalist>'
     +'<div class="note">'+(r?'Écarts '+c3Sgn(r.hi)+' / '+c3Sgn(r.lo)+' mm':String(t.cls||'').indexOf('/')>=0?'Ajustement : la classe seule est écrite':'Classe inconnue')+'</div>';}
   h+='<div class="row"><label>Précision</label><select data-k="prec">'+[['','Auto'],['0','0'],['1','0,0'],['2','0,00'],['3','0,000']].map(o=>'<option value="'+o[0]+'"'+(String(d.prec==null?'':d.prec)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div></div>';
   h+='<div class="sec"><div class="h">Texte</div><div class="row"><label>Avant</label><input data-k="pre" value="'+c3Esc(d.pre||'')+'" placeholder="ex. 2×"></div><div class="row"><label>Après</label><input data-k="post" value="'+c3Esc(d.post||'')+'"></div></div>';
@@ -96257,7 +96408,10 @@ function c3CardChange(e){
   if(k==='dl'){c3Edit(d,'référence',()=>{d.l=t.value;});return;}
   if(k==='rpar'||k==='rproc'||k==='rtxt'||k==='rval'){c3Edit(d,'rugosité',()=>{d.r=d.r||{};const f={rpar:'par',rproc:'proc',rtxt:'txt',rval:'val'}[k];d.r[f]=k==='rval'?String(c3Parse(t.value)||''):t.value;c3.rgLast=Object.assign({},d.r);});return;}
   if(k==='val'){const r=c3SetText(d,t.value);c3SayFx(d,r);if(r!==true)t.value=c3FxInput(d);c3.cardK='';c3Wake();return;}
-  if(k==='tolm'){c3Edit(d,'tolérance',()=>{const m=t.value;d.tol=m?{m,s:0.1,hi:0.1,lo:-0.1,cls:m==='cls'?(d.k==='dia'?'H7':'h7'):''}:null;});return;}
+  if(k==='tolm'){c3Edit(d,'tolérance',()=>{const m=t.value,RF=c3ReamOf(d);delete d.tolOff;
+    if(m==='auto'){d.tol=null;return;}
+    if(!m&&RF)d.tolOff=true; // trou alésé : « — » retire aussi la classe de la fonction
+    d.tol=m?{m,s:0.1,hi:0.1,lo:-0.1,cls:m==='cls'?(RF?String(RF.reamTol||'H7'):d.k==='dia'?'H7':'h7'):''}:null;});return;}
   if(k==='tols'){c3Edit(d,'±',()=>{d.tol.s=Math.abs(+t.value)||0;});return;}
   if(k==='tolhi'){c3Edit(d,'+',()=>{d.tol.hi=+t.value||0;});return;}
   if(k==='tollo'){c3Edit(d,'−',()=>{d.tol.lo=+t.value||0;});return;}
@@ -96316,11 +96470,19 @@ function c3Eye(){
 }
 function c3Hide(h){
   // « tout caché » (c3.hidden) ; une cote cachée seule (clic droit) garde d.hid
+  const h0=c3.hidden;
   c3.hidden=h==null?!c3.hidden:!!h;
   if(c3.hidden){c3.sel=null;c3.choice=null;}
-  const b=c3.btnVis;if(b){b.classList.toggle('on',!c3.hidden&&c3List().length>0);b.setAttribute('aria-pressed',c3.hidden?'false':'true');
-    b.title=(c3.hidden?'Montrer':'Cacher')+' les cotes 3D (Maj+D)';b.innerHTML=c3EyeSvg(c3.hidden);}
+  if(c3.hidden!==h0)try{c3Dirty();}catch(e){} // état de la pièce : ●, annulation, enregistrement
+  c3VisSync();
   c3Wake();
+}
+function c3VisSync(){
+  // bouton œil = état de la pièce affichée (ouverture, Nouveau, changement de composant, annulation)
+  const b=c3.btnVis;if(!b)return;const hd=c3.hidden,on=!hd&&c3List().length>0,k=(hd?'1':'0')+(on?'1':'0');
+  if(b.dataset.c3k===k)return;b.dataset.c3k=k;
+  b.classList.toggle('on',on);b.setAttribute('aria-pressed',hd?'false':'true');
+  b.title=(hd?'Montrer':'Cacher')+' les cotes 3D (Maj+D)';b.innerHTML=c3EyeSvg(hd);
 }
 function c3FeatOf(d){
   // fonction à laquelle appartient la cote : celle qu'elle pilote, sinon celle de sa 1re face
@@ -114359,6 +114521,7 @@ function filmFrame(){
       if(HO&&HO.f&&HO.f.type==='hole'&&typeof mepHoleFeatureText==='function'){
         const nd={id:mepUid('d'),kind:'hole',vid:v.id,vid2:null,a:{x:c[0],y:c[1],hint:{t:'ctr',i:gi}},b:{x:c[0]+r*Math.cos(ang),y:c[1]+r*Math.sin(ang)},off:0,
           holeFid:HO.f.id,holeText:mepHoleFeatureText(HO.f),tol:d.tol?JSON.parse(JSON.stringify(d.tol)):null,c3:d.id,ref:false};
+        if(d.tolOff)nd.tolManual=true; // tolérance retirée en 3D : pas non plus celle de l'alésage sur le plan
         if(HO.n>1)nd.holeN=HO.n;
         if(HO.eqs)nd.eqs=true;
         return nd;}

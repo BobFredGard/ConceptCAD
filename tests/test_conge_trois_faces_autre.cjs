@@ -31,6 +31,15 @@ let ko=0;const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('
       let best=null;occSubShapes(sh,'TopAbs_FACE').forEach(f=>{const d=t3fDist([-15,0,4.5],[f]);if(d&&(!best||d.d<best.d))best={d:d.d,f};});
       const q=occCongeTroisFaces(sh,best.f,0);out.bout={err:q.err||null,r:q.r,alt:q.alt,nAlt:q.nAlt,valide:q.shape?occCoqueValide(q.shape):null};
       if(q.shape)occFree(q.shape);}
+    // 1 ter. V1.3.15 (MERLIN-39-001, « Impossible de faire un congé 3 faces ! ») : fond d'une rainure 7 × 12,
+    // ouverte devant et en haut : les deux parois sont des coins rentrants → fond arrondi R3,5, coins REMPLIS
+    {const P=(x,y,z)=>new occt.gp_Pnt_3(x,y,z);
+      const box=(a,b)=>new occt.BRepPrimAPI_MakeBox_3(P(...a),P(...b)).Shape();
+      const sh=occCut(box([-20,0,0],[20,30,20]),box([-3.5,-1,10],[3.5,12,21]));
+      let best=null;occSubShapes(sh,'TopAbs_FACE').forEach(f=>{const d=t3fDist([0,6,10],[f]);if(d&&(!best||d.d<best.d))best={d:d.d,f};});
+      const q=occCongeTroisFaces(sh,best.f,0);out.rainure={err:q.err||null,r:q.r,alt:q.alt,nAlt:q.nAlt,creux:q.creux,dv:q.dv,valide:q.shape?occCoqueValide(q.shape):null};
+      if(q.shape){const cl=occClassifier(q.shape);const st=p=>{const g=P(...p);cl.Perform(g,1e-7);const s=cl.State()===occt.TopAbs_State.TopAbs_IN;occFree(g);return s;};
+        out.rainure.coinPlein=st([-3.4,6,10.1])&&st([3.4,6,10.1]);out.rainure.fondVide=!st([0,6,10.1])&&!st([0,6,13.4]);cl.delete();occFree(q.shape);}}
     // 2. dans la pièce : solution 2 enregistrée sur la face, rejouée, relue
     const F=occFinalShape();const ref=occFaceRefAny(dessus(F.perBody[0].shape));occCleanup(F,null);
     const nf={id:uid('xf'),type:'xfillet',mode3f:true,f3:[JSON.parse(JSON.stringify(ref))],edges:[],visible:true,tangent:false,droit:true};
@@ -63,6 +72,9 @@ let ko=0;const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('
   A(!c1.err&&c1.alt===1&&Math.abs(c1.r[0]-6)<1e-4&&c1.valide,'solution 2 : R6 dans l’autre sens ('+JSON.stringify(c1)+')');
   const b=g.bout;
   A(!b.err&&b.alt===0&&b.r&&Math.abs(b.r[0]-10)<1e-3&&b.valide,'bout de plaque sur semelle : solution 1 = arrondi en plan R10 (flancs vifs avant / arrière, pas la semelle) ('+JSON.stringify(b)+')');
+  const rn=g.rainure;
+  A(!rn.err&&rn.creux&&rn.alt===0&&rn.r&&Math.abs(rn.r[0]-3.5)<1e-3&&rn.valide,'fond de rainure : solution 1 = fond arrondi R3,5 entre les deux parois ('+JSON.stringify(rn)+')');
+  A(rn.dv!=null&&Math.abs(-rn.dv-coins(3.5)*12)<0.05&&rn.coinPlein&&rn.fondVide,'fond de rainure : coins remplis exactement, fond et milieu restent vides ('+(rn.dv!=null?(-rn.dv).toFixed(3):'')+' / '+(coins(3.5)*12).toFixed(3)+')');
   A(c7.alt===0&&Math.abs(c7.r[0]-5)<1e-4,'numéro de solution hors limites → solution 1');
   A(Math.abs(g.v0-g.v1-coins(5)*12)<0.05,'pièce : solution 1 par défaut ('+(g.v0-g.v1).toFixed(3)+' / '+(coins(5)*12).toFixed(3)+')');
   A(g.mode&&g.bouton,'fenêtre Congé en édition : bouton « ⇄ Autre solution » présent');

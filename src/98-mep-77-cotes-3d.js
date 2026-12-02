@@ -155,6 +155,7 @@
       if(HO&&HO.f&&HO.f.type==='hole'&&typeof mepHoleFeatureText==='function'){
         const nd={id:mepUid('d'),kind:'hole',vid:v.id,vid2:null,a:{x:c[0],y:c[1],hint:{t:'ctr',i:gi}},b:{x:c[0]+r*Math.cos(ang),y:c[1]+r*Math.sin(ang)},off:0,
           holeFid:HO.f.id,holeText:mepHoleFeatureText(HO.f),tol:d.tol?JSON.parse(JSON.stringify(d.tol)):null,c3:d.id,ref:false};
+        if(d.tolOff)nd.tolManual=true; // tolérance retirée en 3D : pas non plus celle de l'alésage sur le plan
         if(HO.n>1)nd.holeN=HO.n;
         if(HO.eqs)nd.eqs=true;
         return nd;}

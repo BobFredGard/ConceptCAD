@@ -109,6 +109,9 @@
   - L'arbre l'indique sur la ligne du posage (« · par outil », « · par n° d'outil »).
 - **Temps estimé** (bas de la fiche du posage) : chaque copie d'une répétition est comptée, par exemple « 4 op (20 avec les répétitions) · … ≈ 327.8 min ». Dans la fiche d'une opération répétée : « ≈ 0.4 min × 6 copies = ≈ 2.7 min ».
 - **Copier / coller** (`Ctrl+C` / `Ctrl+V`) une ou plusieurs opérations, ou un posage complet.
+  - Ça marche aussi d'une pièce à l'autre et **d'une application à l'autre** (deux fenêtres ConceptCAD, ou l'application et Chrome) : la copie passe par le presse-papiers de Windows.
+  - En FAO, `Ctrl+V` colle même si rien n'est sélectionné : les opérations vont dans le posage actif.
+  - Les faces et contours choisis dans les opérations sont ceux de la pièce d'origine : dans une autre pièce, choisissez-les à nouveau.
 - **Supprimer plusieurs opérations** : `Ctrl+clic` / `Maj+clic` pour les choisir, `Suppr` pour les retirer ensemble ; un seul `Ctrl+Z` les rétablit.
 - **Dans la vue** : un clic sur une face l'allume et la mesure sans éditer de fonction ; un clic dans la vue désélectionne le posage ou l'opération.
 
