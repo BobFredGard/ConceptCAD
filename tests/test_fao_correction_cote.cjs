@@ -62,6 +62,16 @@ const vm=require('vm');
     "att(/cote \\+0\\.02 au Ø · paroi déplacée de 0\\.01 \\(dernière hélice\\)/.test(txt(box)),'fiche : résumé (vu '+txt(box).slice(0,200)+')');",
     // --- 8. fichier relu : valeur gardée, 0 retiré ; clé de parcours
     "const k0=JSON.stringify(faoOpSig(hel())),h5=hel();h5.coteCor=0.02;att(JSON.stringify(faoOpSig(h5))!==k0,'clé de parcours : correction comprise');",
+    // --- 9. V1.3.20 : Correction Ø de l'opération (fraise vue plus grosse) sur l'alésage en hélice
+    "J=mk([hel()]);O=J.ops[0];O.dCor=0.02;rs=arcR(faoOpMoves(O,J));",
+    "att(rs.some(r=>near(r,2.49)),'Correction Ø +0,02 : fraise vue Ø8,02, hélice au rayon 2,49');",
+    "O.helixComp='control';const L9=faoPost(J).code.split(String.fromCharCode(10));",
+    "const g9=L9.filter(l=>/ G3 /.test(' '+l.replace(/^N[0-9]+ /,''))&&Math.abs(Math.hypot(W(l,'I'),W(l,'J'))-6.49)<2e-3);",
+    "att(g9.length>4,'Correction Ø +0,02 + correcteur Machine : programme au rayon 6,49 (Ø12,98), '+g9.length+' arcs');",
+    "O.helixComp='wear';const L9w=faoPost(J).code.split(String.fromCharCode(10));",
+    "att(L9w.some(l=>/ G3 /.test(' '+l.replace(/^N[0-9]+ /,''))&&Math.abs(Math.hypot(W(l,'I'),W(l,'J'))-2.49)<2e-3),'Correction Ø + correcteur Usure : centre outil au rayon 2,49');",
+    "const dd9=document.createElement('div');faoDrillSections(J,O,dd9);",
+    "att(find(dd9,n=>n.title&&/Correction du Ø de la fraise pour CETTE opération/.test(n.title)),'fiche de l’alésage : Correction Ø à côté du Correcteur');",
     "if(ATT.length){p('');p('ECHECS ('+ATT.length+') :');ATT.forEach(m=>p('  x '+m));}",
     "else p('TOUT EST CONFORME ('+nOK+')');",
     "return P.join(String.fromCharCode(10));"

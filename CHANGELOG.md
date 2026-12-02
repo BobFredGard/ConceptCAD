@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**847 versions**, de `2026-09-28b` à `V1.3.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**848 versions**, de `2026-09-28b` à `V1.3.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9705,5 +9705,15 @@ CACHE_VER et FORMES_VER inchangés (opérations existantes : parcours identiques
 **Correctif** (`89-fao-outils`, `88-fao-50-caches-dispatch`, `89-fao-contour`, `89-fao-percage`, `88-fao-10-etat`) : champ **Correction cote** (onglet Outil de la fiche, `op.coteCor`, ±2 mm) pour l'alésage fraisé en hélice, la poche classique, le contour rectangle et le contour sur arêtes (pas la fraise 3 tailles). La paroi se déplace de la moitié de la valeur : poche et contour intérieur plus grands, contour extérieur plus gros. Alésage en hélice : seule la dernière hélice bouge (ébauche inchangée) ; avec le correcteur Machine, le Ø programmé suit. Fiche : « cote +0,02 au Ø · paroi déplacée de 0,01 ». Relecture d'un fichier : valeur 0 retirée, correcteur inconnu retiré.
 
 **Test** : `test_fao_correction_cote` (15, inscrit dans la suite rapide) : alésage Ø13 / D8 +0,02 → hélice R 2,51, −0,1 → 2,45, finition 0,2 → ébauche 2,3 inchangée, Machine → programme au rayon 6,51 ; poche et contour rectangle +0,1 → 0,05 par côté ; contour sur arêtes extérieur / intérieur dans le bon sens, −0,1 ; opérations sans le réglage ; fiche ; clé de parcours.
+
+CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
+
+## V1.3.20 - FAO : alésage fraisé, Correction Ø à côté du Correcteur (fraise vue plus grande ou plus petite)
+
+**Cause** (Fred, 02/12 : « je veux cette valeur par opération, ou du moins que l'opération puisse modifier le correcteur pour l'opération en cours » ; « on ne veut pas utiliser le correcteur de la machine, mais l'ajouter à l'opération qui verra la fraise plus grande ou plus petite ») : la Correction Ø de l'opération existait (V0.99.96) mais seulement dans l'onglet Outil, loin des réglages de l'alésage ; et avec le correcteur Machine (V1.3.18) elle ne changeait pas le programme (contour programmé = centre outil + rayon corrigé = Ø du trou).
+
+**Correctif** (`89-fao-percage`, `88-fao-50-caches-dispatch`) : champ **Correction Ø** dans la ligne du fraisage hélicoïdal, à côté de Finition et Correcteur (même valeur `op.dCor` que l'onglet Outil). Correcteur Machine : point programmé = centre outil + rayon NOMINAL (`faoGenHelixPlan` reçoit le Ø de la fiche), la correction déplace donc aussi le contour programmé.
+
+**Test** : `test_fao_correction_cote` (+4, 19) : +0,02 → fraise vue Ø8,02, hélice R 2,49 ; Machine → programme au rayon 6,49 ; Usure → centre outil 2,49 ; champ dans la fiche de l'alésage.
 
 CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
