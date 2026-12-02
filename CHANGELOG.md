@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**848 versions**, de `2026-09-28b` à `V1.3.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**849 versions**, de `2026-09-28b` à `V1.3.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9717,3 +9717,12 @@ CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
 **Test** : `test_fao_correction_cote` (+4, 19) : +0,02 → fraise vue Ø8,02, hélice R 2,49 ; Machine → programme au rayon 6,49 ; Usure → centre outil 2,49 ; champ dans la fiche de l'alésage.
 
 CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).
+## V1.3.21 - FAO : Poche à îlots (passes droites, tour des îlots, reprise, une seule fraise)
+
+**Cause** (Fred, 02/12, sur la Cavité 4S-25, import STEP : « usiner toute la poche qui correspond à l'Ébauche 3D … privilégier les parcours droits puis autour des îlots et finir ce qui reste à finir avec une fraise de 8 et pas de 6 … une passe dédiée à ce type de poche … entrer le nombre de passes en Z et surtout, que les trous Ø8 ne soient pas pris en compte » ; « il faut que ça fonctionne aussi bien sur une pièce native que STEP ») : l'Ébauche 3D ne passait pas la Ø8 dans les canaux de 9 mm sans détourer les trous.
+
+**Correctif** (`89-fao-poche-ilots` nouveau, `88-fao-80-interface`, `88-fao-50-caches-dispatch`, `88-fao-40-zone-plans`, `88-fao-10-etat`, `88-fao-58-multicoeur`, `88-fao-60-postprocesseurs`, icônes et fiche du ruban) : opération `pocketisl`. Par niveau (nombre de passes en Z égales + paliers aux fonds plats) : section EXACTE du solide (corps natif ou BRep de l'import STEP, repli sur la tranche du maillage), carte de matière, champ de distance ; 1) passes droites dans les bandes droites (X / Y, va-et-vient), rognées sur la marge exacte ; 2) contours (lignes de niveau recalées sur la section exacte, coins, arcs G2 / G3, avalant) ; 3) reprise du reste atteignable. Trous sous le fond absents des sections ; trous ouverts plus haut bouchés jusqu'à Ø 25. Entrées : droit dans le vide, sinon rampe va-et-vient ; liaisons à plat contrôlées sur la marge exacte. Calcul au fil principal (noyau).
+
+**Test** : `test_fao_poche_ilots` (15) sur une pièce native (poche, îlot, marche, deux trous Ø8) : section exacte à chaque niveau, 3 passes + palier, aucune entaille (≥ −0,002), fond et marche vidés, mêmes passes avec ou sans les trous, maillage seul, défauts (Ø8 prise), nettoyage, aiguillage, fiche. Cavité 4S-25 (copie) : 2 niveaux, 68 passes droites, 50 contours, entaille mini −0,0017 mm sur la section exacte, aucun reste au-delà de 0,06 mm.
+
+CACHE_VER et FORMES_VER inchangés (nouvelle opération, parcours existants identiques).
