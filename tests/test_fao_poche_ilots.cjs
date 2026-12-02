@@ -137,10 +137,18 @@ const vm=require('vm');
     att(rP1<0.5&&rP2<0.5,'parois : fond et marche vidés (reste '+rP1.toFixed(2)+' / '+rP2.toFixed(2)+' mm²)');
     att(dP.lines===0&&dP.walls>0,'parois : aucune passe droite, '+dP.walls+' tour(s) le long des parois');
     att(dP.helix>=dP.levels&&dP.lifts<=4,'parois : hélices ('+dP.helix+'), au plus 4 remontées ('+dP.lifts+')');
+    // V1.3.26 (Fred : « pourquoi il me reste 1 zigzag dans un rayon ? » ; « l'entrée en arc de cercle depuis une zone
+    // usinée … on part de 0,5 mm pour arriver à 0 … 0,5 en Z ») : jamais de rampe en zigzag, entrées en quart d'hélice
+    att(dP.ramps===0,'parois : aucune rampe en zigzag ('+dP.ramps+')');
     // V1.3.25 (Fred : « lever 3/4 fois, c'est à la fin pour enlever ce qui reste, pas en plein milieu ») : ce que la
     // fraise ne rejoint pas à plat est gardé pour la fin ; aucune remontée au plan de sécurité pendant le vidage
     {const iS=[];mvP.forEach(function(m,i){if(i>0&&m.r&&m.z>=40-1e-6&&!mvP[i-1].r)iS.push(i);});
      att(dP.lifts===0||iS.slice(0,-1).every(function(i){return i>mvP.length*0.5;}),'parois : remontées seulement à la fin ('+iS.join(', ')+' sur '+mvP.length+')')}
+    // V1.3.26 (« si je ne mets pas de décalage de parois, pas la peine ») : sans Laissé aux contours, pas de tours
+    // à la fin, le dernier tour du vidage est à la cote (même garantie : aucune entaille, tout vidé)
+    {const m0=run(M,[S],faoPiCfg({nZ:3,piFin:0},8)),d0=m0.diag||{},p0=samples(m0);let w0=1e9;p0.forEach(function(q){const e=marge(q);if(e<w0)w0=e;});
+     const r0=reste(p0,20,10,10,110,70,[[45,30,75,50],[15,50,35,70]]);
+     att(d0.contours===0&&d0.walls>0&&w0>=-0.002&&r0<0.5,'parois sans Laissé aux contours : aucun tour à la fin ('+d0.contours+'), marge '+w0.toFixed(4)+', reste '+r0.toFixed(2)+' mm²');}
     // ---- 6. branchement
     const job=faoDefaultJob();job.tools=[{id:'T1',num:1,name:'Fraise D10',kind:'flat',d:10},{id:'T5',num:5,name:'Foret 8',kind:'drill',d:8},{id:'T7',num:7,name:'Fraise D8',kind:'flat',d:8}];
     job.stock={x0:0,y0:0,z0:0,x1:120,y1:80,z1:30};

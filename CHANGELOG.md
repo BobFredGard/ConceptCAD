@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**853 versions**, de `2026-09-28b` à `V1.3.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**854 versions**, de `2026-09-28b` à `V1.3.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9760,5 +9760,14 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`89-fao-poche-ilots`) : avant chaque tour, la fraise vérifie qu'elle le rejoint à plat (liaison droite, pas latéral, trajet par le vidé ou entrée de côté) ; l'îlot le plus proche joignable est pris d'abord ; ceux qu'elle ne rejoint pas attendent la fin (la reprise les laisse), puis sont faits après le vidage de tous les niveaux, avant les tours de finition.
 
 **Test** : `test_fao_poche_ilots` (+1, 29) : en Suivre les parois, remontées seulement à la fin. Cavité 4S-25 : 0 remontée pendant le vidage (une seule ensuite pour les 10 tours gardés pour la fin, plus la remontée finale), entaille mini −0,0018 mm, aucun reste, 15,9 min.
+
+CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.26 - FAO : Poche à îlots, entrée en quart d'hélice depuis le vidé, plus de zigzag, pas de repasse sans surépaisseur
+
+**Cause** (Fred, 02/12 : « pourquoi il me reste 1 zigzag dans un rayon ? » ; « ou tout simplement l'entrée en arc de cercle depuis une zone usinée … une sorte de 1/4 d'hélice … on part de 0,5 mm pour arriver à 0 … 0,5 en Z » ; « pourquoi les îlots repassent tous à la fin ? Si je ne mets pas de décalage de parois, pas la peine ») : un tour dans un couloir à peine plus large que la fraise (SIRAP-14-002 : le long de la paroi extérieure, rayon R25,5) n'avait pas la place d'une hélice et rentrait en rampe zigzag ; un tour gardé pour la fin n'était pas repris quand ses voisins le rendaient joignable ; les tours à la cote repassaient à la fin même sans Laissé aux contours.
+
+**Correctif** (`89-fao-poche-ilots`) : entrée dans le plein, dans l'ordre : quart de cercle tangent au départ du tour, commencé dans le vidé côté vidé (plus petit rayon possible, depuis 0,5 mm), en descendant de 0,5 mm (quart d'hélice) ; sinon pas latéral depuis le vidé voisin ; sinon hélice au départ ou tout près puis coupe de côté ; rampe seulement en dernier. Tours gardés pour la fin repris au même niveau dès qu'ils deviennent joignables. Suivre les parois sans Laissé aux contours : le dernier tour du vidage est à la cote, pas de tours à la fin.
+
+**Test** : `test_fao_poche_ilots` (+2, 31) : aucune rampe en Suivre les parois ; sans Laissé aux contours, aucun tour à la fin, aucune entaille, tout vidé. Cavité 4S-25 : 0 rampe, 0 remontée en cours, entaille mini −0,0018 mm, aucun reste, 15,6 min. SIRAP-14-002 (copie) : 0 rampe (2 avant), 8,6 min.
 
 CACHE_VER et FORMES_VER inchangés (parcours existants identiques).

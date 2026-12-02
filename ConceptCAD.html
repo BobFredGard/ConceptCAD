@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.25';
+const APP_VER='V1.3.26';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -83776,6 +83776,34 @@ function* faoGenPocketIslIt(mesh,o){
         const zz=i<=turns*per?z0-depth*i/(turns*per):z;push({r:0,ent:1,x:x,y:y,z:zz});stamp(px,py,x,y);px=x;py=y;}
       addCenter(hx,hy);diag.helix++;
     };
+    const helixNear=function(x,y){
+      const h0=helixFit(x,y);if(h0)return [x,y,h0];
+      for(let d=0.5;d<=D+C.ae+0.01;d+=0.5)for(let a=0;a<16;a++){const t=a*Math.PI/8,cx=x+d*Math.cos(t),cy=y+d*Math.sin(t);
+        const rh=helixFit(cx,cy);if(rh&&stepOK(cx,cy,x,y))return [cx,cy,rh];}
+      return null;
+    };
+    // --- entrée tangente (V1.3.26, Fred : « l'entrée en arc de cercle depuis une zone usinée … on part de 0,5 mm pour
+    // arriver à 0 ») : quart de cercle qui arrive tangent au départ du trajet, commencé dans le vidé, côté vidé ;
+    // le plus petit rayon (0,5 mm, puis par 0,5) dont le départ est dans le vidé. -> points (départ … pts[0]) ou null
+    const leadIn=function(pts){
+      if(!pts||pts.length<2)return null;
+      const s0=pts[0];let k=1;while(k<pts.length&&Math.hypot(pts[k][0]-s0[0],pts[k][1]-s0[1])<1e-4)k++;if(k>=pts.length)return null;
+      let tx=pts[k][0]-s0[0],ty=pts[k][1]-s0[1];{const L=Math.hypot(tx,ty);tx/=L;ty/=L;}
+      const sg=C.sens==='opp'?-1:1,nx_=-ty*sg,ny_=tx*sg;
+      for(let rho=0.5;rho<=D+C.ae+0.01;rho+=0.5){
+        const q0=[s0[0]+rho*(nx_-tx),s0[1]+rho*(ny_-ty)];if(!airAt(q0[0],q0[1]))continue;
+        const arc=[];let ok=true;
+        for(let i=0;i<=8&&ok;i++){const th=Math.PI/2*(1-i/8),q=[s0[0]+rho*nx_*(1-Math.cos(th))-rho*tx*Math.sin(th),s0[1]+rho*ny_*(1-Math.cos(th))-rho*ty*Math.sin(th)];
+          if(arc.length&&!stepOK(arc[arc.length-1][0],arc[arc.length-1][1],q[0],q[1]))ok=false;arc.push(q);}
+        if(ok){arc[arc.length-1]=[s0[0],s0[1]];return arc;}
+      }
+      return null;
+    };
+    // quart d'hélice (Fred : « 0,5 en Z ») : du départ de l'entrée tangente, 0,5 mm au-dessus du fond, jusqu'au trajet
+    const quartHelice=function(ld){
+      const n=ld.length-1;push({r:0,ent:1,x:ld[0][0],y:ld[0][1],z:z+0.5});
+      for(let i=1;i<=n;i++)push({r:0,ent:1,x:ld[i][0],y:ld[i][1],z:z+0.5*(1-i/n)});
+    };
     // --- entrer sur un trajet (pts[0]) puis le couper
     const cut=function(pts,closed,kind){
       if(!pts||pts.length<1)return;
@@ -83786,37 +83814,55 @@ function* faoGenPocketIslIt(mesh,o){
         push({r:0,x:s[0],y:s[1],z:z});
       }else{
         const zm=li===0?zMatFirst:zMat;
-        let via=(down&&airAt(s[0],s[1]))?travel(cur.x,cur.y,s[0],s[1]):null;
+        let via=(down&&airAt(s[0],s[1]))?travel(cur.x,cur.y,s[0],s[1]):null,lead=null;
         if(!via&&down&&!airAt(s[0],s[1])){
           // départ dans le plein : rejoindre un point vidé tout proche (au plus le pas latéral) et
           // entrer de côté, comme un pas latéral, plutôt qu'une rampe
+          const ld=leadIn(pts);
+          if(ld){const p=ld[0];const w=(Math.hypot(cur.x-p[0],cur.y-p[1])<1e-6||linkOK(cur.x,cur.y,p[0],p[1]))?[[p[0],p[1]]]:travel(cur.x,cur.y,p[0],p[1]);
+            if(w){via=w;lead=ld;diag.side++;}}
           const cand=[];
-          for(let d=0.5;d<=C.ae+0.51;d+=0.5)for(let a=0;a<16;a++){const t=a*Math.PI/8;cand.push([s[0]+d*Math.cos(t),s[1]+d*Math.sin(t),d]);}
+          if(!via)for(let d=0.5;d<=C.ae+0.51;d+=0.5)for(let a=0;a<16;a++){const t=a*Math.PI/8;cand.push([s[0]+d*Math.cos(t),s[1]+d*Math.sin(t),d]);}
           for(let q=0;q<cand.length&&!via;q++){const p=cand[q];
             if(!airAt(p[0],p[1])||!stepOK(p[0],p[1],s[0],s[1]))continue;
             const w=(Math.hypot(cur.x-p[0],cur.y-p[1])<1e-6||linkOK(cur.x,cur.y,p[0],p[1]))?[[p[0],p[1]]]:travel(cur.x,cur.y,p[0],p[1]);
             if(w){via=w.concat([[s[0],s[1]]]);diag.side++;}
           }
         }
-        if(via){via.forEach(function(q){push({r:0,x:q[0],y:q[1],z:z});});diag.stay++;}
+        if(via){via.forEach(function(q){push({r:0,x:q[0],y:q[1],z:z});});diag.stay++;if(lead)quartHelice(lead);}
         else{
         const zHop=Math.min(secu,zm+1);
-        if(cur&&cur.z<=zHop+1e-6&&hopOK(cur.x,cur.y,s[0],s[1])){
+        // entrée dans le plein : hélice au départ, sinon tout près (V1.3.26, Fred : « pourquoi il me reste 1 zigzag
+        // dans un rayon ? ») puis coupe de côté jusqu'au départ ; rampe seulement si aucune hélice n'entre
+        // V1.3.26 (Fred : « ou tout simplement l'entrée depuis une zone usinée ») : d'abord descendre dans le vidé
+        // tout à côté et entrer de côté ; sinon hélice ; sinon rampe
+        const ldA=airAt(s[0],s[1])?null:leadIn(pts);
+        let pa=ldA?ldA[0]:null;
+        if(!airAt(s[0],s[1])&&!pa)for(let d=0.5;d<=D+C.ae+0.01&&!pa;d+=0.5)for(let a=0;a<16&&!pa;a++){const t=a*Math.PI/8,x=s[0]+d*Math.cos(t),y=s[1]+d*Math.sin(t);
+          if(airAt(x,y)&&stepOK(x,y,s[0],s[1]))pa=[x,y];}
+        const hx=(airAt(s[0],s[1])||pa)?null:helixNear(s[0],s[1]);
+        const T=pa?pa:hx?[hx[0]+hx[2],hx[1]]:s;
+        if(cur&&cur.z<=zHop+1e-6&&hopOK(cur.x,cur.y,T[0],T[1])){
           if(cur.z<zHop-1e-9)push({r:1,x:cur.x,y:cur.y,z:zHop});
-          push({r:1,x:s[0],y:s[1],z:zHop});diag.hops++;
+          push({r:1,x:T[0],y:T[1],z:zHop});diag.hops++;
         }else{
         if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
-        push({r:1,x:s[0],y:s[1],z:secu});
+        push({r:1,x:T[0],y:T[1],z:secu});
         }
         if(airAt(s[0],s[1])){ // dans l'air déjà vidé à ce niveau : descente droite
           push({r:1,x:s[0],y:s[1],z:Math.min(secu,zm+1)});
           push({r:0,ent:1,x:s[0],y:s[1],z:z});diag.airIn++;
-        }else if(helixFit(s[0],s[1])){ // V1.3.24 : hélice plutôt que rampe dès qu'elle tient
-          const rh=helixFit(s[0],s[1]);
-          push({r:1,x:s[0]+rh,y:s[1],z:Math.min(secu,zm+1)});
-          push({r:0,ent:1,x:s[0]+rh,y:s[1],z:zm});
-          helixDown(s[0],s[1],rh,zm);
-          push({r:0,x:s[0],y:s[1],z:z});
+        }else if(pa){ // descente droite dans le vidé voisin, puis coupe de côté jusqu'au départ
+          push({r:1,x:pa[0],y:pa[1],z:Math.min(secu,zm+1)});
+          if(ldA){push({r:0,ent:1,x:pa[0],y:pa[1],z:z+0.5});diag.airIn++;diag.side++;quartHelice(ldA);}
+          else{push({r:0,ent:1,x:pa[0],y:pa[1],z:z});diag.airIn++;diag.side++;push({r:0,x:s[0],y:s[1],z:z});}
+        }else if(hx){ // V1.3.24 : hélice plutôt que rampe dès qu'elle tient ; V1.3.26 : à côté, puis entrée de côté
+          const rh=hx[2];
+          push({r:1,x:hx[0]+rh,y:hx[1],z:Math.min(secu,zm+1)});
+          push({r:0,ent:1,x:hx[0]+rh,y:hx[1],z:zm});
+          helixDown(hx[0],hx[1],rh,zm);
+          push({r:0,x:hx[0],y:hx[1],z:z});
+          if(Math.hypot(hx[0]-s[0],hx[1]-s[1])>1e-6)push({r:0,x:s[0],y:s[1],z:z});
         }else{
           push({r:1,x:s[0],y:s[1],z:Math.min(secu,zm+1)});
           push({r:0,ent:1,x:s[0],y:s[1],z:zm});
@@ -84087,7 +84133,9 @@ function* faoGenPocketIslIt(mesh,o){
     };
     // V1.3.23 (Fred : « pour la toute fin, quand tu finis les îlots, tu peux les faire par zone ») : les tours sont
     // calculés à chaque niveau mais usinés à la fin, îlot par îlot, du haut vers le bas ; la reprise les laisse
-    for(let k=C.nC-1;k>=0;k--){
+    // V1.3.26 (Fred : « pourquoi les îlots repassent tous à la fin ? si je ne mets pas de décalage de parois, pas la
+    // peine ») : en Suivre les parois sans « Laissé aux contours », le dernier tour du vidage est à la cote
+    if(!(C.mode==='parois'&&dl<=1e-9))for(let k=C.nC-1;k>=0;k--){
       contour(k*C.aeC+(k?dl:0)).forEach(function(Q){
         for(let q=0;q<Q.length;q++){const a=Q[q],b=Q[(q+1)%Q.length];stamp(a[0],a[1],b[0],b[1],plan,1);}
         finLoops.push({li:li,z:z,LV:LV,k:k,Q:Q});
@@ -84165,6 +84213,11 @@ function* faoGenPocketIslIt(mesh,o){
           cut(pl.S,true,pl.kind);diag.walls++;
         });
       }
+      // ce qui est devenu joignable à plat entre-temps (voisins vidés) : tout de suite, avant la reprise
+      for(let pass=0;pass<4&&later.length;pass++){let prog=false;
+        for(let q=0;q<later.length;q++){const pl=prep(later[q]);if(!pl){later.splice(q--,1);continue;}
+          if(reach(pl)){cut(pl.S,true,pl.kind);diag.walls++;later.splice(q--,1);prog=true;}}
+        if(!prog)break;}
       runLater=function(){ // à la fin : ce qui restait hors d'atteinte à plat (entrée en hélice ou rampe)
         lvAir=LV;
         later.forEach(function(F){const pl=prep(F);if(!pl)return;cut(pl.S,true,pl.kind);diag.walls++;diag.late++;});
