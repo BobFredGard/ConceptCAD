@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**846 versions**, de `2026-09-28b` à `V1.3.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**847 versions**, de `2026-09-28b` à `V1.3.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9697,3 +9697,13 @@ CACHE_VER et FORMES_VER inchangés (parcours des opérations existantes identiqu
 **Test** : `test_fao_helice_finition` (30, inscrit dans la suite rapide) : sans réglage parcours et programme inchangés ; finition 0,2 → ébauche R 2,3, finition R 2,5, arcs d'entrée R 1,25 ; Usure → G41 G1 dans le vide, G3 tangent, que des G3, G40 au centre au fond ; Machine → G41 vers (1,25 ; −5,25), hélice programmée au rayon 6,5 (Ø13), aperçu au centre outil ; Siemens ; miroir G41 → G42 ; fiche ; clé de parcours.
 
 CACHE_VER et FORMES_VER inchangés (opérations existantes : parcours identiques ; les nouveaux réglages sont dans la clé de l'opération).
+
+## V1.3.19 - FAO : correction de cote par opération (+ / − la valeur mesurée)
+
+**Cause** (Fred, 02/12 : « je voudrais pouvoir mettre un correcteur par opération en +/- la valeur mesurée (cela peut être +0.02 comme -0.1) ») : seule la « Correction Ø » existait, qui agit sur le Ø de la fraise (+ = fraise vue plus grosse, donc alésage plus petit) et sur toute l'opération. Choix de Fred : + = la cote mesurée grandit de la valeur au Ø, sur toutes les opérations à paroi.
+
+**Correctif** (`89-fao-outils`, `88-fao-50-caches-dispatch`, `89-fao-contour`, `89-fao-percage`, `88-fao-10-etat`) : champ **Correction cote** (onglet Outil de la fiche, `op.coteCor`, ±2 mm) pour l'alésage fraisé en hélice, la poche classique, le contour rectangle et le contour sur arêtes (pas la fraise 3 tailles). La paroi se déplace de la moitié de la valeur : poche et contour intérieur plus grands, contour extérieur plus gros. Alésage en hélice : seule la dernière hélice bouge (ébauche inchangée) ; avec le correcteur Machine, le Ø programmé suit. Fiche : « cote +0,02 au Ø · paroi déplacée de 0,01 ». Relecture d'un fichier : valeur 0 retirée, correcteur inconnu retiré.
+
+**Test** : `test_fao_correction_cote` (15, inscrit dans la suite rapide) : alésage Ø13 / D8 +0,02 → hélice R 2,51, −0,1 → 2,45, finition 0,2 → ébauche 2,3 inchangée, Machine → programme au rayon 6,51 ; poche et contour rectangle +0,1 → 0,05 par côté ; contour sur arêtes extérieur / intérieur dans le bon sens, −0,1 ; opérations sans le réglage ; fiche ; clé de parcours.
+
+CACHE_VER et FORMES_VER inchangés (sans correction, parcours identiques).

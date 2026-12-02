@@ -99,6 +99,8 @@ function faoSanitiseOps(s){
   (s.tools||[]).forEach(function(t){ if(t&&t.dCor!==undefined){ const c=faoDCorVal(t.dCor); if(c)t.dCor=c; else delete t.dCor; } });
   (s.ops||[]).forEach(function(op){
     if(op&&op.dCor!==undefined){ const c=faoDCorVal(op.dCor); if(c)op.dCor=c; else delete op.dCor; }
+    if(op&&op.coteCor!==undefined){ const c=faoDCorVal(op.coteCor); if(c)op.coteCor=c; else delete op.coteCor; } // V1.3.19
+    if(op&&op.helixComp!==undefined&&op.helixComp!=='wear'&&op.helixComp!=='control')delete op.helixComp; // V1.3.18
     if(!op.id)op.id=faoNewId('op');
     if(op.on===undefined)op.on=true;
     faoHtsClean(op); // V0.26.0 : références Haut/Bas

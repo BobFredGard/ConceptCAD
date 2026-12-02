@@ -1519,13 +1519,15 @@ function faoHelixFinPass(moves,p,R,rt,z0,z1,s,sEnd,op,toolD,comp){
 }
 function faoGenHelixPlan(plan,toolD,op,secuAbs){
   const moves=[],rt=toolD/2,wall=faoHelixWall(op),fin=faoHelixFin(op),comp=faoHelixComp(op);
+  const cc=faoDCorVal(op&&op.coteCor)/2; // V1.3.19 : + = alésage plus grand (au Ø)
   plan.forEach(function(p){
-    const Rf=(p.d-toolD)/2-wall;
+    const Rf0=(p.d-toolD)/2-wall;
+    const Rf=Rf0+cc; // V1.3.19 : correction de cote — rayon de la DERNIÈRE hélice seulement
     if(!(Rf>0.02))return; // fraise trop grosse : rien (signalé dans la fiche)
     const s=Math.max(+secuAbs||0,p.rfp+2);
     // V1.3.18 : finition (ou correcteur) → dernière hélice à part, avec entrée / sortie tangentes
     const finPass=fin>0||comp!=='off';
-    const Rr=Rf-fin; // ébauche : rayon extérieur
+    const Rr=finPass?Rf0-fin:Rf; // ébauche : rayon extérieur (finition : sans la correction de cote)
     // anneaux : extérieur = Rr, pas radial ≤ 1,6 × rayon fraise, jusqu'à couvrir le centre
     const radii=[Rr];
     const ae=Math.max(0.1,1.6*rt*0.9);

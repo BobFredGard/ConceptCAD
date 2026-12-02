@@ -55,6 +55,18 @@ function faoOpDCor(op,t){
   if(!faoToolDCorOk(t))return 0;
   return Math.round((faoToolDCor(t)+faoDCorVal(op&&op.dCor))*10000)/10000;
 }
+/* ----- V1.3.19 : CORRECTION DE COTE par opération (Fred, 02/12 : « je voudrais pouvoir mettre un
+   correcteur par opération en +/- la valeur mesurée (cela peut être +0.02 comme -0.1) » ; choix :
+   + = la cote mesurée grandit de la valeur AU Ø, sur toutes les opérations à paroi). Alésage fraisé
+   et poche : plus grands ; contour extérieur : plus gros ; contour intérieur : plus grand. La paroi
+   se déplace de la moitié de la valeur. Alésage en hélice : seule la dernière hélice bouge. */
+function faoCoteCorOk(op,t){
+  if(!op||!faoToolDCorOk(t)||faoToolIsSlot(t))return false;
+  if(op.type==='drill')return op.cycle==='helix';
+  if(op.type==='contour')return true; // profil sur arêtes ou rectangle
+  return op.type==='pocket'&&!faoPocketAdapt(op);
+}
+function faoOpCoteCor(op,t){ return faoCoteCorOk(op,t)?faoDCorVal(op.coteCor):0; }
 function faoOpToolD(op,t){
   // Ø de calcul des parcours : Ø de la fiche + correction (au moins 0,1 mm)
   const D=(t&&isFinite(+t.d)&&+t.d>0)?+t.d:10;
@@ -443,6 +455,18 @@ function faoOpToolSection(setup,op){
     if(tot)tk.style.color='#ff9f0a';
     rK.appendChild(tk);
     box.appendChild(rK);
+  }
+  if(faoCoteCorOk(op,t)){
+    // V1.3.19 : correction de cote mesurée (+ = la cote grandit, au Ø)
+    const rC=faoRow();
+    rC.appendChild(faoLab('Correction cote'));
+    rC.appendChild(faoNumFx(op,'coteCor',faoDCorVal(op.coteCor),function(v){const c=faoDCorVal(v);if(c)op.coteCor=c;else delete op.coteCor;},60,0.005,
+      'Correction de la cote mesurée pour CETTE opération (mm au Ø, + ou −). + : la cote grandit — alésage et poche plus grands, contour extérieur plus gros ; − : elle diminue. Exemple : alésage Ø10 mesuré 9,98 → +0,02. La paroi se déplace de la moitié de la valeur ; en alésage fraisé, seule la dernière hélice bouge.'));
+    const cc=faoDCorVal(op.coteCor),tc=document.createElement('span');tc.className='fao-meta';
+    tc.textContent=cc?('cote '+(cc>0?'+':'')+cc+' au Ø · paroi déplacée de '+(+(Math.abs(cc)/2).toFixed(4))+(op.type==='drill'?' (dernière hélice)':'')):'aucune correction';
+    if(cc)tc.style.color='#ff9f0a';
+    rC.appendChild(tc);
+    box.appendChild(rC);
   }
   if(faoToolIsSlot(t)&&!faoContourProfil(op)&&!faoSlotCut(op)){ // V0.99.85
     const n3=document.createElement('div');n3.className='fao-alert';

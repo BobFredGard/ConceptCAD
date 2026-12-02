@@ -687,6 +687,8 @@ function* faoOpMovesIt0(op,job){
   const sortie=(isFinite(+((job||{}).secu))?+job.secu:5);
   const base={toolD:D, secu:secu, sortie:sortie};
   const RA=faoRA(op||{});
+  // V1.3.19 : correction de cote (+ = la cote grandit, au Ø) — paroi déplacée de la moitié
+  const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,tool)/2:0;
   let mv=[];
   if(!op||!op.type)return [];
   // V0.99.85 : la fraise 3 tailles ne coupe qu'en Contour sur profil (src/89-fao-contour-3tailles.js)
@@ -699,7 +701,7 @@ function* faoOpMovesIt0(op,job){
      z:(isFinite(+op.z)?+op.z:(job.stock||{}).z1)+RA.axial, secu:secu});
   else if(op.type==='pocket'&&!faoPocketAdapt(op))mv=faoGenPocket({x0:+op.x0,y0:+op.y0,x1:+op.x1,y1:+op.y1},
     +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.5,
-      radial:RA.radial,axial:RA.axial,
+      radial:RA.radial-CC,axial:RA.axial, // V1.3.19 : poche plus grande si la cote grandit
       // 2026-10-08-004 : entrée circulaire par défaut (rayon d'entrée op.).
       entry:op.entry||'circ',entryR:op.entryR}));
   else if(op.type==='slotcut')mv=faoSlotCutMoves(op,job,base); // V0.99.86 : src/89-fao-decoupe-3tailles.js
@@ -731,7 +733,7 @@ function* faoOpMovesIt0(op,job){
         ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:op.fin,
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
-        descente:op.descente,penteTour:op.penteTour}));
+        descente:op.descente,penteTour:op.penteTour,cote:CC}));
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière
@@ -746,7 +748,7 @@ function* faoOpMovesIt0(op,job){
     }
   }
   else if(op.type==='contour')mv=faoGenContour({x0:+op.x0,y0:+op.y0,x1:+op.x1,y1:+op.y1},
-    +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,radial:RA.radial,axial:RA.axial,
+    +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,radial:RA.radial+CC,axial:RA.axial, // V1.3.19 : contour extérieur plus gros
       entry:op.entry||'circ',entryR:op.entryR}));
   else if(op.type==='drill')mv=(op.cycle==='helix')?faoGenHelixPlan(faoDrillPlan(op,job),D,op,secu):faoGenDrillPlan(faoDrillPlan(op,job),secu,op); // trous du modèle ou XY (src/89-fao-percage.js) ; helix = fraisage
   else if(op.type==='rough3d'||faoPocketAdapt(op)){

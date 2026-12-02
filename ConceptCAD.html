@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.18';
+const APP_VER='V1.3.19';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -54043,6 +54043,8 @@ function faoSanitiseOps(s){
   (s.tools||[]).forEach(function(t){ if(t&&t.dCor!==undefined){ const c=faoDCorVal(t.dCor); if(c)t.dCor=c; else delete t.dCor; } });
   (s.ops||[]).forEach(function(op){
     if(op&&op.dCor!==undefined){ const c=faoDCorVal(op.dCor); if(c)op.dCor=c; else delete op.dCor; }
+    if(op&&op.coteCor!==undefined){ const c=faoDCorVal(op.coteCor); if(c)op.coteCor=c; else delete op.coteCor; } // V1.3.19
+    if(op&&op.helixComp!==undefined&&op.helixComp!=='wear'&&op.helixComp!=='control')delete op.helixComp; // V1.3.18
     if(!op.id)op.id=faoNewId('op');
     if(op.on===undefined)op.on=true;
     faoHtsClean(op); // V0.26.0 : références Haut/Bas
@@ -57174,6 +57176,8 @@ function* faoOpMovesIt0(op,job){
   const sortie=(isFinite(+((job||{}).secu))?+job.secu:5);
   const base={toolD:D, secu:secu, sortie:sortie};
   const RA=faoRA(op||{});
+  // V1.3.19 : correction de cote (+ = la cote grandit, au Ø) — paroi déplacée de la moitié
+  const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,tool)/2:0;
   let mv=[];
   if(!op||!op.type)return [];
   // V0.99.85 : la fraise 3 tailles ne coupe qu'en Contour sur profil (src/89-fao-contour-3tailles.js)
@@ -57186,7 +57190,7 @@ function* faoOpMovesIt0(op,job){
      z:(isFinite(+op.z)?+op.z:(job.stock||{}).z1)+RA.axial, secu:secu});
   else if(op.type==='pocket'&&!faoPocketAdapt(op))mv=faoGenPocket({x0:+op.x0,y0:+op.y0,x1:+op.x1,y1:+op.y1},
     +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.5,
-      radial:RA.radial,axial:RA.axial,
+      radial:RA.radial-CC,axial:RA.axial, // V1.3.19 : poche plus grande si la cote grandit
       // 2026-10-08-004 : entrée circulaire par défaut (rayon d'entrée op.).
       entry:op.entry||'circ',entryR:op.entryR}));
   else if(op.type==='slotcut')mv=faoSlotCutMoves(op,job,base); // V0.99.86 : src/89-fao-decoupe-3tailles.js
@@ -57218,7 +57222,7 @@ function* faoOpMovesIt0(op,job){
         ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:op.fin,
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
-        descente:op.descente,penteTour:op.penteTour}));
+        descente:op.descente,penteTour:op.penteTour,cote:CC}));
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière
@@ -57233,7 +57237,7 @@ function* faoOpMovesIt0(op,job){
     }
   }
   else if(op.type==='contour')mv=faoGenContour({x0:+op.x0,y0:+op.y0,x1:+op.x1,y1:+op.y1},
-    +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,radial:RA.radial,axial:RA.axial,
+    +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,radial:RA.radial+CC,axial:RA.axial, // V1.3.19 : contour extérieur plus gros
       entry:op.entry||'circ',entryR:op.entryR}));
   else if(op.type==='drill')mv=(op.cycle==='helix')?faoGenHelixPlan(faoDrillPlan(op,job),D,op,secu):faoGenDrillPlan(faoDrillPlan(op,job),secu,op); // trous du modèle ou XY (src/89-fao-percage.js) ; helix = fraisage
   else if(op.type==='rough3d'||faoPocketAdapt(op)){
@@ -76123,7 +76127,9 @@ function faoGenContourProfil(mesh,loop0,o){
   diag.side=side;
   // offset côté libre : ext = à droite d'une boucle CCW (faoOffsetChain side +1)
   const oside=side==='ext'?1:-1;
-  const dFin=r+RA.radial;
+  // V1.3.19 : correction de cote (o.cote = moitié de la valeur au Ø) : + = la cote grandit →
+  // contour extérieur plus loin du profil, intérieur plus près
+  const dFin=r+RA.radial+(isFinite(+o.cote)?+o.cote:0)*(side==='ext'?1:-1);
   const fin=isFinite(+o.fin)&&+o.fin>0?+o.fin:0;
   const nR=Math.max(1,Math.min(20,Math.round(isFinite(+o.nR)?+o.nR:1)));
   const aeR=isFinite(+o.ae)&&+o.ae>0?+o.ae:D*0.4;
@@ -80971,6 +80977,18 @@ function faoOpDCor(op,t){
   if(!faoToolDCorOk(t))return 0;
   return Math.round((faoToolDCor(t)+faoDCorVal(op&&op.dCor))*10000)/10000;
 }
+/* ----- V1.3.19 : CORRECTION DE COTE par opération (Fred, 02/12 : « je voudrais pouvoir mettre un
+   correcteur par opération en +/- la valeur mesurée (cela peut être +0.02 comme -0.1) » ; choix :
+   + = la cote mesurée grandit de la valeur AU Ø, sur toutes les opérations à paroi). Alésage fraisé
+   et poche : plus grands ; contour extérieur : plus gros ; contour intérieur : plus grand. La paroi
+   se déplace de la moitié de la valeur. Alésage en hélice : seule la dernière hélice bouge. */
+function faoCoteCorOk(op,t){
+  if(!op||!faoToolDCorOk(t)||faoToolIsSlot(t))return false;
+  if(op.type==='drill')return op.cycle==='helix';
+  if(op.type==='contour')return true; // profil sur arêtes ou rectangle
+  return op.type==='pocket'&&!faoPocketAdapt(op);
+}
+function faoOpCoteCor(op,t){ return faoCoteCorOk(op,t)?faoDCorVal(op.coteCor):0; }
 function faoOpToolD(op,t){
   // Ø de calcul des parcours : Ø de la fiche + correction (au moins 0,1 mm)
   const D=(t&&isFinite(+t.d)&&+t.d>0)?+t.d:10;
@@ -81359,6 +81377,18 @@ function faoOpToolSection(setup,op){
     if(tot)tk.style.color='#ff9f0a';
     rK.appendChild(tk);
     box.appendChild(rK);
+  }
+  if(faoCoteCorOk(op,t)){
+    // V1.3.19 : correction de cote mesurée (+ = la cote grandit, au Ø)
+    const rC=faoRow();
+    rC.appendChild(faoLab('Correction cote'));
+    rC.appendChild(faoNumFx(op,'coteCor',faoDCorVal(op.coteCor),function(v){const c=faoDCorVal(v);if(c)op.coteCor=c;else delete op.coteCor;},60,0.005,
+      'Correction de la cote mesurée pour CETTE opération (mm au Ø, + ou −). + : la cote grandit — alésage et poche plus grands, contour extérieur plus gros ; − : elle diminue. Exemple : alésage Ø10 mesuré 9,98 → +0,02. La paroi se déplace de la moitié de la valeur ; en alésage fraisé, seule la dernière hélice bouge.'));
+    const cc=faoDCorVal(op.coteCor),tc=document.createElement('span');tc.className='fao-meta';
+    tc.textContent=cc?('cote '+(cc>0?'+':'')+cc+' au Ø · paroi déplacée de '+(+(Math.abs(cc)/2).toFixed(4))+(op.type==='drill'?' (dernière hélice)':'')):'aucune correction';
+    if(cc)tc.style.color='#ff9f0a';
+    rC.appendChild(tc);
+    box.appendChild(rC);
   }
   if(faoToolIsSlot(t)&&!faoContourProfil(op)&&!faoSlotCut(op)){ // V0.99.85
     const n3=document.createElement('div');n3.className='fao-alert';
@@ -82935,13 +82965,15 @@ function faoHelixFinPass(moves,p,R,rt,z0,z1,s,sEnd,op,toolD,comp){
 }
 function faoGenHelixPlan(plan,toolD,op,secuAbs){
   const moves=[],rt=toolD/2,wall=faoHelixWall(op),fin=faoHelixFin(op),comp=faoHelixComp(op);
+  const cc=faoDCorVal(op&&op.coteCor)/2; // V1.3.19 : + = alésage plus grand (au Ø)
   plan.forEach(function(p){
-    const Rf=(p.d-toolD)/2-wall;
+    const Rf0=(p.d-toolD)/2-wall;
+    const Rf=Rf0+cc; // V1.3.19 : correction de cote — rayon de la DERNIÈRE hélice seulement
     if(!(Rf>0.02))return; // fraise trop grosse : rien (signalé dans la fiche)
     const s=Math.max(+secuAbs||0,p.rfp+2);
     // V1.3.18 : finition (ou correcteur) → dernière hélice à part, avec entrée / sortie tangentes
     const finPass=fin>0||comp!=='off';
-    const Rr=Rf-fin; // ébauche : rayon extérieur
+    const Rr=finPass?Rf0-fin:Rf; // ébauche : rayon extérieur (finition : sans la correction de cote)
     // anneaux : extérieur = Rr, pas radial ≤ 1,6 × rayon fraise, jusqu'à couvrir le centre
     const radii=[Rr];
     const ae=Math.max(0.1,1.6*rt*0.9);
