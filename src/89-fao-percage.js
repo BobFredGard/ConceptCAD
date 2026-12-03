@@ -399,6 +399,7 @@ function faoDrillResolve(op){
     if(ri){o.ream=ri;const pq=faoReamPilot(h,all,ri);if(pq)ri.pil=true;}
     if(h.feat&&h.feat.kind==='csink'&&h.feat.role==='trou'&&h.chD>0)o.csk=+h.feat.csA||90; // angle de la fraisure
     if(!h.feat){ // STEP : nature donnée dans la fenêtre de la gamme (faoDrillGammeDlg) ou la fiche
+      o.step=true; // V1.3.39 : trou d'un STEP (foret 140° quelle que soit la pointe)
       const hi=setup&&setup.holeInfo&&setup.holeInfo[(+h.d).toFixed(2)+'@'+(+h.ztop).toFixed(2)];
       if(hi&&hi.cbore)o.cbore=true;
       if(hi&&hi.csk&&h.chD>0)o.csk=+h.chA||90;
@@ -650,9 +651,11 @@ function faoGenDrillPlan(plan,secuAbs,op){
   });
   return moves;
 }
+const FAO_DRILL_ANG=140; // V1.3.39 (Fred, 03/12 : « chez nous le défaut est un foret à pointe à 140° »)
 function faoHoleTipAngOf(op,d){
   // Angle de pointe dessiné des trous BORGNES de Ø d de l'opération (0 = fond plat ou aucun).
-  const h=(op&&op.holes||[]).find(function(q){return !q.through&&+q.tipAng>0&&Math.abs(+q.d-d)<0.02;});
+  // V1.3.39 : trous d'un STEP ignorés — foret 140° « même si les pentes des trous sont autres » (Fred).
+  const h=(op&&op.holes||[]).find(function(q){return !q.step&&!q.through&&+q.tipAng>0&&Math.abs(+q.d-d)<0.02;});
   return h?Math.round(+h.tipAng):0;
 }
 function faoDrillDepthNote(op,t){
@@ -696,7 +699,7 @@ function faoDrillAutoTool(setup,op,d){
   // pointage : foret à pointer OU foret à centrer de la bibliothèque
   // V1.3.17 : foret d'un trou borgne à pointe = même ANGLE que la pointe dessinée (Fred, 02/12 : trous
   // taraudés dessinés à 140°, foret créé à 118° → plein Ø au fond, mais la pointe 0,8 mm sous le dessin)
-  const ta=want==='drill'?faoHoleTipAngOf(op,d):0;
+  const ta=want==='drill'?(faoHoleTipAngOf(op,d)||FAO_DRILL_ANG):0; // V1.3.39 : sinon 140°
   const fits=function(x){ return want==='spot'?(x.kind==='spot'||x.kind==='center'):(x.kind===want&&Math.abs(+x.d-d)<0.011&&!(ta&&Math.abs(faoToolAngle(x)-ta)>0.5)); };
   if(cur&&fits(cur))return null;
   let t=tools.find(fits);
@@ -708,7 +711,7 @@ function faoDrillAutoTool(setup,op,d){
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Alésoir D'+(+d.toFixed(3))+(h0?' '+h0.ream.tol:''),kind:'ream',d:+d.toFixed(3),cornerR:0,flutes:6,vc:30,fz:0.03,ang:90}
       :want==='spot'
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret à pointer D10',kind:'spot',d:10,cornerR:0,flutes:2,vc:60,fz:0.03,ang:90}
-      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2))+(ta&&ta!==118?' '+ta+'°':''),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:ta||118};
+      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2))+(ta&&ta!==FAO_DRILL_ANG?' '+ta+'°':''),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:ta||FAO_DRILL_ANG};
     tools.push(t);made=true;
   }
   op.toolId=t.id;delete op.cut;

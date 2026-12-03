@@ -36,7 +36,7 @@ const {loadApp}=require('./appvm.cjs');
     "const oM=dr.find(o=>(o.holes||[]).some(h=>Math.abs(h.d-6.75)<0.01)),oP=dr.find(o=>(o.holes||[]).some(h=>Math.abs(h.d-6)<0.01));",
     "const tM=faoToolById(S,oM.toolId),tP=faoToolById(S,oP.toolId);",
     "A(tM.kind==='drill'&&Math.abs(tM.d-6.75)<1e-6&&tM.ang===140,'2a : foret du M8 créé à l’angle de la pointe dessinée : '+tM.name+' ('+tM.ang+'°)');",
-    "A(tP.ang===118&&tP.name==='Foret D6','2b : trou à 118° : foret 118° au nom inchangé ('+tP.name+')');",
+    "A(tP.ang===118&&tP.name==='Foret D6 118°','2b : trou dessiné à 118° (fonction Perçage) : foret 118°, angle dans le nom ('+tP.name+')');",
     // pointe du foret = pointe du dessin ; plein Ø au dernier cercle
     "const apex=(d,a,zb)=>zb-(d/2)/Math.tan(a*Math.PI/360);",
     "const zM=faoDrillPlan(oM,S)[0].zTip,zP=faoDrillPlan(oP,S)[0].zTip;",
@@ -71,6 +71,15 @@ const {loadApp}=require('./appvm.cjs');
     "A(Math.abs(faoDrillPlan(oX,S)[0].zTip-22)<1e-6,'6e : points saisis, 8 mm depuis le Haut Z30 : Z22');",
     "oP.depthVal=9;const nO=faoHoleToggle(S,oP,6.75,30);",
     "A(nO&&nO.depthVal===9,'6f : autre Ø ajouté : la nouvelle opération garde la profondeur');",
+    // V1.3.39 (Fred, 03/12 : « chez nous le défaut est un foret à pointe à 140° […] ce sera le défaut pour les
+    // fichiers STEP, même si les pentes des trous sont autres »)
+    "askHole('sP');const fN=doc.features[doc.features.length-1];A(fN.tip===140,'7a : nouvelle fonction Perçage : pointe 140° par défaut ('+fN.tip+')');doc.features.pop();",
+    "const S3=faoSetup();const o3=faoOpDefaults('drill');o3.holes=[{x:0,y:0,d:7.3,ztop:30,zbot:10,zSurf:30,through:false,tipAng:118,chD:0,step:true}];",
+    "faoDrillAutoTool(S3,o3,7.3);const t3=faoToolById(S3,o3.toolId);",
+    "A(t3.ang===140&&t3.name==='Foret D7.3','7b : trou d’un STEP dessiné à 118° : foret 140° ('+t3.name+', '+t3.ang+'°)');",
+    "A(Math.abs(faoDrillDepthOf(o3,t3,o3.holes[0])-faoHoleTipZ(o3.holes[0]))<1e-9,'7c : pointe du foret 140° sur la pointe dessinée du STEP');",
+    "const o4=faoOpDefaults('drill');o4.holes=[{x:0,y:0,d:7.7,ztop:30,zbot:0,zSurf:30,through:true,tipAng:0,chD:0}];faoDrillAutoTool(S3,o4,7.7);",
+    "A(faoToolById(S3,o4.toolId).ang===140,'7d : trou traversant : foret 140° créé');",
     "out;"
   ].join('\n');
   let res;

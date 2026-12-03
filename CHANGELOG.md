@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**866 versions**, de `2026-09-28b` à `V1.3.38` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**867 versions**, de `2026-09-28b` à `V1.3.39` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9887,3 +9887,11 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 - **Correction Ø** : sur la fiche de la fraise à fileter et dans l'opération (onglet Outil et à côté du Correcteur), comme l'alésage fraisé : + = fraise vue plus grosse, filet plus serré ; − = filet plus grand.
 
 **Test** : `test_fao_filetage_fraise` (+5, 27) : dents en V (nombre, crête, pied, flancs à 60°), signature d'outil, moteur « Lisse » : au rayon moyen du filet, 15 passages matière / vide sur 9 mm de M8 (≈ 2 par pas), Correction Ø −0,1 → hélice 0,05 plus loin. Dans l'appli (aperçu) : M12 et M16 à la fraise, fiche de l'outil avec ses dents, simulation « Lisse » avec les filets dans les trous.
+
+## V1.3.39 - Perçage : pointe et foret à 140° par défaut, toujours 140° pour un STEP
+
+**Cause** : Fred, 03/12 : « chez nous le défaut est un foret à pointe à 140°. Il faut proposer cette pente par défaut ! Et ce sera le défaut pour les fichiers STEP, même si les pentes des trous sont autres ! »
+
+**Correctif** : `76-percage` nouvelle fonction Perçage (et avant-trou d'un double perçage) en pointe 140°, 140° en tête des listes ; `53-scripts-pieces` idem ; `89-fao-percage FAO_DRILL_ANG / faoHoleTipAngOf / faoDrillAutoTool` : foret créé à 140° (nom « Foret D… » sans angle ; autre angle écrit dans le nom), trou d'une fonction Perçage à pointe dessinée → foret du même angle, trou d'un STEP (`o.step`, sans fonction Perçage) → foret 140° quelle que soit la pointe ; la pointe du foret reste sur la pointe du modèle, la fiche signale l'écart du plein Ø ; `89-fao-outils` type « Foret » choisi → 140° ; `89-fao-tour-10-modele` forets de tour neufs à 140°. Pièces et forets déjà enregistrés : angles gardés.
+
+**Test** : `test_fao_percage_pointe` (+4, 22), `test_fao_percage` (4a), `test_fao_tournage_3` (forets 140°). STEP exporté puis réimporté (trous 118° et 140°) : forets 140°, pointes sur celles du modèle.

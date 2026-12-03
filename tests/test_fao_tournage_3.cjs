@@ -64,7 +64,7 @@ const {loadApp}=require('./appvm.cjs');
     A(G.every(g=>g.moves.length>5&&!g.warns.length),'4e : deux parcours sans alerte');
     A(G.every(g=>g.moves.every(m=>isFinite(m.z)&&isFinite(m.x)&&isFinite(m.c)&&m.live)),'4f : chaque mouvement a son angle C');
     // ── 5. radial : borgne à la profondeur, débouchant de l'autre côté, à Z−10
-    const tip=2.5/Math.tan(59*Math.PI/180);
+    const tip=2.5/Math.tan(70*Math.PI/180);
     const mR=G[0].moves.filter(m=>!m.rap);
     const at=c=>mR.filter(m=>m.c===c);
     A(at(0).length&&Math.abs(Math.min(...at(0).map(m=>m.x))-(15-8-tip))<1e-6,'5a : C0 : pointe à X'+(2*(15-8-tip)).toFixed(3)+' (8 mm au Ø plein)');
@@ -73,7 +73,7 @@ const {loadApp}=require('./appvm.cjs');
     A(G[0].moves.every(m=>!m.rap||m.x>=15+0.5-1e-9||Math.abs(m.z+10)<1e-9),'5d : rapides au-dessus de la pièce hors du trou');
     // ── 6. axial : à 9 mm de l'axe, 10 mm au Ø plein
     const mA=G[1].moves.filter(m=>!m.rap);
-    A(mA.length===3&&mA.every(m=>Math.abs(m.x-9)<1e-9&&Math.abs(m.z-(-10-2/Math.tan(59*Math.PI/180)))<1e-6),'6a : 3 descentes à X18, pointe à 10 mm + pointe');
+    A(mA.length===3&&mA.every(m=>Math.abs(m.x-9)<1e-9&&Math.abs(m.z-(-10-2/Math.tan(70*Math.PI/180)))<1e-6),'6a : 3 descentes à X18, pointe à 10 mm + pointe');
     A([0,90,270].every(c=>mA.some(m=>m.c===c)),'6b : aux angles C0, C90, C270');
     A(G[1].moves.every(m=>!m.rap||m.z>0.4||Math.abs(m.x-9)<1e-9),'6c : rapides devant la face, sauf dans l’axe du trou');
     // débourrage

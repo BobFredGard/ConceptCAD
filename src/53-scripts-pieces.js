@@ -258,7 +258,7 @@ const MF_OPS_PIECES={
     const kind=c.kind||(c.cbore?'cbore':c.csink?'csink':'simple');
     if(!['simple','cbore','csink'].includes(kind))throw new Error('hole : kind simple, cbore ou csink');
     const nf={id:uid('ho'),type:'hole',name:'',sketchId:sk.id,kind,d:6.6,thread:null,
-      cbD:11,cbH:6.4,csD:13,csA:90,end:c.through?'through':'blind',depth:15,tip:118,flip:false,op:'cut',visible:true};
+      cbD:11,cbH:6.4,csD:13,csA:90,end:c.through?'through':'blind',depth:15,tip:140,flip:false,op:'cut',visible:true};
     if(c.thread){
       const t=mfHoleThread(nf,c.thread),p=c.pitch!=null?mfNum(c.pitch,'hole.pitch'):t[2];
       nf.thread={size:t[0],p};

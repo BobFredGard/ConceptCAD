@@ -45,7 +45,7 @@ function tourDefaultTools(){
   return [
     {id:'T1',num:1,name:'Ébauche CNMG 120408',kind:'turn',re:0.8,eps:80,kap:95,l:12,vc:200,f:0.25},
     {id:'T2',num:2,name:'Finition DNMG 110404',kind:'turn',re:0.4,eps:55,kap:93,l:11,vc:250,f:0.1},
-    {id:'T3',num:3,name:'Foret Ø10',kind:'tdrill',d:10,ang:118,vc:80,f:0.12},
+    {id:'T3',num:3,name:'Foret Ø10',kind:'tdrill',d:10,ang:140,vc:80,f:0.12},
     {id:'T4',num:4,name:'Tronçonnage 3 mm',kind:'part',w:3,h:20,vc:100,f:0.05}
   ];
 }
@@ -57,14 +57,14 @@ function tourToolNew(kind,setup){
   const T=(setup&&setup.tools)||[];
   let n=1; while(T.some(function(t){return +t.num===n;}))n++;
   const id='T'+n+'_'+Date.now().toString(36);
-  if(kind==='tdrill')return {id:id,num:n,name:'Foret Ø8',kind:'tdrill',d:8,ang:118,vc:80,f:0.1};
+  if(kind==='tdrill')return {id:id,num:n,name:'Foret Ø8',kind:'tdrill',d:8,ang:140,vc:80,f:0.1};
   if(kind==='part')return {id:id,num:n,name:'Tronçonnage 2 mm',kind:'part',w:2,h:15,vc:100,f:0.04};
   if(kind==='bore')return {id:id,num:n,name:'Barre d’alésage DCMT 070204',kind:'bore',re:0.4,eps:55,kap:93,l:7,dmin:8,vc:180,f:0.08};
   if(kind==='groove')return {id:id,num:n,name:'Gorge 2 mm',kind:'groove',w:2,h:4,rc:0.1,vc:120,f:0.05};
   if(kind==='groovei')return {id:id,num:n,name:'Gorge intérieure 2 mm',kind:'groove',int:true,w:2,h:3,rc:0.1,dmin:10,vc:100,f:0.04};
   // étape 3 : foret motorisé (outil tournant), radial (vers l'axe) ou axial (parallèle à l'axe)
-  if(kind==='ldrillr')return {id:id,num:n,name:'Foret motorisé radial Ø6',kind:'ldrill',ax:'rad',d:6,ang:118,vc:60,f:0.08};
-  if(kind==='ldrilla')return {id:id,num:n,name:'Foret motorisé axial Ø6',kind:'ldrill',ax:'ax',d:6,ang:118,vc:60,f:0.08};
+  if(kind==='ldrillr')return {id:id,num:n,name:'Foret motorisé radial Ø6',kind:'ldrill',ax:'rad',d:6,ang:140,vc:60,f:0.08};
+  if(kind==='ldrilla')return {id:id,num:n,name:'Foret motorisé axial Ø6',kind:'ldrill',ax:'ax',d:6,ang:140,vc:60,f:0.08};
   if(kind==='thread')return {id:id,num:n,name:'Filetage extérieur 60°',kind:'thread',ang:60,vc:100};
   if(kind==='threadi')return {id:id,num:n,name:'Filetage intérieur 60°',kind:'thread',int:true,ang:60,dmin:10,vc:80};
   return {id:id,num:n,name:'Plaquette VNMG 160404',kind:'turn',re:0.4,eps:35,kap:93,l:16,vc:250,f:0.1};

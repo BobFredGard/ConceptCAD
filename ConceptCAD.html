@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.38';
+const APP_VER='V1.3.39';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -39830,7 +39830,7 @@ const MF_OPS_PIECES={
     const kind=c.kind||(c.cbore?'cbore':c.csink?'csink':'simple');
     if(!['simple','cbore','csink'].includes(kind))throw new Error('hole : kind simple, cbore ou csink');
     const nf={id:uid('ho'),type:'hole',name:'',sketchId:sk.id,kind,d:6.6,thread:null,
-      cbD:11,cbH:6.4,csD:13,csA:90,end:c.through?'through':'blind',depth:15,tip:118,flip:false,op:'cut',visible:true};
+      cbD:11,cbH:6.4,csD:13,csA:90,end:c.through?'through':'blind',depth:15,tip:140,flip:false,op:'cut',visible:true};
     if(c.thread){
       const t=mfHoleThread(nf,c.thread),p=c.pitch!=null?mfNum(c.pitch,'hole.pitch'):t[2];
       nf.thread={size:t[0],p};
@@ -47062,7 +47062,7 @@ function askHole(presetSketchId,pre){
   if(!skId){alert('Perçage : placez d’abord des CENTRES DE PERÇAGE dans une esquisse (outil ⊕ de la barre d’esquisse), puis sélectionnez-la.');return;}
   const sk=doc.sketches.find(function(s){return s.id===skId;});
   const nf={id:uid('ho'),type:'hole',name:'',sketchId:skId,kind:'simple',d:6.6,thread:null,
-    cbD:11,cbH:6.4,csD:13,csA:90,end:'blind',depth:15,tip:118,flip:false,op:'cut',visible:true};
+    cbD:11,cbH:6.4,csD:13,csA:90,end:'blind',depth:15,tip:140,flip:false,op:'cut',visible:true};
   if(pre&&pre.init)Object.assign(nf,pre.init);
   // sens automatique : vers la matière (le plan d'une face pointe vers l'extérieur)
   try{
@@ -47139,11 +47139,11 @@ function renderHoleProps(p,f){
       }
       if(v==='step'&&f.kind!=='step'){
         // valeurs de départ : le cas courant, Ø1,5 débouchant sous un avant-trou Ø8 × 5,
-        // pointe 118° (Ø du trou gardé s'il a déjà été changé)
+        // pointe 140° (défaut de l'atelier, V1.3.39 ; Ø du trou gardé s'il a déjà été changé)
         if(+f.d===6.6&&!(f.thread&&f.thread.size)){f.d=1.5;f.end='through';}
         if(!(+f.stD>+f.d))f.stD=(+f.d<6)?8:Math.round(1.6*f.d);
         if(!(+f.stH>0))f.stH=5;
-        if(f.stTip===undefined)f.stTip=118;
+        if(f.stTip===undefined)f.stTip=140;
       }
       f.kind=v;go();});
   pRow('Type',segT);
@@ -47204,7 +47204,7 @@ function renderHoleProps(p,f){
   if(f.kind==='step'){
     pRow('Ø avant-trou',num(f.stD||holeNorm(f).stD,function(v){f.stD=v;},0,f,'stD'));
     pRow('Prof. avant-trou (plein Ø)',num(f.stH||holeNorm(f).stH,function(v){f.stH=v;},0,f,'stH'));
-    pRow('Fond avant-trou',sel([['118','Pointe 118°'],['135','Pointe 135°'],['140','Pointe 140°'],['90','Pointe 90°'],['0','Fond plat']],String(f.stTip===0?0:(f.stTip||118)),function(v){f.stTip=+v;}));
+    pRow('Fond avant-trou',sel([['140','Pointe 140°'],['118','Pointe 118°'],['135','Pointe 135°'],['90','Pointe 90°'],['0','Fond plat']],String(f.stTip===0?0:(f.stTip||118)),function(v){f.stTip=+v;}));
     if(+f.stD>0&&+f.stD<+f.d+0.2)pNote('Le Ø de l’avant-trou doit dépasser le Ø du trou (ramené à Ø'+fr(+holeNorm(f).stD.toFixed(2))+').');
   }
   if(f.kind==='csink'){pRow('Ø fraisure',num(f.csD,function(v){f.csD=v;},0,f,'csD'));pRow('Angle (°)',sel([['90','90°'],['82','82° (UNC)'],['100','100°'],['120','120°']],String(f.csA||90),function(v){f.csA=+v;}));}
@@ -47217,7 +47217,7 @@ function renderHoleProps(p,f){
     holeUptoRow(p,f.uptoPlane,function(v){if(v)f.uptoPlane.off=v;else delete f.uptoPlane.off;},go);}
   if(!f.end||f.end==='blind'){
     pRow('Profondeur (plein Ø)',num(f.depth,function(v){f.depth=v;},0,f,'depth'));
-    pRow('Fond',sel([['118','Pointe 118°'],['135','Pointe 135°'],['140','Pointe 140°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
+    pRow('Fond',sel([['140','Pointe 140°'],['118','Pointe 118°'],['135','Pointe 135°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
   }
   pRow('Sens',sel([['0','Vers la matière (auto)'],['1','Inversé']],f.flip?'1':'0',function(v){f.flip=(v==='1');}));
   pBtns([['🔧 Éditer l\'esquisse (centres)',function(){if(sk)openSketch(sk.id);}]]);
@@ -47257,7 +47257,7 @@ function renderHoleReamProps(f,pRow,pNote,sel,num,go){
   if(!(f.reamOff>0))pRow('Ø du perçage',num(N.d,function(v){f.d=v;},0,f,'d'));
   if(N.pilot==='blind'){
     pRow('Prof. perçage (plein Ø)',num(N.depth,function(v){f.depth=v;},0,f,'depth'));
-    pRow('Fond du perçage',sel([['118','Pointe 118°'],['135','Pointe 135°'],['140','Pointe 140°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
+    pRow('Fond du perçage',sel([['140','Pointe 140°'],['118','Pointe 118°'],['135','Pointe 135°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
   }
 }
 /* ----- image du taraudage (filet cosmétique) — 2026-10-15-012 -----
@@ -81933,7 +81933,7 @@ function faoToolsElement(setup){
   [['flat','Cylindrique'],['bull','Torique'],['ball','Boule'],['chamfer','Fraise à chanfreiner'],['slot','Fraise 3 tailles'],['drill','Foret'],['spot','Foret à pointer'],['center','Foret à centrer'],['tap','Taraud'],['ream','Alésoir'],['thmill','Fraise à fileter']].forEach(function(o){const e=document.createElement('option');e.value=o[0];e.textContent=o[1];sK.appendChild(e);});
   sK.value=t.kind||'flat';
   sK.onchange=function(){faoSnapshot('type d’outil');t.kind=sK.value;if(t.kind==='ball')t.cornerR=t.d/2;else if(t.kind!=='bull')t.cornerR=0;
-    if(faoToolIsDrill(t)&&!(+t.ang>0))t.ang=(t.kind==='spot'||t.kind==='ream')?90:118;
+    if(faoToolIsDrill(t)&&!(+t.ang>0))t.ang=(t.kind==='spot'||t.kind==='ream')?90:(t.kind==='center'?118:140); // V1.3.39 : foret 140° par défaut
     if(t.kind==='chamfer'){ if(!(+t.ang>0))t.ang=90; if(!(+t.dt>=0))t.dt=0.5; }
     if(t.kind==='thmill'){ if(!(+t.p>0))t.p=1.25; if(!(+t.nr>=1))t.nr=1; }faoChanged();rerender();};
   pK.appendChild(sK);s1.appendChild(pK);
@@ -81973,7 +81973,7 @@ function faoToolsElement(setup){
     if(faoThMillRows(t)>1)field(s2,'Pas des dents',+t.p||1.25,false,function(v){set('p',Math.max(0.1,v),'pas de la fraise à fileter');},'Pas du profil de la fraise multi-dents (mm) : il doit être celui du filet',0.05);
   }
   if(faoToolIsDrill(t)&&t.kind!=='ream')field(s2,'Angle de pointe',faoToolAngle(t),!(+t.ang>0),function(v){set('ang',Math.min(179,Math.max(30,v)),'angle de pointe');},
-    t.kind==='center'?'Angle de pointe du pilote (°) : 118 (DIN 333) — le cône de centrage fait 60°':'Angle de pointe du foret (°) : 118 / 135 / 140 ; foret à pointer 90 (ou 120)',1,'°');
+    t.kind==='center'?'Angle de pointe du pilote (°) : 118 (DIN 333) — le cône de centrage fait 60°':'Angle de pointe du foret (°) : 140 (défaut) / 135 / 118 ; foret à pointer 90 (ou 120)',1,'°');
   if(t.kind==='center'){
     const cd=faoCenterDims(t);
     field(s2,'Ø corps d2',cd.d2,!(+t.d2>0),function(v){set('d2',Math.max(v,(+t.d||1)*1.05),'Ø du corps');},'Diamètre du corps (fin du cône 60°) — défaut DIN 333 forme A',0.05);
@@ -82547,6 +82547,7 @@ function faoDrillResolve(op){
     if(ri){o.ream=ri;const pq=faoReamPilot(h,all,ri);if(pq)ri.pil=true;}
     if(h.feat&&h.feat.kind==='csink'&&h.feat.role==='trou'&&h.chD>0)o.csk=+h.feat.csA||90; // angle de la fraisure
     if(!h.feat){ // STEP : nature donnée dans la fenêtre de la gamme (faoDrillGammeDlg) ou la fiche
+      o.step=true; // V1.3.39 : trou d'un STEP (foret 140° quelle que soit la pointe)
       const hi=setup&&setup.holeInfo&&setup.holeInfo[(+h.d).toFixed(2)+'@'+(+h.ztop).toFixed(2)];
       if(hi&&hi.cbore)o.cbore=true;
       if(hi&&hi.csk&&h.chD>0)o.csk=+h.chA||90;
@@ -82798,9 +82799,11 @@ function faoGenDrillPlan(plan,secuAbs,op){
   });
   return moves;
 }
+const FAO_DRILL_ANG=140; // V1.3.39 (Fred, 03/12 : « chez nous le défaut est un foret à pointe à 140° »)
 function faoHoleTipAngOf(op,d){
   // Angle de pointe dessiné des trous BORGNES de Ø d de l'opération (0 = fond plat ou aucun).
-  const h=(op&&op.holes||[]).find(function(q){return !q.through&&+q.tipAng>0&&Math.abs(+q.d-d)<0.02;});
+  // V1.3.39 : trous d'un STEP ignorés — foret 140° « même si les pentes des trous sont autres » (Fred).
+  const h=(op&&op.holes||[]).find(function(q){return !q.step&&!q.through&&+q.tipAng>0&&Math.abs(+q.d-d)<0.02;});
   return h?Math.round(+h.tipAng):0;
 }
 function faoDrillDepthNote(op,t){
@@ -82844,7 +82847,7 @@ function faoDrillAutoTool(setup,op,d){
   // pointage : foret à pointer OU foret à centrer de la bibliothèque
   // V1.3.17 : foret d'un trou borgne à pointe = même ANGLE que la pointe dessinée (Fred, 02/12 : trous
   // taraudés dessinés à 140°, foret créé à 118° → plein Ø au fond, mais la pointe 0,8 mm sous le dessin)
-  const ta=want==='drill'?faoHoleTipAngOf(op,d):0;
+  const ta=want==='drill'?(faoHoleTipAngOf(op,d)||FAO_DRILL_ANG):0; // V1.3.39 : sinon 140°
   const fits=function(x){ return want==='spot'?(x.kind==='spot'||x.kind==='center'):(x.kind===want&&Math.abs(+x.d-d)<0.011&&!(ta&&Math.abs(faoToolAngle(x)-ta)>0.5)); };
   if(cur&&fits(cur))return null;
   let t=tools.find(fits);
@@ -82856,7 +82859,7 @@ function faoDrillAutoTool(setup,op,d){
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Alésoir D'+(+d.toFixed(3))+(h0?' '+h0.ream.tol:''),kind:'ream',d:+d.toFixed(3),cornerR:0,flutes:6,vc:30,fz:0.03,ang:90}
       :want==='spot'
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret à pointer D10',kind:'spot',d:10,cornerR:0,flutes:2,vc:60,fz:0.03,ang:90}
-      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2))+(ta&&ta!==118?' '+ta+'°':''),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:ta||118};
+      :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret D'+(+d.toFixed(2))+(ta&&ta!==FAO_DRILL_ANG?' '+ta+'°':''),kind:'drill',d:+d.toFixed(3),cornerR:0,flutes:2,vc:80,fz:0.05,ang:ta||FAO_DRILL_ANG};
     tools.push(t);made=true;
   }
   op.toolId=t.id;delete op.cut;
@@ -87491,7 +87494,7 @@ function tourDefaultTools(){
   return [
     {id:'T1',num:1,name:'Ébauche CNMG 120408',kind:'turn',re:0.8,eps:80,kap:95,l:12,vc:200,f:0.25},
     {id:'T2',num:2,name:'Finition DNMG 110404',kind:'turn',re:0.4,eps:55,kap:93,l:11,vc:250,f:0.1},
-    {id:'T3',num:3,name:'Foret Ø10',kind:'tdrill',d:10,ang:118,vc:80,f:0.12},
+    {id:'T3',num:3,name:'Foret Ø10',kind:'tdrill',d:10,ang:140,vc:80,f:0.12},
     {id:'T4',num:4,name:'Tronçonnage 3 mm',kind:'part',w:3,h:20,vc:100,f:0.05}
   ];
 }
@@ -87503,14 +87506,14 @@ function tourToolNew(kind,setup){
   const T=(setup&&setup.tools)||[];
   let n=1; while(T.some(function(t){return +t.num===n;}))n++;
   const id='T'+n+'_'+Date.now().toString(36);
-  if(kind==='tdrill')return {id:id,num:n,name:'Foret Ø8',kind:'tdrill',d:8,ang:118,vc:80,f:0.1};
+  if(kind==='tdrill')return {id:id,num:n,name:'Foret Ø8',kind:'tdrill',d:8,ang:140,vc:80,f:0.1};
   if(kind==='part')return {id:id,num:n,name:'Tronçonnage 2 mm',kind:'part',w:2,h:15,vc:100,f:0.04};
   if(kind==='bore')return {id:id,num:n,name:'Barre d’alésage DCMT 070204',kind:'bore',re:0.4,eps:55,kap:93,l:7,dmin:8,vc:180,f:0.08};
   if(kind==='groove')return {id:id,num:n,name:'Gorge 2 mm',kind:'groove',w:2,h:4,rc:0.1,vc:120,f:0.05};
   if(kind==='groovei')return {id:id,num:n,name:'Gorge intérieure 2 mm',kind:'groove',int:true,w:2,h:3,rc:0.1,dmin:10,vc:100,f:0.04};
   // étape 3 : foret motorisé (outil tournant), radial (vers l'axe) ou axial (parallèle à l'axe)
-  if(kind==='ldrillr')return {id:id,num:n,name:'Foret motorisé radial Ø6',kind:'ldrill',ax:'rad',d:6,ang:118,vc:60,f:0.08};
-  if(kind==='ldrilla')return {id:id,num:n,name:'Foret motorisé axial Ø6',kind:'ldrill',ax:'ax',d:6,ang:118,vc:60,f:0.08};
+  if(kind==='ldrillr')return {id:id,num:n,name:'Foret motorisé radial Ø6',kind:'ldrill',ax:'rad',d:6,ang:140,vc:60,f:0.08};
+  if(kind==='ldrilla')return {id:id,num:n,name:'Foret motorisé axial Ø6',kind:'ldrill',ax:'ax',d:6,ang:140,vc:60,f:0.08};
   if(kind==='thread')return {id:id,num:n,name:'Filetage extérieur 60°',kind:'thread',ang:60,vc:100};
   if(kind==='threadi')return {id:id,num:n,name:'Filetage intérieur 60°',kind:'thread',int:true,ang:60,dmin:10,vc:80};
   return {id:id,num:n,name:'Plaquette VNMG 160404',kind:'turn',re:0.4,eps:35,kap:93,l:16,vc:250,f:0.1};

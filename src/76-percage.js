@@ -615,7 +615,7 @@ function askHole(presetSketchId,pre){
   if(!skId){alert('Perçage : placez d’abord des CENTRES DE PERÇAGE dans une esquisse (outil ⊕ de la barre d’esquisse), puis sélectionnez-la.');return;}
   const sk=doc.sketches.find(function(s){return s.id===skId;});
   const nf={id:uid('ho'),type:'hole',name:'',sketchId:skId,kind:'simple',d:6.6,thread:null,
-    cbD:11,cbH:6.4,csD:13,csA:90,end:'blind',depth:15,tip:118,flip:false,op:'cut',visible:true};
+    cbD:11,cbH:6.4,csD:13,csA:90,end:'blind',depth:15,tip:140,flip:false,op:'cut',visible:true};
   if(pre&&pre.init)Object.assign(nf,pre.init);
   // sens automatique : vers la matière (le plan d'une face pointe vers l'extérieur)
   try{
@@ -692,11 +692,11 @@ function renderHoleProps(p,f){
       }
       if(v==='step'&&f.kind!=='step'){
         // valeurs de départ : le cas courant, Ø1,5 débouchant sous un avant-trou Ø8 × 5,
-        // pointe 118° (Ø du trou gardé s'il a déjà été changé)
+        // pointe 140° (défaut de l'atelier, V1.3.39 ; Ø du trou gardé s'il a déjà été changé)
         if(+f.d===6.6&&!(f.thread&&f.thread.size)){f.d=1.5;f.end='through';}
         if(!(+f.stD>+f.d))f.stD=(+f.d<6)?8:Math.round(1.6*f.d);
         if(!(+f.stH>0))f.stH=5;
-        if(f.stTip===undefined)f.stTip=118;
+        if(f.stTip===undefined)f.stTip=140;
       }
       f.kind=v;go();});
   pRow('Type',segT);
@@ -757,7 +757,7 @@ function renderHoleProps(p,f){
   if(f.kind==='step'){
     pRow('Ø avant-trou',num(f.stD||holeNorm(f).stD,function(v){f.stD=v;},0,f,'stD'));
     pRow('Prof. avant-trou (plein Ø)',num(f.stH||holeNorm(f).stH,function(v){f.stH=v;},0,f,'stH'));
-    pRow('Fond avant-trou',sel([['118','Pointe 118°'],['135','Pointe 135°'],['140','Pointe 140°'],['90','Pointe 90°'],['0','Fond plat']],String(f.stTip===0?0:(f.stTip||118)),function(v){f.stTip=+v;}));
+    pRow('Fond avant-trou',sel([['140','Pointe 140°'],['118','Pointe 118°'],['135','Pointe 135°'],['90','Pointe 90°'],['0','Fond plat']],String(f.stTip===0?0:(f.stTip||118)),function(v){f.stTip=+v;}));
     if(+f.stD>0&&+f.stD<+f.d+0.2)pNote('Le Ø de l’avant-trou doit dépasser le Ø du trou (ramené à Ø'+fr(+holeNorm(f).stD.toFixed(2))+').');
   }
   if(f.kind==='csink'){pRow('Ø fraisure',num(f.csD,function(v){f.csD=v;},0,f,'csD'));pRow('Angle (°)',sel([['90','90°'],['82','82° (UNC)'],['100','100°'],['120','120°']],String(f.csA||90),function(v){f.csA=+v;}));}
@@ -770,7 +770,7 @@ function renderHoleProps(p,f){
     holeUptoRow(p,f.uptoPlane,function(v){if(v)f.uptoPlane.off=v;else delete f.uptoPlane.off;},go);}
   if(!f.end||f.end==='blind'){
     pRow('Profondeur (plein Ø)',num(f.depth,function(v){f.depth=v;},0,f,'depth'));
-    pRow('Fond',sel([['118','Pointe 118°'],['135','Pointe 135°'],['140','Pointe 140°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
+    pRow('Fond',sel([['140','Pointe 140°'],['118','Pointe 118°'],['135','Pointe 135°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
   }
   pRow('Sens',sel([['0','Vers la matière (auto)'],['1','Inversé']],f.flip?'1':'0',function(v){f.flip=(v==='1');}));
   pBtns([['🔧 Éditer l\'esquisse (centres)',function(){if(sk)openSketch(sk.id);}]]);
@@ -810,7 +810,7 @@ function renderHoleReamProps(f,pRow,pNote,sel,num,go){
   if(!(f.reamOff>0))pRow('Ø du perçage',num(N.d,function(v){f.d=v;},0,f,'d'));
   if(N.pilot==='blind'){
     pRow('Prof. perçage (plein Ø)',num(N.depth,function(v){f.depth=v;},0,f,'depth'));
-    pRow('Fond du perçage',sel([['118','Pointe 118°'],['135','Pointe 135°'],['140','Pointe 140°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
+    pRow('Fond du perçage',sel([['140','Pointe 140°'],['118','Pointe 118°'],['135','Pointe 135°'],['90','Pointe 90°'],['0','Fond plat']],String(f.tip===0?0:(f.tip||118)),function(v){f.tip=+v;}));
   }
 }
 /* ----- image du taraudage (filet cosmétique) — 2026-10-15-012 -----

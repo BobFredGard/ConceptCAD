@@ -327,7 +327,7 @@ function faoToolsElement(setup){
   [['flat','Cylindrique'],['bull','Torique'],['ball','Boule'],['chamfer','Fraise à chanfreiner'],['slot','Fraise 3 tailles'],['drill','Foret'],['spot','Foret à pointer'],['center','Foret à centrer'],['tap','Taraud'],['ream','Alésoir'],['thmill','Fraise à fileter']].forEach(function(o){const e=document.createElement('option');e.value=o[0];e.textContent=o[1];sK.appendChild(e);});
   sK.value=t.kind||'flat';
   sK.onchange=function(){faoSnapshot('type d’outil');t.kind=sK.value;if(t.kind==='ball')t.cornerR=t.d/2;else if(t.kind!=='bull')t.cornerR=0;
-    if(faoToolIsDrill(t)&&!(+t.ang>0))t.ang=(t.kind==='spot'||t.kind==='ream')?90:118;
+    if(faoToolIsDrill(t)&&!(+t.ang>0))t.ang=(t.kind==='spot'||t.kind==='ream')?90:(t.kind==='center'?118:140); // V1.3.39 : foret 140° par défaut
     if(t.kind==='chamfer'){ if(!(+t.ang>0))t.ang=90; if(!(+t.dt>=0))t.dt=0.5; }
     if(t.kind==='thmill'){ if(!(+t.p>0))t.p=1.25; if(!(+t.nr>=1))t.nr=1; }faoChanged();rerender();};
   pK.appendChild(sK);s1.appendChild(pK);
@@ -367,7 +367,7 @@ function faoToolsElement(setup){
     if(faoThMillRows(t)>1)field(s2,'Pas des dents',+t.p||1.25,false,function(v){set('p',Math.max(0.1,v),'pas de la fraise à fileter');},'Pas du profil de la fraise multi-dents (mm) : il doit être celui du filet',0.05);
   }
   if(faoToolIsDrill(t)&&t.kind!=='ream')field(s2,'Angle de pointe',faoToolAngle(t),!(+t.ang>0),function(v){set('ang',Math.min(179,Math.max(30,v)),'angle de pointe');},
-    t.kind==='center'?'Angle de pointe du pilote (°) : 118 (DIN 333) — le cône de centrage fait 60°':'Angle de pointe du foret (°) : 118 / 135 / 140 ; foret à pointer 90 (ou 120)',1,'°');
+    t.kind==='center'?'Angle de pointe du pilote (°) : 118 (DIN 333) — le cône de centrage fait 60°':'Angle de pointe du foret (°) : 140 (défaut) / 135 / 118 ; foret à pointer 90 (ou 120)',1,'°');
   if(t.kind==='center'){
     const cd=faoCenterDims(t);
     field(s2,'Ø corps d2',cd.d2,!(+t.d2>0),function(v){set('d2',Math.max(v,(+t.d||1)*1.05),'Ø du corps');},'Diamètre du corps (fin du cône 60°) — défaut DIN 333 forme A',0.05);
