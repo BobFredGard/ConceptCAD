@@ -1121,8 +1121,10 @@ function edgePickScreen(e,segs,faceHit,tolPx){
   });
   return best;
 }
-function edgeHoverDraw(P,grp,color){
+function edgeHoverDraw(P,grp,color,o){
   // ruban écran : largeur 1,6 px à la profondeur de chaque point, face à la caméra
+  // V1.4.1 : o = {w : largeur en px, xray : visible à travers la matière, op : opacité} (arêtes d'un congé en édition)
+  const hw=((o&&o.w)||1.6)/2;
   const r=renderer.domElement.getBoundingClientRect();
   const wpp=q=>{if(camera.isOrthographicCamera)return (camera.top-camera.bottom)/(camera.zoom||1)/r.height;
     const d=camera.position.distanceTo(q);return 2*d*Math.tan(camera.fov*Math.PI/360)/r.height;};
@@ -1131,15 +1133,16 @@ function edgeHoverDraw(P,grp,color){
     A.set(P[k-1][0],P[k-1][1],P[k-1][2]);B.set(P[k][0],P[k][1],P[k][2]);
     dir.subVectors(B,A);if(dir.lengthSq()<1e-18)continue;
     view.subVectors(camera.position,A).normalize();n.crossVectors(dir,view).normalize();
-    const ha=0.8*wpp(A),hb=0.8*wpp(B);
+    const ha=hw*wpp(A),hb=hw*wpp(B);
     const a1=[A.x+n.x*ha,A.y+n.y*ha,A.z+n.z*ha],a2=[A.x-n.x*ha,A.y-n.y*ha,A.z-n.z*ha];
     const b1=[B.x+n.x*hb,B.y+n.y*hb,B.z+n.z*hb],b2=[B.x-n.x*hb,B.y-n.y*hb,B.z-n.z*hb];
     pos.push(...a1,...a2,...b1,...b1,...a2,...b2);
   }
   if(!pos.length)return;
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:color||0xff5a1f,side:THREE.DoubleSide,depthTest:true,depthWrite:false,transparent:true,opacity:0.95}));
-  m.renderOrder=997;m.raycast=()=>{};grp.add(m);
+  const xr=!!(o&&o.xray);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:color||0xff5a1f,side:THREE.DoubleSide,depthTest:!xr,depthWrite:false,transparent:true,opacity:(o&&o.op)||0.95}));
+  m.renderOrder=xr?996:997;m.raycast=()=>{};grp.add(m);
 }
 function hoverMove(e){
   // Pré-sélection lumineuse au survol (comme le viewer), ~15 Hz max, jamais en orbite/clic.

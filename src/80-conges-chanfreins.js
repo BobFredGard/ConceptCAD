@@ -490,9 +490,12 @@ function xPreviewShow(sh,base,tb,sig){
       let rg=scene.getObjectByName('filRibbons');
       if(rg){scene.remove(rg);rg.traverse(o=>{try{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose();}catch(e){}});}
       rg=new THREE.Group();rg.name='filRibbons';
+      // V1.4.1 (Fred, 04/12 : « Quand on édite un congé ou un chanfrein, on ne sait pas reconnaître tout le temps les
+      // arêtes utilisées ») : arêtes retenues en MAGENTA, 3,2 px, et en transparence à travers la matière — l'orange
+      // se perdait dans les faces orange de l'aperçu ; largeur suivie quand la vue bouge (xRubansSuivre).
       (filModeX.edges||[]).forEach((e,i)=>{
         if(!e||!e.pts||e.pts.length<2)return;
-        if(xIsSel(i)||xIsSeed(i))edgeHoverDraw(e.pts,rg,0xff9f0a);
+        if(xIsSel(i)||xIsSeed(i)){edgeHoverDraw(e.pts,rg,X_ARETE_RETENUE,{w:3.2});edgeHoverDraw(e.pts,rg,X_ARETE_RETENUE,{w:2,xray:true,op:0.4});}
         else if(xHover===i)edgeHoverDraw(e.pts,rg,0xff5a1f);
       });
       // V0.99.69 : congé variable — point vert au DÉPART de chaque arête (là où vaut le premier rayon)
@@ -505,8 +508,22 @@ function xPreviewShow(sh,base,tb,sig){
         }
       }
       scene.add(rg);
+      xRubansCam=xCamCle();
     }catch(e){}
   }
+const X_ARETE_RETENUE=0xff1fd1;
+let xRubansCam='',xRubansT=0;
+function xCamCle(){
+  try{const q=v=>v.toArray().map(x=>x.toFixed(3)).join(',');
+    return q(camera.position)+'|'+(camera.zoom||1).toFixed(4)+'|'+(controls&&controls.target?q(controls.target):'')+'|'+renderer.domElement.clientHeight;}catch(e){return '';}
+}
+// rubans des arêtes (largeur en pixels) redessinés quand la vue a bougé, 12 fois par seconde au plus (appelé par animate)
+function xRubansSuivre(){
+  if(!filModeX||!scene.getObjectByName('filRibbons'))return;
+  const now=performance.now();if(now-xRubansT<80)return;
+  if(xCamCle()===xRubansCam)return;
+  xRubansT=now;paintExact();
+}
 
 // 2026-10-26 : choix EN PIXELS (edgePickScreen, src/90) — avant, raycast « Line » au seuil de
 // 2 mm MONDE : sur une petite pièce ce seuil couvrait plusieurs arêtes et la plus proche de la

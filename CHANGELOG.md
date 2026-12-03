@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**881 versions**, de `2026-09-28b` à `V1.4.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**882 versions**, de `2026-09-28b` à `V1.4.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10023,3 +10023,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `20-60 occChanfreinSortie` : si les deux voies échouent, on recommence sans le bout bouché : pièce d'avant moins les zones à rendre, chanfrein du noyau sur ce qui reste des arêtes (bout libre, coupé net ; chaînes une à une au besoin), puis matière rendue et empreinte de la fraise en une fusion et une découpe en liste ; gardé seulement valide et entre le chanfrein du noyau et la pièce d'avant. Arrêt de la fraise à `JEU_MIN` = 0,05 mm de la paroi. FORMES_VER 2026-12-04-005. MERLIN-45-001 : 4 chanfreins faits sans erreur, aucune matière ôtée hors des chanfreins, pièce valide.
 
 **Test** : `test_chanfrein_trou_paroi` (14, pièce `tests/fixtures/merlin_chanfrein_paroi.conceptcad`, rouge sur V1.4.0) ; `test_chanfrein_sortie` (17) inchangé et vert.
+
+## V1.4.2 - Congé et chanfrein en édition : arêtes utilisées bien visibles
+
+**Cause** : Fred, 04/12 : « Quand on édite un congé ou un chanfrein, on ne sait pas reconnaître tout le temps les arêtes utilisées (juste un clic sur la fonction ou l'édition) ». Les arêtes retenues étaient toutes retrouvées (MERLIN-45-001 : 11 fonctions sur 11), mais tracées en orange, 1,6 px, sur un aperçu dont les faces du congé ou du chanfrein sont orange aussi ; et leur largeur était figée au moment du dessin : en dézoomant elles passaient sous le pixel, jusqu'au prochain survol d'une arête.
+
+**Correctif** : `80 paintExact` : arêtes retenues en magenta (`X_ARETE_RETENUE`), 3,2 px, plus un trait de 2 px vu à travers la matière ; `xRubansSuivre` (appelé par `10 animate`) les redessine quand la vue a bougé, 12 fois par seconde au plus ; `90-10 edgeHoverDraw` accepte largeur, transparence et opacité.
+
+**Test** : vérifié dans l'aperçu sur MERLIN-45-001 (Chanfrein exact 2 arêtes en édition, vue rapprochée puis éloignée : rubans redessinés) ; `npm run ci` vert.
