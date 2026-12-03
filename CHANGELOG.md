@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**855 versions**, de `2026-09-28b` à `V1.3.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**856 versions**, de `2026-09-28b` à `V1.3.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9778,3 +9778,10 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`50-esquisse-1`) : les arêtes de la pièce vues par l'esquisse sont lues une fois (cache persistant des projections) et gardées tant que le solide affiché ne change pas ; survol, clic et appui long s'en servent. Engrenages : 3,5 ms par mouvement, appui long 3 ms.
 
 **Test** : `test_projeter_appui_long` (+3) : 30 survols et 30 appuis longs ne relisent pas la pièce (60 lectures avant), même résultat, relue quand le solide affiché change.
+## V1.3.28 - Esquisse : Projeter réessaie la pièce tant que son calcul n'est pas prêt
+
+**Cause** (relecture de V1.3.27, après « impossible de projeter l'arête des trous de la pièce jaune », Fred, 03/12) : quand le solide vu par l'esquisse était encore en calcul de fond au premier survol (rejeu partiel abandonné, repris par tranches), V1.3.27 gardait cette absence d'arêtes : les arêtes de la pièce ne revenaient plus avant un nouveau rejeu.
+
+**Correctif** (`50-esquisse-1`, `projPieceEdges`) : seules les arêtes trouvées sont gardées ; sinon le mouvement suivant réessaie, comme avant V1.3.27.
+
+**Test** : `test_projeter_appui_long` inchangé (26) ; MERLIN-39-000 (copie) : pièce 001 éditée, esquisse neuve, appui long sur 60 trous des autres pièces : 60 listes avec l'arête de l'autre pièce.

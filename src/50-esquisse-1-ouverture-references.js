@@ -725,7 +725,9 @@ function projPieceEdges(sk){
     }catch(e){edges=null;}
     finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
   }
-  _projPieceMemo={sk,idx,live,skip,edges}; // rien trouvé : gardé aussi (pas de rejeu raté à chaque mouvement)
+  // rien trouvé : PAS gardé — le solide antérieur peut être encore en calcul de fond (occRefSonde :
+  // rejeu partiel abandonné, repris par tranches) ; le mouvement suivant réessaie, comme avant
+  _projPieceMemo=edges?{sk,idx,live,skip,edges}:null;
   return edges;
 }
 function projCandShapes(sk){
