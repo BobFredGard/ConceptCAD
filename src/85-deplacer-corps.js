@@ -66,6 +66,7 @@ function bmBodyCentre(bid){
   // Centre de gravité du corps tel qu'affiché (solide exact), sinon centre de sa boîte
   const bd=(typeof bodies!=='undefined'?bodies:[]).find(b=>b.id===bid||(b.bodyId===bid&&b.mesh));
   if(!bd)return null;
+  try{const c=bd.shape&&typeof occRigidCentre==='function'?occRigidCentre(bd.shape):null;if(c)return c;}catch(e){} // V1.3.44 : STEP seulement déplacé (20-72)
   try{if(bd.shape&&typeof asmVolCom==='function'){const r=asmVolCom(bd.shape);if(r&&r.v>1e-9)return r.c;}}catch(e){}
   try{const B=new THREE.Box3().setFromObject(bd.mesh),c=B.getCenter(new THREE.Vector3());if(!B.isEmpty())return [c.x,c.y,c.z];}catch(e){}
   return null;

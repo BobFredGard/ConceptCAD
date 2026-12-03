@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**871 versions**, de `2026-09-28b` à `V1.3.43` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**872 versions**, de `2026-09-28b` à `V1.3.44` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9935,3 +9935,13 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 - `47-assemblage-interface asmImpSig` : composant fait seulement de STEP → signature (sources, corps, visibilité) gardée dans son image (`47-assemblage-cache`, fichier et poste) ; même signature à la capture suivante = arêtes et faces exactes reprises de l'image.
 
 **Test** : `test_import_asm_edition` (+5, 24) : source notée, arêtes classées rangées puis relues sans calcul, arêtes et faces exactes relues du poste pour un solide neuf sans aucune lecture du noyau, signature d'un composant STEP seul. Dans l'appli (aperçu) avec le STEP de Fred, réouverture du fichier sans image d'assemblage : après la lecture du STEP, 16 s → moins de 1 s ; double-clic 0,17 s ; couleur 0,14 s. Le premier calcul sur un poste (premier import, ou première ouverture après cette version) reste long une fois.
+
+## V1.3.44 - STEP déplacé : outil Déplacer et réouverture rapides
+
+**Cause** : Fred, 03/12 (STEP nha5289602_asm en Modéliser dans MERLIN-44-000) : « le déplacement se fait rapidement, mais la sélection du bouton et la validation […] mettent vraiment du temps », puis « très long à ouvrir après sauvegarde et fermeture ». Un corps fait d'un import et de Déplacer entre dans la chaîne exacte : son solide déplacé était remaillé (~25 s), ses arêtes reclassées (7 s), ses arêtes et faces exactes relues pour l'assemblage (16 s), son centre recalculé (3,5 s) — à l'ouverture de l'outil (fonction vide), à chaque étape validée et à chaque réouverture. À l'ouverture, chaque composant fait du même STEP relisait aussi le fichier (14 s par lecture).
+
+**Correctif** :
+- `20-72-import-deplace` (nouveau) : corps = un import + des Déplacer seulement (`occRigidImport`) → maillage d'affichage de l'import (couleurs par pièce et pièces masquées comprises) déplacé, arêtes classées de l'import déplacées (pièces masquées ou supprimées retirées), arêtes et faces exactes de l'import déplacées (`46 asmSkCaptureEdges/Faces`), centre de l'import déplacé (`85 bmBodyCentre`, gardé sur le poste). Le solide exact reste celui de la chaîne (même topologie) ;
+- `90-30 importRestorePending` : même source (`src.key`) déjà lue à l'ouverture → copie de sa géométrie (`importEntryDup` : solide copié, maillages dupliqués) au lieu d'une nouvelle lecture.
+
+**Test** : `test_import_deplace` (16) : reconnaissance du corps, repère composé de deux Déplacer = rejeu, arêtes / faces / références / centre repris de l'import = ceux du solide déplacé, pièce masquée sans ses arêtes, autre fonction → chemin ordinaire, même STEP deux fois lu une fois. Dans l'appli avec le STEP de Fred (110 solides) : valider une étape 75 s → 1,5 à 2,5 s, ouvrir l'outil 30 s → 2 s, réouverture d'un assemblage où le STEP sert 3 fois 43 s → 16 s (une lecture). Reste la lecture du STEP elle-même (14 s).

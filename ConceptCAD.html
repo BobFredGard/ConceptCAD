@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.43';
+const APP_VER='V1.3.44';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -8762,6 +8762,7 @@ function occSurfNormalAt(surf,u,v){
 function occSharpEdges(shape,memo){
   // memo (V0.96.1) : corps natifs affichés — classement gardé arête par arête (occSharpEdgesMemo) ;
   // tout autre appel, ou hors cadre : classement complet, inchangé.
+  {let r=null;try{r=occRigidEdges(shape);}catch(e){r=null;}if(r)return r;} // V1.3.44 : STEP seulement déplacé (20-72)
   if(memo){let r=null;try{r=occSharpEdgesMemo(shape);}catch(e){r=null;}if(r)return r;}
   return occSharpEdgesPlein(shape);
 }
@@ -11711,16 +11712,19 @@ function occRebuild(){
         const e=bodyEntry(p.bodyId);
         let g=null;
         const maxT=Math.max(1,OCC_DISPLAY_TRIS-trisTot),lin0=D.lin,ang0=D.ang;
-        const repris=occMeshMemoGet(p,D,maxT); // V0.89.2 : corps inchangé → facettes du rejeu précédent
+        const rig=occRigidImport(p.bodyId); // V1.3.44 : STEP seulement déplacé → son maillage, déplacé (20-72)
+        if(rig){occRigidOf.set(p.shape,rig);if(parts.length===1&&FR.shape)occRigidOf.set(FR.shape,rig);}
+        const repris=rig?null:occMeshMemoGet(p,D,maxT); // V0.89.2 : corps inchangé → facettes du rejeu précédent
         try{
           g=repris;
+          if(!g&&rig)try{g=occRigidGeo(rig);}catch(err){g=null;}
           // V0.96.1 : facettes gardées face par face (20-25) — seules les faces neuves ou modifiées sont maillées ;
           // le solide ressort entièrement maillé, comme par l'ancien chemin
           if(!g)g=occTessellateFaces(p.shape,D,maxT);
           if(!g)g=occTessellateBudget(p.shape,D,maxT);
           if(!g)g=occTessellate(p.shape,D.lin,D.ang);
         }catch(err){FR.msgs.push(e.name+' : maillage impossible, ignoré');return;}
-        if(!repris)occMeshMemoPut(p,g,lin0,ang0,D,maxT);
+        if(!repris&&!(g.userData&&g.userData.occRigide))occMeshMemoPut(p,g,lin0,ang0,D,maxT);
         // Compteur d'attributs parfois illisible (harnais Node, geometry exotique) :
         // ce n'est PAS une géométrie vide — on affiche quand même, plutôt que de
         // faire échouer tout le rebuild exact et de basculer sur le moteur maillage.
@@ -11731,7 +11735,8 @@ function occRebuild(){
         try{const info=occSolidBox(p.shape);if(info)e.c=info.c;}catch(err){}
         const col=bodyColorOf(e.id); // fiche du corps : couleur unique (plus de couleur par fonction)
         const mat=new THREE.MeshStandardMaterial({color:col,metalness:.35,roughness:.4,clippingPlanes:clipPlane?[clipPlane]:null});
-        try{if(typeof importBodyColors==='function'&&importBodyColors(g,e.id,D.lin))mat.vertexColors=true;}catch(err){} // STEP multicolore dans le corps (90)
+        if(g.userData&&g.userData.occRigide){if(g.getAttribute('color'))mat.vertexColors=true;} // couleurs de l'import, déplacées
+        else try{if(typeof importBodyColors==='function'&&importBodyColors(g,e.id,D.lin))mat.vertexColors=true;}catch(err){} // STEP multicolore dans le corps (90)
         applyBodyStyle(mat,e.id); // + transparence du corps (100 % = opaque, inchangé)
         const mesh=new THREE.Mesh(g,mat);mesh.userData.bid=e.id;scene.add(mesh);
         const vis=!doc.bodyVis||!Object.prototype.hasOwnProperty.call(doc.bodyVis,e.id)?true:!!doc.bodyVis[e.id];
@@ -11808,6 +11813,123 @@ function projRefreshRerun(pass){
   try{autosave();}catch(e){} // coordonnées déjà écrites : au moins les persister
   try{faceEl.textContent+=(faceEl.textContent?'\n':'')+'⚠ Régénération : le modèle ne s’est pas stabilisé en '+REGEN_MAX_PASS+' passes (référence circulaire ?).';}catch(e){}
   return false;
+}
+
+/* ═══════════════ 20-72-import-deplace.js — 72 import deplace ═══════════════ */
+/* ---------- V1.3.44 : STEP SEULEMENT DÉPLACÉ — rien n'est recalculé (Fred, 03/12) ----------
+   « le déplacement se fait rapidement, mais la sélection du bouton et la validation […] mettent
+   vraiment du temps », puis « très long à ouvrir après sauvegarde et fermeture ». Un corps fait d'un
+   import et de Déplacer (bmove) seulement entre dans la chaîne exacte : son solide neuf était
+   remaillé (nha5289602_asm, 110 solides : ~25 s), ses arêtes reclassées (7 s), ses arêtes et faces
+   exactes relues pour l'assemblage (16 s) et son centre recalculé (3,5 s) — à chaque étape du
+   Déplacer, à l'ouverture de l'outil et à chaque réouverture du fichier.
+   Or un déplacement est rigide : tout cela est CELUI DE L'IMPORT, déplacé. On le reprend :
+   maillage d'affichage de l'import (avec ses couleurs et ses pièces masquées) transformé, arêtes
+   classées de l'import (gardées sur le poste depuis V1.3.43) transformées, arêtes et faces exactes
+   de l'import (idem) transformées, centre de l'import transformé. Le solide exact, lui, reste celui
+   de la chaîne (mêmes faces, même ordre : BRepBuilderAPI_Transform garde la topologie). */
+const occRigidOf=new WeakMap(); // solide affiché (corps ou composé) -> {f, entry, F}
+function occRigidFrames(F1,F2){
+  // F2 après F1 (p ↦ F2(F1(p))) — repères {o,x,y,z} de bmFrame
+  const d=v=>[0,1,2].map(i=>F2.x[i]*v[0]+F2.y[i]*v[1]+F2.z[i]*v[2]);
+  return {o:bmPt(F2,F1.o),x:d(F1.x),y:d(F1.y),z:d(F1.z)};
+}
+function occRigidImport(bid){
+  // {f, entry, F} si les fonctions rejouées du corps sont UN import (avec son solide et son
+  // maillage) suivi de Déplacer seulement ; sinon null. Même partition que occFinalShapeGen.
+  try{
+    if(freshHard||typeof importGeom==='undefined'||typeof bmFrame!=='function')return null;
+    const feats=doc.features.filter(f=>f&&f.visible!==false),n=tlReplayCount();
+    const list=(n==null?feats:feats.slice(0,n)).filter(f=>!(occSkipFeat&&f.id===occSkipFeat));
+    const b0=doc.bodies[0]&&doc.bodies[0].id,L=[];
+    for(const f of list){
+      const b=(f.body&&doc.bodies.some(e=>e.id===f.body))?f.body:b0;
+      if(b===bid||occNewBodies(f).indexOf(bid)>=0||occCutExtraBodies(f).indexOf(bid)>=0)L.push(f);
+      else if(f.type==='combine'&&!f.keep&&(f.tools||[]).indexOf(bid)>=0)return null;
+    }
+    if(L.length<2||L[0].type!=='import'||!L.slice(1).every(f=>f.type==='bmove'&&f.body===bid))return null;
+    const fi=L[0],entry=importGeom.get(fi.id);
+    if(!entry||!entry.brep||!fi._mesh||!fi._mesh.geometry||!fi._mesh.geometry.attributes.position)return null;
+    if(!(fi.src&&fi.src.fmt!=='stl'))return null;
+    let F={o:[0,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1]};
+    L.slice(1).forEach(f=>{F=occRigidFrames(F,bmFrame(f));});
+    return {f:fi,entry,F};
+  }catch(e){return null;}
+}
+function occRigidMatrix(F){
+  const m=new THREE.Matrix4();
+  m.set(F.x[0],F.y[0],F.z[0],F.o[0], F.x[1],F.y[1],F.z[1],F.o[1], F.x[2],F.y[2],F.z[2],F.o[2], 0,0,0,1);
+  return m;
+}
+function occRigidGeo(R){
+  // Maillage d'affichage de l'import (couleurs par pièce et pièces masquées posées), déplacé
+  const f=R.f;
+  try{importColorMat(f,new THREE.MeshBasicMaterial());}catch(e){} // couleurs et pièces masquées à jour
+  const s=f._mesh.geometry,g=new THREE.BufferGeometry();
+  g.setAttribute('position',s.attributes.position.clone());
+  if(s.attributes.normal)g.setAttribute('normal',s.attributes.normal.clone());
+  if(s.getAttribute('color'))g.setAttribute('color',s.getAttribute('color').clone());
+  g.applyMatrix4(occRigidMatrix(R.F));
+  if(!s.attributes.normal)g.computeVertexNormals();
+  g.userData={occGroups:s.userData.occGroups||[],occRigide:true};
+  return g;
+}
+const occRigidPt=(F,p)=>p?bmPt(F,p):p;
+const occRigidDir=(F,d)=>d?[0,1,2].map(i=>F.x[i]*d[0]+F.y[i]*d[1]+F.z[i]*d[2]):d;
+function occRigidKey(F){return [F.o,F.x,F.y,F.z].map(v=>v.map(x=>x.toFixed(9)).join(',')).join(';');}
+const occRigidEdgeMemo=new WeakMap(); // entry -> {k, E}
+function occRigidEdges(shape){
+  // Arêtes classées (occSharpEdges) d'un STEP seulement déplacé : celles de l'import, déplacées
+  const R=occRigidOf.get(shape);if(!R)return null;
+  const E0=R.entry.edges;if(!E0||!E0.length)return null;
+  // pièces masquées ou supprimées de l'import : leurs arêtes non plus (comme importEdgeShown)
+  const O=R.f._mesh.geometry.userData&&R.f._mesh.geometry.userData.impOcc;
+  const H=O?[...new Set([].concat(R.f.hidOcc||[],R.f.delOcc||[]))].filter(i=>i>=0&&i<O.nOcc).sort((a,b)=>a-b):[];
+  const k=occRigidKey(R.F)+'|'+H.join(','),m=occRigidEdgeMemo.get(R.entry);
+  if(m&&m.k===k)return m.E;
+  let hid=null;if(H.length){hid=new Uint8Array(O.nOcc);H.forEach(i=>{hid[i]=1;});}
+  const vu=e=>!hid||!e.fs||e.fs.some(fi=>{const o=O.faceOcc[fi];return o===undefined||!hid[o];});
+  const F=R.F,E=E0.filter(vu).map(e=>{
+    const o=Object.assign({},e);
+    if(e.mid)o.mid=occRigidPt(F,e.mid);
+    if(e.pts)o.pts=e.pts.map(p=>occRigidPt(F,p));
+    if(Array.isArray(e.ta))o.ta=e.ta.map(d=>occRigidDir(F,d));
+    if(Array.isArray(e.rg))o.rg=e.rg.map(d=>occRigidDir(F,d));
+    return o;
+  });
+  occRigidEdgeMemo.set(R.entry,{k,E});
+  return E;
+}
+function occRigidSkEdges(E,F){
+  // arêtes exactes de l'assemblage (asmSkCaptureEdges) de l'import → déplacées
+  const out=E.map(e=>Object.assign({},e,{pts:e.pts.map(p=>occRigidPt(F,p)),mid:e.mid?occRigidPt(F,e.mid):e.mid}));
+  out.alias=E.alias;return out;
+}
+function occRigidSkFaces(L,F){
+  // faces de l'assemblage (asmSkCaptureFaces) de l'import → déplacées ; dim = boîte de la boîte tournée
+  const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
+  const dim=d=>[0,1,2].map(i=>+(Math.abs(F.x[i])*d[0]+Math.abs(F.y[i])*d[1]+Math.abs(F.z[i])*d[2]).toFixed(3));
+  return L.map(x=>{
+    const o=Object.assign({},x);
+    if(x.ref){o.ref=Object.assign({},x.ref);
+      if(x.ref.pos)o.ref.pos=occRigidPt(F,x.ref.pos).map(v=>+v.toFixed(3));
+      if(x.ref.n)o.ref.n=occRigidDir(F,x.ref.n).map(v=>+v.toFixed(4));
+      if(x.ref.dim)o.ref.dim=dim(x.ref.dim);}
+    if(x.plane)o.plane={o:r(occRigidPt(F,x.plane.o)),n:r(occRigidDir(F,x.plane.n))};
+    if(x.axis)o.axis=Object.assign({},x.axis,{o:r(occRigidPt(F,x.axis.o)),d:r(occRigidDir(F,x.axis.d))});
+    return o;
+  });
+}
+const occRigidCom=new WeakMap(); // solide de l'import -> centre de gravité (asmVolCom)
+function occRigidCentre(shape){
+  const R=occRigidOf.get(shape);if(!R||typeof asmVolCom!=='function')return null;
+  let c=occRigidCom.get(R.entry.brep);
+  if(c===undefined){
+    c=null;try{const r=asmVolCom(R.entry.brep);if(r&&r.v>1e-9)c=r.c;}catch(e){}occRigidCom.set(R.entry.brep,c);
+    // gardé sur le poste avec la source du STEP (relu par importSkLoad, 90-30) : 3,5 s sur nha5289602_asm
+    try{if(c&&R.entry.srcKey&&typeof idbSet==='function')Promise.resolve(idbSet('impcom:'+R.entry.srcKey+':'+FORMES_VER,{v:1,c})).catch(()=>{});}catch(e){}
+  }
+  return c?occRigidPt(R.F,c):null;
 }
 
 /* ═══════════════ 20-75-piece-gardee.js — 75 piece gardee ═══════════════ */
@@ -19569,8 +19691,10 @@ function asmSkCaptureEdges(){
   try{
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6),R=[];R.alias={};
     let k=0;
-    for(const sh of asmSkLiveShapes()){
+    for(const sh0 of asmSkLiveShapes()){
       if(R.length>=8000)break;
+      // V1.3.44 : STEP seulement déplacé → arêtes de l'import (gardées), déplacées (20-72)
+      const RG=typeof occRigidOf!=='undefined'?occRigidOf.get(sh0):null,sh=RG?RG.entry.brep:sh0;
       const M=asmSkMemoOf(sh),kk=k;
       let E=null;
       if(M&&M.e&&M.e.k===kk){E=M.e.E;k++;}
@@ -19581,6 +19705,7 @@ function asmSkCaptureEdges(){
         if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}
       }
       if(!E||!E.length)continue;
+      if(RG)E=occRigidSkEdges(E,RG.F);
       E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
       Object.assign(R.alias,E.alias||{});
     }
@@ -19599,9 +19724,11 @@ function asmSkCaptureFaces(){
     const shapes=asmSkLiveShapes();if(!shapes.length)return null;
     const out=[],SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE,T=occt.GeomAbs_SurfaceType;
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
-    for(const shape of shapes){
+    for(const shape0 of shapes){
+    // V1.3.44 : STEP seulement déplacé → faces de l'import (gardées), déplacées (20-72)
+    const RG=typeof occRigidOf!=='undefined'?occRigidOf.get(shape0):null,shape=RG?RG.entry.brep:shape0;
     const M=asmSkMemoOf(shape); // V1.3.41 : STEP resté tel quel, lu une fois
-    if(M&&M.f&&M.f.n0===out.length){out.push(...M.f.L);continue;} // même point de départ : même liste (bornée à 4000)
+    if(M&&M.f&&M.f.n0===out.length){out.push(...(RG?occRigidSkFaces(M.f.L,RG.F):M.f.L));continue;} // même point de départ : même liste (bornée à 4000)
     const n0=out.length;
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
     try{
@@ -19626,6 +19753,7 @@ function asmSkCaptureFaces(){
       }
     }finally{try{ex.delete();}catch(e){}}
     if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
+    if(RG)out.splice(n0,out.length-n0,...occRigidSkFaces(out.slice(n0),RG.F));
     }
     return out;
   }catch(e){return null;}
@@ -51315,6 +51443,7 @@ function bmBodyCentre(bid){
   // Centre de gravité du corps tel qu'affiché (solide exact), sinon centre de sa boîte
   const bd=(typeof bodies!=='undefined'?bodies:[]).find(b=>b.id===bid||(b.bodyId===bid&&b.mesh));
   if(!bd)return null;
+  try{const c=bd.shape&&typeof occRigidCentre==='function'?occRigidCentre(bd.shape):null;if(c)return c;}catch(e){} // V1.3.44 : STEP seulement déplacé (20-72)
   try{if(bd.shape&&typeof asmVolCom==='function'){const r=asmVolCom(bd.shape);if(r&&r.v>1e-9)return r.c;}}catch(e){}
   try{const B=new THREE.Box3().setFromObject(bd.mesh),c=B.getCenter(new THREE.Vector3());if(!B.isEmpty())return [c.x,c.y,c.z];}catch(e){}
   return null;
@@ -92387,17 +92516,19 @@ async function importRestorePending(opts){
   try{if(typeof asm!=='undefined'&&asm)asm.comps.forEach(c=>{if(c&&c.doc&&c.doc!==doc)(c.doc.features||[]).filter(want).forEach(f=>todo.push({f,d:c.doc,c}));});}catch(e){}
   if(!todo.length)return 0;
   if(todo.some(t=>t.f.src.fmt!=='stl')&&!occHas())return 0; // occtFinishBoot relancera
-  let fin;_importRestoring=new Promise(r=>{fin=r;});let n=0;const miss=[],others=new Set();
+  let fin;_importRestoring=new Promise(r=>{fin=r;});let n=0;const miss=[],others=new Set(),lus=new Map(); // src.key -> table déjà lue (V1.3.44)
   try{
     for(const {f,d,c} of todo){
-      const u8=await importSrcGet(f.src.key);
+      const u8=lus.has(f.src.key)?true:await importSrcGet(f.src.key); // déjà lue : octets inutiles
       if(!u8){miss.push(f.name);continue;}
       if(!(d.features||[]).includes(f))continue; // document remplacé entre-temps
       if(c&&!(asm&&asm.comps.includes(c)))continue;
       if(importGeom.has(f.id))continue; // même identifiant dans un autre composant : déjà posé
       try{
-        const e=(f.src.fmt==='stl')?importStlBuild(u8):importStepBuild(u8);
-        if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);} // V1.3.43 : arêtes déjà classées sur ce poste
+        let e=null;
+        if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):importStepBuild(b);}
+        if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
       }catch(err){miss.push(f.name);}
@@ -92640,13 +92771,7 @@ function importStepBuild(u8){
     // V0.22.4 : classées au PREMIER BESOIN (overlay « Arêtes », sélection FAO…) — le solide
     // exact reste dans la table (entry.brep). Planches 1 à 32 : ~30 s épargnées à l'import
     // quand les arêtes sont masquées (réglage par défaut).
-    let edges;
-    Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
-      get(){
-        if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length){edges=E;importEdgesSave(entry);}}catch(e){}}
-        return edges||undefined;
-      },
-      set(v){edges=v;}});
+    importEdgesProp(entry);
     try{const O=importStepOcc(shape);if(O){O.tree=importStepTree(u8,O.oc,O.nOcc);delete O.oc;g.userData.impOcc=O;}}catch(e){} // couleurs par pièce / occurrence, arborescence
 
     // SOLIDE EXACT CONSERVÉ : sans lui, la voie exacte n'avait RIEN à unir ni à
@@ -92656,6 +92781,40 @@ function importStepBuild(u8){
     entry.brep=shape;
     return entry; // {mesh, edges, faoGeo, brep}
   }
+}
+function importEdgesProp(entry){
+  // arêtes classées au premier besoin (voir importStepBuild), puis gardées sur le poste
+  let edges;
+  Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
+    get(){
+      if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length){edges=E;importEdgesSave(entry);}}catch(e){}}
+      return edges||undefined;
+    },
+    set(v){edges=v;}});
+}
+/* ---- V1.3.44 : MÊME STEP DANS PLUSIEURS COMPOSANTS (Fred, 03/12 : « très long à ouvrir après
+   sauvegarde et fermeture ») — à l'ouverture, chaque import relisait son fichier (nha5289602_asm :
+   14 s par lecture, 4 lectures pour 3 composants faits du même STEP). Les octets sont les mêmes
+   (même empreinte src.key) : lu une fois, les suivants en reçoivent une copie (solide copié 0,5 s,
+   maillages dupliqués). Chaque fonction garde SA table (solide et maillage à elle, libérés à part). ---- */
+function importEntryDup(e0){
+  if(!e0||!e0.brep||!e0.mesh||!e0.mesh.geometry)return null;
+  const brep=occShapeCopy(e0.brep);if(!brep)return null;
+  const geo=s=>{
+    const g=new THREE.BufferGeometry();
+    for(const k in s.attributes)if(k!=='color')g.setAttribute(k,s.attributes[k].clone());
+    const U=s.userData||{};
+    if(U.impPos0&&g.attributes.position)g.attributes.position.array.set(U.impPos0); // pièces masquées de l'autre : rendues
+    g.userData=Object.assign({},U);['impPos0','impHidKey','impGrid','impColKey'].forEach(k=>{delete g.userData[k];});
+    return g;
+  };
+  const mesh=new THREE.Mesh(geo(e0.mesh.geometry),new THREE.MeshStandardMaterial({color:0x0a84ff}));
+  mesh.raycast=importRaycast;
+  const entry={mesh};
+  if(e0.faoGeo)entry.faoGeo=geo(e0.faoGeo);
+  importEdgesProp(entry);
+  entry.brep=brep;
+  return entry;
 }
 /* ---- V1.3.43 : arêtes classées d'un import GARDÉES sur le poste (Fred, 03/12 : STEP ouvert dans
    l'assemblage « bloqué longtemps ») — classer vives / tangentes les 56 000 arêtes de nha5289602_asm
@@ -92682,6 +92841,10 @@ async function importEdgesLoad(entry){
 async function importSkLoad(entry){
   // arêtes et faces exactes (références pour les autres pièces d'un assemblage, 46) déjà relevées sur ce poste
   if(!entry||!entry.srcKey||!entry.brep||typeof asmSkMemo==='undefined'||typeof idbGet!=='function')return false;
+  try{ // V1.3.44 : centre de gravité (Déplacer, 20-72) aussi
+    const vc=await idbGet('impcom:'+entry.srcKey+':'+FORMES_VER);
+    if(vc&&vc.v===1&&Array.isArray(vc.c)&&vc.c.length===3&&typeof occRigidCom!=='undefined')occRigidCom.set(entry.brep,vc.c);
+  }catch(e){}
   try{
     const ve=await idbGet('impske:'+entry.srcKey+':'+FORMES_VER),vf=await idbGet('impskf:'+entry.srcKey+':'+FORMES_VER);
     const de=ve&&ve.v===1&&ve.d,df=vf&&vf.v===1&&vf.d,m={};

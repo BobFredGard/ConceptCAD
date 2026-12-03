@@ -748,8 +748,10 @@ function asmSkCaptureEdges(){
   try{
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6),R=[];R.alias={};
     let k=0;
-    for(const sh of asmSkLiveShapes()){
+    for(const sh0 of asmSkLiveShapes()){
       if(R.length>=8000)break;
+      // V1.3.44 : STEP seulement déplacé → arêtes de l'import (gardées), déplacées (20-72)
+      const RG=typeof occRigidOf!=='undefined'?occRigidOf.get(sh0):null,sh=RG?RG.entry.brep:sh0;
       const M=asmSkMemoOf(sh),kk=k;
       let E=null;
       if(M&&M.e&&M.e.k===kk){E=M.e.E;k++;}
@@ -760,6 +762,7 @@ function asmSkCaptureEdges(){
         if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}
       }
       if(!E||!E.length)continue;
+      if(RG)E=occRigidSkEdges(E,RG.F);
       E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
       Object.assign(R.alias,E.alias||{});
     }
@@ -778,9 +781,11 @@ function asmSkCaptureFaces(){
     const shapes=asmSkLiveShapes();if(!shapes.length)return null;
     const out=[],SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE,T=occt.GeomAbs_SurfaceType;
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
-    for(const shape of shapes){
+    for(const shape0 of shapes){
+    // V1.3.44 : STEP seulement déplacé → faces de l'import (gardées), déplacées (20-72)
+    const RG=typeof occRigidOf!=='undefined'?occRigidOf.get(shape0):null,shape=RG?RG.entry.brep:shape0;
     const M=asmSkMemoOf(shape); // V1.3.41 : STEP resté tel quel, lu une fois
-    if(M&&M.f&&M.f.n0===out.length){out.push(...M.f.L);continue;} // même point de départ : même liste (bornée à 4000)
+    if(M&&M.f&&M.f.n0===out.length){out.push(...(RG?occRigidSkFaces(M.f.L,RG.F):M.f.L));continue;} // même point de départ : même liste (bornée à 4000)
     const n0=out.length;
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
     try{
@@ -805,6 +810,7 @@ function asmSkCaptureFaces(){
       }
     }finally{try{ex.delete();}catch(e){}}
     if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
+    if(RG)out.splice(n0,out.length-n0,...occRigidSkFaces(out.slice(n0),RG.F));
     }
     return out;
   }catch(e){return null;}

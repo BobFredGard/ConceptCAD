@@ -418,6 +418,7 @@ function occSurfNormalAt(surf,u,v){
 function occSharpEdges(shape,memo){
   // memo (V0.96.1) : corps natifs affichés — classement gardé arête par arête (occSharpEdgesMemo) ;
   // tout autre appel, ou hors cadre : classement complet, inchangé.
+  {let r=null;try{r=occRigidEdges(shape);}catch(e){r=null;}if(r)return r;} // V1.3.44 : STEP seulement déplacé (20-72)
   if(memo){let r=null;try{r=occSharpEdgesMemo(shape);}catch(e){r=null;}if(r)return r;}
   return occSharpEdgesPlein(shape);
 }

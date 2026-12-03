@@ -232,17 +232,19 @@ async function importRestorePending(opts){
   try{if(typeof asm!=='undefined'&&asm)asm.comps.forEach(c=>{if(c&&c.doc&&c.doc!==doc)(c.doc.features||[]).filter(want).forEach(f=>todo.push({f,d:c.doc,c}));});}catch(e){}
   if(!todo.length)return 0;
   if(todo.some(t=>t.f.src.fmt!=='stl')&&!occHas())return 0; // occtFinishBoot relancera
-  let fin;_importRestoring=new Promise(r=>{fin=r;});let n=0;const miss=[],others=new Set();
+  let fin;_importRestoring=new Promise(r=>{fin=r;});let n=0;const miss=[],others=new Set(),lus=new Map(); // src.key -> table déjà lue (V1.3.44)
   try{
     for(const {f,d,c} of todo){
-      const u8=await importSrcGet(f.src.key);
+      const u8=lus.has(f.src.key)?true:await importSrcGet(f.src.key); // déjà lue : octets inutiles
       if(!u8){miss.push(f.name);continue;}
       if(!(d.features||[]).includes(f))continue; // document remplacé entre-temps
       if(c&&!(asm&&asm.comps.includes(c)))continue;
       if(importGeom.has(f.id))continue; // même identifiant dans un autre composant : déjà posé
       try{
-        const e=(f.src.fmt==='stl')?importStlBuild(u8):importStepBuild(u8);
-        if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);} // V1.3.43 : arêtes déjà classées sur ce poste
+        let e=null;
+        if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):importStepBuild(b);}
+        if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
       }catch(err){miss.push(f.name);}
@@ -485,13 +487,7 @@ function importStepBuild(u8){
     // V0.22.4 : classées au PREMIER BESOIN (overlay « Arêtes », sélection FAO…) — le solide
     // exact reste dans la table (entry.brep). Planches 1 à 32 : ~30 s épargnées à l'import
     // quand les arêtes sont masquées (réglage par défaut).
-    let edges;
-    Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
-      get(){
-        if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length){edges=E;importEdgesSave(entry);}}catch(e){}}
-        return edges||undefined;
-      },
-      set(v){edges=v;}});
+    importEdgesProp(entry);
     try{const O=importStepOcc(shape);if(O){O.tree=importStepTree(u8,O.oc,O.nOcc);delete O.oc;g.userData.impOcc=O;}}catch(e){} // couleurs par pièce / occurrence, arborescence
 
     // SOLIDE EXACT CONSERVÉ : sans lui, la voie exacte n'avait RIEN à unir ni à
@@ -501,6 +497,40 @@ function importStepBuild(u8){
     entry.brep=shape;
     return entry; // {mesh, edges, faoGeo, brep}
   }
+}
+function importEdgesProp(entry){
+  // arêtes classées au premier besoin (voir importStepBuild), puis gardées sur le poste
+  let edges;
+  Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
+    get(){
+      if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length){edges=E;importEdgesSave(entry);}}catch(e){}}
+      return edges||undefined;
+    },
+    set(v){edges=v;}});
+}
+/* ---- V1.3.44 : MÊME STEP DANS PLUSIEURS COMPOSANTS (Fred, 03/12 : « très long à ouvrir après
+   sauvegarde et fermeture ») — à l'ouverture, chaque import relisait son fichier (nha5289602_asm :
+   14 s par lecture, 4 lectures pour 3 composants faits du même STEP). Les octets sont les mêmes
+   (même empreinte src.key) : lu une fois, les suivants en reçoivent une copie (solide copié 0,5 s,
+   maillages dupliqués). Chaque fonction garde SA table (solide et maillage à elle, libérés à part). ---- */
+function importEntryDup(e0){
+  if(!e0||!e0.brep||!e0.mesh||!e0.mesh.geometry)return null;
+  const brep=occShapeCopy(e0.brep);if(!brep)return null;
+  const geo=s=>{
+    const g=new THREE.BufferGeometry();
+    for(const k in s.attributes)if(k!=='color')g.setAttribute(k,s.attributes[k].clone());
+    const U=s.userData||{};
+    if(U.impPos0&&g.attributes.position)g.attributes.position.array.set(U.impPos0); // pièces masquées de l'autre : rendues
+    g.userData=Object.assign({},U);['impPos0','impHidKey','impGrid','impColKey'].forEach(k=>{delete g.userData[k];});
+    return g;
+  };
+  const mesh=new THREE.Mesh(geo(e0.mesh.geometry),new THREE.MeshStandardMaterial({color:0x0a84ff}));
+  mesh.raycast=importRaycast;
+  const entry={mesh};
+  if(e0.faoGeo)entry.faoGeo=geo(e0.faoGeo);
+  importEdgesProp(entry);
+  entry.brep=brep;
+  return entry;
 }
 /* ---- V1.3.43 : arêtes classées d'un import GARDÉES sur le poste (Fred, 03/12 : STEP ouvert dans
    l'assemblage « bloqué longtemps ») — classer vives / tangentes les 56 000 arêtes de nha5289602_asm
@@ -527,6 +557,10 @@ async function importEdgesLoad(entry){
 async function importSkLoad(entry){
   // arêtes et faces exactes (références pour les autres pièces d'un assemblage, 46) déjà relevées sur ce poste
   if(!entry||!entry.srcKey||!entry.brep||typeof asmSkMemo==='undefined'||typeof idbGet!=='function')return false;
+  try{ // V1.3.44 : centre de gravité (Déplacer, 20-72) aussi
+    const vc=await idbGet('impcom:'+entry.srcKey+':'+FORMES_VER);
+    if(vc&&vc.v===1&&Array.isArray(vc.c)&&vc.c.length===3&&typeof occRigidCom!=='undefined')occRigidCom.set(entry.brep,vc.c);
+  }catch(e){}
   try{
     const ve=await idbGet('impske:'+entry.srcKey+':'+FORMES_VER),vf=await idbGet('impskf:'+entry.srcKey+':'+FORMES_VER);
     const de=ve&&ve.v===1&&ve.d,df=vf&&vf.v===1&&vf.d,m={};
