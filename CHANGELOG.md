@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**860 versions**, de `2026-09-28b` à `V1.3.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**861 versions**, de `2026-09-28b` à `V1.3.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9820,3 +9820,11 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`48-assemblage-mesure asmMesCgPlans / asmMesCgVoir / asmMesCgPlanAt / asmMesCgPl`, `90-10 mesPlanAt / ctrlVue / clearMeasure / mesPlanPose`, `90-15 choix3dListe`, `47 asmVersAssembler`) : tant que `Ctrl` est tenu (geste de mesure), les plans créés des pièces dessinées (plan, trois plans d'un repère, masqués compris) apparaissent en orange, placés par leur instance, contour vu à travers les pièces ; `Ctrl+clic` les prend comme un plan de la pièce (face, cylindre, arête). `Ctrl` relâché : seul le plan mesuré reste. Une face devant le plan passe d'abord ; un plan collé sur une face (à 0,05 mm) est pris en premier, aussi dans la pièce. Touche `A` (hors saisie, hors esquisse, hors FAO) : comme le bouton « 🧩 Assembler ».
 
 **Test** : `test_mesure_plan_construction` (+6, 28). MERLIN-39-000 (copie), vue Assembler : `Ctrl+clic` sur le Plan 1 de MERLIN-39-007 puis une face de MERLIN-39-002 → angle 90° ; en Modéliser dans MERLIN-39-002, le plan de 007 apparaît avec `Ctrl` et disparaît au relâcher ; touche `A` dans MERLIN-39-002 → Assembler, 002 sélectionnée.
+
+## V1.3.33 - FAO Perçage : profondeur saisie, à la pointe ou au plein Ø
+
+**Cause** : Fred, 03/12 : « FAO : Perçage, permettre de rentrer une valeur de profondeur / à la pointe de l'outil ». La profondeur ne se choisissait qu'entre le fond du trou (plein Ø ou pointe) et un Z absolu (« Cote manuelle »).
+
+**Correctif** (`89-fao-percage faoDrillDepthVal / faoDrillDepthOf / faoDrillPlan / faoDrillDepthNote`, fiche Réglages) : deux choix de plus dans « Profondeur » : **Profondeur à la pointe** (la pointe du foret descend de la valeur sous le dessus du trou) et **Profondeur au plein Ø** (le plein Ø descend de la valeur, la pointe en plus de sa longueur). Case « mm » (formules acceptées), proposée à la profondeur du trou. Vaut aussi pour les points saisis (depuis le Haut), l'hélice et l'alésage ; suit dans la nouvelle opération créée par un autre Ø et dans la gamme. La fiche affiche les deux profondeurs et prévient si la pointe passe sous le fond dessiné.
+
+**Test** : `test_fao_percage_pointe` (+7, 18). Aperçu : Ø6 borgne à pointe 118°, 12 mm à la pointe → Z18 ; au plein Ø → Z16,197.

@@ -59,6 +59,25 @@ const {loadApp}=require('./appvm.cjs');
     "A(nt.indexOf('pointe à '+Z(8.772)+' ')>=0&&nt.indexOf('⚠')<0,'5b : fiche, bon angle : « '+nt+' »');",
     "o2.depthMode='tip';nt=faoDrillDepthNote(o2,faoToolById(S2,'Ty'));",
     "A(nt.indexOf('pointe à '+Z(10)+' ')>=0&&/plus haut/.test(nt),'5c : pointe au fond : « '+nt+' »');",
+    // V1.3.33 : profondeur saisie depuis le dessus du trou (Fred, 03/12 : « permettre de rentrer une valeur
+    // de profondeur / à la pointe de l'outil ») ; dessus du Ø6 = Z30, foret 118° → pointe 1,803 mm
+    "const LP=faoToolTipLen(tP);",
+    "oP.depthMode='valTip';oP.depthVal=12;",
+    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-18)<1e-6,'6a : profondeur à la pointe 12 mm : pointe à Z18 ('+faoDrillPlan(oP,S)[0].zTip+')');",
+    "oP.depthMode='valFull';",
+    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-(18-LP))<1e-6,'6b : profondeur au plein Ø 12 mm : pointe à Z '+(18-LP).toFixed(3));",
+    "nt=faoDrillDepthNote(oP,tP);",
+    "A(/pointe à 13,803 mm, plein Ø à 12 mm sous le dessus/.test(nt)&&nt.indexOf('⚠')<0,'6c : fiche : « '+nt+' »');",
+    "oP.depthMode='valTip';oP.depthVal=17;nt=faoDrillDepthNote(oP,tP);",
+    "A(/⚠ la pointe descend 0,197 mm sous le fond dessiné/.test(nt),'6d : plus profond que le dessin : alerte « '+nt+' »');",
+    "oP.depthVal=0;",
+    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-apex(6,118,15))<1e-6,'6e : valeur vide : profondeur du trou gardée');",
+    // perçage par points saisis : depuis le Haut de l'opération
+    "const oX=faoOpDefaults('drill');oX.src='xy';oX.pts=[[60,30]];oX.ztop=30;oX.zbot=0;oX.toolId=tP.id;oX.depthMode='valTip';oX.depthVal=8;S.ops.push(oX);",
+    "A(Math.abs(faoDrillPlan(oX,S)[0].zTip-22)<1e-6,'6f : points saisis, 8 mm à la pointe depuis le Haut Z30 : Z22');",
+    // la valeur suit vers la nouvelle opération créée par un autre Ø
+    "oP.depthVal=9;const nO=faoHoleToggle(S,oP,6.75,30);",
+    "A(nO&&nO.depthMode==='valTip'&&nO.depthVal===9,'6g : autre Ø ajouté : la nouvelle opération garde la profondeur saisie');",
     "out;"
   ].join('\n');
   let res;

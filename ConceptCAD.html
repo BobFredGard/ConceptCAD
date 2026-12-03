@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.32';
+const APP_VER='V1.3.33';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -82254,6 +82254,14 @@ function faoDrillReplay0(){
   }catch(e){}
 }
 /* ----- profondeur, ordre, mouvements ----- */
+function faoDrillDepthVal(op,t,zTop){
+  // V1.3.33 (Fred, 03/12 : « permettre de rentrer une valeur de profondeur / à la pointe de l'outil ») :
+  // profondeur saisie depuis le dessus du trou, à la POINTE ('valTip') ou au PLEIN Ø ('valFull' :
+  // la pointe descend en plus de sa longueur). null = autre mode.
+  const m=op&&op.depthMode;if(m!=='valTip'&&m!=='valFull')return null;
+  const v=+op.depthVal;if(!(isFinite(v)&&v>0)||!isFinite(+zTop))return null;
+  return +zTop-v-(m==='valFull'?faoToolTipLen(t):0);
+}
 function faoDrillDepthOf(op,t,h){
   // Z de la POINTE de l'outil au fond, pour un trou.
   const L=faoToolTipLen(t),brk=isFinite(+op.brk)?Math.max(0,+op.brk):1;
@@ -82262,6 +82270,7 @@ function faoDrillDepthOf(op,t,h){
   if(cyc==='helix'){
     // fraisage : fond PLAT au fond du trou (lamage) ; débouchant : + débouchage
     if(mode0==='manual'&&isFinite(+op.zbot))return +op.zbot;
+    {const zv=faoDrillDepthVal(op,t,h.zSurf);if(zv!=null)return zv;}
     return h.through?(h.zbot-brk):h.zbot;
   }
   if(cyc==='spot'){
@@ -82286,6 +82295,7 @@ function faoDrillDepthOf(op,t,h){
   if(cyc==='ream'){
     // Alésoir : tout le Ø jusqu'au fond de l'alésage ; débouchant : chanfrein d'entrée sorti + débouchage
     if(mode0==='manual'&&isFinite(+op.zbot))return +op.zbot;
+    {const zv=faoDrillDepthVal(op,t,h.zSurf);if(zv!=null)return zv;}
     return h.through?(h.zbot-brk-L):h.zbot;
   }
   if(cyc==='tap'){
@@ -82298,6 +82308,7 @@ function faoDrillDepthOf(op,t,h){
   }
   const mode=op.depthMode||'full';
   if(mode==='manual'&&isFinite(+op.zbot))return +op.zbot;
+  const zv=faoDrillDepthVal(op,t,h.zSurf);if(zv!=null)return zv;
   const bottom=h.through?(h.zbot-brk):h.zbot;
   return mode==='tip'?bottom:bottom-L;
 }
@@ -82333,7 +82344,8 @@ function faoDrillPlan(op,job){
     list=(op.holes||[]).map(function(h){return {x:h.x,y:h.y,rfp:h.zSurf,zTip:faoDrillDepthOf(op,t,h),d:h.d};});
   }else{
     const D=(t&&+t.d>0)?+t.d:10;
-    list=faoLimitDrillPts(op,D).map(function(p){return {x:+p[0],y:+p[1],rfp:+op.ztop,zTip:+op.zbot,d:D};});
+    const zv=faoDrillDepthVal(op,t,+op.ztop);
+    list=faoLimitDrillPts(op,D).map(function(p){return {x:+p[0],y:+p[1],rfp:+op.ztop,zTip:zv!=null?zv:+op.zbot,d:D};});
   }
   // V0.23.20 : trou dont la pointe descendrait dans un corps FAO -> retiré
   list=faoWallDrillFilter(list,job,(t&&+t.d>0)?+t.d:10);
@@ -82373,6 +82385,12 @@ function faoDrillDepthNote(op,t){
   let s='Ø'+f(h.d)+' borgne : pointe à Z '+fz(z);
   if(mode==='full')s+=' = plein Ø à Z '+fz(h.zbot)+' − pointe '+f(L)+' mm (foret '+f(a)+'°)';
   else if(mode==='tip')s+=' (le plein Ø s’arrête '+f(L)+' mm plus haut)';
+  else if(mode==='valTip'||mode==='valFull'){
+    s+=' · pointe à '+f(h.zSurf-z)+' mm, plein Ø à '+f(h.zSurf-z-L)+' mm sous le dessus du trou';
+    // fond dessiné : pointe du dessin (trou à pointe), sinon fond plat
+    const zf=+h.tipAng>0?h.zbot-(h.d/2)/Math.tan(h.tipAng*Math.PI/360):h.zbot;
+    if(z<zf-0.001)s+=' · ⚠ la pointe descend '+f(zf-z)+' mm sous le fond dessiné';
+  }
   if(mode==='full'&&+h.tipAng>0&&Math.abs(a-h.tipAng)>0.5){
     const Lm=(h.d/2)/Math.tan(h.tipAng*Math.PI/360);
     s+=' · ⚠ pointe dessinée à '+f(h.tipAng)+'° : la pointe du foret '+(L>Lm?'descend ':'s’arrête ')+f(Math.abs(L-Lm))+' mm '+(L>Lm?'plus bas':'plus haut')+' que le dessin';
@@ -82545,7 +82563,7 @@ function faoHoleToggle(setup,op,d,z){
   const already=(op.holeSel||[]).some(function(s){return Math.abs(s.d-d)<0.02&&Math.abs(s.z-z)<0.05;});
   if(cyc!=='spot'&&other&&!already){
     const no=faoOpDefaults('drill');
-    ['cycle','depthMode','brk','order','peck','dwell'].forEach(function(k){if(op[k]!==undefined)no[k]=op[k];});
+    ['cycle','depthMode','depthVal','brk','order','peck','dwell'].forEach(function(k){if(op[k]!==undefined)no[k]=op[k];});
     faoDrillInherit(op,no);
     no.holeSel=[{d:+(+d).toFixed(3),z:+(+z).toFixed(3)}];
     const idx=(setup.ops||[]).indexOf(op);
@@ -82656,9 +82674,17 @@ function faoDrillSections(setup,op,d){
     rd.appendChild(faoNumFx(op,'chD',(+op.chD)||0,function(v){op.chD=Math.max(0,v);},52,0.1,'Ø du chanfrein laissé par le foret à pointer / à centrer (0 = chanfrein du modèle, sinon Ø du trou + 0,4)'));
   }else{
     rd.appendChild(faoLab('Profondeur'));
-    rd.appendChild(faoSel([['full','Plein Ø au fond du trou'],['tip','Pointe au fond'],['manual','Cote manuelle']],op.depthMode||'full',function(v){op.depthMode=v;},
-      'Plein Ø : la pointe descend en plus de sa longueur (angle du foret) · Pointe au fond : la pointe s’arrête au fond · Cote manuelle : Z de pointe saisi'));
+    rd.appendChild(faoSel([['full','Plein Ø au fond du trou'],['tip','Pointe au fond'],['valTip','Profondeur à la pointe'],['valFull','Profondeur au plein Ø'],['manual','Cote manuelle']],op.depthMode||'full',function(v){
+        op.depthMode=v;
+        if((v==='valTip'||v==='valFull')&&!(+op.depthVal>0)){ // valeur proposée : profondeur du 1er trou (sinon haut − bas)
+          const h=(op.holes||[]).find(function(q){return !q.through;})||(op.holes||[])[0];
+          const pv=h?(h.zSurf-h.zbot):((+op.ztop)-(+op.zbot));
+          op.depthVal=(isFinite(pv)&&pv>0)?+pv.toFixed(2):5;
+        }},
+      'Plein Ø : la pointe descend en plus de sa longueur (angle du foret) · Pointe au fond : la pointe s’arrête au fond · Profondeur à la pointe : la pointe du foret descend de la valeur saisie sous le dessus du trou · Profondeur au plein Ø : le plein Ø descend de la valeur saisie, la pointe en plus · Cote manuelle : Z de pointe saisi'));
     if((op.depthMode||'full')==='manual'){rd.appendChild(faoLab('Z')); rd.appendChild(faoNum(faoDsp(op,op.zbot,2),function(v){op.zbot=faoInp(op,v,2);},52,null,'Z de la pointe (mm)'));}
+    if(op.depthMode==='valTip'||op.depthMode==='valFull'){rd.appendChild(faoLab('mm')); rd.appendChild(faoNumFx(op,'depthVal',(+op.depthVal)||0,function(v){op.depthVal=Math.max(0,v);},52,0.5,
+      op.depthMode==='valTip'?'Profondeur de la POINTE du foret sous le dessus du trou (mm)':'Profondeur du PLEIN Ø sous le dessus du trou (mm) — la pointe descend en plus de sa longueur'));}
     rd.appendChild(faoLab('Débouchage'));
     rd.appendChild(faoNumFx(op,'brk',isFinite(+op.brk)?+op.brk:1,function(v){op.brk=Math.max(0,v);},44,0.5,'Trous débouchants : dépassement sous la pièce (mm)'));
     const dn=faoDrillDepthNote(op,t);
@@ -83123,7 +83149,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
       faoDrillResolve(op);holes.length=0;Array.prototype.push.apply(holes,op.holes||[]);}
   });});
   const plain=sel.filter(function(s){return cbores.indexOf(s)<0&&any(s,'plain');});
-  const base={depthMode:op.depthMode||'full',brk:isFinite(+op.brk)?+op.brk:1,order:op.order||'auto',dwell:0};
+  const base={depthMode:op.depthMode||'full',depthVal:op.depthVal,brk:isFinite(+op.brk)?+op.brk:1,order:op.order||'auto',dwell:0};
   const idx=Math.max(0,setup.ops.indexOf(op));
   setup.ops.splice(idx,1);
   const made=[];let at=idx;
