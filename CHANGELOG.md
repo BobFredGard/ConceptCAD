@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**863 versions**, de `2026-09-28b` à `V1.3.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**864 versions**, de `2026-09-28b` à `V1.3.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9856,3 +9856,11 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 - le départ fait partie de la clé du parcours ; chaque générateur part **du point usinable le plus proche** : contour sur profil et chanfrein (point de la boucle), contour et découpe 3 tailles, poche à îlots (hélice et vidage), ébauche 3D et poche adaptative (centre de la spirale et premier niveau), crêtes constantes, géodésique, finition parallèle (ordre des passes et sens de la 1re, passes hors zone écartées), surfaçage (le coin le plus proche, symétries), poche et contour rectangulaires (demi-tour : sens de coupe gardé), perçage et alésage en hélice (1er trou le plus proche ; ordre saisi tourné, zigzag dans le bon sens, plus court chemin depuis ce point).
 
 **Test** : `test_fao_depart` : pour chaque type d'opération, départ posé à un coin puis au coin opposé → parcours qui commence près du coin choisi ; sens de rotation gardé (poche rectangle), ordre des trous, clé, fiche. Dans l'appli (aperçu, « Rainure 3 tailles ») : fraise affichée, glissée à la souris, parcours régénéré depuis le point le plus proche, bouton Automatique.
+
+## V1.3.36 - FAO Perçage : une seule profondeur, à la pointe, automatique ou imposée
+
+**Cause** : Fred, 03/12, sur V1.3.33 : « ce n'est pas bien clair, il y a trop de possibilités identiques […] nous mesurons toujours / à la pointe la hauteur de l'outil, donc […] en automatique, les pointes coïncident et on veut pouvoir dire, non je veux 20 mm contre 15 sur le modèle CAO. On garde le débouchage mais uniquement quand le trou est traversant. »
+
+**Correctif** (`89-fao-percage faoDrillDepthVal / faoHoleTipZ / faoDrillDepthOf / faoDrillDepthNote`, fiche Réglages) : la liste « Profondeur » (5 choix) disparaît. Une case **Profondeur pointe** : vide = automatique, la pointe du foret sur la pointe dessinée (fond plat : sur le fond), valeur du modèle en grisé ; une valeur tapée est la profondeur de la pointe depuis le dessus du trou (« imposée ↺ » pour revenir). « Débouchage » seulement si un trou de l'opération est traversant (plein Ø sorti de la valeur). Fiche : « pointe à … mm (modèle CAO : … mm) » + écart. Anciens fichiers : « Cote manuelle » gardée (montrée comme imposée) ; « Pointe au fond » / « Plein Ø » deviennent automatiques (un trou à fond plat est désormais percé pointe sur le fond).
+
+**Test** : `test_fao_percage_pointe` (18), `test_fao_percage` (4b). Aperçu : Ø6 pointe 118° (modèle 16,803 mm), 20 tapés → pointe Z10, alerte 3,197 mm ; ↺ → Z13,197.

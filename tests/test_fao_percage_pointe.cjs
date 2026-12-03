@@ -50,34 +50,27 @@ const {loadApp}=require('./appvm.cjs');
     "S2.tools.push({id:'Ty',num:n0+5,name:'Foret carbure 6,75',kind:'drill',d:6.75,cornerR:0,flutes:2,vc:80,fz:0.05,ang:140});",
     "S2.tools=S2.tools.filter(x=>x!==t2);o2.toolId='Tx';delete o2.cut;faoDrillAutoTool(S2,o2,6.75);",
     "A(o2.toolId==='Ty','4b : foret 140° du même Ø en bibliothèque : réutilisé, pas recréé');",
-    // fiche : profondeur expliquée, alerte si l'angle du foret diffère
-    // Z affichés dans le repère de l'opération (origine du posage), comme le reste de la fiche
-    "const Z=v=>'Z '+(+(+faoDsp(o2,v,2)).toFixed(3)).toLocaleString('fr-FR');",
-    "o2.toolId='Tx';let nt=faoDrillDepthNote(o2,faoToolById(S2,'Tx'));",
-    "A(nt.indexOf('pointe à '+Z(7.972)+' ')>=0&&nt.indexOf('plein Ø à '+Z(10)+' ')>=0&&/⚠ pointe dessinée à 140°/.test(nt)&&/0,8 mm plus bas/.test(nt),'5a : fiche, foret 118° sur pointe 140° : « '+nt+' »');",
+    // V1.3.34 : automatique = pointe du foret sur la pointe dessinée, quel que soit l'angle du foret ;
+    // fiche en profondeur depuis le dessus (M8 : 30 − 8,772 = 21,228 mm)
+    "o2.toolId='Tx';A(Math.abs(faoDrillPlan(o2,S2)[0].zTip-apex(6.75,140,10))<1e-6,'5a : foret 118° sur pointe 140° : pointes qui coïncident (Z '+faoDrillPlan(o2,S2)[0].zTip.toFixed(3)+')');",
+    "let nt=faoDrillDepthNote(o2,faoToolById(S2,'Tx'));",
+    "A(nt.indexOf('pointe à 21,228 mm (modèle CAO : 21,228 mm)')>=0&&/⚠ foret à 118°, pointe dessinée à 140° : le plein Ø s’arrête 0,8 mm plus haut/.test(nt),'5b : fiche, angle différent : « '+nt+' »');",
     "o2.toolId='Ty';nt=faoDrillDepthNote(o2,faoToolById(S2,'Ty'));",
-    "A(nt.indexOf('pointe à '+Z(8.772)+' ')>=0&&nt.indexOf('⚠')<0,'5b : fiche, bon angle : « '+nt+' »');",
-    "o2.depthMode='tip';nt=faoDrillDepthNote(o2,faoToolById(S2,'Ty'));",
-    "A(nt.indexOf('pointe à '+Z(10)+' ')>=0&&/plus haut/.test(nt),'5c : pointe au fond : « '+nt+' »');",
-    // V1.3.33 : profondeur saisie depuis le dessus du trou (Fred, 03/12 : « permettre de rentrer une valeur
-    // de profondeur / à la pointe de l'outil ») ; dessus du Ø6 = Z30, foret 118° → pointe 1,803 mm
-    "const LP=faoToolTipLen(tP);",
-    "oP.depthMode='valTip';oP.depthVal=12;",
-    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-18)<1e-6,'6a : profondeur à la pointe 12 mm : pointe à Z18 ('+faoDrillPlan(oP,S)[0].zTip+')');",
-    "oP.depthMode='valFull';",
-    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-(18-LP))<1e-6,'6b : profondeur au plein Ø 12 mm : pointe à Z '+(18-LP).toFixed(3));",
-    "nt=faoDrillDepthNote(oP,tP);",
-    "A(/pointe à 13,803 mm, plein Ø à 12 mm sous le dessus/.test(nt)&&nt.indexOf('⚠')<0,'6c : fiche : « '+nt+' »');",
-    "oP.depthMode='valTip';oP.depthVal=17;nt=faoDrillDepthNote(oP,tP);",
-    "A(/⚠ la pointe descend 0,197 mm sous le fond dessiné/.test(nt),'6d : plus profond que le dessin : alerte « '+nt+' »');",
-    "oP.depthVal=0;",
-    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-apex(6,118,15))<1e-6,'6e : valeur vide : profondeur du trou gardée');",
-    // perçage par points saisis : depuis le Haut de l'opération
-    "const oX=faoOpDefaults('drill');oX.src='xy';oX.pts=[[60,30]];oX.ztop=30;oX.zbot=0;oX.toolId=tP.id;oX.depthMode='valTip';oX.depthVal=8;S.ops.push(oX);",
-    "A(Math.abs(faoDrillPlan(oX,S)[0].zTip-22)<1e-6,'6f : points saisis, 8 mm à la pointe depuis le Haut Z30 : Z22');",
-    // la valeur suit vers la nouvelle opération créée par un autre Ø
+    "A(/pointe à 21,228 mm/.test(nt)&&nt.indexOf('⚠')<0,'5c : fiche, bon angle : « '+nt+' »');",
+    // profondeur imposée, toujours à la pointe (Fred : « je veux 20 mm contre 15 sur le modèle CAO »)
+    "o2.depthVal=25;nt=faoDrillDepthNote(o2,faoToolById(S2,'Ty'));",
+    "A(Math.abs(faoDrillPlan(o2,S2)[0].zTip-5)<1e-6&&nt.indexOf('pointe à 25 mm (modèle CAO : 21,228 mm) · ⚠ 3,772 mm plus profond')>=0,'5d : 25 mm imposés : pointe à Z5, fiche « '+nt+' »');",
+    "oP.depthVal=12;",
+    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-18)<1e-6,'6a : 12 mm imposés à la pointe : Z18');",
+    "delete oP.depthVal;",
+    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-apex(6,118,15))<1e-6,'6b : vide : automatique');",
+    "oP.depthMode='manual';oP.zbot=20;",
+    "A(Math.abs(faoDrillPlan(oP,S)[0].zTip-20)<1e-6,'6c : ancien fichier en « Cote manuelle » : Z gardé');",
+    "oP.depthVal=12;A(Math.abs(faoDrillPlan(oP,S)[0].zTip-18)<1e-6,'6d : valeur tapée prioritaire sur l’ancienne cote');delete oP.depthMode;",
+    "const oX=faoOpDefaults('drill');oX.src='xy';oX.pts=[[60,30]];oX.ztop=30;oX.zbot=0;oX.toolId=tP.id;oX.depthVal=8;S.ops.push(oX);",
+    "A(Math.abs(faoDrillPlan(oX,S)[0].zTip-22)<1e-6,'6e : points saisis, 8 mm depuis le Haut Z30 : Z22');",
     "oP.depthVal=9;const nO=faoHoleToggle(S,oP,6.75,30);",
-    "A(nO&&nO.depthMode==='valTip'&&nO.depthVal===9,'6g : autre Ø ajouté : la nouvelle opération garde la profondeur saisie');",
+    "A(nO&&nO.depthVal===9,'6f : autre Ø ajouté : la nouvelle opération garde la profondeur');",
     "out;"
   ].join('\n');
   let res;
