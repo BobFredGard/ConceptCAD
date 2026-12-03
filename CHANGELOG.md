@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**878 versions**, de `2026-09-28b` à `V1.3.50` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**879 versions**, de `2026-09-28b` à `V1.3.51` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9996,3 +9996,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `20-60 occChanfreinSortie` (appelé en fin d'`occApplyXFillets` et dans l'aperçu `80 xPreviewShape`) : chanfrein à distances égales, dessus plan, autre face parallèle à l'axe de la fraise ; quand de la matière AU-DESSUS du dessus bouche le bout d'une chaîne, la fraise (cône 90°, Ø de la plus petite fraise à chanfreiner de la FAO, sinon Ø6 pointe Ø0,5, retenue dans `f.outilSortie`) recule jusqu'à ne plus toucher ; au-delà, la matière d'avant le chanfrein est rendue et l'empreinte de la fraise arrêtée y est creusée. Résultat invalide, fraise trop petite pour D, deux distances : chanfrein du noyau inchangé. Fenêtre Chanfrein : « Contre une paroi : Sortie de fraise / Jusqu'à la face » (`f.fin='face'`). `20-75` : notes « /jumelle » non reprises de l'image. FORMES_VER 2026-12-04-002. MERLIN-45-001 : 6 bouts arrêtés (5 du chanfrein à 8 arêtes, 1 du chanfrein à 1 arête), plus de zone noire, pièce valide.
 
 **Test** : `test_chanfrein_sortie` (17) : bloc + bossage, chanfrein D1 qui bute sur le flanc → arrêté à x 17 avec la Ø6 (x 18 avec une Ø4), arête vive contre la paroi, bout libre jusqu'au bout, paroi intacte, matière rendue +1,12 mm³, fraise retenue ; « Jusqu'à la face », deux distances, fraise trop petite et arête sans paroi : chanfrein du noyau gardé.
+
+## V1.3.51 - Chanfrein contre une paroi : création et modification allégées
+
+**Cause** : Fred, 04/12 : « C'est bien mais la création est trop lourde », « la modif aussi ». La recherche de l'arrêt de la fraise (V1.3.50) faisait jusqu'à 333 intersections avec la pièce entière : « Chanfrein exact (8 arêtes) » de MERLIN-45-001 4,55 s au lieu de 0,32 s, recalculé à chaque clic de l'aperçu.
+
+**Correctif** : `20-60 occChanfreinSortie` : bouts sans face qui monte au-dessus du dessus écartés par les boîtes des faces ; matière au-dessus du dessus calculée une fois par hauteur ; collision = distance de l'axe de la fraise à cette matière (`BRepExtrema_DistShapeShape`, ~1 ms, fût couvrant le cône : jamais de contact avec la paroi) ; arrêt trouvé par fausse position (1er essai à R + a) ; bonne lecture de l'arête retenue dès qu'une paroi est touchée ; tous les bouts rendus et creusés en une fusion et une découpe EN LISTE (un composé de morceaux qui se chevauchent rendait 7 mm³) ; arrêts gardés pour le même solide (aperçu : clics suivants ~0,35 s). MERLIN-45-001 : chanfrein à 8 arêtes 4,55 → 0,94 s, à 1 arête 0,53 → 0,27 s ; mêmes bouts arrêtés, pièce valide.
+
+**Test** : `test_chanfrein_sortie` (17) inchangé et vert.

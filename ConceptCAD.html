@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.50';
+const APP_VER='V1.3.51';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -433,7 +433,7 @@ const CACHE_VER='2026-11-25-001';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-04-002'; // V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-04-003'; // V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -9969,6 +9969,7 @@ function occChanfreinOutilDoc(){
     if(t&&t.kind==='chamfer'&&+t.d>0&&(!best||+t.d<best.d))best={d:+t.d,dt:+t.dt>=0?+t.dt:0.5};}));}catch(e){}
   return best||{d:6,dt:0.5};
 }
+const OCC_SORTIE_MEMO=new WeakMap(); // solide d'avant → arrêts de fraise déjà trouvés
 function occChanfreinSortie(base,s,js,xfils,warns){
   const xf=(xfils||[]).find(x=>x&&x.chamfer);
   if(!xf||xf.fin==='face'||xChamOpts(xf)||!s||!js||!js.length)return null;
@@ -9994,6 +9995,18 @@ function occChanfreinSortie(base,s,js,xfils,warns){
   const bb=new occt.Bnd_Box_1();occt.BRepBndLib.Add(base,bb,false);
   const lo=bb.CornerMin(),hi=bb.CornerMax(),diag=Math.hypot(hi.X()-lo.X(),hi.Y()-lo.Y(),hi.Z()-lo.Z());del(lo,hi,bb);
   let cur=s,n=0;
+  const obstacles=new Map(); // matière au-dessus d'un dessus, par (axe, hauteur)
+  // V1.3.50 (allègement) : boîtes des faces, pour ne chercher la paroi qu'aux bouts où une face monte au-dessus du dessus
+  const boites=[];
+  {const ex=new occt.TopExp_Explorer_2(base,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
+   try{for(;ex.More();ex.Next()){const b=new occt.Bnd_Box_1();occt.BRepBndLib.Add(ex.Current(),b,false);const l=b.CornerMin(),h=b.CornerMax();
+     boites.push([l.X(),l.Y(),l.Z(),h.X(),h.Y(),h.Z()]);del(l,h,b);}}finally{del(ex);}}
+  const paroiPres=(p,n0,h0,r)=>boites.some(b=>{
+    // une face dont la boîte monte au-dessus du dessus ET touche la boule de rayon r autour du bout
+    let up=-Infinity;for(const x of [b[0],b[3]])for(const y of [b[1],b[4]])for(const z of [b[2],b[5]])up=Math.max(up,x*n0[0]+y*n0[1]+z*n0[2]);
+    if(up<=h0+0.02)return false;
+    const dx=Math.max(b[0]-p[0],0,p[0]-b[3]),dy=Math.max(b[1]-p[1],0,p[1]-b[4]),dz=Math.max(b[2]-p[2],0,p[2]-b[5]);
+    return Math.hypot(dx,dy,dz)<=r;});
   const bouts=[],ou=[];
   for(const g of C){
     const D=Math.max.apply(null,g.map(j=>+j.r||0));if(!(D>0))continue;
@@ -10032,6 +10045,7 @@ function occChanfreinSortie(base,s,js,xfils,warns){
         if(ok1&&ok2)ori.push({n0,sm:air});
       }
     }
+    let lu=false; // une paroi touchée à un bout : c'est la bonne lecture, les autres ne sont pas essayées
     for(const {n0,sm} of ori){
     const nb0=bouts.length;
     const h0=dot(Pm,n0);
@@ -10056,43 +10070,106 @@ function occChanfreinSortie(base,s,js,xfils,warns){
         let sh=null;
         if(zc>z1){const mk=new occt.BRepPrimAPI_MakeCone_3(ax2,r1,R,zc-z1);sh=mk.Shape();bin.push(mk);
           const pc=P(A(ax,n0,zc)),ax3=new occt.gp_Ax2_3(pc,da);bin.push(pc,ax3);
-          const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax3,R,H);bin.push(cy);const f=occFuse(sh,cy.Shape());sh=f;}
+          const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax3,R,H);bin.push(cy);
+          // test de collision : composé cône + fût, sans fusion (une fusion par essai coûtait ~2 ms)
+          const c2=occCompoundOf([sh,cy.Shape()]);sh=c2;} // composé cône + fût, sans fusion : les booléens en liste s'en chargent
         else{const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax2,R,H);bin.push(cy);sh=cy.Shape();}
         return sh;
       }finally{del(...bin);}
     };
-    const touche=u=>{const f=fraise(u,true);let c=null;try{c=occCommon(base,f);return vol(c)>1e-5;}catch(e){return true;}finally{del(f,c);}};
+    const dMax=Math.min(Ltot,3*R+a+D+5); // la fraise se dégage en moins de ~3 R
     for(const bout of [0,1]){
-      const uEnd=bout?Ltot:0,sg=bout?-1:1;
-      if(!touche(uEnd))continue;
-      let libre=null;const pas=Math.max(0.05,Math.min(0.4,Ltot/40)),dMax=Math.min(Ltot,3*R+a+D+5); // la fraise se dégage en moins de ~3 R
-      for(let d=pas;d<=dMax+1e-9;d+=pas){if(!touche(uEnd+sg*d)){libre=d;break;}}
-      if(libre==null)continue; // bouchée sur toute sa longueur : laissée au noyau
-      let x0=libre-pas,x1=libre;for(let k=0;k<10;k++){const xm=(x0+x1)/2;if(touche(uEnd+sg*xm))x0=xm;else x1=xm;}
+      const uEnd=bout?Ltot:0,sg=bout?-1:1,pe=at(uEnd).p;
+      if(!paroiPres(pe,n0,h0,R+a+D+0.5))continue; // rien ne monte au-dessus du dessus près du bout
+      // déjà calculé sur ce même solide (aperçu : chaque clic recalcule tout le chanfrein) → repris tel quel
+      const cle=[pe,L[bout?0:L.length-1]].map(p=>p.map(v=>v.toFixed(4)).join(',')).join('|')+'|'+[n0.map(v=>v.toFixed(4)),Ltot.toFixed(4),D,R,rt].join('|');
+      let memo=OCC_SORTIE_MEMO.get(base);if(!memo){memo=new Map();OCC_SORTIE_MEMO.set(base,memo);}
+      if(memo.has(cle)){const v=memo.get(cle);if(v.lu)lu=true;if(v.u!=null)bouts.push({u:v.u,uEnd,sg,D,at,fraise,n0,h0});continue;}
+      const note=(u,l)=>{memo.set(cle,{u,lu:l});};
+      // obstacle : la matière AU-DESSUS du dessus autour du bout (petit morceau : tests de collision rapides)
+      // obstacle : la matière AU-DESSUS du dessus — calculée une fois par hauteur (et non par bout), toute la pièce
+      const kO=n0.map(v=>v.toFixed(5)).join(',')+'@'+h0.toFixed(4);
+      if(!obstacles.has(kO)){
+        let o=null;const x=nz(cr(n0,Math.abs(n0[0])<0.9?[1,0,0]:[0,1,0])),y=nz(cr(n0,x)),c=A(A(A(pe,x,-diag-1),y,-diag-1),n0,0.02);
+        const po=P(c),dn=Dr(n0),dx=Dr(x),ax=new occt.gp_Ax2_2(po,dn,dx),bx=new occt.BRepPrimAPI_MakeBox_4(ax,2*diag+2,2*diag+2,H+diag);
+        try{o=occCommon(base,bx.Shape());if(!(vol(o)>1e-5)){del(o);o=null;}}catch(e){o=null;}finally{del(po,dn,dx,ax,bx);}
+        obstacles.set(kO,o);
+      }
+      const obs=obstacles.get(kO);
+      if(!obs){note(null,false);continue;}
+      try{
+        // JEU entre le fût de la fraise et la paroi : distance de l'axe (au-dessus du dessus) à la matière d'au-dessus,
+        // moins R. Le fût couvre le cône : test prudent (ne touche jamais la paroi), ~1 ms au lieu d'un booléen (~8 ms).
+        const jeu=u=>{const {p,m}=at(u),ax=A(p,m,a),bin=[];
+          try{const p1=P(A(ax,n0,0.02)),p2=P(A(ax,n0,H));bin.push(p1,p2);const me=new occt.BRepBuilderAPI_MakeEdge_3(p1,p2);bin.push(me);
+            const pr=new occt.Message_ProgressRange_1();bin.push(pr);
+            const x=new occt.BRepExtrema_DistShapeShape_2(obs,me.Edge(),occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad,pr);bin.push(x);
+            return x.IsDone()?x.Value()-R:-R;}catch(e){return -R;}finally{del(...bin);}};
+        const f0=jeu(uEnd);
+        if(f0>=-1e-4){note(null,false);continue;}
+        lu=true;
+        // 1er essai où une paroi droite libère la fraise (R + a), puis pas qui double ; puis fausse position (Illinois) :
+        // jeu linéaire contre une paroi plane → 1 ou 2 essais
+        let x0=0,x1=null,g0=f0,g1=0;
+        for(let d=R+a;;d*=2){const dd=Math.min(d,dMax),g=jeu(uEnd+sg*dd);if(g>=0){x1=dd;g1=g;break;}x0=dd;g0=g;if(dd>=dMax)break;}
+        if(x1==null){note(null,true);continue;} // bouchée jusqu'au bout de la recherche : laissée au noyau
+        let cote=0;
+        for(let k=0;k<12&&x1-x0>0.01&&g1>0.005;k++){
+          let xm=(g1-g0)!==0?x1-g1*(x1-x0)/(g1-g0):(x0+x1)/2;if(!(xm>x0&&xm<x1))xm=(x0+x1)/2;
+          const g=jeu(uEnd+sg*xm);
+          if(g>=0){x1=xm;g1=g;if(cote===1)g0/=2;cote=1;}else{x0=xm;g0=g;if(cote===-1)g1/=2;cote=-1;}
+        }
+        note(uEnd+sg*x1,true);
       bouts.push({u:uEnd+sg*x1,uEnd,sg,D,at,fraise,n0,h0});
+      }finally{}
     }
-    if(bouts.length>nb0)break;
+    if(bouts.length>nb0||lu)break;
     }
   }
+  obstacles.forEach(o=>del(o));
   if(!bouts.length)return null;
-  try{
-    for(const b of bouts){
-      const st=b.at(b.u),pe=b.at(b.uEnd).p,tt=b.sg>0?st.t.map(v=>-v):st.t; // tt : vers le bout bouché
-      const Lk=Math.hypot(...V(pe,st.p))+R+b.D+1;
-      const y=nz(cr(b.n0,tt));
-      const o=A(A(A(st.p,y,-Lk),b.n0,-b.D-0.3),tt,0);
-      const po=P(o),dn=Dr(b.n0),dx=Dr(tt),ax=new occt.gp_Ax2_2(po,dn,dx);
-      const bx=new occt.BRepPrimAPI_MakeBox_4(ax,Lk,2*Lk,2*b.D+0.6);
-      let K=null,rend=null,f1=null,f2=null,T=null;
+  // par bout : la matière d'avant le chanfrein au-delà de l'arrêt (R), et la fraise arrêtée (T)
+  const morceaux=bouts.map(b=>{
+    const st=b.at(b.u),pe=b.at(b.uEnd).p,tt=b.sg>0?st.t.map(v=>-v):st.t; // tt : vers le bout bouché
+    const Lk=Math.hypot(...V(pe,st.p))+R+b.D+1;
+    const y=nz(cr(b.n0,tt));
+    const o=A(A(st.p,y,-Lk),b.n0,-b.D-0.3);
+    const po=P(o),dn=Dr(b.n0),dx=Dr(tt),ax=new occt.gp_Ax2_2(po,dn,dx);
+    const bx=new occt.BRepPrimAPI_MakeBox_4(ax,Lk,2*Lk,2*b.D+0.6);
+    let rend=null,T=null;
+    try{rend=occCommon(base,bx.Shape());T=b.fraise(b.u,false);}catch(e){del(rend,T);rend=T=null;}
+    finally{del(po,dn,dx,ax,bx);}
+    return{pe,rend,T};
+  }).filter(m=>m.rend&&m.T);
+  // tous les bouts EN UNE FOIS : une fusion et une découpe EN LISTE (les morceaux peuvent se chevaucher : un composé
+  // qui se chevauche rendait 7 mm³ au lieu de la pièce), un contrôle ; sinon l'un après l'autre
+  const enfants=sh=>{const o=[];if(sh.ShapeType()!==occt.TopAbs_ShapeEnum.TopAbs_COMPOUND)return[sh];const it=new occt.TopoDS_Iterator_2(sh,true,true);try{for(;it.More();it.Next())o.push(it.Value());}finally{del(it);}return o;};
+  const bopListe=(mk,a,outils)=>{const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=mk();
+    try{occAjoute(la,a);outils.forEach(k=>occAjoute(lt,k));c.SetArguments(la);c.SetTools(lt);c.Build();
+      const r=c.IsDone()?c.Shape():null;if(!r||r.IsNull())throw new Error('booléen impossible');return r;}
+    finally{del(c,la,lt);}};
+  if(morceaux.length){
+    let f1=null,f2=null;const kT=[];
+    try{
+      morceaux.forEach(m=>kT.push(...enfants(m.T)));
+      f1=bopListe(()=>new occt.BRepAlgoAPI_Fuse_1(),cur,morceaux.map(m=>m.rend));
+      f2=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),f1,kT);
+      if(occSolideValide(f2)&&vol(f2)>=vol(s)-1e-6){cur=f2;f2=null;n=morceaux.length;morceaux.forEach(m=>ou.push(m.pe));}
+    }catch(e){}
+    finally{del(f1,f2);kT.forEach(k=>{if(!morceaux.some(m=>m.T===k))del(k);});}
+  }
+  if(!n){
+    for(const m of morceaux){
+      let f1=null,f2=null;
       try{
-        K=bx.Shape();rend=occCommon(base,K);
-        f1=occFuse(cur,rend);T=b.fraise(b.u,false);f2=occCut(f1,T);
+        f1=occFuse(cur,m.rend);f2=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),f1,enfants(m.T));
         if(!occSolideValide(f2))throw new Error('invalide');
-        if(cur!==s)del(cur);cur=f2;f2=null;n++;ou.push(pe);
+        if(cur!==s)del(cur);cur=f2;f2=null;n++;ou.push(m.pe);
       }catch(e){del(f2);}
-      finally{del(rend,f1,T,po,dn,dx,ax,bx);}
+      finally{del(f1);}
     }
-  }catch(e){}
+  }
+  morceaux.forEach(m=>del(m.rend,m.T));
   if(!n||cur===s)return null;
   try{cur=occSansMiettes(cur);}catch(e){}
   if(!occSolideValide(cur)){del(cur);return null;}
