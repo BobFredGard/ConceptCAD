@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**885 versions**, de `2026-09-28b` à `V1.4.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**886 versions**, de `2026-09-28b` à `V1.5.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10055,3 +10055,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `47 asmCacheExactSave` / `asmExactBOK` : les solides d'un composant rejoué pour le PLAN sont rangés en BRep binaire (BinTools, nombres exacts) dans l'entrée de son image (`exactB`, même clé), donc aussi dans le fichier ; `asmCacheFill` les reprend (`c._exactB`), `48 asmExactOfQuiet` les relit (`asmExactFromB`) au lieu de rejouer ; octets douteux → rejeu ordinaire. `98-mep-10 mepHlrPrecalcul` : vue « Assemblage » dont une pièce est encore à rejouer (`asmPlanExactManque`) → sablier affiché d'abord, relevé 250 ms après. `90-50 ouvBarreMontrer/ouvBarreFinir` autour de `bundleRestore` : bande fine en haut de la fenêtre, trait qui défile de gauche à droite (animation CSS sur transform : elle bouge même quand le calcul occupe la page), visible après 1 s, retirée quand la page est calme (3 × 200 ms sans retard).
 
 **Test** : `test_composants_plan` 10f à 10i (forme rangée, relue sans rejeu avec le même volume, rejeu si l'image change, contenu vérifié) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000, cache du navigateur vidé, fichier réenregistré : préparation avant le sablier 20,5 s → 0,9 s, PLAN complet 4,9 s, dessin identique (277 traits) ; fichier + 1,3 Mo ; sablier visible 0,2 s après le clic quand une pièce reste à rejouer ; barre présente pendant 30 s de rejeu à l'ouverture puis retirée ; `npm run ci` vert (233/233).
+
+## V1.5.0 - Livraison : grands assemblages rapides à ouvrir et à mettre en plan, README à jour
+
+**Cause** : Fred, 03/12 : « Livre V1.5.0 ». Regroupe V1.4.1 à V1.4.5 (chanfrein contre une paroi sans trou, arêtes utilisées bien visibles, images des pièces retrouvées à l'ouverture, vue d'assemblage pièce par pièce, vues gardées dans le fichier, formes exactes avec les images, barre d'ouverture).
+
+**Correctif** : README vitrine : encart V1.5.0 ; numéro de version.
+
+**Test** : `npm run ci:full` de la livraison.

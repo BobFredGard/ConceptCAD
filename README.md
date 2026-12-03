@@ -12,7 +12,9 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.4.5** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.5.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+
+> **V1.5.0 : les grands assemblages s’ouvrent et se mettent en plan vite.** Les images des pièces sont retrouvées à chaque ouverture, avec leurs formes exactes : plus de pièces rejouées. La vue d’un assemblage se calcule pièce par pièce sur tous les cœurs, et les vues du plan sont gardées dans le fichier : le PLAN s’affiche aussitôt si rien n’a changé. Une barre défile pendant l’ouverture d’un gros fichier. Sur un assemblage de 161 pièces : ouverture 49 s → 1,3 s, PLAN 82 s → instantané après enregistrement. Et aussi : chanfrein contre une paroi sans trou, arêtes d’un congé ou d’un chanfrein bien visibles en modification ([Assemblage](docs/manuel/assemblage.md), [Plan](docs/manuel/plan.md)).
 
 > **V1.4.0 : des chanfreins comme usinés, des mesures justes partout.** Un chanfrein qui bute sur une paroi s’arrête là où la fraise à chanfreiner se dégage, avec l’empreinte de la fraise au bout ; les chanfreins restent en vraies surfaces (plans, cônes), donc les mesures perpendiculaires aux faces marchent aussi en assemblage et sur un STEP. Et aussi : projeter une face entière dans une esquisse, gros STEP rapides en assemblage, perçage montré en rouge avec son outil, filetage à la fraise des trous taraudés, point de départ choisi en faisant glisser la fraise ([Fonctions 3D](docs/manuel/fonctions-3d.md), [FAO](docs/manuel/fao.md)).
 
