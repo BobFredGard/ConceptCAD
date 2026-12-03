@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**882 versions**, de `2026-09-28b` à `V1.4.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**883 versions**, de `2026-09-28b` à `V1.4.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10031,3 +10031,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `80 paintExact` : arêtes retenues en magenta (`X_ARETE_RETENUE`), 3,2 px, plus un trait de 2 px vu à travers la matière ; `xRubansSuivre` (appelé par `10 animate`) les redessine quand la vue a bougé, 12 fois par seconde au plus ; `90-10 edgeHoverDraw` accepte largeur, transparence et opacité.
 
 **Test** : vérifié dans l'aperçu sur MERLIN-45-001 (Chanfrein exact 2 arêtes en édition, vue rapprochée puis éloignée : rubans redessinés) ; `npm run ci` vert.
+
+## V1.4.3 - Assemblage : images des pièces retrouvées à l'ouverture, faces mesurées moins souvent
+
+**Cause** : Fred, 03/12 : « l'ouverture du fichier est devenue très longue, pourtant on a les images par fichiers ! », et le passage au PLAN de SIRAP-14-000 « hyper long ». Mesuré sur une copie, cache du navigateur vidé : 49 s d'écran figé à l'ouverture, 82 s pour le PLAN (45 s figées avant le calcul de la vue, puis 36 s de calcul). Le composant lié SIRAP-14-002 (117 fonctions) était rejoué à chaque ouverture : la clé de son image (`asmCacheKey`, texte `JSON.stringify` du document) dépendait de l'ORDRE des propriétés. Le rejeu recrée les copies de répétition (perçages, Esquisse 103 « rép 1 ») avec les mêmes valeurs dans un autre ordre : autre clé, image rangée sous une clé que l'ouverture suivante ne cherchait pas. S'y ajoutait `_calc` (suppression de face en calcul au worker) enregistré dans le fichier. Dans ce rejeu, 37 s partaient dans `occFaceBox` (41 704 boîtes exactes `AddOptimal` sur des faces sans triangles, ~1 ms chacune) : `occPlaneSeams` 14,7 s, `occFindFaceAny0` / `occFindFace0` 18,8 s.
+
+**Correctif** : `47 asmCacheKey` : texte aux propriétés triées (`asmCacheCanon`), suffixe `|o` ; `90-50 docHashSrc` : `_calc` et `_rate` retirés comme dans la clé des points de contrôle. Les images déjà rangées ne correspondent plus : chaque assemblage est rejoué une fois, puis gardé au prochain enregistrement. `20-30 occFaceBoxLarge` : boîte rapide (`BRepBndLib.Add`, pôles des surfaces + marge) qui contient la boîte exacte, pour écarter d'avance : `occPlaneSeams` (faces hors de la zone découpée), `occFindFaceAny0` (face courbe : distance du centre à la boîte rapide, minorant de la note) ; `occFindFace0` et la recherche par ancre : normale et type de surface d'abord, boîte exacte ensuite. Mêmes faces retenues qu'avant (FORMES_VER inchangé). SIRAP-14-000 : rejeu de toutes les pièces 49 → 28 s (SIRAP-14-003 compris), réouverture du fichier réenregistré 49 → 1,3 s, PLAN : préparation figée 45 → 20 s (calcul de la vue inchangé, 36 s sur un cœur, écran libre).
+
+**Test** : `test_composants_cache` 9d (mêmes valeurs dans un autre ordre → même clé), 9e (`_calc` → même clé) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000 (D:\Copies-PLM\SIRAP-14-000-mesure) ; `npm run ci` vert.

@@ -52,6 +52,30 @@ function occFaceBox(f){
     b.delete();return out;
   }catch(e){return null;}
 }
+function occFaceBoxLarge(f){
+  // V1.4.3 : boîte RAPIDE qui contient la boîte exacte d'occFaceBox ([min, max]) ; null si illisible.
+  // Pour écarter d'avance les faces hors jeu, jamais pour mesurer : la boîte exacte (AddOptimal)
+  // d'une face sans triangles coûte ~1 ms, et les recherches la demandaient pour CHAQUE face du
+  // solide (SIRAP-14-002 rejoué : 41 704 boîtes, 37 s). Add sans triangles prend les pôles des
+  // surfaces (enveloppe) plus la tolérance ; avec triangles, comme occFaceBox. Marge de sûreté
+  // en plus : jamais plus petite que la boîte exacte.
+  try{
+    const b=new occt.Bnd_Box_1();
+    try{
+      occt.BRepBndLib.Add(f,b,true);
+      if(b.IsVoid())return null;
+      const a=occXyz(b.CornerMin()),z=occXyz(b.CornerMax());
+      const m=0.05+1e-4*Math.max(z[0]-a[0],z[1]-a[1],z[2]-a[2]);
+      return [[a[0]-m,a[1]-m,a[2]-m],[z[0]+m,z[1]+m,z[2]+m]];
+    }finally{b.delete();}
+  }catch(e){return null;}
+}
+function occBoxDist(L,p){
+  // distance du point p à la boîte L ([min, max]) : 0 dedans
+  let s=0;
+  for(let k=0;k<3;k++){const d=p[k]<L[0][k]?L[0][k]-p[k]:p[k]>L[1][k]?p[k]-L[1][k]:0;s+=d*d;}
+  return Math.sqrt(s);
+}
 function occFaceRef(f){
   const n=occFaceOutNormal(f),b=occFaceBox(f);
   if(!n||!b)return null;
@@ -120,12 +144,14 @@ function occFindFace0(shape,ref){
   const cands=[];
   while(ex.More()){
     const f=occFaceCur(ex);
-    const b=occFaceBox(f),n=occFaceOutNormal(f);
+    // V1.4.3 : normale d'abord, boîte exacte seulement pour les faces bien orientées (même tri qu'avant)
+    const n=occFaceOutNormal(f);
+    const dot=n?n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2]:-2;
+    const b=n&&dot>=0.9?occFaceBox(f):null;
     if(b&&n){
-      const dot=n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2];
-      if(dot>=0.9)cands.push({f,b,n});
-      else{try{f.delete();}catch(e){}}
-    }else occFree(f);
+      cands.push({f,b,n});
+    }else if(n&&dot<0.9){try{f.delete();}catch(e){}}
+    else occFree(f);
     ex.Next();
   }
   try{ex.delete();}catch(e){}
@@ -1102,8 +1128,10 @@ function occFindFaceAny0(shape,ref){
       const f=occFaceCur(ex);
       let keep=false;
       try{
-        const n=occFaceOutNormal(f),b=occFaceBox(f);
-        if(n&&b&&(!ref.st||occSurfKind(f)===ref.st)&&n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2]>=0.9){
+        // V1.4.3 : boîte exacte seulement après les tris bon marché (normale, type de surface)
+        const n=occFaceOutNormal(f);
+        const b=n&&n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2]>=0.9&&(!ref.st||occSurfKind(f)===ref.st)?occFaceBox(f):null;
+        if(n&&b){
           const s=faceAnchorScore({f,b,n},Object.assign({},ref,{dim:b.dim}));
           if(s!=null&&s<bs){if(best)try{best.delete();}catch(e){}best=f;bs=s;keep=true;}
         }
@@ -1123,7 +1151,11 @@ function occFindFaceAny0(shape,ref){
     const f=occFaceCur(ex);
     let keep=false;
     if(!ref.st||occSurfKind(f)===ref.st){
-      const b=occFaceBox(f);
+      // V1.4.3 : la note sc vaut au moins la distance du centre exact, qui est dans la boîte rapide :
+      // face écartée sans boîte exacte si elle ne peut battre ni la meilleure ni le seuil de 2,5 mm
+      const L=Array.isArray(ref.pos)?occFaceBoxLarge(f):null;
+      const lb=L?occBoxDist(L,ref.pos):0;
+      const b=lb>2.5||lb>=bs?null:occFaceBox(f);
       if(b){
         const d=Math.hypot(b.pos[0]-ref.pos[0],b.pos[1]-ref.pos[1],b.pos[2]-ref.pos[2]);
         const dd=Math.abs(b.dim[0]-ref.dim[0])+Math.abs(b.dim[1]-ref.dim[1])+Math.abs(b.dim[2]-ref.dim[2]);

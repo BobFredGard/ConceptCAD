@@ -42,6 +42,17 @@ function asmCacheImpReady(d){
   // Image capturée seulement quand chaque import visible a sa forme exacte chargée (sinon corps absent)
   return asmCacheImports(d).every(f=>f.visible===false||(()=>{const e=importGeom.get(f.id);return !!(e&&e.brep);})());
 }
+function asmCacheCanon(v){
+  // V1.4.3 : JSON aux propriétés TRIÉES. Le rejeu recrée les copies d'une répétition (perçages,
+  // esquisses « rép ») avec les mêmes valeurs dans un autre ordre : la clé changeait à chaque
+  // ouverture, l'image enregistrée n'était jamais retrouvée (SIRAP-14-002 rejoué : 49 s figées).
+  if(Array.isArray(v))return '['+v.map(x=>x===undefined||typeof x==='function'?'null':asmCacheCanon(x)).join(',')+']';
+  if(v&&typeof v==='object'){
+    if(typeof v.toJSON==='function')return asmCacheCanon(v.toJSON());
+    return '{'+Object.keys(v).filter(k=>v[k]!==undefined&&typeof v[k]!=='function').sort().map(k=>JSON.stringify(k)+':'+asmCacheCanon(v[k])).join(',')+'}';
+  }
+  const s=JSON.stringify(v);return s===undefined?'null':s;
+}
 function asmCacheKey(d){
   // Clé du composant (document d) ; null : pas de cache
   if(!asmCacheable(d))return null;
@@ -51,7 +62,8 @@ function asmCacheKey(d){
     const im=asmCacheImports(d).map(({_mesh,_m,...r})=>r);
     // '|i2' (V0.99.45) : images d'un composant à import reprises une fois — avant, un STEP resté
     // tel quel n'y laissait ni arêtes ni faces exactes (pedges / pfaces) pour les autres pièces
-    s=docHashSrc(d,true)+'|'+JSON.stringify({b:d.bodies||[],v:d.bodyVis||{},t:d.tint||0,r:d.rendu||null})+(im.length?'|'+JSON.stringify(im)+'|i2':'')+'|'+CACHE_VER+'|'+ASM_CACHE_V;}
+    // '|o' (V1.4.3) : texte indépendant de l'ordre des propriétés (asmCacheCanon)
+    s=asmCacheCanon(JSON.parse(docHashSrc(d,true)))+'|'+asmCacheCanon({b:d.bodies||[],v:d.bodyVis||{},t:d.tint||0,r:d.rendu||null})+(im.length?'|'+asmCacheCanon(im)+'|i2':'')+'|'+CACHE_VER+'|'+ASM_CACHE_V+'|o';}
   catch(e){return null;}
   let a=2166136261,b=5381;
   for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a^=c;a=Math.imul(a,16777619);b=(Math.imul(b,33)^c)|0;}

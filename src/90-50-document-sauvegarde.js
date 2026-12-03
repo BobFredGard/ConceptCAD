@@ -50,7 +50,9 @@ function docHashSrc(d,sansNomsHotes){
   const stripSketch=sk=>{const c=Object.assign({},sk);delete c._refs;delete c._health;delete c._audit;
     if(sansNomsHotes&&c.host&&typeof c.host==='object'&&'name' in c.host){c.host=Object.assign({},c.host);delete c.host.name;}
     return c;};
-  const stripFeat=({_mesh,_m,_perdues,...r})=>r;
+  // V1.4.3 : _calc (suppression de face en cours au worker) et _rate : états passagers, comme dans
+  // la clé des points de contrôle (20-70) — un _calc enregistré dans SIRAP-14-000 changeait la clé
+  const stripFeat=({_mesh,_m,_perdues,_calc,_rate,...r})=>r;
   const stripCg=c=>{const o=cgClean(c);delete o.st;delete o.msg;delete o.ai;return o;};
   return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{})},nomsSansCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
 }
