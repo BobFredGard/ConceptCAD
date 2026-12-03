@@ -5,7 +5,8 @@ function wirePick(){
   // Ctrl / Cmd enfoncé = MESURE, quoi qu'il soit ouvert (fonction, FAO, assemblage) : le curseur
   // l'annonce dès l'appui, le clic mesure sans rien activer ni sélectionner.
   try{const st=document.createElement('style');st.textContent='canvas.mfCtrlMesure{cursor:crosshair!important}';document.head.appendChild(st);}catch(e){}
-  const ctrlVue=on=>{try{el.classList.toggle('mfCtrlMesure',!!on&&!skEdit);}catch(e){}};
+  const ctrlVue=on=>{try{el.classList.toggle('mfCtrlMesure',!!on&&!skEdit);}catch(e){}
+    try{asmMesCgVoir(!!on&&!skEdit&&!(typeof viewFaoActive==='function'&&viewFaoActive()));}catch(e){}}; // V1.3.32 : plans créés des composants (48)
   window.addEventListener('keydown',e=>{if(e.key==='Control'||e.key==='Meta')ctrlVue(true);},true);
   window.addEventListener('keyup',e=>{if(e.key==='Control'||e.key==='Meta'){ctrlVue(false);if(hoverKey)clearHover();}},true);
   window.addEventListener('blur',()=>ctrlVue(false));
@@ -452,7 +453,9 @@ function edgeSelect(e,eh,second){
 const MES_PLAN_N={XY:[0,0,1],XZ:[0,1,0],YZ:[1,0,0]};
 function mesPlanAt(e){
   if(mfPickForce&&mfPickForce.cgPlan)return mfPickForce.cgPlan; // choisi dans la liste du clic long (90-15)
-  if(asmMode==='asm'||mfPickForce)return null;
+  if(mfPickForce)return null;
+  const asmPl=()=>{try{return typeof asmMesCgPlanAt==='function'?asmMesCgPlanAt(e):null;}catch(err){return null;}}; // plans créés des composants (V1.3.32, 48)
+  if(asmMode==='asm')return asmPl();
   try{
     if(axHelper&&axHelper.userData&&axHelper.userData.planes){
       const r=renderer.domElement.getBoundingClientRect();
@@ -463,7 +466,8 @@ function mesPlanAt(e){
       if(hits.length)return mesPlanDe(hits[0].object.userData.plane,hits[0].point);
     }
   }catch(err){}
-  try{return mesCgPlanAt(e);}catch(err){return null;}
+  let pl=null;try{pl=mesCgPlanAt(e);}catch(err){}
+  return pl||asmPl(); // Modéliser : ceux de la pièce, puis ceux des pièces autour
 }
 // V1.3.31 (Fred, 03/12 : « je ne peux pas mesurer entre un plan créé et une face ou un cylindre ») :
 // un plan de construction (doc.cgeo : un plan, ou un des 3 plans d'un repère) se mesure comme un
@@ -483,7 +487,7 @@ function mesCgPlanAt(e){
   const pl=mesCgPlanDe(c.id,c.sub,null);if(!pl)return null;
   try{pl.point=rayc.ray.at(c.dist,new THREE.Vector3());}catch(err){} // point visé sur le plan
   if(mesPlan&&mesPlan.cg===pl.cg&&mesPlan.sub===pl.sub)return null; // déjà pris : le clic va à la face vue à travers
-  if(c.plane){const h=mesPick(e);if(h&&h.distance<c.dist-1e-6)return null;} // grand plan : la face devant lui passe d'abord
+  if(c.plane){const h=mesPick(e);if(h&&h.distance<c.dist-0.05)return null;} // grand plan : la face devant lui passe d'abord (plan collé sur une face : le plan)
   return pl;
 }
 // Nom d'un plan de la mesure dans une phrase : « plan XY » (repère) ou « plan « Plan 1 » » (construction)
@@ -495,7 +499,7 @@ function mesPlanDe(id,point){
   return {plane:id,mesh:null,faceIndex:-1,point:(point||o).clone(),geom:{kind:'plan',p:o,n}};
 }
 function mesLib(X){return X.plane?(X.cg?`Plan « ${X.plane} » (construction)`:`Plan ${X.plane} (repère)`):`${selLibelle('Face',selFaceInfo(X.mesh,X.faceIndex))} : ${mesNom(X.mesh)}`;}
-function mesPlanPose(pl){mesPlan=pl;try{triadPaint(axHelper);}catch(err){}}
+function mesPlanPose(pl){mesPlan=pl;try{triadPaint(axHelper);}catch(err){}try{asmMesCgVoir(asmMesCgOn);}catch(err){}}
 function mesPlanClic(pl,fao){
   clearHover();
   const nF=selFaces.length+(mesEtrangere?1:0);
@@ -1152,7 +1156,7 @@ function hoverMove(e){
 }
 function clearMeasure(){
   selFaces=[];mesEtrangere=null;selEdges=[];selLabels=[];labelsDiv.innerHTML='';clearHover();
-  if(mesPlan){mesPlan=null;try{triadPaint(axHelper);}catch(e){}}
+  if(mesPlan){mesPlan=null;try{triadPaint(axHelper);}catch(e){}try{asmMesCgVoir(asmMesCgOn);}catch(e){}}
   // removeFromParent : les tracés sont dans la scène où ils ont été faits (mesScene), pas forcément celle de la pièce
   if(selGroup){selGroup.removeFromParent();selGroup=null;}
   if(measureGroup){measureGroup.removeFromParent();measureGroup=null;}

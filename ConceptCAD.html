@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.31';
+const APP_VER='V1.3.32';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -20718,6 +20718,22 @@ async function asmInsertText(txt,name){
   try{faceEl.textContent='Inséré : « '+base+' » ('+neufs.length+' composant(s)) dans « '+owner.name+' ». Placez-le ou alignez un repère.';}catch(e){}
   return true;
 }
+// V1.3.32 (Fred, 03/12 : « Ajoute le raccourci A dans CAO/Assemblage pour revenir au mode Assemblage ») :
+// A = bouton « 🧩 Assembler » du fil d'Ariane, depuis Modéliser (pièce d'un assemblage), hors saisie et hors esquisse.
+function asmVersAssembler(){
+  if(!asm||!asmOn()||asmMode==='asm')return false;
+  const P=asm.path.slice(),c=asmActiveComp();if(!c)return false;
+  if(!c.occ.length&&P.length)asmShow(P.slice(0,-1),'asm',P[P.length-1]);else asmShow(P,'asm');
+  return true;
+}
+window.addEventListener('keydown',e=>{
+  if((e.key!=='a'&&e.key!=='A')||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.repeat)return;
+  const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
+  if(typeof skEdit!=='undefined'&&skEdit)return;
+  if(typeof viewFaoActive==='function'&&viewFaoActive())return; // FAO : pas de navigation d'assemblage
+  try{const ov=$('sketchOverlay');if(ov&&ov.classList.contains('open'))return;}catch(err){}
+  if(asmVersAssembler())e.preventDefault();
+});
 
 /* ═══════════════ 47-assemblage-seule.js — assemblage seule ═══════════════ */
 /* ---------- Pièce ouverte seule : ses liens vers les autres pièces de son assemblage (V1.3.4) ----------
@@ -23520,6 +23536,7 @@ function asmGrpNorm(g){
 }
 /* ── ce que la mesure voit des composants dessinés dans la vue ── */
 function asmMeasStop(quiet){
+  asmMesCgSig=''; // pièces redessinées : les plans créés montrés seront replacés (V1.3.32)
   if(!mesEnCours())return;
   clearMeasure();
   if(!quiet){try{faceEl.textContent='Mesure effacée.';}catch(e){}}
@@ -23568,6 +23585,85 @@ function asmMeasName(m){
   const n=[];let c=asmRoot();
   for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o)break;n.push(o.name);c=asmComp(o.comp);}
   return n.join(' › ')||'pièce';
+}
+/* ── V1.3.32 : plans créés des pièces dans la mesure (Fred, 03/12 : « Dans l'assemblage aussi ? ») ──
+   Vue Assembler, ou autour de la pièce en Modéliser : tant que Ctrl est tenu (geste de mesure), les
+   plans de construction des composants dessinés (un plan, les 3 plans d'un repère ; masqués
+   compris : la vue Assembler n'a pas d'œil pour eux) apparaissent, placés par l'instance, et se prennent par Ctrl+clic comme un plan
+   de la pièce (90-10 mesPlanAt). Ctrl relâché : seul le plan pris dans la mesure reste. */
+let asmMesCgGrp=null,asmMesCgOn=false,asmMesCgSig='';
+function asmMesCgPlans(){
+  // → [{key, nom, O, N, U, V, h}] : plans des composants dessinés, dans la scène affichée
+  const G=asmMeasVue();if(!G||!asm)return [];
+  const out=[];
+  G.children.forEach(g=>{
+    const u=g.userData;if(!u||!Array.isArray(u.path)||u.kind==='ghost')return;
+    const c=asmComp(asmPathComp(u.path));if(!c||!c.doc)return;
+    const d=asmMode==='asm'&&asmComp(asm.active)===c?doc:c.doc; // composant actif : son document vivant
+    const L=(d.cgeo||[]).filter(el=>el&&el.fr&&(el.kind==='plane'||el.kind==='frame'));
+    if(!L.length)return;
+    g.updateMatrixWorld(true);
+    const M=g.matrixWorld,Nm=new THREE.Matrix3().getNormalMatrix(M);
+    const box=new THREE.Box3();g.traverse(m=>{if(m.isMesh)box.expandByObject(m);});
+    const ctr=box.isEmpty()?new THREE.Vector3().setFromMatrixPosition(M):box.getCenter(new THREE.Vector3());
+    const h=box.isEmpty()?25:Math.max(10,0.6*box.getSize(new THREE.Vector3()).length()/Math.sqrt(3));
+    const inst=asmMeasName({userData:{ipath:u.path}});
+    L.forEach(el=>(el.kind==='plane'?[null]:['XY','XZ','YZ']).forEach(sub=>{
+      const F=sub?cgFrameSub(el.fr,sub).plane:{o:el.fr.o,u:el.fr.x,v:el.fr.y,n:el.fr.z};
+      const P=a=>new THREE.Vector3(a[0],a[1],a[2]);
+      out.push({key:u.path.join('/')+'#'+el.id+'|'+(sub||''),nom:(el.name||'Plan')+(sub?' · '+sub:'')+' — '+inst,
+        O:P(F.o).applyMatrix4(M),N:P(F.n).applyMatrix3(Nm).normalize(),U:P(F.u).applyMatrix3(Nm).normalize(),V:P(F.v).applyMatrix3(Nm).normalize(),
+        h:sub?h*0.35:h,ctr:sub?null:ctr});
+    }));
+  });
+  return out;
+}
+function asmMesCgPl(E,point){
+  // plan de mesure (format mesPlanDe / mesCgPlanDe, 90-10)
+  return {plane:E.nom,cg:E.key,sub:null,mesh:null,faceIndex:-1,point:(point||E.O).clone(),geom:{kind:'plan',p:E.O.clone(),n:E.N.clone()}};
+}
+function asmMesCgVoir(on,force){
+  // Ctrl tenu : tous les plans ; sinon celui de la mesure seulement. Redessiné si l'état change.
+  asmMesCgOn=!!on;
+  const G=asmMeasVue(),pris=mesPlan&&mesPlan.cg&&String(mesPlan.cg).indexOf('#')>=0?mesPlan.cg:'';
+  const sig=(G?G.uuid:'-')+'|'+(asmMesCgOn?1:0)+'|'+pris;
+  if(!force&&sig===asmMesCgSig&&(!asmMesCgGrp||asmMesCgGrp.parent))return;
+  asmMesCgSig=sig;
+  if(asmMesCgGrp){asmMesCgGrp.removeFromParent();asmMesCgGrp.traverse(o=>{try{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();}catch(e){}});asmMesCgGrp=null;}
+  if(!G||!G.parent||(!asmMesCgOn&&!pris))return;
+  const L=asmMesCgPlans().filter(E=>asmMesCgOn||E.key===pris);if(!L.length)return;
+  const grp=new THREE.Group();grp.name='asmMesCg';
+  L.forEach(E=>{
+    const sel=E.key===pris,col=sel?CG_COL_SEL:CG_COL;
+    let c=E.O.clone();
+    if(E.ctr){const d=E.ctr.clone().sub(E.O);c.addScaledVector(E.U,d.dot(E.U)).addScaledVector(E.V,d.dot(E.V));}
+    else c.addScaledVector(E.U,E.h).addScaledVector(E.V,E.h); // plan d'un repère : quart au coin, comme le repère
+    const pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>c.clone().addScaledVector(E.U,a*E.h).addScaledVector(E.V,b*E.h));
+    const ge=new THREE.BufferGeometry();const arr=[];[0,1,2,0,2,3].forEach(i=>arr.push(pts[i].x,pts[i].y,pts[i].z));
+    ge.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));
+    const m=new THREE.Mesh(ge,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:sel?0.32:0.14,side:THREE.DoubleSide,depthWrite:false}));
+    m.userData.asmCg=E;m.renderOrder=960;grp.add(m);
+    const ln=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:sel?1:0.8,depthTest:false}));
+    ln.raycast=()=>{};ln.renderOrder=999;grp.add(ln); // contour vu à travers les pièces : le plan est souvent dedans
+  });
+  G.parent.add(grp);asmMesCgGrp=grp;
+}
+function asmMesCgHits(){
+  // rayc déjà placé → touches sur les plans montrés, la plus proche d'abord
+  if(!asmMesCgGrp||!asmMesCgGrp.parent)return [];
+  asmMesCgGrp.updateMatrixWorld(true);
+  const ms=asmMesCgGrp.children.filter(o=>o.isMesh&&o.userData.asmCg);
+  return rayc.intersectObjects(ms,false);
+}
+function asmMesCgPlanAt(e){
+  if(!asmMesCgOn)asmMesCgVoir(true); // Ctrl+clic sans mouvement de souris : plans montrés d'abord
+  const r=renderer.domElement.getBoundingClientRect();
+  rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+  const hits=asmMesCgHits().filter(h=>!(mesPlan&&mesPlan.cg===h.object.userData.asmCg.key)); // plan déjà pris : on vise à travers
+  if(!hits.length)return null;
+  const h=hits[0],pl=asmMesCgPl(h.object.userData.asmCg,h.point);
+  const f=mesPick(e);if(f&&f.distance<h.distance-0.05)return null; // une face devant le plan passe d'abord (plan collé sur une face : le plan)
+  return pl;
 }
 
 /* ═══════════════ 48-assemblage-ordre.js — assemblage ordre ═══════════════ */
@@ -89350,7 +89446,8 @@ function wirePick(){
   // Ctrl / Cmd enfoncé = MESURE, quoi qu'il soit ouvert (fonction, FAO, assemblage) : le curseur
   // l'annonce dès l'appui, le clic mesure sans rien activer ni sélectionner.
   try{const st=document.createElement('style');st.textContent='canvas.mfCtrlMesure{cursor:crosshair!important}';document.head.appendChild(st);}catch(e){}
-  const ctrlVue=on=>{try{el.classList.toggle('mfCtrlMesure',!!on&&!skEdit);}catch(e){}};
+  const ctrlVue=on=>{try{el.classList.toggle('mfCtrlMesure',!!on&&!skEdit);}catch(e){}
+    try{asmMesCgVoir(!!on&&!skEdit&&!(typeof viewFaoActive==='function'&&viewFaoActive()));}catch(e){}}; // V1.3.32 : plans créés des composants (48)
   window.addEventListener('keydown',e=>{if(e.key==='Control'||e.key==='Meta')ctrlVue(true);},true);
   window.addEventListener('keyup',e=>{if(e.key==='Control'||e.key==='Meta'){ctrlVue(false);if(hoverKey)clearHover();}},true);
   window.addEventListener('blur',()=>ctrlVue(false));
@@ -89797,7 +89894,9 @@ function edgeSelect(e,eh,second){
 const MES_PLAN_N={XY:[0,0,1],XZ:[0,1,0],YZ:[1,0,0]};
 function mesPlanAt(e){
   if(mfPickForce&&mfPickForce.cgPlan)return mfPickForce.cgPlan; // choisi dans la liste du clic long (90-15)
-  if(asmMode==='asm'||mfPickForce)return null;
+  if(mfPickForce)return null;
+  const asmPl=()=>{try{return typeof asmMesCgPlanAt==='function'?asmMesCgPlanAt(e):null;}catch(err){return null;}}; // plans créés des composants (V1.3.32, 48)
+  if(asmMode==='asm')return asmPl();
   try{
     if(axHelper&&axHelper.userData&&axHelper.userData.planes){
       const r=renderer.domElement.getBoundingClientRect();
@@ -89808,7 +89907,8 @@ function mesPlanAt(e){
       if(hits.length)return mesPlanDe(hits[0].object.userData.plane,hits[0].point);
     }
   }catch(err){}
-  try{return mesCgPlanAt(e);}catch(err){return null;}
+  let pl=null;try{pl=mesCgPlanAt(e);}catch(err){}
+  return pl||asmPl(); // Modéliser : ceux de la pièce, puis ceux des pièces autour
 }
 // V1.3.31 (Fred, 03/12 : « je ne peux pas mesurer entre un plan créé et une face ou un cylindre ») :
 // un plan de construction (doc.cgeo : un plan, ou un des 3 plans d'un repère) se mesure comme un
@@ -89828,7 +89928,7 @@ function mesCgPlanAt(e){
   const pl=mesCgPlanDe(c.id,c.sub,null);if(!pl)return null;
   try{pl.point=rayc.ray.at(c.dist,new THREE.Vector3());}catch(err){} // point visé sur le plan
   if(mesPlan&&mesPlan.cg===pl.cg&&mesPlan.sub===pl.sub)return null; // déjà pris : le clic va à la face vue à travers
-  if(c.plane){const h=mesPick(e);if(h&&h.distance<c.dist-1e-6)return null;} // grand plan : la face devant lui passe d'abord
+  if(c.plane){const h=mesPick(e);if(h&&h.distance<c.dist-0.05)return null;} // grand plan : la face devant lui passe d'abord (plan collé sur une face : le plan)
   return pl;
 }
 // Nom d'un plan de la mesure dans une phrase : « plan XY » (repère) ou « plan « Plan 1 » » (construction)
@@ -89840,7 +89940,7 @@ function mesPlanDe(id,point){
   return {plane:id,mesh:null,faceIndex:-1,point:(point||o).clone(),geom:{kind:'plan',p:o,n}};
 }
 function mesLib(X){return X.plane?(X.cg?`Plan « ${X.plane} » (construction)`:`Plan ${X.plane} (repère)`):`${selLibelle('Face',selFaceInfo(X.mesh,X.faceIndex))} : ${mesNom(X.mesh)}`;}
-function mesPlanPose(pl){mesPlan=pl;try{triadPaint(axHelper);}catch(err){}}
+function mesPlanPose(pl){mesPlan=pl;try{triadPaint(axHelper);}catch(err){}try{asmMesCgVoir(asmMesCgOn);}catch(err){}}
 function mesPlanClic(pl,fao){
   clearHover();
   const nF=selFaces.length+(mesEtrangere?1:0);
@@ -90497,7 +90597,7 @@ function hoverMove(e){
 }
 function clearMeasure(){
   selFaces=[];mesEtrangere=null;selEdges=[];selLabels=[];labelsDiv.innerHTML='';clearHover();
-  if(mesPlan){mesPlan=null;try{triadPaint(axHelper);}catch(e){}}
+  if(mesPlan){mesPlan=null;try{triadPaint(axHelper);}catch(e){}try{asmMesCgVoir(asmMesCgOn);}catch(e){}}
   // removeFromParent : les tracés sont dans la scène où ils ont été faits (mesScene), pas forcément celle de la pièce
   if(selGroup){selGroup.removeFromParent();selGroup=null;}
   if(measureGroup){measureGroup.removeFromParent();measureGroup=null;}
@@ -90830,6 +90930,14 @@ function choix3dListe(e,mesure){
         const pl=mesCgPlanDe(c.id,c.sub||null,h.point);if(!pl)return;vusP.add(k);
         out.push({dist:h.distance,cgPlan:pl,ico:'▱',txt:'Plan « '+pl.plane+' »',note:'construction'});
       });
+    }catch(err){}
+  }
+  // V1.3.32 : plans créés des autres pièces (montrés tant que Ctrl est tenu, 48-assemblage-mesure)
+  if(mesure&&typeof asmMesCgHits==='function'){
+    try{
+      rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+      asmMesCgHits().forEach(h=>{const E=h.object.userData.asmCg;
+        out.push({dist:h.distance,cgPlan:asmMesCgPl(E,h.point),ico:'▱',txt:'Plan « '+E.nom+' »',note:'construction'});});
     }catch(err){}
   }
   out.sort((a,b)=>a.dist-b.dist);

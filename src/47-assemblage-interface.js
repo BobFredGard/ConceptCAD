@@ -686,3 +686,19 @@ async function asmInsertText(txt,name){
   try{faceEl.textContent='Inséré : « '+base+' » ('+neufs.length+' composant(s)) dans « '+owner.name+' ». Placez-le ou alignez un repère.';}catch(e){}
   return true;
 }
+// V1.3.32 (Fred, 03/12 : « Ajoute le raccourci A dans CAO/Assemblage pour revenir au mode Assemblage ») :
+// A = bouton « 🧩 Assembler » du fil d'Ariane, depuis Modéliser (pièce d'un assemblage), hors saisie et hors esquisse.
+function asmVersAssembler(){
+  if(!asm||!asmOn()||asmMode==='asm')return false;
+  const P=asm.path.slice(),c=asmActiveComp();if(!c)return false;
+  if(!c.occ.length&&P.length)asmShow(P.slice(0,-1),'asm',P[P.length-1]);else asmShow(P,'asm');
+  return true;
+}
+window.addEventListener('keydown',e=>{
+  if((e.key!=='a'&&e.key!=='A')||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.repeat)return;
+  const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
+  if(typeof skEdit!=='undefined'&&skEdit)return;
+  if(typeof viewFaoActive==='function'&&viewFaoActive())return; // FAO : pas de navigation d'assemblage
+  try{const ov=$('sketchOverlay');if(ov&&ov.classList.contains('open'))return;}catch(err){}
+  if(asmVersAssembler())e.preventDefault();
+});

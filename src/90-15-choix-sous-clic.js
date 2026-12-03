@@ -296,6 +296,14 @@ function choix3dListe(e,mesure){
       });
     }catch(err){}
   }
+  // V1.3.32 : plans créés des autres pièces (montrés tant que Ctrl est tenu, 48-assemblage-mesure)
+  if(mesure&&typeof asmMesCgHits==='function'){
+    try{
+      rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+      asmMesCgHits().forEach(h=>{const E=h.object.userData.asmCg;
+        out.push({dist:h.distance,cgPlan:asmMesCgPl(E,h.point),ico:'▱',txt:'Plan « '+E.nom+' »',note:'construction'});});
+    }catch(err){}
+  }
   out.sort((a,b)=>a.dist-b.dist);
   return out;
 }

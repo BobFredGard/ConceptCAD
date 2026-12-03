@@ -82,10 +82,36 @@ const vm=require('vm');
     mesPlanClic(pl,false);
     att(mesPlan===pl&&/^Plan « Plan 1 » \\(construction\\)\\nCtrl\\+clic/.test(faceEl.textContent),'22 : plan créé seul : invitation à cliquer une face (« '+faceEl.textContent.replace(/\\n/g,' · ')+' »)');
     clearMeasure();
+    // ── 7. V1.3.32 : plans créés des AUTRES pièces (vue Assembler, ou autour de la pièce) ──
+    const E={key:'oc1#cgX|',nom:'Plan 1 — Capot:1',O:V(0,0,30),N:V(0,0,1),U:V(1,0,0),V:V(0,1,0),h:20,ctr:null};
+    const pa=asmMesCgPl(E,V(2,2,30));
+    att(pa.cg==='oc1#cgX|'&&pa.geom.kind==='plan'&&Math.abs(pa.geom.p.z-30)<1e-9&&mesLib(pa)==='Plan « Plan 1 — Capot:1 » (construction)','23 : plan d’une autre pièce → plan de mesure (« '+mesLib(pa)+' »)');
+    clearMeasure();
+    ok=measurePair(pa,cyl(V(1,0,0),V(0,0,18),5));
+    att(ok&&/Axe ↔ plan « Plan 1 — Capot:1 » : 12\\.00 mm \\(axe parallèle au plan\\)/.test(faceEl.textContent),'24 : plan d’une autre pièce ↔ cylindre : 12 mm (« '+faceEl.textContent.replace(/\\n/g,' · ')+' »)');
+    const _am=asmMode,_aat=asmMesCgPlanAt;let vu=0;
+    asmMesCgPlanAt=()=>{vu++;return pa;};
+    asmMode='asm';
+    att(mesPlanAt(ev)===pa&&vu===1,'25 : vue Assembler : le Ctrl+clic cherche les plans créés des pièces');
+    asmMode='part';cgPickAt=()=>null;vu=0;
+    att(mesPlanAt(ev)===pa&&vu===1,'26 : Modéliser : rien de la pièce sous le clic → plans des pièces autour');
+    cgPickAt=_cgPickAt;asmMesCgPlanAt=_aat;asmMode=_am;
+    // ── 8. V1.3.32 : touche A = retour en Assembler ──
+    {
+      docResetEmpty();asmEnsure();
+      const Rt=asmRoot();asmNewComp('Socle');asmNewComp('Capot');
+      const oB=Rt.occ[1];
+      const _show=asmShow;let appel=null;asmShow=(p,m,s)=>{appel=[p.join('/'),m,s||null];return true;};
+      asmActivatePath([oB.id]);asmMode='part';
+      att(asmVersAssembler()===true&&appel&&appel[0]===''&&appel[1]==='asm'&&appel[2]===oB.id,'27 : depuis une pièce de l’assemblage : retour en Assembler, la pièce sélectionnée ('+JSON.stringify(appel)+')');
+      appel=null;asmMode='asm';
+      att(asmVersAssembler()===false&&appel===null,'28 : déjà en Assembler : rien');
+      asmShow=_show;asmMode=_am;
+    }
     return {ATT,OK};
   `;
   const o=await vm.runInContext('(async function(){'+R+'})()',ctx);
-  console.log('=== V1.3.31 : mesure plan de construction ↔ face / cylindre ===');
+  console.log('=== V1.3.31-32 : mesure plan de construction ↔ face / cylindre (pièce et assemblage), touche A ===');
   o.OK.forEach(m=>console.log('  ✓ '+m));
   if(o.ATT.length){o.ATT.forEach(m=>console.log('  ✗ '+m));console.log('\n*** '+o.ATT.length+' PROBLEME(S) ***');process.exit(1);}
   console.log('\n*** TOUT PASSE ***');

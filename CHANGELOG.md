@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**859 versions**, de `2026-09-28b` à `V1.3.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**860 versions**, de `2026-09-28b` à `V1.3.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9810,3 +9810,13 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`90-10 mesPlanAt / mesCgPlanAt / mesCgPlanDe / mesPlanNom / measurePair`, `90-15 choix3dListe`, `79 cgDraw / cgSelSig`, `11 triadPaint`) : un plan créé, ou un des trois plans d'un repère créé, devient un plan de mesure comme ceux du repère : face parallèle → distance exacte, face inclinée → angle, cylindre → distance de l'axe au plan (« axe parallèle au plan », « axe ⊥ plan » ou angle), arête comme avant. Dans l'un ou l'autre ordre. Une face de la pièce devant le grand plan passe d'abord ; un 2e `Ctrl+clic` au même endroit sur un plan déjà pris va à la face vue à travers ; l'appui long propose aussi les plans créés. Le plan pris s'allume ; son nom est affiché (« Plan « Plan 1 » (construction) »).
 
 **Test** : `test_mesure_plan_construction` (22) : plan créé et plan d'un repère → plan de mesure, axe refusé ; face parallèle (25 mm, 20 mm dans l'autre ordre), perpendiculaire (90°), plan à 30° (30°) ; cylindre parallèle (12 mm), perpendiculaire, incliné (30°) ; clic : face devant / derrière le plan, plan déjà pris, liste du clic long, surlignage. Dans l'appli (aperçu) : bloc + cylindre Ø10 + plans décalés de XY (12) et de YZ (5) : vrais `Ctrl+clic` → 8,00 mm (dessus du bloc), 12,00 mm axe ⊥ plan, 65,00 mm axe parallèle au plan.
+
+## V1.3.32 - Assemblage : plans créés des pièces dans la mesure, raccourci A pour revenir en Assembler
+
+**Demande** (Fred, 03/12, après V1.3.31 : « Dans l'assemblage aussi ? » ; « Ajoute le raccourci A dans CAO/Assemblage pour revenir au mode Assemblage »).
+
+**Cause** : en vue Assembler (et autour de la pièce en Modéliser), les plans de construction des pièces ne sont pas dessinés : rien à viser pour la mesure. Sur MERLIN-39, le « Plan 1 » de MERLIN-39-007 est de plus masqué dans sa pièce.
+
+**Correctif** (`48-assemblage-mesure asmMesCgPlans / asmMesCgVoir / asmMesCgPlanAt / asmMesCgPl`, `90-10 mesPlanAt / ctrlVue / clearMeasure / mesPlanPose`, `90-15 choix3dListe`, `47 asmVersAssembler`) : tant que `Ctrl` est tenu (geste de mesure), les plans créés des pièces dessinées (plan, trois plans d'un repère, masqués compris) apparaissent en orange, placés par leur instance, contour vu à travers les pièces ; `Ctrl+clic` les prend comme un plan de la pièce (face, cylindre, arête). `Ctrl` relâché : seul le plan mesuré reste. Une face devant le plan passe d'abord ; un plan collé sur une face (à 0,05 mm) est pris en premier, aussi dans la pièce. Touche `A` (hors saisie, hors esquisse, hors FAO) : comme le bouton « 🧩 Assembler ».
+
+**Test** : `test_mesure_plan_construction` (+6, 28). MERLIN-39-000 (copie), vue Assembler : `Ctrl+clic` sur le Plan 1 de MERLIN-39-007 puis une face de MERLIN-39-002 → angle 90° ; en Modéliser dans MERLIN-39-002, le plan de 007 apparaît avec `Ctrl` et disparaît au relâcher ; touche `A` dans MERLIN-39-002 → Assembler, 002 sélectionnée.

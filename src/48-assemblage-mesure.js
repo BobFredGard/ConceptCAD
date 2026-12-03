@@ -70,6 +70,7 @@ function asmGrpNorm(g){
 }
 /* ── ce que la mesure voit des composants dessinés dans la vue ── */
 function asmMeasStop(quiet){
+  asmMesCgSig=''; // pièces redessinées : les plans créés montrés seront replacés (V1.3.32)
   if(!mesEnCours())return;
   clearMeasure();
   if(!quiet){try{faceEl.textContent='Mesure effacée.';}catch(e){}}
@@ -118,4 +119,83 @@ function asmMeasName(m){
   const n=[];let c=asmRoot();
   for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o)break;n.push(o.name);c=asmComp(o.comp);}
   return n.join(' › ')||'pièce';
+}
+/* ── V1.3.32 : plans créés des pièces dans la mesure (Fred, 03/12 : « Dans l'assemblage aussi ? ») ──
+   Vue Assembler, ou autour de la pièce en Modéliser : tant que Ctrl est tenu (geste de mesure), les
+   plans de construction des composants dessinés (un plan, les 3 plans d'un repère ; masqués
+   compris : la vue Assembler n'a pas d'œil pour eux) apparaissent, placés par l'instance, et se prennent par Ctrl+clic comme un plan
+   de la pièce (90-10 mesPlanAt). Ctrl relâché : seul le plan pris dans la mesure reste. */
+let asmMesCgGrp=null,asmMesCgOn=false,asmMesCgSig='';
+function asmMesCgPlans(){
+  // → [{key, nom, O, N, U, V, h}] : plans des composants dessinés, dans la scène affichée
+  const G=asmMeasVue();if(!G||!asm)return [];
+  const out=[];
+  G.children.forEach(g=>{
+    const u=g.userData;if(!u||!Array.isArray(u.path)||u.kind==='ghost')return;
+    const c=asmComp(asmPathComp(u.path));if(!c||!c.doc)return;
+    const d=asmMode==='asm'&&asmComp(asm.active)===c?doc:c.doc; // composant actif : son document vivant
+    const L=(d.cgeo||[]).filter(el=>el&&el.fr&&(el.kind==='plane'||el.kind==='frame'));
+    if(!L.length)return;
+    g.updateMatrixWorld(true);
+    const M=g.matrixWorld,Nm=new THREE.Matrix3().getNormalMatrix(M);
+    const box=new THREE.Box3();g.traverse(m=>{if(m.isMesh)box.expandByObject(m);});
+    const ctr=box.isEmpty()?new THREE.Vector3().setFromMatrixPosition(M):box.getCenter(new THREE.Vector3());
+    const h=box.isEmpty()?25:Math.max(10,0.6*box.getSize(new THREE.Vector3()).length()/Math.sqrt(3));
+    const inst=asmMeasName({userData:{ipath:u.path}});
+    L.forEach(el=>(el.kind==='plane'?[null]:['XY','XZ','YZ']).forEach(sub=>{
+      const F=sub?cgFrameSub(el.fr,sub).plane:{o:el.fr.o,u:el.fr.x,v:el.fr.y,n:el.fr.z};
+      const P=a=>new THREE.Vector3(a[0],a[1],a[2]);
+      out.push({key:u.path.join('/')+'#'+el.id+'|'+(sub||''),nom:(el.name||'Plan')+(sub?' · '+sub:'')+' — '+inst,
+        O:P(F.o).applyMatrix4(M),N:P(F.n).applyMatrix3(Nm).normalize(),U:P(F.u).applyMatrix3(Nm).normalize(),V:P(F.v).applyMatrix3(Nm).normalize(),
+        h:sub?h*0.35:h,ctr:sub?null:ctr});
+    }));
+  });
+  return out;
+}
+function asmMesCgPl(E,point){
+  // plan de mesure (format mesPlanDe / mesCgPlanDe, 90-10)
+  return {plane:E.nom,cg:E.key,sub:null,mesh:null,faceIndex:-1,point:(point||E.O).clone(),geom:{kind:'plan',p:E.O.clone(),n:E.N.clone()}};
+}
+function asmMesCgVoir(on,force){
+  // Ctrl tenu : tous les plans ; sinon celui de la mesure seulement. Redessiné si l'état change.
+  asmMesCgOn=!!on;
+  const G=asmMeasVue(),pris=mesPlan&&mesPlan.cg&&String(mesPlan.cg).indexOf('#')>=0?mesPlan.cg:'';
+  const sig=(G?G.uuid:'-')+'|'+(asmMesCgOn?1:0)+'|'+pris;
+  if(!force&&sig===asmMesCgSig&&(!asmMesCgGrp||asmMesCgGrp.parent))return;
+  asmMesCgSig=sig;
+  if(asmMesCgGrp){asmMesCgGrp.removeFromParent();asmMesCgGrp.traverse(o=>{try{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();}catch(e){}});asmMesCgGrp=null;}
+  if(!G||!G.parent||(!asmMesCgOn&&!pris))return;
+  const L=asmMesCgPlans().filter(E=>asmMesCgOn||E.key===pris);if(!L.length)return;
+  const grp=new THREE.Group();grp.name='asmMesCg';
+  L.forEach(E=>{
+    const sel=E.key===pris,col=sel?CG_COL_SEL:CG_COL;
+    let c=E.O.clone();
+    if(E.ctr){const d=E.ctr.clone().sub(E.O);c.addScaledVector(E.U,d.dot(E.U)).addScaledVector(E.V,d.dot(E.V));}
+    else c.addScaledVector(E.U,E.h).addScaledVector(E.V,E.h); // plan d'un repère : quart au coin, comme le repère
+    const pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>c.clone().addScaledVector(E.U,a*E.h).addScaledVector(E.V,b*E.h));
+    const ge=new THREE.BufferGeometry();const arr=[];[0,1,2,0,2,3].forEach(i=>arr.push(pts[i].x,pts[i].y,pts[i].z));
+    ge.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));
+    const m=new THREE.Mesh(ge,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:sel?0.32:0.14,side:THREE.DoubleSide,depthWrite:false}));
+    m.userData.asmCg=E;m.renderOrder=960;grp.add(m);
+    const ln=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:col,transparent:true,opacity:sel?1:0.8,depthTest:false}));
+    ln.raycast=()=>{};ln.renderOrder=999;grp.add(ln); // contour vu à travers les pièces : le plan est souvent dedans
+  });
+  G.parent.add(grp);asmMesCgGrp=grp;
+}
+function asmMesCgHits(){
+  // rayc déjà placé → touches sur les plans montrés, la plus proche d'abord
+  if(!asmMesCgGrp||!asmMesCgGrp.parent)return [];
+  asmMesCgGrp.updateMatrixWorld(true);
+  const ms=asmMesCgGrp.children.filter(o=>o.isMesh&&o.userData.asmCg);
+  return rayc.intersectObjects(ms,false);
+}
+function asmMesCgPlanAt(e){
+  if(!asmMesCgOn)asmMesCgVoir(true); // Ctrl+clic sans mouvement de souris : plans montrés d'abord
+  const r=renderer.domElement.getBoundingClientRect();
+  rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+  const hits=asmMesCgHits().filter(h=>!(mesPlan&&mesPlan.cg===h.object.userData.asmCg.key)); // plan déjà pris : on vise à travers
+  if(!hits.length)return null;
+  const h=hits[0],pl=asmMesCgPl(h.object.userData.asmCg,h.point);
+  const f=mesPick(e);if(f&&f.distance<h.distance-0.05)return null; // une face devant le plan passe d'abord (plan collé sur une face : le plan)
+  return pl;
 }
