@@ -12,7 +12,9 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.3.51** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.4.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+
+> **V1.4.0 : des chanfreins comme usinés, des mesures justes partout.** Un chanfrein qui bute sur une paroi s’arrête là où la fraise à chanfreiner se dégage, avec l’empreinte de la fraise au bout ; les chanfreins restent en vraies surfaces (plans, cônes), donc les mesures perpendiculaires aux faces marchent aussi en assemblage et sur un STEP. Et aussi : projeter une face entière dans une esquisse, gros STEP rapides en assemblage, perçage montré en rouge avec son outil, filetage à la fraise des trous taraudés, point de départ choisi en faisant glisser la fraise ([Fonctions 3D](docs/manuel/fonctions-3d.md), [FAO](docs/manuel/fao.md)).
 
 > **V1.3.0 : le tournage.** Posage Tour dans la FAO : dressage, chariotage, finition, perçage, intérieur, gorges, filetage, tronçonnage, reprise de la 2e face et perçages hors axe à l’axe C, avec les programmes Fagor 8065 et Siemens 840D ; onglets Fraisage / Tournage dans le ruban FAO ([FAO](docs/manuel/fao.md)).
 >
@@ -76,10 +78,11 @@ Manuel : [Interface](docs/manuel/interface.md) · [Souris, clavier et doigts](do
   - extrusion, révolution et balayage ;
   - **perçages** lisses, lamés, fraisés et taraudés, aussi sur un cylindre ;
   - rainure de clavette et **gorge de joint torique** automatiques ;
-  - **congés exacts**, à rayon constant ou variable, et chanfreins ;
+  - **congés exacts**, à rayon constant ou variable, et chanfreins ; un chanfrein qui bute sur une paroi s'arrête où la **fraise à chanfreiner** se dégage, comme usiné ;
   - coque, dépouille, filetage, scission, déplacement ou suppression de faces ;
   - **répétitions** linéaires, en grille, circulaires, en symétrie ou suivant un profil.
 - **Géométrie de construction** : plans, axes, points, repères.
+- **Mesure** entre faces, plans et axes, perpendiculaire aux faces même sur une pièce importée en STEP ou passée en surfaces libres.
 - **Timeline** façon Fusion 360 : on glisse une fonction, on revient en arrière, et la pièce se recalcule en arrière-plan.
 - **Cotes 3D pilotantes**, comme dans Inventor : on cote sur la pièce, la cote change l'esquisse, l'extrusion ou le perçage ; tolérances, références, cercles de trous à la norme ISO, et reprise dans la mise en plan.
 - **La pièce qui propose** : après chaque fonction, la suite probable en une touche (« Même congé R4 sur les 3 autres coins », « Arrondir les 4 coins de la poche · R3 »), ou une demande écrite (« 4 trous M6 à 10 du bord »).
@@ -112,12 +115,13 @@ Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
 - **Tout est composant**, comme dans Fusion 360 : pièces, sous-ensembles, fichiers liés ou dérivés, à n'importe quelle profondeur.
 - **Relations entre faces** : face contre face, cylindre dans cylindre, tangente, angle, parallèle. Elles sont gardées dans un historique d'étapes qu'on peut modifier.
 - **Dessiner d'après les autres pièces** :
-  - projeter leurs arêtes dans une esquisse ;
+  - projeter leurs arêtes, ou une face entière d'un clic, dans une esquisse ;
   - extruder ou percer **jusqu'à** une de leurs faces, arêtes ou sommets, avec un décalage + / −.
 - **Normalisés**, posés d'un clic dans tous les trous identiques :
   - vis ISO et ANSI, bouchons, goupilles, clavettes, rondelles ;
   - douilles Ensat, joints toriques, quadrilobes et racleurs ;
   - **engrenages** à vraie développante : roue, couronne, crémaillère, paire au bon entraxe.
+- **Gros STEP** insérés sans long blocage : pièces masquées, colorées, transparentes ou supprimées depuis l'arbre.
 - **Aimants** réels avec leurs lignes de champ.
 - **Liaisons animées**, interférences, masse et centre de gravité.
 
@@ -132,9 +136,10 @@ Manuel : [Assemblage](docs/manuel/assemblage.md)
 - **Posages** : repère d'usinage sur un des 27 points du brut ou du modèle. Brut en boîte, en cylindre ou en vrai corps. Usinage **3+2**.
 - **Opérations** :
   - Surfaçage, Chanfrein, Contour et Découpe 3 tailles ;
-  - **Perçage**, avec la gamme automatique des trous reconnus sur le modèle ;
+  - **Perçage**, avec la gamme automatique des trous reconnus sur le modèle, une profondeur à la pointe, le volume de l'outil montré en rouge, et le **filetage à la fraise** des trous taraudés ;
   - **Ébauche 3D** (Escargot, Contours, brut restant), **Finition** à crêtes constantes et Géodésique ;
   - **Répétition** d'opérations.
+- **Point de départ** choisi en faisant glisser la fraise sur la pièce.
 - **Liaisons soignées** :
   - entrées et sorties en arc ;
   - congés en **G2 / G3** ;

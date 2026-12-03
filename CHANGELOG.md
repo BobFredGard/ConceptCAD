@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**879 versions**, de `2026-09-28b` à `V1.3.51` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**880 versions**, de `2026-09-28b` à `V1.4.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10004,3 +10004,14 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `20-60 occChanfreinSortie` : bouts sans face qui monte au-dessus du dessus écartés par les boîtes des faces ; matière au-dessus du dessus calculée une fois par hauteur ; collision = distance de l'axe de la fraise à cette matière (`BRepExtrema_DistShapeShape`, ~1 ms, fût couvrant le cône : jamais de contact avec la paroi) ; arrêt trouvé par fausse position (1er essai à R + a) ; bonne lecture de l'arête retenue dès qu'une paroi est touchée ; tous les bouts rendus et creusés en une fusion et une découpe EN LISTE (un composé de morceaux qui se chevauchent rendait 7 mm³) ; arrêts gardés pour le même solide (aperçu : clics suivants ~0,35 s). MERLIN-45-001 : chanfrein à 8 arêtes 4,55 → 0,94 s, à 1 arête 0,53 → 0,27 s ; mêmes bouts arrêtés, pièce valide.
 
 **Test** : `test_chanfrein_sortie` (17) inchangé et vert.
+
+## V1.4.0 - Livraison : chanfreins comme usinés et mesures justes partout, README à jour
+
+**Cause** : Fred, 04/12 : « Livre V1.4.0 avec mise à jour du Readme ». Regroupe V1.3.27 à V1.3.51 (projeter une face, gros STEP en assemblage, perçage et filetage à la fraise, départ glissé, mesures sur NURBS, chanfreins chaîne par chaîne et sortie de fraise contre une paroi).
+
+**Correctif** :
+- README vitrine : encart V1.4.0 et puces CAO (chanfrein arrêté où la fraise se dégage, mesure perpendiculaire aux faces), assemblage (face projetée, gros STEP), FAO (perçage, filetage à la fraise, point de départ) ;
+- le `ci:full` de la livraison a trouvé 3 suites lentes en échec depuis V1.3.36, V1.3.39 et V1.3.46 (absentes de la suite rapide). `test_conge_bout_libre` : vrai défaut de V1.3.46. Le fond d'une fenêtre (cylindre R6,7 sur 160°) était recollé par ses cercles au tube entier (360°) : face en encoche, sur laquelle le noyau acceptait un congé faux (−298 mm³ au lieu de +0,29, solide « valide »). `20-10 occPlaneSeams` : deux cylindres empilés ne sont recollés par un cercle que si, à cette hauteur, chaque face est bordée sur tout son tour par l'autre (deux demi-bossages sur une paroi de poche entière : oui) ; FORMES_VER 2026-12-04-004 ;
+- `test_percage_3d` (2b) : pointe 140° attendue (défaut de V1.3.39, demandé par Fred) ; `test_fao_percage_tranche` (5) : trou à fond plat, pointe du foret sur le fond (règle de V1.3.36).
+
+**Test** : `test_conge_bout_libre`, `test_decoupe_cylindre`, `test_noms_jumelles`, `test_percage_3d`, `test_fao_percage_tranche` verts ; `ci:full` à la livraison.

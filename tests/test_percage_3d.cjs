@@ -46,7 +46,7 @@ const {loadApp}=require('./appvm.cjs');
     "const f=(x,y,d)=>H.find(h=>Math.abs(h.x-x)<0.01&&Math.abs(h.y-y)<0.01&&Math.abs(h.d-d)<0.01);",
     "const t8=f(15,15,8),m8=f(40,15,6.75),cb=f(65,15,6.6),cb11=f(65,15,11),fr=f(85,30,5.5);",
     "A(t8&&t8.through&&Math.abs(t8.zbot)<1e-6,'2a : Ø8 débouchant');",
-    "A(m8&&!m8.through&&Math.abs(m8.zbot-14)<1e-3&&Math.abs(m8.tipAng-118)<0.6,'2b : M8 : Ø6,75 borgne, plein Ø à 16 mm (Z14), pointe 118°');",
+    "A(m8&&!m8.through&&Math.abs(m8.zbot-14)<1e-3&&Math.abs(m8.tipAng-140)<0.6,'2b : M8 : Ø6,75 borgne, plein Ø à 16 mm (Z14), pointe 140° (défaut depuis V1.3.39)');",
     "A(cb&&cb.through&&Math.abs(cb.ztop-23.6)<1e-3&&cb11&&!cb11.through&&Math.abs(cb11.zbot-23.6)<1e-3,'2c : lamage CHC M6 : Ø11 × 6,4 puis Ø6,6 débouchant');",
     "A(fr&&Math.abs(fr.chD-11)<0.02&&!fr.tipAng,'2d : fraisure Ø11 à 90° sur Ø5,5 fond plat ('+(fr&&fr.chD)+')');",
     "const d8=f(85,10,8),d15=f(85,10,1.5),zc=25-3.25/Math.tan(59*Math.PI/180);",

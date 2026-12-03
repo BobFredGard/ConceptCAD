@@ -658,7 +658,7 @@ function occPlaneSeams(s,box,withPts){
   const E=occt.TopAbs_ShapeEnum,T=occt.GeomAbs_SurfaceType;
   const hit=b=>{for(let i=0;i<3;i++){if(b.pos[i]+b.dim[i]/2<box[0][i]||b.pos[i]-b.dim[i]/2>box[1][i])return false;}return true;};
   try{
-    const buckets=new Map();let fi=0;
+    const buckets=new Map(),ouvs=new Map();let fi=0;
     const ex=occBinPush(bin,new occt.TopExp_Explorer_2(s,E.TopAbs_FACE,E.TopAbs_SHAPE));
     for(;ex.More();ex.Next(),fi++){
       const f=occBinPush(bin,occFaceCur(ex));
@@ -675,7 +675,8 @@ function occPlaneSeams(s,box,withPts){
         // (même cylindre) — la couture au niveau de l'ancien dessus restait, deux faces au lieu d'une
         const g=occBinPush(bin,ad.Cylinder()),ax=occBinPush(bin,g.Position());
         const P=occBinPush(bin,ax.Location()),D=occBinPush(bin,ax.Direction());
-        cy={r:g.Radius(),P:[P.X(),P.Y(),P.Z()],D:[D.X(),D.Y(),D.Z()],direct:!!ax.Direct(),rev:f.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED};
+        cy={r:g.Radius(),P:[P.X(),P.Y(),P.Z()],D:[D.X(),D.Y(),D.Z()],direct:!!ax.Direct(),rev:f.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED,
+          ouv:ad.LastUParameter()-ad.FirstUParameter()}; // V1.4.0 : angle couvert par la face
       }else continue;
       const ee=occBinPush(bin,new occt.TopExp_Explorer_2(f,E.TopAbs_EDGE,E.TopAbs_SHAPE));
       for(;ee.More();ee.Next()){
@@ -694,11 +695,24 @@ function occPlaneSeams(s,box,withPts){
             twin.pts=[];const N=32;
             for(let i=0;i<=2*N;i++){const p=occBinPush(bin,c.Value(u0+(u1-u0)*i/(2*N)));twin.pts.push([p.X(),p.Y(),p.Z()]);}
           }
+          if(twin.cy&&cy&&c.GetType()===occt.GeomAbs_CurveType.GeomAbs_Circle){
+            const A=twin.cy,h=(twin.mid[0]-A.P[0])*A.D[0]+(twin.mid[1]-A.P[1])*A.D[1]+(twin.mid[2]-A.P[2])*A.D[2];
+            twin.cer={fa:twin.fi,fb:fi,ang:Math.abs(u1-u0),h:h.toFixed(4)};
+          }
           out.push(twin);
         }
         bk.push(rec);
       }
+      if(cy)ouvs.set(fi,cy.ouv);
     }
+    // V1.4.0 (test_conge_bout_libre) : cylindres empilés recollés par un cercle seulement si, à cette
+    // hauteur, chaque face est bordée sur TOUT son tour par l'autre cylindre (deux demi-bossages sur une
+    // paroi de poche entière : oui ; fond d'une fenêtre de 160° sur le tube entier : non, la face en
+    // encoche obtenue recevait du noyau un congé faux, −298 mm³ et « valide »).
+    const tour=new Map();
+    out.forEach(o=>{if(!o.cer)return;[o.cer.fa,o.cer.fb].forEach(f=>{const k=f+'|'+o.cer.h;tour.set(k,(tour.get(k)||0)+o.cer.ang);});});
+    const complet=(f,h)=>{const u=ouvs.get(f);return u==null||(tour.get(f+'|'+h)||0)>=u-1e-6;};
+    for(let i=out.length-1;i>=0;i--){const o=out[i].cer;if(o&&!(complet(o.fa,o.h)&&complet(o.fb,o.h)))out.splice(i,1);}
   }catch(e){}
   return{seams:out,bin};
 }
