@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**861 versions**, de `2026-09-28b` à `V1.3.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**862 versions**, de `2026-09-28b` à `V1.3.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9828,3 +9828,18 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`89-fao-percage faoDrillDepthVal / faoDrillDepthOf / faoDrillPlan / faoDrillDepthNote`, fiche Réglages) : deux choix de plus dans « Profondeur » : **Profondeur à la pointe** (la pointe du foret descend de la valeur sous le dessus du trou) et **Profondeur au plein Ø** (le plein Ø descend de la valeur, la pointe en plus de sa longueur). Case « mm » (formules acceptées), proposée à la profondeur du trou. Vaut aussi pour les points saisis (depuis le Haut), l'hélice et l'alésage ; suit dans la nouvelle opération créée par un autre Ø et dans la gamme. La fiche affiche les deux profondeurs et prévient si la pointe passe sous le fond dessiné.
 
 **Test** : `test_fao_percage_pointe` (+7, 18). Aperçu : Ø6 borgne à pointe 118°, 12 mm à la pointe → Z18 ; au plein Ø → Z16,197.
+## V1.3.34 - FAO : filetage à la fraise des trous taraudés
+
+**Demande** (Fred, 03/12 : « J'aimerais ajouter les taraudages à la fraise » ; choix : les trous taraudés seuls, pas les filetages extérieurs).
+
+**Cause** : un trou taraudé ne pouvait être fait qu'au taraud (CYCLE84 / G84) : ni fraise à fileter dans la bibliothèque, ni cycle d'interpolation hélicoïdale du filet.
+
+**Correctif** (`89-fao-percage faoGenThMillPlan / faoThMillSeg / faoThMillSegs / faoThMillTool / faoThGeom / faoThMillFeedK`, `89-fao-outils` fiche et dimensions, `faoOpCutting`, `faoCoteCorOk`, `88-fao-50` aiguillage, `88-fao-60` HSC et cycle, `88-fao-20 faoKindLabel`, `89-fao-outils-fichier`) :
+- nouvel outil **Fraise à fileter** : Ø, **rangées de dents** (1 = mono-dent, tous les pas ; plusieurs = multi-dents d'un pas) et **pas des dents** ; longueur de coupe = rangées × pas, col plus fin ;
+- nouveau cycle **Filetage à la fraise** dans Perçage : descente au centre du trou, entrée par une droite et un quart d'arc tangent, hélice en G3 **en avalant** (filet à droite de bas en haut, à gauche de haut en bas), sortie par un quart d'arc tangent ; mono-dent = une hélice continue jusqu'au-dessus de la pièce, multi-dents = un tour par tronçon ; rayon = (Ø nominal − Ø fraise) / 2 ; même longueur filetée que le taraud ;
+- **Passes** radiales régulières du Ø mineur au Ø nominal, **Correcteur** (Aucun / Usure / Machine, G41-G40 sur la dernière passe) et **Correction cote** (filet plus grand ou plus serré, dernière passe) ;
+- avance de la fiche ramenée **au centre de la fraise** (× (D − d) / D) ;
+- **gamme automatique** : réglage « Taraudage : Taraud / Fraise à fileter » (fiche du posage, d'un Perçage, fenêtre « Gamme de perçage ») ; la fraise est prise dans la bibliothèque (multi-dents du pas d'abord, sinon mono-dent) ou créée (Ø = 90 % du Ø mineur, 16 au plus) ; une fraise trop grosse pour le Ø mineur ne donne aucun parcours et la fiche le dit ; filets coniques (Rc, NPT) refusés.
+
+**Test** : `test_fao_filetage_fraise` (22) : gamme M8 + M10-LH à la fraise, outils créés, hélice G3 au bon rayon montante (M8) et descendante (M10-LH), fond à la longueur filetée, tronçons, 3 passes et correction de cote, mono-dent continue, avance au centre, G-code Siemens et Fagor sans CYCLE84 / G84, G41-G40 et hélice programmée au Ø nominal en correcteur Machine, fraise trop grosse, clé de cache. Dans l'appli (aperçu) : gamme créée, fiche de l'opération et fiche de la fraise vérifiées.
+

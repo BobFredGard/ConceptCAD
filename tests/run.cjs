@@ -217,6 +217,7 @@ const SUITES = [
   "test_conge_trois_faces_autre",
   "test_clavette",
   "test_fao_taraudage",
+  "test_fao_filetage_fraise",
   "test_fao_percage_selection",
   "test_fao_alesage_gamme",
   "test_fao_tournage",

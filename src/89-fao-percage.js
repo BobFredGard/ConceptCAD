@@ -405,7 +405,7 @@ function faoDrillResolve(op){
     }
     if(h.pre)o.pre=true;
     return o;}).filter(function(o){ // taraudage de la gamme : seulement les trous de SON filet
-    return !op.thKey||op.cycle!=='tap'||(o.thread&&faoThreadKey(o.thread)===op.thKey);})
+    return !op.thKey||(op.cycle!=='tap'&&op.cycle!=='thmill')||(o.thread&&faoThreadKey(o.thread)===op.thKey);})
     .filter(function(o){return faoHoleFilt(op.hf,o);}); // gamme : même groupe (Ø, départ), trous de natures différentes
   const a=JSON.stringify(op.holes||[]),b=JSON.stringify(nh);
   if(a===b)return false;
@@ -560,7 +560,7 @@ function faoDrillDepthOf(op,t,h){
     {const zv=faoDrillDepthVal(op,t,h.zSurf);if(zv!=null)return zv;}
     return h.through?(h.zbot-brk-L):h.zbot;
   }
-  if(cyc==='tap'){
+  if(cyc==='tap'||cyc==='thmill'){ // V1.3.34 : la fraise à fileter s'arrête où s'arrêterait le taraud
     // Taraud : longueur filetée (fonction) ; STEP borgne : profondeur − 2 pas ; débouchant : traverse.
     const th=h.thread||{};const pz=+th.p||(t&&+t.p)||1;
     if(isFinite(+op.tapLen)&&+op.tapLen>0)return h.zSurf-(+op.tapLen);
@@ -603,7 +603,7 @@ function faoDrillPlan(op,job){
   const t=faoToolById(job,op.toolId);
   let list=[];
   if(op.src==='model'){
-    list=(op.holes||[]).map(function(h){return {x:h.x,y:h.y,rfp:h.zSurf,zTip:faoDrillDepthOf(op,t,h),d:h.d};});
+    list=(op.holes||[]).map(function(h){const o={x:h.x,y:h.y,rfp:h.zSurf,zTip:faoDrillDepthOf(op,t,h),d:h.d};if(h.thread)o.th=h.thread;return o;}); // V1.3.34 : filet (fraise à fileter)
   }else{
     const D=(t&&+t.d>0)?+t.d:10;
     const zv=faoDrillDepthVal(op,t,+op.ztop);
@@ -663,6 +663,7 @@ function faoDrillDepthNote(op,t){
 function faoDrillAutoTool(setup,op,d){
   // Foret du bon Ø dans la bibliothèque, sinon création ; foret à centrer pour un pointage.
   if(op.cycle==='helix')return faoHelixTool(setup,op,d);
+  if(op.cycle==='thmill')return faoThMillTool(setup,op); // V1.3.34
   if(op.cycle==='spot'&&op.gRole==='fraisure')return faoCskTool(setup,op);
   if(op.cycle==='spot'){const r=faoSpotToolCfg(setup,op);if(r!==undefined)return r;}
   const want=(op.cycle==='spot')?'spot':(op.cycle==='tap'?'tap':(op.cycle==='ream'?'ream':'drill'));
@@ -712,7 +713,8 @@ function faoDrillAutoTool(setup,op,d){
    (fraise, interpolation hélicoïdale). Réglés AVANT la gamme : fiche du posage ou d'un Perçage. */
 function faoDrillCfg(setup){
   const c=(setup&&setup.drillCfg)||{};
-  return {spot:c.spot||'auto',ream:c.ream==='mill'?'mill':'ream',csk:c.csk==='chamfer'?'chamfer':'spot'};
+  // V1.3.34 : tap — trous taraudés au taraud ('tap') ou à la fraise à fileter ('mill')
+  return {spot:c.spot||'auto',ream:c.ream==='mill'?'mill':'ream',csk:c.csk==='chamfer'?'chamfer':'spot',tap:c.tap==='mill'?'mill':'tap'};
 }
 function faoDrillCfgRows(setup){
   const c=faoDrillCfg(setup);
@@ -729,6 +731,9 @@ function faoDrillCfgRows(setup){
   r2.appendChild(faoLab('Fraisure'));
   r2.appendChild(faoSel([['spot','Foret à pointer'],['chamfer','Fraise à chanfreiner']],c.csk,function(v){set('csk',v);},
     'Gamme automatique : outil des fraisures (même angle que la fraisure, Ø ≥ Ø de fraisure + 1), passé après le perçage'));
+  r2.appendChild(faoLab('Taraudage'));
+  r2.appendChild(faoSel([['tap','Taraud'],['mill','Fraise à fileter']],c.tap,function(v){set('tap',v);},
+    'Gamme automatique : trous taraudés au taraud (cycle de taraudage rigide) ou à la fraise à fileter (hélice, un tour par pas)'));
   const w=document.createElement('div');w.appendChild(r1);w.appendChild(r2);
   return w;
 }
@@ -875,7 +880,7 @@ function faoDrillSections(setup,op,d){
   // ── cycle (Réglages)
   const rc=faoRow();
   rc.appendChild(faoLab('Cycle'));
-  rc.appendChild(faoSel([['spot','Pointage (centrage)'],['drill','Perçage simple'],['peck','Débourrage (dégagement total)'],['chip','Brise-copeaux'],['tap','Taraudage'],['ream','Alésage (alésoir)'],['helix','Fraisage hélicoïdal (lamage, alésage)']],op.cycle||'drill',
+  rc.appendChild(faoSel([['spot','Pointage (centrage)'],['drill','Perçage simple'],['peck','Débourrage (dégagement total)'],['chip','Brise-copeaux'],['tap','Taraudage'],['thmill','Filetage à la fraise'],['ream','Alésage (alésoir)'],['helix','Fraisage hélicoïdal (lamage, alésage)']],op.cycle||'drill',
     function(v){op.cycle=v; if(op.src==='model'&&(op.holes||[]).length){faoDrillAutoTool(setup,op,op.holes[0].d);} },
     'Pointage : G81/CYCLE81 à faible profondeur · Simple : G81 (G82 si temporisation) · Débourrage : G83/CYCLE83 remontée complète · Brise-copeaux : petit recul à chaque passe · Alésage : G85/CYCLE85, entrée et sortie en avance'));
   if(op.cycle==='peck'||op.cycle==='chip'){
@@ -916,6 +921,8 @@ function faoDrillSections(setup,op,d){
     const nt=document.createElement('span');nt.className='fao-meta';
     if(h0){const Rr=(h0.d-dT)/2-wall;nt.textContent=Rr>0.02?('fraise Ø'+(+dT.toFixed(4))+' dans Ø'+(+h0.d.toFixed(2))+(wall>0?' · laisse '+(+wall.toFixed(3))+' à la paroi (fraisé à Ø'+(+(h0.d-2*wall).toFixed(3))+')':'')+' · rayon de trajectoire '+Rr.toFixed(3)+(Rr>dT/2*0.9?' · plusieurs anneaux':'')+' · pas '+faoHelixPitch(op,Rr,dT).toFixed(2)+(faoHelixFin(op)>0?' · finition '+(+faoHelixFin(op).toFixed(3))+' au rayon':'')+(faoHelixComp(op)!=='off'?' · '+(faoHelixComp(op)==='control'?'G41 au Ø du trou (rayon dans la table)':'G41 usure (centre de la fraise)'):'')):('⚠ fraise Ø'+(+dT.toFixed(4))+' trop grosse pour Ø'+(+h0.d.toFixed(2))+(wall>0?' avec '+(+wall.toFixed(3))+' laissé à la paroi':''));}
     rd.appendChild(nt);
+  }else if(op.cycle==='thmill'){
+    faoThMillRows_ui(setup,op,rd,d);
   }else if(op.cycle==='tap'){
     rd.appendChild(faoLab('Longueur filetée'));
     rd.appendChild(faoNumFx(op,'tapLen',(+op.tapLen)||0,function(v){op.tapLen=Math.max(0,v);},52,0.5,'Longueur taraudée depuis le dessus (mm) — 0 = longueur de la fonction Perçage, sinon profondeur du trou − 2 pas'));
@@ -955,7 +962,7 @@ function faoDrillSections(setup,op,d){
   rd.appendChild(faoLab('Ordre'));
   rd.appendChild(faoSel([['auto','Plus court'],['zigzag','Zigzag']],op.order||'auto',function(v){op.order=v;},'Ordre de passage des trous'));
   d.appendChild(rd);
-  if(!faoToolIsDrill(t)&&!(op.cycle==='tap'&&t.kind==='tap')&&!(op.cycle==='helix'&&(t.kind==='flat'||t.kind==='bull'))&&!(op.cycle==='spot'&&t.kind==='chamfer')){
+  if(!faoToolIsDrill(t)&&!(op.cycle==='tap'&&t.kind==='tap')&&!(op.cycle==='thmill'&&t.kind==='thmill')&&!(op.cycle==='helix'&&(t.kind==='flat'||t.kind==='bull'))&&!(op.cycle==='spot'&&t.kind==='chamfer')){
     const w=document.createElement('div');w.className='fao-note';
     w.textContent='⚠ L’outil T'+t.num+' n’est pas un foret ('+faoKindLabel(t.kind)+') — choisissez des trous : le foret du bon Ø est pris ou créé.';
     d.appendChild(w);
@@ -966,7 +973,7 @@ function faoDrillSections(setup,op,d){
   rs.appendChild(faoLab('Source'));
   rs.appendChild(faoSel([['model','Trous du modèle'],['xy','Coordonnées XY']],op.src||'xy',function(v){op.src=v;faoDrillResolve(op);},'Trous reconnus sur la pièce, ou points saisis'));
   if(op.src==='model'&&(op.holeSel||[]).length)rs.appendChild(faoMini('⚙ Gamme',function(){faoDrillGammeAsk(setup,op,true);},
-    'Crée la gamme des trous sélectionnés : pointage → perçage (un Ø par opération, débourrage si profond) → taraudage des trous filetés'));
+    'Crée la gamme des trous sélectionnés : pointage → perçage (un Ø par opération, débourrage si profond) → taraudage des trous filetés (taraud ou fraise à fileter)'));
   if(op.src==='model')d.appendChild(faoDrillCfgRows(setup)); // V0.99.9 : réglages de la gamme automatique
   if(op.src==='model')rs.appendChild(faoMini(faoHolePick?'✔ Fin':'Choisir dans la vue',function(){
     if(faoHolePick)faoHolePickExit();else faoHolePickStart(setup.id,op.id);},'Cliquer un trou de la pièce : tous les trous de même Ø et même départ'));
@@ -1190,6 +1197,7 @@ function faoDrillGammeDlg(setup,op,list,flags,done){
   const sSpot=pick('Pointage',faoDrillSpotOpts(setup),c.spot,'Outil de pointage de tous les trous (ou aucun)');
   const sReam=flags.ream?pick('Finition des alésages',[['ream','Alésoir'],['mill','Fraise (hélicoïdal)']],c.ream,'Après le pré-trou : alésoir (entrée et sortie en avance) ou fraise en hélice'):null;
   const sCsk=flags.csk?pick('Fraisures',[['spot','Foret à pointer'],['chamfer','Fraise à chanfreiner']],c.csk,'Même angle que la fraisure, après le perçage'):null;
+  const sTap=flags.tap?pick('Taraudages',[['tap','Taraud'],['mill','Fraise à fileter']],c.tap,'Taraud (taraudage rigide) ou fraise à fileter (hélice)'):null; // V1.3.34
   const sels=[];
   if(list.length){
     d.appendChild(mk('div','fao-imp-s','Pièce importée : la forme ne dit pas si un trou est taraudé ou alésé. Indiquez la nature de chaque groupe :'));
@@ -1219,6 +1227,7 @@ function faoDrillGammeDlg(setup,op,list,flags,done){
     setup.drillCfg=Object.assign({},setup.drillCfg||{},{spot:sSpot.value});
     if(sReam)setup.drillCfg.ream=sReam.value;
     if(sCsk)setup.drillCfg.csk=sCsk.value;
+    if(sTap)setup.drillCfg.tap=sTap.value;
     sels.forEach(function(q){faoStepInfoSet(setup,q.key,q.sl.value,!!(q.info.thread&&q.info.thread.lh));});
     done();
   };
@@ -1253,7 +1262,8 @@ function faoDrillGammeAsk(setup,op,noSnap){
   });
   const flags={n:H.length,
     ream:H.some(function(h){return h.ream;})||list.length>0,
-    csk:H.some(function(h){return h.csk;})||list.some(function(it){return it.g.holes[0].chD>0;})};
+    csk:H.some(function(h){return h.csk;})||list.some(function(it){return it.g.holes[0].chD>0;}),
+    tap:H.some(function(h){return h.thread;})||list.length>0};
   if(ops.length>1)flags.nFr=ops.length;
   faoDrillGammeDlg(setup,ops[0],list,flags,function(){
     if(!noSnap)faoSnapshot('gamme de perçage');
@@ -1333,7 +1343,7 @@ function faoDrillGammeOrder(setup,lists){
     if(o.gRole==='pointage'||o.cycle==='spot'&&o.gRole!=='fraisure')return 0;
     if(o.gRole==='fraisure')return 2;
     if(o.gRole==='alesage')return 4;
-    if(o.cycle==='tap')return 5;
+    if(o.cycle==='tap'||o.cycle==='thmill')return 5;
     if(o.cycle==='helix')return 3;
     return 1;
   };
@@ -1466,19 +1476,19 @@ function faoDrillGamme(setup,op,noSnap,quiet){
     const ro=Object.assign(faoOpDefaults('drill'),base,{cycle:cfg.ream==='mill'?'helix':'ream',gRole:'alesage',hf:'ream',holeSel:hsel(list)});
     push(ro);faoDrillAutoTool(setup,ro,list[0].d);
   });
-  // 6. taraudage : un filet par opération
+  // 6. taraudage : un filet par opération — au taraud ou à la fraise à fileter (V1.3.34)
   const byT=new Map();
   plain.forEach(function(s){
     // un groupe (même Ø, même départ) peut mêler filets à droite / à gauche, ou trous lisses
     const ks=[];of(s).forEach(function(x){if(x.thread){const k=faoThreadKey(x.thread);if(ks.indexOf(k)<0)ks.push(k);}});
     ks.forEach(function(k){if(!byT.has(k))byT.set(k,[]);byT.get(k).push(s);});});
   byT.forEach(function(list,k){
-    const tp=Object.assign(faoOpDefaults('drill'),base,{cycle:'tap',thKey:k,hf:'plain',holeSel:hsel(list)});
+    const tp=Object.assign(faoOpDefaults('drill'),base,{cycle:cfg.tap==='mill'?'thmill':'tap',thKey:k,hf:'plain',holeSel:hsel(list)});
     push(tp);faoDrillAutoTool(setup,tp,list[0].d);
   });
   if(!quiet)faoChanged(); // V0.99.10 : plusieurs orientations → un seul rafraîchissement, à la fin
   const names=made.map(function(o){const t=faoToolById(setup,o.toolId);
-    const nm=o.gRole==='fraisure'?'Fraisure':(o.gRole==='alesage'?(o.cycle==='ream'?'Alésage':'Alésage fraisé'):(o.gRole==='pretrou'?'Pré-trou d’alésage':({spot:'Pointage',drill:'Perçage',peck:'Perçage (débourrage)',tap:'Taraudage',helix:'Lamage fraisé'}[o.cycle]||o.cycle)));
+    const nm=o.gRole==='fraisure'?'Fraisure':(o.gRole==='alesage'?(o.cycle==='ream'?'Alésage':'Alésage fraisé'):(o.gRole==='pretrou'?'Pré-trou d’alésage':({spot:'Pointage',drill:'Perçage',peck:'Perçage (débourrage)',tap:'Taraudage',thmill:'Filetage à la fraise',helix:'Lamage fraisé'}[o.cycle]||o.cycle)));
     return nm+' T'+t.num+' '+t.name;});
   let msg='Gamme créée : '+names.join(' → ')+'.';
   if(skipped.length)msg+=' Petit trou du double perçage (Ø'+skipped.map(function(s){return +(+s.d).toFixed(2);}).join(', Ø')+') laissé pour l’autre côté.';
@@ -1618,4 +1628,149 @@ function faoHelixTool(setup,op,d){
   }
   op.toolId=t.id;delete op.cut;
   return {tool:t,made:made};
+}
+
+/* ----- V1.3.34 : FILETAGE À LA FRAISE (Fred, 03/12 : « ajouter les taraudages à la fraise » ; trous
+   taraudés seuls, pas les filetages extérieurs) -----
+   Fraise à fileter (outil kind 'thmill') : t.p = pas de ses dents, t.nr = rangées de dents (1 = mono-dent :
+   tous les pas, une hélice continue sur toute la longueur ; ≥ 2 = multi-dents d'un seul pas : un tour par
+   tronçon de nr pas). Par trou et par passe radiale : descente au centre du trou (déjà percé au Ø mineur),
+   entrée par une droite puis un quart d'arc tangent, hélice en quarts de tour, sortie par un quart d'arc
+   tangent et une droite vers le centre. En AVALANT (G3, broche M3) : filet à droite de bas en haut, filet à
+   gauche de haut en bas. Rayon de la dernière passe R = (Ø nominal − Ø fraise) / 2 (+ correction de cote / 2) ;
+   passes radiales régulières depuis le Ø mineur. Correcteur G41 (Usure / Machine) sur la dernière passe,
+   comme l'alésage fraisé (faoHelixFinPass). La pointe de la fraise descend où descendrait le taraud
+   (longueur filetée de la fonction Perçage, sinon profondeur − 2 pas). */
+function faoThMillRows(t){ const n=Math.round(+(t&&t.nr)); return n>=1?Math.min(200,n):1; }
+function faoThMillPasses(op){ const v=Math.round(+(op&&op.thPasses)); return v>=1?Math.min(10,v):1; }
+function faoThGeom(th){
+  // Filet intérieur : D (Ø nominal, fond du filet), D1 (Ø mineur, crête), p (pas), cône (non fraisable ici)
+  if(!th||!th.size||typeof isoThread!=='function')return null;
+  const T=isoThread(th.size);if(!T)return null;
+  const I=(typeof threadInfo==='function')?threadInfo(th.size):{fam:'M'};
+  const D=+T[1],p=+th.p||+T[2];if(!(D>0)||!(p>0))return null;
+  const k=(I.fam==='G'||I.fam==='Rc')?1.280654:1.082532; // 55° (Whitworth gaz) / 60° (ISO, UN)
+  return {D:D,D1:D-k*p,p:p,cone:!!I.cone};
+}
+function faoThMillFeedK(op,t){
+  // Avance au CENTRE de la fraise = avance à la périphérie × (D − d) / D (interpolation intérieure)
+  const h=((op&&op.holes)||[]).find(function(x){return x.thread;});
+  const g=h?faoThGeom(h.thread):null,d=(t&&+t.d>0)?+t.d:0;
+  if(!g||!(d>0)||d>=g.D)return 1;
+  return Math.max(0.05,Math.min(1,(g.D-d)/g.D));
+}
+function faoThMillSeg(moves,c,R,zA,zB,nq,pit,comp,rp){
+  // Un tronçon : entrée (droite + quart d'arc) → nq quarts d'hélice de zA à zB → sortie (quart d'arc + droite).
+  // Entrée et sortie suivent l'hélice (± pas/8 sur leur 45° autour du trou). comp : 'off' | 'wear' | 'control'.
+  const sg=zB>=zA?1:-1,e8=sg*pit/8,rc=R/2,lx=c.x+R-rc;
+  const ctl=comp==='control',on=comp!=='off';
+  const kL=ctl?(rc+rp)/rc:0,kW=ctl?(R+rp)/R:0;
+  const add=function(m,k,dd){ if(ctl){ if(k)m.pgk=k; if(dd)m.pgd=dd; } moves.push(m); return m; };
+  moves.push({r:0,x:c.x,y:c.y,z:zA-e8}); // au centre du trou, à la hauteur d'entrée
+  const a1=add({r:0,x:lx,y:c.y-rc,z:zA-e8},0,[0,-rp]); if(on)a1.cmp='G41';
+  add({r:0,x:c.x+R,y:c.y,z:zA,arc:{i:0,j:rc,cw:false}},kL);
+  let a=0;
+  for(let q=1;q<=nq;q++){
+    const b=q*Math.PI/2;
+    add({r:0,x:c.x+R*Math.cos(b),y:c.y+R*Math.sin(b),z:zA+(zB-zA)*q/nq,arc:{i:-R*Math.cos(a),j:-R*Math.sin(a),cw:false}},kW);
+    a=b;
+  }
+  const ex=c.x+R*Math.cos(a),ey=c.y+R*Math.sin(a),ux=Math.cos(a),uy=Math.sin(a);
+  const ocx=c.x+(R-rc)*ux,ocy=c.y+(R-rc)*uy;
+  add({r:0,x:ocx-rc*uy,y:ocy+rc*ux,z:zB+e8,arc:{i:ocx-ex,j:ocy-ey,cw:false}},kL);
+  const d1=add({r:0,x:c.x,y:c.y,z:zB+e8}); if(on)d1.cmp='G40';
+}
+function faoThMillSegs(zBot,zTop,pit,rows,lh){
+  // Tronçons [zA, zB, nq] dans l'ordre d'usinage. Mono-dent : une hélice continue de zBot (+ pas/8) jusqu'à
+  // ce que la dent sorte par le dessus ; multi-dents : un tour (4 quarts) par tronçon, tronçons espacés de
+  // (nr − 1) pas — une rangée de recouvrement, départs à un nombre entier de pas (même hélice).
+  const z0=zBot+pit/8,out=[];
+  if(rows<=1){
+    const nq=Math.max(4,Math.ceil((zTop-z0)/pit*4-1e-9)),z1=z0+nq*pit/4;
+    out.push(lh?[z1,z0,nq]:[z0,z1,nq]);
+    return out;
+  }
+  const step=(rows-1)*pit;let z=z0,k=0;
+  for(;;){ out.push(lh?[z+pit,z,4]:[z,z+pit,4]); if(z+rows*pit>=zTop-1e-6||++k>500)break; z+=step; }
+  if(lh)out.reverse();
+  return out;
+}
+function faoGenThMillPlan(plan,toolD,op,secuAbs,tool,toolDN){
+  const moves=[],rt=toolD/2,rows=faoThMillRows(tool),nP=faoThMillPasses(op),comp=faoHelixComp(op);
+  const cc=faoDCorVal(op&&op.coteCor)/2; // + = filet plus grand (au Ø) : dernière passe seulement
+  const rp=(+toolDN>0?+toolDN:toolD)/2;
+  const skip=[];
+  plan.forEach(function(p){
+    const g=p.th?faoThGeom(p.th):null;
+    if(!g||g.cone){skip.push(p);return;}
+    const pit=g.p; // pas du FILET (une multi-dents d'un autre pas est signalée dans la fiche)
+    const Rn=(g.D-toolD)/2,Rmin=(g.D1-toolD)/2;
+    if(!(Rmin>0.02)||!(Rn>Rmin)){skip.push(p);return;} // fraise trop grosse pour le Ø mineur
+    const s=Math.max(+secuAbs||0,p.rfp+2);
+    const segs=faoThMillSegs(p.zTip,p.rfp,pit,rows,!!p.th.lh);
+    moves.push({r:1,x:p.x,y:p.y,z:s});
+    moves.push({r:1,x:p.x,y:p.y,z:p.rfp+1});
+    for(let k=1;k<=nP;k++){
+      const last=k===nP,R=Rmin+(Rn-Rmin)*k/nP+(last?cc:0);
+      if(!(R>0.02))continue;
+      segs.forEach(function(sg){ faoThMillSeg(moves,p,R,sg[0],sg[1],sg[2],pit,last?comp:'off',rp); });
+    }
+    moves.push({r:1,x:p.x,y:p.y,z:s});
+  });
+  if(skip.length)moves.thSkip=skip.length;
+  return moves;
+}
+function faoThMillToolD(g){
+  // Ø de la fraise créée : 90 % du Ø mineur (M6 → 4,4 ; M8 → 5,9 ; M10 → 7,5 ; M12 → 9,0), 16 au plus
+  return Math.max(0.5,Math.min(16,Math.floor(g.D1*0.9*10)/10));
+}
+function faoThMillTool(setup,op){
+  // Fraise à fileter de la bibliothèque qui entre dans le Ø mineur (≥ 45 % du Ø nominal) : multi-dents du
+  // pas du filet d'abord, sinon mono-dent ; la plus grosse. Sinon création d'une multi-dents du pas.
+  const h0=(op.holes||[]).find(function(h){return h.thread;});
+  if(!h0)return null;
+  const g=faoThGeom(h0.thread);if(!g)return null;
+  const tools=setup.tools||(setup.tools=[]);
+  const ok=function(x){return x&&x.kind==='thmill'&&+x.d<g.D1-0.1&&+x.d>=0.45*g.D&&(faoThMillRows(x)===1||Math.abs(+x.p-g.p)<1e-6);};
+  const cur=faoToolById(setup,op.toolId);
+  if(ok(cur))return null;
+  const c=tools.filter(ok).sort(function(a,b){return (faoThMillRows(b)>1)-(faoThMillRows(a)>1)||+b.d-(+a.d);});
+  let t=c[0],made=false;
+  if(!t){
+    const D=faoThMillToolD(g),n=tools.reduce(function(m,x){return Math.max(m,+x.num||0);},0)+1;
+    const nr=Math.max(2,Math.ceil(1.5*g.D/g.p));
+    t={id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Fraise à fileter D'+D+' pas '+String(g.p).replace('.',','),kind:'thmill',d:D,p:g.p,nr:nr,cornerR:0,flutes:D>=6?4:3,vc:100,fz:0.04,mat:'Carbure'};
+    tools.push(t);made=true;
+  }
+  op.toolId=t.id;delete op.cut;
+  return {tool:t,made:made};
+}
+function faoThMillRows_ui(setup,op,rd,d){
+  // Fiche de l'opération « Filetage à la fraise » : longueur filetée, passes radiales, correcteur, résumé
+  const t=faoToolById(setup,op.toolId);
+  rd.appendChild(faoLab('Longueur filetée'));
+  rd.appendChild(faoNumFx(op,'tapLen',(+op.tapLen)||0,function(v){op.tapLen=Math.max(0,v);},52,0.5,'Longueur filetée depuis le dessus (mm) — 0 = longueur de la fonction Perçage, sinon profondeur du trou − 2 pas'));
+  rd.appendChild(faoLab('Passes'));
+  rd.appendChild(faoNumFx(op,'thPasses',faoThMillPasses(op),function(v){const n=Math.round(v);if(n>1)op.thPasses=Math.min(10,n);else delete op.thPasses;},40,1,
+    'Passes radiales : la profondeur du filet est prise en plusieurs fois, régulièrement, du Ø mineur au Ø nominal (2 ou 3 pour un gros pas ou une matière dure). 1 = filet fait en une passe.'));
+  rd.appendChild(faoLab('Correcteur'));
+  rd.appendChild(faoSel([['off','Aucun'],['wear','Usure (G41)'],['control','Machine (G41)']],faoHelixComp(op),
+    function(v){if(v==='wear'||v==='control')op.helixComp=v;else delete op.helixComp;},
+    'Correcteur d’outil de la dernière passe — Aucun : centre de la fraise programmé · Usure : G41, trajectoire au centre de la fraise, la CN ne corrige que l’usure (filet trop serré au tampon : rayon négatif dans la table) · Machine : G41, trajectoire au Ø nominal, la CN décale du rayon de la table d’outils. Entrée G41 et sortie G40 dans le trou.'));
+  const h0=(op.holes||[]).find(function(h){return h.thread;}),g=h0?faoThGeom(h0.thread):null;
+  const nt=document.createElement('span');nt.className='fao-meta';
+  const fr=function(v,n){return String(+(+v).toFixed(n||3)).replace('.',',');};
+  if(!h0)nt.textContent='⚠ aucun trou fileté sélectionné (fonction Perçage taraudée, ou « Taraudé M… » choisi dans la liste)';
+  else if(!g||g.cone)nt.textContent='⚠ filet '+holeThreadLabel(h0.thread)+' conique : pas de filetage à la fraise (taraud)';
+  else if(t.kind!=='thmill')nt.textContent='⚠ T'+t.num+' n’est pas une fraise à fileter';
+  else{
+    const rows=faoThMillRows(t),D=+t.d;
+    if(!(D<g.D1-0.02))nt.textContent='⚠ fraise Ø'+fr(D)+' trop grosse : elle doit entrer dans le Ø mineur '+fr(g.D1)+' du '+holeThreadLabel(h0.thread);
+    else nt.textContent=holeThreadLabel(h0.thread)+' · Ø'+fr(D)+(rows>1?(' · '+rows+' dents'):' mono-dent')+' · G3 '+(h0.thread.lh?'descendant':'montant')+' · F centre × '+fr(faoThMillFeedK(op,t),2);
+    nt.title='Fraise Ø'+fr(D)+(rows>1?(', '+rows+' rangées de dents de pas '+fr(t.p)+' : un tour d’hélice par tronçon'):', mono-dent : une hélice continue sur toute la longueur')+
+      ' · rayon de trajectoire '+fr((g.D-D)/2)+' · en avalant (G3) '+(h0.thread.lh?'de haut en bas (filet à gauche)':'de bas en haut (filet à droite)')+
+      ' · avance de la fiche ramenée au centre de la fraise : × (Ø'+fr(g.D)+' − Ø'+fr(D)+') / Ø'+fr(g.D)+' = × '+fr(faoThMillFeedK(op,t),3);
+    if(rows>1&&Math.abs(+t.p-g.p)>1e-6){const w=document.createElement('div');w.className='fao-note';w.textContent='⚠ La fraise T'+t.num+' a des dents de pas '+fr(t.p)+' : le filet '+holeThreadLabel(h0.thread)+' demande le pas '+fr(g.p)+'.';d.appendChild(w);}
+  }
+  rd.appendChild(nt);
 }
