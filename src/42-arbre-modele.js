@@ -559,6 +559,10 @@ function treeCompContent(L,inst,c,lv){
     html:'<span>'+icon+'</span><span class="nm">'+asmEsc(label)+(meta?' <span style="color:var(--muted)">'+asmEsc(meta)+'</span>':'')+'</span>',
     title:'Lecture seule — double-clic = modéliser « '+(c.name||'')+' »'+(fid?' et sélectionner cette fonction':''),
     on:fid?{click:on.click,dbl:()=>treeOpenFeature(inst.path,fid)}:on});
+  // V1.3.40 : composant fait d'un seul STEP à plusieurs pièces (« Pièce à assembler ») — ses pièces
+  // et sous-ensembles directement, modifiables d'ici : 👁, clic droit = couleur, supprimer, exporter
+  {const F0=D.features||[],St=F0.filter(f=>f&&f.type==='import'&&f.visible!==false&&typeof importTreeOf==='function'&&importTreeOf(f));
+    if(St.length===1&&F0.every(f=>f&&f.type==='import')&&!(D.sketches||[]).length){importTreeRows(L,St[0],importTreeOf(St[0]),lv,{asm:true});return;}}
   ro(0,'⬒','Origine','',true);
   const CG=(D.cgeo||[]).filter(k=>k&&k.kind);
   if(CG.length)ro(0,'📐','Construction','('+CG.length+')',true);

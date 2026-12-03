@@ -652,39 +652,97 @@ function importRaycast(raycaster,intersects){
 }
 let impTreeOpen=new Set(); // nœuds dépliés (« idFonction » ou « idFonction/chemin ») : état de vue
 function importTreeOf(f){
-  const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
+  // V1.3.40 : aussi pour l'import d'un AUTRE composant de l'assemblage (maillage gardé dans la table)
+  const m=f&&(f._mesh||((importGeom.get(f.id)||{}).mesh)),g=m&&m.geometry,O=g&&g.userData&&g.userData.impOcc;
   return O&&O.tree&&O.tree.k&&O.tree.k.length?O.tree:null;
+}
+/* ---- V1.3.40 : modifier un STEP inséré dans un assemblage SANS entrer dans sa pièce ----
+   Fred, 03/12 : « un gros STEP avec des sous-ensembles […] pouvoir cacher / montrer les sous-composants
+   ou pièces et changer leur couleur » ; « supprimer des composants inutiles » ; « l'insertion en tant
+   qu'ensemble existe déjà, je veux juste pouvoir l'éditer et la modifier ». La fonction import peut
+   donc vivre dans le document d'un autre composant que la pièce active : on la retrouve là
+   (importFeatFind), on la modifie avec l'annulation de l'assemblage, et l'image du composant est
+   refaite. Supprimer = f.delOcc : pièces retirées de la vue, de l'arborescence, de l'image
+   d'assemblage et des exports STEP ; « Rétablir » les rend (Ctrl+Z aussi). Le solide exact et la
+   FAO du STEP restent entiers. */
+function importFeatFind(fid){
+  // {f, d, c} : la fonction import, son document, et son composant s'il n'est pas la pièce active
+  let f=(doc.features||[]).find(x=>x&&x.id===fid);if(f)return {f,d:doc,c:null};
+  try{if(typeof asm!=='undefined'&&asm)for(const c of asm.comps){
+    if(!c||!c.doc||c.doc===doc)continue;
+    f=(c.doc.features||[]).find(x=>x&&x.id===fid);if(f)return {f,d:c.doc,c};
+  }}catch(e){}
+  return null;
+}
+function importFeatEdit(fid,label,fn){
+  // Modifie la fonction import fid (fn(f)), là où elle est, avec la bonne annulation
+  const R=importFeatFind(fid);if(!R)return false;
+  if(!R.c){
+    docPushUndo(label);fn(R.f);
+    markDirty();builtVersion=-1;builtHash=null;rebuild();
+  }else{
+    asmPush(label,[R.c.id]);fn(R.f);
+    R.c._stale=true; // image du composant à refaire (47) — arêtes et faces exactes reprises (affichage seul)
+    asmCaptureKeep={c:R.c};
+    try{asmBuildSnapshots();}catch(e){}finally{asmCaptureKeep=null;}
+    try{asmNotify();}catch(e){}
+  }
+  try{renderTree();renderProps();}catch(e){}
+  return true;
+}
+function importDelOf(f){return new Set(f&&Array.isArray(f.delOcc)?f.delOcc:[]);}
+function importDelSet(fid,occ,del){
+  // del : supprimer ces pièces ; sinon les rétablir (occ null : toutes)
+  const R=importFeatFind(fid);if(!R)return false;
+  return importFeatEdit(fid,(del?'suppression':'retour')+' de pièces de « '+R.f.name+' »',f=>{
+    const D=importDelOf(f);
+    if(del)(occ||[]).forEach(o=>D.add(o));else if(occ==null)D.clear();else occ.forEach(o=>D.delete(o));
+    if(D.size)f.delOcc=[...D].sort((a,b)=>a-b);else delete f.delOcc;
+    if(Array.isArray(f.hidOcc)){f.hidOcc=f.hidOcc.filter(o=>!D.has(o));if(!f.hidOcc.length)delete f.hidOcc;}
+  });
 }
 function importHideSet(f,occ,hide){
   // 👁 d'un nœud : masque / affiche toutes ses occurrences (vue seule, annulable, enregistré).
-  docPushUndo((hide?'masquer':'afficher')+' des pièces de « '+f.name+' »');
-  const H=new Set(f.hidOcc||[]);occ.forEach(o=>{if(hide)H.add(o);else H.delete(o);});
-  if(H.size)f.hidOcc=[...H].sort((a,b)=>a-b);else delete f.hidOcc;
+  const lab=(hide?'masquer':'afficher')+' des pièces de « '+f.name+' »';
+  const upd=g=>{const H=new Set(g.hidOcc||[]);occ.forEach(o=>{if(hide)H.add(o);else H.delete(o);});
+    if(H.size)g.hidOcc=[...H].sort((a,b)=>a-b);else delete g.hidOcc;};
+  const R=importFeatFind(f.id);
+  if(R&&R.c){importFeatEdit(f.id,lab,upd);return;} // STEP d'un autre composant (V1.3.40)
+  docPushUndo(lab);upd(f);
   try{importHideApply(f);}catch(e){}
   try{if(bodyVisSig()!==edgeOverlayVisSig)buildEdgeOverlay();}catch(e){} // V0.23.8 : leurs arêtes suivent
   markDirty();renderTree();
 }
-function importTreeRows(L,f,T,lvl){
-  // Lignes de l'arborescence d'un STEP sous sa fonction (42, featNode).
-  const H=new Set(f.hidOcc||[]),q=typeof treeQuery!=='undefined'&&!!treeQuery;
+function importTreeRows(L,f,T,lvl,opt){
+  // Lignes de l'arborescence d'un STEP sous sa fonction (42, featNode) — ou, opt.asm (V1.3.40),
+  // sous l'occurrence de son composant dans l'arbre de l'assemblage (treeCompContent).
+  const H=new Set(f.hidOcc||[]),D=importDelOf(f),q=typeof treeQuery!=='undefined'&&!!treeQuery;
   const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   const rows=(n,path,lv)=>n.k.forEach((c,i)=>{
-    const key=f.id+'/'+path+i,open=!!c.k.length&&(impTreeOpen.has(key)||q);
-    const nh=c.o.reduce((s,o)=>s+(H.has(o)?1:0),0),all=nh===c.o.length,some=nh>0&&!all;
+    const vo=D.size?c.o.filter(o=>!D.has(o)):c.o;
+    if(!vo.length)return; // supprimé
+    const kids=c.k.filter(x=>x.o.some(o=>!D.has(o)));
+    const key=f.id+'/'+path+i,open=!!kids.length&&(impTreeOpen.has(key)||q);
+    const nh=vo.reduce((s,o)=>s+(H.has(o)?1:0),0),all=nh===vo.length,some=nh>0&&!all;
     L.push({lvl:lv,cls:'tnode'+(all?' hidden':''),
-      title:(c.k.length?'Sous-ensemble · '+c.o.length+' pièce(s)':'Pièce')+' du STEP « '+f.name+' » · 👁 = afficher / masquer dans la vue (la FAO et le solide exact ne changent pas)',
-      html:'<span class="tri">'+(c.k.length?(open?'▼':'▶'):'')+'</span><span>'+(c.k.length?'📦':'🧊')+'</span><span class="nm">'+esc(c.n)+
-        (c.k.length?' <span style="color:var(--muted)">· '+c.o.length+(nh?' · '+nh+' masquée(s)':'')+'</span>':'')+'</span>'+
+      title:(kids.length?'Sous-ensemble · '+vo.length+' pièce(s)':'Pièce')+' du STEP « '+f.name+' » · 👁 = afficher / masquer · clic droit = couleur, supprimer, exporter',
+      html:'<span class="tri">'+(kids.length?(open?'▼':'▶'):'')+'</span><span>'+(kids.length?'📦':'🧊')+'</span><span class="nm">'+esc(c.n)+
+        (kids.length?' <span style="color:var(--muted)">· '+vo.length+(nh?' · '+nh+' masquée(s)':'')+'</span>':'')+'</span>'+
         '<span class="eye" title="Afficher / masquer"'+(some?' style="opacity:.45"':'')+'>'+(all?EYE_OFF:'👁')+'</span>',
       on:{
-        tri:()=>{if(!c.k.length)return;if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);renderTree();},
-        eye:()=>importHideSet(f,c.o,!all),
-        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,c.o,c.n),
-        click:()=>{if(c.k.length){if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);}
+        tri:()=>{if(!kids.length)return;if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);renderTree();},
+        eye:()=>importHideSet(f,vo,!all),
+        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,vo,c.n),
+        click:()=>{if(kids.length){if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);}
+          if(opt&&opt.asm){renderTree();return;}
           treeSel=[f.id];sel={kind:'feature',id:f.id};renderTree();renderProps();}}});
     if(open)rows(c,path+i+'/',lv+1);
   });
   rows(T,'',lvl);
+  if(D.size)L.push({lvl,cls:'tnode',style:{opacity:'0.6'},
+    title:'Pièces supprimées de ce STEP · clic = les rétablir toutes (Ctrl+Z aussi)',
+    html:'<span class="tri"></span><span>♻</span><span class="nm">'+D.size+' pièce(s) supprimée(s) · rétablir</span>',
+    on:{click:()=>importDelSet(f.id,null,false)}});
 }
 function importHideApply(f){
   // Pièces masquées d'un import (f.hidOcc : n° d'occurrence) : leurs triangles sont aplatis
@@ -692,7 +750,7 @@ function importHideApply(f){
   // triangle et de face intacts). La FAO (faoGeo) et le solide exact (brep) n'y voient rien.
   const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
   if(!g||!O||!g.attributes||!g.attributes.position)return;
-  const H=Array.isArray(f.hidOcc)?f.hidOcc.filter(i=>i>=0&&i<O.nOcc):[];
+  const H=[...new Set([].concat(Array.isArray(f.hidOcc)?f.hidOcc:[],Array.isArray(f.delOcc)?f.delOcc:[]))].filter(i=>i>=0&&i<O.nOcc); // V1.3.40 : + supprimées
   const key=H.slice().sort((a,b)=>a-b).join(',');
   if((g.userData.impHidKey||'')===key)return;
   const pa=g.attributes.position,P=pa.array;
@@ -891,24 +949,73 @@ function importOccColOf(f,O){
   Object.keys(C).forEach(i=>{const o=+i,v=+C[i];if(Number.isInteger(o)&&o>=0&&(!n||o<n)&&isFinite(v)&&v>=0&&v<=0xffffff){out[o]=v;k++;}});
   return k?out:null;
 }
+/* ---- V1.3.40 : TRANSPARENCE pièce par pièce (Fred, 03/12 : « et transparence aussi ») ----
+   f.occGl = {n° d'occurrence: verre 0,1…0,99 (1 = opaque, comme la fiche d'un corps)}. Rendue dans
+   l'image d'assemblage (mode Placer, et autour de la pièce en mode Modéliser) : asmCaptureActive (47)
+   retire ces triangles du maillage opaque et les dessine à part, avec la transparence du corps. */
+function importOccGlOf(f,O){
+  const C=f&&f.occGl;if(!C||typeof C!=='object')return null;
+  const out={};let k=0;
+  Object.keys(C).forEach(i=>{const o=+i,v=+C[i];if(Number.isInteger(o)&&o>=0&&(!O||o<O.nOcc)&&v>=0.1&&v<0.999){out[o]=Math.round(v*1000)/1000;k++;}});
+  return k?out:null;
+}
+function importGlassSplit(b,g){
+  // b : corps « import » affiché ; g : son maillage cloné (image). → [{gl, geo}] ; les triangles
+  // repris sont aplatis dans g (mêmes numéros de triangle : faces exactes et mesures inchangées)
+  const fid=b&&(b.ref||b.id),f=fid&&(doc.features||[]).find(x=>x&&x.id===fid);
+  const sg=b&&b.mesh&&b.mesh.geometry,O=sg&&sg.userData&&sg.userData.impOcc,GR=sg&&sg.userData&&sg.userData.occGroups;
+  const G=importOccGlOf(f,O);
+  if(!G||!GR||g.index||!g.attributes.position)return [];
+  const D=importDelOf(f),H=new Set(f.hidOcc||[]);
+  const P=g.attributes.position.array,N=g.getAttribute('normal'),C=g.getAttribute('color'),nt=(P.length/9)|0;
+  const by=new Map();
+  GR.forEach(gr=>{const o=O.faceOcc[gr.f];const v=G[o];if(v==null||D.has(o)||H.has(o))return;if(!by.has(v))by.set(v,[]);by.get(v).push(gr);});
+  const out=[];
+  by.forEach((L,v)=>{
+    let n=0;L.forEach(gr=>{n+=Math.max(0,Math.min(gr.count,nt-gr.start));});
+    if(!n)return;
+    const pos=new Float32Array(n*9),nor=N&&N.itemSize===3?new Float32Array(n*9):null,col=C&&C.itemSize===3?new Float32Array(n*9):null;let k=0;
+    L.forEach(gr=>{
+      const t1=Math.min(nt,gr.start+gr.count);if(t1<=gr.start)return;
+      const a=gr.start*9,z=t1*9;
+      pos.set(P.subarray(a,z),k);if(nor)nor.set(N.array.subarray(a,z),k);if(col)col.set(C.array.subarray(a,z),k);k+=z-a;
+      for(let q=a;q<z;q+=9){P[q+3]=P[q+6]=P[q];P[q+4]=P[q+7]=P[q+1];P[q+5]=P[q+8]=P[q+2];}
+    });
+    const ng=new THREE.BufferGeometry();
+    ng.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    if(nor)ng.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));else ng.computeVertexNormals();
+    if(col)ng.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    out.push({gl:v,geo:ng});
+  });
+  if(out.length)g.attributes.position.needsUpdate=true;
+  return out;
+}
+function importSetOccGl(fid,occ,gl){
+  // gl : verre 0,1…0,99 ; null ou ≥ 1 = opaque
+  const R=importFeatFind(fid);if(!R||!Array.isArray(occ)||!occ.length)return false;
+  return importFeatEdit(fid,'transparence de pièces de « '+R.f.name+' »',f=>{
+    const C=Object.assign({},f.occGl||{});
+    occ.forEach(o=>{if(gl==null||!(gl<0.999))delete C[o];else C[o]=Math.max(0.1,Math.round(gl*1000)/1000);});
+    if(Object.keys(C).length)f.occGl=C;else delete f.occGl;
+  });
+}
 function bodyColorOfImport(f){
   try{const b0=(doc.bodies&&doc.bodies[0]&&doc.bodies[0].id)||'';return new THREE.Color(bodyColorOf(f.body||b0)).getHex();}catch(e){return 0x0a84ff;}
 }
 function importSetOccCol(fid,occ,hex){
   // hex null = couleur automatique (celle du coloriage choisi, ou du corps)
-  const f=(doc.features||[]).find(x=>x&&x.id===fid);if(!f||!Array.isArray(occ)||!occ.length)return false;
-  docPushUndo('couleur de pièce de « '+f.name+' »');
-  const C=Object.assign({},f.occCol||{});
-  occ.forEach(o=>{if(hex==null)delete C[o];else C[o]=hex&0xffffff;});
-  if(Object.keys(C).length)f.occCol=C;else delete f.occCol;
-  markDirty();builtVersion=-1;builtHash=null;rebuild();
-  try{renderTree();renderProps();}catch(e){}
-  return true;
+  const R=importFeatFind(fid);if(!R||!Array.isArray(occ)||!occ.length)return false; // V1.3.40 : aussi dans un autre composant
+  return importFeatEdit(fid,'couleur de pièce de « '+R.f.name+' »',f=>{
+    const C=Object.assign({},f.occCol||{});
+    occ.forEach(o=>{if(hex==null)delete C[o];else C[o]=hex&0xffffff;});
+    if(Object.keys(C).length)f.occCol=C;else delete f.occCol;
+  });
 }
 function importPieceColorPick(fid,occ,name){
   // sélecteur de couleur du système, ouvert tout de suite
-  const f=(doc.features||[]).find(x=>x&&x.id===fid);if(!f)return;
-  const cur=f.occCol&&f.occCol[occ[0]]!=null?f.occCol[occ[0]]:bodyColorOfImport(f);
+  const R=importFeatFind(fid);if(!R)return;const f=R.f;
+  const b0=R.c&&R.d.bodies&&R.d.bodies[0];
+  const cur=f.occCol&&f.occCol[occ[0]]!=null?f.occCol[occ[0]]:R.c?((b0&&b0.color>0)?b0.color:0x0a84ff):bodyColorOfImport(f);
   const inp=document.createElement('input');inp.type='color';inp.value='#'+(cur>>>0).toString(16).padStart(6,'0');
   inp.style.cssText='position:fixed;left:-50px;top:-50px;opacity:0;width:1px;height:1px';
   document.body.appendChild(inp);

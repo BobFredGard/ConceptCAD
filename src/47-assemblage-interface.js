@@ -42,12 +42,17 @@ function asmMat4(F){
 }
 const asmEsc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 /* ── instantanés d'affichage ── */
+// V1.3.40 : {c} pendant une retouche d'AFFICHAGE seul d'un STEP (pièces masquées, supprimées, couleurs —
+// importFeatEdit, 90) : arêtes et faces exactes inchangées, reprises de l'image précédente (3,1 s sur
+// le STEP de Fred du 03/12, pour chaque clic sur un 👁)
+let asmCaptureKeep=null;
 function asmCaptureActive(){
   // Fin de rejeu (buildDone) : maillages du composant actif, clonés (le rejeu suivant libère
   // les originaux). Seulement avec des composants — une pièce seule ne paie rien.
   if(!asm||(!asmOn()&&!asm._force))return;
   const c=asmActiveComp();if(!c)return;
   const items=[];
+  const keep=asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap?c._snap:null;
   (bodies||[]).forEach(b=>{
     if(!b||b.ghost||!b.mesh||!b.mesh.geometry||b.visible===false)return;
     try{
@@ -58,15 +63,21 @@ function asmCaptureActive(){
       const bid=bodyIdOfRuntime(b);
       // V0.29.0 : faces exactes (plan / cylindre) de chaque groupe du maillage — mesures entre pièces (48-assemblage-mesure)
       const grp=asmGrpNorm((b.mesh.geometry.userData||{}).occGroups);g.userData.occGroups=grp||undefined;
-      const fg=grp?asmFaceTable(b):null;
+      const k0=keep&&keep.items[items.length];
+      const fg=grp?(k0&&k0.fg&&k0.geo&&k0.geo.attributes.position&&k0.geo.attributes.position.count===g.attributes.position.count?k0.fg:asmFaceTable(b)):null;
       const vc=!!(m.vertexColors&&g.getAttribute('color')); // V0.99.40 : STEP multicolore (couleur par pièce) gardé en assemblage
-      items.push({vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}); // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
+      // V1.3.40 : pièces d'un STEP rendues transparentes une à une (f.occGl) — retirées de ce maillage,
+      // ajoutées plus bas en maillages à part, chacun avec sa transparence (verre, comme un corps)
+      let glx=[];try{if(b.kind==='import'&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
+      const it0={vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}; // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
+      items.push(it0);
+      glx.forEach(x=>items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:null,fg:null,vc:vc&&!!x.geo.getAttribute('color')})));
     }catch(e){}
   });
+  const pedges=keep?keep.pedges:asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)
+  const pfaces=keep?keep.pfaces:asmSkCaptureFaces(); // faces planes / cylindriques : références de construction des autres (46)
   if(c._snap)asmSnapFree(c._snap);
   const edges=asmEdgeCapture(); // arêtes pour le mode Placer (48-assemblage-apparence)
-  const pedges=asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)
-  const pfaces=asmSkCaptureFaces(); // faces planes / cylindriques : références de construction des autres (46)
   // V0.35.0 : spirales des filets cosmétiques (taraudages, filetages — 76) des corps affichés :
   // dessinées avec chaque occurrence, donc cachées avec elle
   let thr=null;

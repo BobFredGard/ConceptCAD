@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**867 versions**, de `2026-09-28b` à `V1.3.39` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**868 versions**, de `2026-09-28b` à `V1.3.40` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9895,3 +9895,16 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** : `76-percage` nouvelle fonction Perçage (et avant-trou d'un double perçage) en pointe 140°, 140° en tête des listes ; `53-scripts-pieces` idem ; `89-fao-percage FAO_DRILL_ANG / faoHoleTipAngOf / faoDrillAutoTool` : foret créé à 140° (nom « Foret D… » sans angle ; autre angle écrit dans le nom), trou d'une fonction Perçage à pointe dessinée → foret du même angle, trou d'un STEP (`o.step`, sans fonction Perçage) → foret 140° quelle que soit la pointe ; la pointe du foret reste sur la pointe du modèle, la fiche signale l'écart du plein Ø ; `89-fao-outils` type « Foret » choisi → 140° ; `89-fao-tour-10-modele` forets de tour neufs à 140°. Pièces et forets déjà enregistrés : angles gardés.
 
 **Test** : `test_fao_percage_pointe` (+4, 22), `test_fao_percage` (4a), `test_fao_tournage_3` (forets 140°). STEP exporté puis réimporté (trous 118° et 140°) : forets 140°, pointes sur celles du modèle.
+
+## V1.3.40 - Assemblage : pièces d'un STEP inséré masquées, colorées, transparentes ou supprimées depuis l'arbre
+
+**Cause** : Fred, 03/12, avec un gros STEP à sous-ensembles (nha5289602_asm, 110 solides) : « l'insérer dans un assemblage en tant qu'assemblage et pouvoir cacher / montrer les sous-composants ou pièces et changer leur couleur » ; « voir supprimer des composants inutiles » ; « l'insertion en tant qu'ensemble existe déjà, je veux juste pouvoir l'éditer et la modifier » ; « et transparence aussi ». Inséré comme « pièce à assembler », le STEP n'était qu'une ligne dans l'arbre de l'assemblage : il fallait entrer dans la pièce pour masquer ou colorer une pièce, et rien ne permettait d'en supprimer une ni de la rendre transparente.
+
+**Correctif** :
+- `42-arbre-modele treeCompContent` : un composant fait d'un seul STEP à plusieurs pièces montre directement ses sous-ensembles et pièces sous son occurrence (▶), avec 👁 et clic droit ;
+- `90-30-import` : `importFeatFind` / `importFeatEdit` retrouvent la fonction import dans le document de son composant et la modifient avec l'annulation de l'assemblage (Ctrl+Z / Ctrl+Y), l'image du composant refaite ; masquer, couleur (`importHideSet`, `importSetOccCol`) passent par là ;
+- **Supprimer** (`f.delOcc`, `importDelSet`) : pièces retirées de la vue, de l'arborescence, de l'image d'assemblage et des exports STEP (`importVisibleShape`, export d'une pièce / d'un sous-ensemble) ; ligne « ♻ n pièce(s) supprimée(s) · rétablir » en bas de l'arborescence. Le solide exact et la FAO du STEP restent entiers ;
+- **Transparence** par pièce ou sous-ensemble (`f.occGl`, `importSetOccGl`, menu : aucune / 30 / 60 / 85 %) : `importGlassSplit` sort ces triangles du maillage de l'image d'assemblage et les dessine à part, en verre comme un corps (mode Placer, et autour de la pièce en Modéliser ; pas dans la pièce elle-même) ;
+- `47-assemblage-interface asmCaptureActive` : pendant ces retouches d'affichage, arêtes et faces exactes de l'image précédente reprises (`asmCaptureKeep`) : 4 s → 0,2 s par clic sur le STEP de Fred.
+
+**Test** : `test_import_asm_edition` (17) : trois boîtes en un STEP inséré comme composant ; pièces dans l'arbre de l'assemblage, masquer / couleur / transparence / supprimer depuis la racine, une étape d'annulation chacune, Ctrl+Z / Ctrl+Y, « rétablir », export STEP sans pièces supprimées ni masquées, clé d'image et enregistrement. Dans l'appli (aperçu) avec le STEP de Fred : 9 nœuds de tête, sous-ensemble de 100 pièces masqué, couleur, transparence 60 %, suppression par vrai clic droit, 0,2 s par retouche.

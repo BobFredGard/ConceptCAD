@@ -1006,7 +1006,7 @@ function occRefShape(){
   if(typeof occHas!=='function'||!occHas()||typeof importLoneShapes!=='function')return null;
   let key='';
   try{key=(doc.features||[]).filter(f=>f&&f.type==='import'&&f.visible!==false).map(f=>{const e=importGeom.get(f.id);
-    return f.id+':'+(f.body||'')+':'+((f.src&&f.src.key)||'')+':'+(e&&e.brep?1:0)+':'+(f.hidOcc||[]).join('.');}).join('|');}catch(e){key='';}
+    return f.id+':'+(f.body||'')+':'+((f.src&&f.src.key)||'')+':'+(e&&e.brep?1:0)+':'+(f.hidOcc||[]).join('.')+':'+(f.delOcc||[]).join('.');}).join('|');}catch(e){key='';}
   if(_occLoneRef&&_occLoneRef.doc===doc&&_occLoneRef.key===key)return _occLoneRef.shape;
   occRefShapeFree();
   if(!key||!occLoneStep())return null;
