@@ -9,6 +9,7 @@ const SUITES = [
   'test_mesure_nurbs',
   'test_chanfrein_chaines',
   'test_chanfrein_sortie',
+  'test_chanfrein_trou_paroi',
   'test_highlight_order',
   'test_moteur_v3',
   'test_fresh_default',

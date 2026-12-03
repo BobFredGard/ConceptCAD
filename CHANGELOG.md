@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**880 versions**, de `2026-09-28b` à `V1.4.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**881 versions**, de `2026-09-28b` à `V1.4.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10015,3 +10015,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 - `test_percage_3d` (2b) : pointe 140° attendue (défaut de V1.3.39, demandé par Fred) ; `test_fao_percage_tranche` (5) : trou à fond plat, pointe du foret sur le fond (règle de V1.3.36).
 
 **Test** : `test_conge_bout_libre`, `test_decoupe_cylindre`, `test_noms_jumelles`, `test_percage_3d`, `test_fao_percage_tranche` verts ; `ci:full` à la livraison.
+
+## V1.4.1 - Chanfrein contre une paroi : plus de trou dans la paroi voisine
+
+**Cause** : Fred, 04/12, MERLIN-45-001 : « CAO : Chanfreins -> toujours de petits problèmes, l'avant dernier chanfreins fait un trou ». « Chanfrein exact (2 arêtes) » : arête droite du dessus + arc du congé R1 qui bute sur le flanc d'un bloc plus haut. La sortie de fraise (V1.3.50) trouvait l'arrêt, mais la fusion « chanfrein du noyau + matière rendue » échouait (105 mm³ rendus au lieu de la pièce, la surface du noyau contre la paroi ne se laisse plus couper), en liste comme bout par bout : le chanfrein du noyau restait et creusait le bloc voisin jusqu'à 1,5 mm sous le dessus. Une fois ce cas réparé, la fraise arrêtée pile au contact de la paroi (jeu 0,000) coupait en deux l'arête du haut de la paroi, et le chanfrein suivant (« Jusqu'à la face ») était refusé (« arête de 0,09 mm »).
+
+**Correctif** : `20-60 occChanfreinSortie` : si les deux voies échouent, on recommence sans le bout bouché : pièce d'avant moins les zones à rendre, chanfrein du noyau sur ce qui reste des arêtes (bout libre, coupé net ; chaînes une à une au besoin), puis matière rendue et empreinte de la fraise en une fusion et une découpe en liste ; gardé seulement valide et entre le chanfrein du noyau et la pièce d'avant. Arrêt de la fraise à `JEU_MIN` = 0,05 mm de la paroi. FORMES_VER 2026-12-04-005. MERLIN-45-001 : 4 chanfreins faits sans erreur, aucune matière ôtée hors des chanfreins, pièce valide.
+
+**Test** : `test_chanfrein_trou_paroi` (14, pièce `tests/fixtures/merlin_chanfrein_paroi.conceptcad`, rouge sur V1.4.0) ; `test_chanfrein_sortie` (17) inchangé et vert.
