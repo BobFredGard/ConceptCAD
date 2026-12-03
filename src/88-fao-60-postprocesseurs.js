@@ -69,7 +69,7 @@ function faoHscTol(op){
 }
 function faoHscBloc(R,op){
   // ligne G501 de l'opération, ou null : pas de HSC (réglage Arrêt, perçage en cycle)
-  if(!R||!R.on||!op||(op.type==='drill'&&op.cycle!=='helix'))return null;
+  if(!R||!R.on||!op||(op.type==='drill'&&op.cycle!=='helix'&&op.cycle!=='thmill'))return null;
   const f=function(v,d){ return String(+(+v).toFixed(d)); };
   return 'G501 A'+f(R.accel,2)+' E'+f(faoHscTol(op)*1.2,5)+' J100 M1';
 }
@@ -104,6 +104,7 @@ function faoDrillCycle(op,job,oz,inFrame){
   // repère d'opération incliné : déroulé G0/G1, sauf en CYCLE800 (job = posage vu par l'opération)
   if(!inFrame&&faoOpFrame(job,op))return null;
   if(op.cycle==='helix')return null; // fraisage hélicoïdal : émis en G1/G2/G3 comme un parcours
+  if(op.cycle==='thmill')return null; // V1.3.34 : filetage à la fraise, idem
   // 2026-10-15-011 : un plan PAR TROU (départ et fond propres — trous du modèle à
   // des hauteurs différentes), dans l'ordre optimisé. Saisie XY : comme avant.
   const plan=faoDrillPlan(op,job);

@@ -1505,6 +1505,9 @@ function* faoGenScallopIt(mesh,o){
   };
   let cur=null;      // position courante
   let curT=null;     // tangente courante
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — sert de position avant la 1re passe (XY)
+  const dep=(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y))?{x:+o.depart.x,y:+o.depart.y}:null;
+  const dRef=function(p){return cur?Math.hypot(p.x-cur.x,p.y-cur.y,p.z-cur.z):dep?Math.hypot(p.x-dep.x,p.y-dep.y):0;};
   let first=true;
   const push=function(m){moves.push(m);};
   // arc vertical (quart de cercle) depuis le haut jusqu'au point S, tangent à T
@@ -1627,10 +1630,12 @@ function* faoGenScallopIt(mesh,o){
       if(!av)continue;
       // passe ouverte : distance à son DÉBUT (sens de coupe gardé) ; couture : au bout le plus proche
       const L0=loops[i];let d;
-      if(cur&&!L0.closed){const a=L0.tp[0],b=L0.tp[L0.tp.length-1];
-        d=Math.hypot(a.x-cur.x,a.y-cur.y,a.z-cur.z);
-        if(L0.seam)d=Math.min(d,Math.hypot(b.x-cur.x,b.y-cur.y,b.z-cur.z));}
-      else d=cur?near(L0,cur).d:L0.lvl;
+      if((cur||dep)&&!L0.closed){const a=L0.tp[0],b=L0.tp[L0.tp.length-1];
+        d=dRef(a);
+        if(L0.seam)d=Math.min(d,dRef(b));}
+      else if(cur)d=near(L0,cur).d;
+      else if(dep){d=1/0;const T=L0.tp,st=Math.max(1,Math.floor(T.length/400));for(let k=0;k<T.length;k+=st){const v=dRef(T[k]);if(v<d)d=v;}}
+      else d=L0.lvl;
       if(d<bd){bd=d;bi=i;}
     }
     if(bi<0){for(let i=0;i<loops.length;i++)if(!used[i]&&loops[i].g===gmin){bi=i;break;}}
@@ -1643,7 +1648,7 @@ function* faoGenScallopIt(mesh,o){
     const rNew=(lp.seam||lp.coupe)?Math.min(rE,1.5):rE;
     if(!lp.closed){
       // couture : départ par le bout le plus proche ; passe coupée : sens gardé
-      if(lp.seam&&cur&&Math.hypot(tp[tp.length-1].x-cur.x,tp[tp.length-1].y-cur.y,tp[tp.length-1].z-cur.z)<Math.hypot(tp[0].x-cur.x,tp[0].y-cur.y,tp[0].z-cur.z))tp=tp.slice().reverse();
+      if(lp.seam&&(cur||dep)&&dRef(tp[tp.length-1])<dRef(tp[0]))tp=tp.slice().reverse();
     }else{
       let nxt=null;
       for(let i=0;i<loops.length;i++)if(!used[i]&&loops[i].g===lp.g&&loops[i].lvl===lp.lvl+1){
@@ -1651,7 +1656,7 @@ function* faoGenScallopIt(mesh,o){
       let best=1/0;
       const stp=Math.max(1,Math.floor(tp.length/400));
       for(let i=0;i<tp.length-1;i+=stp){
-        let c=cur?Math.hypot(tp[i].x-cur.x,tp[i].y-cur.y,tp[i].z-cur.z):0;
+        let c=dRef(tp[i]);
         if(nxt){let dn=1/0;for(let k=0;k<nxt.length;k++){const r=near(nxt[k],tp[i]);if(r.d<dn)dn=r.d;}
           c+=3*dn;}
         if(c<best){best=c;si=i;}

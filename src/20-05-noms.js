@@ -433,17 +433,59 @@ function nomsSurAretes(shape,edges){
   finally{try{if(ex)ex.delete();}catch(e){}try{if(R)R.carte.delete();}catch(e){}}
   return edges;
 }
+// MORCEAUX JUMEAUX (V1.3.45, MERLIN-45-001) : « haut#1 » et « haut#2 » sont deux morceaux d'une même face
+// coupée, numérotés dans l'ordre géométrique — un numéro dit OÙ est le morceau, pas QUI il est. L'arête
+// « e7/flanc|haut#2 » (bord droit du dessus, Esquisse 6) introuvable dans un autre état de la pièce
+// (découpe de 0,05 déjà faite) se raccrochait SANS RIEN DIRE à « e7/flanc|haut#1 », sa jumelle à 39 mm de
+// là : nom et milieu réécrits, contour ouvert, découpe vide, et les Esquisses 7, 9 et 11 posées au fond de
+// la découpe perdaient leurs arêtes. Une jumelle (numéros qui se contredisent) n'est plus reprise que si
+// elle est à l'endroit mémorisé ; sinon -1 : recherche par position, signalée (⚠ Liens perdus).
+const NOMS_JUMELLE_TOL=0.5; // mm
+function nomsNumeros(part){
+  // « ex_3/haut#2#1 » → [2,1]
+  const m=/(#\d+)+$/.exec(part);return m?m[0].split('#').slice(1).map(Number):[];
+}
+function nomsJumelles(n1,n2,a){
+  // vrai si n1 et n2 désignent deux morceaux DIFFÉRENTS d'une même face (numéros contradictoires) ;
+  // « haut#2 » / « haut#2#1 » (recoupé) ou « haut » (plus coupé) ne se contredisent pas
+  const P=n=>{const M=new Map();nomsDecoupe(n).forEach(x=>{const b=nomsBase(x,a);if(!M.has(b))M.set(b,nomsNumeros(x));});return M;};
+  const A=P(n1),B=P(n2);
+  for(const [b,u] of A){
+    const v=B.get(b);if(!v||!u.length||!v.length)continue;
+    for(let k=0;k<Math.min(u.length,v.length);k++)if(u[k]!==v[k])return true;
+  }
+  return false;
+}
+function nomsJumellesDe(edges,nom){
+  // V1.3.49 : rangs des arêtes JUMELLES de nom (mêmes faces, numéros de morceaux contradictoires)
+  if(!nom||!edges||!edges.length)return [];
+  const a=edges.alias||{},cle=n=>nomsDecoupe(n).map(x=>nomsBase(x,a)).sort().join('|'),c=cle(nom),L=[];
+  edges.forEach((e,k)=>{if(e.nom&&e.nom!==nom&&cle(e.nom)===c&&nomsJumelles(nom,e.nom,a))L.push(k);});
+  return L;
+}
 function nomsTrouveArete(edges,nom,pos){
   // Rang dans la liste, ou -1. Nom exact ; sinon mêmes faces (morceaux, fusions), au plus près de pos.
   if(!nom||!edges||!edges.length)return -1;
-  const i=edges.findIndex(e=>e.nom===nom);if(i>=0)return i;
   const a=edges.alias||{};
+  const P=Array.isArray(pos)&&pos.length>=3?pos:null;
+  const d=k=>{const m=edges[k].mid;return m?Math.hypot(m[0]-P[0],m[1]-P[1],m[2]-P[2]):1e18;};
   const cle=n=>nomsDecoupe(n).map(x=>nomsBase(x,a)).sort().join('|');
   const c=cle(nom),L=[];
   edges.forEach((e,k)=>{if(e.nom&&cle(e.nom)===c)L.push(k);});
+  const i=edges.findIndex(e=>e.nom===nom);
+  if(i>=0){
+    // Nom exact : il fait foi (la pièce a pu bouger), sauf si une jumelle est restée PILE à l'endroit
+    // mémorisé alors que lui en est loin — les morceaux ont été renumérotés
+    if(P&&/#\d/.test(nom)&&d(i)>NOMS_JUMELLE_TOL){
+      const J=L.filter(k=>k!==i&&d(k)<=1e-2);
+      if(J.length===1)return J[0];
+    }
+    return i;
+  }
   if(!L.length)return -1;
-  if(L.length===1||!Array.isArray(pos))return L[0];
-  const d=k=>{const m=edges[k].mid;return Math.hypot(m[0]-pos[0],m[1]-pos[1],m[2]-pos[2]);};
-  L.sort((x,y)=>d(x)-d(y));
-  return L[0];
+  const ok=L.filter(k=>!nomsJumelles(nom,edges[k].nom,a)||(P&&d(k)<=NOMS_JUMELLE_TOL));
+  if(!ok.length)return -1;
+  if(ok.length===1||!P)return ok[0];
+  ok.sort((x,y)=>d(x)-d(y));
+  return ok[0];
 }

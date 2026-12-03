@@ -44,7 +44,7 @@ function skRedefApply(sk,s){
     origin=O0.clone().addScaledVector(N0,N0.dot(pt.clone().sub(O0)));
     n=N0;u=new THREE.Vector3(...sk.axU);v=new THREE.Vector3(...sk.axV);
     const limH=tlIdx();
-    try{host=findHostForFace(origin,n,undefined,limH)||hostViaPoints([origin.x,origin.y,origin.z],n,[pt],limH);}catch(e){host=null;}
+    try{host=findHostOnPlane(origin,n,[pt],limH);}catch(e){host=null;}
   }
   sk.plane='FACE';delete sk.cg;delete sk.planFige; // planFige : lien coupé (50-esquisse-97) — reposée, elle suit de nouveau
   sk.origin=[+origin.x.toFixed(3),+origin.y.toFixed(3),+origin.z.toFixed(3)];

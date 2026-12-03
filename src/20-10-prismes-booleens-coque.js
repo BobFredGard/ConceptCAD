@@ -583,6 +583,10 @@ function occUnify(s){
     occDispose(keep);
   }
 }
+function occSolideValide(s){
+  // BRepCheck complet : vrai si la forme est valide (faux aussi si l'analyse elle-même échoue)
+  let c=null;try{c=new occt.BRepCheck_Analyzer(s,true);return !!c.IsValid_2();}catch(e){return false;}finally{try{c&&c.delete();}catch(e){}}
+}
 function occUnifyKeepEdges(s){
   // GARDE-FOU (2026-10-27) : UnifySameDomain BOUCLE SANS FIN (wasm figé, > 60 s) quand il
   // recolle deux faces de révolution du même domaine mais de paramétrage incompatible : axe
@@ -654,40 +658,78 @@ function occPlaneSeams(s,box,withPts){
   const E=occt.TopAbs_ShapeEnum,T=occt.GeomAbs_SurfaceType;
   const hit=b=>{for(let i=0;i<3;i++){if(b.pos[i]+b.dim[i]/2<box[0][i]||b.pos[i]-b.dim[i]/2>box[1][i])return false;}return true;};
   try{
-    const buckets=new Map();let fi=0;
+    const buckets=new Map(),ouvs=new Map();let fi=0;
     const ex=occBinPush(bin,new occt.TopExp_Explorer_2(s,E.TopAbs_FACE,E.TopAbs_SHAPE));
     for(;ex.More();ex.Next(),fi++){
       const f=occBinPush(bin,occFaceCur(ex));
       if(box){const b=occFaceBox(f);if(!b||!hit(b))continue;}
       const ad=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true));
-      if(ad.GetType()!==T.GeomAbs_Plane)continue;
-      const n=occFaceOutNormal(f);if(!n)continue;
-      const L=occBinPush(bin,occBinPush(bin,ad.Plane()).Location());
-      const d=n[0]*L.X()+n[1]*L.Y()+n[2]*L.Z();
+      const ty=ad.GetType();
+      let n=null,d=0,cy=null;
+      if(ty===T.GeomAbs_Plane){
+        n=occFaceOutNormal(f);if(!n)continue;
+        const L=occBinPush(bin,occBinPush(bin,ad.Plane()).Location());
+        d=n[0]*L.X()+n[1]*L.Y()+n[2]*L.Z();
+      }else if(ty===T.GeomAbs_Cylinder){
+        // V1.3.45 (MERLIN-45-001, faces 23/62 et 24/65) : paroi de découpe qui prolonge PILE un congé
+        // (même cylindre) — la couture au niveau de l'ancien dessus restait, deux faces au lieu d'une
+        const g=occBinPush(bin,ad.Cylinder()),ax=occBinPush(bin,g.Position());
+        const P=occBinPush(bin,ax.Location()),D=occBinPush(bin,ax.Direction());
+        cy={r:g.Radius(),P:[P.X(),P.Y(),P.Z()],D:[D.X(),D.Y(),D.Z()],direct:!!ax.Direct(),rev:f.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED,
+          ouv:ad.LastUParameter()-ad.FirstUParameter()}; // V1.4.0 : angle couvert par la face
+      }else continue;
       const ee=occBinPush(bin,new occt.TopExp_Explorer_2(f,E.TopAbs_EDGE,E.TopAbs_SHAPE));
       for(;ee.More();ee.Next()){
         const e=occBinPush(bin,occEdgeCur(ee));
         const c=occBinPush(bin,new occt.BRepAdaptor_Curve_2(e));
         const u0=c.FirstParameter(),u1=c.LastParameter();
         const m=occBinPush(bin,c.Value((u0+u1)/2));
-        const rec={e,fi,n,d,mid:[m.X(),m.Y(),m.Z()]};
+        const rec={e,fi,n,d,cy,mid:[m.X(),m.Y(),m.Z()]};
         const k=rec.mid.map(v=>v.toFixed(3)).join(',');
         const bk=buckets.get(k);
         if(!bk){buckets.set(k,[rec]);continue;}
         const twin=bk.find(o=>o.fi!==fi&&o.e.IsSame(e));
-        if(twin&&twin.n[0]*n[0]+twin.n[1]*n[1]+twin.n[2]*n[2]>1-1e-9&&Math.abs(twin.d-d)<1e-6&&!out.includes(twin)){
+        if(twin&&occMemeDomaine(twin,rec,cy&&c.GetType()===occt.GeomAbs_CurveType.GeomAbs_Circle)&&!out.includes(twin)){
           if(withPts){
             // 2N+1 points : les impairs mesurent la flèche des cordes (couture courbe)
             twin.pts=[];const N=32;
             for(let i=0;i<=2*N;i++){const p=occBinPush(bin,c.Value(u0+(u1-u0)*i/(2*N)));twin.pts.push([p.X(),p.Y(),p.Z()]);}
           }
+          if(twin.cy&&cy&&c.GetType()===occt.GeomAbs_CurveType.GeomAbs_Circle){
+            const A=twin.cy,h=(twin.mid[0]-A.P[0])*A.D[0]+(twin.mid[1]-A.P[1])*A.D[1]+(twin.mid[2]-A.P[2])*A.D[2];
+            twin.cer={fa:twin.fi,fb:fi,ang:Math.abs(u1-u0),h:h.toFixed(4)};
+          }
           out.push(twin);
         }
         bk.push(rec);
       }
+      if(cy)ouvs.set(fi,cy.ouv);
     }
+    // V1.4.0 (test_conge_bout_libre) : cylindres empilés recollés par un cercle seulement si, à cette
+    // hauteur, chaque face est bordée sur TOUT son tour par l'autre cylindre (deux demi-bossages sur une
+    // paroi de poche entière : oui ; fond d'une fenêtre de 160° sur le tube entier : non, la face en
+    // encoche obtenue recevait du noyau un congé faux, −298 mm³ et « valide »).
+    const tour=new Map();
+    out.forEach(o=>{if(!o.cer)return;[o.cer.fa,o.cer.fb].forEach(f=>{const k=f+'|'+o.cer.h;tour.set(k,(tour.get(k)||0)+o.cer.ang);});});
+    const complet=(f,h)=>{const u=ouvs.get(f);return u==null||(tour.get(f+'|'+h)||0)>=u-1e-6;};
+    for(let i=out.length-1;i>=0;i--){const o=out[i].cer;if(o&&!(complet(o.fa,o.h)&&complet(o.fb,o.h)))out.splice(i,1);}
   }catch(e){}
   return{seams:out,bin};
+}
+function occMemeDomaine(a,b,cercle){
+  // deux faces de part et d'autre d'une arête : même plan (même normale sortante, même cote) ou
+  // même cylindre (rayon, axe confondu). Paramétrage incompatible (axe opposé, repère indirect :
+  // congé d'un bossage au-dessus, paroi de découpe en dessous) : seulement si la couture est un
+  // CERCLE — cylindres empilés, UnifySameDomain les recolle. Couture le long de l'axe : il peut
+  // boucler sans fin (occUnifyKeepEdges), la couture reste.
+  if(a.n&&b.n)return a.n[0]*b.n[0]+a.n[1]*b.n[1]+a.n[2]*b.n[2]>1-1e-9&&Math.abs(a.d-b.d)<1e-6;
+  const A=a.cy,B=b.cy;if(!A||!B)return false;
+  if(Math.abs(A.r-B.r)>1e-6)return false;
+  const c=A.D[0]*B.D[0]+A.D[1]*B.D[1]+A.D[2]*B.D[2];if(Math.abs(c)<1-1e-9)return false;
+  const w=[B.P[0]-A.P[0],B.P[1]-A.P[1],B.P[2]-A.P[2]];
+  const x=[w[1]*A.D[2]-w[2]*A.D[1],w[2]*A.D[0]-w[0]*A.D[2],w[0]*A.D[1]-w[1]*A.D[0]];
+  if(Math.hypot(x[0],x[1],x[2])>1e-6)return false;
+  return (c>0&&A.direct===B.direct&&A.rev===B.rev)||!!cercle;
 }
 function occOnSeam(p,pts){
   // p est-il sur la polyligne pts (cordes paires, tolérance = flèche mesurée + 1e-4 mm) ?
@@ -716,10 +758,21 @@ function occUnifyCutSeams(res,prev,tool){
     if(!drop.length)return res;
     u=new occt.ShapeUpgrade_UnifySameDomain_2(res,true,true,false);
     const E=occt.TopAbs_ShapeEnum;
+    // Cylindres à recoller : leur couture de fermeture (trait le long de l'axe, intérieur à UNE face)
+    // n'est pas gardée — gardée, elle empêchait le recollage ; le noyau en refait une
+    const fermes=[];
+    if(drop.some(r=>r.cy)&&occt.BRep_Tool&&typeof occt.BRep_Tool.IsClosed==='function'){
+      const xf=occBinPush(bin,new occt.TopExp_Explorer_2(res,E.TopAbs_FACE,E.TopAbs_SHAPE));
+      for(;xf.More();xf.Next()){
+        const f=occBinPush(bin,occFaceCur(xf));
+        const xe=occBinPush(bin,new occt.TopExp_Explorer_2(f,E.TopAbs_EDGE,E.TopAbs_SHAPE));
+        for(;xe.More();xe.Next()){const e=occBinPush(bin,occEdgeCur(xe));try{if(occt.BRep_Tool.IsClosed(e,f))fermes.push(e);}catch(x){}}
+      }
+    }
     const ex=occBinPush(bin,new occt.TopExp_Explorer_2(res,E.TopAbs_EDGE,E.TopAbs_SHAPE));
     for(;ex.More();ex.Next()){
       const e=occBinPush(bin,ex.Current());
-      if(!drop.some(r=>r.e.IsSame(e)))u.KeepShape(occBinPush(bin,occt.TopoDS.Edge_1(e)));
+      if(!drop.some(r=>r.e.IsSame(e))&&!fermes.some(x=>x.IsSame(e)))u.KeepShape(occBinPush(bin,occt.TopoDS.Edge_1(e)));
     }
     u.Build();
     const r=u.Shape();

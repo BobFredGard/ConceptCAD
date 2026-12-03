@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**854 versions**, de `2026-09-28b` à `V1.3.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**880 versions**, de `2026-09-28b` à `V1.4.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9771,3 +9771,247 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Test** : `test_fao_poche_ilots` (+2, 31) : aucune rampe en Suivre les parois ; sans Laissé aux contours, aucun tour à la fin, aucune entaille, tout vidé. Cavité 4S-25 : 0 rampe, 0 remontée en cours, entaille mini −0,0018 mm, aucun reste, 15,6 min. SIRAP-14-002 (copie) : 0 rampe (2 avant), 8,6 min.
 
 CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.27 - Esquisse : Projeter ne fige plus l'appli dans une pièce d'assemblage, appui long rétabli
+
+**Cause** (Fred, 03/12 : « lors de l'édition d'une pièce dans un assemblage, quand je fais une esquisse, et que je veux projeter une arête, le logiciel freeze » ; « la projection d'entités derrière un solide sélectionnable avec le clic enfoncé plus d'1 s ne fonctionne plus non plus ») : avec l'outil ⧉ Projeter, chaque mouvement de souris relisait toutes les arêtes de la pièce, et pour une esquisse déjà utilisée par une fonction, rejouait d'abord le solide jusqu'à cette fonction (Engrenages, alésage du Z40 : 207 ms par mouvement ; sur une vraie pièce plusieurs secondes). Les mouvements s'empilaient, l'appli paraissait figée et l'appui long n'arrivait jamais.
+
+**Correctif** (`50-esquisse-1`) : les arêtes de la pièce vues par l'esquisse sont lues une fois (cache persistant des projections) et gardées tant que le solide affiché ne change pas ; survol, clic et appui long s'en servent. Engrenages : 3,5 ms par mouvement, appui long 3 ms.
+
+**Test** : `test_projeter_appui_long` (+3) : 30 survols et 30 appuis longs ne relisent pas la pièce (60 lectures avant), même résultat, relue quand le solide affiché change.
+## V1.3.28 - Esquisse : Projeter réessaie la pièce tant que son calcul n'est pas prêt
+
+**Cause** (relecture de V1.3.27, après « impossible de projeter l'arête des trous de la pièce jaune », Fred, 03/12) : quand le solide vu par l'esquisse était encore en calcul de fond au premier survol (rejeu partiel abandonné, repris par tranches), V1.3.27 gardait cette absence d'arêtes : les arêtes de la pièce ne revenaient plus avant un nouveau rejeu.
+
+**Correctif** (`50-esquisse-1`, `projPieceEdges`) : seules les arêtes trouvées sont gardées ; sinon le mouvement suivant réessaie, comme avant V1.3.27.
+
+**Test** : `test_projeter_appui_long` inchangé (26) ; MERLIN-39-000 (copie) : pièce 001 éditée, esquisse neuve, appui long sur 60 trous des autres pièces : 60 listes avec l'arête de l'autre pièce.
+## V1.3.29 - Esquisse vue en 3D : Projeter prend l'arête là où on la voit, fenêtre de l'appui long rétablie
+
+**Cause** (Fred, 03/12, MERLIN-39-000, pièce MERLIN-39-007 en cours : « impossible de projeter l'arête des trous de la pièce jaune » ; « normalement, une fenêtre me permet de choisir parmi plusieurs arêtes, et pas là ») : esquisse vue de biais (perspective). La souris donne le point du plan sous le curseur, mais l'arête était cherchée à sa projection perpendiculaire sur le plan. Une arête hors du plan (trou d'une autre pièce, plus bas) se voit ailleurs : le clic et l'appui long ne trouvaient rien, donc pas de fenêtre.
+
+**Correctif** (`50-esquisse-1`, `projVisMap`, `projEdgeVue`) : en vue de biais, la distance au curseur se mesure là où l'arête se voit (chaque point ramené sur le plan le long du rayon de la caméra) ; survol, clic et appui long. L'entité créée reste la projection perpendiculaire. De face, rien ne change.
+
+**Test** : `test_projeter_appui_long` (+3, 29) : vue de biais, arête 20 mm sous le plan trouvée sous le curseur, projetée perpendiculaire, rien au même endroit de face. MERLIN-39-000 (copie), esquisse sur MERLIN-39-007 vue de biais : 27 trous visibles d'autres pièces sur 27 trouvés sous le curseur (6 avant) ; appui long : fenêtre ouverte, cercle Ø2,5 de MERLIN-39-002 projeté.
+## V1.3.30 - Esquisse : Projeter une face (tout son contour d'un clic), pièce et autres pièces de l'assemblage
+
+**Demande** (Fred, 03/12 : « il faudrait pouvoir aussi projeter une face » ; « oui, c'est ça » = comme Fusion, tout le contour d'un coup, bord extérieur et trous, chaque trait lié).
+
+**Correctif** (`20-40 occFacesBordees`, `46 asmSkCaptureEdges`, `47 ASM_CACHE_V 4`, `50-esquisse-1 projFacesAt / projectEdgeOuFace`, `50-esquisse-4`, `60 skProjeterFace`, `90-15`) : chaque arête connaît les faces qu'elle borde (pièce en cours, et captures des autres pièces : images de composants refaites une fois, ASM_CACHE_V 3 → 4). Une face est sous le curseur si le point est dans son contour vu (pair-impair : un trou en est exclu ; vue de biais : contour là où on le voit) ; la plus proche gagne (de la caméra en vue de biais, du plan de face). Clic au milieu d'une face : tout son contour projeté en construction, chaque arête associative comme une arête seule, sans doublon ; sur un bord à 8 px près : l'arête seule. Survol : contour en orange. Appui long : faces proposées à la suite des arêtes (« Face (n arêtes) »), 5 au plus. Réattribuer un lien perdu : arêtes seulement.
+
+**Test** : `test_composants_aretes_occ` (+4, noyau réel) : faces capturées, face percée du socle = 4 côtés + perçage, pas dans le trou, face au milieu / arête sur le bord ; `test_projeter_appui_long` (+5) : face dans la liste, libellé, 4 projetées liées, pas de doublon. MERLIN-39-000 (copie), esquisse sur MERLIN-39-007 vue de biais : face de MERLIN-39-002 survolée (14 arêtes, trous compris), projetée en un clic, stable après Terminer ; 1,5 ms par recherche.
+
+À la première ouverture d'un assemblage, les images des composants sont refaites une fois (faces des arêtes).
+## V1.3.31 - Mesure : un plan créé se mesure avec une face ou un cylindre
+
+**Demande** (Fred, 03/12 : « Je ne peux pas mesurer entre un plan créé et une face ou un cylindre »).
+
+**Cause** : en mesure (`Ctrl+clic`), seuls les trois petits plans du repère d'origine (XY, XZ, YZ) étaient reconnus ; un plan de construction (`doc.cgeo`) était ignoré, le clic tombait sur la pièce derrière ou dans le vide.
+
+**Correctif** (`90-10 mesPlanAt / mesCgPlanAt / mesCgPlanDe / mesPlanNom / measurePair`, `90-15 choix3dListe`, `79 cgDraw / cgSelSig`, `11 triadPaint`) : un plan créé, ou un des trois plans d'un repère créé, devient un plan de mesure comme ceux du repère : face parallèle → distance exacte, face inclinée → angle, cylindre → distance de l'axe au plan (« axe parallèle au plan », « axe ⊥ plan » ou angle), arête comme avant. Dans l'un ou l'autre ordre. Une face de la pièce devant le grand plan passe d'abord ; un 2e `Ctrl+clic` au même endroit sur un plan déjà pris va à la face vue à travers ; l'appui long propose aussi les plans créés. Le plan pris s'allume ; son nom est affiché (« Plan « Plan 1 » (construction) »).
+
+**Test** : `test_mesure_plan_construction` (22) : plan créé et plan d'un repère → plan de mesure, axe refusé ; face parallèle (25 mm, 20 mm dans l'autre ordre), perpendiculaire (90°), plan à 30° (30°) ; cylindre parallèle (12 mm), perpendiculaire, incliné (30°) ; clic : face devant / derrière le plan, plan déjà pris, liste du clic long, surlignage. Dans l'appli (aperçu) : bloc + cylindre Ø10 + plans décalés de XY (12) et de YZ (5) : vrais `Ctrl+clic` → 8,00 mm (dessus du bloc), 12,00 mm axe ⊥ plan, 65,00 mm axe parallèle au plan.
+
+## V1.3.32 - Assemblage : plans créés des pièces dans la mesure, raccourci A pour revenir en Assembler
+
+**Demande** (Fred, 03/12, après V1.3.31 : « Dans l'assemblage aussi ? » ; « Ajoute le raccourci A dans CAO/Assemblage pour revenir au mode Assemblage »).
+
+**Cause** : en vue Assembler (et autour de la pièce en Modéliser), les plans de construction des pièces ne sont pas dessinés : rien à viser pour la mesure. Sur MERLIN-39, le « Plan 1 » de MERLIN-39-007 est de plus masqué dans sa pièce.
+
+**Correctif** (`48-assemblage-mesure asmMesCgPlans / asmMesCgVoir / asmMesCgPlanAt / asmMesCgPl`, `90-10 mesPlanAt / ctrlVue / clearMeasure / mesPlanPose`, `90-15 choix3dListe`, `47 asmVersAssembler`) : tant que `Ctrl` est tenu (geste de mesure), les plans créés des pièces dessinées (plan, trois plans d'un repère, masqués compris) apparaissent en orange, placés par leur instance, contour vu à travers les pièces ; `Ctrl+clic` les prend comme un plan de la pièce (face, cylindre, arête). `Ctrl` relâché : seul le plan mesuré reste. Une face devant le plan passe d'abord ; un plan collé sur une face (à 0,05 mm) est pris en premier, aussi dans la pièce. Touche `A` (hors saisie, hors esquisse, hors FAO) : comme le bouton « 🧩 Assembler ».
+
+**Test** : `test_mesure_plan_construction` (+6, 28). MERLIN-39-000 (copie), vue Assembler : `Ctrl+clic` sur le Plan 1 de MERLIN-39-007 puis une face de MERLIN-39-002 → angle 90° ; en Modéliser dans MERLIN-39-002, le plan de 007 apparaît avec `Ctrl` et disparaît au relâcher ; touche `A` dans MERLIN-39-002 → Assembler, 002 sélectionnée.
+
+## V1.3.33 - FAO Perçage : profondeur saisie, à la pointe ou au plein Ø
+
+**Cause** : Fred, 03/12 : « FAO : Perçage, permettre de rentrer une valeur de profondeur / à la pointe de l'outil ». La profondeur ne se choisissait qu'entre le fond du trou (plein Ø ou pointe) et un Z absolu (« Cote manuelle »).
+
+**Correctif** (`89-fao-percage faoDrillDepthVal / faoDrillDepthOf / faoDrillPlan / faoDrillDepthNote`, fiche Réglages) : deux choix de plus dans « Profondeur » : **Profondeur à la pointe** (la pointe du foret descend de la valeur sous le dessus du trou) et **Profondeur au plein Ø** (le plein Ø descend de la valeur, la pointe en plus de sa longueur). Case « mm » (formules acceptées), proposée à la profondeur du trou. Vaut aussi pour les points saisis (depuis le Haut), l'hélice et l'alésage ; suit dans la nouvelle opération créée par un autre Ø et dans la gamme. La fiche affiche les deux profondeurs et prévient si la pointe passe sous le fond dessiné.
+
+**Test** : `test_fao_percage_pointe` (+7, 18). Aperçu : Ø6 borgne à pointe 118°, 12 mm à la pointe → Z18 ; au plein Ø → Z16,197.
+## V1.3.34 - FAO : filetage à la fraise des trous taraudés
+
+**Demande** (Fred, 03/12 : « J'aimerais ajouter les taraudages à la fraise » ; choix : les trous taraudés seuls, pas les filetages extérieurs).
+
+**Cause** : un trou taraudé ne pouvait être fait qu'au taraud (CYCLE84 / G84) : ni fraise à fileter dans la bibliothèque, ni cycle d'interpolation hélicoïdale du filet.
+
+**Correctif** (`89-fao-percage faoGenThMillPlan / faoThMillSeg / faoThMillSegs / faoThMillTool / faoThGeom / faoThMillFeedK`, `89-fao-outils` fiche et dimensions, `faoOpCutting`, `faoCoteCorOk`, `88-fao-50` aiguillage, `88-fao-60` HSC et cycle, `88-fao-20 faoKindLabel`, `89-fao-outils-fichier`) :
+- nouvel outil **Fraise à fileter** : Ø, **rangées de dents** (1 = mono-dent, tous les pas ; plusieurs = multi-dents d'un pas) et **pas des dents** ; longueur de coupe = rangées × pas, col plus fin ;
+- nouveau cycle **Filetage à la fraise** dans Perçage : descente au centre du trou, entrée par une droite et un quart d'arc tangent, hélice en G3 **en avalant** (filet à droite de bas en haut, à gauche de haut en bas), sortie par un quart d'arc tangent ; mono-dent = une hélice continue jusqu'au-dessus de la pièce, multi-dents = un tour par tronçon ; rayon = (Ø nominal − Ø fraise) / 2 ; même longueur filetée que le taraud ;
+- **Passes** radiales régulières du Ø mineur au Ø nominal, **Correcteur** (Aucun / Usure / Machine, G41-G40 sur la dernière passe) et **Correction cote** (filet plus grand ou plus serré, dernière passe) ;
+- avance de la fiche ramenée **au centre de la fraise** (× (D − d) / D) ;
+- **gamme automatique** : réglage « Taraudage : Taraud / Fraise à fileter » (fiche du posage, d'un Perçage, fenêtre « Gamme de perçage ») ; la fraise est prise dans la bibliothèque (multi-dents du pas d'abord, sinon mono-dent) ou créée (Ø = 90 % du Ø mineur, 16 au plus) ; une fraise trop grosse pour le Ø mineur ne donne aucun parcours et la fiche le dit ; filets coniques (Rc, NPT) refusés.
+
+**Test** : `test_fao_filetage_fraise` (22) : gamme M8 + M10-LH à la fraise, outils créés, hélice G3 au bon rayon montante (M8) et descendante (M10-LH), fond à la longueur filetée, tronçons, 3 passes et correction de cote, mono-dent continue, avance au centre, G-code Siemens et Fagor sans CYCLE84 / G84, G41-G40 et hélice programmée au Ø nominal en correcteur Machine, fraise trop grosse, clé de cache. Dans l'appli (aperçu) : gamme créée, fiche de l'opération et fiche de la fraise vérifiées.
+
+## V1.3.35 - FAO : point de départ choisi en faisant glisser la fraise
+
+**Demande** (Fred, 03/12 : « positionner la fraise à l'endroit d'où l'on veut qu'elle commence son usinage, pour toutes les fonctions avec des fraises ou perçage d'ailleurs » ; « Pour le moment, on ne voit pas la fraise hors simulation. Si on voit la fraise ou le foret et que l'on peut les faire glisser vers la position de notre choix et qu'elle y reste, ça me va ! » ; « On ne verra que la fraise, pas le corps »).
+
+**Cause** : chaque parcours choisissait seul son départ (coin du rectangle, centre de la zone, 1er trou de la liste, niveau le plus bas…) ; rien ne permettait de l'imposer, et la fraise n'était visible qu'en simulation.
+
+**Correctif** (`89-fao-depart` nouveau, `10-scene-3d` boucle de rendu, `88-fao-80` fiche, `88-fao-50` aiguillage, et chaque générateur) :
+- **la fraise (ou le foret) est dessinée** au départ de l'opération sélectionnée, dans l'espace FAO, hors simulation ; seulement l'outil, sans porte-outil ; repère propre (3+2) suivi ;
+- **elle s'attrape et se fait glisser** (curseur main, Échap annule) sur le plan horizontal de son départ ; lâchée, elle **reste** à cet endroit : `op.depart` {x, y} (repère de l'opération), annulable par Ctrl+Z, puis l'opération est **régénérée** comme par un clic sur ⚠ ;
+- **fiche** (onglet Entrées) : ligne « Départ » (automatique, ou X / Y choisis) et bouton **Automatique** ;
+- le départ fait partie de la clé du parcours ; chaque générateur part **du point usinable le plus proche** : contour sur profil et chanfrein (point de la boucle), contour et découpe 3 tailles, poche à îlots (hélice et vidage), ébauche 3D et poche adaptative (centre de la spirale et premier niveau), crêtes constantes, géodésique, finition parallèle (ordre des passes et sens de la 1re, passes hors zone écartées), surfaçage (le coin le plus proche, symétries), poche et contour rectangulaires (demi-tour : sens de coupe gardé), perçage et alésage en hélice (1er trou le plus proche ; ordre saisi tourné, zigzag dans le bon sens, plus court chemin depuis ce point).
+
+**Test** : `test_fao_depart` : pour chaque type d'opération, départ posé à un coin puis au coin opposé → parcours qui commence près du coin choisi ; sens de rotation gardé (poche rectangle), ordre des trous, clé, fiche. Dans l'appli (aperçu, « Rainure 3 tailles ») : fraise affichée, glissée à la souris, parcours régénéré depuis le point le plus proche, bouton Automatique.
+
+## V1.3.36 - FAO Perçage : une seule profondeur, à la pointe, automatique ou imposée
+
+**Cause** : Fred, 03/12, sur V1.3.33 : « ce n'est pas bien clair, il y a trop de possibilités identiques […] nous mesurons toujours / à la pointe la hauteur de l'outil, donc […] en automatique, les pointes coïncident et on veut pouvoir dire, non je veux 20 mm contre 15 sur le modèle CAO. On garde le débouchage mais uniquement quand le trou est traversant. »
+
+**Correctif** (`89-fao-percage faoDrillDepthVal / faoHoleTipZ / faoDrillDepthOf / faoDrillDepthNote`, fiche Réglages) : la liste « Profondeur » (5 choix) disparaît. Une case **Profondeur pointe** : vide = automatique, la pointe du foret sur la pointe dessinée (fond plat : sur le fond), valeur du modèle en grisé ; une valeur tapée est la profondeur de la pointe depuis le dessus du trou (« imposée ↺ » pour revenir). « Débouchage » seulement si un trou de l'opération est traversant (plein Ø sorti de la valeur). Fiche : « pointe à … mm (modèle CAO : … mm) » + écart. Anciens fichiers : « Cote manuelle » gardée (montrée comme imposée) ; « Pointe au fond » / « Plein Ø » deviennent automatiques (un trou à fond plat est désormais percé pointe sur le fond).
+
+**Test** : `test_fao_percage_pointe` (18), `test_fao_percage` (4b). Aperçu : Ø6 pointe 118° (modèle 16,803 mm), 20 tapés → pointe Z10, alerte 3,197 mm ; ↺ → Z13,197.
+
+## V1.3.37 - FAO : la fraise du départ reste dans le plan après la descente en rapide
+
+**Demande** (Fred, 03/12, après V1.3.35 : « je ne dois bouger ma fraise que dans le plan juste après la descente en rapide. Là, elle descend dans le modèle ou part très loin ! »).
+
+**Cause** : la fraise était posée à la cote du dernier rapide avant la coupe ; quand le départ est dans le vide, le parcours continue en rapide jusqu'à 1 mm de la coupe (« Rapide dans le vide ») : la fraise, ramenée au-dessus de la pièce, s'y enfonçait (Rainure 3 tailles : z 16 dans un brut haut de 20). Et en vue rasante, le plan croise le rayon de la souris très loin : 300 px de souris = plus de 300 mm.
+
+**Correctif** (`89-fao-depart faoMovesRapidPlane, faoDepPos, faoDepSync`, glisser) : la fraise est à la cote où s'arrête la **1re descente en rapide** (plan d'approche), jamais sous le dessus du brut ; pendant le glisser elle reste dans les abords du brut (brut élargi de Ø + 10 mm).
+
+**Test** : `test_fao_depart` (+2) : 1re descente rapide 25 → 22 → 16 = plan 22, sans descente = 1er point de travail. Dans l'appli (Rainure 3 tailles, départ de Fred X 36,36 Y 12,18) : fraise à z 22 au lieu de 16, souris lancée à l'horizon = fraise arrêtée au bord (-20 ; 80).
+
+## V1.3.38 - FAO : fraise à fileter en vraie forme, Correction Ø du filetage à la fraise
+
+**Demande** (Fred, 03/12, après V1.3.34 : « Est-ce que tu peux faire un vrai outil qui fera la vraie forme ? Correction comme pour les alésages »).
+
+**Cause** : la fraise à fileter était un simple cylindre : sa fiche et la simulation montraient un alésage au Ø nominal, pas un filet. La « Correction Ø » de l'alésage fraisé ne valait pas pour elle.
+
+**Correctif** (`88-fao-20 faoToolThTp / faoThRAt / faoToolProfile / faoTipSig`, `88-fao-78 faoEngTool / faoSdfToolTable`, `88-fao-70` outil de la simulation, `89-fao-outils` dessin de la fiche et `faoToolDCorOk`, `89-fao-percage faoThMillRows_ui`) :
+- **vraie forme** : rangées de dents en V à 60° (crête plate pas/8, hauteur 0,6134 × pas : le pied ne touche pas le Ø mineur), sur un noyau, puis le col ; dessinée dans la fiche de l'outil et sur l'outil de la simulation ;
+- le moteur de simulation **« Lisse »** taille ces dents : **le filet apparaît dans la matière** ; le moteur « Cartes » (cartes de hauteurs) ne sait pas creuser sous la matière et montre toujours un alésage au Ø nominal ;
+- **Correction Ø** : sur la fiche de la fraise à fileter et dans l'opération (onglet Outil et à côté du Correcteur), comme l'alésage fraisé : + = fraise vue plus grosse, filet plus serré ; − = filet plus grand.
+
+**Test** : `test_fao_filetage_fraise` (+5, 27) : dents en V (nombre, crête, pied, flancs à 60°), signature d'outil, moteur « Lisse » : au rayon moyen du filet, 15 passages matière / vide sur 9 mm de M8 (≈ 2 par pas), Correction Ø −0,1 → hélice 0,05 plus loin. Dans l'appli (aperçu) : M12 et M16 à la fraise, fiche de l'outil avec ses dents, simulation « Lisse » avec les filets dans les trous.
+
+## V1.3.39 - Perçage : pointe et foret à 140° par défaut, toujours 140° pour un STEP
+
+**Cause** : Fred, 03/12 : « chez nous le défaut est un foret à pointe à 140°. Il faut proposer cette pente par défaut ! Et ce sera le défaut pour les fichiers STEP, même si les pentes des trous sont autres ! »
+
+**Correctif** : `76-percage` nouvelle fonction Perçage (et avant-trou d'un double perçage) en pointe 140°, 140° en tête des listes ; `53-scripts-pieces` idem ; `89-fao-percage FAO_DRILL_ANG / faoHoleTipAngOf / faoDrillAutoTool` : foret créé à 140° (nom « Foret D… » sans angle ; autre angle écrit dans le nom), trou d'une fonction Perçage à pointe dessinée → foret du même angle, trou d'un STEP (`o.step`, sans fonction Perçage) → foret 140° quelle que soit la pointe ; la pointe du foret reste sur la pointe du modèle, la fiche signale l'écart du plein Ø ; `89-fao-outils` type « Foret » choisi → 140° ; `89-fao-tour-10-modele` forets de tour neufs à 140°. Pièces et forets déjà enregistrés : angles gardés.
+
+**Test** : `test_fao_percage_pointe` (+4, 22), `test_fao_percage` (4a), `test_fao_tournage_3` (forets 140°). STEP exporté puis réimporté (trous 118° et 140°) : forets 140°, pointes sur celles du modèle.
+
+## V1.3.40 - Assemblage : pièces d'un STEP inséré masquées, colorées, transparentes ou supprimées depuis l'arbre
+
+**Cause** : Fred, 03/12, avec un gros STEP à sous-ensembles (nha5289602_asm, 110 solides) : « l'insérer dans un assemblage en tant qu'assemblage et pouvoir cacher / montrer les sous-composants ou pièces et changer leur couleur » ; « voir supprimer des composants inutiles » ; « l'insertion en tant qu'ensemble existe déjà, je veux juste pouvoir l'éditer et la modifier » ; « et transparence aussi ». Inséré comme « pièce à assembler », le STEP n'était qu'une ligne dans l'arbre de l'assemblage : il fallait entrer dans la pièce pour masquer ou colorer une pièce, et rien ne permettait d'en supprimer une ni de la rendre transparente.
+
+**Correctif** :
+- `42-arbre-modele treeCompContent` : un composant fait d'un seul STEP à plusieurs pièces montre directement ses sous-ensembles et pièces sous son occurrence (▶), avec 👁 et clic droit ;
+- `90-30-import` : `importFeatFind` / `importFeatEdit` retrouvent la fonction import dans le document de son composant et la modifient avec l'annulation de l'assemblage (Ctrl+Z / Ctrl+Y), l'image du composant refaite ; masquer, couleur (`importHideSet`, `importSetOccCol`) passent par là ;
+- **Supprimer** (`f.delOcc`, `importDelSet`) : pièces retirées de la vue, de l'arborescence, de l'image d'assemblage et des exports STEP (`importVisibleShape`, export d'une pièce / d'un sous-ensemble) ; ligne « ♻ n pièce(s) supprimée(s) · rétablir » en bas de l'arborescence. Le solide exact et la FAO du STEP restent entiers ;
+- **Transparence** par pièce ou sous-ensemble (`f.occGl`, `importSetOccGl`, menu : aucune / 30 / 60 / 85 %) : `importGlassSplit` sort ces triangles du maillage de l'image d'assemblage et les dessine à part, en verre comme un corps (mode Placer, et autour de la pièce en Modéliser ; pas dans la pièce elle-même) ;
+- `47-assemblage-interface asmCaptureActive` : pendant ces retouches d'affichage, arêtes et faces exactes de l'image précédente reprises (`asmCaptureKeep`) : 4 s → 0,2 s par clic sur le STEP de Fred.
+
+**Test** : `test_import_asm_edition` (17) : trois boîtes en un STEP inséré comme composant ; pièces dans l'arbre de l'assemblage, masquer / couleur / transparence / supprimer depuis la racine, une étape d'annulation chacune, Ctrl+Z / Ctrl+Y, « rétablir », export STEP sans pièces supprimées ni masquées, clé d'image et enregistrement. Dans l'appli (aperçu) avec le STEP de Fred : 9 nœuds de tête, sous-ensemble de 100 pièces masqué, couleur, transparence 60 %, suppression par vrai clic droit, 0,2 s par retouche.
+
+## V1.3.41 - Gros STEP dans un assemblage : retouches rapides dans la pièce ouverte
+
+**Cause** : Fred, 03/12 : « quand le STEP est lourd, la moindre interaction met un temps fou […] comme supprimer une sous-partie ». Une pièce STEP d'un assemblage, ouverte en double-clic, refaisait son image d'assemblage à chaque rejeu, et relisait alors toutes les arêtes et faces exactes du STEP (références pour les esquisses des autres pièces et les mesures) : sur nha5289602_asm (110 solides), 5,8 s + 0,6 s + 0,6 s à chaque suppression, couleur ou transparence, et 7,3 s pour entrer dans la pièce. Ces données ne changent jamais : le solide du STEP reste le même.
+
+**Correctif** : `46-assemblage-modele asmSkCaptureEdges / asmSkCaptureFaces` : arêtes et faces exactes d'un STEP resté tel quel gardées avec son solide (`asmSkMemo`, WeakMap : libérées avec lui) ; seul le solide de travail, neuf à chaque rejeu, est relu. `48-assemblage-mesure asmFaceTable` : table plan / cylindre du maillage d'un STEP gardée de même (même maillage, même placement).
+
+**Test** : `test_import_asm_edition` (+2, 19) : 1re capture d'un STEP neuf (36 arêtes, 18 faces lues), 2e identique sans aucune relecture. Dans l'appli (aperçu) avec le STEP de Fred, pièce ouverte : supprimer un sous-ensemble 7,1 s → 0,14 s, couleur et transparence 0,14 s, entrer dans la pièce 7,3 s → 0,8 s ; depuis l'assemblage 0,15 s ; sélectionner, masquer un composant, annuler : moins de 0,02 s.
+
+## V1.3.42 - Esquisse sur face : posée dans le plan exact de la face cliquée
+
+**Cause** : Fred, 03/12 (MERLIN-45-001) : « quand je choisis cette face comme plan d'esquisse, que je l'extrude, le solide est décalé de 0.05 ». La face cliquée est le fond d'une découpe de 0,05 (Esquisse 6) qui ne passe pas sous l'origine de la pièce. La face porteuse était cherchée à l'origine projetée sur le plan, avec 1 mm de tolérance : le dessus de l'extrusion 1, 0,05 plus haut, y était trouvé et retenu ; au rejeu l'esquisse était replacée sur ce dessus (z 7,9 au lieu de 7,85) et l'extrusion partait de là.
+
+**Correctif** : `10-scene-3d findHostOnPlane` : la face exacte d'abord (0,002 mm), à l'origine puis sous le point cliqué ; la tolérance de 1 mm seulement si aucune ne convient. Utilisée à la création de l'esquisse sur face (`skFacePlacement`), par « Changer de face » et pour les anciennes esquisses sans hôte. Une esquisse déjà posée sur le mauvais plan se répare par « 🎯 Changer de face » (même face recliquée). Manuel fonctions-3d.
+
+**Test** : `test_hote_face_exacte` (7) : porteuse = fond de la découpe, esquisse à 7,85 au rejeu, suit la découpe portée à 0,2, dessus resté à 7,9 inchangé, repli de 1 mm gardé, migration d'une esquisse sans hôte. Sur la copie de MERLIN-45-001 : avant le dessus de l'extrusion 1, après le fond de la découpe 0,05. `npm run ci` vert.
+
+## V1.3.43 - Gros STEP dans un assemblage : plus de long blocage à l'ouverture ni au double-clic
+
+**Cause** : Fred, 03/12 (capture : MERLIN-44-000, STEP nha5289602_asm ouvert en Modéliser, fonction sélectionnée, arborescence dépliée) : « dans cette situation, c'est bloqué longtemps ». À chaque ouverture du fichier, deux calculs refaits sur le STEP, alors qu'ils ne dépendent que de lui : le classement vives / tangentes de ses 56 000 arêtes (overlay « Arêtes » et image d'assemblage, 11 s, `occSharpEdges`) et le relevé de ses arêtes et faces exactes (références pour les autres pièces, 4 à 6 s, `asmSkCaptureEdges`) — 16 s de blocage après les 15 à 22 s de lecture du STEP, ou au premier double-clic.
+
+**Correctif** :
+- `90-30-import` : la géométrie d'un import note sa source (`entry.srcKey`) ; arêtes classées rangées dans l'IndexedDB au premier calcul (`importEdgesSave`, clé source + `FORMES_VER`), relues à la restauration (`importEdgesLoad`) ;
+- `46-assemblage-modele asmSkMemoSave` / `90-30 importSkLoad` : arêtes et faces exactes d'un STEP rangées de même et reposées dans `asmSkMemo` du solide relu ;
+- `47-assemblage-interface asmImpSig` : composant fait seulement de STEP → signature (sources, corps, visibilité) gardée dans son image (`47-assemblage-cache`, fichier et poste) ; même signature à la capture suivante = arêtes et faces exactes reprises de l'image.
+
+**Test** : `test_import_asm_edition` (+5, 24) : source notée, arêtes classées rangées puis relues sans calcul, arêtes et faces exactes relues du poste pour un solide neuf sans aucune lecture du noyau, signature d'un composant STEP seul. Dans l'appli (aperçu) avec le STEP de Fred, réouverture du fichier sans image d'assemblage : après la lecture du STEP, 16 s → moins de 1 s ; double-clic 0,17 s ; couleur 0,14 s. Le premier calcul sur un poste (premier import, ou première ouverture après cette version) reste long une fois.
+
+## V1.3.44 - STEP déplacé : outil Déplacer et réouverture rapides
+
+**Cause** : Fred, 03/12 (STEP nha5289602_asm en Modéliser dans MERLIN-44-000) : « le déplacement se fait rapidement, mais la sélection du bouton et la validation […] mettent vraiment du temps », puis « très long à ouvrir après sauvegarde et fermeture ». Un corps fait d'un import et de Déplacer entre dans la chaîne exacte : son solide déplacé était remaillé (~25 s), ses arêtes reclassées (7 s), ses arêtes et faces exactes relues pour l'assemblage (16 s), son centre recalculé (3,5 s) — à l'ouverture de l'outil (fonction vide), à chaque étape validée et à chaque réouverture. À l'ouverture, chaque composant fait du même STEP relisait aussi le fichier (14 s par lecture).
+
+**Correctif** :
+- `20-72-import-deplace` (nouveau) : corps = un import + des Déplacer seulement (`occRigidImport`) → maillage d'affichage de l'import (couleurs par pièce et pièces masquées comprises) déplacé, arêtes classées de l'import déplacées (pièces masquées ou supprimées retirées), arêtes et faces exactes de l'import déplacées (`46 asmSkCaptureEdges/Faces`), centre de l'import déplacé (`85 bmBodyCentre`, gardé sur le poste). Le solide exact reste celui de la chaîne (même topologie) ;
+- `90-30 importRestorePending` : même source (`src.key`) déjà lue à l'ouverture → copie de sa géométrie (`importEntryDup` : solide copié, maillages dupliqués) au lieu d'une nouvelle lecture.
+
+**Test** : `test_import_deplace` (16) : reconnaissance du corps, repère composé de deux Déplacer = rejeu, arêtes / faces / références / centre repris de l'import = ceux du solide déplacé, pièce masquée sans ses arêtes, autre fonction → chemin ordinaire, même STEP deux fois lu une fois. Dans l'appli avec le STEP de Fred (110 solides) : valider une étape 75 s → 1,5 à 2,5 s, ouvrir l'outil 30 s → 2 s, réouverture d'un assemblage où le STEP sert 3 fois 43 s → 16 s (une lecture). Reste la lecture du STEP elle-même (14 s).
+
+## V1.3.45 - Rectangle : le 2e coin garde ses coïncidences, les cotes en trop deviennent des références
+
+**Cause** : Fred, 03/12 : « Esquisse → Rectangle : quand je sélectionne une 1ère arête ou point et une 2nde, il faut garder les coïncidences créées et rendre les non pilotables le cas échéant ». Rectangle 2 coins (et centre et coin) : le 1er clic passait par `snapNewPoint` (point réutilisé, milieu, sommet / arête du solide projetés), le 2e seulement par `pidAt` à la position accrochée : sur un sommet, un milieu ou une arête du solide, le coin restait un point libre posé là ; sur le milieu d'un trait, il devenait « sur le trait » au lieu de « au milieu ». La cote de largeur restait pilotante alors que les 2 coins étaient déjà tenus.
+
+**Correctif** : `60 pointerup` (rectangle) : 2e clic accroché → `snapNewPoint`, comme le 1er (sommet = bout de l'arête projetée, milieu = milieu, arête = point sur l'arête projetée). Les cotes redondantes passent alors d'elles-mêmes en référence (grises, entre parenthèses) par `skCheckNewDims`.
+
+**Test** : `test_rect_coins_accroches` (6) : boîte 100×60×40, esquisse sur le dessus, vrais clics : sommet → sommet (2 cotes de référence, 0 DDL, coin = bout de projetée), sommet → milieu d'arête (milieu gardé), sommet → arête (point sur l'arête, largeur pilotante), centre et coin sur un sommet, milieu d'un trait de l'esquisse ; 6 échecs sans le correctif ; npm run ci vert.
+
+## V1.3.46 - Esquisse : l'arête projetée ne saute plus sur sa jumelle ; découpe : congé et paroi de poche recollés en une face
+
+**Cause** : Fred, 03/12, MERLIN-45-001 : « Esquisse -> perte ref : il faut vraiment regarder pourquoi car ce n'est pas acceptable en production ». Les Esquisses 7, 9 et 11, posées au fond de la découpe de 0,05 (Esquisse 6), perdaient leurs arêtes : l'Esquisse 6 avait une arête qui avait sauté sur sa jumelle, « e7/flanc|haut#2 » (bord droit du dessus, coupé en deux par un bossage) devenue « e7/flanc|haut#1 », le bord gauche, à 39 mm. Contour ouvert, découpe vide, fond de découpe disparu. Les morceaux « #1 », « #2 » d'une face coupée sont numérotés dans l'ordre géométrique : un numéro dit où est le morceau, pas lequel c'est. `nomsTrouveArete`, sans nom exact, prenait le seul candidat aux mêmes faces sans regarder la distance : sur tout état de la pièce postérieur à la découpe de 0,05, l'arête désignait la jumelle. Les sauvegardes NumPLans datent le saut de la séance où l'Esquisse 5 a été refaite ; le geste exact n'a pas été reproduit.
+Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les congés R2,3 de l'Extrusion Esquisse 3 descendent dans la poche de 0,65 (Esquisse 5) : même cylindre, couture à l'ancien dessus. `occUnifyCutSeams` ne recollait que des faces planes, et congé et paroi ont des axes de sens opposés (paire écartée à cause de la boucle sans fin d'UnifySameDomain, `occUnifyKeepEdges`).
+
+**Correctif** :
+- `20-05 nomsTrouveArete` : deux morceaux aux numéros contradictoires (`nomsJumelles` : « haut#2 » / « haut#1 » ; « haut#2#1 » ou « haut » ne se contredisent pas) ne sont plus repris que s'ils sont à moins de 0,5 mm de l'endroit mémorisé ; sinon -1 → recherche par position signalée (⚠ Liens perdus). Nom exact gardé, sauf si une jumelle est restée pile à l'endroit mémorisé (morceaux renumérotés). Sert aussi aux congés, cotes 3D, assemblage et construction ;
+- `20-10 occPlaneSeams / occMemeDomaine` : coutures entre deux faces du même cylindre (rayon, axe confondu) ; paramétrage incompatible accepté seulement si la couture est un cercle (cylindres empilés : essai Node, UnifySameDomain recolle sans boucler). `occUnifyCutSeams` : coutures de fermeture des cylindres non gardées quand un cylindre est à recoller (gardées, elles bloquaient le recollage).
+
+**Test** : `test_noms_jumelles` (9) : jumelle à 39 mm refusée (aussi à travers un alias), morceau recoupé, face redevenue entière, renumérotation, nom exact qui a bougé. `test_decoupe_cylindre` (6) : bossage + poche autour = 1 cylindre (4 avant), volume inchangé, rayons différents séparés, trou simple, couture d'esquisse gardée. MERLIN-45-001 (dernière version saine) : 82 → 80 faces, volume identique, aucune erreur, aucun lien perdu. npm run ci vert.
+
+## V1.3.47 - FAO : le perçage sélectionné montre le volume de son outil en rouge transparent
+
+**Cause** : Fred, 03/12 : « FAO : Perçage -> montrer la résultante de l'outil en rouge transparent quand on sélectionne une opération de perçage ». Rien ne montrait jusqu'où et à quel Ø l'outil enlève la matière à chaque trou.
+
+**Correctif** : `89-fao-percage faoDrillVolItems / faoDrillVolSync` : opération de perçage sélectionnée → à chaque trou, volume de révolution du dessus du trou (plan R) jusqu'à la profondeur finale : pointe réelle de l'outil (foret, foret à pointer, à centrer, alésoir ; cône coupé au dessus du trou pour un pointage) ; taraud : cylindre de son Ø ; hélice : Ø du trou, fond plat (rien si la fraise est trop grosse) ; fraise à fileter : Ø nominal. Rouge transparent, plus un second passage pâle vu à travers la pièce (toute la profondeur se lit, débouchage compris). Repère de l'opération (3+2) suivi. Redessiné seulement si les trous, l'outil ou la profondeur changent (`renderProps`, `faoChanged`), retiré dès qu'autre chose est sélectionné. Calcul léger : plan des trous, pas de parcours.
+
+**Test** : `test_fao_percage_volume` (14) : un volume par trou, posé sur le trou, de la pointe au dessus, Ø et pointe 118° du foret, profondeur imposée, pointage tronqué, rien hors perçage, hélice au Ø du trou, fraise trop grosse, taraud. Vérifié dans l'aperçu sur Perçages.conceptcad (pointage, perçage, lamage en hélice, taraudage). npm run ci vert.
+
+## V1.3.48 - Mesure : plans et cylindres reconnus sur une pièce passée en NURBS (pièce, assemblage, STEP)
+
+**Cause** : Fred, 04/12, MERLIN-45-001 : « CAO -> Mesure -> Je n'ai plus de mesures perpendiculaires aux plans des faces », « Elles sont toutes entre les points piqués! », « Et c'est valable aussi dans l'assemblage et entre pièces importées aussi ». Le « Chanfrein exact (8 arêtes) » D0,5 est refusé par le noyau sur les surfaces exactes ; la reprise `occFilletNurbs` le calcule sur une copie du corps entier convertie en NURBS : 104 faces sur 105 deviennent des B-splines. `occFaceGeom` (et la table des faces de l'assemblage) ne reconnaissait que les plans et cylindres déclarés : toute mesure retombait sur la distance entre les points cliqués. Même chose pour un STEP écrit en B-splines. Le recollage de V1.3.46 n'y est pour rien (chanfrein refusé aussi sans lui). Au passage, le bord d'un trou en un seul morceau (début = fin) passait pour « DROITE · longueur 0.00 mm ».
+
+**Correctif** : `90-10 occFaceCanon` : plan / cylindre déclaré, sinon reconnu à 0,001 mm près (`ShapeAnalysis_CanonicalRecognition`, 8 ms pour les 105 faces) ; utilisé par `occFaceGeom` (pièce, STEP), `48 asmFaceTableCalc` (mesures entre pièces) et `51 parMesCalc` (bouton « ƒx Créer un paramètre », qui proposait 4,509 au lieu de 3,85). `ASM_CACHE_V` 5 : images d'assemblage gardées sur le poste refaites une fois avec la nouvelle table. `90-10 edgeGeomOf` : arête fermée → cercle. MERLIN-45-001 : faces parallèles 3,85 et 4,90 mm, axe d'un trou Ø4 ↔ face 7,90 mm, bord de trou CERCLE Ø3. Le chanfrein lui-même reste calculé en NURBS.
+
+**Test** : `test_mesure_nurbs` (12) : bloc percé converti en NURBS → 6 plans et 1 cylindre R4 reconnus, paramètre mesuré 10 mm entre plans et 20 mm axe ↔ côté, table d'assemblage complète, sphère NURBS ni plan ni cylindre, pièce exacte inchangée, arête fermée = cercle R1,5, droite inchangée. Vérifié dans l'aperçu sur une copie de MERLIN-45-001.
+
+## V1.3.49 - Chanfrein : chaînes l'une après l'autre sur les vraies surfaces ; arête projetée revenue de sa jumelle
+
+**Cause** : Fred, 04/12, MERLIN-45-001, suite de V1.3.48 (« Oui, cherche » : pourquoi le noyau refuse le chanfrein). Deux causes. 1) Le fichier enregistré avait l'arête projetée e3 de l'Esquisse 6 partie sur sa jumelle « haut#1 » (sauvegardes NumPLans : 16:23 juste, 18:09 faux) : la Découpe Esquisse 6 n'enlevait plus que 0,05 mm³ et le chanfrein D0,5 retrouvait une arête 272 décalée (+17 mm³). 2) Même avec les bonnes arêtes, `BRepFilletAPI_MakeChamfer` sur plusieurs chaînes dans le même calcul rendait des faces déchirées (−34,6 mm³ au lieu de −15,2), ou un solide valide mais faux pour deux chaînes qui se touchent (−4,0 mm³ au lieu de −1,72) → reprise NURBS du corps entier (104 faces sur 105 en B-spline). Enfin le recousage après congés (`occUnify`) rendait 3 faces invalides autour d'un cône de chanfrein.
+
+**Correctif** : `20-60 occFilletSeq` : une chaîne tangente à la fois sur la pièce à jour, arêtes retrouvées par leur milieu ou, raccourcies par la chaîne voisine, par leur position sur l'arête d'origine (`occDistPoly`) ; chaque pas doit rester valide et, pour un chanfrein, enlever au plus ~½·D1·D2·L (+30 %, + les bouts) ; chaîne refusée retentée une fois à la fin, sinon reprise NURBS comme avant ; branché dans `occApplyXFillets` et l'aperçu (80). `20-70` : recousage gardé seulement s'il reste valide (`occSolideValide`). `50-esquisse-1 projJumelleRepare` + `20-05 nomsJumellesDe` : une projetée dont aucun bout ne touche plus le contour revient sur la seule jumelle qui le referme, avec une note ⚠ « à vérifier ». FORMES_VER 2026-12-04-001 (pièce recalculée une fois à l'ouverture). MERLIN-45-001 : Découpe Esquisse 6 −25,78 mm³, chanfrein exact −15,19 mm³, 112 faces dont 66 plans, 32 cylindres, 11 cônes, 3 B-splines ; pièce valide.
+
+**Test** : `test_chanfrein_chaines` (8) : bloc 40 × 30 × 10, chanfrein D1 sur 3 arêtes (3 chaînes, dont une raccourcie par sa voisine) → volume exact au 1/3 mm³ du coin près, 9 faces toutes planes, pièce valide ; une seule arête non séquencée ; chanfrein impossible refusé ou valide.
+
+## V1.3.50 - Chanfrein contre une paroi : arrêté où la fraise à chanfreiner se dégage
+
+**Cause** : Fred, 04/12, MERLIN-45-001 : « par contre on a un trou ici » (bout du « Chanfrein exact (1 arête) » D0,5 contre la paroi du bossage), puis « ces chanfreins qui viennent mourir sur une face verticale. C'est in-usinable avec une fraise à chanfreiner. Du coup, et si on sortait la fraise juste avant d'aller toucher la face ? », « Il faut aussi que le chanfrein soit comme usiné ». Le noyau raccordait le bout du chanfrein à la paroi par une petite B-spline vrillée (zone noire à l'écran). Aussi : la note « arête projetée revenue de sa jumelle » (V1.3.49) était rangée avec l'image de la pièce et revenait à chaque ouverture.
+
+**Correctif** : `20-60 occChanfreinSortie` (appelé en fin d'`occApplyXFillets` et dans l'aperçu `80 xPreviewShape`) : chanfrein à distances égales, dessus plan, autre face parallèle à l'axe de la fraise ; quand de la matière AU-DESSUS du dessus bouche le bout d'une chaîne, la fraise (cône 90°, Ø de la plus petite fraise à chanfreiner de la FAO, sinon Ø6 pointe Ø0,5, retenue dans `f.outilSortie`) recule jusqu'à ne plus toucher ; au-delà, la matière d'avant le chanfrein est rendue et l'empreinte de la fraise arrêtée y est creusée. Résultat invalide, fraise trop petite pour D, deux distances : chanfrein du noyau inchangé. Fenêtre Chanfrein : « Contre une paroi : Sortie de fraise / Jusqu'à la face » (`f.fin='face'`). `20-75` : notes « /jumelle » non reprises de l'image. FORMES_VER 2026-12-04-002. MERLIN-45-001 : 6 bouts arrêtés (5 du chanfrein à 8 arêtes, 1 du chanfrein à 1 arête), plus de zone noire, pièce valide.
+
+**Test** : `test_chanfrein_sortie` (17) : bloc + bossage, chanfrein D1 qui bute sur le flanc → arrêté à x 17 avec la Ø6 (x 18 avec une Ø4), arête vive contre la paroi, bout libre jusqu'au bout, paroi intacte, matière rendue +1,12 mm³, fraise retenue ; « Jusqu'à la face », deux distances, fraise trop petite et arête sans paroi : chanfrein du noyau gardé.
+
+## V1.3.51 - Chanfrein contre une paroi : création et modification allégées
+
+**Cause** : Fred, 04/12 : « C'est bien mais la création est trop lourde », « la modif aussi ». La recherche de l'arrêt de la fraise (V1.3.50) faisait jusqu'à 333 intersections avec la pièce entière : « Chanfrein exact (8 arêtes) » de MERLIN-45-001 4,55 s au lieu de 0,32 s, recalculé à chaque clic de l'aperçu.
+
+**Correctif** : `20-60 occChanfreinSortie` : bouts sans face qui monte au-dessus du dessus écartés par les boîtes des faces ; matière au-dessus du dessus calculée une fois par hauteur ; collision = distance de l'axe de la fraise à cette matière (`BRepExtrema_DistShapeShape`, ~1 ms, fût couvrant le cône : jamais de contact avec la paroi) ; arrêt trouvé par fausse position (1er essai à R + a) ; bonne lecture de l'arête retenue dès qu'une paroi est touchée ; tous les bouts rendus et creusés en une fusion et une découpe EN LISTE (un composé de morceaux qui se chevauchent rendait 7 mm³) ; arrêts gardés pour le même solide (aperçu : clics suivants ~0,35 s). MERLIN-45-001 : chanfrein à 8 arêtes 4,55 → 0,94 s, à 1 arête 0,53 → 0,27 s ; mêmes bouts arrêtés, pièce valide.
+
+**Test** : `test_chanfrein_sortie` (17) inchangé et vert.
+
+## V1.4.0 - Livraison : chanfreins comme usinés et mesures justes partout, README à jour
+
+**Cause** : Fred, 04/12 : « Livre V1.4.0 avec mise à jour du Readme ». Regroupe V1.3.27 à V1.3.51 (projeter une face, gros STEP en assemblage, perçage et filetage à la fraise, départ glissé, mesures sur NURBS, chanfreins chaîne par chaîne et sortie de fraise contre une paroi).
+
+**Correctif** :
+- README vitrine : encart V1.4.0 et puces CAO (chanfrein arrêté où la fraise se dégage, mesure perpendiculaire aux faces), assemblage (face projetée, gros STEP), FAO (perçage, filetage à la fraise, point de départ) ;
+- le `ci:full` de la livraison a trouvé 3 suites lentes en échec depuis V1.3.36, V1.3.39 et V1.3.46 (absentes de la suite rapide). `test_conge_bout_libre` : vrai défaut de V1.3.46. Le fond d'une fenêtre (cylindre R6,7 sur 160°) était recollé par ses cercles au tube entier (360°) : face en encoche, sur laquelle le noyau acceptait un congé faux (−298 mm³ au lieu de +0,29, solide « valide »). `20-10 occPlaneSeams` : deux cylindres empilés ne sont recollés par un cercle que si, à cette hauteur, chaque face est bordée sur tout son tour par l'autre (deux demi-bossages sur une paroi de poche entière : oui) ; FORMES_VER 2026-12-04-004 ;
+- `test_percage_3d` (2b) : pointe 140° attendue (défaut de V1.3.39, demandé par Fred) ; `test_fao_percage_tranche` (5) : trou à fond plat, pointe du foret sur le fond (règle de V1.3.36).
+
+**Test** : `test_conge_bout_libre`, `test_decoupe_cylindre`, `test_noms_jumelles`, `test_percage_3d`, `test_fao_percage_tranche` verts ; `ci:full` à la livraison.

@@ -42,12 +42,29 @@ function asmMat4(F){
 }
 const asmEsc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 /* ── instantanés d'affichage ── */
+// V1.3.40 : {c} pendant une retouche d'AFFICHAGE seul d'un STEP (pièces masquées, supprimées, couleurs —
+// importFeatEdit, 90) : arêtes et faces exactes inchangées, reprises de l'image précédente (3,1 s sur
+// le STEP de Fred du 03/12, pour chaque clic sur un 👁)
+let asmCaptureKeep=null;
+function asmImpSig(){
+  // V1.3.43 : composant fait seulement de STEP / STL restés tels quels → signature de ses solides exacts
+  // (sources, corps, visibilité) ; null pour tout autre composant. Même signature = mêmes arêtes et
+  // faces exactes : reprises de son image (y compris celle relue du fichier ou du poste)
+  try{
+    const F=doc.features||[];
+    if(!F.length||!F.every(f=>f&&f.type==='import')||(doc.sketches||[]).length||(doc.cgeo||[]).length)return null;
+    return 'i1|'+F.map(f=>f.id+':'+((f.src&&f.src.key)||'')+':'+(f.body||'')+':'+(f.visible!==false?1:0)).join('|')+'|'+JSON.stringify(doc.bodyVis||{})+'|'+FORMES_VER;
+  }catch(e){return null;}
+}
 function asmCaptureActive(){
   // Fin de rejeu (buildDone) : maillages du composant actif, clonés (le rejeu suivant libère
   // les originaux). Seulement avec des composants — une pièce seule ne paie rien.
   if(!asm||(!asmOn()&&!asm._force))return;
   const c=asmActiveComp();if(!c)return;
   const items=[];
+  const isig=asmImpSig();
+  const keep=(asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap)?c._snap:
+    (isig&&c._snap&&c._snap.isig===isig&&c._snap.exact&&c._snap.pedges&&builtEngine==='exact')?c._snap:null; // V1.3.43
   (bodies||[]).forEach(b=>{
     if(!b||b.ghost||!b.mesh||!b.mesh.geometry||b.visible===false)return;
     try{
@@ -58,22 +75,28 @@ function asmCaptureActive(){
       const bid=bodyIdOfRuntime(b);
       // V0.29.0 : faces exactes (plan / cylindre) de chaque groupe du maillage — mesures entre pièces (48-assemblage-mesure)
       const grp=asmGrpNorm((b.mesh.geometry.userData||{}).occGroups);g.userData.occGroups=grp||undefined;
-      const fg=grp?asmFaceTable(b):null;
+      const k0=keep&&keep.items[items.length];
+      const fg=grp?(k0&&k0.fg&&k0.geo&&k0.geo.attributes.position&&k0.geo.attributes.position.count===g.attributes.position.count?k0.fg:asmFaceTable(b)):null;
       const vc=!!(m.vertexColors&&g.getAttribute('color')); // V0.99.40 : STEP multicolore (couleur par pièce) gardé en assemblage
-      items.push({vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}); // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
+      // V1.3.40 : pièces d'un STEP rendues transparentes une à une (f.occGl) — retirées de ce maillage,
+      // ajoutées plus bas en maillages à part, chacun avec sa transparence (verre, comme un corps)
+      let glx=[];try{if(b.kind==='import'&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
+      const it0={vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}; // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
+      items.push(it0);
+      glx.forEach(x=>items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:null,fg:null,vc:vc&&!!x.geo.getAttribute('color')})));
     }catch(e){}
   });
+  const pedges=keep?keep.pedges:asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)
+  const pfaces=keep?keep.pfaces:asmSkCaptureFaces(); // faces planes / cylindriques : références de construction des autres (46)
   if(c._snap)asmSnapFree(c._snap);
   const edges=asmEdgeCapture(); // arêtes pour le mode Placer (48-assemblage-apparence)
-  const pedges=asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)
-  const pfaces=asmSkCaptureFaces(); // faces planes / cylindriques : références de construction des autres (46)
   // V0.35.0 : spirales des filets cosmétiques (taraudages, filetages — 76) des corps affichés :
   // dessinées avec chaque occurrence, donc cachées avec elle
   let thr=null;
   try{const memo=new Map();
     thr=(typeof holeThreadPaths==='function'?holeThreadPaths():[]).filter(T=>holeThreadBodyShown(T.bodyId,memo)).map(T=>({helix:T.helix,ring:T.ring}));
     if(!thr.length)thr=null;}catch(e){thr=null;}
-  c._snap={items,edges,pedges,pfaces,thr,exact:builtEngine==='exact',hash:(()=>{try{return docHash();}catch(e){return '';}})()};
+  c._snap={items,edges,pedges,pfaces,thr,isig:isig||undefined,exact:builtEngine==='exact',hash:(()=>{try{return docHash();}catch(e){return '';}})()};
   delete c._stale;
   // V0.99.16 : composant visé par des points d'accroche (48) — faces relevées sur le solide affiché ;
   // asmSnapGeomOf les reprend au lieu de son rejeu silencieux (composant servi par son image : pas de
@@ -686,3 +709,19 @@ async function asmInsertText(txt,name){
   try{faceEl.textContent='Inséré : « '+base+' » ('+neufs.length+' composant(s)) dans « '+owner.name+' ». Placez-le ou alignez un repère.';}catch(e){}
   return true;
 }
+// V1.3.32 (Fred, 03/12 : « Ajoute le raccourci A dans CAO/Assemblage pour revenir au mode Assemblage ») :
+// A = bouton « 🧩 Assembler » du fil d'Ariane, depuis Modéliser (pièce d'un assemblage), hors saisie et hors esquisse.
+function asmVersAssembler(){
+  if(!asm||!asmOn()||asmMode==='asm')return false;
+  const P=asm.path.slice(),c=asmActiveComp();if(!c)return false;
+  if(!c.occ.length&&P.length)asmShow(P.slice(0,-1),'asm',P[P.length-1]);else asmShow(P,'asm');
+  return true;
+}
+window.addEventListener('keydown',e=>{
+  if((e.key!=='a'&&e.key!=='A')||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.repeat)return;
+  const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
+  if(typeof skEdit!=='undefined'&&skEdit)return;
+  if(typeof viewFaoActive==='function'&&viewFaoActive())return; // FAO : pas de navigation d'assemblage
+  try{const ov=$('sketchOverlay');if(ov&&ov.classList.contains('open'))return;}catch(err){}
+  if(asmVersAssembler())e.preventDefault();
+});

@@ -686,7 +686,7 @@ function asmSkExtEdges(x,cid){
   const T=asmPathComp(x.path),c=asmComp(T),E=c&&c._snap&&c._snap.pedges;
   if(!E||!E.length||T===cid)return null;
   const ctx=asmSkExtCtx(x,cid),F=ctx&&asmSkXf(ctx,x.path);if(!F)return null;
-  const R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom}));
+  const R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom,fc:e.fc}));
   R.alias=E.alias||{};
   return R;
 }
@@ -727,15 +727,43 @@ function asmSkLiveShapes(){
   });}catch(e){}
   return out;
 }
+// V1.3.41 : arêtes et faces exactes d'un STEP resté tel quel, gardées avec son solide (qui ne change
+// jamais : importGeom) — Fred, 03/12 : « quand le STEP est lourd, la moindre interaction met un temps
+// fou […] comme supprimer une sous-partie » : chaque rejeu de la pièce les relisait (5,8 s + 0,5 s sur
+// nha5289602_asm, 110 solides). Seul le solide de travail (occLive), neuf à chaque rejeu, est relu.
+const asmSkMemo=new WeakMap(); // solide d'import -> {e:{k,E}, f:[faces]}
+function asmSkMemoOf(sh){if(!sh||(occLive&&sh===occLive.shape))return null;let m=asmSkMemo.get(sh);if(!m){m={};asmSkMemo.set(sh,m);}return m;}
+// V1.3.43 : aussi rangées sur le poste avec la source du STEP (premier double-clic après l'ouverture
+// d'un fichier : 6 s) — relues par importRestorePending (90-30) dans asmSkMemo du solide neuf
+function asmSkMemoSave(sh,part,val){
+  try{
+    if(typeof importGeom==='undefined'||typeof idbSet!=='function')return;
+    let e=null;for(const x of importGeom.values())if(x&&x.brep===sh){e=x;break;}
+    if(!e||!e.srcKey)return;
+    Promise.resolve(idbSet('impsk'+part+':'+e.srcKey+':'+FORMES_VER,{v:1,d:val})).catch(()=>{}); // une clé par partie (écritures concurrentes)
+  }catch(err){}
+}
 function asmSkCaptureEdges(){
   // Arêtes exactes du composant actif (fin de rejeu), données pures pour les esquisses des autres
   try{
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6),R=[];R.alias={};
-    for(const sh of asmSkLiveShapes()){
+    let k=0;
+    for(const sh0 of asmSkLiveShapes()){
       if(R.length>=8000)break;
-      let E=null;try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
+      // V1.3.44 : STEP seulement déplacé → arêtes de l'import (gardées), déplacées (20-72)
+      const RG=typeof occRigidOf!=='undefined'?occRigidOf.get(sh0):null,sh=RG?RG.entry.brep:sh0;
+      const M=asmSkMemoOf(sh),kk=k;
+      let E=null;
+      if(M&&M.e&&M.e.k===kk){E=M.e.E;k++;}
+      else{
+        try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
+        if(!E||!E.length)continue;
+        try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
+        if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}
+      }
       if(!E||!E.length)continue;
-      E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom}));
+      if(RG)E=occRigidSkEdges(E,RG.F);
+      E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
       Object.assign(R.alias,E.alias||{});
     }
     return R.length?R:null;
@@ -753,7 +781,12 @@ function asmSkCaptureFaces(){
     const shapes=asmSkLiveShapes();if(!shapes.length)return null;
     const out=[],SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE,T=occt.GeomAbs_SurfaceType;
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
-    for(const shape of shapes){
+    for(const shape0 of shapes){
+    // V1.3.44 : STEP seulement déplacé → faces de l'import (gardées), déplacées (20-72)
+    const RG=typeof occRigidOf!=='undefined'?occRigidOf.get(shape0):null,shape=RG?RG.entry.brep:shape0;
+    const M=asmSkMemoOf(shape); // V1.3.41 : STEP resté tel quel, lu une fois
+    if(M&&M.f&&M.f.n0===out.length){out.push(...(RG?occRigidSkFaces(M.f.L,RG.F):M.f.L));continue;} // même point de départ : même liste (bornée à 4000)
+    const n0=out.length;
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
     try{
       while(ex.More()&&out.length<4000){
@@ -776,6 +809,8 @@ function asmSkCaptureFaces(){
         ex.Next();
       }
     }finally{try{ex.delete();}catch(e){}}
+    if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
+    if(RG)out.splice(n0,out.length-n0,...occRigidSkFaces(out.slice(n0),RG.F));
     }
     return out;
   }catch(e){return null;}

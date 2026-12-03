@@ -492,6 +492,7 @@ function faoChanged(){
   faoPrevStale=attend?true:!faoPrevAllReady();
   faoRefreshFaoUI();
   faoStaleUI();
+  try{ if(typeof faoDrillVolSync==='function')faoDrillVolSync(); }catch(e){} // V1.3.47 : réglages du perçage → volume redessiné
 }
 function faoPrevAllReady(){
   // Vrai si chaque opération active des posages non gelés (ce que l'export écrit) a son
@@ -1019,6 +1020,7 @@ function faoOpShortLabel(op){
     if(c==='helix'&&rm)return 'Alésage fraisé Ø'+fr(H[0].d)+' '+rm.ream.tol+' ('+H.length+')';
     if(op.gRole==='pretrou')return 'Pré-trou d’alésage'+(H.length?' Ø'+fr(H[0].d):'')+' ('+H.length+')';
     if(c==='helix')return 'Lamage fraisé'+(H.length?' Ø'+fr(H[0].d):'')+' ('+H.length+')';
+    if(c==='thmill'){const h=H.find(function(x){return x.thread;});return 'Filetage fraisé'+(h&&typeof holeThreadLabel==='function'?' '+holeThreadLabel(h.thread):'')+' ('+H.length+')';} // V1.3.34
     if(c==='tap'){const h=H.find(function(x){return x.thread;});return 'Taraudage'+(h&&typeof holeThreadLabel==='function'?' '+holeThreadLabel(h.thread):'')+' ('+H.length+')';}
     return n+(H.length?' Ø'+fr(H[0].d):'')+' ('+H.length+')';
   }
@@ -2103,6 +2105,7 @@ function faoOpCardElement(setup,op,i){
       +(kc>1?(' × '+kc+' copies = ≈'+(ee.tmin*kc).toFixed(1)+' min'):'');
   }
   rr.appendChild(rs);
+  try{ faoDepartRows(d,setup,op); }catch(e){} // V1.3.35 : point de départ (fraise glissée dans la vue)
   try{ faoOpFrameRows(d,setup,op); }catch(e){} // 2026-10-16-020 : repère propre (3+2) de l'opération
   d.appendChild(rr);
   try{ const tc=faoCardTabs(d,op); if(tc)return tc; }catch(e){}

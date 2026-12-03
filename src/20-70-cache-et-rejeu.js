@@ -864,7 +864,9 @@ function* occFinalShapeGen(upto,warm){
         const ckU=kU?occCkGet(kU):null,cpU=ckU?occShapeCopy(ckU):null;
         if(cpU){try{sh.delete();}catch(e){}sh=cpU;}
         else{
-          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){try{sh.delete();}catch(e){}sh=u;}}catch(e){}
+          // V1.3.49 : recousage gardé seulement s'il reste valide (MERLIN-45-001 : chanfrein exact sur
+          // plans et cylindres, le recousage rendait 3 faces invalides autour d'un cône de chanfrein)
+          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){if(occSolideValide(u)||!occSolideValide(sh)){try{sh.delete();}catch(e){}sh=u;}else{try{u.delete();}catch(e){}}}}catch(e){}
           if(kU)occCkPut(kU,()=>occShapeCopy(sh));
         }
       }
@@ -1006,7 +1008,7 @@ function occRefShape(){
   if(typeof occHas!=='function'||!occHas()||typeof importLoneShapes!=='function')return null;
   let key='';
   try{key=(doc.features||[]).filter(f=>f&&f.type==='import'&&f.visible!==false).map(f=>{const e=importGeom.get(f.id);
-    return f.id+':'+(f.body||'')+':'+((f.src&&f.src.key)||'')+':'+(e&&e.brep?1:0)+':'+(f.hidOcc||[]).join('.');}).join('|');}catch(e){key='';}
+    return f.id+':'+(f.body||'')+':'+((f.src&&f.src.key)||'')+':'+(e&&e.brep?1:0)+':'+(f.hidOcc||[]).join('.')+':'+(f.delOcc||[]).join('.');}).join('|');}catch(e){key='';}
   if(_occLoneRef&&_occLoneRef.doc===doc&&_occLoneRef.key===key)return _occLoneRef.shape;
   occRefShapeFree();
   if(!key||!occLoneStep())return null;
@@ -1209,16 +1211,19 @@ function occRebuild(){
         const e=bodyEntry(p.bodyId);
         let g=null;
         const maxT=Math.max(1,OCC_DISPLAY_TRIS-trisTot),lin0=D.lin,ang0=D.ang;
-        const repris=occMeshMemoGet(p,D,maxT); // V0.89.2 : corps inchangé → facettes du rejeu précédent
+        const rig=occRigidImport(p.bodyId); // V1.3.44 : STEP seulement déplacé → son maillage, déplacé (20-72)
+        if(rig){occRigidOf.set(p.shape,rig);if(parts.length===1&&FR.shape)occRigidOf.set(FR.shape,rig);}
+        const repris=rig?null:occMeshMemoGet(p,D,maxT); // V0.89.2 : corps inchangé → facettes du rejeu précédent
         try{
           g=repris;
+          if(!g&&rig)try{g=occRigidGeo(rig);}catch(err){g=null;}
           // V0.96.1 : facettes gardées face par face (20-25) — seules les faces neuves ou modifiées sont maillées ;
           // le solide ressort entièrement maillé, comme par l'ancien chemin
           if(!g)g=occTessellateFaces(p.shape,D,maxT);
           if(!g)g=occTessellateBudget(p.shape,D,maxT);
           if(!g)g=occTessellate(p.shape,D.lin,D.ang);
         }catch(err){FR.msgs.push(e.name+' : maillage impossible, ignoré');return;}
-        if(!repris)occMeshMemoPut(p,g,lin0,ang0,D,maxT);
+        if(!repris&&!(g.userData&&g.userData.occRigide))occMeshMemoPut(p,g,lin0,ang0,D,maxT);
         // Compteur d'attributs parfois illisible (harnais Node, geometry exotique) :
         // ce n'est PAS une géométrie vide — on affiche quand même, plutôt que de
         // faire échouer tout le rebuild exact et de basculer sur le moteur maillage.
@@ -1229,7 +1234,8 @@ function occRebuild(){
         try{const info=occSolidBox(p.shape);if(info)e.c=info.c;}catch(err){}
         const col=bodyColorOf(e.id); // fiche du corps : couleur unique (plus de couleur par fonction)
         const mat=new THREE.MeshStandardMaterial({color:col,metalness:.35,roughness:.4,clippingPlanes:clipPlane?[clipPlane]:null});
-        try{if(typeof importBodyColors==='function'&&importBodyColors(g,e.id,D.lin))mat.vertexColors=true;}catch(err){} // STEP multicolore dans le corps (90)
+        if(g.userData&&g.userData.occRigide){if(g.getAttribute('color'))mat.vertexColors=true;} // couleurs de l'import, déplacées
+        else try{if(typeof importBodyColors==='function'&&importBodyColors(g,e.id,D.lin))mat.vertexColors=true;}catch(err){} // STEP multicolore dans le corps (90)
         applyBodyStyle(mat,e.id); // + transparence du corps (100 % = opaque, inchangé)
         const mesh=new THREE.Mesh(g,mat);mesh.userData.bid=e.id;scene.add(mesh);
         const vis=!doc.bodyVis||!Object.prototype.hasOwnProperty.call(doc.bodyVis,e.id)?true:!!doc.bodyVis[e.id];

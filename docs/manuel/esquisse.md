@@ -11,7 +11,7 @@
   - longueur et angle tapés pendant le tracé.
 - **Outils**, avec **plusieurs façons de tracer choisies dans un bandeau** :
   - **ligne** ;
-  - **rectangle** : 2 coins, centre et coin, 3 points en biais ;
+  - **rectangle** : 2 coins, centre et coin, 3 points en biais ; chaque coin cliqué sur un point, un milieu, un sommet ou une arête (de l’esquisse ou du solide) y reste accroché, et une cote que ces accroches rendent inutile est posée en référence (grise, entre parenthèses) ;
   - **cercle** : centre et rayon, 2 points, 3 points, tangent à 2 ou 3 traits ;
   - **arc** : centre et 2 points, 3 points, tangent à 1 ou 2 traits (touche `A`) ;
   - **oblong en 3 clics** : 2 centres, 2 extrémités ou centre et écartement, puis le rayon ; cotes posées au 3e clic (touche `B`) ;
@@ -30,6 +30,7 @@
   - Sont concernés : les arêtes du solide situées dans le plan de l'esquisse (trait plein), celles hors du plan vues en projection (tiretés), leurs sommets, milieux, centres et croisements, et les points où une arête traverse le plan.
   - Sans outil actif, un clic les sélectionne comme une entité d'esquisse (`Ctrl` pour ajouter).
 - **Projeter d'une esquisse à une autre** : avec **⧉ Projeter**, les autres esquisses visibles s'affichent en bleu ; un clic reprend un point, une ligne, un cercle, un arc ou une courbe, qui suit ensuite sa source (sur un plan incliné, un cercle devient une ellipse). Avec **⧉ Projeter**, le clic projette au relâcher ; un appui d'une demi-seconde sans bouger ouvre la liste de tout ce qui est sous le clic (arêtes de la pièce, des autres pièces de l'assemblage, traits des autres esquisses), pour atteindre une arête cachée sous une autre.
+- **Projeter une face** : avec **⧉ Projeter**, cliquez au milieu d'une face (de la pièce ou d'une autre pièce de l'assemblage) : tout son contour est projeté d'un coup, bord extérieur et trous, chaque trait lié à sa source. Au survol, le contour s'allume en orange. Sur un bord (à quelques pixels près), c'est l'arête seule qui est prise. L'appui long propose aussi les faces sous le clic (« Face (14 arêtes) »). Une arête déjà projetée n'est pas doublée. Esquisse vue en 3D de biais : arêtes et faces sont prises là où vous les voyez.
 - **Liens perdus (comme Fusion)** : quand une esquisse perd sa face, ou qu'une arête projetée, une reprise d'une autre esquisse ou une intersection n'a plus de source, une fenêtre « ⚠ Liens perdus » les liste (elle s'ouvre avec l'esquisse ; sinon double-clic sur le ⚠ de l'arbre ou de la timeline). Survoler une ligne allume l'élément. Pour chacun :
   - **Réattribuer** : la fenêtre se cache, cliquez la nouvelle arête dans la vue (appui long = liste) ; l'élément s'y pose en gardant ses contraintes et ses cotes, puis la fenêtre revient. Pour la face : cliquez la nouvelle face. `Échap` revient à la liste ;
   - **Garder** : accepte l'arête la plus proche trouvée d'office (« à vérifier ») ;

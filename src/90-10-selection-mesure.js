@@ -5,7 +5,8 @@ function wirePick(){
   // Ctrl / Cmd enfoncé = MESURE, quoi qu'il soit ouvert (fonction, FAO, assemblage) : le curseur
   // l'annonce dès l'appui, le clic mesure sans rien activer ni sélectionner.
   try{const st=document.createElement('style');st.textContent='canvas.mfCtrlMesure{cursor:crosshair!important}';document.head.appendChild(st);}catch(e){}
-  const ctrlVue=on=>{try{el.classList.toggle('mfCtrlMesure',!!on&&!skEdit);}catch(e){}};
+  const ctrlVue=on=>{try{el.classList.toggle('mfCtrlMesure',!!on&&!skEdit);}catch(e){}
+    try{asmMesCgVoir(!!on&&!skEdit&&!(typeof viewFaoActive==='function'&&viewFaoActive()));}catch(e){}}; // V1.3.32 : plans créés des composants (48)
   window.addEventListener('keydown',e=>{if(e.key==='Control'||e.key==='Meta')ctrlVue(true);},true);
   window.addEventListener('keyup',e=>{if(e.key==='Control'||e.key==='Meta'){ctrlVue(false);if(hoverKey)clearHover();}},true);
   window.addEventListener('blur',()=>ctrlVue(false));
@@ -295,7 +296,9 @@ function edgeGeomOf(P){
   const V=P.map(p=>new THREE.Vector3(p[0],p[1],p[2]));
   const A=V[0],B=V[V.length-1],u=B.clone().sub(A);const L=u.length();
   const dev=q=>{if(L<1e-9)return 0;const t=q.clone().sub(A).dot(u)/(L*L);return q.distanceTo(A.clone().addScaledVector(u,t));};
-  if(V.length<=2||V.every(q=>dev(q)<1e-3*Math.max(1,L)))return{kind:'line',a:A,b:B,u:u.clone().normalize(),pts:V};
+  // V1.3.48 : arête FERMÉE (début = fin : cercle d'un trou en un seul morceau, courant après un passage
+  // en NURBS, MERLIN-45-001) — tous les écarts valaient 0 et elle passait pour une « DROITE · longueur 0 »
+  if(V.length<=2||(L>=1e-6&&V.every(q=>dev(q)<1e-3*Math.max(1,L))))return{kind:'line',a:A,b:B,u:u.clone().normalize(),pts:V};
   // cercle passant par 3 points (début, milieu, fin) ; fermé → 3 points répartis
   const closed=A.distanceTo(B)<1e-6*Math.max(1,L)+1e-6;
   const p1=V[0],p2=V[Math.floor(V.length/3)],p3=V[Math.floor(2*V.length/3)];
@@ -451,25 +454,54 @@ function edgeSelect(e,eh,second){
 // Il se mesure avec une face (distance exacte, axe d'un cylindre, angle) ou une arête.
 const MES_PLAN_N={XY:[0,0,1],XZ:[0,1,0],YZ:[1,0,0]};
 function mesPlanAt(e){
-  if(asmMode==='asm'||mfPickForce)return null;
+  if(mfPickForce&&mfPickForce.cgPlan)return mfPickForce.cgPlan; // choisi dans la liste du clic long (90-15)
+  if(mfPickForce)return null;
+  const asmPl=()=>{try{return typeof asmMesCgPlanAt==='function'?asmMesCgPlanAt(e):null;}catch(err){return null;}}; // plans créés des composants (V1.3.32, 48)
+  if(asmMode==='asm')return asmPl();
   try{
-    if(!axHelper||!axHelper.userData||!axHelper.userData.planes)return null;
-    const r=renderer.domElement.getBoundingClientRect();
-    rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
-    const ms=Object.values(axHelper.userData.planes).filter(m=>m.visible&&(!m.parent||m.parent.visible!==false));
-    ms.forEach(m=>m.updateMatrixWorld(true));
-    const hits=rayc.intersectObjects(ms,false);if(!hits.length)return null;
-    return mesPlanDe(hits[0].object.userData.plane,hits[0].point);
-  }catch(err){return null;}
+    if(axHelper&&axHelper.userData&&axHelper.userData.planes){
+      const r=renderer.domElement.getBoundingClientRect();
+      rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+      const ms=Object.values(axHelper.userData.planes).filter(m=>m.visible&&(!m.parent||m.parent.visible!==false));
+      ms.forEach(m=>m.updateMatrixWorld(true));
+      const hits=rayc.intersectObjects(ms,false);
+      if(hits.length)return mesPlanDe(hits[0].object.userData.plane,hits[0].point);
+    }
+  }catch(err){}
+  let pl=null;try{pl=mesCgPlanAt(e);}catch(err){}
+  return pl||asmPl(); // Modéliser : ceux de la pièce, puis ceux des pièces autour
 }
+// V1.3.31 (Fred, 03/12 : « je ne peux pas mesurer entre un plan créé et une face ou un cylindre ») :
+// un plan de construction (doc.cgeo : un plan, ou un des 3 plans d'un repère) se mesure comme un
+// plan du repère — face plane (distance si parallèle, angle sinon), cylindre (axe ↔ plan), arête.
+function mesCgPlanDe(id,sub,point){
+  const el=typeof cgGet==='function'?cgGet(id):null;if(!el||!el.fr)return null;
+  let o=null,n=null;
+  if(el.kind==='plane'&&!sub){o=el.fr.o;n=el.fr.z;}
+  else if(el.kind==='frame'&&sub){const S=cgFrameSub(el.fr,sub);if(!S||!S.plane)return null;o=S.plane.o;n=S.plane.n;}
+  else return null;
+  const O=new THREE.Vector3(o[0],o[1],o[2]),N=new THREE.Vector3(n[0],n[1],n[2]).normalize();
+  return {plane:(el.name||'Plan')+(sub?' · '+sub:''),cg:id,sub:sub||null,mesh:null,faceIndex:-1,point:(point||O).clone(),geom:{kind:'plan',p:O,n:N}};
+}
+function mesCgPlanAt(e){
+  if(typeof cgPickAt!=='function')return null;
+  const c=cgPickAt(e);if(!c)return null; // laisse rayc sur le rayon du clic
+  const pl=mesCgPlanDe(c.id,c.sub,null);if(!pl)return null;
+  try{pl.point=rayc.ray.at(c.dist,new THREE.Vector3());}catch(err){} // point visé sur le plan
+  if(mesPlan&&mesPlan.cg===pl.cg&&mesPlan.sub===pl.sub)return null; // déjà pris : le clic va à la face vue à travers
+  if(c.plane){const h=mesPick(e);if(h&&h.distance<c.dist-0.05)return null;} // grand plan : la face devant lui passe d'abord (plan collé sur une face : le plan)
+  return pl;
+}
+// Nom d'un plan de la mesure dans une phrase : « plan XY » (repère) ou « plan « Plan 1 » » (construction)
+function mesPlanNom(X){return X.cg?`plan « ${X.plane} »`:`plan ${X.plane}`;}
 function mesPlanDe(id,point){
   const m=axHelper&&axHelper.userData.planes&&axHelper.userData.planes[id];
   const n=new THREE.Vector3(...MES_PLAN_N[id]),o=new THREE.Vector3();
   if(m){const q=new THREE.Quaternion();m.getWorldQuaternion(q);n.applyQuaternion(q).normalize();m.getWorldPosition(o);}
   return {plane:id,mesh:null,faceIndex:-1,point:(point||o).clone(),geom:{kind:'plan',p:o,n}};
 }
-function mesLib(X){return X.plane?`Plan ${X.plane} (repère)`:`${selLibelle('Face',selFaceInfo(X.mesh,X.faceIndex))} : ${mesNom(X.mesh)}`;}
-function mesPlanPose(pl){mesPlan=pl;try{triadPaint(axHelper);}catch(err){}}
+function mesLib(X){return X.plane?(X.cg?`Plan « ${X.plane} » (construction)`:`Plan ${X.plane} (repère)`):`${selLibelle('Face',selFaceInfo(X.mesh,X.faceIndex))} : ${mesNom(X.mesh)}`;}
+function mesPlanPose(pl){mesPlan=pl;try{triadPaint(axHelper);}catch(err){}try{asmMesCgVoir(asmMesCgOn);}catch(err){}}
 function mesPlanClic(pl,fao){
   clearHover();
   const nF=selFaces.length+(mesEtrangere?1:0);
@@ -489,12 +521,12 @@ function mesPlanClic(pl,fao){
   if(mesPlan&&mesPlan.plane===pl.plane&&!nF&&!selEdges.length)return; // même plan recliqué
   clearMeasure();try{parMesOfferClear();}catch(err){}
   mesPlanPose(pl);
-  faceEl.textContent=`Plan ${pl.plane} (repère) — ${PLANES[pl.plane].label}\nCtrl+clic une face ou une arête : distance, axe ou angle depuis ce plan.`;
+  faceEl.textContent=`${mesLib(pl)}${pl.cg?'':' — '+PLANES[pl.plane].label}\nCtrl+clic une face ou une arête : distance, axe ou angle depuis ce plan.`;
 }
 function mesPlanArete(pl,G){
   // Arête ↔ plan du repère : droite (angle, distance si parallèle), cercle (centre ↔ plan), courbe (distance mini)
   const n=pl.geom.n,o=pl.geom.p,dist=q=>q.clone().sub(o).dot(n),pied=q=>q.clone().addScaledVector(n,-dist(q));
-  const tete=`Arête ↔ plan ${pl.plane} (repère)\n`;
+  const tete=`Arête ↔ ${mesPlanNom(pl)}${pl.cg?'':' (repère)'}\n`;
   if(G.kind==='line'){
     const ang=Math.asin(Math.min(1,Math.abs(G.u.dot(n))))*180/Math.PI;
     const M=G.a.clone().add(G.b).multiplyScalar(0.5),d=dist(M);
@@ -624,7 +656,7 @@ function measurePair(A,B){
     // plan du repère ↔ face sans géométrie exacte (surface gauche, sphère, maillage) : point cliqué ↔ plan
     const F=A.plane?B:A,R=A.plane?A:B,d=F.point.clone().sub(R.geom.p).dot(R.geom.n);
     dimPair(F.point.clone().addScaledVector(R.geom.n,-d),F.point,Math.abs(d).toFixed(2));
-    faceEl.textContent=`Point cliqué ↔ plan ${R.plane} : ${Math.abs(d).toFixed(2)} mm`;
+    faceEl.textContent=`Point cliqué ↔ ${mesPlanNom(R)} : ${Math.abs(d).toFixed(2)} mm`;
     return true;
   }
   if(!GA||!GB)return false;
@@ -646,7 +678,8 @@ function measurePair(A,B){
     dimPair(C.center,qf,Math.abs(dAx).toFixed(2));
     tagAt('Ø '+(C.r*2).toFixed(2),(GA.kind==='cyl'?A:B).point.clone());
     drawAxis(C.center,C.axis,axisLen());
-    faceEl.textContent=`Axe↔face : ${Math.abs(dAx).toFixed(2)} mm${a2p>89?' (axe ⊥ face)':` (angle axe/plan=${a2p.toFixed(1)}°)`}\nØ=${(C.r*2).toFixed(2)}`;
+    const R=A.plane?A:(B.plane?B:null); // plan du repère ou de construction
+    faceEl.textContent=`${R?'Axe ↔ '+mesPlanNom(R):'Axe↔face'} : ${Math.abs(dAx).toFixed(2)} mm${a2p>89?(R?' (axe ⊥ plan)':' (axe ⊥ face)'):(R&&a2p<0.5?' (axe parallèle au plan)':` (angle axe/plan=${a2p.toFixed(1)}°)`)}\nØ=${(C.r*2).toFixed(2)}`;
     return true;
   }
   if(GA.kind==='plan'&&GB.kind==='plan'){
@@ -660,7 +693,7 @@ function measurePair(A,B){
         const F0=F.point.clone().addScaledVector(GF.n,-(F.point.clone().sub(GF.p)).dot(GF.n));
         const d=F0.clone().sub(GR.p).dot(GR.n);
         dimPair(F0.clone().addScaledVector(GR.n,-d),F0,Math.abs(d).toFixed(2));
-        faceEl.textContent=`Face parallèle au plan ${(A.plane||B.plane)} : ${Math.abs(d).toFixed(2)} mm`;
+        faceEl.textContent=`Face parallèle au ${mesPlanNom(A.plane?A:B)} : ${Math.abs(d).toFixed(2)} mm`;
         return true;
       }
       const A0=A.point.clone().addScaledVector(GA.n,-(A.point.clone().sub(GA.p)).dot(GA.n)); // pied SUR le plan 1
@@ -669,7 +702,7 @@ function measurePair(A,B){
     }else if(A.plane||B.plane){
       const F=A.plane?B:A,GR=A.plane?GA:GB,d=F.point.clone().sub(GR.p).dot(GR.n);
       dimPair(F.point.clone().addScaledVector(GR.n,-d),F.point,Math.abs(d).toFixed(2));
-      faceEl.textContent=`Face inclinée sur le plan ${(A.plane||B.plane)} : angle=${ang.toFixed(2)}° · point cliqué à ${Math.abs(d).toFixed(2)} mm du plan`;
+      faceEl.textContent=`Face inclinée sur le ${mesPlanNom(A.plane?A:B)} : angle=${ang.toFixed(2)}° · point cliqué à ${Math.abs(d).toFixed(2)} mm du plan`;
     }else{
       const d=A.point.distanceTo(B.point);
       dimPair(A.point,B.point,d.toFixed(2)+' mm');
@@ -686,6 +719,37 @@ function occFaceAt(shape,ord){
   while(ex.More()){if(k===ord){const f=occFaceCur(ex);try{ex.delete();}catch(e){}return f;}k++;ex.Next();}
   try{ex.delete();}catch(e){}
   return null;
+}
+// V1.3.48 (Fred, 04/12, MERLIN-45-001 : « Je n'ai plus de mesures perpendiculaires aux plans des
+// faces », « Elles sont toutes entre les points piqués », « valable aussi dans l'assemblage et entre
+// pièces importées ») : un congé ou un chanfrein refusé sur les surfaces exactes est calculé en NURBS
+// sur le corps entier (occFilletNurbs, 20-60) — 104 faces sur 105 de MERLIN-45-001 deviennent des
+// B-splines après « Chanfrein exact (8 arêtes) », et la mesure ne reconnaissait plus que les plans et
+// cylindres déclarés. Idem pour un STEP écrit en B-splines. La face est maintenant RECONNUE : plan ou
+// cylindre à OCC_CANON_TOL près (ShapeAnalysis_CanonicalRecognition, 8 ms pour 105 faces).
+const OCC_CANON_TOL=1e-3; // mm, comme IMPORT_IGES_PLAN_TOL
+function occFaceCanon(f){
+  // Plan / cylindre d'une face, dans le repère du solide → {k:'plan',p,n} | {k:'cyl',c,a,r} | null
+  const T=occt.GeomAbs_SurfaceType,bin=[];
+  const P=g=>[g.X(),g.Y(),g.Z()];
+  try{
+    const ad=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true)),gt=ad.GetType();
+    let pl=null,cy=null;
+    if(gt===T.GeomAbs_Plane)pl=occBinPush(bin,ad.Plane());
+    else if(gt===T.GeomAbs_Cylinder)cy=occBinPush(bin,ad.Cylinder());
+    else if(gt===T.GeomAbs_BSplineSurface||gt===T.GeomAbs_BezierSurface||gt===T.GeomAbs_OffsetSurface||
+      gt===T.GeomAbs_SurfaceOfExtrusion||gt===T.GeomAbs_SurfaceOfRevolution||gt===T.GeomAbs_OtherSurface){
+      if(!occt.ShapeAnalysis_CanonicalRecognition)return null;
+      const cr=occBinPush(bin,new occt.ShapeAnalysis_CanonicalRecognition(f));
+      const p0=occBinPush(bin,new occt.gp_Pln());
+      if(cr.IsPlane(OCC_CANON_TOL,p0))pl=p0;
+      else{const c0=occBinPush(bin,new occt.gp_Cylinder());if(cr.IsCylinder(OCC_CANON_TOL,c0))cy=c0;}
+    }
+    if(pl){const a=occBinPush(bin,pl.Axis());return {k:'plan',p:P(occBinPush(bin,a.Location())),n:P(occBinPush(bin,a.Direction()))};}
+    if(cy){const a=occBinPush(bin,cy.Axis());return {k:'cyl',c:P(occBinPush(bin,a.Location())),a:P(occBinPush(bin,a.Direction())),r:cy.Radius()};}
+    return null;
+  }catch(e){return null;}
+  finally{occDispose(bin);}
 }
 function occFaceGeom(mesh,fi){
   // Géométrie exacte d'une face cliquée (plan / cylindre) via le BRep. Null sinon.
@@ -708,23 +772,11 @@ function occFaceGeom(mesh,fi){
     if(!g)return null;
     const f=occFaceAt(shape,g.f);
     if(!f)return null;
-    const ad=new occt.BRepAdaptor_Surface_2(f,true);
-    const gt=ad.GetType();
-    const isCyl=gt===occt.GeomAbs_SurfaceType.GeomAbs_Cylinder;
-    const isPl=gt===occt.GeomAbs_SurfaceType.GeomAbs_Plane;
-    if(!isCyl&&!isPl){try{ad.delete();}catch(e){}try{f.delete();}catch(e){}return null;}
-    let out=null;
-    if(isCyl){
-      const a=ad.Cylinder().Axis();
-      out={kind:'cyl',axis:new THREE.Vector3(a.Direction().X(),a.Direction().Y(),a.Direction().Z()).normalize(),
-        center:new THREE.Vector3(a.Location().X(),a.Location().Y(),a.Location().Z()),r:ad.Cylinder().Radius()};
-    }else{
-      const p=ad.Plane();
-      const a=p.Axis();
-      out={kind:'plan',n:new THREE.Vector3(a.Direction().X(),a.Direction().Y(),a.Direction().Z()).normalize(),
-        p:new THREE.Vector3(a.Location().X(),a.Location().Y(),a.Location().Z())};
-    }
-    try{ad.delete();}catch(e){}
+    let G=null;try{G=occFaceCanon(f);}finally{try{f.delete();}catch(e){}}
+    if(!G)return null;
+    const out=G.k==='cyl'
+      ?{kind:'cyl',axis:new THREE.Vector3(...G.a).normalize(),center:new THREE.Vector3(...G.c),r:G.r}
+      :{kind:'plan',n:new THREE.Vector3(...G.n).normalize(),p:new THREE.Vector3(...G.p)};
     // Repère du mesh (import déplacé) : la géométrie BRep est en coordonnées locales.
     try{
       mesh.updateMatrixWorld(true);const M=mesh.matrixWorld;
@@ -1125,7 +1177,7 @@ function hoverMove(e){
 }
 function clearMeasure(){
   selFaces=[];mesEtrangere=null;selEdges=[];selLabels=[];labelsDiv.innerHTML='';clearHover();
-  if(mesPlan){mesPlan=null;try{triadPaint(axHelper);}catch(e){}}
+  if(mesPlan){mesPlan=null;try{triadPaint(axHelper);}catch(e){}try{asmMesCgVoir(asmMesCgOn);}catch(e){}}
   // removeFromParent : les tracés sont dans la scène où ils ont été faits (mesScene), pas forcément celle de la pièce
   if(selGroup){selGroup.removeFromParent();selGroup=null;}
   if(measureGroup){measureGroup.removeFromParent();measureGroup=null;}

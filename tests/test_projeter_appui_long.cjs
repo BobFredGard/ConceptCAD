@@ -48,6 +48,45 @@ const vm=require('vm');
     const rows=skProjChoixListe(sk2,10,0.05);
     att(rows[0].txt==='Arête L20'&&rows[0].note.indexOf('pièce « Socle:1 »')===0&&rows[0].note.indexOf('dans le plan')>0,'6 : libellé de l’autre pièce : « '+rows[0].txt+' · '+rows[0].note+' »');
     att(rows[1].note.indexOf('cette pièce « Capot »')===0&&rows[1].note.indexOf('à 5 mm du plan')>0,'7 : libellé de la pièce : « '+rows[1].note+' »');
+    // ── 7b. V1.3.27 : survol répété — la pièce n'est plus relue à chaque mouvement (gel dans l'assemblage) ──
+    {let n=0;const f=occRefShape;occRefShape=()=>{n++;return f();};
+      for(let i=0;i<30;i++){projectEdgeAt(sk2,10+i*0.01,0.05);projectEdgesAt(sk2,10,0.05);}
+      occRefShape=f;
+      att(n===0,'7b : 30 survols et 30 appuis longs : la pièce n’est pas relue ('+n+' lectures)');
+      const q=projectEdgeAt(sk2,10,0.05);att(q&&!q.ext&&near(q.y1,0),'7c : arêtes gardées : même résultat');
+      n=0;occRefShape=()=>{n++;return f();};occLive={shape:{edges:[]}}; // rejeu : nouveau solide affiché
+      projectEdgeAt(sk2,10,0.05);occRefShape=f;occLive={shape:piece};
+      att(n>0,'7d : solide affiché changé : la pièce est relue');}
+    // ── 7e. V1.3.29 : esquisse vue en 3D de biais — l'arête est prise là où on la VOIT ──
+    {const cam0=camera,orb0=skOrb,h0=_skH;
+      // arête du socle 20 mm SOUS le plan, à y=30 ; caméra de biais au-dessus
+      A._snap.pedges=[ligne(30,-20)];
+      const P={isPerspectiveCamera:true,position:{x:10,y:-30,z:60}}; // caméra réduite à ce que lit projVisMap
+      camera=P;skOrb={R:[1,0,0],U:[0,0.8,0.6],D:[0,-0.6,0.8]};_skH=[1,0,0,0,1,0,0,0,1];
+      // le curseur sur le plan, là où l'arête apparaît : rayon caméra → (10,30,-20) coupé par z=0
+      const t=60/80,vx=10,vy=-30+60*t;
+      const L1=projectEdgesAt(sk2,vx,vy);
+      att(L1.some(c=>c.src==='ext'&&near(c.pr.y1,30)),'7e : vue de biais : l’arête du socle est sous le curseur, là où on la voit ('+L1.length+')');
+      const p1=projectEdgeAt(sk2,vx,vy);
+      att(p1&&p1.ext&&near(p1.y1,30)&&near(p1.y2,30),'7f : …et la projetée reste perpendiculaire au plan (y=30)');
+      skOrb={R:[1,0,0],U:[0,1,0],D:[0,0,1]};_skH=null; // de face : comme avant
+      att(!projectEdgesAt(sk2,vx,vy).some(c=>c.src==='ext'),'7g : de face : rien à cet endroit (arête à sa projection, y=30)');
+      camera=cam0;skOrb=orb0;_skH=h0;inject(0,'h1');}
+    // ── 7h. V1.3.30 : projeter une FACE du socle (carré 100..140 × 100..140, 2 mm sous le plan) ──
+    {const seg=(a,b)=>{const p=[];for(let i=0;i<=10;i++)p.push([a[0]+(b[0]-a[0])*i/10,a[1]+(b[1]-a[1])*i/10,-2]);return {pts:p,mid:p[5].slice(),fc:[7]};};
+      const K=[[100,100],[140,100],[140,140],[100,140]];
+      A._snap.pedges=[0,1,2,3].map(i=>seg(K[i],K[(i+1)%4]));
+      const L2=projectEdgesAt(sk2,120,120),fa=L2.find(c=>c.face);
+      att(fa&&fa.src==='ext'&&fa.pr.type==='face'&&fa.pr.n===4&&fa.pr.ext,'7h : appui long au milieu : la face du socle (4 arêtes) est proposée');
+      const rf=skProjChoixListe(sk2,120,120).find(r=>r.pr.type==='face');
+      att(rf&&rf.txt==='Face (4 arêtes)'&&rf.note.indexOf('pièce « Socle:1 »')===0,'7i : libellé « '+(rf&&rf.txt+' · '+rf.note)+' »');
+      att(projectEdgeOuFace(sk2,120,120).type==='face'&&projectEdgeOuFace(sk2,100.5,120).type==='line','7j : clic au milieu : la face ; sur un côté : l’arête');
+      const n0=sk2.entities.length;skProjeterPr(sk2,fa.pr);
+      const nv=sk2.entities.slice(n0);
+      att(nv.length===4&&nv.every(e=>e.t==='line'&&e.proj&&e.construction&&e.ext&&e.ext.path.join()===oA.id),'7k : la face donne 4 projetées liées au socle');
+      skProjeterPr(sk2,fa.pr);
+      att(sk2.entities.length===n0+4,'7l : deuxième fois : rien en double');
+      sk2.entities.splice(n0);inject(0,'h1');}
     // ── souris ──
     skTool='project';
     const C=(wx,wy)=>{const r=svg.getBoundingClientRect();const p=w2s(wx,wy);return [r.left+p[0],r.top+p[1]];};

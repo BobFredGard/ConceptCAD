@@ -767,6 +767,7 @@ function animate(){
   try{if(typeof hn3Tick==='function')hn3Tick();}catch(e){} // cases sous chaque trou d'un perçage normal (76-percage-normal)
   try{if(typeof rs3Tick==='function')rs3Tick();}catch(e){} // ✂ cases « enlever » sous chaque copie d'une répétition (40-45)
   try{if(typeof faoPoseSync==='function')faoPoseSync();}catch(e){}
+  try{if(typeof faoDepSync==='function')faoDepSync();}catch(e){} // V1.3.35 : la fraise au départ de l'opération sélectionnée (89-fao-depart)
   try{floorFollowTick();}catch(e){} // le sol suit le brut / les corps affichés (V0.23.12)
   try{if(typeof faoFaceHlSync==='function')faoFaceHlSync();}catch(e){} // faces bleues / rouges de l'op sélectionnée
   try{if(typeof holeThreadVisSync==='function')holeThreadVisSync();}catch(e){} // filets taraudés : cachés avec leur corps (76)
@@ -1570,12 +1571,25 @@ function reanchorSketchHost(sk){
   for(const t of tally.values())if(t.n>bn){bn=t.n;best=t.h;}
   return best?set(best):false;
 }
-function hostViaPoints(origin,n,pts,lim){
+const HOTE_EXACT=0.002; // mm : la face porteuse est DANS le plan cliqué (aux arrondis du maillage près)
+function findHostOnPlane(origin,n,pts,lim){
+  // V1.3.41 (MERLIN-45-001, Fred 03/12 : « le solide est décalé de 0.05 ») : la face exacte d'abord,
+  // à l'origine puis sous les autres points ; la tolérance de 1 mm seulement si aucune ne convient.
+  // Avant, un fond de découpe de 0,05 qui ne passait pas sous l'origine laissait le dessus d'origine,
+  // 0,05 plus haut, devenir porteur : l'esquisse y était replacée et l'extrusion partait de là.
+  const o=[origin.x,origin.y,origin.z];
+  let h=null;try{h=findHostForFace(origin,n,HOTE_EXACT,lim);}catch(e){}
+  if(!h)try{h=hostViaPoints(o,n,pts,lim,HOTE_EXACT);}catch(e){}
+  if(!h)try{h=findHostForFace(origin,n,undefined,lim);}catch(e){}
+  if(!h)try{h=hostViaPoints(o,n,pts,lim);}catch(e){}
+  return h||null;
+}
+function hostViaPoints(origin,n,pts,lim,tol){
   // V0.30.3 : face porteuse trouvée par d'autres points de l'esquisse quand l'ORIGINE n'est pas
   // dessus (origine = repère global projeté : îlot plus haut que le fond de rainure visé). x/y
   // réexprimés depuis l'origine dans le repère de la porteuse → resolveSketchHost la garde en place.
   for(const p of pts){
-    let h=null;try{h=findHostForFace(p,n,undefined,lim);}catch(e){}
+    let h=null;try{h=findHostForFace(p,n,tol,lim);}catch(e){}
     if(!h||!h.feat||h.tag==='SIDE')continue;
     const hs=doc.sketches.find(s=>s.id===h.feat.sketchId);if(!hs)continue;
     const B=sketchBasis(hs),d=new THREE.Vector3(origin[0]-B.o.x,origin[1]-B.o.y,origin[2]-B.o.z);
@@ -1640,7 +1654,8 @@ function resolveAllSketchHosts(){
     const pt=new THREE.Vector3(sk.origin[0],sk.origin[1],sk.origin[2]);
     const n=new THREE.Vector3(sk.axN[0],sk.axN[1],sk.axN[2]).normalize();
     const lim=skHostLimit(sk);
-    const h=findHostForFace(pt,n,undefined,lim)||(()=>{try{return hostViaPoints(sk.origin,n,sketchPts3(sk),lim);}catch(e){return null;}})();
+    let P3=[];try{P3=sketchPts3(sk);}catch(e){}
+    const h=findHostOnPlane(pt,n,P3,lim);
     if(h){sk.host=hostFields(h,entName('face'));ch=true;}
   }
   return ch;

@@ -3,6 +3,12 @@
 // Lancées en parallèle par le même pool que la suite complète (tests/pool.cjs : -j N, --verbose).
 const SUITES = [
   'test_fil_esquisses',
+  'test_hote_face_exacte',
+  'test_noms_jumelles',
+  'test_decoupe_cylindre',
+  'test_mesure_nurbs',
+  'test_chanfrein_chaines',
+  'test_chanfrein_sortie',
   'test_highlight_order',
   'test_moteur_v3',
   'test_fresh_default',
@@ -75,6 +81,8 @@ const SUITES = [
   'test_fao_suppression_multiple',
   'test_fao_percage',
   'test_fao_percage_pointe',
+  'test_fao_percage_volume',
+  'test_fao_filetage_fraise',
   'test_fao_trous_vote',
   'test_export_stl_finesse',
   'test_percage_cylindre',
@@ -94,6 +102,7 @@ const SUITES = [
   'test_fao_helice_finition', // V1.3.18
   'test_fao_correction_cote', // V1.3.19
   'test_fao_poche_ilots', // V1.3.21
+  'test_fao_depart', // V1.3.35
   'test_fao_contour_niveaux',
   'test_fao_contour', // V1.0.1 : rapides, n'étaient que dans run.cjs (angle mort de npm run ci au « livre » de V1.0.0)
   'test_fao_contour_vide',
@@ -142,6 +151,7 @@ const SUITES = [
   'test_esquisse_spline',
   'test_esquisse_polygone',
   'test_esquisse_plan_cibles',
+  'test_rect_coins_accroches',
   'test_construction_modele',
   'test_assemblage_modele',
   'test_assemblage_isoler',
@@ -180,6 +190,7 @@ const SUITES = [
   'test_asm_jusqua',
   'test_contour_arc_rayon',
   'test_projeter_appui_long',
+  'test_mesure_plan_construction',
   'test_liens_perdus',
   'test_enregistrement_sur',
   'test_exemples_sains',

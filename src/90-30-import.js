@@ -183,13 +183,14 @@ function importAttach(name,fmt,u8,entry,fileName){
   const ph=importPlaceholder(name);
   if(ph){
     docPushUndo('réimport '+name);
-    ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
+    entry.srcKey=key;ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
     sel={kind:'feature',id:ph.id};
     viewSaved=null; // V1.0.7 : nouvel import → recadrage
     markDirty();builtVersion=-1;builtHash=null;rebuild();showAll();
     return ph.id;
   }
   const id=uid('im');
+  entry.srcKey=key; // V1.3.43 : arêtes classées gardées sur le poste
   importGeom.set(id,entry);
   const nf={id,type:'import',name,visible:true,_mesh:entry.mesh,src};
   const ud=entry.mesh.geometry&&entry.mesh.geometry.userData; // absent hors THREE réel (tests)
@@ -231,16 +232,19 @@ async function importRestorePending(opts){
   try{if(typeof asm!=='undefined'&&asm)asm.comps.forEach(c=>{if(c&&c.doc&&c.doc!==doc)(c.doc.features||[]).filter(want).forEach(f=>todo.push({f,d:c.doc,c}));});}catch(e){}
   if(!todo.length)return 0;
   if(todo.some(t=>t.f.src.fmt!=='stl')&&!occHas())return 0; // occtFinishBoot relancera
-  let fin;_importRestoring=new Promise(r=>{fin=r;});let n=0;const miss=[],others=new Set();
+  let fin;_importRestoring=new Promise(r=>{fin=r;});let n=0;const miss=[],others=new Set(),lus=new Map(); // src.key -> table déjà lue (V1.3.44)
   try{
     for(const {f,d,c} of todo){
-      const u8=await importSrcGet(f.src.key);
+      const u8=lus.has(f.src.key)?true:await importSrcGet(f.src.key); // déjà lue : octets inutiles
       if(!u8){miss.push(f.name);continue;}
       if(!(d.features||[]).includes(f))continue; // document remplacé entre-temps
       if(c&&!(asm&&asm.comps.includes(c)))continue;
       if(importGeom.has(f.id))continue; // même identifiant dans un autre composant : déjà posé
       try{
-        const e=(f.src.fmt==='stl')?importStlBuild(u8):importStepBuild(u8);
+        let e=null;
+        if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):importStepBuild(b);}
+        if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
       }catch(err){miss.push(f.name);}
@@ -483,13 +487,7 @@ function importStepBuild(u8){
     // V0.22.4 : classées au PREMIER BESOIN (overlay « Arêtes », sélection FAO…) — le solide
     // exact reste dans la table (entry.brep). Planches 1 à 32 : ~30 s épargnées à l'import
     // quand les arêtes sont masquées (réglage par défaut).
-    let edges;
-    Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
-      get(){
-        if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length)edges=E;}catch(e){}}
-        return edges||undefined;
-      },
-      set(v){edges=v;}});
+    importEdgesProp(entry);
     try{const O=importStepOcc(shape);if(O){O.tree=importStepTree(u8,O.oc,O.nOcc);delete O.oc;g.userData.impOcc=O;}}catch(e){} // couleurs par pièce / occurrence, arborescence
 
     // SOLIDE EXACT CONSERVÉ : sans lui, la voie exacte n'avait RIEN à unir ni à
@@ -499,6 +497,78 @@ function importStepBuild(u8){
     entry.brep=shape;
     return entry; // {mesh, edges, faoGeo, brep}
   }
+}
+function importEdgesProp(entry){
+  // arêtes classées au premier besoin (voir importStepBuild), puis gardées sur le poste
+  let edges;
+  Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
+    get(){
+      if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length){edges=E;importEdgesSave(entry);}}catch(e){}}
+      return edges||undefined;
+    },
+    set(v){edges=v;}});
+}
+/* ---- V1.3.44 : MÊME STEP DANS PLUSIEURS COMPOSANTS (Fred, 03/12 : « très long à ouvrir après
+   sauvegarde et fermeture ») — à l'ouverture, chaque import relisait son fichier (nha5289602_asm :
+   14 s par lecture, 4 lectures pour 3 composants faits du même STEP). Les octets sont les mêmes
+   (même empreinte src.key) : lu une fois, les suivants en reçoivent une copie (solide copié 0,5 s,
+   maillages dupliqués). Chaque fonction garde SA table (solide et maillage à elle, libérés à part). ---- */
+function importEntryDup(e0){
+  if(!e0||!e0.brep||!e0.mesh||!e0.mesh.geometry)return null;
+  const brep=occShapeCopy(e0.brep);if(!brep)return null;
+  const geo=s=>{
+    const g=new THREE.BufferGeometry();
+    for(const k in s.attributes)if(k!=='color')g.setAttribute(k,s.attributes[k].clone());
+    const U=s.userData||{};
+    if(U.impPos0&&g.attributes.position)g.attributes.position.array.set(U.impPos0); // pièces masquées de l'autre : rendues
+    g.userData=Object.assign({},U);['impPos0','impHidKey','impGrid','impColKey'].forEach(k=>{delete g.userData[k];});
+    return g;
+  };
+  const mesh=new THREE.Mesh(geo(e0.mesh.geometry),new THREE.MeshStandardMaterial({color:0x0a84ff}));
+  mesh.raycast=importRaycast;
+  const entry={mesh};
+  if(e0.faoGeo)entry.faoGeo=geo(e0.faoGeo);
+  importEdgesProp(entry);
+  entry.brep=brep;
+  return entry;
+}
+/* ---- V1.3.43 : arêtes classées d'un import GARDÉES sur le poste (Fred, 03/12 : STEP ouvert dans
+   l'assemblage « bloqué longtemps ») — classer vives / tangentes les 56 000 arêtes de nha5289602_asm
+   prend 11 s, refaites à chaque ouverture du fichier (première image d'assemblage, overlay
+   « Arêtes »). Même source (empreinte des octets) + même version des formes = mêmes arêtes : rangées
+   dans l'IndexedDB au premier calcul, relues à la restauration suivante avant tout besoin. ---- */
+function importEdgesKey(entry){return entry&&entry.srcKey?'impedges:'+entry.srcKey+':'+FORMES_VER:null;}
+function importEdgesSave(entry){
+  const k=importEdgesKey(entry);if(!k||typeof idbSet!=='function')return;
+  const E=entry.edges;if(!Array.isArray(E)||!E.length)return;
+  try{Promise.resolve(idbSet(k,{v:1,n:E.length,E})).catch(()=>{});}catch(e){}
+}
+async function importEdgesLoad(entry){
+  // → true si les arêtes ont été reprises du poste
+  const k=importEdgesKey(entry);if(!k||typeof idbGet!=='function')return false;
+  try{
+    const v=await idbGet(k);
+    if(!v||v.v!==1||!Array.isArray(v.E)||v.E.length!==v.n||!v.n)return false;
+    if(!v.E.every((e,i)=>i>3||(e&&Array.isArray(e.pts)&&e.pts.length>1)))return false;
+    entry.edges=v.E; // le calcul ne se fera pas
+    return true;
+  }catch(e){return false;}
+}
+async function importSkLoad(entry){
+  // arêtes et faces exactes (références pour les autres pièces d'un assemblage, 46) déjà relevées sur ce poste
+  if(!entry||!entry.srcKey||!entry.brep||typeof asmSkMemo==='undefined'||typeof idbGet!=='function')return false;
+  try{ // V1.3.44 : centre de gravité (Déplacer, 20-72) aussi
+    const vc=await idbGet('impcom:'+entry.srcKey+':'+FORMES_VER);
+    if(vc&&vc.v===1&&Array.isArray(vc.c)&&vc.c.length===3&&typeof occRigidCom!=='undefined')occRigidCom.set(entry.brep,vc.c);
+  }catch(e){}
+  try{
+    const ve=await idbGet('impske:'+entry.srcKey+':'+FORMES_VER),vf=await idbGet('impskf:'+entry.srcKey+':'+FORMES_VER);
+    const de=ve&&ve.v===1&&ve.d,df=vf&&vf.v===1&&vf.d,m={};
+    if(de&&de.k===0&&Array.isArray(de.E)&&de.E.length){const E=de.E;if(de.alias)E.alias=de.alias;m.e={k:0,E};}
+    if(df&&df.n0===0&&Array.isArray(df.L))m.f={n0:0,L:df.L};
+    if(!m.e&&!m.f)return false;
+    asmSkMemo.set(entry.brep,m);return true;
+  }catch(e){return false;}
 }
 /* ---- STEP à corps multiples : une couleur par PIÈCE ou par OCCURRENCE ----
    Chaque solide du STEP est une occurrence ; deux occurrences de la même pièce
@@ -652,39 +722,97 @@ function importRaycast(raycaster,intersects){
 }
 let impTreeOpen=new Set(); // nœuds dépliés (« idFonction » ou « idFonction/chemin ») : état de vue
 function importTreeOf(f){
-  const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
+  // V1.3.40 : aussi pour l'import d'un AUTRE composant de l'assemblage (maillage gardé dans la table)
+  const m=f&&(f._mesh||((importGeom.get(f.id)||{}).mesh)),g=m&&m.geometry,O=g&&g.userData&&g.userData.impOcc;
   return O&&O.tree&&O.tree.k&&O.tree.k.length?O.tree:null;
+}
+/* ---- V1.3.40 : modifier un STEP inséré dans un assemblage SANS entrer dans sa pièce ----
+   Fred, 03/12 : « un gros STEP avec des sous-ensembles […] pouvoir cacher / montrer les sous-composants
+   ou pièces et changer leur couleur » ; « supprimer des composants inutiles » ; « l'insertion en tant
+   qu'ensemble existe déjà, je veux juste pouvoir l'éditer et la modifier ». La fonction import peut
+   donc vivre dans le document d'un autre composant que la pièce active : on la retrouve là
+   (importFeatFind), on la modifie avec l'annulation de l'assemblage, et l'image du composant est
+   refaite. Supprimer = f.delOcc : pièces retirées de la vue, de l'arborescence, de l'image
+   d'assemblage et des exports STEP ; « Rétablir » les rend (Ctrl+Z aussi). Le solide exact et la
+   FAO du STEP restent entiers. */
+function importFeatFind(fid){
+  // {f, d, c} : la fonction import, son document, et son composant s'il n'est pas la pièce active
+  let f=(doc.features||[]).find(x=>x&&x.id===fid);if(f)return {f,d:doc,c:null};
+  try{if(typeof asm!=='undefined'&&asm)for(const c of asm.comps){
+    if(!c||!c.doc||c.doc===doc)continue;
+    f=(c.doc.features||[]).find(x=>x&&x.id===fid);if(f)return {f,d:c.doc,c};
+  }}catch(e){}
+  return null;
+}
+function importFeatEdit(fid,label,fn){
+  // Modifie la fonction import fid (fn(f)), là où elle est, avec la bonne annulation
+  const R=importFeatFind(fid);if(!R)return false;
+  if(!R.c){
+    docPushUndo(label);fn(R.f);
+    markDirty();builtVersion=-1;builtHash=null;rebuild();
+  }else{
+    asmPush(label,[R.c.id]);fn(R.f);
+    R.c._stale=true; // image du composant à refaire (47) — arêtes et faces exactes reprises (affichage seul)
+    asmCaptureKeep={c:R.c};
+    try{asmBuildSnapshots();}catch(e){}finally{asmCaptureKeep=null;}
+    try{asmNotify();}catch(e){}
+  }
+  try{renderTree();renderProps();}catch(e){}
+  return true;
+}
+function importDelOf(f){return new Set(f&&Array.isArray(f.delOcc)?f.delOcc:[]);}
+function importDelSet(fid,occ,del){
+  // del : supprimer ces pièces ; sinon les rétablir (occ null : toutes)
+  const R=importFeatFind(fid);if(!R)return false;
+  return importFeatEdit(fid,(del?'suppression':'retour')+' de pièces de « '+R.f.name+' »',f=>{
+    const D=importDelOf(f);
+    if(del)(occ||[]).forEach(o=>D.add(o));else if(occ==null)D.clear();else occ.forEach(o=>D.delete(o));
+    if(D.size)f.delOcc=[...D].sort((a,b)=>a-b);else delete f.delOcc;
+    if(Array.isArray(f.hidOcc)){f.hidOcc=f.hidOcc.filter(o=>!D.has(o));if(!f.hidOcc.length)delete f.hidOcc;}
+  });
 }
 function importHideSet(f,occ,hide){
   // 👁 d'un nœud : masque / affiche toutes ses occurrences (vue seule, annulable, enregistré).
-  docPushUndo((hide?'masquer':'afficher')+' des pièces de « '+f.name+' »');
-  const H=new Set(f.hidOcc||[]);occ.forEach(o=>{if(hide)H.add(o);else H.delete(o);});
-  if(H.size)f.hidOcc=[...H].sort((a,b)=>a-b);else delete f.hidOcc;
+  const lab=(hide?'masquer':'afficher')+' des pièces de « '+f.name+' »';
+  const upd=g=>{const H=new Set(g.hidOcc||[]);occ.forEach(o=>{if(hide)H.add(o);else H.delete(o);});
+    if(H.size)g.hidOcc=[...H].sort((a,b)=>a-b);else delete g.hidOcc;};
+  const R=importFeatFind(f.id);
+  if(R&&R.c){importFeatEdit(f.id,lab,upd);return;} // STEP d'un autre composant (V1.3.40)
+  docPushUndo(lab);upd(f);
   try{importHideApply(f);}catch(e){}
   try{if(bodyVisSig()!==edgeOverlayVisSig)buildEdgeOverlay();}catch(e){} // V0.23.8 : leurs arêtes suivent
   markDirty();renderTree();
 }
-function importTreeRows(L,f,T,lvl){
-  // Lignes de l'arborescence d'un STEP sous sa fonction (42, featNode).
-  const H=new Set(f.hidOcc||[]),q=typeof treeQuery!=='undefined'&&!!treeQuery;
+function importTreeRows(L,f,T,lvl,opt){
+  // Lignes de l'arborescence d'un STEP sous sa fonction (42, featNode) — ou, opt.asm (V1.3.40),
+  // sous l'occurrence de son composant dans l'arbre de l'assemblage (treeCompContent).
+  const H=new Set(f.hidOcc||[]),D=importDelOf(f),q=typeof treeQuery!=='undefined'&&!!treeQuery;
   const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   const rows=(n,path,lv)=>n.k.forEach((c,i)=>{
-    const key=f.id+'/'+path+i,open=!!c.k.length&&(impTreeOpen.has(key)||q);
-    const nh=c.o.reduce((s,o)=>s+(H.has(o)?1:0),0),all=nh===c.o.length,some=nh>0&&!all;
+    const vo=D.size?c.o.filter(o=>!D.has(o)):c.o;
+    if(!vo.length)return; // supprimé
+    const kids=c.k.filter(x=>x.o.some(o=>!D.has(o)));
+    const key=f.id+'/'+path+i,open=!!kids.length&&(impTreeOpen.has(key)||q);
+    const nh=vo.reduce((s,o)=>s+(H.has(o)?1:0),0),all=nh===vo.length,some=nh>0&&!all;
     L.push({lvl:lv,cls:'tnode'+(all?' hidden':''),
-      title:(c.k.length?'Sous-ensemble · '+c.o.length+' pièce(s)':'Pièce')+' du STEP « '+f.name+' » · 👁 = afficher / masquer dans la vue (la FAO et le solide exact ne changent pas)',
-      html:'<span class="tri">'+(c.k.length?(open?'▼':'▶'):'')+'</span><span>'+(c.k.length?'📦':'🧊')+'</span><span class="nm">'+esc(c.n)+
-        (c.k.length?' <span style="color:var(--muted)">· '+c.o.length+(nh?' · '+nh+' masquée(s)':'')+'</span>':'')+'</span>'+
+      title:(kids.length?'Sous-ensemble · '+vo.length+' pièce(s)':'Pièce')+' du STEP « '+f.name+' » · 👁 = afficher / masquer · clic droit = couleur, supprimer, exporter',
+      html:'<span class="tri">'+(kids.length?(open?'▼':'▶'):'')+'</span><span>'+(kids.length?'📦':'🧊')+'</span><span class="nm">'+esc(c.n)+
+        (kids.length?' <span style="color:var(--muted)">· '+vo.length+(nh?' · '+nh+' masquée(s)':'')+'</span>':'')+'</span>'+
         '<span class="eye" title="Afficher / masquer"'+(some?' style="opacity:.45"':'')+'>'+(all?EYE_OFF:'👁')+'</span>',
       on:{
-        tri:()=>{if(!c.k.length)return;if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);renderTree();},
-        eye:()=>importHideSet(f,c.o,!all),
-        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,c.o,c.n),
-        click:()=>{if(c.k.length){if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);}
+        tri:()=>{if(!kids.length)return;if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);renderTree();},
+        eye:()=>importHideSet(f,vo,!all),
+        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,vo,c.n),
+        click:()=>{if(kids.length){if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);}
+          if(opt&&opt.asm){renderTree();return;}
           treeSel=[f.id];sel={kind:'feature',id:f.id};renderTree();renderProps();}}});
     if(open)rows(c,path+i+'/',lv+1);
   });
   rows(T,'',lvl);
+  if(D.size)L.push({lvl,cls:'tnode',style:{opacity:'0.6'},
+    title:'Pièces supprimées de ce STEP · clic = les rétablir toutes (Ctrl+Z aussi)',
+    html:'<span class="tri"></span><span>♻</span><span class="nm">'+D.size+' pièce(s) supprimée(s) · rétablir</span>',
+    on:{click:()=>importDelSet(f.id,null,false)}});
 }
 function importHideApply(f){
   // Pièces masquées d'un import (f.hidOcc : n° d'occurrence) : leurs triangles sont aplatis
@@ -692,7 +820,7 @@ function importHideApply(f){
   // triangle et de face intacts). La FAO (faoGeo) et le solide exact (brep) n'y voient rien.
   const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
   if(!g||!O||!g.attributes||!g.attributes.position)return;
-  const H=Array.isArray(f.hidOcc)?f.hidOcc.filter(i=>i>=0&&i<O.nOcc):[];
+  const H=[...new Set([].concat(Array.isArray(f.hidOcc)?f.hidOcc:[],Array.isArray(f.delOcc)?f.delOcc:[]))].filter(i=>i>=0&&i<O.nOcc); // V1.3.40 : + supprimées
   const key=H.slice().sort((a,b)=>a-b).join(',');
   if((g.userData.impHidKey||'')===key)return;
   const pa=g.attributes.position,P=pa.array;
@@ -891,24 +1019,73 @@ function importOccColOf(f,O){
   Object.keys(C).forEach(i=>{const o=+i,v=+C[i];if(Number.isInteger(o)&&o>=0&&(!n||o<n)&&isFinite(v)&&v>=0&&v<=0xffffff){out[o]=v;k++;}});
   return k?out:null;
 }
+/* ---- V1.3.40 : TRANSPARENCE pièce par pièce (Fred, 03/12 : « et transparence aussi ») ----
+   f.occGl = {n° d'occurrence: verre 0,1…0,99 (1 = opaque, comme la fiche d'un corps)}. Rendue dans
+   l'image d'assemblage (mode Placer, et autour de la pièce en mode Modéliser) : asmCaptureActive (47)
+   retire ces triangles du maillage opaque et les dessine à part, avec la transparence du corps. */
+function importOccGlOf(f,O){
+  const C=f&&f.occGl;if(!C||typeof C!=='object')return null;
+  const out={};let k=0;
+  Object.keys(C).forEach(i=>{const o=+i,v=+C[i];if(Number.isInteger(o)&&o>=0&&(!O||o<O.nOcc)&&v>=0.1&&v<0.999){out[o]=Math.round(v*1000)/1000;k++;}});
+  return k?out:null;
+}
+function importGlassSplit(b,g){
+  // b : corps « import » affiché ; g : son maillage cloné (image). → [{gl, geo}] ; les triangles
+  // repris sont aplatis dans g (mêmes numéros de triangle : faces exactes et mesures inchangées)
+  const fid=b&&(b.ref||b.id),f=fid&&(doc.features||[]).find(x=>x&&x.id===fid);
+  const sg=b&&b.mesh&&b.mesh.geometry,O=sg&&sg.userData&&sg.userData.impOcc,GR=sg&&sg.userData&&sg.userData.occGroups;
+  const G=importOccGlOf(f,O);
+  if(!G||!GR||g.index||!g.attributes.position)return [];
+  const D=importDelOf(f),H=new Set(f.hidOcc||[]);
+  const P=g.attributes.position.array,N=g.getAttribute('normal'),C=g.getAttribute('color'),nt=(P.length/9)|0;
+  const by=new Map();
+  GR.forEach(gr=>{const o=O.faceOcc[gr.f];const v=G[o];if(v==null||D.has(o)||H.has(o))return;if(!by.has(v))by.set(v,[]);by.get(v).push(gr);});
+  const out=[];
+  by.forEach((L,v)=>{
+    let n=0;L.forEach(gr=>{n+=Math.max(0,Math.min(gr.count,nt-gr.start));});
+    if(!n)return;
+    const pos=new Float32Array(n*9),nor=N&&N.itemSize===3?new Float32Array(n*9):null,col=C&&C.itemSize===3?new Float32Array(n*9):null;let k=0;
+    L.forEach(gr=>{
+      const t1=Math.min(nt,gr.start+gr.count);if(t1<=gr.start)return;
+      const a=gr.start*9,z=t1*9;
+      pos.set(P.subarray(a,z),k);if(nor)nor.set(N.array.subarray(a,z),k);if(col)col.set(C.array.subarray(a,z),k);k+=z-a;
+      for(let q=a;q<z;q+=9){P[q+3]=P[q+6]=P[q];P[q+4]=P[q+7]=P[q+1];P[q+5]=P[q+8]=P[q+2];}
+    });
+    const ng=new THREE.BufferGeometry();
+    ng.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    if(nor)ng.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));else ng.computeVertexNormals();
+    if(col)ng.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    out.push({gl:v,geo:ng});
+  });
+  if(out.length)g.attributes.position.needsUpdate=true;
+  return out;
+}
+function importSetOccGl(fid,occ,gl){
+  // gl : verre 0,1…0,99 ; null ou ≥ 1 = opaque
+  const R=importFeatFind(fid);if(!R||!Array.isArray(occ)||!occ.length)return false;
+  return importFeatEdit(fid,'transparence de pièces de « '+R.f.name+' »',f=>{
+    const C=Object.assign({},f.occGl||{});
+    occ.forEach(o=>{if(gl==null||!(gl<0.999))delete C[o];else C[o]=Math.max(0.1,Math.round(gl*1000)/1000);});
+    if(Object.keys(C).length)f.occGl=C;else delete f.occGl;
+  });
+}
 function bodyColorOfImport(f){
   try{const b0=(doc.bodies&&doc.bodies[0]&&doc.bodies[0].id)||'';return new THREE.Color(bodyColorOf(f.body||b0)).getHex();}catch(e){return 0x0a84ff;}
 }
 function importSetOccCol(fid,occ,hex){
   // hex null = couleur automatique (celle du coloriage choisi, ou du corps)
-  const f=(doc.features||[]).find(x=>x&&x.id===fid);if(!f||!Array.isArray(occ)||!occ.length)return false;
-  docPushUndo('couleur de pièce de « '+f.name+' »');
-  const C=Object.assign({},f.occCol||{});
-  occ.forEach(o=>{if(hex==null)delete C[o];else C[o]=hex&0xffffff;});
-  if(Object.keys(C).length)f.occCol=C;else delete f.occCol;
-  markDirty();builtVersion=-1;builtHash=null;rebuild();
-  try{renderTree();renderProps();}catch(e){}
-  return true;
+  const R=importFeatFind(fid);if(!R||!Array.isArray(occ)||!occ.length)return false; // V1.3.40 : aussi dans un autre composant
+  return importFeatEdit(fid,'couleur de pièce de « '+R.f.name+' »',f=>{
+    const C=Object.assign({},f.occCol||{});
+    occ.forEach(o=>{if(hex==null)delete C[o];else C[o]=hex&0xffffff;});
+    if(Object.keys(C).length)f.occCol=C;else delete f.occCol;
+  });
 }
 function importPieceColorPick(fid,occ,name){
   // sélecteur de couleur du système, ouvert tout de suite
-  const f=(doc.features||[]).find(x=>x&&x.id===fid);if(!f)return;
-  const cur=f.occCol&&f.occCol[occ[0]]!=null?f.occCol[occ[0]]:bodyColorOfImport(f);
+  const R=importFeatFind(fid);if(!R)return;const f=R.f;
+  const b0=R.c&&R.d.bodies&&R.d.bodies[0];
+  const cur=f.occCol&&f.occCol[occ[0]]!=null?f.occCol[occ[0]]:R.c?((b0&&b0.color>0)?b0.color:0x0a84ff):bodyColorOfImport(f);
   const inp=document.createElement('input');inp.type='color';inp.value='#'+(cur>>>0).toString(16).padStart(6,'0');
   inp.style.cssText='position:fixed;left:-50px;top:-50px;opacity:0;width:1px;height:1px';
   document.body.appendChild(inp);

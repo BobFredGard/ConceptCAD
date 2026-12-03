@@ -162,6 +162,12 @@ function faoGenSlotCut(mesh,o){
   else walls=faoSlotCutWalls(mesh,{z0:zb0,z1:zb0+hS,dir:o.dir==='Y'?'Y':'X',side:o.side,stock:o.stock,thru:thru}).walls;
   diag.walls=walls.map(function(w){return {side:w.side,at:w.at,from:w.from,to:w.to};});
   if(!walls.length){diag.noPart=1;return moves;}
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — la paroi la plus proche d'abord
+  if(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y)&&walls.length>1){
+    const px=+o.depart.x,py=+o.depart.y;
+    const dw=function(w){let b=1/0;(w.W||[]).forEach(function(p){b=Math.min(b,Math.hypot(p[0]-px,p[1]-py));});return b;};
+    walls=walls.slice().sort(function(a,b){return dw(a)-dw(b);});
+  }
   // --- passes : distance du centre du disque à la face (rayon + surépaisseur − profondeur)
   const dr=isFinite(+o.dr)?+o.dr:0;
   const fin=isFinite(+o.fin)&&+o.fin>0?+o.fin:0;
@@ -251,7 +257,7 @@ function faoSlotCutMoves(op,job,base){
     toolD:G.D,ep:G.ep,rn:G.col/2,zbot:+op.zbot,slotH:op.slotH,dr:G.dr,lin:G.lin,lout:G.lout,
     dir:G.dir,side:G.side,limit:op.limit,ap:op.ap,nR:op.nR,ae:op.ae,fin:op.fin,
     radial:RA.radial,axial:RA.axial,sens:op.sens==='opp'?'opp':'climb',stock:job&&job.stock,thru:G.thru,
-    clear:ob?ob.clear:null,neckTop:ob?ob.neckTop:null,part:ob?ob.part:null}));
+    clear:ob?ob.clear:null,neckTop:ob?ob.neckTop:null,part:ob?ob.part:null,depart:faoOpDepart(op)}));
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }

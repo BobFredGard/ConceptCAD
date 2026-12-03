@@ -209,6 +209,8 @@ function faoGenContourSlot(mesh,loop0,o){
   const overlap=isFinite(+o.overlap)&&+o.overlap>=0?+o.overlap:1;
   const rnd=function(v){return Math.round(v*10000)/10000;};
   let cur=null;
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — référence avant la 1re passe
+  const dep=(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y))?{x:+o.depart.x,y:+o.depart.y}:null;
   const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);
     if(cur&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;
     moves.push(m);cur=m;};
@@ -291,7 +293,7 @@ function faoGenContourSlot(mesh,loop0,o){
     if(groups.length>1&&ok[0]&&ok[n-1]){const f=groups.shift();groups[groups.length-1]=groups[groups.length-1].concat(f);}
     let best=null,bs=1/0;
     groups.forEach(function(G){const c=G[Math.floor((G.length-1)/2)];
-      const sc=cur?Math.hypot(c.A[0]-cur.x,c.A[1]-cur.y):0;
+      const rf=cur||dep,sc=rf?Math.hypot(c.A[0]-rf.x,c.A[1]-rf.y):0;
       if(sc<bs-1e-9){bs=sc;best=c;}});
     return best;
   };
@@ -313,7 +315,7 @@ function faoGenContourSlot(mesh,loop0,o){
       const u=Math.max(0,Math.min(1,(s-cum[i])/l)),t=tan(P[i],P[i+1]);if(!t)continue;
       const S=[P[i][0]+(P[i+1][0]-P[i][0])*u,P[i][1]+(P[i+1][1]-P[i][1])*u];
       const e=entryAt(S,t,d,z);if(!e)continue;
-      const sc=e.A[2]+(cur?0.25*Math.hypot(S[0]-cur.x,S[1]-cur.y):0);
+      const rf=cur||dep,sc=e.A[2]+(rf?(cur?0.25:4)*Math.hypot(S[0]-rf.x,S[1]-rf.y):0);
       if(sc<bs-1e-9){bs=sc;best=e;best.i=i;}
     }
     return best;

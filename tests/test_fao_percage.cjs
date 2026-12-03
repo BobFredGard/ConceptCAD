@@ -52,8 +52,8 @@ const {loadApp}=require('./appvm.cjs');
     // ── 4. profondeurs
     "const L=faoToolTipLen(t);",
     "let pl=faoDrillPlan(op,S);",
-    "A(Math.abs(pl[0].zTip-(15-L))<1e-6,'4a : plein Ø au fond : pointe à Z '+pl[0].zTip.toFixed(3)+' (15 − '+L.toFixed(3)+')');",
-    "op.depthMode='tip';pl=faoDrillPlan(op,S);A(Math.abs(pl[0].zTip-15)<1e-6,'4b : pointe au fond : Z15');op.depthMode='full';",
+    "A(t.ang===140&&Math.abs(pl[0].zTip-(15-2.043))<1e-3,'4a : forme importée (sans fonction Perçage) : foret 140° (V1.3.39), pointe sur la pointe dessinée 118° Z '+pl[0].zTip.toFixed(3));",
+    "op.depthVal=15;pl=faoDrillPlan(op,S);A(Math.abs(pl[0].zTip-15)<1e-6,'4b : 15 mm imposés à la pointe (V1.3.34) : Z15');delete op.depthVal;",
     "const nOps=S.ops.length;const o2=faoHoleToggle(S,op,8,30);",
     "A(S.ops.length===nOps+1&&o2!==op&&o2.holes.length===1&&faoToolById(S,o2.toolId).d===8&&faoToolById(S,op.toolId).d===6.8,'3d : ajouter un Ø8 à une opération Ø6,8 → NOUVELLE opération au foret Ø8 (les Ø6,8 gardent leur foret)');",
     "S.ops.splice(S.ops.indexOf(o2),1);",

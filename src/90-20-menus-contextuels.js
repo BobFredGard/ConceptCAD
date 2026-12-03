@@ -137,7 +137,7 @@ document.querySelectorAll('#ctxMenu3D button').forEach(b=>b.onclick=()=>{
    l'arborescence : f.hidOcc). Rend [{bodyId,shape}] : handles NEUFS, à supprimer. ---- */
 function importVisibleShape(f,brep){
   const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
-  const H=new Set(O&&Array.isArray(f.hidOcc)?f.hidOcc:[]);
+  const H=new Set(O?[].concat(Array.isArray(f.hidOcc)?f.hidOcc:[],Array.isArray(f.delOcc)?f.delOcc:[]):[]); // V1.3.40 : + supprimées
   if(!H.size)return occShapeCopy(brep);
   return importOccShape(brep,o=>!H.has(o));
 }
@@ -207,8 +207,8 @@ async function importPieceExport(fid,occ,nm){
     faceEl.textContent='Export STEP « '+nm+' » : pré-test…';
     const pok=(await occExportPreflight());
     if(!pok[0])throw new Error(pok[1]||'pré-test impossible');
-    const S=new Set(occ||[]);
-    sh=importOccShape(e.brep,o=>S.has(o));
+    const S=new Set(occ||[]),FR=typeof importFeatFind==='function'?importFeatFind(fid):null,Dl=new Set(FR&&Array.isArray(FR.f.delOcc)?FR.f.delOcc:[]);
+    sh=importOccShape(e.brep,o=>S.has(o)&&!Dl.has(o)); // V1.3.40 : sans les pièces supprimées
     if(!sh)throw new Error('pièce introuvable dans le solide du STEP');
     await stepSaveShapes([sh],nm,sch,tgt);
   }catch(e){
@@ -286,11 +286,32 @@ function importPieceMenu(x,y,fid,occ,name){
   cb.title='Choisir sa couleur (affichage seul, enregistrée, Ctrl+Z pour annuler) — reprise en assemblage';
   cb.onclick=()=>{m.style.display='none';importPieceColorPick(fid,occ,name);};
   m.appendChild(cb);
-  const f=(doc.features||[]).find(x=>x&&x.id===fid);
+  const FR=typeof importFeatFind==='function'?importFeatFind(fid):null,f=FR&&FR.f;
   if(f&&f.occCol&&occ.some(o=>f.occCol[o]!=null)){
     const rb=document.createElement('button');rb.dataset.act='piececol0';rb.textContent='↺ Couleur automatique';
     rb.title='Retire la couleur choisie : celle du coloriage du STEP, ou du corps';
     rb.onclick=()=>{m.style.display='none';importSetOccCol(fid,occ,null);};m.appendChild(rb);
+  }
+  // V1.3.40 : transparence de la pièce / du sous-ensemble (image d'assemblage)
+  if(f){
+    const G=f.occGl||{},cur=G[occ[0]]!=null?Math.round((1-G[occ[0]])*100):0;
+    const row=document.createElement('div');row.className='ttl';row.dataset.act='piecegl';
+    row.textContent='◐ Transparence :';
+    row.title='Transparence de '+(occ.length>1?'ce sous-ensemble':'cette pièce')+' dans l’assemblage (Ctrl+Z pour annuler)';
+    [0,30,60,85].forEach(t=>{const x=document.createElement('button');x.textContent=t?t+' %':'aucune';
+      x.style.cssText='display:inline-block;width:auto;padding:3px 7px;margin-left:4px'+(t===cur?';outline:1px solid var(--accent,#0a84ff)':'');
+      x.onclick=()=>{m.style.display='none';importSetOccGl(fid,occ,t?1-t/100:null);};row.appendChild(x);});
+    m.appendChild(row);
+  }
+  // V1.3.40 : supprimer les pièces inutiles (Fred, 03/12) — retirées de la vue, de l'arborescence,
+  // de l'assemblage et des exports ; « ♻ … rétablir » sous l'arborescence, ou Ctrl+Z
+  if(f){
+    const db=document.createElement('button');db.dataset.act='piecedel';
+    db.textContent='🗑 Supprimer '+(occ.length>1?'ce sous-ensemble ('+occ.length+' pièces)':'cette pièce');
+    db.title='Retire '+(occ.length>1?'ces pièces':'cette pièce')+' du STEP (vue, assemblage, exports). Ctrl+Z ou « ♻ rétablir » en bas de l’arborescence pour les retrouver.';
+    db.onclick=()=>{m.style.display='none';importDelSet(fid,occ,true);
+      try{faceEl.textContent='🗑 « '+String(name).replace(/:\d+$/,'')+' » supprimé du STEP  —  Ctrl+Z pour annuler.';}catch(e){}};
+    m.appendChild(db);
   }
   try{hideCtx();hideCtx3D();}catch(e){}
   m.style.display='block';ctxPlace(m,x,y);

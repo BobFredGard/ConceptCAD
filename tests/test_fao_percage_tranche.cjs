@@ -39,8 +39,9 @@ const {loadApp}=require('./appvm.cjs');
     const feed=mv.filter(m=>m&&!m.r&&isFinite(+m.y));
     const yMax=feed.length?Math.max(...feed.map(m=>+m.y)):NaN;
     const t=faoToolById(S,op.toolId),L=faoToolTipLen(t);
-    A(mv.length>0&&feed.every(m=>Math.abs(m.x-50)<1e-6&&Math.abs(m.z-15)<1e-6)&&Math.abs(yMax-(15+L))<1e-3,
-      '5 : parcours dans le repère du posage : le foret avance le long de +Y en (50, Z15) jusqu’à Y '+yMax.toFixed(3)+' (15 + pointe '+L.toFixed(3)+')');
+    A(mv.length>0&&feed.every(m=>Math.abs(m.x-50)<1e-6&&Math.abs(m.z-15)<1e-6)&&Math.abs(yMax-15)<1e-3,
+      // V1.3.36 : trou à fond plat → pointe du foret sur le fond (avant : plein Ø au fond, 15 + pointe)
+      '5 : parcours dans le repère du posage : le foret avance le long de +Y en (50, Z15) jusqu’à Y '+yMax.toFixed(3)+' (pointe sur le fond plat à 15, pointe de '+L.toFixed(3)+')');
     A(mv.filter(m=>m&&m.r).every(m=>+m.y<0),'6 : les rapides restent du côté de la tranche (Y < 0)');
     // enchaînement (aperçu, simulation, G-code) : sortie le long du Z de l'opération (−Y), pas du Z posage
     const seq=faoSeqSafe(S).find(b=>b.op===op).moves;

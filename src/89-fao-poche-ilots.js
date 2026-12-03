@@ -401,6 +401,8 @@ function* faoGenPocketIslIt(mesh,o){
     for(let k=0;k<N;k++)dZ[k]=Zin[k]?(a[k]-0.5)*g:-(b[k]-0.5)*g;}
   let zcx=0,zcy=0;{let A2=0;for(let i=0;i<loop.length;i++){const p=loop[i],q=loop[(i+1)%loop.length],c=p[0]*q[1]-q[0]*p[1];A2+=c;zcx+=(p[0]+q[0])*c;zcy+=(p[1]+q[1])*c;}
     if(Math.abs(A2)>1e-9){zcx/=3*A2;zcy/=3*A2;}else{zcx=loop[0][0];zcy=loop[0][1];}}
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — l'hélice et le vidage partent de là
+  if(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y)){zcx=+o.depart.x;zcy=+o.depart.y;}
   const zoneI=faoPiIndex(loop.map(function(p,i){const q=loop[(i+1)%loop.length];return {k:'s',ax:+p[0],ay:+p[1],bx:+q[0],by:+q[1]};}),4);
   // --- niveaux : nombre de passes en Z, + fonds plats de la zone (paliers)
   const levels=[];
@@ -1285,7 +1287,7 @@ function faoPocketIslMoves(op,job,base){
   let F=null;try{ F=faoFrame(job); }catch(e){ F=null; }
   const mv=faoGenPocketIsl(am&&am.mesh,{toolD:D,secu:base.secu,ztop:+op.ztop,zbot:+op.zbot,
     radial:RA.radial-CC,axial:RA.axial,loop:Z.loop,side:Z.side,extra:Z.extra,isl:Z.isl,
-    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop});
+    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op)});
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }

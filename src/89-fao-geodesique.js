@@ -538,6 +538,10 @@ function* faoGenGeodesicIt(model,drive,o){
   };
   const emit=function(tp){for(let i=1;i<tp.length;i++)push({r:0,x:tp[i].x,y:tp[i].y,z:tp[i].z});};
   let cur=null,curT=null,first=true,sense=1,seq=0;
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — position avant la 1re passe (XY)
+  const dep=(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y))?{x:+o.depart.x,y:+o.depart.y}:null;
+  const dRef=function(p){return cur?Math.hypot(p.x-cur.x,p.y-cur.y,p.z-cur.z):dep?Math.hypot(p.x-dep.x,p.y-dep.y):0;};
+  const nearRef=function(tp){if(cur)return near(tp,cur).d;if(!dep)return 0;let b=1/0;const st=Math.max(1,Math.floor(tp.length/400));for(let k=0;k<tp.length;k+=st)b=Math.min(b,dRef(tp[k]));return b;};
   // prochaine passe au contact : niveau suivant (ou même niveau pour une passe
   // ouverte), à ≤ 1,5 pas de la position courante
   const nextNear=function(lvl){
@@ -567,7 +571,7 @@ function* faoGenGeodesicIt(model,drive,o){
       if(used[i]||loops[i].lvl!==lmin)continue;
       let av=true;for(let q=0;q<parents[i].length;q++)if(!used[parents[i][q]]){av=false;break;}
       if(!av)continue;
-      const d=cur?near(loops[i].tp,cur).d:0;
+      const d=nearRef(loops[i].tp);
       if(d<bd){bd=d;bi=i;}
     }
     if(bi<0){for(let i=0;i<loops.length;i++)if(!used[i]&&loops[i].lvl===lmin){bi=i;break;}}
@@ -579,14 +583,14 @@ function* faoGenGeodesicIt(model,drive,o){
       const nxt=loops.filter(function(q,i){return !used[i]&&q.lvl===lp.lvl+1;});
       let si=0,best=1/0;const stp=Math.max(1,Math.floor(tp.length/400));
       for(let i=0;i<tp.length-1;i+=stp){
-        let c=cur?Math.hypot(tp[i].x-cur.x,tp[i].y-cur.y,tp[i].z-cur.z):0;
+        let c=dRef(tp[i]);
         if(nxt.length){let dn=1/0;for(let k=0;k<nxt.length;k++){const r=near(nxt[k].tp,tp[i]);if(r.d<dn)dn=r.d;}c+=3*dn;}
         if(c<best){best=c;si=i;}
       }
       tp=rotate(tp,si,0);
-    }else if(cur){
+    }else if(cur||dep){
       const a=tp[0],b=tp[tp.length-1];
-      if(Math.hypot(b.x-cur.x,b.y-cur.y,b.z-cur.z)<Math.hypot(a.x-cur.x,a.y-cur.y,a.z-cur.z))tp=tp.slice().reverse();
+      if(dRef(b)<dRef(a))tp=tp.slice().reverse();
     }
     const S=tp[0],TS=tangentAt(tp,0);
     const lin=conform(leadIn(S,TS));

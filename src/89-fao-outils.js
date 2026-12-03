@@ -39,6 +39,7 @@ function faoToolKeyObj(t){
   if(t.kind==='chamfer'||t.kind==='spot'){ o.ang=faoToolAngle(t); if(t.kind==='chamfer')o.dt=isFinite(+t.dt)&&+t.dt>=0?+t.dt:0.5; }
   // V0.99.96 : correction de Ø de la fraise (cylindrique, torique) — absente = clé inchangée
   const dc=faoToolDCor(t); if(dc)o.dCor=dc;
+  if(t.kind==='thmill'){ o.p=+t.p||0; o.nr=faoThMillRows(t); } // V1.3.34 : fraise à fileter (mono / multi-dents)
   return o;
 }
 /* ----- V0.99.96 : CORRECTION DE Ø (demande de Fred : « dès que l'on parle de fraise
@@ -47,7 +48,7 @@ function faoToolKeyObj(t){
    l'opération, qui s'additionnent). Les parcours sont calculés avec Ø + correction (comme si la
    fraise était plus grosse ou plus petite) : + = plus de matière laissée sur les parois.
    Fraises cylindriques et toriques seulement ; l'affichage de l'outil garde le Ø de la fiche. */
-function faoToolDCorOk(t){ return !!(t&&(t.kind==='flat'||t.kind==='bull'||!t.kind)); }
+function faoToolDCorOk(t){ return !!(t&&(t.kind==='flat'||t.kind==='bull'||t.kind==='thmill'||!t.kind)); } // V1.3.38 : + fraise à fileter
 function faoDCorVal(v){ v=+v; return isFinite(v)&&Math.abs(v)>1e-9?Math.max(-2,Math.min(2,Math.round(v*10000)/10000)):0; } // ±2 mm au plus
 function faoToolDCor(t){ return faoToolDCorOk(t)?faoDCorVal(t.dCor):0; }
 function faoOpDCor(op,t){
@@ -61,6 +62,7 @@ function faoOpDCor(op,t){
    et poche : plus grands ; contour extérieur : plus gros ; contour intérieur : plus grand. La paroi
    se déplace de la moitié de la valeur. Alésage en hélice : seule la dernière hélice bouge. */
 function faoCoteCorOk(op,t){
+  if(op&&op.type==='drill'&&op.cycle==='thmill')return !!(t&&t.kind==='thmill'); // V1.3.34 : filet plus grand / plus petit
   if(!op||!faoToolDCorOk(t)||faoToolIsSlot(t))return false;
   if(op.type==='drill')return op.cycle==='helix';
   if(op.type==='contour')return true; // profil sur arêtes ou rectangle
@@ -80,11 +82,12 @@ function faoToolDims(t){
   const D=faoToolBodyD(t), ctr=!!(t&&t.kind==='center');
   // V0.99.85 : fraise 3 tailles — Lc = épaisseur du disque, Ø dégagement = Ø du col
   const sl=!!(t&&t.kind==='slot');
+  const thm=!!(t&&t.kind==='thmill'); // V1.3.34 : fraise à fileter — Lc = rangées × pas, col plus fin
   const num=function(k,def){ const v=t&&+t[k]; return (isFinite(v)&&v>0)?{v:v,def:false}:{v:def,def:true}; };
   const tp=ctr?faoToolTipProfile(t):null;
-  const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):faoR1(Math.max(D*2.5,3))));
-  const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):D);
-  const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):lc.v);
+  const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):(thm?faoR1(Math.max(0.5,faoThMillRows(t)*((+t.p>0)?+t.p:1))):faoR1(Math.max(D*2.5,3)))));
+  const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):(thm?faoR1(D*0.75):D));
+  const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):(thm?faoR1(Math.max(lc.v+1,D*3)):lc.v));
   const QS=[6,8,10,12,16,20,25,32]; // queues standard (mm)
   const dB=sl?dDeg.v:D; // queue d'une 3 tailles : au moins le col, pas le disque
   const dq=num('dq',ctr?D:(QS.find(function(q){return q>=dB;})||Math.ceil(dB)));
@@ -121,10 +124,13 @@ function faoOpCutting(op,setup){
   const b=faoToolCut(t,setup);
   const c=(op&&op.cut&&typeof op.cut==='object')?op.cut:{};
   const out={src:{}};
+  // V1.3.34 : filetage à la fraise — l'avance de la fiche (fz, à la périphérie) est ramenée au CENTRE de la
+  // fraise, qui tourne sur un plus petit rayon : × (D − d) / D. Une avance saisie dans l'opération est prise telle quelle.
+  const kTh=(op&&op.type==='drill'&&op.cycle==='thmill'&&t&&t.kind==='thmill'&&typeof faoThMillFeedK==='function')?faoThMillFeedK(op,t):1;
   FAO_CUT_FIELDS.forEach(function(F){
     const v=+c[F[0]];
     if(isFinite(v)&&v>0){ out[F[1]]=Math.round(v); out.src[F[1]]='op'; }
-    else{ out[F[1]]=b[F[1]]; out.src[F[1]]='fiche'; }
+    else{ out[F[1]]=(kTh<1&&(F[1]==='f'||F[1]==='entry'))?Math.max(1,Math.round(b[F[1]]*kTh)):b[F[1]]; out.src[F[1]]='fiche'; }
   });
   const D=(t&&+t.d>0)?+t.d:10;
   out.vc=Math.round(out.s*Math.PI*D/1000);
@@ -174,7 +180,14 @@ function faoToolSvg(t,holder){
   const p=[];
   const tp=faoToolTipProfile(t);
   let zFl=0; // bas des hélices (au-dessus de la pointe d'un foret)
-  if(tp){
+  const thp=faoToolThTp(t); // V1.3.38 : fraise à fileter — dents en V à 60°
+  if(thp){
+    const q=thp.th.pts;
+    const pr=q.map(function(p){ return 'L'+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1); });
+    const pl=q.slice().reverse().map(function(p){ return 'L'+X(-p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1); });
+    parts.push('<path d="M'+X(-thp.th.Rn).toFixed(1)+' '+Y(thp.th.top).toFixed(1)+' '+pl.join(' ')+' '+pr.join(' ')+' L'+X(thp.th.Rn).toFixed(1)+' '+Y(thp.th.top).toFixed(1)+'Z" fill="rgba(255,159,10,.28)" stroke="#ff9f0a" stroke-width="1.2"/>');
+    parts.push('<text x="'+(X(r)+4).toFixed(1)+'" y="'+(Y(thp.th.top)-4).toFixed(1)+'" fill="#ff9f0a" font-size="10">60° · pas '+String(thp.th.p).replace('.',',')+(thp.th.nr>1?' · '+thp.th.nr+' dents':' · mono-dent')+'</text>');
+  }else if(tp){
     // 2026-10-22-001 : profil réel — cône du foret / foret à pointer, pilote + cône 60°
     // du foret à centrer (DIN 333 A) ; le contour monte par la droite et redescend à gauche.
     const top=g.lc.v; // profil écrêté à la longueur de coupe
@@ -200,7 +213,7 @@ function faoToolSvg(t,holder){
   parts.push('<path d="'+p.join(' ')+'" fill="rgba(255,159,10,.28)" stroke="#ff9f0a" stroke-width="1.4"/>');
   }
   // hélices (décor) — pas sur le disque mince d'une fraise 3 tailles
-  if(!faoToolIsSlot(t))for(let k=1;k<4;k++){const z=zFl+(g.lc.v-zFl)*k/4;parts.push('<path d="M'+X(-r).toFixed(1)+' '+Y(z).toFixed(1)+' L'+X(r).toFixed(1)+' '+Y(Math.min(g.lc.v,z+Math.min(D,g.lc.v/4))).toFixed(1)+'" stroke="rgba(255,159,10,.45)" stroke-width="1"/>');}
+  if(!faoToolIsSlot(t)&&!thp)for(let k=1;k<4;k++){const z=zFl+(g.lc.v-zFl)*k/4;parts.push('<path d="M'+X(-r).toFixed(1)+' '+Y(z).toFixed(1)+' L'+X(r).toFixed(1)+' '+Y(Math.min(g.lc.v,z+Math.min(D,g.lc.v/4))).toFixed(1)+'" stroke="rgba(255,159,10,.45)" stroke-width="1"/>');}
   // cotes verticales à droite
   const dimV=function(z0,z1,x,txt,col){
     const a=Y(z0),b=Y(z1);
@@ -311,11 +324,12 @@ function faoToolsElement(setup){
   iT.onchange=function(){faoSnapshot('nom d’outil');t.name=String(iT.value||t.name).slice(0,32);faoChanged();rerender();};pT.appendChild(iT);s1.appendChild(pT);
   const pK=document.createElement('label');pK.className='fao-tl-f';pK.innerHTML='<span>Type</span>';
   const sK=document.createElement('select');sK.className='fao-sel';
-  [['flat','Cylindrique'],['bull','Torique'],['ball','Boule'],['chamfer','Fraise à chanfreiner'],['slot','Fraise 3 tailles'],['drill','Foret'],['spot','Foret à pointer'],['center','Foret à centrer'],['tap','Taraud'],['ream','Alésoir']].forEach(function(o){const e=document.createElement('option');e.value=o[0];e.textContent=o[1];sK.appendChild(e);});
+  [['flat','Cylindrique'],['bull','Torique'],['ball','Boule'],['chamfer','Fraise à chanfreiner'],['slot','Fraise 3 tailles'],['drill','Foret'],['spot','Foret à pointer'],['center','Foret à centrer'],['tap','Taraud'],['ream','Alésoir'],['thmill','Fraise à fileter']].forEach(function(o){const e=document.createElement('option');e.value=o[0];e.textContent=o[1];sK.appendChild(e);});
   sK.value=t.kind||'flat';
   sK.onchange=function(){faoSnapshot('type d’outil');t.kind=sK.value;if(t.kind==='ball')t.cornerR=t.d/2;else if(t.kind!=='bull')t.cornerR=0;
-    if(faoToolIsDrill(t)&&!(+t.ang>0))t.ang=(t.kind==='spot'||t.kind==='ream')?90:118;
-    if(t.kind==='chamfer'){ if(!(+t.ang>0))t.ang=90; if(!(+t.dt>=0))t.dt=0.5; }faoChanged();rerender();};
+    if(faoToolIsDrill(t)&&!(+t.ang>0))t.ang=(t.kind==='spot'||t.kind==='ream')?90:(t.kind==='center'?118:140); // V1.3.39 : foret 140° par défaut
+    if(t.kind==='chamfer'){ if(!(+t.ang>0))t.ang=90; if(!(+t.dt>=0))t.dt=0.5; }
+    if(t.kind==='thmill'){ if(!(+t.p>0))t.p=1.25; if(!(+t.nr>=1))t.nr=1; }faoChanged();rerender();};
   pK.appendChild(sK);s1.appendChild(pK);
   const pM=document.createElement('label');pM.className='fao-tl-f';pM.innerHTML='<span>Matière</span>';
   const sM=document.createElement('select');sM.className='fao-sel';
@@ -348,8 +362,12 @@ function faoToolsElement(setup){
     sH.onchange=function(){faoSnapshot('sens du taraud');if(sH.value==='lh')t.lh=true;else delete t.lh;t.name='Taraud '+holeThreadLabel({size:t.size,p:t.p,lh:t.lh});faoChanged();rerender();};
     pH.appendChild(sH);s2.appendChild(pH);
   }
+  if(t.kind==='thmill'){ // V1.3.34 : fraise à fileter
+    field(s2,'Rangées de dents',faoThMillRows(t),false,function(v){set('nr',Math.max(1,Math.min(200,Math.round(v))),'rangées de dents');},'Nombre de dents en hauteur : 1 = mono-dent (tous les pas, une hélice continue sur toute la longueur) ; plusieurs = multi-dents d’un seul pas (un tour d’hélice par tronçon, bien plus rapide)',1);
+    if(faoThMillRows(t)>1)field(s2,'Pas des dents',+t.p||1.25,false,function(v){set('p',Math.max(0.1,v),'pas de la fraise à fileter');},'Pas du profil de la fraise multi-dents (mm) : il doit être celui du filet',0.05);
+  }
   if(faoToolIsDrill(t)&&t.kind!=='ream')field(s2,'Angle de pointe',faoToolAngle(t),!(+t.ang>0),function(v){set('ang',Math.min(179,Math.max(30,v)),'angle de pointe');},
-    t.kind==='center'?'Angle de pointe du pilote (°) : 118 (DIN 333) — le cône de centrage fait 60°':'Angle de pointe du foret (°) : 118 / 135 / 140 ; foret à pointer 90 (ou 120)',1,'°');
+    t.kind==='center'?'Angle de pointe du pilote (°) : 118 (DIN 333) — le cône de centrage fait 60°':'Angle de pointe du foret (°) : 140 (défaut) / 135 / 118 ; foret à pointer 90 (ou 120)',1,'°');
   if(t.kind==='center'){
     const cd=faoCenterDims(t);
     field(s2,'Ø corps d2',cd.d2,!(+t.d2>0),function(v){set('d2',Math.max(v,(+t.d||1)*1.05),'Ø du corps');},'Diamètre du corps (fin du cône 60°) — défaut DIN 333 forme A',0.05);
@@ -463,7 +481,7 @@ function faoOpToolSection(setup,op){
     rC.appendChild(faoNumFx(op,'coteCor',faoDCorVal(op.coteCor),function(v){const c=faoDCorVal(v);if(c)op.coteCor=c;else delete op.coteCor;},60,0.005,
       'Correction de la cote mesurée pour CETTE opération (mm au Ø, + ou −). + : la cote grandit — alésage et poche plus grands, contour extérieur plus gros ; − : elle diminue. Exemple : alésage Ø10 mesuré 9,98 → +0,02. La paroi se déplace de la moitié de la valeur ; en alésage fraisé, seule la dernière hélice bouge.'));
     const cc=faoDCorVal(op.coteCor),tc=document.createElement('span');tc.className='fao-meta';
-    tc.textContent=cc?('cote '+(cc>0?'+':'')+cc+' au Ø · paroi déplacée de '+(+(Math.abs(cc)/2).toFixed(4))+(op.type==='drill'?' (dernière hélice)':'')):'aucune correction';
+    tc.textContent=cc?('cote '+(cc>0?'+':'')+cc+' au Ø · paroi déplacée de '+(+(Math.abs(cc)/2).toFixed(4))+(op.type==='drill'?(op.cycle==='thmill'?' (dernière passe : filet plus '+(cc>0?'grand':'serré')+')':' (dernière hélice)'):'')):'aucune correction';
     if(cc)tc.style.color='#ff9f0a';
     rC.appendChild(tc);
     box.appendChild(rC);

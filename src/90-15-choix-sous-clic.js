@@ -174,9 +174,10 @@ let skProjChoixMinut=null;
 function skProjChoixListe(sk,wx,wy){
   // lignes de la liste : forme, cote, d'où elle vient (pièce, autre pièce, esquisse), écart au plan
   const f=v=>String(+(+v).toFixed(2)).replace('.',',');
-  return projectEdgesAt(sk,wx,wy).map(c=>{
+  return projectEdgesAt(sk,wx,wy).filter(c=>!(c.face&&typeof skLienRe!=='undefined'&&skLienRe)).map(c=>{ // Réattribuer : une arête, pas une face
     const pr=c.pr;let ico='╱',txt='Arête';
-    if(pr.type==='point'){ico='•';txt='Point';}
+    if(pr.type==='face'){ico='▭';txt='Face ('+pr.n+' arête'+(pr.n>1?'s':'')+')';} // V1.3.30 : tout son contour
+    else if(pr.type==='point'){ico='•';txt='Point';}
     else if(pr.type==='circle'){ico='◯';txt='Cercle Ø'+f(2*pr.r);}
     else if(pr.type==='arc'){ico='◠';txt='Arc R'+f(pr.r);}
     else if(pr.type==='curve'){ico='∿';txt='Courbe';}
@@ -281,6 +282,28 @@ function choix3dListe(e,mesure){
       });
     }
   }catch(err){}
+  // V1.3.31 : mesure — plans de construction (un plan, les plans d'un repère) traversés par le clic
+  if(mesure&&!asmV&&typeof cgGroup!=='undefined'&&cgGroup&&typeof mesCgPlanDe==='function'){
+    try{
+      rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+      cgGroup.updateMatrixWorld(true);
+      const cms=[];cgGroup.traverse(o=>{if(o.isMesh&&o.userData&&o.userData.cg&&o.visible!==false)cms.push(o);});
+      const vusP=new Set();
+      rayc.intersectObjects(cms,false).forEach(h=>{
+        const c=h.object.userData.cg,k=c.id+'|'+(c.sub||'');if(vusP.has(k))return;
+        const pl=mesCgPlanDe(c.id,c.sub||null,h.point);if(!pl)return;vusP.add(k);
+        out.push({dist:h.distance,cgPlan:pl,ico:'▱',txt:'Plan « '+pl.plane+' »',note:'construction'});
+      });
+    }catch(err){}
+  }
+  // V1.3.32 : plans créés des autres pièces (montrés tant que Ctrl est tenu, 48-assemblage-mesure)
+  if(mesure&&typeof asmMesCgHits==='function'){
+    try{
+      rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+      asmMesCgHits().forEach(h=>{const E=h.object.userData.asmCg;
+        out.push({dist:h.distance,cgPlan:asmMesCgPl(E,h.point),ico:'▱',txt:'Plan « '+E.nom+' »',note:'construction'});});
+    }catch(err){}
+  }
   out.sort((a,b)=>a.dist-b.dist);
   return out;
 }
@@ -313,7 +336,7 @@ function choix3dArm(e){
         const it=L[i],el=renderer.domElement;
         const fake=Object.assign({clientX:cx,clientY:cy,button:0,buttons:0,pointerType:'mouse',target:el,currentTarget:el,detail:1,
           preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}},mods);
-        mfPickForce=it.face?{face:it.face}:{P:it.P};
+        mfPickForce=it.face?{face:it.face}:(it.cgPlan?{cgPlan:it.cgPlan}:{P:it.P});
         try{wirePick._up&&wirePick._up(fake);}finally{mfPickForce=null;}
       },
       cancel:()=>{clearHover();choix3dOuvert=false;}
