@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**875 versions**, de `2026-09-28b` à `V1.3.47` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**876 versions**, de `2026-09-28b` à `V1.3.48` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9972,3 +9972,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `89-fao-percage faoDrillVolItems / faoDrillVolSync` : opération de perçage sélectionnée → à chaque trou, volume de révolution du dessus du trou (plan R) jusqu'à la profondeur finale : pointe réelle de l'outil (foret, foret à pointer, à centrer, alésoir ; cône coupé au dessus du trou pour un pointage) ; taraud : cylindre de son Ø ; hélice : Ø du trou, fond plat (rien si la fraise est trop grosse) ; fraise à fileter : Ø nominal. Rouge transparent, plus un second passage pâle vu à travers la pièce (toute la profondeur se lit, débouchage compris). Repère de l'opération (3+2) suivi. Redessiné seulement si les trous, l'outil ou la profondeur changent (`renderProps`, `faoChanged`), retiré dès qu'autre chose est sélectionné. Calcul léger : plan des trous, pas de parcours.
 
 **Test** : `test_fao_percage_volume` (14) : un volume par trou, posé sur le trou, de la pointe au dessus, Ø et pointe 118° du foret, profondeur imposée, pointage tronqué, rien hors perçage, hélice au Ø du trou, fraise trop grosse, taraud. Vérifié dans l'aperçu sur Perçages.conceptcad (pointage, perçage, lamage en hélice, taraudage). npm run ci vert.
+
+## V1.3.48 - Mesure : plans et cylindres reconnus sur une pièce passée en NURBS (pièce, assemblage, STEP)
+
+**Cause** : Fred, 04/12, MERLIN-45-001 : « CAO -> Mesure -> Je n'ai plus de mesures perpendiculaires aux plans des faces », « Elles sont toutes entre les points piqués! », « Et c'est valable aussi dans l'assemblage et entre pièces importées aussi ». Le « Chanfrein exact (8 arêtes) » D0,5 est refusé par le noyau sur les surfaces exactes ; la reprise `occFilletNurbs` le calcule sur une copie du corps entier convertie en NURBS : 104 faces sur 105 deviennent des B-splines. `occFaceGeom` (et la table des faces de l'assemblage) ne reconnaissait que les plans et cylindres déclarés : toute mesure retombait sur la distance entre les points cliqués. Même chose pour un STEP écrit en B-splines. Le recollage de V1.3.46 n'y est pour rien (chanfrein refusé aussi sans lui). Au passage, le bord d'un trou en un seul morceau (début = fin) passait pour « DROITE · longueur 0.00 mm ».
+
+**Correctif** : `90-10 occFaceCanon` : plan / cylindre déclaré, sinon reconnu à 0,001 mm près (`ShapeAnalysis_CanonicalRecognition`, 8 ms pour les 105 faces) ; utilisé par `occFaceGeom` (pièce, STEP), `48 asmFaceTableCalc` (mesures entre pièces) et `51 parMesCalc` (bouton « ƒx Créer un paramètre », qui proposait 4,509 au lieu de 3,85). `ASM_CACHE_V` 5 : images d'assemblage gardées sur le poste refaites une fois avec la nouvelle table. `90-10 edgeGeomOf` : arête fermée → cercle. MERLIN-45-001 : faces parallèles 3,85 et 4,90 mm, axe d'un trou Ø4 ↔ face 7,90 mm, bord de trou CERCLE Ø3. Le chanfrein lui-même reste calculé en NURBS.
+
+**Test** : `test_mesure_nurbs` (12) : bloc percé converti en NURBS → 6 plans et 1 cylindre R4 reconnus, paramètre mesuré 10 mm entre plans et 20 mm axe ↔ côté, table d'assemblage complète, sphère NURBS ni plan ni cylindre, pièce exacte inchangée, arête fermée = cercle R1,5, droite inchangée. Vérifié dans l'aperçu sur une copie de MERLIN-45-001.

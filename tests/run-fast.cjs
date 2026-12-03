@@ -6,6 +6,7 @@ const SUITES = [
   'test_hote_face_exacte',
   'test_noms_jumelles',
   'test_decoupe_cylindre',
+  'test_mesure_nurbs',
   'test_highlight_order',
   'test_moteur_v3',
   'test_fresh_default',

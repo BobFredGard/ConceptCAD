@@ -34,7 +34,11 @@ function parMesFace(ref){
 function parMesV(a){return new THREE.Vector3(a[0],a[1],a[2]);}
 function parMesCalc(fA,fB){
   // → {v, k, p1, p2 (THREE.Vector3, pour le tracé)} | {err}
-  const A=occSurfDesc(fA),B=occSurfDesc(fB);
+  // V1.3.48 : face B-spline (corps passé en NURBS, STEP) reconnue plan / cylindre comme dans l'outil Mesure (90-10)
+  const desc=f=>{const d=occSurfDesc(f);if(d&&(d.k==='pl'||d.k==='cy'))return d;
+    const Q=typeof occFaceCanon==='function'?occFaceCanon(f):null;
+    return Q?(Q.k==='plan'?{k:'pl',n:Q.n,p:Q.p}:{k:'cy',a:Q.a,p:Q.c,r:Q.r}):d;};
+  const A=desc(fA),B=desc(fB);
   const dot=(u,w)=>u[0]*w[0]+u[1]*w[1]+u[2]*w[2];
   if(A.k==='pl'&&B.k==='pl'&&Math.abs(dot(A.n,B.n))>Math.cos(0.5*Math.PI/180)){
     const n=parMesV(A.n).normalize(),pa=parMesV(A.p),s=parMesV(B.p).sub(pa).dot(n);

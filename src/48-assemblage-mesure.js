@@ -31,31 +31,28 @@ const asmFaceTableMemo=new WeakMap();
 function asmFaceTableCalc(shape,groups,M,N){
   try{
     const want=new Map();groups.forEach((g,i)=>{if(!want.has(g.f))want.set(g.f,[]);want.get(g.f).push(i);});
-    const out=new Array(groups.length).fill(null),T=occt.GeomAbs_SurfaceType;
+    const out=new Array(groups.length).fill(null);
     const r6=v=>[+v.x.toFixed(6),+v.y.toFixed(6),+v.z.toFixed(6)];
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
     let k=0;
     try{
       while(ex.More()){
         if(want.has(k)){
-          let f=null,ad=null;
+          let f=null;
           try{
-            f=occFaceCur(ex);ad=new occt.BRepAdaptor_Surface_2(f,true);
-            const gt=ad.GetType();let G=null;
-            if(gt===T.GeomAbs_Cylinder){
-              const c=ad.Cylinder(),a=c.Axis();
-              const C=new THREE.Vector3(a.Location().X(),a.Location().Y(),a.Location().Z()).applyMatrix4(M);
-              const A=new THREE.Vector3(a.Direction().X(),a.Direction().Y(),a.Direction().Z()).applyMatrix3(N).normalize();
-              G={k:'cyl',c:r6(C),a:r6(A),r:+c.Radius().toFixed(6)};
-            }else if(gt===T.GeomAbs_Plane){
-              const a=ad.Plane().Axis();
-              const P=new THREE.Vector3(a.Location().X(),a.Location().Y(),a.Location().Z()).applyMatrix4(M);
-              const n=new THREE.Vector3(a.Direction().X(),a.Direction().Y(),a.Direction().Z()).applyMatrix3(N).normalize();
+            f=occFaceCur(ex);
+            // V1.3.48 : plan / cylindre reconnu aussi sur une face B-spline (corps passé en NURBS, STEP) — 90-10
+            const Q=occFaceCanon(f);let G=null;
+            if(Q&&Q.k==='cyl'){
+              const C=new THREE.Vector3(...Q.c).applyMatrix4(M),A=new THREE.Vector3(...Q.a).applyMatrix3(N).normalize();
+              G={k:'cyl',c:r6(C),a:r6(A),r:+Q.r.toFixed(6)};
+            }else if(Q){
+              const P=new THREE.Vector3(...Q.p).applyMatrix4(M),n=new THREE.Vector3(...Q.n).applyMatrix3(N).normalize();
               G={k:'plan',p:r6(P),n:r6(n)};
             }
             if(G)want.get(k).forEach(i=>{out[i]=G;});
           }catch(e){}
-          finally{try{if(ad)ad.delete();}catch(e){}try{if(f)f.delete();}catch(e){}}
+          finally{try{if(f)f.delete();}catch(e){}}
         }
         k++;ex.Next();
       }

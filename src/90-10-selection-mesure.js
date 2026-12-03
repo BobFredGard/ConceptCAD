@@ -296,7 +296,9 @@ function edgeGeomOf(P){
   const V=P.map(p=>new THREE.Vector3(p[0],p[1],p[2]));
   const A=V[0],B=V[V.length-1],u=B.clone().sub(A);const L=u.length();
   const dev=q=>{if(L<1e-9)return 0;const t=q.clone().sub(A).dot(u)/(L*L);return q.distanceTo(A.clone().addScaledVector(u,t));};
-  if(V.length<=2||V.every(q=>dev(q)<1e-3*Math.max(1,L)))return{kind:'line',a:A,b:B,u:u.clone().normalize(),pts:V};
+  // V1.3.48 : arête FERMÉE (début = fin : cercle d'un trou en un seul morceau, courant après un passage
+  // en NURBS, MERLIN-45-001) — tous les écarts valaient 0 et elle passait pour une « DROITE · longueur 0 »
+  if(V.length<=2||(L>=1e-6&&V.every(q=>dev(q)<1e-3*Math.max(1,L))))return{kind:'line',a:A,b:B,u:u.clone().normalize(),pts:V};
   // cercle passant par 3 points (début, milieu, fin) ; fermé → 3 points répartis
   const closed=A.distanceTo(B)<1e-6*Math.max(1,L)+1e-6;
   const p1=V[0],p2=V[Math.floor(V.length/3)],p3=V[Math.floor(2*V.length/3)];
@@ -718,6 +720,37 @@ function occFaceAt(shape,ord){
   try{ex.delete();}catch(e){}
   return null;
 }
+// V1.3.48 (Fred, 04/12, MERLIN-45-001 : « Je n'ai plus de mesures perpendiculaires aux plans des
+// faces », « Elles sont toutes entre les points piqués », « valable aussi dans l'assemblage et entre
+// pièces importées ») : un congé ou un chanfrein refusé sur les surfaces exactes est calculé en NURBS
+// sur le corps entier (occFilletNurbs, 20-60) — 104 faces sur 105 de MERLIN-45-001 deviennent des
+// B-splines après « Chanfrein exact (8 arêtes) », et la mesure ne reconnaissait plus que les plans et
+// cylindres déclarés. Idem pour un STEP écrit en B-splines. La face est maintenant RECONNUE : plan ou
+// cylindre à OCC_CANON_TOL près (ShapeAnalysis_CanonicalRecognition, 8 ms pour 105 faces).
+const OCC_CANON_TOL=1e-3; // mm, comme IMPORT_IGES_PLAN_TOL
+function occFaceCanon(f){
+  // Plan / cylindre d'une face, dans le repère du solide → {k:'plan',p,n} | {k:'cyl',c,a,r} | null
+  const T=occt.GeomAbs_SurfaceType,bin=[];
+  const P=g=>[g.X(),g.Y(),g.Z()];
+  try{
+    const ad=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true)),gt=ad.GetType();
+    let pl=null,cy=null;
+    if(gt===T.GeomAbs_Plane)pl=occBinPush(bin,ad.Plane());
+    else if(gt===T.GeomAbs_Cylinder)cy=occBinPush(bin,ad.Cylinder());
+    else if(gt===T.GeomAbs_BSplineSurface||gt===T.GeomAbs_BezierSurface||gt===T.GeomAbs_OffsetSurface||
+      gt===T.GeomAbs_SurfaceOfExtrusion||gt===T.GeomAbs_SurfaceOfRevolution||gt===T.GeomAbs_OtherSurface){
+      if(!occt.ShapeAnalysis_CanonicalRecognition)return null;
+      const cr=occBinPush(bin,new occt.ShapeAnalysis_CanonicalRecognition(f));
+      const p0=occBinPush(bin,new occt.gp_Pln());
+      if(cr.IsPlane(OCC_CANON_TOL,p0))pl=p0;
+      else{const c0=occBinPush(bin,new occt.gp_Cylinder());if(cr.IsCylinder(OCC_CANON_TOL,c0))cy=c0;}
+    }
+    if(pl){const a=occBinPush(bin,pl.Axis());return {k:'plan',p:P(occBinPush(bin,a.Location())),n:P(occBinPush(bin,a.Direction()))};}
+    if(cy){const a=occBinPush(bin,cy.Axis());return {k:'cyl',c:P(occBinPush(bin,a.Location())),a:P(occBinPush(bin,a.Direction())),r:cy.Radius()};}
+    return null;
+  }catch(e){return null;}
+  finally{occDispose(bin);}
+}
 function occFaceGeom(mesh,fi){
   // Géométrie exacte d'une face cliquée (plan / cylindre) via le BRep. Null sinon.
   // Multi-corps : chaque mesh a ses propres ordinaux (occGroups par solide) — la face
@@ -739,23 +772,11 @@ function occFaceGeom(mesh,fi){
     if(!g)return null;
     const f=occFaceAt(shape,g.f);
     if(!f)return null;
-    const ad=new occt.BRepAdaptor_Surface_2(f,true);
-    const gt=ad.GetType();
-    const isCyl=gt===occt.GeomAbs_SurfaceType.GeomAbs_Cylinder;
-    const isPl=gt===occt.GeomAbs_SurfaceType.GeomAbs_Plane;
-    if(!isCyl&&!isPl){try{ad.delete();}catch(e){}try{f.delete();}catch(e){}return null;}
-    let out=null;
-    if(isCyl){
-      const a=ad.Cylinder().Axis();
-      out={kind:'cyl',axis:new THREE.Vector3(a.Direction().X(),a.Direction().Y(),a.Direction().Z()).normalize(),
-        center:new THREE.Vector3(a.Location().X(),a.Location().Y(),a.Location().Z()),r:ad.Cylinder().Radius()};
-    }else{
-      const p=ad.Plane();
-      const a=p.Axis();
-      out={kind:'plan',n:new THREE.Vector3(a.Direction().X(),a.Direction().Y(),a.Direction().Z()).normalize(),
-        p:new THREE.Vector3(a.Location().X(),a.Location().Y(),a.Location().Z())};
-    }
-    try{ad.delete();}catch(e){}
+    let G=null;try{G=occFaceCanon(f);}finally{try{f.delete();}catch(e){}}
+    if(!G)return null;
+    const out=G.k==='cyl'
+      ?{kind:'cyl',axis:new THREE.Vector3(...G.a).normalize(),center:new THREE.Vector3(...G.c),r:G.r}
+      :{kind:'plan',n:new THREE.Vector3(...G.n).normalize(),p:new THREE.Vector3(...G.p)};
     // Repère du mesh (import déplacé) : la géométrie BRep est en coordonnées locales.
     try{
       mesh.updateMatrixWorld(true);const M=mesh.matrixWorld;
