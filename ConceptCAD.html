@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.36';
+const APP_VER='V1.3.37';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -79185,6 +79185,20 @@ function faoMovesFirstCut(mv){
     const p=(i>0&&mv[i-1])?mv[i-1]:mv[i];return {x:+p.x,y:+p.y,z:+p.z};}
   return mv.length?{x:+mv[0].x,y:+mv[0].y,z:+mv[0].z}:null;
 }
+// V1.3.37 (Fred : « je ne dois bouger ma fraise que dans le plan juste après la descente en rapide ») :
+// cote où s'arrête la 1re descente en rapide (rapides verticaux au départ), sinon celle du 1er point de travail
+function faoMovesRapidPlane(mv){
+  if(!mv||!mv.length)return null;
+  let z=null;
+  for(let i=1;i<mv.length;i++){
+    const a=mv[i-1],b=mv[i];
+    if(!b||!b.r)break;
+    // la 1re descente seulement (la suite, « rapide dans le vide », descend parfois au ras de la coupe)
+    if(Math.abs(b.x-a.x)<1e-6&&Math.abs(b.y-a.y)<1e-6&&b.z<a.z-1e-9){z=+b.z;break;}
+  }
+  if(z!==null)return z;
+  const f=faoMovesFirstCut(mv);return f?f.z:null;
+}
 // Parcours d'un rectangle (surfaçage, poche, contour) : la symétrie qui amène son départ au plus
 // près du point choisi. rot = false : les 4 coins (sens de coupe indifférent, surfaçage) ;
 // true : demi-tour seulement (le sens de rotation, donc avalant/opposition, est gardé).
@@ -79252,9 +79266,11 @@ function faoDepPos(S){
   // en mémoire ; Z = début du parcours (sinon haut de l'opération / dessus du brut)
   const op=S.op;
   let mv=null;try{ const h=faoOpMovesHit(op);mv=h&&h.mv; }catch(e){}
-  const fc=faoMovesFirstCut(mv);
+  const fc=faoMovesFirstCut(mv),zr=faoMovesRapidPlane(mv);
   const dp=faoOpDepart(op);
-  let z=fc?fc.z:(isFinite(+op.ztop)?+op.ztop:(isFinite(+op.z)?+op.z:(S.setup.stock&&isFinite(+S.setup.stock.z1)?+S.setup.stock.z1:0)));
+  let z=zr!==null?zr:fc?fc.z:(isFinite(+op.ztop)?+op.ztop:(isFinite(+op.z)?+op.z:(S.setup.stock&&isFinite(+S.setup.stock.z1)?+S.setup.stock.z1:0)));
+  // jamais sous le dessus du brut : glissée au-dessus de la pièce, la fraise ne s'y enfonce pas
+  try{ const V=faoOpView(S.setup,op),st=V&&V.stock;if(st&&isFinite(+st.z1))z=Math.max(z,Math.max(+st.z1,isFinite(+st.z0)?+st.z0:-1/0)); }catch(e){}
   if(dp||fc)return {x:dp?dp.x:fc.x,y:dp?dp.y:fc.y,z:z};
   // pas encore de parcours : début de la zone (boucle, rectangle, 1er trou), sinon centre du brut
   try{
@@ -79294,7 +79310,12 @@ function faoDepSync(){
   T.group.position.set(P.x,P.y,P.z);
   g.add(T.group);
   faoAdd3D(g);
-  faoDepG=g;faoDepTool=T;faoDepSig=sig;faoDepSt={setup:S.setup,op:S.op,z:P.z,d:d>0?d:10,H:T.H||30,x:P.x,y:P.y};
+  // V1.3.37 : la fraise ne quitte pas les abords du brut (vue rasante : le plan file à l'horizon)
+  let box=null;
+  try{ const V=faoOpView(S.setup,S.op),st=V&&V.stock,m=(d>0?d:10)+10;
+    if(st&&[st.x0,st.y0,st.x1,st.y1].every(function(v){return isFinite(+v);}))
+      box={x0:Math.min(+st.x0,+st.x1)-m,x1:Math.max(+st.x0,+st.x1)+m,y0:Math.min(+st.y0,+st.y1)-m,y1:Math.max(+st.y0,+st.y1)+m}; }catch(e){ box=null; }
+  faoDepG=g;faoDepTool=T;faoDepSig=sig;faoDepSt={setup:S.setup,op:S.op,z:P.z,d:d>0?d:10,H:T.H||30,x:P.x,y:P.y,box:box};
 }
 function faoDepLocalRay(e){
   // rayon souris dans le repère de l'opération (celui du groupe faoDepart)
@@ -79348,7 +79369,9 @@ function faoDepWire(){
       if(!faoDepDrag.moved&&Math.hypot(ev.clientX-faoDepDrag.x0,ev.clientY-faoDepDrag.y0)<4)return;
       faoDepDrag.moved=true;
       const q=faoDepPlaneHit(ev);if(!q||!faoDepTool)return;
-      faoDepDrag.x=q.x+faoDepDrag.ox;faoDepDrag.y=q.y+faoDepDrag.oy;
+      let nx=q.x+faoDepDrag.ox,ny=q.y+faoDepDrag.oy;const B=faoDepSt&&faoDepSt.box;
+      if(B){nx=Math.max(B.x0,Math.min(B.x1,nx));ny=Math.max(B.y0,Math.min(B.y1,ny));}
+      faoDepDrag.x=nx;faoDepDrag.y=ny;
       faoDepTool.group.position.x=faoDepDrag.x;faoDepTool.group.position.y=faoDepDrag.y;
       try{ if(typeof viewWake==='function')viewWake(); }catch(err){}
     };

@@ -73,6 +73,10 @@ const vm=require('vm');
     " att(/X 12,5/.test(txt(d2))&&/Y 30/.test(txt(d2)),'fiche : départ choisi affiché ('+txt(d2).slice(0,80)+')');",
     " att(faoTabOf('Entrée : point de départ')==='Entrées','fiche : section dans l’onglet Entrées');",
     " const tour={type:'tour_ebauche'};const d3=document.createElement('div');faoDepartRows(d3,job,tour);att(!txt(d3).trim(),'fiche : rien pour le tour');}",
+    // V1.3.37 : plan de la fraise = fin de la 1re descente en rapide (pas la suite « dans le vide »)
+    "{const mv=[{r:1,x:5,y:5,z:25},{r:1,x:5,y:5,z:22},{r:1,x:5,y:5,z:16},{r:0,x:5,y:5,z:15}];",
+    " att(faoMovesRapidPlane(mv)===22,'plan de la fraise : 1re descente rapide (22), vu '+faoMovesRapidPlane(mv));",
+    " att(faoMovesRapidPlane([{r:1,x:0,y:0,z:5},{r:0,x:1,y:0,z:5}])===5,'plan de la fraise : sans descente, 1er point de travail');}",
     "globalThis.__R={P:P,ATT:ATT};",
   ];
   try{ await vm.runInContext('(async()=>{'+R.join('\n')+'})()',ctx); }

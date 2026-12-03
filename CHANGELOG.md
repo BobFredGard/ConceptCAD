@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**864 versions**, de `2026-09-28b` à `V1.3.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**865 versions**, de `2026-09-28b` à `V1.3.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9864,3 +9864,13 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`89-fao-percage faoDrillDepthVal / faoHoleTipZ / faoDrillDepthOf / faoDrillDepthNote`, fiche Réglages) : la liste « Profondeur » (5 choix) disparaît. Une case **Profondeur pointe** : vide = automatique, la pointe du foret sur la pointe dessinée (fond plat : sur le fond), valeur du modèle en grisé ; une valeur tapée est la profondeur de la pointe depuis le dessus du trou (« imposée ↺ » pour revenir). « Débouchage » seulement si un trou de l'opération est traversant (plein Ø sorti de la valeur). Fiche : « pointe à … mm (modèle CAO : … mm) » + écart. Anciens fichiers : « Cote manuelle » gardée (montrée comme imposée) ; « Pointe au fond » / « Plein Ø » deviennent automatiques (un trou à fond plat est désormais percé pointe sur le fond).
 
 **Test** : `test_fao_percage_pointe` (18), `test_fao_percage` (4b). Aperçu : Ø6 pointe 118° (modèle 16,803 mm), 20 tapés → pointe Z10, alerte 3,197 mm ; ↺ → Z13,197.
+
+## V1.3.37 - FAO : la fraise du départ reste dans le plan après la descente en rapide
+
+**Demande** (Fred, 03/12, après V1.3.35 : « je ne dois bouger ma fraise que dans le plan juste après la descente en rapide. Là, elle descend dans le modèle ou part très loin ! »).
+
+**Cause** : la fraise était posée à la cote du dernier rapide avant la coupe ; quand le départ est dans le vide, le parcours continue en rapide jusqu'à 1 mm de la coupe (« Rapide dans le vide ») : la fraise, ramenée au-dessus de la pièce, s'y enfonçait (Rainure 3 tailles : z 16 dans un brut haut de 20). Et en vue rasante, le plan croise le rayon de la souris très loin : 300 px de souris = plus de 300 mm.
+
+**Correctif** (`89-fao-depart faoMovesRapidPlane, faoDepPos, faoDepSync`, glisser) : la fraise est à la cote où s'arrête la **1re descente en rapide** (plan d'approche), jamais sous le dessus du brut ; pendant le glisser elle reste dans les abords du brut (brut élargi de Ø + 10 mm).
+
+**Test** : `test_fao_depart` (+2) : 1re descente rapide 25 → 22 → 16 = plan 22, sans descente = 1er point de travail. Dans l'appli (Rainure 3 tailles, départ de Fred X 36,36 Y 12,18) : fraise à z 22 au lieu de 16, souris lancée à l'horizon = fraise arrêtée au bord (-20 ; 80).
