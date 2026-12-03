@@ -80,6 +80,31 @@ const {loadApp}=require('./appvm.cjs');
       finally{asmSkLiveShapes=lsh;nomsSurAretes=nsa;occFaceRefAny=ofa;try{brep.delete();}catch(e){}}
       att(e1&&e1.length===36&&f1&&f1.length===18&&nA1===1&&nF1===18,'17 : 1re capture : 36 arêtes, 18 faces lues ('+(e1&&e1.length)+', '+(f1&&f1.length)+' ; lectures '+nA1+' / '+nF1+')');
       att(nA===nA1&&nF===nF1&&JSON.stringify(e2)===JSON.stringify(e1)&&JSON.stringify(f2)===JSON.stringify(f1),'18 : 2e capture identique, sans relecture ('+(nA-nA1)+' / '+(nF-nF1)+')');}
+    // V1.3.43 : arêtes classées, arêtes et faces exactes rangées sur le poste avec la source du STEP,
+    // relues à la réouverture (11 s + 6 s sur le STEP de Fred à chaque ouverture du fichier)
+    {const mem=new Map(),gI=idbGet,sI=idbSet;idbGet=async k=>mem.get(k);idbSet=async(k,v)=>{mem.set(k,v);};
+      try{
+        const e0=importGeom.get(f.id);
+        att(e0.srcKey===f.src.key,'19 : la source du STEP est notée sur sa géométrie');
+        const brep=occShapeCopy(e0.brep),e1={srcKey:e0.srcKey,brep,edges:undefined};
+        const E=e0.edges;importEdgesSave(e0);await new Promise(r=>setTimeout(r,0));
+        const ok=await importEdgesLoad(e1);
+        att(ok&&e1.edges&&E&&e1.edges.length===E.length&&JSON.stringify(e1.edges[0])===JSON.stringify(E[0]),'20 : arêtes classées rangées puis relues sans calcul ('+(E&&E.length)+')');
+        const lsh=asmSkLiveShapes;asmSkLiveShapes=()=>[e0.brep];asmSkMemo.delete(e0.brep);
+        let r1,f1;try{r1=asmSkCaptureEdges();f1=asmSkCaptureFaces();}finally{asmSkLiveShapes=lsh;}
+        await new Promise(r=>setTimeout(r,0));
+        const nsa=nomsSurAretes,ofa=occFaceRefAny;let n=0;nomsSurAretes=function(){n++;return nsa.apply(this,arguments);};occFaceRefAny=function(){n++;return ofa.apply(this,arguments);};
+        let r2,f2;
+        try{await importSkLoad(e1);asmSkLiveShapes=()=>[brep];r2=asmSkCaptureEdges();f2=asmSkCaptureFaces();}
+        finally{asmSkLiveShapes=lsh;nomsSurAretes=nsa;occFaceRefAny=ofa;try{brep.delete();}catch(err){}}
+        att(n===0&&JSON.stringify(r2)===JSON.stringify(r1)&&JSON.stringify(f2)===JSON.stringify(f1),'21 : arêtes et faces exactes relues du poste pour un solide neuf ('+n+' lecture(s))');
+      }finally{idbGet=gI;idbSet=sI;}}
+    // signature d'un composant fait seulement de STEP : arêtes et faces exactes reprises de son image
+    asmMode='part';asmActivatePath([o.id]);
+    const sg=asmImpSig();
+    att(typeof sg==='string'&&sg.indexOf(f.src.key)>0,'22 : signature d’un composant STEP seul');
+    asmActivatePath([]);asmMode='asm';
+    att(asmImpSig()===null,'23 : pas de signature pour une pièce dessinée (racine)');
     // enregistré avec le composant
     const s=asmSerial();const cs=s&&s.comps.find(c=>c.id===C.id);
     const sf=cs&&cs.doc&&JSON.parse(JSON.stringify(cs.doc)).features.find(x=>x.type==='import');

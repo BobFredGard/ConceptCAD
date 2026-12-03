@@ -183,13 +183,14 @@ function importAttach(name,fmt,u8,entry,fileName){
   const ph=importPlaceholder(name);
   if(ph){
     docPushUndo('réimport '+name);
-    ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
+    entry.srcKey=key;ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
     sel={kind:'feature',id:ph.id};
     viewSaved=null; // V1.0.7 : nouvel import → recadrage
     markDirty();builtVersion=-1;builtHash=null;rebuild();showAll();
     return ph.id;
   }
   const id=uid('im');
+  entry.srcKey=key; // V1.3.43 : arêtes classées gardées sur le poste
   importGeom.set(id,entry);
   const nf={id,type:'import',name,visible:true,_mesh:entry.mesh,src};
   const ud=entry.mesh.geometry&&entry.mesh.geometry.userData; // absent hors THREE réel (tests)
@@ -241,6 +242,7 @@ async function importRestorePending(opts){
       if(importGeom.has(f.id))continue; // même identifiant dans un autre composant : déjà posé
       try{
         const e=(f.src.fmt==='stl')?importStlBuild(u8):importStepBuild(u8);
+        if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
       }catch(err){miss.push(f.name);}
@@ -486,7 +488,7 @@ function importStepBuild(u8){
     let edges;
     Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
       get(){
-        if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length)edges=E;}catch(e){}}
+        if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length){edges=E;importEdgesSave(entry);}}catch(e){}}
         return edges||undefined;
       },
       set(v){edges=v;}});
@@ -499,6 +501,40 @@ function importStepBuild(u8){
     entry.brep=shape;
     return entry; // {mesh, edges, faoGeo, brep}
   }
+}
+/* ---- V1.3.43 : arêtes classées d'un import GARDÉES sur le poste (Fred, 03/12 : STEP ouvert dans
+   l'assemblage « bloqué longtemps ») — classer vives / tangentes les 56 000 arêtes de nha5289602_asm
+   prend 11 s, refaites à chaque ouverture du fichier (première image d'assemblage, overlay
+   « Arêtes »). Même source (empreinte des octets) + même version des formes = mêmes arêtes : rangées
+   dans l'IndexedDB au premier calcul, relues à la restauration suivante avant tout besoin. ---- */
+function importEdgesKey(entry){return entry&&entry.srcKey?'impedges:'+entry.srcKey+':'+FORMES_VER:null;}
+function importEdgesSave(entry){
+  const k=importEdgesKey(entry);if(!k||typeof idbSet!=='function')return;
+  const E=entry.edges;if(!Array.isArray(E)||!E.length)return;
+  try{Promise.resolve(idbSet(k,{v:1,n:E.length,E})).catch(()=>{});}catch(e){}
+}
+async function importEdgesLoad(entry){
+  // → true si les arêtes ont été reprises du poste
+  const k=importEdgesKey(entry);if(!k||typeof idbGet!=='function')return false;
+  try{
+    const v=await idbGet(k);
+    if(!v||v.v!==1||!Array.isArray(v.E)||v.E.length!==v.n||!v.n)return false;
+    if(!v.E.every((e,i)=>i>3||(e&&Array.isArray(e.pts)&&e.pts.length>1)))return false;
+    entry.edges=v.E; // le calcul ne se fera pas
+    return true;
+  }catch(e){return false;}
+}
+async function importSkLoad(entry){
+  // arêtes et faces exactes (références pour les autres pièces d'un assemblage, 46) déjà relevées sur ce poste
+  if(!entry||!entry.srcKey||!entry.brep||typeof asmSkMemo==='undefined'||typeof idbGet!=='function')return false;
+  try{
+    const ve=await idbGet('impske:'+entry.srcKey+':'+FORMES_VER),vf=await idbGet('impskf:'+entry.srcKey+':'+FORMES_VER);
+    const de=ve&&ve.v===1&&ve.d,df=vf&&vf.v===1&&vf.d,m={};
+    if(de&&de.k===0&&Array.isArray(de.E)&&de.E.length){const E=de.E;if(de.alias)E.alias=de.alias;m.e={k:0,E};}
+    if(df&&df.n0===0&&Array.isArray(df.L))m.f={n0:0,L:df.L};
+    if(!m.e&&!m.f)return false;
+    asmSkMemo.set(entry.brep,m);return true;
+  }catch(e){return false;}
 }
 /* ---- STEP à corps multiples : une couleur par PIÈCE ou par OCCURRENCE ----
    Chaque solide du STEP est une occurrence ; deux occurrences de la même pièce

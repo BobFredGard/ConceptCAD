@@ -733,6 +733,16 @@ function asmSkLiveShapes(){
 // nha5289602_asm, 110 solides). Seul le solide de travail (occLive), neuf à chaque rejeu, est relu.
 const asmSkMemo=new WeakMap(); // solide d'import -> {e:{k,E}, f:[faces]}
 function asmSkMemoOf(sh){if(!sh||(occLive&&sh===occLive.shape))return null;let m=asmSkMemo.get(sh);if(!m){m={};asmSkMemo.set(sh,m);}return m;}
+// V1.3.43 : aussi rangées sur le poste avec la source du STEP (premier double-clic après l'ouverture
+// d'un fichier : 6 s) — relues par importRestorePending (90-30) dans asmSkMemo du solide neuf
+function asmSkMemoSave(sh,part,val){
+  try{
+    if(typeof importGeom==='undefined'||typeof idbSet!=='function')return;
+    let e=null;for(const x of importGeom.values())if(x&&x.brep===sh){e=x;break;}
+    if(!e||!e.srcKey)return;
+    Promise.resolve(idbSet('impsk'+part+':'+e.srcKey+':'+FORMES_VER,{v:1,d:val})).catch(()=>{}); // une clé par partie (écritures concurrentes)
+  }catch(err){}
+}
 function asmSkCaptureEdges(){
   // Arêtes exactes du composant actif (fin de rejeu), données pures pour les esquisses des autres
   try{
@@ -747,7 +757,7 @@ function asmSkCaptureEdges(){
         try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
         if(!E||!E.length)continue;
         try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
-        if(M)M.e={k:kk,E};
+        if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}
       }
       if(!E||!E.length)continue;
       E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
@@ -794,7 +804,7 @@ function asmSkCaptureFaces(){
         ex.Next();
       }
     }finally{try{ex.delete();}catch(e){}}
-    if(M)M.f={n0,L:out.slice(n0)};
+    if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
     }
     return out;
   }catch(e){return null;}

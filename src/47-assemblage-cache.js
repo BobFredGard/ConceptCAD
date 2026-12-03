@@ -95,7 +95,7 @@ function asmCachePack(s){
   }
   const e=s.edges&&s.edges.attributes;
   return {items,edges:e&&e.position?{pos:asmCacheArr(e.position),col:asmCacheArr(e.color)}:null,
-    pedges:s.pedges||null,pfaces:s.pfaces||null,thr:s.thr||null,hash:s.hash||''};
+    pedges:s.pedges||null,pfaces:s.pfaces||null,thr:s.thr||null,hash:s.hash||'',isig:s.isig||undefined};
 }
 function asmCacheUnpack(v,hash){
   // hash : empreinte du document REJOUÉ (celle de la capture), que citent les références des
@@ -119,7 +119,7 @@ function asmCacheUnpack(v,hash){
     edges.setAttribute('position',new THREE.Float32BufferAttribute(v.edges.pos,3));
     if(v.edges.col)edges.setAttribute('color',new THREE.Float32BufferAttribute(v.edges.col,3));
   }
-  return {items,edges,pedges:v.pedges||null,pfaces:v.pfaces||null,thr:Array.isArray(v.thr)?v.thr:null,exact:true,hash,cached:true};
+  return {items,edges,pedges:v.pedges||null,pfaces:v.pfaces||null,thr:Array.isArray(v.thr)?v.thr:null,exact:true,hash,cached:true,isig:typeof v.isig==='string'?v.isig:undefined};
 }
 /* ── écriture : fin de rejeu du composant actif (asmCaptureActive), différée et groupée ── */
 function asmCacheSoon(c){

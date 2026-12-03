@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.42';
+const APP_VER='V1.3.43';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -19554,6 +19554,16 @@ function asmSkLiveShapes(){
 // nha5289602_asm, 110 solides). Seul le solide de travail (occLive), neuf à chaque rejeu, est relu.
 const asmSkMemo=new WeakMap(); // solide d'import -> {e:{k,E}, f:[faces]}
 function asmSkMemoOf(sh){if(!sh||(occLive&&sh===occLive.shape))return null;let m=asmSkMemo.get(sh);if(!m){m={};asmSkMemo.set(sh,m);}return m;}
+// V1.3.43 : aussi rangées sur le poste avec la source du STEP (premier double-clic après l'ouverture
+// d'un fichier : 6 s) — relues par importRestorePending (90-30) dans asmSkMemo du solide neuf
+function asmSkMemoSave(sh,part,val){
+  try{
+    if(typeof importGeom==='undefined'||typeof idbSet!=='function')return;
+    let e=null;for(const x of importGeom.values())if(x&&x.brep===sh){e=x;break;}
+    if(!e||!e.srcKey)return;
+    Promise.resolve(idbSet('impsk'+part+':'+e.srcKey+':'+FORMES_VER,{v:1,d:val})).catch(()=>{}); // une clé par partie (écritures concurrentes)
+  }catch(err){}
+}
 function asmSkCaptureEdges(){
   // Arêtes exactes du composant actif (fin de rejeu), données pures pour les esquisses des autres
   try{
@@ -19568,7 +19578,7 @@ function asmSkCaptureEdges(){
         try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
         if(!E||!E.length)continue;
         try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
-        if(M)M.e={k:kk,E};
+        if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}
       }
       if(!E||!E.length)continue;
       E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
@@ -19615,7 +19625,7 @@ function asmSkCaptureFaces(){
         ex.Next();
       }
     }finally{try{ex.delete();}catch(e){}}
-    if(M)M.f={n0,L:out.slice(n0)};
+    if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
     }
     return out;
   }catch(e){return null;}
@@ -19840,7 +19850,7 @@ function asmCachePack(s){
   }
   const e=s.edges&&s.edges.attributes;
   return {items,edges:e&&e.position?{pos:asmCacheArr(e.position),col:asmCacheArr(e.color)}:null,
-    pedges:s.pedges||null,pfaces:s.pfaces||null,thr:s.thr||null,hash:s.hash||''};
+    pedges:s.pedges||null,pfaces:s.pfaces||null,thr:s.thr||null,hash:s.hash||'',isig:s.isig||undefined};
 }
 function asmCacheUnpack(v,hash){
   // hash : empreinte du document REJOUÉ (celle de la capture), que citent les références des
@@ -19864,7 +19874,7 @@ function asmCacheUnpack(v,hash){
     edges.setAttribute('position',new THREE.Float32BufferAttribute(v.edges.pos,3));
     if(v.edges.col)edges.setAttribute('color',new THREE.Float32BufferAttribute(v.edges.col,3));
   }
-  return {items,edges,pedges:v.pedges||null,pfaces:v.pfaces||null,thr:Array.isArray(v.thr)?v.thr:null,exact:true,hash,cached:true};
+  return {items,edges,pedges:v.pedges||null,pfaces:v.pfaces||null,thr:Array.isArray(v.thr)?v.thr:null,exact:true,hash,cached:true,isig:typeof v.isig==='string'?v.isig:undefined};
 }
 /* ── écriture : fin de rejeu du composant actif (asmCaptureActive), différée et groupée ── */
 function asmCacheSoon(c){
@@ -20114,13 +20124,25 @@ const asmEsc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').
 // importFeatEdit, 90) : arêtes et faces exactes inchangées, reprises de l'image précédente (3,1 s sur
 // le STEP de Fred du 03/12, pour chaque clic sur un 👁)
 let asmCaptureKeep=null;
+function asmImpSig(){
+  // V1.3.43 : composant fait seulement de STEP / STL restés tels quels → signature de ses solides exacts
+  // (sources, corps, visibilité) ; null pour tout autre composant. Même signature = mêmes arêtes et
+  // faces exactes : reprises de son image (y compris celle relue du fichier ou du poste)
+  try{
+    const F=doc.features||[];
+    if(!F.length||!F.every(f=>f&&f.type==='import')||(doc.sketches||[]).length||(doc.cgeo||[]).length)return null;
+    return 'i1|'+F.map(f=>f.id+':'+((f.src&&f.src.key)||'')+':'+(f.body||'')+':'+(f.visible!==false?1:0)).join('|')+'|'+JSON.stringify(doc.bodyVis||{})+'|'+FORMES_VER;
+  }catch(e){return null;}
+}
 function asmCaptureActive(){
   // Fin de rejeu (buildDone) : maillages du composant actif, clonés (le rejeu suivant libère
   // les originaux). Seulement avec des composants — une pièce seule ne paie rien.
   if(!asm||(!asmOn()&&!asm._force))return;
   const c=asmActiveComp();if(!c)return;
   const items=[];
-  const keep=asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap?c._snap:null;
+  const isig=asmImpSig();
+  const keep=(asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap)?c._snap:
+    (isig&&c._snap&&c._snap.isig===isig&&c._snap.exact&&c._snap.pedges&&builtEngine==='exact')?c._snap:null; // V1.3.43
   (bodies||[]).forEach(b=>{
     if(!b||b.ghost||!b.mesh||!b.mesh.geometry||b.visible===false)return;
     try{
@@ -20152,7 +20174,7 @@ function asmCaptureActive(){
   try{const memo=new Map();
     thr=(typeof holeThreadPaths==='function'?holeThreadPaths():[]).filter(T=>holeThreadBodyShown(T.bodyId,memo)).map(T=>({helix:T.helix,ring:T.ring}));
     if(!thr.length)thr=null;}catch(e){thr=null;}
-  c._snap={items,edges,pedges,pfaces,thr,exact:builtEngine==='exact',hash:(()=>{try{return docHash();}catch(e){return '';}})()};
+  c._snap={items,edges,pedges,pfaces,thr,isig:isig||undefined,exact:builtEngine==='exact',hash:(()=>{try{return docHash();}catch(e){return '';}})()};
   delete c._stale;
   // V0.99.16 : composant visé par des points d'accroche (48) — faces relevées sur le solide affiché ;
   // asmSnapGeomOf les reprend au lieu de son rejeu silencieux (composant servi par son image : pas de
@@ -92316,13 +92338,14 @@ function importAttach(name,fmt,u8,entry,fileName){
   const ph=importPlaceholder(name);
   if(ph){
     docPushUndo('réimport '+name);
-    ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
+    entry.srcKey=key;ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
     sel={kind:'feature',id:ph.id};
     viewSaved=null; // V1.0.7 : nouvel import → recadrage
     markDirty();builtVersion=-1;builtHash=null;rebuild();showAll();
     return ph.id;
   }
   const id=uid('im');
+  entry.srcKey=key; // V1.3.43 : arêtes classées gardées sur le poste
   importGeom.set(id,entry);
   const nf={id,type:'import',name,visible:true,_mesh:entry.mesh,src};
   const ud=entry.mesh.geometry&&entry.mesh.geometry.userData; // absent hors THREE réel (tests)
@@ -92374,6 +92397,7 @@ async function importRestorePending(opts){
       if(importGeom.has(f.id))continue; // même identifiant dans un autre composant : déjà posé
       try{
         const e=(f.src.fmt==='stl')?importStlBuild(u8):importStepBuild(u8);
+        if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
       }catch(err){miss.push(f.name);}
@@ -92619,7 +92643,7 @@ function importStepBuild(u8){
     let edges;
     Object.defineProperty(entry,'edges',{enumerable:true,configurable:true,
       get(){
-        if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length)edges=E;}catch(e){}}
+        if(edges===undefined){edges=null;try{const E=entry.brep&&occSharpEdges(entry.brep);if(E&&E.length){edges=E;importEdgesSave(entry);}}catch(e){}}
         return edges||undefined;
       },
       set(v){edges=v;}});
@@ -92632,6 +92656,40 @@ function importStepBuild(u8){
     entry.brep=shape;
     return entry; // {mesh, edges, faoGeo, brep}
   }
+}
+/* ---- V1.3.43 : arêtes classées d'un import GARDÉES sur le poste (Fred, 03/12 : STEP ouvert dans
+   l'assemblage « bloqué longtemps ») — classer vives / tangentes les 56 000 arêtes de nha5289602_asm
+   prend 11 s, refaites à chaque ouverture du fichier (première image d'assemblage, overlay
+   « Arêtes »). Même source (empreinte des octets) + même version des formes = mêmes arêtes : rangées
+   dans l'IndexedDB au premier calcul, relues à la restauration suivante avant tout besoin. ---- */
+function importEdgesKey(entry){return entry&&entry.srcKey?'impedges:'+entry.srcKey+':'+FORMES_VER:null;}
+function importEdgesSave(entry){
+  const k=importEdgesKey(entry);if(!k||typeof idbSet!=='function')return;
+  const E=entry.edges;if(!Array.isArray(E)||!E.length)return;
+  try{Promise.resolve(idbSet(k,{v:1,n:E.length,E})).catch(()=>{});}catch(e){}
+}
+async function importEdgesLoad(entry){
+  // → true si les arêtes ont été reprises du poste
+  const k=importEdgesKey(entry);if(!k||typeof idbGet!=='function')return false;
+  try{
+    const v=await idbGet(k);
+    if(!v||v.v!==1||!Array.isArray(v.E)||v.E.length!==v.n||!v.n)return false;
+    if(!v.E.every((e,i)=>i>3||(e&&Array.isArray(e.pts)&&e.pts.length>1)))return false;
+    entry.edges=v.E; // le calcul ne se fera pas
+    return true;
+  }catch(e){return false;}
+}
+async function importSkLoad(entry){
+  // arêtes et faces exactes (références pour les autres pièces d'un assemblage, 46) déjà relevées sur ce poste
+  if(!entry||!entry.srcKey||!entry.brep||typeof asmSkMemo==='undefined'||typeof idbGet!=='function')return false;
+  try{
+    const ve=await idbGet('impske:'+entry.srcKey+':'+FORMES_VER),vf=await idbGet('impskf:'+entry.srcKey+':'+FORMES_VER);
+    const de=ve&&ve.v===1&&ve.d,df=vf&&vf.v===1&&vf.d,m={};
+    if(de&&de.k===0&&Array.isArray(de.E)&&de.E.length){const E=de.E;if(de.alias)E.alias=de.alias;m.e={k:0,E};}
+    if(df&&df.n0===0&&Array.isArray(df.L))m.f={n0:0,L:df.L};
+    if(!m.e&&!m.f)return false;
+    asmSkMemo.set(entry.brep,m);return true;
+  }catch(e){return false;}
 }
 /* ---- STEP à corps multiples : une couleur par PIÈCE ou par OCCURRENCE ----
    Chaque solide du STEP est une occurrence ; deux occurrences de la même pièce

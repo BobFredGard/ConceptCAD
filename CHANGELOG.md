@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**870 versions**, de `2026-09-28b` à `V1.3.42` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**871 versions**, de `2026-09-28b` à `V1.3.43` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9924,3 +9924,14 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** : `10-scene-3d findHostOnPlane` : la face exacte d'abord (0,002 mm), à l'origine puis sous le point cliqué ; la tolérance de 1 mm seulement si aucune ne convient. Utilisée à la création de l'esquisse sur face (`skFacePlacement`), par « Changer de face » et pour les anciennes esquisses sans hôte. Une esquisse déjà posée sur le mauvais plan se répare par « 🎯 Changer de face » (même face recliquée). Manuel fonctions-3d.
 
 **Test** : `test_hote_face_exacte` (7) : porteuse = fond de la découpe, esquisse à 7,85 au rejeu, suit la découpe portée à 0,2, dessus resté à 7,9 inchangé, repli de 1 mm gardé, migration d'une esquisse sans hôte. Sur la copie de MERLIN-45-001 : avant le dessus de l'extrusion 1, après le fond de la découpe 0,05. `npm run ci` vert.
+
+## V1.3.43 - Gros STEP dans un assemblage : plus de long blocage à l'ouverture ni au double-clic
+
+**Cause** : Fred, 03/12 (capture : MERLIN-44-000, STEP nha5289602_asm ouvert en Modéliser, fonction sélectionnée, arborescence dépliée) : « dans cette situation, c'est bloqué longtemps ». À chaque ouverture du fichier, deux calculs refaits sur le STEP, alors qu'ils ne dépendent que de lui : le classement vives / tangentes de ses 56 000 arêtes (overlay « Arêtes » et image d'assemblage, 11 s, `occSharpEdges`) et le relevé de ses arêtes et faces exactes (références pour les autres pièces, 4 à 6 s, `asmSkCaptureEdges`) — 16 s de blocage après les 15 à 22 s de lecture du STEP, ou au premier double-clic.
+
+**Correctif** :
+- `90-30-import` : la géométrie d'un import note sa source (`entry.srcKey`) ; arêtes classées rangées dans l'IndexedDB au premier calcul (`importEdgesSave`, clé source + `FORMES_VER`), relues à la restauration (`importEdgesLoad`) ;
+- `46-assemblage-modele asmSkMemoSave` / `90-30 importSkLoad` : arêtes et faces exactes d'un STEP rangées de même et reposées dans `asmSkMemo` du solide relu ;
+- `47-assemblage-interface asmImpSig` : composant fait seulement de STEP → signature (sources, corps, visibilité) gardée dans son image (`47-assemblage-cache`, fichier et poste) ; même signature à la capture suivante = arêtes et faces exactes reprises de l'image.
+
+**Test** : `test_import_asm_edition` (+5, 24) : source notée, arêtes classées rangées puis relues sans calcul, arêtes et faces exactes relues du poste pour un solide neuf sans aucune lecture du noyau, signature d'un composant STEP seul. Dans l'appli (aperçu) avec le STEP de Fred, réouverture du fichier sans image d'assemblage : après la lecture du STEP, 16 s → moins de 1 s ; double-clic 0,17 s ; couleur 0,14 s. Le premier calcul sur un poste (premier import, ou première ouverture après cette version) reste long une fois.
