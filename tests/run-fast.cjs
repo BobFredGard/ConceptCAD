@@ -4,6 +4,8 @@
 const SUITES = [
   'test_fil_esquisses',
   'test_hote_face_exacte',
+  'test_noms_jumelles',
+  'test_decoupe_cylindre',
   'test_highlight_order',
   'test_moteur_v3',
   'test_fresh_default',

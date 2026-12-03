@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**873 versions**, de `2026-09-28b` à `V1.3.45` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**874 versions**, de `2026-09-28b` à `V1.3.46` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9953,3 +9953,14 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** : `60 pointerup` (rectangle) : 2e clic accroché → `snapNewPoint`, comme le 1er (sommet = bout de l'arête projetée, milieu = milieu, arête = point sur l'arête projetée). Les cotes redondantes passent alors d'elles-mêmes en référence (grises, entre parenthèses) par `skCheckNewDims`.
 
 **Test** : `test_rect_coins_accroches` (6) : boîte 100×60×40, esquisse sur le dessus, vrais clics : sommet → sommet (2 cotes de référence, 0 DDL, coin = bout de projetée), sommet → milieu d'arête (milieu gardé), sommet → arête (point sur l'arête, largeur pilotante), centre et coin sur un sommet, milieu d'un trait de l'esquisse ; 6 échecs sans le correctif ; npm run ci vert.
+
+## V1.3.46 - Esquisse : l'arête projetée ne saute plus sur sa jumelle ; découpe : congé et paroi de poche recollés en une face
+
+**Cause** : Fred, 03/12, MERLIN-45-001 : « Esquisse -> perte ref : il faut vraiment regarder pourquoi car ce n'est pas acceptable en production ». Les Esquisses 7, 9 et 11, posées au fond de la découpe de 0,05 (Esquisse 6), perdaient leurs arêtes : l'Esquisse 6 avait une arête qui avait sauté sur sa jumelle, « e7/flanc|haut#2 » (bord droit du dessus, coupé en deux par un bossage) devenue « e7/flanc|haut#1 », le bord gauche, à 39 mm. Contour ouvert, découpe vide, fond de découpe disparu. Les morceaux « #1 », « #2 » d'une face coupée sont numérotés dans l'ordre géométrique : un numéro dit où est le morceau, pas lequel c'est. `nomsTrouveArete`, sans nom exact, prenait le seul candidat aux mêmes faces sans regarder la distance : sur tout état de la pièce postérieur à la découpe de 0,05, l'arête désignait la jumelle. Les sauvegardes NumPLans datent le saut de la séance où l'Esquisse 5 a été refaite ; le geste exact n'a pas été reproduit.
+Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les congés R2,3 de l'Extrusion Esquisse 3 descendent dans la poche de 0,65 (Esquisse 5) : même cylindre, couture à l'ancien dessus. `occUnifyCutSeams` ne recollait que des faces planes, et congé et paroi ont des axes de sens opposés (paire écartée à cause de la boucle sans fin d'UnifySameDomain, `occUnifyKeepEdges`).
+
+**Correctif** :
+- `20-05 nomsTrouveArete` : deux morceaux aux numéros contradictoires (`nomsJumelles` : « haut#2 » / « haut#1 » ; « haut#2#1 » ou « haut » ne se contredisent pas) ne sont plus repris que s'ils sont à moins de 0,5 mm de l'endroit mémorisé ; sinon -1 → recherche par position signalée (⚠ Liens perdus). Nom exact gardé, sauf si une jumelle est restée pile à l'endroit mémorisé (morceaux renumérotés). Sert aussi aux congés, cotes 3D, assemblage et construction ;
+- `20-10 occPlaneSeams / occMemeDomaine` : coutures entre deux faces du même cylindre (rayon, axe confondu) ; paramétrage incompatible accepté seulement si la couture est un cercle (cylindres empilés : essai Node, UnifySameDomain recolle sans boucler). `occUnifyCutSeams` : coutures de fermeture des cylindres non gardées quand un cylindre est à recoller (gardées, elles bloquaient le recollage).
+
+**Test** : `test_noms_jumelles` (9) : jumelle à 39 mm refusée (aussi à travers un alias), morceau recoupé, face redevenue entière, renumérotation, nom exact qui a bougé. `test_decoupe_cylindre` (6) : bossage + poche autour = 1 cylindre (4 avant), volume inchangé, rayons différents séparés, trou simple, couture d'esquisse gardée. MERLIN-45-001 (dernière version saine) : 82 → 80 faces, volume identique, aucune erreur, aucun lien perdu. npm run ci vert.
