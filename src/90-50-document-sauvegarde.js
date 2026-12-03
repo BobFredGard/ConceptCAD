@@ -50,7 +50,9 @@ function docHashSrc(d,sansNomsHotes){
   const stripSketch=sk=>{const c=Object.assign({},sk);delete c._refs;delete c._health;delete c._audit;
     if(sansNomsHotes&&c.host&&typeof c.host==='object'&&'name' in c.host){c.host=Object.assign({},c.host);delete c.host.name;}
     return c;};
-  const stripFeat=({_mesh,_m,_perdues,...r})=>r;
+  // V1.4.3 : _calc (suppression de face en cours au worker) et _rate : états passagers, comme dans
+  // la clé des points de contrôle (20-70) — un _calc enregistré dans SIRAP-14-000 changeait la clé
+  const stripFeat=({_mesh,_m,_perdues,_calc,_rate,...r})=>r;
   const stripCg=c=>{const o=cgClean(c);delete o.st;delete o.msg;delete o.ai;return o;};
   return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{})},nomsSansCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
 }
@@ -451,9 +453,11 @@ async function bundleSerialise(){
   // (l'attente de la fin du calcul, PC_ATTENTE_ENR, s'ajoute au délai de lecture)
   let pfin=null;try{if(typeof pcVersFichier==='function')pfin=await bundleAvecDelai(pcVersFichier(JSON.stringify(docObj)),'image de la pièce',null,BUNDLE_DELAI+(typeof PC_ATTENTE_ENR==='number'?PC_ATTENTE_ENR:0));}catch(e){pfin=null;}
   let cam=null;try{cam=viewCamGet();}catch(e){cam=null;} // V1.0.7 : vue 3D, remise à l'ouverture (10-scene-3d)
+  // V1.4.4 : vues du PLAN déjà calculées (98-mep-10 mepGeoVersFichier), reprises à l'ouverture si rien n'a changé
+  let mepg=null;try{if(typeof window!=='undefined'&&typeof window.mepGeoVersFichier==='function')mepg=window.mepGeoVersFichier();}catch(e){mepg=null;}
   return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,
     at:Date.now(),name:doc.name||'',doc:docObj,cam:cam||undefined,
-    nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined});
+    nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined,mepg:mepg||undefined});
 }
 let faoBundleMovesN=0;   // trajectoires embarquees dans le fichier ouvert
 function bundleReport(){
@@ -543,7 +547,49 @@ function docNomFichier(nm){
   if(r&&r.doc&&r.doc!==doc){r.doc.name=nm;r.name=nm;}
   else doc.name=nm;
 }
+/* V1.4.5 : BARRE D'OUVERTURE (Fred, 03/12 : « un sablier à l'ouverture quand il y a beaucoup de
+   modifs ou une barre qui défile […] de gauche à droite ») — l'ouverture d'un gros fichier fige
+   l'écran pendant les rejeux, sans rien montrer. Bande fine en haut de la fenêtre, un trait qui
+   défile de gauche à droite en continu : animation CSS sur transform, jouée par la carte graphique,
+   donc elle bouge même quand le calcul occupe la page. Visible seulement après 1 s (ouverture
+   courte : rien), retirée quand la page est redevenue calme (3 tours de 200 ms sans retard). */
+let ouvBarreEl=null,ouvBarreTok=0;
+function ouvBarreMontrer(){
+  try{
+    if(typeof document==='undefined'||!document.body||!document.createElement)return;
+    if(!document.getElementById('ouvBarreCss')){
+      const s=document.createElement('style');s.id='ouvBarreCss';
+      s.textContent='#ouvBarre{position:fixed;left:0;right:0;top:0;height:4px;z-index:100000;overflow:hidden;pointer-events:none;'+
+        'background:color-mix(in srgb,var(--accent,#0a84ff) 18%,transparent);opacity:0;will-change:opacity;animation:ouvApp .25s ease 1s forwards}'+
+        '#ouvBarre i{position:absolute;left:0;top:0;bottom:0;width:30%;border-radius:2px;will-change:transform;'+
+        'background:linear-gradient(90deg,transparent,var(--accent,#0a84ff) 35%,var(--accent,#0a84ff) 65%,transparent);animation:ouvDefile 1.3s linear infinite}'+
+        '@keyframes ouvDefile{from{transform:translateX(-100%)}to{transform:translateX(340%)}}@keyframes ouvApp{to{opacity:1}}';
+      document.head.appendChild(s);
+    }
+    if(!ouvBarreEl){ouvBarreEl=document.createElement('div');ouvBarreEl.id='ouvBarre';ouvBarreEl.innerHTML='<i></i>';}
+    if(ouvBarreEl.parentNode!==document.body)document.body.appendChild(ouvBarreEl);
+    ouvBarreTok++;
+  }catch(e){}
+}
+function ouvBarreFinir(){
+  const tok=ouvBarreTok,t0=Date.now();let calme=0,last=Date.now();
+  const tick=()=>{
+    if(tok!==ouvBarreTok)return; // autre ouverture entre-temps : elle finira la barre
+    const n=Date.now(),lag=n-last-200;
+    calme=lag<60?calme+1:0;
+    if(calme>=3||n-t0>180000){try{if(ouvBarreEl&&ouvBarreEl.parentNode)ouvBarreEl.parentNode.removeChild(ouvBarreEl);}catch(e){}return;}
+    last=Date.now();setTimeout(tick,200);
+  };
+  last=Date.now();setTimeout(tick,200);
+}
 async function bundleRestore(txt,opts){
+  ouvBarreMontrer();
+  // un tour pour que la barre parte à l'écran avant les calculs qui figent la page
+  try{if(typeof document!=='undefined'&&document.body)await new Promise(r=>setTimeout(r,30));}catch(e){}
+  try{return await bundleRestore0(txt,opts);}
+  finally{ouvBarreFinir();}
+}
+async function bundleRestore0(txt,opts){
   // Trajectoires d'abord (IndexedDB), document ensuite (deserialise relance la
   // lecture), puis mémoire amorcée : fonctionne aussi SANS IndexedDB.
   const b=JSON.parse(txt);
@@ -562,6 +608,8 @@ async function bundleRestore(txt,opts){
         try{ if(faoBundleWantReport&&!faoMovesPending()){ faoBundleWantReport=false; bundleReport(); } }
         catch(e){} },1500); }catch(e){}
   await deserialise(JSON.stringify(b.doc),opts);
+  // V1.4.4 : vues du PLAN enregistrées (98-mep-10) — toujours appelé : un autre fichier efface les précédentes
+  try{if(typeof window!=='undefined'&&typeof window.mepGeoDuFichier==='function')window.mepGeoDuFichier(b.mepg||null);}catch(e){}
   // image pas encore servie (noyau pas prêt : la préparation se fera au chargement du noyau) : liée à CE document
   try{if(pcFichierAttendu&&!pcFichierAttendu.doc)pcFichierAttendu.doc=doc;}catch(e){}
   // MÉMOIRE : indispensable SANS IndexedDB (le prechargeur n'y lit rien) et

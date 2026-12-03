@@ -37,6 +37,12 @@ const vm=require('vm');
     d=D('A',10);d.tint=3;att(asmCacheKey(d)!==k0,'7 : teinte → autre clé');
     d=D('A',10);d.fao={setups:[]};att(asmCacheKey(d)===k0,'8 : FAO seule : même clé (ne change pas l image)');
     d=D('A',10);d.features.push({id:'i1',type:'import',name:'STEP'});att(asmCacheKey(d)===null,'9 : import (contenu hors empreinte) : jamais en cache');
+    // V1.4.3 (SIRAP-14-000) : le rejeu recrée les copies de répétition avec les mêmes valeurs dans un
+    // autre ordre ; une suppression de face encore en calcul (_calc) peut être enregistrée → même clé
+    d=D('A',10);{const f=d.features[0];d.features[0]={visible:f.visible,op:f.op,distance:f.distance,sketchId:f.sketchId,body:f.body,type:f.type,name:f.name,id:f.id};
+      const s=d.sketches[0];d.sketches[0]=Object.assign({seq:s.seq},s);}
+    att(asmCacheKey(d)===k0,'9d : mêmes valeurs dans un autre ordre (copies de répétition rejouées) → même clé');
+    d=D('A',10);d.features[0]._calc=true;att(asmCacheKey(d)===k0,'9e : _calc (calcul au worker, état passager) → même clé');
     // V0.87.0 : import qui cite sa source par l'empreinte de son contenu (corps dérivé) : en cache, la clé suit la source
     {const I=k=>{const x=D('A',10);x.features.push({id:'i2',type:'import',name:'STEP',src:{fmt:'step',key:k}});return x;};
      const kI=asmCacheKey(I('impsrc:aa_10'));

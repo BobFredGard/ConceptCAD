@@ -730,6 +730,7 @@ function animate(){
   try{viewUpSync();}catch(e){} // 2026-10-21-005 : haut de vue = Z du posage / de l'opération en FAO
   orbitTick();controls.update();
   if(viewCamMoved())viewWake();
+  try{if(typeof filModeX!=='undefined'&&filModeX)xRubansSuivre();}catch(e){} // V1.4.1 : arêtes d'un congé en édition à la bonne largeur
   if(!viewVeilleOff){
     const now=performance.now();
     if(now-_vwWake>VW_IDLE_MS&&now-_vwLast<VW_IDLE_PERIOD)return; // en veille : image sautée

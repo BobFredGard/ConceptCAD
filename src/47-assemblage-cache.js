@@ -42,6 +42,17 @@ function asmCacheImpReady(d){
   // Image capturée seulement quand chaque import visible a sa forme exacte chargée (sinon corps absent)
   return asmCacheImports(d).every(f=>f.visible===false||(()=>{const e=importGeom.get(f.id);return !!(e&&e.brep);})());
 }
+function asmCacheCanon(v){
+  // V1.4.3 : JSON aux propriétés TRIÉES. Le rejeu recrée les copies d'une répétition (perçages,
+  // esquisses « rép ») avec les mêmes valeurs dans un autre ordre : la clé changeait à chaque
+  // ouverture, l'image enregistrée n'était jamais retrouvée (SIRAP-14-002 rejoué : 49 s figées).
+  if(Array.isArray(v))return '['+v.map(x=>x===undefined||typeof x==='function'?'null':asmCacheCanon(x)).join(',')+']';
+  if(v&&typeof v==='object'){
+    if(typeof v.toJSON==='function')return asmCacheCanon(v.toJSON());
+    return '{'+Object.keys(v).filter(k=>v[k]!==undefined&&typeof v[k]!=='function').sort().map(k=>JSON.stringify(k)+':'+asmCacheCanon(v[k])).join(',')+'}';
+  }
+  const s=JSON.stringify(v);return s===undefined?'null':s;
+}
 function asmCacheKey(d){
   // Clé du composant (document d) ; null : pas de cache
   if(!asmCacheable(d))return null;
@@ -51,7 +62,8 @@ function asmCacheKey(d){
     const im=asmCacheImports(d).map(({_mesh,_m,...r})=>r);
     // '|i2' (V0.99.45) : images d'un composant à import reprises une fois — avant, un STEP resté
     // tel quel n'y laissait ni arêtes ni faces exactes (pedges / pfaces) pour les autres pièces
-    s=docHashSrc(d,true)+'|'+JSON.stringify({b:d.bodies||[],v:d.bodyVis||{},t:d.tint||0,r:d.rendu||null})+(im.length?'|'+JSON.stringify(im)+'|i2':'')+'|'+CACHE_VER+'|'+ASM_CACHE_V;}
+    // '|o' (V1.4.3) : texte indépendant de l'ordre des propriétés (asmCacheCanon)
+    s=asmCacheCanon(JSON.parse(docHashSrc(d,true)))+'|'+asmCacheCanon({b:d.bodies||[],v:d.bodyVis||{},t:d.tint||0,r:d.rendu||null})+(im.length?'|'+asmCacheCanon(im)+'|i2':'')+'|'+CACHE_VER+'|'+ASM_CACHE_V+'|o';}
   catch(e){return null;}
   let a=2166136261,b=5381;
   for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a^=c;a=Math.imul(a,16777619);b=(Math.imul(b,33)^c)|0;}
@@ -147,6 +159,7 @@ async function asmCacheFlush(){
     if(!v)return;
     v.v=ASM_CACHE_V;v.at=Date.now();
     if(c._snapG&&c._snapG.h===p.snap.hash&&asmSnapGeomOK(c._snapG.g))v.snapG=c._snapG.g; // faces d'accroche (V0.99.15)
+    if(c._exactB&&c._exactB.h===p.snap.hash&&asmExactBOK(c._exactB.list))v.exactB=c._exactB.list; // formes exactes (V1.4.5)
     puts[p.key]=v;keys.push(p.key);
     if(p.raw){puts[p.raw]={v:ASM_CACHE_V,alias:p.key};keys.push(p.raw);}
   });
@@ -192,6 +205,8 @@ async function asmCacheFill(list){
     // V0.99.15 : faces d'accroche gardées avec l'image — les alignements sur ce composant se
     // relisent sans rejouer le composant (asmSnapGeomOf : 2 × 8 s sur un vrai assemblage)
     if(asmSnapGeomOK(v.snapG))c._snapG={h:s.hash,g:v.snapG};else delete c._snapG;
+    // V1.4.5 : formes exactes (PLAN d'assemblage) relues sans rejeu, valables avec l'image
+    if(asmExactBOK(v.exactB))c._exactB={h:s.hash,list:v.exactB};else delete c._exactB;
     idx[key]=Date.now();n++;
   });
   if(n){try{await asmCacheWrite({'asnap:index':idx},[]);}catch(e){}}
@@ -234,6 +249,42 @@ async function asmCacheSnapGSave(c,g){
   if(!v||v.v!==ASM_CACHE_V||!Array.isArray(v.items)||(v.snapG&&(Array.isArray(v.snapG.edges)||!Array.isArray(g.edges))))return false; // V0.99.41 : faces d’avant complétées de leurs arêtes
   if((v.hash||'')!==(c._snap.hash||'')||!c._snapG||c._snapG.g!==g)return false; // autre image entre-temps
   v.snapG=g;
+  try{await asmCacheWrite({[k]:v},[]);}catch(e){return false;}
+  return true;
+}
+/* ── formes exactes gardées avec l'image (V1.4.5) ──
+   Le PLAN d'un assemblage projette les solides EXACTS des composants (48 asmExactOfQuiet). Servis par
+   l'image, ces composants n'en ont pas en mémoire : chacun était rejoué en entier avant le sablier
+   (SIRAP-14-000 : 002 et 003, 2 × 9,5 s). Les solides rejoués sont donc rangés en BRep binaire
+   (BinTools : nombres exacts, faces dans le même ordre) dans l'entrée de l'image, sous la même clé,
+   et partent avec elle dans le fichier. Contenu venu d'un fichier : vérifié, relu sous try. */
+const ASM_EXACTB_MAX=40*1024*1024; // octets par composant : au-delà, pas gardé (rejeu comme avant)
+function asmExactBOK(l){
+  return Array.isArray(l)&&l.length>0&&l.every(x=>x&&typeof x.id==='string'&&x.b instanceof Uint8Array&&x.b.length>16&&(x.name===undefined||typeof x.name==='string'));
+}
+async function asmCacheExactSave(c,list){
+  // Solides d'un composant rejoué sans activation → entrée de son image (ou en attente d'écriture)
+  if(!c||!c.doc||!c._snap||!c._snap.exact||!Array.isArray(list)||!list.length)return false;
+  if(typeof occBinWrite!=='function'||!(occt&&occt.BinTools&&occt.BinTools.Write))return false;
+  const h=c._snap.hash||'';if(!h)return false;
+  let tot=0;const L=[];
+  try{
+    for(const x of list){
+      if(!x||!x.shape)return false;
+      const b=occBinWrite(x.shape);tot+=b.length;if(tot>ASM_EXACTB_MAX)return false;
+      L.push({id:String(x.id),name:x.name==null?undefined:String(x.name),b:new Uint8Array(b),...(x.lone?{lone:true}:{})});
+    }
+  }catch(e){return false;}
+  c._exactB={h,list:L};
+  if(!asmCacheIdbOK())return false;
+  const p=asmCachePend.get(c);if(p&&p.snap===c._snap)return false; // image pas encore écrite : asmCacheFlush les prend
+  const key=asmCacheKey(c.doc);if(!key)return false;
+  let got;try{got=await asmCacheRead([key]);}catch(e){return false;}
+  let k=key,v=got[key];
+  if(v&&v.v===ASM_CACHE_V&&typeof v.alias==='string'){k=v.alias;try{v=(await asmCacheRead([k]))[k];}catch(e){return false;}}
+  if(!v||v.v!==ASM_CACHE_V||!Array.isArray(v.items))return false;
+  if((v.hash||'')!==h||!c._exactB||c._exactB.list!==L)return false; // autre image entre-temps
+  v.exactB=L;
   try{await asmCacheWrite({[k]:v},[]);}catch(e){return false;}
   return true;
 }

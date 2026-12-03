@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.4.0';
+const APP_VER='V1.5.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -433,7 +433,7 @@ const CACHE_VER='2026-11-25-001';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-04-004'; // V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-04-005'; // V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -1920,6 +1920,7 @@ function animate(){
   try{viewUpSync();}catch(e){} // 2026-10-21-005 : haut de vue = Z du posage / de l'opération en FAO
   orbitTick();controls.update();
   if(viewCamMoved())viewWake();
+  try{if(typeof filModeX!=='undefined'&&filModeX)xRubansSuivre();}catch(e){} // V1.4.1 : arêtes d'un congé en édition à la bonne largeur
   if(!viewVeilleOff){
     const now=performance.now();
     if(now-_vwWake>VW_IDLE_MS&&now-_vwLast<VW_IDLE_PERIOD)return; // en veille : image sautée
@@ -4752,7 +4753,12 @@ function occPlaneSeams(s,box,withPts){
     const ex=occBinPush(bin,new occt.TopExp_Explorer_2(s,E.TopAbs_FACE,E.TopAbs_SHAPE));
     for(;ex.More();ex.Next(),fi++){
       const f=occBinPush(bin,occFaceCur(ex));
-      if(box){const b=occFaceBox(f);if(!b||!hit(b))continue;}
+      if(box){
+        // V1.4.3 : boîte rapide d'abord (contient l'exacte) : hors de `box` → écartée sans boîte exacte
+        const L=occFaceBoxLarge(f);
+        if(L&&!hit({pos:[0,1,2].map(i=>(L[0][i]+L[1][i])/2),dim:[0,1,2].map(i=>L[1][i]-L[0][i])}))continue;
+        const b=occFaceBox(f);if(!b||!hit(b))continue;
+      }
       const ad=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true));
       const ty=ad.GetType();
       let n=null,d=0,cy=null;
@@ -6887,6 +6893,30 @@ function occFaceBox(f){
     b.delete();return out;
   }catch(e){return null;}
 }
+function occFaceBoxLarge(f){
+  // V1.4.3 : boîte RAPIDE qui contient la boîte exacte d'occFaceBox ([min, max]) ; null si illisible.
+  // Pour écarter d'avance les faces hors jeu, jamais pour mesurer : la boîte exacte (AddOptimal)
+  // d'une face sans triangles coûte ~1 ms, et les recherches la demandaient pour CHAQUE face du
+  // solide (SIRAP-14-002 rejoué : 41 704 boîtes, 37 s). Add sans triangles prend les pôles des
+  // surfaces (enveloppe) plus la tolérance ; avec triangles, comme occFaceBox. Marge de sûreté
+  // en plus : jamais plus petite que la boîte exacte.
+  try{
+    const b=new occt.Bnd_Box_1();
+    try{
+      occt.BRepBndLib.Add(f,b,true);
+      if(b.IsVoid())return null;
+      const a=occXyz(b.CornerMin()),z=occXyz(b.CornerMax());
+      const m=0.05+1e-4*Math.max(z[0]-a[0],z[1]-a[1],z[2]-a[2]);
+      return [[a[0]-m,a[1]-m,a[2]-m],[z[0]+m,z[1]+m,z[2]+m]];
+    }finally{b.delete();}
+  }catch(e){return null;}
+}
+function occBoxDist(L,p){
+  // distance du point p à la boîte L ([min, max]) : 0 dedans
+  let s=0;
+  for(let k=0;k<3;k++){const d=p[k]<L[0][k]?L[0][k]-p[k]:p[k]>L[1][k]?p[k]-L[1][k]:0;s+=d*d;}
+  return Math.sqrt(s);
+}
 function occFaceRef(f){
   const n=occFaceOutNormal(f),b=occFaceBox(f);
   if(!n||!b)return null;
@@ -6955,12 +6985,14 @@ function occFindFace0(shape,ref){
   const cands=[];
   while(ex.More()){
     const f=occFaceCur(ex);
-    const b=occFaceBox(f),n=occFaceOutNormal(f);
+    // V1.4.3 : normale d'abord, boîte exacte seulement pour les faces bien orientées (même tri qu'avant)
+    const n=occFaceOutNormal(f);
+    const dot=n?n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2]:-2;
+    const b=n&&dot>=0.9?occFaceBox(f):null;
     if(b&&n){
-      const dot=n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2];
-      if(dot>=0.9)cands.push({f,b,n});
-      else{try{f.delete();}catch(e){}}
-    }else occFree(f);
+      cands.push({f,b,n});
+    }else if(n&&dot<0.9){try{f.delete();}catch(e){}}
+    else occFree(f);
     ex.Next();
   }
   try{ex.delete();}catch(e){}
@@ -7937,8 +7969,10 @@ function occFindFaceAny0(shape,ref){
       const f=occFaceCur(ex);
       let keep=false;
       try{
-        const n=occFaceOutNormal(f),b=occFaceBox(f);
-        if(n&&b&&(!ref.st||occSurfKind(f)===ref.st)&&n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2]>=0.9){
+        // V1.4.3 : boîte exacte seulement après les tris bon marché (normale, type de surface)
+        const n=occFaceOutNormal(f);
+        const b=n&&n[0]*ref.n[0]+n[1]*ref.n[1]+n[2]*ref.n[2]>=0.9&&(!ref.st||occSurfKind(f)===ref.st)?occFaceBox(f):null;
+        if(n&&b){
           const s=faceAnchorScore({f,b,n},Object.assign({},ref,{dim:b.dim}));
           if(s!=null&&s<bs){if(best)try{best.delete();}catch(e){}best=f;bs=s;keep=true;}
         }
@@ -7958,7 +7992,11 @@ function occFindFaceAny0(shape,ref){
     const f=occFaceCur(ex);
     let keep=false;
     if(!ref.st||occSurfKind(f)===ref.st){
-      const b=occFaceBox(f);
+      // V1.4.3 : la note sc vaut au moins la distance du centre exact, qui est dans la boîte rapide :
+      // face écartée sans boîte exacte si elle ne peut battre ni la meilleure ni le seuil de 2,5 mm
+      const L=Array.isArray(ref.pos)?occFaceBoxLarge(f):null;
+      const lb=L?occBoxDist(L,ref.pos):0;
+      const b=lb>2.5||lb>=bs?null:occFaceBox(f);
       if(b){
         const d=Math.hypot(b.pos[0]-ref.pos[0],b.pos[1]-ref.pos[1],b.pos[2]-ref.pos[2]);
         const dd=Math.abs(b.dim[0]-ref.dim[0])+Math.abs(b.dim[1]-ref.dim[1])+Math.abs(b.dim[2]-ref.dim[2]);
@@ -10114,13 +10152,16 @@ function occChanfreinSortie(base,s,js,xfils,warns){
       try{
         // JEU entre le fût de la fraise et la paroi : distance de l'axe (au-dessus du dessus) à la matière d'au-dessus,
         // moins R. Le fût couvre le cône : test prudent (ne touche jamais la paroi), ~1 ms au lieu d'un booléen (~8 ms).
+        // V1.4.1 : moins encore JEU_MIN — arrêtée pile au contact (jeu 0,000 contre une paroi plane), la fraise creusée
+        // effleurait la paroi et coupait ses arêtes en deux (MERLIN-45-001 : le chanfrein suivant ne passait plus).
+        const JEU_MIN=0.05;
         const jeu=u=>{const {p,m}=at(u),ax=A(p,m,a),bin=[];
           try{const p1=P(A(ax,n0,0.02)),p2=P(A(ax,n0,H));bin.push(p1,p2);const me=new occt.BRepBuilderAPI_MakeEdge_3(p1,p2);bin.push(me);
             const pr=new occt.Message_ProgressRange_1();bin.push(pr);
             const x=new occt.BRepExtrema_DistShapeShape_2(obs,me.Edge(),occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad,pr);bin.push(x);
-            return x.IsDone()?x.Value()-R:-R;}catch(e){return -R;}finally{del(...bin);}};
+            return x.IsDone()?x.Value()-R-JEU_MIN:-R;}catch(e){return -R;}finally{del(...bin);}};
         const f0=jeu(uEnd);
-        if(f0>=-1e-4){note(null,false);continue;}
+        if(f0+JEU_MIN>=-1e-4){note(null,false);continue;}
         lu=true;
         // 1er essai où une paroi droite libère la fraise (R + a), puis pas qui double ; puis fausse position (Illinois) :
         // jeu linéaire contre une paroi plane → 1 ou 2 essais
@@ -10150,11 +10191,11 @@ function occChanfreinSortie(base,s,js,xfils,warns){
     const o=A(A(st.p,y,-Lk),b.n0,-b.D-0.3);
     const po=P(o),dn=Dr(b.n0),dx=Dr(tt),ax=new occt.gp_Ax2_2(po,dn,dx);
     const bx=new occt.BRepPrimAPI_MakeBox_4(ax,Lk,2*Lk,2*b.D+0.6);
-    let rend=null,T=null;
-    try{rend=occCommon(base,bx.Shape());T=b.fraise(b.u,false);}catch(e){del(rend,T);rend=T=null;}
+    let rend=null,T=null,bs=null;
+    try{bs=bx.Shape();rend=occCommon(base,bs);T=b.fraise(b.u,false);}catch(e){del(rend,T,bs);rend=T=bs=null;}
     finally{del(po,dn,dx,ax,bx);}
-    return{pe,rend,T};
-  }).filter(m=>m.rend&&m.T);
+    return{pe,rend,T,bs};
+  }).filter(m=>{if(m.rend&&m.T)return true;del(m.bs);return false;});
   // tous les bouts EN UNE FOIS : une fusion et une découpe EN LISTE (les morceaux peuvent se chevaucher : un composé
   // qui se chevauche rendait 7 mm³ au lieu de la pièce), un contrôle ; sinon l'un après l'autre
   const enfants=sh=>{const o=[];if(sh.ShapeType()!==occt.TopAbs_ShapeEnum.TopAbs_COMPOUND)return[sh];const it=new occt.TopoDS_Iterator_2(sh,true,true);try{for(;it.More();it.Next())o.push(it.Value());}finally{del(it);}return o;};
@@ -10183,7 +10224,34 @@ function occChanfreinSortie(base,s,js,xfils,warns){
       finally{del(f1);}
     }
   }
-  morceaux.forEach(m=>del(m.rend,m.T));
+  // V1.4.1 : le chanfrein du noyau peut finir contre la paroi par une surface que les booléens ne savent plus couper
+  // (Fred, 04/12, MERLIN-45-001 : « l'avant dernier chanfrein fait un trou » — chaîne droite + arc de congé R1 qui
+  // bute sur un flanc : la fusion avec la matière rendue rendait 105 mm³, le chanfrein du noyau restait, encoche creusée
+  // dans la paroi). Alors on recommence sans le bout bouché : pièce d'avant SANS les zones rendues, chanfrein du noyau
+  // sur ce qui reste des arêtes (bout libre, coupé net), puis matière rendue et empreinte de la fraise, comme ci-dessus.
+  if(!n&&morceaux.length){
+    let bC=null,sC=null,f1=null,f2=null;const kT=[];
+    try{
+      bC=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),base,morceaux.map(m=>m.bs));
+      const E=occListEdges(bC),sub=[];
+      js.forEach(j=>{if(!j.pts||j.pts.length<2)return;
+        E.forEach(e=>{if(e.pts&&e.pts.length&&!sub.some(x=>x.src===e.src)&&e.pts.every(q=>occDistPoly(q,j.pts)<0.01))
+          sub.push(Object.assign({},j,{src:e.src,mid:e.mid.slice(),pts:e.pts}));});});
+      if(sub.length){
+        sC=occFilletRun(bC,sub,[],true,{single:false,cham:null});
+        if((!sC||!occSolideValide(sC))&&sub.length>1){if(sC!==bC)del(sC);sC=occFilletSeq(bC,sub,true,false,null);}
+        if(sC&&sC!==bC&&occSolideValide(sC)){
+          morceaux.forEach(m=>kT.push(...enfants(m.T)));
+          f1=bopListe(()=>new occt.BRepAlgoAPI_Fuse_1(),sC,morceaux.map(m=>m.rend));
+          f2=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),f1,kT);
+          const v2=vol(f2);
+          if(occSolideValide(f2)&&v2>=vol(s)-1e-6&&v2<vol(base)-1e-6){cur=f2;f2=null;n=morceaux.length;morceaux.forEach(m=>ou.push(m.pe));}
+        }
+      }
+    }catch(e){}
+    finally{if(sC!==bC)del(sC);del(bC,f1,f2);kT.forEach(k=>{if(!morceaux.some(m=>m.T===k))del(k);});}
+  }
+  morceaux.forEach(m=>del(m.rend,m.T,m.bs));
   if(!n||cur===s)return null;
   try{cur=occSansMiettes(cur);}catch(e){}
   if(!occSolideValide(cur)){del(cur);return null;}
@@ -20318,6 +20386,17 @@ function asmCacheImpReady(d){
   // Image capturée seulement quand chaque import visible a sa forme exacte chargée (sinon corps absent)
   return asmCacheImports(d).every(f=>f.visible===false||(()=>{const e=importGeom.get(f.id);return !!(e&&e.brep);})());
 }
+function asmCacheCanon(v){
+  // V1.4.3 : JSON aux propriétés TRIÉES. Le rejeu recrée les copies d'une répétition (perçages,
+  // esquisses « rép ») avec les mêmes valeurs dans un autre ordre : la clé changeait à chaque
+  // ouverture, l'image enregistrée n'était jamais retrouvée (SIRAP-14-002 rejoué : 49 s figées).
+  if(Array.isArray(v))return '['+v.map(x=>x===undefined||typeof x==='function'?'null':asmCacheCanon(x)).join(',')+']';
+  if(v&&typeof v==='object'){
+    if(typeof v.toJSON==='function')return asmCacheCanon(v.toJSON());
+    return '{'+Object.keys(v).filter(k=>v[k]!==undefined&&typeof v[k]!=='function').sort().map(k=>JSON.stringify(k)+':'+asmCacheCanon(v[k])).join(',')+'}';
+  }
+  const s=JSON.stringify(v);return s===undefined?'null':s;
+}
 function asmCacheKey(d){
   // Clé du composant (document d) ; null : pas de cache
   if(!asmCacheable(d))return null;
@@ -20327,7 +20406,8 @@ function asmCacheKey(d){
     const im=asmCacheImports(d).map(({_mesh,_m,...r})=>r);
     // '|i2' (V0.99.45) : images d'un composant à import reprises une fois — avant, un STEP resté
     // tel quel n'y laissait ni arêtes ni faces exactes (pedges / pfaces) pour les autres pièces
-    s=docHashSrc(d,true)+'|'+JSON.stringify({b:d.bodies||[],v:d.bodyVis||{},t:d.tint||0,r:d.rendu||null})+(im.length?'|'+JSON.stringify(im)+'|i2':'')+'|'+CACHE_VER+'|'+ASM_CACHE_V;}
+    // '|o' (V1.4.3) : texte indépendant de l'ordre des propriétés (asmCacheCanon)
+    s=asmCacheCanon(JSON.parse(docHashSrc(d,true)))+'|'+asmCacheCanon({b:d.bodies||[],v:d.bodyVis||{},t:d.tint||0,r:d.rendu||null})+(im.length?'|'+asmCacheCanon(im)+'|i2':'')+'|'+CACHE_VER+'|'+ASM_CACHE_V+'|o';}
   catch(e){return null;}
   let a=2166136261,b=5381;
   for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a^=c;a=Math.imul(a,16777619);b=(Math.imul(b,33)^c)|0;}
@@ -20423,6 +20503,7 @@ async function asmCacheFlush(){
     if(!v)return;
     v.v=ASM_CACHE_V;v.at=Date.now();
     if(c._snapG&&c._snapG.h===p.snap.hash&&asmSnapGeomOK(c._snapG.g))v.snapG=c._snapG.g; // faces d'accroche (V0.99.15)
+    if(c._exactB&&c._exactB.h===p.snap.hash&&asmExactBOK(c._exactB.list))v.exactB=c._exactB.list; // formes exactes (V1.4.5)
     puts[p.key]=v;keys.push(p.key);
     if(p.raw){puts[p.raw]={v:ASM_CACHE_V,alias:p.key};keys.push(p.raw);}
   });
@@ -20468,6 +20549,8 @@ async function asmCacheFill(list){
     // V0.99.15 : faces d'accroche gardées avec l'image — les alignements sur ce composant se
     // relisent sans rejouer le composant (asmSnapGeomOf : 2 × 8 s sur un vrai assemblage)
     if(asmSnapGeomOK(v.snapG))c._snapG={h:s.hash,g:v.snapG};else delete c._snapG;
+    // V1.4.5 : formes exactes (PLAN d'assemblage) relues sans rejeu, valables avec l'image
+    if(asmExactBOK(v.exactB))c._exactB={h:s.hash,list:v.exactB};else delete c._exactB;
     idx[key]=Date.now();n++;
   });
   if(n){try{await asmCacheWrite({'asnap:index':idx},[]);}catch(e){}}
@@ -20510,6 +20593,42 @@ async function asmCacheSnapGSave(c,g){
   if(!v||v.v!==ASM_CACHE_V||!Array.isArray(v.items)||(v.snapG&&(Array.isArray(v.snapG.edges)||!Array.isArray(g.edges))))return false; // V0.99.41 : faces d’avant complétées de leurs arêtes
   if((v.hash||'')!==(c._snap.hash||'')||!c._snapG||c._snapG.g!==g)return false; // autre image entre-temps
   v.snapG=g;
+  try{await asmCacheWrite({[k]:v},[]);}catch(e){return false;}
+  return true;
+}
+/* ── formes exactes gardées avec l'image (V1.4.5) ──
+   Le PLAN d'un assemblage projette les solides EXACTS des composants (48 asmExactOfQuiet). Servis par
+   l'image, ces composants n'en ont pas en mémoire : chacun était rejoué en entier avant le sablier
+   (SIRAP-14-000 : 002 et 003, 2 × 9,5 s). Les solides rejoués sont donc rangés en BRep binaire
+   (BinTools : nombres exacts, faces dans le même ordre) dans l'entrée de l'image, sous la même clé,
+   et partent avec elle dans le fichier. Contenu venu d'un fichier : vérifié, relu sous try. */
+const ASM_EXACTB_MAX=40*1024*1024; // octets par composant : au-delà, pas gardé (rejeu comme avant)
+function asmExactBOK(l){
+  return Array.isArray(l)&&l.length>0&&l.every(x=>x&&typeof x.id==='string'&&x.b instanceof Uint8Array&&x.b.length>16&&(x.name===undefined||typeof x.name==='string'));
+}
+async function asmCacheExactSave(c,list){
+  // Solides d'un composant rejoué sans activation → entrée de son image (ou en attente d'écriture)
+  if(!c||!c.doc||!c._snap||!c._snap.exact||!Array.isArray(list)||!list.length)return false;
+  if(typeof occBinWrite!=='function'||!(occt&&occt.BinTools&&occt.BinTools.Write))return false;
+  const h=c._snap.hash||'';if(!h)return false;
+  let tot=0;const L=[];
+  try{
+    for(const x of list){
+      if(!x||!x.shape)return false;
+      const b=occBinWrite(x.shape);tot+=b.length;if(tot>ASM_EXACTB_MAX)return false;
+      L.push({id:String(x.id),name:x.name==null?undefined:String(x.name),b:new Uint8Array(b),...(x.lone?{lone:true}:{})});
+    }
+  }catch(e){return false;}
+  c._exactB={h,list:L};
+  if(!asmCacheIdbOK())return false;
+  const p=asmCachePend.get(c);if(p&&p.snap===c._snap)return false; // image pas encore écrite : asmCacheFlush les prend
+  const key=asmCacheKey(c.doc);if(!key)return false;
+  let got;try{got=await asmCacheRead([key]);}catch(e){return false;}
+  let k=key,v=got[key];
+  if(v&&v.v===ASM_CACHE_V&&typeof v.alias==='string'){k=v.alias;try{v=(await asmCacheRead([k]))[k];}catch(e){return false;}}
+  if(!v||v.v!==ASM_CACHE_V||!Array.isArray(v.items))return false;
+  if((v.hash||'')!==h||!c._exactB||c._exactB.list!==L)return false; // autre image entre-temps
+  v.exactB=L;
   try{await asmCacheWrite({[k]:v},[]);}catch(e){return false;}
   return true;
 }
@@ -28083,11 +28202,46 @@ function asmExactOfQuiet(c){
   const h=c._snap?c._snap.hash:'';
   if(c._exact&&c._exact.hash===h&&h&&!c._stale)return c._exact.list;
   asmExactFree(c);
+  // V1.4.5 : formes exactes gardées avec l'image (47 asmCacheExactB) — relues au lieu de rejouer
+  // la pièce (SIRAP-14-000 : 002 et 003 rejouées 2 × 9,5 s avant le sablier du PLAN)
+  if(c.doc!==doc){const L=asmExactFromB(c,h);if(L){c._exact={hash:h,list:L};return L;}}
   // V0.99.36 : imports STEP / IGES seuls dans leur corps compris (pièce à assembler importée : sans eux,
   // aucune face à cliquer — MERLIN-39-000) ; comme asmExactCollect (48-composants-inspection)
   const list=c.doc===doc?asmExactActive(true):asmExactQuiet(c);
   c._exact={hash:h,list};
+  if(c.doc!==doc)try{asmCacheExactSave(c,list);}catch(e){}
   return list;
+}
+function asmExactFromB(c,h){
+  // formes exactes relues des octets BinTools gardés avec l'image (même empreinte) → liste ou null
+  const X=c._exactB;
+  if(!X||!h||X.h!==h||c._stale||!c._snap||!c._snap.exact)return null;
+  if(typeof occBinRead!=='function')return null;
+  const out=[];
+  try{
+    X.list.forEach(x=>out.push({id:x.id,name:x.name,shape:occBinRead(x.b),...(x.lone?{lone:true}:{})}));
+    return out;
+  }catch(e){
+    out.forEach(x=>{try{x.shape.delete();}catch(_){}});
+    delete c._exactB; // octets douteux : rejeu ordinaire
+    return null;
+  }
+}
+function asmPlanExactManque(){
+  // vue « Assemblage » à préparer : au moins un composant placé sans forme exacte prête (rejeu à venir)
+  try{
+    if(!asmPlanOn()||typeof occHas!=='function'||!occHas())return false;
+    if(asmPlanCache&&asmPlanCache.sig===asmPlanSig())return false;
+    const vus=new Set();
+    return asmPlanInstances().some(I=>{
+      if(vus.has(I.comp))return false;vus.add(I.comp);
+      const c=asmComp(I.comp);if(!c||c.doc===doc)return false;
+      const h=c._snap?c._snap.hash:'';
+      if(c._exact&&c._exact.hash===h&&h&&!c._stale)return false;
+      if(c._exactB&&c._exactB.h===h&&h&&!c._stale)return false;
+      return (c.doc.features||[]).length>8; // petite pièce : rejeu court
+    });
+  }catch(e){return false;}
 }
 function asmPlanFree(){
   if(!asmPlanCache)return;
@@ -50185,9 +50339,12 @@ function xPreviewShow(sh,base,tb,sig){
       let rg=scene.getObjectByName('filRibbons');
       if(rg){scene.remove(rg);rg.traverse(o=>{try{o.geometry&&o.geometry.dispose();o.material&&o.material.dispose();}catch(e){}});}
       rg=new THREE.Group();rg.name='filRibbons';
+      // V1.4.1 (Fred, 04/12 : « Quand on édite un congé ou un chanfrein, on ne sait pas reconnaître tout le temps les
+      // arêtes utilisées ») : arêtes retenues en MAGENTA, 3,2 px, et en transparence à travers la matière — l'orange
+      // se perdait dans les faces orange de l'aperçu ; largeur suivie quand la vue bouge (xRubansSuivre).
       (filModeX.edges||[]).forEach((e,i)=>{
         if(!e||!e.pts||e.pts.length<2)return;
-        if(xIsSel(i)||xIsSeed(i))edgeHoverDraw(e.pts,rg,0xff9f0a);
+        if(xIsSel(i)||xIsSeed(i)){edgeHoverDraw(e.pts,rg,X_ARETE_RETENUE,{w:3.2});edgeHoverDraw(e.pts,rg,X_ARETE_RETENUE,{w:2,xray:true,op:0.4});}
         else if(xHover===i)edgeHoverDraw(e.pts,rg,0xff5a1f);
       });
       // V0.99.69 : congé variable — point vert au DÉPART de chaque arête (là où vaut le premier rayon)
@@ -50200,8 +50357,22 @@ function xPreviewShow(sh,base,tb,sig){
         }
       }
       scene.add(rg);
+      xRubansCam=xCamCle();
     }catch(e){}
   }
+const X_ARETE_RETENUE=0xff1fd1;
+let xRubansCam='',xRubansT=0;
+function xCamCle(){
+  try{const q=v=>v.toArray().map(x=>x.toFixed(3)).join(',');
+    return q(camera.position)+'|'+(camera.zoom||1).toFixed(4)+'|'+(controls&&controls.target?q(controls.target):'')+'|'+renderer.domElement.clientHeight;}catch(e){return '';}
+}
+// rubans des arêtes (largeur en pixels) redessinés quand la vue a bougé, 12 fois par seconde au plus (appelé par animate)
+function xRubansSuivre(){
+  if(!filModeX||!scene.getObjectByName('filRibbons'))return;
+  const now=performance.now();if(now-xRubansT<80)return;
+  if(xCamCle()===xRubansCam)return;
+  xRubansT=now;paintExact();
+}
 
 // 2026-10-26 : choix EN PIXELS (edgePickScreen, src/90) — avant, raycast « Line » au seuil de
 // 2 mm MONDE : sur une petite pièce ce seuil couvrait plusieurs arêtes et la plus proche de la
@@ -91957,8 +92128,10 @@ function edgePickScreen(e,segs,faceHit,tolPx){
   });
   return best;
 }
-function edgeHoverDraw(P,grp,color){
+function edgeHoverDraw(P,grp,color,o){
   // ruban écran : largeur 1,6 px à la profondeur de chaque point, face à la caméra
+  // V1.4.1 : o = {w : largeur en px, xray : visible à travers la matière, op : opacité} (arêtes d'un congé en édition)
+  const hw=((o&&o.w)||1.6)/2;
   const r=renderer.domElement.getBoundingClientRect();
   const wpp=q=>{if(camera.isOrthographicCamera)return (camera.top-camera.bottom)/(camera.zoom||1)/r.height;
     const d=camera.position.distanceTo(q);return 2*d*Math.tan(camera.fov*Math.PI/360)/r.height;};
@@ -91967,15 +92140,16 @@ function edgeHoverDraw(P,grp,color){
     A.set(P[k-1][0],P[k-1][1],P[k-1][2]);B.set(P[k][0],P[k][1],P[k][2]);
     dir.subVectors(B,A);if(dir.lengthSq()<1e-18)continue;
     view.subVectors(camera.position,A).normalize();n.crossVectors(dir,view).normalize();
-    const ha=0.8*wpp(A),hb=0.8*wpp(B);
+    const ha=hw*wpp(A),hb=hw*wpp(B);
     const a1=[A.x+n.x*ha,A.y+n.y*ha,A.z+n.z*ha],a2=[A.x-n.x*ha,A.y-n.y*ha,A.z-n.z*ha];
     const b1=[B.x+n.x*hb,B.y+n.y*hb,B.z+n.z*hb],b2=[B.x-n.x*hb,B.y-n.y*hb,B.z-n.z*hb];
     pos.push(...a1,...a2,...b1,...b1,...a2,...b2);
   }
   if(!pos.length)return;
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:color||0xff5a1f,side:THREE.DoubleSide,depthTest:true,depthWrite:false,transparent:true,opacity:0.95}));
-  m.renderOrder=997;m.raycast=()=>{};grp.add(m);
+  const xr=!!(o&&o.xray);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:color||0xff5a1f,side:THREE.DoubleSide,depthTest:!xr,depthWrite:false,transparent:true,opacity:(o&&o.op)||0.95}));
+  m.renderOrder=xr?996:997;m.raycast=()=>{};grp.add(m);
 }
 function hoverMove(e){
   // Pré-sélection lumineuse au survol (comme le viewer), ~15 Hz max, jamais en orbite/clic.
@@ -95433,7 +95607,9 @@ function docHashSrc(d,sansNomsHotes){
   const stripSketch=sk=>{const c=Object.assign({},sk);delete c._refs;delete c._health;delete c._audit;
     if(sansNomsHotes&&c.host&&typeof c.host==='object'&&'name' in c.host){c.host=Object.assign({},c.host);delete c.host.name;}
     return c;};
-  const stripFeat=({_mesh,_m,_perdues,...r})=>r;
+  // V1.4.3 : _calc (suppression de face en cours au worker) et _rate : états passagers, comme dans
+  // la clé des points de contrôle (20-70) — un _calc enregistré dans SIRAP-14-000 changeait la clé
+  const stripFeat=({_mesh,_m,_perdues,_calc,_rate,...r})=>r;
   const stripCg=c=>{const o=cgClean(c);delete o.st;delete o.msg;delete o.ai;return o;};
   return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{})},nomsSansCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
 }
@@ -95834,9 +96010,11 @@ async function bundleSerialise(){
   // (l'attente de la fin du calcul, PC_ATTENTE_ENR, s'ajoute au délai de lecture)
   let pfin=null;try{if(typeof pcVersFichier==='function')pfin=await bundleAvecDelai(pcVersFichier(JSON.stringify(docObj)),'image de la pièce',null,BUNDLE_DELAI+(typeof PC_ATTENTE_ENR==='number'?PC_ATTENTE_ENR:0));}catch(e){pfin=null;}
   let cam=null;try{cam=viewCamGet();}catch(e){cam=null;} // V1.0.7 : vue 3D, remise à l'ouverture (10-scene-3d)
+  // V1.4.4 : vues du PLAN déjà calculées (98-mep-10 mepGeoVersFichier), reprises à l'ouverture si rien n'a changé
+  let mepg=null;try{if(typeof window!=='undefined'&&typeof window.mepGeoVersFichier==='function')mepg=window.mepGeoVersFichier();}catch(e){mepg=null;}
   return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,
     at:Date.now(),name:doc.name||'',doc:docObj,cam:cam||undefined,
-    nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined});
+    nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined,mepg:mepg||undefined});
 }
 let faoBundleMovesN=0;   // trajectoires embarquees dans le fichier ouvert
 function bundleReport(){
@@ -95926,7 +96104,49 @@ function docNomFichier(nm){
   if(r&&r.doc&&r.doc!==doc){r.doc.name=nm;r.name=nm;}
   else doc.name=nm;
 }
+/* V1.4.5 : BARRE D'OUVERTURE (Fred, 03/12 : « un sablier à l'ouverture quand il y a beaucoup de
+   modifs ou une barre qui défile […] de gauche à droite ») — l'ouverture d'un gros fichier fige
+   l'écran pendant les rejeux, sans rien montrer. Bande fine en haut de la fenêtre, un trait qui
+   défile de gauche à droite en continu : animation CSS sur transform, jouée par la carte graphique,
+   donc elle bouge même quand le calcul occupe la page. Visible seulement après 1 s (ouverture
+   courte : rien), retirée quand la page est redevenue calme (3 tours de 200 ms sans retard). */
+let ouvBarreEl=null,ouvBarreTok=0;
+function ouvBarreMontrer(){
+  try{
+    if(typeof document==='undefined'||!document.body||!document.createElement)return;
+    if(!document.getElementById('ouvBarreCss')){
+      const s=document.createElement('style');s.id='ouvBarreCss';
+      s.textContent='#ouvBarre{position:fixed;left:0;right:0;top:0;height:4px;z-index:100000;overflow:hidden;pointer-events:none;'+
+        'background:color-mix(in srgb,var(--accent,#0a84ff) 18%,transparent);opacity:0;will-change:opacity;animation:ouvApp .25s ease 1s forwards}'+
+        '#ouvBarre i{position:absolute;left:0;top:0;bottom:0;width:30%;border-radius:2px;will-change:transform;'+
+        'background:linear-gradient(90deg,transparent,var(--accent,#0a84ff) 35%,var(--accent,#0a84ff) 65%,transparent);animation:ouvDefile 1.3s linear infinite}'+
+        '@keyframes ouvDefile{from{transform:translateX(-100%)}to{transform:translateX(340%)}}@keyframes ouvApp{to{opacity:1}}';
+      document.head.appendChild(s);
+    }
+    if(!ouvBarreEl){ouvBarreEl=document.createElement('div');ouvBarreEl.id='ouvBarre';ouvBarreEl.innerHTML='<i></i>';}
+    if(ouvBarreEl.parentNode!==document.body)document.body.appendChild(ouvBarreEl);
+    ouvBarreTok++;
+  }catch(e){}
+}
+function ouvBarreFinir(){
+  const tok=ouvBarreTok,t0=Date.now();let calme=0,last=Date.now();
+  const tick=()=>{
+    if(tok!==ouvBarreTok)return; // autre ouverture entre-temps : elle finira la barre
+    const n=Date.now(),lag=n-last-200;
+    calme=lag<60?calme+1:0;
+    if(calme>=3||n-t0>180000){try{if(ouvBarreEl&&ouvBarreEl.parentNode)ouvBarreEl.parentNode.removeChild(ouvBarreEl);}catch(e){}return;}
+    last=Date.now();setTimeout(tick,200);
+  };
+  last=Date.now();setTimeout(tick,200);
+}
 async function bundleRestore(txt,opts){
+  ouvBarreMontrer();
+  // un tour pour que la barre parte à l'écran avant les calculs qui figent la page
+  try{if(typeof document!=='undefined'&&document.body)await new Promise(r=>setTimeout(r,30));}catch(e){}
+  try{return await bundleRestore0(txt,opts);}
+  finally{ouvBarreFinir();}
+}
+async function bundleRestore0(txt,opts){
   // Trajectoires d'abord (IndexedDB), document ensuite (deserialise relance la
   // lecture), puis mémoire amorcée : fonctionne aussi SANS IndexedDB.
   const b=JSON.parse(txt);
@@ -95945,6 +96165,8 @@ async function bundleRestore(txt,opts){
         try{ if(faoBundleWantReport&&!faoMovesPending()){ faoBundleWantReport=false; bundleReport(); } }
         catch(e){} },1500); }catch(e){}
   await deserialise(JSON.stringify(b.doc),opts);
+  // V1.4.4 : vues du PLAN enregistrées (98-mep-10) — toujours appelé : un autre fichier efface les précédentes
+  try{if(typeof window!=='undefined'&&typeof window.mepGeoDuFichier==='function')window.mepGeoDuFichier(b.mepg||null);}catch(e){}
   // image pas encore servie (noyau pas prêt : la préparation se fera au chargement du noyau) : liée à CE document
   try{if(pcFichierAttendu&&!pcFichierAttendu.doc)pcFichierAttendu.doc=doc;}catch(e){}
   // MÉMOIRE : indispensable SANS IndexedDB (le prechargeur n'y lit rien) et
@@ -108658,9 +108880,44 @@ function filmFrame(){
     view._persp={E:K.E,dist:K.dist,cu:K.cu,cv:K.cv};
     return geo;
   }
+  /* V1.4.4 : vues gardées dans le fichier (champ mepg du paquet, 90-50). SIRAP-14-000 : passer au
+     PLAN après l'ouverture rejouait les pièces pour leurs formes exactes (20 s) puis recalculait la
+     vue. Une vue enregistrée est reprise telle quelle si l'empreinte de la géométrie (mepGeomKey) et
+     celle de la vue (mepViewSig) sont celles de l'enregistrement ; sinon elle est recalculée. */
+  let mepGeoFichier=null; // {ver, vues:{id:{sig,geo}}} lu à l'ouverture, consommé vue par vue
+  function mepGeoCacheGet(v,ver){
+    let c=mepGeoCache.get(v.id);
+    if((!c||c.ver!==ver)&&mepGeoFichier&&mepGeoFichier.ver===ver){
+      const e=mepGeoFichier.vues[v.id];
+      if(e&&e.geo&&Array.isArray(e.geo.els)){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+    }
+    return c;
+  }
+  function mepGeoGardable(v,geo){
+    // lignes seules : ni rendu 3D, ni ombrage, ni perspective (images, faces) — géométrie exacte
+    return !!geo&&/^OCCT/.test(geo.src||'')&&!v.shade&&!v.render3d&&!v.real&&!mepPerspOf(v)&&!geo.img3d&&!geo.faces;
+  }
+  function mepGeoVersFichier(){
+    // vues à jour des planches du document → {v, ver, vues} ou null
+    try{
+      if(typeof doc==='undefined'||!doc||!doc.mep||!Array.isArray(doc.mep.sheets))return null;
+      const ver=mepGeomKey(),vues={};let n=0;
+      doc.mep.sheets.forEach(sh=>(sh.views||[]).forEach(v=>{
+        if(!v||!v.id)return;
+        const c=mepGeoCacheGet(v,ver);
+        let sig=null;try{sig=mepViewSig(v);}catch(e){return;}
+        if(c&&c.ver===ver&&c.sig===sig&&mepGeoGardable(v,c.geo)){vues[v.id]={sig,geo:c.geo};n++;}
+        else if(mepGeoFichier&&mepGeoFichier.ver===ver&&mepGeoFichier.vues[v.id]){vues[v.id]=mepGeoFichier.vues[v.id];n++;} // lue, pas encore affichée
+      }));
+      return n?JSON.parse(JSON.stringify({v:1,ver,vues})):null;
+    }catch(e){return null;}
+  }
+  function mepGeoDuFichier(o){
+    mepGeoFichier=o&&o.v===1&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
+  }
   function mepGeoOf(view){
-    const c=mepGeoCache.get(view.id);
     const ver=mepGeomKey();
+    const c=mepGeoCacheGet(view,ver);
     if(c&&c.ver===ver&&c.sig===mepViewSig(view))return c.geo;
     // V0.99.50 : vue partie sur les workers — pas de calcul en double sur la page en attendant
     // (panneau latéral, cotes…) : ancienne image, ou vue vide ; tout est redessiné à leur retour
@@ -109483,24 +109740,215 @@ function filmFrame(){
     // (Cavité Usinage, vue ISO) — sans cela la vue n'était jamais retrouvée et repartait sans fin
     return h+'|'+axes.map(x=>(+x).toFixed(12)).join(',')+'|'+cats.map(c=>c[0]+c[1]).join(',');
   }
+  function mepHlrCats(view){
+    // catégories d'arêtes, dans l'ordre d'émission : [type, visible, trait, classement des tangentes]
+    const mode=view.mode||'hide';
+    const kindV=view.section?'sect':'sharp';
+    const cats=[['HLRBRep_Sharp',1,kindV,'v'],['HLRBRep_OutLine',1,kindV,null]];
+    if(view.tangent)cats.push(['HLRBRep_Rg1Line',1,'tangent',null]); // V0.86.0 : tangentes grises dans les coupes aussi
+    if(mode==='dash'){
+      cats.push(['HLRBRep_Sharp',0,'hidden','h'],['HLRBRep_OutLine',0,'hidden',null]);
+      if(view.tangent)cats.push(['HLRBRep_Rg1Line',0,'hidden',null]);
+    }
+    return cats;
+  }
+  function mepHlrLots(model,axes,cats){
+    // Arêtes de UN solide (ou composé) pour un regard : {lots} (une liste de polylignes par catégorie,
+    // repère du solide), {releve:true} pendant le relevé des workers, null en cas d'échec.
+    // Réponse des workers d'abord (mepHlrPre), sinon calcul sur la page — toujours sur le solide relu.
+    const C=mepHlrCollecte;
+    let O=null,hlr=null,relu=null;
+    try{if(occt.BinTools&&occt.BinTools.Write)O=mepHlrOctets(model);}catch(e){O=null;}
+    if(O&&(C||mepHlrPre.size)){
+      const key=mepHlrCle(O.h,axes,cats);
+      if(C){
+        C.octetsVues=(C.octetsVues||0)+O.brep.length;
+        if(!mepHlrPre.has(key)&&!C.some(j=>j.key===key))C.push({key,brep:O.brep,axes,cats:cats.map(c=>[c[0],c[1]])});
+        return {releve:true};
+      }
+      const r=mepHlrPre.get(key);
+      if(r&&r!=='ko')return {lots:r.lots.map(occHlrDepaquet)};
+    }
+    if(C)return {releve:true};
+    try{
+      try{if(O)relu=occBinRead(O.brep);}catch(e){relu=null;}
+      hlr=new occt.HLRAppli_ReflectLines(relu||model);
+      hlr.SetAxes(axes[0],axes[1],axes[2],0,0,0,axes[3],axes[4],axes[5]);
+      hlr.Perform();
+      const T=occt.HLRBRep_TypeOfResultingEdge;
+      return {lots:cats.map(c=>occHlrEdgePts(hlr.GetCompoundOf3dEdges(T[c[0]],!!c[1],true)))};
+    }catch(e){return null;}
+    finally{try{hlr&&hlr.delete();}catch(e){}try{relu&&relu.delete();}catch(e){}}
+  }
+  /* ═══ V1.4.4 : vue d'ASSEMBLAGE par pièce ═══
+     SIRAP-14-000 : 161 occurrences de 7 pièces, un seul HLR sur le composé (23 Mo de BRep) = 36 s
+     sur un cœur ; chaque pièce seule : 1 s au plus. Les arêtes vues/cachées PAR LA PIÈCE ELLE-MÊME
+     sont calculées exactement, une fois par pièce et par orientation (12 calculs, répartis sur les
+     workers), puis placées à chaque occurrence. Ce que les AUTRES pièces cachent est lu dans un tampon
+     de profondeur de leurs triangles : chaque pixel garde la surface la plus proche ET la plus proche
+     d'une autre occurrence, si bien qu'une pièce ne se cache jamais elle-même par l'erreur de corde de
+     son maillage (c'est le HLR exact qui en décide). Test au pixel du point (~0,1 mm) : avec ses
+     8 voisins, le bord du trou d'une plaque restait visible sous la collerette d'un bouchon. */
+  let mepHlrCorpsDe=null; // forme → corps (triangles), posé par mepBuildGeoIn
+  const MEP_ASM_MIN=8;    // occurrences au moins : en dessous, le HLR du composé reste le plus juste
+  function mepTrisOf(bd){
+    // triangles du corps dans le repère du monde : 9 nombres par triangle
+    if(!bd)return null;
+    if(bd.tri&&bd.tri.length>=9)return bd.tri;
+    const g=bd.mesh&&bd.mesh.geometry;if(!g||!g.attributes||!g.attributes.position)return null;
+    try{bd.mesh.updateMatrixWorld();}catch(e){}
+    const pos=g.attributes.position,idx=g.index,mw=bd.mesh.matrixWorld,tmp=new THREE.Vector3();
+    const nT=idx?idx.count/3:pos.count/3,out=new Float32Array(nT*9);
+    for(let t=0,o=0;t<nT;t++)for(let j=0;j<3;j++){
+      const i=idx?idx.getX(t*3+j):t*3+j;
+      tmp.set(pos.getX(i),pos.getY(i),pos.getZ(i));try{tmp.applyMatrix4(mw);}catch(e){}
+      out[o++]=tmp.x;out[o++]=tmp.y;out[o++]=tmp.z;
+    }
+    return out;
+  }
+  function mepDepthAutres(view,tris){
+    // tris[i] : triangles (monde) de l'occurrence i → test(p,i) : p caché par une AUTRE occurrence ?
+    const u=view.u,vv=view.v,dir=view.dir;
+    let minu=1e9,maxu=-1e9,minv=1e9,maxv=-1e9,mind=1e9,maxd=-1e9;
+    tris.forEach(T=>{if(!T)return;for(let i=0;i<T.length;i+=3){
+      const x=T[i],y=T[i+1],z=T[i+2];
+      const a=x*u[0]+y*u[1]+z*u[2],b=x*vv[0]+y*vv[1]+z*vv[2],d=x*dir[0]+y*dir[1]+z*dir[2];
+      if(a<minu)minu=a;if(a>maxu)maxu=a;if(b<minv)minv=b;if(b>maxv)maxv=b;if(d<mind)mind=d;if(d>maxd)maxd=d;}});
+    if(!(maxu>minu)||!(maxv>minv))return null;
+    const pad=(maxu-minu+maxv-minv)*0.01+1;minu-=pad;maxu+=pad;minv-=pad;maxv+=pad;
+    // 0,05 mm par pixel au mieux, 4096 pixels au plus de côté et 8 millions en tout (SIRAP-14-000 : 0,15 mm)
+    const ext=Math.max(maxu-minu,maxv-minv);
+    const px=Math.max(0.05,ext/4096,Math.sqrt((maxu-minu)*(maxv-minv)/8e6));
+    const W=Math.max(1,Math.ceil((maxu-minu)/px)),H=Math.max(1,Math.ceil((maxv-minv)/px));
+    const su=W/(maxu-minu),sv=H/(maxv-minv);
+    const d1=new Float32Array(W*H).fill(-1e30),d2=new Float32Array(W*H).fill(-1e30),id1=new Int32Array(W*H).fill(-1);
+    const put=(o,d,k)=>{
+      if(id1[o]===k){if(d>d1[o])d1[o]=d;}
+      else if(d>d1[o]){if(id1[o]>=0&&d1[o]>d2[o])d2[o]=d1[o];d1[o]=d;id1[o]=k;}
+      else if(d>d2[o])d2[o]=d;
+    };
+    tris.forEach((T,k)=>{
+      if(!T)return;
+      for(let i=0;i+8<T.length;i+=9){
+        const P=[0,3,6].map(j=>{const x=T[i+j],y=T[i+j+1],z=T[i+j+2];
+          return[(x*u[0]+y*u[1]+z*u[2]-minu)*su,(x*vv[0]+y*vv[1]+z*vv[2]-minv)*sv,x*dir[0]+y*dir[1]+z*dir[2]];});
+        const [A,B,Cc]=P;
+        const det=(B[0]-A[0])*(Cc[1]-A[1])-(B[1]-A[1])*(Cc[0]-A[0]);
+        if(Math.abs(det)<1e-12)continue;
+        const x0=Math.max(0,Math.floor(Math.min(A[0],B[0],Cc[0]))),x1=Math.min(W-1,Math.ceil(Math.max(A[0],B[0],Cc[0])));
+        const y0=Math.max(0,Math.floor(Math.min(A[1],B[1],Cc[1]))),y1=Math.min(H-1,Math.ceil(Math.max(A[1],B[1],Cc[1])));
+        const inv=1/det;
+        for(let py=y0;py<=y1;py++)for(let qx=x0;qx<=x1;qx++){
+          const lx=qx+0.5-A[0],ly=py+0.5-A[1];
+          const w1=(lx*(Cc[1]-A[1])-ly*(Cc[0]-A[0]))*inv,w2=((B[0]-A[0])*ly-(B[1]-A[1])*lx)*inv,w0=1-w1-w2;
+          if(w0<0||w1<0||w2<0)continue;
+          put(py*W+qx,w0*A[2]+w1*B[2]+w2*Cc[2],k);
+        }
+      }
+    });
+    // caché par une AUTRE pièce devant de plus de 1/50 mm, comme le HLR exact du composé. Plus de marge
+    // au pixel (elle servait contre l'erreur de corde de la pièce elle-même, que les numéros écartent) :
+    // SIRAP-14-000, douille Ensat Ø 18 à 0,2 mm sous la face de la plaque → cachée ; bouchon à fleur → le
+    // bord du trou reste vu
+    const tolC=0.02+(maxd-mind)*1e-6;
+    const test=(p,k)=>{
+      const iu=Math.floor((p[0]*u[0]+p[1]*u[1]+p[2]*u[2]-minu)*su),iv=Math.floor((p[0]*vv[0]+p[1]*vv[1]+p[2]*vv[2]-minv)*sv);
+      const d=p[0]*dir[0]+p[1]*dir[1]+p[2]*dir[2]+tolC;
+      if(iu<0||iv<0||iu>=W||iv>=H)return false;
+      const o=iv*W+iu,oc=id1[o]!==k?d1[o]:d2[o];
+      return oc>d;
+    };
+    test.px=px;
+    return test;
+  }
+  function mepHlrAsm(geo,view,shapes,added){
+    // → true si la vue est faite (ou relevée pour les workers) ; false : HLR du composé, comme avant
+    const n=shapes.filter(s=>s&&s._asmSrc&&s._asmSrc.shape&&s._asmSrc.F).length;
+    if(typeof window!=='undefined'&&window.__mepAsmOff)return false; // tests : HLR du composé, pour comparer
+    if(n<MEP_ASM_MIN||view.section||!mepHlrCorpsDe||!shapes.every(s=>!s||mepHlrCorpsDe.has(s)))return false;
+    const C=mepHlrCollecte;
+    const cats=mepHlrCats(view),dir=view.dir,u=view.u;
+    const srcId=new Map();let nid=0;
+    const groups=new Map();
+    shapes.forEach((sh,i)=>{
+      if(!sh)return;
+      const S=sh._asmSrc,F=S&&S.F;
+      const det=F?F.x[0]*(F.y[1]*F.z[2]-F.y[2]*F.z[1])-F.x[1]*(F.y[0]*F.z[2]-F.y[2]*F.z[0])+F.x[2]*(F.y[0]*F.z[1]-F.y[1]*F.z[0]):0;
+      let key,src,axes,FF=null;
+      if(S&&S.shape&&det>0){
+        // regard dans le repère de la pièce : R^T·dir, R^T·u (R = colonnes F.x, F.y, F.z)
+        const loc=w=>[w[0]*F.x[0]+w[1]*F.x[1]+w[2]*F.x[2],w[0]*F.y[0]+w[1]*F.y[1]+w[2]*F.y[2],w[0]*F.z[0]+w[1]*F.z[1]+w[2]*F.z[2]];
+        const ld=loc(dir),lu=loc(u);
+        axes=[ld[0],ld[1],ld[2],lu[0],lu[1],lu[2]].map(x=>Math.round(x*1e12)/1e12);
+        if(!srcId.has(S.shape))srcId.set(S.shape,nid++);
+        key=srcId.get(S.shape)+'|'+axes.join(',');src=S.shape;FF=F;
+      }else{ // corps du composant actif, occurrence en miroir : calcul à part, dans le monde
+        axes=[dir[0],dir[1],dir[2],u[0],u[1],u[2]];key='i'+i;src=sh;
+      }
+      let g=groups.get(key);if(!g){g={src,axes,occ:[]};groups.set(key,g);}
+      g.occ.push({i,F:FF});
+    });
+    const res=[];
+    for(const g of groups.values()){
+      const r=mepHlrLots(g.src,g.axes,cats);
+      if(!r)return false;
+      if(!r.releve)res.push({g,lots:r.lots});
+    }
+    if(C)return true; // relevé : les calculs par pièce partent sur les workers
+    const tris=shapes.map(sh=>mepTrisOf(mepHlrCorpsDe.get(sh)));
+    const hid=mepDepthAutres(view,tris);
+    const tanTest=mepHlrTanIdx(view,shapes);
+    const tanV=tanTest?{test:tanTest,kind:view.tangent?'tangent':null}:null;
+    const tanH=tanTest?{test:tanTest,kind:view.tangent?'hidden':null}:null;
+    const dash=(view.mode||'hide')==='dash';
+    const step=hid?hid.px*0.75:1;
+    let nEl=0;
+    res.forEach(({g,lots})=>g.occ.forEach(({i,F})=>{
+      const pl=F?p=>[F.o[0]+F.x[0]*p[0]+F.y[0]*p[1]+F.z[0]*p[2],F.o[1]+F.x[1]*p[0]+F.y[1]*p[1]+F.z[1]*p[2],F.o[2]+F.x[2]*p[0]+F.y[2]*p[1]+F.z[2]*p[2]]:p=>p;
+      cats.forEach((c,ci)=>{
+        const tan=c[3]==='v'?tanV:c[3]==='h'?tanH:null;
+        const vis=[],cach=[];
+        (lots[ci]||[]).forEach(P0=>{
+          const P=P0.map(pl);
+          if(!hid||!c[1]){vis.push(P);return;} // arête déjà cachée par sa pièce : rien à tester
+          // découpe aux changements de visibilité (points resserrés au pixel, bascule affinée)
+          let run=[P[0]],h0=hid(P[0],i);
+          const flush=(h)=>{if(run.length>1)(h?cach:vis).push(run);};
+          for(let s=0;s+1<P.length;s++){
+            const A=P[s],B=P[s+1],L=Math.hypot(B[0]-A[0],B[1]-A[1],B[2]-A[2]);
+            const m=Math.max(1,Math.ceil(L/step));
+            for(let t=1;t<=m;t++){
+              const f=t/m,Q=t===m?B:[A[0]+(B[0]-A[0])*f,A[1]+(B[1]-A[1])*f,A[2]+(B[2]-A[2])*f];
+              const h=hid(Q,i);
+              if(h!==h0){
+                let a=(t-1)/m,b=f;
+                for(let k=0;k<8;k++){const mf=(a+b)/2,M=[A[0]+(B[0]-A[0])*mf,A[1]+(B[1]-A[1])*mf,A[2]+(B[2]-A[2])*mf];if(hid(M,i)===h0)a=mf;else b=mf;}
+                const X=[A[0]+(B[0]-A[0])*a,A[1]+(B[1]-A[1])*a,A[2]+(B[2]-A[2])*a];
+                run.push(X);
+                flush(h0);run=[X];h0=h;
+              }
+              if(t===m)run.push(B);
+            }
+          }
+          flush(h0);
+        });
+        nEl+=mepHlrEmit(geo,added,view,vis,c[2],tan);
+        if(dash&&cach.length)nEl+=mepHlrEmit(geo,added,view,cach,c[2]==='tangent'?(view.tangent?'hidden':null):'hidden',c[3]==='v'?tanH:null);
+      });
+    }));
+    return nEl>0;
+  }
   function mepHlrExact(geo,view,shapes,added){
     if(typeof occt==='undefined'||!occt)return false;
     if(!occt.HLRAppli_ReflectLines||!occt.HLRBRep_TypeOfResultingEdge)return false;
+    try{if(view.asm&&mepHlrAsm(geo,view,shapes,added))return true;}catch(e){try{console.warn(e);}catch(_){}}
     let model=null,hlr=null,owned=false;
     const C=mepHlrCollecte;
     try{
       model=occCompoundOf(shapes);
       if(!model)return false;
       owned=shapes.length>1;
-      const mode=view.mode||'hide';
-      const kindV=view.section?'sect':'sharp';
-      // catégories d'arêtes, dans l'ordre d'émission : [type, visible, trait, classement des tangentes]
-      const cats=[['HLRBRep_Sharp',1,kindV,'v'],['HLRBRep_OutLine',1,kindV,null]];
-      if(view.tangent)cats.push(['HLRBRep_Rg1Line',1,'tangent',null]); // V0.86.0 : tangentes grises dans les coupes aussi
-      if(mode==='dash'){
-        cats.push(['HLRBRep_Sharp',0,'hidden','h'],['HLRBRep_OutLine',0,'hidden',null]);
-        if(view.tangent)cats.push(['HLRBRep_Rg1Line',0,'hidden',null]);
-      }
+      const cats=mepHlrCats(view);
       const axes=[view.dir[0],view.dir[1],view.dir[2],view.u[0],view.u[1],view.u[2]];
       let lots=null,O=null;
       // Le HLR part du solide RELU en BRep binaire, sur la page comme dans le worker : le même solide
@@ -109545,7 +109993,7 @@ function filmFrame(){
     // Calculs d'arêtes cachées que demanderaient ces vues (hors cache) → [{key,brep,axes,cats}]
     const jobs=[],ver=mepGeomKey();
     views.forEach(v=>{
-      const c=mepGeoCache.get(v.id);
+      const c=mepGeoCacheGet(v,ver);
       try{if(c&&c.ver===ver&&c.sig===mepViewSig(v))return;}catch(e){}
       mepHlrCollecte=jobs;
       if(ids)ids.add(v.id);
@@ -109555,6 +110003,7 @@ function filmFrame(){
     return jobs;
   }
   let mepHlrRun=null; // relevé confié aux workers, en attente de leurs réponses
+  let mepHlrDiffere=false; // V1.4.5 : 'attente' (sablier montré, relevé au prochain tour), 'go', false
   let mepHlrRetour=false; // rendu qui suit le retour des workers : jamais de nouveau départ (filet contre une boucle)
   function mepHlrPrecalcul(){
     // → true si les vues de la planche partent sur les workers (le rendu se refera à leur retour)
@@ -109568,12 +110017,27 @@ function filmFrame(){
     {
       const ver=mepGeomKey();let tot=0,inconnue=false,une=false;
       sh.views.forEach(v=>{
-        const c=mepGeoCache.get(v.id);
+        const c=mepGeoCacheGet(v,ver);
         try{if(c&&c.ver===ver&&c.sig===mepViewSig(v))return;}catch(e){}
         une=true;
         const d=mepVueDuree.get(v.id);if(d==null)inconnue=true;else tot+=d;
       });
       if(!une||(!inconnue&&tot<MEP_WK_PETIT)){mepHlrPourquoi='petit';return false;}
+    }
+    /* V1.4.5 : pièces d'assemblage à rejouer avant le relevé (formes exactes absentes) : l'écran restait
+       figé sans rien montrer (Fred : « long entre le moment où j'appuie sur Plan et que le sablier
+       apparaisse »). Le sablier est montré d'abord ; le relevé part juste après qu'il est affiché. */
+    if(mepHlrDiffere==='attente')return true;
+    if(mepHlrDiffere!=='go'&&sh.views.some(v=>v&&v.asm)&&typeof asmPlanExactManque==='function'&&asmPlanExactManque()){
+      mepHlrDiffere='attente';
+      try{mepBusyShow();}catch(e){}
+      try{mepStatus('Préparation des pièces de l’assemblage…');}catch(e){}
+      setTimeout(()=>{
+        mepHlrDiffere='go';
+        try{mepRender();}catch(e){try{console.warn(e);}catch(_){}}
+        finally{mepHlrDiffere=false;if(!mepHlrRun){try{mepBusyHide();}catch(e){}}}
+      },250);
+      return true;
     }
     const t0=performance.now();
     const ids=new Set();
@@ -109864,6 +110328,7 @@ function filmFrame(){
     // d'affichage et dessinait ses triangles (« la mise en plan est très
     // facétisée »). Le BRep importé est dans les coordonnées du maillage.
     list.forEach(bd=>{const sh=mepExactOf(bd);if(sh){shapes.push(sh);shapeBodies.push(bd);}});
+    mepHlrCorpsDe=new Map();shapes.forEach((sh,i)=>mepHlrCorpsDe.set(sh,shapeBodies[i])); // V1.4.4 : triangles de chaque forme (mepHlrAsm)
     const exact=shapes.length&&typeof occSharpEdges==='function';
     // V0.8.2 : pièce de chaque forme (hachures par pièce) — même ordre que cutShapes
     mepCutKeys=shapeBodies.map(bd=>bd&&bd.asmComp?'c:'+bd.asmComp:'b:'+((bd&&(bd.bodyId||bd.id))||''));
@@ -122395,7 +122860,7 @@ function filmFrame(){
   function mepSheetStale(){
     const sh=mepSheet(),ver=mepGeomKey();
     if(!sh.views.length)return (typeof asmPlanOn==='function'&&asmPlanOn())||(typeof bodies!=='undefined'&&bodies.some(b=>b&&!b.ghost&&b.kind!=='ghost'&&b.mesh&&b.mesh.visible!==false));
-    return sh.views.some(v=>{const c=mepGeoCache.get(v.id);try{return !c||c.ver!==ver||c.sig!==mepViewSig(v);}catch(e){return true;}});
+    return sh.views.some(v=>{const c=mepGeoCacheGet(v,ver);try{return !c||c.ver!==ver||c.sig!==mepViewSig(v);}catch(e){return true;}});
   }
   let mepBusyEl=null,mepBusyTok=0;
   function mepBusyShow(){
@@ -122507,6 +122972,7 @@ function filmFrame(){
   }catch(e){}
   // exports publics
   window.mepSetActive=mepSetActive;
+  window.mepGeoVersFichier=mepGeoVersFichier;window.mepGeoDuFichier=mepGeoDuFichier; // V1.4.4 : vues gardées dans le fichier (90-50)
   window.mepThemeApply=()=>{try{mepThemeApply();if(mepSt.open)mepRender();}catch(e){}};
   window.mepSetPaper=mepSetPaper;
   window.mepInit=mepInit;

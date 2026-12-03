@@ -41,6 +41,7 @@
     // d'affichage et dessinait ses triangles (« la mise en plan est très
     // facétisée »). Le BRep importé est dans les coordonnées du maillage.
     list.forEach(bd=>{const sh=mepExactOf(bd);if(sh){shapes.push(sh);shapeBodies.push(bd);}});
+    mepHlrCorpsDe=new Map();shapes.forEach((sh,i)=>mepHlrCorpsDe.set(sh,shapeBodies[i])); // V1.4.4 : triangles de chaque forme (mepHlrAsm)
     const exact=shapes.length&&typeof occSharpEdges==='function';
     // V0.8.2 : pièce de chaque forme (hachures par pièce) — même ordre que cutShapes
     mepCutKeys=shapeBodies.map(bd=>bd&&bd.asmComp?'c:'+bd.asmComp:'b:'+((bd&&(bd.bodyId||bd.id))||''));

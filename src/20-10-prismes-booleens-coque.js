@@ -662,7 +662,12 @@ function occPlaneSeams(s,box,withPts){
     const ex=occBinPush(bin,new occt.TopExp_Explorer_2(s,E.TopAbs_FACE,E.TopAbs_SHAPE));
     for(;ex.More();ex.Next(),fi++){
       const f=occBinPush(bin,occFaceCur(ex));
-      if(box){const b=occFaceBox(f);if(!b||!hit(b))continue;}
+      if(box){
+        // V1.4.3 : boîte rapide d'abord (contient l'exacte) : hors de `box` → écartée sans boîte exacte
+        const L=occFaceBoxLarge(f);
+        if(L&&!hit({pos:[0,1,2].map(i=>(L[0][i]+L[1][i])/2),dim:[0,1,2].map(i=>L[1][i]-L[0][i])}))continue;
+        const b=occFaceBox(f);if(!b||!hit(b))continue;
+      }
       const ad=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true));
       const ty=ad.GetType();
       let n=null,d=0,cy=null;

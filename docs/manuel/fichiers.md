@@ -41,3 +41,5 @@
 ---
 
 [← Fonctions 3D](fonctions-3d.md) · [Sommaire du manuel](README.md) · [Assemblage →](assemblage.md)
+
+- **Barre d'ouverture** : pendant l'ouverture d'un gros fichier, une barre fine défile de gauche à droite en haut de la fenêtre, jusqu'à ce que l'application soit de nouveau prête (V1.4.5).

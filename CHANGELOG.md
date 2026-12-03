@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**880 versions**, de `2026-09-28b` à `V1.4.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**886 versions**, de `2026-09-28b` à `V1.5.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10015,3 +10015,51 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 - `test_percage_3d` (2b) : pointe 140° attendue (défaut de V1.3.39, demandé par Fred) ; `test_fao_percage_tranche` (5) : trou à fond plat, pointe du foret sur le fond (règle de V1.3.36).
 
 **Test** : `test_conge_bout_libre`, `test_decoupe_cylindre`, `test_noms_jumelles`, `test_percage_3d`, `test_fao_percage_tranche` verts ; `ci:full` à la livraison.
+
+## V1.4.1 - Chanfrein contre une paroi : plus de trou dans la paroi voisine
+
+**Cause** : Fred, 04/12, MERLIN-45-001 : « CAO : Chanfreins -> toujours de petits problèmes, l'avant dernier chanfreins fait un trou ». « Chanfrein exact (2 arêtes) » : arête droite du dessus + arc du congé R1 qui bute sur le flanc d'un bloc plus haut. La sortie de fraise (V1.3.50) trouvait l'arrêt, mais la fusion « chanfrein du noyau + matière rendue » échouait (105 mm³ rendus au lieu de la pièce, la surface du noyau contre la paroi ne se laisse plus couper), en liste comme bout par bout : le chanfrein du noyau restait et creusait le bloc voisin jusqu'à 1,5 mm sous le dessus. Une fois ce cas réparé, la fraise arrêtée pile au contact de la paroi (jeu 0,000) coupait en deux l'arête du haut de la paroi, et le chanfrein suivant (« Jusqu'à la face ») était refusé (« arête de 0,09 mm »).
+
+**Correctif** : `20-60 occChanfreinSortie` : si les deux voies échouent, on recommence sans le bout bouché : pièce d'avant moins les zones à rendre, chanfrein du noyau sur ce qui reste des arêtes (bout libre, coupé net ; chaînes une à une au besoin), puis matière rendue et empreinte de la fraise en une fusion et une découpe en liste ; gardé seulement valide et entre le chanfrein du noyau et la pièce d'avant. Arrêt de la fraise à `JEU_MIN` = 0,05 mm de la paroi. FORMES_VER 2026-12-04-005. MERLIN-45-001 : 4 chanfreins faits sans erreur, aucune matière ôtée hors des chanfreins, pièce valide.
+
+**Test** : `test_chanfrein_trou_paroi` (14, pièce `tests/fixtures/merlin_chanfrein_paroi.conceptcad`, rouge sur V1.4.0) ; `test_chanfrein_sortie` (17) inchangé et vert.
+
+## V1.4.2 - Congé et chanfrein en édition : arêtes utilisées bien visibles
+
+**Cause** : Fred, 04/12 : « Quand on édite un congé ou un chanfrein, on ne sait pas reconnaître tout le temps les arêtes utilisées (juste un clic sur la fonction ou l'édition) ». Les arêtes retenues étaient toutes retrouvées (MERLIN-45-001 : 11 fonctions sur 11), mais tracées en orange, 1,6 px, sur un aperçu dont les faces du congé ou du chanfrein sont orange aussi ; et leur largeur était figée au moment du dessin : en dézoomant elles passaient sous le pixel, jusqu'au prochain survol d'une arête.
+
+**Correctif** : `80 paintExact` : arêtes retenues en magenta (`X_ARETE_RETENUE`), 3,2 px, plus un trait de 2 px vu à travers la matière ; `xRubansSuivre` (appelé par `10 animate`) les redessine quand la vue a bougé, 12 fois par seconde au plus ; `90-10 edgeHoverDraw` accepte largeur, transparence et opacité.
+
+**Test** : vérifié dans l'aperçu sur MERLIN-45-001 (Chanfrein exact 2 arêtes en édition, vue rapprochée puis éloignée : rubans redessinés) ; `npm run ci` vert.
+
+## V1.4.3 - Assemblage : images des pièces retrouvées à l'ouverture, faces mesurées moins souvent
+
+**Cause** : Fred, 03/12 : « l'ouverture du fichier est devenue très longue, pourtant on a les images par fichiers ! », et le passage au PLAN de SIRAP-14-000 « hyper long ». Mesuré sur une copie, cache du navigateur vidé : 49 s d'écran figé à l'ouverture, 82 s pour le PLAN (45 s figées avant le calcul de la vue, puis 36 s de calcul). Le composant lié SIRAP-14-002 (117 fonctions) était rejoué à chaque ouverture : la clé de son image (`asmCacheKey`, texte `JSON.stringify` du document) dépendait de l'ORDRE des propriétés. Le rejeu recrée les copies de répétition (perçages, Esquisse 103 « rép 1 ») avec les mêmes valeurs dans un autre ordre : autre clé, image rangée sous une clé que l'ouverture suivante ne cherchait pas. S'y ajoutait `_calc` (suppression de face en calcul au worker) enregistré dans le fichier. Dans ce rejeu, 37 s partaient dans `occFaceBox` (41 704 boîtes exactes `AddOptimal` sur des faces sans triangles, ~1 ms chacune) : `occPlaneSeams` 14,7 s, `occFindFaceAny0` / `occFindFace0` 18,8 s.
+
+**Correctif** : `47 asmCacheKey` : texte aux propriétés triées (`asmCacheCanon`), suffixe `|o` ; `90-50 docHashSrc` : `_calc` et `_rate` retirés comme dans la clé des points de contrôle. Les images déjà rangées ne correspondent plus : chaque assemblage est rejoué une fois, puis gardé au prochain enregistrement. `20-30 occFaceBoxLarge` : boîte rapide (`BRepBndLib.Add`, pôles des surfaces + marge) qui contient la boîte exacte, pour écarter d'avance : `occPlaneSeams` (faces hors de la zone découpée), `occFindFaceAny0` (face courbe : distance du centre à la boîte rapide, minorant de la note) ; `occFindFace0` et la recherche par ancre : normale et type de surface d'abord, boîte exacte ensuite. Mêmes faces retenues qu'avant (FORMES_VER inchangé). SIRAP-14-000 : rejeu de toutes les pièces 49 → 28 s (SIRAP-14-003 compris), réouverture du fichier réenregistré 49 → 1,3 s, PLAN : préparation figée 45 → 20 s (calcul de la vue inchangé, 36 s sur un cœur, écran libre).
+
+**Test** : `test_composants_cache` 9d (mêmes valeurs dans un autre ordre → même clé), 9e (`_calc` → même clé) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000 (D:\Copies-PLM\SIRAP-14-000-mesure) ; `npm run ci` vert.
+
+## V1.4.4 - PLAN d'assemblage : vue calculée pièce par pièce, vues gardées dans le fichier
+
+**Cause** : Fred, 03/12 : passage au PLAN de SIRAP-14-000 « hyper long ». Après V1.4.3 restaient 36 s de calcul de la vue d'assemblage sur un seul cœur (les 161 occurrences fondues en un seul solide de 23 Mo, impossible à partager) et 20 s figées à chaque ouverture du PLAN, le temps de rejouer les pièces pour retrouver leurs formes exactes.
+
+**Correctif** : `98-mep-10 mepHlrAsm` : vue « Assemblage » d'au moins 8 corps, sans coupe : chaque pièce est projetée seule (une fois par pièce et par orientation, sur les cœurs comme les autres vues), puis ses traits sont coupés là où une autre pièce passe devant (`mepDepthAutres` : profondeur de la plus proche et de la seconde plus proche d'une autre occurrence par pixel, trait caché seulement si une autre pièce est devant de plus de 0,02 mm, bord affiné par 8 dichotomies) ; `98-mep-20` : `mepHlrCorpsDe` relie chaque forme à ses triangles. `mepGeoVersFichier` / `mepGeoDuFichier` + `90-50 bundleSerialise/bundleRestore` (champ `mepg`) : les vues en traits à jour partent dans le fichier ; à l'ouverture, une vue est reprise telle quelle si l'empreinte de la géométrie (`mepGeomKey`) et celle de la vue (`mepViewSig`) n'ont pas changé, sinon recalculée (`mepGeoCacheGet` partout où le cache des vues est lu). Rendus, ombrages et perspectives ne sont pas gardés.
+
+**Test** : `test_composants_plan` 10b à 10e (vue mise dans le fichier, reprise sans changement, recalculée si la pièce ou un réglage de la vue change) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000 : calcul de la vue 36 s → environ 3 s, dessin identique à l'ancien (DXF comparé trait à trait) ; fichier réenregistré : ouverture 0,5 s, PLAN affiché sans calcul ni blocage, 277 traits identiques ; `npm run ci` vert.
+
+## V1.4.5 - PLAN d'assemblage sans attente avant le sablier, barre d'ouverture
+
+**Cause** : Fred, 03/12 : « une fois le sablier apparu, ce fût super rapide […] mais c'est resté long entre le moment où j'appuie sur Plan et que le sablier n'apparaisse » ; et « il faudrait un sablier à l'ouverture quand il y a beaucoup de modifs ou une barre qui défile […] de gauche à droite ». Mesuré sur SIRAP-14-000 : 20,5 s figées avant le sablier, à rejouer SIRAP-14-002 et SIRAP-14-003 (9,2 et 9,5 s) pour retrouver leurs formes exactes, que l'image du composant ne contenait pas.
+
+**Correctif** : `47 asmCacheExactSave` / `asmExactBOK` : les solides d'un composant rejoué pour le PLAN sont rangés en BRep binaire (BinTools, nombres exacts) dans l'entrée de son image (`exactB`, même clé), donc aussi dans le fichier ; `asmCacheFill` les reprend (`c._exactB`), `48 asmExactOfQuiet` les relit (`asmExactFromB`) au lieu de rejouer ; octets douteux → rejeu ordinaire. `98-mep-10 mepHlrPrecalcul` : vue « Assemblage » dont une pièce est encore à rejouer (`asmPlanExactManque`) → sablier affiché d'abord, relevé 250 ms après. `90-50 ouvBarreMontrer/ouvBarreFinir` autour de `bundleRestore` : bande fine en haut de la fenêtre, trait qui défile de gauche à droite (animation CSS sur transform : elle bouge même quand le calcul occupe la page), visible après 1 s, retirée quand la page est calme (3 × 200 ms sans retard).
+
+**Test** : `test_composants_plan` 10f à 10i (forme rangée, relue sans rejeu avec le même volume, rejeu si l'image change, contenu vérifié) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000, cache du navigateur vidé, fichier réenregistré : préparation avant le sablier 20,5 s → 0,9 s, PLAN complet 4,9 s, dessin identique (277 traits) ; fichier + 1,3 Mo ; sablier visible 0,2 s après le clic quand une pièce reste à rejouer ; barre présente pendant 30 s de rejeu à l'ouverture puis retirée ; `npm run ci` vert (233/233).
+
+## V1.5.0 - Livraison : grands assemblages rapides à ouvrir et à mettre en plan, README à jour
+
+**Cause** : Fred, 03/12 : « Livre V1.5.0 ». Regroupe V1.4.1 à V1.4.5 (chanfrein contre une paroi sans trou, arêtes utilisées bien visibles, images des pièces retrouvées à l'ouverture, vue d'assemblage pièce par pièce, vues gardées dans le fichier, formes exactes avec les images, barre d'ouverture).
+
+**Correctif** : README vitrine : encart V1.5.0 ; numéro de version.
+
+**Test** : `npm run ci:full` de la livraison.
