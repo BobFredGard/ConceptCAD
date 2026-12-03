@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**876 versions**, de `2026-09-28b` à `V1.3.48` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**877 versions**, de `2026-09-28b` à `V1.3.49` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9980,3 +9980,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `90-10 occFaceCanon` : plan / cylindre déclaré, sinon reconnu à 0,001 mm près (`ShapeAnalysis_CanonicalRecognition`, 8 ms pour les 105 faces) ; utilisé par `occFaceGeom` (pièce, STEP), `48 asmFaceTableCalc` (mesures entre pièces) et `51 parMesCalc` (bouton « ƒx Créer un paramètre », qui proposait 4,509 au lieu de 3,85). `ASM_CACHE_V` 5 : images d'assemblage gardées sur le poste refaites une fois avec la nouvelle table. `90-10 edgeGeomOf` : arête fermée → cercle. MERLIN-45-001 : faces parallèles 3,85 et 4,90 mm, axe d'un trou Ø4 ↔ face 7,90 mm, bord de trou CERCLE Ø3. Le chanfrein lui-même reste calculé en NURBS.
 
 **Test** : `test_mesure_nurbs` (12) : bloc percé converti en NURBS → 6 plans et 1 cylindre R4 reconnus, paramètre mesuré 10 mm entre plans et 20 mm axe ↔ côté, table d'assemblage complète, sphère NURBS ni plan ni cylindre, pièce exacte inchangée, arête fermée = cercle R1,5, droite inchangée. Vérifié dans l'aperçu sur une copie de MERLIN-45-001.
+
+## V1.3.49 - Chanfrein : chaînes l'une après l'autre sur les vraies surfaces ; arête projetée revenue de sa jumelle
+
+**Cause** : Fred, 04/12, MERLIN-45-001, suite de V1.3.48 (« Oui, cherche » : pourquoi le noyau refuse le chanfrein). Deux causes. 1) Le fichier enregistré avait l'arête projetée e3 de l'Esquisse 6 partie sur sa jumelle « haut#1 » (sauvegardes NumPLans : 16:23 juste, 18:09 faux) : la Découpe Esquisse 6 n'enlevait plus que 0,05 mm³ et le chanfrein D0,5 retrouvait une arête 272 décalée (+17 mm³). 2) Même avec les bonnes arêtes, `BRepFilletAPI_MakeChamfer` sur plusieurs chaînes dans le même calcul rendait des faces déchirées (−34,6 mm³ au lieu de −15,2), ou un solide valide mais faux pour deux chaînes qui se touchent (−4,0 mm³ au lieu de −1,72) → reprise NURBS du corps entier (104 faces sur 105 en B-spline). Enfin le recousage après congés (`occUnify`) rendait 3 faces invalides autour d'un cône de chanfrein.
+
+**Correctif** : `20-60 occFilletSeq` : une chaîne tangente à la fois sur la pièce à jour, arêtes retrouvées par leur milieu ou, raccourcies par la chaîne voisine, par leur position sur l'arête d'origine (`occDistPoly`) ; chaque pas doit rester valide et, pour un chanfrein, enlever au plus ~½·D1·D2·L (+30 %, + les bouts) ; chaîne refusée retentée une fois à la fin, sinon reprise NURBS comme avant ; branché dans `occApplyXFillets` et l'aperçu (80). `20-70` : recousage gardé seulement s'il reste valide (`occSolideValide`). `50-esquisse-1 projJumelleRepare` + `20-05 nomsJumellesDe` : une projetée dont aucun bout ne touche plus le contour revient sur la seule jumelle qui le referme, avec une note ⚠ « à vérifier ». FORMES_VER 2026-12-04-001 (pièce recalculée une fois à l'ouverture). MERLIN-45-001 : Découpe Esquisse 6 −25,78 mm³, chanfrein exact −15,19 mm³, 112 faces dont 66 plans, 32 cylindres, 11 cônes, 3 B-splines ; pièce valide.
+
+**Test** : `test_chanfrein_chaines` (8) : bloc 40 × 30 × 10, chanfrein D1 sur 3 arêtes (3 chaînes, dont une raccourcie par sa voisine) → volume exact au 1/3 mm³ du coin près, 9 faces toutes planes, pièce valide ; une seule arête non séquencée ; chanfrein impossible refusé ou valide.

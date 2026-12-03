@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.48';
+const APP_VER='V1.3.49';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -433,7 +433,7 @@ const CACHE_VER='2026-11-25-001';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-11-30-001'; // V1.3.9 : congé tangent à une face arrondie (occCongeSection)
+const FORMES_VER='2026-12-04-001'; // V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -4053,6 +4053,13 @@ function nomsJumelles(n1,n2,a){
   }
   return false;
 }
+function nomsJumellesDe(edges,nom){
+  // V1.3.49 : rangs des arêtes JUMELLES de nom (mêmes faces, numéros de morceaux contradictoires)
+  if(!nom||!edges||!edges.length)return [];
+  const a=edges.alias||{},cle=n=>nomsDecoupe(n).map(x=>nomsBase(x,a)).sort().join('|'),c=cle(nom),L=[];
+  edges.forEach((e,k)=>{if(e.nom&&e.nom!==nom&&cle(e.nom)===c&&nomsJumelles(nom,e.nom,a))L.push(k);});
+  return L;
+}
 function nomsTrouveArete(edges,nom,pos){
   // Rang dans la liste, ou -1. Nom exact ; sinon mêmes faces (morceaux, fusions), au plus près de pos.
   if(!nom||!edges||!edges.length)return -1;
@@ -4665,6 +4672,10 @@ function occUnify(s){
     try{if(u)u.delete();}catch(e){}
     occDispose(keep);
   }
+}
+function occSolideValide(s){
+  // BRepCheck complet : vrai si la forme est valide (faux aussi si l'analyse elle-même échoue)
+  let c=null;try{c=new occt.BRepCheck_Analyzer(s,true);return !!c.IsValid_2();}catch(e){return false;}finally{try{c&&c.delete();}catch(e){}}
 }
 function occUnifyKeepEdges(s){
   // GARDE-FOU (2026-10-27) : UnifySameDomain BOUCLE SANS FIN (wasm figé, > 60 s) quand il
@@ -9831,6 +9842,10 @@ function occApplyXFillets(base,xfils){
   const bilan={};
   let s=rN?null:occFilletRun(base,js,wA,chamfer,{single,cham,bilan});
   if(refuse(s))s=null;
+  if(!s&&!rN&&js.length>1){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
+    let q=null;try{q=occFilletSeq(base,js,chamfer,single,cham);}catch(e){q=null;}
+    if(q&&!refuse(q)){s=q;wA.length=0;}
+  }
   if(!s&&!rN)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);
   if(rN&&refuse(rN.shape))rN=null;
   if(rN){
@@ -10008,6 +10023,70 @@ function occFacesValides(sh,zone){
     }
     return true;
   }catch(e){return true;}finally{occDispose(bin);}
+}
+// V1.3.49 : CHAÎNES L'UNE APRÈS L'AUTRE (Fred, 04/12, MERLIN-45-001 : « Chanfrein exact (8 arêtes) » D0,5).
+// Chaque chaîne tangente passe seule sur les surfaces exactes ; toutes dans le MÊME MakeChamfer, le noyau rend
+// des faces déchirées (−34,6 mm³ au lieu de −15,2, faces invalides jusque loin des arêtes) → reprise NURBS du
+// corps entier : 104 faces sur 105 en B-spline, mesures, esquisses sur face et FAO aveugles en aval. Chaque
+// chaîne est faite sur la pièce à jour, ses arêtes retrouvées par leur milieu. Toute la pièce doit rester valide.
+// Même deux chaînes qui se touchent (coin de poche, MERLIN-45-001 au fond à z 7,25) sont faites séparément : ensemble,
+// le noyau rendait un solide VALIDE mais faux (−4,0 mm³ pour 14,4 mm d'arêtes à D0,5, au plus ~1,8 possible ;
+// séparées : −1,72). D'où aussi, pour un chanfrein, un contrôle de volume : un chanfrein D1 × D2 sur L mm d'arêtes
+// n'enlève ni n'ajoute plus de ~½·D1·D2·L (+ 30 %, + les bouts). Une chaîne refusée est retentée une fois à la fin
+// (l'ordre compte) ; encore refusée → null, reprise NURBS comme avant.
+function occDistPoly(q,P){
+  let m=Infinity;
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L2=u[0]*u[0]+u[1]*u[1]+u[2]*u[2];
+    let t=L2>0?((q[0]-a[0])*u[0]+(q[1]-a[1])*u[1]+(q[2]-a[2])*u[2])/L2:0;t=Math.max(0,Math.min(1,t));
+    m=Math.min(m,Math.hypot(q[0]-a[0]-t*u[0],q[1]-a[1]-t*u[1],q[2]-a[2]-t*u[2]));}
+  return m;
+}
+function occFilletSeq(base,js,chamfer,single,cham){
+  if(!js||js.length<2)return null;
+  const E0=occListEdges(base),idx=new Map(E0.map((e,i)=>[e.src,i]));
+  const pris=new Set(),C=[];
+  js.forEach(j=>{
+    if(pris.has(j))return;
+    let ch=null;try{ch=new Set(xTangentChainOf(E0,idx.get(j.src)).map(i=>E0[i].src));}catch(e){ch=null;}
+    const g=js.filter(x=>!pris.has(x)&&(x===j||(ch&&ch.has(x.src))));
+    g.forEach(x=>pris.add(x));C.push(g);
+  });
+  if(C.length<2)return null;
+  const longueur=j=>{const p=(j.pts&&j.pts.length>1)?j.pts:null;if(!p)return 0;let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1],p[i][2]-p[i-1][2]);return L;};
+  const controleVol=chamfer&&!(cham&&cham.mode==='da');
+  const vol=s=>{try{return occCoqueVolume(s);}catch(e){return null;}};
+  let cur=base,vCur=controleVol?vol(base):null;
+  const lache=s=>{if(s&&s!==base){try{s.delete();}catch(e){}}};
+  const fais=g=>{ // → true si la chaîne est faite (cur avancé)
+    const E=cur===base?null:occListEdges(cur),sub=[];
+    for(const j of g){
+      if(!E){sub.push(j);continue;}
+      let b=null,bd=0.3;
+      E.forEach(e=>{const d=Math.hypot(e.mid[0]-j.mid[0],e.mid[1]-j.mid[1],e.mid[2]-j.mid[2]);if(d<bd){bd=d;b=e;}});
+      // arête raccourcie par la chaîne voisine (son bout chanfreiné) : son milieu a bougé, mais elle reste
+      // SUR l'arête d'origine → la plus longue dont tous les points sont sur la polyligne d'origine
+      if(!b&&j.pts&&j.pts.length>1){let bl=0;
+        E.forEach(e=>{if(!e.pts||!e.pts.length||!e.pts.every(q=>occDistPoly(q,j.pts)<0.01))return;const l=+e.len||0;if(l>bl){bl=l;b=e;}});}
+      if(!b)return false;
+      sub.push(Object.assign({},j,{src:b.src,mid:b.mid.slice(),pts:b.pts}));
+    }
+    const w=[];
+    let s=null;try{s=occFilletRun(cur,sub,w,chamfer,{single,cham});}catch(e){s=null;}
+    if(!s||s===cur)return false;
+    if(w.some(m=>/partiel|impossible|introuvable/.test(m))||!occFacesValides(s,{lo:[-1e9,-1e9,-1e9],hi:[1e9,1e9,1e9]})){lache(s);return false;}
+    if(controleVol){
+      const v=vol(s),d1=Math.max.apply(null,sub.map(j=>+j.r||0)),d2=cham&&cham.d2>0?+cham.d2:d1;
+      const L=sub.reduce((a,j)=>a+longueur(j),0),max=0.5*d1*d2*L*1.3+d1*d2*Math.max(d1,d2);
+      if(v==null||vCur==null||!(L>0)||Math.abs(v-vCur)>max){lache(s);return false;}
+      vCur=v;
+    }
+    lache(cur);cur=s;return true;
+  };
+  try{
+    const reste=C.filter(g=>!fais(g));
+    if(reste.some(g=>!fais(g))){lache(cur);return null;}
+    return cur===base?null:cur;
+  }catch(e){lache(cur);return null;}
 }
 function occFilletNurbs(base,js,chamfer,single,edges,cham){
   // REPRISE DE DERNIER RECOURS (2026-10-26) : le même arrondi sur des surfaces converties en
@@ -11437,7 +11516,9 @@ function* occFinalShapeGen(upto,warm){
         const ckU=kU?occCkGet(kU):null,cpU=ckU?occShapeCopy(ckU):null;
         if(cpU){try{sh.delete();}catch(e){}sh=cpU;}
         else{
-          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){try{sh.delete();}catch(e){}sh=u;}}catch(e){}
+          // V1.3.49 : recousage gardé seulement s'il reste valide (MERLIN-45-001 : chanfrein exact sur
+          // plans et cylindres, le recousage rendait 3 faces invalides autour d'un cône de chanfrein)
+          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){if(occSolideValide(u)||!occSolideValide(sh)){try{sh.delete();}catch(e){}sh=u;}else{try{u.delete();}catch(e){}}}}catch(e){}
           if(kU)occCkPut(kU,()=>occShapeCopy(sh));
         }
       }
@@ -28952,6 +29033,36 @@ function projPreferMid(sk,e,EO){
   if(src)e.srcNom=src.nom;
   return M;
 }
+// V1.3.49 : PROJETÉE DÉJÀ PARTIE SUR SA JUMELLE (Fred, 04/12, MERLIN-45-001). Avant V1.3.46, « e7/flanc|haut#2 »
+// (bord droit du dessus) de l'Esquisse 6 avait sauté sur « …haut#1 », le bord gauche à 39 mm, et le fichier a été
+// ENREGISTRÉ ainsi (sauvegardes NumPLans : haut#2 à 16 h 23, haut#1 à 18 h 09). Nom désormais exact : V1.3.46 le
+// garde. Contour ouvert, découpe de 0,05 vide, le chanfrein posé au fond de cette découpe partait sur une autre
+// arête et passait la pièce entière en NURBS. Réparée seulement quand c'est sans ambiguïté : ses deux bouts ne
+// touchent AUCUN autre trait de l'esquisse, et UNE seule jumelle tombe pile (0,02 mm) sur deux bouts restés libres
+// d'autres traits — elle referme le contour. Signalée dans ⚠ Liens perdus.
+function projJumelleRepare(sk,e,pr,EO){
+  try{
+    const edges=EO!==undefined?EO:projEdgesFor(sk);if(!edges||!edges.length)return null;
+    const J=nomsJumellesDe(edges,e.srcNom);if(!J.length)return null;
+    const P=sk.points,bouts=o=>o.t==='line'?[o.p1,o.p2]:o.t==='arc'?[o.pa,o.pb]:[];
+    const autres=[];
+    (sk.entities||[]).forEach(o=>{if(o===e||o.construction)return;bouts(o).forEach(id=>{const q=P[id];if(q)autres.push({o,x:q.x,y:q.y});});});
+    const pres=(x,y)=>autres.filter(a=>Math.hypot(a.x-x,a.y-y)<=0.02);
+    if(pres(pr.x1,pr.y1).length||pres(pr.x2,pr.y2).length)return null; // la source actuelle touche le contour
+    const libre=(x,y)=>{const L=pres(x,y);return L.length===1;}; // bout d'UN seul trait : contour ouvert là
+    const ok=[];
+    J.forEach(k=>{
+      const s=edges[k];if(!s||!s.mid)return;
+      const q=findClosestProjectedEdge(sk,0,0,s.mid,'line',[s],true);
+      if(q&&q.type==='line'&&libre(q.x1,q.y1)&&libre(q.x2,q.y2))ok.push({k,q});
+    });
+    if(ok.length!==1)return null;
+    const s=edges[ok[0].k],avant=e.srcNom;
+    e.srcNom=s.nom;e.srcMid=s.mid.slice();ok[0].q.srcMid=s.mid.slice();
+    try{nomsPerteNote(sk.id+'/'+e.id+'/jumelle',(sk.name||'Esquisse')+' : arête projetée revenue sur '+nomsPos(s.mid)+' (elle était partie sur sa jumelle « '+avant+' ») — contour refermé, à vérifier');}catch(x){}
+    return ok[0].q;
+  }catch(x){return null;}
+}
 function updateAssociativeProjections(sk){
   if(!sk||!sk.entities) return false;
   if(projImportsEnAttente())return false; // géométrie d'un import pas encore rejouée (ci-dessous)
@@ -29034,8 +29145,9 @@ function updateAssociativeProjections1(sk){
       // Une arête retrouvée par son nom fait foi, même vue par la tranche (un point) : une projetée
       // allongée pendant un état raté retrouve ainsi sa vraie source (Support Pédale, Esquisse 8).
       const midP=projPreferMid(sk,e,EO),parNom=midP!==e.srcMid;
-      const pr=findClosestProjectedEdge(sk,mx,my,midP,'line',EO,!parNom&&Math.hypot(B.x-A.x,B.y-A.y)>=1e-4);
+      let pr=findClosestProjectedEdge(sk,mx,my,midP,'line',EO,!parNom&&Math.hypot(B.x-A.x,B.y-A.y)>=1e-4);
       if(!pr||pr.type!=='line') continue;
+      if(parNom&&e.srcNom){const rp=projJumelleRepare(sk,e,pr,EO);if(rp)pr=rp;}
       if(pr.srcMid)e.srcMid=pr.srcMid;
       const d1=Math.hypot(A.x-pr.x1,A.y-pr.y1)+Math.hypot(B.x-pr.x2,B.y-pr.y2);
       const d2=Math.hypot(A.x-pr.x2,A.y-pr.y2)+Math.hypot(B.x-pr.x1,B.y-pr.y1);
@@ -49633,9 +49745,14 @@ function xPreviewShape(base,jobs,cham,edges){
     if(!occFacesValides(sh,zone)&&occFacesValides(base,zone)){
       try{sh.delete();}catch(e){}
       sh=null;
-      let rN=null;try{rN=occFilletNurbs(base,jobs,cham,single,edges||occListEdges(base),co);}catch(e){rN=null;}
-      if(rN&&occFacesValides(rN.shape,zone))sh=rN.shape;
-      else{try{if(rN)rN.shape.delete();}catch(e){}warns.push('le noyau rend un solide déchiré (faces invalides)');}
+      // V1.3.49 : chaînes l'une après l'autre d'abord, comme « Appliquer » (20-60 occFilletSeq)
+      if(jobs.length>1){let q=null;try{q=occFilletSeq(base,jobs,cham,single,co);}catch(e){q=null;}
+        if(q&&occFacesValides(q,zone))sh=q;else{try{if(q)q.delete();}catch(e){}}}
+      if(!sh){
+        let rN=null;try{rN=occFilletNurbs(base,jobs,cham,single,edges||occListEdges(base),co);}catch(e){rN=null;}
+        if(rN&&occFacesValides(rN.shape,zone))sh=rN.shape;
+        else{try{if(rN)rN.shape.delete();}catch(e){}warns.push('le noyau rend un solide déchiré (faces invalides)');}
+      }
     }
   }
   return sh?{shape:sh}:{shape:null,warns};

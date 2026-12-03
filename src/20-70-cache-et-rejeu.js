@@ -864,7 +864,9 @@ function* occFinalShapeGen(upto,warm){
         const ckU=kU?occCkGet(kU):null,cpU=ckU?occShapeCopy(ckU):null;
         if(cpU){try{sh.delete();}catch(e){}sh=cpU;}
         else{
-          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){try{sh.delete();}catch(e){}sh=u;}}catch(e){}
+          // V1.3.49 : recousage gardé seulement s'il reste valide (MERLIN-45-001 : chanfrein exact sur
+          // plans et cylindres, le recousage rendait 3 faces invalides autour d'un cône de chanfrein)
+          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){if(occSolideValide(u)||!occSolideValide(sh)){try{sh.delete();}catch(e){}sh=u;}else{try{u.delete();}catch(e){}}}}catch(e){}
           if(kU)occCkPut(kU,()=>occShapeCopy(sh));
         }
       }

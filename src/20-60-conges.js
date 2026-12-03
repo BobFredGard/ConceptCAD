@@ -563,6 +563,10 @@ function occApplyXFillets(base,xfils){
   const bilan={};
   let s=rN?null:occFilletRun(base,js,wA,chamfer,{single,cham,bilan});
   if(refuse(s))s=null;
+  if(!s&&!rN&&js.length>1){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
+    let q=null;try{q=occFilletSeq(base,js,chamfer,single,cham);}catch(e){q=null;}
+    if(q&&!refuse(q)){s=q;wA.length=0;}
+  }
   if(!s&&!rN)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);
   if(rN&&refuse(rN.shape))rN=null;
   if(rN){
@@ -740,6 +744,70 @@ function occFacesValides(sh,zone){
     }
     return true;
   }catch(e){return true;}finally{occDispose(bin);}
+}
+// V1.3.49 : CHAÎNES L'UNE APRÈS L'AUTRE (Fred, 04/12, MERLIN-45-001 : « Chanfrein exact (8 arêtes) » D0,5).
+// Chaque chaîne tangente passe seule sur les surfaces exactes ; toutes dans le MÊME MakeChamfer, le noyau rend
+// des faces déchirées (−34,6 mm³ au lieu de −15,2, faces invalides jusque loin des arêtes) → reprise NURBS du
+// corps entier : 104 faces sur 105 en B-spline, mesures, esquisses sur face et FAO aveugles en aval. Chaque
+// chaîne est faite sur la pièce à jour, ses arêtes retrouvées par leur milieu. Toute la pièce doit rester valide.
+// Même deux chaînes qui se touchent (coin de poche, MERLIN-45-001 au fond à z 7,25) sont faites séparément : ensemble,
+// le noyau rendait un solide VALIDE mais faux (−4,0 mm³ pour 14,4 mm d'arêtes à D0,5, au plus ~1,8 possible ;
+// séparées : −1,72). D'où aussi, pour un chanfrein, un contrôle de volume : un chanfrein D1 × D2 sur L mm d'arêtes
+// n'enlève ni n'ajoute plus de ~½·D1·D2·L (+ 30 %, + les bouts). Une chaîne refusée est retentée une fois à la fin
+// (l'ordre compte) ; encore refusée → null, reprise NURBS comme avant.
+function occDistPoly(q,P){
+  let m=Infinity;
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],L2=u[0]*u[0]+u[1]*u[1]+u[2]*u[2];
+    let t=L2>0?((q[0]-a[0])*u[0]+(q[1]-a[1])*u[1]+(q[2]-a[2])*u[2])/L2:0;t=Math.max(0,Math.min(1,t));
+    m=Math.min(m,Math.hypot(q[0]-a[0]-t*u[0],q[1]-a[1]-t*u[1],q[2]-a[2]-t*u[2]));}
+  return m;
+}
+function occFilletSeq(base,js,chamfer,single,cham){
+  if(!js||js.length<2)return null;
+  const E0=occListEdges(base),idx=new Map(E0.map((e,i)=>[e.src,i]));
+  const pris=new Set(),C=[];
+  js.forEach(j=>{
+    if(pris.has(j))return;
+    let ch=null;try{ch=new Set(xTangentChainOf(E0,idx.get(j.src)).map(i=>E0[i].src));}catch(e){ch=null;}
+    const g=js.filter(x=>!pris.has(x)&&(x===j||(ch&&ch.has(x.src))));
+    g.forEach(x=>pris.add(x));C.push(g);
+  });
+  if(C.length<2)return null;
+  const longueur=j=>{const p=(j.pts&&j.pts.length>1)?j.pts:null;if(!p)return 0;let L=0;for(let i=1;i<p.length;i++)L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1],p[i][2]-p[i-1][2]);return L;};
+  const controleVol=chamfer&&!(cham&&cham.mode==='da');
+  const vol=s=>{try{return occCoqueVolume(s);}catch(e){return null;}};
+  let cur=base,vCur=controleVol?vol(base):null;
+  const lache=s=>{if(s&&s!==base){try{s.delete();}catch(e){}}};
+  const fais=g=>{ // → true si la chaîne est faite (cur avancé)
+    const E=cur===base?null:occListEdges(cur),sub=[];
+    for(const j of g){
+      if(!E){sub.push(j);continue;}
+      let b=null,bd=0.3;
+      E.forEach(e=>{const d=Math.hypot(e.mid[0]-j.mid[0],e.mid[1]-j.mid[1],e.mid[2]-j.mid[2]);if(d<bd){bd=d;b=e;}});
+      // arête raccourcie par la chaîne voisine (son bout chanfreiné) : son milieu a bougé, mais elle reste
+      // SUR l'arête d'origine → la plus longue dont tous les points sont sur la polyligne d'origine
+      if(!b&&j.pts&&j.pts.length>1){let bl=0;
+        E.forEach(e=>{if(!e.pts||!e.pts.length||!e.pts.every(q=>occDistPoly(q,j.pts)<0.01))return;const l=+e.len||0;if(l>bl){bl=l;b=e;}});}
+      if(!b)return false;
+      sub.push(Object.assign({},j,{src:b.src,mid:b.mid.slice(),pts:b.pts}));
+    }
+    const w=[];
+    let s=null;try{s=occFilletRun(cur,sub,w,chamfer,{single,cham});}catch(e){s=null;}
+    if(!s||s===cur)return false;
+    if(w.some(m=>/partiel|impossible|introuvable/.test(m))||!occFacesValides(s,{lo:[-1e9,-1e9,-1e9],hi:[1e9,1e9,1e9]})){lache(s);return false;}
+    if(controleVol){
+      const v=vol(s),d1=Math.max.apply(null,sub.map(j=>+j.r||0)),d2=cham&&cham.d2>0?+cham.d2:d1;
+      const L=sub.reduce((a,j)=>a+longueur(j),0),max=0.5*d1*d2*L*1.3+d1*d2*Math.max(d1,d2);
+      if(v==null||vCur==null||!(L>0)||Math.abs(v-vCur)>max){lache(s);return false;}
+      vCur=v;
+    }
+    lache(cur);cur=s;return true;
+  };
+  try{
+    const reste=C.filter(g=>!fais(g));
+    if(reste.some(g=>!fais(g))){lache(cur);return null;}
+    return cur===base?null:cur;
+  }catch(e){lache(cur);return null;}
 }
 function occFilletNurbs(base,js,chamfer,single,edges,cham){
   // REPRISE DE DERNIER RECOURS (2026-10-26) : le même arrondi sur des surfaces converties en

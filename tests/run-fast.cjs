@@ -7,6 +7,7 @@ const SUITES = [
   'test_noms_jumelles',
   'test_decoupe_cylindre',
   'test_mesure_nurbs',
+  'test_chanfrein_chaines',
   'test_highlight_order',
   'test_moteur_v3',
   'test_fresh_default',

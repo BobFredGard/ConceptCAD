@@ -456,6 +456,13 @@ function nomsJumelles(n1,n2,a){
   }
   return false;
 }
+function nomsJumellesDe(edges,nom){
+  // V1.3.49 : rangs des arêtes JUMELLES de nom (mêmes faces, numéros de morceaux contradictoires)
+  if(!nom||!edges||!edges.length)return [];
+  const a=edges.alias||{},cle=n=>nomsDecoupe(n).map(x=>nomsBase(x,a)).sort().join('|'),c=cle(nom),L=[];
+  edges.forEach((e,k)=>{if(e.nom&&e.nom!==nom&&cle(e.nom)===c&&nomsJumelles(nom,e.nom,a))L.push(k);});
+  return L;
+}
 function nomsTrouveArete(edges,nom,pos){
   // Rang dans la liste, ou -1. Nom exact ; sinon mêmes faces (morceaux, fusions), au plus près de pos.
   if(!nom||!edges||!edges.length)return -1;

@@ -490,6 +490,36 @@ function projPreferMid(sk,e,EO){
   if(src)e.srcNom=src.nom;
   return M;
 }
+// V1.3.49 : PROJETÉE DÉJÀ PARTIE SUR SA JUMELLE (Fred, 04/12, MERLIN-45-001). Avant V1.3.46, « e7/flanc|haut#2 »
+// (bord droit du dessus) de l'Esquisse 6 avait sauté sur « …haut#1 », le bord gauche à 39 mm, et le fichier a été
+// ENREGISTRÉ ainsi (sauvegardes NumPLans : haut#2 à 16 h 23, haut#1 à 18 h 09). Nom désormais exact : V1.3.46 le
+// garde. Contour ouvert, découpe de 0,05 vide, le chanfrein posé au fond de cette découpe partait sur une autre
+// arête et passait la pièce entière en NURBS. Réparée seulement quand c'est sans ambiguïté : ses deux bouts ne
+// touchent AUCUN autre trait de l'esquisse, et UNE seule jumelle tombe pile (0,02 mm) sur deux bouts restés libres
+// d'autres traits — elle referme le contour. Signalée dans ⚠ Liens perdus.
+function projJumelleRepare(sk,e,pr,EO){
+  try{
+    const edges=EO!==undefined?EO:projEdgesFor(sk);if(!edges||!edges.length)return null;
+    const J=nomsJumellesDe(edges,e.srcNom);if(!J.length)return null;
+    const P=sk.points,bouts=o=>o.t==='line'?[o.p1,o.p2]:o.t==='arc'?[o.pa,o.pb]:[];
+    const autres=[];
+    (sk.entities||[]).forEach(o=>{if(o===e||o.construction)return;bouts(o).forEach(id=>{const q=P[id];if(q)autres.push({o,x:q.x,y:q.y});});});
+    const pres=(x,y)=>autres.filter(a=>Math.hypot(a.x-x,a.y-y)<=0.02);
+    if(pres(pr.x1,pr.y1).length||pres(pr.x2,pr.y2).length)return null; // la source actuelle touche le contour
+    const libre=(x,y)=>{const L=pres(x,y);return L.length===1;}; // bout d'UN seul trait : contour ouvert là
+    const ok=[];
+    J.forEach(k=>{
+      const s=edges[k];if(!s||!s.mid)return;
+      const q=findClosestProjectedEdge(sk,0,0,s.mid,'line',[s],true);
+      if(q&&q.type==='line'&&libre(q.x1,q.y1)&&libre(q.x2,q.y2))ok.push({k,q});
+    });
+    if(ok.length!==1)return null;
+    const s=edges[ok[0].k],avant=e.srcNom;
+    e.srcNom=s.nom;e.srcMid=s.mid.slice();ok[0].q.srcMid=s.mid.slice();
+    try{nomsPerteNote(sk.id+'/'+e.id+'/jumelle',(sk.name||'Esquisse')+' : arête projetée revenue sur '+nomsPos(s.mid)+' (elle était partie sur sa jumelle « '+avant+' ») — contour refermé, à vérifier');}catch(x){}
+    return ok[0].q;
+  }catch(x){return null;}
+}
 function updateAssociativeProjections(sk){
   if(!sk||!sk.entities) return false;
   if(projImportsEnAttente())return false; // géométrie d'un import pas encore rejouée (ci-dessous)
@@ -572,8 +602,9 @@ function updateAssociativeProjections1(sk){
       // Une arête retrouvée par son nom fait foi, même vue par la tranche (un point) : une projetée
       // allongée pendant un état raté retrouve ainsi sa vraie source (Support Pédale, Esquisse 8).
       const midP=projPreferMid(sk,e,EO),parNom=midP!==e.srcMid;
-      const pr=findClosestProjectedEdge(sk,mx,my,midP,'line',EO,!parNom&&Math.hypot(B.x-A.x,B.y-A.y)>=1e-4);
+      let pr=findClosestProjectedEdge(sk,mx,my,midP,'line',EO,!parNom&&Math.hypot(B.x-A.x,B.y-A.y)>=1e-4);
       if(!pr||pr.type!=='line') continue;
+      if(parNom&&e.srcNom){const rp=projJumelleRepare(sk,e,pr,EO);if(rp)pr=rp;}
       if(pr.srcMid)e.srcMid=pr.srcMid;
       const d1=Math.hypot(A.x-pr.x1,A.y-pr.y1)+Math.hypot(B.x-pr.x2,B.y-pr.y2);
       const d2=Math.hypot(A.x-pr.x2,A.y-pr.y2)+Math.hypot(B.x-pr.x1,B.y-pr.y1);

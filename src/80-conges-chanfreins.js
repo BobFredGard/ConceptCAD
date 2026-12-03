@@ -291,9 +291,14 @@ function xPreviewShape(base,jobs,cham,edges){
     if(!occFacesValides(sh,zone)&&occFacesValides(base,zone)){
       try{sh.delete();}catch(e){}
       sh=null;
-      let rN=null;try{rN=occFilletNurbs(base,jobs,cham,single,edges||occListEdges(base),co);}catch(e){rN=null;}
-      if(rN&&occFacesValides(rN.shape,zone))sh=rN.shape;
-      else{try{if(rN)rN.shape.delete();}catch(e){}warns.push('le noyau rend un solide déchiré (faces invalides)');}
+      // V1.3.49 : chaînes l'une après l'autre d'abord, comme « Appliquer » (20-60 occFilletSeq)
+      if(jobs.length>1){let q=null;try{q=occFilletSeq(base,jobs,cham,single,co);}catch(e){q=null;}
+        if(q&&occFacesValides(q,zone))sh=q;else{try{if(q)q.delete();}catch(e){}}}
+      if(!sh){
+        let rN=null;try{rN=occFilletNurbs(base,jobs,cham,single,edges||occListEdges(base),co);}catch(e){rN=null;}
+        if(rN&&occFacesValides(rN.shape,zone))sh=rN.shape;
+        else{try{if(rN)rN.shape.delete();}catch(e){}warns.push('le noyau rend un solide déchiré (faces invalides)');}
+      }
     }
   }
   return sh?{shape:sh}:{shape:null,warns};

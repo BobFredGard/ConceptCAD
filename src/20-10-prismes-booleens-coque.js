@@ -583,6 +583,10 @@ function occUnify(s){
     occDispose(keep);
   }
 }
+function occSolideValide(s){
+  // BRepCheck complet : vrai si la forme est valide (faux aussi si l'analyse elle-même échoue)
+  let c=null;try{c=new occt.BRepCheck_Analyzer(s,true);return !!c.IsValid_2();}catch(e){return false;}finally{try{c&&c.delete();}catch(e){}}
+}
 function occUnifyKeepEdges(s){
   // GARDE-FOU (2026-10-27) : UnifySameDomain BOUCLE SANS FIN (wasm figé, > 60 s) quand il
   // recolle deux faces de révolution du même domaine mais de paramétrage incompatible : axe
