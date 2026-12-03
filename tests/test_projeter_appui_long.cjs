@@ -57,6 +57,21 @@ const vm=require('vm');
       n=0;occRefShape=()=>{n++;return f();};occLive={shape:{edges:[]}}; // rejeu : nouveau solide affiché
       projectEdgeAt(sk2,10,0.05);occRefShape=f;occLive={shape:piece};
       att(n>0,'7d : solide affiché changé : la pièce est relue');}
+    // ── 7e. V1.3.29 : esquisse vue en 3D de biais — l'arête est prise là où on la VOIT ──
+    {const cam0=camera,orb0=skOrb,h0=_skH;
+      // arête du socle 20 mm SOUS le plan, à y=30 ; caméra de biais au-dessus
+      A._snap.pedges=[ligne(30,-20)];
+      const P={isPerspectiveCamera:true,position:{x:10,y:-30,z:60}}; // caméra réduite à ce que lit projVisMap
+      camera=P;skOrb={R:[1,0,0],U:[0,0.8,0.6],D:[0,-0.6,0.8]};_skH=[1,0,0,0,1,0,0,0,1];
+      // le curseur sur le plan, là où l'arête apparaît : rayon caméra → (10,30,-20) coupé par z=0
+      const t=60/80,vx=10,vy=-30+60*t;
+      const L1=projectEdgesAt(sk2,vx,vy);
+      att(L1.some(c=>c.src==='ext'&&near(c.pr.y1,30)),'7e : vue de biais : l’arête du socle est sous le curseur, là où on la voit ('+L1.length+')');
+      const p1=projectEdgeAt(sk2,vx,vy);
+      att(p1&&p1.ext&&near(p1.y1,30)&&near(p1.y2,30),'7f : …et la projetée reste perpendiculaire au plan (y=30)');
+      skOrb={R:[1,0,0],U:[0,1,0],D:[0,0,1]};_skH=null; // de face : comme avant
+      att(!projectEdgesAt(sk2,vx,vy).some(c=>c.src==='ext'),'7g : de face : rien à cet endroit (arête à sa projection, y=30)');
+      camera=cam0;skOrb=orb0;_skH=h0;inject(0,'h1');}
     // ── souris ──
     skTool='project';
     const C=(wx,wy)=>{const r=svg.getBoundingClientRect();const p=w2s(wx,wy);return [r.left+p[0],r.top+p[1]];};

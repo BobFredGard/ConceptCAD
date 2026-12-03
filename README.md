@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.3.28** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.3.29** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.3.0 : le tournage.** Posage Tour dans la FAO : dressage, chariotage, finition, perçage, intérieur, gorges, filetage, tronçonnage, reprise de la 2e face et perçages hors axe à l’axe C, avec les programmes Fagor 8065 et Siemens 840D ; onglets Fraisage / Tournage dans le ruban FAO ([FAO](docs/manuel/fao.md)).
 >

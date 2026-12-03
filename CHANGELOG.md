@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**856 versions**, de `2026-09-28b` à `V1.3.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**857 versions**, de `2026-09-28b` à `V1.3.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9785,3 +9785,10 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`50-esquisse-1`, `projPieceEdges`) : seules les arêtes trouvées sont gardées ; sinon le mouvement suivant réessaie, comme avant V1.3.27.
 
 **Test** : `test_projeter_appui_long` inchangé (26) ; MERLIN-39-000 (copie) : pièce 001 éditée, esquisse neuve, appui long sur 60 trous des autres pièces : 60 listes avec l'arête de l'autre pièce.
+## V1.3.29 - Esquisse vue en 3D : Projeter prend l'arête là où on la voit, fenêtre de l'appui long rétablie
+
+**Cause** (Fred, 03/12, MERLIN-39-000, pièce MERLIN-39-007 en cours : « impossible de projeter l'arête des trous de la pièce jaune » ; « normalement, une fenêtre me permet de choisir parmi plusieurs arêtes, et pas là ») : esquisse vue de biais (perspective). La souris donne le point du plan sous le curseur, mais l'arête était cherchée à sa projection perpendiculaire sur le plan. Une arête hors du plan (trou d'une autre pièce, plus bas) se voit ailleurs : le clic et l'appui long ne trouvaient rien, donc pas de fenêtre.
+
+**Correctif** (`50-esquisse-1`, `projVisMap`, `projEdgeVue`) : en vue de biais, la distance au curseur se mesure là où l'arête se voit (chaque point ramené sur le plan le long du rayon de la caméra) ; survol, clic et appui long. L'entité créée reste la projection perpendiculaire. De face, rien ne change.
+
+**Test** : `test_projeter_appui_long` (+3, 29) : vue de biais, arête 20 mm sous le plan trouvée sous le curseur, projetée perpendiculaire, rien au même endroit de face. MERLIN-39-000 (copie), esquisse sur MERLIN-39-007 vue de biais : 27 trous visibles d'autres pièces sur 27 trouvés sous le curseur (6 avant) ; appui long : fenêtre ouverte, cercle Ø2,5 de MERLIN-39-002 projeté.
