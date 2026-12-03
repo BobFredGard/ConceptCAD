@@ -238,7 +238,7 @@ function pcFR(){
     // états de calcul des fonctions et des esquisses, pertes de noms des projections
     (doc.features||[]).forEach(f=>{if(f.id)pcChampsPose(f,e.champs&&e.champs.f[f.id]);});
     (doc.sketches||[]).forEach(s=>{if(s.id)pcChampsPose(s,e.champs&&e.champs.s[s.id]);});
-    try{NOMS_PERTES_ESQ.clear();(e.pertes||[]).forEach(([k,v])=>NOMS_PERTES_ESQ.set(k,v));}catch(x){}
+    try{NOMS_PERTES_ESQ.clear();(e.pertes||[]).forEach(([k,v])=>{if(!/\/jumelle$/.test(k))NOMS_PERTES_ESQ.set(k,v);});}catch(x){} // V1.3.50 : projetée revenue de sa jumelle = réparation déjà enregistrée, signalée une seule fois
     // calculs de fond : la préchauffe (et le prochain rejeu) les relisent sans relancer le worker
     try{const memes=new Map();(e.delwk||[]).forEach(([k,v])=>{if(delWkRes.has(k))return;
       let o=memes.get(v.brep);if(!o){o=Object.assign({},v,{st:'fin',warnings:(v.warnings||[]).slice()});memes.set(v.brep,o);}

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**877 versions**, de `2026-09-28b` à `V1.3.49` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**878 versions**, de `2026-09-28b` à `V1.3.50` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9988,3 +9988,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `20-60 occFilletSeq` : une chaîne tangente à la fois sur la pièce à jour, arêtes retrouvées par leur milieu ou, raccourcies par la chaîne voisine, par leur position sur l'arête d'origine (`occDistPoly`) ; chaque pas doit rester valide et, pour un chanfrein, enlever au plus ~½·D1·D2·L (+30 %, + les bouts) ; chaîne refusée retentée une fois à la fin, sinon reprise NURBS comme avant ; branché dans `occApplyXFillets` et l'aperçu (80). `20-70` : recousage gardé seulement s'il reste valide (`occSolideValide`). `50-esquisse-1 projJumelleRepare` + `20-05 nomsJumellesDe` : une projetée dont aucun bout ne touche plus le contour revient sur la seule jumelle qui le referme, avec une note ⚠ « à vérifier ». FORMES_VER 2026-12-04-001 (pièce recalculée une fois à l'ouverture). MERLIN-45-001 : Découpe Esquisse 6 −25,78 mm³, chanfrein exact −15,19 mm³, 112 faces dont 66 plans, 32 cylindres, 11 cônes, 3 B-splines ; pièce valide.
 
 **Test** : `test_chanfrein_chaines` (8) : bloc 40 × 30 × 10, chanfrein D1 sur 3 arêtes (3 chaînes, dont une raccourcie par sa voisine) → volume exact au 1/3 mm³ du coin près, 9 faces toutes planes, pièce valide ; une seule arête non séquencée ; chanfrein impossible refusé ou valide.
+
+## V1.3.50 - Chanfrein contre une paroi : arrêté où la fraise à chanfreiner se dégage
+
+**Cause** : Fred, 04/12, MERLIN-45-001 : « par contre on a un trou ici » (bout du « Chanfrein exact (1 arête) » D0,5 contre la paroi du bossage), puis « ces chanfreins qui viennent mourir sur une face verticale. C'est in-usinable avec une fraise à chanfreiner. Du coup, et si on sortait la fraise juste avant d'aller toucher la face ? », « Il faut aussi que le chanfrein soit comme usiné ». Le noyau raccordait le bout du chanfrein à la paroi par une petite B-spline vrillée (zone noire à l'écran). Aussi : la note « arête projetée revenue de sa jumelle » (V1.3.49) était rangée avec l'image de la pièce et revenait à chaque ouverture.
+
+**Correctif** : `20-60 occChanfreinSortie` (appelé en fin d'`occApplyXFillets` et dans l'aperçu `80 xPreviewShape`) : chanfrein à distances égales, dessus plan, autre face parallèle à l'axe de la fraise ; quand de la matière AU-DESSUS du dessus bouche le bout d'une chaîne, la fraise (cône 90°, Ø de la plus petite fraise à chanfreiner de la FAO, sinon Ø6 pointe Ø0,5, retenue dans `f.outilSortie`) recule jusqu'à ne plus toucher ; au-delà, la matière d'avant le chanfrein est rendue et l'empreinte de la fraise arrêtée y est creusée. Résultat invalide, fraise trop petite pour D, deux distances : chanfrein du noyau inchangé. Fenêtre Chanfrein : « Contre une paroi : Sortie de fraise / Jusqu'à la face » (`f.fin='face'`). `20-75` : notes « /jumelle » non reprises de l'image. FORMES_VER 2026-12-04-002. MERLIN-45-001 : 6 bouts arrêtés (5 du chanfrein à 8 arêtes, 1 du chanfrein à 1 arête), plus de zone noire, pièce valide.
+
+**Test** : `test_chanfrein_sortie` (17) : bloc + bossage, chanfrein D1 qui bute sur le flanc → arrêté à x 17 avec la Ø6 (x 18 avec une Ø4), arête vive contre la paroi, bout libre jusqu'au bout, paroi intacte, matière rendue +1,12 mm³, fraise retenue ; « Jusqu'à la face », deux distances, fraise trop petite et arête sans paroi : chanfrein du noyau gardé.

@@ -33,6 +33,7 @@ const SUITES = [
   "test_decoupe_cylindre",
   "test_mesure_nurbs",
   "test_chanfrein_chaines",
+  "test_chanfrein_sortie",
   "test_coque_depouille",
   "test_coque_souffle",
   "test_repeat_mir2",

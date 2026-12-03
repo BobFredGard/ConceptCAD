@@ -669,8 +669,158 @@ function occApplyXFillets(base,xfils){
     }catch(e){pourquoi='';}
   }
   if(manque.length)warns.push(`${lab} NON FAIT sur ${manque.length}/${js.length} arête(s), près de `+manque.slice(0,4).map(nomsPos).join(' ; ')+pourquoi);
+  if(chamfer){let q=null;try{q=occChanfreinSortie(base,s,js,xfils,warns);}catch(e){q=null;}if(q&&q!==s){try{s.delete();}catch(e){}s=q;}}
   try{base.delete();}catch(e){}
   return{shape:s,warnings:warns};
+}
+// V1.3.50 : CHANFREIN QUI BUTE SUR UNE PAROI → SORTIE DE FRAISE (Fred, 04/12, MERLIN-45-001 : « ces chanfreins qui
+// viennent mourir sur une face verticale. C'est in-usinable avec une fraise à chanfreiner. Du coup, et si on sortait
+// la fraise juste avant d'aller toucher la face ? »). Le noyau raccordait le bout du chanfrein à la paroi par une petite
+// B-spline vrillée (trou noir à l'écran). Ici, chaîne par chaîne, quand le bout d'une chaîne est bouché par de la
+// matière AU-DESSUS du dessus (une paroi) : la fraise (axe = normale du dessus, cône 90°, Ø de la plus petite fraise
+// à chanfreiner de la FAO, sinon Ø6 pointe Ø0,5) recule le long de l'arête jusqu'à ne plus toucher la paroi ; au-delà
+// de ce point, la matière d'avant le chanfrein est rendue et l'empreinte de la fraise arrêtée y est creusée.
+// Seulement : chanfrein à distances égales, dessus plan, autre face parallèle à l'axe (paroi droite, plane ou
+// cylindrique), arête vive convexe. Sinon, ou si le résultat n'est pas valide : chanfrein du noyau inchangé.
+// f.fin === 'face' : « Jusqu'à la face », comme avant.
+function occChanfreinOutilDoc(){
+  // plus petite fraise à chanfreiner des posages FAO → {d, dt} ; sinon Ø6 pointe Ø0,5 (celle que la FAO crée)
+  let best=null;
+  try{(((typeof doc!=='undefined'&&doc&&doc.fao&&doc.fao.setups)||[])).forEach(s=>(s&&s.tools||[]).forEach(t=>{
+    if(t&&t.kind==='chamfer'&&+t.d>0&&(!best||+t.d<best.d))best={d:+t.d,dt:+t.dt>=0?+t.dt:0.5};}));}catch(e){}
+  return best||{d:6,dt:0.5};
+}
+function occChanfreinSortie(base,s,js,xfils,warns){
+  const xf=(xfils||[]).find(x=>x&&x.chamfer);
+  if(!xf||xf.fin==='face'||xChamOpts(xf)||!s||!js||!js.length)return null;
+  if(!xf.outilSortie){const o=occChanfreinOutilDoc();xf.outilSortie={d:o.d,dt:o.dt};} // retenue avec la fonction
+  const R=Math.max(0.5,+xf.outilSortie.d/2),rt=Math.max(0,Math.min(R-0.1,+xf.outilSortie.dt/2||0));
+  const V=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],A=(a,b,k)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const nz=a=>{const l=Math.hypot(a[0],a[1],a[2]);return l>1e-12?[a[0]/l,a[1]/l,a[2]/l]:null;};
+  const P=p=>new occt.gp_Pnt_3(p[0],p[1],p[2]),Dr=d=>new occt.gp_Dir_4(d[0],d[1],d[2]);
+  const del=(...l)=>l.forEach(h=>{try{if(h)h.delete();}catch(e){}});
+  const S=occt.TopAbs_State;
+  const etat=(sh,p)=>{const q=P(p),c=new occt.BRepClass3d_SolidClassifier_1();try{c.Load(sh);c.Perform(q,1e-6);return c.State();}finally{del(c,q);}};
+  const vol=sh=>{try{return occCoqueVolume(sh);}catch(e){return 0;}};
+  // chaînes tangentes (comme occFilletSeq)
+  const E0=occListEdges(base),idx=new Map(E0.map((e,i)=>[e.src,i]));
+  const pris=new Set(),C=[];
+  js.forEach(j=>{
+    if(pris.has(j))return;
+    let ch=null;try{ch=new Set(xTangentChainOf(E0,idx.get(j.src)).map(i=>E0[i].src));}catch(e){ch=null;}
+    const g=js.filter(x=>!pris.has(x)&&(x===j||(ch&&ch.has(x.src))));g.forEach(x=>pris.add(x));C.push(g);
+  });
+  // hauteur de la pièce le long d'un axe : pour le fût de la fraise
+  const bb=new occt.Bnd_Box_1();occt.BRepBndLib.Add(base,bb,false);
+  const lo=bb.CornerMin(),hi=bb.CornerMax(),diag=Math.hypot(hi.X()-lo.X(),hi.Y()-lo.Y(),hi.Z()-lo.Z());del(lo,hi,bb);
+  let cur=s,n=0;
+  const bouts=[],ou=[];
+  for(const g of C){
+    const D=Math.max.apply(null,g.map(j=>+j.r||0));if(!(D>0))continue;
+    // polyligne ordonnée de la chaîne
+    const segs=g.map(j=>(j.pts||[]).map(p=>p.slice())).filter(p=>p.length>1);if(!segs.length)continue;
+    let L=segs.shift();
+    for(let k=0;k<200&&segs.length;k++){
+      const t=L[L.length-1],h=L[0],near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<1e-3;
+      const i=segs.findIndex(q=>near(q[0],t)||near(q[q.length-1],t)||near(q[0],h)||near(q[q.length-1],h));
+      if(i<0)break;const q=segs.splice(i,1)[0];
+      if(near(q[0],t))L=L.concat(q.slice(1));else if(near(q[q.length-1],t))L=L.concat(q.slice(0,-1).reverse());
+      else if(near(q[q.length-1],h))L=q.slice(0,-1).concat(L);else L=q.slice(1).reverse().concat(L);
+    }
+    if(segs.length||L.length<2)continue;
+    // axe de la fraise : normale du plan qui contient la chaîne (ou, pour une droite, celle qu'on trouve ci-dessous)
+    const t0=nz(V(L[L.length-1],L[0]))||nz(V(L[1],L[0]));if(!t0)continue;
+    let nrm=null;
+    for(let i=1;i<L.length-1&&!nrm;i++){const c=nz(cr(V(L[i],L[0]),V(L[L.length-1],L[0])));if(c&&Math.hypot(...cr(V(L[i],L[0]),V(L[L.length-1],L[0])))>1e-4)nrm=c;}
+    const cands=nrm?[nrm]:[[1,0,0],[0,1,0],[0,0,1]].map(a=>nz(V(a,A([0,0,0],t0,dot(a,t0))))).filter(Boolean);
+    // quadrant matière à mi-chaîne : un seul des 4 (arête vive convexe) ; il donne le haut (n) et le côté air (m)
+    const im=Math.floor(L.length/2),Pm=L[im],tm=nz(V(L[Math.min(im+1,L.length-1)],L[Math.max(im-1,0)]));if(!tm)continue;
+    // orientations possibles (dessus n0, côté air) : pour une arête droite, deux lectures (laquelle des deux faces est le
+    // dessus) ; on garde la première dont un bout est bouché par une paroi
+    const ori=[];
+    for(const c of cands){
+      if(Math.abs(dot(c,tm))>1e-3)continue;
+      const m=nz(cr(tm,c));if(!m)continue;
+      const IN=[];for(const a of [1,-1])for(const b of [1,-1])if(etat(base,A(A(Pm,c,0.05*a),m,0.05*b))===S.TopAbs_IN)IN.push([a,b]);
+      if(IN.length!==1)continue;
+      for(const sw of [false,true]){ // sw : les rôles des deux faces échangés
+        const up=sw?m:c,si=sw?IN[0][1]:IN[0][0],lat=sw?c:m,sl=sw?IN[0][0]:IN[0][1];
+        const n0=[-si*up[0],-si*up[1],-si*up[2]],air=[-sl*lat[0],-sl*lat[1],-sl*lat[2]];
+        // le dessus doit être plan perpendiculaire à n et la paroi parallèle à n : contrôle à mi-chaîne
+        const ok1=etat(base,A(A(Pm,n0,-0.02),air,-0.3))!==S.TopAbs_OUT&&etat(base,A(A(Pm,n0,0.02),air,-0.3))===S.TopAbs_OUT;
+        const ok2=etat(base,A(A(Pm,air,-0.02),n0,-0.3))!==S.TopAbs_OUT&&etat(base,A(A(Pm,air,0.02),n0,-0.3))===S.TopAbs_OUT;
+        if(ok1&&ok2)ori.push({n0,sm:air});
+      }
+    }
+    for(const {n0,sm} of ori){
+    const nb0=bouts.length;
+    const h0=dot(Pm,n0);
+    if(L.some(p=>Math.abs(dot(p,n0)-h0)>1e-3))continue; // chaîne pas à plat sous la fraise
+    // côté air en chaque point de la polyligne (continu)
+    const T=L.map((p,i)=>nz(V(L[Math.min(i+1,L.length-1)],L[Math.max(i-1,0)])));if(T.some(x=>!x))continue;
+    const M=T.map(t=>{const m=nz(cr(t,n0));return dot(m,sm)>=0?m:[-m[0],-m[1],-m[2]];});
+    for(let i=1;i<M.length;i++)if(dot(M[i],M[i-1])<0)M[i]=M[i].map(v=>-v);
+    const a=rt+0.2; // pointe 0,2 mm sous le fond du chanfrein
+    if(a+D>R-0.05)continue; // fraise trop petite pour ce chanfrein
+    const H=diag+1;
+    // fraise posée à l'abscisse u (longueur le long de la polyligne)
+    const cum=[0];for(let i=1;i<L.length;i++)cum.push(cum[i-1]+Math.hypot(...V(L[i],L[i-1])));
+    const Ltot=cum[cum.length-1];
+    const at=u=>{u=Math.max(0,Math.min(Ltot,u));let i=1;while(i<L.length-1&&cum[i]<u)i++;const k=(u-cum[i-1])/Math.max(1e-12,cum[i]-cum[i-1]);
+      const p=A(L[i-1],V(L[i],L[i-1]),k),m=nz(A(M[i-1],V(M[i],M[i-1]),k))||M[i];return{p,m,t:nz(V(L[i],L[i-1]))};};
+    const fraise=(u,haut)=>{ // haut : partie au-dessus du dessus seulement (test de collision)
+      const {p,m}=at(u),ax=A(p,m,a);const bin=[];
+      try{
+        const z1=haut?0.02:-D,r1=a+D+z1,zc=-D+(R-a);
+        const pa=P(A(ax,n0,z1)),da=Dr(n0),ax2=new occt.gp_Ax2_3(pa,da);bin.push(pa,da,ax2);
+        let sh=null;
+        if(zc>z1){const mk=new occt.BRepPrimAPI_MakeCone_3(ax2,r1,R,zc-z1);sh=mk.Shape();bin.push(mk);
+          const pc=P(A(ax,n0,zc)),ax3=new occt.gp_Ax2_3(pc,da);bin.push(pc,ax3);
+          const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax3,R,H);bin.push(cy);const f=occFuse(sh,cy.Shape());sh=f;}
+        else{const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax2,R,H);bin.push(cy);sh=cy.Shape();}
+        return sh;
+      }finally{del(...bin);}
+    };
+    const touche=u=>{const f=fraise(u,true);let c=null;try{c=occCommon(base,f);return vol(c)>1e-5;}catch(e){return true;}finally{del(f,c);}};
+    for(const bout of [0,1]){
+      const uEnd=bout?Ltot:0,sg=bout?-1:1;
+      if(!touche(uEnd))continue;
+      let libre=null;const pas=Math.max(0.05,Math.min(0.4,Ltot/40)),dMax=Math.min(Ltot,3*R+a+D+5); // la fraise se dégage en moins de ~3 R
+      for(let d=pas;d<=dMax+1e-9;d+=pas){if(!touche(uEnd+sg*d)){libre=d;break;}}
+      if(libre==null)continue; // bouchée sur toute sa longueur : laissée au noyau
+      let x0=libre-pas,x1=libre;for(let k=0;k<10;k++){const xm=(x0+x1)/2;if(touche(uEnd+sg*xm))x0=xm;else x1=xm;}
+      bouts.push({u:uEnd+sg*x1,uEnd,sg,D,at,fraise,n0,h0});
+    }
+    if(bouts.length>nb0)break;
+    }
+  }
+  if(!bouts.length)return null;
+  try{
+    for(const b of bouts){
+      const st=b.at(b.u),pe=b.at(b.uEnd).p,tt=b.sg>0?st.t.map(v=>-v):st.t; // tt : vers le bout bouché
+      const Lk=Math.hypot(...V(pe,st.p))+R+b.D+1;
+      const y=nz(cr(b.n0,tt));
+      const o=A(A(A(st.p,y,-Lk),b.n0,-b.D-0.3),tt,0);
+      const po=P(o),dn=Dr(b.n0),dx=Dr(tt),ax=new occt.gp_Ax2_2(po,dn,dx);
+      const bx=new occt.BRepPrimAPI_MakeBox_4(ax,Lk,2*Lk,2*b.D+0.6);
+      let K=null,rend=null,f1=null,f2=null,T=null;
+      try{
+        K=bx.Shape();rend=occCommon(base,K);
+        f1=occFuse(cur,rend);T=b.fraise(b.u,false);f2=occCut(f1,T);
+        if(!occSolideValide(f2))throw new Error('invalide');
+        if(cur!==s)del(cur);cur=f2;f2=null;n++;ou.push(pe);
+      }catch(e){del(f2);}
+      finally{del(rend,f1,T,po,dn,dx,ax,bx);}
+    }
+  }catch(e){}
+  if(!n||cur===s)return null;
+  try{cur=occSansMiettes(cur);}catch(e){}
+  if(!occSolideValide(cur)){del(cur);return null;}
+  const vs=vol(s),vc=vol(cur);
+  if(!(vc>=vs-1e-6)){del(cur);return null;} // on ne fait que RENDRE de la matière près des bouts
+  warns.push(`chanfrein arrêté avant la paroi (sortie de fraise Ø${String(+(2*R).toFixed(2)).replace('.',',')}) près de `+ou.slice(0,6).map(nomsPos).join(' ; '));
+  return cur;
 }
 function occWallAt(shape,eds){
   // Épaisseur de matière mesurée DEPUIS des arêtes (2026-10-27) : de quelques points de chaque

@@ -69,8 +69,9 @@ function enterExactFilletMode(editF,kind){
       filModeX.cd2=+editing.cd2>0?+editing.cd2:filMemo.cd2;
       filModeX.cang=(+editing.cang>0&&+editing.cang<90)?+editing.cang:filMemo.cang;
       filModeX.cflip=!!editing.cflip;
+      filModeX.cfin=editing.fin==='face'?'face':'outil';filModeX._outilSortie=editing.outilSortie||null; // V1.3.50 : bout contre une paroi
       parFxFrom(editing,filModeX,['cd2','cang']);
-    }else{filModeX.cmode=filMemo.cmode;filModeX.cd2=filMemo.cd2;filModeX.cang=filMemo.cang;filModeX.cflip=false;}
+    }else{filModeX.cmode=filMemo.cmode;filModeX.cd2=filMemo.cd2;filModeX.cang=filMemo.cang;filModeX.cflip=false;filModeX.cfin=filMemo.cfin==='face'?'face':'outil';}
   }
   if(editing){
     // Édition : rejeu SANS la fonction (occSkipFeat) → les arêtes vives d'origine redeviennent
@@ -301,6 +302,11 @@ function xPreviewShape(base,jobs,cham,edges){
       }
     }
   }
+  // V1.3.50 : bout contre une paroi → sortie de fraise, comme « Appliquer »
+  if(sh&&cham&&!co&&filModeX&&filModeX.cfin!=='face'){
+    let q=null;try{q=occChanfreinSortie(base,sh,jobs,[{chamfer:true,fin:'outil',outilSortie:filModeX._outilSortie||null}],warns);}catch(e){q=null;}
+    if(q&&q!==sh){try{sh.delete();}catch(e){}sh=q;}
+  }
   return sh?{shape:sh}:{shape:null,warns};
 }
 function xPreviewBody(sel){
@@ -324,7 +330,7 @@ function xPreviewUpdate(){
     const sel=filModeX.sel.filter(s=>s.r>0);
     if(!sel.length||!occLive||!occLive.shape){xPrevRemove();return;}
     // rien à recalculer si la sélection et les rayons n'ont pas bougé
-    const sig=sel.map(s=>s.pos.map(v=>v.toFixed(2)).join(',')+'/'+s.r+(s.rv?'~'+s.rv.a+'>'+s.rv.b+'@'+s.rv.p0.join(','):'')).join('|')+(xIsChamfer(filModeX.kind)?'#c'+xChamKey(xChamOpts(filModeX)):'#f')+(filModeX.tangent===false?'#1':'#t');
+    const sig=sel.map(s=>s.pos.map(v=>v.toFixed(2)).join(',')+'/'+s.r+(s.rv?'~'+s.rv.a+'>'+s.rv.b+'@'+s.rv.p0.join(','):'')).join('|')+(xIsChamfer(filModeX.kind)?'#c'+xChamKey(xChamOpts(filModeX))+(filModeX.cfin==='face'?'F':''):'#f')+(filModeX.tangent===false?'#1':'#t');
     if(filModeX._prevSig===sig)return;
     const cham=xIsChamfer(filModeX.kind);
     // V0.77.2 : plusieurs corps → l'aperçu ne porte que sur LE corps des arêtes choisies. Avant, il
@@ -788,6 +794,22 @@ function renderExactPanel(){
     sm.onclick=e=>e.stopPropagation();
     sm.onchange=()=>{filModeX.cmode=sm.value;filMemo.cmode=sm.value;renderExactPanel();xPreviewUpdate();};
     rm.appendChild(sm);p.appendChild(rm);
+    if(filModeX.cmode!=='d2'&&filModeX.cmode!=='da'){
+      // V1.3.50 : bout d'un chanfrein qui bute sur une paroi (Fred, 04/12) — arrêté où la fraise à chanfreiner se dégage
+      const rf=document.createElement('div');rf.className='pnl-row';
+      const lf=document.createElement('label');lf.textContent='Contre une paroi';rf.appendChild(lf);
+      const sf=document.createElement('select');sf.id='xChamFin';
+      [['outil','Sortie de fraise'],['face','Jusqu’à la face']].forEach(o=>{const op=document.createElement('option');op.value=o[0];op.textContent=o[1];sf.appendChild(op);});
+      sf.value=filModeX.cfin==='face'?'face':'outil';
+      sf.onclick=e=>e.stopPropagation();
+      sf.onchange=()=>{filModeX.cfin=sf.value;filMemo.cfin=sf.value;xPreviewUpdate();};
+      rf.appendChild(sf);p.appendChild(rf);
+      const nf=document.createElement('div');nf.className='note';nf.style.marginTop='3px';
+      const od=occChanfreinOutilDoc();
+      nf.textContent=sf.value==='face'?'Le chanfrein va jusqu’à la paroi (raccord calculé par le noyau).'
+        :'Le chanfrein s’arrête où une fraise à chanfreiner Ø'+String(od.d).replace('.',',')+' (90°) ne touche plus la paroi, et garde l’empreinte de la fraise.';
+      p.appendChild(nf);
+    }
     if(filModeX.cmode==='d2'||filModeX.cmode==='da'){
       const da=filModeX.cmode==='da',key=da?'cang':'cd2';
       const r2=document.createElement('div');r2.className='pnl-row';
@@ -993,6 +1015,7 @@ function applyExactFillet(){
   const chamFields=g=>{
     if(!xIsChamfer(k))return;
     g.cmode=(filModeX.cmode==='d2'||filModeX.cmode==='da')?filModeX.cmode:'eq';
+    if(g.cmode==='eq'&&filModeX.cfin==='face')g.fin='face';else delete g.fin;
     if(g.cmode==='eq'){
       delete g.cd2;delete g.cang;delete g.cflip;
       if(g.expr){delete g.expr.cd2;delete g.expr.cang;if(!Object.keys(g.expr).length)delete g.expr;}
