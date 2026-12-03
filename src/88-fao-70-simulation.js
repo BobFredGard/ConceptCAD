@@ -109,7 +109,7 @@ function faoViewerBuild(setup){
     const d=tool?faoToolBodyD(tool):10; // Ø du corps (d2 d'un foret à centrer)
     const kind=(tool&&tool.kind)?tool.kind:'flat';
     const cr=faoToolEffCr(tool); // rayon d'arête réel (mm) — forme de coupe par point
-    const tp=faoToolTipProfile(tool)||faoToolSlotTp(tool); // pointe de foret (mm) ; disque d'une 3 tailles (.slot) — null = fraise
+    const tp=faoToolTipProfile(tool)||faoToolSlotTp(tool)||faoToolThTp(tool); // pointe de foret (mm) ; disque d'une 3 tailles (.slot) ; dents d'une fraise à fileter (.th, V1.3.38) — null = fraise
     const sf=tool?faoOpCutting(op,setup):null; // avance de CETTE opération
     const f=(sf&&isFinite(+sf.f)&&+sf.f>0)?+sf.f:1000;
     const mv=S.tail?S.moves.concat(S.tail):S.moves; // tail : remontée avant un changement d'outil
@@ -275,7 +275,7 @@ function faoViewerToolFill(spinner,kind,cr,d,H,tp){
     spinner.add(lat);
     const fm=new THREE.MeshPhongMaterial({color:0x2f5f8f,emissive:0x0a1626});
     const y0=arcH+0.02+Math.min(0.05,((+cr||0)/((+d)||10))*0.3); // gorges juste au-dessus de l'arc
-    for(let f=0;f<3;f++){
+    for(let f=0;f<(kind==='thmill'?0:3);f++){ // V1.3.38 : fraise à fileter — ses dents suffisent
       (function(off){
         const c=new THREE.Curve();
         c.getPoint=function(t,tgt){

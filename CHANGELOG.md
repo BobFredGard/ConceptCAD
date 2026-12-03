@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**865 versions**, de `2026-09-28b` à `V1.3.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**866 versions**, de `2026-09-28b` à `V1.3.38` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9874,3 +9874,16 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`89-fao-depart faoMovesRapidPlane, faoDepPos, faoDepSync`, glisser) : la fraise est à la cote où s'arrête la **1re descente en rapide** (plan d'approche), jamais sous le dessus du brut ; pendant le glisser elle reste dans les abords du brut (brut élargi de Ø + 10 mm).
 
 **Test** : `test_fao_depart` (+2) : 1re descente rapide 25 → 22 → 16 = plan 22, sans descente = 1er point de travail. Dans l'appli (Rainure 3 tailles, départ de Fred X 36,36 Y 12,18) : fraise à z 22 au lieu de 16, souris lancée à l'horizon = fraise arrêtée au bord (-20 ; 80).
+
+## V1.3.38 - FAO : fraise à fileter en vraie forme, Correction Ø du filetage à la fraise
+
+**Demande** (Fred, 03/12, après V1.3.34 : « Est-ce que tu peux faire un vrai outil qui fera la vraie forme ? Correction comme pour les alésages »).
+
+**Cause** : la fraise à fileter était un simple cylindre : sa fiche et la simulation montraient un alésage au Ø nominal, pas un filet. La « Correction Ø » de l'alésage fraisé ne valait pas pour elle.
+
+**Correctif** (`88-fao-20 faoToolThTp / faoThRAt / faoToolProfile / faoTipSig`, `88-fao-78 faoEngTool / faoSdfToolTable`, `88-fao-70` outil de la simulation, `89-fao-outils` dessin de la fiche et `faoToolDCorOk`, `89-fao-percage faoThMillRows_ui`) :
+- **vraie forme** : rangées de dents en V à 60° (crête plate pas/8, hauteur 0,6134 × pas : le pied ne touche pas le Ø mineur), sur un noyau, puis le col ; dessinée dans la fiche de l'outil et sur l'outil de la simulation ;
+- le moteur de simulation **« Lisse »** taille ces dents : **le filet apparaît dans la matière** ; le moteur « Cartes » (cartes de hauteurs) ne sait pas creuser sous la matière et montre toujours un alésage au Ø nominal ;
+- **Correction Ø** : sur la fiche de la fraise à fileter et dans l'opération (onglet Outil et à côté du Correcteur), comme l'alésage fraisé : + = fraise vue plus grosse, filet plus serré ; − = filet plus grand.
+
+**Test** : `test_fao_filetage_fraise` (+5, 27) : dents en V (nombre, crête, pied, flancs à 60°), signature d'outil, moteur « Lisse » : au rayon moyen du filet, 15 passages matière / vide sur 9 mm de M8 (≈ 2 par pas), Correction Ø −0,1 → hélice 0,05 plus loin. Dans l'appli (aperçu) : M12 et M16 à la fraise, fiche de l'outil avec ses dents, simulation « Lisse » avec les filets dans les trous.

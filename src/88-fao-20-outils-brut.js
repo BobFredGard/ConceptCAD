@@ -74,6 +74,32 @@ function faoToolSlotTp(t){
   tp.slot={e:g.lc.v,rn:Math.max(0.05,Math.min(R,g.dDeg.v/2))};
   return tp;
 }
+/* V1.3.38 : FRAISE À FILETER EN VRAIE FORME (Fred, 03/12 : « un vrai outil qui fera la vraie forme ») —
+   rangées de dents en V à 60° (flancs ISO), crête plate p/8, hauteur 0,6134 × pas (filet extérieur ISO :
+   le pied ne touche pas le Ø mineur du trou), sur un noyau de rayon Rc, puis le col (Ø dégagement).
+   « Profil de pointe » plat [[0,0],[R,0]] (les cartes de hauteurs la voient comme une fraise cylindrique)
+   qui porte la forme des dents : tp.th = {pts : contour (ρ, h) de la pointe au col, top : haut des dents,
+   Rn : rayon du col}. Le moteur « Lisse » taille les dents : le filet apparaît dans la matière. */
+function faoToolThTp(t){
+  if(!t||t.kind!=='thmill')return null;
+  const g=faoToolDims(t),R=g.D/2,nr=faoThMillRows(t),p=(+t.p>0)?+t.p:1.25;
+  const Ht=Math.min(R*0.6,0.6134*p),Rc=R-Ht,Rn=Math.max(0.05,Math.min(Rc,g.dDeg.v/2));
+  const wc=p/16,wr=wc+Ht*Math.tan(Math.PI/6); // demi-largeurs à la crête et au pied
+  const pts=[[0,0],[Rc,0]];
+  for(let k=0;k<nr;k++){const h=p/2+k*p;pts.push([Rc,h-wr],[R,h-wc],[R,h+wc],[Rc,h+wr]);}
+  const top=nr*p;pts.push([Rc,top]);if(Rn<Rc-1e-9)pts.push([Rn,top]);
+  const tp=[[0,0],[R,0]];
+  tp.th={pts:pts,top:top,Rn:Rn,nr:nr,p:p};
+  return tp;
+}
+function faoThRAt(th,h){
+  // rayon de la fraise à fileter à la hauteur h (−1 sous la pointe ; col au-dessus des dents)
+  if(h<0)return -1;
+  const P=th.pts;if(h>=th.top)return th.Rn;
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];
+    if(h<=b[1]+1e-12&&b[1]>a[1])return a[0]+(b[0]-a[0])*(h-a[1])/(b[1]-a[1]);}
+  return P[P.length-1][0];
+}
 /* 2026-10-22-001 : FORME DE POINTE des forets (fiche, vue d'usinage, matière).
    Foret / foret à pointer : cône d'angle `ang` (118° / 90°) jusqu'au Ø.
    Foret à centrer DIN 333 forme A : pilote d1 (= Ø outil, pointe 118°) de longueur
@@ -125,7 +151,7 @@ function faoTipZAt(tp,rho){
   }
   return tp[tp.length-1][1];
 }
-function faoTipSig(tp){ return tp?tp.map(function(p){return p[0].toFixed(3)+','+p[1].toFixed(3);}).join(';'):''; }
+function faoTipSig(tp){ return tp?tp.map(function(p){return p[0].toFixed(3)+','+p[1].toFixed(3);}).join(';')+(tp.th?('|th'+faoTipSig(tp.th.pts)):''):''; } // V1.3.38 : + dents d'une fraise à fileter
 function faoToolEffCr(t){
   // Rayon d'arête ENCORE CHARGEUT (mm) : ball = D/2 plein, bull = cornerR borné
   // à D/2, flat = 0 (bout plat) — la source de vérité de la forme de coupe.
@@ -144,6 +170,12 @@ function faoToolProfile(kind,cr,D,H,tp){
   // boule de D/2 mm). Sans H (tests/ancien), défaut H=D : squelette inchangé.
   const dia=(isFinite(+D)&&+D>0)?+D:10;
   const bh=(isFinite(+H)&&+H>0)?+H:dia;
+  // V1.3.38 : fraise à fileter — dents en V puis col (unités : Ø, hauteur du corps)
+  if(tp&&tp.th){
+    const o=tp.th.pts.map(function(p){ return [Math.min(0.5,p[0]/dia),Math.min(0.98,p[1]/bh)]; });
+    o.push([Math.min(0.5,tp.th.Rn/dia),1]);
+    return o;
+  }
   // 2026-10-22-001 : foret — pointe conique / pilote + cône 60° (faoToolTipProfile, mm)
   if(tp&&tp.length>1){
     const o=tp.map(function(p){ return [Math.min(0.5,p[0]/dia),Math.min(0.98,p[1]/bh)]; });

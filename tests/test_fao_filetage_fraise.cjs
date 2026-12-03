@@ -76,6 +76,22 @@ const {loadApp}=require('./appvm.cjs');
     // ── outil : fichier, clé de cache
     "A(faoKindLabel('thmill')==='Fraise à fileter'&&FAO_TOOL_KINDS.indexOf('thmill')>=0,'8a : type d’outil « Fraise à fileter » (fiche, fichier d’outils)');",
     "const k1=JSON.stringify(faoToolKeyObj(t8));t8.nr=3;A(JSON.stringify(faoToolKeyObj(t8))!==k1,'8b : changer les rangées de dents refait le parcours (clé de cache)');",
+    // ── V1.3.38 : vraie forme (dents en V) et correction de Ø
+    "t8.nr=Math.ceil(12/1.25);const tpT=faoToolThTp(t8),P8=tpT.th.pts,R0=t8.d/2,Ht=0.6134*1.25;",
+    "A(tpT.th.nr===t8.nr&&P8.filter(q=>Math.abs(q[0]-R0)<1e-9).length===2*t8.nr&&P8.every(q=>q[0]<=R0+1e-9)&&Math.abs(Math.min.apply(null,P8.slice(1).map(q=>q[0]))-Math.min(R0-Ht,faoToolDims(t8).dDeg.v/2))<1e-9,'9a : fraise à fileter en vraie forme : '+t8.nr+' dents en V (crête Ø'+t8.d+', pied à '+Ht.toFixed(3)+' sous la crête)');",
+    "const fl=P8.filter((q,i)=>i>0&&P8[i-1][0]<q[0]-1e-9&&P8[i-1][1]<q[1]).map((q,i)=>{const a=P8[P8.indexOf(q)-1];return Math.atan2(q[1]-a[1],q[0]-a[0])*180/Math.PI;});",
+    "A(fl.length===t8.nr&&fl.every(v=>Math.abs(v-30)<1e-6),'9b : flancs à 60° (30° de chaque côté de la normale à l’axe)');",
+    "A(faoTipSig(tpT)!==faoTipSig([[0,0],[R0,0]]),'9c : signature d’outil propre (le moteur et l’affichage refont la forme)');",
+    "const st={x0:7,y0:7,z0:24,x1:23,y1:23,z1:40},E=faoSdfCreate(st,0.12);",
+    "const mvS=faoOpMoves(o8,S);let pv=null;mvS.forEach(m=>{if(pv&&!m.r&&Math.hypot(m.x-H.x,m.y-H.y)<6&&Math.hypot(pv.x-H.x,pv.y-H.y)<6){",
+    "  const seg=m.arc?faoArcSegs(pv,m).map(q=>({x:q[0],y:q[1],z:q[2]})):[{x:m.x,y:m.y,z:m.z}];let a=pv;seg.forEach(b=>{faoEngCarve(E,a,b,t8.d/2,0,tpT,null);a=b;});}pv=m;});",
+    "const smp=(x,y,z)=>{const i=Math.round((x-E.lo[0])/E.p),j=Math.round((y-E.lo[1])/E.p),k=Math.round((z-E.lo[2])/E.p);return E.F[(k*E.n[1]+j)*E.n[0]+i];};",
+    "const rm=(8+8-1.082532*1.25)/4;let ch=0,prev=null;for(let z=29.5;z<=38.5;z+=0.03){const v=smp(H.x+rm,H.y,z)<0;if(prev!==null&&v!==prev)ch++;prev=v;}",
+    "const zc0=smp(H.x+2.5,H.y,33)>0&&smp(H.x+4.6,H.y,33)<0;",
+    "A(ch>=12&&zc0,'9d : moteur « Lisse » : un VRAI filet dans la matière — au rayon '+rm.toFixed(2)+', '+ch+' passages matière / vide sur 9 mm (≈ 2 par pas de 1,25)');",
+    "o8.dCor=-0.1;const hc=one(o8,H).filter(m=>m.arc&&Math.abs(Math.hypot(m.arc.i,m.arc.j)-(R8+0.05))<1e-6);",
+    "A(faoToolDCorOk(t8)&&hc.length>=4,'9e : Correction Ø −0,1 (comme l’alésage fraisé) : hélice au rayon '+(R8+0.05).toFixed(3)+' (fraise vue Ø'+(t8.d-0.1).toFixed(2)+')');",
+    "delete o8.dCor;",
     "return out;"
   ].join('\n');
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx);

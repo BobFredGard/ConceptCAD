@@ -1779,6 +1779,12 @@ function faoThMillRows_ui(setup,op,rd,d){
   rd.appendChild(faoSel([['off','Aucun'],['wear','Usure (G41)'],['control','Machine (G41)']],faoHelixComp(op),
     function(v){if(v==='wear'||v==='control')op.helixComp=v;else delete op.helixComp;},
     'Correcteur d’outil de la dernière passe — Aucun : centre de la fraise programmé · Usure : G41, trajectoire au centre de la fraise, la CN ne corrige que l’usure (filet trop serré au tampon : rayon négatif dans la table) · Machine : G41, trajectoire au Ø nominal, la CN décale du rayon de la table d’outils. Entrée G41 et sortie G40 dans le trou.'));
+  // V1.3.38 : correction de Ø de l'opération, comme l'alésage fraisé (Fred, 03/12 : « correction comme pour les alésages »)
+  if(faoToolDCorOk(t)){
+    rd.appendChild(faoLab('Correction Ø'));
+    rd.appendChild(faoNumFx(op,'dCor',faoDCorVal(op.dCor),function(v){const c=faoDCorVal(v);if(c)op.dCor=c;else delete op.dCor;},60,0.005,
+      'Correction du Ø de la fraise à fileter pour CETTE opération (mm, + ou −), sans toucher au correcteur de la machine. + : la fraise est vue plus grosse, le filet sort plus serré ; − : vue plus petite, le filet sort plus grand. Même valeur que « Correction Ø » de l’onglet Outil, ajoutée à celle de la fiche de l’outil.'));
+  }
   const h0=(op.holes||[]).find(function(h){return h.thread;}),g=h0?faoThGeom(h0.thread):null;
   const nt=document.createElement('span');nt.className='fao-meta';
   const fr=function(v,n){return String(+(+v).toFixed(n||3)).replace('.',',');};
@@ -1786,7 +1792,7 @@ function faoThMillRows_ui(setup,op,rd,d){
   else if(!g||g.cone)nt.textContent='⚠ filet '+holeThreadLabel(h0.thread)+' conique : pas de filetage à la fraise (taraud)';
   else if(t.kind!=='thmill')nt.textContent='⚠ T'+t.num+' n’est pas une fraise à fileter';
   else{
-    const rows=faoThMillRows(t),D=+t.d;
+    const rows=faoThMillRows(t),D=(typeof faoOpToolD==='function')?faoOpToolD(op,t):+t.d; // Ø de calcul (correction comprise)
     if(!(D<g.D1-0.02))nt.textContent='⚠ fraise Ø'+fr(D)+' trop grosse : elle doit entrer dans le Ø mineur '+fr(g.D1)+' du '+holeThreadLabel(h0.thread);
     else nt.textContent=holeThreadLabel(h0.thread)+' · Ø'+fr(D)+(rows>1?(' · '+rows+' dents'):' mono-dent')+' · G3 '+(h0.thread.lh?'descendant':'montant')+' · F centre × '+fr(faoThMillFeedK(op,t),2);
     nt.title='Fraise Ø'+fr(D)+(rows>1?(', '+rows+' rangées de dents de pas '+fr(t.p)+' : un tour d’hélice par tronçon'):', mono-dent : une hélice continue sur toute la longueur')+

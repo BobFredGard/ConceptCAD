@@ -48,7 +48,7 @@ function faoToolKeyObj(t){
    l'opération, qui s'additionnent). Les parcours sont calculés avec Ø + correction (comme si la
    fraise était plus grosse ou plus petite) : + = plus de matière laissée sur les parois.
    Fraises cylindriques et toriques seulement ; l'affichage de l'outil garde le Ø de la fiche. */
-function faoToolDCorOk(t){ return !!(t&&(t.kind==='flat'||t.kind==='bull'||!t.kind)); }
+function faoToolDCorOk(t){ return !!(t&&(t.kind==='flat'||t.kind==='bull'||t.kind==='thmill'||!t.kind)); } // V1.3.38 : + fraise à fileter
 function faoDCorVal(v){ v=+v; return isFinite(v)&&Math.abs(v)>1e-9?Math.max(-2,Math.min(2,Math.round(v*10000)/10000)):0; } // ±2 mm au plus
 function faoToolDCor(t){ return faoToolDCorOk(t)?faoDCorVal(t.dCor):0; }
 function faoOpDCor(op,t){
@@ -180,7 +180,14 @@ function faoToolSvg(t,holder){
   const p=[];
   const tp=faoToolTipProfile(t);
   let zFl=0; // bas des hélices (au-dessus de la pointe d'un foret)
-  if(tp){
+  const thp=faoToolThTp(t); // V1.3.38 : fraise à fileter — dents en V à 60°
+  if(thp){
+    const q=thp.th.pts;
+    const pr=q.map(function(p){ return 'L'+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1); });
+    const pl=q.slice().reverse().map(function(p){ return 'L'+X(-p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1); });
+    parts.push('<path d="M'+X(-thp.th.Rn).toFixed(1)+' '+Y(thp.th.top).toFixed(1)+' '+pl.join(' ')+' '+pr.join(' ')+' L'+X(thp.th.Rn).toFixed(1)+' '+Y(thp.th.top).toFixed(1)+'Z" fill="rgba(255,159,10,.28)" stroke="#ff9f0a" stroke-width="1.2"/>');
+    parts.push('<text x="'+(X(r)+4).toFixed(1)+'" y="'+(Y(thp.th.top)-4).toFixed(1)+'" fill="#ff9f0a" font-size="10">60° · pas '+String(thp.th.p).replace('.',',')+(thp.th.nr>1?' · '+thp.th.nr+' dents':' · mono-dent')+'</text>');
+  }else if(tp){
     // 2026-10-22-001 : profil réel — cône du foret / foret à pointer, pilote + cône 60°
     // du foret à centrer (DIN 333 A) ; le contour monte par la droite et redescend à gauche.
     const top=g.lc.v; // profil écrêté à la longueur de coupe
@@ -206,7 +213,7 @@ function faoToolSvg(t,holder){
   parts.push('<path d="'+p.join(' ')+'" fill="rgba(255,159,10,.28)" stroke="#ff9f0a" stroke-width="1.4"/>');
   }
   // hélices (décor) — pas sur le disque mince d'une fraise 3 tailles
-  if(!faoToolIsSlot(t))for(let k=1;k<4;k++){const z=zFl+(g.lc.v-zFl)*k/4;parts.push('<path d="M'+X(-r).toFixed(1)+' '+Y(z).toFixed(1)+' L'+X(r).toFixed(1)+' '+Y(Math.min(g.lc.v,z+Math.min(D,g.lc.v/4))).toFixed(1)+'" stroke="rgba(255,159,10,.45)" stroke-width="1"/>');}
+  if(!faoToolIsSlot(t)&&!thp)for(let k=1;k<4;k++){const z=zFl+(g.lc.v-zFl)*k/4;parts.push('<path d="M'+X(-r).toFixed(1)+' '+Y(z).toFixed(1)+' L'+X(r).toFixed(1)+' '+Y(Math.min(g.lc.v,z+Math.min(D,g.lc.v/4))).toFixed(1)+'" stroke="rgba(255,159,10,.45)" stroke-width="1"/>');}
   // cotes verticales à droite
   const dimV=function(z0,z1,x,txt,col){
     const a=Y(z0),b=Y(z1);

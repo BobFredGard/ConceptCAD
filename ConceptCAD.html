@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.37';
+const APP_VER='V1.3.38';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -54648,6 +54648,32 @@ function faoToolSlotTp(t){
   tp.slot={e:g.lc.v,rn:Math.max(0.05,Math.min(R,g.dDeg.v/2))};
   return tp;
 }
+/* V1.3.38 : FRAISE À FILETER EN VRAIE FORME (Fred, 03/12 : « un vrai outil qui fera la vraie forme ») —
+   rangées de dents en V à 60° (flancs ISO), crête plate p/8, hauteur 0,6134 × pas (filet extérieur ISO :
+   le pied ne touche pas le Ø mineur du trou), sur un noyau de rayon Rc, puis le col (Ø dégagement).
+   « Profil de pointe » plat [[0,0],[R,0]] (les cartes de hauteurs la voient comme une fraise cylindrique)
+   qui porte la forme des dents : tp.th = {pts : contour (ρ, h) de la pointe au col, top : haut des dents,
+   Rn : rayon du col}. Le moteur « Lisse » taille les dents : le filet apparaît dans la matière. */
+function faoToolThTp(t){
+  if(!t||t.kind!=='thmill')return null;
+  const g=faoToolDims(t),R=g.D/2,nr=faoThMillRows(t),p=(+t.p>0)?+t.p:1.25;
+  const Ht=Math.min(R*0.6,0.6134*p),Rc=R-Ht,Rn=Math.max(0.05,Math.min(Rc,g.dDeg.v/2));
+  const wc=p/16,wr=wc+Ht*Math.tan(Math.PI/6); // demi-largeurs à la crête et au pied
+  const pts=[[0,0],[Rc,0]];
+  for(let k=0;k<nr;k++){const h=p/2+k*p;pts.push([Rc,h-wr],[R,h-wc],[R,h+wc],[Rc,h+wr]);}
+  const top=nr*p;pts.push([Rc,top]);if(Rn<Rc-1e-9)pts.push([Rn,top]);
+  const tp=[[0,0],[R,0]];
+  tp.th={pts:pts,top:top,Rn:Rn,nr:nr,p:p};
+  return tp;
+}
+function faoThRAt(th,h){
+  // rayon de la fraise à fileter à la hauteur h (−1 sous la pointe ; col au-dessus des dents)
+  if(h<0)return -1;
+  const P=th.pts;if(h>=th.top)return th.Rn;
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];
+    if(h<=b[1]+1e-12&&b[1]>a[1])return a[0]+(b[0]-a[0])*(h-a[1])/(b[1]-a[1]);}
+  return P[P.length-1][0];
+}
 /* 2026-10-22-001 : FORME DE POINTE des forets (fiche, vue d'usinage, matière).
    Foret / foret à pointer : cône d'angle `ang` (118° / 90°) jusqu'au Ø.
    Foret à centrer DIN 333 forme A : pilote d1 (= Ø outil, pointe 118°) de longueur
@@ -54699,7 +54725,7 @@ function faoTipZAt(tp,rho){
   }
   return tp[tp.length-1][1];
 }
-function faoTipSig(tp){ return tp?tp.map(function(p){return p[0].toFixed(3)+','+p[1].toFixed(3);}).join(';'):''; }
+function faoTipSig(tp){ return tp?tp.map(function(p){return p[0].toFixed(3)+','+p[1].toFixed(3);}).join(';')+(tp.th?('|th'+faoTipSig(tp.th.pts)):''):''; } // V1.3.38 : + dents d'une fraise à fileter
 function faoToolEffCr(t){
   // Rayon d'arête ENCORE CHARGEUT (mm) : ball = D/2 plein, bull = cornerR borné
   // à D/2, flat = 0 (bout plat) — la source de vérité de la forme de coupe.
@@ -54718,6 +54744,12 @@ function faoToolProfile(kind,cr,D,H,tp){
   // boule de D/2 mm). Sans H (tests/ancien), défaut H=D : squelette inchangé.
   const dia=(isFinite(+D)&&+D>0)?+D:10;
   const bh=(isFinite(+H)&&+H>0)?+H:dia;
+  // V1.3.38 : fraise à fileter — dents en V puis col (unités : Ø, hauteur du corps)
+  if(tp&&tp.th){
+    const o=tp.th.pts.map(function(p){ return [Math.min(0.5,p[0]/dia),Math.min(0.98,p[1]/bh)]; });
+    o.push([Math.min(0.5,tp.th.Rn/dia),1]);
+    return o;
+  }
   // 2026-10-22-001 : foret — pointe conique / pilote + cône 60° (faoToolTipProfile, mm)
   if(tp&&tp.length>1){
     const o=tp.map(function(p){ return [Math.min(0.5,p[0]/dia),Math.min(0.98,p[1]/bh)]; });
@@ -61166,7 +61198,7 @@ function faoViewerBuild(setup){
     const d=tool?faoToolBodyD(tool):10; // Ø du corps (d2 d'un foret à centrer)
     const kind=(tool&&tool.kind)?tool.kind:'flat';
     const cr=faoToolEffCr(tool); // rayon d'arête réel (mm) — forme de coupe par point
-    const tp=faoToolTipProfile(tool)||faoToolSlotTp(tool); // pointe de foret (mm) ; disque d'une 3 tailles (.slot) — null = fraise
+    const tp=faoToolTipProfile(tool)||faoToolSlotTp(tool)||faoToolThTp(tool); // pointe de foret (mm) ; disque d'une 3 tailles (.slot) ; dents d'une fraise à fileter (.th, V1.3.38) — null = fraise
     const sf=tool?faoOpCutting(op,setup):null; // avance de CETTE opération
     const f=(sf&&isFinite(+sf.f)&&+sf.f>0)?+sf.f:1000;
     const mv=S.tail?S.moves.concat(S.tail):S.moves; // tail : remontée avant un changement d'outil
@@ -61332,7 +61364,7 @@ function faoViewerToolFill(spinner,kind,cr,d,H,tp){
     spinner.add(lat);
     const fm=new THREE.MeshPhongMaterial({color:0x2f5f8f,emissive:0x0a1626});
     const y0=arcH+0.02+Math.min(0.05,((+cr||0)/((+d)||10))*0.3); // gorges juste au-dessus de l'arc
-    for(let f=0;f<3;f++){
+    for(let f=0;f<(kind==='thmill'?0:3);f++){ // V1.3.38 : fraise à fileter — ses dents suffisent
       (function(off){
         const c=new THREE.Curve();
         c.getPoint=function(t,tgt){
@@ -63425,13 +63457,14 @@ function faoEngTool(r,cr,tp){
   const CR=(isFinite(+cr)&&+cr>0)?Math.min(+cr,r):0,TP=(tp&&tp.length>1)?tp:null;
   // V0.99.85 : fraise 3 tailles — disque d'épaisseur e au bout d'un col de rayon rn
   const SL=(tp&&tp.slot&&tp.slot.e>0)?{e:+tp.slot.e,rn:Math.max(0.05,Math.min(r,+tp.slot.rn||0))}:null;
+  const TH=(tp&&tp.th&&tp.th.pts&&tp.th.top>0)?tp.th:null; // V1.3.38 : fraise à fileter, dents en V
   const key=r.toFixed(4)+'|'+CR.toFixed(4)+'|'+(TP?faoTipSig(TP):'')+(SL?'|s'+SL.e.toFixed(4)+','+SL.rn.toFixed(4):'');
   let T=faoEngToolCache.get(key);if(T)return T;
   const N=48,hs=new Float64Array(N+1),rc=r-CR;
   for(let i=0;i<=N;i++){const rho=r*i/N;let h=0;
     if(TP)h=faoTipZAt(TP,rho);else if(CR>0&&rho>rc){const e=Math.min(rho-rc,CR);h=CR-Math.sqrt(Math.max(0,CR*CR-e*e));}
     hs[i]=i?Math.max(hs[i-1],h):h;}
-  T={r,N,hs,h0:hs[0],htop:hs[N],key,sdfT:null,slot:SL,
+  T={r,N,hs,h0:hs[0],htop:hs[N],key,sdfT:null,slot:SL,th:TH,
     hmin(rho){if(rho>r)return Infinity;const f=rho/r*N,i=Math.min(N-1,Math.floor(f)),t=f-i;return hs[i]+(hs[i+1]-hs[i])*t;},
     rmax(h){if(h<hs[0])return -1;if(h>=hs[N])return r;let lo=0,hi=N;while(hi-lo>1){const m=(lo+hi)>>1;if(hs[m]<=h)lo=m;else hi=m;}
       const d=hs[hi]-hs[lo];return r*(lo+(d>1e-12?(h-hs[lo])/d:1))/N;}};
@@ -63961,19 +63994,20 @@ function faoSdfToolTable(T,p,TR){
   if(T.sdfT&&T.sdfT.p===p)return T.sdfT;
   // V0.99.85 : fraise 3 tailles — profil = dessous plat, flanc du disque, dessus du disque, col ;
   // au-dessus de la table, la distance est celle au col (Rn), pas au Ø de coupe
-  const SL=T.slot,ht=SL?SL.e:T.htop;
+  const SL=T.slot,TH=T.th,ht=SL?SL.e:(TH?TH.top:T.htop); // V1.3.38 : dents d'une fraise à fileter
   const q=p/4,R=T.r,nr=Math.ceil((R+TR)/q)+2,h0=-TR,nh=Math.ceil((ht+2*TR)/q)+2,tab=new Float32Array(nr*nh);
   const pts=[];
   if(SL)pts.push([0,0],[R,0],[R,SL.e],[SL.rn,SL.e],[SL.rn,SL.e+1e6]);
+  else if(TH){TH.pts.forEach(function(q){pts.push(q);});pts.push([TH.Rn,TH.top+1e6]);}
   else{for(let i=0;i<=T.N;i++)pts.push([R*i/T.N,T.hs[i]]);pts.push([R,T.htop+1e6]);} // dessous puis paroi
   for(let jh=0;jh<nh;jh++){const h=h0+jh*q;for(let ir=0;ir<nr;ir++){const rho=ir*q;
     let dm=Infinity;
     for(let m=0;m<pts.length-1;m++){const a=pts[m],b=pts[m+1],dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy;
       let t=L2>0?((rho-a[0])*dx+(h-a[1])*dy)/L2:0;t=t<0?0:(t>1?1:t);const ex=a[0]+dx*t-rho,ey=a[1]+dy*t-h,d=ex*ex+ey*ey;if(d<dm)dm=d;}
     dm=Math.sqrt(dm);
-    const inside=SL?(h>=0&&(h<=SL.e?rho<=R:rho<=SL.rn)):(rho<=R&&h>=T.hmin(rho));
+    const inside=SL?(h>=0&&(h<=SL.e?rho<=R:rho<=SL.rn)):(TH?(rho<=faoThRAt(TH,h)):(rho<=R&&h>=T.hmin(rho)));
     tab[jh*nr+ir]=inside?-dm:dm;}}
-  T.sdfT={p,q,nr,nh,h0,tab,R,htop:ht,Rn:SL?SL.rn:0};return T.sdfT;
+  T.sdfT={p,q,nr,nh,h0,tab,R,htop:ht,Rn:SL?SL.rn:(TH?TH.Rn:0)};return T.sdfT;
 }
 function faoSdfToolD(S,rho,h,TR){
   const q=S.q;if(rho>S.R+TR||h<S.h0)return TR;
@@ -81620,7 +81654,7 @@ function faoToolKeyObj(t){
    l'opération, qui s'additionnent). Les parcours sont calculés avec Ø + correction (comme si la
    fraise était plus grosse ou plus petite) : + = plus de matière laissée sur les parois.
    Fraises cylindriques et toriques seulement ; l'affichage de l'outil garde le Ø de la fiche. */
-function faoToolDCorOk(t){ return !!(t&&(t.kind==='flat'||t.kind==='bull'||!t.kind)); }
+function faoToolDCorOk(t){ return !!(t&&(t.kind==='flat'||t.kind==='bull'||t.kind==='thmill'||!t.kind)); } // V1.3.38 : + fraise à fileter
 function faoDCorVal(v){ v=+v; return isFinite(v)&&Math.abs(v)>1e-9?Math.max(-2,Math.min(2,Math.round(v*10000)/10000)):0; } // ±2 mm au plus
 function faoToolDCor(t){ return faoToolDCorOk(t)?faoDCorVal(t.dCor):0; }
 function faoOpDCor(op,t){
@@ -81752,7 +81786,14 @@ function faoToolSvg(t,holder){
   const p=[];
   const tp=faoToolTipProfile(t);
   let zFl=0; // bas des hélices (au-dessus de la pointe d'un foret)
-  if(tp){
+  const thp=faoToolThTp(t); // V1.3.38 : fraise à fileter — dents en V à 60°
+  if(thp){
+    const q=thp.th.pts;
+    const pr=q.map(function(p){ return 'L'+X(p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1); });
+    const pl=q.slice().reverse().map(function(p){ return 'L'+X(-p[0]).toFixed(1)+' '+Y(p[1]).toFixed(1); });
+    parts.push('<path d="M'+X(-thp.th.Rn).toFixed(1)+' '+Y(thp.th.top).toFixed(1)+' '+pl.join(' ')+' '+pr.join(' ')+' L'+X(thp.th.Rn).toFixed(1)+' '+Y(thp.th.top).toFixed(1)+'Z" fill="rgba(255,159,10,.28)" stroke="#ff9f0a" stroke-width="1.2"/>');
+    parts.push('<text x="'+(X(r)+4).toFixed(1)+'" y="'+(Y(thp.th.top)-4).toFixed(1)+'" fill="#ff9f0a" font-size="10">60° · pas '+String(thp.th.p).replace('.',',')+(thp.th.nr>1?' · '+thp.th.nr+' dents':' · mono-dent')+'</text>');
+  }else if(tp){
     // 2026-10-22-001 : profil réel — cône du foret / foret à pointer, pilote + cône 60°
     // du foret à centrer (DIN 333 A) ; le contour monte par la droite et redescend à gauche.
     const top=g.lc.v; // profil écrêté à la longueur de coupe
@@ -81778,7 +81819,7 @@ function faoToolSvg(t,holder){
   parts.push('<path d="'+p.join(' ')+'" fill="rgba(255,159,10,.28)" stroke="#ff9f0a" stroke-width="1.4"/>');
   }
   // hélices (décor) — pas sur le disque mince d'une fraise 3 tailles
-  if(!faoToolIsSlot(t))for(let k=1;k<4;k++){const z=zFl+(g.lc.v-zFl)*k/4;parts.push('<path d="M'+X(-r).toFixed(1)+' '+Y(z).toFixed(1)+' L'+X(r).toFixed(1)+' '+Y(Math.min(g.lc.v,z+Math.min(D,g.lc.v/4))).toFixed(1)+'" stroke="rgba(255,159,10,.45)" stroke-width="1"/>');}
+  if(!faoToolIsSlot(t)&&!thp)for(let k=1;k<4;k++){const z=zFl+(g.lc.v-zFl)*k/4;parts.push('<path d="M'+X(-r).toFixed(1)+' '+Y(z).toFixed(1)+' L'+X(r).toFixed(1)+' '+Y(Math.min(g.lc.v,z+Math.min(D,g.lc.v/4))).toFixed(1)+'" stroke="rgba(255,159,10,.45)" stroke-width="1"/>');}
   // cotes verticales à droite
   const dimV=function(z0,z1,x,txt,col){
     const a=Y(z0),b=Y(z1);
@@ -83886,6 +83927,12 @@ function faoThMillRows_ui(setup,op,rd,d){
   rd.appendChild(faoSel([['off','Aucun'],['wear','Usure (G41)'],['control','Machine (G41)']],faoHelixComp(op),
     function(v){if(v==='wear'||v==='control')op.helixComp=v;else delete op.helixComp;},
     'Correcteur d’outil de la dernière passe — Aucun : centre de la fraise programmé · Usure : G41, trajectoire au centre de la fraise, la CN ne corrige que l’usure (filet trop serré au tampon : rayon négatif dans la table) · Machine : G41, trajectoire au Ø nominal, la CN décale du rayon de la table d’outils. Entrée G41 et sortie G40 dans le trou.'));
+  // V1.3.38 : correction de Ø de l'opération, comme l'alésage fraisé (Fred, 03/12 : « correction comme pour les alésages »)
+  if(faoToolDCorOk(t)){
+    rd.appendChild(faoLab('Correction Ø'));
+    rd.appendChild(faoNumFx(op,'dCor',faoDCorVal(op.dCor),function(v){const c=faoDCorVal(v);if(c)op.dCor=c;else delete op.dCor;},60,0.005,
+      'Correction du Ø de la fraise à fileter pour CETTE opération (mm, + ou −), sans toucher au correcteur de la machine. + : la fraise est vue plus grosse, le filet sort plus serré ; − : vue plus petite, le filet sort plus grand. Même valeur que « Correction Ø » de l’onglet Outil, ajoutée à celle de la fiche de l’outil.'));
+  }
   const h0=(op.holes||[]).find(function(h){return h.thread;}),g=h0?faoThGeom(h0.thread):null;
   const nt=document.createElement('span');nt.className='fao-meta';
   const fr=function(v,n){return String(+(+v).toFixed(n||3)).replace('.',',');};
@@ -83893,7 +83940,7 @@ function faoThMillRows_ui(setup,op,rd,d){
   else if(!g||g.cone)nt.textContent='⚠ filet '+holeThreadLabel(h0.thread)+' conique : pas de filetage à la fraise (taraud)';
   else if(t.kind!=='thmill')nt.textContent='⚠ T'+t.num+' n’est pas une fraise à fileter';
   else{
-    const rows=faoThMillRows(t),D=+t.d;
+    const rows=faoThMillRows(t),D=(typeof faoOpToolD==='function')?faoOpToolD(op,t):+t.d; // Ø de calcul (correction comprise)
     if(!(D<g.D1-0.02))nt.textContent='⚠ fraise Ø'+fr(D)+' trop grosse : elle doit entrer dans le Ø mineur '+fr(g.D1)+' du '+holeThreadLabel(h0.thread);
     else nt.textContent=holeThreadLabel(h0.thread)+' · Ø'+fr(D)+(rows>1?(' · '+rows+' dents'):' mono-dent')+' · G3 '+(h0.thread.lh?'descendant':'montant')+' · F centre × '+fr(faoThMillFeedK(op,t),2);
     nt.title='Fraise Ø'+fr(D)+(rows>1?(', '+rows+' rangées de dents de pas '+fr(t.p)+' : un tour d’hélice par tronçon'):', mono-dent : une hélice continue sur toute la longueur')+
