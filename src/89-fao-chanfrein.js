@@ -121,7 +121,7 @@ function faoGenChamfer(mesh,op,job,secu){
     zSide:Z3?Z3.zMin-Math.max(0.05,Math.min(G.b/2,1)):undefined,
     side:op.cside==='ext'||op.cside==='int'?op.cside:null,sens:op.sens==='opp'?'opp':'climb',
     leadR:isFinite(+op.leadR)&&+op.leadR>0?+op.leadR:Math.max(1,Math.min(4,G.rho)),
-    overlap:isFinite(+op.overlap)&&+op.overlap>=0?+op.overlap:1,tabN:0,secu:secu});
+    overlap:isFinite(+op.overlap)&&+op.overlap>=0?+op.overlap:1,tabN:0,secu:secu,depart:faoOpDepart(op)});
   const diag=mv&&mv.diag;
   if(Z3&&mv&&mv.length){mv=faoChamferDrape(mv,Z3.pts,drop,0.5);try{mv.diag=diag;}catch(e){}}
   // V0.99.96 : chanfrein plan — arcs de l'arête en G2 / G3 (src/89-fao-arcs.js)

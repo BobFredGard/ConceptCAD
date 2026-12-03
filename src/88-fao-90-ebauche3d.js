@@ -767,7 +767,20 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
   // antérieur. Le reste (Rmax/Rcent/clearArcs) suit le centre choisi.
   const gcx=(mBB[0]+mBB[2])/2, gcy=(mBB[1]+mBB[3])/2;
   const gcOK=inside(gcx,gcy)&&gcx>=rx0&&gcx<=rx1&&gcy>=ry0&&gcy<=ry1;
-  const cx=gcOK?gcx:cxP, cy=gcOK?gcy:cyP;
+  let cx=gcOK?gcx:cxP, cy=gcOK?gcy:cyP;
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — centre de la spirale (point d'attaque)
+  // sur la case légale la plus proche du départ qui laisse au moins un Ø de rayon (sinon la place
+  // maximale du niveau)
+  if(opt&&opt.depart&&isFinite(+opt.depart.x)&&isFinite(+opt.depart.y)&&bd>0){
+    const need=Math.min(bd,Math.max(1,D/h+1)),qx=+opt.depart.x,qy=+opt.depart.y;
+    let bq=1/0,bi=-1,bj=-1;
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+      const p=j*nx+i;if(!mask[p])continue;
+      const sc=Math.min(dist[p],Math.min(i,nx-1-i,j,ny-1-j));if(sc<need-1e-9)continue;
+      const x=gx0+i*h,y=gy0+j*h,q=Math.hypot(x-qx,y-qy);if(q<bq){bq=q;bi=i;bj=j;}
+    }
+    if(bi>=0){cx=gx0+bi*h;cy=gy0+bj*h;}
+  }
   const Rmax=Math.max(
     Math.hypot(rx0-cx,ry0-cy),Math.hypot(rx1-cx,ry0-cy),
     Math.hypot(rx0-cx,ry1-cy),Math.hypot(rx1-cx,ry1-cy))+2*pitch;
@@ -2921,6 +2934,15 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     }
   }
   const moves=[];
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — position fictive au plan de sécurité,
+  // dans le repère de calcul : chaque niveau part au plus près d'elle ; retirée à la fin
+  let depMk=null;
+  if(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y)){
+    let dx=+o.depart.x,dy=+o.depart.y;
+    if(th!==0){const cs=Math.cos(th),sn=Math.sin(th),x=dx;dx=x*cs+dy*sn;dy=-x*sn+dy*cs;}
+    else if(swapped){const x=dx;dx=dy;dy=x;}
+    depMk={r:1,x:dx,y:dy,z:secu,_dep:1};moves.push(depMk);
+  }
   const nb=isFinite(+o.minipasses)&&+o.minipasses>0?Math.min(50,Math.round(+o.minipasses)):0;
   // FINITION DES PAROIS (8/10) : N contours sur la DERNIÈRE passe en
   // profondeur, offsets radial*(nf-k)/nf → 0 (k=1..nf), le dernier à la cote
@@ -3042,8 +3064,9 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     // 2026-10-08-003 : sens (avalant = sens de coupe constant) porte par opt.
     if(esc)faoSpiralLevel(M,BB,L.z,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{snail:o.mode==='anneaux'||o.mode==='contours',oneEntry:(o.mode==='anneaux'&&!!o.uneEntree)||o.mode==='contours',contours:o.mode==='contours',travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,zoneDense:typeof o.protectTip==='function',stockTop:stockTopF,remBlocked:rem?rem.blocked:null,remTopAt:rem?rem.topAt:null,remPtAt:rem?rem.ptAt:null,zoneSafe:o.zoneSafe||null,
       bullFaces:bullC?function(zz){return faoBullRingRuns(bullCtx(L.radial),zz,o.sens==='avalant',true);}:null,
-      bullOK:bullC?function(x,y,zz){return bullCtx(L.radial).tipB(x,y)<=zz+1e-6;}:null});
-    else faoRoughAdaptiveLevel(M,BB,L.z,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch});
+      bullOK:bullC?function(x,y,zz){return bullCtx(L.radial).tipB(x,y)<=zz+1e-6;}:null,
+      depart:depMk?{x:depMk.x,y:depMk.y}:null}); // V1.3.35
+    else faoRoughAdaptiveLevel(M,BB,L.z,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,depart:depMk?{x:depMk.x,y:depMk.y}:null});
     if(rem)rem.carve();
     if(bullC&&!esc)bullJobs.push([L.radial,L.z,tvZ]); // conventionnel : contour ajouté en fin d'opération
     yield frameYield(); // dessin progressif 005 : pelage du niveau fini
@@ -3133,6 +3156,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       Math.max(0.5,D/2-0.3*(isFinite(+o.cornerR)?+o.cornerR:0)),BB,zonePur);
     if(nm!==moves){moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);}
   }
+  if(depMk){const k=moves.indexOf(depMk);if(k>=0)moves.splice(k,1);}
   // Retour repère -> pièce : même xf que les yields (source unique) — rotation
   // R(+th) si la zone a tourné le repère, miroir SENS LONG si brut portrait
   // sans zone ; in place, strictement équivalent à l'entrée du flux.

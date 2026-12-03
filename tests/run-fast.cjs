@@ -95,6 +95,7 @@ const SUITES = [
   'test_fao_helice_finition', // V1.3.18
   'test_fao_correction_cote', // V1.3.19
   'test_fao_poche_ilots', // V1.3.21
+  'test_fao_depart', // V1.3.35
   'test_fao_contour_niveaux',
   'test_fao_contour', // V1.0.1 : rapides, n'étaient que dans run.cjs (angle mort de npm run ci au « livre » de V1.0.0)
   'test_fao_contour_vide',

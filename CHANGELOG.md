@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**862 versions**, de `2026-09-28b` à `V1.3.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**863 versions**, de `2026-09-28b` à `V1.3.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9843,3 +9843,16 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 
 **Test** : `test_fao_filetage_fraise` (22) : gamme M8 + M10-LH à la fraise, outils créés, hélice G3 au bon rayon montante (M8) et descendante (M10-LH), fond à la longueur filetée, tronçons, 3 passes et correction de cote, mono-dent continue, avance au centre, G-code Siemens et Fagor sans CYCLE84 / G84, G41-G40 et hélice programmée au Ø nominal en correcteur Machine, fraise trop grosse, clé de cache. Dans l'appli (aperçu) : gamme créée, fiche de l'opération et fiche de la fraise vérifiées.
 
+## V1.3.35 - FAO : point de départ choisi en faisant glisser la fraise
+
+**Demande** (Fred, 03/12 : « positionner la fraise à l'endroit d'où l'on veut qu'elle commence son usinage, pour toutes les fonctions avec des fraises ou perçage d'ailleurs » ; « Pour le moment, on ne voit pas la fraise hors simulation. Si on voit la fraise ou le foret et que l'on peut les faire glisser vers la position de notre choix et qu'elle y reste, ça me va ! » ; « On ne verra que la fraise, pas le corps »).
+
+**Cause** : chaque parcours choisissait seul son départ (coin du rectangle, centre de la zone, 1er trou de la liste, niveau le plus bas…) ; rien ne permettait de l'imposer, et la fraise n'était visible qu'en simulation.
+
+**Correctif** (`89-fao-depart` nouveau, `10-scene-3d` boucle de rendu, `88-fao-80` fiche, `88-fao-50` aiguillage, et chaque générateur) :
+- **la fraise (ou le foret) est dessinée** au départ de l'opération sélectionnée, dans l'espace FAO, hors simulation ; seulement l'outil, sans porte-outil ; repère propre (3+2) suivi ;
+- **elle s'attrape et se fait glisser** (curseur main, Échap annule) sur le plan horizontal de son départ ; lâchée, elle **reste** à cet endroit : `op.depart` {x, y} (repère de l'opération), annulable par Ctrl+Z, puis l'opération est **régénérée** comme par un clic sur ⚠ ;
+- **fiche** (onglet Entrées) : ligne « Départ » (automatique, ou X / Y choisis) et bouton **Automatique** ;
+- le départ fait partie de la clé du parcours ; chaque générateur part **du point usinable le plus proche** : contour sur profil et chanfrein (point de la boucle), contour et découpe 3 tailles, poche à îlots (hélice et vidage), ébauche 3D et poche adaptative (centre de la spirale et premier niveau), crêtes constantes, géodésique, finition parallèle (ordre des passes et sens de la 1re, passes hors zone écartées), surfaçage (le coin le plus proche, symétries), poche et contour rectangulaires (demi-tour : sens de coupe gardé), perçage et alésage en hélice (1er trou le plus proche ; ordre saisi tourné, zigzag dans le bon sens, plus court chemin depuis ce point).
+
+**Test** : `test_fao_depart` : pour chaque type d'opération, départ posé à un coin puis au coin opposé → parcours qui commence près du coin choisi ; sens de rotation gardé (poche rectangle), ordre des trous, clé, fiche. Dans l'appli (aperçu, « Rainure 3 tailles ») : fraise affichée, glissée à la souris, parcours régénéré depuis le point le plus proche, bouton Automatique.

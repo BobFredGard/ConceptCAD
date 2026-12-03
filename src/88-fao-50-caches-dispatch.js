@@ -698,7 +698,7 @@ function* faoOpMovesIt0(op,job){
      npz:isFinite(+op.npz)?+op.npz:0, sortie:sortie,
      dir:op.dir, dirInv:!!op.dirInv,
      fin:!!op.finPasse, finEp:isFinite(+op.finEp)?+op.finEp:0.3, finN:isFinite(+op.finN)?+op.finN:1, finUni:!!op.finUni,
-     z:(isFinite(+op.z)?+op.z:(job.stock||{}).z1)+RA.axial, secu:secu});
+     z:(isFinite(+op.z)?+op.z:(job.stock||{}).z1)+RA.axial, secu:secu, depart:faoOpDepart(op)});
   else if(op.type==='pocket'&&!faoPocketAdapt(op))mv=faoGenPocket({x0:+op.x0,y0:+op.y0,x1:+op.x1,y1:+op.y1},
     +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.5,
       radial:RA.radial-CC,axial:RA.axial, // V1.3.19 : poche plus grande si la cote grandit
@@ -725,7 +725,7 @@ function* faoOpMovesIt0(op,job){
         leadR:op.leadR,overlap:op.overlap,ep:g.lc.v,rn:g.dDeg.v/2,
         slotH:op.slotH,dz:op.slotDz,dr:op.slotDr,
         lead:op.slotLead,lin:op.slotLin,lout:op.slotLout, // V0.99.89 : entrée droite
-        clear:ob?ob.clear:null,neckTop:ob?ob.neckTop:null,part:ob?ob.part:null})); // V0.99.91 : pièce seule
+        clear:ob?ob.clear:null,neckTop:ob?ob.neckTop:null,part:ob?ob.part:null,depart:faoOpDepart(op)})); // V0.99.91 : pièce seule ; V1.3.35 : départ
       if(mv&&mv.length&&mv.arcC){ try{ mv=faoFitArcsMoves(mv,mv.arcC); }catch(e){} } // V0.99.96 : G2 / G3
       try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
     }
@@ -734,7 +734,7 @@ function* faoOpMovesIt0(op,job){
         ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:op.fin,
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
-        descente:op.descente,penteTour:op.penteTour,cote:CC}));
+        descente:op.descente,penteTour:op.penteTour,cote:CC,depart:faoOpDepart(op)}));
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière
@@ -823,7 +823,8 @@ function* faoOpMovesIt0(op,job){
         // 2026-10-08-003 : sens de passe — 'avalant' = sens de coupe constant
         // (aucune chaine retournee) ; absent/'bidir' = legacy (retournement
         // vers l'extremite la plus proche).
-        sens:op.sens});
+        sens:op.sens,
+        depart:faoOpDepart(op)}); // V1.3.35 : départ choisi
     // V0.99.0 : brut restant — longs tronçons sans matière restante -> liaisons
     if(faoRestOn(op)&&RS.top&&mv&&mv.length)mv=faoRestTrimAir(mv,RS.top,D);
     // 2026-10-21-003 : rapides au-dessus des intouchables -> plan de dégagement
@@ -862,6 +863,7 @@ function* faoOpMovesIt0(op,job){
             RZ={eng:faoRestEngFn(M,tool,D,ign),marge:faoRestMarge(op),diag:{n:M.n,tilt:M.tilt,ms:M.ms,pas:+M.pas.toFixed(3),garde:100,ign:+ign.toFixed(3),zone:1}}; }
         }catch(e){ RZ=null; }
       }
+      const clipR0=(tool&&tool.kind!=='flat')?0.002:D; // V1.3.35 : même règle que le recoupage de la limite
       if(op.traj==='scallop')mv=yield* faoGenScallopIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
          cornerR:tool.cornerR,laisse:+op.laisse||0,secu:secu,
@@ -870,7 +872,7 @@ function* faoOpMovesIt0(op,job){
          holeMax:faoHoleMax(op),
          lissage:op.lissage,finFusion:op.finFusion,
          restEng:RZ?RZ.eng:null,restMarge:RZ?RZ.marge:0,
-         zoneAt:zctx?zctx.at:null});
+         zoneAt:zctx?zctx.at:null,depart:faoOpDepart(op)});
       else mv=yield* faoGenGeoFinishIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
          cornerR:tool.cornerR,laisse:+op.laisse||0,secu:secu,
@@ -885,7 +887,7 @@ function* faoOpMovesIt0(op,job){
          // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc tangent ;
          // sans ébauche 3D amont, faoGeoEntryMode retombe sur la rampe).
          entry:op.entry||'circ',entryR:op.entryR,hasRrough:faoGeoHasRrough(job,op),
-         zoneAt:zctx?zctx.at:null});
+         zoneAt:zctx?zctx.at:null,depart:faoOpDepart(op),departIn:faoOpDepart(op)?faoDepartIn(op,clipR0):null});
       // parallèle : le masque de faces ne voit que les centres de facettes —
       // passes recoupées EXACTEMENT au prédicat bleu/rouge (ré-entrée par le haut)
       if(faceOk&&op.traj!=='scallop'&&mv.length)mv=faoClipMovesPoly(mv,null,0,secu,1,faceOk);
@@ -922,12 +924,16 @@ function* faoOpMovesIt0(op,job){
       mv=yield* faoGenGeodesicIt(am.mesh,drive,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
          cornerR:tool.cornerR,laisse:+op.laisse||0,secu:secu,sens:op.sens,
-         protectFn:red});
+         protectFn:red,depart:faoOpDepart(op)});
       try{ if(mv&&mv.diag)op.geoDiag=mv.diag; else delete op.geoDiag; }catch(e){}
       // V0.99.2 : brut restant — seules les passes qui enlèvent encore de la matière (+ marge)
       if(faoRestOn(op)&&mv&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool,secu);
     }else{ try{ op.geoDiag={nofaces:!drive?1:0}; }catch(e){} }
   }
+  // V1.3.35 : poche et contour rectangulaires — départ choisi : demi-tour vers le coin le plus proche
+  // (sens de coupe gardé) ; les autres générateurs partent d'eux-mêmes au plus près (src/89-fao-depart.js)
+  if(faoOpDepart(op)&&mv&&mv.length&&((op.type==='pocket'&&!faoPocketAdapt(op))||(op.type==='contour'&&!faoContourProfil(op))))
+    mv=faoMovesRectDepart(mv,faoOpDepart(op),(+op.x0+ +op.x1)/2,(+op.y0+ +op.y1)/2,true);
   // Limite : rect (Liang-Barsky rapide) ou chaîne d'arêtes (clip impair).
   // Phase suivante : chaîne d'arêtes multiples, faces.
   const lim=op.limit;

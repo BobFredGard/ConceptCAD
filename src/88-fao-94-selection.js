@@ -480,6 +480,30 @@ function* faoGenGeoFinishIt(mesh,o){
         if(d2<dmin)dmin=d2;}
       return Math.sqrt(dmin);
   };
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — les passes commencent du côté le plus
+  // proche (ordre des passes retourné), la 1re passe par son bout le plus proche (sens opposé seulement)
+  const dep=(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y))?{x:+o.depart.x,y:+o.depart.y}:null;
+  const dDep=function(p){return Math.hypot(p.x-dep.x,p.y-dep.y);};
+  // zone recoupée après (limite) : seuls les points gardés comptent ; bouts = 1er et dernier gardés
+  const depIn=(typeof o.departIn==='function')?o.departIn:function(){return true;};
+  const ends=function(P){ // segments parcourus tous les 0,5 mm (les passes droites n'ont que leurs bouts)
+    let a=null,b=null;
+    for(let k=0;k<P.length;k++){
+      const q=P[k],p0=k>0?P[k-1]:null,n=p0?Math.max(1,Math.min(400,Math.ceil(Math.hypot(q.x-p0.x,q.y-p0.y)/0.5))):1;
+      for(let s=p0?1:0;s<=n;s++){const u=p0?s/n:1,x=p0?p0.x+(q.x-p0.x)*u:q.x,y=p0?p0.y+(q.y-p0.y)*u:q.y;
+        if(depIn(x,y)){const m={x:x,y:y};if(!a)a=m;b=m;}}
+    }
+    return a?[a,b]:null;
+  };
+  if(dep&&typeof o.departIn==='function'){
+    // passes entièrement hors de la zone (recoupées ensuite) : retirées d'avance
+    for(let i=zones.length-1;i>=0;i--){const Z=zones[i];Z.chains=Z.chains.filter(function(C){return C.pts&&ends(C.pts);});if(!Z.chains.length)zones.splice(i,1);}
+  }
+  if(dep&&zones.length>1){
+    const dz=function(Z){let b=1/0;Z.chains.forEach(function(C){const E=C.pts&&ends(C.pts);if(E)b=Math.min(b,dDep(E[0]),dDep(E[1]));});return b;};
+    if(dz(zones[zones.length-1])<dz(zones[0])-1e-9)zones.reverse();
+  }
+  let depFlip=false; // V1.3.35 : 1re passe gardée dans la zone déjà orientée
   let prevEnd=null; // dernier point émis + tangente (liaison inter-zones par spline)
   let lastSense=1; // 2026-10-13-007 : SENS OPPOSÉ (bidir façon Fusion) — sens
   // de la dernière chaîne émise (+1/-1), pour alterner le sens de coupe.
@@ -767,6 +791,10 @@ function* faoGenGeoFinishIt(mesh,o){
     for(let ci=0;ci<Z.chains.length;ci++){
       const C=Z.chains[ci];
       let curSense=1; // sens de CETTE chaîne (+1 naturel, -1 si la sélection l'inverse — sens opposé 2026-10-13-007)
+      if(dep&&!prevEnd&&!depFlip&&sensBidir&&C.pts&&C.pts.length>1){
+        const E=ends(C.pts);
+        if(E){depFlip=true;if(dDep(E[1])<dDep(E[0])-1e-9){C.pts=C.pts.slice().reverse();curSense=-1;}}
+      }
       if(ci>0||(ci===0&&prevEnd)){
         // Chaîne (fermée : tous les démarrages × 2 sens ; ouverte : droit ou
         // inversé) choisie pour QUE la liaison depuis la chaîne précédente

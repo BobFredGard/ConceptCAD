@@ -137,9 +137,14 @@ function faoFacingStockDir(stock,u){
 function faoGenFacing(stock,o){
   o=o||{};
   const u=faoFacingDir(o);
-  if(!u)return faoGenFacing0(stock,o);
+  // V1.3.35 : départ choisi (fraise glissée dans la vue) — le coin le plus proche (symétries)
+  const dep0=(o.depart&&isFinite(+o.depart.x)&&isFinite(+o.depart.y))?{x:+o.depart.x,y:+o.depart.y}:null;
+  const flip=function(S,mv,dep){return dep?faoMovesRectDepart(mv,dep,(+S.x0+ +S.x1)/2,(+S.y0+ +S.y1)/2,false):mv;};
+  if(!u)return flip(stock,faoGenFacing0(stock,o),dep0);
   const R=function(q){ return (Math.round(q*1e6)/1e6)||0; };
-  return faoGenFacing0(faoFacingStockDir(stock,u),o).map(function(m){
+  const SD=faoFacingStockDir(stock,u);
+  const depU=dep0?{x:dep0.x*u[0]+dep0.y*u[1],y:-dep0.x*u[1]+dep0.y*u[0]}:null;
+  return flip(SD,faoGenFacing0(SD,o),depU).map(function(m){
     return Object.assign({},m,{x:R(m.x*u[0]-m.y*u[1]),y:R(m.x*u[1]+m.y*u[0])});
   });
 }

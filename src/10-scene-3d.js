@@ -767,6 +767,7 @@ function animate(){
   try{if(typeof hn3Tick==='function')hn3Tick();}catch(e){} // cases sous chaque trou d'un perçage normal (76-percage-normal)
   try{if(typeof rs3Tick==='function')rs3Tick();}catch(e){} // ✂ cases « enlever » sous chaque copie d'une répétition (40-45)
   try{if(typeof faoPoseSync==='function')faoPoseSync();}catch(e){}
+  try{if(typeof faoDepSync==='function')faoDepSync();}catch(e){} // V1.3.35 : la fraise au départ de l'opération sélectionnée (89-fao-depart)
   try{floorFollowTick();}catch(e){} // le sol suit le brut / les corps affichés (V0.23.12)
   try{if(typeof faoFaceHlSync==='function')faoFaceHlSync();}catch(e){} // faces bleues / rouges de l'op sélectionnée
   try{if(typeof holeThreadVisSync==='function')holeThreadVisSync();}catch(e){} // filets taraudés : cachés avec leur corps (76)

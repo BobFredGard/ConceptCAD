@@ -158,11 +158,14 @@ function faoGenContourProfil(mesh,loop0,o){
     // V0.99.97 (Renfort : « Pourquoi l'entrée descend puis remonte pour aller chercher une autre
     // entrée? ») : choisi au premier niveau, puis le MÊME à chaque niveau (comme Fusion) — avant,
     // le départ glissait le long du congé d'un niveau à l'autre
-    if(run.closed&&(cur||run._bi!==undefined)){
+    // V1.3.35 (Fred : « positionner la fraise à l'endroit d'où l'on veut qu'elle commence ») :
+    // sans position courante, le départ choisi par l'utilisateur (o.depart) sert de référence
+    const ref=cur||o.depart||null;
+    if(run.closed&&(ref||run._bi!==undefined)){
       let bi=run._bi;
       if(bi===undefined){
         let bd=1/0;bi=0;
-        for(let i=0;i+1<pts.length;i++){const q=(pts[i][0]-cur.x)*(pts[i][0]-cur.x)+(pts[i][1]-cur.y)*(pts[i][1]-cur.y);if(q<bd){bd=q;bi=i;}}
+        for(let i=0;i+1<pts.length;i++){const q=(pts[i][0]-ref.x)*(pts[i][0]-ref.x)+(pts[i][1]-ref.y)*(pts[i][1]-ref.y);if(q<bd){bd=q;bi=i;}}
       }
       run._bi=bi;
       const body=pts.slice(bi,pts.length-1).concat(pts.slice(0,bi));

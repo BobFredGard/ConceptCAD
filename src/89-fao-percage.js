@@ -576,14 +576,30 @@ function faoDrillDepthOf(op,t,h){
 }
 function faoDrillOrder(pts,mode,start){
   // pts : [{x,y,…}] → ordre. 'auto' : plus proche voisin + 2-opt ; 'zigzag' : rangées en Y.
-  const P=pts.slice();if(P.length<3||mode==='sel')return P;
+  // V1.3.35 : start = départ choisi par l'utilisateur (fraise glissée dans la vue) — le 1er trou
+  // percé est le plus proche ; 'sel' garde l'ordre choisi en tournant la liste
+  const P=pts.slice();
+  const dS=function(p){return start?Math.hypot(p.x-start.x,p.y-start.y):0;};
+  if(mode==='sel'||P.length<2){
+    if(!start||P.length<2)return P;
+    let bi=0;for(let i=1;i<P.length;i++)if(dS(P[i])<dS(P[bi]))bi=i;
+    return P.slice(bi).concat(P.slice(0,bi));
+  }
   if(mode==='zigzag'){
     const ys=P.map(function(p){return p.y;}).sort(function(a,b){return a-b;});
     const tol=Math.max(1,(ys[ys.length-1]-ys[0])/50);
     P.sort(function(a,b){return Math.abs(a.y-b.y)>tol?a.y-b.y:a.x-b.x;});
     const rows=[];P.forEach(function(p){const r=rows[rows.length-1];if(r&&Math.abs(r[0].y-p.y)<=tol)r.push(p);else rows.push([p]);});
-    return rows.reduce(function(o,r,i){return o.concat(i%2?r.reverse():r);},[]);
+    // 4 façons de parcourir les rangées (bas/haut, gauche/droite) : celle qui part au plus près
+    let best=null;
+    [false,true].forEach(function(revR){[false,true].forEach(function(revX){
+      const R=revR?rows.slice().reverse():rows;
+      const o=R.reduce(function(acc,r,i){const q=r.slice();if((i%2===1)!==revX)q.reverse();return acc.concat(q);},[]);
+      if(!best||dS(o[0])<dS(best[0])-1e-9)best=o;
+    });});
+    return start?best:rows.reduce(function(o,r,i){return o.concat(i%2?r.reverse():r);},[]);
   }
+  if(P.length<3&&!start)return P;
   const s=start||{x:P[0].x,y:P[0].y};
   const out=[];let cx=s.x,cy=s.y;const left=P.slice();
   while(left.length){let bi=0,bd=Infinity;for(let i=0;i<left.length;i++){const d=Math.hypot(left[i].x-cx,left[i].y-cy);if(d<bd){bd=d;bi=i;}}
@@ -612,7 +628,7 @@ function faoDrillPlan(op,job){
   // V0.23.20 : trou dont la pointe descendrait dans un corps FAO -> retiré
   list=faoWallDrillFilter(list,job,(t&&+t.d>0)?+t.d:10);
   // saisie XY historique : ordre saisi (programmes existants inchangés) sauf choix explicite
-  return faoDrillOrder(list,op.order||(op.src==='model'?'auto':'sel'));
+  return faoDrillOrder(list,op.order||(op.src==='model'?'auto':'sel'),faoOpDepart(op));
 }
 function faoGenDrillPlan(plan,secuAbs,op){
   // Taraudage : le taraud RESSORT à la MÊME avance qu'il est entré (F = pas × S),

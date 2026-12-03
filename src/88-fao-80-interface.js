@@ -2104,6 +2104,7 @@ function faoOpCardElement(setup,op,i){
       +(kc>1?(' × '+kc+' copies = ≈'+(ee.tmin*kc).toFixed(1)+' min'):'');
   }
   rr.appendChild(rs);
+  try{ faoDepartRows(d,setup,op); }catch(e){} // V1.3.35 : point de départ (fraise glissée dans la vue)
   try{ faoOpFrameRows(d,setup,op); }catch(e){} // 2026-10-16-020 : repère propre (3+2) de l'opération
   d.appendChild(rr);
   try{ const tc=faoCardTabs(d,op); if(tc)return tc; }catch(e){}
