@@ -55,6 +55,17 @@ const {loadApp}=require('./appvm.cjs');
     A(T.viewSig(v)!==sig0,'9 : une occurrence bouge : la vue se recalcule');
     const g2=window.__mepTest.geo(v);
     A(near(Math.min(...g2.els.filter(e=>e.t==='L').map(e=>Math.min(e.x1,e.x2))),-55,1e-3),'10 : … et suit (X min -55)');
+    // V1.4.4 : vues gardées dans le fichier (champ mepg) — reprises seulement si rien n'a changé
+    const F=window.mepGeoVersFichier();
+    A(F&&F.v===1&&F.vues[v.id]&&F.vues[v.id].geo.els.length===g2.els.length,'10b : vue à jour mise dans le fichier ('+(F?Object.keys(F.vues).length:0)+' vue)');
+    const marque=o=>{const c=JSON.parse(JSON.stringify(o));c.vues[v.id].geo._marque=1;return c;};
+    T.geoClear();window.mepGeoDuFichier(marque(F));
+    A(T.geo(v)._marque===1,'10c : rouvert sans changement : vue reprise du fichier, pas recalculée');
+    T.geoClear();window.mepGeoDuFichier(Object.assign(marque(F),{ver:'autre pièce'}));
+    A(!T.geo(v)._marque,'10d : pièce changée depuis l enregistrement : vue recalculée');
+    T.geoClear();window.mepGeoDuFichier(marque(F));const tg=v.tangent;v.tangent=!tg;
+    A(!T.geo(v)._marque,'10e : réglage de la vue changé : vue recalculée');v.tangent=tg;
+    T.geoClear();window.mepGeoDuFichier(null);
     const v0=T.addView({kind:'base',vk:'front'});
     A(T.meshesOf(v0).length===0,'11 : vue « Assemblée » de la racine : ses propres corps seulement (aucun)');
     // nomenclature

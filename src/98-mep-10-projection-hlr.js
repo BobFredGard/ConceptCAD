@@ -187,9 +187,44 @@
     view._persp={E:K.E,dist:K.dist,cu:K.cu,cv:K.cv};
     return geo;
   }
+  /* V1.4.4 : vues gardées dans le fichier (champ mepg du paquet, 90-50). SIRAP-14-000 : passer au
+     PLAN après l'ouverture rejouait les pièces pour leurs formes exactes (20 s) puis recalculait la
+     vue. Une vue enregistrée est reprise telle quelle si l'empreinte de la géométrie (mepGeomKey) et
+     celle de la vue (mepViewSig) sont celles de l'enregistrement ; sinon elle est recalculée. */
+  let mepGeoFichier=null; // {ver, vues:{id:{sig,geo}}} lu à l'ouverture, consommé vue par vue
+  function mepGeoCacheGet(v,ver){
+    let c=mepGeoCache.get(v.id);
+    if((!c||c.ver!==ver)&&mepGeoFichier&&mepGeoFichier.ver===ver){
+      const e=mepGeoFichier.vues[v.id];
+      if(e&&e.geo&&Array.isArray(e.geo.els)){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+    }
+    return c;
+  }
+  function mepGeoGardable(v,geo){
+    // lignes seules : ni rendu 3D, ni ombrage, ni perspective (images, faces) — géométrie exacte
+    return !!geo&&/^OCCT/.test(geo.src||'')&&!v.shade&&!v.render3d&&!v.real&&!mepPerspOf(v)&&!geo.img3d&&!geo.faces;
+  }
+  function mepGeoVersFichier(){
+    // vues à jour des planches du document → {v, ver, vues} ou null
+    try{
+      if(typeof doc==='undefined'||!doc||!doc.mep||!Array.isArray(doc.mep.sheets))return null;
+      const ver=mepGeomKey(),vues={};let n=0;
+      doc.mep.sheets.forEach(sh=>(sh.views||[]).forEach(v=>{
+        if(!v||!v.id)return;
+        const c=mepGeoCacheGet(v,ver);
+        let sig=null;try{sig=mepViewSig(v);}catch(e){return;}
+        if(c&&c.ver===ver&&c.sig===sig&&mepGeoGardable(v,c.geo)){vues[v.id]={sig,geo:c.geo};n++;}
+        else if(mepGeoFichier&&mepGeoFichier.ver===ver&&mepGeoFichier.vues[v.id]){vues[v.id]=mepGeoFichier.vues[v.id];n++;} // lue, pas encore affichée
+      }));
+      return n?JSON.parse(JSON.stringify({v:1,ver,vues})):null;
+    }catch(e){return null;}
+  }
+  function mepGeoDuFichier(o){
+    mepGeoFichier=o&&o.v===1&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
+  }
   function mepGeoOf(view){
-    const c=mepGeoCache.get(view.id);
     const ver=mepGeomKey();
+    const c=mepGeoCacheGet(view,ver);
     if(c&&c.ver===ver&&c.sig===mepViewSig(view))return c.geo;
     // V0.99.50 : vue partie sur les workers — pas de calcul en double sur la page en attendant
     // (panneau latéral, cotes…) : ancienne image, ou vue vide ; tout est redessiné à leur retour
@@ -1012,24 +1047,215 @@
     // (Cavité Usinage, vue ISO) — sans cela la vue n'était jamais retrouvée et repartait sans fin
     return h+'|'+axes.map(x=>(+x).toFixed(12)).join(',')+'|'+cats.map(c=>c[0]+c[1]).join(',');
   }
+  function mepHlrCats(view){
+    // catégories d'arêtes, dans l'ordre d'émission : [type, visible, trait, classement des tangentes]
+    const mode=view.mode||'hide';
+    const kindV=view.section?'sect':'sharp';
+    const cats=[['HLRBRep_Sharp',1,kindV,'v'],['HLRBRep_OutLine',1,kindV,null]];
+    if(view.tangent)cats.push(['HLRBRep_Rg1Line',1,'tangent',null]); // V0.86.0 : tangentes grises dans les coupes aussi
+    if(mode==='dash'){
+      cats.push(['HLRBRep_Sharp',0,'hidden','h'],['HLRBRep_OutLine',0,'hidden',null]);
+      if(view.tangent)cats.push(['HLRBRep_Rg1Line',0,'hidden',null]);
+    }
+    return cats;
+  }
+  function mepHlrLots(model,axes,cats){
+    // Arêtes de UN solide (ou composé) pour un regard : {lots} (une liste de polylignes par catégorie,
+    // repère du solide), {releve:true} pendant le relevé des workers, null en cas d'échec.
+    // Réponse des workers d'abord (mepHlrPre), sinon calcul sur la page — toujours sur le solide relu.
+    const C=mepHlrCollecte;
+    let O=null,hlr=null,relu=null;
+    try{if(occt.BinTools&&occt.BinTools.Write)O=mepHlrOctets(model);}catch(e){O=null;}
+    if(O&&(C||mepHlrPre.size)){
+      const key=mepHlrCle(O.h,axes,cats);
+      if(C){
+        C.octetsVues=(C.octetsVues||0)+O.brep.length;
+        if(!mepHlrPre.has(key)&&!C.some(j=>j.key===key))C.push({key,brep:O.brep,axes,cats:cats.map(c=>[c[0],c[1]])});
+        return {releve:true};
+      }
+      const r=mepHlrPre.get(key);
+      if(r&&r!=='ko')return {lots:r.lots.map(occHlrDepaquet)};
+    }
+    if(C)return {releve:true};
+    try{
+      try{if(O)relu=occBinRead(O.brep);}catch(e){relu=null;}
+      hlr=new occt.HLRAppli_ReflectLines(relu||model);
+      hlr.SetAxes(axes[0],axes[1],axes[2],0,0,0,axes[3],axes[4],axes[5]);
+      hlr.Perform();
+      const T=occt.HLRBRep_TypeOfResultingEdge;
+      return {lots:cats.map(c=>occHlrEdgePts(hlr.GetCompoundOf3dEdges(T[c[0]],!!c[1],true)))};
+    }catch(e){return null;}
+    finally{try{hlr&&hlr.delete();}catch(e){}try{relu&&relu.delete();}catch(e){}}
+  }
+  /* ═══ V1.4.4 : vue d'ASSEMBLAGE par pièce ═══
+     SIRAP-14-000 : 161 occurrences de 7 pièces, un seul HLR sur le composé (23 Mo de BRep) = 36 s
+     sur un cœur ; chaque pièce seule : 1 s au plus. Les arêtes vues/cachées PAR LA PIÈCE ELLE-MÊME
+     sont calculées exactement, une fois par pièce et par orientation (12 calculs, répartis sur les
+     workers), puis placées à chaque occurrence. Ce que les AUTRES pièces cachent est lu dans un tampon
+     de profondeur de leurs triangles : chaque pixel garde la surface la plus proche ET la plus proche
+     d'une autre occurrence, si bien qu'une pièce ne se cache jamais elle-même par l'erreur de corde de
+     son maillage (c'est le HLR exact qui en décide). Test au pixel du point (~0,1 mm) : avec ses
+     8 voisins, le bord du trou d'une plaque restait visible sous la collerette d'un bouchon. */
+  let mepHlrCorpsDe=null; // forme → corps (triangles), posé par mepBuildGeoIn
+  const MEP_ASM_MIN=8;    // occurrences au moins : en dessous, le HLR du composé reste le plus juste
+  function mepTrisOf(bd){
+    // triangles du corps dans le repère du monde : 9 nombres par triangle
+    if(!bd)return null;
+    if(bd.tri&&bd.tri.length>=9)return bd.tri;
+    const g=bd.mesh&&bd.mesh.geometry;if(!g||!g.attributes||!g.attributes.position)return null;
+    try{bd.mesh.updateMatrixWorld();}catch(e){}
+    const pos=g.attributes.position,idx=g.index,mw=bd.mesh.matrixWorld,tmp=new THREE.Vector3();
+    const nT=idx?idx.count/3:pos.count/3,out=new Float32Array(nT*9);
+    for(let t=0,o=0;t<nT;t++)for(let j=0;j<3;j++){
+      const i=idx?idx.getX(t*3+j):t*3+j;
+      tmp.set(pos.getX(i),pos.getY(i),pos.getZ(i));try{tmp.applyMatrix4(mw);}catch(e){}
+      out[o++]=tmp.x;out[o++]=tmp.y;out[o++]=tmp.z;
+    }
+    return out;
+  }
+  function mepDepthAutres(view,tris){
+    // tris[i] : triangles (monde) de l'occurrence i → test(p,i) : p caché par une AUTRE occurrence ?
+    const u=view.u,vv=view.v,dir=view.dir;
+    let minu=1e9,maxu=-1e9,minv=1e9,maxv=-1e9,mind=1e9,maxd=-1e9;
+    tris.forEach(T=>{if(!T)return;for(let i=0;i<T.length;i+=3){
+      const x=T[i],y=T[i+1],z=T[i+2];
+      const a=x*u[0]+y*u[1]+z*u[2],b=x*vv[0]+y*vv[1]+z*vv[2],d=x*dir[0]+y*dir[1]+z*dir[2];
+      if(a<minu)minu=a;if(a>maxu)maxu=a;if(b<minv)minv=b;if(b>maxv)maxv=b;if(d<mind)mind=d;if(d>maxd)maxd=d;}});
+    if(!(maxu>minu)||!(maxv>minv))return null;
+    const pad=(maxu-minu+maxv-minv)*0.01+1;minu-=pad;maxu+=pad;minv-=pad;maxv+=pad;
+    // 0,05 mm par pixel au mieux, 4096 pixels au plus de côté et 8 millions en tout (SIRAP-14-000 : 0,15 mm)
+    const ext=Math.max(maxu-minu,maxv-minv);
+    const px=Math.max(0.05,ext/4096,Math.sqrt((maxu-minu)*(maxv-minv)/8e6));
+    const W=Math.max(1,Math.ceil((maxu-minu)/px)),H=Math.max(1,Math.ceil((maxv-minv)/px));
+    const su=W/(maxu-minu),sv=H/(maxv-minv);
+    const d1=new Float32Array(W*H).fill(-1e30),d2=new Float32Array(W*H).fill(-1e30),id1=new Int32Array(W*H).fill(-1);
+    const put=(o,d,k)=>{
+      if(id1[o]===k){if(d>d1[o])d1[o]=d;}
+      else if(d>d1[o]){if(id1[o]>=0&&d1[o]>d2[o])d2[o]=d1[o];d1[o]=d;id1[o]=k;}
+      else if(d>d2[o])d2[o]=d;
+    };
+    tris.forEach((T,k)=>{
+      if(!T)return;
+      for(let i=0;i+8<T.length;i+=9){
+        const P=[0,3,6].map(j=>{const x=T[i+j],y=T[i+j+1],z=T[i+j+2];
+          return[(x*u[0]+y*u[1]+z*u[2]-minu)*su,(x*vv[0]+y*vv[1]+z*vv[2]-minv)*sv,x*dir[0]+y*dir[1]+z*dir[2]];});
+        const [A,B,Cc]=P;
+        const det=(B[0]-A[0])*(Cc[1]-A[1])-(B[1]-A[1])*(Cc[0]-A[0]);
+        if(Math.abs(det)<1e-12)continue;
+        const x0=Math.max(0,Math.floor(Math.min(A[0],B[0],Cc[0]))),x1=Math.min(W-1,Math.ceil(Math.max(A[0],B[0],Cc[0])));
+        const y0=Math.max(0,Math.floor(Math.min(A[1],B[1],Cc[1]))),y1=Math.min(H-1,Math.ceil(Math.max(A[1],B[1],Cc[1])));
+        const inv=1/det;
+        for(let py=y0;py<=y1;py++)for(let qx=x0;qx<=x1;qx++){
+          const lx=qx+0.5-A[0],ly=py+0.5-A[1];
+          const w1=(lx*(Cc[1]-A[1])-ly*(Cc[0]-A[0]))*inv,w2=((B[0]-A[0])*ly-(B[1]-A[1])*lx)*inv,w0=1-w1-w2;
+          if(w0<0||w1<0||w2<0)continue;
+          put(py*W+qx,w0*A[2]+w1*B[2]+w2*Cc[2],k);
+        }
+      }
+    });
+    // caché par une AUTRE pièce devant de plus de 1/50 mm, comme le HLR exact du composé. Plus de marge
+    // au pixel (elle servait contre l'erreur de corde de la pièce elle-même, que les numéros écartent) :
+    // SIRAP-14-000, douille Ensat Ø 18 à 0,2 mm sous la face de la plaque → cachée ; bouchon à fleur → le
+    // bord du trou reste vu
+    const tolC=0.02+(maxd-mind)*1e-6;
+    const test=(p,k)=>{
+      const iu=Math.floor((p[0]*u[0]+p[1]*u[1]+p[2]*u[2]-minu)*su),iv=Math.floor((p[0]*vv[0]+p[1]*vv[1]+p[2]*vv[2]-minv)*sv);
+      const d=p[0]*dir[0]+p[1]*dir[1]+p[2]*dir[2]+tolC;
+      if(iu<0||iv<0||iu>=W||iv>=H)return false;
+      const o=iv*W+iu,oc=id1[o]!==k?d1[o]:d2[o];
+      return oc>d;
+    };
+    test.px=px;
+    return test;
+  }
+  function mepHlrAsm(geo,view,shapes,added){
+    // → true si la vue est faite (ou relevée pour les workers) ; false : HLR du composé, comme avant
+    const n=shapes.filter(s=>s&&s._asmSrc&&s._asmSrc.shape&&s._asmSrc.F).length;
+    if(typeof window!=='undefined'&&window.__mepAsmOff)return false; // tests : HLR du composé, pour comparer
+    if(n<MEP_ASM_MIN||view.section||!mepHlrCorpsDe||!shapes.every(s=>!s||mepHlrCorpsDe.has(s)))return false;
+    const C=mepHlrCollecte;
+    const cats=mepHlrCats(view),dir=view.dir,u=view.u;
+    const srcId=new Map();let nid=0;
+    const groups=new Map();
+    shapes.forEach((sh,i)=>{
+      if(!sh)return;
+      const S=sh._asmSrc,F=S&&S.F;
+      const det=F?F.x[0]*(F.y[1]*F.z[2]-F.y[2]*F.z[1])-F.x[1]*(F.y[0]*F.z[2]-F.y[2]*F.z[0])+F.x[2]*(F.y[0]*F.z[1]-F.y[1]*F.z[0]):0;
+      let key,src,axes,FF=null;
+      if(S&&S.shape&&det>0){
+        // regard dans le repère de la pièce : R^T·dir, R^T·u (R = colonnes F.x, F.y, F.z)
+        const loc=w=>[w[0]*F.x[0]+w[1]*F.x[1]+w[2]*F.x[2],w[0]*F.y[0]+w[1]*F.y[1]+w[2]*F.y[2],w[0]*F.z[0]+w[1]*F.z[1]+w[2]*F.z[2]];
+        const ld=loc(dir),lu=loc(u);
+        axes=[ld[0],ld[1],ld[2],lu[0],lu[1],lu[2]].map(x=>Math.round(x*1e12)/1e12);
+        if(!srcId.has(S.shape))srcId.set(S.shape,nid++);
+        key=srcId.get(S.shape)+'|'+axes.join(',');src=S.shape;FF=F;
+      }else{ // corps du composant actif, occurrence en miroir : calcul à part, dans le monde
+        axes=[dir[0],dir[1],dir[2],u[0],u[1],u[2]];key='i'+i;src=sh;
+      }
+      let g=groups.get(key);if(!g){g={src,axes,occ:[]};groups.set(key,g);}
+      g.occ.push({i,F:FF});
+    });
+    const res=[];
+    for(const g of groups.values()){
+      const r=mepHlrLots(g.src,g.axes,cats);
+      if(!r)return false;
+      if(!r.releve)res.push({g,lots:r.lots});
+    }
+    if(C)return true; // relevé : les calculs par pièce partent sur les workers
+    const tris=shapes.map(sh=>mepTrisOf(mepHlrCorpsDe.get(sh)));
+    const hid=mepDepthAutres(view,tris);
+    const tanTest=mepHlrTanIdx(view,shapes);
+    const tanV=tanTest?{test:tanTest,kind:view.tangent?'tangent':null}:null;
+    const tanH=tanTest?{test:tanTest,kind:view.tangent?'hidden':null}:null;
+    const dash=(view.mode||'hide')==='dash';
+    const step=hid?hid.px*0.75:1;
+    let nEl=0;
+    res.forEach(({g,lots})=>g.occ.forEach(({i,F})=>{
+      const pl=F?p=>[F.o[0]+F.x[0]*p[0]+F.y[0]*p[1]+F.z[0]*p[2],F.o[1]+F.x[1]*p[0]+F.y[1]*p[1]+F.z[1]*p[2],F.o[2]+F.x[2]*p[0]+F.y[2]*p[1]+F.z[2]*p[2]]:p=>p;
+      cats.forEach((c,ci)=>{
+        const tan=c[3]==='v'?tanV:c[3]==='h'?tanH:null;
+        const vis=[],cach=[];
+        (lots[ci]||[]).forEach(P0=>{
+          const P=P0.map(pl);
+          if(!hid||!c[1]){vis.push(P);return;} // arête déjà cachée par sa pièce : rien à tester
+          // découpe aux changements de visibilité (points resserrés au pixel, bascule affinée)
+          let run=[P[0]],h0=hid(P[0],i);
+          const flush=(h)=>{if(run.length>1)(h?cach:vis).push(run);};
+          for(let s=0;s+1<P.length;s++){
+            const A=P[s],B=P[s+1],L=Math.hypot(B[0]-A[0],B[1]-A[1],B[2]-A[2]);
+            const m=Math.max(1,Math.ceil(L/step));
+            for(let t=1;t<=m;t++){
+              const f=t/m,Q=t===m?B:[A[0]+(B[0]-A[0])*f,A[1]+(B[1]-A[1])*f,A[2]+(B[2]-A[2])*f];
+              const h=hid(Q,i);
+              if(h!==h0){
+                let a=(t-1)/m,b=f;
+                for(let k=0;k<8;k++){const mf=(a+b)/2,M=[A[0]+(B[0]-A[0])*mf,A[1]+(B[1]-A[1])*mf,A[2]+(B[2]-A[2])*mf];if(hid(M,i)===h0)a=mf;else b=mf;}
+                const X=[A[0]+(B[0]-A[0])*a,A[1]+(B[1]-A[1])*a,A[2]+(B[2]-A[2])*a];
+                run.push(X);
+                flush(h0);run=[X];h0=h;
+              }
+              if(t===m)run.push(B);
+            }
+          }
+          flush(h0);
+        });
+        nEl+=mepHlrEmit(geo,added,view,vis,c[2],tan);
+        if(dash&&cach.length)nEl+=mepHlrEmit(geo,added,view,cach,c[2]==='tangent'?(view.tangent?'hidden':null):'hidden',c[3]==='v'?tanH:null);
+      });
+    }));
+    return nEl>0;
+  }
   function mepHlrExact(geo,view,shapes,added){
     if(typeof occt==='undefined'||!occt)return false;
     if(!occt.HLRAppli_ReflectLines||!occt.HLRBRep_TypeOfResultingEdge)return false;
+    try{if(view.asm&&mepHlrAsm(geo,view,shapes,added))return true;}catch(e){try{console.warn(e);}catch(_){}}
     let model=null,hlr=null,owned=false;
     const C=mepHlrCollecte;
     try{
       model=occCompoundOf(shapes);
       if(!model)return false;
       owned=shapes.length>1;
-      const mode=view.mode||'hide';
-      const kindV=view.section?'sect':'sharp';
-      // catégories d'arêtes, dans l'ordre d'émission : [type, visible, trait, classement des tangentes]
-      const cats=[['HLRBRep_Sharp',1,kindV,'v'],['HLRBRep_OutLine',1,kindV,null]];
-      if(view.tangent)cats.push(['HLRBRep_Rg1Line',1,'tangent',null]); // V0.86.0 : tangentes grises dans les coupes aussi
-      if(mode==='dash'){
-        cats.push(['HLRBRep_Sharp',0,'hidden','h'],['HLRBRep_OutLine',0,'hidden',null]);
-        if(view.tangent)cats.push(['HLRBRep_Rg1Line',0,'hidden',null]);
-      }
+      const cats=mepHlrCats(view);
       const axes=[view.dir[0],view.dir[1],view.dir[2],view.u[0],view.u[1],view.u[2]];
       let lots=null,O=null;
       // Le HLR part du solide RELU en BRep binaire, sur la page comme dans le worker : le même solide
@@ -1074,7 +1300,7 @@
     // Calculs d'arêtes cachées que demanderaient ces vues (hors cache) → [{key,brep,axes,cats}]
     const jobs=[],ver=mepGeomKey();
     views.forEach(v=>{
-      const c=mepGeoCache.get(v.id);
+      const c=mepGeoCacheGet(v,ver);
       try{if(c&&c.ver===ver&&c.sig===mepViewSig(v))return;}catch(e){}
       mepHlrCollecte=jobs;
       if(ids)ids.add(v.id);
@@ -1097,7 +1323,7 @@
     {
       const ver=mepGeomKey();let tot=0,inconnue=false,une=false;
       sh.views.forEach(v=>{
-        const c=mepGeoCache.get(v.id);
+        const c=mepGeoCacheGet(v,ver);
         try{if(c&&c.ver===ver&&c.sig===mepViewSig(v))return;}catch(e){}
         une=true;
         const d=mepVueDuree.get(v.id);if(d==null)inconnue=true;else tot+=d;

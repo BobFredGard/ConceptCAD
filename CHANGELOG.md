@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**883 versions**, de `2026-09-28b` à `V1.4.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**884 versions**, de `2026-09-28b` à `V1.4.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10039,3 +10039,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `47 asmCacheKey` : texte aux propriétés triées (`asmCacheCanon`), suffixe `|o` ; `90-50 docHashSrc` : `_calc` et `_rate` retirés comme dans la clé des points de contrôle. Les images déjà rangées ne correspondent plus : chaque assemblage est rejoué une fois, puis gardé au prochain enregistrement. `20-30 occFaceBoxLarge` : boîte rapide (`BRepBndLib.Add`, pôles des surfaces + marge) qui contient la boîte exacte, pour écarter d'avance : `occPlaneSeams` (faces hors de la zone découpée), `occFindFaceAny0` (face courbe : distance du centre à la boîte rapide, minorant de la note) ; `occFindFace0` et la recherche par ancre : normale et type de surface d'abord, boîte exacte ensuite. Mêmes faces retenues qu'avant (FORMES_VER inchangé). SIRAP-14-000 : rejeu de toutes les pièces 49 → 28 s (SIRAP-14-003 compris), réouverture du fichier réenregistré 49 → 1,3 s, PLAN : préparation figée 45 → 20 s (calcul de la vue inchangé, 36 s sur un cœur, écran libre).
 
 **Test** : `test_composants_cache` 9d (mêmes valeurs dans un autre ordre → même clé), 9e (`_calc` → même clé) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000 (D:\Copies-PLM\SIRAP-14-000-mesure) ; `npm run ci` vert.
+
+## V1.4.4 - PLAN d'assemblage : vue calculée pièce par pièce, vues gardées dans le fichier
+
+**Cause** : Fred, 03/12 : passage au PLAN de SIRAP-14-000 « hyper long ». Après V1.4.3 restaient 36 s de calcul de la vue d'assemblage sur un seul cœur (les 161 occurrences fondues en un seul solide de 23 Mo, impossible à partager) et 20 s figées à chaque ouverture du PLAN, le temps de rejouer les pièces pour retrouver leurs formes exactes.
+
+**Correctif** : `98-mep-10 mepHlrAsm` : vue « Assemblage » d'au moins 8 corps, sans coupe : chaque pièce est projetée seule (une fois par pièce et par orientation, sur les cœurs comme les autres vues), puis ses traits sont coupés là où une autre pièce passe devant (`mepDepthAutres` : profondeur de la plus proche et de la seconde plus proche d'une autre occurrence par pixel, trait caché seulement si une autre pièce est devant de plus de 0,02 mm, bord affiné par 8 dichotomies) ; `98-mep-20` : `mepHlrCorpsDe` relie chaque forme à ses triangles. `mepGeoVersFichier` / `mepGeoDuFichier` + `90-50 bundleSerialise/bundleRestore` (champ `mepg`) : les vues en traits à jour partent dans le fichier ; à l'ouverture, une vue est reprise telle quelle si l'empreinte de la géométrie (`mepGeomKey`) et celle de la vue (`mepViewSig`) n'ont pas changé, sinon recalculée (`mepGeoCacheGet` partout où le cache des vues est lu). Rendus, ombrages et perspectives ne sont pas gardés.
+
+**Test** : `test_composants_plan` 10b à 10e (vue mise dans le fichier, reprise sans changement, recalculée si la pièce ou un réglage de la vue change) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000 : calcul de la vue 36 s → environ 3 s, dessin identique à l'ancien (DXF comparé trait à trait) ; fichier réenregistré : ouverture 0,5 s, PLAN affiché sans calcul ni blocage, 277 traits identiques ; `npm run ci` vert.

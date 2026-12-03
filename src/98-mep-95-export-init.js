@@ -326,7 +326,7 @@
   function mepSheetStale(){
     const sh=mepSheet(),ver=mepGeomKey();
     if(!sh.views.length)return (typeof asmPlanOn==='function'&&asmPlanOn())||(typeof bodies!=='undefined'&&bodies.some(b=>b&&!b.ghost&&b.kind!=='ghost'&&b.mesh&&b.mesh.visible!==false));
-    return sh.views.some(v=>{const c=mepGeoCache.get(v.id);try{return !c||c.ver!==ver||c.sig!==mepViewSig(v);}catch(e){return true;}});
+    return sh.views.some(v=>{const c=mepGeoCacheGet(v,ver);try{return !c||c.ver!==ver||c.sig!==mepViewSig(v);}catch(e){return true;}});
   }
   let mepBusyEl=null,mepBusyTok=0;
   function mepBusyShow(){
@@ -438,6 +438,7 @@
   }catch(e){}
   // exports publics
   window.mepSetActive=mepSetActive;
+  window.mepGeoVersFichier=mepGeoVersFichier;window.mepGeoDuFichier=mepGeoDuFichier; // V1.4.4 : vues gardées dans le fichier (90-50)
   window.mepThemeApply=()=>{try{mepThemeApply();if(mepSt.open)mepRender();}catch(e){}};
   window.mepSetPaper=mepSetPaper;
   window.mepInit=mepInit;

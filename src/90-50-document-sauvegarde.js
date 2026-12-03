@@ -453,9 +453,11 @@ async function bundleSerialise(){
   // (l'attente de la fin du calcul, PC_ATTENTE_ENR, s'ajoute au délai de lecture)
   let pfin=null;try{if(typeof pcVersFichier==='function')pfin=await bundleAvecDelai(pcVersFichier(JSON.stringify(docObj)),'image de la pièce',null,BUNDLE_DELAI+(typeof PC_ATTENTE_ENR==='number'?PC_ATTENTE_ENR:0));}catch(e){pfin=null;}
   let cam=null;try{cam=viewCamGet();}catch(e){cam=null;} // V1.0.7 : vue 3D, remise à l'ouverture (10-scene-3d)
+  // V1.4.4 : vues du PLAN déjà calculées (98-mep-10 mepGeoVersFichier), reprises à l'ouverture si rien n'a changé
+  let mepg=null;try{if(typeof window!=='undefined'&&typeof window.mepGeoVersFichier==='function')mepg=window.mepGeoVersFichier();}catch(e){mepg=null;}
   return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,
     at:Date.now(),name:doc.name||'',doc:docObj,cam:cam||undefined,
-    nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined});
+    nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined,mepg:mepg||undefined});
 }
 let faoBundleMovesN=0;   // trajectoires embarquees dans le fichier ouvert
 function bundleReport(){
@@ -564,6 +566,8 @@ async function bundleRestore(txt,opts){
         try{ if(faoBundleWantReport&&!faoMovesPending()){ faoBundleWantReport=false; bundleReport(); } }
         catch(e){} },1500); }catch(e){}
   await deserialise(JSON.stringify(b.doc),opts);
+  // V1.4.4 : vues du PLAN enregistrées (98-mep-10) — toujours appelé : un autre fichier efface les précédentes
+  try{if(typeof window!=='undefined'&&typeof window.mepGeoDuFichier==='function')window.mepGeoDuFichier(b.mepg||null);}catch(e){}
   // image pas encore servie (noyau pas prêt : la préparation se fera au chargement du noyau) : liée à CE document
   try{if(pcFichierAttendu&&!pcFichierAttendu.doc)pcFichierAttendu.doc=doc;}catch(e){}
   // MÉMOIRE : indispensable SANS IndexedDB (le prechargeur n'y lit rien) et
