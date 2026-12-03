@@ -48,6 +48,15 @@ const vm=require('vm');
     const rows=skProjChoixListe(sk2,10,0.05);
     att(rows[0].txt==='Arête L20'&&rows[0].note.indexOf('pièce « Socle:1 »')===0&&rows[0].note.indexOf('dans le plan')>0,'6 : libellé de l’autre pièce : « '+rows[0].txt+' · '+rows[0].note+' »');
     att(rows[1].note.indexOf('cette pièce « Capot »')===0&&rows[1].note.indexOf('à 5 mm du plan')>0,'7 : libellé de la pièce : « '+rows[1].note+' »');
+    // ── 7b. V1.3.27 : survol répété — la pièce n'est plus relue à chaque mouvement (gel dans l'assemblage) ──
+    {let n=0;const f=occRefShape;occRefShape=()=>{n++;return f();};
+      for(let i=0;i<30;i++){projectEdgeAt(sk2,10+i*0.01,0.05);projectEdgesAt(sk2,10,0.05);}
+      occRefShape=f;
+      att(n===0,'7b : 30 survols et 30 appuis longs : la pièce n’est pas relue ('+n+' lectures)');
+      const q=projectEdgeAt(sk2,10,0.05);att(q&&!q.ext&&near(q.y1,0),'7c : arêtes gardées : même résultat');
+      n=0;occRefShape=()=>{n++;return f();};occLive={shape:{edges:[]}}; // rejeu : nouveau solide affiché
+      projectEdgeAt(sk2,10,0.05);occRefShape=f;occLive={shape:piece};
+      att(n>0,'7d : solide affiché changé : la pièce est relue');}
     // ── souris ──
     skTool='project';
     const C=(wx,wy)=>{const r=svg.getBoundingClientRect();const p=w2s(wx,wy);return [r.left+p[0],r.top+p[1]];};

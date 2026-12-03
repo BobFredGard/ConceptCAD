@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.26';
+const APP_VER='V1.3.27';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -28751,21 +28751,44 @@ function projEdgeVue(e,B,x,y){
   };
   return {d,dz,forme};
 }
+/* V1.3.27 : ARÊTES DE LA PIÈCE GARDÉES pendant l'outil Projeter (Fred, 03/12 : « lors de l'édition
+   d'une pièce dans un assemblage, quand je fais une esquisse et que je veux projeter une arête, le
+   logiciel freeze » ; « la projection d'entités derrière un solide avec le clic enfoncé plus d'1 s ne
+   fonctionne plus non plus »). Chaque mouvement de souris rejouait le solide jusqu'à la fonction qui
+   consomme l'esquisse puis relisait toutes ses arêtes (Engrenages, alésage du Z40 : 207 ms par
+   mouvement ; une vraie pièce : plusieurs secondes, les mouvements s'empilent, l'appui long n'arrive
+   jamais). Le solide vu par l'esquisse ne change pas tant que le solide affiché ne change pas : ses
+   arêtes sont lues une fois (cache persistant de projEdgesFor) et gardées. */
+let _projPieceMemo=null; // {sk, idx, live, skip, edges}
+function projPieceEdges(sk){
+  // → arêtes ({pts, mid, nom}) du solide vu par l'esquisse, ou null
+  if(!(typeof occHas==='function'&&occHas()))return null;
+  let idx=-1;try{idx=skConsumerIdx(sk);}catch(e){idx=-1;}
+  const live=(occLive&&occLive.shape)||null,skip=(typeof occSkipFeat!=='undefined'&&occSkipFeat)||'';
+  const M=_projPieceMemo;
+  if(M&&M.sk===sk&&M.idx===idx&&M.live===live&&M.skip===skip&&!projImportsEnAttente())return M.edges;
+  let edges=null;
+  try{edges=projEdgesFor(sk);}catch(e){edges=null;}
+  if(!edges){ // solide affiché incomplet (ouverture) : lecture directe, comme avant
+    let FR=null;
+    try{
+      let sh=null;
+      if(idx>=0){FR=occFinalShapeRef(idx);sh=FR&&FR.shape;}else sh=occRefShape();
+      if(sh)edges=sh.edges||occListEdges(sh); // sh.edges : liste d'arêtes toute faite (bancs)
+    }catch(e){edges=null;}
+    finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
+  }
+  _projPieceMemo={sk,idx,live,skip,edges}; // rien trouvé : gardé aussi (pas de rejeu raté à chaque mouvement)
+  return edges;
+}
 function projCandShapes(sk){
-  // Solides offerts à l'outil Projeter : {pieces (solide antérieur exact si l'esquisse est consommée,
-  // sinon solide fini), ext (arêtes des autres pièces de l'assemblage, V0.8.1), FR (à libérer)}
-  const pieces=[];let FR=null;
+  // Solides offerts à l'outil Projeter : {pieces ([{edges}] du solide antérieur exact si l'esquisse est
+  // consommée, sinon du solide fini), ext (arêtes des autres pièces de l'assemblage, V0.8.1), FR (null)}
+  const pieces=[];
   const ext=(typeof asmSkExtLists==='function')?(()=>{try{return asmSkExtLists();}catch(e){return [];}})():[];
-  try{
-    const idx=skConsumerIdx(sk);
-    if(idx>=0&&occHas()){
-      const F=occFinalShapeRef(idx);
-      // Nettoyage DIFFÉRÉ (try/finally de l'appelant) : occCleanup(FR,null) supprime
-      // FR.shape — le lire après = use-after-free → aucune arête détectée sur esquisse consommée.
-      if(F&&F.shape){pieces.push(F.shape);FR=F;}
-    }else if(occHas()){const LS=occRefShape();if(LS)pieces.push(LS);} // V0.99.41 : import seul compris
-  }catch(e){}
-  return {pieces,ext,FR};
+  const ed=projPieceEdges(sk);
+  if(ed&&ed.length)pieces.push({edges:ed});
+  return {pieces,ext,FR:null};
 }
 function projExtDe(best,sh){
   if(sh&&sh.ext){best.ext={ctx:sh.ext.ctx.slice(),path:sh.ext.path.slice()};best.extName=sh.name;}

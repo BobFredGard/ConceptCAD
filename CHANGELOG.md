@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**854 versions**, de `2026-09-28b` à `V1.3.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**855 versions**, de `2026-09-28b` à `V1.3.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9771,3 +9771,10 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Test** : `test_fao_poche_ilots` (+2, 31) : aucune rampe en Suivre les parois ; sans Laissé aux contours, aucun tour à la fin, aucune entaille, tout vidé. Cavité 4S-25 : 0 rampe, 0 remontée en cours, entaille mini −0,0018 mm, aucun reste, 15,6 min. SIRAP-14-002 (copie) : 0 rampe (2 avant), 8,6 min.
 
 CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
+## V1.3.27 - Esquisse : Projeter ne fige plus l'appli dans une pièce d'assemblage, appui long rétabli
+
+**Cause** (Fred, 03/12 : « lors de l'édition d'une pièce dans un assemblage, quand je fais une esquisse, et que je veux projeter une arête, le logiciel freeze » ; « la projection d'entités derrière un solide sélectionnable avec le clic enfoncé plus d'1 s ne fonctionne plus non plus ») : avec l'outil ⧉ Projeter, chaque mouvement de souris relisait toutes les arêtes de la pièce, et pour une esquisse déjà utilisée par une fonction, rejouait d'abord le solide jusqu'à cette fonction (Engrenages, alésage du Z40 : 207 ms par mouvement ; sur une vraie pièce plusieurs secondes). Les mouvements s'empilaient, l'appli paraissait figée et l'appui long n'arrivait jamais.
+
+**Correctif** (`50-esquisse-1`) : les arêtes de la pièce vues par l'esquisse sont lues une fois (cache persistant des projections) et gardées tant que le solide affiché ne change pas ; survol, clic et appui long s'en servent. Engrenages : 3,5 ms par mouvement, appui long 3 ms.
+
+**Test** : `test_projeter_appui_long` (+3) : 30 survols et 30 appuis longs ne relisent pas la pièce (60 lectures avant), même résultat, relue quand le solide affiché change.
