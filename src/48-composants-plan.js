@@ -31,11 +31,46 @@ function asmExactOfQuiet(c){
   const h=c._snap?c._snap.hash:'';
   if(c._exact&&c._exact.hash===h&&h&&!c._stale)return c._exact.list;
   asmExactFree(c);
+  // V1.4.5 : formes exactes gardées avec l'image (47 asmCacheExactB) — relues au lieu de rejouer
+  // la pièce (SIRAP-14-000 : 002 et 003 rejouées 2 × 9,5 s avant le sablier du PLAN)
+  if(c.doc!==doc){const L=asmExactFromB(c,h);if(L){c._exact={hash:h,list:L};return L;}}
   // V0.99.36 : imports STEP / IGES seuls dans leur corps compris (pièce à assembler importée : sans eux,
   // aucune face à cliquer — MERLIN-39-000) ; comme asmExactCollect (48-composants-inspection)
   const list=c.doc===doc?asmExactActive(true):asmExactQuiet(c);
   c._exact={hash:h,list};
+  if(c.doc!==doc)try{asmCacheExactSave(c,list);}catch(e){}
   return list;
+}
+function asmExactFromB(c,h){
+  // formes exactes relues des octets BinTools gardés avec l'image (même empreinte) → liste ou null
+  const X=c._exactB;
+  if(!X||!h||X.h!==h||c._stale||!c._snap||!c._snap.exact)return null;
+  if(typeof occBinRead!=='function')return null;
+  const out=[];
+  try{
+    X.list.forEach(x=>out.push({id:x.id,name:x.name,shape:occBinRead(x.b),...(x.lone?{lone:true}:{})}));
+    return out;
+  }catch(e){
+    out.forEach(x=>{try{x.shape.delete();}catch(_){}});
+    delete c._exactB; // octets douteux : rejeu ordinaire
+    return null;
+  }
+}
+function asmPlanExactManque(){
+  // vue « Assemblage » à préparer : au moins un composant placé sans forme exacte prête (rejeu à venir)
+  try{
+    if(!asmPlanOn()||typeof occHas!=='function'||!occHas())return false;
+    if(asmPlanCache&&asmPlanCache.sig===asmPlanSig())return false;
+    const vus=new Set();
+    return asmPlanInstances().some(I=>{
+      if(vus.has(I.comp))return false;vus.add(I.comp);
+      const c=asmComp(I.comp);if(!c||c.doc===doc)return false;
+      const h=c._snap?c._snap.hash:'';
+      if(c._exact&&c._exact.hash===h&&h&&!c._stale)return false;
+      if(c._exactB&&c._exactB.h===h&&h&&!c._stale)return false;
+      return (c.doc.features||[]).length>8; // petite pièce : rejeu court
+    });
+  }catch(e){return false;}
 }
 function asmPlanFree(){
   if(!asmPlanCache)return;

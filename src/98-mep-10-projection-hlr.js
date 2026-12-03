@@ -1310,6 +1310,7 @@
     return jobs;
   }
   let mepHlrRun=null; // relevé confié aux workers, en attente de leurs réponses
+  let mepHlrDiffere=false; // V1.4.5 : 'attente' (sablier montré, relevé au prochain tour), 'go', false
   let mepHlrRetour=false; // rendu qui suit le retour des workers : jamais de nouveau départ (filet contre une boucle)
   function mepHlrPrecalcul(){
     // → true si les vues de la planche partent sur les workers (le rendu se refera à leur retour)
@@ -1329,6 +1330,21 @@
         const d=mepVueDuree.get(v.id);if(d==null)inconnue=true;else tot+=d;
       });
       if(!une||(!inconnue&&tot<MEP_WK_PETIT)){mepHlrPourquoi='petit';return false;}
+    }
+    /* V1.4.5 : pièces d'assemblage à rejouer avant le relevé (formes exactes absentes) : l'écran restait
+       figé sans rien montrer (Fred : « long entre le moment où j'appuie sur Plan et que le sablier
+       apparaisse »). Le sablier est montré d'abord ; le relevé part juste après qu'il est affiché. */
+    if(mepHlrDiffere==='attente')return true;
+    if(mepHlrDiffere!=='go'&&sh.views.some(v=>v&&v.asm)&&typeof asmPlanExactManque==='function'&&asmPlanExactManque()){
+      mepHlrDiffere='attente';
+      try{mepBusyShow();}catch(e){}
+      try{mepStatus('Préparation des pièces de l’assemblage…');}catch(e){}
+      setTimeout(()=>{
+        mepHlrDiffere='go';
+        try{mepRender();}catch(e){try{console.warn(e);}catch(_){}}
+        finally{mepHlrDiffere=false;if(!mepHlrRun){try{mepBusyHide();}catch(e){}}}
+      },250);
+      return true;
     }
     const t0=performance.now();
     const ids=new Set();

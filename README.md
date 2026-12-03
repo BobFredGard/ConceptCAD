@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.4.4** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.4.5** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.4.0 : des chanfreins comme usinés, des mesures justes partout.** Un chanfrein qui bute sur une paroi s’arrête là où la fraise à chanfreiner se dégage, avec l’empreinte de la fraise au bout ; les chanfreins restent en vraies surfaces (plans, cônes), donc les mesures perpendiculaires aux faces marchent aussi en assemblage et sur un STEP. Et aussi : projeter une face entière dans une esquisse, gros STEP rapides en assemblage, perçage montré en rouge avec son outil, filetage à la fraise des trous taraudés, point de départ choisi en faisant glisser la fraise ([Fonctions 3D](docs/manuel/fonctions-3d.md), [FAO](docs/manuel/fao.md)).
 

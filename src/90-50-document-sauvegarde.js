@@ -547,7 +547,49 @@ function docNomFichier(nm){
   if(r&&r.doc&&r.doc!==doc){r.doc.name=nm;r.name=nm;}
   else doc.name=nm;
 }
+/* V1.4.5 : BARRE D'OUVERTURE (Fred, 03/12 : « un sablier à l'ouverture quand il y a beaucoup de
+   modifs ou une barre qui défile […] de gauche à droite ») — l'ouverture d'un gros fichier fige
+   l'écran pendant les rejeux, sans rien montrer. Bande fine en haut de la fenêtre, un trait qui
+   défile de gauche à droite en continu : animation CSS sur transform, jouée par la carte graphique,
+   donc elle bouge même quand le calcul occupe la page. Visible seulement après 1 s (ouverture
+   courte : rien), retirée quand la page est redevenue calme (3 tours de 200 ms sans retard). */
+let ouvBarreEl=null,ouvBarreTok=0;
+function ouvBarreMontrer(){
+  try{
+    if(typeof document==='undefined'||!document.body||!document.createElement)return;
+    if(!document.getElementById('ouvBarreCss')){
+      const s=document.createElement('style');s.id='ouvBarreCss';
+      s.textContent='#ouvBarre{position:fixed;left:0;right:0;top:0;height:4px;z-index:100000;overflow:hidden;pointer-events:none;'+
+        'background:color-mix(in srgb,var(--accent,#0a84ff) 18%,transparent);opacity:0;will-change:opacity;animation:ouvApp .25s ease 1s forwards}'+
+        '#ouvBarre i{position:absolute;left:0;top:0;bottom:0;width:30%;border-radius:2px;will-change:transform;'+
+        'background:linear-gradient(90deg,transparent,var(--accent,#0a84ff) 35%,var(--accent,#0a84ff) 65%,transparent);animation:ouvDefile 1.3s linear infinite}'+
+        '@keyframes ouvDefile{from{transform:translateX(-100%)}to{transform:translateX(340%)}}@keyframes ouvApp{to{opacity:1}}';
+      document.head.appendChild(s);
+    }
+    if(!ouvBarreEl){ouvBarreEl=document.createElement('div');ouvBarreEl.id='ouvBarre';ouvBarreEl.innerHTML='<i></i>';}
+    if(ouvBarreEl.parentNode!==document.body)document.body.appendChild(ouvBarreEl);
+    ouvBarreTok++;
+  }catch(e){}
+}
+function ouvBarreFinir(){
+  const tok=ouvBarreTok,t0=Date.now();let calme=0,last=Date.now();
+  const tick=()=>{
+    if(tok!==ouvBarreTok)return; // autre ouverture entre-temps : elle finira la barre
+    const n=Date.now(),lag=n-last-200;
+    calme=lag<60?calme+1:0;
+    if(calme>=3||n-t0>180000){try{if(ouvBarreEl&&ouvBarreEl.parentNode)ouvBarreEl.parentNode.removeChild(ouvBarreEl);}catch(e){}return;}
+    last=Date.now();setTimeout(tick,200);
+  };
+  last=Date.now();setTimeout(tick,200);
+}
 async function bundleRestore(txt,opts){
+  ouvBarreMontrer();
+  // un tour pour que la barre parte à l'écran avant les calculs qui figent la page
+  try{if(typeof document!=='undefined'&&document.body)await new Promise(r=>setTimeout(r,30));}catch(e){}
+  try{return await bundleRestore0(txt,opts);}
+  finally{ouvBarreFinir();}
+}
+async function bundleRestore0(txt,opts){
   // Trajectoires d'abord (IndexedDB), document ensuite (deserialise relance la
   // lecture), puis mémoire amorcée : fonctionne aussi SANS IndexedDB.
   const b=JSON.parse(txt);

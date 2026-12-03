@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.4.4';
+const APP_VER='V1.4.5';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -20503,6 +20503,7 @@ async function asmCacheFlush(){
     if(!v)return;
     v.v=ASM_CACHE_V;v.at=Date.now();
     if(c._snapG&&c._snapG.h===p.snap.hash&&asmSnapGeomOK(c._snapG.g))v.snapG=c._snapG.g; // faces d'accroche (V0.99.15)
+    if(c._exactB&&c._exactB.h===p.snap.hash&&asmExactBOK(c._exactB.list))v.exactB=c._exactB.list; // formes exactes (V1.4.5)
     puts[p.key]=v;keys.push(p.key);
     if(p.raw){puts[p.raw]={v:ASM_CACHE_V,alias:p.key};keys.push(p.raw);}
   });
@@ -20548,6 +20549,8 @@ async function asmCacheFill(list){
     // V0.99.15 : faces d'accroche gardées avec l'image — les alignements sur ce composant se
     // relisent sans rejouer le composant (asmSnapGeomOf : 2 × 8 s sur un vrai assemblage)
     if(asmSnapGeomOK(v.snapG))c._snapG={h:s.hash,g:v.snapG};else delete c._snapG;
+    // V1.4.5 : formes exactes (PLAN d'assemblage) relues sans rejeu, valables avec l'image
+    if(asmExactBOK(v.exactB))c._exactB={h:s.hash,list:v.exactB};else delete c._exactB;
     idx[key]=Date.now();n++;
   });
   if(n){try{await asmCacheWrite({'asnap:index':idx},[]);}catch(e){}}
@@ -20590,6 +20593,42 @@ async function asmCacheSnapGSave(c,g){
   if(!v||v.v!==ASM_CACHE_V||!Array.isArray(v.items)||(v.snapG&&(Array.isArray(v.snapG.edges)||!Array.isArray(g.edges))))return false; // V0.99.41 : faces d’avant complétées de leurs arêtes
   if((v.hash||'')!==(c._snap.hash||'')||!c._snapG||c._snapG.g!==g)return false; // autre image entre-temps
   v.snapG=g;
+  try{await asmCacheWrite({[k]:v},[]);}catch(e){return false;}
+  return true;
+}
+/* ── formes exactes gardées avec l'image (V1.4.5) ──
+   Le PLAN d'un assemblage projette les solides EXACTS des composants (48 asmExactOfQuiet). Servis par
+   l'image, ces composants n'en ont pas en mémoire : chacun était rejoué en entier avant le sablier
+   (SIRAP-14-000 : 002 et 003, 2 × 9,5 s). Les solides rejoués sont donc rangés en BRep binaire
+   (BinTools : nombres exacts, faces dans le même ordre) dans l'entrée de l'image, sous la même clé,
+   et partent avec elle dans le fichier. Contenu venu d'un fichier : vérifié, relu sous try. */
+const ASM_EXACTB_MAX=40*1024*1024; // octets par composant : au-delà, pas gardé (rejeu comme avant)
+function asmExactBOK(l){
+  return Array.isArray(l)&&l.length>0&&l.every(x=>x&&typeof x.id==='string'&&x.b instanceof Uint8Array&&x.b.length>16&&(x.name===undefined||typeof x.name==='string'));
+}
+async function asmCacheExactSave(c,list){
+  // Solides d'un composant rejoué sans activation → entrée de son image (ou en attente d'écriture)
+  if(!c||!c.doc||!c._snap||!c._snap.exact||!Array.isArray(list)||!list.length)return false;
+  if(typeof occBinWrite!=='function'||!(occt&&occt.BinTools&&occt.BinTools.Write))return false;
+  const h=c._snap.hash||'';if(!h)return false;
+  let tot=0;const L=[];
+  try{
+    for(const x of list){
+      if(!x||!x.shape)return false;
+      const b=occBinWrite(x.shape);tot+=b.length;if(tot>ASM_EXACTB_MAX)return false;
+      L.push({id:String(x.id),name:x.name==null?undefined:String(x.name),b:new Uint8Array(b),...(x.lone?{lone:true}:{})});
+    }
+  }catch(e){return false;}
+  c._exactB={h,list:L};
+  if(!asmCacheIdbOK())return false;
+  const p=asmCachePend.get(c);if(p&&p.snap===c._snap)return false; // image pas encore écrite : asmCacheFlush les prend
+  const key=asmCacheKey(c.doc);if(!key)return false;
+  let got;try{got=await asmCacheRead([key]);}catch(e){return false;}
+  let k=key,v=got[key];
+  if(v&&v.v===ASM_CACHE_V&&typeof v.alias==='string'){k=v.alias;try{v=(await asmCacheRead([k]))[k];}catch(e){return false;}}
+  if(!v||v.v!==ASM_CACHE_V||!Array.isArray(v.items))return false;
+  if((v.hash||'')!==h||!c._exactB||c._exactB.list!==L)return false; // autre image entre-temps
+  v.exactB=L;
   try{await asmCacheWrite({[k]:v},[]);}catch(e){return false;}
   return true;
 }
@@ -28163,11 +28202,46 @@ function asmExactOfQuiet(c){
   const h=c._snap?c._snap.hash:'';
   if(c._exact&&c._exact.hash===h&&h&&!c._stale)return c._exact.list;
   asmExactFree(c);
+  // V1.4.5 : formes exactes gardées avec l'image (47 asmCacheExactB) — relues au lieu de rejouer
+  // la pièce (SIRAP-14-000 : 002 et 003 rejouées 2 × 9,5 s avant le sablier du PLAN)
+  if(c.doc!==doc){const L=asmExactFromB(c,h);if(L){c._exact={hash:h,list:L};return L;}}
   // V0.99.36 : imports STEP / IGES seuls dans leur corps compris (pièce à assembler importée : sans eux,
   // aucune face à cliquer — MERLIN-39-000) ; comme asmExactCollect (48-composants-inspection)
   const list=c.doc===doc?asmExactActive(true):asmExactQuiet(c);
   c._exact={hash:h,list};
+  if(c.doc!==doc)try{asmCacheExactSave(c,list);}catch(e){}
   return list;
+}
+function asmExactFromB(c,h){
+  // formes exactes relues des octets BinTools gardés avec l'image (même empreinte) → liste ou null
+  const X=c._exactB;
+  if(!X||!h||X.h!==h||c._stale||!c._snap||!c._snap.exact)return null;
+  if(typeof occBinRead!=='function')return null;
+  const out=[];
+  try{
+    X.list.forEach(x=>out.push({id:x.id,name:x.name,shape:occBinRead(x.b),...(x.lone?{lone:true}:{})}));
+    return out;
+  }catch(e){
+    out.forEach(x=>{try{x.shape.delete();}catch(_){}});
+    delete c._exactB; // octets douteux : rejeu ordinaire
+    return null;
+  }
+}
+function asmPlanExactManque(){
+  // vue « Assemblage » à préparer : au moins un composant placé sans forme exacte prête (rejeu à venir)
+  try{
+    if(!asmPlanOn()||typeof occHas!=='function'||!occHas())return false;
+    if(asmPlanCache&&asmPlanCache.sig===asmPlanSig())return false;
+    const vus=new Set();
+    return asmPlanInstances().some(I=>{
+      if(vus.has(I.comp))return false;vus.add(I.comp);
+      const c=asmComp(I.comp);if(!c||c.doc===doc)return false;
+      const h=c._snap?c._snap.hash:'';
+      if(c._exact&&c._exact.hash===h&&h&&!c._stale)return false;
+      if(c._exactB&&c._exactB.h===h&&h&&!c._stale)return false;
+      return (c.doc.features||[]).length>8; // petite pièce : rejeu court
+    });
+  }catch(e){return false;}
 }
 function asmPlanFree(){
   if(!asmPlanCache)return;
@@ -96030,7 +96104,49 @@ function docNomFichier(nm){
   if(r&&r.doc&&r.doc!==doc){r.doc.name=nm;r.name=nm;}
   else doc.name=nm;
 }
+/* V1.4.5 : BARRE D'OUVERTURE (Fred, 03/12 : « un sablier à l'ouverture quand il y a beaucoup de
+   modifs ou une barre qui défile […] de gauche à droite ») — l'ouverture d'un gros fichier fige
+   l'écran pendant les rejeux, sans rien montrer. Bande fine en haut de la fenêtre, un trait qui
+   défile de gauche à droite en continu : animation CSS sur transform, jouée par la carte graphique,
+   donc elle bouge même quand le calcul occupe la page. Visible seulement après 1 s (ouverture
+   courte : rien), retirée quand la page est redevenue calme (3 tours de 200 ms sans retard). */
+let ouvBarreEl=null,ouvBarreTok=0;
+function ouvBarreMontrer(){
+  try{
+    if(typeof document==='undefined'||!document.body||!document.createElement)return;
+    if(!document.getElementById('ouvBarreCss')){
+      const s=document.createElement('style');s.id='ouvBarreCss';
+      s.textContent='#ouvBarre{position:fixed;left:0;right:0;top:0;height:4px;z-index:100000;overflow:hidden;pointer-events:none;'+
+        'background:color-mix(in srgb,var(--accent,#0a84ff) 18%,transparent);opacity:0;will-change:opacity;animation:ouvApp .25s ease 1s forwards}'+
+        '#ouvBarre i{position:absolute;left:0;top:0;bottom:0;width:30%;border-radius:2px;will-change:transform;'+
+        'background:linear-gradient(90deg,transparent,var(--accent,#0a84ff) 35%,var(--accent,#0a84ff) 65%,transparent);animation:ouvDefile 1.3s linear infinite}'+
+        '@keyframes ouvDefile{from{transform:translateX(-100%)}to{transform:translateX(340%)}}@keyframes ouvApp{to{opacity:1}}';
+      document.head.appendChild(s);
+    }
+    if(!ouvBarreEl){ouvBarreEl=document.createElement('div');ouvBarreEl.id='ouvBarre';ouvBarreEl.innerHTML='<i></i>';}
+    if(ouvBarreEl.parentNode!==document.body)document.body.appendChild(ouvBarreEl);
+    ouvBarreTok++;
+  }catch(e){}
+}
+function ouvBarreFinir(){
+  const tok=ouvBarreTok,t0=Date.now();let calme=0,last=Date.now();
+  const tick=()=>{
+    if(tok!==ouvBarreTok)return; // autre ouverture entre-temps : elle finira la barre
+    const n=Date.now(),lag=n-last-200;
+    calme=lag<60?calme+1:0;
+    if(calme>=3||n-t0>180000){try{if(ouvBarreEl&&ouvBarreEl.parentNode)ouvBarreEl.parentNode.removeChild(ouvBarreEl);}catch(e){}return;}
+    last=Date.now();setTimeout(tick,200);
+  };
+  last=Date.now();setTimeout(tick,200);
+}
 async function bundleRestore(txt,opts){
+  ouvBarreMontrer();
+  // un tour pour que la barre parte à l'écran avant les calculs qui figent la page
+  try{if(typeof document!=='undefined'&&document.body)await new Promise(r=>setTimeout(r,30));}catch(e){}
+  try{return await bundleRestore0(txt,opts);}
+  finally{ouvBarreFinir();}
+}
+async function bundleRestore0(txt,opts){
   // Trajectoires d'abord (IndexedDB), document ensuite (deserialise relance la
   // lecture), puis mémoire amorcée : fonctionne aussi SANS IndexedDB.
   const b=JSON.parse(txt);
@@ -109887,6 +110003,7 @@ function filmFrame(){
     return jobs;
   }
   let mepHlrRun=null; // relevé confié aux workers, en attente de leurs réponses
+  let mepHlrDiffere=false; // V1.4.5 : 'attente' (sablier montré, relevé au prochain tour), 'go', false
   let mepHlrRetour=false; // rendu qui suit le retour des workers : jamais de nouveau départ (filet contre une boucle)
   function mepHlrPrecalcul(){
     // → true si les vues de la planche partent sur les workers (le rendu se refera à leur retour)
@@ -109906,6 +110023,21 @@ function filmFrame(){
         const d=mepVueDuree.get(v.id);if(d==null)inconnue=true;else tot+=d;
       });
       if(!une||(!inconnue&&tot<MEP_WK_PETIT)){mepHlrPourquoi='petit';return false;}
+    }
+    /* V1.4.5 : pièces d'assemblage à rejouer avant le relevé (formes exactes absentes) : l'écran restait
+       figé sans rien montrer (Fred : « long entre le moment où j'appuie sur Plan et que le sablier
+       apparaisse »). Le sablier est montré d'abord ; le relevé part juste après qu'il est affiché. */
+    if(mepHlrDiffere==='attente')return true;
+    if(mepHlrDiffere!=='go'&&sh.views.some(v=>v&&v.asm)&&typeof asmPlanExactManque==='function'&&asmPlanExactManque()){
+      mepHlrDiffere='attente';
+      try{mepBusyShow();}catch(e){}
+      try{mepStatus('Préparation des pièces de l’assemblage…');}catch(e){}
+      setTimeout(()=>{
+        mepHlrDiffere='go';
+        try{mepRender();}catch(e){try{console.warn(e);}catch(_){}}
+        finally{mepHlrDiffere=false;if(!mepHlrRun){try{mepBusyHide();}catch(e){}}}
+      },250);
+      return true;
     }
     const t0=performance.now();
     const ids=new Set();

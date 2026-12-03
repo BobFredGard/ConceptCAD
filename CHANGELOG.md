@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**884 versions**, de `2026-09-28b` à `V1.4.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**885 versions**, de `2026-09-28b` à `V1.4.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10047,3 +10047,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `98-mep-10 mepHlrAsm` : vue « Assemblage » d'au moins 8 corps, sans coupe : chaque pièce est projetée seule (une fois par pièce et par orientation, sur les cœurs comme les autres vues), puis ses traits sont coupés là où une autre pièce passe devant (`mepDepthAutres` : profondeur de la plus proche et de la seconde plus proche d'une autre occurrence par pixel, trait caché seulement si une autre pièce est devant de plus de 0,02 mm, bord affiné par 8 dichotomies) ; `98-mep-20` : `mepHlrCorpsDe` relie chaque forme à ses triangles. `mepGeoVersFichier` / `mepGeoDuFichier` + `90-50 bundleSerialise/bundleRestore` (champ `mepg`) : les vues en traits à jour partent dans le fichier ; à l'ouverture, une vue est reprise telle quelle si l'empreinte de la géométrie (`mepGeomKey`) et celle de la vue (`mepViewSig`) n'ont pas changé, sinon recalculée (`mepGeoCacheGet` partout où le cache des vues est lu). Rendus, ombrages et perspectives ne sont pas gardés.
 
 **Test** : `test_composants_plan` 10b à 10e (vue mise dans le fichier, reprise sans changement, recalculée si la pièce ou un réglage de la vue change) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000 : calcul de la vue 36 s → environ 3 s, dessin identique à l'ancien (DXF comparé trait à trait) ; fichier réenregistré : ouverture 0,5 s, PLAN affiché sans calcul ni blocage, 277 traits identiques ; `npm run ci` vert.
+
+## V1.4.5 - PLAN d'assemblage sans attente avant le sablier, barre d'ouverture
+
+**Cause** : Fred, 03/12 : « une fois le sablier apparu, ce fût super rapide […] mais c'est resté long entre le moment où j'appuie sur Plan et que le sablier n'apparaisse » ; et « il faudrait un sablier à l'ouverture quand il y a beaucoup de modifs ou une barre qui défile […] de gauche à droite ». Mesuré sur SIRAP-14-000 : 20,5 s figées avant le sablier, à rejouer SIRAP-14-002 et SIRAP-14-003 (9,2 et 9,5 s) pour retrouver leurs formes exactes, que l'image du composant ne contenait pas.
+
+**Correctif** : `47 asmCacheExactSave` / `asmExactBOK` : les solides d'un composant rejoué pour le PLAN sont rangés en BRep binaire (BinTools, nombres exacts) dans l'entrée de son image (`exactB`, même clé), donc aussi dans le fichier ; `asmCacheFill` les reprend (`c._exactB`), `48 asmExactOfQuiet` les relit (`asmExactFromB`) au lieu de rejouer ; octets douteux → rejeu ordinaire. `98-mep-10 mepHlrPrecalcul` : vue « Assemblage » dont une pièce est encore à rejouer (`asmPlanExactManque`) → sablier affiché d'abord, relevé 250 ms après. `90-50 ouvBarreMontrer/ouvBarreFinir` autour de `bundleRestore` : bande fine en haut de la fenêtre, trait qui défile de gauche à droite (animation CSS sur transform : elle bouge même quand le calcul occupe la page), visible après 1 s, retirée quand la page est calme (3 × 200 ms sans retard).
+
+**Test** : `test_composants_plan` 10f à 10i (forme rangée, relue sans rejeu avec le même volume, rejeu si l'image change, contenu vérifié) ; vérifié dans l'aperçu sur une copie de SIRAP-14-000, cache du navigateur vidé, fichier réenregistré : préparation avant le sablier 20,5 s → 0,9 s, PLAN complet 4,9 s, dessin identique (277 traits) ; fichier + 1,3 Mo ; sablier visible 0,2 s après le clic quand une pièce reste à rejouer ; barre présente pendant 30 s de rejeu à l'ouverture puis retirée ; `npm run ci` vert (233/233).
