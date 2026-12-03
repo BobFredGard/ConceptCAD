@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**868 versions**, de `2026-09-28b` à `V1.3.40` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**869 versions**, de `2026-09-28b` à `V1.3.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9908,3 +9908,11 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 - `47-assemblage-interface asmCaptureActive` : pendant ces retouches d'affichage, arêtes et faces exactes de l'image précédente reprises (`asmCaptureKeep`) : 4 s → 0,2 s par clic sur le STEP de Fred.
 
 **Test** : `test_import_asm_edition` (17) : trois boîtes en un STEP inséré comme composant ; pièces dans l'arbre de l'assemblage, masquer / couleur / transparence / supprimer depuis la racine, une étape d'annulation chacune, Ctrl+Z / Ctrl+Y, « rétablir », export STEP sans pièces supprimées ni masquées, clé d'image et enregistrement. Dans l'appli (aperçu) avec le STEP de Fred : 9 nœuds de tête, sous-ensemble de 100 pièces masqué, couleur, transparence 60 %, suppression par vrai clic droit, 0,2 s par retouche.
+
+## V1.3.41 - Gros STEP dans un assemblage : retouches rapides dans la pièce ouverte
+
+**Cause** : Fred, 03/12 : « quand le STEP est lourd, la moindre interaction met un temps fou […] comme supprimer une sous-partie ». Une pièce STEP d'un assemblage, ouverte en double-clic, refaisait son image d'assemblage à chaque rejeu, et relisait alors toutes les arêtes et faces exactes du STEP (références pour les esquisses des autres pièces et les mesures) : sur nha5289602_asm (110 solides), 5,8 s + 0,6 s + 0,6 s à chaque suppression, couleur ou transparence, et 7,3 s pour entrer dans la pièce. Ces données ne changent jamais : le solide du STEP reste le même.
+
+**Correctif** : `46-assemblage-modele asmSkCaptureEdges / asmSkCaptureFaces` : arêtes et faces exactes d'un STEP resté tel quel gardées avec son solide (`asmSkMemo`, WeakMap : libérées avec lui) ; seul le solide de travail, neuf à chaque rejeu, est relu. `48-assemblage-mesure asmFaceTable` : table plan / cylindre du maillage d'un STEP gardée de même (même maillage, même placement).
+
+**Test** : `test_import_asm_edition` (+2, 19) : 1re capture d'un STEP neuf (36 arêtes, 18 faces lues), 2e identique sans aucune relecture. Dans l'appli (aperçu) avec le STEP de Fred, pièce ouverte : supprimer un sous-ensemble 7,1 s → 0,14 s, couleur et transparence 0,14 s, entrer dans la pièce 7,3 s → 0,8 s ; depuis l'assemblage 0,15 s ; sélectionner, masquer un composant, annuler : moins de 0,02 s.

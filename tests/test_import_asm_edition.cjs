@@ -70,6 +70,16 @@ const {loadApp}=require('./appvm.cjs');
     // la clé d'image change avec les retouches (image d'assemblage refaite à l'ouverture)
     const k1=asmCacheKey(asmComp(C.id).doc);importDelSet(f.id,[0],true);const k2=asmCacheKey(asmComp(C.id).doc);
     att(k1&&k2&&k1!==k2,'15 : la clé d’image du composant suit les suppressions');
+    // V1.3.41 : arêtes et faces exactes d'un STEP resté tel quel lues UNE fois (gardées avec son solide) —
+    // chaque rejeu de la pièce STEP ouverte les relisait (5,8 s sur le STEP de Fred)
+    {const brep=occShapeCopy(importGeom.get(f.id).brep),lsh=asmSkLiveShapes,nsa=nomsSurAretes,ofa=occFaceRefAny;let nA=0,nF=0;
+      asmSkLiveShapes=()=>[brep];
+      nomsSurAretes=function(){nA++;return nsa.apply(this,arguments);};occFaceRefAny=function(){nF++;return ofa.apply(this,arguments);};
+      let e1,f1,e2,f2,nA1,nF1;
+      try{e1=asmSkCaptureEdges();f1=asmSkCaptureFaces();nA1=nA;nF1=nF;e2=asmSkCaptureEdges();f2=asmSkCaptureFaces();}
+      finally{asmSkLiveShapes=lsh;nomsSurAretes=nsa;occFaceRefAny=ofa;try{brep.delete();}catch(e){}}
+      att(e1&&e1.length===36&&f1&&f1.length===18&&nA1===1&&nF1===18,'17 : 1re capture : 36 arêtes, 18 faces lues ('+(e1&&e1.length)+', '+(f1&&f1.length)+' ; lectures '+nA1+' / '+nF1+')');
+      att(nA===nA1&&nF===nF1&&JSON.stringify(e2)===JSON.stringify(e1)&&JSON.stringify(f2)===JSON.stringify(f1),'18 : 2e capture identique, sans relecture ('+(nA-nA1)+' / '+(nF-nF1)+')');}
     // enregistré avec le composant
     const s=asmSerial();const cs=s&&s.comps.find(c=>c.id===C.id);
     const sf=cs&&cs.doc&&JSON.parse(JSON.stringify(cs.doc)).features.find(x=>x.type==='import');

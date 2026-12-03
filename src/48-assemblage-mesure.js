@@ -19,6 +19,17 @@ function asmFaceTable(b){
     if(!shape)return null;
     b.mesh.updateMatrixWorld(true);
     const M=b.mesh.matrixWorld,N=new THREE.Matrix3().getNormalMatrix(M);
+    // V1.3.41 : STEP resté tel quel — table gardée avec son solide (même maillage, même placement)
+    const mk=b.kind==='import'?Array.from(M.elements).map(v=>+(+v).toFixed(9)).join(',')+'|'+groups.length+'|'+(groups[0]&&groups[0].start)+'|'+(groups[groups.length-1].start):null;
+    if(mk){const c=asmFaceTableMemo.get(shape);if(c&&c.k===mk)return c.out;}
+    const res=asmFaceTableCalc(shape,groups,M,N);
+    if(mk&&res)asmFaceTableMemo.set(shape,{k:mk,out:res});
+    return res;
+  }catch(e){return null;}
+}
+const asmFaceTableMemo=new WeakMap();
+function asmFaceTableCalc(shape,groups,M,N){
+  try{
     const want=new Map();groups.forEach((g,i)=>{if(!want.has(g.f))want.set(g.f,[]);want.get(g.f).push(i);});
     const out=new Array(groups.length).fill(null),T=occt.GeomAbs_SurfaceType;
     const r6=v=>[+v.x.toFixed(6),+v.y.toFixed(6),+v.z.toFixed(6)];

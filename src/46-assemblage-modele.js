@@ -727,6 +727,12 @@ function asmSkLiveShapes(){
   });}catch(e){}
   return out;
 }
+// V1.3.41 : arêtes et faces exactes d'un STEP resté tel quel, gardées avec son solide (qui ne change
+// jamais : importGeom) — Fred, 03/12 : « quand le STEP est lourd, la moindre interaction met un temps
+// fou […] comme supprimer une sous-partie » : chaque rejeu de la pièce les relisait (5,8 s + 0,5 s sur
+// nha5289602_asm, 110 solides). Seul le solide de travail (occLive), neuf à chaque rejeu, est relu.
+const asmSkMemo=new WeakMap(); // solide d'import -> {e:{k,E}, f:[faces]}
+function asmSkMemoOf(sh){if(!sh||(occLive&&sh===occLive.shape))return null;let m=asmSkMemo.get(sh);if(!m){m={};asmSkMemo.set(sh,m);}return m;}
 function asmSkCaptureEdges(){
   // Arêtes exactes du composant actif (fin de rejeu), données pures pour les esquisses des autres
   try{
@@ -734,9 +740,16 @@ function asmSkCaptureEdges(){
     let k=0;
     for(const sh of asmSkLiveShapes()){
       if(R.length>=8000)break;
-      let E=null;try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
+      const M=asmSkMemoOf(sh),kk=k;
+      let E=null;
+      if(M&&M.e&&M.e.k===kk){E=M.e.E;k++;}
+      else{
+        try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
+        if(!E||!E.length)continue;
+        try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
+        if(M)M.e={k:kk,E};
+      }
       if(!E||!E.length)continue;
-      try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
       E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
       Object.assign(R.alias,E.alias||{});
     }
@@ -756,6 +769,9 @@ function asmSkCaptureFaces(){
     const out=[],SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE,T=occt.GeomAbs_SurfaceType;
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
     for(const shape of shapes){
+    const M=asmSkMemoOf(shape); // V1.3.41 : STEP resté tel quel, lu une fois
+    if(M&&M.f&&M.f.n0===out.length){out.push(...M.f.L);continue;} // même point de départ : même liste (bornée à 4000)
+    const n0=out.length;
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
     try{
       while(ex.More()&&out.length<4000){
@@ -778,6 +794,7 @@ function asmSkCaptureFaces(){
         ex.Next();
       }
     }finally{try{ex.delete();}catch(e){}}
+    if(M)M.f={n0,L:out.slice(n0)};
     }
     return out;
   }catch(e){return null;}
