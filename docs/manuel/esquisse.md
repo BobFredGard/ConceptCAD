@@ -11,7 +11,7 @@
   - longueur et angle tapés pendant le tracé.
 - **Outils**, avec **plusieurs façons de tracer choisies dans un bandeau** :
   - **ligne** ;
-  - **rectangle** : 2 coins, centre et coin, 3 points en biais ;
+  - **rectangle** : 2 coins, centre et coin, 3 points en biais ; chaque coin cliqué sur un point, un milieu, un sommet ou une arête (de l’esquisse ou du solide) y reste accroché, et une cote que ces accroches rendent inutile est posée en référence (grise, entre parenthèses) ;
   - **cercle** : centre et rayon, 2 points, 3 points, tangent à 2 ou 3 traits ;
   - **arc** : centre et 2 points, 3 points, tangent à 1 ou 2 traits (touche `A`) ;
   - **oblong en 3 clics** : 2 centres, 2 extrémités ou centre et écartement, puis le rayon ; cotes posées au 3e clic (touche `B`) ;

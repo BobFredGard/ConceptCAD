@@ -145,6 +145,7 @@ const SUITES = [
   'test_esquisse_spline',
   'test_esquisse_polygone',
   'test_esquisse_plan_cibles',
+  'test_rect_coins_accroches',
   'test_construction_modele',
   'test_assemblage_modele',
   'test_assemblage_isoler',

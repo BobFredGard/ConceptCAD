@@ -1084,10 +1084,14 @@ svg.addEventListener('pointerup',e=>{
     if(Math.abs(bx-ax)>skMinLen()&&Math.abs(by-ay)>skMinLen()){
       skPushUndo();
       let A,Bp,Cp,D;
+      // 2e clic sur un point, un milieu, un sommet ou une arête du solide : même accroche que le 1er clic
+      // (point réutilisé, milieu, arête projetée) — sinon le coin restait libre et la cote pilotante
+      const Cs=s?snapNewPoint(sk,wx,wy):null,CP=Cs&&sk.points[Cs];
+      if(CP&&Math.hypot(CP.x-bx,CP.y-by)<1e-6)Cp=Cs;else Cp=pidAt(sk,bx,by);
       if(center){
-        A=pidAt(sk,ax,ay);Bp=pidAt(sk,bx,ay);Cp=pidAt(sk,bx,by);D=pidAt(sk,ax,by);
+        A=pidAt(sk,ax,ay);Bp=pidAt(sk,bx,ay);D=pidAt(sk,ax,by);
       } else {
-        A=cPid;Bp=pidAt(sk,bx,ay);Cp=pidAt(sk,bx,by);D=pidAt(sk,ax,by);
+        A=cPid;Bp=pidAt(sk,bx,ay);D=pidAt(sk,ax,by);
       }
       const l1={id:skNewEid(sk),t:'line',p1:A,p2:Bp},l2={id:skNewEid(sk),t:'line',p1:Bp,p2:Cp},
             l3={id:skNewEid(sk),t:'line',p1:Cp,p2:D},l4={id:skNewEid(sk),t:'line',p1:D,p2:A};

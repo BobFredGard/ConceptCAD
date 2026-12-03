@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**872 versions**, de `2026-09-28b` à `V1.3.44` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**873 versions**, de `2026-09-28b` à `V1.3.45` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9945,3 +9945,11 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 - `90-30 importRestorePending` : même source (`src.key`) déjà lue à l'ouverture → copie de sa géométrie (`importEntryDup` : solide copié, maillages dupliqués) au lieu d'une nouvelle lecture.
 
 **Test** : `test_import_deplace` (16) : reconnaissance du corps, repère composé de deux Déplacer = rejeu, arêtes / faces / références / centre repris de l'import = ceux du solide déplacé, pièce masquée sans ses arêtes, autre fonction → chemin ordinaire, même STEP deux fois lu une fois. Dans l'appli avec le STEP de Fred (110 solides) : valider une étape 75 s → 1,5 à 2,5 s, ouvrir l'outil 30 s → 2 s, réouverture d'un assemblage où le STEP sert 3 fois 43 s → 16 s (une lecture). Reste la lecture du STEP elle-même (14 s).
+
+## V1.3.45 - Rectangle : le 2e coin garde ses coïncidences, les cotes en trop deviennent des références
+
+**Cause** : Fred, 03/12 : « Esquisse → Rectangle : quand je sélectionne une 1ère arête ou point et une 2nde, il faut garder les coïncidences créées et rendre les non pilotables le cas échéant ». Rectangle 2 coins (et centre et coin) : le 1er clic passait par `snapNewPoint` (point réutilisé, milieu, sommet / arête du solide projetés), le 2e seulement par `pidAt` à la position accrochée : sur un sommet, un milieu ou une arête du solide, le coin restait un point libre posé là ; sur le milieu d'un trait, il devenait « sur le trait » au lieu de « au milieu ». La cote de largeur restait pilotante alors que les 2 coins étaient déjà tenus.
+
+**Correctif** : `60 pointerup` (rectangle) : 2e clic accroché → `snapNewPoint`, comme le 1er (sommet = bout de l'arête projetée, milieu = milieu, arête = point sur l'arête projetée). Les cotes redondantes passent alors d'elles-mêmes en référence (grises, entre parenthèses) par `skCheckNewDims`.
+
+**Test** : `test_rect_coins_accroches` (6) : boîte 100×60×40, esquisse sur le dessus, vrais clics : sommet → sommet (2 cotes de référence, 0 DDL, coin = bout de projetée), sommet → milieu d'arête (milieu gardé), sommet → arête (point sur l'arête, largeur pilotante), centre et coin sur un sommet, milieu d'un trait de l'esquisse ; 6 échecs sans le correctif ; npm run ci vert.
