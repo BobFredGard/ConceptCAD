@@ -101,7 +101,7 @@ function cgDrawOne(el,G,E,mode){
       g.userData.cg={id:el.id};
       grp.add(g);grp.add(pg);
       Object.keys(g.userData.planes).forEach(p=>{const m=g.userData.planes[p];
-        m.material.opacity=(sel&&sel.kind==='cg'&&sel.id===el.id&&(!sel.sub||sel.sub===p))?0.75:0.3;});
+        m.material.opacity=((sel&&sel.kind==='cg'&&sel.id===el.id&&(!sel.sub||sel.sub===p))||(typeof mesPlan!=='undefined'&&mesPlan&&mesPlan.cg===el.id&&mesPlan.sub===p))?0.75:0.3;});
     }
   }
   G.add(grp);
@@ -122,12 +122,12 @@ function cgDraw(){
   for(const el of (doc.cgeo||[])){
     if(!cgValid(el)||el.visible===false||folded||cgLocked(el))continue;
     if(cgMode&&cgMode.editId===el.id)continue; // en modification : seul l'aperçu est montré
-    cgDrawOne(el,G,E,(sel&&sel.kind==='cg'&&sel.id===el.id)?'s':'n');
+    cgDrawOne(el,G,E,((sel&&sel.kind==='cg'&&sel.id===el.id)||(typeof mesPlan!=='undefined'&&mesPlan&&mesPlan.cg===el.id))?'s':'n'); // V1.3.31 : plan pris dans la mesure
   }
   if(cgMode&&cgMode.draft&&cgMode.draft.fr)cgDrawOne(cgMode.draft,G,E,'p');
   cgPaintSig=cgSelSig();
 }
-function cgSelSig(){return (sel&&sel.kind==='cg')?sel.id+'|'+(sel.sub||''):'';}
+function cgSelSig(){return ((sel&&sel.kind==='cg')?sel.id+'|'+(sel.sub||''):'')+(typeof mesPlan!=='undefined'&&mesPlan&&mesPlan.cg?'#'+mesPlan.cg+'|'+(mesPlan.sub||''):'');}
 function cgPaintIfNeeded(){
   // appelé à chaque image (animate) : la surbrillance suit la sélection sans rejeu
   if(!cgGroup||!(doc.cgeo||[]).length)return;

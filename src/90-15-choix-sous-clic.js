@@ -282,6 +282,20 @@ function choix3dListe(e,mesure){
       });
     }
   }catch(err){}
+  // V1.3.31 : mesure — plans de construction (un plan, les plans d'un repère) traversés par le clic
+  if(mesure&&!asmV&&typeof cgGroup!=='undefined'&&cgGroup&&typeof mesCgPlanDe==='function'){
+    try{
+      rayc.setFromCamera(new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1),camera);
+      cgGroup.updateMatrixWorld(true);
+      const cms=[];cgGroup.traverse(o=>{if(o.isMesh&&o.userData&&o.userData.cg&&o.visible!==false)cms.push(o);});
+      const vusP=new Set();
+      rayc.intersectObjects(cms,false).forEach(h=>{
+        const c=h.object.userData.cg,k=c.id+'|'+(c.sub||'');if(vusP.has(k))return;
+        const pl=mesCgPlanDe(c.id,c.sub||null,h.point);if(!pl)return;vusP.add(k);
+        out.push({dist:h.distance,cgPlan:pl,ico:'▱',txt:'Plan « '+pl.plane+' »',note:'construction'});
+      });
+    }catch(err){}
+  }
   out.sort((a,b)=>a.dist-b.dist);
   return out;
 }
@@ -314,7 +328,7 @@ function choix3dArm(e){
         const it=L[i],el=renderer.domElement;
         const fake=Object.assign({clientX:cx,clientY:cy,button:0,buttons:0,pointerType:'mouse',target:el,currentTarget:el,detail:1,
           preventDefault(){},stopPropagation(){},stopImmediatePropagation(){}},mods);
-        mfPickForce=it.face?{face:it.face}:{P:it.P};
+        mfPickForce=it.face?{face:it.face}:(it.cgPlan?{cgPlan:it.cgPlan}:{P:it.P});
         try{wirePick._up&&wirePick._up(fake);}finally{mfPickForce=null;}
       },
       cancel:()=>{clearHover();choix3dOuvert=false;}

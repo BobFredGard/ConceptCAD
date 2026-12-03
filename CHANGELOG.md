@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**858 versions**, de `2026-09-28b` à `V1.3.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**859 versions**, de `2026-09-28b` à `V1.3.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9801,3 +9801,12 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Test** : `test_composants_aretes_occ` (+4, noyau réel) : faces capturées, face percée du socle = 4 côtés + perçage, pas dans le trou, face au milieu / arête sur le bord ; `test_projeter_appui_long` (+5) : face dans la liste, libellé, 4 projetées liées, pas de doublon. MERLIN-39-000 (copie), esquisse sur MERLIN-39-007 vue de biais : face de MERLIN-39-002 survolée (14 arêtes, trous compris), projetée en un clic, stable après Terminer ; 1,5 ms par recherche.
 
 À la première ouverture d'un assemblage, les images des composants sont refaites une fois (faces des arêtes).
+## V1.3.31 - Mesure : un plan créé se mesure avec une face ou un cylindre
+
+**Demande** (Fred, 03/12 : « Je ne peux pas mesurer entre un plan créé et une face ou un cylindre »).
+
+**Cause** : en mesure (`Ctrl+clic`), seuls les trois petits plans du repère d'origine (XY, XZ, YZ) étaient reconnus ; un plan de construction (`doc.cgeo`) était ignoré, le clic tombait sur la pièce derrière ou dans le vide.
+
+**Correctif** (`90-10 mesPlanAt / mesCgPlanAt / mesCgPlanDe / mesPlanNom / measurePair`, `90-15 choix3dListe`, `79 cgDraw / cgSelSig`, `11 triadPaint`) : un plan créé, ou un des trois plans d'un repère créé, devient un plan de mesure comme ceux du repère : face parallèle → distance exacte, face inclinée → angle, cylindre → distance de l'axe au plan (« axe parallèle au plan », « axe ⊥ plan » ou angle), arête comme avant. Dans l'un ou l'autre ordre. Une face de la pièce devant le grand plan passe d'abord ; un 2e `Ctrl+clic` au même endroit sur un plan déjà pris va à la face vue à travers ; l'appui long propose aussi les plans créés. Le plan pris s'allume ; son nom est affiché (« Plan « Plan 1 » (construction) »).
+
+**Test** : `test_mesure_plan_construction` (22) : plan créé et plan d'un repère → plan de mesure, axe refusé ; face parallèle (25 mm, 20 mm dans l'autre ordre), perpendiculaire (90°), plan à 30° (30°) ; cylindre parallèle (12 mm), perpendiculaire, incliné (30°) ; clic : face devant / derrière le plan, plan déjà pris, liste du clic long, surlignage. Dans l'appli (aperçu) : bloc + cylindre Ø10 + plans décalés de XY (12) et de YZ (5) : vrais `Ctrl+clic` → 8,00 mm (dessus du bloc), 12,00 mm axe ⊥ plan, 65,00 mm axe parallèle au plan.

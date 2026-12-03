@@ -180,6 +180,7 @@ const SUITES = [
   'test_asm_jusqua',
   'test_contour_arc_rayon',
   'test_projeter_appui_long',
+  'test_mesure_plan_construction',
   'test_liens_perdus',
   'test_enregistrement_sur',
   'test_exemples_sains',
