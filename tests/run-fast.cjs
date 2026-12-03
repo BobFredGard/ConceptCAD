@@ -3,6 +3,7 @@
 // Lancées en parallèle par le même pool que la suite complète (tests/pool.cjs : -j N, --verbose).
 const SUITES = [
   'test_fil_esquisses',
+  'test_hote_face_exacte',
   'test_highlight_order',
   'test_moteur_v3',
   'test_fresh_default',

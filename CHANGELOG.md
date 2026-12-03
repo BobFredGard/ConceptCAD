@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**869 versions**, de `2026-09-28b` à `V1.3.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**870 versions**, de `2026-09-28b` à `V1.3.42` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9916,3 +9916,11 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** : `46-assemblage-modele asmSkCaptureEdges / asmSkCaptureFaces` : arêtes et faces exactes d'un STEP resté tel quel gardées avec son solide (`asmSkMemo`, WeakMap : libérées avec lui) ; seul le solide de travail, neuf à chaque rejeu, est relu. `48-assemblage-mesure asmFaceTable` : table plan / cylindre du maillage d'un STEP gardée de même (même maillage, même placement).
 
 **Test** : `test_import_asm_edition` (+2, 19) : 1re capture d'un STEP neuf (36 arêtes, 18 faces lues), 2e identique sans aucune relecture. Dans l'appli (aperçu) avec le STEP de Fred, pièce ouverte : supprimer un sous-ensemble 7,1 s → 0,14 s, couleur et transparence 0,14 s, entrer dans la pièce 7,3 s → 0,8 s ; depuis l'assemblage 0,15 s ; sélectionner, masquer un composant, annuler : moins de 0,02 s.
+
+## V1.3.42 - Esquisse sur face : posée dans le plan exact de la face cliquée
+
+**Cause** : Fred, 03/12 (MERLIN-45-001) : « quand je choisis cette face comme plan d'esquisse, que je l'extrude, le solide est décalé de 0.05 ». La face cliquée est le fond d'une découpe de 0,05 (Esquisse 6) qui ne passe pas sous l'origine de la pièce. La face porteuse était cherchée à l'origine projetée sur le plan, avec 1 mm de tolérance : le dessus de l'extrusion 1, 0,05 plus haut, y était trouvé et retenu ; au rejeu l'esquisse était replacée sur ce dessus (z 7,9 au lieu de 7,85) et l'extrusion partait de là.
+
+**Correctif** : `10-scene-3d findHostOnPlane` : la face exacte d'abord (0,002 mm), à l'origine puis sous le point cliqué ; la tolérance de 1 mm seulement si aucune ne convient. Utilisée à la création de l'esquisse sur face (`skFacePlacement`), par « Changer de face » et pour les anciennes esquisses sans hôte. Une esquisse déjà posée sur le mauvais plan se répare par « 🎯 Changer de face » (même face recliquée). Manuel fonctions-3d.
+
+**Test** : `test_hote_face_exacte` (7) : porteuse = fond de la découpe, esquisse à 7,85 au rejeu, suit la découpe portée à 0,2, dessus resté à 7,9 inchangé, repli de 1 mm gardé, migration d'une esquisse sans hôte. Sur la copie de MERLIN-45-001 : avant le dessus de l'extrusion 1, après le fond de la découpe 0,05. `npm run ci` vert.

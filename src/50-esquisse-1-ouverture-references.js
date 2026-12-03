@@ -60,9 +60,11 @@ function skFacePlacement(s,lim){
   // x/y stockés depuis l'origine (pas le point de clic) pour ne pas dériver
   // origine hors de la face cliquée (fond de rainure sous un îlot) : la face sous le CLIC
   const limH=(lim!=null)?lim:tlIdx(); // marqueur temps actif : seules les fonctions rejouées peuvent porter
-  let host=findHostForFace(origin,n,undefined,limH)||hostViaPoints([origin.x,origin.y,origin.z],n,[pt],limH);
+  // V1.3.41 : la face exacte d'abord (findHostOnPlane) — sinon une face parallèle à moins de 1 mm
+  // (dessus avant une découpe de 0,05) devenait porteuse et l'esquisse sautait sur son plan.
+  let host=findHostOnPlane(origin,n,[pt],limH);
   if(!host){let hp=null;try{hp=findHostForFace(pt,n,undefined,limH);}catch(e){}
-    if(hp){origin=faceSketchOrigin(s.mesh,n,pt,s.faceIndex);host=findHostForFace(origin,n,undefined,limH)||hostViaPoints([origin.x,origin.y,origin.z],n,[pt],limH);}}
+    if(hp){origin=faceSketchOrigin(s.mesh,n,pt,s.faceIndex);host=findHostOnPlane(origin,n,[pt],limH);}}
   return{pt,n,u,v,origin,host};
 }
 function newSketchOnFace(){

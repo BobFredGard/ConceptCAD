@@ -49,6 +49,7 @@ const SUITES = [
   "test_mep_tangentes_hlr",
   "test_hote_oriphelin",
   "test_hote_face_deplacee",
+  "test_hote_face_exacte",
   "test_fusion_miettes",
   "test_conge_fond_poche",
   "test_conge_tangent",
