@@ -492,6 +492,7 @@ function faoChanged(){
   faoPrevStale=attend?true:!faoPrevAllReady();
   faoRefreshFaoUI();
   faoStaleUI();
+  try{ if(typeof faoDrillVolSync==='function')faoDrillVolSync(); }catch(e){} // V1.3.47 : réglages du perçage → volume redessiné
 }
 function faoPrevAllReady(){
   // Vrai si chaque opération active des posages non gelés (ce que l'export écrit) a son

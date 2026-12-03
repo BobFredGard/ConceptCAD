@@ -4,6 +4,7 @@ function renderProps(){
   try{if(typeof featGuard==='function')featGuard();}catch(e){} // V0.99.34 : fonction en cours non validée → on y reste (71)
   const p=$('props');p.innerHTML='';p.className='col';
   if(typeof bmMarks==='function'){try{bmMarks();}catch(e){}} // axes d'un Déplacer sélectionné (85) : affichés tant qu'il l'est
+  if(typeof faoDrillVolSync==='function'){try{faoDrillVolSync();}catch(e){}} // V1.3.47 : volume de l'outil du perçage sélectionné (89-fao-percage)
   // FAO : les fiches posage/opération vivent dans src/88-fao.js (arbre FAO dédié).
   if(sel&&(sel.kind==='faoSetup'||sel.kind==='faoOp')){
     try{ faoRenderProps(p,sel); }catch(e){}

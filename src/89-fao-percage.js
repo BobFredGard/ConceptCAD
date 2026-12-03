@@ -885,6 +885,109 @@ function faoHoleMarks(){
     faoAdd3D(grp);
   }catch(e){}
 }
+/* ----- V1.3.47 (Fred, 03/12 : « montrer la résultante de l'outil en rouge transparent quand on
+   sélectionne une opération de perçage ») : volume enlevé par l'outil à chaque trou, du dessus du
+   trou (plan R) jusqu'à la profondeur finale — corps + pointe réelle (foret, pointage, centrer,
+   alésoir) ; taraud : cylindre du Ø ; hélice : Ø du trou, fond plat ; fraise à fileter : Ø nominal.
+   Calcul léger (plan des trous, pas de parcours) ; redessiné seulement si quelque chose change. */
+const FAO_DRILL_VOL_COL=0xff3b30, FAO_DRILL_VOL_A=0.35;
+let faoDrillVolSig=null,faoDrillVolErr=null; // dernière erreur (diagnostic, jamais affichée)
+function faoDrillVolProfile(op,t,p){
+  // Profil [[ρ, h]] depuis le bas (h = 0 au point le plus bas) ; null = rien à montrer.
+  const cyc=op.cycle||'drill';
+  if(cyc==='helix'){
+    const R=p.d/2+(typeof faoDCorVal==='function'?faoDCorVal(op.coteCor)/2:0);
+    const D=(t&&+t.d>0)?+t.d:0;
+    if(!(R>0)||(D>0&&!((p.d-D)/2>0.02)))return null;
+    return [[0,0],[R,0]];
+  }
+  if(cyc==='thmill'){
+    const g=(p.th&&typeof faoThGeom==='function')?faoThGeom(p.th):null;
+    if(!g||g.cone||!(g.D>0))return null;
+    return [[0,0],[g.D/2,0]];
+  }
+  const tp=faoToolTipProfile(t);
+  if(tp&&tp.length>1)return tp.map(function(q){return [q[0],q[1]];});
+  const D=(t&&+t.d>0)?+t.d:(+p.d>0?+p.d:6);
+  return [[0,0],[D/2,0]];
+}
+function faoDrillVolClear(){
+  faoDrillVolSig=null;
+  try{const g=faoGet3D('faoDrillVol');if(!g)return;faoDel3D(g);
+    g.traverse(function(o){if(o.geometry&&o.geometry.dispose)o.geometry.dispose();if(o.material&&o.material.dispose)o.material.dispose();});}catch(e){}
+}
+function faoDrillVolOp(){
+  // Opération de perçage sélectionnée (fraisage) → {setup, op}, sinon null.
+  const s=(typeof sel!=='undefined')?sel:null;
+  if(!s||s.kind!=='faoOp')return null;
+  const r=faoRoot();
+  const setup=(r.setups||[]).filter(function(x){return x.id===(s.setup||r.activeSetupId);})[0]||null;
+  const op=setup?(setup.ops||[]).filter(function(o){return o.id===s.id;})[0]||null:null;
+  if(!op||op.type!=='drill'||setup.proc==='tour')return null;
+  return {setup:setup,op:op};
+}
+function faoDrillVolItems(setup,op){
+  // Volumes à dessiner (repère de l'opération) : [{x, y, z (bas), H, pts:[[ρ, h]…] fermé sur l'axe}].
+  const t=faoToolById(setup,op.toolId);
+  let plan=[];
+  try{ plan=faoWithOpFrame(op,function(){return faoDrillPlan(op,faoOpView(setup,op));})||[]; }catch(e){ plan=[]; }
+  const items=[];
+  plan.forEach(function(p){
+    const H=+p.rfp-(+p.zTip);
+    if(!(isFinite(H)&&H>1e-4)||!isFinite(+p.x)||!isFinite(+p.y))return;
+    const pr=faoDrillVolProfile(op,t,p);
+    if(!pr)return;
+    // profil tronqué à la hauteur H, fermé en haut (couvercle au dessus du trou)
+    const pts=[];let last=null;
+    for(let i=0;i<pr.length;i++){
+      const q=pr[i];
+      if(q[1]<=H){pts.push([q[0],q[1]]);last=q;continue;}
+      if(last&&q[1]>last[1]){const u=(H-last[1])/(q[1]-last[1]);pts.push([last[0]+(q[0]-last[0])*u,H]);}
+      break;
+    }
+    const top=pts[pts.length-1];
+    if(top[1]<H-1e-9)pts.push([top[0],H]);
+    pts.push([0,H]);
+    const u=[];pts.forEach(function(q,i){if(i&&Math.abs(q[0]-pts[i-1][0])<1e-9&&Math.abs(q[1]-pts[i-1][1])<1e-9)return;u.push([Math.max(0,q[0]),q[1]]);});
+    if(u.length>=3)items.push({x:+p.x,y:+p.y,z:+p.zTip,H:H,pts:u});
+  });
+  return items;
+}
+function faoDrillVolSync(){
+  // Appelé à chaque sélection / changement : montre le volume du perçage sélectionné, sinon rien.
+  try{
+    if(typeof THREE==='undefined'||typeof scene==='undefined'||!scene)return;
+    const so=faoDrillVolOp();
+    if(!so){ if(faoDrillVolSig!==null||faoGet3D('faoDrillVol'))faoDrillVolClear(); return; }
+    const items=faoDrillVolItems(so.setup,so.op);
+    const M=faoOpMatrix(so.setup,so.op);
+    const sig=JSON.stringify([so.op.id,items,M?M.elements:null]);
+    if(sig===faoDrillVolSig&&faoGet3D('faoDrillVol'))return;
+    faoDrillVolClear();
+    if(!items.length)return;
+    faoDrillVolSig=sig;
+    const grp=new THREE.Group();grp.name='faoDrillVol';
+    if(M){grp.matrixAutoUpdate=false;grp.matrix.copy(M);}
+    const mat=new THREE.MeshPhongMaterial({color:FAO_DRILL_VOL_COL,transparent:true,opacity:FAO_DRILL_VOL_A,
+      depthWrite:false,side:THREE.DoubleSide,shininess:20});
+    // 2e passage, plus pâle, vu À TRAVERS la pièce : toute la profondeur de l'outil se lit
+    const matX=new THREE.MeshBasicMaterial({color:FAO_DRILL_VOL_COL,transparent:true,opacity:FAO_DRILL_VOL_A*0.45,
+      depthWrite:false,depthTest:false,side:THREE.FrontSide});
+    const geos=new Map(); // même profil, même hauteur → une seule géométrie
+    items.forEach(function(it){
+      const k=it.pts.map(function(q){return q[0].toFixed(4)+','+q[1].toFixed(4);}).join(';');
+      let g=geos.get(k);
+      if(!g){g=new THREE.LatheGeometry(it.pts.map(function(q){return new THREE.Vector2(q[0],q[1]);}),48);g.rotateX(Math.PI/2);geos.set(k,g);} // axe Y → Z
+      const m=new THREE.Mesh(g,mat);
+      m.position.set(it.x,it.y,it.z);m.renderOrder=6;m.raycast=function(){};
+      const mx=new THREE.Mesh(g,matX);
+      mx.position.set(it.x,it.y,it.z);mx.renderOrder=7;mx.raycast=function(){};
+      grp.add(m);grp.add(mx);
+    });
+    faoAdd3D(grp);
+    try{ if(typeof viewWake==='function')viewWake(); }catch(e){}
+  }catch(e){ faoDrillVolErr=e; }
+}
 /* ----- fiche : sections Trous + Cycle ----- */
 function faoDrillSections(setup,op,d){
   const t=faoToolById(setup,op.toolId);

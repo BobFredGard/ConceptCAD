@@ -78,6 +78,7 @@ const SUITES = [
   'test_fao_suppression_multiple',
   'test_fao_percage',
   'test_fao_percage_pointe',
+  'test_fao_percage_volume',
   'test_fao_filetage_fraise',
   'test_fao_trous_vote',
   'test_export_stl_finesse',

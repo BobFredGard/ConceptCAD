@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**874 versions**, de `2026-09-28b` à `V1.3.46` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**875 versions**, de `2026-09-28b` à `V1.3.47` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9964,3 +9964,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 - `20-10 occPlaneSeams / occMemeDomaine` : coutures entre deux faces du même cylindre (rayon, axe confondu) ; paramétrage incompatible accepté seulement si la couture est un cercle (cylindres empilés : essai Node, UnifySameDomain recolle sans boucler). `occUnifyCutSeams` : coutures de fermeture des cylindres non gardées quand un cylindre est à recoller (gardées, elles bloquaient le recollage).
 
 **Test** : `test_noms_jumelles` (9) : jumelle à 39 mm refusée (aussi à travers un alias), morceau recoupé, face redevenue entière, renumérotation, nom exact qui a bougé. `test_decoupe_cylindre` (6) : bossage + poche autour = 1 cylindre (4 avant), volume inchangé, rayons différents séparés, trou simple, couture d'esquisse gardée. MERLIN-45-001 (dernière version saine) : 82 → 80 faces, volume identique, aucune erreur, aucun lien perdu. npm run ci vert.
+
+## V1.3.47 - FAO : le perçage sélectionné montre le volume de son outil en rouge transparent
+
+**Cause** : Fred, 03/12 : « FAO : Perçage -> montrer la résultante de l'outil en rouge transparent quand on sélectionne une opération de perçage ». Rien ne montrait jusqu'où et à quel Ø l'outil enlève la matière à chaque trou.
+
+**Correctif** : `89-fao-percage faoDrillVolItems / faoDrillVolSync` : opération de perçage sélectionnée → à chaque trou, volume de révolution du dessus du trou (plan R) jusqu'à la profondeur finale : pointe réelle de l'outil (foret, foret à pointer, à centrer, alésoir ; cône coupé au dessus du trou pour un pointage) ; taraud : cylindre de son Ø ; hélice : Ø du trou, fond plat (rien si la fraise est trop grosse) ; fraise à fileter : Ø nominal. Rouge transparent, plus un second passage pâle vu à travers la pièce (toute la profondeur se lit, débouchage compris). Repère de l'opération (3+2) suivi. Redessiné seulement si les trous, l'outil ou la profondeur changent (`renderProps`, `faoChanged`), retiré dès qu'autre chose est sélectionné. Calcul léger : plan des trous, pas de parcours.
+
+**Test** : `test_fao_percage_volume` (14) : un volume par trou, posé sur le trou, de la pointe au dessus, Ø et pointe 118° du foret, profondeur imposée, pointage tronqué, rien hors perçage, hélice au Ø du trou, fraise trop grosse, taraud. Vérifié dans l'aperçu sur Perçages.conceptcad (pointage, perçage, lamage en hélice, taraudage). npm run ci vert.
