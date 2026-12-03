@@ -187,6 +187,41 @@ function occListEdges(shape){
   out.forEach(o=>{const k=o.mid.map(v=>v.toFixed(2)).join(',');if(!seen.has(k)){seen.add(k);dedup.push(o);}});
   return dedup;
 }
+// V1.3.30 : FACES DES ARÊTES (nom unique : occEdgeFaces (20-20) et occAretesFaces (ci-dessus) existent déjà) (projeter une face, Fred 03/12 : « il faudrait pouvoir aussi projeter une
+// face »). Pose sur chaque arête de la liste d'occListEdges e.fc = rangs (base + rang de l'explorateur)
+// des faces qu'elle borde. Même clé que le dédoublonnage d'occListEdges : milieu au centième.
+function occFacesBordees(shape,edges,base){
+  if(!shape||!edges||!edges.length)return edges;
+  base=base||0;
+  const cle=m=>m.map(v=>v.toFixed(2)).join(','),par=new Map();
+  edges.forEach(e=>{if(e&&e.mid)par.set(cle(e.mid),e);});
+  const E=occt.TopAbs_ShapeEnum,SH=E.TopAbs_SHAPE,bin=[];
+  try{
+    const P=new occt.gp_Pnt_1();bin.push(P);
+    const fx=new occt.TopExp_Explorer_2(shape,E.TopAbs_FACE,SH);bin.push(fx);
+    for(let fi=0;fx.More();fi++,fx.Next()){
+      let f=null,ex=null;
+      try{
+        f=occFaceCur(fx);
+        ex=new occt.TopExp_Explorer_2(f,E.TopAbs_EDGE,SH);
+        while(ex.More()){
+          let e=null,ad=null;
+          try{
+            e=occEdgeCur(ex);ad=new occt.BRepAdaptor_Curve_2(e);
+            const u0=ad.FirstParameter(),u1=ad.LastParameter();
+            if(u1>u0){ad.D0((u0+u1)/2,P);const o=par.get(cle([P.X(),P.Y(),P.Z()]));
+              if(o){o.fc=o.fc||[];if(o.fc.indexOf(base+fi)<0)o.fc.push(base+fi);}}
+          }catch(err){}
+          finally{try{if(ad)ad.delete();}catch(err){}try{if(e)e.delete();}catch(err){}}
+          ex.Next();
+        }
+      }catch(err){}
+      finally{try{if(ex)ex.delete();}catch(err){}try{if(f)f.delete();}catch(err){}}
+    }
+  }catch(err){}
+  finally{occDispose(bin);}
+  return edges;
+}
 // ── affinage de la POLYLIGNE d'une arête (affichage seulement) ──────────────
 // Les arêtes étaient échantillonnées à 12 points fixes : un cercle devenait un
 // 12-gone, très lisible sur la silhouette d'une révolution (le polygone se voit).

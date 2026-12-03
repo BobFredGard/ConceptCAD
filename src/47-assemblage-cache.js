@@ -25,7 +25,7 @@
    typés réunis en un bloc binaire compressé gzip, base64) ; à l'ouverture, bundleStoreCaches
    les remet dans le cache AVANT la lecture du document : le fichier s'ouvre vite sur un autre
    poste. Elles passent par les mêmes clés : une image qui ne correspond plus est ignorée. */
-const ASM_CACHE_V=3;        // format des entrées (2 : V0.29.0, faces exactes it.grp / it.fg pour les mesures ; 3 : V0.35.0, spirales des filets thr)
+const ASM_CACHE_V=4;        // format des entrées (2 : V0.29.0, faces exactes it.grp / it.fg pour les mesures ; 3 : V0.35.0, spirales des filets thr ; 4 : V1.3.30, faces bordées par chaque arête pedges[].fc — projeter une face)
 const ASM_CACHE_MAX=300;    // entrées gardées
 const ASM_CACHE_VERTS=1500000; // composant plus gros : pas de cache (comme saveViewCache)
 const asmCachePend=new Map(); // composant → {snap, key} à écrire

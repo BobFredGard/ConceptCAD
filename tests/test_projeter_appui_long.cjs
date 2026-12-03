@@ -72,6 +72,21 @@ const vm=require('vm');
       skOrb={R:[1,0,0],U:[0,1,0],D:[0,0,1]};_skH=null; // de face : comme avant
       att(!projectEdgesAt(sk2,vx,vy).some(c=>c.src==='ext'),'7g : de face : rien à cet endroit (arête à sa projection, y=30)');
       camera=cam0;skOrb=orb0;_skH=h0;inject(0,'h1');}
+    // ── 7h. V1.3.30 : projeter une FACE du socle (carré 100..140 × 100..140, 2 mm sous le plan) ──
+    {const seg=(a,b)=>{const p=[];for(let i=0;i<=10;i++)p.push([a[0]+(b[0]-a[0])*i/10,a[1]+(b[1]-a[1])*i/10,-2]);return {pts:p,mid:p[5].slice(),fc:[7]};};
+      const K=[[100,100],[140,100],[140,140],[100,140]];
+      A._snap.pedges=[0,1,2,3].map(i=>seg(K[i],K[(i+1)%4]));
+      const L2=projectEdgesAt(sk2,120,120),fa=L2.find(c=>c.face);
+      att(fa&&fa.src==='ext'&&fa.pr.type==='face'&&fa.pr.n===4&&fa.pr.ext,'7h : appui long au milieu : la face du socle (4 arêtes) est proposée');
+      const rf=skProjChoixListe(sk2,120,120).find(r=>r.pr.type==='face');
+      att(rf&&rf.txt==='Face (4 arêtes)'&&rf.note.indexOf('pièce « Socle:1 »')===0,'7i : libellé « '+(rf&&rf.txt+' · '+rf.note)+' »');
+      att(projectEdgeOuFace(sk2,120,120).type==='face'&&projectEdgeOuFace(sk2,100.5,120).type==='line','7j : clic au milieu : la face ; sur un côté : l’arête');
+      const n0=sk2.entities.length;skProjeterPr(sk2,fa.pr);
+      const nv=sk2.entities.slice(n0);
+      att(nv.length===4&&nv.every(e=>e.t==='line'&&e.proj&&e.construction&&e.ext&&e.ext.path.join()===oA.id),'7k : la face donne 4 projetées liées au socle');
+      skProjeterPr(sk2,fa.pr);
+      att(sk2.entities.length===n0+4,'7l : deuxième fois : rien en double');
+      sk2.entities.splice(n0);inject(0,'h1');}
     // ── souris ──
     skTool='project';
     const C=(wx,wy)=>{const r=svg.getBoundingClientRect();const p=w2s(wx,wy);return [r.left+p[0],r.top+p[1]];};

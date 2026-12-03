@@ -41,6 +41,13 @@ const {loadApp}=require('./appvm.cjs');
     skView.s=4;
     const pr=projectEdgeAt(sk,at[0]+4,at[1]);
     att(pr&&(pr.type==='circle'||pr.type==='arc')&&near(pr.r,4,1e-6)&&near(pr.cx,at[0],1e-6)&&near(pr.cy,at[1],1e-6)&&pr.ext,'3 : le perçage (deux demi-cercles dans OCCT) se projette en arc R4 au bon endroit, lié au socle ('+JSON.stringify(pr&&{t:pr.type,cx:pr.cx,cy:pr.cy,r:pr.r})+')');
+    // V1.3.30 : projeter une FACE — faces bordées capturées avec les arêtes (pedges[].fc)
+    att(S._snap.pedges.every(e=>Array.isArray(e.fc)&&e.fc.length>=1),'3a : chaque arête du socle connaît ses faces');
+    const F=projFacesAt(sk,at[0]-10,at[1]-10),f0=F[0],it=f0?f0.pr.items:[];
+    att(F.length>=2&&f0.src==='ext'&&f0.pr.ext&&near(f0.dz,0,1e-6)&&it.filter(q=>q.type==='line').length===4&&it.some(q=>(q.type==='arc'||q.type==='circle')&&near(q.r,4,1e-6))&&it.every(q=>q.ext&&q.srcMid),
+      '3b : face du socle au centre : la plus proche du plan, 4 côtés + le perçage, liés au socle ('+F.length+' faces, '+it.map(q=>q.type).join(',')+')');
+    att(!projFacesAt(sk,at[0],at[1]).some(f=>f.pr.items.filter(q=>q.type==='line').length===4),'3c : dans le perçage : pas la face percée');
+    att(projectEdgeOuFace(sk,at[0]-10,at[1]-10).type==='face'&&projectEdgeOuFace(sk,at[0]+4,at[1]).type!=='face','3d : clic au milieu de la face : la face ; sur le bord du perçage : l’arête');
     const c0=addPoint(sk,pr.cx,pr.cy);
     if(pr.type==='arc'){const a0=addPoint(sk,pr.x1,pr.y1),b0=addPoint(sk,pr.x2,pr.y2);
       sk.entities.push(Object.assign({id:'pc',t:'arc',pc:c0,pa:a0,pb:b0,r:pr.r,construction:true,proj:true},projNames(pr)));

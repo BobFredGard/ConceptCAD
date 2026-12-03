@@ -174,9 +174,10 @@ let skProjChoixMinut=null;
 function skProjChoixListe(sk,wx,wy){
   // lignes de la liste : forme, cote, d'où elle vient (pièce, autre pièce, esquisse), écart au plan
   const f=v=>String(+(+v).toFixed(2)).replace('.',',');
-  return projectEdgesAt(sk,wx,wy).map(c=>{
+  return projectEdgesAt(sk,wx,wy).filter(c=>!(c.face&&typeof skLienRe!=='undefined'&&skLienRe)).map(c=>{ // Réattribuer : une arête, pas une face
     const pr=c.pr;let ico='╱',txt='Arête';
-    if(pr.type==='point'){ico='•';txt='Point';}
+    if(pr.type==='face'){ico='▭';txt='Face ('+pr.n+' arête'+(pr.n>1?'s':'')+')';} // V1.3.30 : tout son contour
+    else if(pr.type==='point'){ico='•';txt='Point';}
     else if(pr.type==='circle'){ico='◯';txt='Cercle Ø'+f(2*pr.r);}
     else if(pr.type==='arc'){ico='◠';txt='Arc R'+f(pr.r);}
     else if(pr.type==='curve'){ico='∿';txt='Courbe';}

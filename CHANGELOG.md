@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**857 versions**, de `2026-09-28b` à `V1.3.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**858 versions**, de `2026-09-28b` à `V1.3.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -9792,3 +9792,12 @@ CACHE_VER et FORMES_VER inchangés (parcours existants identiques).
 **Correctif** (`50-esquisse-1`, `projVisMap`, `projEdgeVue`) : en vue de biais, la distance au curseur se mesure là où l'arête se voit (chaque point ramené sur le plan le long du rayon de la caméra) ; survol, clic et appui long. L'entité créée reste la projection perpendiculaire. De face, rien ne change.
 
 **Test** : `test_projeter_appui_long` (+3, 29) : vue de biais, arête 20 mm sous le plan trouvée sous le curseur, projetée perpendiculaire, rien au même endroit de face. MERLIN-39-000 (copie), esquisse sur MERLIN-39-007 vue de biais : 27 trous visibles d'autres pièces sur 27 trouvés sous le curseur (6 avant) ; appui long : fenêtre ouverte, cercle Ø2,5 de MERLIN-39-002 projeté.
+## V1.3.30 - Esquisse : Projeter une face (tout son contour d'un clic), pièce et autres pièces de l'assemblage
+
+**Demande** (Fred, 03/12 : « il faudrait pouvoir aussi projeter une face » ; « oui, c'est ça » = comme Fusion, tout le contour d'un coup, bord extérieur et trous, chaque trait lié).
+
+**Correctif** (`20-40 occFacesBordees`, `46 asmSkCaptureEdges`, `47 ASM_CACHE_V 4`, `50-esquisse-1 projFacesAt / projectEdgeOuFace`, `50-esquisse-4`, `60 skProjeterFace`, `90-15`) : chaque arête connaît les faces qu'elle borde (pièce en cours, et captures des autres pièces : images de composants refaites une fois, ASM_CACHE_V 3 → 4). Une face est sous le curseur si le point est dans son contour vu (pair-impair : un trou en est exclu ; vue de biais : contour là où on le voit) ; la plus proche gagne (de la caméra en vue de biais, du plan de face). Clic au milieu d'une face : tout son contour projeté en construction, chaque arête associative comme une arête seule, sans doublon ; sur un bord à 8 px près : l'arête seule. Survol : contour en orange. Appui long : faces proposées à la suite des arêtes (« Face (n arêtes) »), 5 au plus. Réattribuer un lien perdu : arêtes seulement.
+
+**Test** : `test_composants_aretes_occ` (+4, noyau réel) : faces capturées, face percée du socle = 4 côtés + perçage, pas dans le trou, face au milieu / arête sur le bord ; `test_projeter_appui_long` (+5) : face dans la liste, libellé, 4 projetées liées, pas de doublon. MERLIN-39-000 (copie), esquisse sur MERLIN-39-007 vue de biais : face de MERLIN-39-002 survolée (14 arêtes, trous compris), projetée en un clic, stable après Terminer ; 1,5 ms par recherche.
+
+À la première ouverture d'un assemblage, les images des composants sont refaites une fois (faces des arêtes).

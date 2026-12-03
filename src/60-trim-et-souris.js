@@ -562,13 +562,28 @@ function skProjeterClic(sk,wx,wy){
     skStatus('Projeter : noyau OCCT requis et solide visible.');
     return;
   }
-  const pr=projectEdgeAt(sk,wx,wy);
-  if(!pr){skStatus('Aucune arête 3D sur ce plan à proximité.');return;}
+  const pr=projectEdgeOuFace(sk,wx,wy); // V1.3.30 : arête sous le curseur, sinon la face
+  if(!pr){skStatus('Aucune arête ni face 3D à cet endroit.');return;}
   skProjeterPr(sk,pr);
+}
+function skProjeterFace(sk,pr){
+  // V1.3.30 : tout le contour d'une face, chaque arête projetée et liée comme une arête seule ;
+  // une arête déjà projetée à l'identique n'est pas doublée
+  skPushUndo();
+  let n=0,deja=0;
+  (pr.items||[]).forEach(q=>{
+    if((sk.entities||[]).some(en=>en&&en.proj&&skPlSame(sk,en,q))){deja++;return;}
+    if(skProjectCreate(sk,q))n++;
+  });
+  if(!n){skUndoStack.pop();skUndoBtn();skStatus(deja?'Face déjà projetée : toutes ses arêtes sont là.':'Face : aucune arête projetable.');return;}
+  const de=pr.ext?' de « '+(pr.extName||'composant')+' » (suit ce composant)':'';
+  skStatus('Face'+de+' projetée en construction : '+n+' arête'+(n>1?'s':'')+(deja?' ('+deja+' déjà là)':'')+'.');
+  afterEdit();
 }
 function skProjeterPr(sk,pr){
   // pr : arête 3D (projectEdgeAt) ou élément choisi dans la liste de l'appui long (projectEdgesAt)
-  if(skLienRe){lpReChoix(sk,pr);return;} // V0.99.82 : Réattribuer un lien perdu (50-esquisse-97)
+  if(skLienRe){if(pr.type!=='face')lpReChoix(sk,pr);return;} // V0.99.82 : Réattribuer un lien perdu (50-esquisse-97)
+  if(pr.type==='face'){skProjeterFace(sk,pr);return;} // V1.3.30 : tout le contour d'une face
   if(pr.skSrc){skpProjeter(sk,pr);return;} // élément d'une autre esquisse
   skPushUndo();
   const eid=skProjectCreate(sk,pr);
@@ -796,10 +811,11 @@ svg.addEventListener('pointermove',e=>{
     const oh=skOrigHit(sk,wx,wy),ho=oh?{kind:'pt',p:{kind:'origin',e:[],x:oh.x,y:oh.y},x:oh.x,y:oh.y}:null;
     if(JSON.stringify(ho)!==JSON.stringify(skPlHover)){skPlHover=ho;if(oh)skProjectHover=null;drawSketch2D();}
     if(oh){skStatus('⧉ Centre « '+oh.lab+' » — clic pour le projeter (point fixe qui suit le repère).');return;}
-    const pr=skpHit(sk,wx,wy)||projectEdgeAt(sk,wx,wy);
+    const pr=skpHit(sk,wx,wy)||projectEdgeOuFace(sk,wx,wy); // V1.3.30 : arête sous le curseur, sinon la face
     const k=pr?JSON.stringify(pr):'null', ko=skProjectHover?JSON.stringify(skProjectHover):'null';
     if(k!==ko){ skProjectHover=pr; drawSketch2D(); }
-    if(pr&&pr.skSrc) skStatus('⧉ '+skpNom(pr)+' de « '+pr.srcName+' » (suit cette esquisse) — clic pour projeter en construction.');
+    if(pr&&pr.type==='face') skStatus('⧉ Face'+(pr.ext?' de « '+(pr.extName||'composant')+' »':'')+' ('+pr.n+' arête'+(pr.n>1?'s':'')+') — clic pour projeter tout son contour en construction (appui long : choisir).');
+    else if(pr&&pr.skSrc) skStatus('⧉ '+skpNom(pr)+' de « '+pr.srcName+' » (suit cette esquisse) — clic pour projeter en construction.');
     else if(pr) skStatus('⧉ '+(pr.type==='circle'?'Cercle':pr.type==='arc'?'Arc':pr.type==='curve'?'Courbe':'Arête')+(pr.ext?' de « '+(pr.extName||'composant')+' » (suit ce composant)':'')+' — clic pour projeter en construction.');
     else skStatus('⧉ Survolez une arête 3D (même hors plan) ou le tracé bleu d\'une autre esquisse visible — il s\'illumine en orange.');
     return;

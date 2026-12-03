@@ -686,7 +686,7 @@ function asmSkExtEdges(x,cid){
   const T=asmPathComp(x.path),c=asmComp(T),E=c&&c._snap&&c._snap.pedges;
   if(!E||!E.length||T===cid)return null;
   const ctx=asmSkExtCtx(x,cid),F=ctx&&asmSkXf(ctx,x.path);if(!F)return null;
-  const R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom}));
+  const R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom,fc:e.fc}));
   R.alias=E.alias||{};
   return R;
 }
@@ -731,11 +731,13 @@ function asmSkCaptureEdges(){
   // Arêtes exactes du composant actif (fin de rejeu), données pures pour les esquisses des autres
   try{
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6),R=[];R.alias={};
+    let k=0;
     for(const sh of asmSkLiveShapes()){
       if(R.length>=8000)break;
       let E=null;try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
       if(!E||!E.length)continue;
-      E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom}));
+      try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
+      E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
       Object.assign(R.alias,E.alias||{});
     }
     return R.length?R:null;

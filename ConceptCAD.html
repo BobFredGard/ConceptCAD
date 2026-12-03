@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.3.29';
+const APP_VER='V1.3.30';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -8515,6 +8515,41 @@ function occListEdges(shape){
   const seen=new Set(),dedup=[]; // jumeaux exacts (splits) fusionnés
   out.forEach(o=>{const k=o.mid.map(v=>v.toFixed(2)).join(',');if(!seen.has(k)){seen.add(k);dedup.push(o);}});
   return dedup;
+}
+// V1.3.30 : FACES DES ARÊTES (nom unique : occEdgeFaces (20-20) et occAretesFaces (ci-dessus) existent déjà) (projeter une face, Fred 03/12 : « il faudrait pouvoir aussi projeter une
+// face »). Pose sur chaque arête de la liste d'occListEdges e.fc = rangs (base + rang de l'explorateur)
+// des faces qu'elle borde. Même clé que le dédoublonnage d'occListEdges : milieu au centième.
+function occFacesBordees(shape,edges,base){
+  if(!shape||!edges||!edges.length)return edges;
+  base=base||0;
+  const cle=m=>m.map(v=>v.toFixed(2)).join(','),par=new Map();
+  edges.forEach(e=>{if(e&&e.mid)par.set(cle(e.mid),e);});
+  const E=occt.TopAbs_ShapeEnum,SH=E.TopAbs_SHAPE,bin=[];
+  try{
+    const P=new occt.gp_Pnt_1();bin.push(P);
+    const fx=new occt.TopExp_Explorer_2(shape,E.TopAbs_FACE,SH);bin.push(fx);
+    for(let fi=0;fx.More();fi++,fx.Next()){
+      let f=null,ex=null;
+      try{
+        f=occFaceCur(fx);
+        ex=new occt.TopExp_Explorer_2(f,E.TopAbs_EDGE,SH);
+        while(ex.More()){
+          let e=null,ad=null;
+          try{
+            e=occEdgeCur(ex);ad=new occt.BRepAdaptor_Curve_2(e);
+            const u0=ad.FirstParameter(),u1=ad.LastParameter();
+            if(u1>u0){ad.D0((u0+u1)/2,P);const o=par.get(cle([P.X(),P.Y(),P.Z()]));
+              if(o){o.fc=o.fc||[];if(o.fc.indexOf(base+fi)<0)o.fc.push(base+fi);}}
+          }catch(err){}
+          finally{try{if(ad)ad.delete();}catch(err){}try{if(e)e.delete();}catch(err){}}
+          ex.Next();
+        }
+      }catch(err){}
+      finally{try{if(ex)ex.delete();}catch(err){}try{if(f)f.delete();}catch(err){}}
+    }
+  }catch(err){}
+  finally{occDispose(bin);}
+  return edges;
 }
 // ── affinage de la POLYLIGNE d'une arête (affichage seulement) ──────────────
 // Les arêtes étaient échantillonnées à 12 points fixes : un cercle devenait un
@@ -19453,7 +19488,7 @@ function asmSkExtEdges(x,cid){
   const T=asmPathComp(x.path),c=asmComp(T),E=c&&c._snap&&c._snap.pedges;
   if(!E||!E.length||T===cid)return null;
   const ctx=asmSkExtCtx(x,cid),F=ctx&&asmSkXf(ctx,x.path);if(!F)return null;
-  const R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom}));
+  const R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom,fc:e.fc}));
   R.alias=E.alias||{};
   return R;
 }
@@ -19498,11 +19533,13 @@ function asmSkCaptureEdges(){
   // Arêtes exactes du composant actif (fin de rejeu), données pures pour les esquisses des autres
   try{
     const r=p=>p.map(a=>Math.round(a*1e6)/1e6),R=[];R.alias={};
+    let k=0;
     for(const sh of asmSkLiveShapes()){
       if(R.length>=8000)break;
       let E=null;try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
       if(!E||!E.length)continue;
-      E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom}));
+      try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
+      E.slice(0,8000-R.length).forEach(e=>R.push({pts:e.pts.map(r),mid:e.mid?r(e.mid):null,nom:e.nom,fc:e.fc||undefined}));
       Object.assign(R.alias,E.alias||{});
     }
     return R.length?R:null;
@@ -19697,7 +19734,7 @@ function asmExtSyncSoon(){
    typés réunis en un bloc binaire compressé gzip, base64) ; à l'ouverture, bundleStoreCaches
    les remet dans le cache AVANT la lecture du document : le fichier s'ouvre vite sur un autre
    poste. Elles passent par les mêmes clés : une image qui ne correspond plus est ignorée. */
-const ASM_CACHE_V=3;        // format des entrées (2 : V0.29.0, faces exactes it.grp / it.fg pour les mesures ; 3 : V0.35.0, spirales des filets thr)
+const ASM_CACHE_V=4;        // format des entrées (2 : V0.29.0, faces exactes it.grp / it.fg pour les mesures ; 3 : V0.35.0, spirales des filets thr ; 4 : V1.3.30, faces bordées par chaque arête pedges[].fc — projeter une face)
 const ASM_CACHE_MAX=300;    // entrées gardées
 const ASM_CACHE_VERTS=1500000; // composant plus gros : pas de cache (comme saveViewCache)
 const asmCachePend=new Map(); // composant → {snap, key} à écrire
@@ -28354,10 +28391,11 @@ function projEdgesFor(sk){
   if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}
   let edges=null;
   if(key==='live'&&LV&&LV.incomplet)return null; // solide affiché calculé sans un import (ouverture)
-  if(key==='live'){try{edges=nomsSurAretes(LS,occListEdges(LS));}catch(e){edges=null;}}
+  // V1.3.30 : faces bordées (e.fc) — projeter une face
+  if(key==='live'){try{edges=nomsSurAretes(LS,occListEdges(LS));try{occFacesBordees(LS,edges);}catch(e){}}catch(e){edges=null;}}
   else{
     let FR=null;
-    try{FR=occFinalShapeRef(idx);if(FR&&FR.shape)edges=nomsSurAretes(FR.shape,occListEdges(FR.shape));}catch(e){edges=null;}
+    try{FR=occFinalShapeRef(idx);if(FR&&FR.shape){edges=nomsSurAretes(FR.shape,occListEdges(FR.shape));try{occFacesBordees(FR.shape,edges);}catch(e){}}}catch(e){edges=null;}
     // nettoyage APRÈS lecture (occCleanup supprime FR.shape)
     finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
   }
@@ -28799,7 +28837,7 @@ function projPieceEdges(sk){
     try{
       let sh=null;
       if(idx>=0){FR=occFinalShapeRef(idx);sh=FR&&FR.shape;}else sh=occRefShape();
-      if(sh)edges=sh.edges||occListEdges(sh); // sh.edges : liste d'arêtes toute faite (bancs)
+      if(sh)edges=sh.edges||occFacesBordees(sh,occListEdges(sh)); // sh.edges : liste d'arêtes toute faite (bancs)
     }catch(e){edges=null;}
     finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
   }
@@ -28821,10 +28859,11 @@ function projExtDe(best,sh){
   if(sh&&sh.ext){best.ext={ctx:sh.ext.ctx.slice(),path:sh.ext.path.slice()};best.extName=sh.name;}
   return best;
 }
-function projectEdgeAt(sk,x,y){
+function projectEdgeAt(sk,x,y,tolMax){
   // Arête 3D la plus proche du clic, projetée dans le plan d'esquisse (antériorité).
   // Retourne {type:'line',x1,y1,x2,y2} ou {type:'circle',cx,cy,r}
-  const tol=Math.max(4, 8/Math.max(1,skView.s));
+  // tolMax (mm) : écart permis plus serré (V1.3.30 : arête contre face sous le curseur)
+  const tol=Math.min(Math.max(4, 8/Math.max(1,skView.s)),tolMax>0?tolMax:1e9);
   let best=null,bd=1e9,srcMid=null;
   const basis=sketchBasis(sk),vis=projVisMap(basis); // vue de biais : l’arête là où on la voit (V1.3.29)
   const C=projCandShapes(sk);
@@ -28850,6 +28889,69 @@ function projectEdgeAt(sk,x,y){
   if(best&&srcMid)best.srcMid=srcMid;
   return best;
   }finally{ if(C.FR){try{occCleanup(C.FR,null);}catch(e){} } }
+}
+/* V1.3.30 : PROJETER UNE FACE (Fred, 03/12 : « il faudrait pouvoir aussi projeter une face » ; « oui,
+   c'est ça » = tout son contour d'un coup, bord extérieur et trous, comme Fusion). Les arêtes portent les
+   faces qu'elles bordent (e.fc : occFacesBordees, pièce en cours et captures des autres pièces). Une face est
+   sous le curseur si le point est dans son contour vu (règle pair-impair sur toutes ses arêtes : un trou
+   en est exclu) ; vue de biais : contour là où on le voit (projVisMap). La plus proche gagne : de la
+   caméra en vue de biais, du plan de face. → [{pr:{type:'face', items:[formes prêtes], n}, prof, dz, src, nom}] */
+const _projFaceGroupes=new WeakMap(); // liste d'arêtes → Map(rang de face → arêtes)
+function projFaceGroupes(edges){
+  let G=_projFaceGroupes.get(edges);if(G)return G;
+  G=new Map();
+  edges.forEach(e=>{(e&&e.fc||[]).forEach(f=>{let L=G.get(f);if(!L)G.set(f,L=[]);L.push(e);});});
+  _projFaceGroupes.set(edges,G);
+  return G;
+}
+function projFacesAt(sk,x,y,C){
+  const basis=sketchBasis(sk),vis=projVisMap(basis),{u,v,n,o}=basis;
+  const perp=p=>{const X=p[0]-o.x,Y=p[1]-o.y,Z=p[2]-o.z;return[X*u.x+Y*u.y+Z*u.z,X*v.x+Y*v.y+Z*v.z];};
+  const map=vis||perp,cam=vis&&camera?camera.position:null;
+  const out=[];
+  C=C||projCandShapes(sk);
+  const nomPiece=(typeof asm!=='undefined'&&asm&&typeof asmOn==='function'&&asmOn()&&asmComp(asm.active))?asmComp(asm.active).name:'';
+  const lire=(sh,src,nom)=>{
+    const edges=sh&&sh.edges;if(!edges||!edges.length)return;
+    projFaceGroupes(edges).forEach(L=>{
+      let x0=1e18,x1=-1e18,y0=1e18,y1=-1e18,cr=0,ok=true;
+      for(const e of L){
+        const P=e.pts.map(map);
+        for(let i=0;i<P.length;i++){
+          const a=P[i];if(!a){ok=false;break;}
+          if(a[0]<x0)x0=a[0];if(a[0]>x1)x1=a[0];if(a[1]<y0)y0=a[1];if(a[1]>y1)y1=a[1];
+          if(i){const b=P[i-1];if((a[1]>y)!==(b[1]>y)&&x<b[0]+(a[0]-b[0])*(y-b[1])/(a[1]-b[1]))cr++;}
+        }
+        if(!ok)break;
+      }
+      if(!ok||!(cr&1)||x1-x0<1e-3||y1-y0<1e-3)return; // dehors, ou face vue par la tranche
+      let pr=0,dz=0,np=0;
+      L.forEach(e=>e.pts.forEach(p=>{np++;dz+=Math.abs((p[0]-o.x)*n.x+(p[1]-o.y)*n.y+(p[2]-o.z)*n.z);
+        if(cam)pr+=Math.hypot(p[0]-cam.x,p[1]-cam.y,p[2]-cam.z);}));
+      dz/=np||1;pr=cam?pr/(np||1):dz;
+      const items=[];
+      L.forEach(e=>{let c=null;try{c=projEdgeVue(e,basis,x,y,null);}catch(err){c=null;}if(!c)return;
+        const f=projExtDe(c.forme(),sh);if(e.mid)f.srcMid=e.mid.slice();items.push(f);});
+      if(!items.length)return;
+      out.push({pr:projExtDe({type:'face',items,n:items.length},sh),prof:pr,dz,src,nom});
+    });
+  };
+  C.pieces.forEach(sh=>lire(sh,'piece',nomPiece));
+  C.ext.forEach(L=>lire(L,'ext',L.inst||L.name||'composant'));
+  out.sort((a,b)=>a.prof-b.prof);
+  return out;
+}
+function projectFaceAt(sk,x,y){
+  // face sous le curseur (la plus proche), prête pour skProjeterPr, ou null
+  const L=projFacesAt(sk,x,y);
+  return L.length?L[0].pr:null;
+}
+function projectEdgeOuFace(sk,x,y){
+  // Clic et survol de l'outil Projeter : dans une face, l'arête ne l'emporte que le curseur dessus
+  // (8 px) ; hors de toute face, l'écart habituel (4 mm au moins)
+  const f=projectFaceAt(sk,x,y);
+  if(!f)return projectEdgeAt(sk,x,y);
+  return projectEdgeAt(sk,x,y,8/Math.max(skView.s||1,1e-6))||f;
 }
 /* Appui long de l'outil Projeter (V0.99.81, demande de Fred : « quand je travaille dans une pièce de
    l'assemblage, je voudrais pour projeter une arête d'une autre pièce […] je reste appuyé et une
@@ -28892,7 +28994,9 @@ function projectEdgesAt(sk,x,y){
   // du plus proche au plus loin ; à égalité, l'arête du plan, puis la pièce avant les autres
   const rang={esq:0,piece:1,ext:2,ref:3};
   out.sort((a,b)=>(Math.round(a.d*1e3)-Math.round(b.d*1e3))||(a.dz-b.dz)||(rang[a.src]-rang[b.src]));
-  return out.slice(0,20);
+  // V1.3.30 : faces sous le clic, à la suite (la plus proche d'abord), 5 au plus
+  let F=[];try{F=projFacesAt(sk,x,y,C).slice(0,5).map(f=>({pr:f.pr,d:0,dz:f.dz,src:f.src,nom:f.nom,face:true}));}catch(e){F=[];}
+  return out.slice(0,20-F.length).concat(F);
 }
 function projNames(pr){
   // Noms persistants d'une projection : « Projetée N » + « Arête M » (arête source 3D
@@ -31582,8 +31686,10 @@ function drawSketch2D(){
   // cotes
   drawSkDims(sk);
   // ⧉ hover : arête projetable sous le curseur (même hors plan) en orange — Fusion-like
-  if(skTool==='project'&&skProjectHover){
-    const pr=skProjectHover;
+  if(skTool==='project'&&skProjectHover)(function dessin(pr,face){
+    if(pr.type==='face'){(pr.items||[]).forEach(q=>dessin(q,true));return;} // V1.3.30 : contour d'une face
+    if(face&&pr.type==='circle'){const[a,b]=w2s(pr.cx,pr.cy);skEl('circle',{cx:a,cy:b,r:pr.r*skView.s,fill:'none',stroke:'#ff9f0a','stroke-width':3,opacity:0.95});return;}
+    if(face&&pr.type==='line'){const[a,b]=w2s(pr.x1,pr.y1),[c,d]=w2s(pr.x2,pr.y2);skEl('line',{x1:a,y1:b,x2:c,y2:d,stroke:'#ff9f0a','stroke-width':3,opacity:0.95});return;}
     if(pr.type==='point'){
       const[a,b]=w2s(pr.x,pr.y);
       skEl('rect',{x:a-4.5,y:b-4.5,width:9,height:9,fill:'#ff9f0a',stroke:'#101012','stroke-width':1});
@@ -31604,7 +31710,7 @@ function drawSketch2D(){
       skEl('line',{x1:a,y1:b,x2:c,y2:d,stroke:'#ff9f0a','stroke-width':3,opacity:0.95});
       skEl('circle',{cx:a,cy:b,r:4,fill:'#ff9f0a'}); skEl('circle',{cx:c,cy:d,r:4,fill:'#ff9f0a'});
     }
-  }
+  })(skProjectHover,false);
   try{lpDessinSk(sk);}catch(e){} // V0.99.82 : élément survolé dans la fenêtre des liens perdus / en cours de réattribution
   // ⨯ Intersection : courbes de section candidates / retenues / survolées
   if(skTool==='isect'&&typeof skIsectDraw==='function'){try{skIsectDraw(sk);}catch(e){}}
@@ -40473,13 +40579,28 @@ function skProjeterClic(sk,wx,wy){
     skStatus('Projeter : noyau OCCT requis et solide visible.');
     return;
   }
-  const pr=projectEdgeAt(sk,wx,wy);
-  if(!pr){skStatus('Aucune arête 3D sur ce plan à proximité.');return;}
+  const pr=projectEdgeOuFace(sk,wx,wy); // V1.3.30 : arête sous le curseur, sinon la face
+  if(!pr){skStatus('Aucune arête ni face 3D à cet endroit.');return;}
   skProjeterPr(sk,pr);
+}
+function skProjeterFace(sk,pr){
+  // V1.3.30 : tout le contour d'une face, chaque arête projetée et liée comme une arête seule ;
+  // une arête déjà projetée à l'identique n'est pas doublée
+  skPushUndo();
+  let n=0,deja=0;
+  (pr.items||[]).forEach(q=>{
+    if((sk.entities||[]).some(en=>en&&en.proj&&skPlSame(sk,en,q))){deja++;return;}
+    if(skProjectCreate(sk,q))n++;
+  });
+  if(!n){skUndoStack.pop();skUndoBtn();skStatus(deja?'Face déjà projetée : toutes ses arêtes sont là.':'Face : aucune arête projetable.');return;}
+  const de=pr.ext?' de « '+(pr.extName||'composant')+' » (suit ce composant)':'';
+  skStatus('Face'+de+' projetée en construction : '+n+' arête'+(n>1?'s':'')+(deja?' ('+deja+' déjà là)':'')+'.');
+  afterEdit();
 }
 function skProjeterPr(sk,pr){
   // pr : arête 3D (projectEdgeAt) ou élément choisi dans la liste de l'appui long (projectEdgesAt)
-  if(skLienRe){lpReChoix(sk,pr);return;} // V0.99.82 : Réattribuer un lien perdu (50-esquisse-97)
+  if(skLienRe){if(pr.type!=='face')lpReChoix(sk,pr);return;} // V0.99.82 : Réattribuer un lien perdu (50-esquisse-97)
+  if(pr.type==='face'){skProjeterFace(sk,pr);return;} // V1.3.30 : tout le contour d'une face
   if(pr.skSrc){skpProjeter(sk,pr);return;} // élément d'une autre esquisse
   skPushUndo();
   const eid=skProjectCreate(sk,pr);
@@ -40707,10 +40828,11 @@ svg.addEventListener('pointermove',e=>{
     const oh=skOrigHit(sk,wx,wy),ho=oh?{kind:'pt',p:{kind:'origin',e:[],x:oh.x,y:oh.y},x:oh.x,y:oh.y}:null;
     if(JSON.stringify(ho)!==JSON.stringify(skPlHover)){skPlHover=ho;if(oh)skProjectHover=null;drawSketch2D();}
     if(oh){skStatus('⧉ Centre « '+oh.lab+' » — clic pour le projeter (point fixe qui suit le repère).');return;}
-    const pr=skpHit(sk,wx,wy)||projectEdgeAt(sk,wx,wy);
+    const pr=skpHit(sk,wx,wy)||projectEdgeOuFace(sk,wx,wy); // V1.3.30 : arête sous le curseur, sinon la face
     const k=pr?JSON.stringify(pr):'null', ko=skProjectHover?JSON.stringify(skProjectHover):'null';
     if(k!==ko){ skProjectHover=pr; drawSketch2D(); }
-    if(pr&&pr.skSrc) skStatus('⧉ '+skpNom(pr)+' de « '+pr.srcName+' » (suit cette esquisse) — clic pour projeter en construction.');
+    if(pr&&pr.type==='face') skStatus('⧉ Face'+(pr.ext?' de « '+(pr.extName||'composant')+' »':'')+' ('+pr.n+' arête'+(pr.n>1?'s':'')+') — clic pour projeter tout son contour en construction (appui long : choisir).');
+    else if(pr&&pr.skSrc) skStatus('⧉ '+skpNom(pr)+' de « '+pr.srcName+' » (suit cette esquisse) — clic pour projeter en construction.');
     else if(pr) skStatus('⧉ '+(pr.type==='circle'?'Cercle':pr.type==='arc'?'Arc':pr.type==='curve'?'Courbe':'Arête')+(pr.ext?' de « '+(pr.extName||'composant')+' » (suit ce composant)':'')+' — clic pour projeter en construction.');
     else skStatus('⧉ Survolez une arête 3D (même hors plan) ou le tracé bleu d\'une autre esquisse visible — il s\'illumine en orange.');
     return;
@@ -90561,9 +90683,10 @@ let skProjChoixMinut=null;
 function skProjChoixListe(sk,wx,wy){
   // lignes de la liste : forme, cote, d'où elle vient (pièce, autre pièce, esquisse), écart au plan
   const f=v=>String(+(+v).toFixed(2)).replace('.',',');
-  return projectEdgesAt(sk,wx,wy).map(c=>{
+  return projectEdgesAt(sk,wx,wy).filter(c=>!(c.face&&typeof skLienRe!=='undefined'&&skLienRe)).map(c=>{ // Réattribuer : une arête, pas une face
     const pr=c.pr;let ico='╱',txt='Arête';
-    if(pr.type==='point'){ico='•';txt='Point';}
+    if(pr.type==='face'){ico='▭';txt='Face ('+pr.n+' arête'+(pr.n>1?'s':'')+')';} // V1.3.30 : tout son contour
+    else if(pr.type==='point'){ico='•';txt='Point';}
     else if(pr.type==='circle'){ico='◯';txt='Cercle Ø'+f(2*pr.r);}
     else if(pr.type==='arc'){ico='◠';txt='Arc R'+f(pr.r);}
     else if(pr.type==='curve'){ico='∿';txt='Courbe';}

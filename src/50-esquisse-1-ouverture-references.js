@@ -301,10 +301,11 @@ function projEdgesFor(sk){
   if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}
   let edges=null;
   if(key==='live'&&LV&&LV.incomplet)return null; // solide affiché calculé sans un import (ouverture)
-  if(key==='live'){try{edges=nomsSurAretes(LS,occListEdges(LS));}catch(e){edges=null;}}
+  // V1.3.30 : faces bordées (e.fc) — projeter une face
+  if(key==='live'){try{edges=nomsSurAretes(LS,occListEdges(LS));try{occFacesBordees(LS,edges);}catch(e){}}catch(e){edges=null;}}
   else{
     let FR=null;
-    try{FR=occFinalShapeRef(idx);if(FR&&FR.shape)edges=nomsSurAretes(FR.shape,occListEdges(FR.shape));}catch(e){edges=null;}
+    try{FR=occFinalShapeRef(idx);if(FR&&FR.shape){edges=nomsSurAretes(FR.shape,occListEdges(FR.shape));try{occFacesBordees(FR.shape,edges);}catch(e){}}}catch(e){edges=null;}
     // nettoyage APRÈS lecture (occCleanup supprime FR.shape)
     finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
   }
@@ -746,7 +747,7 @@ function projPieceEdges(sk){
     try{
       let sh=null;
       if(idx>=0){FR=occFinalShapeRef(idx);sh=FR&&FR.shape;}else sh=occRefShape();
-      if(sh)edges=sh.edges||occListEdges(sh); // sh.edges : liste d'arêtes toute faite (bancs)
+      if(sh)edges=sh.edges||occFacesBordees(sh,occListEdges(sh)); // sh.edges : liste d'arêtes toute faite (bancs)
     }catch(e){edges=null;}
     finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
   }
@@ -768,10 +769,11 @@ function projExtDe(best,sh){
   if(sh&&sh.ext){best.ext={ctx:sh.ext.ctx.slice(),path:sh.ext.path.slice()};best.extName=sh.name;}
   return best;
 }
-function projectEdgeAt(sk,x,y){
+function projectEdgeAt(sk,x,y,tolMax){
   // Arête 3D la plus proche du clic, projetée dans le plan d'esquisse (antériorité).
   // Retourne {type:'line',x1,y1,x2,y2} ou {type:'circle',cx,cy,r}
-  const tol=Math.max(4, 8/Math.max(1,skView.s));
+  // tolMax (mm) : écart permis plus serré (V1.3.30 : arête contre face sous le curseur)
+  const tol=Math.min(Math.max(4, 8/Math.max(1,skView.s)),tolMax>0?tolMax:1e9);
   let best=null,bd=1e9,srcMid=null;
   const basis=sketchBasis(sk),vis=projVisMap(basis); // vue de biais : l’arête là où on la voit (V1.3.29)
   const C=projCandShapes(sk);
@@ -797,6 +799,69 @@ function projectEdgeAt(sk,x,y){
   if(best&&srcMid)best.srcMid=srcMid;
   return best;
   }finally{ if(C.FR){try{occCleanup(C.FR,null);}catch(e){} } }
+}
+/* V1.3.30 : PROJETER UNE FACE (Fred, 03/12 : « il faudrait pouvoir aussi projeter une face » ; « oui,
+   c'est ça » = tout son contour d'un coup, bord extérieur et trous, comme Fusion). Les arêtes portent les
+   faces qu'elles bordent (e.fc : occFacesBordees, pièce en cours et captures des autres pièces). Une face est
+   sous le curseur si le point est dans son contour vu (règle pair-impair sur toutes ses arêtes : un trou
+   en est exclu) ; vue de biais : contour là où on le voit (projVisMap). La plus proche gagne : de la
+   caméra en vue de biais, du plan de face. → [{pr:{type:'face', items:[formes prêtes], n}, prof, dz, src, nom}] */
+const _projFaceGroupes=new WeakMap(); // liste d'arêtes → Map(rang de face → arêtes)
+function projFaceGroupes(edges){
+  let G=_projFaceGroupes.get(edges);if(G)return G;
+  G=new Map();
+  edges.forEach(e=>{(e&&e.fc||[]).forEach(f=>{let L=G.get(f);if(!L)G.set(f,L=[]);L.push(e);});});
+  _projFaceGroupes.set(edges,G);
+  return G;
+}
+function projFacesAt(sk,x,y,C){
+  const basis=sketchBasis(sk),vis=projVisMap(basis),{u,v,n,o}=basis;
+  const perp=p=>{const X=p[0]-o.x,Y=p[1]-o.y,Z=p[2]-o.z;return[X*u.x+Y*u.y+Z*u.z,X*v.x+Y*v.y+Z*v.z];};
+  const map=vis||perp,cam=vis&&camera?camera.position:null;
+  const out=[];
+  C=C||projCandShapes(sk);
+  const nomPiece=(typeof asm!=='undefined'&&asm&&typeof asmOn==='function'&&asmOn()&&asmComp(asm.active))?asmComp(asm.active).name:'';
+  const lire=(sh,src,nom)=>{
+    const edges=sh&&sh.edges;if(!edges||!edges.length)return;
+    projFaceGroupes(edges).forEach(L=>{
+      let x0=1e18,x1=-1e18,y0=1e18,y1=-1e18,cr=0,ok=true;
+      for(const e of L){
+        const P=e.pts.map(map);
+        for(let i=0;i<P.length;i++){
+          const a=P[i];if(!a){ok=false;break;}
+          if(a[0]<x0)x0=a[0];if(a[0]>x1)x1=a[0];if(a[1]<y0)y0=a[1];if(a[1]>y1)y1=a[1];
+          if(i){const b=P[i-1];if((a[1]>y)!==(b[1]>y)&&x<b[0]+(a[0]-b[0])*(y-b[1])/(a[1]-b[1]))cr++;}
+        }
+        if(!ok)break;
+      }
+      if(!ok||!(cr&1)||x1-x0<1e-3||y1-y0<1e-3)return; // dehors, ou face vue par la tranche
+      let pr=0,dz=0,np=0;
+      L.forEach(e=>e.pts.forEach(p=>{np++;dz+=Math.abs((p[0]-o.x)*n.x+(p[1]-o.y)*n.y+(p[2]-o.z)*n.z);
+        if(cam)pr+=Math.hypot(p[0]-cam.x,p[1]-cam.y,p[2]-cam.z);}));
+      dz/=np||1;pr=cam?pr/(np||1):dz;
+      const items=[];
+      L.forEach(e=>{let c=null;try{c=projEdgeVue(e,basis,x,y,null);}catch(err){c=null;}if(!c)return;
+        const f=projExtDe(c.forme(),sh);if(e.mid)f.srcMid=e.mid.slice();items.push(f);});
+      if(!items.length)return;
+      out.push({pr:projExtDe({type:'face',items,n:items.length},sh),prof:pr,dz,src,nom});
+    });
+  };
+  C.pieces.forEach(sh=>lire(sh,'piece',nomPiece));
+  C.ext.forEach(L=>lire(L,'ext',L.inst||L.name||'composant'));
+  out.sort((a,b)=>a.prof-b.prof);
+  return out;
+}
+function projectFaceAt(sk,x,y){
+  // face sous le curseur (la plus proche), prête pour skProjeterPr, ou null
+  const L=projFacesAt(sk,x,y);
+  return L.length?L[0].pr:null;
+}
+function projectEdgeOuFace(sk,x,y){
+  // Clic et survol de l'outil Projeter : dans une face, l'arête ne l'emporte que le curseur dessus
+  // (8 px) ; hors de toute face, l'écart habituel (4 mm au moins)
+  const f=projectFaceAt(sk,x,y);
+  if(!f)return projectEdgeAt(sk,x,y);
+  return projectEdgeAt(sk,x,y,8/Math.max(skView.s||1,1e-6))||f;
 }
 /* Appui long de l'outil Projeter (V0.99.81, demande de Fred : « quand je travaille dans une pièce de
    l'assemblage, je voudrais pour projeter une arête d'une autre pièce […] je reste appuyé et une
@@ -839,7 +904,9 @@ function projectEdgesAt(sk,x,y){
   // du plus proche au plus loin ; à égalité, l'arête du plan, puis la pièce avant les autres
   const rang={esq:0,piece:1,ext:2,ref:3};
   out.sort((a,b)=>(Math.round(a.d*1e3)-Math.round(b.d*1e3))||(a.dz-b.dz)||(rang[a.src]-rang[b.src]));
-  return out.slice(0,20);
+  // V1.3.30 : faces sous le clic, à la suite (la plus proche d'abord), 5 au plus
+  let F=[];try{F=projFacesAt(sk,x,y,C).slice(0,5).map(f=>({pr:f.pr,d:0,dz:f.dz,src:f.src,nom:f.nom,face:true}));}catch(e){F=[];}
+  return out.slice(0,20-F.length).concat(F);
 }
 function projNames(pr){
   // Noms persistants d'une projection : « Projetée N » + « Arête M » (arête source 3D

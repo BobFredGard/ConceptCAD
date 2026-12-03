@@ -274,8 +274,10 @@ function drawSketch2D(){
   // cotes
   drawSkDims(sk);
   // ⧉ hover : arête projetable sous le curseur (même hors plan) en orange — Fusion-like
-  if(skTool==='project'&&skProjectHover){
-    const pr=skProjectHover;
+  if(skTool==='project'&&skProjectHover)(function dessin(pr,face){
+    if(pr.type==='face'){(pr.items||[]).forEach(q=>dessin(q,true));return;} // V1.3.30 : contour d'une face
+    if(face&&pr.type==='circle'){const[a,b]=w2s(pr.cx,pr.cy);skEl('circle',{cx:a,cy:b,r:pr.r*skView.s,fill:'none',stroke:'#ff9f0a','stroke-width':3,opacity:0.95});return;}
+    if(face&&pr.type==='line'){const[a,b]=w2s(pr.x1,pr.y1),[c,d]=w2s(pr.x2,pr.y2);skEl('line',{x1:a,y1:b,x2:c,y2:d,stroke:'#ff9f0a','stroke-width':3,opacity:0.95});return;}
     if(pr.type==='point'){
       const[a,b]=w2s(pr.x,pr.y);
       skEl('rect',{x:a-4.5,y:b-4.5,width:9,height:9,fill:'#ff9f0a',stroke:'#101012','stroke-width':1});
@@ -296,7 +298,7 @@ function drawSketch2D(){
       skEl('line',{x1:a,y1:b,x2:c,y2:d,stroke:'#ff9f0a','stroke-width':3,opacity:0.95});
       skEl('circle',{cx:a,cy:b,r:4,fill:'#ff9f0a'}); skEl('circle',{cx:c,cy:d,r:4,fill:'#ff9f0a'});
     }
-  }
+  })(skProjectHover,false);
   try{lpDessinSk(sk);}catch(e){} // V0.99.82 : élément survolé dans la fenêtre des liens perdus / en cours de réattribution
   // ⨯ Intersection : courbes de section candidates / retenues / survolées
   if(skTool==='isect'&&typeof skIsectDraw==='function'){try{skIsectDraw(sk);}catch(e){}}
