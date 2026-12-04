@@ -126,6 +126,11 @@ function faoOpDefaults(type){
     // avalant (cav.txt relu anneau par anneau : 30 + 24 anneaux, TOUS dans le
     // même sens par front — la lecture « sens alterné » du 007 était fausse).
     traj:'scallop', sens:'avalant'});
+  // V1.5.26 (Fred, 04/12 : « crée moi une opération "Finition parois" qui reprend exactement ce que fait
+  // "Finition de l'ébauche" ») : Finition, trajectoire Parois — un tour des parois à chaque fond, à la
+  // cote, sans redite ni tour sans paroi, trous ignorés, entrée en arc (même générateur, finition seule)
+  if(type==='geofinishpar')return Object.assign({},base,{type:'geofinish',
+    traj:'parois', laisse:0, radial:0, axial:0, entry:'circ', ztop:s.z1, zbot:s.z0, sens:'avalant'});
   // 2026-10-21-001 : GÉODÉSIQUE — faces pilotes à choisir dans la vue (ensemble
   // de faces tangentes), pas mesuré sur la surface, glissement au contact.
   if(type==='geodesic')return Object.assign({},base,{type:'geodesic',
@@ -162,8 +167,9 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
+    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geofinishpar','+ Finition parois'],['geodesic','+ Géodésique'],
     ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto']]; // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
+  // V1.5.26 : Finition parois = la finition de l'ébauche en opération seule (Finition, trajectoire Parois)
 }
 /* ================= interface FAO : arbre + fiches panneau droit ================= */
 // Arbre FAO dédié (overlay dans la vue 3D) : posages > opérations, état on/off,
@@ -1091,6 +1097,7 @@ function faoOpAutoLabel(op){
     rough3d:'Ébauche 3D',geofinish:'Finition',geodesic:'Géodésique'}[op.type]||op.type;
   if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
   if(op.g3&&FAO_G3_NOMS[op.g3]&&op.type===(op.g3==='eb'||op.g3==='rep'?'rough3d':'geofinish'))return FAO_G3_NOMS[op.g3]; // V1.5.7 : gamme 3D
+  if(op.type==='geofinish'&&op.traj==='parois')return 'Finition parois'; // V1.5.26
   if(op.type==='drill'){
     // 2026-10-15-013 : libellé selon le cycle et les trous (« Taraudage M8 (4) »).
     if(op.src!=='model')return n+' ('+(op.pts||[]).length+')';
@@ -1567,7 +1574,7 @@ function faoOpCardElement(setup,op,i){
   r.appendChild(cb);
   const tt=document.createElement('span');
   tt.className='fao-opnum';
-  tt.textContent=(i+1)+'. '+(op.name?faoOpShortLabel(op):(typeName[op.type]||op.type)); // V1.5.20 : nom choisi
+  tt.textContent=(i+1)+'. '+(op.name?faoOpShortLabel(op):(faoParoisOn(op)?'Finition parois':(typeName[op.type]||op.type))); // V1.5.20 : nom choisi ; V1.5.26 : Finition parois
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ op.toolId=v; delete op.cut; },
     'Outil de cette opération — en changer reprend les vitesses et avances de sa fiche (onglet Outil)'));
@@ -1932,7 +1939,17 @@ function faoOpCardElement(setup,op,i){
     gT.appendChild(cbT);
     gT.appendChild(faoLab('Ignorer les trous'));
     d.appendChild(gT);
-    d.appendChild(faoHelp('Un tour des parois à chaque fond (îlots compris), descente dans la matière déjà enlevée et entrée en arc de cercle.'));
+    // V1.5.26 : comme la finition de l'ébauche — parois seules, ou parois + fond (fond laissé par l'ébauche)
+    if(!faoRestOn(op)){
+      const gF=faoRow();
+      const cbF=document.createElement('input'); cbF.type='checkbox'; cbF.checked=!!op.finFond;
+      cbF.title='Les fonds sont aussi vidés à leur cote (quand l’ébauche y a laissé de la matière) ; la dernière passe suit les parois. Décochée : seulement les parois.';
+      cbF.onchange=function(){ faoSnapshot('finir les fonds'); if(cbF.checked)op.finFond=true; else delete op.finFond; faoChanged(); };
+      gF.appendChild(cbF);
+      gF.appendChild(faoLab('Finir aussi les fonds'));
+      d.appendChild(gF);
+    }
+    d.appendChild(faoHelp('Un tour des parois à chaque fond (îlots compris), seulement là où il y a une paroi verticale à finir et sans refaire un tour déjà fait plus bas ; descente dans la matière déjà enlevée et entrée en arc de cercle.'));
     d.appendChild(faoH('Entrées'));
     const gE=faoRow();
     faoEntryRows(gE,op,(function(){const t=faoToolById(setup,op.toolId);return t&&+t.d>0?+t.d:8;})());

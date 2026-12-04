@@ -192,6 +192,9 @@ function faoOpMovesKey(op,job){
     if(faoSlotCut(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=['decoupe3t',rd]; }
     // V1.5.3 : finition de l'ébauche — entrées dans la matière déjà enlevée (opérations précédentes)
     if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op))){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['finAir',rd,dep]:['finAir',rd]; }
+    // V1.5.26 : finition des parois — seulement le long des parois verticales (faoFinParoiFn) :
+    // seules ces finitions sont à refaire (CACHE_VER inchangé)
+    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op)))dep=['paroi-verticale',dep];
     // V0.99.0 : BRUT RESTANT — l'ébauche dépend des parcours des opérations qui la précèdent
     if(faoRestOn(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['restant',rd,dep]:['restant',rd];
       // V0.99.5 : crêtes constantes en brut restant = zone intérieure (plus de découpe après)
@@ -799,7 +802,7 @@ function* faoOpMovesIt0(op,job){
        finitParois:!!op.finitParois,finitN:op.finitN,finitProf:op.finitProf,
        finitFond:!!op.finitFond,
        // V1.5.1 : finition de l'ébauche à la fraise de finition (opération liée, faoFinSync)
-       finSeul:(op.type==='rough3d'&&!!op.finDe)||par,finFond:!par&&!!op.finFond,finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finLc:(function(){try{const t=faoToolById(job,op.toolId);return t?faoToolDims(t).lc.v:null;}catch(e){return null;}})(),finAirAt:faoFinAir(op,job,D),
+       finSeul:(op.type==='rough3d'&&!!op.finDe)||par,finFond:!!op.finFond&&(!par||!faoRestOn(op)),finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finLc:(function(){try{const t=faoToolById(job,op.toolId);return t?faoToolDims(t).lc.v:null;}catch(e){return null;}})(),finAirAt:faoFinAir(op,job,D),
         // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc
         // tangent, repli hélice/rampe si pas d'ancre ; 'auto' = legacy).
         entry:op.entry||'circ',entryR:op.entryR,brutTop:brutTop,secu:secu,

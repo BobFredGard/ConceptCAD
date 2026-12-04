@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**911 versions**, de `2026-09-28b` à `V1.5.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**912 versions**, de `2026-09-28b` à `V1.5.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10404,3 +10404,23 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Correctif** : `faoOpClic` — deux clics sur le nom de la même opération en moins de 0,5 s (sans Ctrl ni Maj) ouvrent le renommage.
 
 **Test** : essai dans l'aperçu avec de vrais clics de souris (double-clic → case de saisie, « Fixations », Entrée → « 1. Fixations ») ; `npm run ci` vert.
+
+## V1.5.26 - Finition des parois : seulement les parois verticales ; opération « Finition parois »
+
+**Demande** : Fred, 04/12, MERLIN-45-001 : « Finition de l'ébauche -> Il reste encore des usinages inutiles qui n'usinent aucune parois. Une parois, c'est vertical, il faut juste bien les retrouver. Au passage, crée moi une opération "Finition parois" qui reprend exactement ce que fait "Finition de l'ébauche" ».
+
+**Cause** : la finition seule (`o.finSeul`) faisait un tour de paroi à chaque fond, partout où la fraise touchait la pièce à la cote du fond. Sur MERLIN, plusieurs tours ne finissaient aucune paroi :
+- 16 mm à 7,85 : marche de 0,05 mm sous le fond à 7,9 ;
+- 11 mm à 6,8 : pied d'une pente (arrondi), la pièce s'éloigne dès 0,1 mm au-dessus ;
+- 11 mm à 3 et 2 mm à 2,93 : dans le vide, à 0,8 mm de la pièce et plus.
+
+**Correctif** :
+- `88-fao-90 faoFinParoiFn` : une paroi = la fraise touche la pièce par le côté au-dessus de la cote du tour. Coupes de la pièce de 0,1 mm à la longueur de coupe au-dessus (0,1 / 0,2 / 0,35 … puis tous les 1 mm), à moins de R + 0,05 mm du centre ; coupes indexées par cases de 1 mm, réponses mémorisées.
+- `faoFinSansRedite` : un morceau de tour est retiré s'il est déjà fait par un tour plus bas (V1.5.8) **ou** s'il ne touche aucune paroi. Mêmes règles : tour presque entier retiré avec son entrée, en partie recoupé avec reprises en quart de cercle. Les paliers (`finPaliers`) gardent tous leurs tours, sauf ceux sans paroi. Vaut aussi pour la Finition « Parois ».
+- Clé des parcours : `paroi-verticale` pour la finition de l'ébauche et la Finition « Parois » (seules ces finitions sont à refaire, CACHE_VER inchangé).
+- Nouvelle opération **Finition parois** (`+ Finition parois` dans l'arbre, bouton du ruban, fiche illustrée) : `faoOpDefaults('geofinishpar')` = Finition, trajectoire Parois, à la cote, entrée en arc, avalant. Libellé « Finition parois » (arbre, fiche) pour toute Finition « Parois » hors Fraisage auto.
+- Case **Finir aussi les fonds** (`op.finFond`) dans la fiche Parois, hors « Seulement les manques » : comme la finition de l'ébauche quand l'ébauche laisse du fond. `faoFinSync` la garde sur une Finition « Parois ».
+
+Sur MERLIN-45-001, finition de l'ébauche Ø4 : 1,30 → 1,06 min ; 1 104 → 943 mm coupés. Toutes les parois touchées avant le sont encore à la même cote, à 1,5 mm près (échantillons au pied d'un arrondi).
+
+**Test** : `test_fao_finition_parois` 6 et 7 : poche à flancs à 45° (aucun tour ; le test échoue sans la correction), flancs verticaux (tour gardé), bouton, réglages et libellé de la Finition parois, fonds vidés avec la case, fiche. Barre « + » : `test_fao`, `test_fao_chanfrein`, `test_fao_gamme_3d`.

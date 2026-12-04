@@ -275,7 +275,7 @@ const vm=require('vm');
     //     ni op orpheline (nettoyage du document à l'ouverture — faoSanitiseOps)
     "att(faoOpDefaults('pocket3d')===null,'pocket3d : faoOpDefaults -> null (type retire)');",
     "att(typeof faoGenPocketRough==='undefined','pocket3d : faoGenPocketRough supprimee');",
-    "att(faoAddOpsSpec().length===11&&faoAddOpsSpec()[9][0]==='pattern'&&faoAddOpsSpec()[10][0]==='gamme3d'&&faoAddOpsSpec()[5][0]==='pocketisl'&&faoAddOpsSpec()[3][0]==='slotcut'&&!faoAddOpsSpec().some(function(a){return a[0]==='pocket3d';}),'barre + : 9 usinages (Géodésique 2026-10-21, Découpe 3 tailles V0.99.86, Poche à îlots V1.3.21) + Répétition (V0.95.3) + Fraisage auto (V1.5.7), plus de Debourrage');",
+    "att(faoAddOpsSpec().length===12&&faoAddOpsSpec()[8][0]==='geofinishpar'&&faoAddOpsSpec()[10][0]==='pattern'&&faoAddOpsSpec()[11][0]==='gamme3d'&&faoAddOpsSpec()[5][0]==='pocketisl'&&faoAddOpsSpec()[3][0]==='slotcut'&&!faoAddOpsSpec().some(function(a){return a[0]==='pocket3d';}),'barre + : 9 usinages (Géodésique 2026-10-21, Découpe 3 tailles V0.99.86, Poche à îlots V1.3.21) + Répétition (V0.95.3) + Fraisage auto (V1.5.7), plus de Debourrage');",
     "const sRem=faoDefaultSetup();sRem.ops=[{id:'k1',type:'pocket3d',on:true},{id:'k2',type:'facing',on:true,z:20}];",
     "faoSanitiseOps(sRem);",
     "att(sRem.ops.length===1&&sRem.ops[0].id==='k2','pocket3d : op retiree du document a la lecture');",

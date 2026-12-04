@@ -487,7 +487,7 @@ const MF_CAO=[
   ['Ensembles',[['pattern','Répétition','btnRepeat'],['combine','Combiner','btnCombine'],['move','Déplacer','btnBodyMove'],['scale','Échelle','btnBodyScale'],['mirror','Symétrie','btnBodyMirror'],['params','Paramètres','btnParams']]],
   ['Fichier',[['import','Importer','btnImport'],['import','Dériver','btnDerive'],['export','STEP','btnExportStep'],['export','STL','btnExportStl'],['export','OBJ','btnExportObj'],['export','FreeCAD','btnExportFcstd'],['export','Dossier','btnExportPack']]]
 ];
-const MF_FAO_ICON={facing:'facing',pocket:'pocket',chamfer:'chamfer',contour:'contour',slotcut:'slotcut',pocketisl:'pocketisl',drill:'drill',rough3d:'rough3d',geofinish:'finish',geodesic:'geodesic',pocket2:'pocket',pattern:'pattern',gamme3d:'rough3d'};
+const MF_FAO_ICON={facing:'facing',pocket:'pocket',chamfer:'chamfer',contour:'contour',slotcut:'slotcut',pocketisl:'pocketisl',drill:'drill',rough3d:'rough3d',geofinish:'finish',geofinishpar:'finish',geodesic:'geodesic',pocket2:'pocket',pattern:'pattern',gamme3d:'rough3d'};
 // V1.2.7 : mode de la FAO (Fraisage / Tournage) — suit le posage choisi, ou le bouton du ruban
 let mfFaoProcV='fraisage', mfFaoProcSid=null;
 function mfFaoProcApply(){

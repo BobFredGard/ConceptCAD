@@ -89,6 +89,31 @@ const vm=require('vm');
     A(zc[7.5]>0&&zc[5]>0,'finition de l’ébauche : 2 paliers ('+JSON.stringify(zc)+')');
     const kR0=faoOpMovesKey(R,s); delete R.finPaliers; const kR1=faoOpMovesKey(R,s);
     A(kR0===kR1,'les paliers ne périment pas l’ébauche elle-même');
+    delete R.finTool; faoRoot();
+    // --- 6. V1.5.26 (Fred : « Une paroi, c'est vertical ») : poche à flancs en pente (45°) —
+    // au fond, la fraise ne touche la pièce qu'à la cote du fond : aucun tour gardé
+    const setMesh=function(M){const a=[];M.t.forEach(function(t){t.forEach(function(k){a.push(M.v[k][0],M.v[k][1],M.v[k][2]);});});
+      bodies[0]={id:'b1',kind:'import',visible:true,mesh:{visible:true,matrixWorld:null,geometry:{attributes:{position:{array:Float32Array.from(a),count:a.length/3}},index:null}}};};
+    const VP=V.map(function(p){return p.slice();});VP[8]=[25,25,5];VP[9]=[75,25,5];VP[10]=[75,55,5];VP[11]=[25,55,5];
+    setMesh({v:VP,t:T});
+    const gp=cut(G);
+    A(gp.length===0,'flancs en pente : aucun tour de paroi ('+gp.length+' points)');
+    setMesh(PO);
+    A(cut(G).length>0,'flancs verticaux : le tour revient');
+    // --- 7. opération « Finition parois » (Fred : « qui reprend exactement ce que fait "Finition de l'ébauche" »)
+    const sp=faoAddOpsSpec();
+    A(sp.some(function(a){return a[0]==='geofinishpar'&&a[1]==='+ Finition parois';}),'bouton « + Finition parois »');
+    const FP=faoOpDefaults('geofinishpar');
+    A(FP&&FP.type==='geofinish'&&FP.traj==='parois'&&FP.laisse===0&&FP.entry==='circ'&&FP.sens==='avalant','Finition parois : Finition, trajectoire Parois, à la cote, entrée en arc');
+    A(faoOpShortLabel(FP)==='Finition parois','libellé « Finition parois »');
+    FP.id='fp';FP.toolId='T2';FP.ztop=10;FP.zbot=5;FP.limit=lim;s.ops=[R,FP];faoRoot();
+    const fp0=cut(FP);
+    A(fp0.length>0&&fp0.filter(function(m){return m.x>35&&m.x<65&&m.y>32&&m.y<48;}).length===0,'Finition parois : les parois seules');
+    const kF0=faoOpMovesKey(FP,s);
+    FP.finFond=true;faoRoot();
+    A(FP.finFond===true,'« Finir aussi les fonds » gardé');
+    A(faoOpMovesKey(FP,s)!==kF0&&cut(FP).filter(function(m){return m.x>35&&m.x<65&&m.y>32&&m.y<48;}).length>0,'« Finir aussi les fonds » : le fond est vidé');
+    A(txt(faoOpCardElement(s,FP,1)).indexOf('Finir aussi les fonds')>=0,'fiche : case « Finir aussi les fonds »');
     return P;
   })()`,ctx);
   let ko=0;

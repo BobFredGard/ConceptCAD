@@ -339,7 +339,7 @@ function faoFinSync(s){
   for(let i=0;i<ops.length;i++){
     const C=ops[i];
     if(!C)continue;
-    if(!C.finDe){ delete C.finFond; continue; }
+    if(!C.finDe){ if(!(C.type==='geofinish'&&C.traj==='parois'))delete C.finFond; continue; } // V1.5.26 : Finition parois
     const P=byId[C.finDe];
     // liée orpheline (ébauche supprimée, plus de fraise de finition) ou en double (copie) : retirée
     if(!P||P===C||P.type!=='rough3d'||P.finDe||!P.finTool||lie[C.finDe]||C.type!=='rough3d'){ ops.splice(i,1); i--; continue; }
