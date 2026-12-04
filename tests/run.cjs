@@ -156,6 +156,7 @@ const SUITES = [
   "test_fao_helice",
   "test_fao_circ",
   "test_fao_fond_finition",
+  "test_fao_ebauche_fraise_finition",
   "test_fao_planes",
   "test_fao_securite",
   "test_fao_liaisons",

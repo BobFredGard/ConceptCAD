@@ -1009,6 +1009,7 @@ function faoOpShortLabel(op){
   if(typeof tourOpIs==='function'&&tourOpIs(op))return tourOpLabel(op);
   const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition',geodesic:'Géodésique'}[op.type]||op.type;
+  if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
   if(op.type==='drill'){
     // 2026-10-15-013 : libellé selon le cycle et les trous (« Taraudage M8 (4) »).
     if(op.src!=='model')return n+' ('+(op.pts||[]).length+')';
@@ -1429,7 +1430,48 @@ function faoSetupTabs(p,setup){
   foot.forEach(function(el){p.appendChild(el);});
   show(sel);
 }
+// V1.5.1 : fiche de la finition liée à une Ébauche 3D (op.finDe, faoFinSync) — ses réglages
+// viennent de l'ébauche ; ici : la fraise de finition, ses vitesses, le temps.
+function faoFinCardElement(setup,op,i){
+  const d=faoCard();
+  if(op.on===false)d.style.opacity='0.55';
+  const P=(setup.ops||[]).find(function(o){ return o&&o.id===op.finDe; });
+  const r=faoRow();
+  const tt=document.createElement('span');
+  tt.className='fao-opnum';
+  tt.textContent=(i+1)+'. ↳ Finition de l’ébauche';
+  r.appendChild(tt);
+  r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P)P.finTool=v; op.toolId=v; delete op.cut; faoFinSync(setup); },
+    'Fraise de finition de l’ébauche 3D'));
+  if(op.stale===true){
+    const w=document.createElement('span');
+    w.textContent=String.fromCharCode(0x26a0);
+    w.style.cssText='color:#ff453a;font-weight:700;cursor:pointer;';
+    w.title='Parcours à régénérer : clic = ne régénérer que cette opération.';
+    w.onclick=function(){ faoRegenOpStream(setup.id,op.id); };
+    r.appendChild(w);
+  }
+  r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },'Retirer la finition de l’ébauche (plus de fraise de finition)'));
+  d.appendChild(r);
+  const pi=P?(setup.ops.indexOf(P)+1):0;
+  d.appendChild(faoHelp('Faite après l’ébauche'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour des parois à chaque fond'+
+    (op.finFond?', et le fond à sa cote (l’ébauche en a laissé)':' (fond déjà usiné à la cote par l’ébauche)')+
+    ', matière laissée 0. Zone, hauteurs, entrées : ceux de l’ébauche — se règlent dans l’ébauche.'));
+  try{ d.appendChild(faoOpToolSection(setup,op)); }catch(e){}
+  const sf=faoOpCutting(op,setup);
+  const rr=faoRow();
+  const rs=document.createElement('span');
+  rs.className='fao-meta';
+  const mv=faoMovesStat(op,setup);
+  if(!mv)rs.textContent='S'+sf.s+' F'+sf.f+(faoMovesPending()?' · chargement du parcours…':' · pas de parcours en mémoire — « Tout régénérer »');
+  else{ const ee=faoEstimate(mv,sf.f,faoRapide(setup),faoAccel(setup));
+    rs.textContent='S'+sf.s+' F'+sf.f+' · '+mv.length+' pts · ≈'+ee.tmin.toFixed(1)+' min'; }
+  rr.appendChild(rs);
+  d.appendChild(rr);
+  return d;
+}
 function faoOpCardElement(setup,op,i){
+  if(op&&op.type==='rough3d'&&op.finDe)return faoFinCardElement(setup,op,i);
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
   const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
@@ -1716,6 +1758,19 @@ function faoOpCardElement(setup,op,i){
     rFf.appendChild(cbFf);
     rFf.appendChild(faoLab('Finir le fond'));
     d.appendChild(rFf);
+    // V1.5.1 : FRAISE DE FINITION — après toute l'ébauche, une finition liée avec cette fraise
+    // (faoFinSync) : un tour des parois à chaque fond, le fond si l'ébauche en a laissé.
+    if(op.type==='rough3d'){
+      const rFt=faoRow();
+      rFt.appendChild(faoLab('Fraise de finition'));
+      rFt.appendChild(faoSel([['','Aucune']].concat(faoToolOpts(setup)),op.finTool||'',function(v){
+        if(v)op.finTool=v; else delete op.finTool; faoFinSync(setup); },
+        'Fraise de finition : après toute l’ébauche, elle fait un seul tour des parois à chaque fond (matière laissée 0), et le fond si « Fond » > 0. Aucune = ébauche seule.'));
+      d.appendChild(rFt);
+      if(op.finTool)d.appendChild(faoHelp('Finition après l’ébauche avec cette fraise : un tour des parois à chaque fond'+
+        (faoRA(op).axial>1e-9?' + le fond (Fond = '+faoRA(op).axial+' mm laissé)':' (fond à 0 : parois seules)')+
+        ' — opération suivante de la liste.'));
+    }
     // 2026-10-07-002 : PROFONDEURS DE FINITION — la « dernière passe » ne
     // racle la colonne que sur la hauteur de DENT ; mur > dent = N cotes
     // (haut-bas)/N vers le haut. 1 par defaut = comportement unique (documents

@@ -14,7 +14,7 @@ function faoOpMovesStore(op,key,mv){
 }
 function faoOpSig(op){
   const o={};
-  const skip={hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1}; // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
+  const skip={hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1}; // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
   try{
     for(const k in op){
       if(!Object.prototype.hasOwnProperty.call(op,k)||skip[k])continue;
@@ -788,6 +788,8 @@ function* faoOpMovesIt0(op,job){
        marcheMaxi:op.marcheMaxi,         // V0.39.0 : marche maxi (mm), mode pentes
        finitParois:!!op.finitParois,finitN:op.finitN,finitProf:op.finitProf,
        finitFond:!!op.finitFond,
+       // V1.5.1 : finition de l'ébauche à la fraise de finition (opération liée, faoFinSync)
+       finSeul:op.type==='rough3d'&&!!op.finDe,finFond:!!op.finFond,
         // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc
         // tangent, repli hélice/rampe si pas d'ancre ; 'auto' = legacy).
         entry:op.entry||'circ',entryR:op.entryR,brutTop:brutTop,secu:secu,

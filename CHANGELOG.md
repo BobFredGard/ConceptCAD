@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**886 versions**, de `2026-09-28b` à `V1.5.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**887 versions**, de `2026-09-28b` à `V1.5.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10063,3 +10063,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : README vitrine : encart V1.5.0 ; numéro de version.
 
 **Test** : `npm run ci:full` de la livraison.
+
+## V1.5.1 - Ébauche 3D : fraise de finition, finition des parois (et du fond) après l'ébauche
+
+**Cause** : Fred, 04/12 : « Ebauche 3D -> Il faudrait ajouter une fraise de finition et faire la finition après la 1ère partie, qui est vraiment l'ébauche 3D avec cette fraise de finition ; en une seule passe autour des parois et fond si nécessaire ou que les parois si le fond a été usiné à 0 ».
+
+**Correctif** : fiche Ébauche 3D : « Fraise de finition » (`op.finTool`, hors clé du parcours de l'ébauche). `88-fao-10 faoFinSync` (à chaque `faoSanitiseOps`) tient une opération liée (`op.finDe`, type rough3d) juste après l'ébauche : mêmes réglages, outil de finition, laisse 0, ni mini-passes, ni arrondi, ni brut restant ; `finFond` si l'ébauche laisse du fond ; liée orpheline ou en double retirée, suit le ● de l'ébauche. `88-fao-90 faoGenRough3DIt` (`o.finSeul`) : aucun vidage, à chaque fond de la zone (et au Bas) un tour des parois à la cote du fond (`ringOnly`, ou anneau au contact pour torique / boule), ou le fond vidé à sa cote quand `finFond` (dernière passe le long des parois). Opération réelle : G-code (T1 puis T2), aperçu, simulation, temps, brut restant la voient. Fiche propre de la liée (`faoFinCardElement` : fraise, vitesses, temps, ✕) ; Suppr sur la liée retire la fraise de finition ; libellés « Finition de l'ébauche ».
+
+**Test** : `test_fao_ebauche_fraise_finition` (nouveau, rapide) : une seule cote au fond, contact exact, rien au milieu ; fond vidé si laissé ; liaison (création, suivi, déplacement, copie, ●, « Aucune », ébauche ou outil supprimés) ; clé de l'ébauche inchangée ; fiches ; de bout en bout sur un corps : ébauche D10 à 0,5, finition D6 à 0, programme T1 puis T2.

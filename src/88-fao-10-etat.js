@@ -312,8 +312,57 @@ function faoSanitiseOps(s){
     }
   });
   // V0.95.3 : posage gelé = toutes ses opérations OFF, état d'avant mémorisé (88-fao-82)
+  faoFinSync(s); // V1.5.1 : finition de l'ébauche 3D à la fraise de finition
   if(typeof faoPatternSanitise==='function')faoPatternSanitise(s); // V0.95.3 : répétitions (89-fao-repetition)
   if(typeof faoStruckSanitise==='function')faoStruckSanitise(s);
+}
+/* V1.5.1 — ÉBAUCHE 3D + FRAISE DE FINITION (Fred, 04/12 : « ajouter une fraise de finition et
+   faire la finition après la 1ère partie […] en une seule passe autour des parois et fond si
+   nécessaire, ou que les parois si le fond a été usiné à 0 »).
+   L'ébauche porte op.finTool (id de l'outil de finition). Une opération LIÉE (op.finDe = id de
+   l'ébauche, type rough3d) est tenue juste après elle : mêmes réglages (zone, hauteurs, entrées,
+   intouchables…), outil de finition, matière laissée 0, ni mini-passes ni brut restant ; elle
+   ne fait que la finition (faoGenRough3DIt, o.finSeul) : un tour des parois à chaque fond, et
+   le fond à sa cote si l'ébauche en a laissé (op.finFond). Opération réelle de la liste :
+   G-code (changement d'outil), aperçu, simulation, temps, brut restant la voient sans rien
+   de plus. Recopiée à chaque faoRoot : ses réglages ne se changent que dans l'ébauche. */
+const FAO_FIN_GARDE={id:1,on:1,toolId:1,finDe:1,finFond:1,finTool:1,cut:1,stale:1,geoDiag:1,restDiag:1,
+  expr:1,pname:1,exprErr:1,hidden:1,nom:1,name:1};
+const FAO_FIN_SANS=['finitParois','finitN','finitProf','finitFond','minipassesMode','marcheMaxi','brut','restIgn','restMarge','laisse','geoBlocked'];
+function faoFinSync(s){
+  const ops=s&&s.ops;
+  if(!Array.isArray(ops)||!ops.length)return;
+  const tools={};(s.tools||[]).forEach(function(t){ if(t&&t.id)tools[t.id]=t; });
+  const byId={};ops.forEach(function(o){ if(o&&o.id)byId[o.id]=o; });
+  const lie={};
+  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&(C.type!=='rough3d'||C.finDe||!tools[C.finTool]))delete C.finTool; });
+  for(let i=0;i<ops.length;i++){
+    const C=ops[i];
+    if(!C)continue;
+    if(!C.finDe){ delete C.finFond; continue; }
+    const P=byId[C.finDe];
+    // liée orpheline (ébauche supprimée, plus de fraise de finition) ou en double (copie) : retirée
+    if(!P||P===C||P.type!=='rough3d'||P.finDe||!P.finTool||lie[C.finDe]||C.type!=='rough3d'){ ops.splice(i,1); i--; continue; }
+    lie[C.finDe]=C;
+  }
+  for(let i=0;i<ops.length;i++){
+    const P=ops[i];
+    if(!P||P.type!=='rough3d'||P.finDe||!P.finTool)continue;
+    let C=lie[P.id];
+    if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; }
+    for(const k in C)if(Object.prototype.hasOwnProperty.call(C,k)&&!FAO_FIN_GARDE[k]&&!Object.prototype.hasOwnProperty.call(P,k))delete C[k];
+    for(const k in P)if(Object.prototype.hasOwnProperty.call(P,k)&&!FAO_FIN_GARDE[k]&&k.charAt(0)!=='_')C[k]=P[k];
+    C.type='rough3d'; C.toolId=P.finTool; C.on=P.on!==false;
+    if(faoRA(P).axial>1e-9)C.finFond=true; else delete C.finFond;
+    C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;
+    FAO_FIN_SANS.forEach(function(k){ delete C[k]; });
+    if(ops[i+1]!==C){
+      const j=ops.indexOf(C);
+      if(j>=0){ ops.splice(j,1); if(j<i)i--; }
+      ops.splice(i+1,0,C);
+    }
+    i++; // la liée est juste après : déjà traitée
+  }
 }
 // radial/axial effectifs d'une op (compat 31v : `laisse` vaut les deux).
 function faoRA(o){

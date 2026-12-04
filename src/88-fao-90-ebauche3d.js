@@ -2907,7 +2907,31 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   const zoneOk=isFinite(zt)&&isFinite(+zbot)&&zt>+zbot;
   const floorsUp=zoneOk?faoUpFloors(M,Math.min(+zbot,zt),Math.max(+zbot,zt)):[];
   const plan=[];
-  {const r3=function(v){return Math.round(v*1000)/1000;};
+  // V1.5.1 : FINITION DE L'ÉBAUCHE 3D À LA FRAISE DE FINITION (o.finSeul, opération liée
+  // op.finDe, src/88-fao-10-etat.js faoFinSync). Aucun vidage : à chaque fond réel de la zone
+  // (et au Bas), UNE passe autour des parois à la cote du fond, matière laissée 0 ; si
+  // l'ébauche a laissé du fond (o.finFond), le fond est vidé à sa cote exacte — sa dernière
+  // passe suit les parois. Chaque arrêt entre depuis l'arrêt du dessus (déjà vidé).
+  if(o.finSeul){
+    const r3=function(v){return Math.round(v*1000)/1000;};
+    const stops=[];
+    for(let i=0;i<floorsUp.length;i++){
+      const f=floorsUp[i];
+      if(f<+zbot-1e-9||f>=zt-1e-9)continue;
+      if(typeof o.zoneAt==='function'&&!faoFloorInZone(M,f,o.zoneAt,D/2))continue;
+      stops.push({z:r3(f),f:f});
+    }
+    if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
+    stops.sort(function(a,b){return b.z-a.z;});
+    let z=zt;
+    for(let i=0;i<stops.length;i++){
+      const S=stops[i];
+      if(!(S.z<z-1e-3))continue;
+      plan.push({z:S.z,radial:0,top:z,fin:1,fond:(S.f!==null&&o.finFond&&faoFloorInZone(M,S.f,o.zoneAt))?1:0});
+      z=S.z;
+    }
+  }
+  else{const r3=function(v){return Math.round(v*1000)/1000;};
     const stops=[];
     for(let i=0;i<floorsUp.length;i++){
       const f=floorsUp[i];
@@ -3059,6 +3083,15 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     const bandTop=L.top;
     const tvZ=o.remPlan?secu:Math.min(secu,bandTop+5);
     zCur=L.z;
+    // V1.5.1 : finition seule — paroi (fond déjà à la cote) : un seul tour, laisse 0
+    if(L.fin&&!L.fond){
+      const zF=Math.min(secu,bandTop);
+      if(bullC)faoBullRingLevel(bullCtx(0),L.z,moves,{sens:o.sens,secu:secu,travelZ:tvZ,linkMax:bullLink,minRun:0,all:true});
+      else faoRoughAdaptiveLevel(M,BB,L.z,D,D/2,secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch});
+      if(rem)rem.carve();
+      yield frameYield();
+      continue;
+    }
     // ESCARGOT : spirale centre -> faces sur le meme plan/levels, memes
     // entrees/travel ; mini-passes et finition restent conventionnelles.
     // 2026-10-08-003 : sens (avalant = sens de coupe constant) porte par opt.
