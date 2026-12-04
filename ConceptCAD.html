@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.5.23';
+const APP_VER='V1.5.24';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -29457,10 +29457,22 @@ function skBRepPlanarRefs(shape){
     return uniq.length?uniq:null;
   }catch(e){return null;}
 }
+/* V1.5.24 (Fred, 04/12 : arc de 3 822 km de rayon dans l'esquisse 4 de MERLIN-45-002, « issu d'un STEP
+   issue de Créo je pense » ; « Oui, en lignes ») : une arête presque droite exportée en arc de cercle
+   géant se projette en LIGNE — plus de centre à des milliers de km, fixé, dans l'esquisse. Presque
+   droite = aucun point à plus de SK_ARC_DROIT de la corde (3 822 km sur 10 mm : 3·10⁻⁶ mm). */
+const SK_ARC_DROIT=0.002;
+function skPresqueDroit(ax,ay,bx,by,pts){
+  const cl=Math.hypot(bx-ax,by-ay);if(!(cl>1e-6))return false;
+  for(const p of pts){if(!p||!isFinite(p[0])||!isFinite(p[1]))return false;
+    if(Math.abs((p[0]-ax)*(by-ay)-(p[1]-ay)*(bx-ax))/cl>SK_ARC_DROIT)return false;}
+  return true;
+}
 function skArcRef(cx,cy,r,ax,ay,bx,by,mx,my){
   // Référence projetée d'une arête circulaire : cercle si fermée, sinon arc {a1,a2} tracé
   // en sens trigonométrique de a1 à a2 ET contenant le milieu réel (mx,my) de l'arête.
-  if(Math.hypot(bx-ax,by-ay)<Math.max(1e-6,r*1e-6))return{type:'circle',cx,cy,r};
+  if(skPresqueDroit(ax,ay,bx,by,[[mx,my]]))return{x1:ax,y1:ay,x2:bx,y2:by}; // V1.5.24 : arc géant → ligne (avant le test de fermeture, relatif au rayon)
+  if(Math.hypot(bx-ax,by-ay)<Math.max(1e-6,Math.min(r*1e-6,1e-3)))return{type:'circle',cx,cy,r}; // V1.5.24 : fermée à 1 µm au plus (r·10⁻⁶ seul : 3,8 mm pour un rayon de 3 822 km)
   let a1=Math.atan2(ay-cy,ax-cx),a2=Math.atan2(by-cy,bx-cx);
   if(isFinite(mx)&&isFinite(my)&&!angInArc(Math.atan2(my-cy,mx-cx),a1,a2)){const t=a1;a1=a2;a2=t;}
   return{type:'arc',cx,cy,r,a1,a2};
@@ -29648,6 +29660,7 @@ function findClosestProjectedEdge(sk,x,y,preferMid,wantType,edgesOver,noPoint){
               cy=(sq0*(p2[0]-p1[0])+sq1*(p0[0]-p2[0])+sq2*(p1[0]-p0[0]))/d2;
               r=Math.hypot(p0[0]-cx,p0[1]-cy);
               if(r>0.5){ let dev=0; for(const p of pts2){const dd=Math.abs(Math.hypot(p[0]-cx,p[1]-cy)-r); if(dd>dev)dev=dd;} if(dev<0.4) isCirc=true; }
+              const pa=pts2[0],pb=pts2[pts2.length-1];if(isCirc&&skPresqueDroit(pa[0],pa[1],pb[0],pb[1],pts2))isCirc=false; // V1.5.24 : arc géant → ligne
             }
           }
           let pr;
@@ -29932,6 +29945,7 @@ function projEdgeVue(e,B,x,y,vis){
         let dev=0;
         for(const p of pts2){const dd=Math.abs(Math.hypot(p[0]-cx,p[1]-cy)-r); if(dd>dev)dev=dd;}
         if(dev<0.35){ isCirc=true; arcA1=Math.atan2(p0[1]-cy,p0[0]-cx); arcA2=Math.atan2(pts2[pts2.length-1][1]-cy,pts2[pts2.length-1][0]-cx); }
+        {const pb=pts2[pts2.length-1];if(isCirc&&skPresqueDroit(p0[0],p0[1],pb[0],pb[1],pts2))isCirc=false;} // V1.5.24 : arc géant → ligne
       }
     }
   }

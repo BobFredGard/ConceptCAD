@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**909 versions**, de `2026-09-28b` à `V1.5.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**910 versions**, de `2026-09-28b` à `V1.5.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10384,3 +10384,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 - `faoOpSig` ignore `name` : renommer ne périme pas le parcours.
 
 **Test** : essai dans l'aperçu (double-clic → « 1. Perçage des fixations », programme « Perçage des fixations [T12 D14] », parcours non périmé, Ctrl+Z ; champ Nom ; nom vidé = nom automatique ; Échap ; nom gardé dans le fichier enregistré) ; `npm run ci` vert.
+
+## V1.5.24 - Projeter : arête presque droite en arc géant → ligne
+
+**Demande** : Fred, 04/12, sur l'arc de 3 822 km de rayon de l'esquisse 4 de MERLIN-45-002 : « il est issus d'un STEP issue de Créo je pense » ; « Oui, en lignes ».
+
+**Cause** : l'arête 71 du STEP est un vrai cercle de 3 822 km de rayon (presque droite sur 3,5 mm) ; projetée, elle devenait un arc dont le centre, fixé, est à des milliers de km. Le test « arête fermée » de `skArcRef` étant relatif au rayon (r·10⁻⁶ = 3,8 mm), elle pouvait même devenir un cercle complet.
+
+**Correctif** : `skPresqueDroit` — arc dont aucun point n'est à plus de 0,002 mm de sa corde = ligne, pour les arêtes exactes (`skArcRef`, avant le test de fermeture, ramené à 1 µm au plus) et pour les arêtes en points (`projEdgeVue`, outil Projeter avec l'appui long). Les arcs déjà projetés restent tels quels jusqu'à une nouvelle projection.
+
+**Test** : dans l'aperçu : l'arc de MERLIN-45-002 (centre et rayon du fichier) → ligne ; arc R10, cercle complet R10, arc R5000 sur 100 mm (flèche 0,25 mm) → inchangés ; `npm run ci` vert.
