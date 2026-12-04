@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**891 versions**, de `2026-09-28b` à `V1.5.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**892 versions**, de `2026-09-28b` à `V1.5.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10155,3 +10155,14 @@ Restent seulement des fentes de 1,4 à 1,5 mm, hors de portée du Ø4 : une frai
 **Test** : `test_fao_ebauche_fraise_finition`, ajouts :
 - 8 : hauteur d'un trou, recoupage selon la cote ;
 - 9 : arrondi d'une épingle (bout atteint), coin à 90° inchangé.
+
+## V1.5.6 - Mise en plan : cercle de détail réglable (Ø, lettre) et arcs gardés dans le détail
+
+**Cause** (Fred, 04/12) : « Vue de détail -> Il faut pouvoir modifier le Ø du cercle et positionner sa lettre où l'on veut », puis « Les cercles deviennent des successions de lignes dans le détail, pas cool pour les coter ! ». Le Ø n'était fixé qu'à la création, la lettre collée en haut à droite ; `mepClipDetail` découpait tout cercle coupé et tout arc (même entier) en 8 à 48 segments.
+
+**Correctif** :
+- Panneau du détail : case « Ø du cercle (mm) » (`mepDetailSetDia`), la vue de détail se recalcule.
+- Sur la vue mère : bord du cercle tiré = Ø (arrondi au 0,5 mm, aperçu puis recalcul au relâché) ; lettre glissée où l'on veut (`v.detail.lbl`, mm locaux de la vue mère, tourne avec elle) ; trait de rappel fin quand elle s'éloigne ; bouton « Lettre en place ». Survol surligné (`mepDetailMark`, `mepDetailMarkAt`).
+- `mepClipDetail` : cercle coupé → un arc exact, arc → morceaux d'arc exacts (croisements calculés), plus aucun segment fabriqué.
+
+**Test** : `test_mep_detail_cercle` (lettre, Ø, rotation, rognage en arcs).

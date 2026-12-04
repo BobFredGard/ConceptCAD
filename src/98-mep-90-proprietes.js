@@ -554,6 +554,21 @@
     inp.value=v.label||'';
     inp.onchange=()=>{mepEdit('libellé',()=>{v.label=inp.value;});};
     row('Libellé',inp);
+    // V1.5.6 : Ø du cercle de détail + lettre remise à sa place par défaut
+    if(v.kind==='detail'&&v.detail){
+      const di=document.createElement('input');di.id='mepDetDia';di.style.width='6em';
+      di.value=mepFmtNum(v.detail.r*2,2);di.title='Diamètre du cercle de détail en vraie grandeur (mm) — on peut aussi tirer le bord du cercle sur la vue mère';
+      di.onchange=()=>{const d=parseFloat(String(di.value).replace(',','.'));
+        if(!(d>0)){mepStatus('Ø illisible : tapez un nombre positif, par exemple 12,5.');di.value=mepFmtNum(v.detail.r*2,2);return;}
+        mepDetailSetDia(v,d);};
+      const r=row('Ø du cercle (mm)',di);
+      if(Array.isArray(v.detail.lbl)){const bL=document.createElement('button');bL.textContent='Lettre en place';
+        bL.title='Remet la lettre du détail à sa place par défaut (en haut à droite du cercle)';
+        bL.onclick=e=>{e.stopPropagation();mepEdit('lettre de détail',()=>{delete v.detail.lbl;});mepSideShow();};r.appendChild(bL);}
+      const n=document.createElement('div');n.className='note';
+      n.textContent='Sur la vue mère : glissez la lettre où vous voulez, tirez le bord du cercle pour changer son Ø.';
+      root.appendChild(n);
+    }
     if(v.kind==='section'&&v.section&&v.section.pid){
       const nb=mepCutBreaks(v),r=row('Brisures ('+nb+')');
       const bA=document.createElement('button');bA.textContent='+ Brisure';bA.title='Ajoute une marche à l’équerre au milieu du dernier tronçon (la fin de la ligne est décalée)';

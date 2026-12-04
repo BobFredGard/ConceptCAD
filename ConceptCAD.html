@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.5.5';
+const APP_VER='V1.5.6';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -111254,31 +111254,32 @@ function filmFrame(){
         else{
           const d=Math.hypot(e.cx-cx,e.cy-cy);
           if(d>=e.r+r||d<=Math.abs(e.r-r))return;
-          // cercle coupé : échantillonne l'arc intérieur
-          const a0=Math.atan2(e.cy-cy,e.cx-cx);
-          const cosA=(d*d+e.r*e.r-r*r)/(2*d*e.r);
-          const da=Math.acos(Math.max(-1,Math.min(1,cosA)));
-          const N=24,pts=[];
-          for(let i=0;i<=N;i++){
-            const t=a0-da+(2*da)*i/N;
-            pts.push([e.cx+e.r*Math.cos(t),e.cy+e.r*Math.sin(t)]);
-          }
-          for(let i=0;i<N;i++)out.push({t:'L',x1:pts[i][0],y1:pts[i][1],x2:pts[i+1][0],y2:pts[i+1][1],k:e.k});
+          // V1.5.6 : cercle coupé → VRAI arc (Fred, 04/12 : « Les cercles deviennent des successions
+          // de lignes dans le détail, pas cool pour les coter ! ») — avant : 24 segments
+          const m=Math.atan2(cy-e.cy,cx-e.cx); // vers le centre du détail
+          const da=Math.acos(Math.max(-1,Math.min(1,(d*d+e.r*e.r-r*r)/(2*d*e.r))));
+          out.push(Object.assign({},e,{t:'A',a0:m-da,a1:m+da}));
         }
       }else if(e.t==='A'){
-        // arc : échantillonne puis rogne comme une polyligne
-        const N=Math.max(8,Math.min(48,Math.round(Math.abs(e.a1-e.a0)*e.r*2)+4)),pts=[];
-        for(let i=0;i<=N;i++){
-          const t=e.a0+(e.a1-e.a0)*i/N;
-          pts.push([e.cx+e.r*Math.cos(t),e.cy+e.r*Math.sin(t)]);
+        // V1.5.6 : arc rogné exactement (morceaux d'arc), plus d'échantillonnage en segments
+        const d=Math.hypot(e.cx-cx,e.cy-cy),sp=e.a1-e.a0;
+        if(d>=e.r+r)return;
+        if(d+e.r<=r-0.01){out.push(e);return;}
+        if(d<=r-e.r||!(Math.abs(sp)>1e-12))return;
+        const m=Math.atan2(cy-e.cy,cx-e.cx);
+        const da=Math.acos(Math.max(-1,Math.min(1,(d*d+e.r*e.r-r*r)/(2*d*e.r))));
+        const ts=[0,1],TW=2*Math.PI;
+        [m-da,m+da].forEach(b=>{ // paramètres t de l'arc où il croise le cercle de détail
+          for(let k=-3;k<=3;k++){const t=(b+k*TW-e.a0)/sp;if(t>1e-9&&t<1-1e-9)ts.push(t);}
+        });
+        ts.sort((p,q)=>p-q);
+        const ang=t=>e.a0+sp*t;
+        for(let i=0;i+1<ts.length;i++){
+          if(ts[i+1]-ts[i]<1e-9)continue;
+          const am=ang((ts[i]+ts[i+1])/2);
+          if(Math.hypot(e.cx+e.r*Math.cos(am)-cx,e.cy+e.r*Math.sin(am)-cy)<r)
+            out.push(Object.assign({},e,{a0:ang(ts[i]),a1:ang(ts[i+1])}));
         }
-        let run=[];
-        const flush=()=>{for(let i=0;i+1<run.length;i++)out.push({t:'L',x1:run[i][0],y1:run[i][1],x2:run[i+1][0],y2:run[i+1][1],k:e.k});run=[];};
-        for(let i=0;i<pts.length;i++){
-          const p=pts[i];
-          if(inC(p[0],p[1]))run.push(p);else flush();
-        }
-        flush();
       }else if(e.t==='P'&&e.pts){
         let run=[];
         const flush=()=>{for(let i=0;i+1<run.length;i++)out.push({t:'L',x1:run[i][0],y1:run[i][1],x2:run[i+1][0],y2:run[i+1][1],k:e.k});run=[];};
@@ -111695,6 +111696,14 @@ function filmFrame(){
     });
     mepStatus('Détail '+label+' ('+mepFmtNum(R*2)+' Ø) créé.');
     return v;
+  }
+  /* V1.5.6 : Ø du cercle de détail (panneau ou bord tiré) ; la vue de détail se recalcule */
+  function mepDetailSetDia(v,dia){
+    dia=+dia;if(!v||!v.detail||!(dia>0))return false;
+    mepEdit('Ø du détail',()=>{v.detail.r=dia/2;});
+    mepStatus('Détail '+(v.label||'')+' : Ø '+mepFmtNum(dia,2)+' mm.');
+    try{mepSideShow();}catch(e){}
+    return true;
   }
   function mepDelView(id){
     const sh=mepSheet();
@@ -114511,12 +114520,15 @@ function filmFrame(){
     }
     /* marqueur détail sur le parent */
     if(v.detail&&v.parent){
-      const par=mepView(sh,v.parent);
-      if(par){
-        const C=mepToSheet(par,v.detail.cx,v.detail.cy);
-        const rr=v.detail.r*par.scale;
-        mk('circle',{cx:C.x,cy:C.y,r:rr,class:'mepDetailC'});
-        if(v.label)mk('text',{x:C.x+rr*0.75+2,y:C.y-rr*0.75-2,class:'mepLbl','text-anchor':'start'}).textContent=v.label;
+      const D=mepDetailMark(sh,v);
+      if(D){
+        const hot=mepSt.detHov&&mepSt.detHov.vid===v.id?mepSt.detHov.part:'';
+        mk('circle',{cx:D.C.x,cy:D.C.y,r:D.rr,class:'mepDetailC'+(hot==='ring'?' mepCutHot':'')});
+        if(D.lead)mk('line',{x1:D.lead[0].x,y1:D.lead[0].y,x2:D.lead[1].x,y2:D.lead[1].y,class:'mepDetailC'});
+        if(D.L){
+          if(hot==='lbl')mk('rect',{x:D.L.x-D.L.w/2-1,y:D.L.y-D.L.h/2-1,width:D.L.w+2,height:D.L.h+2.2,class:'mepTtlHov'});
+          mk('text',{x:D.L.x,y:D.L.y+D.L.h/2,class:'mepLbl','text-anchor':'middle'}).textContent=v.label;
+        }
       }
     }
         {const tg=mepViewTitleGeo(v);
@@ -114721,6 +114733,37 @@ function filmFrame(){
         const dS=Math.hypot(px-(E.tail.x+vx*t),py-(E.tail.y+vy*t)),dL=Math.hypot(px-E.lbl.x,py-E.lbl.y);
         if(dS<=tol||dL<=MEP_TEXT_STYLE.lblH*0.8)return{v,end:E.end,E};
       }}
+    return null;
+  }
+  /* V1.5.6 : cercle de détail sur la vue mère (Fred, 04/12 : « Il faut pouvoir modifier le Ø du
+     cercle et positionner sa lettre où l'on veut »). v.detail.lbl = [dx,dy] = centre de la lettre
+     par rapport au centre du cercle, en mm locaux de la vue mère (tourne avec elle) ; absent = coin
+     haut droit comme avant. Rayon en cours de tirage : mepSt.detPrev = {vid, r}. Lettre loin du
+     cercle : trait de rappel fin jusqu'au cercle. */
+  function mepDetailMark(sh,v){
+    if(!v||!v.detail||!v.parent)return null;
+    const par=mepView(sh,v.parent);if(!par)return null;
+    const d=v.detail,pv=mepSt.detPrev&&mepSt.detPrev.vid===v.id?mepSt.detPrev:null;
+    const r=pv?pv.r:d.r,C=mepToSheet(par,d.cx,d.cy),rr=r*par.scale;
+    const R={v,par,C,rr,r,L:null,lead:null};
+    if(!v.label)return R;
+    const h=MEP_TEXT_STYLE.lblH,w=String(v.label).length*mepFs(h)*0.64;
+    let x,y;
+    if(Array.isArray(d.lbl)&&Number.isFinite(+d.lbl[0])&&Number.isFinite(+d.lbl[1])){x=C.x+d.lbl[0]*par.scale;y=C.y+d.lbl[1]*par.scale;}
+    else{x=C.x+rr*0.75+2+w/2;y=C.y-rr*0.75-2-h/2;}
+    R.L={x,y,w,h};
+    const dx=x-C.x,dy=y-C.y,dist=Math.hypot(dx,dy);
+    if(dist>rr+h*1.6){const ux=dx/dist,uy=dy/dist,e=Math.max(w,h)/2+0.8;
+      R.lead=[{x:C.x+ux*rr,y:C.y+uy*rr},{x:x-ux*e,y:y-uy*e}];}
+    return R;
+  }
+  function mepDetailMarkAt(sh,px,py){
+    const tol=1.5/(mepSt.zoom||1)+0.4;
+    for(let i=sh.views.length-1;i>=0;i--){const v=sh.views[i];if(v.kind!=='detail')continue;
+      const D=mepDetailMark(sh,v);if(!D)continue;
+      if(D.L&&Math.abs(px-D.L.x)<=D.L.w/2+tol&&Math.abs(py-D.L.y)<=D.L.h/2+tol)return{v,part:'lbl',D};
+      if(Math.abs(Math.hypot(px-D.C.x,py-D.C.y)-D.rr)<=tol)return{v,part:'ring',D};
+    }
     return null;
   }
   /* titre de vue (COUPE A-A, DÉTAIL B…) : centré sur l'axe vertical de la vue (milieu de
@@ -119537,6 +119580,15 @@ function filmFrame(){
          mepSt.sel=ca.v.id;mepSt.selDim=null;mepSt.selAxis=null;
          mepSt.pick={kind:'cutDrag',vid:ca.v.id,end:ca.end,s0:+shf[ca.end]||0,sx:P.x,sy:P.y,px0:P.px,py0:P.py,moved:false,undoPushed:false};
          mepSideShow();mepRender();return;}}
+      // V1.5.6 : cercle de détail sur la vue mère → lettre glissée où l'on veut, bord tiré = Ø
+      {const dm=mepDetailMarkAt(sh,P.x,P.y);
+       if(dm){mepSt.sel=dm.v.id;mepSt.selDim=null;mepSt.selAxis=null;
+         mepSt.pick=dm.part==='lbl'
+           ?{kind:'detLbl',vid:dm.v.id,ox:P.x-dm.D.L.x,oy:P.y-dm.D.L.y,px0:P.px,py0:P.py,moved:false,undoPushed:false}
+           :{kind:'detRing',vid:dm.v.id,px0:P.px,py0:P.py,moved:false};
+         mepStatus(dm.part==='lbl'?'Détail '+(dm.v.label||'')+' : glissez la lettre où vous voulez.'
+           :'Détail '+(dm.v.label||'')+' : tirez le bord du cercle pour changer son Ø.');
+         mepSideShow();mepRender();return;}}
       // tronçon d'une coupe brisée ? → glisser perpendiculairement à lui-même
       {const cs=mepCutSegAt(sh,P.x,P.y);
        if(cs){
@@ -119826,6 +119878,25 @@ function filmFrame(){
         }
         return;
       }
+      if(pk.kind==='detLbl'||pk.kind==='detRing'){
+        const v=mepView(sh,pk.vid),par=v&&v.detail&&mepView(sh,v.parent);
+        if(par){
+          if(!pk.dragStarted){if(Math.hypot(P.px-pk.px0,P.py-pk.py0)<3)return;pk.dragStarted=true;}
+          const C=mepToSheet(par,v.detail.cx,v.detail.cy);
+          if(pk.kind==='detLbl'){
+            if(!pk.undoPushed){try{docPushUndo('Plan : lettre de détail');}catch(e){}pk.undoPushed=true;}
+            const x=P.x-pk.ox,y=P.y-pk.oy;
+            v.detail.lbl=[+((x-C.x)/par.scale).toFixed(3),+((y-C.y)/par.scale).toFixed(3)];pk.moved=true;
+          }else{
+            // Ø arrondi au 0,5 mm (vraie grandeur) ; la vue de détail suit au relâché
+            const dia=Math.max(0.5,Math.round(2*Math.hypot(P.x-C.x,P.y-C.y)/par.scale*2)/2);
+            mepSt.detPrev={vid:v.id,r:dia/2};pk.moved=Math.abs(dia/2-v.detail.r)>1e-9;
+            mepStatus('Détail '+(v.label||'')+' : Ø '+mepFmtNum(dia,1)+' mm — relâchez pour valider.');
+          }
+          mepRender();
+        }
+        return;
+      }
       if(pk.kind==='locPt'){mepLocMove(sh,P);return;}
       if(pk.kind==='blDrag'){ // V0.8.2 : bulle glissée
         const b=(sh.balloons||[]).find(q=>q.id===pk.id);
@@ -120005,7 +120076,9 @@ function filmFrame(){
     {const tv=mepViewTitleAt(sh,P.x,P.y),tid=tv?tv.id:null;
      if(tid!==mepSt.ttlHov){mepSt.ttlHov=tid;try{mepRender();}catch(e){}}
      const ca=mepCutArrowAt(sh,P.x,P.y),ck=ca?{vid:ca.v.id,end:ca.end}:null,o=mepSt.cutHov;
-     if((ck&&(!o||o.vid!==ck.vid||o.end!==ck.end))||(!ck&&o)){mepSt.cutHov=ck;try{mepRender();}catch(e){}}}
+     if((ck&&(!o||o.vid!==ck.vid||o.end!==ck.end))||(!ck&&o)){mepSt.cutHov=ck;try{mepRender();}catch(e){}}
+     const dm=mepDetailMarkAt(sh,P.x,P.y),dk=dm?{vid:dm.v.id,part:dm.part}:null,od=mepSt.detHov;
+     if((dk&&(!od||od.vid!==dk.vid||od.part!==dk.part))||(!dk&&od)){mepSt.detHov=dk;try{mepRender();}catch(e){}}}
     const v=mepViewAt(sh,P.x,P.y);
     const id=v?v.id:null;
     if(id!==mepSt.hovView){mepSt.hovView=id;try{mepEntsOff?mepRender():mepVBDraw();}catch(e){}} // V0.99.55 : cadre seul
@@ -120054,6 +120127,17 @@ function filmFrame(){
     if(pk.kind==='ttlDrag'){
       if(pk.moved)mepEdit('titre de vue',()=>{},true);
       mepSt.pick=null;mepRender();
+      return;
+    }
+    if(pk.kind==='detLbl'){
+      if(pk.moved)mepEdit('lettre de détail',()=>{},true);
+      mepSt.pick=null;mepRender();
+      return;
+    }
+    if(pk.kind==='detRing'){
+      const pv=mepSt.detPrev;mepSt.detPrev=null;mepSt.pick=null;
+      const v=pv&&mepView(mepSheet(),pv.vid);
+      if(v&&v.detail&&pk.moved)mepDetailSetDia(v,pv.r*2);else mepRender();
       return;
     }
     if(pk.kind==='locPt'){mepLocUp(mepSheet());return;}
@@ -122386,6 +122470,21 @@ function filmFrame(){
     inp.value=v.label||'';
     inp.onchange=()=>{mepEdit('libellé',()=>{v.label=inp.value;});};
     row('Libellé',inp);
+    // V1.5.6 : Ø du cercle de détail + lettre remise à sa place par défaut
+    if(v.kind==='detail'&&v.detail){
+      const di=document.createElement('input');di.id='mepDetDia';di.style.width='6em';
+      di.value=mepFmtNum(v.detail.r*2,2);di.title='Diamètre du cercle de détail en vraie grandeur (mm) — on peut aussi tirer le bord du cercle sur la vue mère';
+      di.onchange=()=>{const d=parseFloat(String(di.value).replace(',','.'));
+        if(!(d>0)){mepStatus('Ø illisible : tapez un nombre positif, par exemple 12,5.');di.value=mepFmtNum(v.detail.r*2,2);return;}
+        mepDetailSetDia(v,d);};
+      const r=row('Ø du cercle (mm)',di);
+      if(Array.isArray(v.detail.lbl)){const bL=document.createElement('button');bL.textContent='Lettre en place';
+        bL.title='Remet la lettre du détail à sa place par défaut (en haut à droite du cercle)';
+        bL.onclick=e=>{e.stopPropagation();mepEdit('lettre de détail',()=>{delete v.detail.lbl;});mepSideShow();};r.appendChild(bL);}
+      const n=document.createElement('div');n.className='note';
+      n.textContent='Sur la vue mère : glissez la lettre où vous voulez, tirez le bord du cercle pour changer son Ø.';
+      root.appendChild(n);
+    }
     if(v.kind==='section'&&v.section&&v.section.pid){
       const nb=mepCutBreaks(v),r=row('Brisures ('+nb+')');
       const bA=document.createElement('button');bA.textContent='+ Brisure';bA.title='Ajoute une marche à l’équerre au milieu du dernier tronçon (la fin de la ligne est décalée)';
@@ -123424,7 +123523,7 @@ function filmFrame(){
       snapPt:(x,y,o)=>mepSnapPt(x,y,mepSheet(),o),
       snapModePt:(x,y,m)=>mepSnapModePt(mepSheet(),x,y,m),setSnapMode:m=>mepSetSnapMode(m),intCancel:()=>mepIntCancel(),chainStart:(d,e)=>mepChainStart(mepSheet(),d,e),chainRappelAt:(d,P)=>mepChainRappelAt(mepSheet(),d,P),chainEnd:()=>mepChainEnd(),chainClick:P=>mepChainClick(mepSheet(),P),chainHover:P=>mepChainHover(mepSheet(),P),dimLineOf:d=>mepDimLine(mepSheet(),d),angTextPos:d=>mepAngTextPos(mepSheet(),d),angGeom:d=>mepAngGeom(mepSheet(),d),dimMoveTo:(d,P,pk)=>mepDimMoveTo(mepSheet(),d,P,pk),snapMode:()=>mepSt.snapMode||null,dimClick:(P,c,s,a)=>mepDimClick(mepSheet(),P,!!c,!!s,!!a),snapInter:(a,b)=>mepSnapInter(a,b),snapExt:(v,q,e)=>mepSnapExtPrims(v,q,e),
       vcmd:()=>mepSt.vcmd,
-      secStepped:view=>mepSecStepped(view),cutPrism:(s,p,v)=>mepCutPrism(s,p,v),hatchLoops:(sh,v,p,n)=>mepHatchLoops(sh,v,p,n),hatchCfg:()=>mepHatchCfg(),drawHatch:(mk,l,v,c)=>mepDrawHatch(mk,l,v,c),hatchApply:c=>mepHatchApply(c),hatchAt:(x,y)=>mepHatchAt(mepSheet(),x,y),hatchDialog:()=>mepHatchDialog(),reproject:id=>mepReproject(id||null),rotateView:(v,q)=>mepRotateView(v,q),axisSymTrack:(v,a)=>mepAxisSymTrack(v,a),
+      secStepped:view=>mepSecStepped(view),cutPrism:(s,p,v)=>mepCutPrism(s,p,v),hatchLoops:(sh,v,p,n)=>mepHatchLoops(sh,v,p,n),hatchCfg:()=>mepHatchCfg(),drawHatch:(mk,l,v,c)=>mepDrawHatch(mk,l,v,c),hatchApply:c=>mepHatchApply(c),hatchAt:(x,y)=>mepHatchAt(mepSheet(),x,y),hatchDialog:()=>mepHatchDialog(),reproject:id=>mepReproject(id||null),rotateView:(v,q)=>mepRotateView(v,q),detailFromPicks:(p,C,R,o)=>mepDetailFromPicks(p,C,R,o),detailMark:(s,v)=>mepDetailMark(s,v),detailMarkAt:(s,x,y)=>mepDetailMarkAt(s,x,y),detailSetDia:(v,d)=>mepDetailSetDia(v,d),clipDetail:(e,d)=>mepClipDetail(e,d),axisSymTrack:(v,a)=>mepAxisSymTrack(v,a),
       hitEnt:(x,y,o)=>mepHitViewEnt(mepSheet(),x,y,o),
       entByHint:(view,h)=>mepEntByHint(view,h),
       axisMode:()=>mepSt.axisMode,
