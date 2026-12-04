@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**901 versions**, de `2026-09-28b` à `V1.5.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**902 versions**, de `2026-09-28b` à `V1.5.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10303,3 +10303,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 - vue 3D : `viewFlatOn` / `viewFlatOff` / `viewFlatTick` — vues dessus, face, droite, face du cube de vue et **Regarder** (clic droit sur une face, `viewLookAt`) : angle de champ à 0,3°, caméra reculée d'autant (même taille à l'écran) ; toute rotation remet la perspective réglée, déplacer et zoomer la gardent ; bornes du zoom, vue enregistrée et ouverture d'esquisse tiennent compte du recul.
 
 **Test** : essai dans l'aperçu (vues et cube : 0,3° puis 50° à la rotation ; Regarder sur une face verticale et horizontale ; esquisse inclinée orthographique, traits, pastilles droites ; sortie d'esquisse au bon recul) ; `npm run ci` vert (240/240).
+
+## V1.5.16 - Transitions douces vers le plan regardé et vers l'esquisse
+
+**Demande** : Fred, 04/12 : « Est-ce que l'on peut avoir une transition douce entre la vue active et le passage à l'esquisse ou au plan regardé ? »
+
+**Correctif** :
+- vue 3D : `camAnimStart` / `camAnimTick` — vues dessus, face, droite, iso, faces du cube de vue et **Regarder** : la pose finale est calculée comme avant, puis la caméra y glisse en 0,48 s (orientation par quaternion, point visé, recul) ; la perspective s'efface sur la fin à l'arrivée en face d'un plan et revient au début si l'on partait d'une vue en face ; rotation, zoom ou déplacement pendant la glissade l'arrêtent ;
+- esquisse : `skAnimStart` / `skAnimTick` — ouverture à plat depuis la vue 3D : la vue d'esquisse part de l'orientation et de l'échelle de la vue 3D et glisse jusqu'au cadrage à plat (recalculé si la mise en page bouge pendant la glissade) ; touche `N`, bouton d'orbite et cube de vue pendant l'esquisse glissent aussi.
+
+**Test** : essai dans l'aperçu (vue de face : direction et angle de champ intermédiaires, 0,3° à l'arrivée ; rotation pendant la glissade : arrêtée, perspective revenue ; ouverture d'esquisse : orientation et échelle intermédiaires, à plat à l'arrivée ; `N` après inclinaison) ; `npm run ci` vert.

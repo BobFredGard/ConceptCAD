@@ -906,6 +906,7 @@ function mfStatusBar(){
 function mfViewDir(n){
   try{
     if(typeof sketchViewDir==='function'&&sketchViewDir(n))return; // esquisse : orientation de la vue d'esquisse
+    const S0=camSnap(); // V1.5.16 : départ de la glissade
     try{viewFlatOff();}catch(e){} // V1.5.15 : recul ordinaire avant de placer la caméra
     viewUpReset(); // orbite libre : la face choisie revient droite
     const t=controls.target.clone(),d=camera.position.distanceTo(t)||150;
@@ -913,7 +914,7 @@ function mfViewDir(n){
     if(Math.abs(n[2])>0.99)camera.position.y-=d*1e-4; // dessus / dessous : léger biais (pas de pôle)
     controls.update();
     // V1.5.15 : face du cube (une seule composante) = vue en face, sans perspective
-    if(n.filter(x=>Math.abs(x)>1e-6).length===1)try{viewFlatOn();}catch(e){}
+    camAnimStart(S0,n.filter(x=>Math.abs(x)>1e-6).length===1); // V1.5.16 : en glissant
   }catch(e){}
 }
 function mfOrbitBtnSync(){

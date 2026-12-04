@@ -55,7 +55,7 @@
   - une cote impossible est refusée, et la barre d'état dit pourquoi ;
   - une cote d'angle reste tenue quand une ligne change de sens en repassant par son sommet ;
   - degrés de liberté réels : esquisse bleue (sous-contrainte) ou blanche (totalement contrainte).
-- **Vue d'esquisse** à plat ou dans la vue 3D courante, pièce en transparence, orbite au clic-molette comme en 3D, touche `N` pour revenir à plat ; **jamais de perspective** : inclinée, l'esquisse garde des traits aussi épais qu'à plat (esquisse, construction et pièce bien distincts), pastilles et textes restent droits ; la roue ⚙ porte les réglages de l'esquisse (Grille 1 mm, À plat, Effacer tout).
+- **Vue d'esquisse** à plat ou dans la vue 3D courante, pièce en transparence, orbite au clic-molette comme en 3D, touche `N` pour revenir à plat ; **jamais de perspective** : inclinée, l'esquisse garde des traits aussi épais qu'à plat (esquisse, construction et pièce bien distincts), pastilles et textes restent droits ; à l'ouverture, la vue **glisse** de la vue 3D jusqu'à l'esquisse à plat (de même avec `N` et le cube de vue) ; la roue ⚙ porte les réglages de l'esquisse (Grille 1 mm, À plat, Effacer tout).
 - **Paramètres nommés**, **expressions ƒx** (aussi dans les commandes, avec `pi`) et **configurations** (tables de variantes).
   - Dès la 1re lettre, une **liste propose les paramètres** (Entrée insère le nom sans valider le champ).
   - **Conditions** `if(L > 100 ; 5 ; 3)` et **arrondis au pas** `roundmoins(x ; 0,5)`, `roundplus(x ; 5)`.
