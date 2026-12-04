@@ -237,6 +237,12 @@ function treePart(L){
   }
   cgTreeModel(L); // 📐 Construction (79) : section + éléments en enfants
   const skVis=doc.sketches.filter(s=>!skIsRepCopy(s)&&!s.fao); // V0.23.20 : esquisses FAO jamais en CAO
+  // V1.5.22 (Fred, 04/12 : « Le même fichier ouvert sur 2 pc différents nomment celle qui est en 2nd position
+  // soit 2 soit 4 » ; « Oui, range-la ») : liste dans l'ordre de la timeline (esquisse juste avant la
+  // fonction qui l'utilise), plus dans l'ordre de création — la 2ᵉ esquisse est la même partout.
+  try{const ord={};tlbSteps().forEach((st,i)=>{if(st.kind==='sketch')ord[st.id]=i;});
+    const k0=new Map(skVis.map((x,i)=>[x,i]));
+    skVis.sort((a,b)=>((ord[a.id]??1e9)-(ord[b.id]??1e9))||(k0.get(a)-k0.get(b)));}catch(e){}
   if(gfold('sk','✏️','Esquisses ('+skVis.length+')','Esquisses de la pièce',false)){
     skVis.forEach(s=>{const pd=lpResume(s);node(pd?'⚠':'✏️',s.name,'sketch',s.id,s.visible,()=>pd?lpOuvrir(s.id):openSketch(s.id),sketchFaceLabel(s)+' · '+s.entities.length+' traits'+(pd?' — ⚠ '+pd+' : double-clic pour les réparer (fenêtre des liens perdus)':''));});
   }

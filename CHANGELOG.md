@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**907 versions**, de `2026-09-28b` à `V1.5.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**908 versions**, de `2026-09-28b` à `V1.5.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10362,3 +10362,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Correctif** : `skFitView` cadre le tracé — extrémités et points des arcs, cercles (centre ± rayon), autres points ; un point qui n'est que centre d'arc n'en fait plus partie.
 
 **Test** : MERLIN-45-002 (copie dans D:\Copies-PLM) : les 4 esquisses s'ouvrent à plat depuis la vue iso, cadrées sur la pièce (esquisse 4 : échelle 14,6 px/mm au lieu de 0,15, centre (−1,5 ; 1,5) au lieu de (−653 727 ; 1 796 104)) ; `npm run ci` vert.
+
+## V1.5.22 - Liste des esquisses dans l'ordre de la timeline
+
+**Demande** : Fred, 04/12 : « Le même fichier ouvert sur 2 pc différent nomment celle qui est en 2nd position soit 2 soit 4 » ; « Oui, range-la ».
+
+**Cause** : les noms sont enregistrés et ne changent pas ; la liste « Esquisses » de l'arborescence suivait l'ordre de création (1, 2, 3, 4), la timeline l'ordre d'usage (MERLIN-45-002 : 1, 4, 2, 3 — l'esquisse 4 sert à la 2ᵉ extrusion, avant le perçage de l'esquisse 2).
+
+**Correctif** : liste de l'arborescence triée comme la timeline (`tlbSteps`), ordre de création à égalité.
+
+**Test** : MERLIN-45-002 : arborescence et timeline donnent Esquisse 1, 4, 2, 3 ; `npm run ci` vert.
