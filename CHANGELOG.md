@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**887 versions**, de `2026-09-28b` à `V1.5.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**888 versions**, de `2026-09-28b` à `V1.5.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10071,3 +10071,11 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : fiche Ébauche 3D : « Fraise de finition » (`op.finTool`, hors clé du parcours de l'ébauche). `88-fao-10 faoFinSync` (à chaque `faoSanitiseOps`) tient une opération liée (`op.finDe`, type rough3d) juste après l'ébauche : mêmes réglages, outil de finition, laisse 0, ni mini-passes, ni arrondi, ni brut restant ; `finFond` si l'ébauche laisse du fond ; liée orpheline ou en double retirée, suit le ● de l'ébauche. `88-fao-90 faoGenRough3DIt` (`o.finSeul`) : aucun vidage, à chaque fond de la zone (et au Bas) un tour des parois à la cote du fond (`ringOnly`, ou anneau au contact pour torique / boule), ou le fond vidé à sa cote quand `finFond` (dernière passe le long des parois). Opération réelle : G-code (T1 puis T2), aperçu, simulation, temps, brut restant la voient. Fiche propre de la liée (`faoFinCardElement` : fraise, vitesses, temps, ✕) ; Suppr sur la liée retire la fraise de finition ; libellés « Finition de l'ébauche ».
 
 **Test** : `test_fao_ebauche_fraise_finition` (nouveau, rapide) : une seule cote au fond, contact exact, rien au milieu ; fond vidé si laissé ; liaison (création, suivi, déplacement, copie, ●, « Aucune », ébauche ou outil supprimés) ; clé de l'ébauche inchangée ; fiches ; de bout en bout sur un corps : ébauche D10 à 0,5, finition D6 à 0, programme T1 puis T2.
+
+## V1.5.2 - FAO : horloge sur l'opération en cours de régénération
+
+**Cause** : Fred, 04/12 : « Ajouter une horloge à la place du triangle rouge sur l'opération en cours de régénération ».
+
+**Correctif** : `88-fao-60` : `faoRegenCours` (opérations dont le parcours se calcule en ce moment), `faoHorlogeEl` (horloge, 12 cadrans, un pas toutes les 250 ms tant qu'il en reste une à l'écran). Remplie par le ⚠ d'une ligne (`faoRegenOpStream`, tout le calcul), par « Tout régénérer » (boucle du fil principal : opérations sans parcours à jour ; cœurs de calcul : dès le premier tracé reçu, retirées quand leur parcours en mémoire est à jour) ; vidée par `faoRegenEnd`. Arbre et fiches (dont la finition liée) : horloge au lieu du ⚠.
+
+**Test** : `test_fao_horloge` (nouveau, rapide) : horloge à la place du seul triangle de l'opération en calcul, aussi dans la fiche et après le retrait du triangle, disparue à la fin.

@@ -406,6 +406,7 @@ async function faoRegenOpStream(setupId,opId){
   // V0.99.71 : état relevé AVANT de masquer (relevé après, il valait toujours true : l'opération
   // restait masquée, et le ⚠ suivant prenait le chemin synchrone qui fige l'affichage — constat de Fred)
   const hid0=o.hidden; // undefined ou false : la ligne était affichée
+  faoRegenCours.add(o);      // V1.5.2 : horloge à la place du triangle pendant le calcul
   o.hidden=true;             // dessin de départ SANS l'ancien tracé de cette opération
   try{ faoRefreshPreview(); }finally{ if(hid0===undefined)delete o.hidden; else o.hidden=hid0; }
   try{ faoRefreshFaoUI(); }catch(e){} // triangle retiré tout de suite
@@ -431,7 +432,7 @@ async function faoRegenOpStream(setupId,opId){
         });
       }
     }catch(e){}
-    if(tok!==faoStreamTok)return 0;
+    if(tok!==faoStreamTok){ faoRegenCours.delete(o); return 0; }
     const mv=await faoOpMovesStream(o,job,function(marr){
       if(tok!==faoStreamTok||!g||g!==faoPrevGroup||!marr||marr.length<=st.n)return;
       const delta=marr.slice(st.n); st.n=marr.length;
@@ -441,7 +442,8 @@ async function faoRegenOpStream(setupId,opId){
   }catch(e){
     try{ if(typeof console!=='undefined'&&console&&console.log)console.log('faoRegenOpStream',e); }catch(e2){}
   }
-  if(tok!==faoStreamTok)return 0; // un autre rafraîchissement a pris la main
+  faoRegenCours.delete(o);
+  if(tok!==faoStreamTok){ faoRegenTick(); return 0; } // un autre rafraîchissement a pris la main
   faoRefreshPreview();       // canonique : cette op est fraîche, les autres servent l'ancien tracé
   if(faoStaleCount()===0)faoPrevStale=false;
   faoRefreshFaoUI();
@@ -969,7 +971,8 @@ function faoRenderTree(){
           faoSnapshot((hid?'ré-afficher':'masquer')+' les traces de « '+faoOpShortLabel(op)+' »');
           op.hidden=!hid; faoVisibleChanged(); };
         d.appendChild(eye); d.appendChild(lb); d.appendChild(badge);
-        if(op.stale===true){
+        if(faoEnCours(op))d.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
+        else if(op.stale===true){
           const sk=document.createElement('span');
           sk.className='stalei';
           sk.textContent=String.fromCharCode(0x26a0);
@@ -1443,7 +1446,8 @@ function faoFinCardElement(setup,op,i){
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P)P.finTool=v; op.toolId=v; delete op.cut; faoFinSync(setup); },
     'Fraise de finition de l’ébauche 3D'));
-  if(op.stale===true){
+  if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
+  else if(op.stale===true){
     const w=document.createElement('span');
     w.textContent=String.fromCharCode(0x26a0);
     w.style.cssText='color:#ff453a;font-weight:700;cursor:pointer;';
@@ -1488,7 +1492,8 @@ function faoOpCardElement(setup,op,i){
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ op.toolId=v; delete op.cut; },
     'Outil de cette opération — en changer reprend les vitesses et avances de sa fiche (onglet Outil)'));
-  if(op.stale===true){
+  if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
+  else if(op.stale===true){
     const w=document.createElement('span');
     w.textContent=String.fromCharCode(0x26a0);
     w.style.cssText='color:#ff453a;font-weight:700;cursor:pointer;';
