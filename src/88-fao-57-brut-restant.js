@@ -35,10 +35,13 @@ const FAO_REST_MARGE=1;     // mm — finition : passes prolongées de part et d
 function faoRestFin(op){ return !!op&&(op.type==='geofinish'||op.type==='geodesic'); }
 // V1.5.13 : poche à îlots aussi (src/89-fao-poche-ilots.js)
 const FAO_REST_IGN_PI=0.05; // mm — poche à îlots : elle finit les parois, la moindre laisse compte
-function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||faoRestFin(op))&&op.brut==='restant'; }
+// V1.5.14 : surfaçage, poche, contour (rectangle ou profil), chanfrein — parcours calculé
+// normalement, puis filtré comme la finition (faoRestFinishOp : passes qui enlèvent encore de la matière)
+function faoRestPost(op){ return !!op&&(op.type==='facing'||op.type==='contour'||op.type==='chamfer'||(op.type==='pocket'&&!faoPocketAdapt(op))); }
+function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||faoRestFin(op)||faoRestPost(op))&&op.brut==='restant'; }
 function faoRestIgnore(op){
   const v=op?+op.restIgn:NaN;
-  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&op.type==='pocketisl'?FAO_REST_IGN_PI:FAO_REST_IGN));
+  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&(op.type==='pocketisl'||faoRestPost(op))?FAO_REST_IGN_PI:FAO_REST_IGN));
 }
 function faoRestMarge(op){
   const v=op?+op.restMarge:NaN;
@@ -370,6 +373,9 @@ function faoRoughStock(op,job,D,radial){
 function faoRestEnvFn(tool,D){
   // Hauteur du dessous de l'outil au-dessus de sa pointe, à la distance ρ de l'axe.
   const R=D/2,k=tool&&tool.kind;
+  // V1.5.14 : outil à pointe (fraise à chanfreiner…) — son profil
+  const tp=(typeof faoToolTipProfile==='function')?faoToolTipProfile(tool):null;
+  if(tp)return function(d){ return faoTipZAt(tp,d); };
   if(k==='flat')return function(){return 0;};
   const rc=k==='bull'?Math.max(0,Math.min(R,isFinite(+tool.cornerR)?+tool.cornerR:R)):R;
   const r0=R-rc;

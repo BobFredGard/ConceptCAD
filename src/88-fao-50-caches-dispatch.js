@@ -996,6 +996,9 @@ function* faoOpMovesIt0(op,job){
       (job&&job.stock&&faoStockValid&&faoStockValid(job.stock))?job.stock:null);
   // V0.23.20 : corps FAO = murs infranchissables, en TOUT dernier (après arrondis,
   // zones et descentes) : coupes recoupées, rapides relevés au-dessus des corps
+  // V1.5.14 : brut restant du surfaçage, de la poche, du contour et du chanfrein (Fred, 04/12) —
+  // seules les passes qui enlèvent encore de la matière laissée par les opérations précédentes
+  if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture

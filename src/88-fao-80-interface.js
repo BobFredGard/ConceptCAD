@@ -336,7 +336,8 @@ function faoRestRows(d,setup,op){
   // avec une marge pour aller un peu plus loin que la matière restante.
   // V1.5.13 : poche à îlots aussi (Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" »)
   const pi=op.type==='pocketisl';
-  const fin=op.type!=='rough3d'&&!pi;
+  const p25=faoRestPost(op); // V1.5.14 : surfaçage, poche, contour, chanfrein
+  const fin=op.type!=='rough3d'&&!pi&&!p25;
   d.appendChild(faoH('Brut'));
   const rB=faoRow();
   const setRest=function(v){ if(v==='restant')op.brut='restant'; else{ delete op.brut; delete op.restIgn; delete op.restMarge; } try{renderProps();}catch(e){} };
@@ -351,11 +352,13 @@ function faoRestRows(d,setup,op){
       function(v){ faoSnapshot('parois'); setRest(v); faoChanged(); },
       'Contours complets, ou finition des manques laissés par les opérations précédentes.'));
     d.appendChild(rB);
-  }else if(fin||pi){
+  }else if(fin||pi||p25){
     // V0.99.3 (demande de Fred) : une finition ne « part » pas d'un brut — elle passe partout,
     // ou seulement là où il reste de la matière. Une simple case, pas un choix de départ.
     const cbR=document.createElement('input'); cbR.type='checkbox'; cbR.checked=faoRestOn(op);
-    cbR.title=pi?('Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+    cbR.title=p25?('Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+      'seules les passes qui enlèvent encore de la matière sont gardées (plus la marge) ; ailleurs, la fraise passe par-dessus en rapide. '+
+      'Case vide : toutes les passes, comme si rien n’avait encore été usiné.'):pi?('Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
       'la poche ne vide que la matière qui reste (coins, recoins et canaux qu’une fraise plus grosse n’a pas atteints) et ne refait les tours des parois et des îlots que là où il reste quelque chose. '+
       'Case vide : la poche part du brut du posage.'):'Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
       'la finition ne passe que là où il reste de la matière (congés et recoins qu’une fraise plus grosse n’a pas atteints, crêtes trop hautes), plus la marge. '+
@@ -381,11 +384,11 @@ function faoRestRows(d,setup,op){
   const rI=faoRow();
   rI.appendChild(faoLab('Ignorer moins de'));
   rI.appendChild(faoNum(faoRestIgnore(op),function(v){ op.restIgn=Math.max(0,Math.min(5,v)); },44,0.05,
-    pi?'Épaisseur de matière restante (mm) que la poche ne va pas chercher : plus mince, elle est vue comme déjà vidée. '+String(FAO_REST_IGN_PI).replace('.',',')+' mm par défaut.':
+    (pi||p25)?'Épaisseur de matière restante (mm) que l’opération ne va pas chercher : plus mince, elle est vue comme déjà vidée. '+String(FAO_REST_IGN_PI).replace('.',',')+' mm par défaut.':
     fin?'Épaisseur de matière restante (mm) que la finition ne va pas chercher : les crêtes plus basses que cela, laissées par la finition précédente, ne déclenchent pas de passe. '+String(FAO_REST_IGN_FIN).replace('.',',')+' mm par défaut.'
       :'Épaisseur de matière restante (mm) que l’ébauche ne va pas chercher : la surépaisseur laissée par l’opération précédente le long des parois et des fonds ne déclenche pas de passe. 0,25 mm par défaut.'));
   rI.appendChild(faoLab('mm'));
-  if(fin){
+  if(fin||p25){
     rI.appendChild(faoLab('Marge'));
     rI.appendChild(faoNum(faoRestMarge(op),function(v){ op.restMarge=Math.max(0,Math.min(50,v)); },44,0.5,
       'Les passes continuent sur cette longueur (mm) de part et d’autre de la matière restante, pour se raccorder en douceur à la surface déjà finie. '+String(FAO_REST_MARGE).replace('.',',')+' mm par défaut.'));
@@ -398,7 +401,7 @@ function faoRestRows(d,setup,op){
       (faoToolOrder(setup)!=='list'?' (ordre d’usinage par outil)':'')+
       (di&&di.tilt?(' (dont '+di.tilt+' en 3+2)'):'')+' : seule la matière qui reste est usinée.'+
       (di&&isFinite(+di.ms)?(' Carte calculée en '+(di.ms/1000).toFixed(1).replace('.',',')+' s, maille '+String(di.pas).replace('.',',')+' mm.'):'')+
-      (fin&&di&&isFinite(+di.garde)?(' Passes gardées : '+di.garde+' % de la longueur.'):'')+
+      ((fin||p25)&&di&&isFinite(+di.garde)?(' Passes gardées : '+di.garde+' % de la longueur.'):'')+
       (fin&&di&&isFinite(+di.ign)&&+di.ign>faoRestIgnore(op)+1e-6?(' « Ignorer moins de » appliqué : '+String(di.ign).replace('.',',')+' mm (au moins le quart de la maille de la carte : plus fin, l’imprécision de la carte relancerait des passes partout).'):''))
     :'Aucune opération active avant celle-ci dans le posage : le brut restant est le brut du posage.'));
 }
@@ -2001,6 +2004,8 @@ function faoOpCardElement(setup,op,i){
   try{ faoFaceListsFiche(d,setup,op); }catch(e){}
   if(rp.children.length)d.appendChild(rp); // vide pour l'Ébauche 3D (sections propres)
   if(geoNote)d.appendChild(geoNote);
+  // V1.5.14 (Fred, 04/12 : « Le brut restant est important dans pas mal d'opérations » ; « Toutes les quatre »)
+  if(faoRestPost(op))faoRestRows(d,setup,op);
   // 2026-10-08-002 : plans de l'opération (dégagement / retrait), hérités du
   // posage tant que non modifiés — avant la zone (les plans cadrent tout).
   d.appendChild(faoPlanesCard(setup,op));

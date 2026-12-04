@@ -47,6 +47,7 @@ const SUITES = [
   'test_fao_3tailles',
   'test_fao_decoupe_3tailles',
   'test_fao_brut_restant',
+  'test_fao_brut_restant_25d',
   'test_fao_finition_restante',
   'test_fao_minipasses_pentes',
   'test_fao_zlim',

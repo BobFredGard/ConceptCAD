@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**899 versions**, de `2026-09-28b` à `V1.5.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**900 versions**, de `2026-09-28b` à `V1.5.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10279,3 +10279,15 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Bouton** : « + Poche à îlots » devient « + Poches-îlots ».
 
 **Test** : `test_fao_poche_ilots` : une opération précédente a vidé le milieu de la poche, il reste 8 mm le long des parois : bande vidée jusqu'au fond, aucune entaille, tours de l'îlot sautés (4), parcours 5 fois plus court.
+
+## V1.5.14 - Brut restant dans le Surfaçage, la Poche, le Contour et le Chanfrein
+
+**Demande** : Fred, 04/12 : « Le brut restant est important dans pas mal d'opérations » ; à la question de savoir lesquelles ajouter : « Toutes les quatre ».
+
+**Correctif** : case **Brut restant (opérations précédentes)** dans la fiche du surfaçage, de la poche, du contour (rectangle ou sur arêtes) et du chanfrein, avec *Ignorer moins de* (0,05 mm par défaut) et *Marge* (1 mm). Le parcours est calculé comme avant, puis filtré comme la finition : les opérations actives placées avant sont rejouées sur la carte de la matière (`faoRestMap`), et seules les passes qui enlèvent encore de la matière, plus la marge, sont gardées (`faoRestFinishOp`). Ailleurs, la fraise passe par-dessus en rapide. La fraise à chanfreiner est vue avec son cône (profil de pointe, `faoRestEnvFn`). Modifier une opération précédente met l'opération « à régénérer ». Sans la case, rien ne change.
+
+**Test** : `test_fao_brut_restant_25d` (nouveau) :
+- un surfaçage à z 19 après un surfaçage à z 18 ne coupe plus rien ; à z 17, il garde toutes ses passes ;
+- une poche agrandie ne repasse pas dans la partie déjà vidée ;
+- un contour refait ne coupe plus ;
+- la clé, l'enveloppe en cône, les défauts et la fiche des quatre opérations sont vérifiés.
