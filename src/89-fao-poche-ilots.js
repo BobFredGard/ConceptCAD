@@ -135,10 +135,10 @@ function faoPiPolyMask(loop,G){
   if(!Array.isArray(loop)||loop.length<3)return null;
   const P=loop.map(function(p){return [+p[0],+p[1]];});
   for(let j=0;j<G.ny;j++){
-    const y=G.Y0+(j+0.5)*G.g+1e-7,xs=[];
+    const y=G.Y0+(j+0.5)*G.g,Y=faoScanY(y),xs=[]; // V1.5.32 : balayage robuste
     for(let i=0;i<P.length;i++){
       const a=P[i],b=P[(i+1)%P.length];
-      if((a[1]-y)*(b[1]-y)<0)xs.push(a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]));
+      if(faoScanCut(a[1],b[1],Y))xs.push(faoScanX(a[0],a[1],b[0],b[1],y));
     }
     xs.sort(function(a,b){return a-b;});
     for(let k=0;k+1<xs.length;k+=2){
@@ -164,19 +164,27 @@ function faoPiPrimsMask(prims,G){
   const rows=new Array(G.ny);
   E.forEach(function(e,id){
     const y0=Math.min(e[1],e[3]),y1=Math.max(e[1],e[3]);
-    const j0=Math.max(0,Math.ceil((y0-G.Y0)/G.g-0.5)),j1=Math.min(G.ny-1,Math.floor((y1-G.Y0)/G.g-0.5));
+    // V1.5.32 : une rangée de plus de chaque côté — le croisement se décide sur les ordonnées recollées
+    const j0=Math.max(0,Math.ceil((y0-G.Y0)/G.g-0.5)-1),j1=Math.min(G.ny-1,Math.floor((y1-G.Y0)/G.g-0.5)+1);
     for(let j=j0;j<=j1;j++){(rows[j]||(rows[j]=[])).push(id);}
   });
+  // V1.5.32 : balayage robuste (faoScanCut) ; rangée encore impaire (contour mal fermé) : reprise de la
+  // rangée voisine la plus proche qui ne l'est pas — jamais une rangée entière basculée
+  const odd=new Uint8Array(G.ny);
   for(let j=0;j<G.ny;j++){
     const L=rows[j];if(!L)continue;
-    const y=G.Y0+(j+0.5)*G.g+1e-7,xs=[];
-    L.forEach(function(id){const e=E[id];if((e[1]-y)*(e[3]-y)<0)xs.push(e[0]+(e[2]-e[0])*(y-e[1])/(e[3]-e[1]));});
+    const y=G.Y0+(j+0.5)*G.g,Y=faoScanY(y),xs=[];
+    L.forEach(function(id){const e=E[id];if(faoScanCut(e[1],e[3],Y))xs.push(faoScanX(e[0],e[1],e[2],e[3],y));});
+    if(xs.length%2){odd[j]=1;continue;}
     xs.sort(function(a,b){return a-b;});
     for(let k=0;k+1<xs.length;k+=2){
       const i0=Math.max(0,Math.ceil((xs[k]-G.X0)/G.g-0.5)),i1=Math.min(G.nx-1,Math.floor((xs[k+1]-G.X0)/G.g-0.5));
       for(let i=i0;i<=i1;i++)M[j*G.nx+i]=1;
     }
   }
+  for(let j=0;j<G.ny;j++){if(!odd[j])continue;
+    let s=-1;for(let d=1;d<G.ny&&s<0;d++){if(j-d>=0&&!odd[j-d])s=j-d;else if(j+d<G.ny&&!odd[j+d])s=j+d;}
+    if(s>=0)for(let i=0;i<G.nx;i++)M[j*G.nx+i]=M[s*G.nx+i];}
   return M;
 }
 /* ---------- géométrie exacte d'un niveau : droites, arcs, cercles ---------- */

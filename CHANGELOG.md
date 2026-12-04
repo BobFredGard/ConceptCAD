@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**917 versions**, de `2026-09-28b` à `V1.5.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**918 versions**, de `2026-09-28b` à `V1.5.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10483,3 +10483,13 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - **Banc de sûreté** : `npm run surete` (tests/parcours/run.cjs --surete, `--dossier` pour un dossier de pièces) recalcule chaque opération des exemples et relève ce que le contrôle de la pièce a retiré ou signalé, les nombres non finis, les arcs faux, puis rejoue chaque posage (collisions, rapides dans la matière, programme final).
 
 **Test** : test_fao_entree_exterieure (rainure ouverte au bord du brut : entrées par l'extérieur à chaque niveau, ni hélice ni rampe, rien dans la pièce ; rainure fermée : hélice ; poche rectangle au bord du brut : entrée depuis l'extérieur, poche fermée inchangée) ; test_fao_garde_piece 4-5 (liaison à travers la pièce, copie de répétition dans la paroi, rapide sous la matière) ; npm run ci:rapide vert (244/244).
+
+## V1.5.32 - Manque dans un virage : ligne de balayage robuste
+
+**Demande** (Fred, 04/12, MERLIN-45-001, nouvelle version de la pièce, trou bouché par le posage) : « Voici une nouvelle version et il y a un manque sur l'opération 5, dans un virage ».
+
+**Cause** : au niveau 7,86, le virage où le canal tourne vers le bas de la zone (X 12 à 14,7, Y 3,1 à 4,1) n'était pas vidé : 0,42 mm de matière restaient (une passe). La matière d'un niveau se remplit ligne par ligne (pair-impair) : sur une rangée de la grille qui passait entre les deux bouts presque confondus de deux bords de la section (bas du trou bouché, sommets en Y 8,1, 9,1, 1,3, −1,7), un seul bord était compté et toute la rangée basculait en matière — une ligne fantôme en travers du canal, qui coupait le virage du reste. Selon le calage de la grille (élargie en V1.5.31 pour les entrées par l'extérieur), le défaut apparaissait ou non. Même calcul fragile dans l'ébauche 3D (intervalles de section, dedans/dehors, place de l'hélice) et la sélection.
+
+**Correctif** : faoScanY / faoScanCut / faoScanX (src/88-fao-30-parcours.js) — ordonnées recollées au millionième de mm, ligne posée entre deux crans : elle ne touche jamais un sommet, deux bouts presque confondus deviennent le même. Employé par faoPiPrimsMask et faoPiPolyMask (Poche à îlots ; rangée encore impaire = reprise de la rangée voisine), faoScanIntervals, faoSliceHit, la place de l'hélice (src/88-fao-90-ebauche3d.js) et la distance à la matière (src/88-fao-94-selection.js) ; ligne reprise un peu à côté si le compte reste impair ; rangements par rangée élargis d'un cran. CACHE_VER 2026-12-04-005. MERLIN opération 5 (nouvelle version) : plus de manque dans le virage (restent trois pointes de 0,02 mm² dans des angles de zone plus aigus que la fraise), 2,38 min, 0 hélice, contrôle de la pièce sans retrait.
+
+**Test** : test_fao_balayage (carré dont deux côtés se rejoignent à 1e-7 mm sur une rangée : rangée pleine de 0 à 10 et rien dehors, quel que soit le calage ; un seul intervalle ; dedans / dehors ; contour fermé avec un sommet sur la rangée) — en échec sur V1.5.29 ; npm run ci:rapide vert (245/245).

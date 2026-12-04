@@ -166,12 +166,15 @@ function faoScanIntervals(segs,y){
   // Décalage epsilon : une ligne passant EXACTEMENT par des sommets de section
   // compterait chaque contact double et annulerait les paires (cas systématique
   // en test : y=5 sur une boîte 0..10).
-  const yy=y+1e-7, xs=[];
-  for(let i=0;i<segs.length;i++){
-    const s=segs[i];
-    if((s[1]-yy)*(s[3]-yy)<=0&&s[1]!==s[3]){
-      xs.push(s[0]+(s[2]-s[0])*(yy-s[1])/(s[3]-s[1]));
+  // V1.5.32 : balayage robuste (faoScanCut) ; nombre impair (contour mal fermé) : ligne reprise un peu à côté
+  let yy=y,xs=[];
+  for(let essai=0;essai<4;essai++){
+    yy=y+[0,1e-4,-1e-4,3e-4][essai];xs=[];const Y=faoScanY(yy);
+    for(let i=0;i<segs.length;i++){
+      const s=segs[i];
+      if(faoScanCut(s[1],s[3],Y))xs.push(faoScanX(s[0],s[1],s[2],s[3],yy));
     }
+    if(!(xs.length%2))break;
   }
   xs.sort(function(a,b){return a-b;});
   const out=[];
@@ -212,15 +215,15 @@ function faoSliceHit(segs,cx,cy,clear){
     t=Math.max(0,Math.min(1,t));
     if(Math.hypot(cx-(s[0]+dx*t),cy-(s[1]+dy*t))<clear)return true;
   }
-  const xs=[];
-  for(let i=0;i<segs.length;i++){
-    const s=segs[i];
-    if((s[1]-cy)*(s[3]-cy)<=0&&s[1]!==s[3])
-      xs.push(s[0]+(s[2]-s[0])*(cy-s[1])/(s[3]-s[1]));
-  }
-  xs.sort(function(a,b){return a-b;});
   let left=0;
-  for(let i=0;i<xs.length;i++)if(xs[i]<cx-1e-9)left++;
+  for(let essai=0;essai<4;essai++){ // V1.5.32 : balayage robuste, reprise à côté si impair
+    const yy=cy+[0,1e-4,-1e-4,3e-4][essai],Y=faoScanY(yy);let n=0;left=0;
+    for(let i=0;i<segs.length;i++){
+      const s=segs[i];
+      if(faoScanCut(s[1],s[3],Y)){n++;if(faoScanX(s[0],s[1],s[2],s[3],yy)<cx-1e-9)left++;}
+    }
+    if(!(n%2))break;
+  }
   return (left%2)===1;
 }
 /* Index (hash dense + tranches Y) mémoïsé par tableau de segments : le même
@@ -245,7 +248,8 @@ function faoDiscIdx(segs){
     for(let i=0;i<segs.length;i++){
       const a=segs[i][1],b=segs[i][3];
       if(a===b)continue;
-      let i0=Math.floor((Math.min(a,b)-y0)/step),i1=Math.floor((Math.max(a,b)-y0)/step);
+      // V1.5.32 : bornes élargies d'un millionième — le croisement se décide sur les ordonnées recollées
+      let i0=Math.floor((Math.min(a,b)-1e-6-y0)/step),i1=Math.floor((Math.max(a,b)+1e-6-y0)/step);
       if(i0<0)i0=0; else if(i0>n-1)i0=n-1;
       if(i1<0)i1=0; else if(i1>n-1)i1=n-1;
       // pack 5 nombres (ax,ay,by,dx,dy) — voir faoDiscClear
@@ -269,7 +273,7 @@ function faoDiscClear(segs,cx,cy,hr,r){
   // point testé 8 fois) — une seule passe, strictement équivalente.
   const n8=hr>0?8:1;
   for(let k=0;k<n8;k++){
-    const a=k/8*Math.PI*2, xx=cx+hr*Math.cos(a), yy=cy+hr*Math.sin(a);
+    const a=k/8*Math.PI*2, xx=cx+hr*Math.cos(a), yy=cy+hr*Math.sin(a), YY=faoScanY(yy);
     let len=0,left=0;
     if(idx&&idx.rows.length){
       let b=Math.floor((yy-idx.y0)/idx.step);
@@ -280,7 +284,7 @@ function faoDiscClear(segs,cx,cy,hr,r){
       const row=idx.rows[b];
       if(row)for(let t=0;t<row.length;t+=5){
         const ay=row[t+1],by=row[t+2];
-        if((ay-yy)*(by-yy)<=0&&ay!==by){
+        if(faoScanCut(ay,by,YY)){ // V1.5.32 : balayage robuste
           len++;
           if(row[t]+row[t+3]*(yy-ay)/(by-ay)<xx-1e-9)left++;
         }
@@ -288,7 +292,7 @@ function faoDiscClear(segs,cx,cy,hr,r){
     }else{
       for(let i=0;i<segs.length;i++){
         const s=segs[i];
-        if((s[1]-yy)*(s[3]-yy)<=0&&s[1]!==s[3]){
+        if(faoScanCut(s[1],s[3],YY)){ // V1.5.32
           len++;
           if(s[0]+(s[2]-s[0])*(yy-s[1])/(s[3]-s[1])<xx-1e-9)left++;
         }

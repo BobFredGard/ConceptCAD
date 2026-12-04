@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.5.31';
+const APP_VER='V1.5.32';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -422,7 +422,7 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    et une image vide au F5 — pour rien, les données produites n'avaient pas bougé.
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
-const CACHE_VER='2026-12-04-004';
+const CACHE_VER='2026-12-04-005';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -57327,6 +57327,16 @@ function faoChainReplay(){
     return n;
   }catch(e){ return 0; }
 }
+/* V1.5.32 — LIGNE DE BALAYAGE ROBUSTE (Fred, 04/12, MERLIN-45-001 : « il y a un manque sur l'opération 5,
+   dans un virage »). Compter où une ligne horizontale traverse un contour donne l'intérieur (pair-impair).
+   Quand la ligne passe à un rien d'un sommet partagé par deux bords dont les bouts diffèrent d'un cheveu
+   (section du noyau, arcs découpés), un seul des deux est compté : toute la rangée bascule dedans/dehors
+   (ligne de matière fantôme en travers d'un canal, virage non vidé ; selon le calage de la grille).
+   Ici : ordonnées recollées au millionième de mm, ligne posée ENTRE deux crans — elle ne touche jamais un
+   sommet, deux bouts presque confondus deviennent le même. */
+function faoScanY(y){ return Math.floor(y*1e6)+0.5; }
+function faoScanCut(ay,by,Y){ return (Math.round(ay*1e6)<Y)!==(Math.round(by*1e6)<Y); }
+function faoScanX(ax,ay,bx,by,y){ const t=Math.max(0,Math.min(1,(y-ay)/(by-ay))); return ax+(bx-ax)*t; }
 function faoPointInPoly(x,y,loop){
   // Impair : dedans <=> nombre impair de croisements.
   let inside=false;
@@ -69870,12 +69880,15 @@ function faoScanIntervals(segs,y){
   // Décalage epsilon : une ligne passant EXACTEMENT par des sommets de section
   // compterait chaque contact double et annulerait les paires (cas systématique
   // en test : y=5 sur une boîte 0..10).
-  const yy=y+1e-7, xs=[];
-  for(let i=0;i<segs.length;i++){
-    const s=segs[i];
-    if((s[1]-yy)*(s[3]-yy)<=0&&s[1]!==s[3]){
-      xs.push(s[0]+(s[2]-s[0])*(yy-s[1])/(s[3]-s[1]));
+  // V1.5.32 : balayage robuste (faoScanCut) ; nombre impair (contour mal fermé) : ligne reprise un peu à côté
+  let yy=y,xs=[];
+  for(let essai=0;essai<4;essai++){
+    yy=y+[0,1e-4,-1e-4,3e-4][essai];xs=[];const Y=faoScanY(yy);
+    for(let i=0;i<segs.length;i++){
+      const s=segs[i];
+      if(faoScanCut(s[1],s[3],Y))xs.push(faoScanX(s[0],s[1],s[2],s[3],yy));
     }
+    if(!(xs.length%2))break;
   }
   xs.sort(function(a,b){return a-b;});
   const out=[];
@@ -69916,15 +69929,15 @@ function faoSliceHit(segs,cx,cy,clear){
     t=Math.max(0,Math.min(1,t));
     if(Math.hypot(cx-(s[0]+dx*t),cy-(s[1]+dy*t))<clear)return true;
   }
-  const xs=[];
-  for(let i=0;i<segs.length;i++){
-    const s=segs[i];
-    if((s[1]-cy)*(s[3]-cy)<=0&&s[1]!==s[3])
-      xs.push(s[0]+(s[2]-s[0])*(cy-s[1])/(s[3]-s[1]));
-  }
-  xs.sort(function(a,b){return a-b;});
   let left=0;
-  for(let i=0;i<xs.length;i++)if(xs[i]<cx-1e-9)left++;
+  for(let essai=0;essai<4;essai++){ // V1.5.32 : balayage robuste, reprise à côté si impair
+    const yy=cy+[0,1e-4,-1e-4,3e-4][essai],Y=faoScanY(yy);let n=0;left=0;
+    for(let i=0;i<segs.length;i++){
+      const s=segs[i];
+      if(faoScanCut(s[1],s[3],Y)){n++;if(faoScanX(s[0],s[1],s[2],s[3],yy)<cx-1e-9)left++;}
+    }
+    if(!(n%2))break;
+  }
   return (left%2)===1;
 }
 /* Index (hash dense + tranches Y) mémoïsé par tableau de segments : le même
@@ -69949,7 +69962,8 @@ function faoDiscIdx(segs){
     for(let i=0;i<segs.length;i++){
       const a=segs[i][1],b=segs[i][3];
       if(a===b)continue;
-      let i0=Math.floor((Math.min(a,b)-y0)/step),i1=Math.floor((Math.max(a,b)-y0)/step);
+      // V1.5.32 : bornes élargies d'un millionième — le croisement se décide sur les ordonnées recollées
+      let i0=Math.floor((Math.min(a,b)-1e-6-y0)/step),i1=Math.floor((Math.max(a,b)+1e-6-y0)/step);
       if(i0<0)i0=0; else if(i0>n-1)i0=n-1;
       if(i1<0)i1=0; else if(i1>n-1)i1=n-1;
       // pack 5 nombres (ax,ay,by,dx,dy) — voir faoDiscClear
@@ -69973,7 +69987,7 @@ function faoDiscClear(segs,cx,cy,hr,r){
   // point testé 8 fois) — une seule passe, strictement équivalente.
   const n8=hr>0?8:1;
   for(let k=0;k<n8;k++){
-    const a=k/8*Math.PI*2, xx=cx+hr*Math.cos(a), yy=cy+hr*Math.sin(a);
+    const a=k/8*Math.PI*2, xx=cx+hr*Math.cos(a), yy=cy+hr*Math.sin(a), YY=faoScanY(yy);
     let len=0,left=0;
     if(idx&&idx.rows.length){
       let b=Math.floor((yy-idx.y0)/idx.step);
@@ -69984,7 +69998,7 @@ function faoDiscClear(segs,cx,cy,hr,r){
       const row=idx.rows[b];
       if(row)for(let t=0;t<row.length;t+=5){
         const ay=row[t+1],by=row[t+2];
-        if((ay-yy)*(by-yy)<=0&&ay!==by){
+        if(faoScanCut(ay,by,YY)){ // V1.5.32 : balayage robuste
           len++;
           if(row[t]+row[t+3]*(yy-ay)/(by-ay)<xx-1e-9)left++;
         }
@@ -69992,7 +70006,7 @@ function faoDiscClear(segs,cx,cy,hr,r){
     }else{
       for(let i=0;i<segs.length;i++){
         const s=segs[i];
-        if((s[1]-yy)*(s[3]-yy)<=0&&s[1]!==s[3]){
+        if(faoScanCut(s[1],s[3],YY)){ // V1.5.32
           len++;
           if(s[0]+(s[2]-s[0])*(yy-s[1])/(s[3]-s[1])<xx-1e-9)left++;
         }
@@ -76494,6 +76508,7 @@ function* faoGenGeoFinishIt(mesh,o){
   // distance > R+2 leur est strictement équivalente.
   const ptCap=R+2;
   const ptDistS=function(segs,x,y){
+      const YQ=faoScanY(y);
       const idx=faoDiscIdx(segs);
       if(idx&&idx.rows.length){
         let b=Math.floor((y-idx.y0)/idx.step);
@@ -76502,7 +76517,7 @@ function* faoGenGeoFinishIt(mesh,o){
         let left=0;
         if(row)for(let t=0;t<row.length;t+=5){
           const ay=row[t+1],by=row[t+2];
-          if((ay-y)*(by-y)<=0&&ay!==by&&row[t]+row[t+3]*(y-ay)/(by-ay)<x-1e-9)left++;
+          if(faoScanCut(ay,by,YQ)&&row[t]+row[t+3]*(y-ay)/(by-ay)<x-1e-9)left++; // V1.5.32 : balayage robuste
         }
         if((left%2)===1)return 0;
         const d=faoDistSeg(idx.H,x,y,ptCap);
@@ -76510,8 +76525,7 @@ function* faoGenGeoFinishIt(mesh,o){
       }
       const xs=[];
       for(let i=0;i<segs.length;i++){const s=segs[i];
-        if((s[1]-y)*(s[3]-y)<=0&&s[1]!==s[3])
-          xs.push(s[0]+(s[2]-s[0])*(y-s[1])/(s[3]-s[1]));}
+        if(faoScanCut(s[1],s[3],YQ))xs.push(faoScanX(s[0],s[1],s[2],s[3],y));} // V1.5.32
       xs.sort(function(a,b){return a-b;});
       let left=0;
       for(let i=0;i<xs.length;i++)if(xs[i]<x-1e-9)left++;
@@ -87020,10 +87034,10 @@ function faoPiPolyMask(loop,G){
   if(!Array.isArray(loop)||loop.length<3)return null;
   const P=loop.map(function(p){return [+p[0],+p[1]];});
   for(let j=0;j<G.ny;j++){
-    const y=G.Y0+(j+0.5)*G.g+1e-7,xs=[];
+    const y=G.Y0+(j+0.5)*G.g,Y=faoScanY(y),xs=[]; // V1.5.32 : balayage robuste
     for(let i=0;i<P.length;i++){
       const a=P[i],b=P[(i+1)%P.length];
-      if((a[1]-y)*(b[1]-y)<0)xs.push(a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]));
+      if(faoScanCut(a[1],b[1],Y))xs.push(faoScanX(a[0],a[1],b[0],b[1],y));
     }
     xs.sort(function(a,b){return a-b;});
     for(let k=0;k+1<xs.length;k+=2){
@@ -87049,19 +87063,27 @@ function faoPiPrimsMask(prims,G){
   const rows=new Array(G.ny);
   E.forEach(function(e,id){
     const y0=Math.min(e[1],e[3]),y1=Math.max(e[1],e[3]);
-    const j0=Math.max(0,Math.ceil((y0-G.Y0)/G.g-0.5)),j1=Math.min(G.ny-1,Math.floor((y1-G.Y0)/G.g-0.5));
+    // V1.5.32 : une rangée de plus de chaque côté — le croisement se décide sur les ordonnées recollées
+    const j0=Math.max(0,Math.ceil((y0-G.Y0)/G.g-0.5)-1),j1=Math.min(G.ny-1,Math.floor((y1-G.Y0)/G.g-0.5)+1);
     for(let j=j0;j<=j1;j++){(rows[j]||(rows[j]=[])).push(id);}
   });
+  // V1.5.32 : balayage robuste (faoScanCut) ; rangée encore impaire (contour mal fermé) : reprise de la
+  // rangée voisine la plus proche qui ne l'est pas — jamais une rangée entière basculée
+  const odd=new Uint8Array(G.ny);
   for(let j=0;j<G.ny;j++){
     const L=rows[j];if(!L)continue;
-    const y=G.Y0+(j+0.5)*G.g+1e-7,xs=[];
-    L.forEach(function(id){const e=E[id];if((e[1]-y)*(e[3]-y)<0)xs.push(e[0]+(e[2]-e[0])*(y-e[1])/(e[3]-e[1]));});
+    const y=G.Y0+(j+0.5)*G.g,Y=faoScanY(y),xs=[];
+    L.forEach(function(id){const e=E[id];if(faoScanCut(e[1],e[3],Y))xs.push(faoScanX(e[0],e[1],e[2],e[3],y));});
+    if(xs.length%2){odd[j]=1;continue;}
     xs.sort(function(a,b){return a-b;});
     for(let k=0;k+1<xs.length;k+=2){
       const i0=Math.max(0,Math.ceil((xs[k]-G.X0)/G.g-0.5)),i1=Math.min(G.nx-1,Math.floor((xs[k+1]-G.X0)/G.g-0.5));
       for(let i=i0;i<=i1;i++)M[j*G.nx+i]=1;
     }
   }
+  for(let j=0;j<G.ny;j++){if(!odd[j])continue;
+    let s=-1;for(let d=1;d<G.ny&&s<0;d++){if(j-d>=0&&!odd[j-d])s=j-d;else if(j+d<G.ny&&!odd[j+d])s=j+d;}
+    if(s>=0)for(let i=0;i<G.nx;i++)M[j*G.nx+i]=M[s*G.nx+i];}
   return M;
 }
 /* ---------- géométrie exacte d'un niveau : droites, arcs, cercles ---------- */

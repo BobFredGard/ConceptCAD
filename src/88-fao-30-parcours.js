@@ -1203,6 +1203,16 @@ function faoChainReplay(){
     return n;
   }catch(e){ return 0; }
 }
+/* V1.5.32 — LIGNE DE BALAYAGE ROBUSTE (Fred, 04/12, MERLIN-45-001 : « il y a un manque sur l'opération 5,
+   dans un virage »). Compter où une ligne horizontale traverse un contour donne l'intérieur (pair-impair).
+   Quand la ligne passe à un rien d'un sommet partagé par deux bords dont les bouts diffèrent d'un cheveu
+   (section du noyau, arcs découpés), un seul des deux est compté : toute la rangée bascule dedans/dehors
+   (ligne de matière fantôme en travers d'un canal, virage non vidé ; selon le calage de la grille).
+   Ici : ordonnées recollées au millionième de mm, ligne posée ENTRE deux crans — elle ne touche jamais un
+   sommet, deux bouts presque confondus deviennent le même. */
+function faoScanY(y){ return Math.floor(y*1e6)+0.5; }
+function faoScanCut(ay,by,Y){ return (Math.round(ay*1e6)<Y)!==(Math.round(by*1e6)<Y); }
+function faoScanX(ax,ay,bx,by,y){ const t=Math.max(0,Math.min(1,(y-ay)/(by-ay))); return ax+(bx-ax)*t; }
 function faoPointInPoly(x,y,loop){
   // Impair : dedans <=> nombre impair de croisements.
   let inside=false;
