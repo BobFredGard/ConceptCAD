@@ -2965,11 +2965,17 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     }
     if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
     stops.sort(function(a,b){return b.z-a.z;});
+    // V1.5.4 : paliers en Z (Fred : « 1 = 1 passe, 2 = 2 passes, toujours en Z ») — chaque hauteur
+    // de paroi entre deux arrêts est finie en N tours également répartis, le dernier au fond
+    const NP=Math.max(1,Math.min(50,Math.round(+o.finPaliers)||1));
+    const rad=+o.radial>0?+o.radial:0;
     let z=zt;
     for(let i=0;i<stops.length;i++){
       const S=stops[i];
       if(!(S.z<z-1e-3))continue;
-      plan.push({z:S.z,radial:0,top:z,fin:1,fond:(S.f!==null&&o.finFond&&faoFloorInZone(M,S.f,o.zoneAt))?1:0});
+      // paroi trop basse pour être partagée (pas de moins de 0,5 mm) : une seule passe
+      if((z-S.z)/NP>=0.5)for(let k=1;k<NP;k++)plan.push({z:r3(z-(z-S.z)*k/NP),radial:rad,top:z-(z-S.z)*(k-1)/NP,fin:1,fond:0,pal:1});
+      plan.push({z:S.z,radial:rad,top:(NP>1&&(z-S.z)/NP>=0.5)?z-(z-S.z)*(NP-1)/NP:z,fin:1,fond:(S.f!==null&&o.finFond&&faoFloorInZone(M,S.f,o.zoneAt))?1:0});
       z=S.z;
     }
   }
@@ -3135,9 +3141,10 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     zCur=L.z;
     // V1.5.1 : finition seule — paroi (fond déjà à la cote) : un seul tour, laisse 0
     if(L.fin&&!L.fond){
-      const zF=Math.min(secu,bandTop),m0=moves.length,zs=zCalc(L.z);
-      if(bullC)faoBullRingLevel(bullCtx(0),zs,moves,{sens:o.sens,secu:secu,travelZ:tvZ,linkMax:bullLink,minRun:0,all:true});
-      else faoRoughAdaptiveLevel(M,BB,zs,D,D/2,secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,airAt:finAir,restCap:finCap,restCap:finCap});
+      // palier intermédiaire : calculé 0,001 mm plus haut (coupe pile à mi-hauteur d'une facette = niveau vide)
+      const zF=Math.min(secu,bandTop),m0=moves.length,zs=L.pal?Math.round((L.z+0.001)*1e6)/1e6:zCalc(L.z);
+      if(bullC)faoBullRingLevel(bullCtx(L.radial||0),zs,moves,{sens:o.sens,secu:secu,travelZ:tvZ,linkMax:bullLink,minRun:0,all:true});
+      else faoRoughAdaptiveLevel(M,BB,zs,D,D/2+(L.radial||0),secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,airAt:finAir,restCap:finCap,restCap:finCap});
       aCote(m0,zs,L.z);
       if(rem)rem.carve();
       yield frameYield();
@@ -3252,6 +3259,10 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     for(let i=0;i<plan.length;i++){zq.push(Math.round((plan[i].z+0.001)*1e6)/1e6);zq.push((plan[i].z+zp)/2);zp=plan[i].z;}
     const C=faoFinTrousCercles(M,zq);
     if(C.length){
+      // arcs (entrées) dans un trou : traités en droites pour être coupés comme le reste
+      // (le recoupage garde un arc entier, l'amorce restait seule dans le trou)
+      const inT=function(x,y){for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if(dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return true;}return false;};
+      for(let k=1;k<moves.length;k++){const m=moves[k],p=moves[k-1];if(m.arc&&!m.r&&(inT(m.x,m.y)||inT(p.x,p.y)))delete m.arc;}
       const nm=faoClipMovesPoly(moves,null,0,secu,0.5,function(x,y){
         for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if(dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return false;}
         return true;});

@@ -327,6 +327,9 @@ function faoRegenOp(setupId,opId){
     return mv?mv.length:0;
   }catch(e){ return 0; }
 }
+// V1.5.4 : trajectoire « Parois » de la Finition
+const FAO_TRAJ_PAROIS=['parois','Parois · contours et îlots','Finition des parois : un tour du contour et des îlots à chaque fond, en un ou plusieurs paliers en Z ; contours complets ou seulement les manques.'];
+function faoGeoTrajOpts(){ return [['scallop','Crêtes constantes · offsets des bords'],['parallel','Parallèle · passes 3D'],FAO_TRAJ_PAROIS]; }
 function faoRestRows(d,setup,op){
   // V0.99.0 : BRUT de départ — celui du posage, ou ce qu'il reste après les opérations
   // précédentes (usinage de reprise, src/88-fao-57-brut-restant.js). V0.99.1 : finition aussi,
@@ -335,7 +338,18 @@ function faoRestRows(d,setup,op){
   d.appendChild(faoH('Brut'));
   const rB=faoRow();
   const setRest=function(v){ if(v==='restant')op.brut='restant'; else{ delete op.brut; delete op.restIgn; delete op.restMarge; } try{renderProps();}catch(e){} };
-  if(fin){
+  if(fin&&faoParoisOn(op)){
+    // V1.5.4 (Fred : « elle peut être complète ou juste finir les manques ») : contours complets,
+    // ou seulement là où il reste de la matière (petits rayons qu'une fraise plus grosse n'a pas faits)
+    rB.appendChild(faoLab('Parois'));
+    rB.appendChild(faoSel([
+      ['posage','Contours complets','Tous les contours de la zone, îlots compris : un tour complet à chaque palier.'],
+      ['restant','Seulement les manques','Les opérations actives placées avant celle-ci sont rejouées : la fraise ne repasse que là où il reste de la matière (coins et petits rayons qu’une fraise plus grosse n’a pas atteints), plus la marge.']],
+      faoRestOn(op)?'restant':'posage',
+      function(v){ faoSnapshot('parois'); setRest(v); faoChanged(); },
+      'Contours complets, ou finition des manques laissés par les opérations précédentes.'));
+    d.appendChild(rB);
+  }else if(fin){
     // V0.99.3 (demande de Fred) : une finition ne « part » pas d'un brut — elle passe partout,
     // ou seulement là où il reste de la matière. Une simple case, pas un choix de départ.
     const cbR=document.createElement('input'); cbR.type='checkbox'; cbR.checked=faoRestOn(op);
@@ -1780,6 +1794,10 @@ function faoOpCardElement(setup,op,i){
           if(cbT.checked)delete op.finTrous; else op.finTrous=false; faoFinSync(setup); faoChanged(); };
         rTr.appendChild(cbT);
         rTr.appendChild(faoLab('Finition : ignorer les trous'));
+        // V1.5.4 : paliers en Z de la finition (1 = une passe au fond de chaque paroi)
+        rTr.appendChild(faoLab('Paliers en Z'));
+        rTr.appendChild(faoNum(Math.max(1,Math.round(+op.finPaliers)||1),function(v){ v=Math.max(1,Math.min(50,Math.round(v)||1)); if(v>1)op.finPaliers=v; else delete op.finPaliers; faoFinSync(setup); },40,1,
+          'Nombre de passes en Z sur la hauteur de chaque paroi : 1 = une seule passe au fond, 2 = deux passes (mi-hauteur puis fond)…'));
         d.appendChild(rTr);
       }
       if(op.finTool)d.appendChild(faoHelp('Finition après l’ébauche avec cette fraise : un tour des parois à chaque fond'+
@@ -1822,6 +1840,41 @@ function faoOpCardElement(setup,op,i){
       'Rayon d’arrondi des angles vifs (sort en G2/G3, trajectoire fluide). 0 = angles vifs.'));
     faoEntryRows(rT2,op,toolD);
     d.appendChild(rT2);
+  }else if(op.type==='geofinish'&&faoParoisOn(op)){
+    // V1.5.4 : Finition « Parois » — tours des parois, du contour et des îlots, à chaque fond
+    // (src/88-fao-90-ebauche3d.js, finition seule), paliers en Z, trous ignorés
+    d.appendChild(faoH('Passes'));
+    const gP=faoRow();
+    gP.appendChild(faoLab('Trajectoire'));
+    gP.appendChild(faoSel(faoGeoTrajOpts(),'parois',function(v){ faoSnapshot('trajectoire'); op.traj=v; try{renderProps();}catch(e){} faoChanged(); },
+      'Type de trajectoire — Parois = finition des contours et des îlots.'));
+    gP.appendChild(faoLab('Paliers en Z'));
+    gP.appendChild(faoNum(Math.max(1,Math.round(+op.finPaliers)||1),function(v){ v=Math.max(1,Math.min(50,Math.round(v)||1)); if(v>1)op.finPaliers=v; else delete op.finPaliers; },40,1,
+      'Nombre de passes en Z sur la hauteur de chaque paroi : 1 = une seule passe au fond, 2 = deux passes (mi-hauteur puis fond)…'));
+    gP.appendChild(faoLab('Sens'));
+    gP.appendChild(faoSel([
+      ['avalant','Avalant','Coupe en avalant (matière à gauche de la fraise).'],
+      ['bidir','Opposé','Coupe en opposition.']],
+      (op.sens==='bidir')?'bidir':'avalant',
+      function(v){ op.sens=(v==='bidir')?'bidir':'avalant'; },'Sens de coupe le long des parois.'));
+    d.appendChild(gP);
+    const gT=faoRow();
+    const cbT=document.createElement('input'); cbT.type='checkbox'; cbT.checked=faoFinTrous(op);
+    cbT.title='Les trous ronds (perçages, alésages) sont ignorés : seulement les parois, le contour et les îlots. Décochée : la fraise fait aussi le tour des trous.';
+    cbT.onchange=function(){ faoSnapshot('ignorer les trous'); if(cbT.checked)delete op.finTrous; else op.finTrous=false; faoChanged(); };
+    gT.appendChild(cbT);
+    gT.appendChild(faoLab('Ignorer les trous'));
+    d.appendChild(gT);
+    d.appendChild(faoHelp('Un tour des parois à chaque fond (îlots compris), descente dans la matière déjà enlevée et entrée en arc de cercle.'));
+    d.appendChild(faoH('Entrées'));
+    const gE=faoRow();
+    faoEntryRows(gE,op,(function(){const t=faoToolById(setup,op.toolId);return t&&+t.d>0?+t.d:8;})());
+    d.appendChild(gE);
+    faoRestRows(d,setup,op);
+    d.appendChild(faoH('Matière à laisser (mm)'));
+    const gM=faoRow();
+    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur les parois (mm). 0 = à la cote.'));
+    d.appendChild(gM);
   }else if(op.type==='geofinish'){
     // 2026-10-14-011 : fiche en sections (onglets) — Hauteurs, Passes, Entrées, Matière
     d.appendChild(faoH('Passes'));
@@ -1858,9 +1911,11 @@ function faoOpCardElement(setup,op,i){
     gP.appendChild(faoLab('Trajectoire'));
     gP.appendChild(faoSel([
       ['scallop','Crêtes constantes · offsets des bords','Façon Fusion 360 : anneaux FERMÉS à distance constante SUR la surface, depuis chaque bord de la zone (îlot, contour), qui se rencontrent à mi-chemin ; les restes sont finis en boucles concentriques. Liaisons en S au contact, aucune surcoupe (descente outil). Défaut à la création.'],
-      ['parallel','Parallèle · passes 3D','Passes 3D parallèles à espacement constant le long de l’axe long de la pièce : chaque passe suit la surface en Z, continue à travers boss et parois, façon Fusion 360.']],
+      ['parallel','Parallèle · passes 3D','Passes 3D parallèles à espacement constant le long de l’axe long de la pièce : chaque passe suit la surface en Z, continue à travers boss et parois, façon Fusion 360.'],
+      FAO_TRAJ_PAROIS],
       (op.traj==='parallel')?'parallel':'scallop',
-      function(v){ op.traj=(v==='parallel')?'parallel':'scallop'; pdShow(); },
+      function(v){ if(v==='parois'){ faoSnapshot('trajectoire'); op.traj='parois'; try{renderProps();}catch(e){} faoChanged(); return; }
+        op.traj=(v==='parallel')?'parallel':'scallop'; pdShow(); },
       'Type de trajectoire — parallèle = passes 3D continues façon Fusion 360.'));
     // 2026-10-13-007 : DIRECTION des passes (mode Parallèle) — Auto (axe long
     // de la pièce), X, Y, ou Angle libre en degrés depuis X (0 = X, 90 = Y).

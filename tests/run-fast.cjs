@@ -105,6 +105,7 @@ const SUITES = [
   'test_fao_poche_ilots', // V1.3.21
   'test_fao_depart', // V1.3.35
   'test_fao_ebauche_fraise_finition', // V1.5.1
+  'test_fao_finition_parois', // V1.5.4
   'test_fao_horloge', // V1.5.2
   'test_fao_contour_niveaux',
   'test_fao_contour', // V1.0.1 : rapides, n'étaient que dans run.cjs (angle mort de npm run ci au « livre » de V1.0.0)

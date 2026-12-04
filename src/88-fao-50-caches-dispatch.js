@@ -42,7 +42,7 @@ function faoOpSig(op){
   // V1.5.3 : passes posées pile sur un fond calculées 0,001 au-dessus (dessus de palier usiné) —
   // seules les ébauches qui en ont (Fond 0, finir le fond, finition liée) sont à régénérer
   if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
-  if(op&&!op.finDe)delete o.finTrous; // V1.5.3 : réglage de la finition liée seulement
+  if(op&&!op.finDe&&!faoParoisOn(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
@@ -189,7 +189,7 @@ function faoOpMovesKey(op,job){
     // V0.99.86 : découpe 3 tailles — entrée et sortie contrôlées sur la matière restante
     if(faoSlotCut(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=['decoupe3t',rd]; }
     // V1.5.3 : finition de l'ébauche — entrées dans la matière déjà enlevée (opérations précédentes)
-    if(op&&op.type==='rough3d'&&op.finDe){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['finAir',rd,dep]:['finAir',rd]; }
+    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op))){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['finAir',rd,dep]:['finAir',rd]; }
     // V0.99.0 : BRUT RESTANT — l'ébauche dépend des parcours des opérations qui la précèdent
     if(faoRestOn(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['restant',rd,dep]:['restant',rd];
       // V0.99.5 : crêtes constantes en brut restant = zone intérieure (plus de découpe après)
@@ -759,7 +759,9 @@ function* faoOpMovesIt0(op,job){
       entry:op.entry||'circ',entryR:op.entryR}));
   else if(op.type==='drill'&&op.cycle==='thmill')mv=faoGenThMillPlan(faoDrillPlan(op,job),D,op,secu,tool,tool&&+tool.d); // V1.3.34 : filetage à la fraise
   else if(op.type==='drill')mv=(op.cycle==='helix')?faoGenHelixPlan(faoDrillPlan(op,job),D,op,secu,tool&&+tool.d):faoGenDrillPlan(faoDrillPlan(op,job),secu,op); // trous du modèle ou XY (src/89-fao-percage.js) ; helix = fraisage
-  else if(op.type==='rough3d'||faoPocketAdapt(op)){
+  // V1.5.4 : Finition « Parois » = tours de l'ébauche 3D en finition seule (faoParoisOn)
+  else if(op.type==='rough3d'||faoPocketAdapt(op)||faoParoisOn(op)){
+    const par=faoParoisOn(op);
     let am=null;
     try{ am=faoActiveMesh(job,'mid'); }catch(e){ am=null; } // 2026-10-22-009 : maillage intermédiaire
     // 2026-10-21-003 : intouchables — solides rouges = obstacles du modèle ;
@@ -785,7 +787,7 @@ function* faoOpMovesIt0(op,job){
     const pkNoGeo=faoPocketAdapt(op)&&!(zctx&&zctx.chain);
     const RS=(am&&am.mesh&&!pkNoGeo)?faoRoughStock(op,job,D,RA.radial):{top:null,raw:null};
     if(am&&am.mesh&&!pkNoGeo)mv=yield* faoGenRough3DIt(am.mesh,am.box,+op.ztop,+op.zbot,
-      {ap:+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.6,toolD:D,
+      {ap:par?Math.max(1,D):+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.6,toolD:D,
        // 2026-10-14-007 : forme de l'outil (passe torique)
        kind:(faoToolById(job,op.toolId)||{}).kind,cornerR:(faoToolById(job,op.toolId)||{}).cornerR,
        radial:RA.radial,axial:RA.axial,
@@ -795,7 +797,7 @@ function* faoOpMovesIt0(op,job){
        finitParois:!!op.finitParois,finitN:op.finitN,finitProf:op.finitProf,
        finitFond:!!op.finitFond,
        // V1.5.1 : finition de l'ébauche à la fraise de finition (opération liée, faoFinSync)
-       finSeul:op.type==='rough3d'&&!!op.finDe,finFond:!!op.finFond,finTrous:faoFinTrous(op),finAirAt:faoFinAir(op,job,D),
+       finSeul:(op.type==='rough3d'&&!!op.finDe)||par,finFond:!par&&!!op.finFond,finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finAirAt:faoFinAir(op,job,D),
         // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc
         // tangent, repli hélice/rampe si pas d'ancre ; 'auto' = legacy).
         entry:op.entry||'circ',entryR:op.entryR,brutTop:brutTop,secu:secu,
@@ -834,7 +836,9 @@ function* faoOpMovesIt0(op,job){
         sens:op.sens,
         depart:faoOpDepart(op)}); // V1.3.35 : départ choisi
     // V0.99.0 : brut restant — longs tronçons sans matière restante -> liaisons
-    if(faoRestOn(op)&&RS.top&&mv&&mv.length)mv=faoRestTrimAir(mv,RS.top,D);
+    if(!par&&faoRestOn(op)&&RS.top&&mv&&mv.length)mv=faoRestTrimAir(mv,RS.top,D);
+    // V1.5.4 : Parois « seulement les manques » — passes gardées là où il reste de la matière (+ marge)
+    if(par&&faoRestOn(op)&&mv&&mv.length)mv=faoRestFinishOp(mv,op,job,D,faoToolById(job,op.toolId)||{d:D,kind:'flat'},secu);
     // 2026-10-21-003 : rapides au-dessus des intouchables -> plan de dégagement
     if(protTip&&mv&&mv.length)mv=faoProtectRapids(mv,protTip,secu);
   }

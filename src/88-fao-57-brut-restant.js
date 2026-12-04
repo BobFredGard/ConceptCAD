@@ -45,10 +45,12 @@ function faoRestMarge(op){
 // V0.99.5 (Fred) : « Ignorer les trous » coché par défaut — champ absent = 10 mm, 0 = décoché
 // V1.5.3 : finition de l'ébauche 3D — trous ignorés (absent = oui, false = non)
 function faoFinTrous(op){ return !(op&&op.finTrous===false); }
+// V1.5.4 : Finition, trajectoire « Parois » (contours complets ou seulement les manques)
+function faoParoisOn(op){ return !!op&&op.type==='geofinish'&&op.traj==='parois'; }
 // V1.5.3 : finition de l'ébauche — dessus réel de la matière laissée par les opérations
 // précédentes (l'ébauche comprise) : les entrées descendent dans le vide, à côté de la paroi
 function faoFinAir(op,job,D){
-  if(!op||op.type!=='rough3d'||!op.finDe)return null;
+  if(!op||!((op.type==='rough3d'&&op.finDe)||faoParoisOn(op)))return null;
   let R=null;
   try{ R=faoRestMap(op,job,D,0); }catch(e){ R=null; }
   return R&&typeof R.raw==='function'?R.raw:null;
@@ -335,7 +337,7 @@ function faoRoughStock(op,job,D,radial){
   let top=null,raw=null;
   try{ top=T?T.dil(D/2+radial):null; }catch(e){ top=null; }
   try{ raw=T?T.at:null; }catch(e){ raw=null; }
-  if(faoRestOn(op)){
+  if(faoRestOn(op)&&op.type==='rough3d'){
     let R=null;
     try{ R=faoRestMap(op,job,D,radial); }catch(e){ R=null; }
     try{ op.restDiag=R?{n:R.n,tilt:R.tilt,ms:R.ms,pas:+R.pas.toFixed(3)}:{err:1}; }catch(e){}

@@ -273,7 +273,7 @@ function faoSanitiseOps(s){
     if(op.type==='geofinish'){
       // 2026-10-14-003 : Iso-Z supprimé — absent / 'iso' (documents
       // antérieurs) -> Crêtes constantes façon Fusion ; 'départ' (seed) aussi.
-      if(op.traj!=='parallel')op.traj='scallop';
+      if(op.traj!=='parallel'&&op.traj!=='parois')op.traj='scallop'; // V1.5.4 : Parois
       delete op.seed;
       if(op.pdir!=='x'&&op.pdir!=='y'&&op.pdir!=='ang'&&op.pdir!=='auto')delete op.pdir;
       if(op.pdir==='ang'&&!isFinite(+op.pdirAng))delete op.pdir;

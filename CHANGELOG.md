@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**889 versions**, de `2026-09-28b` à `V1.5.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**890 versions**, de `2026-09-28b` à `V1.5.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10101,3 +10101,31 @@ Sur MERLIN-45-001 :
 - trou rond Ø12 au fond d'une poche : ignoré par défaut, fini quand la case est décochée, parois de la poche toujours finies ;
 - la case suit la liée et la recalcule ;
 - carte de la matière restante (fond 5,3) et descentes à moins de 1 mm au-dessus.
+
+## V1.5.4 - Finition : trajectoire « Parois » (contours complets ou seulement les manques), paliers en Z
+
+**Cause** : Fred, 04/12, sur MERLIN-45-001 :
+- « il va me falloir un outil de finition dans "Finition" pour faire les parois en prenant en compte le brut restant […] ne repasser que sur ces zones et pas partout » ;
+- « elle peut être complète ou juste finir les manques […] les finitions des finitions (plus petits rayons par exemple) » ;
+- « définir des paliers, 1 = 1 passe, 2 = 2 passes, toujours en Z ».
+
+**Correctif** :
+- `88-fao-57` `faoParoisOn` : la Finition reçoit la trajectoire `traj:'parois'`. Elle passe par le générateur de l'ébauche 3D en finition seule (`finSeul`) : un tour du contour, des parois et des îlots à chaque fond, à la surépaisseur choisie.
+  - Trous ignorés par défaut (`finTrous`) ; les amorces d'entrée en arc dans un trou sont maintenant coupées aussi.
+  - Entrées sur la matière déjà enlevée (`faoFinAir`).
+- *Seulement les manques* : `brut:'restant'`, passes recoupées par `faoRestFinishOp` là où il reste de la matière, plus la marge.
+- `88-fao-90` : paliers `finPaliers`, qui découpent chaque hauteur de paroi entre deux fonds en N tours, le dernier au fond.
+  - Une paroi de moins de 0,5 mm par palier garde un seul tour.
+  - Un palier intermédiaire est calculé 0,001 mm plus haut : pile à mi-hauteur d'une facette, le tour sortait vide.
+- La finition de l'ébauche (V1.5.1) a aussi ses paliers. Ils ne périment pas l'ébauche elle-même.
+- Fiche : *Trajectoire* « Parois · contours et îlots », *Paliers en Z*, *Sens*, *Ignorer les trous*, *Parois* « Contours complets / Seulement les manques ».
+
+Sur MERLIN-45-001 :
+- Ø4 complète en 2 paliers : 6,3 min ;
+- puis Ø2 en seulement les manques : 392 mm coupés en 1,3 min, uniquement dans les coins et les petits rayons.
+
+**Test** : `test_fao_finition_parois` (nouveau, rapide) :
+- contours complets au contact ;
+- 2 et 3 paliers ;
+- Ø2 après Ø6 : rien loin des coins, 19 mm contre 165 mm ;
+- fiche, clé du parcours, paliers de la finition de l'ébauche.
