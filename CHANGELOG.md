@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**897 versions**, de `2026-09-28b` à `V1.5.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**898 versions**, de `2026-09-28b` à `V1.5.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10259,3 +10259,13 @@ Sur MERLIN-45-001 (Ø6 T2 et Ø4 T1 de la bibliothèque, tout à −2 au plus ba
 Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvements, 2,3 → 1,9 min, reprises 477 → 9.
 
 **Test** : `test_fao_poche_ilots` : trou sous le fond d'une poche, ouvert sur un canal plus bas : bouché, aucune coupe sous le fond de la poche, canal vidé jusqu'à son fond (avant la correction : 3 738 points dans le trou).
+
+## V1.5.12 - Zone : un cercle seul, dessiné dans une esquisse du posage, sert de zone
+
+**Demande** : Fred, 04/12 : « Dans Zone un peu choisir une esquisse mais je n'arrive pas à choisir une esquisse du posage qui sont là pour ça aussi! »
+
+**Cause** : l'esquisse du posage de Fred est un cercle (plus un trait de construction). La zone n'acceptait qu'un contour fermé fait de traits : un cercle était refusé, l'esquisse ne donnait rien.
+
+**Correctif** (`src/88-fao-30-parcours.js`, `faoSketchLoop`) : un cercle seul (sans autre contour ni trou) devient une zone, ou un îlot, à 0,005 mm près. Les textes de la liste disent maintenant « contour fermé ou cercle seul ».
+
+**Test** : `test_fao_murs` (G) : une esquisse FAO faite d'un cercle R8 et d'un trait de construction donne une zone qui tourne dans le sens direct, tous ses points sur le cercle.

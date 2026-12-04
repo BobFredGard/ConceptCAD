@@ -2057,7 +2057,7 @@ function faoOpCardElement(setup,op,i){
     const L=op.limit;
     const rsk=faoRow();
     rsk.appendChild(faoLab('Esquisse'));
-    const skOpts=[['','— choisir une esquisse —','Contour fermé (traits forts), plan horizontal, sans îlot ni trou, sans cercle.']];
+    const skOpts=[['','— choisir une esquisse —','Contour fermé (traits forts) ou cercle seul, plan horizontal, sans îlot ni trou.']];
     ((typeof doc!=='undefined'&&doc&&doc.sketches)||[]).concat(faoSkList(setup)).forEach(function(s){
       skOpts.push([s.id,s.name+' · '+sketchFaceLabel(s),(s.entities||[]).length+' traits']);
     });
@@ -2076,7 +2076,7 @@ function faoOpCardElement(setup,op,i){
     }else{
       infoS.className='fao-alert';
       infoS.textContent=L.sk
-        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle) — zone NON appliquée.'
+        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle avec d’autres traits) — zone NON appliquée.'
         :'Aucune esquisse choisie — zone NON appliquée.';
     }
     d.appendChild(infoS);
@@ -2169,7 +2169,7 @@ function faoOpCardElement(setup,op,i){
     const rsk2=document.createElement('div');
     rsk2.className='fao-row';
     rsk2.appendChild(faoLab('Esquisse'));
-    const skOpts2=[['','— choisir une esquisse —','Contour fermé (traits forts), plan horizontal, sans îlot ni trou, sans cercle.']];
+    const skOpts2=[['','— choisir une esquisse —','Contour fermé (traits forts) ou cercle seul, plan horizontal, sans îlot ni trou.']];
     ((typeof doc!=='undefined'&&doc&&doc.sketches)||[]).concat(faoSkList(setup)).forEach(function(s){
       skOpts2.push([s.id,s.name+' · '+sketchFaceLabel(s),(s.entities||[]).length+' traits']);
     });
@@ -2188,7 +2188,7 @@ function faoOpCardElement(setup,op,i){
     }else{
       infoS2.className='fao-alert';
       infoS2.textContent=L2.sk
-        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle) — îlot NON appliqué.'
+        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle avec d’autres traits) — îlot NON appliqué.'
         :'Aucune esquisse choisie — îlot NON appliqué.';
     }
     d.appendChild(infoS2);

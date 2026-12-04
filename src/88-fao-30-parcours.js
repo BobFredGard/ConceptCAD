@@ -1001,9 +1001,23 @@ function faoSketchLoop(skId){
     const b=sketchBasis(sk);
     if(!b||Math.abs(b.n.z)<0.99)return null;   // la zone est un contour XY
     const tr=skLoopTrace(sk);
+    const TAU=Math.PI*2;
+    // V1.5.12 (Fred, 04/12 : « je n'arrive pas à choisir une esquisse du posage ») : un CERCLE seul
+    // est une zone (ou un îlot) sans ambiguïté — polygone à 0,005 mm près, CCW
+    if(tr&&!(tr.loops&&tr.loops.length)&&tr.circlesOut&&tr.circlesOut.length===1&&!(tr.circleHoles&&tr.circleHoles.length)){
+      const c=tr.circlesOut[0],C=sk.points&&sk.points[c.pc];
+      if(!C||!(c.r>1e-9))return null;
+      const st=2*Math.acos(Math.max(-1,Math.min(1,1-0.005/c.r)));
+      const n=Math.max(48,Math.min(720,Math.ceil(TAU/Math.max(st,1e-4))));
+      const w=[];
+      for(let k=0;k<n;k++){const t=TAU*k/n,Q=occW(sk,C.x+c.r*Math.cos(t),C.y+c.r*Math.sin(t));
+        if(!isFinite(Q[0])||!isFinite(Q[1]))return null;w.push([Q[0],Q[1]]);}
+      let s2=0;for(let i=0;i<n;i++){const p=w[i],q=w[(i+1)%n];s2+=p[0]*q[1]-q[0]*p[1];}
+      if(s2<0)w.reverse();
+      return w;
+    }
     if(!tr||!tr.loops||!tr.loops.length)return null;
     if((tr.circleHoles&&tr.circleHoles.length)||(tr.circlesOut&&tr.circlesOut.length))return null;
-    const TAU=Math.PI*2;
     for(let i=0;i<tr.loops.length;i++){
       const L=tr.loops[i];
       if(L.kind==='island'||L.kind==='hole')return null; // îlot / anneau -> repli
