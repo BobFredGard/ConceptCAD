@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**898 versions**, de `2026-09-28b` à `V1.5.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**899 versions**, de `2026-09-28b` à `V1.5.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10269,3 +10269,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Correctif** (`src/88-fao-30-parcours.js`, `faoSketchLoop`) : un cercle seul (sans autre contour ni trou) devient une zone, ou un îlot, à 0,005 mm près. Les textes de la liste disent maintenant « contour fermé ou cercle seul ».
 
 **Test** : `test_fao_murs` (G) : une esquisse FAO faite d'un cercle R8 et d'un trait de construction donne une zone qui tourne dans le sens direct, tous ses points sur le cercle.
+
+## V1.5.13 - Poches-îlots : option « Brut restant », bouton renommé
+
+**Demande** : Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" » ; « on va renommer le bouton […] "Poches-îlots" » ; « Le brut restant est important dans pas mal d'opérations ».
+
+**Brut restant** (`src/89-fao-poche-ilots.js`, `src/88-fao-57-brut-restant.js`) : case **Brut restant (opérations précédentes)** dans la fiche de la poche à îlots, comme en ébauche 3D et en finition. Les opérations actives placées avant elle sont rejouées sur la carte de la matière (`faoRestMap`). À chaque niveau, une maille sans matière restante au-dessus du niveau (hors pièce) est vue comme déjà vidée : rien n'y est usiné, la fraise y passe et y descend comme dans du vidé. Un tour de paroi ou d'îlot qui ne touche aucune matière restante est sauté. **Ignorer moins de** vaut 0,05 mm par défaut (la poche finit les parois, la moindre laisse compte). La fiche dit ce qui est déjà vidé et combien de tours sont sautés. Le parcours dépend des opérations précédentes : en modifier une met la poche « à régénérer ».
+
+**Bouton** : « + Poche à îlots » devient « + Poches-îlots ».
+
+**Test** : `test_fao_poche_ilots` : une opération précédente a vidé le milieu de la poche, il reste 8 mm le long des parois : bande vidée jusqu'au fond, aucune entaille, tours de l'îlot sautés (4), parcours 5 fois plus court.

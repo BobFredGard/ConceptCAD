@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.5.12';
+const APP_VER='V1.5.13';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -59392,10 +59392,12 @@ const FAO_REST_IGN_FIN=0.1; // mm — finition (V0.99.1) : crêtes plus basses i
 const FAO_REST_MARGE=1;     // mm — finition : passes prolongées de part et d'autre
 // V0.99.2 : la géodésique aussi (« on verra à l'usage si elle sert »)
 function faoRestFin(op){ return !!op&&(op.type==='geofinish'||op.type==='geodesic'); }
-function faoRestOn(op){ return !!op&&(op.type==='rough3d'||faoRestFin(op))&&op.brut==='restant'; }
+// V1.5.13 : poche à îlots aussi (src/89-fao-poche-ilots.js)
+const FAO_REST_IGN_PI=0.05; // mm — poche à îlots : elle finit les parois, la moindre laisse compte
+function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||faoRestFin(op))&&op.brut==='restant'; }
 function faoRestIgnore(op){
   const v=op?+op.restIgn:NaN;
-  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:FAO_REST_IGN);
+  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&op.type==='pocketisl'?FAO_REST_IGN_PI:FAO_REST_IGN));
 }
 function faoRestMarge(op){
   const v=op?+op.restMarge:NaN;
@@ -65734,7 +65736,7 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['pocketisl','+ Poche à îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
+    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
     ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto']]; // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
 }
 /* ================= interface FAO : arbre + fiches panneau droit ================= */
@@ -65906,7 +65908,9 @@ function faoRestRows(d,setup,op){
   // V0.99.0 : BRUT de départ — celui du posage, ou ce qu'il reste après les opérations
   // précédentes (usinage de reprise, src/88-fao-57-brut-restant.js). V0.99.1 : finition aussi,
   // avec une marge pour aller un peu plus loin que la matière restante.
-  const fin=op.type!=='rough3d';
+  // V1.5.13 : poche à îlots aussi (Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" »)
+  const pi=op.type==='pocketisl';
+  const fin=op.type!=='rough3d'&&!pi;
   d.appendChild(faoH('Brut'));
   const rB=faoRow();
   const setRest=function(v){ if(v==='restant')op.brut='restant'; else{ delete op.brut; delete op.restIgn; delete op.restMarge; } try{renderProps();}catch(e){} };
@@ -65921,11 +65925,13 @@ function faoRestRows(d,setup,op){
       function(v){ faoSnapshot('parois'); setRest(v); faoChanged(); },
       'Contours complets, ou finition des manques laissés par les opérations précédentes.'));
     d.appendChild(rB);
-  }else if(fin){
+  }else if(fin||pi){
     // V0.99.3 (demande de Fred) : une finition ne « part » pas d'un brut — elle passe partout,
     // ou seulement là où il reste de la matière. Une simple case, pas un choix de départ.
     const cbR=document.createElement('input'); cbR.type='checkbox'; cbR.checked=faoRestOn(op);
-    cbR.title='Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+    cbR.title=pi?('Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+      'la poche ne vide que la matière qui reste (coins, recoins et canaux qu’une fraise plus grosse n’a pas atteints) et ne refait les tours des parois et des îlots que là où il reste quelque chose. '+
+      'Case vide : la poche part du brut du posage.'):'Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
       'la finition ne passe que là où il reste de la matière (congés et recoins qu’une fraise plus grosse n’a pas atteints, crêtes trop hautes), plus la marge. '+
       'Case vide : la finition passe sur toute la zone.';
     cbR.onchange=function(){ faoSnapshot('brut restant'); setRest(cbR.checked?'restant':'posage'); faoChanged(); };
@@ -65949,6 +65955,7 @@ function faoRestRows(d,setup,op){
   const rI=faoRow();
   rI.appendChild(faoLab('Ignorer moins de'));
   rI.appendChild(faoNum(faoRestIgnore(op),function(v){ op.restIgn=Math.max(0,Math.min(5,v)); },44,0.05,
+    pi?'Épaisseur de matière restante (mm) que la poche ne va pas chercher : plus mince, elle est vue comme déjà vidée. '+String(FAO_REST_IGN_PI).replace('.',',')+' mm par défaut.':
     fin?'Épaisseur de matière restante (mm) que la finition ne va pas chercher : les crêtes plus basses que cela, laissées par la finition précédente, ne déclenchent pas de passe. '+String(FAO_REST_IGN_FIN).replace('.',',')+' mm par défaut.'
       :'Épaisseur de matière restante (mm) que l’ébauche ne va pas chercher : la surépaisseur laissée par l’opération précédente le long des parois et des fonds ne déclenche pas de passe. 0,25 mm par défaut.'));
   rI.appendChild(faoLab('mm'));
@@ -67205,6 +67212,7 @@ function faoOpCardElement(setup,op,i){
     faoSlotCutRows(d,setup,op); // src/89-fao-decoupe-3tailles.js
   }else if(op.type==='pocketisl'){
     faoPocketIslRows(d,setup,op); // src/89-fao-poche-ilots.js
+    faoRestRows(d,setup,op); // V1.5.13 : brut restant
   }else if(faoContourProfil(op)){
     faoContourRows(d,setup,op);
   }else if((op.type==='pocket'&&!faoPocketAdapt(op))||op.type==='contour'){
@@ -86382,6 +86390,8 @@ function* faoGenPocketIslIt(mesh,o){
     }
   }
   const brutTop=isFinite(+o.brutTop)?+o.brutTop:ztop;
+  const rest=(o.rest&&typeof o.rest.raw==='function')?o.rest:null;
+  if(rest){diag.rest1=1;diag.restAir=0;diag.restSkip=0;}
   for(let li=0;li<levels.length;li++){
     const z=levels[li],LV=li+1;
     // --- matière au niveau : tout ce qui dépasse z (carte des hauteurs), trous bouchés
@@ -86446,6 +86456,25 @@ function* faoGenPocketIslIt(mesh,o){
       else if(Zin[k]&&dZ[k]>0.5*g)unr++;
     }
     if(li===levels.length-1){diag.unreach=Math.round(unr*g*g*10)/10;}
+    // V1.5.13 : BRUT RESTANT (Fred, 04/12) — matière laissée par les opérations précédentes, hors
+    // pièce : Rm. Une maille sans matière restante au-dessus du niveau est déjà vidée (rien à
+    // usiner, la fraise y passe et y descend comme dans du vidé) ; restE = distance à la matière restante.
+    let restE=null;
+    if(rest){
+      const Rm=new Uint8Array(N);let nR=0;
+      for(let j=0;j<ny;j++){const y=G.Y0+(j+0.5)*g;for(let i=0;i<nx;i++){const k=j*nx+i;if(M[k])continue;
+        if(rest.raw(G.X0+(i+0.5)*g,y)>z+rest.ign){Rm[k]=1;nR++;}}}
+      let nE=0;for(let k=0;k<N;k++)if(P[k]&&!Rm[k]){P[k]=0;nE++;}
+      diag.restAir=Math.round(nE*g*g);
+      restE=nR?faoPiEdt(Rm,nx,ny,1):null;
+    }
+    // la fraise posée en (x, y) touche-t-elle de la matière restante (plus que la tolérance latérale) ?
+    const restHit=function(x,y){
+      if(!rest)return true;if(!restE)return false;
+      const i=Math.floor((x-G.X0)/g),j=Math.floor((y-G.Y0)/g);
+      if(i<0||j<0||i>=nx||j>=ny)return false;
+      return (restE[j*nx+i]-0.5)*g<r-rest.lat;
+    };
     // --- outils du niveau
     const fAt=function(x,y){ // interpolation bilinéaire du champ
       const u=(x-G.X0)/g-0.5,v=(y-G.Y0)/g-0.5,i=Math.floor(u),j=Math.floor(v);
@@ -86970,6 +86999,9 @@ function* faoGenPocketIslIt(mesh,o){
     // peine ») : en Suivre les parois sans « Laissé aux contours », le dernier tour du vidage est à la cote
     if(!(C.mode==='parois'&&dl<=1e-9))for(let k=C.nC-1;k>=0;k--){
       contour(k*C.aeC+(k?dl:0)).forEach(function(Q){
+        if(rest){let hit=false;const st=Math.max(1,Math.floor(Q.length/2000));
+          for(let q=0;q<Q.length&&!hit;q+=st)hit=restHit(Q[q][0],Q[q][1]);
+          if(!hit){diag.restSkip++;return;}}
         for(let q=0;q<Q.length;q++){const a=Q[q],b=Q[(q+1)%Q.length];stamp(a[0],a[1],b[0],b[1],plan,1);}
         finLoops.push({li:li,z:z,LV:LV,k:k,Q:Q});
       });
@@ -87186,9 +87218,16 @@ function faoPocketIslMoves(op,job,base){
     if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)brutTop=+s.z1;
   }catch(e){}
   let F=null;try{ F=faoFrame(job); }catch(e){ F=null; }
+  // V1.5.13 : brut restant — carte de la matière laissée par les opérations précédentes
+  let rest=null;
+  if(typeof faoRestOn==='function'&&faoRestOn(op)){
+    let RM=null;try{ RM=faoRestMap(op,job,D,0); }catch(e){ RM=null; }
+    try{ op.restDiag=RM?{n:RM.n,tilt:RM.tilt,ms:RM.ms,pas:+RM.pas.toFixed(3)}:{err:1}; }catch(e){}
+    if(RM){const ign=faoRestIgnore(op);rest={raw:RM.raw,ign:ign,lat:Math.max(ign,0.75*RM.pas)};}
+  }
   const mv=faoGenPocketIsl(am&&am.mesh,{toolD:D,secu:base.secu,ztop:+op.ztop,zbot:+op.zbot,
     radial:RA.radial-CC,axial:RA.axial,loop:Z.loop,side:Z.side,extra:Z.extra,isl:Z.isl,
-    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op)});
+    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op),rest:rest});
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }
@@ -87278,7 +87317,8 @@ function faoPocketIslRows(d,setup,op){
     const inf=document.createElement('div');inf.className='fao-meta';
     inf.textContent=(gd.zs||[]).length+' niveau(x) : Z '+(gd.zs||[]).join(' · ')+' — '+(gd.walls?gd.walls+' tour(s) le long des parois, ':gd.lines+' passe(s) droite(s) en '+gd.strips+' bande(s), ')+
       gd.contours+' contour(s), '+gd.rest+' reprise(s) ; '+(gd.helix?gd.helix+' hélice(s), ':'')+gd.ramps+' rampe(s), '+gd.airIn+' descente(s) dans l’air vidé'+
-      (gd.exact?' · section exacte du solide':' · section du maillage')+(gd.holes?' · '+gd.holes+' trou(s) bouché(s)':'');
+      (gd.exact?' · section exacte du solide':' · section du maillage')+(gd.holes?' · '+gd.holes+' trou(s) bouché(s)':'')+
+      (gd.rest1?' · brut restant : '+(gd.restAir||0)+' mm² déjà vidés'+(gd.restSkip?', '+gd.restSkip+' tour(s) de paroi sans matière sautés':''):'');
     d.appendChild(inf);
     if(gd.noZone)warn('Aucune zone : rien à usiner.');
     if(gd.noRoom)warn(gd.noRoom+' niveau(x) où la fraise Ø'+D+' n’entre nulle part : poche trop étroite pour elle.');
@@ -104508,7 +104548,7 @@ function mfFiTable(){
   const DISC=(X,Y,Z)=>ficCyl(X,Y,Z,10,1.6,'mfFcHm','m')+ficCyl(X,Y,Z+1.6,2.4,16,'mfFcHm','m');
   F('Opérations/Découpe 3 tailles','Découpe 3 tailles','Un disque entre tout droit dans le flanc de la pièce et le taille d’un bout à l’autre : selon X, selon Y ou le long d’une arête.',['Choisissez le sens et le côté','Plan de coupe + profondeur'],WD(-18,-18,-9,18,18,5)+ficL3([[-30,18,-3],[30,18,-3]],BL,1.4,'3 2'),WD(-18,-18,-9,18,18,5)+ficPoly([[-18,18,-2],[18,18,-2],[18,18,-4],[-18,18,-4]],'#5b3d1c','#3b2612')+ficL3([[-30,22,-3],[30,22,-3]],BL,1.4)+DISC(28,22,-4),null,'Le sens choisi','La découpe tirée tout droit');
   // V1.3.21 : Poche à îlots (src/89-fao-poche-ilots.js)
-  F('Opérations/Poche à îlots','Poche à îlots','Vide une poche fermée autour de ses îlots avec une seule fraise : passes droites d’abord, puis le tour des îlots et des parois, puis ce qui reste. Les trous ne sont pas usinés.',['Choisissez le bord de la poche','Nombre de passes en Z'],WD(-18,-18,-9,18,18,5)+ficL3([[-14,-14,5],[14,-14,5],[14,14,5],[-14,14,5]],BL,1.3,'3 2',true),WD(-18,-18,-9,18,18,-3)+WD(-4,-4,-3,4,4,5)+ficL3([[-14,-11,-3],[14,-11,-3]],BL,1.3)+ficL3([[-14,11,-3],[14,11,-3]],BL,1.3)+ficL3([[-7,-7,-3],[7,-7,-3],[7,7,-3],[-7,7,-3]],BL,1.3,null,true),null,'Le bord de la poche','Passes droites puis tour de l’îlot');
+  F('Opérations/Poches-îlots','Poches-îlots','Vide une poche fermée autour de ses îlots avec une seule fraise : passes droites d’abord, puis le tour des îlots et des parois, puis ce qui reste. Les trous ne sont pas usinés.',['Choisissez le bord de la poche','Nombre de passes en Z'],WD(-18,-18,-9,18,18,5)+ficL3([[-14,-14,5],[14,-14,5],[14,14,5],[-14,14,5]],BL,1.3,'3 2',true),WD(-18,-18,-9,18,18,-3)+WD(-4,-4,-3,4,4,5)+ficL3([[-14,-11,-3],[14,-11,-3]],BL,1.3)+ficL3([[-14,11,-3],[14,11,-3]],BL,1.3)+ficL3([[-7,-7,-3],[7,-7,-3],[7,7,-3],[-7,7,-3]],BL,1.3,null,true),null,'Le bord de la poche','Passes droites puis tour de l’îlot');
   F('Opérations/Perçage','Perçage d’usinage','Perce les trous de la pièce : l’outil descend à chaque position. Les trous sont repris de vos fonctions Perçage.',['Sélectionnez les trous'],BKW()+CROSS(-7,-7,7)+CROSS(7,7,7),BKW()+ficHole(-7,-7,7,3.6)+ficHole(7,7,7,3.6)+TOOL(7,7,8,18));
   const STAIRS=()=>WD(-18,-18,-12,18,18,-5)+WD(-13,-13,-5,13,13,1)+WD(-8,-8,1,8,8,7);
   F('Opérations/Ébauche 3D','Ébauche 3D','Enlève vite le gros de la matière, couche après couche, en laissant un peu à finir.',[],WD(-18,-18,-12,18,18,7),STAIRS()+ficL3([[-13,13,1],[13,13,1],[13,-13,1]],BL,1.2)+ficL3([[-18,18,-5],[18,18,-5],[18,-18,-5]],BL,1.2),null,'Le bloc de matière','Couches enlevées');

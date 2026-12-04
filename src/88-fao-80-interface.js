@@ -162,7 +162,7 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['pocketisl','+ Poche à îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
+    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
     ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto']]; // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
 }
 /* ================= interface FAO : arbre + fiches panneau droit ================= */
@@ -334,7 +334,9 @@ function faoRestRows(d,setup,op){
   // V0.99.0 : BRUT de départ — celui du posage, ou ce qu'il reste après les opérations
   // précédentes (usinage de reprise, src/88-fao-57-brut-restant.js). V0.99.1 : finition aussi,
   // avec une marge pour aller un peu plus loin que la matière restante.
-  const fin=op.type!=='rough3d';
+  // V1.5.13 : poche à îlots aussi (Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" »)
+  const pi=op.type==='pocketisl';
+  const fin=op.type!=='rough3d'&&!pi;
   d.appendChild(faoH('Brut'));
   const rB=faoRow();
   const setRest=function(v){ if(v==='restant')op.brut='restant'; else{ delete op.brut; delete op.restIgn; delete op.restMarge; } try{renderProps();}catch(e){} };
@@ -349,11 +351,13 @@ function faoRestRows(d,setup,op){
       function(v){ faoSnapshot('parois'); setRest(v); faoChanged(); },
       'Contours complets, ou finition des manques laissés par les opérations précédentes.'));
     d.appendChild(rB);
-  }else if(fin){
+  }else if(fin||pi){
     // V0.99.3 (demande de Fred) : une finition ne « part » pas d'un brut — elle passe partout,
     // ou seulement là où il reste de la matière. Une simple case, pas un choix de départ.
     const cbR=document.createElement('input'); cbR.type='checkbox'; cbR.checked=faoRestOn(op);
-    cbR.title='Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+    cbR.title=pi?('Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+      'la poche ne vide que la matière qui reste (coins, recoins et canaux qu’une fraise plus grosse n’a pas atteints) et ne refait les tours des parois et des îlots que là où il reste quelque chose. '+
+      'Case vide : la poche part du brut du posage.'):'Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
       'la finition ne passe que là où il reste de la matière (congés et recoins qu’une fraise plus grosse n’a pas atteints, crêtes trop hautes), plus la marge. '+
       'Case vide : la finition passe sur toute la zone.';
     cbR.onchange=function(){ faoSnapshot('brut restant'); setRest(cbR.checked?'restant':'posage'); faoChanged(); };
@@ -377,6 +381,7 @@ function faoRestRows(d,setup,op){
   const rI=faoRow();
   rI.appendChild(faoLab('Ignorer moins de'));
   rI.appendChild(faoNum(faoRestIgnore(op),function(v){ op.restIgn=Math.max(0,Math.min(5,v)); },44,0.05,
+    pi?'Épaisseur de matière restante (mm) que la poche ne va pas chercher : plus mince, elle est vue comme déjà vidée. '+String(FAO_REST_IGN_PI).replace('.',',')+' mm par défaut.':
     fin?'Épaisseur de matière restante (mm) que la finition ne va pas chercher : les crêtes plus basses que cela, laissées par la finition précédente, ne déclenchent pas de passe. '+String(FAO_REST_IGN_FIN).replace('.',',')+' mm par défaut.'
       :'Épaisseur de matière restante (mm) que l’ébauche ne va pas chercher : la surépaisseur laissée par l’opération précédente le long des parois et des fonds ne déclenche pas de passe. 0,25 mm par défaut.'));
   rI.appendChild(faoLab('mm'));
@@ -1633,6 +1638,7 @@ function faoOpCardElement(setup,op,i){
     faoSlotCutRows(d,setup,op); // src/89-fao-decoupe-3tailles.js
   }else if(op.type==='pocketisl'){
     faoPocketIslRows(d,setup,op); // src/89-fao-poche-ilots.js
+    faoRestRows(d,setup,op); // V1.5.13 : brut restant
   }else if(faoContourProfil(op)){
     faoContourRows(d,setup,op);
   }else if((op.type==='pocket'&&!faoPocketAdapt(op))||op.type==='contour'){

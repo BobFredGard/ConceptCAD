@@ -51,7 +51,7 @@ const CSS={
     "att(kids.length===11,'titre + 10 boutons ('+kids.length+')');", // V0.99.86 : + Découpe 3 tailles ; V1.3.21 : + Poche à îlots
     "att(kids[0].className==='fao-addlab'&&kids[0].textContent==='+ Usinage','titre de groupe « + Usinage »');",
     "const labs=kids.slice(1).map(function(k){return k.textContent;});",
-    "const want=['Surfaçage','Chanfrein','Contour','Découpe 3 tailles','Perçage','Poche à îlots','Ébauche 3D','Finition','Géodésique','Répétition'];",
+    "const want=['Surfaçage','Chanfrein','Contour','Découpe 3 tailles','Perçage','Poches-îlots','Ébauche 3D','Finition','Géodésique','Répétition'];",
     "att(labs.length===10&&labs.join('|')===want.join('|'),'libelles sans + : '+labs.join(','));",
     "att(labs.every(function(l){return l.charAt(0)!=='+';}),'aucun + devant les libelles');",
     "let inWrap=false;(function w(n){if(n===faoAddBarEl)inWrap=true;if(n&&n.children)n.children.forEach(w);})(faoTreeWrapEl);",

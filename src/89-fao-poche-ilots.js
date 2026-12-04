@@ -498,6 +498,8 @@ function* faoGenPocketIslIt(mesh,o){
     }
   }
   const brutTop=isFinite(+o.brutTop)?+o.brutTop:ztop;
+  const rest=(o.rest&&typeof o.rest.raw==='function')?o.rest:null;
+  if(rest){diag.rest1=1;diag.restAir=0;diag.restSkip=0;}
   for(let li=0;li<levels.length;li++){
     const z=levels[li],LV=li+1;
     // --- matière au niveau : tout ce qui dépasse z (carte des hauteurs), trous bouchés
@@ -562,6 +564,25 @@ function* faoGenPocketIslIt(mesh,o){
       else if(Zin[k]&&dZ[k]>0.5*g)unr++;
     }
     if(li===levels.length-1){diag.unreach=Math.round(unr*g*g*10)/10;}
+    // V1.5.13 : BRUT RESTANT (Fred, 04/12) — matière laissée par les opérations précédentes, hors
+    // pièce : Rm. Une maille sans matière restante au-dessus du niveau est déjà vidée (rien à
+    // usiner, la fraise y passe et y descend comme dans du vidé) ; restE = distance à la matière restante.
+    let restE=null;
+    if(rest){
+      const Rm=new Uint8Array(N);let nR=0;
+      for(let j=0;j<ny;j++){const y=G.Y0+(j+0.5)*g;for(let i=0;i<nx;i++){const k=j*nx+i;if(M[k])continue;
+        if(rest.raw(G.X0+(i+0.5)*g,y)>z+rest.ign){Rm[k]=1;nR++;}}}
+      let nE=0;for(let k=0;k<N;k++)if(P[k]&&!Rm[k]){P[k]=0;nE++;}
+      diag.restAir=Math.round(nE*g*g);
+      restE=nR?faoPiEdt(Rm,nx,ny,1):null;
+    }
+    // la fraise posée en (x, y) touche-t-elle de la matière restante (plus que la tolérance latérale) ?
+    const restHit=function(x,y){
+      if(!rest)return true;if(!restE)return false;
+      const i=Math.floor((x-G.X0)/g),j=Math.floor((y-G.Y0)/g);
+      if(i<0||j<0||i>=nx||j>=ny)return false;
+      return (restE[j*nx+i]-0.5)*g<r-rest.lat;
+    };
     // --- outils du niveau
     const fAt=function(x,y){ // interpolation bilinéaire du champ
       const u=(x-G.X0)/g-0.5,v=(y-G.Y0)/g-0.5,i=Math.floor(u),j=Math.floor(v);
@@ -1086,6 +1107,9 @@ function* faoGenPocketIslIt(mesh,o){
     // peine ») : en Suivre les parois sans « Laissé aux contours », le dernier tour du vidage est à la cote
     if(!(C.mode==='parois'&&dl<=1e-9))for(let k=C.nC-1;k>=0;k--){
       contour(k*C.aeC+(k?dl:0)).forEach(function(Q){
+        if(rest){let hit=false;const st=Math.max(1,Math.floor(Q.length/2000));
+          for(let q=0;q<Q.length&&!hit;q+=st)hit=restHit(Q[q][0],Q[q][1]);
+          if(!hit){diag.restSkip++;return;}}
         for(let q=0;q<Q.length;q++){const a=Q[q],b=Q[(q+1)%Q.length];stamp(a[0],a[1],b[0],b[1],plan,1);}
         finLoops.push({li:li,z:z,LV:LV,k:k,Q:Q});
       });
@@ -1302,9 +1326,16 @@ function faoPocketIslMoves(op,job,base){
     if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)brutTop=+s.z1;
   }catch(e){}
   let F=null;try{ F=faoFrame(job); }catch(e){ F=null; }
+  // V1.5.13 : brut restant — carte de la matière laissée par les opérations précédentes
+  let rest=null;
+  if(typeof faoRestOn==='function'&&faoRestOn(op)){
+    let RM=null;try{ RM=faoRestMap(op,job,D,0); }catch(e){ RM=null; }
+    try{ op.restDiag=RM?{n:RM.n,tilt:RM.tilt,ms:RM.ms,pas:+RM.pas.toFixed(3)}:{err:1}; }catch(e){}
+    if(RM){const ign=faoRestIgnore(op);rest={raw:RM.raw,ign:ign,lat:Math.max(ign,0.75*RM.pas)};}
+  }
   const mv=faoGenPocketIsl(am&&am.mesh,{toolD:D,secu:base.secu,ztop:+op.ztop,zbot:+op.zbot,
     radial:RA.radial-CC,axial:RA.axial,loop:Z.loop,side:Z.side,extra:Z.extra,isl:Z.isl,
-    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op)});
+    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op),rest:rest});
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }
@@ -1394,7 +1425,8 @@ function faoPocketIslRows(d,setup,op){
     const inf=document.createElement('div');inf.className='fao-meta';
     inf.textContent=(gd.zs||[]).length+' niveau(x) : Z '+(gd.zs||[]).join(' · ')+' — '+(gd.walls?gd.walls+' tour(s) le long des parois, ':gd.lines+' passe(s) droite(s) en '+gd.strips+' bande(s), ')+
       gd.contours+' contour(s), '+gd.rest+' reprise(s) ; '+(gd.helix?gd.helix+' hélice(s), ':'')+gd.ramps+' rampe(s), '+gd.airIn+' descente(s) dans l’air vidé'+
-      (gd.exact?' · section exacte du solide':' · section du maillage')+(gd.holes?' · '+gd.holes+' trou(s) bouché(s)':'');
+      (gd.exact?' · section exacte du solide':' · section du maillage')+(gd.holes?' · '+gd.holes+' trou(s) bouché(s)':'')+
+      (gd.rest1?' · brut restant : '+(gd.restAir||0)+' mm² déjà vidés'+(gd.restSkip?', '+gd.restSkip+' tour(s) de paroi sans matière sautés':''):'');
     d.appendChild(inf);
     if(gd.noZone)warn('Aucune zone : rien à usiner.');
     if(gd.noRoom)warn(gd.noRoom+' niveau(x) où la fraise Ø'+D+' n’entre nulle part : poche trop étroite pour elle.');

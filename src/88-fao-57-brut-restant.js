@@ -33,10 +33,12 @@ const FAO_REST_IGN_FIN=0.1; // mm — finition (V0.99.1) : crêtes plus basses i
 const FAO_REST_MARGE=1;     // mm — finition : passes prolongées de part et d'autre
 // V0.99.2 : la géodésique aussi (« on verra à l'usage si elle sert »)
 function faoRestFin(op){ return !!op&&(op.type==='geofinish'||op.type==='geodesic'); }
-function faoRestOn(op){ return !!op&&(op.type==='rough3d'||faoRestFin(op))&&op.brut==='restant'; }
+// V1.5.13 : poche à îlots aussi (src/89-fao-poche-ilots.js)
+const FAO_REST_IGN_PI=0.05; // mm — poche à îlots : elle finit les parois, la moindre laisse compte
+function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||faoRestFin(op))&&op.brut==='restant'; }
 function faoRestIgnore(op){
   const v=op?+op.restIgn:NaN;
-  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:FAO_REST_IGN);
+  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&op.type==='pocketisl'?FAO_REST_IGN_PI:FAO_REST_IGN));
 }
 function faoRestMarge(op){
   const v=op?+op.restMarge:NaN;
