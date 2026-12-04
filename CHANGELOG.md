@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**915 versions**, de `2026-09-28b` à `V1.5.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**916 versions**, de `2026-09-28b` à `V1.5.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10459,3 +10459,13 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : contrôle de la pièce (src/88-fao-72-garde-piece.js, faoGardeOp) posé en dernier sur toutes les opérations de fraisage 3 axes (surfaçage, poches, contours, Poches-îlots, ébauche 3D, finitions, géodésique) : chaque coupe et chaque rapide confrontés aux triangles du maillage fin avec la forme de la fraise (disque, tranches du bout torique ou boule), à 0,03 mm (plus les surépaisseurs négatives) ; un passage en défaut devient remontée au plan de retrait + rapide + redescente pour les opérations calculées sur la forme (Poches-îlots, ébauche 3D, finitions, géodésique, poche adaptative, contour sur arêtes) ; surfaçage, poche et contour réglés par des cotes : parcours gardé (la forme taillée peut manquer au modèle), fiche en alerte seulement ; fiche : « ⚠ Contrôle de la pièce ». Poches-îlots : morceaux de bord gardés débordent de 4 pas (coin d'îlot arrondi par la grille). Poches-îlots : recalage seulement sur les bords vus d'en haut (faoPiPrimsVus), jamais plus loin que la matière de la carte (gridD), bord de zone seulement s'il est la limite la plus proche, marge exacte bornée par la carte ; ouvertures traversantes intérieures ignorées comme les trous (faoPiOuvertures, case cochée par défaut). CACHE_VER 2026-12-04-003. MERLIN opération 5 : rainure seule, 1,98 → 1,44 min, plus aucune coupe dans la pièce ; ébauche, finition de l'ébauche et opération 5 : contrôle sans retrait (0,1 à 2,6 s).
 
 **Test** : test_fao_garde_piece (pièce au noyau comme MERLIN : rainure seule, canal usiné si décoché, sans entrer dans la pièce ; passe à travers une paroi retirée, passe à 0,05 mm intacte, boule sur pente intacte / enfoncée retirée, rapide relevé) ; npm run ci:rapide vert (243/243).
+
+## V1.5.30 - Cotes 3D cachées par défaut ; montrées seulement quand on le demande, une à une ou toutes d'un coup
+
+**Demande** (Fred, 04/12) : « La gestion des cotes 3D est chaotique ! Dès que l'on sort d'une nouvelle esquisse, elles apparaissent. Si je choisis une fonction pour les faire apparaître uniquement pour la fonction en question, toutes apparaissent. […] C'est moi qui décide quand elles apparaissent et disparaissent, soit unitairement soit toutes d'un coup ! Par défaut, elles sont cachées ! »
+
+**Cause** : deux états mélangés — un « tout caché » général par pièce (doc.c3Hid) et un « caché » par cote (d.hid). Les cotes posées à la création d'une fonction (au sortir de l'esquisse, à l'OK de l'extrusion), l'outil Cote 3D et « Montrer ses cotes 3D » d'une fonction levaient le « tout caché » général : toutes les cotes non cachées une à une réapparaissaient.
+
+**Correctif** : une seule règle (src/92-cotes-3d.js) : une cote n'est montrée que si d.vu === true, rangé avec elle dans la pièce. Cotes posées à la création : cachées. Outil Cote 3D : ne montre rien ; seule la cote que l'on pose soi-même arrive montrée. « Montrer ses cotes 3D » (arbre, timeline) et « 📐 Poser ses cotes 3D » : celles de cette fonction seulement. Clic droit sur une cote : cacher / montrer celle-ci, celles de sa fonction, toutes. Œil (Maj+D) : une cote au moins montrée → toutes cachées, sinon toutes montrées. doc.c3Hid n'est plus enregistré ; les fichiers d'avant s'ouvrent cotes cachées.
+
+**Test** : test_cotes_3d (cachées par défaut, montrer celles d'une fonction sans les autres, cacher une seule cote, œil dans les deux sens, cote posée à la main seule montrée, outil sans effet, cotes de création cachées, état gardé par pièce) ; dans l'aperçu, exemple 003 : 9 cotes posées pour l'extrusion → 0 montrée, 2 montrées → seulement ces 2 ; npm run ci vert (243/243).
