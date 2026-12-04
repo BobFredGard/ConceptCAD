@@ -187,6 +187,17 @@ const vm=require('vm');
     A(xm9>17.5-1,'arrondi 2 mm d’une épingle : bout atteint à '+(17.5-xm9).toFixed(2)+' mm près');
     const r9b=faoRoundPath([{x:0,y:0,z:5},{x:10,y:0,z:5},{x:10,y:10,z:5}],2);
     A(Math.abs(r9b[1].x-8)<1e-6,'arrondi d’un coin à 90° inchangé (tangente à 2 mm)');
+    // --- 10. V1.5.8 (MERLIN-45-001 : « on tourne en rond pour rien puisque la dernière va
+    // automatiquement y repasser dessus ! ») : le tour de l'extérieur au fond de la poche (z 5) est
+    // refait par le tour du bas (z 1) — retiré ; le tour de la poche reste ; outil trop court : gardé
+    const g10=function(lc){const o={ap:1.5,ae:2,toolD:6,radial:0,axial:0,secu:20,mode:'anneaux',sens:'avalant',entry:'circ',finSeul:true};
+      if(lc)o.finLc=lc;return faoGenRough3D(PO,BX,10,1,o).filter(function(m){return !m.r&&!m.ent;});};
+    const ext=function(m){return m.x<-1||m.x>101||m.y<-1||m.y>81;};
+    const a10=g10(null),b10=g10(3);
+    const n10=function(L,z){return L.filter(function(m){return ext(m)&&Math.abs(m.z-z)<1e-6;}).length;};
+    A(n10(b10,5)>0&&n10(b10,1)>0,'outil court (coupe 3 mm) : extérieur fini aux deux cotes ('+n10(b10,5)+' / '+n10(b10,1)+' points)');
+    A(n10(a10,5)===0&&n10(a10,1)>0,'extérieur : un seul tour, en bas ('+n10(a10,5)+' à z 5, '+n10(a10,1)+' à z 1)');
+    A(a10.filter(function(m){return inP(m)&&Math.abs(m.z-5)<1e-6;}).length>0,'poche : son tour au fond reste');
     return P;
   })()`,ctx);
   let ko=0;

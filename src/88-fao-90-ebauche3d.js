@@ -3241,6 +3241,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     yield frameYield();
   }
   faoSliceCache=null;
+  if(o.finSeul&&!faoNivPart)faoFinSansRedite(moves,chunkAt,plan,secu,isFinite(+o.finLc)&&+o.finLc>0?+o.finLc:1/0,finAirF);
   // 2026-10-22-001 : FINIR UNE RÉGION AVANT L'AUTRE (« au lieu de passer d'un
   // côté à l'autre ») — réordonnancement des blocs du parcours, voir
   // faoRegionOrder. Case de la fiche (op.parRegion) ; absente = ordre des
@@ -3279,6 +3280,99 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // sans zone ; in place, strictement équivalent à l'entrée du flux.
   if(xf)for(let i=0;i<moves.length;i++)xf(moves[i]);
   return moves;
+}
+// V1.5.8 (Fred, 04/12, MERLIN-45-001 : « on fait pleins de passes inutiles sur l'extérieur […] on
+// tourne en rond pour rien puisque la dernière va automatiquement y repasser dessus ! ») —
+// FINITION DE L'ÉBAUCHE SANS REDITE : un tour de paroi (arrêt sans vidage de fond, un seul palier)
+// est retiré là où un tour PLUS BAS passe au même endroit (± 0,05 mm) : la paroi y descend tout
+// droit jusqu'à lui (l'ombre de la pièce est la même aux deux cotes, donc entre les deux), et ce
+// tour plus bas la finit sur toute sa hauteur — si la longueur de coupe de l'outil (lc) l'atteint.
+// Tour couvert presque en entier : retiré avec son entrée ; en partie (une poche qui s'ouvre sur
+// l'extérieur) : seuls les morceaux couverts partent, ré-entrée par le haut (faoClipMovesPoly).
+function faoFinSansRedite(moves,chunkAt,plan,secu,lc,air){
+  const NL=plan.length;if(NL<2||!chunkAt||chunkAt.length<NL)return;
+  const tol=0.05,G=1,segs=new Map();
+  const lvEnd=function(li){return li+1<chunkAt.length?chunkAt[li+1]:moves.length;};
+  // polyligne d'un déplacement (arcs en cordes de 0,2 mm)
+  const poly=function(a,b){
+    if(!b.arc)return [[a.x,a.y],[b.x,b.y]];
+    const cx=a.x+b.arc.i,cy=a.y+b.arc.j,r=Math.hypot(b.arc.i,b.arc.j);
+    let a0=Math.atan2(a.y-cy,a.x-cx),sw=Math.atan2(b.y-cy,b.x-cx)-a0;
+    if(b.arc.cw){while(sw>=0)sw-=2*Math.PI;}else{while(sw<=0)sw+=2*Math.PI;}
+    const n=Math.max(2,Math.ceil(Math.abs(sw)*r/0.2)),P=[];
+    for(let s=0;s<=n;s++){const t=a0+sw*s/n;P.push([cx+r*Math.cos(t),cy+r*Math.sin(t)]);}
+    P[n]=[b.x,b.y];return P;};
+  // segments de contour GARDÉS (coupes à la cote du niveau, hors entrées), rangés par case — un tour
+  // n'est retiré que sur la foi d'un tour plus bas qui reste (niveaux traités du bas vers le haut)
+  const ranger=function(L,z){
+    for(let k=1;k<L.length;k++){const a=L[k-1],b=L[k];
+      if(b.r||b.ent||Math.abs(a.z-z)>1e-6||Math.abs(b.z-z)>1e-6)continue;
+      const P=poly(a,b);
+      for(let s=1;s<P.length;s++){const S=[P[s-1][0],P[s-1][1],P[s][0],P[s][1],z];
+        const i0=Math.floor((Math.min(S[0],S[2])-tol)/G),i1=Math.floor((Math.max(S[0],S[2])+tol)/G),
+          j0=Math.floor((Math.min(S[1],S[3])-tol)/G),j1=Math.floor((Math.max(S[1],S[3])+tol)/G);
+        for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const key=i*100003+j;let A=segs.get(key);if(!A){A=[];segs.set(key,A);}A.push(S);}}}};
+  // point couvert par un tour plus bas gardé, à portée de la longueur de coupe
+  const couvert=function(x,y,z){const A=segs.get(Math.floor(x/G)*100003+Math.floor(y/G));if(!A)return false;
+    for(let q=0;q<A.length;q++){const S=A[q];if(!(S[4]<z-1e-3&&z-S[4]<=lc+1e-6))continue;
+      const dx=S[2]-S[0],dy=S[3]-S[1],l2=dx*dx+dy*dy;let t=l2>1e-12?((x-S[0])*dx+(y-S[1])*dy)/l2:0;t=t<0?0:(t>1?1:t);
+      const ex=x-S[0]-dx*t,ey=y-S[1]-dy*t;if(ex*ex+ey*ey<=tol*tol)return true;}
+    return false;};
+  const parNiv=[];
+  for(let li=NL-1;li>=0;li--){
+    const L=plan[li],s0=chunkAt[li],s1=lvEnd(li),o2=[];parNiv[li]=o2;
+    // le point qui précède le niveau (départ de ses rapides) est rangé avec lui pour les segments
+    if(!L.fin||L.fond||L.pal){for(let k=s0;k<s1;k++)o2.push(moves[k]);ranger(s0>0?[moves[s0-1]].concat(o2):o2,L.z);continue;}
+    let k=s0;
+    while(k<s1){
+      if(moves[k].r||k===0){o2.push(moves[k]);k++;continue;}
+      let e=k;while(e<s1&&!moves[e].r)e++;
+      // tour [k,e) : longueur de contour et part couverte (pas de 0,25 mm)
+      let lt=0,lcv=0;
+      for(let q=k;q<e;q++){const a=moves[q-1],b=moves[q];if(b.ent||Math.abs(b.z-L.z)>1e-6||Math.abs(a.z-L.z)>1e-6)continue;
+        const P=poly(a,b);
+        for(let s=1;s<P.length;s++){const l=Math.hypot(P[s][0]-P[s-1][0],P[s][1]-P[s-1][1]),n=Math.max(1,Math.ceil(l/0.25));
+          for(let t=0;t<n;t++){const f=(t+0.5)/n;lt+=l/n;if(couvert(P[s-1][0]+(P[s][0]-P[s-1][0])*f,P[s-1][1]+(P[s][1]-P[s-1][1])*f,L.z))lcv+=l/n;}}}
+      if(lt>0&&lcv>=0.97*lt){                            // tout couvert : tour retiré
+        const a=moves[k-1],n=moves[e];                   // jamais de rapide en biais à la cote : remontée sur place
+        if(n&&n.r&&n.z>a.z+1e-9)o2.push({r:1,x:a.x,y:a.y,z:n.z});
+        k=e;continue;}
+      if(lcv<1){for(let q=k;q<e;q++)o2.push(moves[q]);k=e;continue;} // rien (ou presque) : gardé
+      const nm=faoClipMovesPoly([moves[k-1]].concat(moves.slice(k,e)),null,0,secu,0.25,
+        function(x,y,z,m){return !!(m&&m.ent)||!(Math.abs(z-L.z)<1e-6&&couvert(x,y,L.z));});
+      // ré-entrées (rapide jusqu'à la cote contre la paroi) : entrée en quart de cercle depuis le côté
+      // dégagé — celui de l'entrée d'origine du tour —, descente en avance comme les autres entrées
+      let side=0,re=1;
+      for(let q=k;q<e;q++){const b=moves[q],a=moves[q-1],c=moves[q+1];
+        if(b.ent&&b.arc&&c&&!c.r){const cx=a.x+b.arc.i,cy=a.y+b.arc.j,tx=c.x-b.x,ty=c.y-b.y;
+          side=Math.sign(tx*(cy-b.y)-ty*(cx-b.x));re=Math.hypot(b.arc.i,b.arc.j)||1;break;}}
+      for(let q=1;q<nm.length;q++){const m=nm[q],p=nm[q-1],n=nm[q+1];
+        if(m.r&&p.r&&n&&!n.r&&Math.abs(m.x-p.x)<1e-9&&Math.abs(m.y-p.y)<1e-9&&m.z<p.z-1e-9){
+          const tl=Math.hypot(n.x-m.x,n.y-m.y);
+          if(side&&tl>1e-6){const tx=(n.x-m.x)/tl,ty=(n.y-m.y)/tl,nx=side>0?-ty:ty,ny=side>0?tx:-tx,
+              sx=m.x+re*(nx-tx),sy=m.y+re*(ny-ty);
+            if(!air||air(sx,sy)<=m.z+0.3){
+              const q0=o2[o2.length-1];if(q0&&q0.r){q0.x=sx;q0.y=sy;}
+              o2.push({r:0,ent:1,x:sx,y:sy,z:m.z});
+              o2.push({r:0,ent:1,x:m.x,y:m.y,z:m.z,arc:{i:re*tx,j:re*ty,cw:side<0}});
+              continue;}}
+          o2.push({r:0,ent:1,x:m.x,y:m.y,z:m.z});continue;} // repli : descente en avance
+        o2.push(m);}
+      k=e;
+    }
+    ranger(s0>0?[moves[s0-1]].concat(o2):o2,L.z);
+  }
+  const out=[];
+  for(let k=0;k<chunkAt[0];k++)out.push(moves[k]);
+  for(let li=0;li<NL;li++)for(let k=0;k<parNiv[li].length;k++)out.push(parNiv[li][k]);
+  for(let k=lvEnd(NL-1);k<moves.length;k++)out.push(moves[k]);
+  // rapides inutiles : descente puis remontée sur place (tour retiré) ; points en double
+  const res=[];
+  for(let k=0;k<out.length;k++){const m=out[k],p=res[res.length-1],n=out[k+1];
+    if(p&&m.r&&!m.arc&&Math.abs(m.x-p.x)<1e-9&&Math.abs(m.y-p.y)<1e-9&&Math.abs(m.z-p.z)<1e-9)continue;
+    if(p&&m.r&&n&&n.r&&p.r&&Math.abs(m.x-p.x)<1e-9&&Math.abs(m.y-p.y)<1e-9&&Math.abs(n.x-m.x)<1e-9&&Math.abs(n.y-m.y)<1e-9&&m.z<p.z&&m.z<n.z)continue;
+    res.push(m);}
+  if(res.length!==moves.length||res.some(function(m,i){return m!==moves[i];})){moves.length=0;for(let i=0;i<res.length;i++)moves.push(res[i]);}
 }
 // 2026-10-22-001 : ORDRE PAR RÉGION. Le parcours (niveaux du haut vers le bas)
 // est coupé en BLOCS aux liaisons qui remontent (suites de rapides avec une

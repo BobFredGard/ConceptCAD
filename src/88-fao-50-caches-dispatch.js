@@ -797,7 +797,7 @@ function* faoOpMovesIt0(op,job){
        finitParois:!!op.finitParois,finitN:op.finitN,finitProf:op.finitProf,
        finitFond:!!op.finitFond,
        // V1.5.1 : finition de l'ébauche à la fraise de finition (opération liée, faoFinSync)
-       finSeul:(op.type==='rough3d'&&!!op.finDe)||par,finFond:!par&&!!op.finFond,finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finAirAt:faoFinAir(op,job,D),
+       finSeul:(op.type==='rough3d'&&!!op.finDe)||par,finFond:!par&&!!op.finFond,finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finLc:(function(){try{const t=faoToolById(job,op.toolId);return t?faoToolDims(t).lc.v:null;}catch(e){return null;}})(),finAirAt:faoFinAir(op,job,D),
         // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc
         // tangent, repli hélice/rampe si pas d'ancre ; 'auto' = legacy).
         entry:op.entry||'circ',entryR:op.entryR,brutTop:brutTop,secu:secu,

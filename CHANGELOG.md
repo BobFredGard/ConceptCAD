@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**893 versions**, de `2026-09-28b` à `V1.5.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**894 versions**, de `2026-09-28b` à `V1.5.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10185,3 +10185,19 @@ Sur MERLIN-45-001 (pièce lue en 7 ms : coin R0,75, congés de fond R1,5, parois
 - rien sous le dessous de la pièce (avant la correction, l'ébauche descendait à −14,7 dans la prise d'étau : 16,1 min).
 
 **Test** : `test_fao_gamme_3d` (41 contrôles, vraie pièce : bloc + rainure oblongue R8), inscrit dans les suites ; `test_fao` et `test_fao_chanfrein` : 11 boutons dans la barre ; fiche illustrée du nouveau bouton (`test_fiches_icones` le cherche dans la catégorie Automatique).
+
+## V1.5.8 - Finition de l'ébauche 3D : plus de tours inutiles sur l'extérieur
+
+Fred, 04/12, MERLIN-45-001 : « il faudrait que l'algorithme arrive à distinguer ce qui est EXT de intérieur, même si l'intérieur va vers l'extérieur. […] Les 6 dernières passes avant la dernière, on tourne en rond pour rien puisque la dernière va automatiquement y repasser dessus ! »
+
+**Cause** : la finition liée (`o.finSeul`) faisait un tour complet des parois à chaque fond. Le pourtour de la pièce, vertical du haut jusqu'en bas, était donc fini à chaque cote.
+
+**Correctif** :
+- `faoFinSansRedite` (src/88-fao-90-ebauche3d.js) traite les niveaux du bas vers le haut. Un tour de paroi (arrêt sans vidage de fond, 1 palier) est retiré là où un tour plus bas **gardé** passe au même endroit (± 0,05 mm). Il faut aussi que l'écart de cote reste dans la longueur de coupe de la fraise (`o.finLc`, `faoToolDims(t).lc`).
+- Même ombre de la pièce aux deux cotes : la paroi est verticale entre les deux.
+- Un tour couvert à 97 % ou plus est retiré avec son entrée : la remontée se fait sur place, jamais de rapide en biais.
+- Un tour couvert en partie (une poche qui s'ouvre sur l'extérieur) est recoupé avec `faoClipMovesPoly`. Chaque reprise entre en quart de cercle du côté dégagé (celui de l'entrée d'origine du tour), avec une descente en avance, contrôlée sur la matière restante. Sinon, la descente se fait en avance sur place.
+
+**Sur MERLIN-45-001** (finition Ø4) : 2,62 → 1,38 min. Toutes les parois restent atteintes à la même cote (comparaison case par case des deux parcours), et il n'y a aucune plongée rapide.
+
+**Test** : `test_fao_ebauche_fraise_finition` 10 : extérieur fini une seule fois en bas, poche gardée, fraise trop courte (coupe 3 mm) : extérieur gardé aux deux cotes.
