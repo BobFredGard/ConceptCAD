@@ -1371,6 +1371,19 @@ function faoPlanesCard(setup,op){
       box.appendChild(a);
     }
   }
+  // V1.5.29 : contrôle de la pièce (src/88-fao-72-garde-piece.js) — passages qui entraient dans la pièce
+  if(op.garde&&(op.garde.n||op.garde.nr)&&!op.stale){
+    const g=op.garde,a=document.createElement('div'); a.className='fao-alert';
+    const q=[],ou=(g.at?', en X '+g.at[0]+' Y '+g.at[1]+' Z '+g.at[2]:''),jq=String(g.d).replace('.',',')+' mm';
+    if(g.signale){
+      a.textContent='⚠ Contrôle de la pièce : la fraise entre dans la pièce ('+(g.n+g.nr)+' passage(s), jusqu’à '+jq+ou+
+        '). Parcours gardé (opération réglée par des cotes) : vérifiez les cotes, ou le modèle si cette forme n’y est pas dessinée.';
+    }else{
+      if(g.n)q.push(g.n+' passage(s) de coupe retiré(s)');if(g.nr)q.push(g.nr+' rapide(s) relevé(s)');
+      a.textContent='⚠ Contrôle de la pièce : '+q.join(', ')+' — la fraise serait entrée dans la pièce (jusqu’à '+jq+ou+
+        '). Remplacé(s) par un passage au plan de retrait : la pièce n’est pas entamée, la matière non coupée reste au brut restant.';}
+    box.appendChild(a);
+  }
   if(eff.ownClear||eff.ownRetr){
     const rh=faoRow();
     rh.appendChild(faoMini('Hériter du posage',function(){

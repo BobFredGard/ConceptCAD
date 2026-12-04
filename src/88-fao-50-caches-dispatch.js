@@ -14,7 +14,7 @@ function faoOpMovesStore(op,key,mv){
 }
 function faoOpSig(op){
   const o={};
-  const skip={name:1,hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1}; // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
+  const skip={name:1,hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,garde:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1}; // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
   try{
     for(const k in op){
       if(!Object.prototype.hasOwnProperty.call(op,k)||skip[k])continue;
@@ -1003,6 +1003,8 @@ function* faoOpMovesIt0(op,job){
   // seules les passes qui enlèvent encore de la matière laissée par les opérations précédentes
   if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
+  // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
+  if(mv.length)mv=faoGardeOp(mv,op,job,D,tool,secu);
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture
   if(op){ try{ op.stale=false; }catch(e){} } // generation fraiche

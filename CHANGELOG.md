@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**914 versions**, de `2026-09-28b` à `V1.5.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**915 versions**, de `2026-09-28b` à `V1.5.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10448,4 +10448,14 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 
 **Correctif** : finition de l'ébauche zone par zone (faoFinParZone) — un morceau de coupe ne dépend que des morceaux d'avant qui touchent son passage (centres à moins d'un diamètre + 0,5 mm) ; parmi les morceaux prêts, le plus proche de la fraise : un endroit est fini, niveaux du dessous compris, avant de partir ailleurs ; liaisons au-dessus de la matière (faoLienAuDessus). Petits morceaux en route (faoPetitsEnRoute, ébauche et finition) : moins de 3 diamètres, faits au passage au point le plus proche du grand parcours du niveau ; morceaux sans rien à enlever retirés. Débuts de niveau recalculés (faoChunksParCote). CACHE_VER 2026-12-04-002. MERLIN : finition Ø4 0,76 → 0,71 min (rapides 785 → 570 mm), même matière enlevée ; ébauche Ø6 7,10 → 6,93 min.
 
-**Test** : test_fao_par_zone (ordre par zone, dépendances, coupes gardées, liaison au-dessus de la matière, coin au passage, plongée vide retirée) ; npm run ci.
+**Test** : test_fao_par_zone (ordre par zone, dépendances, coupes gardées, liaison au-dessus de la matière, coin au passage, plongée vide retirée) ; npm run ci:rapide vert (243/243).
+
+## V1.5.29 - Contrôle de la pièce pour toutes les opérations ; Poches-îlots : rainure seulement
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « l'opération 5 usine le rayon et dans le rayon, ce n'est pas ce qui est attendu » (réponse : rainure seulement) ; « Il faut que ces réparations de cas particuliers deviennent la généralité. Il faut vraiment que les calculs soient le plus sûrs possible ».
+
+**Cause** : opération 5 (Poches-îlots Ø0,8, zone = rainure + canal) : sous 7,5, la section du solide montre un trou Ø6 qui monte par-dessous sous un toit de matière ; la poche se recalait sur l'arc de ce trou et sur le bord de zone au lieu de la paroi arrondie au-dessus : 52 morceaux de coupe à 7,45 / 7,25 / 7,04 / 6,80 entraient de 0,1 à 0,37 mm dans la paroi. Elle vidait aussi le canal, une ouverture qui traverse toute la pièce. Aucun contrôle commun ne vérifiait qu'un parcours n'entre pas dans la pièce.
+
+**Correctif** : contrôle de la pièce (src/88-fao-72-garde-piece.js, faoGardeOp) posé en dernier sur toutes les opérations de fraisage 3 axes (surfaçage, poches, contours, Poches-îlots, ébauche 3D, finitions, géodésique) : chaque coupe et chaque rapide confrontés aux triangles du maillage fin avec la forme de la fraise (disque, tranches du bout torique ou boule), à 0,03 mm (plus les surépaisseurs négatives) ; un passage en défaut devient remontée au plan de retrait + rapide + redescente pour les opérations calculées sur la forme (Poches-îlots, ébauche 3D, finitions, géodésique, poche adaptative, contour sur arêtes) ; surfaçage, poche et contour réglés par des cotes : parcours gardé (la forme taillée peut manquer au modèle), fiche en alerte seulement ; fiche : « ⚠ Contrôle de la pièce ». Poches-îlots : morceaux de bord gardés débordent de 4 pas (coin d'îlot arrondi par la grille). Poches-îlots : recalage seulement sur les bords vus d'en haut (faoPiPrimsVus), jamais plus loin que la matière de la carte (gridD), bord de zone seulement s'il est la limite la plus proche, marge exacte bornée par la carte ; ouvertures traversantes intérieures ignorées comme les trous (faoPiOuvertures, case cochée par défaut). CACHE_VER 2026-12-04-003. MERLIN opération 5 : rainure seule, 1,98 → 1,44 min, plus aucune coupe dans la pièce ; ébauche, finition de l'ébauche et opération 5 : contrôle sans retrait (0,1 à 2,6 s).
+
+**Test** : test_fao_garde_piece (pièce au noyau comme MERLIN : rainure seule, canal usiné si décoché, sans entrer dans la pièce ; passe à travers une paroi retirée, passe à 0,05 mm intacte, boule sur pente intacte / enfoncée retirée, rapide relevé) ; npm run ci:rapide vert (243/243).

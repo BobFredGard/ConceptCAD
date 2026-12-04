@@ -46,11 +46,36 @@ function faoPiCfg(op,D){
     fin:num(op&&op.piFin,0.2,0,d*0.45),
     rest:!(op&&op.piReste===false),
     trous:num(op&&op.trousMax,25,0,1000),
+    ouv:!(op&&op.piOuvertures===false), // V1.5.29 : ouvertures traversantes ignorées
     tour:(op&&isFinite(+op.penteTour)&&+op.penteTour>0)?Math.max(0.01,Math.min(100,+op.penteTour)):faoPasTourAuto(d),
     sens:(op&&op.sens==='opp')?'opp':'avalant',
     virages:!!(op&&op.piVirages),
     mode:(op&&op.piMode==='droites')?'droites':'parois'
   };
+}
+// V1.5.29 (Fred, 04/12, MERLIN-45-001, opération 5 : « rainure seulement » ; « il faut que ces réparations de
+// cas particuliers deviennent la généralité ») — OUVERTURES TRAVERSANTES. Comme un trou : une ouverture
+// qui traverse toute la pièce (rien de la pièce dessous, vu d'en haut) et qu'elle entoure n'est pas une
+// poche : ni vidée, ni contournée, la poche s'arrête à son bord. Le dehors de la pièce (relié au bord de
+// sa boîte) reste usinable. Carte de toute la pièce au pas ~0,1 mm, remplissage depuis le bord.
+function faoPiOuvertures(mesh,G,H){
+  const V=mesh.v;let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
+  for(let i=0;i<V.length;i++){const v=V[i];if(v[0]<x0)x0=v[0];if(v[0]>x1)x1=v[0];if(v[1]<y0)y0=v[1];if(v[1]>y1)y1=v[1];}
+  if(!(x1>x0&&y1>y0))return null;
+  let c=Math.max(0.05,Math.min(G.g,0.1));while(((x1-x0)/c+4)*((y1-y0)/c+4)>8e6)c*=1.2;
+  const B={g:c,X0:x0-2*c,Y0:y0-2*c,nx:Math.ceil((x1-x0)/c)+5,ny:Math.ceil((y1-y0)/c)+5};
+  const Hb=faoPiHeights(mesh,B),nb=B.nx*B.ny,dehors=new Uint8Array(nb),pile=[];
+  const vide=function(k){return Hb[k]<-1e8;};
+  for(let i=0;i<B.nx;i++){pile.push(i,(B.ny-1)*B.nx+i);}
+  for(let j=0;j<B.ny;j++){pile.push(j*B.nx,j*B.nx+B.nx-1);}
+  while(pile.length){const k=pile.pop();if(dehors[k]||!vide(k))continue;dehors[k]=1;
+    const i=k%B.nx,j=(k-i)/B.nx;if(i>0)pile.push(k-1);if(i<B.nx-1)pile.push(k+1);if(j>0)pile.push(k-B.nx);if(j<B.ny-1)pile.push(k+B.nx);}
+  const O=new Uint8Array(G.nx*G.ny);let n=0;
+  for(let j=0;j<G.ny;j++)for(let i=0;i<G.nx;i++){const k=j*G.nx+i;if(H[k]>-1e8)continue;
+    const x=G.X0+(i+0.5)*G.g,y=G.Y0+(j+0.5)*G.g,bi=Math.floor((x-B.X0)/c),bj=Math.floor((y-B.Y0)/c);
+    if(bi<0||bj<0||bi>=B.nx||bj>=B.ny)continue;const kb=bj*B.nx+bi;
+    if(vide(kb)&&!dehors[kb]){O[k]=1;n++;}}
+  return n?O:null;
 }
 /* ---------- distance euclidienne exacte sur grille (Felzenszwalb) ---------- */
 function faoPiEdt(mask,nx,ny,want){
@@ -254,6 +279,43 @@ function faoPiPrimNear(p,x,y){
   const da=Math.hypot(x-ax,y-ay),db=Math.hypot(x-bx,y-by);
   return da<=db?[da,ax,ay,1]:[db,bx,by,1];
 }
+// V1.5.29 (Fred, 04/12, MERLIN-45-001 : « l'opération 5 usine le rayon et dans le rayon, ce n'est pas ce qui
+// est attendu » ; « il faut que ces réparations de cas particuliers deviennent la généralité ») — BORDS VUS
+// D'EN HAUT. La section du solide à la cote donne aussi les bords cachés : un trou Ø6 qui monte par-dessous
+// sous un toit de matière, l'arc de ce trou qui traverse un canal ouvert. La fraise s'y recalait (elle suivait
+// le rayon du trou et entamait la paroi). Seuls les morceaux de bord avec la matière d'un côté et le vide de
+// l'autre (carte M, matière vue d'en haut comprise) sont gardés : sous-segments, sous-arcs.
+function faoPiPrimsVus(prims,M,G){
+  // E : un morceau gardé déborde de 4 pas de chaque côté — couper trop court un bord vu (au coin d'un
+  // îlot, la grille arrondit) ferait croire la paroi plus loin qu'elle n'est : entaille
+  const g=G.g,nx=G.nx,ny=G.ny,d=1.5*g,E=4,out=[];
+  const mat=function(x,y){const i=Math.floor((x-G.X0)/g),j=Math.floor((y-G.Y0)/g);
+    if(i<0||j<0||i>=nx||j>=ny)return 1;return M[j*nx+i]?1:0;};
+  const vu=function(x,y,tx,ty){const L=Math.hypot(tx,ty)||1,nx2=-ty/L*d,ny2=tx/L*d;
+    return mat(x+nx2,y+ny2)!==mat(x-nx2,y-ny2);};
+  (prims||[]).forEach(function(p){
+    if(p.k==='s'){
+      const L=Math.hypot(p.bx-p.ax,p.by-p.ay);if(L<1e-9)return;
+      const n=Math.max(1,Math.ceil(L/g)),tx=p.bx-p.ax,ty=p.by-p.ay;let a=-1;
+      for(let q=0;q<=n+1;q++){const ok=q<=n&&vu(p.ax+tx*q/n,p.ay+ty*q/n,tx,ty);
+        if(ok&&a<0)a=q;
+        if(!ok&&a>=0){const u0=Math.max(0,(a-E)/n),u1=Math.min(1,(q-1+E)/n);
+          if(u0===0&&u1===1)out.push(p);
+          else if(u1>u0)out.push({k:'s',ax:p.ax+tx*u0,ay:p.ay+ty*u0,bx:p.ax+tx*u1,by:p.ay+ty*u1});a=-1;}}
+      return;}
+    const a0=p.k==='c'?0:p.a0,sw=p.k==='c'?2*Math.PI:p.sw;
+    const n=Math.max(2,Math.ceil(Math.abs(sw)*p.r/g));let a=-1;const seg=[];
+    for(let q=0;q<=n+1;q++){let ok=false;
+      if(q<=n){const t=a0+sw*q/n,c=Math.cos(t),sn=Math.sin(t);ok=vu(p.cx+p.r*c,p.cy+p.r*sn,-sn,c);}
+      if(ok&&a<0)a=q;
+      if(!ok&&a>=0){seg.push([Math.max(0,(a-E)/n),Math.min(1,(q-1+E)/n)]);a=-1;}}
+    if(seg.length===1&&seg[0][0]===0&&seg[0][1]===1){out.push(p);return;}
+    // cercle : un morceau qui fait le tour par 0 est recollé
+    if(p.k==='c'&&seg.length>1&&seg[0][0]===0&&seg[seg.length-1][1]===1){const f=seg.pop();seg[0]=[f[0]-1,seg[0][1]];}
+    seg.forEach(function(u){if(u[1]>u[0])out.push({k:'a',cx:p.cx,cy:p.cy,r:p.r,a0:a0+sw*u[0],sw:sw*(u[1]-u[0])});});
+  });
+  return out;
+}
 function faoPiNear(I,x,y,maxd,skip){
   // Primitive la plus proche dans un rayon maxd : {d,qx,qy,id,e} (d = 1e9 si rien)
   const c=I.c,n=Math.ceil(maxd/c),ci=Math.floor(x/c),cj=Math.floor(y/c),seen=I.seen,qn=++I.q;
@@ -395,6 +457,8 @@ function* faoGenPocketIslIt(mesh,o){
   diag.grid=+g.toFixed(3);
   const H=faoPiHeights(mesh,G);
   const Zin=faoPiPolyMask(loop,G);
+  const OUV=C.ouv?faoPiOuvertures(mesh,G,H):null;
+  if(OUV){let n=0;for(let k=0;k<N;k++)if(OUV[k])n++;diag.ouv=Math.round(n*g*g*10)/10;}
   // zone : distance signée au bord (positive dedans)
   const dZ=new Float32Array(N);
   {const a=faoPiEdt(Zin,nx,ny,0),b=faoPiEdt(Zin,nx,ny,1);
@@ -515,7 +579,7 @@ function* faoGenPocketIslIt(mesh,o){
     // matière = ce qui dépasse z sur la carte des hauteurs OU l'intérieur de la section (la
     // section exacte corrige les cordes du maillage : grand rayon, îlot bombé)
     const M=faoPiPrimsMask(prims,G);
-    for(let k=0;k<N;k++)if(H[k]>z+1e-4)M[k]=1;
+    for(let k=0;k<N;k++)if(H[k]>z+1e-4||(OUV&&OUV[k]))M[k]=1;
     // trous qui s'ouvrent dans la zone au-dessus du fond : bouchés (cercles, vide dedans)
     // V1.5.11 : trou qui débouche aussi dans une poche voisine (Fred, 04/12 : Ø6 sous le
     // fond d'une rainure, ouvert sur le canal d'à côté) : sa section n'est plus un cercle mais un grand arc
@@ -544,7 +608,9 @@ function* faoGenPocketIslIt(mesh,o){
         }
       });
     }
-    const I=faoPiIndex(prims,Math.max(1,R));
+    // V1.5.29 : recalage seulement sur les bords VUS D'EN HAUT (matière d'un côté, vide de l'autre) — un
+    // trou qui arrive par-dessous sous un toit, un bord qui traverse un canal ouvert ne sont pas des parois
+    const I=faoPiIndex(faoPiPrimsVus(prims,M,G),Math.max(1,R));
     // --- champs : distance à la matière, centres admis (f ≥ 0), mailles atteintes
     const eM=faoPiEdt(M,nx,ny,1);
     const f=new Float32Array(N);
@@ -648,7 +714,10 @@ function* faoGenPocketIslIt(mesh,o){
       const m=faoPiNear(I,x,y,R+2);
       const zn=faoPiNear(zoneI,x,y,Math.abs(Rz)+R+2);
       const fz=zn.id<0?(dZ[j*nx+i]-Rz):((faoPointInPoly(x,y,loop)?1:-1)*zn.d-Rz);
-      return Math.min(m.d-R,fz);
+      // V1.5.29 : jamais plus permissif que la carte de la matière (toit au-dessus d'un trou, bord
+      // sans section exacte) — à trois quarts de maille près, la section exacte décide
+      const fm=(eM[j*nx+i]-0.5)*g-R+0.75*g;
+      return Math.min(m.d-R,fz,fm);
     };
     // ---- TRAJET À PLAT DANS LE DÉJÀ VIDÉ (V1.3.22, Fred : « une fois que l'on est dedans, pourquoi
     // remonter et re-rentrer en zigzag ? ») : chemin le plus court par la matière déjà enlevée à ce
@@ -1038,20 +1107,26 @@ function* faoGenPocketIslIt(mesh,o){
     const refine=function(L){ // points recalés à la distance exacte de la section ; coins rentrants
       const out=[];let prevId=-2;
       const rho=function(t){return R+t;};
+      // V1.5.29 : distance à la matière vue d'en haut (carte) — un bord de la section plus loin que la
+      // matière de la carte n'est pas le bon (paroi au-dessus de la cote, absente de la section) : pas de recalage
+      const gridD=function(x,y){const i=Math.floor((x-G.X0)/g),j=Math.floor((y-G.Y0)/g);
+        if(i<0||j<0||i>=nx||j>=ny)return 1e9;const k=j*nx+i;return M[k]?-g:(eM[k]-0.5)*g;};
       const one=function(p,t){
         let x=p[0],y=p[1],id=-1,e=0;
         for(let it=0;it<3;it++){
-          const m=faoPiNear(I,x,y,rho(t)+2*g+1);
+          let m=faoPiNear(I,x,y,rho(t)+2*g+1);
+          if(m.id>=0&&m.d>gridD(x,y)+1.5*g)m={d:1e9,qx:0,qy:0,id:-1,e:0};
           const zn=faoPiNear(zoneI,x,y,Math.abs(Rz)+rho(t)+2*g+1);
           const fm=m.d-rho(t),fz=(dZ.length?(function(){ // zone : distance signée au bord
             const s=faoPointInPoly(x,y,loop)?1:-1;return s*zn.d-(Rz+t);})():1e9);
           if(m.id<0&&zn.id<0)break;
+          const gm=gridD(x,y)-rho(t); // marge à la matière de la carte
           if(fm<=fz&&m.id>=0){
             const L2=Math.hypot(x-m.qx,y-m.qy);if(L2<1e-9)break;
             x=m.qx+(x-m.qx)/L2*rho(t);y=m.qy+(y-m.qy)/L2*rho(t);id=m.id;e=m.e;
             if(m.e)addCenter(m.qx,m.qy);
             if(Math.abs(fm)<1e-7)break;
-          }else if(zn.id>=0){
+          }else if(zn.id>=0&&fz<=gm+1.5*g){ // V1.5.29 : bord de zone seulement s'il est la limite la plus proche
             const L2=Math.hypot(x-zn.qx,y-zn.qy);if(L2<1e-9)break;
             const s=faoPointInPoly(x,y,loop)?1:-1,want=Rz+t;
             // point à « want » du bord, du bon côté
@@ -1079,7 +1154,7 @@ function* faoGenPocketIslIt(mesh,o){
             }
             if(ok){const dd=Math.hypot(x-a[0],y-a[1])+Math.hypot(x-q[0],y-q[1]),ab=Math.hypot(q[0]-a[0],q[1]-a[1]);
               const m=faoPiNear(I,x,y,rho(t)+1);
-              if(dd<=ab*1.6+0.5*g&&dd>ab+1e-7&&m.d>=rho(t)-1e-5)out.push([x,y,-1,0]);}
+              if(dd<=ab*1.6+0.5*g&&dd>ab+1e-7&&m.d>=rho(t)-1e-5&&gridD(x,y)>=rho(t)-0.75*g)out.push([x,y,-1,0]);}
           }
           out.push(q);prevId=q[2];
         }
@@ -1408,6 +1483,10 @@ function faoPocketIslRows(d,setup,op){
   r3.appendChild(faoNumFx(op,'trousMax',C.trous,function(v){op.trousMax=Math.max(0,v);},44,1,
     'Les trous ne sont jamais usinés ni contournés par la poche : ceux qui s’ouvrent sous le fond n’existent pas pour elle, ceux qui s’ouvrent plus haut dans la zone sont bouchés jusqu’à ce Ø (0 = aucun).'));
   d.appendChild(r3);
+  const r3b=faoRow();
+  chk(r3b,C.ouv,'Ouvertures traversantes ignorées','Comme un trou : une ouverture qui traverse toute la pièce n’est ni vidée ni contournée, la poche s’arrête à son bord. Décochée : elle est vidée comme le reste de la zone.',
+    function(v){if(v)delete op.piOuvertures;else op.piOuvertures=false;});
+  d.appendChild(r3b);
   const r4=faoRow();
   r4.appendChild(faoLab('Descente par tour'));
   r4.appendChild(faoNumFx(op,'penteTour',C.tour,function(v){if(isFinite(v)&&v>0)op.penteTour=Math.max(0.01,Math.min(100,v));else delete op.penteTour;},44,0.1,
