@@ -91,6 +91,10 @@ function faoSetupFp(job){
       if(only&&only.indexOf(b.id)<0)continue;
       const mm=faoMeshFromBodyCached(b);
       if(!mm)continue;
+      // V1.5.33 : posage « sans perçages ni chanfreins » — empreinte des fonctions de la copie
+      // (src/89-fao-sans-details.js) : la copie n'est refaite qu'au calcul d'un parcours
+      const sd=(faoSdOn(job)&&b.kind==='body'&&b.shape)?faoSdSig(b):null;
+      if(sd){ parts.push('sd'+sd); diag.push(String(b.id)+':sd'+sd); continue; }
       // Le hash porte la GEOMETRIE seule : l'identite du corps n'entre dans aucune
       // trajectoire (faoActiveMesh fusionne les maillages visibles, sans id). Un id
       // qui bouge entre deux sessions rendait la cle fausse alors que le solide et
@@ -128,6 +132,7 @@ function faoOpMovesKey(op,job){
     for(const k in base){
       if(!Object.prototype.hasOwnProperty.call(base,k)||k==='ops'||k==='open')continue;
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
+      if(k==='sansDetails')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)
@@ -207,7 +212,8 @@ function faoOpMovesKey(op,job){
     if(op&&faoContourProfil(op))dep=['entree-niveaux-v1',dep]; // V1.0.0 : passage entre niveaux dans le vide
     let body='0'; // hors ebauche 3D/geofinition : aucun dependence au solide
     if(faoMeshOp(op)){
-      const fp=faoSetupFp(job);
+      // V1.5.33 : l'opération Chanfrein lit la vraie pièce (posage « sans perçages ni chanfreins »)
+      const fp=op.type==='chamfer'?faoReel(function(){return faoSetupFp(job);}):faoSetupFp(job);
       // Solide pas encore construit ('nb') ou ilegitime ('x') : AUCUNE cle possible.
       // Une clé « nb|… » ne pouvait matcher aucune entrée (la lecture l'écartait déjà)
       // mais elle rendait st true -> triangle rouge pose DES l'ouverture, avant meme
@@ -721,7 +727,7 @@ function* faoOpMovesIt0(op,job){
   else if(op.type==='slotcut')mv=faoSlotCutMoves(op,job,base); // V0.99.86 : src/89-fao-decoupe-3tailles.js
   else if(op.type==='chamfer'){ // src/89-fao-chanfrein.js
     let am=null;
-    try{ am=faoActiveMesh(job,'mid'); }catch(e){ am=null; }
+    try{ am=faoReel(function(){return faoActiveMesh(job,'mid');}); }catch(e){ am=null; } // V1.5.33 : vraie pièce
     mv=faoGenChamfer(am&&am.mesh,op,job,secu);
   }
   else if(faoContourProfil(op)){

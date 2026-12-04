@@ -112,6 +112,7 @@ const SUITES = [
   'test_fao_garde_piece', // V1.5.29
   'test_fao_entree_exterieure', // V1.5.31
   'test_fao_balayage', // V1.5.32
+  'test_fao_sans_details', // V1.5.33
   'test_fao_gamme_3d', // V1.5.7
   'test_fao_corps_piece', // V1.5.10
   'test_fao_horloge', // V1.5.2

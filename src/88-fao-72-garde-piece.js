@@ -180,7 +180,7 @@ function faoGardeTol(op,tool){
    le programme porte un ATTENTION et l'export le dit. Renvoie [{op, idx, n, nr, d, at}]. */
 function faoGardeSeq(job,SEQ){
   const out=[];
-  let am=null;try{am=faoActiveMesh(job,true);}catch(e){am=null;}
+  let am=null;try{am=faoReel(function(){return faoActiveMesh(job,true);});}catch(e){am=null;} // V1.5.33 : toujours la vraie pièce
   if(!am||!am.mesh||!SEQ||!SEQ.length)return out;
   const ops=job.ops||[];let prev=null;
   SEQ.forEach(function(E){
@@ -208,7 +208,7 @@ function faoGardeOp(mv,op,job,D,tool,secu){
   try{delete op.garde;}catch(e){}
   const mode=(mv&&mv.length)?faoGardeOn(op,job,tool):false;
   if(!mode)return mv;
-  let am=null;try{am=faoActiveMesh(job,true);}catch(e){am=null;}
+  let am=null;try{am=faoReel(function(){return faoActiveMesh(job,true);});}catch(e){am=null;} // V1.5.33 : toujours la vraie pièce
   if(!am||!am.mesh)return mv;
   const r=faoGardePiece(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:faoGardeTol(op,tool),secu:secu});
   try{op.garde={n:r.n,nr:r.nr,d:Math.round(r.d*1000)/1000,at:r.at?r.at.map(function(v){return Math.round(v*100)/100;}):null,ms:r.ms,

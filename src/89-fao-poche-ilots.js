@@ -1458,6 +1458,7 @@ function faoPiShapes(job){
     bodies.forEach(function(b){
       if(!b||b.ghost||b.visible===false)return;
       if(only&&only.indexOf(b.id)<0)return;
+      b=faoCorpsFao(job,b); // V1.5.33 : sans perçages ni chanfreins
       if(fill){ const E=faoFillEntry(job,b); if(E&&E.shape){ fill=false; out.push(E.shape); return; } }
       // pièce native : solide exact du corps ; import STEP seul : son BRep (importGeom), même repère
       let sh=b.shape;

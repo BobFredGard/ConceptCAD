@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**918 versions**, de `2026-09-28b` à `V1.5.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**919 versions**, de `2026-09-28b` à `V1.5.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10493,3 +10493,11 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : faoScanY / faoScanCut / faoScanX (src/88-fao-30-parcours.js) — ordonnées recollées au millionième de mm, ligne posée entre deux crans : elle ne touche jamais un sommet, deux bouts presque confondus deviennent le même. Employé par faoPiPrimsMask et faoPiPolyMask (Poche à îlots ; rangée encore impaire = reprise de la rangée voisine), faoScanIntervals, faoSliceHit, la place de l'hélice (src/88-fao-90-ebauche3d.js) et la distance à la matière (src/88-fao-94-selection.js) ; ligne reprise un peu à côté si le compte reste impair ; rangements par rangée élargis d'un cran. CACHE_VER 2026-12-04-005. MERLIN opération 5 (nouvelle version) : plus de manque dans le virage (restent trois pointes de 0,02 mm² dans des angles de zone plus aigus que la fraise), 2,38 min, 0 hélice, contrôle de la pièce sans retrait.
 
 **Test** : test_fao_balayage (carré dont deux côtés se rejoignent à 1e-7 mm sur une rangée : rangée pleine de 0 à 10 et rien dehors, quel que soit le calage ; un seul intervalle ; dedans / dehors ; contour fermé avec un sommet sur la rangée) — en échec sur V1.5.29 ; npm run ci:rapide vert (245/245).
+
+## V1.5.33 - Usiner sans perçages ni chanfreins (case du posage)
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « j'ai copié le corps à un moment donné de la timeline pour enlever tous les trous et la régénération des parcours d'outils va super vite ! » — puis « Si ça peut aider ! » à la proposition d'une case du posage qui le fasse sans copier le corps à la main.
+
+**Correctif** : case « Usiner sans perçages ni chanfreins » (fiche du posage, job.sansDetails, src/89-fao-sans-details.js). faoCorpsFao rejoue le corps à part sans les fonctions Perçage ni les chanfreins exacts (copie des fonctions : le document n'est pas touché ; points de contrôle du rejeu repris jusqu'au premier perçage) et la donne à la FAO à la place du corps : faoActiveMesh, faoPiShapes (Poches-îlots), maillages envoyés au multicœur. La copie doit contenir la vraie pièce : vraie pièce − copie mesurée, union si un chanfrein (arête rentrante) ajoutait de la matière, vraie pièce si le contrôle échoue. Vraie pièce toujours (faoReel) pour l'opération Chanfrein, le contrôle de la pièce (faoGardeOp, faoGardeSeq) ; les perçages lisent occLive comme avant. Clé des parcours : empreinte des fonctions de la copie (faoSdSig) à la place de celle du maillage — changer un perçage ne périme plus les parcours ; la case elle-même sort de la clé des autres opérations. CACHE_VER inchangé (sans la case, rien ne change). MERLIN 0412f : ébauche Ø6 47,8 → 3,6 s, Poches-îlots 112 → 12,4 s, contrôle de la pièce 0 passage, mêmes 3 coins de 0,02 à 0,04 mm² qu'avec la copie à la main.
+
+**Test** : test_fao_sans_details (bloc percé et chanfreiné : la FAO voit le bloc plein, pièce affichée et fonctions inchangées ; Chanfrein et contrôle sur la vraie pièce ; perçage modifié : clé inchangée et copie réutilisée ; maillage du multicœur ; chanfrein dans un coin rentrant : la copie contient la vraie pièce).

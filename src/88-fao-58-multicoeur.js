@@ -280,6 +280,7 @@ function faoWkCorps(ops,job){
   const B=ops.map(function(o){return faoWkBesoin(o,job);});
   const fin=B.some(function(x){return x.fin;}),mid=B.some(function(x){return x.mid;});
   return (bodies||[]).filter(function(b){return !!b;}).map(function(b){
+    b=faoCorpsPour(job,b); // V1.5.33 : sans perçages ni chanfreins — le worker reçoit les maillages de la copie
     const c={id:b.id,kind:b.kind,ghost:b.ghost,visible:b.visible,cached:b.cached};
     c.bas=faoWkAplat(faoMeshFromBodyCached(b));
     if(mid)c.mid=faoWkAplat(faoMeshFromBodyMidCached(b));
@@ -412,6 +413,7 @@ async function faoWkRemplir(job,ops,estCaduc,surFlux,surAvance){
       const fin=L.some(function(o){return faoWkBesoin(o,job).fin;}),mid=L.some(function(o){return faoWkBesoin(o,job).mid;});
       const B=(bodies||[]).filter(function(b){return !!b;}),P=[];
       B.forEach(function(b){
+        b=faoCorpsPour(job,b);
         if(mid)P.push(faoMidGeoAsync(b).catch(function(){return null;}));
         if(fin)P.push(faoFineGeoAsync(b).catch(function(){return null;}));
       });
@@ -682,6 +684,7 @@ function faoWkSeq(job,estCaduc){
         vus.set(op,h.mv);
       }
       const corps=(bodies||[]).filter(function(b){return !!b;}).map(function(b){
+        b=faoCorpsPour(job,b);
         return {id:b.id,kind:b.kind,ghost:b.ghost,visible:b.visible,cached:b.cached,bas:faoWkAplat(faoMeshFromBodyCached(b))};
       });
       const boites={id:job.id,pos:{box:faoModelBox(job),zbox:faoModelZBox(job)},op:null};

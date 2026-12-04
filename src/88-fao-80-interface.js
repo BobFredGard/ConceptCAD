@@ -2452,6 +2452,31 @@ function faoSetupFiche(p,setup){
     });
   }
   p.appendChild(rB);
+  // V1.5.33 : usiner une copie de la pièce sans perçages ni chanfreins (src/89-fao-sans-details.js)
+  if(bl.some(function(b){return b.kind==='body';})){
+    const rSd=faoRow();
+    const cbSd=document.createElement('input'); cbSd.type='checkbox'; cbSd.checked=!!setup.sansDetails;
+    const tSd='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
+      'sans ses perçages ni ses chanfreins : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
+      'contrôle de la pièce lisent toujours la vraie pièce. La copie contient toujours toute la vraie pièce.';
+    cbSd.title=tSd;
+    cbSd.onchange=function(){ faoSnapshot('usiner sans perçages ni chanfreins');
+      if(cbSd.checked)setup.sansDetails=true; else delete setup.sansDetails;
+      faoChanged(); };
+    rSd.appendChild(mfPickRow(cbSd,'Usiner sans perçages ni chanfreins','',{title:tSd}));
+    p.appendChild(rSd);
+    if(setup.sansDetails){
+      const R=faoSdResume(setup);
+      const n=document.createElement('div');
+      n.className=R.err?'fao-alert':'fao-note';
+      n.textContent=R.err?('⚠ '+R.err):
+        (!R.trous&&!R.chanfreins?'Aucun perçage ni chanfrein dans le modèle : la pièce complète sert.':
+        ('Ignorés pour le calcul : '+R.trous+' perçage(s), '+R.chanfreins+' chanfrein(s)'+
+        (R.fusion?' — un chanfrein ajoutait de la matière : la vraie pièce y est gardée.':'.')+
+        (R.msgs.length?' Fonctions non refaites sur la copie : '+R.msgs.slice(0,3).join(' ; '):'')));
+      p.appendChild(n);
+    }
+  }
   // Brut + bridage
   p.appendChild(faoH('Brut · bridage'));
   // 2026-10-16-018 : forme du brut — boîte, cylindre ou modèle (un corps EST le brut)

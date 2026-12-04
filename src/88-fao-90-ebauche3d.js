@@ -80,9 +80,10 @@ function faoActiveMesh(setup,fine){
     // repli : leurs triangles ajoutés (src/89-fao-murs.js)
     let fill=(typeof faoFillList==='function'&&setup)?faoFillList(setup).length>0:false;
     for(let bi=0;bi<bodies.length;bi++){
-      const b=bodies[bi];
+      let b=bodies[bi];
       if(!b||b.ghost||b.visible===false)continue;
       if(only&&only.indexOf(b.id)<0)continue;
+      b=faoCorpsFao(setup,b); // V1.5.33 : posage « sans perçages ni chanfreins » (src/89-fao-sans-details.js)
       // fine : true = fin (finition), 'mid' = intermédiaire (ébauche, profil)
       let mm=null;
       if(fill){ mm=faoFillMeshFor(setup,b,fine); if(mm)fill=false; }
