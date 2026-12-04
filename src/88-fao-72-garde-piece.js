@@ -140,6 +140,7 @@ function faoGardePiece(mv,mesh,o){
   const I=faoGardeIndex(mesh,Math.max(1,R));
   const bad=new Uint8Array(mv.length);let nb=0;
   for(let k=1;k<mv.length;k++){const p=mv[k-1],m=mv[k];
+    if(o.rapOnly&&!m.r)continue;
     if(Math.abs(m.x-p.x)<1e-12&&Math.abs(m.y-p.y)<1e-12&&Math.abs(m.z-p.z)<1e-12)continue;
     const e=faoGardeMove(I,p,m,tr,tol);
     if(e>0){bad[k]=1;nb++;if(e>res.d){res.d=e;res.at=[m.x,m.y,m.z];}}}
@@ -163,6 +164,45 @@ function faoGardePiece(mv,mesh,o){
   res.mv=out;res.ms=Date.now()-t0;
   return res;
 }
+function faoGardeTol(op,tool){
+  // tolérance d'une opération : 0,03 mm + surépaisseurs négatives + correction de cote
+  const RA=faoRA(op);
+  let tol=FAO_GARDE_TOL+Math.max(0,-(+RA.radial||0),-(+RA.axial||0),-(+op.laisse||0));
+  try{const cc=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,tool)/2:0;tol+=Math.abs(cc)||0;}catch(e){}
+  return tol;
+}
+/* CONTRÔLE FINAL DU PROGRAMME (V1.5.31, Fred 04/12 : « trouver toutes les erreurs possibles de manière à
+   ne plus les retrouver ») — le contrôle d'une opération porte sur SON parcours ; ce qui part à la
+   machine est refait ensuite par faoSeqSafe : liaisons et rapides entre passes (retrait minimum sur la
+   matière restante), passages d'une opération à la suivante, copies des répétitions déplacées sur la
+   pièce. faoGardeSeq relit cette séquence finale : rapides et liaisons de toutes les opérations
+   contrôlées, copies déplacées en entier, chacun avec sa fraise. Lecture seule : rien n'est modifié,
+   le programme porte un ATTENTION et l'export le dit. Renvoie [{op, idx, n, nr, d, at}]. */
+function faoGardeSeq(job,SEQ){
+  const out=[];
+  let am=null;try{am=faoActiveMesh(job,true);}catch(e){am=null;}
+  if(!am||!am.mesh||!SEQ||!SEQ.length)return out;
+  const ops=job.ops||[];let prev=null;
+  SEQ.forEach(function(E){
+    const op=E.op;let mv=(E.moves||[]).concat(E.tail||[]);
+    if(E.absent||!op||!mv.length)return;
+    const tool=faoToolById(job,op.toolId);
+    if(!faoGardeOn(op,job,tool)){prev=mv[mv.length-1];return;}
+    const copie=!!(E.xf&&typeof faoXfGeo==='function'&&faoXfGeo(E.xf));
+    if(prev)mv=[{r:1,x:prev.x,y:prev.y,z:prev.z}].concat(mv.map(function(m,i){return i?m:Object.assign({},m,{r:1});}));
+    prev=mv[mv.length-1];
+    let D=0;try{D=faoOpToolD(op,tool);}catch(e){D=tool&&+tool.d;}
+    const r=faoGardePiece(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:faoGardeTol(op,tool),rapOnly:!copie});
+    if(r.n||r.nr)out.push({op:op,idx:ops.indexOf(op),copie:copie,n:r.n,nr:r.nr,d:Math.round(r.d*100)/100,
+      at:r.at?r.at.map(function(v){return Math.round(v*100)/100;}):null});
+  });
+  return out;
+}
+function faoGardeSeqText(L){
+  return L.map(function(h){return 'n° '+(h.idx+1)+' « '+faoOpShortLabel(h.op)+' » : '+(h.copie?'copie de répétition, ':'')+
+    (h.n?h.n+' passage(s) de coupe':'')+(h.n&&h.nr?' et ':'')+(h.nr?h.nr+' rapide(s) ou liaison(s)':'')+' dans la pièce (jusqu’à '+
+    String(h.d).replace('.',',')+' mm'+(h.at?' en X'+h.at[0]+' Y'+h.at[1]+' Z'+h.at[2]:'')+')';}).join(' ; ');
+}
 // Dispatch : contrôle d'une opération (op.garde pour la fiche)
 function faoGardeOp(mv,op,job,D,tool,secu){
   try{delete op.garde;}catch(e){}
@@ -170,10 +210,7 @@ function faoGardeOp(mv,op,job,D,tool,secu){
   if(!mode)return mv;
   let am=null;try{am=faoActiveMesh(job,true);}catch(e){am=null;}
   if(!am||!am.mesh)return mv;
-  const RA=faoRA(op);
-  let tol=FAO_GARDE_TOL+Math.max(0,-(+RA.radial||0),-(+RA.axial||0),-(+op.laisse||0));
-  try{const cc=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,tool)/2:0;tol+=Math.abs(cc)||0;}catch(e){}
-  const r=faoGardePiece(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:tol,secu:secu});
+  const r=faoGardePiece(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:faoGardeTol(op,tool),secu:secu});
   try{op.garde={n:r.n,nr:r.nr,d:Math.round(r.d*1000)/1000,at:r.at?r.at.map(function(v){return Math.round(v*100)/100;}):null,ms:r.ms,
     signale:mode==='signale'?1:0};}catch(e){}
   return mode==='retire'?r.mv:mv;

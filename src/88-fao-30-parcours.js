@@ -280,9 +280,20 @@ function faoGenPocket(rect,zTop,zBot,o){
       // depuis l'anneau précédent, G1 à Z de coupe (aucune remontée) quand la
       // bande est déjà ouverte ; premier anneau d'un niveau = aucune ancre ->
       // repli 006 : hélice de descente à l'angle (jamais de plongée à plat).
+      // V1.5.31 (Fred, 04/12 : « ne pas rentrer en spirale … quand on peut rentrer par l'extérieur ! C'est une
+      // demande récurrente ») : 1er anneau d'un niveau, un côté de la poche au bord du brut (boîte) → la fraise
+      // descend dans l'air hors du brut, en face du coin de départ, puis entre de côté jusqu'au coin
+      let ho=null;
+      if(idx===0&&o.stockBox){const sb=o.stockBox,e=0.01,cl=r+0.5,c=[];
+        if(rect.x0<=+sb.x0+e)c.push([Math.min(+sb.x0,R.x0)-cl,ay]);
+        if(rect.y0<=+sb.y0+e)c.push([ax,Math.min(+sb.y0,R.y0)-cl]);
+        if(rect.x1>=+sb.x1-e)c.push([Math.max(+sb.x1,R.x1)+cl,ay]);
+        if(rect.y1>=+sb.y1-e)c.push([ax,Math.max(+sb.y1,R.y1)+cl]);
+        c.sort(function(p,q){return Math.hypot(p[0]-ax,p[1]-ay)-Math.hypot(q[0]-ax,q[1]-ay);});
+        ho=c[0]||null;}
       let side=null;
-      if(entryMode==='circ')side=faoCircEval(ax,ay,1,0,rhoCirc,pocketOK,moves,z,D,true,airPk);
-      if(!side&&entryMode==='circ'){
+      if(entryMode==='circ'&&!ho)side=faoCircEval(ax,ay,1,0,rhoCirc,pocketOK,moves,z,D,true,airPk);
+      if(!side&&entryMode==='circ'&&!ho){
         // 008 : 1re ATTAQUE du niveau — l'ancre échoue (rien n'est coupé à z).
         // On garde le MÊME arc tangent et on descend sur place en HÉLICE
         // (orbite tenue par l'écart analytic à la paroi) : entrée circulaire
@@ -318,7 +329,16 @@ function faoGenPocket(rect,zTop,zBot,o){
           }
         }
       }
-      if(side&&side.h008){
+      if(ho){
+        const last=moves.length?moves[moves.length-1]:null;
+        if(last&&!(Math.abs(last.x-ho[0])<1e-9&&Math.abs(last.y-ho[1])<1e-9)){
+          if(last.z<secu-1e-9)moves.push({r:1,x:last.x,y:last.y,z:secu});
+          moves.push({r:1,x:ho[0],y:ho[1],z:secu});}
+        else if(!last)moves.push({r:1,x:ho[0],y:ho[1],z:secu});
+        moves.push({r:1,x:ho[0],y:ho[1],z:Math.min(secu,z+1)});
+        moves.push({r:0,ent:1,x:ho[0],y:ho[1],z:z});
+        moves.push({r:0,x:ax,y:ay,z:z});
+      }else if(side&&side.h008){
         // 008 : hélice + arc déjà émis ci-dessus.
       }else if(side){
         const prev=moves[moves.length-1];

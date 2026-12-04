@@ -165,6 +165,8 @@ function faoPost(job,postId){
   if(ori32&&ax3)warns.push('3+2 (B'+ORI.b+' C'+ORI.c+') : '+post.label+' = machine 3 axes — indexation '+
     'IGNORÉE : B/C non commandés, programme émis en 3 axes (la pièce ne sera PAS inclinée). '+
     'Remettre 3 axes ou exporter sur Siemens.');
+  // V1.5.31 : contrôle final — liaisons, rapides et copies de répétition du programme tel qu'il part
+  try{ const GS=faoGardeSeq(job,SEQ); if(GS.length)warns.push('CONTRÔLE DE LA PIÈCE — la fraise entre dans la pièce : '+faoGardeSeqText(GS)); }catch(e){}
   const staleCh=(job.ops||[]).filter(function(o){
     return o&&o.on!==false&&((o.limit&&(o.limit.mode==='chain'||o.limit.mode==='sketch')&&o.limit.stale)||
       (o.limit2&&(o.limit2.mode==='chain'||o.limit2.mode==='sketch')&&o.limit2.stale)||(o.zlim&&o.zlim.stale));

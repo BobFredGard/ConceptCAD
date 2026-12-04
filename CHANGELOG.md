@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**916 versions**, de `2026-09-28b` à `V1.5.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**917 versions**, de `2026-09-28b` à `V1.5.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10469,3 +10469,17 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : une seule règle (src/92-cotes-3d.js) : une cote n'est montrée que si d.vu === true, rangé avec elle dans la pièce. Cotes posées à la création : cachées. Outil Cote 3D : ne montre rien ; seule la cote que l'on pose soi-même arrive montrée. « Montrer ses cotes 3D » (arbre, timeline) et « 📐 Poser ses cotes 3D » : celles de cette fonction seulement. Clic droit sur une cote : cacher / montrer celle-ci, celles de sa fonction, toutes. Œil (Maj+D) : une cote au moins montrée → toutes cachées, sinon toutes montrées. doc.c3Hid n'est plus enregistré ; les fichiers d'avant s'ouvrent cotes cachées.
 
 **Test** : test_cotes_3d (cachées par défaut, montrer celles d'une fonction sans les autres, cacher une seule cote, œil dans les deux sens, cote posée à la main seule montrée, outil sans effet, cotes de création cachées, état gardé par pièce) ; dans l'aperçu, exemple 003 : 9 cotes posées pour l'extrusion → 0 montrée, 2 montrées → seulement ces 2 ; npm run ci vert (243/243).
+
+## V1.5.31 - Entrer par l'extérieur plutôt qu'en spirale ; contrôle final du programme ; rapides dans la matière
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « seul souhait, ne pas rentrer en spirale dans l'op 5 quand on peut rentrer par l'extérieur ! C'est une demande récurente maintenant, il faut la prendre en compte! » ; et, sur la sûreté : « L'idée, c'est de bosser et de trouver toutes les erreurs possibles de manière à ne plus les retrouver par la suite ».
+
+**Cause** : la Poche à îlots commençait chaque niveau par une hélice au centre de la zone, sans jamais chercher une entrée hors de la matière ; MERLIN opération 5 : 22 hélices dans une rainure qui débouche au bord du brut (X 30). La poche rectangle faisait de même quand un de ses côtés est au bord du brut. Côté sûreté : le contrôle de la pièce (V1.5.29) portait sur le parcours de chaque opération, mais liaisons entre passes et entre opérations, et copies des répétitions, sont refaites ensuite (faoSeqSafe) sans contrôle ; et la simulation ne cherchait que la queue et le porte-outil dans la matière, pas la fraise en rapide.
+
+**Correctif** :
+- **Entrée par l'extérieur** (src/89-fao-poche-ilots.js) : au bord de la zone, là où dehors il n'y a ni pièce ni brut (brut restant, sinon boîte du brut) jusqu'au niveau, la fraise est posée hors de la zone, descend dans l'air puis entre de côté jusqu'au premier centre admis ; d'un niveau au suivant, elle ressort par le vidé du niveau d'avant (pas de remontée). Un départ dans le plein joignable en droite depuis une entrée extérieure y passe aussi. L'hélice ne sert plus que si aucune entrée extérieure n'existe. Poche rectangle (src/88-fao-30-parcours.js) : côté au bord du brut → 1er anneau de chaque niveau entré depuis l'extérieur. CACHE_VER 2026-12-04-004. MERLIN opération 5 : 22 hélices → 0, 22 entrées par X 30,6, 1,44 → 1,37 min, contrôle de la pièce sans retrait.
+- **Contrôle final du programme** (faoGardeSeq) : à la sortie du G-code, la séquence qui part à la machine est relue — rapides et liaisons de toutes les opérations contrôlées, passages d'une opération à la suivante, copies de répétition déplacées en entier — chacun avec sa fraise ; un défaut est écrit en ATTENTION dans le programme et dans l'avertissement d'export.
+- **Rapide de la fraise dans la matière** (faoCollCutAt, bouton ⚠ Collisions de la simulation) : la partie coupante elle-même en rapide sous la matière restante (casse d'outil) est signalée, en plus de la queue et du porte-outil.
+- **Banc de sûreté** : `npm run surete` (tests/parcours/run.cjs --surete, `--dossier` pour un dossier de pièces) recalcule chaque opération des exemples et relève ce que le contrôle de la pièce a retiré ou signalé, les nombres non finis, les arcs faux, puis rejoue chaque posage (collisions, rapides dans la matière, programme final).
+
+**Test** : test_fao_entree_exterieure (rainure ouverte au bord du brut : entrées par l'extérieur à chaque niveau, ni hélice ni rampe, rien dans la pièce ; rainure fermée : hélice ; poche rectangle au bord du brut : entrée depuis l'extérieur, poche fermée inchangée) ; test_fao_garde_piece 4-5 (liaison à travers la pièce, copie de répétition dans la paroi, rapide sous la matière) ; npm run ci:rapide vert (244/244).

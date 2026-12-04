@@ -90,6 +90,31 @@ const vm=require('vm');
     const gc=faoGardePiece(pente(0.2),MP,{D:2,kind:'ball',tol:0.01,secu:30});
     att(gc.n>=1&&gc.d>0.1,'3 : boule enfoncée de 0,2 retirée ('+gc.n+', écart '+gc.d.toFixed(3)+')');
     P.push('pente : '+gb.d.toFixed(3)+' / '+gc.d.toFixed(3));
+    // 4. V1.5.31 — contrôle final du programme (faoGardeSeq) : liaison entre deux opérations qui traverse
+    //    le bloc, copie de répétition posée dans la paroi ; coupes d'origine non recontrôlées
+    {const kAM=faoActiveMesh;faoActiveMesh=function(){return {mesh:M};};
+     const T={id:'T1',num:1,name:'Fraise D1',kind:'flat',d:1,cornerR:0};
+     const o1={id:'a',type:'pocketisl',toolId:'T1'},o2={id:'b',type:'pocketisl',toolId:'T1'};
+     const job={ops:[o1,o2],tools:[T]};
+     const pA=[{r:1,x:25,y:21,z:30},{r:1,x:25,y:21,z:11},{r:0,x:25,y:21,z:10},{r:0,x:45,y:21,z:10}];
+     const pB=[{r:1,x:5,y:35,z:12},{r:0,x:5,y:35,z:11}];   // rapide bas depuis la fin de A : traverse la paroi
+     const G1=faoGardeSeq(job,[{op:o1,moves:pA},{op:o2,moves:pB}]);
+     att(G1.length===1&&G1[0].op===o2&&G1[0].nr>=1,'4 : liaison à travers la pièce trouvée ('+JSON.stringify(G1.map(function(h){return [h.idx,h.n,h.nr];}))+')');
+     const pC=[{r:1,x:45,y:21,z:30}];
+     const G2=faoGardeSeq(job,[{op:o1,moves:pA},{op:o2,moves:pC}]);
+     att(G2.length===0,'4 : programme propre : rien ('+G2.length+')');
+     // copie déplacée de 3 mm en Y : la passe de la rainure tombe dans la paroi
+     const G3=faoGardeSeq(job,[{op:o1,moves:pA},{op:o1,moves:pA.map(function(m){return Object.assign({},m,{y:m.y+3});}),xf:{a:1,b:0,c:0,d:1,tx:0,ty:3}},{op:o2,moves:pC}]);
+     att(G3.some(function(h){return h.copie&&h.n>=1;}),'4 : copie de répétition dans la pièce trouvée');
+     faoActiveMesh=kAM;
+     P.push('programme final : liaison '+(G1[0]?G1[0].d:'-')+' mm, copie '+((G3.find(function(h){return h.copie;})||{}).d||'-')+' mm');}
+    // 5. V1.5.31 — rapide de la fraise dans la matière restante (faoCollCutAt) : brut plein à 20,
+    //    fraise Ø10 en rapide à 15 → contact de 5 mm ; à 20,1 → rien ; boule R5 posée à 15 + 5 → rien
+    {const g={pas:0.5,nx:40,ny:40,ox:0,oy:0,oz:0,h:new Float32Array(1600).fill(20)};
+     const c1=faoCollCutAt(g,5,0,10,10,15),c2=faoCollCutAt(g,5,0,10,10,20.1),c3=faoCollCutAt(g,5,5,10,10,19.9);
+     att(c1&&Math.abs(c1.d-5)<1e-6&&c1.part==='cut','5 : rapide à 5 mm sous la matière trouvé ('+(c1&&c1.d)+')');
+     att(!c2,'5 : rapide au-dessus de la matière : rien');
+     att(!c3,'5 : boule dont seul le bout effleure (0,1 mm) : rien');}
     return {att:ATT,p:P};
   })()`,ctx);
   if(out.att.length){console.log('KO :\n - '+out.att.join('\n - ')+'\n'+out.p.join('\n'));process.exit(1);}

@@ -77,6 +77,15 @@ const [fichier, setupId, opId] = process.argv.slice(2);
     try{faoMovesReset();}catch(e){}
     const job=(faoRoot().setups||[]).find(s=>s.id===__ids[0]);
     if(!job)return {err:'posage introuvable'};
+    // « * » : tout le posage rejoué sur la matière (npm run surete) — rapides de la fraise dans la
+    // matière, queue et porte-outil (faoCollisionCheck)
+    if(__ids[1]==='*'){
+      const t1=Date.now();(job.ops||[]).forEach(function(o){if(o&&o.on!==false){o.stale=false;try{faoOpMoves(o,job);}catch(e){}}});
+      const R=faoCollisionCheck(job);
+      let GS=[];try{GS=faoGardeSeq(job,faoSeqSafe(job)).map(function(h){return {idx:h.idx+1,type:h.op.type,copie:h.copie,n:h.n,nr:h.nr,d:h.d,at:h.at};});}catch(e){GS=[{err:String(e)}];}
+      return {type:'posage',outil:'',ms:Date.now()-t1,resume:{n:R.pts},coll:R.hits.map(function(h){return {idx:h.idx+1,type:h.op&&h.op.type,part:h.part,
+        d:Math.round(h.d*100)/100,n:h.n,at:[h.x,h.y,h.z].map(function(v){return Math.round(v*100)/100;}),rapid:h.rapid,outil:h.tool&&(h.tool.name||h.tool.id)};}),seq:GS};
+    }
     const op=(job.ops||[]).find(o=>o.id===__ids[1]);
     if(!op)return {err:'opération introuvable'};
     op.stale=false;
@@ -95,7 +104,14 @@ const [fichier, setupId, opId] = process.argv.slice(2);
     const tool=faoToolById(job,op.toolId)||{};
     const f=(op.cut&&+op.cut.f)||0;
     const est=faoEstimate(mv,f||undefined,job.rapide,job.accel);
-    return {type:op.type,outil:tool.name||op.toolId||'',ms:ms,
+    // sûreté (npm run surete) : contrôle de la pièce (passages retirés ou signalés), nombres non finis,
+    // arcs dont le rayon change entre le début et la fin
+    let nan=0,arcs=0,arcE=0;
+    for(let i=0;i<mv.length;i++){const m=mv[i];if(!isFinite(m.x)||!isFinite(m.y)||!isFinite(m.z))nan++;
+      if(i&&m.arc){const p=mv[i-1],cx=p.x+m.arc.i,cy=p.y+m.arc.j,e=Math.abs(Math.hypot(p.x-cx,p.y-cy)-Math.hypot(m.x-cx,m.y-cy));
+        if(!isFinite(e)||e>0.01){arcs++;if(!(e<=arcE))arcE=e;}}}
+    const surete={garde:op.garde||null,gardeOn:typeof faoGardeOn==='function'?faoGardeOn(op,job,tool):null,nan:nan,arcs:arcs,arcE:Math.round(arcE*1000)/1000};
+    return {type:op.type,outil:tool.name||op.toolId||'',ms:ms,surete:surete,
       resume:{n:mv.length,coupe:Math.round(coupe*10)/10,rapide:Math.round(rapide*10)/10,nRap:nRap,remontees:remont,
         zMin:isFinite(zMin)?Math.round(zMin*1000)/1000:null,zMax:isFinite(zMax)?Math.round(zMax*1000)/1000:null,
         minutes:Math.round(est.tmin*100)/100,niveaux:niveaux}};

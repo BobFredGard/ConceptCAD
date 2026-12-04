@@ -714,7 +714,9 @@ function* faoOpMovesIt0(op,job){
     +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.5,
       radial:RA.radial-CC,axial:RA.axial, // V1.3.19 : poche plus grande si la cote grandit
       // 2026-10-08-004 : entrée circulaire par défaut (rayon d'entrée op.).
-      entry:op.entry||'circ',entryR:op.entryR}));
+      entry:op.entry||'circ',entryR:op.entryR,
+      // V1.5.31 : côté de la poche au bord du brut → entrée par l'extérieur
+      stockBox:(job.stock&&faoStockValid(job.stock)&&faoStockShape(job)==='box'&&!op.frame)?job.stock:null}));
   else if(op.type==='pocketisl')mv=faoPocketIslMoves(op,job,base); // V1.3.21 : src/89-fao-poche-ilots.js
   else if(op.type==='slotcut')mv=faoSlotCutMoves(op,job,base); // V0.99.86 : src/89-fao-decoupe-3tailles.js
   else if(op.type==='chamfer'){ // src/89-fao-chanfrein.js

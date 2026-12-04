@@ -428,7 +428,7 @@ function* faoGenPocketIslIt(mesh,o){
   const moves=[];
   const t0=Date.now();
   const diag={pi:1,walls:0,late:0,levels:0,zs:[],strips:0,lines:0,contours:0,rest:0,ramps:0,airIn:0,lifts:0,
-    unreach:0,unreachN:0,holes:0,exact:0,stay:0,hops:0,side:0,helix:0,turns:0,skip:0,noZone:0,noRoom:0,grid:0,ms:0};
+    unreach:0,unreachN:0,holes:0,exact:0,stay:0,hops:0,side:0,hors:0,helix:0,turns:0,skip:0,noZone:0,noRoom:0,grid:0,ms:0};
   try{moves.diag=diag;}catch(e){}
   if(!mesh||!mesh.v||!mesh.v.length)return moves;
   const D=isFinite(+o.toolD)&&+o.toolD>0?+o.toolD:10,r=D/2;
@@ -448,7 +448,7 @@ function* faoGenPocketIslIt(mesh,o){
   // --- grille : la zone + la marge de l'outil
   let lx0=1/0,ly0=1/0,lx1=-1/0,ly1=-1/0;
   loop.forEach(function(p){if(p[0]<lx0)lx0=+p[0];if(p[0]>lx1)lx1=+p[0];if(p[1]<ly0)ly0=+p[1];if(p[1]>ly1)ly1=+p[1];});
-  const mg=Math.max(0,-Rz)+r+2;
+  const mg=Math.max(0,-Rz)+2*r+2; // V1.5.31 : place pour une entrée par l'extérieur (fraise posée hors de la zone)
   lx0-=mg;ly0-=mg;lx1+=mg;ly1+=mg;
   let g=Math.max(0.04,Math.min(0.25,D/80));
   while(((lx1-lx0)/g)*((ly1-ly0)/g)>6e6)g*=1.15;
@@ -492,7 +492,7 @@ function* faoGenPocketIslIt(mesh,o){
     if(cur&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;moves.push(m);cur=m;};
   const centers=[],cKey=new Set();
   const addCenter=function(x,y,ex){const k=Math.round(x*1e4)+','+Math.round(y*1e4);if(cKey.has(k))return;cKey.add(k);centers.push(ex?{x:x,y:y,ex:1}:{x:x,y:y});};
-  let lvPrev=ztop;
+  let lvPrev=ztop,horsPrev=null;
   const finLoops=[],ctxs=[];let ctxB=null;
   function finIslands(){
     // Tours des îlots et des parois à la fin : regroupés par zone (même îlot à tous les niveaux), zones
@@ -879,6 +879,13 @@ function* faoGenPocketIslIt(mesh,o){
         let pa=ldA?ldA[0]:null;
         if(!airAt(s[0],s[1])&&!pa)for(let d=0.5;d<=D+C.ae+0.01&&!pa;d+=0.5)for(let a=0;a<16&&!pa;a++){const t=a*Math.PI/8,x=s[0]+d*Math.cos(t),y=s[1]+d*Math.sin(t);
           if(airAt(x,y)&&stepOK(x,y,s[0],s[1]))pa=[x,y];}
+        // V1.5.31 : départ dans le plein joignable en droite depuis une entrée extérieure → par l'extérieur
+        if(!airAt(s[0],s[1])&&!pa){const c=horsPick(s[0],s[1]);
+          if(c&&Math.hypot(c.T[0]-s[0],c.T[1]-s[1])<=Math.max(4*D,5)&&hopOK(c.T[0],c.T[1],s[0],s[1])){
+            horsDown(c);push({r:0,x:s[0],y:s[1],z:z});stamp(c.T[0],c.T[1],s[0],s[1]);
+            for(let k=1;k<pts.length;k++){push({r:0,x:pts[k][0],y:pts[k][1],z:z});stamp(pts[k-1][0],pts[k-1][1],pts[k][0],pts[k][1]);}
+            if(closed&&pts.length>2){push({r:0,x:s[0],y:s[1],z:z});stamp(pts[pts.length-1][0],pts[pts.length-1][1],s[0],s[1]);}
+            return;}}
         const hx=(airAt(s[0],s[1])||pa)?null:helixNear(s[0],s[1]);
         const T=pa?pa:hx?[hx[0]+hx[2],hx[1]]:s;
         if(cur&&cur.z<=zHop+1e-6&&hopOK(cur.x,cur.y,T[0],T[1])){
@@ -926,11 +933,79 @@ function* faoGenPocketIslIt(mesh,o){
           else{const u=left/l;push({r:0,x:ax+(bx-ax)*u,y:ay+(by-ay)*u,z:z});left=0;}}
       }
     };
+    // ================= 0. ENTRÉE PAR L'EXTÉRIEUR (V1.5.31) =================
+    // Fred, 04/12, MERLIN-45-001 : « ne pas rentrer en spirale … quand on peut rentrer par l'extérieur ! C'est
+    // une demande récurrente maintenant ». Au bord de la zone, là où dehors il n'y a ni pièce ni brut (brut
+    // restant, sinon boîte du brut) jusqu'au niveau : la fraise y descend dans l'air, posée hors de la zone,
+    // puis entre de côté. La spirale ne sert plus que si aucune entrée extérieure n'existe.
+    const libreHors=function(x,y){ // rien au-dessus du niveau en (x, y) : ni pièce, ni brut
+      const i=Math.floor((x-G.X0)/g),j=Math.floor((y-G.Y0)/g);
+      if(i<0||j<0||i>=nx||j>=ny)return false;
+      const k=j*nx+i;if(M[k]||H[k]>z+1e-4)return false;
+      if(rest)return !(rest.raw(x,y)>z+rest.ign);
+      const sb=o.stockBox;if(sb)return x<+sb.x0+g||x>+sb.x1-g||y<+sb.y0+g||y>+sb.y1-g; // maille sur le bord : dehors
+      return false;
+    };
+    const dHors=[];{const n=Math.ceil((r+0.1)/g);for(let j=-n;j<=n;j++)for(let i=-n;i<=n;i++)if(Math.hypot(i,j)*g<=r+0.1)dHors.push([i*g,j*g]);}
+    const matOK=function(x,y){ // la fraise en (x, y) ne touche pas la pièce (zone non comptée)
+      const i=Math.floor((x-G.X0)/g),j=Math.floor((y-G.Y0)/g);
+      if(i<0||j<0||i>=nx||j>=ny||M[j*nx+i])return false;
+      if((eM[j*nx+i]-0.5)*g-R+0.75*g<-1e-3)return false;
+      return faoPiNear(I,x,y,R+2).d-R>=-1e-3;
+    };
+    // fraise en (x, y) : ce qu'elle touche hors de la zone est libre (elle ne coupe rien hors zone)
+    const horsOK=function(x,y){for(let q=0;q<dHors.length;q++){const px=x+dHors[q][0],py=y+dHors[q][1];
+      const i=Math.floor((px-G.X0)/g),j=Math.floor((py-G.Y0)/g);if(i<0||j<0||i>=nx||j>=ny)return false;
+      if(!Zin[j*nx+i]&&!libreHors(px,py))return false;}return true;};
+    const horsCand=[];
+    (function(){
+      const L=loop.length,pas=Math.max(2*g,0.25);
+      for(let e=0;e<L;e++){const a=loop[e],b=loop[(e+1)%L],ex=b[0]-a[0],ey=b[1]-a[1],le=Math.hypot(ex,ey);if(le<1e-9)continue;
+        let nxo=ey/le,nyo=-ex/le; // normale ; tournée vers l'extérieur de la zone
+        const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;if(faoPointInPoly(mx+nxo*1e-3,my+nyo*1e-3,loop)){nxo=-nxo;nyo=-nyo;}
+        const n=Math.max(1,Math.floor(le/pas));
+        for(let q=0;q<n;q++){const u=(q+0.5)/n,bx=a[0]+ex*u,by=a[1]+ey*u;
+          const Q=[bx+nxo*(R+0.2),by+nyo*(R+0.2)];
+          let ok=true;for(let t=0;t<dHors.length&&ok;t++)if(!libreHors(Q[0]+dHors[t][0],Q[1]+dHors[t][1]))ok=false;
+          if(!ok)continue;
+          // vers l'intérieur jusqu'au premier centre admis (au plus 2 Ø + la surépaisseur de zone)
+          let T=null;const lim=R+0.2+Math.max(0,Rz)+2*D,st=Math.max(g,0.05);
+          for(let d=st;d<=lim;d+=st){const x=Q[0]-nxo*d,y=Q[1]-nyo*d;
+            if(!matOK(x,y)||!horsOK(x,y)){T=null;break;}
+            if(fAt(x,y)>=0&&exactF(x,y)>=-1e-3){T=[x,y];break;}}
+          if(T)horsCand.push({Q:Q,T:T});
+        }}
+    })();
+    diag.horsCand=(diag.horsCand||0)+horsCand.length;
+    const horsPick=function(x,y){let best=null,bd=1/0;
+      horsCand.forEach(function(c){const d=Math.hypot(c.T[0]-x,c.T[1]-y);if(d<bd){bd=d;best=c;}});return best;};
+    // descente par l'extérieur : rejoindre Q (au plan de sécurité, ou à plat par le vidé du niveau d'avant),
+    // descendre dans l'air, entrer de côté jusqu'à T
+    const horsDown=function(c){
+      const zm=li===0?zMatFirst:zMat;
+      let fait=false;
+      if(cur&&!cur.r&&horsPrev&&Math.hypot(horsPrev.Q[0]-c.Q[0],horsPrev.Q[1]-c.Q[1])<1e-6){
+        // même entrée qu'au niveau d'avant : par son vidé jusqu'à T, puis dehors jusqu'à Q
+        lvAir=LV-1;
+        const via=(Math.hypot(cur.x-c.T[0],cur.y-c.T[1])<1e-6||linkOK(cur.x,cur.y,c.T[0],c.T[1]))?[[c.T[0],c.T[1]]]:travel(cur.x,cur.y,c.T[0],c.T[1]);
+        lvAir=LV;
+        if(via){const zc=cur.z;via.forEach(function(q){push({r:0,x:q[0],y:q[1],z:zc});});push({r:0,x:c.Q[0],y:c.Q[1],z:zc});diag.stay++;fait=true;}
+      }
+      if(!fait){
+        if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
+        push({r:1,x:c.Q[0],y:c.Q[1],z:secu});
+        push({r:1,x:c.Q[0],y:c.Q[1],z:Math.min(secu,Math.max(z,zm)+1)});
+      }
+      push({r:0,ent:1,x:c.Q[0],y:c.Q[1],z:z});
+      push({r:0,x:c.T[0],y:c.T[1],z:z});stamp(c.Q[0],c.Q[1],c.T[0],c.T[1]);
+      addCenter(c.T[0],c.T[1]);diag.hors++;horsPrev=c;
+    };
     // ================= 0. ENTRÉE EN HÉLICE AU CENTRE =================
     // V1.3.23 (Fred : « il faut privilégier l'hélice à la rampe et surtout à la rampe zigzag … une hélice au centre
     // et tous les usinages partent de là ») : la place libre la plus proche du centre de la zone ; rampe seulement
     // si aucune hélice n'entre nulle part
     (function helixIn(){
+      {const c=horsPick(zcx,zcy);if(c){horsDown(c);return;}}
       const rW=0.4*D,rMin=0.15*D,c0=[],c1=[];
       for(let k=0;k<N;k++){const v=f[k];if(!(v>=rMin+0.05))continue;
         const x=G.X0+(k%nx+0.5)*g,y=G.Y0+(Math.floor(k/nx)+0.5)*g,d=Math.hypot(x-zcx,y-zcy);
@@ -1410,7 +1485,8 @@ function faoPocketIslMoves(op,job,base){
   }
   const mv=faoGenPocketIsl(am&&am.mesh,{toolD:D,secu:base.secu,ztop:+op.ztop,zbot:+op.zbot,
     radial:RA.radial-CC,axial:RA.axial,loop:Z.loop,side:Z.side,extra:Z.extra,isl:Z.isl,
-    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op),rest:rest});
+    cfg:faoPiCfg(op,D),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op),rest:rest,
+    stockBox:(job&&job.stock&&faoStockValid(job.stock)&&faoStockShape(job)==='box'&&!op.frame)?job.stock:null});
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }
