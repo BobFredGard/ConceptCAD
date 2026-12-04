@@ -140,6 +140,8 @@ function faoOpMovesKey(op,job){
     // V0.23.20 : corps FAO actifs (murs) — empreinte de leur prisme ; absent sans corps
     // (clés des documents sans murs inchangées)
     const wsig=faoWallsSig(job); if(wsig)js.walls=wsig;
+    // V1.5.10 : corps FAO « Matière de la pièce » (ajoutés au modèle) ; absent sans eux
+    if(faoMeshOp(op)){ const fsig=faoFillSig(job); if(fsig)js.fill=fsig; }
     // Seul l'outil de CETTE operation influence ses parcours : modifier T3 ne
     // doit pas rendre perimes les traces des operations qui tournent en T1.
     // 2026-10-15-010 : sous-ensemble HISTORIQUE de la fiche (faoToolKeyObj) — les champs

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**895 versions**, de `2026-09-28b` à `V1.5.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**896 versions**, de `2026-09-28b` à `V1.5.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10232,3 +10232,18 @@ Sur MERLIN-45-001 (Ø6 T2 et Ø4 T1 de la bibliothèque, tout à −2 au plus ba
 - Parois · manques Ø1 : 2,8 min.
 
 **Test** : `test_fao_gamme_3d` (46 contrôles) : opération liée, réglages de Fred, longueur de coupe, bas à −2 ou au bas du brut, haut avec surfaçage, reprise porteuse de la finition, fonds laissés ou non.
+
+## V1.5.10 - FAO : un corps FAO peut servir de matière de la pièce (trou comblé)
+
+**Demande** : Fred, 04/12 : « FAO : Esquisse et corps -> Quand je crée un solide, j'aimerais pouvoir m'en servir comme pièce à usiner, pour combler un trou par exemple pour ne pas laisser faire tout et n'importe quoi à l'appli ».
+
+**Changement** (`src/89-fao-murs.js`) :
+- Fiche d'un corps FAO : nouveau choix **Rôle** : *Mur* (comme avant, l'outil n'y touche jamais) ou *Matière de la pièce* (`w.role='piece'`).
+  - En matière de la pièce : plus de Marge ni de Type (toujours un solide), couleur orange clair, « (pièce) » dans l'arbre.
+  - Hauteur proposée au passage : jusqu'au dessus de la pièce (au lieu de 10 mm au-dessus du brut), si elle n'a pas été modifiée.
+- Le corps est réuni à la pièce par le noyau (`faoFillEntry` : prisme exact de l'esquisse, fusion avec le solide du premier corps usiné), puis maillé aux finesses de la FAO (`faoFillMeshFor`). Les tranches de l'ébauche comptent la matière par parité : de simples triangles ajoutés qui chevauchent la pièce y creuseraient un vide. Repli sans noyau : triangles ajoutés.
+- `faoActiveMesh` prend la pièce comblée : ébauche 3D, finitions, géodésique, contour sur profil, chanfrein. `faoPiShapes` aussi (poche à îlots).
+- Ce corps n'est pas un mur : ni recoupage ni rapides relevés. Les perçages et la boîte du modèle ne changent pas.
+- Clé de parcours : empreinte des corps « pièce » (`js.fill`) pour les seules opérations qui lisent le modèle. Documents sans ce rôle : clés inchangées.
+
+**Test** : `test_fao_corps_piece` (15 contrôles, vraie pièce : bloc + rainure oblongue) : sans corps l'ébauche descend à Z 8 dans la rainure ; bouchon qui déborde de 2 à 4 mm sur la pièce : section pleine, aucune coupe dans la rainure ni dans la pièce ; clés (ébauche changée, surfaçage inchangé, corps désactivé) ; fiche, arbre, retour au rôle Mur.

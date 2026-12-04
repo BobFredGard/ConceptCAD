@@ -1257,9 +1257,12 @@ function faoPiShapes(job){
   try{
     if(typeof bodies==='undefined'||!bodies)return null;
     const only=(job&&Array.isArray(job.bodies))?job.bodies:null;
+    // V1.5.10 : corps FAO « Matière de la pièce » — fusionnés au premier corps (src/89-fao-murs.js)
+    let fill=(typeof faoFillList==='function')&&faoFillList(job).length>0;
     bodies.forEach(function(b){
       if(!b||b.ghost||b.visible===false)return;
       if(only&&only.indexOf(b.id)<0)return;
+      if(fill){ const E=faoFillEntry(job,b); if(E&&E.shape){ fill=false; out.push(E.shape); return; } }
       // pièce native : solide exact du corps ; import STEP seul : son BRep (importGeom), même repère
       let sh=b.shape;
       if(!sh&&b.kind==='import'&&typeof importGeom!=='undefined'){const e=importGeom.get(b.ref||b.id);sh=e&&e.brep;}

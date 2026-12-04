@@ -76,12 +76,17 @@ function faoActiveMesh(setup,fine){
     const only=(setup&&Array.isArray(setup.bodies))?setup.bodies:null;
     const V=[], T=[];
     let x0=1/0,y0=1/0,z0=1/0,x1=-1/0,y1=-1/0,z1=-1/0, n=0;
+    // V1.5.10 : corps FAO « Matière de la pièce » — fusionnés (noyau) au premier corps usiné ;
+    // repli : leurs triangles ajoutés (src/89-fao-murs.js)
+    let fill=(typeof faoFillList==='function'&&setup)?faoFillList(setup).length>0:false;
     for(let bi=0;bi<bodies.length;bi++){
       const b=bodies[bi];
       if(!b||b.ghost||b.visible===false)continue;
       if(only&&only.indexOf(b.id)<0)continue;
       // fine : true = fin (finition), 'mid' = intermédiaire (ébauche, profil)
-      const mm=(fine==='mid'?faoMeshFromBodyMidCached(b):(fine&&faoMeshFromBodyFineCached(b)))||faoMeshFromBodyCached(b);
+      let mm=null;
+      if(fill){ mm=faoFillMeshFor(setup,b,fine); if(mm)fill=false; }
+      if(!mm)mm=(fine==='mid'?faoMeshFromBodyMidCached(b):(fine&&faoMeshFromBodyFineCached(b)))||faoMeshFromBodyCached(b);
       if(!mm)continue;
       const off=V.length;
       for(let i=0;i<mm.v.length;i++){ const p=mm.v[i]; V.push(p);
@@ -91,6 +96,9 @@ function faoActiveMesh(setup,fine){
       n++;
       if(T.length>(fine?600000:120000))return null;
     }
+    if(fill&&n){ try{ const R=faoFillMeshRaw(setup); if(R){ const off=V.length;
+      R.v.forEach(function(p){ V.push(p); if(p[0]<x0)x0=p[0]; if(p[1]<y0)y0=p[1]; if(p[2]<z0)z0=p[2]; if(p[0]>x1)x1=p[0]; if(p[1]>y1)y1=p[1]; if(p[2]>z1)z1=p[2]; });
+      R.t.forEach(function(t){ T.push([t[0]+off,t[1]+off,t[2]+off]); }); } }catch(e){} }
     if(!n||!V.length)return null;
     // 2026-10-16-019 : repère orienté du posage → maillage dans SES coordonnées
     const F=faoFrame(setup);

@@ -410,7 +410,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.5.9';
+const APP_VER='V1.5.10';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -57840,6 +57840,8 @@ function faoOpMovesKey(op,job){
     // V0.23.20 : corps FAO actifs (murs) — empreinte de leur prisme ; absent sans corps
     // (clés des documents sans murs inchangées)
     const wsig=faoWallsSig(job); if(wsig)js.walls=wsig;
+    // V1.5.10 : corps FAO « Matière de la pièce » (ajoutés au modèle) ; absent sans eux
+    if(faoMeshOp(op)){ const fsig=faoFillSig(job); if(fsig)js.fill=fsig; }
     // Seul l'outil de CETTE operation influence ses parcours : modifier T3 ne
     // doit pas rendre perimes les traces des operations qui tournent en T1.
     // 2026-10-15-010 : sous-ensemble HISTORIQUE de la fiche (faoToolKeyObj) — les champs
@@ -69078,12 +69080,17 @@ function faoActiveMesh(setup,fine){
     const only=(setup&&Array.isArray(setup.bodies))?setup.bodies:null;
     const V=[], T=[];
     let x0=1/0,y0=1/0,z0=1/0,x1=-1/0,y1=-1/0,z1=-1/0, n=0;
+    // V1.5.10 : corps FAO « Matière de la pièce » — fusionnés (noyau) au premier corps usiné ;
+    // repli : leurs triangles ajoutés (src/89-fao-murs.js)
+    let fill=(typeof faoFillList==='function'&&setup)?faoFillList(setup).length>0:false;
     for(let bi=0;bi<bodies.length;bi++){
       const b=bodies[bi];
       if(!b||b.ghost||b.visible===false)continue;
       if(only&&only.indexOf(b.id)<0)continue;
       // fine : true = fin (finition), 'mid' = intermédiaire (ébauche, profil)
-      const mm=(fine==='mid'?faoMeshFromBodyMidCached(b):(fine&&faoMeshFromBodyFineCached(b)))||faoMeshFromBodyCached(b);
+      let mm=null;
+      if(fill){ mm=faoFillMeshFor(setup,b,fine); if(mm)fill=false; }
+      if(!mm)mm=(fine==='mid'?faoMeshFromBodyMidCached(b):(fine&&faoMeshFromBodyFineCached(b)))||faoMeshFromBodyCached(b);
       if(!mm)continue;
       const off=V.length;
       for(let i=0;i<mm.v.length;i++){ const p=mm.v[i]; V.push(p);
@@ -69093,6 +69100,9 @@ function faoActiveMesh(setup,fine){
       n++;
       if(T.length>(fine?600000:120000))return null;
     }
+    if(fill&&n){ try{ const R=faoFillMeshRaw(setup); if(R){ const off=V.length;
+      R.v.forEach(function(p){ V.push(p); if(p[0]<x0)x0=p[0]; if(p[1]<y0)y0=p[1]; if(p[2]<z0)z0=p[2]; if(p[0]>x1)x1=p[0]; if(p[1]>y1)y1=p[1]; if(p[2]>z1)z1=p[2]; });
+      R.t.forEach(function(t){ T.push([t[0]+off,t[1]+off,t[2]+off]); }); } }catch(e){} }
     if(!n||!V.length)return null;
     // 2026-10-16-019 : repère orienté du posage → maillage dans SES coordonnées
     const F=faoFrame(setup);
@@ -82311,6 +82321,7 @@ function faoWallsSanitise(r){
       if(Array.isArray(s.walls)){
         s.walls=s.walls.filter(function(w){return w&&typeof w.sk==='string'&&w.id;});
         s.walls.forEach(function(w){
+          if(w.role!=='piece')delete w.role; else delete w.kind; // V1.5.10 : matière de la pièce = solide
           if(w.kind!=='surface')delete w.kind;
           // hauteur nulle admise pour une surface (surface plane du contour fermé)
           if(!isFinite(+w.a))w.a=0; if(!isFinite(+w.h)||(w.kind!=='surface'&&Math.abs(+w.h)<1e-6))w.h=10;
@@ -82540,7 +82551,7 @@ function faoWallsActive(job){
   const L=faoWallList(job);if(!L.length)return [];
   const F=faoFrame(job),out=[];
   L.forEach(function(w){
-    if(w.on===false)return;
+    if(w.on===false||faoWallIsPiece(w))return; // V1.5.10 : matière de la pièce, pas un mur
     const m=faoWallMeshWorld(job,w);if(!m)return;
     out.push({w:w,mesh:F.id?m:{v:m.v.map(function(p){return faoToF(F,p);}),t:m.t}});
   });
@@ -82569,6 +82580,124 @@ function faoWallTip(job,D,extra){
   const fn=function(x,y){let z=-1/0;for(let i=0;i<drops.length;i++){const v=drops[i].d.tip(x,y)+drops[i].L;if(v>z)z=v;}return z;};
   if(k){ if(faoWallTipMemo.size>32)faoWallTipMemo.clear(); faoWallTipMemo.set(k,fn); }
   return fn;
+}
+/* ----- corps « Matière de la pièce » (V1.5.10) -----
+   Demande de Fred (04/12) : « Quand je crée un solide, j'aimerais pouvoir m'en
+   servir comme pièce à usiner, pour combler un trou par exemple ».
+   Rôle w.role='piece' : le corps n'est plus un mur, il s'AJOUTE à la pièce de
+   toutes les opérations qui lisent le modèle (ébauche 3D, finitions, géodésique,
+   contour sur profil, chanfrein…) : le trou comblé n'est plus vu comme une poche.
+   Union EXACTE par le noyau (prisme exact de l'esquisse fusionné au solide) : les
+   tranches de l'ébauche comptent la matière par parité, un simple ajout de
+   triangles qui chevaucherait la pièce y creuserait un vide. Repli sans noyau :
+   triangles ajoutés (corps qui ne chevauche pas la pièce, cas d'un trou dessiné
+   à son Ø). Les perçages et la boîte du modèle ne changent pas. */
+function faoWallIsPiece(w){return !!(w&&w.role==='piece');}
+function faoFillList(setup){return faoWallList(setup).filter(function(w){return w.on!==false&&faoWallIsPiece(w)&&faoWallMeshWorld(setup,w);});}
+// Clé de parcours : géométrie des corps « pièce » actifs ; null sans eux.
+function faoFillSig(job){
+  try{
+    const L=faoFillList(job);if(!L.length)return null;
+    return L.map(function(w){return faoMeshFp(faoWallMeshWorld(job,w));}).join(',');
+  }catch(e){return null;}
+}
+// Prisme EXACT (noyau) d'un corps, coordonnées monde -> {shape, bins} | null (mémorisé).
+const faoFillShapeMemo=new Map();
+function faoFillShapeWorld(setup,w){
+  if(typeof occt==='undefined'||!occt||typeof occSpanPrism!=='function')return null;
+  const sk=faoSkList(setup).filter(function(q){return q.id===w.sk;})[0];if(!sk)return null;
+  const a=+w.a||0,h=+w.h||0;if(!(Math.abs(h)>1e-6))return null;
+  let key=null;try{key=JSON.stringify([sk.entities,sk.points,sk.origin,sk.axU,sk.axV,sk.axN,a,h]);}catch(e){return null;}
+  if(faoFillShapeMemo.has(key))return faoFillShapeMemo.get(key);
+  const bins=[];let shape=null;
+  try{
+    const sp={lo:Math.min(a,a+h),hi:Math.max(a,a+h)};
+    const tr=skLoopTrace(sk);
+    const keep=function(r){if(!r||!r.shape)throw new Error('prisme vide');if(r.bin)bins.push.apply(bins,r.bin);bins.push(r.shape);return r.shape;};
+    const disk=function(c,r){const s=occDiskPrism(sk,c.x,c.y,r,sp);return keep(s&&s.shape?s:{shape:s,bin:[]});};
+    const cut=function(s,t){const c=new occt.BRepAlgoAPI_Cut_3(s,t);bins.push(c);if(!c.IsDone())throw new Error('découpe');const r=c.Shape();bins.push(r);return r;};
+    const fuse=function(s,t){if(!s)return t;const f=new occt.BRepAlgoAPI_Fuse_3(s,t);bins.push(f);if(!f.IsDone())throw new Error('fusion');const r=f.Shape();bins.push(r);return r;};
+    (tr.solids||[]).forEach(function(sol,si){
+      let s;
+      if(sol.circle){const C=sk.points[sol.circle.pc];if(!C)return;s=disk(C,sol.circle.r);}
+      else s=keep(occSpanPrism(sk,tr,sol.chain,sp,sol.area));
+      (sol.holes||[]).forEach(function(hh){s=cut(s,keep(occSpanPrism(sk,tr,hh,sp,1)));});
+      (tr.circleHoles||[]).filter(function(ch){return ch.solid===si;}).forEach(function(ch){const C=sk.points[ch.circle.pc];if(C)s=cut(s,disk(C,ch.circle.r));});
+      shape=fuse(shape,s);
+    });
+    (tr.circlesOut||[]).forEach(function(c){const C=sk.points[c.pc];if(C)shape=fuse(shape,disk(C,c.r));});
+  }catch(e){shape=null;}
+  const out=shape?{shape:shape,bins:bins}:null;
+  if(!out)occDispose(bins);
+  if(faoFillShapeMemo.size>16){faoFillShapeMemo.forEach(function(v){if(v)occDispose(v.bins);});faoFillShapeMemo.clear();faoFillFusedClear();}
+  faoFillShapeMemo.set(key,out);
+  return out;
+}
+// Solide du corps de la pièce + corps « pièce » fusionnés, maillé à la finesse
+// demandée (fine : true = finition, 'mid' = ébauche, sinon outillage) -> {v,t} | null.
+// Une entrée par solide de base ; changée (et libérée) quand les corps changent.
+let faoFillFused=[];
+function faoFillFusedClear(){faoFillFused.forEach(function(e){occDispose(e.bins);});faoFillFused=[];}
+// Solide fusionné (corps de la pièce + corps « pièce ») -> entrée {shape, m} | null
+function faoFillEntry(setup,b){
+  try{
+    const L=faoFillList(setup);if(!L.length)return null;
+    let base=null;
+    if(b&&b.kind==='import'&&typeof importGeom!=='undefined'){const e=importGeom.get(b.ref||b.id)||importGeom.get(b.id);if(e&&e.brep)base=e.brep;}
+    else if(b&&b.kind==='body')base=b.shape||null;
+    if(!base)return null;
+    const S=L.map(function(w){return faoFillShapeWorld(setup,w);});
+    if(S.some(function(x){return !x;}))return null;
+    const key=L.map(function(w){return w.id+':'+faoMeshFp(faoWallMeshWorld(setup,w));}).join(',');
+    let E=faoFillFused.filter(function(e){return e.base===base&&e.key===key;})[0];
+    if(!E){
+      // le solide du corps vit en coordonnées locales (matrixWorld) : prisme ramené dedans
+      const M=b.mesh&&b.mesh.matrixWorld,bins=[];
+      const Me=M&&M.elements&&M.elements.length===16?M.elements:null;
+      const ident=!Me||[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1].every(function(v,i){return Math.abs((+Me[i])-v)<1e-12;});
+      let cur=base;
+      try{
+        S.forEach(function(x){
+          let t=x.shape;
+          if(!ident){
+            const I=new THREE.Matrix4().copy(M).invert().elements;
+            const g=new occt.gp_Trsf_1();bins.push(g);
+            g.SetValues(I[0],I[4],I[8],I[12], I[1],I[5],I[9],I[13], I[2],I[6],I[10],I[14]);
+            const tb=new occt.BRepBuilderAPI_Transform_2(t,g,true);bins.push(tb);t=tb.Shape();bins.push(t);
+          }
+          const f=new occt.BRepAlgoAPI_Fuse_3(cur,t);bins.push(f);
+          if(!f.IsDone())throw new Error('fusion');
+          cur=f.Shape();bins.push(cur);
+        });
+      }catch(e){occDispose(bins);return null;}
+      // une entrée par solide de base : l'ancienne (autres corps « pièce ») est libérée
+      faoFillFused=faoFillFused.filter(function(e){if(e.base===base||faoFillFused.length>8){occDispose(e.bins);return false;}return true;});
+      E={base:base,key:key,shape:cur,bins:bins,m:{}};
+      faoFillFused.push(E);
+    }
+    return E;
+  }catch(e){return null;}
+}
+function faoFillMeshFor(setup,b,fine){
+  try{
+    const E=faoFillEntry(setup,b);if(!E)return null;
+    const lv=fine==='mid'?'mid':(fine?'fin':'bas');
+    if(E.m[lv]!==undefined)return E.m[lv];
+    const D=lv==='fin'?FAO_FINE_DEFL:(lv==='mid'||typeof occXDefl!=='function'?FAO_MID_DEFL:occXDefl());
+    let g=null;
+    try{occt.BRepTools.Clean(E.shape);}catch(e){}
+    try{g=occTessellate(E.shape,D.lin,D.ang);}catch(e){g=null;}
+    try{occt.BRepTools.Clean(E.shape);}catch(e){}
+    let m=null;
+    try{ if(g&&_faoMeshFromBodyOrig)m=_faoMeshFromBodyOrig({mesh:{geometry:g,matrixWorld:b.mesh&&b.mesh.matrixWorld}},600000); }catch(e){m=null;}
+    try{if(g)g.dispose();}catch(e){}
+    E.m[lv]=m;
+    return m;
+  }catch(e){return null;}
+}
+// Repli sans noyau : triangles des corps « pièce » en coordonnées monde (concaténés).
+function faoFillMeshRaw(setup){
+  let M=null;faoFillList(setup).forEach(function(w){M=faoMeshConcat(M,faoWallMeshWorld(setup,w));});return M;
 }
 function faoTipMax(a,b){if(!a)return b;if(!b)return a;return function(x,y){const p=a(x,y),q=b(x,y);return p>q?p:q;};}
 
@@ -82686,7 +82815,7 @@ function faoWallsTree(tree,s,isSel){
     d.onclick=function(){faoSkOpen(sk.id);};
     tree.appendChild(d);
   });
-  const hw=mk('fao-op fao-grp',null,'Corps FAO : murs infranchissables pour toutes les opérations du posage (étau, brides, zones interdites).');
+  const hw=mk('fao-op fao-grp',null,'Corps FAO : murs infranchissables (étau, brides, zones interdites) ou matière ajoutée à la pièce (trou comblé) — rôle dans la fiche du corps.');
   const lw=document.createElement('span');lw.className='lb';lw.textContent='◧ Corps ('+W.length+')';hw.appendChild(lw);
   const aw=document.createElement('span');aw.className='hbtn';aw.textContent='+';aw.title='Nouveau corps FAO : extrusion de la dernière esquisse FAO';
   aw.onclick=function(ev){stop(ev);faoWallNew(s.id);};hw.appendChild(aw);
@@ -82698,7 +82827,7 @@ function faoWallsTree(tree,s,isSel){
     eye.title='Activer / désactiver le corps (un corps désactivé n’arrête plus l’outil)';
     eye.onclick=function(ev){stop(ev);faoSnapshot('activer/désactiver « '+w.name+' »');if(on)w.on=false;else delete w.on;faoChanged();};
     const lb=document.createElement('span');lb.className='lb';
-    lb.textContent=w.name+(w.kind==='surface'?' (surface)':'')+' · '+faoWallHLabel(w)+(faoWallMeshWorld(s,w)?'':' ⚠');
+    lb.textContent=w.name+(faoWallIsPiece(w)?' (pièce)':(w.kind==='surface'?' (surface)':''))+' · '+faoWallHLabel(w)+(faoWallMeshWorld(s,w)?'':' ⚠');
     d.appendChild(eye);d.appendChild(lb);
     d.onclick=function(){try{faoRoot().activeSetupId=s.id;sel={kind:'faoSetup',id:s.id,wall:w.id};renderTree();renderProps();faoRenderTree();}catch(e){}};
     tree.appendChild(d);
@@ -82718,11 +82847,30 @@ function faoWallFiche(p,setup,w){
   r1.appendChild(faoSel(opts,w.sk,function(v){faoSnapshot('esquisse du corps');w.sk=v;faoChanged();},'Esquisse FAO extrudée (contours fermés, trous et cercles compris).'));
   r1.appendChild(faoMini('Modifier',function(){faoSkOpen(w.sk);},'Ouvrir l’esquisse dans l’éditeur.'));
   c.appendChild(r1);
+  // V1.5.10 : rôle du corps — mur (l'outil n'y touche jamais) ou matière de la pièce (trou comblé)
+  const piece=faoWallIsPiece(w);
+  const rr=faoRow();rr.appendChild(faoLab('Rôle'));
+  rr.appendChild(faoSel([['mur','Mur','L’outil ne touche jamais le corps (étau, brides, zone interdite).'],
+    ['piece','Matière de la pièce','Le corps s’ajoute à la pièce usinée : trou comblé, forme complétée — les opérations l’usinent comme la pièce.']],
+    piece?'piece':'mur',function(v){
+      faoSnapshot('rôle du corps');
+      if(v==='piece'){
+        w.role='piece';delete w.kind;
+        // hauteur proposée : jusqu'au dessus de la pièce (au lieu de 10 mm au-dessus du brut)
+        try{const st=(setup.stock&&faoStockValid(setup.stock))?setup.stock:faoStockDefault(),zb=faoModelZBox(setup);
+          const h0=+((+st.z1)+10-(+st.z0)).toFixed(3);
+          if(zb&&isFinite(zb.z1)&&Math.abs((+w.a)-(+st.z0))<1e-6&&Math.abs((+w.h)-h0)<1e-6)w.h=+((+zb.z1)-(+w.a)).toFixed(3);}catch(e){}
+      }else delete w.role;
+      faoChanged();try{renderProps();}catch(e){}
+    },'Mur infranchissable, ou matière ajoutée à la pièce à usiner.'));
+  c.appendChild(rr);
+  if(!piece){
   const rk=faoRow();rk.appendChild(faoLab('Type'));
   rk.appendChild(faoSel([['solid','Solide','Prisme des contours fermés de l’esquisse.'],['surface','Surface','Parois sans épaisseur le long de chaque trait (même ouvert) ; hauteur 0 : surface plane des contours fermés.']],
     w.kind==='surface'?'surface':'solid',function(v){faoSnapshot('type du corps');if(v==='surface')w.kind='surface';else{delete w.kind;if(Math.abs(+w.h||0)<1e-6)w.h=10;}faoChanged();},
     'Solide (volume) ou surface simple (paroi, plancher).'));
   c.appendChild(rk);
+  }
   const r2=faoRow();
   r2.appendChild(faoLab('Départ Z'));
   r2.appendChild(faoNumFx(w,'a',+w.a||0,function(v){w.a=v;},54,1,'Cote de départ le long de la normale de l’esquisse (Z du posage), mm.'));
@@ -82730,15 +82878,18 @@ function faoWallFiche(p,setup,w){
   r2.appendChild(faoNumFx(w,'h',+w.h||0,function(v){if(Math.abs(v)>1e-6||w.kind==='surface')w.h=v;},54,1,'Hauteur de l’extrusion (mm) — négative : vers le bas ; 0 (surface) : surface plane à la cote de départ.'));
   c.appendChild(r2);
   const r3=faoRow();
+  if(!piece){
   r3.appendChild(faoLab('Marge'));
   r3.appendChild(faoNumFx(w,'m',faoWallM(w),function(v){w.m=Math.max(0,v);},54,0.1,'Distance minimale entre l’outil (flanc et pointe) et le corps, mm.'));
+  }
   const cb=document.createElement('input');cb.type='checkbox';cb.checked=w.on!==false;
   cb.onchange=function(){faoSnapshot('activer/désactiver « '+w.name+' »');if(cb.checked)delete w.on;else w.on=false;faoChanged();};
   const lb=document.createElement('label');lb.className='fao-check';lb.appendChild(cb);lb.appendChild(document.createTextNode('Actif'));
   r3.appendChild(lb);
   c.appendChild(r3);
   if(!faoWallMeshWorld(setup,w))c.appendChild(faoHelp(w.kind==='surface'?'⚠ Surface vide : aucun trait fort (hauteur 0 : aucun contour fermé).':'⚠ Corps vide : l’esquisse n’a aucun contour fermé (traits forts) — type Surface pour des traits ouverts.'));
-  c.appendChild(faoHelp('Mur infranchissable pour TOUTES les opérations du posage : l’outil ne touche jamais le corps (ou la surface) gonflé de la marge — coupes reprises par le haut, rapides relevés au-dessus, trous retirés. Visible seulement en FAO.'));
+  if(piece)c.appendChild(faoHelp('Matière de la pièce pour TOUTES les opérations du posage qui lisent le modèle (ébauche 3D, finitions, géodésique, contour sur profil, chanfrein…) : le corps est réuni à la pièce, un trou comblé n’est plus usiné. Pour combler un trou, dessinez son contour (même Ø) et montez jusqu’à la face à reconstituer. Perçages inchangés. Visible seulement en FAO.'));
+  else c.appendChild(faoHelp('Mur infranchissable pour TOUTES les opérations du posage : l’outil ne touche jamais le corps (ou la surface) gonflé de la marge — coupes reprises par le haut, rapides relevés au-dessus, trous retirés. Visible seulement en FAO.'));
   const r4=faoRow();
   r4.appendChild(faoMini('Supprimer',function(){faoWallDelete(setup,w.id);},'Supprimer ce corps (l’esquisse reste).'));
   r4.appendChild(faoMini('← Posage '+setup.name,function(){faoSelectSetup(setup.id);},'Retour à la fiche du posage.'));
@@ -82766,9 +82917,10 @@ function faoWalls3D(force){
       const m=faoWallMeshWorld(setup,w);if(!m)return;
       const pos=[];m.t.forEach(function(t){for(let k=0;k<3;k++){const q=toF(m.v[t[k]]);pos.push(q[0],q[1],q[2]);}});
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();
-      const mat=new THREE.MeshStandardMaterial({color:0x8fd3ff,transparent:true,opacity:0.32,side:THREE.DoubleSide,depthWrite:false,roughness:0.7,metalness:0});
+      const col=faoWallIsPiece(w)?0xffb35c:0x8fd3ff; // V1.5.10 : matière de la pièce en orange clair
+      const mat=new THREE.MeshStandardMaterial({color:col,transparent:true,opacity:faoWallIsPiece(w)?0.45:0.32,side:THREE.DoubleSide,depthWrite:false,roughness:0.7,metalness:0});
       const me=new THREE.Mesh(g,mat);me.name='faoWall_'+w.id;me.renderOrder=3;faoWallsG.add(me);
-      try{const eg=new THREE.EdgesGeometry(g,30);const el=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:0x8fd3ff,transparent:true,opacity:0.8}));faoWallsG.add(el);}catch(e){}
+      try{const eg=new THREE.EdgesGeometry(g,30);const el=new THREE.LineSegments(eg,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:0.8}));faoWallsG.add(el);}catch(e){}
     });
     S.forEach(function(sk){
       if(sk.id===faoSkEditId)return; // en édition : l'éditeur la dessine
@@ -86975,9 +87127,12 @@ function faoPiShapes(job){
   try{
     if(typeof bodies==='undefined'||!bodies)return null;
     const only=(job&&Array.isArray(job.bodies))?job.bodies:null;
+    // V1.5.10 : corps FAO « Matière de la pièce » — fusionnés au premier corps (src/89-fao-murs.js)
+    let fill=(typeof faoFillList==='function')&&faoFillList(job).length>0;
     bodies.forEach(function(b){
       if(!b||b.ghost||b.visible===false)return;
       if(only&&only.indexOf(b.id)<0)return;
+      if(fill){ const E=faoFillEntry(job,b); if(E&&E.shape){ fill=false; out.push(E.shape); return; } }
       // pièce native : solide exact du corps ; import STEP seul : son BRep (importGeom), même repère
       let sh=b.shape;
       if(!sh&&b.kind==='import'&&typeof importGeom!=='undefined'){const e=importGeom.get(b.ref||b.id);sh=e&&e.brep;}

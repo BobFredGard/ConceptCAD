@@ -133,6 +133,7 @@
 - **Onglet Hauteurs** unique dans chaque fiche : Dégagement, Retrait, puis Haut et Bas, en valeur saisie ou sur une **référence** (brut, modèle, bridage, **face cliquée**) plus un décalage ; alertes si les hauteurs se croisent.
 - **Faces usinables / intouchables** par opération.
 - **Limites propres à la FAO** (ruban FAO → Limites) : esquisses et extrusions, en **solide** ou en **surface**, qui servent de murs ou de surfaces infranchissables sans toucher au modèle.
+  - **Rôle « Matière de la pièce »** (fiche du corps → Rôle) : le corps n'est plus un mur, il s'ajoute à la pièce usinée, en orange clair à l'écran. Pour **combler un trou** : dessinez son contour (même Ø, ou un peu plus grand), extrudez du bas jusqu'à la face à reconstituer, choisissez ce rôle. L'ébauche 3D, les finitions, la géodésique, le contour sur profil, le chanfrein et la poche à îlots usinent alors la pièce comme si le trou était bouché. Le corps est réuni à la pièce par le noyau : il peut déborder sur la pièce sans risque. Les perçages ne changent pas. Le modèle de CAO n'est jamais touché.
 - **Triangle ⚠ d'une opération** : il ne régénère qu'elle, et son parcours se dessine au fur et à mesure du calcul, comme avec « Tout régénérer ».
   Le triangle clignote trois fois quand il apparaît, puis reste rouge et immobile : l'écran ne travaille plus au repos.
 - **Calcul sur plusieurs cœurs** : « Tout régénérer » répartit les opérations longues sur les cœurs du processeur ; l'écran reste fluide et les parcours sont strictement les mêmes.
