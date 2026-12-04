@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**894 versions**, de `2026-09-28b` à `V1.5.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**895 versions**, de `2026-09-28b` à `V1.5.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10201,3 +10201,34 @@ Fred, 04/12, MERLIN-45-001 : « il faudrait que l'algorithme arrive à distingue
 **Sur MERLIN-45-001** (finition Ø4) : 2,62 → 1,38 min. Toutes les parois restent atteintes à la même cote (comparaison case par case des deux parcours), et il n'y a aucune plongée rapide.
 
 **Test** : `test_fao_ebauche_fraise_finition` 10 : extérieur fini une seule fois en bas, poche gardée, fraise trop courte (coupe 3 mm) : extérieur gardé aux deux cotes.
+
+## V1.5.9 - Fraisage auto : la finition de l'ébauche remplace la finition des parois, bas à 2 mm sous la pièce
+
+**Demande** : Fred, 04/12. L'autre session (V1.5.8) a proposé de partir de ses réglages de la « Finition de l'ébauche » de MERLIN-45-001 : fraise plate Ø4 avec une longueur de coupe de 25, anneaux, une seule entrée, rien laissé, sans arrondi, bas à 2 mm sous le modèle. À la question « remplacer la Finition des parois, ou garder les deux ? », Fred a répondu : « Remplacer ».
+
+**Changement** (`89-fao-gamme-3d.js`) :
+- La ligne « Finition de l'ébauche » met la fraise choisie en *fraise de finition* (`finTool`) de la dernière ébauche, c'est-à-dire la reprise s'il y en a une. `faoFinSync` crée l'opération liée juste après.
+  - Elle fait un tour des parois à chaque fond, et le fond s'il en reste.
+  - Depuis V1.5.8, elle ne refait plus les tours déjà faits plus bas, avec 1 palier (le défaut, réglable dans la fenêtre).
+  - Sans ébauche cochée, c'est la Finition des parois d'avant qui est posée.
+- Ébauche et reprise : les réglages de l'ébauche de Fred sur MERLIN.
+  - Prises de D/3 en profondeur et en largeur (2 mm à la Ø6), une mini-passe, anneaux, une seule entrée.
+  - 0,25 mm laissés sur les parois.
+  - Haut au dessus de la pièce quand un surfaçage actif existe déjà.
+- Fonds : nouvelle case « Matière laissée sur les fonds » (Fred : « cette finition doit pouvoir faire que les parois ou les parois + le fond en fonction de ce que laisse l'ébauche 3D ! »).
+  - 0 (défaut) : l'ébauche fait les fonds à la cote et la finition ne fait que les parois.
+  - Plus de 0 : la finition fait les parois et le fond (`finFond`).
+  - Sans finition de l'ébauche, la matière laissée vaut pour les parois et les fonds.
+- Fraise de finition créée : sa longueur de coupe couvre la hauteur des parois (Ø4 pour 17,5 mm de parois : coupe 25, comme celle de Fred).
+- Bas des opérations : 2 mm sous la pièce, pour finir le bord du bas, et jamais sous le brut.
+  - Cote fixe lue sur la boîte exacte de la pièce (`AddOptimal`).
+  - Pas de référence « Bas du modèle » : elle retombe sur le bas du brut quand la pièce n'est pas affichée, et la fraise descendrait alors 2 mm dans la prise d'étau.
+- Ordre : Ébauche 3D → Reprise (si besoin) → Finition de l'ébauche → Finition 3D → Parois · manques (si besoin).
+
+Sur MERLIN-45-001 (Ø6 T2 et Ø4 T1 de la bibliothèque, tout à −2 au plus bas) :
+- Ébauche 3D Ø6 : 24,8 min. C'est plus long qu'en V1.5.7, à cause des prises de 2 mm de Fred, de la mini-passe et des fonds faits à la cote.
+- Finition de l'ébauche Ø4 : 1,3 min, contre 5,1 min pour la Finition des parois de V1.5.7.
+- Finition 3D torique Ø4 R1,5 : 3,8 min.
+- Parois · manques Ø1 : 2,8 min.
+
+**Test** : `test_fao_gamme_3d` (46 contrôles) : opération liée, réglages de Fred, longueur de coupe, bas à −2 ou au bas du brut, haut avec surfaçage, reprise porteuse de la finition, fonds laissés ou non.

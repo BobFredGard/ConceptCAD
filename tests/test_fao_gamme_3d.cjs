@@ -3,7 +3,8 @@
 // dédié ! » ; « Fenêtre de choix et surtout de création d'outil »).
 // (1) lecture d'une vraie pièce (bloc + rainure oblongue R8) ; (2) outils proposés ;
 // (3) propositions sur des pièces types (coins serrés, congés de fond, formes gauches) ;
-// (4) gamme posée : ordre, un outil neuf par opération, réglages ; (5) outil de la bibliothèque
+// (4) gamme posée : ordre, un outil neuf par opération, réglages ; V1.5.9 : finition de l'ébauche
+// liée (réglages de Fred sur MERLIN-45-001), bas à 2 mm sous la pièce ; (5) outil de la bibliothèque
 // repris s'il est identique, jamais deux fois ; (6) fenêtre : outil modifié avant création ;
 // (7) bouton de la barre + Usinage, libellés de l'arbre, perçages intacts.
 const vm=require('vm');
@@ -45,7 +46,7 @@ const {loadApp}=require('./appvm.cjs');
     A(Pr.par.kind==='flat'&&Pr.par.d===5,'2b : parois D5 (20 de haut / 4) : '+Pr.par.d);
     A(!Pr.rep&&!Pr.man,'2c : ni reprise ni manques (coins R8 assez larges)');
     A(Pr.fin.kind==='flat'&&Pr.fin.d===8,'2d : finition des fonds plats : fraise plate D8 : '+Pr.fin.kind+' D'+Pr.fin.d);
-    A(Pr.paliers===2,'2e : 2 paliers pour 20 mm de paroi au D5 : '+Pr.paliers);
+    A(Pr.paliers===1&&Pr.zbot===-2,'2e : finition en 1 palier, bas à 2 mm sous la pièce (réglages de Fred) : '+Pr.paliers+', '+Pr.zbot);
     // --- 3. pièces types
     const box={x0:0,y0:0,z0:0,x1:200,y1:100,z1:30};
     const q=faoG3Propose(S,{rCoin:1,rFond:2,formes:true,gauche:false,hParoi:30,box:box});
@@ -64,32 +65,34 @@ const {loadApp}=require('./appvm.cjs');
     faoG3New.off=false;
     const lab=made.map(o=>faoOpShortLabel(o));
     P.push('       gamme : '+S.ops.map(o=>faoOpShortLabel(o)+' T'+((faoToolById(S,o.toolId)||{}).num)).join(' → '));
-    A(lab.join('|')==='Ébauche 3D|Finition 3D|Finition des parois','4a : ébauche, finition 3D, parois (dans l’ordre) : '+lab.join(', '));
+    A(lab.join('|')==='Ébauche 3D|Finition de l’ébauche|Finition 3D','4a : ébauche, finition de l’ébauche, finition 3D (dans l’ordre) : '+lab.join(', '));
     A(S.ops[0]===dr&&dr.type==='drill','4b : le perçage est laissé tel quel, en tête');
     A(String(faceEl.textContent).indexOf('Fraisage auto créé : Ébauche 3D (T2 Fraise D12)')===0,'4b2 : message : '+faceEl.textContent);
     const ids=made.map(o=>o.toolId);
     A(new Set(ids).size===ids.length&&S.tools.length===nT+3,'4c : un outil neuf et dédié par opération ('+(S.tools.length-nT)+' créés)');
-    const tEb=faoToolById(S,made[0].toolId),tPa=faoToolById(S,made[2].toolId);
+    const tEb=faoToolById(S,made[0].toolId),tPa=faoToolById(S,made[1].toolId);
     A(tEb.kind==='flat'&&tEb.d===12&&tEb.name==='Fraise D12'&&tEb.flutes===3,'4d : outil d’ébauche créé : '+tEb.name+', '+tEb.flutes+' dents');
-    A(tPa.d===5&&tPa.flutes===4,'4e : outil de parois créé D5, 4 dents (finition)');
-    A(made[0].radial===0.3&&made[0].axial===0.3&&made[0].ae===7.2,'4f : ébauche : 0,3 laissé, prise latérale 0,6 × D');
-    A(made[1].type==='geofinish'&&made[1].traj==='scallop'&&made[1].laisse===0,'4g : finition 3D en crêtes constantes, rien laissé');
-    A(made[2].traj==='parois'&&made[2].finPaliers===2&&!made[2].brut,'4h : parois : contours complets, 2 paliers');
+    A(tPa.d===5&&tPa.flutes===4&&tPa.lc===25,'4e : fraise de finition créée D5, 4 dents, coupe 25 (parois de 20) : lc '+tPa.lc);
+    A(made[0].radial===0.25&&made[0].axial===0&&made[0].ae===4&&made[0].ap===4&&made[0].minipasses===1&&made[0].ztop===20,'4f : ébauche : 0,25 sur les parois, fonds à 0, prises de D/3, une mini-passe, haut = brut (pas de surfaçage)');
+    A(made[2].type==='geofinish'&&made[2].traj==='scallop'&&made[2].laisse===0,'4g : finition 3D en crêtes constantes, rien laissé');
+    A(made[0].finTool===made[1].toolId&&made[1].finDe===made[0].id&&made[1].type==='rough3d','4h : finition de l’ébauche = opération liée à l’ébauche (fraise de finition)');
+    A(made[0].mode==='anneaux'&&made[0].uneEntree===true&&made[1].uneEntree===true&&made[1].radial===0&&made[1].arrondi===0&&!made[1].finPaliers,'4h2 : anneaux, une seule entrée, rien laissé, sans arrondi, 1 palier (réglages de Fred)');
     // brut plus bas que la pièce (partie prise dans l'étau) : les opérations s'arrêtent au dessous de la pièce
     S.stock.z0=-10;
     const low=faoG3Build(S,faoG3Rows(S,Pr),Pr);
-    A(low.every(o=>Math.abs(o.zbot)<0.02)&&made.every(o=>Math.abs(o.zbot)<0.02),'4i : bas des opérations = dessous de la pièce (0), pas le bas du brut (−10) : '+low.map(o=>o.zbot).join(','));
+    A(low.length===3&&low.every(o=>Math.abs(o.zbot+2)<0.02&&!o.hts),'4i : brut plus bas : bas = 2 mm sous la pièce (−2, cote fixe), pas le bas du brut (−10) : '+low.map(o=>o.zbot).join(','));
+    A(made.every(o=>Math.abs(o.zbot)<0.02&&!o.hts),'4j : brut qui s’arrête à la pièce : jamais sous le brut (0)');
     S.ops=S.ops.filter(o=>low.indexOf(o)<0);S.stock.z0=0;
     // --- 5. bibliothèque : outil identique repris, une seule fois
     S.ops=[];S.tools=[{id:'L12',num:1,name:'Ma D12',kind:'flat',d:12,cornerR:0,flutes:3,vc:200,fz:0.05},
       {id:'L8',num:2,name:'Ma D8',kind:'flat',d:8,cornerR:0,flutes:4,vc:250,fz:0.03}];
     const rows=faoG3Rows(S,Pr);
     A(rows[0].toolId==='L12','5a : ébauche : la D12 de la bibliothèque est reprise');
-    A(rows[2].toolId==='L8','5b : finition des fonds : la D8 de la bibliothèque est reprise');
-    A(rows[3].toolId==='','5c : parois : rien d’identique, outil à créer');
+    A(rows[3].toolId==='L8','5b : finition des fonds : la D8 de la bibliothèque est reprise');
+    A(rows[2].toolId==='','5c : finition de l’ébauche : rien d’identique, outil à créer');
     const Pr2=JSON.parse(JSON.stringify(Pr));Pr2.par={kind:'flat',d:12,r:0};
     const rows2=faoG3Rows(S,Pr2);
-    A(rows2[0].toolId==='L12'&&rows2[3].toolId==='','5d : la même D12 n’est jamais donnée à deux opérations');
+    A(rows2[0].toolId==='L12'&&rows2[2].toolId==='','5d : la même D12 n’est jamais donnée à deux opérations');
     S.ops=[{id:'x',type:'contour',toolId:'L12'}];
     A(faoG3Rows(S,Pr)[0].toolId==='','5e : D12 déjà prise par une opération du posage : outil neuf proposé');
     S.ops=[];
@@ -100,21 +103,32 @@ const {loadApp}=require('./appvm.cjs');
       seen=rw.map(r=>r.role+':'+(r.on?'1':'0'));
       rw[1].on=true;                                    // reprise cochée à la main
       rw[1].toolId='';rw[1].make.kind='flat';rw[1].make.d=6;
-      rw[2].toolId='';rw[2].make.kind='bull';rw[2].make.d=10;rw[2].make.r=1;rw[2].make.z=3; // torique neuve
-      rw[3].toolId='L8';                                // parois : outil de la bibliothèque
+      rw[3].toolId='';rw[3].make.kind='bull';rw[3].make.d=10;rw[3].make.r=1;rw[3].make.z=3; // torique neuve
+      rw[2].toolId='L8';                                // finition de l'ébauche : outil de la bibliothèque
       P2.laisse=0.2;P2.paliers=3;
       done();
     };
     let m2;
     try{m2=faoG3New(S);}finally{faoG3Dlg=dlg0;}
-    A(seen&&seen.join(',')==='eb:1,rep:0,fin:1,par:1,man:0','6a : fenêtre : 5 lignes, reprise et manques décochées par défaut ici ('+seen+')');
+    A(seen&&seen.join(',')==='eb:1,rep:0,par:1,fin:1,man:0','6a : fenêtre : 5 lignes, reprise et manques décochées par défaut ici ('+seen+')');
     const sm=S.ops.map(o=>faoOpShortLabel(o)+' '+(faoToolById(S,o.toolId)||{}).name);
     P.push('       fenêtre : '+sm.join(' → '));
     A(S.ops.length===4&&S.ops[1].brut==='restant'&&faoOpShortLabel(S.ops[1])==='Reprise d’ébauche','6b : reprise posée, sur le brut restant');
-    const tb=faoToolById(S,S.ops[2].toolId);
+    const tb=faoToolById(S,S.ops[3].toolId);
     A(tb&&tb.kind==='bull'&&tb.d===10&&tb.cornerR===1&&tb.flutes===3&&tb.name==='Torique D10 R1','6c : torique créée comme saisie : '+(tb&&tb.name));
-    A(S.ops[3].toolId==='L8'&&S.ops[3].finPaliers===3,'6d : parois avec l’outil choisi, 3 paliers');
-    A(S.ops[0].radial===0.2&&S.ops[1].axial===0.2,'6e : matière laissée 0,2 reprise par l’ébauche et la reprise');
+    A(S.ops[2].finDe===S.ops[1].id&&S.ops[1].finTool==='L8'&&!S.ops[0].finTool&&S.ops[2].toolId==='L8'&&S.ops[2].finPaliers===3,'6d : avec une reprise, c’est elle qui porte la finition (outil choisi, 3 paliers)');
+    A(S.ops[0].radial===0.2&&S.ops[1].radial===0.2&&S.ops[1].axial===0,'6e : matière laissée 0,2 reprise par l’ébauche et la reprise (parois)');
+    // sans finition de l'ébauche : la matière est laissée aussi sur les fonds ; surfaçage présent : haut = dessus de la pièce
+    S.ops=[{id:'fa',type:'facing',on:true,toolId:'L12'}];S.stock.z1=25;
+    const r9=faoG3Rows(S,Pr);r9.forEach(r=>{if(r.role==='par')r.on=false;});
+    const m9=faoG3Build(S,r9,Pr);
+    A(m9[0].axial===0.25&&!m9[0].finTool&&Math.abs(m9[0].ztop-20)<0.02,'6g : sans finition de l’ébauche : 0,25 aussi sur les fonds ; surfaçage : haut = dessus de la pièce (20) : '+m9[0].ztop);
+    S.stock.z1=20;
+    // matière laissée sur les fonds : la finition de l'ébauche fait les parois ET le fond (finFond)
+    S.ops=[];const Pf=JSON.parse(JSON.stringify(Pr));Pf.laisseFond=0.2;
+    const mf=faoG3Build(S,faoG3Rows(S,Pf),Pf);
+    A(mf[0].axial===0.2&&mf[1].finDe===mf[0].id&&mf[1].finFond===true,'6h : fonds laissés (0,2) : la finition de l’ébauche fait parois + fond');
+    A(made[1].finFond===undefined,'6i : fonds à la cote (défaut) : la finition ne fait que les parois');
     // la vraie fenêtre se construit sans erreur
     let okDlg=true;
     try{const an3=faoG3Analyse(S),p3=faoG3Propose(S,an3),bg=faoG3Dlg(S,an3,p3,faoG3Rows(S,p3),function(){});if(bg&&bg.remove)bg.remove();}catch(e){okDlg=false;P.push('       '+e);}

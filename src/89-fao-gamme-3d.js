@@ -9,11 +9,16 @@
 //   1. Ébauche 3D        grosse fraise plate, matière laissée sur parois et fonds ;
 //   2. Reprise d'ébauche  (si la grosse fraise laisse trop dans les coins) fraise plus petite,
 //                         brut restant : ne repasse que là où il reste de la matière ;
-//   3. Finition 3D        fonds et formes, crêtes constantes : fraise plate (fonds plats),
+//   3. Finition de l'ébauche (V1.5.9, Fred : « Remplacer » la Finition des parois par ses
+//                         réglages de MERLIN-45-001) fraise de finition de la dernière ébauche
+//                         (op.finTool → opération liée, faoFinSync) : un tour des parois à chaque
+//                         fond, le fond s'il en reste, sans refaire les tours déjà faits plus bas
+//                         (V1.5.8) ; anneaux, une seule entrée ;
+//   4. Finition 3D        fonds et formes, crêtes constantes : fraise plate (fonds plats),
 //                         torique (congés de fond) ou boule (formes gauches) ;
-//   4. Finition Parois    fraise plate de finition, contours complets, paliers en Z ;
-//   5. Parois · manques   (si des coins sont plus serrés que la fraise des parois) petite fraise,
+//   5. Parois · manques   (si des coins sont plus serrés que la fraise de finition) petite fraise,
 //                         seulement là où il reste de la matière (façon MERLIN-45 : Ø4 puis Ø2).
+// Bas des opérations : 2 mm sous la pièce (réglage de Fred), sans descendre sous le brut.
 // Chaque opération a son propre outil. Les perçages ne sont pas touchés (gamme de perçage).
 const FAO_G3_RC=[0.2,0.5,1,1.5,2,2.5,3,4,5,6]; // rayons de coin des toriques proposées
 const FAO_G3_NOMS={eb:'Ébauche 3D',rep:'Reprise d’ébauche',fin:'Finition 3D',par:'Finition des parois',man:'Parois · manques'};
@@ -46,7 +51,7 @@ function faoG3Analyse(setup){
   // boîte exacte de la pièce dans le repère du posage (la boîte d'affichage peut manquer)
   try{
     const bb=new occt.Bnd_Box_1();
-    shapes.forEach(function(sh){occt.BRepBndLib.Add(sh,bb,true);});
+    shapes.forEach(function(sh){try{occt.BRepBndLib.AddOptimal(sh,bb,true,false);}catch(e){occt.BRepBndLib.Add(sh,bb,true);}}); // boîte précise (sans la tolérance)
     if(!bb.IsVoid()){const a=bb.CornerMin(),b=bb.CornerMax();A.box={x0:a.X(),y0:a.Y(),z0:a.Z(),x1:b.X(),y1:b.Y(),z1:b.Z()};occDispose([a,b]);}
     bb.delete();
   }catch(e){}
@@ -130,9 +135,9 @@ function faoG3Propose(setup,A){
       fin={kind:'ball',d:Db,r:Db/2};
     }
   }
-  // bas des opérations : le dessous de la pièce, jamais la partie du brut prise dans l'étau
-  return {zbot:B?Math.round(B.z0*100)/100:null,man:man,eb:{kind:'flat',d:Deb,r:0},rep:rep,fin:fin,par:{kind:'flat',d:Dpar,r:0},
-    laisse:0.3,hp:hp,paliers:faoG3Paliers(hp,Dpar)};
+  // bas des opérations : 2 mm sous la pièce (bord du bas fini), jamais sous le brut
+  return {zbot:B?Math.round(B.z0*100)/100-2:null,man:man,eb:{kind:'flat',d:Deb,r:0},rep:rep,fin:fin,par:{kind:'flat',d:Dpar,r:0},
+    laisse:0.25,laisseFond:0,hp:hp,paliers:1,ztopM:B?Math.round(B.z1*1000)/1000:null};
 }
 // paliers en Z des parois : une passe par 2,5 × Ø de hauteur
 function faoG3Paliers(h,D){ return Math.max(1,Math.min(10,Math.ceil(h/(2.5*Math.max(0.5,+D||1))-1e-3))); }
@@ -163,6 +168,8 @@ function faoG3Create(setup,p){
     flutes:Math.max(1,Math.round(+p.z)||(p.kind==='ball'?2:(fin?4:3))),
     vc:fin?250:200,fz:+(Math.max(0.01,Math.min(0.1,d*(fin?0.004:0.006)))).toFixed(3)};
   t.name=faoG3Name(t);
+  // fraise de finition de l'ébauche : coupe sur toute la hauteur des parois (MERLIN : Ø4, lc 25)
+  if(p.role==='par'&&+p.hp>0)t.lc=Math.max(Math.round(d*2.5*10)/10,Math.ceil((+p.hp+3)/5)*5);
   tools.push(t);
   return t;
 }
@@ -172,9 +179,9 @@ function faoG3Rows(setup,P){
     {role:'eb',titre:'Ébauche 3D',aide:'Débourrage de toute la pièce, matière laissée sur parois et fonds',p:P.eb,on:true},
     {role:'rep',titre:'Reprise d’ébauche',aide:'Fraise plus petite, seulement là où l’ébauche a laissé de la matière (coins serrés)',
       p:P.rep||{kind:'flat',d:faoG3StdLE(P.eb.d*0.5),r:0},on:!!P.rep},
+    {role:'par',titre:'Finition de l’ébauche',aide:'Juste après l’ébauche : un tour des parois à chaque fond (et le fond s’il en reste), sans refaire les tours déjà faits plus bas',p:P.par,on:true},
     {role:'fin',titre:'Finition 3D',aide:'Fonds et formes, crêtes constantes',p:P.fin,on:true},
-    {role:'par',titre:'Finition des parois',aide:'Contours complets, en paliers en Z',p:P.par,on:true},
-    {role:'man',titre:'Parois · manques',aide:'Petite fraise, seulement les coins que la fraise des parois n’atteint pas',
+    {role:'man',titre:'Parois · manques',aide:'Petite fraise, seulement les coins que la fraise de finition n’atteint pas',
       p:P.man||{kind:'flat',d:faoG3StdLE(Math.max(1,P.par.d/2)),r:0},on:!!P.man}];
   // outil dédié : jamais un outil déjà pris par une opération du posage ni par une autre ligne
   const taken=(setup.ops||[]).map(function(o){return o&&o.toolId;}).filter(Boolean);
@@ -182,7 +189,7 @@ function faoG3Rows(setup,P){
     const m=r.on?faoG3Match(setup,r.p,taken):null;
     r.toolId=m?m.id:'';
     if(m)taken.push(m.id);
-    r.make={kind:r.p.kind,d:r.p.d,r:r.p.r,z:0,role:r.role};
+    r.make={kind:r.p.kind,d:r.p.d,r:r.p.r,z:0,role:r.role,hp:P.hp};
   });
   return rows;
 }
@@ -190,29 +197,54 @@ function faoG3Rows(setup,P){
 function faoG3Build(setup,rows,P){
   const made=[];
   const B=faoStock();
+  // bas : 2 mm sous la pièce (forme exacte), jamais sous le brut. Cote fixe : la référence « Bas du
+  // modèle » retombe sur le bas du brut quand la pièce n'est pas affichée (−2 dans la prise d'étau)
+  const zb=(P.zbot!=null&&isFinite(P.zbot))?P.zbot:B.z0;
+  // haut : dessus de la pièce si un surfaçage actif la met déjà à cote (MERLIN), sinon dessus du brut
+  const surf=(setup.ops||[]).some(function(o){return o&&o.type==='facing'&&o.on!==false;});
+  const zt=(surf&&P.ztopM!=null&&isFinite(P.ztopM))?Math.min(B.z1,P.ztopM):B.z1;
+  const bas=function(op){ op.ztop=zt; op.zbot=Math.min(zt,Math.max(B.z0,zb)); };
+  // finition de l'ébauche posée : matière des fonds réglée à part (0 = fonds à la cote par l'ébauche,
+  // la finition ne fait que les parois ; > 0 = la finition fait les parois ET le fond, op.finFond)
+  const finOn=rows.some(function(r){return r.on&&r.role==='par';})&&rows.some(function(r){return r.on&&(r.role==='eb'||r.role==='rep');});
+  let ebLast=null,finEb=null;
   rows.forEach(function(r){
     if(!r.on)return;
     let t=r.toolId?faoToolById(setup,r.toolId):null;
     if(!t)t=faoG3Create(setup,r.make);
     const D=+t.d||6;
+    if(r.role==='par'&&ebLast){ finEb={parent:ebLast,tool:t}; return; } // fraise de finition de l'ébauche
     let op;
     if(r.role==='eb'||r.role==='rep'){
       op=faoOpDefaults('rough3d');
-      op.radial=P.laisse;op.axial=P.laisse;
-      op.ae=+(D*(r.role==='eb'?0.6:0.4)).toFixed(2);
-      op.ap=+Math.min(5,Math.max(0.5,r.role==='eb'?D*0.5:D*0.3)).toFixed(2);
+      // réglages de l'ébauche de Fred sur MERLIN-45-001 (Ø6 : prises de 2 mm, 0,25 sur les parois,
+      // fonds à 0, une mini-passe, anneaux, une seule entrée)
+      const tiers=Math.max(0.5,Math.round(D/3*2)/2);
+      op.radial=P.laisse;op.axial=finOn?(+P.laisseFond>0?+P.laisseFond:0):P.laisse;
+      op.ae=tiers;op.ap=Math.min(5,tiers);op.minipasses=1;
       op.arrondi=+Math.min(2,D*0.25).toFixed(2);
+      op.mode='anneaux';op.uneEntree=true;
       if(r.role==='rep')op.brut='restant';
     }else{
       op=faoOpDefaults('geofinish');
       op.laisse=0;op.radial=0;op.axial=0;
+      // sans ébauche cochée : finition des parois classique ; manques : brut restant
       if(r.role==='par'||r.role==='man'){ op.traj='parois'; const n=r.role==='par'?P.paliers:faoG3Paliers(P.hp,D); if(n>1)op.finPaliers=n; if(r.role==='man')op.brut='restant'; }
       else op.step=faoG3Step(t);
     }
-    op.toolId=t.id;op.ztop=B.z1;op.zbot=(P.zbot!=null&&isFinite(P.zbot))?Math.min(B.z1,Math.max(B.z0,P.zbot)):B.z0;op.g3=r.role;
+    op.toolId=t.id;bas(op);op.g3=r.role;
     setup.ops.push(op);made.push(op);
+    if(r.role==='eb'||r.role==='rep')ebLast=op;
   });
-  return made;
+  if(finEb){
+    // la dernière ébauche (reprise comprise) porte la fraise de finition : opération liée juste après
+    finEb.parent.finTool=finEb.tool.id;
+    if(P.paliers>1)finEb.parent.finPaliers=P.paliers;
+    faoFinSync(setup);
+    const C=setup.ops.find(function(o){return o&&o.finDe===finEb.parent.id;});
+    if(C)made.push(C);
+  }
+  return made.sort(function(a,b){return setup.ops.indexOf(a)-setup.ops.indexOf(b);});
 }
 /* ----- fenêtre « Fraisage auto » ----- */
 function faoG3Dlg(setup,A,P,rows,done){
@@ -269,8 +301,9 @@ function faoG3Dlg(setup,A,P,rows,done){
   // réglages communs
   const st=mk('div','fao-imp-list');d.appendChild(st);
   const rowN=function(label,tip,inp){const row=mk('label','fao-imp-it'),tx=mk('div','fao-imp-x');tx.appendChild(mk('div','fao-imp-n',label));tx.appendChild(mk('div','fao-imp-d',tip));row.appendChild(tx);row.appendChild(inp);st.appendChild(row);};
-  rowN('Matière laissée par l’ébauche','mm, sur les parois et les fonds (finie ensuite)',num(P.laisse,58,0.05,function(v){if(v>=0)P.laisse=Math.min(5,v);}));
-  rowN('Paliers des parois','1 = une passe à fond, 2 = deux passes en Z… (la fraise des manques a les siens, selon son Ø)',num(P.paliers,48,1,function(v){P.paliers=Math.max(1,Math.min(50,Math.round(v)||1));}));
+  rowN('Matière laissée par l’ébauche','mm, sur les parois (et sur les fonds si la finition de l’ébauche est décochée)',num(P.laisse,58,0.05,function(v){if(v>=0)P.laisse=Math.min(5,v);}));
+  rowN('Matière laissée sur les fonds','mm — 0 : l’ébauche fait les fonds à la cote, la finition de l’ébauche ne fait que les parois ; plus de 0 : elle fait les parois et le fond',num(P.laisseFond,58,0.05,function(v){if(v>=0)P.laisseFond=Math.min(5,v);}));
+  rowN('Paliers de la finition','1 = une passe à chaque fond (sans refaire les tours déjà faits plus bas), 2 = deux passes en Z… (la fraise des manques a les siens, selon son Ø)',num(P.paliers,48,1,function(v){P.paliers=Math.max(1,Math.min(50,Math.round(v)||1));}));
   const rowB=mk('div','mffBtns');
   const bC=mk('button','','Annuler'),bOk=mk('button','primary','Créer la gamme'),sp=mk('span','fao-imp-sp');
   const close=function(){try{document.removeEventListener('keydown',key,true);}catch(e){}try{bg.remove();}catch(e){}};
