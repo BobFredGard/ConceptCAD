@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**913 versions**, de `2026-09-28b` à `V1.5.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**914 versions**, de `2026-09-28b` à `V1.5.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10439,3 +10439,13 @@ Sur MERLIN-45-001, finition de l'ébauche Ø4 : 1,30 → 1,06 min ; 1 104 → 94
 Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) : 8,11 → 7,10 min ; coupe 8 770 → 7 442 mm ; coupe à plat inutile 2 080 → 725 mm ; niveau 2,93 415 → 28 mm, 7,85 427 → 177 mm (le fond). Sans « une seule entrée » : 6,91 min. Aucune matière oubliée sur la pièce ; restent des marches de 0,05 à 0,07 mm sur des pentes, reprises par la finition.
 
 **Test** : `test_fao_ebauche_sans_vide` (poche à deux fonds 10 / 9,95 : au niveau 9,95 plus aucune coupe loin de la petite poche, 552 → 157 mm, les deux fonds balayés ; le témoin sans le tri repasse partout). `test_fao_barre3d` mis à jour (il ignorait Finition parois et Fraisage auto), `test_fao`, `test_fao_gamme_3d` ; témoin de `test_fao_brut_restant` calculé sans le tri (il comptait des passes dans le vide).
+
+## V1.5.28 - Finir par zone : Finition de l'ébauche, petits coins de l'Ébauche 3D
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « pourquoi ne pas finir par zone ? Tu commences à un endroit, puis tu pars faire 2 coins, puis tu reviens au 1er endroit et ainsi de suite. C'est valable aussi pour "Finition de l'ébauche" ».
+
+**Cause** : la finition de l'ébauche suivait l'ordre des niveaux : à 7,90, un bout de 1 mm en (33,10) à 49 mm de là, puis retour au point de départ ; des plongées sans coupe (descente puis remontée sur place) restaient après le tri des tours redits ; ses débuts de niveau n'étaient pas remis à jour, l'ordre par région lisait d'anciennes positions. À l'ébauche, les coins du brut (5-6 mm) étaient faits à chaque niveau comme des morceaux à part.
+
+**Correctif** : finition de l'ébauche zone par zone (faoFinParZone) — un morceau de coupe ne dépend que des morceaux d'avant qui touchent son passage (centres à moins d'un diamètre + 0,5 mm) ; parmi les morceaux prêts, le plus proche de la fraise : un endroit est fini, niveaux du dessous compris, avant de partir ailleurs ; liaisons au-dessus de la matière (faoLienAuDessus). Petits morceaux en route (faoPetitsEnRoute, ébauche et finition) : moins de 3 diamètres, faits au passage au point le plus proche du grand parcours du niveau ; morceaux sans rien à enlever retirés. Débuts de niveau recalculés (faoChunksParCote). CACHE_VER 2026-12-04-002. MERLIN : finition Ø4 0,76 → 0,71 min (rapides 785 → 570 mm), même matière enlevée ; ébauche Ø6 7,10 → 6,93 min.
+
+**Test** : test_fao_par_zone (ordre par zone, dépendances, coupes gardées, liaison au-dessus de la matière, coin au passage, plongée vide retirée) ; npm run ci.

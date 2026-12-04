@@ -3179,7 +3179,9 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       depart:depMk?{x:depMk.x,y:depMk.y}:null}); // V1.3.35
     else faoRoughAdaptiveLevel(M,BB,zsL,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,airAt:finAir,restCap:finCap,depart:depMk?{x:depMk.x,y:depMk.y}:null});
     aCote(m0L,zsL,L.z);
-    if(sv){sv.carve(moves,m0L);sv.filtre(moves,m0L,L.z,svDelta,L.z-RA.axial-0.02,secu,svLmin,o.mode==='anneaux'&&!!o.uneEntree);}
+    if(sv){sv.carve(moves,m0L);sv.filtre(moves,m0L,L.z,svDelta,L.z-RA.axial-0.02,secu,svLmin,o.mode==='anneaux'&&!!o.uneEntree);
+      // V1.5.28 : petits morceaux (coins du brut) faits au passage du grand parcours
+      if(o.enRoute!==false){const nm=faoPetitsEnRoute(moves,m0L,D,secu,sv.hPre);if(nm!==moves){moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);}}}
     if(rem)rem.carve();
     if(bullC&&!esc)bullJobs.push([L.radial,L.z,tvZ]); // conventionnel : contour ajouté en fin d'opération
     yield frameYield(); // dessin progressif 005 : pelage du niveau fini
@@ -3262,7 +3264,17 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   }
   faoSliceCache=null;
   if(o.finSeul&&!faoNivPart){const lcF=isFinite(+o.finLc)&&+o.finLc>0?+o.finLc:1/0;
-    faoFinSansRedite(moves,chunkAt,plan,secu,lcF,finAirF,faoFinParoiFn(M,D/2,lcF));}
+    faoFinSansRedite(moves,chunkAt,plan,secu,lcF,finAirF,faoFinParoiFn(M,D/2,lcF));
+    // V1.5.28 : petits bouts de tour faits au passage, plongées sans coupe retirées
+    if(o.enRoute!==false){const nm=faoPetitsEnRoute(moves,0,D,secu,finCap?function(x,y){return finCap(x,y,D/2+0.5);}:null);
+      if(nm!==moves){moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);}}
+    // V1.5.28 : zone par zone — tous les niveaux d'un endroit avant le suivant
+    let zonesF=false;
+    if(o.enRoute!==false){const nm=faoFinParZone(moves,D,secu,finCap?function(x,y){return finCap(x,y,D/2+0.5);}:null);
+      if(nm!==moves){moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);}zonesF=true;}
+    // V1.5.28 : débuts de niveau recalculés (le tableau a changé : l'ordre par région lisait d'anciennes positions)
+    if(zonesF)o=Object.assign({},o,{parRegion:false});
+    faoChunksParCote(moves,chunkAt,plan);}
   // 2026-10-22-001 : FINIR UNE RÉGION AVANT L'AUTRE (« au lieu de passer d'un
   // côté à l'autre ») — réordonnancement des blocs du parcours, voir
   // faoRegionOrder. Case de la fiche (op.parRegion) ; absente = ordre des
@@ -3346,7 +3358,7 @@ function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
   // case du centre ; null = disque hors carte
   const cell=function(x,y,d){const i=Math.round((x-x0)/P),j=Math.round((y-y0)/P);
     if(i<d.n||j<d.n||i>=nx-d.n||j>=ny-d.n)return null;return j*nx+i;};
-  let done=0;
+  let done=0,Zpre=null;
   const carve=function(moves,fin){
     const e=Math.min(moves.length,isFinite(fin)?fin:moves.length);
     for(let k=Math.max(1,done);k<e;k++){const a=moves[k-1],b=moves[k];if(b.r)continue;
@@ -3372,14 +3384,25 @@ function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
     return hors?1/0:m;};
   return {
     carve:carve,
+    // V1.5.28 : hauteur de matière (brut avant le niveau, pièce) sous la fraise + 0,5 mm — pour les liaisons
+    hPre:function(x,y){const c=cell(x,y,dL);if(c===null||!Zpre)return 1/0;let m=-1/0;
+      for(let q=0;q<dL.o.length;q++){const u=c+dL.o[q];if(Zpre[u]>m)m=Zpre[u];if(T[u]>m)m=T[u];}return m;},
     // niveau z des moves[m0..] : retire les morceaux inutiles ; rend le nombre de mm retirés
     filtre:function(moves,m0,z,delta,fondZ,secu,Lmin,glisse){
+      Zpre=Z.slice(); // matière avant le niveau : borne haute pendant tout le niveau
       const ok=new Uint8Array(moves.length);
       const plat=function(k){const a=moves[k-1],b=moves[k];return k>m0&&!b.r&&!b.ent&&Math.abs(a.z-z)<1e-6&&Math.abs(b.z-z)<1e-6;};
       // dans l'ordre : ce que le niveau a déjà coupé plus tôt compte (traversée d'une zone qu'il vient de vider)
       for(let k=m0+1;k<moves.length;k++){
         ok[k]=(plat(k)&&!utile(moves[k-1],moves[k],z,delta,fondZ))?1:0;
         if(!ok[k]){done=k;carve(moves,k+1);}}
+      // V1.5.28 : morceau entier (entre deux rapides) sans rien à enlever, si court soit-il (bout de coin du
+      // brut refait pour 0,05 mm) : marqué vide, retiré par faoPetitsEnRoute avec ses liaisons
+      for(let k=m0+1;k<moves.length;){if(moves[k].r){k++;continue;}
+        let e=k,plats=0,inut=true;
+        while(e<moves.length&&!moves[e].r){if(plat(e)){plats++;if(!ok[e])inut=false;}else if(!moves[e].ent)inut=false;e++;}
+        if(inut&&plats>0)for(let q=k;q<e;q++){moves[q]._vide=1;ok[q]=0;}
+        k=e;}
       const out=moves.slice(0,m0+1);let gain=0;
       for(let k=m0+1;k<moves.length;){
         if(!ok[k]){out.push(moves[k]);k++;continue;}
@@ -3405,6 +3428,128 @@ function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
       done=moves.length;
       return gain;}
   };
+}
+// V1.5.28 (Fred, 04/12, MERLIN-45-001 : « pourquoi ne pas finir par zone ? Tu commences à un endroit,
+// puis tu pars faire 2 coins, puis tu reviens au 1er endroit et ainsi de suite. C'est valable aussi pour
+// "Finition de l'ébauche" ») — PETITS MORCEAUX EN ROUTE. Dans un niveau (morceaux de coupe consécutifs à
+// la même cote), un petit morceau (moins de 3 diamètres de coupe : coin du brut, bout de paroi) est fait
+// au passage : rattaché au point du grand parcours le plus proche (4 diamètres au plus), aller et retour
+// par remontée au-dessus de la matière (hAt), puis le grand parcours reprend là où il s'était arrêté. Un
+// morceau qui ne coupe rien (descente puis remontée sur place) est retiré. Les liaisons d'un morceau dont
+// le prédécesseur a changé sont refaites de la même façon. hAt(x,y) = matière sous la fraise (borne haute,
+// +∞ = inconnue → plan de sécurité). Rend le nouveau tableau (moves[0..i0) inchangés).
+function faoPetitsEnRoute(moves,i0,D,secu,hAt){
+  const n=moves.length,P=[];
+  const horiz=function(a,b){return b.arc?Math.abs(faoArcSweep(a,b))*Math.hypot(b.arc.i,b.arc.j):Math.hypot(b.x-a.x,b.y-a.y);};
+  // morceaux : suites de coupes entre deux suites de rapides ; lead = rapides qui précèdent
+  for(let k=Math.max(1,i0);k<n;){
+    if(moves[k].r){k++;continue;}
+    let ls=k;while(ls>i0&&ls>0&&moves[ls-1].r)ls--;
+    let e=k;const lz={};let L=0;
+    let vide=true;
+    while(e<n&&!moves[e].r){const a=moves[e-1],b=moves[e],l=horiz(a,b);L+=l;if(!b._vide)vide=false;delete b._vide;
+      if(Math.abs(a.z-b.z)<1e-6&&!b.ent){const q=Math.round(b.z*1000);lz[q]=(lz[q]||0)+l;}e++;}
+    let key=null,best=-1;for(const q in lz)if(lz[q]>best){best=lz[q];key=+q;}
+    P.push({ls:ls,s:k,e:e,L:vide?0:L,key:key});k=e;}
+  if(P.length<2)return moves;
+  let changed=false;
+  // nouvel ordre : par groupe (morceaux consécutifs à la même cote), grands morceaux dans l'ordre,
+  // petits rattachés au point le plus proche d'un grand morceau du groupe ; morceaux vides retirés
+  const ordre=[],att=new Map();
+  for(let gi=0;gi<P.length;){
+    let gj=gi;while(gj+1<P.length&&P[gj+1].key===P[gi].key)gj++;
+    const G=[];for(let i=gi;i<=gj;i++){P[i].i=i;if(P[i].L<0.05){changed=true;continue;}G.push(P[i]);}
+    const big=[],small=[];
+    G.forEach(function(p){(p.L<3*D&&p.key!==null?small:big).push(p);});
+    if(!big.length){big.push.apply(big,small);small.length=0;}
+    small.forEach(function(p){const S=moves[p.s-1];let bk=-1,bd=4*D;
+      big.forEach(function(b){for(let k=b.s;k<b.e;k++){const m=moves[k];if(m.ent||Math.abs(m.z-p.key/1000)>1e-6)continue;
+        const d=Math.hypot(m.x-S.x,m.y-S.y);if(d<bd){bd=d;bk=k;}}});
+      if(bk<0){big.push(p);return;}
+      if(!att.has(bk))att.set(bk,[]);att.get(bk).push(p);changed=true;});
+    big.sort(function(x,y){return x.s-y.s;});
+    big.forEach(function(p){ordre.push(p);});
+    gi=gj+1;}
+  if(!changed)return moves;
+  const out=moves.slice(0,P[0].ls);
+  const link=function(to,zTo,travail){faoLienAuDessus(out,to,zTo,secu,hAt,travail);};
+  let prev=-1;
+  ordre.forEach(function(p){
+    if(p.i===prev+1&&prev>=0||(prev<0&&p.i===0))for(let k=p.ls;k<p.s;k++)out.push(moves[k]);
+    else{const S=moves[p.s-1];link(S,S.z);}
+    for(let k=p.s;k<p.e;k++){out.push(moves[k]);
+      const A=att.get(k);if(!A)continue;const V=moves[k];
+      A.forEach(function(q){const S=moves[q.s-1];link(S,S.z);for(let t=q.s;t<q.e;t++)out.push(moves[t]);link(V,V.z,true);});}
+    prev=p.i;});
+  const lastP=P[P.length-1];
+  if(prev===lastP.i)for(let k=lastP.e;k<n;k++)out.push(moves[k]);
+  else if(lastP.e<n){const t=moves[n-1];link(t,t.z);}
+  return out;
+}
+// V1.5.28 : liaison rapide de la fin de out jusqu'à `to` (cote zTo) — remontée juste au-dessus de la
+// matière sous le trajet (hAt + 1 mm, plan de sécurité au plus ; hAt absent ou +∞ → plan de sécurité).
+// travail : `to` est un point de coupe — rapide jusqu'à 1 mm au-dessus, puis avance travail
+function faoLienAuDessus(out,to,zTo,secu,hAt,travail){const a=out[out.length-1];
+  if(!a){out.push({r:1,x:to.x,y:to.y,z:secu});if(secu>zTo+1e-9)out.push({r:1,x:to.x,y:to.y,z:zTo});return;}
+  let H=Math.max(a.z,zTo);
+  if(hAt){const Ln=Math.hypot(to.x-a.x,to.y-a.y),ns=Math.max(1,Math.ceil(Ln/0.5));
+    for(let t=0;t<=ns;t++){const h=hAt(a.x+(to.x-a.x)*t/ns,a.y+(to.y-a.y)*t/ns)+1;if(h>H)H=h;}}
+  else H=secu;
+  if(!(H<=secu))H=Math.max(secu,a.z,zTo);
+  if(H>a.z+1e-9)out.push({r:1,x:a.x,y:a.y,z:H});
+  if(Math.hypot(to.x-a.x,to.y-a.y)>1e-9)out.push({r:1,x:to.x,y:to.y,z:H});
+  if(travail){const zr=Math.min(H,zTo+1);if(H>zr+1e-9)out.push({r:1,x:to.x,y:to.y,z:zr});
+    if(zr>zTo+1e-9)out.push({r:0,x:to.x,y:to.y,z:zTo});return;}
+  if(H>zTo+1e-9)out.push({r:1,x:to.x,y:to.y,z:zTo});
+}
+// V1.5.28 (Fred, 04/12 : « pourquoi ne pas finir par zone ? […] C'est valable aussi pour "Finition de
+// l'ébauche" ») — FINITION DE L'ÉBAUCHE ZONE PAR ZONE. Morceaux de coupe (entre deux suites de rapides) ;
+// un morceau ne dépend que de ceux d'avant dont les passages touchent le sien (centres à moins d'un
+// diamètre + 0,5 mm, à n'importe quelle cote) : eux seuls ont enlevé de la matière sous sa fraise.
+// Ordre : parmi les morceaux dont tout ce qui les précède est fait, le plus proche de la fraise — un
+// endroit est fini (niveaux du dessous compris) avant de partir ailleurs, sans aller-retour vers un
+// coin isolé. Liaisons refaites au-dessus de la matière (faoLienAuDessus).
+function faoFinParZone(moves,D,secu,hAt){
+  const n=moves.length,P=[];
+  for(let k=1;k<n;){if(moves[k].r){k++;continue;}
+    let ls=k;while(ls>0&&moves[ls-1].r)ls--;
+    let e=k;while(e<n&&!moves[e].r)e++;
+    P.push({ls:ls,s:k,e:e,av:[]});k=e;}
+  const NP=P.length;
+  if(NP<3||NP>4000)return moves;
+  const G=D+0.5,cells=new Map();
+  P.forEach(function(p,pi){const vus=new Set(),pts=[];
+    for(let k=p.s-1;k<p.e;k++){const b=moves[k];
+      if(k>=p.s){const a=moves[k-1],L=Math.hypot(b.x-a.x,b.y-a.y),ns=Math.max(1,Math.ceil(L/(G/2)));
+        for(let t=1;t<ns;t++)pts.push([a.x+(b.x-a.x)*t/ns,a.y+(b.y-a.y)*t/ns]);}
+      pts.push([b.x,b.y]);}
+    pts.forEach(function(q){const ci=Math.floor(q[0]/G),cj=Math.floor(q[1]/G);
+      for(let a=ci-1;a<=ci+1;a++)for(let b=cj-1;b<=cj+1;b++){const A=cells.get(a*100003+b);if(!A)continue;
+        for(let r=0;r<A.length;r++){const c=A[r];if(vus.has(c[2]))continue;
+          if(Math.hypot(c[0]-q[0],c[1]-q[1])<=G){vus.add(c[2]);p.av.push(c[2]);}}}});
+    pts.forEach(function(q){const key=Math.floor(q[0]/G)*100003+Math.floor(q[1]/G);let A=cells.get(key);if(!A){A=[];cells.set(key,A);}A.push([q[0],q[1],pi]);});});
+  const reste=new Int32Array(NP),apres=P.map(function(){return [];});
+  P.forEach(function(p,pi){reste[pi]=p.av.length;p.av.forEach(function(a){apres[a].push(pi);});});
+  const pret=[],ordre=[];let cur=null;
+  for(let i=0;i<NP;i++)if(!reste[i])pret.push(i);
+  while(pret.length){let bi=0,bd=1/0;
+    for(let i=0;i<pret.length;i++){const S=moves[P[pret[i]].s-1];
+      const d=cur?Math.hypot(S.x-cur.x,S.y-cur.y):pret[i];
+      if(d<bd-1e-9||(Math.abs(d-bd)<=1e-9&&pret[i]<pret[bi])){bd=d;bi=i;}}
+    const pi=pret[bi];pret.splice(bi,1);ordre.push(pi);cur=moves[P[pi].e-1];
+    apres[pi].forEach(function(q){if(--reste[q]===0)pret.push(q);});}
+  if(ordre.length!==NP)return moves;
+  let pareil=true;for(let i=0;i<NP;i++)if(ordre[i]!==i){pareil=false;break;}
+  if(pareil)return moves;
+  const out=moves.slice(0,P[0].ls);let prev=-1;
+  ordre.forEach(function(pi){const p=P[pi];
+    if(pi===prev+1)for(let k=p.ls;k<p.s;k++)out.push(moves[k]);
+    else{const S=moves[p.s-1];faoLienAuDessus(out,S,S.z,secu,hAt);}
+    for(let k=p.s;k<p.e;k++)out.push(moves[k]);prev=pi;});
+  const last=P[NP-1];
+  if(prev===NP-1)for(let k=last.e;k<n;k++)out.push(moves[k]);
+  else if(last.e<n){const t=moves[n-1];faoLienAuDessus(out,t,t.z,secu,hAt);}
+  return out;
 }
 function faoArcSweep(a,b){
   const cx=a.x+b.arc.i,cy=a.y+b.arc.j;let sw=Math.atan2(b.y-cy,b.x-cx)-Math.atan2(a.y-cy,a.x-cx);
@@ -3448,6 +3593,22 @@ function faoFinParoiFn(M,R,lc){
     for(let i=0;!ok;i++){const h=i<H.length?H[i]:3+(i-H.length+1);if(h>hMax+1e-9)break;
       ok=touche(grille(z+h),x,y);}
     memo.set(key,ok);return ok;};
+}
+// V1.5.28 : début de chaque niveau du plan dans moves — 1re coupe à la cote du niveau (après celle du
+// niveau précédent), rapides et entrées qui la précèdent compris. Niveau sans coupe : début du suivant.
+function faoChunksParCote(moves,chunkAt,plan){
+  if(!chunkAt||!plan||!plan.length)return;
+  const st=new Array(plan.length);let from=0;
+  for(let li=0;li<plan.length;li++){const z=plan[li].z;let k=-1;
+    for(let i=Math.max(1,from);i<moves.length;i++){const m=moves[i];if(!m.r&&!m.ent&&Math.abs(m.z-z)<1e-6&&Math.abs(moves[i-1].z-z)<1e-6){k=i;break;}}
+    if(k<0){st[li]=-1;continue;}
+    // remonte jusqu'à la fin de la dernière coupe précédente (exclue)
+    let b=k-1;while(b>from&&(moves[b].r||moves[b].ent))b--;
+    st[li]=Math.max(from,b+1);from=k;}
+  let nxt=moves.length;
+  for(let li=plan.length-1;li>=0;li--){if(st[li]<0)st[li]=nxt;nxt=st[li];}
+  for(let li=1;li<plan.length;li++)if(st[li]<st[li-1])st[li]=st[li-1];
+  chunkAt.length=0;for(let li=0;li<plan.length;li++)chunkAt.push(st[li]);
 }
 function faoFinSansRedite(moves,chunkAt,plan,secu,lc,air,paroi){
   const NL=plan.length;if(NL<1||!chunkAt||chunkAt.length<NL)return;

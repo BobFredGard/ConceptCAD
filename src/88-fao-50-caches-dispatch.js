@@ -834,7 +834,7 @@ function* faoOpMovesIt0(op,job){
         // 'escargot' = Trochoïdal (valeur historique, documents existants)
         mode:(op.mode==='anneaux'||op.mode==='contours')?op.mode:'escargot',
         // V0.97.0 : Escargot à une seule entrée (hélice unique par niveau)
-        uneEntree:op.mode==='anneaux'&&!!op.uneEntree,sansVide:op.sansVide!==false, // V1.5.27 : faoRoughSansVide (false = témoin des tests)
+        uneEntree:op.mode==='anneaux'&&!!op.uneEntree,sansVide:op.sansVide!==false,enRoute:op.enRoute!==false, // V1.5.27 : faoRoughSansVide (false = témoin des tests)
         // 2026-10-08-003 : sens de passe — 'avalant' = sens de coupe constant
         // (aucune chaine retournee) ; absent/'bidir' = legacy (retournement
         // vers l'extremite la plus proche).
