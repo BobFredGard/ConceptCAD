@@ -142,6 +142,9 @@ function updateMirror(){
   mirrorTexMat.multiply(floorMesh.matrixWorld);
   return true;
 }
+function floorFaoHide(){ // V1.5.18 : sol (disque, reflet, plan d'ombre) caché dans l'atelier FAO
+  try{return typeof viewFaoActive==='function'&&viewFaoActive();}catch(e){return false;}
+}
 function floorSync(){
   // V0.10.0 : deux cases — « Sol » : disque à la couleur du thème (ou de l'ambiance de rendu, 98-rendu-vue,
   // bords fondus dans le fond) ; « Miroir » : le reflet de la pièce, avec ou sans disque.
@@ -152,7 +155,9 @@ function floorSync(){
   const fm=floorMesh.material,tr=true;
   if(fm.transparent!==tr){fm.transparent=tr;fm.depthWrite=!tr;fm.needsUpdate=true;}
   floorMesh.renderOrder=tr?-3:0;
-  floorMesh.visible=floorOn||mirrorOn;
+  // V1.5.18 (Fred, 04/12) : en FAO, le sol est caché ; de retour en CAO, il revient s'il était allumé.
+  // Les cases (floorOn, mirrorOn) ne sont pas touchées : la visibilité est recalculée ici à chaque passage.
+  floorMesh.visible=(floorOn||mirrorOn)&&!floorFaoHide();
   mirrorDirty=true;
 }
 function floorMeshes(){
@@ -885,7 +890,7 @@ function animate(){
   const RS=asmRenderScene(); // vue d'assemblage : sa propre scène (47)
   viewDecorTo(RS);
   try{if(typeof vEnvTick==='function')vEnvTick();}catch(e){} // V0.10.0 : environnement de rendu (98-rendu-vue)
-  if(mirrorOn&&floorMesh&&mirrorCam){ // aussi sous une ambiance de rendu : sinon le sol montrait le dernier reflet calculé, figé
+  if(mirrorOn&&floorMesh&&floorMesh.visible&&mirrorCam){ // aussi sous une ambiance de rendu : sinon le sol montrait le dernier reflet calculé, figé
     const vu=updateMirror();mirrorU.uRefl.value=vu?1:0; // caméra sous le sol : pas de reflet (il resterait figé)
     mirrorViewMoved();
     if(vu){const _fv=floorMesh.visible; // V0.10.0 : à CHAQUE image — un reflet recalculé au seul mouvement de caméra restait figé (survol, sélection, couleur, pièce modifiée)

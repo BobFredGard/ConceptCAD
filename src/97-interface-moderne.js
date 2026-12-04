@@ -822,6 +822,7 @@ function mfWs(w){
   try{mfPosTabs();}catch(e){}
   try{mfSyncPropsHost();}catch(e){}
   try{viewCenterShift();}catch(e){} // V0.2.5 : le pivot suit la zone visible (espace CAO/FAO)
+  try{if(changed)refreshMirror();}catch(e){} // V1.5.18 : sol caché en FAO / rendu en CAO tout de suite
 }
 function mfCommands(){
   // registre de la recherche : boutons des menus, du ruban et des commandes FAO

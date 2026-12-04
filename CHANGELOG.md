@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**903 versions**, de `2026-09-28b` à `V1.5.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**904 versions**, de `2026-09-28b` à `V1.5.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10323,3 +10323,14 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 - **Regarder** (`viewLookTarget`) : plans d'origine, plans de construction (et plans d'un repère), esquisses — dans le menu de l'arborescence et au clic droit dans la vue 3D (plan du repère, plan de construction devant la pièce, plan d'origine dans le vide) ; le point visé est ramené sur le plan.
 
 **Test** : essai dans l'aperçu (Regarder XY, XZ, YZ, une esquisse, un plan décalé de construction depuis l'arbre et par clic droit dans la vue ; bouton absent sur une fonction ; sortie d'esquisse par Abandonner et Terminer : de 0,3° à 50°, retour exact à la vue iso) ; `npm run ci` vert.
+
+## V1.5.18 - Sol caché en FAO, revenu en CAO
+
+**Demande** : Fred, 04/12 : « Quand on passe en mode FAO, il faut cacher le sol uniquement et il revient en mode CAO, si il était déjà actif ! »
+
+**Correctif** :
+- `floorFaoHide` (10-scene-3d) : vrai dans l'atelier FAO (`viewFaoActive`) ; `floorSync` cache alors le sol (disque et reflet), et le reflet n'est plus calculé tant qu'il est caché ;
+- plan d'ombre portée (`vEnvTick`, 98-rendu-vue) caché aussi en FAO ;
+- `mfWs` recale le sol dès le changement d'espace ; les cases **Sol**, **Miroir**, **Ombre** et leurs réglages enregistrés ne sont pas touchés : de retour en CAO, le sol revient seulement s'il était allumé.
+
+**Test** : essai dans l'aperçu (sol allumé : FAO = caché, CAO = revenu ; FAO → PLAN → CAO = revenu ; sol éteint : FAO → CAO = reste éteint ; réglages enregistrés inchangés) ; `npm run ci` vert.
