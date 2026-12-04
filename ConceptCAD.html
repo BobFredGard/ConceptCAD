@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.5.24';
+const APP_VER='V1.5.25';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -66906,7 +66906,14 @@ function faoRenderTree(){
           d.appendChild(sk);
         }
         d.appendChild(mb);
-        d.onclick=function(ev){ if(faoMultiClick(ev,s,op))return; faoSelectOp(s.id,op.id); };
+        d.onclick=function(ev){
+          // V1.5.25 : le 1er clic redessine l'arbre (faoSelectOp) — le navigateur n'émet alors jamais
+          // « dblclick » sur la ligne (Fred : « J'ai beau faire double clic, mais rien ! ») : deux clics
+          // sur la même opération en moins de 0,5 s = renommer
+          const t=Date.now(),dbl=!(ev&&(ev.ctrlKey||ev.metaKey||ev.shiftKey))&&faoOpClic.id===op.id&&t-faoOpClic.t<500;
+          faoOpClic={id:dbl?null:op.id,t:t};
+          if(dbl&&lb.contains(ev.target)){ lb.ondblclick(ev); return; }
+          if(faoMultiClick(ev,s,op))return; faoSelectOp(s.id,op.id); };
         // V0.99.86 (demande de Fred) : survol = l'opération seule en couleurs dans la vue,
         // même masquée ; les autres en gris le temps du survol (src/88-fao-61-survol.js)
         d.onmouseenter=function(){ faoSurvolPrevoir(op,d); };
@@ -66936,6 +66943,7 @@ function faoOpNomRow(op){
   r.appendChild(t);
   return r;
 }
+let faoOpClic={id:null,t:0}; // V1.5.25 : dernier clic sur une opération de l'arbre (double-clic = renommer)
 function faoOpRenameInline(lb,op,prefix){
   // éditeur en place dans la ligne de l'arbre : Entrée = garder, Échap = annuler, vide = nom automatique
   if(!lb||lb.querySelector('input'))return;

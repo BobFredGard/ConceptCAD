@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**910 versions**, de `2026-09-28b` à `V1.5.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**911 versions**, de `2026-09-28b` à `V1.5.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10394,3 +10394,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Correctif** : `skPresqueDroit` — arc dont aucun point n'est à plus de 0,002 mm de sa corde = ligne, pour les arêtes exactes (`skArcRef`, avant le test de fermeture, ramené à 1 µm au plus) et pour les arêtes en points (`projEdgeVue`, outil Projeter avec l'appui long). Les arcs déjà projetés restent tels quels jusqu'à une nouvelle projection.
 
 **Test** : dans l'aperçu : l'arc de MERLIN-45-002 (centre et rayon du fichier) → ligne ; arc R10, cercle complet R10, arc R5000 sur 100 mm (flèche 0,25 mm) → inchangés ; `npm run ci` vert.
+
+## V1.5.25 - Double-clic pour renommer une opération FAO : il marche à la souris
+
+**Demande** : Fred, 04/12, après V1.5.23 : « J'ai beau faire double clic, mais rien ! ».
+
+**Cause** : le premier clic choisit l'opération (`faoSelectOp`), qui redessine l'arbre FAO ; la ligne cliquée est remplacée, et le navigateur n'émet jamais l'événement « double-clic » sur la nouvelle. L'essai de V1.5.23 envoyait un double-clic simulé directement sur la ligne, sans le clic qui la redessine.
+
+**Correctif** : `faoOpClic` — deux clics sur le nom de la même opération en moins de 0,5 s (sans Ctrl ni Maj) ouvrent le renommage.
+
+**Test** : essai dans l'aperçu avec de vrais clics de souris (double-clic → case de saisie, « Fixations », Entrée → « 1. Fixations ») ; `npm run ci` vert.
