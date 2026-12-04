@@ -159,6 +159,7 @@ const SUITES = [
   "test_fao_fond_finition",
   "test_fao_ebauche_fraise_finition",
   "test_fao_finition_parois",
+  "test_fao_gamme_3d",
   "test_fao_horloge",
   "test_fao_planes",
   "test_fao_securite",

@@ -487,7 +487,7 @@ const MF_CAO=[
   ['Ensembles',[['pattern','Répétition','btnRepeat'],['combine','Combiner','btnCombine'],['move','Déplacer','btnBodyMove'],['scale','Échelle','btnBodyScale'],['mirror','Symétrie','btnBodyMirror'],['params','Paramètres','btnParams']]],
   ['Fichier',[['import','Importer','btnImport'],['import','Dériver','btnDerive'],['export','STEP','btnExportStep'],['export','STL','btnExportStl'],['export','OBJ','btnExportObj'],['export','FreeCAD','btnExportFcstd'],['export','Dossier','btnExportPack']]]
 ];
-const MF_FAO_ICON={facing:'facing',pocket:'pocket',chamfer:'chamfer',contour:'contour',slotcut:'slotcut',pocketisl:'pocketisl',drill:'drill',rough3d:'rough3d',geofinish:'finish',geodesic:'geodesic',pocket2:'pocket',pattern:'pattern'};
+const MF_FAO_ICON={facing:'facing',pocket:'pocket',chamfer:'chamfer',contour:'contour',slotcut:'slotcut',pocketisl:'pocketisl',drill:'drill',rough3d:'rough3d',geofinish:'finish',geodesic:'geodesic',pocket2:'pocket',pattern:'pattern',gamme3d:'rough3d'};
 // V1.2.7 : mode de la FAO (Fraisage / Tournage) — suit le posage choisi, ou le bouton du ruban
 let mfFaoProcV='fraisage', mfFaoProcSid=null;
 function mfFaoProcApply(){
@@ -522,6 +522,7 @@ function mfFaoMillSetup(){
 }
 function mfFaoAdd(type,nm){
   if(type==='pattern'){ try{faoPatternNew();}catch(e){} return; } // V0.95.3 : reprend les opérations sélectionnées
+  if(type==='gamme3d'){ try{const s=mfFaoMillSetup();if(s)faoG3New(s);}catch(e){} return; } // V1.5.7 : src/89-fao-gamme-3d.js
   try{const op=faoOpDefaults(type);if(!op)return;const s=mfFaoMillSetup();if(!s)return;faoSnapshot('nouvelle opération « '+nm+' »');s.ops.push(op);
     // V0.33.2 : Perçage sur des trous sélectionnés → gamme posée d'office (src/89-fao-percage.js)
     const g=op.type==='drill'&&typeof faoDrillFromSel==='function'?faoDrillFromSel(s,op):null;
@@ -578,7 +579,9 @@ function mfRibbon(){
   grp('Limites',[['sketch','Esquisse',()=>faoSkNew(),'Nouvelle esquisse FAO sur le plan XY du posage (visible seulement en FAO)'],
     ['extrude','Extrusion',()=>faoWallNew(),'Corps FAO : extrusion de la dernière esquisse FAO — mur infranchissable pour toutes les opérations du posage']],'mfFao mfFrais');
   let ops=[];try{ops=faoAddOpsSpec();}catch(e){}
-  grp('Opérations',ops.map(a=>{const nm=String(a[1]).replace(/^\+ /,'');return [MF_FAO_ICON[a[0]]||'pocket',nm,()=>mfFaoAdd(a[0],nm),'Ajouter « '+nm+' » au posage courant'];}),'mfFao mfFrais');
+  grp('Opérations',ops.filter(a=>a[0]!=='gamme3d').map(a=>{const nm=String(a[1]).replace(/^\+ /,'');return [MF_FAO_ICON[a[0]]||'pocket',nm,()=>mfFaoAdd(a[0],nm),'Ajouter « '+nm+' » au posage courant'];}),'mfFao mfFrais');
+  // V1.5.7 (Fred : « un bouton Gamme Auto, Fraisage Auto […] peut-être une nouvelle catégorie ») : src/89-fao-gamme-3d.js
+  grp('Automatique',[['rough3d','Fraisage auto',()=>mfFaoAdd('gamme3d','Fraisage auto'),'Fraisage automatique : ébauche, reprise, finition 3D et finition des parois de toute la pièce, un outil dédié à chacune (choisi ou créé dans la fenêtre). Les perçages ont leur propre gamme.']],'mfFao mfFrais');
   grp('Simulation',[['play','Usinage','faoVwBtn',null,'mfIcG'],['rapid','Rapides','faoRapBtn']],'mfFao');
   grp('Calcul',[['regen','Régénérer','faoGenBtn','Tout régénérer','mfIcR']],'mfFao');
   grp('Export',[['gcode','G-code','faoExportBtn',null,'mfIcB']],'mfFao');

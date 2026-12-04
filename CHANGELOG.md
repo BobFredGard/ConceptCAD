@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**892 versions**, de `2026-09-28b` à `V1.5.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**893 versions**, de `2026-09-28b` à `V1.5.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10166,3 +10166,22 @@ Restent seulement des fentes de 1,4 à 1,5 mm, hors de portée du Ø4 : une frai
 - `mepClipDetail` : cercle coupé → un arc exact, arc → morceaux d'arc exacts (croisements calculés), plus aucun segment fabriqué.
 
 **Test** : `test_mep_detail_cercle` (lettre, Ø, rotation, rognage en arcs).
+
+## V1.5.7 - FAO : Fraisage auto, ébauche et finitions en un clic, un outil dédié par opération
+
+**Demande** : Fred, 04/12 : « et si tu me créais une gamme pour l'ébauche 3D, la finition et les finitions pour finir le côté d'une pièce, sans les perçages qui sont déjà automatisés ? À chaque opération, un outil dédié ! », puis « Fenêtre de choix et surtout de création d'outil », « Il me faudra un bouton Gamme Auto, Fraisage Auto, ou un truc comme ça ! », « Peut-être une nouvelle catégorie ».
+
+**Nouveau** : bouton **Fraisage auto**, dans une nouvelle catégorie **Automatique** du ruban FAO, et **⚙ Fraisage auto** en fin de barre *+ Usinage* (`89-fao-gamme-3d.js`).
+- `faoG3Analyse` lit la pièce dans le repère du posage : plus petit coin intérieur (cylindre concave d'axe Z, incomplet), congés de fond, formes gauches, plus haute paroi, boîte exacte. Les trous et pions entiers sont laissés aux perçages.
+- `faoG3Propose` choisit les outils : ébauche plate (largeur / 5, Ø6 à Ø16) ; parois plate (hauteur / 4, Ø3 au moins) ; reprise moitié de l'ébauche si elle laisse plus de 0,5 mm dans les coins ; manques (rayon ≤ 0,8 × coin) si des coins sont plus serrés que la fraise des parois ; finition 3D plate, torique ou boule selon les fonds.
+- Fenêtre « Fraisage auto » (`faoG3Dlg`) : une ligne par opération, à cocher ; outil de la bibliothèque ou **Créer** (type, Ø, rayon, dents) ; matière laissée et paliers des parois. Un outil identique de la bibliothèque est proposé s'il n'est pris par aucune opération du posage ni par une autre ligne : chaque opération garde son outil.
+- `faoG3Build` pose, dans l'ordre : Ébauche 3D → Reprise d'ébauche (brut restant) → Finition 3D (crêtes constantes) → Finition des parois (contours complets, paliers) → Parois · manques (brut restant). Les perçages restent tels quels. Libellés de l'arbre gardés par `op.g3`. Les opérations vont du dessus du brut au dessous de la pièce : sur MERLIN, le brut descend à −15 (prise d'étau) et la pièce s'arrête à 0.
+
+Sur MERLIN-45-001 (pièce lue en 7 ms : coin R0,75, congés de fond R1,5, parois de 17,5 mm) :
+- Ébauche 3D Ø6 (T2 de la bibliothèque) : 12,5 min ;
+- Finition 3D torique Ø4 R1,5 (neuve) : 3,8 min ;
+- Finition des parois Ø4 (T1 de la bibliothèque), 2 paliers : 5,1 min ;
+- Parois · manques Ø1 (neuve), brut restant, 7 paliers : 2,4 min, pour les fentes de 1,5 mm ;
+- rien sous le dessous de la pièce (avant la correction, l'ébauche descendait à −14,7 dans la prise d'étau : 16,1 min).
+
+**Test** : `test_fao_gamme_3d` (41 contrôles, vraie pièce : bloc + rainure oblongue R8), inscrit dans les suites ; `test_fao` et `test_fao_chanfrein` : 11 boutons dans la barre ; fiche illustrée du nouveau bouton (`test_fiches_icones` le cherche dans la catégorie Automatique).

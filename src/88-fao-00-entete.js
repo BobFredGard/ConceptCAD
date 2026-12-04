@@ -185,6 +185,12 @@ const faoRapideMin=30;
       +'.fao-imp-d{font-size:.74rem;opacity:.7;margin-top:1px}'
       +'.fao-imp-has{font-size:.68rem;padding:2px 7px;border-radius:999px;border:1px solid var(--border);opacity:.75;white-space:nowrap}'
       +'.fao-imp-sp{flex:1}'
+      /* --- gamme 3D (V1.5.7) : une ligne par opération, création d'outil dessous --- */
+      +'.mffDlg.fao-g3{max-width:min(620px,94vw);width:min(620px,94vw)}'
+      +'.fao-g3-row{display:flex;flex-direction:column;gap:4px}'
+      +'.fao-g3-row .fao-imp-it>select.fao-sel{flex:0 0 220px;width:220px;max-width:45%}'
+      +'.fao-g3-new{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 10px 6px 28px;font-size:.8rem}'
+      +'.fao-g3-new .fao-lab{opacity:.75}'
       /* --- catalogue d'outils (V0.92.0) --- */
       +'.mffDlg.fao-cat{max-width:min(860px,94vw);width:min(860px,94vw)}'
       +'.fao-cat-top{display:flex;gap:10px 16px;flex-wrap:wrap;margin:8px 0}'
