@@ -75,6 +75,19 @@ const {loadApp}=require('./appvm.cjs');
      const ref=faoWkAplat(faoMeshFromBodyCached(faoCorpsFao(S,b2))),reel=faoWkAplat(faoMeshFromBodyCached(b2));
      const n=x=>x?JSON.stringify(x).length:0;
      A(C&&n(C.bas)===n(ref)&&n(C.bas)!==n(reel),'4 : maillage envoyé aux workers = celui de la copie ('+n(C&&C.bas)+' / '+n(ref)+', vraie pièce '+n(reel)+')');}
+    // ── 6. V1.6.0 : deux cases (Fred : « une pour les Perçages et une autre pour les chanfreins ») — perçage Ø5 ici
+    {const fpPC=faoSetupFp(S);delete S.sansDetails;
+     S.sansPercages=true;const vP=faoCorpsFao(S,b2),RP=faoSdResume(S),fpP=faoSetupFp(S);
+     A(vP!==b2&&Math.abs(vol(vP.shape)-11980)<0.01&&RP.trous===1&&RP.chanfreins===0,'6a : sans les perçages seulement : chanfrein gardé, trou bouché ('+(vP.shape?vol(vP.shape).toFixed(2):'?')+' mm³, attendu 11980)');
+     delete S.sansPercages;S.sansChanfreins=true;const vC=faoCorpsFao(S,b2),RC=faoSdResume(S),fpC=faoSetupFp(S);
+     const attC=12000-Math.PI*6.25*10;
+     A(vC!==b2&&Math.abs(vol(vC.shape)-attC)<0.05&&RC.trous===0&&RC.chanfreins===1,'6b : sans les chanfreins seulement : trou gardé ('+(vC.shape?vol(vC.shape).toFixed(2):'?')+' mm³, attendu '+attC.toFixed(2)+')');
+     S.sansPercages=true;const fpBoth=faoSetupFp(S);
+     A(new Set([fpP,fpC,fpBoth]).size===3&&fpBoth===fpPC,'6c : une empreinte par réglage ; les deux cases = ancienne case unique');
+     A(faoCorpsFao(S,b2)===vb,'6d : les deux cases : même copie que la case unique (pas de nouveau rejeu)');
+     delete S.sansPercages;delete S.sansChanfreins;
+     A(faoCorpsFao(S,b2)===b2,'6e : aucune case : la vraie pièce');
+     S.sansDetails=true;}
     // ── 5. chanfrein sur une arête rentrante : de la matière en plus — la copie la garde
     doc.sketches=[{id:'sL',name:'sL',plane:'XY',origin:[0,0,0],axU:[1,0,0],axV:[0,1,0],axN:[0,0,1],
       points:{a:{x:0,y:0},b:{x:40,y:0},c:{x:40,y:10},d:{x:10,y:10},e:{x:10,y:30},f:{x:0,y:30}},

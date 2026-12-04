@@ -93,7 +93,7 @@ function faoSetupFp(job){
       if(!mm)continue;
       // V1.5.33 : posage « sans perçages ni chanfreins » — empreinte des fonctions de la copie
       // (src/89-fao-sans-details.js) : la copie n'est refaite qu'au calcul d'un parcours
-      const sd=(faoSdOn(job)&&b.kind==='body'&&b.shape)?faoSdSig(b):null;
+      const sd=(faoSdOn(job)&&b.kind==='body'&&b.shape)?faoSdSig(b,faoSdMode(job)):null;
       if(sd){ parts.push('sd'+sd); diag.push(String(b.id)+':sd'+sd); continue; }
       // Le hash porte la GEOMETRIE seule : l'identite du corps n'entre dans aucune
       // trajectoire (faoActiveMesh fusionne les maillages visibles, sans id). Un id
@@ -132,7 +132,7 @@ function faoOpMovesKey(op,job){
     for(const k in base){
       if(!Object.prototype.hasOwnProperty.call(base,k)||k==='ops'||k==='open')continue;
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
-      if(k==='sansDetails')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
+      if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)

@@ -2453,25 +2453,34 @@ function faoSetupFiche(p,setup){
   }
   p.appendChild(rB);
   // V1.5.33 : usiner une copie de la pièce sans perçages ni chanfreins (src/89-fao-sans-details.js)
+  // V1.6.0 : deux cases — perçages, chanfreins (Fred, 04/12)
   if(bl.some(function(b){return b.kind==='body';})){
-    const rSd=faoRow();
-    const cbSd=document.createElement('input'); cbSd.type='checkbox'; cbSd.checked=!!setup.sansDetails;
-    const tSd='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
-      'sans ses perçages ni ses chanfreins : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
+    const md=faoSdMode(setup);
+    const tCom='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
+      'refaite sans eux : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
       'contrôle de la pièce lisent toujours la vraie pièce. La copie contient toujours toute la vraie pièce.';
-    cbSd.title=tSd;
-    cbSd.onchange=function(){ faoSnapshot('usiner sans perçages ni chanfreins');
-      if(cbSd.checked)setup.sansDetails=true; else delete setup.sansDetails;
-      faoChanged(); };
-    rSd.appendChild(mfPickRow(cbSd,'Usiner sans perçages ni chanfreins','',{title:tSd}));
-    p.appendChild(rSd);
-    if(setup.sansDetails){
-      const R=faoSdResume(setup);
+    const caseSd=function(lettre,champ,texte,quoi){
+      const r=faoRow();
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=md.indexOf(lettre)>=0;
+      const t='Usiner sans '+quoi+'. '+tCom; cb.title=t;
+      cb.onchange=function(){ faoSnapshot(texte.toLowerCase());
+        // ancienne case unique (V1.5.33) : remplacée par les deux réglages
+        if(setup.sansDetails){ delete setup.sansDetails; setup.sansPercages=true; setup.sansChanfreins=true; }
+        if(cb.checked)setup[champ]=true; else delete setup[champ];
+        faoChanged(); };
+      r.appendChild(mfPickRow(cb,texte,'',{title:t}));
+      p.appendChild(r);
+    };
+    caseSd('P','sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
+    caseSd('C','sansChanfreins','Usiner sans les chanfreins','les chanfreins');
+    if(md){
+      const R=faoSdResume(setup),P=md.indexOf('P')>=0,C=md.indexOf('C')>=0;
+      const L=[];if(P)L.push(R.trous+' perçage(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');
       const n=document.createElement('div');
       n.className=R.err?'fao-alert':'fao-note';
       n.textContent=R.err?('⚠ '+R.err):
-        (!R.trous&&!R.chanfreins?'Aucun perçage ni chanfrein dans le modèle : la pièce complète sert.':
-        ('Ignorés pour le calcul : '+R.trous+' perçage(s), '+R.chanfreins+' chanfrein(s)'+
+        (!R.trous&&!R.chanfreins?'Rien à retirer du modèle : la pièce complète sert.':
+        ('Ignorés pour le calcul : '+L.join(', ')+
         (R.fusion?' — un chanfrein ajoutait de la matière : la vraie pièce y est gardée.':'.')+
         (R.msgs.length?' Fonctions non refaites sur la copie : '+R.msgs.slice(0,3).join(' ; '):'')));
       p.appendChild(n);

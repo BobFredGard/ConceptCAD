@@ -16,10 +16,17 @@
    rejeu) — changer un perçage ne recalcule plus les parcours qui ne le voient pas. */
 let faoReelProf=0; // > 0 : la vraie pièce (opération Chanfrein, contrôle de la pièce)
 function faoReel(fn){ faoReelProf++; try{ return fn(); }finally{ faoReelProf--; } }
-function faoSdExclu(f){ return !!f&&(f.type==='hole'||(f.type==='xfillet'&&!!f.chamfer)); }
-function faoSdOn(job){ return !!(job&&job.sansDetails)&&!faoReelProf; }
+// V1.6.0 : deux cases (Fred : « mettre 2 cases, une pour les Perçages et une autre pour les chanfreins ») —
+// job.sansPercages, job.sansChanfreins ; job.sansDetails (V1.5.33) = les deux. Mode : 'P', 'C' ou 'PC' ('' = rien).
+function faoSdMode(job){
+  if(!job)return '';
+  const P=!!(job.sansPercages||job.sansDetails),C=!!(job.sansChanfreins||job.sansDetails);
+  return (P?'P':'')+(C?'C':'');
+}
+function faoSdExclu(f,m){ return !!f&&((f.type==='hole'&&m.indexOf('P')>=0)||(f.type==='xfillet'&&!!f.chamfer&&m.indexOf('C')>=0)); }
+function faoSdOn(job){ return !faoReelProf&&!!faoSdMode(job); }
 // Fonctions rejouées du corps `bid` (même partage que occFinalShapeGen) -> {all, exclu}
-function faoSdListe(bid){
+function faoSdListe(bid,m){
   const L=(typeof tlActiveList==='function'?tlActiveList():doc.features)||[];
   const b0=doc.bodies&&doc.bodies[0]&&doc.bodies[0].id;
   const all=[],exclu=[];
@@ -29,27 +36,28 @@ function faoSdListe(bid){
     let dans=b===bid;
     if(!dans)try{ dans=occNewBodies(f).indexOf(bid)>=0||occCutExtraBodies(f).indexOf(bid)>=0; }catch(e){}
     if(!dans)return;
-    (faoSdExclu(f)?exclu:all).push(f);
+    (faoSdExclu(f,m)?exclu:all).push(f);
   });
   return {all:all,exclu:exclu};
 }
 // Empreinte de la copie d'un corps (null : rien à retirer, la vraie pièce sert telle quelle)
 const faoSdSigMemo=(typeof WeakMap==='function')?new WeakMap():null;
-function faoSdSig(b){
-  if(faoSdSigMemo&&faoSdSigMemo.has(b))return faoSdSigMemo.get(b);
+function faoSdSig(b,m){
+  let M=faoSdSigMemo&&faoSdSigMemo.get(b);
+  if(M&&Object.prototype.hasOwnProperty.call(M,m))return M[m];
   let s=null;
   try{
-    const Q=faoSdListe(b.id);
+    const Q=faoSdListe(b.id,m);
     if(Q.exclu.length){
       const t=(typeof asmCkPrefix==='function'?asmCkPrefix():'')+b.id+'|'+FORMES_VER+'|'+Q.all.map(featSig).join(';');
       let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619);}
       s=(h>>>0).toString(36)+'_'+Q.all.length+'-'+Q.exclu.length;
     }
   }catch(e){ s=null; }
-  if(faoSdSigMemo)faoSdSigMemo.set(b,s);
+  if(faoSdSigMemo){ if(!M){M={};faoSdSigMemo.set(b,M);} M[m]=s; }
   return s;
 }
-// Copies gardées : une par corps {b, sig, vb, bins, info}
+// Copies gardées : une par corps et par mode {b, sig, vb, bins, info}
 const faoSdMemo=new Map();
 function faoSdFree(E){
   if(!E)return;
@@ -63,28 +71,28 @@ function faoSdClear(){ faoSdMemo.forEach(faoSdFree); faoSdMemo.clear(); }
 function faoCorpsFao(job,b){
   // worker du multicœur : corps reçus sans solide -> b (ses maillages sont déjà ceux de la copie)
   if(!faoSdOn(job)||!b||b.kind!=='body'||!b.shape)return b;
-  const sig=faoSdSig(b);
+  const m=faoSdMode(job),sig=faoSdSig(b,m),K=b.id+'|'+m;
   if(!sig)return b;
-  let E=faoSdMemo.get(b.id);
+  let E=faoSdMemo.get(K);
   if(E&&E.sig===sig){
     if(E.b!==b){ E.b=b; if(E.vb)E.vb.mesh={matrixWorld:b.mesh&&b.mesh.matrixWorld}; }
     return E.vb||b;
   }
-  if(E){ faoSdFree(E); faoSdMemo.delete(b.id); }
-  E={b:b,sig:sig,vb:null,bins:[],info:faoSdFaire(b)};
+  if(E){ faoSdFree(E); faoSdMemo.delete(K); }
+  E={b:b,sig:sig,vb:null,bins:[],info:faoSdFaire(b,m)};
   if(E.info.shape){
     E.vb={id:b.id,name:b.name,kind:'body',shape:E.info.shape,shapeFao:null,visible:b.visible,ghost:false,
       cached:b.cached,sig:b.sig?b.sig+'|sd':null,bodyId:b.bodyId,mesh:{matrixWorld:b.mesh&&b.mesh.matrixWorld},faoSd:1};
     E.bins=E.info.bins||[];
   }
   delete E.info.shape;delete E.info.bins;
-  faoSdMemo.set(b.id,E);
+  faoSdMemo.set(K,E);
   return E.vb||b;
 }
 // Rejoue le corps sans les perçages ni les chanfreins -> {shape, bins, trous, chanfreins, fusion, msgs, ms, err}
-function faoSdFaire(b){
+function faoSdFaire(b,m){
   const t0=Date.now();
-  const Q=faoSdListe(b.id);
+  const Q=faoSdListe(b.id,m);
   const info={trous:Q.exclu.filter(function(f){return f.type==='hole';}).length,
     chanfreins:Q.exclu.filter(function(f){return f.type!=='hole';}).length,fusion:false,msgs:[],ms:0,shape:null,bins:[]};
   // copies : le rejeu réécrit des champs des fonctions (ancres d'arêtes, taux) — jamais celles du document
@@ -131,10 +139,10 @@ function faoSdResume(job){
     (bodies||[]).forEach(function(b){
       if(!b||b.ghost||b.kind!=='body'||b.visible===false)return;
       if(only&&only.indexOf(b.id)<0)return;
-      const Q=faoSdListe(b.id);
+      const m=faoSdMode(job),Q=faoSdListe(b.id,m);
       out.trous+=Q.exclu.filter(function(f){return f.type==='hole';}).length;
       out.chanfreins+=Q.exclu.filter(function(f){return f.type!=='hole';}).length;
-      const E=faoSdMemo.get(b.id);
+      const E=faoSdMemo.get(b.id+'|'+m);
       if(E&&E.b===b&&E.info){ out.calcule=true; if(E.info.fusion)out.fusion=true; if(E.info.err)out.err=E.info.err;
         out.msgs=out.msgs.concat(E.info.msgs||[]); }
     });
