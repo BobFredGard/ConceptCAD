@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**904 versions**, de `2026-09-28b` à `V1.5.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**905 versions**, de `2026-09-28b` à `V1.5.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10334,3 +10334,11 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 - `mfWs` recale le sol dès le changement d'espace ; les cases **Sol**, **Miroir**, **Ombre** et leurs réglages enregistrés ne sont pas touchés : de retour en CAO, le sol revient seulement s'il était allumé.
 
 **Test** : essai dans l'aperçu (sol allumé : FAO = caché, CAO = revenu ; FAO → PLAN → CAO = revenu ; sol éteint : FAO → CAO = reste éteint ; réglages enregistrés inchangés) ; `npm run ci` vert.
+
+## V1.5.19 - Reflet gardé en FAO
+
+**Demande** : Fred, 04/12, après V1.5.18 : « On peut garder l'effet miroir » ; « Il ne me gêne pas pour voir les parcours ».
+
+**Correctif** : `floorSync` (10-scene-3d) — en FAO, seul le disque du sol est caché (`uDisk` à 0) ; le reflet de la pièce reste si la case **Miroir** est cochée. Le plan d'ombre portée reste caché en FAO. Cases et réglages enregistrés toujours inchangés.
+
+**Test** : essai dans l'aperçu (Sol + Miroir : FAO = reflet sans disque, CAO = les deux ; Miroir décoché : FAO = rien, CAO = disque ; Sol décoché : FAO et CAO = reflet seul) ; `npm run ci` vert.

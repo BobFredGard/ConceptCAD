@@ -142,7 +142,7 @@ function updateMirror(){
   mirrorTexMat.multiply(floorMesh.matrixWorld);
   return true;
 }
-function floorFaoHide(){ // V1.5.18 : sol (disque, reflet, plan d'ombre) caché dans l'atelier FAO
+function floorFaoHide(){ // V1.5.18 : sol (disque, plan d'ombre) caché dans l'atelier FAO ; le reflet reste (V1.5.19)
   try{return typeof viewFaoActive==='function'&&viewFaoActive();}catch(e){return false;}
 }
 function floorSync(){
@@ -151,13 +151,14 @@ function floorSync(){
   if(!floorMesh||!mirrorU)return;
   const env=typeof vEnvActive==='function'&&vEnvActive();
   // bords toujours fondus dans le fond (le disque s'arrêtait net à 400 mm, visible en thème Clair)
-  mirrorU.uDisk.value=floorOn?1:0;mirrorU.uRefl.value=mirrorOn?1:0;mirrorU.uFade.value=1;mirrorU.uReflK.value=env?0.8:0.62;
+  // V1.5.18 (Fred, 04/12) : en FAO, le sol (disque) est caché ; V1.5.19 : le reflet reste (« On peut garder l'effet miroir »).
+  // Les cases (floorOn, mirrorOn) ne sont pas touchées : tout est recalculé ici à chaque passage, le sol revient en CAO s'il était allumé.
+  const solVu=floorOn&&!floorFaoHide();
+  mirrorU.uDisk.value=solVu?1:0;mirrorU.uRefl.value=mirrorOn?1:0;mirrorU.uFade.value=1;mirrorU.uReflK.value=env?0.8:0.62;
   const fm=floorMesh.material,tr=true;
   if(fm.transparent!==tr){fm.transparent=tr;fm.depthWrite=!tr;fm.needsUpdate=true;}
   floorMesh.renderOrder=tr?-3:0;
-  // V1.5.18 (Fred, 04/12) : en FAO, le sol est caché ; de retour en CAO, il revient s'il était allumé.
-  // Les cases (floorOn, mirrorOn) ne sont pas touchées : la visibilité est recalculée ici à chaque passage.
-  floorMesh.visible=(floorOn||mirrorOn)&&!floorFaoHide();
+  floorMesh.visible=solVu||mirrorOn;
   mirrorDirty=true;
 }
 function floorMeshes(){

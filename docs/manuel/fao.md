@@ -7,7 +7,7 @@
 ## Posage
 
 - Le repère du posage est **le repère d'usinage** : origine sur un des **27 points cardinaux** du brut ou du modèle, directions Z / X sur un axe, une face ou une arête, cases « Inverser ». La vue tourne autour du Z du posage ; l'éclairage le suit.
-- **Pas de sol en FAO** : le sol (disque, reflet et ombre portée) est caché dans l'atelier FAO ; il revient en CAO s'il était allumé, sans toucher aux cases **Sol**, **Miroir** et **Ombre**.
+- **Pas de sol en FAO** : le sol (disque et ombre portée) est caché dans l'atelier FAO, le reflet de la pièce reste (case **Miroir**) ; le sol revient en CAO s'il était allumé, sans toucher aux cases **Sol**, **Miroir** et **Ombre**.
 - **Brut** : boîte, cylindre ou corps réel du modèle ; marges et surépaisseurs.
 - **Machine** : Siemens 840D (630 / 1520) ou Fagor 8065, origine G54–G59.
   - **Usinage grande vitesse HSC** (Fagor seulement, comme « Use HSC high speed machining » du post Fusion) : **Automatique** (par défaut) ou **Arrêt**, et **Accélération de lissage** de 30 à 200 % (60 par défaut). En Automatique, chaque opération de fraisage commence par `G501 A<accélération> E<tolérance × 1,2> J100 M1` : E0.12 en Ébauche 3D et poche adaptative, E0.012 ailleurs. `G500` avant un changement d'outil, un perçage en cycle (pointage, perçage, taraudage, alésage) et la fin du programme ; le perçage en hélice est fraisé, donc en HSC. Avec le même outil, l'outil remonte au dégagement avant de changer de mode.
