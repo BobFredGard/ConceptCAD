@@ -103,6 +103,14 @@ function wirePick(){
     // directement sa fenêtre d'apparence de rendu (98-rendu-apparence)
     const h=asmMode==='asm'?null:pick(e);
     try{const a=rdLookAsmHit(e);if(a&&(!h||a.distance<h.distance)){const ac=asmComp(a.t.comp);if(a.t.occ&&magOfComp(ac))magCtx(e.clientX,e.clientY,a.t,ac);else rdLookPop(e.clientX,e.clientY,a.t);return;}}catch(err){}
+    // V1.5.17 : plan du repère, plan de construction ou plan d'origine sous le clic droit → menu avec « Regarder »
+    try{
+      const tp=asmMode==='asm'?null:triadPickPlane(e);
+      if(tp){showCtx(e.clientX,e.clientY,{kind:'plane',id:tp});return;}
+      const c=asmMode==='asm'?null:cgPickAt(e);
+      if(c&&(!h||!c.plane||c.dist<h.distance+1e-6)&&viewLookTarget({kind:'cg',id:c.id,sub:c.sub})){showCtx(e.clientX,e.clientY,{kind:'cg',id:c.id,sub:c.sub});return;}
+      if(!h){const pl=asmMode==='asm'?null:pickPlane(e);if(pl){showCtx(e.clientX,e.clientY,{kind:'plane',id:pl});return;}}
+    }catch(err){}
     if(!h)return;
     const b=bodies.find(x=>x.mesh===h.object);
     ctxPieceNext=b&&b.kind==='import'?importPieceAt(h.object,h.faceIndex):null; // pièce d'un STEP multi-corps

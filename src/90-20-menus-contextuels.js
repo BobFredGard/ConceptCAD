@@ -34,7 +34,9 @@ function ctxPlace(el,x,y){
     (document.head||document.documentElement).appendChild(st);
   }catch(e){}
 })();
-function showCtx(x,y,t){ctxTarget=t;$('ctxMenu').style.display='block';ctxPlace($('ctxMenu'),x,y);
+function showCtx(x,y,t){ctxTarget=t;
+  try{const lb=document.querySelector('#ctxMenu button[data-act="look"]');if(lb)lb.style.display=(t&&viewLookTarget(t))?'':'none';}catch(e){} // V1.5.17 : « Regarder » un plan, une esquisse
+  $('ctxMenu').style.display='block';ctxPlace($('ctxMenu'),x,y);
   try{ if(ctxStepBtn)ctxStepBtn.style.display=(t&&t.kind==='body')?'':'none'; }catch(e){}
   // style du corps : le menu du CORPS porte la couleur et la transparence (même
   // source que le panneau et que la vue 3D) — masqué ailleurs, comme l'export STEP.
@@ -89,6 +91,7 @@ function showCtx3D(x,y,bid){ctxTarget={kind:'body',id:bid};const _bd=bodies.find
 function hideCtx3D(){$('ctxMenu3D').style.display='none';}
 document.querySelectorAll('#ctxMenu button').forEach(b=>b.onclick=()=>{
   const t=ctxTarget;hideCtx();if(!t)return;
+  if(b.dataset.act==='look'){const L=viewLookTarget(t);if(L)viewLookAt(L.P,L.N);return;} // V1.5.17 : en face du plan, sans perspective
   if(t.kind==='cg'){cgCtxAct(b.dataset.act,t);return;} // construction (79)
   if(b.dataset.act==='rename'){
     const n=prompt('Nouveau nom :',curName(t));if(!n)return;

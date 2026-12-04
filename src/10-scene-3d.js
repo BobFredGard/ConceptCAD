@@ -351,6 +351,28 @@ function viewLookAt(P,N){
    si l'on partait d'une vue en face. Le moindre geste de l'utilisateur (rotation, zoom, déplacement)
    arrête la glissade là où elle est. */
 const CAM_ANIM_MS=480;
+function viewLookTarget(t){
+  // V1.5.17 : « Regarder » un plan (Fred, 04/12) — plan d'origine {kind:'plane'}, élément de
+  // construction {kind:'cg'} (plan, ou plan d'un repère), esquisse {kind:'sketch'} → {P, N} ou null.
+  // P = point visé ramené sur le plan (le cadrage ne saute pas de côté).
+  try{
+    let o=null,n=null;
+    if(t.kind==='plane'&&typeof PLANES!=='undefined'&&PLANES[t.id]){const B=planeBasis(t.id,null);o=new THREE.Vector3();n=B.n.clone();}
+    else if(t.kind==='cg'&&typeof cgGet==='function'){
+      const el=cgGet(t.id);if(!el||(el.kind!=='plane'&&el.kind!=='frame'))return null;
+      let sub=el.kind==='frame'?(t.sub&&CG_O_PLANES[t.sub]?t.sub:'XY'):null;
+      const P=cgSketchBase({plane:'CG',cg:sub?{id:t.id,sub}:{id:t.id}});if(!P)return null;
+      o=new THREE.Vector3(P.o[0],P.o[1],P.o[2]);n=new THREE.Vector3(P.n[0],P.n[1],P.n[2]);
+    }else if(t.kind==='sketch'){
+      const sk=(doc.sketches||[]).find(s=>s.id===t.id);if(!sk)return null;
+      const B=sketchBasis(sk);o=B.o.clone();n=B.n.clone();
+    }
+    if(!o||!n||!(n.lengthSq()>1e-12))return null;
+    n.normalize();
+    const T=controls.target.clone(),P=T.addScaledVector(n,-T.clone().sub(o).dot(n));
+    return {P,N:n};
+  }catch(e){return null;}
+}
 let _camAnim=null;
 function camEase(t){return t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
 function camSnap(){return {P:camera.position.clone(),T:controls.target.clone(),U:camera.up.clone(),fov:camera.fov||viewFov};}
@@ -1485,6 +1507,17 @@ function sketchCamTick(){
 function sketchRestoreCamera(){
   try{
     const keep=_skKeep&&skEdit&&_skOrtho;
+    // V1.5.17 (Fred, 04/12 : sortie d'esquisse en glissant) : vue d'esquisse traduite en pose de caméra
+    // perspective — même direction, même haut, même échelle au centre, angle de champ VW_FLAT_FOV
+    // (l'esquisse est sans perspective) : la glissade remet la perspective en partant de là
+    let S0=null;
+    try{
+      if(skEdit&&_skOrtho&&renderer){
+        const B=sketchBasis(skEdit),T=B.o.clone().addScaledVector(B.u,skView.cx).addScaledVector(B.v,skView.cy);
+        const Hr=renderer.domElement.clientHeight||600,dist=Hr/(2*(skView.s||2.2)*camTanH(VW_FLAT_FOV));
+        S0={P:T.clone().addScaledVector(skOrbWorld(skOrb.D),dist),T,U:skOrbWorld(skOrb.U),fov:VW_FLAT_FOV};
+      }
+    }catch(e){S0=null;}
     let K=null;
     if(keep){ // vue 3D gardée à l'ouverture → la sortie garde aussi l'orientation de l'esquisse
       const B=sketchBasis(skEdit);
@@ -1510,6 +1543,7 @@ function sketchRestoreCamera(){
     _skPrevCam=null; _skOrtho=null; _skOrigCam=null; _skKeep=false; _skAnim=null; skOrb={R:[1,0,0],U:[0,1,0],D:[0,0,1]};
     _skH=_skHi=null; _skEdge=false; try{skSvgPHide();}catch(e){}
     try{viewCenterShift();}catch(e){} // recentrage sur la zone libre (neutre pendant l'esquisse)
+    if(S0)camAnimStart(S0,false); // V1.5.17 : glissade vers la vue 3D
   }catch(e){}
 }
 function skHostLimit(sk){

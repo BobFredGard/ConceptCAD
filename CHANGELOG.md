@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**902 versions**, de `2026-09-28b` à `V1.5.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**903 versions**, de `2026-09-28b` à `V1.5.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10313,3 +10313,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 - esquisse : `skAnimStart` / `skAnimTick` — ouverture à plat depuis la vue 3D : la vue d'esquisse part de l'orientation et de l'échelle de la vue 3D et glisse jusqu'au cadrage à plat (recalculé si la mise en page bouge pendant la glissade) ; touche `N`, bouton d'orbite et cube de vue pendant l'esquisse glissent aussi.
 
 **Test** : essai dans l'aperçu (vue de face : direction et angle de champ intermédiaires, 0,3° à l'arrivée ; rotation pendant la glissade : arrêtée, perspective revenue ; ouverture d'esquisse : orientation et échelle intermédiaires, à plat à l'arrivée ; `N` après inclinaison) ; `npm run ci` vert.
+
+## V1.5.17 - Sortie d'esquisse en glissant, « Regarder » sur les plans et les esquisses
+
+**Demande** : Fred, 04/12, sur les deux points laissés de côté en V1.5.16 : « Les point 1 et 2 ajoute ».
+
+**Correctif** :
+- sortie d'esquisse : la vue d'esquisse est traduite en pose de caméra (même direction, même échelle, sans perspective) et `camAnimStart` glisse jusqu'à la vue 3D d'avant ; la perspective revient sur le premier tiers ;
+- **Regarder** (`viewLookTarget`) : plans d'origine, plans de construction (et plans d'un repère), esquisses — dans le menu de l'arborescence et au clic droit dans la vue 3D (plan du repère, plan de construction devant la pièce, plan d'origine dans le vide) ; le point visé est ramené sur le plan.
+
+**Test** : essai dans l'aperçu (Regarder XY, XZ, YZ, une esquisse, un plan décalé de construction depuis l'arbre et par clic droit dans la vue ; bouton absent sur une fonction ; sortie d'esquisse par Abandonner et Terminer : de 0,3° à 50°, retour exact à la vue iso) ; `npm run ci` vert.
