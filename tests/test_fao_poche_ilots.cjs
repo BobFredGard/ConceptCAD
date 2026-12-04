@@ -176,6 +176,23 @@ const vm=require('vm');
     const d=document.createElement('div');faoPocketIslRows(d,job,op);
     const txt=(function w(n){return (n.textContent||'')+(n.children||[]).map(w).join(' ');})(d);
     att(/Passes en Z/.test(txt)&&/Passes droites/.test(txt)&&/Tour des îlots/.test(txt)&&/Trous ignorés/.test(txt),'fiche : passes en Z, droites, tour des îlots, trous');
+    // ---- V1.5.11 (Fred, 04/12) : trou sous le fond d'une poche qui débouche aussi dans le canal voisin, plus
+    // bas : sa section est un grand arc ouvert, plus un cercle. Bouché jusqu'à sa corde : la fraise ne descend
+    // pas dans le trou (sous le fond 14 de la poche), le canal (fond 8) est vidé jusqu'au bout.
+    {
+      let T=cut(box(0,0,0,60,40,20),box(10,10,14,30,30,21));
+      T=cut(T,box(30,17,8,55,23,21));
+      T=cut(T,cyl(27,20,4,4,11));
+      const MT=tess(T);
+      const lp=[[10,10],[30,10],[30,17],[55,17],[55,23],[30,23],[30,30],[10,30]];
+      const mvT=faoGenPocketIsl(MT,{toolD:2,secu:30,ztop:20,zbot:8,radial:0,axial:0,loop:lp,side:'center',extra:0,frame:null,
+        cfg:faoPiCfg({nZ:3},2),shapes:[T]});
+      const sT=samples(mvT);
+      const dansTrou=sT.filter(function(q){return q[0]<29&&q[2]<14-0.01;}).length;
+      att(mvT.diag&&mvT.diag.holes>0,'trou ouvert sur le canal : bouché ('+(mvT.diag&&mvT.diag.holes)+')');
+      att(dansTrou===0,'trou ouvert sur le canal : la fraise n y descend pas ('+dansTrou+' points sous le fond 14)');
+      att(sT.some(function(q){return q[0]>50&&Math.abs(q[2]-8)<0.01;}),'trou ouvert sur le canal : canal vidé jusqu au fond 8');
+    }
     return {P:P,ATT:ATT};
   })()`,ctx);
   out.P.forEach(s=>console.log('  '+s));

@@ -515,16 +515,30 @@ function* faoGenPocketIslIt(mesh,o){
     const M=faoPiPrimsMask(prims,G);
     for(let k=0;k<N;k++)if(H[k]>z+1e-4)M[k]=1;
     // trous qui s'ouvrent dans la zone au-dessus du fond : bouchés (cercles, vide dedans)
+    // V1.5.11 : trou qui débouche aussi dans une poche voisine (Fred, 04/12 : Ø6 sous le
+    // fond d'une rainure, ouvert sur le canal d'à côté) : sa section n'est plus un cercle mais un grand arc
+    // (plus d'un demi-cercle) ; la poche y descendait et suivait le bord de la zone. Bouché jusqu'à la
+    // corde de l'arc : le canal voisin reste libre. Un bout de rainure (demi-cercle) n'est jamais bouché.
     if(C.trous>0){
+      const holeMask=[];
       prims.forEach(function(p){
-        if(p.k!=='c'||2*p.r>C.trous+1e-6)return;
+        const arc=p.k==='a'&&Math.abs(p.sw)>Math.PI*1.1;
+        if(!(p.k==='c'||arc)||2*p.r>C.trous+1e-6)return;
         const ci=Math.floor((p.cx-G.X0)/g),cj=Math.floor((p.cy-G.Y0)/g);
         if(ci<0||cj<0||ci>=nx||cj>=ny||M[cj*nx+ci]||!Zin[cj*nx+ci])return; // pas un trou (bossage) ou hors zone
+        // arc : côté de la corde où se trouve le centre
+        let side=null;
+        if(arc){const ax=p.cx+p.r*Math.cos(p.a0),ay=p.cy+p.r*Math.sin(p.a0),bx=p.cx+p.r*Math.cos(p.a0+p.sw),by=p.cy+p.r*Math.sin(p.a0+p.sw);
+          const s0=(bx-ax)*(p.cy-ay)-(by-ay)*(p.cx-ax);side=function(x,y){return ((bx-ax)*(y-ay)-(by-ay)*(x-ax))*s0>=0;};}
         p.fill=1;diag.holes++;
-        const n=Math.ceil(p.r/g)+1;
-        for(let j=cj-n;j<=cj+n;j++)for(let i=ci-n;i<=ci+n;i++){
+        holeMask.push({p:p,ci:ci,cj:cj,side:side});
+      });
+      holeMask.forEach(function(h){
+        const p=h.p,n=Math.ceil(p.r/g)+1;
+        for(let j=h.cj-n;j<=h.cj+n;j++)for(let i=h.ci-n;i<=h.ci+n;i++){
           if(i<0||j<0||i>=nx||j>=ny)continue;
-          if(Math.hypot(G.X0+(i+0.5)*g-p.cx,G.Y0+(j+0.5)*g-p.cy)<=p.r+0.5*g)M[j*nx+i]=1;
+          const x=G.X0+(i+0.5)*g,y=G.Y0+(j+0.5)*g;
+          if(Math.hypot(x-p.cx,y-p.cy)<=p.r+0.5*g&&(!h.side||h.side(x,y)))M[j*nx+i]=1;
         }
       });
     }

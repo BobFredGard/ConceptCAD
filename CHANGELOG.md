@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**896 versions**, de `2026-09-28b` à `V1.5.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**897 versions**, de `2026-09-28b` à `V1.5.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10247,3 +10247,15 @@ Sur MERLIN-45-001 (Ø6 T2 et Ø4 T1 de la bibliothèque, tout à −2 au plus ba
 - Clé de parcours : empreinte des corps « pièce » (`js.fill`) pour les seules opérations qui lisent le modèle. Documents sans ce rôle : clés inchangées.
 
 **Test** : `test_fao_corps_piece` (15 contrôles, vraie pièce : bloc + rainure oblongue) : sans corps l'ébauche descend à Z 8 dans la rainure ; bouchon qui déborde de 2 à 4 mm sur la pièce : section pleine, aucune coupe dans la rainure ni dans la pièce ; clés (ébauche changée, surfaçage inchangé, corps désactivé) ; fiche, arbre, retour au rôle Mur.
+
+## V1.5.11 - Poche à îlots : un trou ouvert sur une poche voisine est bouché
+
+**Demande** : Fred, 04/12, sur une de ses pièces, dernière opération (poche à îlots, fraise Ø0,8) : « je ne comprends pas la forme tout en bas qui ne suit pas les parois verticales ».
+
+**Cause** : sous le fond d'une rainure s'ouvre un trou Ø6, qui déborde aussi sur le canal voisin, plus profond. Aux cotes du trou, sa section n'est donc plus un cercle complet mais un grand arc ouvert vers le canal. La poche ne bouchait que les cercles complets : elle descendait dans le trou, y suivait le bord de la zone choisie (coins cassés, à côté des parois) et y faisait des reprises en zigzag.
+
+**Correctif** (`src/89-fao-poche-ilots.js`) : un arc de plus d'un demi-cercle, de Ø au plus *Trous ignorés jusqu'à Ø*, centre dans l'air et dans la zone, est bouché jusqu'à sa corde : le canal voisin reste libre. Un bout de rainure (demi-cercle) ou un coin n'est jamais bouché.
+
+Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvements, 2,3 → 1,9 min, reprises 477 → 9.
+
+**Test** : `test_fao_poche_ilots` : trou sous le fond d'une poche, ouvert sur un canal plus bas : bouché, aucune coupe sous le fond de la poche, canal vidé jusqu'à son fond (avant la correction : 3 738 points dans le trou).
