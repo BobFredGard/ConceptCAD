@@ -52,7 +52,7 @@ const vm=require('vm');
     "  points:{O:{x:0,y:0}},entities:[{id:'c1',t:'circle',pc:'O',r:15}],",
     "  constraints:[],dims:[],seq:10};",
     "ensureSketchBasis(circ);doc.sketches=[rect,circ];",
-    "att(faoSketchLoop('zc')===null,'extract : cercle seul -> null (décor ambigu)');",
+    "{const Lc=faoSketchLoop('zc');att(Array.isArray(Lc)&&Lc.length>=8&&Lc.every(p=>Math.abs(Math.hypot(p[0],p[1])-15)<0.05),'extract : cercle seul -> zone ronde R15 (V1.5.12, demande de Fred) ('+(Lc&&Lc.length)+' points)');}",
     "doc.sketches=[rect];",
     // ============ 3. sanitise =============================================
     "const oOk={id:'s1',type:'pocket',limit:{mode:'sketch',sk:'zs1',loop:[[0,0],[40,0],[40,30],[0,30]],side:'center',extra:0}};",

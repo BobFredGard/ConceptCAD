@@ -272,6 +272,9 @@ function faoWkBesoin(op,job){
   // dangereuse : le worker tombe sur un piège et l'opération repasse au calcul normal.
   let fin=op.type==='geofinish'||op.type==='geodesic'||(Array.isArray(op.protect)&&op.protect.length>0)||(Array.isArray(op.faces)&&op.faces.length>0);
   try{ if(faoStockBodyId(job)!=null)fin=true; }catch(e){ fin=true; }
+  // V1.6.0 : contrôle de la pièce (V1.5.29, src/88-fao-72-garde-piece.js) — il lit le maillage fin à la fin
+  // du calcul : sans lui, le worker tombait sur son piège et l'opération repassait au calcul normal
+  try{ if(!fin&&faoGardeOn(op,job,faoToolById(job,op.toolId)))fin=true; }catch(e){}
   return {mid:op.type!=='geofinish'&&op.type!=='geodesic',fin:fin};
 }
 function faoWkCorps(ops,job){

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**919 versions**, de `2026-09-28b` à `V1.5.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**920 versions**, de `2026-09-28b` à `V1.6.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10501,3 +10501,16 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : case « Usiner sans perçages ni chanfreins » (fiche du posage, job.sansDetails, src/89-fao-sans-details.js). faoCorpsFao rejoue le corps à part sans les fonctions Perçage ni les chanfreins exacts (copie des fonctions : le document n'est pas touché ; points de contrôle du rejeu repris jusqu'au premier perçage) et la donne à la FAO à la place du corps : faoActiveMesh, faoPiShapes (Poches-îlots), maillages envoyés au multicœur. La copie doit contenir la vraie pièce : vraie pièce − copie mesurée, union si un chanfrein (arête rentrante) ajoutait de la matière, vraie pièce si le contrôle échoue. Vraie pièce toujours (faoReel) pour l'opération Chanfrein, le contrôle de la pièce (faoGardeOp, faoGardeSeq) ; les perçages lisent occLive comme avant. Clé des parcours : empreinte des fonctions de la copie (faoSdSig) à la place de celle du maillage — changer un perçage ne périme plus les parcours ; la case elle-même sort de la clé des autres opérations. CACHE_VER inchangé (sans la case, rien ne change). MERLIN 0412f : ébauche Ø6 47,8 → 3,6 s, Poches-îlots 112 → 12,4 s, contrôle de la pièce 0 passage, mêmes 3 coins de 0,02 à 0,04 mm² qu'avec la copie à la main.
 
 **Test** : test_fao_sans_details (bloc percé et chanfreiné : la FAO voit le bloc plein, pièce affichée et fonctions inchangées ; Chanfrein et contrôle sur la vraie pièce ; perçage modifié : clé inchangée et copie réutilisée ; maillage du multicœur ; chanfrein dans un coin rentrant : la copie contient la vraie pièce).
+
+## V1.6.0 - Deux cases : sans les perçages, sans les chanfreins
+
+**Demande** (Fred, 04/12) : « Alors, mettre 2 cases, une pour les Perçages et une autre pour les chanfreins ».
+
+**Correctif** : job.sansPercages et job.sansChanfreins à la place de la case unique (job.sansDetails de V1.5.33 lu comme les deux, remplacé au premier clic). faoSdMode (« P », « C », « PC ») ; liste des fonctions retirées, empreinte (faoSdSig) et copie gardée par corps ET par réglage ; les deux champs restent hors de la clé des opérations qui ne lisent pas le modèle. Fiche : deux cases, résumé de ce qui est retiré.
+
+**Test** : test_fao_sans_details 6 (perçages seuls : chanfrein gardé, trou bouché ; chanfreins seuls : trou gardé ; une empreinte par réglage, les deux cases = l'ancienne case ; aucune case : vraie pièce).
+
+**Suites lentes réparées à la livraison** (ci:full, hors suite rapide) :
+- contrôle de la pièce (V1.5.29) trop lent avec une grosse fraise sur un maillage fin (test_fao_geodesique, test_fao_faces : plus de 20 min) : triangles candidats réunis une fois par déplacement, tri sur les boîtes, bornes basses par le milieu du tronçon avant le calcul exact (faoGardeCand, faoGardePT) — même résultat, géodésique Ø30 230 → 48 s de contrôle ;
+- multicœur : le contrôle de la pièce lit le maillage fin — envoyé maintenant aux workers (faoWkBesoin) ; sans lui, un contour sur arêtes repassait au calcul normal (test_fao_multicoeur) ;
+- test_fao 029 : maillages d'essai fermés (trou à couvercle) — contrôle de la pièce coupé pour ce cas d'école ; test_fao_sketch_zone : un cercle seul sert de zone depuis V1.5.12 ; test_fao_fiche_onglets : onglet Réglages (champ Nom, V1.5.23).

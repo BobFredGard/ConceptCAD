@@ -80,6 +80,17 @@ function faoGardeSP(a,b,P){
   return m;
 }
 // tranches de la fraise : [hauteur depuis la pointe, rayon]
+// V1.6.0 : distance d'un POINT au polygone (0 dedans) — sert de borne basse : distance(trajet, P) ≥ distance(milieu, P) − ½ longueur
+function faoGardePT(px,py,P){
+  if(P.length>=3){let ar=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];ar+=p[0]*q[1]-q[0]*p[1];}
+    if(Math.abs(ar)>1e-8){let s=0,ok=true;
+      for(let i=0;i<P.length&&ok;i++){const p=P[i],q=P[(i+1)%P.length],cr=(q[0]-p[0])*(py-p[1])-(q[1]-p[1])*(px-p[0]);
+        if(Math.abs(cr)<1e-12)continue;const sg=cr>0?1:-1;if(!s)s=sg;else if(sg!==s)ok=false;}
+      if(ok&&s)return 0;}}
+  if(P.length===1)return Math.hypot(px-P[0][0],py-P[0][1]);
+  let m=1/0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];const d=faoGardePS(px,py,p[0],p[1],q[0],q[1]);if(d<m)m=d;}
+  return m;
+}
 function faoGardeTranches(R,kind,rc){
   rc=kind==='ball'?R:(kind==='bull'?Math.max(0,Math.min(R,+rc||0)):0);
   if(rc<=1e-6)return [[0,R]];
@@ -90,25 +101,49 @@ function faoGardeTranches(R,kind,rc){
   return out;
 }
 // écart (mm) le plus grand de la fraise dans la pièce le long de a→b à la cote zc (pointe), 0 = sûr
-function faoGardeSeg(I,a,b,zc,tr,tol){
-  const c=I.c,Rm=tr[tr.length-1][1];
-  const x0=Math.min(a[0],b[0])-Rm,x1=Math.max(a[0],b[0])+Rm,y0=Math.min(a[1],b[1])-Rm,y1=Math.max(a[1],b[1])+Rm;
-  const qn=++I.q,V=I.V,T=I.T,bx=I.bx;let pire=0;
-  const zLow=zc+tr[0][0]+tol;
+// Triangles candidats d'une zone : boîte (x0,y0)-(x1,y1), assez hauts (z ≥ zLow) — sans doublon
+function faoGardeCand(I,x0,y0,x1,y1,zLow){
+  const c=I.c,qn=++I.q,bx=I.bx,out=[];
   for(let j=Math.floor(y0/c);j<=Math.floor(y1/c);j++)for(let k=Math.floor(x0/c);k<=Math.floor(x1/c);k++){
     const L=I.S.get((k+32768)*65536+(j+32768));if(!L)continue;
     for(let q=0;q<L.length;q++){const t=L[q];if(I.seen[t]===qn)continue;I.seen[t]=qn;
       if(bx[t*5+4]<zLow)continue;
       if(bx[t*5]>x1||bx[t*5+2]<x0||bx[t*5+1]>y1||bx[t*5+3]<y0)continue;
+      out.push(t);}}
+  return out;
+}
+// Lc (V1.6.0) : candidats déjà réunis pour tout le déplacement (faoGardeMove) — la grille n'était relue pour
+// chaque tronçon de 0,02 mm en Z (géodésique Ø30 : 470 000 tronçons × 1 400 triangles)
+function faoGardeSeg(I,a,b,zc,tr,tol,Lc){
+  const Rm=tr[tr.length-1][1];
+  const x0=Math.min(a[0],b[0])-Rm,x1=Math.max(a[0],b[0])+Rm,y0=Math.min(a[1],b[1])-Rm,y1=Math.max(a[1],b[1])+Rm;
+  const V=I.V,T=I.T,bx=I.bx;let pire=0;
+  const zLow=zc+tr[0][0]+tol;
+  const sx0=Math.min(a[0],b[0]),sx1=Math.max(a[0],b[0]),sy0=Math.min(a[1],b[1]),sy1=Math.max(a[1],b[1]);
+  const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,h2=Math.hypot(b[0]-a[0],b[1]-a[1])/2;
+  const C0=Lc||faoGardeCand(I,x0,y0,x1,y1,zLow);
+  for(let q=0;q<C0.length;q++){const t=C0[q];
+      if(bx[t*5+4]<zLow){if(Lc)break;continue;} // Lc trié du plus haut au plus bas
+      if(bx[t*5]>x1||bx[t*5+2]<x0||bx[t*5+1]>y1||bx[t*5+3]<y0)continue;
+      // V1.6.0 : tri rapide sur les boîtes — à la distance horizontale minimale possible (boîte du trajet ↔ boîte du
+      // triangle), la fraise n'est pas plus basse que sa première tranche plus large : triangle plus bas = rien à toucher
+      {const gx=Math.max(0,bx[t*5]-sx1,sx0-bx[t*5+2]),gy=Math.max(0,bx[t*5+1]-sy1,sy0-bx[t*5+3]),g=Math.sqrt(gx*gx+gy*gy);
+       let s0=0;while(s0<tr.length&&tr[s0][1]-tol<=g)s0++;
+       if(s0>=tr.length||bx[t*5+4]<zc+tr[s0][0]+tol)continue;}
       const A=V[T[t][0]],B=V[T[t][1]],C=V[T[t][2]];
-      for(let s=0;s<tr.length;s++){const zs=zc+tr[s][0]+tol;if(bx[t*5+4]<zs)break;
-        const r=tr[s][1]-tol;if(r<=0)continue;
+      // V1.6.0 : distance du trajet au triangle entier vu de dessus — chaque tranche ne garde qu'une partie du
+      // triangle (plus loin ou à égale distance) : les tranches de rayon ≤ d0 ne peuvent rien toucher. Le
+      // contrôle refaisait jusqu'à 24 tranches par triangle (géodésique Ø30 : plus de 20 minutes)
+      const d0=Math.max(0,faoGardePT(mx,my,[[A[0],A[1]],[B[0],B[1]],[C[0],C[1]]])-h2); // borne basse
+      if(d0>=Rm-tol)continue;
+      for(let s=0;s<tr.length;s++){const r=tr[s][1]-tol;if(r<=0||r<=d0)continue;
+        const zs=zc+tr[s][0]+tol;if(bx[t*5+4]<zs)break;
         const P=faoGardeClip(A,B,C,zs);if(!P)break;
+        if(faoGardePT(mx,my,P)-h2>=r)continue; // borne basse : pas de contact, sans le calcul exact
         const d=faoGardeSP(a,b,P);
-        if(d<r&&r-d>pire)pire=r-d;}}}
+        if(d<r&&r-d>pire)pire=r-d;}}
   return pire;
 }
-// points d'un déplacement (arcs en cordes de 0,005 mm, pas de 0,02 mm en Z)
 function faoGardePts(p,m){
   const out=[];
   if(m.arc&&!m.r){const cx=p.x+m.arc.i,cy=p.y+m.arc.j,r=Math.hypot(m.arc.i,m.arc.j);
@@ -125,9 +160,14 @@ function faoGardePts(p,m){
 }
 // écart le plus grand le long du déplacement p→m
 function faoGardeMove(I,p,m,tr,tol){
-  const P=faoGardePts(p,m);let pire=0;
+  const P=faoGardePts(p,m);let pire=0,Lc=null;
+  if(P.length>2){ // plusieurs tronçons : candidats réunis une fois pour tout le déplacement
+    const Rm=tr[tr.length-1][1];let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0,z0=1/0;
+    for(let i=0;i<P.length;i++){const q=P[i];if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];if(q[2]<z0)z0=q[2];}
+    Lc=faoGardeCand(I,x0-Rm,y0-Rm,x1+Rm,y1+Rm,z0+tr[0][0]+tol);
+    const bx=I.bx;Lc.sort(function(u,v){return bx[v*5+4]-bx[u*5+4];});}
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];
-    const e=faoGardeSeg(I,a,b,Math.min(a[2],b[2]),tr,tol);if(e>pire)pire=e;}
+    const e=faoGardeSeg(I,a,b,Math.min(a[2],b[2]),tr,tol,Lc);if(e>pire)pire=e;}
   return pire;
 }
 // Contrôle + réparation : rend {mv, n (passages retirés), d (écart maxi, mm), at:[x,y,z], ms}

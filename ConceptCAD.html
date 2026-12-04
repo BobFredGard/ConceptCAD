@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.5.33';
+const APP_VER='V1.6.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -58138,7 +58138,7 @@ function faoSetupFp(job){
       if(!mm)continue;
       // V1.5.33 : posage « sans perçages ni chanfreins » — empreinte des fonctions de la copie
       // (src/89-fao-sans-details.js) : la copie n'est refaite qu'au calcul d'un parcours
-      const sd=(faoSdOn(job)&&b.kind==='body'&&b.shape)?faoSdSig(b):null;
+      const sd=(faoSdOn(job)&&b.kind==='body'&&b.shape)?faoSdSig(b,faoSdMode(job)):null;
       if(sd){ parts.push('sd'+sd); diag.push(String(b.id)+':sd'+sd); continue; }
       // Le hash porte la GEOMETRIE seule : l'identite du corps n'entre dans aucune
       // trajectoire (faoActiveMesh fusionne les maillages visibles, sans id). Un id
@@ -58177,7 +58177,7 @@ function faoOpMovesKey(op,job){
     for(const k in base){
       if(!Object.prototype.hasOwnProperty.call(base,k)||k==='ops'||k==='open')continue;
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
-      if(k==='sansDetails')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
+      if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)
@@ -60517,6 +60517,9 @@ function faoWkBesoin(op,job){
   // dangereuse : le worker tombe sur un piège et l'opération repasse au calcul normal.
   let fin=op.type==='geofinish'||op.type==='geodesic'||(Array.isArray(op.protect)&&op.protect.length>0)||(Array.isArray(op.faces)&&op.faces.length>0);
   try{ if(faoStockBodyId(job)!=null)fin=true; }catch(e){ fin=true; }
+  // V1.6.0 : contrôle de la pièce (V1.5.29, src/88-fao-72-garde-piece.js) — il lit le maillage fin à la fin
+  // du calcul : sans lui, le worker tombait sur son piège et l'opération repassait au calcul normal
+  try{ if(!fin&&faoGardeOn(op,job,faoToolById(job,op.toolId)))fin=true; }catch(e){}
   return {mid:op.type!=='geofinish'&&op.type!=='geodesic',fin:fin};
 }
 function faoWkCorps(ops,job){
@@ -64270,6 +64273,17 @@ function faoGardeSP(a,b,P){
   return m;
 }
 // tranches de la fraise : [hauteur depuis la pointe, rayon]
+// V1.6.0 : distance d'un POINT au polygone (0 dedans) — sert de borne basse : distance(trajet, P) ≥ distance(milieu, P) − ½ longueur
+function faoGardePT(px,py,P){
+  if(P.length>=3){let ar=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];ar+=p[0]*q[1]-q[0]*p[1];}
+    if(Math.abs(ar)>1e-8){let s=0,ok=true;
+      for(let i=0;i<P.length&&ok;i++){const p=P[i],q=P[(i+1)%P.length],cr=(q[0]-p[0])*(py-p[1])-(q[1]-p[1])*(px-p[0]);
+        if(Math.abs(cr)<1e-12)continue;const sg=cr>0?1:-1;if(!s)s=sg;else if(sg!==s)ok=false;}
+      if(ok&&s)return 0;}}
+  if(P.length===1)return Math.hypot(px-P[0][0],py-P[0][1]);
+  let m=1/0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];const d=faoGardePS(px,py,p[0],p[1],q[0],q[1]);if(d<m)m=d;}
+  return m;
+}
 function faoGardeTranches(R,kind,rc){
   rc=kind==='ball'?R:(kind==='bull'?Math.max(0,Math.min(R,+rc||0)):0);
   if(rc<=1e-6)return [[0,R]];
@@ -64280,25 +64294,49 @@ function faoGardeTranches(R,kind,rc){
   return out;
 }
 // écart (mm) le plus grand de la fraise dans la pièce le long de a→b à la cote zc (pointe), 0 = sûr
-function faoGardeSeg(I,a,b,zc,tr,tol){
-  const c=I.c,Rm=tr[tr.length-1][1];
-  const x0=Math.min(a[0],b[0])-Rm,x1=Math.max(a[0],b[0])+Rm,y0=Math.min(a[1],b[1])-Rm,y1=Math.max(a[1],b[1])+Rm;
-  const qn=++I.q,V=I.V,T=I.T,bx=I.bx;let pire=0;
-  const zLow=zc+tr[0][0]+tol;
+// Triangles candidats d'une zone : boîte (x0,y0)-(x1,y1), assez hauts (z ≥ zLow) — sans doublon
+function faoGardeCand(I,x0,y0,x1,y1,zLow){
+  const c=I.c,qn=++I.q,bx=I.bx,out=[];
   for(let j=Math.floor(y0/c);j<=Math.floor(y1/c);j++)for(let k=Math.floor(x0/c);k<=Math.floor(x1/c);k++){
     const L=I.S.get((k+32768)*65536+(j+32768));if(!L)continue;
     for(let q=0;q<L.length;q++){const t=L[q];if(I.seen[t]===qn)continue;I.seen[t]=qn;
       if(bx[t*5+4]<zLow)continue;
       if(bx[t*5]>x1||bx[t*5+2]<x0||bx[t*5+1]>y1||bx[t*5+3]<y0)continue;
+      out.push(t);}}
+  return out;
+}
+// Lc (V1.6.0) : candidats déjà réunis pour tout le déplacement (faoGardeMove) — la grille n'était relue pour
+// chaque tronçon de 0,02 mm en Z (géodésique Ø30 : 470 000 tronçons × 1 400 triangles)
+function faoGardeSeg(I,a,b,zc,tr,tol,Lc){
+  const Rm=tr[tr.length-1][1];
+  const x0=Math.min(a[0],b[0])-Rm,x1=Math.max(a[0],b[0])+Rm,y0=Math.min(a[1],b[1])-Rm,y1=Math.max(a[1],b[1])+Rm;
+  const V=I.V,T=I.T,bx=I.bx;let pire=0;
+  const zLow=zc+tr[0][0]+tol;
+  const sx0=Math.min(a[0],b[0]),sx1=Math.max(a[0],b[0]),sy0=Math.min(a[1],b[1]),sy1=Math.max(a[1],b[1]);
+  const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,h2=Math.hypot(b[0]-a[0],b[1]-a[1])/2;
+  const C0=Lc||faoGardeCand(I,x0,y0,x1,y1,zLow);
+  for(let q=0;q<C0.length;q++){const t=C0[q];
+      if(bx[t*5+4]<zLow){if(Lc)break;continue;} // Lc trié du plus haut au plus bas
+      if(bx[t*5]>x1||bx[t*5+2]<x0||bx[t*5+1]>y1||bx[t*5+3]<y0)continue;
+      // V1.6.0 : tri rapide sur les boîtes — à la distance horizontale minimale possible (boîte du trajet ↔ boîte du
+      // triangle), la fraise n'est pas plus basse que sa première tranche plus large : triangle plus bas = rien à toucher
+      {const gx=Math.max(0,bx[t*5]-sx1,sx0-bx[t*5+2]),gy=Math.max(0,bx[t*5+1]-sy1,sy0-bx[t*5+3]),g=Math.sqrt(gx*gx+gy*gy);
+       let s0=0;while(s0<tr.length&&tr[s0][1]-tol<=g)s0++;
+       if(s0>=tr.length||bx[t*5+4]<zc+tr[s0][0]+tol)continue;}
       const A=V[T[t][0]],B=V[T[t][1]],C=V[T[t][2]];
-      for(let s=0;s<tr.length;s++){const zs=zc+tr[s][0]+tol;if(bx[t*5+4]<zs)break;
-        const r=tr[s][1]-tol;if(r<=0)continue;
+      // V1.6.0 : distance du trajet au triangle entier vu de dessus — chaque tranche ne garde qu'une partie du
+      // triangle (plus loin ou à égale distance) : les tranches de rayon ≤ d0 ne peuvent rien toucher. Le
+      // contrôle refaisait jusqu'à 24 tranches par triangle (géodésique Ø30 : plus de 20 minutes)
+      const d0=Math.max(0,faoGardePT(mx,my,[[A[0],A[1]],[B[0],B[1]],[C[0],C[1]]])-h2); // borne basse
+      if(d0>=Rm-tol)continue;
+      for(let s=0;s<tr.length;s++){const r=tr[s][1]-tol;if(r<=0||r<=d0)continue;
+        const zs=zc+tr[s][0]+tol;if(bx[t*5+4]<zs)break;
         const P=faoGardeClip(A,B,C,zs);if(!P)break;
+        if(faoGardePT(mx,my,P)-h2>=r)continue; // borne basse : pas de contact, sans le calcul exact
         const d=faoGardeSP(a,b,P);
-        if(d<r&&r-d>pire)pire=r-d;}}}
+        if(d<r&&r-d>pire)pire=r-d;}}
   return pire;
 }
-// points d'un déplacement (arcs en cordes de 0,005 mm, pas de 0,02 mm en Z)
 function faoGardePts(p,m){
   const out=[];
   if(m.arc&&!m.r){const cx=p.x+m.arc.i,cy=p.y+m.arc.j,r=Math.hypot(m.arc.i,m.arc.j);
@@ -64315,9 +64353,14 @@ function faoGardePts(p,m){
 }
 // écart le plus grand le long du déplacement p→m
 function faoGardeMove(I,p,m,tr,tol){
-  const P=faoGardePts(p,m);let pire=0;
+  const P=faoGardePts(p,m);let pire=0,Lc=null;
+  if(P.length>2){ // plusieurs tronçons : candidats réunis une fois pour tout le déplacement
+    const Rm=tr[tr.length-1][1];let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0,z0=1/0;
+    for(let i=0;i<P.length;i++){const q=P[i];if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0];if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];if(q[2]<z0)z0=q[2];}
+    Lc=faoGardeCand(I,x0-Rm,y0-Rm,x1+Rm,y1+Rm,z0+tr[0][0]+tol);
+    const bx=I.bx;Lc.sort(function(u,v){return bx[v*5+4]-bx[u*5+4];});}
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];
-    const e=faoGardeSeg(I,a,b,Math.min(a[2],b[2]),tr,tol);if(e>pire)pire=e;}
+    const e=faoGardeSeg(I,a,b,Math.min(a[2],b[2]),tr,tol,Lc);if(e>pire)pire=e;}
   return pire;
 }
 // Contrôle + réparation : rend {mv, n (passages retirés), d (écart maxi, mm), at:[x,y,z], ms}
@@ -68633,25 +68676,34 @@ function faoSetupFiche(p,setup){
   }
   p.appendChild(rB);
   // V1.5.33 : usiner une copie de la pièce sans perçages ni chanfreins (src/89-fao-sans-details.js)
+  // V1.6.0 : deux cases — perçages, chanfreins (Fred, 04/12)
   if(bl.some(function(b){return b.kind==='body';})){
-    const rSd=faoRow();
-    const cbSd=document.createElement('input'); cbSd.type='checkbox'; cbSd.checked=!!setup.sansDetails;
-    const tSd='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
-      'sans ses perçages ni ses chanfreins : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
+    const md=faoSdMode(setup);
+    const tCom='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
+      'refaite sans eux : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
       'contrôle de la pièce lisent toujours la vraie pièce. La copie contient toujours toute la vraie pièce.';
-    cbSd.title=tSd;
-    cbSd.onchange=function(){ faoSnapshot('usiner sans perçages ni chanfreins');
-      if(cbSd.checked)setup.sansDetails=true; else delete setup.sansDetails;
-      faoChanged(); };
-    rSd.appendChild(mfPickRow(cbSd,'Usiner sans perçages ni chanfreins','',{title:tSd}));
-    p.appendChild(rSd);
-    if(setup.sansDetails){
-      const R=faoSdResume(setup);
+    const caseSd=function(lettre,champ,texte,quoi){
+      const r=faoRow();
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=md.indexOf(lettre)>=0;
+      const t='Usiner sans '+quoi+'. '+tCom; cb.title=t;
+      cb.onchange=function(){ faoSnapshot(texte.toLowerCase());
+        // ancienne case unique (V1.5.33) : remplacée par les deux réglages
+        if(setup.sansDetails){ delete setup.sansDetails; setup.sansPercages=true; setup.sansChanfreins=true; }
+        if(cb.checked)setup[champ]=true; else delete setup[champ];
+        faoChanged(); };
+      r.appendChild(mfPickRow(cb,texte,'',{title:t}));
+      p.appendChild(r);
+    };
+    caseSd('P','sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
+    caseSd('C','sansChanfreins','Usiner sans les chanfreins','les chanfreins');
+    if(md){
+      const R=faoSdResume(setup),P=md.indexOf('P')>=0,C=md.indexOf('C')>=0;
+      const L=[];if(P)L.push(R.trous+' perçage(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');
       const n=document.createElement('div');
       n.className=R.err?'fao-alert':'fao-note';
       n.textContent=R.err?('⚠ '+R.err):
-        (!R.trous&&!R.chanfreins?'Aucun perçage ni chanfrein dans le modèle : la pièce complète sert.':
-        ('Ignorés pour le calcul : '+R.trous+' perçage(s), '+R.chanfreins+' chanfrein(s)'+
+        (!R.trous&&!R.chanfreins?'Rien à retirer du modèle : la pièce complète sert.':
+        ('Ignorés pour le calcul : '+L.join(', ')+
         (R.fusion?' — un chanfrein ajoutait de la matière : la vraie pièce y est gardée.':'.')+
         (R.msgs.length?' Fonctions non refaites sur la copie : '+R.msgs.slice(0,3).join(' ; '):'')));
       p.appendChild(n);
@@ -90244,10 +90296,17 @@ function faoPatternRemap(ops,map){
    rejeu) — changer un perçage ne recalcule plus les parcours qui ne le voient pas. */
 let faoReelProf=0; // > 0 : la vraie pièce (opération Chanfrein, contrôle de la pièce)
 function faoReel(fn){ faoReelProf++; try{ return fn(); }finally{ faoReelProf--; } }
-function faoSdExclu(f){ return !!f&&(f.type==='hole'||(f.type==='xfillet'&&!!f.chamfer)); }
-function faoSdOn(job){ return !!(job&&job.sansDetails)&&!faoReelProf; }
+// V1.6.0 : deux cases (Fred : « mettre 2 cases, une pour les Perçages et une autre pour les chanfreins ») —
+// job.sansPercages, job.sansChanfreins ; job.sansDetails (V1.5.33) = les deux. Mode : 'P', 'C' ou 'PC' ('' = rien).
+function faoSdMode(job){
+  if(!job)return '';
+  const P=!!(job.sansPercages||job.sansDetails),C=!!(job.sansChanfreins||job.sansDetails);
+  return (P?'P':'')+(C?'C':'');
+}
+function faoSdExclu(f,m){ return !!f&&((f.type==='hole'&&m.indexOf('P')>=0)||(f.type==='xfillet'&&!!f.chamfer&&m.indexOf('C')>=0)); }
+function faoSdOn(job){ return !faoReelProf&&!!faoSdMode(job); }
 // Fonctions rejouées du corps `bid` (même partage que occFinalShapeGen) -> {all, exclu}
-function faoSdListe(bid){
+function faoSdListe(bid,m){
   const L=(typeof tlActiveList==='function'?tlActiveList():doc.features)||[];
   const b0=doc.bodies&&doc.bodies[0]&&doc.bodies[0].id;
   const all=[],exclu=[];
@@ -90257,27 +90316,28 @@ function faoSdListe(bid){
     let dans=b===bid;
     if(!dans)try{ dans=occNewBodies(f).indexOf(bid)>=0||occCutExtraBodies(f).indexOf(bid)>=0; }catch(e){}
     if(!dans)return;
-    (faoSdExclu(f)?exclu:all).push(f);
+    (faoSdExclu(f,m)?exclu:all).push(f);
   });
   return {all:all,exclu:exclu};
 }
 // Empreinte de la copie d'un corps (null : rien à retirer, la vraie pièce sert telle quelle)
 const faoSdSigMemo=(typeof WeakMap==='function')?new WeakMap():null;
-function faoSdSig(b){
-  if(faoSdSigMemo&&faoSdSigMemo.has(b))return faoSdSigMemo.get(b);
+function faoSdSig(b,m){
+  let M=faoSdSigMemo&&faoSdSigMemo.get(b);
+  if(M&&Object.prototype.hasOwnProperty.call(M,m))return M[m];
   let s=null;
   try{
-    const Q=faoSdListe(b.id);
+    const Q=faoSdListe(b.id,m);
     if(Q.exclu.length){
       const t=(typeof asmCkPrefix==='function'?asmCkPrefix():'')+b.id+'|'+FORMES_VER+'|'+Q.all.map(featSig).join(';');
       let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619);}
       s=(h>>>0).toString(36)+'_'+Q.all.length+'-'+Q.exclu.length;
     }
   }catch(e){ s=null; }
-  if(faoSdSigMemo)faoSdSigMemo.set(b,s);
+  if(faoSdSigMemo){ if(!M){M={};faoSdSigMemo.set(b,M);} M[m]=s; }
   return s;
 }
-// Copies gardées : une par corps {b, sig, vb, bins, info}
+// Copies gardées : une par corps et par mode {b, sig, vb, bins, info}
 const faoSdMemo=new Map();
 function faoSdFree(E){
   if(!E)return;
@@ -90291,28 +90351,28 @@ function faoSdClear(){ faoSdMemo.forEach(faoSdFree); faoSdMemo.clear(); }
 function faoCorpsFao(job,b){
   // worker du multicœur : corps reçus sans solide -> b (ses maillages sont déjà ceux de la copie)
   if(!faoSdOn(job)||!b||b.kind!=='body'||!b.shape)return b;
-  const sig=faoSdSig(b);
+  const m=faoSdMode(job),sig=faoSdSig(b,m),K=b.id+'|'+m;
   if(!sig)return b;
-  let E=faoSdMemo.get(b.id);
+  let E=faoSdMemo.get(K);
   if(E&&E.sig===sig){
     if(E.b!==b){ E.b=b; if(E.vb)E.vb.mesh={matrixWorld:b.mesh&&b.mesh.matrixWorld}; }
     return E.vb||b;
   }
-  if(E){ faoSdFree(E); faoSdMemo.delete(b.id); }
-  E={b:b,sig:sig,vb:null,bins:[],info:faoSdFaire(b)};
+  if(E){ faoSdFree(E); faoSdMemo.delete(K); }
+  E={b:b,sig:sig,vb:null,bins:[],info:faoSdFaire(b,m)};
   if(E.info.shape){
     E.vb={id:b.id,name:b.name,kind:'body',shape:E.info.shape,shapeFao:null,visible:b.visible,ghost:false,
       cached:b.cached,sig:b.sig?b.sig+'|sd':null,bodyId:b.bodyId,mesh:{matrixWorld:b.mesh&&b.mesh.matrixWorld},faoSd:1};
     E.bins=E.info.bins||[];
   }
   delete E.info.shape;delete E.info.bins;
-  faoSdMemo.set(b.id,E);
+  faoSdMemo.set(K,E);
   return E.vb||b;
 }
 // Rejoue le corps sans les perçages ni les chanfreins -> {shape, bins, trous, chanfreins, fusion, msgs, ms, err}
-function faoSdFaire(b){
+function faoSdFaire(b,m){
   const t0=Date.now();
-  const Q=faoSdListe(b.id);
+  const Q=faoSdListe(b.id,m);
   const info={trous:Q.exclu.filter(function(f){return f.type==='hole';}).length,
     chanfreins:Q.exclu.filter(function(f){return f.type!=='hole';}).length,fusion:false,msgs:[],ms:0,shape:null,bins:[]};
   // copies : le rejeu réécrit des champs des fonctions (ancres d'arêtes, taux) — jamais celles du document
@@ -90359,10 +90419,10 @@ function faoSdResume(job){
     (bodies||[]).forEach(function(b){
       if(!b||b.ghost||b.kind!=='body'||b.visible===false)return;
       if(only&&only.indexOf(b.id)<0)return;
-      const Q=faoSdListe(b.id);
+      const m=faoSdMode(job),Q=faoSdListe(b.id,m);
       out.trous+=Q.exclu.filter(function(f){return f.type==='hole';}).length;
       out.chanfreins+=Q.exclu.filter(function(f){return f.type!=='hole';}).length;
-      const E=faoSdMemo.get(b.id);
+      const E=faoSdMemo.get(b.id+'|'+m);
       if(E&&E.b===b&&E.info){ out.calcule=true; if(E.info.fusion)out.fusion=true; if(E.info.err)out.err=E.info.err;
         out.msgs=out.msgs.concat(E.info.msgs||[]); }
     });
