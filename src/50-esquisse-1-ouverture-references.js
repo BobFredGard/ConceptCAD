@@ -690,8 +690,18 @@ function projPreUpdate(){
 function projVisMap(B){
   // → fonction point 3D → [x, y] du plan où il apparaît à l'écran, ou null (vue de face : inutile)
   try{
-    if(typeof skPersp!=='function'||!skPersp()||!_skH||!camera||!camera.isPerspectiveCamera)return null;
-    const C=camera.position,n=B.n,o=B.o,u=B.u,v=B.v;
+    if(typeof skPersp!=='function'||!skPersp()||!camera)return null;
+    const n=B.n,o=B.o,u=B.u,v=B.v;
+    if(camera.isOrthographicCamera){ // V1.5.15 : vue inclinée orthographique, rayons parallèles au regard
+      const D=skOrbWorld(skOrb.D),dn=D.dot(n);if(Math.abs(dn)<1e-9)return null;
+      return p=>{
+        const X0=p[0]-o.x,Y0=p[1]-o.y,Z0=p[2]-o.z,t=-(X0*n.x+Y0*n.y+Z0*n.z)/dn;
+        const X=X0+D.x*t,Y=Y0+D.y*t,Z=Z0+D.z*t;
+        return [X*u.x+Y*u.y+Z*u.z,X*v.x+Y*v.y+Z*v.z];
+      };
+    }
+    if(!_skH||!camera.isPerspectiveCamera)return null;
+    const C=camera.position;
     const nc=n.x*(o.x-C.x)+n.y*(o.y-C.y)+n.z*(o.z-C.z);
     return p=>{
       const dx=p[0]-C.x,dy=p[1]-C.y,dz=p[2]-C.z,den=n.x*dx+n.y*dy+n.z*dz;

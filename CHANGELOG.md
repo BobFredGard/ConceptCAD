@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**900 versions**, de `2026-09-28b` à `V1.5.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**901 versions**, de `2026-09-28b` à `V1.5.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10291,3 +10291,15 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 - une poche agrandie ne repasse pas dans la partie déjà vidée ;
 - un contour refait ne coupe plus ;
 - la clé, l'enveloppe en cône, les défauts et la fiche des quatre opérations sont vérifiés.
+
+## V1.5.15 - Esquisse sans perspective, vue en face sans perspective, « Regarder »
+
+**Demande** : Fred, 04/12 : « J'aimerais que le rendu soit identique que je sois à plat ou tourné dans la position qui m'intéresse » ; « il faudrait aussi n'avoir aucune perspective activée en mode esquisse » ; « quand je me mets dans un plan, la perspective revienne à 0 et que dès que je tourne le modèle, il reprenne sa valeur » (comme Fusion) ; « Vue en face = Regarder ».
+
+**Cause** : depuis le 29/10, l'esquisse inclinée passait en perspective : le dessin était projeté par CSS (`matrix3d`), les traits s'amincissaient dans le sens de la fuite et ne se distinguaient plus de ceux de la pièce.
+
+**Correctif** :
+- esquisse : vue inclinée orthographique elle aussi (`SK_PERSP_VUE=false`, plan → écran affine, `skOrbL`) ; traits à épaisseur fixe (`vector-effect:non-scaling-stroke`) ; pastilles de points et de contraintes redressées (`skOrbUpright`) ; fantôme masqué en vue inclinée ; accroche aux arêtes vue de biais le long du regard (`projVisMap`) ;
+- vue 3D : `viewFlatOn` / `viewFlatOff` / `viewFlatTick` — vues dessus, face, droite, face du cube de vue et **Regarder** (clic droit sur une face, `viewLookAt`) : angle de champ à 0,3°, caméra reculée d'autant (même taille à l'écran) ; toute rotation remet la perspective réglée, déplacer et zoomer la gardent ; bornes du zoom, vue enregistrée et ouverture d'esquisse tiennent compte du recul.
+
+**Test** : essai dans l'aperçu (vues et cube : 0,3° puis 50° à la rotation ; Regarder sur une face verticale et horizontale ; esquisse inclinée orthographique, traits, pastilles droites ; sortie d'esquisse au bon recul) ; `npm run ci` vert (240/240).

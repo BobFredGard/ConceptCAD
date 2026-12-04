@@ -275,6 +275,11 @@ function camSetFov(f,keep){
   // la même taille à l'écran (seule la convergence des fuyantes change, façon « travelling compensé »).
   f=Math.min(90,Math.max(5,+f||50));
   if(!camera||!camera.isPerspectiveCamera)return;
+  _vwFlat=null; // réglage choisi : la vue « en face » sans perspective s'arrête
+  camFovApply(f,keep);
+  viewFov=f;
+}
+function camFovApply(f,keep){ // angle de champ posé sans changer le réglage (viewFov) — f peut descendre sous 5°
   const t0=Math.tan((camera.fov||50)*Math.PI/360),t1=Math.tan(f*Math.PI/360);
   if(keep&&controls){
     const off=camera.position.clone().sub(controls.target);
@@ -283,8 +288,59 @@ function camSetFov(f,keep){
   // petit angle = caméra lointaine : plans de coupe éloignés d'autant (précision de profondeur gardée)
   const k=Math.max(1,Math.tan(25*Math.PI/180)/t1);
   camera.fov=f;camera.near=0.1*k;camera.far=5000*k;camera.updateProjectionMatrix();
-  viewFov=f;
   if(keep){try{controls.update();}catch(e){}mirrorDirty=true;}
+}
+/* V1.5.15 — VUE EN FACE SANS PERSPECTIVE (Fred, 04/12 : « quand je me mets dans un plan, la
+   perspective revienne à 0 et que dès que je tourne le modèle, il reprenne sa valeur », comme Fusion).
+   Vue de dessus / face / droite, face du cube de vue, « Regarder » (clic droit sur une face) : l'angle
+   de champ tombe à VW_FLAT_FOV, la caméra recule d'autant (le plan visé garde sa taille à l'écran) —
+   à 0,3° les fuyantes ne se voient plus. Dès que la DIRECTION de vue change (rotation, d'où qu'elle
+   vienne), la perspective réglée revient ; déplacer et zoomer la gardent. */
+const VW_FLAT_FOV=0.3;
+let _vwFlat=null; // {D : direction caméra→cible à la mise en face} ; null = perspective ordinaire
+function viewFlatK(){ // rapport de recul de la vue sans perspective (1 hors de ce mode)
+  if(!_vwFlat||!camera||!camera.isPerspectiveCamera)return 1;
+  return Math.tan(viewFov*Math.PI/360)/Math.tan((camera.fov||viewFov)*Math.PI/360);
+}
+function viewFlatOn(){
+  try{
+    if(!camera||!camera.isPerspectiveCamera||!controls)return;
+    if(typeof skEdit!=='undefined'&&skEdit)return; // l'esquisse a sa propre vue (orthographique)
+    camFovApply(VW_FLAT_FOV,true);
+    _vwFlat={D:camera.position.clone().sub(controls.target).normalize()};
+  }catch(e){}
+}
+function viewFlatOff(){
+  if(!_vwFlat)return;
+  _vwFlat=null;
+  try{if(camera&&camera.isPerspectiveCamera)camFovApply(viewFov,true);}catch(e){}
+}
+function viewFlatTick(){ // à chaque image : la vue a tourné → la perspective revient
+  if(!_vwFlat||!camera||!controls)return;
+  if(!camera.isPerspectiveCamera){_vwFlat=null;return;}
+  const d=camera.position.clone().sub(controls.target);
+  if(d.lengthSq()<1e-18)return;
+  if(d.normalize().dot(_vwFlat.D)<1-1e-9)viewFlatOff(); // ~0,003° : toute rotation
+}
+function viewLookAt(P,N){
+  // « Regarder » : la vue se met en face du plan de normale N (côté de la caméra), centrée sur P,
+  // même recul, sans perspective.
+  try{
+    if(!camera||!controls||!P||!N)return;
+    viewFlatOff();
+    const n=N.clone().normalize(),off=camera.position.clone().sub(controls.target);
+    if(off.dot(n)<-1e-6*off.length())n.negate(); // face vue par derrière : on se met de son côté visible (vue par la tranche : normale gardée)
+    const d=off.length()||150;
+    viewSaved=null;
+    controls.target.copy(P);
+    viewUpReset();
+    camera.position.copy(P).addScaledVector(n,d);
+    if(Math.abs(n.dot(_mn))>0.9999){ // plan horizontal : écart infime, comme la vue de dessus (lookAt défini, Y en haut)
+      const B=viewBasis();camera.position.addScaledVector(new THREE.Vector3(B.Y[0],B.Y[1],B.Y[2]),-d*1e-4*Math.sign(n.dot(_mn)));
+    }
+    camera.lookAt(P);controls.update();viewUserMoved=true;
+    viewFlatOn();
+  }catch(e){}
 }
 function orbitSetMode(free){
   orbitFree=!!free;
@@ -508,8 +564,9 @@ function orbitZoomApply(ln,P){
   const dc=camera.position.distanceTo(P);
   // bornes : pas plus près que 0,5 mm du point visé, pas plus loin que 20 m
   let k=Math.exp(ln);
-  if(dc*k<0.5)k=0.5/Math.max(dc,1e-9);
-  if(dc*k>20000)k=20000/Math.max(dc,1e-9);
+  const kf=viewFlatK(); // vue en face sans perspective : caméra reculée d'autant, bornes aussi
+  if(dc*k<0.5*kf)k=0.5*kf/Math.max(dc,1e-9);
+  if(dc*k>20000*kf)k=20000*kf/Math.max(dc,1e-9);
   if(Math.abs(k-1)<1e-9)return false;
   const t=controls.target;
   const oc=camera.position.clone().sub(P).multiplyScalar(k),ot=t.clone().sub(P).multiplyScalar(k);
@@ -729,6 +786,7 @@ function animate(){
   viewRaf(animate);
   try{viewUpSync();}catch(e){} // 2026-10-21-005 : haut de vue = Z du posage / de l'opération en FAO
   orbitTick();controls.update();
+  try{viewFlatTick();}catch(e){} // V1.5.15 : vue en face sans perspective, rotation → perspective revenue
   if(viewCamMoved())viewWake();
   try{if(typeof filModeX!=='undefined'&&filModeX)xRubansSuivre();}catch(e){} // V1.4.1 : arêtes d'un congé en édition à la bonne largeur
   if(!viewVeilleOff){
@@ -806,6 +864,7 @@ function viewCamGet(){
   try{
     let p=camera.position,t=controls.target,u=camera.up;
     if(typeof skEdit!=='undefined'&&skEdit&&_skPrevCam){p=_skPrevCam.pos;t=_skPrevCam.target;u=_skPrevCam.up;}
+    else if(_vwFlat){const kf=viewFlatK();p=t.clone().addScaledVector(p.clone().sub(t),1/kf);} // vue sans perspective : recul ordinaire enregistré
     const a=v=>[v.x,v.y,v.z].map(x=>+(+x).toFixed(4));
     const o={p:a(p),t:a(t),up:a(u),ctx:viewCtxKey()};
     return viewCamRead(o)?o:null;
@@ -880,6 +939,7 @@ function setView(v){
   viewSaved=null; // V1.0.7 : vue choisie → la vue enregistrée du fichier ne revient plus
   // esquisse ouverte : la vue d'esquisse s'oriente (le plan reste éditable)
   try{const SV={iso:[0.6,-0.6,0.6],top:[0,0,1],front:[0,-1,0],right:[1,0,0]};if(SV[v]&&sketchViewDir(SV[v]))return;}catch(e){}
+  viewFlatOff(); // V1.5.15 : perspective remise avant de placer la caméra (recul ordinaire)
   if(v==='iso'){viewFit([0.6,-0.6,0.6]);return;} // Iso = vue complète isométrique
   viewUpReset(); // orbite libre : la vue normalisée se redresse
   const t=controls.target.clone(),d=camera.position.distanceTo(t)||150;
@@ -889,6 +949,7 @@ function setView(v){
   if(v==='front')at(B.Y,-1); // face : depuis l'avant (Y-), Y part vers l'arrière
   if(v==='right')at(B.X,1); // droite : depuis +X
   controls.update();
+  if(v==='top'||v==='front'||v==='right')viewFlatOn(); // V1.5.15 : en face = sans perspective
 }
 
 /* ---------- couleurs / overlay pièces ---------- */
@@ -1015,7 +1076,12 @@ let _skKeep=false; // session ouverte « vue 3D gardée » : la sortie garde l'o
 let _skH=null,_skHi=null,_skEdge=false; // homographie perspective et son inverse (null = orthographique)
 const SK_EDGE=Math.sin(0.5*Math.PI/180); // plan vu par la tranche : dessin masqué (homographie dégénérée)
 const SK_SNAP_FACE=Math.cos(4*Math.PI/180); // lâcher à moins de 4° de face : retour dans le plan
-function skPersp(){return Math.abs(skOrb.D[2])<1-1e-9;} // hors du plan → perspective
+function skPersp(){return Math.abs(skOrb.D[2])<1-1e-9;} // vue hors du plan (inclinée)
+// V1.5.15 (Fred, 04/12 : « n'avoir aucune perspective activée en mode esquisse » ; « que le rendu soit
+// identique que je sois à plat ou tourné ») : vue inclinée = ORTHOGRAPHIQUE elle aussi. Plan → écran
+// redevient affine (skOrbL, groupe SVG transformé) ; traits à épaisseur fixe (vector-effect, 50-4).
+// true = ancienne vue inclinée en perspective (homographie _skH, second SVG projeté par CSS).
+const SK_PERSP_VUE=false;
 function skOrbOn(){return !(Math.abs(skOrb.D[2]-1)<1e-12&&Math.abs(skOrb.U[1]-1)<1e-12);}
 function skOrbL(){ // SVG « vue normale » → SVG affiché, autour du centre du SVG : [l11,l12,l21,l22]
   if(!skOrbOn())return[1,0,0,1];
@@ -1048,14 +1114,26 @@ function skOrbUpright(root){
   // pivote autour du même point) annule la déformation autour de son point d'ancrage ; une
   // étiquette alignée sur sa ligne de cote reprend l'angle de la ligne À L'ÉCRAN.
   // Perspective : application LOCALE (jacobienne de l'homographie au point d'ancrage).
-  root.querySelectorAll('text,rect').forEach(el=>{
+  // V1.5.15 : les PASTILLES (points, accroches : cercles de rayon fixe à l'écran, ≤ 13 px) restent
+  // rondes, comme à plat — un cercle d'esquisse plus grand reste une ellipse, vue de biais.
+  // Pastilles de contraintes (g.skbadge, translate(x,y)) : redressées entières autour de leur coin.
+  root.querySelectorAll('g.skbadge').forEach(el=>{
+    const m=/^\s*translate\(\s*([-\d.e]+)[\s,]+([-\d.e]+)\s*\)\s*$/.exec(el.getAttribute('transform')||'');if(!m)return;
+    const px=+m[1],py=+m[2],L=skOrbJ(px,py),det=L[0]*L[3]-L[1]*L[2];if(Math.abs(det)<1e-9)return;
+    const I=[L[3]/det,-L[1]/det,-L[2]/det,L[0]/det],e=px-(I[0]*px+I[1]*py),f=py-(I[2]*px+I[3]*py);
+    el.setAttribute('transform',`matrix(${I[0]} ${I[2]} ${I[1]} ${I[3]} ${e} ${f}) translate(${px},${py})`);
+  });
+  root.querySelectorAll('text,rect,circle').forEach(el=>{
+    if(el.closest&&el.closest('.skbadge'))return;
+    if(el.tagName==='circle'&&!(+el.getAttribute('r')<=13))return;
     const m=/rotate\(\s*([-\d.e]+)[\s,]+([-\d.e]+)[\s,]+([-\d.e]+)\s*\)/.exec(el.getAttribute('transform')||'');
     let px,py,al=0,dx=1,dy=0;
     if(m){
       px=+m[2];py=+m[3];const r=(+m[1])*Math.PI/180;dx=Math.cos(r);dy=Math.sin(r);
     }else{
-      if(el.tagName!=='text')return;
-      px=+el.getAttribute('x');py=+el.getAttribute('y');
+      if(el.tagName==='circle'){px=+el.getAttribute('cx');py=+el.getAttribute('cy');}
+      else{if(el.tagName!=='text')return;
+        px=+el.getAttribute('x');py=+el.getAttribute('y');}
     }
     if(!isFinite(px)||!isFinite(py))return;
     const L=skOrbJ(px,py),det=L[0]*L[3]-L[1]*L[2];if(Math.abs(det)<1e-9)return;
@@ -1190,6 +1268,7 @@ let _skPrevCam=null, _skBaseDist=400, _skBaseS=2.2, _skOrtho=null, _skOrigCam=nu
 function sketchAlignCamera(){
   try{
     if(!skEdit||!camera||!controls||!renderer) return;
+    viewFlatOff(); // V1.5.15 : recul ordinaire avant de garder la vue 3D (sortie d'esquisse au bon recul)
     _skOrigCam=camera;
     _skPrevCam={pos:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),rot:controls.enableRotate};
     _skBaseS=skView.s||2.2;
@@ -1242,7 +1321,7 @@ function sketchSyncCamera(){
     const Dw=skOrbWorld(skOrb.D), Uw=skOrbWorld(skOrb.U);
     const P=(_skOrigCam&&_skOrigCam.isPerspectiveCamera)?_skOrigCam:null;
     _skH=_skHi=null;_skEdge=false;
-    if(P&&skPersp()){
+    if(P&&SK_PERSP_VUE&&skPersp()){
       const dist=Hr/(2*s*Math.tan((P.fov||50)*Math.PI/360));
       camera=P; controls.object=P;
       P.aspect=Wr/Hr; P.near=Math.max(0.01,dist/1000); P.far=dist*20+20000;

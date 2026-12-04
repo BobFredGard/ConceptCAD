@@ -906,11 +906,14 @@ function mfStatusBar(){
 function mfViewDir(n){
   try{
     if(typeof sketchViewDir==='function'&&sketchViewDir(n))return; // esquisse : orientation de la vue d'esquisse
+    try{viewFlatOff();}catch(e){} // V1.5.15 : recul ordinaire avant de placer la caméra
     viewUpReset(); // orbite libre : la face choisie revient droite
     const t=controls.target.clone(),d=camera.position.distanceTo(t)||150;
     camera.position.set(t.x+n[0]*d,t.y+n[1]*d,t.z+n[2]*d);
     if(Math.abs(n[2])>0.99)camera.position.y-=d*1e-4; // dessus / dessous : léger biais (pas de pôle)
     controls.update();
+    // V1.5.15 : face du cube (une seule composante) = vue en face, sans perspective
+    if(n.filter(x=>Math.abs(x)>1e-6).length===1)try{viewFlatOn();}catch(e){}
   }catch(e){}
 }
 function mfOrbitBtnSync(){
