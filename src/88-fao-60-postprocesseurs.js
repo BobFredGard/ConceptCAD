@@ -513,6 +513,7 @@ function faoOpLabel(op,job){
   const tag=tool?(' [T'+tool.num+' D'+tool.d+(dc?(' corr '+(dc>0?'+':'')+dc):'')+']'):'';
   const off=(op&&op.on===false)?' (désactivée)':'';
   const RA=faoRA(op||{});
+  if(typeof op.name==='string'&&op.name.trim())return op.name.trim()+tag+off; // V1.5.20 : nom choisi par l'utilisateur
   const ra=((op&&(op.type==='pocket'||op.type==='contour'||op.type==='rough3d'||op.type==='facing'))&&(RA.radial>0||RA.axial>0))?(' R'+RA.radial+' A'+RA.axial):'';
   const lim=((op&&op.limit&&(op.limit.mode==='rect'||((op.limit.mode==='chain'||op.limit.mode==='sketch')&&(op.limit.loop||[]).length>=3)))
     ?' [limite]'+(op.limit.stale?'⚠':''):'')

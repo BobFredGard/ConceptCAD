@@ -29,6 +29,7 @@
 
 ## Opérations
 
+- **Renommer une opération** (V1.5.23) : **double-clic** sur son nom dans l'arbre (Entrée = garder, Échap = annuler), ou champ **Nom** de sa fiche. Le nom choisi apparaît dans l'arbre, la fiche et les commentaires du programme ; le parcours n'est pas à refaire. Nom vidé = retour au nom automatique.
 - **Point de départ** (V1.3.35, toutes les opérations de fraisage et de perçage) : l'opération sélectionnée montre sa **fraise (ou son foret)** à l'endroit où l'usinage commence. **Faites-la glisser** à la souris jusqu'au point voulu : elle **y reste**, et le parcours est recalculé pour partir du point usinable le plus proche (coin, point du contour, centre de l'hélice, premier trou, première passe…). La fiche (onglet **Entrées**) affiche le départ choisi ; **Automatique** rend le choix au calcul. La fraise se déplace **à plat, dans le plan où s'arrête sa descente en rapide** (jamais sous le dessus du brut), et ne s'éloigne pas du brut de plus de son Ø + 10 mm (V1.3.37). Échap pendant le glisser annule ; Ctrl+Z aussi.
 - **Surfaçage**, **Poche**, **Contour** (côté auto, passes radiales, attaches ; descente en **paliers** ou en **rampe** réglable).
   - Contour, descente en **Rampe** : la fraise descend en hélice le long du contour, de la **descente / tour** choisie (mm à chaque tour du contour). La fiche propose 10 % du diamètre de l'outil (0,5 mm au moins) ; la valeur se change à volonté (vide ou 0 = revenir à la valeur proposée). Après le calcul, la fiche donne le nombre de tours jusqu'au Bas.

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**908 versions**, de `2026-09-28b` à `V1.5.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**909 versions**, de `2026-09-28b` à `V1.5.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10372,3 +10372,15 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Correctif** : liste de l'arborescence triée comme la timeline (`tlbSteps`), ordre de création à égalité.
 
 **Test** : MERLIN-45-002 : arborescence et timeline donnent Esquisse 1, 4, 2, 3 ; `npm run ci` vert.
+
+## V1.5.23 - Renommer une opération FAO
+
+**Demande** : Fred, 04/12 : « Il faut pouvoir renommer une opération ».
+
+**Correctif** :
+- `op.name` : nom choisi, vide = nom automatique (`faoOpAutoLabel`, l'ancien `faoOpShortLabel`) ; `faoOpShortLabel` le rend en priorité : arbre FAO, titre de la fiche, libellés d'annulation ;
+- `faoOpLabel` (commentaires et `#MSG` du programme) : nom choisi + outil ;
+- renommer : double-clic sur le nom dans l'arbre (`faoOpRenameInline` : Entrée = garder, Échap = annuler, perte du focus = garder ; refusé sur un posage gelé) ou champ **Nom** de la fiche (`faoOpNomRow`, aussi pour la finition de l'ébauche) ; Ctrl+Z annule ;
+- `faoOpSig` ignore `name` : renommer ne périme pas le parcours.
+
+**Test** : essai dans l'aperçu (double-clic → « 1. Perçage des fixations », programme « Perçage des fixations [T12 D14] », parcours non périmé, Ctrl+Z ; champ Nom ; nom vidé = nom automatique ; Échap ; nom gardé dans le fichier enregistré) ; `npm run ci` vert.

@@ -963,7 +963,7 @@ function faoRenderTree(){
         const d=document.createElement('div');
         d.className='fao-op'+(isSel('faoOp',op.id)||faoMultiHas(s.id,op.id)?' sel':'')
           +(off?' isoff':'')+(hid?' ishid':'')+(struck?' struck':'');
-        d.title='Clic = fiche dans le panneau droit · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
+        d.title='Clic = fiche dans le panneau droit · double-clic sur le nom = renommer · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
           +(hid?' — traces masquées dans la 3D (opération toujours active)':'');
         const eye=document.createElement('span');
         eye.textContent=off?'○':'●';
@@ -977,6 +977,9 @@ function faoRenderTree(){
         const lb=document.createElement('span'); lb.className='lb';
         const own=faoPatternOwner(s,op); // V0.99.73 : une répétition peut être répétée
         lb.textContent=(i+1)+'. '+faoOpShortLabel(op)+(own?(' ↻'+(s.ops.indexOf(own)+1)):'');
+        lb.ondblclick=function(ev){ try{ ev.stopPropagation(); ev.preventDefault(); }catch(e){}
+          if(struck){ faoClipMsg('posage « '+s.name+' » gelé — clic droit sur le posage → « Dégeler » d’abord.'); return; }
+          faoOpRenameInline(lb,op,(i+1)+'. '); }; // V1.5.20 : renommer
         if(own)lb.title='Répétée par la répétition n° '+(s.ops.indexOf(own)+1)+' : usinée à la place de la répétition, sur toutes ses copies';
         const tool=faoToolById(s,op.toolId);
         const badge=document.createElement('span');
@@ -1030,7 +1033,50 @@ function faoRenderTree(){
   try{ faoWalls3D(); }catch(e){} // V0.23.20 : corps et esquisses FAO dans la vue
   try{ if(typeof mfFaoArbreSync==='function')mfFaoArbreSync(tree); }catch(e){} // V1.1.13 : habillage des interfaces du futur (97-interface-themes-futur)
 }
+/* V1.5.20 (Fred, 04/12 : « Il faut pouvoir renommer une opération ») : op.name = nom choisi par
+   l'utilisateur ; vide = nom automatique (faoOpAutoLabel). Il remplace le nom dans l'arbre, la fiche,
+   le bouton Annuler et les commentaires du programme (faoOpLabel) ; sans effet sur le parcours
+   (exclu de faoOpSig). Renommer : double-clic dans l'arbre, ou champ « Nom » de la fiche. */
+function faoOpNomSet(op,v){
+  const n=String(v==null?'':v).replace(/[\r\n\t]+/g,' ').trim().slice(0,64);
+  if(n&&n!==faoOpAutoLabel(op))op.name=n;else delete op.name;
+}
+function faoOpNomRow(op){
+  const r=faoRow();
+  r.appendChild(faoLab('Nom'));
+  const t=faoTxt(op.name||'',function(v){ faoOpNomSet(op,v); },0,'renommer l’opération');
+  t.placeholder=faoOpAutoLabel(op);
+  t.title='Nom de l’opération (arbre, programme) — vide = nom automatique « '+faoOpAutoLabel(op)+' ». Aussi : double-clic sur l’opération dans l’arbre.';
+  t.style.flex='1';
+  r.appendChild(t);
+  return r;
+}
+function faoOpRenameInline(lb,op,prefix){
+  // éditeur en place dans la ligne de l'arbre : Entrée = garder, Échap = annuler, vide = nom automatique
+  if(!lb||lb.querySelector('input'))return;
+  const inp=document.createElement('input');inp.type='text';inp.className='fao-in fao-rename';
+  inp.value=faoOpShortLabel(op);inp.placeholder=faoOpAutoLabel(op);
+  inp.style.cssText='width:calc(100% - 2.5em);font:inherit;padding:0 3px;';
+  lb.textContent=prefix;lb.appendChild(inp);
+  let fini=false;
+  const fin=function(ok){
+    if(fini)return;fini=true;
+    const v=inp.value,av=op.name||'';
+    if(ok){const n=String(v).replace(/[\r\n\t]+/g,' ').trim();
+      const nv=(n&&n!==faoOpAutoLabel(op))?n.slice(0,64):'';
+      if(nv!==av){faoSnapshot('renommer « '+faoOpShortLabel(op)+' »');faoOpNomSet(op,v);faoChanged();return;}}
+    faoRenderTree();
+  };
+  ['click','dblclick','mousedown'].forEach(function(k){inp.addEventListener(k,function(e){e.stopPropagation();});});
+  inp.onkeydown=function(e){e.stopPropagation();if(e.key==='Enter'){e.preventDefault();fin(true);}else if(e.key==='Escape'){e.preventDefault();fin(false);}};
+  inp.onblur=function(){fin(true);};
+  inp.focus();inp.select();
+}
 function faoOpShortLabel(op){
+  if(op&&typeof op.name==='string'&&op.name.trim())return op.name.trim(); // V1.5.20 : nom choisi
+  return faoOpAutoLabel(op);
+}
+function faoOpAutoLabel(op){
   if(faoIsPattern(op)){ try{ return faoPatternLabel(faoSetupOfOp(op),op); }catch(e){ return 'Répétition'; } }
   if(typeof tourOpIs==='function'&&tourOpIs(op))return tourOpLabel(op);
   const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
@@ -1466,7 +1512,7 @@ function faoFinCardElement(setup,op,i){
   const r=faoRow();
   const tt=document.createElement('span');
   tt.className='fao-opnum';
-  tt.textContent=(i+1)+'. ↳ Finition de l’ébauche';
+  tt.textContent=(i+1)+'. ↳ '+faoOpShortLabel(op); // V1.5.20 : nom choisi
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P)P.finTool=v; op.toolId=v; delete op.cut; faoFinSync(setup); },
     'Fraise de finition de l’ébauche 3D'));
@@ -1481,6 +1527,7 @@ function faoFinCardElement(setup,op,i){
   }
   r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },'Retirer la finition de l’ébauche (plus de fraise de finition)'));
   d.appendChild(r);
+  d.appendChild(faoOpNomRow(op)); // V1.5.20
   const pi=P?(setup.ops.indexOf(P)+1):0;
   d.appendChild(faoHelp('Faite après l’ébauche'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour des parois à chaque fond'+
     (op.finFond?', et le fond à sa cote (l’ébauche en a laissé)':' (fond déjà usiné à la cote par l’ébauche)')+
@@ -1512,7 +1559,7 @@ function faoOpCardElement(setup,op,i){
   r.appendChild(cb);
   const tt=document.createElement('span');
   tt.className='fao-opnum';
-  tt.textContent=(i+1)+'. '+(typeName[op.type]||op.type);
+  tt.textContent=(i+1)+'. '+(op.name?faoOpShortLabel(op):(typeName[op.type]||op.type)); // V1.5.20 : nom choisi
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ op.toolId=v; delete op.cut; },
     'Outil de cette opération — en changer reprend les vitesses et avances de sa fiche (onglet Outil)'));
@@ -1534,6 +1581,7 @@ function faoOpCardElement(setup,op,i){
     'Descendre cette opération (usinée plus tard)'));
   r.appendChild(faoMini('✕',function(){ setup.ops.splice(i,1); },'Supprimer cette opération'));
   d.appendChild(r);
+  d.appendChild(faoOpNomRow(op)); // V1.5.20
   const rp=faoRow();
   let geoNote=null;
   const rect4=function(){
