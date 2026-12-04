@@ -38,7 +38,7 @@ function exemples() {
   } catch (e) { l = fs.readdirSync(path.join(ROOT, 'Exemples')).map(f => 'Exemples/' + f); }
   return l.filter(f => /\.(conceptcad|miniFusion)$/.test(f) && (!FILTRE || f.includes(FILTRE))).sort();
 }
-const TYPES = { facing: 'Surfaçage', rough3d: 'Ébauche 3D', geofinish: 'Finition', geodesic: 'Géodésique', pocket: 'Poche',
+const TYPES = { facing: 'Surfaçage', rough3d: 'Ébauche 3D', geofinish: 'Finition 3D', geodesic: 'Géodésique', pocket: 'Poche',
   contour: 'Contour', drill: 'Perçage', chamfer: 'Chanfrein', slotcut: 'Découpe 3 tailles' };
 function taches() {
   const t = [];

@@ -3115,6 +3115,17 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       return m;};
     rem={carve:carve,blocked:blocked,blockedAt:blockedAt,topAt:topAt,ptAt:ptAt};
   }
+  // V1.5.27 : ébauche sans passe à vide (faoRoughSansVide) — Escargot / Contours
+  let sv=null;
+  if(esc&&(o.mode==='anneaux'||o.mode==='contours')&&!o.finSeul&&o.sansVide!==false){
+    const btS=isFinite(+o.brutTop)?+o.brutTop:zt,cs=Math.cos(th),sn=Math.sin(th);
+    const stockAt=(SB||stockRawF)?function(x,y){let h=btS;
+      if(SB){let X=x,Y=y;if(th!==0){X=x*cs-y*sn;Y=x*sn+y*cs;}else if(swapped){X=y;Y=x;}
+        if(X<+SB.x0||X>+SB.x1||Y<+SB.y0||Y>+SB.y1)return -1e9;}
+      if(stockRawF)h=Math.min(h,stockRawF(x,y));return h;}:null;
+    try{sv=faoRoughSansVide(M,BB,D,o.cornerR,btS,stockAt);}catch(e){sv=null;}
+  }
+  const svDelta=Math.min(0.3,ap/4),svLmin=Math.max(10,2*D);
   // 2026-10-14-007 : PASSE TORIQUE (src/89-fao-torique.js) — outil à rayon de
   // coin (torique : cornerR ; boule : D/2) : après chaque niveau du moteur
   // (inchangé), passe AJOUTÉE au contact exact de l'outil réel là où la
@@ -3168,6 +3179,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       depart:depMk?{x:depMk.x,y:depMk.y}:null}); // V1.3.35
     else faoRoughAdaptiveLevel(M,BB,zsL,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,airAt:finAir,restCap:finCap,depart:depMk?{x:depMk.x,y:depMk.y}:null});
     aCote(m0L,zsL,L.z);
+    if(sv){sv.carve(moves,m0L);sv.filtre(moves,m0L,L.z,svDelta,L.z-RA.axial-0.02,secu,svLmin,o.mode==='anneaux'&&!!o.uneEntree);}
     if(rem)rem.carve();
     if(bullC&&!esc)bullJobs.push([L.radial,L.z,tvZ]); // conventionnel : contour ajouté en fin d'opération
     yield frameYield(); // dessin progressif 005 : pelage du niveau fini
@@ -3289,6 +3301,114 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // sans zone ; in place, strictement équivalent à l'entrée du flux.
   if(xf)for(let i=0;i<moves.length;i++)xf(moves[i]);
   return moves;
+}
+// V1.5.27 (Fred, 04/12, MERLIN-45-001 : « il y a beaucoup trop de passes qui repassent et
+// repassent au même endroit ») — ÉBAUCHE SANS PASSE À VIDE (Escargot / Contours). Chaque fond
+// de la pièce est un arrêt où le niveau entier est refait : à 7,85 sous 7,90 ou 2,93 sous 3,00,
+// le tour extérieur repassait pour 0,05 mm ; les traversées à la cote filaient en avance travail
+// au-dessus de zones déjà vidées (25 % des coupes à plat sur MERLIN). Carte fine de la matière
+// (brut abaissé par les coupes déjà émises) et dessus de la pièce : un morceau de passe est
+// inutile si, sous le disque de la fraise, il reste au plus `delta` au-dessus de la cote ET
+// qu'aucun fond de la pièce n'est à cette cote (là, la fine couche est le fond fini). Les
+// morceaux inutiles de plus de `Lmin` deviennent remontée + rapide + descente ; le niveau du
+// dessous reprend la fine couche laissée (ap + delta au plus). Hors carte : coupe gardée.
+function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
+  const pad=D+3,x0=BB.x0-pad,y0=BB.y0-pad,W=BB.x1-BB.x0+2*pad,Hh=BB.y1-BB.y0+2*pad;
+  if(!(W>0&&Hh>0)||!M||!M.v||!M.t)return null;
+  const P=Math.max(0.1,D/60,Math.sqrt(W*Hh/3e6));
+  const nx=Math.ceil(W/P)+1,ny=Math.ceil(Hh/P)+1,N=nx*ny;
+  const Z=new Float32Array(N),T=new Float32Array(N).fill(-1e9);
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=x0+i*P,y=y0+j*P;Z[j*nx+i]=stockAt?Math.min(bt,stockAt(x,y)):bt;}
+  // dessus de la pièce (triangles projetés)
+  const V=M.v,Tr=M.t;
+  for(let t=0;t<Tr.length;t++){const a=V[Tr[t][0]],b=V[Tr[t][1]],c=V[Tr[t][2]];
+    const den=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(Math.abs(den)<1e-12)continue;
+    const i0=Math.max(0,Math.floor((Math.min(a[0],b[0],c[0])-x0)/P)),i1=Math.min(nx-1,Math.ceil((Math.max(a[0],b[0],c[0])-x0)/P));
+    const j0=Math.max(0,Math.floor((Math.min(a[1],b[1],c[1])-y0)/P)),j1=Math.min(ny-1,Math.ceil((Math.max(a[1],b[1],c[1])-y0)/P));
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const x=x0+i*P,y=y0+j*P;
+      const l1=((b[1]-c[1])*(x-c[0])+(c[0]-b[0])*(y-c[1]))/den,l2=((c[1]-a[1])*(x-c[0])+(a[0]-c[0])*(y-c[1]))/den,l3=1-l1-l2;
+      if(l1<-1e-9||l2<-1e-9||l3<-1e-9)continue;const z=l1*a[2]+l2*b[2]+l3*c[2],q=j*nx+i;if(z>T[q])T[q]=z;}}
+  const disc=function(R){const o=[],n=Math.ceil(R/P);for(let a=-n;a<=n;a++)for(let b=-n;b<=n;b++)if((a*a+b*b)*P*P<=R*R)o.push(b*nx+a);return {o:o,n:n};};
+  const Rc=Math.max(0.3,D/2-0.3*(+cornerR||0));
+  // dE : un peu dans la fraise (la bande laissée le long d'une paroi n'est jamais touchée) ;
+  // dF (fonds) : un peu plus large — la moindre lunule de matière sur un fond garde la coupe.
+  // Les cases de la pièce elle-même (dessus au-dessus de la cote) ne sont pas à enlever.
+  const dC=disc(Rc),dE=disc(Math.max(0.2,Rc-0.5*P)),dF=disc(Rc+0.5*P),dL=disc(D/2+0.5);
+  // points d'un déplacement (arcs suivis), pas de la grille
+  const pts=function(a,b,f){
+    if(b.arc){const cx=a.x+b.arc.i,cy=a.y+b.arc.j,r=Math.hypot(b.arc.i,b.arc.j);
+      let a0=Math.atan2(a.y-cy,a.x-cx),sw=Math.atan2(b.y-cy,b.x-cx)-a0;
+      if(b.arc.cw){while(sw>=0)sw-=2*Math.PI;}else{while(sw<=0)sw+=2*Math.PI;}
+      const n=Math.max(2,Math.ceil(Math.abs(sw)*r/P));
+      for(let s=0;s<=n;s++){const t=a0+sw*s/n;if(f(cx+r*Math.cos(t),cy+r*Math.sin(t)))return true;}return false;}
+    const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/P));
+    for(let s=0;s<=n;s++)if(f(a.x+(b.x-a.x)*s/n,a.y+(b.y-a.y)*s/n))return true;return false;};
+  // case du centre ; null = disque hors carte
+  const cell=function(x,y,d){const i=Math.round((x-x0)/P),j=Math.round((y-y0)/P);
+    if(i<d.n||j<d.n||i>=nx-d.n||j>=ny-d.n)return null;return j*nx+i;};
+  let done=0;
+  const carve=function(moves,fin){
+    const e=Math.min(moves.length,isFinite(fin)?fin:moves.length);
+    for(let k=Math.max(1,done);k<e;k++){const a=moves[k-1],b=moves[k];if(b.r)continue;
+      const z=Math.max(a.z,b.z);
+      pts(a,b,function(x,y){const c=cell(x,y,dC);if(c===null)return false;
+        for(let q=0;q<dC.o.length;q++){const u=c+dC.o[q];if(Z[u]>z)Z[u]=z;}return false;});}
+    done=Math.max(done,e);};
+  // le morceau a→b à la cote z enlève-t-il quelque chose ?
+  const utile=function(a,b,z,delta,fondZ){
+    return pts(a,b,function(x,y){const c=cell(x,y,dF);if(c===null)return true;
+      for(let q=0;q<dE.o.length;q++){const u=c+dE.o[q];if(T[u]<=z+0.01&&Z[u]-z>delta)return true;}
+      for(let q=0;q<dF.o.length;q++){const u=c+dF.o[q];if(T[u]>=fondZ&&T[u]<=z+0.01&&Z[u]-z>0.005)return true;}
+      return false;});};
+  // trajet droit à la cote sans matière (au plus delta) ni pièce sous la fraise
+  const libre=function(a,b,z,delta){let ok=true;
+    pts(a,b,function(x,y){const c=cell(x,y,dF);if(c===null){ok=false;return true;}
+      for(let q=0;q<dF.o.length;q++){const u=c+dF.o[q];if(Z[u]>z+delta||T[u]>z+0.01){ok=false;return true;}}return false;});
+    return ok;};
+  // hauteur de passage au-dessus de la matière (brut restant et pièce) le long de a→b
+  const passage=function(a,b){let m=-1/0,hors=false;
+    pts(a,b,function(x,y){const c=cell(x,y,dL);if(c===null){hors=true;return true;}
+      for(let q=0;q<dL.o.length;q++){const u=c+dL.o[q];if(Z[u]>m)m=Z[u];if(T[u]>m)m=T[u];}return false;});
+    return hors?1/0:m;};
+  return {
+    carve:carve,
+    // niveau z des moves[m0..] : retire les morceaux inutiles ; rend le nombre de mm retirés
+    filtre:function(moves,m0,z,delta,fondZ,secu,Lmin,glisse){
+      const ok=new Uint8Array(moves.length);
+      const plat=function(k){const a=moves[k-1],b=moves[k];return k>m0&&!b.r&&!b.ent&&Math.abs(a.z-z)<1e-6&&Math.abs(b.z-z)<1e-6;};
+      // dans l'ordre : ce que le niveau a déjà coupé plus tôt compte (traversée d'une zone qu'il vient de vider)
+      for(let k=m0+1;k<moves.length;k++){
+        ok[k]=(plat(k)&&!utile(moves[k-1],moves[k],z,delta,fondZ))?1:0;
+        if(!ok[k]){done=k;carve(moves,k+1);}}
+      const out=moves.slice(0,m0+1);let gain=0;
+      for(let k=m0+1;k<moves.length;){
+        if(!ok[k]){out.push(moves[k]);k++;continue;}
+        let j=k,L=0;
+        while(j<moves.length&&ok[j]){const a=moves[j-1],b=moves[j];
+          L+=b.arc?Math.abs(faoArcSweep(a,b))*Math.hypot(b.arc.i,b.arc.j):Math.hypot(b.x-a.x,b.y-a.y);j++;}
+        const A=moves[k-1],B=moves[j-1];
+        const H=Math.min(secu,Math.max(z+1,passage(A,B)+1));
+        if(L<Lmin){for(let q=k;q<j;q++)out.push(moves[q]);k=j;continue;} // glissement court : gardé
+        // Une seule entrée : droite à la cote si le chemin est dégagé ; sinon remontée seulement pour un
+        // long morceau inutile (10 diamètres et plus : un tour entier refait pour rien), le reste est gardé
+        if(glisse){const d=Math.hypot(B.x-A.x,B.y-A.y);
+          if(d<L-1e-6&&libre(A,B,z,delta)){out.push({r:0,x:B.x,y:B.y,z:z});gain+=L-d;k=j;continue;}
+          if(L<10*D){for(let q=k;q<j;q++)out.push(moves[q]);k=j;continue;}}
+        gain+=L;
+        out.push({r:1,x:A.x,y:A.y,z:H});
+        out.push({r:1,x:B.x,y:B.y,z:H});
+        const nx2=moves[j];
+        if(nx2&&!nx2.r){const zd=Math.min(H,z+delta+1);if(zd<H-1e-9)out.push({r:1,x:B.x,y:B.y,z:zd});out.push({r:0,x:B.x,y:B.y,z:z});}
+        k=j;
+      }
+      if(gain>0){moves.length=0;for(let i=0;i<out.length;i++)moves.push(out[i]);}
+      done=moves.length;
+      return gain;}
+  };
+}
+function faoArcSweep(a,b){
+  const cx=a.x+b.arc.i,cy=a.y+b.arc.j;let sw=Math.atan2(b.y-cy,b.x-cx)-Math.atan2(a.y-cy,a.x-cx);
+  if(b.arc.cw){while(sw>=0)sw-=2*Math.PI;}else{while(sw<=0)sw+=2*Math.PI;}return sw;
 }
 // V1.5.8 (Fred, 04/12, MERLIN-45-001 : « on fait pleins de passes inutiles sur l'extérieur […] on
 // tourne en rond pour rien puisque la dernière va automatiquement y repasser dessus ! ») —

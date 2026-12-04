@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**912 versions**, de `2026-09-28b` à `V1.5.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**913 versions**, de `2026-09-28b` à `V1.5.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10424,3 +10424,18 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 Sur MERLIN-45-001, finition de l'ébauche Ø4 : 1,30 → 1,06 min ; 1 104 → 943 mm coupés. Toutes les parois touchées avant le sont encore à la même cote, à 1,5 mm près (échantillons au pied d'un arrondi).
 
 **Test** : `test_fao_finition_parois` 6 et 7 : poche à flancs à 45° (aucun tour ; le test échoue sans la correction), flancs verticaux (tour gardé), bouton, réglages et libellé de la Finition parois, fonds vidés avec la case, fiche. Barre « + » : `test_fao`, `test_fao_chanfrein`, `test_fao_gamme_3d`.
+
+## V1.5.27 - Ébauche 3D sans passe à vide ; Finition → « Finition 3D », Finition parois avant l'Ébauche 3D
+
+**Demande** : Fred, 04/12, MERLIN-45-001 : « Ebauche 3D -> toujours la même pièce, il y a beaucoup trop de passes qui repassent et repassent au même endroit » ; « on va mettre l'icône "Finition Parois" à droite de Parois et renommer Finition en "Finition 3D" » ; puis « Juste avant Ebauche 3D et juste après Poches-îlots ».
+
+**Cause** : chaque fond de la pièce est un arrêt où le niveau entier est refait (modèle simple du 27/10). Sur MERLIN (Ø6, ap 3), les fonds à 7,90 / 7,85 et 3,00 / 2,93 faisaient refaire le tour extérieur et les anneaux pour 0,05 à 0,07 mm ; les traversées à la cote filaient en avance travail au-dessus de zones déjà vidées. Carte de matière (pas 0,1 mm, brut 20,5) : 2 080 mm des 8 553 mm de coupe à plat enlevaient moins de 0,05 mm.
+
+**Correctif** :
+- `88-fao-90 faoRoughSansVide` (Escargot et Contours, hors finition de l'ébauche ; `op.sansVide:false` l'éteint) : carte fine du brut abaissée par les coupes déjà émises, dans l'ordre, et dessus de la pièce. Un morceau de passe est inutile si sous la fraise il reste au plus min(0,3 ; ap/4) au-dessus de la cote et qu'aucun fond de la pièce n'est à cette cote (cases de fond vues un peu plus large que la fraise : la moindre lunule de fond garde la coupe). Les morceaux inutiles de 2 diamètres (10 mm) et plus deviennent remontée au-dessus de la matière, rapide, descente rapide jusqu'à 1 mm au-dessus de la fine couche. **Une seule entrée** : droite à la cote si le chemin est dégagé ; sinon remontée seulement pour 10 diamètres et plus (un tour entier refait pour rien), le reste est gardé — pas de remontée de plus dans `test_fao_escargot_une_entree`. Hors carte : coupe gardée. Réglage transmis par le dispatcher (`sansVide`).
+- CACHE_VER `2026-12-04-001` : les ébauches Escargot / Contours sont à recalculer.
+- Ruban et barre + Usinage : « Finition » devient « Finition 3D » (arbre, fiche, fiche illustrée) ; « Finition parois » passe entre Poches-îlots et Ébauche 3D.
+
+Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) : 8,11 → 7,10 min ; coupe 8 770 → 7 442 mm ; coupe à plat inutile 2 080 → 725 mm ; niveau 2,93 415 → 28 mm, 7,85 427 → 177 mm (le fond). Sans « une seule entrée » : 6,91 min. Aucune matière oubliée sur la pièce ; restent des marches de 0,05 à 0,07 mm sur des pentes, reprises par la finition.
+
+**Test** : `test_fao_ebauche_sans_vide` (poche à deux fonds 10 / 9,95 : au niveau 9,95 plus aucune coupe loin de la petite poche, 552 → 157 mm, les deux fonds balayés ; le témoin sans le tri repasse partout). `test_fao_barre3d` mis à jour (il ignorait Finition parois et Fraisage auto), `test_fao`, `test_fao_gamme_3d` ; témoin de `test_fao_brut_restant` calculé sans le tri (il comptait des passes dans le vide).

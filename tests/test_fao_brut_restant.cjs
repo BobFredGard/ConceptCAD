@@ -56,7 +56,7 @@ const vm=require('vm');
     const mv16=faoOpMoves(o16,s);
     const mvR=faoOpMoves(o6,s);
     const tR=Date.now()-t0;
-    const o6b=rough('o6b','T2',3); s.ops.push(o6b);
+    const o6b=rough('o6b','T2',3,{sansVide:false}); s.ops.push(o6b); // V1.5.27 : témoin = parcours sans le tri des passes à vide
     const mvP=faoOpMoves(o6b,s);
     s.ops.pop();
     const cutLen=function(mv){let L=0;for(let i=1;i<mv.length;i++)if(!mv[i].r&&!mv[i-1].r)L+=Math.hypot(mv[i].x-mv[i-1].x,mv[i].y-mv[i-1].y,mv[i].z-mv[i-1].z);return L;};

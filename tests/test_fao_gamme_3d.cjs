@@ -139,7 +139,7 @@ const {loadApp}=require('./appvm.cjs');
     const lone=faoOpDefaults('geofinish');lone.g3='par';
     A(faoOpShortLabel(lone)==='Finition des parois','7b : libellé de l’arbre gardé avec l’opération');
     lone.g3='eb';
-    A(faoOpShortLabel(lone)==='Finition','7c : étiquette sans rapport avec le type : libellé ordinaire');
+    A(faoOpShortLabel(lone)==='Finition 3D','7c : étiquette sans rapport avec le type : libellé ordinaire');
     return P;
   })()`,ctx);
   out.forEach(l=>console.log(l));
