@@ -1235,7 +1235,24 @@ function skFitView(){
     {const{W,H}=svgSize();skView={s:Math.max(SK_SCALE_MIN,Math.min(W,H)/SK_DEF_SPAN),cx:0,cy:0};} // esquisse vide : ~130 mm visibles
     skUpdateTols();if(skEdit)drawSketch2D();return;}
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
-  ids.forEach(pid=>{const p=P[pid];if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x;if(p.y<y0)y0=p.y;if(p.y>y1)y1=p.y;});
+  // V1.5.21 (Fred, 04/12, MERLIN-45-002, esquisse 4 : « je ne vois rien ») : on cadre le TRACÉ — un
+  // centre d'arc n'est pas du dessin. Une arête presque droite projetée en arc de 3 822 km de rayon
+  // mettait son centre à des milliers de km : le cadrage dézoomait au minimum, la pièce disparaissait.
+  // Arcs : extrémités + points de l'arc ; cercles : centre ± rayon ; autres points tels quels.
+  const add=(x,y)=>{if(!isFinite(x)||!isFinite(y))return;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;};
+  const centre=new Set(),autre=new Set();
+  (skEdit.entities||[]).forEach(e=>{
+    if(!e)return;
+    for(const k in e){if(typeof e[k]==='string'&&P[e[k]]&&k!=='id')(e.t==='arc'&&k==='pc'?centre:autre).add(e[k]);}
+    try{
+      if(e.t==='arc'){const C=P[e.pc],an=arcAngles(skEdit,e);
+        if(C&&an&&isFinite(e.r||0)){const r=Math.hypot(P[e.pa].x-C.x,P[e.pa].y-C.y);
+          for(let i=0;i<=16;i++){const t=an.a1+(an.a2-an.a1)*i/16;add(C.x+r*Math.cos(t),C.y+r*Math.sin(t));}}}
+      else if(e.t==='circle'&&P[e.pc]&&e.r>0){const C=P[e.pc];add(C.x-e.r,C.y-e.r);add(C.x+e.r,C.y+e.r);}
+    }catch(err){}
+  });
+  ids.forEach(pid=>{if(centre.has(pid)&&!autre.has(pid))return;const p=P[pid];add(p.x,p.y);});
+  if(!(x1>=x0))ids.forEach(pid=>{const p=P[pid];add(p.x,p.y);}); // rien d'autre : tous les points
   // bw/bh plancher 0,01 mm (était 1 mm : une esquisse de 0,5 mm cadrait comme 1 mm)
   const{W,H}=svgSize(),bw=Math.max(x1-x0,0.01),bh=Math.max(y1-y0,0.01);
   skView.s=Math.max(SK_SCALE_MIN,Math.min(SK_SCALE_MAX,Math.min(W/bw,H/bh)*0.7));

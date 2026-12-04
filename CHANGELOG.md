@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**906 versions**, de `2026-09-28b` à `V1.5.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**907 versions**, de `2026-09-28b` à `V1.5.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10352,3 +10352,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Correctif** : `SK_TRANCHE` (75°) — l'ouverture « vue 3D gardée » d'un plan vu à plus de 75° glisse à plat comme une ouverture à plat ; « Cadrer » (`skFitGlisse`) remet de face en glissant, cadré, quand le plan est vu à plus de 75°.
 
 **Test** : MERLIN-45-002 (copie dans D:\Copies-PLM) : « À plat » décoché, vue de face → esquisse 2 à plat et cadrée ; vue iso → vue gardée comme avant ; esquisse inclinée à 87° → Cadrer la remet de face ; `npm run ci` vert.
+
+## V1.5.21 - Cadrage d'esquisse : le tracé, pas le centre des arcs
+
+**Demande** : Fred, 04/12, MERLIN-45-002 : « Avec A plat coché, je ne vois rien » ; « Avec A plat décoché, je la vois » (capture : Esquisse 4, sur la face du dessous, vide).
+
+**Cause** : l'esquisse 4 contient une arête d'un autre composant projetée en construction (« Projetée 27 », arête 71) : presque droite, elle est devenue un arc de 3 822 km de rayon, dont le centre (p30, fixé) est à des milliers de km. `skFitView` cadrait tous les points, ce centre compris : échelle au minimum, centre de la vue à des milliers de km, rien à l'écran. L'ouverture à plat et « Cadrer » utilisent ce cadrage ; l'ouverture « vue 3D gardée » non, d'où la différence.
+
+**Correctif** : `skFitView` cadre le tracé — extrémités et points des arcs, cercles (centre ± rayon), autres points ; un point qui n'est que centre d'arc n'en fait plus partie.
+
+**Test** : MERLIN-45-002 (copie dans D:\Copies-PLM) : les 4 esquisses s'ouvrent à plat depuis la vue iso, cadrées sur la pièce (esquisse 4 : échelle 14,6 px/mm au lieu de 0,15, centre (−1,5 ; 1,5) au lieu de (−653 727 ; 1 796 104)) ; `npm run ci` vert.
