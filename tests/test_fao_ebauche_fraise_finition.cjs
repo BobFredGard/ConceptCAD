@@ -4,6 +4,8 @@
 // (1) générateur o.finSeul : un tour des parois au fond, rien au milieu ; fond vidé si finFond ;
 // (2) faoFinSync : opération liée juste après l'ébauche, outil de finition, laisse 0, suivie ;
 // (3) fiches : choix de la fraise dans l'ébauche, fiche de la liée ; séquence = 2 outils.
+// V1.5.3 (MERLIN-45-001) : (6) trous ignorés par défaut, case pour les finir ; (7) entrées de la
+// finition sur la matière laissée par l'ébauche (plus de rampe depuis le dessus du brut).
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
 (async()=>{
@@ -132,6 +134,45 @@ const vm=require('vm');
     const iT1=g.indexOf('T1 D1'), iT2=g.indexOf('T2 D1'), iF=g.indexOf('Finition de l');
     A(iT1>=0&&iT2>iT1&&iF>iT2,'programme : T1 puis T2 (changement d’outil avant la finition)');
     A(/Finition de l/.test(g),'programme : la finition est annoncée');
+    // --- 7. V1.5.3 : entrées de la finition au-dessus de la matière RESTANTE (ébauche comprise)
+    const fA=faoFinAir(F,s,6);
+    A(typeof fA==='function'&&fA(50,40)<5.31&&fA(50,40)>5.29&&fA(5,5)>=9.99,'matière restante vue par la finition : fond '+(fA?fA(50,40).toFixed(2):'?')+' (5 + 0,3), bord '+(fA?fA(5,5).toFixed(2):'?'));
+    let zE=-1/0;faoOpMoves(F,s).forEach(function(m){ if(m.ent&&!m.r&&inP(m)&&m.z>zE)zE=m.z; });
+    A(zE<=5.3+1+1e-6,'finition : descentes à moins de 1 mm au-dessus de la matière laissée (z max '+zE.toFixed(3)+')');
+    A(faoFinAir(R,s,10)===null,'l’ébauche elle-même : pas de carte de finition');
+    // --- 6. V1.5.3 : trous ignorés (Fred : « c'est ignorer les trous tout simplement »)
+    // poche 20..80 × 20..60 au fond 5, trou rond Ø12 au centre (50,40) jusqu'en bas
+    const V6=[],T6=[];const add=function(p){V6.push(p);return V6.length-1;};
+    const box=[[0,0],[100,0],[100,80],[0,80]];
+    const b0=box.map(function(q){return add([q[0],q[1],0]);}),b1=box.map(function(q){return add([q[0],q[1],10]);});
+    T6.push([b0[0],b0[2],b0[1]],[b0[0],b0[3],b0[2]]);
+    for(let k=0;k<4;k++){const k2=(k+1)%4;T6.push([b0[k],b0[k2],b1[k2]],[b0[k],b1[k2],b1[k]]);}
+    const pk=[[20,20],[80,20],[80,60],[20,60]];
+    const p10=pk.map(function(q){return add([q[0],q[1],10]);}),p5=pk.map(function(q){return add([q[0],q[1],5]);});
+    for(let k=0;k<4;k++){const k2=(k+1)%4;T6.push([b1[k],b1[k2],p10[k2]],[b1[k],p10[k2],p10[k]]);T6.push([p5[k],p10[k2],p5[k2]],[p5[k],p10[k],p10[k2]]);}
+    const NA=[];for(let k=0;k<24;k++)NA.push(k/24*2*Math.PI);
+    pk.forEach(function(q){NA.push(Math.atan2(q[1]-40,q[0]-50)<0?Math.atan2(q[1]-40,q[0]-50)+2*Math.PI:Math.atan2(q[1]-40,q[0]-50));});
+    NA.sort(function(a,b){return a-b;});
+    const ray=function(t){const c=Math.cos(t),sn=Math.sin(t);const f=Math.min(Math.abs(c)>1e-9?30/Math.abs(c):1e9,Math.abs(sn)>1e-9?20/Math.abs(sn):1e9);return [50+c*f,40+sn*f];};
+    const oF=NA.map(function(t){const q=ray(t);return add([q[0],q[1],5]);}),iF5=NA.map(function(t){return add([50+6*Math.cos(t),40+6*Math.sin(t),5]);}),iF0=NA.map(function(t){return add([50+6*Math.cos(t),40+6*Math.sin(t),0]);});
+    for(let k=0;k<NA.length;k++){const k2=(k+1)%NA.length;T6.push([iF5[k],oF[k],oF[k2]],[iF5[k],oF[k2],iF5[k2]]);T6.push([iF0[k],iF5[k2],iF0[k2]],[iF0[k],iF5[k],iF5[k2]]);}
+    const PT={v:V6,t:T6};
+    const g6=function(extra){const o={ap:1.5,ae:2,toolD:6,radial:0,axial:0,secu:20,mode:'anneaux',sens:'avalant',entry:'circ',finSeul:true};
+      if(extra)for(const k in extra)o[k]=extra[k];return faoGenRough3D(PT,BX,10,0,o).filter(function(m){return !m.r;});};
+    const nT=function(L){return L.filter(function(m){return Math.hypot(m.x-50,m.y-40)<6.5;}).length;};
+    const a6=g6({finTrous:true}),b6=g6({finTrous:false});
+    A(nT(b6)>0,'trous finis (case décochée) : la fraise tourne dans le trou ('+nT(b6)+' points)');
+    A(nT(a6)===0,'trous ignorés (défaut) : rien dans le trou ('+nT(a6)+' points)');
+    A(a6.filter(function(m){return m.x<23.01&&Math.abs(m.z-5)<1e-6;}).length>0,'trous ignorés : les parois de la poche restent finies');
+    us.tools.push({id:'TF2',num:8,name:'F',kind:'flat',d:4});
+    const E6={id:'eb6',on:true,toolId:T1,type:'rough3d',ztop:10,zbot:0,ap:1,ae:2,radial:0.2,axial:0,finTool:'TF2'};
+    us.ops.length=0;us.ops.push(E6);faoSanitiseOps(us);
+    const C6=us.ops[1];
+    const k6a=faoOpMovesKey(C6,us);E6.finTrous=false;faoSanitiseOps(us);
+    A(C6.finTrous===false&&faoOpMovesKey(C6,us)!==k6a,'case décochée : la finition liée suit et se recalcule');
+    const cE6=faoOpCardElement(us,E6,0);
+    const cb6=all(cE6).filter(function(n){return /input/i.test(n.tagName||'')&&n.type==='checkbox'&&/trous/i.test(String((n.parentNode&&n.parentNode.textContent)||n.title||''));})[0];
+    A(!!cb6&&cb6.checked===false,'fiche ébauche : case « Finition : ignorer les trous » ('+(cb6?'décochée':'introuvable')+')');
     return P;
   })()`,ctx);
   let ko=0;

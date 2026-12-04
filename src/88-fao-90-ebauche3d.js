@@ -2718,6 +2718,32 @@ function faoLoopAxis(loop){
 // identique) : tests, G-code, estimation et le rendu canonique l'utilisent.
 // V0.99.72 : {n, i} pendant un calcul réparti par couches (worker : couches li % n === i seulement)
 let faoNivPart=null;
+// V1.5.3 (Fred, 04/12, MERLIN-45-001 : « Pour la finition, il me faut éviter les trous et n'usiner
+// que les parois ou contour, îlots compris », puis « c'est ignorer les trous tout simplement ») :
+// TROUS de la pièce = contours ROND de ses sections (sommets à distance constante du milieu, à 3 %
+// près) dont le milieu est vide de matière, quelle que soit leur taille. Sections prises aux cotes
+// `zs`. Rend les cercles {x,y,r} (repère de calcul) ; la finition ne passe jamais dedans.
+function faoFinTrousCercles(M,zs){
+  const out=[];
+  for(let q=0;q<zs.length;q++){
+    const sl=faoSliceZCached(M,zs[q]);
+    if(!sl||!sl.length)continue;
+    let L=[];try{ L=faoChainsClosed(sl); }catch(e){ L=[]; }
+    L.forEach(function(ch){
+      const P=ch&&ch.pts; if(!P||P.length<8)return;
+      let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
+      P.forEach(function(p){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];});
+      const cx=(x0+x1)/2,cy=(y0+y1)/2,r=((x1-x0)+(y1-y0))/4;
+      if(!(r>0.05))return;
+      for(let i=0;i<P.length;i++)if(Math.abs(Math.hypot(P[i][0]-cx,P[i][1]-cy)-r)>Math.max(0.02,0.03*r))return; // pas rond
+      const iv=faoScanIntervals(sl,cy);
+      for(let i=0;i<iv.length;i++)if(cx>=iv[i][0]&&cx<=iv[i][1])return; // matière au milieu : bossage rond
+      for(let i=0;i<out.length;i++){const c=out[i];if(Math.hypot(c.x-cx,c.y-cy)<0.05&&Math.abs(c.r-r)<0.05)return;}
+      out.push({x:cx,y:cy,r:r});
+    });
+  }
+  return out;
+}
 function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // Ébauche 3D en MODE TROCOÏDAL UNIQUE (lot 2026-10-03-004) : pelage à ap
   // constant (ae ≤ 0.25*D), trochoïdes G2/G3 clampées en Y dans les goulets,
@@ -2823,6 +2849,22 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     if(th!==0){const cs=Math.cos(th),sn=Math.sin(th);stockRawF=function(x,y){return sR(x*cs-y*sn,x*sn+y*cs);};}
     else stockRawF=function(x,y){return sR(y,x);};
   }
+  // V1.5.3 : finition de l'ébauche — dessus réel laissé par les opérations précédentes
+  let finAirF=(o.finSeul&&typeof o.finAirAt==='function')?o.finAirAt:null;
+  if(finAirF&&(th!==0||swapped)){
+    const sA=finAirF;
+    if(th!==0){const cs=Math.cos(th),sn=Math.sin(th);finAirF=function(x,y){return sA(x*cs-y*sn,x*sn+y*cs);};}
+    else finAirF=function(x,y){return sA(y,x);};
+  }
+  // air : la fraise tangente à la paroi (0,4 mm près) est un point de finition, pas de la matière
+  const finAir=finAirF?function(x,y,z){
+    if(!(finAirF(x,y)>z+0.01))return true;
+    for(let k=0;k<8;k++){const t=k*Math.PI/4;if(!(finAirF(x+0.4*Math.cos(t),y+0.4*Math.sin(t))>z+0.01))return true;}
+    return false;}:null;
+  // départ des rampes : 0,5 mm au-dessus de la matière restante sous la fraise (pas du brut d'origine)
+  const finCap=finAirF?function(x,y,R){let h=finAirF(x,y);
+    for(let k=0;k<16;k++){const t=k*Math.PI/8;h=Math.max(h,finAirF(x+R*Math.cos(t),y+R*Math.sin(t)));}
+    return h+0.5;}:null;
   if(stockTopF&&(th!==0||swapped)){
     const sW=stockTopF;
     if(th!==0){const cs=Math.cos(th),sn=Math.sin(th);stockTopF=function(x,y){return sW(x*cs-y*sn,x*sn+y*cs);};}
@@ -2967,6 +3009,14 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     else if(swapped){const x=dx;dx=dy;dy=x;}
     depMk={r:1,x:dx,y:dy,z:secu,_dep:1};moves.push(depMk);
   }
+  // V1.5.3 (Fred, 04/12, MERLIN-45-001 : « L'ébauche 3D ne va pas usiner tous les fonds, pourtant je
+  // les demande sans surépaisseur ! ») : une passe posée PILE sur un fond (Fond = 0, finition) voyait
+  // la face du fond comme de la matière à sa propre cote — le dessus d'un palier était contourné au
+  // lieu d'être usiné. Le calcul se fait 0,001 mm au-dessus du fond, puis les coupes sont remises
+  // à la cote exacte.
+  const surFond=function(z){for(let i=0;i<floorsUp.length;i++)if(Math.abs(floorsUp[i]-z)<1e-6)return true;return false;};
+  const zCalc=function(z){return surFond(z)?Math.round((z+0.001)*1e6)/1e6:z;};
+  const aCote=function(m0,zs,z){if(zs===z)return;for(let k=m0;k<moves.length;k++){const m=moves[k];if(Math.abs(m.z-zs)<1e-6)m.z=z;}};
   const nb=isFinite(+o.minipasses)&&+o.minipasses>0?Math.min(50,Math.round(+o.minipasses)):0;
   // FINITION DES PAROIS (8/10) : N contours sur la DERNIÈRE passe en
   // profondeur, offsets radial*(nf-k)/nf → 0 (k=1..nf), le dernier à la cote
@@ -3085,9 +3135,10 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     zCur=L.z;
     // V1.5.1 : finition seule — paroi (fond déjà à la cote) : un seul tour, laisse 0
     if(L.fin&&!L.fond){
-      const zF=Math.min(secu,bandTop);
-      if(bullC)faoBullRingLevel(bullCtx(0),L.z,moves,{sens:o.sens,secu:secu,travelZ:tvZ,linkMax:bullLink,minRun:0,all:true});
-      else faoRoughAdaptiveLevel(M,BB,L.z,D,D/2,secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch});
+      const zF=Math.min(secu,bandTop),m0=moves.length,zs=zCalc(L.z);
+      if(bullC)faoBullRingLevel(bullCtx(0),zs,moves,{sens:o.sens,secu:secu,travelZ:tvZ,linkMax:bullLink,minRun:0,all:true});
+      else faoRoughAdaptiveLevel(M,BB,zs,D,D/2,secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,airAt:finAir,restCap:finCap,restCap:finCap});
+      aCote(m0,zs,L.z);
       if(rem)rem.carve();
       yield frameYield();
       continue;
@@ -3095,11 +3146,13 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     // ESCARGOT : spirale centre -> faces sur le meme plan/levels, memes
     // entrees/travel ; mini-passes et finition restent conventionnelles.
     // 2026-10-08-003 : sens (avalant = sens de coupe constant) porte par opt.
-    if(esc)faoSpiralLevel(M,BB,L.z,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{snail:o.mode==='anneaux'||o.mode==='contours',oneEntry:(o.mode==='anneaux'&&!!o.uneEntree)||o.mode==='contours',contours:o.mode==='contours',travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,zoneDense:typeof o.protectTip==='function',stockTop:stockTopF,remBlocked:rem?rem.blocked:null,remTopAt:rem?rem.topAt:null,remPtAt:rem?rem.ptAt:null,zoneSafe:o.zoneSafe||null,
+    const m0L=moves.length,zsL=zCalc(L.z); // V1.5.3 : calcul au-dessus d'un fond, coupes à la cote
+    if(esc)faoSpiralLevel(M,BB,zsL,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{snail:o.mode==='anneaux'||o.mode==='contours',oneEntry:(o.mode==='anneaux'&&!!o.uneEntree)||o.mode==='contours',contours:o.mode==='contours',travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,zoneDense:typeof o.protectTip==='function',stockTop:stockTopF,remBlocked:rem?rem.blocked:null,remTopAt:finCap?(rem?function(x,y){return Math.min(rem.topAt(x,y),finCap(x,y,D/2)-0.5);}:function(x,y){return finCap(x,y,D/2)-0.5;}):(rem?rem.topAt:null),remPtAt:finAirF?(rem?function(x,y){return Math.min(rem.ptAt(x,y),finAirF(x,y));}:finAirF):(rem?rem.ptAt:null),zoneSafe:o.zoneSafe||null,
       bullFaces:bullC?function(zz){return faoBullRingRuns(bullCtx(L.radial),zz,o.sens==='avalant',true);}:null,
       bullOK:bullC?function(x,y,zz){return bullCtx(L.radial).tipB(x,y)<=zz+1e-6;}:null,
       depart:depMk?{x:depMk.x,y:depMk.y}:null}); // V1.3.35
-    else faoRoughAdaptiveLevel(M,BB,L.z,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,depart:depMk?{x:depMk.x,y:depMk.y}:null});
+    else faoRoughAdaptiveLevel(M,BB,zsL,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,airAt:finAir,restCap:finCap,depart:depMk?{x:depMk.x,y:depMk.y}:null});
+    aCote(m0L,zsL,L.z);
     if(rem)rem.carve();
     if(bullC&&!esc)bullJobs.push([L.radial,L.z,tvZ]); // conventionnel : contour ajouté en fin d'opération
     yield frameYield(); // dessin progressif 005 : pelage du niveau fini
@@ -3162,8 +3215,10 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
         for(let k=1;k<=nf;k++){
           const off=RA.radial*(nf-k)/nf;
           // 2026-10-14-010 : outil à rayon de coin — anneau au contact réel, en place
-          if(bullC)faoBullRingLevel(bullCtx(off),zj,moves,{sens:o.sens,secu:secu,travelZ:tvJ,linkMax:bullLink,minRun:rem?5:0,all:true});
-          else faoRoughAdaptiveLevel(M,BB,zj,D,D/2+off,secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvJ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch});
+          const m0j=moves.length,zsj=zCalc(zj); // V1.5.3
+          if(bullC)faoBullRingLevel(bullCtx(off),zsj,moves,{sens:o.sens,secu:secu,travelZ:tvJ,linkMax:bullLink,minRun:rem?5:0,all:true});
+          else faoRoughAdaptiveLevel(M,BB,zsj,D,D/2+off,secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvJ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch});
+          aCote(m0j,zsj,zj);
           yield frameYield(); // dessin progressif 005 : finition k
         }
       }
@@ -3190,6 +3245,19 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     if(nm!==moves){moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);}
   }
   if(depMk){const k=moves.indexOf(depMk);if(k>=0)moves.splice(k,1);}
+  // V1.5.3 : finition — trous ignorés : aucun passage de la fraise dans un trou rond de la pièce
+  // (sections à chaque arrêt et entre deux arrêts) ; coupes recoupées, ré-entrée par le haut
+  if(o.finSeul&&o.finTrous!==false&&moves.length){
+    const zq=[];let zp=zt;
+    for(let i=0;i<plan.length;i++){zq.push(Math.round((plan[i].z+0.001)*1e6)/1e6);zq.push((plan[i].z+zp)/2);zp=plan[i].z;}
+    const C=faoFinTrousCercles(M,zq);
+    if(C.length){
+      const nm=faoClipMovesPoly(moves,null,0,secu,0.5,function(x,y){
+        for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if(dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return false;}
+        return true;});
+      moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);
+    }
+  }
   // Retour repère -> pièce : même xf que les yields (source unique) — rotation
   // R(+th) si la zone a tourné le repère, miroir SENS LONG si brut portrait
   // sans zone ; in place, strictement équivalent à l'entrée du flux.

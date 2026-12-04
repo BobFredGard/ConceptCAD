@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**888 versions**, de `2026-09-28b` à `V1.5.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**889 versions**, de `2026-09-28b` à `V1.5.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10079,3 +10079,25 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : `88-fao-60` : `faoRegenCours` (opérations dont le parcours se calcule en ce moment), `faoHorlogeEl` (horloge, 12 cadrans, un pas toutes les 250 ms tant qu'il en reste une à l'écran). Remplie par le ⚠ d'une ligne (`faoRegenOpStream`, tout le calcul), par « Tout régénérer » (boucle du fil principal : opérations sans parcours à jour ; cœurs de calcul : dès le premier tracé reçu, retirées quand leur parcours en mémoire est à jour) ; vidée par `faoRegenEnd`. Arbre et fiches (dont la finition liée) : horloge au lieu du ⚠.
 
 **Test** : `test_fao_horloge` (nouveau, rapide) : horloge à la place du seul triangle de l'opération en calcul, aussi dans la fiche et après le retrait du triangle, disparue à la fin.
+
+## V1.5.3 - Ébauche 3D : tous les fonds à leur cote, finition sans les trous, entrées sur la matière restante
+
+**Cause** : Fred, 04/12, sur MERLIN-45-001 : « L'ébauche 3D ne va pas usiner tous les fonds, pourtant je les demande sans sur épaisseur ! Pour la finition, il me faut éviter les trous et n'usiner que les parois ou contour, îlots compris », « Il y a même des manques dans le brut », « c'est ignorer les trous tout simplement », « C'est une finition de contour avec des entrées en arc de cercle ». Les fonds posés sur le dessus d'un épaulement étaient coupés exactement à leur cote : la coupe tombait sur les faces planes et la zone était perdue. La finition faisait le tour des trous ronds, et descendait en longue rampe depuis le haut du brut, comme si l'ébauche n'était pas passée.
+
+**Correctif** :
+- `88-fao-90` : un niveau posé sur un fond est calculé 0,001 mm au-dessus (`zCalc`), puis remis à sa cote (`aCote`) ; s'applique à l'ébauche, à la finition et aux tours des parois.
+- `faoFinTrousCercles` : trous ronds repérés sur les coupes (contour rond, air au centre) ; la finition y est coupée (`faoClipMovesPoly`).
+- Case « Finition : ignorer les trous » dans la fiche (cochée par défaut, `op.finTrous`).
+- `88-fao-57` `faoFinAir` : la finition liée reçoit le dessus réel de la matière laissée par les opérations précédentes, ébauche comprise (`faoRestMap`). Elle sert à trois choses :
+  - les plongées et les arcs d'entrée dans le vide (`airAt` de `faoRoughAdaptiveLevel`, `remPtAt` de la spirale) ;
+  - le départ des rampes et des hélices 0,5 à 1 mm au-dessus de la matière restante (`restCap`, `remTopAt`) ;
+  - la clé du parcours, qui dépend des opérations précédentes.
+
+Sur MERLIN-45-001 :
+- ébauche : fonds couverts à 96–100 % ; restent les rainures de 1,5 mm, hors de portée du Ø6 ;
+- finition Ø4 : plus aucune rampe (avant : 2 914 points de rampe de 15,6 à −17), entrées en arc sur le contour extérieur, 3,2 → 2,6 min.
+
+**Test** : `test_fao_ebauche_fraise_finition`, ajouts :
+- trou rond Ø12 au fond d'une poche : ignoré par défaut, fini quand la case est décochée, parois de la poche toujours finies ;
+- la case suit la liée et la recalcule ;
+- carte de la matière restante (fond 5,3) et descentes à moins de 1 mm au-dessus.

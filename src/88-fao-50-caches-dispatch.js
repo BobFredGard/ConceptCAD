@@ -39,6 +39,10 @@ function faoOpSig(op){
   // opérations À intouchables changent de parcours (chaînes densifiées sous la
   // zone 3D, volume « devant la face ») : elles seules sont à régénérer, pas
   // tout le cache (CACHE_VER inchangé).
+  // V1.5.3 : passes posées pile sur un fond calculées 0,001 au-dessus (dessus de palier usiné) —
+  // seules les ébauches qui en ont (Fond 0, finir le fond, finition liée) sont à régénérer
+  if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
+  if(op&&!op.finDe)delete o.finTrous; // V1.5.3 : réglage de la finition liée seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
@@ -184,6 +188,8 @@ function faoOpMovesKey(op,job){
     if(faoContourProfil(op)&&faoToolIsSlot(faoToolById(job,op.toolId))){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=['3tailles',rd]; }
     // V0.99.86 : découpe 3 tailles — entrée et sortie contrôlées sur la matière restante
     if(faoSlotCut(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=['decoupe3t',rd]; }
+    // V1.5.3 : finition de l'ébauche — entrées dans la matière déjà enlevée (opérations précédentes)
+    if(op&&op.type==='rough3d'&&op.finDe){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['finAir',rd,dep]:['finAir',rd]; }
     // V0.99.0 : BRUT RESTANT — l'ébauche dépend des parcours des opérations qui la précèdent
     if(faoRestOn(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['restant',rd,dep]:['restant',rd];
       // V0.99.5 : crêtes constantes en brut restant = zone intérieure (plus de découpe après)
@@ -789,7 +795,7 @@ function* faoOpMovesIt0(op,job){
        finitParois:!!op.finitParois,finitN:op.finitN,finitProf:op.finitProf,
        finitFond:!!op.finitFond,
        // V1.5.1 : finition de l'ébauche à la fraise de finition (opération liée, faoFinSync)
-       finSeul:op.type==='rough3d'&&!!op.finDe,finFond:!!op.finFond,
+       finSeul:op.type==='rough3d'&&!!op.finDe,finFond:!!op.finFond,finTrous:faoFinTrous(op),finAirAt:faoFinAir(op,job,D),
         // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc
         // tangent, repli hélice/rampe si pas d'ancre ; 'auto' = legacy).
         entry:op.entry||'circ',entryR:op.entryR,brutTop:brutTop,secu:secu,

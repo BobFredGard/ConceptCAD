@@ -1772,6 +1772,16 @@ function faoOpCardElement(setup,op,i){
         if(v)op.finTool=v; else delete op.finTool; faoFinSync(setup); },
         'Fraise de finition : après toute l’ébauche, elle fait un seul tour des parois à chaque fond (matière laissée 0), et le fond si « Fond » > 0. Aucune = ébauche seule.'));
       d.appendChild(rFt);
+      if(op.finTool){ // V1.5.3 : trous ignorés par la finition (absent = oui)
+        const rTr=faoRow();
+        const cbT=document.createElement('input'); cbT.type='checkbox'; cbT.checked=faoFinTrous(op);
+        cbT.title='La finition ne fait pas le tour des trous (cavités rondes) : seulement les parois, le contour et les îlots. Décochée : elle fait aussi le tour des trous.';
+        cbT.onchange=function(){ faoSnapshot('finition : ignorer les trous');
+          if(cbT.checked)delete op.finTrous; else op.finTrous=false; faoFinSync(setup); faoChanged(); };
+        rTr.appendChild(cbT);
+        rTr.appendChild(faoLab('Finition : ignorer les trous'));
+        d.appendChild(rTr);
+      }
       if(op.finTool)d.appendChild(faoHelp('Finition après l’ébauche avec cette fraise : un tour des parois à chaque fond'+
         (faoRA(op).axial>1e-9?' + le fond (Fond = '+faoRA(op).axial+' mm laissé)':' (fond à 0 : parois seules)')+
         ' — opération suivante de la liste.'));

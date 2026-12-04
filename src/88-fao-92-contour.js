@@ -890,6 +890,8 @@ function faoRectRuns0(S,inset,d){
 }
 
 function faoRoughAdaptiveLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,opt){
+  // V1.5.3 : finition de l'ébauche — hauteur de départ des rampes sur la matière restante
+  const capR=(opt&&typeof opt.restCap==='function')?function(x,y){return opt.restCap(x,y,D/2);}:null;
   // Une tranche façon Adaptive : pelage au petit pas (aeA ≤ 0.25*D) dans le
   // vide RESTANT (ombre des niveaux supérieurs), entrée hélice multi-spots /
   // rampe X ou Y / micro-hélice, liaisons G1 sans retrait dans la région,
@@ -1596,7 +1598,8 @@ function faoRoughAdaptiveLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,m
       }
       // V0.99.88 : rampe en ZIGZAG sur le début du morceau (2·Ø au plus, arcs suivis point par
       // point), un aller-retour = un tour de « Rampe : descente / tour » ; fin au départ, à la cote.
-      const hS=Math.max(faoHelixSpot(mesh,ax,ay,0,r,z,brutTop,planes),hFloor);
+      let hS=Math.max(faoHelixSpot(mesh,ax,ay,0,r,z,brutTop,planes),hFloor);
+      if(capR)hS=Math.min(hS,Math.max(z,capR(ax,ay)));
       if(!(hS>z+1e-9)){ moves.push({r:0,ent:1,x:rnd(ax),y:rnd(ay),z:z}); return 1; }
       moves.push({r:0,ent:1,x:rnd(ax),y:rnd(ay),z:hS});
       const pz=[[ax,ay]];let Lz=0;
@@ -1746,7 +1749,9 @@ function faoRoughAdaptiveLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,m
   // enlever, pas de l'air (ancres/plongées acceptées au cœur du brut non
   // usiné = « fraise à cheval » après les passes).
   const airCv=function(x,y){
-    return x<B.x0-1e-9||x>B.x1+1e-9||y<B.y0-1e-9||y>B.y1+1e-9;
+    if(x<B.x0-1e-9||x>B.x1+1e-9||y<B.y0-1e-9||y>B.y1+1e-9)return true;
+    // V1.5.3 : finition de l'ébauche — matière déjà enlevée sous la cote (opérations précédentes)
+    return !!(opt&&typeof opt.airAt==='function'&&opt.airAt(x,y,z));
   };
   const validXY=function(x,y){ return faoShapeValid(S,x,y,rrSafe)&&(!zoneAt||zoneAt(x,y)); };
   // 10-09-003 : VIDE D'ABORD (mini-passes — copie conforme du 011 spirale,
@@ -1887,8 +1892,9 @@ function faoRoughAdaptiveLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,m
     // V0.99.88 : plus de diagonale S → P — zigzag sur P–S (un aller-retour = un tour de
     // « Rampe : descente / tour »), fin en P à la cote : la passe part de là.
     const zG=gotoXY(tang.px,tang.py);
-    const hs=Math.max(faoHelixSpot(mesh,tang.sx,tang.sy,0,r,z,brutTop,planes),
+    let hs=Math.max(faoHelixSpot(mesh,tang.sx,tang.sy,0,r,z,brutTop,planes),
       faoHelixSpot(mesh,tang.px,tang.py,0,r,z,brutTop,planes),hFloor);
+    if(capR)hs=Math.min(hs,Math.max(z,capR(tang.px,tang.py),capR(tang.sx,tang.sy)));
     if(Math.abs(zG-hs)>1e-9)moves.push({r:0,x:rnd(tang.px),y:rnd(tang.py),z:hs});
     const zz=(hs>z+1e-9)?faoZigzag([[tang.px,tang.py],[tang.sx,tang.sy]],hs,z,faoRampTour(D),2*D,rnd):null;
     if(zz){ zz[zz.length-1].x=rnd(tang.px); zz[zz.length-1].y=rnd(tang.py); zz.forEach(function(m){moves.push(m);}); }
@@ -1902,8 +1908,9 @@ function faoRoughAdaptiveLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,m
     // V0.99.88 : plus de diagonale en biseau — zigzag sur le segment (un aller-retour = un tour
     // de « Rampe : descente / tour »), depuis 2 mm au-dessus de la matière restante.
     const zG=gotoXY(ramp.x0,ramp.y0);
-    const hs=Math.min(zG,Math.max(faoHelixSpot(mesh,ramp.x0,ramp.y0,0,r,z,brutTop,planes),
+    let hs=Math.min(zG,Math.max(faoHelixSpot(mesh,ramp.x0,ramp.y0,0,r,z,brutTop,planes),
       faoHelixSpot(mesh,ramp.x1,ramp.y1,0,r,z,brutTop,planes),hFloor));
+    if(capR)hs=Math.min(hs,Math.max(z,capR(ramp.x0,ramp.y0),capR(ramp.x1,ramp.y1)));
     // disque de la fraise entièrement dans l'air (hors brut) ou déjà balayé : descente droite,
     // un zigzag n'y couperait que de l'air
     const libre=faoPlungeClear(ramp.x0,ramp.y0,moves,z,D,airCv);

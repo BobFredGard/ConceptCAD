@@ -43,6 +43,16 @@ function faoRestMarge(op){
   return (isFinite(v)&&v>=0)?Math.min(v,50):FAO_REST_MARGE;
 }
 // V0.99.5 (Fred) : « Ignorer les trous » coché par défaut — champ absent = 10 mm, 0 = décoché
+// V1.5.3 : finition de l'ébauche 3D — trous ignorés (absent = oui, false = non)
+function faoFinTrous(op){ return !(op&&op.finTrous===false); }
+// V1.5.3 : finition de l'ébauche — dessus réel de la matière laissée par les opérations
+// précédentes (l'ébauche comprise) : les entrées descendent dans le vide, à côté de la paroi
+function faoFinAir(op,job,D){
+  if(!op||op.type!=='rough3d'||!op.finDe)return null;
+  let R=null;
+  try{ R=faoRestMap(op,job,D,0); }catch(e){ R=null; }
+  return R&&typeof R.raw==='function'?R.raw:null;
+}
 function faoHoleMax(op){
   if(!op||op.holeMax===undefined||op.holeMax===null||op.holeMax==='')return 10;
   const v=+op.holeMax;return (isFinite(v)&&v>0)?v:0;
