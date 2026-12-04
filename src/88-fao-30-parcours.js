@@ -1214,18 +1214,19 @@ function faoClipMovesPoly(moves,lim,r,secuZ,sub,atFn){
   // sécurisée comme en rect : remontée sécu, jamais de G0 dans la matière.
   // 2026-10-08-003 : atFn (optionnel) remplace la règle lim/r — utilisé pour
   // l'îlot intérieur (on garde le COMPLÉMENT : atFn = !faoLimInside).
+  // V1.5.5 : atFn reçoit aussi la cote et le déplacement (x,y,z,m) — trous de la finition, chacun à sa hauteur.
   const step=isFinite(+sub)&&+sub>0?+sub:2;
   const out=[]; let px=null, py=null, pz=null, inside=false;
   // 10-09-004 : conservation de l'étiquette d'entrée (ent) sur les points
   // reconstruits — même règle que faoClipMovesXY (bleu préservé au clip).
   const push0=function(x,y,z,m){ const o={r:0,x:x,y:y,z:z}; if(m&&m.ent)o.ent=1; out.push(o); };
   const at=(typeof atFn==='function')?atFn:function(x,y){ return faoLimInside(x,y,lim,r); };
-  const cross=function(ax,ay,bx,by,ain){
+  const cross=function(ax,ay,bx,by,ain,az,bz,m){
     // Dichotomie du point de croisement (sortie à 0,1 mm).
     let t0=0, t1=1;
     for(let k=0;k<30;k++){
       const tm=(t0+t1)/2;
-      const insideMid=at(ax+(bx-ax)*tm,ay+(by-ay)*tm);
+      const insideMid=at(ax+(bx-ax)*tm,ay+(by-ay)*tm,az+(bz-az)*tm,m);
       if(insideMid===ain)t0=tm; else t1=tm;
       if(Math.hypot((bx-ax)*(t1-t0),(by-ay)*(t1-t0))<0.1)break;
     }
@@ -1244,24 +1245,24 @@ function faoClipMovesPoly(moves,lim,r,secuZ,sub,atFn){
     out.push({r:1,x:x,y:y,z:z});
   };
   moves.forEach(function(m){
-    if(m.r){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y); return; }
-    if(m.arc){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y); return; }
-    if(px===null){ px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y); }
+    if(m.r){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y,m.z,m); return; }
+    if(m.arc){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y,m.z,m); return; }
+    if(px===null){ px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y,m.z,m); }
     const len=Math.hypot(m.x-px,m.y-py);
     const n=Math.max(1,Math.ceil(len/step));
     let cx=px, cy=py, cz=pz, cin=inside;
     for(let i=1;i<=n;i++){
       const nx=px+(m.x-px)*i/n, ny=py+(m.y-py)*i/n, nz=pz+(m.z-pz)*i/n;
-      const nin=at(nx,ny);
+      const nin=at(nx,ny,nz,m);
       if(nin&&!cin){
-        const c=cross(cx,cy,nx,ny,false);
+        const c=cross(cx,cy,nx,ny,false,cz,nz,m);
         const zc=zAt(cx,cy,cz,nx,ny,nz,c[0],c[1]);
         enter(c[0],c[1],zc);
         push0(nx,ny,nz,m);
       }else if(nin&&cin){
         push0(nx,ny,nz,m);
       }else if(!nin&&cin){
-        const c=cross(cx,cy,nx,ny,true);
+        const c=cross(cx,cy,nx,ny,true,cz,nz,m);
         push0(c[0],c[1],zAt(cx,cy,cz,nx,ny,nz,c[0],c[1]),m);
       }
       cx=nx; cy=ny; cz=nz; cin=nin;

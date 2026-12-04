@@ -1126,6 +1126,11 @@ function faoRoundPath(pts,radius,keep){
     const theta=Math.acos(dot); // angle de braquage
     if(!(theta>0.017&&theta<3.124)){ out.push({r:0,x:b.x,y:b.y,z:b.z}); continue; }
     let t=R*Math.tan(theta/2); // distance tangente : R·tan(θ/2)
+    // V1.5.5 (Fred, 04/12, MERLIN-45-001 : « il reste de la matière sur l'ébauche 3D ») : coin
+    // aigu (aller-retour en épingle) — R·tan(θ/2) devenait immense et l'arc coupait la moitié de
+    // la passe (8 mm sur 17,5) : le bout qui devait enlever une aiguille de matière disparaissait.
+    // L'outil s'écarte du coin de t·tan(θ/4) ; plafonné à l'écart d'un coin à 90° (R·(√2−1)).
+    if(theta>Math.PI/2)t=Math.min(t,R*(Math.SQRT2-1)/Math.tan(theta/4));
     t=Math.min(t,li/2,lo/2);
     const rr=t/Math.tan(theta/2); // rayon effectif ≤ R (exact si non clampé)
     const ax=b.x-ux*t, ay=b.y-uy*t, bx=b.x+vx*t, by=b.y+vy*t;

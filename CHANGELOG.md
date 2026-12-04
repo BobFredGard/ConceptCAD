@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**890 versions**, de `2026-09-28b` à `V1.5.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**891 versions**, de `2026-09-28b` à `V1.5.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10129,3 +10129,29 @@ Sur MERLIN-45-001 :
 - 2 et 3 paliers ;
 - Ø2 après Ø6 : rien loin des coins, 19 mm contre 165 mm ;
 - fiche, clé du parcours, paliers de la finition de l'ébauche.
+
+## V1.5.5 - Ébauche 3D : plus d'aiguille laissée par l'arrondi des coins ; finition au-dessus des trous
+
+**Cause** : Fred, 04/12, sur MERLIN-45-001 :
+- « il reste de la matière sur l'ébauche 3D » : une aiguille de matière debout près du bord de la pièce, de 7,9 à 13,9 mm ;
+- « Finition de l'ébauche -> pourquoi cette face n'est pas traitée ? », puis « la paroi, elle, continue au-dessus ! ».
+
+**Correctif** :
+- `88-fao-50` `faoRoundPath` (*Arrondi des coins*) : dans un aller-retour en épingle, la distance tangente R·tan(θ/2) devenait immense. L'arc coupait la moitié de la passe (8 mm sur 17,5) : le bout qui devait enlever l'aiguille disparaissait.
+  - Au-delà de 90°, l'écart entre l'outil et le coin est plafonné à celui d'un coin à 90° (R·(√2−1)).
+  - Les coins jusqu'à 90° ne changent pas.
+- `88-fao-90` « Finition : ignorer les trous » : un trou rond était recoupé à toutes les cotes. Au-dessus d'un trou Ø6, la paroi d'une fente qui monte jusqu'au dessus de la pièce (de 13,6 à 17,5) perdait sa finition.
+  - Chaque trou est maintenant recoupé seulement jusqu'à sa hauteur, c'est-à-dire jusqu'à la première section où il n'est plus vu.
+  - Les entrées qui descendent dans le trou restent retirées à toutes les cotes.
+  - `faoClipMovesPoly` passe la cote et le déplacement au filtre.
+
+Sur MERLIN-45-001 :
+- l'aiguille a disparu, pour le même temps d'ébauche ;
+- la paroi au-dessus du trou est finie, et toujours rien dans les trous ;
+- finition Ø4 en 2,6 min.
+
+Restent seulement des fentes de 1,4 à 1,5 mm, hors de portée du Ø4 : une fraise plus petite en Finition « Parois », *Seulement les manques*, les reprend.
+
+**Test** : `test_fao_ebauche_fraise_finition`, ajouts :
+- 8 : hauteur d'un trou, recoupage selon la cote ;
+- 9 : arrondi d'une épingle (bout atteint), coin à 90° inchangé.

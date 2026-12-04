@@ -173,6 +173,20 @@ const vm=require('vm');
     const cE6=faoOpCardElement(us,E6,0);
     const cb6=all(cE6).filter(function(n){return /input/i.test(n.tagName||'')&&n.type==='checkbox'&&/trous/i.test(String((n.parentNode&&n.parentNode.textContent)||n.title||''));})[0];
     A(!!cb6&&cb6.checked===false,'fiche ébauche : case « Finition : ignorer les trous » ('+(cb6?'décochée':'introuvable')+')');
+    // --- 8. V1.5.5 (MERLIN-45-001 : « la paroi, elle, continue au-dessus ! ») : un trou seulement
+    // jusqu'à sa hauteur — au-dessus, les passes dans son cercle restent (paroi qui monte plus haut)
+    const C8=faoFinTrousCercles(PT,[2.5,5.001,7.5]);
+    A(C8.length===1&&C8[0].zh<5&&C8[0].zh>=2.5,'trou rond : hauteur gardée (jusqu’à '+(C8[0]?C8[0].zh:'?')+')');
+    const L8=[{r:1,x:40,y:40,z:20},{r:0,x:40,y:40,z:8},{r:0,x:60,y:40,z:8},{r:1,x:60,y:40,z:20},{r:1,x:40,y:40,z:20},{r:0,x:40,y:40,z:2},{r:0,x:60,y:40,z:2},{r:1,x:60,y:40,z:20}];
+    const k8=faoClipMovesPoly(L8,null,0,20,0.5,function(x,y,z){return !(z<5&&Math.hypot(x-50,y-40)<6);}).filter(function(m){return !m.r&&Math.hypot(m.x-50,m.y-40)<5;});
+    A(k8.length>0&&k8.every(function(m){return m.z>5;}),'recoupage selon la cote : gardé au-dessus du trou, retiré dedans ('+k8.length+' points)');
+    // --- 9. V1.5.5 (MERLIN-45-001 : « il reste de la matière sur l'ébauche 3D ») : arrondi d'un
+    // aller-retour en épingle — l'outil va encore presque au bout (avant : la moitié de la passe)
+    const r9=faoRoundPath([{x:0,y:0.25,z:5},{x:17.5,y:0.25,z:5},{x:0,y:0,z:5}],2);
+    const xm9=Math.max.apply(null,r9.map(function(m){return m.x;}));
+    A(xm9>17.5-1,'arrondi 2 mm d’une épingle : bout atteint à '+(17.5-xm9).toFixed(2)+' mm près');
+    const r9b=faoRoundPath([{x:0,y:0,z:5},{x:10,y:0,z:5},{x:10,y:10,z:5}],2);
+    A(Math.abs(r9b[1].x-8)<1e-6,'arrondi d’un coin à 90° inchangé (tangente à 2 mm)');
     return P;
   })()`,ctx);
   let ko=0;

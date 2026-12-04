@@ -2738,8 +2738,8 @@ function faoFinTrousCercles(M,zs){
       for(let i=0;i<P.length;i++)if(Math.abs(Math.hypot(P[i][0]-cx,P[i][1]-cy)-r)>Math.max(0.02,0.03*r))return; // pas rond
       const iv=faoScanIntervals(sl,cy);
       for(let i=0;i<iv.length;i++)if(cx>=iv[i][0]&&cx<=iv[i][1])return; // matière au milieu : bossage rond
-      for(let i=0;i<out.length;i++){const c=out[i];if(Math.hypot(c.x-cx,c.y-cy)<0.05&&Math.abs(c.r-r)<0.05)return;}
-      out.push({x:cx,y:cy,r:r});
+      for(let i=0;i<out.length;i++){const c=out[i];if(Math.hypot(c.x-cx,c.y-cy)<0.05&&Math.abs(c.r-r)<0.05){if(zs[q]>c.zh)c.zh=zs[q];return;}}
+      out.push({x:cx,y:cy,r:r,zh:zs[q]}); // zh : plus haute section où le trou est rond
     });
   }
   return out;
@@ -3261,12 +3261,17 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     if(C.length){
       // arcs (entrées) dans un trou : traités en droites pour être coupés comme le reste
       // (le recoupage garde un arc entier, l'amorce restait seule dans le trou)
-      const inT=function(x,y){for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if(dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return true;}return false;};
-      for(let k=1;k<moves.length;k++){const m=moves[k],p=moves[k-1];if(m.arc&&!m.r&&(inT(m.x,m.y)||inT(p.x,p.y)))delete m.arc;}
-      const nm=faoClipMovesPoly(moves,null,0,secu,0.5,function(x,y){
-        for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if(dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return false;}
-        return true;});
-      moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);
+      // V1.5.5 (Fred, 04/12, MERLIN-45-001 : « la paroi, elle, continue au-dessus ! ») : chaque trou
+      // seulement jusqu'à sa hauteur (zh) — au-dessus d'un trou Ø6, la paroi d'une fente qui monte
+      // jusqu'au dessus de la pièce perdait sa finition (cercle appliqué à toutes les cotes)
+      // trou vu jusqu'à zh ; disparu à la section suivante (zu) : coupes sous zu retirées ; les
+      // entrées (hélice, rampe) dans le cercle à toutes les cotes — elles descendent dans le trou
+      C.forEach(function(c){c.zu=1/0;zq.forEach(function(z){if(z>c.zh+1e-6&&z<c.zu)c.zu=z;});});
+      const inT=function(x,y,z,ent){for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if((ent||!(z>c.zu-0.002))&&dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return true;}return false;};
+      for(let k=1;k<moves.length;k++){const m=moves[k],p=moves[k-1];if(m.arc&&!m.r&&(inT(m.x,m.y,m.z,m.ent)||inT(p.x,p.y,p.z,m.ent)))delete m.arc;}
+      const nm=faoClipMovesPoly(moves,null,0,secu,0.5,function(x,y,z,m){return !inT(x,y,isFinite(z)?z:-1/0,!!(m&&m.ent));});
+      moves.length=0;for(let i=0;i<nm.length;i++){const m=nm[i],q=moves[moves.length-1]; // points sur place (bord du trou) : retirés
+        if(q&&!m.r&&!m.arc&&Math.abs(m.x-q.x)<1e-9&&Math.abs(m.y-q.y)<1e-9&&Math.abs(m.z-q.z)<1e-9)continue;moves.push(m);}
     }
   }
   // Retour repère -> pièce : même xf que les yields (source unique) — rotation
