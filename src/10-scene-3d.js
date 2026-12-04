@@ -1170,6 +1170,10 @@ let _skKeep=false; // session ouverte « vue 3D gardée » : la sortie garde l'o
 let _skH=null,_skHi=null,_skEdge=false; // homographie perspective et son inverse (null = orthographique)
 const SK_EDGE=Math.sin(0.5*Math.PI/180); // plan vu par la tranche : dessin masqué (homographie dégénérée)
 const SK_SNAP_FACE=Math.cos(4*Math.PI/180); // lâcher à moins de 4° de face : retour dans le plan
+// V1.5.20 (Fred, 04/12, MERLIN-45-002 : « A l'entrée dans l'esquisse 2, je ne vois rien et impossible de
+// cadrer ») : plan vu à plus de 75° (vue de face sur une esquisse du dessus…) = vu presque par la
+// tranche — l'ouverture « vue 3D gardée » glisse alors à plat, et « Cadrer » remet aussi de face.
+const SK_TRANCHE=Math.cos(75*Math.PI/180);
 function skPersp(){return Math.abs(skOrb.D[2])<1-1e-9;} // vue hors du plan (inclinée)
 // V1.5.15 (Fred, 04/12 : « n'avoir aucune perspective activée en mode esquisse » ; « que le rendu soit
 // identique que je sois à plat ou tourné ») : vue inclinée = ORTHOGRAPHIQUE elle aussi. Plan → écran
@@ -1397,7 +1401,8 @@ function sketchAlignCamera(){
         _skKeep=true;
       }catch(e){_skKeep=false;}
     }
-    const glisse=skFlatOpen&&_skKeep; // ouverture à plat depuis la vue 3D : on y glisse
+    const tranche=_skKeep&&Math.abs(skOrb.D[2])<SK_TRANCHE; // V1.5.20 : plan vu presque par la tranche
+    const glisse=(skFlatOpen||tranche)&&_skKeep; // ouverture à plat depuis la vue 3D : on y glisse
     if(glisse)_skKeep=false; // la sortie reprend la vue 3D d'avant, comme une ouverture à plat
     if(!_skKeep&&!glisse){skOrbFront(true);}
     _skOrtho=new THREE.OrthographicCamera(-1,1,1,-1,0.1,20000);
@@ -1438,6 +1443,16 @@ function skAnimTick(){
     A.last={s:skView.s,cx:skView.cx,cy:skView.cy,D:skOrb.D.slice()};
     viewWake();
   }catch(err){_skAnim=null;}
+}
+function skFitGlisse(){
+  // « Cadrer » de l'esquisse ; plan vu presque par la tranche (V1.5.20) : retour à plat en glissant, cadré
+  if(!skEdit)return;
+  if(!(Math.abs(skOrb.D[2])<SK_TRANCHE)){skFitView();return;}
+  const k={s:skView.s,cx:skView.cx,cy:skView.cy};
+  skFitView();const F={s:skView.s,cx:skView.cx,cy:skView.cy};
+  skView.s=k.s;skView.cx=k.cx;skView.cy=k.cy;try{skUpdateTols();}catch(e){}
+  const U=skOrbFrontUp(),h=Math.hypot(U[0],U[1])||1;
+  skAnimStart([0,0,1],[U[0]/h,U[1]/h,0],F,true);
 }
 function skAnimRefit(){ // mise en page changée pendant la glissade d'ouverture : nouveau cadrage d'arrivée
   const A=_skAnim;if(!A||!A.fit)return;

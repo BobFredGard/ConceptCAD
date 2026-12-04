@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**905 versions**, de `2026-09-28b` à `V1.5.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**906 versions**, de `2026-09-28b` à `V1.5.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10342,3 +10342,13 @@ Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvem
 **Correctif** : `floorSync` (10-scene-3d) — en FAO, seul le disque du sol est caché (`uDisk` à 0) ; le reflet de la pièce reste si la case **Miroir** est cochée. Le plan d'ombre portée reste caché en FAO. Cases et réglages enregistrés toujours inchangés.
 
 **Test** : essai dans l'aperçu (Sol + Miroir : FAO = reflet sans disque, CAO = les deux ; Miroir décoché : FAO = rien, CAO = disque ; Sol décoché : FAO et CAO = reflet seul) ; `npm run ci` vert.
+
+## V1.5.20 - Esquisse vue par la tranche : ouverture à plat, Cadrer la remet de face
+
+**Demande** : Fred, 04/12, sur MERLIN-45-002 : « A l'entrée dans l'esquisse 2, je ne vois rien et impossible de cadrer ».
+
+**Cause** : case « À plat » décochée (vue 3D gardée à l'ouverture) et vue de face : l'esquisse 2, posée sur le dessus, était vue exactement par la tranche (vue sans perspective depuis V1.5.15) — un trait, centre du dessin loin du plan visé ; « Cadrer » ne changeait que l'échelle et le centre, pas l'orientation.
+
+**Correctif** : `SK_TRANCHE` (75°) — l'ouverture « vue 3D gardée » d'un plan vu à plus de 75° glisse à plat comme une ouverture à plat ; « Cadrer » (`skFitGlisse`) remet de face en glissant, cadré, quand le plan est vu à plus de 75°.
+
+**Test** : MERLIN-45-002 (copie dans D:\Copies-PLM) : « À plat » décoché, vue de face → esquisse 2 à plat et cadrée ; vue iso → vue gardée comme avant ; esquisse inclinée à 87° → Cadrer la remet de face ; `npm run ci` vert.
