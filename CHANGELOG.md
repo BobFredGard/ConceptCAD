@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**920 versions**, de `2026-09-28b` à `V1.6.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**927 versions**, de `2026-09-28b` à `V1.6.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10514,3 +10514,76 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - contrôle de la pièce (V1.5.29) trop lent avec une grosse fraise sur un maillage fin (test_fao_geodesique, test_fao_faces : plus de 20 min) : triangles candidats réunis une fois par déplacement, tri sur les boîtes, bornes basses par le milieu du tronçon avant le calcul exact (faoGardeCand, faoGardePT) — même résultat, géodésique Ø30 230 → 48 s de contrôle ;
 - multicœur : le contrôle de la pièce lit le maillage fin — envoyé maintenant aux workers (faoWkBesoin) ; sans lui, un contour sur arêtes repassait au calcul normal (test_fao_multicoeur) ;
 - test_fao 029 : maillages d'essai fermés (trou à couvercle) — contrôle de la pièce coupé pour ce cas d'école ; test_fao_sketch_zone : un cercle seul sert de zone depuis V1.5.12 ; test_fao_fiche_onglets : onglet Réglages (champ Nom, V1.5.23).
+
+## V1.6.1 - Brut du posage = résultat d'un autre posage
+
+**Demande** (Fred, 05/12) : « FAO : Brut de Posage -> peut être la résultante d'un posage de son choix ».
+
+**Nouveauté** : Forme du brut « Résultat d’un posage » et liste **Brut =** (les posages de fraisage, sans boucle possible). src/89-fao-brut-posage.js : les opérations actives du posage source (répétitions développées, ordre d'usinage) sont rejouées sur une carte de colonnes dans son repère — forme de départ de son brut (boîte, cylindre, corps, ou lui-même résultat d'un posage, lu dessus et dessous), faoMatterCarveSeg, cartes 3+2 intersectées comme le brut restant — puis maillage fermé, passé dans le repère du posage courant. Ce maillage sert comme un corps choisi comme brut (faoStockMeshOf : dessus du brut des parcours, simulation, contrôle des rapides, aperçu transparent). Empreinte (stock.sig) = brut du source + repère + clés des parcours lus : régénérer le posage source met celui-ci « à régénérer ». « Tout régénérer » calcule les sources d'abord (faoBpOrder, faoBpSourcesFirst) ; multicœur écarté pour ces posages ; une opération longue du source sans parcours n'est pas recalculée en cachette (matière gardée).
+
+**Test** : test_fao_brut_posage (même position : dessus 10 dans la poche, 20 ailleurs ; pièce retournée : poche dessous ; empreinte et clé ; boucles, ordre, chaîne de trois posages ; fiche).
+
+## V1.6.2 - Perçages en Z− du posage, chanfreins ignorés
+
+**Demande** (Fred, 05/12, MERLIN-45-001 posage 2) : « la fonction perçage prend la face d'entrée du perçage par défaut ! Ce n'est pas ce que je souhaite, il faut percer en Z- et pas modifier le repère de l'opération » ; les 3 trous identiques chanfreinés sur des plans différents, « à usiner avant les chanfreins dont ils ne sont pas à prendre en compte » ; « la face de départ est bien leurs faces sup ».
+
+**Cause** : faoDrillSelAxis prenait le sens de la fonction Perçage (dessinée depuis la face du dessous : dir +Z) et posait un repère d'opération Z = −Z. Le pointage d'une gamme suivait le cône du chanfrein du modèle (Ø 6,3 au lieu de 4,4).
+
+**Correctif** : trou dans l'axe du posage → repère du posage gardé, perçage en Z−, dès que le trou s'ouvre vers le haut (faoDrillOpenUp : point au-dessus de son entrée hors matière) ; repère retourné seulement pour un borgne qui ne s'ouvre que dessous. Point de l'axe (pas du clic sur la paroi) pour retrouver le trou. Pointage : chanfrein du modèle ignoré sauf fraisure d'un trou fraisé. MERLIN 0512b posage 2 : 3 Ø4 H7 au repère du posage, départs 17,5 / 13,6 / 7,9, pointage 2,2 mm.
+
+**Test** : test_fao_percage_selection 5a-5c (posage retourné : Ø8 débouchants sans repère propre ; M8 borgne retourné).
+
+## V1.6.3 - Chanfreins auto
+
+**Demande** (Fred, 05/12) : « y a-t-il un moyen de reconnaître les chanfreins en automatique, de créer l'outil si pas existant et de l'appliquer sur les chanfreins issus de ConceptCAD mais aussi des STEP ? Dans ConceptCAD, il y a aussi à prendre en compte les chanfreins qui s'arrêtent avant les faces verticales » ; « garder l'idée de pouvoir ébavurer toutes les arêtes possibles / visibles suivant Z » ; « en automatique ! » ; « avec chemin le plus court et donc par zones ».
+
+**Nouveauté** : bouton **⚙ Chanfreins auto** (catégorie Automatique, fin de barre + Usinage) → opération Chanfrein en mode automatique (op.auto, src/89-fao-chanfreins-auto.js). Lecture de la vraie pièce à chaque calcul (faoHoleShapes, repère de l'opération) : chanfrein = face d'inclinaison constante vers le haut posée sur une paroi qui descend (largeur et angle lus sur la face) ; arête vive = dessus / paroi qui descend, contrôlée sur place dans le maillage (pas d'arête rentrante) ; bords de trous et fraisures laissés aux perçages. Arête vive virtuelle de chaque chanfrein → même géométrie que le chanfrein manuel. Collision de l'outil entier (pointe, cône, corps) avec la pièce au-dessus de l'arête : arrêt avant une paroi qui monte, longueur laissée affichée. Petits trous en plongée. Trajets enchaînés au plus proche (zone par zone), entrées et sorties en quart de cercle côté libre. Fraise à chanfreiner par angle, reprise ou créée : la plus grosse qui laisse au plus 0,5 mm de plus que la meilleure (Ø3 à Ø6). Fiche : chanfreins du modèle, ébavurage (0,2 mm), décalage de pointe, sens.
+
+**Mesures** : MERLIN (tests/fixtures/merlin_chanfrein_paroi) : 13 chanfreins (10 à 90°, 3 trous à 60°), 19 arêtes vives, lecture < 1 s ; Ø3 90° créée : 36 mm hors d'atteinte (Ø6 : 56 mm). Même pièce passée par un STEP : mêmes 13 chanfreins et 19 arêtes.
+
+**Test** : test_fao_chanfreins_auto (pièce construite : chanfrein arrêté contre un bloc, ébavurage, pied du bloc exclu, outil créé puis repris, fraise d'un autre angle ; MERLIN ; STEP relu).
+
+## V1.6.4 - Chanfreins auto plus faciles à trouver
+
+**Demande** (Fred, 05/12) : « Je n'ai pas bien compris le mode automatique et je n'ai pas trouvé la case ébavurage ! » (avec la V1.6.3).
+
+**Nouveauté** : l'opération **Chanfrein** habituelle a un choix **Arêtes** en tête de fiche : *Choisies à la main* ou *Automatique (toute la pièce)*. En automatique, la fiche montre les cases **Chanfreins du modèle** et **Ébavurer les arêtes vives** (0,2 mm). La carte de l'opération s'appelle « Chanfreins auto » (ou « Ébavurage »). Un 2e clic sur ⚙ Chanfreins auto reprend l'opération déjà posée au lieu d'en ajouter une seconde.
+
+**Test** : test_fao_chanfreins_auto 2e-2g (pas de double, fraise reprise, libellé de la carte), 3l-3o (choix Arêtes, passage à la main ↔ automatique).
+
+## V1.6.5 - Ébavurage auto : arêtes déjà chanfreinées sautées
+
+**Demande** (Fred, 05/12) : « l'option automatique d'ébavurage prend aussi les arêtes des chanfreins déjà réalisés par l'opération précédente, pas la peine ! »
+
+**Nouveauté** : l'ébavurage des Chanfreins auto saute les arêtes que traite déjà une autre opération Chanfrein du posage (arêtes choisies à la main, opération visible) : arête entière ou seulement la partie chanfreinée. La fiche dit combien d'arêtes sont sautées. Le parcours suit : modifier ou masquer l'autre opération Chanfrein le recalcule (empreinte dans la clé du cache, CACHE_VER inchangé).
+
+**Test** : test_fao_chanfreins_auto 3p-3s (arête entière, deux côtés sur quatre, opération masquée).
+
+## V1.6.6 - Passe de vérification : 16 défauts corrigés
+
+**Demande** (Fred, 05/12) : « il serait bon de faire une grande passe sur toute l'appli car beaucoup de points ont été corrigés et ajoutés, il est temps de faire une bonne passe de vérification! », « ou tu peux commencer et finir par les chanfreins ! »
+
+**Méthode** : suite complète (427/427), puis relecture par zone de tout ce qui a changé depuis V1.3.26 ; chaque constat reproduit par un test qui échoue sans la correction.
+
+**Corrections**
+
+- **Brut = résultat d'un posage** : les opérations inclinées (3+2) du posage source étaient rejouées dans le mauvais repère, la matière disparaissait (faoBpResult : faoMovesOpToPos, axe de l'opération). L'empreinte du brut dépendait d'un compteur de session (faoBodyGen) : parcours du posage suivant « à régénérer » sans raison ; elle suit maintenant le contenu du corps (faoMeshFp).
+- **Usiner sans les chanfreins** : un chanfrein rentrant retiré puis modifié ne périmait ni la copie ni les parcours (faoSdSig) ; la copie est contrôlée aussi quand le rejeu signale un défaut.
+- **Gamme de perçage** : la profondeur imposée du foret passait au pointage, à l'avant-trou, au lamage, à l'alésage et au taraudage (faoDrillGamme : baseAuto).
+- **Vue 3D** : après une vue de face, « Recadrer », « Tout montrer » et le recadrage d'assemblage gardaient l'angle de la vue sans perspective (caméra dans la pièce) ; un geste pendant la glissade perdait la perspective réglée ; deux vues choisies coup sur coup donnaient une pièce minuscule (viewFlatOff).
+- **Mise en plan** : dans un assemblage de 8 pièces et plus, des contours visibles sortaient en pointillé (mepHlrAsm : traits cachés émis après tous les visibles) ; un arc à cheval sur le bord d'une vue de détail disparaissait (mepClipDetail) ; les vues gardées dans le fichier portent une marque de version (MEP_GEO_VER) et sont recalculées quand le plan est corrigé.
+- **Mémoire du noyau** : 16 objets oubliés à chaque chanfrein « sortie de fraise » (occChanfreinSortie).
+- **Chanfreins auto** : le cône de la fraise n'était contrôlé qu'à certaines hauteurs, une marche basse voisine pouvait être entaillée (faoChaCollFn, tranches de 0,25 mm au rayon du haut) ; une face de dépouille était prise pour un chanfrein (fraise de 60° à 120° seulement) ; une opération Chanfrein décochée retirait encore ses arêtes de l'ébavurage ; le bord d'une poche ronde était laissé « aux perçages » (diamètre comparé à celui du trou) ; petite fuite mémoire (faoChaFace). Parcours des Chanfreins auto à régénérer (faoOpSig._chaV, CACHE_VER inchangé). MERLIN : résultat identique.
+- test_fao_barre3d remis à jour (bouton ⚙ Chanfreins auto, 13 boutons).
+
+**Laissé en l'état, à décider** : quatre défauts des parcours d'ébauche et de finition 3D (rapide à z+1 à travers de la matière coupée plus tard dans le même niveau, rentrée en rapide à la cote après un trou ignoré, dégagement en biais, tour de finition retiré à tort au-delà de la longueur de coupe) : ils changent des trajectoires validées. 9 essais navigateur échouent déjà sur V1.6.5. Référence des parcours du 25/11 à rafraîchir (9 écarts sur 31, ≈ 1 %).
+
+**Test** : test_fao_brut_posage 6a-6c, 4e2 ; test_fao_sans_details 7a-7c ; test_fao_percage_selection 1h, 1i ; tests/browser/vue-en-face (3 essais) ; test_mep_detail_cercle ; test_mep_cachees_assemblage C1-C3 ; test_composants_plan 10e2, 10e3 ; test_fuite_noyau (17 → 1) ; test_fao_chanfreins_auto 3r2, 3s, 6a, 7a-7d ; test_fao_barre3d.
+
+## V1.6.7 - Quota Git LFS : les noyaux ne partent plus avec chaque copie du dépôt
+
+**Cause** (Fred, 05/12, mail de GitHub : 9 Go sur 10 du quota mensuel de téléchargement Git LFS) : le dépôt est public et copié environ 140 fois par jour par des tiers, surtout des robots (1 938 copies en 14 jours, 563 visiteurs) ; chaque copie qui prend les deux noyaux (`occt/v3` et `occt/mt`, 2 × 43 Mo) retire 86 Mo du quota. Les publications, elles, passent par la réserve (lfs-cache.yml) et ne coûtent presque rien. Budget du compte à 0 $ : rien n'est facturé, mais les téléchargements LFS seraient bloqués jusqu'à la fin du mois.
+
+**Correctif** : fichier `.lfsconfig` (`lfs.fetchexclude = occt`) — une copie du dépôt reçoit les exemples mais plus les noyaux, sauf demande (`git lfs pull --exclude ""`). Les automatismes les demandent : lfs-cache.yml, pages.yml, ci.yml, et application-mac.yml sur la branche de l'application (`--include` seul ne lève pas l'exclusion). Poste de développement : `git config lfs.fetchexclude ""` dans D:\ConceptCAD, sinon un fichier noyau re-extrait redevient un pointeur même s'il est déjà sur le disque. Manuel (Développement) et message de test_moteur_v3 à jour. Effet pour les copies de tiers à partir de la prochaine livraison.
+
+**Test** : copie locale du dépôt (sans GitHub) — noyaux en pointeurs (133 octets), exemples présents ; `git lfs pull` seul et `--include "occt/**"` seul : toujours pointeurs ; avec `--exclude ""` : 42,7 Mo chacun ; avec le réglage local : extraction, nouveau worktree et pull normaux. npm run ci.

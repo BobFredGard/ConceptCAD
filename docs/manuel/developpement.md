@@ -4,7 +4,7 @@
 
 ## Lancer depuis les sources
 
-Il faut Node.js et Git LFS : le dépôt stocke les gros binaires (`occt/v3/*.wasm`, `occt/mt/*.wasm`, `Exemples/*.conceptcad`, `Exemples/*.miniFusion`, `Exemples/*.step`, `Exemples/*.stp`) via **Git LFS**. Après un clone : `git lfs install` puis `git lfs pull`.
+Il faut Node.js et Git LFS : le dépôt stocke les gros binaires (`occt/v3/*.wasm`, `occt/mt/*.wasm`, `Exemples/*.conceptcad`, `Exemples/*.miniFusion`, `Exemples/*.step`, `Exemples/*.stp`) via **Git LFS**. Après un clone : `git lfs install` puis `git lfs pull --exclude ""`. Sans `--exclude ""`, les deux noyaux (`occt/`, 2 × 43 Mo) restent de simples pointeurs : le fichier `.lfsconfig` les écarte par défaut, parce que les copies automatiques du dépôt public vidaient le quota de téléchargement Git LFS (V1.6.7). Sur un poste de développement, `git config lfs.fetchexclude ""` (une fois, dans le dépôt) lève cette exclusion pour de bon.
 
 ```bat
 Server.bat
@@ -20,10 +20,10 @@ npx serve . -l 3000
 
 | Chemin | Rôle |
 |---|---|
-| `src/*.js` | **Les sources** : 240 fichiers concaténés dans l'ordre alphabétique (noyau, esquisse, fonctions 3D, assemblage, FAO découpée par domaine, mise en plan, rendu, interface téléphone `99-mobile*.js`). C'est ici qu'on travaille. |
+| `src/*.js` | **Les sources** : 242 fichiers concaténés dans l'ordre alphabétique (noyau, esquisse, fonctions 3D, assemblage, FAO découpée par domaine, mise en plan, rendu, interface téléphone `99-mobile*.js`). C'est ici qu'on travaille. |
 | `ConceptCAD.html` | **Livrable généré** par `node build.js`. On n'édite jamais son script à la main. |
 | `PostPro/` | Une fiche par machine (`siemens-630.js`, `siemens-1520.js`, `fagor-8065.js`). Nouvelle machine = copier une fiche, la modifier, `npm run build`. |
-| `tests/` | 425 suites Node lancées en parallèle (`npm run ci:full`), 246 rapides (`npm run ci`), non-régression des parcours FAO (`npm run parcours`), banc de sûreté (`npm run surete` : contrôle de la pièce, collisions, rapides dans la matière et programme final de chaque opération des exemples ; `-- --dossier <chemin>` pour d'autres pièces), tests de référence (`tests/oracle/`, [docs/oracle.md](../oracle.md)). |
+| `tests/` | 427 suites Node lancées en parallèle (`npm run ci:full`), 248 rapides (`npm run ci`), non-régression des parcours FAO (`npm run parcours`), banc de sûreté (`npm run surete` : contrôle de la pièce, collisions, rapides dans la matière et programme final de chaque opération des exemples ; `-- --dossier <chemin>` pour d'autres pièces), tests de référence (`tests/oracle/`, [docs/oracle.md](../oracle.md)). |
 | `tests/browser/` | Playwright dans un vrai Chromium : parcours critiques et Rendu (`npm run test:browser`, seul projet lancé par la CI GitHub, déclenchée à la main) et carte graphique réelle (`npm run test:gpu`, en local). |
 | `tools/` | Lint du script concaténé (`npm run lint`), serveur MCP, **captures du README** (`npm run captures`), **fichier autonome** (`npm run autonome`), **cpt** et **livraison** (`npm run cpt`, `npm run livrer`). |
 | `occt/`, `threejs/` | Noyau OpenCascade WebAssembly (`occt/v3` : OCCT 8), rendu three.js. |

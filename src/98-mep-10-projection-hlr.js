@@ -191,6 +191,12 @@
      PLAN après l'ouverture rejouait les pièces pour leurs formes exactes (20 s) puis recalculait la
      vue. Une vue enregistrée est reprise telle quelle si l'empreinte de la géométrie (mepGeomKey) et
      celle de la vue (mepViewSig) sont celles de l'enregistrement ; sinon elle est recalculée. */
+  // MEP_GEO_VER : version du CALCUL des vues — à changer dès que le dessin d'une vue change pour une même
+  // pièce (traits cachés, détails, hachures, filetages…) : sans elle, une correction du plan restait sans
+  // effet sur les fichiers déjà enregistrés (détail gardé avec ses cercles en segments d'avant V1.5.6).
+  // FORMES_VER entre aussi dans la marque : un rejeu corrigé change les formes projetées.
+  const MEP_GEO_VER='2';
+  function mepGeoMarque(){return MEP_GEO_VER+'|'+(typeof FORMES_VER!=='undefined'?FORMES_VER:'');}
   let mepGeoFichier=null; // {ver, vues:{id:{sig,geo}}} lu à l'ouverture, consommé vue par vue
   function mepGeoCacheGet(v,ver){
     let c=mepGeoCache.get(v.id);
@@ -216,11 +222,11 @@
         if(c&&c.ver===ver&&c.sig===sig&&mepGeoGardable(v,c.geo)){vues[v.id]={sig,geo:c.geo};n++;}
         else if(mepGeoFichier&&mepGeoFichier.ver===ver&&mepGeoFichier.vues[v.id]){vues[v.id]=mepGeoFichier.vues[v.id];n++;} // lue, pas encore affichée
       }));
-      return n?JSON.parse(JSON.stringify({v:1,ver,vues})):null;
+      return n?JSON.parse(JSON.stringify({v:1,gv:mepGeoMarque(),ver,vues})):null;
     }catch(e){return null;}
   }
   function mepGeoDuFichier(o){
-    mepGeoFichier=o&&o.v===1&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
+    mepGeoFichier=o&&o.v===1&&o.gv===mepGeoMarque()&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
   }
   function mepGeoOf(view){
     const ver=mepGeomKey();
@@ -1210,6 +1216,10 @@
     const dash=(view.mode||'hide')==='dash';
     const step=hid?hid.px*0.75:1;
     let nEl=0;
+    // traits cachés émis APRÈS tous les traits vus de toutes les pièces : mepHlrEmit écarte un trait déjà
+    // tracé au même endroit — le trait caché d'une pièce de derrière ne doit pas prendre la place du trait
+    // vu, confondu en projection, d'une pièce de devant (trous alignés de deux plaques : cercle en pointillé)
+    const apres=[];
     res.forEach(({g,lots})=>g.occ.forEach(({i,F})=>{
       const pl=F?p=>[F.o[0]+F.x[0]*p[0]+F.y[0]*p[1]+F.z[0]*p[2],F.o[1]+F.x[1]*p[0]+F.y[1]*p[1]+F.z[1]*p[2],F.o[2]+F.x[2]*p[0]+F.y[2]*p[1]+F.z[2]*p[2]]:p=>p;
       cats.forEach((c,ci)=>{
@@ -1239,10 +1249,12 @@
           }
           flush(h0);
         });
-        nEl+=mepHlrEmit(geo,added,view,vis,c[2],tan);
-        if(dash&&cach.length)nEl+=mepHlrEmit(geo,added,view,cach,c[2]==='tangent'?(view.tangent?'hidden':null):'hidden',c[3]==='v'?tanH:null);
+        if(c[1])nEl+=mepHlrEmit(geo,added,view,vis,c[2],tan);
+        else if(vis.length)apres.push([vis,c[2],tan]);
+        if(dash&&cach.length)apres.push([cach,c[2]==='tangent'?(view.tangent?'hidden':null):'hidden',c[3]==='v'?tanH:null]);
       });
     }));
+    apres.forEach(a=>{nEl+=mepHlrEmit(geo,added,view,a[0],a[1],a[2]);});
     return nEl>0;
   }
   function mepHlrExact(geo,view,shapes,added){

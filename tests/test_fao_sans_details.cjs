@@ -104,6 +104,13 @@ const {loadApp}=require('./appvm.cjs');
     A(RL.fusion,'5c : la fiche le dit (vraie pièce gardée là où le chanfrein ajoutait de la matière)');
     {const c=new occt.BRepAlgoAPI_Cut_3(occLive.shape,vL.shape);const v=vol(c.Shape());try{c.delete();}catch(e){}
      A(v<1e-3,'5d : vraie pièce − copie = vide ('+v.toExponential(2)+' mm³)');}
+    // ── 7. chanfrein rentrant agrandi (2 → 4) : il ajoute plus de matière — copie et parcours périmés
+    {const fpA=faoSetupFp(S);
+     doc.features[1].edges[0].r=4;freshHard=true;markDirty();rebuild();
+     const VL2=vol(occLive.shape),bL2=bodies.find(x=>x.kind==='body'),fpB=faoSetupFp(S),vL2=faoCorpsFao(S,bL2);
+     A(VL2>VL+1,'7a : chanfrein rentrant agrandi : encore plus de matière ('+VL2.toFixed(2)+' mm³)');
+     A(fpB!==fpA,'7b : l’empreinte change : les parcours calculés sur l’ancienne copie sont à régénérer');
+     A(vL2!==vL&&vol(vL2.shape)>=VL2-1e-3,'7c : nouvelle copie, qui contient toute la vraie pièce ('+(vL2.shape?vol(vL2.shape).toFixed(2):'?')+' ≥ '+VL2.toFixed(2)+')');}
     return JSON.stringify(out);
   })()`;
   const o=JSON.parse(vm.runInContext(R,ctx));

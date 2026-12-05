@@ -529,6 +529,7 @@ function faoOpLabel(op,job){
   if(t==='pocket')return 'Poche ['+op.x0+','+op.y0+' -> '+op.x1+','+op.y1+'] '+op.ztop+' -> '+op.zbot+ra+tag+off+lim;
   if(t==='pocketisl')return faoPocketIslLabel(op)+tag+off; // V1.3.21
   if(t==='slotcut')return faoSlotCutLabel(op,job)+tag+off; // V0.99.86
+  if(t==='chamfer'&&op.auto)return faoOpAutoLabel(op)+(op.chaEb!==false&&op.chaModele!==false?' + ébavurage':'')+tag+off; // V1.6.3
   if(t==='chamfer')return 'Chanfrein '+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(arêtes à sélectionner) ')+(+op.w||0.5)+' mm'+tag+off;
   if(t==='contour'&&faoContourProfil(op)&&faoToolIsSlot(tool)){ // rainure : du Bas (+ décalage) sur sa hauteur, Haut non utilisé
     const sg=faoSlotGeom(op,tool),fz=function(z){return +(+z).toFixed(3);};
@@ -934,8 +935,12 @@ function faoPreviewGenerate(){
   }
   faoRegenPurge();
   const cur=faoDoc();
-  faoRegenSetups().forEach(function(s){
-    if(s===cur)return; // le posage affiché est calculé par le rendu ci-dessous
+  // V1.6.1 : un posage dont le brut est le résultat d'un autre est calculé APRÈS lui (faoBpOrder),
+  // brut remis à jour juste avant ; le posage affiché aussi quand un autre dépend de lui
+  const bp=faoRegenSetups().some(function(s){ return s.stockShape==='posage'; });
+  faoBpOrder(faoRegenSetups()).forEach(function(s){
+    if(s===cur&&!bp)return; // le posage affiché est calculé par le rendu ci-dessous
+    if(s.stockShape==='posage')faoRegenOn(s,function(){ return faoStock(); });
     faoRegenOpsOf(s).forEach(function(op){ faoRegenOn(s,function(){ faoOpMoves(op,s); }); });
   });
   const n=faoRefreshPreview('calcule');
@@ -1016,11 +1021,12 @@ async function faoRefreshPreviewStream(){
   }
   // V0.96.6 : puis les autres posages actifs (non gelés), rangés en mémoire sans
   // être dessinés : ils s'affichent quand on les sélectionne, et l'export les sert.
-  const autres=faoRegenSetups().filter(function(s){ return s!==job; });
+  const autres=faoBpOrder(faoRegenSetups()).filter(function(s){ return s!==job; }); // V1.6.1 : sources d'abord
   for(let a=0;a<autres.length;a++){
     const s=autres[a], sops=faoRegenOpsOf(s);
     const dit=function(t){ try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent='FAO : posage « '+s.name+' » ('+(a+2)+'/'+(autres.length+1)+'), '+t; }catch(e){} };
     let pr=null;
+    if(s.stockShape==='posage')faoRegenOn(s,function(){ return faoStock(); }); // V1.6.1 : brut = résultat d'un posage, à jour
     faoRegenOn(s,function(){
       pr=faoWkRemplir(s,sops,function(){ return tok!==faoStreamTok; },null,function(n,total,coeurs){
         if(n>0)faoRegenTick();
@@ -1063,6 +1069,7 @@ async function faoPreviewGenerateAsync(){
   }
   faoRegenPurge();
   let n=0;
+  try{ await faoBpSourcesFirst(faoDoc()); }catch(e){} // V1.6.1 : posages sources du brut du posage affiché, d'abord
   try{ n=await faoRefreshPreviewStream(); }catch(e){
     n=-1;
     try{ if(typeof console!=='undefined'&&console&&console.log)console.log('faoPreviewGenerateAsync',e); }catch(e2){}

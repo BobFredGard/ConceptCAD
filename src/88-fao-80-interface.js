@@ -168,7 +168,7 @@ function faoAddOpsSpec(){
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
     ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['geofinishpar','+ Finition parois'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition 3D'],['geodesic','+ Géodésique'],
-    ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto']]; // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
+    ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto'],['chamfauto','⚙ Chanfreins auto']]; // V1.6.3 : src/89-fao-chanfreins-auto.js // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
   // V1.5.26 : Finition parois = la finition de l'ébauche en opération seule (Finition, trajectoire Parois)
 }
 /* ================= interface FAO : arbre + fiches panneau droit ================= */
@@ -260,6 +260,7 @@ function faoStaleScan(){
   // qui empeche la regeneration eager : tant qu'une operation est perimee,
   // faoOpMoves renvoie l'ancien trace et l'icone ! s'affiche dans l'arbre.
   let n=0;
+  try{ faoBpSyncAll(); }catch(e){} // V1.6.1 : bruts « résultat d'un posage » d'abord (leur empreinte entre dans les clés)
   try{
     const r=faoRoot();
     (r.setups||[]).forEach(function(s){
@@ -770,6 +771,7 @@ function faoInitUI(){
           b.onclick=function(){
             if(a[0]==='pattern'){ faoPatternNew(); return; } // reprend les opérations sélectionnées
             if(a[0]==='gamme3d'){ faoG3New(faoSetup()); return; } // V1.5.7 : ébauche, reprise, finitions, un outil chacune
+            if(a[0]==='chamfauto'){ faoChaNew(faoSetup()); return; } // V1.6.3 : chanfreins reconnus + ébavurage
             try{
               if(faoSetup().proc==='tour'){ faoViewerMsg('Posage tour : les opérations de fraisage vont dans un posage de fraisage — choisissez-en un dans l’arbre FAO.'); return; }
               const op=faoOpDefaults(a[0]);
@@ -1096,6 +1098,7 @@ function faoOpAutoLabel(op){
   const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'}[op.type]||op.type;
   if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
+  if(op.type==='chamfer'&&op.auto)return op.chaModele===false?'Ébavurage':'Chanfreins auto'; // V1.6.3
   if(op.g3&&FAO_G3_NOMS[op.g3]&&op.type===(op.g3==='eb'||op.g3==='rep'?'rough3d':'geofinish'))return FAO_G3_NOMS[op.g3]; // V1.5.7 : gamme 3D
   if(op.type==='geofinish'&&op.traj==='parois')return 'Finition parois'; // V1.5.26
   if(op.type==='drill'){
@@ -1587,7 +1590,7 @@ function faoOpCardElement(setup,op,i){
   r.appendChild(cb);
   const tt=document.createElement('span');
   tt.className='fao-opnum';
-  tt.textContent=(i+1)+'. '+(op.name?faoOpShortLabel(op):(faoParoisOn(op)?'Finition parois':(typeName[op.type]||op.type))); // V1.5.20 : nom choisi ; V1.5.26 : Finition parois
+  tt.textContent=(i+1)+'. '+(op.name||faoChaAuto(op)?faoOpShortLabel(op):(faoParoisOn(op)?'Finition parois':(typeName[op.type]||op.type))); // V1.5.20 : nom choisi ; V1.5.26 : Finition parois
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ op.toolId=v; delete op.cut; },
     'Outil de cette opération — en changer reprend les vitesses et avances de sa fiche (onglet Outil)'));
@@ -2492,7 +2495,26 @@ function faoSetupFiche(p,setup){
   const shpS=faoStockShape(setup);
   const rShp=faoRow();
   rShp.appendChild(faoLab('Forme'));
-  rShp.appendChild(faoSel([['box','Boîte'],['cyl','Cylindre'],['solid','Modèle (corps)']],shpS,function(v){
+  // V1.6.1 : « Résultat d'un posage » — la matière laissée par un autre posage (src/89-fao-brut-posage.js)
+  const bpC=faoBpCandidates(setup);
+  const shpL=[['box','Boîte'],['cyl','Cylindre'],['solid','Modèle (corps)']];
+  if(bpC.length||shpS==='posage')shpL.push(['posage','Résultat d’un posage']);
+  rShp.appendChild(faoSel(shpL,shpS,function(v){
+    if(v==='posage'){
+      faoSnapshot('brut = résultat d’un posage');
+      if(setup.stockShape==='solid')faoStockBodyRestore(setup);
+      if(setup.stockFrom==null||!bpC.some(function(s){return s.id===setup.stockFrom;})){
+        // le posage juste au-dessus dans la liste, sinon le premier possible
+        const L=faoRoot().setups||[],i=L.indexOf(setup);let pk=null;
+        for(let k=i-1;k>=0&&!pk;k--)if(bpC.indexOf(L[k])>=0)pk=L[k];
+        setup.stockFrom=(pk||bpC[0]||{}).id;
+      }
+      setup.stockShape='posage'; setup.stockSrc='bodies';
+      faoStock(); faoChanged();
+      if(typeof renderProps==='function')renderProps();
+      return;
+    }
+    if(setup.stockShape==='posage'&&setup.stock){ delete setup.stock.solid; delete setup.stock.posage; delete setup.stock.sig; }
     if(v==='solid'){
       setup.stockShape='solid';
       let id=setup.stockBody;
@@ -2504,8 +2526,27 @@ function faoSetupFiche(p,setup){
     }
     faoStock();
     if(typeof renderProps==='function')renderProps();
-  },'Boîte (modèle + marges), cylindre (barre ronde : axe, Ø et longueur auto ou saisis) ou modèle : un corps du document EST le brut (brut de fonderie, ébauche importée).'));
+  },'Boîte (modèle + marges), cylindre (barre ronde : axe, Ø et longueur auto ou saisis), modèle : un corps du document EST le brut (brut de fonderie, ébauche importée), ou résultat d’un posage : la matière laissée par les opérations d’un autre posage (pièce retournée…).'));
   p.appendChild(rShp);
+  if(shpS==='posage'){
+    const rPo=faoRow();
+    rPo.appendChild(faoLab('Brut ='));
+    if(bpC.length)rPo.appendChild(faoSel(bpC.map(function(s){return [s.id,'résultat de « '+(s.name||s.id)+' »'];}),
+      setup.stockFrom!=null?setup.stockFrom:bpC[0].id,function(v){
+        faoSnapshot('brut = résultat d’un posage');
+        const q=bpC.filter(function(s){return String(s.id)===String(v);})[0];
+        setup.stockFrom=q?q.id:v; faoStock(); faoChanged();
+        if(typeof renderProps==='function')renderProps();
+      },'Posage dont la matière restante (toutes ses opérations actives, dans leur ordre d’usinage) est le brut de celui-ci, vue dans la position de ce posage.'));
+    else rPo.appendChild(faoLab('aucun autre posage de fraisage'));
+    p.appendChild(rPo);
+    const I=faoBpInfo(setup),nI=document.createElement('div');
+    nI.className=(I.err||I.vide)?'fao-alert':'fao-note';
+    nI.textContent=I.err?('⚠ '+I.err):I.vide?'⚠ Plus aucune matière dans le résultat de « '+I.nom+' » : brut gardé tel quel.':
+      ('Matière laissée par « '+I.nom+' » : '+I.n+' opération'+(I.n>1?'s':'')+' rejouée'+(I.n>1?'s':'')+' (pas '+String(I.pas).replace('.',',')+' mm, '+I.ms+' ms).'+
+      (I.manque?' ⚠ '+I.manque+' opération'+(I.manque>1?'s':'')+' de ce posage sans parcours à jour : « Tout régénérer » pour en tenir compte.':''));
+    p.appendChild(nI);
+  }
   if(shpS==='cyl'){
     const rCy=faoRow();
     const scy=(setup.stock&&setup.stock.cyl)||null;
@@ -2557,8 +2598,9 @@ function faoSetupFiche(p,setup){
       if(typeof renderProps==='function')renderProps();
     },
     'D’où vient la boîte du brut : bbox des corps visibles (défaut), bbox d’un seul corps (barreau importé à côté du brut — masqué dans la vue dès choisi, l’œil de l’arbre le réaffiche) ou boîte saisie à la main.'));
-  if(shpS!=='solid')p.appendChild(rSrc);
-  if(modeS==='body'&&shpS!=='solid'){
+  const solLike=shpS==='solid'||shpS==='posage'; // V1.6.1 : forme réelle, ni source ni marge
+  if(!solLike)p.appendChild(rSrc);
+  if(modeS==='body'&&!solLike){
     const rBd=faoRow();
     rBd.appendChild(faoLab('Brut ='));
     const bList=(typeof bodies!=='undefined'&&bodies?bodies:[])
@@ -2601,7 +2643,7 @@ function faoSetupFiche(p,setup){
     +' → '+fx(stock.x1,0)+','+fx(stock.y1,1)+','+fx(stock.z1,2)));
   if(modeS!=='manual')rS.appendChild(faoMini('MAJ brut',function(){ faoStock(); }));
   p.appendChild(rS);
-  if(modeS!=='manual'&&shpS!=='solid'){
+  if(modeS!=='manual'&&!solLike){
     const rMg=faoRow();
     rMg.appendChild(faoLab('Marge XY'));
     rMg.appendChild(faoNumFx(setup,'marge',setup.marge,function(v){ setup.marge=Math.max(0,v); faoStock(); },40,1,

@@ -26,7 +26,7 @@ for(const part of parts){
   for(const m of part.matchAll(/\['\w+','((?:<span.*?<\/span>)+|[^']+)',(?:\(\)|'|mep)/g))keys.push(t+'/'+plain(m[1]));
 }
 // V1.5.7 : « Fraisage auto » (gamme3d) vit dans la catégorie Automatique du ruban, relevée plus haut
-for(const a of vm.runInContext('faoAddOpsSpec()',ctx))if(a[0]!=='gamme3d')keys.push('Opérations/'+String(a[1]).replace(/^\+ /,''));
+for(const a of vm.runInContext('faoAddOpsSpec()',ctx))if(a[0]!=='gamme3d'&&a[0]!=='chamfauto')keys.push('Opérations/'+String(a[1]).replace(/^\+ /,''));
 A(keys.length>=75,'ruban : '+keys.length+' icônes recensées');
 // barre rapide
 for(const q of ['undo','redo','new','open','recent','save','saveas','folder'])keys.push('q/'+q);

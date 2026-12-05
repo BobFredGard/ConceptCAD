@@ -100,6 +100,9 @@ function faoPoseSync(){
   // brut transparent : cylindre, corps (forme réelle) ou boîte
   let drawn=false;
   try{const cy=faoStockCylMesh(st,0xffb340,.13);if(cy){cy.traverse(o=>{if(o.isMesh)o.userData.faoStock=true;});g.add(cy);drawn=true;}}catch(e){}
+  if(!drawn&&faoStockShape(setup)==='posage'){ // V1.6.1 : matière laissée par le posage source
+    try{const me=faoBpPreviewMesh(setup);if(me){g.add(me);drawn=true;}}catch(e){}
+  }
   if(!drawn&&faoStockShape(setup)==='solid'){
     try{
       const b=(typeof bodies!=='undefined'&&bodies?bodies:[]).filter(x=>x&&x.id===setup.stockBody)[0];

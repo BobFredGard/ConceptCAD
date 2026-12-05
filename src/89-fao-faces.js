@@ -194,7 +194,7 @@ function faoProtectParts(job,op){
   if(!red)return null;
   if(!(op&&op.protectFront))return {red:red,front:null};
   let st=null;try{st=(job&&job.stock&&faoStockValid(job.stock))?job.stock:faoStock();}catch(e){st=null;}
-  let sm=null;try{const id=faoStockBodyId(job);if(id!=null)sm=faoFaceMesh(job,[{b:id,all:1}]);}catch(e){sm=null;}
+  let sm=null;try{sm=faoStockMeshOf(job);}catch(e){sm=null;}
   return {red:red,front:faoFrontPrism(red,st,sm)};
 }
 // 2026-10-21-013 : « devant la face » = outil DEVANT le flanc — le volume avant
@@ -228,6 +228,8 @@ function faoProtectFn(job,op,kind,D,cr,laisse,model){
 function faoStockBodyId(setup){
   try{
     if(!setup)return null;
+    // V1.6.1 : résultat d'un posage — maillage lu par faoStockMeshOf (src/89-fao-brut-posage.js)
+    if(faoStockShape(setup)==='posage')return setup.stockFrom!=null?'posage:'+setup.stockFrom:null;
     if(setup.stock&&setup.stock.solid!=null)return setup.stock.solid;
     if(setup.stockSrc==='body'&&setup.stockBody!=null&&faoStockShape(setup)==='solid')return setup.stockBody;
   }catch(e){}
@@ -235,7 +237,7 @@ function faoStockBodyId(setup){
 }
 function faoStockTop(setup,g){
   const id=faoStockBodyId(setup);if(id==null)return null;
-  const m=faoFaceMesh(setup,[{b:id,all:1}]);if(!m)return null;
+  const m=faoStockMeshOf(setup);if(!m)return null; // V1.6.1 : corps, ou résultat d'un posage
   g=g>0?g:1;
   let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
   for(const p of m.v){if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}

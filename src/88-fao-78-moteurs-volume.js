@@ -465,7 +465,7 @@ const FAO_SDF_C=16; // cellules par bloc et par axe (maillage refait par blocs)
 const FAO_SDF_BW=2.5;
 function faoSdfStockMesh(s){
   if(s&&s._mesh)return s._mesh; // tests : maillage fourni
-  try{const st=faoSetup(),id=faoStockBodyId(st);return id!=null?faoFaceMesh(st,[{b:id,all:1}]):null;}catch(e){return null;}
+  try{return faoStockMeshOf(faoSetup());}catch(e){return null;} // V1.6.1 : corps, ou résultat d'un posage
 }
 function faoSdfBodyTops(m,lo,n,p){
   // dessus exact du corps à chaque colonne (lo + i·p, lo + j·p) de la grille ; −∞ hors du corps

@@ -1,0 +1,5 @@
+# Les noyaux (2 x 43 Mo) ne sont pas telecharges par defaut quand on copie le depot :
+# le quota Git LFS du compte etait vide par les copies automatiques (robots).
+# Pour les recuperer :  git lfs pull --exclude ""
+[lfs]
+	fetchexclude = occt

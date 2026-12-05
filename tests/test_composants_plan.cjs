@@ -65,6 +65,10 @@ const {loadApp}=require('./appvm.cjs');
     A(!T.geo(v)._marque,'10d : pièce changée depuis l enregistrement : vue recalculée');
     T.geoClear();window.mepGeoDuFichier(marque(F));const tg=v.tangent;v.tangent=!tg;
     A(!T.geo(v)._marque,'10e : réglage de la vue changé : vue recalculée');v.tangent=tg;
+    T.geoClear();window.mepGeoDuFichier(Object.assign(marque(F),{gv:'1|ancien'}));
+    A(!T.geo(v)._marque,'10e2 : fichier d’une version dont le calcul des vues a changé : vue recalculée');
+    T.geoClear();{const o=marque(F);delete o.gv;window.mepGeoDuFichier(o);}
+    A(!T.geo(v)._marque,'10e3 : fichier d’avant la marque de version : vue recalculée');
     T.geoClear();window.mepGeoDuFichier(null);
     // V1.4.5 : formes exactes gardées avec l'image — relues sans rejouer le composant
     {

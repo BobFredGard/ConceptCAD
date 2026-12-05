@@ -205,7 +205,8 @@ function faoStockValid(s){
    ébauche importée — mode « corps choisi », sans marge). Le brut reste décrit par sa boîte
    englobante (x0..z1, ce que lisent tous les parcours) ; un cylindre y ajoute stock.cyl
    {axis,c:[x,y,z],r} (simulation : colonnes hors du disque vides, vue : cylindre). */
-function faoStockShape(job){ const k=job&&job.stockShape; return (k==='cyl'||k==='solid')?k:'box'; }
+// V1.6.1 : 'posage' — le brut est la matière laissée par un autre posage (src/89-fao-brut-posage.js)
+function faoStockShape(job){ const k=job&&job.stockShape; return (k==='cyl'||k==='solid'||k==='posage')?k:'box'; }
 function faoStockCylFrom(job,a,b,m,mzp,mzm,manual,meshes){
   // a,b = coins du modèle (ou de la boîte manuelle) ; retourne la boîte du cylindre + .cyl
   const ax=(job.cylAxis==='x'||job.cylAxis==='y')?job.cylAxis:'z';
@@ -242,6 +243,13 @@ function faoStockCylFrom(job,a,b,m,mzp,mzm,manual,meshes){
 function faoStock(){
   const job=faoDoc();
   const shape=faoStockShape(job);
+  if(shape==='posage'){
+    // V1.6.1 : résultat d'un posage — repli sur le brut mémorisé tant que le source manque
+    let st=null;try{ st=faoBpStock(job); }catch(e){ st=null; }
+    if(st)return st;
+    if(faoStockValid(job.stock))return job.stock;
+    job.stock=faoStockDefault();return job.stock;
+  }
   const mode=shape==='solid'?'body':((job.stockSrc==='body'||job.stockSrc==='manual')?job.stockSrc:'bodies');
   if(mode==='manual'){
     // Boîte saisie à la main : jamais recalculée (repli défaut si invalide).

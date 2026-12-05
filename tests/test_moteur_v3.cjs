@@ -8,7 +8,7 @@ let ko=0;
 const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m);};
 console.log('=== Noyau OCCT 8 installé (occt/v3) ===');
 const taille=f=>{try{return fs.statSync(path.join(V3,f)).size;}catch(e){return 0;}};
-A(taille('conceptcad_v3.wasm')>30e6,'conceptcad_v3.wasm présent ('+(taille('conceptcad_v3.wasm')/1e6).toFixed(1)+' Mo — moins de 1 Ko = pointeur LFS : git lfs pull)');
+A(taille('conceptcad_v3.wasm')>30e6,'conceptcad_v3.wasm présent ('+(taille('conceptcad_v3.wasm')/1e6).toFixed(1)+' Mo — moins de 1 Ko = pointeur LFS : git lfs pull --exclude "")');
 try{const b=Buffer.alloc(4);const fd=fs.openSync(path.join(V3,'conceptcad_v3.wasm'),'r');fs.readSync(fd,b,0,4,0);fs.closeSync(fd);
   A(b.toString('latin1')==='\0asm','… et c\'est bien du WebAssembly');}catch(e){A(false,'wasm illisible');}
 A(taille('conceptcad_v3.js')>10e3,'colle conceptcad_v3.js présente');
@@ -27,7 +27,7 @@ const pages=fs.readFileSync(path.join(ROOT,'.github','workflows','pages.yml'),'u
 A(/occt\/v3/.test(pages),'pages.yml publie occt/v3');
 // noyau multicœur : installé, chargé par la page, publié avec son service worker, servi avec les en-têtes
 const debut4=f=>{try{const b=Buffer.alloc(4);const fd=fs.openSync(f,'r');fs.readSync(fd,b,0,4,0);fs.closeSync(fd);return b.toString('latin1');}catch(e){return '';}};
-A(debut4(path.join(ROOT,'occt','mt','conceptcad_v3.wasm'))==='\0asm','occt/mt/conceptcad_v3.wasm est bien du WebAssembly (sinon pointeur LFS : git lfs pull)');
+A(debut4(path.join(ROOT,'occt','mt','conceptcad_v3.wasm'))==='\0asm','occt/mt/conceptcad_v3.wasm est bien du WebAssembly (sinon pointeur LFS : git lfs pull --exclude "")');
 for(const f of ['occt/mt/conceptcad_v3.js','occt/mt/conceptcad_v3.wasm'])
   A(src.includes("'"+f+"'")&&fs.existsSync(path.join(ROOT,f)),'la page charge '+f);
 A(/occt\/mt/.test(pages)&&/isolation-sw\.js/.test(pages)&&fs.existsSync(path.join(ROOT,'isolation-sw.js')),'pages.yml publie occt/mt et isolation-sw.js');

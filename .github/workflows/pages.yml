@@ -38,7 +38,7 @@ jobs:
           key: lfs-${{ hashFiles('.lfs-ids') }}
           restore-keys: lfs-
       - name: Récupérer les objets LFS
-        run: git lfs pull
+        run: git lfs pull --exclude ""   # --exclude "" : .lfsconfig écarte les noyaux par défaut (V1.6.7)
       - name: Assembler le site
         run: |
           mkdir -p _site/occt
