@@ -4,7 +4,7 @@
 
 ## Lancer depuis les sources
 
-Il faut Node.js et Git LFS : le dépôt stocke les gros binaires (`occt/v3/*.wasm`, `occt/mt/*.wasm`, `Exemples/*.conceptcad`, `Exemples/*.miniFusion`, `Exemples/*.step`, `Exemples/*.stp`) via **Git LFS**. Après un clone : `git lfs install` puis `git lfs pull --exclude ""`. Sans `--exclude ""`, les deux noyaux (`occt/`, 2 × 43 Mo) restent de simples pointeurs : le fichier `.lfsconfig` les écarte par défaut, parce que les copies automatiques du dépôt public vidaient le quota de téléchargement Git LFS (V1.6.7). Sur un poste de développement, `git config lfs.fetchexclude ""` (une fois, dans le dépôt) lève cette exclusion pour de bon.
+Il faut Node.js et Git LFS : le dépôt stocke les gros binaires (`occt/v3/*.wasm`, `occt/mt/*.wasm`, `Exemples/*.conceptcad`, `Exemples/*.miniFusion`, `Exemples/*.step`, `Exemples/*.stp`) via **Git LFS**. Après un clone : `git lfs install` puis `git lfs pull --exclude ""`. Sans `--exclude ""`, les deux noyaux (`occt/`, 2 × 43 Mo) et les exemples (`Exemples/`, 12 Mo) restent de simples pointeurs : le fichier `.lfsconfig` les écarte par défaut, parce que les copies automatiques du dépôt public vidaient le quota de téléchargement Git LFS (V1.6.7). Sur un poste de développement, `git config lfs.fetchexclude ""` (une fois, dans le dépôt) lève cette exclusion pour de bon.
 
 ```bat
 Server.bat
