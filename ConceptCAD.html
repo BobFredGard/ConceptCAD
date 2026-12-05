@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.7';
+const APP_VER='V1.6.8';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -422,7 +422,7 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    et une image vide au F5 — pour rien, les données produites n'avaient pas bougé.
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
-const CACHE_VER='2026-12-04-005';
+const CACHE_VER='2026-12-05-001';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -57422,7 +57422,10 @@ function faoClipMovesPoly(moves,lim,r,secuZ,sub,atFn){
     return az+(bz-az)*Math.max(0,Math.min(1,f));
   };
   const enter=function(x,y,z){
-    out.push({r:1,x:px,y:py,z:secuZ});
+    // V1.6.8 : dégagement À LA VERTICALE du dernier point gardé (le point de sortie), jamais en biais
+    // depuis la cote de coupe vers le début du déplacement recoupé
+    const q=out.length?out[out.length-1]:null;
+    out.push(q?{r:1,x:q.x,y:q.y,z:secuZ}:{r:1,x:px,y:py,z:secuZ});
     out.push({r:1,x:x,y:y,z:secuZ});
     out.push({r:1,x:x,y:y,z:z});
   };
@@ -73177,9 +73180,13 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       C.forEach(function(c){c.zu=1/0;zq.forEach(function(z){if(z>c.zh+1e-6&&z<c.zu)c.zu=z;});});
       const inT=function(x,y,z,ent){for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if((ent||!(z>c.zu-0.002))&&dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return true;}return false;};
       for(let k=1;k<moves.length;k++){const m=moves[k],p=moves[k-1];if(m.arc&&!m.r&&(inT(m.x,m.y,m.z,m.ent)||inT(p.x,p.y,p.z,m.ent)))delete m.arc;}
+      const avant=new Set(moves);
       const nm=faoClipMovesPoly(moves,null,0,secu,0.5,function(x,y,z,m){return !inT(x,y,isFinite(z)?z:-1/0,!!(m&&m.ent));});
       moves.length=0;for(let i=0;i<nm.length;i++){const m=nm[i],q=moves[moves.length-1]; // points sur place (bord du trou) : retirés
         if(q&&!m.r&&!m.arc&&Math.abs(m.x-q.x)<1e-9&&Math.abs(m.y-q.y)<1e-9&&Math.abs(m.z-q.z)<1e-9)continue;moves.push(m);}
+      // V1.6.8 : rentrée au bord d'un trou — plus de rapide jusqu'à la cote contre la surépaisseur
+      const nr=faoFinRentreesEnAvance(moves,finCap?function(x,y){return finCap(x,y,D/2+0.5);}:null,function(m){return !avant.has(m);});
+      if(nr!==moves){moves.length=0;for(let i=0;i<nr.length;i++)moves.push(nr[i]);}
     }
   }
   // Retour repère -> pièce : même xf que les yields (source unique) — rotation
@@ -73187,6 +73194,24 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // sans zone ; in place, strictement équivalent à l'entrée du flux.
   if(xf)for(let i=0;i<moves.length;i++)xf(moves[i]);
   return moves;
+}
+// V1.6.8 : rentrées d'un parcours recoupé (faoClipMovesPoly : remontée, rapide, DESCENTE EN RAPIDE
+// jusqu'à la cote, coupe). La descente s'arrête 1 mm au-dessus de la matière sous la fraise
+// (capFn(x,y) : brut restant et pièce, surépaisseur comprise) et finit en avance ; hauteur inconnue :
+// toute la descente en avance. seulFn(m) : ne traiter que ces descentes (celles que le recoupage vient
+// de créer — les entrées d'origine du parcours gardent la leur). Rend moves lui-même s'il n'y a rien à changer.
+function faoFinRentreesEnAvance(moves,capFn,seulFn){
+  let out=null;
+  for(let k=1;k<moves.length;k++){const m=moves[k],p=moves[k-1],n=moves[k+1];
+    if(m.r&&p.r&&n&&!n.r&&Math.abs(m.x-p.x)<1e-9&&Math.abs(m.y-p.y)<1e-9&&m.z<p.z-1e-9&&(!seulFn||seulFn(m))){
+      if(!out)out=moves.slice(0,k);
+      let h=1/0;if(capFn){try{h=+capFn(m.x,m.y);}catch(e){h=1/0;}if(h!==h)h=1/0;}
+      const zr=Math.min(p.z,Math.max(m.z,h)+1);
+      if(zr<p.z-1e-9)out.push({r:1,x:m.x,y:m.y,z:zr});
+      if(zr>m.z+1e-9)out.push({r:0,ent:1,x:m.x,y:m.y,z:m.z});
+      continue;}
+    if(out)out.push(m);}
+  return out||moves;
 }
 // V1.5.27 (Fred, 04/12, MERLIN-45-001 : « il y a beaucoup trop de passes qui repassent et
 // repassent au même endroit ») — ÉBAUCHE SANS PASSE À VIDE (Escargot / Contours). Chaque fond
@@ -73267,9 +73292,17 @@ function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
       const ok=new Uint8Array(moves.length);
       const plat=function(k){const a=moves[k-1],b=moves[k];return k>m0&&!b.r&&!b.ent&&Math.abs(a.z-z)<1e-6&&Math.abs(b.z-z)<1e-6;};
       // dans l'ordre : ce que le niveau a déjà coupé plus tôt compte (traversée d'une zone qu'il vient de vider)
+      // V1.6.8 : hauteur de passage et glissement d'un morceau inutile lus ICI, sur la matière telle
+      // qu'elle est quand la fraise y arrive — plus sur la carte de fin de niveau (rapide à z+1 à
+      // travers ce qui n'est coupé que plus tard dans le niveau)
+      const hRun=new Map();let rs=-1;
+      const noter=function(fin){const a=moves[rs-1],b=moves[fin-1];
+        hRun.set(rs,{h:passage(a,b),lib:!!glisse&&libre(a,b,z,delta)});rs=-1;};
       for(let k=m0+1;k<moves.length;k++){
         ok[k]=(plat(k)&&!utile(moves[k-1],moves[k],z,delta,fondZ))?1:0;
-        if(!ok[k]){done=k;carve(moves,k+1);}}
+        if(ok[k]){if(rs<0)rs=k;}
+        else{if(rs>=0)noter(k);done=k;carve(moves,k+1);}}
+      if(rs>=0)noter(moves.length);
       // V1.5.28 : morceau entier (entre deux rapides) sans rien à enlever, si court soit-il (bout de coin du
       // brut refait pour 0,05 mm) : marqué vide, retiré par faoPetitsEnRoute avec ses liaisons
       for(let k=m0+1;k<moves.length;){if(moves[k].r){k++;continue;}
@@ -73284,12 +73317,13 @@ function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
         while(j<moves.length&&ok[j]){const a=moves[j-1],b=moves[j];
           L+=b.arc?Math.abs(faoArcSweep(a,b))*Math.hypot(b.arc.i,b.arc.j):Math.hypot(b.x-a.x,b.y-a.y);j++;}
         const A=moves[k-1],B=moves[j-1];
-        const H=Math.min(secu,Math.max(z+1,passage(A,B)+1));
+        const hr=hRun.get(k)||{h:passage(A,B),lib:false};
+        const H=Math.min(secu,Math.max(z+1,hr.h+1));
         if(L<Lmin){for(let q=k;q<j;q++)out.push(moves[q]);k=j;continue;} // glissement court : gardé
         // Une seule entrée : droite à la cote si le chemin est dégagé ; sinon remontée seulement pour un
         // long morceau inutile (10 diamètres et plus : un tour entier refait pour rien), le reste est gardé
         if(glisse){const d=Math.hypot(B.x-A.x,B.y-A.y);
-          if(d<L-1e-6&&libre(A,B,z,delta)){out.push({r:0,x:B.x,y:B.y,z:z});gain+=L-d;k=j;continue;}
+          if(d<L-1e-6&&hr.lib){out.push({r:0,x:B.x,y:B.y,z:z});gain+=L-d;k=j;continue;}
           if(L<10*D){for(let q=k;q<j;q++)out.push(moves[q]);k=j;continue;}}
         gain+=L;
         out.push({r:1,x:A.x,y:A.y,z:H});
@@ -73508,8 +73542,10 @@ function faoFinSansRedite(moves,chunkAt,plan,secu,lc,air,paroi){
           j0=Math.floor((Math.min(S[1],S[3])-tol)/G),j1=Math.floor((Math.max(S[1],S[3])+tol)/G);
         for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const key=i*100003+j;let A=segs.get(key);if(!A){A=[];segs.set(key,A);}A.push(S);}}}};
   // point couvert par un tour plus bas gardé, à portée de la longueur de coupe
-  const couvert=function(x,y,z){const A=segs.get(Math.floor(x/G)*100003+Math.floor(y/G));if(!A)return false;
-    for(let q=0;q<A.length;q++){const S=A[q];if(!(S[4]<z-1e-3&&z-S[4]<=lc+1e-6))continue;
+  // V1.6.8 : la fraise du tour plus bas doit monter jusqu'au HAUT de la bande du niveau (zh = L.top),
+  // pas seulement jusqu'à sa cote — sinon la bande entre la cote et son haut n'était finie par personne
+  const couvert=function(x,y,z,zh){const A=segs.get(Math.floor(x/G)*100003+Math.floor(y/G));if(!A)return false;
+    for(let q=0;q<A.length;q++){const S=A[q];if(!(S[4]<z-1e-3&&zh-S[4]<=lc+1e-6))continue;
       const dx=S[2]-S[0],dy=S[3]-S[1],l2=dx*dx+dy*dy;let t=l2>1e-12?((x-S[0])*dx+(y-S[1])*dy)/l2:0;t=t<0?0:(t>1?1:t);
       const ex=x-S[0]-dx*t,ey=y-S[1]-dy*t;if(ex*ex+ey*ey<=tol*tol)return true;}
     return false;};
@@ -73519,7 +73555,8 @@ function faoFinSansRedite(moves,chunkAt,plan,secu,lc,air,paroi){
     // le point qui précède le niveau (départ de ses rapides) est rangé avec lui pour les segments
     if(!L.fin||L.fond||(L.pal&&!paroi)){for(let k=s0;k<s1;k++)o2.push(moves[k]);ranger(s0>0?[moves[s0-1]].concat(o2):o2,L.z);continue;}
     // V1.5.26 : inutile = déjà fait par un tour plus bas (pas pour un palier) ou aucune paroi au-dessus
-    const inutile=function(x,y){return (!L.pal&&couvert(x,y,L.z))||(!!paroi&&!paroi(x,y,L.z));};
+    const zhL=(isFinite(+L.top)&&+L.top>L.z)?+L.top:L.z;
+    const inutile=function(x,y){return (!L.pal&&couvert(x,y,L.z,zhL))||(!!paroi&&!paroi(x,y,L.z));};
     let k=s0;
     while(k<s1){
       if(moves[k].r||k===0){o2.push(moves[k]);k++;continue;}

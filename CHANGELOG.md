@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**927 versions**, de `2026-09-28b` à `V1.6.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**928 versions**, de `2026-09-28b` à `V1.6.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10587,3 +10587,18 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : fichier `.lfsconfig` (`lfs.fetchexclude = occt`) — une copie du dépôt reçoit les exemples mais plus les noyaux, sauf demande (`git lfs pull --exclude ""`). Les automatismes les demandent : lfs-cache.yml, pages.yml, ci.yml, et application-mac.yml sur la branche de l'application (`--include` seul ne lève pas l'exclusion). Poste de développement : `git config lfs.fetchexclude ""` dans D:\ConceptCAD, sinon un fichier noyau re-extrait redevient un pointeur même s'il est déjà sur le disque. Manuel (Développement) et message de test_moteur_v3 à jour. Effet pour les copies de tiers à partir de la prochaine livraison.
 
 **Test** : copie locale du dépôt (sans GitHub) — noyaux en pointeurs (133 octets), exemples présents ; `git lfs pull` seul et `--include "occt/**"` seul : toujours pointeurs ; avec `--exclude ""` : 42,7 Mo chacun ; avec le réglage local : extraction, nouveau worktree et pull normaux. npm run ci.
+
+## V1.6.8 - Parcours 3D : quatre défauts de sûreté corrigés
+
+**Demande** (Fred, 05/12, après la passe de vérification de V1.6.6) : « Oui, corrige ».
+
+**Corrections**
+
+- **Ébauche sans passe à vide** (faoRoughSansVide.filtre) : la remontée d'un morceau inutile, et le glissement droit d'« une seule entrée », lisaient la carte de la matière en fin de niveau. La fraise pouvait passer en rapide à 1 mm au-dessus de la cote à travers de la matière coupée seulement plus tard dans le niveau. Hauteur et glissement sont maintenant lus sur la matière telle qu'elle est quand la fraise arrive.
+- **Finition, trous ignorés** : après un trou, la fraise revenait en rapide jusqu'à la cote, contre la surépaisseur de la paroi. Le rapide s'arrête 1 mm au-dessus de la matière sous la fraise, le reste en avance (faoFinRentreesEnAvance ; les entrées d'origine du parcours ne changent pas).
+- **Parcours recoupé** (faoClipMovesPoly : limite, îlot, face, trous) : le dégagement partait en rapide en biais depuis la cote de coupe ; il monte à la verticale du point de sortie.
+- **Finition de l'ébauche, pas de tour inutile** (faoFinSansRedite) : un tour était retiré dès que la fraise du tour plus bas atteignait sa cote, sans finir la bande au-dessus. Il faut maintenant qu'elle monte jusqu'en haut de la bande (L.top). Sans longueur de coupe connue : comme avant.
+
+**Mesures** : les 31 opérations des exemples sont identiques au mouvement près avant et après ; contrôle de sûreté inchangé (36/38, mêmes alertes). MERLIN-45-001 : ébauche Ø6 identique (7 069 mouvements, 6,86 min), Poches-îlots identique, finition de l'ébauche 0,72 → 0,85 min (tours gardés à 7,9 que la fraise ne finissait pas depuis 3,0). CACHE_VER changé : tous les parcours sont à régénérer une fois.
+
+**Test** : test_fao_parcours_surete (1a-1d, 2a-2e, 3a-3c, 4a-4c), inscrit dans la suite rapide.

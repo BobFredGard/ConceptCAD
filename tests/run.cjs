@@ -161,6 +161,7 @@ const SUITES = [
   "test_fao_ebauche_fraise_finition",
   "test_fao_finition_parois",
   "test_fao_ebauche_sans_vide",
+  "test_fao_parcours_surete",
   "test_fao_par_zone",
   "test_fao_garde_piece",
   "test_fao_entree_exterieure",
