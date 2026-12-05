@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**921 versions**, de `2026-09-28b` à `V1.6.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**922 versions**, de `2026-09-28b` à `V1.6.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10522,3 +10522,13 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Nouveauté** : Forme du brut « Résultat d’un posage » et liste **Brut =** (les posages de fraisage, sans boucle possible). src/89-fao-brut-posage.js : les opérations actives du posage source (répétitions développées, ordre d'usinage) sont rejouées sur une carte de colonnes dans son repère — forme de départ de son brut (boîte, cylindre, corps, ou lui-même résultat d'un posage, lu dessus et dessous), faoMatterCarveSeg, cartes 3+2 intersectées comme le brut restant — puis maillage fermé, passé dans le repère du posage courant. Ce maillage sert comme un corps choisi comme brut (faoStockMeshOf : dessus du brut des parcours, simulation, contrôle des rapides, aperçu transparent). Empreinte (stock.sig) = brut du source + repère + clés des parcours lus : régénérer le posage source met celui-ci « à régénérer ». « Tout régénérer » calcule les sources d'abord (faoBpOrder, faoBpSourcesFirst) ; multicœur écarté pour ces posages ; une opération longue du source sans parcours n'est pas recalculée en cachette (matière gardée).
 
 **Test** : test_fao_brut_posage (même position : dessus 10 dans la poche, 20 ailleurs ; pièce retournée : poche dessous ; empreinte et clé ; boucles, ordre, chaîne de trois posages ; fiche).
+
+## V1.6.2 - Perçages en Z− du posage, chanfreins ignorés
+
+**Demande** (Fred, 05/12, MERLIN-45-001 posage 2) : « la fonction perçage prend la face d'entrée du perçage par défaut ! Ce n'est pas ce que je souhaite, il faut percer en Z- et pas modifier le repère de l'opération » ; les 3 trous identiques chanfreinés sur des plans différents, « à usiner avant les chanfreins dont ils ne sont pas à prendre en compte » ; « la face de départ est bien leurs faces sup ».
+
+**Cause** : faoDrillSelAxis prenait le sens de la fonction Perçage (dessinée depuis la face du dessous : dir +Z) et posait un repère d'opération Z = −Z. Le pointage d'une gamme suivait le cône du chanfrein du modèle (Ø 6,3 au lieu de 4,4).
+
+**Correctif** : trou dans l'axe du posage → repère du posage gardé, perçage en Z−, dès que le trou s'ouvre vers le haut (faoDrillOpenUp : point au-dessus de son entrée hors matière) ; repère retourné seulement pour un borgne qui ne s'ouvre que dessous. Point de l'axe (pas du clic sur la paroi) pour retrouver le trou. Pointage : chanfrein du modèle ignoré sauf fraisure d'un trou fraisé. MERLIN 0512b posage 2 : 3 Ø4 H7 au repère du posage, départs 17,5 / 13,6 / 7,9, pointage 2,2 mm.
+
+**Test** : test_fao_percage_selection 5a-5c (posage retourné : Ø8 débouchants sans repère propre ; M8 borgne retourné).

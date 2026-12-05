@@ -73,6 +73,19 @@ const {loadApp}=require('./appvm.cjs');
     "S.ops=[];selFaces=[C(15+3.375,15,35,[0,0,-1],[15,15,40])];",
     "op=faoOpDefaults('drill');S.ops.push(op);made=faoDrillFromSel(S,op);",
     "A(made&&S.ops.every(o=>!o.frame),'4g : trou vertical (axe donné en −Z) : repère du posage gardé');",
+    // ── 5. V1.6.2 (Fred, MERLIN-45-001 posage 2) : posage retourné (Z = −Z de la pièce), trous percés
+    //    d'en haut dans la pièce → percés en Z− du posage, repère de l'opération inchangé
+    "S.frame={z:'+Z',flipZ:true,x:'+X'};faoHoleCache={shape:null,list:null};",
+    "S.ops=[];selFaces=[C(40+4,15,20,[0,0,-1],[40,15,40])];sel={kind:null,id:null};",
+    "op=faoOpDefaults('drill');S.ops.push(op);made=faoDrillFromSel(S,op);",
+    "out.log.push('gamme 5 : '+desc()+' · repère '+JSON.stringify(S.ops.map(o=>o.frame||null)));",
+    "A(made&&S.ops.length&&S.ops.every(o=>!o.frame),'5a : posage retourné, Ø8 débouchant (fonction prise par l’autre face) : repère du posage gardé');",
+    "const dr5=S.ops.find(o=>o.cycle==='drill'||o.cycle==='peck');",
+    "A(dr5&&dr5.holes.length===2&&dr5.holes.every(h=>Math.abs(h.d-8)<0.02&&h.through),'5b : les 2 Ø8 débouchants retrouvés, percés en Z− du posage');",
+    "S.ops=[];selFaces=[C(15+3.375,15,35,[0,0,-1],[15,15,40])];",
+    "op=faoOpDefaults('drill');S.ops.push(op);made=faoDrillFromSel(S,op);",
+    "A(made&&S.ops.every(o=>o.frame&&o.frame.z==='-Z'),'5c : M8 borgne qui ne débouche que de l’autre côté : repère retourné (seul accès)');",
+    "delete S.frame;",
     "return out;"
   ].join('\n');
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx);

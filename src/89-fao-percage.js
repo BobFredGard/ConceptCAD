@@ -544,7 +544,10 @@ function faoDrillDepthOf(op,t,h){
     // trou taraudé (entrée du taraud), sinon Ø du trou + 0,4.
     const T=(h.thread&&typeof isoThread==='function')?isoThread(h.thread.size):null;
     // V0.99.9 : le pointage d'une gamme ne fait pas la fraisure (opération « Fraisure » à part, après le perçage)
-    const mch=(h.chD>0&&!(op.gRole==='pointage'&&h.csk))?h.chD:0;
+    // V1.6.2 (Fred, 05/12 : trous « à usiner avant les chanfreins dont ils ne sont pas à prendre en compte ») :
+    // le cône du modèle ne guide que la fraisure d'un trou fraisé ; un chanfrein (fonction Chanfrein, fait par
+    // son opération ensuite) est ignoré : pointage normal, Ø du trou + 0,4
+    const mch=(h.chD>0&&h.csk&&op.gRole!=='pointage')?h.chD:0;
     const chD=(+op.chD>0)?+op.chD:(mch>0?mch:(T?(T[1]+0.4):(h.d+0.4)));
     if(t&&t.kind==='center'){ // foret à centrer : pilote puis cône 60° (profil réel)
       // tp = [pointe, bout du cône 118°, haut du pilote, haut du cône 60°] : le chanfrein
@@ -1178,7 +1181,8 @@ function faoDrillSelAxis(setup,op){
       if(fz||!f||f.type!=='hole'||f.visible===false)return;
       const sk=doc.sketches.find(function(q){return q.id===f.sketchId;});if(!sk)return;
       const A=holeAxis(f,sk),d=[A.dir.x,A.dir.y,A.dir.z];
-      if(!a){if(sel&&sel.kind==='feature'&&sel.id===f.id&&A.pts.length){fz=d.map(function(q){return -q;});}return;}
+      if(!a){if(sel&&sel.kind==='feature'&&sel.id===f.id&&A.pts.length){fz=d.map(function(q){return -q;});
+        if(!pt){const p0=A.pts[0];pt=[p0.x,p0.y,p0.z];ac=pt;}}return;} // V1.6.2 : point du trou pour savoir s'il est vu d'en haut
       if(Math.abs(d[0]*a[0]+d[1]*a[1]+d[2]*a[2])<0.9999)return;
       if(A.pts.some(function(p){const w=[p.x-ac[0],p.y-ac[1],p.z-ac[2]],t=w[0]*a[0]+w[1]*a[1]+w[2]*a[2];
         return Math.hypot(w[0]-t*a[0],w[1]-t*a[1],w[2]-t*a[2])<0.05;}))fz=d.map(function(q){return -q;});
@@ -1203,13 +1207,21 @@ function faoDrillSelAxis(setup,op){
   const blind=function(w){
     setZ(w);
     if(!pt)return null;
-    const Fr=faoOpFrameOf(setup.id,op.id),q=Fr.id?pt:faoToF(Fr,pt);
+    const p=ac||pt,Fr=faoOpFrameOf(setup.id,op.id),q=Fr.id?p:faoToF(Fr,p); // V1.6.2 : point de l'AXE (le clic est sur la paroi)
     const kF=faoFrameCur;faoFrameCur=Fr.id?null:Fr;let hs=[];
     try{hs=faoHolesDetect();}finally{faoFrameCur=kF;}
     hs=hs.filter(function(H){return Math.hypot(q[0]-H.x,q[1]-H.y)<0.05;});
     return hs.length?hs.some(function(H){return !H.through;}):null;
   };
   const n=a.map(function(q){return -q;});
+  // V1.6.2 (Fred, 05/12, MERLIN-45-001 posage 2 : « il faut percer en Z- et pas modifier le repère de
+  // l'opération ») : trou dans l'axe du posage → repère du posage gardé, perçage en Z-, même si la
+  // fonction Perçage entre par l'autre face ; retourné seulement si le trou n'est pas vu d'en haut
+  // (borgne qui débouche en dessous)
+  if(Math.abs(rel(a)[2])>0.9999){
+    const up=rel(a)[2]>0?a:n;
+    if(!pt||faoDrillOpenUp(setup,op,ac||pt)!==false){setZ(up);return true;}
+  }
   if(fz){setZ(fz);return true;}
   const bp=blind(a),bn=blind(n);
   let w;
@@ -1217,6 +1229,26 @@ function faoDrillSelAxis(setup,op){
   else w=(rel(a)[2]>=rel(n)[2])?a:n;
   setZ(w);
   return true;
+}
+function faoDrillOpenUp(setup,op,p){
+  // V1.6.2 : trou dont l'axe passe par p (point de la pièce) vu dans le repère de l'opération : true =
+  // ouvert vers le haut (rien au-dessus de son entrée, chanfrein ou lamage compris), false = matière
+  // au-dessus (borgne qui ne débouche que de l'autre côté), null = pas de trou trouvé là.
+  const Fr=faoOpFrameOf(setup.id,op.id),q=Fr.id?p:faoToF(Fr,p);
+  const kF=faoFrameCur;faoFrameCur=Fr.id?null:Fr;let hs=[],sh=[];
+  try{hs=faoHolesDetect();sh=faoHoleShapes();}finally{faoFrameCur=kF;}
+  hs=hs.filter(function(H){return Math.hypot(q[0]-H.x,q[1]-H.y)<0.05;});
+  if(!hs.length||!sh.length)return null;
+  const H=hs.reduce(function(m,h){return h.zSurf>m.zSurf?h:m;});
+  let open=null;
+  sh.forEach(function(s){
+    if(open===false)return;
+    let cl=null,P=null;
+    try{cl=new occt.BRepClass3d_SolidClassifier_2(s);P=new occt.gp_Pnt_3(H.x,H.y,H.zSurf+0.3);cl.Perform(P,1e-6);
+      open=(cl.State()===occt.TopAbs_State.TopAbs_OUT);}catch(e){}
+    try{if(P)P.delete();}catch(e){}try{if(cl)cl.delete();}catch(e){}
+  });
+  return open;
 }
 function faoDrillSelHoles(setup,op){
   try{faoDrillSelAxis(setup,op);}catch(e){}
