@@ -49,6 +49,7 @@ function faoChaPts(e){
   try{if(ad)ad.delete();}catch(err){}
   return out;
 }
+const FAO_CHA_ANG0=60,FAO_CHA_ANG1=120; // angles d'outil (au sommet) reconnus comme chanfreins
 function faoChaFace(f){
   // {cls:'up'|'down'|'wall'|'chf'|'other', nz, z0, z1, cone:{x,y}|null}
   const R={cls:'other',nz:0,z0:0,z1:0,cone:null};
@@ -78,10 +79,12 @@ function faoChaFace(f){
     else if(mx<-0.996)R.cls='down';
     else if(mn>0.05&&mx<0.996&&mx-mn<0.02)R.cls='chf';
   }catch(err){}
-  try{if(bb)bb.delete();}catch(err){}
-  try{if(ad)ad.delete();}catch(err){}
-  try{if(bf)bf.delete();}catch(err){}
-  occDispose(tmp);occFree(gP);occFree(gV);
+  finally{ // sorties anticipées comprises (bornes infinies, normales nulles) : rien d'oublié dans le noyau
+    try{if(bb)bb.delete();}catch(err){}
+    try{if(ad)ad.delete();}catch(err){}
+    try{if(bf)bf.delete();}catch(err){}
+    occDispose(tmp);occFree(gP);occFree(gV);
+  }
   return R;
 }
 function faoChaChainer(items){
@@ -200,6 +203,9 @@ function faoChaLire(mesh,o){
           if(!(h>0.005)){out.n.ignores++;out.n.h0=(out.n.h0||0)+1;return;}
           const w=h*nz/Math.sqrt(1-nz*nz);
           if(w>FAO_CHA_WMAX){out.n.ignores++;out.n.large=(out.n.large||0)+1;return;}
+          // face inclinée qui n'est pas un chanfrein de fraise à chanfreiner (dépouille, cône) : angle d'outil hors
+          // 60–120° — laissée de côté (une « fraise 11,5° » était créée, puis lue comme une 90° par le calcul)
+          if(!(ang>=FAO_CHA_ANG0&&ang<=FAO_CHA_ANG1)){out.n.ignores++;out.n.angle=(out.n.angle||0)+1;return;}
           if(C.cone&&holes.some(function(hh){return hh&&faoChaCsk(hh)&&Math.hypot(+hh.x-C.cone.x,+hh.y-C.cone.y)<0.05;})){out.n.fraisures++;return;}
           raw.push({k:'chf',pts:P.map(function(p){return [p[0],p[1],p[2]+h];}),w:+w.toFixed(4),ang:ang,zb:zb});
         });
@@ -212,7 +218,9 @@ function faoChaLire(mesh,o){
     // bords de trous (ébavurage) : le pointage des perçages les casse déjà
     if(!chf&&it.closed){
       const c=faoChaCircle(it.pts);
-      if(c&&!faoChaMat(mesh,c.x,c.y,it.pts[0][2]-0.2)&&holes.some(function(hh){return hh&&Math.hypot(+hh.x-c.x,+hh.y-c.y)<0.05;})){out.n.trous++;return;}
+      if(c&&!faoChaMat(mesh,c.x,c.y,it.pts[0][2]-0.2)&&holes.some(function(hh){return hh&&Math.hypot(+hh.x-c.x,+hh.y-c.y)<0.05&&
+        // même rayon que le trou (ou son lamage) : le bord d'une poche ronde autour d'un trou n'est pas un bord de trou
+        (Math.abs(c.r-(+hh.d)/2)<0.3||(hh.cb&&Math.abs(c.r-(+hh.cb.d)/2)<0.3));})){out.n.trous++;return;}
     }
     if(!faoChaOrient(mesh,it,zt)){out.n.ignores++;out.n.cote=(out.n.cote||0)+1;(out.n.coteEx||(out.n.coteEx=[])).push(it.k+'@'+it.pts[0].map(function(v){return v.toFixed(1);}).join(','));return;}
     out.items.push(it);
@@ -270,6 +278,11 @@ function faoChaCollFn(mesh,T){
     const z1=zt+0.05,r1=Math.min(T.R,T.rt+(z1-ztip)*tn)+0.02;
     if(disc(z1,x,y,r1))return true;
     const z2=ztip+coneH;
+    // le cône s'élargit entre l'arête et son sommet : contrôlé tous les 0,25 mm (une marche basse voisine,
+    // 1 mm au-dessus de l'arête, passait entre deux hauteurs contrôlées et était entaillée)
+    // (matière vue à la hauteur z, rayon du cône pris en haut de la tranche : une marche qui finit entre deux
+    //  hauteurs est comptée avec le plus grand rayon qu'elle peut rencontrer)
+    for(let z=z1;z<z2-0.02;z+=0.25)if(disc(z,x,y,Math.min(T.R,T.rt+(Math.min(z+0.25,z2)-ztip)*tn)+0.02))return true;
     if(z2>z1+0.05&&disc(z2,x,y,T.R+0.02))return true;
     const z3=Math.max(z1,z2);
     return disc(z3+3,x,y,T.R+0.02)||disc(z3+10,x,y,T.R+0.02);
@@ -417,7 +430,7 @@ function faoChaFiltre(L,op,T){
 function faoChaDejaOps(op,setup){
   if(!setup){try{const R=faoRoot();setup=(R.setups||[]).find(function(S){return (S.ops||[]).indexOf(op)>=0;});}catch(e){setup=null;}}
   return ((setup&&setup.ops)||[]).filter(function(o){
-    return o&&o!==op&&o.type==='chamfer'&&!faoChaAuto(o)&&!o.hidden&&o.limit&&Array.isArray(o.limit.loop)&&o.limit.loop.length>=2&&isFinite(+o.z);
+    return o&&o!==op&&o.type==='chamfer'&&!faoChaAuto(o)&&o.on!==false&&o.limit&&Array.isArray(o.limit.loop)&&o.limit.loop.length>=2&&isFinite(+o.z);
   });
 }
 function faoChaDejaSig(op){
@@ -557,6 +570,7 @@ function faoChaNew(setup){
   const nc=L.items.filter(function(i){return i.k==='chf';}).length,ne=L.items.length-nc;
   msg('Chanfreins auto : '+nc+' chanfrein(s) du modèle, '+ne+' arête(s) vive(s) à ébavurer'+
     (L.n.trous?', '+L.n.trous+' bord(s) de trou laissé(s) aux perçages':'')+(L.n.fraisures?', '+L.n.fraisures+' fraisure(s) laissée(s) aux perçages':'')+
+    (L.n.angle?', '+L.n.angle+' face(s) inclinée(s) hors '+FAO_CHA_ANG0+'–'+FAO_CHA_ANG1+'° laissée(s) de côté (dépouille, cône)':'')+
     ' — '+outils.join(', ')+'.');
   return made;
 }

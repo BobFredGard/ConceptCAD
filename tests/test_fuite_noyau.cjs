@@ -35,6 +35,7 @@ const oublis=()=>{let n=0;for(const st of vivants.values())if(!garde(st))n++;ret
   const {ctx,sandbox}=loadApp();
   sandbox.__realOcct=real;
   vm.runInContext('occt=__realOcct;occtReady=true;',ctx);
+  sandbox.__compte=()=>oublis();
   // Le mouchard doit voir un objet ordinaire : si la colle change, le test ne passe plus à vide.
   actif=true;const t=new real.gp_Pnt_1();const vu=vivants.size===1;t.delete();const libere=vivants.size===0;actif=false;
   console.log('=== Fuite du noyau (objets créés et jamais libérés) ===');
@@ -69,6 +70,20 @@ const oublis=()=>{let n=0;for(const st of vivants.values())if(!garde(st))n++;ret
   {const avant=prises();vm.runInContext('occFaceMemoClear()',ctx);
     A(avant>0&&prises()===0,'facettes gardées : '+avant+' poignées tenues par le cache, '+prises()+' après l’avoir vidé');}
   A(barq<=20,'Barquette, cote modifiée : '+barq+' objet(s) oublié(s) en 2 tours — '+lieux());
+  // Chanfrein « sortie de fraise » (occChanfreinSortie, V1.3.50) : boîtes des faces, fraise d'essai, jeu contre la
+  // paroi — chaque copie rendue par le noyau est libérée. Bloc + bossage, chanfrein qui bute sur le flanc.
+  await tours(String.raw`const P=(x,y,z)=>new occt.gp_Pnt_3(x,y,z);
+    const B=(x0,y0,z0,x1,y1,z1)=>{const a=P(x0,y0,z0),b=P(x1,y1,z1),m=new occt.BRepPrimAPI_MakeBox_3(a,b),r=m.Shape();a.delete();b.delete();m.delete();return r;};
+    const b1=B(0,0,0,40,30,10),b2=B(20,0,0,40,30,20),fu=occFuse(b1,b2),base=occUnify(fu);
+    const E=occListEdges(base),e=E.find(q=>Math.abs(q.mid[0]-10)<1e-6&&Math.abs(q.mid[1])<1e-6&&Math.abs(q.mid[2]-10)<1e-6);
+    const js=[{src:e.src,r:1,mid:e.mid.slice(),pts:e.pts}];
+    const s=occFilletRun(base,js,[],true,{single:false,cham:null});
+    globalThis.__avantCh=__compte();
+    const q=occChanfreinSortie(base,s,js,[{chamfer:true}],[]);
+    globalThis.__okCh=!!q;if(q&&q!==s)q.delete();
+    globalThis.__apresCh=__compte();`);
+  {const av=vm.runInContext('__avantCh',ctx),ap=vm.runInContext('__apresCh',ctx);
+    A(vm.runInContext('__okCh',ctx)&&ap-av<=2,'chanfrein « sortie de fraise » : '+(ap-av)+' objet(s) oublié(s) par calcul — '+lieux());}
   // Append rend une copie, oubliée partout jusqu'en V0.65 : passer par occAjoute (mémoire mesurée dans test_barquette_120)
   const nus=fs.readdirSync(path.join(ROOT,'src')).filter(f=>/\.js$/.test(f)).flatMap(f=>fs.readFileSync(path.join(ROOT,'src',f),'utf8').split('\n').filter(l=>/\.Append(_\d)?\(/.test(l)&&!/function occAjoute/.test(l)).map(l=>f+' : '+l.trim().slice(0,80)));
   A(!nus.length,'aucun ajout direct à une liste du noyau'+(nus.length?' — '+nus.join(' | '):''));

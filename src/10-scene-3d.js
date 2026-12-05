@@ -317,9 +317,11 @@ function viewFlatOn(){
   }catch(e){}
 }
 function viewFlatOff(){
-  if(!_vwFlat)return;
-  _vwFlat=null;
-  try{if(camera&&camera.isPerspectiveCamera)camFovApply(viewFov,true);}catch(e){}
+  // perspective réglée remise, d'où qu'on parte : vue en face, ou glissade arrêtée en chemin (angle de
+  // champ intermédiaire) — le plan visé garde sa taille à l'écran. Sans cela, un recadrage ou un
+  // second choix de vue posait la caméra au recul ordinaire avec un angle de 0,3° : caméra dans la pièce.
+  _camAnim=null;_vwFlat=null;
+  try{if(camera&&camera.isPerspectiveCamera&&Math.abs((camera.fov||viewFov)-viewFov)>1e-9)camFovApply(viewFov,true);}catch(e){}
 }
 function viewFlatTick(){ // à chaque image : la vue a tourné → la perspective revient
   if(!_vwFlat||!camera||!controls)return;
@@ -403,7 +405,7 @@ function camAnimStart(S0,flat){
 function camAnimTick(){
   const A=_camAnim;if(!A)return;
   try{
-    if(A.last&&(camera.position.distanceTo(A.last.P)>1e-3*A.last.d||controls.target.distanceTo(A.last.T)>1e-3*A.last.d)){_camAnim=null;return;} // l'utilisateur a pris la main
+    if(A.last&&(camera.position.distanceTo(A.last.P)>1e-3*A.last.d||controls.target.distanceTo(A.last.T)>1e-3*A.last.d)){viewFlatOff();return;} // l'utilisateur a pris la main : glissade arrêtée, perspective réglée remise
     const t=Math.min(1,(performance.now()-A.t0)/CAM_ANIM_MS),e=camEase(t);
     // angle de champ : retour à la perspective réglée sur le premier tiers (départ en face),
     // effacement sur la fin (arrivée en face) — interpolé en tangente (fuyantes régulières)
@@ -996,6 +998,7 @@ function viewSavedTake(){
 }
 function viewFitAll(){viewSaved=null;showAll();} // « Recadrer », « Tout afficher » : toute la pièce, vue enregistrée oubliée
 function showAll(){
+  viewFlatOff(); // recadrage = recul ordinaire : la vue en face sans perspective s'arrête d'abord
   if(viewSavedTake())return; // V1.0.7 : vue enregistrée dans le fichier ouvert
   const box=new THREE.Box3();
   bodies.forEach(b=>{if(b.visible)box.expandByObject(b.mesh);});
@@ -1016,6 +1019,7 @@ function viewFit(o){
   doc.sketches.forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
   try{if(typeof c3FitBox==='function')c3FitBox(box);}catch(e){} // cotes 3D visibles comprises (92)
   if(box.isEmpty())return;
+  viewFlatOff(); // le recul se calcule avec l'angle de champ réglé
   const c=box.getCenter(new THREE.Vector3()),sz=box.getSize(new THREE.Vector3());
   const r=(sz.length()*0.5)||50;
   const aspect=camera.aspect||1;

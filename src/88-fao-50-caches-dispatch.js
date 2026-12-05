@@ -49,6 +49,9 @@ function faoOpSig(op){
   if(op&&op.type==='geofinish'&&op.traj==='scallop'&&!(op.finFusion===0||op.finFusion==='0'))o._scV=2;
   // V1.6.5 : ébavurage auto — arêtes des autres opérations Chanfrein du posage sautées
   if(op&&op.type==='chamfer'&&op.auto&&typeof faoChaDejaSig==='function'){const s=faoChaDejaSig(op);if(s&&s!=='[]')o._deja=s;}
+  // V1.6.6 : chanfreins auto — cône contrôlé sur toute sa hauteur, angles 60–120°, bord de poche ronde :
+  // seules ces opérations sont à régénérer (CACHE_VER inchangé)
+  if(op&&op.type==='chamfer'&&op.auto)o._chaV=2;
   return o;
 }
 let faoMovesFpMap=null;

@@ -90,6 +90,22 @@ const {loadApp}=require('./appvm.cjs');
       const g2=views.map(v=>sig(T.geo(v)));
       A(g1.every((s,i)=>s===g2[i]&&s.length>0),'B5 : vues face, dessus, droite identiques au calcul occurrence par occurrence');
     }finally{asmPlaced=ap;}
+    // ── C. tracé pièce par pièce (8 occurrences et plus) : 8 colonnes empilées, vue de dessus en pointillé.
+    //       Le dessus des colonnes du bas est caché par celles du dessus, au même endroit en projection :
+    //       le contour de la colonne du haut doit rester en trait fort (il sortait en pointillé).
+    for(let k=0;k<8;k++)asmAddOcc(C.id,{o:[100,0,k*50],x:[1,0,0],y:[0,1,0],z:[0,0,1]},asm.root);
+    asmBuildSnapshots();asmPlanFree();T.geoClear();
+    const sh3=T.sheet();sh3.views.length=0;
+    const vt=T.addView({kind:'base',vk:'top',asm:true,mode:'dash',tangent:false});
+    const pile=g=>g.els.filter(e=>e.t==='L'&&[e.x1,e.x2].every(x=>x>124.9&&x<145.1)&&[e.y1,e.y2].every(y=>y>-5.1&&y<5.1));
+    const gp=T.geo(vt),lp=pile(gp);
+    const long=(l,k)=>l.filter(e=>e.k===k).reduce((s,e)=>s+Math.hypot(e.x2-e.x1,e.y2-e.y1),0);
+    A(asmPlanBodies().length===11,'C1 : onze corps dans la vue (tracé pièce par pièce)');
+    A(near(long(lp,'sharp'),60,0.05)&&long(lp,'hidden')<0.05,'C2 : pile de 8 colonnes vue de dessus : contour du haut en trait fort ('+long(lp,'sharp').toFixed(1)+' mm vus, '+long(lp,'hidden').toFixed(1)+' mm cachés)');
+    window.__mepAsmOff=true;T.geoClear();
+    try{const lr=pile(T.geo(vt));
+      A(near(long(lr,'sharp'),60,0.05)&&long(lr,'hidden')<0.05,'C3 : même résultat que le calcul d’ensemble ('+long(lr,'sharp').toFixed(1)+' / '+long(lr,'hidden').toFixed(1)+')');
+    }finally{delete window.__mepAsmOff;}
     return out;
   `;
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx);

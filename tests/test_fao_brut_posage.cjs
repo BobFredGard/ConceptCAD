@@ -75,6 +75,9 @@ const vm=require('vm');
     const T4=faoStockTop(S4,0.5);
     A(T4&&Math.abs(T4.at(30,40)-10)<0.05&&Math.abs(T4.at(80,40)-15)<0.05&&Math.abs(T4.at(5,40)-20)<0.05,
       '4e : chaîne 1 → 2 → 4 : poches des posages 1 et 2 dans le brut ('+(T4&&[T4.at(30,40),T4.at(80,40),T4.at(5,40)].map(v=>v.toFixed(2)).join(' / '))+')');
+    {const sg=S4.stock.sig,kg=faoOpMovesKey(S2.ops[0],S2);faoBodyGen+=5; // un corps maillé ailleurs (compteur de séance)
+     faoRegenOn(S4,function(){return faoStock();});
+     A(S4.stock.sig===sg&&faoOpMovesKey(S2.ops[0],S2)===kg,'4e2 : chaîne de posages : l’empreinte du brut ne dépend pas du compteur de séance (rien à régénérer après un maillage ou une réouverture)');}
     A(faoBpCandidates(S1).indexOf(S4)<0,'4f : pas de boucle par la chaîne (le posage 1 ne peut pas prendre le posage 4)');
     // ---- 5. fiche
     doc.fao.activeSetupId='S2';
@@ -83,8 +86,27 @@ const vm=require('vm');
     A(t.indexOf('Résultat d’un posage')>=0&&t.indexOf('résultat de « Dessus »')>=0,'5a : fiche : forme « Résultat d’un posage » et posage source');
     A(t.indexOf('Matière laissée par « Dessus »')>=0,'5b : fiche : ligne de résumé ('+((t.match(/Matière laissée[^.]*\\./)||[''])[0])+')');
     A(t.indexOf('Marge XY')<0,'5c : fiche : pas de marge pour un brut « résultat d’un posage »');
+    // ---- 6. opération au repère propre (3+2) dans le posage source : surfaçage incliné de 30° autour de Y.
+    //         Son parcours est gardé dans le repère de l'OPÉRATION ; rejoué pour le brut, il doit être
+    //         ramené dans celui du posage (plan z = a·x + c, a = tan 30°)
+    const th=30*Math.PI/180;
+    const S5=mk('S5','Incliné');doc.fao.setups.push(S5);
+    S5.ops=[{id:'f30',on:true,toolId:'T1',type:'facing',frame:{z:[-Math.sin(th),0,Math.cos(th)],x:'+X'},z:FZ30,ae:6,arrondi:0}];faoSanitiseOps(S5);
+    const mvF=faoRegenOn(S5,function(){return faoOpMoves(S5.ops[0],S5);})||[];
+    const cF=mvF.filter(function(m){return m&&!m.r&&isFinite(+m.x);});
+    let sx=0,sz=0,sxx=0,sxz=0;cF.forEach(function(m){sx+=m.x;sz+=m.z;sxx+=m.x*m.x;sxz+=m.x*m.z;});
+    const nF=cF.length||1,aF=(nF*sxz-sx*sz)/((nF*sxx-sx*sx)||1),cF0=(sz-aF*sx)/nF;
+    A(cF.length>4&&Math.abs(aF-Math.tan(th))<0.02,'6a : surfaçage incliné calculé, plan z = '+aF.toFixed(3)+'·x + '+cF0.toFixed(2)+' dans le repère du posage');
+    const S6=mk('S6','Après incliné',{stockShape:'posage',stockFrom:'S5',stockSrc:'bodies'});doc.fao.setups.push(S6);
+    faoRegenOn(S6,function(){return faoStock();});
+    const T6=faoStockTop(S6,0.5);
+    const want=function(x){return Math.max(0,Math.min(20,aF*x+cF0));};
+    const got=[10,25,40,90].map(function(x){return T6?T6.at(x,40):NaN;}),exp=[10,25,40,90].map(want);
+    A(exp[0]<19&&exp[3]>19.99,'6b : le plan coupe le brut (attendu '+exp.map(v=>v.toFixed(2)).join(' / ')+')');
+    A(T6&&got.every(function(v,i){return Math.abs(v-exp[i])<0.8;}),
+      '6c : brut du posage suivant = matière sous le plan incliné ('+got.map(v=>(+v).toFixed(2)).join(' / ')+' pour '+exp.map(v=>v.toFixed(2)).join(' / ')+')');
     return P;
-  })()`,ctx);
+  })()`.replace('FZ30','-15'),ctx);
   console.log('=== V1.6.1 : brut du posage = résultat d’un autre posage ===');
   r.filter(function(l){return l.trim();}).forEach(l=>console.log(l));
   const bad=r.filter(l=>l.startsWith('ECHEC'));

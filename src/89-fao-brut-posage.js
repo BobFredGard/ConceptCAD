@@ -105,7 +105,17 @@ function faoBpResult(A){
     const ML=L.map(function(E){ return faoBpMoves(E.op,A); });
     // brut du source = corps ou résultat d'un posage : génération des corps maillés / empreinte
     // (le maillage n'est lu qu'en cas de recalcul)
-    const srcSig=s.solid!=null?String(s.solid)+'|'+(s.sig||'')+'|'+(typeof faoBodyGen!=='undefined'?faoBodyGen:0):'';
+    // empreinte du CONTENU du corps-brut (faoMeshFp), pas le compteur de séance faoBodyGen : celui-ci monte à
+    // chaque corps maillé et repart de 0 à l'ouverture — tous les parcours du posage dépendant passaient
+    // « à régénérer » sans que rien n'ait changé. Résultat d'un posage : son empreinte (s.sig) suffit.
+    let srcSig='';
+    if(s.solid!=null){
+      let fp='';
+      if(!/^posage:/.test(String(s.solid))){
+        try{ const bs=(typeof bodies!=='undefined'&&bodies||[]).find(function(x){return x&&x.id===s.solid;}); fp=bs?faoMeshFp(faoMeshFromBodyCached(bs)):'nb'; }catch(e){ fp='x'; }
+      }
+      srcSig=String(s.solid)+'|'+(s.sig||'')+'|'+fp;
+    }
     const parts=[JSON.stringify(s),faoFrameSig(A),srcSig];
     L.forEach(function(E,i){ parts.push(faoBpHash(ML[i].key)+(E.xf?'@'+JSON.stringify(E.xf):'')); });
     const sig=faoBpHash(parts.join('#'));
@@ -160,10 +170,14 @@ function faoBpResult(A){
       const r=faoToolBodyD(t)/2;if(!(r>0))return;
       const cr=faoToolEffCr(t),tp=faoToolTipProfile(t);
       let mv=null;
-      try{ mv=ML[i].mv?faoXfMoves(ML[i].mv,E.xf):null; }catch(e){ mv=null; }
+      // repère propre (3+2) : le parcours en mémoire est dans le repère de l'OPÉRATION (faoOpMovesTry) —
+      // ramené dans celui du posage avant d'être rejoué, sinon la matière est creusée au mauvais endroit
+      let fq=null;
+      try{ fq=faoOpFrame(A,q); }catch(e){ fq=null; }
+      try{ mv=ML[i].mv?faoXfMoves(fq?faoMovesOpToPos(ML[i].mv,fq):ML[i].mv,E.xf):null; }catch(e){ mv=null; }
       if(!mv||!mv.length)return;
       let Ax=[0,0,1];
-      try{ const fq=faoOpFrame(A,q); if(fq)Ax=fq.rel.Z.slice(); }catch(e){}
+      if(fq)Ax=fq.rel.Z.slice();
       const la=Math.hypot(Ax[0],Ax[1],Ax[2])||1;Ax=[Ax[0]/la,Ax[1]/la,Ax[2]/la];
       const same=Ax[2]>1-1e-6;
       nOps++;

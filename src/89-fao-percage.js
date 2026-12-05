@@ -1582,6 +1582,10 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   });});
   const plain=sel.filter(function(s){return cbores.indexOf(s)<0&&any(s,'plain');});
   const base={depthMode:op.depthMode||'full',depthVal:op.depthVal,brk:isFinite(+op.brk)?+op.brk:1,order:op.order||'auto',dwell:0};
+  // profondeur IMPOSÉE (à la pointe du foret) : elle ne vaut que pour le perçage des trous simples — jamais
+  // pour un lamage, un alésage, un pré-trou ou une fraisure, dont la profondeur est celle du modèle
+  // (sinon un lamage de 6,4 mm était fraisé à la profondeur saisie pour le foret)
+  const baseAuto=Object.assign({},base,{depthMode:/^(manual|valTip|valFull)$/.test(base.depthMode)?'full':base.depthMode});delete baseAuto.depthVal;
   const idx=Math.max(0,setup.ops.indexOf(op));
   setup.ops.splice(idx,1);
   const made=[];let at=idx;
@@ -1601,7 +1605,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   // 1. pointage (sauf au fond d'un avant-trou ou au-dessus d'un pilote : déjà centrés)
   const toSpot=sel.filter(function(s){return drills.some(function(q){return q.s===s;})&&any(s,'spot');});
   if(toSpot.length&&cfg.spot!=='none'){
-    const sp=Object.assign(faoOpDefaults('drill'),base,{cycle:'spot',gRole:'pointage',hf:'spot',holeSel:hsel(toSpot)});
+    const sp=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:'spot',gRole:'pointage',hf:'spot',holeSel:hsel(toSpot)});
     push(sp);faoDrillAutoTool(setup,sp,toSpot[0].d);
   }
   // 2. perçage : un Ø (et une profondeur) par opération, débourrage si profond (> 4 × Ø) ; gros Ø d'abord
@@ -1611,7 +1615,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
     const hs=[].concat.apply([],list.map(function(q){return of(q.s).filter(function(h){return faoHoleFilt(q.hf,h);});}));
     const d=list[0].d,depth=hs.reduce(function(m,h){return Math.max(m,h.zSurf-h.zbot);},0);
     const deep=depth>4*d;
-    const dr=Object.assign(faoOpDefaults('drill'),base,{cycle:deep?'peck':'drill',depthMode:list[0].mode,hf:list[0].hf,peck:deep?+(+d).toFixed(1):0,holeSel:hsel(list.map(function(q){return q.s;}))});
+    const dr=Object.assign(faoOpDefaults('drill'),(list[0].pre||list[0].hf!=='plain')?baseAuto:base,{cycle:deep?'peck':'drill',depthMode:list[0].mode,hf:list[0].hf,peck:deep?+(+d).toFixed(1):0,holeSel:hsel(list.map(function(q){return q.s;}))});
     if(list[0].pre)dr.gRole='pretrou';
     push(dr);faoDrillAutoTool(setup,dr,d);
   });
@@ -1620,20 +1624,20 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   if(csks.length){
     const byA=new Map();csks.forEach(function(s){const k=String(of(s).find(function(h){return h.csk;}).csk);if(!byA.has(k))byA.set(k,[]);byA.get(k).push(s);});
     byA.forEach(function(list){
-      const fs=Object.assign(faoOpDefaults('drill'),base,{cycle:'spot',gRole:'fraisure',hf:'csk',holeSel:hsel(list)});
+      const fs=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:'spot',gRole:'fraisure',hf:'csk',holeSel:hsel(list)});
       push(fs);faoDrillAutoTool(setup,fs,list[0].d);
     });
   }
   // 4. lamages : fraisage hélicoïdal, un Ø par opération
   const byC=new Map();cbores.forEach(function(s){const k=(+s.d).toFixed(2);if(!byC.has(k))byC.set(k,[]);byC.get(k).push(s);});
   byC.forEach(function(list){
-    const hl=Object.assign(faoOpDefaults('drill'),base,{cycle:'helix',holeSel:hsel(list)});
+    const hl=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:'helix',holeSel:hsel(list)});
     push(hl);faoHelixTool(setup,hl,list[0].d);
   });
   // 5. finition des alésages : alésoir (cycle d'alésage) ou fraise (hélicoïdal), un Ø par opération
   const byR=new Map();reams.forEach(function(s){const k=(+s.d).toFixed(3);if(!byR.has(k))byR.set(k,[]);byR.get(k).push(s);});
   byR.forEach(function(list){
-    const ro=Object.assign(faoOpDefaults('drill'),base,{cycle:cfg.ream==='mill'?'helix':'ream',gRole:'alesage',hf:'ream',holeSel:hsel(list)});
+    const ro=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:cfg.ream==='mill'?'helix':'ream',gRole:'alesage',hf:'ream',holeSel:hsel(list)});
     push(ro);faoDrillAutoTool(setup,ro,list[0].d);
   });
   // 6. taraudage : un filet par opération — au taraud ou à la fraise à fileter (V1.3.34)
@@ -1643,7 +1647,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
     const ks=[];of(s).forEach(function(x){if(x.thread){const k=faoThreadKey(x.thread);if(ks.indexOf(k)<0)ks.push(k);}});
     ks.forEach(function(k){if(!byT.has(k))byT.set(k,[]);byT.get(k).push(s);});});
   byT.forEach(function(list,k){
-    const tp=Object.assign(faoOpDefaults('drill'),base,{cycle:cfg.tap==='mill'?'thmill':'tap',thKey:k,hf:'plain',holeSel:hsel(list)});
+    const tp=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:cfg.tap==='mill'?'thmill':'tap',thKey:k,hf:'plain',holeSel:hsel(list)});
     push(tp);faoDrillAutoTool(setup,tp,list[0].d);
   });
   if(!quiet)faoChanged(); // V0.99.10 : plusieurs orientations → un seul rafraîchissement, à la fin

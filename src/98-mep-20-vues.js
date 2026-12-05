@@ -602,8 +602,8 @@
         // V1.5.6 : arc rogné exactement (morceaux d'arc), plus d'échantillonnage en segments
         const d=Math.hypot(e.cx-cx,e.cy-cy),sp=e.a1-e.a0;
         if(d>=e.r+r)return;
-        if(d+e.r<=r-0.01){out.push(e);return;}
-        if(d<=r-e.r||!(Math.abs(sp)>1e-12))return;
+        if(d+e.r<=r){out.push(e);return;} // arc tout entier dans le détail (jusqu'au bord compris)
+        if(d<=e.r-r||!(Math.abs(sp)>1e-12))return; // détail tout entier à l'intérieur du cercle de l'arc : l'arc n'y passe pas
         const m=Math.atan2(cy-e.cy,cx-e.cx);
         const da=Math.acos(Math.max(-1,Math.min(1,(d*d+e.r*e.r-r*r)/(2*d*e.r))));
         const ts=[0,1],TW=2*Math.PI;

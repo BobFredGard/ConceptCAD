@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**925 versions**, de `2026-09-28b` à `V1.6.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**926 versions**, de `2026-09-28b` à `V1.6.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10558,3 +10558,24 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Nouveauté** : l'ébavurage des Chanfreins auto saute les arêtes que traite déjà une autre opération Chanfrein du posage (arêtes choisies à la main, opération visible) : arête entière ou seulement la partie chanfreinée. La fiche dit combien d'arêtes sont sautées. Le parcours suit : modifier ou masquer l'autre opération Chanfrein le recalcule (empreinte dans la clé du cache, CACHE_VER inchangé).
 
 **Test** : test_fao_chanfreins_auto 3p-3s (arête entière, deux côtés sur quatre, opération masquée).
+
+## V1.6.6 - Passe de vérification : 16 défauts corrigés
+
+**Demande** (Fred, 05/12) : « il serait bon de faire une grande passe sur toute l'appli car beaucoup de points ont été corrigés et ajoutés, il est temps de faire une bonne passe de vérification! », « ou tu peux commencer et finir par les chanfreins ! »
+
+**Méthode** : suite complète (427/427), puis relecture par zone de tout ce qui a changé depuis V1.3.26 ; chaque constat reproduit par un test qui échoue sans la correction.
+
+**Corrections**
+
+- **Brut = résultat d'un posage** : les opérations inclinées (3+2) du posage source étaient rejouées dans le mauvais repère, la matière disparaissait (faoBpResult : faoMovesOpToPos, axe de l'opération). L'empreinte du brut dépendait d'un compteur de session (faoBodyGen) : parcours du posage suivant « à régénérer » sans raison ; elle suit maintenant le contenu du corps (faoMeshFp).
+- **Usiner sans les chanfreins** : un chanfrein rentrant retiré puis modifié ne périmait ni la copie ni les parcours (faoSdSig) ; la copie est contrôlée aussi quand le rejeu signale un défaut.
+- **Gamme de perçage** : la profondeur imposée du foret passait au pointage, à l'avant-trou, au lamage, à l'alésage et au taraudage (faoDrillGamme : baseAuto).
+- **Vue 3D** : après une vue de face, « Recadrer », « Tout montrer » et le recadrage d'assemblage gardaient l'angle de la vue sans perspective (caméra dans la pièce) ; un geste pendant la glissade perdait la perspective réglée ; deux vues choisies coup sur coup donnaient une pièce minuscule (viewFlatOff).
+- **Mise en plan** : dans un assemblage de 8 pièces et plus, des contours visibles sortaient en pointillé (mepHlrAsm : traits cachés émis après tous les visibles) ; un arc à cheval sur le bord d'une vue de détail disparaissait (mepClipDetail) ; les vues gardées dans le fichier portent une marque de version (MEP_GEO_VER) et sont recalculées quand le plan est corrigé.
+- **Mémoire du noyau** : 16 objets oubliés à chaque chanfrein « sortie de fraise » (occChanfreinSortie).
+- **Chanfreins auto** : le cône de la fraise n'était contrôlé qu'à certaines hauteurs, une marche basse voisine pouvait être entaillée (faoChaCollFn, tranches de 0,25 mm au rayon du haut) ; une face de dépouille était prise pour un chanfrein (fraise de 60° à 120° seulement) ; une opération Chanfrein décochée retirait encore ses arêtes de l'ébavurage ; le bord d'une poche ronde était laissé « aux perçages » (diamètre comparé à celui du trou) ; petite fuite mémoire (faoChaFace). Parcours des Chanfreins auto à régénérer (faoOpSig._chaV, CACHE_VER inchangé). MERLIN : résultat identique.
+- test_fao_barre3d remis à jour (bouton ⚙ Chanfreins auto, 13 boutons).
+
+**Laissé en l'état, à décider** : quatre défauts des parcours d'ébauche et de finition 3D (rapide à z+1 à travers de la matière coupée plus tard dans le même niveau, rentrée en rapide à la cote après un trou ignoré, dégagement en biais, tour de finition retiré à tort au-delà de la longueur de coupe) : ils changent des trajectoires validées. 9 essais navigateur échouent déjà sur V1.6.5. Référence des parcours du 25/11 à rafraîchir (9 écarts sur 31, ≈ 1 %).
+
+**Test** : test_fao_brut_posage 6a-6c, 4e2 ; test_fao_sans_details 7a-7c ; test_fao_percage_selection 1h, 1i ; tests/browser/vue-en-face (3 essais) ; test_mep_detail_cercle ; test_mep_cachees_assemblage C1-C3 ; test_composants_plan 10e2, 10e3 ; test_fuite_noyau (17 → 1) ; test_fao_chanfreins_auto 3r2, 3s, 6a, 7a-7d ; test_fao_barre3d.

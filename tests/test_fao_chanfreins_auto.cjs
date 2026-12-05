@@ -122,9 +122,12 @@ const json=require('./lire-projet.cjs')(path.join(__dirname,'fixtures','merlin_c
       const mv7=faoOpMoves(op,S)||[];const e7=mv7.filter(m=>!m.r&&Math.abs(m.z-34.5)<1e-3);
       const surPris=e7.filter(m=>(Math.abs(m.x-x0)<0.05&&m.y>y0+1&&m.y<y1-1)||(Math.abs(m.y-y0)<0.05&&m.x>x0+1&&m.x<x1-1));
       A(e7.length>4&&!surPris.length,'3r : 2 côtés chanfreinés à la main : seuls les 2 autres sont ébavurés ('+e7.length+' points)');
-      om.hidden=true;
+      om.hidden=true; // tracé masqué à l'écran : l'opération est toujours usinée, ses arêtes restent sautées
+      {const mvh=faoOpMoves(op,S)||[];const eh=mvh.filter(m=>!m.r&&Math.abs(m.z-34.5)<1e-3);
+       A(eh.length===e7.length,'3r2 : opération Chanfrein seulement masquée (toujours usinée) : ses arêtes restent sautées');}
+      delete om.hidden;om.on=false; // décochée : plus usinée
       const D8=(faoOpMoves(op,S),(op.geoDiag||{}).auto||{});
-      A(!D8.deja&&D8.eb===2,'3s : opération Chanfrein masquée : arêtes de nouveau ébavurées');
+      A(!D8.deja&&D8.eb===2,'3s : opération Chanfrein décochée (non usinée) : arêtes de nouveau ébavurées');
       S.ops=S.ops.filter(o=>o!==om);}
     // fraise d'un autre angle : le chanfrein à 45° n'est plus pour elle
     const t60=Object.assign({},t,{id:'T60',num:9,ang:60});S.tools.push(t60);op.toolId='T60';
@@ -158,6 +161,41 @@ const json=require('./lire-projet.cjs')(path.join(__dirname,'fixtures','merlin_c
       const L0=faoChaLire(faoActiveMesh().mesh,{eb:true,wEb:0.2}),nC0=L0.items.filter(i=>i.k==='chf').length;
       A(nC5===nC0&&nE5===L0.items.length-nC0&&nC5>=10,'5a : STEP relu : mêmes '+nC5+' chanfreins et '+nE5+' arêtes vives que la pièce ConceptCAD');
       try{rd.delete();}catch(e){}}
+    // --- 6. marche basse voisine : bloc qui ne dépasse le socle que de 1 mm. Le cône de la fraise s'élargit
+    //        au-dessus de l'arête : il ne doit pas entailler le haut de la marche (contrôle indépendant,
+    //        cône entier contre le bloc x ≥ 70, de z 20 à z 21)
+    {const rc=function(id,x0,y0,x1,y1){return {id:id,name:id,plane:'XY',origin:[0,0,0],axU:[1,0,0],axV:[0,1,0],axN:[0,0,1],points:pts({a:[x0,y0],b:[x1,y0],c:[x1,y1],d:[x0,y1]}),
+        entities:[{id:'m1',t:'line',p1:'a',p2:'b'},{id:'m2',t:'line',p1:'b',p2:'c'},{id:'m3',t:'line',p1:'c',p2:'d'},{id:'m4',t:'line',p1:'d',p2:'a'}],constraints:[],dims:[],seq:30,visible:false};};
+      doc.sketches=[rc('s6a',0,0,70,60),rc('s6b',70,0,100,60)];
+      doc.features=[{id:'G1',type:'extrude',name:'Socle',sketchId:'s6a',distance:20,op:'add',visible:true},
+        {id:'G2',type:'extrude',name:'Marche',sketchId:'s6b',distance:21,op:'add',visible:true}];
+      doc.bodies=[];delete doc.activeBody;freshHard=true;occCkClear();markDirty();rebuild();maillage();
+      const S6=faoDefaultSetup();S6.stock={x0:0,y0:0,z0:0,x1:100,y1:60,z1:21};S6.stockSrc='manual';
+      faoRoot().setups=[S6];faoRoot().activeSetupId=S6.id;S6.ops=[];S6.tools=[];
+      const m6=faoChaNew(S6)||[];let pire=0,nb=0;
+      m6.forEach(function(o){const T=faoChamferTool(faoToolById(S6,o.toolId)),tn=Math.tan(T.th);
+        (faoOpMoves(o,S6)||[]).forEach(function(m){if(m.r||!isFinite(+m.x)||!(m.z<20.5))return;
+          // socle : pointe sous z 20 ; rayon du cône en haut de la marche (z 21), distance de l'axe au bloc
+          const r=Math.min(T.R,T.rt+(21-m.z)*tn),dx=Math.max(0,70-m.x),dy=Math.max(0,-m.y,m.y-60),e=r-Math.hypot(dx,dy);
+          nb++;if(e>pire)pire=e;});});
+      A(m6.length>=1&&nb>20&&pire<0.05,'6a : marche de 1 mm contre le socle : le cône de la fraise ne l’entaille pas ('+nb+' points, entrée maxi '+pire.toFixed(3)+' mm)');}
+    // --- 7. dépouille : face inclinée à 11,3° (2 mm sur 10) sur une paroi — ce n'est pas un chanfreinage
+    {doc.sketches=[{id:'s7',name:'Profil',plane:'YZ',origin:[0,0,0],axU:[0,1,0],axV:[0,0,1],axN:[1,0,0],
+        points:pts({a:[0,0],b:[60,0],c:[60,20],d:[2,20],e:[0,10]}),
+        entities:[{id:'l1',t:'line',p1:'a',p2:'b'},{id:'l2',t:'line',p1:'b',p2:'c'},{id:'l3',t:'line',p1:'c',p2:'d'},{id:'l4',t:'line',p1:'d',p2:'e'},{id:'l5',t:'line',p1:'e',p2:'a'}],
+        constraints:[],dims:[],seq:20,visible:false}];
+      doc.features=[{id:'H1',type:'extrude',name:'Dépouillé',sketchId:'s7',distance:70,op:'add',visible:true}];
+      doc.bodies=[];delete doc.activeBody;freshHard=true;occCkClear();markDirty();rebuild();maillage();
+      const S7=faoDefaultSetup();S7.stock={x0:0,y0:0,z0:0,x1:70,y1:60,z1:20};S7.stockSrc='manual';
+      faoRoot().setups=[S7];faoRoot().activeSetupId=S7.id;S7.ops=[];S7.tools=[];
+      const L7=faoChaLire(faoActiveMesh().mesh,{eb:true,wEb:0.2});
+      A(!L7.items.some(i=>i.k==='chf')&&L7.n.angle===1,'7a : dépouille de 11,3° : pas prise pour un chanfrein, comptée à part ('+JSON.stringify(L7.n)+')');
+      const m7=faoChaNew(S7)||[];
+      A(S7.tools.every(x=>x.kind!=='chamfer'||(x.ang>=60&&x.ang<=120)),'7b : aucune fraise à chanfreiner d’angle hors 60–120° créée ('+S7.tools.map(x=>x.name).join(', ')+')');
+      let zmin=1e9;m7.forEach(function(o){(faoOpMoves(o,S7)||[]).forEach(function(m){if(!m.r&&isFinite(+m.z)&&m.z<zmin)zmin=m.z;});});
+      A(zmin>17,'7c : aucun parcours ne descend le long de la dépouille (Z mini '+(zmin<1e8?zmin.toFixed(2):'—')+')');
+      faoChaNew(S7);faoChaNew(S7);
+      A(S7.ops.length===m7.length,'7d : trois clics : toujours '+m7.length+' opération(s), pas de doublon ('+S7.ops.length+')');}
     return P;})()`,ctx);
   out.forEach(l=>console.log(l));
   const bad=out.filter(l=>/^ECHEC/.test(l));

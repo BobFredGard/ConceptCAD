@@ -41,6 +41,14 @@ const {loadApp}=require('./appvm.cjs');
     "A(S.ops.some(o=>(o.cycle==='drill'||o.cycle==='peck')&&o.holes.length===2&&o.holes.every(h=>Math.abs(h.d-6.75)<0.02)),'1e : le M8 : avant-trou Ø6,75 sur les 2 trous de la fonction');",
     "A(!S.ops.some(o=>(o.holes||[]).some(h=>Math.abs(h.d-8)<0.02||Math.abs(h.d-5)<0.02)),'1f : trous non sélectionnés (Ø8, Ø5) laissés de côté');",
     "A(selFaces.length===0,'1g : sélection de faces vidée après la gamme');",
+    // ── 1h. profondeur imposée (pointe à 20 mm) sur l'opération de départ : elle ne vaut que pour le perçage,
+    //        jamais pour le lamage (6,4 mm au modèle), qui était fraisé à 20 mm
+    "S.ops=[];selFaces=[P(70+5.5,15,37)];sel={kind:null,id:null};",
+    "op=faoOpDefaults('drill');op.depthVal=20;S.ops.push(op);made=faoDrillFromSel(S,op);",
+    "{const hl=S.ops.find(o=>o.cycle==='helix'),dr=S.ops.find(o=>o.cycle==='drill'||o.cycle==='peck');",
+    " const zl=hl?faoDrillDepthOf(hl,faoToolById(S,hl.toolId),hl.holes[0]):NaN;",
+    " A(hl&&!(+hl.depthVal>0)&&Math.abs(zl-33.6)<0.01,'1h : gamme avec profondeur imposée : le lamage garde sa profondeur du modèle (fond Z'+(+zl).toFixed(2)+', attendu 33,60)');",
+    " A(dr&&+dr.depthVal===20,'1i : … et le perçage Ø6,6 garde la profondeur imposée (20 à la pointe)');}",
     // ── 2. fonction Perçage sélectionnée (arbre / timeline), aucune face
     "S.ops=[];selFaces=[];sel={kind:'feature',id:fP.id};",
     "op=faoOpDefaults('drill');S.ops.push(op);made=faoDrillFromSel(S,op);",

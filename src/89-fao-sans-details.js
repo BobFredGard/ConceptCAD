@@ -49,7 +49,10 @@ function faoSdSig(b,m){
   try{
     const Q=faoSdListe(b.id,m);
     if(Q.exclu.length){
-      const t=(typeof asmCkPrefix==='function'?asmCkPrefix():'')+b.id+'|'+FORMES_VER+'|'+Q.all.map(featSig).join(';');
+      const t=(typeof asmCkPrefix==='function'?asmCkPrefix():'')+b.id+'|'+FORMES_VER+'|'+Q.all.map(featSig).join(';')
+        // chanfreins retirés : sur une arête rentrante ils AJOUTENT de la matière, que la copie reprend
+        // de la vraie pièce (union) — les modifier doit donc périmer la copie et les parcours
+        +'#'+Q.exclu.filter(function(f){return f.type!=='hole';}).map(featSig).join(';');
       let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619);}
       s=(h>>>0).toString(36)+'_'+Q.all.length+'-'+Q.exclu.length;
     }
@@ -109,7 +112,8 @@ function faoSdFaire(b,m){
   info.msgs=(r.msgs||[]).slice(0,6);
   let S=r.shape;
   // la copie doit contenir la vraie pièce (chanfrein sur une arête rentrante : de la matière en plus)
-  if(info.chanfreins){
+  // (aussi quand le rejeu sans les détails a signalé un défaut : une fonction appuyée sur un perçage retiré)
+  if(info.chanfreins||info.msgs.length){
     const P=b.shapeFao||b.shape;
     try{
       const c=new occt.BRepAlgoAPI_Cut_3(P,S);info.bins.push(c);

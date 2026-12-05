@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.5';
+const APP_VER='V1.6.6';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -1508,9 +1508,11 @@ function viewFlatOn(){
   }catch(e){}
 }
 function viewFlatOff(){
-  if(!_vwFlat)return;
-  _vwFlat=null;
-  try{if(camera&&camera.isPerspectiveCamera)camFovApply(viewFov,true);}catch(e){}
+  // perspective réglée remise, d'où qu'on parte : vue en face, ou glissade arrêtée en chemin (angle de
+  // champ intermédiaire) — le plan visé garde sa taille à l'écran. Sans cela, un recadrage ou un
+  // second choix de vue posait la caméra au recul ordinaire avec un angle de 0,3° : caméra dans la pièce.
+  _camAnim=null;_vwFlat=null;
+  try{if(camera&&camera.isPerspectiveCamera&&Math.abs((camera.fov||viewFov)-viewFov)>1e-9)camFovApply(viewFov,true);}catch(e){}
 }
 function viewFlatTick(){ // à chaque image : la vue a tourné → la perspective revient
   if(!_vwFlat||!camera||!controls)return;
@@ -1594,7 +1596,7 @@ function camAnimStart(S0,flat){
 function camAnimTick(){
   const A=_camAnim;if(!A)return;
   try{
-    if(A.last&&(camera.position.distanceTo(A.last.P)>1e-3*A.last.d||controls.target.distanceTo(A.last.T)>1e-3*A.last.d)){_camAnim=null;return;} // l'utilisateur a pris la main
+    if(A.last&&(camera.position.distanceTo(A.last.P)>1e-3*A.last.d||controls.target.distanceTo(A.last.T)>1e-3*A.last.d)){viewFlatOff();return;} // l'utilisateur a pris la main : glissade arrêtée, perspective réglée remise
     const t=Math.min(1,(performance.now()-A.t0)/CAM_ANIM_MS),e=camEase(t);
     // angle de champ : retour à la perspective réglée sur le premier tiers (départ en face),
     // effacement sur la fin (arrivée en face) — interpolé en tangente (fuyantes régulières)
@@ -2187,6 +2189,7 @@ function viewSavedTake(){
 }
 function viewFitAll(){viewSaved=null;showAll();} // « Recadrer », « Tout afficher » : toute la pièce, vue enregistrée oubliée
 function showAll(){
+  viewFlatOff(); // recadrage = recul ordinaire : la vue en face sans perspective s'arrête d'abord
   if(viewSavedTake())return; // V1.0.7 : vue enregistrée dans le fichier ouvert
   const box=new THREE.Box3();
   bodies.forEach(b=>{if(b.visible)box.expandByObject(b.mesh);});
@@ -2207,6 +2210,7 @@ function viewFit(o){
   doc.sketches.forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
   try{if(typeof c3FitBox==='function')c3FitBox(box);}catch(e){} // cotes 3D visibles comprises (92)
   if(box.isEmpty())return;
+  viewFlatOff(); // le recul se calcule avec l'angle de champ réglé
   const c=box.getCenter(new THREE.Vector3()),sz=box.getSize(new THREE.Vector3());
   const r=(sz.length()*0.5)||50;
   const aspect=camera.aspect||1;
@@ -10304,7 +10308,7 @@ function occChanfreinSortie(base,s,js,xfils,warns){
   // V1.3.50 (allègement) : boîtes des faces, pour ne chercher la paroi qu'aux bouts où une face monte au-dessus du dessus
   const boites=[];
   {const ex=new occt.TopExp_Explorer_2(base,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
-   try{for(;ex.More();ex.Next()){const b=new occt.Bnd_Box_1();occt.BRepBndLib.Add(ex.Current(),b,false);const l=b.CornerMin(),h=b.CornerMax();
+   try{for(;ex.More();ex.Next()){const b=new occt.Bnd_Box_1();occAvec(ex.Current(),fc=>occt.BRepBndLib.Add(fc,b,false));const l=b.CornerMin(),h=b.CornerMax();
      boites.push([l.X(),l.Y(),l.Z(),h.X(),h.Y(),h.Z()]);del(l,h,b);}}finally{del(ex);}}
   const paroiPres=(p,n0,h0,r)=>boites.some(b=>{
     // une face dont la boîte monte au-dessus du dessus ET touche la boule de rayon r autour du bout
@@ -10377,7 +10381,7 @@ function occChanfreinSortie(base,s,js,xfils,warns){
           const pc=P(A(ax,n0,zc)),ax3=new occt.gp_Ax2_3(pc,da);bin.push(pc,ax3);
           const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax3,R,H);bin.push(cy);
           // test de collision : composé cône + fût, sans fusion (une fusion par essai coûtait ~2 ms)
-          const c2=occCompoundOf([sh,cy.Shape()]);sh=c2;} // composé cône + fût, sans fusion : les booléens en liste s'en chargent
+          const s2=cy.Shape(),c2=occCompoundOf([sh,s2]);bin.push(sh,s2);sh=c2;} // composé cône + fût, sans fusion : les booléens en liste s'en chargent
         else{const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax2,R,H);bin.push(cy);sh=cy.Shape();}
         return sh;
       }finally{del(...bin);}
@@ -10411,7 +10415,8 @@ function occChanfreinSortie(base,s,js,xfils,warns){
         const jeu=u=>{const {p,m}=at(u),ax=A(p,m,a),bin=[];
           try{const p1=P(A(ax,n0,0.02)),p2=P(A(ax,n0,H));bin.push(p1,p2);const me=new occt.BRepBuilderAPI_MakeEdge_3(p1,p2);bin.push(me);
             const pr=new occt.Message_ProgressRange_1();bin.push(pr);
-            const x=new occt.BRepExtrema_DistShapeShape_2(obs,me.Edge(),occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad,pr);bin.push(x);
+            const ed=me.Edge();bin.push(ed);
+            const x=new occt.BRepExtrema_DistShapeShape_2(obs,ed,occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad,pr);bin.push(x);
             return x.IsDone()?x.Value()-R-JEU_MIN:-R;}catch(e){return -R;}finally{del(...bin);}};
         const f0=jeu(uEnd);
         if(f0+JEU_MIN>=-1e-4){note(null,false);continue;}
@@ -10468,13 +10473,13 @@ function occChanfreinSortie(base,s,js,xfils,warns){
   }
   if(!n){
     for(const m of morceaux){
-      let f1=null,f2=null;
+      let f1=null,f2=null;const kE=enfants(m.T);
       try{
-        f1=occFuse(cur,m.rend);f2=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),f1,enfants(m.T));
+        f1=occFuse(cur,m.rend);f2=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),f1,kE);
         if(!occSolideValide(f2))throw new Error('invalide');
         if(cur!==s)del(cur);cur=f2;f2=null;n++;ou.push(m.pe);
       }catch(e){del(f2);}
-      finally{del(f1);}
+      finally{del(f1);kE.forEach(k=>{if(k!==m.T)del(k);});}
     }
   }
   // V1.4.1 : le chanfrein du noyau peut finir contre la paroi par une surface que les booléens ne savent plus couper
@@ -21216,6 +21221,7 @@ function asmPivotPick(cg,name){
   try{asmDraw();renderTree();renderProps();}catch(e){}
 }
 function asmFit(){
+  try{viewFlatOff();}catch(e){} // recul ordinaire : la vue en face sans perspective s'arrête d'abord
   if(viewSavedTake())return; // V1.0.7 : vue enregistrée dans le fichier ouvert (10-scene-3d)
   const S=asmSceneGet(),box=new THREE.Box3();
   S.getObjectByName('asmOcc').traverse(m=>{if(m.isMesh)box.expandByObject(m);});
@@ -58102,6 +58108,9 @@ function faoOpSig(op){
   if(op&&op.type==='geofinish'&&op.traj==='scallop'&&!(op.finFusion===0||op.finFusion==='0'))o._scV=2;
   // V1.6.5 : ébavurage auto — arêtes des autres opérations Chanfrein du posage sautées
   if(op&&op.type==='chamfer'&&op.auto&&typeof faoChaDejaSig==='function'){const s=faoChaDejaSig(op);if(s&&s!=='[]')o._deja=s;}
+  // V1.6.6 : chanfreins auto — cône contrôlé sur toute sa hauteur, angles 60–120°, bord de poche ronde :
+  // seules ces opérations sont à régénérer (CACHE_VER inchangé)
+  if(op&&op.type==='chamfer'&&op.auto)o._chaV=2;
   return o;
 }
 let faoMovesFpMap=null;
@@ -78355,7 +78364,17 @@ function faoBpResult(A){
     const ML=L.map(function(E){ return faoBpMoves(E.op,A); });
     // brut du source = corps ou résultat d'un posage : génération des corps maillés / empreinte
     // (le maillage n'est lu qu'en cas de recalcul)
-    const srcSig=s.solid!=null?String(s.solid)+'|'+(s.sig||'')+'|'+(typeof faoBodyGen!=='undefined'?faoBodyGen:0):'';
+    // empreinte du CONTENU du corps-brut (faoMeshFp), pas le compteur de séance faoBodyGen : celui-ci monte à
+    // chaque corps maillé et repart de 0 à l'ouverture — tous les parcours du posage dépendant passaient
+    // « à régénérer » sans que rien n'ait changé. Résultat d'un posage : son empreinte (s.sig) suffit.
+    let srcSig='';
+    if(s.solid!=null){
+      let fp='';
+      if(!/^posage:/.test(String(s.solid))){
+        try{ const bs=(typeof bodies!=='undefined'&&bodies||[]).find(function(x){return x&&x.id===s.solid;}); fp=bs?faoMeshFp(faoMeshFromBodyCached(bs)):'nb'; }catch(e){ fp='x'; }
+      }
+      srcSig=String(s.solid)+'|'+(s.sig||'')+'|'+fp;
+    }
     const parts=[JSON.stringify(s),faoFrameSig(A),srcSig];
     L.forEach(function(E,i){ parts.push(faoBpHash(ML[i].key)+(E.xf?'@'+JSON.stringify(E.xf):'')); });
     const sig=faoBpHash(parts.join('#'));
@@ -78410,10 +78429,14 @@ function faoBpResult(A){
       const r=faoToolBodyD(t)/2;if(!(r>0))return;
       const cr=faoToolEffCr(t),tp=faoToolTipProfile(t);
       let mv=null;
-      try{ mv=ML[i].mv?faoXfMoves(ML[i].mv,E.xf):null; }catch(e){ mv=null; }
+      // repère propre (3+2) : le parcours en mémoire est dans le repère de l'OPÉRATION (faoOpMovesTry) —
+      // ramené dans celui du posage avant d'être rejoué, sinon la matière est creusée au mauvais endroit
+      let fq=null;
+      try{ fq=faoOpFrame(A,q); }catch(e){ fq=null; }
+      try{ mv=ML[i].mv?faoXfMoves(fq?faoMovesOpToPos(ML[i].mv,fq):ML[i].mv,E.xf):null; }catch(e){ mv=null; }
       if(!mv||!mv.length)return;
       let Ax=[0,0,1];
-      try{ const fq=faoOpFrame(A,q); if(fq)Ax=fq.rel.Z.slice(); }catch(e){}
+      if(fq)Ax=fq.rel.Z.slice();
       const la=Math.hypot(Ax[0],Ax[1],Ax[2])||1;Ax=[Ax[0]/la,Ax[1]/la,Ax[2]/la];
       const same=Ax[2]>1-1e-6;
       nOps++;
@@ -78869,6 +78892,7 @@ function faoChaPts(e){
   try{if(ad)ad.delete();}catch(err){}
   return out;
 }
+const FAO_CHA_ANG0=60,FAO_CHA_ANG1=120; // angles d'outil (au sommet) reconnus comme chanfreins
 function faoChaFace(f){
   // {cls:'up'|'down'|'wall'|'chf'|'other', nz, z0, z1, cone:{x,y}|null}
   const R={cls:'other',nz:0,z0:0,z1:0,cone:null};
@@ -78898,10 +78922,12 @@ function faoChaFace(f){
     else if(mx<-0.996)R.cls='down';
     else if(mn>0.05&&mx<0.996&&mx-mn<0.02)R.cls='chf';
   }catch(err){}
-  try{if(bb)bb.delete();}catch(err){}
-  try{if(ad)ad.delete();}catch(err){}
-  try{if(bf)bf.delete();}catch(err){}
-  occDispose(tmp);occFree(gP);occFree(gV);
+  finally{ // sorties anticipées comprises (bornes infinies, normales nulles) : rien d'oublié dans le noyau
+    try{if(bb)bb.delete();}catch(err){}
+    try{if(ad)ad.delete();}catch(err){}
+    try{if(bf)bf.delete();}catch(err){}
+    occDispose(tmp);occFree(gP);occFree(gV);
+  }
   return R;
 }
 function faoChaChainer(items){
@@ -79020,6 +79046,9 @@ function faoChaLire(mesh,o){
           if(!(h>0.005)){out.n.ignores++;out.n.h0=(out.n.h0||0)+1;return;}
           const w=h*nz/Math.sqrt(1-nz*nz);
           if(w>FAO_CHA_WMAX){out.n.ignores++;out.n.large=(out.n.large||0)+1;return;}
+          // face inclinée qui n'est pas un chanfrein de fraise à chanfreiner (dépouille, cône) : angle d'outil hors
+          // 60–120° — laissée de côté (une « fraise 11,5° » était créée, puis lue comme une 90° par le calcul)
+          if(!(ang>=FAO_CHA_ANG0&&ang<=FAO_CHA_ANG1)){out.n.ignores++;out.n.angle=(out.n.angle||0)+1;return;}
           if(C.cone&&holes.some(function(hh){return hh&&faoChaCsk(hh)&&Math.hypot(+hh.x-C.cone.x,+hh.y-C.cone.y)<0.05;})){out.n.fraisures++;return;}
           raw.push({k:'chf',pts:P.map(function(p){return [p[0],p[1],p[2]+h];}),w:+w.toFixed(4),ang:ang,zb:zb});
         });
@@ -79032,7 +79061,9 @@ function faoChaLire(mesh,o){
     // bords de trous (ébavurage) : le pointage des perçages les casse déjà
     if(!chf&&it.closed){
       const c=faoChaCircle(it.pts);
-      if(c&&!faoChaMat(mesh,c.x,c.y,it.pts[0][2]-0.2)&&holes.some(function(hh){return hh&&Math.hypot(+hh.x-c.x,+hh.y-c.y)<0.05;})){out.n.trous++;return;}
+      if(c&&!faoChaMat(mesh,c.x,c.y,it.pts[0][2]-0.2)&&holes.some(function(hh){return hh&&Math.hypot(+hh.x-c.x,+hh.y-c.y)<0.05&&
+        // même rayon que le trou (ou son lamage) : le bord d'une poche ronde autour d'un trou n'est pas un bord de trou
+        (Math.abs(c.r-(+hh.d)/2)<0.3||(hh.cb&&Math.abs(c.r-(+hh.cb.d)/2)<0.3));})){out.n.trous++;return;}
     }
     if(!faoChaOrient(mesh,it,zt)){out.n.ignores++;out.n.cote=(out.n.cote||0)+1;(out.n.coteEx||(out.n.coteEx=[])).push(it.k+'@'+it.pts[0].map(function(v){return v.toFixed(1);}).join(','));return;}
     out.items.push(it);
@@ -79090,6 +79121,11 @@ function faoChaCollFn(mesh,T){
     const z1=zt+0.05,r1=Math.min(T.R,T.rt+(z1-ztip)*tn)+0.02;
     if(disc(z1,x,y,r1))return true;
     const z2=ztip+coneH;
+    // le cône s'élargit entre l'arête et son sommet : contrôlé tous les 0,25 mm (une marche basse voisine,
+    // 1 mm au-dessus de l'arête, passait entre deux hauteurs contrôlées et était entaillée)
+    // (matière vue à la hauteur z, rayon du cône pris en haut de la tranche : une marche qui finit entre deux
+    //  hauteurs est comptée avec le plus grand rayon qu'elle peut rencontrer)
+    for(let z=z1;z<z2-0.02;z+=0.25)if(disc(z,x,y,Math.min(T.R,T.rt+(Math.min(z+0.25,z2)-ztip)*tn)+0.02))return true;
     if(z2>z1+0.05&&disc(z2,x,y,T.R+0.02))return true;
     const z3=Math.max(z1,z2);
     return disc(z3+3,x,y,T.R+0.02)||disc(z3+10,x,y,T.R+0.02);
@@ -79237,7 +79273,7 @@ function faoChaFiltre(L,op,T){
 function faoChaDejaOps(op,setup){
   if(!setup){try{const R=faoRoot();setup=(R.setups||[]).find(function(S){return (S.ops||[]).indexOf(op)>=0;});}catch(e){setup=null;}}
   return ((setup&&setup.ops)||[]).filter(function(o){
-    return o&&o!==op&&o.type==='chamfer'&&!faoChaAuto(o)&&!o.hidden&&o.limit&&Array.isArray(o.limit.loop)&&o.limit.loop.length>=2&&isFinite(+o.z);
+    return o&&o!==op&&o.type==='chamfer'&&!faoChaAuto(o)&&o.on!==false&&o.limit&&Array.isArray(o.limit.loop)&&o.limit.loop.length>=2&&isFinite(+o.z);
   });
 }
 function faoChaDejaSig(op){
@@ -79377,6 +79413,7 @@ function faoChaNew(setup){
   const nc=L.items.filter(function(i){return i.k==='chf';}).length,ne=L.items.length-nc;
   msg('Chanfreins auto : '+nc+' chanfrein(s) du modèle, '+ne+' arête(s) vive(s) à ébavurer'+
     (L.n.trous?', '+L.n.trous+' bord(s) de trou laissé(s) aux perçages':'')+(L.n.fraisures?', '+L.n.fraisures+' fraisure(s) laissée(s) aux perçages':'')+
+    (L.n.angle?', '+L.n.angle+' face(s) inclinée(s) hors '+FAO_CHA_ANG0+'–'+FAO_CHA_ANG1+'° laissée(s) de côté (dépouille, cône)':'')+
     ' — '+outils.join(', ')+'.');
   return made;
 }
@@ -87673,6 +87710,10 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   });});
   const plain=sel.filter(function(s){return cbores.indexOf(s)<0&&any(s,'plain');});
   const base={depthMode:op.depthMode||'full',depthVal:op.depthVal,brk:isFinite(+op.brk)?+op.brk:1,order:op.order||'auto',dwell:0};
+  // profondeur IMPOSÉE (à la pointe du foret) : elle ne vaut que pour le perçage des trous simples — jamais
+  // pour un lamage, un alésage, un pré-trou ou une fraisure, dont la profondeur est celle du modèle
+  // (sinon un lamage de 6,4 mm était fraisé à la profondeur saisie pour le foret)
+  const baseAuto=Object.assign({},base,{depthMode:/^(manual|valTip|valFull)$/.test(base.depthMode)?'full':base.depthMode});delete baseAuto.depthVal;
   const idx=Math.max(0,setup.ops.indexOf(op));
   setup.ops.splice(idx,1);
   const made=[];let at=idx;
@@ -87692,7 +87733,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   // 1. pointage (sauf au fond d'un avant-trou ou au-dessus d'un pilote : déjà centrés)
   const toSpot=sel.filter(function(s){return drills.some(function(q){return q.s===s;})&&any(s,'spot');});
   if(toSpot.length&&cfg.spot!=='none'){
-    const sp=Object.assign(faoOpDefaults('drill'),base,{cycle:'spot',gRole:'pointage',hf:'spot',holeSel:hsel(toSpot)});
+    const sp=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:'spot',gRole:'pointage',hf:'spot',holeSel:hsel(toSpot)});
     push(sp);faoDrillAutoTool(setup,sp,toSpot[0].d);
   }
   // 2. perçage : un Ø (et une profondeur) par opération, débourrage si profond (> 4 × Ø) ; gros Ø d'abord
@@ -87702,7 +87743,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
     const hs=[].concat.apply([],list.map(function(q){return of(q.s).filter(function(h){return faoHoleFilt(q.hf,h);});}));
     const d=list[0].d,depth=hs.reduce(function(m,h){return Math.max(m,h.zSurf-h.zbot);},0);
     const deep=depth>4*d;
-    const dr=Object.assign(faoOpDefaults('drill'),base,{cycle:deep?'peck':'drill',depthMode:list[0].mode,hf:list[0].hf,peck:deep?+(+d).toFixed(1):0,holeSel:hsel(list.map(function(q){return q.s;}))});
+    const dr=Object.assign(faoOpDefaults('drill'),(list[0].pre||list[0].hf!=='plain')?baseAuto:base,{cycle:deep?'peck':'drill',depthMode:list[0].mode,hf:list[0].hf,peck:deep?+(+d).toFixed(1):0,holeSel:hsel(list.map(function(q){return q.s;}))});
     if(list[0].pre)dr.gRole='pretrou';
     push(dr);faoDrillAutoTool(setup,dr,d);
   });
@@ -87711,20 +87752,20 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   if(csks.length){
     const byA=new Map();csks.forEach(function(s){const k=String(of(s).find(function(h){return h.csk;}).csk);if(!byA.has(k))byA.set(k,[]);byA.get(k).push(s);});
     byA.forEach(function(list){
-      const fs=Object.assign(faoOpDefaults('drill'),base,{cycle:'spot',gRole:'fraisure',hf:'csk',holeSel:hsel(list)});
+      const fs=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:'spot',gRole:'fraisure',hf:'csk',holeSel:hsel(list)});
       push(fs);faoDrillAutoTool(setup,fs,list[0].d);
     });
   }
   // 4. lamages : fraisage hélicoïdal, un Ø par opération
   const byC=new Map();cbores.forEach(function(s){const k=(+s.d).toFixed(2);if(!byC.has(k))byC.set(k,[]);byC.get(k).push(s);});
   byC.forEach(function(list){
-    const hl=Object.assign(faoOpDefaults('drill'),base,{cycle:'helix',holeSel:hsel(list)});
+    const hl=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:'helix',holeSel:hsel(list)});
     push(hl);faoHelixTool(setup,hl,list[0].d);
   });
   // 5. finition des alésages : alésoir (cycle d'alésage) ou fraise (hélicoïdal), un Ø par opération
   const byR=new Map();reams.forEach(function(s){const k=(+s.d).toFixed(3);if(!byR.has(k))byR.set(k,[]);byR.get(k).push(s);});
   byR.forEach(function(list){
-    const ro=Object.assign(faoOpDefaults('drill'),base,{cycle:cfg.ream==='mill'?'helix':'ream',gRole:'alesage',hf:'ream',holeSel:hsel(list)});
+    const ro=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:cfg.ream==='mill'?'helix':'ream',gRole:'alesage',hf:'ream',holeSel:hsel(list)});
     push(ro);faoDrillAutoTool(setup,ro,list[0].d);
   });
   // 6. taraudage : un filet par opération — au taraud ou à la fraise à fileter (V1.3.34)
@@ -87734,7 +87775,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
     const ks=[];of(s).forEach(function(x){if(x.thread){const k=faoThreadKey(x.thread);if(ks.indexOf(k)<0)ks.push(k);}});
     ks.forEach(function(k){if(!byT.has(k))byT.set(k,[]);byT.get(k).push(s);});});
   byT.forEach(function(list,k){
-    const tp=Object.assign(faoOpDefaults('drill'),base,{cycle:cfg.tap==='mill'?'thmill':'tap',thKey:k,hf:'plain',holeSel:hsel(list)});
+    const tp=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:cfg.tap==='mill'?'thmill':'tap',thKey:k,hf:'plain',holeSel:hsel(list)});
     push(tp);faoDrillAutoTool(setup,tp,list[0].d);
   });
   if(!quiet)faoChanged(); // V0.99.10 : plusieurs orientations → un seul rafraîchissement, à la fin
@@ -91381,7 +91422,10 @@ function faoSdSig(b,m){
   try{
     const Q=faoSdListe(b.id,m);
     if(Q.exclu.length){
-      const t=(typeof asmCkPrefix==='function'?asmCkPrefix():'')+b.id+'|'+FORMES_VER+'|'+Q.all.map(featSig).join(';');
+      const t=(typeof asmCkPrefix==='function'?asmCkPrefix():'')+b.id+'|'+FORMES_VER+'|'+Q.all.map(featSig).join(';')
+        // chanfreins retirés : sur une arête rentrante ils AJOUTENT de la matière, que la copie reprend
+        // de la vraie pièce (union) — les modifier doit donc périmer la copie et les parcours
+        +'#'+Q.exclu.filter(function(f){return f.type!=='hole';}).map(featSig).join(';');
       let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619);}
       s=(h>>>0).toString(36)+'_'+Q.all.length+'-'+Q.exclu.length;
     }
@@ -91441,7 +91485,8 @@ function faoSdFaire(b,m){
   info.msgs=(r.msgs||[]).slice(0,6);
   let S=r.shape;
   // la copie doit contenir la vraie pièce (chanfrein sur une arête rentrante : de la matière en plus)
-  if(info.chanfreins){
+  // (aussi quand le rejeu sans les détails a signalé un défaut : une fonction appuyée sur un perçage retiré)
+  if(info.chanfreins||info.msgs.length){
     const P=b.shapeFao||b.shape;
     try{
       const c=new occt.BRepAlgoAPI_Cut_3(P,S);info.bins.push(c);
@@ -112431,6 +112476,12 @@ function filmFrame(){
      PLAN après l'ouverture rejouait les pièces pour leurs formes exactes (20 s) puis recalculait la
      vue. Une vue enregistrée est reprise telle quelle si l'empreinte de la géométrie (mepGeomKey) et
      celle de la vue (mepViewSig) sont celles de l'enregistrement ; sinon elle est recalculée. */
+  // MEP_GEO_VER : version du CALCUL des vues — à changer dès que le dessin d'une vue change pour une même
+  // pièce (traits cachés, détails, hachures, filetages…) : sans elle, une correction du plan restait sans
+  // effet sur les fichiers déjà enregistrés (détail gardé avec ses cercles en segments d'avant V1.5.6).
+  // FORMES_VER entre aussi dans la marque : un rejeu corrigé change les formes projetées.
+  const MEP_GEO_VER='2';
+  function mepGeoMarque(){return MEP_GEO_VER+'|'+(typeof FORMES_VER!=='undefined'?FORMES_VER:'');}
   let mepGeoFichier=null; // {ver, vues:{id:{sig,geo}}} lu à l'ouverture, consommé vue par vue
   function mepGeoCacheGet(v,ver){
     let c=mepGeoCache.get(v.id);
@@ -112456,11 +112507,11 @@ function filmFrame(){
         if(c&&c.ver===ver&&c.sig===sig&&mepGeoGardable(v,c.geo)){vues[v.id]={sig,geo:c.geo};n++;}
         else if(mepGeoFichier&&mepGeoFichier.ver===ver&&mepGeoFichier.vues[v.id]){vues[v.id]=mepGeoFichier.vues[v.id];n++;} // lue, pas encore affichée
       }));
-      return n?JSON.parse(JSON.stringify({v:1,ver,vues})):null;
+      return n?JSON.parse(JSON.stringify({v:1,gv:mepGeoMarque(),ver,vues})):null;
     }catch(e){return null;}
   }
   function mepGeoDuFichier(o){
-    mepGeoFichier=o&&o.v===1&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
+    mepGeoFichier=o&&o.v===1&&o.gv===mepGeoMarque()&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
   }
   function mepGeoOf(view){
     const ver=mepGeomKey();
@@ -113450,6 +113501,10 @@ function filmFrame(){
     const dash=(view.mode||'hide')==='dash';
     const step=hid?hid.px*0.75:1;
     let nEl=0;
+    // traits cachés émis APRÈS tous les traits vus de toutes les pièces : mepHlrEmit écarte un trait déjà
+    // tracé au même endroit — le trait caché d'une pièce de derrière ne doit pas prendre la place du trait
+    // vu, confondu en projection, d'une pièce de devant (trous alignés de deux plaques : cercle en pointillé)
+    const apres=[];
     res.forEach(({g,lots})=>g.occ.forEach(({i,F})=>{
       const pl=F?p=>[F.o[0]+F.x[0]*p[0]+F.y[0]*p[1]+F.z[0]*p[2],F.o[1]+F.x[1]*p[0]+F.y[1]*p[1]+F.z[1]*p[2],F.o[2]+F.x[2]*p[0]+F.y[2]*p[1]+F.z[2]*p[2]]:p=>p;
       cats.forEach((c,ci)=>{
@@ -113479,10 +113534,12 @@ function filmFrame(){
           }
           flush(h0);
         });
-        nEl+=mepHlrEmit(geo,added,view,vis,c[2],tan);
-        if(dash&&cach.length)nEl+=mepHlrEmit(geo,added,view,cach,c[2]==='tangent'?(view.tangent?'hidden':null):'hidden',c[3]==='v'?tanH:null);
+        if(c[1])nEl+=mepHlrEmit(geo,added,view,vis,c[2],tan);
+        else if(vis.length)apres.push([vis,c[2],tan]);
+        if(dash&&cach.length)apres.push([cach,c[2]==='tangent'?(view.tangent?'hidden':null):'hidden',c[3]==='v'?tanH:null]);
       });
     }));
+    apres.forEach(a=>{nEl+=mepHlrEmit(geo,added,view,a[0],a[1],a[2]);});
     return nEl>0;
   }
   function mepHlrExact(geo,view,shapes,added){
@@ -114436,8 +114493,8 @@ function filmFrame(){
         // V1.5.6 : arc rogné exactement (morceaux d'arc), plus d'échantillonnage en segments
         const d=Math.hypot(e.cx-cx,e.cy-cy),sp=e.a1-e.a0;
         if(d>=e.r+r)return;
-        if(d+e.r<=r-0.01){out.push(e);return;}
-        if(d<=r-e.r||!(Math.abs(sp)>1e-12))return;
+        if(d+e.r<=r){out.push(e);return;} // arc tout entier dans le détail (jusqu'au bord compris)
+        if(d<=e.r-r||!(Math.abs(sp)>1e-12))return; // détail tout entier à l'intérieur du cercle de l'arc : l'arc n'y passe pas
         const m=Math.atan2(cy-e.cy,cx-e.cx);
         const da=Math.acos(Math.max(-1,Math.min(1,(d*d+e.r*e.r-r*r)/(2*d*e.r))));
         const ts=[0,1],TW=2*Math.PI;

@@ -720,7 +720,7 @@ function occChanfreinSortie(base,s,js,xfils,warns){
   // V1.3.50 (allègement) : boîtes des faces, pour ne chercher la paroi qu'aux bouts où une face monte au-dessus du dessus
   const boites=[];
   {const ex=new occt.TopExp_Explorer_2(base,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
-   try{for(;ex.More();ex.Next()){const b=new occt.Bnd_Box_1();occt.BRepBndLib.Add(ex.Current(),b,false);const l=b.CornerMin(),h=b.CornerMax();
+   try{for(;ex.More();ex.Next()){const b=new occt.Bnd_Box_1();occAvec(ex.Current(),fc=>occt.BRepBndLib.Add(fc,b,false));const l=b.CornerMin(),h=b.CornerMax();
      boites.push([l.X(),l.Y(),l.Z(),h.X(),h.Y(),h.Z()]);del(l,h,b);}}finally{del(ex);}}
   const paroiPres=(p,n0,h0,r)=>boites.some(b=>{
     // une face dont la boîte monte au-dessus du dessus ET touche la boule de rayon r autour du bout
@@ -793,7 +793,7 @@ function occChanfreinSortie(base,s,js,xfils,warns){
           const pc=P(A(ax,n0,zc)),ax3=new occt.gp_Ax2_3(pc,da);bin.push(pc,ax3);
           const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax3,R,H);bin.push(cy);
           // test de collision : composé cône + fût, sans fusion (une fusion par essai coûtait ~2 ms)
-          const c2=occCompoundOf([sh,cy.Shape()]);sh=c2;} // composé cône + fût, sans fusion : les booléens en liste s'en chargent
+          const s2=cy.Shape(),c2=occCompoundOf([sh,s2]);bin.push(sh,s2);sh=c2;} // composé cône + fût, sans fusion : les booléens en liste s'en chargent
         else{const cy=new occt.BRepPrimAPI_MakeCylinder_3(ax2,R,H);bin.push(cy);sh=cy.Shape();}
         return sh;
       }finally{del(...bin);}
@@ -827,7 +827,8 @@ function occChanfreinSortie(base,s,js,xfils,warns){
         const jeu=u=>{const {p,m}=at(u),ax=A(p,m,a),bin=[];
           try{const p1=P(A(ax,n0,0.02)),p2=P(A(ax,n0,H));bin.push(p1,p2);const me=new occt.BRepBuilderAPI_MakeEdge_3(p1,p2);bin.push(me);
             const pr=new occt.Message_ProgressRange_1();bin.push(pr);
-            const x=new occt.BRepExtrema_DistShapeShape_2(obs,me.Edge(),occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad,pr);bin.push(x);
+            const ed=me.Edge();bin.push(ed);
+            const x=new occt.BRepExtrema_DistShapeShape_2(obs,ed,occt.Extrema_ExtFlag.Extrema_ExtFlag_MIN,occt.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad,pr);bin.push(x);
             return x.IsDone()?x.Value()-R-JEU_MIN:-R;}catch(e){return -R;}finally{del(...bin);}};
         const f0=jeu(uEnd);
         if(f0+JEU_MIN>=-1e-4){note(null,false);continue;}
@@ -884,13 +885,13 @@ function occChanfreinSortie(base,s,js,xfils,warns){
   }
   if(!n){
     for(const m of morceaux){
-      let f1=null,f2=null;
+      let f1=null,f2=null;const kE=enfants(m.T);
       try{
-        f1=occFuse(cur,m.rend);f2=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),f1,enfants(m.T));
+        f1=occFuse(cur,m.rend);f2=bopListe(()=>new occt.BRepAlgoAPI_Cut_1(),f1,kE);
         if(!occSolideValide(f2))throw new Error('invalide');
         if(cur!==s)del(cur);cur=f2;f2=null;n++;ou.push(m.pe);
       }catch(e){del(f2);}
-      finally{del(f1);}
+      finally{del(f1);kE.forEach(k=>{if(k!==m.T)del(k);});}
     }
   }
   // V1.4.1 : le chanfrein du noyau peut finir contre la paroi par une surface que les booléens ne savent plus couper
