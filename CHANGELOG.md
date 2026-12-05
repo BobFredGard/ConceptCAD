@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**922 versions**, de `2026-09-28b` à `V1.6.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**923 versions**, de `2026-09-28b` à `V1.6.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10532,3 +10532,13 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : trou dans l'axe du posage → repère du posage gardé, perçage en Z−, dès que le trou s'ouvre vers le haut (faoDrillOpenUp : point au-dessus de son entrée hors matière) ; repère retourné seulement pour un borgne qui ne s'ouvre que dessous. Point de l'axe (pas du clic sur la paroi) pour retrouver le trou. Pointage : chanfrein du modèle ignoré sauf fraisure d'un trou fraisé. MERLIN 0512b posage 2 : 3 Ø4 H7 au repère du posage, départs 17,5 / 13,6 / 7,9, pointage 2,2 mm.
 
 **Test** : test_fao_percage_selection 5a-5c (posage retourné : Ø8 débouchants sans repère propre ; M8 borgne retourné).
+
+## V1.6.3 - Chanfreins auto
+
+**Demande** (Fred, 05/12) : « y a-t-il un moyen de reconnaître les chanfreins en automatique, de créer l'outil si pas existant et de l'appliquer sur les chanfreins issus de ConceptCAD mais aussi des STEP ? Dans ConceptCAD, il y a aussi à prendre en compte les chanfreins qui s'arrêtent avant les faces verticales » ; « garder l'idée de pouvoir ébavurer toutes les arêtes possibles / visibles suivant Z » ; « en automatique ! » ; « avec chemin le plus court et donc par zones ».
+
+**Nouveauté** : bouton **⚙ Chanfreins auto** (catégorie Automatique, fin de barre + Usinage) → opération Chanfrein en mode automatique (op.auto, src/89-fao-chanfreins-auto.js). Lecture de la vraie pièce à chaque calcul (faoHoleShapes, repère de l'opération) : chanfrein = face d'inclinaison constante vers le haut posée sur une paroi qui descend (largeur et angle lus sur la face) ; arête vive = dessus / paroi qui descend, contrôlée sur place dans le maillage (pas d'arête rentrante) ; bords de trous et fraisures laissés aux perçages. Arête vive virtuelle de chaque chanfrein → même géométrie que le chanfrein manuel. Collision de l'outil entier (pointe, cône, corps) avec la pièce au-dessus de l'arête : arrêt avant une paroi qui monte, longueur laissée affichée. Petits trous en plongée. Trajets enchaînés au plus proche (zone par zone), entrées et sorties en quart de cercle côté libre. Fraise à chanfreiner par angle, reprise ou créée : la plus grosse qui laisse au plus 0,5 mm de plus que la meilleure (Ø3 à Ø6). Fiche : chanfreins du modèle, ébavurage (0,2 mm), décalage de pointe, sens.
+
+**Mesures** : MERLIN (tests/fixtures/merlin_chanfrein_paroi) : 13 chanfreins (10 à 90°, 3 trous à 60°), 19 arêtes vives, lecture < 1 s ; Ø3 90° créée : 36 mm hors d'atteinte (Ø6 : 56 mm). Même pièce passée par un STEP : mêmes 13 chanfreins et 19 arêtes.
+
+**Test** : test_fao_chanfreins_auto (pièce construite : chanfrein arrêté contre un bloc, ébavurage, pied du bloc exclu, outil créé puis repris, fraise d'un autre angle ; MERLIN ; STEP relu).

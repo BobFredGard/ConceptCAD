@@ -1,0 +1,133 @@
+// FAO — V1.6.3 : CHANFREINS AUTO (Fred, 05/12 : « reconnaître les chanfreins en automatique, de créer
+// l'outil si pas existant et de l'appliquer sur les chanfreins issus de ConceptCAD mais aussi des STEP »,
+// « les chanfreins qui s'arrêtent avant les faces verticales », « ébavurer toutes les arêtes possibles /
+// visibles suivant Z », « en automatique ! », « avec chemin le plus court et donc par zones »).
+// (1) pièce construite : socle 70 × 60 × 20 chanfreiné 1 × 45° sur l'arête avant, contre un bloc 30 × 60 × 35
+//     (le chanfrein s'arrête contre la face verticale du bloc) ; lecture : 1 chanfrein, arêtes vives ;
+// (2) bouton : opération posée, fraise à chanfreiner Ø6 90° créée ; reprise si elle existe ;
+// (3) parcours : pointe à 1,3 sous l'arête, arrêt avant le bloc (la fraise entière ne le touche pas),
+//     ébavurage 0,2, enchaînement au plus court ; aucune arête rentrante ;
+// (4) vraie pièce MERLIN (chanfreins arrêtés contre des parois) : reconnue et calculée.
+const vm=require('vm'),path=require('path');
+const {loadApp}=require('./appvm.cjs');
+const json=require('./lire-projet.cjs')(path.join(__dirname,'fixtures','merlin_chanfrein_paroi.conceptcad'));
+(async()=>{
+  const real=await require('./noyau.cjs').charger();
+  const {ctx,sandbox}=loadApp();
+  sandbox.__realOcct=real;sandbox.__json=json;
+  vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};window.confirm=function(){return true;};',ctx);
+  const out=await vm.runInContext(String.raw`(async()=>{
+    const P=[];const A=(ok,m)=>P.push((ok?'OK   ':'ECHEC')+' : '+m);
+    const pts=function(o){const r={};for(const k in o)r[k]={x:o[k][0],y:o[k][1]};return r;};
+    // profil (y, z) du socle : chanfrein 1 × 1 sur l'arête avant du dessus, extrudé de x 0 à 70
+    doc.sketches=[
+      {id:'skS',name:'Socle',plane:'YZ',origin:[0,0,0],axU:[0,1,0],axV:[0,0,1],axN:[1,0,0],
+        points:pts({a:[0,0],b:[60,0],c:[60,20],d:[1,20],e:[0,19]}),
+        entities:[{id:'l1',t:'line',p1:'a',p2:'b'},{id:'l2',t:'line',p1:'b',p2:'c'},{id:'l3',t:'line',p1:'c',p2:'d'},{id:'l4',t:'line',p1:'d',p2:'e'},{id:'l5',t:'line',p1:'e',p2:'a'}],
+        constraints:[],dims:[],seq:20,visible:false},
+      {id:'skB',name:'Bloc',plane:'XY',origin:[0,0,0],axU:[1,0,0],axV:[0,1,0],axN:[0,0,1],points:pts({a:[70,0],b:[100,0],c:[100,60],d:[70,60]}),
+        entities:[{id:'m1',t:'line',p1:'a',p2:'b'},{id:'m2',t:'line',p1:'b',p2:'c'},{id:'m3',t:'line',p1:'c',p2:'d'},{id:'m4',t:'line',p1:'d',p2:'a'}],constraints:[],dims:[],seq:30,visible:false}];
+    doc.features=[{id:'F1',type:'extrude',name:'Socle',sketchId:'skS',distance:70,op:'add',visible:true},
+      {id:'F2',type:'extrude',name:'Bloc',sketchId:'skB',distance:35,op:'add',visible:true}];
+    doc.bodies=[];delete doc.activeBody;freshHard=true;occCkClear();markDirty();rebuild();
+    A(builtEngine==='exact'&&!doc.features.some(f=>f._err),'0 : pièce exacte (socle chanfreiné + bloc)');
+    // maillage tiré du solide exact (la machine de test n'a pas d'affichage pour le fabriquer)
+    const maillage=function(){const T=occTriPos(occLive.shape,0.02,0.2,false),q=T.pos,v=[],t=[];
+      for(let i=0;i<q.length;i+=9){const k=v.length;v.push([q[i],q[i+1],q[i+2]],[q[i+3],q[i+4],q[i+5]],[q[i+6],q[i+7],q[i+8]]);t.push([k,k+1,k+2]);}
+      const M={v:v,t:t};faoActiveMesh=function(){return {mesh:M,box:faoBoxOfVerts(v)};};return M;};
+    maillage();
+    const S=faoDefaultSetup();S.stock={x0:0,y0:0,z0:0,x1:100,y1:60,z1:35};S.stockSrc='manual';
+    faoRoot().setups=[S];faoRoot().activeSetupId=S.id;S.ops=[];S.tools=[{id:'T1',num:1,name:'Fraise D10',kind:'flat',d:10,cornerR:0,flutes:3,vc:200,fz:0.05}];
+    // --- 1. lecture
+    const am=faoReel(function(){return faoActiveMesh(S,'mid');});
+    A(!!(am&&am.mesh),'1a : maillage de la pièce');
+    if(!am)return P;
+    const L=faoChaLire(am.mesh,{eb:true,wEb:0.2});
+    const chf=L.items.filter(i=>i.k==='chf'),eb=L.items.filter(i=>i.k==='eb');
+    P.push('       lu : '+chf.length+' chanfrein(s), '+eb.length+' trajet(s) d’ébavurage, '+JSON.stringify(L.n));
+    A(chf.length===1&&Math.abs(chf[0].w-1)<0.01&&Math.abs(chf[0].ang-90)<0.2,'1b : un chanfrein 1 × 45° (outil 90°) : '+chf.map(c=>c.w.toFixed(3)+' à '+c.ang+'°').join(', '));
+    const c0=chf[0];
+    A(c0&&!c0.closed&&c0.pts.every(p=>Math.abs(p[1])<1e-3&&Math.abs(p[2]-20)<1e-3),'1c : arête vive virtuelle du chanfrein : y 0, z 20 (bas en XY, haut en Z)');
+    A(c0&&Math.abs(Math.min(...c0.pts.map(p=>p[0])))<1e-3&&Math.abs(Math.max(...c0.pts.map(p=>p[0]))-70)<1e-3,'1d : de x 0 à x 70 (contre le bloc)');
+    // matière à droite de l'avance : arête avant parcourue de x 70 vers x 0
+    A(c0&&c0.pts[0][0]>c0.pts[c0.pts.length-1][0],'1e : sens avalant : matière à droite (de x 70 vers x 0)');
+    const ebZ=eb.map(i=>i.pts[0][2].toFixed(1)).sort().join(',');
+    A(eb.length===2&&eb.some(i=>i.closed&&Math.abs(i.pts[0][2]-35)<1e-3)&&eb.some(i=>!i.closed&&Math.abs(i.pts[0][2]-20)<1e-3),'1f : ébavurage : dessus du bloc (fermé, z 35) et socle gauche + arrière (ouvert, z 20) : '+ebZ);
+    const pied=eb.some(i=>i.pts.some(p=>Math.abs(p[0]-70)<1e-3&&p[1]>1.5&&p[1]<58.5&&Math.abs(p[2]-20)<1e-3));
+    A(!pied,'1g : pied du bloc (arête rentrante x 70, z 20) : pas ébavuré');
+    // --- 2. bouton
+    const nT=S.tools.length;
+    const made=faoChaNew(S);
+    A(made&&made.length===1&&S.ops.length===1&&made[0].auto&&made[0].type==='chamfer','2a : une opération « Chanfreins auto » posée');
+    const op=made[0],t=faoToolById(S,op.toolId);
+    A(S.tools.length===nT+1&&t.kind==='chamfer'&&t.d<6&&t.d>=3&&t.ang===90&&t.dt===0.5,'2b : fraise à chanfreiner créée, plus petite qu’un Ø6 pour aller plus près du bloc : '+(t&&t.name));
+    A(faoOpShortLabel(op)==='Chanfreins auto'&&op.chaEb===true&&op.chaModele===true,'2c : libellé, chanfreins du modèle + ébavurage cochés');
+    A(/1 chanfrein\(s\) du modèle, 2 arête\(s\) vive\(s\)/.test(String(faceEl.textContent)),'2d : message : '+faceEl.textContent);
+    {const m2=faoChaNew(S);A(m2.length===1&&S.tools.length===nT+1&&m2[0].toolId===t.id,'2e : 2e fois : la même fraise est reprise');S.ops=S.ops.filter(o=>m2.indexOf(o)<0);}
+    // --- 3. parcours
+    const mv=faoOpMoves(op,S)||[];
+    const D=(op.geoDiag||{}).auto||{};
+    P.push('       diag : '+JSON.stringify(D)+' · '+mv.length+' mouvements');
+    const cut=mv.filter(m=>m&&!m.r&&!m.ent);
+    const avant=cut.filter(m=>m.y<0&&m.y>-1&&Math.abs(m.z-18.7)<1e-3);
+    A(avant.length>10,'3a : chanfrein : pointe à Z18,7 (20 − 1 − 0,3), axe à 0,55 devant l’arête ('+avant.length+' points)');
+    const xm=Math.max(...avant.map(m=>m.x));
+    {const xa=70-Math.sqrt(Math.pow(t.d/2+0.02,2)-0.55*0.55);A(Math.abs(xm-xa)<0.1,'3b : arrêt avant le bloc : fin à x '+xm.toFixed(2)+' (attendu '+xa.toFixed(2)+' : le corps Ø'+t.d+' ne touche pas la face x 70)');}
+    A(Math.min(...avant.map(m=>m.x))<0.01,'3c : le chanfrein va jusqu’au bout libre (x 0)');
+    A(D.chf===1&&D.arrets>=1,'3d : fiche : 1 chanfrein, '+D.arrets+' trajet(s) arrêté(s) avant une paroi');
+    const eb35=cut.filter(m=>Math.abs(m.z-(35-0.2-0.3))<1e-3);
+    A(eb35.length>8,'3e : ébavurage 0,2 du dessus du bloc : pointe à Z34,5 ('+eb35.length+' points)');
+    // l'outil ne descend jamais dans la pièce : aucune pointe à l'intérieur du solide
+    const inside=cut.filter(m=>faoChaMat(am.mesh,m.x,m.y,m.z+0.01));
+    A(!inside.length,'3f : aucune pointe dans la matière'+(inside.length?' : '+JSON.stringify(inside.slice(0,3)):''));
+    A(D.zones>=3&&mv[mv.length-1].r&&mv[mv.length-1].z>=35,'3g : '+D.zones+' trajets, fin au dégagement');
+    // ordre au plus court : chaque trajet part du plus proche de la fin du précédent
+    {const st=[];let last=null;let sum=0;
+      for(let i=0;i<mv.length;i++){const m=mv[i];if(m.r)continue;const p=mv[i-1];if(p&&p.r){if(last)sum+=Math.hypot(m.x-last.x,m.y-last.y);st.push(m);}last=m;}
+      P.push('       liaisons : '+sum.toFixed(1)+' mm en tout');
+      A(st.length===D.zones,'3h : une entrée par trajet');}
+    {const dv=document.createElement('div');faoChamferRows(dv,S,op);const txt=n=>String(n.textContent||n.data||'')+' '+Array.from(n.children||[]).map(txt).join(' ');const tx=txt(dv);
+      A(/Reconnaissance automatique/.test(tx)&&/1 chanfrein\(s\) du modèle/.test(tx)&&/arrêté\(s\) avant une paroi/.test(tx)&&/Ébavurer les arêtes vives/.test(tx),'3k : fiche : reconnaissance, chanfreins, arrêts, ébavurage');}
+    // sans ébavurage
+    op.chaEb=false;
+    const mv2=faoOpMoves(op,S)||[];
+    A(((op.geoDiag||{}).auto||{}).eb===0&&mv2.filter(m=>!m.r&&Math.abs(m.z-34.5)<1e-3).length===0,'3i : ébavurage décoché : seuls les chanfreins');
+    op.chaEb=true;
+    // fraise d'un autre angle : le chanfrein à 45° n'est plus pour elle
+    const t60=Object.assign({},t,{id:'T60',num:9,ang:60});S.tools.push(t60);op.toolId='T60';
+    faoOpMoves(op,S);
+    A(((op.geoDiag||{}).auto||{}).chf===0&&((op.geoDiag||{}).auto||{}).autreAngle===1,'3j : fraise 60° : chanfrein 90° laissé (autre opération)');
+    op.toolId=t.id;
+    // --- 4. vraie pièce MERLIN
+    await bundleRestore(__json,{rebuild:false});
+    freshHard=true;occCkClear();markDirty();rebuild();
+    const M2=maillage();
+    const S2=faoDefaultSetup();S2.ops=[];S2.tools=[];
+    const bx=faoBoxOfVerts(M2.v);
+    S2.stock={x0:bx.x0,y0:bx.y0,z0:bx.z0,x1:bx.x1,y1:bx.y1,z1:bx.z1};S2.stockSrc='manual';
+    faoRoot().setups=[S2];faoRoot().activeSetupId=S2.id;
+    const t0=Date.now();
+    const m3=faoChaNew(S2);
+    P.push('       MERLIN : '+faceEl.textContent+' ('+(Date.now()-t0)+' ms)');
+    A(m3&&m3.length>=1,'4a : MERLIN : opération(s) posée(s)');
+    let nC=0,nArr=0,nMv=0;
+    (m3||[]).forEach(o=>{const mm=faoOpMoves(o,S2)||[];nMv+=mm.length;const d=(o.geoDiag||{}).auto||{};nC+=d.chf||0;nArr+=d.arrets||0;
+      P.push('       MERLIN '+faoOpShortLabel(o)+' T'+(faoToolById(S2,o.toolId)||{}).num+' : '+JSON.stringify(d));});
+    A(nC>=2&&nMv>20,'4b : MERLIN : '+nC+' chanfrein(s) du modèle usinés, '+nMv+' mouvements');
+    A(nArr>=1,'4c : MERLIN : '+nArr+' trajet(s) arrêté(s) avant une paroi');
+    // --- 5. la même pièce passée par un STEP (relue comme un fichier d'un autre logiciel)
+    {const b=occWriteStep([occLive.shape],'/cha.stp','AP214',false);
+      occt.FS.writeFile('/cha2.stp',b);const rd=new occt.STEPControl_Reader_1();rd.ReadFile('/cha2.stp');rd.TransferRoots();
+      const sh=rd.OneShape();
+      const keep=faoHoleShapes;faoHoleShapes=function(){return [sh];};
+      let L5=null;try{L5=faoChaLire(faoActiveMesh().mesh,{eb:true,wEb:0.2});}finally{faoHoleShapes=keep;}
+      const nC5=L5.items.filter(i=>i.k==='chf').length,nE5=L5.items.length-nC5;
+      const L0=faoChaLire(faoActiveMesh().mesh,{eb:true,wEb:0.2}),nC0=L0.items.filter(i=>i.k==='chf').length;
+      A(nC5===nC0&&nE5===L0.items.length-nC0&&nC5>=10,'5a : STEP relu : mêmes '+nC5+' chanfreins et '+nE5+' arêtes vives que la pièce ConceptCAD');
+      try{rd.delete();}catch(e){}}
+    return P;})()`,ctx);
+  out.forEach(l=>console.log(l));
+  const bad=out.filter(l=>/^ECHEC/.test(l));
+  console.log(bad.length?'ECHECS : '+bad.length:'TOUT EST CONFORME');
+  process.exit(bad.length?1:0);
+})().catch(e=>{console.log('FATAL/FAIL',String((e&&e.stack)||e).slice(0,1500));process.exit(1);});

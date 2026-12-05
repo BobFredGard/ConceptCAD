@@ -109,6 +109,7 @@ function faoChamferGeom(op,t){
   return g;
 }
 function faoGenChamfer(mesh,op,job,secu){
+  if(faoChaAuto(op))return faoGenChamferAuto(mesh,op,job,secu); // V1.6.3 : src/89-fao-chanfreins-auto.js
   const L=op&&op.limit;
   if(!L||!(L.loop||[]).length||L.loop.length<3)return [];
   const t=faoToolById(job,op.toolId),G=faoChamferGeom(op,t);
@@ -144,6 +145,7 @@ function faoChamferToolMake(setup,op){
   return t;
 }
 function faoChamferRows(d,setup,op){
+  if(faoChaAuto(op)){ faoChaRows(d,setup,op); return; } // V1.6.3 : chanfreins auto
   const t=faoToolById(setup,op.toolId);
   d.appendChild(faoH('Arêtes à chanfreiner'));
   const L=(op.limit&&op.limit.mode==='chain')?op.limit:null;

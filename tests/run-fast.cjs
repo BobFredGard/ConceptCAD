@@ -115,6 +115,7 @@ const SUITES = [
   'test_fao_sans_details', // V1.5.33
   'test_fao_brut_posage', // V1.6.1
   'test_fao_gamme_3d', // V1.5.7
+  'test_fao_chanfreins_auto', // V1.6.3
   'test_fao_corps_piece', // V1.5.10
   'test_fao_horloge', // V1.5.2
   'test_fao_contour_niveaux',
