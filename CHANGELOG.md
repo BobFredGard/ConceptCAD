@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**926 versions**, de `2026-09-28b` à `V1.6.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**927 versions**, de `2026-09-28b` à `V1.6.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10579,3 +10579,11 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Laissé en l'état, à décider** : quatre défauts des parcours d'ébauche et de finition 3D (rapide à z+1 à travers de la matière coupée plus tard dans le même niveau, rentrée en rapide à la cote après un trou ignoré, dégagement en biais, tour de finition retiré à tort au-delà de la longueur de coupe) : ils changent des trajectoires validées. 9 essais navigateur échouent déjà sur V1.6.5. Référence des parcours du 25/11 à rafraîchir (9 écarts sur 31, ≈ 1 %).
 
 **Test** : test_fao_brut_posage 6a-6c, 4e2 ; test_fao_sans_details 7a-7c ; test_fao_percage_selection 1h, 1i ; tests/browser/vue-en-face (3 essais) ; test_mep_detail_cercle ; test_mep_cachees_assemblage C1-C3 ; test_composants_plan 10e2, 10e3 ; test_fuite_noyau (17 → 1) ; test_fao_chanfreins_auto 3r2, 3s, 6a, 7a-7d ; test_fao_barre3d.
+
+## V1.6.7 - Quota Git LFS : les noyaux ne partent plus avec chaque copie du dépôt
+
+**Cause** (Fred, 05/12, mail de GitHub : 9 Go sur 10 du quota mensuel de téléchargement Git LFS) : le dépôt est public et copié environ 140 fois par jour par des tiers, surtout des robots (1 938 copies en 14 jours, 563 visiteurs) ; chaque copie qui prend les deux noyaux (`occt/v3` et `occt/mt`, 2 × 43 Mo) retire 86 Mo du quota. Les publications, elles, passent par la réserve (lfs-cache.yml) et ne coûtent presque rien. Budget du compte à 0 $ : rien n'est facturé, mais les téléchargements LFS seraient bloqués jusqu'à la fin du mois.
+
+**Correctif** : fichier `.lfsconfig` (`lfs.fetchexclude = occt`) — une copie du dépôt reçoit les exemples mais plus les noyaux, sauf demande (`git lfs pull --exclude ""`). Les automatismes les demandent : lfs-cache.yml, pages.yml, ci.yml, et application-mac.yml sur la branche de l'application (`--include` seul ne lève pas l'exclusion). Poste de développement : `git config lfs.fetchexclude ""` dans D:\ConceptCAD, sinon un fichier noyau re-extrait redevient un pointeur même s'il est déjà sur le disque. Manuel (Développement) et message de test_moteur_v3 à jour. Effet pour les copies de tiers à partir de la prochaine livraison.
+
+**Test** : copie locale du dépôt (sans GitHub) — noyaux en pointeurs (133 octets), exemples présents ; `git lfs pull` seul et `--include "occt/**"` seul : toujours pointeurs ; avec `--exclude ""` : 42,7 Mo chacun ; avec le réglage local : extraction, nouveau worktree et pull normaux. npm run ci.
