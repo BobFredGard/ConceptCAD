@@ -275,7 +275,7 @@ const vm=require('vm');
     //     ni op orpheline (nettoyage du document à l'ouverture — faoSanitiseOps)
     "att(faoOpDefaults('pocket3d')===null,'pocket3d : faoOpDefaults -> null (type retire)');",
     "att(typeof faoGenPocketRough==='undefined','pocket3d : faoGenPocketRough supprimee');",
-    "att(faoAddOpsSpec().length===10&&faoAddOpsSpec()[9][0]==='pattern'&&faoAddOpsSpec()[5][0]==='pocketisl'&&faoAddOpsSpec()[3][0]==='slotcut'&&!faoAddOpsSpec().some(function(a){return a[0]==='pocket3d';}),'barre + : 9 usinages (Géodésique 2026-10-21, Découpe 3 tailles V0.99.86, Poche à îlots V1.3.21) + Répétition (V0.95.3), plus de Debourrage');",
+    "att(faoAddOpsSpec().length===12&&faoAddOpsSpec()[6][0]==='geofinishpar'&&faoAddOpsSpec()[10][0]==='pattern'&&faoAddOpsSpec()[11][0]==='gamme3d'&&faoAddOpsSpec()[5][0]==='pocketisl'&&faoAddOpsSpec()[3][0]==='slotcut'&&!faoAddOpsSpec().some(function(a){return a[0]==='pocket3d';}),'barre + : 9 usinages (Géodésique 2026-10-21, Découpe 3 tailles V0.99.86, Poche à îlots V1.3.21) + Répétition (V0.95.3) + Fraisage auto (V1.5.7), plus de Debourrage');",
     "const sRem=faoDefaultSetup();sRem.ops=[{id:'k1',type:'pocket3d',on:true},{id:'k2',type:'facing',on:true,z:20}];",
     "faoSanitiseOps(sRem);",
     "att(sRem.ops.length===1&&sRem.ops[0].id==='k2','pocket3d : op retiree du document a la lecture');",
@@ -1331,7 +1331,9 @@ const vm=require('vm');
     "const box9e=function(x0,y0,z0,x1,y1,z1){const v=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];const t=[[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]];return {v:v,t:t};};",
     "const hollow9=function(o,i){const A=box9e.apply(null,o),B9=box9e.apply(null,i),off=A.v.length;return {v:A.v.concat(B9.v),t:A.t.concat(B9.t.map(function(q){return [q[0]+off,q[1]+off,q[2]+off];}))};};",
     "const rect9=function(hx,hy){return [[hx,hy],[-hx,hy],[-hx,-hy],[hx,-hy]];};",
-    "const origAM9=faoActiveMesh;",
+    // V1.6.0 : maillages de ce test = deux boîtes FERMÉES (le trou a un couvercle à z=50) : le contrôle de la
+    // pièce (V1.5.29) y voit de la matière et retire tout ; il n'est pas le sujet ici (test_fao_garde_piece)
+    "const origAM9=faoActiveMesh,origG9=faoGardeOp;faoGardeOp=function(mv){return mv;};",
     // (a) — boîte 150x220 (HAUTE -> SENS LONG) trou ±65x±100, zone ±42.5x±72.5
     "const m9a=hollow9([-75,-110,0,75,110,50],[-65,-100,0,65,100,50]);",
     "faoActiveMesh=function(){return {mesh:{v:m9a.v,t:m9a.t},box:{x0:-75,y0:-110,z0:0,x1:75,y1:110,z1:50}};};",
@@ -1367,7 +1369,7 @@ const vm=require('vm');
     "let n9c=0,g9c=0,c9c=null;const flush9c=function(){if(c9c&&c9c.L>=8){n9c++;if(Math.abs(c9c.dx)>=Math.abs(c9c.dy))g9c++;}c9c=null;};",
     "for(let i9=1;i9<mv9c.length;i9++){const a9=mv9c[i9-1],b9=mv9c[i9];if(a9.r||b9.r||a9.arc||b9.arc||a9.ent||b9.ent){flush9c();continue;}const dx9=b9.x-a9.x,dy9=b9.y-a9.y,L9=Math.hypot(dx9,dy9);if(L9<1e-9)continue;const A9=Math.atan2(dy9,dx9);if(!c9c)c9c={A:A9,dx:0,dy:0,L:0};else{let d9=A9-c9c.A;while(d9>Math.PI)d9-=2*Math.PI;while(d9<-Math.PI)d9+=2*Math.PI;if(Math.abs(d9)>20*Math.PI/180){flush9c();c9c={A:A9,dx:0,dy:0,L:0};}}c9c.dx+=dx9;c9c.dy+=dy9;c9c.L+=L9;}flush9c();",
     // 2026-10-15-002 : conventionnel retiré — plus de bandes droites à orienter (029c)
-    "faoActiveMesh=origAM9;",
+    "faoActiveMesh=origAM9;faoGardeOp=origG9;",
     "if(ATT.length){p('');p('ECHECS ('+ATT.length+') :');ATT.forEach(m=>p('  x '+m));}",
     "else p('TOUT EST CONFORME');",
     "p('facing='+f.length+' pocket='+pk.length+' contour='+ct.length+' drill='+dr.length);",

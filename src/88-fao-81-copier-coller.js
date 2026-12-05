@@ -220,6 +220,8 @@ function faoDeleteSelected(){
     const after=ops.slice(last+1).filter(function(o){ return so.ops.indexOf(o)<0; })[0]
       ||ops.slice(0,last).filter(function(o){ return so.ops.indexOf(o)<0; }).pop()||null;
     faoSnapshot(n>1?('supprimer '+n+' opérations'):('supprimer « '+faoOpShortLabel(so.ops[0])+' »'));
+    // V1.5.1 : supprimer la finition liée = l'ébauche n'a plus de fraise de finition
+    so.ops.forEach(function(o){ if(o&&o.finDe){ const P=ops.find(function(q){ return q&&q.id===o.finDe; }); if(P)delete P.finTool; } });
     s.ops=rest;
     faoMulti=[];
     if(after)sel={kind:'faoOp',id:after.id,setup:s.id};

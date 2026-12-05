@@ -34,7 +34,7 @@ Ce qui se pose, fonction par fonction :
 
 ![L'exemple Perçages après « Poser ses cotes 3D » sur chaque fonction : 19 cotes, toutes lues sur la pièce](../captures/cotes3d-piece.png)
 
-**Couper l'automatique** : clic droit sur une cote → **Cotes 3D posées à chaque création** (coché = en marche) ; le choix est gardé sur ce poste. Les cotes déjà posées restent. **Trop de cotes** : l'œil de la barre de vue (ou `Maj+D`) les cache toutes, le clic droit cache une cote ou toutes celles d'une fonction, `Suppr` en retire une.
+**Couper l'automatique** : clic droit sur une cote → **Cotes 3D posées à chaque création** (coché = en marche) ; le choix est gardé sur ce poste. Les cotes déjà posées restent. **Les cotes posées ainsi sont cachées** (V1.5.30) : rien n'apparaît tant qu'on ne le demande pas — clic droit sur la fonction → **👁 Montrer ses cotes 3D**, ou l'œil de la barre de vue (`Maj+D`) pour toutes. `Suppr` retire une cote.
 
 **Sur le plan**, la cotation automatique continue : onglet PLAN, bouton **Cotes 3D**, les cotes de la pièce arrivent dans les vues où elles se lisent en vraie grandeur, rangées sans se chevaucher (voir *Dans la mise en plan*).
 
@@ -128,11 +128,13 @@ Un clic sur la face d'un congé, puis **Coter le rayon** : la cote « R5 » est 
 
 ## Cacher les cotes
 
-- **Clic droit sur une cote** : *Cacher cette cote*, *Cacher les cotes de « Extrusion… »* (toutes celles de la même fonction), *Montrer toutes les cotes*, *Supprimer la cote*.
-- **Clic droit sur une fonction** dans l'arbre ou la timeline : **👁 Cacher / Montrer ses cotes 3D (n)**.
-- Le bouton **œil**, à droite du bouton « cote » (touche `Maj+D`) : s'il y a des cotes cachées, il remontre tout ; sinon il cache tout.
+**Par défaut, les cotes 3D sont cachées.** Elles n'apparaissent que quand on le demande — une à une, par fonction, ou toutes d'un coup — et rien ne les fait réapparaître toutes seules (V1.5.30). Seule une cote que l'on pose soi-même avec l'outil arrive montrée.
+
+- **Clic droit sur une cote** : *Cacher cette cote*, *Cacher les cotes de « Extrusion… »* (toutes celles de la même fonction), *Cacher toutes les cotes*, *Montrer toutes les cotes*, *Supprimer la cote*.
+- **Clic droit sur une fonction** dans l'arbre ou la timeline : **👁 Cacher / Montrer ses cotes 3D (n)** — seulement celles de cette fonction, les autres ne bougent pas.
+- Le bouton **œil**, à droite du bouton « cote » (touche `Maj+D`) : si au moins une cote est montrée, il cache tout ; sinon il montre tout.
 - Les cotes cachées restent dans la pièce (et dans le fichier). Une cote cachée choisie se redessine le temps de la modifier.
-- L'état de l'œil est gardé **par pièce** et enregistré avec elle : une pièce rouverte montre ou cache ses cotes comme on l'avait laissée ; chaque composant d'un assemblage garde le sien ; une pièce neuve les montre. Le changer compte comme une modification (●, `Ctrl+Z`).
+- Chaque cote garde son état (montrée ou cachée), enregistré avec la pièce : une pièce rouverte montre exactement les cotes qu'on avait laissées montrées ; chaque composant d'un assemblage garde le sien. Le changer compte comme une modification (●, `Ctrl+Z`). Une pièce enregistrée avant la V1.5.30 s'ouvre cotes cachées.
 
 ## Placer une cote
 

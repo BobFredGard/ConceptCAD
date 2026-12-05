@@ -592,31 +592,32 @@
         else{
           const d=Math.hypot(e.cx-cx,e.cy-cy);
           if(d>=e.r+r||d<=Math.abs(e.r-r))return;
-          // cercle coupé : échantillonne l'arc intérieur
-          const a0=Math.atan2(e.cy-cy,e.cx-cx);
-          const cosA=(d*d+e.r*e.r-r*r)/(2*d*e.r);
-          const da=Math.acos(Math.max(-1,Math.min(1,cosA)));
-          const N=24,pts=[];
-          for(let i=0;i<=N;i++){
-            const t=a0-da+(2*da)*i/N;
-            pts.push([e.cx+e.r*Math.cos(t),e.cy+e.r*Math.sin(t)]);
-          }
-          for(let i=0;i<N;i++)out.push({t:'L',x1:pts[i][0],y1:pts[i][1],x2:pts[i+1][0],y2:pts[i+1][1],k:e.k});
+          // V1.5.6 : cercle coupé → VRAI arc (Fred, 04/12 : « Les cercles deviennent des successions
+          // de lignes dans le détail, pas cool pour les coter ! ») — avant : 24 segments
+          const m=Math.atan2(cy-e.cy,cx-e.cx); // vers le centre du détail
+          const da=Math.acos(Math.max(-1,Math.min(1,(d*d+e.r*e.r-r*r)/(2*d*e.r))));
+          out.push(Object.assign({},e,{t:'A',a0:m-da,a1:m+da}));
         }
       }else if(e.t==='A'){
-        // arc : échantillonne puis rogne comme une polyligne
-        const N=Math.max(8,Math.min(48,Math.round(Math.abs(e.a1-e.a0)*e.r*2)+4)),pts=[];
-        for(let i=0;i<=N;i++){
-          const t=e.a0+(e.a1-e.a0)*i/N;
-          pts.push([e.cx+e.r*Math.cos(t),e.cy+e.r*Math.sin(t)]);
+        // V1.5.6 : arc rogné exactement (morceaux d'arc), plus d'échantillonnage en segments
+        const d=Math.hypot(e.cx-cx,e.cy-cy),sp=e.a1-e.a0;
+        if(d>=e.r+r)return;
+        if(d+e.r<=r-0.01){out.push(e);return;}
+        if(d<=r-e.r||!(Math.abs(sp)>1e-12))return;
+        const m=Math.atan2(cy-e.cy,cx-e.cx);
+        const da=Math.acos(Math.max(-1,Math.min(1,(d*d+e.r*e.r-r*r)/(2*d*e.r))));
+        const ts=[0,1],TW=2*Math.PI;
+        [m-da,m+da].forEach(b=>{ // paramètres t de l'arc où il croise le cercle de détail
+          for(let k=-3;k<=3;k++){const t=(b+k*TW-e.a0)/sp;if(t>1e-9&&t<1-1e-9)ts.push(t);}
+        });
+        ts.sort((p,q)=>p-q);
+        const ang=t=>e.a0+sp*t;
+        for(let i=0;i+1<ts.length;i++){
+          if(ts[i+1]-ts[i]<1e-9)continue;
+          const am=ang((ts[i]+ts[i+1])/2);
+          if(Math.hypot(e.cx+e.r*Math.cos(am)-cx,e.cy+e.r*Math.sin(am)-cy)<r)
+            out.push(Object.assign({},e,{a0:ang(ts[i]),a1:ang(ts[i+1])}));
         }
-        let run=[];
-        const flush=()=>{for(let i=0;i+1<run.length;i++)out.push({t:'L',x1:run[i][0],y1:run[i][1],x2:run[i+1][0],y2:run[i+1][1],k:e.k});run=[];};
-        for(let i=0;i<pts.length;i++){
-          const p=pts[i];
-          if(inC(p[0],p[1]))run.push(p);else flush();
-        }
-        flush();
       }else if(e.t==='P'&&e.pts){
         let run=[];
         const flush=()=>{for(let i=0;i+1<run.length;i++)out.push({t:'L',x1:run[i][0],y1:run[i][1],x2:run[i+1][0],y2:run[i+1][1],k:e.k});run=[];};
@@ -1033,6 +1034,14 @@
     });
     mepStatus('Détail '+label+' ('+mepFmtNum(R*2)+' Ø) créé.');
     return v;
+  }
+  /* V1.5.6 : Ø du cercle de détail (panneau ou bord tiré) ; la vue de détail se recalcule */
+  function mepDetailSetDia(v,dia){
+    dia=+dia;if(!v||!v.detail||!(dia>0))return false;
+    mepEdit('Ø du détail',()=>{v.detail.r=dia/2;});
+    mepStatus('Détail '+(v.label||'')+' : Ø '+mepFmtNum(dia,2)+' mm.');
+    try{mepSideShow();}catch(e){}
+    return true;
   }
   function mepDelView(id){
     const sh=mepSheet();

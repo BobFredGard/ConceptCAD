@@ -142,17 +142,23 @@ function updateMirror(){
   mirrorTexMat.multiply(floorMesh.matrixWorld);
   return true;
 }
+function floorFaoHide(){ // V1.5.18 : sol (disque, plan d'ombre) caché dans l'atelier FAO ; le reflet reste (V1.5.19)
+  try{return typeof viewFaoActive==='function'&&viewFaoActive();}catch(e){return false;}
+}
 function floorSync(){
   // V0.10.0 : deux cases — « Sol » : disque à la couleur du thème (ou de l'ambiance de rendu, 98-rendu-vue,
   // bords fondus dans le fond) ; « Miroir » : le reflet de la pièce, avec ou sans disque.
   if(!floorMesh||!mirrorU)return;
   const env=typeof vEnvActive==='function'&&vEnvActive();
   // bords toujours fondus dans le fond (le disque s'arrêtait net à 400 mm, visible en thème Clair)
-  mirrorU.uDisk.value=floorOn?1:0;mirrorU.uRefl.value=mirrorOn?1:0;mirrorU.uFade.value=1;mirrorU.uReflK.value=env?0.8:0.62;
+  // V1.5.18 (Fred, 04/12) : en FAO, le sol (disque) est caché ; V1.5.19 : le reflet reste (« On peut garder l'effet miroir »).
+  // Les cases (floorOn, mirrorOn) ne sont pas touchées : tout est recalculé ici à chaque passage, le sol revient en CAO s'il était allumé.
+  const solVu=floorOn&&!floorFaoHide();
+  mirrorU.uDisk.value=solVu?1:0;mirrorU.uRefl.value=mirrorOn?1:0;mirrorU.uFade.value=1;mirrorU.uReflK.value=env?0.8:0.62;
   const fm=floorMesh.material,tr=true;
   if(fm.transparent!==tr){fm.transparent=tr;fm.depthWrite=!tr;fm.needsUpdate=true;}
   floorMesh.renderOrder=tr?-3:0;
-  floorMesh.visible=floorOn||mirrorOn;
+  floorMesh.visible=solVu||mirrorOn;
   mirrorDirty=true;
 }
 function floorMeshes(){
@@ -275,6 +281,11 @@ function camSetFov(f,keep){
   // la même taille à l'écran (seule la convergence des fuyantes change, façon « travelling compensé »).
   f=Math.min(90,Math.max(5,+f||50));
   if(!camera||!camera.isPerspectiveCamera)return;
+  _vwFlat=null; // réglage choisi : la vue « en face » sans perspective s'arrête
+  camFovApply(f,keep);
+  viewFov=f;
+}
+function camFovApply(f,keep){ // angle de champ posé sans changer le réglage (viewFov) — f peut descendre sous 5°
   const t0=Math.tan((camera.fov||50)*Math.PI/360),t1=Math.tan(f*Math.PI/360);
   if(keep&&controls){
     const off=camera.position.clone().sub(controls.target);
@@ -283,8 +294,144 @@ function camSetFov(f,keep){
   // petit angle = caméra lointaine : plans de coupe éloignés d'autant (précision de profondeur gardée)
   const k=Math.max(1,Math.tan(25*Math.PI/180)/t1);
   camera.fov=f;camera.near=0.1*k;camera.far=5000*k;camera.updateProjectionMatrix();
-  viewFov=f;
   if(keep){try{controls.update();}catch(e){}mirrorDirty=true;}
+}
+/* V1.5.15 — VUE EN FACE SANS PERSPECTIVE (Fred, 04/12 : « quand je me mets dans un plan, la
+   perspective revienne à 0 et que dès que je tourne le modèle, il reprenne sa valeur », comme Fusion).
+   Vue de dessus / face / droite, face du cube de vue, « Regarder » (clic droit sur une face) : l'angle
+   de champ tombe à VW_FLAT_FOV, la caméra recule d'autant (le plan visé garde sa taille à l'écran) —
+   à 0,3° les fuyantes ne se voient plus. Dès que la DIRECTION de vue change (rotation, d'où qu'elle
+   vienne), la perspective réglée revient ; déplacer et zoomer la gardent. */
+const VW_FLAT_FOV=0.3;
+let _vwFlat=null; // {D : direction caméra→cible à la mise en face} ; null = perspective ordinaire
+function viewFlatK(){ // rapport de recul de la vue sans perspective (1 hors de ce mode)
+  if(!_vwFlat||!camera||!camera.isPerspectiveCamera)return 1;
+  return Math.tan(viewFov*Math.PI/360)/Math.tan((camera.fov||viewFov)*Math.PI/360);
+}
+function viewFlatOn(){
+  try{
+    if(!camera||!camera.isPerspectiveCamera||!controls)return;
+    if(typeof skEdit!=='undefined'&&skEdit)return; // l'esquisse a sa propre vue (orthographique)
+    camFovApply(VW_FLAT_FOV,true);
+    _vwFlat={D:camera.position.clone().sub(controls.target).normalize()};
+  }catch(e){}
+}
+function viewFlatOff(){
+  if(!_vwFlat)return;
+  _vwFlat=null;
+  try{if(camera&&camera.isPerspectiveCamera)camFovApply(viewFov,true);}catch(e){}
+}
+function viewFlatTick(){ // à chaque image : la vue a tourné → la perspective revient
+  if(!_vwFlat||!camera||!controls)return;
+  if(!camera.isPerspectiveCamera){_vwFlat=null;return;}
+  const d=camera.position.clone().sub(controls.target);
+  if(d.lengthSq()<1e-18)return;
+  if(d.normalize().dot(_vwFlat.D)<1-1e-9)viewFlatOff(); // ~0,003° : toute rotation
+}
+function viewLookAt(P,N){
+  // « Regarder » : la vue se met en face du plan de normale N (côté de la caméra), centrée sur P,
+  // même recul, sans perspective.
+  try{
+    if(!camera||!controls||!P||!N)return;
+    const S0=camSnap(); // V1.5.16 : départ de la glissade
+    viewFlatOff();
+    const n=N.clone().normalize(),off=camera.position.clone().sub(controls.target);
+    if(off.dot(n)<-1e-6*off.length())n.negate(); // face vue par derrière : on se met de son côté visible (vue par la tranche : normale gardée)
+    const d=off.length()||150;
+    viewSaved=null;
+    controls.target.copy(P);
+    viewUpReset();
+    camera.position.copy(P).addScaledVector(n,d);
+    if(Math.abs(n.dot(_mn))>0.9999){ // plan horizontal : écart infime, comme la vue de dessus (lookAt défini, Y en haut)
+      const B=viewBasis();camera.position.addScaledVector(new THREE.Vector3(B.Y[0],B.Y[1],B.Y[2]),-d*1e-4*Math.sign(n.dot(_mn)));
+    }
+    camera.lookAt(P);controls.update();viewUserMoved=true;
+    camAnimStart(S0,true);
+  }catch(e){}
+}
+/* V1.5.16 — TRANSITIONS DOUCES (Fred, 04/12 : « Est-ce que l'on peut avoir une transition douce entre
+   la vue active et le passage à l'esquisse ou au plan regardé ? »). Le code d'une vue pose la pose
+   FINALE comme avant ; camAnimStart la relève, remet la caméra au départ (S0, pris avant tout
+   changement) et y glisse en CAM_ANIM_MS : orientation (quaternion), point visé, recul ; la
+   perspective s'efface sur la fin quand la vue arrive en face d'un plan (flat), et revient au début
+   si l'on partait d'une vue en face. Le moindre geste de l'utilisateur (rotation, zoom, déplacement)
+   arrête la glissade là où elle est. */
+const CAM_ANIM_MS=480;
+function viewLookTarget(t){
+  // V1.5.17 : « Regarder » un plan (Fred, 04/12) — plan d'origine {kind:'plane'}, élément de
+  // construction {kind:'cg'} (plan, ou plan d'un repère), esquisse {kind:'sketch'} → {P, N} ou null.
+  // P = point visé ramené sur le plan (le cadrage ne saute pas de côté).
+  try{
+    let o=null,n=null;
+    if(t.kind==='plane'&&typeof PLANES!=='undefined'&&PLANES[t.id]){const B=planeBasis(t.id,null);o=new THREE.Vector3();n=B.n.clone();}
+    else if(t.kind==='cg'&&typeof cgGet==='function'){
+      const el=cgGet(t.id);if(!el||(el.kind!=='plane'&&el.kind!=='frame'))return null;
+      let sub=el.kind==='frame'?(t.sub&&CG_O_PLANES[t.sub]?t.sub:'XY'):null;
+      const P=cgSketchBase({plane:'CG',cg:sub?{id:t.id,sub}:{id:t.id}});if(!P)return null;
+      o=new THREE.Vector3(P.o[0],P.o[1],P.o[2]);n=new THREE.Vector3(P.n[0],P.n[1],P.n[2]);
+    }else if(t.kind==='sketch'){
+      const sk=(doc.sketches||[]).find(s=>s.id===t.id);if(!sk)return null;
+      const B=sketchBasis(sk);o=B.o.clone();n=B.n.clone();
+    }
+    if(!o||!n||!(n.lengthSq()>1e-12))return null;
+    n.normalize();
+    const T=controls.target.clone(),P=T.addScaledVector(n,-T.clone().sub(o).dot(n));
+    return {P,N:n};
+  }catch(e){return null;}
+}
+let _camAnim=null;
+function camEase(t){return t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
+function camSnap(){return {P:camera.position.clone(),T:controls.target.clone(),U:camera.up.clone(),fov:camera.fov||viewFov};}
+function camQuat(P,T,U){return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(P,T,U));}
+function camTanH(f){return Math.tan(f*Math.PI/360);}
+function camAnimStart(S0,flat){
+  _camAnim=null;
+  try{
+    if(!camera||!camera.isPerspectiveCamera||!controls||!S0)return;
+    const S1=camSnap(),q0=camQuat(S0.P,S0.T,S0.U),q1=camQuat(S1.P,S1.T,S1.U);
+    // reculs ramenés à l'angle de champ réglé (une vue en face est reculée d'autant)
+    const d0=S0.P.distanceTo(S0.T)*camTanH(S0.fov)/camTanH(viewFov),d1=S1.P.distanceTo(S1.T)||d0||150;
+    const ang=2*Math.acos(Math.min(1,Math.abs(q0.dot(q1))));
+    const same=ang<1e-4&&S0.T.distanceTo(S1.T)<1e-6*d1&&Math.abs(d0-d1)<1e-6*d1&&Math.abs(S0.fov-viewFov)<1e-9;
+    if(same){if(flat)viewFlatOn();return;} // rien à faire glisser
+    _camAnim={t0:performance.now(),q0,q1,T0:S0.T.clone(),T1:S1.T.clone(),d0:d0||d1,d1,P1:S1.P.clone(),U1:S1.U.clone(),f0:S0.fov,flat:!!flat,last:null};
+    _fo=null;_fz=null; // inertie de l'orbite et du zoom : arrêtées
+    camAnimTick(); // première image tout de suite : la caméra repart du point de départ
+    viewWake();
+  }catch(e){_camAnim=null;try{if(flat)viewFlatOn();}catch(_){}}
+}
+function camAnimTick(){
+  const A=_camAnim;if(!A)return;
+  try{
+    if(A.last&&(camera.position.distanceTo(A.last.P)>1e-3*A.last.d||controls.target.distanceTo(A.last.T)>1e-3*A.last.d)){_camAnim=null;return;} // l'utilisateur a pris la main
+    const t=Math.min(1,(performance.now()-A.t0)/CAM_ANIM_MS),e=camEase(t);
+    // angle de champ : retour à la perspective réglée sur le premier tiers (départ en face),
+    // effacement sur la fin (arrivée en face) — interpolé en tangente (fuyantes régulières)
+    const lt=(a,b,g)=>Math.exp(Math.log(camTanH(a))*(1-g)+Math.log(camTanH(b))*g);
+    let tf=camTanH(viewFov);
+    if(Math.abs(A.f0-viewFov)>1e-9&&t<0.35)tf=lt(A.f0,viewFov,camEase(t/0.35));
+    if(A.flat&&t>0.4)tf=lt(viewFov,VW_FLAT_FOV,camEase((t-0.4)/0.6));
+    const f=Math.atan(tf)*360/Math.PI;
+    if(Math.abs((camera.fov||0)-f)>1e-12)camFovApply(f,false);
+    const kd=camTanH(viewFov)/tf;
+    const q=t>=1?A.q1:A.q0.clone().slerp(A.q1,e);
+    const T=t>=1?A.T1.clone():A.T0.clone().lerp(A.T1,e);
+    const d=A.d0*Math.pow(A.d1/A.d0,e)*kd;
+    if(t>=1){
+      camera.up.copy(A.U1);
+      camera.position.copy(T).addScaledVector(A.P1.clone().sub(A.T1).normalize(),d);
+    }else{
+      camera.up.set(0,1,0).applyQuaternion(q);
+      camera.position.copy(T).addScaledVector(new THREE.Vector3(0,0,1).applyQuaternion(q),d);
+    }
+    controls.target.copy(T);camera.lookAt(T);
+    mirrorDirty=true;viewWake();
+    A.last={P:camera.position.clone(),T:T.clone(),d};
+    if(t>=1){
+      _camAnim=null;
+      if(A.flat)_vwFlat={D:camera.position.clone().sub(controls.target).normalize()};
+    }
+  }catch(e){_camAnim=null;}
 }
 function orbitSetMode(free){
   orbitFree=!!free;
@@ -508,8 +655,9 @@ function orbitZoomApply(ln,P){
   const dc=camera.position.distanceTo(P);
   // bornes : pas plus près que 0,5 mm du point visé, pas plus loin que 20 m
   let k=Math.exp(ln);
-  if(dc*k<0.5)k=0.5/Math.max(dc,1e-9);
-  if(dc*k>20000)k=20000/Math.max(dc,1e-9);
+  const kf=viewFlatK(); // vue en face sans perspective : caméra reculée d'autant, bornes aussi
+  if(dc*k<0.5*kf)k=0.5*kf/Math.max(dc,1e-9);
+  if(dc*k>20000*kf)k=20000*kf/Math.max(dc,1e-9);
   if(Math.abs(k-1)<1e-9)return false;
   const t=controls.target;
   const oc=camera.position.clone().sub(P).multiplyScalar(k),ot=t.clone().sub(P).multiplyScalar(k);
@@ -728,7 +876,10 @@ function viewCamMoved(){
 function animate(){
   viewRaf(animate);
   try{viewUpSync();}catch(e){} // 2026-10-21-005 : haut de vue = Z du posage / de l'opération en FAO
-  orbitTick();controls.update();
+  orbitTick();
+  try{camAnimTick();}catch(e){} // V1.5.16 : glissade vers la vue choisie
+  controls.update();
+  try{viewFlatTick();}catch(e){} // V1.5.15 : vue en face sans perspective, rotation → perspective revenue
   if(viewCamMoved())viewWake();
   try{if(typeof filModeX!=='undefined'&&filModeX)xRubansSuivre();}catch(e){} // V1.4.1 : arêtes d'un congé en édition à la bonne largeur
   if(!viewVeilleOff){
@@ -740,7 +891,7 @@ function animate(){
   const RS=asmRenderScene(); // vue d'assemblage : sa propre scène (47)
   viewDecorTo(RS);
   try{if(typeof vEnvTick==='function')vEnvTick();}catch(e){} // V0.10.0 : environnement de rendu (98-rendu-vue)
-  if(mirrorOn&&floorMesh&&mirrorCam){ // aussi sous une ambiance de rendu : sinon le sol montrait le dernier reflet calculé, figé
+  if(mirrorOn&&floorMesh&&floorMesh.visible&&mirrorCam){ // aussi sous une ambiance de rendu : sinon le sol montrait le dernier reflet calculé, figé
     const vu=updateMirror();mirrorU.uRefl.value=vu?1:0; // caméra sous le sol : pas de reflet (il resterait figé)
     mirrorViewMoved();
     if(vu){const _fv=floorMesh.visible; // V0.10.0 : à CHAQUE image — un reflet recalculé au seul mouvement de caméra restait figé (survol, sélection, couleur, pièce modifiée)
@@ -806,6 +957,7 @@ function viewCamGet(){
   try{
     let p=camera.position,t=controls.target,u=camera.up;
     if(typeof skEdit!=='undefined'&&skEdit&&_skPrevCam){p=_skPrevCam.pos;t=_skPrevCam.target;u=_skPrevCam.up;}
+    else if(_vwFlat){const kf=viewFlatK();p=t.clone().addScaledVector(p.clone().sub(t),1/kf);} // vue sans perspective : recul ordinaire enregistré
     const a=v=>[v.x,v.y,v.z].map(x=>+(+x).toFixed(4));
     const o={p:a(p),t:a(t),up:a(u),ctx:viewCtxKey()};
     return viewCamRead(o)?o:null;
@@ -880,7 +1032,9 @@ function setView(v){
   viewSaved=null; // V1.0.7 : vue choisie → la vue enregistrée du fichier ne revient plus
   // esquisse ouverte : la vue d'esquisse s'oriente (le plan reste éditable)
   try{const SV={iso:[0.6,-0.6,0.6],top:[0,0,1],front:[0,-1,0],right:[1,0,0]};if(SV[v]&&sketchViewDir(SV[v]))return;}catch(e){}
-  if(v==='iso'){viewFit([0.6,-0.6,0.6]);return;} // Iso = vue complète isométrique
+  const S0=camSnap(); // V1.5.16 : départ de la glissade
+  viewFlatOff(); // V1.5.15 : perspective remise avant de placer la caméra (recul ordinaire)
+  if(v==='iso'){viewFit([0.6,-0.6,0.6]);camAnimStart(S0,false);return;} // Iso = vue complète isométrique
   viewUpReset(); // orbite libre : la vue normalisée se redresse
   const t=controls.target.clone(),d=camera.position.distanceTo(t)||150;
   // 2026-10-21-005 : axes de la vue = repère du posage / de l'opération en FAO
@@ -889,6 +1043,7 @@ function setView(v){
   if(v==='front')at(B.Y,-1); // face : depuis l'avant (Y-), Y part vers l'arrière
   if(v==='right')at(B.X,1); // droite : depuis +X
   controls.update();
+  camAnimStart(S0,v==='top'||v==='front'||v==='right'); // V1.5.15 : en face = sans perspective ; V1.5.16 : en glissant
 }
 
 /* ---------- couleurs / overlay pièces ---------- */
@@ -1015,7 +1170,16 @@ let _skKeep=false; // session ouverte « vue 3D gardée » : la sortie garde l'o
 let _skH=null,_skHi=null,_skEdge=false; // homographie perspective et son inverse (null = orthographique)
 const SK_EDGE=Math.sin(0.5*Math.PI/180); // plan vu par la tranche : dessin masqué (homographie dégénérée)
 const SK_SNAP_FACE=Math.cos(4*Math.PI/180); // lâcher à moins de 4° de face : retour dans le plan
-function skPersp(){return Math.abs(skOrb.D[2])<1-1e-9;} // hors du plan → perspective
+// V1.5.20 (Fred, 04/12, MERLIN-45-002 : « A l'entrée dans l'esquisse 2, je ne vois rien et impossible de
+// cadrer ») : plan vu à plus de 75° (vue de face sur une esquisse du dessus…) = vu presque par la
+// tranche — l'ouverture « vue 3D gardée » glisse alors à plat, et « Cadrer » remet aussi de face.
+const SK_TRANCHE=Math.cos(75*Math.PI/180);
+function skPersp(){return Math.abs(skOrb.D[2])<1-1e-9;} // vue hors du plan (inclinée)
+// V1.5.15 (Fred, 04/12 : « n'avoir aucune perspective activée en mode esquisse » ; « que le rendu soit
+// identique que je sois à plat ou tourné ») : vue inclinée = ORTHOGRAPHIQUE elle aussi. Plan → écran
+// redevient affine (skOrbL, groupe SVG transformé) ; traits à épaisseur fixe (vector-effect, 50-4).
+// true = ancienne vue inclinée en perspective (homographie _skH, second SVG projeté par CSS).
+const SK_PERSP_VUE=false;
 function skOrbOn(){return !(Math.abs(skOrb.D[2]-1)<1e-12&&Math.abs(skOrb.U[1]-1)<1e-12);}
 function skOrbL(){ // SVG « vue normale » → SVG affiché, autour du centre du SVG : [l11,l12,l21,l22]
   if(!skOrbOn())return[1,0,0,1];
@@ -1048,14 +1212,26 @@ function skOrbUpright(root){
   // pivote autour du même point) annule la déformation autour de son point d'ancrage ; une
   // étiquette alignée sur sa ligne de cote reprend l'angle de la ligne À L'ÉCRAN.
   // Perspective : application LOCALE (jacobienne de l'homographie au point d'ancrage).
-  root.querySelectorAll('text,rect').forEach(el=>{
+  // V1.5.15 : les PASTILLES (points, accroches : cercles de rayon fixe à l'écran, ≤ 13 px) restent
+  // rondes, comme à plat — un cercle d'esquisse plus grand reste une ellipse, vue de biais.
+  // Pastilles de contraintes (g.skbadge, translate(x,y)) : redressées entières autour de leur coin.
+  root.querySelectorAll('g.skbadge').forEach(el=>{
+    const m=/^\s*translate\(\s*([-\d.e]+)[\s,]+([-\d.e]+)\s*\)\s*$/.exec(el.getAttribute('transform')||'');if(!m)return;
+    const px=+m[1],py=+m[2],L=skOrbJ(px,py),det=L[0]*L[3]-L[1]*L[2];if(Math.abs(det)<1e-9)return;
+    const I=[L[3]/det,-L[1]/det,-L[2]/det,L[0]/det],e=px-(I[0]*px+I[1]*py),f=py-(I[2]*px+I[3]*py);
+    el.setAttribute('transform',`matrix(${I[0]} ${I[2]} ${I[1]} ${I[3]} ${e} ${f}) translate(${px},${py})`);
+  });
+  root.querySelectorAll('text,rect,circle').forEach(el=>{
+    if(el.closest&&el.closest('.skbadge'))return;
+    if(el.tagName==='circle'&&!(+el.getAttribute('r')<=13))return;
     const m=/rotate\(\s*([-\d.e]+)[\s,]+([-\d.e]+)[\s,]+([-\d.e]+)\s*\)/.exec(el.getAttribute('transform')||'');
     let px,py,al=0,dx=1,dy=0;
     if(m){
       px=+m[2];py=+m[3];const r=(+m[1])*Math.PI/180;dx=Math.cos(r);dy=Math.sin(r);
     }else{
-      if(el.tagName!=='text')return;
-      px=+el.getAttribute('x');py=+el.getAttribute('y');
+      if(el.tagName==='circle'){px=+el.getAttribute('cx');py=+el.getAttribute('cy');}
+      else{if(el.tagName!=='text')return;
+        px=+el.getAttribute('x');py=+el.getAttribute('y');}
     }
     if(!isFinite(px)||!isFinite(py))return;
     const L=skOrbJ(px,py),det=L[0]*L[3]-L[1]*L[2];if(Math.abs(det)<1e-9)return;
@@ -1140,6 +1316,10 @@ function skOrbSetFrame(D,U,noDraw){
 }
 function skOrbFromWorld(Dw,Uw,noDraw){if(skEdit)skOrbSetFrame(skOrbLocal(Dw.clone().normalize()),skOrbLocal(Uw),noDraw);}
 function skOrbFront(noDraw){if(skEdit)skOrbSetFrame([0,0,1],skOrbFrontUp(),noDraw);}
+function skOrbFrontGlisse(){ // V1.5.16 : touche N, bouton d'orbite — retour à plat en glissant
+  if(!skEdit)return;const U=skOrbFrontUp(),h=Math.hypot(U[0],U[1])||1;
+  skAnimStart([0,0,1],[U[0]/h,U[1]/h,0],skView,false);
+}
 function skOrbDragBy(dx,dy){
   // Orbite EXACTEMENT comme en 3D (orbitRotate) — même vitesse, orbite contrainte (tour autour du
   // Z de la vue, bascule bornée avant les pôles, Z en haut) ou libre (axes écran, roulis compris) ;
@@ -1183,18 +1363,24 @@ function sketchViewDir(o){
   // reste éditable), Z en haut ; dessus / dessous : Y en haut. true = pris en charge.
   if(!skEdit||!_skOrtho)return false;
   const D=new THREE.Vector3(o[0],o[1],o[2]).normalize();
-  skOrbFromWorld(D,Math.abs(D.z)>0.99?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1));
+  // V1.5.16 : en glissant (repère d'arrivée orthonormé comme skOrbSetFrame le ferait)
+  const Dl=skOrbLocal(D),Ul0=skOrbLocal(Math.abs(D.z)>0.99?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1));
+  const k=Ul0[0]*Dl[0]+Ul0[1]*Dl[1]+Ul0[2]*Dl[2],Ul=[Ul0[0]-k*Dl[0],Ul0[1]-k*Dl[1],Ul0[2]-k*Dl[2]],h=Math.hypot(Ul[0],Ul[1],Ul[2]);
+  if(h<1e-6){skOrbFromWorld(D,Math.abs(D.z)>0.99?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1));return true;}
+  skAnimStart(Dl,Ul.map(x=>x/h),skView,false);
   return true;
 }
 let _skPrevCam=null, _skBaseDist=400, _skBaseS=2.2, _skOrtho=null, _skOrigCam=null, _skLaySig='';
 function sketchAlignCamera(){
   try{
     if(!skEdit||!camera||!controls||!renderer) return;
+    viewFlatOff(); // V1.5.15 : recul ordinaire avant de garder la vue 3D (sortie d'esquisse au bon recul)
     _skOrigCam=camera;
     _skPrevCam={pos:camera.position.clone(),target:controls.target.clone(),up:camera.up.clone(),rot:controls.enableRotate};
     _skBaseS=skView.s||2.2;
-    _skKeep=false;_skH=_skHi=null;
-    if(!skFlatOpen&&camera.isPerspectiveCamera){
+    _skKeep=false;_skH=_skHi=null;_skAnim=null;
+    const F={s:skView.s,cx:skView.cx,cy:skView.cy}; // cadrage à plat (skFitView, juste avant)
+    if(camera.isPerspectiveCamera){ // V1.5.16 : aussi à plat — point de départ de la glissade
       // Vue 3D GARDÉE : même direction, même haut, même échelle au point visé ; le centre du
       // dessin = point du plan sous le centre de la zone d'esquisse (repli : cible projetée).
       try{
@@ -1215,11 +1401,64 @@ function sketchAlignCamera(){
         _skKeep=true;
       }catch(e){_skKeep=false;}
     }
-    if(!_skKeep)skOrbFront(true);
+    const tranche=_skKeep&&Math.abs(skOrb.D[2])<SK_TRANCHE; // V1.5.20 : plan vu presque par la tranche
+    const glisse=(skFlatOpen||tranche)&&_skKeep; // ouverture à plat depuis la vue 3D : on y glisse
+    if(glisse)_skKeep=false; // la sortie reprend la vue 3D d'avant, comme une ouverture à plat
+    if(!_skKeep&&!glisse){skOrbFront(true);}
     _skOrtho=new THREE.OrthographicCamera(-1,1,1,-1,0.1,20000);
     camera=_skOrtho; controls.object=camera; controls.enableRotate=false;
+    if(glisse){const U=skOrbFrontUp(),h=Math.hypot(U[0],U[1])||1;skAnimStart([0,0,1],[U[0]/h,U[1]/h,0],F,true);}
     drawSketch2D();
   }catch(e){}
+}
+/* V1.5.16 : GLISSADE de la vue d'esquisse (ouverture à plat depuis la vue 3D, cube de vue, touche N) :
+   orientation skOrb (quaternion du repère R,U,D local), échelle (logarithme) et centre interpolés ;
+   le moindre geste (zoom, déplacement, orbite) l'arrête. fit : la mise en page bouge encore à
+   l'ouverture → le cadrage d'arrivée est recalculé (skFitView). */
+let _skAnim=null;
+function skFrameQuat(D,U){
+  const R=[U[1]*D[2]-U[2]*D[1],U[2]*D[0]-U[0]*D[2],U[0]*D[1]-U[1]*D[0]];
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(_v3(R),_v3(U),_v3(D)));
+}
+function skAnimStart(D1,U1,F,fit){
+  _skAnim=null;
+  try{
+    const q0=skFrameQuat(skOrb.D,skOrb.U),q1=skFrameQuat(D1,U1);
+    _skAnim={t0:performance.now(),q0,q1,D1:D1.slice(),U1:U1.slice(),V0:{s:skView.s,cx:skView.cx,cy:skView.cy},F:{s:F.s,cx:F.cx,cy:F.cy},fit:!!fit,last:null};
+    viewWake();
+  }catch(e){_skAnim=null;}
+}
+function skAnimTick(){
+  const A=_skAnim;if(!A||!skEdit){_skAnim=null;return;}
+  try{
+    const L=A.last;
+    if(L&&(Math.abs(skView.s-L.s)>1e-9*L.s||Math.abs(skView.cx-L.cx)>1e-9||Math.abs(skView.cy-L.cy)>1e-9||
+       skOrb.D.some((x,i)=>Math.abs(x-L.D[i])>1e-9)||(typeof skOrbDrag!=='undefined'&&skOrbDrag))){_skAnim=null;return;} // l'utilisateur a pris la main
+    const t=Math.min(1,(performance.now()-A.t0)/CAM_ANIM_MS),e=camEase(t);
+    skView.s=A.V0.s*Math.pow(A.F.s/A.V0.s,e);skView.cx=A.V0.cx+(A.F.cx-A.V0.cx)*e;skView.cy=A.V0.cy+(A.F.cy-A.V0.cy)*e;
+    try{skUpdateTols();}catch(_){}
+    if(t>=1){_skAnim=null;skOrbSetFrame(A.D1,A.U1);return;}
+    const q=A.q0.clone().slerp(A.q1,e),m=new THREE.Matrix4().makeRotationFromQuaternion(q).elements;
+    skOrbSetFrame([m[8],m[9],m[10]],[m[4],m[5],m[6]]);
+    A.last={s:skView.s,cx:skView.cx,cy:skView.cy,D:skOrb.D.slice()};
+    viewWake();
+  }catch(err){_skAnim=null;}
+}
+function skFitGlisse(){
+  // « Cadrer » de l'esquisse ; plan vu presque par la tranche (V1.5.20) : retour à plat en glissant, cadré
+  if(!skEdit)return;
+  if(!(Math.abs(skOrb.D[2])<SK_TRANCHE)){skFitView();return;}
+  const k={s:skView.s,cx:skView.cx,cy:skView.cy};
+  skFitView();const F={s:skView.s,cx:skView.cx,cy:skView.cy};
+  skView.s=k.s;skView.cx=k.cx;skView.cy=k.cy;try{skUpdateTols();}catch(e){}
+  const U=skOrbFrontUp(),h=Math.hypot(U[0],U[1])||1;
+  skAnimStart([0,0,1],[U[0]/h,U[1]/h,0],F,true);
+}
+function skAnimRefit(){ // mise en page changée pendant la glissade d'ouverture : nouveau cadrage d'arrivée
+  const A=_skAnim;if(!A||!A.fit)return;
+  const k={s:skView.s,cx:skView.cx,cy:skView.cy};
+  try{skFitView();A.F={s:skView.s,cx:skView.cx,cy:skView.cy};}catch(e){}
+  skView.s=k.s;skView.cx=k.cx;skView.cy=k.cy;
 }
 function sketchLayoutSig(){
   const a=svg.getBoundingClientRect(),b=renderer.domElement.getBoundingClientRect();
@@ -1242,7 +1481,7 @@ function sketchSyncCamera(){
     const Dw=skOrbWorld(skOrb.D), Uw=skOrbWorld(skOrb.U);
     const P=(_skOrigCam&&_skOrigCam.isPerspectiveCamera)?_skOrigCam:null;
     _skH=_skHi=null;_skEdge=false;
-    if(P&&skPersp()){
+    if(P&&SK_PERSP_VUE&&skPersp()){
       const dist=Hr/(2*s*Math.tan((P.fov||50)*Math.PI/360));
       camera=P; controls.object=P;
       P.aspect=Wr/Hr; P.near=Math.max(0.01,dist/1000); P.far=dist*20+20000;
@@ -1281,6 +1520,7 @@ function sketchCamTick(){
   try{skOrbTick();}catch(e){}
   try{
     if(!skEdit||!_skOrtho)return;
+    if(_skAnim){if(sketchLayoutSig()!==_skLaySig)skAnimRefit();skAnimTick();return;} // V1.5.16 : glissade en cours
     if(sketchLayoutSig()===_skLaySig)return;
     if(!_skKeep&&skOpenAt&&performance.now()-skOpenAt<1000)skFitView();else drawSketch2D();
   }catch(e){}
@@ -1288,6 +1528,17 @@ function sketchCamTick(){
 function sketchRestoreCamera(){
   try{
     const keep=_skKeep&&skEdit&&_skOrtho;
+    // V1.5.17 (Fred, 04/12 : sortie d'esquisse en glissant) : vue d'esquisse traduite en pose de caméra
+    // perspective — même direction, même haut, même échelle au centre, angle de champ VW_FLAT_FOV
+    // (l'esquisse est sans perspective) : la glissade remet la perspective en partant de là
+    let S0=null;
+    try{
+      if(skEdit&&_skOrtho&&renderer){
+        const B=sketchBasis(skEdit),T=B.o.clone().addScaledVector(B.u,skView.cx).addScaledVector(B.v,skView.cy);
+        const Hr=renderer.domElement.clientHeight||600,dist=Hr/(2*(skView.s||2.2)*camTanH(VW_FLAT_FOV));
+        S0={P:T.clone().addScaledVector(skOrbWorld(skOrb.D),dist),T,U:skOrbWorld(skOrb.U),fov:VW_FLAT_FOV};
+      }
+    }catch(e){S0=null;}
     let K=null;
     if(keep){ // vue 3D gardée à l'ouverture → la sortie garde aussi l'orientation de l'esquisse
       const B=sketchBasis(skEdit);
@@ -1310,9 +1561,10 @@ function sketchRestoreCamera(){
       }
       controls.update();
     }
-    _skPrevCam=null; _skOrtho=null; _skOrigCam=null; _skKeep=false; skOrb={R:[1,0,0],U:[0,1,0],D:[0,0,1]};
+    _skPrevCam=null; _skOrtho=null; _skOrigCam=null; _skKeep=false; _skAnim=null; skOrb={R:[1,0,0],U:[0,1,0],D:[0,0,1]};
     _skH=_skHi=null; _skEdge=false; try{skSvgPHide();}catch(e){}
     try{viewCenterShift();}catch(e){} // recentrage sur la zone libre (neutre pendant l'esquisse)
+    if(S0)camAnimStart(S0,false); // V1.5.17 : glissade vers la vue 3D
   }catch(e){}
 }
 function skHostLimit(sk){

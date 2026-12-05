@@ -280,9 +280,20 @@ function faoGenPocket(rect,zTop,zBot,o){
       // depuis l'anneau précédent, G1 à Z de coupe (aucune remontée) quand la
       // bande est déjà ouverte ; premier anneau d'un niveau = aucune ancre ->
       // repli 006 : hélice de descente à l'angle (jamais de plongée à plat).
+      // V1.5.31 (Fred, 04/12 : « ne pas rentrer en spirale … quand on peut rentrer par l'extérieur ! C'est une
+      // demande récurrente ») : 1er anneau d'un niveau, un côté de la poche au bord du brut (boîte) → la fraise
+      // descend dans l'air hors du brut, en face du coin de départ, puis entre de côté jusqu'au coin
+      let ho=null;
+      if(idx===0&&o.stockBox){const sb=o.stockBox,e=0.01,cl=r+0.5,c=[];
+        if(rect.x0<=+sb.x0+e)c.push([Math.min(+sb.x0,R.x0)-cl,ay]);
+        if(rect.y0<=+sb.y0+e)c.push([ax,Math.min(+sb.y0,R.y0)-cl]);
+        if(rect.x1>=+sb.x1-e)c.push([Math.max(+sb.x1,R.x1)+cl,ay]);
+        if(rect.y1>=+sb.y1-e)c.push([ax,Math.max(+sb.y1,R.y1)+cl]);
+        c.sort(function(p,q){return Math.hypot(p[0]-ax,p[1]-ay)-Math.hypot(q[0]-ax,q[1]-ay);});
+        ho=c[0]||null;}
       let side=null;
-      if(entryMode==='circ')side=faoCircEval(ax,ay,1,0,rhoCirc,pocketOK,moves,z,D,true,airPk);
-      if(!side&&entryMode==='circ'){
+      if(entryMode==='circ'&&!ho)side=faoCircEval(ax,ay,1,0,rhoCirc,pocketOK,moves,z,D,true,airPk);
+      if(!side&&entryMode==='circ'&&!ho){
         // 008 : 1re ATTAQUE du niveau — l'ancre échoue (rien n'est coupé à z).
         // On garde le MÊME arc tangent et on descend sur place en HÉLICE
         // (orbite tenue par l'écart analytic à la paroi) : entrée circulaire
@@ -318,7 +329,16 @@ function faoGenPocket(rect,zTop,zBot,o){
           }
         }
       }
-      if(side&&side.h008){
+      if(ho){
+        const last=moves.length?moves[moves.length-1]:null;
+        if(last&&!(Math.abs(last.x-ho[0])<1e-9&&Math.abs(last.y-ho[1])<1e-9)){
+          if(last.z<secu-1e-9)moves.push({r:1,x:last.x,y:last.y,z:secu});
+          moves.push({r:1,x:ho[0],y:ho[1],z:secu});}
+        else if(!last)moves.push({r:1,x:ho[0],y:ho[1],z:secu});
+        moves.push({r:1,x:ho[0],y:ho[1],z:Math.min(secu,z+1)});
+        moves.push({r:0,ent:1,x:ho[0],y:ho[1],z:z});
+        moves.push({r:0,x:ax,y:ay,z:z});
+      }else if(side&&side.h008){
         // 008 : hélice + arc déjà émis ci-dessus.
       }else if(side){
         const prev=moves[moves.length-1];
@@ -1001,9 +1021,23 @@ function faoSketchLoop(skId){
     const b=sketchBasis(sk);
     if(!b||Math.abs(b.n.z)<0.99)return null;   // la zone est un contour XY
     const tr=skLoopTrace(sk);
+    const TAU=Math.PI*2;
+    // V1.5.12 (Fred, 04/12 : « je n'arrive pas à choisir une esquisse du posage ») : un CERCLE seul
+    // est une zone (ou un îlot) sans ambiguïté — polygone à 0,005 mm près, CCW
+    if(tr&&!(tr.loops&&tr.loops.length)&&tr.circlesOut&&tr.circlesOut.length===1&&!(tr.circleHoles&&tr.circleHoles.length)){
+      const c=tr.circlesOut[0],C=sk.points&&sk.points[c.pc];
+      if(!C||!(c.r>1e-9))return null;
+      const st=2*Math.acos(Math.max(-1,Math.min(1,1-0.005/c.r)));
+      const n=Math.max(48,Math.min(720,Math.ceil(TAU/Math.max(st,1e-4))));
+      const w=[];
+      for(let k=0;k<n;k++){const t=TAU*k/n,Q=occW(sk,C.x+c.r*Math.cos(t),C.y+c.r*Math.sin(t));
+        if(!isFinite(Q[0])||!isFinite(Q[1]))return null;w.push([Q[0],Q[1]]);}
+      let s2=0;for(let i=0;i<n;i++){const p=w[i],q=w[(i+1)%n];s2+=p[0]*q[1]-q[0]*p[1];}
+      if(s2<0)w.reverse();
+      return w;
+    }
     if(!tr||!tr.loops||!tr.loops.length)return null;
     if((tr.circleHoles&&tr.circleHoles.length)||(tr.circlesOut&&tr.circlesOut.length))return null;
-    const TAU=Math.PI*2;
     for(let i=0;i<tr.loops.length;i++){
       const L=tr.loops[i];
       if(L.kind==='island'||L.kind==='hole')return null; // îlot / anneau -> repli
@@ -1169,6 +1203,16 @@ function faoChainReplay(){
     return n;
   }catch(e){ return 0; }
 }
+/* V1.5.32 — LIGNE DE BALAYAGE ROBUSTE (Fred, 04/12, MERLIN-45-001 : « il y a un manque sur l'opération 5,
+   dans un virage »). Compter où une ligne horizontale traverse un contour donne l'intérieur (pair-impair).
+   Quand la ligne passe à un rien d'un sommet partagé par deux bords dont les bouts diffèrent d'un cheveu
+   (section du noyau, arcs découpés), un seul des deux est compté : toute la rangée bascule dedans/dehors
+   (ligne de matière fantôme en travers d'un canal, virage non vidé ; selon le calage de la grille).
+   Ici : ordonnées recollées au millionième de mm, ligne posée ENTRE deux crans — elle ne touche jamais un
+   sommet, deux bouts presque confondus deviennent le même. */
+function faoScanY(y){ return Math.floor(y*1e6)+0.5; }
+function faoScanCut(ay,by,Y){ return (Math.round(ay*1e6)<Y)!==(Math.round(by*1e6)<Y); }
+function faoScanX(ax,ay,bx,by,y){ const t=Math.max(0,Math.min(1,(y-ay)/(by-ay))); return ax+(bx-ax)*t; }
 function faoPointInPoly(x,y,loop){
   // Impair : dedans <=> nombre impair de croisements.
   let inside=false;
@@ -1214,18 +1258,19 @@ function faoClipMovesPoly(moves,lim,r,secuZ,sub,atFn){
   // sécurisée comme en rect : remontée sécu, jamais de G0 dans la matière.
   // 2026-10-08-003 : atFn (optionnel) remplace la règle lim/r — utilisé pour
   // l'îlot intérieur (on garde le COMPLÉMENT : atFn = !faoLimInside).
+  // V1.5.5 : atFn reçoit aussi la cote et le déplacement (x,y,z,m) — trous de la finition, chacun à sa hauteur.
   const step=isFinite(+sub)&&+sub>0?+sub:2;
   const out=[]; let px=null, py=null, pz=null, inside=false;
   // 10-09-004 : conservation de l'étiquette d'entrée (ent) sur les points
   // reconstruits — même règle que faoClipMovesXY (bleu préservé au clip).
   const push0=function(x,y,z,m){ const o={r:0,x:x,y:y,z:z}; if(m&&m.ent)o.ent=1; out.push(o); };
   const at=(typeof atFn==='function')?atFn:function(x,y){ return faoLimInside(x,y,lim,r); };
-  const cross=function(ax,ay,bx,by,ain){
+  const cross=function(ax,ay,bx,by,ain,az,bz,m){
     // Dichotomie du point de croisement (sortie à 0,1 mm).
     let t0=0, t1=1;
     for(let k=0;k<30;k++){
       const tm=(t0+t1)/2;
-      const insideMid=at(ax+(bx-ax)*tm,ay+(by-ay)*tm);
+      const insideMid=at(ax+(bx-ax)*tm,ay+(by-ay)*tm,az+(bz-az)*tm,m);
       if(insideMid===ain)t0=tm; else t1=tm;
       if(Math.hypot((bx-ax)*(t1-t0),(by-ay)*(t1-t0))<0.1)break;
     }
@@ -1244,24 +1289,24 @@ function faoClipMovesPoly(moves,lim,r,secuZ,sub,atFn){
     out.push({r:1,x:x,y:y,z:z});
   };
   moves.forEach(function(m){
-    if(m.r){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y); return; }
-    if(m.arc){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y); return; }
-    if(px===null){ px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y); }
+    if(m.r){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y,m.z,m); return; }
+    if(m.arc){ out.push(m); px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y,m.z,m); return; }
+    if(px===null){ px=m.x; py=m.y; pz=m.z; inside=at(m.x,m.y,m.z,m); }
     const len=Math.hypot(m.x-px,m.y-py);
     const n=Math.max(1,Math.ceil(len/step));
     let cx=px, cy=py, cz=pz, cin=inside;
     for(let i=1;i<=n;i++){
       const nx=px+(m.x-px)*i/n, ny=py+(m.y-py)*i/n, nz=pz+(m.z-pz)*i/n;
-      const nin=at(nx,ny);
+      const nin=at(nx,ny,nz,m);
       if(nin&&!cin){
-        const c=cross(cx,cy,nx,ny,false);
+        const c=cross(cx,cy,nx,ny,false,cz,nz,m);
         const zc=zAt(cx,cy,cz,nx,ny,nz,c[0],c[1]);
         enter(c[0],c[1],zc);
         push0(nx,ny,nz,m);
       }else if(nin&&cin){
         push0(nx,ny,nz,m);
       }else if(!nin&&cin){
-        const c=cross(cx,cy,nx,ny,true);
+        const c=cross(cx,cy,nx,ny,true,cz,nz,m);
         push0(c[0],c[1],zAt(cx,cy,cz,nx,ny,nz,c[0],c[1]),m);
       }
       cx=nx; cy=ny; cz=nz; cin=nin;

@@ -14,7 +14,7 @@ function faoOpMovesStore(op,key,mv){
 }
 function faoOpSig(op){
   const o={};
-  const skip={hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1}; // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
+  const skip={name:1,hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,garde:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1}; // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
   try{
     for(const k in op){
       if(!Object.prototype.hasOwnProperty.call(op,k)||skip[k])continue;
@@ -39,6 +39,10 @@ function faoOpSig(op){
   // opérations À intouchables changent de parcours (chaînes densifiées sous la
   // zone 3D, volume « devant la face ») : elles seules sont à régénérer, pas
   // tout le cache (CACHE_VER inchangé).
+  // V1.5.3 : passes posées pile sur un fond calculées 0,001 au-dessus (dessus de palier usiné) —
+  // seules les ébauches qui en ont (Fond 0, finir le fond, finition liée) sont à régénérer
+  if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
+  if(op&&!op.finDe&&!faoParoisOn(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
@@ -87,6 +91,10 @@ function faoSetupFp(job){
       if(only&&only.indexOf(b.id)<0)continue;
       const mm=faoMeshFromBodyCached(b);
       if(!mm)continue;
+      // V1.5.33 : posage « sans perçages ni chanfreins » — empreinte des fonctions de la copie
+      // (src/89-fao-sans-details.js) : la copie n'est refaite qu'au calcul d'un parcours
+      const sd=(faoSdOn(job)&&b.kind==='body'&&b.shape)?faoSdSig(b,faoSdMode(job)):null;
+      if(sd){ parts.push('sd'+sd); diag.push(String(b.id)+':sd'+sd); continue; }
       // Le hash porte la GEOMETRIE seule : l'identite du corps n'entre dans aucune
       // trajectoire (faoActiveMesh fusionne les maillages visibles, sans id). Un id
       // qui bouge entre deux sessions rendait la cle fausse alors que le solide et
@@ -124,6 +132,7 @@ function faoOpMovesKey(op,job){
     for(const k in base){
       if(!Object.prototype.hasOwnProperty.call(base,k)||k==='ops'||k==='open')continue;
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
+      if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)
@@ -136,6 +145,8 @@ function faoOpMovesKey(op,job){
     // V0.23.20 : corps FAO actifs (murs) — empreinte de leur prisme ; absent sans corps
     // (clés des documents sans murs inchangées)
     const wsig=faoWallsSig(job); if(wsig)js.walls=wsig;
+    // V1.5.10 : corps FAO « Matière de la pièce » (ajoutés au modèle) ; absent sans eux
+    if(faoMeshOp(op)){ const fsig=faoFillSig(job); if(fsig)js.fill=fsig; }
     // Seul l'outil de CETTE operation influence ses parcours : modifier T3 ne
     // doit pas rendre perimes les traces des operations qui tournent en T1.
     // 2026-10-15-010 : sous-ensemble HISTORIQUE de la fiche (faoToolKeyObj) — les champs
@@ -184,6 +195,11 @@ function faoOpMovesKey(op,job){
     if(faoContourProfil(op)&&faoToolIsSlot(faoToolById(job,op.toolId))){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=['3tailles',rd]; }
     // V0.99.86 : découpe 3 tailles — entrée et sortie contrôlées sur la matière restante
     if(faoSlotCut(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=['decoupe3t',rd]; }
+    // V1.5.3 : finition de l'ébauche — entrées dans la matière déjà enlevée (opérations précédentes)
+    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op))){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['finAir',rd,dep]:['finAir',rd]; }
+    // V1.5.26 : finition des parois — seulement le long des parois verticales (faoFinParoiFn) :
+    // seules ces finitions sont à refaire (CACHE_VER inchangé)
+    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op)))dep=['paroi-verticale',dep];
     // V0.99.0 : BRUT RESTANT — l'ébauche dépend des parcours des opérations qui la précèdent
     if(faoRestOn(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['restant',rd,dep]:['restant',rd];
       // V0.99.5 : crêtes constantes en brut restant = zone intérieure (plus de découpe après)
@@ -196,7 +212,8 @@ function faoOpMovesKey(op,job){
     if(op&&faoContourProfil(op))dep=['entree-niveaux-v1',dep]; // V1.0.0 : passage entre niveaux dans le vide
     let body='0'; // hors ebauche 3D/geofinition : aucun dependence au solide
     if(faoMeshOp(op)){
-      const fp=faoSetupFp(job);
+      // V1.5.33 : l'opération Chanfrein lit la vraie pièce (posage « sans perçages ni chanfreins »)
+      const fp=op.type==='chamfer'?faoReel(function(){return faoSetupFp(job);}):faoSetupFp(job);
       // Solide pas encore construit ('nb') ou ilegitime ('x') : AUCUNE cle possible.
       // Une clé « nb|… » ne pouvait matcher aucune entrée (la lecture l'écartait déjà)
       // mais elle rendait st true -> triangle rouge pose DES l'ouverture, avant meme
@@ -703,12 +720,14 @@ function* faoOpMovesIt0(op,job){
     +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.5,
       radial:RA.radial-CC,axial:RA.axial, // V1.3.19 : poche plus grande si la cote grandit
       // 2026-10-08-004 : entrée circulaire par défaut (rayon d'entrée op.).
-      entry:op.entry||'circ',entryR:op.entryR}));
+      entry:op.entry||'circ',entryR:op.entryR,
+      // V1.5.31 : côté de la poche au bord du brut → entrée par l'extérieur
+      stockBox:(job.stock&&faoStockValid(job.stock)&&faoStockShape(job)==='box'&&!op.frame)?job.stock:null}));
   else if(op.type==='pocketisl')mv=faoPocketIslMoves(op,job,base); // V1.3.21 : src/89-fao-poche-ilots.js
   else if(op.type==='slotcut')mv=faoSlotCutMoves(op,job,base); // V0.99.86 : src/89-fao-decoupe-3tailles.js
   else if(op.type==='chamfer'){ // src/89-fao-chanfrein.js
     let am=null;
-    try{ am=faoActiveMesh(job,'mid'); }catch(e){ am=null; }
+    try{ am=faoReel(function(){return faoActiveMesh(job,'mid');}); }catch(e){ am=null; } // V1.5.33 : vraie pièce
     mv=faoGenChamfer(am&&am.mesh,op,job,secu);
   }
   else if(faoContourProfil(op)){
@@ -753,7 +772,9 @@ function* faoOpMovesIt0(op,job){
       entry:op.entry||'circ',entryR:op.entryR}));
   else if(op.type==='drill'&&op.cycle==='thmill')mv=faoGenThMillPlan(faoDrillPlan(op,job),D,op,secu,tool,tool&&+tool.d); // V1.3.34 : filetage à la fraise
   else if(op.type==='drill')mv=(op.cycle==='helix')?faoGenHelixPlan(faoDrillPlan(op,job),D,op,secu,tool&&+tool.d):faoGenDrillPlan(faoDrillPlan(op,job),secu,op); // trous du modèle ou XY (src/89-fao-percage.js) ; helix = fraisage
-  else if(op.type==='rough3d'||faoPocketAdapt(op)){
+  // V1.5.4 : Finition « Parois » = tours de l'ébauche 3D en finition seule (faoParoisOn)
+  else if(op.type==='rough3d'||faoPocketAdapt(op)||faoParoisOn(op)){
+    const par=faoParoisOn(op);
     let am=null;
     try{ am=faoActiveMesh(job,'mid'); }catch(e){ am=null; } // 2026-10-22-009 : maillage intermédiaire
     // 2026-10-21-003 : intouchables — solides rouges = obstacles du modèle ;
@@ -779,7 +800,7 @@ function* faoOpMovesIt0(op,job){
     const pkNoGeo=faoPocketAdapt(op)&&!(zctx&&zctx.chain);
     const RS=(am&&am.mesh&&!pkNoGeo)?faoRoughStock(op,job,D,RA.radial):{top:null,raw:null};
     if(am&&am.mesh&&!pkNoGeo)mv=yield* faoGenRough3DIt(am.mesh,am.box,+op.ztop,+op.zbot,
-      {ap:+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.6,toolD:D,
+      {ap:par?Math.max(1,D):+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.6,toolD:D,
        // 2026-10-14-007 : forme de l'outil (passe torique)
        kind:(faoToolById(job,op.toolId)||{}).kind,cornerR:(faoToolById(job,op.toolId)||{}).cornerR,
        radial:RA.radial,axial:RA.axial,
@@ -788,6 +809,8 @@ function* faoOpMovesIt0(op,job){
        marcheMaxi:op.marcheMaxi,         // V0.39.0 : marche maxi (mm), mode pentes
        finitParois:!!op.finitParois,finitN:op.finitN,finitProf:op.finitProf,
        finitFond:!!op.finitFond,
+       // V1.5.1 : finition de l'ébauche à la fraise de finition (opération liée, faoFinSync)
+       finSeul:(op.type==='rough3d'&&!!op.finDe)||par,finFond:!!op.finFond&&(!par||!faoRestOn(op)),finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finLc:(function(){try{const t=faoToolById(job,op.toolId);return t?faoToolDims(t).lc.v:null;}catch(e){return null;}})(),finAirAt:faoFinAir(op,job,D),
         // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc
         // tangent, repli hélice/rampe si pas d'ancre ; 'auto' = legacy).
         entry:op.entry||'circ',entryR:op.entryR,brutTop:brutTop,secu:secu,
@@ -819,14 +842,16 @@ function* faoOpMovesIt0(op,job){
         // 'escargot' = Trochoïdal (valeur historique, documents existants)
         mode:(op.mode==='anneaux'||op.mode==='contours')?op.mode:'escargot',
         // V0.97.0 : Escargot à une seule entrée (hélice unique par niveau)
-        uneEntree:op.mode==='anneaux'&&!!op.uneEntree,
+        uneEntree:op.mode==='anneaux'&&!!op.uneEntree,sansVide:op.sansVide!==false,enRoute:op.enRoute!==false, // V1.5.27 : faoRoughSansVide (false = témoin des tests)
         // 2026-10-08-003 : sens de passe — 'avalant' = sens de coupe constant
         // (aucune chaine retournee) ; absent/'bidir' = legacy (retournement
         // vers l'extremite la plus proche).
         sens:op.sens,
         depart:faoOpDepart(op)}); // V1.3.35 : départ choisi
     // V0.99.0 : brut restant — longs tronçons sans matière restante -> liaisons
-    if(faoRestOn(op)&&RS.top&&mv&&mv.length)mv=faoRestTrimAir(mv,RS.top,D);
+    if(!par&&faoRestOn(op)&&RS.top&&mv&&mv.length)mv=faoRestTrimAir(mv,RS.top,D);
+    // V1.5.4 : Parois « seulement les manques » — passes gardées là où il reste de la matière (+ marge)
+    if(par&&faoRestOn(op)&&mv&&mv.length)mv=faoRestFinishOp(mv,op,job,D,faoToolById(job,op.toolId)||{d:D,kind:'flat'},secu);
     // 2026-10-21-003 : rapides au-dessus des intouchables -> plan de dégagement
     if(protTip&&mv&&mv.length)mv=faoProtectRapids(mv,protTip,secu);
   }
@@ -982,7 +1007,12 @@ function* faoOpMovesIt0(op,job){
       (job&&job.stock&&faoStockValid&&faoStockValid(job.stock))?job.stock:null);
   // V0.23.20 : corps FAO = murs infranchissables, en TOUT dernier (après arrondis,
   // zones et descentes) : coupes recoupées, rapides relevés au-dessus des corps
+  // V1.5.14 : brut restant du surfaçage, de la poche, du contour et du chanfrein (Fred, 04/12) —
+  // seules les passes qui enlèvent encore de la matière laissée par les opérations précédentes
+  if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
+  // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
+  if(mv.length)mv=faoGardeOp(mv,op,job,D,tool,secu);
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture
   if(op){ try{ op.stale=false; }catch(e){} } // generation fraiche
@@ -1114,6 +1144,11 @@ function faoRoundPath(pts,radius,keep){
     const theta=Math.acos(dot); // angle de braquage
     if(!(theta>0.017&&theta<3.124)){ out.push({r:0,x:b.x,y:b.y,z:b.z}); continue; }
     let t=R*Math.tan(theta/2); // distance tangente : R·tan(θ/2)
+    // V1.5.5 (Fred, 04/12, MERLIN-45-001 : « il reste de la matière sur l'ébauche 3D ») : coin
+    // aigu (aller-retour en épingle) — R·tan(θ/2) devenait immense et l'arc coupait la moitié de
+    // la passe (8 mm sur 17,5) : le bout qui devait enlever une aiguille de matière disparaissait.
+    // L'outil s'écarte du coin de t·tan(θ/4) ; plafonné à l'écart d'un coin à 90° (R·(√2−1)).
+    if(theta>Math.PI/2)t=Math.min(t,R*(Math.SQRT2-1)/Math.tan(theta/4));
     t=Math.min(t,li/2,lo/2);
     const rr=t/Math.tan(theta/2); // rayon effectif ≤ R (exact si non clampé)
     const ax=b.x-ux*t, ay=b.y-uy*t, bx=b.x+vx*t, by=b.y+vy*t;

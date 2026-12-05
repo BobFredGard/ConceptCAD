@@ -47,6 +47,7 @@ const SUITES = [
   'test_fao_3tailles',
   'test_fao_decoupe_3tailles',
   'test_fao_brut_restant',
+  'test_fao_brut_restant_25d',
   'test_fao_finition_restante',
   'test_fao_minipasses_pentes',
   'test_fao_zlim',
@@ -104,6 +105,17 @@ const SUITES = [
   'test_fao_correction_cote', // V1.3.19
   'test_fao_poche_ilots', // V1.3.21
   'test_fao_depart', // V1.3.35
+  'test_fao_ebauche_fraise_finition', // V1.5.1
+  'test_fao_finition_parois', // V1.5.4
+  'test_fao_ebauche_sans_vide', // V1.5.27
+  'test_fao_par_zone', // V1.5.28
+  'test_fao_garde_piece', // V1.5.29
+  'test_fao_entree_exterieure', // V1.5.31
+  'test_fao_balayage', // V1.5.32
+  'test_fao_sans_details', // V1.5.33
+  'test_fao_gamme_3d', // V1.5.7
+  'test_fao_corps_piece', // V1.5.10
+  'test_fao_horloge', // V1.5.2
   'test_fao_contour_niveaux',
   'test_fao_contour', // V1.0.1 : rapides, n'étaient que dans run.cjs (angle mort de npm run ci au « livre » de V1.0.0)
   'test_fao_contour_vide',
@@ -140,6 +152,7 @@ const SUITES = [
   'test_mep_angle_texte',
   'test_mep_cotes_suivi',
   'test_mep_rotation_vue',
+  'test_mep_detail_cercle',
   'test_mep_percage_coupe',
   'test_mep_percage_cote_cote',
   'test_mep_filetage_coupe_locale',

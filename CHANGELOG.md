@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**886 versions**, de `2026-09-28b` à `V1.5.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**920 versions**, de `2026-09-28b` à `V1.6.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10063,3 +10063,454 @@ Ensuite : « les faces 65 et 24, 62 et 23 ne devraient être qu'une face ». Les
 **Correctif** : README vitrine : encart V1.5.0 ; numéro de version.
 
 **Test** : `npm run ci:full` de la livraison.
+
+## V1.5.1 - Ébauche 3D : fraise de finition, finition des parois (et du fond) après l'ébauche
+
+**Cause** : Fred, 04/12 : « Ebauche 3D -> Il faudrait ajouter une fraise de finition et faire la finition après la 1ère partie, qui est vraiment l'ébauche 3D avec cette fraise de finition ; en une seule passe autour des parois et fond si nécessaire ou que les parois si le fond a été usiné à 0 ».
+
+**Correctif** : fiche Ébauche 3D : « Fraise de finition » (`op.finTool`, hors clé du parcours de l'ébauche). `88-fao-10 faoFinSync` (à chaque `faoSanitiseOps`) tient une opération liée (`op.finDe`, type rough3d) juste après l'ébauche : mêmes réglages, outil de finition, laisse 0, ni mini-passes, ni arrondi, ni brut restant ; `finFond` si l'ébauche laisse du fond ; liée orpheline ou en double retirée, suit le ● de l'ébauche. `88-fao-90 faoGenRough3DIt` (`o.finSeul`) : aucun vidage, à chaque fond de la zone (et au Bas) un tour des parois à la cote du fond (`ringOnly`, ou anneau au contact pour torique / boule), ou le fond vidé à sa cote quand `finFond` (dernière passe le long des parois). Opération réelle : G-code (T1 puis T2), aperçu, simulation, temps, brut restant la voient. Fiche propre de la liée (`faoFinCardElement` : fraise, vitesses, temps, ✕) ; Suppr sur la liée retire la fraise de finition ; libellés « Finition de l'ébauche ».
+
+**Test** : `test_fao_ebauche_fraise_finition` (nouveau, rapide) : une seule cote au fond, contact exact, rien au milieu ; fond vidé si laissé ; liaison (création, suivi, déplacement, copie, ●, « Aucune », ébauche ou outil supprimés) ; clé de l'ébauche inchangée ; fiches ; de bout en bout sur un corps : ébauche D10 à 0,5, finition D6 à 0, programme T1 puis T2.
+
+## V1.5.2 - FAO : horloge sur l'opération en cours de régénération
+
+**Cause** : Fred, 04/12 : « Ajouter une horloge à la place du triangle rouge sur l'opération en cours de régénération ».
+
+**Correctif** : `88-fao-60` : `faoRegenCours` (opérations dont le parcours se calcule en ce moment), `faoHorlogeEl` (horloge, 12 cadrans, un pas toutes les 250 ms tant qu'il en reste une à l'écran). Remplie par le ⚠ d'une ligne (`faoRegenOpStream`, tout le calcul), par « Tout régénérer » (boucle du fil principal : opérations sans parcours à jour ; cœurs de calcul : dès le premier tracé reçu, retirées quand leur parcours en mémoire est à jour) ; vidée par `faoRegenEnd`. Arbre et fiches (dont la finition liée) : horloge au lieu du ⚠.
+
+**Test** : `test_fao_horloge` (nouveau, rapide) : horloge à la place du seul triangle de l'opération en calcul, aussi dans la fiche et après le retrait du triangle, disparue à la fin.
+
+## V1.5.3 - Ébauche 3D : tous les fonds à leur cote, finition sans les trous, entrées sur la matière restante
+
+**Cause** : Fred, 04/12, sur MERLIN-45-001 : « L'ébauche 3D ne va pas usiner tous les fonds, pourtant je les demande sans sur épaisseur ! Pour la finition, il me faut éviter les trous et n'usiner que les parois ou contour, îlots compris », « Il y a même des manques dans le brut », « c'est ignorer les trous tout simplement », « C'est une finition de contour avec des entrées en arc de cercle ». Les fonds posés sur le dessus d'un épaulement étaient coupés exactement à leur cote : la coupe tombait sur les faces planes et la zone était perdue. La finition faisait le tour des trous ronds, et descendait en longue rampe depuis le haut du brut, comme si l'ébauche n'était pas passée.
+
+**Correctif** :
+- `88-fao-90` : un niveau posé sur un fond est calculé 0,001 mm au-dessus (`zCalc`), puis remis à sa cote (`aCote`) ; s'applique à l'ébauche, à la finition et aux tours des parois.
+- `faoFinTrousCercles` : trous ronds repérés sur les coupes (contour rond, air au centre) ; la finition y est coupée (`faoClipMovesPoly`).
+- Case « Finition : ignorer les trous » dans la fiche (cochée par défaut, `op.finTrous`).
+- `88-fao-57` `faoFinAir` : la finition liée reçoit le dessus réel de la matière laissée par les opérations précédentes, ébauche comprise (`faoRestMap`). Elle sert à trois choses :
+  - les plongées et les arcs d'entrée dans le vide (`airAt` de `faoRoughAdaptiveLevel`, `remPtAt` de la spirale) ;
+  - le départ des rampes et des hélices 0,5 à 1 mm au-dessus de la matière restante (`restCap`, `remTopAt`) ;
+  - la clé du parcours, qui dépend des opérations précédentes.
+
+Sur MERLIN-45-001 :
+- ébauche : fonds couverts à 96–100 % ; restent les rainures de 1,5 mm, hors de portée du Ø6 ;
+- finition Ø4 : plus aucune rampe (avant : 2 914 points de rampe de 15,6 à −17), entrées en arc sur le contour extérieur, 3,2 → 2,6 min.
+
+**Test** : `test_fao_ebauche_fraise_finition`, ajouts :
+- trou rond Ø12 au fond d'une poche : ignoré par défaut, fini quand la case est décochée, parois de la poche toujours finies ;
+- la case suit la liée et la recalcule ;
+- carte de la matière restante (fond 5,3) et descentes à moins de 1 mm au-dessus.
+
+## V1.5.4 - Finition : trajectoire « Parois » (contours complets ou seulement les manques), paliers en Z
+
+**Cause** : Fred, 04/12, sur MERLIN-45-001 :
+- « il va me falloir un outil de finition dans "Finition" pour faire les parois en prenant en compte le brut restant […] ne repasser que sur ces zones et pas partout » ;
+- « elle peut être complète ou juste finir les manques […] les finitions des finitions (plus petits rayons par exemple) » ;
+- « définir des paliers, 1 = 1 passe, 2 = 2 passes, toujours en Z ».
+
+**Correctif** :
+- `88-fao-57` `faoParoisOn` : la Finition reçoit la trajectoire `traj:'parois'`. Elle passe par le générateur de l'ébauche 3D en finition seule (`finSeul`) : un tour du contour, des parois et des îlots à chaque fond, à la surépaisseur choisie.
+  - Trous ignorés par défaut (`finTrous`) ; les amorces d'entrée en arc dans un trou sont maintenant coupées aussi.
+  - Entrées sur la matière déjà enlevée (`faoFinAir`).
+- *Seulement les manques* : `brut:'restant'`, passes recoupées par `faoRestFinishOp` là où il reste de la matière, plus la marge.
+- `88-fao-90` : paliers `finPaliers`, qui découpent chaque hauteur de paroi entre deux fonds en N tours, le dernier au fond.
+  - Une paroi de moins de 0,5 mm par palier garde un seul tour.
+  - Un palier intermédiaire est calculé 0,001 mm plus haut : pile à mi-hauteur d'une facette, le tour sortait vide.
+- La finition de l'ébauche (V1.5.1) a aussi ses paliers. Ils ne périment pas l'ébauche elle-même.
+- Fiche : *Trajectoire* « Parois · contours et îlots », *Paliers en Z*, *Sens*, *Ignorer les trous*, *Parois* « Contours complets / Seulement les manques ».
+
+Sur MERLIN-45-001 :
+- Ø4 complète en 2 paliers : 6,3 min ;
+- puis Ø2 en seulement les manques : 392 mm coupés en 1,3 min, uniquement dans les coins et les petits rayons.
+
+**Test** : `test_fao_finition_parois` (nouveau, rapide) :
+- contours complets au contact ;
+- 2 et 3 paliers ;
+- Ø2 après Ø6 : rien loin des coins, 19 mm contre 165 mm ;
+- fiche, clé du parcours, paliers de la finition de l'ébauche.
+
+## V1.5.5 - Ébauche 3D : plus d'aiguille laissée par l'arrondi des coins ; finition au-dessus des trous
+
+**Cause** : Fred, 04/12, sur MERLIN-45-001 :
+- « il reste de la matière sur l'ébauche 3D » : une aiguille de matière debout près du bord de la pièce, de 7,9 à 13,9 mm ;
+- « Finition de l'ébauche -> pourquoi cette face n'est pas traitée ? », puis « la paroi, elle, continue au-dessus ! ».
+
+**Correctif** :
+- `88-fao-50` `faoRoundPath` (*Arrondi des coins*) : dans un aller-retour en épingle, la distance tangente R·tan(θ/2) devenait immense. L'arc coupait la moitié de la passe (8 mm sur 17,5) : le bout qui devait enlever l'aiguille disparaissait.
+  - Au-delà de 90°, l'écart entre l'outil et le coin est plafonné à celui d'un coin à 90° (R·(√2−1)).
+  - Les coins jusqu'à 90° ne changent pas.
+- `88-fao-90` « Finition : ignorer les trous » : un trou rond était recoupé à toutes les cotes. Au-dessus d'un trou Ø6, la paroi d'une fente qui monte jusqu'au dessus de la pièce (de 13,6 à 17,5) perdait sa finition.
+  - Chaque trou est maintenant recoupé seulement jusqu'à sa hauteur, c'est-à-dire jusqu'à la première section où il n'est plus vu.
+  - Les entrées qui descendent dans le trou restent retirées à toutes les cotes.
+  - `faoClipMovesPoly` passe la cote et le déplacement au filtre.
+
+Sur MERLIN-45-001 :
+- l'aiguille a disparu, pour le même temps d'ébauche ;
+- la paroi au-dessus du trou est finie, et toujours rien dans les trous ;
+- finition Ø4 en 2,6 min.
+
+Restent seulement des fentes de 1,4 à 1,5 mm, hors de portée du Ø4 : une fraise plus petite en Finition « Parois », *Seulement les manques*, les reprend.
+
+**Test** : `test_fao_ebauche_fraise_finition`, ajouts :
+- 8 : hauteur d'un trou, recoupage selon la cote ;
+- 9 : arrondi d'une épingle (bout atteint), coin à 90° inchangé.
+
+## V1.5.6 - Mise en plan : cercle de détail réglable (Ø, lettre) et arcs gardés dans le détail
+
+**Cause** (Fred, 04/12) : « Vue de détail -> Il faut pouvoir modifier le Ø du cercle et positionner sa lettre où l'on veut », puis « Les cercles deviennent des successions de lignes dans le détail, pas cool pour les coter ! ». Le Ø n'était fixé qu'à la création, la lettre collée en haut à droite ; `mepClipDetail` découpait tout cercle coupé et tout arc (même entier) en 8 à 48 segments.
+
+**Correctif** :
+- Panneau du détail : case « Ø du cercle (mm) » (`mepDetailSetDia`), la vue de détail se recalcule.
+- Sur la vue mère : bord du cercle tiré = Ø (arrondi au 0,5 mm, aperçu puis recalcul au relâché) ; lettre glissée où l'on veut (`v.detail.lbl`, mm locaux de la vue mère, tourne avec elle) ; trait de rappel fin quand elle s'éloigne ; bouton « Lettre en place ». Survol surligné (`mepDetailMark`, `mepDetailMarkAt`).
+- `mepClipDetail` : cercle coupé → un arc exact, arc → morceaux d'arc exacts (croisements calculés), plus aucun segment fabriqué.
+
+**Test** : `test_mep_detail_cercle` (lettre, Ø, rotation, rognage en arcs).
+
+## V1.5.7 - FAO : Fraisage auto, ébauche et finitions en un clic, un outil dédié par opération
+
+**Demande** : Fred, 04/12 : « et si tu me créais une gamme pour l'ébauche 3D, la finition et les finitions pour finir le côté d'une pièce, sans les perçages qui sont déjà automatisés ? À chaque opération, un outil dédié ! », puis « Fenêtre de choix et surtout de création d'outil », « Il me faudra un bouton Gamme Auto, Fraisage Auto, ou un truc comme ça ! », « Peut-être une nouvelle catégorie ».
+
+**Nouveau** : bouton **Fraisage auto**, dans une nouvelle catégorie **Automatique** du ruban FAO, et **⚙ Fraisage auto** en fin de barre *+ Usinage* (`89-fao-gamme-3d.js`).
+- `faoG3Analyse` lit la pièce dans le repère du posage : plus petit coin intérieur (cylindre concave d'axe Z, incomplet), congés de fond, formes gauches, plus haute paroi, boîte exacte. Les trous et pions entiers sont laissés aux perçages.
+- `faoG3Propose` choisit les outils : ébauche plate (largeur / 5, Ø6 à Ø16) ; parois plate (hauteur / 4, Ø3 au moins) ; reprise moitié de l'ébauche si elle laisse plus de 0,5 mm dans les coins ; manques (rayon ≤ 0,8 × coin) si des coins sont plus serrés que la fraise des parois ; finition 3D plate, torique ou boule selon les fonds.
+- Fenêtre « Fraisage auto » (`faoG3Dlg`) : une ligne par opération, à cocher ; outil de la bibliothèque ou **Créer** (type, Ø, rayon, dents) ; matière laissée et paliers des parois. Un outil identique de la bibliothèque est proposé s'il n'est pris par aucune opération du posage ni par une autre ligne : chaque opération garde son outil.
+- `faoG3Build` pose, dans l'ordre : Ébauche 3D → Reprise d'ébauche (brut restant) → Finition 3D (crêtes constantes) → Finition des parois (contours complets, paliers) → Parois · manques (brut restant). Les perçages restent tels quels. Libellés de l'arbre gardés par `op.g3`. Les opérations vont du dessus du brut au dessous de la pièce : sur MERLIN, le brut descend à −15 (prise d'étau) et la pièce s'arrête à 0.
+
+Sur MERLIN-45-001 (pièce lue en 7 ms : coin R0,75, congés de fond R1,5, parois de 17,5 mm) :
+- Ébauche 3D Ø6 (T2 de la bibliothèque) : 12,5 min ;
+- Finition 3D torique Ø4 R1,5 (neuve) : 3,8 min ;
+- Finition des parois Ø4 (T1 de la bibliothèque), 2 paliers : 5,1 min ;
+- Parois · manques Ø1 (neuve), brut restant, 7 paliers : 2,4 min, pour les fentes de 1,5 mm ;
+- rien sous le dessous de la pièce (avant la correction, l'ébauche descendait à −14,7 dans la prise d'étau : 16,1 min).
+
+**Test** : `test_fao_gamme_3d` (41 contrôles, vraie pièce : bloc + rainure oblongue R8), inscrit dans les suites ; `test_fao` et `test_fao_chanfrein` : 11 boutons dans la barre ; fiche illustrée du nouveau bouton (`test_fiches_icones` le cherche dans la catégorie Automatique).
+
+## V1.5.8 - Finition de l'ébauche 3D : plus de tours inutiles sur l'extérieur
+
+Fred, 04/12, MERLIN-45-001 : « il faudrait que l'algorithme arrive à distinguer ce qui est EXT de intérieur, même si l'intérieur va vers l'extérieur. […] Les 6 dernières passes avant la dernière, on tourne en rond pour rien puisque la dernière va automatiquement y repasser dessus ! »
+
+**Cause** : la finition liée (`o.finSeul`) faisait un tour complet des parois à chaque fond. Le pourtour de la pièce, vertical du haut jusqu'en bas, était donc fini à chaque cote.
+
+**Correctif** :
+- `faoFinSansRedite` (src/88-fao-90-ebauche3d.js) traite les niveaux du bas vers le haut. Un tour de paroi (arrêt sans vidage de fond, 1 palier) est retiré là où un tour plus bas **gardé** passe au même endroit (± 0,05 mm). Il faut aussi que l'écart de cote reste dans la longueur de coupe de la fraise (`o.finLc`, `faoToolDims(t).lc`).
+- Même ombre de la pièce aux deux cotes : la paroi est verticale entre les deux.
+- Un tour couvert à 97 % ou plus est retiré avec son entrée : la remontée se fait sur place, jamais de rapide en biais.
+- Un tour couvert en partie (une poche qui s'ouvre sur l'extérieur) est recoupé avec `faoClipMovesPoly`. Chaque reprise entre en quart de cercle du côté dégagé (celui de l'entrée d'origine du tour), avec une descente en avance, contrôlée sur la matière restante. Sinon, la descente se fait en avance sur place.
+
+**Sur MERLIN-45-001** (finition Ø4) : 2,62 → 1,38 min. Toutes les parois restent atteintes à la même cote (comparaison case par case des deux parcours), et il n'y a aucune plongée rapide.
+
+**Test** : `test_fao_ebauche_fraise_finition` 10 : extérieur fini une seule fois en bas, poche gardée, fraise trop courte (coupe 3 mm) : extérieur gardé aux deux cotes.
+
+## V1.5.9 - Fraisage auto : la finition de l'ébauche remplace la finition des parois, bas à 2 mm sous la pièce
+
+**Demande** : Fred, 04/12. L'autre session (V1.5.8) a proposé de partir de ses réglages de la « Finition de l'ébauche » de MERLIN-45-001 : fraise plate Ø4 avec une longueur de coupe de 25, anneaux, une seule entrée, rien laissé, sans arrondi, bas à 2 mm sous le modèle. À la question « remplacer la Finition des parois, ou garder les deux ? », Fred a répondu : « Remplacer ».
+
+**Changement** (`89-fao-gamme-3d.js`) :
+- La ligne « Finition de l'ébauche » met la fraise choisie en *fraise de finition* (`finTool`) de la dernière ébauche, c'est-à-dire la reprise s'il y en a une. `faoFinSync` crée l'opération liée juste après.
+  - Elle fait un tour des parois à chaque fond, et le fond s'il en reste.
+  - Depuis V1.5.8, elle ne refait plus les tours déjà faits plus bas, avec 1 palier (le défaut, réglable dans la fenêtre).
+  - Sans ébauche cochée, c'est la Finition des parois d'avant qui est posée.
+- Ébauche et reprise : les réglages de l'ébauche de Fred sur MERLIN.
+  - Prises de D/3 en profondeur et en largeur (2 mm à la Ø6), une mini-passe, anneaux, une seule entrée.
+  - 0,25 mm laissés sur les parois.
+  - Haut au dessus de la pièce quand un surfaçage actif existe déjà.
+- Fonds : nouvelle case « Matière laissée sur les fonds » (Fred : « cette finition doit pouvoir faire que les parois ou les parois + le fond en fonction de ce que laisse l'ébauche 3D ! »).
+  - 0 (défaut) : l'ébauche fait les fonds à la cote et la finition ne fait que les parois.
+  - Plus de 0 : la finition fait les parois et le fond (`finFond`).
+  - Sans finition de l'ébauche, la matière laissée vaut pour les parois et les fonds.
+- Fraise de finition créée : sa longueur de coupe couvre la hauteur des parois (Ø4 pour 17,5 mm de parois : coupe 25, comme celle de Fred).
+- Bas des opérations : 2 mm sous la pièce, pour finir le bord du bas, et jamais sous le brut.
+  - Cote fixe lue sur la boîte exacte de la pièce (`AddOptimal`).
+  - Pas de référence « Bas du modèle » : elle retombe sur le bas du brut quand la pièce n'est pas affichée, et la fraise descendrait alors 2 mm dans la prise d'étau.
+- Ordre : Ébauche 3D → Reprise (si besoin) → Finition de l'ébauche → Finition 3D → Parois · manques (si besoin).
+
+Sur MERLIN-45-001 (Ø6 T2 et Ø4 T1 de la bibliothèque, tout à −2 au plus bas) :
+- Ébauche 3D Ø6 : 24,8 min. C'est plus long qu'en V1.5.7, à cause des prises de 2 mm de Fred, de la mini-passe et des fonds faits à la cote.
+- Finition de l'ébauche Ø4 : 1,3 min, contre 5,1 min pour la Finition des parois de V1.5.7.
+- Finition 3D torique Ø4 R1,5 : 3,8 min.
+- Parois · manques Ø1 : 2,8 min.
+
+**Test** : `test_fao_gamme_3d` (46 contrôles) : opération liée, réglages de Fred, longueur de coupe, bas à −2 ou au bas du brut, haut avec surfaçage, reprise porteuse de la finition, fonds laissés ou non.
+
+## V1.5.10 - FAO : un corps FAO peut servir de matière de la pièce (trou comblé)
+
+**Demande** : Fred, 04/12 : « FAO : Esquisse et corps -> Quand je crée un solide, j'aimerais pouvoir m'en servir comme pièce à usiner, pour combler un trou par exemple pour ne pas laisser faire tout et n'importe quoi à l'appli ».
+
+**Changement** (`src/89-fao-murs.js`) :
+- Fiche d'un corps FAO : nouveau choix **Rôle** : *Mur* (comme avant, l'outil n'y touche jamais) ou *Matière de la pièce* (`w.role='piece'`).
+  - En matière de la pièce : plus de Marge ni de Type (toujours un solide), couleur orange clair, « (pièce) » dans l'arbre.
+  - Hauteur proposée au passage : jusqu'au dessus de la pièce (au lieu de 10 mm au-dessus du brut), si elle n'a pas été modifiée.
+- Le corps est réuni à la pièce par le noyau (`faoFillEntry` : prisme exact de l'esquisse, fusion avec le solide du premier corps usiné), puis maillé aux finesses de la FAO (`faoFillMeshFor`). Les tranches de l'ébauche comptent la matière par parité : de simples triangles ajoutés qui chevauchent la pièce y creuseraient un vide. Repli sans noyau : triangles ajoutés.
+- `faoActiveMesh` prend la pièce comblée : ébauche 3D, finitions, géodésique, contour sur profil, chanfrein. `faoPiShapes` aussi (poche à îlots).
+- Ce corps n'est pas un mur : ni recoupage ni rapides relevés. Les perçages et la boîte du modèle ne changent pas.
+- Clé de parcours : empreinte des corps « pièce » (`js.fill`) pour les seules opérations qui lisent le modèle. Documents sans ce rôle : clés inchangées.
+
+**Test** : `test_fao_corps_piece` (15 contrôles, vraie pièce : bloc + rainure oblongue) : sans corps l'ébauche descend à Z 8 dans la rainure ; bouchon qui déborde de 2 à 4 mm sur la pièce : section pleine, aucune coupe dans la rainure ni dans la pièce ; clés (ébauche changée, surfaçage inchangé, corps désactivé) ; fiche, arbre, retour au rôle Mur.
+
+## V1.5.11 - Poche à îlots : un trou ouvert sur une poche voisine est bouché
+
+**Demande** : Fred, 04/12, sur une de ses pièces, dernière opération (poche à îlots, fraise Ø0,8) : « je ne comprends pas la forme tout en bas qui ne suit pas les parois verticales ».
+
+**Cause** : sous le fond d'une rainure s'ouvre un trou Ø6, qui déborde aussi sur le canal voisin, plus profond. Aux cotes du trou, sa section n'est donc plus un cercle complet mais un grand arc ouvert vers le canal. La poche ne bouchait que les cercles complets : elle descendait dans le trou, y suivait le bord de la zone choisie (coins cassés, à côté des parois) et y faisait des reprises en zigzag.
+
+**Correctif** (`src/89-fao-poche-ilots.js`) : un arc de plus d'un demi-cercle, de Ø au plus *Trous ignorés jusqu'à Ø*, centre dans l'air et dans la zone, est bouché jusqu'à sa corde : le canal voisin reste libre. Un bout de rainure (demi-cercle) ou un coin n'est jamais bouché.
+
+Sur la pièce de Fred : plus aucun passage dans le trou ; 2 092 → 1 320 mouvements, 2,3 → 1,9 min, reprises 477 → 9.
+
+**Test** : `test_fao_poche_ilots` : trou sous le fond d'une poche, ouvert sur un canal plus bas : bouché, aucune coupe sous le fond de la poche, canal vidé jusqu'à son fond (avant la correction : 3 738 points dans le trou).
+
+## V1.5.12 - Zone : un cercle seul, dessiné dans une esquisse du posage, sert de zone
+
+**Demande** : Fred, 04/12 : « Dans Zone un peu choisir une esquisse mais je n'arrive pas à choisir une esquisse du posage qui sont là pour ça aussi! »
+
+**Cause** : l'esquisse du posage de Fred est un cercle (plus un trait de construction). La zone n'acceptait qu'un contour fermé fait de traits : un cercle était refusé, l'esquisse ne donnait rien.
+
+**Correctif** (`src/88-fao-30-parcours.js`, `faoSketchLoop`) : un cercle seul (sans autre contour ni trou) devient une zone, ou un îlot, à 0,005 mm près. Les textes de la liste disent maintenant « contour fermé ou cercle seul ».
+
+**Test** : `test_fao_murs` (G) : une esquisse FAO faite d'un cercle R8 et d'un trait de construction donne une zone qui tourne dans le sens direct, tous ses points sur le cercle.
+
+## V1.5.13 - Poches-îlots : option « Brut restant », bouton renommé
+
+**Demande** : Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" » ; « on va renommer le bouton […] "Poches-îlots" » ; « Le brut restant est important dans pas mal d'opérations ».
+
+**Brut restant** (`src/89-fao-poche-ilots.js`, `src/88-fao-57-brut-restant.js`) : case **Brut restant (opérations précédentes)** dans la fiche de la poche à îlots, comme en ébauche 3D et en finition. Les opérations actives placées avant elle sont rejouées sur la carte de la matière (`faoRestMap`). À chaque niveau, une maille sans matière restante au-dessus du niveau (hors pièce) est vue comme déjà vidée : rien n'y est usiné, la fraise y passe et y descend comme dans du vidé. Un tour de paroi ou d'îlot qui ne touche aucune matière restante est sauté. **Ignorer moins de** vaut 0,05 mm par défaut (la poche finit les parois, la moindre laisse compte). La fiche dit ce qui est déjà vidé et combien de tours sont sautés. Le parcours dépend des opérations précédentes : en modifier une met la poche « à régénérer ».
+
+**Bouton** : « + Poche à îlots » devient « + Poches-îlots ».
+
+**Test** : `test_fao_poche_ilots` : une opération précédente a vidé le milieu de la poche, il reste 8 mm le long des parois : bande vidée jusqu'au fond, aucune entaille, tours de l'îlot sautés (4), parcours 5 fois plus court.
+
+## V1.5.14 - Brut restant dans le Surfaçage, la Poche, le Contour et le Chanfrein
+
+**Demande** : Fred, 04/12 : « Le brut restant est important dans pas mal d'opérations » ; à la question de savoir lesquelles ajouter : « Toutes les quatre ».
+
+**Correctif** : case **Brut restant (opérations précédentes)** dans la fiche du surfaçage, de la poche, du contour (rectangle ou sur arêtes) et du chanfrein, avec *Ignorer moins de* (0,05 mm par défaut) et *Marge* (1 mm). Le parcours est calculé comme avant, puis filtré comme la finition : les opérations actives placées avant sont rejouées sur la carte de la matière (`faoRestMap`), et seules les passes qui enlèvent encore de la matière, plus la marge, sont gardées (`faoRestFinishOp`). Ailleurs, la fraise passe par-dessus en rapide. La fraise à chanfreiner est vue avec son cône (profil de pointe, `faoRestEnvFn`). Modifier une opération précédente met l'opération « à régénérer ». Sans la case, rien ne change.
+
+**Test** : `test_fao_brut_restant_25d` (nouveau) :
+- un surfaçage à z 19 après un surfaçage à z 18 ne coupe plus rien ; à z 17, il garde toutes ses passes ;
+- une poche agrandie ne repasse pas dans la partie déjà vidée ;
+- un contour refait ne coupe plus ;
+- la clé, l'enveloppe en cône, les défauts et la fiche des quatre opérations sont vérifiés.
+
+## V1.5.15 - Esquisse sans perspective, vue en face sans perspective, « Regarder »
+
+**Demande** : Fred, 04/12 : « J'aimerais que le rendu soit identique que je sois à plat ou tourné dans la position qui m'intéresse » ; « il faudrait aussi n'avoir aucune perspective activée en mode esquisse » ; « quand je me mets dans un plan, la perspective revienne à 0 et que dès que je tourne le modèle, il reprenne sa valeur » (comme Fusion) ; « Vue en face = Regarder ».
+
+**Cause** : depuis le 29/10, l'esquisse inclinée passait en perspective : le dessin était projeté par CSS (`matrix3d`), les traits s'amincissaient dans le sens de la fuite et ne se distinguaient plus de ceux de la pièce.
+
+**Correctif** :
+- esquisse : vue inclinée orthographique elle aussi (`SK_PERSP_VUE=false`, plan → écran affine, `skOrbL`) ; traits à épaisseur fixe (`vector-effect:non-scaling-stroke`) ; pastilles de points et de contraintes redressées (`skOrbUpright`) ; fantôme masqué en vue inclinée ; accroche aux arêtes vue de biais le long du regard (`projVisMap`) ;
+- vue 3D : `viewFlatOn` / `viewFlatOff` / `viewFlatTick` — vues dessus, face, droite, face du cube de vue et **Regarder** (clic droit sur une face, `viewLookAt`) : angle de champ à 0,3°, caméra reculée d'autant (même taille à l'écran) ; toute rotation remet la perspective réglée, déplacer et zoomer la gardent ; bornes du zoom, vue enregistrée et ouverture d'esquisse tiennent compte du recul.
+
+**Test** : essai dans l'aperçu (vues et cube : 0,3° puis 50° à la rotation ; Regarder sur une face verticale et horizontale ; esquisse inclinée orthographique, traits, pastilles droites ; sortie d'esquisse au bon recul) ; `npm run ci` vert (240/240).
+
+## V1.5.16 - Transitions douces vers le plan regardé et vers l'esquisse
+
+**Demande** : Fred, 04/12 : « Est-ce que l'on peut avoir une transition douce entre la vue active et le passage à l'esquisse ou au plan regardé ? »
+
+**Correctif** :
+- vue 3D : `camAnimStart` / `camAnimTick` — vues dessus, face, droite, iso, faces du cube de vue et **Regarder** : la pose finale est calculée comme avant, puis la caméra y glisse en 0,48 s (orientation par quaternion, point visé, recul) ; la perspective s'efface sur la fin à l'arrivée en face d'un plan et revient au début si l'on partait d'une vue en face ; rotation, zoom ou déplacement pendant la glissade l'arrêtent ;
+- esquisse : `skAnimStart` / `skAnimTick` — ouverture à plat depuis la vue 3D : la vue d'esquisse part de l'orientation et de l'échelle de la vue 3D et glisse jusqu'au cadrage à plat (recalculé si la mise en page bouge pendant la glissade) ; touche `N`, bouton d'orbite et cube de vue pendant l'esquisse glissent aussi.
+
+**Test** : essai dans l'aperçu (vue de face : direction et angle de champ intermédiaires, 0,3° à l'arrivée ; rotation pendant la glissade : arrêtée, perspective revenue ; ouverture d'esquisse : orientation et échelle intermédiaires, à plat à l'arrivée ; `N` après inclinaison) ; `npm run ci` vert.
+
+## V1.5.17 - Sortie d'esquisse en glissant, « Regarder » sur les plans et les esquisses
+
+**Demande** : Fred, 04/12, sur les deux points laissés de côté en V1.5.16 : « Les point 1 et 2 ajoute ».
+
+**Correctif** :
+- sortie d'esquisse : la vue d'esquisse est traduite en pose de caméra (même direction, même échelle, sans perspective) et `camAnimStart` glisse jusqu'à la vue 3D d'avant ; la perspective revient sur le premier tiers ;
+- **Regarder** (`viewLookTarget`) : plans d'origine, plans de construction (et plans d'un repère), esquisses — dans le menu de l'arborescence et au clic droit dans la vue 3D (plan du repère, plan de construction devant la pièce, plan d'origine dans le vide) ; le point visé est ramené sur le plan.
+
+**Test** : essai dans l'aperçu (Regarder XY, XZ, YZ, une esquisse, un plan décalé de construction depuis l'arbre et par clic droit dans la vue ; bouton absent sur une fonction ; sortie d'esquisse par Abandonner et Terminer : de 0,3° à 50°, retour exact à la vue iso) ; `npm run ci` vert.
+
+## V1.5.18 - Sol caché en FAO, revenu en CAO
+
+**Demande** : Fred, 04/12 : « Quand on passe en mode FAO, il faut cacher le sol uniquement et il revient en mode CAO, si il était déjà actif ! »
+
+**Correctif** :
+- `floorFaoHide` (10-scene-3d) : vrai dans l'atelier FAO (`viewFaoActive`) ; `floorSync` cache alors le sol (disque et reflet), et le reflet n'est plus calculé tant qu'il est caché ;
+- plan d'ombre portée (`vEnvTick`, 98-rendu-vue) caché aussi en FAO ;
+- `mfWs` recale le sol dès le changement d'espace ; les cases **Sol**, **Miroir**, **Ombre** et leurs réglages enregistrés ne sont pas touchés : de retour en CAO, le sol revient seulement s'il était allumé.
+
+**Test** : essai dans l'aperçu (sol allumé : FAO = caché, CAO = revenu ; FAO → PLAN → CAO = revenu ; sol éteint : FAO → CAO = reste éteint ; réglages enregistrés inchangés) ; `npm run ci` vert.
+
+## V1.5.19 - Reflet gardé en FAO
+
+**Demande** : Fred, 04/12, après V1.5.18 : « On peut garder l'effet miroir » ; « Il ne me gêne pas pour voir les parcours ».
+
+**Correctif** : `floorSync` (10-scene-3d) — en FAO, seul le disque du sol est caché (`uDisk` à 0) ; le reflet de la pièce reste si la case **Miroir** est cochée. Le plan d'ombre portée reste caché en FAO. Cases et réglages enregistrés toujours inchangés.
+
+**Test** : essai dans l'aperçu (Sol + Miroir : FAO = reflet sans disque, CAO = les deux ; Miroir décoché : FAO = rien, CAO = disque ; Sol décoché : FAO et CAO = reflet seul) ; `npm run ci` vert.
+
+## V1.5.20 - Esquisse vue par la tranche : ouverture à plat, Cadrer la remet de face
+
+**Demande** : Fred, 04/12, sur MERLIN-45-002 : « A l'entrée dans l'esquisse 2, je ne vois rien et impossible de cadrer ».
+
+**Cause** : case « À plat » décochée (vue 3D gardée à l'ouverture) et vue de face : l'esquisse 2, posée sur le dessus, était vue exactement par la tranche (vue sans perspective depuis V1.5.15) — un trait, centre du dessin loin du plan visé ; « Cadrer » ne changeait que l'échelle et le centre, pas l'orientation.
+
+**Correctif** : `SK_TRANCHE` (75°) — l'ouverture « vue 3D gardée » d'un plan vu à plus de 75° glisse à plat comme une ouverture à plat ; « Cadrer » (`skFitGlisse`) remet de face en glissant, cadré, quand le plan est vu à plus de 75°.
+
+**Test** : MERLIN-45-002 (copie dans D:\Copies-PLM) : « À plat » décoché, vue de face → esquisse 2 à plat et cadrée ; vue iso → vue gardée comme avant ; esquisse inclinée à 87° → Cadrer la remet de face ; `npm run ci` vert.
+
+## V1.5.21 - Cadrage d'esquisse : le tracé, pas le centre des arcs
+
+**Demande** : Fred, 04/12, MERLIN-45-002 : « Avec A plat coché, je ne vois rien » ; « Avec A plat décoché, je la vois » (capture : Esquisse 4, sur la face du dessous, vide).
+
+**Cause** : l'esquisse 4 contient une arête d'un autre composant projetée en construction (« Projetée 27 », arête 71) : presque droite, elle est devenue un arc de 3 822 km de rayon, dont le centre (p30, fixé) est à des milliers de km. `skFitView` cadrait tous les points, ce centre compris : échelle au minimum, centre de la vue à des milliers de km, rien à l'écran. L'ouverture à plat et « Cadrer » utilisent ce cadrage ; l'ouverture « vue 3D gardée » non, d'où la différence.
+
+**Correctif** : `skFitView` cadre le tracé — extrémités et points des arcs, cercles (centre ± rayon), autres points ; un point qui n'est que centre d'arc n'en fait plus partie.
+
+**Test** : MERLIN-45-002 (copie dans D:\Copies-PLM) : les 4 esquisses s'ouvrent à plat depuis la vue iso, cadrées sur la pièce (esquisse 4 : échelle 14,6 px/mm au lieu de 0,15, centre (−1,5 ; 1,5) au lieu de (−653 727 ; 1 796 104)) ; `npm run ci` vert.
+
+## V1.5.22 - Liste des esquisses dans l'ordre de la timeline
+
+**Demande** : Fred, 04/12 : « Le même fichier ouvert sur 2 pc différent nomment celle qui est en 2nd position soit 2 soit 4 » ; « Oui, range-la ».
+
+**Cause** : les noms sont enregistrés et ne changent pas ; la liste « Esquisses » de l'arborescence suivait l'ordre de création (1, 2, 3, 4), la timeline l'ordre d'usage (MERLIN-45-002 : 1, 4, 2, 3 — l'esquisse 4 sert à la 2ᵉ extrusion, avant le perçage de l'esquisse 2).
+
+**Correctif** : liste de l'arborescence triée comme la timeline (`tlbSteps`), ordre de création à égalité.
+
+**Test** : MERLIN-45-002 : arborescence et timeline donnent Esquisse 1, 4, 2, 3 ; `npm run ci` vert.
+
+## V1.5.23 - Renommer une opération FAO
+
+**Demande** : Fred, 04/12 : « Il faut pouvoir renommer une opération ».
+
+**Correctif** :
+- `op.name` : nom choisi, vide = nom automatique (`faoOpAutoLabel`, l'ancien `faoOpShortLabel`) ; `faoOpShortLabel` le rend en priorité : arbre FAO, titre de la fiche, libellés d'annulation ;
+- `faoOpLabel` (commentaires et `#MSG` du programme) : nom choisi + outil ;
+- renommer : double-clic sur le nom dans l'arbre (`faoOpRenameInline` : Entrée = garder, Échap = annuler, perte du focus = garder ; refusé sur un posage gelé) ou champ **Nom** de la fiche (`faoOpNomRow`, aussi pour la finition de l'ébauche) ; Ctrl+Z annule ;
+- `faoOpSig` ignore `name` : renommer ne périme pas le parcours.
+
+**Test** : essai dans l'aperçu (double-clic → « 1. Perçage des fixations », programme « Perçage des fixations [T12 D14] », parcours non périmé, Ctrl+Z ; champ Nom ; nom vidé = nom automatique ; Échap ; nom gardé dans le fichier enregistré) ; `npm run ci` vert.
+
+## V1.5.24 - Projeter : arête presque droite en arc géant → ligne
+
+**Demande** : Fred, 04/12, sur l'arc de 3 822 km de rayon de l'esquisse 4 de MERLIN-45-002 : « il est issus d'un STEP issue de Créo je pense » ; « Oui, en lignes ».
+
+**Cause** : l'arête 71 du STEP est un vrai cercle de 3 822 km de rayon (presque droite sur 3,5 mm) ; projetée, elle devenait un arc dont le centre, fixé, est à des milliers de km. Le test « arête fermée » de `skArcRef` étant relatif au rayon (r·10⁻⁶ = 3,8 mm), elle pouvait même devenir un cercle complet.
+
+**Correctif** : `skPresqueDroit` — arc dont aucun point n'est à plus de 0,002 mm de sa corde = ligne, pour les arêtes exactes (`skArcRef`, avant le test de fermeture, ramené à 1 µm au plus) et pour les arêtes en points (`projEdgeVue`, outil Projeter avec l'appui long). Les arcs déjà projetés restent tels quels jusqu'à une nouvelle projection.
+
+**Test** : dans l'aperçu : l'arc de MERLIN-45-002 (centre et rayon du fichier) → ligne ; arc R10, cercle complet R10, arc R5000 sur 100 mm (flèche 0,25 mm) → inchangés ; `npm run ci` vert.
+
+## V1.5.25 - Double-clic pour renommer une opération FAO : il marche à la souris
+
+**Demande** : Fred, 04/12, après V1.5.23 : « J'ai beau faire double clic, mais rien ! ».
+
+**Cause** : le premier clic choisit l'opération (`faoSelectOp`), qui redessine l'arbre FAO ; la ligne cliquée est remplacée, et le navigateur n'émet jamais l'événement « double-clic » sur la nouvelle. L'essai de V1.5.23 envoyait un double-clic simulé directement sur la ligne, sans le clic qui la redessine.
+
+**Correctif** : `faoOpClic` — deux clics sur le nom de la même opération en moins de 0,5 s (sans Ctrl ni Maj) ouvrent le renommage.
+
+**Test** : essai dans l'aperçu avec de vrais clics de souris (double-clic → case de saisie, « Fixations », Entrée → « 1. Fixations ») ; `npm run ci` vert.
+
+## V1.5.26 - Finition des parois : seulement les parois verticales ; opération « Finition parois »
+
+**Demande** : Fred, 04/12, MERLIN-45-001 : « Finition de l'ébauche -> Il reste encore des usinages inutiles qui n'usinent aucune parois. Une parois, c'est vertical, il faut juste bien les retrouver. Au passage, crée moi une opération "Finition parois" qui reprend exactement ce que fait "Finition de l'ébauche" ».
+
+**Cause** : la finition seule (`o.finSeul`) faisait un tour de paroi à chaque fond, partout où la fraise touchait la pièce à la cote du fond. Sur MERLIN, plusieurs tours ne finissaient aucune paroi :
+- 16 mm à 7,85 : marche de 0,05 mm sous le fond à 7,9 ;
+- 11 mm à 6,8 : pied d'une pente (arrondi), la pièce s'éloigne dès 0,1 mm au-dessus ;
+- 11 mm à 3 et 2 mm à 2,93 : dans le vide, à 0,8 mm de la pièce et plus.
+
+**Correctif** :
+- `88-fao-90 faoFinParoiFn` : une paroi = la fraise touche la pièce par le côté au-dessus de la cote du tour. Coupes de la pièce de 0,1 mm à la longueur de coupe au-dessus (0,1 / 0,2 / 0,35 … puis tous les 1 mm), à moins de R + 0,05 mm du centre ; coupes indexées par cases de 1 mm, réponses mémorisées.
+- `faoFinSansRedite` : un morceau de tour est retiré s'il est déjà fait par un tour plus bas (V1.5.8) **ou** s'il ne touche aucune paroi. Mêmes règles : tour presque entier retiré avec son entrée, en partie recoupé avec reprises en quart de cercle. Les paliers (`finPaliers`) gardent tous leurs tours, sauf ceux sans paroi. Vaut aussi pour la Finition « Parois ».
+- Clé des parcours : `paroi-verticale` pour la finition de l'ébauche et la Finition « Parois » (seules ces finitions sont à refaire, CACHE_VER inchangé).
+- Nouvelle opération **Finition parois** (`+ Finition parois` dans l'arbre, bouton du ruban, fiche illustrée) : `faoOpDefaults('geofinishpar')` = Finition, trajectoire Parois, à la cote, entrée en arc, avalant. Libellé « Finition parois » (arbre, fiche) pour toute Finition « Parois » hors Fraisage auto.
+- Case **Finir aussi les fonds** (`op.finFond`) dans la fiche Parois, hors « Seulement les manques » : comme la finition de l'ébauche quand l'ébauche laisse du fond. `faoFinSync` la garde sur une Finition « Parois ».
+
+Sur MERLIN-45-001, finition de l'ébauche Ø4 : 1,30 → 1,06 min ; 1 104 → 943 mm coupés. Toutes les parois touchées avant le sont encore à la même cote, à 1,5 mm près (échantillons au pied d'un arrondi).
+
+**Test** : `test_fao_finition_parois` 6 et 7 : poche à flancs à 45° (aucun tour ; le test échoue sans la correction), flancs verticaux (tour gardé), bouton, réglages et libellé de la Finition parois, fonds vidés avec la case, fiche. Barre « + » : `test_fao`, `test_fao_chanfrein`, `test_fao_gamme_3d`.
+
+## V1.5.27 - Ébauche 3D sans passe à vide ; Finition → « Finition 3D », Finition parois avant l'Ébauche 3D
+
+**Demande** : Fred, 04/12, MERLIN-45-001 : « Ebauche 3D -> toujours la même pièce, il y a beaucoup trop de passes qui repassent et repassent au même endroit » ; « on va mettre l'icône "Finition Parois" à droite de Parois et renommer Finition en "Finition 3D" » ; puis « Juste avant Ebauche 3D et juste après Poches-îlots ».
+
+**Cause** : chaque fond de la pièce est un arrêt où le niveau entier est refait (modèle simple du 27/10). Sur MERLIN (Ø6, ap 3), les fonds à 7,90 / 7,85 et 3,00 / 2,93 faisaient refaire le tour extérieur et les anneaux pour 0,05 à 0,07 mm ; les traversées à la cote filaient en avance travail au-dessus de zones déjà vidées. Carte de matière (pas 0,1 mm, brut 20,5) : 2 080 mm des 8 553 mm de coupe à plat enlevaient moins de 0,05 mm.
+
+**Correctif** :
+- `88-fao-90 faoRoughSansVide` (Escargot et Contours, hors finition de l'ébauche ; `op.sansVide:false` l'éteint) : carte fine du brut abaissée par les coupes déjà émises, dans l'ordre, et dessus de la pièce. Un morceau de passe est inutile si sous la fraise il reste au plus min(0,3 ; ap/4) au-dessus de la cote et qu'aucun fond de la pièce n'est à cette cote (cases de fond vues un peu plus large que la fraise : la moindre lunule de fond garde la coupe). Les morceaux inutiles de 2 diamètres (10 mm) et plus deviennent remontée au-dessus de la matière, rapide, descente rapide jusqu'à 1 mm au-dessus de la fine couche. **Une seule entrée** : droite à la cote si le chemin est dégagé ; sinon remontée seulement pour 10 diamètres et plus (un tour entier refait pour rien), le reste est gardé — pas de remontée de plus dans `test_fao_escargot_une_entree`. Hors carte : coupe gardée. Réglage transmis par le dispatcher (`sansVide`).
+- CACHE_VER `2026-12-04-001` : les ébauches Escargot / Contours sont à recalculer.
+- Ruban et barre + Usinage : « Finition » devient « Finition 3D » (arbre, fiche, fiche illustrée) ; « Finition parois » passe entre Poches-îlots et Ébauche 3D.
+
+Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) : 8,11 → 7,10 min ; coupe 8 770 → 7 442 mm ; coupe à plat inutile 2 080 → 725 mm ; niveau 2,93 415 → 28 mm, 7,85 427 → 177 mm (le fond). Sans « une seule entrée » : 6,91 min. Aucune matière oubliée sur la pièce ; restent des marches de 0,05 à 0,07 mm sur des pentes, reprises par la finition.
+
+**Test** : `test_fao_ebauche_sans_vide` (poche à deux fonds 10 / 9,95 : au niveau 9,95 plus aucune coupe loin de la petite poche, 552 → 157 mm, les deux fonds balayés ; le témoin sans le tri repasse partout). `test_fao_barre3d` mis à jour (il ignorait Finition parois et Fraisage auto), `test_fao`, `test_fao_gamme_3d` ; témoin de `test_fao_brut_restant` calculé sans le tri (il comptait des passes dans le vide).
+
+## V1.5.28 - Finir par zone : Finition de l'ébauche, petits coins de l'Ébauche 3D
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « pourquoi ne pas finir par zone ? Tu commences à un endroit, puis tu pars faire 2 coins, puis tu reviens au 1er endroit et ainsi de suite. C'est valable aussi pour "Finition de l'ébauche" ».
+
+**Cause** : la finition de l'ébauche suivait l'ordre des niveaux : à 7,90, un bout de 1 mm en (33,10) à 49 mm de là, puis retour au point de départ ; des plongées sans coupe (descente puis remontée sur place) restaient après le tri des tours redits ; ses débuts de niveau n'étaient pas remis à jour, l'ordre par région lisait d'anciennes positions. À l'ébauche, les coins du brut (5-6 mm) étaient faits à chaque niveau comme des morceaux à part.
+
+**Correctif** : finition de l'ébauche zone par zone (faoFinParZone) — un morceau de coupe ne dépend que des morceaux d'avant qui touchent son passage (centres à moins d'un diamètre + 0,5 mm) ; parmi les morceaux prêts, le plus proche de la fraise : un endroit est fini, niveaux du dessous compris, avant de partir ailleurs ; liaisons au-dessus de la matière (faoLienAuDessus). Petits morceaux en route (faoPetitsEnRoute, ébauche et finition) : moins de 3 diamètres, faits au passage au point le plus proche du grand parcours du niveau ; morceaux sans rien à enlever retirés. Débuts de niveau recalculés (faoChunksParCote). CACHE_VER 2026-12-04-002. MERLIN : finition Ø4 0,76 → 0,71 min (rapides 785 → 570 mm), même matière enlevée ; ébauche Ø6 7,10 → 6,93 min.
+
+**Test** : test_fao_par_zone (ordre par zone, dépendances, coupes gardées, liaison au-dessus de la matière, coin au passage, plongée vide retirée) ; npm run ci:rapide vert (243/243).
+
+## V1.5.29 - Contrôle de la pièce pour toutes les opérations ; Poches-îlots : rainure seulement
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « l'opération 5 usine le rayon et dans le rayon, ce n'est pas ce qui est attendu » (réponse : rainure seulement) ; « Il faut que ces réparations de cas particuliers deviennent la généralité. Il faut vraiment que les calculs soient le plus sûrs possible ».
+
+**Cause** : opération 5 (Poches-îlots Ø0,8, zone = rainure + canal) : sous 7,5, la section du solide montre un trou Ø6 qui monte par-dessous sous un toit de matière ; la poche se recalait sur l'arc de ce trou et sur le bord de zone au lieu de la paroi arrondie au-dessus : 52 morceaux de coupe à 7,45 / 7,25 / 7,04 / 6,80 entraient de 0,1 à 0,37 mm dans la paroi. Elle vidait aussi le canal, une ouverture qui traverse toute la pièce. Aucun contrôle commun ne vérifiait qu'un parcours n'entre pas dans la pièce.
+
+**Correctif** : contrôle de la pièce (src/88-fao-72-garde-piece.js, faoGardeOp) posé en dernier sur toutes les opérations de fraisage 3 axes (surfaçage, poches, contours, Poches-îlots, ébauche 3D, finitions, géodésique) : chaque coupe et chaque rapide confrontés aux triangles du maillage fin avec la forme de la fraise (disque, tranches du bout torique ou boule), à 0,03 mm (plus les surépaisseurs négatives) ; un passage en défaut devient remontée au plan de retrait + rapide + redescente pour les opérations calculées sur la forme (Poches-îlots, ébauche 3D, finitions, géodésique, poche adaptative, contour sur arêtes) ; surfaçage, poche et contour réglés par des cotes : parcours gardé (la forme taillée peut manquer au modèle), fiche en alerte seulement ; fiche : « ⚠ Contrôle de la pièce ». Poches-îlots : morceaux de bord gardés débordent de 4 pas (coin d'îlot arrondi par la grille). Poches-îlots : recalage seulement sur les bords vus d'en haut (faoPiPrimsVus), jamais plus loin que la matière de la carte (gridD), bord de zone seulement s'il est la limite la plus proche, marge exacte bornée par la carte ; ouvertures traversantes intérieures ignorées comme les trous (faoPiOuvertures, case cochée par défaut). CACHE_VER 2026-12-04-003. MERLIN opération 5 : rainure seule, 1,98 → 1,44 min, plus aucune coupe dans la pièce ; ébauche, finition de l'ébauche et opération 5 : contrôle sans retrait (0,1 à 2,6 s).
+
+**Test** : test_fao_garde_piece (pièce au noyau comme MERLIN : rainure seule, canal usiné si décoché, sans entrer dans la pièce ; passe à travers une paroi retirée, passe à 0,05 mm intacte, boule sur pente intacte / enfoncée retirée, rapide relevé) ; npm run ci:rapide vert (243/243).
+
+## V1.5.30 - Cotes 3D cachées par défaut ; montrées seulement quand on le demande, une à une ou toutes d'un coup
+
+**Demande** (Fred, 04/12) : « La gestion des cotes 3D est chaotique ! Dès que l'on sort d'une nouvelle esquisse, elles apparaissent. Si je choisis une fonction pour les faire apparaître uniquement pour la fonction en question, toutes apparaissent. […] C'est moi qui décide quand elles apparaissent et disparaissent, soit unitairement soit toutes d'un coup ! Par défaut, elles sont cachées ! »
+
+**Cause** : deux états mélangés — un « tout caché » général par pièce (doc.c3Hid) et un « caché » par cote (d.hid). Les cotes posées à la création d'une fonction (au sortir de l'esquisse, à l'OK de l'extrusion), l'outil Cote 3D et « Montrer ses cotes 3D » d'une fonction levaient le « tout caché » général : toutes les cotes non cachées une à une réapparaissaient.
+
+**Correctif** : une seule règle (src/92-cotes-3d.js) : une cote n'est montrée que si d.vu === true, rangé avec elle dans la pièce. Cotes posées à la création : cachées. Outil Cote 3D : ne montre rien ; seule la cote que l'on pose soi-même arrive montrée. « Montrer ses cotes 3D » (arbre, timeline) et « 📐 Poser ses cotes 3D » : celles de cette fonction seulement. Clic droit sur une cote : cacher / montrer celle-ci, celles de sa fonction, toutes. Œil (Maj+D) : une cote au moins montrée → toutes cachées, sinon toutes montrées. doc.c3Hid n'est plus enregistré ; les fichiers d'avant s'ouvrent cotes cachées.
+
+**Test** : test_cotes_3d (cachées par défaut, montrer celles d'une fonction sans les autres, cacher une seule cote, œil dans les deux sens, cote posée à la main seule montrée, outil sans effet, cotes de création cachées, état gardé par pièce) ; dans l'aperçu, exemple 003 : 9 cotes posées pour l'extrusion → 0 montrée, 2 montrées → seulement ces 2 ; npm run ci vert (243/243).
+
+## V1.5.31 - Entrer par l'extérieur plutôt qu'en spirale ; contrôle final du programme ; rapides dans la matière
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « seul souhait, ne pas rentrer en spirale dans l'op 5 quand on peut rentrer par l'extérieur ! C'est une demande récurente maintenant, il faut la prendre en compte! » ; et, sur la sûreté : « L'idée, c'est de bosser et de trouver toutes les erreurs possibles de manière à ne plus les retrouver par la suite ».
+
+**Cause** : la Poche à îlots commençait chaque niveau par une hélice au centre de la zone, sans jamais chercher une entrée hors de la matière ; MERLIN opération 5 : 22 hélices dans une rainure qui débouche au bord du brut (X 30). La poche rectangle faisait de même quand un de ses côtés est au bord du brut. Côté sûreté : le contrôle de la pièce (V1.5.29) portait sur le parcours de chaque opération, mais liaisons entre passes et entre opérations, et copies des répétitions, sont refaites ensuite (faoSeqSafe) sans contrôle ; et la simulation ne cherchait que la queue et le porte-outil dans la matière, pas la fraise en rapide.
+
+**Correctif** :
+- **Entrée par l'extérieur** (src/89-fao-poche-ilots.js) : au bord de la zone, là où dehors il n'y a ni pièce ni brut (brut restant, sinon boîte du brut) jusqu'au niveau, la fraise est posée hors de la zone, descend dans l'air puis entre de côté jusqu'au premier centre admis ; d'un niveau au suivant, elle ressort par le vidé du niveau d'avant (pas de remontée). Un départ dans le plein joignable en droite depuis une entrée extérieure y passe aussi. L'hélice ne sert plus que si aucune entrée extérieure n'existe. Poche rectangle (src/88-fao-30-parcours.js) : côté au bord du brut → 1er anneau de chaque niveau entré depuis l'extérieur. CACHE_VER 2026-12-04-004. MERLIN opération 5 : 22 hélices → 0, 22 entrées par X 30,6, 1,44 → 1,37 min, contrôle de la pièce sans retrait.
+- **Contrôle final du programme** (faoGardeSeq) : à la sortie du G-code, la séquence qui part à la machine est relue — rapides et liaisons de toutes les opérations contrôlées, passages d'une opération à la suivante, copies de répétition déplacées en entier — chacun avec sa fraise ; un défaut est écrit en ATTENTION dans le programme et dans l'avertissement d'export.
+- **Rapide de la fraise dans la matière** (faoCollCutAt, bouton ⚠ Collisions de la simulation) : la partie coupante elle-même en rapide sous la matière restante (casse d'outil) est signalée, en plus de la queue et du porte-outil.
+- **Banc de sûreté** : `npm run surete` (tests/parcours/run.cjs --surete, `--dossier` pour un dossier de pièces) recalcule chaque opération des exemples et relève ce que le contrôle de la pièce a retiré ou signalé, les nombres non finis, les arcs faux, puis rejoue chaque posage (collisions, rapides dans la matière, programme final).
+
+**Test** : test_fao_entree_exterieure (rainure ouverte au bord du brut : entrées par l'extérieur à chaque niveau, ni hélice ni rampe, rien dans la pièce ; rainure fermée : hélice ; poche rectangle au bord du brut : entrée depuis l'extérieur, poche fermée inchangée) ; test_fao_garde_piece 4-5 (liaison à travers la pièce, copie de répétition dans la paroi, rapide sous la matière) ; npm run ci:rapide vert (244/244).
+
+## V1.5.32 - Manque dans un virage : ligne de balayage robuste
+
+**Demande** (Fred, 04/12, MERLIN-45-001, nouvelle version de la pièce, trou bouché par le posage) : « Voici une nouvelle version et il y a un manque sur l'opération 5, dans un virage ».
+
+**Cause** : au niveau 7,86, le virage où le canal tourne vers le bas de la zone (X 12 à 14,7, Y 3,1 à 4,1) n'était pas vidé : 0,42 mm de matière restaient (une passe). La matière d'un niveau se remplit ligne par ligne (pair-impair) : sur une rangée de la grille qui passait entre les deux bouts presque confondus de deux bords de la section (bas du trou bouché, sommets en Y 8,1, 9,1, 1,3, −1,7), un seul bord était compté et toute la rangée basculait en matière — une ligne fantôme en travers du canal, qui coupait le virage du reste. Selon le calage de la grille (élargie en V1.5.31 pour les entrées par l'extérieur), le défaut apparaissait ou non. Même calcul fragile dans l'ébauche 3D (intervalles de section, dedans/dehors, place de l'hélice) et la sélection.
+
+**Correctif** : faoScanY / faoScanCut / faoScanX (src/88-fao-30-parcours.js) — ordonnées recollées au millionième de mm, ligne posée entre deux crans : elle ne touche jamais un sommet, deux bouts presque confondus deviennent le même. Employé par faoPiPrimsMask et faoPiPolyMask (Poche à îlots ; rangée encore impaire = reprise de la rangée voisine), faoScanIntervals, faoSliceHit, la place de l'hélice (src/88-fao-90-ebauche3d.js) et la distance à la matière (src/88-fao-94-selection.js) ; ligne reprise un peu à côté si le compte reste impair ; rangements par rangée élargis d'un cran. CACHE_VER 2026-12-04-005. MERLIN opération 5 (nouvelle version) : plus de manque dans le virage (restent trois pointes de 0,02 mm² dans des angles de zone plus aigus que la fraise), 2,38 min, 0 hélice, contrôle de la pièce sans retrait.
+
+**Test** : test_fao_balayage (carré dont deux côtés se rejoignent à 1e-7 mm sur une rangée : rangée pleine de 0 à 10 et rien dehors, quel que soit le calage ; un seul intervalle ; dedans / dehors ; contour fermé avec un sommet sur la rangée) — en échec sur V1.5.29 ; npm run ci:rapide vert (245/245).
+
+## V1.5.33 - Usiner sans perçages ni chanfreins (case du posage)
+
+**Demande** (Fred, 04/12, MERLIN-45-001) : « j'ai copié le corps à un moment donné de la timeline pour enlever tous les trous et la régénération des parcours d'outils va super vite ! » — puis « Si ça peut aider ! » à la proposition d'une case du posage qui le fasse sans copier le corps à la main.
+
+**Correctif** : case « Usiner sans perçages ni chanfreins » (fiche du posage, job.sansDetails, src/89-fao-sans-details.js). faoCorpsFao rejoue le corps à part sans les fonctions Perçage ni les chanfreins exacts (copie des fonctions : le document n'est pas touché ; points de contrôle du rejeu repris jusqu'au premier perçage) et la donne à la FAO à la place du corps : faoActiveMesh, faoPiShapes (Poches-îlots), maillages envoyés au multicœur. La copie doit contenir la vraie pièce : vraie pièce − copie mesurée, union si un chanfrein (arête rentrante) ajoutait de la matière, vraie pièce si le contrôle échoue. Vraie pièce toujours (faoReel) pour l'opération Chanfrein, le contrôle de la pièce (faoGardeOp, faoGardeSeq) ; les perçages lisent occLive comme avant. Clé des parcours : empreinte des fonctions de la copie (faoSdSig) à la place de celle du maillage — changer un perçage ne périme plus les parcours ; la case elle-même sort de la clé des autres opérations. CACHE_VER inchangé (sans la case, rien ne change). MERLIN 0412f : ébauche Ø6 47,8 → 3,6 s, Poches-îlots 112 → 12,4 s, contrôle de la pièce 0 passage, mêmes 3 coins de 0,02 à 0,04 mm² qu'avec la copie à la main.
+
+**Test** : test_fao_sans_details (bloc percé et chanfreiné : la FAO voit le bloc plein, pièce affichée et fonctions inchangées ; Chanfrein et contrôle sur la vraie pièce ; perçage modifié : clé inchangée et copie réutilisée ; maillage du multicœur ; chanfrein dans un coin rentrant : la copie contient la vraie pièce).
+
+## V1.6.0 - Deux cases : sans les perçages, sans les chanfreins
+
+**Demande** (Fred, 04/12) : « Alors, mettre 2 cases, une pour les Perçages et une autre pour les chanfreins ».
+
+**Correctif** : job.sansPercages et job.sansChanfreins à la place de la case unique (job.sansDetails de V1.5.33 lu comme les deux, remplacé au premier clic). faoSdMode (« P », « C », « PC ») ; liste des fonctions retirées, empreinte (faoSdSig) et copie gardée par corps ET par réglage ; les deux champs restent hors de la clé des opérations qui ne lisent pas le modèle. Fiche : deux cases, résumé de ce qui est retiré.
+
+**Test** : test_fao_sans_details 6 (perçages seuls : chanfrein gardé, trou bouché ; chanfreins seuls : trou gardé ; une empreinte par réglage, les deux cases = l'ancienne case ; aucune case : vraie pièce).
+
+**Suites lentes réparées à la livraison** (ci:full, hors suite rapide) :
+- contrôle de la pièce (V1.5.29) trop lent avec une grosse fraise sur un maillage fin (test_fao_geodesique, test_fao_faces : plus de 20 min) : triangles candidats réunis une fois par déplacement, tri sur les boîtes, bornes basses par le milieu du tronçon avant le calcul exact (faoGardeCand, faoGardePT) — même résultat, géodésique Ø30 230 → 48 s de contrôle ;
+- multicœur : le contrôle de la pièce lit le maillage fin — envoyé maintenant aux workers (faoWkBesoin) ; sans lui, un contour sur arêtes repassait au calcul normal (test_fao_multicoeur) ;
+- test_fao 029 : maillages d'essai fermés (trou à couvercle) — contrôle de la pièce coupé pour ce cas d'école ; test_fao_sketch_zone : un cercle seul sert de zone depuis V1.5.12 ; test_fao_fiche_onglets : onglet Réglages (champ Nom, V1.5.23).

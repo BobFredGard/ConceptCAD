@@ -44,12 +44,15 @@ function c3IsNote(d){return !!(d&&C3_NOTE.has(d.k));}
 const C3_CLS=['H7','H8','H9','H11','G7','F7','JS7','K7','N7','P7','h6','h7','h9','g6','f7','js6','k6','m6','n6','p6','H7/g6','H7/h6','H7/k6','H7/p6','H8/f7'];
 let c3Tool=null; // outil en cours : {a:null|{ref,cy}} — lu par le clic de la vue (90-10)
 const c3={sel:null,layer:null,svg:null,els:new Map(),band:null,card:null,edit:null,drag:null,msg:'',msgBad:false,msgT:0,btn:null,cardK:'',seq:0};
-// « tout caché » (bouton œil, Maj+D) : rangé DANS la pièce (doc.c3Hid), enregistré avec elle
-// (Fred, 01/12 : « il faut sauvegarder l'état de visualisation des cotes par modèle ») — chaque pièce,
-// chaque composant d'un assemblage garde le sien ; une pièce neuve les montre
-Object.defineProperty(c3,'hidden',{enumerable:true,
-  get(){return typeof doc!=='undefined'&&!!doc&&doc.c3Hid===true;},
-  set(v){if(typeof doc==='undefined'||!doc)return;if(v)doc.c3Hid=true;else delete doc.c3Hid;}});
+// V1.5.30 — visibilité : une seule règle (Fred, 04/12 : « C'est moi qui décide quand elles apparaissent et
+// disparaissent, soit unitairement soit toutes d'un coup ! Par défaut, elles sont cachées ! »).
+// Une cote n'est montrée que si d.vu === true (rangé dans la pièce, enregistré avec elle) ; rien ne la montre
+// tout seul : ni la création d'une fonction (cotes posées cachées), ni l'outil Cote 3D, ni « montrer celles
+// d'une fonction » (seulement celles-là). Seule la cote que l'on pose soi-même (outil D) arrive montrée.
+// Plus de « tout caché » général (ancien doc.c3Hid, ancien d.hid : ignorés à l'ouverture → cotes cachées).
+function c3Vu(d){return !!d&&d.vu===true;}
+function c3AnyVu(){return c3List().some(c3Vu);}
+Object.defineProperty(c3,'hidden',{enumerable:true,get(){return !c3AnyVu();},set(v){}}); // lecture seule (anciens appels)
 const C3G=new WeakMap(); // cote → dernière lecture {v, k, p1, p2, n, c, a, r, X} (jamais enregistrée)
 function c3List(){if(typeof doc==='undefined'||!doc)return[];if(!Array.isArray(doc.cotes3d))doc.cotes3d=[];return doc.cotes3d;}
 function c3Ws(){try{return (document.body&&document.body.dataset.ws)||'cao';}catch(e){return 'cao';}}
@@ -244,6 +247,7 @@ function c3IsoLoc(d0){
     }catch(err){}finally{occFree(M.face);}
   });
   try{docPushUndo('Localisation ISO du cercle de trous');}catch(e){}
+  const iso0=new Set(c3List());
   const mk=(r,cy)=>{const x=c3New(r,null,'datum');x.l=c3NextLetter();
     // sur un cylindre : la lettre en haut à gauche de son cercle (à 135° autour de l'axe), pas sur le trait de Ø de perçage
     if(cy){try{const M=parMesFace(r),b=M&&c3Box(M.face);if(M)occFree(M.face);
@@ -264,7 +268,8 @@ function c3IsoLoc(d0){
   if(hole){hole.gdt=hole.gdt||[];if(!hole.gdt.some(f=>f&&f.sym==='pos'))hole.gdt.push({sym:'pos',dia:true,val:0.1,mod:'',refs:[la,lb].filter(Boolean).map(l=>({l,m:''}))});}
   if(!c3HaxOf(rp)){const x=c3HaxNew(ref,rp);if(!x.err){x.name=c3NameNext();c3List().push(x);}}
   c3List().forEach(x=>{if(x&&(x===pcd||(x.k==='angle'&&x.polar===rp.id)))x.fmt='box';});
-  try{c3Dirty();}catch(e){}c3.els.forEach(el=>{el.html=null;});c3.cardK='';if(c3.hidden)c3Hide(false);
+  try{c3Dirty();}catch(e){}c3.els.forEach(el=>{el.html=null;});c3.cardK='';
+  c3List().forEach(x=>{if(x&&(!iso0.has(x)||x===hole||x===pcd))x.vu=true;});c3VisSync();
   c3Select(hole||pcd);
   c3Say('Localisation ISO : '+(la?'référence '+la+' (face d’entrée)':'pas de face d’entrée plane')+(lb?', '+lb+' (cylindre centré sur l’axe)':'')
     +' ; ⌖ Ø0,1 '+[la,lb].filter(Boolean).join(' ')+' sur les trous ; Ø de perçage'+(c3List().some(x=>x.k==='angle'&&x.polar===rp.id)?' et angles':'')+' encadrés.');
@@ -796,8 +801,7 @@ function c3AutoRun(){
   let n=0,nm='';
   ids.forEach(id=>{const f=c3Feat(id);if(!f||f.visible===false||f.suppressed)return;
     let k=0;try{k=c3AutoFeat(f);}catch(e){k=0;}if(k){n+=k;nm=f.name||f.id;}});
-  if(n){if(c3.hidden)c3Hide(false);try{c3Dirty();}catch(e){}c3.cardK='';
-    c3Say(n+' cote'+(n>1?'s':'')+' 3D posée'+(n>1?'s':'')+(ids.length===1?' pour « '+nm+' »':'')+' — clic droit sur une cote pour la cacher.');c3Wake();}
+  if(n){try{c3Dirty();}catch(e){}c3.cardK='';c3Wake();} // posées cachées : rien n'apparaît (Fred, 04/12)
   return n;
 }
 function c3AutoFaces(pre){
@@ -1639,7 +1643,7 @@ function c3New(a,b,k){
   return d;
 }
 function c3Add(d){
-  if(c3.hidden)c3Hide(false);
+  d.vu=true; // posée soi-même : montrée (les autres ne bougent pas)
   if(!d.name&&!c3IsNote(d))d.name=c3NameNext();
   try{docPushUndo('Cote 3D');}catch(e){}
   c3List().push(d);c3Refresh(d);
@@ -1683,7 +1687,6 @@ function c3SetDrive(d,drv){
 }
 /* ── l'outil ── */
 function c3ToolStart(){
-  if(c3.hidden)c3Hide(false);
   if(typeof occHas!=='function'||!occHas()){c3Say('Cote 3D : le noyau exact (OCCT) est requis.',true);return;}
   try{if(typeof parMesPick!=='undefined'&&parMesPick)parMesPickCancel(false);}catch(e){}
   try{clearMeasure();}catch(e){}
@@ -2071,8 +2074,8 @@ function c3Geo(d,g){
 }
 function c3FitBox(box){
   // recadrage : la boîte de la pièce s'agrandit des cotes 3D visibles (traits, bouts de cote déportée)
-  if(!box||box.isEmpty()||c3.hidden||c3Ws()!=='cao')return;
-  c3List().forEach(d=>{if(d.hid)return;const g=C3G.get(d);if(!g||d.err)return;
+  if(!box||box.isEmpty()||c3Ws()!=='cao')return;
+  c3List().forEach(d=>{if(!c3Vu(d))return;const g=C3G.get(d);if(!g||d.err)return;
     try{const G=c3Geo(d,g);['A2','B2','A3','B3','p1','Q','p0','q0'].forEach(k=>{const v=G[k];if(v&&v.isVector3&&isFinite(v.x))box.expandByPoint(v);});}catch(e){}});
 }
 function c3So(d,sg){
@@ -2093,13 +2096,13 @@ function c3Render(RS){
   const S=typeof scene!=='undefined'?scene:null;
   const L=c3.layer&&c3.layer.isConnected?c3.layer:null;
   const on=RS&&RS===S&&c3Ws()==='cao'&&!(typeof skEdit!=='undefined'&&skEdit);
-  if(!on||(c3.hidden&&!c3Tool&&!c3.choice)||(!c3List().length&&!c3Tool&&!c3.choice&&!(c3.msg&&c3Now()-c3.msgT<6000))){if(L&&L.style.display!=='none')L.style.display='none';return;}
+  if(!on||(!c3AnyVu()&&!c3.sel&&!c3Tool&&!c3.choice&&!(c3.msg&&c3Now()-c3.msgT<6000))||(!c3List().length&&!c3Tool&&!c3.choice&&!(c3.msg&&c3Now()-c3.msgT<6000))){if(L&&L.style.display!=='none')L.style.display='none';return;}
   const Ly=c3LayerSync();if(!Ly)return;if(Ly.style.display==='none')Ly.style.display='';
   const W=Ly.clientWidth,H=Ly.clientHeight,vd=new THREE.Vector3();camera.getWorldDirection(vd);
   const alive=new Set();
   c3List().forEach(d=>{
     alive.add(d.id);
-    if(d.hid&&c3.sel!==d){const e0=c3.els.get(d.id);if(e0){e0.g.style.display='none';e0.lab.style.display='none';}return;}
+    if(!c3Vu(d)&&c3.sel!==d){const e0=c3.els.get(d.id);if(e0){e0.g.style.display='none';e0.lab.style.display='none';}return;}
     let g=C3G.get(d);if(!g){g=c3Refresh(d);if(g.err)g=null;}
     const note=c3IsNote(d),el=c3El(d),col=c3Col(d.err?'rouge':c3.sel===d?'orange':note?'note':d.drive?'bleu':'gris');
     el.ext.setAttribute('stroke',col);el.ln.setAttribute('stroke',col);el.ar.setAttribute('fill',col);
@@ -2537,23 +2540,16 @@ function c3Key(e){
 }
 function c3BtnSync(){const b=c3.btn;if(!b)return;b.classList.toggle('on',!!c3Tool);b.setAttribute('aria-pressed',c3Tool?'true':'false');}
 function c3Eye(){
-  // bouton œil / Maj+D : quelque chose de caché → tout montrer ; sinon tout cacher
-  const some=c3.hidden||c3List().some(d=>d.hid);
-  if(some){let k=0;c3List().forEach(d=>{if(d.hid){delete d.hid;k++;}});if(k)try{c3Dirty();}catch(e){}c3Hide(false);}
-  else c3Hide(true);
+  // bouton œil / Maj+D : au moins une cote montrée → toutes cachées ; aucune → toutes montrées
+  c3HideSet(c3List(),c3AnyVu());
 }
 function c3Hide(h){
-  // « tout caché » (c3.hidden) ; une cote cachée seule (clic droit) garde d.hid
-  const h0=c3.hidden;
-  c3.hidden=h==null?!c3.hidden:!!h;
-  if(c3.hidden){c3.sel=null;c3.choice=null;}
-  if(c3.hidden!==h0)try{c3Dirty();}catch(e){} // état de la pièce : ●, annulation, enregistrement
-  c3VisSync();
-  c3Wake();
+  // toutes d'un coup : h true = cacher, false = montrer, rien = inverser
+  c3HideSet(c3List(),h==null?c3AnyVu():!!h);
 }
 function c3VisSync(){
   // bouton œil = état de la pièce affichée (ouverture, Nouveau, changement de composant, annulation)
-  const b=c3.btnVis;if(!b)return;const hd=c3.hidden,on=!hd&&c3List().length>0,k=(hd?'1':'0')+(on?'1':'0');
+  const b=c3.btnVis;if(!b)return;const hd=!c3AnyVu(),on=!hd,k=(hd?'1':'0')+(on?'1':'0');
   if(b.dataset.c3k===k)return;b.dataset.c3k=k;
   b.classList.toggle('on',on);b.setAttribute('aria-pressed',hd?'false':'true');
   b.title=(hd?'Montrer':'Cacher')+' les cotes 3D (Maj+D)';b.innerHTML=c3EyeSvg(hd);
@@ -2567,16 +2563,23 @@ function c3FeatOf(d){
   }catch(e){return null;}
 }
 function c3OfFeat(fid){return c3List().filter(d=>{const f=c3FeatOf(d);return f&&f.id===fid;});}
-function c3HideSet(L,h){if(!L.length)return;L.forEach(d=>{if(h)d.hid=true;else delete d.hid;if(h&&c3.sel===d)c3.sel=null;});if(!h&&c3.hidden)c3.hidden=false;try{c3Dirty();}catch(e){}c3.cardK='';c3Hide(c3.hidden);}
+function c3HideSet(L,h){
+  // cacher (h) ou montrer ces cotes-là, et seulement elles
+  let k=0;L.forEach(d=>{if(!d)return;if(h){if(d.vu){delete d.vu;k++;}if(c3.sel===d)c3.sel=null;}else if(!d.vu){d.vu=true;k++;}delete d.hid;});
+  if(h&&!c3AnyVu())c3.choice=null;
+  if(k)try{c3Dirty();}catch(e){} // état de la pièce : ●, annulation, enregistrement
+  c3.cardK='';c3VisSync();c3Wake();
+}
 function c3Menu(ev,d){
   // clic droit sur une cote : cacher celle-ci, cacher / montrer celles de sa fonction, tout montrer, supprimer
   ev.preventDefault();ev.stopPropagation();
   let m=document.getElementById('c3Menu');
   if(!m){m=document.createElement('div');m.id='c3Menu';document.body.appendChild(m);
     document.addEventListener('pointerdown',e=>{if(m.style.display!=='none'&&!m.contains(e.target))m.style.display='none';},true);}
-  const f=c3FeatOf(d),L=f?c3OfFeat(f.id):[],nh=c3List().filter(x=>x.hid).length;
-  const it=[['Cacher cette cote',()=>c3HideSet([d],true)]];
-  if(f&&L.length)it.push(['Cacher les cotes de « '+(f.name||f.id)+' » ('+L.length+')',()=>c3HideSet(L,true)]);
+  const f=c3FeatOf(d),L=f?c3OfFeat(f.id):[],nh=c3List().filter(x=>!c3Vu(x)).length,nv=c3List().length-nh;
+  const it=[[c3Vu(d)?'Cacher cette cote':'Montrer cette cote',()=>c3HideSet([d],c3Vu(d))]];
+  if(f&&L.length>1)it.push(['Cacher les cotes de « '+(f.name||f.id)+' » ('+L.length+')',()=>c3HideSet(L,true)]);
+  if(nv>1)it.push(['Cacher toutes les cotes ('+nv+')',()=>c3HideSet(c3List(),true)]);
   if(nh)it.push(['Montrer toutes les cotes ('+nh+' cachée'+(nh>1?'s':'')+')',()=>c3HideSet(c3List(),false)]);
   it.push(['Supprimer la cote',()=>c3Remove(d)]);
   it.push([(c3AutoOn()?'✓ ':'')+'Cotes 3D posées à chaque création',()=>{c3AutoSet(!c3AutoOn());c3Say(c3AutoOn()?'Les nouvelles fonctions recevront leurs cotes 3D.':'Plus de cotes 3D automatiques (les cotes posées restent).');}]);
@@ -2598,15 +2601,16 @@ function c3CtxSync(t){
     const plus=L.length>0;
     if(!a){a=document.createElement('button');a.type='button';a.id='ctxC3a';M.appendChild(a);}
     a.textContent=plus?'📐 Poser les cotes 3D qui manquent':'📐 Poser ses cotes 3D';a.style.display='';
-    a.onclick=e=>{e.stopPropagation();try{hideCtx();}catch(x){}let k=0;try{k=c3AutoFeat(fa);}catch(x){k=0;}
-      if(k){if(c3.hidden)c3Hide(false);try{c3Dirty();}catch(x){}c3Say(k+' cote'+(k>1?'s':'')+' 3D posée'+(k>1?'s':'')+'.');}
+    a.onclick=e=>{e.stopPropagation();try{hideCtx();}catch(x){}let k=0;const L0=new Set(c3List());try{k=c3AutoFeat(fa);}catch(x){k=0;}
+      if(k){c3HideSet(c3List().filter(x=>!L0.has(x)),false); // demandées pour cette fonction : celles-là montrées
+        try{c3Dirty();}catch(x){}c3Say(k+' cote'+(k>1?'s':'')+' 3D posée'+(k>1?'s':'')+'.');}
       else c3Say(plus?'Rien ne manque : les cotes 3D de « '+(fa.name||fa.id)+' » sont toutes posées.':'Aucune cote 3D à poser pour « '+(fa.name||fa.id)+' ».',!plus);c3Wake();};
   }else if(a)a.style.display='none';
   if(!L.length){if(b)b.style.display='none';return;}
   if(!b){b=document.createElement('button');b.type='button';b.id='ctxC3';M.appendChild(b);}
-  const vis=L.some(d=>!d.hid)&&!c3.hidden;
+  const vis=L.some(c3Vu);
   b.textContent=(vis?'👁 Cacher ses cotes 3D (':'👁 Montrer ses cotes 3D (')+L.length+')';b.style.display='';
-  b.onclick=e=>{e.stopPropagation();try{hideCtx();}catch(x){}c3HideSet(L,vis);c3Wake();};
+  b.onclick=e=>{e.stopPropagation();try{hideCtx();}catch(x){}c3HideSet(L,vis);};
 }
 function c3EyeSvg(off){return '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>'+(off?'<path d="M4 20L20 4"/>':'')+'</svg>';}
 function c3Init(){
@@ -2621,7 +2625,7 @@ function c3Init(){
       b.setAttribute('aria-label','Cote 3D');b.setAttribute('aria-pressed','false');
       b.onclick=ev=>{if(ev)ev.stopPropagation();if(c3Tool)c3ToolStop();else c3ToolStart();};
       vb.insertBefore(b,st||null);c3.btn=b;
-      const v=document.createElement('button');v.id='btnC3Vis';v.setAttribute('aria-pressed','true');v.title='Cacher les cotes 3D (Maj+D)';v.innerHTML=c3EyeSvg(false);
+      const v=document.createElement('button');v.id='btnC3Vis';v.setAttribute('aria-pressed','false');v.title='Montrer les cotes 3D (Maj+D)';v.innerHTML=c3EyeSvg(true);
       v.onclick=ev=>{if(ev)ev.stopPropagation();if(c3Tool)c3ToolStop();c3Eye();};
       vb.insertBefore(v,st||null);c3.btnVis=v;
     }
@@ -2708,7 +2712,7 @@ function c3OrdGeo(d,g){
   const w=g.n?new THREE.Vector3().crossVectors(g.n,u):new THREE.Vector3();if(w.lengthSq()>1e-9)w.normalize();
   return {u,w,off:lev-u.dot(P1),axl:[],ord:true,A:P1,B:P2,A2,B2,A3:A2.clone().addScaledVector(u,2),B3:B2.clone().addScaledVector(u,2)};
 }
-function c3OrdHead(d){return c3List().find(x=>x&&x.ord&&x.og===d.og&&!x.hid)||d;}
+function c3OrdHead(d){return c3List().find(x=>x&&x.ord&&x.og===d.og&&c3Vu(x))||d;}
 function c3OrdDraw(d,g,el,col,W,H,vd){
   const G=c3Geo(d,g),head=c3OrdHead(d)===d;
   const b=c3Proj(G.B,W,H),b3=c3Proj(G.B3,W,H),a=c3Proj(G.A,W,H),a3=c3Proj(G.A3,W,H);

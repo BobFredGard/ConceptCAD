@@ -260,10 +260,22 @@ function skBRepPlanarRefs(shape){
     return uniq.length?uniq:null;
   }catch(e){return null;}
 }
+/* V1.5.24 (Fred, 04/12 : arc de 3 822 km de rayon dans l'esquisse 4 de MERLIN-45-002, « issu d'un STEP
+   issue de Créo je pense » ; « Oui, en lignes ») : une arête presque droite exportée en arc de cercle
+   géant se projette en LIGNE — plus de centre à des milliers de km, fixé, dans l'esquisse. Presque
+   droite = aucun point à plus de SK_ARC_DROIT de la corde (3 822 km sur 10 mm : 3·10⁻⁶ mm). */
+const SK_ARC_DROIT=0.002;
+function skPresqueDroit(ax,ay,bx,by,pts){
+  const cl=Math.hypot(bx-ax,by-ay);if(!(cl>1e-6))return false;
+  for(const p of pts){if(!p||!isFinite(p[0])||!isFinite(p[1]))return false;
+    if(Math.abs((p[0]-ax)*(by-ay)-(p[1]-ay)*(bx-ax))/cl>SK_ARC_DROIT)return false;}
+  return true;
+}
 function skArcRef(cx,cy,r,ax,ay,bx,by,mx,my){
   // Référence projetée d'une arête circulaire : cercle si fermée, sinon arc {a1,a2} tracé
   // en sens trigonométrique de a1 à a2 ET contenant le milieu réel (mx,my) de l'arête.
-  if(Math.hypot(bx-ax,by-ay)<Math.max(1e-6,r*1e-6))return{type:'circle',cx,cy,r};
+  if(skPresqueDroit(ax,ay,bx,by,[[mx,my]]))return{x1:ax,y1:ay,x2:bx,y2:by}; // V1.5.24 : arc géant → ligne (avant le test de fermeture, relatif au rayon)
+  if(Math.hypot(bx-ax,by-ay)<Math.max(1e-6,Math.min(r*1e-6,1e-3)))return{type:'circle',cx,cy,r}; // V1.5.24 : fermée à 1 µm au plus (r·10⁻⁶ seul : 3,8 mm pour un rayon de 3 822 km)
   let a1=Math.atan2(ay-cy,ax-cx),a2=Math.atan2(by-cy,bx-cx);
   if(isFinite(mx)&&isFinite(my)&&!angInArc(Math.atan2(my-cy,mx-cx),a1,a2)){const t=a1;a1=a2;a2=t;}
   return{type:'arc',cx,cy,r,a1,a2};
@@ -451,6 +463,7 @@ function findClosestProjectedEdge(sk,x,y,preferMid,wantType,edgesOver,noPoint){
               cy=(sq0*(p2[0]-p1[0])+sq1*(p0[0]-p2[0])+sq2*(p1[0]-p0[0]))/d2;
               r=Math.hypot(p0[0]-cx,p0[1]-cy);
               if(r>0.5){ let dev=0; for(const p of pts2){const dd=Math.abs(Math.hypot(p[0]-cx,p[1]-cy)-r); if(dd>dev)dev=dd;} if(dev<0.4) isCirc=true; }
+              const pa=pts2[0],pb=pts2[pts2.length-1];if(isCirc&&skPresqueDroit(pa[0],pa[1],pb[0],pb[1],pts2))isCirc=false; // V1.5.24 : arc géant → ligne
             }
           }
           let pr;
@@ -690,8 +703,18 @@ function projPreUpdate(){
 function projVisMap(B){
   // → fonction point 3D → [x, y] du plan où il apparaît à l'écran, ou null (vue de face : inutile)
   try{
-    if(typeof skPersp!=='function'||!skPersp()||!_skH||!camera||!camera.isPerspectiveCamera)return null;
-    const C=camera.position,n=B.n,o=B.o,u=B.u,v=B.v;
+    if(typeof skPersp!=='function'||!skPersp()||!camera)return null;
+    const n=B.n,o=B.o,u=B.u,v=B.v;
+    if(camera.isOrthographicCamera){ // V1.5.15 : vue inclinée orthographique, rayons parallèles au regard
+      const D=skOrbWorld(skOrb.D),dn=D.dot(n);if(Math.abs(dn)<1e-9)return null;
+      return p=>{
+        const X0=p[0]-o.x,Y0=p[1]-o.y,Z0=p[2]-o.z,t=-(X0*n.x+Y0*n.y+Z0*n.z)/dn;
+        const X=X0+D.x*t,Y=Y0+D.y*t,Z=Z0+D.z*t;
+        return [X*u.x+Y*u.y+Z*u.z,X*v.x+Y*v.y+Z*v.z];
+      };
+    }
+    if(!_skH||!camera.isPerspectiveCamera)return null;
+    const C=camera.position;
     const nc=n.x*(o.x-C.x)+n.y*(o.y-C.y)+n.z*(o.z-C.z);
     return p=>{
       const dx=p[0]-C.x,dy=p[1]-C.y,dz=p[2]-C.z,den=n.x*dx+n.y*dy+n.z*dz;
@@ -725,6 +748,7 @@ function projEdgeVue(e,B,x,y,vis){
         let dev=0;
         for(const p of pts2){const dd=Math.abs(Math.hypot(p[0]-cx,p[1]-cy)-r); if(dd>dev)dev=dd;}
         if(dev<0.35){ isCirc=true; arcA1=Math.atan2(p0[1]-cy,p0[0]-cx); arcA2=Math.atan2(pts2[pts2.length-1][1]-cy,pts2[pts2.length-1][0]-cx); }
+        {const pb=pts2[pts2.length-1];if(isCirc&&skPresqueDroit(p0[0],p0[1],pb[0],pb[1],pts2))isCirc=false;} // V1.5.24 : arc géant → ligne
       }
     }
   }
@@ -1225,7 +1249,24 @@ function skFitView(){
     {const{W,H}=svgSize();skView={s:Math.max(SK_SCALE_MIN,Math.min(W,H)/SK_DEF_SPAN),cx:0,cy:0};} // esquisse vide : ~130 mm visibles
     skUpdateTols();if(skEdit)drawSketch2D();return;}
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
-  ids.forEach(pid=>{const p=P[pid];if(p.x<x0)x0=p.x;if(p.x>x1)x1=p.x;if(p.y<y0)y0=p.y;if(p.y>y1)y1=p.y;});
+  // V1.5.21 (Fred, 04/12, MERLIN-45-002, esquisse 4 : « je ne vois rien ») : on cadre le TRACÉ — un
+  // centre d'arc n'est pas du dessin. Une arête presque droite projetée en arc de 3 822 km de rayon
+  // mettait son centre à des milliers de km : le cadrage dézoomait au minimum, la pièce disparaissait.
+  // Arcs : extrémités + points de l'arc ; cercles : centre ± rayon ; autres points tels quels.
+  const add=(x,y)=>{if(!isFinite(x)||!isFinite(y))return;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;};
+  const centre=new Set(),autre=new Set();
+  (skEdit.entities||[]).forEach(e=>{
+    if(!e)return;
+    for(const k in e){if(typeof e[k]==='string'&&P[e[k]]&&k!=='id')(e.t==='arc'&&k==='pc'?centre:autre).add(e[k]);}
+    try{
+      if(e.t==='arc'){const C=P[e.pc],an=arcAngles(skEdit,e);
+        if(C&&an&&isFinite(e.r||0)){const r=Math.hypot(P[e.pa].x-C.x,P[e.pa].y-C.y);
+          for(let i=0;i<=16;i++){const t=an.a1+(an.a2-an.a1)*i/16;add(C.x+r*Math.cos(t),C.y+r*Math.sin(t));}}}
+      else if(e.t==='circle'&&P[e.pc]&&e.r>0){const C=P[e.pc];add(C.x-e.r,C.y-e.r);add(C.x+e.r,C.y+e.r);}
+    }catch(err){}
+  });
+  ids.forEach(pid=>{if(centre.has(pid)&&!autre.has(pid))return;const p=P[pid];add(p.x,p.y);});
+  if(!(x1>=x0))ids.forEach(pid=>{const p=P[pid];add(p.x,p.y);}); // rien d'autre : tous les points
   // bw/bh plancher 0,01 mm (était 1 mm : une esquisse de 0,5 mm cadrait comme 1 mm)
   const{W,H}=svgSize(),bw=Math.max(x1-x0,0.01),bh=Math.max(y1-y0,0.01);
   skView.s=Math.max(SK_SCALE_MIN,Math.min(SK_SCALE_MAX,Math.min(W/bw,H/bh)*0.7));

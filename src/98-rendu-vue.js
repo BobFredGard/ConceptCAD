@@ -307,7 +307,8 @@ function vEnvTick(){
     if(m.castShadow&&m.visible){const g=m.geometry,p=g&&g.attributes&&g.attributes.position;sg.push(m.id,g?g.id:0,p?p.version:0,...m.matrixWorld.elements);}
   });
   const fl=vEnvS.floor,sun=vEnvS.sun;if(!shW||!fl||!sun)return;
-  fl.visible=!box.isEmpty();if(box.isEmpty())return;
+  const flHide=typeof floorFaoHide==='function'&&floorFaoHide(); // V1.5.18 : plan d'ombre caché en FAO, comme le sol
+  fl.visible=!box.isEmpty()&&!flHide;if(box.isEmpty()||flHide)return;
   const dark=!envW||C.amb==='noir'||C.amb==='atelier';fl.material.opacity=dark?0.55:0.32;
   box.getCenter(_vEnvC);const R=box.getSize(_vEnvSz).length()*0.5||50;
   fl.scale.set(R*14,R*14,1);

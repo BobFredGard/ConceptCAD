@@ -165,6 +165,8 @@ function faoPost(job,postId){
   if(ori32&&ax3)warns.push('3+2 (B'+ORI.b+' C'+ORI.c+') : '+post.label+' = machine 3 axes — indexation '+
     'IGNORÉE : B/C non commandés, programme émis en 3 axes (la pièce ne sera PAS inclinée). '+
     'Remettre 3 axes ou exporter sur Siemens.');
+  // V1.5.31 : contrôle final — liaisons, rapides et copies de répétition du programme tel qu'il part
+  try{ const GS=faoGardeSeq(job,SEQ); if(GS.length)warns.push('CONTRÔLE DE LA PIÈCE — la fraise entre dans la pièce : '+faoGardeSeqText(GS)); }catch(e){}
   const staleCh=(job.ops||[]).filter(function(o){
     return o&&o.on!==false&&((o.limit&&(o.limit.mode==='chain'||o.limit.mode==='sketch')&&o.limit.stale)||
       (o.limit2&&(o.limit2.mode==='chain'||o.limit2.mode==='sketch')&&o.limit2.stale)||(o.zlim&&o.zlim.stale));
@@ -513,6 +515,7 @@ function faoOpLabel(op,job){
   const tag=tool?(' [T'+tool.num+' D'+tool.d+(dc?(' corr '+(dc>0?'+':'')+dc):'')+']'):'';
   const off=(op&&op.on===false)?' (désactivée)':'';
   const RA=faoRA(op||{});
+  if(typeof op.name==='string'&&op.name.trim())return op.name.trim()+tag+off; // V1.5.20 : nom choisi par l'utilisateur
   const ra=((op&&(op.type==='pocket'||op.type==='contour'||op.type==='rough3d'||op.type==='facing'))&&(RA.radial>0||RA.axial>0))?(' R'+RA.radial+' A'+RA.axial):'';
   const lim=((op&&op.limit&&(op.limit.mode==='rect'||((op.limit.mode==='chain'||op.limit.mode==='sketch')&&(op.limit.loop||[]).length>=3)))
     ?' [limite]'+(op.limit.stale?'⚠':''):'')
@@ -534,6 +537,7 @@ function faoOpLabel(op,job){
   if(t==='contour'&&faoContourProfil(op))return 'Contour '+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(profil à sélectionner) ')+op.ztop+' -> '+op.zbot+ra+tag+off;
   if(t==='contour')return 'Contour ['+op.x0+','+op.y0+' -> '+op.x1+','+op.y1+'] '+op.ztop+' -> '+op.zbot+ra+tag+off+lim;
   if(t==='drill')return 'Perçage '+((op.src==='model'&&op.holes)?op.holes:(op.pts||[])).length+' trou(s) '+op.ztop+' -> '+op.zbot+((+op.peck)>0?' Q'+op.peck:'')+tag+off+lim;
+  if(t==='rough3d'&&op.finDe)return "Finition de l'ébauche 3D "+op.ztop+' -> '+op.zbot+(op.finFond?' parois + fond':' parois')+tag+off+lim; // V1.5.1
   if(t==='rough3d')return 'Ébauche 3D '+op.ztop+' -> '+op.zbot+' ap '+op.ap+ra+tag+off+lim;
   if(t==='geofinish')return 'Finition pas '+op.step+tag+off+lim;
   if(t==='geodesic')return 'Géodésique pas '+op.step+' ('+((op.faces||[]).length?(op.faces.length+' face'+(op.faces.length>1?'s':'')):'faces à choisir')+')'+tag+off;
@@ -857,12 +861,51 @@ function faoRegenPurge(){
   });
   faoRegenTick();
 }
+/* V1.5.2 (Fred, 04/12 : « Ajouter une horloge à la place du triangle rouge sur l'opération en
+   cours de régénération ») : opérations dont le parcours se calcule EN CE MOMENT (triangle ⚠ d'une
+   ligne, « Tout régénérer » : boucle du fil principal ou cœurs de calcul). L'arbre et la fiche y
+   montrent une horloge qui tourne (faoHorlogeEl) au lieu du triangle. */
+let faoRegenCours=new Set();
+function faoEnCours(op){ return !!op&&faoRegenCours.has(op); }
+function faoCoursDebut(op){ if(op&&!faoRegenCours.has(op)){ faoRegenCours.add(op); faoRegenTick(); } }
+function faoCoursFaits(job){
+  // Retire celles dont le parcours en mémoire est maintenant à jour (fini sur un autre cœur).
+  let n=0;
+  faoRegenCours.forEach(function(op){
+    try{ const h=faoOpMovesHit(op),k=faoOpMovesKey(op,job); if(h&&k!==null&&h.key===k){ faoRegenCours.delete(op); n++; } }catch(e){}
+  });
+  return n;
+}
+function faoCoursVider(){ if(faoRegenCours.size){ faoRegenCours.clear(); faoRegenTick(); } }
+let faoHorlogeTimer=null;
+function faoHorlogeEl(title){
+  // Horloge qui tourne (12 cadrans, un pas toutes les 250 ms tant qu'il en reste une à l'écran).
+  const sk=document.createElement('span');
+  sk.className='stalei fao-horloge';
+  sk.textContent=String.fromCodePoint(0x1F550);
+  sk.title=title||'Parcours en cours de calcul…';
+  sk.style.cursor='default';
+  sk.onclick=function(ev){ try{ if(ev&&ev.stopPropagation)ev.stopPropagation(); }catch(e){} };
+  try{
+    if(!faoHorlogeTimer&&typeof setInterval==='function'&&document.querySelectorAll){
+      let k=0;
+      faoHorlogeTimer=setInterval(function(){
+        let L=null; try{ L=document.querySelectorAll('.fao-horloge'); }catch(e){ L=null; }
+        if(!L||!L.length){ clearInterval(faoHorlogeTimer); faoHorlogeTimer=null; return; }
+        k=(k+1)%12; const c=String.fromCodePoint(0x1F550+k);
+        for(let i=0;i<L.length;i++)L[i].textContent=c;
+      },250);
+    }
+  }catch(e){}
+  return sk;
+}
 function faoRegenTick(){
   // Une opération vient de finir : l'arbre retire son triangle.
   try{ if(typeof faoRenderTree==='function')faoRenderTree(); }catch(e){}
 }
 function faoRegenEnd(){
   faoRegenAttente=null;
+  faoRegenCours.clear();
   faoRegenTick();
 }
 function faoRegenOn(s,fn){
@@ -928,16 +971,20 @@ async function faoRefreshPreviewStream(){
   const fluxOp=new Map();
   await faoWkRemplir(job,ops,function(){ return tok!==faoStreamTok; },function(op,delta){
     if(g!==faoPrevGroup)return; // un autre dessin a pris la place
+    if(!faoRegenCours.has(op)){ faoRegenCours.add(op); faoRegenTick(); } // V1.5.2 : horloge
     const sp=faoSegSplit(delta,faoSegClipper(op,job),fluxOp.get(op)||null);
     fluxOp.set(op,sp.prev);
     faoPrevAdd(faoPrevOpGroup(op,g),sp); // opération masquée : sous-groupe éteint, « Afficher » l'allume
   },function(n,total,coeurs){
-    if(n>0)faoRegenTick(); // une opération finie sur un cœur : son triangle s'en va
+    if(n>0){ faoCoursFaits(job); faoRegenTick(); } // une opération finie sur un cœur : son horloge s'en va
     if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent='FAO : génération sur '+coeurs+' cœur'+(coeurs>1?'s':'')+', '+n+'/'+total+' opération'+(total>1?'s':'')+' terminée'+(n>1?'s':'')+'…';
   });
+  faoCoursFaits(job);
   for(let i=0;i<ops.length;i++){
-    if(tok!==faoStreamTok)return -1; // un autre rafraîchissement a pris la main
+    if(tok!==faoStreamTok){ faoCoursVider(); return -1; } // un autre rafraîchissement a pris la main
     const op=ops[i];
+    // V1.5.2 : horloge sur la ligne tant que son parcours se calcule (rien si déjà en mémoire)
+    try{ const h=faoOpMovesHit(op),k=faoOpMovesKey(op,job); if(!(h&&k!==null&&h.key===k))faoCoursDebut(op); }catch(e){}
     try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent='FAO : génération '+(i+1)+'/'+ops.length+'…'; }catch(e){}
     try{
       if(faoMeshOp(op)){
@@ -963,6 +1010,7 @@ async function faoRefreshPreviewStream(){
           try{ faoPrevAdd(faoPrevOpGroup(op,g),faoSegSplit(mv,faoSegClipper(op,job))); }catch(e){}
       }
     }catch(e){}
+    faoRegenCours.delete(op);
     faoRegenTick();
     await faoYieldUI();
   }

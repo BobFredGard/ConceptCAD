@@ -20,10 +20,15 @@ const { NCPU, masque, lancerProc, tuer, coeursPE } = require('../coeurs.cjs');
 const ROOT = path.join(__dirname, '..', '..');
 const REF = path.join(__dirname, 'reference.json');
 const DOC = path.join(ROOT, 'docs', 'parcours.md');
-const TIMEOUT = 15 * 60 * 1000;
+const TIMEOUT = (+process.env.PARCOURS_DELAI_MIN || 15) * 60 * 1000;
 const argv = process.argv.slice(2);
 const ECRIRE = argv.includes('--ecrire');
 const iF = argv.indexOf('--fichier'), FILTRE = iF >= 0 ? argv[iF + 1] : null;
+// sûreté : `npm run surete` (= --surete) relève, pour chaque opération, ce que le contrôle de la pièce a
+// retiré ou signalé (la fraise entrerait dans la pièce), les nombres non finis et les arcs faux ;
+// --dossier <chemin> prend tous les .conceptcad d'un dossier (pièces d'essai) au lieu des exemples
+const SURETE = argv.includes('--surete');
+const iD = argv.indexOf('--dossier'), DOSSIER = iD >= 0 ? argv[iD + 1] : null;
 const iJ = argv.findIndex(a => a === '-j' || a === '--jobs');
 const auto = Math.max(1, Math.min(NCPU - 1, Math.floor(os.freemem() / (700 * 1024 ** 2))));
 const JOBS = Math.max(1, parseInt(iJ >= 0 ? argv[iJ + 1] : process.env.TEST_JOBS, 10) || auto);
@@ -32,23 +37,27 @@ const nb = v => (v === null || v === undefined) ? '—' : Number(v).toLocaleStri
 
 // fichiers suivis par Git (pas les copies .bak ni les essais non versionnés)
 function exemples() {
+  if (DOSSIER) return fs.readdirSync(DOSSIER).filter(f => /\.conceptcad$/.test(f) && (!FILTRE || f.includes(FILTRE)))
+    .sort().map(f => path.join(DOSSIER, f));
   let l;
   try {
     l = execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', 'Exemples'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
   } catch (e) { l = fs.readdirSync(path.join(ROOT, 'Exemples')).map(f => 'Exemples/' + f); }
   return l.filter(f => /\.(conceptcad|miniFusion)$/.test(f) && (!FILTRE || f.includes(FILTRE))).sort();
 }
-const TYPES = { facing: 'Surfaçage', rough3d: 'Ébauche 3D', geofinish: 'Finition', geodesic: 'Géodésique', pocket: 'Poche',
+const TYPES = { facing: 'Surfaçage', rough3d: 'Ébauche 3D', geofinish: 'Finition 3D', geodesic: 'Géodésique', pocket: 'Poche',
   contour: 'Contour', drill: 'Perçage', chamfer: 'Chanfrein', slotcut: 'Découpe 3 tailles' };
 function taches() {
   const t = [];
   for (const f of exemples()) {
-    let b; try { b = JSON.parse(require('../lire-projet.cjs')(path.join(ROOT, f))); } catch (e) { continue; }
+    let b; try { b = JSON.parse(require('../lire-projet.cjs')(path.isAbsolute(f) ? f : path.join(ROOT, f))); } catch (e) { continue; }
     const d = b.doc || b;
+    if (SURETE) ((d.fao && d.fao.setups) || []).forEach(s => { if ((s.ops || []).some(o => o && o.on !== false))
+      t.push({ cle: path.basename(f) + ' › ' + (s.name || s.id) + ' › posage entier (collisions)', fichier: path.isAbsolute(f) ? f : path.join(ROOT, f), setup: s.id, op: '*' }); });
     ((d.fao && d.fao.setups) || []).forEach(s => (s.ops || []).forEach((o, i) => {
       if (!o || o.on === false) return;
-      t.push({ cle: f.replace(/^Exemples\//, '') + ' › ' + (s.name || s.id) + ' › ' + (i + 1) + '. ' + (TYPES[o.type] || o.type) + ' (' + o.id + ')',
-        fichier: path.join(ROOT, f), setup: s.id, op: o.id });
+      t.push({ cle: path.basename(f) + ' › ' + (s.name || s.id) + ' › ' + (i + 1) + '. ' + (TYPES[o.type] || o.type) + ' (' + o.id + ')',
+        fichier: path.isAbsolute(f) ? f : path.join(ROOT, f), setup: s.id, op: o.id });
     }));
   }
   return t;
@@ -104,7 +113,7 @@ function ecrireDoc(res) {
   const ouvriers = Array.from({ length: Math.min(JOBS, total) }, (_, i) =>
     (pcores ? { aff: masque(i < pcores.length ? pcores : ecores), P: i < pcores.length } : { aff: null }));
   console.log('PARCOURS : ' + total + ' opérations, ' + ouvriers.length + ' en parallèle' + (pcores ? ' (cœurs P d’abord)' : ''));
-  const res = {}, err = {};
+  const res = {}, err = {}, sur = {};
   const t0 = Date.now();
   let fini = 0;
   function lancer(t, w) {
@@ -119,7 +128,7 @@ function ecrireDoc(res) {
         const m = out.match(/RESUME (.*)\s*$/);
         let r = null; try { r = m && JSON.parse(m[1]); } catch (e) { r = null; }
         fini++;
-        if (r && r.resume) { res[t.cle] = { type: r.type, outil: r.outil, ms: Date.now() - debut, resume: r.resume }; }
+        if (r && r.resume) { res[t.cle] = { type: r.type, outil: r.outil, ms: Date.now() - debut, resume: r.resume }; sur[t.cle] = r.surete || (r.coll ? { coll: r.coll, seq: r.seq, gardeOn: 1 } : null); }
         else err[t.cle] = (r && r.err) || out.slice(-1500);
         console.log((res[t.cle] ? '· ' : '✗ ') + t.cle + ' — ' + sec(Date.now() - debut) + (w.P === undefined ? '' : (w.P ? ' (P)' : ' (E)')) + '  [' + fini + '/' + total + ']');
         resolve();
@@ -131,6 +140,28 @@ function ecrireDoc(res) {
   await Promise.all(ouvriers.map(ouvrier));
   console.log('');
   for (const k of Object.keys(err)) console.log('✗ ' + k + '\n' + String(err[k]).split('\n').map(l => '    ' + l).join('\n'));
+  if (SURETE) {
+    let nD = 0;
+    for (const k of Object.keys(sur).sort()) {
+      const s = sur[k]; if (!s) continue;
+      const q = [];
+      if (s.garde && (s.garde.n || s.garde.nr)) q.push((s.garde.signale ? 'entre dans la pièce (signalé) : ' : 'retiré par le contrôle : ') +
+        s.garde.n + ' coupe(s), ' + s.garde.nr + ' rapide(s), jusqu’à ' + s.garde.d + ' mm' + (s.garde.at ? ' en ' + s.garde.at.join(' / ') : ''));
+      (s.coll || []).forEach(h => q.push('collision op ' + h.idx + ' (' + h.type + ', ' + h.outil + ') : ' + ({ cut: 'fraise en rapide', holder: 'porte-outil', shank: 'queue' }[h.part] || h.part) +
+        ' dans la matière de ' + h.d + ' mm, ' + h.n + ' pas, en ' + h.at.join(' / ')));
+      (s.seq || []).forEach(h => q.push(h.err ? 'contrôle final : erreur ' + h.err : 'programme final, op ' + h.idx + ' (' + h.type + (h.copie ? ', copie' : '') + ') : ' +
+        h.n + ' coupe(s), ' + h.nr + ' rapide(s)/liaison(s) dans la pièce, jusqu’à ' + h.d + ' mm' + (h.at ? ' en ' + h.at.join(' / ') : '')));
+      if (s.nan) q.push(s.nan + ' point(s) non fini(s)');
+      if (s.arcs) q.push(s.arcs + ' arc(s) faux (jusqu’à ' + s.arcE + ' mm)');
+      if (!s.gardeOn) q.push('(hors contrôle de la pièce)');
+      if (q.length === 1 && !s.gardeOn) continue;
+      if (q.length) { nD++; console.log('⚠ ' + k + ' — ' + res[k].outil + '\n    ' + q.join('\n    ')); }
+    }
+    const ko = Object.keys(err).length;
+    console.log('Durée : ' + sec(Date.now() - t0));
+    console.log('SÛRETÉ : ' + (Object.keys(res).length - nD) + '/' + total + ' sans défaut' + (nD ? ', ' + nD + ' avec défaut' : '') + (ko ? ', ' + ko + ' erreur(s) de calcul' : ''));
+    process.exit(nD || ko ? 1 : 0);
+  }
   if (ECRIRE) {
     const nouv = FILTRE ? Object.assign({}, ref, res) : res;
     fs.writeFileSync(REF, JSON.stringify(nouv, null, 1) + '\n');

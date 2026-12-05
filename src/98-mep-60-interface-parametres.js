@@ -445,12 +445,15 @@
     }
     /* marqueur détail sur le parent */
     if(v.detail&&v.parent){
-      const par=mepView(sh,v.parent);
-      if(par){
-        const C=mepToSheet(par,v.detail.cx,v.detail.cy);
-        const rr=v.detail.r*par.scale;
-        mk('circle',{cx:C.x,cy:C.y,r:rr,class:'mepDetailC'});
-        if(v.label)mk('text',{x:C.x+rr*0.75+2,y:C.y-rr*0.75-2,class:'mepLbl','text-anchor':'start'}).textContent=v.label;
+      const D=mepDetailMark(sh,v);
+      if(D){
+        const hot=mepSt.detHov&&mepSt.detHov.vid===v.id?mepSt.detHov.part:'';
+        mk('circle',{cx:D.C.x,cy:D.C.y,r:D.rr,class:'mepDetailC'+(hot==='ring'?' mepCutHot':'')});
+        if(D.lead)mk('line',{x1:D.lead[0].x,y1:D.lead[0].y,x2:D.lead[1].x,y2:D.lead[1].y,class:'mepDetailC'});
+        if(D.L){
+          if(hot==='lbl')mk('rect',{x:D.L.x-D.L.w/2-1,y:D.L.y-D.L.h/2-1,width:D.L.w+2,height:D.L.h+2.2,class:'mepTtlHov'});
+          mk('text',{x:D.L.x,y:D.L.y+D.L.h/2,class:'mepLbl','text-anchor':'middle'}).textContent=v.label;
+        }
       }
     }
         {const tg=mepViewTitleGeo(v);
@@ -655,6 +658,37 @@
         const dS=Math.hypot(px-(E.tail.x+vx*t),py-(E.tail.y+vy*t)),dL=Math.hypot(px-E.lbl.x,py-E.lbl.y);
         if(dS<=tol||dL<=MEP_TEXT_STYLE.lblH*0.8)return{v,end:E.end,E};
       }}
+    return null;
+  }
+  /* V1.5.6 : cercle de détail sur la vue mère (Fred, 04/12 : « Il faut pouvoir modifier le Ø du
+     cercle et positionner sa lettre où l'on veut »). v.detail.lbl = [dx,dy] = centre de la lettre
+     par rapport au centre du cercle, en mm locaux de la vue mère (tourne avec elle) ; absent = coin
+     haut droit comme avant. Rayon en cours de tirage : mepSt.detPrev = {vid, r}. Lettre loin du
+     cercle : trait de rappel fin jusqu'au cercle. */
+  function mepDetailMark(sh,v){
+    if(!v||!v.detail||!v.parent)return null;
+    const par=mepView(sh,v.parent);if(!par)return null;
+    const d=v.detail,pv=mepSt.detPrev&&mepSt.detPrev.vid===v.id?mepSt.detPrev:null;
+    const r=pv?pv.r:d.r,C=mepToSheet(par,d.cx,d.cy),rr=r*par.scale;
+    const R={v,par,C,rr,r,L:null,lead:null};
+    if(!v.label)return R;
+    const h=MEP_TEXT_STYLE.lblH,w=String(v.label).length*mepFs(h)*0.64;
+    let x,y;
+    if(Array.isArray(d.lbl)&&Number.isFinite(+d.lbl[0])&&Number.isFinite(+d.lbl[1])){x=C.x+d.lbl[0]*par.scale;y=C.y+d.lbl[1]*par.scale;}
+    else{x=C.x+rr*0.75+2+w/2;y=C.y-rr*0.75-2-h/2;}
+    R.L={x,y,w,h};
+    const dx=x-C.x,dy=y-C.y,dist=Math.hypot(dx,dy);
+    if(dist>rr+h*1.6){const ux=dx/dist,uy=dy/dist,e=Math.max(w,h)/2+0.8;
+      R.lead=[{x:C.x+ux*rr,y:C.y+uy*rr},{x:x-ux*e,y:y-uy*e}];}
+    return R;
+  }
+  function mepDetailMarkAt(sh,px,py){
+    const tol=1.5/(mepSt.zoom||1)+0.4;
+    for(let i=sh.views.length-1;i>=0;i--){const v=sh.views[i];if(v.kind!=='detail')continue;
+      const D=mepDetailMark(sh,v);if(!D)continue;
+      if(D.L&&Math.abs(px-D.L.x)<=D.L.w/2+tol&&Math.abs(py-D.L.y)<=D.L.h/2+tol)return{v,part:'lbl',D};
+      if(Math.abs(Math.hypot(px-D.C.x,py-D.C.y)-D.rr)<=tol)return{v,part:'ring',D};
+    }
     return null;
   }
   /* titre de vue (COUPE A-A, DÉTAIL B…) : centré sur l'axe vertical de la vue (milieu de

@@ -102,6 +102,13 @@ const vm=require('vm');
     // ---- G : zone
     "const lp=faoSketchLoop('fsk1');",
     "att(!!lp&&lp.length>=4,'G : esquisse FAO utilisable comme zone');",
+    // V1.5.12 : un CERCLE seul (+ trait de construction) sert de zone
+    "s.sketches.push({id:'fsk3',name:'Cercle',plane:'FACE',fao:s.id,visible:true,origin:[0,0,0],axU:[1,0,0],axV:[0,1,0],axN:[0,0,1],",
+    "  points:{c:{x:30,y:25},a:{x:0,y:0},b:{x:10,y:0}},entities:[{id:'k1',t:'circle',pc:'c',r:8},{id:'k2',t:'line',p1:'a',p2:'b',construction:true}],constraints:[],dims:[],seq:4});",
+    "const lc=faoSketchLoop('fsk3');",
+    "att(!!lc&&lc.length>=48,'G : cercle seul utilisable comme zone ('+(lc?lc.length:0)+')');",
+    "if(lc){let s2=0,dm=0;for(let i=0;i<lc.length;i++){const p=lc[i],q=lc[(i+1)%lc.length];s2+=p[0]*q[1]-q[0]*p[1];dm=Math.max(dm,Math.abs(Math.hypot(p[0]-30,p[1]-25)-8));}",
+    "  att(s2>0,'G : cercle tourne dans le sens direct');att(dm<1e-9,'G : points sur le cercle R8 ('+dm+')');}",
     "return ATT;"
   ].join('\n');
   const out=await vm.runInContext('(async()=>{'+R+'\n})()',ctx);

@@ -381,6 +381,15 @@
          mepSt.sel=ca.v.id;mepSt.selDim=null;mepSt.selAxis=null;
          mepSt.pick={kind:'cutDrag',vid:ca.v.id,end:ca.end,s0:+shf[ca.end]||0,sx:P.x,sy:P.y,px0:P.px,py0:P.py,moved:false,undoPushed:false};
          mepSideShow();mepRender();return;}}
+      // V1.5.6 : cercle de détail sur la vue mère → lettre glissée où l'on veut, bord tiré = Ø
+      {const dm=mepDetailMarkAt(sh,P.x,P.y);
+       if(dm){mepSt.sel=dm.v.id;mepSt.selDim=null;mepSt.selAxis=null;
+         mepSt.pick=dm.part==='lbl'
+           ?{kind:'detLbl',vid:dm.v.id,ox:P.x-dm.D.L.x,oy:P.y-dm.D.L.y,px0:P.px,py0:P.py,moved:false,undoPushed:false}
+           :{kind:'detRing',vid:dm.v.id,px0:P.px,py0:P.py,moved:false};
+         mepStatus(dm.part==='lbl'?'Détail '+(dm.v.label||'')+' : glissez la lettre où vous voulez.'
+           :'Détail '+(dm.v.label||'')+' : tirez le bord du cercle pour changer son Ø.');
+         mepSideShow();mepRender();return;}}
       // tronçon d'une coupe brisée ? → glisser perpendiculairement à lui-même
       {const cs=mepCutSegAt(sh,P.x,P.y);
        if(cs){
@@ -670,6 +679,25 @@
         }
         return;
       }
+      if(pk.kind==='detLbl'||pk.kind==='detRing'){
+        const v=mepView(sh,pk.vid),par=v&&v.detail&&mepView(sh,v.parent);
+        if(par){
+          if(!pk.dragStarted){if(Math.hypot(P.px-pk.px0,P.py-pk.py0)<3)return;pk.dragStarted=true;}
+          const C=mepToSheet(par,v.detail.cx,v.detail.cy);
+          if(pk.kind==='detLbl'){
+            if(!pk.undoPushed){try{docPushUndo('Plan : lettre de détail');}catch(e){}pk.undoPushed=true;}
+            const x=P.x-pk.ox,y=P.y-pk.oy;
+            v.detail.lbl=[+((x-C.x)/par.scale).toFixed(3),+((y-C.y)/par.scale).toFixed(3)];pk.moved=true;
+          }else{
+            // Ø arrondi au 0,5 mm (vraie grandeur) ; la vue de détail suit au relâché
+            const dia=Math.max(0.5,Math.round(2*Math.hypot(P.x-C.x,P.y-C.y)/par.scale*2)/2);
+            mepSt.detPrev={vid:v.id,r:dia/2};pk.moved=Math.abs(dia/2-v.detail.r)>1e-9;
+            mepStatus('Détail '+(v.label||'')+' : Ø '+mepFmtNum(dia,1)+' mm — relâchez pour valider.');
+          }
+          mepRender();
+        }
+        return;
+      }
       if(pk.kind==='locPt'){mepLocMove(sh,P);return;}
       if(pk.kind==='blDrag'){ // V0.8.2 : bulle glissée
         const b=(sh.balloons||[]).find(q=>q.id===pk.id);
@@ -849,7 +877,9 @@
     {const tv=mepViewTitleAt(sh,P.x,P.y),tid=tv?tv.id:null;
      if(tid!==mepSt.ttlHov){mepSt.ttlHov=tid;try{mepRender();}catch(e){}}
      const ca=mepCutArrowAt(sh,P.x,P.y),ck=ca?{vid:ca.v.id,end:ca.end}:null,o=mepSt.cutHov;
-     if((ck&&(!o||o.vid!==ck.vid||o.end!==ck.end))||(!ck&&o)){mepSt.cutHov=ck;try{mepRender();}catch(e){}}}
+     if((ck&&(!o||o.vid!==ck.vid||o.end!==ck.end))||(!ck&&o)){mepSt.cutHov=ck;try{mepRender();}catch(e){}}
+     const dm=mepDetailMarkAt(sh,P.x,P.y),dk=dm?{vid:dm.v.id,part:dm.part}:null,od=mepSt.detHov;
+     if((dk&&(!od||od.vid!==dk.vid||od.part!==dk.part))||(!dk&&od)){mepSt.detHov=dk;try{mepRender();}catch(e){}}}
     const v=mepViewAt(sh,P.x,P.y);
     const id=v?v.id:null;
     if(id!==mepSt.hovView){mepSt.hovView=id;try{mepEntsOff?mepRender():mepVBDraw();}catch(e){}} // V0.99.55 : cadre seul
@@ -898,6 +928,17 @@
     if(pk.kind==='ttlDrag'){
       if(pk.moved)mepEdit('titre de vue',()=>{},true);
       mepSt.pick=null;mepRender();
+      return;
+    }
+    if(pk.kind==='detLbl'){
+      if(pk.moved)mepEdit('lettre de détail',()=>{},true);
+      mepSt.pick=null;mepRender();
+      return;
+    }
+    if(pk.kind==='detRing'){
+      const pv=mepSt.detPrev;mepSt.detPrev=null;mepSt.pick=null;
+      const v=pv&&mepView(mepSheet(),pv.vid);
+      if(v&&v.detail&&pk.moved)mepDetailSetDia(v,pv.r*2);else mepRender();
       return;
     }
     if(pk.kind==='locPt'){mepLocUp(mepSheet());return;}

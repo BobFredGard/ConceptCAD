@@ -126,6 +126,11 @@ function faoOpDefaults(type){
     // avalant (cav.txt relu anneau par anneau : 30 + 24 anneaux, TOUS dans le
     // même sens par front — la lecture « sens alterné » du 007 était fausse).
     traj:'scallop', sens:'avalant'});
+  // V1.5.26 (Fred, 04/12 : « crée moi une opération "Finition parois" qui reprend exactement ce que fait
+  // "Finition de l'ébauche" ») : Finition, trajectoire Parois — un tour des parois à chaque fond, à la
+  // cote, sans redite ni tour sans paroi, trous ignorés, entrée en arc (même générateur, finition seule)
+  if(type==='geofinishpar')return Object.assign({},base,{type:'geofinish',
+    traj:'parois', laisse:0, radial:0, axial:0, entry:'circ', ztop:s.z1, zbot:s.z0, sens:'avalant'});
   // 2026-10-21-001 : GÉODÉSIQUE — faces pilotes à choisir dans la vue (ensemble
   // de faces tangentes), pas mesuré sur la surface, glissement au contact.
   if(type==='geodesic')return Object.assign({},base,{type:'geodesic',
@@ -162,8 +167,9 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['pocketisl','+ Poche à îlots'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition'],['geodesic','+ Géodésique'],
-    ['pattern','+ Répétition']]; // V0.95.3 : src/89-fao-repetition.js
+    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['geofinishpar','+ Finition parois'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition 3D'],['geodesic','+ Géodésique'],
+    ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto']]; // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
+  // V1.5.26 : Finition parois = la finition de l'ébauche en opération seule (Finition, trajectoire Parois)
 }
 /* ================= interface FAO : arbre + fiches panneau droit ================= */
 // Arbre FAO dédié (overlay dans la vue 3D) : posages > opérations, état on/off,
@@ -327,19 +333,40 @@ function faoRegenOp(setupId,opId){
     return mv?mv.length:0;
   }catch(e){ return 0; }
 }
+// V1.5.4 : trajectoire « Parois » de la Finition
+const FAO_TRAJ_PAROIS=['parois','Parois · contours et îlots','Finition des parois : un tour du contour et des îlots à chaque fond, en un ou plusieurs paliers en Z ; contours complets ou seulement les manques.'];
+function faoGeoTrajOpts(){ return [['scallop','Crêtes constantes · offsets des bords'],['parallel','Parallèle · passes 3D'],FAO_TRAJ_PAROIS]; }
 function faoRestRows(d,setup,op){
   // V0.99.0 : BRUT de départ — celui du posage, ou ce qu'il reste après les opérations
   // précédentes (usinage de reprise, src/88-fao-57-brut-restant.js). V0.99.1 : finition aussi,
   // avec une marge pour aller un peu plus loin que la matière restante.
-  const fin=op.type!=='rough3d';
+  // V1.5.13 : poche à îlots aussi (Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" »)
+  const pi=op.type==='pocketisl';
+  const p25=faoRestPost(op); // V1.5.14 : surfaçage, poche, contour, chanfrein
+  const fin=op.type!=='rough3d'&&!pi&&!p25;
   d.appendChild(faoH('Brut'));
   const rB=faoRow();
   const setRest=function(v){ if(v==='restant')op.brut='restant'; else{ delete op.brut; delete op.restIgn; delete op.restMarge; } try{renderProps();}catch(e){} };
-  if(fin){
+  if(fin&&faoParoisOn(op)){
+    // V1.5.4 (Fred : « elle peut être complète ou juste finir les manques ») : contours complets,
+    // ou seulement là où il reste de la matière (petits rayons qu'une fraise plus grosse n'a pas faits)
+    rB.appendChild(faoLab('Parois'));
+    rB.appendChild(faoSel([
+      ['posage','Contours complets','Tous les contours de la zone, îlots compris : un tour complet à chaque palier.'],
+      ['restant','Seulement les manques','Les opérations actives placées avant celle-ci sont rejouées : la fraise ne repasse que là où il reste de la matière (coins et petits rayons qu’une fraise plus grosse n’a pas atteints), plus la marge.']],
+      faoRestOn(op)?'restant':'posage',
+      function(v){ faoSnapshot('parois'); setRest(v); faoChanged(); },
+      'Contours complets, ou finition des manques laissés par les opérations précédentes.'));
+    d.appendChild(rB);
+  }else if(fin||pi||p25){
     // V0.99.3 (demande de Fred) : une finition ne « part » pas d'un brut — elle passe partout,
     // ou seulement là où il reste de la matière. Une simple case, pas un choix de départ.
     const cbR=document.createElement('input'); cbR.type='checkbox'; cbR.checked=faoRestOn(op);
-    cbR.title='Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+    cbR.title=p25?('Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+      'seules les passes qui enlèvent encore de la matière sont gardées (plus la marge) ; ailleurs, la fraise passe par-dessus en rapide. '+
+      'Case vide : toutes les passes, comme si rien n’avait encore été usiné.'):pi?('Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
+      'la poche ne vide que la matière qui reste (coins, recoins et canaux qu’une fraise plus grosse n’a pas atteints) et ne refait les tours des parois et des îlots que là où il reste quelque chose. '+
+      'Case vide : la poche part du brut du posage.'):'Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris) sont rejouées ; '+
       'la finition ne passe que là où il reste de la matière (congés et recoins qu’une fraise plus grosse n’a pas atteints, crêtes trop hautes), plus la marge. '+
       'Case vide : la finition passe sur toute la zone.';
     cbR.onchange=function(){ faoSnapshot('brut restant'); setRest(cbR.checked?'restant':'posage'); faoChanged(); };
@@ -363,10 +390,11 @@ function faoRestRows(d,setup,op){
   const rI=faoRow();
   rI.appendChild(faoLab('Ignorer moins de'));
   rI.appendChild(faoNum(faoRestIgnore(op),function(v){ op.restIgn=Math.max(0,Math.min(5,v)); },44,0.05,
+    (pi||p25)?'Épaisseur de matière restante (mm) que l’opération ne va pas chercher : plus mince, elle est vue comme déjà vidée. '+String(FAO_REST_IGN_PI).replace('.',',')+' mm par défaut.':
     fin?'Épaisseur de matière restante (mm) que la finition ne va pas chercher : les crêtes plus basses que cela, laissées par la finition précédente, ne déclenchent pas de passe. '+String(FAO_REST_IGN_FIN).replace('.',',')+' mm par défaut.'
       :'Épaisseur de matière restante (mm) que l’ébauche ne va pas chercher : la surépaisseur laissée par l’opération précédente le long des parois et des fonds ne déclenche pas de passe. 0,25 mm par défaut.'));
   rI.appendChild(faoLab('mm'));
-  if(fin){
+  if(fin||p25){
     rI.appendChild(faoLab('Marge'));
     rI.appendChild(faoNum(faoRestMarge(op),function(v){ op.restMarge=Math.max(0,Math.min(50,v)); },44,0.5,
       'Les passes continuent sur cette longueur (mm) de part et d’autre de la matière restante, pour se raccorder en douceur à la surface déjà finie. '+String(FAO_REST_MARGE).replace('.',',')+' mm par défaut.'));
@@ -379,7 +407,7 @@ function faoRestRows(d,setup,op){
       (faoToolOrder(setup)!=='list'?' (ordre d’usinage par outil)':'')+
       (di&&di.tilt?(' (dont '+di.tilt+' en 3+2)'):'')+' : seule la matière qui reste est usinée.'+
       (di&&isFinite(+di.ms)?(' Carte calculée en '+(di.ms/1000).toFixed(1).replace('.',',')+' s, maille '+String(di.pas).replace('.',',')+' mm.'):'')+
-      (fin&&di&&isFinite(+di.garde)?(' Passes gardées : '+di.garde+' % de la longueur.'):'')+
+      ((fin||p25)&&di&&isFinite(+di.garde)?(' Passes gardées : '+di.garde+' % de la longueur.'):'')+
       (fin&&di&&isFinite(+di.ign)&&+di.ign>faoRestIgnore(op)+1e-6?(' « Ignorer moins de » appliqué : '+String(di.ign).replace('.',',')+' mm (au moins le quart de la maille de la carte : plus fin, l’imprécision de la carte relancerait des passes partout).'):''))
     :'Aucune opération active avant celle-ci dans le posage : le brut restant est le brut du posage.'));
 }
@@ -406,6 +434,7 @@ async function faoRegenOpStream(setupId,opId){
   // V0.99.71 : état relevé AVANT de masquer (relevé après, il valait toujours true : l'opération
   // restait masquée, et le ⚠ suivant prenait le chemin synchrone qui fige l'affichage — constat de Fred)
   const hid0=o.hidden; // undefined ou false : la ligne était affichée
+  faoRegenCours.add(o);      // V1.5.2 : horloge à la place du triangle pendant le calcul
   o.hidden=true;             // dessin de départ SANS l'ancien tracé de cette opération
   try{ faoRefreshPreview(); }finally{ if(hid0===undefined)delete o.hidden; else o.hidden=hid0; }
   try{ faoRefreshFaoUI(); }catch(e){} // triangle retiré tout de suite
@@ -431,7 +460,7 @@ async function faoRegenOpStream(setupId,opId){
         });
       }
     }catch(e){}
-    if(tok!==faoStreamTok)return 0;
+    if(tok!==faoStreamTok){ faoRegenCours.delete(o); return 0; }
     const mv=await faoOpMovesStream(o,job,function(marr){
       if(tok!==faoStreamTok||!g||g!==faoPrevGroup||!marr||marr.length<=st.n)return;
       const delta=marr.slice(st.n); st.n=marr.length;
@@ -441,7 +470,8 @@ async function faoRegenOpStream(setupId,opId){
   }catch(e){
     try{ if(typeof console!=='undefined'&&console&&console.log)console.log('faoRegenOpStream',e); }catch(e2){}
   }
-  if(tok!==faoStreamTok)return 0; // un autre rafraîchissement a pris la main
+  faoRegenCours.delete(o);
+  if(tok!==faoStreamTok){ faoRegenTick(); return 0; } // un autre rafraîchissement a pris la main
   faoRefreshPreview();       // canonique : cette op est fraîche, les autres servent l'ancien tracé
   if(faoStaleCount()===0)faoPrevStale=false;
   faoRefreshFaoUI();
@@ -739,6 +769,7 @@ function faoInitUI(){
           b.title='Ajouter une opération « '+nm+' » au posage courant (puis sa fiche s’ouvre à droite)';
           b.onclick=function(){
             if(a[0]==='pattern'){ faoPatternNew(); return; } // reprend les opérations sélectionnées
+            if(a[0]==='gamme3d'){ faoG3New(faoSetup()); return; } // V1.5.7 : ébauche, reprise, finitions, un outil chacune
             try{
               if(faoSetup().proc==='tour'){ faoViewerMsg('Posage tour : les opérations de fraisage vont dans un posage de fraisage — choisissez-en un dans l’arbre FAO.'); return; }
               const op=faoOpDefaults(a[0]);
@@ -938,7 +969,7 @@ function faoRenderTree(){
         const d=document.createElement('div');
         d.className='fao-op'+(isSel('faoOp',op.id)||faoMultiHas(s.id,op.id)?' sel':'')
           +(off?' isoff':'')+(hid?' ishid':'')+(struck?' struck':'');
-        d.title='Clic = fiche dans le panneau droit · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
+        d.title='Clic = fiche dans le panneau droit · double-clic sur le nom = renommer · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
           +(hid?' — traces masquées dans la 3D (opération toujours active)':'');
         const eye=document.createElement('span');
         eye.textContent=off?'○':'●';
@@ -952,6 +983,9 @@ function faoRenderTree(){
         const lb=document.createElement('span'); lb.className='lb';
         const own=faoPatternOwner(s,op); // V0.99.73 : une répétition peut être répétée
         lb.textContent=(i+1)+'. '+faoOpShortLabel(op)+(own?(' ↻'+(s.ops.indexOf(own)+1)):'');
+        lb.ondblclick=function(ev){ try{ ev.stopPropagation(); ev.preventDefault(); }catch(e){}
+          if(struck){ faoClipMsg('posage « '+s.name+' » gelé — clic droit sur le posage → « Dégeler » d’abord.'); return; }
+          faoOpRenameInline(lb,op,(i+1)+'. '); }; // V1.5.20 : renommer
         if(own)lb.title='Répétée par la répétition n° '+(s.ops.indexOf(own)+1)+' : usinée à la place de la répétition, sur toutes ses copies';
         const tool=faoToolById(s,op.toolId);
         const badge=document.createElement('span');
@@ -969,7 +1003,8 @@ function faoRenderTree(){
           faoSnapshot((hid?'ré-afficher':'masquer')+' les traces de « '+faoOpShortLabel(op)+' »');
           op.hidden=!hid; faoVisibleChanged(); };
         d.appendChild(eye); d.appendChild(lb); d.appendChild(badge);
-        if(op.stale===true){
+        if(faoEnCours(op))d.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
+        else if(op.stale===true){
           const sk=document.createElement('span');
           sk.className='stalei';
           sk.textContent=String.fromCharCode(0x26a0);
@@ -992,7 +1027,14 @@ function faoRenderTree(){
           d.appendChild(sk);
         }
         d.appendChild(mb);
-        d.onclick=function(ev){ if(faoMultiClick(ev,s,op))return; faoSelectOp(s.id,op.id); };
+        d.onclick=function(ev){
+          // V1.5.25 : le 1er clic redessine l'arbre (faoSelectOp) — le navigateur n'émet alors jamais
+          // « dblclick » sur la ligne (Fred : « J'ai beau faire double clic, mais rien ! ») : deux clics
+          // sur la même opération en moins de 0,5 s = renommer
+          const t=Date.now(),dbl=!(ev&&(ev.ctrlKey||ev.metaKey||ev.shiftKey))&&faoOpClic.id===op.id&&t-faoOpClic.t<500;
+          faoOpClic={id:dbl?null:op.id,t:t};
+          if(dbl&&lb.contains(ev.target)){ lb.ondblclick(ev); return; }
+          if(faoMultiClick(ev,s,op))return; faoSelectOp(s.id,op.id); };
         // V0.99.86 (demande de Fred) : survol = l'opération seule en couleurs dans la vue,
         // même masquée ; les autres en gris le temps du survol (src/88-fao-61-survol.js)
         d.onmouseenter=function(){ faoSurvolPrevoir(op,d); };
@@ -1004,11 +1046,58 @@ function faoRenderTree(){
   try{ faoWalls3D(); }catch(e){} // V0.23.20 : corps et esquisses FAO dans la vue
   try{ if(typeof mfFaoArbreSync==='function')mfFaoArbreSync(tree); }catch(e){} // V1.1.13 : habillage des interfaces du futur (97-interface-themes-futur)
 }
+/* V1.5.20 (Fred, 04/12 : « Il faut pouvoir renommer une opération ») : op.name = nom choisi par
+   l'utilisateur ; vide = nom automatique (faoOpAutoLabel). Il remplace le nom dans l'arbre, la fiche,
+   le bouton Annuler et les commentaires du programme (faoOpLabel) ; sans effet sur le parcours
+   (exclu de faoOpSig). Renommer : double-clic dans l'arbre, ou champ « Nom » de la fiche. */
+function faoOpNomSet(op,v){
+  const n=String(v==null?'':v).replace(/[\r\n\t]+/g,' ').trim().slice(0,64);
+  if(n&&n!==faoOpAutoLabel(op))op.name=n;else delete op.name;
+}
+function faoOpNomRow(op){
+  const r=faoRow();
+  r.appendChild(faoLab('Nom'));
+  const t=faoTxt(op.name||'',function(v){ faoOpNomSet(op,v); },0,'renommer l’opération');
+  t.placeholder=faoOpAutoLabel(op);
+  t.title='Nom de l’opération (arbre, programme) — vide = nom automatique « '+faoOpAutoLabel(op)+' ». Aussi : double-clic sur l’opération dans l’arbre.';
+  t.style.flex='1';
+  r.appendChild(t);
+  return r;
+}
+let faoOpClic={id:null,t:0}; // V1.5.25 : dernier clic sur une opération de l'arbre (double-clic = renommer)
+function faoOpRenameInline(lb,op,prefix){
+  // éditeur en place dans la ligne de l'arbre : Entrée = garder, Échap = annuler, vide = nom automatique
+  if(!lb||lb.querySelector('input'))return;
+  const inp=document.createElement('input');inp.type='text';inp.className='fao-in fao-rename';
+  inp.value=faoOpShortLabel(op);inp.placeholder=faoOpAutoLabel(op);
+  inp.style.cssText='width:calc(100% - 2.5em);font:inherit;padding:0 3px;';
+  lb.textContent=prefix;lb.appendChild(inp);
+  let fini=false;
+  const fin=function(ok){
+    if(fini)return;fini=true;
+    const v=inp.value,av=op.name||'';
+    if(ok){const n=String(v).replace(/[\r\n\t]+/g,' ').trim();
+      const nv=(n&&n!==faoOpAutoLabel(op))?n.slice(0,64):'';
+      if(nv!==av){faoSnapshot('renommer « '+faoOpShortLabel(op)+' »');faoOpNomSet(op,v);faoChanged();return;}}
+    faoRenderTree();
+  };
+  ['click','dblclick','mousedown'].forEach(function(k){inp.addEventListener(k,function(e){e.stopPropagation();});});
+  inp.onkeydown=function(e){e.stopPropagation();if(e.key==='Enter'){e.preventDefault();fin(true);}else if(e.key==='Escape'){e.preventDefault();fin(false);}};
+  inp.onblur=function(){fin(true);};
+  inp.focus();inp.select();
+}
 function faoOpShortLabel(op){
+  if(op&&typeof op.name==='string'&&op.name.trim())return op.name.trim(); // V1.5.20 : nom choisi
+  return faoOpAutoLabel(op);
+}
+function faoOpAutoLabel(op){
   if(faoIsPattern(op)){ try{ return faoPatternLabel(faoSetupOfOp(op),op); }catch(e){ return 'Répétition'; } }
   if(typeof tourOpIs==='function'&&tourOpIs(op))return tourOpLabel(op);
   const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
-    rough3d:'Ébauche 3D',geofinish:'Finition',geodesic:'Géodésique'}[op.type]||op.type;
+    rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'}[op.type]||op.type;
+  if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
+  if(op.g3&&FAO_G3_NOMS[op.g3]&&op.type===(op.g3==='eb'||op.g3==='rep'?'rough3d':'geofinish'))return FAO_G3_NOMS[op.g3]; // V1.5.7 : gamme 3D
+  if(op.type==='geofinish'&&op.traj==='parois')return 'Finition parois'; // V1.5.26
   if(op.type==='drill'){
     // 2026-10-15-013 : libellé selon le cycle et les trous (« Taraudage M8 (4) »).
     if(op.src!=='model')return n+' ('+(op.pts||[]).length+')';
@@ -1282,6 +1371,19 @@ function faoPlanesCard(setup,op){
       box.appendChild(a);
     }
   }
+  // V1.5.29 : contrôle de la pièce (src/88-fao-72-garde-piece.js) — passages qui entraient dans la pièce
+  if(op.garde&&(op.garde.n||op.garde.nr)&&!op.stale){
+    const g=op.garde,a=document.createElement('div'); a.className='fao-alert';
+    const q=[],ou=(g.at?', en X '+g.at[0]+' Y '+g.at[1]+' Z '+g.at[2]:''),jq=String(g.d).replace('.',',')+' mm';
+    if(g.signale){
+      a.textContent='⚠ Contrôle de la pièce : la fraise entre dans la pièce ('+(g.n+g.nr)+' passage(s), jusqu’à '+jq+ou+
+        '). Parcours gardé (opération réglée par des cotes) : vérifiez les cotes, ou le modèle si cette forme n’y est pas dessinée.';
+    }else{
+      if(g.n)q.push(g.n+' passage(s) de coupe retiré(s)');if(g.nr)q.push(g.nr+' rapide(s) relevé(s)');
+      a.textContent='⚠ Contrôle de la pièce : '+q.join(', ')+' — la fraise serait entrée dans la pièce (jusqu’à '+jq+ou+
+        '). Remplacé(s) par un passage au plan de retrait : la pièce n’est pas entamée, la matière non coupée reste au brut restant.';}
+    box.appendChild(a);
+  }
   if(eff.ownClear||eff.ownRetr){
     const rh=faoRow();
     rh.appendChild(faoMini('Hériter du posage',function(){
@@ -1429,11 +1531,54 @@ function faoSetupTabs(p,setup){
   foot.forEach(function(el){p.appendChild(el);});
   show(sel);
 }
+// V1.5.1 : fiche de la finition liée à une Ébauche 3D (op.finDe, faoFinSync) — ses réglages
+// viennent de l'ébauche ; ici : la fraise de finition, ses vitesses, le temps.
+function faoFinCardElement(setup,op,i){
+  const d=faoCard();
+  if(op.on===false)d.style.opacity='0.55';
+  const P=(setup.ops||[]).find(function(o){ return o&&o.id===op.finDe; });
+  const r=faoRow();
+  const tt=document.createElement('span');
+  tt.className='fao-opnum';
+  tt.textContent=(i+1)+'. ↳ '+faoOpShortLabel(op); // V1.5.20 : nom choisi
+  r.appendChild(tt);
+  r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P)P.finTool=v; op.toolId=v; delete op.cut; faoFinSync(setup); },
+    'Fraise de finition de l’ébauche 3D'));
+  if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
+  else if(op.stale===true){
+    const w=document.createElement('span');
+    w.textContent=String.fromCharCode(0x26a0);
+    w.style.cssText='color:#ff453a;font-weight:700;cursor:pointer;';
+    w.title='Parcours à régénérer : clic = ne régénérer que cette opération.';
+    w.onclick=function(){ faoRegenOpStream(setup.id,op.id); };
+    r.appendChild(w);
+  }
+  r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },'Retirer la finition de l’ébauche (plus de fraise de finition)'));
+  d.appendChild(r);
+  d.appendChild(faoOpNomRow(op)); // V1.5.20
+  const pi=P?(setup.ops.indexOf(P)+1):0;
+  d.appendChild(faoHelp('Faite après l’ébauche'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour des parois à chaque fond'+
+    (op.finFond?', et le fond à sa cote (l’ébauche en a laissé)':' (fond déjà usiné à la cote par l’ébauche)')+
+    ', matière laissée 0. Zone, hauteurs, entrées : ceux de l’ébauche — se règlent dans l’ébauche.'));
+  try{ d.appendChild(faoOpToolSection(setup,op)); }catch(e){}
+  const sf=faoOpCutting(op,setup);
+  const rr=faoRow();
+  const rs=document.createElement('span');
+  rs.className='fao-meta';
+  const mv=faoMovesStat(op,setup);
+  if(!mv)rs.textContent='S'+sf.s+' F'+sf.f+(faoMovesPending()?' · chargement du parcours…':' · pas de parcours en mémoire — « Tout régénérer »');
+  else{ const ee=faoEstimate(mv,sf.f,faoRapide(setup),faoAccel(setup));
+    rs.textContent='S'+sf.s+' F'+sf.f+' · '+mv.length+' pts · ≈'+ee.tmin.toFixed(1)+' min'; }
+  rr.appendChild(rs);
+  d.appendChild(rr);
+  return d;
+}
 function faoOpCardElement(setup,op,i){
+  if(op&&op.type==='rough3d'&&op.finDe)return faoFinCardElement(setup,op,i);
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
   const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
-    rough3d:'Ébauche 3D',geofinish:'Finition',geodesic:'Géodésique'};
+    rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'};
   const r=faoRow();
   const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=op.on!==false;
   cb.title='Décocher = ignorer cette opération (aperçu, temps, G-code)';
@@ -1442,11 +1587,12 @@ function faoOpCardElement(setup,op,i){
   r.appendChild(cb);
   const tt=document.createElement('span');
   tt.className='fao-opnum';
-  tt.textContent=(i+1)+'. '+(typeName[op.type]||op.type);
+  tt.textContent=(i+1)+'. '+(op.name?faoOpShortLabel(op):(faoParoisOn(op)?'Finition parois':(typeName[op.type]||op.type))); // V1.5.20 : nom choisi ; V1.5.26 : Finition parois
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ op.toolId=v; delete op.cut; },
     'Outil de cette opération — en changer reprend les vitesses et avances de sa fiche (onglet Outil)'));
-  if(op.stale===true){
+  if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
+  else if(op.stale===true){
     const w=document.createElement('span');
     w.textContent=String.fromCharCode(0x26a0);
     w.style.cssText='color:#ff453a;font-weight:700;cursor:pointer;';
@@ -1463,6 +1609,7 @@ function faoOpCardElement(setup,op,i){
     'Descendre cette opération (usinée plus tard)'));
   r.appendChild(faoMini('✕',function(){ setup.ops.splice(i,1); },'Supprimer cette opération'));
   d.appendChild(r);
+  d.appendChild(faoOpNomRow(op)); // V1.5.20
   const rp=faoRow();
   let geoNote=null;
   const rect4=function(){
@@ -1570,6 +1717,7 @@ function faoOpCardElement(setup,op,i){
     faoSlotCutRows(d,setup,op); // src/89-fao-decoupe-3tailles.js
   }else if(op.type==='pocketisl'){
     faoPocketIslRows(d,setup,op); // src/89-fao-poche-ilots.js
+    faoRestRows(d,setup,op); // V1.5.13 : brut restant
   }else if(faoContourProfil(op)){
     faoContourRows(d,setup,op);
   }else if((op.type==='pocket'&&!faoPocketAdapt(op))||op.type==='contour'){
@@ -1716,6 +1864,33 @@ function faoOpCardElement(setup,op,i){
     rFf.appendChild(cbFf);
     rFf.appendChild(faoLab('Finir le fond'));
     d.appendChild(rFf);
+    // V1.5.1 : FRAISE DE FINITION — après toute l'ébauche, une finition liée avec cette fraise
+    // (faoFinSync) : un tour des parois à chaque fond, le fond si l'ébauche en a laissé.
+    if(op.type==='rough3d'){
+      const rFt=faoRow();
+      rFt.appendChild(faoLab('Fraise de finition'));
+      rFt.appendChild(faoSel([['','Aucune']].concat(faoToolOpts(setup)),op.finTool||'',function(v){
+        if(v)op.finTool=v; else delete op.finTool; faoFinSync(setup); },
+        'Fraise de finition : après toute l’ébauche, elle fait un seul tour des parois à chaque fond (matière laissée 0), et le fond si « Fond » > 0. Aucune = ébauche seule.'));
+      d.appendChild(rFt);
+      if(op.finTool){ // V1.5.3 : trous ignorés par la finition (absent = oui)
+        const rTr=faoRow();
+        const cbT=document.createElement('input'); cbT.type='checkbox'; cbT.checked=faoFinTrous(op);
+        cbT.title='La finition ne fait pas le tour des trous (cavités rondes) : seulement les parois, le contour et les îlots. Décochée : elle fait aussi le tour des trous.';
+        cbT.onchange=function(){ faoSnapshot('finition : ignorer les trous');
+          if(cbT.checked)delete op.finTrous; else op.finTrous=false; faoFinSync(setup); faoChanged(); };
+        rTr.appendChild(cbT);
+        rTr.appendChild(faoLab('Finition : ignorer les trous'));
+        // V1.5.4 : paliers en Z de la finition (1 = une passe au fond de chaque paroi)
+        rTr.appendChild(faoLab('Paliers en Z'));
+        rTr.appendChild(faoNum(Math.max(1,Math.round(+op.finPaliers)||1),function(v){ v=Math.max(1,Math.min(50,Math.round(v)||1)); if(v>1)op.finPaliers=v; else delete op.finPaliers; faoFinSync(setup); },40,1,
+          'Nombre de passes en Z sur la hauteur de chaque paroi : 1 = une seule passe au fond, 2 = deux passes (mi-hauteur puis fond)…'));
+        d.appendChild(rTr);
+      }
+      if(op.finTool)d.appendChild(faoHelp('Finition après l’ébauche avec cette fraise : un tour des parois à chaque fond'+
+        (faoRA(op).axial>1e-9?' + le fond (Fond = '+faoRA(op).axial+' mm laissé)':' (fond à 0 : parois seules)')+
+        ' — opération suivante de la liste.'));
+    }
     // 2026-10-07-002 : PROFONDEURS DE FINITION — la « dernière passe » ne
     // racle la colonne que sur la hauteur de DENT ; mur > dent = N cotes
     // (haut-bas)/N vers le haut. 1 par defaut = comportement unique (documents
@@ -1752,6 +1927,51 @@ function faoOpCardElement(setup,op,i){
       'Rayon d’arrondi des angles vifs (sort en G2/G3, trajectoire fluide). 0 = angles vifs.'));
     faoEntryRows(rT2,op,toolD);
     d.appendChild(rT2);
+  }else if(op.type==='geofinish'&&faoParoisOn(op)){
+    // V1.5.4 : Finition « Parois » — tours des parois, du contour et des îlots, à chaque fond
+    // (src/88-fao-90-ebauche3d.js, finition seule), paliers en Z, trous ignorés
+    d.appendChild(faoH('Passes'));
+    const gP=faoRow();
+    gP.appendChild(faoLab('Trajectoire'));
+    gP.appendChild(faoSel(faoGeoTrajOpts(),'parois',function(v){ faoSnapshot('trajectoire'); op.traj=v; try{renderProps();}catch(e){} faoChanged(); },
+      'Type de trajectoire — Parois = finition des contours et des îlots.'));
+    gP.appendChild(faoLab('Paliers en Z'));
+    gP.appendChild(faoNum(Math.max(1,Math.round(+op.finPaliers)||1),function(v){ v=Math.max(1,Math.min(50,Math.round(v)||1)); if(v>1)op.finPaliers=v; else delete op.finPaliers; },40,1,
+      'Nombre de passes en Z sur la hauteur de chaque paroi : 1 = une seule passe au fond, 2 = deux passes (mi-hauteur puis fond)…'));
+    gP.appendChild(faoLab('Sens'));
+    gP.appendChild(faoSel([
+      ['avalant','Avalant','Coupe en avalant (matière à gauche de la fraise).'],
+      ['bidir','Opposé','Coupe en opposition.']],
+      (op.sens==='bidir')?'bidir':'avalant',
+      function(v){ op.sens=(v==='bidir')?'bidir':'avalant'; },'Sens de coupe le long des parois.'));
+    d.appendChild(gP);
+    const gT=faoRow();
+    const cbT=document.createElement('input'); cbT.type='checkbox'; cbT.checked=faoFinTrous(op);
+    cbT.title='Les trous ronds (perçages, alésages) sont ignorés : seulement les parois, le contour et les îlots. Décochée : la fraise fait aussi le tour des trous.';
+    cbT.onchange=function(){ faoSnapshot('ignorer les trous'); if(cbT.checked)delete op.finTrous; else op.finTrous=false; faoChanged(); };
+    gT.appendChild(cbT);
+    gT.appendChild(faoLab('Ignorer les trous'));
+    d.appendChild(gT);
+    // V1.5.26 : comme la finition de l'ébauche — parois seules, ou parois + fond (fond laissé par l'ébauche)
+    if(!faoRestOn(op)){
+      const gF=faoRow();
+      const cbF=document.createElement('input'); cbF.type='checkbox'; cbF.checked=!!op.finFond;
+      cbF.title='Les fonds sont aussi vidés à leur cote (quand l’ébauche y a laissé de la matière) ; la dernière passe suit les parois. Décochée : seulement les parois.';
+      cbF.onchange=function(){ faoSnapshot('finir les fonds'); if(cbF.checked)op.finFond=true; else delete op.finFond; faoChanged(); };
+      gF.appendChild(cbF);
+      gF.appendChild(faoLab('Finir aussi les fonds'));
+      d.appendChild(gF);
+    }
+    d.appendChild(faoHelp('Un tour des parois à chaque fond (îlots compris), seulement là où il y a une paroi verticale à finir et sans refaire un tour déjà fait plus bas ; descente dans la matière déjà enlevée et entrée en arc de cercle.'));
+    d.appendChild(faoH('Entrées'));
+    const gE=faoRow();
+    faoEntryRows(gE,op,(function(){const t=faoToolById(setup,op.toolId);return t&&+t.d>0?+t.d:8;})());
+    d.appendChild(gE);
+    faoRestRows(d,setup,op);
+    d.appendChild(faoH('Matière à laisser (mm)'));
+    const gM=faoRow();
+    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur les parois (mm). 0 = à la cote.'));
+    d.appendChild(gM);
   }else if(op.type==='geofinish'){
     // 2026-10-14-011 : fiche en sections (onglets) — Hauteurs, Passes, Entrées, Matière
     d.appendChild(faoH('Passes'));
@@ -1788,9 +2008,11 @@ function faoOpCardElement(setup,op,i){
     gP.appendChild(faoLab('Trajectoire'));
     gP.appendChild(faoSel([
       ['scallop','Crêtes constantes · offsets des bords','Façon Fusion 360 : anneaux FERMÉS à distance constante SUR la surface, depuis chaque bord de la zone (îlot, contour), qui se rencontrent à mi-chemin ; les restes sont finis en boucles concentriques. Liaisons en S au contact, aucune surcoupe (descente outil). Défaut à la création.'],
-      ['parallel','Parallèle · passes 3D','Passes 3D parallèles à espacement constant le long de l’axe long de la pièce : chaque passe suit la surface en Z, continue à travers boss et parois, façon Fusion 360.']],
+      ['parallel','Parallèle · passes 3D','Passes 3D parallèles à espacement constant le long de l’axe long de la pièce : chaque passe suit la surface en Z, continue à travers boss et parois, façon Fusion 360.'],
+      FAO_TRAJ_PAROIS],
       (op.traj==='parallel')?'parallel':'scallop',
-      function(v){ op.traj=(v==='parallel')?'parallel':'scallop'; pdShow(); },
+      function(v){ if(v==='parois'){ faoSnapshot('trajectoire'); op.traj='parois'; try{renderProps();}catch(e){} faoChanged(); return; }
+        op.traj=(v==='parallel')?'parallel':'scallop'; pdShow(); },
       'Type de trajectoire — parallèle = passes 3D continues façon Fusion 360.'));
     // 2026-10-13-007 : DIRECTION des passes (mode Parallèle) — Auto (axe long
     // de la pièce), X, Y, ou Angle libre en degrés depuis X (0 = X, 90 = Y).
@@ -1868,6 +2090,8 @@ function faoOpCardElement(setup,op,i){
   try{ faoFaceListsFiche(d,setup,op); }catch(e){}
   if(rp.children.length)d.appendChild(rp); // vide pour l'Ébauche 3D (sections propres)
   if(geoNote)d.appendChild(geoNote);
+  // V1.5.14 (Fred, 04/12 : « Le brut restant est important dans pas mal d'opérations » ; « Toutes les quatre »)
+  if(faoRestPost(op))faoRestRows(d,setup,op);
   // 2026-10-08-002 : plans de l'opération (dégagement / retrait), hérités du
   // posage tant que non modifiés — avant la zone (les plans cadrent tout).
   d.appendChild(faoPlanesCard(setup,op));
@@ -1930,7 +2154,7 @@ function faoOpCardElement(setup,op,i){
     const L=op.limit;
     const rsk=faoRow();
     rsk.appendChild(faoLab('Esquisse'));
-    const skOpts=[['','— choisir une esquisse —','Contour fermé (traits forts), plan horizontal, sans îlot ni trou, sans cercle.']];
+    const skOpts=[['','— choisir une esquisse —','Contour fermé (traits forts) ou cercle seul, plan horizontal, sans îlot ni trou.']];
     ((typeof doc!=='undefined'&&doc&&doc.sketches)||[]).concat(faoSkList(setup)).forEach(function(s){
       skOpts.push([s.id,s.name+' · '+sketchFaceLabel(s),(s.entities||[]).length+' traits']);
     });
@@ -1949,7 +2173,7 @@ function faoOpCardElement(setup,op,i){
     }else{
       infoS.className='fao-alert';
       infoS.textContent=L.sk
-        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle) — zone NON appliquée.'
+        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle avec d’autres traits) — zone NON appliquée.'
         :'Aucune esquisse choisie — zone NON appliquée.';
     }
     d.appendChild(infoS);
@@ -2042,7 +2266,7 @@ function faoOpCardElement(setup,op,i){
     const rsk2=document.createElement('div');
     rsk2.className='fao-row';
     rsk2.appendChild(faoLab('Esquisse'));
-    const skOpts2=[['','— choisir une esquisse —','Contour fermé (traits forts), plan horizontal, sans îlot ni trou, sans cercle.']];
+    const skOpts2=[['','— choisir une esquisse —','Contour fermé (traits forts) ou cercle seul, plan horizontal, sans îlot ni trou.']];
     ((typeof doc!=='undefined'&&doc&&doc.sketches)||[]).concat(faoSkList(setup)).forEach(function(s){
       skOpts2.push([s.id,s.name+' · '+sketchFaceLabel(s),(s.entities||[]).length+' traits']);
     });
@@ -2061,7 +2285,7 @@ function faoOpCardElement(setup,op,i){
     }else{
       infoS2.className='fao-alert';
       infoS2.textContent=L2.sk
-        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle) — îlot NON appliqué.'
+        ?'⚠ Esquisse absente ou inutilisable (plan non horizontal, contours multiples, îlot ou trou, cercle avec d’autres traits) — îlot NON appliqué.'
         :'Aucune esquisse choisie — îlot NON appliqué.';
     }
     d.appendChild(infoS2);
@@ -2228,6 +2452,40 @@ function faoSetupFiche(p,setup){
     });
   }
   p.appendChild(rB);
+  // V1.5.33 : usiner une copie de la pièce sans perçages ni chanfreins (src/89-fao-sans-details.js)
+  // V1.6.0 : deux cases — perçages, chanfreins (Fred, 04/12)
+  if(bl.some(function(b){return b.kind==='body';})){
+    const md=faoSdMode(setup);
+    const tCom='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
+      'refaite sans eux : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
+      'contrôle de la pièce lisent toujours la vraie pièce. La copie contient toujours toute la vraie pièce.';
+    const caseSd=function(lettre,champ,texte,quoi){
+      const r=faoRow();
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=md.indexOf(lettre)>=0;
+      const t='Usiner sans '+quoi+'. '+tCom; cb.title=t;
+      cb.onchange=function(){ faoSnapshot(texte.toLowerCase());
+        // ancienne case unique (V1.5.33) : remplacée par les deux réglages
+        if(setup.sansDetails){ delete setup.sansDetails; setup.sansPercages=true; setup.sansChanfreins=true; }
+        if(cb.checked)setup[champ]=true; else delete setup[champ];
+        faoChanged(); };
+      r.appendChild(mfPickRow(cb,texte,'',{title:t}));
+      p.appendChild(r);
+    };
+    caseSd('P','sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
+    caseSd('C','sansChanfreins','Usiner sans les chanfreins','les chanfreins');
+    if(md){
+      const R=faoSdResume(setup),P=md.indexOf('P')>=0,C=md.indexOf('C')>=0;
+      const L=[];if(P)L.push(R.trous+' perçage(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');
+      const n=document.createElement('div');
+      n.className=R.err?'fao-alert':'fao-note';
+      n.textContent=R.err?('⚠ '+R.err):
+        (!R.trous&&!R.chanfreins?'Rien à retirer du modèle : la pièce complète sert.':
+        ('Ignorés pour le calcul : '+L.join(', ')+
+        (R.fusion?' — un chanfrein ajoutait de la matière : la vraie pièce y est gardée.':'.')+
+        (R.msgs.length?' Fonctions non refaites sur la copie : '+R.msgs.slice(0,3).join(' ; '):'')));
+      p.appendChild(n);
+    }
+  }
   // Brut + bridage
   p.appendChild(faoH('Brut · bridage'));
   // 2026-10-16-018 : forme du brut — boîte, cylindre ou modèle (un corps EST le brut)

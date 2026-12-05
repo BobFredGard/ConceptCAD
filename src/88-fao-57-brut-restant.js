@@ -33,16 +33,33 @@ const FAO_REST_IGN_FIN=0.1; // mm — finition (V0.99.1) : crêtes plus basses i
 const FAO_REST_MARGE=1;     // mm — finition : passes prolongées de part et d'autre
 // V0.99.2 : la géodésique aussi (« on verra à l'usage si elle sert »)
 function faoRestFin(op){ return !!op&&(op.type==='geofinish'||op.type==='geodesic'); }
-function faoRestOn(op){ return !!op&&(op.type==='rough3d'||faoRestFin(op))&&op.brut==='restant'; }
+// V1.5.13 : poche à îlots aussi (src/89-fao-poche-ilots.js)
+const FAO_REST_IGN_PI=0.05; // mm — poche à îlots : elle finit les parois, la moindre laisse compte
+// V1.5.14 : surfaçage, poche, contour (rectangle ou profil), chanfrein — parcours calculé
+// normalement, puis filtré comme la finition (faoRestFinishOp : passes qui enlèvent encore de la matière)
+function faoRestPost(op){ return !!op&&(op.type==='facing'||op.type==='contour'||op.type==='chamfer'||(op.type==='pocket'&&!faoPocketAdapt(op))); }
+function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||faoRestFin(op)||faoRestPost(op))&&op.brut==='restant'; }
 function faoRestIgnore(op){
   const v=op?+op.restIgn:NaN;
-  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:FAO_REST_IGN);
+  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&(op.type==='pocketisl'||faoRestPost(op))?FAO_REST_IGN_PI:FAO_REST_IGN));
 }
 function faoRestMarge(op){
   const v=op?+op.restMarge:NaN;
   return (isFinite(v)&&v>=0)?Math.min(v,50):FAO_REST_MARGE;
 }
 // V0.99.5 (Fred) : « Ignorer les trous » coché par défaut — champ absent = 10 mm, 0 = décoché
+// V1.5.3 : finition de l'ébauche 3D — trous ignorés (absent = oui, false = non)
+function faoFinTrous(op){ return !(op&&op.finTrous===false); }
+// V1.5.4 : Finition, trajectoire « Parois » (contours complets ou seulement les manques)
+function faoParoisOn(op){ return !!op&&op.type==='geofinish'&&op.traj==='parois'; }
+// V1.5.3 : finition de l'ébauche — dessus réel de la matière laissée par les opérations
+// précédentes (l'ébauche comprise) : les entrées descendent dans le vide, à côté de la paroi
+function faoFinAir(op,job,D){
+  if(!op||!((op.type==='rough3d'&&op.finDe)||faoParoisOn(op)))return null;
+  let R=null;
+  try{ R=faoRestMap(op,job,D,0); }catch(e){ R=null; }
+  return R&&typeof R.raw==='function'?R.raw:null;
+}
 function faoHoleMax(op){
   if(!op||op.holeMax===undefined||op.holeMax===null||op.holeMax==='')return 10;
   const v=+op.holeMax;return (isFinite(v)&&v>0)?v:0;
@@ -325,7 +342,7 @@ function faoRoughStock(op,job,D,radial){
   let top=null,raw=null;
   try{ top=T?T.dil(D/2+radial):null; }catch(e){ top=null; }
   try{ raw=T?T.at:null; }catch(e){ raw=null; }
-  if(faoRestOn(op)){
+  if(faoRestOn(op)&&op.type==='rough3d'){
     let R=null;
     try{ R=faoRestMap(op,job,D,radial); }catch(e){ R=null; }
     try{ op.restDiag=R?{n:R.n,tilt:R.tilt,ms:R.ms,pas:+R.pas.toFixed(3)}:{err:1}; }catch(e){}
@@ -356,6 +373,9 @@ function faoRoughStock(op,job,D,radial){
 function faoRestEnvFn(tool,D){
   // Hauteur du dessous de l'outil au-dessus de sa pointe, à la distance ρ de l'axe.
   const R=D/2,k=tool&&tool.kind;
+  // V1.5.14 : outil à pointe (fraise à chanfreiner…) — son profil
+  const tp=(typeof faoToolTipProfile==='function')?faoToolTipProfile(tool):null;
+  if(tp)return function(d){ return faoTipZAt(tp,d); };
   if(k==='flat')return function(){return 0;};
   const rc=k==='bull'?Math.max(0,Math.min(R,isFinite(+tool.cornerR)?+tool.cornerR:R)):R;
   const r0=R-rc;

@@ -148,14 +148,20 @@ const r=vm.runInContext(String.raw`(()=>{
   ok(JSON.stringify(c3So({},-1))==='[-34,-46]'&&JSON.stringify(c3So({so:[10,-5]},1))==='[10,-5]','cote déportée : décalage par défaut et glissé');
   // ── cacher / montrer ──
   c3Hide(true);ok(c3.hidden===true,'Maj+D / œil : cotes cachées');
-  c3Hide();ok(c3.hidden===false,'… et remontrées');
   // ── bossage, dessous, cacher par fonction ──
   const ob=c3Owner('ex_4/e1/haut');ok(ob&&ob.what==='haut'&&ob.ent==='e1','« ex_4/e1/haut » = dessus d’un bossage rond');
   const dA=D({k:'plans',a:{nom:'ex_1/haut'},b:{nom:'ex_1/bas'},drive:{t:'feat',f:'ex_1',k:'distance'}}),dB=D({k:'plans',a:{nom:'ho_4/~3'}});
   doc.cotes3d=[dA,dB];ok(c3FeatOf(dA)===doc.features[1]&&c3OfFeat('ex_1').length===1,'cote → sa fonction (clic droit : cacher ses cotes)');
-  c3HideSet([dA],true);ok(dA.hid===true&&!dB.hid&&!c3.hidden,'cacher les cotes d’une fonction seulement');
-  c3Eye();ok(!dA.hid&&!c3.hidden,'œil : quelque chose de caché → tout montrer');
-  c3Eye();ok(c3.hidden===true,'œil : rien de caché → tout cacher');c3Hide(false);
+  // V1.5.30 (Fred, 04/12 : « C'est moi qui décide […] soit unitairement soit toutes d'un coup ! Par défaut, elles sont cachées ! »)
+  ok(!c3Vu(dA)&&!c3Vu(dB)&&c3.hidden,'par défaut : cotes cachées');
+  c3HideSet([dA],false);ok(c3Vu(dA)&&!c3Vu(dB),'montrer les cotes d’une fonction : celles-là seulement');
+  c3HideSet([dA],true);ok(!c3Vu(dA)&&!c3Vu(dB),'… et les recacher');
+  c3Eye();ok(c3Vu(dA)&&c3Vu(dB),'œil : aucune montrée → toutes montrées');
+  c3HideSet([dB],true);ok(c3Vu(dA)&&!c3Vu(dB),'cacher une seule cote');
+  c3Eye();ok(!c3Vu(dA)&&!c3Vu(dB),'œil : au moins une montrée → toutes cachées');
+  {const d0=D({k:'plans',a:{nom:'ex_1/haut'},b:{nom:'ex_1/bas'}});c3Add(d0);ok(c3Vu(d0)&&!c3Vu(dA)&&!c3Vu(dB),'cote posée soi-même : montrée, les autres restent cachées');c3Remove(d0);}
+  c3ToolStart();ok(!c3Vu(dA)&&!c3Vu(dB),'outil Cote 3D : ne montre rien');try{c3ToolStop();}catch(e){}
+  {const n0=doc.cotes3d.length;c3.autoQ=new Set();c3AutoNew(doc.features[1]);c3AutoRun();ok(doc.cotes3d.every(x=>!c3Vu(x)),'cotes posées à la création d’une fonction : cachées ('+(doc.cotes3d.length-n0)+')');doc.cotes3d.length=n0;}
   // ── cotes automatiques : réglage, dédoublonnage ──
   ok(typeof c3AutoNew==='function'&&typeof c3AutoFeat==='function'&&typeof c3AutoSketch==='function','cotes posées à la création : fonctions présentes');
   c3.autoQ=null;c3AutoNew({id:'ex_9'});ok(c3.autoQ.has('ex_9'),'fonction neuve mise en attente de ses cotes');
@@ -267,14 +273,14 @@ const r=vm.runInContext(String.raw`(()=>{
    ok(f(c3HaxDir(V(0,0,1)))==='1,0,0'&&f(c3HaxDir(V(0,0,1),true))==='0,1,0','axe Z : horizontal X, vertical Y');
    ok(f(c3HaxDir(V(1,0,0)))==='0,1,0'&&f(c3HaxDir(V(1,0,0),true))==='0,0,1','axe X : horizontal Y, vertical Z');
    ok(c3Lib({k:'angle',hax:true,a:{nom:'?'}}).indexOf('axe horizontal')>0&&c3Lib({k:'angle',hax:true,hv:true,a:{nom:'?'}}).indexOf('axe vertical')>0,'libellé : « ↔ axe horizontal / vertical »');}
-  // ── « tout caché » gardé par pièce (Fred, 01/12 : « sauvegarder l'état de visualisation des cotes par modèle ») ──
-  {const dA=doc,dB={features:[],sketches:[],cotes3d:[]},n0=__dirty;
-   ok(c3.hidden===false&&!('c3Hid' in doc),'pièce neuve : cotes montrées');
-   c3Hide(true);ok(c3.hidden===true&&doc.c3Hid===true&&__dirty===n0+1,'œil : « tout caché » rangé dans la pièce, document modifié');
-   c3Hide(true);ok(__dirty===n0+1,'même état : rien de modifié');
-   doc=dB;ok(c3.hidden===false,'autre pièce : son propre état (montrées)');
-   doc=dA;ok(c3.hidden===true,'retour à la 1re pièce : toujours cachées');
-   c3Hide(false);ok(c3.hidden===false&&!('c3Hid' in doc)&&__dirty===n0+2,'montrer : clé retirée (fichier inchangé pour une pièce montrée)');}
+  // ── état montré / caché gardé par pièce, cote par cote (d.vu, enregistré avec doc.cotes3d) ──
+  {const dA=doc,x={id:'c3_v',k:'plans',a:{nom:'ex_1/haut'}},dB={features:[],sketches:[],cotes3d:[x]},n0=__dirty;
+   doc=dB;ok(c3.hidden===true,'pièce ouverte : cotes cachées par défaut');
+   c3Hide(false);ok(x.vu===true&&__dirty===n0+1,'œil : montrées, rangé dans la pièce, document modifié');
+   c3Hide(false);ok(__dirty===n0+1,'même état : rien de modifié');
+   doc=dA;ok(c3.hidden===true,'autre pièce : son propre état (cachées)');
+   doc=dB;ok(c3.hidden===false,'retour : toujours montrées');
+   c3Hide(true);ok(!('vu' in x)&&__dirty===n0+2,'cacher : clé retirée');doc=dA;}
   return out;
 })()`,ctx);
 r.forEach(([b,m])=>{console.log((b?'  ok ':'  KO ')+m);if(!b)ko++;});
@@ -282,7 +288,7 @@ r.forEach(([b,m])=>{console.log((b?'  ok ':'  KO ')+m);if(!b)ko++;});
 const s90=src('90-50-document-sauvegarde.js'),s30=src('30-marqueur-temps.js'),s10=src('10-scene-3d.js'),s9010=src('90-10-selection-mesure.js');
 let nchk=0;const chk=(c,m)=>{nchk++;console.log((c?'  ok ':'  KO ')+m);if(!c)ko++;};
 chk(/cotes3d:\(Array\.isArray\(d\.cotes3d\)/.test(s90)&&/cotes3d:Array\.isArray\(o\.cotes3d\)/.test(s90),'enregistrement et relecture de doc.cotes3d');
-chk(/c3Hid:d\.c3Hid===true\?true:undefined/.test(s90)&&/c3Hid:o\.c3Hid===true\?true:undefined/.test(s90),'« tout caché » enregistré et relu avec la pièce (chaque composant le sien)');
+chk(!/c3Hid/.test(s90),'plus de « tout caché » général : chaque cote garde son état (d.vu, enregistré avec doc.cotes3d)');
 chk(/c3AfterBuild\(\)/.test(s30),'cotes relues à chaque fin de rejeu (buildDone)');
 chk(/c3Render\(RS\)/.test(s10),'dessin dans la boucle d’image');
 chk(/c3Tool\)\{if\(e\.button===0\)c3PickAt\(e\)/.test(s9010),'clic de la vue pour l’outil');

@@ -51,7 +51,8 @@ function drawSketch2D(){
   // Fantôme 2D orthographique (pièce derrière, sans perspective) — bouge avec le zoom/pan comme Fusion
   // B : violet supprimé, fantôme seul et plus contrasté pour bien voir la pièce
   // Perspective : la pièce elle-même est visible en 3D, le fantôme aplati n'aurait plus de sens.
-  if(!persp&&(sk._ghost||[]).length){
+  // Vue inclinée (orthographique depuis V1.5.15) : la pièce aussi est vue en 3D, fantôme masqué.
+  if(!persp&&!skPersp()&&(sk._ghost||[]).length){
     for(const r of sk._ghost){
       if(r.type==='circle'){
         const[a,b]=w2s(r.cx,r.cy);

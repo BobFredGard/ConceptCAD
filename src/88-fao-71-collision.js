@@ -89,6 +89,28 @@ function faoCollAt(g,up,x,y,z){
   }
   return best;
 }
+function faoCollCutAt(g,r,cr,x,y,z){
+  // V1.5.31 — RAPIDE dans la matière : la partie coupante elle-même (disque, bout torique ou boule)
+  // passe sous la matière qui reste à cet instant. Mailles prises franchement sous la fraise
+  // (rayon − 0,75 pas, la carte arrondit les bords) ; signalé au-delà de 0,2 mm.
+  const p=g.pas,R=r-0.75*p; if(!(R>0))return null;
+  const i0=Math.max(0,Math.floor((x-R-g.ox)/p)),i1=Math.min(g.nx-1,Math.floor((x+R-g.ox)/p));
+  const j0=Math.max(0,Math.floor((y-R-g.oy)/p)),j1=Math.min(g.ny-1,Math.floor((y+R-g.oy)/p));
+  const c=Math.min(Math.max(+cr||0,0),r);
+  let best=null;
+  for(let j=j0;j<=j1;j++){
+    const dy=g.oy+(j+0.5)*p-y;
+    for(let i=i0;i<=i1;i++){
+      const dx=g.ox+(i+0.5)*p-x, rho=Math.sqrt(dx*dx+dy*dy);
+      if(rho>R)continue;
+      const top=g.h[j*g.nx+i]; if(top<=g.oz)continue;
+      const u=rho-(r-c), zt=z+(c>0&&u>0?c-Math.sqrt(Math.max(0,c*c-u*u)):0);
+      const d=top-zt;
+      if(d>0.2&&(!best||d>best.d))best={d:d,part:'cut'};
+    }
+  }
+  return best;
+}
 function faoCollAtAx(g,up,P,A){
   // Outil INCLINÉ (axe A, repère posage) : points sur le contour de la silhouette, tous les ~2 mm
   // de hauteur et 30° ; en collision si un point est sous la carte de hauteurs. Indicatif.
@@ -124,12 +146,12 @@ function faoCollisionCheck(setup,seq){
   const ups=new Map();
   const upOf=function(T){ if(!T)return null; let u=ups.get(T); if(!u){ u=faoToolUpper(T,faoHolderById(setup,T.holderId)); ups.set(T,u); } return u; };
   const ops=(setup.ops||[]);
-  const byOp=new Map();
+  const byOp=new Map(),byCut=new Map(); // rapides de la fraise dans la matière : contact à part (V1.5.31)
   const note=function(i,f,P,hit,approx){
-    const op=b.po[i+1];
-    let h=byOp.get(op);
+    const op=b.po[i+1],M=hit.part==='cut'?byCut:byOp;
+    let h=M.get(op);
     if(!h){ h={op:op,idx:ops.indexOf(op),part:hit.part,d:0,n:0,x:P.x,y:P.y,z:P.z,
-      t:b.times[i]+(b.times[i+1]-b.times[i])*f,rapid:!!b.pts[i+1].r,approx:!!approx,tool:b.tl[i+1]}; byOp.set(op,h); res.hits.push(h); }
+      t:b.times[i]+(b.times[i+1]-b.times[i])*f,rapid:!!b.pts[i+1].r,approx:!!approx,tool:b.tl[i+1]}; M.set(op,h); res.hits.push(h); }
     h.n++; res.n++;
     if(hit.d>h.d){ h.d=hit.d; h.part=hit.part; }
     if(approx)res.approx=true;
@@ -142,6 +164,12 @@ function faoCollisionCheck(setup,seq){
     const L=Math.hypot(c.x-a.x,c.y-a.y,c.z-a.z);
     const n=Math.max(1,Math.ceil(L/step));
     const r=((isFinite(b.dd[i+1])&&b.dd[i+1]>0)?b.dd[i+1]:10)/2;
+    // V1.5.31 : rapide de la partie coupante dans la matière (casse d'outil) — hors 3 tailles et inclinées
+    if(c.r&&!ax&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
+      const nc=Math.max(1,Math.ceil(L/Math.max(0.25,g.pas*0.5)));
+      for(let s=1;s<=nc;s++){const f=s/nc,Q={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
+        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z);if(hc){note(i,f,Q,hc,false);break;}}
+    }
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
     const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);
     if(far||ax){
@@ -164,11 +192,11 @@ function faoCollisionCheck(setup,seq){
 }
 function faoCollText(res,setup){
   // Résumé en une phrase pour la barre d'état.
-  if(!res.hits.length)return 'Collisions : aucune — le porte-outil et la queue ne touchent jamais la matière.';
+  if(!res.hits.length)return 'Collisions : aucune — le porte-outil et la queue ne touchent jamais la matière, aucun rapide dans la matière.';
   const fr=function(v){ return String(Math.round(v*10)/10).replace('.',','); };
   const L=res.hits.map(function(h){
     return 'n° '+(h.idx+1)+' « '+faoOpShortLabel(h.op)+' » T'+((h.tool&&h.tool.num)||'?')+' : '
-      +(h.part==='holder'?'porte-outil':'queue')+' dans la matière de '+fr(h.d)+' mm'+(h.rapid?' (en rapide)':'')+(h.approx?' (inclinée, à confirmer)':''); });
+      +(h.part==='holder'?'porte-outil':h.part==='cut'?'fraise':'queue')+' dans la matière de '+fr(h.d)+' mm'+(h.rapid?' (en rapide)':'')+(h.approx?' (inclinée, à confirmer)':''); });
   return '⚠ Collision sur '+res.hits.length+' opération(s) — '+L.join(' ; ');
 }
 /* ----- simulation : outil aux vraies longueurs, porte-outil réel, bouton « Collisions » ----- */
@@ -226,7 +254,7 @@ function faoViewerCollRun(){
       faoViewerCollGo(vw,k);
       const h=vw.coll.hits[k];
       faoViewerMsg('Collision '+(k+1)+'/'+vw.coll.hits.length+' — opération n° '+(h.idx+1)+' « '+faoOpShortLabel(h.op)+' » : '
-        +(h.part==='holder'?'le porte-outil':'la queue')+' entre dans la matière ('+String(Math.round(h.d*10)/10).replace('.',',')+' mm au pire).');
+        +(h.part==='holder'?'le porte-outil':h.part==='cut'?'la fraise (en rapide)':'la queue')+' entre dans la matière ('+String(Math.round(h.d*10)/10).replace('.',',')+' mm au pire).');
     }else faoViewerMsg(faoCollText(vw.coll,faoSetup()));
     faoViewerCollBtnUpdate();
     return vw.coll;

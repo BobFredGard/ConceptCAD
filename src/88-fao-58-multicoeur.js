@@ -272,6 +272,9 @@ function faoWkBesoin(op,job){
   // dangereuse : le worker tombe sur un piège et l'opération repasse au calcul normal.
   let fin=op.type==='geofinish'||op.type==='geodesic'||(Array.isArray(op.protect)&&op.protect.length>0)||(Array.isArray(op.faces)&&op.faces.length>0);
   try{ if(faoStockBodyId(job)!=null)fin=true; }catch(e){ fin=true; }
+  // V1.6.0 : contrôle de la pièce (V1.5.29, src/88-fao-72-garde-piece.js) — il lit le maillage fin à la fin
+  // du calcul : sans lui, le worker tombait sur son piège et l'opération repassait au calcul normal
+  try{ if(!fin&&faoGardeOn(op,job,faoToolById(job,op.toolId)))fin=true; }catch(e){}
   return {mid:op.type!=='geofinish'&&op.type!=='geodesic',fin:fin};
 }
 function faoWkCorps(ops,job){
@@ -280,6 +283,7 @@ function faoWkCorps(ops,job){
   const B=ops.map(function(o){return faoWkBesoin(o,job);});
   const fin=B.some(function(x){return x.fin;}),mid=B.some(function(x){return x.mid;});
   return (bodies||[]).filter(function(b){return !!b;}).map(function(b){
+    b=faoCorpsPour(job,b); // V1.5.33 : sans perçages ni chanfreins — le worker reçoit les maillages de la copie
     const c={id:b.id,kind:b.kind,ghost:b.ghost,visible:b.visible,cached:b.cached};
     c.bas=faoWkAplat(faoMeshFromBodyCached(b));
     if(mid)c.mid=faoWkAplat(faoMeshFromBodyMidCached(b));
@@ -412,6 +416,7 @@ async function faoWkRemplir(job,ops,estCaduc,surFlux,surAvance){
       const fin=L.some(function(o){return faoWkBesoin(o,job).fin;}),mid=L.some(function(o){return faoWkBesoin(o,job).mid;});
       const B=(bodies||[]).filter(function(b){return !!b;}),P=[];
       B.forEach(function(b){
+        b=faoCorpsPour(job,b);
         if(mid)P.push(faoMidGeoAsync(b).catch(function(){return null;}));
         if(fin)P.push(faoFineGeoAsync(b).catch(function(){return null;}));
       });
@@ -682,6 +687,7 @@ function faoWkSeq(job,estCaduc){
         vus.set(op,h.mv);
       }
       const corps=(bodies||[]).filter(function(b){return !!b;}).map(function(b){
+        b=faoCorpsPour(job,b);
         return {id:b.id,kind:b.kind,ghost:b.ghost,visible:b.visible,cached:b.cached,bas:faoWkAplat(faoMeshFromBodyCached(b))};
       });
       const boites={id:job.id,pos:{box:faoModelBox(job),zbox:faoModelZBox(job)},op:null};

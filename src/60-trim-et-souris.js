@@ -1401,9 +1401,9 @@ document.querySelectorAll('#skToolbar .tool').forEach(b=>b.onclick=()=>{skCancel
 document.querySelectorAll('#skToolbar .con').forEach(b=>b.onclick=()=>applyCon(b.dataset.con));
 $('skZoomIn').onclick=()=>{if(!skEdit)return;const{W,H}=svgSize();skSetZoom(skView.s*1.25,W/2,H/2);};
 $('skZoomOut').onclick=()=>{if(!skEdit)return;const{W,H}=svgSize();skSetZoom(skView.s/1.25,W/2,H/2);};
-$('skFit').onclick=()=>{if(skEdit)skFitView();};
+$('skFit').onclick=()=>{if(skEdit)skFitGlisse();}; // V1.5.20 : par la tranche → à plat
 // Vue 3D inclinée ↔ à plat face devant (l'orbite libre reste au clic-molette glissé et au cube)
-try{$('skOrbit').onclick=()=>{if(!skEdit)return;if(!skOrbIsFront())skOrbFront();else{skOrbFront(true);const n=sketchBasis(skEdit).n;skOrbDragBy(70,Math.abs(n.z)>0.95?-60:60);}};}catch(e){}
+try{$('skOrbit').onclick=()=>{if(!skEdit)return;if(!skOrbIsFront())skOrbFrontGlisse();else{skOrbFront(true);const n=sketchBasis(skEdit).n;skOrbDragBy(70,Math.abs(n.z)>0.95?-60:60);}};}catch(e){}
 // Ouverture d'esquisse : à plat (face devant) ou vue 3D courante gardée — choix mémorisé
 try{const cb=$('skFlatOpen');if(cb){cb.checked=skFlatOpen;cb.onchange=()=>{skFlatOpen=!!cb.checked;try{localStorage.setItem('minifusion_skFlat',skFlatOpen?'1':'0');}catch(e){}};}}catch(e){}
 // Grille visible / masquée (axes d'origine toujours tracés) — mémorisé pour les esquisses suivantes
@@ -1437,7 +1437,7 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();skDimPlaceType(e.key==='Enter'?null:(e.key===','?'.':e.key));return;
   }
   // N : à plat dans le plan d'esquisse, face choisie DEVANT et droite (après une orbite)
-  if((e.key==='n'||e.key==='N')&&skEdit&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();skOrbFront();return;}
+  if((e.key==='n'||e.key==='N')&&skEdit&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();skOrbFrontGlisse();return;}
   // 2026-10-16-005 : raccourcis de contraintes (F1…F12) et H = centre de perçage
   if(skEdit&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&skShortcut(e))return;
   // Ctrl+Z / Ctrl+Y : routage unique en capture (undoDispatch, 45)

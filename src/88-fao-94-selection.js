@@ -450,6 +450,7 @@ function* faoGenGeoFinishIt(mesh,o){
   // distance > R+2 leur est strictement équivalente.
   const ptCap=R+2;
   const ptDistS=function(segs,x,y){
+      const YQ=faoScanY(y);
       const idx=faoDiscIdx(segs);
       if(idx&&idx.rows.length){
         let b=Math.floor((y-idx.y0)/idx.step);
@@ -458,7 +459,7 @@ function* faoGenGeoFinishIt(mesh,o){
         let left=0;
         if(row)for(let t=0;t<row.length;t+=5){
           const ay=row[t+1],by=row[t+2];
-          if((ay-y)*(by-y)<=0&&ay!==by&&row[t]+row[t+3]*(y-ay)/(by-ay)<x-1e-9)left++;
+          if(faoScanCut(ay,by,YQ)&&row[t]+row[t+3]*(y-ay)/(by-ay)<x-1e-9)left++; // V1.5.32 : balayage robuste
         }
         if((left%2)===1)return 0;
         const d=faoDistSeg(idx.H,x,y,ptCap);
@@ -466,8 +467,7 @@ function* faoGenGeoFinishIt(mesh,o){
       }
       const xs=[];
       for(let i=0;i<segs.length;i++){const s=segs[i];
-        if((s[1]-y)*(s[3]-y)<=0&&s[1]!==s[3])
-          xs.push(s[0]+(s[2]-s[0])*(y-s[1])/(s[3]-s[1]));}
+        if(faoScanCut(s[1],s[3],YQ))xs.push(faoScanX(s[0],s[1],s[2],s[3],y));} // V1.5.32
       xs.sort(function(a,b){return a-b;});
       let left=0;
       for(let i=0;i<xs.length;i++)if(xs[i]<x-1e-9)left++;

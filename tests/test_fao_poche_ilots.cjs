@@ -155,7 +155,7 @@ const vm=require('vm');
     const root=faoRoot();root.setups=[job];root.activeSetupId=job.id;
     const op=faoOpDefaults('pocketisl');
     att(op&&op.type==='pocketisl'&&op.toolId==='T7'&&op.nZ===2&&op.limit.mode==='chain'&&op.limit.side==='center','défauts : fraise Ø8 de la liste, 2 passes en Z, zone = chaîne d’arêtes');
-    att(faoAddOpsSpec().some(a=>a[0]==='pocketisl'&&/Poche à îlots/.test(a[1])),'bouton « + Poche à îlots »');
+    att(faoAddOpsSpec().some(a=>a[0]==='pocketisl'&&/Poches-îlots/.test(a[1])),'bouton « + Poches-îlots »');
     att(faoMeshOp(op)&&faoZoneDone(op)&&faoHtsOps(op)&&!faoWkAccepte(op,job),'calcul sur le maillage, zone tenue, Haut/Bas, fil principal');
     const sOp=Object.assign({},op,{penteTour:0.5,nZ:'x',piDir:'Z',piZig:'oui',paliers:true,piReste:true,nR:3,cside:'int',sens:'bidir'});
     faoSanitiseOps({ops:[sOp]});
@@ -176,6 +176,43 @@ const vm=require('vm');
     const d=document.createElement('div');faoPocketIslRows(d,job,op);
     const txt=(function w(n){return (n.textContent||'')+(n.children||[]).map(w).join(' ');})(d);
     att(/Passes en Z/.test(txt)&&/Passes droites/.test(txt)&&/Tour des îlots/.test(txt)&&/Trous ignorés/.test(txt),'fiche : passes en Z, droites, tour des îlots, trous');
+    // ---- V1.5.11 (Fred, 04/12) : trou sous le fond d'une poche qui débouche aussi dans le canal voisin, plus
+    // bas : sa section est un grand arc ouvert, plus un cercle. Bouché jusqu'à sa corde : la fraise ne descend
+    // pas dans le trou (sous le fond 14 de la poche), le canal (fond 8) est vidé jusqu'au bout.
+    {
+      let T=cut(box(0,0,0,60,40,20),box(10,10,14,30,30,21));
+      T=cut(T,box(30,17,8,55,23,21));
+      T=cut(T,cyl(27,20,4,4,11));
+      const MT=tess(T);
+      const lp=[[10,10],[30,10],[30,17],[55,17],[55,23],[30,23],[30,30],[10,30]];
+      const mvT=faoGenPocketIsl(MT,{toolD:2,secu:30,ztop:20,zbot:8,radial:0,axial:0,loop:lp,side:'center',extra:0,frame:null,
+        cfg:faoPiCfg({nZ:3},2),shapes:[T]});
+      const sT=samples(mvT);
+      const dansTrou=sT.filter(function(q){return q[0]<29&&q[2]<14-0.01;}).length;
+      att(mvT.diag&&mvT.diag.holes>0,'trou ouvert sur le canal : bouché ('+(mvT.diag&&mvT.diag.holes)+')');
+      att(dansTrou===0,'trou ouvert sur le canal : la fraise n y descend pas ('+dansTrou+' points sous le fond 14)');
+      att(sT.some(function(q){return q[0]>50&&Math.abs(q[2]-8)<0.01;}),'trou ouvert sur le canal : canal vidé jusqu au fond 8');
+    }
+    // ---- V1.5.13 (Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" ») : une opération précédente a
+    // déjà vidé 18..102 × 18..62 jusqu'au fond (fraise plus grosse) ; il reste une bande de 8 mm le long des parois
+    {const rawR=function(x,y){
+       if(x>=45&&x<=75&&y>=30&&y<=50)return 30;if(x>=15&&x<=35&&y>=50&&y<=70)return 25;
+       if(x>=10&&x<=110&&y>=10&&y<=70)return (x>18&&x<102&&y>18&&y<62)?20:30;return 30;};
+     const cP=faoPiCfg({nZ:3},8);
+     const mvA=faoGenPocketIsl(M,Object.assign({},base,{cfg:cP,shapes:[S]}));
+     const mvR=faoGenPocketIsl(M,Object.assign({},base,{cfg:cP,shapes:[S],rest:{raw:rawR,ign:0.05,lat:0.1}}));
+     const dR=mvR.diag||{},pA=samples(mvA),pR=samples(mvR);
+     let wR=1e9;pR.forEach(function(q){const e=marge(q);if(e<wR)wR=e;});
+     att(wR>=-0.002,'brut restant : aucune entaille (marge mini '+wR.toFixed(4)+')');
+     att(dR.rest1===1&&dR.restSkip>0,'brut restant : tours de l ilot deja vide sautes ('+dR.restSkip+')');
+     const ilA=pA.filter(function(q){const d=dRect(q[0],q[1],45,30,75,50);return q[2]<29&&d>3.9&&d<4.1;}).length;
+     const ilR=pR.filter(function(q){const d=dRect(q[0],q[1],45,30,75,50);return q[2]<29&&d>3.9&&d<4.1;}).length;
+     att(ilR<ilA*0.1,'brut restant : plus de tour de l ilot ('+ilR+' points contre '+ilA+')');
+     att(pR.length<pA.length*0.7,'brut restant : parcours plus court ('+pR.length+' / '+pA.length+' points)');
+     const rB=reste(pR,20,10,10,110,18,[]),rH=reste(pR,20,10,62,110,70,[[15,50,35,70]]),rG=reste(pR,20,10,10,18,70,[[15,50,35,70]]);
+     att(rB<0.5&&rH<0.5&&rG<0.5,'brut restant : bande le long des parois videe (reste '+rB.toFixed(2)+' / '+rH.toFixed(2)+' / '+rG.toFixed(2)+' mm2)');
+     p('brut restant : '+pR.length+' / '+pA.length+' points, '+dR.restSkip+' tour(s) saute(s), '+dR.restAir+' mm2 deja vides au fond');
+    }
     return {P:P,ATT:ATT};
   })()`,ctx);
   out.P.forEach(s=>console.log('  '+s));

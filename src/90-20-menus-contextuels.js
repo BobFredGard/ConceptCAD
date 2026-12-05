@@ -34,7 +34,9 @@ function ctxPlace(el,x,y){
     (document.head||document.documentElement).appendChild(st);
   }catch(e){}
 })();
-function showCtx(x,y,t){ctxTarget=t;$('ctxMenu').style.display='block';ctxPlace($('ctxMenu'),x,y);
+function showCtx(x,y,t){ctxTarget=t;
+  try{const lb=document.querySelector('#ctxMenu button[data-act="look"]');if(lb)lb.style.display=(t&&viewLookTarget(t))?'':'none';}catch(e){} // V1.5.17 : « Regarder » un plan, une esquisse
+  $('ctxMenu').style.display='block';ctxPlace($('ctxMenu'),x,y);
   try{ if(ctxStepBtn)ctxStepBtn.style.display=(t&&t.kind==='body')?'':'none'; }catch(e){}
   // style du corps : le menu du CORPS porte la couleur et la transparence (même
   // source que le panneau et que la vue 3D) — masqué ailleurs, comme l'export STEP.
@@ -67,9 +69,11 @@ function ctxBodyId(t){
   return null;
 }
 let ctxPieceNext=null; // pièce de STEP sous le clic droit 3D (importPieceAt), lue par showCtx3D
+let ctxLookNext=null,ctxLook=null; // V1.5.15 : face sous le clic droit 3D {P, N} pour « Regarder »
 function showCtx3D(x,y,bid){ctxTarget={kind:'body',id:bid};const _bd=bodies.find(b=>b.id===bid)||{name:'Pièce'};$('ctx3DTitle').textContent=_bd.name||'Pièce';
   try{ if(ctxStepBtn3d)ctxStepBtn3d.style.display=bid?'':'none'; }catch(e){}
   ctxPieceBtnSync(ctxPieceNext);ctxPieceNext=null;
+  ctxLook=ctxLookNext;ctxLookNext=null;try{const lb=document.querySelector('#ctxMenu3D button[data-act="look"]');if(lb)lb.style.display=ctxLook?'':'none';}catch(e){}
   try{
     // ON LIT LA SOURCE, pas le matériau affiché : un fondu d'esquisse ou le cache
     // local changerait artificiellement l'affichage, pas la pièce.
@@ -87,6 +91,7 @@ function showCtx3D(x,y,bid){ctxTarget={kind:'body',id:bid};const _bd=bodies.find
 function hideCtx3D(){$('ctxMenu3D').style.display='none';}
 document.querySelectorAll('#ctxMenu button').forEach(b=>b.onclick=()=>{
   const t=ctxTarget;hideCtx();if(!t)return;
+  if(b.dataset.act==='look'){const L=viewLookTarget(t);if(L)viewLookAt(L.P,L.N);return;} // V1.5.17 : en face du plan, sans perspective
   if(t.kind==='cg'){cgCtxAct(b.dataset.act,t);return;} // construction (79)
   if(b.dataset.act==='rename'){
     const n=prompt('Nouveau nom :',curName(t));if(!n)return;
@@ -123,7 +128,9 @@ document.querySelectorAll('#ctxMenu button').forEach(b=>b.onclick=()=>{
   }
 });
 document.querySelectorAll('#ctxMenu3D button').forEach(b=>b.onclick=()=>{
-  const t=ctxTarget;hideCtx3D();if(!t)return;const bd=bodies.find(x=>x.id===t.id);if(!bd)return;
+  const t=ctxTarget;hideCtx3D();
+  if(b.dataset.act==='look'){const L=ctxLook;ctxLook=null;if(L)viewLookAt(L.P,L.N);return;} // V1.5.15 : vue en face de la face, sans perspective
+  if(!t)return;const bd=bodies.find(x=>x.id===t.id);if(!bd)return;
   if(b.dataset.act==='hide'){bd.visible=false;bd.mesh.visible=false;refreshParts();buildEdgeOverlay();}
   // 👻 = preset de la SLIDER (25 %) : il écrit la même fiche que le curseur et le
   // panneau du corps, il n'y a donc plus d'opacité « à part » qui se désynchronise.
