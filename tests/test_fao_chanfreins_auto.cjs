@@ -108,6 +108,24 @@ const json=require('./lire-projet.cjs')(path.join(__dirname,'fixtures','merlin_c
     const mv2=faoOpMoves(op,S)||[];
     A(((op.geoDiag||{}).auto||{}).eb===0&&mv2.filter(m=>!m.r&&Math.abs(m.z-34.5)<1e-3).length===0,'3i : ébavurage décoché : seuls les chanfreins');
     op.chaEb=true;
+    // V1.6.5 : arêtes déjà chanfreinées par une autre opération Chanfrein (à la main) : pas ébavurées
+    {const haut=eb.find(i=>i.closed);
+      const om=faoOpDefaults('chamfer');om.z=35;om.w=0.5;om.limit={mode:'chain',loop:haut.pts.map(p=>[p[0],p[1]]),closed:true,nEdges:4,tangent:true,side:'center',extra:0};
+      S.ops.unshift(om);
+      const mv6=faoOpMoves(op,S)||[],D6=(op.geoDiag||{}).auto||{};
+      A(D6.deja===1&&D6.eb===1&&mv6.filter(m=>!m.r&&Math.abs(m.z-34.5)<1e-3).length===0&&mv6.filter(m=>!m.r&&Math.abs(m.z-18.7)<1e-3).length>10,'3p : dessus du bloc chanfreiné à la main : plus ébavuré, le reste oui ('+JSON.stringify({deja:D6.deja,eb:D6.eb})+')');
+      {const dv=document.createElement('div');faoChamferRows(dv,S,op);const txt=n=>String(n.textContent||n.data||'')+' '+Array.from(n.children||[]).map(txt).join(' ');
+        A(/1 arête\(s\) déjà chanfreinée\(s\)/.test(txt(dv)),'3q : fiche : arête déjà chanfreinée signalée');}
+      // une partie seulement (2 côtés sur 4) : le reste du tour est ébavuré
+      const xs=haut.pts.map(p=>p[0]),x0=Math.min(...xs),x1=Math.max(...xs),ys=haut.pts.map(p=>p[1]),y0=Math.min(...ys),y1=Math.max(...ys);
+      om.limit.loop=[[x0,y1],[x0,y0],[x1,y0]];om.limit.closed=false;
+      const mv7=faoOpMoves(op,S)||[];const e7=mv7.filter(m=>!m.r&&Math.abs(m.z-34.5)<1e-3);
+      const surPris=e7.filter(m=>(Math.abs(m.x-x0)<0.05&&m.y>y0+1&&m.y<y1-1)||(Math.abs(m.y-y0)<0.05&&m.x>x0+1&&m.x<x1-1));
+      A(e7.length>4&&!surPris.length,'3r : 2 côtés chanfreinés à la main : seuls les 2 autres sont ébavurés ('+e7.length+' points)');
+      om.hidden=true;
+      const D8=(faoOpMoves(op,S),(op.geoDiag||{}).auto||{});
+      A(!D8.deja&&D8.eb===2,'3s : opération Chanfrein masquée : arêtes de nouveau ébavurées');
+      S.ops=S.ops.filter(o=>o!==om);}
     // fraise d'un autre angle : le chanfrein à 45° n'est plus pour elle
     const t60=Object.assign({},t,{id:'T60',num:9,ang:60});S.tools.push(t60);op.toolId='T60';
     faoOpMoves(op,S);

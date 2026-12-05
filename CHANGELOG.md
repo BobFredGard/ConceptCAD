@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**924 versions**, de `2026-09-28b` à `V1.6.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**925 versions**, de `2026-09-28b` à `V1.6.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10550,3 +10550,11 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Nouveauté** : l'opération **Chanfrein** habituelle a un choix **Arêtes** en tête de fiche : *Choisies à la main* ou *Automatique (toute la pièce)*. En automatique, la fiche montre les cases **Chanfreins du modèle** et **Ébavurer les arêtes vives** (0,2 mm). La carte de l'opération s'appelle « Chanfreins auto » (ou « Ébavurage »). Un 2e clic sur ⚙ Chanfreins auto reprend l'opération déjà posée au lieu d'en ajouter une seconde.
 
 **Test** : test_fao_chanfreins_auto 2e-2g (pas de double, fraise reprise, libellé de la carte), 3l-3o (choix Arêtes, passage à la main ↔ automatique).
+
+## V1.6.5 - Ébavurage auto : arêtes déjà chanfreinées sautées
+
+**Demande** (Fred, 05/12) : « l'option automatique d'ébavurage prend aussi les arêtes des chanfreins déjà réalisés par l'opération précédente, pas la peine ! »
+
+**Nouveauté** : l'ébavurage des Chanfreins auto saute les arêtes que traite déjà une autre opération Chanfrein du posage (arêtes choisies à la main, opération visible) : arête entière ou seulement la partie chanfreinée. La fiche dit combien d'arêtes sont sautées. Le parcours suit : modifier ou masquer l'autre opération Chanfrein le recalcule (empreinte dans la clé du cache, CACHE_VER inchangé).
+
+**Test** : test_fao_chanfreins_auto 3p-3s (arête entière, deux côtés sur quatre, opération masquée).

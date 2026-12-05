@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.4';
+const APP_VER='V1.6.5';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -58100,6 +58100,8 @@ function faoOpSig(op){
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
   if(op&&op.type==='geofinish'&&op.traj==='scallop'&&!(op.finFusion===0||op.finFusion==='0'))o._scV=2;
+  // V1.6.5 : ébavurage auto — arêtes des autres opérations Chanfrein du posage sautées
+  if(op&&op.type==='chamfer'&&op.auto&&typeof faoChaDejaSig==='function'){const s=faoChaDejaSig(op);if(s&&s!=='[]')o._deja=s;}
   return o;
 }
 let faoMovesFpMap=null;
@@ -79229,6 +79231,63 @@ function faoChaFiltre(L,op,T){
     return op.chaModele!==false&&Math.abs(it.ang-T.ang)<=1;
   });
 }
+// V1.6.5 (Fred : « l'option automatique d'ébavurage prend aussi les arêtes des chanfreins déjà réalisés
+// par l'opération précédente, pas la peine ! ») : arêtes des AUTRES opérations Chanfrein du posage
+// (choisies à la main, visibles) -> segments [x0,y0,z0,x1,y1,z1] ; l'ébavurage les saute.
+function faoChaDejaOps(op,setup){
+  if(!setup){try{const R=faoRoot();setup=(R.setups||[]).find(function(S){return (S.ops||[]).indexOf(op)>=0;});}catch(e){setup=null;}}
+  return ((setup&&setup.ops)||[]).filter(function(o){
+    return o&&o!==op&&o.type==='chamfer'&&!faoChaAuto(o)&&!o.hidden&&o.limit&&Array.isArray(o.limit.loop)&&o.limit.loop.length>=2&&isFinite(+o.z);
+  });
+}
+function faoChaDejaSig(op){
+  // empreinte pour la clé du cache : le parcours change si une autre opération Chanfrein change
+  if(!faoChaAuto(op)||op.chaEb===false)return '';
+  try{return JSON.stringify(faoChaDejaOps(op).map(function(o){return [+o.z,o.limit.closed?1:0,o.limit.loop,o.limit.loop3||0];}));}catch(e){return '';}
+}
+function faoChaDejaSegs(op,setup){
+  const S=[];
+  faoChaDejaOps(op,setup).forEach(function(o){
+    const L=o.limit,lp=L.loop,L3=faoChamferLoop3(L);
+    const pt=function(i){const p=lp[i];return [+p[0],+p[1],L3?+L3.pts[i][2]:+o.z];};
+    const n=lp.length;
+    for(let i=0;i+1<n;i++)S.push(pt(i).concat(pt(i+1)));
+    if(n>2)S.push(pt(n-1).concat(pt(0))); // boucle fermée (ou chaîne refermée par la saisie) : le dernier côté aussi
+  });
+  return S;
+}
+function faoChaSansDeja(items,segs,tol){
+  // retire des arêtes vives les morceaux posés sur une arête déjà chanfreinée (XY à tol près, même Z)
+  if(!segs.length)return {items:items,n:0};
+  let n=0;
+  const pris=function(p){
+    for(let k=0;k<segs.length;k++){const s=segs[k],dx=s[3]-s[0],dy=s[4]-s[1],l2=dx*dx+dy*dy;
+      let t=l2>1e-12?((p[0]-s[0])*dx+(p[1]-s[1])*dy)/l2:0;if(t<0)t=0;else if(t>1)t=1;
+      const qx=s[0]+dx*t-p[0],qy=s[1]+dy*t-p[1],qz=s[2]+(s[5]-s[2])*t-p[2];
+      if(qx*qx+qy*qy<=tol*tol&&Math.abs(qz)<=0.3)return true;}
+    return false;
+  };
+  const out=[];
+  items.forEach(function(it){
+    if(it.k!=='eb'){out.push(it);return;}
+    const P=faoChaResample(it.pts,0.5),m=P.map(pris);
+    if(!m.some(Boolean)){out.push(it);return;}
+    n++;
+    if(m.every(Boolean))return;
+    // morceaux libres ; une boucle fermée est d'abord tournée pour commencer sur un point pris
+    let Q=P,M=m;
+    if(it.closed){const i0=m.indexOf(true);Q=P.slice(i0).concat(P.slice(1,i0+1));M=m.slice(i0).concat(m.slice(1,i0+1));}
+    let run=[];
+    const flush=function(){
+      let L=0;for(let i=1;i<run.length;i++)L+=Math.hypot(run[i][0]-run[i-1][0],run[i][1]-run[i-1][1]);
+      if(run.length>=2&&L>=1)out.push(Object.assign({},it,{pts:run,closed:false}));
+      run=[];
+    };
+    for(let i=0;i<Q.length;i++){if(M[i])flush();else run.push(Q[i]);}
+    flush();
+  });
+  return {items:out,n:n};
+}
 function faoGenChamferAuto(mesh,op,job,secu){
   const t=faoToolById(job,op.toolId),T=faoChamferTool(t);
   const diag={auto:{chf:0,eb:0,autreAngle:0,trous:0,fraisures:0,ignores:0,zones:0,plongees:0,arrets:0,bloques:0,tropGros:0}};
@@ -79236,8 +79295,9 @@ function faoGenChamferAuto(mesh,op,job,secu){
   if(!T||!mesh)return [];
   const wEb=isFinite(+op.wEb)&&+op.wEb>0?+op.wEb:FAO_CHA_EB;
   const L=faoChaLire(mesh,{eb:op.chaEb!==false,wEb:wEb});
-  const items=faoChaFiltre(L,op,T);
+  let items=faoChaFiltre(L,op,T);
   const D=diag.auto;
+  if(op.chaEb!==false){const r=faoChaSansDeja(items,faoChaDejaSegs(op,job),Math.max(0.3,wEb+0.1));items=r.items;D.deja=r.n;}
   D.chf=items.filter(function(i){return i.k==='chf';}).length;
   D.eb=items.filter(function(i){return i.k==='eb';}).length;
   D.autreAngle=L.items.filter(function(i){return i.k==='chf';}).length-D.chf;
@@ -79342,6 +79402,7 @@ function faoChaRows(d,setup,op){
     ?gd.chf+' chanfrein(s) du modèle, '+gd.eb+' arête(s) vive(s) ébavurée(s), '+gd.zones+' trajet(s) enchaînés au plus court'+
       (gd.plongees?', '+gd.plongees+' petit(s) trou(s) en plongée':'')+
       (gd.arrets?' · '+gd.arrets+' arrêté(s) avant une paroi : '+String(gd.reste||0).replace('.',',')+' mm que la fraise Ø'+(t?+t.d:'?')+' n’atteint pas (une fraise plus petite irait plus près)':'')+
+      (gd.deja?' · '+gd.deja+' arête(s) déjà chanfreinée(s) par une autre opération Chanfrein : sautée(s)':'')+
       (gd.autreAngle?' · '+gd.autreAngle+' chanfrein(s) d’un autre angle : autre opération':'')+
       (gd.trous||gd.fraisures?' · bords de trous et fraisures : laissés aux perçages':'')+
       (gd.tropGros?' · '+gd.tropGros+' trop large(s) pour l’outil':'')+'.'
