@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**920 versions**, de `2026-09-28b` à `V1.6.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**921 versions**, de `2026-09-28b` à `V1.6.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10514,3 +10514,11 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - contrôle de la pièce (V1.5.29) trop lent avec une grosse fraise sur un maillage fin (test_fao_geodesique, test_fao_faces : plus de 20 min) : triangles candidats réunis une fois par déplacement, tri sur les boîtes, bornes basses par le milieu du tronçon avant le calcul exact (faoGardeCand, faoGardePT) — même résultat, géodésique Ø30 230 → 48 s de contrôle ;
 - multicœur : le contrôle de la pièce lit le maillage fin — envoyé maintenant aux workers (faoWkBesoin) ; sans lui, un contour sur arêtes repassait au calcul normal (test_fao_multicoeur) ;
 - test_fao 029 : maillages d'essai fermés (trou à couvercle) — contrôle de la pièce coupé pour ce cas d'école ; test_fao_sketch_zone : un cercle seul sert de zone depuis V1.5.12 ; test_fao_fiche_onglets : onglet Réglages (champ Nom, V1.5.23).
+
+## V1.6.1 - Brut du posage = résultat d'un autre posage
+
+**Demande** (Fred, 05/12) : « FAO : Brut de Posage -> peut être la résultante d'un posage de son choix ».
+
+**Nouveauté** : Forme du brut « Résultat d’un posage » et liste **Brut =** (les posages de fraisage, sans boucle possible). src/89-fao-brut-posage.js : les opérations actives du posage source (répétitions développées, ordre d'usinage) sont rejouées sur une carte de colonnes dans son repère — forme de départ de son brut (boîte, cylindre, corps, ou lui-même résultat d'un posage, lu dessus et dessous), faoMatterCarveSeg, cartes 3+2 intersectées comme le brut restant — puis maillage fermé, passé dans le repère du posage courant. Ce maillage sert comme un corps choisi comme brut (faoStockMeshOf : dessus du brut des parcours, simulation, contrôle des rapides, aperçu transparent). Empreinte (stock.sig) = brut du source + repère + clés des parcours lus : régénérer le posage source met celui-ci « à régénérer ». « Tout régénérer » calcule les sources d'abord (faoBpOrder, faoBpSourcesFirst) ; multicœur écarté pour ces posages ; une opération longue du source sans parcours n'est pas recalculée en cachette (matière gardée).
+
+**Test** : test_fao_brut_posage (même position : dessus 10 dans la poche, 20 ailleurs ; pièce retournée : poche dessous ; empreinte et clé ; boucles, ordre, chaîne de trois posages ; fiche).
