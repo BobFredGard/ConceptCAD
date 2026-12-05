@@ -147,6 +147,7 @@ function faoChamferToolMake(setup,op){
 function faoChamferRows(d,setup,op){
   if(faoChaAuto(op)){ faoChaRows(d,setup,op); return; } // V1.6.3 : chanfreins auto
   const t=faoToolById(setup,op.toolId);
+  d.appendChild(faoChaModeRow(op)); // V1.6.3 : à la main / automatique
   d.appendChild(faoH('Arêtes à chanfreiner'));
   const L=(op.limit&&op.limit.mode==='chain')?op.limit:null;
   const has=!!(L&&(L.loop||[]).length>=3);

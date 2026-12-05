@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.3';
+const APP_VER='V1.6.4';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -61505,6 +61505,7 @@ function faoOpLabel(op,job){
   if(t==='pocket')return 'Poche ['+op.x0+','+op.y0+' -> '+op.x1+','+op.y1+'] '+op.ztop+' -> '+op.zbot+ra+tag+off+lim;
   if(t==='pocketisl')return faoPocketIslLabel(op)+tag+off; // V1.3.21
   if(t==='slotcut')return faoSlotCutLabel(op,job)+tag+off; // V0.99.86
+  if(t==='chamfer'&&op.auto)return faoOpAutoLabel(op)+(op.chaEb!==false&&op.chaModele!==false?' + ébavurage':'')+tag+off; // V1.6.3
   if(t==='chamfer')return 'Chanfrein '+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(arêtes à sélectionner) ')+(+op.w||0.5)+' mm'+tag+off;
   if(t==='contour'&&faoContourProfil(op)&&faoToolIsSlot(tool)){ // rainure : du Bas (+ décalage) sur sa hauteur, Haut non utilisé
     const sg=faoSlotGeom(op,tool),fz=function(z){return +(+z).toFixed(3);};
@@ -67828,7 +67829,7 @@ function faoOpCardElement(setup,op,i){
   r.appendChild(cb);
   const tt=document.createElement('span');
   tt.className='fao-opnum';
-  tt.textContent=(i+1)+'. '+(op.name?faoOpShortLabel(op):(faoParoisOn(op)?'Finition parois':(typeName[op.type]||op.type))); // V1.5.20 : nom choisi ; V1.5.26 : Finition parois
+  tt.textContent=(i+1)+'. '+(op.name||faoChaAuto(op)?faoOpShortLabel(op):(faoParoisOn(op)?'Finition parois':(typeName[op.type]||op.type))); // V1.5.20 : nom choisi ; V1.5.26 : Finition parois
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ op.toolId=v; delete op.cut; },
     'Outil de cette opération — en changer reprend les vitesses et avances de sa fiche (onglet Outil)'));
@@ -78726,6 +78727,7 @@ function faoChamferToolMake(setup,op){
 function faoChamferRows(d,setup,op){
   if(faoChaAuto(op)){ faoChaRows(d,setup,op); return; } // V1.6.3 : chanfreins auto
   const t=faoToolById(setup,op.toolId);
+  d.appendChild(faoChaModeRow(op)); // V1.6.3 : à la main / automatique
   d.appendChild(faoH('Arêtes à chanfreiner'));
   const L=(op.limit&&op.limit.mode==='chain')?op.limit:null;
   const has=!!(L&&(L.loop||[]).length>=3);
@@ -79299,6 +79301,9 @@ function faoChaNew(setup){
       faoChaRuns(am.mesh,{tipOff:off},{rt:rt,th:th,R:d/2,ang:a},its,D);
       return (D.reste||0)+1000*(D.tropGros+D.bloques);
     };
+    // déjà posée (même angle) : reprise, pas de double
+    const deja=(setup.ops||[]).find(function(o){const T=faoChaAuto(o)&&faoChamferTool(faoToolById(setup,o.toolId));return T&&Math.abs(T.ang-a)<=0.5;});
+    if(deja){made.push(deja);const tt=faoToolById(setup,deja.toolId);outils.push('T'+tt.num+' '+tt.name+' (opération déjà posée)');return;}
     const r=faoChaToolFor(setup,a,rhoMax,reste);
     const op=faoOpDefaults('chamfer');
     op.auto=true;op.toolId=r.t.id;op.tipOff=off;op.overlap=0.5;
@@ -79316,8 +79321,21 @@ function faoChaNew(setup){
   return made;
 }
 /* ----- fiche ----- */
+function faoChaModeRow(op){
+  // V1.6.3 : même opération Chanfrein, deux façons de choisir les arêtes
+  const r=faoRow();
+  r.appendChild(faoLab('Arêtes'));
+  r.appendChild(faoSel([['main','Choisies à la main','Vous cliquez les arêtes du haut à chanfreiner.'],
+    ['auto','Automatique (toute la pièce)','Tous les chanfreins dessinés et, si coché, toutes les arêtes vives visibles d’en haut : trouvés seuls, pièce ConceptCAD ou STEP.']],
+    op.auto?'auto':'main',function(v){
+      if(v==='auto'){op.auto=true;if(op.chaModele===undefined)op.chaModele=true;if(op.chaEb===undefined)op.chaEb=true;if(!(+op.wEb>0))op.wEb=FAO_CHA_EB;}
+      else{delete op.auto;if(!op.limit)op.limit={mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0};if(!(+op.w>0))op.w=0.5;}
+    },'Arêtes choisies à la main, ou reconnues automatiquement sur toute la pièce (chanfreins dessinés + ébavurage)'));
+  return r;
+}
 function faoChaRows(d,setup,op){
   const t=faoToolById(setup,op.toolId);
+  d.appendChild(faoChaModeRow(op));
   d.appendChild(faoH('Reconnaissance automatique'));
   const gd=(op.geoDiag&&op.geoDiag.auto)||null;
   const info=faoHelp(gd&&!op.stale

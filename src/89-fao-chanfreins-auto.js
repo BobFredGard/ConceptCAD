@@ -483,6 +483,9 @@ function faoChaNew(setup){
       faoChaRuns(am.mesh,{tipOff:off},{rt:rt,th:th,R:d/2,ang:a},its,D);
       return (D.reste||0)+1000*(D.tropGros+D.bloques);
     };
+    // déjà posée (même angle) : reprise, pas de double
+    const deja=(setup.ops||[]).find(function(o){const T=faoChaAuto(o)&&faoChamferTool(faoToolById(setup,o.toolId));return T&&Math.abs(T.ang-a)<=0.5;});
+    if(deja){made.push(deja);const tt=faoToolById(setup,deja.toolId);outils.push('T'+tt.num+' '+tt.name+' (opération déjà posée)');return;}
     const r=faoChaToolFor(setup,a,rhoMax,reste);
     const op=faoOpDefaults('chamfer');
     op.auto=true;op.toolId=r.t.id;op.tipOff=off;op.overlap=0.5;
@@ -500,8 +503,21 @@ function faoChaNew(setup){
   return made;
 }
 /* ----- fiche ----- */
+function faoChaModeRow(op){
+  // V1.6.3 : même opération Chanfrein, deux façons de choisir les arêtes
+  const r=faoRow();
+  r.appendChild(faoLab('Arêtes'));
+  r.appendChild(faoSel([['main','Choisies à la main','Vous cliquez les arêtes du haut à chanfreiner.'],
+    ['auto','Automatique (toute la pièce)','Tous les chanfreins dessinés et, si coché, toutes les arêtes vives visibles d’en haut : trouvés seuls, pièce ConceptCAD ou STEP.']],
+    op.auto?'auto':'main',function(v){
+      if(v==='auto'){op.auto=true;if(op.chaModele===undefined)op.chaModele=true;if(op.chaEb===undefined)op.chaEb=true;if(!(+op.wEb>0))op.wEb=FAO_CHA_EB;}
+      else{delete op.auto;if(!op.limit)op.limit={mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0};if(!(+op.w>0))op.w=0.5;}
+    },'Arêtes choisies à la main, ou reconnues automatiquement sur toute la pièce (chanfreins dessinés + ébavurage)'));
+  return r;
+}
 function faoChaRows(d,setup,op){
   const t=faoToolById(setup,op.toolId);
+  d.appendChild(faoChaModeRow(op));
   d.appendChild(faoH('Reconnaissance automatique'));
   const gd=(op.geoDiag&&op.geoDiag.auto)||null;
   const info=faoHelp(gd&&!op.stale

@@ -63,7 +63,9 @@ const json=require('./lire-projet.cjs')(path.join(__dirname,'fixtures','merlin_c
     A(S.tools.length===nT+1&&t.kind==='chamfer'&&t.d<6&&t.d>=3&&t.ang===90&&t.dt===0.5,'2b : fraise à chanfreiner créée, plus petite qu’un Ø6 pour aller plus près du bloc : '+(t&&t.name));
     A(faoOpShortLabel(op)==='Chanfreins auto'&&op.chaEb===true&&op.chaModele===true,'2c : libellé, chanfreins du modèle + ébavurage cochés');
     A(/1 chanfrein\(s\) du modèle, 2 arête\(s\) vive\(s\)/.test(String(faceEl.textContent)),'2d : message : '+faceEl.textContent);
-    {const m2=faoChaNew(S);A(m2.length===1&&S.tools.length===nT+1&&m2[0].toolId===t.id,'2e : 2e fois : la même fraise est reprise');S.ops=S.ops.filter(o=>m2.indexOf(o)<0);}
+    {const m2=faoChaNew(S);A(m2.length===1&&m2[0]===op&&S.ops.length===1&&S.tools.length===nT+1,'2e : 2e clic : l’opération déjà posée est reprise, pas de double');}
+    {S.ops=[];const m2=faoChaNew(S);A(m2.length===1&&m2[0]!==op&&S.tools.length===nT+1&&m2[0].toolId===t.id,'2f : opération retirée puis recréée : la même fraise est reprise');S.ops=[op];}
+    {const lb=faoOpLabel(op);A(/^Chanfreins auto \+ ébavurage/.test(lb),'2g : libellé de la carte : '+lb);}
     // --- 3. parcours
     const mv=faoOpMoves(op,S)||[];
     const D=(op.geoDiag||{}).auto||{};
@@ -87,7 +89,20 @@ const json=require('./lire-projet.cjs')(path.join(__dirname,'fixtures','merlin_c
       P.push('       liaisons : '+sum.toFixed(1)+' mm en tout');
       A(st.length===D.zones,'3h : une entrée par trajet');}
     {const dv=document.createElement('div');faoChamferRows(dv,S,op);const txt=n=>String(n.textContent||n.data||'')+' '+Array.from(n.children||[]).map(txt).join(' ');const tx=txt(dv);
-      A(/Reconnaissance automatique/.test(tx)&&/1 chanfrein\(s\) du modèle/.test(tx)&&/arrêté\(s\) avant une paroi/.test(tx)&&/Ébavurer les arêtes vives/.test(tx),'3k : fiche : reconnaissance, chanfreins, arrêts, ébavurage');}
+      A(/Reconnaissance automatique/.test(tx)&&/1 chanfrein\(s\) du modèle/.test(tx)&&/arrêté\(s\) avant une paroi/.test(tx)&&/Ébavurer les arêtes vives/.test(tx),'3k : fiche : reconnaissance, chanfreins, arrêts, ébavurage');
+      // sélecteur « Arêtes » : à la main ↔ automatique, dans la même opération Chanfrein
+      const sels=[];const fs=n=>{if(n.tagName&&String(n.tagName).toLowerCase()==='select')sels.push(n);Array.from(n.children||[]).forEach(fs);};fs(dv);
+      const sm=sels.find(s=>Array.from(s.children||[]).some(o=>o.value==='auto'));
+      A(sm&&sm.value==='auto'&&/Choisies à la main/.test(txt(sm)),'3l : sélecteur « Arêtes » sur Automatique');
+      const om=faoOpDefaults('chamfer');S.ops.push(om);
+      const dm=document.createElement('div');faoChamferRows(dm,S,om);const sels2=[];const fs2=n=>{if(n.tagName&&String(n.tagName).toLowerCase()==='select')sels2.push(n);Array.from(n.children||[]).forEach(fs2);};fs2(dm);
+      const s2=sels2.find(s=>Array.from(s.children||[]).some(o=>o.value==='auto'));
+      A(s2&&s2.value==='main','3m : opération Chanfrein manuelle : le sélecteur propose Automatique');
+      if(s2){s2.value='auto';s2.onchange();}
+      A(om.auto===true&&om.chaEb===true&&om.chaModele===true&&+om.wEb===0.2&&faoChaAuto(om),'3n : passée en Automatique : chanfreins du modèle + ébavurage 0,2');
+      if(s2){s2.value='main';s2.onchange();}
+      A(!om.auto&&om.limit&&+om.w>0,'3o : revenue à la main : arêtes choisies, largeur gardée');
+      S.ops=S.ops.filter(o=>o!==om);}
     // sans ébavurage
     op.chaEb=false;
     const mv2=faoOpMoves(op,S)||[];
