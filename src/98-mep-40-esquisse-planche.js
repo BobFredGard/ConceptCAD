@@ -319,6 +319,15 @@
   }
   /* ── sélection : clés « p:pid », « e:eid », « c:cid » ── */
   let mepSkConHits=[];
+  /* 2026-12-06 : « La fonction Point […] génère des points ronds blancs qui disparaissent en sortant de la
+     fonction. On ne peut rien en faire ! » — un point posé seul (aucun trait ne s'y appuie) est un repère du
+     plan : dessiné en petite croix (comme les autres traits, exporté), sélectionnable hors édition, et
+     les cotes s'y accrochent (mepSnapPt). */
+  function mepSkFreePts(sk){
+    const used=new Set();
+    (sk.ents||[]).forEach(e=>['p1','p2','pc','p'].forEach(k=>{if(e[k])used.add(e[k]);}));
+    return Object.keys(sk.pts||{}).filter(pid=>!used.has(pid));
+  }
   function mepSkHit(sh,P){
     const ctx=mepSkCtx(sh,false),sk=ctx.sk;if(!sk)return null;
     const tol=mepSkTol();
@@ -330,6 +339,11 @@
       Object.keys(sk.pts).forEach(pid=>{if(txt.has(pid))return;const p=mepSkS(ctx,sk.pts[pid]);const d=Math.hypot(p.x-P.x,p.y-P.y);if(d<bd){bd=d;best='p:'+pid;}});
       if(best)return{key:best};
       for(const h of mepSkConHits)if(Math.abs(P.x-h.x)<=h.w/2+tol*0.2&&Math.abs(P.y-h.y)<=h.h/2+tol*0.2)return{key:'c:'+h.id};
+    }
+    else if(!ctx.tb){ // point libre (outil Point) : se sélectionne aussi hors édition — le glisser, le supprimer
+      let best=null,bd=tol*0.8;
+      mepSkFreePts(sk).forEach(pid=>{const p=mepSkS(ctx,sk.pts[pid]);const d=Math.hypot(p.x-P.x,p.y-P.y);if(d<bd){bd=d;best='p:'+pid;}});
+      if(best)return{key:best};
     }
     // traits et cercles d'abord (tolérance 7 px) ; un texte ou le logo ne gagne que si aucun trait n'est
     // à portée — les textes couvrent presque toutes les cases du cartouche et masquaient leurs bords
@@ -534,6 +548,11 @@
         if(editing){mk('rect',{x,y,width:w,height:h,class:'mepSkCon'+(sel.has('e:'+e.id)?' mepSkConSel':''),fill:'none','stroke-dasharray':'1.5 1'},mepGHlp);
           if(!logo){const t=mk('text',{x:x+w/2,y:y+h/2+1,class:'mepSkConT','text-anchor':'middle'},mepGHlp);t.textContent='LOGO';}}}
     });
+    if(mode==='sheet'){ // points libres : croix de 2 mm, trait fin (mepSkFreePts)
+      const a=1;
+      mepSkFreePts(sk).forEach(pid=>{const p=S(sk.pts[pid]),k='p:'+pid,cl='mepEnt mepSkFull mepSkThin'+(sel.has(k)&&editing?' mepSkSelE':(hov===k&&editing?' mepSkHovE':''));
+        mk('path',{d:'M'+(p.x-a)+' '+p.y+'H'+(p.x+a)+'M'+p.x+' '+(p.y-a)+'V'+(p.y+a),class:cl,fill:'none'});});
+    }
     if(!editing)return;
     mepSkConHits=[]; // une seule esquisse en édition par rendu : ses étiquettes repartent de zéro
     // points, glyphes de contraintes et cotes pilotantes : aide d'édition (jamais exportée)

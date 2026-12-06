@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**928 versions**, de `2026-09-28b` à `V1.6.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**929 versions**, de `2026-09-28b` à `V1.6.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10602,3 +10602,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesures** : les 31 opérations des exemples sont identiques au mouvement près avant et après ; contrôle de sûreté inchangé (36/38, mêmes alertes). MERLIN-45-001 : ébauche Ø6 identique (7 069 mouvements, 6,86 min), Poches-îlots identique, finition de l'ébauche 0,72 → 0,85 min (tours gardés à 7,9 que la fraise ne finissait pas depuis 3,0). CACHE_VER changé : tous les parcours sont à régénérer une fois.
 
 **Test** : test_fao_parcours_surete (1a-1d, 2a-2e, 3a-3c, 4a-4c), inscrit dans la suite rapide.
+
+## V1.6.9 - Plan : rappels hors de la pièce, intersection d'axes, points visibles
+
+**Demandes** (Fred, 06/12, mise en plan) : « Cotes projetées -> les traits vont trop loin dans la pièce. Il faut qu'il soit légèrement en dehors. Remarque valable pour tous type de cotes, quand on cote les arêtes extérieures » ; « j'aimerais coter l'intersection des 2 axes rouges du détail C, mais impossible de sélectionner l'intersection, même avec la fonction dédiée au clic droit ! » ; « La fonction Point dans la mise en plan génère des points ronds blancs qui disparaissent en sortant de la fonction. On ne peut rien en faire ! »
+
+**Corrections**
+
+- **Rappels** (mepRappelOut, 98-mep-80) : le rappel partait du point coté, souvent pris au milieu d'une arête qui le longe ; il doublait l'arête dans la pièce. Il part maintenant du bout des arêtes alignées sur lui (de proche en proche), plus le vide habituel, sans jamais dépasser la ligne de cote ; si l'arête atteint la ligne de cote, elle tient lieu de rappel. Cotes linéaires et ordonnées.
+- **Intersection de traits d'axe** (mepIntRefresh, 98-mep-86) : au recalcul du point, chaque trait était recherché parmi les ARÊTES ; un axe était remplacé par l'arête parallèle la plus proche (bord d'un lobe) et le point sautait. Les traits d'axe gardent leur clé (mepSnapEntOf : ak) et se retrouvent parmi les axes.
+- **Point de l'esquisse de planche** (mepSkFreePts, 98-mep-40) : un point posé seul n'était dessiné qu'en édition. Il est dessiné en croix de 2 mm (trait fin du plan, exporté), se sélectionne hors édition (glisser, Suppr) ; les cotes s'y accrochaient déjà.
+
+**Test** : test_mep_rappels_axes (rappels de cote et d'ordonnées, intersection d'axes avec arêtes parallèles, axe déplacé, point libre), inscrit dans la suite rapide ; test_mise_en_plan 23d mis à jour (points pris sur les arêtes : l'arête tient lieu de rappel).

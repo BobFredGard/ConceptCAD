@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.8';
+const APP_VER='V1.6.9';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -115971,6 +115971,15 @@ function filmFrame(){
   }
   /* ── sélection : clés « p:pid », « e:eid », « c:cid » ── */
   let mepSkConHits=[];
+  /* 2026-12-06 : « La fonction Point […] génère des points ronds blancs qui disparaissent en sortant de la
+     fonction. On ne peut rien en faire ! » — un point posé seul (aucun trait ne s'y appuie) est un repère du
+     plan : dessiné en petite croix (comme les autres traits, exporté), sélectionnable hors édition, et
+     les cotes s'y accrochent (mepSnapPt). */
+  function mepSkFreePts(sk){
+    const used=new Set();
+    (sk.ents||[]).forEach(e=>['p1','p2','pc','p'].forEach(k=>{if(e[k])used.add(e[k]);}));
+    return Object.keys(sk.pts||{}).filter(pid=>!used.has(pid));
+  }
   function mepSkHit(sh,P){
     const ctx=mepSkCtx(sh,false),sk=ctx.sk;if(!sk)return null;
     const tol=mepSkTol();
@@ -115982,6 +115991,11 @@ function filmFrame(){
       Object.keys(sk.pts).forEach(pid=>{if(txt.has(pid))return;const p=mepSkS(ctx,sk.pts[pid]);const d=Math.hypot(p.x-P.x,p.y-P.y);if(d<bd){bd=d;best='p:'+pid;}});
       if(best)return{key:best};
       for(const h of mepSkConHits)if(Math.abs(P.x-h.x)<=h.w/2+tol*0.2&&Math.abs(P.y-h.y)<=h.h/2+tol*0.2)return{key:'c:'+h.id};
+    }
+    else if(!ctx.tb){ // point libre (outil Point) : se sélectionne aussi hors édition — le glisser, le supprimer
+      let best=null,bd=tol*0.8;
+      mepSkFreePts(sk).forEach(pid=>{const p=mepSkS(ctx,sk.pts[pid]);const d=Math.hypot(p.x-P.x,p.y-P.y);if(d<bd){bd=d;best='p:'+pid;}});
+      if(best)return{key:best};
     }
     // traits et cercles d'abord (tolérance 7 px) ; un texte ou le logo ne gagne que si aucun trait n'est
     // à portée — les textes couvrent presque toutes les cases du cartouche et masquaient leurs bords
@@ -116186,6 +116200,11 @@ function filmFrame(){
         if(editing){mk('rect',{x,y,width:w,height:h,class:'mepSkCon'+(sel.has('e:'+e.id)?' mepSkConSel':''),fill:'none','stroke-dasharray':'1.5 1'},mepGHlp);
           if(!logo){const t=mk('text',{x:x+w/2,y:y+h/2+1,class:'mepSkConT','text-anchor':'middle'},mepGHlp);t.textContent='LOGO';}}}
     });
+    if(mode==='sheet'){ // points libres : croix de 2 mm, trait fin (mepSkFreePts)
+      const a=1;
+      mepSkFreePts(sk).forEach(pid=>{const p=S(sk.pts[pid]),k='p:'+pid,cl='mepEnt mepSkFull mepSkThin'+(sel.has(k)&&editing?' mepSkSelE':(hov===k&&editing?' mepSkHovE':''));
+        mk('path',{d:'M'+(p.x-a)+' '+p.y+'H'+(p.x+a)+'M'+p.x+' '+(p.y-a)+'V'+(p.y+a),class:cl,fill:'none'});});
+    }
     if(!editing)return;
     mepSkConHits=[]; // une seule esquisse en édition par rendu : ses étiquettes repartent de zéro
     // points, glyphes de contraintes et cotes pilotantes : aide d'édition (jamais exportée)
@@ -119965,20 +119984,24 @@ function filmFrame(){
       const hitTxt=(x1,y1,x2,y2)=>{if(hits)hits.push({x1,y1,x2,y2});};
       // cassure (2026-10-23) : rappel droit, coude oblique sur 3 mm, puis droit jusqu'à la ligne des valeurs
       const J=(k>0&&+p.jog)?+p.jog*v.scale:0;
+      // 2026-12-06 : départ du rappel au bout des arêtes qui le longent (mepRappelOut, 98-mep-80)
+      const R0=d.axis==='y'?mepRappelOut(v,P,line<P.x?-1:1,0,Math.max(0,Math.abs(line-P.x)-gap)):mepRappelOut(v,P,0,line<P.y?-1:1,Math.max(0,Math.abs(line-P.y)-gap));
       if(d.axis==='y'){
         const sg=line<P.x?-1:1,y2=P.y+J;
         if(J&&Math.abs(line-P.x)>8){const b1=line-sg*7,b2=line-sg*4;
-          draw('line',Object.assign({x1:P.x+sg*gap,y1:P.y,x2:b1,y2:P.y},L1));draw('line',Object.assign({x1:b1,y1:P.y,x2:b2,y2:y2},L1));
+          const x0=Math.abs(b1-P.x)>Math.abs(R0.x-P.x)+gap?R0.x+sg*gap:P.x+sg*gap;
+          draw('line',Object.assign({x1:x0,y1:P.y,x2:b1,y2:P.y},L1));draw('line',Object.assign({x1:b1,y1:P.y,x2:b2,y2:y2},L1));
           draw('line',Object.assign({x1:b2,y1:y2,x2:line,y2:y2},L1));}
-        else draw('line',Object.assign({x1:P.x+sg*gap,y1:P.y,x2:line,y2:P.y},L1));
+        else draw('line',Object.assign({x1:R0.x+sg*gap,y1:P.y,x2:line,y2:P.y},L1));
         const yc=J&&Math.abs(line-P.x)>8?y2:P.y;
         put(line+sg*1,yc+hh*0.5,sg<0?'end':'start',null);hitTxt(line+sg*1,yc,line+sg*(1+tl),yc);
       }else{
         const sg=line<P.y?-1:1,x2=P.x+J,ok=J&&Math.abs(line-P.y)>8,xt=(ok?x2:P.x)+hh*0.5,y=line+sg*1;
         if(ok){const b1=line-sg*7,b2=line-sg*4;
-          draw('line',Object.assign({x1:P.x,y1:P.y+sg*gap,x2:P.x,y2:b1},L1));draw('line',Object.assign({x1:P.x,y1:b1,x2:x2,y2:b2},L1));
+          const y0=Math.abs(b1-P.y)>Math.abs(R0.y-P.y)+gap?R0.y+sg*gap:P.y+sg*gap;
+          draw('line',Object.assign({x1:P.x,y1:y0,x2:P.x,y2:b1},L1));draw('line',Object.assign({x1:P.x,y1:b1,x2:x2,y2:b2},L1));
           draw('line',Object.assign({x1:x2,y1:b2,x2:x2,y2:line},L1));}
-        else draw('line',Object.assign({x1:P.x,y1:P.y+sg*gap,x2:P.x,y2:line},L1));
+        else draw('line',Object.assign({x1:P.x,y1:R0.y+sg*gap,x2:P.x,y2:line},L1));
         put(xt,y,sg<0?'start':'end','rotate(-90 '+xt.toFixed(3)+' '+y.toFixed(3)+')');hitTxt(xt-hh*0.5,y,xt-hh*0.5,y+sg*tl);
       }
     });
@@ -123724,6 +123747,34 @@ function filmFrame(){
   // Trait de cote linéaire : a1/b1 = extrémités décalées, u = direction de la cote,
   // v = normale (côté de la cote). Sert au rendu, au texte et au hit-test, pour
   // que les rappels restent perpendiculaires au trait (pas de trapèze).
+  /* 2026-12-06 : « les traits [de rappel] vont trop loin dans la pièce. Il faut qu'ils soient
+     légèrement en dehors » (toutes cotes, arêtes extérieures) — le point coté est souvent pris
+     au milieu d'une arête qui LONGE le rappel : le rappel doublait l'arête. Départ reporté au bout
+     des arêtes alignées sur le rappel (de proche en proche), du côté de la ligne de cote, sans
+     dépasser `lim` (distance maxi le long de (ux,uy), mm papier). p, résultat : mm papier. */
+  function mepRappelOut(v,p,ux,uy,lim){
+    if(!v||!p||!(v.scale>0))return p;
+    let g=null;try{g=mepGeoOf(v);}catch(e){}
+    const els=g&&g.els;if(!els||!els.length)return p;
+    const s=v.scale,tol=0.05/s,ox=(p.x-v.x)/s,oy=(p.y-v.y)/s;
+    let t=0;const tmax=lim!=null?lim/s:Infinity;
+    for(let it=0;it<32;it++){
+      const cx=ox+ux*t,cy=oy+uy*t;let nt=t;
+      for(let i=0;i<els.length;i++){
+        const e=els[i];if(!e||e.t!=='L')continue;
+        const ex=e.x2-e.x1,ey=e.y2-e.y1,L=Math.hypot(ex,ey);if(!(L>1e-9))continue;
+        if(Math.abs(ex*uy-ey*ux)/L>1e-3)continue; // pas parallèle au rappel
+        if(Math.abs((cx-e.x1)*uy-(cy-e.y1)*ux)>tol)continue; // pas sur la ligne du rappel
+        const t1=(e.x1-ox)*ux+(e.y1-oy)*uy,t2=(e.x2-ox)*ux+(e.y2-oy)*uy;
+        if(Math.min(t1,t2)>t+tol||Math.max(t1,t2)<t-tol)continue; // ne touche pas le départ actuel
+        if(Math.max(t1,t2)>nt)nt=Math.max(t1,t2);
+      }
+      if(nt>tmax)nt=tmax;
+      if(nt<=t+1e-9)break;
+      t=nt;
+    }
+    return t>0?{x:p.x+ux*t*s,y:p.y+uy*t*s}:p;
+  }
   function mepDimLine(sh,d,w){
     w=w||mepDimWorld(sh,d);if(!w)return null;
     if(d.kind!=='len'&&d.kind!=='dist')return null;
@@ -123760,11 +123811,17 @@ function filmFrame(){
     // de `off` ne suffit pas : il se mesure depuis le milieu des points (cote H/V) ou un point
     // pris sur l'arête, et le dépassement partirait alors vers la pièce.
     const sideOf=(p,q)=>{const t=(q.x-p.x)*vx+(q.y-p.y)*vy;return Math.abs(t)<1e-9?dir:(t>0?1:-1);};
-    const ends=(p,q)=>{
+    const ends=(p,q,vw)=>{
       const s=sideOf(p,q);
+      if(vw){ // départ au bout des arêtes qui longent le rappel (mepRappelOut)
+        const dq=((q.x-p.x)*vx+(q.y-p.y)*vy)*s;
+        const p2=mepRappelOut(vw,p,vx*s,vy*s,Math.max(0,dq-gap));
+        if(p2!==p&&dq-((p2.x-p.x)*vx+(p2.y-p.y)*vy)*s<=gap+1e-6)return{s:{x:q.x,y:q.y},e:{x:q.x,y:q.y}}; // l'arête atteint la ligne de cote : elle tient lieu de rappel
+        p=p2;
+      }
       return{s:{x:p.x+vx*gap*s,y:p.y+vy*gap*s},e:{x:q.x+vx*over*s,y:q.y+vy*over*s}};
     };
-    let endA=ends(w.a,a1),endB=ends(w.b,b1);
+    let endA=ends(w.a,a1,w.v1),endB=ends(w.b,b1,w.v2||w.v1);
     if(d.kind==='dist'&&d.a&&d.a.hint&&d.a.hint.t==='seg'
       &&d.b&&d.b.hint&&d.b.hint.t==='seg'){
       const eA=mepEntByHint(w.v1,d.a.hint),eB=mepEntByHint(w.v1,d.b.hint);
@@ -124700,10 +124757,14 @@ function filmFrame(){
     return true;
   }
   // snapshot d'une entité (repère de la vue) : ce qui suffit à recalculer le point et ses prolongements
+  // trait d'axe : sa clé (ak) est gardée — il se retrouve parmi les axes, pas parmi les arêtes (mepIntRefresh)
   function mepSnapEntOf(e){
-    if(e.t==='L')return{t:'L',x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k};
-    if(e.t==='A')return{t:'A',cx:e.cx,cy:e.cy,r:e.r,a0:e.a0,a1:e.a1};
-    return{t:'C',cx:e.cx,cy:e.cy,r:e.r};
+    let o;
+    if(e.t==='L')o={t:'L',x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k};
+    else if(e.t==='A')o={t:'A',cx:e.cx,cy:e.cy,r:e.r,a0:e.a0,a1:e.a1};
+    else o={t:'C',cx:e.cx,cy:e.cy,r:e.r};
+    if(e.ak)o.ak=e.ak;
+    return o;
   }
   // entités cotables d'une vue : arêtes projetées + traits d'axe (i='ax:<clé>')
   function mepSnapEnts(sh,v){
@@ -124844,7 +124905,20 @@ function filmFrame(){
   function mepIntRefresh(v,q){
     const h=q&&q.hint;if(!h||h.t!=='int'||!Array.isArray(h.e)||h.e.length!==2||!v)return q;
     const g=mepGeoOf(v);if(!mepGeoExact(g))return q;
+    /* 2026-12-06 : « coter l'intersection des 2 axes rouges du détail C […] impossible » — un trait
+       d'axe était recherché parmi les ARÊTES : l'arête parallèle la plus proche (bord d'un lobe) le
+       remplaçait et le point sautait. Un axe se retrouve parmi les axes : même clé, sinon le plus proche. */
+    let axs=null;
+    const axList=()=>{if(!axs){axs=[];try{axs=mepAxisLines(mepSheetOfView(v),v)||[];}catch(e){}}return axs;};
     const ne=h.e.map(s=>{
+      if(s.ak){
+        const L=axList(),same=L.find(p=>p.ak===s.ak&&p.t===s.t);
+        if(same)return mepSnapEntOf(same);
+        if(s.t==='L'){const e=mepAxisTrackLine({els:L.filter(p=>p.t==='L')},s,null);return e?mepSnapEntOf(e):s;}
+        let b=null,bc=Infinity;
+        L.forEach(p=>{if(p.t!==s.t)return;const c=Math.hypot(p.cx-s.cx,p.cy-s.cy)+Math.abs(p.r-s.r);if(c<bc){bc=c;b=p;}});
+        return b&&bc<=Math.max(3,s.r)?mepSnapEntOf(b):s;
+      }
       if(s.t==='L'){const e=mepAxisTrackLine(g,s,null);return e?mepSnapEntOf(e):s;}
       let b=null,bc=Infinity;
       (g.els||[]).forEach(e=>{
@@ -126798,7 +126872,7 @@ function filmFrame(){
       holeText:mepHoleFeatureText,holeTol:d=>mepHoleTol(d),
       holeCallout:mepHoleCallout,holeAt:mepHoleAt,holeAtLine:mepHoleAtLine,holeDraft:mepHoleDraft,autoHoles:mepAutoHoles,
       fmt:mepFmtNum,
-      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
+      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),skAddPt:pt=>mepSkAddPt(mepSheet(),pt),skHit:P=>mepSkHit(mepSheet(),P),skDraw:mk=>{const sh=mepSheet();mepDrawSkCtx(mk,sh,mepSkCtx(sh,false),'sheet');},ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
       imgRect:(view,img)=>mepImg3dRect(view,img),
       shadeTri:(view,A,B,C,col,op)=>mepShadeTri(view,A,B,C,col,op),
       shadeFaces:view=>mepShadedFaces(view),

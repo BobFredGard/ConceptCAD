@@ -1259,6 +1259,34 @@
   // Trait de cote linéaire : a1/b1 = extrémités décalées, u = direction de la cote,
   // v = normale (côté de la cote). Sert au rendu, au texte et au hit-test, pour
   // que les rappels restent perpendiculaires au trait (pas de trapèze).
+  /* 2026-12-06 : « les traits [de rappel] vont trop loin dans la pièce. Il faut qu'ils soient
+     légèrement en dehors » (toutes cotes, arêtes extérieures) — le point coté est souvent pris
+     au milieu d'une arête qui LONGE le rappel : le rappel doublait l'arête. Départ reporté au bout
+     des arêtes alignées sur le rappel (de proche en proche), du côté de la ligne de cote, sans
+     dépasser `lim` (distance maxi le long de (ux,uy), mm papier). p, résultat : mm papier. */
+  function mepRappelOut(v,p,ux,uy,lim){
+    if(!v||!p||!(v.scale>0))return p;
+    let g=null;try{g=mepGeoOf(v);}catch(e){}
+    const els=g&&g.els;if(!els||!els.length)return p;
+    const s=v.scale,tol=0.05/s,ox=(p.x-v.x)/s,oy=(p.y-v.y)/s;
+    let t=0;const tmax=lim!=null?lim/s:Infinity;
+    for(let it=0;it<32;it++){
+      const cx=ox+ux*t,cy=oy+uy*t;let nt=t;
+      for(let i=0;i<els.length;i++){
+        const e=els[i];if(!e||e.t!=='L')continue;
+        const ex=e.x2-e.x1,ey=e.y2-e.y1,L=Math.hypot(ex,ey);if(!(L>1e-9))continue;
+        if(Math.abs(ex*uy-ey*ux)/L>1e-3)continue; // pas parallèle au rappel
+        if(Math.abs((cx-e.x1)*uy-(cy-e.y1)*ux)>tol)continue; // pas sur la ligne du rappel
+        const t1=(e.x1-ox)*ux+(e.y1-oy)*uy,t2=(e.x2-ox)*ux+(e.y2-oy)*uy;
+        if(Math.min(t1,t2)>t+tol||Math.max(t1,t2)<t-tol)continue; // ne touche pas le départ actuel
+        if(Math.max(t1,t2)>nt)nt=Math.max(t1,t2);
+      }
+      if(nt>tmax)nt=tmax;
+      if(nt<=t+1e-9)break;
+      t=nt;
+    }
+    return t>0?{x:p.x+ux*t*s,y:p.y+uy*t*s}:p;
+  }
   function mepDimLine(sh,d,w){
     w=w||mepDimWorld(sh,d);if(!w)return null;
     if(d.kind!=='len'&&d.kind!=='dist')return null;
@@ -1295,11 +1323,17 @@
     // de `off` ne suffit pas : il se mesure depuis le milieu des points (cote H/V) ou un point
     // pris sur l'arête, et le dépassement partirait alors vers la pièce.
     const sideOf=(p,q)=>{const t=(q.x-p.x)*vx+(q.y-p.y)*vy;return Math.abs(t)<1e-9?dir:(t>0?1:-1);};
-    const ends=(p,q)=>{
+    const ends=(p,q,vw)=>{
       const s=sideOf(p,q);
+      if(vw){ // départ au bout des arêtes qui longent le rappel (mepRappelOut)
+        const dq=((q.x-p.x)*vx+(q.y-p.y)*vy)*s;
+        const p2=mepRappelOut(vw,p,vx*s,vy*s,Math.max(0,dq-gap));
+        if(p2!==p&&dq-((p2.x-p.x)*vx+(p2.y-p.y)*vy)*s<=gap+1e-6)return{s:{x:q.x,y:q.y},e:{x:q.x,y:q.y}}; // l'arête atteint la ligne de cote : elle tient lieu de rappel
+        p=p2;
+      }
       return{s:{x:p.x+vx*gap*s,y:p.y+vy*gap*s},e:{x:q.x+vx*over*s,y:q.y+vy*over*s}};
     };
-    let endA=ends(w.a,a1),endB=ends(w.b,b1);
+    let endA=ends(w.a,a1,w.v1),endB=ends(w.b,b1,w.v2||w.v1);
     if(d.kind==='dist'&&d.a&&d.a.hint&&d.a.hint.t==='seg'
       &&d.b&&d.b.hint&&d.b.hint.t==='seg'){
       const eA=mepEntByHint(w.v1,d.a.hint),eB=mepEntByHint(w.v1,d.b.hint);

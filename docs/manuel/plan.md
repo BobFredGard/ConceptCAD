@@ -72,6 +72,8 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
   - l'outil Perçage cote le trou dans toutes les vues : vu de bout, de côté ou en biais, en coupe comme avec les traits cachés.
 - **Égalités** (groupe Cotes) : montre qu’une forme est symétrique. Chaque cote coupée en son milieu par un trait d’axe parallèle à ses rappels reçoit 2 cotes alignées « bord → axe → bord », avec un **point au lieu de chaque flèche** et « **=** » au lieu du chiffre. Cote sélectionnée, sinon vue sélectionnée, sinon toute la planche ; aussi au clic droit d’une cote (« Cotes d’égalité »). Elles se posent entre la pièce et la cote s’il y a la place, sinon au-delà, sur une ligne libre ; glisser l’une déplace l’autre, Suppr ou « Retirer les cotes « = » » enlève les deux ; le point du milieu suit l’axe, les bords suivent la pièce. Sans axe au milieu, rien n’est posé : tracer d’abord l’axe de symétrie (Axes → Symétrie) (V1.0.14).
 - **Ordonnées X / Y** (avec cassure), notes à flèche.
+- **Lignes de rappel hors de la pièce** : un point coté au milieu d'une arête qui longe le rappel (bord extérieur) fait partir le rappel du bout de l'arête, avec son petit vide, au lieu de doubler l'arête ; vaut pour toutes les cotes et les ordonnées (V1.6.9).
+- **Intersection de deux traits d'axe** (clic droit → Intersection, ou automatique) : le point reste au croisement des axes, même entouré d'arêtes parallèles, et suit les axes s'ils bougent (V1.6.9).
 - **Cotes 3D** (groupe Cotes) : reprend les cotes posées sur la pièce 3D dans la vue choisie (sans vue choisie : toute la planche) ; nouveau clic : retirées de cette vue ; clic droit sur une vue : la même chose pour elle ; on supprime ensuite celles qu'on ne garde pas ; chaque cote ne va que dans une vue, elles sont rangées sans se chevaucher (écart réglable) et suivent la pièce. Voir [Cotes 3D](cotes-3d.md) (V1.0.20).
   - **Clic droit** pendant la pose : mêmes accrochages imposés que l'outil Cote (extrémité, milieu, centre, point extrême X / Y, intersection même prolongée), pour l'origine « 0 » comme pour les points ; le choix reste jusqu'à ce qu'on en change, Échap n'annule qu'une intersection en cours (V1.0.12).
   - **Cote de référence** pour une seule valeur, écrite entre parenthèses : Maj + clic à la pose, clic droit sur la valeur (« Cote de référence », « Supprimer ce point »), ou la case du panneau quand la valeur est désignée. L'origine « 0 » ne l'est jamais (V1.0.12).
@@ -79,7 +81,7 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
 - **Sens d'une cote au curseur** : horizontale, verticale ou alignée selon la position de la souris ; entre deux points presque à la même hauteur, la cote reste horizontale (alignée au clic droit).
 - **Précision des cotes** au choix : 0, 0.1, 0.01 ou 0.001, cote par cote ou par défaut pour tout le plan.
 - **Hauteur du texte** des cotes, avec flèches et tolérances proportionnelles (écarts au niveau de la valeur, quel que soit le sens de la cote) ; épaisseur des lignes d'attache et des axes de trous ; **Sauvegarder par défaut** / **Appliquer les défauts**.
-- **Dessin 2D** sur la planche avec contraintes.
+- **Dessin 2D** sur la planche avec contraintes. Un **point** posé seul (outil Point) reste sur le plan en petite croix : il se sélectionne pour le déplacer ou le supprimer, et les cotes s'y accrochent (V1.6.9).
 - **Sorties** : SVG, **DXF R12** par calques, **PDF** au format exact, impression (dans une fenêtre dédiée), en couleur ou tout en noir.
 
 ---
