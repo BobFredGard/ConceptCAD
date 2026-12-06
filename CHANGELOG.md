@@ -10588,6 +10588,8 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 
 **Test** : copie locale du dépôt (sans GitHub) — noyaux en pointeurs (133 octets), exemples présents ; `git lfs pull` seul et `--include "occt/**"` seul : toujours pointeurs ; avec `--exclude ""` : 42,7 Mo chacun ; avec le réglage local : extraction, nouveau worktree et pull normaux. npm run ci.
 
+**Complément du 05/12** (Fred : « Oui, écarte-les ») : les exemples (`Exemples/`, 12 Mo) partaient encore avec chaque copie, soit jusqu'à 1,7 Go par jour à 140 copies ; `.lfsconfig` passe à `lfs.fetchexclude = occt,Exemples`. Rien à changer dans les automatismes (`--exclude ""` lève toute l'exclusion ; application-mac.yml nomme ses exemples) ni sur le poste de développement (`lfs.fetchexclude ""` déjà réglé). Pas de nouveau numéro : l'application est inchangée. Essai sur copie locale : noyaux et exemples en pointeurs, le reste présent ; tout revient avec `git lfs pull --exclude ""`.
+
 ## V1.6.8 - Parcours 3D : quatre défauts de sûreté corrigés
 
 **Demande** (Fred, 05/12, après la passe de vérification de V1.6.6) : « Oui, corrige ».
