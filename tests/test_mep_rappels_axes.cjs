@@ -32,6 +32,15 @@ const out=vm.runInContext(`(function(){
   A(g&&near(g.sa,120+gap,100),'rappel haut : part du coin (120,100) + vide, plus du point coté (112,100) — '+(g&&g.sa.x.toFixed(2)));
   A(g&&near(g.sb,120+gap,110),'rappel bas : part du coin (120,110) + vide, plus de (105,110) — '+(g&&g.sb.x.toFixed(2)));
   A(g&&near(g.ea,130+MEP_DIM_STYLE.overrun,100),'dépassement après la ligne de cote inchangé');
+  // point coté sous un tenon (cote 3D prise au milieu d'une face, Fred « 5 e7 ») : le rappel rejoint
+  // l'arête plus loin sur la même ligne — épaulement (12,0)-(20,0), point en (5,0) hors arête
+  T.setViewGeo(v,{src:'dxf',els:[{t:'L',x1:12,y1:0,x2:20,y2:0},{t:'L',x1:20,y1:0,x2:20,y2:10},{t:'L',x1:20,y1:10,x2:0,y2:10},{t:'L',x1:0,y1:10,x2:0,y2:-3},{t:'L',x1:0,y1:-3,x2:12,y2:-3},{t:'L',x1:12,y1:-3,x2:12,y2:0}]});
+  const dT={id:'dT',kind:'dist',vid:v.id,a:{x:5,y:0},b:{x:5,y:10},orient:'v',off:21.5+3.5,ref:false,tol:null};
+  const gT=T.dimLineOf(dT);
+  A(gT&&near(gT.sa,120+gap,100),'point sous le tenon : le rappel part du bout de l’épaulement (120,100) — '+(gT&&gT.sa.x.toFixed(2)));
+  dT.off=3.5+5;const gT2=T.dimLineOf(dT); // ligne de cote x = 110, entre deux : l'épaulement la traverse, pas de saut
+  A(gT2&&gT2.sa.x<=110+1e-9,'arête plus loin qui traverse la ligne de cote : pas rejointe');
+  T.setViewGeo(v,{src:'dxf',els:R});
   // ligne de cote posée DANS la pièce (x = 115) : rien à reporter au-delà, le rappel reste borné
   d.off=6.5;const g2=T.dimLineOf(d);
   A(g2&&g2.sa.x<=115+1e-9,'ligne de cote dans la pièce : le départ ne dépasse jamais la ligne de cote');

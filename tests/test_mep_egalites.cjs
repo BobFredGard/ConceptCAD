@@ -106,6 +106,22 @@ const out=vm.runInContext(`(function(){
    A(hs.length===2&&hs.every(h=>near(T.dimMeasure(h),30,1e-6)),'30 et 30');
    const lv=hv(gl[0].a1),side=Math.sign(hv(g.a1)-tip);
    A((lv-tip)*side>0,'ligne des « = » hors des lobes, du côté de la cote (avant : à travers les lobes) — '+(lv-tip).toFixed(2));}
+  // 11. MERLIN-45-002 (détail C de travers) : rappels reportés de longueurs différentes (marche à droite) —
+  //     les 2 moitiés restent parallèles à la cote (avant : point du milieu hors alignement, moitiés de travers)
+  {sh.dims.length=0;
+   const th=-20*Math.PI/180,c=Math.cos(th),s=Math.sin(th),R=(x,y)=>({x:x*c-y*s,y:x*s+y*c});
+   const RL=(x1,y1,x2,y2)=>{const a=R(x1,y1),b=R(x2,y2);return{t:'L',x1:a.x,y1:a.y,x2:b.x,y2:b.y};};
+   v.axes=[{id:4,kind:'free',a:R(30,-5),b:R(30,40)}];
+   T.setViewGeo(v,{src:'dxf',els:[RL(0,0,56,0),RL(56,0,56,4),RL(56,4,60,4),RL(60,4,60,30),RL(60,30,0,30),RL(0,30,0,0)]});
+   const pa=R(0,8),pb=R(60,8);pa.hint={t:'seg',i:5};pb.hint={t:'seg',i:3};
+   const dM={id:'dM',kind:'dist',vid:v.id,vid2:null,a:pa,b:pb,orient:'a',off:0,tol:null,ref:false};sh.dims.push(dM);
+   const P=R(30,-14);T.dimMoveTo(dM,{x:100+P.x,y:100+P.y});
+   const g=T.dimLineOf(dM);
+   A(Math.abs((g.sa.x-g.sb.x)*g.vx+(g.sa.y-g.sb.y)*g.vy)>3,'rappels de longueurs différentes (coin haut à gauche, marche à droite)');
+   window.mepEqAuto(dM);
+   const hs=sh.dims.filter(x=>x.eqOf==='dM'),gl=hs.map(h=>T.dimLineOf(h));
+   A(hs.length===2&&gl.every(x=>Math.abs(x.ux*g.ux+x.uy*g.uy)>1-1e-9),'moitiés parallèles à la cote');
+   A(hs.length===2&&hs.every(h=>near(T.dimMeasure(h),30,1e-6)),'30 et 30 (milieu sur l’axe)');}
   }catch(e){r.fails.push('erreur : '+(e&&e.message||e));}
   return r;
 })()`,ctx);

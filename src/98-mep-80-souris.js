@@ -1262,7 +1262,7 @@
   /* 2026-12-06 : « les traits [de rappel] vont trop loin dans la pièce. Il faut qu'ils soient
      légèrement en dehors » (toutes cotes, arêtes extérieures) — le point coté est souvent pris
      au milieu d'une arête qui LONGE le rappel : le rappel doublait l'arête. Départ reporté au bout
-     des arêtes alignées sur le rappel (de proche en proche), du côté de la ligne de cote, sans
+     des arêtes alignées sur le rappel (même plus loin sur la ligne), du côté de la ligne de cote, sans
      dépasser `lim` (distance maxi le long de (ux,uy), mm papier). p, résultat : mm papier. */
   function mepRappelOut(v,p,ux,uy,lim){
     if(!v||!p||!(v.scale>0))return p;
@@ -1278,7 +1278,10 @@
         if(Math.abs(ex*uy-ey*ux)/L>1e-3)continue; // pas parallèle au rappel
         if(Math.abs((cx-e.x1)*uy-(cy-e.y1)*ux)>tol)continue; // pas sur la ligne du rappel
         const t1=(e.x1-ox)*ux+(e.y1-oy)*uy,t2=(e.x2-ox)*ux+(e.y2-oy)*uy;
-        if(Math.min(t1,t2)>t+tol||Math.max(t1,t2)<t-tol)continue; // ne touche pas le départ actuel
+        if(Math.max(t1,t2)<t-tol)continue; // derrière le départ
+        // arête plus loin sur la même ligne (point coté sous un congé, sous un tenon : cote 3D prise au
+        // milieu d'une face — Fred, 06/12, « 5 e7 ») : on la rejoint, sauf si elle traverse la ligne de cote
+        if(Math.min(t1,t2)>t+tol&&Math.max(t1,t2)>tmax+tol)continue;
         if(Math.max(t1,t2)>nt)nt=Math.max(t1,t2);
       }
       if(nt>tmax)nt=tmax;

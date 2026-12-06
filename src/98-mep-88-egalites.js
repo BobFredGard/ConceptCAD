@@ -21,7 +21,12 @@
     if(!sh||!d||(d.kind!=='len'&&d.kind!=='dist')||!d.b||d.eq||(d.vid2&&d.vid2!==d.vid))return null;
     const v=mepView(sh,d.vid);if(!v)return null;
     const w=mepDimWorld(sh,d),g=w&&mepDimLine(sh,d,w);if(!g)return null;
-    const A=mepEqBase(g.sa,g.ea,g.gap,g.a),B=mepEqBase(g.sb,g.eb,g.gap,g.b);
+    /* 2026-12-06 (MERLIN-45-002, détail C de travers) : les 2 moitiés partaient des DÉBUTS de rappel ;
+       reportés au bout des arêtes (mepRappelOut), ils ne sont plus face à face et le point du milieu
+       sortait de l'alignement — moitiés de travers par rapport à la cote. Cote alignée : ses 2 points
+       (alignés par construction) ; cote X / Y : débuts de rappel (le sens est imposé). */
+    const al=(d.orient||'a')==='a';
+    const A=al?{x:g.a.x,y:g.a.y}:mepEqBase(g.sa,g.ea,g.gap,g.a),B=al?{x:g.b.x,y:g.b.y}:mepEqBase(g.sb,g.eb,g.gap,g.b);
     const ux=g.ux,uy=g.uy,tA=A.x*ux+A.y*uy,tB=B.x*ux+B.y*uy,L=Math.abs(tB-tA);
     if(L<1e-6)return null;
     const tm=(tA+tB)/2,tol=Math.max(0.01*v.scale,L*1e-4); // 0,01 mm sur la pièce

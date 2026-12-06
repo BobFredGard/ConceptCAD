@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**930 versions**, de `2026-09-28b` à `V1.6.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**931 versions**, de `2026-09-28b` à `V1.6.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10625,3 +10625,16 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - **Point de départ** (mepEqBase) : quand l'arête atteint la ligne de cote et tient lieu de rappel (V1.6.9), le point coté sert d'origine.
 
 **Test** : test_mep_egalites 10 (rectangle tourné de 25°, 2 lobes : « = » parallèles, 30 et 30, hors des lobes — échoue sans la correction).
+
+## V1.6.11 - Plan : cote 5 e7 hors de la pièce, « = » parallèles sur le détail de travers
+
+**Demandes** (Fred, 06/12, après V1.6.10) : « La cote de 5 e7 n'a pas changé, elle garde toujours sa ligne à l'intérieur de la pièce » ; MERLIN-45-002 (détail C à 4:1, cotes 7 H8 et 5 H8 de travers) : « Voici la pièce, ce n'est pas bon pour le moment ».
+
+**Corrections**
+
+- **Rappel d'un point hors arête** (mepRappelOut) : une cote 3D reprise prend ses points au milieu des faces ; sur l'épaulement d'un tenon, le point tombe sous le tenon ou le congé, sur aucune arête dessinée, et le rappel n'était pas reporté. Il rejoint maintenant l'arête alignée plus loin sur la même ligne, sauf si elle traverse la ligne de cote.
+- **Cotes « = » d'une cote alignée** (mepEqFind) : les 2 moitiés partaient des débuts de rappel ; reportés au bout des arêtes (V1.6.9), ils n'étaient plus face à face sur une forme de travers, le point du milieu sortait de l'alignement et chaque moitié se posait de travers (MERLIN-45-002 : 5 H8 à 25° et 90° de la cote). Une cote alignée part de ses 2 points cotés, toujours alignés ; une cote X / Y garde les débuts de rappel (sens imposé).
+
+**Vérifié** sur une copie de MERLIN-45-002 : « = » de la 7 H8 et de la 5 H8 parallèles à leur cote, entre la pièce et la cote ; tenon 7 × 5 avec cotes 3D : les 2 rappels de la cote 5 partent du bout de l'épaulement.
+
+**Test** : test_mep_rappels_axes (point sous un tenon, arête qui traverse la ligne de cote), test_mep_egalites 11 (rappels de longueurs différentes — échoue sans la correction).
