@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.7';
+const APP_VER='V1.6.11';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -422,7 +422,7 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    et une image vide au F5 — pour rien, les données produites n'avaient pas bougé.
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
-const CACHE_VER='2026-12-04-005';
+const CACHE_VER='2026-12-05-001';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -57422,7 +57422,10 @@ function faoClipMovesPoly(moves,lim,r,secuZ,sub,atFn){
     return az+(bz-az)*Math.max(0,Math.min(1,f));
   };
   const enter=function(x,y,z){
-    out.push({r:1,x:px,y:py,z:secuZ});
+    // V1.6.8 : dégagement À LA VERTICALE du dernier point gardé (le point de sortie), jamais en biais
+    // depuis la cote de coupe vers le début du déplacement recoupé
+    const q=out.length?out[out.length-1]:null;
+    out.push(q?{r:1,x:q.x,y:q.y,z:secuZ}:{r:1,x:px,y:py,z:secuZ});
     out.push({r:1,x:x,y:y,z:secuZ});
     out.push({r:1,x:x,y:y,z:z});
   };
@@ -73177,9 +73180,13 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       C.forEach(function(c){c.zu=1/0;zq.forEach(function(z){if(z>c.zh+1e-6&&z<c.zu)c.zu=z;});});
       const inT=function(x,y,z,ent){for(let i=0;i<C.length;i++){const c=C[i],dx=x-c.x,dy=y-c.y;if((ent||!(z>c.zu-0.002))&&dx*dx+dy*dy<(c.r-0.01)*(c.r-0.01))return true;}return false;};
       for(let k=1;k<moves.length;k++){const m=moves[k],p=moves[k-1];if(m.arc&&!m.r&&(inT(m.x,m.y,m.z,m.ent)||inT(p.x,p.y,p.z,m.ent)))delete m.arc;}
+      const avant=new Set(moves);
       const nm=faoClipMovesPoly(moves,null,0,secu,0.5,function(x,y,z,m){return !inT(x,y,isFinite(z)?z:-1/0,!!(m&&m.ent));});
       moves.length=0;for(let i=0;i<nm.length;i++){const m=nm[i],q=moves[moves.length-1]; // points sur place (bord du trou) : retirés
         if(q&&!m.r&&!m.arc&&Math.abs(m.x-q.x)<1e-9&&Math.abs(m.y-q.y)<1e-9&&Math.abs(m.z-q.z)<1e-9)continue;moves.push(m);}
+      // V1.6.8 : rentrée au bord d'un trou — plus de rapide jusqu'à la cote contre la surépaisseur
+      const nr=faoFinRentreesEnAvance(moves,finCap?function(x,y){return finCap(x,y,D/2+0.5);}:null,function(m){return !avant.has(m);});
+      if(nr!==moves){moves.length=0;for(let i=0;i<nr.length;i++)moves.push(nr[i]);}
     }
   }
   // Retour repère -> pièce : même xf que les yields (source unique) — rotation
@@ -73187,6 +73194,24 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // sans zone ; in place, strictement équivalent à l'entrée du flux.
   if(xf)for(let i=0;i<moves.length;i++)xf(moves[i]);
   return moves;
+}
+// V1.6.8 : rentrées d'un parcours recoupé (faoClipMovesPoly : remontée, rapide, DESCENTE EN RAPIDE
+// jusqu'à la cote, coupe). La descente s'arrête 1 mm au-dessus de la matière sous la fraise
+// (capFn(x,y) : brut restant et pièce, surépaisseur comprise) et finit en avance ; hauteur inconnue :
+// toute la descente en avance. seulFn(m) : ne traiter que ces descentes (celles que le recoupage vient
+// de créer — les entrées d'origine du parcours gardent la leur). Rend moves lui-même s'il n'y a rien à changer.
+function faoFinRentreesEnAvance(moves,capFn,seulFn){
+  let out=null;
+  for(let k=1;k<moves.length;k++){const m=moves[k],p=moves[k-1],n=moves[k+1];
+    if(m.r&&p.r&&n&&!n.r&&Math.abs(m.x-p.x)<1e-9&&Math.abs(m.y-p.y)<1e-9&&m.z<p.z-1e-9&&(!seulFn||seulFn(m))){
+      if(!out)out=moves.slice(0,k);
+      let h=1/0;if(capFn){try{h=+capFn(m.x,m.y);}catch(e){h=1/0;}if(h!==h)h=1/0;}
+      const zr=Math.min(p.z,Math.max(m.z,h)+1);
+      if(zr<p.z-1e-9)out.push({r:1,x:m.x,y:m.y,z:zr});
+      if(zr>m.z+1e-9)out.push({r:0,ent:1,x:m.x,y:m.y,z:m.z});
+      continue;}
+    if(out)out.push(m);}
+  return out||moves;
 }
 // V1.5.27 (Fred, 04/12, MERLIN-45-001 : « il y a beaucoup trop de passes qui repassent et
 // repassent au même endroit ») — ÉBAUCHE SANS PASSE À VIDE (Escargot / Contours). Chaque fond
@@ -73267,9 +73292,17 @@ function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
       const ok=new Uint8Array(moves.length);
       const plat=function(k){const a=moves[k-1],b=moves[k];return k>m0&&!b.r&&!b.ent&&Math.abs(a.z-z)<1e-6&&Math.abs(b.z-z)<1e-6;};
       // dans l'ordre : ce que le niveau a déjà coupé plus tôt compte (traversée d'une zone qu'il vient de vider)
+      // V1.6.8 : hauteur de passage et glissement d'un morceau inutile lus ICI, sur la matière telle
+      // qu'elle est quand la fraise y arrive — plus sur la carte de fin de niveau (rapide à z+1 à
+      // travers ce qui n'est coupé que plus tard dans le niveau)
+      const hRun=new Map();let rs=-1;
+      const noter=function(fin){const a=moves[rs-1],b=moves[fin-1];
+        hRun.set(rs,{h:passage(a,b),lib:!!glisse&&libre(a,b,z,delta)});rs=-1;};
       for(let k=m0+1;k<moves.length;k++){
         ok[k]=(plat(k)&&!utile(moves[k-1],moves[k],z,delta,fondZ))?1:0;
-        if(!ok[k]){done=k;carve(moves,k+1);}}
+        if(ok[k]){if(rs<0)rs=k;}
+        else{if(rs>=0)noter(k);done=k;carve(moves,k+1);}}
+      if(rs>=0)noter(moves.length);
       // V1.5.28 : morceau entier (entre deux rapides) sans rien à enlever, si court soit-il (bout de coin du
       // brut refait pour 0,05 mm) : marqué vide, retiré par faoPetitsEnRoute avec ses liaisons
       for(let k=m0+1;k<moves.length;){if(moves[k].r){k++;continue;}
@@ -73284,12 +73317,13 @@ function faoRoughSansVide(M,BB,D,cornerR,bt,stockAt){
         while(j<moves.length&&ok[j]){const a=moves[j-1],b=moves[j];
           L+=b.arc?Math.abs(faoArcSweep(a,b))*Math.hypot(b.arc.i,b.arc.j):Math.hypot(b.x-a.x,b.y-a.y);j++;}
         const A=moves[k-1],B=moves[j-1];
-        const H=Math.min(secu,Math.max(z+1,passage(A,B)+1));
+        const hr=hRun.get(k)||{h:passage(A,B),lib:false};
+        const H=Math.min(secu,Math.max(z+1,hr.h+1));
         if(L<Lmin){for(let q=k;q<j;q++)out.push(moves[q]);k=j;continue;} // glissement court : gardé
         // Une seule entrée : droite à la cote si le chemin est dégagé ; sinon remontée seulement pour un
         // long morceau inutile (10 diamètres et plus : un tour entier refait pour rien), le reste est gardé
         if(glisse){const d=Math.hypot(B.x-A.x,B.y-A.y);
-          if(d<L-1e-6&&libre(A,B,z,delta)){out.push({r:0,x:B.x,y:B.y,z:z});gain+=L-d;k=j;continue;}
+          if(d<L-1e-6&&hr.lib){out.push({r:0,x:B.x,y:B.y,z:z});gain+=L-d;k=j;continue;}
           if(L<10*D){for(let q=k;q<j;q++)out.push(moves[q]);k=j;continue;}}
         gain+=L;
         out.push({r:1,x:A.x,y:A.y,z:H});
@@ -73508,8 +73542,10 @@ function faoFinSansRedite(moves,chunkAt,plan,secu,lc,air,paroi){
           j0=Math.floor((Math.min(S[1],S[3])-tol)/G),j1=Math.floor((Math.max(S[1],S[3])+tol)/G);
         for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const key=i*100003+j;let A=segs.get(key);if(!A){A=[];segs.set(key,A);}A.push(S);}}}};
   // point couvert par un tour plus bas gardé, à portée de la longueur de coupe
-  const couvert=function(x,y,z){const A=segs.get(Math.floor(x/G)*100003+Math.floor(y/G));if(!A)return false;
-    for(let q=0;q<A.length;q++){const S=A[q];if(!(S[4]<z-1e-3&&z-S[4]<=lc+1e-6))continue;
+  // V1.6.8 : la fraise du tour plus bas doit monter jusqu'au HAUT de la bande du niveau (zh = L.top),
+  // pas seulement jusqu'à sa cote — sinon la bande entre la cote et son haut n'était finie par personne
+  const couvert=function(x,y,z,zh){const A=segs.get(Math.floor(x/G)*100003+Math.floor(y/G));if(!A)return false;
+    for(let q=0;q<A.length;q++){const S=A[q];if(!(S[4]<z-1e-3&&zh-S[4]<=lc+1e-6))continue;
       const dx=S[2]-S[0],dy=S[3]-S[1],l2=dx*dx+dy*dy;let t=l2>1e-12?((x-S[0])*dx+(y-S[1])*dy)/l2:0;t=t<0?0:(t>1?1:t);
       const ex=x-S[0]-dx*t,ey=y-S[1]-dy*t;if(ex*ex+ey*ey<=tol*tol)return true;}
     return false;};
@@ -73519,7 +73555,8 @@ function faoFinSansRedite(moves,chunkAt,plan,secu,lc,air,paroi){
     // le point qui précède le niveau (départ de ses rapides) est rangé avec lui pour les segments
     if(!L.fin||L.fond||(L.pal&&!paroi)){for(let k=s0;k<s1;k++)o2.push(moves[k]);ranger(s0>0?[moves[s0-1]].concat(o2):o2,L.z);continue;}
     // V1.5.26 : inutile = déjà fait par un tour plus bas (pas pour un palier) ou aucune paroi au-dessus
-    const inutile=function(x,y){return (!L.pal&&couvert(x,y,L.z))||(!!paroi&&!paroi(x,y,L.z));};
+    const zhL=(isFinite(+L.top)&&+L.top>L.z)?+L.top:L.z;
+    const inutile=function(x,y){return (!L.pal&&couvert(x,y,L.z,zhL))||(!!paroi&&!paroi(x,y,L.z));};
     let k=s0;
     while(k<s1){
       if(moves[k].r||k===0){o2.push(moves[k]);k++;continue;}
@@ -115934,6 +115971,15 @@ function filmFrame(){
   }
   /* ── sélection : clés « p:pid », « e:eid », « c:cid » ── */
   let mepSkConHits=[];
+  /* 2026-12-06 : « La fonction Point […] génère des points ronds blancs qui disparaissent en sortant de la
+     fonction. On ne peut rien en faire ! » — un point posé seul (aucun trait ne s'y appuie) est un repère du
+     plan : dessiné en petite croix (comme les autres traits, exporté), sélectionnable hors édition, et
+     les cotes s'y accrochent (mepSnapPt). */
+  function mepSkFreePts(sk){
+    const used=new Set();
+    (sk.ents||[]).forEach(e=>['p1','p2','pc','p'].forEach(k=>{if(e[k])used.add(e[k]);}));
+    return Object.keys(sk.pts||{}).filter(pid=>!used.has(pid));
+  }
   function mepSkHit(sh,P){
     const ctx=mepSkCtx(sh,false),sk=ctx.sk;if(!sk)return null;
     const tol=mepSkTol();
@@ -115945,6 +115991,11 @@ function filmFrame(){
       Object.keys(sk.pts).forEach(pid=>{if(txt.has(pid))return;const p=mepSkS(ctx,sk.pts[pid]);const d=Math.hypot(p.x-P.x,p.y-P.y);if(d<bd){bd=d;best='p:'+pid;}});
       if(best)return{key:best};
       for(const h of mepSkConHits)if(Math.abs(P.x-h.x)<=h.w/2+tol*0.2&&Math.abs(P.y-h.y)<=h.h/2+tol*0.2)return{key:'c:'+h.id};
+    }
+    else if(!ctx.tb){ // point libre (outil Point) : se sélectionne aussi hors édition — le glisser, le supprimer
+      let best=null,bd=tol*0.8;
+      mepSkFreePts(sk).forEach(pid=>{const p=mepSkS(ctx,sk.pts[pid]);const d=Math.hypot(p.x-P.x,p.y-P.y);if(d<bd){bd=d;best='p:'+pid;}});
+      if(best)return{key:best};
     }
     // traits et cercles d'abord (tolérance 7 px) ; un texte ou le logo ne gagne que si aucun trait n'est
     // à portée — les textes couvrent presque toutes les cases du cartouche et masquaient leurs bords
@@ -116149,6 +116200,11 @@ function filmFrame(){
         if(editing){mk('rect',{x,y,width:w,height:h,class:'mepSkCon'+(sel.has('e:'+e.id)?' mepSkConSel':''),fill:'none','stroke-dasharray':'1.5 1'},mepGHlp);
           if(!logo){const t=mk('text',{x:x+w/2,y:y+h/2+1,class:'mepSkConT','text-anchor':'middle'},mepGHlp);t.textContent='LOGO';}}}
     });
+    if(mode==='sheet'){ // points libres : croix de 2 mm, trait fin (mepSkFreePts)
+      const a=1;
+      mepSkFreePts(sk).forEach(pid=>{const p=S(sk.pts[pid]),k='p:'+pid,cl='mepEnt mepSkFull mepSkThin'+(sel.has(k)&&editing?' mepSkSelE':(hov===k&&editing?' mepSkHovE':''));
+        mk('path',{d:'M'+(p.x-a)+' '+p.y+'H'+(p.x+a)+'M'+p.x+' '+(p.y-a)+'V'+(p.y+a),class:cl,fill:'none'});});
+    }
     if(!editing)return;
     mepSkConHits=[]; // une seule esquisse en édition par rendu : ses étiquettes repartent de zéro
     // points, glyphes de contraintes et cotes pilotantes : aide d'édition (jamais exportée)
@@ -119928,20 +119984,24 @@ function filmFrame(){
       const hitTxt=(x1,y1,x2,y2)=>{if(hits)hits.push({x1,y1,x2,y2});};
       // cassure (2026-10-23) : rappel droit, coude oblique sur 3 mm, puis droit jusqu'à la ligne des valeurs
       const J=(k>0&&+p.jog)?+p.jog*v.scale:0;
+      // 2026-12-06 : départ du rappel au bout des arêtes qui le longent (mepRappelOut, 98-mep-80)
+      const R0=d.axis==='y'?mepRappelOut(v,P,line<P.x?-1:1,0,Math.max(0,Math.abs(line-P.x)-gap)):mepRappelOut(v,P,0,line<P.y?-1:1,Math.max(0,Math.abs(line-P.y)-gap));
       if(d.axis==='y'){
         const sg=line<P.x?-1:1,y2=P.y+J;
         if(J&&Math.abs(line-P.x)>8){const b1=line-sg*7,b2=line-sg*4;
-          draw('line',Object.assign({x1:P.x+sg*gap,y1:P.y,x2:b1,y2:P.y},L1));draw('line',Object.assign({x1:b1,y1:P.y,x2:b2,y2:y2},L1));
+          const x0=Math.abs(b1-P.x)>Math.abs(R0.x-P.x)+gap?R0.x+sg*gap:P.x+sg*gap;
+          draw('line',Object.assign({x1:x0,y1:P.y,x2:b1,y2:P.y},L1));draw('line',Object.assign({x1:b1,y1:P.y,x2:b2,y2:y2},L1));
           draw('line',Object.assign({x1:b2,y1:y2,x2:line,y2:y2},L1));}
-        else draw('line',Object.assign({x1:P.x+sg*gap,y1:P.y,x2:line,y2:P.y},L1));
+        else draw('line',Object.assign({x1:R0.x+sg*gap,y1:P.y,x2:line,y2:P.y},L1));
         const yc=J&&Math.abs(line-P.x)>8?y2:P.y;
         put(line+sg*1,yc+hh*0.5,sg<0?'end':'start',null);hitTxt(line+sg*1,yc,line+sg*(1+tl),yc);
       }else{
         const sg=line<P.y?-1:1,x2=P.x+J,ok=J&&Math.abs(line-P.y)>8,xt=(ok?x2:P.x)+hh*0.5,y=line+sg*1;
         if(ok){const b1=line-sg*7,b2=line-sg*4;
-          draw('line',Object.assign({x1:P.x,y1:P.y+sg*gap,x2:P.x,y2:b1},L1));draw('line',Object.assign({x1:P.x,y1:b1,x2:x2,y2:b2},L1));
+          const y0=Math.abs(b1-P.y)>Math.abs(R0.y-P.y)+gap?R0.y+sg*gap:P.y+sg*gap;
+          draw('line',Object.assign({x1:P.x,y1:y0,x2:P.x,y2:b1},L1));draw('line',Object.assign({x1:P.x,y1:b1,x2:x2,y2:b2},L1));
           draw('line',Object.assign({x1:x2,y1:b2,x2:x2,y2:line},L1));}
-        else draw('line',Object.assign({x1:P.x,y1:P.y+sg*gap,x2:P.x,y2:line},L1));
+        else draw('line',Object.assign({x1:P.x,y1:R0.y+sg*gap,x2:P.x,y2:line},L1));
         put(xt,y,sg<0?'start':'end','rotate(-90 '+xt.toFixed(3)+' '+y.toFixed(3)+')');hitTxt(xt-hh*0.5,y,xt-hh*0.5,y+sg*tl);
       }
     });
@@ -123687,6 +123747,37 @@ function filmFrame(){
   // Trait de cote linéaire : a1/b1 = extrémités décalées, u = direction de la cote,
   // v = normale (côté de la cote). Sert au rendu, au texte et au hit-test, pour
   // que les rappels restent perpendiculaires au trait (pas de trapèze).
+  /* 2026-12-06 : « les traits [de rappel] vont trop loin dans la pièce. Il faut qu'ils soient
+     légèrement en dehors » (toutes cotes, arêtes extérieures) — le point coté est souvent pris
+     au milieu d'une arête qui LONGE le rappel : le rappel doublait l'arête. Départ reporté au bout
+     des arêtes alignées sur le rappel (même plus loin sur la ligne), du côté de la ligne de cote, sans
+     dépasser `lim` (distance maxi le long de (ux,uy), mm papier). p, résultat : mm papier. */
+  function mepRappelOut(v,p,ux,uy,lim){
+    if(!v||!p||!(v.scale>0))return p;
+    let g=null;try{g=mepGeoOf(v);}catch(e){}
+    const els=g&&g.els;if(!els||!els.length)return p;
+    const s=v.scale,tol=0.05/s,ox=(p.x-v.x)/s,oy=(p.y-v.y)/s;
+    let t=0;const tmax=lim!=null?lim/s:Infinity;
+    for(let it=0;it<32;it++){
+      const cx=ox+ux*t,cy=oy+uy*t;let nt=t;
+      for(let i=0;i<els.length;i++){
+        const e=els[i];if(!e||e.t!=='L')continue;
+        const ex=e.x2-e.x1,ey=e.y2-e.y1,L=Math.hypot(ex,ey);if(!(L>1e-9))continue;
+        if(Math.abs(ex*uy-ey*ux)/L>1e-3)continue; // pas parallèle au rappel
+        if(Math.abs((cx-e.x1)*uy-(cy-e.y1)*ux)>tol)continue; // pas sur la ligne du rappel
+        const t1=(e.x1-ox)*ux+(e.y1-oy)*uy,t2=(e.x2-ox)*ux+(e.y2-oy)*uy;
+        if(Math.max(t1,t2)<t-tol)continue; // derrière le départ
+        // arête plus loin sur la même ligne (point coté sous un congé, sous un tenon : cote 3D prise au
+        // milieu d'une face — Fred, 06/12, « 5 e7 ») : on la rejoint, sauf si elle traverse la ligne de cote
+        if(Math.min(t1,t2)>t+tol&&Math.max(t1,t2)>tmax+tol)continue;
+        if(Math.max(t1,t2)>nt)nt=Math.max(t1,t2);
+      }
+      if(nt>tmax)nt=tmax;
+      if(nt<=t+1e-9)break;
+      t=nt;
+    }
+    return t>0?{x:p.x+ux*t*s,y:p.y+uy*t*s}:p;
+  }
   function mepDimLine(sh,d,w){
     w=w||mepDimWorld(sh,d);if(!w)return null;
     if(d.kind!=='len'&&d.kind!=='dist')return null;
@@ -123723,11 +123814,17 @@ function filmFrame(){
     // de `off` ne suffit pas : il se mesure depuis le milieu des points (cote H/V) ou un point
     // pris sur l'arête, et le dépassement partirait alors vers la pièce.
     const sideOf=(p,q)=>{const t=(q.x-p.x)*vx+(q.y-p.y)*vy;return Math.abs(t)<1e-9?dir:(t>0?1:-1);};
-    const ends=(p,q)=>{
+    const ends=(p,q,vw)=>{
       const s=sideOf(p,q);
+      if(vw){ // départ au bout des arêtes qui longent le rappel (mepRappelOut)
+        const dq=((q.x-p.x)*vx+(q.y-p.y)*vy)*s;
+        const p2=mepRappelOut(vw,p,vx*s,vy*s,Math.max(0,dq-gap));
+        if(p2!==p&&dq-((p2.x-p.x)*vx+(p2.y-p.y)*vy)*s<=gap+1e-6)return{s:{x:q.x,y:q.y},e:{x:q.x,y:q.y}}; // l'arête atteint la ligne de cote : elle tient lieu de rappel
+        p=p2;
+      }
       return{s:{x:p.x+vx*gap*s,y:p.y+vy*gap*s},e:{x:q.x+vx*over*s,y:q.y+vy*over*s}};
     };
-    let endA=ends(w.a,a1),endB=ends(w.b,b1);
+    let endA=ends(w.a,a1,w.v1),endB=ends(w.b,b1,w.v2||w.v1);
     if(d.kind==='dist'&&d.a&&d.a.hint&&d.a.hint.t==='seg'
       &&d.b&&d.b.hint&&d.b.hint.t==='seg'){
       const eA=mepEntByHint(w.v1,d.a.hint),eB=mepEntByHint(w.v1,d.b.hint);
@@ -124663,10 +124760,14 @@ function filmFrame(){
     return true;
   }
   // snapshot d'une entité (repère de la vue) : ce qui suffit à recalculer le point et ses prolongements
+  // trait d'axe : sa clé (ak) est gardée — il se retrouve parmi les axes, pas parmi les arêtes (mepIntRefresh)
   function mepSnapEntOf(e){
-    if(e.t==='L')return{t:'L',x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k};
-    if(e.t==='A')return{t:'A',cx:e.cx,cy:e.cy,r:e.r,a0:e.a0,a1:e.a1};
-    return{t:'C',cx:e.cx,cy:e.cy,r:e.r};
+    let o;
+    if(e.t==='L')o={t:'L',x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k};
+    else if(e.t==='A')o={t:'A',cx:e.cx,cy:e.cy,r:e.r,a0:e.a0,a1:e.a1};
+    else o={t:'C',cx:e.cx,cy:e.cy,r:e.r};
+    if(e.ak)o.ak=e.ak;
+    return o;
   }
   // entités cotables d'une vue : arêtes projetées + traits d'axe (i='ax:<clé>')
   function mepSnapEnts(sh,v){
@@ -124807,7 +124908,20 @@ function filmFrame(){
   function mepIntRefresh(v,q){
     const h=q&&q.hint;if(!h||h.t!=='int'||!Array.isArray(h.e)||h.e.length!==2||!v)return q;
     const g=mepGeoOf(v);if(!mepGeoExact(g))return q;
+    /* 2026-12-06 : « coter l'intersection des 2 axes rouges du détail C […] impossible » — un trait
+       d'axe était recherché parmi les ARÊTES : l'arête parallèle la plus proche (bord d'un lobe) le
+       remplaçait et le point sautait. Un axe se retrouve parmi les axes : même clé, sinon le plus proche. */
+    let axs=null;
+    const axList=()=>{if(!axs){axs=[];try{axs=mepAxisLines(mepSheetOfView(v),v)||[];}catch(e){}}return axs;};
     const ne=h.e.map(s=>{
+      if(s.ak){
+        const L=axList(),same=L.find(p=>p.ak===s.ak&&p.t===s.t);
+        if(same)return mepSnapEntOf(same);
+        if(s.t==='L'){const e=mepAxisTrackLine({els:L.filter(p=>p.t==='L')},s,null);return e?mepSnapEntOf(e):s;}
+        let b=null,bc=Infinity;
+        L.forEach(p=>{if(p.t!==s.t)return;const c=Math.hypot(p.cx-s.cx,p.cy-s.cy)+Math.abs(p.r-s.r);if(c<bc){bc=c;b=p;}});
+        return b&&bc<=Math.max(3,s.r)?mepSnapEntOf(b):s;
+      }
       if(s.t==='L'){const e=mepAxisTrackLine(g,s,null);return e?mepSnapEntOf(e):s;}
       let b=null,bc=Infinity;
       (g.els||[]).forEach(e=>{
@@ -125004,16 +125118,22 @@ function filmFrame(){
      Placement : entre la pièce et la cote s'il y a la place, sinon au-delà, sur une ligne libre. */
   const MEP_EQ_STEP=7; // mm papier entre deux lignes de cote parallèles
   // origine d'un rappel (mm papier) : le point coté, ou le coin d'arête d'où part le rappel
-  function mepEqBase(s,e,gap){
+  // (pas de rappel — l'arête atteint la ligne de cote et en tient lieu : le point coté w)
+  function mepEqBase(s,e,gap,w){
     const dx=e.x-s.x,dy=e.y-s.y,L=Math.hypot(dx,dy);
-    return L>1e-9?{x:s.x-dx/L*gap,y:s.y-dy/L*gap}:{x:s.x,y:s.y};
+    return L>1e-9?{x:s.x-dx/L*gap,y:s.y-dy/L*gap}:(w?{x:w.x,y:w.y}:{x:s.x,y:s.y});
   }
   // trait d'axe qui coupe la cote d en son milieu, parallèle à ses rappels — null sinon
   function mepEqFind(sh,d){
     if(!sh||!d||(d.kind!=='len'&&d.kind!=='dist')||!d.b||d.eq||(d.vid2&&d.vid2!==d.vid))return null;
     const v=mepView(sh,d.vid);if(!v)return null;
     const w=mepDimWorld(sh,d),g=w&&mepDimLine(sh,d,w);if(!g)return null;
-    const A=mepEqBase(g.sa,g.ea,g.gap),B=mepEqBase(g.sb,g.eb,g.gap);
+    /* 2026-12-06 (MERLIN-45-002, détail C de travers) : les 2 moitiés partaient des DÉBUTS de rappel ;
+       reportés au bout des arêtes (mepRappelOut), ils ne sont plus face à face et le point du milieu
+       sortait de l'alignement — moitiés de travers par rapport à la cote. Cote alignée : ses 2 points
+       (alignés par construction) ; cote X / Y : débuts de rappel (le sens est imposé). */
+    const al=(d.orient||'a')==='a';
+    const A=al?{x:g.a.x,y:g.a.y}:mepEqBase(g.sa,g.ea,g.gap,g.a),B=al?{x:g.b.x,y:g.b.y}:mepEqBase(g.sb,g.eb,g.gap,g.b);
     const ux=g.ux,uy=g.uy,tA=A.x*ux+A.y*uy,tB=B.x*ux+B.y*uy,L=Math.abs(tB-tA);
     if(L<1e-6)return null;
     const tm=(tA+tB)/2,tol=Math.max(0.01*v.scale,L*1e-4); // 0,01 mm sur la pièce
@@ -125050,9 +125170,22 @@ function filmFrame(){
     const g=F.g,vx=g.vx,vy=g.vy,ux=g.ux,uy=g.uy;
     const hv=P=>P.x*vx+P.y*vy,hu=P=>P.x*ux+P.y*uy;
     const cL=hv(g.a1),sg=(cL-(hv(F.A)+hv(F.B))/2)<0?-1:1;
-    const part=sg>0?Math.max(hv(F.A),hv(F.B)):Math.min(hv(F.A),hv(F.B)); // bord de la pièce côté cote
-    const D0=(cL-part)*sg;
     const u0=Math.min(hu(F.A),hu(F.B))-1,u1=Math.max(hu(F.A),hu(F.B))+1;
+    /* bord de la pièce côté cote : les 2 points cotés, et tout ce que la vue dessine entre eux.
+       2026-12-06 (« Petit souci sur les cotes d'égalités quand on est de travers ! ») : forme en biais
+       à lobes — mesurée depuis les seuls coins cotés, la place « entre la pièce et la cote » passait
+       à travers les lobes qui dépassent vers la cote, et les « = » tombaient dans la pièce. */
+    let part=sg>0?Math.max(hv(F.A),hv(F.B)):Math.min(hv(F.A),hv(F.B));
+    const v=F.v,take=(x,y)=>{const P={x:v.x+x*v.scale,y:v.y+y*v.scale},u=hu(P);if(u<u0||u>u1)return;const h=hv(P);if(sg>0?h>part:h<part)part=h;};
+    let els=[];try{els=(mepGeoOf(v).els)||[];}catch(e){}
+    els.forEach(e=>{
+      if(e.t==='L'){for(let k=0;k<=24;k++){const t=k/24;take(e.x1+(e.x2-e.x1)*t,e.y1+(e.y2-e.y1)*t);}}
+      else if(e.t==='C'||e.t==='A'){
+        const a0=e.t==='C'?0:Math.min(e.a0,e.a1),a1=e.t==='C'?2*Math.PI:Math.max(e.a0,e.a1),n=48;
+        for(let k=0;k<=n;k++){const a=a0+(a1-a0)*k/n;take(e.cx+e.r*Math.cos(a),e.cy+e.r*Math.sin(a));}
+      }
+    });
+    const D0=(cL-part)*sg;
     const busy=c=>sh.dims.concat(extra||[]).some(e=>{
       if(e===d||(e.kind!=='len'&&e.kind!=='dist'))return false;
       let ge=null;try{ge=mepDimLine(sh,e);}catch(err){}
@@ -125063,9 +125196,10 @@ function filmFrame(){
     });
     const cand=[];
     if(D0-MEP_EQ_STEP>=MEP_EQ_STEP*0.7)cand.push(cL-sg*MEP_EQ_STEP); // entre la pièce et la cote
-    for(let k=1;k<=8;k++)cand.push(cL+sg*MEP_EQ_STEP*k); // au-delà de la cote
+    const cB=D0<0?part:cL; // pièce au-delà de la ligne de cote : on part de son bord
+    for(let k=1;k<=8;k++)cand.push(cB+sg*MEP_EQ_STEP*k); // au-delà de la cote
     const c=cand.find(x=>!busy(x));
-    const cc=c==null?cL+sg*MEP_EQ_STEP*9:c,s=cc-hv(F.A);
+    const cc=c==null?cB+sg*MEP_EQ_STEP*9:c,s=cc-hv(F.A);
     return{x:F.A.x+vx*s,y:F.A.y+vy*s};
   }
   // les 2 moitiés « = » de la cote d (non ajoutées à la planche)
@@ -126761,7 +126895,7 @@ function filmFrame(){
       holeText:mepHoleFeatureText,holeTol:d=>mepHoleTol(d),
       holeCallout:mepHoleCallout,holeAt:mepHoleAt,holeAtLine:mepHoleAtLine,holeDraft:mepHoleDraft,autoHoles:mepAutoHoles,
       fmt:mepFmtNum,
-      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
+      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),skAddPt:pt=>mepSkAddPt(mepSheet(),pt),skHit:P=>mepSkHit(mepSheet(),P),skDraw:mk=>{const sh=mepSheet();mepDrawSkCtx(mk,sh,mepSkCtx(sh,false),'sheet');},ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
       imgRect:(view,img)=>mepImg3dRect(view,img),
       shadeTri:(view,A,B,C,col,op)=>mepShadeTri(view,A,B,C,col,op),
       shadeFaces:view=>mepShadedFaces(view),

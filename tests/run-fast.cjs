@@ -108,6 +108,7 @@ const SUITES = [
   'test_fao_ebauche_fraise_finition', // V1.5.1
   'test_fao_finition_parois', // V1.5.4
   'test_fao_ebauche_sans_vide', // V1.5.27
+  'test_fao_parcours_surete', // V1.6.8
   'test_fao_par_zone', // V1.5.28
   'test_fao_garde_piece', // V1.5.29
   'test_fao_entree_exterieure', // V1.5.31
@@ -138,6 +139,7 @@ const SUITES = [
   'test_cote_points',
   'test_mep_accrochages',
   'test_mep_ordonnees_accrochage',
+  'test_mep_rappels_axes',
   'test_mep_chaine',
   'test_esquisse_oblong',
   'test_esquisse_oblong_arc',

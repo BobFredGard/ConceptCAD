@@ -486,9 +486,14 @@ const A=(c,m)=>{if(!c){ko++;console.log('  x '+m);}else console.log('  ✓ '+m);
     mepDimMoveTo(d2,{x:v2.x+9,y:v2.y+2.5});
     out.parExtInsideR=noExt(mepDimLine(d2));
     // 23d) cote H/V dont la ligne tombe entre ses deux points : chaque rappel dépasse dans SON sens
-    {const dS={id:'dSens',kind:'dist',vid:v2.id,vid2:null,a:{x:0,y:0},b:{x:10,y:5},orient:'v',off:2,ref:false,tol:null};
+    // (points hors des arêtes : 2026-12-06, un point pris SUR une arête qui longe le rappel jusqu'à la
+    // ligne de cote n'a plus de rappel — l'arête en tient lieu, cf. dSensArete)
+    {const dA={id:'dSensArete',kind:'dist',vid:v2.id,vid2:null,a:{x:0,y:0},b:{x:10,y:5},orient:'v',off:2,ref:false,tol:null};
+     const gA=mepDimLine(dA);
+     out.sensArete=noExt(gA);
+     const dS={id:'dSens',kind:'dist',vid:v2.id,vid2:null,a:{x:0,y:-1},b:{x:10,y:6},orient:'v',off:2,ref:false,tol:null};
      const gS=mepDimLine(dS),X=v2.x;
-     out.sensParRappel=!!gS&&Math.abs(gS.a1.x-(X+7))<1e-9
+     out.sensParRappel=out.sensArete&&!!gS&&Math.abs(gS.a1.x-(X+7))<1e-9
        &&Math.abs(gS.sa.x-(X+MEP_DIM_STYLE.gap))<1e-9&&Math.abs(gS.ea.x-(X+7+MEP_DIM_STYLE.overrun))<1e-9
        &&Math.abs(gS.sb.x-(X+10-MEP_DIM_STYLE.gap))<1e-9&&Math.abs(gS.eb.x-(X+7-MEP_DIM_STYLE.overrun))<1e-9;}
     // 23e) précision : 0, 0.1, 0.01, 0.001 ; une cote entière garde ses zéros (100 ≠ 1)

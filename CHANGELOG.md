@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**927 versions**, de `2026-09-28b` à `V1.6.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**931 versions**, de `2026-09-28b` à `V1.6.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10587,3 +10587,56 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : fichier `.lfsconfig` (`lfs.fetchexclude = occt`) — une copie du dépôt reçoit les exemples mais plus les noyaux, sauf demande (`git lfs pull --exclude ""`). Les automatismes les demandent : lfs-cache.yml, pages.yml, ci.yml, et application-mac.yml sur la branche de l'application (`--include` seul ne lève pas l'exclusion). Poste de développement : `git config lfs.fetchexclude ""` dans D:\ConceptCAD, sinon un fichier noyau re-extrait redevient un pointeur même s'il est déjà sur le disque. Manuel (Développement) et message de test_moteur_v3 à jour. Effet pour les copies de tiers à partir de la prochaine livraison.
 
 **Test** : copie locale du dépôt (sans GitHub) — noyaux en pointeurs (133 octets), exemples présents ; `git lfs pull` seul et `--include "occt/**"` seul : toujours pointeurs ; avec `--exclude ""` : 42,7 Mo chacun ; avec le réglage local : extraction, nouveau worktree et pull normaux. npm run ci.
+
+**Complément du 05/12** (Fred : « Oui, écarte-les ») : les exemples (`Exemples/`, 12 Mo) partaient encore avec chaque copie, soit jusqu'à 1,7 Go par jour à 140 copies ; `.lfsconfig` passe à `lfs.fetchexclude = occt,Exemples`. Rien à changer dans les automatismes (`--exclude ""` lève toute l'exclusion ; application-mac.yml nomme ses exemples) ni sur le poste de développement (`lfs.fetchexclude ""` déjà réglé). Pas de nouveau numéro : l'application est inchangée. Essai sur copie locale : noyaux et exemples en pointeurs, le reste présent ; tout revient avec `git lfs pull --exclude ""`.
+
+## V1.6.8 - Parcours 3D : quatre défauts de sûreté corrigés
+
+**Demande** (Fred, 05/12, après la passe de vérification de V1.6.6) : « Oui, corrige ».
+
+**Corrections**
+
+- **Ébauche sans passe à vide** (faoRoughSansVide.filtre) : la remontée d'un morceau inutile, et le glissement droit d'« une seule entrée », lisaient la carte de la matière en fin de niveau. La fraise pouvait passer en rapide à 1 mm au-dessus de la cote à travers de la matière coupée seulement plus tard dans le niveau. Hauteur et glissement sont maintenant lus sur la matière telle qu'elle est quand la fraise arrive.
+- **Finition, trous ignorés** : après un trou, la fraise revenait en rapide jusqu'à la cote, contre la surépaisseur de la paroi. Le rapide s'arrête 1 mm au-dessus de la matière sous la fraise, le reste en avance (faoFinRentreesEnAvance ; les entrées d'origine du parcours ne changent pas).
+- **Parcours recoupé** (faoClipMovesPoly : limite, îlot, face, trous) : le dégagement partait en rapide en biais depuis la cote de coupe ; il monte à la verticale du point de sortie.
+- **Finition de l'ébauche, pas de tour inutile** (faoFinSansRedite) : un tour était retiré dès que la fraise du tour plus bas atteignait sa cote, sans finir la bande au-dessus. Il faut maintenant qu'elle monte jusqu'en haut de la bande (L.top). Sans longueur de coupe connue : comme avant.
+
+**Mesures** : les 31 opérations des exemples sont identiques au mouvement près avant et après ; contrôle de sûreté inchangé (36/38, mêmes alertes). MERLIN-45-001 : ébauche Ø6 identique (7 069 mouvements, 6,86 min), Poches-îlots identique, finition de l'ébauche 0,72 → 0,85 min (tours gardés à 7,9 que la fraise ne finissait pas depuis 3,0). CACHE_VER changé : tous les parcours sont à régénérer une fois.
+
+**Test** : test_fao_parcours_surete (1a-1d, 2a-2e, 3a-3c, 4a-4c), inscrit dans la suite rapide.
+
+## V1.6.9 - Plan : rappels hors de la pièce, intersection d'axes, points visibles
+
+**Demandes** (Fred, 06/12, mise en plan) : « Cotes projetées -> les traits vont trop loin dans la pièce. Il faut qu'il soit légèrement en dehors. Remarque valable pour tous type de cotes, quand on cote les arêtes extérieures » ; « j'aimerais coter l'intersection des 2 axes rouges du détail C, mais impossible de sélectionner l'intersection, même avec la fonction dédiée au clic droit ! » ; « La fonction Point dans la mise en plan génère des points ronds blancs qui disparaissent en sortant de la fonction. On ne peut rien en faire ! »
+
+**Corrections**
+
+- **Rappels** (mepRappelOut, 98-mep-80) : le rappel partait du point coté, souvent pris au milieu d'une arête qui le longe ; il doublait l'arête dans la pièce. Il part maintenant du bout des arêtes alignées sur lui (de proche en proche), plus le vide habituel, sans jamais dépasser la ligne de cote ; si l'arête atteint la ligne de cote, elle tient lieu de rappel. Cotes linéaires et ordonnées.
+- **Intersection de traits d'axe** (mepIntRefresh, 98-mep-86) : au recalcul du point, chaque trait était recherché parmi les ARÊTES ; un axe était remplacé par l'arête parallèle la plus proche (bord d'un lobe) et le point sautait. Les traits d'axe gardent leur clé (mepSnapEntOf : ak) et se retrouvent parmi les axes.
+- **Point de l'esquisse de planche** (mepSkFreePts, 98-mep-40) : un point posé seul n'était dessiné qu'en édition. Il est dessiné en croix de 2 mm (trait fin du plan, exporté), se sélectionne hors édition (glisser, Suppr) ; les cotes s'y accrochaient déjà.
+
+**Test** : test_mep_rappels_axes (rappels de cote et d'ordonnées, intersection d'axes avec arêtes parallèles, axe déplacé, point libre), inscrit dans la suite rapide ; test_mise_en_plan 23d mis à jour (points pris sur les arêtes : l'arête tient lieu de rappel).
+
+## V1.6.10 - Plan : cotes d'égalité d'une forme de travers
+
+**Demande** (Fred, 06/12, image d'un détail en biais à 4 lobes, cotes 7 H8 et 5 H8) : « Petit soucis sur les cotes d'égalités quand on est de travers ! »
+
+**Correction**
+
+- **Ligne des « = »** (mepEqLinePt, 98-mep-88) : la place « entre la pièce et la cote » se mesurait depuis les 2 points cotés seulement. Sur une forme de travers, les lobes qui dépassent vers la cote n'étaient pas vus : les cotes « = » passaient à travers la pièce. Le bord de la pièce côté cote tient compte maintenant de tout ce que la vue dessine entre les deux points (traits, cercles, arcs) ; sans place, les « = » vont au-delà de la cote (depuis le bord de la pièce si elle dépasse la ligne de cote).
+- **Point de départ** (mepEqBase) : quand l'arête atteint la ligne de cote et tient lieu de rappel (V1.6.9), le point coté sert d'origine.
+
+**Test** : test_mep_egalites 10 (rectangle tourné de 25°, 2 lobes : « = » parallèles, 30 et 30, hors des lobes — échoue sans la correction).
+
+## V1.6.11 - Plan : cote 5 e7 hors de la pièce, « = » parallèles sur le détail de travers
+
+**Demandes** (Fred, 06/12, après V1.6.10) : « La cote de 5 e7 n'a pas changé, elle garde toujours sa ligne à l'intérieur de la pièce » ; MERLIN-45-002 (détail C à 4:1, cotes 7 H8 et 5 H8 de travers) : « Voici la pièce, ce n'est pas bon pour le moment ».
+
+**Corrections**
+
+- **Rappel d'un point hors arête** (mepRappelOut) : une cote 3D reprise prend ses points au milieu des faces ; sur l'épaulement d'un tenon, le point tombe sous le tenon ou le congé, sur aucune arête dessinée, et le rappel n'était pas reporté. Il rejoint maintenant l'arête alignée plus loin sur la même ligne, sauf si elle traverse la ligne de cote.
+- **Cotes « = » d'une cote alignée** (mepEqFind) : les 2 moitiés partaient des débuts de rappel ; reportés au bout des arêtes (V1.6.9), ils n'étaient plus face à face sur une forme de travers, le point du milieu sortait de l'alignement et chaque moitié se posait de travers (MERLIN-45-002 : 5 H8 à 25° et 90° de la cote). Une cote alignée part de ses 2 points cotés, toujours alignés ; une cote X / Y garde les débuts de rappel (sens imposé).
+
+**Vérifié** sur une copie de MERLIN-45-002 : « = » de la 7 H8 et de la 5 H8 parallèles à leur cote, entre la pièce et la cote ; tenon 7 × 5 avec cotes 3D : les 2 rappels de la cote 5 partent du bout de l'épaulement.
+
+**Test** : test_mep_rappels_axes (point sous un tenon, arête qui traverse la ligne de cote), test_mep_egalites 11 (rappels de longueurs différentes — échoue sans la correction).

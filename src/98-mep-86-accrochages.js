@@ -139,10 +139,14 @@
     return true;
   }
   // snapshot d'une entité (repère de la vue) : ce qui suffit à recalculer le point et ses prolongements
+  // trait d'axe : sa clé (ak) est gardée — il se retrouve parmi les axes, pas parmi les arêtes (mepIntRefresh)
   function mepSnapEntOf(e){
-    if(e.t==='L')return{t:'L',x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k};
-    if(e.t==='A')return{t:'A',cx:e.cx,cy:e.cy,r:e.r,a0:e.a0,a1:e.a1};
-    return{t:'C',cx:e.cx,cy:e.cy,r:e.r};
+    let o;
+    if(e.t==='L')o={t:'L',x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k};
+    else if(e.t==='A')o={t:'A',cx:e.cx,cy:e.cy,r:e.r,a0:e.a0,a1:e.a1};
+    else o={t:'C',cx:e.cx,cy:e.cy,r:e.r};
+    if(e.ak)o.ak=e.ak;
+    return o;
   }
   // entités cotables d'une vue : arêtes projetées + traits d'axe (i='ax:<clé>')
   function mepSnapEnts(sh,v){
@@ -283,7 +287,20 @@
   function mepIntRefresh(v,q){
     const h=q&&q.hint;if(!h||h.t!=='int'||!Array.isArray(h.e)||h.e.length!==2||!v)return q;
     const g=mepGeoOf(v);if(!mepGeoExact(g))return q;
+    /* 2026-12-06 : « coter l'intersection des 2 axes rouges du détail C […] impossible » — un trait
+       d'axe était recherché parmi les ARÊTES : l'arête parallèle la plus proche (bord d'un lobe) le
+       remplaçait et le point sautait. Un axe se retrouve parmi les axes : même clé, sinon le plus proche. */
+    let axs=null;
+    const axList=()=>{if(!axs){axs=[];try{axs=mepAxisLines(mepSheetOfView(v),v)||[];}catch(e){}}return axs;};
     const ne=h.e.map(s=>{
+      if(s.ak){
+        const L=axList(),same=L.find(p=>p.ak===s.ak&&p.t===s.t);
+        if(same)return mepSnapEntOf(same);
+        if(s.t==='L'){const e=mepAxisTrackLine({els:L.filter(p=>p.t==='L')},s,null);return e?mepSnapEntOf(e):s;}
+        let b=null,bc=Infinity;
+        L.forEach(p=>{if(p.t!==s.t)return;const c=Math.hypot(p.cx-s.cx,p.cy-s.cy)+Math.abs(p.r-s.r);if(c<bc){bc=c;b=p;}});
+        return b&&bc<=Math.max(3,s.r)?mepSnapEntOf(b):s;
+      }
       if(s.t==='L'){const e=mepAxisTrackLine(g,s,null);return e?mepSnapEntOf(e):s;}
       let b=null,bc=Infinity;
       (g.els||[]).forEach(e=>{

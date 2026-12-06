@@ -1665,20 +1665,24 @@
       const hitTxt=(x1,y1,x2,y2)=>{if(hits)hits.push({x1,y1,x2,y2});};
       // cassure (2026-10-23) : rappel droit, coude oblique sur 3 mm, puis droit jusqu'à la ligne des valeurs
       const J=(k>0&&+p.jog)?+p.jog*v.scale:0;
+      // 2026-12-06 : départ du rappel au bout des arêtes qui le longent (mepRappelOut, 98-mep-80)
+      const R0=d.axis==='y'?mepRappelOut(v,P,line<P.x?-1:1,0,Math.max(0,Math.abs(line-P.x)-gap)):mepRappelOut(v,P,0,line<P.y?-1:1,Math.max(0,Math.abs(line-P.y)-gap));
       if(d.axis==='y'){
         const sg=line<P.x?-1:1,y2=P.y+J;
         if(J&&Math.abs(line-P.x)>8){const b1=line-sg*7,b2=line-sg*4;
-          draw('line',Object.assign({x1:P.x+sg*gap,y1:P.y,x2:b1,y2:P.y},L1));draw('line',Object.assign({x1:b1,y1:P.y,x2:b2,y2:y2},L1));
+          const x0=Math.abs(b1-P.x)>Math.abs(R0.x-P.x)+gap?R0.x+sg*gap:P.x+sg*gap;
+          draw('line',Object.assign({x1:x0,y1:P.y,x2:b1,y2:P.y},L1));draw('line',Object.assign({x1:b1,y1:P.y,x2:b2,y2:y2},L1));
           draw('line',Object.assign({x1:b2,y1:y2,x2:line,y2:y2},L1));}
-        else draw('line',Object.assign({x1:P.x+sg*gap,y1:P.y,x2:line,y2:P.y},L1));
+        else draw('line',Object.assign({x1:R0.x+sg*gap,y1:P.y,x2:line,y2:P.y},L1));
         const yc=J&&Math.abs(line-P.x)>8?y2:P.y;
         put(line+sg*1,yc+hh*0.5,sg<0?'end':'start',null);hitTxt(line+sg*1,yc,line+sg*(1+tl),yc);
       }else{
         const sg=line<P.y?-1:1,x2=P.x+J,ok=J&&Math.abs(line-P.y)>8,xt=(ok?x2:P.x)+hh*0.5,y=line+sg*1;
         if(ok){const b1=line-sg*7,b2=line-sg*4;
-          draw('line',Object.assign({x1:P.x,y1:P.y+sg*gap,x2:P.x,y2:b1},L1));draw('line',Object.assign({x1:P.x,y1:b1,x2:x2,y2:b2},L1));
+          const y0=Math.abs(b1-P.y)>Math.abs(R0.y-P.y)+gap?R0.y+sg*gap:P.y+sg*gap;
+          draw('line',Object.assign({x1:P.x,y1:y0,x2:P.x,y2:b1},L1));draw('line',Object.assign({x1:P.x,y1:b1,x2:x2,y2:b2},L1));
           draw('line',Object.assign({x1:x2,y1:b2,x2:x2,y2:line},L1));}
-        else draw('line',Object.assign({x1:P.x,y1:P.y+sg*gap,x2:P.x,y2:line},L1));
+        else draw('line',Object.assign({x1:P.x,y1:R0.y+sg*gap,x2:P.x,y2:line},L1));
         put(xt,y,sg<0?'start':'end','rotate(-90 '+xt.toFixed(3)+' '+y.toFixed(3)+')');hitTxt(xt-hh*0.5,y,xt-hh*0.5,y+sg*tl);
       }
     });

@@ -1284,7 +1284,10 @@ function faoClipMovesPoly(moves,lim,r,secuZ,sub,atFn){
     return az+(bz-az)*Math.max(0,Math.min(1,f));
   };
   const enter=function(x,y,z){
-    out.push({r:1,x:px,y:py,z:secuZ});
+    // V1.6.8 : dégagement À LA VERTICALE du dernier point gardé (le point de sortie), jamais en biais
+    // depuis la cote de coupe vers le début du déplacement recoupé
+    const q=out.length?out[out.length-1]:null;
+    out.push(q?{r:1,x:q.x,y:q.y,z:secuZ}:{r:1,x:px,y:py,z:secuZ});
     out.push({r:1,x:x,y:y,z:secuZ});
     out.push({r:1,x:x,y:y,z:z});
   };
