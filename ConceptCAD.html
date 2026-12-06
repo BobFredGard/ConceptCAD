@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.9';
+const APP_VER='V1.6.10';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -125115,16 +125115,17 @@ function filmFrame(){
      Placement : entre la pièce et la cote s'il y a la place, sinon au-delà, sur une ligne libre. */
   const MEP_EQ_STEP=7; // mm papier entre deux lignes de cote parallèles
   // origine d'un rappel (mm papier) : le point coté, ou le coin d'arête d'où part le rappel
-  function mepEqBase(s,e,gap){
+  // (pas de rappel — l'arête atteint la ligne de cote et en tient lieu : le point coté w)
+  function mepEqBase(s,e,gap,w){
     const dx=e.x-s.x,dy=e.y-s.y,L=Math.hypot(dx,dy);
-    return L>1e-9?{x:s.x-dx/L*gap,y:s.y-dy/L*gap}:{x:s.x,y:s.y};
+    return L>1e-9?{x:s.x-dx/L*gap,y:s.y-dy/L*gap}:(w?{x:w.x,y:w.y}:{x:s.x,y:s.y});
   }
   // trait d'axe qui coupe la cote d en son milieu, parallèle à ses rappels — null sinon
   function mepEqFind(sh,d){
     if(!sh||!d||(d.kind!=='len'&&d.kind!=='dist')||!d.b||d.eq||(d.vid2&&d.vid2!==d.vid))return null;
     const v=mepView(sh,d.vid);if(!v)return null;
     const w=mepDimWorld(sh,d),g=w&&mepDimLine(sh,d,w);if(!g)return null;
-    const A=mepEqBase(g.sa,g.ea,g.gap),B=mepEqBase(g.sb,g.eb,g.gap);
+    const A=mepEqBase(g.sa,g.ea,g.gap,g.a),B=mepEqBase(g.sb,g.eb,g.gap,g.b);
     const ux=g.ux,uy=g.uy,tA=A.x*ux+A.y*uy,tB=B.x*ux+B.y*uy,L=Math.abs(tB-tA);
     if(L<1e-6)return null;
     const tm=(tA+tB)/2,tol=Math.max(0.01*v.scale,L*1e-4); // 0,01 mm sur la pièce
@@ -125161,9 +125162,22 @@ function filmFrame(){
     const g=F.g,vx=g.vx,vy=g.vy,ux=g.ux,uy=g.uy;
     const hv=P=>P.x*vx+P.y*vy,hu=P=>P.x*ux+P.y*uy;
     const cL=hv(g.a1),sg=(cL-(hv(F.A)+hv(F.B))/2)<0?-1:1;
-    const part=sg>0?Math.max(hv(F.A),hv(F.B)):Math.min(hv(F.A),hv(F.B)); // bord de la pièce côté cote
-    const D0=(cL-part)*sg;
     const u0=Math.min(hu(F.A),hu(F.B))-1,u1=Math.max(hu(F.A),hu(F.B))+1;
+    /* bord de la pièce côté cote : les 2 points cotés, et tout ce que la vue dessine entre eux.
+       2026-12-06 (« Petit souci sur les cotes d'égalités quand on est de travers ! ») : forme en biais
+       à lobes — mesurée depuis les seuls coins cotés, la place « entre la pièce et la cote » passait
+       à travers les lobes qui dépassent vers la cote, et les « = » tombaient dans la pièce. */
+    let part=sg>0?Math.max(hv(F.A),hv(F.B)):Math.min(hv(F.A),hv(F.B));
+    const v=F.v,take=(x,y)=>{const P={x:v.x+x*v.scale,y:v.y+y*v.scale},u=hu(P);if(u<u0||u>u1)return;const h=hv(P);if(sg>0?h>part:h<part)part=h;};
+    let els=[];try{els=(mepGeoOf(v).els)||[];}catch(e){}
+    els.forEach(e=>{
+      if(e.t==='L'){for(let k=0;k<=24;k++){const t=k/24;take(e.x1+(e.x2-e.x1)*t,e.y1+(e.y2-e.y1)*t);}}
+      else if(e.t==='C'||e.t==='A'){
+        const a0=e.t==='C'?0:Math.min(e.a0,e.a1),a1=e.t==='C'?2*Math.PI:Math.max(e.a0,e.a1),n=48;
+        for(let k=0;k<=n;k++){const a=a0+(a1-a0)*k/n;take(e.cx+e.r*Math.cos(a),e.cy+e.r*Math.sin(a));}
+      }
+    });
+    const D0=(cL-part)*sg;
     const busy=c=>sh.dims.concat(extra||[]).some(e=>{
       if(e===d||(e.kind!=='len'&&e.kind!=='dist'))return false;
       let ge=null;try{ge=mepDimLine(sh,e);}catch(err){}
@@ -125174,9 +125188,10 @@ function filmFrame(){
     });
     const cand=[];
     if(D0-MEP_EQ_STEP>=MEP_EQ_STEP*0.7)cand.push(cL-sg*MEP_EQ_STEP); // entre la pièce et la cote
-    for(let k=1;k<=8;k++)cand.push(cL+sg*MEP_EQ_STEP*k); // au-delà de la cote
+    const cB=D0<0?part:cL; // pièce au-delà de la ligne de cote : on part de son bord
+    for(let k=1;k<=8;k++)cand.push(cB+sg*MEP_EQ_STEP*k); // au-delà de la cote
     const c=cand.find(x=>!busy(x));
-    const cc=c==null?cL+sg*MEP_EQ_STEP*9:c,s=cc-hv(F.A);
+    const cc=c==null?cB+sg*MEP_EQ_STEP*9:c,s=cc-hv(F.A);
     return{x:F.A.x+vx*s,y:F.A.y+vy*s};
   }
   // les 2 moitiés « = » de la cote d (non ajoutées à la planche)

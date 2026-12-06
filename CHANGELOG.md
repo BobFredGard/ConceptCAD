@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**929 versions**, de `2026-09-28b` à `V1.6.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**930 versions**, de `2026-09-28b` à `V1.6.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10614,3 +10614,14 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - **Point de l'esquisse de planche** (mepSkFreePts, 98-mep-40) : un point posé seul n'était dessiné qu'en édition. Il est dessiné en croix de 2 mm (trait fin du plan, exporté), se sélectionne hors édition (glisser, Suppr) ; les cotes s'y accrochaient déjà.
 
 **Test** : test_mep_rappels_axes (rappels de cote et d'ordonnées, intersection d'axes avec arêtes parallèles, axe déplacé, point libre), inscrit dans la suite rapide ; test_mise_en_plan 23d mis à jour (points pris sur les arêtes : l'arête tient lieu de rappel).
+
+## V1.6.10 - Plan : cotes d'égalité d'une forme de travers
+
+**Demande** (Fred, 06/12, image d'un détail en biais à 4 lobes, cotes 7 H8 et 5 H8) : « Petit soucis sur les cotes d'égalités quand on est de travers ! »
+
+**Correction**
+
+- **Ligne des « = »** (mepEqLinePt, 98-mep-88) : la place « entre la pièce et la cote » se mesurait depuis les 2 points cotés seulement. Sur une forme de travers, les lobes qui dépassent vers la cote n'étaient pas vus : les cotes « = » passaient à travers la pièce. Le bord de la pièce côté cote tient compte maintenant de tout ce que la vue dessine entre les deux points (traits, cercles, arcs) ; sans place, les « = » vont au-delà de la cote (depuis le bord de la pièce si elle dépasse la ligne de cote).
+- **Point de départ** (mepEqBase) : quand l'arête atteint la ligne de cote et tient lieu de rappel (V1.6.9), le point coté sert d'origine.
+
+**Test** : test_mep_egalites 10 (rectangle tourné de 25°, 2 lobes : « = » parallèles, 30 et 30, hors des lobes — échoue sans la correction).

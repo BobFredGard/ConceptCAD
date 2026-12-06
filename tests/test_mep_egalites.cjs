@@ -85,6 +85,27 @@ const out=vm.runInContext(`(function(){
   const n3=sh.dims.length;
   T.selDim(h2.id);T.key('Delete');
   A(sh.dims.length===n3-2&&!sh.dims.some(x=>x.eq===h1.eq)&&sh.dims.indexOf(d2)>=0&&pair('d1').length===2,'Suppr sur une moitié : les 2 partent, la cote 20 et les autres restent');
+  // 10. 2026-12-06 : « Petit soucis sur les cotes d'égalités quand on est de travers ! » — rectangle 60 × 30
+  //     tourné de 25°, 2 lobes R6 en haut (centres (10,0) et (50,0), ils dépassent de 6 vers la cote),
+  //     cote alignée 60 à 12 au-dessus : la ligne des « = » ne passe plus à travers les lobes
+  {sh.dims.length=0;
+   const th=25*Math.PI/180,c=Math.cos(th),s=Math.sin(th),R=(x,y)=>({x:x*c-y*s,y:x*s+y*c});
+   const RL=(x1,y1,x2,y2)=>{const a=R(x1,y1),b=R(x2,y2);return{t:'L',x1:a.x,y1:a.y,x2:b.x,y2:b.y};};
+   v.axes=[{id:3,kind:'free',a:R(30,-5),b:R(30,40)}];
+   const els=[RL(0,0,60,0),RL(60,0,60,30),RL(60,30,0,30),RL(0,30,0,0)];
+   [10,50].forEach(x=>{const C=R(x,0);els.push({t:'C',cx:C.x,cy:C.y,r:6});});
+   T.setViewGeo(v,{src:'dxf',els});
+   const pa=R(0,8),pb=R(60,8);pa.hint={t:'seg',i:3};pb.hint={t:'seg',i:1};
+   const dB={id:'dB',kind:'dist',vid:v.id,vid2:null,a:pa,b:pb,orient:'a',off:0,tol:null,ref:false};sh.dims.push(dB);
+   const P=R(30,-12);T.dimMoveTo(dB,{x:100+P.x,y:100+P.y});
+   const g=T.dimLineOf(dB),hv=p=>p.x*g.vx+p.y*g.vy,lob=R(10,-6),tip=hv({x:100+lob.x,y:100+lob.y});
+   A(near(T.dimMeasure(dB),60,1e-9)&&!!T.eqFind(dB),'pièce de travers : cote alignée 60 coupée par l’axe');
+   window.mepEqAuto(dB);
+   const hs=sh.dims.filter(x=>x.eqOf==='dB'),gl=hs.map(h=>T.dimLineOf(h));
+   A(hs.length===2&&gl.every(x=>Math.abs(x.ux*g.ux+x.uy*g.uy)>1-1e-9),'2 cotes « = » parallèles à la cote');
+   A(hs.length===2&&hs.every(h=>near(T.dimMeasure(h),30,1e-6)),'30 et 30');
+   const lv=hv(gl[0].a1),side=Math.sign(hv(g.a1)-tip);
+   A((lv-tip)*side>0,'ligne des « = » hors des lobes, du côté de la cote (avant : à travers les lobes) — '+(lv-tip).toFixed(2));}
   }catch(e){r.fails.push('erreur : '+(e&&e.message||e));}
   return r;
 })()`,ctx);
