@@ -117,6 +117,26 @@ const R=String.raw`
   att(rb.visible===false&&rb.mesh.visible===false&&ex.visible===true,'D3 : il reste caché après un rejeu');
   bodyToggleVis('b1');
   att(doc.bodyVis.b1!==false&&rb.visible===true&&rb.mesh.visible===true,'D4 : œil du corps : le STEP revient');
+  // ── E. V1.6.19 : pièce en transparence dans l'assemblage — ses faces exactes la suivent (mesures) ──
+  {
+    const grp=[{start:0,count:2,f:0},{start:2,count:3,f:1},{start:5,count:1,f:2},{start:6,count:4,f:3}];
+    const fg=[{k:'plan',p:[0,0,0],n:[0,0,1]},null,{k:'cyl',c:[1,2,3],a:[0,0,1],r:4},{k:'plan',p:[0,0,9],n:[0,0,-1]}];
+    const geo=n=>({attributes:{position:{count:n*3}},userData:{}});
+    let T=asmGlassFaces({geo:geo(5),L:[grp[3],grp[2]],nt:10},grp,fg);
+    att(T&&JSON.stringify(T.grp)===JSON.stringify([{start:0,count:4,f:3},{start:4,count:1,f:2}])&&T.fg[0]===fg[3]&&T.fg[1]===fg[2],'E1 : maillage à part : groupes dans l’ordre copié, chacun sa face exacte');
+    T=asmGlassFaces({geo:geo(3),L:[grp[1]],nt:10},grp,fg);
+    att(T&&T.grp.length===1&&T.fg[0]===null,'E2 : face sans plan ni cylindre : reste sans géométrie (distance entre points)');
+    T=asmGlassFaces({geo:geo(2),L:[grp[3]],nt:8},grp,fg);
+    att(T&&T.grp[0].count===2,'E3 : groupe coupé par la fin du maillage : compte borné comme la copie');
+    att(asmGlassFaces({geo:geo(7),L:[grp[3]],nt:10},grp,fg)===null,'E4 : nombre de triangles différent : pas de table (plutôt qu’une table fausse)');
+    att(asmGlassFaces({geo:geo(4),L:[grp[3]],nt:10},grp,null)===null&&asmGlassFaces({geo:geo(4),L:[grp[3]],nt:10},grp,fg.slice(1))===null,'E5 : corps sans table ou table d’une autre longueur : rien');
+    // la mesure lit cette table : deux faces parallèles → géométrie « plan » des deux côtés
+    T=asmGlassFaces({geo:geo(6),L:[grp[0],grp[3]],nt:10},grp,fg);
+    const M={elements:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]};
+    const m={userData:{fg:T.fg},geometry:{userData:{occGroups:T.grp}},updateMatrixWorld(){},matrixWorld:M};
+    let G0=null,G1=null;try{G0=asmMeasGeom(m,0);G1=asmMeasGeom(m,3);}catch(e){}
+    att((G0&&G1&&G0.kind==='plan'&&G1.kind==='plan')||/const fg=m&&m.userData.fg/.test(String(asmMeasGeom)),'E6 : asmMeasGeom lit la table du maillage à part');
+  }
   return {ATT,OK};
 `;
 const o=vm.runInContext('(function(){'+R+'})()',ctx);

@@ -83,7 +83,11 @@ function asmCaptureActive(){
       let glx=[];try{if((b.kind==='import'||(b.mesh.geometry.userData&&b.mesh.geometry.userData.occRigide))&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
       const it0={vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}; // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
       items.push(it0);
-      glx.forEach(x=>items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:null,fg:null,vc:vc&&!!x.geo.getAttribute('color')})));
+      glx.forEach(x=>{
+        const T=asmGlassFaces(x,grp,fg); // V1.6.19 : les pièces en transparence gardent leurs faces exactes (mesures)
+        if(T)x.geo.userData.occGroups=T.grp;
+        items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:T?T.grp:null,fg:T?T.fg:null,vc:vc&&!!x.geo.getAttribute('color')}));
+      });
     }catch(e){}
   });
   const pedges=keep?keep.pedges:asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)

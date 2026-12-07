@@ -77,6 +77,29 @@ function asmFgNorm(fg,n){
     return null;
   });
 }
+/* V1.6.19 (Fred, 07/12, capture d'une cote en biais « 59.87 mm » : « La mesure entre un import et une pièce n'est
+   toujours pas perpendiculaire aux faces ! ») : les pièces d'un STEP rendues transparentes sont dessinées dans
+   l'assemblage en maillages à part (importGlassSplit, 90-30), sans leurs groupes de faces ni leur table de
+   faces exactes : toute mesure prise sur l'une d'elles retombait sur la distance entre les deux points cliqués.
+   Ici, le maillage à part reprend, dans l'ordre où ses triangles ont été copiés, les groupes de faces d'origine
+   et, pour chacun, la face exacte (plan / cylindre) de la table du corps. */
+function asmGlassFaces(x,grp,fg){
+  // x : {geo, L (groupes d'origine copiés, dans l'ordre), nt (triangles du maillage d'origine)} ;
+  // grp / fg : groupes et table du corps → {grp, fg} du maillage à part, ou null
+  try{
+    if(!x||!x.geo||!Array.isArray(x.L)||!Array.isArray(grp)||!Array.isArray(fg)||fg.length!==grp.length)return null;
+    const de=new Map();grp.forEach((q,i)=>de.set(q.start,i));
+    const nt=x.nt>0?x.nt:Infinity,G=[],F=[];let k=0;
+    for(const gr of x.L){
+      const c=Math.min(gr.count,nt-gr.start);if(!(c>0))continue;
+      const i=de.get(gr.start);
+      G.push({start:k,count:c,f:gr.f});F.push(i!=null&&grp[i].f===gr.f?(fg[i]||null):null);k+=c;
+    }
+    const p=x.geo.attributes&&x.geo.attributes.position;
+    if(!G.length||(p&&Number.isFinite(+p.count)&&(+p.count/3|0)!==k))return null;
+    return {grp:G,fg:F};
+  }catch(e){return null;}
+}
 function asmGrpNorm(g){
   // Groupes de faces relus : {start, count, f} entiers positifs
   if(!Array.isArray(g))return null;

@@ -1166,7 +1166,7 @@ function importGlassSplit(b,g){
   const nt=(P.length/9)|0;
   out.forEach(x=>x.L.forEach(gr=>{for(let q=gr.start*9,z=Math.min(nt,gr.start+gr.count)*9;q<z;q+=9){P[q+3]=P[q+6]=P[q];P[q+4]=P[q+7]=P[q+1];P[q+5]=P[q+8]=P[q+2];}}));
   if(out.length)g.attributes.position.needsUpdate=true;
-  return out.map(x=>({gl:x.gl,geo:x.geo}));
+  return out.map(x=>({gl:x.gl,geo:x.geo,L:x.L,nt})); // L, nt : groupes de faces repris (asmGlassFaces, 48)
 }
 function importSetOccGl(fid,occ,gl){
   // gl : verre 0,1…0,99 ; null ou ≥ 1 = opaque

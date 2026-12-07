@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**938 versions**, de `2026-09-28b` à `V1.6.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**939 versions**, de `2026-09-28b` à `V1.6.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10763,3 +10763,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Connu, non traité** : les pièces du STEP cachées ou en transparence (V1.6.13 à V1.6.15) reviennent pleines dès qu'une fonction suit le STEP.
 
 **Test** : test_decoupe_locale 32 (noyau réel : volume, noms, pièces reprises telles quelles, ordre et sous-ensembles gardés, cas où la voie ne s'applique pas).
+
+## V1.6.19 - Mesure : pièces d'un STEP en transparence mesurées perpendiculairement aux faces
+
+**Demande** (Fred, 07/12, capture d'une cote en biais « 59.87 mm ») : « La mesure entre un import et une pièce n'est toujours pas perpendiculaire aux faces ! ».
+
+**Cause** : une cote libellée « … mm » entre les deux points cliqués est le repli de la mesure quand l'une des deux faces n'a pas de géométrie exacte. Dans l'assemblage (et autour de la pièce en Modéliser), les pièces d'un STEP rendues transparentes une à une (V1.3.40, V1.6.13) sont dessinées en maillages à part (importGlassSplit), créés sans leurs groupes de faces ni leur table de faces exactes : toute mesure prise sur l'une d'elles retombait sur la distance entre points. Les pièces restées opaques du même STEP se mesuraient bien.
+
+**Correctif** : `48 asmGlassFaces` — le maillage à part reprend, dans l'ordre où ses triangles ont été copiés, les groupes de faces d'origine et la face exacte (plan / cylindre) de chacun ; `47 asmCaptureActive` les range avec l'image du composant ; `90-30 importGlassSplit` rend les groupes copiés. `ASM_CACHE_V` 6 : images d'assemblage gardées sur le poste refaites une fois. Le clic allume maintenant la face entière d'une pièce transparente, plus un seul triangle.
+
+**Vérifié** dans l'appli sur une copie de MERLIN-44-000 : 12 pièces de nha5289602_asm en transparence → leur maillage porte 12 936 faces, dont 6 563 plans contrôlés sur leurs triangles ; face plane d'une pièce transparente ↔ face d'une pièce opaque : deux plans reconnus. Le cas exact de la capture de Fred n'a pas pu être rejoué (sa version de l'assemblage n'est pas dans les copies) : à confirmer par lui.
+
+**Test** : test_import_edition_verre 39 (E1 à E6 : groupes dans l'ordre copié, face sans géométrie, groupe borné, table refusée si les comptes diffèrent, lecture par asmMeasGeom).
