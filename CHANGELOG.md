@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**950 versions**, de `2026-09-28b` à `V1.6.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**951 versions**, de `2026-09-28b` à `V1.6.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10918,3 +10918,17 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-44-000 : avant, à l'ouverture, le cercle passait par 0 ; 0 (goupille) puis 0 ; −34,2 (004) et le tracé restait en −5,5…5,5 ; −39,7…78,8 ; après, 42,5 ; −105 à chaque relecture, tracé en 36,5…48,5 ; −111…8, y compris après un aller-retour dans 004 et dans une goupille, et après ouverture puis sortie de l'esquisse.
 
 **Test** : test_asm_projection_autre_piece (12 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+## V1.6.31 - Usinage : la fraise de départ a la hauteur de sa fiche
+
+**Demande** (Fred, 07/12) : « Outils -> es-tu sûr que les outils sont à la bonne échelle ? », « la fenêtre outil nickel », « c'est sur la hauteur ! », « le diamètre est bon, mais pas la hauteur. J'ai le même problème sur les forets aussi » (torique Ø25, longueur de coupe 62,5, dessinée trapue sur le parcours).
+
+**Cause** : la fraise qu'on fait glisser au point de départ d'une opération (V1.3.35) est bâtie par `faoViewerToolCreate`, qui donnait toujours 30 mm au corps. La simulation recale ensuite cette hauteur sur la fiche ; la fraise de départ, non : seul son diamètre suivait l'outil.
+
+**Correctif** : `88-fao-70 faoViewerToolCreate` — hauteur du corps en paramètre (absente : 30 mm, comme avant) ; `89-fao-depart faoDepSync` — la fraise de départ prend la longueur de coupe de la fiche (`faoToolDims`), qui entre dans sa signature : modifier la fiche la redessine. La prise à la souris suit la même hauteur.
+
+**Mesuré** dans l'appli sur « Poche et Contour », surfaçage à la torique Ø25 R2 : corps 25 × 30 avant, 25 × 62,5 après (fiche : Ø25, Lc 62,5). Simulation contrôlée au passage sur 11 types d'outils : diamètre et hauteur égaux à la fiche, rien à corriger.
+
+**Test** : test_fao_depart_hauteur (23 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+---

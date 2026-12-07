@@ -436,6 +436,7 @@ const SUITES = [
   "test_fao_correction_cote",
   "test_fao_poche_ilots",
   "test_fao_depart",
+  "test_fao_depart_hauteur",
   "test_fao_contour_niveaux",
   "test_simulation_rendu",
   "test_simulation_cartes",

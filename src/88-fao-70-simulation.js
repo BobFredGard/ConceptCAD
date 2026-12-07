@@ -313,9 +313,10 @@ function faoViewerToolBodyMake(kind,cr,d,H,exact,tp){
   tb.userData.spin=spin;
   return tb;
 }
-function faoViewerToolCreate(exact,kind,cr,d,tp){
+function faoViewerToolCreate(exact,kind,cr,d,tp,H0){
   // Groupe outil : fraisier (voir faoViewerToolBodyMake) + mandrin.
-  const H=30;
+  // H0 : hauteur du corps en mm (longueur de coupe de la fiche) ; absent : 30 mm, la simulation la recale ensuite.
+  const H=(isFinite(+H0)&&+H0>0)?+H0:30;
   const g=new THREE.Group(); g.name='faoViewerTool';
   let body=null, hold=null, spin=null, sig=null;
   try{

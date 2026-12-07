@@ -158,12 +158,15 @@ function faoDepSync(){
   if(!P){ if(faoDepG)faoDepClear(); return; }
   const t=S.tool,M=faoOpMatrix(S.setup,S.op);
   const kind=t.kind||'flat',cr=faoToolEffCr(t),d=faoToolBodyD(t),tp=faoToolTipProfile(t)||faoToolSlotTp(t);
-  const sig=[S.setup.id,S.op.id,kind,cr,d,JSON.stringify(tp||null),M?M.elements.map(function(v){return v.toFixed(5);}).join(','):'',P.x,P.y,P.z,faoDepHover?1:0].join('|');
+  let lcS=0;try{ lcS=+faoToolDims(t).lc.v; }catch(e){ lcS=0; }
+  const sig=[S.setup.id,S.op.id,kind,cr,d,lcS,JSON.stringify(tp||null),M?M.elements.map(function(v){return v.toFixed(5);}).join(','):'',P.x,P.y,P.z,faoDepHover?1:0].join('|');
   if(sig===faoDepSig&&faoDepG&&faoDepG.parent)return;
   faoDepClear();
   const g=new THREE.Group();g.name='faoDepart';g.matrixAutoUpdate=false;
   if(M)g.matrix.copy(M);
-  const T=faoViewerToolCreate(true,kind,cr,d,tp);
+  // V1.6.31 : la fraise glissée a la HAUTEUR de sa fiche (longueur de coupe), comme son Ø — elle faisait
+  // toujours 30 mm (Fred, 07/12 : « le diamètre est bon, mais pas la hauteur », torique Ø25 Lc 62,5, forets)
+  const T=faoViewerToolCreate(true,kind,cr,d,tp,lcS);
   T.group.name='faoDepTool';
   if(T.hold)T.hold.visible=false; // Fred : « on ne verra que la fraise, pas le corps »
   // un peu de transparence + couleur vive au survol : on voit qu'elle s'attrape
