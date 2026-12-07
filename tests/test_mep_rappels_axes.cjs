@@ -89,6 +89,28 @@ const out=vm.runInContext(`(function(){
   A(hk&&hk.key==='p:'+pid,'outil Sélection : un clic sur la croix désigne le point (glisser, Suppr)');
   const sp=T.snapPt(150.8,60.5);
   A(sp&&sp.hit&&sp.hit.t==='skPt'&&Math.abs(sp.x-150)<1e-9,'les cotes s’accrochent au point');
+  // ── 4. Fred 07/12, MERLIN-45-007 : « juste la hauteur de la 1ère extrusion » — la tête de la goupille
+  //    monte de 10 mm : les cotes accrochées aux arêtes suivent (12,5 → 22,5 ; 3 reste 3), rappels droits ──
+  sh.dims.length=0;v.axes=[];window.__mepTest.axisLines(v,[]);
+  const pin=h=>[{t:'L',x1:-2,y1:0,x2:2,y2:0,k:'sharp'},{t:'L',x1:2,y1:0,x2:2,y2:-h,k:'sharp'},{t:'L',x1:-3,y1:-h,x2:3,y2:-h,k:'sharp'},
+    {t:'L',x1:3,y1:-h,x2:3,y2:-h-3,k:'sharp'},{t:'L',x1:-3,y1:-h-3,x2:3,y2:-h-3,k:'sharp'},{t:'L',x1:-2,y1:0,x2:-2,y2:-h,k:'sharp'}];
+  T.setViewGeo(v,{src:'OCCT HLR',els:pin(12.5)});
+  const sg=(i,G)=>({t:'seg',i,s:Object.assign({},G[i])});
+  let G0=pin(12.5);
+  const d12={id:'d12',kind:'dist',vid:v.id,orient:'v',off:30,a:{x:1,y:0,hint:sg(0,G0)},b:{x:1,y:-12.5,hint:sg(2,G0)}};
+  const d3={id:'d3',kind:'dist',vid:v.id,orient:'v',off:20,a:{x:1,y:-12.5,hint:sg(2,G0)},b:{x:1,y:-15.5,hint:sg(4,G0)}};
+  sh.dims.push(d12,d3);
+  T.dimLineOf(d12);T.dimLineOf(d3);
+  T.setViewGeo(v,{src:'OCCT HLR',els:pin(22.5)});
+  const m12=T.dimMeasure(d12),m3=T.dimMeasure(d3);
+  A(Math.abs(m12-22.5)<1e-6,'cote 12,5 : suit la tête montée de 10 mm → 22,5 ('+m12+')');
+  A(Math.abs(m3-3)<1e-6,'cote 3 : reste 3, posée sur la tête à sa nouvelle place ('+m3+')');
+  [d12,d3].forEach(dd=>{const g=T.dimLineOf(dd);
+    A(g&&Math.abs(g.sa.y-g.ea.y)<1e-6&&Math.abs(g.sb.y-g.eb.y)<1e-6,dd.id+' : rappels horizontaux (avant : en biais vers l’arête déplacée)');});
+  // arête vraiment introuvable (point resté à sa dernière place) : les rappels ne partent pas d'une autre arête
+  d3.b.hint.s={t:'L',x1:-9,y1:-40,x2:9,y2:-40,k:'sharp'};d3.b.hint.i=99;d3.b.y=-40;
+  const gL=T.dimLineOf(d3);
+  A(gL&&Math.abs(gL.sb.y-gL.eb.y)<1e-6,'point perdu : rappel toujours horizontal');
   }catch(e){r.fails.push('erreur : '+(e&&e.stack||e));}
   return r;
 })()`,ctx);

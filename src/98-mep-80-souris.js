@@ -1345,7 +1345,10 @@
         const lx=e.x2-e.x1,ly=e.y2-e.y1,ll=Math.hypot(lx,ly)||1;
         return Math.abs((lx*vx+ly*vy)/ll)>0.999;
       };
-      if(eA&&eB&&parallelTo(eA)&&parallelTo(eB)){
+      // l'arête doit passer par le point coté : une arête qui n'a pas pu être suivie (point resté à sa
+      // dernière place connue) donnait des rappels en biais (Fred, 07/12, MERLIN-45-007)
+      const onE=(e,q)=>!!e&&e.t==='L'&&mepSegDist(q,e)<0.02;
+      if(eA&&eB&&parallelTo(eA)&&parallelTo(eB)&&onE(eA,d.a)&&onE(eB,d.b)){
         const edgeEnds=(e,q)=>{
           const p1=mepToSheet(w.v1,e.x1,e.y1),p2=mepToSheet(w.v1,e.x2,e.y2);
           const d1=(p1.x-q.x)*vx+(p1.y-q.y)*vy,d2=(p2.x-q.x)*vx+(p2.y-q.y)*vy;

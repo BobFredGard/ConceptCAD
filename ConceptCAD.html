@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.11';
+const APP_VER='V1.6.12';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -118437,8 +118437,16 @@ function filmFrame(){
     }
     if(mepIdxSame(cur,h.s))return false;
     const s=h.s;let e=null;
-    if(s.t==='L')e=mepAxisTrackLine(g,s,null);
-    else{
+    if(s.t==='L'){
+      e=mepAxisTrackLine(g,s,null);
+      // 2026-12-07 (Fred, MERLIN-45-007 : « juste la hauteur de la 1ère extrusion ») : arête déplacée de
+      // plus que le suivi n'accepte (tête montée de 10 mm) — l'entité au même rang, de même nature,
+      // parallèle et de même longueur, est la même arête déplacée
+      if(!e&&cur&&cur.t==='L'&&(!s.k||!cur.k||s.k===cur.k)){
+        const sx=s.x2-s.x1,sy=s.y2-s.y1,sl=Math.hypot(sx,sy),cx=cur.x2-cur.x1,cy=cur.y2-cur.y1,cl=Math.hypot(cx,cy);
+        if(sl>1e-9&&cl>1e-9&&Math.abs(sx*cy-sy*cx)/(sl*cl)<0.035&&Math.abs(cl-sl)<=Math.max(0.01,0.02*sl))e=cur;
+      }
+    }else{
       let bc=Infinity;
       g.els.forEach(c=>{
         if(c.t!=='C'&&c.t!=='A')return;
@@ -123833,7 +123841,10 @@ function filmFrame(){
         const lx=e.x2-e.x1,ly=e.y2-e.y1,ll=Math.hypot(lx,ly)||1;
         return Math.abs((lx*vx+ly*vy)/ll)>0.999;
       };
-      if(eA&&eB&&parallelTo(eA)&&parallelTo(eB)){
+      // l'arête doit passer par le point coté : une arête qui n'a pas pu être suivie (point resté à sa
+      // dernière place connue) donnait des rappels en biais (Fred, 07/12, MERLIN-45-007)
+      const onE=(e,q)=>!!e&&e.t==='L'&&mepSegDist(q,e)<0.02;
+      if(eA&&eB&&parallelTo(eA)&&parallelTo(eB)&&onE(eA,d.a)&&onE(eB,d.b)){
         const edgeEnds=(e,q)=>{
           const p1=mepToSheet(w.v1,e.x1,e.y1),p2=mepToSheet(w.v1,e.x2,e.y2);
           const d1=(p1.x-q.x)*vx+(p1.y-q.y)*vy,d2=(p2.x-q.x)*vx+(p2.y-q.y)*vy;

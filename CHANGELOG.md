@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**931 versions**, de `2026-09-28b` à `V1.6.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**932 versions**, de `2026-09-28b` à `V1.6.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10640,3 +10640,18 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** sur une copie de MERLIN-45-002 : « = » de la 7 H8 et de la 5 H8 parallèles à leur cote, entre la pièce et la cote ; tenon 7 × 5 avec cotes 3D : les 2 rappels de la cote 5 partent du bout de l'épaulement.
 
 **Test** : test_mep_rappels_axes (point sous un tenon, arête qui traverse la ligne de cote), test_mep_egalites 11 (rappels de longueurs différentes — échoue sans la correction).
+
+## V1.6.12 - Plan : cotes qui suivent une arête déplacée de loin (hauteur d'extrusion)
+
+**Demande** (Fred, 07/12, MERLIN-45-007) : « Je modifie un plan, juste la hauteur de la 1ère extrusion et voici ce qu'il en résulte » — cotes 12,5 et 3 de la goupille restées à leur place, rappels et lignes en biais.
+
+**Cause** : un point accroché à une arête (index + forme) retrouve l'arête près de sa place d'avant (mepAxisTrackLine, 3 mm au plus) ; la tête est montée de 10 mm, l'arête n'était pas retrouvée et le point restait à sa dernière place connue. Mais le départ des rappels (mepDimLine, cote entre 2 arêtes parallèles) prenait l'arête par son index, donc à sa nouvelle place : rappels en biais.
+
+**Corrections**
+
+- **Suivi** (mepIdxFollow) : arête non retrouvée près de sa place → l'entité au même rang, de même nature, parallèle et de même longueur est la même arête déplacée ; la cote 12,5 devient 22,5, la cote 3 reste 3 sur la tête.
+- **Rappels** : le départ au coin de l'arête n'est pris que si l'arête passe par le point coté ; sinon rappel droit depuis le point.
+
+**Vérifié** sur une copie de MERLIN-45-007 (extrusion 15 → 22,5) : 22.5 ±0.1 et 3 +0.03/+0 sur la tête, rappels horizontaux.
+
+**Test** : test_mep_rappels_axes 4 (tête montée de 10 mm, point perdu — échoue sans la correction).
