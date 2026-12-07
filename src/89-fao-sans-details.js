@@ -70,6 +70,14 @@ function faoSdFree(E){
   occDispose(E.bins);E.bins=[];
 }
 function faoSdClear(){ faoSdMemo.forEach(faoSdFree); faoSdMemo.clear(); }
+/* V1.6.23 (Fred, 07/12, MERLIN-45-000 : « Oui, repousse-le ») : la copie était refaite (2 s sur MERLIN-45-001)
+   après chaque modification de la pièce, même en modélisation — par les simples lectures de la FAO qui suivent
+   un rejeu (clés des parcours, opérations périmées, aperçu), qui appellent faoActiveMesh seulement pour que
+   les maillages des corps existent. Or la clé d'un parcours ne lit pas la copie mais l'empreinte de ses
+   fonctions (faoSdSig) : ces lectures passent par faoMeshLecture, qui ne refait pas la copie. Elle l'est au
+   premier calcul qui en a besoin (génération d'un parcours, simulation). */
+let faoSdLecture=0;
+function faoMeshLecture(job){ faoSdLecture++; try{ return faoActiveMesh(job); }catch(e){ return null; }finally{ faoSdLecture--; } }
 // Corps vu par la FAO pour ce posage : la copie simplifiée, ou b lui-même
 function faoCorpsFao(job,b){
   // worker du multicœur : corps reçus sans solide -> b (ses maillages sont déjà ceux de la copie)
@@ -81,6 +89,7 @@ function faoCorpsFao(job,b){
     if(E.b!==b){ E.b=b; if(E.vb)E.vb.mesh={matrixWorld:b.mesh&&b.mesh.matrixWorld}; }
     return E.vb||b;
   }
+  if(faoSdLecture)return b; // V1.6.23 : simple lecture (clés, périmés, aperçu) — la copie attend le calcul d'un parcours
   if(E){ faoSdFree(E); faoSdMemo.delete(K); }
   E={b:b,sig:sig,vb:null,bins:[],info:faoSdFaire(b,m)};
   if(E.info.shape){

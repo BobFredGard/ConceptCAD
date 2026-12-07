@@ -273,7 +273,7 @@ function faoStaleScan(){
         if(o.on===false){ o.stale=false; return; }
         // Prima le maillage AVANT la cle (comme faoOpMoves) : la 1re lecture
         // d'une ebauche 3D incremente faoBodyGen.
-        if(faoMeshOp(o)){ try{ faoActiveMesh(s); }catch(e){} }
+        if(faoMeshOp(o)){ faoMeshLecture(s); }
         // 2026-10-15-011 : perçage = instantané → régénéré sur place, jamais « ⚠ ».
         if(o.type==='drill'){ try{ o.stale=false; faoOpMoves(o,s); }catch(e){} }
         const ck=faoOpMovesKey(o,s), ch=faoOpMovesHit(o);

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**942 versions**, de `2026-09-28b` à `V1.6.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**943 versions**, de `2026-09-28b` à `V1.6.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10818,3 +10818,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-45-000 : ouverture, plus longue tâche 7,4 s → 0,7 s ; modification d'une extrusion de 001 : 3,6 + 6,2 + 12,3 s figées → 3,0 s (5,1 s la première fois), puis 0,4 et 0,6 s pour 002 et 004 ; profondeur de la découpe stable à −1,05, congé 3 faces sans erreur ; entrer dans 002, revenir dans 001, revenir à l'assemblage : 0,2 s au plus. Reste, non traité : la copie « sans perçages ni chanfreins » de la FAO (`faoCorpsFao`, 2 s) refaite après chaque modification, même en modélisation.
 
 **Test** : test_jusqua_autre_composant (7 vérifications, inscrit dans run.cjs et run-fast.cjs).
+
+## V1.6.23 - FAO « sans perçages ni chanfreins » : la copie attend le calcul d'un parcours
+
+**Demande** (Fred, 07/12, MERLIN-45-000, reste noté en V1.6.22) : « Oui, repousse-le ».
+
+**Cause** : après chaque rejeu, la FAO relit son état (clés des parcours `faoMovesPreload`, opérations périmées `faoStaleScan`, tout prêt ? `faoMovesAllReady`, aperçu `faoOpMovesTry`). Ces lectures appellent `faoActiveMesh` seulement pour que les maillages des corps existent — mais `faoActiveMesh` passe par `faoCorpsFao`, qui refaisait la copie « sans perçages ni chanfreins » (second rejeu du corps : 2 s sur MERLIN-45-001) dès que la pièce avait changé, même en modélisation. Or la clé d'un parcours ne lit pas la copie : elle lit l'empreinte de ses fonctions (`faoSdSig`, V1.5.33 : « la copie n'est refaite qu'au calcul d'un parcours »).
+
+**Correctif** : `89-fao-sans-details faoMeshLecture` — ces quatre lectures passent par lui ; `faoCorpsFao` y rend la copie si elle est à jour, sinon la vraie pièce, sans rien calculer. La copie est faite au premier calcul qui en a besoin (génération d'un parcours, simulation, sélection). Clés, opérations périmées et parcours gardés : inchangés.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-45-000 : entrer dans 001, 5,3 s → 3,4 s ; première modification d'une extrusion de 001, 5,1 s → 3,5 s (les suivantes : 3 s, le rejeu de la pièce lui-même) ; aucune copie refaite en modélisation ; les opérations du posage passent « à régénérer » puis reviennent à jour quand la modification est annulée, comme avant ; copie faite à la première demande en FAO (2,1 s).
+
+**Test** : test_fao_sans_details (section 8, 7 vérifications, noyau réel).

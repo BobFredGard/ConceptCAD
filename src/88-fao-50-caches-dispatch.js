@@ -490,7 +490,7 @@ async function faoMovesPreload(){
       for(let oi=0;oi<ops.length;oi++){
         const op=ops[oi]; if(!op)continue;
         if(faoMeshOp(op)){
-          try{ faoActiveMesh(s); }catch(e){}
+          faoMeshLecture(s); // V1.6.23 : sans refaire la copie « sans perçages ni chanfreins »
           // Solide pas encore construit : on ne valide RIEN et on reessiera plus tard.
           if(faoSetupFp(s)==='nb'){ pending=true; continue; }
         }
@@ -560,7 +560,7 @@ function faoMovesAllReady(job){
     if(!ops.length)return false;
     for(let i=0;i<ops.length;i++){
       const o=ops[i];
-      if(faoMeshOp(o)){ try{ faoActiveMesh(job); }catch(e){} }
+      if(faoMeshOp(o)){ faoMeshLecture(job); }
       const ck=faoOpMovesKey(o,job);
       if(ck===null)return false;              // solide pas encore construit
       const ch=faoOpMovesHit(o);
@@ -650,7 +650,7 @@ function faoOpMovesTry(op,job){
       try{r=faoOpMovesTry(op,jo);}finally{faoFrameCur=k;}
       return r===null||r===undefined?r:faoMovesOpToPos(r,fr);
     }
-    if(faoMeshOp(op)){ try{ faoActiveMesh(job); }catch(e){} }
+    if(faoMeshOp(op)){ faoMeshLecture(job); }
     const ck=faoOpMovesKey(op,job);
     if(ck===null)return null;
     const ch=faoOpMovesHit(op);

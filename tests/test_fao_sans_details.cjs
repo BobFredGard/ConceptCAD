@@ -111,6 +111,26 @@ const {loadApp}=require('./appvm.cjs');
      A(VL2>VL+1,'7a : chanfrein rentrant agrandi : encore plus de matière ('+VL2.toFixed(2)+' mm³)');
      A(fpB!==fpA,'7b : l’empreinte change : les parcours calculés sur l’ancienne copie sont à régénérer');
      A(vL2!==vL&&vol(vL2.shape)>=VL2-1e-3,'7c : nouvelle copie, qui contient toute la vraie pièce ('+(vL2.shape?vol(vL2.shape).toFixed(2):'?')+' ≥ '+VL2.toFixed(2)+')');}
+    // ── 8. V1.6.23 : après une modification, les simples lectures (clés, périmés, aperçu) ne refont pas la copie
+    {const sF=faoSdFaire;let nF=0;faoSdFaire=function(){nF++;return sF.apply(this,arguments);};
+     try{
+       const fp0=faoSetupFp(S);
+       doc.features[1].edges[0].r=3;freshHard=true;markDirty();rebuild();
+       const b3=bodies.find(x=>x.kind==='body');nF=0;
+       const fp1=faoSetupFp(S);
+       const m=faoMeshLecture(S);
+       A(nF===0&&!!m,'8a : lecture du maillage (clés des parcours) : la copie n’est pas refaite');
+       A(fp1!==fp0,'8b : la clé des parcours suit quand même la modification (empreinte des fonctions de la copie)');
+       faoSdLecture++;let r=null;try{r=faoCorpsFao(S,b3);}finally{faoSdLecture--;}
+       A(r===b3&&nF===0,'8c : en lecture, le corps rendu est la vraie pièce, sans calcul');
+       try{faoStaleScan();}catch(e){}
+       A(nF===0,'8d : relevé des opérations périmées : pas de copie');
+       const v3=faoCorpsFao(S,b3);
+       A(nF===1&&v3!==b3&&!!v3.shape,'8e : premier calcul qui en a besoin : la copie est faite, une fois');
+       faoSdLecture++;try{r=faoCorpsFao(S,b3);}finally{faoSdLecture--;}
+       A(r===v3&&nF===1,'8f : copie à jour : servie aussi aux lectures');
+       A(faoSdLecture===0,'8g : compteur de lecture remis à zéro');
+     }finally{faoSdFaire=sF;}}
     return JSON.stringify(out);
   })()`;
   const o=JSON.parse(vm.runInContext(R,ctx));
