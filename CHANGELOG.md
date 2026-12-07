@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**955 versions**, de `2026-09-28b` à `V1.6.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**956 versions**, de `2026-09-28b` à `V1.6.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10986,3 +10986,24 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** (`89-fao-trochoidale.js`) : un trait part de la dernière passe faite, ou d'un point reculé dans le vide, à pleine largeur d'emblée (`walk`, `cuveBack`). Au bout de la ligne guide, la passe continue tout droit tant qu'elle coupe de la matière (`cuveDroit`), sans calotte ni cercles. Une passe qui ne vide rien est sautée, pour éviter qu'un trait tourne sur place. Les cercles qui restent en fond de cuve (coins) ont leur prise mesurée. Le pas des passes aplaties est de « pas − ½ maille » (une seule passe par pas). La passe s'élargit d'un demi-pas à chaque passe, prise mesurée. Les miettes, c'est-à-dire un reste de moins de 1,5 maille de large et de moins de 6 pas², sont ignorées avant chaque trait (`miettes`). L'hélice en pleine matière (poche fermée) garde ses boucles qui grossissent.
 
 **Test** : `test_fao_trochoidale` — rainure ouverte, traversante et rainure large traversante en fond de cuve : aucun cercle, toutes les passes en fond de cuve. La simulation indépendante relève la prise réelle de chaque point (≤ pas), aucune plongée et aucune coupe dans la pièce. Bande de 40 mm de « Poche et Contour » contrôlée dans l'aperçu : 156 passes, un seul trait, plus de long retour. `npm run ci` vert.
+
+## V1.6.36 - Usinage : Trochoïdal dans les rainures courbes ; les courbes projetées suivent la pièce
+
+**Demande** (Fred, 07/12, « Trochoïdal.conceptcad », rainure en U balayée le long d'une spline) : « L'opération Trochoïdale n'est pas obligée de suivre des lignes droites » ; « Suivre les courbes intérieures en tournant avec, tout en respectant les prises de passes qui pourront avoir un maximum, la valeur par défaut et un minimum » ; « les passes doivent aller de chaque coté » ; « cette histoire montre un problème, les projections de splines ne suivent pas si elle bougent » ; « si la zone est plus grande que prévue, alors pas la peine d'usiner dans le vide ».
+
+**Cause** : (1) les passes avançaient tout droit sur la ligne guide et, dans un virage, une passe décentrée et symétrique n'atteignait pas la paroi d'en face. (2) Surtout, dans une esquisse, une arête COURBE projetée (spline aux points fixés) ne suivait jamais son arête : lignes, arcs et cercles étaient recalés, pas les splines. Le chemin du balayage modifié, la zone d'usinage décrivait l'ancien canal, jusqu'à 27 mm à côté de la paroi droite. (3) Les arêtes du solide gardées par empreinte (`_projEdgePersist`) restaient celles d'un autre solide à empreinte égale (image du fichier, puis rejeu exact). (4) Une zone faite de projetées de construction n'était pas relue quand seules les projetées bougeaient (pas de rejeu, donc pas de `buildDone`).
+
+**Correctif** :
+- `89-fao-trochoidale` : passes orientées dans l'axe de la rainure (`axeDir`) et décalées de côté pour rester au milieu (`cuveCaps`). Le côté extérieur va jusqu'à la prise maxi, le côté intérieur prend au moins la prise mini.
+- Nouveaux réglages **Prise mini / maxi** (`trPasMin`, `trPasMax`), avec 30 % et 150 % du pas par défaut (plafond : ½ Ø).
+- Passe hors du brut non faite, même hors de la grille.
+- `50-esquisse-1` : `projSplineSuit` retrouve l'arête source d'une courbe projetée. La recherche se fait par son nom, sinon par son milieu, à la même hauteur d'abord. Les points de passage sont replacés à intervalles réguliers, et les poignées tournent avec la courbe.
+- Les arêtes gardées ne valent que pour le même solide affiché.
+- `20-70` : la zone FAO est relue après un recalage des projetées sans rejeu.
+- `88-fao-30` : une zone faite seulement de projetées de construction est acceptée.
+
+**Test** :
+- `test_esquisse_spline` 12 : une courbe projetée suit son arête déplacée de 25 mm, sur le bord à la même hauteur et non sur le bord du dessous plus proche en plan.
+- `test_fao_trochoidale` 3e : rainure en arc, seulement des fonds de cuve, un trait. Les retours restent radiaux à moins de 15°, sans coupe dans la pièce ; la prise est mesurée ≤ prise maxi.
+- Contrôle sur la pièce de Fred : la zone suit le canal dès l'ouverture, avec 165 fonds de cuve en un trait. Le plus grand reste contre une paroi est de 1,3 mm. Aucune passe n'est dans le vide, et la fraise ne touche pas la pièce.
+- `npm run ci` vert.

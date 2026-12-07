@@ -1322,6 +1322,9 @@ function projRefreshRerun(pass){
     try{autosave();}catch(e){}
     try{if(typeof skEdit!=='undefined'&&skEdit)drawSketch2D();}catch(e){}
     try{sk3dRedessine();}catch(e){} // V1.6.30 : tracé 3D des esquisses visibles repris à leur nouvelle place
+    // V1.6.36 : zone d'usinage faite de projetées de CONSTRUCTION (Trochoïdal.conceptcad) — pas de rejeu, donc pas de
+    // buildDone : la zone gardait l'ancien contour. Relue ici.
+    try{if(typeof faoSketchReplay==='function')faoSketchReplay();}catch(e){}
     return false;
   }
   if((pass||0)<REGEN_MAX_PASS){ try{rebuild((pass||0)+1);}catch(e){} return true; }

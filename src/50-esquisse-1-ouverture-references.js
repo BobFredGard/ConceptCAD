@@ -316,7 +316,9 @@ function projEdgesFor(sk){
   if(_projEdgeCache&&_projEdgeCache.has(key))return _projEdgeCache.get(key);
   // V0.89.5 : esquisse pas encore consommée — arêtes du solide affiché, gardées par son empreinte
   const pk=key==='live'?(LV&&LV.sig&&!LV.incomplet&&!projImportsEnAttente()?'live|'+LV.sig:null):projPrefixSig(idx);
-  if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}
+  // V1.6.36 : même empreinte mais AUTRE solide affiché (image du fichier puis rejeu exact, « Trochoïdal.conceptcad ») :
+  // les arêtes gardées étaient celles de l'ancien canal — on les relit
+  if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(key!=='live'||ed._sh===LS){if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}}
   let edges=null;
   if(key==='live'&&LV&&LV.incomplet)return null; // solide affiché calculé sans un import (ouverture)
   // V1.3.30 : faces bordées (e.fc) — projeter une face
@@ -328,7 +330,7 @@ function projEdgesFor(sk){
     finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
   }
   if(_projEdgeCache)_projEdgeCache.set(key,edges);
-  if(pk!=null&&edges){_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
+  if(pk!=null&&edges){if(key==='live')try{Object.defineProperty(edges,'_sh',{value:LS,configurable:true});}catch(e){}_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
   return edges;
 }
 // FACE PORTEUSE NOMMÉE (V0.94.4) : une esquisse posée sur une face qui ne vient pas d'une extrusion
@@ -537,6 +539,56 @@ function projJumelleRepare(sk,e,pr,EO){
     return ok[0].q;
   }catch(x){return null;}
 }
+// V1.6.36 (Fred, 07/12, « Trochoïdal.conceptcad » : « les projections de splines ne suivent pas si elles
+// bougent ») : une arête COURBE projetée (spline aux points fixés, skSplineProject) restait à sa place quand
+// la pièce changeait — chemin du balayage modifié, le bord du fond partait à 27 mm de la zone d'usinage.
+// Son arête source est retrouvée comme pour une ligne (nom, sinon milieu mémorisé — ici À LA MÊME HAUTEUR
+// d'abord : le bord extérieur du dessous, plus proche en plan, n'est pas la bonne arête) ; ses points de
+// passage sont replacés à intervalles réguliers sur la nouvelle courbe, et ses poignées tournent avec elle.
+function projSplineSuit(sk,e,EO){
+  const P=sk.points,ids=e.pts;if(!Array.isArray(ids)||ids.length<2||!e.srcMid)return false;
+  if(ids.some(function(id){return !P[id];}))return false;
+  const edges=EO!==undefined?EO:projEdgesFor(sk);if(!edges||!edges.length)return false;
+  const midP=projPreferMid(sk,e,EO),parNom=midP!==e.srcMid;
+  const b=sketchBasis(sk),u=b.u,v=b.v,o=b.o,n=b.n;
+  const to2=function(p){return [(p[0]-o.x)*u.x+(p[1]-o.y)*u.y+(p[2]-o.z)*u.z,(p[0]-o.x)*v.x+(p[1]-o.y)*v.y+(p[2]-o.z)*v.z];};
+  let best=null,bd=1e9;
+  for(const d of edges){
+    if(!d||!d.mid||!Array.isArray(d.pts)||d.pts.length<2)continue;
+    const w=[d.mid[0]-midP[0],d.mid[1]-midP[1],d.mid[2]-midP[2]],dn=Math.abs(w[0]*n.x+w[1]*n.y+w[2]*n.z);
+    const dp=Math.sqrt(Math.max(0,w[0]*w[0]+w[1]*w[1]+w[2]*w[2]-dn*dn));
+    const sc=parNom?dp+1e-3*dn:dp+dn;
+    if(sc>=bd)continue;
+    const q=d.pts.map(to2);let L=0;for(let i=1;i<q.length;i++)L+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);
+    if(!(L>1e-3))continue; // vue par la tranche : un point
+    bd=sc;best={d:d,q:q};
+  }
+  if(!best)return false;
+  let q=best.q;
+  const A0=P[ids[0]],Z0=P[ids[ids.length-1]];
+  if(!e.closed&&Math.hypot(A0.x-q[q.length-1][0],A0.y-q[q.length-1][1])+Math.hypot(Z0.x-q[0][0],Z0.y-q[0][1])<
+     Math.hypot(A0.x-q[0][0],A0.y-q[0][1])+Math.hypot(Z0.x-q[q.length-1][0],Z0.y-q[q.length-1][1]))q=q.slice().reverse();
+  const Ls=[0];for(let i=1;i<q.length;i++)Ls.push(Ls[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));
+  const tot=Ls[Ls.length-1],m=e.closed?ids.length:ids.length-1,N=[];
+  for(let k=0;k<ids.length;k++){const s=tot*k/m;let i=1;while(i<Ls.length-1&&Ls[i]<s)i++;const t=(s-Ls[i-1])/((Ls[i]-Ls[i-1])||1);
+    N.push([q[i-1][0]+(q[i][0]-q[i-1][0])*t,q[i-1][1]+(q[i][1]-q[i-1][1])*t]);}
+  e.srcMid=best.d.mid.slice();
+  let mx=0;for(let k=0;k<ids.length;k++)mx=Math.max(mx,Math.hypot(P[ids[k]].x-N[k][0],P[ids[k]].y-N[k][1]));
+  if(mx<=0.02)return false;
+  // poignées : même longueur, tournées comme la courbe à leur point
+  const tg=function(get,k){const a=get(Math.max(0,k-1)),c=get(Math.min(ids.length-1,k+1));return Math.atan2(c[1]-a[1],c[0]-a[0]);};
+  const vieux=ids.map(function(id){return [P[id].x,P[id].y];});
+  const H=[];
+  (sk.entities||[]).forEach(function(h){
+    if(!h||h.handle!==e.id||h.t!=='line')return;
+    const k=ids.indexOf(h.p1)>=0?ids.indexOf(h.p1):ids.indexOf(h.p2);if(k<0)return;
+    const fid=ids[k]===h.p1?h.p2:h.p1,F=P[fid];if(!F||ids.indexOf(fid)>=0)return;
+    H.push({F:F,k:k,dx:F.x-vieux[k][0],dy:F.y-vieux[k][1],da:tg(function(j){return N[j];},k)-tg(function(j){return vieux[j];},k)});
+  });
+  for(let k=0;k<ids.length;k++){P[ids[k]].x=N[k][0];P[ids[k]].y=N[k][1];}
+  H.forEach(function(h){const c=Math.cos(h.da),s=Math.sin(h.da);h.F.x=N[h.k][0]+h.dx*c-h.dy*s;h.F.y=N[h.k][1]+h.dx*s+h.dy*c;});
+  return true;
+}
 function updateAssociativeProjections(sk){
   if(!sk||!sk.entities) return false;
   if(projImportsEnAttente())return false; // géométrie d'un import pas encore rejouée (ci-dessous)
@@ -638,6 +690,8 @@ function updateAssociativeProjections1(sk){
       if(!pr||pr.type!=='circle') continue;
       if(pr.srcMid)e.srcMid=pr.srcMid;
       if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>0.02 || Math.abs(e.r-pr.r)>0.02){ C.x=pr.cx; C.y=pr.cy; e.r=pr.r; changed=true; }
+    } else if(e.t==='spline'){
+      if(e.proj&&projSplineSuit(sk,e,EO))changed=true;
     } else if(e.t==='arc'){
       const C=sk.points[e.pc], A=sk.points[e.pa], B=sk.points[e.pb]; if(!C||!A||!B) continue;
       const mx=(A.x+B.x)/2, my=(A.y+B.y)/2;

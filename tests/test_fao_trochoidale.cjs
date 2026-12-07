@@ -41,7 +41,7 @@ const vm=require('vm');
       return {v:v,t:t};
     };
     const stock={x0:0,y0:0,z0:0,x1:80,y1:40,z1:20};
-    const D=8,r=4,ZB=10,pas=0.8;
+    const D=8,r=4,ZB=10,pas=0.8,pasX=faoTrCfg({},8,10).pasMaxi; // (V1.6.36 : prise maxi, côté extérieur d'un virage)
     // ---- simulation de la matière : carte du brut (1 = matière au-dessus du fond), fraise promenée
     const g=0.15,X0=-12,Y0=-12,nx=Math.ceil(104/g),ny=Math.ceil(64/g);
     // cercles complets (4 quarts de même rayon) d'un parcours : [indice, x, y, rayon]
@@ -74,7 +74,7 @@ const vm=require('vm');
           // de l'arc), la matière ne commence pas à plus d'un pas sous le bord de la fraise
           if(check){let a0=Math.atan2(p.y-cy,p.x-cx),a1=Math.atan2(m.y-cy,m.x-cx);
             if(m.arc.cw){while(a1>=a0-1e-9)a1-=2*Math.PI;}else{while(a1<=a0+1e-9)a1+=2*Math.PI;}
-            const na=Math.max(1,Math.ceil(Math.abs(a1-a0)*r0/0.5)),lim=r-pas-0.45;let worst=0;
+            const na=Math.max(1,Math.ceil(Math.abs(a1-a0)*r0/0.5)),lim=r-pasX-0.45;let worst=0;
             for(let k=0;k<=na;k++){const a=a0+(a1-a0)*k/na,ux=Math.cos(a),uy=Math.sin(a),x=cx+r0*ux,y=cy+r0*uy;
               for(let s=0;s<=lim;s+=0.15){const i=Math.floor((x+s*ux-X0)/g),j=Math.floor((y+s*uy-Y0)/g);
                 if(i>=0&&j>=0&&i<nx&&j<ny&&S[j*nx+i]){if(lim-s>worst)worst=lim-s;break;}}}
@@ -191,7 +191,7 @@ const vm=require('vm');
         if(Math.abs(rb-rc)>0.01||rb<ra*1.5)continue;nb++;
         if(Math.abs(ra-rd)<0.01&&rb>3*ra)ok++;}
       att(nb>=10&&ok>=nb*0.5,'3c : fond de cuve : petit rayon, grand rayon, petit rayon ('+ok+' / '+nb+')');}
-    att(sV.ray===0&&sV.plongee===0,'3c : fond de cuve : prise ≤ pas, aucune plongée ('+JSON.stringify({ray:sV.ray,pire:sV.rayPire,pl:sV.plongee})+')');
+    att(sV.ray===0&&sV.plongee===0,'3c : fond de cuve : prise ≤ prise maxi, aucune plongée ('+JSON.stringify({ray:sV.ray,pire:sV.rayPire,pl:sV.plongee})+')');
     att(sV.reste<coins+3&&dV.lifts<=1,'3c : fond de cuve : tout est vidé sauf les coins ('+sV.reste.toFixed(1)+' mm², '+dV.lifts+' remontée(s))');
     const gV=faoGardePiece(CV,ML,{D:D,kind:'flat',tol:0.01,secu:30});
     att(gV.n===0&&gV.nr===0,'3c : fond de cuve : aucune coupe dans la pièce ('+gV.n+', '+gV.nr+')');
@@ -201,7 +201,32 @@ const vm=require('vm');
     P.push('rainure large traversante : '+JSON.stringify(dW)+' '+JSON.stringify(sW));
     att(!cercles(Wv).length&&dW.cuves===dW.loops,'3d : rainure large, entrée par le côté : uniquement des fonds de cuve ('+dW.cuves+' / '+dW.loops+')');
     att(dW.helix===0&&dW.hors>=1&&dW.cuves>=30,'3d : rainure large : entrée par l’extérieur, passes aplaties ('+JSON.stringify({helix:dW.helix,hors:dW.hors,cuves:dW.cuves})+')');
-    att(sW.ray===0&&sW.plongee===0&&sW.reste<3&&dW.lifts<=1,'3d : rainure large : prise ≤ pas, vidée d’un bout à l’autre ('+JSON.stringify({ray:sW.ray,pire:sW.rayPire,reste:sW.reste,lifts:dW.lifts})+')');
+    // ---- 3e. V1.6.36 (Fred, 07/12 : « suivre les courbes intérieures en tournant avec, tout en respectant les prises de
+    //      passes qui pourront avoir un maximum, la valeur par défaut et un minimum ») : rainure en arc de cercle
+    //      (anneau R45…65 centré sous le brut), ouverte aux deux bouts : les passes tournent avec elle
+    {const cyl=function(x,y,z,rr,h){return new occt.BRepPrimAPI_MakeCylinder_3(new occt.gp_Ax2_3(new occt.gp_Pnt_3(x,y,z),new occt.gp_Dir_4(0,0,1)),rr,h).Shape();};
+      const SA=cut(box(0,0,0,80,40,20),cut(cyl(40,-40,ZB,65,11),cyl(40,-40,ZB,45,11))),MA=tess(SA);
+      const LA=[];for(let a=10;a<=170;a+=2){const t=a*Math.PI/180;LA.push([40+65*Math.cos(t),-40+65*Math.sin(t)]);}
+      for(let a=170;a>=10;a-=2){const t=a*Math.PI/180;LA.push([40+45*Math.cos(t),-40+45*Math.sin(t)]);}
+      const Ar=run(SA,MA,LA),dR=Ar.diag||{},sR=sim(Ar,[0,0,80,40],true);
+      P.push('rainure en arc : '+JSON.stringify(dR)+' '+JSON.stringify({ray:sR.ray,pire:sR.rayPire,pl:sR.plongee}));
+      att(!cercles(Ar).length&&dR.cuves===dR.loops&&dR.cuves>=20,'3e : rainure en arc : uniquement des fonds de cuve ('+dR.cuves+' / '+dR.loops+')');
+      att(dR.runs<=2&&dR.lifts===0,'3e : rainure en arc : un trait (plus le coin d’entrée), sans remontée ('+dR.runs+', '+dR.lifts+')');
+      att(sR.ray===0&&sR.plongee===0,'3e : rainure en arc : prise ≤ prise maxi, aucune plongée ('+JSON.stringify({ray:sR.ray,pire:sR.rayPire,pl:sR.plongee})+')');
+      const gR=faoGardePiece(Ar,MA,{D:D,kind:'flat',tol:0.01,secu:30});
+      att(gR.n===0&&gR.nr===0,'3e : rainure en arc : aucune coupe dans la pièce ('+gR.n+', '+gR.nr+')');
+      // les passes tournent : le retour de chaque passe (trait droit d'une paroi à l'autre, juste après ses arcs) suit le
+      // rayon de l'anneau — dans le brut (dehors, la rainure n'a pas de parois : l'entrée se cale en quelques passes)
+      let ecart=0,nRet=0;for(let i=2;i<Ar.length;i++){const a=Ar[i-1],b=Ar[i];if(b.r||b.arc||a.r||!(a.arc&&a.arc.troch)||Math.abs(b.z-ZB)>1e-6)continue;
+        const L=Math.hypot(b.x-a.x,b.y-a.y);if(L<6)continue;const mx=(a.x+b.x)/2-40,my=(a.y+b.y)/2+40,ml=Math.hypot(mx,my);
+        if(Math.min(a.y,b.y)<6||Math.max(a.x,b.x)>74||Math.min(a.x,b.x)<6)continue; // bien dans le brut
+        const c=Math.abs(((b.x-a.x)*mx+(b.y-a.y)*my)/(L*ml));nRet++;ecart=Math.max(ecart,Math.acos(Math.min(1,c))*180/Math.PI);}
+      att(nRet>=10&&ecart<15,'3e : rainure en arc : chaque passe va d’une paroi à l’autre en travers de la rainure ('+nRet+' passes, écart au rayon '+ecart.toFixed(1)+'°)');
+      // réglages : prise mini et maxi
+      const Cr=faoTrCfg({},8,10),Cs=faoTrCfg({trPasMax:2,trPasMin:0.1},8,10);
+      att(Cr.pasMaxi===1.2&&Cr.pasMini===0.24&&Cs.pasMaxi===2&&Cs.pasMini===0.1,'3e : prises mini / maxi proposées et réglables ('+JSON.stringify([Cr.pasMini,Cr.pasMaxi,Cs.pasMini,Cs.pasMaxi])+')');
+    }
+    att(sW.ray===0&&sW.plongee===0&&sW.reste<3&&dW.lifts<=1,'3d : rainure large : prise ≤ prise maxi, vidée d’un bout à l’autre ('+JSON.stringify({ray:sW.ray,pire:sW.rayPire,reste:sW.reste,lifts:dW.lifts})+')');
     const gW=faoGardePiece(Wv,MW,{D:D,kind:'flat',tol:0.01,secu:30});
     att(gW.n===0&&gW.nr===0,'3d : rainure large : aucune coupe dans la pièce ('+gW.n+', '+gW.nr+')');
     // ---- 4. branchement

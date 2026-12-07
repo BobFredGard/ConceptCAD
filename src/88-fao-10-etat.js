@@ -222,7 +222,7 @@ function faoSanitiseOps(s){
     }else if(op.type==='troch'){ // V1.6.34 : trochoïdal (src/89-fao-trochoidale.js)
       if(!(isFinite(+op.penteTour)&&+op.penteTour>0))delete op.penteTour;
       if('nZ' in op&&!(isFinite(+op.nZ)&&+op.nZ>=1))delete op.nZ;
-      ['trPas','trRb'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>0))delete op[k];});
+      ['trPas','trRb','trPasMax','trPasMin'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>0))delete op[k];});
       if('trFin' in op&&!(isFinite(+op.trFin)&&+op.trFin>=0))delete op.trFin;
       if(op.trFinition!==false)delete op.trFinition;
       if(op.trForme!=='boucles'&&op.trForme!=='cercles')delete op.trForme; // absent = fond de cuve

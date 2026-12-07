@@ -32,8 +32,12 @@ function faoTrCfg(op,D,H){
   const d=isFinite(+D)&&+D>0?+D:10;
   const num=function(v,def,lo,hi){ v=+v; return isFinite(v)?Math.max(lo,Math.min(hi,v)):def; };
   const nAuto=(isFinite(+H)&&+H>0)?Math.max(1,Math.ceil(+H/(2*d)-1e-9)):1; // 2 × Ø au plus par passe
-  return {
+  const R0={
     pas:num(op&&op.trPas,+(d*0.1).toFixed(2),0.02,d*0.5),
+    // V1.6.36 (Fred, 07/12 : « suivre les courbes intérieures en tournant avec, tout en respectant les prises de passes
+    // qui pourront avoir un maximum, la valeur par défaut et un minimum ») : dans un virage, la passe tourne avec la
+    // rainure ; côté extérieur elle avance plus (≤ prise maxi), côté intérieur moins (≥ prise mini)
+    pasMaxi:null,pasMini:null,
     // forme des passes : 'cuve' (fond de cuve, d'une paroi à l'autre), 'cercles' (grands cercles, d'une
     // paroi à l'autre), 'boucles' (petites boucles de rayon réglable, en traits côte à côte)
     forme:(op&&(op.trForme==='boucles'||op.trForme==='cercles'))?op.trForme:'cuve',
@@ -46,6 +50,9 @@ function faoTrCfg(op,D,H){
     tour:(op&&isFinite(+op.penteTour)&&+op.penteTour>0)?Math.max(0.01,Math.min(100,+op.penteTour)):faoPasTourAuto(d),
     sens:(op&&op.sens==='opp')?'opp':'avalant'
   };
+  R0.pasMaxi=Math.max(R0.pas,num(op&&op.trPasMax,+Math.min(d*0.5,R0.pas*1.5).toFixed(2),0.02,d*0.5));
+  R0.pasMini=Math.min(R0.pas,num(op&&op.trPasMin,+(R0.pas*0.3).toFixed(2),0.01,d*0.5));
+  return R0;
 }
 /* ---------- le calcul ---------- */
 function faoGenTroch(mesh,o){ const it=faoGenTrochIt(mesh,o);let r=it.next();while(!r.done)r=it.next();return r.value; }
@@ -115,6 +122,9 @@ function* faoGenTrochIt(mesh,o){
     if(cur&&!m.arc&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;moves.push(m);cur=m;};
   const centers=[],cKey=new Set();
   const addCenter=function(x,y,ex){const k=Math.round(x*1e4)+','+Math.round(y*1e4);if(cKey.has(k))return;cKey.add(k);centers.push(ex?{x:x,y:y,ex:1}:{x:x,y:y});};
+  const horsBrut=function(x,y){ // distance d'un point hors de la grille au brut (0 : on ne sait pas, matière)
+    if(rest||!sb)return 0;
+    const dx=Math.max(+sb.x0-x,0,x-+sb.x1),dy=Math.max(+sb.y0-y,0,y-+sb.y1);return Math.hypot(dx,dy);};
   const cell=function(x,y){const i=Math.floor((x-G.X0)/g),j=Math.floor((y-G.Y0)/g);return (i<0||j<0||i>=nx||j>=ny)?-1:j*nx+i;};
   const bil=function(F,x,y){ // interpolation bilinéaire d'un champ de la grille
     const u=(x-G.X0)/g-0.5,v=(y-G.Y0)/g-0.5,i=Math.floor(u),j=Math.floor(v);
@@ -269,6 +279,7 @@ function* faoGenTrochIt(mesh,o){
        passe, le vidé doit être à moins d'un pas vers l'arrière ; sinon passe plus ronde, pas plus court (dans
        un virage), ou retour aux cercles après avoir arrondi la dernière passe (roundUp). */
     // (seulement pour les grandes passes : les restes — coins, bandes minces — se font en petites boucles rondes)
+    const wX=Math.max(w,+C.pasMaxi||w),wN=Math.min(w,isFinite(+C.pasMini)?+C.pasMini:0.3*w);
     const cuve=C.forme==='cuve',LAM0=0.39,rhoCuve=Math.max(rhoMin,Math.min(0.2*D,0.5*Math.min(Rb,rhoTop))),eLead=w+g;
     const cuveGeo=function(cx,cy,rho,tx,ty,lam){
       const sg=ccw?1:-1,sx=-ty*sg,sy=tx*sg; // la passe va de −ρ à +ρ le long de s
@@ -293,7 +304,7 @@ function* faoGenTrochIt(mesh,o){
     const cuveBite=function(S){ // -> prise de chaque point (distance au vidé, vers l'arrière), null si l'une dépasse le pas
       const dep=new Float32Array(S.length);
       for(let q=0;q<S.length;q++){const p=S[q];let f=-1;
-        for(let s=0;s<=w+0.3*g+1e-9;s+=0.4*g){const k=cell(p[0]-s*p[2],p[1]-s*p[3]);if(k<0||K[k]===1||(s>0&&!A[k])){f=s;break;}} // (0,3 maille : la carte est en mailles)
+        for(let s=0;s<=wX+0.3*g+1e-9;s+=0.4*g){const k=cell(p[0]-s*p[2],p[1]-s*p[3]);if(k<0||K[k]===1||(s>0&&!A[k])){f=s;break;}} // (0,3 maille : la carte est en mailles)
         // (centre interdit derrière : la paroi — quand la zone s'élargit, la passe s'élargit avec elle d'un coup)
         if(f<0)return null;dep[q]=f;}
       return dep;
@@ -326,7 +337,7 @@ function* faoGenTrochIt(mesh,o){
         const k=j*nx+i;if(K[k]||!A[k])continue;
         const dx=G.X0+(i+0.5)*g-cx,dy=G.Y0+(j+0.5)*g-cy;if(dx*dx+dy*dy>rr*rr)continue;
         const u=dx*tx+dy*ty,av=Math.min(rho,Math.abs(dx*sx+dy*sy));
-        const U=cuveU(Gc,rho,av);if(u<=U+0.3*g&&u>=U-w-g){nb++;if(!essai)K[k]=1;}}
+        const U=cuveU(Gc,rho,av);if(u<=U+0.3*g&&u>=U-wX-g){nb++;if(!essai)K[k]=1;}}
       return nb;
     };
     const cuveBack=function(cx,cy,rho,tx,ty,Gc){
@@ -344,6 +355,11 @@ function* faoGenTrochIt(mesh,o){
       if(air)for(let q=0;q<dep.length;q++)if(dep[q]>0.2*g){air=false;break;}
       // une passe qui ne vide aucune maille nouvelle est inutile (sinon un trait peut tourner sur place)
       if(!air&&cuveStamp(cx,cy,rho,tx,ty,Gc,true)<2)air=true;
+      // V1.6.36 : passe entièrement hors du brut (fraise qui arrive de l'extérieur) : rien à couper, on avance
+      // (V1.6.36, Fred, 07/12 : « si la zone est plus grande que prévue, pas la peine d'usiner dans le vide » : hors de
+      //  la grille, la distance se mesure à la boîte du brut — elle comptait comme de la matière, 55 mm de passes dans l'air)
+      if(!air&&!force){let touche=false;for(let q=0;q<S.length&&!touche;q+=2){const k=cell(S[q][0],S[q][1]);if(k<0?horsBrut(S[q][0],S[q][1])<r+0.5*g:(eS[k]-0.5)*g<r+0.5*g)touche=true;}
+        if(!touche){air=true;cuveStamp(cx,cy,rho,tx,ty,Gc);}}
       pend={x:cx,y:cy,rho:rho,tx:tx,ty:ty,lam:T.lam,L0:Gc.L0};
       if(air)return; // toute la passe est dans le vidé : rien à faire, on avance
       goTo(Gc.L0[0],Gc.L0[1],!cur);
@@ -397,17 +413,57 @@ function* faoGenTrochIt(mesh,o){
     // Fond de cuve : tout droit tant que la passe aplatie a de la matière devant elle (au bord du brut, le disque
     // de la boucle est surtout dans le vide : il ne compte pas). Quand elle ne coupe plus rien, ce qui restait
     // devant elle est du vide : rien à arrondir. -> nombre de passes faites
+    // Cap de la passe suivante : tout droit, ou tourné pour rester au milieu de la rainure (regard un demi-rayon
+    // devant). Tourner de θ fait avancer le côté extérieur de st + ρθ (≤ prise maxi) et le côté intérieur de
+    // st − ρθ (≥ prise mini) : un virage serré se prend sur plusieurs passes. Seulement entre deux parois (passe
+    // bornée par la place) : au large d'une poche, les passes restent parallèles.
+    // -> caps possibles, le meilleur d'abord ; la prise réelle est mesurée ensuite (cuveTry), et un côté intérieur
+    // déjà vidé (ou dans le vide) n'a pas de prise mini à tenir : à l'entrée par l'extérieur, la passe se met tout
+    // de suite en travers de la rainure
+    // direction de l'axe d'une rainure en (x, y) : celle où la place reste la plus grande devant et derrière
+    const axeDir=function(x,y,tx,ty,rho){
+      const L=Math.max(3*w,rho);let bs=-1e9,bx=tx,by=ty;
+      for(let a=-60;a<=60;a+=3){const t=a*Math.PI/180,c=Math.cos(t),s=Math.sin(t),dx=tx*c-ty*s,dy=tx*s+ty*c;
+        const v=Math.min(Rb,rhoAt(x+dx*L,y+dy*L))+Math.min(Rb,rhoAt(x-dx*L,y-dy*L))-1e-3*Math.abs(a);
+        if(v>bs){bs=v;bx=dx;by=dy;}}
+      return [bx,by];
+    };
+    const cuveCaps=function(p){
+      const st0=w-0.5*g,NT=12,thM=0.6,la=Math.max(2*w,0.5*p.rho),sg=ccw?1:-1,out=[];
+      let droit=null;
+      // V1.6.36 (Fred, 07/12 : « les passes doivent aller de chaque côté ») : le centre se décale aussi de côté
+      // (δ) pour rester au milieu de la rainure — une passe décentrée, symétrique, n'allait pas jusqu'à la paroi
+      // d'en face. Le côté vers lequel elle se décale mord de δ en plus (prise maxi), l'autre de δ en moins (mini).
+      const DL=[0,0.25,-0.25,0.5,-0.5,0.75,-0.75,1,-1];
+      for(let q=0;q<=2*NT;q++){const qq=q<=NT?q:NT-q; // 0, 1…NT, −1…−NT
+        const th=thM*qq/NT,c=Math.cos(th),s=Math.sin(th),ux=p.tx*c-p.ty*s,uy=p.tx*s+p.ty*c,nx0=-uy,ny0=ux;
+        for(let di=0;di<DL.length;di++){const dl=DL[di]*(wX-wN)*0.5,at=Math.abs(th)*p.rho,dd=Math.abs(dl);
+          const st=Math.max(0.25*w,Math.min(st0,wX-0.5*g-at-dd));
+          const x=p.x+ux*st+nx0*dl,y=p.y+uy*st+ny0*dl,ra=rhoAt(x,y);
+          const c0={x:x,y:y,ux:ux,uy:uy,rho:Math.min(Rb,ra,p.rho+0.5*w),qq:qq};
+          if(qq||dl){ // côté qui avance le moins : au moins la prise mini s'il touche de la matière
+            // (rotation +θ : le côté gauche est dedans ; décalage δ > 0 vers la gauche : le côté droit recule)
+            const gch=st-(th>0?at:-at)+dl,drt=st+(th>0?at:-at)-dl,lo=Math.min(gch,drt),si=gch<drt?1:-1;
+            const ex=x+si*nx0*c0.rho,ey=y+si*ny0*c0.rho;
+            if(lo<wN-1e-9&&!kAt(ex,ey)){const ke=cell(ex,ey);if(ke<0||(eS[ke]-0.5)*g<=r+0.5*g)continue;}} // (hors du brut : rien à tenir)
+          c0.sc=Math.min(Rb,ra)+Math.min(Rb,rhoAt(x+ux*la,y+uy*la))-1e-3*Math.abs(qq)-1e-3*Math.abs(DL[di]);
+          if(!qq&&!dl){droit=c0;if(Math.min(Rb,ra)>=Rb-1e-3)return [c0];} // au large : tout droit
+          out.push(c0);}}
+      out.sort(function(a,b){return b.sc-a.sc;});
+      return out.slice(0,6).concat(droit&&out.indexOf(droit)>=6?[droit]:[]);
+    };
     const cuveDroit=function(){
       let nd=0;
       for(let guard=0;cuve&&pend&&guard<4000;guard++){
-        const p=pend,st=w-0.5*g,x=p.x+p.tx*st,y=p.y+p.ty*st,rho=Math.min(Rb,rhoAt(x,y),p.rho+0.5*w);
-        if(!(rho>=rhoCuve))break;
-        const T=cuveTry(x,y,rho,p.tx,p.ty);if(!T)break;
+        const p=pend,Bs=cuveCaps(p);let B=null,T=null;
+        for(let q=0;q<Bs.length&&!T;q++){if(!(Bs[q].rho>=rhoCuve))continue;T=cuveTry(Bs[q].x,Bs[q].y,Bs[q].rho,Bs[q].ux,Bs[q].uy);if(T)B=Bs[q];}
+        if(!T)break;
+        const x=B.x,y=B.y,rho=B.rho,ux=B.ux,uy=B.uy;
         // dans le vide : la passe ne touche que du déjà vidé, ou plus aucun brut (au-delà de son bord)
         let air=true;for(let q=0;q<T.dep.length&&air;q++){if(T.dep[q]<=0.2*g)continue;
           const k=cell(T.S[q][0],T.S[q][1]);if(k>=0&&(eS[k]-0.5)*g<r+0.5*g)air=false;}
         if(air){cuveStamp(p.x,p.y,p.rho,p.tx,p.ty,cuveGeo(p.x,p.y,p.rho,p.tx,p.ty,1));pend=null;break;}
-        cuveDo(T,x,y,rho,p.tx,p.ty,false);nd++;
+        cuveDo(T,x,y,rho,ux,uy,false);nd++;
       }
       return nd;
     };
@@ -460,18 +516,22 @@ function* faoGenTrochIt(mesh,o){
         const d=Math.hypot(px-prev.x,py-prev.y);
         if(d>1e-6){tx=(px-prev.x)/d;ty=(py-prev.y)/d;}
         const lim=rhoAt(px,py),want=Math.min(Rb,lim);
+        // V1.6.36 : trait court (entrée d'une rainure par l'extérieur) : la passe se met en travers de la rainure,
+        // même si le trait monte dans la pente du vidé (bord du brut en biais)
+        let ax=tx,ay=ty;
+        if(cuve&&P.length<=3&&want<Rb-1e-3){const a=axeDir(px,py,tx,ty,want);ax=a[0];ay=a[1];}
         // (fond de cuve : la passe s'élargit sur les côtés, prise mesurée — elle suit la zone qui s'élargit,
         //  sinon une bande de quelques dixièmes restait le long des parois et un 2e trait revenait la chercher)
         let rho=Math.min(want,cuve&&pend?Math.max(prev.rho+w-d,prev.rho+0.5*w):prev.rho+w-d);
         let boot=false;
         if(cuve&&!pend&&P.length>1&&rho<want-1e-3&&want>=rhoCuve){ // pleine largeur d'emblée
-          const T=cuveTry(px,py,want,tx,ty);
-          if(T&&cuveBack(px,py,want,tx,ty,T.G)){const l0=diag.loops;cuveDo(T,px,py,want,tx,ty,false);rho=want;boot=true;if(diag.loops>l0)n++;chained=true;}
+          const T=cuveTry(px,py,want,ax,ay);
+          if(T&&cuveBack(px,py,want,ax,ay,T.G)){const l0=diag.loops;cuveDo(T,px,py,want,ax,ay,false);rho=want;boot=true;if(diag.loops>l0)n++;chained=true;}
         }
         if(!(rho>=rhoE))break;
         let rhoF=rho;
         if(boot){}
-        else if(newIn(px,py,rho)>0){if(!emitLoop(px,py,rho,tx,ty,chained))break;n++;chained=true;if(last&&last.x===px&&last.y===py)rhoF=Math.min(rho,last.rho);}
+        else if(newIn(px,py,rho)>0){if(!emitLoop(px,py,rho,ax,ay,chained))break;n++;chained=true;if(last&&last.x===px&&last.y===py)rhoF=Math.min(rho,last.rho);}
         else chained=false; // déjà vidé : pas de boucle dans le vide, le trait continue
         prev={x:px,y:py,rho:rhoF};
         // avance : un pas ; un demi-pas tant que la boucle peut encore grossir
@@ -820,6 +880,16 @@ function faoTrochRows(d,setup,op){
     'Avance d’une boucle à la suivante (mm) : c’est le plus que la fraise mord de côté. Proposé : 10 % du Ø. Conseillé : 10 % au plus, jamais plus de 20 %.'));
   meta(r0,(+(C.pas/D*100).toFixed(1))+' % du Ø'+(C.pas>0.2*D+1e-9?' — au-dessus de 20 %':''));
   d.appendChild(r0);
+  // V1.6.36 : prises mini / maxi (dans un virage, la passe tourne avec la rainure)
+  const r0b=faoRow();
+  r0b.appendChild(faoLab('Prise mini'));
+  r0b.appendChild(faoNumFx(op,'trPasMin',C.pasMini,function(v){if(isFinite(v)&&v>0)op.trPasMin=Math.max(0.01,v);else delete op.trPasMin;},44,0.1,
+    'Dans un virage, la passe tourne avec la rainure : côté intérieur du virage, elle avance moins que le pas, jamais moins que cette valeur (mm). Proposé : 30 % du pas.'));
+  r0b.appendChild(faoLab('maxi'));
+  r0b.appendChild(faoNumFx(op,'trPasMax',C.pasMaxi,function(v){if(isFinite(v)&&v>0)op.trPasMax=Math.max(0.02,v);else delete op.trPasMax;},44,0.1,
+    'Le plus que la fraise mord de côté (mm) : côté extérieur d’un virage, la passe avance plus que le pas, jamais plus que cette valeur. Proposé : 1,5 × le pas. Un virage plus serré se prend sur plusieurs passes.'));
+  meta(r0b,(+(C.pasMaxi/D*100).toFixed(1))+' % du Ø au plus');
+  d.appendChild(r0b);
   // Forme des passes (Fred, 07/12 : « ce peut être une option aussi », « avoir plusieurs choix, ce n'est que mieux »,
   // « avec une belle animation explicative ») : liste à étiquettes animées (src/88-fao-83-menu-anime.js)
   const rf=faoRow();
