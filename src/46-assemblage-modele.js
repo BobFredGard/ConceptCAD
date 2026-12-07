@@ -333,12 +333,24 @@ function asmPurge(){
     const keep=asm.comps.filter(c=>used.has(c.id));
     if(keep.length<asm.comps.length){asm.comps=keep;again=true;}
   }
+  // V1.6.26 : le composant actif vient d'être purgé → la racine reprend SON document (sinon asmSync lui
+  // donnait le document courant, celui du composant parti)
+  if(!asmComp(asm.active)){
+    const r=asmRoot();
+    if(r){asm.active=r.id;asm.path=[];doc=r.doc;builtVersion=-1;builtHash=null;try{_hashMemo=null;_docVersion++;rebuild();}catch(e){}}
+  }
 }
 function asmDeleteOcc(id,noPush){
   // Supprimer une occurrence ; un composant qui n'a plus d'instance part avec elle
   // noPush : l'appelant a déjà empilé l'annulation (suppression d'un lot, 47)
   const owner=asmOccOwner(id),o=asmOcc(id);if(!o||!owner)return false;
   if(!noPush)asmPush('suppression de « '+o.name+' »');
+  // V1.6.26 (Fred, 07/12, MERLIN-44-000 : « après avoir enlevé la pièce 003 son repère persiste ») : l'instance
+  // éditée passait par elle → on remonte au porteur AVANT de la retirer. Après, son composant n'existe plus :
+  // asmSync ne trouvait plus le composant actif et donnait le document courant — celui de la pièce retirée —
+  // à la racine, dont le contenu était remplacé (la pièce « retirée » restait affichée, repères compris).
+  const k=asm.path.indexOf(id);
+  if(k>=0)asmActivatePath(asm.path.slice(0,k));
   owner.occ=owner.occ.filter(q=>q.id!==id);
   // répétitions (48) : instance notée supprimée, ou source retirée — ses instances partent AVANT
   // la purge (sinon elles gardaient en vie un composant qui n'a plus que des instances orphelines)
@@ -348,10 +360,7 @@ function asmDeleteOcc(id,noPush){
     if(a&&((a.dst&&a.dst.path.includes(id))||(a.src&&a.src.path.includes(id))))q.align=null;}));
   try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(id);}catch(e){} // relations (48-assemblage-relations)
   asmPurge();
-  // l'instance éditée passait par elle : on remonte au porteur
-  const k=asm.path.indexOf(id);
-  if(k>=0)asmActivatePath(asm.path.slice(0,k));
-  else if(!asmComp(asm.active)||asmPathComp(asm.path)!==asm.active)asmActivatePath([]);
+  if(asmPathComp(asm.path)!==asm.active)asmActivatePath([]);
   asmResolve();
   return true;
 }

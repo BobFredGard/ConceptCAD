@@ -210,6 +210,8 @@ const SUITES = [
   'test_jusqua_autre_composant',
   'test_empreinte_references_croisees',
   'test_projeter_gros_step',
+  'test_construction_autre_document',
+  'test_asm_retirer_piece_editee',
   'test_contour_arc_rayon',
   'test_projeter_appui_long',
   'test_mesure_plan_construction',

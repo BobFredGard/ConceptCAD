@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**945 versions**, de `2026-09-28b` à `V1.6.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**946 versions**, de `2026-09-28b` à `V1.6.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10854,3 +10854,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-44-000, 002 active : arêtes du STEP proposées 8 000 → 56 587 ; première lecture 0,15 s, ensuite 0 ; projection d'une arête de rang 20 111 réussie ; survol de Projeter 36 à 51 ms.
 
 **Test** : test_projeter_gros_step (12 vérifications, inscrit dans run.cjs et run-fast.cjs).
+
+## V1.6.26 - Retirer la pièce qu'on édite : l'assemblage garde son contenu
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « après avoir enlevé la pièce 003 son repère persiste », « il a fallu fermer puis réouvrir l'assemblage pour qu'il disparaisse ».
+
+**Cause** : `asmDeleteOcc` retirait l'occurrence et purgeait son composant AVANT de quitter l'instance éditée. `asmSync` (« le composant actif doit toujours être doc ») ne trouvait plus le composant actif, se rabattait sur la racine et lui donnait le document courant — celui de la pièce retirée. Le contenu de l'assemblage était remplacé par celui de la pièce : elle restait affichée, repères compris, et un enregistrement aurait écrit la pièce à la place de l'assemblage. Par ailleurs `cgPaintIfNeeded` ne vidait pas la construction affichée au retour dans un document sans construction.
+
+**Correctif** : `46-assemblage-modele asmDeleteOcc` — on remonte au porteur avant de retirer l'occurrence ; `asmPurge` — composant actif purgé : la racine redevient active avec SON document. `79-construction-interface cgPaintDoc` — `cgDraw` note le document dessiné, `cgPaintIfNeeded` redessine une fois quand il a changé.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 : avant, après le retrait de la pièce éditée, la racine portait le nom et le contenu de la pièce (« MERLIN-44-002 » à la place de « MERLIN-44-000 »).
+
+**Test** : test_asm_retirer_piece_editee (11 vérifications), test_construction_autre_document (6), inscrits dans run.cjs et run-fast.cjs.
