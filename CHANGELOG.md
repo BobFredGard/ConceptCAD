@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**957 versions**, de `2026-09-28b` à `V1.6.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**958 versions**, de `2026-09-28b` à `V1.7.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11026,3 +11026,26 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_esquisse_spline` 12 : courbe ondulée suivie à 0,0073 mm, avec 98 points de passage.
 - Pièce de Fred : courbes projetées à 0,006 mm de l'arête, au lieu de 0,7 mm. Un tour de finition par paroi, au plus 0,007 mm laissé, aucune coupe dans la pièce.
 - `test_fao_trochoidale` conforme ; `npm run ci` vert (63 suites).
+
+## V1.7.0 - Livraison : opération Trochoïdal, gros STEP plus rapides, courbes projetées précises
+
+**Demande** (Fred, 07/12) : « Livre la V1.7.0 ».
+
+**Contenu** (V1.6.12 à V1.6.37, publiées ensemble) :
+- **Usinage** :
+  - nouvelle opération **Trochoïdal** pour les poches et rainures à pleine profondeur (passes en « fond de cuve », grands cercles ou petites boucles), avec une animation au survol ;
+  - les passes suivent les rainures courbes, avec une prise mini et maxi ;
+  - les parois sont finies d'un bout à l'autre, et l'opération n'usine jamais dans le vide ;
+  - nouvelle case « Usiner sans les poches » ; « Usiner sans les perçages » bouche aussi les trous d'un STEP ;
+  - la fraise de départ a la hauteur de sa fiche.
+- **Gros STEP** : un perçage prend une quinzaine de secondes au lieu de 2 minutes, et se modifie en 5 à 7 s. Les pièces cachées ou transparentes le restent et se cliquent. On entre dans une esquisse sans attendre.
+- **Assemblage** : plus de recalculs en boucle entre composants. L'esquisse ne part plus sur une autre pièce, et la pièce retirée garde son contenu. Goupilles par le centre ou par une extrémité.
+- **Esquisse** : les courbes projetées suivent leur arête à 0,01 mm près, même quand la pièce change.
+- **Plan** : les vues filles suivent l'échelle de la vue mère, et les cotes suivent une arête déplacée.
+
+**Réparé à la livraison** (ci:full, hors suite rapide) :
+- `test_filet_tache_fond` cassé depuis V1.6.18. Le worker des filets (`delWkSource`) reçoit `occCut` sans `occCutLocal` : ReferenceError, et le filet n'était jamais creusé en tâche de fond.
+- `20-10` : la découpe locale ne s'applique que là où elle existe.
+- Version fautive retrouvée par bissection : V1.6.11 bon, V1.6.18 mauvais.
+
+**Test** : `npm run ci:full` à la livraison.

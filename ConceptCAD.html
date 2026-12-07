@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.37';
+const APP_VER='V1.7.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4864,7 +4864,9 @@ function occCutLocal(a,b,cutFn){
   finally{if(lecA)lecA.free();occFree(bld);occDispose(bin);}
 }
 function occCut(a,b){
-  const L=occCutLocal(a,b,occCut);if(L)return L;
+  // V1.7.0 : le worker des filets (21, delWkSource) reçoit occCut sans occCutLocal — ReferenceError, filets jamais creusés
+  // depuis V1.6.18 (test_filet_tache_fond, vu au ci:full de la livraison) : découpe locale seulement là où elle existe
+  const L=typeof occCutLocal==='function'?occCutLocal(a,b,occCut):null;if(L)return L;
   const c=new occt.BRepAlgoAPI_Cut_3(a,b);
   const ok=c.IsDone();const s=ok?c.Shape():null;
   if(s)nomsTransmet([a,b],c,s);
@@ -4893,7 +4895,7 @@ function occCutKids(a,b,kids){
     kids.forEach(k=>{const n=occCutEach(r,k);if(r!==a){try{r.delete();}catch(e){}}r=n;});
     return r;
   }
-  const L=occCutLocal(a,b,(x,o)=>occCutKids(x,o,kids));if(L)return L; // V1.6.18 : gros composé → pièces touchées seulement
+  const L=typeof occCutLocal==='function'?occCutLocal(a,b,(x,o)=>occCutKids(x,o,kids)):null;if(L)return L; // V1.6.18 (V1.7.0 : absente du worker) : gros composé → pièces touchées seulement
   const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=new occt.BRepAlgoAPI_Cut_1();
   try{
     occAjoute(la,a);kids.forEach(k=>occAjoute(lt,k));
