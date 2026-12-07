@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**951 versions**, de `2026-09-28b` à `V1.6.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**952 versions**, de `2026-09-28b` à `V1.6.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10930,5 +10930,19 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur « Poche et Contour », surfaçage à la torique Ø25 R2 : corps 25 × 30 avant, 25 × 62,5 après (fiche : Ø25, Lc 62,5). Simulation contrôlée au passage sur 11 types d'outils : diamètre et hauteur égaux à la fiche, rien à corriger.
 
 **Test** : test_fao_depart_hauteur (23 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+---
+
+## V1.6.32 - Usinage : « Usiner sans les poches », la fraise passe par-dessus
+
+**Demande** (Fred, 07/12, SIRAP-14-002) : « FAO : Posage -> on a ajouté cette fonction "Usiner sans les perçages", pour parler des perçages mais pas de poches. On va ajouter "Usiner sans les poches" pour passer par-dessus comme les trous », puis : « La liste c'est bien, mais dans l'exemple de la cavité, cela ne concerne que la poche qui appartient et commence au plan de fin. La fraise doit l'ignorer ».
+
+**Ajout** : fiche du posage, sous « Usiner sans les chanfreins », case **Usiner sans les poches** (`job.sansPoches`). Elle ouvre la liste des découpes de la pièce (extrusions qui enlèvent), une ligne par découpe d'origine, les copies d'une répétition comptées avec elle (« ×4 ») : cochée = retirée de la copie de la pièce que lit la FAO. Sans choix de l'utilisateur, est cochée la découpe qui commence au fond d'une autre découpe et s'y trouve (`faoSdPocheAuto`) ; le choix fait est gardé dans `job.poches`. Survol d'une ligne : la découpe encadrée en orange dans la vue.
+
+**Code** : `89-fao-sans-details` — le mode de la copie porte les découpes ignorées (« PC#id1,id2 », lu par `faoSdM`) ; `faoSdPochesListe`, `faoSdPochesIds`, `faoSdPocheGeo`, `faoSdPocheMontre` ; le contrôle « la copie contient la vraie pièce » est fait aussi quand une poche est retirée ; l'empreinte ne garde que les chanfreins retirés (modifier une poche ignorée ne périme pas les parcours). `88-fao-50 faoOpMovesKey` — `sansPoches` et `poches` hors de la clé (ils passent par l'empreinte du solide). `88-fao-80` — la case, la liste, la note « N poche(s) ».
+
+**Limite connue** : une pièce importée (STEP) n'a pas de fonctions Découpe ni Perçage : les deux cases n'y retirent rien. À traiter à part (trous ronds jusqu'à un diamètre à fixer avec Fred : 16 ou 20).
+
+**Test** : test_fao_sans_poches (24 vérifications), inscrit dans run.cjs et run-fast.cjs.
 
 ---

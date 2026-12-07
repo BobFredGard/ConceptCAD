@@ -2458,13 +2458,13 @@ function faoSetupFiche(p,setup){
   // V1.5.33 : usiner une copie de la pièce sans perçages ni chanfreins (src/89-fao-sans-details.js)
   // V1.6.0 : deux cases — perçages, chanfreins (Fred, 04/12)
   if(bl.some(function(b){return b.kind==='body';})){
-    const md=faoSdMode(setup);
+    const md=faoSdMode(setup),MD=faoSdM(md);
     const tCom='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
       'refaite sans eux : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
       'contrôle de la pièce lisent toujours la vraie pièce. La copie contient toujours toute la vraie pièce.';
-    const caseSd=function(lettre,champ,texte,quoi){
+    const caseSd=function(coche,champ,texte,quoi){
       const r=faoRow();
-      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=md.indexOf(lettre)>=0;
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=coche;
       const t='Usiner sans '+quoi+'. '+tCom; cb.title=t;
       cb.onchange=function(){ faoSnapshot(texte.toLowerCase());
         // ancienne case unique (V1.5.33) : remplacée par les deux réglages
@@ -2474,15 +2474,37 @@ function faoSetupFiche(p,setup){
       r.appendChild(mfPickRow(cb,texte,'',{title:t}));
       p.appendChild(r);
     };
-    caseSd('P','sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
-    caseSd('C','sansChanfreins','Usiner sans les chanfreins','les chanfreins');
-    if(md){
-      const R=faoSdResume(setup),P=md.indexOf('P')>=0,C=md.indexOf('C')>=0;
-      const L=[];if(P)L.push(R.trous+' perçage(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');
+    caseSd(MD.P,'sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
+    caseSd(MD.C,'sansChanfreins','Usiner sans les chanfreins','les chanfreins');
+    // V1.6.32 : « Usiner sans les poches » — la fraise passe par-dessus les découpes cochées (Fred, 07/12)
+    caseSd(!!setup.sansPoches,'sansPoches','Usiner sans les poches','les poches cochées dans la liste (découpes) : la fraise passe par-dessus, comme pour les trous');
+    if(setup.sansPoches){
+      const PL=faoSdPochesListe(setup);
+      const bx=document.createElement('div'); bx.className='mf-pick-list'; bx.style.marginLeft='18px';
+      if(!PL.length){ const n0=document.createElement('div'); n0.className='fao-note'; n0.textContent='Aucune découpe dans la pièce.'; bx.appendChild(n0); }
+      PL.forEach(function(E){
+        const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=E.on;
+        const t='Cochée : la fraise passe par-dessus cette poche. Décochée : la poche reste dans le modèle à usiner.'+
+          (E.auto?' Proposée d’office : elle commence au fond d’une autre poche.':'')+' Survolez la ligne pour la voir encadrée sur la pièce.';
+        const lb=mfPickRow(cb,(E.f.name||E.f.id)+'',E.n>1?'×'+E.n:'',{title:t});
+        cb.onchange=function(){ faoSnapshot('poches ignorées du posage');
+          if(!setup.poches)setup.poches={};
+          setup.poches[E.f.id]=cb.checked;
+          faoSdPocheMontre(null);
+          faoChanged(); };
+        lb.onmouseenter=function(){ faoSdPocheMontre(E.ids); };
+        lb.onmouseleave=function(){ faoSdPocheMontre(null); };
+        bx.appendChild(lb);
+      });
+      p.appendChild(bx);
+    }
+    if(md||setup.sansPoches){
+      const R=faoSdResume(setup),P=MD.P,C=MD.C;
+      const L=[];if(P)L.push(R.trous+' perçage(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');if(setup.sansPoches)L.push(R.poches+' poche(s)');
       const n=document.createElement('div');
       n.className=R.err?'fao-alert':'fao-note';
       n.textContent=R.err?('⚠ '+R.err):
-        (!R.trous&&!R.chanfreins?'Rien à retirer du modèle : la pièce complète sert.':
+        (!R.trous&&!R.chanfreins&&!R.poches?'Rien à retirer du modèle : la pièce complète sert.':
         ('Ignorés pour le calcul : '+L.join(', ')+
         (R.fusion?' — un chanfrein ajoutait de la matière : la vraie pièce y est gardée.':'.')+
         (R.msgs.length?' Fonctions non refaites sur la copie : '+R.msgs.slice(0,3).join(' ; '):'')));

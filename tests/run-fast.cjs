@@ -117,6 +117,7 @@ const SUITES = [
   'test_fao_entree_exterieure', // V1.5.31
   'test_fao_balayage', // V1.5.32
   'test_fao_sans_details', // V1.5.33
+  'test_fao_sans_poches', // V1.6.32
   'test_fao_brut_posage', // V1.6.1
   'test_fao_gamme_3d', // V1.5.7
   'test_fao_chanfreins_auto', // V1.6.3
