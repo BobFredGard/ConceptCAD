@@ -819,6 +819,43 @@
     else if(which==='left'){vObj.x=par.x+off;vObj.y=par.y;}
     else{vObj.x=par.x-off;vObj.y=par.y;}
   }
+  /* échelle d'une vue (V1.6.29) — Fred, 07/12 : « Echelle -> les vues filles suivent l'échelle de la
+     vue mère ! ». Projections, coupes et vues auxiliaires partagent l'échelle de leur mère : le rejeu
+     la leur redonnait déjà, mais le menu Échelle ne changeait que la vue choisie (filles restées à
+     l'ancienne échelle jusqu'au prochain rejeu ; échelle changée sur une fille : perdue au rejeu).
+     L'échelle se pose donc sur toute la famille, depuis la vue mère d'origine ; chaque fille reste
+     dans sa direction, à la même distance bord à bord de sa mère. Un détail garde son
+     agrandissement (échelle choisie à part). */
+  function mepScaleParent(sh,v){
+    if(!v||!(v.kind==='proj'||v.kind==='section'||(v.kind==='aux'&&v.auxEdge)))return null;
+    const par=mepView(sh,(v.section&&v.section.pid)||(v.auxEdge&&v.auxEdge.pid)||v.parent);
+    return par&&par!==v?par:null;
+  }
+  function mepSetViewScale(v,s){
+    s=+s;if(!v||!(s>0))return 0;
+    const sh=mepSheet();
+    let root=v,garde=0;
+    for(let p;(p=mepScaleParent(sh,root))&&garde++<50;)root=p;
+    const fam=[root],pere=new Map(); // mères avant filles
+    for(let i=0;i<fam.length;i++)sh.views.forEach(c=>{
+      if(c&&fam.indexOf(c)<0&&mepScaleParent(sh,c)===fam[i]){fam.push(c);pere.set(c,fam[i]);}
+    });
+    const span=c=>{try{return mepViewSpan(c);}catch(e){return 10*Math.max(0.2,c.scale||1);}};
+    const old=new Map();fam.forEach(c=>old.set(c,{x:c.x,y:c.y,span:span(c)}));
+    mepEdit('échelle',()=>{
+      fam.forEach(c=>{c.scale=s;});
+      fam.forEach(c=>{
+        const par=pere.get(c);if(!par)return;
+        const o=old.get(c),po=old.get(par),dx=o.x-po.x,dy=o.y-po.y,d=Math.hypot(dx,dy);
+        if(d<1e-6){c.x=par.x;c.y=par.y;return;}
+        const S0=po.span+o.span,S1=span(par)+span(c);
+        const d1=d>=S0?d+(S1-S0):d*S1/(S0||1); // même écart bord à bord ; vues qui se chevauchaient : en proportion
+        c.x=par.x+dx/d*d1;c.y=par.y+dy/d*d1;
+      });
+    });
+    if(fam.length>1)mepStatus('Échelle '+mepScaleText(s)+' — '+(fam.length-1)+' vue(s) liée(s) (projections, coupes) à la même échelle que la vue mère.');
+    return fam.length;
+  }
   /* orientation d'une vue de base (2026-10-30) : Face → Côté droit, Dessus… Les projections
      (et leurs filles) suivent en cascade, les cotes sont re-ancrées, et les projections
      directes reprennent leur place 1er angle (leur taille a changé avec la nouvelle direction). */

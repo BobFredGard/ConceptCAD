@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**948 versions**, de `2026-09-28b` à `V1.6.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**949 versions**, de `2026-09-28b` à `V1.6.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10896,3 +10896,13 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-44-003 : avant, 7 685 / 8 180 mm³ en alternance (17 / 16 faces) à chaque changement du chanfrein ; après, 16 faces et rainure à −5 dès l'ouverture, sur tous les recalculs ; lamage passé de 5 à 6 : rainure à −6 dans le même rejeu (un rejeu de retard avant).
 
 **Test** : test_decoupe_jusqua_face_avalee (11 vérifications, noyau réel), inscrit dans run.cjs et run-fast.cjs.
+
+## V1.6.29 - Mise en plan : les vues filles suivent l'échelle de la vue mère
+
+**Demande** (Fred, 07/12) : « Mise en Plan : Echelle -> les vues filles suivent l'échelle de la vue mère ! »
+
+**Cause** : le menu Échelle du panneau ne changeait que la vue choisie (`v.scale=s`). Les projections, coupes et vues auxiliaires ne reprenaient l'échelle de leur mère qu'au rejeu suivant (`mepReproject`) : entre-temps, des vues liées à deux échelles sur la planche ; et une échelle changée sur une fille était perdue au premier rejeu.
+
+**Correctif** : `98-mep-20 mepSetViewScale` — l'échelle se pose sur toute la famille, depuis la vue mère d'origine (`mepScaleParent` : projections, coupes, auxiliaires, et leurs propres filles). Chaque fille reste dans sa direction, à la même distance bord à bord de sa mère (l'alignement est gardé, les vues ne se montent pas dessus). Choisie sur une fille, l'échelle s'applique à la mère et à toute la famille. Un détail garde son agrandissement ; une vue sans lien ne change pas. Une seule annulation pour le tout. `98-mep-90` : le menu Échelle passe par là.
+
+**Test** : test_mep_echelle_famille (15 vérifications), inscrit dans run.cjs et run-fast.cjs.
