@@ -118,6 +118,7 @@ function buildDone(){
   // Fin de reconstruction : rejeu terminé. L'empreinte du document et le cache
   // d'affichage (copie de tous les sommets + IndexedDB) sont REPUSSES apres le rendu.
   builtVersion=_docVersion;builtTl=tlMark;builtSkip=occSkipFeat;builtStep=occStepForce;
+  bodiesDoc=doc; // V1.6.22 : les corps affichés sont ceux de ce document (resolveExtrudeUpto, 70)
   // FAO : les limites « esquisse » sont re-extraites du document et les
   // limites « chaîne » re-suivies sur les arêtes du nouveau solide (état
   // dérivé : pas d'entrée d'annulation) ; sinon marquées obsolètes (stale).

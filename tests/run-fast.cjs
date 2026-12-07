@@ -207,6 +207,7 @@ const SUITES = [
   'test_assemblage_piece_seule',
   'test_assemblage_ordre',
   'test_asm_jusqua',
+  'test_jusqua_autre_composant',
   'test_contour_arc_rayon',
   'test_projeter_appui_long',
   'test_mesure_plan_construction',

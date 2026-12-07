@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.21';
+const APP_VER='V1.6.22';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -499,6 +499,7 @@ const statsEl=$('stats'), faceEl=$('faceInfo');
 const log=s=>{statsEl.textContent=s;};
 let scene,camera,renderer,controls,rayc=new THREE.Raycaster();
 let bodies=[]; // {id,name,mesh,color,visible,transparent,kind,ref}
+let bodiesDoc=null; // V1.6.22 : le document dont « bodies » est l'affichage (posé par buildDone) — un autre composant a les mêmes id de corps
 let doc={name:'Sans titre',sketches:[],features:[],cgeo:[],bodyVis:{},bodies:[],bodySeq:1,activeBody:null,mep:null}; // features: {id,type:'extrude'|'import',name,sketchId?,distance?,visible} ; bodies: identités multi-corps persistées (Corps 1, Corps 2… — centroïdes, jamais de handles) ; mep: espace PLAN (98-mep-*.js) ; cgeo: géométrie de construction (78-construction-modele.js)
 let uidN=0; const uid=p=>p+'_'+(++uidN)+'_'+Date.now().toString(36);
 function entName(kind){
@@ -14078,6 +14079,7 @@ function buildDone(){
   // Fin de reconstruction : rejeu terminé. L'empreinte du document et le cache
   // d'affichage (copie de tous les sommets + IndexedDB) sont REPUSSES apres le rendu.
   builtVersion=_docVersion;builtTl=tlMark;builtSkip=occSkipFeat;builtStep=occStepForce;
+  bodiesDoc=doc; // V1.6.22 : les corps affichés sont ceux de ce document (resolveExtrudeUpto, 70)
   // FAO : les limites « esquisse » sont re-extraites du document et les
   // limites « chaîne » re-suivies sur les arêtes du nouveau solide (état
   // dérivé : pas d'entrée d'annulation) ; sinon marquées obsolètes (stale).
@@ -44200,6 +44202,13 @@ function resolveExtrudeUpto(f){
   if(!f||f.type!=='extrude'||!f.upto)return false;
   if(f.upto.x)return extUptoExt(f); // V0.99.94 : cible sur une autre pièce (48-assemblage-jusqua)
   if(!f.upto.ex)return false;        // V0.99.94 : en attente du clic (assemblage, aucune fonction antérieure)
+  /* V1.6.22 (Fred, 07/12, MERLIN-45-000 : « des mises au ralenti pas cool », « après modifications, entrée sortie d'un
+     composant ») : au retour dans un composant, les corps encore affichés sont ceux du composant qu'on quitte — et
+     ils portent les mêmes id (« b1 »). La face cible était cherchée dans la pièce voisine : profondeur fausse
+     (−1,05 / −8,35 / −3,4 d'un rejeu à l'autre sur MERLIN-45-001), congé suivant en échec une fois sur deux, pièce
+     « modifiée » à chaque passage, donc les composants qui s'appuient dessus rejoués en boucle (24 s figées).
+     Corps d'un autre document : la profondeur gardée reste, elle sera relue sur la bonne pièce au rejeu suivant. */
+  if(bodiesDoc&&bodiesDoc!==doc)return false;
   const tgt=doc.features.find(x=>x.id===f.upto.ex);
   const fi=doc.features.indexOf(f),ti=tgt?doc.features.indexOf(tgt):-1;
   if(ti<0||fi<0||ti>=fi){f.upto=null;f.name=extName(f);return false;}

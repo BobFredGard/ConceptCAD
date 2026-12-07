@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**941 versions**, de `2026-09-28b` à `V1.6.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**942 versions**, de `2026-09-28b` à `V1.6.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10806,3 +10806,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-44-000 (110 pièces, perçage dans la 1re) : aire et triangles de chaque pièce identiques entre l'import et le corps percé, sauf la pièce percée ; 2 pièces cachées (42 285 triangles) et 2 en transparence (68 949) : en place après la création du perçage et après un changement de profondeur ; cacher 91 ms, transparence 85 ms (sans rejeu) ; arêtes tracées 56 132 → 47 134 ; image d'assemblage : pièce en verre à part, avec ses 4 113 faces exactes.
 
 **Test** : test_import_edition_verre (section F, 17 vérifications) ; test_decoupe_locale 50 (noyau réel : mêmes n° de pièce avant et après le perçage, paroi du perçage dans la pièce percée).
+
+## V1.6.22 - Assemblage : une modification ne relance plus les composants en boucle
+
+**Demande** (Fred, 07/12, MERLIN-45-000) : « J'ai des mises au ralenti pas cool », « après modifications, entrée sortie d'un composant », « ce fichier lague avec un bandeau vert qui se déplace tout en haut », « ensuite le déplacement ou la rotation lague, par à-coups ».
+
+**Cause** : une extrusion « jusqu'à une face » de la même pièce relit sa profondeur, avant chaque rejeu, sur les corps affichés (`resolveExtrudeUpto`, cherchés par leur id). Au retour dans un composant (`asmActivate`, donc à chaque passe d'`asmBuildSnapshots`), les corps encore affichés sont ceux du composant qu'on quitte — et ils portent les mêmes id (« b1 »). Dans MERLIN-45-001, la « Découpe Esquisse 17 → face » lisait donc sa face dans 002 ou 004 : profondeur −1,05, −8,35 ou −3,4 selon la pièce quittée, congé 3 faces suivant en échec une fois sur deux, décalage de l'« Extrusion Esquisse 4 → face » refusé par moments. Le document de 001 changeait ainsi d'empreinte à chaque passage : 002 et 004, qui projettent ses arêtes, étaient déclarés périmés, rejoués, puis 001 de nouveau (3 s), et ainsi de suite — 4 rejeux complets de 001 par modification (24 s d'écran figé par tranches, d'où les à-coups en tournant la vue), et 7 s figées dès l'ouverture, le fichier ayant été enregistré avec une profondeur fausse.
+
+**Correctif** : `00 bodiesDoc` — le document dont `bodies` est l'affichage, posé par `30 buildDone` ; `70 resolveExtrudeUpto` ne lit plus les corps d'un autre document (profondeur gardée, relue sur la bonne pièce au rejeu suivant).
+
+**Mesuré** dans l'appli sur une copie de MERLIN-45-000 : ouverture, plus longue tâche 7,4 s → 0,7 s ; modification d'une extrusion de 001 : 3,6 + 6,2 + 12,3 s figées → 3,0 s (5,1 s la première fois), puis 0,4 et 0,6 s pour 002 et 004 ; profondeur de la découpe stable à −1,05, congé 3 faces sans erreur ; entrer dans 002, revenir dans 001, revenir à l'assemblage : 0,2 s au plus. Reste, non traité : la copie « sans perçages ni chanfreins » de la FAO (`faoCorpsFao`, 2 s) refaite après chaque modification, même en modélisation.
+
+**Test** : test_jusqua_autre_composant (7 vérifications, inscrit dans run.cjs et run-fast.cjs).

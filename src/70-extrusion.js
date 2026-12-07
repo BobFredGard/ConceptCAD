@@ -107,6 +107,13 @@ function resolveExtrudeUpto(f){
   if(!f||f.type!=='extrude'||!f.upto)return false;
   if(f.upto.x)return extUptoExt(f); // V0.99.94 : cible sur une autre pièce (48-assemblage-jusqua)
   if(!f.upto.ex)return false;        // V0.99.94 : en attente du clic (assemblage, aucune fonction antérieure)
+  /* V1.6.22 (Fred, 07/12, MERLIN-45-000 : « des mises au ralenti pas cool », « après modifications, entrée sortie d'un
+     composant ») : au retour dans un composant, les corps encore affichés sont ceux du composant qu'on quitte — et
+     ils portent les mêmes id (« b1 »). La face cible était cherchée dans la pièce voisine : profondeur fausse
+     (−1,05 / −8,35 / −3,4 d'un rejeu à l'autre sur MERLIN-45-001), congé suivant en échec une fois sur deux, pièce
+     « modifiée » à chaque passage, donc les composants qui s'appuient dessus rejoués en boucle (24 s figées).
+     Corps d'un autre document : la profondeur gardée reste, elle sera relue sur la bonne pièce au rejeu suivant. */
+  if(bodiesDoc&&bodiesDoc!==doc)return false;
   const tgt=doc.features.find(x=>x.id===f.upto.ex);
   const fi=doc.features.indexOf(f),ti=tgt?doc.features.indexOf(tgt):-1;
   if(ti<0||fi<0||ti>=fi){f.upto=null;f.name=extName(f);return false;}

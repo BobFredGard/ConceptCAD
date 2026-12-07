@@ -21,7 +21,7 @@
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.21';
+const APP_VER='V1.6.22';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -109,6 +109,7 @@ const statsEl=$('stats'), faceEl=$('faceInfo');
 const log=s=>{statsEl.textContent=s;};
 let scene,camera,renderer,controls,rayc=new THREE.Raycaster();
 let bodies=[]; // {id,name,mesh,color,visible,transparent,kind,ref}
+let bodiesDoc=null; // V1.6.22 : le document dont « bodies » est l'affichage (posé par buildDone) — un autre composant a les mêmes id de corps
 let doc={name:'Sans titre',sketches:[],features:[],cgeo:[],bodyVis:{},bodies:[],bodySeq:1,activeBody:null,mep:null}; // features: {id,type:'extrude'|'import',name,sketchId?,distance?,visible} ; bodies: identités multi-corps persistées (Corps 1, Corps 2… — centroïdes, jamais de handles) ; mep: espace PLAN (98-mep-*.js) ; cgeo: géométrie de construction (78-construction-modele.js)
 let uidN=0; const uid=p=>p+'_'+(++uidN)+'_'+Date.now().toString(36);
 function entName(kind){
