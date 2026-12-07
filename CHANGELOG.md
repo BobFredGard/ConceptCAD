@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**944 versions**, de `2026-09-28b` à `V1.6.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**945 versions**, de `2026-09-28b` à `V1.6.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10842,3 +10842,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-44-000 du 07/12 : au repos, une tâche de 1,5 à 2,2 s toutes les 2 s, sans fin → aucune ; barre d'ouverture retirée ; fichier ré-enregistré puis rouvert : calme après la lecture du STEP.
 
 **Test** : test_empreinte_references_croisees (7 vérifications, inscrit dans run.cjs et run-fast.cjs).
+
+## V1.6.25 - Projeter une arête d'un gros STEP depuis une autre pièce ; recalage qui ne s'acharne plus
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « dans l'assemblage, la pièce 002 ouverte, une esquisse en cours, impossible de projeter une arête du STEP » ; « dès que je mets une contrainte entre ces 2 faces, ça lague ».
+
+**Cause** : 1. la capture des arêtes d'un composant pour les autres (`asmSkCaptureEdges`) s'arrête à 8 000 ; nha5289602_asm en compte 56 575 : 6 arêtes sur 7 n'étaient proposées ni à Projeter ni aux références. 2. `asmExtSync` s'arrête après trois passes quand des pièces se renvoient la balle, mais `asmExtSyncSoon` (après chaque rejeu) le relançait aussitôt, sans fin.
+
+**Correctif** : `46-assemblage-modele asmSkPedges` / `asmSkSuite` — au-delà du plafond, la suite est lue à la demande sur le solide du STEP d'origine (`importGeom`, liste lue une fois et gardée sur le poste), déplacée comme le corps (Déplacer), sans doubler les arêtes déjà capturées ni reprendre celles des pièces supprimées ; rien de plus à chaque rejeu ni dans le fichier. `asmSkExtEdges` garde la liste vue par repère (`asmSkVuMemo`). `asmXeEval`, `48-assemblage-jusqua` lisent la liste complète. `asmExtRonde` — trois passes sans stabilité : message « Références circulaires entre … : recalcul arrêté, positions gardées », et la relance automatique attend le prochain geste (clic, touche, molette).
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000, 002 active : arêtes du STEP proposées 8 000 → 56 587 ; première lecture 0,15 s, ensuite 0 ; projection d'une arête de rang 20 111 réussie ; survol de Projeter 36 à 51 ms.
+
+**Test** : test_projeter_gros_step (12 vérifications, inscrit dans run.cjs et run-fast.cjs).

@@ -366,6 +366,7 @@ const SUITES = [
   "test_asm_jusqua",
   "test_jusqua_autre_composant",
   "test_empreinte_references_croisees",
+  "test_projeter_gros_step",
   "test_contour_arc_rayon",
   "test_projeter_appui_long",
   "test_mesure_plan_construction",
