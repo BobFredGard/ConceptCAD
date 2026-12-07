@@ -38,10 +38,10 @@ const FAO_REST_IGN_PI=0.05; // mm — poche à îlots : elle finit les parois, l
 // V1.5.14 : surfaçage, poche, contour (rectangle ou profil), chanfrein — parcours calculé
 // normalement, puis filtré comme la finition (faoRestFinishOp : passes qui enlèvent encore de la matière)
 function faoRestPost(op){ return !!op&&(op.type==='facing'||op.type==='contour'||op.type==='chamfer'||(op.type==='pocket'&&!faoPocketAdapt(op))); }
-function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||faoRestFin(op)||faoRestPost(op))&&op.brut==='restant'; }
+function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||op.type==='troch'||faoRestFin(op)||faoRestPost(op))&&op.brut==='restant'; }
 function faoRestIgnore(op){
   const v=op?+op.restIgn:NaN;
-  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&(op.type==='pocketisl'||faoRestPost(op))?FAO_REST_IGN_PI:FAO_REST_IGN));
+  return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&(op.type==='pocketisl'||op.type==='troch'||faoRestPost(op))?FAO_REST_IGN_PI:FAO_REST_IGN));
 }
 function faoRestMarge(op){
   const v=op?+op.restMarge:NaN;

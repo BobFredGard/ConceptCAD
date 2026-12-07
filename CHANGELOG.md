@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**953 versions**, de `2026-09-28b` à `V1.6.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**954 versions**, de `2026-09-28b` à `V1.6.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10960,3 +10960,19 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Test** : test_fao_trous_step (18 vérifications : pièce écrite en STEP puis relue ; Ø6 à pointe et Ø8 bouchés, Ø25, pion et rainure gardés ; Ø 30, 5 et 0 ; découpe ronde ConceptCAD gardée), inscrit dans run.cjs et run-fast.cjs.
 
 ---
+
+## V1.6.34 - Usinage : opération Trochoïdal (poches et rainures à pleine profondeur)
+
+**Demande** (Fred, 07/12) : « FAO : vrai trochoïdal […] Voilà ce que je recherche dans une opération dédiée » (vidéo « Trochoidal milling (high speed) ») ; « Poches et rainures » ; « Il faut ajouter le brut restant pour que les autres opérations voient ce qu'il reste à faire » ; « Il faut aussi pouvoir déterminer des zones de travail intérieures et ext […] comme la plupart des opérations » ; « le but du trochoïdal est de traiter toute la surface d'un seul coup […] par de grands cercles qui vont d'un bout à l'autre » ; « Je vois la forme de l'usinage comme la forme de fond de cuve à souder, une succession de 3 rayons, 2 identiques à l'entrée et à la sortie et un grand entre les 2 » ; « ce peut être une option aussi », « avoir plusieurs choix, ce n'est que mieux », « avec une belle animation explicative ».
+
+**Principe** (`89-fao-trochoidale.js`, type d'opération `troch`, bouton **Trochoïdal** du ruban avec son icône, fiche illustrée) : la zone (onglet Zone comme les autres opérations : Outil / Marge, Zone int., sans zone = tout le brut) est vidée à pleine profondeur (une passe en Z jusqu'à 2 × Ø), la fraise ne mordant de côté que le pas (10 % du Ø proposé). Dans l'espace des centres d'outil, une boucle ne sort jamais de la place libre (marge exacte aux parois, section du solide) et ne dépasse jamais la précédente de plus d'un pas. Les boucles suivent des lignes guides recalculées sur ce qui est déjà vidé.
+
+**Forme des passes** (liste à étiquettes animées, `88-fao-83-menu-anime.js`) : **Fond de cuve** (proposée) — dans le disque d'une boucle, la fraise ne fait que le devant, aplati : petit rayon le long d'une paroi, grand rayon jusqu'à l'autre paroi, petit rayon, retour dans le vidé (3 arcs G2 / G3) ; la prise est mesurée point par point contre ce qui est vidé (passe plus ronde, pas plus court dans un virage, sinon la dernière passe est arrondie jusqu'au demi-cercle et les cercles reprennent) ; **Grands cercles** — cercles complets aussi grands que la place ; **Petites boucles** — rayon réglable (Ø/2 proposé), traits côte à côte. Passages étroits, coins et restes : toujours en boucles rondes.
+
+**Entrées** : poche fermée — hélice au plus large puis boucles qui grossissent sur place ; zone ouverte sur le vide (bord du brut, matière déjà enlevée en brut restant) — descente dehors, entrée de côté ; rainure ouverte des deux côtés — un seul trait, sans remontée (la pellicule laissée exprès sur les parois ne rétrécit plus les boucles en sortie ; au bord du brut, un centre où la fraise ne touche plus rien compte comme vidé). Fin de passe : tour de finition des parois à la cote (0,2 mm laissé par les boucles).
+
+**Brut restant** : l'opération l'accepte (elle ne refait pas ce qui est enlevé) et les suivantes voient ce qu'elle a vidé. Branchements : `88-fao-10` (réglages relus), `88-fao-40`, `88-fao-50` (aiguillage), `88-fao-57`, `88-fao-58` (fil principal : section du noyau), `88-fao-60` (libellé), `88-fao-72`, `88-fao-80` (bouton, valeurs proposées, fiche), `89-fao-posage-repere`, `97-interface-*` (icônes, fiche illustrée). CACHE_VER inchangé (type nouveau).
+
+**Mesuré** sur la poche 92 × 68 de « Poche et Contour » (fraise Ø10, pas 1) : fond de cuve 13,2 m en 214 passes dont 54 aplaties, grands cercles 10,9 m en 189 cercles, petites boucles 15,8 m en 533 boucles ; aucune remontée, rien d'oublié dans les trois cas. Reprise Ø4 en brut restant après un Trochoïdal Ø8 : 508 mm de coupe contre 1083 mm sans.
+
+**Test** : test_fao_trochoidale (simulation de la matière indépendante du calcul : prise mesurée devant chaque arc ≤ pas, aucune plongée, aucune coupe dans la pièce — rainure fermée, ouverte d'un côté, traversante, poche large dans les trois formes, rainure large traversante, branchements, brut restant), inscrit dans run.cjs et run-fast.cjs ; nombres de boutons mis à jour dans test_fao, test_fao_chanfrein, test_fao_gamme_3d, test_fao_barre3d.

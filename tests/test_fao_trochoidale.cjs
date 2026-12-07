@@ -1,0 +1,255 @@
+// FAO — V1.6.34 : opération « Trochoïdal » (Fred, 07/12 : « FAO : vrai trochoïdal … Voilà ce que je recherche
+// dans une opération dédiée » ; « Poches et rainures » ; « Il faut ajouter le brut restant pour que les autres
+// opérations voient ce qu'il reste à faire »).
+// La matière est simulée à part (carte au pas de 0,15 mm, fraise promenée le long du parcours) :
+//  1. rainure fermée 60 × 12, fond 10, fraise Ø8 : une hélice, puis des boucles (arcs G3 complets à la cote du
+//     fond, pleine profondeur) ; avant CHAQUE boucle, tout ce qui est à plus d'un pas du bord de la boucle est
+//     déjà vidé (la fraise ne mord jamais plus que le pas) ; aucune coupe dans la pièce ; il ne reste que les
+//     quatre coins que le rayon de la fraise ne peut pas faire ;
+//  2. même rainure ouverte au bord du brut : entrée par l'extérieur, aucune hélice ;
+//  2b. rainure ouverte des deux côtés opposés : une seule entrée par l’extérieur, un trait de boucles jusqu’à l’autre bord ;
+//  3. poche large 50 × 30 : plusieurs traits de boucles, même règle, tout est vidé ;
+//  4. branchement : bouton, défauts, nettoyage, libellé, fiche, zone, hauteurs ;
+//  5. brut restant : l'opération placée après voit la rainure déjà vidée, et un Trochoïdal en « brut restant »
+//     placé après un premier ne refait pas ce qui est fait.
+const {loadApp}=require('./appvm.cjs');
+const vm=require('vm');
+(async()=>{
+  const real=await require('./noyau.cjs').charger();
+  const {ctx,sandbox}=loadApp();
+  sandbox.__realOcct=real;
+  vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};window.confirm=function(){return true;};',ctx);
+  const out=vm.runInContext(`(function(){
+    const ATT=[],P=[];const att=(ok,m)=>{if(!ok)ATT.push(m);};
+    const box=function(x0,y0,z0,x1,y1,z1){return new occt.BRepPrimAPI_MakeBox_3(new occt.gp_Pnt_3(x0,y0,z0),new occt.gp_Pnt_3(x1,y1,z1)).Shape();};
+    const cut=function(a,b){const c=new occt.BRepAlgoAPI_Cut_3(a,b);c.Build();return c.Shape();};
+    const tess=function(S){
+      new occt.BRepMesh_IncrementalMesh_2(S,0.01,false,0.2,false);
+      const v=[],t=[],map={};
+      const ex=new occt.TopExp_Explorer_2(S,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
+      while(ex.More()){
+        const f=occt.TopoDS.Face_1(ex.Current()),loc=new occt.TopLoc_Location_1();
+        const h=occt.BRep_Tool.Triangulation(f,loc);
+        if(h&&!h.IsNull()){const tr=h.get(),nt=tr.NbTriangles();
+          for(let i=1;i<=nt;i++){const tg=tr.Triangle(i),tri=[];
+            for(const k of [tg.Value(1),tg.Value(2),tg.Value(3)]){const q=tr.Node(k),x=q.X(),y=q.Y(),z=q.Z();
+              const key=x.toFixed(4)+','+y.toFixed(4)+','+z.toFixed(4);let j=map[key];if(j===undefined){j=v.length;v.push([x,y,z]);map[key]=j;}tri.push(j);}
+            t.push(tri);}}
+        ex.Next();
+      }
+      return {v:v,t:t};
+    };
+    const stock={x0:0,y0:0,z0:0,x1:80,y1:40,z1:20};
+    const D=8,r=4,ZB=10,pas=0.8;
+    // ---- simulation de la matière : carte du brut (1 = matière au-dessus du fond), fraise promenée
+    const g=0.15,X0=-12,Y0=-12,nx=Math.ceil(104/g),ny=Math.ceil(64/g);
+    const sim=function(mv,rect,check){
+      // rect : [x0,y0,x1,y1] de la poche (seule matière suivie : celle de la poche, au-dessus du fond)
+      const S=new Uint8Array(nx*ny);
+      for(let j=0;j<ny;j++){const y=Y0+(j+0.5)*g;for(let i=0;i<nx;i++){const x=X0+(i+0.5)*g;
+        if(x>stock.x0&&x<stock.x1&&y>stock.y0&&y<stock.y1)S[j*nx+i]=1;}}
+      const stamp=function(x,y){const n=Math.ceil(r/g)+1,ci=Math.floor((x-X0)/g),cj=Math.floor((y-Y0)/g);
+        for(let j=cj-n;j<=cj+n;j++){if(j<0||j>=ny)continue;const dy=Y0+(j+0.5)*g-y;for(let i=ci-n;i<=ci+n;i++){if(i<0||i>=nx)continue;
+          const dx=X0+(i+0.5)*g-x;if(dx*dx+dy*dy<=r*r)S[j*nx+i]=0;}}};
+      // matière à moins de « ray » du point (x, y) ? -> distance de la plus proche, sinon 1e9
+      const nearMat=function(x,y,ray){const n=Math.ceil(ray/g)+1,ci=Math.floor((x-X0)/g),cj=Math.floor((y-Y0)/g);let best=1e9;
+        for(let j=cj-n;j<=cj+n;j++){if(j<0||j>=ny)continue;const dy=Y0+(j+0.5)*g-y;for(let i=ci-n;i<=ci+n;i++){if(i<0||i>=nx)continue;
+          if(!S[j*nx+i])continue;const dx=X0+(i+0.5)*g-x,d=Math.hypot(dx,dy);if(d<best)best=d;}}
+        return best;};
+      const R={loops:0,pire:0,bas:0,rayonFaux:0,zFaux:0,plongee:0,ray:0,rayPire:0};
+      let p=null;
+      for(let q=0;q<mv.length;q++){const m=mv[q];
+        if(!p){p=m;continue;}
+        const coupe=!m.r&&Math.min(p.z,m.z)<stock.z1-1e-6;
+        if(m.arc&&m.arc.troch){
+          const cx=p.x+m.arc.i,cy=p.y+m.arc.j,r0=Math.hypot(p.x-cx,p.y-cy),r1=Math.hypot(m.x-cx,m.y-cy);
+          if(Math.abs(r0-r1)>2e-3)R.rayonFaux++;
+          if(Math.abs(m.z-ZB)>1e-6||Math.abs(p.z-ZB)>1e-6)R.zFaux++;
+          // prise mesurée, quelle que soit la forme de la passe : devant chaque point de l'arc (vers l'extérieur
+          // de l'arc), la matière ne commence pas à plus d'un pas sous le bord de la fraise
+          if(check){let a0=Math.atan2(p.y-cy,p.x-cx),a1=Math.atan2(m.y-cy,m.x-cx);
+            if(m.arc.cw){while(a1>=a0-1e-9)a1-=2*Math.PI;}else{while(a1<=a0+1e-9)a1+=2*Math.PI;}
+            const na=Math.max(1,Math.ceil(Math.abs(a1-a0)*r0/0.5)),lim=r-pas-0.45;let worst=0;
+            for(let k=0;k<=na;k++){const a=a0+(a1-a0)*k/na,ux=Math.cos(a),uy=Math.sin(a),x=cx+r0*ux,y=cy+r0*uy;
+              for(let s=0;s<=lim;s+=0.15){const i=Math.floor((x+s*ux-X0)/g),j=Math.floor((y+s*uy-Y0)/g);
+                if(i>=0&&j>=0&&i<nx&&j<ny&&S[j*nx+i]){if(lim-s>worst)worst=lim-s;break;}}}
+            if(worst>0){R.ray++;if(worst>R.rayPire)R.rayPire=worst;}}
+          // premier quart d'une boucle : règle de prise (tout ce qui est à plus d'un pas du bord est vidé)
+          const prev=mv[q-1];
+          if(!(prev.arc&&prev.arc.troch)){R.loops++;
+            if(check){const lim=r0-pas+r-0.45; // 0,45 : maille de la carte + maille du plan des boucles
+              if(lim>0){const d=nearMat(cx,cy,lim);if(d<lim){R.bas++;if(lim-d>R.pire)R.pire=lim-d;}}}}
+        }
+        // descente verticale en avance dans la matière ?
+        if(coupe&&Math.hypot(m.x-p.x,m.y-p.y)<1e-6&&m.z<p.z-1e-6){if(nearMat(m.x,m.y,r-0.3)<r-0.3)R.plongee++;}
+        if(coupe&&Math.min(p.z,m.z)<ZB+5){ // sous le dessus : la fraise enlève
+          const pts=[];
+          if(m.arc){const cx=p.x+m.arc.i,cy=p.y+m.arc.j,rr=Math.hypot(p.x-cx,p.y-cy);let a0=Math.atan2(p.y-cy,p.x-cx),a1=Math.atan2(m.y-cy,m.x-cx);
+            if(m.arc.cw){while(a1>=a0-1e-9)a1-=2*Math.PI;}else{while(a1<=a0+1e-9)a1+=2*Math.PI;}
+            const n=Math.max(2,Math.ceil(Math.abs(a1-a0)*rr/0.2));for(let k=1;k<=n;k++){const a=a0+(a1-a0)*k/n;pts.push([cx+rr*Math.cos(a),cy+rr*Math.sin(a)]);}}
+          else{const L=Math.hypot(m.x-p.x,m.y-p.y),n=Math.max(1,Math.ceil(L/0.2));for(let k=1;k<=n;k++)pts.push([p.x+(m.x-p.x)*k/n,p.y+(m.y-p.y)*k/n]);}
+          pts.forEach(function(c){stamp(c[0],c[1]);});
+        }
+        p=m;
+      }
+      let left=0;
+      for(let j=0;j<ny;j++){const y=Y0+(j+0.5)*g;for(let i=0;i<nx;i++){const x=X0+(i+0.5)*g;
+        if(S[j*nx+i]&&x>rect[0]&&x<rect[2]&&y>rect[1]&&y<rect[3])left++;}}
+      R.reste=left*g*g;
+      return R;
+    };
+    const run=function(S,M,loop,cfg){return faoGenTroch(M,{toolD:D,secu:30,ztop:20,zbot:ZB,radial:0,axial:0,loop:loop,side:'center',extra:0,frame:null,
+      shapes:[S],stockBox:stock,cfg:faoTrCfg(cfg||{},D,10)});};
+    const entrees=function(mv){const o=[];for(let i=1;i<mv.length;i++)if(mv[i].ent&&!mv[i-1].ent)o.push(mv[i]);return o;};
+    const coins=4*(r*r-Math.PI*r*r/4); // ce que le rayon de la fraise laisse dans 4 coins vifs
+    // ---- 1. rainure fermée 60 × 12
+    const SF=cut(box(0,0,0,80,40,20),box(10,14,ZB,70,26,21)),MF=tess(SF);
+    const A=run(SF,MF,[[10,14],[70,14],[70,26],[10,26]]),dA=A.diag||{};
+    P.push('rainure fermée : '+JSON.stringify(dA));
+    att(dA.levels===1&&dA.zs[0]===ZB,'1 : une seule passe, à pleine profondeur ('+JSON.stringify(dA.zs)+')');
+    att(dA.helix===1&&!dA.hors,'1 : rainure fermée : une hélice ('+dA.helix+'), pas d’entrée extérieure ('+dA.hors+')');
+    att(dA.loops>40,'1 : des boucles ('+dA.loops+')');
+    att(A.every(function(m){return !m.arc||!m.arc.troch||m.arc.cw===false;}),'1 : boucles en G3 (avalant)');
+    const sA=sim(A,[10,14,70,26],true);
+    P.push('  simulation : '+JSON.stringify(sA));
+    att(sA.loops===dA.loops,'1 : chaque boucle = 4 quarts de cercle ('+sA.loops+' / '+dA.loops+')');
+    att(sA.rayonFaux===0&&sA.zFaux===0,'1 : arcs exacts, à la cote du fond ('+sA.rayonFaux+', '+sA.zFaux+')');
+    att(sA.bas===0,'1 : la fraise ne mord jamais plus que le pas ('+sA.bas+' boucle(s) en défaut, pire '+sA.pire.toFixed(2)+' mm)');
+    att(sA.plongee===0,'1 : aucune descente droite dans la matière ('+sA.plongee+')');
+    att(sA.reste<coins+3,'1 : il ne reste que les coins ('+sA.reste.toFixed(1)+' mm² pour '+coins.toFixed(1)+')');
+    const gA=faoGardePiece(A,MF,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(gA.n===0&&gA.nr===0,'1 : aucune coupe dans la pièce ('+gA.n+', '+gA.nr+', '+gA.d.toFixed(3)+')');
+    att(dA.fins>=1,'1 : un tour de finition le long des parois ('+dA.fins+')');
+    // sans finition : les boucles vont à la cote, la pièce n'est pas entamée
+    const A2=run(SF,MF,[[10,14],[70,14],[70,26],[10,26]],{trFinition:false}),g2=faoGardePiece(A2,MF,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(!A2.diag.fins&&A2.diag.loops>40&&g2.n===0&&g2.nr===0,'1 : sans finition : boucles seules, pièce intacte ('+JSON.stringify({fins:A2.diag.fins,loops:A2.diag.loops,n:g2.n})+')');
+    // en opposition : boucles en G2
+    const A3=run(SF,MF,[[10,14],[70,14],[70,26],[10,26]],{sens:'opp'});
+    att(A3.some(function(m){return m.arc&&m.arc.troch;})&&A3.every(function(m){return !m.arc||!m.arc.troch||m.arc.cw===true;}),'1 : opposition : boucles en G2');
+    // ---- 2. rainure ouverte au bord du brut
+    const SO=cut(box(0,0,0,80,40,20),box(10,14,ZB,81,26,21)),MO=tess(SO);
+    const B=run(SO,MO,[[10,14],[80,14],[80,26],[10,26]]),dB=B.diag||{},eB=entrees(B);
+    P.push('rainure ouverte : '+JSON.stringify(dB));
+    att(dB.helix===0&&dB.hors>=1,'2 : rainure ouverte : entrée par l’extérieur ('+dB.hors+'), aucune hélice ('+dB.helix+')');
+    att(eB.length&&eB[0].x>=80+r,'2 : la 1re descente est hors du brut (x '+(eB[0]&&eB[0].x)+')');
+    const sB=sim(B,[10,14,80,26],true);
+    P.push('  simulation : '+JSON.stringify(sB));
+    att(sB.bas===0&&sB.plongee===0,'2 : prise ≤ pas, aucune plongée ('+sB.bas+', pire '+sB.pire.toFixed(2)+', '+sB.plongee+')');
+    att(sB.reste<coins/2+3,'2 : il ne reste que les deux coins du fond ('+sB.reste.toFixed(1)+' mm²)');
+    const gB=faoGardePiece(B,MO,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(gB.n===0&&gB.nr===0,'2 : aucune coupe dans la pièce ('+gB.n+', '+gB.nr+')');
+    // ---- 2b. rainure ouverte des deux côtés opposés (elle traverse le brut de part en part)
+    const ST=cut(box(0,0,0,80,40,20),box(-1,14,ZB,81,26,21)),MT=tess(ST);
+    const T=run(ST,MT,[[0,14],[80,14],[80,26],[0,26]]),dT=T.diag||{},eT=entrees(T);
+    P.push('rainure traversante : '+JSON.stringify(dT));
+    att(dT.helix===0&&dT.hors===1&&!dT.lifts,'2b : traversante : une seule entrée, par l’extérieur, aucune hélice ni remontée ('+JSON.stringify({hors:dT.hors,helix:dT.helix,lifts:dT.lifts})+')');
+    att(eT.length&&(eT[0].x>=80+r||eT[0].x<=-r),'2b : la descente est hors du brut (x '+(eT[0]&&eT[0].x)+')');
+    const sT=sim(T,[0,14,80,26],true);
+    P.push('  simulation : '+JSON.stringify(sT));
+    att(sT.bas===0&&sT.plongee===0,'2b : prise ≤ pas, aucune plongée ('+sT.bas+', pire '+sT.pire.toFixed(2)+', '+sT.plongee+')');
+    att(sT.reste<3,'2b : la rainure est vidée d’un bout à l’autre ('+sT.reste.toFixed(1)+' mm²)');
+    const gT=faoGardePiece(T,MT,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(gT.n===0&&gT.nr===0,'2b : aucune coupe dans la pièce ('+gT.n+', '+gT.nr+')');
+    // ---- 3. poche large 50 × 30
+    const SL=cut(box(0,0,0,80,40,20),box(15,5,ZB,65,35,21)),ML=tess(SL);
+    const Cc=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trForme:'boucles'}),dC=Cc.diag||{};
+    P.push('poche large : '+JSON.stringify(dC));
+    att(dC.helix===1&&dC.runs>=3&&dC.loops>120,'3 : une hélice, plusieurs traits de boucles ('+JSON.stringify({helix:dC.helix,runs:dC.runs,loops:dC.loops})+')');
+    const sC=sim(Cc,[15,5,65,35],true);
+    P.push('  simulation : '+JSON.stringify(sC));
+    att(sC.bas===0&&sC.plongee===0,'3 : prise ≤ pas, aucune plongée ('+sC.bas+', pire '+sC.pire.toFixed(2)+', '+sC.plongee+')');
+    att(sC.reste<coins+3,'3 : tout est vidé, sauf les coins ('+sC.reste.toFixed(1)+' mm²)');
+    const gC=faoGardePiece(Cc,ML,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(gC.n===0&&gC.nr===0,'3 : aucune coupe dans la pièce ('+gC.n+', '+gC.nr+')');
+    att(dC.lifts<=3,'3 : presque aucune remontée ('+dC.lifts+')');
+    att(sA.ray===0&&sB.ray===0&&sT.ray===0&&sC.ray===0,'1 à 3 : prise mesurée devant chaque arc ≤ pas ('+[sA.ray,sB.ray,sT.ray,sC.ray].join(', ')+')');
+    // ---- 3b. même poche en GRANDS CERCLES (d'une paroi à l'autre) et en FOND DE CUVE (valeur proposée)
+    const rayon=function(mv){let m=0;for(let i=1;i<mv.length;i++){const a=mv[i].arc;if(a&&a.troch){const q=Math.hypot(a.i,a.j);if(q>m)m=q;}}return m;};
+    const CG=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trForme:'cercles'}),dG=CG.diag||{},sG=sim(CG,[15,5,65,35],true);
+    P.push('grands cercles : '+JSON.stringify(dG)+' '+JSON.stringify(sG));
+    att(dG.helix===1&&!dG.cuves&&Math.abs(rayon(CG)-10.8)<0.3,'3b : grands cercles : jusqu’aux deux parois (rayon '+rayon(CG).toFixed(2)+' pour 10,8)');
+    att(dG.loops<dC.loops,'3b : grands cercles : moins de boucles qu’en petites boucles ('+dG.loops+' / '+dC.loops+')');
+    att(sG.ray===0&&sG.plongee===0&&sG.reste<coins+3&&dG.lifts<=1,'3b : grands cercles : prise ≤ pas, tout vidé sauf les coins ('+JSON.stringify({ray:sG.ray,pire:sG.rayPire,reste:sG.reste,lifts:dG.lifts})+')');
+    const gG=faoGardePiece(CG,ML,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(gG.n===0&&gG.nr===0,'3b : grands cercles : aucune coupe dans la pièce ('+gG.n+', '+gG.nr+')');
+    const CV=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]]),dV=CV.diag||{},sV=sim(CV,[15,5,65,35],true);
+    P.push('fond de cuve : '+JSON.stringify(dV)+' '+JSON.stringify(sV));
+    att(dV.helix===1&&dV.cuves>=10,'3c : fond de cuve : des passes aplaties ('+dV.cuves+')');
+    // une passe aplatie = petit rayon, grand rayon (en deux arcs), petit rayon : 2 rayons égaux aux bouts, un grand au milieu
+    {let ok=0,nb=0;
+      for(let i=1;i+3<CV.length;i++){const a=CV[i],b=CV[i+1],c=CV[i+2],d=CV[i+3];
+        if(!(a.arc&&b.arc&&c.arc&&d.arc&&a.arc.troch&&d.arc.troch)||(CV[i-1].arc&&CV[i-1].arc.troch)||(CV[i+4]&&CV[i+4].arc&&CV[i+4].arc.troch))continue;
+        const ra=Math.hypot(a.arc.i,a.arc.j),rb=Math.hypot(b.arc.i,b.arc.j),rc=Math.hypot(c.arc.i,c.arc.j),rd=Math.hypot(d.arc.i,d.arc.j);
+        if(Math.abs(rb-rc)>0.01||rb<ra*1.5)continue;nb++;
+        if(Math.abs(ra-rd)<0.01&&rb>3*ra)ok++;}
+      att(nb>=10&&ok>=nb*0.5,'3c : fond de cuve : petit rayon, grand rayon, petit rayon ('+ok+' / '+nb+')');}
+    att(sV.ray===0&&sV.plongee===0,'3c : fond de cuve : prise ≤ pas, aucune plongée ('+JSON.stringify({ray:sV.ray,pire:sV.rayPire,pl:sV.plongee})+')');
+    att(sV.reste<coins+3&&dV.lifts<=1,'3c : fond de cuve : tout est vidé sauf les coins ('+sV.reste.toFixed(1)+' mm², '+dV.lifts+' remontée(s))');
+    const gV=faoGardePiece(CV,ML,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(gV.n===0&&gV.nr===0,'3c : fond de cuve : aucune coupe dans la pièce ('+gV.n+', '+gV.nr+')');
+    // ---- 3d. rainure large qui traverse le brut, en fond de cuve : entrée par dehors, passes d'une paroi à l'autre
+    const SW=cut(box(0,0,0,80,40,20),box(-1,5,ZB,81,35,21)),MW=tess(SW);
+    const Wv=run(SW,MW,[[0,5],[80,5],[80,35],[0,35]]),dW=Wv.diag||{},sW=sim(Wv,[0,5,80,35],true);
+    P.push('rainure large traversante : '+JSON.stringify(dW)+' '+JSON.stringify(sW));
+    att(dW.helix===0&&dW.hors>=1&&dW.cuves>=30,'3d : rainure large : entrée par l’extérieur, passes aplaties ('+JSON.stringify({helix:dW.helix,hors:dW.hors,cuves:dW.cuves})+')');
+    att(sW.ray===0&&sW.plongee===0&&sW.reste<3&&dW.lifts<=1,'3d : rainure large : prise ≤ pas, vidée d’un bout à l’autre ('+JSON.stringify({ray:sW.ray,pire:sW.rayPire,reste:sW.reste,lifts:dW.lifts})+')');
+    const gW=faoGardePiece(Wv,MW,{D:D,kind:'flat',tol:0.01,secu:30});
+    att(gW.n===0&&gW.nr===0,'3d : rainure large : aucune coupe dans la pièce ('+gW.n+', '+gW.nr+')');
+    // ---- 4. branchement
+    const job=faoDefaultJob();job.tools=[{id:'T1',num:1,name:'Fraise D10',kind:'flat',d:10},{id:'T7',num:7,name:'Fraise D8',kind:'flat',d:8},{id:'T9',num:9,name:'Fraise D4',kind:'flat',d:4}];
+    job.stock={x0:0,y0:0,z0:0,x1:80,y1:40,z1:20};
+    const root=faoRoot();root.setups=[job];root.activeSetupId=job.id;
+    const op=faoOpDefaults('troch');
+    att(op&&op.type==='troch'&&op.toolId==='T7'&&op.limit.mode==='chain'&&op.limit.side==='center'&&op.sens==='avalant','défauts : fraise Ø8 de la liste, zone = chaîne d’arêtes ('+JSON.stringify(op)+')');
+    const spec=faoAddOpsSpec();
+    att(spec.some(function(a){return a[0]==='troch'&&a[1]==='+ Trochoïdal';}),'bouton « + Trochoïdal »');
+    att(faoMeshOp(op)&&faoZoneDone(op)&&faoHtsOps(op)&&!faoWkAccepte(op,job)&&faoZoneCtx(op,job)===null,'calcul sur la pièce, zone tenue, Haut/Bas, fil principal');
+    const c8=faoTrCfg({},8,10),c30=faoTrCfg({},8,30);
+    att(c8.pas===0.8&&c8.forme==='cuve'&&c8.rbAuto&&faoTrCfg({trForme:'boucles'},8,10).rb===4&&faoTrCfg({trForme:'cercles'},8,10).rbAuto&&c8.nZ===1&&c30.nZ===2&&c8.finPass&&c8.fin===0.2,'valeurs proposées : pas 10 % du Ø, fond de cuve au plus large, petites boucles de rayon Ø/2, 2 × Ø au plus par passe ('+JSON.stringify(c8)+', '+c30.nZ+')');
+    const sOp=Object.assign({},op,{penteTour:0.5,nZ:'x',trPas:-1,trRb:3,trFin:'a',trFinition:true,nR:3,cside:'int',sens:'bidir'});
+    faoSanitiseOps({ops:[sOp]});
+    att(sOp.penteTour===0.5&&!('nZ' in sOp)&&!('trPas' in sOp)&&sOp.trRb===3&&!('trFin' in sOp)&&!('trFinition' in sOp)&&!('nR' in sOp)&&!('cside' in sOp)&&!('sens' in sOp),'nettoyage : '+JSON.stringify(sOp));
+    const loop=[[10,14],[70,14],[70,26],[10,26]];
+    op.limit={mode:'chain',loop:loop,closed:true,nEdges:4,side:'center',extra:0};op.ztop=20;op.zbot=ZB;
+    att(/Trochoïdal 4 arêtes 20 -> 10 · 1 passe/.test(faoTrochLabel(op))&&faoOpLabel(op).indexOf('Trochoïdal 4 arêtes')===0,'libellé : '+faoTrochLabel(op));
+    job.ops=[op];
+    const keepB=typeof bodies!=='undefined'?bodies:null,keepAM=faoActiveMesh;
+    bodies=[{id:'b1',shape:SF,visible:true}];faoActiveMesh=function(){return {mesh:MF};};
+    let R5=null;
+    try{
+      const mvD=faoOpMoves(op,job);
+      att(mvD&&mvD.length>200&&op.geoDiag&&op.geoDiag.tr&&op.geoDiag.exact===1&&op.geoDiag.loops>40,'aiguillage : parcours par faoOpMoves, section exacte ('+JSON.stringify(op.geoDiag)+')');
+      att(mvD.some(function(m){return m.arc&&m.arc.troch;}),'aiguillage : les boucles restent des arcs après les contrôles');
+      const d=document.createElement('div');faoTrochRows(d,job,op);
+      att(d.children.length>=8,'fiche : rangées présentes ('+d.children.length+')');
+      // ---- 5. brut restant
+      // a) une poche à îlots placée après, en brut restant : la carte voit la rainure vidée jusqu'au fond
+      const op2=faoOpDefaults('pocketisl');op2.limit=JSON.parse(JSON.stringify(op.limit));op2.ztop=20;op2.zbot=ZB;op2.brut='restant';op2.toolId='T9';
+      job.ops=[op,op2];
+      att(faoRestOn(op2),'5 : la poche placée après est en brut restant');
+      const RM=faoRestMap(op2,job,4,0);
+      const zIn=RM?RM.raw(40,20):NaN,zOut=RM?RM.raw(40,34):NaN,zCoin=RM?RM.raw(10.4,14.4):NaN;
+      att(RM&&Math.abs(zIn-ZB)<0.3,'5 : après le Trochoïdal, la matière restante au milieu de la rainure est au fond ('+zIn+')');
+      att(RM&&zOut>19.5,'5 : hors de la rainure, le brut est entier ('+zOut+')');
+      att(RM&&zCoin>19,'5 : le coin que la fraise Ø8 n’a pas fait est vu comme restant ('+zCoin+')');
+      const mv2=faoOpMoves(op2,job);
+      let L2=0;for(let i=1;i<mv2.length;i++)if(!mv2[i].r&&mv2[i].z<19.9)L2+=Math.hypot(mv2[i].x-mv2[i-1].x,mv2[i].y-mv2[i-1].y);
+      const op2b=JSON.parse(JSON.stringify(op2));op2b.id='opx';delete op2b.brut;job.ops=[op,op2b];
+      const mv2b=faoOpMoves(op2b,job);job.ops=[op,op2];
+      let L2b=0;for(let i=1;i<mv2b.length;i++)if(!mv2b[i].r&&mv2b[i].z<19.9)L2b+=Math.hypot(mv2b[i].x-mv2b[i-1].x,mv2b[i].y-mv2b[i-1].y);
+      P.push('reprise Ø4 après le Trochoïdal : '+L2.toFixed(0)+' mm de coupe en brut restant, '+L2b.toFixed(0)+' mm sans');
+      att(L2>2&&L2<0.5*L2b,'5 : la reprise Ø4 en brut restant coupe bien moins que sans ('+L2.toFixed(0)+' / '+L2b.toFixed(0)+' mm)');
+      // b) un Trochoïdal en brut restant placé après le premier : plus rien à vider, aucune boucle
+      const op3=faoOpDefaults('troch');op3.limit=JSON.parse(JSON.stringify(op.limit));op3.ztop=20;op3.zbot=ZB;op3.brut='restant';
+      att(faoRestOn(op3),'5 : le Trochoïdal accepte le brut restant');
+      job.ops=[op,op3];
+      faoOpMoves(op3,job);
+      R5=op3.geoDiag;
+      att(R5&&R5.rest1===1&&R5.loops<=dA.loops*0.1&&R5.helix===0,'5 : Trochoïdal en brut restant après un premier : presque rien à refaire ('+JSON.stringify(R5)+')');
+    }finally{bodies=keepB;faoActiveMesh=keepAM;}
+    return {P,ATT};
+  })()`,ctx);
+  out.P.forEach(function(l){console.log(l);});
+  if(out.ATT.length){out.ATT.forEach(function(m){console.log('ECHEC — '+m);});process.exit(1);}
+  console.log('TOUT EST CONFORME');
+})().catch(e=>{console.log('ERREUR '+e.stack);process.exit(1);});

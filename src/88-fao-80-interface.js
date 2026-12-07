@@ -75,7 +75,7 @@ function faoPocketFloor(mesh,loop,zMin){
 function faoPocketAdapt(op){ return !!(op&&op.type==='pocket'&&op.strat==='adaptive'); }
 // Opérations calculées sur le MAILLAGE du solide (clé de cache liée au solide).
 function faoMeshOp(op){ return !!(op&&(op.type==='rough3d'||op.type==='geofinish'||op.type==='geodesic'||faoPocketAdapt(op)||
-  (typeof faoContourProfil==='function'&&faoContourProfil(op))||op.type==='chamfer'||op.type==='slotcut'||op.type==='pocketisl')); }
+  (typeof faoContourProfil==='function'&&faoContourProfil(op))||op.type==='chamfer'||op.type==='slotcut'||op.type==='pocketisl'||op.type==='troch')); }
 function faoOpDefaults(type){
   const s=faoStock(); const job=faoDoc();
   const tool=(job.tools&&job.tools[0])||{id:'T1',d:10};
@@ -158,6 +158,14 @@ function faoOpDefaults(type){
       limit:{mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0},
       ztop:s.z1, zbot:s.z0, nZ:2, radial:0, axial:0, sens:'avalant'});
   }
+  // V1.6.34 : TROCHOÏDAL — poche ou rainure à pleine profondeur, par boucles (src/89-fao-trochoidale.js)
+  if(type==='troch'){
+    const fl=(job.tools||[]).filter(function(t){return t&&(t.kind==='flat'||!t.kind)&&+t.d>0;});
+    const ft=fl.find(function(t){return +t.d===8;})||fl[0];
+    return Object.assign({},base,{type:'troch',toolId:ft?ft.id:base.toolId,
+      limit:{mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0},
+      ztop:s.z1, zbot:s.z0, radial:0, axial:0, sens:'avalant'});
+  }
   if(['facing','pocket','contour','drill','rough3d','geofinish','geodesic'].indexOf(type)<0)return null;
   return Object.assign({},base,{type:type});
 }
@@ -167,7 +175,7 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['geofinishpar','+ Finition parois'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition 3D'],['geodesic','+ Géodésique'],
+    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['troch','+ Trochoïdal'],['geofinishpar','+ Finition parois'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition 3D'],['geodesic','+ Géodésique'],
     ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto'],['chamfauto','⚙ Chanfreins auto']]; // V1.6.3 : src/89-fao-chanfreins-auto.js // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
   // V1.5.26 : Finition parois = la finition de l'ébauche en opération seule (Finition, trajectoire Parois)
 }
@@ -342,7 +350,7 @@ function faoRestRows(d,setup,op){
   // précédentes (usinage de reprise, src/88-fao-57-brut-restant.js). V0.99.1 : finition aussi,
   // avec une marge pour aller un peu plus loin que la matière restante.
   // V1.5.13 : poche à îlots aussi (Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" »)
-  const pi=op.type==='pocketisl';
+  const pi=op.type==='pocketisl'||op.type==='troch'; // V1.6.34 : trochoïdal aussi
   const p25=faoRestPost(op); // V1.5.14 : surfaçage, poche, contour, chanfrein
   const fin=op.type!=='rough3d'&&!pi&&!p25;
   d.appendChild(faoH('Brut'));
@@ -1095,7 +1103,7 @@ function faoOpShortLabel(op){
 function faoOpAutoLabel(op){
   if(faoIsPattern(op)){ try{ return faoPatternLabel(faoSetupOfOp(op),op); }catch(e){ return 'Répétition'; } }
   if(typeof tourOpIs==='function'&&tourOpIs(op))return tourOpLabel(op);
-  const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
+  const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',troch:'Trochoïdal',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'}[op.type]||op.type;
   if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
   if(op.type==='chamfer'&&op.auto)return op.chaModele===false?'Ébavurage':'Chanfreins auto'; // V1.6.3
@@ -1580,7 +1588,7 @@ function faoOpCardElement(setup,op,i){
   if(op&&op.type==='rough3d'&&op.finDe)return faoFinCardElement(setup,op,i);
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
-  const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
+  const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',troch:'Trochoïdal',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'};
   const r=faoRow();
   const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=op.on!==false;
@@ -1721,6 +1729,9 @@ function faoOpCardElement(setup,op,i){
   }else if(op.type==='pocketisl'){
     faoPocketIslRows(d,setup,op); // src/89-fao-poche-ilots.js
     faoRestRows(d,setup,op); // V1.5.13 : brut restant
+  }else if(op.type==='troch'){
+    faoTrochRows(d,setup,op); // V1.6.34 : src/89-fao-trochoidale.js
+    faoRestRows(d,setup,op);
   }else if(faoContourProfil(op)){
     faoContourRows(d,setup,op);
   }else if((op.type==='pocket'&&!faoPocketAdapt(op))||op.type==='contour'){

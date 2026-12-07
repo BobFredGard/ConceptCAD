@@ -106,6 +106,7 @@ const SUITES = [
   'test_fao_helice_finition', // V1.3.18
   'test_fao_correction_cote', // V1.3.19
   'test_fao_poche_ilots', // V1.3.21
+  'test_fao_trochoidale', // V1.6.31
   'test_fao_depart', // V1.3.35
   'test_fao_depart_hauteur', // V1.6.31
   'test_fao_ebauche_fraise_finition', // V1.5.1
