@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**958 versions**, de `2026-09-28b` à `V1.7.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**959 versions**, de `2026-09-28b` à `V1.7.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11049,3 +11049,19 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - Version fautive retrouvée par bissection : V1.6.11 bon, V1.6.18 mauvais.
 
 **Test** : `npm run ci:full` à la livraison.
+
+## V1.7.1 - Trochoïdal : rayons de la zone finis
+
+**Demande** (Fred, 08/12, « Trochoïdal.conceptcad ») : « Rayons pas finis ! »
+
+**Cause** :
+- La zone tirée d'une esquisse (`faoSketchLoop`) découpait chaque arc en 24 côtés par tour. Sur les deux rayons R30 du fond du canal, les cordes passaient 0,2 mm à l'intérieur de la paroi.
+- Le tour de finition, centré à R de la vraie paroi, tombait 0,2 mm hors de la zone et sautait les rayons : 3 morceaux, jusqu'à 2,6 mm laissé.
+
+**Correctif** :
+- `88-fao-30` : l'arc d'une zone est suivi à 0,005 mm près, comme le cercle seul (au moins 24 côtés par tour, 720 au plus). Cela vaut pour toutes les opérations limitées par une esquisse.
+
+**Test** :
+- `test_fao_sketch_zone` : arc R30 d'une zone suivi à 0,01 mm près.
+- Pièce de Fred : un seul tour de finition, au plus 0,004 mm laissé dans les rayons, aucune coupe dans la pièce.
+- `npm run ci` vert (11 suites).

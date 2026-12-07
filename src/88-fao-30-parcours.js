@@ -1086,7 +1086,11 @@ function faoSketchLoop0(skId){
           const d=an.a2-an.a1;
           const sweep=fwd?d:-d;
           const s0=fwd?an.a1:an.a2;
-          const n2=Math.max(2,Math.ceil(Math.abs(sweep)/TAU*24));
+          // V1.7.1 (Fred, 08/12, Trochoïdal.conceptcad : « Rayons pas finis ! ») : 24 côtés par tour
+          // coupaient un R30 de 0,2 mm — la zone passait DANS la paroi et la finition sautait le rayon.
+          // Comme le cercle seul : corde à 0,005 mm de l'arc.
+          const stA=2*Math.acos(Math.max(-1,Math.min(1,1-0.005/a.r)));
+          const n2=Math.max(2,Math.ceil(Math.abs(sweep)/TAU*24),Math.min(Math.ceil(Math.abs(sweep)/TAU*720),Math.ceil(Math.abs(sweep)/Math.max(stA,1e-4))));
           for(let k=1;k<=n2;k++){
             const t=s0+sweep*k/n2;
             pts.push([C.x+a.r*Math.cos(t),C.y+a.r*Math.sin(t)]);
