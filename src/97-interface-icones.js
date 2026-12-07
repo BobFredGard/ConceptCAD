@@ -150,6 +150,8 @@ const MF_ICF={
   pocket:fzPocket(3.2,1,3,'w','#e9c58f')+fzPath([['M',-2.2,-2.2,-2],['L',2.2,-2.2,-2],['L',2.2,2.2,-2],['L',-2.2,2.2,-2],['Z'],['M',-1,-1,-2],['L',1,-1,-2],['L',1,1,-2],['L',-1,1,-2],['Z']],'fill="none" stroke="#1e88e5" stroke-width="1.1"')+fzRim(5,3.2,1,'w')+fzSides(-5,-5,-5,5,5,1,'w'),
   // V1.3.21 : Poche à îlots — poche, îlot au milieu, passes droites + tour de l'îlot
   pocketisl:fzPocket(3.2,1,3,'w','#e9c58f')+fzPath([['M',-2.4,-2.4,-2],['L',2.4,-2.4,-2],['M',-2.4,2.4,-2],['L',2.4,2.4,-2],['M',-1.3,-1.3,-2],['L',1.3,-1.3,-2],['L',1.3,1.3,-2],['L',-1.3,1.3,-2],['Z']],'fill="none" stroke="#1e88e5" stroke-width="1.1"')+fzBox(-0.7,-0.7,-2,0.7,0.7,1,'w')+fzRim(5,3.2,1,'w')+fzSides(-5,-5,-5,5,5,1,'w'),
+  // V1.6.34 : Trochoïdal — rainure vue de dessus (parois grises, fond clair), boucles bleues, fraise orange à l'avant
+  troch:'<rect x="2" y="5" width="20" height="14" fill="#e9c58f" opacity=".5"/><path d="M2 5H22M2 19H22" fill="none" stroke="#64748b" stroke-width="1.6" stroke-linecap="round"/><g fill="none" stroke="#1e88e5" stroke-width="1.3"><circle cx="6.5" cy="12" r="4.4"/><circle cx="9.7" cy="12" r="4.4"/><circle cx="12.9" cy="12" r="4.4"/><circle cx="16.1" cy="12" r="4.4"/></g><circle cx="19.4" cy="14.9" r="2.6" fill="#f08a24" stroke="#9a4a06" stroke-width=".6"/>',
   // V0.99.86 : Découpe 3 tailles — bloc, rainure bleue dans le flanc, disque gris sur son col
   slotcut:fzBox(-5,-5,-6,5,5,2,'w')+fzPath([['M',-5,5,-2],['L',5,5,-2]],'fill="none" stroke="#1e88e5" stroke-width="1.6"')+
     '<rect x="18.1" y="2" width="1.8" height="12.5" fill="url(#mfFzHm)" stroke="#4b5563" stroke-width=".6"/>'+

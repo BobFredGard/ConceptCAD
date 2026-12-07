@@ -118,6 +118,7 @@ function buildDone(){
   // Fin de reconstruction : rejeu terminé. L'empreinte du document et le cache
   // d'affichage (copie de tous les sommets + IndexedDB) sont REPUSSES apres le rendu.
   builtVersion=_docVersion;builtTl=tlMark;builtSkip=occSkipFeat;builtStep=occStepForce;
+  bodiesDoc=doc; // V1.6.22 : les corps affichés sont ceux de ce document (resolveExtrudeUpto, 70)
   // FAO : les limites « esquisse » sont re-extraites du document et les
   // limites « chaîne » re-suivies sur les arêtes du nouveau solide (état
   // dérivé : pas d'entrée d'annulation) ; sinon marquées obsolètes (stale).
@@ -262,7 +263,12 @@ function rebuildInner2(projPass){
   if(occHas()){
     if(occRebuild()){occEngineMsg='exact OCCT';occStatus();refreshParts();renderTree();autosave();applyClip();if(filMode)buildFilletOverlay();else if(filModeX){if(occLive&&occLive.shape){try{filEdgesReload();}catch(e){}}buildExactOverlay();}buildEdgeOverlay();refreshMirror();commitPrev();builtEngine='exact';buildDone();
       // V0.94.6 : pièce servie telle qu'elle était (20-75) : ses projections sont déjà à jour
-      if(!(pcOn&&pcFait))projRefreshRerun(projPass);pcFait=false;return;}
+      if(!(pcOn&&pcFait))projRefreshRerun(projPass);
+      // V1.6.28 : pièce gardée servie — une découpe « jusqu'à une face » enregistrée à la mauvaise profondeur
+      // (MERLIN-44-003 : rainure traversante dans le fichier) est relue sur cette pièce et rejouée aussitôt
+      else{let chU=false;try{chU=typeof extUptoRelire==='function'&&extUptoRelire();}catch(e){}
+        if(chU){pcFait=false;markDirty();try{rebuild(1);}catch(e){}return;}}
+      pcFait=false;return;}
     occEngineMsg='maillage (repli exact impossible — voir Mesure)';
     faceEl.textContent+=(faceEl.textContent?'\n':'')+'OCCT : repli sur le moteur maillage pour ce rebuild.';
     if(bodies.length)clearBodies(); // sécurité : un repli partiel ne doit jamais doubler l'affichage

@@ -230,13 +230,13 @@ function importPieceAt(mesh,fi){
   // Pièce d'un import sous le triangle fi : {fid, occ:[n°], name} — nom de sa feuille
   // dans l'arborescence du STEP. null hors STEP multi-corps.
   try{
-    const b=bodies.find(x=>x&&x.mesh===mesh&&x.kind==='import');
+    const b=bodies.find(x=>x&&x.mesh===mesh&&(x.kind==='import'||importGrosBody(x))); // V1.6.21 : + gros STEP suivi de fonctions
     const g=mesh&&mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
     if(!b||!O||fi==null)return null;
     const gr=(g.userData.occGroups||[]).find(r=>fi>=r.start&&fi<r.start+r.count);
     const o=gr?O.faceOcc[gr.f]:undefined;
     if(o===undefined||o<0)return null;
-    const fid=b.ref||b.id,f=(doc.features||[]).find(x=>x&&x.id===fid);
+    const fid=g.userData.impBody?g.userData.impBody.fid:(b.ref||b.id),f=(doc.features||[]).find(x=>x&&x.id===fid);
     let name=null;
     const walk=n=>{(n.k||[]).forEach(c=>{if(name)return;if(!c.k.length&&c.o.length===1&&c.o[0]===o)name=c.n;else walk(c);});};
     if(O.tree)walk(O.tree);

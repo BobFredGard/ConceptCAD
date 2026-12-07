@@ -10,7 +10,7 @@ const CG_COL=0xe0a526,CG_COL_SEL=0xff9f0a,CG_COL_PRE=0x64d2ff;
 let cgGroup=null;
 const cgTriads=new Map(); // id → triade réemployée (les triades vivent dans TRIADS : pas de fuite)
 let cgMode=null;
-let cgPaintSig='';
+let cgPaintSig='',cgPaintDoc=null;
 function cgGroupGet(){
   if(!cgGroup){cgGroup=new THREE.Group();cgGroup.name='cgGroup';}
   if(cgGroup.parent!==scene)scene.add(cgGroup);
@@ -125,12 +125,17 @@ function cgDraw(){
     cgDrawOne(el,G,E,((sel&&sel.kind==='cg'&&sel.id===el.id)||(typeof mesPlan!=='undefined'&&mesPlan&&mesPlan.cg===el.id))?'s':'n'); // V1.3.31 : plan pris dans la mesure
   }
   if(cgMode&&cgMode.draft&&cgMode.draft.fr)cgDrawOne(cgMode.draft,G,E,'p');
-  cgPaintSig=cgSelSig();
+  cgPaintSig=cgSelSig();cgPaintDoc=doc;
 }
 function cgSelSig(){return ((sel&&sel.kind==='cg')?sel.id+'|'+(sel.sub||''):'')+(typeof mesPlan!=='undefined'&&mesPlan&&mesPlan.cg?'#'+mesPlan.cg+'|'+(mesPlan.sub||''):'');}
 function cgPaintIfNeeded(){
   // appelé à chaque image (animate) : la surbrillance suit la sélection sans rejeu
-  if(!cgGroup||!(doc.cgeo||[]).length)return;
+  if(!cgGroup)return;
+  // V1.6.26 : autre document que celui dessiné (composant quitté ou retiré de l'assemblage) — ses repères
+  // restaient à l'écran quand le nouveau n'a aucune construction (Fred, 07/12 : « après avoir enlevé la
+  // pièce 003 son repère persiste », « il a fallu fermer puis réouvrir l'assemblage »)
+  if(cgPaintDoc!==doc&&(cgGroup.children.length||(doc.cgeo||[]).length)){try{cgDraw();}catch(e){}cgPaintDoc=doc;return;}
+  if(!(doc.cgeo||[]).length)return;
   if(cgSelSig()!==cgPaintSig){try{cgDraw();}catch(e){}}
 }
 /* ── clic dans la vue ── */

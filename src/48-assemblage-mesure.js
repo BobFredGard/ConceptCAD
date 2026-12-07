@@ -18,9 +18,16 @@ function asmFaceTable(b){
     else if(b.kind==='import'){const e=importGeom.get(b.ref||b.id);if(e&&e.brep)shape=e.brep;}
     if(!shape)return null;
     b.mesh.updateMatrixWorld(true);
-    const M=b.mesh.matrixWorld,N=new THREE.Matrix3().getNormalMatrix(M);
+    let M=b.mesh.matrixWorld;
+    // V1.6.16 : STEP seulement déplacé (20-72) — son solide est refait à chaque rejeu (table relue : 2 s sur
+    // nha5289602_asm, à chaque esquisse ouverte) ; mêmes faces, même ordre que l'import : table lue sur le
+    // solide de l'IMPORT, déplacement en plus, et gardée avec lui
+    let rig=false;
+    try{const RG=b.kind==='body'&&typeof occRigidOf!=='undefined'&&(b.mesh.geometry.userData||{}).occRigide?occRigidOf.get(b.shape):null;
+      if(RG&&RG.entry&&RG.entry.brep){shape=RG.entry.brep;M=M.clone().multiply(occRigidMatrix(RG.F));rig=true;}}catch(e){}
+    const N=new THREE.Matrix3().getNormalMatrix(M);
     // V1.3.41 : STEP resté tel quel — table gardée avec son solide (même maillage, même placement)
-    const mk=b.kind==='import'?Array.from(M.elements).map(v=>+(+v).toFixed(9)).join(',')+'|'+groups.length+'|'+(groups[0]&&groups[0].start)+'|'+(groups[groups.length-1].start):null;
+    const mk=(b.kind==='import'||rig)?Array.from(M.elements).map(v=>+(+v).toFixed(9)).join(',')+'|'+groups.length+'|'+(groups[0]&&groups[0].start)+'|'+(groups[groups.length-1].start):null;
     if(mk){const c=asmFaceTableMemo.get(shape);if(c&&c.k===mk)return c.out;}
     const res=asmFaceTableCalc(shape,groups,M,N);
     if(mk&&res)asmFaceTableMemo.set(shape,{k:mk,out:res});
@@ -28,8 +35,15 @@ function asmFaceTable(b){
   }catch(e){return null;}
 }
 const asmFaceTableMemo=new WeakMap();
+/* V1.6.20 (Fred, 07/12, gros STEP percé : « Secondes du perçage ») : le solide d'un corps est refait à chaque
+   rejeu, et la table relisait le plan / cylindre de ses 21 600 faces (2 s). L'affichage vient de calculer
+   l'empreinte de chaque face (occEmpDeSolide, 20-25, même ordre) : même empreinte = même face = même réponse,
+   gardée d'un rejeu à l'autre. Sans empreintes (noyau, voie des facettes coupée) : lecture directe, comme avant. */
+let asmCanonMemo=new Map();const ASM_CANON_MAX=120000;
 function asmFaceTableCalc(shape,groups,M,N){
   try{
+    let emp=null;try{emp=typeof occEmpDeSolide!=='undefined'?occEmpDeSolide.get(shape)||null:null;}catch(e){emp=null;}
+    if(asmCanonMemo.size>ASM_CANON_MAX)asmCanonMemo=new Map();
     const want=new Map();groups.forEach((g,i)=>{if(!want.has(g.f))want.set(g.f,[]);want.get(g.f).push(i);});
     const out=new Array(groups.length).fill(null);
     const r6=v=>[+v.x.toFixed(6),+v.y.toFixed(6),+v.z.toFixed(6)];
@@ -42,7 +56,10 @@ function asmFaceTableCalc(shape,groups,M,N){
           try{
             f=occFaceCur(ex);
             // V1.3.48 : plan / cylindre reconnu aussi sur une face B-spline (corps passé en NURBS, STEP) — 90-10
-            const Q=occFaceCanon(f);let G=null;
+            const ke=emp&&emp[k]!=null?emp[k]:null;
+            let Q=ke!==null?asmCanonMemo.get(ke):undefined;
+            if(Q===undefined){Q=occFaceCanon(f)||null;if(ke!==null)asmCanonMemo.set(ke,Q);}
+            let G=null;
             if(Q&&Q.k==='cyl'){
               const C=new THREE.Vector3(...Q.c).applyMatrix4(M),A=new THREE.Vector3(...Q.a).applyMatrix3(N).normalize();
               G={k:'cyl',c:r6(C),a:r6(A),r:+Q.r.toFixed(6)};
@@ -69,6 +86,29 @@ function asmFgNorm(fg,n){
     if(G&&G.k==='plan'&&v3(G.p)&&v3(G.n))return {k:'plan',p:G.p,n:G.n};
     return null;
   });
+}
+/* V1.6.19 (Fred, 07/12, capture d'une cote en biais « 59.87 mm » : « La mesure entre un import et une pièce n'est
+   toujours pas perpendiculaire aux faces ! ») : les pièces d'un STEP rendues transparentes sont dessinées dans
+   l'assemblage en maillages à part (importGlassSplit, 90-30), sans leurs groupes de faces ni leur table de
+   faces exactes : toute mesure prise sur l'une d'elles retombait sur la distance entre les deux points cliqués.
+   Ici, le maillage à part reprend, dans l'ordre où ses triangles ont été copiés, les groupes de faces d'origine
+   et, pour chacun, la face exacte (plan / cylindre) de la table du corps. */
+function asmGlassFaces(x,grp,fg){
+  // x : {geo, L (groupes d'origine copiés, dans l'ordre), nt (triangles du maillage d'origine)} ;
+  // grp / fg : groupes et table du corps → {grp, fg} du maillage à part, ou null
+  try{
+    if(!x||!x.geo||!Array.isArray(x.L)||!Array.isArray(grp)||!Array.isArray(fg)||fg.length!==grp.length)return null;
+    const de=new Map();grp.forEach((q,i)=>de.set(q.start,i));
+    const nt=x.nt>0?x.nt:Infinity,G=[],F=[];let k=0;
+    for(const gr of x.L){
+      const c=Math.min(gr.count,nt-gr.start);if(!(c>0))continue;
+      const i=de.get(gr.start);
+      G.push({start:k,count:c,f:gr.f});F.push(i!=null&&grp[i].f===gr.f?(fg[i]||null):null);k+=c;
+    }
+    const p=x.geo.attributes&&x.geo.attributes.position;
+    if(!G.length||(p&&Number.isFinite(+p.count)&&(+p.count/3|0)!==k))return null;
+    return {grp:G,fg:F};
+  }catch(e){return null;}
 }
 function asmGrpNorm(g){
   // Groupes de faces relus : {start, count, f} entiers positifs

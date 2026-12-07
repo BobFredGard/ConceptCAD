@@ -596,7 +596,7 @@
     libre.className='mepScaleLibre';libre.style.width='5em';libre.value=mepScaleText(v.scale);
     libre.title='Échelle de votre choix : 3:4, 1:6, 2:3, 1/7 ou 0,75';
     libre.style.display=inList?'none':'';
-    const pose=s=>{mepEdit('échelle',()=>{v.scale=s;});mepSideShow();};
+    const pose=s=>{mepSetViewScale(v,s);mepSideShow();}; // la mère et ses vues liées ensemble
     sel.onchange=()=>{
       if(sel.value==='autre'){libre.style.display='';libre.focus();libre.select();return;}
       pose(+sel.value);

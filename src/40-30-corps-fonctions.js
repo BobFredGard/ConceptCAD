@@ -184,6 +184,11 @@ function bodyTextColor(be){
     return c?cssHex(c):'';
   }catch(e){return '';}
 }
+function bodyVisMine(b,id){
+  // V1.6.13 : corps affiché qui appartient au corps id — un STEP / STL importé est affiché sous l'id
+  // de sa FONCTION (kind 'import'), l'œil du corps ne le trouvait pas (Fred, 07/12)
+  return !!(b&&!b.ghost&&(b.id===id||(b.kind!=='body'&&bodyIdOfRuntime(b)===id)));
+}
 function bodyToggleVis(id){
   // Œil du corps = VUE SEULE : le mesh disparaît de la 3D, rien d'autre ne bouge.
   // Le corps reste dans le rejeu (f.visible inchangé), reste le corps actif, et
@@ -197,15 +202,17 @@ function bodyToggleVis(id){
       // revient par l'œil : on ne défait QUE ce qu'on a fait.
       const s=(typeof faoSetup==='function')?faoSetup():null;
       if(s&&s.stockSrc==='body'&&s.stockBody===id)s.stockBodyHid=false;
-      const bd=(typeof bodies!=='undefined'&&bodies?bodies:[]).filter(function(b){return b&&b.id===id;})[0];
-      if(bd){bd.visible=true;if(bd.mesh)bd.mesh.visible=true;}
+      (typeof bodies!=='undefined'&&bodies?bodies:[]).filter(function(b){return bodyVisMine(b,id);}).forEach(function(bd){
+        if(doc.bodyVis&&doc.bodyVis[bd.id]===false)delete doc.bodyVis[bd.id];
+        bd.visible=true;if(bd.mesh)bd.mesh.visible=true;});
       markDirty();refreshParts();renderTree();
+      try{asmOwnRefresh();}catch(e){}
       return;
     }
     doc.bodyVis=doc.bodyVis||{};doc.bodyVis[id]=false;
-    const bd=(typeof bodies!=='undefined'&&bodies?bodies:[]).filter(function(b){return b&&b.id===id;})[0];
-    if(bd){bd.visible=false;if(bd.mesh)bd.mesh.visible=false;}
+    (typeof bodies!=='undefined'&&bodies?bodies:[]).filter(function(b){return bodyVisMine(b,id);}).forEach(function(bd){bd.visible=false;if(bd.mesh)bd.mesh.visible=false;});
     markDirty();refreshParts();renderTree();
+    try{asmOwnRefresh();}catch(e){}
   }catch(e){}
 }
 function bodyEnabledOf(id){

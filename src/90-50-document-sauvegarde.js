@@ -54,8 +54,13 @@ function docHashSrc(d,sansNomsHotes){
   // la clé des points de contrôle (20-70) — un _calc enregistré dans SIRAP-14-000 changeait la clé
   const stripFeat=({_mesh,_m,_perdues,_calc,_rate,...r})=>r;
   const stripCg=c=>{const o=cgClean(c);delete o.st;delete o.msg;delete o.ai;return o;};
-  return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{})},nomsSansCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
+  return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{})},docHashCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
 }
+// V1.6.24 : la « dernière lecture » d'une référence à un autre composant (sig de e.ext, des références
+// xf / xe : repère + empreinte du composant visé) n'entre pas dans l'empreinte. Deux pièces qui se
+// regardent l'une l'autre (001 projette une arête de 002, 002 une arête de 001) changeaient chacune
+// d'empreinte en notant celle de l'autre : recalcul sans fin (Fred, 07/12, MERLIN-44-000).
+function docHashCles(k,v){return k==='sig'&&this&&Array.isArray(this.path)?undefined:nomsSansCles(k,v);}
 function docHashOf(d){
   try{
     const s=docHashSrc(d);

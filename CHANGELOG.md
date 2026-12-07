@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**931 versions**, de `2026-09-28b` à `V1.6.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**958 versions**, de `2026-09-28b` à `V1.7.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10640,3 +10640,412 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** sur une copie de MERLIN-45-002 : « = » de la 7 H8 et de la 5 H8 parallèles à leur cote, entre la pièce et la cote ; tenon 7 × 5 avec cotes 3D : les 2 rappels de la cote 5 partent du bout de l'épaulement.
 
 **Test** : test_mep_rappels_axes (point sous un tenon, arête qui traverse la ligne de cote), test_mep_egalites 11 (rappels de longueurs différentes — échoue sans la correction).
+
+## V1.6.12 - Plan : cotes qui suivent une arête déplacée de loin (hauteur d'extrusion)
+
+**Demande** (Fred, 07/12, MERLIN-45-007) : « Je modifie un plan, juste la hauteur de la 1ère extrusion et voici ce qu'il en résulte » — cotes 12,5 et 3 de la goupille restées à leur place, rappels et lignes en biais.
+
+**Cause** : un point accroché à une arête (index + forme) retrouve l'arête près de sa place d'avant (mepAxisTrackLine, 3 mm au plus) ; la tête est montée de 10 mm, l'arête n'était pas retrouvée et le point restait à sa dernière place connue. Mais le départ des rappels (mepDimLine, cote entre 2 arêtes parallèles) prenait l'arête par son index, donc à sa nouvelle place : rappels en biais.
+
+**Corrections**
+
+- **Suivi** (mepIdxFollow) : arête non retrouvée près de sa place → l'entité au même rang, de même nature, parallèle et de même longueur est la même arête déplacée ; la cote 12,5 devient 22,5, la cote 3 reste 3 sur la tête.
+- **Rappels** : le départ au coin de l'arête n'est pris que si l'arête passe par le point coté ; sinon rappel droit depuis le point.
+
+**Vérifié** sur une copie de MERLIN-45-007 (extrusion 15 → 22,5) : 22.5 ±0.1 et 3 +0.03/+0 sur la tête, rappels horizontaux.
+
+**Test** : test_mep_rappels_axes 4 (tête montée de 10 mm, point perdu — échoue sans la correction).
+
+## V1.6.13 - STEP édité : pièces en transparence, œil du corps
+
+**Demande** (Fred, 07/12, SIRAP-14-000) : « Assemblage : impossible de cacher ou mettre en transparence un import STEP », puis « quand je l'édite, je veux pouvoir cacher ou rendre transparent les composants qui le composent ».
+
+**Causes**
+
+- La transparence pièce par pièce d'un STEP (clic droit → ◐ Transparence, f.occGl, V1.3.40) n'était dessinée que dans l'image d'assemblage : en modélisant le STEP, le réglage était noté mais rien ne changeait à l'écran.
+- Le 👁 du corps ne cachait pas un STEP importé : son maillage est affiché sous l'id de sa fonction (kind 'import'), l'œil cherchait l'id du corps.
+
+**Corrections**
+
+- **Transparence en édition** (importHideApply, importGlassKids) : les triangles des pièces en verre quittent le maillage opaque de l'import et sont redessinés en maillages enfants, avec les passes de verre d'un corps transparent. Une pièce en verre ne se clique pas dans la vue (on clique au travers). Masquer une pièce en verre retire aussi son verre.
+- **Image d'assemblage** (importGlassSplit) : la pièce en verre est reprise de l'origine du maillage, plus des triangles aplatis.
+- **STEP seulement déplacé** (occRigidGeo) : ses pièces en verre restent dessinées, opaques (comme avant).
+- **Œil du corps** (bodyToggleVis, bodyVisMine, refreshParts) : cache et montre aussi les imports du corps ; l'image d'assemblage du composant suit sans rejeu (asmOwnRefresh).
+
+**Vérifié** dans l'appli sur une copie de SIRAP-14-000 avec MERLIN-37-000.step inséré puis ouvert : deux pièces à 60 % et 85 %, masquées puis remontrées, œil du corps, retour à l'assemblage.
+
+**Test** : test_import_edition_verre 17 (maillage écrit à la main, sans noyau).
+
+## V1.6.14 - STEP déplacé : cacher et transparence en édition
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, pièces barrées dans l'arbre mais toujours à l'écran) : « rien ne se cache, rien ne se met en transparence ».
+
+**Cause** : ce composant est un STEP **seulement déplacé** (import + « Déplacer », V1.3.44). Le corps affiché est alors une copie déplacée du maillage de l'import (occRigidGeo), pas le maillage de l'import : importHideSet retouchait un maillage qui n'est pas à l'écran, et V1.6.13 y laissait les pièces en transparence opaques.
+
+**Corrections**
+
+- **Copie reliée à son import** (occRigidGeo) : occRigide = {fid, m} — la fonction d'origine et son déplacement.
+- **Retouche sur place** (occRigidRefresh, appelé par importHideSet et importFeatEdit) : pièces masquées, transparence et couleurs reportées dans le corps affiché sans rejeu — 4,5 s par clic → 0,1 à 0,2 s sur nha5289602_asm (502 587 triangles). Refus (rejeu ordinaire) si les maillages ne se correspondent plus.
+- **Transparence** (occRigidGlass, importGlassKids avec hôte et déplacement) : les pièces en verre sont des maillages enfants du corps déplacé ; re-cliquer sans rien changer les garde.
+- **Image d'assemblage** (importGlassSplit, asmCaptureActive) : pièces en verre d'un corps déplacé reprises de l'import d'origine, puis déplacées.
+
+**Vérifié** dans l'appli sur une copie de MERLIN-44-000, composant nha5289602_asm ouvert : pièce masquée puis remontrée, sous-ensembles en transparence, image d'assemblage, Ctrl+Z.
+
+**Test** : test_import_edition_verre 28 (E1 à E11 : corps déplacé écrit à la main).
+
+## V1.6.15 - STEP édité : une pièce transparente se clique
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, presque toutes les pièces en transparence) : « je veux sélectionner une face dans l'édition du STEP pour ajouter un trou et impossible », « c'est juste pour choisir une face et faire une esquisse ».
+
+**Cause** : depuis V1.6.13, les triangles d'une pièce en transparence étaient aplatis dans le maillage du corps (comme ceux d'une pièce masquée) et redessinés à part, en verre, par des maillages non cliquables. Le clic passait donc au travers : « Aucune face », pas d'esquisse possible sur une pièce transparente.
+
+**Correction** (importHideApply, importGlMark, impGlDiscard) : les triangles des pièces en verre restent à leur place dans le maillage du corps ; leurs sommets sont marqués (attribut impGl) et la matière opaque ne les dessine pas (comme ses passes de verre). Tout ce qui lit le maillage — face, arête, mesure, esquisse sur une face — voit de nouveau la pièce. Même chose pour un STEP seulement déplacé (occRigidGeo, occRigidRefresh). Seules les pièces masquées restent aplaties.
+
+**Vérifié** dans l'appli sur une copie de MERLIN-44-000, composant nha5289602_asm : face d'une pièce transparente sélectionnée, esquisse ouverte dessus, pièces masquées puis remontrées (0,3 s).
+
+**Test** : test_import_edition_verre 33 (A2 à A2d, E8b : triangles marqués et non aplatis, matière qui les saute) ; tests/appvm.cjs — une classe THREE peut être posée par un test.
+
+## V1.6.16 - Gros STEP déplacé : esquisse ouverte et fermée sans figer
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm) : « Quand on clique une face, le modèle se fige 3 s », « juste pour choisir une face et faire une esquisse », « et à la fermeture aussi ».
+
+**Causes** (mesurées sur une copie, 21 618 faces, 116 594 arêtes) : chaque modification du composant rejoue le corps « STEP + Déplacer », et ce rejeu refaisait des calculs dont le résultat est celui de l'import, déplacé.
+
+- **Faces pour les mesures d'assemblage** (asmFaceTable) : relues sur le solide déplacé, refait à chaque rejeu — 2 s à chaque fois.
+- **Copie du STEP** (occReplayBodyGen) : l'import en tête de corps était recopié et renommé à chaque rejeu, puis jeté dès que l'étape suivante était reprise de son point de contrôle — 0,65 s.
+- **Recalcul de fond** (fondMaillagePrend) : à la fermeture d'une esquisse (et à toute modification passée en arrière-plan), les 21 000 faces du solide déplacé étaient maillées par tranches pour l'affichage — une vingtaine de secondes de calcul — alors que le rejeu final affiche le maillage de l'import.
+
+**Corrections**
+
+- asmFaceTable : STEP seulement déplacé → table lue sur le solide de l'import, déplacement en plus, gardée avec lui (comme un STEP resté tel quel, V1.3.41).
+- occReplayBodyGen : import en tête de corps repris par une poignée sur son point de contrôle (occCkPrise), comme les autres étapes.
+- fondMaillagePrend : les corps « STEP seulement déplacé » ne sont plus maillés en fond.
+- skBRepPlanarRefs : les objets rendus par le noyau pour chaque arête lue à l'ouverture d'une esquisse sont libérés (116 000 arêtes : autant d'objets laissés à chaque ouverture).
+
+**Mesuré** dans l'appli sur la copie (même poste, avant → après) : ouverture d'une esquisse sur une face 8,5 à 8,9 s → 1,3 s ; fermeture, calcul total 22 s → 1,1 s. Table des faces contrôlée contre le maillage affiché (17 163 points de plans à 0,005 mm, 11 544 de cylindres à 0,001 mm).
+
+**Test** : test_import_deplace 21 (17 à 21 : une seule copie par rejeu sans changement, solide repris entier, rien à mailler en fond).
+
+## V1.6.17 - Gros STEP : entrer dans une esquisse sans attendre les suggestions
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, après V1.6.16) : « Toujours aussi long pour entrer dans une esquisse. La sélection des faces, ok », « Pour en sortir c'est rapide ».
+
+**Cause** : « Pièce qui propose » lit la pièce en fond après chaque rejeu : pour chaque arête, 12 points sondés dans la matière. Sur ce STEP (21 618 faces) un point coûte environ 12 ms, soit ~145 ms par arête : la lecture des 1 500 premières arêtes prenait plus de 3 minutes, par à-coups, recommençait à chaque rejeu et continuait pendant l'ouverture de l'esquisse (mesuré : 12,9 s de sonde sur 13,4 s d'attente).
+
+**Correctif** (src/93-piece-propose.js) :
+- ppTropGros : un corps de plus de 4 000 faces n'est plus lu (on n'en lisait de toute façon que 1 500 arêtes sur 116 000).
+- ppRead : un corps dont la sonde dépasse 30 ms par arête en moyenne (après 12 arêtes) est abandonné ; la lecture de fond s'arrête dès que ce n'est plus calme (esquisse ouverte, rejeu) au lieu d'aller au bout. Une demande écrite va toujours au bout.
+
+**Mesuré** dans l'appli sur la copie : au repos après ouverture, plus aucune sonde (avant : appli saccadée pendant plusieurs minutes).
+
+**Test** : test_piece_propose 115 (39b à 39g : gros corps pas lu, corps ordinaire lu, corps lent abandonné et sonde libérée, lecture de fond qui cède, demande écrite menée au bout).
+
+## V1.6.18 - Gros STEP avec un perçage : de 2 minutes à une quinzaine de secondes
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, 110 pièces, 21 600 faces) : « La fonction trou bloque aussi », « C'est super long à ouvrir avec une opération de perçage dans le STEP importé », « Il faut comprendre pourquoi », « 24 s c'est long encore pour un fichier mort (STEP) ».
+
+**Cause** : dès qu'une fonction suit le STEP, le corps n'est plus « seulement déplacé » (V1.3.44) et repasse par le chemin des pièces ordinaires, qui retraite tout le STEP à chaque rejeu. Mesuré sur une copie, par rejeu (création du perçage 125 s, changement de profondeur 148 s) :
+- affichage : les 21 800 faces maillées à la finesse d'une petite pièce (88 s), résultat jeté parce qu'il dépasse le budget de triangles, puis le solide remaillé trois fois « en plus grossier » — le noyau ne regrossit jamais un maillage : 30 s de plus, 2,66 millions de triangles (le STEP seul en affiche 0,5) ;
+- nettoyage des coutures après découpe (occUnifyCutSeams) : ShapeUpgrade_UnifySameDomain sur le composé entier (38 s), qui refait toutes les faces et leur fait perdre leur maillage ;
+- facettes gardées par face (20-25) : sans effet sur un STEP d'assemblage (faces « à position », non greffables) ; les faces à mailler étaient alors données au mailleur comme 21 600 faces isolées, chacune comparée aux autres (66 s, contre 3 s pour le solide entier) ;
+- découpe : le composé des 110 pièces passé entier au noyau (6 s) pour un perçage qui en touche une ;
+- faces d'accroche des esquisses (asmSkCaptureFaces) : une carte des faces du solide refaite pour chacune des 4 000 faces lues (12,7 s).
+
+**Correctif** :
+- occCutLocal (20-10), pris par occCut et occCutKids : un composé d'au moins 8 pièces n'est découpé (et nettoyé de ses coutures) que dans les pièces dont la boîte touche l'outil ; les autres sont reprises telles quelles, à leur place, avec leurs noms et leur maillage. occUnifyCutSeams ne repasse pas sur un résultat déjà nettoyé pièce par pièce.
+- occImportGros (20-72) : corps bâti sur un STEP dont le maillage dépasse déjà le budget d'affichage → affiché à la finesse de cet import (0,5 mm / 0,5 rad), sans budget (occRebuild) ; plus préparé en fond à la finesse des petites pièces (fondMaillagePrend).
+- occApplyBodyMove : pour un tel corps, le maillage suit le déplacement (4e argument de BRepBuilderAPI_Transform) : seules les faces neuves sont maillées.
+- occTriPosFaces : plus de 1 500 faces à mailler → le solide entier est donné au mailleur.
+- nomsFacesLecteur (20-05) : une carte des faces pour tout le solide, utilisée par asmSkCaptureFaces.
+
+**Mesuré** dans l'appli sur la copie (même poste, plus lent que celui de Fred) : calcul complet de la pièce avec son perçage 125 s → 15,7 s ; 502 775 triangles au lieu de 2,66 millions ; découpe 6,2 s → 0,8 s ; coutures 38 s → 0,5 s ; maillage 118 s → 1 s (+ 2 s de lecture). Les 21 627 faces gardent leur nom. Reste, à chaque rejeu : relecture des faces, des arêtes et des tables d'assemblage du STEP (≈ 10 s).
+
+**Connu, non traité** : les pièces du STEP cachées ou en transparence (V1.6.13 à V1.6.15) reviennent pleines dès qu'une fonction suit le STEP.
+
+**Test** : test_decoupe_locale 32 (noyau réel : volume, noms, pièces reprises telles quelles, ordre et sous-ensembles gardés, cas où la voie ne s'applique pas).
+
+## V1.6.19 - Mesure : pièces d'un STEP en transparence mesurées perpendiculairement aux faces
+
+**Demande** (Fred, 07/12, capture d'une cote en biais « 59.87 mm ») : « La mesure entre un import et une pièce n'est toujours pas perpendiculaire aux faces ! ».
+
+**Cause** : une cote libellée « … mm » entre les deux points cliqués est le repli de la mesure quand l'une des deux faces n'a pas de géométrie exacte. Dans l'assemblage (et autour de la pièce en Modéliser), les pièces d'un STEP rendues transparentes une à une (V1.3.40, V1.6.13) sont dessinées en maillages à part (importGlassSplit), créés sans leurs groupes de faces ni leur table de faces exactes : toute mesure prise sur l'une d'elles retombait sur la distance entre points. Les pièces restées opaques du même STEP se mesuraient bien.
+
+**Correctif** : `48 asmGlassFaces` — le maillage à part reprend, dans l'ordre où ses triangles ont été copiés, les groupes de faces d'origine et la face exacte (plan / cylindre) de chacun ; `47 asmCaptureActive` les range avec l'image du composant ; `90-30 importGlassSplit` rend les groupes copiés. `ASM_CACHE_V` 6 : images d'assemblage gardées sur le poste refaites une fois. Le clic allume maintenant la face entière d'une pièce transparente, plus un seul triangle.
+
+**Vérifié** dans l'appli sur une copie de MERLIN-44-000 : 12 pièces de nha5289602_asm en transparence → leur maillage porte 12 936 faces, dont 6 563 plans contrôlés sur leurs triangles ; face plane d'une pièce transparente ↔ face d'une pièce opaque : deux plans reconnus. Le cas exact de la capture de Fred n'a pas pu être rejoué (sa version de l'assemblage n'est pas dans les copies) : à confirmer par lui.
+
+**Test** : test_import_edition_verre 39 (E1 à E6 : groupes dans l'ordre copié, face sans géométrie, groupe borné, table refusée si les comptes diffèrent, lecture par asmMeasGeom).
+
+## V1.6.20 - Gros STEP percé : modifier le perçage en 5 à 7 secondes
+
+**Demande** (Fred, 07/12, nha5289602_asm, suite de V1.6.18 : « 24 s c'est long encore pour un fichier mort (STEP) », puis « Secondes du perçage »).
+
+**Cause** : après V1.6.18, chaque rejeu relisait encore tout le STEP, dont rien n'avait changé hors de la pièce percée : les 500 000 triangles déjà posés sur ses faces relus au noyau (2 s), le plan / cylindre de ses 21 600 faces pour la table des mesures d'assemblage (2 s), et ses 116 000 arêtes listées pour n'en ranger que 8 000 dans l'image du composant (2 s).
+
+**Correctif** :
+- `20-25 occTriPosFaces` : corps de plus de 1 500 faces arrivé déjà maillé (maillage de l'import) — les triangles lus sont gardés par empreinte de face (clé « m| », sans poignée du noyau) et repris tant que la face porte le même nombre de triangles (`occFaceNbTri`) ; un petit corps déjà maillé reste traité comme avant.
+- `48 asmFaceTableCalc` : plan / cylindre de chaque face gardé par empreinte (`asmCanonMemo`), les empreintes étant celles que l'affichage vient de calculer (`occEmpDeSolide`).
+- `20-40 occListEdges(shape,max)` : lecture arrêtée dès que les arêtes demandées y sont ; `20-05 nomsSurAretes` s'arrête à la dernière arête de la liste ; `46 asmSkCaptureEdges` ne demande que ce qu'il range.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 (même poste) : création du perçage 125 s (V1.6.17) → 19 s ; changement de profondeur 148 s → 5,4 à 7 s (V1.6.18 : une douzaine de secondes). Reste par rejeu : empreintes des faces 1,3 s, découpe 1 s, copies des points de contrôle 0,9 s, arêtes et noms 2 s ; à la création : classement des arêtes vives 6,6 s, une fois.
+
+**Test** : test_decoupe_locale 44 (noyau réel : liste d'arêtes bornée = début de la liste complète ; 260 blocs déjà maillés lus une fois puis repris à l'identique, 3 faces relues après un perçage ; table des faces lue une fois).
+
+## V1.6.21 - Gros STEP percé : les pièces cachées ou en transparence le restent
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm) : défaut noté en V1.6.18 — dès qu'une fonction (perçage) suit le STEP, les pièces cachées ou mises en transparence reviennent pleines dans la vue d'édition (« Oui, vas-y »).
+
+**Cause** : un STEP seul, ou seulement déplacé, est affiché par le maillage de l'import, qui connaît ses pièces (table face → pièce, `impOcc`). Dès qu'un perçage le suit, le corps affiché est le solide exact remaillé (`occImportGros`) : il ne portait aucune table, donc ni `f.hidOcc`, ni `f.delOcc`, ni `f.occGl` n'y étaient appliqués. Les arêtes, l'image d'assemblage et le clic droit « pièce du STEP » l'ignoraient de même.
+
+**Correctif** :
+- `90-30 importGrosVue` (appelé par `20-70 occRebuild` pour un gros corps) : le solide du corps est relu comme à l'import (`importStepOcc` : même parcours, mêmes n° — la découpe locale de V1.6.18 garde l'ordre des pièces) ; même nombre de pièces que l'import → le maillage du corps reçoit la table (`impOcc`, `impBody`), puis le traitement de l'import : `importHideApply(f,g)` (aplatir les cachées, marquer celles en verre) et `importGlassKids(…,g)` (verre). La paroi du perçage suit la pièce percée. Table gardée par empreinte du corps (`importGrosOcc`). Nombre de pièces différent (pièce coupée en deux) : rien, comme avant.
+- `90-30 importGrosRefresh` : cacher / montrer / transparence retouchés sur place, sans rejeu (`importHideSet`, `importFeatEdit`).
+- `20-72 occImportGrosF` : rend la fonction import du gros corps.
+- `20-50` : arêtes des pièces cachées non tracées (`importGrosBody`, `bodyVisSig`, `edgeOverlayData`) ; `47 asmCaptureActive` + `importGlassSplit` : pièces en transparence reprises à part dans l'image d'assemblage ; `90-10`, `90-20 importPieceAt` : clic droit sur une pièce du corps percé.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 (110 pièces, perçage dans la 1re) : aire et triangles de chaque pièce identiques entre l'import et le corps percé, sauf la pièce percée ; 2 pièces cachées (42 285 triangles) et 2 en transparence (68 949) : en place après la création du perçage et après un changement de profondeur ; cacher 91 ms, transparence 85 ms (sans rejeu) ; arêtes tracées 56 132 → 47 134 ; image d'assemblage : pièce en verre à part, avec ses 4 113 faces exactes.
+
+**Test** : test_import_edition_verre (section F, 17 vérifications) ; test_decoupe_locale 50 (noyau réel : mêmes n° de pièce avant et après le perçage, paroi du perçage dans la pièce percée).
+
+## V1.6.22 - Assemblage : une modification ne relance plus les composants en boucle
+
+**Demande** (Fred, 07/12, MERLIN-45-000) : « J'ai des mises au ralenti pas cool », « après modifications, entrée sortie d'un composant », « ce fichier lague avec un bandeau vert qui se déplace tout en haut », « ensuite le déplacement ou la rotation lague, par à-coups ».
+
+**Cause** : une extrusion « jusqu'à une face » de la même pièce relit sa profondeur, avant chaque rejeu, sur les corps affichés (`resolveExtrudeUpto`, cherchés par leur id). Au retour dans un composant (`asmActivate`, donc à chaque passe d'`asmBuildSnapshots`), les corps encore affichés sont ceux du composant qu'on quitte — et ils portent les mêmes id (« b1 »). Dans MERLIN-45-001, la « Découpe Esquisse 17 → face » lisait donc sa face dans 002 ou 004 : profondeur −1,05, −8,35 ou −3,4 selon la pièce quittée, congé 3 faces suivant en échec une fois sur deux, décalage de l'« Extrusion Esquisse 4 → face » refusé par moments. Le document de 001 changeait ainsi d'empreinte à chaque passage : 002 et 004, qui projettent ses arêtes, étaient déclarés périmés, rejoués, puis 001 de nouveau (3 s), et ainsi de suite — 4 rejeux complets de 001 par modification (24 s d'écran figé par tranches, d'où les à-coups en tournant la vue), et 7 s figées dès l'ouverture, le fichier ayant été enregistré avec une profondeur fausse.
+
+**Correctif** : `00 bodiesDoc` — le document dont `bodies` est l'affichage, posé par `30 buildDone` ; `70 resolveExtrudeUpto` ne lit plus les corps d'un autre document (profondeur gardée, relue sur la bonne pièce au rejeu suivant).
+
+**Mesuré** dans l'appli sur une copie de MERLIN-45-000 : ouverture, plus longue tâche 7,4 s → 0,7 s ; modification d'une extrusion de 001 : 3,6 + 6,2 + 12,3 s figées → 3,0 s (5,1 s la première fois), puis 0,4 et 0,6 s pour 002 et 004 ; profondeur de la découpe stable à −1,05, congé 3 faces sans erreur ; entrer dans 002, revenir dans 001, revenir à l'assemblage : 0,2 s au plus. Reste, non traité : la copie « sans perçages ni chanfreins » de la FAO (`faoCorpsFao`, 2 s) refaite après chaque modification, même en modélisation.
+
+**Test** : test_jusqua_autre_composant (7 vérifications, inscrit dans run.cjs et run-fast.cjs).
+
+## V1.6.23 - FAO « sans perçages ni chanfreins » : la copie attend le calcul d'un parcours
+
+**Demande** (Fred, 07/12, MERLIN-45-000, reste noté en V1.6.22) : « Oui, repousse-le ».
+
+**Cause** : après chaque rejeu, la FAO relit son état (clés des parcours `faoMovesPreload`, opérations périmées `faoStaleScan`, tout prêt ? `faoMovesAllReady`, aperçu `faoOpMovesTry`). Ces lectures appellent `faoActiveMesh` seulement pour que les maillages des corps existent — mais `faoActiveMesh` passe par `faoCorpsFao`, qui refaisait la copie « sans perçages ni chanfreins » (second rejeu du corps : 2 s sur MERLIN-45-001) dès que la pièce avait changé, même en modélisation. Or la clé d'un parcours ne lit pas la copie : elle lit l'empreinte de ses fonctions (`faoSdSig`, V1.5.33 : « la copie n'est refaite qu'au calcul d'un parcours »).
+
+**Correctif** : `89-fao-sans-details faoMeshLecture` — ces quatre lectures passent par lui ; `faoCorpsFao` y rend la copie si elle est à jour, sinon la vraie pièce, sans rien calculer. La copie est faite au premier calcul qui en a besoin (génération d'un parcours, simulation, sélection). Clés, opérations périmées et parcours gardés : inchangés.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-45-000 : entrer dans 001, 5,3 s → 3,4 s ; première modification d'une extrusion de 001, 5,1 s → 3,5 s (les suivantes : 3 s, le rejeu de la pièce lui-même) ; aucune copie refaite en modélisation ; les opérations du posage passent « à régénérer » puis reviennent à jour quand la modification est annulée, comme avant ; copie faite à la première demande en FAO (2,1 s).
+
+**Test** : test_fao_sans_details (section 8, 7 vérifications, noyau réel).
+
+## V1.6.24 - Assemblage : deux pièces qui se regardent ne se recalculent plus sans fin
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « V1.6.23 -> l'écran lague toujours », « tu vois la lumière verte là haut », « j'ai trouvé, il cherchait une pièce qu'il ne trouvait plus », « dès que j'enlève la 003, tout redevient normal ».
+
+**Cause** : une arête projetée d'un autre composant garde sa dernière lecture (`e.ext.sig` : repère de l'instance visée + empreinte du composant visé ; de même les références « jusqu'à » et de construction). Cette lecture était comptée dans l'empreinte du document (`docHashSrc`). Quand deux pièces se regardent l'une l'autre (MERLIN-44-001 projette des arêtes de 002, 002 des arêtes de 001), noter l'empreinte de l'autre changeait la sienne : `asmExtStale` ne se vidait jamais, `asmExtSyncSoon` relançait `asmExtSync` après chaque passe — 210 rejeux par minute, la barre d'ouverture jamais retirée, la vue par à-coups. Les clés des images gardées (`47-assemblage-cache`, même texte) changeaient aussi à chaque tour : jamais reprises à l'ouverture.
+
+**Correctif** : `90-50-document-sauvegarde docHashCles` — la clé `sig` d'un objet portant un chemin d'instance (`path`) n'entre plus dans l'empreinte ; le chemin visé, les cotes et les autres signatures (STEP dérivé) y restent. Les fichiers qui portent de telles références ont une nouvelle empreinte : leurs images sont refaites une fois, puis gardées.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 du 07/12 : au repos, une tâche de 1,5 à 2,2 s toutes les 2 s, sans fin → aucune ; barre d'ouverture retirée ; fichier ré-enregistré puis rouvert : calme après la lecture du STEP.
+
+**Test** : test_empreinte_references_croisees (7 vérifications, inscrit dans run.cjs et run-fast.cjs).
+
+## V1.6.25 - Projeter une arête d'un gros STEP depuis une autre pièce ; recalage qui ne s'acharne plus
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « dans l'assemblage, la pièce 002 ouverte, une esquisse en cours, impossible de projeter une arête du STEP » ; « dès que je mets une contrainte entre ces 2 faces, ça lague ».
+
+**Cause** : 1. la capture des arêtes d'un composant pour les autres (`asmSkCaptureEdges`) s'arrête à 8 000 ; nha5289602_asm en compte 56 575 : 6 arêtes sur 7 n'étaient proposées ni à Projeter ni aux références. 2. `asmExtSync` s'arrête après trois passes quand des pièces se renvoient la balle, mais `asmExtSyncSoon` (après chaque rejeu) le relançait aussitôt, sans fin.
+
+**Correctif** : `46-assemblage-modele asmSkPedges` / `asmSkSuite` — au-delà du plafond, la suite est lue à la demande sur le solide du STEP d'origine (`importGeom`, liste lue une fois et gardée sur le poste), déplacée comme le corps (Déplacer), sans doubler les arêtes déjà capturées ni reprendre celles des pièces supprimées ; rien de plus à chaque rejeu ni dans le fichier. `asmSkExtEdges` garde la liste vue par repère (`asmSkVuMemo`). `asmXeEval`, `48-assemblage-jusqua` lisent la liste complète. `asmExtRonde` — trois passes sans stabilité : message « Références circulaires entre … : recalcul arrêté, positions gardées », et la relance automatique attend le prochain geste (clic, touche, molette).
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000, 002 active : arêtes du STEP proposées 8 000 → 56 587 ; première lecture 0,15 s, ensuite 0 ; projection d'une arête de rang 20 111 réussie ; survol de Projeter 36 à 51 ms.
+
+**Test** : test_projeter_gros_step (12 vérifications, inscrit dans run.cjs et run-fast.cjs).
+
+## V1.6.26 - Retirer la pièce qu'on édite : l'assemblage garde son contenu
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « après avoir enlevé la pièce 003 son repère persiste », « il a fallu fermer puis réouvrir l'assemblage pour qu'il disparaisse ».
+
+**Cause** : `asmDeleteOcc` retirait l'occurrence et purgeait son composant AVANT de quitter l'instance éditée. `asmSync` (« le composant actif doit toujours être doc ») ne trouvait plus le composant actif, se rabattait sur la racine et lui donnait le document courant — celui de la pièce retirée. Le contenu de l'assemblage était remplacé par celui de la pièce : elle restait affichée, repères compris, et un enregistrement aurait écrit la pièce à la place de l'assemblage. Par ailleurs `cgPaintIfNeeded` ne vidait pas la construction affichée au retour dans un document sans construction.
+
+**Correctif** : `46-assemblage-modele asmDeleteOcc` — on remonte au porteur avant de retirer l'occurrence ; `asmPurge` — composant actif purgé : la racine redevient active avec SON document. `79-construction-interface cgPaintDoc` — `cgDraw` note le document dessiné, `cgPaintIfNeeded` redessine une fois quand il a changé.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 : avant, après le retrait de la pièce éditée, la racine portait le nom et le contenu de la pièce (« MERLIN-44-002 » à la place de « MERLIN-44-000 »).
+
+**Test** : test_asm_retirer_piece_editee (11 vérifications), test_construction_autre_document (6), inscrits dans run.cjs et run-fast.cjs.
+
+## V1.6.27 - Goupilles : par le centre ou par une extrémité, sur l'arête du cylindre cliqué
+
+**Demande** (Fred, 07/12) : « le placement des goupilles n'est pas optimisé. Il faut pouvoir les placer par leur centre, centre positionné sur l'arête sup ou inf d'un cylindre, le choix se fait par la position du clic / milieu cylindre. Je dois pouvoir aussi positionner par rapport à une extrémité, toujours sur l'arête sup ou inf d'un cylindre choisi, même règle. Je dois pouvoir intervertir l'extrémité au choix ! »
+
+**Avant** : « Sur des trous » posait le centre de la goupille au milieu, sur l'arête haute ou sur l'arête basse du trou, « au plus court » du clic entre ces trois points ; dans un trou lamé, toujours le cylindre sous le lamage ; aucune pose par un bout.
+
+**Correctif** (48-composants-normalises) :
+- « Attacher par » : centre de la goupille ou extrémité (`STD_PIN_BY`, `stdUi.pinBy`).
+- « Selon le clic » (`stdPinAt`) : clic au-dessus du milieu du cylindre → arête haute, au-dessous → arête basse (le milieu n'est plus proposé que sur demande, pour le centre).
+- Le cylindre est celui qu'on clique (`stdPinCyl`, `stdPinOnCyl`, `segs` de `stdHoles`) : dans un trou lamé, le lamage ou le trou dessous ; le même dans chaque trou identique.
+- Par une extrémité (`stdPinShift`) : la liaison vise toujours le point de l'axe sur l'arête, décalée de ± L/2 le long de l'axe — goupille dans le cylindre par défaut.
+- « ⇄ Intervertir l'extrémité » (`stdPinSwap`, `stdPinEndOf`) : dans la fenêtre (retourne tout de suite les goupilles de la dernière pose, vaut pour les suivantes) et dans le panneau Placement de la goupille (48-assemblage-placement) ; une étape d'annulation.
+- « Modifier… » la longueur (`stdReplace`) : le bout reste sur l'arête.
+
+**Vérifié** dans l'appli sur une plaque à trous simples et lamé : extrémité sur l'arête haute (centre à z = 5 pour une 12×30 dans une plaque de 20), intervertie (z = 35), bouton du panneau sur une seule goupille, lamage cliqué en bas puis en haut (centre à 13,6 puis 20).
+
+**Test** : test_composants_normalises 23b modifié, 23f à 23r ajoutés (13 vérifications).
+
+## V1.6.28 - Découpe « jusqu'à une face » : la profondeur ne change plus d'un recalcul à l'autre
+
+**Demande** (Fred, 07/12, MERLIN-44-003) : « Chanfrein, problème -> comprends pas pourquoi à la fin, j'ai cette forme en orange venue de nulle part ! »
+
+**Cause** : rien dans le chanfrein. La rainure (« Découpe Esquisse 3 → face ») s'arrête sur le fond du lamage, et `resolveExtrudeUpto` cherche cette face dans la pièce affichée — qui contient déjà la rainure. Or la rainure avale le fond du lamage : les deux fonds ne font plus qu'une face, au nom de la rainure (`ex_12…/bas#1`), le nom cible (`ho_5…/c0/s0/f2`) n'existe plus. Repli sur le triangle mémorisé (n° 173), renuméroté par la découpe : il tombait sur le dessous de la pièce, accepté malgré sa normale opposée → rainure à travers tout (−12). Dans cette pièce-là, le fond du lamage redevient une face à part : le rejeu suivant relisait −5. La profondeur alternait donc −12 / −5 à chaque recalcul (chaque retouche du chanfrein), et à −12 le « Congé 3 faces » du bout de la rainure s'arrondissait sur toute la hauteur (cylindre R6 couché) : c'est la bande courbe vue par transparence. Le fichier avait été enregistré dans cet état.
+
+**Correctif** : `70-extrusion resolveExtrudeUpto` — nom cible absent d'une pièce nommée : la profondeur gardée reste (plus de repli sur le triangle), et le message de perte n'est plus laissé à la première fonction du rejeu suivant ; le nom est lu sur le solide exact avant tout besoin du maillage affiché. `extUptoRelire` — après le rejeu, la cible est relue par son nom sur la pièce refaite ; profondeur différente : rejeu repris aussitôt (`20-70 projRefreshRerun`), y compris quand la pièce gardée dans le fichier est servie à l'ouverture (`30-marqueur-temps`).
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-003 : avant, 7 685 / 8 180 mm³ en alternance (17 / 16 faces) à chaque changement du chanfrein ; après, 16 faces et rainure à −5 dès l'ouverture, sur tous les recalculs ; lamage passé de 5 à 6 : rainure à −6 dans le même rejeu (un rejeu de retard avant).
+
+**Test** : test_decoupe_jusqua_face_avalee (11 vérifications, noyau réel), inscrit dans run.cjs et run-fast.cjs.
+
+## V1.6.29 - Mise en plan : les vues filles suivent l'échelle de la vue mère
+
+**Demande** (Fred, 07/12) : « Mise en Plan : Echelle -> les vues filles suivent l'échelle de la vue mère ! »
+
+**Cause** : le menu Échelle du panneau ne changeait que la vue choisie (`v.scale=s`). Les projections, coupes et vues auxiliaires ne reprenaient l'échelle de leur mère qu'au rejeu suivant (`mepReproject`) : entre-temps, des vues liées à deux échelles sur la planche ; et une échelle changée sur une fille était perdue au premier rejeu.
+
+**Correctif** : `98-mep-20 mepSetViewScale` — l'échelle se pose sur toute la famille, depuis la vue mère d'origine (`mepScaleParent` : projections, coupes, auxiliaires, et leurs propres filles). Chaque fille reste dans sa direction, à la même distance bord à bord de sa mère (l'alignement est gardé, les vues ne se montent pas dessus). Choisie sur une fille, l'échelle s'applique à la mère et à toute la famille. Un détail garde son agrandissement ; une vue sans lien ne change pas. Une seule annulation pour le tout. `98-mep-90` : le menu Échelle passe par là.
+
+**Test** : test_mep_echelle_famille (15 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+## V1.6.30 - Assemblage : l'esquisse ne part plus sur une autre pièce en sortant
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « Edition pièce -> je crée une esquisse dans la 002 et en sortant de l'esquisse, regarde où l'esquisse part » ; « le trou se fait du coup à la position de l'esquisse à sa sortie, donc décalée ».
+
+**Cause** : quand on change de composant (`46 asmActivate`), le solide encore affiché est celui du composant quitté jusqu'à la fin du rejeu. Or les projections sont relues AVANT ce rejeu (`projPreUpdate`) et, pour une esquisse pas encore utilisée par une fonction, sur le solide affiché. Après la sortie de l'esquisse, l'assemblage refait le tour des autres pièces puis revient à 002 : le cercle projeté de l'Esquisse 10 (trou Ø12 en 42,5 ; −105) cherchait alors son arête dans MERLIN-44-004, ou dans une goupille, et partait sur le cercle le plus proche (lamage Ø11 en 0 ; −34,2), la ligne et le centre de perçage avec lui. Le rejeu suivant remettait les points, pas le tracé 3D ; un perçage créé entre-temps prenait la place décalée.
+
+**Correctif** : `46 asmActivate` — le solide affiché est marqué « autre » dès que le document change ; `20-70 occRefShape`, `50-esquisse-1 projEdgesFor` et `skFacesPlanes` — rien ne se lit sur un solide marqué (projections, faces porteuses nommées, intersections) : le rejeu qui suit relit tout sur le bon solide. `20-70 projRefreshRerun` — une projetée recalée sans effet sur le solide fait redessiner le tracé 3D des esquisses.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 : avant, à l'ouverture, le cercle passait par 0 ; 0 (goupille) puis 0 ; −34,2 (004) et le tracé restait en −5,5…5,5 ; −39,7…78,8 ; après, 42,5 ; −105 à chaque relecture, tracé en 36,5…48,5 ; −111…8, y compris après un aller-retour dans 004 et dans une goupille, et après ouverture puis sortie de l'esquisse.
+
+**Test** : test_asm_projection_autre_piece (12 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+## V1.6.31 - Usinage : la fraise de départ a la hauteur de sa fiche
+
+**Demande** (Fred, 07/12) : « Outils -> es-tu sûr que les outils sont à la bonne échelle ? », « la fenêtre outil nickel », « c'est sur la hauteur ! », « le diamètre est bon, mais pas la hauteur. J'ai le même problème sur les forets aussi » (torique Ø25, longueur de coupe 62,5, dessinée trapue sur le parcours).
+
+**Cause** : la fraise qu'on fait glisser au point de départ d'une opération (V1.3.35) est bâtie par `faoViewerToolCreate`, qui donnait toujours 30 mm au corps. La simulation recale ensuite cette hauteur sur la fiche ; la fraise de départ, non : seul son diamètre suivait l'outil.
+
+**Correctif** : `88-fao-70 faoViewerToolCreate` — hauteur du corps en paramètre (absente : 30 mm, comme avant) ; `89-fao-depart faoDepSync` — la fraise de départ prend la longueur de coupe de la fiche (`faoToolDims`), qui entre dans sa signature : modifier la fiche la redessine. La prise à la souris suit la même hauteur.
+
+**Mesuré** dans l'appli sur « Poche et Contour », surfaçage à la torique Ø25 R2 : corps 25 × 30 avant, 25 × 62,5 après (fiche : Ø25, Lc 62,5). Simulation contrôlée au passage sur 11 types d'outils : diamètre et hauteur égaux à la fiche, rien à corriger.
+
+**Test** : test_fao_depart_hauteur (23 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+---
+
+## V1.6.32 - Usinage : « Usiner sans les poches », la fraise passe par-dessus
+
+**Demande** (Fred, 07/12, SIRAP-14-002) : « FAO : Posage -> on a ajouté cette fonction "Usiner sans les perçages", pour parler des perçages mais pas de poches. On va ajouter "Usiner sans les poches" pour passer par-dessus comme les trous », puis : « La liste c'est bien, mais dans l'exemple de la cavité, cela ne concerne que la poche qui appartient et commence au plan de fin. La fraise doit l'ignorer ».
+
+**Ajout** : fiche du posage, sous « Usiner sans les chanfreins », case **Usiner sans les poches** (`job.sansPoches`). Elle ouvre la liste des découpes de la pièce (extrusions qui enlèvent), une ligne par découpe d'origine, les copies d'une répétition comptées avec elle (« ×4 ») : cochée = retirée de la copie de la pièce que lit la FAO. Sans choix de l'utilisateur, est cochée la découpe qui commence au fond d'une autre découpe et s'y trouve (`faoSdPocheAuto`) ; le choix fait est gardé dans `job.poches`. Survol d'une ligne : la découpe encadrée en orange dans la vue.
+
+**Code** : `89-fao-sans-details` — le mode de la copie porte les découpes ignorées (« PC#id1,id2 », lu par `faoSdM`) ; `faoSdPochesListe`, `faoSdPochesIds`, `faoSdPocheGeo`, `faoSdPocheMontre` ; le contrôle « la copie contient la vraie pièce » est fait aussi quand une poche est retirée ; l'empreinte ne garde que les chanfreins retirés (modifier une poche ignorée ne périme pas les parcours). `88-fao-50 faoOpMovesKey` — `sansPoches` et `poches` hors de la clé (ils passent par l'empreinte du solide). `88-fao-80` — la case, la liste, la note « N poche(s) ».
+
+**Limite connue** : une pièce importée (STEP) n'a pas de fonctions Découpe ni Perçage : les deux cases n'y retirent rien. À traiter à part (trous ronds jusqu'à un diamètre à fixer avec Fred : 16 ou 20).
+
+**Test** : test_fao_sans_poches (24 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+---
+
+## V1.6.33 - Usinage : « Usiner sans les perçages » bouche aussi les trous d'un STEP
+
+**Demande** (Fred, 07/12) : « un perçage, c'est un perçage depuis ConceptCAD. Il est vrai qu'il faut arriver à faire la différence avec un fichier STEP importé. Globalement un trou de diamètre 20 et à partir de 20 sera fait au foret », puis « 20 » et « peut-être mettre une case pour donner une valeur ».
+
+**Cause** : la case ne retirait que les fonctions Perçage. Un STEP n'en a pas : ses trous restaient dans le modèle lu par la FAO.
+
+**Ajout** : fiche du posage, sous « Usiner sans les perçages » quand elle est cochée, champ **Trous importés jusqu'à Ø** (`job.sansTrousD`, 20 par défaut, 0 = aucun). Les trous ronds de la pièce importée jusqu'à ce Ø sont bouchés dans la copie lue par la FAO : cylindre complet avec la matière autour (côté de la matière lu sur la face, comme la reconnaissance des perçages), pointe de foret comprise, axe quelconque. Pions et bouts de rainure ne sont pas touchés. Corps fait d'un STEP puis modifié dans ConceptCAD : seuls les trous dont les faces portent le nom de l'import sont bouchés.
+
+**Code** : `89-fao-sans-details` — `faoSdTrouD`, `faoSdForme` (STEP seul : le solide de l'import), `faoSdTrousRonds`, `faoSdBoucher` (union de cylindres un rien plus larges que le trou) ; le mode porte le Ø (« P@20 »), l'empreinte aussi quand un import est concerné ; `faoCorpsFao` et `faoSetupFp` prennent le STEP seul. `88-fao-50 faoOpMovesKey` — `sansTrousD` hors de la clé. `88-fao-80` — le champ, « N trou(s) importé(s) bouché(s) » dans la note.
+
+**Test** : test_fao_trous_step (18 vérifications : pièce écrite en STEP puis relue ; Ø6 à pointe et Ø8 bouchés, Ø25, pion et rainure gardés ; Ø 30, 5 et 0 ; découpe ronde ConceptCAD gardée), inscrit dans run.cjs et run-fast.cjs.
+
+---
+
+## V1.6.34 - Usinage : opération Trochoïdal (poches et rainures à pleine profondeur)
+
+**Demande** (Fred, 07/12) : « FAO : vrai trochoïdal […] Voilà ce que je recherche dans une opération dédiée » (vidéo « Trochoidal milling (high speed) ») ; « Poches et rainures » ; « Il faut ajouter le brut restant pour que les autres opérations voient ce qu'il reste à faire » ; « Il faut aussi pouvoir déterminer des zones de travail intérieures et ext […] comme la plupart des opérations » ; « le but du trochoïdal est de traiter toute la surface d'un seul coup […] par de grands cercles qui vont d'un bout à l'autre » ; « Je vois la forme de l'usinage comme la forme de fond de cuve à souder, une succession de 3 rayons, 2 identiques à l'entrée et à la sortie et un grand entre les 2 » ; « ce peut être une option aussi », « avoir plusieurs choix, ce n'est que mieux », « avec une belle animation explicative ».
+
+**Principe** (`89-fao-trochoidale.js`, type d'opération `troch`, bouton **Trochoïdal** du ruban avec son icône, fiche illustrée) : la zone (onglet Zone comme les autres opérations : Outil / Marge, Zone int., sans zone = tout le brut) est vidée à pleine profondeur (une passe en Z jusqu'à 2 × Ø), la fraise ne mordant de côté que le pas (10 % du Ø proposé). Dans l'espace des centres d'outil, une boucle ne sort jamais de la place libre (marge exacte aux parois, section du solide) et ne dépasse jamais la précédente de plus d'un pas. Les boucles suivent des lignes guides recalculées sur ce qui est déjà vidé.
+
+**Forme des passes** (liste à étiquettes animées, `88-fao-83-menu-anime.js`) : **Fond de cuve** (proposée) — dans le disque d'une boucle, la fraise ne fait que le devant, aplati : petit rayon le long d'une paroi, grand rayon jusqu'à l'autre paroi, petit rayon, retour dans le vidé (3 arcs G2 / G3) ; la prise est mesurée point par point contre ce qui est vidé (passe plus ronde, pas plus court dans un virage, sinon la dernière passe est arrondie jusqu'au demi-cercle et les cercles reprennent) ; **Grands cercles** — cercles complets aussi grands que la place ; **Petites boucles** — rayon réglable (Ø/2 proposé), traits côte à côte. Passages étroits, coins et restes : toujours en boucles rondes.
+
+**Entrées** : poche fermée — hélice au plus large puis boucles qui grossissent sur place ; zone ouverte sur le vide (bord du brut, matière déjà enlevée en brut restant) — descente dehors, entrée de côté ; rainure ouverte des deux côtés — un seul trait, sans remontée (la pellicule laissée exprès sur les parois ne rétrécit plus les boucles en sortie ; au bord du brut, un centre où la fraise ne touche plus rien compte comme vidé). Fin de passe : tour de finition des parois à la cote (0,2 mm laissé par les boucles).
+
+**Brut restant** : l'opération l'accepte (elle ne refait pas ce qui est enlevé) et les suivantes voient ce qu'elle a vidé. Branchements : `88-fao-10` (réglages relus), `88-fao-40`, `88-fao-50` (aiguillage), `88-fao-57`, `88-fao-58` (fil principal : section du noyau), `88-fao-60` (libellé), `88-fao-72`, `88-fao-80` (bouton, valeurs proposées, fiche), `89-fao-posage-repere`, `97-interface-*` (icônes, fiche illustrée). CACHE_VER inchangé (type nouveau).
+
+**Mesuré** sur la poche 92 × 68 de « Poche et Contour » (fraise Ø10, pas 1) : fond de cuve 13,2 m en 214 passes dont 54 aplaties, grands cercles 10,9 m en 189 cercles, petites boucles 15,8 m en 533 boucles ; aucune remontée, rien d'oublié dans les trois cas. Reprise Ø4 en brut restant après un Trochoïdal Ø8 : 508 mm de coupe contre 1083 mm sans.
+
+**Test** : test_fao_trochoidale (simulation de la matière indépendante du calcul : prise mesurée devant chaque arc ≤ pas, aucune plongée, aucune coupe dans la pièce — rainure fermée, ouverte d'un côté, traversante, poche large dans les trois formes, rainure large traversante, branchements, brut restant), inscrit dans run.cjs et run-fast.cjs ; nombres de boutons mis à jour dans test_fao, test_fao_chanfrein, test_fao_gamme_3d, test_fao_barre3d.
+
+## V1.6.35 - Usinage : Trochoïdal entré par le côté, rien que des fonds de cuve
+
+**Demande** (Fred, 07/12) : « si pas d'entrée en pleine matière, tous les parcours "fond de cuve" sont des fonds de cuve, pas un mix de cercles et de fond de cuve » ; « pourquoi des cercles à la fin? » ; sur le retour chercher un reste : « effectivement, cela ne sert à rien ».
+
+**Cause** : chaque trait partait du bord du vidé par des boucles rondes qui grossissaient. Au bout de la matière, la dernière passe aplatie était arrondie en demi-cercle (calotte), puis des cercles finissaient. Là où la zone s'élargit, les passes ne s'élargissaient que d'un demi-pas tous les deux pas : une bande de quelques dixièmes restait le long de la paroi, et un 2ᵉ trait traversait la poche (95 mm sur la bande de 40 de « Poche et Contour ») pour une seule passe.
+
+**Correctif** (`89-fao-trochoidale.js`) : un trait part de la dernière passe faite, ou d'un point reculé dans le vide, à pleine largeur d'emblée (`walk`, `cuveBack`). Au bout de la ligne guide, la passe continue tout droit tant qu'elle coupe de la matière (`cuveDroit`), sans calotte ni cercles. Une passe qui ne vide rien est sautée, pour éviter qu'un trait tourne sur place. Les cercles qui restent en fond de cuve (coins) ont leur prise mesurée. Le pas des passes aplaties est de « pas − ½ maille » (une seule passe par pas). La passe s'élargit d'un demi-pas à chaque passe, prise mesurée. Les miettes, c'est-à-dire un reste de moins de 1,5 maille de large et de moins de 6 pas², sont ignorées avant chaque trait (`miettes`). L'hélice en pleine matière (poche fermée) garde ses boucles qui grossissent.
+
+**Test** : `test_fao_trochoidale` — rainure ouverte, traversante et rainure large traversante en fond de cuve : aucun cercle, toutes les passes en fond de cuve. La simulation indépendante relève la prise réelle de chaque point (≤ pas), aucune plongée et aucune coupe dans la pièce. Bande de 40 mm de « Poche et Contour » contrôlée dans l'aperçu : 156 passes, un seul trait, plus de long retour. `npm run ci` vert.
+
+## V1.6.36 - Usinage : Trochoïdal dans les rainures courbes ; les courbes projetées suivent la pièce
+
+**Demande** (Fred, 07/12, « Trochoïdal.conceptcad », rainure en U balayée le long d'une spline) : « L'opération Trochoïdale n'est pas obligée de suivre des lignes droites » ; « Suivre les courbes intérieures en tournant avec, tout en respectant les prises de passes qui pourront avoir un maximum, la valeur par défaut et un minimum » ; « les passes doivent aller de chaque coté » ; « cette histoire montre un problème, les projections de splines ne suivent pas si elle bougent » ; « si la zone est plus grande que prévue, alors pas la peine d'usiner dans le vide ».
+
+**Cause** : (1) les passes avançaient tout droit sur la ligne guide et, dans un virage, une passe décentrée et symétrique n'atteignait pas la paroi d'en face. (2) Surtout, dans une esquisse, une arête COURBE projetée (spline aux points fixés) ne suivait jamais son arête : lignes, arcs et cercles étaient recalés, pas les splines. Le chemin du balayage modifié, la zone d'usinage décrivait l'ancien canal, jusqu'à 27 mm à côté de la paroi droite. (3) Les arêtes du solide gardées par empreinte (`_projEdgePersist`) restaient celles d'un autre solide à empreinte égale (image du fichier, puis rejeu exact). (4) Une zone faite de projetées de construction n'était pas relue quand seules les projetées bougeaient (pas de rejeu, donc pas de `buildDone`).
+
+**Correctif** :
+- `89-fao-trochoidale` : passes orientées dans l'axe de la rainure (`axeDir`) et décalées de côté pour rester au milieu (`cuveCaps`). Le côté extérieur va jusqu'à la prise maxi, le côté intérieur prend au moins la prise mini.
+- Nouveaux réglages **Prise mini / maxi** (`trPasMin`, `trPasMax`), avec 30 % et 150 % du pas par défaut (plafond : ½ Ø).
+- Passe hors du brut non faite, même hors de la grille.
+- `50-esquisse-1` : `projSplineSuit` retrouve l'arête source d'une courbe projetée. La recherche se fait par son nom, sinon par son milieu, à la même hauteur d'abord. Les points de passage sont replacés à intervalles réguliers, et les poignées tournent avec la courbe.
+- Les arêtes gardées ne valent que pour le même solide affiché.
+- `20-70` : la zone FAO est relue après un recalage des projetées sans rejeu.
+- `88-fao-30` : une zone faite seulement de projetées de construction est acceptée.
+
+**Test** :
+- `test_esquisse_spline` 12 : une courbe projetée suit son arête déplacée de 25 mm, sur le bord à la même hauteur et non sur le bord du dessous plus proche en plan.
+- `test_fao_trochoidale` 3e : rainure en arc, seulement des fonds de cuve, un trait. Les retours restent radiaux à moins de 15°, sans coupe dans la pièce ; la prise est mesurée ≤ prise maxi.
+- Contrôle sur la pièce de Fred : la zone suit le canal dès l'ouverture, avec 165 fonds de cuve en un trait. Le plus grand reste contre une paroi est de 1,3 mm. Aucune passe n'est dans le vide, et la fraise ne touche pas la pièce.
+- `npm run ci` vert.
+
+## V1.6.37 - Esquisse : courbes projetées précises ; Trochoïdal : parois finies d'un bout à l'autre
+
+**Demande** (Fred, 07/12, « Trochoïdal.conceptcad ») : « Trochoïdal nickel -> mais la projection des splines beaucoup moins. Les paroies ne sont pas finie correctement ».
+
+**Cause** :
+- Les arêtes du solide étaient lues en 11 points chacune (`occListEdges`, NP = 10). Une arête courbe projetée devenait une spline passant par 25 points au plus de cette polyligne. Le bord du canal projeté s'écartait de l'arête jusqu'à 0,7 mm.
+- La poignée de bout gardait une tangente approchée.
+- En Trochoïdal, la paroi est confondue avec le bord de la zone : le centre du tour de finition tombe pile à la limite (−0,002 mm). Le tour sautait ces points : 9 morceaux, et jusqu'à 0,9 mm laissé sur la paroi gauche.
+
+**Correctif** :
+- `20-40` : une arête courbe libre de plus de 5 mm (ni ligne, ni cercle) est lue tous les 1,5 mm, 160 points au plus. Les congés de STEP restent à 11 points.
+- `50-esquisse-6` : `skSplineAjuste` pose les points de passage, de 11 à 120 répartis en longueur, jusqu'à 0,01 mm de l'arête. Les poignées sont posées sur la vraie tangente, à la longueur qui garde la vitesse de la courbe. Il sert à la projection (`skSplineProject`) et au suivi (`projSplineSuit`).
+- `89-fao-trochoidale` : le tour de finition tolère 0,05 mm au bord de la zone.
+
+**Test** :
+- `test_esquisse_spline` 12 : courbe ondulée suivie à 0,0073 mm, avec 98 points de passage.
+- Pièce de Fred : courbes projetées à 0,006 mm de l'arête, au lieu de 0,7 mm. Un tour de finition par paroi, au plus 0,007 mm laissé, aucune coupe dans la pièce.
+- `test_fao_trochoidale` conforme ; `npm run ci` vert (63 suites).
+
+## V1.7.0 - Livraison : opération Trochoïdal, gros STEP plus rapides, courbes projetées précises
+
+**Demande** (Fred, 07/12) : « Livre la V1.7.0 ».
+
+**Contenu** (V1.6.12 à V1.6.37, publiées ensemble) :
+- **Usinage** :
+  - nouvelle opération **Trochoïdal** pour les poches et rainures à pleine profondeur (passes en « fond de cuve », grands cercles ou petites boucles), avec une animation au survol ;
+  - les passes suivent les rainures courbes, avec une prise mini et maxi ;
+  - les parois sont finies d'un bout à l'autre, et l'opération n'usine jamais dans le vide ;
+  - nouvelle case « Usiner sans les poches » ; « Usiner sans les perçages » bouche aussi les trous d'un STEP ;
+  - la fraise de départ a la hauteur de sa fiche.
+- **Gros STEP** : un perçage prend une quinzaine de secondes au lieu de 2 minutes, et se modifie en 5 à 7 s. Les pièces cachées ou transparentes le restent et se cliquent. On entre dans une esquisse sans attendre.
+- **Assemblage** : plus de recalculs en boucle entre composants. L'esquisse ne part plus sur une autre pièce, et la pièce retirée garde son contenu. Goupilles par le centre ou par une extrémité.
+- **Esquisse** : les courbes projetées suivent leur arête à 0,01 mm près, même quand la pièce change.
+- **Plan** : les vues filles suivent l'échelle de la vue mère, et les cotes suivent une arête déplacée.
+
+**Réparé à la livraison** (ci:full, hors suite rapide) :
+- `test_filet_tache_fond` cassé depuis V1.6.18. Le worker des filets (`delWkSource`) reçoit `occCut` sans `occCutLocal` : ReferenceError, et le filet n'était jamais creusé en tâche de fond.
+- `20-10` : la découpe locale ne s'applique que là où elle existe.
+- Version fautive retrouvée par bissection : V1.6.11 bon, V1.6.18 mauvais.
+
+**Test** : `npm run ci:full` à la livraison.

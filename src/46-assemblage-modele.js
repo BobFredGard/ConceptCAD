@@ -333,12 +333,24 @@ function asmPurge(){
     const keep=asm.comps.filter(c=>used.has(c.id));
     if(keep.length<asm.comps.length){asm.comps=keep;again=true;}
   }
+  // V1.6.26 : le composant actif vient d'être purgé → la racine reprend SON document (sinon asmSync lui
+  // donnait le document courant, celui du composant parti)
+  if(!asmComp(asm.active)){
+    const r=asmRoot();
+    if(r){asm.active=r.id;asm.path=[];doc=r.doc;builtVersion=-1;builtHash=null;try{_hashMemo=null;_docVersion++;rebuild();}catch(e){}}
+  }
 }
 function asmDeleteOcc(id,noPush){
   // Supprimer une occurrence ; un composant qui n'a plus d'instance part avec elle
   // noPush : l'appelant a déjà empilé l'annulation (suppression d'un lot, 47)
   const owner=asmOccOwner(id),o=asmOcc(id);if(!o||!owner)return false;
   if(!noPush)asmPush('suppression de « '+o.name+' »');
+  // V1.6.26 (Fred, 07/12, MERLIN-44-000 : « après avoir enlevé la pièce 003 son repère persiste ») : l'instance
+  // éditée passait par elle → on remonte au porteur AVANT de la retirer. Après, son composant n'existe plus :
+  // asmSync ne trouvait plus le composant actif et donnait le document courant — celui de la pièce retirée —
+  // à la racine, dont le contenu était remplacé (la pièce « retirée » restait affichée, repères compris).
+  const k=asm.path.indexOf(id);
+  if(k>=0)asmActivatePath(asm.path.slice(0,k));
   owner.occ=owner.occ.filter(q=>q.id!==id);
   // répétitions (48) : instance notée supprimée, ou source retirée — ses instances partent AVANT
   // la purge (sinon elles gardaient en vie un composant qui n'a plus que des instances orphelines)
@@ -348,10 +360,7 @@ function asmDeleteOcc(id,noPush){
     if(a&&((a.dst&&a.dst.path.includes(id))||(a.src&&a.src.path.includes(id))))q.align=null;}));
   try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(id);}catch(e){} // relations (48-assemblage-relations)
   asmPurge();
-  // l'instance éditée passait par elle : on remonte au porteur
-  const k=asm.path.indexOf(id);
-  if(k>=0)asmActivatePath(asm.path.slice(0,k));
-  else if(!asmComp(asm.active)||asmPathComp(asm.path)!==asm.active)asmActivatePath([]);
+  if(asmPathComp(asm.path)!==asm.active)asmActivatePath([]);
   asmResolve();
   return true;
 }
@@ -394,6 +403,12 @@ function asmActivate(cid,path){
   asmLeavePart();
   try{doc._env=vEnvCollect();}catch(e){} // chaque pièce garde son environnement (98-rendu-vue)
   asm.active=c.id;doc=c.doc;
+  // V1.6.30 (Fred, 07/12, MERLIN-44-000 : « en sortant de l'esquisse, regarde où l'esquisse part », « le trou se
+  // fait du coup à la position de l'esquisse à sa sortie, donc décalée ») : le solide encore affiché est celui du
+  // composant QUITTÉ. Les projections relues avant le rejeu (projPreUpdate) y cherchaient leurs arêtes : le cercle
+  // projeté de l'Esquisse 10 de 002 (Ø12) partait sur un lamage Ø11 de 004, ou sur une goupille. Il est marqué
+  // « autre » : rien ne s'y lit (occRefShape, projEdgesFor, skFacesPlanes) ; le rejeu qui suit pose le bon.
+  if(occLive)occLive.autre=true;
   try{vEnvDocApply(doc._env);}catch(e){}
   if(!c._sane){
     // Première activation : mêmes réparations qu'à l'ouverture d'un fichier (deserialise) —
@@ -683,12 +698,74 @@ function asmSkExtEdges(x,cid){
   // Arêtes ({pts, mid}) de l'instance x.path, dans le repère du composant cid (actif par défaut)
   if(!asm||!x||!Array.isArray(x.path))return null;
   cid=cid||asm.active;
-  const T=asmPathComp(x.path),c=asmComp(T),E=c&&c._snap&&c._snap.pedges;
+  const T=asmPathComp(x.path),c=asmComp(T),E=asmSkPedges(c);
   if(!E||!E.length||T===cid)return null;
   const ctx=asmSkExtCtx(x,cid),F=ctx&&asmSkXf(ctx,x.path);if(!F)return null;
-  const R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom,fc:e.fc}));
+  // V1.6.25 : même liste, même repère → même résultat (relu à chaque projetée, à chaque mouvement de Projeter)
+  const k=[F.o,F.x,F.y,F.z].map(v=>v.map(a=>a.toFixed(9)).join(',')).join(';');
+  let M=asmSkVuMemo.get(E);if(!M){M=new Map();asmSkVuMemo.set(E,M);}
+  let R=M.get(k);if(R)return R;
+  R=E.map(e=>({pts:e.pts.map(p=>asmApply(F,p)),mid:e.mid?asmApply(F,e.mid):null,nom:e.nom,fc:e.fc}));
   R.alias=E.alias||{};
+  if(M.size>=6)M.delete(M.keys().next().value);
+  M.set(k,R);
   return R;
+}
+/* V1.6.25 (Fred, 07/12, MERLIN-44-000 : « dans l'assemblage, la pièce 002 ouverte, une esquisse en cours,
+   impossible de projeter une arête du STEP ») : la capture d'un composant s'arrête à 8 000 arêtes
+   (nha5289602_asm en compte 56 575 : 6 sur 7 n'étaient pas proposées aux autres pièces). Au-delà, la SUITE
+   est lue à la demande sur le solide du STEP d'origine (importGeom : il ne change jamais, liste lue une fois
+   et gardée sur le poste, V1.3.43), déplacée comme le corps (Déplacer) ; les arêtes déjà dans la capture
+   (même milieu) ne sont pas doublées. Rien de plus à chaque rejeu, rien de plus dans le fichier. */
+const ASM_SK_CAP=8000;
+const asmSkVuMemo=new WeakMap(); // liste d'arêtes -> Map(repère -> arêtes vues)
+function asmSkSuite(c,E){
+  if(typeof importGeom==='undefined'||typeof bmFrame!=='function'||!(typeof occHas==='function'&&occHas()))return undefined;
+  const d=c.doc,B=d.bodies||[],b0=B[0]&&B[0].id,feats=(d.features||[]).filter(f=>f&&f.visible!==false);
+  const corps=f=>(f.body&&B.some(e=>e.id===f.body))?f.body:b0;
+  const imps=feats.filter(f=>f.type==='import'&&f.src&&f.src.fmt!=='stl'&&!(d.bodyVis&&d.bodyVis[corps(f)]===false));
+  if(!imps.length)return null;
+  const cle=m=>Math.round(m[0]*1e3)+','+Math.round(m[1]*1e3)+','+Math.round(m[2]*1e3);
+  const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
+  const vus=new Set();E.forEach(e=>{const m=e.mid||e.pts[Math.floor(e.pts.length/2)];if(m)vus.add(cle(m));});
+  const out=[];
+  for(const fi of imps){
+    const en=importGeom.get(fi.id);if(!en||!en.brep)return undefined; // solide pas encore relu : on réessaiera
+    const M=asmSkMemoOf(en.brep);if(!M)continue;
+    let L=M.e&&M.e.k===0?M.e.E:null;
+    if(!L){
+      L=nomsSurAretes(en.brep,occListEdges(en.brep));
+      if(!L||!L.length)continue;
+      try{occFacesBordees(en.brep,L,0);}catch(e){}
+      M.e={k:0,E:L};asmSkMemoSave(en.brep,'e',{k:0,E:L,alias:L.alias||null});
+    }
+    const bid=corps(fi);
+    let Fr={o:[0,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1]};
+    feats.slice(feats.indexOf(fi)+1).forEach(f=>{if(f.type==='bmove'&&f.body===bid)Fr=occRigidFrames(Fr,bmFrame(f));});
+    // pièces supprimées du STEP : leurs arêtes non plus
+    let del=null;
+    try{const O=fi._mesh&&fi._mesh.geometry&&fi._mesh.geometry.userData&&fi._mesh.geometry.userData.impOcc;
+      if(O&&(fi.delOcc||[]).length){const h=new Uint8Array(O.nOcc);fi.delOcc.forEach(i=>{if(i>=0&&i<O.nOcc)h[i]=1;});
+        del=e=>!!(e.fc&&e.fc.length&&e.fc.every(fc=>{const o=O.faceOcc[fc];return o!==undefined&&h[o];}));}}catch(e){del=null;}
+    for(const e of L){
+      if(del&&del(e))continue;
+      const m0=e.mid||e.pts[Math.floor(e.pts.length/2)];if(!m0)continue;
+      const m=bmPt(Fr,m0),k=cle(m);if(vus.has(k))continue;vus.add(k);
+      out.push({pts:e.pts.map(p=>r(bmPt(Fr,p))),mid:r(m),nom:e.nom,fc:undefined});
+    }
+  }
+  return out.length?out:null;
+}
+function asmSkPedges(c){
+  // Arêtes exactes d'un composant offertes aux autres : sa capture, plus la suite au-delà du plafond
+  const s=c&&c._snap,E=s&&s.pedges;
+  if(!E||E.length<ASM_SK_CAP)return E||null;
+  if(s._tout&&s._toutDe===E)return s._tout;
+  let T;try{T=asmSkSuite(c,E);}catch(e){T=undefined;}
+  if(T===undefined)return E;
+  let A=E;if(T){A=E.concat(T);A.alias=E.alias||{};}
+  s._tout=A;s._toutDe=E;
+  return A;
 }
 function asmSkExtSig(x,cid){
   // Signature de ce que voit la projection : repère de l'instance visée + état de son composant
@@ -756,7 +833,8 @@ function asmSkCaptureEdges(){
       let E=null;
       if(M&&M.e&&M.e.k===kk){E=M.e.E;k++;}
       else{
-        try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
+        // V1.6.20 : solide refait à chaque rejeu (pas de liste gardée) → seulement les arêtes qui seront rangées
+        try{E=nomsSurAretes(sh,M?occListEdges(sh):occListEdges(sh,8000-R.length));}catch(e){E=null;}
         if(!E||!E.length)continue;
         try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
         if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}
@@ -788,6 +866,7 @@ function asmSkCaptureFaces(){
     if(M&&M.f&&M.f.n0===out.length){out.push(...(RG?occRigidSkFaces(M.f.L,RG.F):M.f.L));continue;} // même point de départ : même liste (bornée à 4000)
     const n0=out.length;
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
+    const nomDe=nomsFacesLecteur(shape); // V1.6.18 : une carte des faces pour tout le solide
     try{
       while(ex.More()&&out.length<4000){
         let f=null,ad=null;
@@ -797,18 +876,18 @@ function asmSkCaptureFaces(){
           const gt=ad.GetType(),b=occFaceBox(f);
           if(b&&gt===T.GeomAbs_Plane){
             const n=occFaceOutNormal(f);
-            if(n)out.push({ref:occFaceRefAny(f),nom:nomsFaceDe(shape,f),plane:{o:r(b.pos),n:r(n)}});
+            if(n)out.push({ref:occFaceRefAny(f),nom:nomDe(f),plane:{o:r(b.pos),n:r(n)}});
           }else if(b&&(gt===T.GeomAbs_Cylinder||gt===T.GeomAbs_Cone)){
             const S=gt===T.GeomAbs_Cylinder?ad.Cylinder():ad.Cone(),ax=S.Axis();
             const d=[ax.Direction().X(),ax.Direction().Y(),ax.Direction().Z()],lo=[ax.Location().X(),ax.Location().Y(),ax.Location().Z()];
             const t=(b.pos[0]-lo[0])*d[0]+(b.pos[1]-lo[1])*d[1]+(b.pos[2]-lo[2])*d[2];
-            out.push({ref:occFaceRefAny(f),nom:nomsFaceDe(shape,f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
+            out.push({ref:occFaceRefAny(f),nom:nomDe(f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
           }
         }catch(e){}
         finally{try{if(ad)ad.delete();}catch(e){}try{if(f)f.delete();}catch(e){}}
         ex.Next();
       }
-    }finally{try{ex.delete();}catch(e){}}
+    }finally{try{ex.delete();}catch(e){}nomDe.free();}
     if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
     if(RG)out.splice(n0,out.length-n0,...occRigidSkFaces(out.slice(n0),RG.F));
     }
@@ -872,7 +951,7 @@ function asmXeEval(ref,cid){
   cid=cid||asm.active;
   const T=asmPathComp(ref.path),c=asmComp(T);
   if(!c||T===cid||!c._snap||!c._snap.pedges)return null;
-  const hit=asmXeFind(c._snap.pedges,ref);if(!hit)return null;
+  const hit=asmXeFind(asmSkPedges(c),ref);if(!hit)return null;
   const ctx=asmSkExtCtx(ref,cid),F=ctx&&asmSkXf(ctx,ref.path);if(!F)return null;
   const P=p=>asmApply(F,p),V=v=>{const q=asmApply(F,v);return [q[0]-F.o[0],q[1]-F.o[1],q[2]-F.o[2]];};
   const r4=v=>v.map(a=>+(+a).toFixed(4));
@@ -901,7 +980,12 @@ function asmExtSync(){
       try{asmBuildSnapshots();}catch(e){}
       asmResolve();
     }
-    asmExtStale().forEach(c=>(c.doc.cgeo||[]).forEach(el=>{if(el&&el.how==='ext'&&el.ext&&!el.ext.frozen){el.st='warn';el.msg='références circulaires entre composants : position mémorisée';}}));
+    const reste=asmExtStale();
+    reste.forEach(c=>(c.doc.cgeo||[]).forEach(el=>{if(el&&el.how==='ext'&&el.ext&&!el.ext.frozen){el.st='warn';el.msg='références circulaires entre composants : position mémorisée';}}));
+    // V1.6.25 : trois passes n'ont pas suffi (pièces qui se renvoient la balle : contrainte + arête reprise de
+    // l'autre) — la relance automatique (asmExtSyncSoon, après chaque rejeu) attend le prochain geste
+    if(reste.length){asmExtRonde={geste:asmExtGeste,noms:reste.map(c=>c.name)};
+      try{if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent='⚠ Références circulaires entre '+asmExtRonde.noms.map(n=>'« '+n+' »').join(', ')+' : recalcul arrêté, positions gardées';}catch(e){}}
   }finally{asmExtBusy=false;}
   return any;
 }
@@ -926,8 +1010,12 @@ function asmPartBusy(){
   return false;
 }
 let asmExtWait=null; // relance différée tant que le composant actif est occupé
+let asmExtGeste=0,asmExtRonde=null; // V1.6.25 : gestes de l'utilisateur ; ronde arrêtée {geste, noms}
+try{if(typeof window!=='undefined'&&window.addEventListener)['pointerdown','keydown','wheel'].forEach(t=>window.addEventListener(t,()=>{asmExtGeste++;},{capture:true,passive:true}));}catch(e){}
 function asmExtSyncSoon(){
   if(asmExtBusy||!asm)return;
+  if(asmExtRonde&&asmExtRonde.geste===asmExtGeste)return; // ronde sans fin : pas de relance sans nouveau geste
+  asmExtRonde=null;
   try{setTimeout(()=>{
     try{
       // occupé : on repasse plus tard (le rejeu de sortie relance aussi, via buildDone)

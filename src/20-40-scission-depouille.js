@@ -158,7 +158,9 @@ function occAretesFaces(shape,list){
   finally{try{ex&&ex.delete();}catch(e){}try{mE&&mE.delete();}catch(e){}try{mF&&mF.delete();}catch(e){}}
   return list;
 }
-function occListEdges(shape){
+function occListEdges(shape,max){
+  // max (V1.6.20) : l'appelant ne garde que les max premières arêtes — la lecture s'arrête dès qu'elles y sont
+  // (gros STEP : 116 000 arêtes lues pour n'en garder que 8 000, 2 s à chaque rejeu)
   // Données pures par arête (pas de handles conservés) : mid, polyline pts, longueur, src (rang explorateur).
   const out=[],bin=[];
   const SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE;
@@ -177,15 +179,24 @@ function occListEdges(shape){
         for(let i=0;i<=NP;i++){ad.D0(u0+(u1-u0)*i/NP,P);pts.push([P.X(),P.Y(),P.Z()]);}
         let len=0;
         for(let i=1;i<pts.length;i++)len+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]);
+        // V1.6.36 (Fred, 07/12, « Trochoïdal.conceptcad ») : une arête COURBE libre (bord d'un balayage, B-spline) lue en
+        // 11 points donnait une projetée à 0,7 mm de la paroi (zone d'usinage fausse, parois mal finies) — lue tous les
+        // 1,5 mm (au plus 160 points) ; lignes, cercles, et petites courbes (congés de STEP) : inchangés
+        if(len>5){let ty=null;try{ty=ad.GetType();}catch(x){}
+          const T=occt.GeomAbs_CurveType;
+          if(ty!=null&&T&&ty!==T.GeomAbs_Line&&ty!==T.GeomAbs_Circle){const NF=Math.min(160,Math.ceil(len/1.5));
+            if(NF>NP){pts.length=0;for(let i=0;i<=NF;i++){ad.D0(u0+(u1-u0)*i/NF,P);pts.push([P.X(),P.Y(),P.Z()]);}}}}
         if(len>1e-6)out.push({mid,pts,len,src,ta:occBoutsTangents(ad,u0,u1,P)});
       }
     }catch(err){}
     src++;ex.Next();
+    if(max>0&&out.length>=max*4)break; // chaque arête est vue au plus 2 fois par solide ; marge pour les jumeaux
+    if(bin.length>4096){occDispose(bin.splice(2));} // ex et P restent
   }
   occDispose(bin);
   const seen=new Set(),dedup=[]; // jumeaux exacts (splits) fusionnés
   out.forEach(o=>{const k=o.mid.map(v=>v.toFixed(2)).join(',');if(!seen.has(k)){seen.add(k);dedup.push(o);}});
-  return dedup;
+  return max>0&&dedup.length>max?dedup.slice(0,max):dedup;
 }
 // V1.3.30 : FACES DES ARÊTES (nom unique : occEdgeFaces (20-20) et occAretesFaces (ci-dessus) existent déjà) (projeter une face, Fred 03/12 : « il faudrait pouvoir aussi projeter une
 // face »). Pose sur chaque arête de la liste d'occListEdges e.fc = rangs (base + rang de l'explorateur)

@@ -39,7 +39,7 @@ function asmUptoEdgePts(ref,cid){
   cid=cid||asm.active;
   const T=asmPathComp(ref.path),c=asmComp(T);
   if(!c||T===cid||!c._snap||!c._snap.pedges)return null;
-  const hit=asmXeFind(c._snap.pedges,ref);if(!hit)return null;
+  const hit=asmXeFind(asmSkPedges(c),ref);if(!hit)return null;
   const ctx=asmSkExtCtx(ref,cid),F=ctx&&asmSkXf(ctx,ref.path);if(!F)return null;
   const r4=v=>v.map(a=>+(+a).toFixed(4));
   ref.pos=r4(hit.m);ref.len=+hit.L.toFixed(4);ref.sig=asmXfSig(ref,cid);
@@ -143,7 +143,7 @@ function asmOtherEdgeAt(e,surfDist){
     }
   }));
   if(!best)return null;
-  best.raw=asmComp(asmPathComp(best.Lx.ext.path))._snap.pedges[best.ei];
+  best.raw=asmSkPedges(asmComp(asmPathComp(best.Lx.ext.path)))[best.ei];
   best.toS=toS;best.mx=mx;best.my=my;
   return best;
 }

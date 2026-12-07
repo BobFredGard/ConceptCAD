@@ -219,6 +219,27 @@ const r=vm.runInContext(String.raw`(async()=>{
   pp.hover=0;ok(ppStripParts().r2.txt===pp.list[0].why&&ppKeysTxt(3)==='1, 2, 3','38 : survol : pourquoi ; « 1, 2, 3 ou un clic »');pp.hover=-1;
   ppTick(13000);ok(nLu===2,'39 : rien n’a changé : pas relue');
   ppBodies=corps;ppRead=lect;
+  // ── 2 bis. V1.6.17 (gros STEP, Fred 07/12) : gros corps pas lu, corps lent abandonné, lecture de fond qui cède ──
+  {
+    const B0=ppBodies,S0=ppStateFn,F0b=ppFaces,C0=ppCalm,L0=globalThis.occListEdges;
+    const AR=n=>Array.from({length:n},(_,i)=>({pts:[[0,0,i],[10,0,i]],len:10,mid:[5,0,i]}));
+    let nList=0,nSonde=0,nLibre=0,cout=0;
+    globalThis.occListEdges=()=>{nList++;return AR(40);};
+    ppStateFn=()=>{const f=()=>{nSonde++;__now+=cout;return 0.5;};f.free=()=>{nLibre++;};return f;};ppFaces=()=>[];
+    const gros={id:'g',shape:{},mesh:{geometry:{userData:{occGroups:new Array(4001)}}}},petit={id:'p',shape:{},mesh:{geometry:{userData:{occGroups:new Array(4000)}}}};
+    ok(ppTropGros(gros)&&!ppTropGros(petit)&&!ppTropGros({id:'x'}),'39b : plus de 4 000 faces : trop gros pour être lu ; 4 000 ou maillage inconnu : lu');
+    ppBodies=()=>[gros];let R=await ppRead(1,()=>1);
+    ok(R&&R.length===0&&nList===0&&nSonde===0,'39c : gros corps : ni arêtes listées ni sonde');
+    ppBodies=()=>[petit];cout=0;R=await ppRead(1,()=>1);
+    ok(R&&R.length===1&&R[0].edges.length===40&&nSonde===40*12&&nLibre===0,'39d : corps ordinaire : ses 40 arêtes lues ('+nSonde+' sondes)');
+    nSonde=0;cout=5;R=await ppRead(1,()=>1);
+    ok(R&&R.length===0&&nSonde===12*12&&nLibre===1,'39e : sonde lente (60 ms par arête) : corps abandonné après 12 arêtes, sonde libérée ('+nSonde+')');
+    nSonde=0;nLibre=0;cout=1;ppCalm=()=>false;R=await ppRead(pp.gen);
+    ok(R===null&&nSonde<=24&&nLibre===1,'39f : lecture de fond, plus calme (esquisse ouverte, rejeu) : abandonnée tout de suite ('+nSonde+' sondes)');
+    nSonde=0;nLibre=0;R=await ppRead(1,()=>1);
+    ok(R&&R.length===1&&nSonde===40*12,'39g : demande écrite : va au bout même si ce n’est pas calme');
+    ppBodies=B0;ppStateFn=S0;ppFaces=F0b;ppCalm=C0;globalThis.occListEdges=L0;
+  }
 
   // ── 3. touches ──
   pp.on=true;__runs=[];__ok=true;

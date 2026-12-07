@@ -217,11 +217,14 @@ function skBRepPlanarRefs(shape){
     const ex=new occt.TopExp_Explorer_2(shape, occt.TopAbs_ShapeEnum.TopAbs_EDGE, SH);
     while(ex.More() && out.length<4000){
       const e=occEdgeCur(ex);
+      // V1.6.16 : tout ce que le noyau rend ici est libéré (STEP de 116 000 arêtes : autant d'objets
+      // laissés à chaque esquisse ouverte)
+      const tmp=[];let ad=null;
       try{
-        const ad=new occt.BRepAdaptor_Curve_2(e);
-        const mid=ad.Value((ad.FirstParameter()+ad.LastParameter())/2);
+        ad=new occt.BRepAdaptor_Curve_2(e);
+        const mid=ad.Value((ad.FirstParameter()+ad.LastParameter())/2);tmp.push(mid);
         if(Math.abs((mid.X()-o.x)*n.x+(mid.Y()-o.y)*n.y+(mid.Z()-o.z)*n.z)>0.12){ ex.Next(); continue; }
-        const p0=ad.Value(ad.FirstParameter()), p1=ad.Value(ad.LastParameter());
+        const p0=ad.Value(ad.FirstParameter()), p1=ad.Value(ad.LastParameter());tmp.push(p0,p1);
         if(Math.abs((p0.X()-o.x)*n.x+(p0.Y()-o.y)*n.y+(p0.Z()-o.z)*n.z)>0.15 || Math.abs((p1.X()-o.x)*n.x+(p1.Y()-o.y)*n.y+(p1.Z()-o.z)*n.z)>0.15){ ex.Next(); continue; }
         // projette les extrémités
         const ax=(p0.X()-o.x)*u.x+(p0.Y()-o.y)*u.y+(p0.Z()-o.z)*u.z, ay=(p0.X()-o.x)*v.x+(p0.Y()-o.y)*v.y+(p0.Z()-o.z)*v.z;
@@ -229,11 +232,11 @@ function skBRepPlanarRefs(shape){
         // cercle / arc ?
         let isCirc=false, cx=0, cy=0, r=0, a1=0, a2=0;
         try{
-          const c=ad.Circle(); r=c.Radius(); if(r>0.5){
-            const loc=c.Location();
+          const c=ad.Circle();tmp.push(c); r=c.Radius(); if(r>0.5){
+            const loc=c.Location();tmp.push(loc);
             cx=(loc.X()-o.x)*u.x+(loc.Y()-o.y)*u.y+(loc.Z()-o.z)*u.z;
             cy=(loc.X()-o.x)*v.x+(loc.Y()-o.y)*v.y+(loc.Z()-o.z)*v.z;
-            const dir=c.Axis().Direction();
+            const axe=c.Axis(),dir=axe.Direction();tmp.push(axe,dir);
             if(Math.abs(Math.abs(dir.X()*n.x+dir.Y()*n.y+dir.Z()*n.z)-1)<0.02) isCirc=true;
           }
         }catch(e){}
@@ -247,6 +250,7 @@ function skBRepPlanarRefs(shape){
           out.push({x1:ax,y1:ay,x2:bx,y2:by});
         }
       }catch(e){}
+      finally{try{if(ad)ad.delete();}catch(e2){}occDispose(tmp);occFree(e);}
       ex.Next();
     }
     try{ex.delete();}catch(e){}
@@ -306,13 +310,15 @@ function projPrefixSig(idx){
 function projEdgesFor(sk){
   // → tableau d'arêtes {pts,mid} (repère monde) du solide vu par l'esquisse, ou null
   let idx=-1;try{idx=skConsumerIdx(sk);}catch(e){idx=-1;}
-  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape?occLive:null; // V0.99.41 : import seul compris
+  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape&&!occLive.autre?occLive:null; // V0.99.41 : import seul compris ; V1.6.30 : jamais le solide d'un autre composant
   const key=(idx>=0&&occHas())?'f'+idx:(LS?'live':null);
   if(!key)return null;
   if(_projEdgeCache&&_projEdgeCache.has(key))return _projEdgeCache.get(key);
   // V0.89.5 : esquisse pas encore consommée — arêtes du solide affiché, gardées par son empreinte
   const pk=key==='live'?(LV&&LV.sig&&!LV.incomplet&&!projImportsEnAttente()?'live|'+LV.sig:null):projPrefixSig(idx);
-  if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}
+  // V1.6.36 : même empreinte mais AUTRE solide affiché (image du fichier puis rejeu exact, « Trochoïdal.conceptcad ») :
+  // les arêtes gardées étaient celles de l'ancien canal — on les relit
+  if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(key!=='live'||ed._sh===LS){if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}}
   let edges=null;
   if(key==='live'&&LV&&LV.incomplet)return null; // solide affiché calculé sans un import (ouverture)
   // V1.3.30 : faces bordées (e.fc) — projeter une face
@@ -324,7 +330,7 @@ function projEdgesFor(sk){
     finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
   }
   if(_projEdgeCache)_projEdgeCache.set(key,edges);
-  if(pk!=null&&edges){_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
+  if(pk!=null&&edges){if(key==='live')try{Object.defineProperty(edges,'_sh',{value:LS,configurable:true});}catch(e){}_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
   return edges;
 }
 // FACE PORTEUSE NOMMÉE (V0.94.4) : une esquisse posée sur une face qui ne vient pas d'une extrusion
@@ -353,7 +359,7 @@ function skFacesPlanesOf(shape){
 function skFacesPlanes(sk){
   // faces planes du solide vu par l'esquisse (même règle d'antériorité que les projections)
   let idx=-1;try{idx=skConsumerIdx(sk);}catch(e){idx=-1;}
-  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape?occLive:null; // V0.99.41 : import seul compris
+  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape&&!occLive.autre?occLive:null; // V0.99.41 : import seul compris ; V1.6.30 : jamais le solide d'un autre composant
   const key=(idx>=0&&occHas())?'f'+idx:(LS?'live':null);
   if(!key||(key==='live'&&LV&&LV.incomplet))return null;
   const pk=key==='live'?(LV&&LV.sig&&!projImportsEnAttente()?'live|'+LV.sig:null):projPrefixSig(idx);
@@ -533,6 +539,39 @@ function projJumelleRepare(sk,e,pr,EO){
     return ok[0].q;
   }catch(x){return null;}
 }
+// V1.6.36 (Fred, 07/12, « Trochoïdal.conceptcad » : « les projections de splines ne suivent pas si elles
+// bougent ») : une arête COURBE projetée (spline aux points fixés, skSplineProject) restait à sa place quand
+// la pièce changeait — chemin du balayage modifié, le bord du fond partait à 27 mm de la zone d'usinage.
+// Son arête source est retrouvée comme pour une ligne (nom, sinon milieu mémorisé — ici À LA MÊME HAUTEUR
+// d'abord : le bord extérieur du dessous, plus proche en plan, n'est pas la bonne arête) ; ses points de
+// passage sont replacés sur la nouvelle courbe à 0,01 mm près, poignées sur sa tangente.
+function projSplineSuit(sk,e,EO){
+  const P=sk.points,ids=e.pts;if(!Array.isArray(ids)||ids.length<2||!e.srcMid)return false;
+  if(ids.some(function(id){return !P[id];}))return false;
+  const edges=EO!==undefined?EO:projEdgesFor(sk);if(!edges||!edges.length)return false;
+  const midP=projPreferMid(sk,e,EO),parNom=midP!==e.srcMid;
+  const b=sketchBasis(sk),u=b.u,v=b.v,o=b.o,n=b.n;
+  const to2=function(p){return [(p[0]-o.x)*u.x+(p[1]-o.y)*u.y+(p[2]-o.z)*u.z,(p[0]-o.x)*v.x+(p[1]-o.y)*v.y+(p[2]-o.z)*v.z];};
+  let best=null,bd=1e9;
+  for(const d of edges){
+    if(!d||!d.mid||!Array.isArray(d.pts)||d.pts.length<2)continue;
+    const w=[d.mid[0]-midP[0],d.mid[1]-midP[1],d.mid[2]-midP[2]],dn=Math.abs(w[0]*n.x+w[1]*n.y+w[2]*n.z);
+    const dp=Math.sqrt(Math.max(0,w[0]*w[0]+w[1]*w[1]+w[2]*w[2]-dn*dn));
+    const sc=parNom?dp+1e-3*dn:dp+dn;
+    if(sc>=bd)continue;
+    const q=d.pts.map(to2);let L=0;for(let i=1;i<q.length;i++)L+=Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]);
+    if(!(L>1e-3))continue; // vue par la tranche : un point
+    bd=sc;best={d:d,q:q};
+  }
+  if(!best)return false;
+  let q=best.q;
+  const A0=P[ids[0]],Z0=P[ids[ids.length-1]];
+  if(!e.closed&&Math.hypot(A0.x-q[q.length-1][0],A0.y-q[q.length-1][1])+Math.hypot(Z0.x-q[0][0],Z0.y-q[0][1])<
+     Math.hypot(A0.x-q[0][0],A0.y-q[0][1])+Math.hypot(Z0.x-q[q.length-1][0],Z0.y-q[q.length-1][1]))q=q.slice().reverse();
+  e.srcMid=best.d.mid.slice();
+  // points de passage (et poignées) posés sur l'arête à 0,01 mm près (50-esquisse-6, skSplineAjuste)
+  return skSplineAjuste(sk,e,q,0.01);
+}
 function updateAssociativeProjections(sk){
   if(!sk||!sk.entities) return false;
   if(projImportsEnAttente())return false; // géométrie d'un import pas encore rejouée (ci-dessous)
@@ -634,6 +673,8 @@ function updateAssociativeProjections1(sk){
       if(!pr||pr.type!=='circle') continue;
       if(pr.srcMid)e.srcMid=pr.srcMid;
       if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>0.02 || Math.abs(e.r-pr.r)>0.02){ C.x=pr.cx; C.y=pr.cy; e.r=pr.r; changed=true; }
+    } else if(e.t==='spline'){
+      if(e.proj&&projSplineSuit(sk,e,EO))changed=true;
     } else if(e.t==='arc'){
       const C=sk.points[e.pc], A=sk.points[e.pa], B=sk.points[e.pb]; if(!C||!A||!B) continue;
       const mx=(A.x+B.x)/2, my=(A.y+B.y)/2;

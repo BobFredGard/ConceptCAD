@@ -75,7 +75,7 @@ function faoPocketFloor(mesh,loop,zMin){
 function faoPocketAdapt(op){ return !!(op&&op.type==='pocket'&&op.strat==='adaptive'); }
 // Opérations calculées sur le MAILLAGE du solide (clé de cache liée au solide).
 function faoMeshOp(op){ return !!(op&&(op.type==='rough3d'||op.type==='geofinish'||op.type==='geodesic'||faoPocketAdapt(op)||
-  (typeof faoContourProfil==='function'&&faoContourProfil(op))||op.type==='chamfer'||op.type==='slotcut'||op.type==='pocketisl')); }
+  (typeof faoContourProfil==='function'&&faoContourProfil(op))||op.type==='chamfer'||op.type==='slotcut'||op.type==='pocketisl'||op.type==='troch')); }
 function faoOpDefaults(type){
   const s=faoStock(); const job=faoDoc();
   const tool=(job.tools&&job.tools[0])||{id:'T1',d:10};
@@ -158,6 +158,14 @@ function faoOpDefaults(type){
       limit:{mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0},
       ztop:s.z1, zbot:s.z0, nZ:2, radial:0, axial:0, sens:'avalant'});
   }
+  // V1.6.34 : TROCHOÏDAL — poche ou rainure à pleine profondeur, par boucles (src/89-fao-trochoidale.js)
+  if(type==='troch'){
+    const fl=(job.tools||[]).filter(function(t){return t&&(t.kind==='flat'||!t.kind)&&+t.d>0;});
+    const ft=fl.find(function(t){return +t.d===8;})||fl[0];
+    return Object.assign({},base,{type:'troch',toolId:ft?ft.id:base.toolId,
+      limit:{mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0},
+      ztop:s.z1, zbot:s.z0, radial:0, axial:0, sens:'avalant'});
+  }
   if(['facing','pocket','contour','drill','rough3d','geofinish','geodesic'].indexOf(type)<0)return null;
   return Object.assign({},base,{type:type});
 }
@@ -167,7 +175,7 @@ function faoAddOpsSpec(){
   // V0.7.9 : la Poche (redondante avec l'Ébauche 3D) cède sa place au Chanfrein ; les poches des
   // fichiers existants restent lisibles et calculées
   return [['facing','+ Surfaçage'],['chamfer','+ Chanfrein'],['contour','+ Contour'],['slotcut','+ Découpe 3 tailles'],
-    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['geofinishpar','+ Finition parois'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition 3D'],['geodesic','+ Géodésique'],
+    ['drill','+ Perçage'],['pocketisl','+ Poches-îlots'],['troch','+ Trochoïdal'],['geofinishpar','+ Finition parois'],['rough3d','+ Ébauche 3D'],['geofinish','+ Finition 3D'],['geodesic','+ Géodésique'],
     ['pattern','+ Répétition'],['gamme3d','⚙ Fraisage auto'],['chamfauto','⚙ Chanfreins auto']]; // V1.6.3 : src/89-fao-chanfreins-auto.js // V0.95.3 : src/89-fao-repetition.js ; V1.5.7 : src/89-fao-gamme-3d.js
   // V1.5.26 : Finition parois = la finition de l'ébauche en opération seule (Finition, trajectoire Parois)
 }
@@ -273,7 +281,7 @@ function faoStaleScan(){
         if(o.on===false){ o.stale=false; return; }
         // Prima le maillage AVANT la cle (comme faoOpMoves) : la 1re lecture
         // d'une ebauche 3D incremente faoBodyGen.
-        if(faoMeshOp(o)){ try{ faoActiveMesh(s); }catch(e){} }
+        if(faoMeshOp(o)){ faoMeshLecture(s); }
         // 2026-10-15-011 : perçage = instantané → régénéré sur place, jamais « ⚠ ».
         if(o.type==='drill'){ try{ o.stale=false; faoOpMoves(o,s); }catch(e){} }
         const ck=faoOpMovesKey(o,s), ch=faoOpMovesHit(o);
@@ -342,7 +350,7 @@ function faoRestRows(d,setup,op){
   // précédentes (usinage de reprise, src/88-fao-57-brut-restant.js). V0.99.1 : finition aussi,
   // avec une marge pour aller un peu plus loin que la matière restante.
   // V1.5.13 : poche à îlots aussi (Fred, 04/12 : « Poches à îlots, j'aimerais l'option "Brut restant" »)
-  const pi=op.type==='pocketisl';
+  const pi=op.type==='pocketisl'||op.type==='troch'; // V1.6.34 : trochoïdal aussi
   const p25=faoRestPost(op); // V1.5.14 : surfaçage, poche, contour, chanfrein
   const fin=op.type!=='rough3d'&&!pi&&!p25;
   d.appendChild(faoH('Brut'));
@@ -1095,7 +1103,7 @@ function faoOpShortLabel(op){
 function faoOpAutoLabel(op){
   if(faoIsPattern(op)){ try{ return faoPatternLabel(faoSetupOfOp(op),op); }catch(e){ return 'Répétition'; } }
   if(typeof tourOpIs==='function'&&tourOpIs(op))return tourOpLabel(op);
-  const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
+  const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',troch:'Trochoïdal',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'}[op.type]||op.type;
   if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
   if(op.type==='chamfer'&&op.auto)return op.chaModele===false?'Ébavurage':'Chanfreins auto'; // V1.6.3
@@ -1580,7 +1588,7 @@ function faoOpCardElement(setup,op,i){
   if(op&&op.type==='rough3d'&&op.finDe)return faoFinCardElement(setup,op,i);
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
-  const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',drill:'Perçage',
+  const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',troch:'Trochoïdal',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'};
   const r=faoRow();
   const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=op.on!==false;
@@ -1721,6 +1729,9 @@ function faoOpCardElement(setup,op,i){
   }else if(op.type==='pocketisl'){
     faoPocketIslRows(d,setup,op); // src/89-fao-poche-ilots.js
     faoRestRows(d,setup,op); // V1.5.13 : brut restant
+  }else if(op.type==='troch'){
+    faoTrochRows(d,setup,op); // V1.6.34 : src/89-fao-trochoidale.js
+    faoRestRows(d,setup,op);
   }else if(faoContourProfil(op)){
     faoContourRows(d,setup,op);
   }else if((op.type==='pocket'&&!faoPocketAdapt(op))||op.type==='contour'){
@@ -2457,14 +2468,14 @@ function faoSetupFiche(p,setup){
   p.appendChild(rB);
   // V1.5.33 : usiner une copie de la pièce sans perçages ni chanfreins (src/89-fao-sans-details.js)
   // V1.6.0 : deux cases — perçages, chanfreins (Fred, 04/12)
-  if(bl.some(function(b){return b.kind==='body';})){
-    const md=faoSdMode(setup);
+  if(bl.some(function(b){return b.kind==='body'||b.kind==='import';})){ // V1.6.33 : STEP seul compris
+    const md=faoSdMode(setup),MD=faoSdM(md);
     const tCom='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
       'refaite sans eux : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
       'contrôle de la pièce lisent toujours la vraie pièce. La copie contient toujours toute la vraie pièce.';
-    const caseSd=function(lettre,champ,texte,quoi){
+    const caseSd=function(coche,champ,texte,quoi){
       const r=faoRow();
-      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=md.indexOf(lettre)>=0;
+      const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=coche;
       const t='Usiner sans '+quoi+'. '+tCom; cb.title=t;
       cb.onchange=function(){ faoSnapshot(texte.toLowerCase());
         // ancienne case unique (V1.5.33) : remplacée par les deux réglages
@@ -2474,15 +2485,47 @@ function faoSetupFiche(p,setup){
       r.appendChild(mfPickRow(cb,texte,'',{title:t}));
       p.appendChild(r);
     };
-    caseSd('P','sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
-    caseSd('C','sansChanfreins','Usiner sans les chanfreins','les chanfreins');
-    if(md){
-      const R=faoSdResume(setup),P=md.indexOf('P')>=0,C=md.indexOf('C')>=0;
-      const L=[];if(P)L.push(R.trous+' perçage(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');
+    caseSd(MD.P,'sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
+    // V1.6.33 : trous ronds d'un STEP importé bouchés jusqu'à ce Ø (Fred, 07/12 : « peut-être mettre une case pour donner une valeur »)
+    if(MD.P){
+      const rD=faoRow();rD.style.marginLeft='18px';
+      const tD='Pièce importée (STEP) : elle n’a pas de fonctions Perçage. Ses trous ronds jusqu’à ce Ø sont bouchés pour le calcul '+
+        '(au-delà, ils sont usinés à la fraise). Les trous faits dans ConceptCAD ne comptent que s’ils viennent d’une fonction Perçage. 0 = aucun.';
+      rD.appendChild(faoLab('Trous importés jusqu’à Ø'));
+      rD.appendChild(faoNum(faoSdTrouD(setup),function(v){ setup.sansTrousD=Math.max(0,Math.min(200,v)); },44,1,tD));
+      rD.title=tD;
+      p.appendChild(rD);
+    }
+    caseSd(MD.C,'sansChanfreins','Usiner sans les chanfreins','les chanfreins');
+    // V1.6.32 : « Usiner sans les poches » — la fraise passe par-dessus les découpes cochées (Fred, 07/12)
+    caseSd(!!setup.sansPoches,'sansPoches','Usiner sans les poches','les poches cochées dans la liste (découpes) : la fraise passe par-dessus, comme pour les trous');
+    if(setup.sansPoches){
+      const PL=faoSdPochesListe(setup);
+      const bx=document.createElement('div'); bx.className='mf-pick-list'; bx.style.marginLeft='18px';
+      if(!PL.length){ const n0=document.createElement('div'); n0.className='fao-note'; n0.textContent='Aucune découpe dans la pièce.'; bx.appendChild(n0); }
+      PL.forEach(function(E){
+        const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=E.on;
+        const t='Cochée : la fraise passe par-dessus cette poche. Décochée : la poche reste dans le modèle à usiner.'+
+          (E.auto?' Proposée d’office : elle commence au fond d’une autre poche.':'')+' Survolez la ligne pour la voir encadrée sur la pièce.';
+        const lb=mfPickRow(cb,(E.f.name||E.f.id)+'',E.n>1?'×'+E.n:'',{title:t});
+        cb.onchange=function(){ faoSnapshot('poches ignorées du posage');
+          if(!setup.poches)setup.poches={};
+          setup.poches[E.f.id]=cb.checked;
+          faoSdPocheMontre(null);
+          faoChanged(); };
+        lb.onmouseenter=function(){ faoSdPocheMontre(E.ids); };
+        lb.onmouseleave=function(){ faoSdPocheMontre(null); };
+        bx.appendChild(lb);
+      });
+      p.appendChild(bx);
+    }
+    if(md||setup.sansPoches){
+      const R=faoSdResume(setup),P=MD.P,C=MD.C;
+      const L=[];if(P)L.push(R.trous+' perçage(s)');if(P&&R.bouches)L.push(R.bouches+' trou(s) importé(s) bouché(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');if(setup.sansPoches)L.push(R.poches+' poche(s)');
       const n=document.createElement('div');
       n.className=R.err?'fao-alert':'fao-note';
       n.textContent=R.err?('⚠ '+R.err):
-        (!R.trous&&!R.chanfreins?'Rien à retirer du modèle : la pièce complète sert.':
+        (!R.trous&&!R.chanfreins&&!R.poches&&!R.bouches?'Rien à retirer du modèle : la pièce complète sert.':
         ('Ignorés pour le calcul : '+L.join(', ')+
         (R.fusion?' — un chanfrein ajoutait de la matière : la vraie pièce y est gardée.':'.')+
         (R.msgs.length?' Fonctions non refaites sur la copie : '+R.msgs.slice(0,3).join(' ; '):'')));

@@ -98,7 +98,7 @@ function faoSetupFp(job){
       if(!mm)continue;
       // V1.5.33 : posage « sans perçages ni chanfreins » — empreinte des fonctions de la copie
       // (src/89-fao-sans-details.js) : la copie n'est refaite qu'au calcul d'un parcours
-      const sd=(faoSdOn(job)&&b.kind==='body'&&b.shape)?faoSdSig(b,faoSdMode(job)):null;
+      const sd=(faoSdOn(job)&&faoSdForme(b))?faoSdSig(b,faoSdMode(job)):null; // V1.6.33 : STEP seul compris
       if(sd){ parts.push('sd'+sd); diag.push(String(b.id)+':sd'+sd); continue; }
       // Le hash porte la GEOMETRIE seule : l'identite du corps n'entre dans aucune
       // trajectoire (faoActiveMesh fusionne les maillages visibles, sans id). Un id
@@ -137,7 +137,7 @@ function faoOpMovesKey(op,job){
     for(const k in base){
       if(!Object.prototype.hasOwnProperty.call(base,k)||k==='ops'||k==='open')continue;
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
-      if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
+      if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins'||k==='sansPoches'||k==='poches'||k==='sansTrousD')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)
@@ -490,7 +490,7 @@ async function faoMovesPreload(){
       for(let oi=0;oi<ops.length;oi++){
         const op=ops[oi]; if(!op)continue;
         if(faoMeshOp(op)){
-          try{ faoActiveMesh(s); }catch(e){}
+          faoMeshLecture(s); // V1.6.23 : sans refaire la copie « sans perçages ni chanfreins »
           // Solide pas encore construit : on ne valide RIEN et on reessiera plus tard.
           if(faoSetupFp(s)==='nb'){ pending=true; continue; }
         }
@@ -560,7 +560,7 @@ function faoMovesAllReady(job){
     if(!ops.length)return false;
     for(let i=0;i<ops.length;i++){
       const o=ops[i];
-      if(faoMeshOp(o)){ try{ faoActiveMesh(job); }catch(e){} }
+      if(faoMeshOp(o)){ faoMeshLecture(job); }
       const ck=faoOpMovesKey(o,job);
       if(ck===null)return false;              // solide pas encore construit
       const ch=faoOpMovesHit(o);
@@ -650,7 +650,7 @@ function faoOpMovesTry(op,job){
       try{r=faoOpMovesTry(op,jo);}finally{faoFrameCur=k;}
       return r===null||r===undefined?r:faoMovesOpToPos(r,fr);
     }
-    if(faoMeshOp(op)){ try{ faoActiveMesh(job); }catch(e){} }
+    if(faoMeshOp(op)){ faoMeshLecture(job); }
     const ck=faoOpMovesKey(op,job);
     if(ck===null)return null;
     const ch=faoOpMovesHit(op);
@@ -729,6 +729,7 @@ function* faoOpMovesIt0(op,job){
       // V1.5.31 : côté de la poche au bord du brut → entrée par l'extérieur
       stockBox:(job.stock&&faoStockValid(job.stock)&&faoStockShape(job)==='box'&&!op.frame)?job.stock:null}));
   else if(op.type==='pocketisl')mv=faoPocketIslMoves(op,job,base); // V1.3.21 : src/89-fao-poche-ilots.js
+  else if(op.type==='troch')mv=faoTrochMoves(op,job,base); // V1.6.34 : src/89-fao-trochoidale.js
   else if(op.type==='slotcut')mv=faoSlotCutMoves(op,job,base); // V0.99.86 : src/89-fao-decoupe-3tailles.js
   else if(op.type==='chamfer'){ // src/89-fao-chanfrein.js
     let am=null;

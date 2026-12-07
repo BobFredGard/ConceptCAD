@@ -76,14 +76,18 @@ function asmCaptureActive(){
       // V0.29.0 : faces exactes (plan / cylindre) de chaque groupe du maillage — mesures entre pièces (48-assemblage-mesure)
       const grp=asmGrpNorm((b.mesh.geometry.userData||{}).occGroups);g.userData.occGroups=grp||undefined;
       const k0=keep&&keep.items[items.length];
-      const fg=grp?(k0&&k0.fg&&k0.geo&&k0.geo.attributes.position&&k0.geo.attributes.position.count===g.attributes.position.count?k0.fg:asmFaceTable(b)):null;
+      const fg=grp?(k0&&k0.fg&&k0.bid===(bid||null)&&k0.geo&&k0.geo.attributes.position&&k0.geo.attributes.position.count===g.attributes.position.count?k0.fg:asmFaceTable(b)):null;
       const vc=!!(m.vertexColors&&g.getAttribute('color')); // V0.99.40 : STEP multicolore (couleur par pièce) gardé en assemblage
       // V1.3.40 : pièces d'un STEP rendues transparentes une à une (f.occGl) — retirées de ce maillage,
       // ajoutées plus bas en maillages à part, chacun avec sa transparence (verre, comme un corps)
-      let glx=[];try{if(b.kind==='import'&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
+      let glx=[];try{if((b.kind==='import'||(b.mesh.geometry.userData&&(b.mesh.geometry.userData.occRigide||b.mesh.geometry.userData.impBody)))&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
       const it0={vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}; // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
       items.push(it0);
-      glx.forEach(x=>items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:null,fg:null,vc:vc&&!!x.geo.getAttribute('color')})));
+      glx.forEach(x=>{
+        const T=asmGlassFaces(x,grp,fg); // V1.6.19 : les pièces en transparence gardent leurs faces exactes (mesures)
+        if(T)x.geo.userData.occGroups=T.grp;
+        items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:T?T.grp:null,fg:T?T.fg:null,vc:vc&&!!x.geo.getAttribute('color')}));
+      });
     }catch(e){}
   });
   const pedges=keep?keep.pedges:asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)
@@ -114,6 +118,14 @@ function asmCaptureActive(){
   asmExtSyncSoon(); // ce composant a pu bouger des éléments visés par d'autres (46)
   asmSnapSyncSoon(); // … ou des faces visées par des points d'accroche (48)
   if(!asmBuilding){try{asmCtxDraw();}catch(e){}if(asmMode==='asm'){try{asmDraw();}catch(e){}}}
+}
+function asmOwnRefresh(){
+  // V1.6.13 : corps du composant actif caché ou montré par son œil (vue seule, aucun rejeu) — son
+  // image d'assemblage suit ; arêtes et faces exactes reprises (rien n'a changé dans le solide)
+  if(!asm||!asmOn())return;
+  const c=asmActiveComp();if(!c||!c._snap||c.doc!==doc)return;
+  asmCaptureKeep={c};
+  try{asmCaptureActive();}finally{asmCaptureKeep=null;}
 }
 function asmSnapFree(s){(s&&s.items||[]).forEach(it=>{try{it.geo.dispose();}catch(e){}});try{if(s&&s.edges)s.edges.dispose();}catch(e){}
   try{if(s&&s._thrG){s._thrG.h.dispose();s._thrG.r.dispose();}}catch(e){}}

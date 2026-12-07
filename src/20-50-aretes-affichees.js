@@ -38,7 +38,9 @@ function occVisibleSharpEdges(){
 // qu'elle change, quel que soit le chemin qui a caché / montré le corps.
 let edgeOverlayVisSig=null;
 // V0.23.8 : + pièces masquées d'un STEP multi-corps (arborescence, importHideApply).
-function bodyVisSig(){return bodies.filter(b=>b&&!b.ghost).map(b=>b.id+(bodyShown(b)?'+':'-')+(b.kind==='import'?importHidSig(b):'')).join(',');}
+function bodyVisSig(){return bodies.filter(b=>b&&!b.ghost).map(b=>b.id+(bodyShown(b)?'+':'-')+(b.kind==='import'||importGrosBody(b)?importHidSig(b):'')).join(',');}
+// V1.6.21 : corps exact bâti sur un gros STEP, qui porte la table face → pièce de cet import (importGrosVue, 90-30)
+function importGrosBody(b){const u=b&&b.kind==='body'&&b.mesh&&b.mesh.geometry&&b.mesh.geometry.userData;return !!(u&&u.impBody&&u.impOcc);}
 function importHidSig(b){const u=b&&b.mesh&&b.mesh.geometry&&b.mesh.geometry.userData;return u&&u.impHidKey?'['+u.impHidKey+']':'';}
 function importEdgeShown(b){
   // Arête d'un STEP multi-corps : montrée tant qu'UNE de ses faces voisines est sur une
@@ -61,7 +63,10 @@ function edgeOverlayData(){
   const vis=bodyShown;
   const exact=!!(occLive&&occLive.shape&&bodies.some(b=>b.kind==='body'&&vis(b)));
   if(exact){
-    try{occVisibleSharpEdges().forEach(e=>{if(e&&e.pts&&e.pts.length>1)out.push({pts:e.pts,sharp:!!e.sharp});});}catch(e){}
+    // V1.6.21 : seul corps exact = gros STEP suivi de fonctions → les arêtes de ses pièces cachées ne sont pas tracées
+    let keep=null;
+    try{const ex=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost);if(ex.length===1&&importGrosBody(ex[0]))keep=importEdgeShown(ex[0]);}catch(e){keep=null;}
+    try{occVisibleSharpEdges().forEach(e=>{if(e&&e.pts&&e.pts.length>1&&(!keep||keep(e)))out.push({pts:e.pts,sharp:!!e.sharp});});}catch(e){}
   }
   bodies.forEach(b=>{
     if(!vis(b))return;
@@ -130,6 +135,8 @@ function glassDepthMask(b){
   // 2026-10-16-013 : TOUT devient transparent en même temps, petit à petit — l'intérieur prend
   // la même opacité que la surface (poids visible = ge·(1−ge) : 30 % → 0,13 · 90 % → 0,19)
   const aIn=ge;
+  // V1.6.15 : STEP à pièces en verre (attribut impGl) — ces passes ne les dessinent pas non plus
+  try{if(me.geometry.getAttribute&&me.geometry.getAttribute('impGl')&&typeof impGlDiscard==='function'){impGlDiscard(pre.material);impGlDiscard(inn.material);}}catch(e){}
   const im=inn.material;
   try{im.stencilWrite=true;im.stencilRef=1;im.stencilFunc=THREE.EqualStencilFunc; // seulement là où la pièce est devant
     im.stencilZPass=THREE.KeepStencilOp;im.stencilFail=THREE.KeepStencilOp;im.stencilZFail=THREE.KeepStencilOp;}catch(e){}

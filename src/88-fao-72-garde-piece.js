@@ -29,7 +29,7 @@ function faoGardeOn(op,job,tool){
   if(op.type==='drill'||op.type==='chamfer'||op.type==='slotcut')return false;
   if(typeof faoToolIsSlot==='function'&&faoToolIsSlot(tool))return false;
   // calculées sur la forme de la pièce : passages en défaut retirés
-  if(op.type==='pocketisl'||op.type==='rough3d'||op.type==='geofinish'||op.type==='geodesic'||
+  if(op.type==='pocketisl'||op.type==='troch'||op.type==='rough3d'||op.type==='geofinish'||op.type==='geodesic'||
      (op.type==='pocket'&&typeof faoPocketAdapt==='function'&&faoPocketAdapt(op)))return 'retire';
   if(op.type==='contour'&&typeof faoContourProfil==='function'&&faoContourProfil(op)&&op.limit&&op.limit.mode==='chain')return 'retire';
   // réglées par des cotes (surfaçage, poche et contour rectangle, contour sur esquisse) : la forme

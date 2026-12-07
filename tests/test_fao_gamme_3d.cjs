@@ -135,7 +135,7 @@ const {loadApp}=require('./appvm.cjs');
     A(okDlg,'6f : la fenêtre « Fraisage auto » se construit');
     // --- 7. bouton et libellés
     const sp=faoAddOpsSpec();
-    A(sp.length===13&&sp[11][0]==='gamme3d'&&/Fraisage auto/.test(sp[11][1]),'7a : bouton « ⚙ Fraisage auto » en fin de barre + Usinage');
+    A(sp.length===14&&sp[12][0]==='gamme3d'&&/Fraisage auto/.test(sp[12][1]),'7a : bouton « ⚙ Fraisage auto » en fin de barre + Usinage');
     const lone=faoOpDefaults('geofinish');lone.g3='par';
     A(faoOpShortLabel(lone)==='Finition des parois','7b : libellé de l’arbre gardé avec l’opération');
     lone.g3='eb';

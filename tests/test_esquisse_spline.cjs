@@ -143,6 +143,25 @@ const {loadApp}=require('./appvm.cjs');
 " const pr=projectEdgeAt(top,0,10);A(pr&&pr.type==='curve','11 : projeter une arête courbe → courbe (et non plus sa corde) ('+(pr&&pr.type)+')');",
 " if(pr&&pr.type==='curve'){const id=skSplineProject(top,pr.pts);const e=entById(top,id);A(e&&e.t==='spline'&&skFixed(top).has(e.pts[1]),'11 : arête projetée = spline aux points fixés');}",
 " skEdit=null;}",
+// ── 12. V1.6.36 : une courbe projetée SUIT son arête quand la pièce bouge (Fred, 07/12, Trochoïdal.conceptcad) ──
+"{const sk=mk('k21',{},[]);sk.origin=[0,0,18];ensureSketchBasis(sk);doc.sketches.push(sk);",
+" const crb=(dx,z)=>{const q=[];for(let i=0;i<=40;i++){const t=i/40;q.push([dx+60*t+20*Math.sin(Math.PI*t),150*t,z]);}return q;};",
+" const mid=q=>q[20].slice();const c0=crb(0,18);",
+" const id=skSplineProject(sk,c0.map(p=>[p[0],p[1]]));const e=entById(sk,id);Object.assign(e,{construction:true,proj:true,srcMid:mid(c0)});",
+" const n0=e.pts.length,x0=sk.points[e.pts[3]].x;",
+// la pièce change : le bord du fond part de 25 mm ; le bord extérieur du DESSOUS (z=0) tombe plus près en plan
+" const cF=crb(25,18),cX=crb(12,0);const EO=[{pts:cX,mid:mid(cX),nom:'ext'},{pts:cF,mid:mid(cF),nom:'fond'}];",
+" const ch=projSplineSuit(sk,e,EO);const dx=sk.points[e.pts[3]].x-x0;",
+" A(ch&&Math.abs(dx-25)<0.6&&e.pts.length===n0,'12 : la courbe projetée suit son arête (+'+dx.toFixed(2)+' mm, attendu 25), même nombre de points');",
+" A(Math.abs(e.srcMid[2]-18)<1e-9,'12 : bord pris à la même hauteur, pas le bord du dessous plus proche en plan');",
+" A(!projSplineSuit(sk,e,EO),'12 : rien ne bouge → rien à refaire');",
+// précision : à 0,01 mm de l'arête (elle était lue en 11 points et recopiée en 25 au plus : 0,7 mm sur la pièce de Fred)
+" const dPl=(x,y,Q)=>{let d=1e9;for(let i=0;i+1<Q.length;i++){const a=Q[i],b=Q[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/L));d=Math.min(d,Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy));}return d;};",
+" const fin=n=>{const q=[];for(let i=0;i<=n;i++){const t=i/n;q.push([25+60*t+20*Math.sin(Math.PI*t)+6*Math.sin(5*Math.PI*t),150*t,18]);}return q;};",
+" const cG=fin(160),EG=[{pts:cG,mid:mid(fin(160)).slice?cG[80].slice():null,nom:'fond'}];projSplineSuit(sk,e,EG);",
+" let ec=0;skSplinePoly(sk,e,16).forEach(p=>{ec=Math.max(ec,dPl(p[0],p[1],cG));});",
+" A(ec<0.01,'12 : courbe ondulée suivie à 0,01 mm près ('+ec.toFixed(4)+' mm, '+e.pts.length+' points de passage)');",
+" doc.sketches=doc.sketches.filter(s=>s!==sk);}",
 "return out;"
   ].join('\n');
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx);

@@ -382,6 +382,8 @@ const MF_IC={
   contour:'<rect x="6" y="7" width="12" height="10" rx="2"/><rect x="2.5" y="3.5" width="19" height="17" rx="4" stroke-dasharray="2.5 2"/>',
   /* V1.3.21 : Poche à îlots — bord, îlot, passes droites */
   pocketisl:'<rect x="3" y="4" width="18" height="16" rx="3"/><rect x="10" y="10" width="4" height="4" rx="1"/><path d="M6 7.5h12M6 16.5h12"/>',
+  /* V1.6.34 : Trochoïdal — les deux parois de la rainure, les boucles, la fraise à l'avant */
+  troch:'<path d="M2 5h20M2 19h20"/><circle cx="6.5" cy="12" r="4.4"/><circle cx="9.7" cy="12" r="4.4"/><circle cx="12.9" cy="12" r="4.4"/><circle cx="16.1" cy="12" r="4.4"/><circle cx="19.4" cy="14.9" r="2.2" fill="currentColor"/>',
   /* V0.99.86 : Découpe 3 tailles — disque sur son col, rainure tirée tout droit */
   slotcut:'<path d="M17 2v10"/><ellipse cx="17" cy="13" rx="5" ry="1.6"/><path d="M2 13h7" stroke-dasharray="2 1.6"/><path d="M2 18h20"/>',
   drill:'<path d="M10 3h4v9l-2 5-2-5z"/><path d="M10 6.5l4 1.5M10 9.5l4 1.5"/><path d="M5 21h14"/>',
@@ -487,7 +489,7 @@ const MF_CAO=[
   ['Ensembles',[['pattern','Répétition','btnRepeat'],['combine','Combiner','btnCombine'],['move','Déplacer','btnBodyMove'],['scale','Échelle','btnBodyScale'],['mirror','Symétrie','btnBodyMirror'],['params','Paramètres','btnParams']]],
   ['Fichier',[['import','Importer','btnImport'],['import','Dériver','btnDerive'],['export','STEP','btnExportStep'],['export','STL','btnExportStl'],['export','OBJ','btnExportObj'],['export','FreeCAD','btnExportFcstd'],['export','Dossier','btnExportPack']]]
 ];
-const MF_FAO_ICON={facing:'facing',pocket:'pocket',chamfer:'chamfer',contour:'contour',slotcut:'slotcut',pocketisl:'pocketisl',drill:'drill',rough3d:'rough3d',geofinish:'finish',geofinishpar:'finish',geodesic:'geodesic',pocket2:'pocket',pattern:'pattern',gamme3d:'rough3d',chamfauto:'chamfer'};
+const MF_FAO_ICON={facing:'facing',pocket:'pocket',chamfer:'chamfer',contour:'contour',slotcut:'slotcut',pocketisl:'pocketisl',troch:'troch',drill:'drill',rough3d:'rough3d',geofinish:'finish',geofinishpar:'finish',geodesic:'geodesic',pocket2:'pocket',pattern:'pattern',gamme3d:'rough3d',chamfauto:'chamfer'};
 // V1.2.7 : mode de la FAO (Fraisage / Tournage) — suit le posage choisi, ou le bouton du ruban
 let mfFaoProcV='fraisage', mfFaoProcSid=null;
 function mfFaoProcApply(){

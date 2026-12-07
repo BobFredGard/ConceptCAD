@@ -1005,7 +1005,22 @@ function faoRematchAll(setups,edges){
   });
   return n;
 }
+// V1.6.36 (Fred, 07/12, « Trochoïdal.conceptcad » : zone faite des bords des parois PROJETÉS — traits de
+// construction — et de lignes qui sortent du brut ; rien ne se calculait) : sans contour fort, les arêtes
+// projetées comptent comme contour (ce sont des bords réels de la pièce, pas un décor).
 function faoSketchLoop(skId){
+  const w=faoSketchLoop0(skId);
+  if(w)return w;
+  try{
+    const sk=(typeof doc!=='undefined'&&doc&&Array.isArray(doc.sketches))?(doc.sketches.find(function(s){return s.id===skId;})||((faoSkFind(skId)||{}).sk)):null;
+    if(!sk||!Array.isArray(sk.entities))return null;
+    const pr=sk.entities.filter(function(e){return e&&e.proj&&e.construction&&!e.ref;});
+    if(!pr.length)return null;
+    pr.forEach(function(e){e.construction=false;});
+    try{return faoSketchLoop0(skId);}finally{pr.forEach(function(e){e.construction=true;});}
+  }catch(e){return null;}
+}
+function faoSketchLoop0(skId){
   // 2026-10-13-001 : esquisse de ZONE -> boucle XY MONDE (contour extérieur
   // UNIQUE, normalisé CCW). Mêmes règles que la poche d'entrée (faoEntreePoly,
   // -005) : contours FORTS (skLoopTrace exclut construction/réf.), plan

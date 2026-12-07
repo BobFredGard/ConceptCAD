@@ -6,8 +6,10 @@ const SUITES = [
   'test_hote_face_exacte',
   'test_noms_jumelles',
   'test_decoupe_cylindre',
+  'test_decoupe_jusqua_face_avalee',
   'test_mesure_nurbs',
   'test_chanfrein_chaines',
+  'test_decoupe_locale',
   'test_chanfrein_sortie',
   'test_chanfrein_trou_paroi',
   'test_highlight_order',
@@ -104,7 +106,9 @@ const SUITES = [
   'test_fao_helice_finition', // V1.3.18
   'test_fao_correction_cote', // V1.3.19
   'test_fao_poche_ilots', // V1.3.21
+  'test_fao_trochoidale', // V1.6.31
   'test_fao_depart', // V1.3.35
+  'test_fao_depart_hauteur', // V1.6.31
   'test_fao_ebauche_fraise_finition', // V1.5.1
   'test_fao_finition_parois', // V1.5.4
   'test_fao_ebauche_sans_vide', // V1.5.27
@@ -114,6 +118,8 @@ const SUITES = [
   'test_fao_entree_exterieure', // V1.5.31
   'test_fao_balayage', // V1.5.32
   'test_fao_sans_details', // V1.5.33
+  'test_fao_sans_poches', // V1.6.32
+  'test_fao_trous_step', // V1.6.33
   'test_fao_brut_posage', // V1.6.1
   'test_fao_gamme_3d', // V1.5.7
   'test_fao_chanfreins_auto', // V1.6.3
@@ -156,6 +162,7 @@ const SUITES = [
   'test_mep_angle_texte',
   'test_mep_cotes_suivi',
   'test_mep_rotation_vue',
+  'test_mep_echelle_famille',
   'test_mep_detail_cercle',
   'test_mep_percage_coupe',
   'test_mep_percage_cote_cote',
@@ -206,6 +213,12 @@ const SUITES = [
   'test_assemblage_piece_seule',
   'test_assemblage_ordre',
   'test_asm_jusqua',
+  'test_jusqua_autre_composant',
+  'test_empreinte_references_croisees',
+  'test_projeter_gros_step',
+  'test_construction_autre_document',
+  'test_asm_retirer_piece_editee',
+  'test_asm_projection_autre_piece',
   'test_contour_arc_rayon',
   'test_projeter_appui_long',
   'test_mesure_plan_construction',
@@ -240,6 +253,7 @@ const SUITES = [
   'test_noms_fao',
   'test_noms_reouverture',
   'test_import_arbre',
+  'test_import_edition_verre',
   'test_export_step_import',
   'test_aimants',
   'test_export_freecad',

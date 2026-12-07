@@ -329,7 +329,7 @@ function faoWkAccepte(op,job){
   if(!op||op.on===false||!faoMeshOp(op)||op.type==='chamfer')return false;
   if(faoWallList(job).length)return false;
   if(faoStockShape(job)==='posage')return false; // V1.6.1 : brut = résultat d'un posage — lu dans les parcours en mémoire (fil principal)
-  if(op.type==='pocketisl')return false; // V1.3.21 : section exacte du solide par le noyau (fil principal)
+  if(op.type==='pocketisl'||op.type==='troch')return false; // V1.3.21 : section exacte du solide par le noyau (fil principal)
   // V0.99.0 : brut restant — lit les parcours des opérations précédentes. V0.99.46 : accepté,
   // lancé quand elles sont finies, avec leurs parcours joints (faoWkPrecOps / faoWkPrec)
   return true;

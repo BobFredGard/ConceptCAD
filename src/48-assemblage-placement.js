@@ -210,6 +210,12 @@ function asmPlacementCore(p,o){
     // degrés de liberté : curseur, valeur, limites
     J.dof.forEach(k=>asmDofRow(p,o,k));
     const b=mk('div','pnl-btns');
+    // V1.6.27 : goupille posée par une extrémité (48-composants-normalises) — l'autre bout sur l'arête
+    let pinL=0;try{pinL=typeof stdPinEndOf==='function'?stdPinEndOf(o):0;}catch(e){}
+    if(pinL){
+      const iv=mk('button','mini','⇄ Intervertir l’extrémité');iv.title='L’autre extrémité de la goupille vient sur l’arête du cylindre';
+      iv.onclick=()=>{if(stdPinSwap([o.id]))asmNotify();};b.appendChild(iv);
+    }
     if(J.dof.length){
       const cap=mk('button','mini','📌 Capturer la position');cap.title='Cette position devient la position de repos de la liaison';
       cap.onclick=()=>{asmPush('capturer la position');a.q0=Object.assign({},a.q||{});asmNotify();};b.appendChild(cap);
