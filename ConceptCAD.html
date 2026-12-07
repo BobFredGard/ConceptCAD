@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.16';
+const APP_VER='V1.6.17';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -104586,25 +104586,41 @@ function ppFaces(shape){
   }catch(e){}
   return out;
 }
+/* V1.6.17 (Fred, 07/12, nha5289602_asm : « toujours aussi long pour entrer dans une esquisse ») : la lecture
+   sonde la matière autour de chaque arête (12 points). Sur un gros STEP (21 618 faces) un point coûte ~12 ms :
+   ~145 ms par arête, 1 500 arêtes = plus de 3 minutes où l'appli ne répond que par à-coups, relancées à
+   chaque rejeu, et poursuivies pendant l'esquisse ouverte entre-temps.
+   • corps de plus de PP_FACES_MAX faces : pas lu (on n'en lisait que les 1 500 premières arêtes, au hasard) ;
+   • lecture trop lente sur un corps (PP_LENT ms par arête en moyenne, après 12 arêtes) : corps abandonné ;
+   • lecture en cours abandonnée dès que ce n'est plus calme (esquisse ouverte, rejeu) : reprise ensuite. */
+const PP_FACES_MAX=4000,PP_LENT=30;
+function ppTropGros(b){
+  try{const g=b&&b.mesh&&b.mesh.geometry&&b.mesh.geometry.userData&&b.mesh.geometry.userData.occGroups;return !!g&&g.length>PP_FACES_MAX;}catch(e){return false;}
+}
 async function ppRead(gen,cur){
+  const libre=!cur; // lecture de fond (ppTick) : cède dès que ce n'est plus calme ; une demande écrite va au bout
   cur=cur||(()=>pp.gen);
   const out=[],OC=ppOwnerCtx();let t0=ppNow();
   for(const b of ppBodies()){
+    if(ppTropGros(b))continue;
     let E=null;try{E=occListEdges(b.shape);}catch(e){E=null;}
     if(!E)continue;
     try{if(typeof nomsSurAretes==='function')nomsSurAretes(b.shape,E);}catch(e){} // e.nom = « faceA|faceB »
     const st=ppStateFn(b.shape),R={id:b.id,edges:[],faces:[],st:null};
     try{
+      let tc=0,nc=0,lent=false; // temps de sonde cumulé sur ce corps
       for(let i=0;i<E.length&&i<PP_EDGES_MAX;i++){
-        if(ppNow()-t0>12){await ppYield();t0=ppNow();if(gen!==cur()){st.free();return null;}}
+        if(ppNow()-t0>12){await ppYield();t0=ppNow();if(gen!==cur()||(libre&&!ppCalm())){st.free();return null;}}
+        if(nc>=12&&tc>nc*PP_LENT){lent=true;break;}
         const e=E[i],P=e.pts;if(!P||P.length<2||!(e.len>0.05))continue;
         const a=P[0],z=P[P.length-1],L=Math.hypot(z[0]-a[0],z[1]-a[1],z[2]-a[2]);
         const line=L>0.05&&Math.abs(e.len-L)<=0.002*L+1e-3;
         const t=line?ppNorm(ppV(z,a)):ppTangent(P,e.mid);
         const rho=Math.min(PP_RHO,e.len/6);
-        const pr=ppProbe(st,e.mid,t,rho);
+        const tp=ppNow();const pr=ppProbe(st,e.mid,t,rho);tc+=ppNow()-tp;nc++;
         R.edges.push({mid:e.mid.slice(),pts:P,len:e.len,line,dir:line?t:null,frac:pr.frac,out:pr.out,nom:e.nom||null,own:e.nom?ppOwners(e.nom,OC):[]});
       }
+      if(lent){st.free();continue;}
       R.faces=ppFaces(b.shape);
       R.st=st;out.push(R);
     }catch(e){st.free();throw e;}

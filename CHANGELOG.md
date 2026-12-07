@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**936 versions**, de `2026-09-28b` à `V1.6.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**937 versions**, de `2026-09-28b` à `V1.6.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10725,3 +10725,17 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur la copie (même poste, avant → après) : ouverture d'une esquisse sur une face 8,5 à 8,9 s → 1,3 s ; fermeture, calcul total 22 s → 1,1 s. Table des faces contrôlée contre le maillage affiché (17 163 points de plans à 0,005 mm, 11 544 de cylindres à 0,001 mm).
 
 **Test** : test_import_deplace 21 (17 à 21 : une seule copie par rejeu sans changement, solide repris entier, rien à mailler en fond).
+
+## V1.6.17 - Gros STEP : entrer dans une esquisse sans attendre les suggestions
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, après V1.6.16) : « Toujours aussi long pour entrer dans une esquisse. La sélection des faces, ok », « Pour en sortir c'est rapide ».
+
+**Cause** : « Pièce qui propose » lit la pièce en fond après chaque rejeu : pour chaque arête, 12 points sondés dans la matière. Sur ce STEP (21 618 faces) un point coûte environ 12 ms, soit ~145 ms par arête : la lecture des 1 500 premières arêtes prenait plus de 3 minutes, par à-coups, recommençait à chaque rejeu et continuait pendant l'ouverture de l'esquisse (mesuré : 12,9 s de sonde sur 13,4 s d'attente).
+
+**Correctif** (src/93-piece-propose.js) :
+- ppTropGros : un corps de plus de 4 000 faces n'est plus lu (on n'en lisait de toute façon que 1 500 arêtes sur 116 000).
+- ppRead : un corps dont la sonde dépasse 30 ms par arête en moyenne (après 12 arêtes) est abandonné ; la lecture de fond s'arrête dès que ce n'est plus calme (esquisse ouverte, rejeu) au lieu d'aller au bout. Une demande écrite va toujours au bout.
+
+**Mesuré** dans l'appli sur la copie : au repos après ouverture, plus aucune sonde (avant : appli saccadée pendant plusieurs minutes).
+
+**Test** : test_piece_propose 115 (39b à 39g : gros corps pas lu, corps ordinaire lu, corps lent abandonné et sonde libérée, lecture de fond qui cède, demande écrite menée au bout).
