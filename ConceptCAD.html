@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.26';
+const APP_VER='V1.6.27';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -25263,6 +25263,12 @@ function asmPlacementCore(p,o){
     // degrés de liberté : curseur, valeur, limites
     J.dof.forEach(k=>asmDofRow(p,o,k));
     const b=mk('div','pnl-btns');
+    // V1.6.27 : goupille posée par une extrémité (48-composants-normalises) — l'autre bout sur l'arête
+    let pinL=0;try{pinL=typeof stdPinEndOf==='function'?stdPinEndOf(o):0;}catch(e){}
+    if(pinL){
+      const iv=mk('button','mini','⇄ Intervertir l’extrémité');iv.title='L’autre extrémité de la goupille vient sur l’arête du cylindre';
+      iv.onclick=()=>{if(stdPinSwap([o.id]))asmNotify();};b.appendChild(iv);
+    }
     if(J.dof.length){
       const cap=mk('button','mini','📌 Capturer la position');cap.title='Cette position devient la position de repos de la liaison';
       cap.onclick=()=>{asmPush('capturer la position');a.q0=Object.assign({},a.q||{});asmNotify();};b.appendChild(cap);
@@ -27419,7 +27425,7 @@ function asmInspectProps(p){
    Assise (sp.seat) : 'under' sous tête (CHC, collerette) — fond du lamage, sinon l'entrée ;
    'flush' affleurant (bouchon conique) — l'entrée ; FHC — l'entrée, 0,2 mm dessous (sp.sink,
    FHC_RETRAIT du perçage) ; 'mid' (goupille, origine en son milieu) — sur l'axe du cylindre du trou :
-   milieu, arête haute ou arête basse, au choix ou « au plus court » du point cliqué (V0.21.7). Cotes en mm ; les normes en pouces sont converties (STD_IN). */
+   par le centre ou par une extrémité, sur l'arête haute ou basse du cylindre cliqué (V1.6.27). Cotes en mm ; les normes en pouces sont converties (STD_IN). */
 const STD_IN=25.4;
 // ISO 261 : pas gros (la désignation « M » seule) puis pas fins
 const STD_ISO_PAS={'M1.6':[0.35,0.2],'M2':[0.4,0.25],'M2.5':[0.45,0.35],'M3':[0.5,0.35],'M4':[0.7,0.5],'M5':[0.8,0.5],
@@ -28109,7 +28115,7 @@ function stdHoles(G){
     }
     const f=v=>(+v).toFixed(2);
     const main=seg[kind==='cbore'?1:0]; // cylindre du trou proprement dit (sous le lamage)
-    out.push({E,seat,kind,n:E.n,r:main.r,cyl:main.F,d0:main.d0,d1:main.d1,
+    out.push({E,seat,kind,n:E.n,r:main.r,cyl:main.F,d0:main.d0,d1:main.d1,segs:seg,
       sig:kind+'|'+f(E.r)+'|'+seg.map(c=>f(c.r)+':'+f(c.d0)+':'+f(c.d1)).join(';')});
   });
   return out;
@@ -28259,13 +28265,65 @@ function stdSlotPickRay(parts,ray,maxD){
   });
   return best;
 }
-const STD_PIN_AT=[['auto','Au plus court (selon le clic)'],['mid','Milieu du cylindre'],['top','Arête haute (entrée)'],['bot','Arête basse (fond)']];
+/* ── goupilles : par le centre ou par une extrémité, sur une arête du cylindre cliqué (V1.6.27) ──
+   Fred, 07/12 : « les placer par leur centre, centre positionné sur l'arête sup ou inf d'un cylindre,
+   le choix se fait par la position du clic / milieu cylindre » ; « positionner par rapport à une
+   extrémité, toujours sur l'arête sup ou inf […] je dois pouvoir intervertir l'extrémité ».
+   Le cylindre est celui qu'on clique (dans un trou lamé : le lamage ou le trou dessous). « Selon le
+   clic » : clic au-dessus du milieu du cylindre → arête haute, au-dessous → arête basse. Par une
+   extrémité : le bout de la goupille est sur l'arête, la goupille DANS le cylindre ; intervertie :
+   l'autre bout sur l'arête, la goupille hors du cylindre. La liaison vise toujours le point de
+   l'axe sur l'arête ; l'extrémité n'est qu'un décalage de ± L/2 le long de l'axe (align.off). */
+const STD_PIN_BY=[['center','Centre de la goupille'],['end','Extrémité de la goupille']];
+const STD_PIN_AT=[['auto','Selon le clic : arête la plus proche'],['top','Arête haute (entrée)'],['bot','Arête basse (fond)'],['mid','Milieu du cylindre']];
 function stdPinAt(h,p){
-  // « Au plus court » : du point cliqué sur la paroi (coordonnées du composant), le plus proche
-  // des trois points de l'axe du cylindre — arête haute, milieu, arête basse
-  const d=-asmV.dot(asmV.sub(p,h.E.c),h.n),c=[['top',h.d0],['mid',(h.d0+h.d1)/2],['bot',h.d1]];
-  return c.reduce((b,x)=>Math.abs(x[1]-d)<Math.abs(b[1]-d)?x:b)[0];
+  // « Selon le clic » : point cliqué sur la paroi (coordonnées du composant) au-dessus du milieu
+  // du cylindre → arête haute, au-dessous → arête basse
+  const d=-asmV.dot(asmV.sub(p,h.E.c),h.n);
+  return d<=(h.d0+h.d1)/2?'top':'bot';
 }
+function stdPinCyl(h,p){
+  // Cylindre cliqué d'un trou étagé (lamage, trou dessous…) : celui dont la hauteur contient le
+  // point → son rang dans h.segs (sinon le trou proprement dit)
+  const S=h.segs||[],d=-asmV.dot(asmV.sub(p,h.E.c),h.n);
+  let i=S.findIndex(c=>d>=c.d0-0.01&&d<=c.d1+0.01);
+  if(i<0)i=S.findIndex(c=>c.F===h.cyl);
+  return i;
+}
+function stdPinOnCyl(h,i){
+  // Le même trou, vu par son cylindre de rang i
+  const c=(h.segs||[])[i];
+  return c&&c.F!==h.cyl?Object.assign({},h,{cyl:c.F,r:c.r,d0:c.d0,d1:c.d1}):h;
+}
+function stdPinLen(sp){
+  // Longueur d'une goupille (origine en son milieu)
+  if(!sp||sp.seat!=='mid'||!sp.prof)return 0;
+  const zs=stdPolyPts(sp.prof).map(q=>q[1]);return Math.max(...zs)-Math.min(...zs);
+}
+function stdPinShift(sp,at,by,swap){
+  // Décalage du centre le long de l'axe, vers l'entrée (+) : par une extrémité, la goupille part de
+  // l'arête vers l'intérieur du cylindre (haute : vers le fond ; basse : vers l'entrée) ; swap : à l'opposé
+  if(by!=='end')return 0;
+  return (at==='bot'?1:-1)*(swap?-1:1)*stdPinLen(sp)/2;
+}
+function stdPinEndOf(o){
+  // Goupille posée par une extrémité (décalage de ± L/2 le long de l'axe, rien d'autre) → sa longueur, sinon 0
+  const a=o&&o.align,c=o&&asmComp(o.comp);
+  if(!a||a.rel||!a.dst||!a.dst.sn||!c||!c.doc||!c.doc.std)return 0;
+  const off=a.off||[];if(Math.abs(+off[0]||0)>1e-6||Math.abs(+off[1]||0)>1e-6||!(Math.abs(+off[2]||0)>1e-6))return 0;
+  let L=0;try{const S=stdStateOf(c.doc.std);if(S&&S.cat==='pin')L=stdPinLen(stdSpec(S.cat,S.st));}catch(e){}
+  return L>0&&Math.abs(Math.abs(+off[2])-L/2)<1e-4?L:0;
+}
+function stdPinSwap(ids){
+  // Intervertir l'extrémité : l'autre bout de la goupille vient sur l'arête → nombre de goupilles changées
+  const L=(ids||[]).map(id=>asmOcc(id)).filter(o=>stdPinEndOf(o));
+  if(!L.length)return 0;
+  asmPush('intervertir l’extrémité');
+  L.forEach(o=>{const a=o.align;a.off=[0,0,-a.off[2]];if(a.fx)delete a.fx.off2;});
+  asmResolve();
+  return L.length;
+}
+let stdPinLast=[]; // goupilles de la dernière pose : « Intervertir » de la fenêtre agit sur elles
 function stdHoleSn(h,mode,pos){
   // Référence durable (point d'accroche) du centre du cercle d'assise ; 'mid' (goupille, par son
   // centre) : un point de l'axe du cylindre du trou — pos : 'mid' milieu, 'top' arête haute (côté
@@ -28295,8 +28353,9 @@ function stdCompFor(sp,owner){
   }
   return c;
 }
-function stdAddOnHoles(sp,ownerId,relPath,holes,at){
-  // at (goupilles) : 'mid' | 'top' | 'bot' — où va le centre de la goupille sur l'axe du trou
+function stdAddOnHoles(sp,ownerId,relPath,holes,at,by,swap){
+  // at (goupilles) : 'mid' | 'top' | 'bot' — point de l'axe du trou visé ; by : 'center' (le centre de la
+  // goupille y va) | 'end' (une extrémité, goupille dans le cylindre ; swap : l'autre extrémité)
   // Une occurrence par trou, liaison rigide sur son cercle d'assise — une seule étape d'annulation
   asmEnsure();
   const owner=asmComp(ownerId||asm.active);if(!owner||!holes.length)return [];
@@ -28310,7 +28369,9 @@ function stdAddOnHoles(sp,ownerId,relPath,holes,at){
     // goupille : +Z de la pièce vers l'entrée (l'axe d'un cylindre a un sens arbitraire) ;
     // FHC : tête 0,2 mm sous la face d'entrée (sp.sink, retrait des fraisures du perçage)
     const flip=sp.seat==='mid'&&asmV.dot(sn.fr.z,h.n)<0;
-    o.align={src:{path:[],cg:null},dst:{path:(relPath||[]).slice(),cg:null,sn},flip,rz:0,off:[0,0,-(sp.sink||0)]};
+    // le décalage se compte dans le repère du point d'accroche : son Z va vers l'entrée, ou à l'opposé (flip)
+    const dz=sp.seat==='mid'?+((flip?-1:1)*stdPinShift(sp,at||'mid',by,swap)).toFixed(9):-(sp.sink||0);
+    o.align={src:{path:[],cg:null},dst:{path:(relPath||[]).slice(),cg:null,sn},flip,rz:0,off:[0,0,dz]};
     owner.occ.push(o);return o;
   });
   asmResolve();
@@ -28331,7 +28392,9 @@ function stdReplace(occId,sp,all){
   const list=all?asmCompOccs(c.id):[o];
   // même assise (sous tête, affleurant, milieu) : le retrait suit la nouvelle pièce (FHC ↔ bouchon…)
   const oS=stdStateOf(c.doc.std),was=oS?stdSpec(oS.cat,oS.st):null;
-  const sink=()=>{if(was&&was.seat===sp.seat)list.forEach(q=>{if(q.align&&q.align.dst&&q.align.dst.sn)q.align.off=[0,0,-(sp.sink||0)];});};
+  // goupille posée par une extrémité : le bout reste sur l'arête quand la longueur change
+  const ends=new Map();if(was&&was.seat==='mid'&&sp.seat==='mid')list.forEach(q=>{if(stdPinEndOf(q))ends.set(q.id,Math.sign(q.align.off[2])*stdPinLen(sp)/2);});
+  const sink=()=>{if(was&&was.seat===sp.seat)list.forEach(q=>{if(q.align&&q.align.dst&&q.align.dst.sn)q.align.off=[0,0,ends.has(q.id)?ends.get(q.id):-(sp.sink||0)];});};
   const ownerOf=q=>asmOccOwner(q.id);
   const same=asm.comps.find(q=>q!==c&&q.doc&&q.doc.std&&q.doc.std.key===sp.key&&list.every(x=>asmCanPlace(q.id,ownerOf(x).id)));
   const lab='« '+c.name+' » → « '+sp.name+' »'+(all?'':' (une occurrence)');
@@ -28520,16 +28583,23 @@ function stdHolePickAt(e){
     // rondelle : cercles entiers seulement (les bouts d'un oblong raté de peu ne sont pas des trous)
     const H=stdHoles(Gs).filter(q=>!sp.washer||q.E.full),h=stdHoleAt(H,[pl.x,pl.y,pl.z],[ld.x,ld.y,ld.z]);
     if(!h)continue;
-    let at=null;
-    if(sp.seat==='mid'){at=stdUi.pinAt||'auto';if(at==='auto')at=stdPinAt(h,[pl.x,pl.y,pl.z]);}
-    const occs=stdAddOnHoles(sp,asm.active,path.slice(n),stdSameHoles(H,h),at);
+    let at=null,by='center',swap=false,same=stdSameHoles(H,h),hp=h;
+    if(sp.seat==='mid'){
+      // goupille : le cylindre cliqué (lamage ou trou dessous), le même dans chaque trou identique
+      const pc=[pl.x,pl.y,pl.z],ic=stdPinCyl(h,pc);
+      hp=stdPinOnCyl(h,ic);same=same.map(q=>stdPinOnCyl(q,ic));
+      by=stdUi.pinBy==='end'?'end':'center';swap=by==='end'&&!!stdUi.pinSwap;
+      at=stdUi.pinAt||'auto';if(at==='auto'||(at==='mid'&&by==='end'))at=stdPinAt(hp,pc);
+    }
+    const occs=stdAddOnHoles(sp,asm.active,path.slice(n),same,at,by,swap);
+    if(sp.seat==='mid')stdPinLast=occs.map(o=>o.id);
     stdHolePick=null;try{renderer.domElement.style.cursor='';}catch(err){}
     try{asmBuildSnapshots();}catch(err){}
     if(occs.length)asmSelId=occs[0].id;
     asmNotify();
     const lab={simple:'simples',cbore:'lamés',csink:'fraisés'}[h.kind];
-    const where=at?{mid:', centre au milieu du cylindre',top:', centre sur l’arête haute',bot:', centre sur l’arête basse'}[at]:'';
-    try{faceEl.textContent=occs.length?'« '+sp.name+' » posé sur '+occs.length+' trou(s) '+lab+' Ø'+stdF(2*h.r)+' de « '+c.name+' »'+where+', liaison rigide (suit la pièce).':'Pose impossible sur ce trou.';}catch(err){}
+    const where=at?(by==='end'?', extrémité':', centre')+{mid:' au milieu du cylindre',top:' sur l’arête haute',bot:' sur l’arête basse'}[at]+(by==='end'?(swap?' (goupille hors du cylindre)':' (goupille dans le cylindre)')+' — « ⇄ Intervertir l’extrémité » pour l’autre bout':''):'';
+    try{faceEl.textContent=occs.length?'« '+sp.name+' » posé sur '+occs.length+' trou(s) '+lab+' Ø'+stdF(2*hp.r)+' de « '+c.name+' »'+where+', liaison rigide (suit la pièce).':'Pose impossible sur ce trou.';}catch(err){}
     const m=document.querySelector('#stdDlg .stdFoot span');if(m)m.textContent=occs.length?'✓ '+occs.length+' × '+sp.name:'';
     return true;
   }
@@ -28711,12 +28781,33 @@ function stdDlg(edit,cat){
       l.appendChild(s);form.appendChild(l);
     }
     if(sp&&sp.seat==='mid'&&!edit){
-      // goupille : où va son centre quand on la pose « Sur des trous »
-      const l=document.createElement('label');l.textContent='Position dans le trou (Sur des trous)';
+      // goupille : par quel point elle se pose « Sur des trous », et sur quelle arête du cylindre cliqué
+      const by=stdUi.pinBy==='end'?'end':'center';
+      const lb=document.createElement('label');lb.textContent='Attacher par (Sur des trous)';
+      const sb=document.createElement('select');sb.dataset.k='pinBy';
+      STD_PIN_BY.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;if(v===by)o.selected=true;sb.appendChild(o);});
+      sb.onchange=()=>{stdUi.pinBy=sb.value;save();draw();};
+      lb.appendChild(sb);form.appendChild(lb);
+      const l=document.createElement('label');l.textContent='Sur quelle arête du cylindre cliqué';
       const s=document.createElement('select');s.dataset.k='pinAt';
-      STD_PIN_AT.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;if(v===(stdUi.pinAt||'auto'))o.selected=true;s.appendChild(o);});
+      const cur=by==='end'&&stdUi.pinAt==='mid'?'auto':(stdUi.pinAt||'auto');
+      STD_PIN_AT.filter(q=>by!=='end'||q[0]!=='mid').forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;if(v===cur)o.selected=true;s.appendChild(o);});
       s.onchange=()=>{stdUi.pinAt=s.value;save();};
       l.appendChild(s);form.appendChild(l);
+      if(by==='end'){
+        // l'autre bout de la goupille sur l'arête : vaut pour les prochaines poses, et retourne tout de suite la dernière
+        const b=document.createElement('button');b.dataset.k='pinSwap';
+        b.textContent='⇄ Intervertir l’extrémité — goupille '+(stdUi.pinSwap?'hors du cylindre':'dans le cylindre');
+        b.title='L’autre extrémité de la goupille vient sur l’arête. Les goupilles que vous venez de poser se retournent tout de suite ; les prochaines suivront.';
+        b.onclick=()=>{
+          stdUi.pinSwap=!stdUi.pinSwap;save();
+          let k=0;try{k=stdPinSwap(stdPinLast);}catch(e){}
+          if(k){asmNotify();msg.textContent='✓ extrémité intervertie sur '+k+' goupille(s)';
+            try{faceEl.textContent='Extrémité intervertie sur '+k+' goupille(s) : l’autre bout est sur l’arête. Ctrl+Z pour annuler.';}catch(e){}}
+          draw();
+        };
+        form.appendChild(b);
+      }
     }
     if(sp&&sp.washer&&!edit){
       // rondelle : où elle va sur un trou oblong

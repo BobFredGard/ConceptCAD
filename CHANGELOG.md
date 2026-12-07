@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**946 versions**, de `2026-09-28b` à `V1.6.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**947 versions**, de `2026-09-28b` à `V1.6.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10866,3 +10866,21 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-44-000 : avant, après le retrait de la pièce éditée, la racine portait le nom et le contenu de la pièce (« MERLIN-44-002 » à la place de « MERLIN-44-000 »).
 
 **Test** : test_asm_retirer_piece_editee (11 vérifications), test_construction_autre_document (6), inscrits dans run.cjs et run-fast.cjs.
+
+## V1.6.27 - Goupilles : par le centre ou par une extrémité, sur l'arête du cylindre cliqué
+
+**Demande** (Fred, 07/12) : « le placement des goupilles n'est pas optimisé. Il faut pouvoir les placer par leur centre, centre positionné sur l'arête sup ou inf d'un cylindre, le choix se fait par la position du clic / milieu cylindre. Je dois pouvoir aussi positionner par rapport à une extrémité, toujours sur l'arête sup ou inf d'un cylindre choisi, même règle. Je dois pouvoir intervertir l'extrémité au choix ! »
+
+**Avant** : « Sur des trous » posait le centre de la goupille au milieu, sur l'arête haute ou sur l'arête basse du trou, « au plus court » du clic entre ces trois points ; dans un trou lamé, toujours le cylindre sous le lamage ; aucune pose par un bout.
+
+**Correctif** (48-composants-normalises) :
+- « Attacher par » : centre de la goupille ou extrémité (`STD_PIN_BY`, `stdUi.pinBy`).
+- « Selon le clic » (`stdPinAt`) : clic au-dessus du milieu du cylindre → arête haute, au-dessous → arête basse (le milieu n'est plus proposé que sur demande, pour le centre).
+- Le cylindre est celui qu'on clique (`stdPinCyl`, `stdPinOnCyl`, `segs` de `stdHoles`) : dans un trou lamé, le lamage ou le trou dessous ; le même dans chaque trou identique.
+- Par une extrémité (`stdPinShift`) : la liaison vise toujours le point de l'axe sur l'arête, décalée de ± L/2 le long de l'axe — goupille dans le cylindre par défaut.
+- « ⇄ Intervertir l'extrémité » (`stdPinSwap`, `stdPinEndOf`) : dans la fenêtre (retourne tout de suite les goupilles de la dernière pose, vaut pour les suivantes) et dans le panneau Placement de la goupille (48-assemblage-placement) ; une étape d'annulation.
+- « Modifier… » la longueur (`stdReplace`) : le bout reste sur l'arête.
+
+**Vérifié** dans l'appli sur une plaque à trous simples et lamé : extrémité sur l'arête haute (centre à z = 5 pour une 12×30 dans une plaque de 20), intervertie (z = 35), bouton du panneau sur une seule goupille, lamage cliqué en bas puis en haut (centre à 13,6 puis 20).
+
+**Test** : test_composants_normalises 23b modifié, 23f à 23r ajoutés (13 vérifications).

@@ -149,7 +149,7 @@ const {loadApp}=require('./appvm.cjs');
     {const P=stdPolyPts(stdSpec('pin',{type:'iso8734',size:'6',len:'20'}).prof).map(p=>p[1]);A(Math.abs(Math.min(...P)+10)<1e-9&&Math.abs(Math.max(...P)-10)<1e-9,'22b : goupille : origine en son milieu (z de −10 à 10)');}
     A(asmUndo()&&Rt.occ.length===6,'23 : Ctrl+Z : toutes les goupilles d un coup');
     // goupilles : centre sur l'arête haute / basse, ou au plus court du clic (V0.21.7)
-    A(stdPinAt(hS,[15,3.3,18])==='top'&&stdPinAt(hS,[15,3.3,11])==='mid'&&stdPinAt(hS,[15,3.3,3])==='bot','23b : au plus court : haut / milieu / bas selon la profondeur du clic');
+    A(stdPinAt(hS,[15,3.3,18])==='top'&&stdPinAt(hS,[15,3.3,11])==='top'&&stdPinAt(hS,[15,3.3,9])==='bot'&&stdPinAt(hS,[15,3.3,3])==='bot','23b : selon le clic : au-dessus du milieu du cylindre → arête haute, au-dessous → arête basse');
     const pT=stdAddOnHoles(stdSpec('pin',{type:'iso2338',size:'6',len:'20'}),Rt.id,[],stdSameHoles(H,hS),'top');
     A(pT.length===2&&pT.every(o=>Math.abs(o.fr.o[2]-20)<1e-6&&o.fr.z[2]>0.999),'23c : arête haute : centre à l entrée (z = 20 : '+pT.map(o=>o.fr.o[2]).join(', ')+')');
     asmUndo();
@@ -159,6 +159,43 @@ const {loadApp}=require('./appvm.cjs');
     const pC=stdAddOnHoles(stdSpec('pin',{type:'iso2338',size:'6',len:'10'}),Rt.id,[],stdSameHoles(H,hCb),'top');
     A(pC.length===4&&pC.every(o=>Math.abs(o.fr.o[2]-13.6)<1e-6),'23e : trou lamé : arête haute = haut du cylindre sous le lamage (z = 13,6)');
     asmUndo();
+    // V1.6.27 : par une extrémité, sur l'arête haute ou basse ; extrémité intervertie ; cylindre cliqué
+    {const P20=stdSpec('pin',{type:'iso2338',size:'6',len:'20'}),hs=stdSameHoles(H,hS),zs=L=>L.map(o=>+o.fr.o[2].toFixed(4)).join(', ');
+      A(stdPinLen(P20)===20&&stdPinLen(chc)===0,'23f : longueur de la goupille lue sur son profil (20), rien pour une vis');
+      const eT=stdAddOnHoles(P20,Rt.id,[],hs,'top','end');
+      A(eT.length===2&&eT.every(o=>Math.abs(o.fr.o[2]-10)<1e-6&&o.fr.z[2]>0.999&&o.st==='ok'),'23g : extrémité sur l arête haute : goupille dans le cylindre, de z = 20 à 0 (centre '+zs(eT)+')');
+      A(eT.every(o=>stdPinEndOf(o)===20),'23h : reconnue comme posée par une extrémité');
+      const nU=asmUndoStack.length;
+      A(stdPinSwap(eT.map(o=>o.id))===2&&eT.every(o=>Math.abs(o.fr.o[2]-30)<1e-6&&o.fr.z[2]>0.999)&&asmUndoStack.length===nU+1,'23i : intervertir : l autre extrémité sur l arête haute, goupille au-dessus (centre '+zs(eT)+'), une étape d annulation');
+      A(stdPinSwap(eT.map(o=>o.id))===2&&eT.every(o=>Math.abs(o.fr.o[2]-10)<1e-6),'23j : intervertir encore : retour dans le cylindre');
+      // changer la longueur : le bout reste sur l'arête
+      const rr=stdReplace(eT[0].id,stdSpec('pin',{type:'iso2338',size:'6',len:'30'}),true);
+      const eN=Rt.occ.filter(o=>eT.some(q=>q.id===o.id));
+      A(rr&&eN.length===2&&eN.every(o=>Math.abs(o.fr.o[2]-5)<1e-6&&stdPinEndOf(o)===30),'23k : longueur 20 → 30 : l extrémité reste sur l arête haute (centre '+zs(eN)+')');
+      asmUndo();asmUndo();asmUndo();asmUndo();
+      const eB=stdAddOnHoles(P20,Rt.id,[],hs,'bot','end');
+      A(eB.length===2&&eB.every(o=>Math.abs(o.fr.o[2]-10)<1e-6),'23l : extrémité sur l arête basse : goupille dans le cylindre, de z = 0 à 20 (centre '+zs(eB)+')');
+      asmUndo();
+      const eS=stdAddOnHoles(P20,Rt.id,[],hs,'bot','end',true);
+      A(eS.length===2&&eS.every(o=>Math.abs(o.fr.o[2]+10)<1e-6),'23m : arête basse, extrémité intervertie : goupille sous la plaque (centre '+zs(eS)+')');
+      asmUndo();
+      // vu du dessous (l'axe du trou est le même, le sens d'entrée opposé) : « haute » = la face du dessous
+      const hD=stdHoleAt(H,[15,3.3,5],[0,0,1]);
+      const eD=hD?stdAddOnHoles(P20,Rt.id,[],[hD],'top','end'):[];
+      A(hD&&hD.n[2]<-0.5&&eD.length===1&&Math.abs(eD[0].fr.o[2]-10)<1e-6&&eD[0].fr.z[2]<-0.999,'23n : par le dessous : extrémité sur l arête d entrée (z = 0), goupille dans le trou (centre '+zs(eD)+')');
+      asmUndo();
+      const cD=hD?stdAddOnHoles(P20,Rt.id,[],[hD],'top'):[];
+      A(cD.length===1&&Math.abs(cD[0].fr.o[2])<1e-6&&!stdPinEndOf(cD[0]),'23o : par le centre : inchangé (centre sur l arête, z = 0), pas d extrémité à intervertir');
+      asmUndo();
+      // trou lamé : le cylindre cliqué (lamage z 13,6 → 20, ou trou dessous z 0 → 13,6)
+      const iL=stdPinCyl(hCb,[-40,-20+5.5,17]),iT=stdPinCyl(hCb,[-40,-20+3.3,5]);
+      const hL=stdPinOnCyl(hCb,iL),hT=stdPinOnCyl(hCb,iT);
+      A(iL===0&&iT===1&&Math.abs(hL.r-5.5)<1e-6&&Math.abs(hL.d1-6.4)<1e-6&&hT===hCb,'23p : trou lamé : clic dans le lamage → cylindre du lamage (Ø11), clic dessous → le trou');
+      A(stdPinAt(hL,[-40,-14.5,19])==='top'&&stdPinAt(hL,[-40,-14.5,14.5])==='bot','23q : selon le clic, par rapport au milieu du cylindre cliqué (le lamage)');
+      const eL=stdAddOnHoles(stdSpec('pin',{type:'iso2338',size:'10',len:'20'}),Rt.id,[],stdSameHoles(H,hCb).map(q=>stdPinOnCyl(q,iL)),'bot','end');
+      A(eL.length===4&&eL.every(o=>Math.abs(o.fr.o[2]-23.6)<1e-6&&o.st==='ok'),'23r : 4 goupilles, extrémité au fond des lamages (z = 13,6), vers le haut (centre '+zs(eL)+')');
+      asmUndo();
+    }
     // associativité : les lamés bougent, les vis suivent
     Object.values(sCb.points).forEach(p=>{p.x+=p.x>0?3:-3;});
     markDirty();rebuild();asmSnapSync();
