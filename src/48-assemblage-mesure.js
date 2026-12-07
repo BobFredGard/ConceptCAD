@@ -18,9 +18,16 @@ function asmFaceTable(b){
     else if(b.kind==='import'){const e=importGeom.get(b.ref||b.id);if(e&&e.brep)shape=e.brep;}
     if(!shape)return null;
     b.mesh.updateMatrixWorld(true);
-    const M=b.mesh.matrixWorld,N=new THREE.Matrix3().getNormalMatrix(M);
+    let M=b.mesh.matrixWorld;
+    // V1.6.16 : STEP seulement déplacé (20-72) — son solide est refait à chaque rejeu (table relue : 2 s sur
+    // nha5289602_asm, à chaque esquisse ouverte) ; mêmes faces, même ordre que l'import : table lue sur le
+    // solide de l'IMPORT, déplacement en plus, et gardée avec lui
+    let rig=false;
+    try{const RG=b.kind==='body'&&typeof occRigidOf!=='undefined'&&(b.mesh.geometry.userData||{}).occRigide?occRigidOf.get(b.shape):null;
+      if(RG&&RG.entry&&RG.entry.brep){shape=RG.entry.brep;M=M.clone().multiply(occRigidMatrix(RG.F));rig=true;}}catch(e){}
+    const N=new THREE.Matrix3().getNormalMatrix(M);
     // V1.3.41 : STEP resté tel quel — table gardée avec son solide (même maillage, même placement)
-    const mk=b.kind==='import'?Array.from(M.elements).map(v=>+(+v).toFixed(9)).join(',')+'|'+groups.length+'|'+(groups[0]&&groups[0].start)+'|'+(groups[groups.length-1].start):null;
+    const mk=(b.kind==='import'||rig)?Array.from(M.elements).map(v=>+(+v).toFixed(9)).join(',')+'|'+groups.length+'|'+(groups[0]&&groups[0].start)+'|'+(groups[groups.length-1].start):null;
     if(mk){const c=asmFaceTableMemo.get(shape);if(c&&c.k===mk)return c.out;}
     const res=asmFaceTableCalc(shape,groups,M,N);
     if(mk&&res)asmFaceTableMemo.set(shape,{k:mk,out:res});

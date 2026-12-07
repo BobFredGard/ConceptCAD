@@ -562,6 +562,10 @@ function* occReplayBodyGen(bid,list){
         msgs.push(`${f.name} : `+(f.src&&f.src.fmt!=='stl'?'STEP en cours de restauration':'solide exact indisponible (import STL) — combinaison réservée au repli maillage'));
         return;
       }
+      // V1.6.16 : import en tête de corps déjà gardé (point de contrôle de cette étape) — repris par une
+      // poignée (occCkPrise), comme les autres étapes : plus de copie du STEP ni de noms refaits à chaque
+      // rejeu (nha5289602_asm : 0,65 s par rejeu, jetés dès que l'étape suivante est reprise aussi)
+      if(!result){const cp0=occCkPrise(occCkGet(ckKey));if(cp0){imports.push(f.id);result=cp0;return;}}
       shape=occShapeCopy(bp); // COPIE : la table reste propriétaire de son BRep
       if(!shape){msgs.push(`${f.name} : copie exacte impossible — ignoré`);return;}
       nomsCompleter(shape,f.id,null); // fichier figé : l'ordre géométrique est stable

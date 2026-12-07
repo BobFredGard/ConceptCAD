@@ -39,6 +39,10 @@ function fondMaillagePrend(FR){
   if(fondMaillageFao()){try{const X=occXDefl();if(X.lin!==D.lin||X.ang!==D.ang)niv.push({lin:X.lin,ang:X.ang});}catch(e){}}
   const corps=[];
   for(const p of parts){
+    // V1.6.16 (Fred, 07/12, nha5289602_asm : esquisse fermée, « et à la fermeture aussi ») : STEP seulement
+    // déplacé — le rejeu final affiche le maillage de l'IMPORT, déplacé (occRigidGeo) ; ses 21 000 faces
+    // étaient maillées ici pour rien (une vingtaine de secondes de calcul par tranches à chaque modification)
+    try{if(p.bodyId&&typeof occRigidImport==='function'&&occRigidImport(p.bodyId))continue;}catch(e){}
     // nouvelle poignée sur le même solide : survit à occCleanup(FR)
     try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull())corps.push(h);else if(h)h.delete();}catch(e){}
   }

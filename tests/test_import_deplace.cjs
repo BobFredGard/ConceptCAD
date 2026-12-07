@@ -37,7 +37,7 @@ const {loadApp}=require('./appvm.cjs');
     addFeature(fm2);markDirty();rebuild();
     const RG2=occRigidImport(bid),Fu=bmFrame({steps:fm.steps.concat(fm2.steps)});
     att(RG2&&['o','x','y','z'].every(k=>près(RG2.F[k],Fu[k])),'3 : deux Déplacer = les deux étapes dans un seul');
-    const bd=bodies.find(b=>b.kind==='body'&&b.bodyId===bid);
+    let bd=bodies.find(b=>b.kind==='body'&&b.bodyId===bid);
     att(bd&&bd.shape&&occRigidOf.get(bd.shape)&&['o','x','y','z'].every(k=>près(occRigidOf.get(bd.shape).F[k],RG2.F[k])),'4 : le solide affiché est marqué « import déplacé »');
     // arêtes : celles de l'import déplacées = celles du solide déplacé
     const E=occSharpEdges(bd.shape),P=occSharpEdgesPlein(bd.shape);
@@ -53,6 +53,24 @@ const {loadApp}=require('./appvm.cjs');
     // centre : celui de l'import, déplacé = celui du solide déplacé
     const c0=asmVolCom(bd.shape).c,c1=bmBodyCentre(bid);
     att(près(c0,c1,1e-4),'8 : centre du corps repris de l’import ('+(c1||[]).map(v=>v.toFixed(3))+')');
+    // V1.6.16 (Fred, 07/12 : esquisse sur une face du STEP, figé à l'ouverture « et à la fermeture aussi ») :
+    // rejeu sans changement — le STEP en tête de corps est repris de son point de contrôle, plus recopié
+    {const sc=occShapeCopy;let n=0;occShapeCopy=function(){n++;return sc.apply(this,arguments);};
+      try{builtVersion=-1;rebuild();}finally{occShapeCopy=sc;}
+      const b2=bodies.find(b=>b.kind==='body'&&b.bodyId===bid);
+      att(n===1,'17 : rejeu sans changement : une seule copie du solide ('+n+')');
+      att(b2&&b2.shape&&occRigidOf.get(b2.shape)&&nomsCarteFaces(b2.shape)&&(()=>{const m=nomsCarteFaces(b2.shape);try{return m.Size()===18;}finally{m.delete();}})(),'18 : le solide repris est entier (18 faces) et reste « import déplacé »');
+      const E2=occSharpEdges(b2.shape);att(E2&&E2.length===P.length,'19 : ses arêtes sont toujours celles de l’import ('+(E2&&E2.length)+')');
+      // recalcul de fond : les faces d'un STEP seulement déplacé ne sont pas maillées (maillage de l'import repris)
+      const fp=fondMaillagePossible;fondMaillagePossible=()=>true;
+      try{
+        const J=fondMaillagePrend({shape:b2.shape,perBody:[{shape:b2.shape,bodyId:bid}]});
+        att(J===null,'20 : recalcul de fond : rien à mailler pour un STEP seulement déplacé');
+        const J2=fondMaillagePrend({shape:b2.shape,perBody:[{shape:b2.shape,bodyId:'autre'}]});
+        att(J2&&J2.corps.length===1,'21 : un autre corps reste maillé en fond');
+        if(J2)J2.corps.forEach(h=>{try{h.delete();}catch(x){}});
+      }finally{fondMaillagePossible=fp;}}
+    bd=bodies.find(b=>b.kind==='body'&&b.bodyId===bid);
     // arêtes et faces pour l'assemblage : celles de l'import déplacées = celles du solide déplacé
     {const lsh=asmSkLiveShapes;
       asmSkLiveShapes=()=>[bd.shape];let Fr,Er;try{Fr=asmSkCaptureFaces();Er=asmSkCaptureEdges();}finally{asmSkLiveShapes=lsh;}

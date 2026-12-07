@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**935 versions**, de `2026-09-28b` à `V1.6.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**936 versions**, de `2026-09-28b` à `V1.6.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10704,3 +10704,24 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** dans l'appli sur une copie de MERLIN-44-000, composant nha5289602_asm : face d'une pièce transparente sélectionnée, esquisse ouverte dessus, pièces masquées puis remontrées (0,3 s).
 
 **Test** : test_import_edition_verre 33 (A2 à A2d, E8b : triangles marqués et non aplatis, matière qui les saute) ; tests/appvm.cjs — une classe THREE peut être posée par un test.
+
+## V1.6.16 - Gros STEP déplacé : esquisse ouverte et fermée sans figer
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm) : « Quand on clique une face, le modèle se fige 3 s », « juste pour choisir une face et faire une esquisse », « et à la fermeture aussi ».
+
+**Causes** (mesurées sur une copie, 21 618 faces, 116 594 arêtes) : chaque modification du composant rejoue le corps « STEP + Déplacer », et ce rejeu refaisait des calculs dont le résultat est celui de l'import, déplacé.
+
+- **Faces pour les mesures d'assemblage** (asmFaceTable) : relues sur le solide déplacé, refait à chaque rejeu — 2 s à chaque fois.
+- **Copie du STEP** (occReplayBodyGen) : l'import en tête de corps était recopié et renommé à chaque rejeu, puis jeté dès que l'étape suivante était reprise de son point de contrôle — 0,65 s.
+- **Recalcul de fond** (fondMaillagePrend) : à la fermeture d'une esquisse (et à toute modification passée en arrière-plan), les 21 000 faces du solide déplacé étaient maillées par tranches pour l'affichage — une vingtaine de secondes de calcul — alors que le rejeu final affiche le maillage de l'import.
+
+**Corrections**
+
+- asmFaceTable : STEP seulement déplacé → table lue sur le solide de l'import, déplacement en plus, gardée avec lui (comme un STEP resté tel quel, V1.3.41).
+- occReplayBodyGen : import en tête de corps repris par une poignée sur son point de contrôle (occCkPrise), comme les autres étapes.
+- fondMaillagePrend : les corps « STEP seulement déplacé » ne sont plus maillés en fond.
+- skBRepPlanarRefs : les objets rendus par le noyau pour chaque arête lue à l'ouverture d'une esquisse sont libérés (116 000 arêtes : autant d'objets laissés à chaque ouverture).
+
+**Mesuré** dans l'appli sur la copie (même poste, avant → après) : ouverture d'une esquisse sur une face 8,5 à 8,9 s → 1,3 s ; fermeture, calcul total 22 s → 1,1 s. Table des faces contrôlée contre le maillage affiché (17 163 points de plans à 0,005 mm, 11 544 de cylindres à 0,001 mm).
+
+**Test** : test_import_deplace 21 (17 à 21 : une seule copie par rejeu sans changement, solide repris entier, rien à mailler en fond).

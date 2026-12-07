@@ -217,11 +217,14 @@ function skBRepPlanarRefs(shape){
     const ex=new occt.TopExp_Explorer_2(shape, occt.TopAbs_ShapeEnum.TopAbs_EDGE, SH);
     while(ex.More() && out.length<4000){
       const e=occEdgeCur(ex);
+      // V1.6.16 : tout ce que le noyau rend ici est libéré (STEP de 116 000 arêtes : autant d'objets
+      // laissés à chaque esquisse ouverte)
+      const tmp=[];let ad=null;
       try{
-        const ad=new occt.BRepAdaptor_Curve_2(e);
-        const mid=ad.Value((ad.FirstParameter()+ad.LastParameter())/2);
+        ad=new occt.BRepAdaptor_Curve_2(e);
+        const mid=ad.Value((ad.FirstParameter()+ad.LastParameter())/2);tmp.push(mid);
         if(Math.abs((mid.X()-o.x)*n.x+(mid.Y()-o.y)*n.y+(mid.Z()-o.z)*n.z)>0.12){ ex.Next(); continue; }
-        const p0=ad.Value(ad.FirstParameter()), p1=ad.Value(ad.LastParameter());
+        const p0=ad.Value(ad.FirstParameter()), p1=ad.Value(ad.LastParameter());tmp.push(p0,p1);
         if(Math.abs((p0.X()-o.x)*n.x+(p0.Y()-o.y)*n.y+(p0.Z()-o.z)*n.z)>0.15 || Math.abs((p1.X()-o.x)*n.x+(p1.Y()-o.y)*n.y+(p1.Z()-o.z)*n.z)>0.15){ ex.Next(); continue; }
         // projette les extrémités
         const ax=(p0.X()-o.x)*u.x+(p0.Y()-o.y)*u.y+(p0.Z()-o.z)*u.z, ay=(p0.X()-o.x)*v.x+(p0.Y()-o.y)*v.y+(p0.Z()-o.z)*v.z;
@@ -229,11 +232,11 @@ function skBRepPlanarRefs(shape){
         // cercle / arc ?
         let isCirc=false, cx=0, cy=0, r=0, a1=0, a2=0;
         try{
-          const c=ad.Circle(); r=c.Radius(); if(r>0.5){
-            const loc=c.Location();
+          const c=ad.Circle();tmp.push(c); r=c.Radius(); if(r>0.5){
+            const loc=c.Location();tmp.push(loc);
             cx=(loc.X()-o.x)*u.x+(loc.Y()-o.y)*u.y+(loc.Z()-o.z)*u.z;
             cy=(loc.X()-o.x)*v.x+(loc.Y()-o.y)*v.y+(loc.Z()-o.z)*v.z;
-            const dir=c.Axis().Direction();
+            const axe=c.Axis(),dir=axe.Direction();tmp.push(axe,dir);
             if(Math.abs(Math.abs(dir.X()*n.x+dir.Y()*n.y+dir.Z()*n.z)-1)<0.02) isCirc=true;
           }
         }catch(e){}
@@ -247,6 +250,7 @@ function skBRepPlanarRefs(shape){
           out.push({x1:ax,y1:ay,x2:bx,y2:by});
         }
       }catch(e){}
+      finally{try{if(ad)ad.delete();}catch(e2){}occDispose(tmp);occFree(e);}
       ex.Next();
     }
     try{ex.delete();}catch(e){}
