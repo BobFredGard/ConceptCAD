@@ -171,6 +171,7 @@ const SUITES = [
   "test_fao_balayage",
   "test_fao_sans_details",
   "test_fao_sans_poches",
+  "test_fao_trous_step",
   "test_fao_brut_posage",
   "test_fao_gamme_3d",
   "test_fao_chanfreins_auto", // V1.6.3

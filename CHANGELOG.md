@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**952 versions**, de `2026-09-28b` à `V1.6.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**953 versions**, de `2026-09-28b` à `V1.6.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10944,5 +10944,19 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Limite connue** : une pièce importée (STEP) n'a pas de fonctions Découpe ni Perçage : les deux cases n'y retirent rien. À traiter à part (trous ronds jusqu'à un diamètre à fixer avec Fred : 16 ou 20).
 
 **Test** : test_fao_sans_poches (24 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+---
+
+## V1.6.33 - Usinage : « Usiner sans les perçages » bouche aussi les trous d'un STEP
+
+**Demande** (Fred, 07/12) : « un perçage, c'est un perçage depuis ConceptCAD. Il est vrai qu'il faut arriver à faire la différence avec un fichier STEP importé. Globalement un trou de diamètre 20 et à partir de 20 sera fait au foret », puis « 20 » et « peut-être mettre une case pour donner une valeur ».
+
+**Cause** : la case ne retirait que les fonctions Perçage. Un STEP n'en a pas : ses trous restaient dans le modèle lu par la FAO.
+
+**Ajout** : fiche du posage, sous « Usiner sans les perçages » quand elle est cochée, champ **Trous importés jusqu'à Ø** (`job.sansTrousD`, 20 par défaut, 0 = aucun). Les trous ronds de la pièce importée jusqu'à ce Ø sont bouchés dans la copie lue par la FAO : cylindre complet avec la matière autour (côté de la matière lu sur la face, comme la reconnaissance des perçages), pointe de foret comprise, axe quelconque. Pions et bouts de rainure ne sont pas touchés. Corps fait d'un STEP puis modifié dans ConceptCAD : seuls les trous dont les faces portent le nom de l'import sont bouchés.
+
+**Code** : `89-fao-sans-details` — `faoSdTrouD`, `faoSdForme` (STEP seul : le solide de l'import), `faoSdTrousRonds`, `faoSdBoucher` (union de cylindres un rien plus larges que le trou) ; le mode porte le Ø (« P@20 »), l'empreinte aussi quand un import est concerné ; `faoCorpsFao` et `faoSetupFp` prennent le STEP seul. `88-fao-50 faoOpMovesKey` — `sansTrousD` hors de la clé. `88-fao-80` — le champ, « N trou(s) importé(s) bouché(s) » dans la note.
+
+**Test** : test_fao_trous_step (18 vérifications : pièce écrite en STEP puis relue ; Ø6 à pointe et Ø8 bouchés, Ø25, pion et rainure gardés ; Ø 30, 5 et 0 ; découpe ronde ConceptCAD gardée), inscrit dans run.cjs et run-fast.cjs.
 
 ---

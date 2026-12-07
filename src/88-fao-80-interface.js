@@ -2457,7 +2457,7 @@ function faoSetupFiche(p,setup){
   p.appendChild(rB);
   // V1.5.33 : usiner une copie de la pièce sans perçages ni chanfreins (src/89-fao-sans-details.js)
   // V1.6.0 : deux cases — perçages, chanfreins (Fred, 04/12)
-  if(bl.some(function(b){return b.kind==='body';})){
+  if(bl.some(function(b){return b.kind==='body'||b.kind==='import';})){ // V1.6.33 : STEP seul compris
     const md=faoSdMode(setup),MD=faoSdM(md);
     const tCom='Les opérations qui suivent la forme (ébauche 3D, finitions, poche à îlots, contour sur profil…) calculent sur une copie de la pièce '+
       'refaite sans eux : beaucoup plus rapide. La pièce affichée ne change pas ; les perçages, l’opération Chanfrein et le '+
@@ -2475,6 +2475,16 @@ function faoSetupFiche(p,setup){
       p.appendChild(r);
     };
     caseSd(MD.P,'sansPercages','Usiner sans les perçages','les perçages (fonctions Perçage)');
+    // V1.6.33 : trous ronds d'un STEP importé bouchés jusqu'à ce Ø (Fred, 07/12 : « peut-être mettre une case pour donner une valeur »)
+    if(MD.P){
+      const rD=faoRow();rD.style.marginLeft='18px';
+      const tD='Pièce importée (STEP) : elle n’a pas de fonctions Perçage. Ses trous ronds jusqu’à ce Ø sont bouchés pour le calcul '+
+        '(au-delà, ils sont usinés à la fraise). Les trous faits dans ConceptCAD ne comptent que s’ils viennent d’une fonction Perçage. 0 = aucun.';
+      rD.appendChild(faoLab('Trous importés jusqu’à Ø'));
+      rD.appendChild(faoNum(faoSdTrouD(setup),function(v){ setup.sansTrousD=Math.max(0,Math.min(200,v)); },44,1,tD));
+      rD.title=tD;
+      p.appendChild(rD);
+    }
     caseSd(MD.C,'sansChanfreins','Usiner sans les chanfreins','les chanfreins');
     // V1.6.32 : « Usiner sans les poches » — la fraise passe par-dessus les découpes cochées (Fred, 07/12)
     caseSd(!!setup.sansPoches,'sansPoches','Usiner sans les poches','les poches cochées dans la liste (découpes) : la fraise passe par-dessus, comme pour les trous');
@@ -2500,11 +2510,11 @@ function faoSetupFiche(p,setup){
     }
     if(md||setup.sansPoches){
       const R=faoSdResume(setup),P=MD.P,C=MD.C;
-      const L=[];if(P)L.push(R.trous+' perçage(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');if(setup.sansPoches)L.push(R.poches+' poche(s)');
+      const L=[];if(P)L.push(R.trous+' perçage(s)');if(P&&R.bouches)L.push(R.bouches+' trou(s) importé(s) bouché(s)');if(C)L.push(R.chanfreins+' chanfrein(s)');if(setup.sansPoches)L.push(R.poches+' poche(s)');
       const n=document.createElement('div');
       n.className=R.err?'fao-alert':'fao-note';
       n.textContent=R.err?('⚠ '+R.err):
-        (!R.trous&&!R.chanfreins&&!R.poches?'Rien à retirer du modèle : la pièce complète sert.':
+        (!R.trous&&!R.chanfreins&&!R.poches&&!R.bouches?'Rien à retirer du modèle : la pièce complète sert.':
         ('Ignorés pour le calcul : '+L.join(', ')+
         (R.fusion?' — un chanfrein ajoutait de la matière : la vraie pièce y est gardée.':'.')+
         (R.msgs.length?' Fonctions non refaites sur la copie : '+R.msgs.slice(0,3).join(' ; '):'')));
