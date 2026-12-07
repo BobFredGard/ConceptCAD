@@ -31,6 +31,7 @@ const SUITES = [
   "test_suppression_face_worker",
   "test_decoupe_coplanaire",
   "test_decoupe_cylindre",
+  "test_decoupe_jusqua_face_avalee",
   "test_mesure_nurbs",
   "test_chanfrein_chaines",
   "test_chanfrein_sortie",

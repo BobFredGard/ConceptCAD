@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.27';
+const APP_VER='V1.6.28';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12639,6 +12639,8 @@ function projRefreshRerun(pass){
   let ch=false;
   const _tp=performance.now();
   try{ch=updateAllProjections();}catch(e){}
+  // V1.6.28 : découpes « jusqu'à une face » — cible relue par son nom sur la pièce refaite (70 extUptoRelire)
+  try{if(typeof extUptoRelire==='function'&&extUptoRelire())ch=true;}catch(e){}
   phAdd('proj',performance.now()-_tp);
   if(!ch)return false;
   try{if(typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();}catch(e){} // plans posés sur ce qui vient de bouger
@@ -14224,7 +14226,12 @@ function rebuildInner2(projPass){
   if(occHas()){
     if(occRebuild()){occEngineMsg='exact OCCT';occStatus();refreshParts();renderTree();autosave();applyClip();if(filMode)buildFilletOverlay();else if(filModeX){if(occLive&&occLive.shape){try{filEdgesReload();}catch(e){}}buildExactOverlay();}buildEdgeOverlay();refreshMirror();commitPrev();builtEngine='exact';buildDone();
       // V0.94.6 : pièce servie telle qu'elle était (20-75) : ses projections sont déjà à jour
-      if(!(pcOn&&pcFait))projRefreshRerun(projPass);pcFait=false;return;}
+      if(!(pcOn&&pcFait))projRefreshRerun(projPass);
+      // V1.6.28 : pièce gardée servie — une découpe « jusqu'à une face » enregistrée à la mauvaise profondeur
+      // (MERLIN-44-003 : rainure traversante dans le fichier) est relue sur cette pièce et rejouée aussitôt
+      else{let chU=false;try{chU=typeof extUptoRelire==='function'&&extUptoRelire();}catch(e){}
+        if(chU){pcFait=false;markDirty();try{rebuild(1);}catch(e){}return;}}
+      pcFait=false;return;}
     occEngineMsg='maillage (repli exact impossible — voir Mesure)';
     faceEl.textContent+=(faceEl.textContent?'\n':'')+'OCCT : repli sur le moteur maillage pour ce rebuild.';
     if(bodies.length)clearBodies(); // sécurité : un repli partiel ne doit jamais doubler l'affichage
@@ -44367,7 +44374,7 @@ function extName(f){
   if(f.mid)return base+' ±'+(Math.abs(d)/2)+'mm'+suf;
   return base+' '+d+'mm'+suf;
 }
-function resolveExtrudeUpto(f){
+function resolveExtrudeUpto(f,parNom){
   // « Vers un objet » : l'extrusion s'arrête sur la FACE CLICKEE (triangle fi stocké).
   // Si le maillage a changé, fallback sur matching géométrique (faceProps) puis alignement.
   if(!f||f.type!=='extrude'||!f.upto)return false;
@@ -44394,27 +44401,39 @@ function resolveExtrudeUpto(f){
   if(!tgtBody)tgtBody=bodies.find(b=>(b.ref===f.upto.ex||b.id===f.upto.ex)&&b.mesh&&!b.ghost);
   if(!tgtBody||!tgtBody.mesh)return false;
   const mesh=tgtBody.mesh;
-  const g=mesh.geometry;
-  const pos=g.attributes.position;
-  if(!pos)return false;
-  mesh.updateMatrixWorld();
   // Direction de coupe le long de l'axe source
   const dir=(f.upto.side!==undefined&&f.upto.side!==0)?(f.upto.side>0?1:-1):(f.distance>=0?1:-1);
   const cutDir={x:B.n.x*dir,y:B.n.y*dir,z:B.n.z*dir};
   // 1) Priorité absolue : utiliser le triangle cliqué (faceId.fi) s'il est valide
   let bestFn=null,bestFi=-1,bestP=null;
-  const faceCount=g.index?Math.floor(g.index.count/3):Math.floor(pos.count/3);
   const storedFi=f.upto.faceId?.fi;
   // 0) Le NOM de la face (20-05) : ni la retessellation ni un changement de taille ne le trompent
+  /* V1.6.28 (Fred, 07/12, MERLIN-44-003 : « à la fin, j'ai cette forme en orange venue de nulle part ») : la pièce
+     affichée contient déjà la découpe elle-même. Une rainure arrêtée sur le fond d'un lamage avale ce fond (le
+     fond de la rainure et lui ne font plus qu'une face, au nom de la rainure) : le nom cible n'existe plus, et le
+     triangle mémorisé, renuméroté par la découpe, tombait sur le dessous de la pièce (normale opposée acceptée) —
+     rainure à travers tout un rejeu sur deux (−12 / −5), congé 3 faces du bout arrondi sur toute la hauteur.
+     Nom absent d'une pièce nommée : la profondeur gardée reste (la cible est relue dès qu'elle se sépare de la
+     découpe). Le message de perte n'est pas laissé à la première fonction du rejeu suivant. */
+  let nomPerdu=false;
   if(f.upto.nom&&tgtBody.shape){
-    let h=null;
+    let h=null;const np=NOMS_PERTES.length;
     try{
       h=nomsRefFace(tgtBody.shape,{nom:f.upto.nom});
       const d=h?occSurfDesc(h):null,n=h?occFaceOutNormal(h):null;
       if(d&&d.k==='pl'&&n){bestFn={x:n[0],y:n[1],z:n[2]};bestP=d.p.slice();bestFi=(typeof storedFi==='number')?storedFi:0;}
+      if(!h&&nomsDe(tgtBody.shape))nomPerdu=true;
     }catch(e){}
-    finally{try{if(h)h.delete();}catch(e){}}
+    finally{try{if(h)h.delete();}catch(e){}if(NOMS_PERTES.length>np)NOMS_PERTES.length=np;}
   }
+  if(nomPerdu&&isFinite(+f.distance)&&Math.abs(+f.distance)>1e-6)return false;
+  if(parNom&&!bestFn)return false; // relecture après le rejeu (extUptoRelire) : par le nom seulement
+  // le nom se lit sur le solide exact : le maillage affiché ne sert qu'aux replis (triangle, géométrie)
+  const g=mesh.geometry;
+  const pos=g&&g.attributes?g.attributes.position:null;
+  if(!pos&&!bestFn)return false;
+  if(pos)mesh.updateMatrixWorld();
+  const faceCount=pos?(g.index?Math.floor(g.index.count/3):Math.floor(pos.count/3)):0;
   if(!bestFn&&typeof storedFi==='number' && storedFi>=0 && storedFi<faceCount){
     const n=faceNormalWorld(mesh,storedFi);
     if(n){
@@ -44474,6 +44493,18 @@ function resolveExtrudeUpto(f){
   // centre d'un côté du plan d'esquisse et son plan de l'autre, la garde repoussait la bonne
   // distance et l'extrusion retombait sur la valeur Distance.
   return extUptoSetDist(f,t);
+}
+function extUptoRelire(){
+  // V1.6.28 : après le rejeu, la face cible est relue PAR SON NOM sur la pièce qui vient d'être refaite ; si la
+  // profondeur n'est plus la bonne (cible déplacée par une fonction d'avant, pièce enregistrée avec une rainure
+  // traversante), le rejeu est repris aussitôt (projRefreshRerun, 20-70) au lieu d'attendre la modification
+  // suivante. → true si une profondeur a changé. Cible avalée par la découpe : nom absent, rien ne bouge.
+  let ch=false;
+  (doc.features||[]).forEach(f=>{
+    if(!f||f.type!=='extrude'||f.visible===false||!f.upto||f.upto.x||!f.upto.ex||!f.upto.nom)return;
+    try{if(resolveExtrudeUpto(f,true))ch=true;}catch(e){}
+  });
+  return ch;
 }
 function extUptoSetDist(f,t){
   // Course jusqu'à la cible (t signé), décalage compris (V0.99.94 : f.upto.off, + = plus loin que la

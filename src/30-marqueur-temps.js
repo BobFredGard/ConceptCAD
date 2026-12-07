@@ -263,7 +263,12 @@ function rebuildInner2(projPass){
   if(occHas()){
     if(occRebuild()){occEngineMsg='exact OCCT';occStatus();refreshParts();renderTree();autosave();applyClip();if(filMode)buildFilletOverlay();else if(filModeX){if(occLive&&occLive.shape){try{filEdgesReload();}catch(e){}}buildExactOverlay();}buildEdgeOverlay();refreshMirror();commitPrev();builtEngine='exact';buildDone();
       // V0.94.6 : pièce servie telle qu'elle était (20-75) : ses projections sont déjà à jour
-      if(!(pcOn&&pcFait))projRefreshRerun(projPass);pcFait=false;return;}
+      if(!(pcOn&&pcFait))projRefreshRerun(projPass);
+      // V1.6.28 : pièce gardée servie — une découpe « jusqu'à une face » enregistrée à la mauvaise profondeur
+      // (MERLIN-44-003 : rainure traversante dans le fichier) est relue sur cette pièce et rejouée aussitôt
+      else{let chU=false;try{chU=typeof extUptoRelire==='function'&&extUptoRelire();}catch(e){}
+        if(chU){pcFait=false;markDirty();try{rebuild(1);}catch(e){}return;}}
+      pcFait=false;return;}
     occEngineMsg='maillage (repli exact impossible — voir Mesure)';
     faceEl.textContent+=(faceEl.textContent?'\n':'')+'OCCT : repli sur le moteur maillage pour ce rebuild.';
     if(bodies.length)clearBodies(); // sécurité : un repli partiel ne doit jamais doubler l'affichage

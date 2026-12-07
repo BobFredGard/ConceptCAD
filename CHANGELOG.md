@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**947 versions**, de `2026-09-28b` à `V1.6.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**948 versions**, de `2026-09-28b` à `V1.6.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10884,3 +10884,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** dans l'appli sur une plaque à trous simples et lamé : extrémité sur l'arête haute (centre à z = 5 pour une 12×30 dans une plaque de 20), intervertie (z = 35), bouton du panneau sur une seule goupille, lamage cliqué en bas puis en haut (centre à 13,6 puis 20).
 
 **Test** : test_composants_normalises 23b modifié, 23f à 23r ajoutés (13 vérifications).
+
+## V1.6.28 - Découpe « jusqu'à une face » : la profondeur ne change plus d'un recalcul à l'autre
+
+**Demande** (Fred, 07/12, MERLIN-44-003) : « Chanfrein, problème -> comprends pas pourquoi à la fin, j'ai cette forme en orange venue de nulle part ! »
+
+**Cause** : rien dans le chanfrein. La rainure (« Découpe Esquisse 3 → face ») s'arrête sur le fond du lamage, et `resolveExtrudeUpto` cherche cette face dans la pièce affichée — qui contient déjà la rainure. Or la rainure avale le fond du lamage : les deux fonds ne font plus qu'une face, au nom de la rainure (`ex_12…/bas#1`), le nom cible (`ho_5…/c0/s0/f2`) n'existe plus. Repli sur le triangle mémorisé (n° 173), renuméroté par la découpe : il tombait sur le dessous de la pièce, accepté malgré sa normale opposée → rainure à travers tout (−12). Dans cette pièce-là, le fond du lamage redevient une face à part : le rejeu suivant relisait −5. La profondeur alternait donc −12 / −5 à chaque recalcul (chaque retouche du chanfrein), et à −12 le « Congé 3 faces » du bout de la rainure s'arrondissait sur toute la hauteur (cylindre R6 couché) : c'est la bande courbe vue par transparence. Le fichier avait été enregistré dans cet état.
+
+**Correctif** : `70-extrusion resolveExtrudeUpto` — nom cible absent d'une pièce nommée : la profondeur gardée reste (plus de repli sur le triangle), et le message de perte n'est plus laissé à la première fonction du rejeu suivant ; le nom est lu sur le solide exact avant tout besoin du maillage affiché. `extUptoRelire` — après le rejeu, la cible est relue par son nom sur la pièce refaite ; profondeur différente : rejeu repris aussitôt (`20-70 projRefreshRerun`), y compris quand la pièce gardée dans le fichier est servie à l'ouverture (`30-marqueur-temps`).
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-003 : avant, 7 685 / 8 180 mm³ en alternance (17 / 16 faces) à chaque changement du chanfrein ; après, 16 faces et rainure à −5 dès l'ouverture, sur tous les recalculs ; lamage passé de 5 à 6 : rainure à −6 dans le même rejeu (un rejeu de retard avant).
+
+**Test** : test_decoupe_jusqua_face_avalee (11 vérifications, noyau réel), inscrit dans run.cjs et run-fast.cjs.

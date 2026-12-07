@@ -1308,6 +1308,8 @@ function projRefreshRerun(pass){
   let ch=false;
   const _tp=performance.now();
   try{ch=updateAllProjections();}catch(e){}
+  // V1.6.28 : découpes « jusqu'à une face » — cible relue par son nom sur la pièce refaite (70 extUptoRelire)
+  try{if(typeof extUptoRelire==='function'&&extUptoRelire())ch=true;}catch(e){}
   phAdd('proj',performance.now()-_tp);
   if(!ch)return false;
   try{if(typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();}catch(e){} // plans posés sur ce qui vient de bouger
