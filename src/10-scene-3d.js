@@ -1086,6 +1086,10 @@ function refreshParts(){
       if(b.ghost)continue; // fantôme : visibilité pilotée par la sélection, jamais mémorisée
       if(Object.prototype.hasOwnProperty.call(doc.bodyVis,b.id)){
         b.visible=!!doc.bodyVis[b.id];b.mesh.visible=b.visible;
+      }else if(b.kind!=='body'){
+        // V1.6.13 : STEP / STL (affiché sous l'id de sa fonction) caché par l'œil de SON corps
+        const cid=bodyIdOfRuntime(b);
+        if(cid&&cid!==b.id&&doc.bodyVis[cid]===false){b.visible=false;b.mesh.visible=false;}
       }
     }
   }catch(e){}

@@ -371,6 +371,7 @@ const SUITES = [
   "test_composants_aretes_occ",
   "test_assemblage_step_projection",
   "test_import_asm_edition",
+  "test_import_edition_verre",
   "test_import_deplace",
   "test_composants_plan_bulles",
   "test_enregistrement_sur",

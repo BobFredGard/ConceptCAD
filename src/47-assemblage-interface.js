@@ -76,7 +76,7 @@ function asmCaptureActive(){
       // V0.29.0 : faces exactes (plan / cylindre) de chaque groupe du maillage — mesures entre pièces (48-assemblage-mesure)
       const grp=asmGrpNorm((b.mesh.geometry.userData||{}).occGroups);g.userData.occGroups=grp||undefined;
       const k0=keep&&keep.items[items.length];
-      const fg=grp?(k0&&k0.fg&&k0.geo&&k0.geo.attributes.position&&k0.geo.attributes.position.count===g.attributes.position.count?k0.fg:asmFaceTable(b)):null;
+      const fg=grp?(k0&&k0.fg&&k0.bid===(bid||null)&&k0.geo&&k0.geo.attributes.position&&k0.geo.attributes.position.count===g.attributes.position.count?k0.fg:asmFaceTable(b)):null;
       const vc=!!(m.vertexColors&&g.getAttribute('color')); // V0.99.40 : STEP multicolore (couleur par pièce) gardé en assemblage
       // V1.3.40 : pièces d'un STEP rendues transparentes une à une (f.occGl) — retirées de ce maillage,
       // ajoutées plus bas en maillages à part, chacun avec sa transparence (verre, comme un corps)
@@ -114,6 +114,14 @@ function asmCaptureActive(){
   asmExtSyncSoon(); // ce composant a pu bouger des éléments visés par d'autres (46)
   asmSnapSyncSoon(); // … ou des faces visées par des points d'accroche (48)
   if(!asmBuilding){try{asmCtxDraw();}catch(e){}if(asmMode==='asm'){try{asmDraw();}catch(e){}}}
+}
+function asmOwnRefresh(){
+  // V1.6.13 : corps du composant actif caché ou montré par son œil (vue seule, aucun rejeu) — son
+  // image d'assemblage suit ; arêtes et faces exactes reprises (rien n'a changé dans le solide)
+  if(!asm||!asmOn())return;
+  const c=asmActiveComp();if(!c||!c._snap||c.doc!==doc)return;
+  asmCaptureKeep={c};
+  try{asmCaptureActive();}finally{asmCaptureKeep=null;}
 }
 function asmSnapFree(s){(s&&s.items||[]).forEach(it=>{try{it.geo.dispose();}catch(e){}});try{if(s&&s.edges)s.edges.dispose();}catch(e){}
   try{if(s&&s._thrG){s._thrG.h.dispose();s._thrG.r.dispose();}}catch(e){}}

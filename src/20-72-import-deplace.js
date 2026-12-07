@@ -49,6 +49,10 @@ function occRigidGeo(R){
   try{importColorMat(f,new THREE.MeshBasicMaterial());}catch(e){} // couleurs et pièces masquées à jour
   const s=f._mesh.geometry,g=new THREE.BufferGeometry();
   g.setAttribute('position',s.attributes.position.clone());
+  // V1.6.13 : pièces en transparence aplaties dans le maillage de l'import (importHideApply) — ici
+  // redessinées opaques : seules les pièces masquées ou supprimées restent aplaties
+  try{const U=s.userData||{};if(U.impGlKey&&U.impPos0&&U.impOcc){const P=g.attributes.position.array;P.set(U.impPos0);
+    importFlatten(P,s,U.impOcc,String(U.impHidKey||'').split(',').filter(x=>x!=='').map(Number));}}catch(e){}
   if(s.attributes.normal)g.setAttribute('normal',s.attributes.normal.clone());
   if(s.getAttribute('color'))g.setAttribute('color',s.getAttribute('color').clone());
   g.applyMatrix4(occRigidMatrix(R.F));

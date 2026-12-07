@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**932 versions**, de `2026-09-28b` à `V1.6.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**933 versions**, de `2026-09-28b` à `V1.6.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10655,3 +10655,23 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** sur une copie de MERLIN-45-007 (extrusion 15 → 22,5) : 22.5 ±0.1 et 3 +0.03/+0 sur la tête, rappels horizontaux.
 
 **Test** : test_mep_rappels_axes 4 (tête montée de 10 mm, point perdu — échoue sans la correction).
+
+## V1.6.13 - STEP édité : pièces en transparence, œil du corps
+
+**Demande** (Fred, 07/12, SIRAP-14-000) : « Assemblage : impossible de cacher ou mettre en transparence un import STEP », puis « quand je l'édite, je veux pouvoir cacher ou rendre transparent les composants qui le composent ».
+
+**Causes**
+
+- La transparence pièce par pièce d'un STEP (clic droit → ◐ Transparence, f.occGl, V1.3.40) n'était dessinée que dans l'image d'assemblage : en modélisant le STEP, le réglage était noté mais rien ne changeait à l'écran.
+- Le 👁 du corps ne cachait pas un STEP importé : son maillage est affiché sous l'id de sa fonction (kind 'import'), l'œil cherchait l'id du corps.
+
+**Corrections**
+
+- **Transparence en édition** (importHideApply, importGlassKids) : les triangles des pièces en verre quittent le maillage opaque de l'import et sont redessinés en maillages enfants, avec les passes de verre d'un corps transparent. Une pièce en verre ne se clique pas dans la vue (on clique au travers). Masquer une pièce en verre retire aussi son verre.
+- **Image d'assemblage** (importGlassSplit) : la pièce en verre est reprise de l'origine du maillage, plus des triangles aplatis.
+- **STEP seulement déplacé** (occRigidGeo) : ses pièces en verre restent dessinées, opaques (comme avant).
+- **Œil du corps** (bodyToggleVis, bodyVisMine, refreshParts) : cache et montre aussi les imports du corps ; l'image d'assemblage du composant suit sans rejeu (asmOwnRefresh).
+
+**Vérifié** dans l'appli sur une copie de SIRAP-14-000 avec MERLIN-37-000.step inséré puis ouvert : deux pièces à 60 % et 85 %, masquées puis remontrées, œil du corps, retour à l'assemblage.
+
+**Test** : test_import_edition_verre 17 (maillage écrit à la main, sans noyau).
