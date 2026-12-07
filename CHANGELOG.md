@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**934 versions**, de `2026-09-28b` à `V1.6.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**935 versions**, de `2026-09-28b` à `V1.6.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10692,3 +10692,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** dans l'appli sur une copie de MERLIN-44-000, composant nha5289602_asm ouvert : pièce masquée puis remontrée, sous-ensembles en transparence, image d'assemblage, Ctrl+Z.
 
 **Test** : test_import_edition_verre 28 (E1 à E11 : corps déplacé écrit à la main).
+
+## V1.6.15 - STEP édité : une pièce transparente se clique
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, presque toutes les pièces en transparence) : « je veux sélectionner une face dans l'édition du STEP pour ajouter un trou et impossible », « c'est juste pour choisir une face et faire une esquisse ».
+
+**Cause** : depuis V1.6.13, les triangles d'une pièce en transparence étaient aplatis dans le maillage du corps (comme ceux d'une pièce masquée) et redessinés à part, en verre, par des maillages non cliquables. Le clic passait donc au travers : « Aucune face », pas d'esquisse possible sur une pièce transparente.
+
+**Correction** (importHideApply, importGlMark, impGlDiscard) : les triangles des pièces en verre restent à leur place dans le maillage du corps ; leurs sommets sont marqués (attribut impGl) et la matière opaque ne les dessine pas (comme ses passes de verre). Tout ce qui lit le maillage — face, arête, mesure, esquisse sur une face — voit de nouveau la pièce. Même chose pour un STEP seulement déplacé (occRigidGeo, occRigidRefresh). Seules les pièces masquées restent aplaties.
+
+**Vérifié** dans l'appli sur une copie de MERLIN-44-000, composant nha5289602_asm : face d'une pièce transparente sélectionnée, esquisse ouverte dessus, pièces masquées puis remontrées (0,3 s).
+
+**Test** : test_import_edition_verre 33 (A2 à A2d, E8b : triangles marqués et non aplatis, matière qui les saute) ; tests/appvm.cjs — une classe THREE peut être posée par un test.

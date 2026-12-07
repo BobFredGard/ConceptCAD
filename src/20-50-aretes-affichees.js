@@ -130,6 +130,8 @@ function glassDepthMask(b){
   // 2026-10-16-013 : TOUT devient transparent en même temps, petit à petit — l'intérieur prend
   // la même opacité que la surface (poids visible = ge·(1−ge) : 30 % → 0,13 · 90 % → 0,19)
   const aIn=ge;
+  // V1.6.15 : STEP à pièces en verre (attribut impGl) — ces passes ne les dessinent pas non plus
+  try{if(me.geometry.getAttribute&&me.geometry.getAttribute('impGl')&&typeof impGlDiscard==='function'){impGlDiscard(pre.material);impGlDiscard(inn.material);}}catch(e){}
   const im=inn.material;
   try{im.stencilWrite=true;im.stencilRef=1;im.stencilFunc=THREE.EqualStencilFunc; // seulement là où la pièce est devant
     im.stencilZPass=THREE.KeepStencilOp;im.stencilFail=THREE.KeepStencilOp;im.stencilZFail=THREE.KeepStencilOp;}catch(e){}

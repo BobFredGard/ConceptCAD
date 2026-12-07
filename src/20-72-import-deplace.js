@@ -51,6 +51,7 @@ function occRigidGeo(R){
   g.setAttribute('position',s.attributes.position.clone());
   if(s.attributes.normal)g.setAttribute('normal',s.attributes.normal.clone());
   if(s.getAttribute('color'))g.setAttribute('color',s.getAttribute('color').clone());
+  if(s.getAttribute('impGl'))g.setAttribute('impGl',s.getAttribute('impGl').clone()); // V1.6.15 : pièces en verre marquées
   g.applyMatrix4(occRigidMatrix(R.F));
   if(!s.attributes.normal)g.computeVertexNormals();
   // V1.6.14 : occRigide = {fid, m} — l'import d'origine et son déplacement : les pièces en transparence
@@ -80,6 +81,7 @@ function occRigidRefresh(f){
       P[i]=m[0]*x+m[4]*y+m[8]*z+m[12];P[i+1]=m[1]*x+m[5]*y+m[9]*z+m[13];P[i+2]=m[2]*x+m[6]*y+m[10]*z+m[14];}
     pa.needsUpdate=true;
     if(sc){gc.array.set(sc.array);gc.needsUpdate=true;}
+    {const sa=s.getAttribute('impGl');if(sa)g.setAttribute('impGl',sa.clone());else if(g.getAttribute('impGl'))g.deleteAttribute('impGl');} // V1.6.15
     delete g.userData.impGrid;
     importGlassKids(f,b.mesh.material,b.mesh,occRigidMatrix(occRigidImport(b.bodyId||b.id).F));
     return true;

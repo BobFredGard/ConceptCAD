@@ -126,6 +126,7 @@ const Vector3Stub=mkVector3Class();
 const THREE=new Proxy({},{
   get(t,k){
     if(typeof k==='symbol')return undefined;
+    if(Object.prototype.hasOwnProperty.call(t,k))return t[k]; // classe posée par un test (THREE.X=…)
     if(k==='Shape')return mkShapePath();
     if(k==='Path')return mkShapePath();
     if(k==='Scene')return mkScene;

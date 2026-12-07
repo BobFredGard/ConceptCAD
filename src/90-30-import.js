@@ -833,15 +833,18 @@ function importHideApply(f){
   if(!g||!O||!g.attributes||!g.attributes.position)return;
   const H=[...new Set([].concat(Array.isArray(f.hidOcc)?f.hidOcc:[],Array.isArray(f.delOcc)?f.delOcc:[]))].filter(i=>i>=0&&i<O.nOcc); // V1.3.40 : + supprimées
   const key=H.slice().sort((a,b)=>a-b).join(',');
-  // V1.6.13 : pièces en TRANSPARENCE (f.occGl) — aplaties elles aussi dans ce maillage opaque, et
-  // redessinées à part, en verre, par importGlassKids (vue de la pièce en cours d'édition)
+  // V1.6.13 : pièces en TRANSPARENCE (f.occGl) — redessinées à part, en verre, par importGlassKids.
+  // V1.6.15 (Fred, 07/12 : « je veux sélectionner une face […] et impossible ») : elles ne sont plus
+  // aplaties (une pièce aplatie ne se clique pas) ; leurs sommets sont marqués (attribut impGl) et la
+  // matière opaque ne les dessine pas (impGlDiscard) : faces, arêtes et mesures restent cliquables.
   const G=importOccGlOf(f,O)||{},GL=Object.keys(G).map(Number).filter(o=>H.indexOf(o)<0).sort((a,b)=>a-b);
   const gkey=GL.map(o=>o+':'+G[o]).join(',');
   if((g.userData.impHidKey||'')===key&&(g.userData.impGlKey||'')===gkey)return;
   const pa=g.attributes.position,P=pa.array;
   if(!g.userData.impPos0)g.userData.impPos0=P.slice();
   P.set(g.userData.impPos0);
-  importFlatten(P,g,O,H.concat(GL));
+  importFlatten(P,g,O,H);
+  importGlMark(g,O,GL);
   pa.needsUpdate=true;g.userData.impHidKey=key;g.userData.impGlKey=gkey;delete g.userData.impGrid;
 }
 function importFlatten(P,g,O,L){
@@ -852,6 +855,30 @@ function importFlatten(P,g,O,L){
     const o=O.faceOcc[gr.f];if(o===undefined||!hid[o])return;
     for(let t=gr.start,z=gr.start+gr.count;t<z;t++){const b=t*9;P[b+3]=P[b+6]=P[b];P[b+4]=P[b+7]=P[b+1];P[b+5]=P[b+8]=P[b+2];}
   });
+}
+function importGlMark(g,O,GL){
+  // Attribut impGl : 1 sur les sommets des pièces en transparence GL (non dessinés par la matière opaque)
+  if(typeof g.getAttribute!=='function'||typeof g.setAttribute!=='function')return;
+  if(!GL||!GL.length){if(g.getAttribute('impGl'))g.deleteAttribute('impGl');return;}
+  const n=(g.attributes.position.array.length/3)|0,A=new Float32Array(n),on=new Uint8Array(O.nOcc);GL.forEach(i=>{on[i]=1;});
+  (g.userData.occGroups||[]).forEach(gr=>{
+    const o=O.faceOcc[gr.f];if(o===undefined||!on[o])return;
+    A.fill(1,gr.start*3,Math.min(n,(gr.start+gr.count)*3));
+  });
+  g.setAttribute('impGl',new THREE.Float32BufferAttribute(A,1));
+}
+function impGlDiscard(mat){
+  // La matière ne dessine pas les sommets marqués impGl (sans l'attribut : 0, rien ne change)
+  if(!mat||typeof mat!=='object')return;
+  mat.userData=mat.userData||{};if(mat.userData.impGlD)return;mat.userData.impGlD=true;
+  const ob=mat.onBeforeCompile,ck=mat.customProgramCacheKey;
+  mat.onBeforeCompile=function(sh,r){
+    if(typeof ob==='function')ob.call(this,sh,r);
+    sh.vertexShader='attribute float impGl;\nvarying float vImpGl;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvImpGl=impGl;');
+    sh.fragmentShader='varying float vImpGl;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>','if(vImpGl>0.5)discard;\n#include <clipping_planes_fragment>');
+  };
+  mat.customProgramCacheKey=function(){return (typeof ck==='function'?ck.call(this):'')+'|impGl';};
+  mat.needsUpdate=true;
 }
 function importGlassGeos(g,GR,O,G,skip,P){
   // Triangles des pièces en transparence, regroupés par valeur de verre : [{gl, geo, L}] (L : leurs
@@ -882,7 +909,8 @@ function importGlassKids(f,mat,host,M){
   /* V1.6.13 (Fred, 07/12 : « quand je l'édite, je veux pouvoir cacher ou rendre transparent les
      composants qui le composent ») : les pièces d'un STEP mises en transparence (f.occGl) le sont
      aussi dans la vue de la pièce, plus seulement dans l'image d'assemblage. Maillages enfants de
-     f._mesh, en verre (mêmes passes qu'un corps transparent) ; non cliquables : on clique au travers. */
+     f._mesh, en verre (mêmes passes qu'un corps transparent). Le clic passe par le maillage du corps,
+     qui garde leurs triangles sans les dessiner (V1.6.15, impGl) : elles restent cliquables. */
   // host, M (V1.6.14) : STEP seulement déplacé — enfants du corps affiché (maillage déplacé), posés par M
   const src=f&&f._mesh,g=src&&src.geometry,O=g&&g.userData&&g.userData.impOcc,me=host||src;
   if(!me||!g)return;
@@ -891,6 +919,9 @@ function importGlassKids(f,mat,host,M){
   const op=(()=>{try{return bodyOpOf(f.body);}catch(e){return 1;}})(),bc=(()=>{try{return bodyColorOfImport(f);}catch(e){return 0x0a84ff;}})();
   const vc=!!(mat&&mat.vertexColors&&g.getAttribute('color'));
   const key=O&&g.userData.impGlKey?[g.userData.impGlKey,g.userData.impHidKey||'',vc?g.userData.impColKey||'':'c'+bc,op].join('|'):'';
+  if(key){ // V1.6.15 : la matière opaque (et ses passes de verre) saute les pièces dessinées en verre
+    try{impGlDiscard(mat);impGlDiscard(me.material);const U=me.userData;if(U.glassMask)impGlDiscard(U.glassMask.material);if(U.glassIn)impGlDiscard(U.glassIn.material);}catch(e){}
+  }
   if(old&&old.key===key){old.kids.forEach(k=>{try{k.material.clippingPlanes=(mat&&mat.clippingPlanes)||null;}catch(e){}});return;}
   if(old)old.kids.forEach(k=>{me.remove(k);k.traverse(m=>{try{if(m.material)m.material.dispose();}catch(e){}});try{k.geometry.dispose();}catch(e){}});
   me.userData.impGlass=null;
