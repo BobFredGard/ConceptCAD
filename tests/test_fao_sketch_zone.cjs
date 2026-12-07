@@ -53,6 +53,19 @@ const vm=require('vm');
     "  constraints:[],dims:[],seq:10};",
     "ensureSketchBasis(circ);doc.sketches=[rect,circ];",
     "{const Lc=faoSketchLoop('zc');att(Array.isArray(Lc)&&Lc.length>=8&&Lc.every(p=>Math.abs(Math.hypot(p[0],p[1])-15)<0.05),'extract : cercle seul -> zone ronde R15 (V1.5.12, demande de Fred) ('+(Lc&&Lc.length)+' points)');}",
+    // V1.7.1 (Fred, 08/12 : « Rayons pas finis ! ») : un arc R30 de la zone suivi à 0,01 mm près
+    // (24 côtés par tour le coupaient de 0,2 mm : la finition des parois sautait le rayon)
+    "const ron={id:'zr',name:'R',plane:'XY',visible:true,",
+    "  points:{O:{x:0,y:0},a:{x:0,y:0},b:{x:60,y:0},c:{x:60,y:50},cc:{x:30,y:50},d:{x:30,y:80},e:{x:0,y:80}},",
+    "  entities:[{id:'l1',t:'line',p1:'a',p2:'b'},{id:'l2',t:'line',p1:'b',p2:'c'},{id:'ar',t:'arc',pc:'cc',pa:'c',pb:'d',r:30},",
+    "            {id:'l3',t:'line',p1:'d',p2:'e'},{id:'l4',t:'line',p1:'e',p2:'a'}],constraints:[],dims:[],seq:10};",
+    "ensureSketchBasis(ron);doc.sketches=[rect,ron];",
+    "{const Lr=faoSketchLoop('zr');let sag=0,onArc=0;",
+    " if(Lr)for(let k=0;k<Lr.length;k++){const p=Lr[k],q=Lr[(k+1)%Lr.length];",
+    "  const dp=Math.hypot(p[0]-30,p[1]-50),dq=Math.hypot(q[0]-30,q[1]-50);",
+    "  if(p[1]>=50-1e-6&&q[1]>=50-1e-6&&Math.abs(dp-30)<1e-6&&Math.abs(dq-30)<1e-6){onArc++;",
+    "   sag=Math.max(sag,30-Math.hypot((p[0]+q[0])/2-30,(p[1]+q[1])/2-50));}}",
+    " att(Lr&&onArc>=20&&sag<=0.01,'extract : arc R30 suivi à 0,01 mm (écart '+sag.toFixed(4)+' mm, '+onArc+' cordes)');}",
     "doc.sketches=[rect];",
     // ============ 3. sanitise =============================================
     "const oOk={id:'s1',type:'pocket',limit:{mode:'sketch',sk:'zs1',loop:[[0,0],[40,0],[40,30],[0,30]],side:'center',extra:0}};",
