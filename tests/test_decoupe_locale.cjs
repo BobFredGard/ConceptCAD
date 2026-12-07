@@ -121,6 +121,17 @@ const {loadApp}=require('./appvm.cjs');
        }
      }finally{occFaceCanon=C0;}
      occFaceMemoClear();}
+    // ── V1.6.21 : pièces cachées / en transparence — mêmes n° de pièce avant et après le perçage ──
+    {const a2=blocs(10);nommer(a2);const r2=occCut(a2,cyl(65,5,2));
+     const O0=importStepOcc(a2),O1=importStepOcc(r2);
+     A(O0&&O1&&O0.nOcc===10&&O1.nOcc===10&&O0.faceOcc.length===60&&O1.faceOcc.length===61,'pièces relues comme à l’import : 10 avant, 10 après le perçage');
+     const par=O=>{const n=new Array(O.nOcc).fill(0);O.faceOcc.forEach(o=>{n[o]++;});return n.join();};
+     A(par(O0)==='6,6,6,6,6,6,6,6,6,6'&&par(O1)==='6,6,6,7,6,6,6,6,6,6','la paroi du perçage appartient à la pièce percée (la 4e), les autres gardent leur n°');
+     impGrosOccMemo.clear();
+     const f1=importGrosOcc('bX',r2,'sig1',10),f2=importGrosOcc('bX',r2,'sig1',10);
+     A(f1&&f1===f2&&f1.length===61,'table gardée tant que le solide ne change pas');
+     A(importGrosOcc('bX',r2,'sig2',9)===null,'autre nombre de pièces que l’import : pas de table');
+     impGrosOccMemo.clear();}
     return out;})()`,ctx);
   const src=f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8');
   const S=(c,m)=>{(c?o.info:o.fails).push(m);};
@@ -131,6 +142,8 @@ const {loadApp}=require('./appvm.cjs');
   S(/const nomDe=nomsFacesLecteur\(shape\)/.test(src('46-assemblage-modele.js'))&&!/nomsFaceDe\(shape,f\)/.test(src('46-assemblage-modele.js')),'faces d’accroche : une seule carte des faces');
   S(src('48-assemblage-mesure.js').includes('let Q=ke!==null?asmCanonMemo.get(ke):undefined;'),'table des faces : plan / cylindre repris par empreinte de face');
   S(src('46-assemblage-modele.js').includes('M?occListEdges(sh):occListEdges(sh,8000-R.length)'),'arêtes d’accroche : seulement celles qui seront rangées');
+  S(src('20-70-cache-et-rejeu.js').includes('if(gros)try{importGrosVue(p,mesh,mat);}catch(err){}'),'affichage : pièces cachées / en transparence posées sur le gros corps percé');
+  S(src('47-assemblage-interface.js').includes('b.mesh.geometry.userData.occRigide||b.mesh.geometry.userData.impBody'),'image d’assemblage : pièces en transparence du gros corps percé reprises');
   o.info.forEach(m=>console.log('  ✓ '+m));
   if(o.fails.length){console.log('ECHECS :');o.fails.forEach(m=>console.log('  x '+m));process.exit(1);}
   console.log('test_decoupe_locale : '+o.info.length+' vérifications');

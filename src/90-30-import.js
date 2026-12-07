@@ -750,7 +750,7 @@ function importFeatEdit(fid,label,fn,vue){
   if(!R.c){
     docPushUndo(label);fn(R.f);
     // vue (V1.6.14) : retouche d'affichage seul d'un STEP seulement déplacé — sur place, sans rejeu
-    if(vue&&typeof occRigidRefresh==='function'&&occRigidRefresh(R.f)){builtHash=null;markDirty();try{asmOwnRefresh();}catch(e){}}
+    if(vue&&((typeof occRigidRefresh==='function'&&occRigidRefresh(R.f))||importGrosRefresh(R.f))){builtHash=null;markDirty();try{asmOwnRefresh();}catch(e){}}
     else{markDirty();builtVersion=-1;builtHash=null;rebuild();}
   }else{
     asmPush(label,[R.c.id]);fn(R.f);
@@ -784,7 +784,7 @@ function importHideSet(f,occ,hide){
   // V1.6.14 : STEP qui n'est pas affiché par son propre maillage (seulement déplacé : le corps affiché
   // est une copie déplacée, 20-72) — la vue ne suit qu'au rejeu (Fred, 07/12 : « rien ne se cache »)
   if(!(typeof bodies!=='undefined'&&bodies||[]).some(b=>b&&b.kind==='import'&&b.ref===f.id&&b.mesh===f._mesh)){
-    if(typeof occRigidRefresh==='function'&&occRigidRefresh(f)){
+    if((typeof occRigidRefresh==='function'&&occRigidRefresh(f))||importGrosRefresh(f)){ // V1.6.21 : + gros STEP suivi de fonctions
       try{buildEdgeOverlay();}catch(e){}
       try{asmOwnRefresh();}catch(e){}
       builtHash=null; // vue retouchée sans rejeu : le prochain rejeu (Ctrl+Z…) ne doit pas se croire à jour
@@ -825,11 +825,12 @@ function importTreeRows(L,f,T,lvl,opt){
     html:'<span class="tri"></span><span>♻</span><span class="nm">'+D.size+' pièce(s) supprimée(s) · rétablir</span>',
     on:{click:()=>importDelSet(f.id,null,false)}});
 }
-function importHideApply(f){
+function importHideApply(f,gb){
   // Pièces masquées d'un import (f.hidOcc : n° d'occurrence) : leurs triangles sont aplatis
   // en un point dans le maillage d'AFFICHAGE (ni dessinés ni cliquables ; numéros de
   // triangle et de face intacts). La FAO (faoGeo) et le solide exact (brep) n'y voient rien.
-  const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
+  // gb (V1.6.21) : maillage d'un gros corps bâti sur ce STEP (importGrosVue) au lieu de celui de l'import
+  const g=gb||(f&&f._mesh&&f._mesh.geometry),O=g&&g.userData&&g.userData.impOcc;
   if(!g||!O||!g.attributes||!g.attributes.position)return;
   const H=[...new Set([].concat(Array.isArray(f.hidOcc)?f.hidOcc:[],Array.isArray(f.delOcc)?f.delOcc:[]))].filter(i=>i>=0&&i<O.nOcc); // V1.3.40 : + supprimées
   const key=H.slice().sort((a,b)=>a-b).join(',');
@@ -905,14 +906,15 @@ function importGlassGeos(g,GR,O,G,skip,P){
   });
   return out;
 }
-function importGlassKids(f,mat,host,M){
+function importGlassKids(f,mat,host,M,gs){
   /* V1.6.13 (Fred, 07/12 : « quand je l'édite, je veux pouvoir cacher ou rendre transparent les
      composants qui le composent ») : les pièces d'un STEP mises en transparence (f.occGl) le sont
      aussi dans la vue de la pièce, plus seulement dans l'image d'assemblage. Maillages enfants de
      f._mesh, en verre (mêmes passes qu'un corps transparent). Le clic passe par le maillage du corps,
      qui garde leurs triangles sans les dessiner (V1.6.15, impGl) : elles restent cliquables. */
   // host, M (V1.6.14) : STEP seulement déplacé — enfants du corps affiché (maillage déplacé), posés par M
-  const src=f&&f._mesh,g=src&&src.geometry,O=g&&g.userData&&g.userData.impOcc,me=host||src;
+  // gs (V1.6.21) : maillage source = celui du corps affiché lui-même (gros STEP suivi de fonctions)
+  const src=f&&f._mesh,g=gs||(src&&src.geometry),O=g&&g.userData&&g.userData.impOcc,me=host||src;
   if(!me||!g)return;
   me.userData=me.userData||{};
   const old=me.userData.impGlass||null;
@@ -944,6 +946,47 @@ function importGlassKids(f,mat,host,M){
   });
   if(kids.length)me.userData.impGlass={key,kids};
   if(host&&kids.length){src.userData=src.userData||{};src.userData.impGlassRig=kids;}
+}
+/* V1.6.21 (Fred, 07/12, nha5289602_asm : pièces cachées qui réapparaissent) : dès qu'une fonction (perçage)
+   suit un gros STEP, le corps affiché n'est plus le maillage de l'import ni sa copie déplacée : c'est le
+   solide exact remaillé (occImportGros, 20-72) — et il ne connaissait ni les pièces cachées (f.hidOcc), ni
+   les supprimées, ni celles en transparence (f.occGl) : tout revenait plein.
+   Le solide du corps est relu comme l'import (importStepOcc : même parcours, mêmes n° de pièce — la découpe
+   locale garde l'ordre des pièces, 20-10) ; même nombre de pièces → le maillage du corps reçoit la table
+   face → pièce, puis exactement le traitement de l'import (aplatir, marquer, verre). Nombre différent
+   (pièce coupée en deux, fusion) : rien, comme avant. */
+const impGrosOccMemo=new Map(); // id du corps → {sig, n, faceOcc}
+function importGrosOcc(bid,shape,sig,n){
+  const m=impGrosOccMemo.get(bid);
+  if(m&&sig&&m.sig===sig&&m.n===n)return m.faceOcc;
+  let R=null;try{R=importStepOcc(shape);}catch(e){R=null;}
+  const fo=R&&R.nOcc===n?R.faceOcc:null;
+  if(sig)impGrosOccMemo.set(bid,{sig,n,faceOcc:fo});else impGrosOccMemo.delete(bid);
+  return fo;
+}
+function importGrosVue(p,mesh,mat){
+  // p : {bodyId, shape, sig} du rejeu ; mesh, mat : le corps qui vient d'être affiché
+  const f=typeof occImportGrosF==='function'?occImportGrosF(p.bodyId):null;
+  const g0=f&&f._mesh&&f._mesh.geometry,O0=g0&&g0.userData&&g0.userData.impOcc,g=mesh&&mesh.geometry;
+  if(!O0||!g||!g.userData||!g.userData.occGroups)return false;
+  const fo=importGrosOcc(p.bodyId,p.shape,p.sig,O0.nOcc);
+  if(!fo)return false;
+  // userData est partagé avec la copie gardée d'un rejeu à l'autre (occMeshMemo) : ce maillage a le sien
+  g.userData=Object.assign({},g.userData,{impOcc:{faceOcc:fo,occPart:O0.occPart,nOcc:O0.nOcc,nPart:O0.nPart,tree:O0.tree},impBody:{fid:f.id}});
+  delete g.userData.impPos0;delete g.userData.impHidKey;delete g.userData.impGlKey;
+  importHideApply(f,g);
+  importGlassKids(f,mat,mesh,null,g);
+  return true;
+}
+function importGrosRefresh(f){
+  // Pièces cachées ou en transparence changées : le corps affiché est retouché sur place, sans rejeu
+  try{
+    const b=(typeof bodies!=='undefined'&&bodies||[]).find(x=>x&&x.kind==='body'&&x.mesh&&x.mesh.geometry&&x.mesh.geometry.userData&&x.mesh.geometry.userData.impBody&&x.mesh.geometry.userData.impBody.fid===f.id);
+    if(!b)return false;
+    importHideApply(f,b.mesh.geometry);
+    importGlassKids(f,b.mesh.material,b.mesh,null,b.mesh.geometry);
+    return true;
+  }catch(e){return false;}
 }
 function importCol(c,i){
   // Couleur n° i : la palette vive, puis des teintes à l'angle d'or (22 pièces dans
@@ -1147,7 +1190,9 @@ function importGlassSplit(b,g){
   // V1.6.14 : corps d'un STEP seulement déplacé (occRigidGeo) — table des pièces et positions d'origine
   // lues sur l'import, déplacement RG.m en plus
   const sg0=b&&b.mesh&&b.mesh.geometry,RG=sg0&&sg0.userData&&sg0.userData.occRigide&&sg0.userData.occRigide.fid?sg0.userData.occRigide:null;
-  const fid=RG?RG.fid:(b&&(b.ref||b.id)),f=fid&&(doc.features||[]).find(x=>x&&x.id===fid);
+  // V1.6.21 : gros STEP suivi de fonctions (importGrosVue) — table et positions d'origine sur le corps lui-même
+  const IB=!RG&&sg0&&sg0.userData&&sg0.userData.impBody&&sg0.userData.impOcc?sg0.userData.impBody:null;
+  const fid=RG?RG.fid:IB?IB.fid:(b&&(b.ref||b.id)),f=fid&&(doc.features||[]).find(x=>x&&x.id===fid);
   const sg=RG?(f&&f._mesh&&f._mesh.geometry):sg0,O=sg&&sg.userData&&sg.userData.impOcc,GR=sg&&sg.userData&&sg.userData.occGroups;
   const G=importOccGlOf(f,O);
   if(!G||!GR||g.index||!g.attributes.position)return [];

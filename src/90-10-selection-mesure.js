@@ -113,7 +113,7 @@ function wirePick(){
     }catch(err){}
     if(!h)return;
     const b=bodies.find(x=>x.mesh===h.object);
-    ctxPieceNext=b&&b.kind==='import'?importPieceAt(h.object,h.faceIndex):null; // pièce d'un STEP multi-corps
+    ctxPieceNext=b&&(b.kind==='import'||importGrosBody(b))?importPieceAt(h.object,h.faceIndex):null; // pièce d'un STEP multi-corps
     // V1.5.15 : « Regarder » — la face sous le clic droit (point et normale dans le monde)
     try{ctxLookNext=h.face?{P:h.point.clone(),N:h.face.normal.clone().transformDirection(h.object.matrixWorld)}:null;}catch(err){ctxLookNext=null;}
     showCtx3D(e.clientX,e.clientY,b?b.id:null);

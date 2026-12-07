@@ -1246,6 +1246,7 @@ function occRebuild(){
         applyBodyStyle(mat,e.id); // + transparence du corps (100 % = opaque, inchangé)
         const mesh=new THREE.Mesh(g,mat);mesh.userData.bid=e.id;scene.add(mesh);
         if(rig&&g.userData&&g.userData.occRigide)occRigidGlass(rig,mesh,mat); // V1.6.14 : ses pièces en transparence
+        if(gros)try{importGrosVue(p,mesh,mat);}catch(err){} // V1.6.21 : pièces cachées / en transparence du gros STEP suivi de fonctions (90-30)
         const vis=!doc.bodyVis||!Object.prototype.hasOwnProperty.call(doc.bodyVis,e.id)?true:!!doc.bodyVis[e.id];
         mesh.visible=vis;
         const pre=(FR.preThr||[]).find(x=>x.bodyId===p.bodyId); // corps sans filets modélisés (FAO)

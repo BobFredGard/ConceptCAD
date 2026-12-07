@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**940 versions**, de `2026-09-28b` à `V1.6.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**941 versions**, de `2026-09-28b` à `V1.6.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10790,3 +10790,19 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-44-000 (même poste) : création du perçage 125 s (V1.6.17) → 19 s ; changement de profondeur 148 s → 5,4 à 7 s (V1.6.18 : une douzaine de secondes). Reste par rejeu : empreintes des faces 1,3 s, découpe 1 s, copies des points de contrôle 0,9 s, arêtes et noms 2 s ; à la création : classement des arêtes vives 6,6 s, une fois.
 
 **Test** : test_decoupe_locale 44 (noyau réel : liste d'arêtes bornée = début de la liste complète ; 260 blocs déjà maillés lus une fois puis repris à l'identique, 3 faces relues après un perçage ; table des faces lue une fois).
+
+## V1.6.21 - Gros STEP percé : les pièces cachées ou en transparence le restent
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm) : défaut noté en V1.6.18 — dès qu'une fonction (perçage) suit le STEP, les pièces cachées ou mises en transparence reviennent pleines dans la vue d'édition (« Oui, vas-y »).
+
+**Cause** : un STEP seul, ou seulement déplacé, est affiché par le maillage de l'import, qui connaît ses pièces (table face → pièce, `impOcc`). Dès qu'un perçage le suit, le corps affiché est le solide exact remaillé (`occImportGros`) : il ne portait aucune table, donc ni `f.hidOcc`, ni `f.delOcc`, ni `f.occGl` n'y étaient appliqués. Les arêtes, l'image d'assemblage et le clic droit « pièce du STEP » l'ignoraient de même.
+
+**Correctif** :
+- `90-30 importGrosVue` (appelé par `20-70 occRebuild` pour un gros corps) : le solide du corps est relu comme à l'import (`importStepOcc` : même parcours, mêmes n° — la découpe locale de V1.6.18 garde l'ordre des pièces) ; même nombre de pièces que l'import → le maillage du corps reçoit la table (`impOcc`, `impBody`), puis le traitement de l'import : `importHideApply(f,g)` (aplatir les cachées, marquer celles en verre) et `importGlassKids(…,g)` (verre). La paroi du perçage suit la pièce percée. Table gardée par empreinte du corps (`importGrosOcc`). Nombre de pièces différent (pièce coupée en deux) : rien, comme avant.
+- `90-30 importGrosRefresh` : cacher / montrer / transparence retouchés sur place, sans rejeu (`importHideSet`, `importFeatEdit`).
+- `20-72 occImportGrosF` : rend la fonction import du gros corps.
+- `20-50` : arêtes des pièces cachées non tracées (`importGrosBody`, `bodyVisSig`, `edgeOverlayData`) ; `47 asmCaptureActive` + `importGlassSplit` : pièces en transparence reprises à part dans l'image d'assemblage ; `90-10`, `90-20 importPieceAt` : clic droit sur une pièce du corps percé.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 (110 pièces, perçage dans la 1re) : aire et triangles de chaque pièce identiques entre l'import et le corps percé, sauf la pièce percée ; 2 pièces cachées (42 285 triangles) et 2 en transparence (68 949) : en place après la création du perçage et après un changement de profondeur ; cacher 91 ms, transparence 85 ms (sans rejeu) ; arêtes tracées 56 132 → 47 134 ; image d'assemblage : pièce en verre à part, avec ses 4 113 faces exactes.
+
+**Test** : test_import_edition_verre (section F, 17 vérifications) ; test_decoupe_locale 50 (noyau réel : mêmes n° de pièce avant et après le perçage, paroi du perçage dans la pièce percée).

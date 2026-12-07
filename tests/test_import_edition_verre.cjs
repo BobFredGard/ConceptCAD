@@ -137,6 +137,58 @@ const R=String.raw`
     let G0=null,G1=null;try{G0=asmMeasGeom(m,0);G1=asmMeasGeom(m,3);}catch(e){}
     att((G0&&G1&&G0.kind==='plan'&&G1.kind==='plan')||/const fg=m&&m.userData.fg/.test(String(asmMeasGeom)),'E6 : asmMeasGeom lit la table du maillage à part');
   }
+  // ── F. V1.6.21 : gros STEP SUIVI D'UNE FONCTION (perçage) — le corps affiché est le solide remaillé :
+  //    il reçoit la table face → pièce (importGrosVue) puis le même traitement que l'import ──
+  {
+    // corps : face 0 (pièce 0, 1 triangle), face 1 = paroi du perçage (pièce 0, 1 triangle), face 2 (pièce 1, 2 triangles)
+    const PB=new Float32Array([0,0,0, 1,0,0, 0,1,0,  0,0,0, 1,0,0, 0,0,-1,  5,0,0, 6,0,0, 5,1,0,  5,0,1, 6,0,1, 5,1,1]);
+    const UD={occGroups:[{f:0,start:0,count:1},{f:1,start:1,count:1},{f:2,start:2,count:2}]};
+    const mk=()=>{const gb=geoAttr({attributes:{position:{array:PB.slice(),needsUpdate:false}},index:null,userData:UD});
+      return {geometry:gb,userData:{},children:[],material:{vertexColors:false,userData:{}},add(k){this.children.push(k);},remove(k){const i=this.children.indexOf(k);if(i>=0)this.children.splice(i,1);},
+        matrixWorld:{elements:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]},updateMatrixWorld(){}};};
+    const platB=(G,t)=>{const A=G.attributes.position.array,b=t*9;return A[b]===A[b+3]&&A[b]===A[b+6]&&A[b+1]===A[b+4]&&A[b+1]===A[b+7]&&A[b+2]===A[b+5]&&A[b+2]===A[b+8];};
+    const sGF=typeof occImportGrosF==='function'?occImportGrosF:null,sSO=importStepOcc;
+    let nLu=0,nOccLu=2;
+    occImportGrosF=bid=>bid==='b1'?f:false;
+    importStepOcc=()=>{nLu++;return {nOcc:nOccLu,faceOcc:Int32Array.from([0,0,1])};};
+    impGrosOccMemo.clear();delete f.hidOcc;delete f.occGl;delete f.delOcc;me.userData.impGlassRig=null;
+    const p={bodyId:'b1',shape:{},sig:'s1'};
+    let host=mk();
+    att(importGrosVue(p,host,host.material)===true&&host.geometry.userData.impOcc.nOcc===2&&host.geometry.userData.impBody.fid===f.id,'F1 : le corps percé connaît ses pièces (table face → pièce, import d’origine)');
+    att(host.geometry.userData!==UD&&!UD.impOcc,'F2 : table posée sur CE maillage, pas sur la copie gardée d’un rejeu à l’autre');
+    att(!platB(host.geometry,0)&&!platB(host.geometry,2)&&!host.children.length,'F3 : rien de caché : tout est affiché');
+    f.hidOcc=[0];host=mk();importGrosVue(p,host,host.material);
+    att(platB(host.geometry,0)&&platB(host.geometry,1)&&!platB(host.geometry,2)&&!platB(host.geometry,3)&&host.geometry.userData.impHidKey==='0','F4 : pièce cachée : ses faces ET la paroi de son perçage ne sont plus dessinées');
+    att(nLu===1,'F5 : même solide → pièces relues une seule fois ('+nLu+')');
+    delete f.hidOcc;f.occGl={1:0.4};host=mk();importGrosVue(p,host,host.material);
+    att(!platB(host.geometry,2)&&gl(host.geometry,2)&&gl(host.geometry,3)&&!gl(host.geometry,0)&&host.children.length===1&&host.userData.impGlass.kids.length===1,'F6 : pièce en transparence : marquée sur le corps, redessinée en verre');
+    att(host.material.userData.impGlD===true,'F7 : la matière du corps saute les sommets marqués');
+    {const h2=mk(),k0=host.children[0];let lib=0;k0.parent=host;k0.geometry.dispose=()=>{lib++;};importGrosVue({bodyId:'b1',shape:{},sig:'s2'},h2,h2.material);
+      att(host.children.length===0&&lib===1&&h2.children.length===1&&me.userData.impGlassRig===h2.userData.impGlass.kids&&nLu===2,'F8 : rejeu (perçage modifié) : pièces relues, verre du corps précédent libéré, verre du nouveau posé');host=h2;}
+    // retouche sans rejeu
+    bodies=[{id:'b1',bodyId:'b1',kind:'body',visible:true,mesh:host}];
+    f.hidOcc=[1];
+    att(importGrosRefresh(f)===true&&platB(host.geometry,2)&&platB(host.geometry,3)&&!platB(host.geometry,0)&&!host.children.length,'F9 : cacher la pièce en verre, sans rejeu : elle disparaît, son verre aussi');
+    delete f.hidOcc;
+    att(importGrosRefresh(f)===true&&!platB(host.geometry,2)&&host.children.length===1,'F10 : la remontrer, sans rejeu : elle revient en verre');
+    att(importGrosBody(bodies[0])===true&&importHidSig(bodies[0])===''&&/importGrosBody\(b\)\?importHidSig/.test(String(bodyVisSig)),'F11 : les arêtes suivent les pièces cachées de ce corps');
+    {f.hidOcc=[0];importGrosRefresh(f);const keep=importEdgeShown(bodies[0]);
+      att(keep&&keep({fs:[0,1]})===false&&keep({fs:[1,2]})===true&&keep({fs:[2]})===true,'F12 : arête entre deux faces d’une pièce cachée : non tracée ; arête partagée avec une pièce affichée : tracée');delete f.hidOcc;importGrosRefresh(f);}
+    // image d'assemblage
+    {const Q=host.geometry.attributes.position.array.slice();
+      const gc={attributes:{position:{array:Q,needsUpdate:false}},index:null,getAttribute(){return null;},userData:{}};
+      const out=importGlassSplit(bodies[0],gc);
+      att(out.length===1&&out[0].gl===0.4&&out[0].L.length===1&&out[0].L[0].f===2,'F13 : image d’assemblage : la pièce en verre du corps percé est reprise à part');}
+    // clic droit sur une pièce
+    {let R=null;try{R=importPieceAt(host,2);}catch(e){}
+      att(R&&R.fid===f.id&&R.occ[0]===1,'F14 : clic droit sur le corps percé : la pièce du STEP est reconnue');}
+    // pièce coupée en deux ou fusionnée : pas la même liste de pièces → rien (comme avant)
+    nOccLu=3;{const h3=mk();f.hidOcc=[0];
+      att(importGrosVue({bodyId:'b1',shape:{},sig:'s3'},h3,h3.material)===false&&!h3.geometry.userData.impOcc&&!platB(h3.geometry,0),'F15 : nombre de pièces différent : rien n’est caché à tort');delete f.hidOcc;}
+    occImportGrosF=()=>false;{const h4=mk();att(importGrosVue(p,h4,h4.material)===false,'F16 : corps ordinaire : inchangé');}
+    bodies=[];att(importGrosRefresh(f)===false,'F17 : pas de corps bâti sur ce STEP : l’appelant rejoue');
+    if(sGF)occImportGrosF=sGF;importStepOcc=sSO;delete f.occGl;impGrosOccMemo.clear();
+  }
   return {ATT,OK};
 `;
 const o=vm.runInContext('(function(){'+R+'})()',ctx);

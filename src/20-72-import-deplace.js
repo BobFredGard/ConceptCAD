@@ -48,7 +48,9 @@ function occRigidImport(bid){
    (0,5 mm / 0,5 rad, 90-30), sans budget : mêmes triangles que le STEP seul, faces gardées d'un rejeu à l'autre
    (20-25) — seules les faces du perçage sont maillées ensuite. */
 const OCC_GROS_D={lin:0.5,ang:0.5};
-function occImportGros(bid){
+function occImportGros(bid){return !!occImportGrosF(bid);}
+function occImportGrosF(bid){
+  // la fonction import en tête d'un gros corps bâti sur un STEP, sinon false
   try{
     if(freshHard||typeof importGeom==='undefined')return false;
     const feats=doc.features.filter(f=>f&&f.visible!==false),n=tlReplayCount();
@@ -57,7 +59,7 @@ function occImportGros(bid){
     const fi=list.find(f=>((f.body&&doc.bodies.some(e=>e.id===f.body))?f.body:b0)===bid);
     if(!fi||fi.type!=='import'||!(fi.src&&fi.src.fmt!=='stl'))return false;
     const g=fi._mesh&&fi._mesh.geometry,p=g&&g.attributes&&g.attributes.position;
-    return !!p&&Number(p.count)/3>OCC_DISPLAY_TRIS;
+    return !!p&&Number(p.count)/3>OCC_DISPLAY_TRIS?fi:false;
   }catch(e){return false;}
 }
 function occRigidMatrix(F){
