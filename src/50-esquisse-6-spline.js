@@ -419,6 +419,58 @@ function skSplineOffset(sk,e,D,side){
   sk.entities.push(ne);
   return{e:ne,err,cusp:D*km>=1};
 }
+// V1.6.36 (Fred, 07/12 : « la projection des splines beaucoup moins. Les parois ne sont pas finies correctement ») :
+// spline posée sur une polyligne FINE (arête courbe projetée) à tol près — assez de points de passage (11 à 120,
+// répartis en longueur) ; poignées éventuelles posées sur la tangente de l'arête, à la longueur qui garde la
+// vitesse de la courbe (bsInterpolate : dérivée = 3·v/d). Points intérieurs remplacés si leur nombre change
+// (seulement s'ils ne servent qu'à cette courbe). → true si la courbe a bougé.
+function skSplineAjuste(sk,e,Q,tol){
+  if(!e||e.t!=='spline'||!Array.isArray(e.pts)||e.pts.length<2||!Q||Q.length<2)return false;
+  tol=tol||0.01;const P=sk.points,closed=!!e.closed&&e.pts.length>=3;
+  const Ls=[0];for(let i=1;i<Q.length;i++)Ls.push(Ls[i-1]+Math.hypot(Q[i][0]-Q[i-1][0],Q[i][1]-Q[i-1][1]));
+  const tot=Ls[Ls.length-1];if(!(tot>1e-6))return false;
+  const at=s=>{let i=1;while(i<Ls.length-1&&Ls[i]<s)i++;const w=(s-Ls[i-1])/((Ls[i]-Ls[i-1])||1);
+    return [Q[i-1][0]+(Q[i][0]-Q[i-1][0])*w,Q[i-1][1]+(Q[i][1]-Q[i-1][1])*w];};
+  const tan=s=>{const h=Math.min(0.5,tot/50),a=at(Math.max(0,s-h)),b=at(Math.min(tot,s+h));const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/l,(b[1]-a[1])/l];};
+  const hm=skSplineHandles(sk,e),ids=e.pts;
+  // intérieurs remplaçables : référencés seulement par cette courbe (et leurs fixations)
+  const inter=ids.slice(1,closed?ids.length:ids.length-1);
+  const libres=inter.every(id=>!(sk.entities||[]).some(o=>o!==e&&!(o.handle===e.id)&&JSON.stringify(o).indexOf('"'+id+'"')>=0)
+    &&!(sk.constraints||[]).some(c=>c.type!=='fix'&&JSON.stringify(c).indexOf('"'+id+'"')>=0)&&!hm[id]);
+  const dist=(x,y)=>{let d=1e9;for(let i=0;i+1<Q.length;i++){const a=Q[i],b=Q[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,
+    t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/L));d=Math.min(d,Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy));}return d;};
+  const essai=nseg=>{ // points de passage, bouts de poignée, écart
+    const X=[],S=[];for(let k=0;k<=nseg;k++){const s=tot*k/nseg;S.push(s);X.push(at(s));}
+    if(closed){X.pop();S.pop();}
+    const n=X.length,H=X.map(()=>null),HP={};
+    const d=k=>Math.hypot(X[k][0]-X[k-1][0],X[k][1]-X[k-1][1]);
+    const poignee=k=>{const T=tan(S[k]);let l;
+      if(!closed&&k===0)l=-d(1)/3;else if(!closed&&k===n-1)l=d(n-1)/3;
+      else{const dp=k>0?d(k):Math.hypot(X[0][0]-X[n-1][0],X[0][1]-X[n-1][1]),dn=k<n-1?d(k+1):Math.hypot(X[0][0]-X[n-1][0],X[0][1]-X[n-1][1]);l=(dp+dn)/6;}
+      return [X[k][0]+T[0]*l,X[k][1]+T[1]*l];};
+    if(hm[ids[0]]){H[0]=poignee(0);HP[ids[0]]=H[0];}
+    if(!closed&&hm[ids[ids.length-1]]){H[n-1]=poignee(n-1);HP[ids[ids.length-1]]=H[n-1];}
+    let f=null;try{f=bsInterpolate(X,H,closed);}catch(x){f=null;}
+    let mx=1e9;if(f){mx=0;const pl=bsSample(f,f.a,f.b,12);for(const p of pl)mx=Math.max(mx,dist(p[0],p[1]));}
+    return {X,HP,mx};};
+  let nseg=closed?ids.length:ids.length-1,best=essai(nseg);
+  if(libres){nseg=Math.max(nseg,10);best=essai(nseg);
+    while(best.mx>tol&&nseg<120){nseg=Math.min(120,Math.ceil(nseg*1.4));best=essai(nseg);}}
+  const n=best.X.length;let moved=n!==ids.length;
+  if(!moved)for(let k=0;k<n;k++)if(Math.hypot(P[ids[k]].x-best.X[k][0],P[ids[k]].y-best.X[k][1])>0.002){moved=true;break;}
+  Object.keys(best.HP).forEach(id=>{const F=P[hm[id]];if(F&&Math.hypot(F.x-best.HP[id][0],F.y-best.HP[id][1])>0.002)moved=true;});
+  if(!moved)return false;
+  if(n!==ids.length){ // nouveaux points intérieurs, fixés comme ceux de la projection
+    const vieux=new Set(inter);
+    vieux.forEach(id=>{delete P[id];});
+    sk.constraints=(sk.constraints||[]).filter(c=>!(c.type==='fix'&&vieux.has(c.p)));
+    const nouv=[];for(let k=1;k<(closed?n:n-1);k++){const p=addPoint(sk,best.X[k][0],best.X[k][1]);sk.constraints.push({id:skNewEid(sk),type:'fix',p});nouv.push(p);}
+    e.pts=closed?[ids[0]].concat(nouv):[ids[0]].concat(nouv,[ids[ids.length-1]]);
+  }
+  const ids2=e.pts;for(let k=0;k<n;k++){P[ids2[k]].x=best.X[k][0];P[ids2[k]].y=best.X[k][1];}
+  Object.keys(best.HP).forEach(id=>{const F=P[hm[id]];if(F){F.x=best.HP[id][0];F.y=best.HP[id][1];}});
+  return true;
+}
 function skSplineProject(sk,pts){
   // polyligne d'une arête courbe projetée → spline par points de passage FIXÉS (au plus 25, régulièrement
   // répartis en longueur) ; boucle si la polyligne se referme. → id de l'entité, ou null
@@ -433,6 +485,7 @@ function skSplineProject(sk,pts){
   const ids=Q.map(q=>{const p=addPoint(sk,q[0],q[1]);sk.constraints.push({id:skNewEid(sk),type:'fix',p});return p;});
   const e={id:skNewEid(sk),t:'spline',pts:ids};if(closed&&ids.length>=3)e.closed=true;
   sk.entities.push(e);sk.constraints.push({id:skNewEid(sk),type:'fix',ent:e.id});
+  try{skSplineAjuste(sk,e,pts,0.01);}catch(x){} // V1.6.36 : à 0,01 mm de l'arête
   return e.id;
 }
 function skEdgePoly(ed,from){ // polyligne d'une arête spline parcourue depuis le nœud « from »

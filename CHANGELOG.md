@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**956 versions**, de `2026-09-28b` à `V1.6.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**957 versions**, de `2026-09-28b` à `V1.6.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11007,3 +11007,22 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_fao_trochoidale` 3e : rainure en arc, seulement des fonds de cuve, un trait. Les retours restent radiaux à moins de 15°, sans coupe dans la pièce ; la prise est mesurée ≤ prise maxi.
 - Contrôle sur la pièce de Fred : la zone suit le canal dès l'ouverture, avec 165 fonds de cuve en un trait. Le plus grand reste contre une paroi est de 1,3 mm. Aucune passe n'est dans le vide, et la fraise ne touche pas la pièce.
 - `npm run ci` vert.
+
+## V1.6.37 - Esquisse : courbes projetées précises ; Trochoïdal : parois finies d'un bout à l'autre
+
+**Demande** (Fred, 07/12, « Trochoïdal.conceptcad ») : « Trochoïdal nickel -> mais la projection des splines beaucoup moins. Les paroies ne sont pas finie correctement ».
+
+**Cause** :
+- Les arêtes du solide étaient lues en 11 points chacune (`occListEdges`, NP = 10). Une arête courbe projetée devenait une spline passant par 25 points au plus de cette polyligne. Le bord du canal projeté s'écartait de l'arête jusqu'à 0,7 mm.
+- La poignée de bout gardait une tangente approchée.
+- En Trochoïdal, la paroi est confondue avec le bord de la zone : le centre du tour de finition tombe pile à la limite (−0,002 mm). Le tour sautait ces points : 9 morceaux, et jusqu'à 0,9 mm laissé sur la paroi gauche.
+
+**Correctif** :
+- `20-40` : une arête courbe libre de plus de 5 mm (ni ligne, ni cercle) est lue tous les 1,5 mm, 160 points au plus. Les congés de STEP restent à 11 points.
+- `50-esquisse-6` : `skSplineAjuste` pose les points de passage, de 11 à 120 répartis en longueur, jusqu'à 0,01 mm de l'arête. Les poignées sont posées sur la vraie tangente, à la longueur qui garde la vitesse de la courbe. Il sert à la projection (`skSplineProject`) et au suivi (`projSplineSuit`).
+- `89-fao-trochoidale` : le tour de finition tolère 0,05 mm au bord de la zone.
+
+**Test** :
+- `test_esquisse_spline` 12 : courbe ondulée suivie à 0,0073 mm, avec 98 points de passage.
+- Pièce de Fred : courbes projetées à 0,006 mm de l'arête, au lieu de 0,7 mm. Un tour de finition par paroi, au plus 0,007 mm laissé, aucune coupe dans la pièce.
+- `test_fao_trochoidale` conforme ; `npm run ci` vert (63 suites).

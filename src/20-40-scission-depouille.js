@@ -179,6 +179,13 @@ function occListEdges(shape,max){
         for(let i=0;i<=NP;i++){ad.D0(u0+(u1-u0)*i/NP,P);pts.push([P.X(),P.Y(),P.Z()]);}
         let len=0;
         for(let i=1;i<pts.length;i++)len+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]);
+        // V1.6.36 (Fred, 07/12, « Trochoïdal.conceptcad ») : une arête COURBE libre (bord d'un balayage, B-spline) lue en
+        // 11 points donnait une projetée à 0,7 mm de la paroi (zone d'usinage fausse, parois mal finies) — lue tous les
+        // 1,5 mm (au plus 160 points) ; lignes, cercles, et petites courbes (congés de STEP) : inchangés
+        if(len>5){let ty=null;try{ty=ad.GetType();}catch(x){}
+          const T=occt.GeomAbs_CurveType;
+          if(ty!=null&&T&&ty!==T.GeomAbs_Line&&ty!==T.GeomAbs_Circle){const NF=Math.min(160,Math.ceil(len/1.5));
+            if(NF>NP){pts.length=0;for(let i=0;i<=NF;i++){ad.D0(u0+(u1-u0)*i/NF,P);pts.push([P.X(),P.Y(),P.Z()]);}}}}
         if(len>1e-6)out.push({mid,pts,len,src,ta:occBoutsTangents(ad,u0,u1,P)});
       }
     }catch(err){}

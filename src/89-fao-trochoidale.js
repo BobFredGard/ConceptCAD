@@ -750,7 +750,9 @@ function* faoGenTrochIt(mesh,o){
           const k=cell(x,y);if(k<0)continue;
           const zn=faoPiNear(zoneI,x,y,Math.abs(Rz)+R+2);
           const fz=zn.id<0?(dZ[k]-Rz):((faoPointInPoly(x,y,loop)?1:-1)*zn.d-Rz);
-          if(Math.max(fz,bil(aE,x,y)-g)<-1e-3)continue;       // hors de la zone
+          // (V1.6.36, Fred, 07/12 : « les parois ne sont pas finies correctement » : paroi confondue avec le bord de la zone,
+          //  le centre du tour est PILE à la limite — à −0,002 mm près le tour sautait : 9 morceaux, 0,9 mm laissés)
+          if(Math.max(fz,bil(aE,x,y)-g)<-0.05)continue;       // hors de la zone
           if((eS[k]-0.5)*g>=R+fin+2*g)continue;          // paroi dans le vide : rien à finir
           if((eK[k]-0.5)*g>reach)continue;                     // les boucles ne sont pas venues jusque-là
           ok[q]=1;nOk++;

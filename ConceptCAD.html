@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.36';
+const APP_VER='V1.6.37';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -9014,6 +9014,13 @@ function occListEdges(shape,max){
         for(let i=0;i<=NP;i++){ad.D0(u0+(u1-u0)*i/NP,P);pts.push([P.X(),P.Y(),P.Z()]);}
         let len=0;
         for(let i=1;i<pts.length;i++)len+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1],pts[i][2]-pts[i-1][2]);
+        // V1.6.36 (Fred, 07/12, « Trochoïdal.conceptcad ») : une arête COURBE libre (bord d'un balayage, B-spline) lue en
+        // 11 points donnait une projetée à 0,7 mm de la paroi (zone d'usinage fausse, parois mal finies) — lue tous les
+        // 1,5 mm (au plus 160 points) ; lignes, cercles, et petites courbes (congés de STEP) : inchangés
+        if(len>5){let ty=null;try{ty=ad.GetType();}catch(x){}
+          const T=occt.GeomAbs_CurveType;
+          if(ty!=null&&T&&ty!==T.GeomAbs_Line&&ty!==T.GeomAbs_Circle){const NF=Math.min(160,Math.ceil(len/1.5));
+            if(NF>NP){pts.length=0;for(let i=0;i<=NF;i++){ad.D0(u0+(u1-u0)*i/NF,P);pts.push([P.X(),P.Y(),P.Z()]);}}}}
         if(len>1e-6)out.push({mid,pts,len,src,ta:occBoutsTangents(ad,u0,u1,P)});
       }
     }catch(err){}
@@ -30184,7 +30191,7 @@ function projJumelleRepare(sk,e,pr,EO){
 // la pièce changeait — chemin du balayage modifié, le bord du fond partait à 27 mm de la zone d'usinage.
 // Son arête source est retrouvée comme pour une ligne (nom, sinon milieu mémorisé — ici À LA MÊME HAUTEUR
 // d'abord : le bord extérieur du dessous, plus proche en plan, n'est pas la bonne arête) ; ses points de
-// passage sont replacés à intervalles réguliers sur la nouvelle courbe, et ses poignées tournent avec elle.
+// passage sont replacés sur la nouvelle courbe à 0,01 mm près, poignées sur sa tangente.
 function projSplineSuit(sk,e,EO){
   const P=sk.points,ids=e.pts;if(!Array.isArray(ids)||ids.length<2||!e.srcMid)return false;
   if(ids.some(function(id){return !P[id];}))return false;
@@ -30208,26 +30215,9 @@ function projSplineSuit(sk,e,EO){
   const A0=P[ids[0]],Z0=P[ids[ids.length-1]];
   if(!e.closed&&Math.hypot(A0.x-q[q.length-1][0],A0.y-q[q.length-1][1])+Math.hypot(Z0.x-q[0][0],Z0.y-q[0][1])<
      Math.hypot(A0.x-q[0][0],A0.y-q[0][1])+Math.hypot(Z0.x-q[q.length-1][0],Z0.y-q[q.length-1][1]))q=q.slice().reverse();
-  const Ls=[0];for(let i=1;i<q.length;i++)Ls.push(Ls[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));
-  const tot=Ls[Ls.length-1],m=e.closed?ids.length:ids.length-1,N=[];
-  for(let k=0;k<ids.length;k++){const s=tot*k/m;let i=1;while(i<Ls.length-1&&Ls[i]<s)i++;const t=(s-Ls[i-1])/((Ls[i]-Ls[i-1])||1);
-    N.push([q[i-1][0]+(q[i][0]-q[i-1][0])*t,q[i-1][1]+(q[i][1]-q[i-1][1])*t]);}
   e.srcMid=best.d.mid.slice();
-  let mx=0;for(let k=0;k<ids.length;k++)mx=Math.max(mx,Math.hypot(P[ids[k]].x-N[k][0],P[ids[k]].y-N[k][1]));
-  if(mx<=0.02)return false;
-  // poignées : même longueur, tournées comme la courbe à leur point
-  const tg=function(get,k){const a=get(Math.max(0,k-1)),c=get(Math.min(ids.length-1,k+1));return Math.atan2(c[1]-a[1],c[0]-a[0]);};
-  const vieux=ids.map(function(id){return [P[id].x,P[id].y];});
-  const H=[];
-  (sk.entities||[]).forEach(function(h){
-    if(!h||h.handle!==e.id||h.t!=='line')return;
-    const k=ids.indexOf(h.p1)>=0?ids.indexOf(h.p1):ids.indexOf(h.p2);if(k<0)return;
-    const fid=ids[k]===h.p1?h.p2:h.p1,F=P[fid];if(!F||ids.indexOf(fid)>=0)return;
-    H.push({F:F,k:k,dx:F.x-vieux[k][0],dy:F.y-vieux[k][1],da:tg(function(j){return N[j];},k)-tg(function(j){return vieux[j];},k)});
-  });
-  for(let k=0;k<ids.length;k++){P[ids[k]].x=N[k][0];P[ids[k]].y=N[k][1];}
-  H.forEach(function(h){const c=Math.cos(h.da),s=Math.sin(h.da);h.F.x=N[h.k][0]+h.dx*c-h.dy*s;h.F.y=N[h.k][1]+h.dx*s+h.dy*c;});
-  return true;
+  // points de passage (et poignées) posés sur l'arête à 0,01 mm près (50-esquisse-6, skSplineAjuste)
+  return skSplineAjuste(sk,e,q,0.01);
 }
 function updateAssociativeProjections(sk){
   if(!sk||!sk.entities) return false;
@@ -35499,6 +35489,58 @@ function skSplineOffset(sk,e,D,side){
   sk.entities.push(ne);
   return{e:ne,err,cusp:D*km>=1};
 }
+// V1.6.36 (Fred, 07/12 : « la projection des splines beaucoup moins. Les parois ne sont pas finies correctement ») :
+// spline posée sur une polyligne FINE (arête courbe projetée) à tol près — assez de points de passage (11 à 120,
+// répartis en longueur) ; poignées éventuelles posées sur la tangente de l'arête, à la longueur qui garde la
+// vitesse de la courbe (bsInterpolate : dérivée = 3·v/d). Points intérieurs remplacés si leur nombre change
+// (seulement s'ils ne servent qu'à cette courbe). → true si la courbe a bougé.
+function skSplineAjuste(sk,e,Q,tol){
+  if(!e||e.t!=='spline'||!Array.isArray(e.pts)||e.pts.length<2||!Q||Q.length<2)return false;
+  tol=tol||0.01;const P=sk.points,closed=!!e.closed&&e.pts.length>=3;
+  const Ls=[0];for(let i=1;i<Q.length;i++)Ls.push(Ls[i-1]+Math.hypot(Q[i][0]-Q[i-1][0],Q[i][1]-Q[i-1][1]));
+  const tot=Ls[Ls.length-1];if(!(tot>1e-6))return false;
+  const at=s=>{let i=1;while(i<Ls.length-1&&Ls[i]<s)i++;const w=(s-Ls[i-1])/((Ls[i]-Ls[i-1])||1);
+    return [Q[i-1][0]+(Q[i][0]-Q[i-1][0])*w,Q[i-1][1]+(Q[i][1]-Q[i-1][1])*w];};
+  const tan=s=>{const h=Math.min(0.5,tot/50),a=at(Math.max(0,s-h)),b=at(Math.min(tot,s+h));const l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [(b[0]-a[0])/l,(b[1]-a[1])/l];};
+  const hm=skSplineHandles(sk,e),ids=e.pts;
+  // intérieurs remplaçables : référencés seulement par cette courbe (et leurs fixations)
+  const inter=ids.slice(1,closed?ids.length:ids.length-1);
+  const libres=inter.every(id=>!(sk.entities||[]).some(o=>o!==e&&!(o.handle===e.id)&&JSON.stringify(o).indexOf('"'+id+'"')>=0)
+    &&!(sk.constraints||[]).some(c=>c.type!=='fix'&&JSON.stringify(c).indexOf('"'+id+'"')>=0)&&!hm[id]);
+  const dist=(x,y)=>{let d=1e9;for(let i=0;i+1<Q.length;i++){const a=Q[i],b=Q[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy||1,
+    t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/L));d=Math.min(d,Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy));}return d;};
+  const essai=nseg=>{ // points de passage, bouts de poignée, écart
+    const X=[],S=[];for(let k=0;k<=nseg;k++){const s=tot*k/nseg;S.push(s);X.push(at(s));}
+    if(closed){X.pop();S.pop();}
+    const n=X.length,H=X.map(()=>null),HP={};
+    const d=k=>Math.hypot(X[k][0]-X[k-1][0],X[k][1]-X[k-1][1]);
+    const poignee=k=>{const T=tan(S[k]);let l;
+      if(!closed&&k===0)l=-d(1)/3;else if(!closed&&k===n-1)l=d(n-1)/3;
+      else{const dp=k>0?d(k):Math.hypot(X[0][0]-X[n-1][0],X[0][1]-X[n-1][1]),dn=k<n-1?d(k+1):Math.hypot(X[0][0]-X[n-1][0],X[0][1]-X[n-1][1]);l=(dp+dn)/6;}
+      return [X[k][0]+T[0]*l,X[k][1]+T[1]*l];};
+    if(hm[ids[0]]){H[0]=poignee(0);HP[ids[0]]=H[0];}
+    if(!closed&&hm[ids[ids.length-1]]){H[n-1]=poignee(n-1);HP[ids[ids.length-1]]=H[n-1];}
+    let f=null;try{f=bsInterpolate(X,H,closed);}catch(x){f=null;}
+    let mx=1e9;if(f){mx=0;const pl=bsSample(f,f.a,f.b,12);for(const p of pl)mx=Math.max(mx,dist(p[0],p[1]));}
+    return {X,HP,mx};};
+  let nseg=closed?ids.length:ids.length-1,best=essai(nseg);
+  if(libres){nseg=Math.max(nseg,10);best=essai(nseg);
+    while(best.mx>tol&&nseg<120){nseg=Math.min(120,Math.ceil(nseg*1.4));best=essai(nseg);}}
+  const n=best.X.length;let moved=n!==ids.length;
+  if(!moved)for(let k=0;k<n;k++)if(Math.hypot(P[ids[k]].x-best.X[k][0],P[ids[k]].y-best.X[k][1])>0.002){moved=true;break;}
+  Object.keys(best.HP).forEach(id=>{const F=P[hm[id]];if(F&&Math.hypot(F.x-best.HP[id][0],F.y-best.HP[id][1])>0.002)moved=true;});
+  if(!moved)return false;
+  if(n!==ids.length){ // nouveaux points intérieurs, fixés comme ceux de la projection
+    const vieux=new Set(inter);
+    vieux.forEach(id=>{delete P[id];});
+    sk.constraints=(sk.constraints||[]).filter(c=>!(c.type==='fix'&&vieux.has(c.p)));
+    const nouv=[];for(let k=1;k<(closed?n:n-1);k++){const p=addPoint(sk,best.X[k][0],best.X[k][1]);sk.constraints.push({id:skNewEid(sk),type:'fix',p});nouv.push(p);}
+    e.pts=closed?[ids[0]].concat(nouv):[ids[0]].concat(nouv,[ids[ids.length-1]]);
+  }
+  const ids2=e.pts;for(let k=0;k<n;k++){P[ids2[k]].x=best.X[k][0];P[ids2[k]].y=best.X[k][1];}
+  Object.keys(best.HP).forEach(id=>{const F=P[hm[id]];if(F){F.x=best.HP[id][0];F.y=best.HP[id][1];}});
+  return true;
+}
 function skSplineProject(sk,pts){
   // polyligne d'une arête courbe projetée → spline par points de passage FIXÉS (au plus 25, régulièrement
   // répartis en longueur) ; boucle si la polyligne se referme. → id de l'entité, ou null
@@ -35513,6 +35555,7 @@ function skSplineProject(sk,pts){
   const ids=Q.map(q=>{const p=addPoint(sk,q[0],q[1]);sk.constraints.push({id:skNewEid(sk),type:'fix',p});return p;});
   const e={id:skNewEid(sk),t:'spline',pts:ids};if(closed&&ids.length>=3)e.closed=true;
   sk.entities.push(e);sk.constraints.push({id:skNewEid(sk),type:'fix',ent:e.id});
+  try{skSplineAjuste(sk,e,pts,0.01);}catch(x){} // V1.6.36 : à 0,01 mm de l'arête
   return e.id;
 }
 function skEdgePoly(ed,from){ // polyligne d'une arête spline parcourue depuis le nœud « from »
@@ -96234,7 +96277,9 @@ function* faoGenTrochIt(mesh,o){
           const k=cell(x,y);if(k<0)continue;
           const zn=faoPiNear(zoneI,x,y,Math.abs(Rz)+R+2);
           const fz=zn.id<0?(dZ[k]-Rz):((faoPointInPoly(x,y,loop)?1:-1)*zn.d-Rz);
-          if(Math.max(fz,bil(aE,x,y)-g)<-1e-3)continue;       // hors de la zone
+          // (V1.6.36, Fred, 07/12 : « les parois ne sont pas finies correctement » : paroi confondue avec le bord de la zone,
+          //  le centre du tour est PILE à la limite — à −0,002 mm près le tour sautait : 9 morceaux, 0,9 mm laissés)
+          if(Math.max(fz,bil(aE,x,y)-g)<-0.05)continue;       // hors de la zone
           if((eS[k]-0.5)*g>=R+fin+2*g)continue;          // paroi dans le vide : rien à finir
           if((eK[k]-0.5)*g>reach)continue;                     // les boucles ne sont pas venues jusque-là
           ok[q]=1;nOk++;

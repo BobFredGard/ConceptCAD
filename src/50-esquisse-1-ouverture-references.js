@@ -544,7 +544,7 @@ function projJumelleRepare(sk,e,pr,EO){
 // la pièce changeait — chemin du balayage modifié, le bord du fond partait à 27 mm de la zone d'usinage.
 // Son arête source est retrouvée comme pour une ligne (nom, sinon milieu mémorisé — ici À LA MÊME HAUTEUR
 // d'abord : le bord extérieur du dessous, plus proche en plan, n'est pas la bonne arête) ; ses points de
-// passage sont replacés à intervalles réguliers sur la nouvelle courbe, et ses poignées tournent avec elle.
+// passage sont replacés sur la nouvelle courbe à 0,01 mm près, poignées sur sa tangente.
 function projSplineSuit(sk,e,EO){
   const P=sk.points,ids=e.pts;if(!Array.isArray(ids)||ids.length<2||!e.srcMid)return false;
   if(ids.some(function(id){return !P[id];}))return false;
@@ -568,26 +568,9 @@ function projSplineSuit(sk,e,EO){
   const A0=P[ids[0]],Z0=P[ids[ids.length-1]];
   if(!e.closed&&Math.hypot(A0.x-q[q.length-1][0],A0.y-q[q.length-1][1])+Math.hypot(Z0.x-q[0][0],Z0.y-q[0][1])<
      Math.hypot(A0.x-q[0][0],A0.y-q[0][1])+Math.hypot(Z0.x-q[q.length-1][0],Z0.y-q[q.length-1][1]))q=q.slice().reverse();
-  const Ls=[0];for(let i=1;i<q.length;i++)Ls.push(Ls[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));
-  const tot=Ls[Ls.length-1],m=e.closed?ids.length:ids.length-1,N=[];
-  for(let k=0;k<ids.length;k++){const s=tot*k/m;let i=1;while(i<Ls.length-1&&Ls[i]<s)i++;const t=(s-Ls[i-1])/((Ls[i]-Ls[i-1])||1);
-    N.push([q[i-1][0]+(q[i][0]-q[i-1][0])*t,q[i-1][1]+(q[i][1]-q[i-1][1])*t]);}
   e.srcMid=best.d.mid.slice();
-  let mx=0;for(let k=0;k<ids.length;k++)mx=Math.max(mx,Math.hypot(P[ids[k]].x-N[k][0],P[ids[k]].y-N[k][1]));
-  if(mx<=0.02)return false;
-  // poignées : même longueur, tournées comme la courbe à leur point
-  const tg=function(get,k){const a=get(Math.max(0,k-1)),c=get(Math.min(ids.length-1,k+1));return Math.atan2(c[1]-a[1],c[0]-a[0]);};
-  const vieux=ids.map(function(id){return [P[id].x,P[id].y];});
-  const H=[];
-  (sk.entities||[]).forEach(function(h){
-    if(!h||h.handle!==e.id||h.t!=='line')return;
-    const k=ids.indexOf(h.p1)>=0?ids.indexOf(h.p1):ids.indexOf(h.p2);if(k<0)return;
-    const fid=ids[k]===h.p1?h.p2:h.p1,F=P[fid];if(!F||ids.indexOf(fid)>=0)return;
-    H.push({F:F,k:k,dx:F.x-vieux[k][0],dy:F.y-vieux[k][1],da:tg(function(j){return N[j];},k)-tg(function(j){return vieux[j];},k)});
-  });
-  for(let k=0;k<ids.length;k++){P[ids[k]].x=N[k][0];P[ids[k]].y=N[k][1];}
-  H.forEach(function(h){const c=Math.cos(h.da),s=Math.sin(h.da);h.F.x=N[h.k][0]+h.dx*c-h.dy*s;h.F.y=N[h.k][1]+h.dx*s+h.dy*c;});
-  return true;
+  // points de passage (et poignées) posés sur l'arête à 0,01 mm près (50-esquisse-6, skSplineAjuste)
+  return skSplineAjuste(sk,e,q,0.01);
 }
 function updateAssociativeProjections(sk){
   if(!sk||!sk.entities) return false;
