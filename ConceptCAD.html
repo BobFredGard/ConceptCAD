@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.13';
+const APP_VER='V1.6.14';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12461,6 +12461,7 @@ function occRebuild(){
         else try{if(typeof importBodyColors==='function'&&importBodyColors(g,e.id,D.lin))mat.vertexColors=true;}catch(err){} // STEP multicolore dans le corps (90)
         applyBodyStyle(mat,e.id); // + transparence du corps (100 % = opaque, inchangé)
         const mesh=new THREE.Mesh(g,mat);mesh.userData.bid=e.id;scene.add(mesh);
+        if(rig&&g.userData&&g.userData.occRigide)occRigidGlass(rig,mesh,mat); // V1.6.14 : ses pièces en transparence
         const vis=!doc.bodyVis||!Object.prototype.hasOwnProperty.call(doc.bodyVis,e.id)?true:!!doc.bodyVis[e.id];
         mesh.visible=vis;
         const pre=(FR.preThr||[]).find(x=>x.bodyId===p.bodyId); // corps sans filets modélisés (FAO)
@@ -12589,16 +12590,41 @@ function occRigidGeo(R){
   try{importColorMat(f,new THREE.MeshBasicMaterial());}catch(e){} // couleurs et pièces masquées à jour
   const s=f._mesh.geometry,g=new THREE.BufferGeometry();
   g.setAttribute('position',s.attributes.position.clone());
-  // V1.6.13 : pièces en transparence aplaties dans le maillage de l'import (importHideApply) — ici
-  // redessinées opaques : seules les pièces masquées ou supprimées restent aplaties
-  try{const U=s.userData||{};if(U.impGlKey&&U.impPos0&&U.impOcc){const P=g.attributes.position.array;P.set(U.impPos0);
-    importFlatten(P,s,U.impOcc,String(U.impHidKey||'').split(',').filter(x=>x!=='').map(Number));}}catch(e){}
   if(s.attributes.normal)g.setAttribute('normal',s.attributes.normal.clone());
   if(s.getAttribute('color'))g.setAttribute('color',s.getAttribute('color').clone());
   g.applyMatrix4(occRigidMatrix(R.F));
   if(!s.attributes.normal)g.computeVertexNormals();
-  g.userData={occGroups:s.userData.occGroups||[],occRigide:true};
+  // V1.6.14 : occRigide = {fid, m} — l'import d'origine et son déplacement : les pièces en transparence
+  // (aplaties ici comme les masquées) sont redessinées en verre (occRigidGlass, importGlassSplit)
+  let m=null;try{const E=occRigidMatrix(R.F).elements;if(E&&E.length===16)m=Array.from(E);}catch(e){}
+  g.userData={occGroups:s.userData.occGroups||[],occRigide:{fid:f.id,m}};
   return g;
+}
+function occRigidGlass(R,mesh,mat){
+  // V1.6.14 (Fred, 07/12, nha5289602_asm : « rien ne se cache, rien ne se met en transparence ») :
+  // pièces en transparence d'un STEP seulement déplacé — maillages enfants du corps affiché, déplacés
+  try{importGlassKids(R.f,mat,mesh,occRigidMatrix(R.F));}catch(e){}
+}
+function occRigidRefresh(f){
+  // V1.6.14 : pièces masquées, en transparence ou recolorées d'un STEP seulement déplacé — le maillage
+  // affiché (copie déplacée) est remis à jour sur place, sans rejeu (4,5 s sur nha5289602_asm). false :
+  // pas ce cas, ou maillages qui ne se correspondent plus → l'appelant rejoue.
+  try{
+    const b=(typeof bodies!=='undefined'&&bodies||[]).find(x=>x&&x.kind==='body'&&x.mesh&&x.mesh.geometry&&x.mesh.geometry.userData&&x.mesh.geometry.userData.occRigide&&x.mesh.geometry.userData.occRigide.fid===f.id);
+    if(!b||!f._mesh||!f._mesh.geometry)return false;
+    const g=b.mesh.geometry,m=g.userData.occRigide.m;if(!m)return false;
+    importColorMat(f,new THREE.MeshBasicMaterial()); // masquées, verre et couleurs posés sur le maillage de l'import
+    const s=f._mesh.geometry,S=s.attributes.position.array,pa=g.attributes.position,P=pa.array;
+    const sc=s.getAttribute('color'),gc=g.getAttribute('color');
+    if(S.length!==P.length||!!sc!==!!gc||(sc&&sc.array.length!==gc.array.length))return false;
+    for(let i=0;i<S.length;i+=3){const x=S[i],y=S[i+1],z=S[i+2];
+      P[i]=m[0]*x+m[4]*y+m[8]*z+m[12];P[i+1]=m[1]*x+m[5]*y+m[9]*z+m[13];P[i+2]=m[2]*x+m[6]*y+m[10]*z+m[14];}
+    pa.needsUpdate=true;
+    if(sc){gc.array.set(sc.array);gc.needsUpdate=true;}
+    delete g.userData.impGrid;
+    importGlassKids(f,b.mesh.material,b.mesh,occRigidMatrix(occRigidImport(b.bodyId||b.id).F));
+    return true;
+  }catch(e){return false;}
 }
 const occRigidPt=(F,p)=>p?bmPt(F,p):p;
 const occRigidDir=(F,d)=>d?[0,1,2].map(i=>F.x[i]*d[0]+F.y[i]*d[1]+F.z[i]*d[2]):d;
@@ -21077,7 +21103,7 @@ function asmCaptureActive(){
       const vc=!!(m.vertexColors&&g.getAttribute('color')); // V0.99.40 : STEP multicolore (couleur par pièce) gardé en assemblage
       // V1.3.40 : pièces d'un STEP rendues transparentes une à une (f.occGl) — retirées de ce maillage,
       // ajoutées plus bas en maillages à part, chacun avec sa transparence (verre, comme un corps)
-      let glx=[];try{if(b.kind==='import'&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
+      let glx=[];try{if((b.kind==='import'||(b.mesh.geometry.userData&&b.mesh.geometry.userData.occRigide))&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
       const it0={vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}; // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
       items.push(it0);
       glx.forEach(x=>items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:null,fg:null,vc:vc&&!!x.geo.getAttribute('color')})));
@@ -97416,12 +97442,14 @@ function importFeatFind(fid){
   }}catch(e){}
   return null;
 }
-function importFeatEdit(fid,label,fn){
+function importFeatEdit(fid,label,fn,vue){
   // Modifie la fonction import fid (fn(f)), là où elle est, avec la bonne annulation
   const R=importFeatFind(fid);if(!R)return false;
   if(!R.c){
     docPushUndo(label);fn(R.f);
-    markDirty();builtVersion=-1;builtHash=null;rebuild();
+    // vue (V1.6.14) : retouche d'affichage seul d'un STEP seulement déplacé — sur place, sans rejeu
+    if(vue&&typeof occRigidRefresh==='function'&&occRigidRefresh(R.f)){builtHash=null;markDirty();try{asmOwnRefresh();}catch(e){}}
+    else{markDirty();builtVersion=-1;builtHash=null;rebuild();}
   }else{
     asmPush(label,[R.c.id]);fn(R.f);
     R.c._stale=true; // image du composant à refaire (47) — arêtes et faces exactes reprises (affichage seul)
@@ -97451,6 +97479,15 @@ function importHideSet(f,occ,hide){
   const R=importFeatFind(f.id);
   if(R&&R.c){importFeatEdit(f.id,lab,upd);return;} // STEP d'un autre composant (V1.3.40)
   docPushUndo(lab);upd(f);
+  // V1.6.14 : STEP qui n'est pas affiché par son propre maillage (seulement déplacé : le corps affiché
+  // est une copie déplacée, 20-72) — la vue ne suit qu'au rejeu (Fred, 07/12 : « rien ne se cache »)
+  if(!(typeof bodies!=='undefined'&&bodies||[]).some(b=>b&&b.kind==='import'&&b.ref===f.id&&b.mesh===f._mesh)){
+    if(typeof occRigidRefresh==='function'&&occRigidRefresh(f)){
+      try{buildEdgeOverlay();}catch(e){}
+      try{asmOwnRefresh();}catch(e){}
+      builtHash=null; // vue retouchée sans rejeu : le prochain rejeu (Ctrl+Z…) ne doit pas se croire à jour
+      markDirty();renderTree();return;}
+    markDirty();builtVersion=-1;builtHash=null;rebuild();renderTree();return;}
   try{importHideApply(f);importGlassKids(f,f._mesh&&f._mesh.material);}catch(e){} // V1.6.13 : + pièces en transparence
   try{if(bodyVisSig()!==edgeOverlayVisSig)buildEdgeOverlay();}catch(e){} // V0.23.8 : leurs arêtes suivent
   markDirty();renderTree();
@@ -97539,12 +97576,13 @@ function importGlassGeos(g,GR,O,G,skip,P){
   });
   return out;
 }
-function importGlassKids(f,mat){
+function importGlassKids(f,mat,host,M){
   /* V1.6.13 (Fred, 07/12 : « quand je l'édite, je veux pouvoir cacher ou rendre transparent les
      composants qui le composent ») : les pièces d'un STEP mises en transparence (f.occGl) le sont
      aussi dans la vue de la pièce, plus seulement dans l'image d'assemblage. Maillages enfants de
      f._mesh, en verre (mêmes passes qu'un corps transparent) ; non cliquables : on clique au travers. */
-  const me=f&&f._mesh,g=me&&me.geometry,O=g&&g.userData&&g.userData.impOcc;
+  // host, M (V1.6.14) : STEP seulement déplacé — enfants du corps affiché (maillage déplacé), posés par M
+  const src=f&&f._mesh,g=src&&src.geometry,O=g&&g.userData&&g.userData.impOcc,me=host||src;
   if(!me||!g)return;
   me.userData=me.userData||{};
   const old=me.userData.impGlass||null;
@@ -97554,18 +97592,25 @@ function importGlassKids(f,mat){
   if(old&&old.key===key){old.kids.forEach(k=>{try{k.material.clippingPlanes=(mat&&mat.clippingPlanes)||null;}catch(e){}});return;}
   if(old)old.kids.forEach(k=>{me.remove(k);k.traverse(m=>{try{if(m.material)m.material.dispose();}catch(e){}});try{k.geometry.dispose();}catch(e){}});
   me.userData.impGlass=null;
+  if(host){ // corps refait à chaque rejeu : les enfants du corps précédent sont libérés ici
+    const prev=src.userData&&src.userData.impGlassRig;
+    if(prev&&!(old&&old.kids===prev))prev.forEach(k=>{try{if(k.parent)k.parent.remove(k);k.traverse(m=>{try{if(m.material)m.material.dispose();}catch(e){}});k.geometry.dispose();}catch(e){}});
+    if(src.userData)src.userData.impGlassRig=null;
+  }
   if(!key)return;
   const D=importDelOf(f),H=new Set(f.hidOcc||[]);D.forEach(o=>H.add(o));
   const kids=importGlassGeos(g,g.userData.occGroups,O,importOccGlOf(f,O),H,g.userData.impPos0).map(x=>{
     const m=new THREE.MeshStandardMaterial({color:vc?0xffffff:bc,metalness:.35,roughness:.4,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1,clippingPlanes:(mat&&mat.clippingPlanes)||null});
     if(vc&&x.geo.getAttribute('color'))m.vertexColors=true;
     setMatAlpha(m,op,x.gl);
+    if(M)try{x.geo.applyMatrix4(M);}catch(e){}
     const k=new THREE.Mesh(x.geo,m);k.name='impGlass';k.raycast=()=>{};k.userData.impGlass=true;
     me.add(k);
     try{glassDepthMask({mesh:k});}catch(e){}
     return k;
   });
   if(kids.length)me.userData.impGlass={key,kids};
+  if(host&&kids.length){src.userData=src.userData||{};src.userData.impGlassRig=kids;}
 }
 function importCol(c,i){
   // Couleur n° i : la palette vive, puis des teintes à l'angle d'or (22 pièces dans
@@ -97766,8 +97811,11 @@ function importOccGlOf(f,O){
 function importGlassSplit(b,g){
   // b : corps « import » affiché ; g : son maillage cloné (image). → [{gl, geo}] ; les triangles
   // repris sont aplatis dans g (mêmes numéros de triangle : faces exactes et mesures inchangées)
-  const fid=b&&(b.ref||b.id),f=fid&&(doc.features||[]).find(x=>x&&x.id===fid);
-  const sg=b&&b.mesh&&b.mesh.geometry,O=sg&&sg.userData&&sg.userData.impOcc,GR=sg&&sg.userData&&sg.userData.occGroups;
+  // V1.6.14 : corps d'un STEP seulement déplacé (occRigidGeo) — table des pièces et positions d'origine
+  // lues sur l'import, déplacement RG.m en plus
+  const sg0=b&&b.mesh&&b.mesh.geometry,RG=sg0&&sg0.userData&&sg0.userData.occRigide&&sg0.userData.occRigide.fid?sg0.userData.occRigide:null;
+  const fid=RG?RG.fid:(b&&(b.ref||b.id)),f=fid&&(doc.features||[]).find(x=>x&&x.id===fid);
+  const sg=RG?(f&&f._mesh&&f._mesh.geometry):sg0,O=sg&&sg.userData&&sg.userData.impOcc,GR=sg&&sg.userData&&sg.userData.occGroups;
   const G=importOccGlOf(f,O);
   if(!G||!GR||g.index||!g.attributes.position)return [];
   const H=new Set(f.hidOcc||[]);importDelOf(f).forEach(o=>H.add(o));
@@ -97777,7 +97825,8 @@ function importGlassSplit(b,g){
   if(P0&&sg.userData.impGlKey&&P0.length===P.length){
     b.mesh.updateMatrixWorld(true);const M=b.mesh.matrixWorld.elements;
     GR.forEach(gr=>{const o=O.faceOcc[gr.f];if(G[o]==null||H.has(o))return;
-      for(let q=gr.start*9,z=Math.min(P.length,(gr.start+gr.count)*9);q<z;q+=3){const x=P0[q],y=P0[q+1],w=P0[q+2];
+      for(let q=gr.start*9,z=Math.min(P.length,(gr.start+gr.count)*9);q<z;q+=3){let x=P0[q],y=P0[q+1],w=P0[q+2];
+        if(RG&&RG.m){const m=RG.m,X=x,Y=y,W=w;x=m[0]*X+m[4]*Y+m[8]*W+m[12];y=m[1]*X+m[5]*Y+m[9]*W+m[13];w=m[2]*X+m[6]*Y+m[10]*W+m[14];}
         P[q]=M[0]*x+M[4]*y+M[8]*w+M[12];P[q+1]=M[1]*x+M[5]*y+M[9]*w+M[13];P[q+2]=M[2]*x+M[6]*y+M[10]*w+M[14];}});
   }
   const out=importGlassGeos(g,GR,O,G,H,P);
@@ -97793,7 +97842,7 @@ function importSetOccGl(fid,occ,gl){
     const C=Object.assign({},f.occGl||{});
     occ.forEach(o=>{if(gl==null||!(gl<0.999))delete C[o];else C[o]=Math.max(0.1,Math.round(gl*1000)/1000);});
     if(Object.keys(C).length)f.occGl=C;else delete f.occGl;
-  });
+  },true);
 }
 function bodyColorOfImport(f){
   try{const b0=(doc.bodies&&doc.bodies[0]&&doc.bodies[0].id)||'';return new THREE.Color(bodyColorOf(f.body||b0)).getHex();}catch(e){return 0x0a84ff;}
@@ -97805,7 +97854,7 @@ function importSetOccCol(fid,occ,hex){
     const C=Object.assign({},f.occCol||{});
     occ.forEach(o=>{if(hex==null)delete C[o];else C[o]=hex&0xffffff;});
     if(Object.keys(C).length)f.occCol=C;else delete f.occCol;
-  });
+  },true);
 }
 function importPieceColorPick(fid,occ,name){
   // sélecteur de couleur du système, ouvert tout de suite

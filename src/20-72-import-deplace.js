@@ -49,16 +49,41 @@ function occRigidGeo(R){
   try{importColorMat(f,new THREE.MeshBasicMaterial());}catch(e){} // couleurs et pièces masquées à jour
   const s=f._mesh.geometry,g=new THREE.BufferGeometry();
   g.setAttribute('position',s.attributes.position.clone());
-  // V1.6.13 : pièces en transparence aplaties dans le maillage de l'import (importHideApply) — ici
-  // redessinées opaques : seules les pièces masquées ou supprimées restent aplaties
-  try{const U=s.userData||{};if(U.impGlKey&&U.impPos0&&U.impOcc){const P=g.attributes.position.array;P.set(U.impPos0);
-    importFlatten(P,s,U.impOcc,String(U.impHidKey||'').split(',').filter(x=>x!=='').map(Number));}}catch(e){}
   if(s.attributes.normal)g.setAttribute('normal',s.attributes.normal.clone());
   if(s.getAttribute('color'))g.setAttribute('color',s.getAttribute('color').clone());
   g.applyMatrix4(occRigidMatrix(R.F));
   if(!s.attributes.normal)g.computeVertexNormals();
-  g.userData={occGroups:s.userData.occGroups||[],occRigide:true};
+  // V1.6.14 : occRigide = {fid, m} — l'import d'origine et son déplacement : les pièces en transparence
+  // (aplaties ici comme les masquées) sont redessinées en verre (occRigidGlass, importGlassSplit)
+  let m=null;try{const E=occRigidMatrix(R.F).elements;if(E&&E.length===16)m=Array.from(E);}catch(e){}
+  g.userData={occGroups:s.userData.occGroups||[],occRigide:{fid:f.id,m}};
   return g;
+}
+function occRigidGlass(R,mesh,mat){
+  // V1.6.14 (Fred, 07/12, nha5289602_asm : « rien ne se cache, rien ne se met en transparence ») :
+  // pièces en transparence d'un STEP seulement déplacé — maillages enfants du corps affiché, déplacés
+  try{importGlassKids(R.f,mat,mesh,occRigidMatrix(R.F));}catch(e){}
+}
+function occRigidRefresh(f){
+  // V1.6.14 : pièces masquées, en transparence ou recolorées d'un STEP seulement déplacé — le maillage
+  // affiché (copie déplacée) est remis à jour sur place, sans rejeu (4,5 s sur nha5289602_asm). false :
+  // pas ce cas, ou maillages qui ne se correspondent plus → l'appelant rejoue.
+  try{
+    const b=(typeof bodies!=='undefined'&&bodies||[]).find(x=>x&&x.kind==='body'&&x.mesh&&x.mesh.geometry&&x.mesh.geometry.userData&&x.mesh.geometry.userData.occRigide&&x.mesh.geometry.userData.occRigide.fid===f.id);
+    if(!b||!f._mesh||!f._mesh.geometry)return false;
+    const g=b.mesh.geometry,m=g.userData.occRigide.m;if(!m)return false;
+    importColorMat(f,new THREE.MeshBasicMaterial()); // masquées, verre et couleurs posés sur le maillage de l'import
+    const s=f._mesh.geometry,S=s.attributes.position.array,pa=g.attributes.position,P=pa.array;
+    const sc=s.getAttribute('color'),gc=g.getAttribute('color');
+    if(S.length!==P.length||!!sc!==!!gc||(sc&&sc.array.length!==gc.array.length))return false;
+    for(let i=0;i<S.length;i+=3){const x=S[i],y=S[i+1],z=S[i+2];
+      P[i]=m[0]*x+m[4]*y+m[8]*z+m[12];P[i+1]=m[1]*x+m[5]*y+m[9]*z+m[13];P[i+2]=m[2]*x+m[6]*y+m[10]*z+m[14];}
+    pa.needsUpdate=true;
+    if(sc){gc.array.set(sc.array);gc.needsUpdate=true;}
+    delete g.userData.impGrid;
+    importGlassKids(f,b.mesh.material,b.mesh,occRigidMatrix(occRigidImport(b.bodyId||b.id).F));
+    return true;
+  }catch(e){return false;}
 }
 const occRigidPt=(F,p)=>p?bmPt(F,p):p;
 const occRigidDir=(F,d)=>d?[0,1,2].map(i=>F.x[i]*d[0]+F.y[i]*d[1]+F.z[i]*d[2]):d;

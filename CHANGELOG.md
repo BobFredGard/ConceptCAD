@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**933 versions**, de `2026-09-28b` à `V1.6.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**934 versions**, de `2026-09-28b` à `V1.6.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10675,3 +10675,20 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** dans l'appli sur une copie de SIRAP-14-000 avec MERLIN-37-000.step inséré puis ouvert : deux pièces à 60 % et 85 %, masquées puis remontrées, œil du corps, retour à l'assemblage.
 
 **Test** : test_import_edition_verre 17 (maillage écrit à la main, sans noyau).
+
+## V1.6.14 - STEP déplacé : cacher et transparence en édition
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, pièces barrées dans l'arbre mais toujours à l'écran) : « rien ne se cache, rien ne se met en transparence ».
+
+**Cause** : ce composant est un STEP **seulement déplacé** (import + « Déplacer », V1.3.44). Le corps affiché est alors une copie déplacée du maillage de l'import (occRigidGeo), pas le maillage de l'import : importHideSet retouchait un maillage qui n'est pas à l'écran, et V1.6.13 y laissait les pièces en transparence opaques.
+
+**Corrections**
+
+- **Copie reliée à son import** (occRigidGeo) : occRigide = {fid, m} — la fonction d'origine et son déplacement.
+- **Retouche sur place** (occRigidRefresh, appelé par importHideSet et importFeatEdit) : pièces masquées, transparence et couleurs reportées dans le corps affiché sans rejeu — 4,5 s par clic → 0,1 à 0,2 s sur nha5289602_asm (502 587 triangles). Refus (rejeu ordinaire) si les maillages ne se correspondent plus.
+- **Transparence** (occRigidGlass, importGlassKids avec hôte et déplacement) : les pièces en verre sont des maillages enfants du corps déplacé ; re-cliquer sans rien changer les garde.
+- **Image d'assemblage** (importGlassSplit, asmCaptureActive) : pièces en verre d'un corps déplacé reprises de l'import d'origine, puis déplacées.
+
+**Vérifié** dans l'appli sur une copie de MERLIN-44-000, composant nha5289602_asm ouvert : pièce masquée puis remontrée, sous-ensembles en transparence, image d'assemblage, Ctrl+Z.
+
+**Test** : test_import_edition_verre 28 (E1 à E11 : corps déplacé écrit à la main).

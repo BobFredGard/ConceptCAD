@@ -7,6 +7,8 @@
 //  C. image d'assemblage (importGlassSplit) : la pièce en verre est reprise de l'ORIGINE, plus des
 //     triangles déjà aplatis du maillage de la pièce ;
 //  D. 👁 du corps : cache aussi un STEP (affiché sous l'id de sa FONCTION : l'œil ne le trouvait pas).
+//  E. V1.6.14 : STEP seulement déplacé (corps affiché = copie déplacée) : verre, image d'assemblage,
+//     retouche sans rejeu (occRigidRefresh).
 // Sans noyau : maillage écrit à la main (3 triangles, 2 pièces), THREE factice du banc.
 const vm=require('vm');
 const {loadApp}=require('./appvm.cjs');
@@ -53,6 +55,45 @@ const R=String.raw`
     // l'aplatissement garde le 1er sommet de chaque triangle : celui de l'ORIGINE, déplacé
     att(Q[9]===105&&Q[10]===0&&Q[11]===0&&Q[18]===105&&Q[20]===1,'C2 : ses triangles repris de l’origine, posés comme l’image ('+Q[9]+', '+Q[18]+')');
     att(Q[0]===100&&Q[3]===101,'C3 : la pièce opaque n’est pas touchée');}
+  // ── E. V1.6.14 : STEP seulement déplacé (Fred, 07/12, nha5289602_asm : « rien ne se cache, rien ne se met
+  //    en transparence ») : le corps affiché est une COPIE déplacée (occRigide = {fid, m}) ──
+  {f.occGl={1:0.4};delete f.hidOcc;pose();
+    const mv=[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,10,0,1]; // déplacement : y + 10
+    const mk=()=>{const A=Float32Array.from(P);for(let i=0;i<A.length;i+=3)A[i+1]+=10;return A;};
+    const pa={array:mk(),needsUpdate:false};
+    const hg={attributes:{position:pa},index:null,getAttribute(){return null;},userData:{occGroups:g.userData.occGroups,occRigide:{fid:f.id,m:mv}}};
+    const host={geometry:hg,userData:{},children:[],material:{vertexColors:false},
+      add(k){this.children.push(k);},remove(k){const i=this.children.indexOf(k);if(i>=0)this.children.splice(i,1);},
+      matrixWorld:{elements:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]},updateMatrixWorld(){}};
+    const hk=()=>(host.userData.impGlass&&host.userData.impGlass.kids)||[];
+    importGlassKids(f,host.material,host,null);
+    att(hk().length===1&&host.children.length===1&&me.userData.impGlassRig===hk(),'E1 : la pièce en verre est dessinée sur le corps déplacé ('+hk().length+')');
+    {const k0=hk()[0];importGlassKids(f,host.material,host,null);
+      att(hk()[0]===k0&&host.children.length===1&&me.userData.impGlassRig===hk(),'E2 : re-clic sans changement : son verre reste (il disparaissait)');}
+    // image d'assemblage du corps déplacé : reprise de l'origine + déplacement
+    const Q=mk();const gc={attributes:{position:{array:Q,needsUpdate:false}},index:null,getAttribute(){return null;},userData:{}};
+    const rbody={kind:'body',id:'b1',bodyId:'b1',mesh:host};
+    const out=importGlassSplit(rbody,gc);
+    att(out.length===1&&out[0].gl===0.4,'E3 : image d’assemblage : une pièce en verre trouvée par l’import d’origine');
+    att(Q[9]===5&&Q[10]===10&&Q[11]===0&&Q[12]===5&&Q[13]===10&&Q[18]===5&&Q[19]===10&&Q[20]===1,'E4 : ses triangles repris de l’origine PUIS déplacés (y '+Q[10]+')');
+    att(Q[0]===0&&Q[1]===10&&Q[3]===1,'E5 : la pièce opaque n’est pas touchée');
+    // retouche sans rejeu : masquer la pièce 0, le maillage affiché suit
+    const sOI=occRigidImport,sOM=occRigidMatrix,sCM=importColorMat;
+    occRigidImport=function(){return {f,F:{}};};occRigidMatrix=function(){return null;};
+    importColorMat=function(ff,mat){importHideApply(ff);return mat;};
+    bodies=[{id:'b1',bodyId:'b1',kind:'body',visible:true,mesh:host}];
+    f.hidOcc=[0];
+    const okR=occRigidRefresh(f),A=pa.array;
+    att(okR===true&&pa.needsUpdate===true,'E6 : pièce masquée : maillage affiché remis à jour sur place, sans rejeu');
+    att(A[0]===A[3]&&A[0]===A[6]&&A[1]===10&&A[4]===10&&A[7]===10,'E7 : la pièce masquée est aplatie dans le corps déplacé (y '+A[1]+')');
+    att(hk().length===1,'E8 : l’autre pièce garde son verre');
+    f.hidOcc=[0,1];
+    att(occRigidRefresh(f)===true&&!hk().length&&!host.children.length,'E9 : pièce en verre masquée : son verre part');
+    hg.userData.occRigide.m=null;
+    att(occRigidRefresh(f)===false,'E10 : déplacement illisible → refus (l’appelant rejoue)');
+    bodies=[];att(occRigidRefresh(f)===false,'E11 : STEP non déplacé → refus');
+    occRigidImport=sOI;occRigidMatrix=sOM;importColorMat=sCM;
+    delete f.hidOcc;me.userData.impGlassRig=null;}
   delete f.occGl;pose();
   att(!kids().length&&!plat(0)&&!plat(1)&&!plat(2)&&!g.userData.impGlKey,'B4 : transparence retirée : tout redevient opaque');
   // ── D. œil du corps ──
@@ -70,7 +111,7 @@ const R=String.raw`
   return {ATT,OK};
 `;
 const o=vm.runInContext('(function(){'+R+'})()',ctx);
-console.log('=== V1.6.13 : STEP édité — pièces en transparence, œil du corps ===');
+console.log('=== V1.6.13 / V1.6.14 : STEP édité — pièces en transparence, œil du corps, STEP déplacé ===');
 o.OK.forEach(m=>console.log('  ✓ '+m));
 o.ATT.forEach(m=>console.log('  ✗ '+m));
 console.log(o.ATT.length?'ÉCHEC : '+o.ATT.length:'OK');
