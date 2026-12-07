@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**943 versions**, de `2026-09-28b` à `V1.6.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**944 versions**, de `2026-09-28b` à `V1.6.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10830,3 +10830,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur une copie de MERLIN-45-000 : entrer dans 001, 5,3 s → 3,4 s ; première modification d'une extrusion de 001, 5,1 s → 3,5 s (les suivantes : 3 s, le rejeu de la pièce lui-même) ; aucune copie refaite en modélisation ; les opérations du posage passent « à régénérer » puis reviennent à jour quand la modification est annulée, comme avant ; copie faite à la première demande en FAO (2,1 s).
 
 **Test** : test_fao_sans_details (section 8, 7 vérifications, noyau réel).
+
+## V1.6.24 - Assemblage : deux pièces qui se regardent ne se recalculent plus sans fin
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « V1.6.23 -> l'écran lague toujours », « tu vois la lumière verte là haut », « j'ai trouvé, il cherchait une pièce qu'il ne trouvait plus », « dès que j'enlève la 003, tout redevient normal ».
+
+**Cause** : une arête projetée d'un autre composant garde sa dernière lecture (`e.ext.sig` : repère de l'instance visée + empreinte du composant visé ; de même les références « jusqu'à » et de construction). Cette lecture était comptée dans l'empreinte du document (`docHashSrc`). Quand deux pièces se regardent l'une l'autre (MERLIN-44-001 projette des arêtes de 002, 002 des arêtes de 001), noter l'empreinte de l'autre changeait la sienne : `asmExtStale` ne se vidait jamais, `asmExtSyncSoon` relançait `asmExtSync` après chaque passe — 210 rejeux par minute, la barre d'ouverture jamais retirée, la vue par à-coups. Les clés des images gardées (`47-assemblage-cache`, même texte) changeaient aussi à chaque tour : jamais reprises à l'ouverture.
+
+**Correctif** : `90-50-document-sauvegarde docHashCles` — la clé `sig` d'un objet portant un chemin d'instance (`path`) n'entre plus dans l'empreinte ; le chemin visé, les cotes et les autres signatures (STEP dérivé) y restent. Les fichiers qui portent de telles références ont une nouvelle empreinte : leurs images sont refaites une fois, puis gardées.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 du 07/12 : au repos, une tâche de 1,5 à 2,2 s toutes les 2 s, sans fin → aucune ; barre d'ouverture retirée ; fichier ré-enregistré puis rouvert : calme après la lecture du STEP.
+
+**Test** : test_empreinte_references_croisees (7 vérifications, inscrit dans run.cjs et run-fast.cjs).
