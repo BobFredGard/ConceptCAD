@@ -82,6 +82,45 @@ const {loadApp}=require('./appvm.cjs');
      pose([{id:'e',type:'extrude',body:'b1',visible:true},mk(OCC_DISPLAY_TRIS+1)]);A(!occImportGros('b1'),'corps qui ne commence pas par l’import : non');
      doc=D0;}
     A(OCC_GROS_D.lin===0.5&&OCC_GROS_D.ang===0.5,'finesse du gros corps = celle du maillage de l’import (0,5 / 0,5)');
+    // ── 6. V1.6.20 : ce qui n'est plus relu à chaque rejeu ──
+    // arêtes : liste bornée = début de la liste complète, mêmes noms
+    {const tout=nomsSurAretes(a,occListEdges(a)),deb=nomsSurAretes(a,occListEdges(a,7));
+     A(tout.length===120&&deb.length===7,'arêtes : 120 au complet, 7 demandées → 7 lues');
+     A(deb.every((e,i)=>e.src===tout[i].src&&e.nom===tout[i].nom&&Math.abs(e.len-tout[i].len)<1e-9&&e.nom),'liste bornée : les mêmes arêtes, dans le même ordre, avec leur nom');
+     A(occListEdges(a,500).length===120,'borne au-delà du nombre d’arêtes : liste complète');}
+    // facettes : gros corps arrivé déjà maillé — triangles lus une fois, repris ensuite
+    {const g=blocs(260);occMeshShape(g,0.5,0.5);
+     occFaceMemoClear();const s0=Object.assign({},occFaceMemoStat);
+     const T1=occTriPosFaces(g,0.5,0.5);const s1=Object.assign({},occFaceMemoStat);
+     const T2=occTriPosFaces(g,0.5,0.5);const s2=Object.assign({},occFaceMemoStat);
+     A(T1&&T2&&T1.groups.length===1560&&T1.pos.length===1560*2*9,'260 blocs déjà maillés : 1 560 faces, 3 120 triangles');
+     A(s1.maillees-s0.maillees===1560&&s2.maillees-s1.maillees===0,'1er passage : tout est lu ; 2e passage : plus rien à lire ('+(s2.maillees-s1.maillees)+')');
+     let memes=T1.pos.length===T2.pos.length&&T1.groups.length===T2.groups.length;for(let i=0;memes&&i<T1.pos.length;i++)if(T1.pos[i]!==T2.pos[i]||T1.nrm[i]!==T2.nrm[i])memes=false;
+     A(memes&&T2.groups.every((q,i)=>q.f===T1.groups[i].f&&q.start===T1.groups[i].start&&q.count===T1.groups[i].count),'mêmes triangles, mêmes normales, mêmes groupes');
+     // une pièce percée : ses faces neuves sont maillées, le reste repris
+     const r=occCut(g,cyl(65,5,2));const T3=occTriPosFaces(r,0.5,0.5);const s3=Object.assign({},occFaceMemoStat);
+     A(T3&&T3.groups.length===1561&&s3.maillees-s2.maillees<=7,'après un perçage : seules les faces de la pièce percée sont relues ('+(s3.maillees-s2.maillees)+' sur 1 561)');
+     // petit corps déjà maillé : comme avant, rien n'est gardé
+     const p=blocs(10);occMeshShape(p,0.5,0.5);const n0=occFaceMemo.size;occTriPosFaces(p,0.5,0.5);
+     A(occFaceMemo.size===n0,'petit corps déjà maillé : rien de gardé (inchangé)');
+     // table des faces d'assemblage : plan / cylindre repris par empreinte
+     const emp=occEmpDeSolide.get(r);
+     A(emp&&emp.length===1561&&emp.every(k=>k!==null),'empreintes des faces laissées par l’affichage');
+     const C0=occFaceCanon;let nC=0;occFaceCanon=f=>{nC++;return C0(f);};
+     try{
+       asmCanonMemo=new Map();
+       const grp=T3.groups.map(q=>({start:q.start,count:q.count,f:q.f}));
+       const M=new THREE.Matrix4(),N=new THREE.Matrix3().getNormalMatrix(M);
+       let t1=null,t2=null,n1=0,n2=0;
+       try{t1=asmFaceTableCalc(r,grp,M,N);n1=nC;t2=asmFaceTableCalc(r,grp,M,N);n2=nC-n1;}catch(e){}
+       if(t1&&t2)A(n1===1561&&n2===0&&JSON.stringify(t1)===JSON.stringify(t2)&&t1.filter(x=>x&&x.k==='plan').length===1560&&t1.filter(x=>x&&x.k==='cyl').length===1,'table des faces : lue une fois ('+n1+'), reprise ensuite ('+n2+'), 1 560 plans et 1 cylindre');
+       else{ // banc sans calcul matriciel : la reprise elle-même
+         nC=0;const ex=new occt.TopExp_Explorer_2(r,E.TopAbs_FACE,E.TopAbs_SHAPE);const f=occFaceCur(ex);ex.delete();
+         asmCanonMemo.set(emp[0],occFaceCanon(f));f.delete();
+         A(nC===1&&asmCanonMemo.get(emp[0])&&asmCanonMemo.get(emp[0]).k==='plan','table des faces : réponse gardée par empreinte');
+       }
+     }finally{occFaceCanon=C0;}
+     occFaceMemoClear();}
     return out;})()`,ctx);
   const src=f=>fs.readFileSync(path.join(__dirname,'..','src',f),'utf8');
   const S=(c,m)=>{(c?o.info:o.fails).push(m);};
@@ -90,6 +129,8 @@ const {loadApp}=require('./appvm.cjs');
   S(/occImportGros\(p\.bodyId\)\)continue;/.test(src('31-fond-maillage.js')),'recalcul de fond : gros corps pas maillé à la finesse des petites pièces');
   S(/BRepBuilderAPI_Transform_2\(result,t,true,true\)/.test(src('85-deplacer-corps.js')),'Déplacer : le maillage du gros STEP le suit');
   S(/const nomDe=nomsFacesLecteur\(shape\)/.test(src('46-assemblage-modele.js'))&&!/nomsFaceDe\(shape,f\)/.test(src('46-assemblage-modele.js')),'faces d’accroche : une seule carte des faces');
+  S(src('48-assemblage-mesure.js').includes('let Q=ke!==null?asmCanonMemo.get(ke):undefined;'),'table des faces : plan / cylindre repris par empreinte de face');
+  S(src('46-assemblage-modele.js').includes('M?occListEdges(sh):occListEdges(sh,8000-R.length)'),'arêtes d’accroche : seulement celles qui seront rangées');
   o.info.forEach(m=>console.log('  ✓ '+m));
   if(o.fails.length){console.log('ECHECS :');o.fails.forEach(m=>console.log('  x '+m));process.exit(1);}
   console.log('test_decoupe_locale : '+o.info.length+' vérifications');

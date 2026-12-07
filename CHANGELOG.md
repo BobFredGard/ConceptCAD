@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**939 versions**, de `2026-09-28b` à `V1.6.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**940 versions**, de `2026-09-28b` à `V1.6.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10775,3 +10775,18 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Vérifié** dans l'appli sur une copie de MERLIN-44-000 : 12 pièces de nha5289602_asm en transparence → leur maillage porte 12 936 faces, dont 6 563 plans contrôlés sur leurs triangles ; face plane d'une pièce transparente ↔ face d'une pièce opaque : deux plans reconnus. Le cas exact de la capture de Fred n'a pas pu être rejoué (sa version de l'assemblage n'est pas dans les copies) : à confirmer par lui.
 
 **Test** : test_import_edition_verre 39 (E1 à E6 : groupes dans l'ordre copié, face sans géométrie, groupe borné, table refusée si les comptes diffèrent, lecture par asmMeasGeom).
+
+## V1.6.20 - Gros STEP percé : modifier le perçage en 5 à 7 secondes
+
+**Demande** (Fred, 07/12, nha5289602_asm, suite de V1.6.18 : « 24 s c'est long encore pour un fichier mort (STEP) », puis « Secondes du perçage »).
+
+**Cause** : après V1.6.18, chaque rejeu relisait encore tout le STEP, dont rien n'avait changé hors de la pièce percée : les 500 000 triangles déjà posés sur ses faces relus au noyau (2 s), le plan / cylindre de ses 21 600 faces pour la table des mesures d'assemblage (2 s), et ses 116 000 arêtes listées pour n'en ranger que 8 000 dans l'image du composant (2 s).
+
+**Correctif** :
+- `20-25 occTriPosFaces` : corps de plus de 1 500 faces arrivé déjà maillé (maillage de l'import) — les triangles lus sont gardés par empreinte de face (clé « m| », sans poignée du noyau) et repris tant que la face porte le même nombre de triangles (`occFaceNbTri`) ; un petit corps déjà maillé reste traité comme avant.
+- `48 asmFaceTableCalc` : plan / cylindre de chaque face gardé par empreinte (`asmCanonMemo`), les empreintes étant celles que l'affichage vient de calculer (`occEmpDeSolide`).
+- `20-40 occListEdges(shape,max)` : lecture arrêtée dès que les arêtes demandées y sont ; `20-05 nomsSurAretes` s'arrête à la dernière arête de la liste ; `46 asmSkCaptureEdges` ne demande que ce qu'il range.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 (même poste) : création du perçage 125 s (V1.6.17) → 19 s ; changement de profondeur 148 s → 5,4 à 7 s (V1.6.18 : une douzaine de secondes). Reste par rejeu : empreintes des faces 1,3 s, découpe 1 s, copies des points de contrôle 0,9 s, arêtes et noms 2 s ; à la création : classement des arêtes vives 6,6 s, une fois.
+
+**Test** : test_decoupe_locale 44 (noyau réel : liste d'arêtes bornée = début de la liste complète ; 260 blocs déjà maillés lus une fois puis repris à l'identique, 3 faces relues après un perçage ; table des faces lue une fois).

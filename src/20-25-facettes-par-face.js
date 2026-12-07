@@ -106,6 +106,13 @@ function occFaceMaillee(f){
   catch(e){return true;} // dans le doute : comme déjà maillée (ni gardée ni greffée)
   finally{try{h&&h.delete();}catch(e){}try{loc&&loc.delete();}catch(e){}}
 }
+function occFaceNbTri(f){
+  // nombre de triangles posés sur la face, -1 sans maillage ou illisible
+  let loc=null,h=null;
+  try{loc=new occt.TopLoc_Location_1();h=occt.BRep_Tool.Triangulation(f,loc);if(!h||h.IsNull())return -1;return h.get().NbTriangles();}
+  catch(e){return -1;}
+  finally{try{h&&h.delete();}catch(e){}try{loc&&loc.delete();}catch(e){}}
+}
 function occFacePrise(f){
   // Poignées du noyau d'une face que le mailleur vient de mailler : {tri, polys} ou null (face à position,
   // sans triangulation, lecture impossible : pas de greffe pour elle).
@@ -169,9 +176,19 @@ function occTriPosFaces(shape,defl,ang){
     const pre=defl+'|'+ang+'|',K=new Array(nf),ent=new Array(nf),manque=[],neuve=new Array(nf),brutes=new Array(nf);
     try{occEmpDeSolide.set(shape,brutes);}catch(e){}
     bld=new occt.BRep_Builder();locId=new occt.TopLoc_Location_1();
+    // V1.6.20 (gros STEP percé) : un corps bâti sur un gros import arrive DÉJÀ maillé (maillage de l'import, qui
+    // suit le déplacement et la découpe locale) : rien n'était gardé pour ces faces, leurs 500 000 triangles étaient
+    // relus au noyau à chaque rejeu (2 s). Au-delà de OCC_FACES_LOT_MAX faces, leurs triangles LUS sont gardés
+    // (clé « m| », sans poignée du noyau) et repris tant que la face porte le même nombre de triangles.
+    const grosC=nf>OCC_FACES_LOT_MAX,dejaM=[];
     for(let i=0;i<nf;i++){
       const k=occFaceEmpreinte(F[i]);brutes[i]=k;K[i]=k===null?null:pre+k;
       neuve[i]=!occFaceMaillee(F[i]); // déjà maillée à l'arrivée : le mailleur décide, rien n'est gardé
+      if(grosC&&!neuve[i]&&K[i]!==null){
+        const em=occFaceMemo.get('m|'+K[i]);
+        if(em&&em.nt===occFaceNbTri(F[i])){em.g=occFaceMemoGen;ent[i]=em;continue;}
+        dejaM.push(i);
+      }
       const e=(K[i]!==null&&neuve[i])?occFaceMemo.get(K[i]):null;
       if(e&&(e.tri?(touche=true,occFaceGreffe(F[i],e,bld,locId)):e.p.length===0)){e.g=occFaceMemoGen;ent[i]=e;}
       else manque.push(i);
@@ -193,6 +210,7 @@ function occTriPosFaces(shape,defl,ang){
                  n:g?Float64Array.from(T.nrm.slice(g.start*9,(g.start+g.count)*9)):new Float64Array(0),
                  tri:null,polys:null,g:occFaceMemoGen};
         ent[i]=e;
+        if(grosC&&K[i]!==null&&!neuve[i]){const nt=occFaceNbTri(F[i]);if(nt>=0&&nt*9===e.p.length){e.nt=nt;occFaceMemo.set('m|'+K[i],e);}return;}
         if(K[i]===null||!neuve[i])return;
         const h=occFacePrise(F[i]);
         if(h){e.tri=h.tri;e.polys=h.polys;}

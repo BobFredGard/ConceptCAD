@@ -756,7 +756,8 @@ function asmSkCaptureEdges(){
       let E=null;
       if(M&&M.e&&M.e.k===kk){E=M.e.E;k++;}
       else{
-        try{E=nomsSurAretes(sh,occListEdges(sh));}catch(e){E=null;}
+        // V1.6.20 : solide refait à chaque rejeu (pas de liste gardée) → seulement les arêtes qui seront rangées
+        try{E=nomsSurAretes(sh,M?occListEdges(sh):occListEdges(sh,8000-R.length));}catch(e){E=null;}
         if(!E||!E.length)continue;
         try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
         if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}

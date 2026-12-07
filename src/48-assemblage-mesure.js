@@ -35,8 +35,15 @@ function asmFaceTable(b){
   }catch(e){return null;}
 }
 const asmFaceTableMemo=new WeakMap();
+/* V1.6.20 (Fred, 07/12, gros STEP percé : « Secondes du perçage ») : le solide d'un corps est refait à chaque
+   rejeu, et la table relisait le plan / cylindre de ses 21 600 faces (2 s). L'affichage vient de calculer
+   l'empreinte de chaque face (occEmpDeSolide, 20-25, même ordre) : même empreinte = même face = même réponse,
+   gardée d'un rejeu à l'autre. Sans empreintes (noyau, voie des facettes coupée) : lecture directe, comme avant. */
+let asmCanonMemo=new Map();const ASM_CANON_MAX=120000;
 function asmFaceTableCalc(shape,groups,M,N){
   try{
+    let emp=null;try{emp=typeof occEmpDeSolide!=='undefined'?occEmpDeSolide.get(shape)||null:null;}catch(e){emp=null;}
+    if(asmCanonMemo.size>ASM_CANON_MAX)asmCanonMemo=new Map();
     const want=new Map();groups.forEach((g,i)=>{if(!want.has(g.f))want.set(g.f,[]);want.get(g.f).push(i);});
     const out=new Array(groups.length).fill(null);
     const r6=v=>[+v.x.toFixed(6),+v.y.toFixed(6),+v.z.toFixed(6)];
@@ -49,7 +56,10 @@ function asmFaceTableCalc(shape,groups,M,N){
           try{
             f=occFaceCur(ex);
             // V1.3.48 : plan / cylindre reconnu aussi sur une face B-spline (corps passé en NURBS, STEP) — 90-10
-            const Q=occFaceCanon(f);let G=null;
+            const ke=emp&&emp[k]!=null?emp[k]:null;
+            let Q=ke!==null?asmCanonMemo.get(ke):undefined;
+            if(Q===undefined){Q=occFaceCanon(f)||null;if(ke!==null)asmCanonMemo.set(ke,Q);}
+            let G=null;
             if(Q&&Q.k==='cyl'){
               const C=new THREE.Vector3(...Q.c).applyMatrix4(M),A=new THREE.Vector3(...Q.a).applyMatrix3(N).normalize();
               G={k:'cyl',c:r6(C),a:r6(A),r:+Q.r.toFixed(6)};

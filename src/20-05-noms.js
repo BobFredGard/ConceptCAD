@@ -431,8 +431,9 @@ function nomsSurAretes(shape,edges){
   try{
     R=nomsAretes(shape);if(!R)return edges;
     const E=occt.TopAbs_ShapeEnum,par=new Map(edges.map(e=>[e.src,e]));
+    let dern=-1;edges.forEach(e=>{if(e.src>dern)dern=e.src;}); // V1.6.20 : liste bornée — pas plus loin que sa dernière arête
     ex=new occt.TopExp_Explorer_2(shape,E.TopAbs_EDGE,E.TopAbs_SHAPE);
-    for(let k=0;ex.More();k++,ex.Next()){
+    for(let k=0;ex.More()&&k<=dern;k++,ex.Next()){
       const e=par.get(k);if(!e)continue;
       const j=occAvec(ex.Current(),x=>R.carte.FindIndex(x));
       if(j>0)e.nom=R.noms[j-1];

@@ -158,7 +158,9 @@ function occAretesFaces(shape,list){
   finally{try{ex&&ex.delete();}catch(e){}try{mE&&mE.delete();}catch(e){}try{mF&&mF.delete();}catch(e){}}
   return list;
 }
-function occListEdges(shape){
+function occListEdges(shape,max){
+  // max (V1.6.20) : l'appelant ne garde que les max premières arêtes — la lecture s'arrête dès qu'elles y sont
+  // (gros STEP : 116 000 arêtes lues pour n'en garder que 8 000, 2 s à chaque rejeu)
   // Données pures par arête (pas de handles conservés) : mid, polyline pts, longueur, src (rang explorateur).
   const out=[],bin=[];
   const SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE;
@@ -181,11 +183,13 @@ function occListEdges(shape){
       }
     }catch(err){}
     src++;ex.Next();
+    if(max>0&&out.length>=max*4)break; // chaque arête est vue au plus 2 fois par solide ; marge pour les jumeaux
+    if(bin.length>4096){occDispose(bin.splice(2));} // ex et P restent
   }
   occDispose(bin);
   const seen=new Set(),dedup=[]; // jumeaux exacts (splits) fusionnés
   out.forEach(o=>{const k=o.mid.map(v=>v.toFixed(2)).join(',');if(!seen.has(k)){seen.add(k);dedup.push(o);}});
-  return dedup;
+  return max>0&&dedup.length>max?dedup.slice(0,max):dedup;
 }
 // V1.3.30 : FACES DES ARÊTES (nom unique : occEdgeFaces (20-20) et occAretesFaces (ci-dessus) existent déjà) (projeter une face, Fred 03/12 : « il faudrait pouvoir aussi projeter une
 // face »). Pose sur chaque arête de la liste d'occListEdges e.fc = rangs (base + rang de l'explorateur)
