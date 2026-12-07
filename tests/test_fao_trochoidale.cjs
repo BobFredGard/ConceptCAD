@@ -7,7 +7,8 @@
 //     déjà vidé (la fraise ne mord jamais plus que le pas) ; aucune coupe dans la pièce ; il ne reste que les
 //     quatre coins que le rayon de la fraise ne peut pas faire ;
 //  2. même rainure ouverte au bord du brut : entrée par l'extérieur, aucune hélice ;
-//  2b. rainure ouverte des deux côtés opposés : une seule entrée par l’extérieur, un trait de boucles jusqu’à l’autre bord ;
+//  2b. rainure ouverte des deux côtés opposés : une seule entrée par l’extérieur, un trait jusqu’à l’autre bord ;
+//      entrée par le côté : uniquement des passes en fond de cuve, aucun cercle (V1.6.35) ;
 //  3. poche large 50 × 30 : plusieurs traits de boucles, même règle, tout est vidé ;
 //  4. branchement : bouton, défauts, nettoyage, libellé, fiche, zone, hauteurs ;
 //  5. brut restant : l'opération placée après voit la rainure déjà vidée, et un Trochoïdal en « brut restant »
@@ -43,6 +44,10 @@ const vm=require('vm');
     const D=8,r=4,ZB=10,pas=0.8;
     // ---- simulation de la matière : carte du brut (1 = matière au-dessus du fond), fraise promenée
     const g=0.15,X0=-12,Y0=-12,nx=Math.ceil(104/g),ny=Math.ceil(64/g);
+    // cercles complets (4 quarts de même rayon) d'un parcours : [indice, x, y, rayon]
+    const cercles=function(mv){const C4=[];for(let i=1;i+3<mv.length;i++){const a=mv[i],b=mv[i+1],d=mv[i+3];
+      if(a.arc&&a.arc.troch&&b.arc&&d.arc&&d.arc.troch&&!(mv[i-1].arc&&mv[i-1].arc.troch)){const r1=Math.hypot(a.arc.i,a.arc.j),r2=Math.hypot(b.arc.i,b.arc.j),r4=Math.hypot(d.arc.i,d.arc.j);
+        if(Math.abs(r1-r2)<0.01&&Math.abs(r1-r4)<0.01)C4.push([i,+mv[i-1].x.toFixed(1),+mv[i-1].y.toFixed(1),+r1.toFixed(2)]);}}return C4;};
     const sim=function(mv,rect,check){
       // rect : [x0,y0,x1,y1] de la poche (seule matière suivie : celle de la poche, au-dessus du fond)
       const S=new Uint8Array(nx*ny);
@@ -73,7 +78,7 @@ const vm=require('vm');
             for(let k=0;k<=na;k++){const a=a0+(a1-a0)*k/na,ux=Math.cos(a),uy=Math.sin(a),x=cx+r0*ux,y=cy+r0*uy;
               for(let s=0;s<=lim;s+=0.15){const i=Math.floor((x+s*ux-X0)/g),j=Math.floor((y+s*uy-Y0)/g);
                 if(i>=0&&j>=0&&i<nx&&j<ny&&S[j*nx+i]){if(lim-s>worst)worst=lim-s;break;}}}
-            if(worst>0){R.ray++;if(worst>R.rayPire)R.rayPire=worst;}}
+            if(worst>0){R.ray++;if(worst>R.rayPire){R.rayPire=worst;R.rayAt=[q,+cx.toFixed(2),+cy.toFixed(2),+r0.toFixed(2)];}}}
           // premier quart d'une boucle : règle de prise (tout ce qui est à plus d'un pas du bord est vidé)
           const prev=mv[q-1];
           if(!(prev.arc&&prev.arc.troch)){R.loops++;
@@ -130,6 +135,7 @@ const vm=require('vm');
     const SO=cut(box(0,0,0,80,40,20),box(10,14,ZB,81,26,21)),MO=tess(SO);
     const B=run(SO,MO,[[10,14],[80,14],[80,26],[10,26]]),dB=B.diag||{},eB=entrees(B);
     P.push('rainure ouverte : '+JSON.stringify(dB));
+    att(!cercles(B).length&&dB.cuves===dB.loops,'2 : entrée par le côté : uniquement des fonds de cuve ('+dB.cuves+' / '+dB.loops+', cercles '+JSON.stringify(cercles(B))+')');
     att(dB.helix===0&&dB.hors>=1,'2 : rainure ouverte : entrée par l’extérieur ('+dB.hors+'), aucune hélice ('+dB.helix+')');
     att(eB.length&&eB[0].x>=80+r,'2 : la 1re descente est hors du brut (x '+(eB[0]&&eB[0].x)+')');
     const sB=sim(B,[10,14,80,26],true);
@@ -142,6 +148,8 @@ const vm=require('vm');
     const ST=cut(box(0,0,0,80,40,20),box(-1,14,ZB,81,26,21)),MT=tess(ST);
     const T=run(ST,MT,[[0,14],[80,14],[80,26],[0,26]]),dT=T.diag||{},eT=entrees(T);
     P.push('rainure traversante : '+JSON.stringify(dT));
+    // V1.6.35 (Fred : « si pas d'entrée en pleine matière, tous les parcours "fond de cuve" sont des fonds de cuve »)
+    att(!cercles(T).length&&dT.cuves===dT.loops,'2b : entrée par le côté : uniquement des fonds de cuve ('+dT.cuves+' / '+dT.loops+', cercles '+JSON.stringify(cercles(T))+')');
     att(dT.helix===0&&dT.hors===1&&!dT.lifts,'2b : traversante : une seule entrée, par l’extérieur, aucune hélice ni remontée ('+JSON.stringify({hors:dT.hors,helix:dT.helix,lifts:dT.lifts})+')');
     att(eT.length&&(eT[0].x>=80+r||eT[0].x<=-r),'2b : la descente est hors du brut (x '+(eT[0]&&eT[0].x)+')');
     const sT=sim(T,[0,14,80,26],true);
@@ -191,6 +199,7 @@ const vm=require('vm');
     const SW=cut(box(0,0,0,80,40,20),box(-1,5,ZB,81,35,21)),MW=tess(SW);
     const Wv=run(SW,MW,[[0,5],[80,5],[80,35],[0,35]]),dW=Wv.diag||{},sW=sim(Wv,[0,5,80,35],true);
     P.push('rainure large traversante : '+JSON.stringify(dW)+' '+JSON.stringify(sW));
+    att(!cercles(Wv).length&&dW.cuves===dW.loops,'3d : rainure large, entrée par le côté : uniquement des fonds de cuve ('+dW.cuves+' / '+dW.loops+')');
     att(dW.helix===0&&dW.hors>=1&&dW.cuves>=30,'3d : rainure large : entrée par l’extérieur, passes aplaties ('+JSON.stringify({helix:dW.helix,hors:dW.hors,cuves:dW.cuves})+')');
     att(sW.ray===0&&sW.plongee===0&&sW.reste<3&&dW.lifts<=1,'3d : rainure large : prise ≤ pas, vidée d’un bout à l’autre ('+JSON.stringify({ray:sW.ray,pire:sW.rayPire,reste:sW.reste,lifts:dW.lifts})+')');
     const gW=faoGardePiece(Wv,MW,{D:D,kind:'flat',tol:0.01,secu:30});

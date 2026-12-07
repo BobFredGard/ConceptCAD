@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**954 versions**, de `2026-09-28b` à `V1.6.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**955 versions**, de `2026-09-28b` à `V1.6.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10976,3 +10976,13 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** sur la poche 92 × 68 de « Poche et Contour » (fraise Ø10, pas 1) : fond de cuve 13,2 m en 214 passes dont 54 aplaties, grands cercles 10,9 m en 189 cercles, petites boucles 15,8 m en 533 boucles ; aucune remontée, rien d'oublié dans les trois cas. Reprise Ø4 en brut restant après un Trochoïdal Ø8 : 508 mm de coupe contre 1083 mm sans.
 
 **Test** : test_fao_trochoidale (simulation de la matière indépendante du calcul : prise mesurée devant chaque arc ≤ pas, aucune plongée, aucune coupe dans la pièce — rainure fermée, ouverte d'un côté, traversante, poche large dans les trois formes, rainure large traversante, branchements, brut restant), inscrit dans run.cjs et run-fast.cjs ; nombres de boutons mis à jour dans test_fao, test_fao_chanfrein, test_fao_gamme_3d, test_fao_barre3d.
+
+## V1.6.35 - Usinage : Trochoïdal entré par le côté, rien que des fonds de cuve
+
+**Demande** (Fred, 07/12) : « si pas d'entrée en pleine matière, tous les parcours "fond de cuve" sont des fonds de cuve, pas un mix de cercles et de fond de cuve » ; « pourquoi des cercles à la fin? » ; sur le retour chercher un reste : « effectivement, cela ne sert à rien ».
+
+**Cause** : chaque trait partait du bord du vidé par des boucles rondes qui grossissaient. Au bout de la matière, la dernière passe aplatie était arrondie en demi-cercle (calotte), puis des cercles finissaient. Là où la zone s'élargit, les passes ne s'élargissaient que d'un demi-pas tous les deux pas : une bande de quelques dixièmes restait le long de la paroi, et un 2ᵉ trait traversait la poche (95 mm sur la bande de 40 de « Poche et Contour ») pour une seule passe.
+
+**Correctif** (`89-fao-trochoidale.js`) : un trait part de la dernière passe faite, ou d'un point reculé dans le vide, à pleine largeur d'emblée (`walk`, `cuveBack`). Au bout de la ligne guide, la passe continue tout droit tant qu'elle coupe de la matière (`cuveDroit`), sans calotte ni cercles. Une passe qui ne vide rien est sautée, pour éviter qu'un trait tourne sur place. Les cercles qui restent en fond de cuve (coins) ont leur prise mesurée. Le pas des passes aplaties est de « pas − ½ maille » (une seule passe par pas). La passe s'élargit d'un demi-pas à chaque passe, prise mesurée. Les miettes, c'est-à-dire un reste de moins de 1,5 maille de large et de moins de 6 pas², sont ignorées avant chaque trait (`miettes`). L'hélice en pleine matière (poche fermée) garde ses boucles qui grossissent.
+
+**Test** : `test_fao_trochoidale` — rainure ouverte, traversante et rainure large traversante en fond de cuve : aucun cercle, toutes les passes en fond de cuve. La simulation indépendante relève la prise réelle de chaque point (≤ pas), aucune plongée et aucune coupe dans la pièce. Bande de 40 mm de « Poche et Contour » contrôlée dans l'aperçu : 156 passes, un seul trait, plus de long retour. `npm run ci` vert.

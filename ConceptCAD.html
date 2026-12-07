@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.34';
+const APP_VER='V1.6.35';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -95495,7 +95495,9 @@ function* faoGenTrochIt(mesh,o){
   loop.forEach(function(p){if(p[0]<lx0)lx0=+p[0];if(p[0]>lx1)lx1=+p[0];if(p[1]<ly0)ly0=+p[1];if(p[1]>ly1)ly1=+p[1];});
   // « au plus large » : jamais plus que la demi-largeur de la zone
   Rb=Math.max(w,Math.min(Rb,0.5*Math.min(lx1-lx0,ly1-ly0)+Math.max(0,-Rz)+1));
-  const ext=r+2*Math.min(Rb,0.5*D)+2; // dehors : de quoi poser la fraise et faire grossir les boucles
+  // dehors : de quoi poser la fraise et faire grossir les boucles ; en fond de cuve, de quoi poser dans le vide
+  // une passe à pleine largeur AVANT le brut (V1.6.35 : toutes les passes d'une entrée par l'extérieur sont aplaties)
+  const ext=r+Math.max(2*Math.min(Rb,0.5*D),C.forme==='cuve'?1.45*Rb+3*w:0)+2;
   const mg=Math.max(0,-Rz)+ext+1;
   lx0-=mg;ly0-=mg;lx1+=mg;ly1+=mg;
   let g=Math.max(0.08,Math.min(0.4,w/3));
@@ -95679,14 +95681,14 @@ function* faoGenTrochIt(mesh,o){
        passe, le vidé doit être à moins d'un pas vers l'arrière ; sinon passe plus ronde, pas plus court (dans
        un virage), ou retour aux cercles après avoir arrondi la dernière passe (roundUp). */
     // (seulement pour les grandes passes : les restes — coins, bandes minces — se font en petites boucles rondes)
-    const cuve=C.forme==='cuve',LAM0=0.39,rhoCuve=Math.max(0.35*D,0.5*Math.min(Rb,rhoTop)),eLead=w+g;
+    const cuve=C.forme==='cuve',LAM0=0.39,rhoCuve=Math.max(rhoMin,Math.min(0.2*D,0.5*Math.min(Rb,rhoTop))),eLead=w+g;
     const cuveGeo=function(cx,cy,rho,tx,ty,lam){
       const sg=ccw?1:-1,sx=-ty*sg,sy=tx*sg; // la passe va de −ρ à +ρ le long de s
       const a=lam*rho,rk=0.5*a,Rg=lam>=1-1e-9?rho:((rho-rk)*(rho-rk)+a*a-rk*rk)/(2*(a-rk));
       const W=function(u,v){return [cx+u*tx+v*sx,cy+u*ty+v*sy];};
       const cu=a-Rg,L=Math.max(1e-9,Rg-rk),ju=cu+Rg*(-cu)/L,jv=Rg*(rho-rk)/L;
       return {S1:W(0,-rho),J1:W(ju,-jv),AP:W(a,0),J2:W(ju,jv),S2:W(0,rho),K1:W(0,-(rho-rk)),K2:W(0,rho-rk),CC:W(cu,0),
-        L0:W(-eLead,-rho),rk:rk,Rg:Rg};
+        L0:W(-eLead,-rho),rk:rk,Rg:Rg,a:a,cu:cu,jv:jv};
     };
     const cuveSamples=function(Gc){ // points de la passe + normale vers l'avant
       const S=[];
@@ -95703,13 +95705,16 @@ function* faoGenTrochIt(mesh,o){
     const cuveBite=function(S){ // -> prise de chaque point (distance au vidé, vers l'arrière), null si l'une dépasse le pas
       const dep=new Float32Array(S.length);
       for(let q=0;q<S.length;q++){const p=S[q];let f=-1;
-        for(let s=0;s<=w+1e-9;s+=0.4*g){if(kAt(p[0]-s*p[2],p[1]-s*p[3])){f=s;break;}}
+        for(let s=0;s<=w+0.3*g+1e-9;s+=0.4*g){const k=cell(p[0]-s*p[2],p[1]-s*p[3]);if(k<0||K[k]===1||(s>0&&!A[k])){f=s;break;}} // (0,3 maille : la carte est en mailles)
+        // (centre interdit derrière : la paroi — quand la zone s'élargit, la passe s'élargit avec elle d'un coup)
         if(f<0)return null;dep[q]=f;}
       return dep;
     };
     const cuveTry=function(cx,cy,rho,tx,ty){
       if(!(rho>=rhoCuve))return null;
-      if(rho<Math.min(Rb,rhoAt(cx,cy))-0.05)return null; // boucle qui grossit encore : la passe aplatie va d'une paroi à l'autre
+      // boucle encore loin de sa taille (elle grossit après l'hélice) : cercles ; si elle ne grossit plus que de
+      // quelques dixièmes (la place s'élargit un peu), elle reste aplatie — la prise est mesurée de toute façon
+      if(rho<0.75*Math.min(Rb,rhoAt(cx,cy)))return null;
       // accostage : derrière le départ, le long de la paroi ; après des cercles (bord vidé arrondi), un peu en dedans
       const sg=ccw?1:-1,sx=-ty*sg,sy=tx*sg;let L0=null;
       for(let m=0;m<=w+1e-9&&!L0;m+=0.5*w){const x=cx-eLead*tx-(rho-m)*sx,y=cy-eLead*ty-(rho-m)*sy;if(kAt(x,y)&&rhoAt(x,y)>=0)L0=[x,y];}
@@ -95718,9 +95723,39 @@ function* faoGenTrochIt(mesh,o){
         if(dep){Gc.L0=L0;return {G:Gc,S:S,dep:dep,lam:lam};}}
       return null;
     };
+    // Passe posée d'emblée à pleine largeur (sans boucles qui grossissent avant elle) : tout ce qui est à plus
+    // d'un pas derrière elle, dans son disque, doit déjà être vidé.
+    // profil de la passe : avance U(v) de la courbe à la distance |v| de l'axe (v ≤ ρ)
+    const cuveU=function(Gc,rho,av){
+      return av<=Gc.jv?Gc.cu+Math.sqrt(Math.max(0,Gc.Rg*Gc.Rg-av*av)):Math.sqrt(Math.max(0,Gc.rk*Gc.rk-(av-(rho-Gc.rk))*(av-(rho-Gc.rk))));
+    };
+    // ce qu'une passe faite vide : la bande d'un pas derrière la courbe (la prise ≤ pas est vérifiée avant ; plus
+    // loin derrière, ce qui n'était pas vidé ne l'est pas davantage — un coin jamais visité, par exemple)
+    const cuveStamp=function(cx,cy,rho,tx,ty,Gc,essai){ // -> mailles nouvellement vidées (essai : compter seulement)
+      let nb=0;
+      const sg=ccw?1:-1,sx=-ty*sg,sy=tx*sg,rr=rho+0.3*g,n=Math.ceil(rr/g)+1,ci=Math.floor((cx-G.X0)/g),cj=Math.floor((cy-G.Y0)/g);
+      for(let j=Math.max(0,cj-n);j<=Math.min(ny-1,cj+n);j++)for(let i=Math.max(0,ci-n);i<=Math.min(nx-1,ci+n);i++){
+        const k=j*nx+i;if(K[k]||!A[k])continue;
+        const dx=G.X0+(i+0.5)*g-cx,dy=G.Y0+(j+0.5)*g-cy;if(dx*dx+dy*dy>rr*rr)continue;
+        const u=dx*tx+dy*ty,av=Math.min(rho,Math.abs(dx*sx+dy*sy));
+        const U=cuveU(Gc,rho,av);if(u<=U+0.3*g&&u>=U-w-g){nb++;if(!essai)K[k]=1;}}
+      return nb;
+    };
+    const cuveBack=function(cx,cy,rho,tx,ty,Gc){
+      const sg=ccw?1:-1,sx=-ty*sg,sy=tx*sg,rr=rho-0.3*g,n=Math.ceil(rr/g)+1,ci=Math.floor((cx-G.X0)/g),cj=Math.floor((cy-G.Y0)/g);
+      for(let j=Math.max(0,cj-n);j<=Math.min(ny-1,cj+n);j++)for(let i=Math.max(0,ci-n);i<=Math.min(nx-1,ci+n);i++){
+        const k=j*nx+i;if(K[k]||!A[k])continue;
+        const dx=G.X0+(i+0.5)*g-cx,dy=G.Y0+(j+0.5)*g-cy;if(dx*dx+dy*dy>rr*rr)continue;
+        const u=dx*tx+dy*ty,av=Math.abs(dx*sx+dy*sy);
+        const U=cuveU(Gc,rho,Math.min(rho,av));
+        if(u<U-w-g)return false;}
+      return true;
+    };
     const cuveDo=function(T,cx,cy,rho,tx,ty,force){
       const Gc=T.G,S=T.S,dep=T.dep;let air=!force;
       if(air)for(let q=0;q<dep.length;q++)if(dep[q]>0.2*g){air=false;break;}
+      // une passe qui ne vide aucune maille nouvelle est inutile (sinon un trait peut tourner sur place)
+      if(!air&&cuveStamp(cx,cy,rho,tx,ty,Gc,true)<2)air=true;
       pend={x:cx,y:cy,rho:rho,tx:tx,ty:ty,lam:T.lam,L0:Gc.L0};
       if(air)return; // toute la passe est dans le vidé : rien à faire, on avance
       goTo(Gc.L0[0],Gc.L0[1],!cur);
@@ -95729,25 +95764,30 @@ function* faoGenTrochIt(mesh,o){
       const arcTo=function(P,Cn){const x=rnd(P[0]),y=rnd(P[1]);if(Math.hypot(x-px,y-py)<2e-4)return;
         push({r:0,x:x,y:y,z:z,arc:{i:rnd(Cn[0]-px),j:rnd(Cn[1]-py),cw:!ccw,troch:true}});px=x;py=y;};
       arcTo(Gc.J1,Gc.K1);arcTo(Gc.AP,Gc.CC);arcTo(Gc.J2,Gc.CC);arcTo(Gc.S2,Gc.K2);
-      for(let q=0;q<S.length;q++){const p=S[q];
-        for(let s=0;s<=dep[q]+1e-9;s+=0.4*g){const k=cell(p[0]-s*p[2],p[1]-s*p[3]);if(k>=0&&A[k])K[k]=1;}}
+      cuveStamp(cx,cy,rho,tx,ty,Gc);
       diag.loops++;diag.cuves=(diag.cuves||0)+1;diag.pasMax=w;
       last={x:cx,y:cy,rho:rho};
     };
     // la dernière passe aplatie est arrondie jusqu'au demi-cercle : son disque est alors vidé, comme après un cercle
     const roundUp=function(){
+      // au bord du brut, la calotte devant la dernière passe peut n'être que du vide : on ne l'arrondit pas
+      // (newIn compte la calotte en attente comme vidée : on la retire le temps de regarder)
+      if(pend){airUpdate();cuveDroit();airUpdate();}
+      if(pend){const p=pend;pend=null;
+        if(newIn(p.x,p.y,p.rho)===0){stampDisc(p.x,p.y,p.rho);return;}
+        pend=p;}
       let guard=0;
       while(pend&&guard++<4000){
         const p=pend;
-        if(p.lam>=1-1e-6){stampDisc(p.x,p.y,p.rho);pend=null;break;}
+        if(p.lam>=1-1e-6){pend=null;break;} // (chaque passe a marqué ce qu'elle a vidé)
         const lam=Math.min(1,p.lam+Math.max(0.01,(w-0.3*g)/p.rho));
         const Gc=cuveGeo(p.x,p.y,p.rho,p.tx,p.ty,lam),S=cuveSamples(Gc);
         Gc.L0=p.L0; // même accostage que la passe aplatie (il est dans le vidé)
-        let dep=cuveBite(S);
-        if(!dep){dep=new Float32Array(S.length);dep.fill(w);}
+        const dep=cuveBite(S);
+        if(!dep){pend=null;break;} // trop de prise pour arrondir : on laisse, les boucles suivantes le prendront
         cuveDo({G:Gc,S:S,dep:dep,lam:lam},p.x,p.y,p.rho,p.tx,p.ty,false);
       }
-      if(pend){stampDisc(pend.x,pend.y,pend.rho);pend=null;}
+      pend=null;
     };
     // de la dernière passe à la boucle demandée : d'un coup si la prise le permet, sinon par fractions (virage)
     const cuveTo=function(cx,cy,rho,tx,ty){
@@ -95766,12 +95806,41 @@ function* faoGenTrochIt(mesh,o){
       }
       return false;
     };
+    // Fond de cuve : tout droit tant que la passe aplatie a de la matière devant elle (au bord du brut, le disque
+    // de la boucle est surtout dans le vide : il ne compte pas). Quand elle ne coupe plus rien, ce qui restait
+    // devant elle est du vide : rien à arrondir. -> nombre de passes faites
+    const cuveDroit=function(){
+      let nd=0;
+      for(let guard=0;cuve&&pend&&guard<4000;guard++){
+        const p=pend,st=w-0.5*g,x=p.x+p.tx*st,y=p.y+p.ty*st,rho=Math.min(Rb,rhoAt(x,y),p.rho+0.5*w);
+        if(!(rho>=rhoCuve))break;
+        const T=cuveTry(x,y,rho,p.tx,p.ty);if(!T)break;
+        // dans le vide : la passe ne touche que du déjà vidé, ou plus aucun brut (au-delà de son bord)
+        let air=true;for(let q=0;q<T.dep.length&&air;q++){if(T.dep[q]<=0.2*g)continue;
+          const k=cell(T.S[q][0],T.S[q][1]);if(k>=0&&(eS[k]-0.5)*g<r+0.5*g)air=false;}
+        if(air){cuveStamp(p.x,p.y,p.rho,p.tx,p.ty,cuveGeo(p.x,p.y,p.rho,p.tx,p.ty,1));pend=null;break;}
+        cuveDo(T,x,y,rho,p.tx,p.ty,false);nd++;
+      }
+      return nd;
+    };
     const emitLoop=function(cx,cy,rho,tx,ty,direct){
       if(cuve&&cuveTo(cx,cy,rho,tx,ty))return true;
+      if(cuve&&pend){ // la ligne guide tourne (bord du brut, bout de la zone) : d'abord tout droit
+        const nd=cuveDroit();
+        if(!pend){airUpdate();if(newIn(cx,cy,rho)===0)return nd>0;} // plus rien devant : la boucle demandée est inutile
+        else if(nd&&cuveTo(cx,cy,rho,tx,ty))return true;
+      }
       if(pend){ // retour aux cercles : la calotte d'abord, et la boucle reste à un pas de ce qui est vidé
-        const pm=pend;roundUp();direct=false;
-        rho=Math.min(rho,pm.rho+w-Math.hypot(cx-pm.x,cy-pm.y));
-        if(!(rho>=rhoE))return false;
+        roundUp();direct=false;
+      }
+      if(cuve){ // après des passes aplaties, le disque d'avant n'est pas vidé en entier : prise du cercle MESURÉE
+        let ok=false;
+        for(;rho>=rhoE;rho-=0.5*w){const n=Math.max(16,Math.ceil(2*Math.PI*rho/(0.4*g)));ok=true;
+          for(let q=0;q<n&&ok;q++){const a=q/n*2*Math.PI,ux=Math.cos(a),uy=Math.sin(a),x=cx+rho*ux,y=cy+rho*uy;let f=false;
+            for(let s=0;s<=w+0.3*g+1e-9;s+=0.4*g){if(kAt(x-s*ux,y-s*uy)){f=true;break;}}
+            if(!f)ok=false;}
+          if(ok)break;}
+        if(!ok)return false;
       }
       const Bx=cx-rho*tx,By=cy-rho*ty;
       if(direct&&cur&&!cur.r&&Math.abs(cur.z-z)<1e-6)push({r:0,x:Bx,y:By,z:z});
@@ -95803,14 +95872,22 @@ function* faoGenTrochIt(mesh,o){
         const d=Math.hypot(px-prev.x,py-prev.y);
         if(d>1e-6){tx=(px-prev.x)/d;ty=(py-prev.y)/d;}
         const lim=rhoAt(px,py),want=Math.min(Rb,lim);
-        const rho=Math.min(want,prev.rho+w-d);
+        // (fond de cuve : la passe s'élargit sur les côtés, prise mesurée — elle suit la zone qui s'élargit,
+        //  sinon une bande de quelques dixièmes restait le long des parois et un 2e trait revenait la chercher)
+        let rho=Math.min(want,cuve&&pend?Math.max(prev.rho+w-d,prev.rho+0.5*w):prev.rho+w-d);
+        let boot=false;
+        if(cuve&&!pend&&P.length>1&&rho<want-1e-3&&want>=rhoCuve){ // pleine largeur d'emblée
+          const T=cuveTry(px,py,want,tx,ty);
+          if(T&&cuveBack(px,py,want,tx,ty,T.G)){const l0=diag.loops;cuveDo(T,px,py,want,tx,ty,false);rho=want;boot=true;if(diag.loops>l0)n++;chained=true;}
+        }
         if(!(rho>=rhoE))break;
         let rhoF=rho;
-        if(newIn(px,py,rho)>0){if(!emitLoop(px,py,rho,tx,ty,chained))break;n++;chained=true;if(last&&last.x===px&&last.y===py)rhoF=Math.min(rho,last.rho);}
+        if(boot){}
+        else if(newIn(px,py,rho)>0){if(!emitLoop(px,py,rho,tx,ty,chained))break;n++;chained=true;if(last&&last.x===px&&last.y===py)rhoF=Math.min(rho,last.rho);}
         else chained=false; // déjà vidé : pas de boucle dans le vide, le trait continue
         prev={x:px,y:py,rho:rhoF};
         // avance : un pas ; un demi-pas tant que la boucle peut encore grossir
-        let step=(rho<want-1e-3)?w*0.5:w,done=false;
+        let step=(rho<want-0.25*w)?w*0.5:(cuve&&pend?w-0.5*g:w),done=false; // (quelques centièmes de moins : pas entier)
         if(P.length<2){ // sur place (après l'hélice) : la boucle grossit d'un pas à chaque tour
           if(!(rho<want-1e-3))break;continue;}
         while(step>1e-9){
@@ -95826,7 +95903,14 @@ function* faoGenTrochIt(mesh,o){
     // suite d'un trait, sans ligne guide : à chaque boucle, le pas qui enlève le plus (en gardant le cap)
     const NDIR=24;
     const avance=function(st){
+      airUpdate(); // ce qui ne touche plus que le vide (bord du brut) ne demande pas de boucle
+      // Fond de cuve : au bout de la ligne guide, on continue TOUT DROIT tant que la passe aplatie a de la matière
+      // devant elle (au bord du brut, le disque de la boucle est surtout dans le vide : il ne compte pas).
+      // Quand elle ne coupe plus rien, ce qui restait devant elle est du vide : rien à arrondir.
+      const nd=cuveDroit();
+      if(nd&&last)st={prev:{x:last.x,y:last.y,rho:last.rho},tx:pend?pend.tx:st.tx,ty:pend?pend.ty:st.ty,chained:true};
       let prev=st.prev,tx=st.tx,ty=st.ty,chained=st.chained,n=0;
+      let stall=0;
       for(let guard=0;guard<100000;guard++){
         let best=null,bs=0;
         const grow=rhoAt(prev.x,prev.y)>prev.rho+1e-3||prev.rho<Rb-1e-3;
@@ -95839,11 +95923,13 @@ function* faoGenTrochIt(mesh,o){
             const sc=gain/s*(1+0.35*(ux*tx+uy*ty));
             if(sc>bs){bs=sc;best={x:x,y:y,rho:rho,ux:ux,uy:uy};}}}
         if(!best)break;
+        const lAv=diag.loops;
         if(!emitLoop(best.x,best.y,best.rho,best.ux,best.uy,chained))break;
+        if(diag.loops===lAv&&++stall>=3)break; // rien de fait trois fois de suite : on s'arrête
         n++;chained=true;tx=best.ux;ty=best.uy;prev={x:best.x,y:best.y,rho:(last&&last.x===best.x&&last.y===best.y)?Math.min(best.rho,last.rho):best.rho};
       }
       roundUp();
-      return n;
+      return n+nd;
     };
     // ================= 1. ENTRÉE EN HÉLICE (rien de vidé au départ, ou partie de la zone hors d'atteinte) =================
     const helixAt=function(k0){
@@ -95874,15 +95960,31 @@ function* faoGenTrochIt(mesh,o){
     let airAt=-1;
     const airUpdate=function(){
       if(airAt===diag.loops+diag.helix)return;airAt=diag.loops+diag.helix;
-      const eK=faoPiEdt(K,nx,ny,1),Sr=new Uint8Array(N);let nS=0;
-      for(let k=0;k<N;k++)if(St[k]&&(M[k]||(K[k]?-0.5:eK[k]-0.5)*g>r-g)){Sr[k]=1;nS++;}
+      // (la pièce et la pellicule laissée exprès le long de ses parois ne sont pas « à enlever » par les boucles :
+      //  sans cela, les centres voisins des coins du bout d'une rainure n'étaient jamais vidés, et un 2e trait
+      //  repassait toute la rainure à l'envers)
+      const eK=faoPiEdt(K,nx,ny,1),Sr=new Uint8Array(N),pel=(R-r)+fin+1.5*g;let nS=0;
+      for(let k=0;k<N;k++)if(St[k]&&!M[k]&&(eM[k]-0.5)*g>pel&&(K[k]?-0.5:eK[k]-0.5)*g>r-g){Sr[k]=1;nS++;}
       const eR=nS?faoPiEdt(Sr,nx,ny,1):null;
       for(let k=0;k<N;k++)if(A[k]&&!K[k]&&(!eR||(eR[k]-0.5)*g>=r+g))K[k]=1;
+    };
+    // Fond de cuve : un reste minuscule (quelques dixièmes, le long d'une paroi là où la zone s'élargit) ne vaut
+    // pas un trait de plus — la fraise traversait toute la poche pour une passe (Fred, 07/12 : « cela ne sert à rien »)
+    const miettes=function(){
+      const eK=faoPiEdt(K,nx,ny,1),lab=new Int32Array(N),pile=[];let id=0;
+      for(let k0=0;k0<N;k0++){if(lab[k0]||K[k0]||!A[k0]||E[k0])continue;
+        id++;lab[k0]=id;pile.length=0;pile.push(k0);const comp=[];let mince=true;
+        while(pile.length){const k=pile.pop();comp.push(k);if((eK[k]-0.5)*g>1.5*g)mince=false;
+          const i=k%nx,j=(k/nx)|0;
+          for(let d=0;d<4;d++){const ii=i+(d===0?1:d===1?-1:0),jj=j+(d===2?1:d===3?-1:0);if(ii<0||jj<0||ii>=nx||jj>=ny)continue;
+            const kk=jj*nx+ii;if(!lab[kk]&&!K[kk]&&A[kk]&&!E[kk]){lab[kk]=id;pile.push(kk);}}}
+        if(mince&&comp.length*g*g<6*w*w)comp.forEach(function(k){K[k]=1;});}
     };
     const pass=function(ov){ // -> nombre de boucles faites sur les lignes guides du moment (ov : écart au vidé, en rayons)
       let any=0;for(let k=0;k<N;k++)if(K[k]){any=1;break;}
       if(!any)return 0;
       airUpdate();
+      if(cuve)miettes();
       const eK=faoPiEdt(K,nx,ny,1),dK=new Float32Array(N),phi=new Float32Array(N);
       for(let k=0;k<N;k++){dK[k]=K[k]?0:(eK[k]-0.5)*g;
         phi[k]=A[k]?(dK[k]-ov*Math.min(Rb,Math.max(0,rhoG[k]))-1e-6):-1;}
@@ -95929,10 +96031,34 @@ function* faoGenTrochIt(mesh,o){
           if(bk>=0){const cc=cxy(bk);if(rhoAt(cc[0],cc[1])>=0)q0=cc;}
         }
         if(!q0)continue;
-        const st=walk([q0].concat(P),{x:q0[0],y:q0[1],rho:0});
-        let nb=st.n;
-        if(!Rn.closed)nb+=avance(st); // au bout d'un morceau ouvert : on continue tant que ça enlève
+        let P1=[q0].concat(P),p1={x:q0[0],y:q0[1],rho:0};
+        if(cuve){
+          // V1.6.35 (Fred, 07/12 : « si pas d'entrée en pleine matière, tous les parcours "fond de cuve" sont des
+          // fonds de cuve, pas un mix de cercles et de fond de cuve ») : le trait ne part plus du bord du vidé par
+          // des boucles qui grossissent. Il part de la dernière boucle faite (son disque est vidé : pleine largeur
+          // tout de suite), sinon d'un point reculé dans le vide, où une passe aplatie tient en entier.
+          let fait=false;
+          if(last&&last.rho>=rhoCuve&&Math.hypot(last.x-c[0],last.y-c[1])<=4*Rb+2){
+            const L=Math.hypot(c[0]-last.x,c[1]-last.y),ns=Math.max(1,Math.ceil(L/g));let ok=true;
+            for(let s=0;s<=ns&&ok;s++)if(rhoAt(last.x+(c[0]-last.x)*s/ns,last.y+(c[1]-last.y)*s/ns)<rhoMin)ok=false;
+            if(ok&&L>1e-6){P1=[[last.x,last.y]].concat(P);p1={x:last.x,y:last.y,rho:last.rho};fait=true;}
+          }
+          if(!fait){
+            let ux=c[0]-q0[0],uy=c[1]-q0[1];const ul=Math.hypot(ux,uy);
+            if(ul>1e-6){ux/=ul;uy/=ul;
+              let rf=Math.min(Rb,Math.max(rhoAt(q0[0],q0[1]),rhoAt(c[0],c[1])));
+              for(let it=0;it<3;it++){const bx=q0[0]-ux*(LAM0*rf+w+g),by=q0[1]-uy*(LAM0*rf+w+g),rb2=Math.min(Rb,rhoAt(bx,by));
+                if(kAt(bx,by)&&rb2>=rhoCuve){if(Math.abs(rb2-rf)<0.05||it===2){P1=[[bx,by]].concat(P1);p1={x:bx,y:by,rho:0};break;}rf=rb2;}
+                else break;}
+            }
+          }
+        }
+        if(cuve&&made)miettes(); // (les miettes laissées par le trait d'avant)
+        const l0=diag.loops;
+        const st=walk(P1,p1);
+        if(!Rn.closed)avance(st); // au bout d'un morceau ouvert : on continue tant que ça enlève
         roundUp();
+        const nb=diag.loops-l0; // passes réellement faites (une passe dans le vidé ne compte pas : pas de boucle sans fin)
         if(nb){made+=nb;diag.runs++;}
       }
       return made;
