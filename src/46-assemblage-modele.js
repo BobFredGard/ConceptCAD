@@ -788,6 +788,7 @@ function asmSkCaptureFaces(){
     if(M&&M.f&&M.f.n0===out.length){out.push(...(RG?occRigidSkFaces(M.f.L,RG.F):M.f.L));continue;} // même point de départ : même liste (bornée à 4000)
     const n0=out.length;
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
+    const nomDe=nomsFacesLecteur(shape); // V1.6.18 : une carte des faces pour tout le solide
     try{
       while(ex.More()&&out.length<4000){
         let f=null,ad=null;
@@ -797,18 +798,18 @@ function asmSkCaptureFaces(){
           const gt=ad.GetType(),b=occFaceBox(f);
           if(b&&gt===T.GeomAbs_Plane){
             const n=occFaceOutNormal(f);
-            if(n)out.push({ref:occFaceRefAny(f),nom:nomsFaceDe(shape,f),plane:{o:r(b.pos),n:r(n)}});
+            if(n)out.push({ref:occFaceRefAny(f),nom:nomDe(f),plane:{o:r(b.pos),n:r(n)}});
           }else if(b&&(gt===T.GeomAbs_Cylinder||gt===T.GeomAbs_Cone)){
             const S=gt===T.GeomAbs_Cylinder?ad.Cylinder():ad.Cone(),ax=S.Axis();
             const d=[ax.Direction().X(),ax.Direction().Y(),ax.Direction().Z()],lo=[ax.Location().X(),ax.Location().Y(),ax.Location().Z()];
             const t=(b.pos[0]-lo[0])*d[0]+(b.pos[1]-lo[1])*d[1]+(b.pos[2]-lo[2])*d[2];
-            out.push({ref:occFaceRefAny(f),nom:nomsFaceDe(shape,f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
+            out.push({ref:occFaceRefAny(f),nom:nomDe(f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
           }
         }catch(e){}
         finally{try{if(ad)ad.delete();}catch(e){}try{if(f)f.delete();}catch(e){}}
         ex.Next();
       }
-    }finally{try{ex.delete();}catch(e){}}
+    }finally{try{ex.delete();}catch(e){}nomDe.free();}
     if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
     if(RG)out.splice(n0,out.length-n0,...occRigidSkFaces(out.slice(n0),RG.F));
     }

@@ -155,6 +155,7 @@ function occFaceGreffe(f,ent,bld,locId){
   }finally{AR.forEach(e=>{try{e.delete();}catch(x){}});}
 }
 function occFaceMemoNettoie(sh){try{occt.BRepTools.Clean(sh,true);}catch(e){try{occt.BRepTools.Clean(sh);}catch(e2){}}}
+const OCC_FACES_LOT_MAX=1500; // faces à mailler en un composé de faces isolées ; au-delà : le solide entier
 function occTriPosFaces(shape,defl,ang){
   // Même rendu que occTriPos(shape,defl,ang,true) — {pos,nrm,groups} — et même état du solide à la
   // sortie : entièrement maillé. Rend null si la voie ne s'applique pas (l'appelant prend l'ancien chemin).
@@ -177,7 +178,10 @@ function occTriPosFaces(shape,defl,ang){
     }
     occFaceMemoStat.appels++;occFaceMemoStat.faces+=nf;occFaceMemoStat.reprises+=nf-manque.length;occFaceMemoStat.maillees+=manque.length;
     if(manque.length){
-      const tout=manque.length===nf;
+      // V1.6.18 (gros STEP, nha5289602_asm) : beaucoup de faces à mailler → le solide entier est donné au mailleur
+      // (il passe sans les refaire les faces déjà greffées). Un composé de 21 600 faces isolées lui coûtait 66 s
+      // contre 3 s pour le solide entier (occMeshShape le prend alors face par face, chacune comparée aux autres).
+      const tout=manque.length===nf||manque.length>OCC_FACES_LOT_MAX;
       let cible=shape;
       if(!tout){C=new occt.TopoDS_Compound();bld.MakeCompound(C);manque.forEach(i=>bld.Add(C,F[i]));cible=C;}
       touche=true;

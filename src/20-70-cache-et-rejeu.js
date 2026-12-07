@@ -1214,8 +1214,11 @@ function occRebuild(){
       parts.forEach(p=>{
         const e=bodyEntry(p.bodyId);
         let g=null;
-        const maxT=Math.max(1,OCC_DISPLAY_TRIS-trisTot),lin0=D.lin,ang0=D.ang;
         const rig=occRigidImport(p.bodyId); // V1.3.44 : STEP seulement déplacé → son maillage, déplacé (20-72)
+        const gros=!rig&&occImportGros(p.bodyId); // V1.6.18 : gros STEP suivi de fonctions → finesse de l'import, sans budget (20-72)
+        const Dg=D;
+        return (D=>{ // D : finesse de CE corps
+        const maxT=gros?Infinity:Math.max(1,OCC_DISPLAY_TRIS-trisTot),lin0=D.lin,ang0=D.ang;
         if(rig){occRigidOf.set(p.shape,rig);if(parts.length===1&&FR.shape)occRigidOf.set(FR.shape,rig);}
         const repris=rig?null:occMeshMemoGet(p,D,maxT); // V0.89.2 : corps inchangé → facettes du rejeu précédent
         try{
@@ -1233,7 +1236,7 @@ function occRebuild(){
         // faire échouer tout le rebuild exact et de basculer sur le moteur maillage.
         let tris=0,lit=true;
         try{tris=(g.attributes.position.count/3)|0;}catch(err){lit=false;}
-        trisTot+=lit?tris:0; // budget global : dépassement ⇒ D muté grossier pour les corps suivants
+        if(!gros)trisTot+=lit?tris:0; // budget global : dépassement ⇒ D muté grossier pour les corps suivants
         if(lit&&!(tris>0)){try{g.dispose&&g.dispose();}catch(err){}return;}
         try{const info=occSolidBox(p.shape);if(info)e.c=info.c;}catch(err){}
         const col=bodyColorOf(e.id); // fiche du corps : couleur unique (plus de couleur par fonction)
@@ -1247,6 +1250,7 @@ function occRebuild(){
         mesh.visible=vis;
         const pre=(FR.preThr||[]).find(x=>x.bodyId===p.bodyId); // corps sans filets modélisés (FAO)
         bodies.push({id:e.id,name:e.name+' · '+(lit?tris.toLocaleString('fr'):'?')+' tris',mesh,color:col,visible:vis,kind:'body',ref:null,bodyId:e.id,shape:p.shape,sig:p.sig||null,shapeFao:pre?pre.shape:null});
+        })(gros?{lin:OCC_GROS_D.lin,ang:OCC_GROS_D.ang}:Dg);
       });
       try{occFaceMemoPurge();}catch(err){}
       if(!bodies.some(b=>b.kind==='body'))faceEl.textContent+=(faceEl.textContent?'\n':'')+'Solide exact vide (tout a été découpé).';

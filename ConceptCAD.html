@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.17';
+const APP_VER='V1.6.18';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4221,6 +4221,15 @@ function nomsFaceDe(shape,face){
   catch(e){return null;}
   finally{try{if(m)m.delete();}catch(e){}}
 }
+function nomsFacesLecteur(shape){
+  // V1.6.18 : nomsFaceDe pour BEAUCOUP de faces du même solide — une seule carte des faces (nomsFaceDe en
+  // refait une par appel : 4 000 faces lues sur un solide de 21 800 = 12,7 s). Libérer par .free().
+  const T=shape&&NOMS_TABLES.get(shape);let m=null;
+  try{if(T)m=nomsCarteFaces(shape);}catch(e){m=null;}
+  const f=face=>{if(!T||!m||!face)return null;try{const j=m.FindIndex(face);return j>0?(T.f[j-1]||null):null;}catch(e){return null;}};
+  f.free=()=>{try{if(m)m.delete();}catch(e){}m=null;};
+  return f;
+}
 function nomsRefFace(shape,ref){
   // Face désignée par ref.nom, handle neuf à libérer ; null si pas de nom ou nom absent de ce solide
   if(!nomsActif||!ref||!ref.nom||!shape)return null;
@@ -4791,7 +4800,69 @@ function occSansMiettes(s){
   return res;
 }
 const OCC_MIETTE_MM3=0.01;
+/* V1.6.18 (Fred, 07/12, nha5289602_asm : perçage dans un gros STEP, « 24 s c'est long encore pour un fichier
+   mort ») : DÉCOUPE LOCALE. Le solide d'un STEP d'assemblage est un composé de pièces (110 ici, 21 800 faces) ;
+   un perçage n'en touche qu'une ou deux, mais la découpe passait le composé entier au noyau (6 s), le nettoyage
+   des coutures refaisait ensuite TOUTES les faces (38 s) et leur maillage était perdu (72 s à refaire).
+   Ici, seules les pièces dont la boîte touche l'outil sont découpées (et nettoyées) ; les autres sont reprises
+   telles quelles, à leur place dans le composé, avec leurs noms et leur maillage.
+   Rend null quand la voie ne s'applique pas (pas un composé d'au moins OCC_CUT_LOCAL_MIN pièces, rien de touché,
+   tout touché) : l'appelant découpe comme avant. */
+const OCC_CUT_LOCAL_MIN=8;
+let occCutLocalEnCours=false;
+const occCutLocalFait=new WeakSet(); // résultats déjà nettoyés pièce par pièce (occUnifyCutSeams n'y repasse pas)
+function occCutLocal(a,b,cutFn){
+  if(occCutLocalEnCours||!a||!b)return null;
+  const CP=occt.TopAbs_ShapeEnum.TopAbs_COMPOUND;
+  try{if(a.ShapeType()!==CP)return null;}catch(e){return null;}
+  const bin=[],faits=[];let lecA=null,bld=null,ok=false;
+  try{
+    const enfants=s=>{const L=[];const it=new occt.TopoDS_Iterator_2(s,true,true);try{for(;it.More();it.Next()){const k=it.Value();bin.push(k);L.push(k);}}finally{occFree(it);}return L;};
+    // arbre des pièces : {s, kids|null}
+    let nFeuilles=0;
+    const arbre=s=>{if(s.ShapeType()!==CP){nFeuilles++;return {s,kids:null};}return {s,kids:enfants(s).map(arbre)};};
+    const A=arbre(a);
+    if(nFeuilles<OCC_CUT_LOCAL_MIN)return null;
+    const box=occShapeBox(b,1e-3);
+    const touche=s=>{const q=occShapeBox(s,1e-3);for(let i=0;i<3;i++)if(q[1][i]<box[0][i]||q[0][i]>box[1][i])return false;return true;};
+    let nTouche=0;
+    const marque=n=>{if(n.kids){n.t=false;n.kids.forEach(k=>{if(marque(k))n.t=true;});}else{n.t=touche(n.s);if(n.t)nTouche++;}return n.t;};
+    marque(A);
+    if(!nTouche||nTouche===nFeuilles)return null;
+    const Ta=nomsActif?NOMS_TABLES.get(a):null;
+    if(Ta)lecA=nomsFacesLecteur(a);
+    bld=new occt.BRep_Builder();
+    const refait=n=>{
+      if(!n.t)return n.s;
+      if(n.kids){const C=new occt.TopoDS_Compound();bin.push(C);bld.MakeCompound(C);n.kids.forEach(k=>bld.Add(C,refait(k)));return C;}
+      // pièce touchée : ses noms (lus sur le composé), découpe ordinaire, coutures nettoyées sur elle seule
+      if(Ta){let m=null;try{m=nomsCarteFaces(n.s);const f=[];if(m)for(let i=1,N=m.Size();i<=N;i++)f.push(occAvec(m.FindKey(i),lecA));NOMS_TABLES.set(n.s,{f,a:Ta.a||{}});}finally{occFree(m);}}
+      let r=cutFn(n.s,b);
+      r=occUnifyCutSeams(r,n.s,b);
+      bin.push(r);faits.push(r);
+      return r;
+    };
+    occCutLocalEnCours=true;
+    let R=null;
+    try{R=refait(A);}finally{occCutLocalEnCours=false;}
+    // noms du résultat : faces reprises → leur nom dans a ; faces des pièces découpées → leur table
+    if(Ta){
+      const lecs=faits.filter(r=>NOMS_TABLES.get(r)).map(r=>nomsFacesLecteur(r));let m=null;
+      try{
+        m=nomsCarteFaces(R);const f=[];
+        if(m)for(let i=1,N=m.Size();i<=N;i++)f.push(occAvec(m.FindKey(i),x=>{let n=lecA(x);for(let k=0;!n&&k<lecs.length;k++)n=lecs[k](x);return n||null;}));
+        const al=Object.assign({},Ta.a||{});faits.forEach(r=>{const t=NOMS_TABLES.get(r);if(t&&t.a)Object.assign(al,t.a);});
+        NOMS_TABLES.set(R,{f,a:al});
+      }finally{occFree(m);lecs.forEach(l=>l.free());}
+    }
+    const i=bin.indexOf(R);if(i>=0)bin.splice(i,1); // le résultat reste à l'appelant
+    occCutLocalFait.add(R);ok=true;
+    return R;
+  }catch(e){occCutLocalEnCours=false;return null;}
+  finally{if(lecA)lecA.free();occFree(bld);occDispose(bin);}
+}
 function occCut(a,b){
+  const L=occCutLocal(a,b,occCut);if(L)return L;
   const c=new occt.BRepAlgoAPI_Cut_3(a,b);
   const ok=c.IsDone();const s=ok?c.Shape():null;
   if(s)nomsTransmet([a,b],c,s);
@@ -4820,6 +4891,7 @@ function occCutKids(a,b,kids){
     kids.forEach(k=>{const n=occCutEach(r,k);if(r!==a){try{r.delete();}catch(e){}}r=n;});
     return r;
   }
+  const L=occCutLocal(a,b,(x,o)=>occCutKids(x,o,kids));if(L)return L; // V1.6.18 : gros composé → pièces touchées seulement
   const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=new occt.BRepAlgoAPI_Cut_1();
   try{
     occAjoute(la,a);kids.forEach(k=>occAjoute(lt,k));
@@ -5103,6 +5175,7 @@ function occUnifyCutSeams(res,prev,tool){
   // res = occCut(prev,tool). Rend res sans ses coutures planes parasites (res est supprimée
   // si une forme neuve est rendue). Jamais d'exception : en cas de doute, res telle quelle.
   if(!res||!prev||!tool||!occt.ShapeUpgrade_UnifySameDomain_2)return res;
+  if(occCutLocalFait.has(res))return res; // V1.6.18 : découpe locale — déjà nettoyée pièce par pièce
   const bin=[];let u=null;
   try{
     const box=occShapeBox(tool,1e-3);
@@ -6866,6 +6939,7 @@ function occFaceGreffe(f,ent,bld,locId){
   }finally{AR.forEach(e=>{try{e.delete();}catch(x){}});}
 }
 function occFaceMemoNettoie(sh){try{occt.BRepTools.Clean(sh,true);}catch(e){try{occt.BRepTools.Clean(sh);}catch(e2){}}}
+const OCC_FACES_LOT_MAX=1500; // faces à mailler en un composé de faces isolées ; au-delà : le solide entier
 function occTriPosFaces(shape,defl,ang){
   // Même rendu que occTriPos(shape,defl,ang,true) — {pos,nrm,groups} — et même état du solide à la
   // sortie : entièrement maillé. Rend null si la voie ne s'applique pas (l'appelant prend l'ancien chemin).
@@ -6888,7 +6962,10 @@ function occTriPosFaces(shape,defl,ang){
     }
     occFaceMemoStat.appels++;occFaceMemoStat.faces+=nf;occFaceMemoStat.reprises+=nf-manque.length;occFaceMemoStat.maillees+=manque.length;
     if(manque.length){
-      const tout=manque.length===nf;
+      // V1.6.18 (gros STEP, nha5289602_asm) : beaucoup de faces à mailler → le solide entier est donné au mailleur
+      // (il passe sans les refaire les faces déjà greffées). Un composé de 21 600 faces isolées lui coûtait 66 s
+      // contre 3 s pour le solide entier (occMeshShape le prend alors face par face, chacune comparée aux autres).
+      const tout=manque.length===nf||manque.length>OCC_FACES_LOT_MAX;
       let cible=shape;
       if(!tout){C=new occt.TopoDS_Compound();bld.MakeCompound(C);manque.forEach(i=>bld.Add(C,F[i]));cible=C;}
       touche=true;
@@ -12439,8 +12516,11 @@ function occRebuild(){
       parts.forEach(p=>{
         const e=bodyEntry(p.bodyId);
         let g=null;
-        const maxT=Math.max(1,OCC_DISPLAY_TRIS-trisTot),lin0=D.lin,ang0=D.ang;
         const rig=occRigidImport(p.bodyId); // V1.3.44 : STEP seulement déplacé → son maillage, déplacé (20-72)
+        const gros=!rig&&occImportGros(p.bodyId); // V1.6.18 : gros STEP suivi de fonctions → finesse de l'import, sans budget (20-72)
+        const Dg=D;
+        return (D=>{ // D : finesse de CE corps
+        const maxT=gros?Infinity:Math.max(1,OCC_DISPLAY_TRIS-trisTot),lin0=D.lin,ang0=D.ang;
         if(rig){occRigidOf.set(p.shape,rig);if(parts.length===1&&FR.shape)occRigidOf.set(FR.shape,rig);}
         const repris=rig?null:occMeshMemoGet(p,D,maxT); // V0.89.2 : corps inchangé → facettes du rejeu précédent
         try{
@@ -12458,7 +12538,7 @@ function occRebuild(){
         // faire échouer tout le rebuild exact et de basculer sur le moteur maillage.
         let tris=0,lit=true;
         try{tris=(g.attributes.position.count/3)|0;}catch(err){lit=false;}
-        trisTot+=lit?tris:0; // budget global : dépassement ⇒ D muté grossier pour les corps suivants
+        if(!gros)trisTot+=lit?tris:0; // budget global : dépassement ⇒ D muté grossier pour les corps suivants
         if(lit&&!(tris>0)){try{g.dispose&&g.dispose();}catch(err){}return;}
         try{const info=occSolidBox(p.shape);if(info)e.c=info.c;}catch(err){}
         const col=bodyColorOf(e.id); // fiche du corps : couleur unique (plus de couleur par fonction)
@@ -12472,6 +12552,7 @@ function occRebuild(){
         mesh.visible=vis;
         const pre=(FR.preThr||[]).find(x=>x.bodyId===p.bodyId); // corps sans filets modélisés (FAO)
         bodies.push({id:e.id,name:e.name+' · '+(lit?tris.toLocaleString('fr'):'?')+' tris',mesh,color:col,visible:vis,kind:'body',ref:null,bodyId:e.id,shape:p.shape,sig:p.sig||null,shapeFao:pre?pre.shape:null});
+        })(gros?{lin:OCC_GROS_D.lin,ang:OCC_GROS_D.ang}:Dg);
       });
       try{occFaceMemoPurge();}catch(err){}
       if(!bodies.some(b=>b.kind==='body'))faceEl.textContent+=(faceEl.textContent?'\n':'')+'Solide exact vide (tout a été découpé).';
@@ -12584,6 +12665,28 @@ function occRigidImport(bid){
     L.slice(1).forEach(f=>{F=occRigidFrames(F,bmFrame(f));});
     return {f:fi,entry,F};
   }catch(e){return null;}
+}
+/* V1.6.18 (Fred, 07/12, nha5289602_asm : « c'est super long à ouvrir avec une opération de perçage dans le STEP
+   importé », « il faut comprendre pourquoi ») : dès qu'une fonction suit le gros STEP, le corps n'est plus
+   « seulement déplacé » et repasse par le maillage d'affichage ordinaire : ses 21 800 faces maillées à la
+   finesse d'une petite pièce (88 s), résultat jeté parce qu'il dépasse le budget de triangles, puis le solide
+   entier remaillé trois fois « en plus grossier » — or le noyau ne regrossit jamais un maillage : 30 s de plus
+   pour 2,66 millions de triangles (l'import seul en affiche 0,5 million), et cela à chaque rejeu.
+   Un corps bâti sur un STEP dont le maillage dépasse déjà le budget d'affichage garde la finesse de cet import
+   (0,5 mm / 0,5 rad, 90-30), sans budget : mêmes triangles que le STEP seul, faces gardées d'un rejeu à l'autre
+   (20-25) — seules les faces du perçage sont maillées ensuite. */
+const OCC_GROS_D={lin:0.5,ang:0.5};
+function occImportGros(bid){
+  try{
+    if(freshHard||typeof importGeom==='undefined')return false;
+    const feats=doc.features.filter(f=>f&&f.visible!==false),n=tlReplayCount();
+    const list=(n==null?feats:feats.slice(0,n)).filter(f=>!(occSkipFeat&&f.id===occSkipFeat));
+    const b0=doc.bodies[0]&&doc.bodies[0].id;
+    const fi=list.find(f=>((f.body&&doc.bodies.some(e=>e.id===f.body))?f.body:b0)===bid);
+    if(!fi||fi.type!=='import'||!(fi.src&&fi.src.fmt!=='stl'))return false;
+    const g=fi._mesh&&fi._mesh.geometry,p=g&&g.attributes&&g.attributes.position;
+    return !!p&&Number(p.count)/3>OCC_DISPLAY_TRIS;
+  }catch(e){return false;}
 }
 function occRigidMatrix(F){
   const m=new THREE.Matrix4();
@@ -14393,6 +14496,9 @@ function fondMaillagePrend(FR){
     // déplacé — le rejeu final affiche le maillage de l'IMPORT, déplacé (occRigidGeo) ; ses 21 000 faces
     // étaient maillées ici pour rien (une vingtaine de secondes de calcul par tranches à chaque modification)
     try{if(p.bodyId&&typeof occRigidImport==='function'&&occRigidImport(p.bodyId))continue;}catch(e){}
+    // V1.6.18 : gros STEP suivi de fonctions — affiché à la finesse de l'import (occImportGros, 20-72), ses
+    // faces gardées d'un rejeu à l'autre : rien à préparer ici à la finesse des petites pièces
+    try{if(p.bodyId&&typeof occImportGros==='function'&&occImportGros(p.bodyId))continue;}catch(e){}
     // nouvelle poignée sur le même solide : survit à occCleanup(FR)
     try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull())corps.push(h);else if(h)h.delete();}catch(e){}
   }
@@ -20509,6 +20615,7 @@ function asmSkCaptureFaces(){
     if(M&&M.f&&M.f.n0===out.length){out.push(...(RG?occRigidSkFaces(M.f.L,RG.F):M.f.L));continue;} // même point de départ : même liste (bornée à 4000)
     const n0=out.length;
     const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
+    const nomDe=nomsFacesLecteur(shape); // V1.6.18 : une carte des faces pour tout le solide
     try{
       while(ex.More()&&out.length<4000){
         let f=null,ad=null;
@@ -20518,18 +20625,18 @@ function asmSkCaptureFaces(){
           const gt=ad.GetType(),b=occFaceBox(f);
           if(b&&gt===T.GeomAbs_Plane){
             const n=occFaceOutNormal(f);
-            if(n)out.push({ref:occFaceRefAny(f),nom:nomsFaceDe(shape,f),plane:{o:r(b.pos),n:r(n)}});
+            if(n)out.push({ref:occFaceRefAny(f),nom:nomDe(f),plane:{o:r(b.pos),n:r(n)}});
           }else if(b&&(gt===T.GeomAbs_Cylinder||gt===T.GeomAbs_Cone)){
             const S=gt===T.GeomAbs_Cylinder?ad.Cylinder():ad.Cone(),ax=S.Axis();
             const d=[ax.Direction().X(),ax.Direction().Y(),ax.Direction().Z()],lo=[ax.Location().X(),ax.Location().Y(),ax.Location().Z()];
             const t=(b.pos[0]-lo[0])*d[0]+(b.pos[1]-lo[1])*d[1]+(b.pos[2]-lo[2])*d[2];
-            out.push({ref:occFaceRefAny(f),nom:nomsFaceDe(shape,f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
+            out.push({ref:occFaceRefAny(f),nom:nomDe(f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
           }
         }catch(e){}
         finally{try{if(ad)ad.delete();}catch(e){}try{if(f)f.delete();}catch(e){}}
         ex.Next();
       }
-    }finally{try{ex.delete();}catch(e){}}
+    }finally{try{ex.delete();}catch(e){}nomDe.free();}
     if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
     if(RG)out.splice(n0,out.length-n0,...occRigidSkFaces(out.slice(n0),RG.F));
     }
@@ -52436,7 +52543,12 @@ function occApplyBodyMove(result,f){
   if(bmIsIdentity(F))return {shape:result,warnings:(f.steps||[]).length?[]:['aucune étape — le corps reste en place']};
   let t=null,b=null;
   try{
-    t=asmTrsf(F);b=new occt.BRepBuilderAPI_Transform_2(result,t,true);
+    t=asmTrsf(F);
+    // V1.6.18 : gros STEP déplacé puis suivi de fonctions (occImportGros, 20-72) — son maillage le suit
+    // (4e argument du noyau) : l'affichage ne remaille que les faces neuves
+    let gros=false;try{gros=typeof occImportGros==='function'&&occImportGros(f.body);}catch(e){}
+    if(gros)try{b=new occt.BRepBuilderAPI_Transform_2(result,t,true,true);}catch(e){b=null;}
+    if(!b)b=new occt.BRepBuilderAPI_Transform_2(result,t,true);
     const s=b.Shape();if(!s||s.IsNull())throw new Error('transformation vide');
     nomsMemeRangs(result,s);
     try{result.delete();}catch(e){}

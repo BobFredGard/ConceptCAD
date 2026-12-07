@@ -38,6 +38,28 @@ function occRigidImport(bid){
     return {f:fi,entry,F};
   }catch(e){return null;}
 }
+/* V1.6.18 (Fred, 07/12, nha5289602_asm : « c'est super long à ouvrir avec une opération de perçage dans le STEP
+   importé », « il faut comprendre pourquoi ») : dès qu'une fonction suit le gros STEP, le corps n'est plus
+   « seulement déplacé » et repasse par le maillage d'affichage ordinaire : ses 21 800 faces maillées à la
+   finesse d'une petite pièce (88 s), résultat jeté parce qu'il dépasse le budget de triangles, puis le solide
+   entier remaillé trois fois « en plus grossier » — or le noyau ne regrossit jamais un maillage : 30 s de plus
+   pour 2,66 millions de triangles (l'import seul en affiche 0,5 million), et cela à chaque rejeu.
+   Un corps bâti sur un STEP dont le maillage dépasse déjà le budget d'affichage garde la finesse de cet import
+   (0,5 mm / 0,5 rad, 90-30), sans budget : mêmes triangles que le STEP seul, faces gardées d'un rejeu à l'autre
+   (20-25) — seules les faces du perçage sont maillées ensuite. */
+const OCC_GROS_D={lin:0.5,ang:0.5};
+function occImportGros(bid){
+  try{
+    if(freshHard||typeof importGeom==='undefined')return false;
+    const feats=doc.features.filter(f=>f&&f.visible!==false),n=tlReplayCount();
+    const list=(n==null?feats:feats.slice(0,n)).filter(f=>!(occSkipFeat&&f.id===occSkipFeat));
+    const b0=doc.bodies[0]&&doc.bodies[0].id;
+    const fi=list.find(f=>((f.body&&doc.bodies.some(e=>e.id===f.body))?f.body:b0)===bid);
+    if(!fi||fi.type!=='import'||!(fi.src&&fi.src.fmt!=='stl'))return false;
+    const g=fi._mesh&&fi._mesh.geometry,p=g&&g.attributes&&g.attributes.position;
+    return !!p&&Number(p.count)/3>OCC_DISPLAY_TRIS;
+  }catch(e){return false;}
+}
 function occRigidMatrix(F){
   const m=new THREE.Matrix4();
   m.set(F.x[0],F.y[0],F.z[0],F.o[0], F.x[1],F.y[1],F.z[1],F.o[1], F.x[2],F.y[2],F.z[2],F.o[2], 0,0,0,1);

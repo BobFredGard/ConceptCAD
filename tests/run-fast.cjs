@@ -8,6 +8,7 @@ const SUITES = [
   'test_decoupe_cylindre',
   'test_mesure_nurbs',
   'test_chanfrein_chaines',
+  'test_decoupe_locale',
   'test_chanfrein_sortie',
   'test_chanfrein_trou_paroi',
   'test_highlight_order',

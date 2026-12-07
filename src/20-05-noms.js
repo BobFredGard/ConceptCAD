@@ -362,6 +362,15 @@ function nomsFaceDe(shape,face){
   catch(e){return null;}
   finally{try{if(m)m.delete();}catch(e){}}
 }
+function nomsFacesLecteur(shape){
+  // V1.6.18 : nomsFaceDe pour BEAUCOUP de faces du même solide — une seule carte des faces (nomsFaceDe en
+  // refait une par appel : 4 000 faces lues sur un solide de 21 800 = 12,7 s). Libérer par .free().
+  const T=shape&&NOMS_TABLES.get(shape);let m=null;
+  try{if(T)m=nomsCarteFaces(shape);}catch(e){m=null;}
+  const f=face=>{if(!T||!m||!face)return null;try{const j=m.FindIndex(face);return j>0?(T.f[j-1]||null):null;}catch(e){return null;}};
+  f.free=()=>{try{if(m)m.delete();}catch(e){}m=null;};
+  return f;
+}
 function nomsRefFace(shape,ref){
   // Face désignée par ref.nom, handle neuf à libérer ; null si pas de nom ou nom absent de ce solide
   if(!nomsActif||!ref||!ref.nom||!shape)return null;

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**937 versions**, de `2026-09-28b` à `V1.6.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**938 versions**, de `2026-09-28b` à `V1.6.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10739,3 +10739,27 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Mesuré** dans l'appli sur la copie : au repos après ouverture, plus aucune sonde (avant : appli saccadée pendant plusieurs minutes).
 
 **Test** : test_piece_propose 115 (39b à 39g : gros corps pas lu, corps ordinaire lu, corps lent abandonné et sonde libérée, lecture de fond qui cède, demande écrite menée au bout).
+
+## V1.6.18 - Gros STEP avec un perçage : de 2 minutes à une quinzaine de secondes
+
+**Demande** (Fred, 07/12, MERLIN-44-000 › nha5289602_asm, 110 pièces, 21 600 faces) : « La fonction trou bloque aussi », « C'est super long à ouvrir avec une opération de perçage dans le STEP importé », « Il faut comprendre pourquoi », « 24 s c'est long encore pour un fichier mort (STEP) ».
+
+**Cause** : dès qu'une fonction suit le STEP, le corps n'est plus « seulement déplacé » (V1.3.44) et repasse par le chemin des pièces ordinaires, qui retraite tout le STEP à chaque rejeu. Mesuré sur une copie, par rejeu (création du perçage 125 s, changement de profondeur 148 s) :
+- affichage : les 21 800 faces maillées à la finesse d'une petite pièce (88 s), résultat jeté parce qu'il dépasse le budget de triangles, puis le solide remaillé trois fois « en plus grossier » — le noyau ne regrossit jamais un maillage : 30 s de plus, 2,66 millions de triangles (le STEP seul en affiche 0,5) ;
+- nettoyage des coutures après découpe (occUnifyCutSeams) : ShapeUpgrade_UnifySameDomain sur le composé entier (38 s), qui refait toutes les faces et leur fait perdre leur maillage ;
+- facettes gardées par face (20-25) : sans effet sur un STEP d'assemblage (faces « à position », non greffables) ; les faces à mailler étaient alors données au mailleur comme 21 600 faces isolées, chacune comparée aux autres (66 s, contre 3 s pour le solide entier) ;
+- découpe : le composé des 110 pièces passé entier au noyau (6 s) pour un perçage qui en touche une ;
+- faces d'accroche des esquisses (asmSkCaptureFaces) : une carte des faces du solide refaite pour chacune des 4 000 faces lues (12,7 s).
+
+**Correctif** :
+- occCutLocal (20-10), pris par occCut et occCutKids : un composé d'au moins 8 pièces n'est découpé (et nettoyé de ses coutures) que dans les pièces dont la boîte touche l'outil ; les autres sont reprises telles quelles, à leur place, avec leurs noms et leur maillage. occUnifyCutSeams ne repasse pas sur un résultat déjà nettoyé pièce par pièce.
+- occImportGros (20-72) : corps bâti sur un STEP dont le maillage dépasse déjà le budget d'affichage → affiché à la finesse de cet import (0,5 mm / 0,5 rad), sans budget (occRebuild) ; plus préparé en fond à la finesse des petites pièces (fondMaillagePrend).
+- occApplyBodyMove : pour un tel corps, le maillage suit le déplacement (4e argument de BRepBuilderAPI_Transform) : seules les faces neuves sont maillées.
+- occTriPosFaces : plus de 1 500 faces à mailler → le solide entier est donné au mailleur.
+- nomsFacesLecteur (20-05) : une carte des faces pour tout le solide, utilisée par asmSkCaptureFaces.
+
+**Mesuré** dans l'appli sur la copie (même poste, plus lent que celui de Fred) : calcul complet de la pièce avec son perçage 125 s → 15,7 s ; 502 775 triangles au lieu de 2,66 millions ; découpe 6,2 s → 0,8 s ; coutures 38 s → 0,5 s ; maillage 118 s → 1 s (+ 2 s de lecture). Les 21 627 faces gardent leur nom. Reste, à chaque rejeu : relecture des faces, des arêtes et des tables d'assemblage du STEP (≈ 10 s).
+
+**Connu, non traité** : les pièces du STEP cachées ou en transparence (V1.6.13 à V1.6.15) reviennent pleines dès qu'une fonction suit le STEP.
+
+**Test** : test_decoupe_locale 32 (noyau réel : volume, noms, pièces reprises telles quelles, ordre et sous-ensembles gardés, cas où la voie ne s'applique pas).

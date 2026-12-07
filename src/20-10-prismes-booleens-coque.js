@@ -439,7 +439,69 @@ function occSansMiettes(s){
   return res;
 }
 const OCC_MIETTE_MM3=0.01;
+/* V1.6.18 (Fred, 07/12, nha5289602_asm : perçage dans un gros STEP, « 24 s c'est long encore pour un fichier
+   mort ») : DÉCOUPE LOCALE. Le solide d'un STEP d'assemblage est un composé de pièces (110 ici, 21 800 faces) ;
+   un perçage n'en touche qu'une ou deux, mais la découpe passait le composé entier au noyau (6 s), le nettoyage
+   des coutures refaisait ensuite TOUTES les faces (38 s) et leur maillage était perdu (72 s à refaire).
+   Ici, seules les pièces dont la boîte touche l'outil sont découpées (et nettoyées) ; les autres sont reprises
+   telles quelles, à leur place dans le composé, avec leurs noms et leur maillage.
+   Rend null quand la voie ne s'applique pas (pas un composé d'au moins OCC_CUT_LOCAL_MIN pièces, rien de touché,
+   tout touché) : l'appelant découpe comme avant. */
+const OCC_CUT_LOCAL_MIN=8;
+let occCutLocalEnCours=false;
+const occCutLocalFait=new WeakSet(); // résultats déjà nettoyés pièce par pièce (occUnifyCutSeams n'y repasse pas)
+function occCutLocal(a,b,cutFn){
+  if(occCutLocalEnCours||!a||!b)return null;
+  const CP=occt.TopAbs_ShapeEnum.TopAbs_COMPOUND;
+  try{if(a.ShapeType()!==CP)return null;}catch(e){return null;}
+  const bin=[],faits=[];let lecA=null,bld=null,ok=false;
+  try{
+    const enfants=s=>{const L=[];const it=new occt.TopoDS_Iterator_2(s,true,true);try{for(;it.More();it.Next()){const k=it.Value();bin.push(k);L.push(k);}}finally{occFree(it);}return L;};
+    // arbre des pièces : {s, kids|null}
+    let nFeuilles=0;
+    const arbre=s=>{if(s.ShapeType()!==CP){nFeuilles++;return {s,kids:null};}return {s,kids:enfants(s).map(arbre)};};
+    const A=arbre(a);
+    if(nFeuilles<OCC_CUT_LOCAL_MIN)return null;
+    const box=occShapeBox(b,1e-3);
+    const touche=s=>{const q=occShapeBox(s,1e-3);for(let i=0;i<3;i++)if(q[1][i]<box[0][i]||q[0][i]>box[1][i])return false;return true;};
+    let nTouche=0;
+    const marque=n=>{if(n.kids){n.t=false;n.kids.forEach(k=>{if(marque(k))n.t=true;});}else{n.t=touche(n.s);if(n.t)nTouche++;}return n.t;};
+    marque(A);
+    if(!nTouche||nTouche===nFeuilles)return null;
+    const Ta=nomsActif?NOMS_TABLES.get(a):null;
+    if(Ta)lecA=nomsFacesLecteur(a);
+    bld=new occt.BRep_Builder();
+    const refait=n=>{
+      if(!n.t)return n.s;
+      if(n.kids){const C=new occt.TopoDS_Compound();bin.push(C);bld.MakeCompound(C);n.kids.forEach(k=>bld.Add(C,refait(k)));return C;}
+      // pièce touchée : ses noms (lus sur le composé), découpe ordinaire, coutures nettoyées sur elle seule
+      if(Ta){let m=null;try{m=nomsCarteFaces(n.s);const f=[];if(m)for(let i=1,N=m.Size();i<=N;i++)f.push(occAvec(m.FindKey(i),lecA));NOMS_TABLES.set(n.s,{f,a:Ta.a||{}});}finally{occFree(m);}}
+      let r=cutFn(n.s,b);
+      r=occUnifyCutSeams(r,n.s,b);
+      bin.push(r);faits.push(r);
+      return r;
+    };
+    occCutLocalEnCours=true;
+    let R=null;
+    try{R=refait(A);}finally{occCutLocalEnCours=false;}
+    // noms du résultat : faces reprises → leur nom dans a ; faces des pièces découpées → leur table
+    if(Ta){
+      const lecs=faits.filter(r=>NOMS_TABLES.get(r)).map(r=>nomsFacesLecteur(r));let m=null;
+      try{
+        m=nomsCarteFaces(R);const f=[];
+        if(m)for(let i=1,N=m.Size();i<=N;i++)f.push(occAvec(m.FindKey(i),x=>{let n=lecA(x);for(let k=0;!n&&k<lecs.length;k++)n=lecs[k](x);return n||null;}));
+        const al=Object.assign({},Ta.a||{});faits.forEach(r=>{const t=NOMS_TABLES.get(r);if(t&&t.a)Object.assign(al,t.a);});
+        NOMS_TABLES.set(R,{f,a:al});
+      }finally{occFree(m);lecs.forEach(l=>l.free());}
+    }
+    const i=bin.indexOf(R);if(i>=0)bin.splice(i,1); // le résultat reste à l'appelant
+    occCutLocalFait.add(R);ok=true;
+    return R;
+  }catch(e){occCutLocalEnCours=false;return null;}
+  finally{if(lecA)lecA.free();occFree(bld);occDispose(bin);}
+}
 function occCut(a,b){
+  const L=occCutLocal(a,b,occCut);if(L)return L;
   const c=new occt.BRepAlgoAPI_Cut_3(a,b);
   const ok=c.IsDone();const s=ok?c.Shape():null;
   if(s)nomsTransmet([a,b],c,s);
@@ -468,6 +530,7 @@ function occCutKids(a,b,kids){
     kids.forEach(k=>{const n=occCutEach(r,k);if(r!==a){try{r.delete();}catch(e){}}r=n;});
     return r;
   }
+  const L=occCutLocal(a,b,(x,o)=>occCutKids(x,o,kids));if(L)return L; // V1.6.18 : gros composé → pièces touchées seulement
   const la=new occt.TopTools_ListOfShape_1(),lt=new occt.TopTools_ListOfShape_1(),c=new occt.BRepAlgoAPI_Cut_1();
   try{
     occAjoute(la,a);kids.forEach(k=>occAjoute(lt,k));
@@ -751,6 +814,7 @@ function occUnifyCutSeams(res,prev,tool){
   // res = occCut(prev,tool). Rend res sans ses coutures planes parasites (res est supprimée
   // si une forme neuve est rendue). Jamais d'exception : en cas de doute, res telle quelle.
   if(!res||!prev||!tool||!occt.ShapeUpgrade_UnifySameDomain_2)return res;
+  if(occCutLocalFait.has(res))return res; // V1.6.18 : découpe locale — déjà nettoyée pièce par pièce
   const bin=[];let u=null;
   try{
     const box=occShapeBox(tool,1e-3);

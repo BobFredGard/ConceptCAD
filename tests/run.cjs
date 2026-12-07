@@ -373,6 +373,7 @@ const SUITES = [
   "test_import_asm_edition",
   "test_import_edition_verre",
   "test_import_deplace",
+  "test_decoupe_locale",
   "test_composants_plan_bulles",
   "test_enregistrement_sur",
   "test_exemples_sains",

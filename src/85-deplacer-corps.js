@@ -52,7 +52,12 @@ function occApplyBodyMove(result,f){
   if(bmIsIdentity(F))return {shape:result,warnings:(f.steps||[]).length?[]:['aucune étape — le corps reste en place']};
   let t=null,b=null;
   try{
-    t=asmTrsf(F);b=new occt.BRepBuilderAPI_Transform_2(result,t,true);
+    t=asmTrsf(F);
+    // V1.6.18 : gros STEP déplacé puis suivi de fonctions (occImportGros, 20-72) — son maillage le suit
+    // (4e argument du noyau) : l'affichage ne remaille que les faces neuves
+    let gros=false;try{gros=typeof occImportGros==='function'&&occImportGros(f.body);}catch(e){}
+    if(gros)try{b=new occt.BRepBuilderAPI_Transform_2(result,t,true,true);}catch(e){b=null;}
+    if(!b)b=new occt.BRepBuilderAPI_Transform_2(result,t,true);
     const s=b.Shape();if(!s||s.IsNull())throw new Error('transformation vide');
     nomsMemeRangs(result,s);
     try{result.delete();}catch(e){}
