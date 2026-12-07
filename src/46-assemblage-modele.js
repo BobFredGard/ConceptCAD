@@ -403,6 +403,12 @@ function asmActivate(cid,path){
   asmLeavePart();
   try{doc._env=vEnvCollect();}catch(e){} // chaque pièce garde son environnement (98-rendu-vue)
   asm.active=c.id;doc=c.doc;
+  // V1.6.30 (Fred, 07/12, MERLIN-44-000 : « en sortant de l'esquisse, regarde où l'esquisse part », « le trou se
+  // fait du coup à la position de l'esquisse à sa sortie, donc décalée ») : le solide encore affiché est celui du
+  // composant QUITTÉ. Les projections relues avant le rejeu (projPreUpdate) y cherchaient leurs arêtes : le cercle
+  // projeté de l'Esquisse 10 de 002 (Ø12) partait sur un lamage Ø11 de 004, ou sur une goupille. Il est marqué
+  // « autre » : rien ne s'y lit (occRefShape, projEdgesFor, skFacesPlanes) ; le rejeu qui suit pose le bon.
+  if(occLive)occLive.autre=true;
   try{vEnvDocApply(doc._env);}catch(e){}
   if(!c._sane){
     // Première activation : mêmes réparations qu'à l'ouverture d'un fichier (deserialise) —

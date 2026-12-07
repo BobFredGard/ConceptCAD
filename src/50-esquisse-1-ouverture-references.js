@@ -310,7 +310,7 @@ function projPrefixSig(idx){
 function projEdgesFor(sk){
   // → tableau d'arêtes {pts,mid} (repère monde) du solide vu par l'esquisse, ou null
   let idx=-1;try{idx=skConsumerIdx(sk);}catch(e){idx=-1;}
-  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape?occLive:null; // V0.99.41 : import seul compris
+  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape&&!occLive.autre?occLive:null; // V0.99.41 : import seul compris ; V1.6.30 : jamais le solide d'un autre composant
   const key=(idx>=0&&occHas())?'f'+idx:(LS?'live':null);
   if(!key)return null;
   if(_projEdgeCache&&_projEdgeCache.has(key))return _projEdgeCache.get(key);
@@ -357,7 +357,7 @@ function skFacesPlanesOf(shape){
 function skFacesPlanes(sk){
   // faces planes du solide vu par l'esquisse (même règle d'antériorité que les projections)
   let idx=-1;try{idx=skConsumerIdx(sk);}catch(e){idx=-1;}
-  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape?occLive:null; // V0.99.41 : import seul compris
+  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape&&!occLive.autre?occLive:null; // V0.99.41 : import seul compris ; V1.6.30 : jamais le solide d'un autre composant
   const key=(idx>=0&&occHas())?'f'+idx:(LS?'live':null);
   if(!key||(key==='live'&&LV&&LV.incomplet))return null;
   const pk=key==='live'?(LV&&LV.sig&&!projImportsEnAttente()?'live|'+LV.sig:null):projPrefixSig(idx);

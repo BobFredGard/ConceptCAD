@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**949 versions**, de `2026-09-28b` à `V1.6.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**950 versions**, de `2026-09-28b` à `V1.6.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -10906,3 +10906,15 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Correctif** : `98-mep-20 mepSetViewScale` — l'échelle se pose sur toute la famille, depuis la vue mère d'origine (`mepScaleParent` : projections, coupes, auxiliaires, et leurs propres filles). Chaque fille reste dans sa direction, à la même distance bord à bord de sa mère (l'alignement est gardé, les vues ne se montent pas dessus). Choisie sur une fille, l'échelle s'applique à la mère et à toute la famille. Un détail garde son agrandissement ; une vue sans lien ne change pas. Une seule annulation pour le tout. `98-mep-90` : le menu Échelle passe par là.
 
 **Test** : test_mep_echelle_famille (15 vérifications), inscrit dans run.cjs et run-fast.cjs.
+
+## V1.6.30 - Assemblage : l'esquisse ne part plus sur une autre pièce en sortant
+
+**Demande** (Fred, 07/12, MERLIN-44-000) : « Edition pièce -> je crée une esquisse dans la 002 et en sortant de l'esquisse, regarde où l'esquisse part » ; « le trou se fait du coup à la position de l'esquisse à sa sortie, donc décalée ».
+
+**Cause** : quand on change de composant (`46 asmActivate`), le solide encore affiché est celui du composant quitté jusqu'à la fin du rejeu. Or les projections sont relues AVANT ce rejeu (`projPreUpdate`) et, pour une esquisse pas encore utilisée par une fonction, sur le solide affiché. Après la sortie de l'esquisse, l'assemblage refait le tour des autres pièces puis revient à 002 : le cercle projeté de l'Esquisse 10 (trou Ø12 en 42,5 ; −105) cherchait alors son arête dans MERLIN-44-004, ou dans une goupille, et partait sur le cercle le plus proche (lamage Ø11 en 0 ; −34,2), la ligne et le centre de perçage avec lui. Le rejeu suivant remettait les points, pas le tracé 3D ; un perçage créé entre-temps prenait la place décalée.
+
+**Correctif** : `46 asmActivate` — le solide affiché est marqué « autre » dès que le document change ; `20-70 occRefShape`, `50-esquisse-1 projEdgesFor` et `skFacesPlanes` — rien ne se lit sur un solide marqué (projections, faces porteuses nommées, intersections) : le rejeu qui suit relit tout sur le bon solide. `20-70 projRefreshRerun` — une projetée recalée sans effet sur le solide fait redessiner le tracé 3D des esquisses.
+
+**Mesuré** dans l'appli sur une copie de MERLIN-44-000 : avant, à l'ouverture, le cercle passait par 0 ; 0 (goupille) puis 0 ; −34,2 (004) et le tracé restait en −5,5…5,5 ; −39,7…78,8 ; après, 42,5 ; −105 à chaque relecture, tracé en 36,5…48,5 ; −111…8, y compris après un aller-retour dans 004 et dans une goupille, et après ouverture puis sortie de l'esquisse.
+
+**Test** : test_asm_projection_autre_piece (12 vérifications), inscrit dans run.cjs et run-fast.cjs.

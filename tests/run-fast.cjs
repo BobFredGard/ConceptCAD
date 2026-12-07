@@ -214,6 +214,7 @@ const SUITES = [
   'test_projeter_gros_step',
   'test_construction_autre_document',
   'test_asm_retirer_piece_editee',
+  'test_asm_projection_autre_piece',
   'test_contour_arc_rayon',
   'test_projeter_appui_long',
   'test_mesure_plan_construction',

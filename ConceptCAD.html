@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.6.29';
+const APP_VER='V1.6.30';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12339,6 +12339,9 @@ function occLoneStep(){
    changent pas) ; et les rejeux partiels des références (occFinalShapeRef) y font entrer l'import. */
 let _occLoneRef=null; // {doc, key, shape}
 function occRefShape(){
+  // V1.6.30 : solide affiché d'un AUTRE composant (on vient de changer de pièce, le rejeu n'a pas encore eu lieu) :
+  // aucune référence ne s'y lit — le rejeu qui suit les relit sur le bon solide (46 asmActivate)
+  if(occLive&&occLive.autre)return null;
   if(occLive&&occLive.shape)return occLive.shape;
   if(typeof occHas!=='function'||!occHas()||typeof importLoneShapes!=='function')return null;
   let key='';
@@ -12649,6 +12652,7 @@ function projRefreshRerun(pass){
     // nouvelles coordonnées et on redessine l'esquisse ouverte (tracé 2D non rafraîchi).
     try{autosave();}catch(e){}
     try{if(typeof skEdit!=='undefined'&&skEdit)drawSketch2D();}catch(e){}
+    try{sk3dRedessine();}catch(e){} // V1.6.30 : tracé 3D des esquisses visibles repris à leur nouvelle place
     return false;
   }
   if((pass||0)<REGEN_MAX_PASS){ try{rebuild((pass||0)+1);}catch(e){} return true; }
@@ -20270,6 +20274,12 @@ function asmActivate(cid,path){
   asmLeavePart();
   try{doc._env=vEnvCollect();}catch(e){} // chaque pièce garde son environnement (98-rendu-vue)
   asm.active=c.id;doc=c.doc;
+  // V1.6.30 (Fred, 07/12, MERLIN-44-000 : « en sortant de l'esquisse, regarde où l'esquisse part », « le trou se
+  // fait du coup à la position de l'esquisse à sa sortie, donc décalée ») : le solide encore affiché est celui du
+  // composant QUITTÉ. Les projections relues avant le rejeu (projPreUpdate) y cherchaient leurs arêtes : le cercle
+  // projeté de l'Esquisse 10 de 002 (Ø12) partait sur un lamage Ø11 de 004, ou sur une goupille. Il est marqué
+  // « autre » : rien ne s'y lit (occRefShape, projEdgesFor, skFacesPlanes) ; le rejeu qui suit pose le bon.
+  if(occLive)occLive.autre=true;
   try{vEnvDocApply(doc._env);}catch(e){}
   if(!c._sane){
     // Première activation : mêmes réparations qu'à l'ouverture d'un fichier (deserialise) —
@@ -29937,7 +29947,7 @@ function projPrefixSig(idx){
 function projEdgesFor(sk){
   // → tableau d'arêtes {pts,mid} (repère monde) du solide vu par l'esquisse, ou null
   let idx=-1;try{idx=skConsumerIdx(sk);}catch(e){idx=-1;}
-  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape?occLive:null; // V0.99.41 : import seul compris
+  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape&&!occLive.autre?occLive:null; // V0.99.41 : import seul compris ; V1.6.30 : jamais le solide d'un autre composant
   const key=(idx>=0&&occHas())?'f'+idx:(LS?'live':null);
   if(!key)return null;
   if(_projEdgeCache&&_projEdgeCache.has(key))return _projEdgeCache.get(key);
@@ -29984,7 +29994,7 @@ function skFacesPlanesOf(shape){
 function skFacesPlanes(sk){
   // faces planes du solide vu par l'esquisse (même règle d'antériorité que les projections)
   let idx=-1;try{idx=skConsumerIdx(sk);}catch(e){idx=-1;}
-  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape?occLive:null; // V0.99.41 : import seul compris
+  const LS=(idx>=0||!occHas())?null:occRefShape(),LV=occLive&&occLive.shape&&!occLive.autre?occLive:null; // V0.99.41 : import seul compris ; V1.6.30 : jamais le solide d'un autre composant
   const key=(idx>=0&&occHas())?'f'+idx:(LS?'live':null);
   if(!key||(key==='live'&&LV&&LV.incomplet))return null;
   const pk=key==='live'?(LV&&LV.sig&&!projImportsEnAttente()?'live|'+LV.sig:null):projPrefixSig(idx);

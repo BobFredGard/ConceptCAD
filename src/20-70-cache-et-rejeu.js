@@ -1008,6 +1008,9 @@ function occLoneStep(){
    changent pas) ; et les rejeux partiels des références (occFinalShapeRef) y font entrer l'import. */
 let _occLoneRef=null; // {doc, key, shape}
 function occRefShape(){
+  // V1.6.30 : solide affiché d'un AUTRE composant (on vient de changer de pièce, le rejeu n'a pas encore eu lieu) :
+  // aucune référence ne s'y lit — le rejeu qui suit les relit sur le bon solide (46 asmActivate)
+  if(occLive&&occLive.autre)return null;
   if(occLive&&occLive.shape)return occLive.shape;
   if(typeof occHas!=='function'||!occHas()||typeof importLoneShapes!=='function')return null;
   let key='';
@@ -1318,6 +1321,7 @@ function projRefreshRerun(pass){
     // nouvelles coordonnées et on redessine l'esquisse ouverte (tracé 2D non rafraîchi).
     try{autosave();}catch(e){}
     try{if(typeof skEdit!=='undefined'&&skEdit)drawSketch2D();}catch(e){}
+    try{sk3dRedessine();}catch(e){} // V1.6.30 : tracé 3D des esquisses visibles repris à leur nouvelle place
     return false;
   }
   if((pass||0)<REGEN_MAX_PASS){ try{rebuild((pass||0)+1);}catch(e){} return true; }
