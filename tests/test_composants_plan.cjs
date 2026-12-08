@@ -62,8 +62,10 @@ const {loadApp}=require('./appvm.cjs');
     T.geoClear();window.mepGeoDuFichier(marque(F));
     A(T.geo(v)._marque===1,'10c : rouvert sans changement : vue reprise du fichier, pas recalculée');
     T.geoClear();window.mepGeoDuFichier(Object.assign(marque(F),{ver:'autre pièce'}));
+    {const r=T.raison([v]);A(/la pièce a changé/.test(r),'10d0 : raison du recalcul dite ('+r+')');}
     A(!T.geo(v)._marque,'10d : pièce changée depuis l enregistrement : vue recalculée');
     T.geoClear();window.mepGeoDuFichier(marque(F));const tg=v.tangent;v.tangent=!tg;
+    {const r=T.raison([v]);A(/réglage de la vue/.test(r),'10e0 : raison : réglage de la vue ('+r+')');}
     A(!T.geo(v)._marque,'10e : réglage de la vue changé : vue recalculée');v.tangent=tg;
     T.geoClear();window.mepGeoDuFichier(Object.assign(marque(F),{gv:'1|ancien'}));
     A(!T.geo(v)._marque,'10e2 : fichier d’une version dont le calcul des vues a changé : vue recalculée');

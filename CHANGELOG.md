@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**979 versions**, de `2026-09-28b` à `V1.7.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**980 versions**, de `2026-09-28b` à `V1.7.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11386,3 +11386,11 @@ Dans l'application (20-30), chaque essai est limité à 8 s, sur un budget total
 **Correctif** : 98-mep-10 — `mepGeomKey` prend l'empreinte du document aux propriétés triées (`mepDocEmpreinte`, `asmCacheCanon`), retenue par empreinte brute pour ne pas la recalculer. `docHash` lui-même ne change pas : les autres caches (assemblage, dernière pièce, cotes) restent valides. Les vues enregistrées avant la V1.7.21 sont recalculées une dernière fois.
 
 **Test** : `test_composants_plan` 10e8 — mêmes réglages rangés dans un autre ordre : empreinte brute changée, empreinte du PLAN pareille. Il échoue sans le correctif. Sur une copie de SIRAP-14-002, dans un vrai navigateur : 1re ouverture, PLAN recalculé (ancienne empreinte), puis 2e et 3e ouvertures, PLAN repris du fichier sans calcul.
+
+## V1.7.22 - Le PLAN dit pourquoi il ne reprend pas les vues enregistrées
+
+**Cause** : Fred (08/12, SIRAP-14-002, en V1.7.21) : « J'ai toujours une mise à jour du plan, ce n'est pas instantané ». Sa vidéo montre « Mise à jour du plan… » pendant 7 s, à l'entrée dans le PLAN, après un dégel du posage dans l'usinage. L'enregistrement de 22:52 contient bien les 4 vues avec l'empreinte de la V1.7.21. Celui de 22:53 n'en contient plus aucune : chez lui, les vues ont été jugées périmées. Dans un vrai navigateur, ici, le fichier de 22:52 se rouvre avec ses 4 vues reprises, avec ou sans multicœur, en passant au PLAN tout de suite ou après le dégel du posage. La cause n'est pas trouvée.
+
+**Correctif** : 98-mep-10 — `mepGeoRaison` compare la clé du fichier à celle de la page, partie par partie : pièce changée, repère de la timeline, fonction sautée, corps montrés, filetages, forme exacte pas encore prête, maillage d'un corps. Il signale aussi une vue absente du fichier, un réglage de vue changé, des vues absentes ou faites par un calcul plus ancien. 98-mep-95 — la raison est écrite sous « Mise à jour du plan… » et dans la barre d'état (`window.mepPlanRaison`).
+
+**Test** : `test_composants_plan` 10d0 (pièce changée) et 10e0 (réglage de vue). Dans un vrai navigateur, avec une copie de SIRAP-14-002 dont l'empreinte du maillage a été faussée, l'animation affiche « maillage du corps b1 différent ».
