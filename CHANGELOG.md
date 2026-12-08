@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**973 versions**, de `2026-09-28b` à `V1.7.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**974 versions**, de `2026-09-28b` à `V1.7.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11317,3 +11317,21 @@ Les deux reposent des points sur la surface de l'outil en appelant beaucoup de f
 CACHE_VER changé : quelques coudes limites changent de choix (160 points déplacés de plus de 0,05 mm sur 273 000).
 
 **Test** : pièce de Fred : coudes 51 → 28 s, passe crayon 35 → 15,5 s, calcul total de l'opération 372 → 320 s. Même nombre de passes crayon (38), mêmes remontées (56), même durée d'usinage (110,7 min). Contrôle de la pièce sur tout le parcours : aucun passage sous la cote ; crête inchangée (0,027 mm). `test_fao_cretes`, `test_fao_sens` et `test_fao_gamme_3d` verts. `npm run ci` vert.
+
+## V1.7.16 - Suppression de faces : plus de refus à tort ni d’écran figé sur les grosses pièces STEP
+
+**Cause** (Fred, 08/12, Carter Droit, STEP de 2 155 faces : « c'est vraiment galère la suppression. Ça ne fonctionne vraiment pas bien, ça calcule longtemps pour des fois rien supprimer ») :
+- dans l'application, presque toute suppression était **refusée à tort** : le garde-fou « les faces voisines partent hors de la pièce » comparait la boîte de la pièce affichée (faite sur ses triangles, serrée) à celle du résultat (sans triangles, sur les pôles : +6 mm). La suppression partait alors au rebouchage, puis face par face : 9 à 11 s pour une suppression de 3 s, ou rien au bout des 20 s du délai ;
+- le rebouchage de trou prenait un **congé rentrant** (quart de cylindre creux) pour un trou : la découpe du bouchon tenait le noyau 100 à 190 s, pour échouer ;
+- autour du calcul, l'écran restait figé ~50 s : recherche des faces visées (boîte exacte de chaque surface libre du STEP, 7 s par face) et noms des faces (boîte exacte de toutes les faces, avant et après) ;
+- le solide partait au calcul de fond et en revenait en BRep texte (35 Mo, 1 s de chaque côté).
+
+**Correctif** :
+- `20-30` : garde-fou de débord sur des boîtes **sans triangles des deux côtés** (`occBoxMinMax(s,true)`), dans la suppression et le rebouchage ;
+- `20-30` : rebouchage seulement pour un vrai trou (parois de même axe couvrant au moins 3/8 de tour, `occFaceCreuse` rend l'angle) ;
+- `20-30` : boîtes exactes des faces gardées par empreinte (`OCC_BOITES`, celle des facettes gardées, à 12 chiffres) : une face que l'opération n'a pas touchée n'est plus remesurée ; `occFaceExacte` écarte d'abord les faces par leur boîte rapide ;
+- `20-70` : photo des noms d'entrée prise seulement quand le résultat de la suppression est là (pas pendant le calcul de fond) ;
+- `21-suppression-face-calcul` : échange avec le calcul de fond en BRep **binaire** (exact, 3 à 6 fois plus rapide).
+
+**Test** : Carter Droit dans l'application, les deux suppressions du fichier : 9,2 → 6,0 s et 9,1 → 2,8 s en tâche de fond ; sur la page, 11 → 3 s ; nouvelle suppression d'un trou : 3 s, écran figé 0,6 s. Rejeu complet hors application : 77 → 10 s, **noms des 2 001 faces identiques** à V1.7.15. Congé rentrant pris pour un trou : 130 s → 0,06 s pour le refus. Suites de suppression de faces (dont platine STEP et trous rebouchés), noms partout, répétitions, scinder : vertes ; npm run ci vert.
+

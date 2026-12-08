@@ -189,13 +189,14 @@ function delWkMain(){
       return;
     }
     try{
-      s=occBrepRead(m.brep);
+      // V1.7.16 : BRep binaire (m.bin) — exact, et 3 à 6 fois plus rapide que le texte (Carter Droit : 35 Mo)
+      s=m.bin?occBinRead(m.brep):occBrepRead(m.brep);
       hs=m.idx.map(i=>occFaceAt(s,i));
       if(hs.some(h=>!h))throw new Error('face introuvable après transfert au worker');
       const res=occDelFacesTry(s,hs);
-      const brep=res.r?occBrepWrite(res.r):null;
+      const brep=res.r?(m.bin?occBinWrite(res.r):occBrepWrite(res.r)):null;
       if(res.r)try{res.r.delete();}catch(e){}
-      fin({kept:res.kept,err:res.err,warnings:res.warnings,brep});
+      fin({kept:res.kept,err:res.err,warnings:res.warnings,brep,bin:!!m.bin});
     }catch(e){fin({err:String((e&&e.message)||e)});}
     finally{hs.forEach(h=>{try{if(h)h.delete();}catch(e){}});if(s)try{s.delete();}catch(e){}}
   };
@@ -206,7 +207,7 @@ function delWkSource(){
     occBinPush,occDispose,occUnifyKeepEdges,occUnify,occCoqueValide,occBoxMinMax,occDelFaceDebord,
     occDeleteFacesOnce,occDelFacesTry,occBrepWrite,occBrepRead,occFaceAt,
     occCut,occCutEach,occCutKids,occThrCut,occtV3Compat,
-    occTriPos,occMeshShape,occFacePlane,occMeshParallele,occBinRead, // V0.99.48 : maillage fin de la FAO
+    occTriPos,occMeshShape,occFacePlane,occMeshParallele,occBinRead,occBinWrite, // V0.99.48 : maillage fin de la FAO ; V1.7.16 : suppression en binaire
     occCurvePts,occHlrEdgePts,occHlrPaquet, // V0.99.50 : vues de la mise en plan (21-vues-plan-calcul)
     occDelReboucher,occDelBouchon,occSubShapes,occShellToSolid,occShapeVolume,occShapeCopy,occFuse,occSurfKind,occFaceArea,occFaceCreuse,occDot3,occSub3,occCross3,occDelFlancPoint,occSplitRun,occDelBouchonLisse, // V0.99.58 : trou rebouché
     occDelRaccords,occEdgeTangent,occSurfNormalAt]; // V0.99.65 : congés de raccord retirés avec les faces
@@ -248,7 +249,7 @@ function delWkMsg(me,m){
   }
   if(m.t==='fin'&&me.job&&me.job.key===m.id){
     clearTimeout(me.timer);me.job=null;
-    delWkFin(m.id,{brep:m.brep||null,kept:m.kept|0,err:m.err,warnings:m.warnings||[],ms:m.ms});
+    delWkFin(m.id,{brep:m.brep||null,bin:!!m.bin,kept:m.kept|0,err:m.err,warnings:m.warnings||[],ms:m.ms});
     delWkPump();
     delWkReplay(m.id);
   }
@@ -317,7 +318,7 @@ function delWkPump(){
   delWk.job=j;
   if(j.kind==='tess'){delWk.w.postMessage({t:'job',kind:'tess',id:j.key,brep:j.brep,lin:j.lin,ang:j.ang});return;}
   delWk.w.postMessage(j.kind==='thr'?{t:'job',kind:'thr',id:j.key,brep:j.brep,voids:j.voids,lin:j.lin,ang:j.ang}
-    :{t:'job',id:j.key,brep:j.brep,idx:j.idx});
+    :{t:'job',id:j.key,brep:j.brep,idx:j.idx,bin:!!j.bin});
 }
 let delWkFond=false; // V0.99.16 : rejeu de contrôle de la pièce gardée en cours (20-75) — ses calculs ne relancent pas l'affichage
 let delWkAttenteN=0; // V0.99.16 : réponses « en cours » données au rejeu (solide provisoire, sans ce calcul) — contrôle de la pièce gardée (20-75)
@@ -328,7 +329,7 @@ function delWkAsk(key,result,hs,fid,ckPre){
   const e=delWkRes.get(key);
   if(e&&e.st==='fin'){
     let r=null,err=e.err;
-    if(e.brep){try{r=occBrepRead(e.brep);}catch(x){err=(x&&x.message)||String(x);}}
+    if(e.brep){try{r=e.bin?occBinRead(e.brep):occBrepRead(e.brep);}catch(x){err=(x&&x.message)||String(x);}}
     return{res:{r,kept:r?e.kept:0,err:err||'résultat illisible',warnings:e.warnings.slice()}};
   }
   if(e){if(!delWkFond)e.fond=false;delWkAttenteN++;return{pending:true,msg:'calcul en cours… (corps affiché sans la suppression)'};}
@@ -342,14 +343,15 @@ function delWkAsk(key,result,hs,fid,ckPre){
   try{ex.delete();}catch(x){}
   if(idx.length<hs.length||idx.some(v=>v==null))return{res:null}; // inattendu : synchrone
   let brep;
-  try{brep=occBrepWrite(result);}catch(x){return{res:null};}
+  const bin=!!(occt.BinTools&&occt.BinTools.Write&&occt.BinTools.Read);
+  try{brep=bin?occBinWrite(result):occBrepWrite(result);}catch(x){return{res:null};}
   // Même travail déjà lancé ou fini sous une autre clé : on le partage (alias).
   const sig=fid+'|'+idx.join(',')+'|'+(ckPre||'');
   for(const x of delWkRes.values())if(x.sig===sig){delWkRes.set(key,x);return delWkAsk(key,result,hs,fid,ckPre);}
   // Une nouvelle version de la même fonction (édition) rend caduques ses travaux en attente.
   for(let i=delWkQ.length-1;i>=0;i--)if(delWkQ[i].fid===fid){delWkRes.delete(delWkQ[i].key);delWkQ.splice(i,1);}
   delWkRes.set(key,{st:'run',sig,fond:delWkFond});
-  delWkQ.push({key,fid,brep,idx});
+  delWkQ.push({key,fid,brep,idx,bin});
   try{delWkStart();}catch(x){delWkOff=(x&&x.message)||String(x);delWkQ.length=0;delWkRes.delete(key);return{res:null};}
   delWkPump();
   delWkAttenteN++;
