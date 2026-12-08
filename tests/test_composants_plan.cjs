@@ -70,6 +70,22 @@ const {loadApp}=require('./appvm.cjs');
     T.geoClear();{const o=marque(F);delete o.gv;window.mepGeoDuFichier(o);}
     A(!T.geo(v)._marque,'10e3 : fichier d’avant la marque de version : vue recalculée');
     T.geoClear();window.mepGeoDuFichier(null);
+    // V1.7.18 : vue rendue (rendu 3D / réaliste) gardée avec son image ; image douteuse refusée
+    {
+      v.render3d=true;T.geoClear();const gr=T.geo(v);
+      gr.img3d={url:'data:image/png;base64,iVBORw0KGgo=',lx:0,ly:0,lw:10,lh:10};
+      const Fr=window.mepGeoVersFichier();
+      A(Fr&&Fr.vues[v.id]&&Fr.vues[v.id].geo.img3d&&Fr.vues[v.id].geo.img3d.url===gr.img3d.url,'10e4 : vue rendue mise dans le fichier avec son image');
+      T.geoClear();window.mepGeoDuFichier(Fr);
+      A(T.geo(v).img3d&&T.geo(v).img3d.url===gr.img3d.url,'10e5 : rouverte : vue rendue reprise du fichier, pas recalculée');
+      const Fb=JSON.parse(JSON.stringify(Fr));Fb.vues[v.id].geo.img3d.url='javascript:alert(1)';Fb.vues[v.id].geo._marque=1;
+      T.geoClear();window.mepGeoDuFichier(Fb);
+      A(!T.geo(v)._marque,'10e6 : image douteuse dans le fichier : vue recalculée');
+      T.geoClear();const gn=T.geo(v);gn.img3d=null;
+      const Fn=window.mepGeoVersFichier();
+      A(!Fn||!Fn.vues[v.id],'10e7 : vue rendue sans image : pas gardée');
+      v.render3d=false;T.geoClear();window.mepGeoDuFichier(null);T.geo(v);
+    }
     // V1.4.5 : formes exactes gardées avec l'image — relues sans rejouer le composant
     {
       asmExactFree(C);asmExactOfQuiet(C);

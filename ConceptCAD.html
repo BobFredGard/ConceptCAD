@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.17';
+const APP_VER='V1.7.18';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -115177,13 +115177,19 @@ function filmFrame(){
     let c=mepGeoCache.get(v.id);
     if((!c||c.ver!==ver)&&mepGeoFichier&&mepGeoFichier.ver===ver){
       const e=mepGeoFichier.vues[v.id];
-      if(e&&e.geo&&Array.isArray(e.geo.els)){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+      if(e&&e.geo&&Array.isArray(e.geo.els)&&(!e.geo.img3d||(typeof e.geo.img3d.url==='string'&&MEP_IMG_OK.test(e.geo.img3d.url)))){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+      else if(e)delete mepGeoFichier.vues[v.id]; // V1.7.18 : entrée refusée (image douteuse) : ni reprise ni réenregistrée
     }
     return c;
   }
+  const MEP_IMG_OK=/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/;
   function mepGeoGardable(v,geo){
-    // lignes seules : ni rendu 3D, ni ombrage, ni perspective (images, faces) — géométrie exacte
-    return !!geo&&/^OCCT/.test(geo.src||'')&&!v.shade&&!v.render3d&&!v.real&&!mepPerspOf(v)&&!geo.img3d&&!geo.faces;
+    // géométrie exacte (OCCT), sans faces ombrées ; V1.7.18 : vues rendues (rendu 3D, rendu réaliste,
+    // perspective) gardées aussi, avec leur image (Fred, 08/12 : SIRAP-14-002, « Plan recalculé »)
+    if(!geo||!/^OCCT/.test(geo.src||'')||geo.faces||(v.shade&&!v.render3d&&!v.real))return false;
+    const img=(v.render3d||v.real)&&!v.section&&!v.detail;
+    if(img)return !!(geo.img3d&&typeof geo.img3d.url==='string'&&MEP_IMG_OK.test(geo.img3d.url));
+    return !geo.img3d;
   }
   function mepGeoVersFichier(){
     // vues à jour des planches du document → {v, ver, vues} ou null

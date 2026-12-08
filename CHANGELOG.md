@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**975 versions**, de `2026-09-28b` à `V1.7.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**976 versions**, de `2026-09-28b` à `V1.7.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11344,3 +11344,11 @@ CACHE_VER changé : quelques coudes limites changent de choix (160 points dépla
 **Correctif** : nouveau numéro `PARCOURS_VER`, pour les parcours FAO seulement (sur le poste et dans le fichier : `parcoursVerOK`). `CACHE_VER` ne vaut plus que pour le moteur de géométrie. Les deux partent de la même valeur, donc rien n'est à refaire en passant à cette version. Une future correction de la FAO change `PARCOURS_VER` : seules les opérations concernées se recalculent, et la pièce s'ouvre sans être reconstruite.
 
 **Test** : `test_fao_bundle`, `test_fao_cache_idb` et `test_fao_stale_why` vérifient les parcours avec `PARCOURS_VER`. `npm run ci` vert.
+
+## V1.7.18 - Les vues rendues du PLAN ne sont plus recalculées à chaque ouverture
+
+**Cause** : Fred (08/12) : « Cette histoire de numéro de version peut-il s'appliquer aussi à la mise en plan ? », sur SIRAP-14-002, « Plan recalculé ». Le numéro de version n'y était pour rien : depuis V1.4.4, le fichier ne gardait que les vues en traits. Les vues rendues (rendu 3D, rendu réaliste, perspective) étaient toujours écartées et refaites à chaque ouverture. Sur SIRAP-14-002, 2 vues sur 4 : la vue de dessus en rendu réaliste et la vue 3D en perspective.
+
+**Correctif** : `mepGeoGardable` (98-mep-10) garde aussi ces vues, avec leur image (PNG en base64, vérifiée). Une vue rendue sans image n'est pas gardée. À la lecture, une image qui n'est pas un PNG en base64 est refusée et jetée : la vue est recalculée. Les vues ombrées restent calculées à l'ouverture.
+
+**Test** : `test_composants_plan` 10e4 à 10e7 : vue rendue rangée avec son image, reprise à l'ouverture, image douteuse refusée, vue sans image non gardée. `npm run ci` vert.
