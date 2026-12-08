@@ -73,7 +73,11 @@ function faoAnimPaths(mode){
     }else{
       add([[50,50]],'helix');
       for(let r=6;r<=36;r+=6)add(circ(50,50,r,Math.PI),'glide'); // boucles qui grossissent sur place, jusqu'aux deux parois
-      if(mode==='cercles'){ for(let x=56;x<=110;x+=6)add(circ(x,50,36,Math.PI),'glide'); }
+      if(mode==='cercles'){ // V1.7.2 : un seul grand arc de paroi à paroi (la fraise fait les coins) — puis retour dans le vide
+        const a=14,Rg=(36*36+a*a)/(2*a),al=Math.asin(36/Rg);
+        for(let x=74;x<=132;x+=4.5){ const P=[[x-3,86]];
+          for(let i=0;i<=24;i++){ const t=al-i/24*2*al; P.push([x+a-Rg+Rg*Math.cos(t),50+Rg*Math.sin(t)]); }
+          add(P,'cut'); } }
       else{ // fond de cuve : petit rayon, grand rayon, petit rayon — puis retour dans le vide
         const a=14,rk=7,Rg=((36-rk)*(36-rk)+a*a-rk*rk)/(2*(a-rk)),al=Math.asin((36-rk)/(Rg-rk));
         for(let x=74;x<=132;x+=4.5){ const P=[[x-3,86]];

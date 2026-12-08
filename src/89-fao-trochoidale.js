@@ -38,7 +38,7 @@ function faoTrCfg(op,D,H){
     // qui pourront avoir un maximum, la valeur par défaut et un minimum ») : dans un virage, la passe tourne avec la
     // rainure ; côté extérieur elle avance plus (≤ prise maxi), côté intérieur moins (≥ prise mini)
     pasMaxi:null,pasMini:null,
-    // forme des passes : 'cuve' (fond de cuve, d'une paroi à l'autre), 'cercles' (grands cercles, d'une
+    // forme des passes : 'cuve' (fond de cuve, d'une paroi à l'autre), 'cercles' (un seul grand arc, d'une
     // paroi à l'autre), 'boucles' (petites boucles de rayon réglable, en traits côte à côte)
     forme:(op&&(op.trForme==='boucles'||op.trForme==='cercles'))?op.trForme:'cuve',
     rb:(op&&(op.trForme==='boucles'||isFinite(+op.trRb)&&+op.trRb>0))?num(op&&op.trRb,+(d*0.5).toFixed(2),0.05*d,d*1000):1e6,
@@ -92,7 +92,7 @@ function* faoGenTrochIt(mesh,o){
   Rb=Math.max(w,Math.min(Rb,0.5*Math.min(lx1-lx0,ly1-ly0)+Math.max(0,-Rz)+1));
   // dehors : de quoi poser la fraise et faire grossir les boucles ; en fond de cuve, de quoi poser dans le vide
   // une passe à pleine largeur AVANT le brut (V1.6.35 : toutes les passes d'une entrée par l'extérieur sont aplaties)
-  const ext=r+Math.max(2*Math.min(Rb,0.5*D),C.forme==='cuve'?1.45*Rb+3*w:0)+2;
+  const ext=r+Math.max(2*Math.min(Rb,0.5*D),C.forme!=='boucles'?1.45*Rb+3*w:0)+2;
   const mg=Math.max(0,-Rz)+ext+1;
   lx0-=mg;ly0-=mg;lx1+=mg;ly1+=mg;
   let g=Math.max(0.08,Math.min(0.4,w/3));
@@ -280,10 +280,13 @@ function* faoGenTrochIt(mesh,o){
        un virage), ou retour aux cercles après avoir arrondi la dernière passe (roundUp). */
     // (seulement pour les grandes passes : les restes — coins, bandes minces — se font en petites boucles rondes)
     const wX=Math.max(w,+C.pasMaxi||w),wN=Math.min(w,isFinite(+C.pasMini)?+C.pasMini:0.3*w);
-    const cuve=C.forme==='cuve',LAM0=0.39,rhoCuve=Math.max(rhoMin,Math.min(0.2*D,0.5*Math.min(Rb,rhoTop))),eLead=w+g;
+    // V1.7.2 (Fred, 08/12 : « grands cercles qui partent d'un coté puis arrivent à l'autre. C'est la forme de l'outil qui
+// fait les 2 rayons d'entrée ») : « Grands cercles » = fond de cuve SANS petits rayons — un seul arc de paroi à paroi
+    const arcSeul=C.forme==='cercles';
+    const cuve=C.forme==='cuve'||arcSeul,LAM0=0.39,rhoCuve=Math.max(rhoMin,Math.min(0.2*D,0.5*Math.min(Rb,rhoTop))),eLead=w+g;
     const cuveGeo=function(cx,cy,rho,tx,ty,lam){
       const sg=ccw?1:-1,sx=-ty*sg,sy=tx*sg; // la passe va de −ρ à +ρ le long de s
-      const a=lam*rho,rk=0.5*a,Rg=lam>=1-1e-9?rho:((rho-rk)*(rho-rk)+a*a-rk*rk)/(2*(a-rk));
+      const a=lam*rho,rk=arcSeul?0:0.5*a,Rg=lam>=1-1e-9?rho:((rho-rk)*(rho-rk)+a*a-rk*rk)/(2*(a-rk));
       const W=function(u,v){return [cx+u*tx+v*sx,cy+u*ty+v*sy];};
       const cu=a-Rg,L=Math.max(1e-9,Rg-rk),ju=cu+Rg*(-cu)/L,jv=Rg*(rho-rk)/L;
       return {S1:W(0,-rho),J1:W(ju,-jv),AP:W(a,0),J2:W(ju,jv),S2:W(0,rho),K1:W(0,-(rho-rk)),K2:W(0,rho-rk),CC:W(cu,0),
@@ -898,7 +901,7 @@ function faoTrochRows(d,setup,op){
   rf.appendChild(faoLab('Forme des passes'));
   rf.appendChild((typeof faoSelAnim==='function'?faoSelAnim:faoSel)([
     ['cuve','Fond de cuve','La fraise travaille d’une paroi à l’autre : elle entre par un petit rayon le long d’une paroi, traverse par un grand rayon, sort par un petit rayon le long de l’autre paroi, puis revient dans le vide et avance d’un pas. Les passages étroits et les restes se font en boucles rondes.'],
-    ['cercles','Grands cercles','Des cercles complets aussi grands que la place le permet : ils vont d’une paroi à l’autre et avancent d’un pas à chaque tour.'],
+    ['cercles','Grands cercles','Comme le fond de cuve, mais d’un seul grand arc : la fraise part d’une paroi et arrive sur l’autre, son propre rayon fait les coins, puis elle revient dans le vide et avance d’un pas.'],
     ['boucles','Petites boucles','Des boucles rondes de rayon choisi, en traits côte à côte : la fraise reste toujours près de la matière (comme dans une rainure étroite).']],
     C.forme,function(v){if(v==='boucles'||v==='cercles')op.trForme=v;else delete op.trForme;if(v!=='boucles')delete op.trRb;},
     'Dessin de chaque passe. Dans une rainure à peine plus large que la fraise, les trois formes donnent les mêmes boucles rondes.'));

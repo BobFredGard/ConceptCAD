@@ -175,8 +175,15 @@ const vm=require('vm');
     const rayon=function(mv){let m=0;for(let i=1;i<mv.length;i++){const a=mv[i].arc;if(a&&a.troch){const q=Math.hypot(a.i,a.j);if(q>m)m=q;}}return m;};
     const CG=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trForme:'cercles'}),dG=CG.diag||{},sG=sim(CG,[15,5,65,35],true);
     P.push('grands cercles : '+JSON.stringify(dG)+' '+JSON.stringify(sG));
-    att(dG.helix===1&&!dG.cuves&&Math.abs(rayon(CG)-10.8)<0.3,'3b : grands cercles : jusqu’aux deux parois (rayon '+rayon(CG).toFixed(2)+' pour 10,8)');
-    att(dG.loops<dC.loops,'3b : grands cercles : moins de boucles qu’en petites boucles ('+dG.loops+' / '+dC.loops+')');
+    // V1.7.2 (Fred, 08/12 : « grands cercles qui partent d'un coté puis arrivent à l'autre. C'est la forme de l'outil qui
+    // fait les 2 rayons d'entrée ») : un seul grand arc de paroi à paroi, sans les petits rayons du fond de cuve
+    // passes : suites d'arcs entre deux lignes — fond de cuve = 4 arcs (petit, grand, grand, petit) ; grand arc seul = 2 moitiés égales
+    const passes=function(mv){let un=0,trois=0,seq=[];
+      const fin=function(){if(seq.length===2&&Math.abs(seq[0]-seq[1])<0.01)un++;
+        if(seq.length===4&&Math.abs(seq[1]-seq[2])<0.01&&Math.abs(seq[0]-seq[3])<0.01&&seq[1]>1.5*seq[0])trois++;seq=[];};
+      for(let i=1;i<mv.length;i++){const a=mv[i].arc;if(a&&a.troch)seq.push(Math.hypot(a.i,a.j));else fin();}fin();return {un:un,trois:trois};};
+    const pG=passes(CG);
+    att(dG.helix===1&&dG.cuves>=20&&pG.un>=dG.cuves*0.8&&pG.trois===0,'3b : grands cercles : un seul grand arc d’une paroi à l’autre, sans petits rayons ('+JSON.stringify(pG)+' sur '+dG.cuves+' passes)');
     att(sG.ray===0&&sG.plongee===0&&sG.reste<coins+3&&dG.lifts<=1,'3b : grands cercles : prise ≤ pas, tout vidé sauf les coins ('+JSON.stringify({ray:sG.ray,pire:sG.rayPire,reste:sG.reste,lifts:dG.lifts})+')');
     const gG=faoGardePiece(CG,ML,{D:D,kind:'flat',tol:0.01,secu:30});
     att(gG.n===0&&gG.nr===0,'3b : grands cercles : aucune coupe dans la pièce ('+gG.n+', '+gG.nr+')');

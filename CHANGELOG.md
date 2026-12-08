@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**960 versions**, de `2026-09-28b` à `V1.7.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**961 versions**, de `2026-09-28b` à `V1.7.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11078,3 +11078,18 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 
 **Test** :
 - `test_fao_depart_hauteur` : haut des dents = longueur de coupe (Lc 45 et 25), gorges gardées sur une pointe haute.
+
+## V1.7.3 - Trochoïdal : « Grands cercles » d'une paroi à l'autre en un seul arc
+
+**Demande** (Fred, 08/12) : « Pour la fonction grands cercles, c'est le même principe que Trochoïdal, je veux de grands cercles qui partent d'un coté puis arrive à l'autre. C'est la forme de l'outil qui fait les 2 rayons d'entrée. Cela ressemble au fond de cuve, mais sans déterminer les rayons d'entrée et de sortie. » Croquis confirmé : un seul arc par passe ; dans le fond de cuve, les petits rayons restent tangents au grand.
+
+**Avant** : « Grands cercles » faisait des cercles complets qui avançaient d'un pas.
+
+**Correctif** :
+- `89-fao-trochoidale` : « Grands cercles » passe par le calcul du fond de cuve, sans petits rayons (`arcSeul`, rk = 0). Chaque passe est un seul arc de paroi à paroi, puis un retour dans le vide. Prises mini et maxi, passes hors du brut sautées et finition des parois sont les mêmes.
+- `88-fao-83` : l'animation de « Grands cercles » montre ces arcs ; la fiche décrit la forme.
+
+**Test** :
+- `test_fao_trochoidale` 3b : les passes en grands cercles sont des arcs seuls, sans aucun « petit, grand, petit ». La prise reste ≤ pas, tout est vidé sauf les coins, sans coupe dans la pièce.
+- Pièce de Fred : 161 passes de paroi à paroi (162 en fond de cuve). Le programme passe de 1 343 à 1 018 lignes. Il reste 0,017 mm sur les parois, sans coupe.
+- `npm run ci` vert.
