@@ -261,6 +261,8 @@ function faoPost(job,postId){
       // surcharge de l'opération). Par défaut identiques au groupe → sortie inchangée.
       const CB=b.cut||faoOpCutting(b.op,job);
       const SB=faoFmtS(CB.s), F=faoFmtF(CB.f), FP=faoFmtF(CB.plunge), FE=faoFmtF(CB.entry), FR=faoFmtF(CB.retract);
+      // V1.7.4 : retours dans le vide du Trochoïdal — à l'avance de liaison (m.lk) ou en G0 au fond (m.g0)
+      const FL=(b.op&&b.op.type==='troch'&&typeof faoTrFLiaison==='function')?faoFmtF(faoTrFLiaison(b.op,job)):F;
       if(SB!==sCur){ nc('S'+SB); sCur=SB; }
       // V0.95.3 : copie d'une répétition — origine propre (G55…) et libellé
       if(b.xf&&b.xf.wcs&&b.xf.wcs!==wcsCur){ nc('G0 Z'+faoFmtXYZ(safe-OZ)); nc(b.xf.wcs); wcsCur=b.xf.wcs; if(prev)prev={x:prev.x,y:prev.y,z:safe}; }
@@ -439,6 +441,8 @@ function faoPost(job,postId){
           }else if(m.pgd&&!m.arc){ mm.x+=+m.pgd[0]||0; mm.y+=+m.pgd[1]||0; }
           const X='X'+faoFmtXYZ(mm.x), Y='Y'+faoFmtXYZ(mm.y), Z='Z'+faoFmtXYZ(mm.z);
           if(m.r){ g0(X,Y,Z); first=true; }
+          else if(m.g0){ nc('G0 '+X+' '+Y+' '+Z); first=false; } // (au fond, dans le vidé : pas de plongée après)
+          else if(m.lk){ swJust=false; nc('G1 '+X+' '+Y+' '+Z+fw(FL)); first=false; }
           else if(m.cmp){ swJust=false; nc(m.cmp+' G1 '+X+' '+Y+' '+Z+fw(F)); first=false; }
           else{
             const plunge=first&&/Z/.test(Z);
@@ -472,6 +476,8 @@ function faoPost(job,postId){
         // V0.61.0 : rapides déjà normalisés par faoSeqSafe (dégagement + liaisons).
         const X='X'+faoFmtXYZ(m.x-ox), Y='Y'+faoFmtXYZ(m.y-oy), Z='Z'+faoFmtXYZ(m.z-oz);
         if(m.r){ nc('G0 '+X+' '+Y+' '+Z); first=true; }
+        else if(m.g0){ nc('G0 '+X+' '+Y+' '+Z); first=false; } // V1.7.4 : retour en rapide au fond (pas de plongée après)
+        else if(m.lk){ nc('G1 '+X+' '+Y+' '+Z+fw(FL)); first=false; }
         else if(m.arc){ nc(faoArcWords(m,ox,oy,oz)+fw(m.ent?FE:F)); first=false; }
         else if(CW){ nc(CW+'G1 '+X+' '+Y+' '+Z+fw(F)); first=false; }
         else{
@@ -652,6 +658,9 @@ function faoPrevToggleFast(){
 }
 let faoPrevMissing=0; // ops sans parcours en memoire lors du dernier redraw en LECTURE
 const FAO_COL_RAPIDE=0xffd60a, FAO_COL_REMONTEE=0xff2d92; // mêmes couleurs dans l'aperçu et la simulation
+// V1.7.4 (Fred, 08/12 : « une couleur par type, du moins ceux qui n'existent pas encore ») : retour dans le vide à l'avance
+// de liaison (G1 rapide) — violet ; les retours à l'avance de coupe et en G0 gardent les couleurs des liaisons et des rapides
+const FAO_COL_LIAISON=0xbf5af2;
 function faoSegSplit(moves,clip,prev0){
   // Segments par PAIRE CONSECUTIVE de la séquence réelle : coupe->coupe en
   // vert, tout passage par un rapide en rouge. Aucune liaison fantôme.
@@ -666,7 +675,7 @@ function faoSegSplit(moves,clip,prev0){
   // REMONTÉES (`ret`) = G0 strictement vertical qui monte, séparé des autres
   // rapides pour être reconnaissable à l'écran.
   // -> {cut:[x,y,z,...], rap:[...], ret:[...], plg:[...], prev:move|null}
-  const out={cut:[],rap:[],ret:[],plg:[],prev:null};
+  const out={cut:[],rap:[],ret:[],plg:[],lk:[],prev:null};
   if(!moves||!moves.length){ out.prev=(prev0===undefined)?null:prev0; return out; }
   let prev=(prev0===undefined)?null:prev0;
   const seg=function(arr,ax,ay,az,bx,by,bz,coupe){
@@ -683,8 +692,8 @@ function faoSegSplit(moves,clip,prev0){
       // en vert avec les plongées (demande : « transitions en vert, comme pour
       // la plongée »).
       const ret=!!m.r&&Math.abs(m.x-prev.x)<1e-9&&Math.abs(m.y-prev.y)<1e-9&&m.z>prev.z+1e-9;
-      const arr=ret?out.ret:((m.r)?out.rap:((plg||m.ent||m.tr)?out.plg:out.cut)); // le segment prend la commande de SA destination
-      const coupe=!m.r;
+      const arr=ret?out.ret:((m.r||m.g0)?out.rap:(m.lk?out.lk:((plg||m.ent||m.tr)?out.plg:out.cut))); // le segment prend la commande de SA destination
+      const coupe=!m.r&&!m.g0&&!m.lk; // (V1.7.4 : retours dans le vide hors coupe, non bornés par la zone)
       if(m.arc&&!prev.r){
         let pp={x:prev.x,y:prev.y,z:prev.z};
         faoArcSegs(prev,m).forEach(function(q){
@@ -776,6 +785,7 @@ function faoPrevAdd(group,sp){
     add(sp.rap,FAO_COL_RAPIDE,a,2);
     add(sp.ret||[],FAO_COL_REMONTEE,a,2);
   }
+  add(sp.lk||[],FAO_COL_LIAISON,undefined,2);
   add(sp.plg||[],0x30d158,undefined,2);
   return objs;
 }

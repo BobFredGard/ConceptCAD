@@ -31,5 +31,12 @@ const create=mk(THREE,function(){},1,function(){return '';});
  att(/faoViewerToolCreate\(true,kind,cr,d,tp,lcS\)/.test(s),'faoDepSync passe la hauteur à faoViewerToolCreate');
  att(/const sig=\[[^\]]*\blcS\b/.test(s),'la hauteur fait partie de la signature (fiche modifiée → fraise redessinée)');
  att(/H:T\.H\|\|30/.test(s),'la prise à la souris suit la hauteur réelle');}
+// 4 : V1.7.2 — les gorges (dents) montent jusqu'en haut de la longueur de coupe (Fred, 08/12 : Lc 45, dents bien sous 42)
+{const span=new Function(fn(sim,'faoFluteSpan')+'return faoFluteSpan;')();
+ const fill=fn(sim,'faoViewerToolFill');
+ att(/y0\+ySpan\*t/.test(fill),'les gorges suivent faoFluteSpan');
+ [[0,45],[0.05,45],[0.2,25]].forEach(function(c){const top=(c[0]+span(c[0])+0.05)*c[1];
+  att(Math.abs(top-c[1])<1e-9,'haut des dents '+top.toFixed(2)+' mm pour Lc '+c[1]+' (attendu '+c[1]+')');});
+ att(span(0.99)>0,'pointe haute : gorges gardées');}
 console.log('test_fao_depart_hauteur : '+(n-bad)+'/'+n);
 process.exit(bad?1:0);

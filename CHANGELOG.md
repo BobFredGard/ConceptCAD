@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**959 versions**, de `2026-09-28b` à `V1.7.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**962 versions**, de `2026-09-28b` à `V1.7.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11065,3 +11065,53 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_fao_sketch_zone` : arc R30 d'une zone suivi à 0,01 mm près.
 - Pièce de Fred : un seul tour de finition, au plus 0,004 mm laissé dans les rayons, aucune coupe dans la pièce.
 - `npm run ci` vert (11 suites).
+
+## V1.7.2 - Usinage : dents de la fraise sur toute la longueur de coupe
+
+**Demande** (Fred, 08/12) : « pour une fraise avec une hauteur de coupe de 45mm, les dents sont bien en-dessous les 42mm que je dois usiner ! »
+
+**Cause** :
+- V1.6.31 avait mis le corps de la fraise à la longueur de coupe de la fiche, mais les gorges (les dents) n'en couvraient que 60 % : 27 mm environ sur 45. La fraise semblait trop courte pour la profondeur à usiner.
+
+**Correctif** :
+- `88-fao-70` (`faoFluteSpan`) : les gorges montent du haut de l'arc jusqu'en haut de la longueur de coupe. Vaut pour la simulation et la fraise glissée au point de départ, tous types de fraises.
+
+**Test** :
+- `test_fao_depart_hauteur` : haut des dents = longueur de coupe (Lc 45 et 25), gorges gardées sur une pointe haute.
+
+## V1.7.3 - Trochoïdal : « Grands cercles » d'une paroi à l'autre en un seul arc
+
+**Demande** (Fred, 08/12) : « Pour la fonction grands cercles, c'est le même principe que Trochoïdal, je veux de grands cercles qui partent d'un coté puis arrive à l'autre. C'est la forme de l'outil qui fait les 2 rayons d'entrée. Cela ressemble au fond de cuve, mais sans déterminer les rayons d'entrée et de sortie. » Croquis confirmé : un seul arc par passe ; dans le fond de cuve, les petits rayons restent tangents au grand.
+
+**Avant** : « Grands cercles » faisait des cercles complets qui avançaient d'un pas.
+
+**Correctif** :
+- `89-fao-trochoidale` : « Grands cercles » passe par le calcul du fond de cuve, sans petits rayons (`arcSeul`, rk = 0). Chaque passe est un seul arc de paroi à paroi, puis un retour dans le vide. Prises mini et maxi, passes hors du brut sautées et finition des parois sont les mêmes.
+- `88-fao-83` : l'animation de « Grands cercles » montre ces arcs ; la fiche décrit la forme.
+
+**Test** :
+- `test_fao_trochoidale` 3b : les passes en grands cercles sont des arcs seuls, sans aucun « petit, grand, petit ». La prise reste ≤ pas, tout est vidé sauf les coins, sans coupe dans la pièce.
+- Pièce de Fred : 161 passes de paroi à paroi (162 en fond de cuve). Le programme passe de 1 343 à 1 018 lignes. Il reste 0,017 mm sur les parois, sans coupe.
+- `npm run ci` vert.
+
+## V1.7.4 - Trochoïdal : retours dans le vide au choix, chacun dans sa couleur
+
+**Demande** (Fred, 08/12) : « Sur les parcours, on ne voit pas les mouvements en rapide, tout est bleu. » Puis : « Les 3 avec changement de couleur et 3 options, au choix de l'opérateur », « mais prévoir une couleur par type », « du moins ceux qui n'existent pas encore ».
+
+**Cause** : après chaque passe, la fraise revient au départ de la suivante en restant au fond, dans le vidé. Ces retours étaient des G1 à l'avance de coupe, dessinés en bleu comme la coupe.
+
+**Correctif** :
+- `89-fao-trochoidale` : nouveau réglage « Retours dans le vide » (`op.trRetour`), avec trois choix :
+  - à l'avance de liaison, proposé (`m.lk`) ;
+  - à l'avance de coupe (`m.tr`, comme une liaison au contact) ;
+  - en rapide au fond (`m.g0`).
+- `faoTrFLiaison` : avance de liaison réglable. Proposée : 3 × l'avance de coupe, au plus la vitesse des rapides du posage.
+- `88-fao-60` : le post écrit `G1 … F` liaison ou `G0` au fond, sans avance de plongée après. Dans l'aperçu, les retours à l'avance de liaison sont violets (`FAO_COL_LIAISON`, seul type nouveau) ; les autres prennent la couleur des liaisons ou des rapides.
+- `88-fao-61` : survol et légende « Retour à l'avance de liaison ».
+- `88-fao-70` : couleurs et temps de la simulation.
+- `88-fao-50` : seules les opérations Trochoïdal sont recalculées (`_trV`).
+
+**Test** :
+- `test_fao_trochoidale` 3c : trois choix exclusifs, retours au fond en ligne droite, couleurs de l'aperçu, avance proposée ou saisie.
+- Pièce de Fred : 226 retours, programme vérifié pour les trois choix (F5000, ou G0 Z-42), violet à l'écran.
+- `npm run ci` vert (264 suites).

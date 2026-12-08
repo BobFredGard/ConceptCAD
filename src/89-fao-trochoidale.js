@@ -38,7 +38,7 @@ function faoTrCfg(op,D,H){
     // qui pourront avoir un maximum, la valeur par défaut et un minimum ») : dans un virage, la passe tourne avec la
     // rainure ; côté extérieur elle avance plus (≤ prise maxi), côté intérieur moins (≥ prise mini)
     pasMaxi:null,pasMini:null,
-    // forme des passes : 'cuve' (fond de cuve, d'une paroi à l'autre), 'cercles' (grands cercles, d'une
+    // forme des passes : 'cuve' (fond de cuve, d'une paroi à l'autre), 'cercles' (un seul grand arc, d'une
     // paroi à l'autre), 'boucles' (petites boucles de rayon réglable, en traits côte à côte)
     forme:(op&&(op.trForme==='boucles'||op.trForme==='cercles'))?op.trForme:'cuve',
     rb:(op&&(op.trForme==='boucles'||isFinite(+op.trRb)&&+op.trRb>0))?num(op&&op.trRb,+(d*0.5).toFixed(2),0.05*d,d*1000):1e6,
@@ -48,7 +48,11 @@ function faoTrCfg(op,D,H){
     fin:num(op&&op.trFin,0.2,0,d*0.45),
     finPass:!(op&&op.trFinition===false),
     tour:(op&&isFinite(+op.penteTour)&&+op.penteTour>0)?Math.max(0.01,Math.min(100,+op.penteTour)):faoPasTourAuto(d),
-    sens:(op&&op.sens==='opp')?'opp':'avalant'
+    sens:(op&&op.sens==='opp')?'opp':'avalant',
+    // V1.7.4 (Fred, 08/12 : « on ne voit pas les mouvements en rapide, tout est bleu » ; « les 3 avec changement de couleur
+    // et 3 options, au choix de l'opérateur ») : retours dans le vide, au fond — à l'avance de coupe (liaison au contact),
+    // à l'avance de liaison (G1 rapide), ou en vrai rapide (G0)
+    retour:(op&&(op.trRetour==='coupe'||op.trRetour==='rapide'))?op.trRetour:'liaison'
   };
   R0.pasMaxi=Math.max(R0.pas,num(op&&op.trPasMax,+Math.min(d*0.5,R0.pas*1.5).toFixed(2),0.02,d*0.5));
   R0.pasMini=Math.min(R0.pas,num(op&&op.trPasMin,+(R0.pas*0.3).toFixed(2),0.01,d*0.5));
@@ -92,7 +96,7 @@ function* faoGenTrochIt(mesh,o){
   Rb=Math.max(w,Math.min(Rb,0.5*Math.min(lx1-lx0,ly1-ly0)+Math.max(0,-Rz)+1));
   // dehors : de quoi poser la fraise et faire grossir les boucles ; en fond de cuve, de quoi poser dans le vide
   // une passe à pleine largeur AVANT le brut (V1.6.35 : toutes les passes d'une entrée par l'extérieur sont aplaties)
-  const ext=r+Math.max(2*Math.min(Rb,0.5*D),C.forme==='cuve'?1.45*Rb+3*w:0)+2;
+  const ext=r+Math.max(2*Math.min(Rb,0.5*D),C.forme!=='boucles'?1.45*Rb+3*w:0)+2;
   const mg=Math.max(0,-Rz)+ext+1;
   lx0-=mg;ly0-=mg;lx1+=mg;ly1+=mg;
   let g=Math.max(0.08,Math.min(0.4,w/3));
@@ -258,10 +262,11 @@ function* faoGenTrochIt(mesh,o){
       return out;
     };
     // aller en (bx, by), déjà vidé : à plat par le vidé, sinon remontée, rapide, descente dans le vide
+    const vide=C.retour==='coupe'?{tr:1}:(C.retour==='rapide'?{g0:1}:{lk:1}); // retour dans le vide (étiquette lue par l'aperçu et le post)
     const goTo=function(bx,by,premier){
       if(cur&&!cur.r&&Math.abs(cur.z-z)<1e-6){
         const via=route(cur.x,cur.y,bx,by);
-        if(via){via.forEach(function(q){push({r:0,x:q[0],y:q[1],z:z});});if(via.length)diag.stay++;return;}
+        if(via){via.forEach(function(q){push(Object.assign({r:0,x:q[0],y:q[1],z:z},vide));});if(via.length)diag.stay++;return;}
       }
       if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
       push({r:1,x:bx,y:by,z:secu});
@@ -280,10 +285,13 @@ function* faoGenTrochIt(mesh,o){
        un virage), ou retour aux cercles après avoir arrondi la dernière passe (roundUp). */
     // (seulement pour les grandes passes : les restes — coins, bandes minces — se font en petites boucles rondes)
     const wX=Math.max(w,+C.pasMaxi||w),wN=Math.min(w,isFinite(+C.pasMini)?+C.pasMini:0.3*w);
-    const cuve=C.forme==='cuve',LAM0=0.39,rhoCuve=Math.max(rhoMin,Math.min(0.2*D,0.5*Math.min(Rb,rhoTop))),eLead=w+g;
+    // V1.7.2 (Fred, 08/12 : « grands cercles qui partent d'un coté puis arrivent à l'autre. C'est la forme de l'outil qui
+// fait les 2 rayons d'entrée ») : « Grands cercles » = fond de cuve SANS petits rayons — un seul arc de paroi à paroi
+    const arcSeul=C.forme==='cercles';
+    const cuve=C.forme==='cuve'||arcSeul,LAM0=0.39,rhoCuve=Math.max(rhoMin,Math.min(0.2*D,0.5*Math.min(Rb,rhoTop))),eLead=w+g;
     const cuveGeo=function(cx,cy,rho,tx,ty,lam){
       const sg=ccw?1:-1,sx=-ty*sg,sy=tx*sg; // la passe va de −ρ à +ρ le long de s
-      const a=lam*rho,rk=0.5*a,Rg=lam>=1-1e-9?rho:((rho-rk)*(rho-rk)+a*a-rk*rk)/(2*(a-rk));
+      const a=lam*rho,rk=arcSeul?0:0.5*a,Rg=lam>=1-1e-9?rho:((rho-rk)*(rho-rk)+a*a-rk*rk)/(2*(a-rk));
       const W=function(u,v){return [cx+u*tx+v*sx,cy+u*ty+v*sy];};
       const cu=a-Rg,L=Math.max(1e-9,Rg-rk),ju=cu+Rg*(-cu)/L,jv=Rg*(rho-rk)/L;
       return {S1:W(0,-rho),J1:W(ju,-jv),AP:W(a,0),J2:W(ju,jv),S2:W(0,rho),K1:W(0,-(rho-rk)),K2:W(0,rho-rk),CC:W(cu,0),
@@ -853,6 +861,13 @@ function faoTrochMoves(op,job,base){
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }
+// V1.7.4 : avance des retours dans le vide « à l'avance de liaison » (mm/min)
+function faoTrFLiaison(op,job){
+  const v=+(op&&op.trFLiaison);if(isFinite(v)&&v>0)return Math.round(v);
+  let f=600;try{f=+faoOpCutting(op,job).f||600;}catch(e){}
+  let rap=5000;try{rap=+faoRapide(job)||5000;}catch(e){}
+  return Math.round(Math.max(f,Math.min(3*f,rap)));
+}
 function faoTrochLabel(op){
   const L=op.limit,f=function(z){return +(+z).toFixed(3);};
   const z=(L&&(L.loop||[]).length>=3)?((L.nEdges?L.nEdges+' arêtes':'zone')):(L&&L.mode==='rect'?'rectangle':'(bord à sélectionner)');
@@ -898,7 +913,7 @@ function faoTrochRows(d,setup,op){
   rf.appendChild(faoLab('Forme des passes'));
   rf.appendChild((typeof faoSelAnim==='function'?faoSelAnim:faoSel)([
     ['cuve','Fond de cuve','La fraise travaille d’une paroi à l’autre : elle entre par un petit rayon le long d’une paroi, traverse par un grand rayon, sort par un petit rayon le long de l’autre paroi, puis revient dans le vide et avance d’un pas. Les passages étroits et les restes se font en boucles rondes.'],
-    ['cercles','Grands cercles','Des cercles complets aussi grands que la place le permet : ils vont d’une paroi à l’autre et avancent d’un pas à chaque tour.'],
+    ['cercles','Grands cercles','Comme le fond de cuve, mais d’un seul grand arc : la fraise part d’une paroi et arrive sur l’autre, son propre rayon fait les coins, puis elle revient dans le vide et avance d’un pas.'],
     ['boucles','Petites boucles','Des boucles rondes de rayon choisi, en traits côte à côte : la fraise reste toujours près de la matière (comme dans une rainure étroite).']],
     C.forme,function(v){if(v==='boucles'||v==='cercles')op.trForme=v;else delete op.trForme;if(v!=='boucles')delete op.trRb;},
     'Dessin de chaque passe. Dans une rainure à peine plus large que la fraise, les trois formes donnent les mêmes boucles rondes.'));
@@ -930,6 +945,22 @@ function faoTrochRows(d,setup,op){
   r4.appendChild(faoNumFx(op,'penteTour',C.tour,function(v){if(isFinite(v)&&v>0)op.penteTour=Math.max(0.01,Math.min(100,v));else delete op.penteTour;},44,0.1,
     'Pas de l’hélice d’entrée (mm par tour). Elle ne sert que dans une poche fermée : dès que la zone donne sur le vide (bord du brut, matière déjà enlevée en « brut restant »), la fraise descend dehors et entre de côté.'));
   d.appendChild(r4);
+  // V1.7.4 : retours dans le vide (Fred, 08/12 : « au choix de l'opérateur », une couleur par type)
+  d.appendChild(faoH('Retours dans le vide'));
+  const r5=faoRow();
+  r5.appendChild(faoLab('Retour'));
+  r5.appendChild(faoSel([
+    ['coupe','À l’avance de coupe','G1 à l’avance de coupe — couleur des liaisons au contact.'],
+    ['liaison','À l’avance de liaison','G1 à l’avance de liaison, plus rapide que la coupe — couleur violette. Proposé.'],
+    ['rapide','En rapide (G0)','G0 au fond de la poche — couleur des rapides. Le plus court, mais une machine qui ne va pas droit en rapide peut toucher une paroi.']],
+    C.retour,function(v){if(v==='coupe'||v==='rapide')op.trRetour=v;else delete op.trRetour;},
+    'Après chaque passe, la fraise revient au départ de la suivante en restant au fond, là où tout est déjà vidé.'));
+  d.appendChild(r5);
+  if(C.retour==='liaison'){const r6=faoRow();
+    r6.appendChild(faoLab('Avance de liaison'));
+    r6.appendChild(faoNumFx(op,'trFLiaison',faoTrFLiaison(op,setup),function(v){if(isFinite(v)&&v>0)op.trFLiaison=Math.round(v);else delete op.trFLiaison;},60,100,
+      'Avance des retours dans le vide (mm/min). Proposé : 3 × l’avance de coupe, sans dépasser la vitesse des rapides du posage.'));
+    d.appendChild(r6);}
   const gd=op.geoDiag||{};
   const L=op.limit,hasZone=!!(L&&((L.loop||[]).length>=3||L.mode==='rect'));
   const warn=function(x){const a=document.createElement('div');a.className='fao-alert';a.textContent='⚠ '+x;d.appendChild(a);};

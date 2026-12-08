@@ -175,12 +175,30 @@ const vm=require('vm');
     const rayon=function(mv){let m=0;for(let i=1;i<mv.length;i++){const a=mv[i].arc;if(a&&a.troch){const q=Math.hypot(a.i,a.j);if(q>m)m=q;}}return m;};
     const CG=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trForme:'cercles'}),dG=CG.diag||{},sG=sim(CG,[15,5,65,35],true);
     P.push('grands cercles : '+JSON.stringify(dG)+' '+JSON.stringify(sG));
-    att(dG.helix===1&&!dG.cuves&&Math.abs(rayon(CG)-10.8)<0.3,'3b : grands cercles : jusqu’aux deux parois (rayon '+rayon(CG).toFixed(2)+' pour 10,8)');
-    att(dG.loops<dC.loops,'3b : grands cercles : moins de boucles qu’en petites boucles ('+dG.loops+' / '+dC.loops+')');
+    // V1.7.2 (Fred, 08/12 : « grands cercles qui partent d'un coté puis arrivent à l'autre. C'est la forme de l'outil qui
+    // fait les 2 rayons d'entrée ») : un seul grand arc de paroi à paroi, sans les petits rayons du fond de cuve
+    // passes : suites d'arcs entre deux lignes — fond de cuve = 4 arcs (petit, grand, grand, petit) ; grand arc seul = 2 moitiés égales
+    const passes=function(mv){let un=0,trois=0,seq=[];
+      const fin=function(){if(seq.length===2&&Math.abs(seq[0]-seq[1])<0.01)un++;
+        if(seq.length===4&&Math.abs(seq[1]-seq[2])<0.01&&Math.abs(seq[0]-seq[3])<0.01&&seq[1]>1.5*seq[0])trois++;seq=[];};
+      for(let i=1;i<mv.length;i++){const a=mv[i].arc;if(a&&a.troch)seq.push(Math.hypot(a.i,a.j));else fin();}fin();return {un:un,trois:trois};};
+    const pG=passes(CG);
+    att(dG.helix===1&&dG.cuves>=20&&pG.un>=dG.cuves*0.8&&pG.trois===0,'3b : grands cercles : un seul grand arc d’une paroi à l’autre, sans petits rayons ('+JSON.stringify(pG)+' sur '+dG.cuves+' passes)');
     att(sG.ray===0&&sG.plongee===0&&sG.reste<coins+3&&dG.lifts<=1,'3b : grands cercles : prise ≤ pas, tout vidé sauf les coins ('+JSON.stringify({ray:sG.ray,pire:sG.rayPire,reste:sG.reste,lifts:dG.lifts})+')');
     const gG=faoGardePiece(CG,ML,{D:D,kind:'flat',tol:0.01,secu:30});
     att(gG.n===0&&gG.nr===0,'3b : grands cercles : aucune coupe dans la pièce ('+gG.n+', '+gG.nr+')');
     const CV=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]]),dV=CV.diag||{},sV=sim(CV,[15,5,65,35],true);
+    // V1.7.4 (Fred, 08/12 : « on ne voit pas les mouvements en rapide, tout est bleu » ; « les 3 […] au choix de l'opérateur »,
+    // « une couleur par type, du moins ceux qui n'existent pas encore ») : retours dans le vide étiquetés
+    {const nb=function(mv,k){let n=0;mv.forEach(function(m){if(m[k])n++;});return n;};
+      const RC=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trRetour:'coupe'}),RR=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trRetour:'rapide'});
+      const q={liaison:[nb(CV,'lk'),nb(CV,'tr'),nb(CV,'g0')],coupe:[nb(RC,'lk'),nb(RC,'tr'),nb(RC,'g0')],rapide:[nb(RR,'lk'),nb(RR,'tr'),nb(RR,'g0')]};
+      att(q.liaison[0]>=10&&!q.liaison[1]&&!q.liaison[2]&&q.coupe[1]===q.liaison[0]&&!q.coupe[0]&&!q.coupe[2]&&q.rapide[2]===q.liaison[0]&&!q.rapide[0]&&!q.rapide[1],
+        '3c : retours dans le vide : avance de liaison (proposée), avance de coupe ou rapide ('+JSON.stringify(q)+')');
+      att(CV.every(function(m){return !(m.lk||m.g0||m.tr)||(!m.r&&!m.arc&&Math.abs(m.z-ZB)<1e-6);}),'3c : les retours restent au fond, en ligne droite');
+      const sp=faoSegSplit(CV),sr=faoSegSplit(RR);
+      att(sp.lk.length/6===q.liaison[0]&&sr.rap.length>sp.rap.length&&!sr.lk.length,'3c : aperçu : retours à l’avance de liaison dans leur couleur, en rapide avec les rapides ('+(sp.lk.length/6)+', '+(sr.rap.length/6)+')');
+      att(faoTrFLiaison({},null)>0&&faoTrFLiaison({trFLiaison:3500},null)===3500,'3c : avance de liaison proposée, ou saisie');}
     P.push('fond de cuve : '+JSON.stringify(dV)+' '+JSON.stringify(sV));
     att(dV.helix===1&&dV.cuves>=10,'3c : fond de cuve : des passes aplaties ('+dV.cuves+')');
     // une passe aplatie = petit rayon, grand rayon (en deux arcs), petit rayon : 2 rayons égaux aux bouts, un grand au milieu
