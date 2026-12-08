@@ -257,6 +257,11 @@ function faoFluteTh(off,t){
   // hélice droite = évacuation vers le haut).
   return off-2*Math.PI*1.5*t;
 }
+function faoFluteSpan(y0){
+  // Hauteur des gorges (unités du corps, 1 = longueur de coupe) : du bas y0 jusqu'à 0,95,
+  // le tube (rayon 0,05) arrive alors au haut de la longueur de coupe.
+  return Math.max(0.05,0.95-(+y0||0));
+}
 function faoViewerToolFill(spinner,kind,cr,d,H,tp){
   // Corps de la fraise en forme réelle : profil Lathe (plat / torique / boule) +
   // 3 gorges hélicoïdales (tubes fins) qui lisent comme des arêtes de coupe.
@@ -275,13 +280,17 @@ function faoViewerToolFill(spinner,kind,cr,d,H,tp){
     spinner.add(lat);
     const fm=new THREE.MeshPhongMaterial({color:0x2f5f8f,emissive:0x0a1626});
     const y0=arcH+0.02+Math.min(0.05,((+cr||0)/((+d)||10))*0.3); // gorges juste au-dessus de l'arc
+    // V1.7.2 (Fred, 08/12 : « pour une fraise avec une hauteur de coupe de 45mm, les dents sont bien
+    // en-dessous les 42mm que je dois usiner ») : les gorges montent jusqu'en haut de la longueur de coupe
+    // (1 = Lc ; 0,05 = demi-épaisseur du tube) — avant, 60 % seulement (27 mm sur 45).
+    const ySpan=faoFluteSpan(y0);
     for(let f=0;f<(kind==='thmill'?0:3);f++){ // V1.3.38 : fraise à fileter — ses dents suffisent
       (function(off){
         const c=new THREE.Curve();
         c.getPoint=function(t,tgt){
           tgt=tgt||new THREE.Vector3();
           const th=faoFluteTh(off,t);
-          tgt.set(0.465*Math.cos(th), y0+0.60*t, 0.465*Math.sin(th));
+          tgt.set(0.465*Math.cos(th), y0+ySpan*t, 0.465*Math.sin(th));
           return tgt;
         };
         const tube=new THREE.Mesh(new THREE.TubeGeometry(c,cfg.tub,0.05,cfg.rad,false),fm);

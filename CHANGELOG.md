@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**959 versions**, de `2026-09-28b` à `V1.7.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**960 versions**, de `2026-09-28b` à `V1.7.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11065,3 +11065,16 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_fao_sketch_zone` : arc R30 d'une zone suivi à 0,01 mm près.
 - Pièce de Fred : un seul tour de finition, au plus 0,004 mm laissé dans les rayons, aucune coupe dans la pièce.
 - `npm run ci` vert (11 suites).
+
+## V1.7.2 - Usinage : dents de la fraise sur toute la longueur de coupe
+
+**Demande** (Fred, 08/12) : « pour une fraise avec une hauteur de coupe de 45mm, les dents sont bien en-dessous les 42mm que je dois usiner ! »
+
+**Cause** :
+- V1.6.31 avait mis le corps de la fraise à la longueur de coupe de la fiche, mais les gorges (les dents) n'en couvraient que 60 % : 27 mm environ sur 45. La fraise semblait trop courte pour la profondeur à usiner.
+
+**Correctif** :
+- `88-fao-70` (`faoFluteSpan`) : les gorges montent du haut de l'arc jusqu'en haut de la longueur de coupe. Vaut pour la simulation et la fraise glissée au point de départ, tous types de fraises.
+
+**Test** :
+- `test_fao_depart_hauteur` : haut des dents = longueur de coupe (Lc 45 et 25), gorges gardées sur une pointe haute.
