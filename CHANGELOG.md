@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**974 versions**, de `2026-09-28b` à `V1.7.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**975 versions**, de `2026-09-28b` à `V1.7.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11335,3 +11335,12 @@ CACHE_VER changé : quelques coudes limites changent de choix (160 points dépla
 
 **Test** : Carter Droit dans l'application, les deux suppressions du fichier : 9,2 → 6,0 s et 9,1 → 2,8 s en tâche de fond ; sur la page, 11 → 3 s ; nouvelle suppression d'un trou : 3 s, écran figé 0,6 s. Rejeu complet hors application : 77 → 10 s, **noms des 2 001 faces identiques** à V1.7.15. Congé rentrant pris pour un trou : 130 s → 0,06 s pour le refus. Suites de suppression de faces (dont platine STEP et trous rebouchés), noms partout, répétitions, scinder : vertes ; npm run ci vert.
 
+## V1.7.17 - Une nouvelle version qui ne change que l'usinage ne fait plus reconstruire la pièce
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « A chaque fois que j'ouvre cette pièce avec la nouvelle version, elle se reconstruit à chaque fois, normal ? », puis « Oui, après » (séparer les deux, après la livraison de la V1.7.15).
+
+**Cause** : un seul numéro, CACHE_VER, validait à la fois l'image de la pièce (gardée dans le fichier, sur le poste, dans un assemblage) et les parcours d'usinage enregistrés. Chaque correction de la seule FAO le changeait (quatre fois le 08/12, de V1.7.12 à V1.7.15) : à chaque ouverture, tant que la pièce n'était pas réenregistrée, tout le modèle était rejoué, alors qu'il n'avait pas changé.
+
+**Correctif** : nouveau numéro `PARCOURS_VER`, pour les parcours FAO seulement (sur le poste et dans le fichier : `parcoursVerOK`). `CACHE_VER` ne vaut plus que pour le moteur de géométrie. Les deux partent de la même valeur, donc rien n'est à refaire en passant à cette version. Une future correction de la FAO change `PARCOURS_VER` : seules les opérations concernées se recalculent, et la pièce s'ouvre sans être reconstruite.
+
+**Test** : `test_fao_bundle`, `test_fao_cache_idb` et `test_fao_stale_why` vérifient les parcours avec `PARCOURS_VER`. `npm run ci` vert.

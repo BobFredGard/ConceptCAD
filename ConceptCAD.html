@@ -408,10 +408,10 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * snapshots `Backup/ConceptCAD_V0.x.y.html`, tag annoté `V0.x.y`). L'ancien numéro daté
  * `AAAA-MM-JJ-NNN` (2026-10-01-001 → 2026-10-16-021) reste dans l'historique du CHANGELOG.
  * APP_VER n'est comparé qu'à égalité stricte (anti-cache) et affiché : le format
- * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
+ * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.16';
+const APP_VER='V1.7.17';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -423,6 +423,13 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
 const CACHE_VER='2026-12-08-008';
+/* ── Tampon des PARCOURS FAO (V1.7.17, Fred, 08/12 : « A chaque fois que j'ouvre cette pièce avec la
+   nouvelle version, elle se reconstruit à chaque fois ») : CACHE_VER valait aussi pour l'image de la
+   pièce (fichier, poste, assemblage) ; un changement de la seule FAO (V1.7.12 → V1.7.15 : quatre
+   fois en une journée) faisait donc rejouer tout le modèle à chaque ouverture. PARCOURS_VER ne vaut plus
+   que pour les parcours (poste et fichier) : à changer quand un générateur faoGen* change ses
+   parcours ; CACHE_VER reste pour le moteur de géométrie. Départ à la même valeur : rien à refaire. */
+const PARCOURS_VER='2026-12-08-008';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -491,6 +498,7 @@ function cacheVerOK(v){
   // sig de l'op (mode/entree) les identifie et ne régénère qu'eux.
   return v===CACHE_VER;
 }
+function parcoursVerOK(v){return v===PARCOURS_VER;} // V1.7.17 : parcours FAO seulement
 let extPickFace=null; // mode « vers un objet » : clic sur une face pour le sens (Échap = annuler)
 let ghostHide=null; // découpe dont l'OUTIL (fantôme rouge translucide) reste masqué après
                    // l'opération — le mécanisme d'aperçu au clic dans l'arbre est inchangé.
@@ -59147,7 +59155,7 @@ function faoMovesSave(job,op,key,mv){
     const tag=k+'|'+key;
     if(faoMovesWritten.has(tag))return;
     faoMovesWritten.add(tag);
-    Promise.resolve(idbSet(k,{v:1,ver:CACHE_VER,k:key,n:mv.length,at:Date.now(),
+    Promise.resolve(idbSet(k,{v:1,ver:PARCOURS_VER,k:key,n:mv.length,at:Date.now(),
       e:faoMovesEngSig(job),p:faoFpParts,mv:mv}))
       .catch(function(){});
   }catch(e){}
@@ -59222,14 +59230,14 @@ async function faoMovesPreload(){
         // correspond au document alors que celui du navigateur, plus récent, ne correspond pas
         try{
           const alt=faoBundleAlt&&faoBundleAlt.get(idk);
-          if(alt&&alt.v===1&&Array.isArray(alt.mv)&&alt.k===ck&&cacheVerOK(alt.ver)&&!(val&&val.k===ck)){
+          if(alt&&alt.v===1&&Array.isArray(alt.mv)&&alt.k===ck&&parcoursVerOK(alt.ver)&&!(val&&val.k===ck)){
             val=alt; Promise.resolve(idbSet(idk,alt)).catch(function(){});
           }
         }catch(e){}
         if(!val){ faoMovesWhySet(idk,'absente'); continue; }
         const nb=(val.n||(val.mv&&val.mv.length)||0);
         if(val.v!==1){ faoMovesWhySet(idk,'format',{ver:val.ver}); continue; }
-        if(!cacheVerOK(val.ver)){ faoMovesWhySet(idk,'version',{ver:val.ver,n:nb}); continue; }
+        if(!parcoursVerOK(val.ver)){ faoMovesWhySet(idk,'version',{ver:val.ver,n:nb}); continue; }
         if(!Array.isArray(val.mv)){ faoMovesWhySet(idk,'format',{ver:val.ver,n:nb}); continue; }
         if(val.k!==ck){
           const eng=faoMovesEngSig(s);
@@ -102244,7 +102252,7 @@ async function bundleSerialise(){
   let cam=null;try{cam=viewCamGet();}catch(e){cam=null;} // V1.0.7 : vue 3D, remise à l'ouverture (10-scene-3d)
   // V1.4.4 : vues du PLAN déjà calculées (98-mep-10 mepGeoVersFichier), reprises à l'ouverture si rien n'a changé
   let mepg=null;try{if(typeof window!=='undefined'&&typeof window.mepGeoVersFichier==='function')mepg=window.mepGeoVersFichier();}catch(e){mepg=null;}
-  return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,
+  return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,parcoursVer:PARCOURS_VER,
     at:Date.now(),name:doc.name||'',doc:docObj,cam:cam||undefined,
     nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined,mepg:mepg||undefined});
 }
@@ -102409,7 +102417,7 @@ async function bundleRestore0(txt,opts){
     (((r&&r.setups)||[])).forEach(function(s){
       ((s&&s.ops)||[]).forEach(function(op){
         const e=moves['faoMoves:'+((s&&s.id)||'_')+':'+((op&&op.id)||'_')];
-        if(e&&e.v===1&&e.k&&cacheVerOK(e.ver)&&Array.isArray(e.mv)&&e.k===faoOpMovesKey(op,s)){
+        if(e&&e.v===1&&e.k&&parcoursVerOK(e.ver)&&Array.isArray(e.mv)&&e.k===faoOpMovesKey(op,s)){
           faoOpMovesStore(op,e.k,e.mv); seeded++;
         }
       });

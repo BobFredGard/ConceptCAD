@@ -136,7 +136,7 @@ const vm=require('vm');
       s2.ops[0].z=19; faoOpMovesPurge();
       const mz=faoOpMoves(s2.ops[0],s2);
       const kNeuf=faoOpMovesKey(s2.ops[0],s2);
-      kv[kA]={v:1,ver:CACHE_VER,k:kNeuf,n:mz.length,at:Date.now(),mv:mz};
+      kv[kA]={v:1,ver:PARCOURS_VER,k:kNeuf,n:mz.length,at:Date.now(),mv:mz};
       A(kNeuf!==vieux,'4b : la clé du fichier est bien périmée');
       faoOpMovesPurge(); faoMovesReset(); faoStaleClear();
       gen=0;

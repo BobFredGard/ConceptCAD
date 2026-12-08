@@ -8,7 +8,7 @@
 // Un écart n'est pas forcément une erreur : il dit QUOI a bougé (« Ébauche 3D : niveau 46
 // 3 118 → 520 mm »). Après vérification, `npm run parcours -- --ecrire` accepte les
 // nouveaux chiffres (référence + tableau docs/parcours.md). Un parcours qui bouge veut
-// aussi dire CACHE_VER à changer.
+// aussi dire PARCOURS_VER à changer (V1.7.17 : CACHE_VER = moteur de géométrie).
 //   node tests/parcours/run.cjs                     compare (sortie 1 si écart ou erreur)
 //   node tests/parcours/run.cjs --ecrire            écrit la référence
 //   node tests/parcours/run.cjs --fichier Cavité    seulement les fichiers qui contiennent « Cavité »

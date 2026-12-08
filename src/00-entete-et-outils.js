@@ -18,10 +18,10 @@
  * snapshots `Backup/ConceptCAD_V0.x.y.html`, tag annoté `V0.x.y`). L'ancien numéro daté
  * `AAAA-MM-JJ-NNN` (2026-10-01-001 → 2026-10-16-021) reste dans l'historique du CHANGELOG.
  * APP_VER n'est comparé qu'à égalité stricte (anti-cache) et affiché : le format
- * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
+ * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.16';
+const APP_VER='V1.7.17';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -33,6 +33,13 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
 const CACHE_VER='2026-12-08-008';
+/* ── Tampon des PARCOURS FAO (V1.7.17, Fred, 08/12 : « A chaque fois que j'ouvre cette pièce avec la
+   nouvelle version, elle se reconstruit à chaque fois ») : CACHE_VER valait aussi pour l'image de la
+   pièce (fichier, poste, assemblage) ; un changement de la seule FAO (V1.7.12 → V1.7.15 : quatre
+   fois en une journée) faisait donc rejouer tout le modèle à chaque ouverture. PARCOURS_VER ne vaut plus
+   que pour les parcours (poste et fichier) : à changer quand un générateur faoGen* change ses
+   parcours ; CACHE_VER reste pour le moteur de géométrie. Départ à la même valeur : rien à refaire. */
+const PARCOURS_VER='2026-12-08-008';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -101,6 +108,7 @@ function cacheVerOK(v){
   // sig de l'op (mode/entree) les identifie et ne régénère qu'eux.
   return v===CACHE_VER;
 }
+function parcoursVerOK(v){return v===PARCOURS_VER;} // V1.7.17 : parcours FAO seulement
 let extPickFace=null; // mode « vers un objet » : clic sur une face pour le sens (Échap = annuler)
 let ghostHide=null; // découpe dont l'OUTIL (fantôme rouge translucide) reste masqué après
                    // l'opération — le mécanisme d'aperçu au clic dans l'arbre est inchangé.
