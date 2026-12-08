@@ -592,9 +592,12 @@ Bouton « Esquisse » (ou double-clic dans l'arbre) pour dessiner dessus.`;retur
   const propre=mesPropre(h.object),P={mesh:h.object,faceIndex:h.faceIndex,point:h.point.clone(),geom:mesGeomOf(h.object,h.faceIndex)};
   if(!second){clearMeasure();if(propre)selFaces=[P];else mesEtrangere=P;highlightTris(h.object,faceTrisFor(h.object,h.faceIndex),0xff9f0a,0.55);
     const G=P.geom;
-    if(meas&&G&&G.kind==='cyl'){drawAxis(G.center,G.axis,axisLen());tagAt('Ø '+(G.r*2).toFixed(2),P.point.clone());} // Ctrl+clic seul sur un cylindre : son Ø
+    // V1.7.5 (Fred, 08/12 : « quand on mesure un rayon d'un congé, faire apparaître le rayon et pas le diamètre ») :
+    // portion de cylindre (congé, arrondi de poche) → R ; cylindre complet (trou, arbre) → Ø
+    const cR=G&&G.kind==='cyl'?mesCylTexte(h.object,h.faceIndex,G):null;
+    if(meas&&cR){drawAxis(G.center,G.axis,axisLen());tagAt(cR.tag,P.point.clone());} // Ctrl+clic seul sur un cylindre : son R ou son Ø
     const FI=selFaceInfo(h.object,h.faceIndex);
-    faceEl.textContent=`${selLibelle('Face',FI)} : ${mesNom(h.object)}${G?(G.kind==='cyl'?` · CYLINDRE Ø${(G.r*2).toFixed(2)}`:' · PLAN'):''}${FI.origine?`\nCréée par : ${FI.origine}`:''}\nAire ≈ ${faceArea(h.object,h.faceIndex)}\nCtrl+clic une 2e face (entraxe auto si cylindres)${fao||!propre?'':' · Bouton « Esquisse » pour esquisser dessus.'}`;
+    faceEl.textContent=`${selLibelle('Face',FI)} : ${mesNom(h.object)}${G?(cR?` · ${cR.txt}`:' · PLAN'):''}${FI.origine?`\nCréée par : ${FI.origine}`:''}\nAire ≈ ${faceArea(h.object,h.faceIndex)}\nCtrl+clic une 2e face (entraxe auto si cylindres)${fao||!propre?'':' · Bouton « Esquisse » pour esquisser dessus.'}`;
     // V0.23.26 : la fonction créatrice est sélectionnée dans l'arbre et la timeline — différé :
     // la face s'allume tout de suite, le rejeu observé (points de contrôle) vient ensuite
     const hm=h.object,hf=h.faceIndex,hp=h.point.clone();
@@ -674,9 +677,10 @@ function measurePair(A,B){
     const en=entraxePts(GA.center,GA.axis,GB.center,GB.axis);
     const ang=Math.asin(Math.min(1,GA.axis.clone().cross(GB.axis).length()))*180/Math.PI;
     dimPair(en.q1,en.q2,'entraxe '+en.d.toFixed(2));
-    tagAt('Ø '+(GA.r*2).toFixed(2),en.q1);tagAt('Ø '+(GB.r*2).toFixed(2),en.q2);
+    const tA=mesCylTexte(A.mesh,A.faceIndex,GA),tB=mesCylTexte(B.mesh,B.faceIndex,GB);
+    tagAt(tA.tag,en.q1);tagAt(tB.tag,en.q2);
     drawAxis(GA.center,GA.axis,axisLen());drawAxis(GB.center,GB.axis,axisLen());
-    faceEl.textContent=`Entraxe : ${en.d.toFixed(2)} mm${en.par?' (axes quasi-parallèles)':''}\nØ1=${(GA.r*2).toFixed(2)} · Ø2=${(GB.r*2).toFixed(2)} · angle axes=${ang.toFixed(2)}°`;
+    faceEl.textContent=`Entraxe : ${en.d.toFixed(2)} mm${en.par?' (axes quasi-parallèles)':''}\n${tA.tag.replace(' ','1=')} · ${tB.tag.replace(' ','2=')} · angle axes=${ang.toFixed(2)}°`;
     return true;
   }
   const C=GA.kind==='cyl'?GA:(GB.kind==='cyl'?GB:null);
@@ -686,10 +690,11 @@ function measurePair(A,B){
     const dAx=(C.center.clone().sub(P.p)).dot(P.n);
     const qf=C.center.clone().addScaledVector(P.n,-dAx);
     dimPair(C.center,qf,Math.abs(dAx).toFixed(2));
-    tagAt('Ø '+(C.r*2).toFixed(2),(GA.kind==='cyl'?A:B).point.clone());
+    const SC=GA.kind==='cyl'?A:B,tC=mesCylTexte(SC.mesh,SC.faceIndex,C);
+    tagAt(tC.tag,SC.point.clone());
     drawAxis(C.center,C.axis,axisLen());
     const R=A.plane?A:(B.plane?B:null); // plan du repère ou de construction
-    faceEl.textContent=`${R?'Axe ↔ '+mesPlanNom(R):'Axe↔face'} : ${Math.abs(dAx).toFixed(2)} mm${a2p>89?(R?' (axe ⊥ plan)':' (axe ⊥ face)'):(R&&a2p<0.5?' (axe parallèle au plan)':` (angle axe/plan=${a2p.toFixed(1)}°)`)}\nØ=${(C.r*2).toFixed(2)}`;
+    faceEl.textContent=`${R?'Axe ↔ '+mesPlanNom(R):'Axe↔face'} : ${Math.abs(dAx).toFixed(2)} mm${a2p>89?(R?' (axe ⊥ plan)':' (axe ⊥ face)'):(R&&a2p<0.5?' (axe parallèle au plan)':` (angle axe/plan=${a2p.toFixed(1)}°)`)}\n${tC.tag.replace(' ','=')}`;
     return true;
   }
   if(GA.kind==='plan'&&GB.kind==='plan'){
@@ -943,8 +948,9 @@ function shiftMeasure(e){
     drawAxis(G.center,G.axis,axisLen());
     const q=G.center.clone().addScaledVector(G.axis,h.point.clone().sub(G.center).dot(G.axis));
     dimPair(q,h.point.clone(),'R '+G.r.toFixed(2));
-    tagAt('Ø '+(G.r*2).toFixed(2),h.point.clone());
-    faceEl.textContent=`Cylindre exact : Ø ${G.r.toFixed(2)} mm (R ${G.r.toFixed(2)})\nAxe=${G.axis.x.toFixed(3)}, ${G.axis.y.toFixed(3)}, ${G.axis.z.toFixed(3)} · centre=(${G.center.x.toFixed(1)}, ${G.center.y.toFixed(1)}, ${G.center.z.toFixed(1)})\nCtrl+clic un 2e cylindre = entraxe · Ctrl+clic un plan = cote axe↔face.`;
+    const tG=mesCylTexte(h.object,h.faceIndex,G);
+    if(!tG.partiel)tagAt(tG.tag,h.point.clone());
+    faceEl.textContent=`Cylindre exact : ${tG.partiel?`R ${G.r.toFixed(2)} mm (Ø ${(G.r*2).toFixed(2)})`:`Ø ${(G.r*2).toFixed(2)} mm (R ${G.r.toFixed(2)})`}\nAxe=${G.axis.x.toFixed(3)}, ${G.axis.y.toFixed(3)}, ${G.axis.z.toFixed(3)} · centre=(${G.center.x.toFixed(1)}, ${G.center.y.toFixed(1)}, ${G.center.z.toFixed(1)})\nCtrl+clic un 2e cylindre = entraxe · Ctrl+clic un plan = cote axe↔face.`;
     return;
   }
   const box=new THREE.Box3().setFromObject(h.object);const s=box.getSize(new THREE.Vector3());
@@ -1015,6 +1021,72 @@ function growTris(mesh,tri0){
     if(out.length>=25)break; // région large : comme le viewer, on s'arrête
   }
   return best.length?best:null;
+}
+function mesCylOuverture(mesh,fi,G){
+  if(!mesh||!(fi>=0))return 360;
+  // Angle couvert (degrés) par la face cylindrique autour de son axe, lu sur ses triangles ; 360 si complet ou inconnu
+  try{
+    const tris=(faceTrisFor(mesh,fi)||[]).slice();if(!tris.length)return 360;
+    // trou fait de plusieurs faces (deux demi-cylindres d'un STEP) : les autres faces du même cylindre
+    // (même rayon, même axe) comptent avec la face cliquée
+    try{
+      const grs=mesh.geometry.userData.occGroups||[];
+      if(grs.length>1&&grs.length<5000&&typeof mesGeomOf==='function'){
+        const ici=grs.find(q=>fi>=q.start&&fi<q.start+q.count);
+        const ps=mesh.geometry.attributes.position,pa=ps.array,pz=ps.itemSize||3,ix=mesh.geometry.index;
+        const Mw=(()=>{try{mesh.updateMatrixWorld(true);}catch(e){}return mesh.matrixWorld&&mesh.matrixWorld.elements;})();
+        const ax0=G.axis.clone().normalize();
+        const surCyl=t=>{ // 1er sommet du triangle t à la distance r de l'axe ? (tri rapide avant le noyau)
+          const vi=ix?(ix.array?ix.array[3*t]:ix.getX(3*t)):3*t;
+          let x=pa[vi*pz],y=pa[vi*pz+1],z=pa[vi*pz+2];
+          if(Mw){const X=Mw[0]*x+Mw[4]*y+Mw[8]*z+Mw[12],Y=Mw[1]*x+Mw[5]*y+Mw[9]*z+Mw[13],Z=Mw[2]*x+Mw[6]*y+Mw[10]*z+Mw[14];x=X;y=Y;z=Z;}
+          const dx=x-G.center.x,dy=y-G.center.y,dz=z-G.center.z,s=dx*ax0.x+dy*ax0.y+dz*ax0.z;
+          return Math.abs(Math.hypot(dx-s*ax0.x,dy-s*ax0.y,dz-s*ax0.z)-G.r)<Math.max(0.02,0.01*G.r);
+        };
+        for(const q of grs){
+          if(q===ici||!(q.count>0)||!surCyl(q.start))continue;
+          const H=mesGeomOf(mesh,q.start);
+          if(!H||H.kind!=='cyl'||Math.abs(H.r-G.r)>1e-4*Math.max(1,G.r))continue;
+          if(H.axis.clone().cross(G.axis).length()>1e-5)continue;
+          const dc=H.center.clone().sub(G.center),ax=G.axis.clone().normalize();
+          if(dc.clone().sub(ax.multiplyScalar(dc.dot(ax))).length()>1e-4*Math.max(1,G.r))continue;
+          for(let t=q.start;t<q.start+q.count;t++)tris.push(t);
+        }
+      }
+    }catch(e){}
+    try{mesh.updateMatrixWorld(true);}catch(e){}
+    const g=mesh.geometry,pos=g.attributes.position,arr=pos.array,isz=pos.itemSize||3,idx=g.index;
+    const M=mesh.matrixWorld&&mesh.matrixWorld.elements,nv=arr.length/isz;
+    const a=[G.axis.x,G.axis.y,G.axis.z],la=Math.hypot(...a);a[0]/=la;a[1]/=la;a[2]/=la;
+    const u=Math.abs(a[0])<0.9?[1,0,0]:[0,1,0],ud=u[0]*a[0]+u[1]*a[1]+u[2]*a[2];
+    for(let k=0;k<3;k++)u[k]-=ud*a[k];const lu=Math.hypot(...u);for(let k=0;k<3;k++)u[k]/=lu;
+    const w=[a[1]*u[2]-a[2]*u[1],a[2]*u[0]-a[0]*u[2],a[0]*u[1]-a[1]*u[0]];
+    const angs=[];
+    for(const t of tris)for(let k=0;k<3;k++){
+      const vi=idx?(idx.array?idx.array[3*t+k]:idx.getX(3*t+k)):3*t+k;if(!(vi>=0)||vi>=nv)continue;
+      let x0=arr[vi*isz],y0=arr[vi*isz+1],z0=arr[vi*isz+2];
+      if(M){const X=M[0]*x0+M[4]*y0+M[8]*z0+M[12],Y=M[1]*x0+M[5]*y0+M[9]*z0+M[13],Z=M[2]*x0+M[6]*y0+M[10]*z0+M[14];x0=X;y0=Y;z0=Z;}
+      const d=[x0-G.center.x,y0-G.center.y,z0-G.center.z];
+      const x=d[0]*u[0]+d[1]*u[1]+d[2]*u[2],y=d[0]*w[0]+d[1]*w[1]+d[2]*w[2];if(Math.hypot(x,y)<1e-9)continue;
+      angs.push(Math.atan2(y,x));
+    }
+    if(angs.length<3)return 360;
+    angs.sort((p,q)=>p-q);
+    // le plus grand vide entre deux points voisins autour de l'axe ; un cylindre complet n'a que des
+    // vides égaux au pas des facettes (15° sur un trou grossier) : vide 3× plus grand que les autres = ouvert
+    const gaps=[angs[0]+2*Math.PI-angs[angs.length-1]];
+    for(let i=1;i<angs.length;i++)gaps.push(angs[i]-angs[i-1]);
+    gaps.sort((p,q)=>q-p);
+    const g1=gaps[0],g2=gaps[1]||0;
+    if(g1<Math.PI/9||g1<3*g2)return 360;
+    return (2*Math.PI-g1)*180/Math.PI;
+  }catch(e){return 360;}
+}
+function mesCylTexte(mesh,fi,G){
+  // Congé ou arrondi (portion de cylindre) : le rayon ; cylindre complet : le diamètre
+  const partiel=mesCylOuverture(mesh,fi,G)<350;
+  return partiel?{partiel,tag:'R '+G.r.toFixed(2),txt:`CYLINDRE R${G.r.toFixed(2)}`}
+                :{partiel,tag:'Ø '+(G.r*2).toFixed(2),txt:`CYLINDRE Ø${(G.r*2).toFixed(2)}`};
 }
 function faceTrisFor(mesh,fi){
   // Triangles à surligner pour un triangle cliqué : face BRep exacte si dispo, sinon région propagée, sinon le triangle.

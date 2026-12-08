@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**962 versions**, de `2026-09-28b` à `V1.7.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**963 versions**, de `2026-09-28b` à `V1.7.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11115,3 +11115,18 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_fao_trochoidale` 3c : trois choix exclusifs, retours au fond en ligne droite, couleurs de l'aperçu, avance proposée ou saisie.
 - Pièce de Fred : 226 retours, programme vérifié pour les trois choix (F5000, ou G0 Z-42), violet à l'écran.
 - `npm run ci` vert (264 suites).
+
+## V1.7.5 - Mesure : le rayon d'un congé, le Ø d'un trou
+
+**Demande** (Fred, 08/12) : « Quand on mesure un rayon d'un congé, merci de faire apparaître le rayon et pas le diamètre ! »
+
+**Cause** : la mesure affichait toujours le Ø d'une face cylindrique (« CYLINDRE Ø9.80 » sur un congé R4,9). Maj+clic écrivait même le rayon sous l'étiquette « Ø ».
+
+**Correctif** :
+- `90-10` : `mesCylOuverture` lit l'angle couvert par la face autour de son axe sur ses triangles (plus grand vide entre points voisins, 3× plus grand que le pas des facettes). Les autres faces du même cylindre (même rayon, même axe) comptent avec elle : un trou en deux demi-cylindres reste complet.
+- `mesCylTexte` : portion de cylindre → `R`, cylindre complet ou inconnu → `Ø`. Utilisé au clic, en entraxe (`R1=` / `Ø2=`), entre axe et face ou plan, et en Maj+clic.
+
+**Test** :
+- `test_mesure_rayon_conge` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : quart, demi, 300°, arrondi à cheval sur ±180° → R ; trou grossier et fin, deux demi-cylindres → Ø ; congé de même rayon sur un autre axe → R ; entraxe et axe ↔ face.
+- Vraie appli : « Cavité Usinage », tous les arrondis en R ; « Perçages », trous Ø4,2 / 5 / 6,6 / 11 en Ø, arrondis en R.
+- `npm run ci` vert.
