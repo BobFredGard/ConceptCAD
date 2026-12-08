@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**967 versions**, de `2026-09-28b` à `V1.7.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**968 versions**, de `2026-09-28b` à `V1.7.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11191,4 +11191,22 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 
 **Test** :
 - `test_mep_angle_fleches_dehors` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : angle de 10° ; flèche trouvée sous la souris ; dehors : arc + 2 bouts fléchés hors du secteur ; valeur et texte inchangés ; clic droit pour revenir.
+- `npm run ci` vert.
+
+## V1.7.10 - Finition 3D (crêtes constantes) : plus de petites bosses alignées dans les congés R3,3
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « il faudrait encore affiner les r3.3 ». Sur ses captures, il a choisi les « petites bosses alignées » : chaque passe fait un petit cran au même endroit, et les crans forment une ligne sur les flancs. « Dans Fusion360, ça ne pose aucun souci. » Il a fourni le programme Fusion de la pièce (1001.mpf).
+
+**Cause** : avec la boule Ø6 dans un congé R3,3, le centre de l'outil ne suit qu'un arrondi de 0,3 mm (3,3 − 3). Une passe qui traverse ce congé en biais y tourne sur quelques dixièmes de millimètre. Nos points y étaient espacés de 0,2 à 0,4 mm : la passe faisait donc deux angles vifs, au même endroit d'un anneau à l'autre. Au même endroit (même repère, Z décalé de 1 mm), Fusion trace une courbe ronde avec des points serrés.
+
+**Essais écartés** :
+- lisser aussi les points contre la paroi : aucun effet ;
+- reposer le point lissé sur la surface exacte au lieu des facettes : aucun effet, le pli reste ;
+- fondre les deux fronts dans les zones de couture (essai du matin) : 315 remontées au lieu de 33, sans toucher aux flancs.
+
+**Correctif** (`89-fao-cretes`, `coudes`) : chaque coude d'une passe (angle vif sur ±0,1 mm, plus de 12° sur ±0,3 mm) devient un arc de rayon d'environ 0,6 mm, tangent aux deux côtés, avec un point tous les 0,05 mm. Z = descente outil exacte en chaque point, donc jamais de surcoupe. L'arc est refusé hors zone, sur un point de falaise, ou si la descente saute d'un point à l'autre (pente de plus de ~83°). Quand deux coudes sont proches, l'arrondi passe jusqu'à 3 fois. `o.coudes = 0` rend le parcours d'avant (tests). CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière en biais, fond plat raccordé à une pente de 75° par un congé R3,3, boule Ø6 au pas de 0,35. Dans la bande du congé, angles vifs : 242 → 96, avec 191 coudes arrondis et aucune surcoupe. Les contrôles d'avant sont inchangés.
+- Pièce de Fred (Node, vrai noyau) : 2 493 coudes arrondis. À l'endroit de la capture, le tracé rejoint celui de Fusion. Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée). Remontées : 33 (inchangé). Durée : 108,8 → 109,1 min.
 - `npm run ci` vert.

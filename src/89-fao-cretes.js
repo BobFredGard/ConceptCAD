@@ -1598,6 +1598,73 @@ function* faoGenScallopIt(mesh,o){
     for(let i=1;i<P.length;i++)seg(P[i-1],P[i],0);
     return out;
   };
+  // V1.7.8 (Fred, 08/12, SIRAP-14-002 : « petites bosses » alignées sur les flancs ; « Dans
+  // Fusion360, ça ne pose aucun souci ») : là où une passe traverse en biais un congé à peine plus
+  // grand que la boule (R3,3 pour R3 : 0,3 mm de rayon pour le centre outil), elle tourne sur
+  // quelques dixièmes de mm. Nos points y sont espacés de 0,2 à 0,4 mm : deux angles vifs par
+  // passe, au même endroit d'anneau en anneau (une ligne de crans). Fusion y fait une courbe
+  // ronde (rayon ~0,5 mm, points serrés). Chaque coude (angle vif sur ±0,1 mm, > 12° sur
+  // ±0,3 mm) devient un arc XY de rayon ~rCoude tangent aux deux côtés, échantillonné tous les
+  // 0,05 mm, Z = descente outil exacte (jamais de surcoupe) ; refusé hors zone, sur un point de
+  // falaise ou si la descente saute d'un point à l'autre (pente > ~83°). Deux coudes proches :
+  // jusqu'à 3 passages. Pièce de Fred : 2 493 coudes arrondis, le dessin rejoint celui de Fusion.
+  const rCoude=o.coudes===0?0:0.6;
+  const coudes=function(P,open){
+    const n=P.length;if(!(rCoude>0)||n<4)return P;
+    const s=new Float64Array(n);for(let i=1;i<n;i++)s[i]=s[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);
+    const L=s[n-1];if(!(L>2))return P;
+    const m=open?n:n-1;
+    const at=function(sv){
+      if(open){if(sv<=0)return P[0];if(sv>=L)return P[n-1];}else sv=((sv%L)+L)%L;
+      let lo=0,hi=n-1;while(hi-lo>1){const md=(lo+hi)>>1;if(s[md]<=sv)lo=md;else hi=md;}
+      const u=s[hi]>s[lo]?(sv-s[lo])/(s[hi]-s[lo]):0;
+      return {x:P[lo].x+(P[hi].x-P[lo].x)*u,y:P[lo].y+(P[hi].y-P[lo].y)*u,z:P[lo].z+(P[hi].z-P[lo].z)*u};
+    };
+    const ang=function(i,d){const a=at(s[i]-d),b=P[i],c=at(s[i]+d);
+      const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-b.x,vy=c.y-b.y,lu=Math.hypot(ux,uy),lv=Math.hypot(vx,vy);
+      if(!(lu>1e-6&&lv>1e-6))return 0;return Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/(lu*lv))));};
+    const reps=[];let lastS1=-1/0;
+    for(let i=0;i<m;i++){
+      if(open&&(s[i]<0.5||s[i]>L-0.5))continue;
+      // coude = angle vif au point (±0,1 mm) ; un arc déjà posé (rayon rCoude) n'en est pas un
+      if(!(ang(i,0.1)>0.4))continue;
+      const th=ang(i,0.3);if(!(th>0.21))continue; // 12°
+      if(P[i].cliff)continue;
+      if(th>2.4)continue; // demi-tour (pointe) : laissé à roundV / spikes
+      let t=Math.max(0.12,Math.min(rCoude*Math.tan(th/2),0.8));
+      if(s[i]-t<lastS1||(!open&&(s[i]-t<0||s[i]+t>L)))continue;
+      let ok=null;
+      for(let tr=0;tr<4&&t>0.08;tr++,t*=0.7){
+        const A=at(s[i]-t),B=at(s[i]+t),C=P[i];
+        const k=Math.max(4,Math.ceil(2*t/0.05)),pts=[];let bad=false;
+        for(let q=1;q<k;q++){const u=q/k,w0=(1-u)*(1-u),w1=2*u*(1-u),w2=u*u;
+          const x=w0*A.x+w1*C.x+w2*B.x,y=w0*A.y+w1*C.y+w2*B.y;
+          if(zoneAt&&!zoneAt(x,y)){bad=1;break;}
+          const Zd=drop.tip(x,y);if(!(Zd>-1/0)){bad=1;break;}
+          // falaise : la descente saute entre deux points voisins (pente > ~83°)
+          const zp=pts.length?pts[pts.length-1].z:A.z,dxy=pts.length?Math.hypot(x-pts[pts.length-1].x,y-pts[pts.length-1].y):Math.hypot(x-A.x,y-A.y);
+          if(Math.abs(Zd-zp)>8*dxy+0.02){bad=1;break;}
+          pts.push({x:x,y:y,z:Zd});}
+        if(!bad&&Math.abs(B.z-pts[pts.length-1].z)>8*Math.hypot(B.x-pts[pts.length-1].x,B.y-pts[pts.length-1].y)+0.02)bad=1;
+        if(!bad){ok={s0:s[i]-t,s1:s[i]+t,pts:pts};break;}
+      }
+      if(ok){reps.push(ok);lastS1=ok.s1;}
+    }
+    if(!reps.length)return P;
+    diag.coudes=(diag.coudes||0)+reps.length;
+    // extrémités de l'arc : sur un segment, la corde peut passer sous la surface (convexe)
+    const onS=function(p){const z=drop.tip(p.x,p.y);return {x:p.x,y:p.y,z:z>-1/0?Math.max(z,p.z):p.z};};
+    const out=[];let r=0;
+    for(let i=0;i<m;i++){
+      const sv=s[i];
+      while(r<reps.length&&sv>=reps[r].s1)r++;
+      const q=r<reps.length?reps[r]:null;
+      if(q&&sv>q.s0){if(!q.done){q.done=1;out.push(onS(at(q.s0)));for(const p of q.pts)out.push(p);out.push(onS(at(q.s1)));}continue;}
+      out.push(P[i]);
+    }
+    if(open)out.push(P[n-1]);else out.push({x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff});
+    return out;
+  };
   loops.forEach(function(lp){
     let P=lp.pts.map(toolPt);
     // boucle fermée : dernier = premier exactement, puis lissage (sauf boucle
@@ -1608,6 +1675,7 @@ function* faoGenScallopIt(mesh,o){
       if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
       else if(fin2)P=roundV(P,false,lp);}
     else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
+    if(fin2)for(let it=0;it<3;it++){const n0=P.length;P=coudes(P,!lp.closed);if(P.length===n0)break;}
     if(!lp.seam)lvlAdd(lp,P);
     // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
     const Q=[P[0]];
