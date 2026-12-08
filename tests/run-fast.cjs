@@ -134,6 +134,7 @@ const SUITES = [
   'test_fao_chanfrein',
   'test_repeat_circ_tour',
   'test_repeat_corps',
+  'test_rep_hote_flanc',
   'test_corps_suppression',
   'test_regen_progression',
   'test_filet_visibilite',

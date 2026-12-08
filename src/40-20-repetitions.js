@@ -638,6 +638,15 @@ function repCloneSketch(sk,i,skMap,featMap,cfg,reuse){
   };
   if(ns.host&&ns.host.feat&&featMap[ns.host.feat])ns.host.feat=featMap[ns.host.feat];
   else if(!(ns.host&&ns.host.feat&&hostKeep()))delete ns.host;
+  // V1.7.18 : copie déjà posée (flanc d'une fonction hors répétition), restée au même endroit : elle
+  // garde sa face et son nom. Avant, l'hôte retiré ici était retrouvé à l'identique par
+  // resolveAllSketchHosts, mais sous un NOUVEAU nom (Face 931 → 932…) : document changé à chaque
+  // ouverture (Fred, 08/12, SIRAP-14-002 : « à la réouverture, la pièce se rejoue complètement »).
+  if(!ns.host&&reuse&&reuse.host&&reuse.host.feat&&!Object.values(featMap).includes(reuse.host.feat)
+    &&doc.features.some(f=>f.id===reuse.host.feat)){
+    const eq=(a,b,t)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,k)=>Math.abs(x-b[k])<=t);
+    if(eq(reuse.origin,ns.origin,1e-6)&&eq(reuse.axN,ns.axN,1e-8)&&eq(reuse.axU,ns.axU,1e-8))ns.host=JSON.parse(JSON.stringify(reuse.host));
+  }
   if(ns.host&&ns.host.mv)ns.host.mv.forEach(m=>{if(featMap[m.id])m.id=featMap[m.id];});
   if(reuse){
     const keep=reuse.id;

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**976 versions**, de `2026-09-28b` à `V1.7.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**977 versions**, de `2026-09-28b` à `V1.7.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11352,3 +11352,11 @@ CACHE_VER changé : quelques coudes limites changent de choix (160 points dépla
 **Correctif** : `mepGeoGardable` (98-mep-10) garde aussi ces vues, avec leur image (PNG en base64, vérifiée). Une vue rendue sans image n'est pas gardée. À la lecture, une image qui n'est pas un PNG en base64 est refusée et jetée : la vue est recalculée. Les vues ombrées restent calculées à l'ouverture.
 
 **Test** : `test_composants_plan` 10e4 à 10e7 : vue rendue rangée avec son image, reprise à l'ouverture, image douteuse refusée, vue sans image non gardée. `npm run ci` vert.
+
+## V1.7.19 - Une pièce rouverte n'est plus reconstruite entièrement à chaque fois
+
+**Cause** : Fred (08/12, SIRAP-14-002) : « tous les modules au vert, tu sauvegardes, tu fermes et à la réouverture, la pièce se rejoue complètement », « on tourne en rond ». À l'ouverture, les répétitions sont régénérées. La copie symétrique du perçage taraudé, posée sur le flanc d'une extrusion hors répétition, perdait sa face. `resolveAllSketchHosts` la retrouvait à l'identique, mais sous un nouveau nom (Face 931, puis 932, 933…). Le document changeait donc à chaque ouverture. L'image de la pièce n'allait plus avec lui : mise à jour à l'enregistrement, puis reconstruction complète à la réouverture. Les sauvegardes de Fred le montrent : le nom avance d'un cran à chaque ouverture, et un enregistrement (21:19) est parti sans image.
+
+**Correctif** : `repCloneSketch` (40-20) garde la face et le nom d'une copie déjà posée hors de la répétition, quand elle n'a pas bougé (même origine, même repère, fonction toujours là). Si la source bouge, la copie est réancrée comme avant. Sur SIRAP-14-002 rouverte, le document est identique à celui enregistré : seule l'étiquette « périmée » d'une opération FAO diffère, et elle n'est pas prise en compte.
+
+**Test** : nouveau `test_rep_hote_flanc` : copie symétrique d'une poche posée sur un flanc, 3 régénérations, même face et même nom. Sans la correction : Face 3, 4, 5. La copie suit toujours sa source quand celle-ci bouge, et le volume est juste. `npm run ci` vert.

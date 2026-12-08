@@ -221,6 +221,7 @@ const SUITES = [
   "test_selection_numero",
   "test_noms_repetition",
   "test_rep_nom_ordre",
+  "test_rep_hote_flanc",
   "test_import_vie",
   "test_import_persist",
   "test_import_iges",

@@ -52,6 +52,7 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
   - Balayages compris, sans esquisses copiées visibles dans l'arbre.
   - Les copies **s'unissent** à leur corps ou deviennent chacune un **nouveau corps**.
   - Une répétition se répète.
+  - Une copie posée sur la face d'une fonction hors répétition garde cette face, et son nom, d'une ouverture à l'autre : la pièce rouverte n'est pas reconstruite pour rien (V1.7.19).
 - **Modifier** :
   - **déplacer une face** façon Appuyer/Tirer : ses bords suivent les parois voisines, dépouilles et coins arrondis compris ;
     - cliquer la face d'un **congé ou d'un chanfrein** règle directement sa taille ;
