@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**971 versions**, de `2026-09-28b` à `V1.7.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**972 versions**, de `2026-09-28b` à `V1.7.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11271,5 +11271,30 @@ CACHE_VER changé : les finitions en crêtes constantes se recalculent.
   - sur toute la pièce : 2 360 → 1 503 → 1 269.
 - Autre coin du même genre (x -75, y 95) : passes anguleuses en V1.7.11, tracé maintenant semblable à celui de Fusion.
 - Aucun nouveau demi-tour (virages de plus de 100° : 846, comme en V1.7.11). Vue de côté des grandes parois sans dent de scie. Remontées : 33. Durée d'usinage : 108,8 min (inchangée).
+- Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
+- `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.
+
+## V1.7.14 - Finition 3D (crêtes constantes) : passe crayon au fond des petits congés
+
+**Demande** (Fred, 08/12, SIRAP-14-002, après la V1.7.13) : « c'est bien mieux. Le rendu final est bien meilleur, moins de creux visibles », « une dernière passe, pour affiner au MAX », puis « Je pense qu'il y a une parade que tu n'as pas encore trouvée ». Parmi les pistes proposées, il a choisi la passe crayon.
+
+**Cause** : dans un congé R3,3 usiné à la boule Ø6, le centre de l'outil suit un pli de 0,3 mm de rayon. Les passes qui le traversent en biais y laissent de petits restes, tous alignés sur la ligne du fond du congé. Les arrondir (V1.7.12, V1.7.13) adoucit le tracé, mais ne repasse pas sur cette ligne.
+
+**Essais écartés** :
+- étendre l'adoucissement des V1.7.12-13 aux petits angles (plus de 9° au lieu de 20°) : 1 258 angles de plus de 40° au lieu de 1 269, aucun gain réel ;
+- le programme Fusion ne cache pas de lissage confié à la machine : surtout des segments droits (G1), quelques arcs, pas de CYCLE832.
+
+**Correctif** (`89-fao-cretes`, `crayons`) : une passe suit le fond de chaque petit congé creux.
+- Le fond est cherché sur la grille de calcul : la pente change de plus de 26° d'un nœud à l'autre, dans le creux, et le changement y est le plus fort en travers.
+- Les nœuds voisins sont reliés en lignes, puis la ligne est recalée à 0,02 mm près sur la surface exacte de l'outil et lissée.
+- Z = descente outil exacte, donc jamais de surcoupe.
+- Les passes crayon sont faites à la fin, enchaînées au plus près.
+- `o.crayon = 0` rend le parcours d'avant (tests).
+
+Les grands congés (pli de plus de ~1 mm de rayon) ne sont pas concernés : les passes y suivent déjà la forme. CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière R3,3 : une passe crayon au fond du congé, aucune surcoupe. Cavité d'exemple : les passes crayon (dans les coins inclinés) sont comptées à part des enchaînements d'anneaux, qui restent inchangés.
+- Pièce de Fred (Node, vrai noyau) : 38 passes crayon, 1,9 m de coupe en plus, au fond des congés des alvéoles et autour du fond de la pièce. À l'endroit de la capture, la passe crayon descend exactement sur le fond du congé (x 41,9, de z −5,2 à −21,5). Remontées : 33 → 56. Durée d'usinage : 108,8 → 110,7 min.
 - Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
 - `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.

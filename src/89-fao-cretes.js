@@ -1735,6 +1735,82 @@ function* faoGenScallopIt(mesh,o){
     lp.len=l;
   });
   vAxes();
+  // V1.7.14 (Fred, 08/12, SIRAP-14-002 : « une parade que tu n'as pas encore trouvée » → passe
+  // crayon) : au fond d'un petit congé (R3,3 avec la boule R3 : pli de 0,3 mm de rayon sur la
+  // surface outil), les passes qui le traversent en biais laissent de petits restes ALIGNÉS sur
+  // la ligne du fond. Une passe qui suit exactement cette ligne les enlève tous. Fond trouvé sur
+  // la grille (pente qui change de plus de ~26° d'un nœud à l'autre, dans le creux, maximum en
+  // travers), recalé à 0,02 mm près par la descente outil, lissé, Z = descente outil exacte
+  // (jamais de surcoupe). Passes faites en dernier (groupe à part), enchaînées au plus près.
+  const crayons=function(){
+    if(o.crayon===0||!fin2||kind==='flat')return;
+    const DIRS=[[1,0],[0,1],[1,1],[1,-1]];
+    const zg=function(i,j){if(i<0||j<0||i>=nx||j>=ny)return -1/0;return V[j*nx+i][2];};
+    const A=new Float32Array(nv),Dk=new Int8Array(nv).fill(-1),TH=0.45;
+    for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(!inside[k])continue;
+      const z0=V[k][2];let best=0,bd=-1;
+      for(let d=0;d<4;d++){const di=DIRS[d][0],dj=DIRS[d][1],h=g*Math.hypot(di,dj);
+        const zm=zg(i-di,j-dj),zp=zg(i+di,j+dj);if(!(zm>-1/0&&zp>-1/0))continue;
+        const an=Math.atan((zp-z0)/h)-Math.atan((z0-zm)/h);if(an>best){best=an;bd=d;}}
+      A[k]=best;Dk[k]=bd;}
+    const isF=new Uint8Array(nv);
+    for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(!(A[k]>TH))continue;
+      const di=DIRS[Dk[k]][0],dj=DIRS[Dk[k]][1];
+      if(A[k]>=A[k-di-dj*nx]&&A[k]>=A[k+di+dj*nx])isF[k]=1;}
+    // chaînes de nœuds voisins (8-voisinage), en gardant la direction
+    const N8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+    const nbF=function(k){const i=k%nx,j=(k-i)/nx,r=[];for(const d of N8){const ii=i+d[0],jj=j+d[1];if(ii<0||jj<0||ii>=nx||jj>=ny)continue;const q=jj*nx+ii;if(isF[q])r.push(q);}return r;};
+    const seen=new Uint8Array(nv),chains=[];
+    const walk=function(s){const ch=[s];seen[s]=1;let c=s,pd=null;
+      for(;;){let bq=-1,bs=-2;const ci=c%nx,cj=(c-ci)/nx;
+        for(const q of nbF(c)){if(seen[q])continue;const qi=q%nx,qj=(q-qi)/nx,dx=qi-ci,dy=qj-cj,l=Math.hypot(dx,dy);
+          const sc=pd?(dx*pd[0]+dy*pd[1])/l:0;if(sc>bs){bs=sc;bq=q;}}
+        if(bq<0||(pd&&bs<0.2))break;
+        const qi=bq%nx,qj=(bq-qi)/nx,l=Math.hypot(qi-ci,qj-cj);pd=[(qi-ci)/l,(qj-cj)/l];
+        seen[bq]=1;
+        // nœuds du même pli en travers (pli de 2 nœuds de large) : vus, non suivis
+        for(const q of nbF(c))if(!seen[q]){const a2=q%nx,b2=(q-a2)/nx;if(Math.abs((a2-ci)*pd[1]-(b2-cj)*pd[0])>0.7&&Math.abs((a2-ci)*pd[0]+(b2-cj)*pd[1])<0.8)seen[q]=1;}
+        ch.push(bq);c=bq;}
+      return ch;};
+    for(let k=0;k<nv;k++){if(!isF[k]||seen[k])continue;
+      if(nbF(k).length>1)continue; // départ par un bout
+      const ch=walk(k);if(ch.length>=4)chains.push(ch);}
+    for(let k=0;k<nv;k++){if(!isF[k]||seen[k])continue;const ch=walk(k);if(ch.length>=4)chains.push(ch);}
+    // fond exact : maximum du changement de pente en travers (pas 0,02 mm, ±0,6 nœud)
+    const angAt=function(x,y,ux,uy){const h=0.08,z0=drop.tip(x,y),zm=drop.tip(x-ux*h,y-uy*h),zp=drop.tip(x+ux*h,y+uy*h);
+      if(!(z0>-1/0&&zm>-1/0&&zp>-1/0))return -1;return Math.atan((zp-z0)/h)-Math.atan((z0-zm)/h);};
+    let nC=0;
+    chains.forEach(function(ch){
+      let P=ch.map(function(k){return {x:V[k][0],y:V[k][1]};});
+      // lissage XY de la chaîne (marches de la grille)
+      for(let it=0;it<3;it++)P=P.map(function(p,q){if(q===0||q===P.length-1)return p;const a=P[q-1],b=P[q+1];return {x:(a.x+2*p.x+b.x)/4,y:(a.y+2*p.y+b.y)/4};});
+      // ré-échantillonnage tous les 0,1 mm puis recalage en travers
+      const sl=[0];for(let q=1;q<P.length;q++)sl.push(sl[q-1]+Math.hypot(P[q].x-P[q-1].x,P[q].y-P[q-1].y));
+      const Lc=sl[sl.length-1];if(Lc<1.5)return;
+      const nS=Math.ceil(Lc/0.1),R2=[];let kk=0;
+      for(let s=0;s<=nS;s++){const v=Lc*s/nS;while(kk<P.length-2&&sl[kk+1]<v)kk++;const d=sl[kk+1]-sl[kk],u=d>0?(v-sl[kk])/d:0;
+        const x=P[kk].x+(P[kk+1].x-P[kk].x)*u,y=P[kk].y+(P[kk+1].y-P[kk].y)*u;
+        const tx=P[kk+1].x-P[kk].x,ty=P[kk+1].y-P[kk].y,tl=Math.hypot(tx,ty)||1,ux=-ty/tl,uy=tx/tl;
+        let ba=-1,bw=0;const W=0.6*g;
+        for(let w=-W;w<=W+1e-9;w+=0.02){const a2=angAt(x+ux*w,y+uy*w,ux,uy);if(a2>ba){ba=a2;bw=w;}}
+        R2.push(ba>TH*0.5?{x:x+ux*bw,y:y+uy*bw}:null);}
+      // lissage du recalage (le bruit de 0,02 mm ferait des zigzags), puis Z exact
+      for(let it=0;it<4;it++)for(let q=1;q<R2.length-1;q++){const a2=R2[q-1],p=R2[q],b=R2[q+1];if(!a2||!p||!b)continue;R2[q]={x:(a2.x+2*p.x+b.x)/4,y:(a2.y+2*p.y+b.y)/4};}
+      let run=[];
+      const flush=function(){
+        if(run.length>=10){const tp=conform(simplify(run,tol));let l=0;for(let q=1;q<tp.length;q++)l+=Math.hypot(tp[q].x-tp[q-1].x,tp[q].y-tp[q-1].y,tp[q].z-tp[q-1].z);
+          if(l>=1)loops.push({g:1e9,lvl:0,iso:0,pts:[],closed:false,rest:1,seam:1,coupe:1,crayon:1,tp:tp,len:l}),nC++;}
+        run=[];};
+      R2.forEach(function(p){
+        if(!p){flush();return;}
+        const z=drop.tip(p.x,p.y);
+        if(!(z>-1/0)||!inWin(z)||(zoneAt&&!zoneAt(p.x,p.y))){flush();return;}
+        run.push({x:p.x,y:p.y,z:z});});
+      flush();
+    });
+    diag.crayons=nC||undefined;
+  };
+  crayons();
   yield moves;
   // distance au SEGMENT le plus proche (2026-10-14-006 : la distance au
   // sommet le plus proche voyait à 4,5 mm un anneau à 1 mm — Douglas-Peucker
@@ -2000,7 +2076,7 @@ function* faoGenScallopIt(mesh,o){
     }
     emitLoop(tp);
     cur=tp[tp.length-1];curT=tangentAt(tp,tp.length-1);rCur=rNew;prevCoupe=!!lp.coupe;
-    seqCount++;
+    if(lp.crayon)diag.seqCrayon=(diag.seqCrayon||0)+1;else seqCount++; // V1.7.14 : passes crayon comptées à part
     // enchaînement : niveau suivant du même groupe, proche → liaison en S
     for(;;){
       let nb=-1,nd=1/0,ni=0,ns=0;

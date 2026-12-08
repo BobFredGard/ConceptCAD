@@ -122,9 +122,11 @@ const FIX=path.join(__dirname,'fixtures');
     "const mvG0=faoGenScallop(gou,{step:0.35,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zg,coudes:0});",
     "const vG=vifs(mvG),vG0=vifs(mvG0),dgG=mvG.diag||{};",
     "const drG=faoScDropper(gou,'ball',6,0,0);let gG=0;for(const b of mvG){if(b.r)continue;const g=drG.tip(b.x,b.y)-b.z;if(g>gG)gG=g;}",
-    "p('gouttière R3,3 (bande du congé) : coudes arrondis '+(dgG.coudes||0)+' dont splines '+(dgG.splines||0)+', angles vifs '+vG+' (sans '+vG0+'), surcoupe max '+gG.toFixed(4));",
+    "p('gouttière R3,3 (bande du congé) : coudes arrondis '+(dgG.coudes||0)+' dont splines '+(dgG.splines||0)+', crayons '+(dgG.crayons||0)+', angles vifs '+vG+' (sans '+vG0+'), surcoupe max '+gG.toFixed(4));",
     "att((dgG.coudes||0)>0&&vG<=vG0*0.4,'gouttière R3,3 : coudes arrondis (angles vifs '+vG+' contre '+vG0+')');",
     "att(gG<0.01,'gouttière R3,3 : aucune surcoupe (max '+gG.toFixed(4)+')');",
+    // V1.7.14 : passe crayon au fond du congé (Fred : « une parade ») — au moins une, sur le pli
+    "att((dgG.crayons||0)>=1,'gouttière R3,3 : passe crayon au fond du congé ('+(dgG.crayons||0)+')');",
     // bidir : différent, même couverture
     "const mvB=faoGenScallop(cuv,{step:1,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zone,sens:'bidir'});",
     "att(JSON.stringify(mvB)!==JSON.stringify(mv),'cuvette : bidir différent du sens unique');",
