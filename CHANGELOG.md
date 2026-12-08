@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**969 versions**, de `2026-09-28b` à `V1.7.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**970 versions**, de `2026-09-28b` à `V1.7.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11226,3 +11226,26 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Reste à faire** : les petites bosses alignées de la capture de Fred, sur les pentes raides des congés R3,3, restent comme en V1.7.7. Pour aller plus loin, il faut d'abord comparer en 3D, et pas seulement vu de dessus, la façon dont Fusion (programme 1001.mpf) traverse ces congés.
 
 **Test** : pièce de Fred (Node, vrai noyau) : parcours identique à celui de la V1.7.7 (même nombre de points, mêmes chiffres). `test_fao_cretes` et `npm run ci` verts.
+
+## V1.7.12 - Finition 3D (crêtes constantes) : plus de petits crans alignés dans les congés R3,3
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « il faudrait encore affiner les r3.3 », puis « Dans Fusion360, ça ne pose aucun souci », avec le programme Fusion de la pièce (1001.mpf). Sur ses captures, chaque passe fait un petit cran au même endroit, et les crans forment une ligne sur les flancs. Après l'échec de la V1.7.10 : « Oui, continue ».
+
+**Cause** : avec la boule Ø6 dans un congé R3,3, le centre de l'outil suit un pli de 0,3 mm de rayon seulement (3,3 − 3). Une passe qui traverse ce pli en biais y tourne vraiment. Nos points de passe sont exacts, mais espacés de 0,25 à 0,4 mm ; le segment droit entre deux d'entre eux passe au-dessus du pli, et la passe fait un angle d'environ 50° au point suivant, au même endroit d'une passe à l'autre. Comparaison en 3D avec Fusion au même endroit : même passe, même surface (écart ± 0,02 mm), mais Fusion pose une dizaine de points à 0,02-0,04 mm qui tournent de 6 à 10° chacun.
+
+**Essais écartés** :
+- arc vu de dessus, descendu à la verticale (V1.7.10) : dents de scie sur les parois raides ;
+- grille de calcul deux fois plus fine : encore 21 angles de plus de 40° dans la zone de la capture, et un calcul 5 fois plus long ;
+- courbe de Bézier entre les deux côtés, reposée sur la surface : crochet à l'entrée de la courbe, refusé partout.
+
+**Correctif** (`89-fao-cretes`, `coudes3`) : à chaque angle vif en 3D (plus de 20° sur ± 0,15 mm), les deux segments voisins reçoivent un point tous les 0,03 mm, reposé au plus près sur la surface exacte de l'outil. Z = descente outil exacte, donc jamais de surcoupe. Le changement n'est gardé que si la passe y tourne nettement moins fort, raccords compris, sans sortir de la zone ni déplacer un point de plus de 0,12 mm. `o.coudes = 0` rend le parcours d'avant (tests). CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière en biais, fond plat raccordé à une pente de 75° par un congé R3,3, boule Ø6 au pas de 0,35. Dans la bande du congé, coudes de plus de 34° en 3D : 57 → 12 ; aucune surcoupe.
+- Pièce de Fred (Node, vrai noyau), angles de plus de 40° en 3D :
+  - à l'endroit de la capture : 24 → 11 (Fusion : 2) ; sur la grande paroi voisine : 30 → 1 (Fusion : 0) ;
+  - sur toute la pièce : 2 360 → 1 503 ;
+  - au point de la capture, la passe tourne de 10 à 12° par point au lieu de 51°, comme Fusion.
+- Vue de côté des grandes parois : mêmes passes qu'en V1.7.7, sans dent de scie. Remontées : 33 (inchangé). Durée d'usinage : 108,8 min (inchangée).
+- Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
+- `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.

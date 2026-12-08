@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.7.11';
+const APP_VER='V1.7.12';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -422,7 +422,7 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    et une image vide au F5 — pour rien, les données produites n'avaient pas bougé.
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
-const CACHE_VER='2026-12-08-004';
+const CACHE_VER='2026-12-08-005';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -82880,6 +82880,84 @@ function* faoGenScallopIt(mesh,o){
     for(let i=1;i<P.length;i++)seg(P[i-1],P[i],0);
     return out;
   };
+  // V1.7.12 (Fred, 08/12, SIRAP-14-002 : « petites bosses » alignées dans les R3,3 ; « Dans
+  // Fusion360, ça ne pose aucun souci », programme 1001.mpf) : avec la boule R3 dans un congé
+  // R3,3, le centre de l'outil suit un pli de 0,3 mm de rayon. Une passe qui le traverse en biais
+  // y tourne vraiment ; nos points d'iso (grille 0,25 mm) sont exacts, mais le segment droit
+  // entre deux d'entre eux passe au-dessus du pli : un angle de ~50° au point suivant, au même
+  // endroit d'anneau en anneau. Fusion, sur la même passe et la même surface (écart ±0,02 mm),
+  // pose 10 points à 0,02-0,04 mm qui tournent de 6 à 10° chacun. Ici : à chaque angle vif EN
+  // 3D (> 20° sur ±0,15 mm), les deux segments voisins reçoivent un point tous les 0,03 mm,
+  // reposé AU PLUS PRÈS sur la surface outil exacte (Z = descente outil : jamais de surcoupe ;
+  // pas à la verticale ni d'arc vu de dessus : en V1.7.10, un arc XY descendu à la verticale
+  // plongeait dans le congé, dents de scie sur les parois raides). Gardé seulement si la passe y
+  // tourne alors nettement moins fort (raccords compris), sans sortir de la zone ni bouger un
+  // point de plus de 0,12 mm.
+  const projEx=function(sx,sy,sz){
+    let x=sx,y=sy;const h=0.01;
+    for(let it=0;it<8;it++){
+      const z=drop.tip(x,y),zx1=drop.tip(x+h,y),zx0=drop.tip(x-h,y),zy1=drop.tip(x,y+h),zy0=drop.tip(x,y-h);
+      if(!(z>-1/0&&zx1>-1/0&&zx0>-1/0&&zy1>-1/0&&zy0>-1/0))return null;
+      const gx=(zx1-zx0)/(2*h),gy=(zy1-zy0)/(2*h);
+      const rx=x-sx,ry=y-sy,rz=z-sz;
+      const bx=-(rx+gx*rz),by=-(ry+gy*rz);
+      const a11=1+gx*gx,a12=gx*gy,a22=1+gy*gy,det=a11*a22-a12*a12;
+      if(!(det>1e-12))return null;
+      let dx=(a22*bx-a12*by)/det,dy=(a11*by-a12*bx)/det;
+      const dl=Math.hypot(dx,dy);if(dl>0.1){dx*=0.1/dl;dy*=0.1/dl;}
+      x+=dx;y+=dy;if(dl<2e-4)break;
+    }
+    const z=drop.tip(x,y);return z>-1/0?{x:x,y:y,z:z}:null;
+  };
+  const coudes3=function(P,open){
+    const n=P.length;if(o.coudes===0||n<4)return P;
+    const s=new Float64Array(n);for(let i=1;i<n;i++)s[i]=s[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y,P[i].z-P[i-1].z);
+    const L=s[n-1];if(!(L>1.5))return P;
+    const m=open?n:n-1;
+    const at=function(sv){
+      if(open){if(sv<=0)return P[0];if(sv>=L)return P[n-1];}else sv=((sv%L)+L)%L;
+      let lo=0,hi=n-1;while(hi-lo>1){const md=(lo+hi)>>1;if(s[md]<=sv)lo=md;else hi=md;}
+      const u=s[hi]>s[lo]?(sv-s[lo])/(s[hi]-s[lo]):0;
+      return {x:P[lo].x+(P[hi].x-P[lo].x)*u,y:P[lo].y+(P[hi].y-P[lo].y)*u,z:P[lo].z+(P[hi].z-P[lo].z)*u};
+    };
+    const ang=function(i,d){const a=at(s[i]-d),b=P[i],c=at(s[i]+d);
+      const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-b.x,vy=c.y-b.y,vz=c.z-b.z,lu=Math.hypot(ux,uy,uz),lv=Math.hypot(vx,vy,vz);
+      if(!(lu>1e-6&&lv>1e-6))return 0;return Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy+uz*vz)/(lu*lv))));};
+    const reps=[];let lastS1=-1/0;
+    for(let i=1;i<(open?n-1:m);i++){
+      if(P[i].cliff||P[i-1].cliff||P[i+1].cliff)continue;
+      const th=ang(i,0.15);if(!(th>0.35)||th>2.4)continue;
+      const s0=s[i-1],s1=s[i+1];
+      if(s0<lastS1||s[i]-s0>0.8||s1-s[i]>0.8)continue;
+      // points intermédiaires des deux segments, reposés au plus près sur la surface
+      const k=Math.max(4,Math.ceil((s1-s0)/0.03)),pts=[];let bad=false;
+      for(let q=1;q<k&&!bad;q++){
+        const pm=at(s0+(s1-s0)*q/k),p=projEx(pm.x,pm.y,pm.z);
+        if(!p||Math.hypot(p.x-pm.x,p.y-pm.y,p.z-pm.z)>0.12||(zoneAt&&!zoneAt(p.x,p.y))){bad=true;break;}
+        pts.push(p);}
+      if(bad)continue;
+      // gardé seulement s'il tourne vraiment moins fort que le coude, raccords compris, sans retour en arrière
+      const sq=[at(s0-0.12),P[i-1]].concat(pts,[P[i+1],at(s1+0.12)]);
+      let mx=0;for(let q=1;q<sq.length-1;q++){const a=sq[q-1],b=sq[q],c=sq[q+1];
+        const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-b.x,vy=c.y-b.y,vz=c.z-b.z,lu=Math.hypot(ux,uy,uz),lv=Math.hypot(vx,vy,vz);
+        if(lu<1e-5||lv<1e-5)continue;
+        const an=Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy+uz*vz)/(lu*lv))));if(an>mx)mx=an;}
+      if(!(mx<Math.min(0.4,th*0.6)))continue;
+      reps.push({s0:s0,s1:s1,pts:pts});lastS1=s1;
+    }
+    if(!reps.length)return P;
+    diag.coudes=(diag.coudes||0)+reps.length;
+    const out=[];let r=0;
+    for(let i=0;i<m;i++){
+      const sv=s[i];
+      while(r<reps.length&&sv>=reps[r].s1)r++;
+      const q=r<reps.length?reps[r]:null;
+      if(q&&sv>q.s0){if(!q.done){q.done=1;for(const p of q.pts)out.push(p);}continue;}
+      out.push(P[i]);
+    }
+    if(open)out.push(P[n-1]);else out.push({x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff});
+    return out;
+  };
   loops.forEach(function(lp){
     let P=lp.pts.map(toolPt);
     // boucle fermée : dernier = premier exactement, puis lissage (sauf boucle
@@ -82890,6 +82968,7 @@ function* faoGenScallopIt(mesh,o){
       if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
       else if(fin2)P=roundV(P,false,lp);}
     else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
+    if(fin2)P=coudes3(P,!lp.closed);
     if(!lp.seam)lvlAdd(lp,P);
     // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
     const Q=[P[0]];
