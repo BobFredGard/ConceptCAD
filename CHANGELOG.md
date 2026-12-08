@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**978 versions**, de `2026-09-28b` à `V1.7.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**979 versions**, de `2026-09-28b` à `V1.7.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11378,3 +11378,11 @@ Dans l'application (20-30), chaque essai est limité à 8 s, sur un budget total
 - un budget épuisé donne un refus net avec son message.
 
 `npm run ci` vert, 269/269. Le noyau multicœur passe aussi `test_suppression_face` (`OCCT_FILS=4`).
+
+## V1.7.21 - Le PLAN d'une pièce à répétitions n'est plus recalculé à chaque ouverture
+
+**Cause** : Fred (08/12, SIRAP-14-002, en V1.7.20) : « la pièce s'ouvre sans rechargement mais la mise en plan, oui ». Les 4 vues étaient bien dans le fichier, avec les bons réglages. C'est l'empreinte de la pièce qui changeait : à l'ouverture, les répétitions recréent leurs copies (perçages, esquisses) avec les mêmes valeurs, rangées dans un autre ordre (`repeatId`, `repIndex` puis `_src` au lieu de `_src` d'abord). `docHash` suit l'ordre du texte : `jpn1fe` enregistré, `dc6mvm` rouvert. Pour le PLAN, la pièce avait donc changé, et chaque vue était recalculée. Le même défaut avait été réglé pour les images d'assemblage en V1.4.3 (`asmCacheCanon`).
+
+**Correctif** : 98-mep-10 — `mepGeomKey` prend l'empreinte du document aux propriétés triées (`mepDocEmpreinte`, `asmCacheCanon`), retenue par empreinte brute pour ne pas la recalculer. `docHash` lui-même ne change pas : les autres caches (assemblage, dernière pièce, cotes) restent valides. Les vues enregistrées avant la V1.7.21 sont recalculées une dernière fois.
+
+**Test** : `test_composants_plan` 10e8 — mêmes réglages rangés dans un autre ordre : empreinte brute changée, empreinte du PLAN pareille. Il échoue sans le correctif. Sur une copie de SIRAP-14-002, dans un vrai navigateur : 1re ouverture, PLAN recalculé (ancienne empreinte), puis 2e et 3e ouvertures, PLAN repris du fichier sans calcul.

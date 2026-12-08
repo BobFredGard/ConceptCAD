@@ -86,6 +86,18 @@ const {loadApp}=require('./appvm.cjs');
       A(!Fn||!Fn.vues[v.id],'10e7 : vue rendue sans image : pas gardée');
       v.render3d=false;T.geoClear();window.mepGeoDuFichier(null);T.geo(v);
     }
+    // V1.7.21 : mêmes réglages rangés dans un autre ordre (copies d'une répétition recréées à
+    // l'ouverture) : même pièce pour le PLAN, vues du fichier reprises (SIRAP-14-002)
+    {
+      const o={id:'skOrdre',name:'Ordre',plane:'XY',entities:[],points:[],visible:true};doc.sketches.push(o);
+      {
+        _hashMemo=null;const h0=docHash();T.geo(v);const F0=window.mepGeoVersFichier(),k0=F0&&F0.ver;
+        const ks=Object.keys(o).filter(k=>k!=='id');const k1=ks[0],v1=o[k1];delete o[k1];o[k1]=v1;
+        _hashMemo=null;const h1=docHash(),F1=window.mepGeoVersFichier();
+        A(h1!==h0&&k0&&F1&&F1.ver===k0,'10e8 : ordre des réglages changé ('+k1+') : empreinte brute '+(h1!==h0?'changée':'pareille')+', empreinte du PLAN '+(F1&&F1.ver===k0?'pareille':'changée'));
+      }
+      doc.sketches.pop();_hashMemo=null;
+    }
     // V1.4.5 : formes exactes gardées avec l'image — relues sans rejouer le composant
     {
       asmExactFree(C);asmExactOfQuiet(C);

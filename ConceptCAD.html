@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.20';
+const APP_VER='V1.7.21';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -115029,9 +115029,23 @@ function filmFrame(){
     }
     return h+'@'+(mesh.matrixWorld?mesh.matrixWorld.elements.join():'');
   }
+  /* V1.7.21 : empreinte du document aux propriétés TRIÉES (asmCacheCanon, 47). Rouverte, une pièce à
+     répétitions recrée ses copies avec les mêmes valeurs dans un autre ordre : docHash changeait, les
+     vues gardées dans le fichier n'étaient jamais reprises (Fred, 08/12, SIRAP-14-002 : la pièce
+     s'ouvre sans recalcul, « mais la mise en plan, oui »). Retenue par empreinte brute. */
+  let mepEmpMemo=null;
+  function mepDocEmpreinte(){
+    const h=docHash();
+    if(mepEmpMemo&&mepEmpMemo.h===h)return mepEmpMemo.e;
+    if(typeof asmCacheCanon!=='function'||typeof docHashSrc!=='function')return h;
+    const s=asmCacheCanon(JSON.parse(docHashSrc(doc)));
+    let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}
+    const e='c'+(x>>>0).toString(36)+'_'+s.length;
+    mepEmpMemo={h,e};return e;
+  }
   function mepGeomKey(){
     let s='';
-    try{s+=docHash();}catch(e){s+='?'+(typeof _docVersion!=='undefined'?_docVersion:0);}
+    try{s+=mepDocEmpreinte();}catch(e){s+='?'+(typeof _docVersion!=='undefined'?_docVersion:0);}
     try{s+='|'+tlMark+'|'+(occSkipFeat||'')+'|'+(occStepForce?1:0);}catch(e){}
     try{s+='|'+bodyVisSig();}catch(e){}
     try{s+='|'+mepXThreadSig();}catch(e){} // 2026-11-26 : filetages extérieurs résolus au rejeu (98-mep-76)
