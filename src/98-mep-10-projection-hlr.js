@@ -24,9 +24,23 @@
     }
     return h+'@'+(mesh.matrixWorld?mesh.matrixWorld.elements.join():'');
   }
+  /* V1.7.21 : empreinte du document aux propriétés TRIÉES (asmCacheCanon, 47). Rouverte, une pièce à
+     répétitions recrée ses copies avec les mêmes valeurs dans un autre ordre : docHash changeait, les
+     vues gardées dans le fichier n'étaient jamais reprises (Fred, 08/12, SIRAP-14-002 : la pièce
+     s'ouvre sans recalcul, « mais la mise en plan, oui »). Retenue par empreinte brute. */
+  let mepEmpMemo=null;
+  function mepDocEmpreinte(){
+    const h=docHash();
+    if(mepEmpMemo&&mepEmpMemo.h===h)return mepEmpMemo.e;
+    if(typeof asmCacheCanon!=='function'||typeof docHashSrc!=='function')return h;
+    const s=asmCacheCanon(JSON.parse(docHashSrc(doc)));
+    let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}
+    const e='c'+(x>>>0).toString(36)+'_'+s.length;
+    mepEmpMemo={h,e};return e;
+  }
   function mepGeomKey(){
     let s='';
-    try{s+=docHash();}catch(e){s+='?'+(typeof _docVersion!=='undefined'?_docVersion:0);}
+    try{s+=mepDocEmpreinte();}catch(e){s+='?'+(typeof _docVersion!=='undefined'?_docVersion:0);}
     try{s+='|'+tlMark+'|'+(occSkipFeat||'')+'|'+(occStepForce?1:0);}catch(e){}
     try{s+='|'+bodyVisSig();}catch(e){}
     try{s+='|'+mepXThreadSig();}catch(e){} // 2026-11-26 : filetages extérieurs résolus au rejeu (98-mep-76)
@@ -202,13 +216,19 @@
     let c=mepGeoCache.get(v.id);
     if((!c||c.ver!==ver)&&mepGeoFichier&&mepGeoFichier.ver===ver){
       const e=mepGeoFichier.vues[v.id];
-      if(e&&e.geo&&Array.isArray(e.geo.els)){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+      if(e&&e.geo&&Array.isArray(e.geo.els)&&(!e.geo.img3d||(typeof e.geo.img3d.url==='string'&&MEP_IMG_OK.test(e.geo.img3d.url)))){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+      else if(e)delete mepGeoFichier.vues[v.id]; // V1.7.18 : entrée refusée (image douteuse) : ni reprise ni réenregistrée
     }
     return c;
   }
+  const MEP_IMG_OK=/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/;
   function mepGeoGardable(v,geo){
-    // lignes seules : ni rendu 3D, ni ombrage, ni perspective (images, faces) — géométrie exacte
-    return !!geo&&/^OCCT/.test(geo.src||'')&&!v.shade&&!v.render3d&&!v.real&&!mepPerspOf(v)&&!geo.img3d&&!geo.faces;
+    // géométrie exacte (OCCT), sans faces ombrées ; V1.7.18 : vues rendues (rendu 3D, rendu réaliste,
+    // perspective) gardées aussi, avec leur image (Fred, 08/12 : SIRAP-14-002, « Plan recalculé »)
+    if(!geo||!/^OCCT/.test(geo.src||'')||geo.faces||(v.shade&&!v.render3d&&!v.real))return false;
+    const img=(v.render3d||v.real)&&!v.section&&!v.detail;
+    if(img)return !!(geo.img3d&&typeof geo.img3d.url==='string'&&MEP_IMG_OK.test(geo.img3d.url));
+    return !geo.img3d;
   }
   function mepGeoVersFichier(){
     // vues à jour des planches du document → {v, ver, vues} ou null
@@ -225,7 +245,40 @@
       return n?JSON.parse(JSON.stringify({v:1,gv:mepGeoMarque(),ver,vues})):null;
     }catch(e){return null;}
   }
+  /* V1.7.22 : pourquoi une vue enregistrée n'est pas reprise (Fred, 08/12, SIRAP-14-002 : « J'ai toujours
+     une mise à jour du plan », non reproduit ici) : dit sous « Mise à jour du plan… » et noté au journal. */
+  let mepGeoFichierRefus='';
+  const MEP_CLE_PARTS=['la pièce a changé','repère de la timeline déplacé','fonction sautée','lecture STEP','corps montrés ou cachés','filetages'];
+  function mepGeoNomVue(v){try{return typeof mepViewName==='function'?mepViewName(v):(v.name||v.id);}catch(e){return v.id;}}
+  function mepGeoRaison(views){
+    try{
+      if(!mepGeoFichier)return mepGeoFichierRefus;
+      const ver=mepGeomKey(),R=[];
+      if(mepGeoFichier.ver!==ver){
+        const a=mepGeoFichier.ver.split('|'),b=ver.split('|');
+        for(let i=0;i<Math.max(a.length,b.length);i++){
+          if(a[i]===b[i])continue;
+          if(i<MEP_CLE_PARTS.length){R.push(MEP_CLE_PARTS[i]);continue;}
+          const x=a[i]||'',y=b[i]||'',m=/^(.*?)([+-])([xm])/.exec(y)||/^(.*?)([+-])([xm])/.exec(x)||[];
+          const id=m[1]||'?',mx=/^.*?[+-]([xm])/.exec(x),my=/^.*?[+-]([xm])/.exec(y);
+          if(!x||!y)R.push('corps '+id+(x?' disparu':' en plus'));
+          else if(mx&&my&&mx[1]!==my[1])R.push('forme exacte '+(my[1]==='x'?'':'pas encore ')+'prête (corps '+id+')');
+          else R.push('maillage du corps '+id+' différent ('+x.slice(-40)+' → '+y.slice(-40)+')');
+        }
+        return 'vues du fichier non reprises : '+(R.join(', ')||'empreinte différente');
+      }
+      (views||[]).forEach(v=>{
+        const e=mepGeoFichier.vues[v.id],c=mepGeoCache.get(v.id);
+        if(c&&c.ver===ver)return;
+        if(!e){R.push('vue '+mepGeoNomVue(v)+' absente du fichier');return;}
+        let sg='';try{sg=mepViewSig(v);}catch(er){}
+        if(e.sig!==sg)R.push('réglage de la vue '+mepGeoNomVue(v)+' changé');
+      });
+      return R.length?'vues du fichier non reprises : '+R.join(', '):'';
+    }catch(e){return '';}
+  }
   function mepGeoDuFichier(o){
+    mepGeoFichierRefus=!o?'pas de vues enregistrées dans le fichier':(o.gv!==mepGeoMarque()?'vues du fichier faites par une version plus ancienne du calcul':'');
     mepGeoFichier=o&&o.v===1&&o.gv===mepGeoMarque()&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
   }
   function mepGeoOf(view){

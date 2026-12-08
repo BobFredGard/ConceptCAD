@@ -460,7 +460,7 @@ async function bundleSerialise(){
   let cam=null;try{cam=viewCamGet();}catch(e){cam=null;} // V1.0.7 : vue 3D, remise à l'ouverture (10-scene-3d)
   // V1.4.4 : vues du PLAN déjà calculées (98-mep-10 mepGeoVersFichier), reprises à l'ouverture si rien n'a changé
   let mepg=null;try{if(typeof window!=='undefined'&&typeof window.mepGeoVersFichier==='function')mepg=window.mepGeoVersFichier();}catch(e){mepg=null;}
-  return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,
+  return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,parcoursVer:PARCOURS_VER,
     at:Date.now(),name:doc.name||'',doc:docObj,cam:cam||undefined,
     nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined,mepg:mepg||undefined});
 }
@@ -625,7 +625,7 @@ async function bundleRestore0(txt,opts){
     (((r&&r.setups)||[])).forEach(function(s){
       ((s&&s.ops)||[]).forEach(function(op){
         const e=moves['faoMoves:'+((s&&s.id)||'_')+':'+((op&&op.id)||'_')];
-        if(e&&e.v===1&&e.k&&cacheVerOK(e.ver)&&Array.isArray(e.mv)&&e.k===faoOpMovesKey(op,s)){
+        if(e&&e.v===1&&e.k&&parcoursVerOK(e.ver)&&Array.isArray(e.mv)&&e.k===faoOpMovesKey(op,s)){
           faoOpMovesStore(op,e.k,e.mv); seeded++;
         }
       });

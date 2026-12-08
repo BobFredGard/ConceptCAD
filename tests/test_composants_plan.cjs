@@ -62,14 +62,44 @@ const {loadApp}=require('./appvm.cjs');
     T.geoClear();window.mepGeoDuFichier(marque(F));
     A(T.geo(v)._marque===1,'10c : rouvert sans changement : vue reprise du fichier, pas recalculée');
     T.geoClear();window.mepGeoDuFichier(Object.assign(marque(F),{ver:'autre pièce'}));
+    {const r=T.raison([v]);A(/la pièce a changé/.test(r),'10d0 : raison du recalcul dite ('+r+')');}
     A(!T.geo(v)._marque,'10d : pièce changée depuis l enregistrement : vue recalculée');
     T.geoClear();window.mepGeoDuFichier(marque(F));const tg=v.tangent;v.tangent=!tg;
+    {const r=T.raison([v]);A(/réglage de la vue/.test(r),'10e0 : raison : réglage de la vue ('+r+')');}
     A(!T.geo(v)._marque,'10e : réglage de la vue changé : vue recalculée');v.tangent=tg;
     T.geoClear();window.mepGeoDuFichier(Object.assign(marque(F),{gv:'1|ancien'}));
     A(!T.geo(v)._marque,'10e2 : fichier d’une version dont le calcul des vues a changé : vue recalculée');
     T.geoClear();{const o=marque(F);delete o.gv;window.mepGeoDuFichier(o);}
     A(!T.geo(v)._marque,'10e3 : fichier d’avant la marque de version : vue recalculée');
     T.geoClear();window.mepGeoDuFichier(null);
+    // V1.7.18 : vue rendue (rendu 3D / réaliste) gardée avec son image ; image douteuse refusée
+    {
+      v.render3d=true;T.geoClear();const gr=T.geo(v);
+      gr.img3d={url:'data:image/png;base64,iVBORw0KGgo=',lx:0,ly:0,lw:10,lh:10};
+      const Fr=window.mepGeoVersFichier();
+      A(Fr&&Fr.vues[v.id]&&Fr.vues[v.id].geo.img3d&&Fr.vues[v.id].geo.img3d.url===gr.img3d.url,'10e4 : vue rendue mise dans le fichier avec son image');
+      T.geoClear();window.mepGeoDuFichier(Fr);
+      A(T.geo(v).img3d&&T.geo(v).img3d.url===gr.img3d.url,'10e5 : rouverte : vue rendue reprise du fichier, pas recalculée');
+      const Fb=JSON.parse(JSON.stringify(Fr));Fb.vues[v.id].geo.img3d.url='javascript:alert(1)';Fb.vues[v.id].geo._marque=1;
+      T.geoClear();window.mepGeoDuFichier(Fb);
+      A(!T.geo(v)._marque,'10e6 : image douteuse dans le fichier : vue recalculée');
+      T.geoClear();const gn=T.geo(v);gn.img3d=null;
+      const Fn=window.mepGeoVersFichier();
+      A(!Fn||!Fn.vues[v.id],'10e7 : vue rendue sans image : pas gardée');
+      v.render3d=false;T.geoClear();window.mepGeoDuFichier(null);T.geo(v);
+    }
+    // V1.7.21 : mêmes réglages rangés dans un autre ordre (copies d'une répétition recréées à
+    // l'ouverture) : même pièce pour le PLAN, vues du fichier reprises (SIRAP-14-002)
+    {
+      const o={id:'skOrdre',name:'Ordre',plane:'XY',entities:[],points:[],visible:true};doc.sketches.push(o);
+      {
+        _hashMemo=null;const h0=docHash();T.geo(v);const F0=window.mepGeoVersFichier(),k0=F0&&F0.ver;
+        const ks=Object.keys(o).filter(k=>k!=='id');const k1=ks[0],v1=o[k1];delete o[k1];o[k1]=v1;
+        _hashMemo=null;const h1=docHash(),F1=window.mepGeoVersFichier();
+        A(h1!==h0&&k0&&F1&&F1.ver===k0,'10e8 : ordre des réglages changé ('+k1+') : empreinte brute '+(h1!==h0?'changée':'pareille')+', empreinte du PLAN '+(F1&&F1.ver===k0?'pareille':'changée'));
+      }
+      doc.sketches.pop();_hashMemo=null;
+    }
     // V1.4.5 : formes exactes gardées avec l'image — relues sans rejouer le composant
     {
       asmExactFree(C);asmExactOfQuiet(C);

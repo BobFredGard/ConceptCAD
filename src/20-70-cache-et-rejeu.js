@@ -401,8 +401,10 @@ function* occReplayBodyGen(bid,list){
         if(f.type==='xdelface'){delete f._calc;const m=occCkDelM[ckKey];if(m)f._m=Object.assign({},m);}
         return;
       }
-      const snapM=f.type==='bmove'?null:nomsInstantane(result); // suppression (dans le worker), décalage : pas d'historique
-      const r=f.type==='xmove'?occApplyMoveFace(result,f):f.type==='bmove'?occApplyBodyMove(result,f):occApplyDeleteFaces(result,f,ckKey,ckPre); // bmove : 85-deplacer-corps
+      // suppression (dans le worker), décalage : pas d'historique. V1.7.16 : photo de la suppression prise seulement
+      // quand son résultat est là (pas pendant qu'elle part au worker : 8 s d'écran figé pour rien sur Carter Droit)
+      let snapM=f.type==='xmove'?nomsInstantane(result):null;
+      const r=f.type==='xmove'?occApplyMoveFace(result,f):f.type==='bmove'?occApplyBodyMove(result,f):occApplyDeleteFaces(result,f,ckKey,ckPre,()=>{snapM=nomsInstantane(result);}); // bmove : 85-deplacer-corps
       if(!r.pending&&snapM)nomsCompleter(r.shape,null,snapM);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       // Suppression partie au worker : corps affiché SANS elle, et rien de mémorisé en aval

@@ -40,7 +40,7 @@ const vm=require('vm');
     kv[idB]={v:1,ver:'2026-10-04-010',k:faoOpMovesKey(s.ops[1],s),n:42,mv:[1,2,3]};
     // meme operation mais stock different a la generation : la cle recoiffe
     // UNIQUEMENT posage.stock -> le motif doit le dire mot pour mot.
-    kv[idC]={v:1,ver:CACHE_VER,n:99,mv:[1,2,3],
+    kv[idC]={v:1,ver:PARCOURS_VER,n:99,mv:[1,2,3],
       k:faoOpMovesKey(s.ops[2],s).replace('"x1":100','"x1":123')};
     A(!kv['faoMoves:'+s.id+':opD'],'operation D : aucune entree (jamais generate)');
 
@@ -101,7 +101,7 @@ const vm=require('vm');
        kind:'body' -> geometrie d'outillage (occXDefl), sinon maillage d'affichage :
        l'empreinte change sans que le solide ait bouge. L'entree porte la signature
        ecrite a la generation -> le motif le dit explicitement. */
-    kv[idB]={v:1,ver:CACHE_VER,n:42,mv:[1,2,3],
+    kv[idB]={v:1,ver:PARCOURS_VER,n:42,mv:[1,2,3],
       e:'old_engine|b1#body*',
       k:faoOpMovesKey(s.ops[1],s)+'!'};
     faoOpMovesPurge(); faoMovesReset(); faoStaleClear();
@@ -123,7 +123,7 @@ const vm=require('vm');
     A(pd.indexOf('b1 disparu')>=0&&pd.indexOf('b2 apparue')>=0,'parties : apparition/disparition ('+pd+')');
     A(faoPartsDiff('b1:1a2b_100','b1:1a2b_100')==='','parties : rien a dire quand c est identique');
     // plomberie : la liste figee apres la cle est celle comparee a l'entree
-    kv[idB]={v:1,ver:CACHE_VER,n:42,mv:[1,2,3],
+    kv[idB]={v:1,ver:PARCOURS_VER,n:42,mv:[1,2,3],
       e:'old_engine|b1#body*',p:'b1:3c4d_100',k:faoOpMovesKey(s.ops[1],s)+'!'};
     faoFpParts='b1:1a2b_100';
     faoOpMovesPurge(); faoMovesReset(); faoStaleClear();

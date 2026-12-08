@@ -138,7 +138,7 @@ function trier() {
     const texte = l => D.script.slice(D.debuts[l], D.debuts[l + 1]);
     // numéro de version ou étiquette de cache seuls (changés à chaque livraison) : lus au chargement,
     // mais seules les suites qui en parlent les vérifient
-    const V = h.on === 1 && h.nn === 1 && /^const (APP_VER|CACHE_VER|FORMES_VER)\s*=\s*'[^']*';/.exec(texte(l0));
+    const V = h.on === 1 && h.nn === 1 && /^const (APP_VER|CACHE_VER|PARCOURS_VER|FORMES_VER)\s*=\s*'[^']*';/.exec(texte(l0));
     if (V) return 'version:' + V[1];
     // constante toute neuve (const X=60000;) : sans effet tant que du code modifié ne la lit pas ;
   // fonction toute neuve : sans effet tant que du code modifié ne l'appelle pas

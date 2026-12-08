@@ -432,7 +432,7 @@ function faoMovesSave(job,op,key,mv){
     const tag=k+'|'+key;
     if(faoMovesWritten.has(tag))return;
     faoMovesWritten.add(tag);
-    Promise.resolve(idbSet(k,{v:1,ver:CACHE_VER,k:key,n:mv.length,at:Date.now(),
+    Promise.resolve(idbSet(k,{v:1,ver:PARCOURS_VER,k:key,n:mv.length,at:Date.now(),
       e:faoMovesEngSig(job),p:faoFpParts,mv:mv}))
       .catch(function(){});
   }catch(e){}
@@ -507,14 +507,14 @@ async function faoMovesPreload(){
         // correspond au document alors que celui du navigateur, plus récent, ne correspond pas
         try{
           const alt=faoBundleAlt&&faoBundleAlt.get(idk);
-          if(alt&&alt.v===1&&Array.isArray(alt.mv)&&alt.k===ck&&cacheVerOK(alt.ver)&&!(val&&val.k===ck)){
+          if(alt&&alt.v===1&&Array.isArray(alt.mv)&&alt.k===ck&&parcoursVerOK(alt.ver)&&!(val&&val.k===ck)){
             val=alt; Promise.resolve(idbSet(idk,alt)).catch(function(){});
           }
         }catch(e){}
         if(!val){ faoMovesWhySet(idk,'absente'); continue; }
         const nb=(val.n||(val.mv&&val.mv.length)||0);
         if(val.v!==1){ faoMovesWhySet(idk,'format',{ver:val.ver}); continue; }
-        if(!cacheVerOK(val.ver)){ faoMovesWhySet(idk,'version',{ver:val.ver,n:nb}); continue; }
+        if(!parcoursVerOK(val.ver)){ faoMovesWhySet(idk,'version',{ver:val.ver,n:nb}); continue; }
         if(!Array.isArray(val.mv)){ faoMovesWhySet(idk,'format',{ver:val.ver,n:nb}); continue; }
         if(val.k!==ck){
           const eng=faoMovesEngSig(s);

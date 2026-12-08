@@ -340,13 +340,14 @@
         '#mepBusy .mbRing{position:absolute;inset:0;border-radius:50%;border:3px solid color-mix(in srgb,var(--accent,#0a84ff) 22%,transparent);border-top-color:var(--accent,#0a84ff);animation:mbSpin .9s linear infinite}'+
         '#mepBusy svg{position:absolute;left:19px;top:17px;width:36px;height:40px;animation:mbPulse 1.2s ease-in-out infinite}'+
         '#mepBusy .mbTx{font-size:13px;letter-spacing:.02em;opacity:.85}'+
+        '#mepBusy .mbWhy{font-size:11.5px;opacity:.6;max-width:70%;text-align:center}#mepBusy .mbWhy:empty{display:none}'+
         '@keyframes mbSpin{to{transform:rotate(360deg)}}@keyframes mbPulse{50%{transform:scale(.9);opacity:.6}}';
       document.head.appendChild(s);
     }
     if(!mepBusyEl){
       mepBusyEl=document.createElement('div');mepBusyEl.id='mepBusy';
       mepBusyEl.innerHTML='<div class="mbIc"><div class="mbRing"></div><svg viewBox="0 0 36 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+
-        '<path d="M3 2h22l8 8v28H3z"/><path d="M25 2v8h8"/><path d="M8 30h20M8 30v-12M14 24h8M18 20v8"/></svg></div><div class="mbTx">Mise à jour du plan…</div>';
+        '<path d="M3 2h22l8 8v28H3z"/><path d="M25 2v8h8"/><path d="M8 30h20M8 30v-12M14 24h8M18 20v8"/></svg></div><div class="mbTx">Mise à jour du plan…</div><div class="mbWhy"></div>';
     }
     // posé à côté de la planche (même zone), au-dessus : il couvre d'abord la vue 3D
     const host=mepWrapEl.parentNode||mepWrapEl;
@@ -367,6 +368,8 @@
       const was=mepSt.open; // les boutons du ruban repassent par ici : le zoom en cours est gardé
       // entrée dans l'espace (onglet PLAN) avec un plan à recalculer : animation de transition
       const anim=!was&&!!(opt&&opt.anim)&&mepSheetStale();
+      // V1.7.22 : raison du recalcul, sous l'animation et au journal (vues enregistrées non reprises)
+      let why='';if(anim){try{why=mepGeoRaison(mepSheet().views);if(why){window.mepPlanRaison=why;log('PLAN : '+why);}}catch(e){}}
       mepBuildUI();
       mepSt.open=true;
       // V0.99.50 : vues à recalculer parties sur les autres cœurs AVANT le panneau latéral, qui lit leur taille
@@ -390,6 +393,7 @@
       // puis fondu de fermeture sur le plan ; affichage tenu au moins ~0,45 s
       const tok=++mepBusyTok,t0=Date.now();
       mepBusyShow();mepStatus('Mise à jour du plan…');
+      try{const w=mepBusyEl&&mepBusyEl.querySelector('.mbWhy');if(w)w.textContent=why;}catch(e){}
       setTimeout(()=>{
         if(tok!==mepBusyTok)return;
         if(mepSt.open){
@@ -484,7 +488,7 @@
   // points d'entrée réservés aux tests automatisés (jamais activés dans l'app)
   if(window.__MEP_TEST_HOOKS__){
     window.__mepTest={
-      scaleLabel:sh=>mepSheetScaleLabel(sh),scaleText:s=>mepScaleText(s),scaleParse:t=>mepScaleParse(t),bomRows:sh=>mepBomRows(sh),autoDia:(sh,d)=>mepDimAutoDia(sh,d),balloonsAuto:(sh,vid)=>mepBalloonsAuto(sh,vid),viewName:v=>mepViewName(v),tbPack:(sh,n)=>mepTbPack(sh,n),tbUnpack:(tt,o)=>mepTbUnpack(tt,o),tbLib:()=>mepTbLib(),newSheet:n=>mepNewSheet(n),balloonAt:(x,y)=>mepBalloonAt(mepSheet(),x,y),balloonSnap:(id,x,y,t)=>mepBalloonSnap(mepSheet(),id,x,y,t),balloonCenter:b=>mepBalloonCenter(mepSheet(),b),viewBBox:v=>mepViewSheetBBox(v),balloonAdd:(x,y)=>mepBalloonAddAt(mepSheet(),x,y),hatchVar:(k,c)=>mepHatchVar(k,c),st:()=>mepSt,drawBalloons:(mk,sh)=>mepDrawBalloons(mk,sh),meshesOf:v=>mepMeshesOf(v),addView:o=>mepAddView(o),sheet:()=>mepSheet(),viewSig:v=>mepViewSig(v),autoViews:()=>mepAutoViews(), // V0.6.7
+      scaleLabel:sh=>mepSheetScaleLabel(sh),scaleText:s=>mepScaleText(s),scaleParse:t=>mepScaleParse(t),bomRows:sh=>mepBomRows(sh),autoDia:(sh,d)=>mepDimAutoDia(sh,d),balloonsAuto:(sh,vid)=>mepBalloonsAuto(sh,vid),viewName:v=>mepViewName(v),tbPack:(sh,n)=>mepTbPack(sh,n),tbUnpack:(tt,o)=>mepTbUnpack(tt,o),tbLib:()=>mepTbLib(),newSheet:n=>mepNewSheet(n),balloonAt:(x,y)=>mepBalloonAt(mepSheet(),x,y),balloonSnap:(id,x,y,t)=>mepBalloonSnap(mepSheet(),id,x,y,t),balloonCenter:b=>mepBalloonCenter(mepSheet(),b),viewBBox:v=>mepViewSheetBBox(v),balloonAdd:(x,y)=>mepBalloonAddAt(mepSheet(),x,y),hatchVar:(k,c)=>mepHatchVar(k,c),st:()=>mepSt,drawBalloons:(mk,sh)=>mepDrawBalloons(mk,sh),meshesOf:v=>mepMeshesOf(v),addView:o=>mepAddView(o),sheet:()=>mepSheet(),viewSig:v=>mepViewSig(v),autoViews:()=>mepAutoViews(),raison:vs=>mepGeoRaison(vs), // V0.6.7 ; raison : V1.7.22
       drawRevs:(mk,sh,pd,ty)=>mepDrawRevs(mk,sh,pd,ty),drawBom:(mk,sh,pd,ty)=>mepDrawBom(mk,sh,pd,ty),bomCols:(sh,all)=>mepBomCols(sh,null,all),sideView:(root,v)=>mepSideView(root,v,mepSheet()),sideHome:root=>mepSideHome(root,mepSheet()),holeFam:f=>mepHoleFam(f),cutAddBreak:(sh,v)=>mepCutAddBreak(sh,v),cutBreakAt:(sh,v,m,sG,c,r)=>mepCutBreakAt(sh,v,m,sG,c,r),cutFollow:sh=>mepCutFollowAll(sh),cutAutoRefs:(sh,v)=>mepCutAutoRefs(sh,v),cutDelBreak:(sh,v)=>mepCutDelBreak(sh,v),cutDelBreakAt:(sh,v,j,sG)=>mepCutDelBreakAt(sh,v,j,sG),cutBreakClick:(sh,v,m,sG)=>mepCutBreakClick(sh,v,m,sG),cutModel:v=>mepCutModel(v),prefsCollect:()=>mepPrefsCollect(),prefsApply:p=>mepPrefsApply(p),pageDim:sh=>mepPageDim(sh),
       titleTexts:sh=>{const t=[];const mk=(tag)=>{const o={textContent:''};if(tag==='text')t.push(o);return o;};mepDrawTitle(mk,sh,mepPage().pd,100);mepDrawRevs(mk,sh,mepPage().pd,100);mepDrawBom(mk,sh,mepPage().pd,100);return t.map(o=>o.textContent);},
       sk:{fromStd:sh=>mepTbFromStd(sh),solve:(sk,a)=>mepSkSolve(sk,80,a),residual:(sk,c)=>mepSkResidual(sk,c),

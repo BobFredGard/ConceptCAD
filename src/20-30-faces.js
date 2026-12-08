@@ -45,12 +45,35 @@ function occFaceBox(f){
   try{
     const b=new occt.Bnd_Box_1();
     const tri=typeof occFaceMaillee!=='function'||occFaceMaillee(f); // 20-25
+    // V1.7.16 : boîte exacte d'une face déjà mesurée (même empreinte) reprise de la mémoire
+    const cle=tri||typeof occFaceEmpreinte!=='function'?null:occBoiteCle(occFaceEmpreinte(f));
+    const vu=cle&&OCC_BOITES.get(cle);
+    if(vu){b.delete();OCC_BOITES.delete(cle);OCC_BOITES.set(cle,vu);return{pos:vu.pos.slice(),dim:vu.dim.slice()};}
     if(tri)occt.BRepBndLib.Add(f,b,true);
     else{try{occt.BRepBndLib.AddOptimal(f,b,false,false);}catch(e){occt.BRepBndLib.Add(f,b,true);}}
     const a=occXyz(b.CornerMin()),z=occXyz(b.CornerMax());
     const out={pos:[(a[0]+z[0])/2,(a[1]+z[1])/2,(a[2]+z[2])/2],dim:[z[0]-a[0],z[1]-a[1],z[2]-a[2]]};
-    b.delete();return out;
+    b.delete();
+    if(cle){OCC_BOITES.set(cle,{pos:out.pos.slice(),dim:out.dim.slice()});if(OCC_BOITES.size>OCC_BOITES_MAX)OCC_BOITES.delete(OCC_BOITES.keys().next().value);}
+    return out;
   }catch(e){return null;}
+}
+/* V1.7.16 — boîtes exactes gardées (Carter Droit, Fred : « la suppression calcule longtemps pour des fois
+   rien supprimer »). La boîte exacte d'une face sans triangles (AddOptimal) coûte ~4 ms, 26 ms pour une
+   surface libre de STEP ; les noms d'une suppression de face (photo de l'entrée, puis noms rendus à la
+   sortie) la demandaient pour chacune des 2 155 faces, deux fois : 25 s d'écran figé pour 3 s de calcul.
+   Une face que l'opération n'a pas touchée a la même géométrie avant et après : sa boîte est reprise par
+   son EMPREINTE, celle des facettes gardées (20-25 : surface, bornes, tolérance, points de la surface et de
+   chaque arête du contour). Une face retouchée change d'empreinte : boîte recalculée. Même résultat. */
+const OCC_BOITES=new Map(),OCC_BOITES_MAX=60000;
+function occBoiteCle(e){
+  // empreinte (longue) → clé courte : deux hachages de 32 bits + longueur (une collision ≈ 1e-10 pour 60 000 faces).
+  // Nombres à 12 chiffres : le solide rendu par le worker (BRep texte, 15 chiffres) diffère au 1e-15 près.
+  if(!e)return null;
+  e=e.split(';').map(t=>{const v=+t;return t!==''&&isFinite(v)&&/[.e]/.test(t)?(Math.abs(v)<1e-9?'0':v.toPrecision(12)):t;}).join(';');
+  let a=2166136261,b=5381;
+  for(let i=0;i<e.length;i++){const c=e.charCodeAt(i);a=Math.imul(a^c,16777619);b=(Math.imul(b,33)^c)|0;}
+  return (a>>>0).toString(36)+'.'+(b>>>0).toString(36)+'.'+e.length;
 }
 function occFaceBoxLarge(f){
   // V1.4.3 : boîte RAPIDE qui contient la boîte exacte d'occFaceBox ([min, max]) ; null si illisible.
@@ -1103,10 +1126,15 @@ function occFaceExacte(shape,ref){
   if(!Array.isArray(ref.pos)||!Array.isArray(ref.dim))return null;
   const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
   let r=null,n=0;
+  // V1.7.16 : calée à 0,02 mm près → sa boîte exacte va jusqu'aux bords de la référence à 0,03 mm près ; la boîte
+  // RAPIDE (qui la contient) doit donc y aller aussi. Les autres faces sont écartées sans boîte exacte (Carter
+  // Droit : 7 s par surface libre visée, 269 boîtes de surfaces libres à 26 ms)
+  const rlo=ref.pos.map((v,k)=>v-ref.dim[k]/2),rhi=ref.pos.map((v,k)=>v+ref.dim[k]/2);
+  const horsJeu=f=>{const L=occFaceBoxLarge(f);if(!L)return false;for(let k=0;k<3;k++)if(L[0][k]>rlo[k]+0.031||L[1][k]<rhi[k]-0.031)return true;return false;};
   try{
     for(;ex.More();ex.Next()){
       const f=occFaceCur(ex);let keep=false;
-      try{if((!ref.st||occSurfKind(f)===ref.st)&&occFaceCalee(f,ref)){if(!r||!f.IsSame(r)){n++;if(!r){r=f;keep=true;}}}}catch(e){}
+      try{if((!ref.st||occSurfKind(f)===ref.st)&&!horsJeu(f)&&occFaceCalee(f,ref)){if(!r||!f.IsSame(r)){n++;if(!r){r=f;keep=true;}}}}catch(e){}
       if(!keep)try{f.delete();}catch(e){}
     }
   }finally{try{ex.delete();}catch(e){}}
@@ -1170,15 +1198,22 @@ function occFindFaceAny0(shape,ref){
   if(best&&bs>2.5){try{best.delete();}catch(e){}return null;}
   return best;
 }
-function occDeleteFacesOnce(shape,faces){
+function occDeleteFacesOnce(shape,faces,lim){
   // Retire `faces` (handles sur `shape`) et referme le solide par prolongement des voisines.
-  if(!occt.BRepAlgoAPI_Defeaturing)throw new Error('suppression de face absente de ce noyau');
-  const d=new occt.BRepAlgoAPI_Defeaturing();
+  // V1.7.17 : lim (s, 0 = sans limite) — noyau qui s'arrête de lui-même (CCDefeaturing, chronomètre
+  // consulté par l'algorithme d'OCCT) ; au-delà, erreur marquée .trop au lieu d'un calcul sans fin
+  const cc=!!occt.CCDefeaturing;
+  if(!cc&&!occt.BRepAlgoAPI_Defeaturing)throw new Error('suppression de face absente de ce noyau');
+  const d=cc?new occt.CCDefeaturing():new occt.BRepAlgoAPI_Defeaturing();
   try{
     d.SetShape(shape);
-    faces.forEach(h=>d.AddFaceToRemove(h));
+    faces.forEach(h=>cc?d.AddFace(h):d.AddFaceToRemove(h));
     try{d.SetToFillHistory(false);}catch(e){}
-    d.Build();
+    if(cc){
+      d.SetTimeLimit(lim>0?lim:0);
+      d.Build();
+      if(d.Interrupted()){const e=new Error(`le noyau n'a pas trouvé en ${Math.round(d.Elapsed())} s comment refermer le solide`);e.trop=true;throw e;}
+    }else d.Build();
     if(!d.IsDone())throw new Error('les faces voisines ne se rejoignent pas');
     let r=d.Shape();
     if(!r||r.IsNull())throw new Error('résultat vide');
@@ -1197,7 +1232,11 @@ function occDeleteFacesOnce(shape,faces){
     // pièce) et rend IsDone vrai. Un prolongement légitime (congé → arête vive, chanfrein
     // → coin) reste près des faces retirées : la boîte du résultat doit tenir dans celle
     // de la pièce ∪ celle des faces retirées élargie de leur plus grande dimension.
-    const sort=occDelFaceDebord(occBoxMinMax(shape),occBoxMinMax(r),faces.map(occBoxMinMax));
+    // V1.7.16 : boîtes SANS les triangles des deux côtés. La pièce affichée porte son maillage (boîte serrée), le
+    // résultat n'en a pas (boîte des pôles, plus large) : Carter Droit, +6 mm « hors de la pièce » pour une
+    // suppression juste, refusée puis reprise par le bouchon et face par face (8 s, ou rien au bout du délai)
+    const bx=s=>occBoxMinMax(s,true);
+    const sort=occDelFaceDebord(bx(shape),bx(r),faces.map(bx));
     if(sort>0.05){
       try{r.delete();}catch(e){}
       throw new Error(`les faces voisines partent hors de la pièce (+${sort.toFixed(0)} mm) — ajoutez aussi les faces voisines à la suppression`);
@@ -1215,17 +1254,22 @@ function occDelFaceDebord(B,R,Fs){
   for(let i=0;i<3;i++)sort=Math.max(sort,Math.min(B.lo[i],F.lo[i]-m)-R.lo[i],R.hi[i]-Math.max(B.hi[i],F.hi[i]+m));
   return sort;
 }
-function occBoxMinMax(sh){
-  // Boîte englobante {lo:[x,y,z], hi:[x,y,z]} d'une forme, ou null.
+function occBoxMinMax(sh,sansTri){
+  // Boîte englobante {lo:[x,y,z], hi:[x,y,z]} d'une forme, ou null. sansTri : géométrie seule, triangles
+  // d'affichage ignorés (deux formes, l'une maillée et l'autre non, se comparent alors à égalité)
   try{
-    const box=new occt.Bnd_Box_1();occt.BRepBndLib.Add(sh,box,true);
+    const box=new occt.Bnd_Box_1();occt.BRepBndLib.Add(sh,box,!sansTri);
     const r={lo:occXyz(box.CornerMin()),hi:occXyz(box.CornerMax())};
     try{box.delete();}catch(e){}
     return r;
   }catch(e){return null;}
 }
 const DEL_ISOLE_MAX=6;
-function occApplyDeleteFaces(result,f,ckKey,ckPre){
+// V1.7.17 : budget total d'une suppression (s) et limite d'un essai ; le worker l'ajuste à son délai (21)
+let DEL_BUDGET_S=15;
+const DEL_ESSAI_S=8;
+function occApplyDeleteFaces(result,f,ckKey,ckPre,avant){
+  // avant() : appelé quand la suppression va être appliquée (pas « en cours »), `result` encore intact
   // Rejoue la suppression. Retourne {shape,warnings} comme occApplyCoque : les faces sont
   // retrouvées par référence durable, et celles que le noyau refuse sont écartées une à
   // une (isolation) plutôt que de tout perdre. ckKey (rejeu) : clé du point de contrôle,
@@ -1254,6 +1298,7 @@ function occApplyDeleteFaces(result,f,ckKey,ckPre){
     }
     res=a.res;
   }
+  if(typeof avant==='function')try{avant();}catch(e){}
   if(!res)res=occDelFacesTry(result,hs);
   free();
   warnings.push(...res.warnings);
@@ -1286,11 +1331,19 @@ function occDelFacesTry(result,hs){
   // variable extérieure autre que occt / DEL_ISOLE_MAX, ni fonction hors de sa liste).
   // → {r: solide ou null, kept: nb de faces retirées, err: message d'échec, warnings}
   const warnings=[];
-  let r=null,echec=null,kept=hs.length;
+  let r=null,echec=null,kept=hs.length,coupe=false;
+  // V1.7.17 : chaque essai est borné par le noyau lui-même (budget partagé) ; arrêté → on passe à la suite
+  const t0=Date.now(),reste=()=>DEL_BUDGET_S-(Date.now()-t0)/1000;
   // V0.99.58 : refus du noyau → trou rebouché par un bouchon (occDelReboucher), voir plus bas
   const essai=set=>{
-    try{return occDeleteFacesOnce(result,set);}
-    catch(e){try{return occDelReboucher(result,set);}catch(e2){throw e;}}
+    const lim=Math.min(DEL_ESSAI_S,reste());
+    if(lim<0.3){coupe=true;const e=new Error('temps de calcul écoulé');e.trop=true;throw e;}
+    try{return occDeleteFacesOnce(result,set,lim);}
+    catch(e){
+      if(e&&e.trop)coupe=true;
+      if(reste()<0.3)throw e;
+      try{return occDelReboucher(result,set);}catch(e2){throw e;}
+    }
   };
   // V0.99.65 : congés de raccord qui bordent les faces choisies, retirés avec elles d'abord (constat de
   // Fred, rainure de la platine STEP : « l'idée est de les enlever, puis rapprocher les faces restantes et
@@ -1311,6 +1364,7 @@ function occDelFacesTry(result,hs){
   if(!r&&hs.length>1&&hs.length<=DEL_ISOLE_MAX){
     const garde=[];
     for(const h of hs){
+      if(reste()<0.3){coupe=true;break;}
       try{const t=essai(garde.concat([h]));try{t.delete();}catch(e){}garde.push(h);}catch(e){}
     }
     if(garde.length){
@@ -1318,6 +1372,7 @@ function occDelFacesTry(result,hs){
       if(r)kept=garde.length;
     }
   }
+  if(coupe)warnings.push(`certains essais arrêtés au bout de ${DEL_ESSAI_S} s (le noyau ne trouvait pas) — essayez les faces séparément ou ajoutez leurs voisines`);
   return{r,kept:r?kept:0,err:r?null:String((echec&&echec.message)||echec),warnings};
 }
 const DEL_RACCORD_RANGS=2;
@@ -1419,7 +1474,7 @@ function occDelReboucher(shape,hs){
     const so=occSubShapes(r,'TopAbs_SOLID'),ns=so.length;occDispose(so);
     const dv=occShapeVolume(r)-occShapeVolume(shape);
     if(ns!==1||!(dv>1e-6)||Math.abs(dv-attendu)>0.01*Math.abs(attendu)+1e-4)throw new Error('bouchon mal recollé');
-    if(occDelFaceDebord(occBoxMinMax(shape),occBoxMinMax(r),hs.map(occBoxMinMax))>0.05)throw new Error('bouchon hors de la pièce');
+    {const bx=s=>occBoxMinMax(s,true);if(occDelFaceDebord(bx(shape),bx(r),hs.map(bx))>0.05)throw new Error('bouchon hors de la pièce');} // V1.7.16 : sans triangles, comme occDeleteFacesOnce
     const out=r;r=null;
     return out;
   }finally{
@@ -1431,14 +1486,14 @@ function occDelReboucher(shape,hs){
 function occFaceCreuse(h){
   // Paroi de trou : face cylindrique ou conique dont la normale SORTANTE (hors matière) pointe
   // vers l'axe. Mesurée au milieu de la face (différences finies, orientation de la face).
-  // → {o, d, r} (axe, rayon ; r=0 pour un cône) ou null
+  // → {o, d, r, span} (axe, rayon ; r=0 pour un cône ; span : angle couvert par un cylindre, en radians) ou null
   const bin=[];
   try{
     const f=occBinPush(bin,occt.TopoDS.Face_1(h));
     const ad=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true));
     const T=occt.GeomAbs_SurfaceType,gt=ad.GetType();
-    let ax=null,rr=0;
-    if(gt===T.GeomAbs_Cylinder){const c=occBinPush(bin,ad.Cylinder());ax=occBinPush(bin,c.Axis());rr=c.Radius();}
+    let ax=null,rr=0,span=0;
+    if(gt===T.GeomAbs_Cylinder){const c=occBinPush(bin,ad.Cylinder());ax=occBinPush(bin,c.Axis());rr=c.Radius();span=Math.min(2*Math.PI,ad.LastUParameter()-ad.FirstUParameter());}
     else if(gt===T.GeomAbs_Cone)ax=occBinPush(bin,occBinPush(bin,ad.Cone()).Axis());
     if(!ax)return null;
     const o=occXyz(occBinPush(bin,ax.Location())),d=occXyz(occBinPush(bin,ax.Direction()));
@@ -1448,7 +1503,7 @@ function occFaceCreuse(h){
     let n=occCross3(occSub3(P(u+hu,v),P(u-hu,v)),occSub3(P(u,v+hv),P(u,v-hv)));
     if(f.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED)n=n.map(x=>-x);
     const p=P(u,v),w=occSub3(p,o),t=occDot3(w,d),rad=[w[0]-t*d[0],w[1]-t*d[1],w[2]-t*d[2]];
-    return occDot3(n,rad)<0?{o,d,r:rr}:null;
+    return occDot3(n,rad)<0?{o,d,r:rr,span}:null;
   }catch(e){return null;}
   finally{occDispose(bin);}
 }
@@ -1457,6 +1512,12 @@ function occDelBouchon(shape,G,kept,ar,bin){
   const W=G.map(h=>occFaceCreuse(h)).filter(c=>c&&c.r>0);
   if(!W.length)throw new Error('pas un trou'); // dessus d'un prisme, congé : refusés comme avant
   const {o,d,r}=W[0];
+  // V1.7.16 : un TROU fait le tour (ses parois de même axe et même rayon couvrent au moins 3/8 de tour) ; un congé
+  // rentrant n'en fait qu'un quart. Carter Droit : congé R2,5 pris pour un trou, la découpe du bouchon par les
+  // surfaces voisines prolongées tenait le noyau 100 à 190 s pour échouer (la suppression partait au délai : rien)
+  const tour=W.filter(c=>Math.abs(Math.abs(occDot3(c.d,d))-1)<1e-6&&Math.abs(c.r-r)<1e-4&&(()=>{const w=occSub3(c.o,o),t=occDot3(w,d);
+    return Math.hypot(w[0]-t*d[0],w[1]-t*d[1],w[2]-t*d[2])<1e-4;})()).reduce((a,c)=>a+(c.span||0),0);
+  if(tour<0.75*Math.PI)throw new Error('pas un trou (paroi ouverte)');
   const R=r+Math.min(0.5*r,1);
   // étendue du trou le long de l'axe, élargie
   let t0=1e18,t1=-1e18;

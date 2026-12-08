@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**973 versions**, de `2026-09-28b` à `V1.7.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**980 versions**, de `2026-09-28b` à `V1.7.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11317,3 +11317,80 @@ Les deux reposent des points sur la surface de l'outil en appelant beaucoup de f
 CACHE_VER changé : quelques coudes limites changent de choix (160 points déplacés de plus de 0,05 mm sur 273 000).
 
 **Test** : pièce de Fred : coudes 51 → 28 s, passe crayon 35 → 15,5 s, calcul total de l'opération 372 → 320 s. Même nombre de passes crayon (38), mêmes remontées (56), même durée d'usinage (110,7 min). Contrôle de la pièce sur tout le parcours : aucun passage sous la cote ; crête inchangée (0,027 mm). `test_fao_cretes`, `test_fao_sens` et `test_fao_gamme_3d` verts. `npm run ci` vert.
+
+## V1.7.16 - Suppression de faces : plus de refus à tort ni d’écran figé sur les grosses pièces STEP
+
+**Cause** (Fred, 08/12, Carter Droit, STEP de 2 155 faces : « c'est vraiment galère la suppression. Ça ne fonctionne vraiment pas bien, ça calcule longtemps pour des fois rien supprimer ») :
+- dans l'application, presque toute suppression était **refusée à tort** : le garde-fou « les faces voisines partent hors de la pièce » comparait la boîte de la pièce affichée (faite sur ses triangles, serrée) à celle du résultat (sans triangles, sur les pôles : +6 mm). La suppression partait alors au rebouchage, puis face par face : 9 à 11 s pour une suppression de 3 s, ou rien au bout des 20 s du délai ;
+- le rebouchage de trou prenait un **congé rentrant** (quart de cylindre creux) pour un trou : la découpe du bouchon tenait le noyau 100 à 190 s, pour échouer ;
+- autour du calcul, l'écran restait figé ~50 s : recherche des faces visées (boîte exacte de chaque surface libre du STEP, 7 s par face) et noms des faces (boîte exacte de toutes les faces, avant et après) ;
+- le solide partait au calcul de fond et en revenait en BRep texte (35 Mo, 1 s de chaque côté).
+
+**Correctif** :
+- `20-30` : garde-fou de débord sur des boîtes **sans triangles des deux côtés** (`occBoxMinMax(s,true)`), dans la suppression et le rebouchage ;
+- `20-30` : rebouchage seulement pour un vrai trou (parois de même axe couvrant au moins 3/8 de tour, `occFaceCreuse` rend l'angle) ;
+- `20-30` : boîtes exactes des faces gardées par empreinte (`OCC_BOITES`, celle des facettes gardées, à 12 chiffres) : une face que l'opération n'a pas touchée n'est plus remesurée ; `occFaceExacte` écarte d'abord les faces par leur boîte rapide ;
+- `20-70` : photo des noms d'entrée prise seulement quand le résultat de la suppression est là (pas pendant le calcul de fond) ;
+- `21-suppression-face-calcul` : échange avec le calcul de fond en BRep **binaire** (exact, 3 à 6 fois plus rapide).
+
+**Test** : Carter Droit dans l'application, les deux suppressions du fichier : 9,2 → 6,0 s et 9,1 → 2,8 s en tâche de fond ; sur la page, 11 → 3 s ; nouvelle suppression d'un trou : 3 s, écran figé 0,6 s. Rejeu complet hors application : 77 → 10 s, **noms des 2 001 faces identiques** à V1.7.15. Congé rentrant pris pour un trou : 130 s → 0,06 s pour le refus. Suites de suppression de faces (dont platine STEP et trous rebouchés), noms partout, répétitions, scinder : vertes ; npm run ci vert.
+
+## V1.7.17 - Une nouvelle version qui ne change que l'usinage ne fait plus reconstruire la pièce
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « A chaque fois que j'ouvre cette pièce avec la nouvelle version, elle se reconstruit à chaque fois, normal ? », puis « Oui, après » (séparer les deux, après la livraison de la V1.7.15).
+
+**Cause** : un seul numéro, CACHE_VER, validait à la fois l'image de la pièce (gardée dans le fichier, sur le poste, dans un assemblage) et les parcours d'usinage enregistrés. Chaque correction de la seule FAO le changeait (quatre fois le 08/12, de V1.7.12 à V1.7.15) : à chaque ouverture, tant que la pièce n'était pas réenregistrée, tout le modèle était rejoué, alors qu'il n'avait pas changé.
+
+**Correctif** : nouveau numéro `PARCOURS_VER`, pour les parcours FAO seulement (sur le poste et dans le fichier : `parcoursVerOK`). `CACHE_VER` ne vaut plus que pour le moteur de géométrie. Les deux partent de la même valeur, donc rien n'est à refaire en passant à cette version. Une future correction de la FAO change `PARCOURS_VER` : seules les opérations concernées se recalculent, et la pièce s'ouvre sans être reconstruite.
+
+**Test** : `test_fao_bundle`, `test_fao_cache_idb` et `test_fao_stale_why` vérifient les parcours avec `PARCOURS_VER`. `npm run ci` vert.
+
+## V1.7.18 - Les vues rendues du PLAN ne sont plus recalculées à chaque ouverture
+
+**Cause** : Fred (08/12) : « Cette histoire de numéro de version peut-il s'appliquer aussi à la mise en plan ? », sur SIRAP-14-002, « Plan recalculé ». Le numéro de version n'y était pour rien : depuis V1.4.4, le fichier ne gardait que les vues en traits. Les vues rendues (rendu 3D, rendu réaliste, perspective) étaient toujours écartées et refaites à chaque ouverture. Sur SIRAP-14-002, 2 vues sur 4 : la vue de dessus en rendu réaliste et la vue 3D en perspective.
+
+**Correctif** : `mepGeoGardable` (98-mep-10) garde aussi ces vues, avec leur image (PNG en base64, vérifiée). Une vue rendue sans image n'est pas gardée. À la lecture, une image qui n'est pas un PNG en base64 est refusée et jetée : la vue est recalculée. Les vues ombrées restent calculées à l'ouverture.
+
+**Test** : `test_composants_plan` 10e4 à 10e7 : vue rendue rangée avec son image, reprise à l'ouverture, image douteuse refusée, vue sans image non gardée. `npm run ci` vert.
+
+## V1.7.19 - Une pièce rouverte n'est plus reconstruite entièrement à chaque fois
+
+**Cause** : Fred (08/12, SIRAP-14-002) : « tous les modules au vert, tu sauvegardes, tu fermes et à la réouverture, la pièce se rejoue complètement », « on tourne en rond ». À l'ouverture, les répétitions sont régénérées. La copie symétrique du perçage taraudé, posée sur le flanc d'une extrusion hors répétition, perdait sa face. `resolveAllSketchHosts` la retrouvait à l'identique, mais sous un nouveau nom (Face 931, puis 932, 933…). Le document changeait donc à chaque ouverture. L'image de la pièce n'allait plus avec lui : mise à jour à l'enregistrement, puis reconstruction complète à la réouverture. Les sauvegardes de Fred le montrent : le nom avance d'un cran à chaque ouverture, et un enregistrement (21:19) est parti sans image.
+
+**Correctif** : `repCloneSketch` (40-20) garde la face et le nom d'une copie déjà posée hors de la répétition, quand elle n'a pas bougé (même origine, même repère, fonction toujours là). Si la source bouge, la copie est réancrée comme avant. Sur SIRAP-14-002 rouverte, le document est identique à celui enregistré : seule l'étiquette « périmée » d'une opération FAO diffère, et elle n'est pas prise en compte.
+
+**Test** : nouveau `test_rep_hote_flanc` : copie symétrique d'une poche posée sur un flanc, 3 régénérations, même face et même nom. Sans la correction : Face 3, 4, 5. La copie suit toujours sa source quand celle-ci bouge, et le volume est juste. `npm run ci` vert.
+
+## V1.7.20 - Suppression de faces : le noyau s'arrête de lui-même au lieu de chercher pendant des minutes
+
+**Cause** : Fred (08/12, Carter Droit) : « c'est là qu'il faudrait intervenir sur le noyau pour l'améliorer ! ». Après la V1.7.16, une suppression que le noyau OCCT ne sait pas faire pouvait encore le tenir près de 2 minutes : un seul essai sur un congé rentrant a duré 110 s, puis le calcul de fond a été coupé net au bout de 20 s, sans rien garder. Le relevé du noyau montre l'étape en cause : `TrimFace` de `BOPAlgo_RemoveFeatures` (la découpe des faces prolongées) lance son opération booléenne sans transmettre le suivi de progression. Pendant 110 s, le noyau ne se demande jamais s'il doit s'arrêter.
+
+**Correctif** : le noyau est recompilé (occt/v3 et occt/mt) avec deux ajouts.
+- `CCDefeaturing` : la suppression de faces avec un chronomètre. Le noyau s'arrête proprement au-delà de la limite.
+- `CCRemoveFeatures` : une copie de `BOPAlgo_RemoveFeatures` où la découpe est elle aussi suivie. `occt-build/build.cjs` la tire de l'image OCCT et la retouche à la fabrication. Chaque retouche est vérifiée : une autre version d'OCCT arrête la fabrication au lieu de donner un noyau faux.
+
+Dans l'application (20-30), chaque essai est limité à 8 s, sur un budget total de 15 s, réglé sous le délai du calcul de fond (21). Un essai arrêté passe à la suite : bouchon, puis faces une à une tant qu'il reste du temps. Le refus arrive alors avec un message clair, au lieu d'un calcul coupé sans explication. Carter Droit, cas difficile : 112 → 10,5 s pour la face seule, 105 → 14 s pour les trois faces. Le rejeu complet est inchangé : 2001 faces, mêmes noms, mêmes suppressions gardées (15/15 et 3/3).
+
+**Test** : `test_suppression_face` cas 7 (échoue avec l'ancien noyau) :
+- une limite minuscule arrête le noyau ;
+- `occDeleteFacesOnce` marque l'arrêt ;
+- avec une limite large, la suppression est normale ;
+- un budget épuisé donne un refus net avec son message.
+
+`npm run ci` vert, 269/269. Le noyau multicœur passe aussi `test_suppression_face` (`OCCT_FILS=4`).
+
+## V1.7.21 - Le PLAN d'une pièce à répétitions n'est plus recalculé à chaque ouverture
+
+**Cause** : Fred (08/12, SIRAP-14-002, en V1.7.20) : « la pièce s'ouvre sans rechargement mais la mise en plan, oui ». Les 4 vues étaient bien dans le fichier, avec les bons réglages. C'est l'empreinte de la pièce qui changeait : à l'ouverture, les répétitions recréent leurs copies (perçages, esquisses) avec les mêmes valeurs, rangées dans un autre ordre (`repeatId`, `repIndex` puis `_src` au lieu de `_src` d'abord). `docHash` suit l'ordre du texte : `jpn1fe` enregistré, `dc6mvm` rouvert. Pour le PLAN, la pièce avait donc changé, et chaque vue était recalculée. Le même défaut avait été réglé pour les images d'assemblage en V1.4.3 (`asmCacheCanon`).
+
+**Correctif** : 98-mep-10 — `mepGeomKey` prend l'empreinte du document aux propriétés triées (`mepDocEmpreinte`, `asmCacheCanon`), retenue par empreinte brute pour ne pas la recalculer. `docHash` lui-même ne change pas : les autres caches (assemblage, dernière pièce, cotes) restent valides. Les vues enregistrées avant la V1.7.21 sont recalculées une dernière fois.
+
+**Test** : `test_composants_plan` 10e8 — mêmes réglages rangés dans un autre ordre : empreinte brute changée, empreinte du PLAN pareille. Il échoue sans le correctif. Sur une copie de SIRAP-14-002, dans un vrai navigateur : 1re ouverture, PLAN recalculé (ancienne empreinte), puis 2e et 3e ouvertures, PLAN repris du fichier sans calcul.
+
+## V1.7.22 - Le PLAN dit pourquoi il ne reprend pas les vues enregistrées
+
+**Cause** : Fred (08/12, SIRAP-14-002, en V1.7.21) : « J'ai toujours une mise à jour du plan, ce n'est pas instantané ». Sa vidéo montre « Mise à jour du plan… » pendant 7 s, à l'entrée dans le PLAN, après un dégel du posage dans l'usinage. L'enregistrement de 22:52 contient bien les 4 vues avec l'empreinte de la V1.7.21. Celui de 22:53 n'en contient plus aucune : chez lui, les vues ont été jugées périmées. Dans un vrai navigateur, ici, le fichier de 22:52 se rouvre avec ses 4 vues reprises, avec ou sans multicœur, en passant au PLAN tout de suite ou après le dégel du posage. La cause n'est pas trouvée.
+
+**Correctif** : 98-mep-10 — `mepGeoRaison` compare la clé du fichier à celle de la page, partie par partie : pièce changée, repère de la timeline, fonction sautée, corps montrés, filetages, forme exacte pas encore prête, maillage d'un corps. Il signale aussi une vue absente du fichier, un réglage de vue changé, des vues absentes ou faites par un calcul plus ancien. 98-mep-95 — la raison est écrite sous « Mise à jour du plan… » et dans la barre d'état (`window.mepPlanRaison`).
+
+**Test** : `test_composants_plan` 10d0 (pièce changée) et 10e0 (réglage de vue). Dans un vrai navigateur, avec une copie de SIRAP-14-002 dont l'empreinte du maillage a été faussée, l'animation affiche « maillage du corps b1 différent ».

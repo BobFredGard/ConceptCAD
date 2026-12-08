@@ -408,10 +408,10 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * snapshots `Backup/ConceptCAD_V0.x.y.html`, tag annoté `V0.x.y`). L'ancien numéro daté
  * `AAAA-MM-JJ-NNN` (2026-10-01-001 → 2026-10-16-021) reste dans l'historique du CHANGELOG.
  * APP_VER n'est comparé qu'à égalité stricte (anti-cache) et affiché : le format
- * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
+ * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.15';
+const APP_VER='V1.7.22';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -423,6 +423,13 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
 const CACHE_VER='2026-12-08-008';
+/* ── Tampon des PARCOURS FAO (V1.7.17, Fred, 08/12 : « A chaque fois que j'ouvre cette pièce avec la
+   nouvelle version, elle se reconstruit à chaque fois ») : CACHE_VER valait aussi pour l'image de la
+   pièce (fichier, poste, assemblage) ; un changement de la seule FAO (V1.7.12 → V1.7.15 : quatre
+   fois en une journée) faisait donc rejouer tout le modèle à chaque ouverture. PARCOURS_VER ne vaut plus
+   que pour les parcours (poste et fichier) : à changer quand un générateur faoGen* change ses
+   parcours ; CACHE_VER reste pour le moteur de géométrie. Départ à la même valeur : rien à refaire. */
+const PARCOURS_VER='2026-12-08-008';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -491,6 +498,7 @@ function cacheVerOK(v){
   // sig de l'op (mode/entree) les identifie et ne régénère qu'eux.
   return v===CACHE_VER;
 }
+function parcoursVerOK(v){return v===PARCOURS_VER;} // V1.7.17 : parcours FAO seulement
 let extPickFace=null; // mode « vers un objet » : clic sur une face pour le sens (Échap = annuler)
 let ghostHide=null; // découpe dont l'OUTIL (fantôme rouge translucide) reste masqué après
                    // l'opération — le mécanisme d'aperçu au clic dans l'arbre est inchangé.
@@ -7246,12 +7254,35 @@ function occFaceBox(f){
   try{
     const b=new occt.Bnd_Box_1();
     const tri=typeof occFaceMaillee!=='function'||occFaceMaillee(f); // 20-25
+    // V1.7.16 : boîte exacte d'une face déjà mesurée (même empreinte) reprise de la mémoire
+    const cle=tri||typeof occFaceEmpreinte!=='function'?null:occBoiteCle(occFaceEmpreinte(f));
+    const vu=cle&&OCC_BOITES.get(cle);
+    if(vu){b.delete();OCC_BOITES.delete(cle);OCC_BOITES.set(cle,vu);return{pos:vu.pos.slice(),dim:vu.dim.slice()};}
     if(tri)occt.BRepBndLib.Add(f,b,true);
     else{try{occt.BRepBndLib.AddOptimal(f,b,false,false);}catch(e){occt.BRepBndLib.Add(f,b,true);}}
     const a=occXyz(b.CornerMin()),z=occXyz(b.CornerMax());
     const out={pos:[(a[0]+z[0])/2,(a[1]+z[1])/2,(a[2]+z[2])/2],dim:[z[0]-a[0],z[1]-a[1],z[2]-a[2]]};
-    b.delete();return out;
+    b.delete();
+    if(cle){OCC_BOITES.set(cle,{pos:out.pos.slice(),dim:out.dim.slice()});if(OCC_BOITES.size>OCC_BOITES_MAX)OCC_BOITES.delete(OCC_BOITES.keys().next().value);}
+    return out;
   }catch(e){return null;}
+}
+/* V1.7.16 — boîtes exactes gardées (Carter Droit, Fred : « la suppression calcule longtemps pour des fois
+   rien supprimer »). La boîte exacte d'une face sans triangles (AddOptimal) coûte ~4 ms, 26 ms pour une
+   surface libre de STEP ; les noms d'une suppression de face (photo de l'entrée, puis noms rendus à la
+   sortie) la demandaient pour chacune des 2 155 faces, deux fois : 25 s d'écran figé pour 3 s de calcul.
+   Une face que l'opération n'a pas touchée a la même géométrie avant et après : sa boîte est reprise par
+   son EMPREINTE, celle des facettes gardées (20-25 : surface, bornes, tolérance, points de la surface et de
+   chaque arête du contour). Une face retouchée change d'empreinte : boîte recalculée. Même résultat. */
+const OCC_BOITES=new Map(),OCC_BOITES_MAX=60000;
+function occBoiteCle(e){
+  // empreinte (longue) → clé courte : deux hachages de 32 bits + longueur (une collision ≈ 1e-10 pour 60 000 faces).
+  // Nombres à 12 chiffres : le solide rendu par le worker (BRep texte, 15 chiffres) diffère au 1e-15 près.
+  if(!e)return null;
+  e=e.split(';').map(t=>{const v=+t;return t!==''&&isFinite(v)&&/[.e]/.test(t)?(Math.abs(v)<1e-9?'0':v.toPrecision(12)):t;}).join(';');
+  let a=2166136261,b=5381;
+  for(let i=0;i<e.length;i++){const c=e.charCodeAt(i);a=Math.imul(a^c,16777619);b=(Math.imul(b,33)^c)|0;}
+  return (a>>>0).toString(36)+'.'+(b>>>0).toString(36)+'.'+e.length;
 }
 function occFaceBoxLarge(f){
   // V1.4.3 : boîte RAPIDE qui contient la boîte exacte d'occFaceBox ([min, max]) ; null si illisible.
@@ -8304,10 +8335,15 @@ function occFaceExacte(shape,ref){
   if(!Array.isArray(ref.pos)||!Array.isArray(ref.dim))return null;
   const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
   let r=null,n=0;
+  // V1.7.16 : calée à 0,02 mm près → sa boîte exacte va jusqu'aux bords de la référence à 0,03 mm près ; la boîte
+  // RAPIDE (qui la contient) doit donc y aller aussi. Les autres faces sont écartées sans boîte exacte (Carter
+  // Droit : 7 s par surface libre visée, 269 boîtes de surfaces libres à 26 ms)
+  const rlo=ref.pos.map((v,k)=>v-ref.dim[k]/2),rhi=ref.pos.map((v,k)=>v+ref.dim[k]/2);
+  const horsJeu=f=>{const L=occFaceBoxLarge(f);if(!L)return false;for(let k=0;k<3;k++)if(L[0][k]>rlo[k]+0.031||L[1][k]<rhi[k]-0.031)return true;return false;};
   try{
     for(;ex.More();ex.Next()){
       const f=occFaceCur(ex);let keep=false;
-      try{if((!ref.st||occSurfKind(f)===ref.st)&&occFaceCalee(f,ref)){if(!r||!f.IsSame(r)){n++;if(!r){r=f;keep=true;}}}}catch(e){}
+      try{if((!ref.st||occSurfKind(f)===ref.st)&&!horsJeu(f)&&occFaceCalee(f,ref)){if(!r||!f.IsSame(r)){n++;if(!r){r=f;keep=true;}}}}catch(e){}
       if(!keep)try{f.delete();}catch(e){}
     }
   }finally{try{ex.delete();}catch(e){}}
@@ -8371,15 +8407,22 @@ function occFindFaceAny0(shape,ref){
   if(best&&bs>2.5){try{best.delete();}catch(e){}return null;}
   return best;
 }
-function occDeleteFacesOnce(shape,faces){
+function occDeleteFacesOnce(shape,faces,lim){
   // Retire `faces` (handles sur `shape`) et referme le solide par prolongement des voisines.
-  if(!occt.BRepAlgoAPI_Defeaturing)throw new Error('suppression de face absente de ce noyau');
-  const d=new occt.BRepAlgoAPI_Defeaturing();
+  // V1.7.17 : lim (s, 0 = sans limite) — noyau qui s'arrête de lui-même (CCDefeaturing, chronomètre
+  // consulté par l'algorithme d'OCCT) ; au-delà, erreur marquée .trop au lieu d'un calcul sans fin
+  const cc=!!occt.CCDefeaturing;
+  if(!cc&&!occt.BRepAlgoAPI_Defeaturing)throw new Error('suppression de face absente de ce noyau');
+  const d=cc?new occt.CCDefeaturing():new occt.BRepAlgoAPI_Defeaturing();
   try{
     d.SetShape(shape);
-    faces.forEach(h=>d.AddFaceToRemove(h));
+    faces.forEach(h=>cc?d.AddFace(h):d.AddFaceToRemove(h));
     try{d.SetToFillHistory(false);}catch(e){}
-    d.Build();
+    if(cc){
+      d.SetTimeLimit(lim>0?lim:0);
+      d.Build();
+      if(d.Interrupted()){const e=new Error(`le noyau n'a pas trouvé en ${Math.round(d.Elapsed())} s comment refermer le solide`);e.trop=true;throw e;}
+    }else d.Build();
     if(!d.IsDone())throw new Error('les faces voisines ne se rejoignent pas');
     let r=d.Shape();
     if(!r||r.IsNull())throw new Error('résultat vide');
@@ -8398,7 +8441,11 @@ function occDeleteFacesOnce(shape,faces){
     // pièce) et rend IsDone vrai. Un prolongement légitime (congé → arête vive, chanfrein
     // → coin) reste près des faces retirées : la boîte du résultat doit tenir dans celle
     // de la pièce ∪ celle des faces retirées élargie de leur plus grande dimension.
-    const sort=occDelFaceDebord(occBoxMinMax(shape),occBoxMinMax(r),faces.map(occBoxMinMax));
+    // V1.7.16 : boîtes SANS les triangles des deux côtés. La pièce affichée porte son maillage (boîte serrée), le
+    // résultat n'en a pas (boîte des pôles, plus large) : Carter Droit, +6 mm « hors de la pièce » pour une
+    // suppression juste, refusée puis reprise par le bouchon et face par face (8 s, ou rien au bout du délai)
+    const bx=s=>occBoxMinMax(s,true);
+    const sort=occDelFaceDebord(bx(shape),bx(r),faces.map(bx));
     if(sort>0.05){
       try{r.delete();}catch(e){}
       throw new Error(`les faces voisines partent hors de la pièce (+${sort.toFixed(0)} mm) — ajoutez aussi les faces voisines à la suppression`);
@@ -8416,17 +8463,22 @@ function occDelFaceDebord(B,R,Fs){
   for(let i=0;i<3;i++)sort=Math.max(sort,Math.min(B.lo[i],F.lo[i]-m)-R.lo[i],R.hi[i]-Math.max(B.hi[i],F.hi[i]+m));
   return sort;
 }
-function occBoxMinMax(sh){
-  // Boîte englobante {lo:[x,y,z], hi:[x,y,z]} d'une forme, ou null.
+function occBoxMinMax(sh,sansTri){
+  // Boîte englobante {lo:[x,y,z], hi:[x,y,z]} d'une forme, ou null. sansTri : géométrie seule, triangles
+  // d'affichage ignorés (deux formes, l'une maillée et l'autre non, se comparent alors à égalité)
   try{
-    const box=new occt.Bnd_Box_1();occt.BRepBndLib.Add(sh,box,true);
+    const box=new occt.Bnd_Box_1();occt.BRepBndLib.Add(sh,box,!sansTri);
     const r={lo:occXyz(box.CornerMin()),hi:occXyz(box.CornerMax())};
     try{box.delete();}catch(e){}
     return r;
   }catch(e){return null;}
 }
 const DEL_ISOLE_MAX=6;
-function occApplyDeleteFaces(result,f,ckKey,ckPre){
+// V1.7.17 : budget total d'une suppression (s) et limite d'un essai ; le worker l'ajuste à son délai (21)
+let DEL_BUDGET_S=15;
+const DEL_ESSAI_S=8;
+function occApplyDeleteFaces(result,f,ckKey,ckPre,avant){
+  // avant() : appelé quand la suppression va être appliquée (pas « en cours »), `result` encore intact
   // Rejoue la suppression. Retourne {shape,warnings} comme occApplyCoque : les faces sont
   // retrouvées par référence durable, et celles que le noyau refuse sont écartées une à
   // une (isolation) plutôt que de tout perdre. ckKey (rejeu) : clé du point de contrôle,
@@ -8455,6 +8507,7 @@ function occApplyDeleteFaces(result,f,ckKey,ckPre){
     }
     res=a.res;
   }
+  if(typeof avant==='function')try{avant();}catch(e){}
   if(!res)res=occDelFacesTry(result,hs);
   free();
   warnings.push(...res.warnings);
@@ -8487,11 +8540,19 @@ function occDelFacesTry(result,hs){
   // variable extérieure autre que occt / DEL_ISOLE_MAX, ni fonction hors de sa liste).
   // → {r: solide ou null, kept: nb de faces retirées, err: message d'échec, warnings}
   const warnings=[];
-  let r=null,echec=null,kept=hs.length;
+  let r=null,echec=null,kept=hs.length,coupe=false;
+  // V1.7.17 : chaque essai est borné par le noyau lui-même (budget partagé) ; arrêté → on passe à la suite
+  const t0=Date.now(),reste=()=>DEL_BUDGET_S-(Date.now()-t0)/1000;
   // V0.99.58 : refus du noyau → trou rebouché par un bouchon (occDelReboucher), voir plus bas
   const essai=set=>{
-    try{return occDeleteFacesOnce(result,set);}
-    catch(e){try{return occDelReboucher(result,set);}catch(e2){throw e;}}
+    const lim=Math.min(DEL_ESSAI_S,reste());
+    if(lim<0.3){coupe=true;const e=new Error('temps de calcul écoulé');e.trop=true;throw e;}
+    try{return occDeleteFacesOnce(result,set,lim);}
+    catch(e){
+      if(e&&e.trop)coupe=true;
+      if(reste()<0.3)throw e;
+      try{return occDelReboucher(result,set);}catch(e2){throw e;}
+    }
   };
   // V0.99.65 : congés de raccord qui bordent les faces choisies, retirés avec elles d'abord (constat de
   // Fred, rainure de la platine STEP : « l'idée est de les enlever, puis rapprocher les faces restantes et
@@ -8512,6 +8573,7 @@ function occDelFacesTry(result,hs){
   if(!r&&hs.length>1&&hs.length<=DEL_ISOLE_MAX){
     const garde=[];
     for(const h of hs){
+      if(reste()<0.3){coupe=true;break;}
       try{const t=essai(garde.concat([h]));try{t.delete();}catch(e){}garde.push(h);}catch(e){}
     }
     if(garde.length){
@@ -8519,6 +8581,7 @@ function occDelFacesTry(result,hs){
       if(r)kept=garde.length;
     }
   }
+  if(coupe)warnings.push(`certains essais arrêtés au bout de ${DEL_ESSAI_S} s (le noyau ne trouvait pas) — essayez les faces séparément ou ajoutez leurs voisines`);
   return{r,kept:r?kept:0,err:r?null:String((echec&&echec.message)||echec),warnings};
 }
 const DEL_RACCORD_RANGS=2;
@@ -8620,7 +8683,7 @@ function occDelReboucher(shape,hs){
     const so=occSubShapes(r,'TopAbs_SOLID'),ns=so.length;occDispose(so);
     const dv=occShapeVolume(r)-occShapeVolume(shape);
     if(ns!==1||!(dv>1e-6)||Math.abs(dv-attendu)>0.01*Math.abs(attendu)+1e-4)throw new Error('bouchon mal recollé');
-    if(occDelFaceDebord(occBoxMinMax(shape),occBoxMinMax(r),hs.map(occBoxMinMax))>0.05)throw new Error('bouchon hors de la pièce');
+    {const bx=s=>occBoxMinMax(s,true);if(occDelFaceDebord(bx(shape),bx(r),hs.map(bx))>0.05)throw new Error('bouchon hors de la pièce');} // V1.7.16 : sans triangles, comme occDeleteFacesOnce
     const out=r;r=null;
     return out;
   }finally{
@@ -8632,14 +8695,14 @@ function occDelReboucher(shape,hs){
 function occFaceCreuse(h){
   // Paroi de trou : face cylindrique ou conique dont la normale SORTANTE (hors matière) pointe
   // vers l'axe. Mesurée au milieu de la face (différences finies, orientation de la face).
-  // → {o, d, r} (axe, rayon ; r=0 pour un cône) ou null
+  // → {o, d, r, span} (axe, rayon ; r=0 pour un cône ; span : angle couvert par un cylindre, en radians) ou null
   const bin=[];
   try{
     const f=occBinPush(bin,occt.TopoDS.Face_1(h));
     const ad=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true));
     const T=occt.GeomAbs_SurfaceType,gt=ad.GetType();
-    let ax=null,rr=0;
-    if(gt===T.GeomAbs_Cylinder){const c=occBinPush(bin,ad.Cylinder());ax=occBinPush(bin,c.Axis());rr=c.Radius();}
+    let ax=null,rr=0,span=0;
+    if(gt===T.GeomAbs_Cylinder){const c=occBinPush(bin,ad.Cylinder());ax=occBinPush(bin,c.Axis());rr=c.Radius();span=Math.min(2*Math.PI,ad.LastUParameter()-ad.FirstUParameter());}
     else if(gt===T.GeomAbs_Cone)ax=occBinPush(bin,occBinPush(bin,ad.Cone()).Axis());
     if(!ax)return null;
     const o=occXyz(occBinPush(bin,ax.Location())),d=occXyz(occBinPush(bin,ax.Direction()));
@@ -8649,7 +8712,7 @@ function occFaceCreuse(h){
     let n=occCross3(occSub3(P(u+hu,v),P(u-hu,v)),occSub3(P(u,v+hv),P(u,v-hv)));
     if(f.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED)n=n.map(x=>-x);
     const p=P(u,v),w=occSub3(p,o),t=occDot3(w,d),rad=[w[0]-t*d[0],w[1]-t*d[1],w[2]-t*d[2]];
-    return occDot3(n,rad)<0?{o,d,r:rr}:null;
+    return occDot3(n,rad)<0?{o,d,r:rr,span}:null;
   }catch(e){return null;}
   finally{occDispose(bin);}
 }
@@ -8658,6 +8721,12 @@ function occDelBouchon(shape,G,kept,ar,bin){
   const W=G.map(h=>occFaceCreuse(h)).filter(c=>c&&c.r>0);
   if(!W.length)throw new Error('pas un trou'); // dessus d'un prisme, congé : refusés comme avant
   const {o,d,r}=W[0];
+  // V1.7.16 : un TROU fait le tour (ses parois de même axe et même rayon couvrent au moins 3/8 de tour) ; un congé
+  // rentrant n'en fait qu'un quart. Carter Droit : congé R2,5 pris pour un trou, la découpe du bouchon par les
+  // surfaces voisines prolongées tenait le noyau 100 à 190 s pour échouer (la suppression partait au délai : rien)
+  const tour=W.filter(c=>Math.abs(Math.abs(occDot3(c.d,d))-1)<1e-6&&Math.abs(c.r-r)<1e-4&&(()=>{const w=occSub3(c.o,o),t=occDot3(w,d);
+    return Math.hypot(w[0]-t*d[0],w[1]-t*d[1],w[2]-t*d[2])<1e-4;})()).reduce((a,c)=>a+(c.span||0),0);
+  if(tour<0.75*Math.PI)throw new Error('pas un trou (paroi ouverte)');
   const R=r+Math.min(0.5*r,1);
   // étendue du trou le long de l'axe, élargie
   let t0=1e18,t1=-1e18;
@@ -11741,8 +11810,10 @@ function* occReplayBodyGen(bid,list){
         if(f.type==='xdelface'){delete f._calc;const m=occCkDelM[ckKey];if(m)f._m=Object.assign({},m);}
         return;
       }
-      const snapM=f.type==='bmove'?null:nomsInstantane(result); // suppression (dans le worker), décalage : pas d'historique
-      const r=f.type==='xmove'?occApplyMoveFace(result,f):f.type==='bmove'?occApplyBodyMove(result,f):occApplyDeleteFaces(result,f,ckKey,ckPre); // bmove : 85-deplacer-corps
+      // suppression (dans le worker), décalage : pas d'historique. V1.7.16 : photo de la suppression prise seulement
+      // quand son résultat est là (pas pendant qu'elle part au worker : 8 s d'écran figé pour rien sur Carter Droit)
+      let snapM=f.type==='xmove'?nomsInstantane(result):null;
+      const r=f.type==='xmove'?occApplyMoveFace(result,f):f.type==='bmove'?occApplyBodyMove(result,f):occApplyDeleteFaces(result,f,ckKey,ckPre,()=>{snapM=nomsInstantane(result);}); // bmove : 85-deplacer-corps
       if(!r.pending&&snapM)nomsCompleter(r.shape,null,snapM);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       // Suppression partie au worker : corps affiché SANS elle, et rien de mémorisé en aval
@@ -13390,6 +13461,7 @@ try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();}
      synchrone, comme avant. */
 let DEL_WK_DELAI=20000; // ms ; réglable : localStorage minifusion_delFaceDelai (en secondes)
 try{const s=+localStorage.getItem('minifusion_delFaceDelai');if(s>0)DEL_WK_DELAI=s*1000;}catch(e){}
+DEL_BUDGET_S=Math.max(4,DEL_WK_DELAI/1000-5); // V1.7.17 : le noyau s'arrête de lui-même avant le délai du worker
 const DEL_WK_SURSIS=2000; // ms ; après le délai, avant l'arrêt (voir delWkArm)
 const DEL_WK_MARK='⧗';   // marque, dans ckKey, d'une suppression pas encore calculée
 let delWk=null;          // {w, ready, job, timer, boot} : worker courant
@@ -13562,13 +13634,14 @@ function delWkMain(){
       return;
     }
     try{
-      s=occBrepRead(m.brep);
+      // V1.7.16 : BRep binaire (m.bin) — exact, et 3 à 6 fois plus rapide que le texte (Carter Droit : 35 Mo)
+      s=m.bin?occBinRead(m.brep):occBrepRead(m.brep);
       hs=m.idx.map(i=>occFaceAt(s,i));
       if(hs.some(h=>!h))throw new Error('face introuvable après transfert au worker');
       const res=occDelFacesTry(s,hs);
-      const brep=res.r?occBrepWrite(res.r):null;
+      const brep=res.r?(m.bin?occBinWrite(res.r):occBrepWrite(res.r)):null;
       if(res.r)try{res.r.delete();}catch(e){}
-      fin({kept:res.kept,err:res.err,warnings:res.warnings,brep});
+      fin({kept:res.kept,err:res.err,warnings:res.warnings,brep,bin:!!m.bin});
     }catch(e){fin({err:String((e&&e.message)||e)});}
     finally{hs.forEach(h=>{try{if(h)h.delete();}catch(e){}});if(s)try{s.delete();}catch(e){}}
   };
@@ -13579,12 +13652,12 @@ function delWkSource(){
     occBinPush,occDispose,occUnifyKeepEdges,occUnify,occCoqueValide,occBoxMinMax,occDelFaceDebord,
     occDeleteFacesOnce,occDelFacesTry,occBrepWrite,occBrepRead,occFaceAt,
     occCut,occCutEach,occCutKids,occThrCut,occtV3Compat,
-    occTriPos,occMeshShape,occFacePlane,occMeshParallele,occBinRead, // V0.99.48 : maillage fin de la FAO
+    occTriPos,occMeshShape,occFacePlane,occMeshParallele,occBinRead,occBinWrite, // V0.99.48 : maillage fin de la FAO ; V1.7.16 : suppression en binaire
     occCurvePts,occHlrEdgePts,occHlrPaquet, // V0.99.50 : vues de la mise en plan (21-vues-plan-calcul)
     occDelReboucher,occDelBouchon,occSubShapes,occShellToSolid,occShapeVolume,occShapeCopy,occFuse,occSurfKind,occFaceArea,occFaceCreuse,occDot3,occSub3,occCross3,occDelFlancPoint,occSplitRun,occDelBouchonLisse, // V0.99.58 : trou rebouché
     occDelRaccords,occEdgeTangent,occSurfNormalAt]; // V0.99.65 : congés de raccord retirés avec les faces
   // Noms uniques (20-05) : le worker n'en porte pas, le rejeu les redonne à la réponse (nomsCompleter)
-  return 'function nomsTransmet(a,b,r){return r;}\nfunction nomsApresUnify(){}\nfunction nomsPartage(a,b){return b;}\nlet occt=null,occtReady=false;const EDGE_TOL='+EDGE_TOL+',DEL_ISOLE_MAX='+DEL_ISOLE_MAX+',DEL_RACCORD_RANGS='+DEL_RACCORD_RANGS+',DEL_BREP_PATH='+JSON.stringify(DEL_BREP_PATH)+',OCC_MESH_SPLIT_FACES='+OCC_MESH_SPLIT_FACES+',DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';\n'+fns.map(String).join('\n')+'\n('+delWkMain+')();\n';
+  return 'function nomsTransmet(a,b,r){return r;}\nfunction nomsApresUnify(){}\nfunction nomsPartage(a,b){return b;}\nlet occt=null,occtReady=false;const EDGE_TOL='+EDGE_TOL+',DEL_ISOLE_MAX='+DEL_ISOLE_MAX+',DEL_BUDGET_S='+DEL_BUDGET_S+',DEL_ESSAI_S='+DEL_ESSAI_S+',DEL_RACCORD_RANGS='+DEL_RACCORD_RANGS+',DEL_BREP_PATH='+JSON.stringify(DEL_BREP_PATH)+',OCC_MESH_SPLIT_FACES='+OCC_MESH_SPLIT_FACES+',DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';\n'+fns.map(String).join('\n')+'\n('+delWkMain+')();\n';
 }
 function delWkStart(){
   if(delWk)return delWk;
@@ -13621,7 +13694,7 @@ function delWkMsg(me,m){
   }
   if(m.t==='fin'&&me.job&&me.job.key===m.id){
     clearTimeout(me.timer);me.job=null;
-    delWkFin(m.id,{brep:m.brep||null,kept:m.kept|0,err:m.err,warnings:m.warnings||[],ms:m.ms});
+    delWkFin(m.id,{brep:m.brep||null,bin:!!m.bin,kept:m.kept|0,err:m.err,warnings:m.warnings||[],ms:m.ms});
     delWkPump();
     delWkReplay(m.id);
   }
@@ -13690,7 +13763,7 @@ function delWkPump(){
   delWk.job=j;
   if(j.kind==='tess'){delWk.w.postMessage({t:'job',kind:'tess',id:j.key,brep:j.brep,lin:j.lin,ang:j.ang});return;}
   delWk.w.postMessage(j.kind==='thr'?{t:'job',kind:'thr',id:j.key,brep:j.brep,voids:j.voids,lin:j.lin,ang:j.ang}
-    :{t:'job',id:j.key,brep:j.brep,idx:j.idx});
+    :{t:'job',id:j.key,brep:j.brep,idx:j.idx,bin:!!j.bin});
 }
 let delWkFond=false; // V0.99.16 : rejeu de contrôle de la pièce gardée en cours (20-75) — ses calculs ne relancent pas l'affichage
 let delWkAttenteN=0; // V0.99.16 : réponses « en cours » données au rejeu (solide provisoire, sans ce calcul) — contrôle de la pièce gardée (20-75)
@@ -13701,7 +13774,7 @@ function delWkAsk(key,result,hs,fid,ckPre){
   const e=delWkRes.get(key);
   if(e&&e.st==='fin'){
     let r=null,err=e.err;
-    if(e.brep){try{r=occBrepRead(e.brep);}catch(x){err=(x&&x.message)||String(x);}}
+    if(e.brep){try{r=e.bin?occBinRead(e.brep):occBrepRead(e.brep);}catch(x){err=(x&&x.message)||String(x);}}
     return{res:{r,kept:r?e.kept:0,err:err||'résultat illisible',warnings:e.warnings.slice()}};
   }
   if(e){if(!delWkFond)e.fond=false;delWkAttenteN++;return{pending:true,msg:'calcul en cours… (corps affiché sans la suppression)'};}
@@ -13715,14 +13788,15 @@ function delWkAsk(key,result,hs,fid,ckPre){
   try{ex.delete();}catch(x){}
   if(idx.length<hs.length||idx.some(v=>v==null))return{res:null}; // inattendu : synchrone
   let brep;
-  try{brep=occBrepWrite(result);}catch(x){return{res:null};}
+  const bin=!!(occt.BinTools&&occt.BinTools.Write&&occt.BinTools.Read);
+  try{brep=bin?occBinWrite(result):occBrepWrite(result);}catch(x){return{res:null};}
   // Même travail déjà lancé ou fini sous une autre clé : on le partage (alias).
   const sig=fid+'|'+idx.join(',')+'|'+(ckPre||'');
   for(const x of delWkRes.values())if(x.sig===sig){delWkRes.set(key,x);return delWkAsk(key,result,hs,fid,ckPre);}
   // Une nouvelle version de la même fonction (édition) rend caduques ses travaux en attente.
   for(let i=delWkQ.length-1;i>=0;i--)if(delWkQ[i].fid===fid){delWkRes.delete(delWkQ[i].key);delWkQ.splice(i,1);}
   delWkRes.set(key,{st:'run',sig,fond:delWkFond});
-  delWkQ.push({key,fid,brep,idx});
+  delWkQ.push({key,fid,brep,idx,bin});
   try{delWkStart();}catch(x){delWkOff=(x&&x.message)||String(x);delWkQ.length=0;delWkRes.delete(key);return{res:null};}
   delWkPump();
   delWkAttenteN++;
@@ -16028,6 +16102,15 @@ function repCloneSketch(sk,i,skMap,featMap,cfg,reuse){
   };
   if(ns.host&&ns.host.feat&&featMap[ns.host.feat])ns.host.feat=featMap[ns.host.feat];
   else if(!(ns.host&&ns.host.feat&&hostKeep()))delete ns.host;
+  // V1.7.18 : copie déjà posée (flanc d'une fonction hors répétition), restée au même endroit : elle
+  // garde sa face et son nom. Avant, l'hôte retiré ici était retrouvé à l'identique par
+  // resolveAllSketchHosts, mais sous un NOUVEAU nom (Face 931 → 932…) : document changé à chaque
+  // ouverture (Fred, 08/12, SIRAP-14-002 : « à la réouverture, la pièce se rejoue complètement »).
+  if(!ns.host&&reuse&&reuse.host&&reuse.host.feat&&!Object.values(featMap).includes(reuse.host.feat)
+    &&doc.features.some(f=>f.id===reuse.host.feat)){
+    const eq=(a,b,t)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((x,k)=>Math.abs(x-b[k])<=t);
+    if(eq(reuse.origin,ns.origin,1e-6)&&eq(reuse.axN,ns.axN,1e-8)&&eq(reuse.axU,ns.axU,1e-8))ns.host=JSON.parse(JSON.stringify(reuse.host));
+  }
   if(ns.host&&ns.host.mv)ns.host.mv.forEach(m=>{if(featMap[m.id])m.id=featMap[m.id];});
   if(reuse){
     const keep=reuse.id;
@@ -59102,7 +59185,7 @@ function faoMovesSave(job,op,key,mv){
     const tag=k+'|'+key;
     if(faoMovesWritten.has(tag))return;
     faoMovesWritten.add(tag);
-    Promise.resolve(idbSet(k,{v:1,ver:CACHE_VER,k:key,n:mv.length,at:Date.now(),
+    Promise.resolve(idbSet(k,{v:1,ver:PARCOURS_VER,k:key,n:mv.length,at:Date.now(),
       e:faoMovesEngSig(job),p:faoFpParts,mv:mv}))
       .catch(function(){});
   }catch(e){}
@@ -59177,14 +59260,14 @@ async function faoMovesPreload(){
         // correspond au document alors que celui du navigateur, plus récent, ne correspond pas
         try{
           const alt=faoBundleAlt&&faoBundleAlt.get(idk);
-          if(alt&&alt.v===1&&Array.isArray(alt.mv)&&alt.k===ck&&cacheVerOK(alt.ver)&&!(val&&val.k===ck)){
+          if(alt&&alt.v===1&&Array.isArray(alt.mv)&&alt.k===ck&&parcoursVerOK(alt.ver)&&!(val&&val.k===ck)){
             val=alt; Promise.resolve(idbSet(idk,alt)).catch(function(){});
           }
         }catch(e){}
         if(!val){ faoMovesWhySet(idk,'absente'); continue; }
         const nb=(val.n||(val.mv&&val.mv.length)||0);
         if(val.v!==1){ faoMovesWhySet(idk,'format',{ver:val.ver}); continue; }
-        if(!cacheVerOK(val.ver)){ faoMovesWhySet(idk,'version',{ver:val.ver,n:nb}); continue; }
+        if(!parcoursVerOK(val.ver)){ faoMovesWhySet(idk,'version',{ver:val.ver,n:nb}); continue; }
         if(!Array.isArray(val.mv)){ faoMovesWhySet(idk,'format',{ver:val.ver,n:nb}); continue; }
         if(val.k!==ck){
           const eng=faoMovesEngSig(s);
@@ -102199,7 +102282,7 @@ async function bundleSerialise(){
   let cam=null;try{cam=viewCamGet();}catch(e){cam=null;} // V1.0.7 : vue 3D, remise à l'ouverture (10-scene-3d)
   // V1.4.4 : vues du PLAN déjà calculées (98-mep-10 mepGeoVersFichier), reprises à l'ouverture si rien n'a changé
   let mepg=null;try{if(typeof window!=='undefined'&&typeof window.mepGeoVersFichier==='function')mepg=window.mepGeoVersFichier();}catch(e){mepg=null;}
-  return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,
+  return JSON.stringify({app:'ConceptCAD',bundle:1,v:APP_VER,cacheVer:CACHE_VER,parcoursVer:PARCOURS_VER,
     at:Date.now(),name:doc.name||'',doc:docObj,cam:cam||undefined,
     nMoves:Object.keys(moves).length,moves:moves,imports:imports,asnap:asnap||undefined,pfin:pfin||undefined,mepg:mepg||undefined});
 }
@@ -102364,7 +102447,7 @@ async function bundleRestore0(txt,opts){
     (((r&&r.setups)||[])).forEach(function(s){
       ((s&&s.ops)||[]).forEach(function(op){
         const e=moves['faoMoves:'+((s&&s.id)||'_')+':'+((op&&op.id)||'_')];
-        if(e&&e.v===1&&e.k&&cacheVerOK(e.ver)&&Array.isArray(e.mv)&&e.k===faoOpMovesKey(op,s)){
+        if(e&&e.v===1&&e.k&&parcoursVerOK(e.ver)&&Array.isArray(e.mv)&&e.k===faoOpMovesKey(op,s)){
           faoOpMovesStore(op,e.k,e.mv); seeded++;
         }
       });
@@ -114946,9 +115029,23 @@ function filmFrame(){
     }
     return h+'@'+(mesh.matrixWorld?mesh.matrixWorld.elements.join():'');
   }
+  /* V1.7.21 : empreinte du document aux propriétés TRIÉES (asmCacheCanon, 47). Rouverte, une pièce à
+     répétitions recrée ses copies avec les mêmes valeurs dans un autre ordre : docHash changeait, les
+     vues gardées dans le fichier n'étaient jamais reprises (Fred, 08/12, SIRAP-14-002 : la pièce
+     s'ouvre sans recalcul, « mais la mise en plan, oui »). Retenue par empreinte brute. */
+  let mepEmpMemo=null;
+  function mepDocEmpreinte(){
+    const h=docHash();
+    if(mepEmpMemo&&mepEmpMemo.h===h)return mepEmpMemo.e;
+    if(typeof asmCacheCanon!=='function'||typeof docHashSrc!=='function')return h;
+    const s=asmCacheCanon(JSON.parse(docHashSrc(doc)));
+    let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}
+    const e='c'+(x>>>0).toString(36)+'_'+s.length;
+    mepEmpMemo={h,e};return e;
+  }
   function mepGeomKey(){
     let s='';
-    try{s+=docHash();}catch(e){s+='?'+(typeof _docVersion!=='undefined'?_docVersion:0);}
+    try{s+=mepDocEmpreinte();}catch(e){s+='?'+(typeof _docVersion!=='undefined'?_docVersion:0);}
     try{s+='|'+tlMark+'|'+(occSkipFeat||'')+'|'+(occStepForce?1:0);}catch(e){}
     try{s+='|'+bodyVisSig();}catch(e){}
     try{s+='|'+mepXThreadSig();}catch(e){} // 2026-11-26 : filetages extérieurs résolus au rejeu (98-mep-76)
@@ -115124,13 +115221,19 @@ function filmFrame(){
     let c=mepGeoCache.get(v.id);
     if((!c||c.ver!==ver)&&mepGeoFichier&&mepGeoFichier.ver===ver){
       const e=mepGeoFichier.vues[v.id];
-      if(e&&e.geo&&Array.isArray(e.geo.els)){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+      if(e&&e.geo&&Array.isArray(e.geo.els)&&(!e.geo.img3d||(typeof e.geo.img3d.url==='string'&&MEP_IMG_OK.test(e.geo.img3d.url)))){c={ver,sig:e.sig,geo:e.geo};mepGeoCache.set(v.id,c);delete mepGeoFichier.vues[v.id];}
+      else if(e)delete mepGeoFichier.vues[v.id]; // V1.7.18 : entrée refusée (image douteuse) : ni reprise ni réenregistrée
     }
     return c;
   }
+  const MEP_IMG_OK=/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/;
   function mepGeoGardable(v,geo){
-    // lignes seules : ni rendu 3D, ni ombrage, ni perspective (images, faces) — géométrie exacte
-    return !!geo&&/^OCCT/.test(geo.src||'')&&!v.shade&&!v.render3d&&!v.real&&!mepPerspOf(v)&&!geo.img3d&&!geo.faces;
+    // géométrie exacte (OCCT), sans faces ombrées ; V1.7.18 : vues rendues (rendu 3D, rendu réaliste,
+    // perspective) gardées aussi, avec leur image (Fred, 08/12 : SIRAP-14-002, « Plan recalculé »)
+    if(!geo||!/^OCCT/.test(geo.src||'')||geo.faces||(v.shade&&!v.render3d&&!v.real))return false;
+    const img=(v.render3d||v.real)&&!v.section&&!v.detail;
+    if(img)return !!(geo.img3d&&typeof geo.img3d.url==='string'&&MEP_IMG_OK.test(geo.img3d.url));
+    return !geo.img3d;
   }
   function mepGeoVersFichier(){
     // vues à jour des planches du document → {v, ver, vues} ou null
@@ -115147,7 +115250,40 @@ function filmFrame(){
       return n?JSON.parse(JSON.stringify({v:1,gv:mepGeoMarque(),ver,vues})):null;
     }catch(e){return null;}
   }
+  /* V1.7.22 : pourquoi une vue enregistrée n'est pas reprise (Fred, 08/12, SIRAP-14-002 : « J'ai toujours
+     une mise à jour du plan », non reproduit ici) : dit sous « Mise à jour du plan… » et noté au journal. */
+  let mepGeoFichierRefus='';
+  const MEP_CLE_PARTS=['la pièce a changé','repère de la timeline déplacé','fonction sautée','lecture STEP','corps montrés ou cachés','filetages'];
+  function mepGeoNomVue(v){try{return typeof mepViewName==='function'?mepViewName(v):(v.name||v.id);}catch(e){return v.id;}}
+  function mepGeoRaison(views){
+    try{
+      if(!mepGeoFichier)return mepGeoFichierRefus;
+      const ver=mepGeomKey(),R=[];
+      if(mepGeoFichier.ver!==ver){
+        const a=mepGeoFichier.ver.split('|'),b=ver.split('|');
+        for(let i=0;i<Math.max(a.length,b.length);i++){
+          if(a[i]===b[i])continue;
+          if(i<MEP_CLE_PARTS.length){R.push(MEP_CLE_PARTS[i]);continue;}
+          const x=a[i]||'',y=b[i]||'',m=/^(.*?)([+-])([xm])/.exec(y)||/^(.*?)([+-])([xm])/.exec(x)||[];
+          const id=m[1]||'?',mx=/^.*?[+-]([xm])/.exec(x),my=/^.*?[+-]([xm])/.exec(y);
+          if(!x||!y)R.push('corps '+id+(x?' disparu':' en plus'));
+          else if(mx&&my&&mx[1]!==my[1])R.push('forme exacte '+(my[1]==='x'?'':'pas encore ')+'prête (corps '+id+')');
+          else R.push('maillage du corps '+id+' différent ('+x.slice(-40)+' → '+y.slice(-40)+')');
+        }
+        return 'vues du fichier non reprises : '+(R.join(', ')||'empreinte différente');
+      }
+      (views||[]).forEach(v=>{
+        const e=mepGeoFichier.vues[v.id],c=mepGeoCache.get(v.id);
+        if(c&&c.ver===ver)return;
+        if(!e){R.push('vue '+mepGeoNomVue(v)+' absente du fichier');return;}
+        let sg='';try{sg=mepViewSig(v);}catch(er){}
+        if(e.sig!==sg)R.push('réglage de la vue '+mepGeoNomVue(v)+' changé');
+      });
+      return R.length?'vues du fichier non reprises : '+R.join(', '):'';
+    }catch(e){return '';}
+  }
   function mepGeoDuFichier(o){
+    mepGeoFichierRefus=!o?'pas de vues enregistrées dans le fichier':(o.gv!==mepGeoMarque()?'vues du fichier faites par une version plus ancienne du calcul':'');
     mepGeoFichier=o&&o.v===1&&o.gv===mepGeoMarque()&&typeof o.ver==='string'&&o.vues&&typeof o.vues==='object'?{ver:o.ver,vues:Object.assign({},o.vues)}:null;
   }
   function mepGeoOf(view){
@@ -129391,13 +129527,14 @@ function filmFrame(){
         '#mepBusy .mbRing{position:absolute;inset:0;border-radius:50%;border:3px solid color-mix(in srgb,var(--accent,#0a84ff) 22%,transparent);border-top-color:var(--accent,#0a84ff);animation:mbSpin .9s linear infinite}'+
         '#mepBusy svg{position:absolute;left:19px;top:17px;width:36px;height:40px;animation:mbPulse 1.2s ease-in-out infinite}'+
         '#mepBusy .mbTx{font-size:13px;letter-spacing:.02em;opacity:.85}'+
+        '#mepBusy .mbWhy{font-size:11.5px;opacity:.6;max-width:70%;text-align:center}#mepBusy .mbWhy:empty{display:none}'+
         '@keyframes mbSpin{to{transform:rotate(360deg)}}@keyframes mbPulse{50%{transform:scale(.9);opacity:.6}}';
       document.head.appendChild(s);
     }
     if(!mepBusyEl){
       mepBusyEl=document.createElement('div');mepBusyEl.id='mepBusy';
       mepBusyEl.innerHTML='<div class="mbIc"><div class="mbRing"></div><svg viewBox="0 0 36 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+
-        '<path d="M3 2h22l8 8v28H3z"/><path d="M25 2v8h8"/><path d="M8 30h20M8 30v-12M14 24h8M18 20v8"/></svg></div><div class="mbTx">Mise à jour du plan…</div>';
+        '<path d="M3 2h22l8 8v28H3z"/><path d="M25 2v8h8"/><path d="M8 30h20M8 30v-12M14 24h8M18 20v8"/></svg></div><div class="mbTx">Mise à jour du plan…</div><div class="mbWhy"></div>';
     }
     // posé à côté de la planche (même zone), au-dessus : il couvre d'abord la vue 3D
     const host=mepWrapEl.parentNode||mepWrapEl;
@@ -129418,6 +129555,8 @@ function filmFrame(){
       const was=mepSt.open; // les boutons du ruban repassent par ici : le zoom en cours est gardé
       // entrée dans l'espace (onglet PLAN) avec un plan à recalculer : animation de transition
       const anim=!was&&!!(opt&&opt.anim)&&mepSheetStale();
+      // V1.7.22 : raison du recalcul, sous l'animation et au journal (vues enregistrées non reprises)
+      let why='';if(anim){try{why=mepGeoRaison(mepSheet().views);if(why){window.mepPlanRaison=why;log('PLAN : '+why);}}catch(e){}}
       mepBuildUI();
       mepSt.open=true;
       // V0.99.50 : vues à recalculer parties sur les autres cœurs AVANT le panneau latéral, qui lit leur taille
@@ -129441,6 +129580,7 @@ function filmFrame(){
       // puis fondu de fermeture sur le plan ; affichage tenu au moins ~0,45 s
       const tok=++mepBusyTok,t0=Date.now();
       mepBusyShow();mepStatus('Mise à jour du plan…');
+      try{const w=mepBusyEl&&mepBusyEl.querySelector('.mbWhy');if(w)w.textContent=why;}catch(e){}
       setTimeout(()=>{
         if(tok!==mepBusyTok)return;
         if(mepSt.open){
@@ -129535,7 +129675,7 @@ function filmFrame(){
   // points d'entrée réservés aux tests automatisés (jamais activés dans l'app)
   if(window.__MEP_TEST_HOOKS__){
     window.__mepTest={
-      scaleLabel:sh=>mepSheetScaleLabel(sh),scaleText:s=>mepScaleText(s),scaleParse:t=>mepScaleParse(t),bomRows:sh=>mepBomRows(sh),autoDia:(sh,d)=>mepDimAutoDia(sh,d),balloonsAuto:(sh,vid)=>mepBalloonsAuto(sh,vid),viewName:v=>mepViewName(v),tbPack:(sh,n)=>mepTbPack(sh,n),tbUnpack:(tt,o)=>mepTbUnpack(tt,o),tbLib:()=>mepTbLib(),newSheet:n=>mepNewSheet(n),balloonAt:(x,y)=>mepBalloonAt(mepSheet(),x,y),balloonSnap:(id,x,y,t)=>mepBalloonSnap(mepSheet(),id,x,y,t),balloonCenter:b=>mepBalloonCenter(mepSheet(),b),viewBBox:v=>mepViewSheetBBox(v),balloonAdd:(x,y)=>mepBalloonAddAt(mepSheet(),x,y),hatchVar:(k,c)=>mepHatchVar(k,c),st:()=>mepSt,drawBalloons:(mk,sh)=>mepDrawBalloons(mk,sh),meshesOf:v=>mepMeshesOf(v),addView:o=>mepAddView(o),sheet:()=>mepSheet(),viewSig:v=>mepViewSig(v),autoViews:()=>mepAutoViews(), // V0.6.7
+      scaleLabel:sh=>mepSheetScaleLabel(sh),scaleText:s=>mepScaleText(s),scaleParse:t=>mepScaleParse(t),bomRows:sh=>mepBomRows(sh),autoDia:(sh,d)=>mepDimAutoDia(sh,d),balloonsAuto:(sh,vid)=>mepBalloonsAuto(sh,vid),viewName:v=>mepViewName(v),tbPack:(sh,n)=>mepTbPack(sh,n),tbUnpack:(tt,o)=>mepTbUnpack(tt,o),tbLib:()=>mepTbLib(),newSheet:n=>mepNewSheet(n),balloonAt:(x,y)=>mepBalloonAt(mepSheet(),x,y),balloonSnap:(id,x,y,t)=>mepBalloonSnap(mepSheet(),id,x,y,t),balloonCenter:b=>mepBalloonCenter(mepSheet(),b),viewBBox:v=>mepViewSheetBBox(v),balloonAdd:(x,y)=>mepBalloonAddAt(mepSheet(),x,y),hatchVar:(k,c)=>mepHatchVar(k,c),st:()=>mepSt,drawBalloons:(mk,sh)=>mepDrawBalloons(mk,sh),meshesOf:v=>mepMeshesOf(v),addView:o=>mepAddView(o),sheet:()=>mepSheet(),viewSig:v=>mepViewSig(v),autoViews:()=>mepAutoViews(),raison:vs=>mepGeoRaison(vs), // V0.6.7 ; raison : V1.7.22
       drawRevs:(mk,sh,pd,ty)=>mepDrawRevs(mk,sh,pd,ty),drawBom:(mk,sh,pd,ty)=>mepDrawBom(mk,sh,pd,ty),bomCols:(sh,all)=>mepBomCols(sh,null,all),sideView:(root,v)=>mepSideView(root,v,mepSheet()),sideHome:root=>mepSideHome(root,mepSheet()),holeFam:f=>mepHoleFam(f),cutAddBreak:(sh,v)=>mepCutAddBreak(sh,v),cutBreakAt:(sh,v,m,sG,c,r)=>mepCutBreakAt(sh,v,m,sG,c,r),cutFollow:sh=>mepCutFollowAll(sh),cutAutoRefs:(sh,v)=>mepCutAutoRefs(sh,v),cutDelBreak:(sh,v)=>mepCutDelBreak(sh,v),cutDelBreakAt:(sh,v,j,sG)=>mepCutDelBreakAt(sh,v,j,sG),cutBreakClick:(sh,v,m,sG)=>mepCutBreakClick(sh,v,m,sG),cutModel:v=>mepCutModel(v),prefsCollect:()=>mepPrefsCollect(),prefsApply:p=>mepPrefsApply(p),pageDim:sh=>mepPageDim(sh),
       titleTexts:sh=>{const t=[];const mk=(tag)=>{const o={textContent:''};if(tag==='text')t.push(o);return o;};mepDrawTitle(mk,sh,mepPage().pd,100);mepDrawRevs(mk,sh,mepPage().pd,100);mepDrawBom(mk,sh,mepPage().pd,100);return t.map(o=>o.textContent);},
       sk:{fromStd:sh=>mepTbFromStd(sh),solve:(sk,a)=>mepSkSolve(sk,80,a),residual:(sk,c)=>mepSkResidual(sk,c),
