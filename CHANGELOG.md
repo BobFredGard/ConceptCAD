@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**980 versions**, de `2026-09-28b` à `V1.7.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**981 versions**, de `2026-09-28b` à `V1.7.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11394,3 +11394,23 @@ Dans l'application (20-30), chaque essai est limité à 8 s, sur un budget total
 **Correctif** : 98-mep-10 — `mepGeoRaison` compare la clé du fichier à celle de la page, partie par partie : pièce changée, repère de la timeline, fonction sautée, corps montrés, filetages, forme exacte pas encore prête, maillage d'un corps. Il signale aussi une vue absente du fichier, un réglage de vue changé, des vues absentes ou faites par un calcul plus ancien. 98-mep-95 — la raison est écrite sous « Mise à jour du plan… » et dans la barre d'état (`window.mepPlanRaison`).
 
 **Test** : `test_composants_plan` 10d0 (pièce changée) et 10e0 (réglage de vue). Dans un vrai navigateur, avec une copie de SIRAP-14-002 dont l'empreinte du maillage a été faussée, l'animation affiche « maillage du corps b1 différent ».
+
+## V1.7.23 - Suppression de faces : un congé rentrant qui bloquait le noyau se supprime enfin
+
+**Cause** : Fred (08/12, Carter Droit), sur la piste 2 : comprendre pourquoi le noyau ne referme pas le solide. Le cas étudié est celui des 3 congés rentrants d'un bossage contre sa paroi : le congé du haut R2,5, le raccord en surface libre et le congé vertical R4,25. Aucune suppression ne passait, ni les trois ensemble, ni une face seule.
+
+Un journal ajouté dans la copie de l'algorithme (`CCRemoveFeatures`, `SetDebug`) montre l'étape où le noyau renonce, sans le dire, en rendant la pièce inchangée. OCCT prolonge chaque face voisine de la longueur de la fonction, environ 30 mm. Sur un congé de rayon 2,5 ou 4,25 mm, c'est plus d'un tour : le congé devient un tube ou un anneau complet. La découpe garde alors les mauvais morceaux (533 mm² de tore gardés pour 44 mm² à l'origine), et le solide refait perd des faces de la pièce.
+
+**Correctif** :
+- Noyau (`occt-build/build.cjs`, `ccExtendFace`) : prolongement des congés voisins (cylindre, tore, cône, sphère) borné en angle sur demande (`CCDefeaturing.SetAngles`). La limite est de 30° par côté sur le tour du tube et de 90° sur le tour principal d'un tore, toujours moins de la moitié de ce qui reste du tour.
+- 20-30 : en cas de refus, `occDeleteFacesOnce` fait un second essai avec ce prolongement borné. Il ne vient qu'en second, car sur la platine STEP (22 faces) le prolongement borné rend un solide invalide là où OCCT réussit : rien de ce qui passait ne change.
+- Reprise face par face : le temps restant est partagé entre les faces encore à essayer, en commençant par les plus petites. Le dernier solide réussi est gardé au lieu d'être recalculé.
+
+**Résultats sur Carter Droit** :
+- Le congé vertical R4,25 seul se supprime en 1,5 s (refusé avant). Volume −16 mm³, conforme au calcul (−19 mm³ pour un congé de 65° sur 15,5 mm, bouts compris).
+- Les 3 faces choisies ensemble : 1 sur 3 supprimée en 15 s, avec un message pour les deux autres (avant : rien).
+- Rejeu complet inchangé : 2001 faces, mêmes noms, 15/15 et 3/3.
+
+**Reste** : le congé du haut et le raccord en surface libre restent refusés, avec ou sans borne. Ils butent sur la rencontre des congés R2,5 qui convergent dans le coin, un cas que le prolongement seul ne sait pas refermer.
+
+**Test** : `test_suppression_face` cas 8 : un refus donne un 2e essai, un arrêt pour le temps n'en donne pas. Platine STEP inchangée (22/22, 5/5, 6/6). `npm run ci` vert, 269/269. Noyau multicœur : `test_suppression_face` vert.

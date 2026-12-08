@@ -163,11 +163,18 @@ private:
 
 class CCDefeaturing {
 public:
-  CCDefeaturing() : myLimit(0), myInterrupted(false), myElapsed(0), myDone(false) {}
+  CCDefeaturing() : myLimit(0), myInterrupted(false), myElapsed(0), myDone(false), myDebug(false) {}
   void SetShape(const TopoDS_Shape& s) { myAlgo.SetShape(s); myDone = false; }
   void AddFace(const TopoDS_Shape& f) { myAlgo.AddFaceToRemove(f); }
   void SetToFillHistory(bool on) { myAlgo.SetToFillHistory(on ? Standard_True : Standard_False); }
   void SetTimeLimit(double sec) { myLimit = sec; }
+  // Journal de mise au point : étape où le noyau renonce, faces prolongées et découpées (V1.7.21)
+  void SetDebug(bool on) { myDebug = on; }
+  // Bornes d'angle du prolongement des congés (rad ; 0 = prolongement d'origine d'OCCT), réglage global
+  static void SetAngles(double tube, double majeur) { gCCAngle = tube; gCCAngleMajeur = majeur; }
+  std::string Journal() const { return myJournal; }
+  TopoDS_Shape DebugExtended() const { return myExt; }
+  TopoDS_Shape DebugTrimmed() const { return myTrim; }
   // Vrai si le solide est rendu ; faux sur refus, exception ou temps écoulé (Interrupted()).
   bool Build() {
     myMsg.clear();
@@ -175,6 +182,7 @@ public:
     const auto t0 = std::chrono::steady_clock::now();
     Handle(CCChrono) chrono = new CCChrono(myLimit);
     myDone = false;
+    gCCDebug = myDebug; gCCJournal.clear(); gCCExt.Nullify(); gCCTrim.Nullify();
     try {
       myAlgo.Perform(chrono->Start());
       myDone = !myAlgo.HasErrors();
@@ -190,6 +198,8 @@ public:
     myElapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     myInterrupted = chrono->Broke();
     myTrace = chrono->Trace();
+    myJournal = gCCJournal; myExt = gCCExt; myTrim = gCCTrim;
+    gCCDebug = false; gCCJournal.clear(); gCCExt.Nullify(); gCCTrim.Nullify();
     return myMsg.empty() && !myInterrupted && myDone;
   }
   bool IsDone() const { return myDone && !myInterrupted; }
@@ -209,6 +219,9 @@ private:
   std::string myMsg;
   std::string myTrace;
   bool myDone;
+  bool myDebug;
+  std::string myJournal;
+  TopoDS_Shape myExt, myTrim;
 };
 
 EMSCRIPTEN_BINDINGS(conceptcad_extras) {
@@ -237,6 +250,11 @@ EMSCRIPTEN_BINDINGS(conceptcad_extras) {
     .function("Elapsed", &CCDefeaturing::Elapsed)
     .function("Message", &CCDefeaturing::Message)
     .function("Trace", &CCDefeaturing::Trace)
+    .function("SetDebug", &CCDefeaturing::SetDebug)
+    .class_function("SetAngles", &CCDefeaturing::SetAngles)
+    .function("Journal", &CCDefeaturing::Journal)
+    .function("DebugExtended", &CCDefeaturing::DebugExtended)
+    .function("DebugTrimmed", &CCDefeaturing::DebugTrimmed)
     .function("Shape", &CCDefeaturing::Shape)
     .function("Modified", &CCDefeaturing::Modified)
     .function("Generated", &CCDefeaturing::Generated)

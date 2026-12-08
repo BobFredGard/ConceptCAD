@@ -206,7 +206,7 @@ function delWkSource(){
   // Le worker reçoit le code de CE fichier et de 20-noyau, pas une copie à entretenir.
   const fns=[occPileRemettre,occAjoute,occFree,occCastLibre,occFaceCur,occEdgeCur,occSolidCur,occShellCur,occXyz,occAvec, // V0.64.3
     occBinPush,occDispose,occUnifyKeepEdges,occUnify,occCoqueValide,occBoxMinMax,occDelFaceDebord,
-    occDeleteFacesOnce,occDelFacesTry,occBrepWrite,occBrepRead,occFaceAt,
+    occDeleteFacesOnce,occDeleteFacesOnce1,occDelFacesTry,occBrepWrite,occBrepRead,occFaceAt,
     occCut,occCutEach,occCutKids,occThrCut,occtV3Compat,
     occTriPos,occMeshShape,occFacePlane,occMeshParallele,occBinRead,occBinWrite, // V0.99.48 : maillage fin de la FAO ; V1.7.16 : suppression en binaire
     occCurvePts,occHlrEdgePts,occHlrPaquet, // V0.99.50 : vues de la mise en plan (21-vues-plan-calcul)

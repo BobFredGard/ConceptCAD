@@ -1199,6 +1199,25 @@ function occFindFaceAny0(shape,ref){
   return best;
 }
 function occDeleteFacesOnce(shape,faces,lim){
+  // V1.7.21 : refus du noyau → nouvel essai avec les congés voisins prolongés d'un angle borné
+  // (CCDefeaturing.SetAngles, ccExtendFace dans occt-build/build.cjs). OCCT prolonge un congé de la
+  // longueur de la fonction : plus d'un tour sur un petit rayon, tube ou anneau complet, et la découpe
+  // garde les mauvais morceaux (Carter Droit : congé rentrant R4,25 refusé, accepté ainsi). En second
+  // seulement : sur la platine STEP (22 faces), l'angle borné rend un solide invalide là où OCCT réussit
+  if(!(occt.CCDefeaturing&&occt.CCDefeaturing.SetAngles))return occDeleteFacesOnce1(shape,faces,lim);
+  const SA=(a,b)=>occt.CCDefeaturing.SetAngles(a,b); // appel lié : une fonction de classe embind veut son `this`
+  const t0=Date.now();
+  try{SA(0,0);return occDeleteFacesOnce1(shape,faces,lim);}
+  catch(e){
+    if(e&&e.trop)throw e;
+    const reste=lim>0?lim-(Date.now()-t0)/1000:0;
+    if(lim>0&&reste<0.3)throw e;
+    try{SA(Math.PI/6,Math.PI/2);return occDeleteFacesOnce1(shape,faces,reste);}
+    catch(e2){throw e2&&e2.trop?e2:e;}
+    finally{SA(0,0);}
+  }
+}
+function occDeleteFacesOnce1(shape,faces,lim){
   // Retire `faces` (handles sur `shape`) et referme le solide par prolongement des voisines.
   // V1.7.17 : lim (s, 0 = sans limite) — noyau qui s'arrête de lui-même (CCDefeaturing, chronomètre
   // consulté par l'algorithme d'OCCT) ; au-delà, erreur marquée .trop au lieu d'un calcul sans fin
@@ -1335,8 +1354,8 @@ function occDelFacesTry(result,hs){
   // V1.7.17 : chaque essai est borné par le noyau lui-même (budget partagé) ; arrêté → on passe à la suite
   const t0=Date.now(),reste=()=>DEL_BUDGET_S-(Date.now()-t0)/1000;
   // V0.99.58 : refus du noyau → trou rebouché par un bouchon (occDelReboucher), voir plus bas
-  const essai=set=>{
-    const lim=Math.min(DEL_ESSAI_S,reste());
+  const essai=(set,part)=>{
+    const lim=Math.min(DEL_ESSAI_S,reste(),part>0?part:Infinity);
     if(lim<0.3){coupe=true;const e=new Error('temps de calcul écoulé');e.trop=true;throw e;}
     try{return occDeleteFacesOnce(result,set,lim);}
     catch(e){
@@ -1362,17 +1381,20 @@ function occDelFacesTry(result,hs){
   // au-delà de DEL_ISOLE_MAX faces, refus direct plutôt qu'une attente interminable.
   if(!r&&hs.length>DEL_ISOLE_MAX)warnings.push(`pas de reprise face par face au-delà de ${DEL_ISOLE_MAX} faces (trop longue) — supprimez-les en plusieurs fois`);
   if(!r&&hs.length>1&&hs.length<=DEL_ISOLE_MAX){
-    const garde=[];
-    for(const h of hs){
-      if(reste()<0.3){coupe=true;break;}
-      try{const t=essai(garde.concat([h]));try{t.delete();}catch(e){}garde.push(h);}catch(e){}
-    }
-    if(garde.length){
-      try{r=essai(garde);}catch(e){echec=e;}
-      if(r)kept=garde.length;
-    }
+    // V1.7.21 : temps restant partagé entre les faces encore à essayer (Carter Droit : la 1re face, sans issue,
+    // prenait tout et le congé qui passait, essayé en dernier, n'avait plus rien) ; le dernier solide réussi
+    // EST celui de `garde` : gardé au lieu d'être recalculé à la fin
+    // Petites faces d'abord : en général les plus rapides, et un essai lancé ne s'arrête qu'à la prochaine
+    // étape suivie du noyau (jusqu'à 7 s de plus sur Carter Droit)
+    const garde=[];let dernier=null;
+    const aire=new Map(hs.map(h=>{let a=0;try{a=occFaceArea(h);}catch(e){}return[h,a];}));
+    hs.slice().sort((a,b)=>aire.get(a)-aire.get(b)).forEach((h,i)=>{
+      if(reste()<0.3){coupe=true;return;}
+      try{const t=essai(garde.concat([h]),reste()/(hs.length-i));if(dernier)try{dernier.delete();}catch(e){}dernier=t;garde.push(h);}catch(e){}
+    });
+    if(dernier){r=dernier;kept=garde.length;}
   }
-  if(coupe)warnings.push(`certains essais arrêtés au bout de ${DEL_ESSAI_S} s (le noyau ne trouvait pas) — essayez les faces séparément ou ajoutez leurs voisines`);
+  if(coupe)warnings.push(`certains essais arrêtés faute de temps (le noyau ne trouvait pas) — essayez les faces séparément ou ajoutez leurs voisines`);
   return{r,kept:r?kept:0,err:r?null:String((echec&&echec.message)||echec),warnings};
 }
 const DEL_RACCORD_RANGS=2;

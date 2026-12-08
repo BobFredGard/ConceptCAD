@@ -5,7 +5,8 @@
 //    générique retrouve la face et la suppression aboutit sans exception.
 // 3. boîte percée d'un trou débouchant Ø10 : la face du trou supprimée → trou rebouché.
 // 4. dessus d'une boîte simple : impossible à refermer → avertissement, solide inchangé.
-// 7. noyau qui s'arrête de lui-même au-delà d'une limite de temps (CCDefeaturing, V1.7.17).
+// 7. noyau qui s'arrête de lui-même au-delà d'une limite de temps (CCDefeaturing, V1.7.20).
+// 8. refus du noyau → 2e essai avec les congés voisins prolongés d'un angle borné (V1.7.21).
 const fs=require('fs'),vm=require('vm'),path=require('path');
 const ROOT=path.join(__dirname,'..');
 const {loadApp}=require('./appvm.cjs');
@@ -90,6 +91,14 @@ const {loadApp}=require('./appvm.cjs');
     '  const r=occDeleteFacesOnce(s,hs,30);A(nFaces(r)===6&&Math.abs(vol(r)-240000)<1,"7 : avec une limite large, suppression normale");r.delete();',
     '  const B=DEL_BUDGET_S;DEL_BUDGET_S=0;let t;try{t=occDelFacesTry(s,hs);}finally{DEL_BUDGET_S=B;}',
     '  A(!t.r&&t.warnings.some(w=>/arrêtés/.test(w)),"7 : budget épuisé → refus net avec message ("+t.err+" | "+t.warnings.join(" | ")+")");}}',
+    // 8) V1.7.21 : refus du noyau → 2e essai, congés voisins prolongés d'un angle borné, puis retour au réglage d'OCCT
+    '{const SA=occt.CCDefeaturing&&occt.CCDefeaturing.SetAngles;A(!!SA,"8 : noyau sans SetAngles (occt/ pas à jour)");',
+    ' if(SA){const o1=occDeleteFacesOnce1;let n=0;',
+    '  occDeleteFacesOnce1=()=>{n++;if(n===1)throw new Error("refus");return "ok";};',
+    '  let r;try{r=occDeleteFacesOnce(null,[],8);}finally{occDeleteFacesOnce1=o1;}',
+    '  A(r==="ok"&&n===2,"8 : 2e essai après un refus ("+n+")");',
+    '  n=0;occDeleteFacesOnce1=()=>{n++;const e=new Error("trop");e.trop=true;throw e;};',
+    '  try{occDeleteFacesOnce(null,[],8);}catch(e){}finally{occDeleteFacesOnce1=o1;}A(n===1,"8 : pas de 2e essai après un arrêt pour le temps");}}',
     // signature : les faces visées entrent dans featSig
     '{const a=featSig({type:"xdelface",faces:[{pos:[1,2,3],dim:[1,1,1],st:"Torus"}]}),b=featSig({type:"xdelface",faces:[{pos:[1,2,4],dim:[1,1,1],st:"Torus"}]});A(a!==b,"signature : dépend des faces");}',
     'return out;'
