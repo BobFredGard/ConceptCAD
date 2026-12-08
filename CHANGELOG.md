@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**981 versions**, de `2026-09-28b` à `V1.7.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**982 versions**, de `2026-09-28b` à `V1.7.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11414,3 +11414,25 @@ Un journal ajouté dans la copie de l'algorithme (`CCRemoveFeatures`, `SetDebug`
 **Reste** : le congé du haut et le raccord en surface libre restent refusés, avec ou sans borne. Ils butent sur la rencontre des congés R2,5 qui convergent dans le coin, un cas que le prolongement seul ne sait pas refermer.
 
 **Test** : `test_suppression_face` cas 8 : un refus donne un 2e essai, un arrêt pour le temps n'en donne pas. Platine STEP inchangée (22/22, 5/5, 6/6). `npm run ci` vert, 269/269. Noyau multicœur : `test_suppression_face` vert.
+
+## V1.7.24 - Soustraction juste quand l'outil s'arrête pile sur une face d'une pièce importée
+
+**Cause** : Fred (08/12, Carter Droit) : « mon esquisse 1 n'arrive pas à se soustraire automatiquement lors de l'opération d'extrusion, du coup, j'en ai fait un solide et impossible de soustraire avec la fonction combiner/soustraire ». L'extrusion va « jusqu'à une face » du carter, une pièce STEP importée dont les tolérances vont jusqu'à 0,02 mm. Au contact, le noyau OCCT se trompe de côté :
+- la découpe rend la partie commune (45 694 mm³) au lieu du carter percé (500 255 mm³) ;
+- l'intersection rend un volume nul ;
+- la fusion rend l'outil seul.
+
+Le corps est pourtant valide et fermé. Avec une tolérance de 0,001 mm (fuzzy), le noyau donne le bon résultat.
+
+**Correctif** : 20-10 — `occBoolVerifie`, appelé par `occCut` et `occFuse`, contrôle le résultat par boîtes (rapide).
+- Une découpe ne peut pas faire reculer un côté de la pièce si l'outil n'y arrive pas. L'écart est jugé au regard du recul, car les boîtes des triangles sont gonflées de quelques millimètres sur un STEP.
+- Une fusion doit contenir les deux corps.
+
+Un résultat impossible est refait avec une tolérance de 0,001 mm, puis de 0,01 mm. Le premier résultat plausible est gardé (`occBoolReprises`). Les fonctions sont aussi passées au calcul de fond des suppressions de faces (21, `delWkSource`).
+
+**Test** : `test_booleen_tolerance` vérifie :
+- une partie commune rendue à la place de la découpe est reconnue et refaite ;
+- une fusion réduite à l'outil est reconnue et refaite ;
+- une découpe qui retire tout un bout et un outil qui englobe la pièce ne sont pas touchés.
+
+Sur une copie de Carter Droit, l'extrusion en soustraction et Combiner/Soustraire donnent 500 255 mm³.

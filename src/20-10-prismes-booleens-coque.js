@@ -419,6 +419,69 @@ function occFuse(a,b){
   if(s)nomsTransmet([a,b],f,s);
   try{f.delete();}catch(e){}
   if(!ok||!s)throw new Error('fusion impossible');
+  return occBoolVerifie('fuse',a,b,s);
+}
+/* V1.7.24 : opération booléenne au résultat IMPOSSIBLE, refaite avec une petite tolérance (fuzzy).
+   Fred (08/12, Carter Droit) : l'extrusion de l'Esquisse 1 « n'arrive pas à se soustraire », ni
+   Combiner/Soustraire. L'outil s'arrête pile sur une face du carter importé (STEP, tolérances
+   jusqu'à 0,02 mm) : le noyau se trompait de côté — découpe = la partie COMMUNE (45 694 mm³ au lieu
+   de 500 255), fusion = l'outil seul, commun = vide. Contrôle par boîtes seulement (rapide) :
+   - découpe : le résultat ne peut reculer d'un côté de la pièce que si l'outil y arrive ;
+   - fusion : le résultat contient les boîtes des deux.
+   Tolérance 0,001 mm puis 0,01 ; le premier résultat plausible est gardé, sinon celui d'origine. */
+const OCC_BOOL_FUZZY=[1e-3,1e-2];
+let occBoolReprises=0; // diagnostic, tests
+function occBoolBoite(sh){
+  const b=new occt.Bnd_Box_1();
+  try{occt.BRepBndLib.Add(sh,b,true);if(b.IsVoid())return null;return occXyz(b.CornerMin()).concat(occXyz(b.CornerMax()));}
+  catch(e){return null;}finally{try{b.delete();}catch(e){}}
+}
+function occBoolAbsurde(kind,A,T,R,m){
+  // A, T, R : boîtes de la pièce, de l'outil, du résultat (null = vide)
+  if(!A)return false;
+  if(kind==='cut'){
+    if(!R){if(!T)return true;for(let i=0;i<3;i++){if(T[i]>A[i]+m||T[i+3]<A[i+3]-m)return true;}return false;}
+    for(let i=0;i<3;i++){
+      if(R[i]<A[i]-m||R[i+3]>A[i+3]+m)return true;               // déborde de la pièce
+      // recule d'un côté (d) alors que l'outil n'y arrive pas (écart g) : impossible. Écart jugé au
+      // regard du recul (boîtes des triangles gonflées de quelques mm sur un STEP).
+      const dMin=R[i]-A[i],gMin=T?T[i]-A[i]:Infinity;
+      if(dMin>m&&gMin>m&&gMin>0.5*dMin)return true;
+      const dMax=A[i+3]-R[i+3],gMax=T?A[i+3]-T[i+3]:Infinity;
+      if(dMax>m&&gMax>m&&gMax>0.5*dMax)return true;
+    }
+    return false;
+  }
+  if(kind==='fuse'){
+    if(!R)return true;
+    for(const X of [A,T]){if(!X)continue;for(let i=0;i<3;i++){if(R[i]>X[i]+m||R[i+3]<X[i+3]-m)return true;}}
+    return false;
+  }
+  return false;
+}
+function occBoolFuzzy(kind,a,b,fz){
+  const c=kind==='cut'?new occt.BRepAlgoAPI_Cut_1():new occt.BRepAlgoAPI_Fuse_1();
+  const L1=new occt.TopTools_ListOfShape_1(),L2=new occt.TopTools_ListOfShape_1();
+  try{
+    occAjoute(L1,a);occAjoute(L2,b);c.SetArguments(L1);c.SetTools(L2);c.SetFuzzyValue(fz);
+    const pr=new occt.Message_ProgressRange_1();try{c.Build(pr);}finally{try{pr.delete();}catch(e){}}
+    if(!c.IsDone())return null;
+    const s=c.Shape();if(s)nomsTransmet([a,b],c,s);
+    return s;
+  }finally{try{c.delete();}catch(e){}try{L1.delete();}catch(e){}try{L2.delete();}catch(e){}}
+}
+function occBoolVerifie(kind,a,b,s){
+  try{
+    const A=occBoolBoite(a),T=occBoolBoite(b);
+    const tailles=(A?[A[3]-A[0],A[4]-A[1],A[5]-A[2]]:[0]).concat(T?[T[3]-T[0],T[4]-T[1],T[5]-T[2]]:[0]);
+    const m=Math.max(0.5,0.01*Math.max(...tailles)); // boîtes à peu près (triangles) : seuls les résultats grossièrement faux sont visés
+    if(!occBoolAbsurde(kind,A,T,occBoolBoite(s),m))return s;
+    for(const fz of OCC_BOOL_FUZZY){
+      let r=null;try{r=occBoolFuzzy(kind,a,b,fz);}catch(e){r=null;}
+      if(r&&!occBoolAbsurde(kind,A,T,occBoolBoite(r),m)){occBoolReprises++;try{s.delete();}catch(e){}return r;}
+      try{r&&r.delete();}catch(e){}
+    }
+  }catch(e){}
   return s;
 }
 function occSansMiettes(s){
@@ -509,7 +572,7 @@ function occCut(a,b){
   if(s)nomsTransmet([a,b],c,s);
   try{c.delete();}catch(e){}
   if(!ok||!s)throw new Error('découpe impossible');
-  return s;
+  return occBoolVerifie('cut',a,b,s); // V1.7.24 : résultat impossible → refait avec tolérance
 }
 // V0.21.16 : découpe par un COMPOSÉ dont les solides se chevauchent (perçage : fût + gorge
 // du filet modélisé). Un composé passé comme outil unique doit être sans auto-interférence :
