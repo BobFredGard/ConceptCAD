@@ -1042,6 +1042,12 @@
     ref.onchange=()=>{mepEdit('référence',()=>{d.ref=ref.checked;});};
     row('Cote de référence',ref);
     }
+    if(d.kind==='ang'){ // V1.7.9 : flèches dedans / dehors, comme une cote droite
+      const ba=document.createElement('button');
+      ba.textContent=d.arr==='out'?'Flèches intérieures':'Flèches extérieures';
+      ba.onclick=()=>{mepEdit('sens des flèches',()=>{d.arr=d.arr==='out'?'in':'out';});mepSideShow();mepRender();};
+      row('Flèches',ba);
+    }
     if(d.kind==='ang'){ // texte collé à l'arc : décalage le long de l'arc depuis le milieu
       const to=document.createElement('input');
       to.type='number';to.step='1';to.value=Math.round((+d.txtOff||0)*100)/100;if(typeof parFxBind==='function')parFxBind(to,d,'txtOff');

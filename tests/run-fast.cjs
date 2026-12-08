@@ -112,6 +112,7 @@ const SUITES = [
   'test_fao_ebauche_fraise_finition', // V1.5.1
   'test_fao_finition_parois', // V1.5.4
   'test_fao_ebauche_sans_vide', // V1.5.27
+  'test_fao_ebauche_bas_colle', // V1.7.6
   'test_fao_parcours_surete', // V1.6.8
   'test_fao_par_zone', // V1.5.28
   'test_fao_garde_piece', // V1.5.29
@@ -161,6 +162,8 @@ const SUITES = [
   'test_mep_rugosite',
   'test_mep_angle_texte',
   'test_mep_cotes_suivi',
+  'test_mep_cote_paralleles',
+  'test_mep_angle_fleches_dehors',
   'test_mep_rotation_vue',
   'test_mep_echelle_famille',
   'test_mep_detail_cercle',
@@ -222,6 +225,7 @@ const SUITES = [
   'test_contour_arc_rayon',
   'test_projeter_appui_long',
   'test_mesure_plan_construction',
+  'test_mesure_rayon_conge',
   'test_liens_perdus',
   'test_enregistrement_sur',
   'test_exemples_sains',

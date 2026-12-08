@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**962 versions**, de `2026-09-28b` à `V1.7.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**973 versions**, de `2026-09-28b` à `V1.7.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11115,3 +11115,205 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_fao_trochoidale` 3c : trois choix exclusifs, retours au fond en ligne droite, couleurs de l'aperçu, avance proposée ou saisie.
 - Pièce de Fred : 226 retours, programme vérifié pour les trois choix (F5000, ou G0 Z-42), violet à l'écran.
 - `npm run ci` vert (264 suites).
+
+## V1.7.5 - Mesure : le rayon d'un congé, le Ø d'un trou
+
+**Demande** (Fred, 08/12) : « Quand on mesure un rayon d'un congé, merci de faire apparaître le rayon et pas le diamètre ! »
+
+**Cause** : la mesure affichait toujours le Ø d'une face cylindrique (« CYLINDRE Ø9.80 » sur un congé R4,9). Maj+clic écrivait même le rayon sous l'étiquette « Ø ».
+
+**Correctif** :
+- `90-10` : `mesCylOuverture` lit l'angle couvert par la face autour de son axe sur ses triangles (plus grand vide entre points voisins, 3× plus grand que le pas des facettes). Les autres faces du même cylindre (même rayon, même axe) comptent avec elle : un trou en deux demi-cylindres reste complet.
+- `mesCylTexte` : portion de cylindre → `R`, cylindre complet ou inconnu → `Ø`. Utilisé au clic, en entraxe (`R1=` / `Ø2=`), entre axe et face ou plan, et en Maj+clic.
+
+**Test** :
+- `test_mesure_rayon_conge` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : quart, demi, 300°, arrondi à cheval sur ±180° → R ; trou grossier et fin, deux demi-cylindres → Ø ; congé de même rayon sur un autre axe → R ; entraxe et axe ↔ face.
+- Vraie appli : « Cavité Usinage », tous les arrondis en R ; « Perçages », trous Ø4,2 / 5 / 6,6 / 11 en Ø, arrondis en R.
+- `npm run ci` vert.
+
+## V1.7.6 - Ébauche 3D : plus de niveau de 0,005 mm sous le fond
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « Ébauche 3D : je ne comprends pas la toute dernière passe, qui vient reprendre, juste sur la poche de 120x40, le fond alors qu'il a déjà été fait ! »
+
+**Cause** : le Bas de l'ébauche était pris sur la face du fond, mais `faoZPlaneCommit` gardait sa cote arrondie au centième : fond réel −30,135, Bas −30,14. L'ébauche faisait un arrêt sur le fond (−30,135), puis un autre au Bas, 0,005 mm plus bas : un niveau entier qui ne trouvait de matière que dans la poche plus profonde (923 mm de coupe, 1,2 min).
+
+**Correctif** :
+- `88-fao-90` : `sansBasColle` — un Bas à moins de 0,01 mm sous un fond réel de la zone est ce fond, il n'ajoute pas d'arrêt (ébauche et finition de l'ébauche).
+- `88-fao-94` : la face cliquée pour Haut / Bas / plans est gardée au millième.
+- CACHE_VER changé : les parcours concernés se recalculent.
+
+**Test** :
+- `test_fao_ebauche_bas_colle` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : Bas 0,005 sous le fond → aucune coupe au Bas (249 avant), finition aucune (195 avant) ; Bas 0,02 sous le fond → le niveau reste.
+- Pièce de Fred (Node, vrai noyau) : dernier niveau −30,14 disparu, tous les autres niveaux identiques, 66,5 → 65,3 min.
+- `npm run ci` vert.
+
+## V1.7.7 - Finition 3D (crêtes constantes) : passes arrondies dans les petites nervures, courbes de reprise parallèles
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « FAO : Finition -> Il faut encore travailler sur les tout petits rayon, les R3 », « R3.3 », « Il faut que la transition soit plus fluide, comme dans les coins ». Au choix proposé, il a répondu « Oui, arrondi + axe », puis « Il faut juste que ça ne marque pas la matière », « Sur tes courbes verticales il y a des stries ou arêtes de brisures, pas top » et « Et juste reprendre à l'endroit des manques suivant une courbe // aux 2 à côté ? ».
+
+**Cause** : dans les nervures étroites bordées de congés R3,3, les anneaux venus des deux flancs se rejoignaient sur l'axe en V aigu : la boule Ø6 y faisait presque demi-tour sur place, alors que dans les grands coins elle tourne en arc. Le lissage existant (σ 0,8 mm, facteur de lissage à 0) n'arrondissait ces V que sur 1 mm environ.
+
+**Pourquoi des courbes de reprise** : un V arrondi recule, et l'écart entre deux passes s'ouvre près du sommet. Arrondi seul essayé sur la pièce : jusqu'à 1 mm sans passe, crête de 0,19 mm (0,026 avant). Arrondi limité pour garder l'écart : presque aucun changement visible. Passes droites sur l'axe, puis parallèles à l'axe (essayées) : elles croisaient les arcs, d'où des stries. Retenu : des courbes parallèles aux deux passes voisines, seulement là où il manque.
+
+**Correctif** (`89-fao-cretes`) :
+- `roundV` : chaque V vu de dessus (déviation trop forte sur ±0,5 mm) devient une courbe tangente aux deux branches, de rayon ρ = max(Ø/4, 2 pas, facteur de lissage) au sommet. Pour les anneaux fermés et les passes coupées. Pas pour les lentilles (pointes aller-retour), ni pour la couture, ni pour l'anneau du bord.
+- Jamais de surcoupe (Z = surface outil). Jamais hors zone, dans une falaise ou sur une pente raide (> 35°) : le pied des congés creux verticaux reste suivi au plus près. Jamais à moins d'un demi-pas de la passe précédente, donc pas de croisement.
+- `vAxes` : pour chaque arc, la passe du niveau d'avant (arrondie ou non) est relevée le long de la normale de l'arc. Là où l'écart dépasse ~1,2 pas, une ou plusieurs courbes moyennes des deux, donc parallèles à elles, sont ajoutées. Elles ne gardent que les morceaux à plus de 0,6 pas de toute passe. Elles viennent après la passe d'avant et s'enchaînent au contact en glissant sur la surface finie.
+- CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : plaque plate, zone en losange. Points à plus de 60° : 99 → 9. Courbes de reprise présentes. Plus grand écart à une passe : 0,89 → 1,02 mm, à la pointe aiguë du losange (41°), déjà mal couverte avant. Contrôles d'avant inchangés (surcoupe, couverture, sens, liaisons).
+- Pièce de Fred (Node, vrai noyau, boule Ø6 pas 0,35) : 63 V arrondis, 93 courbes de reprise. Plus grand écart à une passe dans deux nervures : 0,39 → 0,40 mm et 0,48 → 0,42 mm, crête de 0,027 / 0,030 mm (0,026 / 0,038 avant). Remontées 25 → 33, rapides 1,2 → 2,0 m, 108,3 → 108,8 min. Contrôle de la pièce sur tout le parcours : aucun passage sous la cote (0 retiré).
+- `npm run ci` vert.
+
+## V1.7.8 - Mise en plan : cote entre deux droites parallèles penchées
+
+**Demande** (Fred, 08/12, MERLIN-39-002, vue auxiliaire) : « Mise en plan : impossible de mettre la cote // aux 2 droites ».
+
+**Cause** : entre deux droites parallèles, la cote mesurait bien leur écart, mais son sens suivait la souris (horizontale, verticale ou alignée), et l'alignée cède 12° à X et Y. Les deux bords de la plaque étaient penchés d'environ 10° : la verticale gagnait partout, la cote donnait la projection (27,57) et jamais l'écart.
+
+**Correctif** (`98-mep-85-cote-unique`) : deux droites parallèles donnent d'office une cote alignée, perpendiculaire à elles, où que soit la souris. Horizontale et verticale restent au clic droit.
+
+**Test** :
+- `test_mep_cote_paralleles` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : deux droites penchées de 10°, écart 27 → cote alignée à 27 avec la souris tout autour (verticale avant) ; clic droit Verticale : projection 26,59 ; droites horizontales : 12 inchangé. Échoue sans la correction.
+- `npm run ci` vert.
+
+## V1.7.9 - Mise en plan : flèches d'un angle à l'extérieur
+
+**Demande** (Fred, 08/12) : « Pouvoir mettre les flèches des angles à l'extérieur sans toucher à la valeur » (cote de 10° dont les flèches se chevauchent entre les rappels).
+
+**Cause** : seules les cotes droites avaient le choix des flèches dedans / dehors ; une cote d'angle dessinait toujours ses flèches dans l'arc, et le double-clic n'y changeait que le secteur (angle rentrant).
+
+**Correctif** :
+- `98-mep-70-cotes` : cote d'angle « flèches extérieures » (`d.arr = 'out'`) — l'arc reste entre les rappels, deux petits bouts d'arc dehors portent les flèches, pointées vers les rappels. Le texte et la valeur ne bougent pas.
+- `98-mep-80-souris` : double-clic sur une flèche d'angle = flèches dedans / dehors (ailleurs sur l'arc : angle rentrant, comme avant) ; clic droit sur une cote d'angle : « Flèches intérieures / extérieures ».
+- `98-mep-90-proprietes` : bouton « Flèches » dans le panneau d'une cote d'angle.
+
+**Test** :
+- `test_mep_angle_fleches_dehors` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : angle de 10° ; flèche trouvée sous la souris ; dehors : arc + 2 bouts fléchés hors du secteur ; valeur et texte inchangés ; clic droit pour revenir.
+- `npm run ci` vert.
+
+## V1.7.10 - Finition 3D (crêtes constantes) : plus de petites bosses alignées dans les congés R3,3
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « il faudrait encore affiner les r3.3 ». Sur ses captures, il a choisi les « petites bosses alignées » : chaque passe fait un petit cran au même endroit, et les crans forment une ligne sur les flancs. « Dans Fusion360, ça ne pose aucun souci. » Il a fourni le programme Fusion de la pièce (1001.mpf).
+
+**Cause** : avec la boule Ø6 dans un congé R3,3, le centre de l'outil ne suit qu'un arrondi de 0,3 mm (3,3 − 3). Une passe qui traverse ce congé en biais y tourne sur quelques dixièmes de millimètre. Nos points y étaient espacés de 0,2 à 0,4 mm : la passe faisait donc deux angles vifs, au même endroit d'un anneau à l'autre. Au même endroit (même repère, Z décalé de 1 mm), Fusion trace une courbe ronde avec des points serrés.
+
+**Essais écartés** :
+- lisser aussi les points contre la paroi : aucun effet ;
+- reposer le point lissé sur la surface exacte au lieu des facettes : aucun effet, le pli reste ;
+- fondre les deux fronts dans les zones de couture (essai du matin) : 315 remontées au lieu de 33, sans toucher aux flancs.
+
+**Correctif** (`89-fao-cretes`, `coudes`) : chaque coude d'une passe (angle vif sur ±0,1 mm, plus de 12° sur ±0,3 mm) devient un arc de rayon d'environ 0,6 mm, tangent aux deux côtés, avec un point tous les 0,05 mm. Z = descente outil exacte en chaque point, donc jamais de surcoupe. L'arc est refusé hors zone, sur un point de falaise, ou si la descente saute d'un point à l'autre (pente de plus de ~83°). Quand deux coudes sont proches, l'arrondi passe jusqu'à 3 fois. `o.coudes = 0` rend le parcours d'avant (tests). CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière en biais, fond plat raccordé à une pente de 75° par un congé R3,3, boule Ø6 au pas de 0,35. Dans la bande du congé, angles vifs : 242 → 96, avec 191 coudes arrondis et aucune surcoupe. Les contrôles d'avant sont inchangés.
+- Pièce de Fred (Node, vrai noyau) : 2 493 coudes arrondis. À l'endroit de la capture, le tracé rejoint celui de Fusion. Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée). Remontées : 33 (inchangé). Durée : 108,8 → 109,1 min.
+- `npm run ci` vert.
+
+## V1.7.11 - Finition 3D (crêtes constantes) : arrondi des coudes de la V1.7.10 retiré
+
+**Demande** (Fred, 08/12, SIRAP-14-002, captures de la simulation en V1.7.10) : « c'est pire », puis « Bin, sur tes images c'était mieux ! ». Sur les parois raides, les passes faisaient des dents de scie.
+
+**Cause** : l'arrondi des coudes de la V1.7.10 était fait vu de dessus. Sur une paroi raide, un petit arc vu de dessus fait plonger l'outil dans le creux du congé, puis remonter : un crochet à chaque passe. Mes images de contrôle étaient des vues de dessus, à un seul endroit ; une paroi presque verticale y tient dans un trait, donc les crochets n'y apparaissaient pas. Mesure sur toute la pièce, en 3D, par rapport à la V1.7.7 : 5 818 points déplacés de plus de 0,1 mm, presque tous le long des grandes parois.
+
+**Essais écartés** :
+- arc limité à un tiers de pas de la passe d'origine en 3D : il reste 1 419 points déplacés, et la vue de côté montre encore les crochets ;
+- arc seulement sur les angles vifs en 3D et sur pente douce (< 45°) : 24 arcs sur toute la pièce, et les bosses de la capture reviennent, car elles sont sur des pentes raides.
+
+**Correctif** : `89-fao-cretes` et `test_fao_cretes` reviennent à la V1.7.9, donc au parcours de la V1.7.7. CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Reste à faire** : les petites bosses alignées de la capture de Fred, sur les pentes raides des congés R3,3, restent comme en V1.7.7. Pour aller plus loin, il faut d'abord comparer en 3D, et pas seulement vu de dessus, la façon dont Fusion (programme 1001.mpf) traverse ces congés.
+
+**Test** : pièce de Fred (Node, vrai noyau) : parcours identique à celui de la V1.7.7 (même nombre de points, mêmes chiffres). `test_fao_cretes` et `npm run ci` verts.
+
+## V1.7.12 - Finition 3D (crêtes constantes) : plus de petits crans alignés dans les congés R3,3
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « il faudrait encore affiner les r3.3 », puis « Dans Fusion360, ça ne pose aucun souci », avec le programme Fusion de la pièce (1001.mpf). Sur ses captures, chaque passe fait un petit cran au même endroit, et les crans forment une ligne sur les flancs. Après l'échec de la V1.7.10 : « Oui, continue ».
+
+**Cause** : avec la boule Ø6 dans un congé R3,3, le centre de l'outil suit un pli de 0,3 mm de rayon seulement (3,3 − 3). Une passe qui traverse ce pli en biais y tourne vraiment. Nos points de passe sont exacts, mais espacés de 0,25 à 0,4 mm ; le segment droit entre deux d'entre eux passe au-dessus du pli, et la passe fait un angle d'environ 50° au point suivant, au même endroit d'une passe à l'autre. Comparaison en 3D avec Fusion au même endroit : même passe, même surface (écart ± 0,02 mm), mais Fusion pose une dizaine de points à 0,02-0,04 mm qui tournent de 6 à 10° chacun.
+
+**Essais écartés** :
+- arc vu de dessus, descendu à la verticale (V1.7.10) : dents de scie sur les parois raides ;
+- grille de calcul deux fois plus fine : encore 21 angles de plus de 40° dans la zone de la capture, et un calcul 5 fois plus long ;
+- courbe de Bézier entre les deux côtés, reposée sur la surface : crochet à l'entrée de la courbe, refusé partout.
+
+**Correctif** (`89-fao-cretes`, `coudes3`) : à chaque angle vif en 3D (plus de 20° sur ± 0,15 mm), les deux segments voisins reçoivent un point tous les 0,03 mm, reposé au plus près sur la surface exacte de l'outil. Z = descente outil exacte, donc jamais de surcoupe. Le changement n'est gardé que si la passe y tourne nettement moins fort, raccords compris, sans sortir de la zone ni déplacer un point de plus de 0,12 mm. `o.coudes = 0` rend le parcours d'avant (tests). CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière en biais, fond plat raccordé à une pente de 75° par un congé R3,3, boule Ø6 au pas de 0,35. Dans la bande du congé, coudes de plus de 34° en 3D : 57 → 12 ; aucune surcoupe.
+- Pièce de Fred (Node, vrai noyau), angles de plus de 40° en 3D :
+  - à l'endroit de la capture : 24 → 11 (Fusion : 2) ; sur la grande paroi voisine : 30 → 1 (Fusion : 0) ;
+  - sur toute la pièce : 2 360 → 1 503 ;
+  - au point de la capture, la passe tourne de 10 à 12° par point au lieu de 51°, comme Fusion.
+- Vue de côté des grandes parois : mêmes passes qu'en V1.7.7, sans dent de scie. Remontées : 33 (inchangé). Durée d'usinage : 108,8 min (inchangée).
+- Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
+- `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.
+
+## V1.7.13 - Finition 3D (crêtes constantes) : spline de raccordement dans les congés R3,3
+
+**Demande** (Fred, 08/12, SIRAP-14-002, après la V1.7.12) : « On est pas loin de la vérité. Tu peux pousser encore ? », puis « et si tu crées une spline de raccordement à ce niveau-là, sur le R3,3 ».
+
+**Cause** : en V1.7.12, environ une passe sur cinq gardait un trait droit en biais à l'endroit de la capture. Sur ces passes, deux coudes se suivent (30° puis 41°), séparés de 0,57 mm. Le premier était adouci ; le second était sauté, parce que sa zone chevauchait celle du premier. Fusion remplace les deux par un seul virage doux d'environ 0,3 mm.
+
+**Correctif** (`89-fao-cretes`, `coudes3`) :
+- les points ajoutés sont posés par moitiés successives jusqu'à 0,03 mm ; chacun part du milieu de deux points déjà sur la surface, donc il bouge peu, même sur un long segment ;
+- deux passages, pour reprendre les coudes voisins d'un coude déjà traité ;
+- à défaut, la **spline de raccordement** proposée par Fred : une courbe tangente à la passe au moins 0,3 mm avant et après le coude, dont chaque point est reposé au plus près sur la surface (Z = descente outil exacte, jamais de surcoupe) ; elle n'est gardée que si la passe y tourne nettement moins fort, raccords compris, sans s'écarter de plus de 0,3 mm de la passe d'origine ni sortir de la zone.
+
+CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière R3,3, coudes de plus de 34° en 3D : 57 → 4 (12 en V1.7.12) ; aucune surcoupe.
+- Pièce de Fred (Node, vrai noyau), angles de plus de 40° en 3D (V1.7.11 → V1.7.12 → V1.7.13 ; Fusion) :
+  - à l'endroit de la capture : 24 → 11 → 7 (Fusion : 2), et plus aucun trait droit en biais ;
+  - sur la grande paroi voisine : 30 → 1 → 0 (Fusion : 0) ;
+  - sur toute la pièce : 2 360 → 1 503 → 1 269.
+- Autre coin du même genre (x -75, y 95) : passes anguleuses en V1.7.11, tracé maintenant semblable à celui de Fusion.
+- Aucun nouveau demi-tour (virages de plus de 100° : 846, comme en V1.7.11). Vue de côté des grandes parois sans dent de scie. Remontées : 33. Durée d'usinage : 108,8 min (inchangée).
+- Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
+- `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.
+
+## V1.7.14 - Finition 3D (crêtes constantes) : passe crayon au fond des petits congés
+
+**Demande** (Fred, 08/12, SIRAP-14-002, après la V1.7.13) : « c'est bien mieux. Le rendu final est bien meilleur, moins de creux visibles », « une dernière passe, pour affiner au MAX », puis « Je pense qu'il y a une parade que tu n'as pas encore trouvée ». Parmi les pistes proposées, il a choisi la passe crayon.
+
+**Cause** : dans un congé R3,3 usiné à la boule Ø6, le centre de l'outil suit un pli de 0,3 mm de rayon. Les passes qui le traversent en biais y laissent de petits restes, tous alignés sur la ligne du fond du congé. Les arrondir (V1.7.12, V1.7.13) adoucit le tracé, mais ne repasse pas sur cette ligne.
+
+**Essais écartés** :
+- étendre l'adoucissement des V1.7.12-13 aux petits angles (plus de 9° au lieu de 20°) : 1 258 angles de plus de 40° au lieu de 1 269, aucun gain réel ;
+- le programme Fusion ne cache pas de lissage confié à la machine : surtout des segments droits (G1), quelques arcs, pas de CYCLE832.
+
+**Correctif** (`89-fao-cretes`, `crayons`) : une passe suit le fond de chaque petit congé creux.
+- Le fond est cherché sur la grille de calcul : la pente change de plus de 26° d'un nœud à l'autre, dans le creux, et le changement y est le plus fort en travers.
+- Les nœuds voisins sont reliés en lignes, puis la ligne est recalée à 0,02 mm près sur la surface exacte de l'outil et lissée.
+- Z = descente outil exacte, donc jamais de surcoupe.
+- Les passes crayon sont faites à la fin, enchaînées au plus près.
+- `o.crayon = 0` rend le parcours d'avant (tests).
+
+Les grands congés (pli de plus de ~1 mm de rayon) ne sont pas concernés : les passes y suivent déjà la forme. CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière R3,3 : une passe crayon au fond du congé, aucune surcoupe. Cavité d'exemple : les passes crayon (dans les coins inclinés) sont comptées à part des enchaînements d'anneaux, qui restent inchangés.
+- Pièce de Fred (Node, vrai noyau) : 38 passes crayon, 1,9 m de coupe en plus, au fond des congés des alvéoles et autour du fond de la pièce. À l'endroit de la capture, la passe crayon descend exactement sur le fond du congé (x 41,9, de z −5,2 à −21,5). Remontées : 33 → 56. Durée d'usinage : 108,8 → 110,7 min.
+- Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
+- `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.
+
+## V1.7.15 - Finition 3D (crêtes constantes) : calcul des coudes et de la passe crayon deux fois plus rapide
+
+**Demande** (Fred, 08/12, SIRAP-14-002, en V1.7.14) : « La génération du parcours est beaucoup plus longue », « J'attends encore », « 2min toujours en cours ».
+
+**Cause** : mesure sur sa pièce (Node, vrai noyau), dans le calcul du parcours :
+- l'adoucissement des coudes des V1.7.12-13 prenait 51 s ;
+- la passe crayon de la V1.7.14 prenait 35 s.
+
+Les deux reposent des points sur la surface de l'outil en appelant beaucoup de fois la descente outil, souvent aux mêmes endroits.
+
+**Correctif** (`89-fao-cretes`) :
+- passe crayon : en travers du congé, chaque descente outil n'est calculée qu'une fois (mêmes points, même résultat) ;
+- point reposé au plus près : pente par différences avant (3 descentes au lieu de 5 par essai), arrêt à 1 µm au lieu de 0,2 µm. Z reste la descente outil exacte : jamais de surcoupe.
+- `diag.msCoudes` et `diag.msCrayons` gardent le temps de chaque étape.
+
+CACHE_VER changé : quelques coudes limites changent de choix (160 points déplacés de plus de 0,05 mm sur 273 000).
+
+**Test** : pièce de Fred : coudes 51 → 28 s, passe crayon 35 → 15,5 s, calcul total de l'opération 372 → 320 s. Même nombre de passes crayon (38), mêmes remontées (56), même durée d'usinage (110,7 min). Contrôle de la pièce sur tout le parcours : aucun passage sous la cote ; crête inchangée (0,027 mm). `test_fao_cretes`, `test_fao_sens` et `test_fao_gamme_3d` verts. `npm run ci` vert.

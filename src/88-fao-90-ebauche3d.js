@@ -2962,6 +2962,19 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   const zoneOk=isFinite(zt)&&isFinite(+zbot)&&zt>+zbot;
   const floorsUp=zoneOk?faoUpFloors(M,Math.min(+zbot,zt),Math.max(+zbot,zt)):[];
   const plan=[];
+  // V1.7.6 (Fred, 08/12, SIRAP-14-002 : « la toute dernière passe de l'ébauche 3D vient reprendre,
+  // juste sur la poche de 120x40, le fond alors qu'il a déjà été fait ! ») : un Bas posé sur une face
+  // gardait sa cote arrondie au centième (fond réel -30,135 → Bas -30,14) ; l'ébauche faisait un
+  // niveau de plus pour 0,005 mm, qui ne trouvait de matière que dans la poche plus profonde. Un Bas
+  // à moins de 0,01 mm sous un fond réel de la zone EST ce fond : il n'ajoute pas d'arrêt.
+  const sansBasColle=function(stops){
+    const fonds=stops.filter(function(S){return S.f!==null;});
+    return stops.filter(function(S){
+      if(S.f!==null)return true;
+      for(let i=0;i<fonds.length;i++){const d=fonds[i].z-S.z;if(d>=-1e-9&&d<=0.01+1e-9)return false;}
+      return true;
+    });
+  };
   // V1.5.1 : FINITION DE L'ÉBAUCHE 3D À LA FRAISE DE FINITION (o.finSeul, opération liée
   // op.finDe, src/88-fao-10-etat.js faoFinSync). Aucun vidage : à chaque fond réel de la zone
   // (et au Bas), UNE passe autour des parois à la cote du fond, matière laissée 0 ; si
@@ -2969,7 +2982,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // passe suit les parois. Chaque arrêt entre depuis l'arrêt du dessus (déjà vidé).
   if(o.finSeul){
     const r3=function(v){return Math.round(v*1000)/1000;};
-    const stops=[];
+    let stops=[];
     for(let i=0;i<floorsUp.length;i++){
       const f=floorsUp[i];
       if(f<+zbot-1e-9||f>=zt-1e-9)continue;
@@ -2977,6 +2990,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       stops.push({z:r3(f),f:f});
     }
     if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
+    stops=sansBasColle(stops);
     stops.sort(function(a,b){return b.z-a.z;});
     // V1.5.4 : paliers en Z (Fred : « 1 = 1 passe, 2 = 2 passes, toujours en Z ») — chaque hauteur
     // de paroi entre deux arrêts est finie en N tours également répartis, le dernier au fond
@@ -2993,7 +3007,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     }
   }
   else{const r3=function(v){return Math.round(v*1000)/1000;};
-    const stops=[];
+    let stops=[];
     for(let i=0;i<floorsUp.length;i++){
       const f=floorsUp[i];
       if(f<+zbot-1e-9||f>=zt-1e-9)continue;   // hors zone (`Bas`) ou au niveau `Haut`
@@ -3004,6 +3018,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       stops.push({z:r3(f+RA.axial),f:f});      // fond + Fond
     }
     if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
+    stops=sansBasColle(stops);
     stops.sort(function(a,b){return b.z-a.z;});
     let z=zt;
     for(let i=0;i<stops.length;i++){

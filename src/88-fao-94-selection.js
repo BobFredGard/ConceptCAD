@@ -1314,7 +1314,7 @@ function faoZPlaneCommit(e){
     if(!hits.length){faceEl.textContent='Plan : aucune face touchée, réessayez.';return;}
     const setup=faoSetup(t.setupId);
     const hp=hits[0].point,Fr=t.opId?faoOpFrameOf(setup.id,t.opId):faoFrame(setup);
-    const z=Math.round((Fr.id?hp.z:faoToF(Fr,[hp.x,hp.y,hp.z])[2])*100)/100; // Z du repère posage
+    const z=Math.round((Fr.id?hp.z:faoToF(Fr,[hp.x,hp.y,hp.z])[2])*1000)/1000; // Z du repère posage (V1.7.6 : au millième, la cote de la face — au centième, le Bas tombait 0,005 sous le fond)
     if(!setup){faceEl.textContent='Plan : poste introuvable, annulé.';faoZPlaneCancel(true);return;}
     let owner=setup, op=null;
     if(t.opId){

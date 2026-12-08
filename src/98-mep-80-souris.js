@@ -1005,7 +1005,7 @@
   // Alt (ou autre cote) → texte personnalisé
   function mepDimDblAction(sh,P,alt){
     const da=mepDimArrowAt(sh,P.x,P.y);
-    if(da&&da.kind!=='ang'){mepDimToggleArrows(da);return true;}
+    if(da){mepDimToggleArrows(da);return true;} // V1.7.9 : flèche d'angle aussi (le reste de l'arc : angle rentrant)
     const d=da||mepDimAt(sh,P.x,P.y);
     if(!d)return false;
     if(d.kind==='ang'&&!alt){mepDimToggleBig(d);return true;}
@@ -1443,6 +1443,14 @@
   function mepDimArrowAt(sh,sx,sy){
     let best=null,bd=8/(mepSt.zoom||1);
     sh.dims.forEach(d=>{
+      if(d.kind==='ang'){ // V1.7.9 : les deux bouts de l'arc
+        const g=mepAngGeom(sh,d);if(!g)return;
+        const r=mepAngRadius(d),b=g.a1+g.dd;
+        const dist=Math.min(Math.hypot(sx-g.O.x-r*Math.cos(g.a1),sy-g.O.y-r*Math.sin(g.a1)),
+          Math.hypot(sx-g.O.x-r*Math.cos(b),sy-g.O.y-r*Math.sin(b)));
+        if(dist<bd){bd=dist;best=d;}
+        return;
+      }
       if(d.kind!=='len'&&d.kind!=='dist')return;
       const w=mepDimWorld(sh,d);if(!w)return;
       const g=mepDimLine(sh,d,w);if(!g)return;
@@ -1596,6 +1604,10 @@
       add('Horizontale (X)',o==='h',()=>mepDimSetOrient(d,'h',!!draft));
       add('Verticale (Y)',o==='v',()=>mepDimSetOrient(d,'v',!!draft));
     }
+    if(d&&d.kind==='ang'&&!draft){ // V1.7.9
+      add('Flèches intérieures',d.arr!=='out',()=>{if(d.arr==='out')mepDimToggleArrows(d);});
+      add('Flèches extérieures',d.arr==='out',()=>{if(d.arr!=='out')mepDimToggleArrows(d);});
+    }
     // cotes d'égalité « = » de part et d'autre de l'axe (98-mep-88)
     if(d&&!draft&&(d.kind==='len'||d.kind==='dist')){
       const sh=mepSheet();
@@ -1624,7 +1636,7 @@
     if(mepSt.pick&&MEP_SK_TOOLS.indexOf(mepSt.pick.kind)>=0){mepSt.pick=null;mepRender();mepStatus('Tracé terminé.');return;}
     const sh=mepSheet();if(!sh)return;
     if(mepOrdTool()){mepCtxShow(ev.clientX,ev.clientY,null,false,true);return;} // ordonnées : accrochage imposé, comme l'outil Cote (98-mep-86)
-    const canCtx=d=>d&&(d.kind==='dia'||d.kind==='rad'||d.kind==='len'||d.kind==='dist');
+    const canCtx=d=>d&&(d.kind==='dia'||d.kind==='rad'||d.kind==='len'||d.kind==='dist'||d.kind==='ang');
     const snapCtx=mepSt.tool==='dim'&&!(mepSt.dim&&mepSt.dim.kind==='dist'&&mepSt.dim._pp);
     if(mepSt.dim&&canCtx(mepSt.dim)){
       mepCtxShow(ev.clientX,ev.clientY,mepSt.dim,true,snapCtx);

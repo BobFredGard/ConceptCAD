@@ -83,6 +83,50 @@ const FIX=path.join(__dirname,'fixtures');
     "att(tj.bad===0,'cuvette : transitions au pas seulement (max '+tj.mx.toFixed(2)+' mm, '+tj.bad+' trop longues)');",
     "const vUp=function(mv){let bad=0;for(let i=1;i<mv.length;i++){const a=mv[i-1],b=mv[i];if(b.r&&!a.r&&i>1&&(Math.abs(b.x-a.x)>1e-6||Math.abs(b.y-a.y)>1e-6))bad++;}return bad;};",
     "att(vUp(mv)===0,'cuvette : chaque remontée part en Z sur place ('+vUp(mv)+' rapides obliques depuis la coupe)');",
+    // V1.7.7 (Fred, SIRAP-14-002 : « transition plus fluide, comme dans les coins ») : les
+    // anneaux du plateau (offsets intérieurs des coins vifs de la zone) ne font plus de V :
+    // moins de points en V, et pas de crête laissée sur l’axe
+    "const devMax=function(LL,keep){let mx=0,n60=0;for(const c of LL){const s=[0];for(let i=1;i<c.length;i++)s.push(s[i-1]+Math.hypot(c[i].x-c[i-1].x,c[i].y-c[i-1].y));",
+    "  const L=s[s.length-1];if(L<6)continue;const at=function(v){let k=0;while(k<c.length-2&&s[k+1]<v)k++;const u=(s[k+1]-s[k])>0?(v-s[k])/(s[k+1]-s[k]):0;return {x:c[k].x+(c[k+1].x-c[k].x)*u,y:c[k].y+(c[k+1].y-c[k].y)*u};};",
+    "  for(let i=0;i<c.length;i++){if(!keep(c[i])||s[i]<0.6||s[i]>L-0.6)continue;const a=at(s[i]-0.5),b=c[i],d=at(s[i]+0.5);",
+    "    const ux=b.x-a.x,uy=b.y-a.y,vx=d.x-b.x,vy=d.y-b.y,lu=Math.hypot(ux,uy),lv=Math.hypot(vx,vy);if(lu<0.2||lv<0.2)continue;",
+    "    const t=Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/(lu*lv))));if(t>mx)mx=t;if(t>Math.PI/3)n60++;}}return {mx:mx*180/Math.PI,n60:n60};};",
+    // plaque plate, zone en losange (pointes de 41°) : les anneaux intérieurs y font des V
+    "const pla=mkHF(function(){return 0;},50,25,1);",
+    "const los=function(x,y){return Math.abs(x)/40+Math.abs(y)/15<=1;};",
+    "const mvLo=faoGenScallop(pla,{step:1,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:los});",
+    "const dvL=devMax(loopsOf(mvLo),q=>true),dgL=mvLo.diag||{};",
+    "const mvL0=faoGenScallop(pla,{step:1,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:los,vRond:0});",
+    "const dvL0=devMax(loopsOf(mvL0),q=>true);",
+    // couverture du losange : tout point à ≤ 0,75 pas d'une passe (l'arrondi ne laisse pas de crête sur l'axe)
+    "const covL=function(mv,st){const H=new Map();for(let i=1;i<mv.length;i++){const a=mv[i-1],b=mv[i];if(a.r||b.r)continue;const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/0.05));",
+    "  for(let k=0;k<n;k++){const x=a.x+(b.x-a.x)*k/n,y=a.y+(b.y-a.y)*k/n,q=Math.floor(x)*100003+Math.floor(y);let L=H.get(q);if(!L)H.set(q,L=[]);L.push([x,y]);}}",
+    "  let n=0,m1=0,w=0;for(let y=-14.9;y<=14.9;y+=0.1)for(let x=-39.9;x<=39.9;x+=0.1){if(!los(x,y)||Math.abs(x)/40+Math.abs(y)/15>0.97)continue;n++;let b=1e9;const ci=Math.floor(x),cj=Math.floor(y);",
+    "    for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){const L=H.get((ci+a)*100003+cj+c);if(L)for(const q of L){const d=(q[0]-x)**2+(q[1]-y)**2;if(d<b)b=d;}}b=Math.sqrt(b);if(b>0.75*st)m1++;if(b>w)w=b;}return {f:m1/n,w:w};};",
+    "const cvL=covL(mvLo,1),cvL0=covL(mvL0,1);",
+    "p('losange : V arrondis '+(dgL.vRonds||0)+', points > 60° '+dvL.n60+' (sans arrondi '+dvL0.n60+'), virage max '+dvL.mx.toFixed(0)+'° ; écart max à une passe '+cvL.w.toFixed(2)+' mm (sans '+cvL0.w.toFixed(2)+')');",
+    "att((dgL.vRonds||0)>0&&(dgL.vAxes||0)>0&&dvL.n60<dvL0.n60*0.3,'losange : pointes en V arrondies, passes sur l axe (points > 60° : '+dvL.n60+' contre '+dvL0.n60+', axes '+(dgL.vAxes||0)+')');",
+    "att(cvL.w<=cvL0.w+0.15,'losange : pas de crête laissée par les arrondis ('+cvL.w.toFixed(2)+' mm, sans '+cvL0.w.toFixed(2)+')');",
+    // V1.7.12 (Fred, SIRAP-14-002 : « petites bosses » alignées ; Fusion y fait une courbe ronde) :
+    // gouttière en biais (30°), fond plat raccordé à une pente de 75° par un congé R3,3 ; la boule
+    // R3 n'y a que 0,3 mm de rayon pour son centre. Les anneaux qui la traversent en biais ne
+    // ne font plus d angles vifs : les points sont reposés au plus près sur la surface. Compte : coudes de plus de 34° en 3D sur ±0,1 mm ; jamais de surcoupe.
+    "const prof=function(u){const R=3.3,a=75*Math.PI/180;if(u<=0)return 0;const ua=R*Math.sin(a);if(u<=ua)return R-Math.sqrt(R*R-u*u);return (R-R*Math.cos(a))+(u-ua)*Math.tan(a);};",
+    "const gou=mkHF(function(x,y){return Math.min(prof(x*0.866+y*0.5),20);},30,20,0.25);",
+    "const zg=function(x,y){return Math.abs(x)<=24&&Math.abs(y)<=15;};",
+    "const vifs=function(mv){let n=0;for(const c of loopsOf(mv)){const s=[0];for(let i=1;i<c.length;i++)s.push(s[i-1]+Math.hypot(c[i].x-c[i-1].x,c[i].y-c[i-1].y,c[i].z-c[i-1].z));const L=s[s.length-1];let k=0,was=false;",
+    "  const at=function(v){while(k>0&&s[k]>v)k--;while(k<c.length-2&&s[k+1]<v)k++;const u=(s[k+1]-s[k])>0?(v-s[k])/(s[k+1]-s[k]):0;return {x:c[k].x+(c[k+1].x-c[k].x)*u,y:c[k].y+(c[k+1].y-c[k].y)*u,z:c[k].z+(c[k+1].z-c[k].z)*u};};",
+    "  for(let i=0;i<c.length;i++){let vif=false;const q=c[i];const uq=q.x*0.866+q.y*0.5;if(s[i]>=0.3&&s[i]<=L-0.3&&Math.abs(q.x)<=20&&Math.abs(q.y)<=11&&Math.abs(q.y)>=2&&uq>=-1&&uq<=4){const a=at(s[i]-0.1),d=at(s[i]+0.1);",
+    "    const ux=q.x-a.x,uy=q.y-a.y,uz=q.z-a.z,vx=d.x-q.x,vy=d.y-q.y,vz=d.z-q.z,lu=Math.hypot(ux,uy,uz),lv=Math.hypot(vx,vy,vz);if(lu>0.05&&lv>0.05)vif=Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy+uz*vz)/(lu*lv))))>0.6;}if(vif&&!was)n++;was=vif;}}return n;};",
+    "const mvG=faoGenScallop(gou,{step:0.35,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zg});",
+    "const mvG0=faoGenScallop(gou,{step:0.35,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zg,coudes:0});",
+    "const vG=vifs(mvG),vG0=vifs(mvG0),dgG=mvG.diag||{};",
+    "const drG=faoScDropper(gou,'ball',6,0,0);let gG=0;for(const b of mvG){if(b.r)continue;const g=drG.tip(b.x,b.y)-b.z;if(g>gG)gG=g;}",
+    "p('gouttière R3,3 (bande du congé) : coudes arrondis '+(dgG.coudes||0)+' dont splines '+(dgG.splines||0)+', crayons '+(dgG.crayons||0)+', angles vifs '+vG+' (sans '+vG0+'), surcoupe max '+gG.toFixed(4));",
+    "att((dgG.coudes||0)>0&&vG<=vG0*0.4,'gouttière R3,3 : coudes arrondis (angles vifs '+vG+' contre '+vG0+')');",
+    "att(gG<0.01,'gouttière R3,3 : aucune surcoupe (max '+gG.toFixed(4)+')');",
+    // V1.7.14 : passe crayon au fond du congé (Fred : « une parade ») — au moins une, sur le pli
+    "att((dgG.crayons||0)>=1,'gouttière R3,3 : passe crayon au fond du congé ('+(dgG.crayons||0)+')');",
     // bidir : différent, même couverture
     "const mvB=faoGenScallop(cuv,{step:1,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zone,sens:'bidir'});",
     "att(JSON.stringify(mvB)!==JSON.stringify(mv),'cuvette : bidir différent du sens unique');",

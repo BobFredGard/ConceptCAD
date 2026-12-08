@@ -1312,6 +1312,199 @@ function* faoGenScallopIt(mesh,o){
     if(!open)out[m]={x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff};
     return out;
   };
+  // V1.7.7 (Fred, 08/12, SIRAP-14-002, nervures R3,3 : « Il faut que la transition soit plus
+  // fluide, comme dans les coins ») : POINTES EN V arrondies. Dans une nervure étroite, les
+  // anneaux venus des deux flancs se rejoignent sur l'axe en V aigu (la boule y fait demi-
+  // tour sur place) ; dans les grands coins, ils tournent en arc. Chaque V (vu de dessus) est
+  // remplacé par une courbe tangente aux deux branches, de rayon au plus ~ρ au sommet.
+  // Un arrondi éloigne le sommet de la passe précédente : sur l'axe, l'écart entre deux
+  // passes s'ouvre (SIRAP-14-002 : jusqu'à 1 mm, crête de 0,19 mm). Fred (08/12) a choisi
+  // « arrondi + axe » : les sommets d'origine des V arrondis, d'anneau en anneau, forment
+  // une PASSE D'AXE ajoutée après eux (vAxes, plus bas). L'arrondi ne s'approche jamais à
+  // moins d'un demi-pas de la passe précédente (pas de croisement). Z = surface outil
+  // (jamais de surcoupe) ; aucun point dans une falaise, hors zone ou sur pente raide.
+  const rhoV=Math.max(D/4,faoScLissage(o),step*2);
+  // points finaux de chaque niveau (groupe:niveau), grille XY 1 mm, pour la contrainte
+  const lvlPts=new Map(),vTips=[];
+  const lvlAdd=function(lp,P){if(!lp||!(lp.lvl>=0))return;const key=lp.g+':'+lp.lvl;let G=lvlPts.get(key);
+    if(!G){G=new Map();lvlPts.set(key,G);}
+    for(let i=0;i<P.length;i++){const p=P[i],k=Math.floor(p.x)*100003+Math.floor(p.y);let c=G.get(k);if(!c)G.set(k,c=[]);c.push(p);}};
+  const lvlDist=function(G,p,rmax){let b=1/0;const ci=Math.floor(p.x),cj=Math.floor(p.y),w=Math.ceil(rmax);
+    for(let a=-w;a<=w;a++)for(let c=-w;c<=w;c++){const L=G.get((ci+a)*100003+cj+c);if(!L)continue;
+      for(let q=0;q<L.length;q++){const r=L[q],d=(r.x-p.x)*(r.x-p.x)+(r.y-p.y)*(r.y-p.y)+(r.z-p.z)*(r.z-p.z);if(d<b)b=d;}}
+    return Math.sqrt(b);};
+  const roundV=function(P,open,lp){
+    const n=P.length;if(n<6||o.vRond===0)return P; // vRond:0 = parcours d'avant (tests)
+    // niveau précédent du même groupe : sans lui (bord de zone), pas d'arrondi
+    const Gp=(lp&&lp.lvl>0)?lvlPts.get(lp.g+':'+(lp.lvl-1)):null;if(!Gp)return P;
+    const m=open?n:n-1; // boucle fermée : dernier = premier
+    const s=new Float64Array(n);for(let i=1;i<n;i++)s[i]=s[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);
+    const L=s[n-1];if(!(L>4*rhoV))return P;
+    // point à l'abscisse XY sv (boucle : modulo L)
+    const at=function(sv){
+      if(open){if(sv<=0)return P[0];if(sv>=L)return P[n-1];}else sv=((sv%L)+L)%L;
+      let lo=0,hi=n-1;while(hi-lo>1){const md=(lo+hi)>>1;if(s[md]<=sv)lo=md;else hi=md;}
+      const u=s[hi]>s[lo]?(sv-s[lo])/(s[hi]-s[lo]):0;
+      return {x:P[lo].x+(P[hi].x-P[lo].x)*u,y:P[lo].y+(P[hi].y-P[lo].y)*u};
+    };
+    const dev=function(i,d){const a=at(s[i]-d),b=P[i],c=at(s[i]+d);
+      const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-b.x,vy=c.y-b.y,lu=Math.hypot(ux,uy),lv=Math.hypot(vx,vy);
+      if(!(lu>1e-6&&lv>1e-6))return 0;
+      return Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/(lu*lv))));};
+    // déviation sur ±δ : un arc de rayon ρ dévie de 2δ/ρ ; au-delà de 1,3× = virage trop serré
+    const dl=Math.min(0.5,rhoV*0.4),thr=1.3*2*dl/rhoV;
+    const dv=new Float64Array(m);for(let i=0;i<m;i++)dv[i]=(open&&(s[i]<dl||s[i]>L-dl))?0:(P[i].cliff?0:dev(i,dl));
+    const cand=[];
+    const dS=function(i,j){const d=Math.abs(s[i]-s[j]);return open?d:Math.min(d,L-d);};
+    for(let i=0;i<m;i++){if(!(dv[i]>thr))continue;
+      let mx=true;
+      for(const dir of [-1,1])for(let k=1;k<m&&mx;k++){let j=i+dir*k;
+        if(open){if(j<0||j>=m)break;}else j=((j%m)+m)%m;
+        if(dS(i,j)>=rhoV)break;
+        if(dv[j]>dv[i]||(dir>0&&dv[j]===dv[i]))mx=false;}
+      if(mx)cand.push(i);}
+    if(!cand.length)return P;
+    const reps=[]; // {s0, s1, pts}
+    for(const i of cand){
+      // angle des branches mesuré plus loin (2ρ) : déviation totale θ
+      const th=dev(i,Math.min(2*rhoV,L/6));if(!(th>0.3))continue;
+      let t=Math.min(rhoV*Math.tan(th/2)*1.6,3*rhoV,L/6);
+      if(open)t=Math.min(t,s[i]-0.05,L-s[i]-0.05);
+      let ok=null;
+      const rmax=3*step+2*rhoV;
+      const dTip=lvlDist(Gp,P[i],rmax),dLo=Math.min(0.5*step,dTip*0.8);
+      if(!(dTip<1/0))continue;
+      for(let tr=0;tr<10&&t>0.15;tr++,t*=0.75){
+        const A=at(s[i]-t),B=at(s[i]+t),C=P[i];
+        const k=Math.max(4,Math.ceil(2*t/0.3)),pts=[];let bad=false;
+        for(let q=0;q<=k;q++){const u=q/k,w0=(1-u)*(1-u),w1=2*u*(1-u),w2=u*u;
+          const x=w0*A.x+w1*C.x+w2*B.x,y=w0*A.y+w1*C.y+w2*B.y;
+          if(zoneAt&&!zoneAt(x,y)){bad=true;break;}
+          const Z=zAt(x,y),Zd=drop.tip(x,y);
+          if(!(Z>-1/0)||!(Zd>-1/0)||Zd>Z+0.05){bad=true;break;}
+          // pente douce seulement (< 35°) : sur une paroi raide, deux passes voisines sont
+          // proches vue de dessus, un arrondi XY les croiserait ; le pied d'un congé creux
+          // vertical (R3,3 pour une boule R3) reste suivi au plus près
+          const hh=0.15,gx=(zAt(x+hh,y)-zAt(x-hh,y))/(2*hh),gy=(zAt(x,y+hh)-zAt(x,y-hh))/(2*hh);
+          if(!(gx*gx+gy*gy<0.49)){bad=true;break;}
+          if(q===0||q===k)continue;
+          const pp={x:x,y:y,z:Math.max(Z,Zd)};
+          const dP=lvlDist(Gp,pp,rmax);
+          if(dP<dLo){bad=true;break;} // jamais sur la passe précédente (pas de croisement)
+          pts.push(pp);}
+        if(!bad){ok={s0:s[i]-t,s1:s[i]+t,pts:pts,tip:{x:P[i].x,y:P[i].y,z:P[i].z},arc:[{x:A.x,y:A.y}].concat(pts,[{x:B.x,y:B.y}])};break;}
+      }
+      if(ok)reps.push(ok);
+    }
+    if(!reps.length)return P;
+    reps.sort(function(a,b){return a.s0-b.s0;});
+    // arrondis qui se chevauchent : on garde le premier
+    const R2=[];for(const r of reps){const lst=R2[R2.length-1];if(lst&&r.s0<lst.s1)continue;R2.push(r);}
+    if(!open&&R2.length>1){const f=R2[0],l=R2[R2.length-1];if(l.s1-L>f.s0)R2.pop();}
+    diag.vRonds=(diag.vRonds||0)+R2.length;
+    R2.forEach(function(r){vTips.push({x:r.tip.x,y:r.tip.y,z:r.tip.z,g:lp.g,lvl:lp.lvl,arc:r.arc});});
+    const inR=function(sv){for(const r of R2){if(sv>r.s0&&sv<r.s1)return r;const w=sv+L,w2=sv-L;
+      if(!open&&((w>r.s0&&w<r.s1)||(w2>r.s0&&w2<r.s1)))return r;}return null;};
+    const out=[],done=new Set();
+    for(let i=0;i<m;i++){const r=inR(s[i]);
+      if(!r){out.push(P[i]);continue;}
+      if(!done.has(r)){done.add(r);for(const p of r.pts)out.push(p);}}
+    if(open)out.push(P[n-1]);
+    if(!open){
+      // une boucle fermée commence sur son premier point gardé
+      out.push({x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff});
+    }
+    return out;
+  };
+  // V1.7.7 : COURBES INTERMÉDIAIRES — chaque sommet d'origine d'un V arrondi est relié au
+  // sommet le plus proche du niveau suivant du même groupe (≤ 2,5 mm ou 4 pas). Deux arcs
+  // voisins de même rayon s'écartent près du sommet (SIRAP : jusqu'à 1 mm). Fred (08/12) :
+  // « reprendre à l'endroit des manques suivant une courbe // aux 2 à côté » — des courbes
+  // moyennes des deux arcs (parallèles à eux), seulement là où un point reste à plus de
+  // 0,6 pas de toute passe. Une passe droite sur l'axe (essayée) croisait les arcs : stries.
+  // Z = surface outil, jamais dans une falaise, hors zone ou sur pente raide. Passes
+  // ouvertes après les anneaux, enchaînées au contact (glissement), départ au plus près.
+  const vAxes=function(){
+    if(!vTips.length)return;
+    const by=new Map();vTips.forEach(function(t,i){t.i=i;const k=t.g+'|'+t.lvl;(by.get(k)||by.set(k,[]).get(k)).push(t);});
+    const nxt=new Array(vTips.length).fill(-1),hasPrev=new Uint8Array(vTips.length);
+    vTips.forEach(function(t){const L=by.get(t.g+'|'+(t.lvl+1));if(!L)return;let b=-1,bd=Math.max(2.5,4*step);
+      L.forEach(function(u){if(hasPrev[u.i])return;const d=Math.hypot(u.x-t.x,u.y-t.y,u.z-t.z);if(d<bd){bd=d;b=u.i;}});
+      if(b>=0){nxt[t.i]=b;hasPrev[b]=1;}});
+    // toutes les passes déjà calculées, dans une grille 1 mm (points tous les 0,2 mm)
+    const H=new Map();
+    const hAdd=function(p){const k=Math.floor(p.x)*100003+Math.floor(p.y);let c=H.get(k);if(!c)H.set(k,c=[]);c.push(p);};
+    const hPath=function(tp){for(let i=0;i<tp.length;i++){if(i){const p=tp[i-1],q=tp[i],n=Math.ceil(Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z)/0.2);
+      for(let k=1;k<n;k++)hAdd({x:p.x+(q.x-p.x)*k/n,y:p.y+(q.y-p.y)*k/n,z:p.z+(q.z-p.z)*k/n});}hAdd(tp[i]);}};
+    loops.forEach(function(lp){if(lp.tp)hPath(lp.tp);});
+    const hDist=function(p){let b=1/0;const ci=Math.floor(p.x),cj=Math.floor(p.y);
+      for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){const L=H.get((ci+a)*100003+cj+c);if(!L)continue;
+        for(let q=0;q<L.length;q++){const r=L[q],d=(r.x-p.x)*(r.x-p.x)+(r.y-p.y)*(r.y-p.y)+(r.z-p.z)*(r.z-p.z);if(d<b)b=d;}}
+      return Math.sqrt(b);};
+    const need=0.6*step; // un point plus loin que ça de toute passe : il reste une crête à enlever
+    let nAx=0;
+    // arc ré-échantillonné à N points réguliers (abscisse XY), pour l'apparier à son voisin
+    const NA=48;
+    const resA=function(arc){const sl=[0];for(let i=1;i<arc.length;i++)sl.push(sl[i-1]+Math.hypot(arc[i].x-arc[i-1].x,arc[i].y-arc[i-1].y));
+      const L=sl[sl.length-1],out=[];let k=0;
+      for(let j=0;j<=NA;j++){const v=L*j/NA;while(k<arc.length-2&&sl[k+1]<v)k++;const d=sl[k+1]-sl[k],u=d>0?(v-sl[k])/d:0;
+        out.push({x:arc[k].x+(arc[k+1].x-arc[k].x)*u,y:arc[k].y+(arc[k+1].y-arc[k].y)*u});}
+      return out;};
+    const surf=function(x,y){
+      if(zoneAt&&!zoneAt(x,y))return null;
+      const Z=zAt(x,y),Zd=drop.tip(x,y);
+      if(!(Z>-1/0)||!(Zd>-1/0)||Zd>Z+0.05)return null;
+      const hh=0.15,gx=(zAt(x+hh,y)-zAt(x-hh,y))/(2*hh),gy=(zAt(x,y+hh)-zAt(x,y-hh))/(2*hh);
+      if(!(gx*gx+gy*gy<0.49))return null;
+      return {x:x,y:y,z:Math.max(Z,Zd)};};
+    // point le plus proche d'un niveau (grille lvlPts), à moins de rmax
+    const lvlNear=function(G,p,rmax){let b=rmax*rmax,bp=null;const ci=Math.floor(p.x),cj=Math.floor(p.y),w=Math.ceil(rmax);
+      for(let a=-w;a<=w;a++)for(let c=-w;c<=w;c++){const L=G.get((ci+a)*100003+cj+c);if(!L)continue;
+        for(let q=0;q<L.length;q++){const r=L[q],d=(r.x-p.x)*(r.x-p.x)+(r.y-p.y)*(r.y-p.y);if(d<b){b=d;bp=r;}}}
+      return bp;};
+    vTips.forEach(function(t){
+      // l'arc et, en face, la passe du niveau d'avant (arrondie ou non) : là où l'écart dépasse
+      // ~1,2 pas, n courbes intermédiaires PARALLÈLES aux deux (moyennes point à point)
+      const G=lvlPts.get(t.g+':'+(t.lvl-1));if(!G)return;
+      const A0=resA(t.arc),rm=Math.max(4,4*rhoV,8*step);
+      // en face = le long de la NORMALE de l'arc (côté de la passe d'avant) : la passe d'avant
+      // y est coupée au plus près ; les courbes moyennes restent ainsi parallèles aux deux
+      const side=(function(){const m=A0[NA>>1],a=A0[(NA>>1)-1],b=A0[(NA>>1)+1],tx=b.x-a.x,ty=b.y-a.y,l=Math.hypot(tx,ty)||1;
+        const r=lvlNear(G,m,rm);if(!r)return 0;return ((r.x-m.x)*(-ty/l)+(r.y-m.y)*(tx/l))>0?1:-1;})();
+      if(!side)return;
+      const A1=A0.map(function(p,q){
+        const a=A0[Math.max(0,q-1)],b=A0[Math.min(NA,q+1)],tx=b.x-a.x,ty=b.y-a.y,l=Math.hypot(tx,ty)||1;
+        const nx_=-ty/l*side,ny_=tx/l*side;
+        let best=1/0,bp=null;const ci=Math.floor(p.x),cj=Math.floor(p.y),w=Math.ceil(rm);
+        for(let i2=-w;i2<=w;i2++)for(let j2=-w;j2<=w;j2++){const L=G.get((ci+i2)*100003+cj+j2);if(!L)continue;
+          for(let k=0;k<L.length;k++){const r=L[k],dx=r.x-p.x,dy=r.y-p.y,pr=dx*nx_+dy*ny_;if(!(pr>0.02)||pr>rm)continue;
+            const cr=Math.abs(dx*ny_-dy*nx_);if(cr>0.35)continue;if(pr<best){best=pr;bp={x:p.x+nx_*pr,y:p.y+ny_*pr,d:pr,nx:nx_,ny:ny_};}}}
+        return bp;});
+      if(A1.some(function(p){return !p;}))return;
+      // lissage de l'ÉCART le long de la normale (grille de points ±0,35 mm) : la passe d'en
+      // face reste parallèle à l'arc, le sommet n'est pas tiré vers l'intérieur
+      for(let it=0;it<3;it++){const c=A1.map(function(p){return p.d;});
+        for(let q=2;q<NA-1;q++){const d=(c[q-2]+c[q-1]+c[q]+c[q+1]+c[q+2])/5;A1[q]={x:A0[q].x+A1[q].nx*d,y:A0[q].y+A1[q].ny*d,d:d,nx:A1[q].nx,ny:A1[q].ny};}}
+      const u={lvl:t.lvl};
+      let gap=0;for(let q=0;q<=NA;q++){const v=Math.hypot(A0[q].x-A1[q].x,A0[q].y-A1[q].y);if(v>gap)gap=v;}
+      const n=Math.min(16,Math.ceil(gap/(1.2*step))-1);if(n<1)return;
+      for(let m=1;m<=n;m++){
+        const w=m/(n+1);
+        const P=A0.map(function(p,q){return surf(p.x+(A1[q].x-p.x)*w,p.y+(A1[q].y-p.y)*w);});
+        const use=P.map(function(p){return !!p&&hDist(p)>need;});
+        const keep=use.map(function(v,q){if(!P[q])return false;for(let d=-3;d<=3;d++)if(use[q+d])return true;return false;});
+        let run=[];
+        const flush=function(){
+          if(run.length>=3){let l=0;for(let q=1;q<run.length;q++)l+=Math.hypot(run[q].x-run[q-1].x,run[q].y-run[q-1].y,run[q].z-run[q-1].z);
+            if(l>=Math.max(0.6,step)){const tp=conform(simplify(run,tol));hPath(tp);
+              loops.push({g:t.g,lvl:u.lvl,iso:0,pts:[],closed:false,rest:1,seam:1,coupe:1,axe:1,tp:tp,len:l});nAx++;}}
+          run=[];};
+        for(let q=0;q<P.length;q++){if(keep[q])run.push(P[q]);else flush();}
+        flush();
+      }
+    });
+    diag.vAxes=nAx||undefined;
+  };
   // POINTES des restes (façon Fusion : « finir plus pointu »). Une lentille
   // se termine en coin aigu entre deux fronts ; l'offset intérieur d'un coin
   // de demi-angle α recule de Δ/sin α — la boucle n'atteint pas la pointe et
@@ -1405,6 +1598,117 @@ function* faoGenScallopIt(mesh,o){
     for(let i=1;i<P.length;i++)seg(P[i-1],P[i],0);
     return out;
   };
+  // V1.7.12 (Fred, 08/12, SIRAP-14-002 : « petites bosses » alignées dans les R3,3 ; « Dans
+  // Fusion360, ça ne pose aucun souci », programme 1001.mpf) : avec la boule R3 dans un congé
+  // R3,3, le centre de l'outil suit un pli de 0,3 mm de rayon. Une passe qui le traverse en biais
+  // y tourne vraiment ; nos points d'iso (grille 0,25 mm) sont exacts, mais le segment droit
+  // entre deux d'entre eux passe au-dessus du pli : un angle de ~50° au point suivant, au même
+  // endroit d'anneau en anneau. Fusion, sur la même passe et la même surface (écart ±0,02 mm),
+  // pose 10 points à 0,02-0,04 mm qui tournent de 6 à 10° chacun. Ici : à chaque angle vif EN
+  // 3D (> 20° sur ±0,15 mm), les deux segments voisins reçoivent un point tous les 0,03 mm,
+  // reposé AU PLUS PRÈS sur la surface outil exacte (Z = descente outil : jamais de surcoupe ;
+  // pas à la verticale ni d'arc vu de dessus : en V1.7.10, un arc XY descendu à la verticale
+  // plongeait dans le congé, dents de scie sur les parois raides). Gardé seulement si la passe y
+  // tourne alors nettement moins fort (raccords compris), sans sortir de la zone ni bouger un
+  // point de plus de 0,12 mm. V1.7.13 : points posés par moitiés successives, deux passages, et
+  // à défaut une spline de raccordement (idée de Fred) tangente à la passe de part et d'autre.
+  const projEx=function(sx,sy,sz){
+    // V1.7.15 : pente par différences avant (3 descentes au lieu de 5), arrêt à 1 µm
+    let x=sx,y=sy;const h=0.01;
+    for(let it=0;it<8;it++){
+      const z=drop.tip(x,y),zx1=drop.tip(x+h,y),zy1=drop.tip(x,y+h);
+      if(!(z>-1/0&&zx1>-1/0&&zy1>-1/0))return null;
+      const gx=(zx1-z)/h,gy=(zy1-z)/h;
+      const rx=x-sx,ry=y-sy,rz=z-sz;
+      const bx=-(rx+gx*rz),by=-(ry+gy*rz);
+      const a11=1+gx*gx,a12=gx*gy,a22=1+gy*gy,det=a11*a22-a12*a12;
+      if(!(det>1e-12))return null;
+      let dx=(a22*bx-a12*by)/det,dy=(a11*by-a12*bx)/det;
+      const dl=Math.hypot(dx,dy);if(dl>0.1){dx*=0.1/dl;dy*=0.1/dl;}
+      x+=dx;y+=dy;if(dl<1e-3)break;
+    }
+    const z=drop.tip(x,y);return z>-1/0?{x:x,y:y,z:z}:null;
+  };
+  const coudes3=function(P,open){
+    const n=P.length;if(o.coudes===0||n<4)return P;
+    const s=new Float64Array(n);for(let i=1;i<n;i++)s[i]=s[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y,P[i].z-P[i-1].z);
+    const L=s[n-1];if(!(L>1.5))return P;
+    const m=open?n:n-1;
+    const at=function(sv){
+      if(open){if(sv<=0)return P[0];if(sv>=L)return P[n-1];}else sv=((sv%L)+L)%L;
+      let lo=0,hi=n-1;while(hi-lo>1){const md=(lo+hi)>>1;if(s[md]<=sv)lo=md;else hi=md;}
+      const u=s[hi]>s[lo]?(sv-s[lo])/(s[hi]-s[lo]):0;
+      return {x:P[lo].x+(P[hi].x-P[lo].x)*u,y:P[lo].y+(P[hi].y-P[lo].y)*u,z:P[lo].z+(P[hi].z-P[lo].z)*u};
+    };
+    const ang=function(i,d){const a=at(s[i]-d),b=P[i],c=at(s[i]+d);
+      const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-b.x,vy=c.y-b.y,vz=c.z-b.z,lu=Math.hypot(ux,uy,uz),lv=Math.hypot(vx,vy,vz);
+      if(!(lu>1e-6&&lv>1e-6))return 0;return Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy+uz*vz)/(lu*lv))));};
+    const reps=[];let lastS1=-1/0;
+    for(let i=1;i<(open?n-1:m);i++){
+      if(P[i].cliff||P[i-1].cliff||P[i+1].cliff)continue;
+      const th=ang(i,0.15);if(!(th>0.35)||th>2.4)continue;
+      // virage max de la passe remplacée, raccords compris
+      const virage=function(s0,A,pts,B,s1){
+        const sq=[at(s0-0.12),A].concat(pts,[B,at(s1+0.12)]);
+        let mx=0;for(let q=1;q<sq.length-1;q++){const a=sq[q-1],b=sq[q],c=sq[q+1];
+          const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-b.x,vy=c.y-b.y,vz=c.z-b.z,lu=Math.hypot(ux,uy,uz),lv=Math.hypot(vx,vy,vz);
+          if(lu<1e-5||lv<1e-5)continue;
+          const an=Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy+uz*vz)/(lu*lv))));if(an>mx)mx=an;}
+        return mx;};
+      const lim=Math.min(0.4,th*0.6);
+      let rep=null;
+      {const s0=s[i-1],s1=s[i+1];
+      if(!(s0<lastS1||s[i]-s0>0.8||s1-s[i]>0.8)){
+      // 1) points intermédiaires des deux segments, reposés au plus près sur la surface, par moitiés
+      // successives jusqu'à 0,03 mm : chaque point part du milieu de deux points déjà sur la
+      // surface, il ne bouge que de peu (même sur un segment de 0,6 mm qui coupe le pli)
+      const pts=[];let bad=false;
+      const ref=function(a,b,d){
+        if(bad||d>6||Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)<=0.03)return;
+        const mx_=(a.x+b.x)/2,my_=(a.y+b.y)/2,mz_=(a.z+b.z)/2,p=projEx(mx_,my_,mz_);
+        if(!p||Math.hypot(p.x-mx_,p.y-my_,p.z-mz_)>0.12||(zoneAt&&!zoneAt(p.x,p.y))){bad=true;return;}
+        ref(a,p,d+1);pts.push(p);ref(p,b,d+1);};
+      ref(P[i-1],P[i],0);pts.push({x:P[i].x,y:P[i].y,z:P[i].z});ref(P[i],P[i+1],0);
+      if(!bad&&virage(s0,P[i-1],pts,P[i+1],s1)<lim)rep={s0:s0,s1:s1,pts:pts};}}
+      if(!rep){
+        // 2) (idée de Fred : « une spline de raccordement à ce niveau-là, sur le R3,3 ») : deux coudes
+        // proches (30° puis 41° à 0,57 mm, ou plus) → une seule courbe tangente à la passe avant et
+        // après le congé (au moins 0,3 mm de chaque côté), chaque point reposé au plus près sur la surface
+        let j0=i-1,j1=i+1;
+        while(j0>0&&s[i]-s[j0]<0.3)j0--;
+        while(j1<(open?n-1:m)&&s[j1]-s[i]<0.3)j1++;
+        const s0=s[j0],s1=s[j1];let ok=s0>=lastS1&&s[i]-s0<=1.0&&s1-s[i]<=1.0&&(open||(j0>0&&j1<m));
+        for(let j=j0;ok&&j<=j1;j++)if(P[j].cliff)ok=false;
+        if(ok){
+          const A=P[j0],B=P[j1],a0=at(s0-0.15),b1=at(s1+0.15);
+          const nrm=function(x,y,z){const l=Math.hypot(x,y,z)||1;return [x/l,y/l,z/l];};
+          const TA=nrm(A.x-a0.x,A.y-a0.y,A.z-a0.z),TB=nrm(b1.x-B.x,b1.y-B.y,b1.z-B.z);
+          const Lc=Math.hypot(B.x-A.x,B.y-A.y,B.z-A.z),k=Math.max(6,Math.ceil((s1-s0)/0.03)),pts=[];
+          for(let q=1;q<k&&ok;q++){const u=q/k,u2=u*u,u3=u2*u,h00=2*u3-3*u2+1,h10=u3-2*u2+u,h01=-2*u3+3*u2,h11=u3-u2;
+            const hx=h00*A.x+h10*Lc*TA[0]+h01*B.x+h11*Lc*TB[0],hy=h00*A.y+h10*Lc*TA[1]+h01*B.y+h11*Lc*TB[1],hz=h00*A.z+h10*Lc*TA[2]+h01*B.z+h11*Lc*TB[2];
+            const p=projEx(hx,hy,hz);
+            if(!p||Math.hypot(p.x-hx,p.y-hy,p.z-hz)>0.15||(zoneAt&&!zoneAt(p.x,p.y))){ok=false;break;}
+            const po=at(s0+(s1-s0)*u);if(Math.hypot(p.x-po.x,p.y-po.y,p.z-po.z)>0.3){ok=false;break;}
+            pts.push(p);}
+          if(ok&&virage(s0,A,pts,B,s1)<lim){rep={s0:s0,s1:s1,pts:pts};diag.splines=(diag.splines||0)+1;}
+        }
+      }
+      if(!rep)continue;
+      reps.push(rep);lastS1=rep.s1;
+    }
+    if(!reps.length)return P;
+    diag.coudes=(diag.coudes||0)+reps.length;
+    const out=[];let r=0;
+    for(let i=0;i<m;i++){
+      const sv=s[i];
+      while(r<reps.length&&sv>=reps[r].s1)r++;
+      const q=r<reps.length?reps[r]:null;
+      if(q&&sv>q.s0){if(!q.done){q.done=1;for(const p of q.pts)out.push(p);}continue;}
+      out.push(P[i]);
+    }
+    if(open)out.push(P[n-1]);else out.push({x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff});
+    return out;
+  };
   loops.forEach(function(lp){
     let P=lp.pts.map(toolPt);
     // boucle fermée : dernier = premier exactement, puis lissage (sauf boucle
@@ -1412,8 +1716,11 @@ function* faoGenScallopIt(mesh,o){
     if(lp.closed){P[P.length-1]={x:P[0].x,y:P[0].y,z:P[0].z};
       let cl=false;for(let i=0;i<P.length;i++)if(P[i].cliff){cl=true;break;}
       if(!cl)P=smoothLoop(P);else if(fin2)P=smoothMixed(P);
-      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp);} // lentilles seulement (couture : crête déjà parcourue)
-    else if(fin2)P=smoothMixed(P,true); // passes coupées et couture (ouvertes)
+      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
+      else if(fin2)P=roundV(P,false,lp);}
+    else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
+    if(fin2){const tc0=Date.now();P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);diag.msCoudes=(diag.msCoudes||0)+Date.now()-tc0;}
+    if(!lp.seam)lvlAdd(lp,P);
     // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
     const Q=[P[0]];
     for(let i=1;i<P.length;i++){
@@ -1428,6 +1735,86 @@ function* faoGenScallopIt(mesh,o){
     let l=0;for(let i=1;i<lp.tp.length;i++)l+=Math.hypot(lp.tp[i].x-lp.tp[i-1].x,lp.tp[i].y-lp.tp[i-1].y,lp.tp[i].z-lp.tp[i-1].z);
     lp.len=l;
   });
+  vAxes();
+  // V1.7.14 (Fred, 08/12, SIRAP-14-002 : « une parade que tu n'as pas encore trouvée » → passe
+  // crayon) : au fond d'un petit congé (R3,3 avec la boule R3 : pli de 0,3 mm de rayon sur la
+  // surface outil), les passes qui le traversent en biais laissent de petits restes ALIGNÉS sur
+  // la ligne du fond. Une passe qui suit exactement cette ligne les enlève tous. Fond trouvé sur
+  // la grille (pente qui change de plus de ~26° d'un nœud à l'autre, dans le creux, maximum en
+  // travers), recalé à 0,02 mm près par la descente outil, lissé, Z = descente outil exacte
+  // (jamais de surcoupe). Passes faites en dernier (groupe à part), enchaînées au plus près.
+  const crayons=function(){
+    if(o.crayon===0||!fin2||kind==='flat')return;
+    const DIRS=[[1,0],[0,1],[1,1],[1,-1]];
+    const zg=function(i,j){if(i<0||j<0||i>=nx||j>=ny)return -1/0;return V[j*nx+i][2];};
+    const A=new Float32Array(nv),Dk=new Int8Array(nv).fill(-1),TH=0.45;
+    for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(!inside[k])continue;
+      const z0=V[k][2];let best=0,bd=-1;
+      for(let d=0;d<4;d++){const di=DIRS[d][0],dj=DIRS[d][1],h=g*Math.hypot(di,dj);
+        const zm=zg(i-di,j-dj),zp=zg(i+di,j+dj);if(!(zm>-1/0&&zp>-1/0))continue;
+        const an=Math.atan((zp-z0)/h)-Math.atan((z0-zm)/h);if(an>best){best=an;bd=d;}}
+      A[k]=best;Dk[k]=bd;}
+    const isF=new Uint8Array(nv);
+    for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){const k=j*nx+i;if(!(A[k]>TH))continue;
+      const di=DIRS[Dk[k]][0],dj=DIRS[Dk[k]][1];
+      if(A[k]>=A[k-di-dj*nx]&&A[k]>=A[k+di+dj*nx])isF[k]=1;}
+    // chaînes de nœuds voisins (8-voisinage), en gardant la direction
+    const N8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
+    const nbF=function(k){const i=k%nx,j=(k-i)/nx,r=[];for(const d of N8){const ii=i+d[0],jj=j+d[1];if(ii<0||jj<0||ii>=nx||jj>=ny)continue;const q=jj*nx+ii;if(isF[q])r.push(q);}return r;};
+    const seen=new Uint8Array(nv),chains=[];
+    const walk=function(s){const ch=[s];seen[s]=1;let c=s,pd=null;
+      for(;;){let bq=-1,bs=-2;const ci=c%nx,cj=(c-ci)/nx;
+        for(const q of nbF(c)){if(seen[q])continue;const qi=q%nx,qj=(q-qi)/nx,dx=qi-ci,dy=qj-cj,l=Math.hypot(dx,dy);
+          const sc=pd?(dx*pd[0]+dy*pd[1])/l:0;if(sc>bs){bs=sc;bq=q;}}
+        if(bq<0||(pd&&bs<0.2))break;
+        const qi=bq%nx,qj=(bq-qi)/nx,l=Math.hypot(qi-ci,qj-cj);pd=[(qi-ci)/l,(qj-cj)/l];
+        seen[bq]=1;
+        // nœuds du même pli en travers (pli de 2 nœuds de large) : vus, non suivis
+        for(const q of nbF(c))if(!seen[q]){const a2=q%nx,b2=(q-a2)/nx;if(Math.abs((a2-ci)*pd[1]-(b2-cj)*pd[0])>0.7&&Math.abs((a2-ci)*pd[0]+(b2-cj)*pd[1])<0.8)seen[q]=1;}
+        ch.push(bq);c=bq;}
+      return ch;};
+    for(let k=0;k<nv;k++){if(!isF[k]||seen[k])continue;
+      if(nbF(k).length>1)continue; // départ par un bout
+      const ch=walk(k);if(ch.length>=4)chains.push(ch);}
+    for(let k=0;k<nv;k++){if(!isF[k]||seen[k])continue;const ch=walk(k);if(ch.length>=4)chains.push(ch);}
+    // fond exact : maximum du changement de pente en travers (pas 0,02 mm, ±0,6 nœud)
+    const angAt=function(x,y,ux,uy){const h=0.08,z0=drop.tip(x,y),zm=drop.tip(x-ux*h,y-uy*h),zp=drop.tip(x+ux*h,y+uy*h);
+      if(!(z0>-1/0&&zm>-1/0&&zp>-1/0))return -1;return Math.atan((zp-z0)/h)-Math.atan((z0-zm)/h);};
+    let nC=0;
+    chains.forEach(function(ch){
+      let P=ch.map(function(k){return {x:V[k][0],y:V[k][1]};});
+      // lissage XY de la chaîne (marches de la grille)
+      for(let it=0;it<3;it++)P=P.map(function(p,q){if(q===0||q===P.length-1)return p;const a=P[q-1],b=P[q+1];return {x:(a.x+2*p.x+b.x)/4,y:(a.y+2*p.y+b.y)/4};});
+      // ré-échantillonnage tous les 0,1 mm puis recalage en travers
+      const sl=[0];for(let q=1;q<P.length;q++)sl.push(sl[q-1]+Math.hypot(P[q].x-P[q-1].x,P[q].y-P[q-1].y));
+      const Lc=sl[sl.length-1];if(Lc<1.5)return;
+      const nS=Math.ceil(Lc/0.1),R2=[];let kk=0;
+      for(let s=0;s<=nS;s++){const v=Lc*s/nS;while(kk<P.length-2&&sl[kk+1]<v)kk++;const d=sl[kk+1]-sl[kk],u=d>0?(v-sl[kk])/d:0;
+        const x=P[kk].x+(P[kk+1].x-P[kk].x)*u,y=P[kk].y+(P[kk+1].y-P[kk].y)*u;
+        const tx=P[kk+1].x-P[kk].x,ty=P[kk+1].y-P[kk].y,tl=Math.hypot(tx,ty)||1,ux=-ty/tl,uy=tx/tl;
+        // mêmes points que angAt (pas 0,02, ±0,08), chaque descente calculée une seule fois
+        let ba=-1,bw=0;const W=0.6*g,nw=Math.floor(W/0.02+1e-9),zs=new Float64Array(2*nw+9);
+        for(let q=0;q<zs.length;q++){const w=(q-nw-4)*0.02;zs[q]=drop.tip(x+ux*w,y+uy*w);}
+        for(let q=4;q<zs.length-4;q++){const z0=zs[q],zm=zs[q-4],zp=zs[q+4];if(!(z0>-1/0&&zm>-1/0&&zp>-1/0))continue;
+          const a2=Math.atan((zp-z0)/0.08)-Math.atan((z0-zm)/0.08);if(a2>ba){ba=a2;bw=(q-nw-4)*0.02;}}
+        R2.push(ba>TH*0.5?{x:x+ux*bw,y:y+uy*bw}:null);}
+      // lissage du recalage (le bruit de 0,02 mm ferait des zigzags), puis Z exact
+      for(let it=0;it<4;it++)for(let q=1;q<R2.length-1;q++){const a2=R2[q-1],p=R2[q],b=R2[q+1];if(!a2||!p||!b)continue;R2[q]={x:(a2.x+2*p.x+b.x)/4,y:(a2.y+2*p.y+b.y)/4};}
+      let run=[];
+      const flush=function(){
+        if(run.length>=10){const tp=conform(simplify(run,tol));let l=0;for(let q=1;q<tp.length;q++)l+=Math.hypot(tp[q].x-tp[q-1].x,tp[q].y-tp[q-1].y,tp[q].z-tp[q-1].z);
+          if(l>=1)loops.push({g:1e9,lvl:0,iso:0,pts:[],closed:false,rest:1,seam:1,coupe:1,crayon:1,tp:tp,len:l}),nC++;}
+        run=[];};
+      R2.forEach(function(p){
+        if(!p){flush();return;}
+        const z=drop.tip(p.x,p.y);
+        if(!(z>-1/0)||!inWin(z)||(zoneAt&&!zoneAt(p.x,p.y))){flush();return;}
+        run.push({x:p.x,y:p.y,z:z});});
+      flush();
+    });
+    diag.crayons=nC||undefined;
+  };
+  {const tc0=Date.now();crayons();diag.msCrayons=Date.now()-tc0;diag.msAvant=tc0-t0;}
   yield moves;
   // distance au SEGMENT le plus proche (2026-10-14-006 : la distance au
   // sommet le plus proche voyait à 4,5 mm un anneau à 1 mm — Douglas-Peucker
@@ -1693,7 +2080,7 @@ function* faoGenScallopIt(mesh,o){
     }
     emitLoop(tp);
     cur=tp[tp.length-1];curT=tangentAt(tp,tp.length-1);rCur=rNew;prevCoupe=!!lp.coupe;
-    seqCount++;
+    if(lp.crayon)diag.seqCrayon=(diag.seqCrayon||0)+1;else seqCount++; // V1.7.14 : passes crayon comptées à part
     // enchaînement : niveau suivant du même groupe, proche → liaison en S
     for(;;){
       let nb=-1,nd=1/0,ni=0,ns=0;
