@@ -5,6 +5,7 @@
 //    générique retrouve la face et la suppression aboutit sans exception.
 // 3. boîte percée d'un trou débouchant Ø10 : la face du trou supprimée → trou rebouché.
 // 4. dessus d'une boîte simple : impossible à refermer → avertissement, solide inchangé.
+// 7. noyau qui s'arrête de lui-même au-delà d'une limite de temps (CCDefeaturing, V1.7.17).
 const fs=require('fs'),vm=require('vm'),path=require('path');
 const ROOT=path.join(__dirname,'..');
 const {loadApp}=require('./appvm.cjs');
@@ -80,6 +81,15 @@ const {loadApp}=require('./appvm.cjs');
     // une face qui n\'est pas un trou (congé convexe) : le bouchon refuse plutôt que de rajouter de la matière
     ' const cg=faces(s0).filter(f=>occSurfKind(f)==="Cylinder")[0];let refus=false;try{const x=occDelReboucher(s0,[cg]);x.delete();}catch(e){refus=true;}',
     ' A(refus,"6 : pas de bouchon sur un congé");}',
+    // 7) V1.7.17 : noyau qui s'arrête de lui-même (CCDefeaturing) ; sans limite, même résultat qu'avant
+    '{A(!!occt.CCDefeaturing,"7 : noyau sans CCDefeaturing (occt/ pas à jour)");',
+    ' if(occt.CCDefeaturing){const s=fillet(box(),(a,z)=>z[2]-a[2]>39&&a[0]>99&&a[1]>59,10);const hs=faces(s).filter(notPlane);',
+    '  const d=new occt.CCDefeaturing();d.SetShape(s);hs.forEach(h=>d.AddFace(h));d.SetToFillHistory(false);d.SetTimeLimit(1e-6);',
+    '  const ok=d.Build();A(!ok&&d.Interrupted()&&!d.IsDone(),"7 : limite minuscule → arrêt ("+ok+","+d.Interrupted()+")");d.delete();',
+    '  let trop=false;try{occDeleteFacesOnce(s,hs,1e-6).delete();}catch(e){trop=!!e.trop;}A(trop,"7 : occDeleteFacesOnce marque l’arrêt (.trop)");',
+    '  const r=occDeleteFacesOnce(s,hs,30);A(nFaces(r)===6&&Math.abs(vol(r)-240000)<1,"7 : avec une limite large, suppression normale");r.delete();',
+    '  const B=DEL_BUDGET_S;DEL_BUDGET_S=0;let t;try{t=occDelFacesTry(s,hs);}finally{DEL_BUDGET_S=B;}',
+    '  A(!t.r&&t.warnings.some(w=>/arrêtés/.test(w)),"7 : budget épuisé → refus net avec message ("+t.err+" | "+t.warnings.join(" | ")+")");}}',
     // signature : les faces visées entrent dans featSig
     '{const a=featSig({type:"xdelface",faces:[{pos:[1,2,3],dim:[1,1,1],st:"Torus"}]}),b=featSig({type:"xdelface",faces:[{pos:[1,2,4],dim:[1,1,1],st:"Torus"}]});A(a!==b,"signature : dépend des faces");}',
     'return out;'

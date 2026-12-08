@@ -13,6 +13,14 @@
 //              o.SetFace(face,2.5); o.MakeOffset(); if(o.IsDone()) o.Shape()
 // CCText — conversions UTF-8 ⇄ TCollection_ExtendedString (noms XCAF accentués).
 // CCStatic — Interface_Static (schéma STEP AP242, unités…) par chaînes.
+// CCDefeaturing — BRepAlgoAPI_Defeaturing (suppression de faces) avec un CHRONOMÈTRE (V1.7.17) : le
+//   noyau s'arrête proprement au-delà de SetTimeLimit secondes (il se demande « dois-je m'arrêter ? »
+//   tout au long du calcul : UserBreak du Message_ProgressIndicator). Sans lui, un seul calcul pouvait
+//   tenir le noyau plusieurs minutes (Carter Droit : 163 s pour un congé rentrant, puis refus).
+//   Calcul fait par CCRemoveFeatures, copie de BOPAlgo_RemoveFeatures où la découpe des faces prolongées
+//   (TrimFace) est elle aussi suivie : sans cela 110 s sans un contrôle (occt-build/build.cjs la fabrique).
+//   Usage JS : const d=new oc.CCDefeaturing(); d.SetShape(s); d.AddFace(f); d.SetTimeLimit(6);
+//              d.SetToFillHistory(false); if(d.Build()) d.Shape(); else d.Interrupted() / d.Message()
 
 #include <emscripten/bind.h>
 #include <string>
@@ -29,6 +37,11 @@
 #include <TCollection_ExtendedString.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <Interface_Static.hxx>
+#include <BRepAlgoAPI_Defeaturing.hxx>
+#include <Message_ProgressIndicator.hxx>
+#include <Message_ProgressRange.hxx>
+#include <Message_ProgressScope.hxx>
+#include <chrono>
 
 class CCFaceOffset {
 public:
@@ -106,6 +119,98 @@ public:
   }
 };
 
+// Chronomètre : répond « arrête-toi » au noyau une fois le temps écoulé (0 = jamais).
+class CCChrono : public Message_ProgressIndicator {
+public:
+  explicit CCChrono(double limitSec)
+      : myLimit(limitSec), myT0(std::chrono::steady_clock::now()), myBroke(false),
+        myLast(0), myMaxGap(0), myChecks(0) {}
+  Standard_Boolean UserBreak() override {
+    note(nullptr);
+    if (myBroke) return Standard_True;
+    if (myLimit > 0) {
+      const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - myT0).count();
+      if (t > myLimit) myBroke = true;
+    }
+    return myBroke ? Standard_True : Standard_False;
+  }
+  void Show(const Message_ProgressScope& sc, const Standard_Boolean) override {
+    std::string n;
+    for (const Message_ProgressScope* p = &sc; p; p = p->Parent())
+      if (p->Name()) n = std::string(p->Name()) + (n.empty() ? "" : " > " + n);
+    note(&n);
+  }
+  bool Broke() const { return myBroke; }
+  // Relevé : plus long passage sans contrôle (s) et étapes avant / après
+  std::string Trace() const {
+    return std::to_string(myMaxGap) + " s sans controle entre [" + myGapFrom + "] et [" + myGapTo +
+           "], " + std::to_string(myChecks) + " controles";
+  }
+private:
+  void note(const std::string* name) {
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - myT0).count();
+    const std::string& nm = name ? *name : myLastName;
+    if (t - myLast > myMaxGap) { myMaxGap = t - myLast; myGapFrom = myLastName; myGapTo = nm; }
+    myLast = t; myLastName = nm; ++myChecks;
+  }
+  double myLast, myMaxGap;
+  long myChecks;
+  std::string myLastName, myGapFrom, myGapTo;
+  double myLimit;
+  std::chrono::steady_clock::time_point myT0;
+  bool myBroke;
+};
+
+class CCDefeaturing {
+public:
+  CCDefeaturing() : myLimit(0), myInterrupted(false), myElapsed(0), myDone(false) {}
+  void SetShape(const TopoDS_Shape& s) { myAlgo.SetShape(s); myDone = false; }
+  void AddFace(const TopoDS_Shape& f) { myAlgo.AddFaceToRemove(f); }
+  void SetToFillHistory(bool on) { myAlgo.SetToFillHistory(on ? Standard_True : Standard_False); }
+  void SetTimeLimit(double sec) { myLimit = sec; }
+  // Vrai si le solide est rendu ; faux sur refus, exception ou temps écoulé (Interrupted()).
+  bool Build() {
+    myMsg.clear();
+    myInterrupted = false;
+    const auto t0 = std::chrono::steady_clock::now();
+    Handle(CCChrono) chrono = new CCChrono(myLimit);
+    myDone = false;
+    try {
+      myAlgo.Perform(chrono->Start());
+      myDone = !myAlgo.HasErrors();
+    } catch (const Standard_Failure& e) {
+#if OCC_VERSION_HEX >= 0x080000
+      myMsg = std::string(e.ExceptionType()) + ": " + (e.what() ? e.what() : "");
+#else
+      myMsg = std::string(e.DynamicType()->Name()) + ": " + (e.GetMessageString() ? e.GetMessageString() : "");
+#endif
+    } catch (...) {
+      myMsg = "exception C++";
+    }
+    myElapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    myInterrupted = chrono->Broke();
+    myTrace = chrono->Trace();
+    return myMsg.empty() && !myInterrupted && myDone;
+  }
+  bool IsDone() const { return myDone && !myInterrupted; }
+  bool Interrupted() const { return myInterrupted; }
+  double Elapsed() const { return myElapsed; }
+  std::string Message() const { return myMsg; }
+  std::string Trace() const { return myTrace; }
+  TopoDS_Shape Shape() { return myAlgo.Shape(); }
+  TopTools_ListOfShape Modified(const TopoDS_Shape& s) { return myAlgo.Modified(s); }
+  TopTools_ListOfShape Generated(const TopoDS_Shape& s) { return myAlgo.Generated(s); }
+  bool IsDeleted(const TopoDS_Shape& s) { return myAlgo.IsDeleted(s) == Standard_True; }
+private:
+  CCRemoveFeatures myAlgo; // copie retouchée de BOPAlgo_RemoveFeatures, préfixée par occt-build/build.cjs
+  double myLimit;
+  bool myInterrupted;
+  double myElapsed;
+  std::string myMsg;
+  std::string myTrace;
+  bool myDone;
+};
+
 EMSCRIPTEN_BINDINGS(conceptcad_extras) {
   emscripten::class_<CCFaceOffset>("CCFaceOffset")
     .constructor<>()
@@ -120,6 +225,22 @@ EMSCRIPTEN_BINDINGS(conceptcad_extras) {
     .function("Shape", &CCFaceOffset::Shape)
     .function("Modified", &CCFaceOffset::Modified)
     .function("Generated", &CCFaceOffset::Generated);
+  emscripten::class_<CCDefeaturing>("CCDefeaturing")
+    .constructor<>()
+    .function("SetShape", &CCDefeaturing::SetShape)
+    .function("AddFace", &CCDefeaturing::AddFace)
+    .function("SetToFillHistory", &CCDefeaturing::SetToFillHistory)
+    .function("SetTimeLimit", &CCDefeaturing::SetTimeLimit)
+    .function("Build", &CCDefeaturing::Build)
+    .function("IsDone", &CCDefeaturing::IsDone)
+    .function("Interrupted", &CCDefeaturing::Interrupted)
+    .function("Elapsed", &CCDefeaturing::Elapsed)
+    .function("Message", &CCDefeaturing::Message)
+    .function("Trace", &CCDefeaturing::Trace)
+    .function("Shape", &CCDefeaturing::Shape)
+    .function("Modified", &CCDefeaturing::Modified)
+    .function("Generated", &CCDefeaturing::Generated)
+    .function("IsDeleted", &CCDefeaturing::IsDeleted);
   emscripten::class_<CCText>("CCText")
     .class_function("ToExtended", &CCText::ToExtended)
     .class_function("FromExtended", &CCText::FromExtended);

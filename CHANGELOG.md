@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**977 versions**, de `2026-09-28b` à `V1.7.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**978 versions**, de `2026-09-28b` à `V1.7.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11360,3 +11360,21 @@ CACHE_VER changé : quelques coudes limites changent de choix (160 points dépla
 **Correctif** : `repCloneSketch` (40-20) garde la face et le nom d'une copie déjà posée hors de la répétition, quand elle n'a pas bougé (même origine, même repère, fonction toujours là). Si la source bouge, la copie est réancrée comme avant. Sur SIRAP-14-002 rouverte, le document est identique à celui enregistré : seule l'étiquette « périmée » d'une opération FAO diffère, et elle n'est pas prise en compte.
 
 **Test** : nouveau `test_rep_hote_flanc` : copie symétrique d'une poche posée sur un flanc, 3 régénérations, même face et même nom. Sans la correction : Face 3, 4, 5. La copie suit toujours sa source quand celle-ci bouge, et le volume est juste. `npm run ci` vert.
+
+## V1.7.20 - Suppression de faces : le noyau s'arrête de lui-même au lieu de chercher pendant des minutes
+
+**Cause** : Fred (08/12, Carter Droit) : « c'est là qu'il faudrait intervenir sur le noyau pour l'améliorer ! ». Après la V1.7.16, une suppression que le noyau OCCT ne sait pas faire pouvait encore le tenir près de 2 minutes : un seul essai sur un congé rentrant a duré 110 s, puis le calcul de fond a été coupé net au bout de 20 s, sans rien garder. Le relevé du noyau montre l'étape en cause : `TrimFace` de `BOPAlgo_RemoveFeatures` (la découpe des faces prolongées) lance son opération booléenne sans transmettre le suivi de progression. Pendant 110 s, le noyau ne se demande jamais s'il doit s'arrêter.
+
+**Correctif** : le noyau est recompilé (occt/v3 et occt/mt) avec deux ajouts.
+- `CCDefeaturing` : la suppression de faces avec un chronomètre. Le noyau s'arrête proprement au-delà de la limite.
+- `CCRemoveFeatures` : une copie de `BOPAlgo_RemoveFeatures` où la découpe est elle aussi suivie. `occt-build/build.cjs` la tire de l'image OCCT et la retouche à la fabrication. Chaque retouche est vérifiée : une autre version d'OCCT arrête la fabrication au lieu de donner un noyau faux.
+
+Dans l'application (20-30), chaque essai est limité à 8 s, sur un budget total de 15 s, réglé sous le délai du calcul de fond (21). Un essai arrêté passe à la suite : bouchon, puis faces une à une tant qu'il reste du temps. Le refus arrive alors avec un message clair, au lieu d'un calcul coupé sans explication. Carter Droit, cas difficile : 112 → 10,5 s pour la face seule, 105 → 14 s pour les trois faces. Le rejeu complet est inchangé : 2001 faces, mêmes noms, mêmes suppressions gardées (15/15 et 3/3).
+
+**Test** : `test_suppression_face` cas 7 (échoue avec l'ancien noyau) :
+- une limite minuscule arrête le noyau ;
+- `occDeleteFacesOnce` marque l'arrêt ;
+- avec une limite large, la suppression est normale ;
+- un budget épuisé donne un refus net avec son message.
+
+`npm run ci` vert, 269/269. Le noyau multicœur passe aussi `test_suppression_face` (`OCCT_FILS=4`).

@@ -1198,15 +1198,22 @@ function occFindFaceAny0(shape,ref){
   if(best&&bs>2.5){try{best.delete();}catch(e){}return null;}
   return best;
 }
-function occDeleteFacesOnce(shape,faces){
+function occDeleteFacesOnce(shape,faces,lim){
   // Retire `faces` (handles sur `shape`) et referme le solide par prolongement des voisines.
-  if(!occt.BRepAlgoAPI_Defeaturing)throw new Error('suppression de face absente de ce noyau');
-  const d=new occt.BRepAlgoAPI_Defeaturing();
+  // V1.7.17 : lim (s, 0 = sans limite) — noyau qui s'arrête de lui-même (CCDefeaturing, chronomètre
+  // consulté par l'algorithme d'OCCT) ; au-delà, erreur marquée .trop au lieu d'un calcul sans fin
+  const cc=!!occt.CCDefeaturing;
+  if(!cc&&!occt.BRepAlgoAPI_Defeaturing)throw new Error('suppression de face absente de ce noyau');
+  const d=cc?new occt.CCDefeaturing():new occt.BRepAlgoAPI_Defeaturing();
   try{
     d.SetShape(shape);
-    faces.forEach(h=>d.AddFaceToRemove(h));
+    faces.forEach(h=>cc?d.AddFace(h):d.AddFaceToRemove(h));
     try{d.SetToFillHistory(false);}catch(e){}
-    d.Build();
+    if(cc){
+      d.SetTimeLimit(lim>0?lim:0);
+      d.Build();
+      if(d.Interrupted()){const e=new Error(`le noyau n'a pas trouvé en ${Math.round(d.Elapsed())} s comment refermer le solide`);e.trop=true;throw e;}
+    }else d.Build();
     if(!d.IsDone())throw new Error('les faces voisines ne se rejoignent pas');
     let r=d.Shape();
     if(!r||r.IsNull())throw new Error('résultat vide');
@@ -1258,6 +1265,9 @@ function occBoxMinMax(sh,sansTri){
   }catch(e){return null;}
 }
 const DEL_ISOLE_MAX=6;
+// V1.7.17 : budget total d'une suppression (s) et limite d'un essai ; le worker l'ajuste à son délai (21)
+let DEL_BUDGET_S=15;
+const DEL_ESSAI_S=8;
 function occApplyDeleteFaces(result,f,ckKey,ckPre,avant){
   // avant() : appelé quand la suppression va être appliquée (pas « en cours »), `result` encore intact
   // Rejoue la suppression. Retourne {shape,warnings} comme occApplyCoque : les faces sont
@@ -1321,11 +1331,19 @@ function occDelFacesTry(result,hs){
   // variable extérieure autre que occt / DEL_ISOLE_MAX, ni fonction hors de sa liste).
   // → {r: solide ou null, kept: nb de faces retirées, err: message d'échec, warnings}
   const warnings=[];
-  let r=null,echec=null,kept=hs.length;
+  let r=null,echec=null,kept=hs.length,coupe=false;
+  // V1.7.17 : chaque essai est borné par le noyau lui-même (budget partagé) ; arrêté → on passe à la suite
+  const t0=Date.now(),reste=()=>DEL_BUDGET_S-(Date.now()-t0)/1000;
   // V0.99.58 : refus du noyau → trou rebouché par un bouchon (occDelReboucher), voir plus bas
   const essai=set=>{
-    try{return occDeleteFacesOnce(result,set);}
-    catch(e){try{return occDelReboucher(result,set);}catch(e2){throw e;}}
+    const lim=Math.min(DEL_ESSAI_S,reste());
+    if(lim<0.3){coupe=true;const e=new Error('temps de calcul écoulé');e.trop=true;throw e;}
+    try{return occDeleteFacesOnce(result,set,lim);}
+    catch(e){
+      if(e&&e.trop)coupe=true;
+      if(reste()<0.3)throw e;
+      try{return occDelReboucher(result,set);}catch(e2){throw e;}
+    }
   };
   // V0.99.65 : congés de raccord qui bordent les faces choisies, retirés avec elles d'abord (constat de
   // Fred, rainure de la platine STEP : « l'idée est de les enlever, puis rapprocher les faces restantes et
@@ -1346,6 +1364,7 @@ function occDelFacesTry(result,hs){
   if(!r&&hs.length>1&&hs.length<=DEL_ISOLE_MAX){
     const garde=[];
     for(const h of hs){
+      if(reste()<0.3){coupe=true;break;}
       try{const t=essai(garde.concat([h]));try{t.delete();}catch(e){}garde.push(h);}catch(e){}
     }
     if(garde.length){
@@ -1353,6 +1372,7 @@ function occDelFacesTry(result,hs){
       if(r)kept=garde.length;
     }
   }
+  if(coupe)warnings.push(`certains essais arrêtés au bout de ${DEL_ESSAI_S} s (le noyau ne trouvait pas) — essayez les faces séparément ou ajoutez leurs voisines`);
   return{r,kept:r?kept:0,err:r?null:String((echec&&echec.message)||echec),warnings};
 }
 const DEL_RACCORD_RANGS=2;

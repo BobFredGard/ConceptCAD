@@ -15,7 +15,7 @@ const VARIANTES={
   },
   // Même recette avec fils. La réserve de fils (8) est OCCT_MT_FILS_MAX de src/96 : garder les deux égaux.
   mt:{
-    image:'ghcr.io/taucad/opencascade.js:3.1.0-multi-threaded',
+    image:'ghcr.io/taucad/opencascade.js@sha256:10b1b3c60c88d090bef61f27f00ad838af233066a8d2e04541557c71599e9373', // multi-threaded, 3.1.0 (V1.7.17 : épinglée comme v3)
     args:(yml)=>['--config','multi-threaded','link','/src/'+yml],
     flags:['-pthread','-sSHARED_MEMORY=1','-sPTHREAD_POOL_SIZE=Math.min(navigator.hardwareConcurrency||4,8)','-sENVIRONMENT=web,worker,node'],
   },
@@ -29,9 +29,28 @@ function sh(cmd,args,opts={}){
   return r.stdout;
 }
 
+// V1.7.17 : copie de BOPAlgo_RemoveFeatures (suppression de faces) renommée CCRemoveFeatures, prise dans
+// l'image même, où la découpe des faces prolongées (TrimFace) reçoit enfin le suivi de progression : le
+// chronomètre de CCDefeaturing peut l'arrêter (sans cela, 110 s sans un seul contrôle sur Carter Droit).
+// Chaque retouche est vérifiée : une image d'OCCT différente arrête la fabrication au lieu d'un noyau faux.
+function suppressionInterruptible(v){
+  const D='/opencascade.js/deps/OCCT/src/ModelingAlgorithms/TKBO/BOPAlgo/';
+  const lire=f=>sh('docker',['run','--rm','--entrypoint','cat',VARIANTES[v].image,D+f],{capture:true});
+  const ren=t=>t.replace(/BOPAlgo_RemoveFeatures/g,'CCRemoveFeatures').replace(/\bVectorOfFillGap\b/g,'CCVectorOfFillGap').replace(/\bFillGap\b/g,'CCFillGap');
+  const retouche=(t,a,b,nom)=>{const n=typeof a==='string'?t.split(a).length-1:(t.match(new RegExp(a.source,'g'))||[]).length;if(n!==1)throw new Error('CCRemoveFeatures : retouche « '+nom+' » trouvée '+n+' fois');return t.replace(a,b);};
+  const h=ren(lire('BOPAlgo_RemoveFeatures.hxx'));
+  let c=ren(lire('BOPAlgo_RemoveFeatures.cxx'));
+  c=retouche(c,'#include <CCRemoveFeatures.hxx>','','en-tête');
+  c=retouche(c,/for \(int i = 1; i <= aNbF && aPS\.More\(\); \+\+i, aPS\.Next\(\)\)(\s*\{[^}]*?)TrimFace\(aFExt, aFOriginal, aFeatureEdgesMap, anEFExtMap, aGFInter\);/,
+    (m,corps)=>'for (int i = 1; i <= aNbF && aPS.More(); ++i)'+corps+'TrimFace(aFExt, aFOriginal, aFeatureEdgesMap, anEFExtMap, aGFInter, aPS.Next());','boucle TrimFace');
+  c=retouche(c,/(void TrimFace\([^)]*?BOPAlgo_Builder&\s+theGFInter)\)/,(m,d)=>d+', const Message_ProgressRange& theRange)','signature TrimFace');
+  c=retouche(c,'aGFTrim.Perform();','aGFTrim.Perform(theRange);','découpe');
+  return '// ---- CCRemoveFeatures : copie retouchée de BOPAlgo_RemoveFeatures (voir occt-build/build.cjs) ----\n'+h+'\n'+c+'\n// ---- fin CCRemoveFeatures ----\n';
+}
+
 function rendre(work,v){
   let yml=fs.readFileSync(path.join(HERE,'recettes',`conceptcad-v3.yml`),'utf8');
-  fs.copyFileSync(path.join(HERE,'extras','conceptcad_extras.cpp'),path.join(work,'conceptcad_extras.cpp'));
+  fs.writeFileSync(path.join(work,'conceptcad_extras.cpp'),suppressionInterruptible(v)+'\n'+fs.readFileSync(path.join(HERE,'extras','conceptcad_extras.cpp'),'utf8'));
   // Liste complète des classes du noyau publié (full.yml de l'image).
   const full=sh('docker',['run','--rm','--entrypoint','cat',VARIANTES[v].image,'/opencascade.js/build-configs/full.yml'],{capture:true});
   const syms=[...full.matchAll(/^\s*- symbol: (\S+)\s*$/gm)].map(m=>m[1]);
