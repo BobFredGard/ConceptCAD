@@ -1613,18 +1613,19 @@ function* faoGenScallopIt(mesh,o){
   // point de plus de 0,12 mm. V1.7.13 : points posés par moitiés successives, deux passages, et
   // à défaut une spline de raccordement (idée de Fred) tangente à la passe de part et d'autre.
   const projEx=function(sx,sy,sz){
+    // V1.7.15 : pente par différences avant (3 descentes au lieu de 5), arrêt à 1 µm
     let x=sx,y=sy;const h=0.01;
     for(let it=0;it<8;it++){
-      const z=drop.tip(x,y),zx1=drop.tip(x+h,y),zx0=drop.tip(x-h,y),zy1=drop.tip(x,y+h),zy0=drop.tip(x,y-h);
-      if(!(z>-1/0&&zx1>-1/0&&zx0>-1/0&&zy1>-1/0&&zy0>-1/0))return null;
-      const gx=(zx1-zx0)/(2*h),gy=(zy1-zy0)/(2*h);
+      const z=drop.tip(x,y),zx1=drop.tip(x+h,y),zy1=drop.tip(x,y+h);
+      if(!(z>-1/0&&zx1>-1/0&&zy1>-1/0))return null;
+      const gx=(zx1-z)/h,gy=(zy1-z)/h;
       const rx=x-sx,ry=y-sy,rz=z-sz;
       const bx=-(rx+gx*rz),by=-(ry+gy*rz);
       const a11=1+gx*gx,a12=gx*gy,a22=1+gy*gy,det=a11*a22-a12*a12;
       if(!(det>1e-12))return null;
       let dx=(a22*bx-a12*by)/det,dy=(a11*by-a12*bx)/det;
       const dl=Math.hypot(dx,dy);if(dl>0.1){dx*=0.1/dl;dy*=0.1/dl;}
-      x+=dx;y+=dy;if(dl<2e-4)break;
+      x+=dx;y+=dy;if(dl<1e-3)break;
     }
     const z=drop.tip(x,y);return z>-1/0?{x:x,y:y,z:z}:null;
   };
@@ -1718,7 +1719,7 @@ function* faoGenScallopIt(mesh,o){
       if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
       else if(fin2)P=roundV(P,false,lp);}
     else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
-    if(fin2){P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);}
+    if(fin2){const tc0=Date.now();P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);diag.msCoudes=(diag.msCoudes||0)+Date.now()-tc0;}
     if(!lp.seam)lvlAdd(lp,P);
     // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
     const Q=[P[0]];
@@ -1791,8 +1792,11 @@ function* faoGenScallopIt(mesh,o){
       for(let s=0;s<=nS;s++){const v=Lc*s/nS;while(kk<P.length-2&&sl[kk+1]<v)kk++;const d=sl[kk+1]-sl[kk],u=d>0?(v-sl[kk])/d:0;
         const x=P[kk].x+(P[kk+1].x-P[kk].x)*u,y=P[kk].y+(P[kk+1].y-P[kk].y)*u;
         const tx=P[kk+1].x-P[kk].x,ty=P[kk+1].y-P[kk].y,tl=Math.hypot(tx,ty)||1,ux=-ty/tl,uy=tx/tl;
-        let ba=-1,bw=0;const W=0.6*g;
-        for(let w=-W;w<=W+1e-9;w+=0.02){const a2=angAt(x+ux*w,y+uy*w,ux,uy);if(a2>ba){ba=a2;bw=w;}}
+        // mêmes points que angAt (pas 0,02, ±0,08), chaque descente calculée une seule fois
+        let ba=-1,bw=0;const W=0.6*g,nw=Math.floor(W/0.02+1e-9),zs=new Float64Array(2*nw+9);
+        for(let q=0;q<zs.length;q++){const w=(q-nw-4)*0.02;zs[q]=drop.tip(x+ux*w,y+uy*w);}
+        for(let q=4;q<zs.length-4;q++){const z0=zs[q],zm=zs[q-4],zp=zs[q+4];if(!(z0>-1/0&&zm>-1/0&&zp>-1/0))continue;
+          const a2=Math.atan((zp-z0)/0.08)-Math.atan((z0-zm)/0.08);if(a2>ba){ba=a2;bw=(q-nw-4)*0.02;}}
         R2.push(ba>TH*0.5?{x:x+ux*bw,y:y+uy*bw}:null);}
       // lissage du recalage (le bruit de 0,02 mm ferait des zigzags), puis Z exact
       for(let it=0;it<4;it++)for(let q=1;q<R2.length-1;q++){const a2=R2[q-1],p=R2[q],b=R2[q+1];if(!a2||!p||!b)continue;R2[q]={x:(a2.x+2*p.x+b.x)/4,y:(a2.y+2*p.y+b.y)/4};}
@@ -1810,7 +1814,7 @@ function* faoGenScallopIt(mesh,o){
     });
     diag.crayons=nC||undefined;
   };
-  crayons();
+  {const tc0=Date.now();crayons();diag.msCrayons=Date.now()-tc0;diag.msAvant=tc0-t0;}
   yield moves;
   // distance au SEGMENT le plus proche (2026-10-14-006 : la distance au
   // sommet le plus proche voyait à 4,5 mm un anneau à 1 mm — Douglas-Peucker

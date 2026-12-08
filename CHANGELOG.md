@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**972 versions**, de `2026-09-28b` à `V1.7.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**973 versions**, de `2026-09-28b` à `V1.7.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11298,3 +11298,22 @@ Les grands congés (pli de plus de ~1 mm de rayon) ne sont pas concernés : les 
 - Pièce de Fred (Node, vrai noyau) : 38 passes crayon, 1,9 m de coupe en plus, au fond des congés des alvéoles et autour du fond de la pièce. À l'endroit de la capture, la passe crayon descend exactement sur le fond du congé (x 41,9, de z −5,2 à −21,5). Remontées : 33 → 56. Durée d'usinage : 108,8 → 110,7 min.
 - Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
 - `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.
+
+## V1.7.15 - Finition 3D (crêtes constantes) : calcul des coudes et de la passe crayon deux fois plus rapide
+
+**Demande** (Fred, 08/12, SIRAP-14-002, en V1.7.14) : « La génération du parcours est beaucoup plus longue », « J'attends encore », « 2min toujours en cours ».
+
+**Cause** : mesure sur sa pièce (Node, vrai noyau), dans le calcul du parcours :
+- l'adoucissement des coudes des V1.7.12-13 prenait 51 s ;
+- la passe crayon de la V1.7.14 prenait 35 s.
+
+Les deux reposent des points sur la surface de l'outil en appelant beaucoup de fois la descente outil, souvent aux mêmes endroits.
+
+**Correctif** (`89-fao-cretes`) :
+- passe crayon : en travers du congé, chaque descente outil n'est calculée qu'une fois (mêmes points, même résultat) ;
+- point reposé au plus près : pente par différences avant (3 descentes au lieu de 5 par essai), arrêt à 1 µm au lieu de 0,2 µm. Z reste la descente outil exacte : jamais de surcoupe.
+- `diag.msCoudes` et `diag.msCrayons` gardent le temps de chaque étape.
+
+CACHE_VER changé : quelques coudes limites changent de choix (160 points déplacés de plus de 0,05 mm sur 273 000).
+
+**Test** : pièce de Fred : coudes 51 → 28 s, passe crayon 35 → 15,5 s, calcul total de l'opération 372 → 320 s. Même nombre de passes crayon (38), mêmes remontées (56), même durée d'usinage (110,7 min). Contrôle de la pièce sur tout le parcours : aucun passage sous la cote ; crête inchangée (0,027 mm). `test_fao_cretes`, `test_fao_sens` et `test_fao_gamme_3d` verts. `npm run ci` vert.
