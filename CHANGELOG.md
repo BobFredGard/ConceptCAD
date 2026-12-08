@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**970 versions**, de `2026-09-28b` à `V1.7.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**971 versions**, de `2026-09-28b` à `V1.7.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11247,5 +11247,29 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
   - sur toute la pièce : 2 360 → 1 503 ;
   - au point de la capture, la passe tourne de 10 à 12° par point au lieu de 51°, comme Fusion.
 - Vue de côté des grandes parois : mêmes passes qu'en V1.7.7, sans dent de scie. Remontées : 33 (inchangé). Durée d'usinage : 108,8 min (inchangée).
+- Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
+- `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.
+
+## V1.7.13 - Finition 3D (crêtes constantes) : spline de raccordement dans les congés R3,3
+
+**Demande** (Fred, 08/12, SIRAP-14-002, après la V1.7.12) : « On est pas loin de la vérité. Tu peux pousser encore ? », puis « et si tu crées une spline de raccordement à ce niveau-là, sur le R3,3 ».
+
+**Cause** : en V1.7.12, environ une passe sur cinq gardait un trait droit en biais à l'endroit de la capture. Sur ces passes, deux coudes se suivent (30° puis 41°), séparés de 0,57 mm. Le premier était adouci ; le second était sauté, parce que sa zone chevauchait celle du premier. Fusion remplace les deux par un seul virage doux d'environ 0,3 mm.
+
+**Correctif** (`89-fao-cretes`, `coudes3`) :
+- les points ajoutés sont posés par moitiés successives jusqu'à 0,03 mm ; chacun part du milieu de deux points déjà sur la surface, donc il bouge peu, même sur un long segment ;
+- deux passages, pour reprendre les coudes voisins d'un coude déjà traité ;
+- à défaut, la **spline de raccordement** proposée par Fred : une courbe tangente à la passe au moins 0,3 mm avant et après le coude, dont chaque point est reposé au plus près sur la surface (Z = descente outil exacte, jamais de surcoupe) ; elle n'est gardée que si la passe y tourne nettement moins fort, raccords compris, sans s'écarter de plus de 0,3 mm de la passe d'origine ni sortir de la zone.
+
+CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : gouttière R3,3, coudes de plus de 34° en 3D : 57 → 4 (12 en V1.7.12) ; aucune surcoupe.
+- Pièce de Fred (Node, vrai noyau), angles de plus de 40° en 3D (V1.7.11 → V1.7.12 → V1.7.13 ; Fusion) :
+  - à l'endroit de la capture : 24 → 11 → 7 (Fusion : 2), et plus aucun trait droit en biais ;
+  - sur la grande paroi voisine : 30 → 1 → 0 (Fusion : 0) ;
+  - sur toute la pièce : 2 360 → 1 503 → 1 269.
+- Autre coin du même genre (x -75, y 95) : passes anguleuses en V1.7.11, tracé maintenant semblable à celui de Fusion.
+- Aucun nouveau demi-tour (virages de plus de 100° : 846, comme en V1.7.11). Vue de côté des grandes parois sans dent de scie. Remontées : 33. Durée d'usinage : 108,8 min (inchangée).
 - Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée).
 - `test_fao_sens`, `test_fao_gamme_3d` et `npm run ci` verts.

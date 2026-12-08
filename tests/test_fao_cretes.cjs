@@ -122,7 +122,7 @@ const FIX=path.join(__dirname,'fixtures');
     "const mvG0=faoGenScallop(gou,{step:0.35,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zg,coudes:0});",
     "const vG=vifs(mvG),vG0=vifs(mvG0),dgG=mvG.diag||{};",
     "const drG=faoScDropper(gou,'ball',6,0,0);let gG=0;for(const b of mvG){if(b.r)continue;const g=drG.tip(b.x,b.y)-b.z;if(g>gG)gG=g;}",
-    "p('gouttière R3,3 (bande du congé) : coudes arrondis '+(dgG.coudes||0)+', angles vifs '+vG+' (sans '+vG0+'), surcoupe max '+gG.toFixed(4));",
+    "p('gouttière R3,3 (bande du congé) : coudes arrondis '+(dgG.coudes||0)+' dont splines '+(dgG.splines||0)+', angles vifs '+vG+' (sans '+vG0+'), surcoupe max '+gG.toFixed(4));",
     "att((dgG.coudes||0)>0&&vG<=vG0*0.4,'gouttière R3,3 : coudes arrondis (angles vifs '+vG+' contre '+vG0+')');",
     "att(gG<0.01,'gouttière R3,3 : aucune surcoupe (max '+gG.toFixed(4)+')');",
     // bidir : différent, même couverture

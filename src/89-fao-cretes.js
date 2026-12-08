@@ -1610,7 +1610,8 @@ function* faoGenScallopIt(mesh,o){
   // pas à la verticale ni d'arc vu de dessus : en V1.7.10, un arc XY descendu à la verticale
   // plongeait dans le congé, dents de scie sur les parois raides). Gardé seulement si la passe y
   // tourne alors nettement moins fort (raccords compris), sans sortir de la zone ni bouger un
-  // point de plus de 0,12 mm.
+  // point de plus de 0,12 mm. V1.7.13 : points posés par moitiés successives, deux passages, et
+  // à défaut une spline de raccordement (idée de Fred) tangente à la passe de part et d'autre.
   const projEx=function(sx,sy,sz){
     let x=sx,y=sy;const h=0.01;
     for(let it=0;it<8;it++){
@@ -1645,23 +1646,54 @@ function* faoGenScallopIt(mesh,o){
     for(let i=1;i<(open?n-1:m);i++){
       if(P[i].cliff||P[i-1].cliff||P[i+1].cliff)continue;
       const th=ang(i,0.15);if(!(th>0.35)||th>2.4)continue;
-      const s0=s[i-1],s1=s[i+1];
-      if(s0<lastS1||s[i]-s0>0.8||s1-s[i]>0.8)continue;
-      // points intermédiaires des deux segments, reposés au plus près sur la surface
-      const k=Math.max(4,Math.ceil((s1-s0)/0.03)),pts=[];let bad=false;
-      for(let q=1;q<k&&!bad;q++){
-        const pm=at(s0+(s1-s0)*q/k),p=projEx(pm.x,pm.y,pm.z);
-        if(!p||Math.hypot(p.x-pm.x,p.y-pm.y,p.z-pm.z)>0.12||(zoneAt&&!zoneAt(p.x,p.y))){bad=true;break;}
-        pts.push(p);}
-      if(bad)continue;
-      // gardé seulement s'il tourne vraiment moins fort que le coude, raccords compris, sans retour en arrière
-      const sq=[at(s0-0.12),P[i-1]].concat(pts,[P[i+1],at(s1+0.12)]);
-      let mx=0;for(let q=1;q<sq.length-1;q++){const a=sq[q-1],b=sq[q],c=sq[q+1];
-        const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-b.x,vy=c.y-b.y,vz=c.z-b.z,lu=Math.hypot(ux,uy,uz),lv=Math.hypot(vx,vy,vz);
-        if(lu<1e-5||lv<1e-5)continue;
-        const an=Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy+uz*vz)/(lu*lv))));if(an>mx)mx=an;}
-      if(!(mx<Math.min(0.4,th*0.6)))continue;
-      reps.push({s0:s0,s1:s1,pts:pts});lastS1=s1;
+      // virage max de la passe remplacée, raccords compris
+      const virage=function(s0,A,pts,B,s1){
+        const sq=[at(s0-0.12),A].concat(pts,[B,at(s1+0.12)]);
+        let mx=0;for(let q=1;q<sq.length-1;q++){const a=sq[q-1],b=sq[q],c=sq[q+1];
+          const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-b.x,vy=c.y-b.y,vz=c.z-b.z,lu=Math.hypot(ux,uy,uz),lv=Math.hypot(vx,vy,vz);
+          if(lu<1e-5||lv<1e-5)continue;
+          const an=Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy+uz*vz)/(lu*lv))));if(an>mx)mx=an;}
+        return mx;};
+      const lim=Math.min(0.4,th*0.6);
+      let rep=null;
+      {const s0=s[i-1],s1=s[i+1];
+      if(!(s0<lastS1||s[i]-s0>0.8||s1-s[i]>0.8)){
+      // 1) points intermédiaires des deux segments, reposés au plus près sur la surface, par moitiés
+      // successives jusqu'à 0,03 mm : chaque point part du milieu de deux points déjà sur la
+      // surface, il ne bouge que de peu (même sur un segment de 0,6 mm qui coupe le pli)
+      const pts=[];let bad=false;
+      const ref=function(a,b,d){
+        if(bad||d>6||Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z)<=0.03)return;
+        const mx_=(a.x+b.x)/2,my_=(a.y+b.y)/2,mz_=(a.z+b.z)/2,p=projEx(mx_,my_,mz_);
+        if(!p||Math.hypot(p.x-mx_,p.y-my_,p.z-mz_)>0.12||(zoneAt&&!zoneAt(p.x,p.y))){bad=true;return;}
+        ref(a,p,d+1);pts.push(p);ref(p,b,d+1);};
+      ref(P[i-1],P[i],0);pts.push({x:P[i].x,y:P[i].y,z:P[i].z});ref(P[i],P[i+1],0);
+      if(!bad&&virage(s0,P[i-1],pts,P[i+1],s1)<lim)rep={s0:s0,s1:s1,pts:pts};}}
+      if(!rep){
+        // 2) (idée de Fred : « une spline de raccordement à ce niveau-là, sur le R3,3 ») : deux coudes
+        // proches (30° puis 41° à 0,57 mm, ou plus) → une seule courbe tangente à la passe avant et
+        // après le congé (au moins 0,3 mm de chaque côté), chaque point reposé au plus près sur la surface
+        let j0=i-1,j1=i+1;
+        while(j0>0&&s[i]-s[j0]<0.3)j0--;
+        while(j1<(open?n-1:m)&&s[j1]-s[i]<0.3)j1++;
+        const s0=s[j0],s1=s[j1];let ok=s0>=lastS1&&s[i]-s0<=1.0&&s1-s[i]<=1.0&&(open||(j0>0&&j1<m));
+        for(let j=j0;ok&&j<=j1;j++)if(P[j].cliff)ok=false;
+        if(ok){
+          const A=P[j0],B=P[j1],a0=at(s0-0.15),b1=at(s1+0.15);
+          const nrm=function(x,y,z){const l=Math.hypot(x,y,z)||1;return [x/l,y/l,z/l];};
+          const TA=nrm(A.x-a0.x,A.y-a0.y,A.z-a0.z),TB=nrm(b1.x-B.x,b1.y-B.y,b1.z-B.z);
+          const Lc=Math.hypot(B.x-A.x,B.y-A.y,B.z-A.z),k=Math.max(6,Math.ceil((s1-s0)/0.03)),pts=[];
+          for(let q=1;q<k&&ok;q++){const u=q/k,u2=u*u,u3=u2*u,h00=2*u3-3*u2+1,h10=u3-2*u2+u,h01=-2*u3+3*u2,h11=u3-u2;
+            const hx=h00*A.x+h10*Lc*TA[0]+h01*B.x+h11*Lc*TB[0],hy=h00*A.y+h10*Lc*TA[1]+h01*B.y+h11*Lc*TB[1],hz=h00*A.z+h10*Lc*TA[2]+h01*B.z+h11*Lc*TB[2];
+            const p=projEx(hx,hy,hz);
+            if(!p||Math.hypot(p.x-hx,p.y-hy,p.z-hz)>0.15||(zoneAt&&!zoneAt(p.x,p.y))){ok=false;break;}
+            const po=at(s0+(s1-s0)*u);if(Math.hypot(p.x-po.x,p.y-po.y,p.z-po.z)>0.3){ok=false;break;}
+            pts.push(p);}
+          if(ok&&virage(s0,A,pts,B,s1)<lim){rep={s0:s0,s1:s1,pts:pts};diag.splines=(diag.splines||0)+1;}
+        }
+      }
+      if(!rep)continue;
+      reps.push(rep);lastS1=rep.s1;
     }
     if(!reps.length)return P;
     diag.coudes=(diag.coudes||0)+reps.length;
@@ -1686,7 +1718,7 @@ function* faoGenScallopIt(mesh,o){
       if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
       else if(fin2)P=roundV(P,false,lp);}
     else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
-    if(fin2)P=coudes3(P,!lp.closed);
+    if(fin2){P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);}
     if(!lp.seam)lvlAdd(lp,P);
     // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
     const Q=[P[0]];
