@@ -107,25 +107,6 @@ const FIX=path.join(__dirname,'fixtures');
     "p('losange : V arrondis '+(dgL.vRonds||0)+', points > 60° '+dvL.n60+' (sans arrondi '+dvL0.n60+'), virage max '+dvL.mx.toFixed(0)+'° ; écart max à une passe '+cvL.w.toFixed(2)+' mm (sans '+cvL0.w.toFixed(2)+')');",
     "att((dgL.vRonds||0)>0&&(dgL.vAxes||0)>0&&dvL.n60<dvL0.n60*0.3,'losange : pointes en V arrondies, passes sur l axe (points > 60° : '+dvL.n60+' contre '+dvL0.n60+', axes '+(dgL.vAxes||0)+')');",
     "att(cvL.w<=cvL0.w+0.15,'losange : pas de crête laissée par les arrondis ('+cvL.w.toFixed(2)+' mm, sans '+cvL0.w.toFixed(2)+')');",
-    // V1.7.8 (Fred, SIRAP-14-002 : « petites bosses » alignées ; Fusion y fait une courbe ronde) :
-    // gouttière en biais (30°), fond plat raccordé à une pente de 75° par un congé R3,3 ; la boule
-    // R3 n'y a que 0,3 mm de rayon pour son centre. Les anneaux qui la traversent en biais ne
-    // font plus d'angles vifs (±0,1 mm), et jamais de surcoupe.
-    "const prof=function(u){const R=3.3,a=75*Math.PI/180;if(u<=0)return 0;const ua=R*Math.sin(a);if(u<=ua)return R-Math.sqrt(R*R-u*u);return (R-R*Math.cos(a))+(u-ua)*Math.tan(a);};",
-    "const gou=mkHF(function(x,y){return Math.min(prof(x*0.866+y*0.5),20);},30,20,0.25);",
-    "const zg=function(x,y){return Math.abs(x)<=24&&Math.abs(y)<=15;};",
-    "const vifs=function(mv){let n=0;for(const c of loopsOf(mv)){const s=[0];for(let i=1;i<c.length;i++)s.push(s[i-1]+Math.hypot(c[i].x-c[i-1].x,c[i].y-c[i-1].y));const L=s[s.length-1];",
-    "  const at=function(v){let k=0;while(k<c.length-2&&s[k+1]<v)k++;const u=(s[k+1]-s[k])>0?(v-s[k])/(s[k+1]-s[k]):0;return {x:c[k].x+(c[k+1].x-c[k].x)*u,y:c[k].y+(c[k+1].y-c[k].y)*u};};",
-    "  for(let i=0;i<c.length;i++){if(s[i]<0.3||s[i]>L-0.3)continue;const q=c[i];const uq=q.x*0.866+q.y*0.5;if(Math.abs(q.x)>20||Math.abs(q.y)>11||Math.abs(q.y)<2||uq<-1||uq>4)continue;const a=at(s[i]-0.1),d=at(s[i]+0.1);",
-    "    const ux=q.x-a.x,uy=q.y-a.y,vx=d.x-q.x,vy=d.y-q.y,lu=Math.hypot(ux,uy),lv=Math.hypot(vx,vy);if(lu<0.05||lv<0.05)continue;",
-    "    if(Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/(lu*lv))))>0.4)n++;}}return n;};",
-    "const mvG=faoGenScallop(gou,{step:0.35,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zg});",
-    "const mvG0=faoGenScallop(gou,{step:0.35,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zg,coudes:0});",
-    "const vG=vifs(mvG),vG0=vifs(mvG0),dgG=mvG.diag||{};",
-    "const drG=faoScDropper(gou,'ball',6,0,0);let gG=0;for(const b of mvG){if(b.r)continue;const g=drG.tip(b.x,b.y)-b.z;if(g>gG)gG=g;}",
-    "p('gouttière R3,3 (bande du congé) : coudes arrondis '+(dgG.coudes||0)+', angles vifs '+vG+' (sans '+vG0+'), surcoupe max '+gG.toFixed(4));",
-    "att((dgG.coudes||0)>0&&vG<=vG0*0.6,'gouttière R3,3 : coudes arrondis (angles vifs '+vG+' contre '+vG0+')');",
-    "att(gG<0.01,'gouttière R3,3 : aucune surcoupe (max '+gG.toFixed(4)+')');",
     // bidir : différent, même couverture
     "const mvB=faoGenScallop(cuv,{step:1,toolD:6,kind:'ball',laisse:0,secu:30,zoneAt:zone,sens:'bidir'});",
     "att(JSON.stringify(mvB)!==JSON.stringify(mv),'cuvette : bidir différent du sens unique');",

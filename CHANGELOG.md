@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**968 versions**, de `2026-09-28b` à `V1.7.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**969 versions**, de `2026-09-28b` à `V1.7.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11210,3 +11210,19 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_fao_cretes` : gouttière en biais, fond plat raccordé à une pente de 75° par un congé R3,3, boule Ø6 au pas de 0,35. Dans la bande du congé, angles vifs : 242 → 96, avec 191 coudes arrondis et aucune surcoupe. Les contrôles d'avant sont inchangés.
 - Pièce de Fred (Node, vrai noyau) : 2 493 coudes arrondis. À l'endroit de la capture, le tracé rejoint celui de Fusion. Contrôle de la pièce sur tout le parcours : aucun passage sous la cote. Crête inchangée (0,027 mm dans la nervure mesurée). Remontées : 33 (inchangé). Durée : 108,8 → 109,1 min.
 - `npm run ci` vert.
+
+## V1.7.11 - Finition 3D (crêtes constantes) : arrondi des coudes de la V1.7.10 retiré
+
+**Demande** (Fred, 08/12, SIRAP-14-002, captures de la simulation en V1.7.10) : « c'est pire », puis « Bin, sur tes images c'était mieux ! ». Sur les parois raides, les passes faisaient des dents de scie.
+
+**Cause** : l'arrondi des coudes de la V1.7.10 était fait vu de dessus. Sur une paroi raide, un petit arc vu de dessus fait plonger l'outil dans le creux du congé, puis remonter : un crochet à chaque passe. Mes images de contrôle étaient des vues de dessus, à un seul endroit ; une paroi presque verticale y tient dans un trait, donc les crochets n'y apparaissaient pas. Mesure sur toute la pièce, en 3D, par rapport à la V1.7.7 : 5 818 points déplacés de plus de 0,1 mm, presque tous le long des grandes parois.
+
+**Essais écartés** :
+- arc limité à un tiers de pas de la passe d'origine en 3D : il reste 1 419 points déplacés, et la vue de côté montre encore les crochets ;
+- arc seulement sur les angles vifs en 3D et sur pente douce (< 45°) : 24 arcs sur toute la pièce, et les bosses de la capture reviennent, car elles sont sur des pentes raides.
+
+**Correctif** : `89-fao-cretes` et `test_fao_cretes` reviennent à la V1.7.9, donc au parcours de la V1.7.7. CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Reste à faire** : les petites bosses alignées de la capture de Fred, sur les pentes raides des congés R3,3, restent comme en V1.7.7. Pour aller plus loin, il faut d'abord comparer en 3D, et pas seulement vu de dessus, la façon dont Fusion (programme 1001.mpf) traverse ces congés.
+
+**Test** : pièce de Fred (Node, vrai noyau) : parcours identique à celui de la V1.7.7 (même nombre de points, mêmes chiffres). `test_fao_cretes` et `npm run ci` verts.
