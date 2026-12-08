@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**961 versions**, de `2026-09-28b` à `V1.7.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**962 versions**, de `2026-09-28b` à `V1.7.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11093,3 +11093,25 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 - `test_fao_trochoidale` 3b : les passes en grands cercles sont des arcs seuls, sans aucun « petit, grand, petit ». La prise reste ≤ pas, tout est vidé sauf les coins, sans coupe dans la pièce.
 - Pièce de Fred : 161 passes de paroi à paroi (162 en fond de cuve). Le programme passe de 1 343 à 1 018 lignes. Il reste 0,017 mm sur les parois, sans coupe.
 - `npm run ci` vert.
+
+## V1.7.4 - Trochoïdal : retours dans le vide au choix, chacun dans sa couleur
+
+**Demande** (Fred, 08/12) : « Sur les parcours, on ne voit pas les mouvements en rapide, tout est bleu. » Puis : « Les 3 avec changement de couleur et 3 options, au choix de l'opérateur », « mais prévoir une couleur par type », « du moins ceux qui n'existent pas encore ».
+
+**Cause** : après chaque passe, la fraise revient au départ de la suivante en restant au fond, dans le vidé. Ces retours étaient des G1 à l'avance de coupe, dessinés en bleu comme la coupe.
+
+**Correctif** :
+- `89-fao-trochoidale` : nouveau réglage « Retours dans le vide » (`op.trRetour`), avec trois choix :
+  - à l'avance de liaison, proposé (`m.lk`) ;
+  - à l'avance de coupe (`m.tr`, comme une liaison au contact) ;
+  - en rapide au fond (`m.g0`).
+- `faoTrFLiaison` : avance de liaison réglable. Proposée : 3 × l'avance de coupe, au plus la vitesse des rapides du posage.
+- `88-fao-60` : le post écrit `G1 … F` liaison ou `G0` au fond, sans avance de plongée après. Dans l'aperçu, les retours à l'avance de liaison sont violets (`FAO_COL_LIAISON`, seul type nouveau) ; les autres prennent la couleur des liaisons ou des rapides.
+- `88-fao-61` : survol et légende « Retour à l'avance de liaison ».
+- `88-fao-70` : couleurs et temps de la simulation.
+- `88-fao-50` : seules les opérations Trochoïdal sont recalculées (`_trV`).
+
+**Test** :
+- `test_fao_trochoidale` 3c : trois choix exclusifs, retours au fond en ligne droite, couleurs de l'aperçu, avance proposée ou saisie.
+- Pièce de Fred : 226 retours, programme vérifié pour les trois choix (F5000, ou G0 Z-42), violet à l'écran.
+- `npm run ci` vert (264 suites).

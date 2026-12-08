@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.7.3';
+const APP_VER='V1.7.4';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -58722,6 +58722,8 @@ function faoOpSig(op){
   // V1.6.6 : chanfreins auto — cône contrôlé sur toute sa hauteur, angles 60–120°, bord de poche ronde :
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
   if(op&&op.type==='chamfer'&&op.auto)o._chaV=2;
+  // V1.7.4 : retours dans le vide étiquetés (Trochoïdal) — seules ces opérations sont à régénérer
+  if(op&&op.type==='troch')o._trV=2;
   return o;
 }
 let faoMovesFpMap=null;
@@ -61860,6 +61862,8 @@ function faoPost(job,postId){
       // surcharge de l'opération). Par défaut identiques au groupe → sortie inchangée.
       const CB=b.cut||faoOpCutting(b.op,job);
       const SB=faoFmtS(CB.s), F=faoFmtF(CB.f), FP=faoFmtF(CB.plunge), FE=faoFmtF(CB.entry), FR=faoFmtF(CB.retract);
+      // V1.7.4 : retours dans le vide du Trochoïdal — à l'avance de liaison (m.lk) ou en G0 au fond (m.g0)
+      const FL=(b.op&&b.op.type==='troch'&&typeof faoTrFLiaison==='function')?faoFmtF(faoTrFLiaison(b.op,job)):F;
       if(SB!==sCur){ nc('S'+SB); sCur=SB; }
       // V0.95.3 : copie d'une répétition — origine propre (G55…) et libellé
       if(b.xf&&b.xf.wcs&&b.xf.wcs!==wcsCur){ nc('G0 Z'+faoFmtXYZ(safe-OZ)); nc(b.xf.wcs); wcsCur=b.xf.wcs; if(prev)prev={x:prev.x,y:prev.y,z:safe}; }
@@ -62038,6 +62042,8 @@ function faoPost(job,postId){
           }else if(m.pgd&&!m.arc){ mm.x+=+m.pgd[0]||0; mm.y+=+m.pgd[1]||0; }
           const X='X'+faoFmtXYZ(mm.x), Y='Y'+faoFmtXYZ(mm.y), Z='Z'+faoFmtXYZ(mm.z);
           if(m.r){ g0(X,Y,Z); first=true; }
+          else if(m.g0){ nc('G0 '+X+' '+Y+' '+Z); first=false; } // (au fond, dans le vidé : pas de plongée après)
+          else if(m.lk){ swJust=false; nc('G1 '+X+' '+Y+' '+Z+fw(FL)); first=false; }
           else if(m.cmp){ swJust=false; nc(m.cmp+' G1 '+X+' '+Y+' '+Z+fw(F)); first=false; }
           else{
             const plunge=first&&/Z/.test(Z);
@@ -62071,6 +62077,8 @@ function faoPost(job,postId){
         // V0.61.0 : rapides déjà normalisés par faoSeqSafe (dégagement + liaisons).
         const X='X'+faoFmtXYZ(m.x-ox), Y='Y'+faoFmtXYZ(m.y-oy), Z='Z'+faoFmtXYZ(m.z-oz);
         if(m.r){ nc('G0 '+X+' '+Y+' '+Z); first=true; }
+        else if(m.g0){ nc('G0 '+X+' '+Y+' '+Z); first=false; } // V1.7.4 : retour en rapide au fond (pas de plongée après)
+        else if(m.lk){ nc('G1 '+X+' '+Y+' '+Z+fw(FL)); first=false; }
         else if(m.arc){ nc(faoArcWords(m,ox,oy,oz)+fw(m.ent?FE:F)); first=false; }
         else if(CW){ nc(CW+'G1 '+X+' '+Y+' '+Z+fw(F)); first=false; }
         else{
@@ -62251,6 +62259,9 @@ function faoPrevToggleFast(){
 }
 let faoPrevMissing=0; // ops sans parcours en memoire lors du dernier redraw en LECTURE
 const FAO_COL_RAPIDE=0xffd60a, FAO_COL_REMONTEE=0xff2d92; // mêmes couleurs dans l'aperçu et la simulation
+// V1.7.4 (Fred, 08/12 : « une couleur par type, du moins ceux qui n'existent pas encore ») : retour dans le vide à l'avance
+// de liaison (G1 rapide) — violet ; les retours à l'avance de coupe et en G0 gardent les couleurs des liaisons et des rapides
+const FAO_COL_LIAISON=0xbf5af2;
 function faoSegSplit(moves,clip,prev0){
   // Segments par PAIRE CONSECUTIVE de la séquence réelle : coupe->coupe en
   // vert, tout passage par un rapide en rouge. Aucune liaison fantôme.
@@ -62265,7 +62276,7 @@ function faoSegSplit(moves,clip,prev0){
   // REMONTÉES (`ret`) = G0 strictement vertical qui monte, séparé des autres
   // rapides pour être reconnaissable à l'écran.
   // -> {cut:[x,y,z,...], rap:[...], ret:[...], plg:[...], prev:move|null}
-  const out={cut:[],rap:[],ret:[],plg:[],prev:null};
+  const out={cut:[],rap:[],ret:[],plg:[],lk:[],prev:null};
   if(!moves||!moves.length){ out.prev=(prev0===undefined)?null:prev0; return out; }
   let prev=(prev0===undefined)?null:prev0;
   const seg=function(arr,ax,ay,az,bx,by,bz,coupe){
@@ -62282,8 +62293,8 @@ function faoSegSplit(moves,clip,prev0){
       // en vert avec les plongées (demande : « transitions en vert, comme pour
       // la plongée »).
       const ret=!!m.r&&Math.abs(m.x-prev.x)<1e-9&&Math.abs(m.y-prev.y)<1e-9&&m.z>prev.z+1e-9;
-      const arr=ret?out.ret:((m.r)?out.rap:((plg||m.ent||m.tr)?out.plg:out.cut)); // le segment prend la commande de SA destination
-      const coupe=!m.r;
+      const arr=ret?out.ret:((m.r||m.g0)?out.rap:(m.lk?out.lk:((plg||m.ent||m.tr)?out.plg:out.cut))); // le segment prend la commande de SA destination
+      const coupe=!m.r&&!m.g0&&!m.lk; // (V1.7.4 : retours dans le vide hors coupe, non bornés par la zone)
       if(m.arc&&!prev.r){
         let pp={x:prev.x,y:prev.y,z:prev.z};
         faoArcSegs(prev,m).forEach(function(q){
@@ -62375,6 +62386,7 @@ function faoPrevAdd(group,sp){
     add(sp.rap,FAO_COL_RAPIDE,a,2);
     add(sp.ret||[],FAO_COL_REMONTEE,a,2);
   }
+  add(sp.lk||[],FAO_COL_LIAISON,undefined,2);
   add(sp.plg||[],0x30d158,undefined,2);
   return objs;
 }
@@ -62848,7 +62860,7 @@ function faoSurvolDecoupe(moves,clip,out){
   //    l'hélice d'une ébauche entre deux niveaux, suivie de coupe, est une entrée ;
   //  - coupe : tout le reste (remontée verticale en avance comprise, comme l'aperçu).
   // -> {cut, ent, sor, lia, rap, ret} : [ax,ay,az,bx,by,bz,...]
-  const o=out||{cut:[],ent:[],sor:[],lia:[],rap:[],ret:[]};
+  const o=out||{cut:[],ent:[],sor:[],lia:[],rap:[],ret:[],lk:[]};
   if(!moves||!moves.length)return o;
   const n=moves.length, cat=new Array(n), monte=new Array(n);
   for(let i=1;i<n;i++){
@@ -62856,6 +62868,8 @@ function faoSurvolDecoupe(moves,clip,out){
     const vert=Math.abs(m.x-p.x)<1e-9&&Math.abs(m.y-p.y)<1e-9;
     monte[i]=!m.r&&!m.ent&&!m.tr&&!m.stay&&!m.arc&&vert&&m.z>p.z+1e-9;
     if(m.r)cat[i]=(vert&&m.z>p.z+1e-9)?'ret':'rap';
+    else if(m.g0)cat[i]='rap'; // V1.7.4 : retour en rapide au fond
+    else if(m.lk)cat[i]='lk';  // V1.7.4 : retour à l'avance de liaison
     else if(m.tr||m.stay)cat[i]='lia'; // V0.99.97 : passage d'un niveau au suivant en restant en bas (contour)
     else if(m.ent||(vert&&m.z<p.z-1e-9&&!m.arc))cat[i]='es';
     else cat[i]='cut';
@@ -62873,7 +62887,7 @@ function faoSurvolDecoupe(moves,clip,out){
     clip(ax,ay,az,bx,by,bz,function(x1,y1,z1,x2,y2,z2){ arr.push(x1,y1,z1,x2,y2,z2); });
   };
   for(let i=1;i<n;i++){
-    const m=moves[i],prev=moves[i-1],arr=o[cat[i]],coupe=!m.r;
+    const m=moves[i],prev=moves[i-1],arr=o[cat[i]],coupe=!m.r&&!m.g0&&!m.lk;
     if(m.arc&&!prev.r){
       let pp={x:prev.x,y:prev.y,z:prev.z};
       faoArcSegs(prev,m).forEach(function(q){
@@ -62886,7 +62900,7 @@ function faoSurvolDecoupe(moves,clip,out){
 function faoSurvolPas(acc){
   // Pointillés à l'échelle de l'opération : ~1,2 % de la diagonale de son encombrement.
   let x0=1/0,y0=1/0,z0=1/0,x1=-1/0,y1=-1/0,z1=-1/0;
-  ['cut','ent','sor','lia','rap','ret'].forEach(function(k){
+  ['cut','ent','sor','lia','rap','ret','lk'].forEach(function(k){
     const a=acc[k]; if(!a)return;
     for(let i=0;i<a.length;i+=3){
       const x=a[i],y=a[i+1],z=a[i+2];
@@ -62912,7 +62926,7 @@ function faoSurvolTirets(arr,pas){
 }
 function faoSurvolGroupe(e){
   // Tracé de survol d'une opération (toutes ses copies de répétition comprises).
-  const acc={cut:[],ent:[],sor:[],lia:[],rap:[],ret:[]};
+  const acc={cut:[],ent:[],sor:[],lia:[],rap:[],ret:[],lk:[]};
   (e.src||[]).forEach(function(s){
     const b=s&&s.b; if(!b||!b.moves||!b.moves.length)return;
     faoSurvolDecoupe(b.tail?b.moves.concat(b.tail):b.moves,s.clip,acc);
@@ -62941,6 +62955,7 @@ function faoSurvolGroupe(e){
   add(acc.sor,FAO_SURVOL.sor,3);
   add(acc.rap,FAO_COL_RAPIDE,2,true);
   add(acc.ret,FAO_COL_REMONTEE,2,true);
+  add(acc.lk,FAO_COL_LIAISON,2.5);
   g.userData.cats=cats;
   return g;
 }
@@ -63064,6 +63079,7 @@ function faoSurvolLegende(op,cats){
       +(cats.ent?ligne('Entrée (rampe, hélice, plongée)',FAO_SURVOL.ent):'')
       +(cats.sor?ligne('Sortie',FAO_SURVOL.sor):'')
       +(cats.lia?ligne('Liaison au contact',FAO_SURVOL.lia):'')
+      +(cats.lk?ligne('Retour à l’avance de liaison',FAO_COL_LIAISON):'')
       +(cats.rap?ligne('Rapide',FAO_COL_RAPIDE,true):'')
       +(cats.ret?ligne('Remontée',FAO_COL_REMONTEE,true):'')
       +(autres?'<div class="fao-survol-it fao-survol-gris"><svg width="30" height="8"><line x1="1" y1="4" x2="29" y2="4" stroke="'
@@ -63204,12 +63220,13 @@ function faoViewerBuild(setup){
       // Un arc développé ne repousse PAS son move original : ce doublon `.arc` ferait
       // recalculer faoSegLen depuis le bout du développé (i/j relatifs au VRAI départ →
       // centre faux → angle ≈ 2π → temps fictif = gel de ~3-5 s après chaque arc).
-      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0}:m);
+      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0,g0:m.g0?1:0,lk:m.lk?1:0}:m);
       pv=m;
     });
     // 2026-10-16-021 : axe outil de l'opération (repère propre 3+2), en repère posage — null = vertical
     const axO=(function(){ try{ const fr=faoOpFrame(setup,op); return fr?fr.rel.Z.slice():null; }catch(e){ return null; } })();
-    if(ext.length)chunks.push({op:op,ext:ext,f:f,d:d,kind:kind,cr:cr,tp:tp,ax:axO,tool:tool||null});
+    const fl=(op.type==='troch'&&typeof faoTrFLiaison==='function')?faoTrFLiaison(op,setup):f; // V1.7.4 : avance de liaison
+    if(ext.length)chunks.push({op:op,ext:ext,f:f,fl:fl,d:d,kind:kind,cr:cr,tp:tp,ax:axO,tool:tool||null});
   });
   // Encadrement (V0.61.0 : plan de dégagement) : en tête, l'outil vient
   // du dégagement ; en queue, il y retourne — dans les DEUX cas un
@@ -63229,7 +63246,7 @@ function faoViewerBuild(setup){
   chunks.forEach(function(C){
     let prev=null;
     C.ext.forEach(function(m){
-      pts.push({x:+m.x||0, y:+m.y||0, z:+m.z||0, r:m.r?1:0, ent:m.ent?1:0, ax:C.ax||null});
+      pts.push({x:+m.x||0, y:+m.y||0, z:+m.z||0, r:m.r?1:0, ent:m.ent?1:0, g0:m.g0?1:0, lk:m.lk?1:0, tr:m.tr?1:0, ax:C.ax||null});
       dd.push(C.d);
       kt.push(C.kind||'flat');
       cr.push(C.cr||0);
@@ -63237,7 +63254,7 @@ function faoViewerBuild(setup){
       tl.push(C.tool); po.push(C.op);
       if(prev){
         const len=faoSegLen(prev,m);
-        const v=m.r?faoRapide(setup):C.f;
+        const v=(m.r||m.g0)?faoRapide(setup):(m.lk?C.fl:C.f); // V1.7.4 : retours dans le vide
         total+=len/((isFinite(v)&&v>0?v:600)/60);
         cum+=len;
       }
@@ -63503,7 +63520,7 @@ function faoViewerLineCreate(vw){
     const q=(i>0)?vw.pts[i-1]:null;
     const plg=p.ent|| (q&&!p.r&&!q.r&&Math.abs(p.x-q.x)<1e-9&&Math.abs(p.y-q.y)<1e-9&&p.z<q.z-1e-9);
     const ret=q&&p.r&&Math.abs(p.x-q.x)<1e-9&&Math.abs(p.y-q.y)<1e-9&&p.z>q.z+1e-9;
-    const c=(i>0&&p.r)?(ret?FAO_COL_REMONTEE:FAO_COL_RAPIDE):(plg?0x30d158:0x2f80ff);
+    const c=(i>0&&p.r)?(ret?FAO_COL_REMONTEE:FAO_COL_RAPIDE):(p.g0?FAO_COL_RAPIDE:(p.lk?FAO_COL_LIAISON:((plg||p.tr)?0x30d158:0x2f80ff)));
     col.push(((c>>16)&255)/255, ((c>>8)&255)/255, (c&255)/255);
   });
   try{
@@ -95594,7 +95611,11 @@ function faoTrCfg(op,D,H){
     fin:num(op&&op.trFin,0.2,0,d*0.45),
     finPass:!(op&&op.trFinition===false),
     tour:(op&&isFinite(+op.penteTour)&&+op.penteTour>0)?Math.max(0.01,Math.min(100,+op.penteTour)):faoPasTourAuto(d),
-    sens:(op&&op.sens==='opp')?'opp':'avalant'
+    sens:(op&&op.sens==='opp')?'opp':'avalant',
+    // V1.7.4 (Fred, 08/12 : « on ne voit pas les mouvements en rapide, tout est bleu » ; « les 3 avec changement de couleur
+    // et 3 options, au choix de l'opérateur ») : retours dans le vide, au fond — à l'avance de coupe (liaison au contact),
+    // à l'avance de liaison (G1 rapide), ou en vrai rapide (G0)
+    retour:(op&&(op.trRetour==='coupe'||op.trRetour==='rapide'))?op.trRetour:'liaison'
   };
   R0.pasMaxi=Math.max(R0.pas,num(op&&op.trPasMax,+Math.min(d*0.5,R0.pas*1.5).toFixed(2),0.02,d*0.5));
   R0.pasMini=Math.min(R0.pas,num(op&&op.trPasMin,+(R0.pas*0.3).toFixed(2),0.01,d*0.5));
@@ -95804,10 +95825,11 @@ function* faoGenTrochIt(mesh,o){
       return out;
     };
     // aller en (bx, by), déjà vidé : à plat par le vidé, sinon remontée, rapide, descente dans le vide
+    const vide=C.retour==='coupe'?{tr:1}:(C.retour==='rapide'?{g0:1}:{lk:1}); // retour dans le vide (étiquette lue par l'aperçu et le post)
     const goTo=function(bx,by,premier){
       if(cur&&!cur.r&&Math.abs(cur.z-z)<1e-6){
         const via=route(cur.x,cur.y,bx,by);
-        if(via){via.forEach(function(q){push({r:0,x:q[0],y:q[1],z:z});});if(via.length)diag.stay++;return;}
+        if(via){via.forEach(function(q){push(Object.assign({r:0,x:q[0],y:q[1],z:z},vide));});if(via.length)diag.stay++;return;}
       }
       if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
       push({r:1,x:bx,y:by,z:secu});
@@ -96402,6 +96424,13 @@ function faoTrochMoves(op,job,base){
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }
+// V1.7.4 : avance des retours dans le vide « à l'avance de liaison » (mm/min)
+function faoTrFLiaison(op,job){
+  const v=+(op&&op.trFLiaison);if(isFinite(v)&&v>0)return Math.round(v);
+  let f=600;try{f=+faoOpCutting(op,job).f||600;}catch(e){}
+  let rap=5000;try{rap=+faoRapide(job)||5000;}catch(e){}
+  return Math.round(Math.max(f,Math.min(3*f,rap)));
+}
 function faoTrochLabel(op){
   const L=op.limit,f=function(z){return +(+z).toFixed(3);};
   const z=(L&&(L.loop||[]).length>=3)?((L.nEdges?L.nEdges+' arêtes':'zone')):(L&&L.mode==='rect'?'rectangle':'(bord à sélectionner)');
@@ -96479,6 +96508,22 @@ function faoTrochRows(d,setup,op){
   r4.appendChild(faoNumFx(op,'penteTour',C.tour,function(v){if(isFinite(v)&&v>0)op.penteTour=Math.max(0.01,Math.min(100,v));else delete op.penteTour;},44,0.1,
     'Pas de l’hélice d’entrée (mm par tour). Elle ne sert que dans une poche fermée : dès que la zone donne sur le vide (bord du brut, matière déjà enlevée en « brut restant »), la fraise descend dehors et entre de côté.'));
   d.appendChild(r4);
+  // V1.7.4 : retours dans le vide (Fred, 08/12 : « au choix de l'opérateur », une couleur par type)
+  d.appendChild(faoH('Retours dans le vide'));
+  const r5=faoRow();
+  r5.appendChild(faoLab('Retour'));
+  r5.appendChild(faoSel([
+    ['coupe','À l’avance de coupe','G1 à l’avance de coupe — couleur des liaisons au contact.'],
+    ['liaison','À l’avance de liaison','G1 à l’avance de liaison, plus rapide que la coupe — couleur violette. Proposé.'],
+    ['rapide','En rapide (G0)','G0 au fond de la poche — couleur des rapides. Le plus court, mais une machine qui ne va pas droit en rapide peut toucher une paroi.']],
+    C.retour,function(v){if(v==='coupe'||v==='rapide')op.trRetour=v;else delete op.trRetour;},
+    'Après chaque passe, la fraise revient au départ de la suivante en restant au fond, là où tout est déjà vidé.'));
+  d.appendChild(r5);
+  if(C.retour==='liaison'){const r6=faoRow();
+    r6.appendChild(faoLab('Avance de liaison'));
+    r6.appendChild(faoNumFx(op,'trFLiaison',faoTrFLiaison(op,setup),function(v){if(isFinite(v)&&v>0)op.trFLiaison=Math.round(v);else delete op.trFLiaison;},60,100,
+      'Avance des retours dans le vide (mm/min). Proposé : 3 × l’avance de coupe, sans dépasser la vitesse des rapides du posage.'));
+    d.appendChild(r6);}
   const gd=op.geoDiag||{};
   const L=op.limit,hasZone=!!(L&&((L.loop||[]).length>=3||L.mode==='rect'));
   const warn=function(x){const a=document.createElement('div');a.className='fao-alert';a.textContent='⚠ '+x;d.appendChild(a);};

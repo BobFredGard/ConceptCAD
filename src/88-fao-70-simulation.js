@@ -127,12 +127,13 @@ function faoViewerBuild(setup){
       // Un arc développé ne repousse PAS son move original : ce doublon `.arc` ferait
       // recalculer faoSegLen depuis le bout du développé (i/j relatifs au VRAI départ →
       // centre faux → angle ≈ 2π → temps fictif = gel de ~3-5 s après chaque arc).
-      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0}:m);
+      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0,g0:m.g0?1:0,lk:m.lk?1:0}:m);
       pv=m;
     });
     // 2026-10-16-021 : axe outil de l'opération (repère propre 3+2), en repère posage — null = vertical
     const axO=(function(){ try{ const fr=faoOpFrame(setup,op); return fr?fr.rel.Z.slice():null; }catch(e){ return null; } })();
-    if(ext.length)chunks.push({op:op,ext:ext,f:f,d:d,kind:kind,cr:cr,tp:tp,ax:axO,tool:tool||null});
+    const fl=(op.type==='troch'&&typeof faoTrFLiaison==='function')?faoTrFLiaison(op,setup):f; // V1.7.4 : avance de liaison
+    if(ext.length)chunks.push({op:op,ext:ext,f:f,fl:fl,d:d,kind:kind,cr:cr,tp:tp,ax:axO,tool:tool||null});
   });
   // Encadrement (V0.61.0 : plan de dégagement) : en tête, l'outil vient
   // du dégagement ; en queue, il y retourne — dans les DEUX cas un
@@ -152,7 +153,7 @@ function faoViewerBuild(setup){
   chunks.forEach(function(C){
     let prev=null;
     C.ext.forEach(function(m){
-      pts.push({x:+m.x||0, y:+m.y||0, z:+m.z||0, r:m.r?1:0, ent:m.ent?1:0, ax:C.ax||null});
+      pts.push({x:+m.x||0, y:+m.y||0, z:+m.z||0, r:m.r?1:0, ent:m.ent?1:0, g0:m.g0?1:0, lk:m.lk?1:0, tr:m.tr?1:0, ax:C.ax||null});
       dd.push(C.d);
       kt.push(C.kind||'flat');
       cr.push(C.cr||0);
@@ -160,7 +161,7 @@ function faoViewerBuild(setup){
       tl.push(C.tool); po.push(C.op);
       if(prev){
         const len=faoSegLen(prev,m);
-        const v=m.r?faoRapide(setup):C.f;
+        const v=(m.r||m.g0)?faoRapide(setup):(m.lk?C.fl:C.f); // V1.7.4 : retours dans le vide
         total+=len/((isFinite(v)&&v>0?v:600)/60);
         cum+=len;
       }
@@ -426,7 +427,7 @@ function faoViewerLineCreate(vw){
     const q=(i>0)?vw.pts[i-1]:null;
     const plg=p.ent|| (q&&!p.r&&!q.r&&Math.abs(p.x-q.x)<1e-9&&Math.abs(p.y-q.y)<1e-9&&p.z<q.z-1e-9);
     const ret=q&&p.r&&Math.abs(p.x-q.x)<1e-9&&Math.abs(p.y-q.y)<1e-9&&p.z>q.z+1e-9;
-    const c=(i>0&&p.r)?(ret?FAO_COL_REMONTEE:FAO_COL_RAPIDE):(plg?0x30d158:0x2f80ff);
+    const c=(i>0&&p.r)?(ret?FAO_COL_REMONTEE:FAO_COL_RAPIDE):(p.g0?FAO_COL_RAPIDE:(p.lk?FAO_COL_LIAISON:((plg||p.tr)?0x30d158:0x2f80ff)));
     col.push(((c>>16)&255)/255, ((c>>8)&255)/255, (c&255)/255);
   });
   try{

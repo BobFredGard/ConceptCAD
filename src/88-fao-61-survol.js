@@ -32,7 +32,7 @@ function faoSurvolDecoupe(moves,clip,out){
   //    l'hélice d'une ébauche entre deux niveaux, suivie de coupe, est une entrée ;
   //  - coupe : tout le reste (remontée verticale en avance comprise, comme l'aperçu).
   // -> {cut, ent, sor, lia, rap, ret} : [ax,ay,az,bx,by,bz,...]
-  const o=out||{cut:[],ent:[],sor:[],lia:[],rap:[],ret:[]};
+  const o=out||{cut:[],ent:[],sor:[],lia:[],rap:[],ret:[],lk:[]};
   if(!moves||!moves.length)return o;
   const n=moves.length, cat=new Array(n), monte=new Array(n);
   for(let i=1;i<n;i++){
@@ -40,6 +40,8 @@ function faoSurvolDecoupe(moves,clip,out){
     const vert=Math.abs(m.x-p.x)<1e-9&&Math.abs(m.y-p.y)<1e-9;
     monte[i]=!m.r&&!m.ent&&!m.tr&&!m.stay&&!m.arc&&vert&&m.z>p.z+1e-9;
     if(m.r)cat[i]=(vert&&m.z>p.z+1e-9)?'ret':'rap';
+    else if(m.g0)cat[i]='rap'; // V1.7.4 : retour en rapide au fond
+    else if(m.lk)cat[i]='lk';  // V1.7.4 : retour à l'avance de liaison
     else if(m.tr||m.stay)cat[i]='lia'; // V0.99.97 : passage d'un niveau au suivant en restant en bas (contour)
     else if(m.ent||(vert&&m.z<p.z-1e-9&&!m.arc))cat[i]='es';
     else cat[i]='cut';
@@ -57,7 +59,7 @@ function faoSurvolDecoupe(moves,clip,out){
     clip(ax,ay,az,bx,by,bz,function(x1,y1,z1,x2,y2,z2){ arr.push(x1,y1,z1,x2,y2,z2); });
   };
   for(let i=1;i<n;i++){
-    const m=moves[i],prev=moves[i-1],arr=o[cat[i]],coupe=!m.r;
+    const m=moves[i],prev=moves[i-1],arr=o[cat[i]],coupe=!m.r&&!m.g0&&!m.lk;
     if(m.arc&&!prev.r){
       let pp={x:prev.x,y:prev.y,z:prev.z};
       faoArcSegs(prev,m).forEach(function(q){
@@ -70,7 +72,7 @@ function faoSurvolDecoupe(moves,clip,out){
 function faoSurvolPas(acc){
   // Pointillés à l'échelle de l'opération : ~1,2 % de la diagonale de son encombrement.
   let x0=1/0,y0=1/0,z0=1/0,x1=-1/0,y1=-1/0,z1=-1/0;
-  ['cut','ent','sor','lia','rap','ret'].forEach(function(k){
+  ['cut','ent','sor','lia','rap','ret','lk'].forEach(function(k){
     const a=acc[k]; if(!a)return;
     for(let i=0;i<a.length;i+=3){
       const x=a[i],y=a[i+1],z=a[i+2];
@@ -96,7 +98,7 @@ function faoSurvolTirets(arr,pas){
 }
 function faoSurvolGroupe(e){
   // Tracé de survol d'une opération (toutes ses copies de répétition comprises).
-  const acc={cut:[],ent:[],sor:[],lia:[],rap:[],ret:[]};
+  const acc={cut:[],ent:[],sor:[],lia:[],rap:[],ret:[],lk:[]};
   (e.src||[]).forEach(function(s){
     const b=s&&s.b; if(!b||!b.moves||!b.moves.length)return;
     faoSurvolDecoupe(b.tail?b.moves.concat(b.tail):b.moves,s.clip,acc);
@@ -125,6 +127,7 @@ function faoSurvolGroupe(e){
   add(acc.sor,FAO_SURVOL.sor,3);
   add(acc.rap,FAO_COL_RAPIDE,2,true);
   add(acc.ret,FAO_COL_REMONTEE,2,true);
+  add(acc.lk,FAO_COL_LIAISON,2.5);
   g.userData.cats=cats;
   return g;
 }
@@ -248,6 +251,7 @@ function faoSurvolLegende(op,cats){
       +(cats.ent?ligne('Entrée (rampe, hélice, plongée)',FAO_SURVOL.ent):'')
       +(cats.sor?ligne('Sortie',FAO_SURVOL.sor):'')
       +(cats.lia?ligne('Liaison au contact',FAO_SURVOL.lia):'')
+      +(cats.lk?ligne('Retour à l’avance de liaison',FAO_COL_LIAISON):'')
       +(cats.rap?ligne('Rapide',FAO_COL_RAPIDE,true):'')
       +(cats.ret?ligne('Remontée',FAO_COL_REMONTEE,true):'')
       +(autres?'<div class="fao-survol-it fao-survol-gris"><svg width="30" height="8"><line x1="1" y1="4" x2="29" y2="4" stroke="'

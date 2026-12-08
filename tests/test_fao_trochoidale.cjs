@@ -188,6 +188,17 @@ const vm=require('vm');
     const gG=faoGardePiece(CG,ML,{D:D,kind:'flat',tol:0.01,secu:30});
     att(gG.n===0&&gG.nr===0,'3b : grands cercles : aucune coupe dans la pièce ('+gG.n+', '+gG.nr+')');
     const CV=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]]),dV=CV.diag||{},sV=sim(CV,[15,5,65,35],true);
+    // V1.7.4 (Fred, 08/12 : « on ne voit pas les mouvements en rapide, tout est bleu » ; « les 3 […] au choix de l'opérateur »,
+    // « une couleur par type, du moins ceux qui n'existent pas encore ») : retours dans le vide étiquetés
+    {const nb=function(mv,k){let n=0;mv.forEach(function(m){if(m[k])n++;});return n;};
+      const RC=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trRetour:'coupe'}),RR=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trRetour:'rapide'});
+      const q={liaison:[nb(CV,'lk'),nb(CV,'tr'),nb(CV,'g0')],coupe:[nb(RC,'lk'),nb(RC,'tr'),nb(RC,'g0')],rapide:[nb(RR,'lk'),nb(RR,'tr'),nb(RR,'g0')]};
+      att(q.liaison[0]>=10&&!q.liaison[1]&&!q.liaison[2]&&q.coupe[1]===q.liaison[0]&&!q.coupe[0]&&!q.coupe[2]&&q.rapide[2]===q.liaison[0]&&!q.rapide[0]&&!q.rapide[1],
+        '3c : retours dans le vide : avance de liaison (proposée), avance de coupe ou rapide ('+JSON.stringify(q)+')');
+      att(CV.every(function(m){return !(m.lk||m.g0||m.tr)||(!m.r&&!m.arc&&Math.abs(m.z-ZB)<1e-6);}),'3c : les retours restent au fond, en ligne droite');
+      const sp=faoSegSplit(CV),sr=faoSegSplit(RR);
+      att(sp.lk.length/6===q.liaison[0]&&sr.rap.length>sp.rap.length&&!sr.lk.length,'3c : aperçu : retours à l’avance de liaison dans leur couleur, en rapide avec les rapides ('+(sp.lk.length/6)+', '+(sr.rap.length/6)+')');
+      att(faoTrFLiaison({},null)>0&&faoTrFLiaison({trFLiaison:3500},null)===3500,'3c : avance de liaison proposée, ou saisie');}
     P.push('fond de cuve : '+JSON.stringify(dV)+' '+JSON.stringify(sV));
     att(dV.helix===1&&dV.cuves>=10,'3c : fond de cuve : des passes aplaties ('+dV.cuves+')');
     // une passe aplatie = petit rayon, grand rayon (en deux arcs), petit rayon : 2 rayons égaux aux bouts, un grand au milieu

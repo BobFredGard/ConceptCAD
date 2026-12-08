@@ -48,7 +48,11 @@ function faoTrCfg(op,D,H){
     fin:num(op&&op.trFin,0.2,0,d*0.45),
     finPass:!(op&&op.trFinition===false),
     tour:(op&&isFinite(+op.penteTour)&&+op.penteTour>0)?Math.max(0.01,Math.min(100,+op.penteTour)):faoPasTourAuto(d),
-    sens:(op&&op.sens==='opp')?'opp':'avalant'
+    sens:(op&&op.sens==='opp')?'opp':'avalant',
+    // V1.7.4 (Fred, 08/12 : « on ne voit pas les mouvements en rapide, tout est bleu » ; « les 3 avec changement de couleur
+    // et 3 options, au choix de l'opérateur ») : retours dans le vide, au fond — à l'avance de coupe (liaison au contact),
+    // à l'avance de liaison (G1 rapide), ou en vrai rapide (G0)
+    retour:(op&&(op.trRetour==='coupe'||op.trRetour==='rapide'))?op.trRetour:'liaison'
   };
   R0.pasMaxi=Math.max(R0.pas,num(op&&op.trPasMax,+Math.min(d*0.5,R0.pas*1.5).toFixed(2),0.02,d*0.5));
   R0.pasMini=Math.min(R0.pas,num(op&&op.trPasMin,+(R0.pas*0.3).toFixed(2),0.01,d*0.5));
@@ -258,10 +262,11 @@ function* faoGenTrochIt(mesh,o){
       return out;
     };
     // aller en (bx, by), déjà vidé : à plat par le vidé, sinon remontée, rapide, descente dans le vide
+    const vide=C.retour==='coupe'?{tr:1}:(C.retour==='rapide'?{g0:1}:{lk:1}); // retour dans le vide (étiquette lue par l'aperçu et le post)
     const goTo=function(bx,by,premier){
       if(cur&&!cur.r&&Math.abs(cur.z-z)<1e-6){
         const via=route(cur.x,cur.y,bx,by);
-        if(via){via.forEach(function(q){push({r:0,x:q[0],y:q[1],z:z});});if(via.length)diag.stay++;return;}
+        if(via){via.forEach(function(q){push(Object.assign({r:0,x:q[0],y:q[1],z:z},vide));});if(via.length)diag.stay++;return;}
       }
       if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
       push({r:1,x:bx,y:by,z:secu});
@@ -856,6 +861,13 @@ function faoTrochMoves(op,job,base){
   try{ if(mv&&mv.diag)op.geoDiag=mv.diag; }catch(e){}
   return mv;
 }
+// V1.7.4 : avance des retours dans le vide « à l'avance de liaison » (mm/min)
+function faoTrFLiaison(op,job){
+  const v=+(op&&op.trFLiaison);if(isFinite(v)&&v>0)return Math.round(v);
+  let f=600;try{f=+faoOpCutting(op,job).f||600;}catch(e){}
+  let rap=5000;try{rap=+faoRapide(job)||5000;}catch(e){}
+  return Math.round(Math.max(f,Math.min(3*f,rap)));
+}
 function faoTrochLabel(op){
   const L=op.limit,f=function(z){return +(+z).toFixed(3);};
   const z=(L&&(L.loop||[]).length>=3)?((L.nEdges?L.nEdges+' arêtes':'zone')):(L&&L.mode==='rect'?'rectangle':'(bord à sélectionner)');
@@ -933,6 +945,22 @@ function faoTrochRows(d,setup,op){
   r4.appendChild(faoNumFx(op,'penteTour',C.tour,function(v){if(isFinite(v)&&v>0)op.penteTour=Math.max(0.01,Math.min(100,v));else delete op.penteTour;},44,0.1,
     'Pas de l’hélice d’entrée (mm par tour). Elle ne sert que dans une poche fermée : dès que la zone donne sur le vide (bord du brut, matière déjà enlevée en « brut restant »), la fraise descend dehors et entre de côté.'));
   d.appendChild(r4);
+  // V1.7.4 : retours dans le vide (Fred, 08/12 : « au choix de l'opérateur », une couleur par type)
+  d.appendChild(faoH('Retours dans le vide'));
+  const r5=faoRow();
+  r5.appendChild(faoLab('Retour'));
+  r5.appendChild(faoSel([
+    ['coupe','À l’avance de coupe','G1 à l’avance de coupe — couleur des liaisons au contact.'],
+    ['liaison','À l’avance de liaison','G1 à l’avance de liaison, plus rapide que la coupe — couleur violette. Proposé.'],
+    ['rapide','En rapide (G0)','G0 au fond de la poche — couleur des rapides. Le plus court, mais une machine qui ne va pas droit en rapide peut toucher une paroi.']],
+    C.retour,function(v){if(v==='coupe'||v==='rapide')op.trRetour=v;else delete op.trRetour;},
+    'Après chaque passe, la fraise revient au départ de la suivante en restant au fond, là où tout est déjà vidé.'));
+  d.appendChild(r5);
+  if(C.retour==='liaison'){const r6=faoRow();
+    r6.appendChild(faoLab('Avance de liaison'));
+    r6.appendChild(faoNumFx(op,'trFLiaison',faoTrFLiaison(op,setup),function(v){if(isFinite(v)&&v>0)op.trFLiaison=Math.round(v);else delete op.trFLiaison;},60,100,
+      'Avance des retours dans le vide (mm/min). Proposé : 3 × l’avance de coupe, sans dépasser la vitesse des rapides du posage.'));
+    d.appendChild(r6);}
   const gd=op.geoDiag||{};
   const L=op.limit,hasZone=!!(L&&((L.loop||[]).length>=3||L.mode==='rect'));
   const warn=function(x){const a=document.createElement('div');a.className='fao-alert';a.textContent='⚠ '+x;d.appendChild(a);};
