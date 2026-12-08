@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**964 versions**, de `2026-09-28b` à `V1.7.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**965 versions**, de `2026-09-28b` à `V1.7.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11145,4 +11145,23 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Test** :
 - `test_fao_ebauche_bas_colle` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : Bas 0,005 sous le fond → aucune coupe au Bas (249 avant), finition aucune (195 avant) ; Bas 0,02 sous le fond → le niveau reste.
 - Pièce de Fred (Node, vrai noyau) : dernier niveau −30,14 disparu, tous les autres niveaux identiques, 66,5 → 65,3 min.
+- `npm run ci` vert.
+
+## V1.7.7 - Finition 3D (crêtes constantes) : passes arrondies dans les petites nervures, courbes de reprise parallèles
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « FAO : Finition -> Il faut encore travailler sur les tout petits rayon, les R3 », « R3.3 », « Il faut que la transition soit plus fluide, comme dans les coins ». Au choix proposé, il a répondu « Oui, arrondi + axe », puis « Il faut juste que ça ne marque pas la matière », « Sur tes courbes verticales il y a des stries ou arêtes de brisures, pas top » et « Et juste reprendre à l'endroit des manques suivant une courbe // aux 2 à côté ? ».
+
+**Cause** : dans les nervures étroites bordées de congés R3,3, les anneaux venus des deux flancs se rejoignaient sur l'axe en V aigu : la boule Ø6 y faisait presque demi-tour sur place, alors que dans les grands coins elle tourne en arc. Le lissage existant (σ 0,8 mm, facteur de lissage à 0) n'arrondissait ces V que sur 1 mm environ.
+
+**Pourquoi des courbes de reprise** : un V arrondi recule, et l'écart entre deux passes s'ouvre près du sommet. Arrondi seul essayé sur la pièce : jusqu'à 1 mm sans passe, crête de 0,19 mm (0,026 avant). Arrondi limité pour garder l'écart : presque aucun changement visible. Passes droites sur l'axe, puis parallèles à l'axe (essayées) : elles croisaient les arcs, d'où des stries. Retenu : des courbes parallèles aux deux passes voisines, seulement là où il manque.
+
+**Correctif** (`89-fao-cretes`) :
+- `roundV` : chaque V vu de dessus (déviation trop forte sur ±0,5 mm) devient une courbe tangente aux deux branches, de rayon ρ = max(Ø/4, 2 pas, facteur de lissage) au sommet. Pour les anneaux fermés et les passes coupées. Pas pour les lentilles (pointes aller-retour), ni pour la couture, ni pour l'anneau du bord.
+- Jamais de surcoupe (Z = surface outil). Jamais hors zone, dans une falaise ou sur une pente raide (> 35°) : le pied des congés creux verticaux reste suivi au plus près. Jamais à moins d'un demi-pas de la passe précédente, donc pas de croisement.
+- `vAxes` : pour chaque arc, la passe du niveau d'avant (arrondie ou non) est relevée le long de la normale de l'arc. Là où l'écart dépasse ~1,2 pas, une ou plusieurs courbes moyennes des deux, donc parallèles à elles, sont ajoutées. Elles ne gardent que les morceaux à plus de 0,6 pas de toute passe. Elles viennent après la passe d'avant et s'enchaînent au contact en glissant sur la surface finie.
+- CACHE_VER changé : les finitions en crêtes constantes se recalculent.
+
+**Test** :
+- `test_fao_cretes` : plaque plate, zone en losange. Points à plus de 60° : 99 → 9. Courbes de reprise présentes. Plus grand écart à une passe : 0,89 → 1,02 mm, à la pointe aiguë du losange (41°), déjà mal couverte avant. Contrôles d'avant inchangés (surcoupe, couverture, sens, liaisons).
+- Pièce de Fred (Node, vrai noyau, boule Ø6 pas 0,35) : 63 V arrondis, 93 courbes de reprise. Plus grand écart à une passe dans deux nervures : 0,39 → 0,40 mm et 0,48 → 0,42 mm, crête de 0,027 / 0,030 mm (0,026 / 0,038 avant). Remontées 25 → 33, rapides 1,2 → 2,0 m, 108,3 → 108,8 min. Contrôle de la pièce sur tout le parcours : aucun passage sous la cote (0 retiré).
 - `npm run ci` vert.

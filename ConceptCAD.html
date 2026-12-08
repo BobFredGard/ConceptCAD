@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.7.6';
+const APP_VER='V1.7.7';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -422,7 +422,7 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    et une image vide au F5 — pour rien, les données produites n'avaient pas bougé.
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
-const CACHE_VER='2026-12-08-001';
+const CACHE_VER='2026-12-08-002';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -82594,6 +82594,199 @@ function* faoGenScallopIt(mesh,o){
     if(!open)out[m]={x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff};
     return out;
   };
+  // V1.7.7 (Fred, 08/12, SIRAP-14-002, nervures R3,3 : « Il faut que la transition soit plus
+  // fluide, comme dans les coins ») : POINTES EN V arrondies. Dans une nervure étroite, les
+  // anneaux venus des deux flancs se rejoignent sur l'axe en V aigu (la boule y fait demi-
+  // tour sur place) ; dans les grands coins, ils tournent en arc. Chaque V (vu de dessus) est
+  // remplacé par une courbe tangente aux deux branches, de rayon au plus ~ρ au sommet.
+  // Un arrondi éloigne le sommet de la passe précédente : sur l'axe, l'écart entre deux
+  // passes s'ouvre (SIRAP-14-002 : jusqu'à 1 mm, crête de 0,19 mm). Fred (08/12) a choisi
+  // « arrondi + axe » : les sommets d'origine des V arrondis, d'anneau en anneau, forment
+  // une PASSE D'AXE ajoutée après eux (vAxes, plus bas). L'arrondi ne s'approche jamais à
+  // moins d'un demi-pas de la passe précédente (pas de croisement). Z = surface outil
+  // (jamais de surcoupe) ; aucun point dans une falaise, hors zone ou sur pente raide.
+  const rhoV=Math.max(D/4,faoScLissage(o),step*2);
+  // points finaux de chaque niveau (groupe:niveau), grille XY 1 mm, pour la contrainte
+  const lvlPts=new Map(),vTips=[];
+  const lvlAdd=function(lp,P){if(!lp||!(lp.lvl>=0))return;const key=lp.g+':'+lp.lvl;let G=lvlPts.get(key);
+    if(!G){G=new Map();lvlPts.set(key,G);}
+    for(let i=0;i<P.length;i++){const p=P[i],k=Math.floor(p.x)*100003+Math.floor(p.y);let c=G.get(k);if(!c)G.set(k,c=[]);c.push(p);}};
+  const lvlDist=function(G,p,rmax){let b=1/0;const ci=Math.floor(p.x),cj=Math.floor(p.y),w=Math.ceil(rmax);
+    for(let a=-w;a<=w;a++)for(let c=-w;c<=w;c++){const L=G.get((ci+a)*100003+cj+c);if(!L)continue;
+      for(let q=0;q<L.length;q++){const r=L[q],d=(r.x-p.x)*(r.x-p.x)+(r.y-p.y)*(r.y-p.y)+(r.z-p.z)*(r.z-p.z);if(d<b)b=d;}}
+    return Math.sqrt(b);};
+  const roundV=function(P,open,lp){
+    const n=P.length;if(n<6||o.vRond===0)return P; // vRond:0 = parcours d'avant (tests)
+    // niveau précédent du même groupe : sans lui (bord de zone), pas d'arrondi
+    const Gp=(lp&&lp.lvl>0)?lvlPts.get(lp.g+':'+(lp.lvl-1)):null;if(!Gp)return P;
+    const m=open?n:n-1; // boucle fermée : dernier = premier
+    const s=new Float64Array(n);for(let i=1;i<n;i++)s[i]=s[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y);
+    const L=s[n-1];if(!(L>4*rhoV))return P;
+    // point à l'abscisse XY sv (boucle : modulo L)
+    const at=function(sv){
+      if(open){if(sv<=0)return P[0];if(sv>=L)return P[n-1];}else sv=((sv%L)+L)%L;
+      let lo=0,hi=n-1;while(hi-lo>1){const md=(lo+hi)>>1;if(s[md]<=sv)lo=md;else hi=md;}
+      const u=s[hi]>s[lo]?(sv-s[lo])/(s[hi]-s[lo]):0;
+      return {x:P[lo].x+(P[hi].x-P[lo].x)*u,y:P[lo].y+(P[hi].y-P[lo].y)*u};
+    };
+    const dev=function(i,d){const a=at(s[i]-d),b=P[i],c=at(s[i]+d);
+      const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-b.x,vy=c.y-b.y,lu=Math.hypot(ux,uy),lv=Math.hypot(vx,vy);
+      if(!(lu>1e-6&&lv>1e-6))return 0;
+      return Math.acos(Math.max(-1,Math.min(1,(ux*vx+uy*vy)/(lu*lv))));};
+    // déviation sur ±δ : un arc de rayon ρ dévie de 2δ/ρ ; au-delà de 1,3× = virage trop serré
+    const dl=Math.min(0.5,rhoV*0.4),thr=1.3*2*dl/rhoV;
+    const dv=new Float64Array(m);for(let i=0;i<m;i++)dv[i]=(open&&(s[i]<dl||s[i]>L-dl))?0:(P[i].cliff?0:dev(i,dl));
+    const cand=[];
+    const dS=function(i,j){const d=Math.abs(s[i]-s[j]);return open?d:Math.min(d,L-d);};
+    for(let i=0;i<m;i++){if(!(dv[i]>thr))continue;
+      let mx=true;
+      for(const dir of [-1,1])for(let k=1;k<m&&mx;k++){let j=i+dir*k;
+        if(open){if(j<0||j>=m)break;}else j=((j%m)+m)%m;
+        if(dS(i,j)>=rhoV)break;
+        if(dv[j]>dv[i]||(dir>0&&dv[j]===dv[i]))mx=false;}
+      if(mx)cand.push(i);}
+    if(!cand.length)return P;
+    const reps=[]; // {s0, s1, pts}
+    for(const i of cand){
+      // angle des branches mesuré plus loin (2ρ) : déviation totale θ
+      const th=dev(i,Math.min(2*rhoV,L/6));if(!(th>0.3))continue;
+      let t=Math.min(rhoV*Math.tan(th/2)*1.6,3*rhoV,L/6);
+      if(open)t=Math.min(t,s[i]-0.05,L-s[i]-0.05);
+      let ok=null;
+      const rmax=3*step+2*rhoV;
+      const dTip=lvlDist(Gp,P[i],rmax),dLo=Math.min(0.5*step,dTip*0.8);
+      if(!(dTip<1/0))continue;
+      for(let tr=0;tr<10&&t>0.15;tr++,t*=0.75){
+        const A=at(s[i]-t),B=at(s[i]+t),C=P[i];
+        const k=Math.max(4,Math.ceil(2*t/0.3)),pts=[];let bad=false;
+        for(let q=0;q<=k;q++){const u=q/k,w0=(1-u)*(1-u),w1=2*u*(1-u),w2=u*u;
+          const x=w0*A.x+w1*C.x+w2*B.x,y=w0*A.y+w1*C.y+w2*B.y;
+          if(zoneAt&&!zoneAt(x,y)){bad=true;break;}
+          const Z=zAt(x,y),Zd=drop.tip(x,y);
+          if(!(Z>-1/0)||!(Zd>-1/0)||Zd>Z+0.05){bad=true;break;}
+          // pente douce seulement (< 35°) : sur une paroi raide, deux passes voisines sont
+          // proches vue de dessus, un arrondi XY les croiserait ; le pied d'un congé creux
+          // vertical (R3,3 pour une boule R3) reste suivi au plus près
+          const hh=0.15,gx=(zAt(x+hh,y)-zAt(x-hh,y))/(2*hh),gy=(zAt(x,y+hh)-zAt(x,y-hh))/(2*hh);
+          if(!(gx*gx+gy*gy<0.49)){bad=true;break;}
+          if(q===0||q===k)continue;
+          const pp={x:x,y:y,z:Math.max(Z,Zd)};
+          const dP=lvlDist(Gp,pp,rmax);
+          if(dP<dLo){bad=true;break;} // jamais sur la passe précédente (pas de croisement)
+          pts.push(pp);}
+        if(!bad){ok={s0:s[i]-t,s1:s[i]+t,pts:pts,tip:{x:P[i].x,y:P[i].y,z:P[i].z},arc:[{x:A.x,y:A.y}].concat(pts,[{x:B.x,y:B.y}])};break;}
+      }
+      if(ok)reps.push(ok);
+    }
+    if(!reps.length)return P;
+    reps.sort(function(a,b){return a.s0-b.s0;});
+    // arrondis qui se chevauchent : on garde le premier
+    const R2=[];for(const r of reps){const lst=R2[R2.length-1];if(lst&&r.s0<lst.s1)continue;R2.push(r);}
+    if(!open&&R2.length>1){const f=R2[0],l=R2[R2.length-1];if(l.s1-L>f.s0)R2.pop();}
+    diag.vRonds=(diag.vRonds||0)+R2.length;
+    R2.forEach(function(r){vTips.push({x:r.tip.x,y:r.tip.y,z:r.tip.z,g:lp.g,lvl:lp.lvl,arc:r.arc});});
+    const inR=function(sv){for(const r of R2){if(sv>r.s0&&sv<r.s1)return r;const w=sv+L,w2=sv-L;
+      if(!open&&((w>r.s0&&w<r.s1)||(w2>r.s0&&w2<r.s1)))return r;}return null;};
+    const out=[],done=new Set();
+    for(let i=0;i<m;i++){const r=inR(s[i]);
+      if(!r){out.push(P[i]);continue;}
+      if(!done.has(r)){done.add(r);for(const p of r.pts)out.push(p);}}
+    if(open)out.push(P[n-1]);
+    if(!open){
+      // une boucle fermée commence sur son premier point gardé
+      out.push({x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff});
+    }
+    return out;
+  };
+  // V1.7.7 : COURBES INTERMÉDIAIRES — chaque sommet d'origine d'un V arrondi est relié au
+  // sommet le plus proche du niveau suivant du même groupe (≤ 2,5 mm ou 4 pas). Deux arcs
+  // voisins de même rayon s'écartent près du sommet (SIRAP : jusqu'à 1 mm). Fred (08/12) :
+  // « reprendre à l'endroit des manques suivant une courbe // aux 2 à côté » — des courbes
+  // moyennes des deux arcs (parallèles à eux), seulement là où un point reste à plus de
+  // 0,6 pas de toute passe. Une passe droite sur l'axe (essayée) croisait les arcs : stries.
+  // Z = surface outil, jamais dans une falaise, hors zone ou sur pente raide. Passes
+  // ouvertes après les anneaux, enchaînées au contact (glissement), départ au plus près.
+  const vAxes=function(){
+    if(!vTips.length)return;
+    const by=new Map();vTips.forEach(function(t,i){t.i=i;const k=t.g+'|'+t.lvl;(by.get(k)||by.set(k,[]).get(k)).push(t);});
+    const nxt=new Array(vTips.length).fill(-1),hasPrev=new Uint8Array(vTips.length);
+    vTips.forEach(function(t){const L=by.get(t.g+'|'+(t.lvl+1));if(!L)return;let b=-1,bd=Math.max(2.5,4*step);
+      L.forEach(function(u){if(hasPrev[u.i])return;const d=Math.hypot(u.x-t.x,u.y-t.y,u.z-t.z);if(d<bd){bd=d;b=u.i;}});
+      if(b>=0){nxt[t.i]=b;hasPrev[b]=1;}});
+    // toutes les passes déjà calculées, dans une grille 1 mm (points tous les 0,2 mm)
+    const H=new Map();
+    const hAdd=function(p){const k=Math.floor(p.x)*100003+Math.floor(p.y);let c=H.get(k);if(!c)H.set(k,c=[]);c.push(p);};
+    const hPath=function(tp){for(let i=0;i<tp.length;i++){if(i){const p=tp[i-1],q=tp[i],n=Math.ceil(Math.hypot(q.x-p.x,q.y-p.y,q.z-p.z)/0.2);
+      for(let k=1;k<n;k++)hAdd({x:p.x+(q.x-p.x)*k/n,y:p.y+(q.y-p.y)*k/n,z:p.z+(q.z-p.z)*k/n});}hAdd(tp[i]);}};
+    loops.forEach(function(lp){if(lp.tp)hPath(lp.tp);});
+    const hDist=function(p){let b=1/0;const ci=Math.floor(p.x),cj=Math.floor(p.y);
+      for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++){const L=H.get((ci+a)*100003+cj+c);if(!L)continue;
+        for(let q=0;q<L.length;q++){const r=L[q],d=(r.x-p.x)*(r.x-p.x)+(r.y-p.y)*(r.y-p.y)+(r.z-p.z)*(r.z-p.z);if(d<b)b=d;}}
+      return Math.sqrt(b);};
+    const need=0.6*step; // un point plus loin que ça de toute passe : il reste une crête à enlever
+    let nAx=0;
+    // arc ré-échantillonné à N points réguliers (abscisse XY), pour l'apparier à son voisin
+    const NA=48;
+    const resA=function(arc){const sl=[0];for(let i=1;i<arc.length;i++)sl.push(sl[i-1]+Math.hypot(arc[i].x-arc[i-1].x,arc[i].y-arc[i-1].y));
+      const L=sl[sl.length-1],out=[];let k=0;
+      for(let j=0;j<=NA;j++){const v=L*j/NA;while(k<arc.length-2&&sl[k+1]<v)k++;const d=sl[k+1]-sl[k],u=d>0?(v-sl[k])/d:0;
+        out.push({x:arc[k].x+(arc[k+1].x-arc[k].x)*u,y:arc[k].y+(arc[k+1].y-arc[k].y)*u});}
+      return out;};
+    const surf=function(x,y){
+      if(zoneAt&&!zoneAt(x,y))return null;
+      const Z=zAt(x,y),Zd=drop.tip(x,y);
+      if(!(Z>-1/0)||!(Zd>-1/0)||Zd>Z+0.05)return null;
+      const hh=0.15,gx=(zAt(x+hh,y)-zAt(x-hh,y))/(2*hh),gy=(zAt(x,y+hh)-zAt(x,y-hh))/(2*hh);
+      if(!(gx*gx+gy*gy<0.49))return null;
+      return {x:x,y:y,z:Math.max(Z,Zd)};};
+    // point le plus proche d'un niveau (grille lvlPts), à moins de rmax
+    const lvlNear=function(G,p,rmax){let b=rmax*rmax,bp=null;const ci=Math.floor(p.x),cj=Math.floor(p.y),w=Math.ceil(rmax);
+      for(let a=-w;a<=w;a++)for(let c=-w;c<=w;c++){const L=G.get((ci+a)*100003+cj+c);if(!L)continue;
+        for(let q=0;q<L.length;q++){const r=L[q],d=(r.x-p.x)*(r.x-p.x)+(r.y-p.y)*(r.y-p.y);if(d<b){b=d;bp=r;}}}
+      return bp;};
+    vTips.forEach(function(t){
+      // l'arc et, en face, la passe du niveau d'avant (arrondie ou non) : là où l'écart dépasse
+      // ~1,2 pas, n courbes intermédiaires PARALLÈLES aux deux (moyennes point à point)
+      const G=lvlPts.get(t.g+':'+(t.lvl-1));if(!G)return;
+      const A0=resA(t.arc),rm=Math.max(4,4*rhoV,8*step);
+      // en face = le long de la NORMALE de l'arc (côté de la passe d'avant) : la passe d'avant
+      // y est coupée au plus près ; les courbes moyennes restent ainsi parallèles aux deux
+      const side=(function(){const m=A0[NA>>1],a=A0[(NA>>1)-1],b=A0[(NA>>1)+1],tx=b.x-a.x,ty=b.y-a.y,l=Math.hypot(tx,ty)||1;
+        const r=lvlNear(G,m,rm);if(!r)return 0;return ((r.x-m.x)*(-ty/l)+(r.y-m.y)*(tx/l))>0?1:-1;})();
+      if(!side)return;
+      const A1=A0.map(function(p,q){
+        const a=A0[Math.max(0,q-1)],b=A0[Math.min(NA,q+1)],tx=b.x-a.x,ty=b.y-a.y,l=Math.hypot(tx,ty)||1;
+        const nx_=-ty/l*side,ny_=tx/l*side;
+        let best=1/0,bp=null;const ci=Math.floor(p.x),cj=Math.floor(p.y),w=Math.ceil(rm);
+        for(let i2=-w;i2<=w;i2++)for(let j2=-w;j2<=w;j2++){const L=G.get((ci+i2)*100003+cj+j2);if(!L)continue;
+          for(let k=0;k<L.length;k++){const r=L[k],dx=r.x-p.x,dy=r.y-p.y,pr=dx*nx_+dy*ny_;if(!(pr>0.02)||pr>rm)continue;
+            const cr=Math.abs(dx*ny_-dy*nx_);if(cr>0.35)continue;if(pr<best){best=pr;bp={x:p.x+nx_*pr,y:p.y+ny_*pr,d:pr,nx:nx_,ny:ny_};}}}
+        return bp;});
+      if(A1.some(function(p){return !p;}))return;
+      // lissage de l'ÉCART le long de la normale (grille de points ±0,35 mm) : la passe d'en
+      // face reste parallèle à l'arc, le sommet n'est pas tiré vers l'intérieur
+      for(let it=0;it<3;it++){const c=A1.map(function(p){return p.d;});
+        for(let q=2;q<NA-1;q++){const d=(c[q-2]+c[q-1]+c[q]+c[q+1]+c[q+2])/5;A1[q]={x:A0[q].x+A1[q].nx*d,y:A0[q].y+A1[q].ny*d,d:d,nx:A1[q].nx,ny:A1[q].ny};}}
+      const u={lvl:t.lvl};
+      let gap=0;for(let q=0;q<=NA;q++){const v=Math.hypot(A0[q].x-A1[q].x,A0[q].y-A1[q].y);if(v>gap)gap=v;}
+      const n=Math.min(16,Math.ceil(gap/(1.2*step))-1);if(n<1)return;
+      for(let m=1;m<=n;m++){
+        const w=m/(n+1);
+        const P=A0.map(function(p,q){return surf(p.x+(A1[q].x-p.x)*w,p.y+(A1[q].y-p.y)*w);});
+        const use=P.map(function(p){return !!p&&hDist(p)>need;});
+        const keep=use.map(function(v,q){if(!P[q])return false;for(let d=-3;d<=3;d++)if(use[q+d])return true;return false;});
+        let run=[];
+        const flush=function(){
+          if(run.length>=3){let l=0;for(let q=1;q<run.length;q++)l+=Math.hypot(run[q].x-run[q-1].x,run[q].y-run[q-1].y,run[q].z-run[q-1].z);
+            if(l>=Math.max(0.6,step)){const tp=conform(simplify(run,tol));hPath(tp);
+              loops.push({g:t.g,lvl:u.lvl,iso:0,pts:[],closed:false,rest:1,seam:1,coupe:1,axe:1,tp:tp,len:l});nAx++;}}
+          run=[];};
+        for(let q=0;q<P.length;q++){if(keep[q])run.push(P[q]);else flush();}
+        flush();
+      }
+    });
+    diag.vAxes=nAx||undefined;
+  };
   // POINTES des restes (façon Fusion : « finir plus pointu »). Une lentille
   // se termine en coin aigu entre deux fronts ; l'offset intérieur d'un coin
   // de demi-angle α recule de Δ/sin α — la boucle n'atteint pas la pointe et
@@ -82694,8 +82887,10 @@ function* faoGenScallopIt(mesh,o){
     if(lp.closed){P[P.length-1]={x:P[0].x,y:P[0].y,z:P[0].z};
       let cl=false;for(let i=0;i<P.length;i++)if(P[i].cliff){cl=true;break;}
       if(!cl)P=smoothLoop(P);else if(fin2)P=smoothMixed(P);
-      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp);} // lentilles seulement (couture : crête déjà parcourue)
-    else if(fin2)P=smoothMixed(P,true); // passes coupées et couture (ouvertes)
+      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
+      else if(fin2)P=roundV(P,false,lp);}
+    else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
+    if(!lp.seam)lvlAdd(lp,P);
     // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
     const Q=[P[0]];
     for(let i=1;i<P.length;i++){
@@ -82710,6 +82905,7 @@ function* faoGenScallopIt(mesh,o){
     let l=0;for(let i=1;i<lp.tp.length;i++)l+=Math.hypot(lp.tp[i].x-lp.tp[i-1].x,lp.tp[i].y-lp.tp[i-1].y,lp.tp[i].z-lp.tp[i-1].z);
     lp.len=l;
   });
+  vAxes();
   yield moves;
   // distance au SEGMENT le plus proche (2026-10-14-006 : la distance au
   // sommet le plus proche voyait à 4,5 mm un anneau à 1 mm — Douglas-Peucker
