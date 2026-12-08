@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**965 versions**, de `2026-09-28b` à `V1.7.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**966 versions**, de `2026-09-28b` à `V1.7.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11164,4 +11164,16 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Test** :
 - `test_fao_cretes` : plaque plate, zone en losange. Points à plus de 60° : 99 → 9. Courbes de reprise présentes. Plus grand écart à une passe : 0,89 → 1,02 mm, à la pointe aiguë du losange (41°), déjà mal couverte avant. Contrôles d'avant inchangés (surcoupe, couverture, sens, liaisons).
 - Pièce de Fred (Node, vrai noyau, boule Ø6 pas 0,35) : 63 V arrondis, 93 courbes de reprise. Plus grand écart à une passe dans deux nervures : 0,39 → 0,40 mm et 0,48 → 0,42 mm, crête de 0,027 / 0,030 mm (0,026 / 0,038 avant). Remontées 25 → 33, rapides 1,2 → 2,0 m, 108,3 → 108,8 min. Contrôle de la pièce sur tout le parcours : aucun passage sous la cote (0 retiré).
+- `npm run ci` vert.
+
+## V1.7.8 - Mise en plan : cote entre deux droites parallèles penchées
+
+**Demande** (Fred, 08/12, MERLIN-39-002, vue auxiliaire) : « Mise en plan : impossible de mettre la cote // aux 2 droites ».
+
+**Cause** : entre deux droites parallèles, la cote mesurait bien leur écart, mais son sens suivait la souris (horizontale, verticale ou alignée), et l'alignée cède 12° à X et Y. Les deux bords de la plaque étaient penchés d'environ 10° : la verticale gagnait partout, la cote donnait la projection (27,57) et jamais l'écart.
+
+**Correctif** (`98-mep-85-cote-unique`) : deux droites parallèles donnent d'office une cote alignée, perpendiculaire à elles, où que soit la souris. Horizontale et verticale restent au clic droit.
+
+**Test** :
+- `test_mep_cote_paralleles` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : deux droites penchées de 10°, écart 27 → cote alignée à 27 avec la souris tout autour (verticale avant) ; clic droit Verticale : projection 26,59 ; droites horizontales : 12 inchangé. Échoue sans la correction.
 - `npm run ci` vert.

@@ -162,6 +162,7 @@ const SUITES = [
   'test_mep_rugosite',
   'test_mep_angle_texte',
   'test_mep_cotes_suivi',
+  'test_mep_cote_paralleles',
   'test_mep_rotation_vue',
   'test_mep_echelle_famille',
   'test_mep_detail_cercle',

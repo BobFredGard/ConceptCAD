@@ -148,6 +148,11 @@
         tb=tb<0?0:(tb>1?1:tb);
         // génératrices d'un même cylindre : la distance est un diamètre
         let cyl=false;try{cyl=mepCylDiaBetween(Av,Ae,Be);}catch(e){}
+        // V1.7.8 (Fred, 08/12, MERLIN-39-002 : « impossible de mettre la cote // aux 2 droites ») :
+        // 2 droites parallèles = leur écart, cote perpendiculaire à elles d'office. Le choix au
+        // curseur cède 12° à X/Y : des arêtes penchées de moins de ~12° donnaient toujours une
+        // cote verticale (projection). X / Y restent au clic droit.
+        base.orient='a';base.__orientLock=true;
         return Object.assign(base,{kind:'dist',vid:Av.id,vid2:null,
           a:{x:ax0,y:ay0,hint:{t:'seg',i:Ai}},
           b:{x:Be.x1+bx*tb,y:Be.y1+by*tb,hint:{t:'seg',i:Bi}}},cyl?{dsym:'Ø'}:{});
