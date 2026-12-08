@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.7.8';
+const APP_VER='V1.7.9';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -122645,7 +122645,16 @@ function filmFrame(){
         if(s0!==null&&Math.abs(s1-s0)>0.2)draw('line',Object.assign({x1:O.x+ux*s0,y1:O.y+uy*s0,x2:O.x+ux*s1,y2:O.y+uy*s1},LX));
       });
       // arc fléché aux deux bouts (pointes sur les rappels)
-      draw('path',Object.assign({d:'M'+x1+','+y1+' A'+r+','+r+' 0 '+large+' '+sweep+' '+x2+','+y2,'marker-start':ARS,'marker-end':AR},L));
+      if(d.arr==='out'){
+        /* V1.7.9 (Fred, 08/12 : « pouvoir mettre les flèches des angles à l'extérieur sans toucher à la
+           valeur ») : petit angle, les flèches passent dehors, sur le prolongement de l'arc, pointes
+           tournées vers les rappels ; le texte reste où il est. */
+        const sg=dd>0?1:-1,da=Math.max(2,MEP_DIM_STYLE.arrowLen)/Math.max(r,1e-6),sw=sg>0?1:0;
+        const P_=a=>(O.x+r*Math.cos(a))+','+(O.y+r*Math.sin(a));
+        draw('path',Object.assign({d:'M'+P_(aa-sg*da)+' A'+r+','+r+' 0 0 '+sw+' '+x1+','+y1,'marker-end':AR},L));
+        draw('path',Object.assign({d:'M'+x2+','+y2+' A'+r+','+r+' 0 0 '+sw+' '+P_(bb+sg*da),'marker-start':ARS},L));
+        draw('path',Object.assign({d:'M'+x1+','+y1+' A'+r+','+r+' 0 '+large+' '+sweep+' '+x2+','+y2},L));
+      }else draw('path',Object.assign({d:'M'+x1+','+y1+' A'+r+','+r+' 0 '+large+' '+sweep+' '+x2+','+y2,'marker-start':ARS,'marker-end':AR},L));
       const nSeg=Math.max(6,Math.ceil(Math.abs(dd)*r/3));
       for(let k=0;k<nSeg;k++){
         const t0=aa+dd*k/nSeg,t1=aa+dd*(k+1)/nSeg;
@@ -125947,7 +125956,7 @@ function filmFrame(){
   // Alt (ou autre cote) → texte personnalisé
   function mepDimDblAction(sh,P,alt){
     const da=mepDimArrowAt(sh,P.x,P.y);
-    if(da&&da.kind!=='ang'){mepDimToggleArrows(da);return true;}
+    if(da){mepDimToggleArrows(da);return true;} // V1.7.9 : flèche d'angle aussi (le reste de l'arc : angle rentrant)
     const d=da||mepDimAt(sh,P.x,P.y);
     if(!d)return false;
     if(d.kind==='ang'&&!alt){mepDimToggleBig(d);return true;}
@@ -126385,6 +126394,14 @@ function filmFrame(){
   function mepDimArrowAt(sh,sx,sy){
     let best=null,bd=8/(mepSt.zoom||1);
     sh.dims.forEach(d=>{
+      if(d.kind==='ang'){ // V1.7.9 : les deux bouts de l'arc
+        const g=mepAngGeom(sh,d);if(!g)return;
+        const r=mepAngRadius(d),b=g.a1+g.dd;
+        const dist=Math.min(Math.hypot(sx-g.O.x-r*Math.cos(g.a1),sy-g.O.y-r*Math.sin(g.a1)),
+          Math.hypot(sx-g.O.x-r*Math.cos(b),sy-g.O.y-r*Math.sin(b)));
+        if(dist<bd){bd=dist;best=d;}
+        return;
+      }
       if(d.kind!=='len'&&d.kind!=='dist')return;
       const w=mepDimWorld(sh,d);if(!w)return;
       const g=mepDimLine(sh,d,w);if(!g)return;
@@ -126538,6 +126555,10 @@ function filmFrame(){
       add('Horizontale (X)',o==='h',()=>mepDimSetOrient(d,'h',!!draft));
       add('Verticale (Y)',o==='v',()=>mepDimSetOrient(d,'v',!!draft));
     }
+    if(d&&d.kind==='ang'&&!draft){ // V1.7.9
+      add('Flèches intérieures',d.arr!=='out',()=>{if(d.arr==='out')mepDimToggleArrows(d);});
+      add('Flèches extérieures',d.arr==='out',()=>{if(d.arr!=='out')mepDimToggleArrows(d);});
+    }
     // cotes d'égalité « = » de part et d'autre de l'axe (98-mep-88)
     if(d&&!draft&&(d.kind==='len'||d.kind==='dist')){
       const sh=mepSheet();
@@ -126566,7 +126587,7 @@ function filmFrame(){
     if(mepSt.pick&&MEP_SK_TOOLS.indexOf(mepSt.pick.kind)>=0){mepSt.pick=null;mepRender();mepStatus('Tracé terminé.');return;}
     const sh=mepSheet();if(!sh)return;
     if(mepOrdTool()){mepCtxShow(ev.clientX,ev.clientY,null,false,true);return;} // ordonnées : accrochage imposé, comme l'outil Cote (98-mep-86)
-    const canCtx=d=>d&&(d.kind==='dia'||d.kind==='rad'||d.kind==='len'||d.kind==='dist');
+    const canCtx=d=>d&&(d.kind==='dia'||d.kind==='rad'||d.kind==='len'||d.kind==='dist'||d.kind==='ang');
     const snapCtx=mepSt.tool==='dim'&&!(mepSt.dim&&mepSt.dim.kind==='dist'&&mepSt.dim._pp);
     if(mepSt.dim&&canCtx(mepSt.dim)){
       mepCtxShow(ev.clientX,ev.clientY,mepSt.dim,true,snapCtx);
@@ -128782,6 +128803,12 @@ function filmFrame(){
     const ref=document.createElement('input');ref.type='checkbox';ref.checked=!!d.ref;
     ref.onchange=()=>{mepEdit('référence',()=>{d.ref=ref.checked;});};
     row('Cote de référence',ref);
+    }
+    if(d.kind==='ang'){ // V1.7.9 : flèches dedans / dehors, comme une cote droite
+      const ba=document.createElement('button');
+      ba.textContent=d.arr==='out'?'Flèches intérieures':'Flèches extérieures';
+      ba.onclick=()=>{mepEdit('sens des flèches',()=>{d.arr=d.arr==='out'?'in':'out';});mepSideShow();mepRender();};
+      row('Flèches',ba);
     }
     if(d.kind==='ang'){ // texte collé à l'arc : décalage le long de l'arc depuis le milieu
       const to=document.createElement('input');

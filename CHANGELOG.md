@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**966 versions**, de `2026-09-28b` à `V1.7.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**967 versions**, de `2026-09-28b` à `V1.7.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11176,4 +11176,19 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 
 **Test** :
 - `test_mep_cote_paralleles` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : deux droites penchées de 10°, écart 27 → cote alignée à 27 avec la souris tout autour (verticale avant) ; clic droit Verticale : projection 26,59 ; droites horizontales : 12 inchangé. Échoue sans la correction.
+- `npm run ci` vert.
+
+## V1.7.9 - Mise en plan : flèches d'un angle à l'extérieur
+
+**Demande** (Fred, 08/12) : « Pouvoir mettre les flèches des angles à l'extérieur sans toucher à la valeur » (cote de 10° dont les flèches se chevauchent entre les rappels).
+
+**Cause** : seules les cotes droites avaient le choix des flèches dedans / dehors ; une cote d'angle dessinait toujours ses flèches dans l'arc, et le double-clic n'y changeait que le secteur (angle rentrant).
+
+**Correctif** :
+- `98-mep-70-cotes` : cote d'angle « flèches extérieures » (`d.arr = 'out'`) — l'arc reste entre les rappels, deux petits bouts d'arc dehors portent les flèches, pointées vers les rappels. Le texte et la valeur ne bougent pas.
+- `98-mep-80-souris` : double-clic sur une flèche d'angle = flèches dedans / dehors (ailleurs sur l'arc : angle rentrant, comme avant) ; clic droit sur une cote d'angle : « Flèches intérieures / extérieures ».
+- `98-mep-90-proprietes` : bouton « Flèches » dans le panneau d'une cote d'angle.
+
+**Test** :
+- `test_mep_angle_fleches_dehors` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : angle de 10° ; flèche trouvée sous la souris ; dehors : arc + 2 bouts fléchés hors du secteur ; valeur et texte inchangés ; clic droit pour revenir.
 - `npm run ci` vert.

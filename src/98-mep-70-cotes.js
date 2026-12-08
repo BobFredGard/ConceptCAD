@@ -1880,7 +1880,16 @@
         if(s0!==null&&Math.abs(s1-s0)>0.2)draw('line',Object.assign({x1:O.x+ux*s0,y1:O.y+uy*s0,x2:O.x+ux*s1,y2:O.y+uy*s1},LX));
       });
       // arc fléché aux deux bouts (pointes sur les rappels)
-      draw('path',Object.assign({d:'M'+x1+','+y1+' A'+r+','+r+' 0 '+large+' '+sweep+' '+x2+','+y2,'marker-start':ARS,'marker-end':AR},L));
+      if(d.arr==='out'){
+        /* V1.7.9 (Fred, 08/12 : « pouvoir mettre les flèches des angles à l'extérieur sans toucher à la
+           valeur ») : petit angle, les flèches passent dehors, sur le prolongement de l'arc, pointes
+           tournées vers les rappels ; le texte reste où il est. */
+        const sg=dd>0?1:-1,da=Math.max(2,MEP_DIM_STYLE.arrowLen)/Math.max(r,1e-6),sw=sg>0?1:0;
+        const P_=a=>(O.x+r*Math.cos(a))+','+(O.y+r*Math.sin(a));
+        draw('path',Object.assign({d:'M'+P_(aa-sg*da)+' A'+r+','+r+' 0 0 '+sw+' '+x1+','+y1,'marker-end':AR},L));
+        draw('path',Object.assign({d:'M'+x2+','+y2+' A'+r+','+r+' 0 0 '+sw+' '+P_(bb+sg*da),'marker-start':ARS},L));
+        draw('path',Object.assign({d:'M'+x1+','+y1+' A'+r+','+r+' 0 '+large+' '+sweep+' '+x2+','+y2},L));
+      }else draw('path',Object.assign({d:'M'+x1+','+y1+' A'+r+','+r+' 0 '+large+' '+sweep+' '+x2+','+y2,'marker-start':ARS,'marker-end':AR},L));
       const nSeg=Math.max(6,Math.ceil(Math.abs(dd)*r/3));
       for(let k=0;k<nSeg;k++){
         const t0=aa+dd*k/nSeg,t1=aa+dd*(k+1)/nSeg;

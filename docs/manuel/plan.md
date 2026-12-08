@@ -52,6 +52,7 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
   - Un Ø sur un arc incomplet (bout de rainure) n'a qu'une flèche, et son trait dépasse le centre (ISO 129-1).
   - Au clic droit, un Ø se dessine **complet (2 flèches)** ou **à une flèche, comme un rayon** ; le texte, les flèches et le centre restent sur une seule droite.
   - L'**arc d'axe se cote en rayon ou en diamètre**, et ses **2 traits en angle**.
+  - **Flèches d'un angle à l'extérieur** (petit angle) : double-clic sur une flèche, clic droit sur la cote ou bouton « Flèches » du panneau ; la valeur et le texte ne bougent pas (V1.7.9).
 - **Esquisse de planche** : l'outil Cote vise aussi ses lignes, cercles et arcs (en trait d'axe ou non) ; la cote suit le tracé.
 - **Traits d'origine d'un axe**, soulignés en jaune orangé : cercle d'un trou vu de bout, parois vu de côté, génératrices, bouts et courbes de sortie d'un cylindre, 2 droites d'un axe de symétrie, trous d'un alignement ou d'un cercle de perçage, bouts et côtés d'un oblong.
   - **À la création**, avec l'outil Axes : ce que prendra le clic s'allume dès le survol ; l'axe créé garde ses traits allumés tant que l'outil reste ouvert (V1.0.11). La 1re droite d'un axe de symétrie et les trous déjà choisis restent allumés. En mode Symétrie, toute l'arête s'allume, même faite de plusieurs morceaux (V1.0.15).
