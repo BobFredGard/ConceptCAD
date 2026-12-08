@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**963 versions**, de `2026-09-28b` à `V1.7.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**964 versions**, de `2026-09-28b` à `V1.7.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11129,4 +11129,20 @@ Sur MERLIN-45-001 (ébauche Ø6, une seule entrée, Bas à 2 mm sous la pièce) 
 **Test** :
 - `test_mesure_rayon_conge` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : quart, demi, 300°, arrondi à cheval sur ±180° → R ; trou grossier et fin, deux demi-cylindres → Ø ; congé de même rayon sur un autre axe → R ; entraxe et axe ↔ face.
 - Vraie appli : « Cavité Usinage », tous les arrondis en R ; « Perçages », trous Ø4,2 / 5 / 6,6 / 11 en Ø, arrondis en R.
+- `npm run ci` vert.
+
+## V1.7.6 - Ébauche 3D : plus de niveau de 0,005 mm sous le fond
+
+**Demande** (Fred, 08/12, SIRAP-14-002) : « Ébauche 3D : je ne comprends pas la toute dernière passe, qui vient reprendre, juste sur la poche de 120x40, le fond alors qu'il a déjà été fait ! »
+
+**Cause** : le Bas de l'ébauche était pris sur la face du fond, mais `faoZPlaneCommit` gardait sa cote arrondie au centième : fond réel −30,135, Bas −30,14. L'ébauche faisait un arrêt sur le fond (−30,135), puis un autre au Bas, 0,005 mm plus bas : un niveau entier qui ne trouvait de matière que dans la poche plus profonde (923 mm de coupe, 1,2 min).
+
+**Correctif** :
+- `88-fao-90` : `sansBasColle` — un Bas à moins de 0,01 mm sous un fond réel de la zone est ce fond, il n'ajoute pas d'arrêt (ébauche et finition de l'ébauche).
+- `88-fao-94` : la face cliquée pour Haut / Bas / plans est gardée au millième.
+- CACHE_VER changé : les parcours concernés se recalculent.
+
+**Test** :
+- `test_fao_ebauche_bas_colle` (nouveau, listé dans `run.cjs` et `run-fast.cjs`) : Bas 0,005 sous le fond → aucune coupe au Bas (249 avant), finition aucune (195 avant) ; Bas 0,02 sous le fond → le niveau reste.
+- Pièce de Fred (Node, vrai noyau) : dernier niveau −30,14 disparu, tous les autres niveaux identiques, 66,5 → 65,3 min.
 - `npm run ci` vert.

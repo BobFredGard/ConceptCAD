@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (parcours FAO) reste indépendant.
  */
 
-const APP_VER='V1.7.5';
+const APP_VER='V1.7.6';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -422,7 +422,7 @@ try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP
    et une image vide au F5 — pour rien, les données produites n'avaient pas bougé.
    A ne bumper QUE quand ce qui PRODUIT ces données change (moteur de géométrie,
    faoGen*) : c'est le seul cas où une entrée devient légitimement périmée. */
-const CACHE_VER='2026-12-05-001';
+const CACHE_VER='2026-12-08-001';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -73538,6 +73538,19 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   const zoneOk=isFinite(zt)&&isFinite(+zbot)&&zt>+zbot;
   const floorsUp=zoneOk?faoUpFloors(M,Math.min(+zbot,zt),Math.max(+zbot,zt)):[];
   const plan=[];
+  // V1.7.6 (Fred, 08/12, SIRAP-14-002 : « la toute dernière passe de l'ébauche 3D vient reprendre,
+  // juste sur la poche de 120x40, le fond alors qu'il a déjà été fait ! ») : un Bas posé sur une face
+  // gardait sa cote arrondie au centième (fond réel -30,135 → Bas -30,14) ; l'ébauche faisait un
+  // niveau de plus pour 0,005 mm, qui ne trouvait de matière que dans la poche plus profonde. Un Bas
+  // à moins de 0,01 mm sous un fond réel de la zone EST ce fond : il n'ajoute pas d'arrêt.
+  const sansBasColle=function(stops){
+    const fonds=stops.filter(function(S){return S.f!==null;});
+    return stops.filter(function(S){
+      if(S.f!==null)return true;
+      for(let i=0;i<fonds.length;i++){const d=fonds[i].z-S.z;if(d>=-1e-9&&d<=0.01+1e-9)return false;}
+      return true;
+    });
+  };
   // V1.5.1 : FINITION DE L'ÉBAUCHE 3D À LA FRAISE DE FINITION (o.finSeul, opération liée
   // op.finDe, src/88-fao-10-etat.js faoFinSync). Aucun vidage : à chaque fond réel de la zone
   // (et au Bas), UNE passe autour des parois à la cote du fond, matière laissée 0 ; si
@@ -73545,7 +73558,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // passe suit les parois. Chaque arrêt entre depuis l'arrêt du dessus (déjà vidé).
   if(o.finSeul){
     const r3=function(v){return Math.round(v*1000)/1000;};
-    const stops=[];
+    let stops=[];
     for(let i=0;i<floorsUp.length;i++){
       const f=floorsUp[i];
       if(f<+zbot-1e-9||f>=zt-1e-9)continue;
@@ -73553,6 +73566,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       stops.push({z:r3(f),f:f});
     }
     if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
+    stops=sansBasColle(stops);
     stops.sort(function(a,b){return b.z-a.z;});
     // V1.5.4 : paliers en Z (Fred : « 1 = 1 passe, 2 = 2 passes, toujours en Z ») — chaque hauteur
     // de paroi entre deux arrêts est finie en N tours également répartis, le dernier au fond
@@ -73569,7 +73583,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     }
   }
   else{const r3=function(v){return Math.round(v*1000)/1000;};
-    const stops=[];
+    let stops=[];
     for(let i=0;i<floorsUp.length;i++){
       const f=floorsUp[i];
       if(f<+zbot-1e-9||f>=zt-1e-9)continue;   // hors zone (`Bas`) ou au niveau `Haut`
@@ -73580,6 +73594,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       stops.push({z:r3(f+RA.axial),f:f});      // fond + Fond
     }
     if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
+    stops=sansBasColle(stops);
     stops.sort(function(a,b){return b.z-a.z;});
     let z=zt;
     for(let i=0;i<stops.length;i++){
@@ -78269,7 +78284,7 @@ function faoZPlaneCommit(e){
     if(!hits.length){faceEl.textContent='Plan : aucune face touchée, réessayez.';return;}
     const setup=faoSetup(t.setupId);
     const hp=hits[0].point,Fr=t.opId?faoOpFrameOf(setup.id,t.opId):faoFrame(setup);
-    const z=Math.round((Fr.id?hp.z:faoToF(Fr,[hp.x,hp.y,hp.z])[2])*100)/100; // Z du repère posage
+    const z=Math.round((Fr.id?hp.z:faoToF(Fr,[hp.x,hp.y,hp.z])[2])*1000)/1000; // Z du repère posage (V1.7.6 : au millième, la cote de la face — au centième, le Bas tombait 0,005 sous le fond)
     if(!setup){faceEl.textContent='Plan : poste introuvable, annulé.';faoZPlaneCancel(true);return;}
     let owner=setup, op=null;
     if(t.opId){
