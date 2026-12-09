@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.36';
+const APP_VER='V1.7.37';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13512,31 +13512,23 @@ async function pcDepaquet(x){
   let e;try{e=un(meta);}catch(err){return null;}
   return pcEntreeOK(e)?e:null;
 }
-// V1.7.36 (Fred, 09/12, Carter Droit : « le fichier qui 100Mo!!! ») : les résultats des suppressions de face
-// (delwk) partaient avec les triangles d'affichage de leur calcul — 5 résultats, 121 Mo bruts, 72 Mo compressés
-// sur 100. Dans le FICHIER seulement, ils partent sans triangles (BRepTools.Clean sur une copie relue, format
-// binaire exact) : 32 → 5,4 Mo chacun. La pièce affichée (corps) garde tout : l'ouverture reste immédiate ;
-// seul le rejeu de contrôle qui suit, ou la 1re modification, remaille ces étapes.
-const PC_DELWK_NU=1000000; // au-delà (octets), un résultat part sans triangles
+// V1.7.36 (Fred, 09/12, Carter Droit : « le fichier qui 100Mo!!! », puis « oui » à 30 Mo) : les résultats des
+// suppressions de face (delwk) sont des copies de TOUTE la pièce à chaque étape — 5 résultats, 72 Mo compressés
+// sur 100. Dans le FICHIER seulement, ceux de plus d'1 Mo ne partent plus. La pièce affichée (corps) garde tout :
+// l'ouverture reste immédiate ; le contrôle de fond les recalcule (~5 s chacune, sans toucher l'affichage) et
+// conclut après eux (pcPrechauffeApres). Ce poste (pièce gardée du navigateur) les garde.
+const PC_DELWK_NU=1000000; // au-delà (octets), un résultat ne part pas dans le fichier
 function pcAllegerFichier(e,seuil){
   const lim=seuil>0?seuil:PC_DELWK_NU;
-  if(!e||!Array.isArray(e.delwk)||!e.delwk.length||!occHas())return e;
-  const faits=new Map();let gain=0;
-  const delwk=e.delwk.map(([k,v])=>{
-    if(!v||!(v.brep instanceof Uint8Array)||v.brep.length<lim)return [k,v];
-    let nu=faits.get(v.brep);
-    if(nu===undefined){
-      nu=null;let s=null;
-      try{s=occBrepLire(v.brep,v.bin);try{occt.BRepTools.Clean(s,true);}catch(x){occt.BRepTools.Clean(s);}
-        const o=occBinWrite(s);if(o&&o.length&&o.length<v.brep.length){nu=new Uint8Array(o);gain+=v.brep.length-o.length;}}
-      catch(x){nu=null;}
-      finally{try{if(s)s.delete();}catch(x){}}
-      faits.set(v.brep,nu);
-    }
-    return nu?[k,Object.assign({},v,{brep:nu,bin:true,warnings:(v.warnings||[]).slice()})]:[k,v];
+  if(!e||!Array.isArray(e.delwk)||!e.delwk.length)return e;
+  let gain=0;const vus=new Set();
+  const delwk=e.delwk.filter(([k,v])=>{
+    if(!v||!v.brep||!(v.brep.length>=lim))return true;
+    if(!vus.has(v.brep)){vus.add(v.brep);gain+=v.brep.length;}
+    return false;
   });
   if(!gain)return e;
-  try{log('Image de la pièce : résultats des suppressions de face rangés sans triangles (−'+(gain/1e6).toFixed(1)+' Mo)');}catch(x){}
+  try{log('Image de la pièce : '+vus.size+' résultat(s) de suppression de face laissé(s) hors du fichier (−'+(gain/1e6).toFixed(1)+' Mo bruts), recalculé(s) en fond à l’ouverture');}catch(x){}
   return Object.assign({},e,{delwk});
 }
 async function pcVersFichier(docTxt){
@@ -13730,7 +13722,10 @@ function pcPrechauffeOuverture(){
     try{await pcPrechauffeApres(()=>doc!==d0||_docVersion!==v0||tlMark!==m0||!occHas());}catch(e){}
   },2000);
 }
-async function pcPrechauffeApres(stale){
+async function pcPrechauffeApres(stale,tour){
+  // V1.7.36 : suppressions de face EN CHAÎNE (chacune part du résultat de la précédente) — un rejeu ne découvre
+  // que l'étape suivante ; on recommence tant qu'il en demande une nouvelle (Carter Droit : 5 étapes)
+  tour=tour|0;if(tour>12)return;
   // Calculs de fond (suppressions de faces, filets) encore en route au moment du contrôle : on attend qu'ils
   // aient répondu (2 min au plus), puis le solide final, tiré des points de contrôle remplis, est préparé.
   const t0=performance.now();
@@ -13747,8 +13742,18 @@ async function pcPrechauffeApres(stale){
     if(r.done){FR=r.value;break;}
     await new Promise(r=>setTimeout(r,0));
   }
-  try{if(FR&&!(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0))await pcPrechauffe(FR,stale);}
+  // V1.7.36 : les étapes de suppression de face ne sont plus dans le fichier — sans ce contrôle, une image
+  // périmée (calcul changé depuis l'enregistrement : bouts de congés en V1.7.35) restait affichée
+  if(FR&&!stale()&&!rebuildDepth&&!(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0)){
+    let ok=false;try{ok=doc.features.length>0&&buildKeyUpToDate();}catch(e){ok=false;}
+    const v=ok?pcVerifie(FR):null;
+    if(v===false){pcVerif.ecart++;pcFichierDoc=null;try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();return;}
+    if(v===true)pcVerif.ok++;
+  }
+  const encore=FR&&typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0;
+  try{if(FR&&!encore)await pcPrechauffe(FR,stale);}
   finally{if(FR)try{occCleanup(FR,null);}catch(e){}}
+  if(encore&&!stale())await pcPrechauffeApres(stale,tour+1);
 }
 async function pcChauffer(){
   // Le rejeu (même code, mêmes clés que le rejeu d'affichage) vidé fonction par fonction, la main

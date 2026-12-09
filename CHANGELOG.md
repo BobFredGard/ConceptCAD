@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**994 versions**, de `2026-09-28b` à `V1.7.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**995 versions**, de `2026-09-28b` à `V1.7.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11632,5 +11632,23 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Correctif** (`src/20-75-piece-gardee.js`, `pcAllegerFichier`) : dans le fichier seulement, chaque résultat de plus d'1 Mo part sans triangles (BRep binaire exact, 32 → 5,4 Mo). La pièce affichée garde tout, donc l'ouverture reste aussi rapide. Seuls le contrôle en fond après l'ouverture, ou la 1re modification, remaillent ces étapes. Ce poste (pièce gardée dans le navigateur) n'est pas touché.
 
 **Résultat** (Carter Droit) : image 132 → 57 Mo, fichier 102 → 46 Mo. Les 5 étapes relues ont le même volume et les mêmes sous-formes.
+
+**Test** : `test_image_allegee`.
+
+## V1.7.37 - Fichier d'une pièce : les étapes de suppression de face ne partent plus
+
+**Demande** (Fred, 09/12, Carter Droit : après V1.7.36, « oui » pour descendre à ~30 Mo).
+
+**Cause** : chaque suppression de face rangée dans le fichier est une copie de toute la pièce (5 copies, 16 Mo compressés même sans triangles).
+
+**Correctif** (`src/20-75-piece-gardee.js`) :
+- `pcAllegerFichier` : dans le fichier, les résultats de plus d'1 Mo ne partent plus du tout (les petits restent). Le navigateur les garde toujours sur ce poste.
+- `pcPrechauffeApres` : le contrôle de fond attend ces calculs, puis vérifie la pièce affichée. Sans ce contrôle, une image périmée restait à l'écran. Pour des suppressions en chaîne, il recommence jusqu'à la dernière étape (12 tours au plus).
+
+**Résultat** (Carter Droit) :
+- fichier 102 → 30 Mo ;
+- ouverture 15 s, comme avant ;
+- les 5 suppressions recalculées en fond sans toucher l'affichage ;
+- au bout de 141 s, image reconnue périmée (congés V1.7.35) et pièce mise à jour seule : 1 990 → 1 976 faces, congés sans erreur.
 
 **Test** : `test_image_allegee`.
