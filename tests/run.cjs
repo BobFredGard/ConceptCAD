@@ -346,6 +346,7 @@ const SUITES = [
   "test_construction_modele",
   "test_assemblage_modele",
   "test_assemblage_isoler",
+  "test_assemblage_variantes",
   "test_composants_modele",
   "test_composants_corps",
   "test_composants_lies",

@@ -69,11 +69,13 @@ function treeModel(){
     if(!uni)L.push({raw:asmTreeRender,keep:true});
     else{
       L.push({raw:asmBreadcrumb,keep:true});
+      L.push({raw:function(t){try{asmVarTreeRow(t);}catch(e){}},keep:true}); // V1.7.30 : variantes d'affichage (48-assemblage-variantes)
       treeComps(L,treePlacer()); // mode Placer : les repères du composant actif, sous sa ligne
     }
     return treeQuery?treeFilter(L,treeQuery):L;
   }
   L.push({raw:asmBreadcrumb,keep:true});
+  if(uni)L.push({raw:function(t){try{asmVarTreeRow(t);}catch(e){}},keep:true}); // V1.7.30 : variantes d'affichage (48-assemblage-variantes)
   L.push({raw:function(t){try{cfgTreeRow(t);}catch(e){}},keep:true});
   if(!uni)treePart(L);
   else{const P=[];treePart(P);treeComps(L,P);}

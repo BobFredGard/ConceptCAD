@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.29';
+const APP_VER='V1.7.30';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -18842,11 +18842,13 @@ function treeModel(){
     if(!uni)L.push({raw:asmTreeRender,keep:true});
     else{
       L.push({raw:asmBreadcrumb,keep:true});
+      L.push({raw:function(t){try{asmVarTreeRow(t);}catch(e){}},keep:true}); // V1.7.30 : variantes d'affichage (48-assemblage-variantes)
       treeComps(L,treePlacer()); // mode Placer : les repères du composant actif, sous sa ligne
     }
     return treeQuery?treeFilter(L,treeQuery):L;
   }
   L.push({raw:asmBreadcrumb,keep:true});
+  if(uni)L.push({raw:function(t){try{asmVarTreeRow(t);}catch(e){}},keep:true}); // V1.7.30 : variantes d'affichage (48-assemblage-variantes)
   L.push({raw:function(t){try{cfgTreeRow(t);}catch(e){}},keep:true});
   if(!uni)treePart(L);
   else{const P=[];treePart(P);treeComps(L,P);}
@@ -20649,7 +20651,8 @@ function asmSnap(docIds){
   const occ={},pats={},hist={};asm.comps.forEach(c=>{occ[c.id]=JSON.parse(JSON.stringify(c.occ));if(c.pats)pats[c.id]=JSON.parse(JSON.stringify(c.pats));
     if(Array.isArray(c.hist))hist[c.id]=JSON.parse(JSON.stringify(c.hist));});
   const docs={};(docIds||[]).forEach(id=>{const c=asmComp(id);if(c&&c.doc)docs[id]=asmDocSnapOf(c.doc);});
-  return {occ,pats,hist,comps:asm.comps.slice(),active:asm.active,path:asm.path.slice(),docs};
+  const vars=asm.vars?JSON.parse(JSON.stringify(asm.vars)):null; // variantes d'affichage (48-assemblage-variantes)
+  return {occ,pats,hist,comps:asm.comps.slice(),active:asm.active,path:asm.path.slice(),docs,vars};
 }
 function asmPush(label,docIds){
   const s=asmSnap(docIds);if(!s)return;
@@ -20669,6 +20672,7 @@ function asmRestore(s){
   asm.comps=s.comps;asm.comps.forEach(c=>{if(s.occ[c.id])c.occ=s.occ[c.id];
     if(s.pats&&s.pats[c.id])c.pats=JSON.parse(JSON.stringify(s.pats[c.id]));else delete c.pats; // répétitions (48)
     if(s.hist&&s.hist[c.id])c.hist=JSON.parse(JSON.stringify(s.hist[c.id]));else if(s.hist)delete c.hist;}); // historique (48-assemblage-historique)
+  if('vars' in s){if(s.vars)asm.vars=JSON.parse(JSON.stringify(s.vars));else delete asm.vars;} // variantes (48-assemblage-variantes)
   const touched=[];
   Object.keys(s.docs||{}).forEach(id=>{
     const c=asmComp(id);if(!c)return;
@@ -20718,7 +20722,8 @@ function asmSerial(){
     occ:c.occ.map(asmOccSerial),link:asmLinkSerial(c.link,c),of:c.of||undefined,pats:asmPatSerial(c),
     hist:typeof asmHistSerial==='function'?asmHistSerial(c):undefined}));
   return {v:2,name:asm.name,root:asm.root,active:asm.active,path:asm.path.slice(),mode:asmMode,comps,
-    img:asm.img===false?false:undefined}; // images des pièces embarquées dans le fichier (47-assemblage-cache) — V0.99.16 : d'office, false si décochée
+    img:asm.img===false?false:undefined, // images des pièces embarquées dans le fichier (47-assemblage-cache) — V0.99.16 : d'office, false si décochée
+    vars:typeof asmVarSerial==='function'?asmVarSerial():undefined}; // V1.7.30 : variantes d'affichage (48-assemblage-variantes), seulement si utilisées
 }
 function asmLinkSerial(l,c){
   // Lien enregistré sans son état d'exécution (st, msg) ; pend : modifié ici et pas encore écrit
@@ -20776,7 +20781,8 @@ function asmFromSerial(a){
   asm=null;asmMode='part';asmUndoStack=[];asmRedoStack=[];
   const t=asmTreeFromSerial(a,doc);if(!t)return false;
   asm={name:t.name,root:t.root,comps:t.comps,path:[],active:t.active};
-  if(a.img===false)asm.img=false; // V0.99.16 : images dans le fichier d'office (ancien a.img===true : idem)
+  if(a.img===false)asm.img=false;
+  try{const V=typeof asmVarNorm==='function'?asmVarNorm(a.vars):undefined;if(V)asm.vars=V;}catch(e){} // V1.7.30 : variantes d'affichage // V0.99.16 : images dans le fichier d'office (ancien a.img===true : idem)
   asm.path=(t.path&&asmPathComp(t.path)===t.active)?t.path:(asmFirstPath(t.active)||[]);
   // la vue d'assemblage demande les instantanés de tous les composants : rétablie après le
   // chargement (asmAfterLoad, 47), on ouvre donc toujours en mode Modéliser
@@ -27044,6 +27050,154 @@ function asmPatOccProps(p,o){
   if(R){const b=mk('div','pnl-btns'),e=mk('button','primary','🔁 Modifier la répétition');e.onclick=()=>asmPatEdit(R.owner.id,R.pat.id);b.appendChild(e);p.appendChild(b);}
 }
 
+/* ═══════════════ 48-assemblage-variantes.js — assemblage variantes ═══════════════ */
+/* ---------- assemblage : variantes d'affichage (V1.7.30) ----------
+   Fred, 09/12 : « dans la variante 1, la 1ère créée, je puisse cacher / voir ce qui m'intéresse,
+   et dans la Variante 2, voir ce qui m'intéresse, et pouvoir choisir la Variante dans la MEP ».
+   Une variante = une liste d'occurrences MASQUÉES (seulement montrer / cacher : positions et
+   liaisons restent communes). Il y a toujours une « Variante 1 » : l'état de l'arbre d'avant.
+     asm.vars = {active, list:[{id, name, hide:[occId…]}]}
+   La variante ACTIVE est l'état vivant des yeux de l'arbre (o.visible) : tout le code qui lit
+   o.visible (3D, projection, inspection…) marche tel quel. Sa liste `hide` n'est rafraîchie
+   qu'en la quittant ou à l'enregistrement (asmVarCapture). Les autres variantes gardent leur liste.
+   Le PLAN choisit la variante vue par vue (v.asmVar, sinon celle de la vue mère, sinon l'active) :
+   asmPlanAvec(id, fn) fait lire à asmPlanInstances (48-composants-plan) la liste de cette variante. */
+const ASM_VAR1={id:'va1',name:'Variante 1'};
+function asmVarsOf(){
+  // Variantes de l'assemblage (créées à la demande : « Variante 1 » = l'état actuel)
+  if(!asm)return null;
+  const V=asm.vars;
+  if(!V||!Array.isArray(V.list)||!V.list.length)asm.vars={active:ASM_VAR1.id,list:[{id:ASM_VAR1.id,name:ASM_VAR1.name,hide:asmVarLiveHide()}]};
+  else if(!V.list.some(v=>v.id===V.active))V.active=V.list[0].id;
+  return asm.vars;
+}
+function asmVarActive(){const V=asmVarsOf();return V?V.list.find(v=>v.id===V.active)||null:null;}
+function asmVarById(id){return asm&&asm.vars&&Array.isArray(asm.vars.list)?asm.vars.list.find(v=>v.id===id)||null:null;}
+function asmVarLiveHide(){
+  const out=[];if(!asm)return out;
+  asm.comps.forEach(c=>(c.occ||[]).forEach(o=>{const R=o._histReal||o;if(R.visible===false)out.push(o.id);}));
+  return out;
+}
+function asmVarCapture(){
+  // La variante active reprend l'état des yeux de l'arbre
+  if(!asm||!asm.vars)return;
+  const v=asmVarActive();if(v)v.hide=asmVarLiveHide();
+}
+function asmVarApply(hide){
+  const H=new Set(hide||[]);
+  asm.comps.forEach(c=>(c.occ||[]).forEach(o=>{o.visible=!H.has(o.id);}));
+}
+function asmVarRedraw(){
+  asmNotify();try{renderTree();}catch(e){}
+  try{if(typeof mepIsOpen==='function'&&mepIsOpen()&&typeof mepFxRedraw==='function')mepFxRedraw();}catch(e){}
+}
+function asmVarActivate(id){
+  // Bascule sur une autre variante : les yeux de l'arbre prennent sa liste (annulable)
+  if(!asm)return false;
+  try{if(typeof asmHistExit==='function')asmHistExit();}catch(e){}
+  const V=asmVarsOf(),v=V.list.find(x=>x.id===id);
+  if(!v||V.active===id)return false;
+  asmPush('variante « '+v.name+' »');
+  asmVarCapture();
+  V.active=id;asmVarApply(v.hide);
+  asmVarRedraw();
+  try{faceEl.textContent='🗂 '+v.name+' — masquez / montrez les composants avec l’œil de l’arbre.';}catch(e){}
+  return true;
+}
+function asmVarNameFree(){
+  const V=asmVarsOf();let n=V.list.length+1;
+  while(V.list.some(v=>v.name==='Variante '+n))n++;
+  return 'Variante '+n;
+}
+function asmVarNew(name){
+  // Nouvelle variante, copie de l'état actuel, aussitôt active (rien ne change à l'écran)
+  if(!asm)return null;
+  try{if(typeof asmHistExit==='function')asmHistExit();}catch(e){}
+  const V=asmVarsOf();
+  asmPush('nouvelle variante');
+  asmVarCapture();
+  const nm=String(name||'').trim()||asmVarNameFree();
+  const v={id:uid('va'),name:nm,hide:asmVarLiveHide()};
+  V.list.push(v);V.active=v.id;
+  asmVarRedraw();
+  return v;
+}
+function asmVarRename(id,name){
+  const v=asmVarById(id),nm=String(name||'').trim();
+  if(!v||!nm||nm===v.name)return false;
+  asmPush('renommer la variante');
+  v.name=nm;asmVarRedraw();
+  return true;
+}
+function asmVarDelete(id){
+  // La dernière variante reste ; supprimer l'active bascule sur la précédente
+  const V=asmVarsOf();if(!V||V.list.length<2)return false;
+  const k=V.list.findIndex(v=>v.id===id);if(k<0)return false;
+  try{if(typeof asmHistExit==='function')asmHistExit();}catch(e){}
+  asmPush('supprimer la variante');
+  if(V.active===id){
+    const n=V.list[k>0?k-1:1];
+    V.active=n.id;asmVarApply(n.hide);
+  }
+  V.list.splice(k,1);
+  asmVarRedraw();
+  return true;
+}
+function asmVarHiddenSet(id){
+  // Occurrences masquées d'une variante pour le PLAN ; null = l'état vivant (variante active,
+  // inconnue ou supprimée)
+  if(!asm||!id||!asm.vars)return null;
+  if(id===asm.vars.active)return null;
+  const v=asmVarById(id);
+  return v?new Set(v.hide||[]):null;
+}
+/* ── fichier : écrit seulement si l'utilisateur s'en sert (fichiers d'avant inchangés) ── */
+function asmVarSerial(){
+  if(!asm||!asm.vars)return undefined;
+  asmVarCapture();
+  const V=asm.vars;
+  if(V.list.length<2&&V.list[0].name===ASM_VAR1.name)return undefined;
+  return {active:V.active,list:V.list.map(v=>({id:v.id,name:v.name,hide:(v.hide||[]).slice()}))};
+}
+function asmVarNorm(a){
+  if(!a||typeof a!=='object'||!Array.isArray(a.list))return undefined;
+  const seen=new Set(),list=[];
+  a.list.forEach(v=>{
+    if(!v||typeof v.id!=='string'||seen.has(v.id))return;seen.add(v.id);
+    list.push({id:v.id,name:String(v.name||v.id),hide:Array.isArray(v.hide)?v.hide.filter(x=>typeof x==='string'):[]});
+  });
+  if(!list.length)return undefined;
+  return {active:list.some(v=>v.id===a.active)?a.active:list[0].id,list};
+}
+/* ── arbre : ligne « 🗂 Variante » sous le fil d'Ariane ── */
+function asmVarTreeRow(t){
+  if(!asm||typeof asmOn!=='function'||!asmOn())return;
+  if(!asm.comps.some(c=>(c.occ||[]).length))return;
+  const V=asmVarsOf();
+  const d=document.createElement('div');d.className='tgroup asmVarRow';d.id='asmVarTree';
+  d.style.cssText='display:flex;align-items:center;gap:4px;flex-wrap:wrap';
+  d.title='Variantes d’affichage de l’assemblage : chacune garde ses composants montrés / cachés (œil de l’arbre). Choisies vue par vue dans le PLAN.';
+  const l=document.createElement('span');l.textContent='🗂';l.style.flex='none';d.appendChild(l);
+  const s=document.createElement('select');s.style.cssText='flex:1 1 90px;min-width:70px';s.setAttribute('aria-label','Variante');
+  V.list.forEach(v=>{const o=document.createElement('option');o.value=v.id;o.textContent=v.name;if(v.id===V.active)o.selected=true;s.appendChild(o);});
+  s.onchange=()=>asmVarActivate(s.value);
+  s.onclick=e=>e.stopPropagation();
+  d.appendChild(s);
+  const btn=(txt,tip,fn,off)=>{const b=document.createElement('button');b.className='mini';b.textContent=txt;b.title=tip;
+    b.style.cssText='padding:0 5px;height:20px;min-height:0;line-height:18px;flex:none';b.disabled=!!off;
+    b.onclick=e=>{e.stopPropagation();fn();};d.appendChild(b);};
+  btn('＋','Nouvelle variante (copie de l’affichage actuel)',()=>{
+    let nm=asmVarNameFree();try{const r=prompt('Nom de la nouvelle variante :',nm);if(r===null)return;nm=r;}catch(e){}
+    asmVarNew(nm);});
+  btn('✎','Renommer la variante',()=>{
+    const v=asmVarActive();let r=null;try{r=prompt('Nom de la variante :',v.name);}catch(e){}
+    if(r!=null)asmVarRename(v.id,r);});
+  btn('🗑','Supprimer la variante',()=>{
+    const v=asmVarActive();let ok=true;try{ok=confirm('Supprimer la variante « '+v.name+' » ?');}catch(e){}
+    if(ok)asmVarDelete(v.id);},V.list.length<2);
+  t.appendChild(d);
+}
+
 /* ═══════════════ 48-composants-depuis-corps.js — composants depuis corps ═══════════════ */
 /* ---------- composants depuis les corps, déplacer vers un composant (V0.6.2) ----------
    Convertir une pièce multicorps en assemblage sans la remodéliser :
@@ -29193,12 +29347,22 @@ function stdDlg(edit,cat){
    Les solides des autres composants viennent d'un rejeu SILENCIEUX (doc échangé le temps du
    calcul, sans activation : activer fermerait le PLAN), gardés en cache (c._exact).
    Nomenclature par composant (premier niveau / tous niveaux / pièces seules), bulles. */
-let asmPlanCache=null; // {sig, list}
+let asmPlanCache=null; // {sig, list} : le dernier servi (bulles, rayons)
+const asmPlanCaches=new Map(); // V1.7.30 : sig → {sig, list}, une entrée par variante vue dans le PLAN
+const ASM_PLAN_CACHES_MAX=4;
+let asmPlanVar=null; // V1.7.30 : variante imposée par la vue du PLAN en cours (null = état de l'arbre)
+function asmPlanAvec(vid,fn){
+  // fn() vu à travers la variante vid (48-assemblage-variantes) : instances, signature, corps, nomenclature
+  const p=asmPlanVar;asmPlanVar=vid||null;
+  try{return fn();}finally{asmPlanVar=p;}
+}
 function asmPlanOn(){return !!asm&&!!asmActiveComp()&&asmActiveComp().occ.length>0;}
 function asmPlanInstances(){
   // Instances sous le composant actif (lui exclu), visibles
   const base=asmActiveComp();if(!base)return [];
-  const hidden=path=>{let c=base;for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o||o.visible===false)return true;c=asmComp(o.comp);}return false;};
+  const H=asmPlanVar&&typeof asmVarHiddenSet==='function'?asmVarHiddenSet(asmPlanVar):null; // V1.7.30 : variante de la vue
+  const off=o=>H?H.has(o.id):o.visible===false;
+  const hidden=path=>{let c=base;for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o||off(o))return true;c=asmComp(o.comp);}return false;};
   return asmInstances(base.id).filter(i=>i.path.length&&!hidden(i.path));
 }
 function asmPlanSig(){
@@ -29247,7 +29411,7 @@ function asmPlanExactManque(){
   // vue « Assemblage » à préparer : au moins un composant placé sans forme exacte prête (rejeu à venir)
   try{
     if(!asmPlanOn()||typeof occHas!=='function'||!occHas())return false;
-    if(asmPlanCache&&asmPlanCache.sig===asmPlanSig())return false;
+    if(asmPlanCaches.has(asmPlanSig()))return false;
     const vus=new Set();
     return asmPlanInstances().some(I=>{
       if(vus.has(I.comp))return false;vus.add(I.comp);
@@ -29259,9 +29423,11 @@ function asmPlanExactManque(){
     });
   }catch(e){return false;}
 }
+function asmPlanFreeOne(E){
+  E.list.forEach(b=>{try{b.mesh.geometry.dispose();b.mesh.material.dispose();}catch(e){}try{if(b.shape)b.shape.delete();}catch(e){}});
+}
 function asmPlanFree(){
-  if(!asmPlanCache)return;
-  asmPlanCache.list.forEach(b=>{try{b.mesh.geometry.dispose();b.mesh.material.dispose();}catch(e){}try{if(b.shape)b.shape.delete();}catch(e){}});
+  asmPlanCaches.forEach(asmPlanFreeOne);asmPlanCaches.clear();
   asmPlanCache=null;
 }
 function asmPlanBodies(){
@@ -29269,8 +29435,12 @@ function asmPlanBodies(){
   const own=((typeof bodies!=='undefined'&&bodies)||[]).filter(b=>b&&!b.ghost&&b.kind!=='ghost'&&b.mesh&&b.mesh.visible!==false);
   if(!asmPlanOn())return own;
   const sig=asmPlanSig();
-  if(asmPlanCache&&asmPlanCache.sig===sig){asmPlanCache.list.forEach(asmPlanRd);return own.concat(asmPlanCache.list);}
-  asmPlanFree();
+  const hit=asmPlanCaches.get(sig);
+  if(hit){asmPlanCaches.delete(sig);asmPlanCaches.set(sig,hit); // le plus récent en dernier
+    asmPlanCache=hit;hit.list.forEach(asmPlanRd);return own.concat(hit.list);}
+  // V1.7.30 : une entrée par variante (deux vues de variantes différentes ne se chassent plus) ;
+  // une pièce modifiée change la signature : les plus anciennes entrées sont libérées
+  while(asmPlanCaches.size>=ASM_PLAN_CACHES_MAX){const k=asmPlanCaches.keys().next().value;asmPlanFreeOne(asmPlanCaches.get(k));asmPlanCaches.delete(k);}
   const exact=typeof occHas==='function'&&occHas();
   const list=[];
   /* V0.97.1 : un solide de composant est facettisé UNE fois, puis ses triangles sont placés pour chaque
@@ -29324,7 +29494,7 @@ function asmPlanBodies(){
     }
   });
   list.forEach(asmPlanRd);
-  asmPlanCache={sig,list};
+  asmPlanCache={sig,list};asmPlanCaches.set(sig,asmPlanCache);
   return own.concat(list);
 }
 function asmPlanRd(b){
@@ -115168,6 +115338,21 @@ function filmFrame(){
   let mepSeq=0;
   function mepUid(p){return p+(++mepSeq)+'_'+Date.now().toString(36);}
   function mepView(sh,id){return sh.views.find(v=>v.id===id)||null;}
+  /* V1.7.30 : variante d'assemblage d'une vue (48-assemblage-variantes) — la sienne (v.asmVar), sinon
+     celle de sa vue mère (projetée, coupe, détail, auxiliaire), sinon null = la variante active de l'arbre */
+  function mepViewSheetOf(v){try{return (doc.mep&&doc.mep.sheets||[]).find(s=>(s.views||[]).includes(v))||null;}catch(e){return null;}}
+  function mepAsmParentOf(sh,v){
+    const pid=(v.section&&v.section.pid)||(v.auxEdge&&v.auxEdge.pid)||v.parent;
+    return pid&&sh?mepView(sh,pid):null;
+  }
+  function mepAsmVarOf(v,sh){
+    sh=sh||mepViewSheetOf(v);const vus=new Set();
+    while(v&&!vus.has(v)){vus.add(v);
+      if(v.asmVar&&typeof asmVarById==='function'&&asmVarById(v.asmVar))return v.asmVar; // variante supprimée : comme sans choix
+      v=mepAsmParentOf(sh,v);}
+    return null;
+  }
+  function mepAsmAvec(v,fn){return typeof asmPlanAvec==='function'?asmPlanAvec(v?mepAsmVarOf(v):null,fn):fn();}
   /* mutation documentaire : snapshot + dirty + rendu + autosave différé.
      Le plan ne change JAMAIS la géométrie 3D : on marque sale sans incrémenter
      _docVersion, sinon chaque pose de cote / glissement de vue jetterait le cache
@@ -115295,7 +115480,7 @@ function filmFrame(){
     const ds=typeof mepDetailSec==='function'?mepDetailSec(v):null; // détail d'une coupe : suit le plan de sa mère
     let s=[ds?'dsec:'+mepRound(ds.p)+mepRound(ds.n)+(ds.pts?JSON.stringify(ds.pts):''):'',v.kind==='dxf'?'dxf:'+((v.dxf&&v.dxf.rev)||0):'',mepRound(v.dir),mepRound(v.u),mepRound(v.v),v.bodyId||'',v.mode||'hide',v.tangent?1:0,
       v.hlrExact===false?'soft':'exact',v.shade?1:0,(v.render3d||v.real)?(v.mirror?'1m':1):0,v.real?'real':'',
-      v.section?mepRound(v.section.p)+mepRound(v.section.n)+(v.section.pts?JSON.stringify(v.section.pts):''):'',v.detail?v.detail.cx+','+v.detail.cy+','+v.detail.r:'',mepOblOf(v)?'obl:'+mepOblOf(v).a+','+mepOblOf(v).k:'',mepPerspOf(v)?'persp:'+mepPerspOf(v).fov:'',v.asm?'asm:'+asmPlanSig():'',mepLocalSig(v)].join('|');
+      v.section?mepRound(v.section.p)+mepRound(v.section.n)+(v.section.pts?JSON.stringify(v.section.pts):''):'',v.detail?v.detail.cx+','+v.detail.cy+','+v.detail.r:'',mepOblOf(v)?'obl:'+mepOblOf(v).a+','+mepOblOf(v).k:'',mepPerspOf(v)?'persp:'+mepPerspOf(v).fov:'',v.asm?'asm:'+mepAsmAvec(v,asmPlanSig):'',mepLocalSig(v)].join('|');
     /* l'ombrage et le rendu 3D dépendent de la couleur/opacité des corps :
        ces réglages ne changent pas _docVersion, donc on les met dans la clé
        de cache. Le thème influe aussi sur l'environnement du rendu 3D. */
@@ -115596,7 +115781,7 @@ function filmFrame(){
   let mepRC=null;
   function mepMeshesOf(view){
     // vue « Assemblage » (V0.6.7) : corps du composant actif + ceux de ses instances (48-composants-plan)
-    if(view&&view.asm&&asmPlanOn())return asmPlanBodies();
+    if(view&&view.asm&&asmPlanOn())return mepAsmAvec(view,asmPlanBodies); // V1.7.30 : variante de la vue
     const out=[];const list=(typeof bodies!=='undefined'&&bodies)||[];
     list.forEach(b=>{
       if(!b||b.ghost||b.kind==='ghost'||!b.mesh||b.mesh.visible===false)return;
@@ -116640,7 +116825,7 @@ function filmFrame(){
        figé sans rien montrer (Fred : « long entre le moment où j'appuie sur Plan et que le sablier
        apparaisse »). Le sablier est montré d'abord ; le relevé part juste après qu'il est affiché. */
     if(mepHlrDiffere==='attente')return true;
-    if(mepHlrDiffere!=='go'&&sh.views.some(v=>v&&v.asm)&&typeof asmPlanExactManque==='function'&&asmPlanExactManque()){
+    if(mepHlrDiffere!=='go'&&typeof asmPlanExactManque==='function'&&sh.views.some(v=>v&&v.asm&&mepAsmAvec(v,asmPlanExactManque))){
       mepHlrDiffere='attente';
       try{mepBusyShow();}catch(e){}
       try{mepStatus('Préparation des pièces de l’assemblage…');}catch(e){}
@@ -118431,7 +118616,9 @@ function filmFrame(){
     // V0.6.7 : nomenclature des COMPOSANTS (premier niveau / tous niveaux / pièces seules)
     if(sh.bom&&sh.bom.lvl&&sh.bom.lvl!=='corps'&&asmPlanOn()){
       const bm=sh.bom.mat||{};
-      return asmBomRows(sh.bom.lvl).map(r=>Object.assign(r,{mat:bm[r.ids[0]]||r.mat}));
+      // V1.7.30 : la nomenclature suit la variante de la 1re vue « Assemblage » de la planche
+      const va=(sh.views||[]).find(v=>v&&v.asm);
+      return mepAsmAvec(va,()=>asmBomRows(sh.bom.lvl)).map(r=>Object.assign(r,{mat:bm[r.ids[0]]||r.mat}));
     }
     // corps du document (visibles) ; quantité = corps de même nom et mêmes dimensions
     const rows=[],bm=(sh.bom&&sh.bom.mat)||{};
@@ -118474,6 +118661,9 @@ function filmFrame(){
     // V1.0.4 : sur la vue CHOISIE (« il faudrait pouvoir choisir la vue par moi-même ») — une bulle
     // par ligne de la nomenclature sur la planche : celles d'avant sont remplacées
     const v=mepBalloonView(sh,vid);if(!v)return 0;
+    return mepAsmAvec(v,()=>mepBalloonsAutoDe(sh,v)); // V1.7.30 : pièces de la variante de la vue
+  }
+  function mepBalloonsAutoDe(sh,v){
     sh.blView=v.id;
     const rows=mepBomRows(sh);
     sh.balloons=[];
@@ -118570,7 +118760,7 @@ function filmFrame(){
     // V0.8.2 : outil « ＋ Bulle » — la pièce sous le clic (vue d'assemblage) reçoit une bulle
     const v=mepViewAt(sh,x,y);
     if(!v||!v.asm)return {ok:false,msg:'＋ Bulle : cliquez une pièce dans une vue « Assemblage ».'};
-    const l=mepFromSheet(v,x,y),h=asmPlanHit(v.dir,v.u,v.v,l.x,l.y);
+    const l=mepFromSheet(v,x,y),h=mepAsmAvec(v,()=>asmPlanHit(v.dir,v.u,v.v,l.x,l.y));
     if(!h||!h.comp)return {ok:false,msg:'＋ Bulle : aucune pièce de l’assemblage sous le clic.'};
     const row=mepBomRows(sh).find(r=>r.ids&&r.ids.indexOf(h.comp)>=0);
     if(!row)return {ok:false,msg:'＋ Bulle : cette pièce n’est pas dans la nomenclature (niveau choisi).'};
@@ -128958,6 +129148,20 @@ function filmFrame(){
     }catch(e){}
     body.onchange=()=>{mepEdit('corps',()=>{v.asm=body.value==='__asm';v.bodyId=v.asm?null:(body.value||null);});};
     row('Corps',body);
+    // V1.7.30 : variante d'assemblage de la vue (48-assemblage-variantes) — par défaut celle de la vue mère
+    if(v.asm&&asmPlanOn()&&typeof asmVarsOf==='function'){
+      const V=asmVarsOf(),par=mepAsmParentOf(sh,v),vs=document.createElement('select');vs.id='mepAsmVar';
+      const nom=id=>{const x=id&&asmVarById(id);return x?x.name:(asmVarActive()||{}).name||'';};
+      const o0=document.createElement('option');o0.value='';
+      o0.textContent=par&&par.asm?'Comme la vue mère ('+nom(mepAsmVarOf(par,sh))+')':'Celle de l’arbre ('+nom(null)+')';
+      vs.appendChild(o0);
+      const cur=v.asmVar&&asmVarById(v.asmVar)?v.asmVar:'';
+      V.list.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;if(x.id===cur)o.selected=true;vs.appendChild(o);});
+      if(!cur)o0.selected=true;
+      vs.title='Composants montrés dans cette vue : variante d’affichage de l’assemblage (🗂 Variante dans l’arbre). Les vues projetées, coupes et détails suivent leur vue mère sauf autre choix.';
+      vs.onchange=()=>{mepEdit('variante',()=>{if(vs.value)v.asmVar=vs.value;else delete v.asmVar;});};
+      row('Variante',vs);
+    }
     // V1.0.4 : bulles automatiques sur CETTE vue (« il faudrait pouvoir choisir la vue par moi-même »)
     if(v.asm&&asmPlanOn()){
       const okBom=sh.bom&&sh.bom.on&&sh.bom.lvl&&sh.bom.lvl!=='corps';

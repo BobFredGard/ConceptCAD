@@ -371,6 +371,21 @@
   let mepSeq=0;
   function mepUid(p){return p+(++mepSeq)+'_'+Date.now().toString(36);}
   function mepView(sh,id){return sh.views.find(v=>v.id===id)||null;}
+  /* V1.7.30 : variante d'assemblage d'une vue (48-assemblage-variantes) — la sienne (v.asmVar), sinon
+     celle de sa vue mère (projetée, coupe, détail, auxiliaire), sinon null = la variante active de l'arbre */
+  function mepViewSheetOf(v){try{return (doc.mep&&doc.mep.sheets||[]).find(s=>(s.views||[]).includes(v))||null;}catch(e){return null;}}
+  function mepAsmParentOf(sh,v){
+    const pid=(v.section&&v.section.pid)||(v.auxEdge&&v.auxEdge.pid)||v.parent;
+    return pid&&sh?mepView(sh,pid):null;
+  }
+  function mepAsmVarOf(v,sh){
+    sh=sh||mepViewSheetOf(v);const vus=new Set();
+    while(v&&!vus.has(v)){vus.add(v);
+      if(v.asmVar&&typeof asmVarById==='function'&&asmVarById(v.asmVar))return v.asmVar; // variante supprimée : comme sans choix
+      v=mepAsmParentOf(sh,v);}
+    return null;
+  }
+  function mepAsmAvec(v,fn){return typeof asmPlanAvec==='function'?asmPlanAvec(v?mepAsmVarOf(v):null,fn):fn();}
   /* mutation documentaire : snapshot + dirty + rendu + autosave différé.
      Le plan ne change JAMAIS la géométrie 3D : on marque sale sans incrémenter
      _docVersion, sinon chaque pose de cote / glissement de vue jetterait le cache

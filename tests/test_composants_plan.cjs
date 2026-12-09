@@ -100,6 +100,25 @@ const {loadApp}=require('./appvm.cjs');
       }
       doc.sketches.pop();_hashMemo=null;
     }
+    // V1.7.30 : variantes d'affichage — chaque vue choisit la sienne, la vue fille suit sa mère
+    {
+      const va1=asmVarsOf().active,va2=asmVarNew('Sans colonne 2').id;
+      asmOcc(oC2.id).visible=false; // Variante 2 : la 2e colonne cachée
+      asmVarActivate(va1);
+      A(asmOcc(oC2.id).visible!==false,'10v0 : Variante 1 active : la 2e colonne revient dans l arbre');
+      const vB=T.addView({kind:'base',vk:'front',asm:true});vB.asmVar=va2;
+      const vF=T.addView({kind:'base',vk:'top',asm:true});vF.parent=vB.id;
+      A(T.meshesOf(v).length===3,'10v1 : vue sans choix : variante de l arbre (3 corps)');
+      A(T.meshesOf(vB).length===2,'10v2 : vue sur la Variante 2 : 2 corps ('+T.meshesOf(vB).length+')');
+      A(T.meshesOf(vF).length===2,'10v3 : vue fille : suit sa vue mère (2 corps)');
+      A(T.viewSig(v)!==T.viewSig(vB),'10v4 : signatures différentes');
+      A(T.meshesOf(v).length===3&&T.meshesOf(vB).length===2,'10v5 : les deux variantes gardées en cache');
+      const gB=T.geo(vB);
+      A(gB.src==='OCCT HLR','10v6 : HLR exact sur la Variante 2 ('+gB.src+')');
+      vF.asmVar=va1;A(T.meshesOf(vF).length===3,'10v7 : vue fille avec son propre choix');
+      sh.views.splice(sh.views.indexOf(vB),1);sh.views.splice(sh.views.indexOf(vF),1);
+      asmVarDelete(va2);
+    }
     // V1.4.5 : formes exactes gardées avec l'image — relues sans rejouer le composant
     {
       asmExactFree(C);asmExactOfQuiet(C);

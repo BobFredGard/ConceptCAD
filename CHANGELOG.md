@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**987 versions**, de `2026-09-28b` à `V1.7.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**988 versions**, de `2026-09-28b` à `V1.7.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11530,3 +11530,13 @@ Sinon, l'ancien chemin décide, comme avant.
 Restent 2 refus : parois de 0,33 et 2,37 mm, plus minces que le congé.
 
 **Test** : `test_conge_repare` (défaut simulé ; échoue sans la correction). `npm run ci:rapide` : 273/273.
+## V1.7.30 - Assemblage : variantes d'affichage, choisies vue par vue dans la mise en plan
+
+**Demande** : (Fred, 09/12 : « dans la variante 1, la 1ère créée, je puisse cacher/voir ce qui m'intéresse, et dans la Variante 2, voir ce qui m'intéresse et pouvoir choisir la Variante dans la MEP ».) Une variante ne fait que montrer ou cacher des composants : positions et liaisons restent communes. Le choix se fait vue par vue, et une vue suit sa vue mère par défaut. La nomenclature suit la variante.
+
+**Réalisation** :
+- 48 `asmVars*` (nouveau fichier `48-assemblage-variantes.js`) : `asm.vars = {active, list:[{id, name, hide}]}`. Il y a toujours une « Variante 1 », qui est l'état d'avant. La variante active, ce sont les yeux de l'arbre. Sa liste n'est relevée qu'en la quittant ou à l'enregistrement. Ligne 🗂 dans l'arbre (liste, ＋, ✎, 🗑). Ctrl+Z annule (`asmSnap`/`asmRestore`). Fichier inchangé tant qu'il n'y a que la Variante 1.
+- 48 `asmPlanAvec(vid, fn)` : le plan lit une autre variante sans toucher aux yeux. Cache du plan en Map de 4 entrées par signature, pour que deux vues sur deux variantes ne se chassent pas.
+- 98 `mepAsmVarOf` / `mepAsmAvec` : variante de la vue, sinon celle de sa vue mère (projetée, coupe, détail, auxiliaire), sinon celle de l'arbre. Signature de vue, maillages, HLR exact, nomenclature (1re vue d'assemblage de la planche), bulles. Liste « Variante » dans les propriétés de la vue.
+
+**Test** : `test_assemblage_variantes` (modèle : défaut, création, bascule, annulation, fichier, nomenclature) ; `test_composants_plan` 10v (vrai noyau : 2 vues sur 2 variantes de la même planche, héritage de la vue mère). Vérifié dans l'aperçu sur `Exemples/Test Assemblage` (goupille cachée dans « Sans goupille »). `npm run ci:rapide` : 274/274.
