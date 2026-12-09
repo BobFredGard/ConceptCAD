@@ -140,6 +140,7 @@ const SUITES = [
   'test_ouroboros',
   'test_conge_repare',
   'test_conge_jonction',
+  'test_projection_contour_ouvert',
   'test_corps_suppression',
   'test_regen_progression',
   'test_filet_visibilite',

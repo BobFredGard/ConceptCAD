@@ -617,10 +617,29 @@ function updateAssociativeProjections0(sk){
     const m=ed?_projRepos.get(sk):null;
     if(m&&m.edges===ed){const et=projEtat(sk);if(et&&et===m.etat)return false;}
   }
-  const ch=updateAssociativeProjections1(sk);
+  const ch=projSansOuvrir(sk);
   if(ed&&!ch){const et=projEtat(sk);if(et)_projRepos.set(sk,{edges:ed,etat:et});else _projRepos.delete(sk);}
   else _projRepos.delete(sk);
   return ch;
+}
+// V1.7.34 (Fred, 09/12, Carter Droit : « si je veux ajouter une arête de congé… » — aperçu indisponible) : la
+// découpe « Esquisse 1 (face) » ne tenait qu'au cache. Rejouée de zéro (édition du congé qui suit), deux droites
+// projetées se recalaient plus courtes sur la pièce, l'arc projeté entre elles restait : contour ouvert, découpe
+// exclue, rainure absente, arête du congé introuvable. Un recalage qui OUVRE un contour fermé est annulé : l'esquisse
+// garde sa forme (celle qui marchait) et le lien est signalé dans ⚠ Liens perdus, à revoir.
+function projOuverts(sk){try{return skLoopTrace(sk).opens.length;}catch(e){return -1;}}
+function projSansOuvrir(sk){
+  let avant=null,ouv0=-1;
+  try{avant=JSON.parse(JSON.stringify({p:sk.points,e:sk.entities}));ouv0=projOuverts(sk);}catch(e){avant=null;}
+  const ch=updateAssociativeProjections1(sk);
+  if(!ch||!avant||ouv0!==0)return ch;
+  const ouv1=projOuverts(sk);
+  if(ouv1<=0)return ch;
+  Object.keys(avant.p).forEach(id=>{if(sk.points[id])Object.assign(sk.points[id],avant.p[id]);});
+  sk.entities.forEach(e=>{const o=avant.e.find(x=>x&&x.id===e.id);if(o)Object.assign(e,o);});
+  try{solveSketch(sk);}catch(e){}
+  try{nomsPerteNote(sk.id+'/ouvert',(sk.name||'Esquisse')+' : les arêtes projetées ont changé sur la pièce et ouvriraient le contour — esquisse gardée telle quelle, à vérifier');}catch(e){}
+  return false;
 }
 function updateAssociativeProjections1(sk){
   let changed=false;

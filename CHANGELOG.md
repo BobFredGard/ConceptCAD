@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**991 versions**, de `2026-09-28b` à `V1.7.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**992 versions**, de `2026-09-28b` à `V1.7.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11592,3 +11592,15 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 - banc sur tout le Carter (5 700 essais) : identique à V1.7.32 (un plantage de plus au 1er passage, dans le calcul d’origine, absent au 2e : aléatoire).
 
 **Test** : `test_conge_jonction` (inchangé, les deux coins).
+
+## V1.7.34 - Esquisse projetée : un recalage qui ouvrirait le contour est annulé
+
+**Demande** (Fred, 09/12, Carter Droit) : en modifiant le congé R4,25 pour ajouter une arête, « Aperçu indisponible », aucune arête retrouvée.
+
+**Cause** : la découpe « Esquisse 1 (face) » ne tenait qu'au résultat gardé en mémoire. Rejouée de zéro (c'est le cas en modifiant le congé qui la suit), deux droites projetées de son esquisse se recalaient, plus courtes, sur la pièce (faces supprimées ajoutées avant elle), et l'arc projeté entre elles, dont l'arête source n'existe plus, restait en place. Le contour était ouvert, la découpe exclue, la rainure absente, et l'arête du congé introuvable. Le même défaut serait apparu à la prochaine régénération complète.
+
+**Correctif** (`src/50-esquisse-1-ouverture-references.js`, projSansOuvrir) : un recalage des projetées qui ouvre un contour fermé est annulé. L'esquisse garde sa forme (celle qui marchait) et le lien est signalé dans ⚠ Liens perdus, à revoir.
+
+**Résultat** : Carter Droit, modification du congé : arête retrouvée, aperçu affiché, rainure présente.
+
+**Test** : `test_projection_contour_ouvert`.
