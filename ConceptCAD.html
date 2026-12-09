@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.35';
+const APP_VER='V1.7.36';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13512,6 +13512,33 @@ async function pcDepaquet(x){
   let e;try{e=un(meta);}catch(err){return null;}
   return pcEntreeOK(e)?e:null;
 }
+// V1.7.36 (Fred, 09/12, Carter Droit : « le fichier qui 100Mo!!! ») : les résultats des suppressions de face
+// (delwk) partaient avec les triangles d'affichage de leur calcul — 5 résultats, 121 Mo bruts, 72 Mo compressés
+// sur 100. Dans le FICHIER seulement, ils partent sans triangles (BRepTools.Clean sur une copie relue, format
+// binaire exact) : 32 → 5,4 Mo chacun. La pièce affichée (corps) garde tout : l'ouverture reste immédiate ;
+// seul le rejeu de contrôle qui suit, ou la 1re modification, remaille ces étapes.
+const PC_DELWK_NU=1000000; // au-delà (octets), un résultat part sans triangles
+function pcAllegerFichier(e,seuil){
+  const lim=seuil>0?seuil:PC_DELWK_NU;
+  if(!e||!Array.isArray(e.delwk)||!e.delwk.length||!occHas())return e;
+  const faits=new Map();let gain=0;
+  const delwk=e.delwk.map(([k,v])=>{
+    if(!v||!(v.brep instanceof Uint8Array)||v.brep.length<lim)return [k,v];
+    let nu=faits.get(v.brep);
+    if(nu===undefined){
+      nu=null;let s=null;
+      try{s=occBrepLire(v.brep,v.bin);try{occt.BRepTools.Clean(s,true);}catch(x){occt.BRepTools.Clean(s);}
+        const o=occBinWrite(s);if(o&&o.length&&o.length<v.brep.length){nu=new Uint8Array(o);gain+=v.brep.length-o.length;}}
+      catch(x){nu=null;}
+      finally{try{if(s)s.delete();}catch(x){}}
+      faits.set(v.brep,nu);
+    }
+    return nu?[k,Object.assign({},v,{brep:nu,bin:true,warnings:(v.warnings||[]).slice()})]:[k,v];
+  });
+  if(!gain)return e;
+  try{log('Image de la pièce : résultats des suppressions de face rangés sans triangles (−'+(gain/1e6).toFixed(1)+' Mo)');}catch(x){}
+  return Object.assign({},e,{delwk});
+}
 async function pcVersFichier(docTxt){
   // Enregistrement d'une pièce : son image, si la pièce est à jour → paquet ou null.
   // docTxt : texte du document tel qu'il part dans le fichier (empreinte sig)
@@ -13545,6 +13572,7 @@ async function pcVersFichier(docTxt){
     if(!e)e=await pcLire(cle);
     if(!e||!Array.isArray(e.corps)||!e.corps.length)return null;
     if(e.cle!==cle)e=Object.assign({},e,{cle});
+    e=pcAllegerFichier(e);
     const x=await pcPaquet(e);if(!x)return null;
     x.formes=FORMES_VER;x.cache=CACHE_VER;x.sig=pcSigDoc(docTxt);
     return x;

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**993 versions**, de `2026-09-28b` à `V1.7.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**994 versions**, de `2026-09-28b` à `V1.7.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11622,3 +11622,15 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 - 6 à 13 s par congé au lieu de 3 à 8.
 
 **Test** : `test_conge_jonction` (l'essai R3 puis R4,25 sur la même pièce échouait sans la copie). Pas de pièce d'essai propre au nettoyage des bouts : les morceaux du Carter ne reproduisent pas le cas.
+
+## V1.7.36 - Fichier d'une pièce : les résultats des suppressions de face partent sans triangles
+
+**Demande** (Fred, 09/12, Carter Droit : « le fichier qui 100Mo!!! » ; « Oui, allège-le »).
+
+**Cause** : l'image de la pièce rangée dans le fichier (V0.99.16) contient aussi les résultats des 5 suppressions de face, pour que la réouverture ne les recalcule pas. Chacun gardait les triangles d'affichage de son calcul : 121 Mo bruts, 72 Mo compressés sur 100. Le STEP d'origine fait 10,7 Mo.
+
+**Correctif** (`src/20-75-piece-gardee.js`, `pcAllegerFichier`) : dans le fichier seulement, chaque résultat de plus d'1 Mo part sans triangles (BRep binaire exact, 32 → 5,4 Mo). La pièce affichée garde tout, donc l'ouverture reste aussi rapide. Seuls le contrôle en fond après l'ouverture, ou la 1re modification, remaillent ces étapes. Ce poste (pièce gardée dans le navigateur) n'est pas touché.
+
+**Résultat** (Carter Droit) : image 132 → 57 Mo, fichier 102 → 46 Mo. Les 5 étapes relues ont le même volume et les mêmes sous-formes.
+
+**Test** : `test_image_allegee`.
