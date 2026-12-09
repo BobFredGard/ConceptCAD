@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**984 versions**, de `2026-09-28b` à `V1.7.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**985 versions**, de `2026-09-28b` à `V1.7.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11477,3 +11477,20 @@ Il reste : sur SIRAP-14-002 (pièce ConceptCAD), la première modification reste
 - les facettes et arêtes reprises après la préchauffe.
 
 `npm run ci:rapide` : 271/271.
+
+## V1.7.27 - Première modification après l'ouverture : la préparation sert aussi aux pièces ConceptCAD
+
+**Cause** : (Fred, 09/12, SIRAP-14-002.) La préparation de V1.7.26 ne servait à rien sur cette pièce : la première modification prenait 5,4 s, contre 1 s pour les suivantes.
+- **Facettes** : le solide tiré des points de contrôle est souvent celui de l'affichage, donc déjà maillé. Or `occTriPosFaces` ne garde rien d'une face déjà maillée : 3 faces reprises sur 1 794.
+- **Maillage d'outillage de la FAO** (`faoLegacyGeo`, à sa propre finesse) : jamais préparé.
+- **Arêtes vues par les esquisses à projections** : relues à la première modification, 1,2 s.
+
+**Correctif** (20-75 `pcPrechauffe`) :
+- facettes préparées sur une copie sans maillage du solide, à la finesse d'affichage et, si la FAO lit le corps, à celle de l'outillage ;
+- puis `projEdgesFor` pour chaque esquisse à projections.
+
+Ce sont des lectures seules : le document n'est pas modifié. Aucun numéro de cache n'a changé.
+
+**Résultat** (SIRAP-14-002, profondeur d'un perçage) : première modification 5,4 → 3,9 s, les suivantes restent à 1 s. Il reste 1,8 s d'aperçu FAO quand des contours d'opération suivent la pièce modifiée.
+
+**Test** : `test_gros_fichiers`. `npm run ci:rapide` : 271/271.

@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.26';
+const APP_VER='V1.7.27';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13529,10 +13529,27 @@ async function pcPrechauffe(FR,stale){
     const D=(typeof occImportGros==='function'&&occImportGros(p.bodyId))?OCC_GROS_D:(pcDernier&&pcDernier.D);
     if(!D)continue;
     if(!await calme())return;
-    occTriPosFaces(p.shape,D.lin,D.ang);
-    await new Promise(r=>setTimeout(r,0));
+    // sur une COPIE sans maillage : un solide tiré des points de contrôle est souvent déjà maillé (celui de
+    // l'affichage) et occTriPosFaces ne garde rien d'une face déjà maillée (SIRAP-14-002 : 3 faces reprises sur 1 794)
+    const finesses=[D];
+    if(bodies.some(b=>b&&b.kind==='body'&&b.id===p.bodyId&&b._faoGeo)&&typeof occXDefl==='function'){const X=occXDefl();if(X&&(X.lin!==D.lin||X.ang!==D.ang))finesses.push(X);} // maillage d'outillage FAO (90-30 faoLegacyGeo)
+    for(const F of finesses){
+      let c=null;
+      try{c=occShapeCopy(p.shape);occTriPosFaces(c,F.lin,F.ang);}catch(e){}
+      finally{try{c&&c!==p.shape&&c.delete();}catch(e){}}
+      await new Promise(r=>setTimeout(r,0));
+      if(!await calme())return;
+    }
   }
   if(FR.shape&&typeof occSharpEdgesMemo==='function'){if(!await calme())return;occSharpEdgesMemo(FR.shape);}
+  // arêtes vues par les esquisses à projections (50-esquisse-1, gardées par empreinte du préfixe) : sans elles la
+  // 1re modification relisait le solide de chaque esquisse (SIRAP-14-002 : 1,2 s). Lecture seule, rien n'est modifié.
+  if(typeof projEdgesFor==='function')for(const sk of (doc.sketches||[])){
+    const ent=sk&&sk.entities||[];
+    if(!((sk.plane==='FACE'&&!(sk.host&&sk.host.feat))||ent.some(e=>e&&(e.proj||e.isProj))))continue;
+    if(!await calme())return;
+    try{projEdgesFor(sk);}catch(e){}
+  }
   pcPrechaufStat.n++;pcPrechaufStat.ms+=performance.now()-t0;pcPrechaufDoc=doc;
 }
 let pcPrechaufDoc=null; // document déjà préparé
