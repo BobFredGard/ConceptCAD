@@ -588,6 +588,17 @@ function occApplyXFillets(base,xfils){
     let q=null;try{q=repare(occFilletSeq(base,js,chamfer,single,cham));}catch(e){q=null;}
     if(q&&!refuse(q)){s=q;wA.length=0;}
   }
+  // V1.7.35 (Fred, 09/12, Carter Droit : 2e congé « avec tangence » refusé déchiré une fois le 1er nettoyé) : avant
+  // la reprise NURBS, le même congé posé tout droit, bouts en saillie retirés (occCongeBoutsNets) — sur une copie,
+  // gardé seulement si ses bouts ont été nettoyés, toutes arêtes faites et faces saines
+  if(!s&&!rN&&!chamfer&&!single&&!js.some(j=>j.rv)){
+    let bc=null,q=null;const bq={},wq=[];
+    try{bc=occShapeCopy(base);q=occFilletRun(bc,js,wq,false,{single:'droit',bilan:bq,bouts:true});}catch(e){q=null;}
+    if(q===bc)q=null;
+    try{if(bc)bc.delete();}catch(e){}
+    if(q&&bq.boutsNets&&!bq.boutsRestants&&!(bq.rates||[]).length&&occCoqueValide(q)&&!refuse(q)){s=q;wA.length=0;wA.push(...wq);}
+    else if(q&&q!==s){try{q.delete();}catch(e){}}
+  }
   if(!s&&!rN)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);
   if(rN&&refuse(rN.shape))rN=null;
   if(rN){

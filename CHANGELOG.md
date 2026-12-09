@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**992 versions**, de `2026-09-28b` à `V1.7.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**993 versions**, de `2026-09-28b` à `V1.7.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11604,3 +11604,21 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Résultat** : Carter Droit, modification du congé : arête retrouvée, aperçu affiché, rainure présente.
 
 **Test** : `test_projection_contour_ouvert`.
+
+## V1.7.35 - Congé qui finit contre un rebord : il file jusqu'au rebord, les triangles du bout sont retirés
+
+**Demande** (Fred, 09/12, Carter Droit, R4,25) : avec tangence, la plaque de raccord du bout est « moche » ; sans tangence, le congé finit par deux triangles. « En supprimant les 2 triangles après coup » : c'est le bon résultat.
+
+**Correctif** (`src/20-20-aretes-et-maillage.js`, `src/20-60-conges.js`) :
+- `occCongeBoutsNets` : après un congé posé tout droit, les petites faces planes du bout qui sont dans le vide de la pièce de départ (triangles) sont retirées, bout par bout, par la suppression de faces du noyau : le congé se prolonge jusqu'au rebord et s'y arrête net (reste un vrai cylindre) ;
+- avec tangence, quand le noyau a dû fermer le bout par la plaque de jonction, le même congé posé tout droit et nettoyé est préféré s'il est valide, toutes arêtes faites et tous bouts nettoyés ; sinon la plaque reste ;
+- dans « Appliquer », avant la reprise NURBS d'un congé refusé déchiré, même essai ;
+- ces essais travaillent sur une copie : la soudure des morceaux retouchait les tolérances de la pièce d'entrée, et les congés suivants sur elle étaient refusés.
+
+**Résultat** (Carter Droit) :
+- R4,25 tout droit : +102,2 mm³ à droite, +94,7 mm³ à gauche, les deux ensemble +196,9 mm³ ;
+- votre fichier (1er congé sans tangence, 2e avec) : les deux bouts nettoyés, pièce valide ;
+- R3 sur l'arête de droite : le noyau refuse de retirer les triangles, la plaque de jonction reste ;
+- 6 à 13 s par congé au lieu de 3 à 8.
+
+**Test** : `test_conge_jonction` (l'essai R3 puis R4,25 sur la même pièce échouait sans la copie). Pas de pièce d'essai propre au nettoyage des bouts : les morceaux du Carter ne reproduisent pas le cas.
