@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**990 versions**, de `2026-09-28b` à `V1.7.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**991 versions**, de `2026-09-28b` à `V1.7.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11575,3 +11575,20 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 - banc sur tout le Carter (5 700 essais) : identique à V1.7.31 (2 seconds essais invalides écartés, aucun plantage ajouté).
 
 **Test** : `test_conge_jonction` vérifie aussi le coin symétrique (`fixtures/conge-jonction-jumeau.brep`, 28 faces découpées dans le Carter).
+
+## V1.7.33 - Congé qui finit sur un petit congé existant : face de raccord plus lisse
+
+**Demande** (Fred, 09/12, Carter Droit, R4,25) : la petite face qui ferme le bout du congé avait des arêtes vives ; « comme Fusion », puis « Fais au mieux ».
+
+**Cause** : la plaque qui ferme le coin était calculée en un seul passage, avec 10 points par bord : elle passait par les bords voisins sans leur être tangente.
+
+**Correctif** (noyau, `occt-build/conges-jonction.cjs`, CnCrn) : pour les coins avec raccord au sommet seulement (ceux de V1.7.31), plaque calculée en 3 passages avec 30 points par bord. Les autres coins gardent le calcul d'origine ; v3 et mt refaits.
+
+**Résultat** (Carter Droit, R4,25, les deux arêtes) :
+- contre le rebord arrondi : pli de 20° → 1,7° ;
+- contre le fond de la rainure : 6,6° → 2,5° ;
+- contre le congé : il reste un pli de 37 à 48° sur la moitié proche de la face plate ronde. Le congé y arrive sur une marche (fond de rainure arrêté net contre cette face) : être tangent au congé et suivre la marche à la fois n'a pas été obtenu (départ de la courbe de raccord le long de la marche essayé : coin refusé) ;
+- R3 / R3,5 / R4,25 toujours valides des deux côtés ;
+- banc sur tout le Carter (5 700 essais) : identique à V1.7.32 (un plantage de plus au 1er passage, dans le calcul d’origine, absent au 2e : aléatoire).
+
+**Test** : `test_conge_jonction` (inchangé, les deux coins).

@@ -290,6 +290,19 @@ function cncrn(t) {
     '                       parcom,\n                       error);\n' +
     '          ChFi3d_CCHermiteVers = false;\n' +
     '          Ecom.Append(Ecom.Value(nbface - 1));\n', 'hermite fin');
+  // V1.7.33 : plaque d'un coin avec raccord au sommet Vcom calculée plus finement (3 itérations, 30 points par
+  // bord) : un seul passage la laissait plissée contre les faces voisines (Carter Droit R4,25 : 20° contre le
+  // rebord arrondi, 6,6° contre le fond → 1,7° et 2,5°). Les autres coins gardent le calcul d'origine.
+  t = retouche(t,
+    '  int                         degree = 3, nbcurvpnt = 10, nbiter = 1;\n',
+    '  int                         degree = 3, nbcurvpnt = 10, nbiter = 1;\n' +
+    '  for (int k = 0; k <= size; k++)\n' +
+    '    if (viaSommet.Value(k))\n' +
+    '    {\n' +
+    '      nbcurvpnt = 30;\n' +
+    '      nbiter    = 3;\n' +
+    '      break;\n' +
+    '    }\n', 'plaque fine');
   // courbe projetée sur plusieurs faces : sans tangence le long d'un raccord au sommet Vcom
   t = retouche(t,
     '          Order.SetValue(n3d, 1);\n' +
