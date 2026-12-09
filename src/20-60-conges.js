@@ -560,11 +560,32 @@ function occApplyXFillets(base,xfils){
     if(!baseSaine)return false;
     invalide=true;try{sh.delete();}catch(e){}return true;
   };
+  // V1.7.29 (Fred, 09/12, Carter Droit : « je n'ai toujours pas de jonction auto ») : un congé qui finit sur un
+  // congé existant du STEP était refusé « déchiré » alors que le noyau l'avait construit juste. Seul le contour
+  // d'une grande face voisine (plan de joint) était mal rangé : la réparation du noyau (ShapeFix) le rend valide
+  // SANS changer le volume (Carter, R2 sur les 13 arêtes refusées : 10 passent, écart de volume 0,00 mm³).
+  // Acceptée seulement si le solide réparé est valide et garde le volume du résultat brut.
+  let repares=0;
+  const repare=sh=>{
+    if(!sh||occFacesValides(sh,zone))return sh;
+    if(baseSaine===null)baseSaine=occFacesValides(base,zone);
+    if(!baseSaine)return sh;
+    const fx=occCoqueRepare(sh);
+    if(!fx)return sh;
+    let bon=false;
+    try{const vb=occCoqueVolume(sh),vr=occCoqueVolume(fx);bon=occCoqueValide(fx)&&vb!=null&&vr!=null&&Math.abs(vr-vb)<=1e-3+1e-6*Math.abs(vb);}catch(e){bon=false;}
+    // noms des faces et arêtes (rangés dans l'ordre du solide) repris seulement si la réparation n'a rien
+    // ajouté ni retiré ; sinon refus, l'ancien chemin décide
+    try{if(bon&&occNbSous(fx)===occNbSous(sh))nomsPartage(sh,fx);else bon=false;}catch(e){bon=false;}
+    if(!bon){try{fx.delete();}catch(e){}return sh;}
+    try{sh.delete();}catch(e){}
+    repares++;return fx;
+  };
   const bilan={};
-  let s=rN?null:occFilletRun(base,js,wA,chamfer,{single,cham,bilan});
+  let s=rN?null:repare(occFilletRun(base,js,wA,chamfer,{single,cham,bilan}));
   if(refuse(s))s=null;
   if(!s&&!rN&&js.length>1){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
-    let q=null;try{q=occFilletSeq(base,js,chamfer,single,cham);}catch(e){q=null;}
+    let q=null;try{q=repare(occFilletSeq(base,js,chamfer,single,cham));}catch(e){q=null;}
     if(q&&!refuse(q)){s=q;wA.length=0;}
   }
   if(!s&&!rN)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);

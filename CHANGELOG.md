@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**986 versions**, de `2026-09-28b` à `V1.7.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**987 versions**, de `2026-09-28b` à `V1.7.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11510,3 +11510,23 @@ Deux empreintes comptaient autre chose que la forme :
 Aucun numéro de cache n'a changé.
 
 **Test** : `test_ouroboros`. `npm run ci:rapide` : 272/272.
+
+## V1.7.29 - Congé qui finit sur un congé existant : le noyau le construisait juste, il n'est plus refusé
+
+**Cause** : (Fred, 09/12, Carter Droit : « je n'ai toujours pas de jonction auto ».) Le noyau a été interrogé arête par arête : sur les 13 arêtes où un congé R2 bute sur un congé existant du STEP, il construit le congé dans 10 cas. C'est notre contrôle qui le refusait ensuite comme « déchiré » : le contour d'une grande face voisine (plan de joint) était mal rangé. L'appli passait alors à la reprise NURBS : 160 s, et pour deux arêtes près de 500 mm³ de matière **ajoutée** au lieu d'être retirée.
+
+**Correctif** (20-60 `occApplyXFillets`, `repare`) : un résultat jugé invalide passe par la réparation du noyau (`occCoqueRepare`, ShapeFix). Il est gardé seulement si trois conditions sont réunies :
+- le solide réparé est valide ;
+- son volume est celui du résultat brut, au millième de mm³ ;
+- il a autant de faces et d'arêtes, ce qui permet de reprendre les noms.
+
+Sinon, l'ancien chemin décide, comme avant.
+
+**Résultat** (Carter Droit, R2 sur 30 arêtes qui touchent un congé existant) : 28 passent.
+- Arêtes 122 et 127 : 160 s en NURBS avec +491 et +461 mm³ → 4 s, exactes, −10,7 et −43,6 mm³.
+- Arêtes 129 et 131 : NURBS → exactes.
+- Arêtes 134 à 147 : 3 s → 1,5 s.
+
+Restent 2 refus : parois de 0,33 et 2,37 mm, plus minces que le congé.
+
+**Test** : `test_conge_repare` (défaut simulé ; échoue sans la correction). `npm run ci:rapide` : 273/273.
