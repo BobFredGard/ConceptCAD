@@ -45,7 +45,13 @@ function asmSubtreeObj(L){
   }
   return top;
 }
-function asmSubtreeSig(L){try{return asmHash(JSON.stringify(asmSubtreeObj(L)));}catch(e){return '';}}
+/* V1.7.28 (Fred, 09/12, SIRAP-14-000 : « l'assemblage fournit les paramètres qui mettent à jour les pièces qui,
+   quand elles sont à jour, mettent à jour l'assemblage qui est resauvegardé et remet à jour les pièces… ») :
+   l'empreinte comptait les états passagers (_calc d'une suppression de faces encore au worker…) et l'ordre des
+   propriétés. La pièce passait pour modifiée, l'assemblage la réécrivait à chaque enregistrement (002 écrite
+   à 06:51 avec _calc), et chaque pièce qui en dérive la rejouait. Seul le contenu compte : clés triées, sans « _ ». */
+function asmSansPassagers(v){return JSON.parse(JSON.stringify(v,(k,x)=>(k&&k[0]==='_')?undefined:x));}
+function asmSubtreeSig(L){try{return asmHash(asmCacheCanon(asmSansPassagers(asmSubtreeObj(L))));}catch(e){return '';}}
 function asmLinkDirty(L){return !!(L&&L.link)&&(!!L.link.pend||asmSubtreeSig(L)!==L.link.base);}
 function asmLinkRebase(list){
   // Empreinte de référence prise APRÈS le rejeu des composants : la première activation

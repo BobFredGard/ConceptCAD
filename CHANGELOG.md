@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**985 versions**, de `2026-09-28b` à `V1.7.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**986 versions**, de `2026-09-28b` à `V1.7.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11494,3 +11494,19 @@ Ce sont des lectures seules : le document n'est pas modifié. Aucun numéro de c
 **Résultat** (SIRAP-14-002, profondeur d'un perçage) : première modification 5,4 → 3,9 s, les suivantes restent à 1 s. Il reste 1,8 s d'aperçu FAO quand des contours d'opération suivent la pièce modifiée.
 
 **Test** : `test_gros_fichiers`. `npm run ci:rapide` : 271/271.
+
+## V1.7.28 - Assemblage et pièces liées : fin de la boucle des mises à jour
+
+**Cause** : (Fred, 09/12, SIRAP-14-000 : « comme l'ouroboros, le serpent qui se mange la queue : l'assemblage fournit les paramètres qui mettent à jour les pièces qui, quand elles sont à jour, mettent à jour l'assemblage qui est resauvegardé et remet à jour les pièces… ».)
+
+Deux empreintes comptaient autre chose que la forme :
+- **Pièce liée** (`asmSubtreeSig`, 47) : les états passagers et l'ordre des propriétés y entraient. Un calcul de suppression de faces encore en cours (`_calc`) suffisait à faire passer la pièce pour modifiée. L'assemblage la réécrivait alors à chaque enregistrement : la 002 a ainsi été écrite à 06:51 avec `_calc`.
+- **Source d'une dérivée** (`L.sig`, 52) : c'était le texte entier du fichier, que chaque enregistrement change (date, image de la pièce, vues du plan, vue, sélection, contexte d'assemblage). La dérivée rejouait donc sa source à chaque ouverture : la 002 a vu ses `sig` changer à 06:54 sans aucune forme changée.
+
+**Correctif** :
+- 47 : `asmSansPassagers` ; l'empreinte est faite sur les clés triées, sans les clés « _ ».
+- 52 : `derSigDe` et `derSigMeme` ; l'empreinte porte sur le contenu, sans la vue, la sélection, les origines, le contexte d'assemblage, la FAO ni le plan. Les anciennes empreintes (texte entier) restent reconnues.
+
+Aucun numéro de cache n'a changé.
+
+**Test** : `test_ouroboros`. `npm run ci:rapide` : 272/272.

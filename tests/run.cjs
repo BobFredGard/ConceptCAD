@@ -224,6 +224,7 @@ const SUITES = [
   "test_rep_hote_flanc",
   "test_booleen_tolerance",
   "test_gros_fichiers",
+  "test_ouroboros",
   "test_import_vie",
   "test_import_persist",
   "test_import_iges",
