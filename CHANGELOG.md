@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**988 versions**, de `2026-09-28b` à `V1.7.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**989 versions**, de `2026-09-28b` à `V1.7.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11539,4 +11539,24 @@ Restent 2 refus : parois de 0,33 et 2,37 mm, plus minces que le congé.
 - 48 `asmPlanAvec(vid, fn)` : le plan lit une autre variante sans toucher aux yeux. Cache du plan en Map de 4 entrées par signature, pour que deux vues sur deux variantes ne se chassent pas.
 - 98 `mepAsmVarOf` / `mepAsmAvec` : variante de la vue, sinon celle de sa vue mère (projetée, coupe, détail, auxiliaire), sinon celle de l'arbre. Signature de vue, maillages, HLR exact, nomenclature (1re vue d'assemblage de la planche), bulles. Liste « Variante » dans les propriétés de la vue.
 
-**Test** : `test_assemblage_variantes` (modèle : défaut, création, bascule, annulation, fichier, nomenclature) ; `test_composants_plan` 10v (vrai noyau : 2 vues sur 2 variantes de la même planche, héritage de la vue mère). Vérifié dans l'aperçu sur `Exemples/Test Assemblage` (goupille cachée dans « Sans goupille »). `npm run ci:rapide` : 274/274.
+**Test** : `test_assemblage_variantes` (modèle : défaut, création, bascule, annulation, fichier, nomenclature) ; `test_composants_plan` 10v (vrai noyau : 2 vues sur 2 variantes de la même planche, héritage de la vue mère). Vérifié dans l'aperçu sur `Exemples/Test Assemblage` (goupille cachée dans « Sans goupille »). `npm run ci:rapide` : 275/275.
+
+
+## V1.7.31 - Congé qui finit sur un petit congé existant : le noyau ferme son bout et le raccorde
+
+**Cause** : (Fred, 09/12, Carter Droit, R4,25 sur l'arête 488 : « je n'ai toujours pas de jonction auto » ; « Ça servira partout ».) Le congé finit sur le rebord R2,5 du STEP. Dès que son rayon dépasse environ 2,5, son bout ne tombe plus sur le rebord mais sur l'arête plus loin (rebord, paroi et plan de joint). Le calcul des coins du noyau (ChFi3d, `PerformMoreThreeCorner`) remplaçait alors l'arête du bout par celle-ci sans changer de face : la courbe cherchée sur la mauvaise face n'existait pas, et le noyau refusait (« Failed to get p-curve »).
+
+**Correctif dans le noyau** (`occt-build/conges-jonction.cjs`, appliqué à la fabrication des deux noyaux, v3 et mt) :
+- `ChFi3d_Builder_C1` : le bout de congé « prolongé sur une arête » est retiré, et la fermeture passe par le calcul des coins ;
+- `ChFi3d_Builder_CnCrn` : quand le bout tombe au-delà de l'arête commune, la plaque de fermeture passe par le sommet commun, sur la bonne face, avec une simple continuité de position sur ce petit segment (sinon le contour se recoupait).
+
+Tout est derrière un drapeau du noyau (`CCFillet.SetJonction`), éteint par défaut. Le noyau compte les bouts de ce genre ; l'appli (20-20 `occFilletRun`) ne refait un congé refusé avec la jonction que dans ce cas, et ne garde le résultat que s'il est valide. Ce qui passait déjà est calculé exactement comme avant.
+
+**Résultat** (Carter Droit, arête 488) :
+- R2 et R2,4 : inchangés (passaient déjà) ;
+- R3, R3,5 et R4,25 : refusés → faits, solide valide (R4,25 : +103 mm³, 3,5 s) ;
+- R5 et plus : toujours refusés (résultat invalide écarté).
+
+Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : le second essai n'a servi que 2 fois, avec un résultat invalide écarté ; aucun plantage ajouté.
+
+**Test** : `test_conge_jonction` (coin de 18 faces découpé dans le Carter, anonyme). `npm run ci:rapide` : 275/275.

@@ -139,6 +139,7 @@ const SUITES = [
   'test_gros_fichiers',
   'test_ouroboros',
   'test_conge_repare',
+  'test_conge_jonction',
   'test_corps_suppression',
   'test_regen_progression',
   'test_filet_visibilite',

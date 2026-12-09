@@ -226,6 +226,7 @@ const SUITES = [
   "test_gros_fichiers",
   "test_ouroboros",
   "test_conge_repare",
+  "test_conge_jonction",
   "test_import_vie",
   "test_import_persist",
   "test_import_iges",

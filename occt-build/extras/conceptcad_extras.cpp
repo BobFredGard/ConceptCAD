@@ -119,6 +119,19 @@ public:
   }
 };
 
+// V1.7.31 : jonction d'un congé qui finit sur un petit congé existant (retouches d'OCCT ChFi3d faites par
+// occt-build/conges-jonction.cjs). Éteinte par défaut ; l'appli l'allume pour le second essai d'un congé refusé.
+extern bool ChFi3d_CCJonction;
+extern int ChFi3d_CCCandidats;
+class CCFillet {
+public:
+  static void SetJonction(bool on) { ChFi3d_CCJonction = on; }
+  static bool Jonction() { return ChFi3d_CCJonction; }
+  // bouts « prolongés sur une arête » vus depuis la dernière remise à zéro (drapeau éteint)
+  static int Candidats() { return ChFi3d_CCCandidats; }
+  static void RazCandidats() { ChFi3d_CCCandidats = 0; }
+};
+
 // Chronomètre : répond « arrête-toi » au noyau une fois le temps écoulé (0 = jamais).
 class CCChrono : public Message_ProgressIndicator {
 public:
@@ -262,6 +275,11 @@ EMSCRIPTEN_BINDINGS(conceptcad_extras) {
   emscripten::class_<CCText>("CCText")
     .class_function("ToExtended", &CCText::ToExtended)
     .class_function("FromExtended", &CCText::FromExtended);
+  emscripten::class_<CCFillet>("CCFillet")
+    .class_function("SetJonction", &CCFillet::SetJonction)
+    .class_function("Jonction", &CCFillet::Jonction)
+    .class_function("Candidats", &CCFillet::Candidats)
+    .class_function("RazCandidats", &CCFillet::RazCandidats);
   emscripten::class_<CCStatic>("CCStatic")
     .class_function("SetCVal", &CCStatic::SetCVal)
     .class_function("SetIVal", &CCStatic::SetIVal)

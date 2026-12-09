@@ -100,6 +100,28 @@ function suppressionInterruptible(v){
   return '// ---- CCRemoveFeatures : copie retouchée de BOPAlgo_RemoveFeatures (voir occt-build/build.cjs) ----\n'+journal+prolonge+h+'\n'+c+'\n// ---- fin CCRemoveFeatures ----\n';
 }
 
+// V1.7.31 : jonction d'un congé qui finit sur un petit congé existant. Deux sources de ChFi3d prises dans
+// l'image, retouchées par conges-jonction.cjs (chaque retouche vérifiée), compilées avec les options du noyau
+// (build-wasm.sh de l'image : CMake Release, No_Exception d'OCCT) et remises à leur place dans libTKFillet.a
+// juste avant l'édition des liens. Si l'archive était reprise d'un cache, ChFi3d_CCJonction (appelé par
+// CCFillet dans conceptcad_extras.cpp) manquerait et l'édition des liens échouerait : pas de noyau faux.
+const JONCTION=require('./conges-jonction.cjs');
+function congesJonction(work,v){
+  const D='/opencascade.js/deps/OCCT/src/ModelingAlgorithms/TKFillet/ChFi3d/';
+  const lire=f=>sh('docker',['run','--rm','--entrypoint','cat',VARIANTES[v].image,D+f],{capture:true});
+  const fichiers=Object.values(JONCTION.FICHIERS);
+  for(const k of Object.keys(JONCTION.FICHIERS)){const f=JONCTION.FICHIERS[k];fs.writeFileSync(path.join(work,'cc_'+f),JONCTION[k](lire(f)));}
+  const opts=['-std=c++17','-O3','-DNDEBUG','-DNo_Exception','-DIGNORE_NO_ATOMICS=1','-DOCCT_NO_PLUGINS','-DHAVE_RAPIDJSON','-frtti',
+    '-fwasm-exceptions','-DOCJS_EXCEPTIONS_ENABLED=1','-msimd128','-DOCCT_NO_DUMP','-UOCC_CONVERT_SIGNALS',...(v==='mt'?['-pthread']:[]),
+    '-I/opencascade.js/build/occt-includes'].join(' ');
+  fs.writeFileSync(path.join(work,'cc-avant-liens.sh'),['#!/usr/bin/env bash','set -euo pipefail','cd /src',
+    ...fichiers.map(f=>`em++ ${opts} -c cc_${f} -o ${f}.o`),
+    `emar r /opencascade.js/build/occt-libraries/libTKFillet.a ${fichiers.map(f=>f+'.o').join(' ')}`,
+    `rm -f ${fichiers.map(f=>f+'.o').join(' ')}`,
+    'echo "jonction des congés : ChFi3d retouché dans libTKFillet.a"',
+    'exec /opencascade.js/scripts/docker-entrypoint.sh "$@"',''].join('\n'));
+}
+
 function rendre(work,v){
   let yml=fs.readFileSync(path.join(HERE,'recettes',`conceptcad-v3.yml`),'utf8');
   fs.writeFileSync(path.join(work,'conceptcad_extras.cpp'),suppressionInterruptible(v)+'\n'+fs.readFileSync(path.join(HERE,'extras','conceptcad_extras.cpp'),'utf8'));
@@ -119,8 +141,9 @@ function main(){
   fs.mkdirSync(work,{recursive:true});fs.mkdirSync(out,{recursive:true});
   sh('docker',['pull',VARIANTES[v].image]);
   rendre(work,v);
+  congesJonction(work,v);
   const t0=Date.now();
-  sh('docker',['run','--rm','-v',work+':/src','-w','/src',VARIANTES[v].image,...VARIANTES[v].args('conceptcad.yml')]);
+  sh('docker',['run','--rm','-v',work+':/src','-w','/src','--entrypoint','bash',VARIANTES[v].image,'/src/cc-avant-liens.sh',...VARIANTES[v].args('conceptcad.yml')]);
   const min=((Date.now()-t0)/60000).toFixed(1);
   // Le résultat (conceptcad.js/.wasm/.d.ts) atterrit à côté de la recette : on le range dans out/.
   // libcascade suffixe parfois le nom par la variante (conceptcad_single.js…).
@@ -134,7 +157,7 @@ function main(){
   const wasm=fs.readdirSync(out).filter(f=>f.endsWith('.wasm')).map(f=>`${f} ${(fs.statSync(path.join(out,f)).size/1e6).toFixed(1)} Mo`);
   const img=sh('docker',['image','inspect','--format','{{index .RepoDigests 0}}',VARIANTES[v].image],{capture:true}).trim();
   fs.writeFileSync(path.join(out,'PROVENANCE.txt'),
-    `image : ${img}\nrecette : occt-build/recettes/conceptcad-v3.yml + extras/conceptcad_extras.cpp\n`+
+    `image : ${img}\nrecette : occt-build/recettes/conceptcad-v3.yml + extras/conceptcad_extras.cpp + conges-jonction.cjs (ChFi3d)\n`+
     `date : ${new Date().toISOString()}\ndurée : ${min} min\n${wasm.join('\n')}\n`);
   console.log(`\nmoteur ${v} prêt en ${min} min → ${out}\n${wasm.join('\n')}\nessai : node tools/ci-moteur.cjs ${path.relative(process.cwd(),out)}`);
 }
