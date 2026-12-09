@@ -99,7 +99,12 @@ const {loadApp}=require('./appvm.cjs');
     '  A(r==="ok"&&n===2,"8 : 2e essai après un refus ("+n+")");',
     '  n=0;occDeleteFacesOnce1=()=>{n++;const e=new Error("trop");e.trop=true;throw e;};',
     '  try{occDeleteFacesOnce(null,[],8);}catch(e){}finally{occDeleteFacesOnce1=o1;}A(n===1,"8 : pas de 2e essai après un arrêt pour le temps");}}',
-    // signature : les faces visées entrent dans featSig
+    // 9) V1.7.25 : résultat du worker rangé dans le fichier en binaire SANS son format (V1.7.16 → V1.7.24) :
+    //    relu quand même ; et le format est désormais gardé dans la pièce gardée
+    '{if(occt.BinTools&&occt.BinTools.Read){const s=box();const b=occBinWrite(s);let r=null,er="";',
+    ' try{r=occBrepLire(b,undefined);}catch(e){er=e.message;}A(!!r&&Math.abs(vol(r)-vol(s))<1e-6,"9 : binaire sans format relu ("+er+")");',
+    ' const t=occBrepWrite(s);let r2=null;try{r2=occBrepLire(t,true);}catch(e){}A(!!r2,"9 : texte annoncé binaire relu");',
+    ' A(/bin:!!v\\.bin/.test(String(pcCapture)),"9 : pcCapture garde le format binaire des calculs");}}',
     '{const a=featSig({type:"xdelface",faces:[{pos:[1,2,3],dim:[1,1,1],st:"Torus"}]}),b=featSig({type:"xdelface",faces:[{pos:[1,2,4],dim:[1,1,1],st:"Torus"}]});A(a!==b,"signature : dépend des faces");}',
     'return out;'
   ].join('\n');

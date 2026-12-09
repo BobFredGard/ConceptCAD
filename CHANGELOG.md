@@ -1,4 +1,4 @@
-# Journal des modifications
+﻿# Journal des modifications
 
 Une entrée par version : **cause, correctif, test**. Source de vérité de l'historique.
 Ces entrées vivaient en commentaire dans `fusion_mvp.html` (577 lignes, 50 Ko) : un
@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**982 versions**, de `2026-09-28b` à `V1.7.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**983 versions**, de `2026-09-28b` à `V1.7.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11436,3 +11436,12 @@ Un résultat impossible est refait avec une tolérance de 0,001 mm, puis de 0,01
 - une découpe qui retire tout un bout et un outil qui englobe la pièce ne sont pas touchés.
 
 Sur une copie de Carter Droit, l'extrusion en soustraction et Combiner/Soustraire donnent 500 255 mm³.
+
+
+## V1.7.25 - Les suppressions de faces enregistrées dans la pièce se relisent à l'ouverture
+
+**Cause** : (Fred, 09/12, Carter Droit : « mes faces supprimées qui fonctionnaient ne fonctionnent plus », il a dû les supprimer puis les refaire.) Depuis V1.7.16, le calcul de fond rend le solide en BRep binaire. La pièce gardée (20-75, `pcCapture`) rangeait ce résultat sans son format. À la réouverture, il était relu en texte, la lecture était refusée, et la suppression s'affichait 0/n sans enlever de face. Hors de l'appli (Node, sans worker), tout passait.
+
+**Correctif** : 20-75 — `pcCapture` garde `bin`. 21 — `occBrepLire` lit d'abord le format annoncé, puis l'autre en cas de refus. Les fichiers enregistrés de V1.7.16 à V1.7.24 se rouvrent donc sans rien refaire.
+
+**Test** : `test_suppression_face` cas 9, qui échoue sans le correctif. Sur une copie de Carter Droit dans l'appli, les 5 suppressions repassent de 15/15, 0/3, 0/1, 0/5, 0/1 à 15/15, 3/3, 1/1, 5/5, 1/1.

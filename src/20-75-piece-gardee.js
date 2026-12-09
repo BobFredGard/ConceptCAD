@@ -114,7 +114,7 @@ function pcCapture(cle){
     // contrôle relançait le calcul et la pièce était recalculée (plaque à suppression de face : 35 s)
     delWkRes.forEach((v,k)=>{
       if(!pris.has(v))return;
-      delwk.push([k,{sig:v.sig||null,brep:v.brep,kept:v.kept|0,err:v.err||null,warnings:(v.warnings||[]).slice(),ms:v.ms||0,thr:!!v.thr}]);
+      delwk.push([k,{sig:v.sig||null,brep:v.brep,kept:v.kept|0,err:v.err||null,warnings:(v.warnings||[]).slice(),ms:v.ms||0,thr:!!v.thr,bin:!!v.bin}]); // V1.7.25 : format binaire gardé (oublié depuis V1.7.16 : relu en texte, refusé)
     });
   }catch(e){}
   return{v:PC_V,cle,at:Date.now(),ver:APP_VER,D:pcDernier.D,corps:B,ghosts,msgs:pcDernier.msgs.slice(),

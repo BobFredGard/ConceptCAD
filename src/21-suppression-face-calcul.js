@@ -56,6 +56,14 @@ function occBrepRead(bytes){
     return s;
   }finally{try{B.delete();}catch(e){}try{pi.delete();}catch(e){}try{occt.FS.unlink(p);}catch(e){}}
 }
+function occBrepLire(bytes,bin){
+  // V1.7.25 (Fred, 09/12, Carter Droit : « mes faces supprimées qui fonctionnaient ne fonctionnent
+  // plus ») : un résultat rangé dans le fichier sans son format (V1.7.16 → V1.7.24) était relu en
+  // texte et refusé → suppression affichée 0/n. Format annoncé d'abord, l'autre si refus.
+  const a=bin?occBinRead:occBrepRead,b=bin?occBrepRead:occBinRead;
+  try{return a(bytes);}
+  catch(e){if(!(occt.BinTools&&occt.BinTools.Read))throw e;try{return b(bytes);}catch(e2){throw e;}}
+}
 // V0.99.48 : BRep BINAIRE (BinTools) — le texte n'écrit que 15 chiffres : relu, un solide frais
 // change au 1e-15 près et son maillage fin n'est plus le même (SIRAP-14-002 : 193 774 cotes).
 // Le binaire garde les nombres exacts : maillage du worker identique à celui de la page.
@@ -331,7 +339,7 @@ function delWkAsk(key,result,hs,fid,ckPre){
   const e=delWkRes.get(key);
   if(e&&e.st==='fin'){
     let r=null,err=e.err;
-    if(e.brep){try{r=e.bin?occBinRead(e.brep):occBrepRead(e.brep);}catch(x){err=(x&&x.message)||String(x);}}
+    if(e.brep){try{r=occBrepLire(e.brep,e.bin);}catch(x){err=(x&&x.message)||String(x);}}
     return{res:{r,kept:r?e.kept:0,err:err||'résultat illisible',warnings:e.warnings.slice()}};
   }
   if(e){if(!delWkFond)e.fond=false;delWkAttenteN++;return{pending:true,msg:'calcul en cours… (corps affiché sans la suppression)'};}
