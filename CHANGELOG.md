@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**995 versions**, de `2026-09-28b` à `V1.7.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**996 versions**, de `2026-09-28b` à `V1.7.38` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11652,3 +11652,28 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 - au bout de 141 s, image reconnue périmée (congés V1.7.35) et pièce mise à jour seule : 1 990 → 1 976 faces, congés sans erreur.
 
 **Test** : `test_image_allegee`.
+
+## V1.7.38 - Grosses pièces : découpes, congés et suppressions de face plus rapides, résultat identique
+
+**Demande** (Fred, 09/12, Carter Droit : « beaucoup trop long comme réaction pour créer les chanfreins et autre soustraction ou suppression de face » ; « j'ai vraiment besoin de plus de souplesse »).
+
+**Mesure** : rejeu complet du Carter (STEP de près de 2 000 faces, 5 suppressions de face, une découpe, 2 congés) fonction par fonction, puis profil de chaque fonction.
+
+**Correctifs** :
+- `occUnifyCutSeams` (20-10) : après une découpe, les arêtes à retirer étaient cherchées une à une parmi les 11 000 de la pièce (6,6 s). Elles sont maintenant rangées dans une table du noyau : 0,4 s.
+- `nomsCompleter` (20-05) : chaque face neuve était comparée à toutes les faces d'entrée (3,9 millions de comparaisons). Les faces sont maintenant rangées par surface (`nomsCasier`, plan par distance, cylindre par rayon, cases voisines comprises) : 2,7 → 1,2 s par congé. Mêmes candidats, dans le même ordre.
+- `repare` (20-60) : la réparation d'un congé refusé contrôle la validité avant de mesurer deux volumes (1,6 s épargnées quand elle échoue). Même décision.
+
+**Résultat** (Carter Droit, en Node) :
+
+| Étape | Avant | Après |
+|---|---|---|
+| Rejeu complet | 54 s | 42 s |
+| Découpe | 8,2 s | 2,0 s |
+| 2e congé | 11,6 s | 9,4 s |
+
+À chaque étape : mêmes volumes, mêmes nombres de faces et d'arêtes, mêmes noms de faces qu'en V1.7.37.
+
+**Reste** : chaque suppression de face (4 à 5 s, dont 2,5 s de noyau et ~1,5 s de nommage) et les congés (prolongement et nettoyage des bouts, 4 à 5 s).
+
+**Test** : `test_noms_casier`.

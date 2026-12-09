@@ -142,6 +142,7 @@ const SUITES = [
   'test_conge_jonction',
   'test_projection_contour_ouvert',
   'test_image_allegee',
+  'test_noms_casier',
   'test_corps_suppression',
   'test_regen_progression',
   'test_filet_visibilite',

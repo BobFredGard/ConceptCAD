@@ -573,7 +573,8 @@ function occApplyXFillets(base,xfils){
     const fx=occCoqueRepare(sh);
     if(!fx)return sh;
     let bon=false;
-    try{const vb=occCoqueVolume(sh),vr=occCoqueVolume(fx);bon=occCoqueValide(fx)&&vb!=null&&vr!=null&&Math.abs(vr-vb)<=1e-3+1e-6*Math.abs(vb);}catch(e){bon=false;}
+    // V1.7.38 : validité d’abord (0,35 s), volumes seulement si elle passe (2 × 0,8 s sur Carter Droit) — même décision
+    try{if(occCoqueValide(fx)){const vb=occCoqueVolume(sh),vr=occCoqueVolume(fx);bon=vb!=null&&vr!=null&&Math.abs(vr-vb)<=1e-3+1e-6*Math.abs(vb);}}catch(e){bon=false;}
     // noms des faces et arêtes (rangés dans l'ordre du solide) repris seulement si la réparation n'a rien
     // ajouté ni retiré ; sinon refus, l'ancien chemin décide
     try{if(bon&&occNbSous(fx)===occNbSous(sh))nomsPartage(sh,fx);else bon=false;}catch(e){bon=false;}

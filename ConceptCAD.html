@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.37';
+const APP_VER='V1.7.38';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4148,12 +4148,30 @@ function nomsInstantane(s){
     for(let i=1;i<=m.Size();i++){
       const nom=T.f[i-1];if(!nom)continue;
       const x=nomsFaceCle(m,i);
-      try{L.push({nom,d:occSurfDesc(x),c:nomsCentre(x)});}catch(e){}
+      try{L.push({nom,d:occSurfDesc(x),c:nomsCentre(x),i:L.length});}catch(e){}
       finally{try{x.delete();}catch(e){}}
     }
     return{L,a:Object.assign({},T.a||{})};
   }catch(e){return null;}
   finally{try{if(m)m.delete();}catch(e){}}
+}
+function nomsCasierCle(d){
+  // clé entière d'une surface (null : plan ni cylindre, jamais « la même » pour occSameSurf)
+  if(!d)return null;
+  if(d.k==='pl'&&d.n&&d.p)return Math.round(Math.abs(d.p[0]*d.n[0]+d.p[1]*d.n[1]+d.p[2]*d.n[2])*1000);
+  if(d.k==='cy'&&typeof d.r==='number')return Math.round(d.r*1000);
+  return null;
+}
+function nomsCasier(L){
+  const M=new Map();
+  L.forEach(q=>{const k=nomsCasierCle(q.d);if(k===null)return;const id=q.d.k+k;let a=M.get(id);if(!a)M.set(id,a=[]);a.push(q);});
+  return M;
+}
+function nomsCasierVoisins(M,d){
+  const k=nomsCasierCle(d);if(k===null||!M)return [];
+  const R=[];for(let j=k-1;j<=k+1;j++){const a=M.get(d.k+j);if(a)R.push(...a);}
+  // ordre d'origine gardé (départage à distance égale comme avant)
+  return R.length>1?R.sort((p,q)=>(p.i||0)-(q.i||0)):R;
 }
 function nomsCompleter(res,fid,snap){
   // Aucune face sans nom après une opération. 1) snap : une face restée sur la surface d'une face
@@ -4174,9 +4192,14 @@ function nomsCompleter(res,fid,snap){
     let vides=[];
     for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:nomsCentre(x)});}
     vides.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2]));
+    // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : faces de l'entrée rangées par surface (plan : distance à
+    // l'origine ; cylindre : rayon, au millième, cases voisines comprises) — chaque face neuve ne compare plus que
+    // ses voisines possibles (Carter Droit : 3,9 millions de comparaisons, 1,1 s par congé). Même résultat :
+    // occSameSurf décide toujours, et seuls plans et cylindres peuvent se ressembler.
+    const casier=snap&&snap.L.length?nomsCasier(snap.L):null;
     if(snap&&snap.L.length)vides=vides.filter(v=>{
       let d=null;try{d=occSurfDesc(v.x);}catch(e){return true;}
-      const c=snap.L.filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}});
+      const c=nomsCasierVoisins(casier,d).filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}});
       if(!c.length)return true;
       const dist=q=>Math.hypot(q.c[0]-v.c[0],q.c[1]-v.c[1],q.c[2]-v.c[2]);
       c.sort((p,q)=>dist(p)-dist(q));
@@ -5274,10 +5297,17 @@ function occUnifyCutSeams(res,prev,tool){
         for(;xe.More();xe.Next()){const e=occBinPush(bin,occEdgeCur(xe));try{if(occt.BRep_Tool.IsClosed(e,f))fermes.push(e);}catch(x){}}
       }
     }
+    // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : arêtes à retirer rangées dans une table du noyau —
+    // la comparaison une à une (IsSame) coûtait 6,6 s sur Carter Droit (11 000 arêtes × coutures fermées)
+    const MAP=occt.NCollection_Map_TopoDS_Shape_TopTools_ShapeMapHasher;
+    const sans=MAP?occBinPush(bin,new MAP()):null;
+    if(sans){drop.forEach(r=>sans.Add(r.e));fermes.forEach(x=>sans.Add(x));}
     const ex=occBinPush(bin,new occt.TopExp_Explorer_2(res,E.TopAbs_EDGE,E.TopAbs_SHAPE));
     for(;ex.More();ex.Next()){
-      const e=occBinPush(bin,ex.Current());
-      if(!drop.some(r=>r.e.IsSame(e))&&!fermes.some(x=>x.IsSame(e)))u.KeepShape(occBinPush(bin,occt.TopoDS.Edge_1(e)));
+      const e=ex.Current();
+      const garde=sans?!sans.Contains(e):(!drop.some(r=>r.e.IsSame(e))&&!fermes.some(x=>x.IsSame(e)));
+      if(garde)u.KeepShape(occBinPush(bin,occt.TopoDS.Edge_1(e)));
+      try{e.delete();}catch(x){}
     }
     u.Build();
     const r=u.Shape();
@@ -10555,7 +10585,8 @@ function occApplyXFillets(base,xfils){
     const fx=occCoqueRepare(sh);
     if(!fx)return sh;
     let bon=false;
-    try{const vb=occCoqueVolume(sh),vr=occCoqueVolume(fx);bon=occCoqueValide(fx)&&vb!=null&&vr!=null&&Math.abs(vr-vb)<=1e-3+1e-6*Math.abs(vb);}catch(e){bon=false;}
+    // V1.7.38 : validité d’abord (0,35 s), volumes seulement si elle passe (2 × 0,8 s sur Carter Droit) — même décision
+    try{if(occCoqueValide(fx)){const vb=occCoqueVolume(sh),vr=occCoqueVolume(fx);bon=vb!=null&&vr!=null&&Math.abs(vr-vb)<=1e-3+1e-6*Math.abs(vb);}}catch(e){bon=false;}
     // noms des faces et arêtes (rangés dans l'ordre du solide) repris seulement si la réparation n'a rien
     // ajouté ni retiré ; sinon refus, l'ancien chemin décide
     try{if(bon&&occNbSous(fx)===occNbSous(sh))nomsPartage(sh,fx);else bon=false;}catch(e){bon=false;}

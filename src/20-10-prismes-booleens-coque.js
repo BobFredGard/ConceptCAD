@@ -903,10 +903,17 @@ function occUnifyCutSeams(res,prev,tool){
         for(;xe.More();xe.Next()){const e=occBinPush(bin,occEdgeCur(xe));try{if(occt.BRep_Tool.IsClosed(e,f))fermes.push(e);}catch(x){}}
       }
     }
+    // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : arêtes à retirer rangées dans une table du noyau —
+    // la comparaison une à une (IsSame) coûtait 6,6 s sur Carter Droit (11 000 arêtes × coutures fermées)
+    const MAP=occt.NCollection_Map_TopoDS_Shape_TopTools_ShapeMapHasher;
+    const sans=MAP?occBinPush(bin,new MAP()):null;
+    if(sans){drop.forEach(r=>sans.Add(r.e));fermes.forEach(x=>sans.Add(x));}
     const ex=occBinPush(bin,new occt.TopExp_Explorer_2(res,E.TopAbs_EDGE,E.TopAbs_SHAPE));
     for(;ex.More();ex.Next()){
-      const e=occBinPush(bin,ex.Current());
-      if(!drop.some(r=>r.e.IsSame(e))&&!fermes.some(x=>x.IsSame(e)))u.KeepShape(occBinPush(bin,occt.TopoDS.Edge_1(e)));
+      const e=ex.Current();
+      const garde=sans?!sans.Contains(e):(!drop.some(r=>r.e.IsSame(e))&&!fermes.some(x=>x.IsSame(e)));
+      if(garde)u.KeepShape(occBinPush(bin,occt.TopoDS.Edge_1(e)));
+      try{e.delete();}catch(x){}
     }
     u.Build();
     const r=u.Shape();
