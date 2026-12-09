@@ -396,6 +396,7 @@ async function mffLoadText(txt,name,handle){
   if(handle)mffRecentAdd(handle);
   try{faceEl.textContent='Ouvert : '+(handle?handle.name:name)+'.';}catch(e){}
   try{asmSoloApres();}catch(e){} // V1.3.4 : pièce seule qui s'appuie sur d'autres pièces → recalée sur son assemblage (47-assemblage-seule)
+  try{pcPrechauffeOuverture();}catch(e){} // V1.7.26 : première modification aussi rapide que les suivantes (20-75)
 }
 async function mffOpenHandle(h){
   try{

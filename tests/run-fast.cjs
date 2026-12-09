@@ -136,6 +136,7 @@ const SUITES = [
   'test_repeat_corps',
   'test_rep_hote_flanc',
   'test_booleen_tolerance',
+  'test_gros_fichiers',
   'test_corps_suppression',
   'test_regen_progression',
   'test_filet_visibilite',

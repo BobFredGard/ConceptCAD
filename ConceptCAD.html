@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.25';
+const APP_VER='V1.7.26';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -9149,7 +9149,23 @@ function occAretesFaces(shape,list){
   finally{try{ex&&ex.delete();}catch(e){}try{mE&&mE.delete();}catch(e){}try{mF&&mF.delete();}catch(e){}}
   return list;
 }
+// V1.7.26 (Fred, 09/12, Carter Droit : « la modification de gros fichiers… tout devient long ») : liste des arêtes
+// gardée par solide. Un congé relisait les 5 700 arêtes du solide d'entrée deux fois (fonction, puis calcul), sur une
+// COPIE neuve du point de contrôle à chaque rejeu : 0,5 s par modification. La copie exacte (occShapeCopy) a les
+// mêmes arêtes dans le même ordre : elle reprend la liste de son original (OCC_COPIE_DE). Fiches copiées à la sortie
+// (les appelants y ajoutent nom, faces…). Aucune forme n'est modifiée sur place dans l'appli (ni Move ni Location).
+const OCC_LE_MEMO=new WeakMap(),OCC_COPIE_DE=new WeakMap();
 function occListEdges(shape,max){
+  if(!(max>0)&&typeof OCC_LE_MEMO!=='undefined'&&shape){ // (worker : fonction copiée seule, sans la mémoire)
+    const k=OCC_COPIE_DE.get(shape)||shape,m=OCC_LE_MEMO.get(k);
+    if(m)return m.map(o=>Object.assign({},o));
+    const L=occListEdges1(shape,0);
+    try{OCC_LE_MEMO.set(k,L.map(o=>Object.assign({},o)));}catch(e){}
+    return L;
+  }
+  return occListEdges1(shape,max);
+}
+function occListEdges1(shape,max){
   // max (V1.6.20) : l'appelant ne garde que les max premières arêtes — la lecture s'arrête dès qu'elles y sont
   // (gros STEP : 116 000 arêtes lues pour n'en garder que 8 000, 2 s à chaque rejeu)
   // Données pures par arête (pas de handles conservés) : mid, polyline pts, longueur, src (rang explorateur).
@@ -11549,10 +11565,18 @@ function occCkMax(){
 let occCkPiece=360;            // points de contrôle gardés pour une pièce, au plus (V0.99.53, 120 avant)
 const OCC_CK_ASM=200;          // points de contrôle gardés en assemblage (toutes pièces confondues)
 const OCC_CK_HEAP=1536*1048576; // au-delà de 1,5 Go de tas du noyau : retour à la borne d'une pièce
+function occNbSous(sh){
+  // « faces/arêtes » d'une forme (V1.7.26) : compare deux solides sans les analyser
+  const E=occt.TopAbs_ShapeEnum,n=[0,0];
+  [E.TopAbs_FACE,E.TopAbs_EDGE].forEach((t,i)=>{const ex=new occt.TopExp_Explorer_2(sh,t,E.TopAbs_SHAPE);try{for(;ex.More();ex.Next())n[i]++;}finally{ex.delete();}});
+  return n.join('/');
+}
 function occShapeCopy(sh){
   // le constructeur de copie garde la copie et ses tables : le libérer, sinon ~200 Ko restent à chaque point de contrôle
   let c=null;
-  try{c=new occt.BRepBuilderAPI_Copy_2(sh,true,true);return nomsPartage(sh,c.Shape());}catch(e){return null;}
+  try{c=new occt.BRepBuilderAPI_Copy_2(sh,true,true);const r=nomsPartage(sh,c.Shape());
+    try{if(typeof OCC_COPIE_DE!=='undefined')OCC_COPIE_DE.set(r,OCC_COPIE_DE.get(sh)||sh);}catch(e){} // V1.7.26 : mêmes arêtes que l'original
+    return r;}catch(e){return null;}
   finally{try{c&&c.delete();}catch(e){}}
 }
 // 2026-10-16-003 : cache des OUTILS (prisme d'extrusion / révolution / perçage) par clé de
@@ -12366,7 +12390,10 @@ function* occFinalShapeGen(upto,warm){
         else{
           // V1.3.49 : recousage gardé seulement s'il reste valide (MERLIN-45-001 : chanfrein exact sur
           // plans et cylindres, le recousage rendait 3 faces invalides autour d'un cône de chanfrein)
-          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){if(occSolideValide(u)||!occSolideValide(sh)){try{sh.delete();}catch(e){}sh=u;}else{try{u.delete();}catch(e){}}}}catch(e){}
+          // V1.7.26 : rien de recousu (mêmes nombres de faces et d'arêtes) → solide d'origine gardé, sans le contrôle
+          // complet de tout le corps (Carter Droit, 2 000 faces : 0,3 s à chaque modification d'un congé)
+          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh&&occNbSous(u)===occNbSous(sh)){try{u.delete();}catch(e){}}
+            else if(u&&u!==sh){if(occSolideValide(u)||!occSolideValide(sh)){try{sh.delete();}catch(e){}sh=u;}else{try{u.delete();}catch(e){}}}}catch(e){}
           if(kU)occCkPut(kU,()=>occShapeCopy(sh));
         }
       }
@@ -13487,6 +13514,62 @@ function pcApresServi(){
   try{faceEl.textContent=(faceEl.textContent?faceEl.textContent+'\n':'')+'Pièce relue telle qu’elle était (rien n’a changé depuis la dernière fois).';}catch(e){}
   pcChauffe=pcChauffer().catch(()=>false).finally(()=>{pcChauffe=null;});
 }
+// V1.7.26 (Fred, 09/12 : « la modification de gros fichiers… tout devient long ») : une pièce relue du fichier
+// est affichée avec ses facettes gardées, mais les mémoires face par face (20-25) restaient vides : la PREMIÈRE
+// modification remaillait et reclassait toute la pièce (Carter Droit, 2 000 faces : 4,6 s au lieu de 1,4 s).
+// Ici, au repos, sur le solide que le rejeu de fond vient de vérifier identique : facettes, puis arêtes.
+const pcPrechaufStat={n:0,ms:0};
+async function pcPrechauffe(FR,stale){
+  if(!FR||!FR.perBody||typeof occTriPosFaces!=='function')return;
+  const calme=async()=>{while(!pcCalme()||rebuildDepth){if(stale())return false;await new Promise(r=>setTimeout(r,150));}return !stale();};
+  const t0=performance.now();
+  for(const p of FR.perBody){
+    if(!p||!p.shape)continue;
+    if(typeof occRigidImport==='function'&&occRigidImport(p.bodyId))continue; // maillage de l'import, déplacé : rien à préparer
+    const D=(typeof occImportGros==='function'&&occImportGros(p.bodyId))?OCC_GROS_D:(pcDernier&&pcDernier.D);
+    if(!D)continue;
+    if(!await calme())return;
+    occTriPosFaces(p.shape,D.lin,D.ang);
+    await new Promise(r=>setTimeout(r,0));
+  }
+  if(FR.shape&&typeof occSharpEdgesMemo==='function'){if(!await calme())return;occSharpEdgesMemo(FR.shape);}
+  pcPrechaufStat.n++;pcPrechaufStat.ms+=performance.now()-t0;pcPrechaufDoc=doc;
+}
+let pcPrechaufDoc=null; // document déjà préparé
+function pcPrechauffeOuverture(){
+  // Toute ouverture de fichier (pièce gardée servie ou non, image du fichier, rejeu complet) : une fois la pièce
+  // affichée et ses calculs de fond finis, le solide final est préparé comme le ferait une modification.
+  // SIRAP-14-002 (pièce ConceptCAD) : 1re modification 5,8 s, les suivantes 1 s.
+  if(!occHas())return;
+  const d0=doc;
+  setTimeout(async()=>{
+    const t0=performance.now();
+    while(pcChauffe||rebuildDepth){if(doc!==d0||performance.now()-t0>180000)return;await new Promise(r=>setTimeout(r,300));}
+    if(doc!==d0||pcPrechaufDoc===d0)return;
+    const v0=_docVersion,m0=tlMark;
+    try{await pcPrechauffeApres(()=>doc!==d0||_docVersion!==v0||tlMark!==m0||!occHas());}catch(e){}
+  },2000);
+}
+async function pcPrechauffeApres(stale){
+  // Calculs de fond (suppressions de faces, filets) encore en route au moment du contrôle : on attend qu'ils
+  // aient répondu (2 min au plus), puis le solide final, tiré des points de contrôle remplis, est préparé.
+  const t0=performance.now();
+  const occupe=()=>typeof delWk!=='undefined'&&delWk&&(delWk.job||(typeof delWkQ!=='undefined'&&delWkQ.length));
+  while(occupe()||rebuildDepth||!pcCalme()){if(stale()||performance.now()-t0>120000)return;await new Promise(r=>setTimeout(r,250));}
+  const att0=typeof delWkAttenteN!=='undefined'?delWkAttenteN:0;
+  // filets compris, comme le rejeu d'affichage (leur calcul de fond est fini) ; pas à pas, la main rendue entre
+  // deux fonctions (points de contrôle manquants : la vue ne gèle pas)
+  let FR=null;const g=occFinalShapeGen(tlReplayCount(),true);
+  for(;;){
+    if(stale()){try{g.return();}catch(e){}return;}
+    if(rebuildDepth||!pcCalme()){await new Promise(r=>setTimeout(r,150));continue;}
+    let r;try{delWkFond=true;r=g.next();}finally{delWkFond=false;}
+    if(r.done){FR=r.value;break;}
+    await new Promise(r=>setTimeout(r,0));
+  }
+  try{if(FR&&!(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0))await pcPrechauffe(FR,stale);}
+  finally{if(FR)try{occCleanup(FR,null);}catch(e){}}
+}
 async function pcChauffer(){
   // Le rejeu (même code, mêmes clés que le rejeu d'affichage) vidé fonction par fonction, la main
   // rendue au navigateur entre deux : il ne touche ni à l'affichage, ni à bodies, ni au document.
@@ -13518,7 +13601,8 @@ async function pcChauffer(){
     // au lieu de 896, « pièce gardée périmée » et 38 s d'à-coups pour la recalculer à l'identique.
     const provisoire=typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0;
     const v=memes&&!provisoire?pcVerifie(FR):null;
-    if(v===true)pcVerif.ok++;
+    if(v===true){pcVerif.ok++;try{await pcPrechauffe(FR,stale);}catch(e){}}
+    else if(v===null&&!stale()){try{occCleanup(FR,null);}catch(e){}FR=null;try{await pcPrechauffeApres(stale);}catch(e){}} // V1.7.26 : rejeu provisoire (calcul de fond en cours)
     else if(v===false){pcVerif.ecart++;pcFichierDoc=null; // image du fichier fausse : ne plus la réenregistrer
 try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();}
     else pcVerif.sans++;
@@ -109493,6 +109577,7 @@ async function mffLoadText(txt,name,handle){
   if(handle)mffRecentAdd(handle);
   try{faceEl.textContent='Ouvert : '+(handle?handle.name:name)+'.';}catch(e){}
   try{asmSoloApres();}catch(e){} // V1.3.4 : pièce seule qui s'appuie sur d'autres pièces → recalée sur son assemblage (47-assemblage-seule)
+  try{pcPrechauffeOuverture();}catch(e){} // V1.7.26 : première modification aussi rapide que les suivantes (20-75)
 }
 async function mffOpenHandle(h){
   try{

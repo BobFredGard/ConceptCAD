@@ -55,10 +55,18 @@ function occCkMax(){
 let occCkPiece=360;            // points de contrôle gardés pour une pièce, au plus (V0.99.53, 120 avant)
 const OCC_CK_ASM=200;          // points de contrôle gardés en assemblage (toutes pièces confondues)
 const OCC_CK_HEAP=1536*1048576; // au-delà de 1,5 Go de tas du noyau : retour à la borne d'une pièce
+function occNbSous(sh){
+  // « faces/arêtes » d'une forme (V1.7.26) : compare deux solides sans les analyser
+  const E=occt.TopAbs_ShapeEnum,n=[0,0];
+  [E.TopAbs_FACE,E.TopAbs_EDGE].forEach((t,i)=>{const ex=new occt.TopExp_Explorer_2(sh,t,E.TopAbs_SHAPE);try{for(;ex.More();ex.Next())n[i]++;}finally{ex.delete();}});
+  return n.join('/');
+}
 function occShapeCopy(sh){
   // le constructeur de copie garde la copie et ses tables : le libérer, sinon ~200 Ko restent à chaque point de contrôle
   let c=null;
-  try{c=new occt.BRepBuilderAPI_Copy_2(sh,true,true);return nomsPartage(sh,c.Shape());}catch(e){return null;}
+  try{c=new occt.BRepBuilderAPI_Copy_2(sh,true,true);const r=nomsPartage(sh,c.Shape());
+    try{if(typeof OCC_COPIE_DE!=='undefined')OCC_COPIE_DE.set(r,OCC_COPIE_DE.get(sh)||sh);}catch(e){} // V1.7.26 : mêmes arêtes que l'original
+    return r;}catch(e){return null;}
   finally{try{c&&c.delete();}catch(e){}}
 }
 // 2026-10-16-003 : cache des OUTILS (prisme d'extrusion / révolution / perçage) par clé de
@@ -872,7 +880,10 @@ function* occFinalShapeGen(upto,warm){
         else{
           // V1.3.49 : recousage gardé seulement s'il reste valide (MERLIN-45-001 : chanfrein exact sur
           // plans et cylindres, le recousage rendait 3 faces invalides autour d'un cône de chanfrein)
-          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh){if(occSolideValide(u)||!occSolideValide(sh)){try{sh.delete();}catch(e){}sh=u;}else{try{u.delete();}catch(e){}}}}catch(e){}
+          // V1.7.26 : rien de recousu (mêmes nombres de faces et d'arêtes) → solide d'origine gardé, sans le contrôle
+          // complet de tout le corps (Carter Droit, 2 000 faces : 0,3 s à chaque modification d'un congé)
+          try{const u=occUnify(occShapeCopy(sh));if(u&&u!==sh&&occNbSous(u)===occNbSous(sh)){try{u.delete();}catch(e){}}
+            else if(u&&u!==sh){if(occSolideValide(u)||!occSolideValide(sh)){try{sh.delete();}catch(e){}sh=u;}else{try{u.delete();}catch(e){}}}}catch(e){}
           if(kU)occCkPut(kU,()=>occShapeCopy(sh));
         }
       }

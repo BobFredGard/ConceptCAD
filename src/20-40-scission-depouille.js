@@ -158,7 +158,23 @@ function occAretesFaces(shape,list){
   finally{try{ex&&ex.delete();}catch(e){}try{mE&&mE.delete();}catch(e){}try{mF&&mF.delete();}catch(e){}}
   return list;
 }
+// V1.7.26 (Fred, 09/12, Carter Droit : « la modification de gros fichiers… tout devient long ») : liste des arêtes
+// gardée par solide. Un congé relisait les 5 700 arêtes du solide d'entrée deux fois (fonction, puis calcul), sur une
+// COPIE neuve du point de contrôle à chaque rejeu : 0,5 s par modification. La copie exacte (occShapeCopy) a les
+// mêmes arêtes dans le même ordre : elle reprend la liste de son original (OCC_COPIE_DE). Fiches copiées à la sortie
+// (les appelants y ajoutent nom, faces…). Aucune forme n'est modifiée sur place dans l'appli (ni Move ni Location).
+const OCC_LE_MEMO=new WeakMap(),OCC_COPIE_DE=new WeakMap();
 function occListEdges(shape,max){
+  if(!(max>0)&&typeof OCC_LE_MEMO!=='undefined'&&shape){ // (worker : fonction copiée seule, sans la mémoire)
+    const k=OCC_COPIE_DE.get(shape)||shape,m=OCC_LE_MEMO.get(k);
+    if(m)return m.map(o=>Object.assign({},o));
+    const L=occListEdges1(shape,0);
+    try{OCC_LE_MEMO.set(k,L.map(o=>Object.assign({},o)));}catch(e){}
+    return L;
+  }
+  return occListEdges1(shape,max);
+}
+function occListEdges1(shape,max){
   // max (V1.6.20) : l'appelant ne garde que les max premières arêtes — la lecture s'arrête dès qu'elles y sont
   // (gros STEP : 116 000 arêtes lues pour n'en garder que 8 000, 2 s à chaque rejeu)
   // Données pures par arête (pas de handles conservés) : mid, polyline pts, longueur, src (rang explorateur).

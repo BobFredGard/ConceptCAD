@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**983 versions**, de `2026-09-28b` à `V1.7.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**984 versions**, de `2026-09-28b` à `V1.7.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11445,3 +11445,35 @@ Sur une copie de Carter Droit, l'extrusion en soustraction et Combiner/Soustrair
 **Correctif** : 20-75 — `pcCapture` garde `bin`. 21 — `occBrepLire` lit d'abord le format annoncé, puis l'autre en cas de refus. Les fichiers enregistrés de V1.7.16 à V1.7.24 se rouvrent donc sans rien refaire.
 
 **Test** : `test_suppression_face` cas 9, qui échoue sans le correctif. Sur une copie de Carter Droit dans l'appli, les 5 suppressions repassent de 15/15, 0/3, 0/1, 0/5, 0/1 à 15/15, 3/3, 1/1, 5/5, 1/1.
+
+## V1.7.26 - Modifier une grosse pièce : la première modification ne recalcule plus toute la pièce, les suivantes vont plus vite
+
+**Cause** : (Fred, 09/12, Carter Droit : « la modification de gros fichiers, qu'ils soient issus d'un import ou de ConceptCAD, tout devient long ».) Mesure faite sur le Carter (STEP, 2 000 faces), en ajoutant puis en modifiant un congé R2.
+- **Après une ouverture**, les mémoires face par face (facettes, tracé des arêtes, 20-25) étaient vides. La première modification remaillait et reclassait donc toute la pièce : 5,4 s.
+- **À chaque modification d'un congé**, les 5 700 arêtes du solide d'entrée étaient relues deux fois, sur une copie neuve du point de contrôle (0,5 s).
+- **Après chaque congé**, le corps entier passait le contrôle complet même quand le recousage n'avait rien recousu (0,3 s).
+
+**Correctif** :
+- 20-75 : `pcPrechauffe` prépare facettes et arêtes au repos, sur le solide que le rejeu de fond vient de vérifier. `pcPrechauffeOuverture`, appelée par toute ouverture de fichier (97), fait de même une fois les calculs de fond finis, pas à pas.
+- 20-40 : `occListEdges` garde la liste des arêtes par solide. Une copie exacte (`occShapeCopy`, `OCC_COPIE_DE`) reprend celle de son original, avec des fiches copiées.
+- 20-70 : un recousage sans effet (mêmes nombres de faces et d'arêtes, `occNbSous`) garde le solide sans contrôle complet.
+
+Aucun numéro de cache n'a changé : formes, parcours et plans enregistrés restent valables.
+
+**Résultat** :
+
+| Carter Droit | avant | après |
+|---|---|---|
+| Première modification après l'ouverture | 5,4 s | 2,2 s |
+| Modifications suivantes | 2,1 s | 1,35 s |
+
+Il reste : sur SIRAP-14-002 (pièce ConceptCAD), la première modification reste à 5,6 s contre 1 s pour les suivantes. L'aperçu FAO et les projections d'esquisse y sont repris à froid.
+
+**Test** : `test_gros_fichiers` vérifie :
+- la liste des arêtes reprise, y compris par une copie de copie ;
+- les fiches isolées de la mémoire ;
+- la liste identique à une lecture neuve ;
+- le compte des faces et arêtes ;
+- les facettes et arêtes reprises après la préchauffe.
+
+`npm run ci:rapide` : 271/271.

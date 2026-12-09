@@ -483,6 +483,62 @@ function pcApresServi(){
   try{faceEl.textContent=(faceEl.textContent?faceEl.textContent+'\n':'')+'Pièce relue telle qu’elle était (rien n’a changé depuis la dernière fois).';}catch(e){}
   pcChauffe=pcChauffer().catch(()=>false).finally(()=>{pcChauffe=null;});
 }
+// V1.7.26 (Fred, 09/12 : « la modification de gros fichiers… tout devient long ») : une pièce relue du fichier
+// est affichée avec ses facettes gardées, mais les mémoires face par face (20-25) restaient vides : la PREMIÈRE
+// modification remaillait et reclassait toute la pièce (Carter Droit, 2 000 faces : 4,6 s au lieu de 1,4 s).
+// Ici, au repos, sur le solide que le rejeu de fond vient de vérifier identique : facettes, puis arêtes.
+const pcPrechaufStat={n:0,ms:0};
+async function pcPrechauffe(FR,stale){
+  if(!FR||!FR.perBody||typeof occTriPosFaces!=='function')return;
+  const calme=async()=>{while(!pcCalme()||rebuildDepth){if(stale())return false;await new Promise(r=>setTimeout(r,150));}return !stale();};
+  const t0=performance.now();
+  for(const p of FR.perBody){
+    if(!p||!p.shape)continue;
+    if(typeof occRigidImport==='function'&&occRigidImport(p.bodyId))continue; // maillage de l'import, déplacé : rien à préparer
+    const D=(typeof occImportGros==='function'&&occImportGros(p.bodyId))?OCC_GROS_D:(pcDernier&&pcDernier.D);
+    if(!D)continue;
+    if(!await calme())return;
+    occTriPosFaces(p.shape,D.lin,D.ang);
+    await new Promise(r=>setTimeout(r,0));
+  }
+  if(FR.shape&&typeof occSharpEdgesMemo==='function'){if(!await calme())return;occSharpEdgesMemo(FR.shape);}
+  pcPrechaufStat.n++;pcPrechaufStat.ms+=performance.now()-t0;pcPrechaufDoc=doc;
+}
+let pcPrechaufDoc=null; // document déjà préparé
+function pcPrechauffeOuverture(){
+  // Toute ouverture de fichier (pièce gardée servie ou non, image du fichier, rejeu complet) : une fois la pièce
+  // affichée et ses calculs de fond finis, le solide final est préparé comme le ferait une modification.
+  // SIRAP-14-002 (pièce ConceptCAD) : 1re modification 5,8 s, les suivantes 1 s.
+  if(!occHas())return;
+  const d0=doc;
+  setTimeout(async()=>{
+    const t0=performance.now();
+    while(pcChauffe||rebuildDepth){if(doc!==d0||performance.now()-t0>180000)return;await new Promise(r=>setTimeout(r,300));}
+    if(doc!==d0||pcPrechaufDoc===d0)return;
+    const v0=_docVersion,m0=tlMark;
+    try{await pcPrechauffeApres(()=>doc!==d0||_docVersion!==v0||tlMark!==m0||!occHas());}catch(e){}
+  },2000);
+}
+async function pcPrechauffeApres(stale){
+  // Calculs de fond (suppressions de faces, filets) encore en route au moment du contrôle : on attend qu'ils
+  // aient répondu (2 min au plus), puis le solide final, tiré des points de contrôle remplis, est préparé.
+  const t0=performance.now();
+  const occupe=()=>typeof delWk!=='undefined'&&delWk&&(delWk.job||(typeof delWkQ!=='undefined'&&delWkQ.length));
+  while(occupe()||rebuildDepth||!pcCalme()){if(stale()||performance.now()-t0>120000)return;await new Promise(r=>setTimeout(r,250));}
+  const att0=typeof delWkAttenteN!=='undefined'?delWkAttenteN:0;
+  // filets compris, comme le rejeu d'affichage (leur calcul de fond est fini) ; pas à pas, la main rendue entre
+  // deux fonctions (points de contrôle manquants : la vue ne gèle pas)
+  let FR=null;const g=occFinalShapeGen(tlReplayCount(),true);
+  for(;;){
+    if(stale()){try{g.return();}catch(e){}return;}
+    if(rebuildDepth||!pcCalme()){await new Promise(r=>setTimeout(r,150));continue;}
+    let r;try{delWkFond=true;r=g.next();}finally{delWkFond=false;}
+    if(r.done){FR=r.value;break;}
+    await new Promise(r=>setTimeout(r,0));
+  }
+  try{if(FR&&!(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0))await pcPrechauffe(FR,stale);}
+  finally{if(FR)try{occCleanup(FR,null);}catch(e){}}
+}
 async function pcChauffer(){
   // Le rejeu (même code, mêmes clés que le rejeu d'affichage) vidé fonction par fonction, la main
   // rendue au navigateur entre deux : il ne touche ni à l'affichage, ni à bodies, ni au document.
@@ -514,7 +570,8 @@ async function pcChauffer(){
     // au lieu de 896, « pièce gardée périmée » et 38 s d'à-coups pour la recalculer à l'identique.
     const provisoire=typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0;
     const v=memes&&!provisoire?pcVerifie(FR):null;
-    if(v===true)pcVerif.ok++;
+    if(v===true){pcVerif.ok++;try{await pcPrechauffe(FR,stale);}catch(e){}}
+    else if(v===null&&!stale()){try{occCleanup(FR,null);}catch(e){}FR=null;try{await pcPrechauffeApres(stale);}catch(e){}} // V1.7.26 : rejeu provisoire (calcul de fond en cours)
     else if(v===false){pcVerif.ecart++;pcFichierDoc=null; // image du fichier fausse : ne plus la réenregistrer
 try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();}
     else pcVerif.sans++;
