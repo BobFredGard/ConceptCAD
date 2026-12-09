@@ -231,6 +231,65 @@ function cncrn(t) {
     '          }\n' +
     '          p2d2 = curv2d2->Value(viaPar.Value(ic));\n' +
     '        }\n', 'raccord côté 2');
+  // V1.7.32 : courbe de raccord d'un bout au sommet Vcom, projetée sur les faces (Hermite) : ses tangences venaient
+  // du sens de l'arête d'origine du coin. Dans le coin symétrique (Carter Droit, rainure jumelle) elle partait
+  // hors de la face, sa projection était vide et la plaque perdait ce bord (3 bords au lieu de 4 : plissée,
+  // retournée). Pour un raccord au sommet, une tangence opposée au trajet est retournée vers l'autre bout.
+  t = retouche(t,
+    'static void CurveHermite(const TopOpeBRepDS_DataStructure&                DStr,\n',
+    '// ConceptCAD : vrai pendant le calcul de la courbe d\'un raccord au sommet Vcom\n' +
+    'static bool ChFi3d_CCHermiteVers = false;\n\n' +
+    'static void CurveHermite(const TopOpeBRepDS_DataStructure&                DStr,\n', 'hermite drapeau');
+  t = retouche(t,
+    '  NCollection_Array1<gp_Pnt> ExtrapPoles(1, size);\n',
+    '  if (ChFi3d_CCHermiteVers)\n' +
+    '  {\n' +
+    '    const gp_XYZ corde = p02.XYZ() - p01.XYZ();\n' +
+    '    // seulement une tangence franchement opposée au trajet (perpendiculaire : laissée telle quelle)\n' +
+    '    const double lc = corde.Modulus();\n' +
+    '    if (lc > 0. && Cont(2).Dot(corde) < -1.e-3 * lc * Cont(2).Modulus())\n' +
+    '      Cont(2).Reverse();\n' +
+    '    if (lc > 0. && Cont(4).Dot(corde) < -1.e-3 * lc * Cont(4).Modulus())\n' +
+    '      Cont(4).Reverse();\n' +
+    '  }\n' +
+    '  NCollection_Array1<gp_Pnt> ExtrapPoles(1, size);\n', 'hermite sens');
+  // V1.7.32 : point où la courbe croise l'arête commune des deux faces : le noyau prend le premier point de
+  // rencontre, qui est son départ quand ce départ (Vcom) est un bout de cette arête (coin symétrique) : la
+  // face était coupée au sommet. Pour un raccord au sommet : l'arrivée de la courbe projetée, ramenée sur l'arête.
+  t = retouche(t,
+    '  for (nb = 1; nb <= nbface - 1; nb++)\n' +
+    '  {\n' +
+    '    BRepAdaptor_Curve C(TopoDS::Edge(Ecom.Value(nb)));\n' +
+    '    C.D0(param.Value(nb), p02);\n',
+    '  for (nb = 1; nb <= nbface - 1; nb++)\n' +
+    '  {\n' +
+    '    BRepAdaptor_Curve C(TopoDS::Edge(Ecom.Value(nb)));\n' +
+    '    C.D0(param.Value(nb), p02);\n' +
+    '    if (ChFi3d_CCHermiteVers && !cproj.Value(nb).IsNull())\n' +
+    '    {\n' +
+    '      gp_Pnt ccFin;\n' +
+    '      cproj.Value(nb)->D0(cproj.Value(nb)->LastParameter(), ccFin);\n' +
+    '      Extrema_ExtPC ccExt(ccFin, C);\n' +
+    '      if (ccExt.IsDone() && ccExt.NbExt() != 0)\n' +
+    '      {\n' +
+    '        int ccK = 1;\n' +
+    '        for (int k = 2; k <= ccExt.NbExt(); k++)\n' +
+    '          if (ccExt.SquareDistance(k) < ccExt.SquareDistance(ccK))\n' +
+    '            ccK = k;\n' +
+    '        param.ChangeValue(nb) = ccExt.Point(ccK).Parameter();\n' +
+    '        continue;\n' +
+    '      }\n' +
+    '    }\n', 'croisement');
+  t = retouche(t,
+    '            parcom.Append(para);\n          }\n          CurveHermite(DStr,\n',
+    '            parcom.Append(para);\n          }\n' +
+    '          ChFi3d_CCHermiteVers = viaSommet.Value(ic) || viaSommet.Value(icplus);\n' +
+    '          CurveHermite(DStr,\n', 'hermite appel');
+  t = retouche(t,
+    '                       parcom,\n                       error);\n          Ecom.Append(Ecom.Value(nbface - 1));\n',
+    '                       parcom,\n                       error);\n' +
+    '          ChFi3d_CCHermiteVers = false;\n' +
+    '          Ecom.Append(Ecom.Value(nbface - 1));\n', 'hermite fin');
   // courbe projetée sur plusieurs faces : sans tangence le long d'un raccord au sommet Vcom
   t = retouche(t,
     '          Order.SetValue(n3d, 1);\n' +

@@ -4,23 +4,30 @@
 // bout par une plaque raccordée au rebord, au second essai seulement (CCFillet.SetJonction).
 // Pièce : coin de 16 mm (18 faces, fixtures/conge-jonction-coin.brep) — paroi et fond d'une rainure courbe,
 // le fond remonte en douceur vers un rebord arrondi R2,5 ; l'arête paroi/fond finit sur ce rebord.
+// V1.7.32 : le coin symétrique de la rainure jumelle (Fred : « celui de droite presque parfaitement mais pas celui
+// de gauche » ; « Il faut que la réparation soit universelle ! ») : fixtures/conge-jonction-jumeau.brep (28 faces).
+// La courbe de raccord y partait hors de la face (tangence prise dans le sens de l'arête d'origine) et coupait la
+// face plane au sommet : plaque plissée, solide invalide.
 const vm=require('vm'),fs=require('fs'),path=require('path');
 const {loadApp}=require('./appvm.cjs');
 (async()=>{
   const real=await require('./noyau.cjs').charger();
   const {ctx,sandbox}=loadApp();
   sandbox.__realOcct=real;
-  sandbox.__brep=new Uint8Array(fs.readFileSync(path.join(__dirname,'fixtures','conge-jonction-coin.brep')));
+  sandbox.__breps=['conge-jonction-coin.brep','conge-jonction-jumeau.brep'].map(n=>new Uint8Array(fs.readFileSync(path.join(__dirname,'fixtures',n))));
   vm.runInContext('occt=__realOcct;occtReady=true;alert=function(){};',ctx);
   const R=vm.runInContext(`(()=>{
     const P=[],KO=[];const att=(ok,m)=>{P.push((ok?'  ✓ ':'  ✗ ')+m);if(!ok)KO.push(m);};
     const J=occt.CCFillet;
     att(!!(J&&J.SetJonction&&J.Candidats),'noyau avec la jonction des congés (CCFillet)');
     if(!J)return P.join('\\n')+'\\n*** ÉCHECS : 1 ***';
-    const s=occBrepRead(__brep);
+    const CAS=[{nom:'coin',M:[36.1846,31.5,18.7413]},{nom:'coin symétrique',M:[34.4135,31.5,-21.8236]}];
+    CAS.forEach((cas,ic)=>{
+    P.push(' — '+cas.nom);
+    const s=occBrepRead(__breps[ic]);
     att(occCoqueValide(s),'coin d’essai valide');
     const v0=occCoqueVolume(s);
-    const E=occListEdges(s),M=[36.1846,31.5,18.7413];
+    const E=occListEdges(s),M=cas.M;
     const d=e=>Math.hypot(e.mid[0]-M[0],e.mid[1]-M[1],e.mid[2]-M[2]);
     const e=E.slice().sort((a,b)=>d(a)-d(b))[0];
     att(e&&d(e)<0.01,'arête paroi/fond trouvée');
@@ -44,6 +51,8 @@ const {loadApp}=require('./appvm.cjs');
       att(!J.Jonction(),'R'+r+' : jonction éteinte après le calcul');
       try{sh&&sh.delete();}catch(x){}
     }
+    try{s.delete();}catch(x){}
+    });
     return P.join('\\n')+(KO.length?'\\n*** ÉCHECS : '+KO.length+' ***':'\\n*** TOUT PASSE ***');
   })()`,ctx);
   console.log(R);

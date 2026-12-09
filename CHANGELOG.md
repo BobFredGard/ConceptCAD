@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**989 versions**, de `2026-09-28b` à `V1.7.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**990 versions**, de `2026-09-28b` à `V1.7.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11560,3 +11560,18 @@ Tout est derrière un drapeau du noyau (`CCFillet.SetJonction`), éteint par dé
 Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : le second essai n'a servi que 2 fois, avec un résultat invalide écarté ; aucun plantage ajouté.
 
 **Test** : `test_conge_jonction` (coin de 18 faces découpé dans le Carter, anonyme). `npm run ci:rapide` : 275/275.
+
+## V1.7.32 - Congé qui finit sur un petit congé existant : la jonction marche aussi dans le coin symétrique
+
+**Demande** (Fred, 09/12, Carter Droit, R4,25) : « celui de droite presque parfaitement mais pas celui de gauche » ; « Il faut que la réparation soit universelle ! ».
+
+**Cause** : dans le coin symétrique (l'arête jumelle de l'autre rainure), la courbe qui ferme le bout du congé partait hors de la face. Sa tangence au sommet commun était prise dans le sens de l'arête d'origine du coin, qui y est inversé. La projection sur la face plane était vide, et la face était coupée au sommet même (premier point de rencontre). La plaque n'avait plus que 3 bords : plissée, retournée, solide invalide. L'appli revenait au calcul de secours (pointe).
+
+**Correctif** (noyau, `occt-build/conges-jonction.cjs`, CnCrn) : pour un raccord au sommet seulement, chaque tangence opposée au trajet de la courbe est retournée vers son autre bout. Le croisement avec l'arête commune des deux faces est pris à l'arrivée de la courbe projetée, et plus à son départ. Le reste du calcul est inchangé ; v3 et mt refaits.
+
+**Résultat** (Carter Droit) :
+- arête jumelle R3 / R3,5 / R4,25 : invalides → valides, +64,9 / +78,7 / +103,9 mm³ (côté déjà juste : 63,9 / 80,8 / 103,2, inchangé) ;
+- les deux arêtes ensemble en R4,25 : valide, +207,1 mm³ ;
+- banc sur tout le Carter (5 700 essais) : identique à V1.7.31 (2 seconds essais invalides écartés, aucun plantage ajouté).
+
+**Test** : `test_conge_jonction` vérifie aussi le coin symétrique (`fixtures/conge-jonction-jumeau.brep`, 28 faces découpées dans le Carter).
