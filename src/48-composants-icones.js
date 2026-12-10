@@ -71,6 +71,7 @@ function stdIcKind(std){
     return m.s==='ring'?'magRing':m.s==='cone'?'magCone':m.holes?'magCs':'magCyl';
   }
   if((cat==='iso'||cat==='ansi')&&st.type)return st.type==='fhc'?'fhc':'chc';
+  if(/^EPAUL\|/.test(k))return 'epaul';
   if(/^ISO 10642\||FHCS\|/.test(k))return 'fhc';
   if(/^ISO 4762\||SHCS\|/.test(k))return 'chc';
   if(/^DIN 908\|/.test(k))return 'plug908';
@@ -90,7 +91,7 @@ function stdIcKind(std){
   }
   return 'std'; // pièce normalisée d'une famille sans dessin : l'icône de la commande « Normalisés »
 }
-const STD_IC_CAT={iso:'chc',ansi:'chc',plug:'plug908',pin:'pin',key:'keyA',oring:'oring',wiper:'wiper',washer:'washer',
+const STD_IC_CAT={iso:'chc',ansi:'chc',epaul:'epaul',plug:'plug908',pin:'pin',key:'keyA',oring:'oring',wiper:'wiper',washer:'washer',
   insert:'insert',gear:'gear',gearPair:'gearPair',magnet:'magCyl'};
 function stdIcBody(kind,u){
   // {d: dégradés, b: dessin} ; u = préfixe des identifiants de ce dessin
@@ -101,6 +102,9 @@ function stdIcBody(kind,u){
     case 'chc': // tête cylindrique six pans creux, tige filetée au bout chanfreiné
       return {d:dS,b:'<path d="M9.4 8V20.3L10.3 21.3H13.7L14.6 20.3V8Z" fill="'+fS+'" '+E+'/>'+stdIcThr(12,2.6,11.6,20.2,1.5,.75)+
         stdIcCyl(12,6.2,3.6,8.3,1.7,fS,E)+stdIcEll(12,3.6,6.2,1.7,S.top,E)+stdIcHex(12,3.6,2.3,.8)};
+    case 'epaul': // vis épaulée : tête, gros épaulement lisse, bout fileté plus petit
+      return {d:dS,b:'<path d="M9.8 15V21L10.6 21.9H13.4L14.2 21V15Z" fill="'+fS+'" '+E+'/>'+stdIcThr(12,2.2,16.6,21,1.3,.6)+
+        stdIcCyl(12,3.9,7,15.4,1.1,fS,E)+stdIcCyl(12,6.4,3.2,6.6,1.7,fS,E)+stdIcEll(12,3.2,6.4,1.7,S.top,E)+stdIcHex(12,3.2,2.3,.8)};
     case 'fhc': // tête fraisée (cône), affleurante
       return {d:dS,b:'<path d="M9.4 8.6V20.3L10.3 21.3H13.7L14.6 20.3V8.6Z" fill="'+fS+'" '+E+'/>'+stdIcThr(12,2.6,11.8,20.2,1.5,.75)+
         '<path d="M4.8 3.6L9.4 8.7A2.6 .75 0 0 0 14.6 8.7L19.2 3.6Z" fill="'+fS+'" '+E+'/>'+stdIcEll(12,3.6,7.2,1.8,S.top,E)+stdIcHex(12,3.6,2.5,.85)};

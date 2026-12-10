@@ -15,13 +15,13 @@ const vm=require('vm');
     const ATT=[];const att=(ok,msg)=>{if(!ok)ATT.push(msg);};
     confirm=function(){return true;};alert=function(){};
     // 1. chaque type de chaque onglet : le bon dessin (fiche complète, puis clé seule)
-    const EXP={iso:{chc:'chc',fhc:'fhc'},ansi:{chc:'chc',fhc:'fhc'},plug:{din906:'plugCone',din908:'plug908',nptf:'plugCone'},
+    const EXP={iso:{chc:'chc',fhc:'fhc'},ansi:{chc:'chc',fhc:'fhc'},epaul:{h8:'epaul',f9:'epaul'},plug:{din906:'plugCone',din908:'plug908',nptf:'plugCone'},
       pin:{iso2338:'pin',iso8734:'pin',iso2339:'pinCone',iso8752:'pinSpring',dowel:'pin',spring:'pinSpring'},
       key:{A:'keyA',B:'keyB',C:'keyC'},oring:{o:'oring',x:'xring'},wiper:{'':'wiper'},
       washer:{iso7089:'washer',iso7090:'washer',iso7092:'washer',iso7093:'washer',din127:'grower',ansiN:'washer',ansiW:'washer',ansiLock:'grower'},
       insert:{iso:'insert',ansi:'insert'},gear:{ext:'gear',int:'gearInt',rack:'rack'},
       magnet:{cyl:'magCyl',cube:'magCube',box:'magBox',ring:'magRing',cone:'magCone',cs:'magCs',csq:'magBox'}};
-    const kf={iso:'type',ansi:'type',plug:'type',pin:'type',key:'type',oring:'kind',wiper:null,washer:'type',insert:'type',gear:'kind',magnet:'shape'};
+    const kf={iso:'type',ansi:'type',epaul:'type',plug:'type',pin:'type',key:'type',oring:'kind',wiper:null,washer:'type',insert:'type',gear:'kind',magnet:'shape'};
     let n=0;
     Object.keys(EXP).forEach(cat=>{
       const C=stdCat(cat);att(C.k===cat,'1 : onglet '+cat+' introuvable');
@@ -39,7 +39,7 @@ const vm=require('vm');
     {const sp=stdSpec('gearPair',{kind:'rack'});const K=sp.pair.map(q=>stdIcKind(stdDoc(q.sp).std)).join(',');
       att(K==='gear,rack','1f : paire pignon + crémaillère : '+K);}
     // 2. chaque dessin : SVG bien formé, dégradés définis dans le dessin, identifiants neufs
-    const KINDS=['chc','fhc','plug908','plugCone','pin','pinCone','pinSpring','keyA','keyB','keyC','oring','xring','wiper','washer','grower','insert','gear','gearInt','gearPair','rack','magCyl','magCs','magRing','magCone','magCube','magBox'];
+    const KINDS=['epaul','chc','fhc','plug908','plugCone','pin','pinCone','pinSpring','keyA','keyB','keyC','oring','xring','wiper','washer','grower','insert','gear','gearInt','gearPair','rack','magCyl','magCs','magRing','magCone','magCube','magBox'];
     const ids=new Set();
     KINDS.forEach(k=>{
       const s=stdIcSvg(k);

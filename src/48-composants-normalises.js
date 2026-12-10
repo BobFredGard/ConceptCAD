@@ -410,6 +410,8 @@ const STD_CATS=[
         const n=r.length,l=stdLens(STD_INCH_LV,r[n-2],r[n-1]);return l.find(v=>stdFrac(v)>=3*r[1])||l[0];}},
     {k:'fil',lab:'Filet',opts:()=>[['cos','Cosmétique (spirale dessinée)'],['mod','Modélisé (profil ISO, impression 3D)']]}],
     gen:stdAnsiScrew},
+  // V1.7.42 : fiches 31-52 et 31-53 (48-composants-vis-epaulees)
+  {k:'epaul',lab:'Vis épaulées',fields:stdShoulderFields(),gen:stdShoulder},
   {k:'plug',lab:'Bouchons gaz',fields:[
     {k:'type',lab:'Type',opts:()=>[['din906','DIN 906 — conique R (sans collerette)'],['din908','DIN 908 — cylindrique G, à collerette'],['nptf','NPTF — conique (ANSI)']]},
     {k:'size',lab:'Taille',opts:st=>(st.type==='din908'?STD_DIN908:st.type==='nptf'?STD_NPTF:STD_DIN906).map(r=>[r[0],st.type==='nptf'?r[0]+'" — '+r[2]+' filets/pouce':r[0]+' — '+r[2]+' filets/pouce'])}],
@@ -967,7 +969,7 @@ function stdAddOnHoles(sp,ownerId,relPath,holes,at,by,swap){
     // FHC : tête 0,2 mm sous la face d'entrée (sp.sink, retrait des fraisures du perçage)
     const flip=sp.seat==='mid'&&asmV.dot(sn.fr.z,h.n)<0;
     // le décalage se compte dans le repère du point d'accroche : son Z va vers l'entrée, ou à l'opposé (flip)
-    const dz=sp.seat==='mid'?+((flip?-1:1)*stdPinShift(sp,at||'mid',by,swap)).toFixed(9):-(sp.sink||0);
+    const dz=sp.seat==='mid'?+((flip?-1:1)*stdPinShift(sp,at||'mid',by,swap)).toFixed(9):stdShoulderOff(sp,h)-(sp.sink||0);
     o.align={src:{path:[],cg:null},dst:{path:(relPath||[]).slice(),cg:null,sn},flip,rz:0,off:[0,0,dz]};
     owner.occ.push(o);return o;
   });
@@ -991,7 +993,7 @@ function stdReplace(occId,sp,all){
   const oS=stdStateOf(c.doc.std),was=oS?stdSpec(oS.cat,oS.st):null;
   // goupille posée par une extrémité : le bout reste sur l'arête quand la longueur change
   const ends=new Map();if(was&&was.seat==='mid'&&sp.seat==='mid')list.forEach(q=>{if(stdPinEndOf(q))ends.set(q.id,Math.sign(q.align.off[2])*stdPinLen(sp)/2);});
-  const sink=()=>{if(was&&was.seat===sp.seat)list.forEach(q=>{if(q.align&&q.align.dst&&q.align.dst.sn)q.align.off=[0,0,ends.has(q.id)?ends.get(q.id):-(sp.sink||0)];});};
+  const sink=()=>{if(was&&was.seat===sp.seat)list.forEach(q=>{if(q.align&&q.align.dst&&q.align.dst.sn){const ep=stdShoulderKept(q,was,sp);q.align.off=[0,0,ends.has(q.id)?ends.get(q.id):ep!=null?ep:-(sp.sink||0)];}});};
   const ownerOf=q=>asmOccOwner(q.id);
   const same=asm.comps.find(q=>q!==c&&q.doc&&q.doc.std&&q.doc.std.key===sp.key&&list.every(x=>asmCanPlace(q.id,ownerOf(x).id)));
   const lab='« '+c.name+' » → « '+sp.name+' »'+(all?'':' (une occurrence)');
@@ -1196,7 +1198,7 @@ function stdHolePickAt(e){
     asmNotify();
     const lab={simple:'simples',cbore:'lamés',csink:'fraisés'}[h.kind];
     const where=at?(by==='end'?', extrémité':', centre')+{mid:' au milieu du cylindre',top:' sur l’arête haute',bot:' sur l’arête basse'}[at]+(by==='end'?(swap?' (goupille hors du cylindre)':' (goupille dans le cylindre)')+' — « ⇄ Intervertir l’extrémité » pour l’autre bout':''):'';
-    try{faceEl.textContent=occs.length?'« '+sp.name+' » posé sur '+occs.length+' trou(s) '+lab+' Ø'+stdF(2*hp.r)+' de « '+c.name+' »'+where+', liaison rigide (suit la pièce).':'Pose impossible sur ce trou.';}catch(err){}
+    try{faceEl.textContent=occs.length?'« '+sp.name+' » posé sur '+occs.length+' trou(s) '+lab+' Ø'+stdF(2*hp.r)+' de « '+c.name+' »'+where+(stdShoulderOff(sp,h)?', en appui sur l’épaulement':'')+', liaison rigide (suit la pièce).':'Pose impossible sur ce trou.';}catch(err){}
     const m=document.querySelector('#stdDlg .stdFoot span');if(m)m.textContent=occs.length?'✓ '+occs.length+' × '+sp.name:'';
     return true;
   }

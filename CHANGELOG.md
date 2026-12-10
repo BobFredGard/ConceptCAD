@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**999 versions**, de `2026-09-28b` à `V1.7.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1000 versions**, de `2026-09-28b` à `V1.7.42` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11734,3 +11734,13 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Reste** : les relations sur une arête ou un sommet se retrouvent encore par la position seule ; une référence déjà perdue dans un fichier est à reposer.
 
 **Tests** : `test_refs_positionnement` (8 contrôles échouent sans la correction) ; MERLIN-44-000 rejoué en Node : vis et goupilles suivent l'entraxe.
+
+## V1.7.42 - Composants normalisés : vis épaulées Emile Maurin
+
+**Demande** (Fred, 10/12) : « Assemblage : Normalisée -> il faudrait ajouter les vis Epaulées d'Emile-Maurin ».
+
+**Ajout** (48-composants-vis-epaulees, onglet « Vis épaulées ») : fiches 31-52 (épaulement h8) et 31-53 (épaulement f9), acier 12.9 et inox A2, M3 à M20 (M12 au plus en inox f9), longueurs du catalogue seulement. La référence de commande est dans le nom ; l'inox pose sa matière sur la pièce. Profondeur du six pans et gorge sous l'épaulement, absentes des fiches : d'après l'ISO 7379.
+
+**Sur des trous** : si l'épaulement passe, la tête se pose sur l'assise ; dans un trou plus petit (taraudage), l'épaulement s'y appuie, et y reste quand on change la longueur.
+
+**Tests** : `test_composants_normalises` (14, 23s à 23z), `test_composants_icones`.
