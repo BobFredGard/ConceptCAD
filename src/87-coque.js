@@ -262,7 +262,7 @@ function enterCoqueMode(editF){
   if(skEdit)return;
   const editing=(editF&&(editF.type==='xshell'||editF.type==='xdelface'))?editF:null;
   const del=!!(editing&&editing.type==='xdelface');
-  if(coqueMode){if(editing&&coqueMode.editing===editing.id)return;exitCoqueMode(true);}
+  if(coqueMode){if(editing&&coqueMode.editing===editing.id)return;coqueSortie();}
   if(!occLive||!occLive.shape){
     if(!occHas()){faceEl.textContent='Coque : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent='Coque : recalcul du solide…';
@@ -301,7 +301,7 @@ function enterCoqueMode(editF){
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   if(del){
     faceEl.innerHTML='<b>⌫ Édition « '+editing.name+' »</b><br><span class="note">Cliquez d\'autres faces à '+
-      'supprimer (re-clic = retirer), puis <b>Enregistrer</b> (<b>Entrée</b>). <b>Échap</b> annule.</span>';
+      'supprimer (re-clic = retirer), puis <b>Valider</b> (<b>Entrée</b>). Prendre un autre outil valide aussi ; <b>Échap</b> annule.</span>';
     coqueRempHelp();return;
   }
   faceEl.innerHTML=editing
@@ -311,6 +311,18 @@ function enterCoqueMode(editF){
      '(les ouvertures — re-clic = retirer), saisissez l\'<b>épaisseur</b> de paroi puis <b>Appliquer</b> '+
      '(<b>Entrée</b>). <b>Échap</b> annule.</span>';
   coqueRempHelp();
+}
+function coqueSortie(){
+  // V1.7.39 (Fred, 09/12 : « valider en sortant de la fonction ») : on passe à un autre outil pendant la modification
+  // d'une suppression de face → le choix des faces est enregistré s'il a changé (avant : perdu sans rien dire).
+  // Échap et « Annuler » l'abandonnent toujours ; la coque garde son comportement.
+  if(!coqueMode)return;
+  if(coqueMode.del&&(coqueMode.faces||[]).length){
+    const f=doc.features.find(x=>x.id===coqueMode.editing);
+    const cle=L=>(L||[]).map(r=>r.pos.map(v=>(+v).toFixed(3)).join(',')).sort().join('|');
+    if(f&&cle(f.faces)!==cle(coqueMode.faces)){delFaceApply();return;}
+  }
+  exitCoqueMode(true);
 }
 function exitCoqueMode(silent){
   if(!coqueMode)return;
@@ -352,7 +364,7 @@ function coqueToggle(e){
   // L'aperçu se recalcule (signature : sélection + épaisseur).
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   const nf=coqueMode.faces.length;
-  if(coqueMode.del){faceEl.textContent=nf?`${nf} face(s) à supprimer — Enregistrer (Entrée) ou Échap.`:'Aucune face retenue : cliquez les faces à supprimer, ou Échap pour annuler.';return;}
+  if(coqueMode.del){faceEl.textContent=nf?`${nf} face(s) à supprimer — Valider (Entrée) ou Échap pour annuler.`:'Aucune face retenue : cliquez les faces à supprimer, ou Échap pour annuler.';return;}
   if(coqueMode.kind==='souffle'){faceEl.textContent=nf?'Face poussée choisie — réglez distance et creux enjambés, puis Appliquer.':'Cliquez la face plane d’où part le souffle.';return;}
   faceEl.textContent=nf?`${nf} face(s) à retirer retenue(s) — saisissez l'épaisseur puis Appliquer.`
     :'Aucune face retenue : cliquez les faces à retirer (les ouvertures), ou Échap pour annuler.';
@@ -426,7 +438,7 @@ function renderCoquePanel(){
   }
   if(del){
     const b2=document.createElement('div');b2.className='pnl-btns';b2.style.marginTop='8px';
-    const ok2=document.createElement('button');ok2.className='primary';ok2.textContent='✔ Enregistrer';ok2.onclick=coqueApply;b2.appendChild(ok2);
+    const ok2=document.createElement('button');ok2.className='primary';ok2.textContent='✔ Valider';ok2.onclick=coqueApply;b2.appendChild(ok2);
     const q2=document.createElement('button');q2.textContent='✖ Annuler';q2.onclick=()=>exitCoqueMode();b2.appendChild(q2);
     p.appendChild(b2);
     const n3=document.createElement('span');n3.className='note';
@@ -503,7 +515,7 @@ function delFaceApply(){
     docPushUndo('édition de « '+f.name+' »');
     f.faces=faces;f.name=delFaceName(faces.length);delete f._m;delete f._err;
     repSyncForFeature(f);
-    sel={kind:'feature',id:f.id};
+    sel={kind:null,id:null}; // validée : la fenêtre se ferme
   }
   exitCoqueMode(true);
   markDirty();rebuild();renderTree();renderProps();

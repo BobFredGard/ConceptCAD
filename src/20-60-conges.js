@@ -583,16 +583,20 @@ function occApplyXFillets(base,xfils){
     repares++;return fx;
   };
   const bilan={};
-  let s=rN?null:repare(occFilletRun(base,js,wA,chamfer,{single,cham,bilan}));
+  // V1.7.39 : aperçu d'une grosse pièce — la reprise NURBS (10 à 26 s sur Carter Droit) n'est tentée qu'à la
+  // validation ; une chaîne de plus de 2 arêtes n'est essayée qu'en une passe (7 à 25 s arête par arête)
+  let grosse=false;if(occApercuEnCours&&!rN){const F=occSubShapes(base,'TopAbs_FACE');grosse=F.length>OCC_LOCAL_FACES;occDispose(F);}
+  const court=grosse&&js.length>2&&!single;
+  let s=rN?null:repare(occFilletRun(base,js,wA,chamfer,court?{single,cham,bilan,lot:true}:{single,cham,bilan}));
   if(refuse(s))s=null;
-  if(!s&&!rN&&js.length>1){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
+  if(!s&&!rN&&js.length>1&&!court){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
     let q=null;try{q=repare(occFilletSeq(base,js,chamfer,single,cham));}catch(e){q=null;}
     if(q&&!refuse(q)){s=q;wA.length=0;}
   }
   // V1.7.35 (Fred, 09/12, Carter Droit : 2e congé « avec tangence » refusé déchiré une fois le 1er nettoyé) : avant
   // la reprise NURBS, le même congé posé tout droit, bouts en saillie retirés (occCongeBoutsNets) — sur une copie,
   // gardé seulement si ses bouts ont été nettoyés, toutes arêtes faites et faces saines
-  if(!s&&!rN&&!chamfer&&!single&&!js.some(j=>j.rv)){
+  if(!s&&!rN&&!court&&!chamfer&&!single&&!js.some(j=>j.rv)){
     let bc=null,q=null;const bq={},wq=[];
     try{bc=occShapeCopy(base);q=occFilletRun(bc,js,wq,false,{single:'droit',bilan:bq,bouts:true});}catch(e){q=null;}
     if(q===bc)q=null;
@@ -600,7 +604,7 @@ function occApplyXFillets(base,xfils){
     if(q&&bq.boutsNets&&!bq.boutsRestants&&!(bq.rates||[]).length&&occCoqueValide(q)&&!refuse(q)){s=q;wA.length=0;wA.push(...wq);}
     else if(q&&q!==s){try{q.delete();}catch(e){}}
   }
-  if(!s&&!rN)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);
+  if(!s&&!rN&&!grosse)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);
   if(rN&&refuse(rN.shape))rN=null;
   if(rN){
     s=rN.shape;
@@ -610,6 +614,9 @@ function occApplyXFillets(base,xfils){
       ?`${qui} dans un bloc autour des arêtes, recollé au corps (faces de ce bloc en NURBS et scindées à son bord : esquisse sur ces faces et reconnaissance FAO peuvent en souffrir)`
       :`${qui} sur une copie du corps entier (faces de ce corps en NURBS à partir d'ici : esquisse sur face plane, reconnaissance FAO et cotes de cercles en aval peuvent ne plus fonctionner)`);
   }else warns.push(...wA);
+  // V1.7.39 : aperçu — le refus est dit tout de suite ; le plus grand rayon qui passe (jusqu'à 26 s sur Carter
+  // Droit) n'est cherché qu'à la validation
+  if(!s&&occApercuEnCours){if(grosse)warns.push('refusé par le calcul rapide : OK tentera les reprises longues');return{shape:base,warnings:warns};}
   if(!s){
     // ÉCHEC : l'appli ne peut pas appliquer la fonction, mais « rouge + refus muet » est le
     // pire des messages. On cherche le plus grand rayon qui MARCHE (échelle descendante, chemin

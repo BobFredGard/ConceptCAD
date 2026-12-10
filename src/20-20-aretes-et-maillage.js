@@ -412,6 +412,30 @@ function occSouderMorceaux(shape,morceaux){
   try{res&&res.delete();}catch(e){}
   return null;
 }
+/* V1.7.39 (Fred, 09/12 : « travailler localement, dans la zone de modif et pas dans tout le solide ») : petit outil
+   découpé par les seules faces de la pièce qui le croisent (Splitter), au lieu de la pièce entière (Carter Droit :
+   12 faces au lieu de 2 000, 0,05 s au lieu de 0,33, quatre fois par congé ; même morceau au millionième de mm³).
+   → composé de TOUS les morceaux de l'outil, dans la matière comme dehors : à l'appelant de prendre le sien. */
+const OCC_LOCAL_FACES=300; // en dessous, la pièce entière est aussi rapide
+function occVoisinesPrepare(shape){
+  const L=occSubShapes(shape,'TopAbs_FACE');
+  if(L.length<OCC_LOCAL_FACES){occDispose(L);return null;}
+  return{faces:L,boites:L.map(f=>occFaceBoxLarge(f)),libere(){occDispose(L);}};
+}
+function occScindeParVoisines(tool,V){
+  const bin=[];
+  try{
+    const B=occFaceBoxLarge(tool);if(!B)return null;
+    const L=V.faces.filter((f,i)=>{const q=V.boites[i];return !q||[0,1,2].every(k=>q[0][k]<=B[1][k]&&q[1][k]>=B[0][k]);});
+    if(!L.length)return null;
+    const la=occBinPush(bin,new occt.TopTools_ListOfShape_1()),lt=occBinPush(bin,new occt.TopTools_ListOfShape_1());
+    occAjoute(la,tool);L.forEach(f=>occAjoute(lt,f));
+    const sp=occBinPush(bin,new occt.BRepAlgoAPI_Splitter_1());sp.SetArguments(la);sp.SetTools(lt);
+    sp.Build(occBinPush(bin,new occt.Message_ProgressRange_1()));
+    if(!sp.IsDone())return null;
+    const s=sp.Shape();return s&&!s.IsNull()?s:null;
+  }catch(e){return null;}finally{occDispose(bin);}
+}
 function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
   if(!pts||pts.length<2||!(r>0))return null;
   if(chamfer&&cham&&!firstN)return null;
@@ -426,7 +450,7 @@ function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
   const a0=Math.abs(t[0])<0.9?[1,0,0]:[0,1,0];
   const u=nrm(sub(a0,mul(t,dot(a0,t)))),v=cross(t,u);
   const dir=th=>add(mul(u,Math.cos(th)),mul(v,Math.sin(th)));
-  const bin=[],jeter=[];
+  const bin=[],jeter=[];let vois;
   try{
     const cl=(S0&&S0.cl)||occClassifier(shape);if(!(S0&&S0.cl))bin.push(cl);
     const IN=occt.TopAbs_State.TopAbs_IN;
@@ -535,7 +559,8 @@ function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
           tool=occCut(tool,cy.Shape());jeter.push(tool);
         }
         // Matière à ajouter = outil hors de la pièce ; seul le morceau qui touche l'arête est gardé
-        const ajout=occCut(tool,shape);jeter.push(ajout);
+        if(vois===undefined)vois=occVoisinesPrepare(shape);
+        const ajout=(vois&&occScindeParVoisines(tool,vois))||occCut(tool,shape);jeter.push(ajout);
         let garde=null;
         const morceaux=occSubShapes(ajout,'TopAbs_SOLID');
         morceaux.forEach(m=>{
@@ -596,7 +621,7 @@ function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
     }
     return null; // jamais arrêté net par les faces voisines : le noyau décide
   }catch(e){return null;}
-  finally{occDispose(bin);jeter.forEach(x=>{try{x.delete();}catch(e){}});}
+  finally{if(vois)vois.libere();occDispose(bin);jeter.forEach(x=>{try{x.delete();}catch(e){}});}
 }
 function occAreteSuivie(E,j,memeSolide){
   // Arête d'un travail d'arrondi, retrouvée sur un solide qui a déjà reçu d'autres congés. Son nouveau
@@ -795,6 +820,7 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
   // par le milieu mémorisé (mid). Retourne null si rien n'a pu être arrondi.
   const kindLabel=chamfer?'chanfrein':'arrondi';
   const cham=chamfer&&opts&&opts.cham?opts.cham:null; // V0.11.19 : deux distances / distance + angle
+  let valideApres=false; // V1.7.39 : validité de la plaque de jonction contrôlée seulement si elle sert
   let parJonction=false; // V1.7.35 : un bout fermé par la plaque de jonction (CnCrn)
   const mk=(cur,js)=>{
     const bin=[];
@@ -834,7 +860,7 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
         J.SetJonction(true);
         try{mf2.Build();ok=mf2.IsDone();}catch(e){ok=false;}finally{J.SetJonction(false);}
         // résultat de la jonction gardé seulement valide (banc du Carter : 2 bouts sur 5 700 essais rendus invalides)
-        if(ok){let v=false;try{v=occCoqueValide(mf2.Shape());}catch(e){v=false;}ok=v;}
+        if(ok&&!valideApres){let v=false;try{v=occCoqueValide(mf2.Shape());}catch(e){v=false;}ok=v;}
         if(ok){mf=mf2;parJonction=true;}
       }
       if(!ok){occDispose(bin);return null;}
@@ -969,7 +995,9 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     }
     return cur===base?null:cur;
   }
+  valideApres=!chamfer&&!(opts&&(opts.single||opts.lot));
   let s=mk(base,jobs);
+  valideApres=false;
   // V1.7.35 (Fred, 09/12, Carter Droit : plaque de jonction « moche » ; congé « tout droit », bouts supprimés à la
   // main = le bon résultat) : bout fermé par la plaque → même congé posé tout droit, bouts nettoyés
   // (occCongeBoutsNets) ; gardé seulement s'il est valide et sans bout en saillie, sinon la plaque reste.
@@ -984,6 +1012,7 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     // même contrôle local qu’« Appliquer » (occFacesValides) : un résultat jugé déchiré laisse la plaque
     if(d&&b2.boutsNets&&!b2.boutsRestants&&!(b2.rates||[]).length&&occCoqueValide(d)&&(!zd||occFacesValides(d,zd))){try{s.delete();}catch(e){}warns.push(...w2);return d;}
     try{if(d)d.delete();}catch(e){}
+    if(!occCoqueValide(s)){try{s.delete();}catch(e){}s=null;parJonction=false;}
   }
   if(s)return s;
   if(opts&&opts.lot)return null; // lot seul (reprise NURBS, voir occFilletNurbs)

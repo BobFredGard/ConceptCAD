@@ -168,6 +168,7 @@ function renderProps(){
       pNote('Les faces voisines sont prolongées jusqu\'à se rejoindre (congé → arête vive, trou → rebouché). Pour revenir en arrière : Ctrl+Z ou supprimer cette fonction.');
       pBtns([['⌫ Modifier les faces',()=>{exitCoqueMode(true);try{if(filMode||filModeX)exitFilletMode(true);}catch(e){}enterCoqueMode(f);}]]);
       visDel(f);
+      delFacePied(p,f);
       return;
     }
     /* — en-tête commun (extrude, fillet, xfillet, repeat, hole, revolve, combine…) — */

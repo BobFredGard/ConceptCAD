@@ -71,6 +71,9 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
     // annulation d'une édition : la fonction reste telle quelle
     enterCoqueMode(f);coqueMode.faces=[];exitCoqueMode();await tick();
     out.annule={n:f.faces.length,faces:nFaces(occLive.shape)};
+    // V1.7.39 : sortir par un autre outil enregistre le choix des faces
+    enterCoqueMode(f);coqueMode.faces=coqueMode.faces.slice(0,1);coqueSortie();await tick();
+    out.sortie={n:f.faces.length,faces:nFaces(occLive.shape),mode:!!coqueMode,skip:occSkipFeat,sel:sel&&sel.kind};
     // ── 2. vrille ──
     doc.features=[];doc.bodies=[];
     doc.sketches=[{id:'t',name:'t',plane:'XY',origin:[0,0,0],axU:[1,0,0],axV:[0,1,0],axN:[0,0,1],
@@ -108,6 +111,7 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
   A(a.m&&a.m.m===2&&a.m.t===2,'Enregistrer : les 2 faces supprimées '+JSON.stringify(a.m));
   A(a.corps===1&&!a.import&&a.faces===6&&Math.abs(a.vol-240000)<1,'les deux trous rebouchés (6 faces, '+(+a.vol).toFixed(1)+' mm³)');
   A(o.annule&&o.annule.n===2&&o.annule.faces===6,'Échap en édition : la fonction reste inchangée '+JSON.stringify(o.annule));
+  {const s=o.sortie||{};A(s.n===1&&s.faces===7&&!s.mode&&!s.skip&&!s.sel,'autre outil pris en édition : choix validé, fenêtre fermée '+JSON.stringify(s));}
   console.log('=== Garde-fou : prolongement hors de la pièce ===');
   const v=o.vrille||{};
   console.log('  message : '+String(v.msg).replace(/\n+/g,' | ').slice(0,260));

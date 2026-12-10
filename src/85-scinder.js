@@ -139,7 +139,7 @@ function enterSplitMode(editF){
   try{if(filMode||filModeX)exitFilletMode(true);}catch(e){}
   try{if(mvMode)exitMoveFaceMode(true);}catch(e){}
   try{if(draftMode)exitDraftMode(true);}catch(e){}
-  try{if(coqueMode)exitCoqueMode(true);}catch(e){}
+  try{if(coqueMode)coqueSortie();}catch(e){}
   let b0=null;try{b0=ensureActiveBody();}catch(e){}
   splitMode={mode:'face',faces:[],body:b0,pl:{src:'XY'},off:0,flip:false,pick:null,editing:editing?editing.id:null};
   if(editing){

@@ -143,6 +143,8 @@ const SUITES = [
   'test_projection_contour_ouvert',
   'test_image_allegee',
   'test_noms_casier',
+  'test_apercu_repris',
+  'test_worker_noms_libres',
   'test_corps_suppression',
   'test_regen_progression',
   'test_filet_visibilite',

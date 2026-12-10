@@ -1260,6 +1260,7 @@ function occDeleteFacesOnce1(shape,faces,lim){
       try{r.delete();}catch(e){}
       throw new Error(`les faces voisines partent hors de la pièce (+${sort.toFixed(0)} mm) — ajoutez aussi les faces voisines à la suppression`);
     }
+    occCoqueValide.vu=r; // sur la fonction : le worker de 21 ne copie que les fonctions, pas les variables
     return r;
   }finally{try{d.delete();}catch(e){}}
 }

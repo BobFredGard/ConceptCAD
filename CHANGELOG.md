@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**996 versions**, de `2026-09-28b` à `V1.7.38` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**997 versions**, de `2026-09-28b` à `V1.7.39` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11677,3 +11677,23 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Reste** : chaque suppression de face (4 à 5 s, dont 2,5 s de noyau et ~1,5 s de nommage) et les congés (prolongement et nettoyage des bouts, 4 à 5 s).
 
 **Test** : `test_noms_casier`.
+
+## V1.7.39 - Congé : OK immédiat après l'aperçu ; suppression de face : on valide en sortant
+
+**Demandes** (Fred, 09/12) : « Un seul congé ne devrait pas mettre 6s à apparaire », « 2/3 secondes MAX », « Il faut aussi que tu travailles localement, dans la zone de modif et pas dans tout le solide » ; « Le menu de la suppression de face est mal fait, Il faut que je puisse valider en sortant de la fonction ».
+
+**Congés et chanfreins** :
+- L'aperçu fait le vrai calcul, et OK reprend ce résultat (`occApercuCalcule`, `occApercuMemo`, 20-70) au lieu de tout refaire : 9,2 → 0,5 s sur le dernier congé du Carter. Volume, faces, noms et messages identiques au calcul direct.
+- `occScindeParVoisines` (20-20) : la pièce du congé est découpée par la douzaine de faces voisines, pas par les 2 000 de la pièce.
+- Aperçu d'une pièce de plus de 300 faces : les reprises longues (NURBS, chaîne arête par arête, recherche du plus grand rayon ; 7 à 26 s) ne sont tentées qu'à la validation ; l'aperçu le dit.
+- `nomsCompleter` (20-05) ne calcule le centre que des faces ambiguës ; un solide déjà trouvé valide n'est pas contrôlé deux fois (`occCoqueValide.vu`).
+
+**Suppression de face** :
+- ✔ Valider (Entrée) et ✖ Annuler (suppression qui vient d'être faite) au bas du panneau : `delFacePied` (85-suppression-face).
+- Pendant « Modifier les faces », prendre un autre outil enregistre le choix (`coqueSortie`, 87-coque), perdu avant sans rien dire. Échap et Annuler l'abandonnent.
+
+**Résultat** (Carter Droit, en Node) : rejeu complet 43 → 35 s ; suppression de face 4 à 4,7 → 3,2 à 3,9 s.
+
+**Reste** : l'aperçu du congé qui finit contre un rebord demande encore 6 s (nettoyage des bouts et contrôles sur toute la pièce).
+
+**Tests** : `test_apercu_repris`, `test_worker_noms_libres` (variable de la page lue dans le worker), `test_suppression_face_edition` (sortie par un autre outil).

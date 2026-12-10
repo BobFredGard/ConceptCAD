@@ -237,6 +237,56 @@ function featSig(f){
   s+='|j'+JSON.stringify(jf,nomsSansCles);
   return s;
 }
+/* V1.7.39 (Fred, 09/12, Carter Droit : « beaucoup trop long comme réaction » ; « il faut trouver LA solution ») :
+   l'aperçu d'un congé ou d'un chanfrein (80) calcule la fonction avec le MÊME code que le rejeu (occApplyXFillets
+   + noms), sur le même point de contrôle d'entrée ; son résultat est gardé ici. À la validation, le rejeu le reprend
+   s'il s'agit exactement de la même fonction sur la même entrée (clé du point de contrôle + réglages, sans
+   identifiant ni noms). Une seule place ; la moindre différence = calcul normal. */
+let occApercuMemo=null; // {cle, shape, warnings, champs}
+let occApercuEnCours=false; // calcul d'aperçu : un refus n'est pas suivi de la recherche d'un rayon qui passe (20-60)
+function occApercuCanon(v){
+  if(Array.isArray(v))return v.map(occApercuCanon);
+  if(v&&typeof v==='object'){const o={};Object.keys(v).sort().forEach(k=>{o[k]=occApercuCanon(v[k]);});return o;}
+  return v;
+}
+function occApercuSig(f){
+  const jf={};for(const k in f){if(k==='id'||k==='name'||k==='open'||k[0]==='_')continue;jf[k]=f[k];}
+  if(Array.isArray(f.edges))jf.edges=f.edges.map(e=>{if(!e||typeof e!=='object')return e;const q=Object.assign({},e);delete q.name;delete q.len;if(q.pos0)delete q.pos;return q;});
+  return JSON.stringify(occApercuCanon(JSON.parse(JSON.stringify(jf,nomsSansCles))));
+}
+function occApercuOublie(){if(occApercuMemo){try{occApercuMemo.shape.delete();}catch(e){}occApercuMemo=null;}}
+const OCC_APERCU_CHAMPS=['_m','_miss','_err','_adj','_rate'];
+function occApercuChamps(f){
+  // ce que le calcul écrit sur la fonction (arêtes recalées, ancres, bilans)
+  const c={edges:(f.edges||[]).map(e=>e?JSON.parse(JSON.stringify({pos:e.pos,len:e.len,anchor:e.anchor})):null)};
+  OCC_APERCU_CHAMPS.forEach(k=>{if(f[k]!==undefined)c[k]=JSON.parse(JSON.stringify(f[k]));});
+  return c;
+}
+function occApercuPoseChamps(f,c){
+  (f.edges||[]).forEach((e,i)=>{const q=c.edges[i];if(e&&q)['pos','len','anchor'].forEach(k=>{if(q[k]!==undefined&&q[k]!==null)e[k]=JSON.parse(JSON.stringify(q[k]));});});
+  OCC_APERCU_CHAMPS.forEach(k=>{if(c[k]!==undefined)f[k]=JSON.parse(JSON.stringify(c[k]));else delete f[k];});
+}
+function occApercuCalcule(cleEntree,f){
+  // f (hors document) calculée comme au rejeu, depuis le point de contrôle cleEntree.
+  // → {shape (à libérer par l'appelant) | null, warnings, err} ; null : pas de point de contrôle, calcul impossible
+  const ck=cleEntree?occCkGet(cleEntree):null;if(!ck)return null;
+  const cle=cleEntree+'§'+occApercuSig(f);
+  if(occApercuMemo&&occApercuMemo.cle===cle){const g=occShapeCopy(occApercuMemo.shape);if(g)return {shape:g,warnings:occApercuMemo.warnings.slice(),err:null};}
+  const pertes=NOMS_PERTES;NOMS_PERTES=[];
+  let r=null,cp=null;
+  try{
+    cp=nomsPartage(ck,occShapeCopy(ck));if(!cp)return null;
+    const snap=nomsInstantane(cp);
+    occApercuEnCours=true;
+    try{r=occApplyXFillets(cp,[f]);}finally{occApercuEnCours=false;}
+    if(!r||!r.shape||r.shape===cp){nomsPhotoLibere(snap);return {shape:null,warnings:(r&&r.warnings)||[],err:f._err||null};}
+    nomsCompleter(r.shape,null,snap);
+    // noms perdus pendant le calcul : le rejeu les dira, rien n'est gardé
+    if(!NOMS_PERTES.length){occApercuOublie();const g=nomsPartage(r.shape,occShapeCopy(r.shape));if(g)occApercuMemo={cle,shape:g,warnings:r.warnings.slice(),champs:occApercuChamps(f)};}
+    return {shape:r.shape,warnings:r.warnings,err:null};
+  }catch(e){return null;}
+  finally{NOMS_PERTES=pertes;if(cp&&(!r||r.shape===cp)){try{cp.delete();}catch(e){}}}
+}
 function occCkGet(key){
   // V0.95.10 : un point de contrôle RELU remonte en fin de file (le plus frais). Avant, seule l'écriture le
   // rafraîchissait : les étapes du début de la timeline, relues à chaque rejeu mais jamais réécrites, étaient
@@ -378,15 +428,19 @@ function* occReplayBodyGen(bid,list){
         if(sv&&sv.rate)f._rate=JSON.parse(JSON.stringify(sv.rate));else delete f._rate;
         return;
       }
-      const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
-      const r=occApplyXFillets(result,[f]);
+      // V1.7.39 : même fonction, même entrée que l'aperçu qui vient d'être montré → son résultat
+      const mA=occApercuMemo&&occApercuMemo.cle===ckPre+'§'+occApercuSig(f)?occApercuMemo:null;
+      const snapX=mA?null:nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
+      let r;
+      if(mA){occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
+      else r=occApplyXFillets(result,[f]);
       // V0.89.2 : une arête sans ancre (copie de répétition dont la source est ancrée hors de la
       // répétition) reçoit la sienne PENDANT ce calcul : l'empreinte du congé change. Le point de
       // contrôle est rangé sous l'empreinte d'après, celle que le rejeu suivant recalculera — sinon
       // il ne le retrouvait pas et refaisait ce congé et tout l'aval pour le même résultat
       // (barquette d'exemple : 1,9 s au lieu de 0,07 s au rejeu qui suit une ouverture).
       {const sigX=ckPre+featSig(f)+';';if(sigX!==ckKey)ckKey=sigX;}
-      nomsCompleter(r.shape,null,snapX);
+      if(!mA)nomsCompleter(r.shape,null,snapX);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
       occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);

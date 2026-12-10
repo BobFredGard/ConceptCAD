@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.38';
+const APP_VER='V1.7.39';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4137,6 +4137,26 @@ function nomsMemeRangs(src,dst){
   finally{try{if(a)a.delete();}catch(e){}try{if(b)b.delete();}catch(e){}}
   return dst;
 }
+/* V1.7.39 (Fred, 09/12, Carter Droit : « travailler localement, dans la zone de modif et pas dans tout le solide ») :
+   le centre d'une face (boîte exacte, 0,3 ms, 2 000 faces, deux fois par opération) ne sert qu'à départager deux
+   faces sur la même surface. Il n'est plus calculé que pour elles : la photo garde les faces de l'entrée (carte du
+   noyau) et lit le centre à la demande ; une face restée telle quelle (même forme) reprend sa surface sans relecture.
+   Les photos jamais consommées (calcul en attente, échec) sont libérées à mesure (NOMS_PHOTOS_MAX). */
+const NOMS_PHOTOS=[],NOMS_PHOTOS_MAX=4;
+function nomsPhotoLibere(snap){
+  if(!snap)return;
+  const i=NOMS_PHOTOS.indexOf(snap);if(i>=0)NOMS_PHOTOS.splice(i,1);
+  if(snap.m){try{snap.m.delete();}catch(e){}snap.m=null;}
+}
+function nomsPhotoCentre(snap,q){
+  if(!q.c){
+    let x=null;
+    try{if(snap.m&&q.j){x=nomsFaceCle(snap.m,q.j);q.c=nomsCentre(x);}}catch(e){}
+    finally{try{if(x)x.delete();}catch(e){}}
+    if(!q.c)q.c=[0,0,0];
+  }
+  return q.c;
+}
 function nomsInstantane(s){
   // Photo de l'entrée d'une opération dont le noyau ne donne pas l'historique : surface + centre par nom
   if(!nomsActif||!s)return null;
@@ -4148,10 +4168,12 @@ function nomsInstantane(s){
     for(let i=1;i<=m.Size();i++){
       const nom=T.f[i-1];if(!nom)continue;
       const x=nomsFaceCle(m,i);
-      try{L.push({nom,d:occSurfDesc(x),c:nomsCentre(x),i:L.length});}catch(e){}
+      try{L.push({nom,d:occSurfDesc(x),c:null,j:i,i:L.length});}catch(e){}
       finally{try{x.delete();}catch(e){}}
     }
-    return{L,a:Object.assign({},T.a||{})};
+    const snap={L,m,a:Object.assign({},T.a||{})};m=null;
+    NOMS_PHOTOS.push(snap);while(NOMS_PHOTOS.length>NOMS_PHOTOS_MAX)nomsPhotoLibere(NOMS_PHOTOS[0]);
+    return snap;
   }catch(e){return null;}
   finally{try{if(m)m.delete();}catch(e){}}
 }
@@ -4179,7 +4201,7 @@ function nomsCompleter(res,fid,snap){
   // géométrique). Sans fid, elles restent à nommer plus loin.
   if(!nomsActif||!res)return res;
   let T=NOMS_TABLES.get(res);
-  if(T&&T.f.length&&T.f.indexOf(null)<0)return res;
+  if(T&&T.f.length&&T.f.indexOf(null)<0){nomsPhotoLibere(snap);return res;}
   let m=null,tous=[];
   try{
     m=nomsCarteFaces(res);if(!m)return res;
@@ -4190,27 +4212,46 @@ function nomsCompleter(res,fid,snap){
     const pris=new Set(f.filter(Boolean));
     const libre=n=>{if(!pris.has(n))return n;for(let k=2;;k++){const q=n+'#'+k;if(!pris.has(q))return q;}};
     let vides=[];
-    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:nomsCentre(x)});}
-    vides.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2]));
+    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:null});}
+    const centre=v=>v.c||(v.c=nomsCentre(v.x));
+    const parCentre=L=>{L.forEach(centre);return L.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2])||(p.i-q.i));};
     // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : faces de l'entrée rangées par surface (plan : distance à
     // l'origine ; cylindre : rayon, au millième, cases voisines comprises) — chaque face neuve ne compare plus que
     // ses voisines possibles (Carter Droit : 3,9 millions de comparaisons, 1,1 s par congé). Même résultat :
     // occSameSurf décide toujours, et seuls plans et cylindres peuvent se ressembler.
-    const casier=snap&&snap.L.length?nomsCasier(snap.L):null;
-    if(snap&&snap.L.length)vides=vides.filter(v=>{
-      let d=null;try{d=occSurfDesc(v.x);}catch(e){return true;}
-      const c=nomsCasierVoisins(casier,d).filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}});
-      if(!c.length)return true;
-      const dist=q=>Math.hypot(q.c[0]-v.c[0],q.c[1]-v.c[1],q.c[2]-v.c[2]);
-      c.sort((p,q)=>dist(p)-dist(q));
-      const q=c.find(z=>!pris.has(z.nom))||c[0];
-      const n=libre(q.nom);f[v.i]=n;pris.add(n);
-      return false;
-    });
+    if(snap&&snap.L.length){
+      const casier=nomsCasier(snap.L),parJ=new Map(snap.L.map(q=>[q.j,q])),nb=new Map();
+      vides.forEach(v=>{
+        let d=null;
+        try{const j=snap.m?snap.m.FindIndex(v.x):0,q=j>0?parJ.get(j):null;d=q?q.d:occSurfDesc(v.x);}catch(e){d=null;}
+        v.k=d?nomsCasierVoisins(casier,d).filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}}):[];
+        v.k.forEach(q=>nb.set(q,(nb.get(q)||0)+1));
+      });
+      const prend=v=>{
+        let q=v.k[0];
+        if(v.k.length>1){
+          const c=centre(v),dist=z=>{const p=nomsPhotoCentre(snap,z);return Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2]);};
+          const L=v.k.map(z=>({z,d:dist(z)})).sort((p,r)=>p.d-r.d).map(o=>o.z);
+          q=L.find(z=>!pris.has(z.nom))||L[0];
+        }
+        const n=libre(q.nom);f[v.i]=n;pris.add(n);return n!==q.nom?n:null;
+      };
+      // V1.7.39 : une face seule candidate à un seul nom le reçoit sans mesure ; les autres se départagent par
+      // leur centre, dans l'ordre géométrique. Nom de rechange (« #2 ») déjà porté par une autre face d'entrée :
+      // l'ordre compterait entre groupes, tout est refait dans l'ordre géométrique complet.
+      const avec=vides.filter(v=>v.k.length),seules=[],groupes=[];
+      avec.forEach(v=>(v.k.length===1&&nb.get(v.k[0])===1?seules:groupes).push(v));
+      const entree=new Set(snap.L.map(q=>q.nom)),pris0=new Set(pris);
+      let croise=false;
+      seules.concat(parCentre(groupes)).forEach(v=>{const n=prend(v);if(n&&entree.has(n))croise=true;});
+      if(croise){pris.clear();pris0.forEach(n=>pris.add(n));parCentre(avec).forEach(prend);}
+      vides=vides.filter(v=>!v.k.length);
+    }
+    if(fid)parCentre(vides);
     if(fid)vides.forEach((v,k)=>{const n=libre(fid+'/~'+(k+1));f[v.i]=n;pris.add(n);});
     if(!T)NOMS_TABLES.set(res,{f,a});
   }catch(e){}
-  finally{occDispose(tous);try{if(m)m.delete();}catch(e){}}
+  finally{occDispose(tous);nomsPhotoLibere(snap);try{if(m)m.delete();}catch(e){}}
   return res;
 }
 function nomsFaceSurSurface(res,nom,nd){
@@ -5429,6 +5470,7 @@ function occCoqueEvidage(base,out,thick){
   }catch(e){return false;}
 }
 function occCoqueValide(sh){
+  if(sh&&sh===occCoqueValide.vu)return true; // V1.7.39 : dernier solide déjà trouvé valide par une suppression de faces (0,35 s sur Carter Droit)
   try{
     const a=new occt.BRepCheck_Analyzer(sh,true);
     const v=a.IsValid_1(sh);
@@ -5976,6 +6018,30 @@ function occSouderMorceaux(shape,morceaux){
   try{res&&res.delete();}catch(e){}
   return null;
 }
+/* V1.7.39 (Fred, 09/12 : « travailler localement, dans la zone de modif et pas dans tout le solide ») : petit outil
+   découpé par les seules faces de la pièce qui le croisent (Splitter), au lieu de la pièce entière (Carter Droit :
+   12 faces au lieu de 2 000, 0,05 s au lieu de 0,33, quatre fois par congé ; même morceau au millionième de mm³).
+   → composé de TOUS les morceaux de l'outil, dans la matière comme dehors : à l'appelant de prendre le sien. */
+const OCC_LOCAL_FACES=300; // en dessous, la pièce entière est aussi rapide
+function occVoisinesPrepare(shape){
+  const L=occSubShapes(shape,'TopAbs_FACE');
+  if(L.length<OCC_LOCAL_FACES){occDispose(L);return null;}
+  return{faces:L,boites:L.map(f=>occFaceBoxLarge(f)),libere(){occDispose(L);}};
+}
+function occScindeParVoisines(tool,V){
+  const bin=[];
+  try{
+    const B=occFaceBoxLarge(tool);if(!B)return null;
+    const L=V.faces.filter((f,i)=>{const q=V.boites[i];return !q||[0,1,2].every(k=>q[0][k]<=B[1][k]&&q[1][k]>=B[0][k]);});
+    if(!L.length)return null;
+    const la=occBinPush(bin,new occt.TopTools_ListOfShape_1()),lt=occBinPush(bin,new occt.TopTools_ListOfShape_1());
+    occAjoute(la,tool);L.forEach(f=>occAjoute(lt,f));
+    const sp=occBinPush(bin,new occt.BRepAlgoAPI_Splitter_1());sp.SetArguments(la);sp.SetTools(lt);
+    sp.Build(occBinPush(bin,new occt.Message_ProgressRange_1()));
+    if(!sp.IsDone())return null;
+    const s=sp.Shape();return s&&!s.IsNull()?s:null;
+  }catch(e){return null;}finally{occDispose(bin);}
+}
 function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
   if(!pts||pts.length<2||!(r>0))return null;
   if(chamfer&&cham&&!firstN)return null;
@@ -5990,7 +6056,7 @@ function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
   const a0=Math.abs(t[0])<0.9?[1,0,0]:[0,1,0];
   const u=nrm(sub(a0,mul(t,dot(a0,t)))),v=cross(t,u);
   const dir=th=>add(mul(u,Math.cos(th)),mul(v,Math.sin(th)));
-  const bin=[],jeter=[];
+  const bin=[],jeter=[];let vois;
   try{
     const cl=(S0&&S0.cl)||occClassifier(shape);if(!(S0&&S0.cl))bin.push(cl);
     const IN=occt.TopAbs_State.TopAbs_IN;
@@ -6099,7 +6165,8 @@ function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
           tool=occCut(tool,cy.Shape());jeter.push(tool);
         }
         // Matière à ajouter = outil hors de la pièce ; seul le morceau qui touche l'arête est gardé
-        const ajout=occCut(tool,shape);jeter.push(ajout);
+        if(vois===undefined)vois=occVoisinesPrepare(shape);
+        const ajout=(vois&&occScindeParVoisines(tool,vois))||occCut(tool,shape);jeter.push(ajout);
         let garde=null;
         const morceaux=occSubShapes(ajout,'TopAbs_SOLID');
         morceaux.forEach(m=>{
@@ -6160,7 +6227,7 @@ function occSingleEdgeConcavePiece(shape,pts,r,chamfer,cham,firstN,S0){
     }
     return null; // jamais arrêté net par les faces voisines : le noyau décide
   }catch(e){return null;}
-  finally{occDispose(bin);jeter.forEach(x=>{try{x.delete();}catch(e){}});}
+  finally{if(vois)vois.libere();occDispose(bin);jeter.forEach(x=>{try{x.delete();}catch(e){}});}
 }
 function occAreteSuivie(E,j,memeSolide){
   // Arête d'un travail d'arrondi, retrouvée sur un solide qui a déjà reçu d'autres congés. Son nouveau
@@ -6359,6 +6426,7 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
   // par le milieu mémorisé (mid). Retourne null si rien n'a pu être arrondi.
   const kindLabel=chamfer?'chanfrein':'arrondi';
   const cham=chamfer&&opts&&opts.cham?opts.cham:null; // V0.11.19 : deux distances / distance + angle
+  let valideApres=false; // V1.7.39 : validité de la plaque de jonction contrôlée seulement si elle sert
   let parJonction=false; // V1.7.35 : un bout fermé par la plaque de jonction (CnCrn)
   const mk=(cur,js)=>{
     const bin=[];
@@ -6398,7 +6466,7 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
         J.SetJonction(true);
         try{mf2.Build();ok=mf2.IsDone();}catch(e){ok=false;}finally{J.SetJonction(false);}
         // résultat de la jonction gardé seulement valide (banc du Carter : 2 bouts sur 5 700 essais rendus invalides)
-        if(ok){let v=false;try{v=occCoqueValide(mf2.Shape());}catch(e){v=false;}ok=v;}
+        if(ok&&!valideApres){let v=false;try{v=occCoqueValide(mf2.Shape());}catch(e){v=false;}ok=v;}
         if(ok){mf=mf2;parJonction=true;}
       }
       if(!ok){occDispose(bin);return null;}
@@ -6533,7 +6601,9 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     }
     return cur===base?null:cur;
   }
+  valideApres=!chamfer&&!(opts&&(opts.single||opts.lot));
   let s=mk(base,jobs);
+  valideApres=false;
   // V1.7.35 (Fred, 09/12, Carter Droit : plaque de jonction « moche » ; congé « tout droit », bouts supprimés à la
   // main = le bon résultat) : bout fermé par la plaque → même congé posé tout droit, bouts nettoyés
   // (occCongeBoutsNets) ; gardé seulement s'il est valide et sans bout en saillie, sinon la plaque reste.
@@ -6548,6 +6618,7 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     // même contrôle local qu’« Appliquer » (occFacesValides) : un résultat jugé déchiré laisse la plaque
     if(d&&b2.boutsNets&&!b2.boutsRestants&&!(b2.rates||[]).length&&occCoqueValide(d)&&(!zd||occFacesValides(d,zd))){try{s.delete();}catch(e){}warns.push(...w2);return d;}
     try{if(d)d.delete();}catch(e){}
+    if(!occCoqueValide(s)){try{s.delete();}catch(e){}s=null;parJonction=false;}
   }
   if(s)return s;
   if(opts&&opts.lot)return null; // lot seul (reprise NURBS, voir occFilletNurbs)
@@ -8665,6 +8736,7 @@ function occDeleteFacesOnce1(shape,faces,lim){
       try{r.delete();}catch(e){}
       throw new Error(`les faces voisines partent hors de la pièce (+${sort.toFixed(0)} mm) — ajoutez aussi les faces voisines à la suppression`);
     }
+    occCoqueValide.vu=r; // sur la fonction : le worker de 21 ne copie que les fonctions, pas les variables
     return r;
   }finally{try{d.delete();}catch(e){}}
 }
@@ -10595,16 +10667,20 @@ function occApplyXFillets(base,xfils){
     repares++;return fx;
   };
   const bilan={};
-  let s=rN?null:repare(occFilletRun(base,js,wA,chamfer,{single,cham,bilan}));
+  // V1.7.39 : aperçu d'une grosse pièce — la reprise NURBS (10 à 26 s sur Carter Droit) n'est tentée qu'à la
+  // validation ; une chaîne de plus de 2 arêtes n'est essayée qu'en une passe (7 à 25 s arête par arête)
+  let grosse=false;if(occApercuEnCours&&!rN){const F=occSubShapes(base,'TopAbs_FACE');grosse=F.length>OCC_LOCAL_FACES;occDispose(F);}
+  const court=grosse&&js.length>2&&!single;
+  let s=rN?null:repare(occFilletRun(base,js,wA,chamfer,court?{single,cham,bilan,lot:true}:{single,cham,bilan}));
   if(refuse(s))s=null;
-  if(!s&&!rN&&js.length>1){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
+  if(!s&&!rN&&js.length>1&&!court){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
     let q=null;try{q=repare(occFilletSeq(base,js,chamfer,single,cham));}catch(e){q=null;}
     if(q&&!refuse(q)){s=q;wA.length=0;}
   }
   // V1.7.35 (Fred, 09/12, Carter Droit : 2e congé « avec tangence » refusé déchiré une fois le 1er nettoyé) : avant
   // la reprise NURBS, le même congé posé tout droit, bouts en saillie retirés (occCongeBoutsNets) — sur une copie,
   // gardé seulement si ses bouts ont été nettoyés, toutes arêtes faites et faces saines
-  if(!s&&!rN&&!chamfer&&!single&&!js.some(j=>j.rv)){
+  if(!s&&!rN&&!court&&!chamfer&&!single&&!js.some(j=>j.rv)){
     let bc=null,q=null;const bq={},wq=[];
     try{bc=occShapeCopy(base);q=occFilletRun(bc,js,wq,false,{single:'droit',bilan:bq,bouts:true});}catch(e){q=null;}
     if(q===bc)q=null;
@@ -10612,7 +10688,7 @@ function occApplyXFillets(base,xfils){
     if(q&&bq.boutsNets&&!bq.boutsRestants&&!(bq.rates||[]).length&&occCoqueValide(q)&&!refuse(q)){s=q;wA.length=0;wA.push(...wq);}
     else if(q&&q!==s){try{q.delete();}catch(e){}}
   }
-  if(!s&&!rN)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);
+  if(!s&&!rN&&!grosse)rN=occFilletNurbs(base,js,chamfer,single,edges,cham);
   if(rN&&refuse(rN.shape))rN=null;
   if(rN){
     s=rN.shape;
@@ -10622,6 +10698,9 @@ function occApplyXFillets(base,xfils){
       ?`${qui} dans un bloc autour des arêtes, recollé au corps (faces de ce bloc en NURBS et scindées à son bord : esquisse sur ces faces et reconnaissance FAO peuvent en souffrir)`
       :`${qui} sur une copie du corps entier (faces de ce corps en NURBS à partir d'ici : esquisse sur face plane, reconnaissance FAO et cotes de cercles en aval peuvent ne plus fonctionner)`);
   }else warns.push(...wA);
+  // V1.7.39 : aperçu — le refus est dit tout de suite ; le plus grand rayon qui passe (jusqu'à 26 s sur Carter
+  // Droit) n'est cherché qu'à la validation
+  if(!s&&occApercuEnCours){if(grosse)warns.push('refusé par le calcul rapide : OK tentera les reprises longues');return{shape:base,warnings:warns};}
   if(!s){
     // ÉCHEC : l'appli ne peut pas appliquer la fonction, mais « rouge + refus muet » est le
     // pire des messages. On cherche le plus grand rayon qui MARCHE (échelle descendante, chemin
@@ -11913,6 +11992,56 @@ function featSig(f){
   s+='|j'+JSON.stringify(jf,nomsSansCles);
   return s;
 }
+/* V1.7.39 (Fred, 09/12, Carter Droit : « beaucoup trop long comme réaction » ; « il faut trouver LA solution ») :
+   l'aperçu d'un congé ou d'un chanfrein (80) calcule la fonction avec le MÊME code que le rejeu (occApplyXFillets
+   + noms), sur le même point de contrôle d'entrée ; son résultat est gardé ici. À la validation, le rejeu le reprend
+   s'il s'agit exactement de la même fonction sur la même entrée (clé du point de contrôle + réglages, sans
+   identifiant ni noms). Une seule place ; la moindre différence = calcul normal. */
+let occApercuMemo=null; // {cle, shape, warnings, champs}
+let occApercuEnCours=false; // calcul d'aperçu : un refus n'est pas suivi de la recherche d'un rayon qui passe (20-60)
+function occApercuCanon(v){
+  if(Array.isArray(v))return v.map(occApercuCanon);
+  if(v&&typeof v==='object'){const o={};Object.keys(v).sort().forEach(k=>{o[k]=occApercuCanon(v[k]);});return o;}
+  return v;
+}
+function occApercuSig(f){
+  const jf={};for(const k in f){if(k==='id'||k==='name'||k==='open'||k[0]==='_')continue;jf[k]=f[k];}
+  if(Array.isArray(f.edges))jf.edges=f.edges.map(e=>{if(!e||typeof e!=='object')return e;const q=Object.assign({},e);delete q.name;delete q.len;if(q.pos0)delete q.pos;return q;});
+  return JSON.stringify(occApercuCanon(JSON.parse(JSON.stringify(jf,nomsSansCles))));
+}
+function occApercuOublie(){if(occApercuMemo){try{occApercuMemo.shape.delete();}catch(e){}occApercuMemo=null;}}
+const OCC_APERCU_CHAMPS=['_m','_miss','_err','_adj','_rate'];
+function occApercuChamps(f){
+  // ce que le calcul écrit sur la fonction (arêtes recalées, ancres, bilans)
+  const c={edges:(f.edges||[]).map(e=>e?JSON.parse(JSON.stringify({pos:e.pos,len:e.len,anchor:e.anchor})):null)};
+  OCC_APERCU_CHAMPS.forEach(k=>{if(f[k]!==undefined)c[k]=JSON.parse(JSON.stringify(f[k]));});
+  return c;
+}
+function occApercuPoseChamps(f,c){
+  (f.edges||[]).forEach((e,i)=>{const q=c.edges[i];if(e&&q)['pos','len','anchor'].forEach(k=>{if(q[k]!==undefined&&q[k]!==null)e[k]=JSON.parse(JSON.stringify(q[k]));});});
+  OCC_APERCU_CHAMPS.forEach(k=>{if(c[k]!==undefined)f[k]=JSON.parse(JSON.stringify(c[k]));else delete f[k];});
+}
+function occApercuCalcule(cleEntree,f){
+  // f (hors document) calculée comme au rejeu, depuis le point de contrôle cleEntree.
+  // → {shape (à libérer par l'appelant) | null, warnings, err} ; null : pas de point de contrôle, calcul impossible
+  const ck=cleEntree?occCkGet(cleEntree):null;if(!ck)return null;
+  const cle=cleEntree+'§'+occApercuSig(f);
+  if(occApercuMemo&&occApercuMemo.cle===cle){const g=occShapeCopy(occApercuMemo.shape);if(g)return {shape:g,warnings:occApercuMemo.warnings.slice(),err:null};}
+  const pertes=NOMS_PERTES;NOMS_PERTES=[];
+  let r=null,cp=null;
+  try{
+    cp=nomsPartage(ck,occShapeCopy(ck));if(!cp)return null;
+    const snap=nomsInstantane(cp);
+    occApercuEnCours=true;
+    try{r=occApplyXFillets(cp,[f]);}finally{occApercuEnCours=false;}
+    if(!r||!r.shape||r.shape===cp){nomsPhotoLibere(snap);return {shape:null,warnings:(r&&r.warnings)||[],err:f._err||null};}
+    nomsCompleter(r.shape,null,snap);
+    // noms perdus pendant le calcul : le rejeu les dira, rien n'est gardé
+    if(!NOMS_PERTES.length){occApercuOublie();const g=nomsPartage(r.shape,occShapeCopy(r.shape));if(g)occApercuMemo={cle,shape:g,warnings:r.warnings.slice(),champs:occApercuChamps(f)};}
+    return {shape:r.shape,warnings:r.warnings,err:null};
+  }catch(e){return null;}
+  finally{NOMS_PERTES=pertes;if(cp&&(!r||r.shape===cp)){try{cp.delete();}catch(e){}}}
+}
 function occCkGet(key){
   // V0.95.10 : un point de contrôle RELU remonte en fin de file (le plus frais). Avant, seule l'écriture le
   // rafraîchissait : les étapes du début de la timeline, relues à chaque rejeu mais jamais réécrites, étaient
@@ -12054,15 +12183,19 @@ function* occReplayBodyGen(bid,list){
         if(sv&&sv.rate)f._rate=JSON.parse(JSON.stringify(sv.rate));else delete f._rate;
         return;
       }
-      const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
-      const r=occApplyXFillets(result,[f]);
+      // V1.7.39 : même fonction, même entrée que l'aperçu qui vient d'être montré → son résultat
+      const mA=occApercuMemo&&occApercuMemo.cle===ckPre+'§'+occApercuSig(f)?occApercuMemo:null;
+      const snapX=mA?null:nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
+      let r;
+      if(mA){occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
+      else r=occApplyXFillets(result,[f]);
       // V0.89.2 : une arête sans ancre (copie de répétition dont la source est ancrée hors de la
       // répétition) reçoit la sienne PENDANT ce calcul : l'empreinte du congé change. Le point de
       // contrôle est rangé sous l'empreinte d'après, celle que le rejeu suivant recalculera — sinon
       // il ne le retrouvait pas et refaisait ce congé et tout l'aval pour le même résultat
       // (barquette d'exemple : 1,9 s au lieu de 0,07 s au rejeu qui suit une ouverture).
       {const sigX=ckPre+featSig(f)+';';if(sigX!==ckKey)ckKey=sigX;}
-      nomsCompleter(r.shape,null,snapX);
+      if(!mA)nomsCompleter(r.shape,null,snapX);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
       occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
@@ -18025,6 +18158,7 @@ function renderProps(){
       pNote('Les faces voisines sont prolongées jusqu\'à se rejoindre (congé → arête vive, trou → rebouché). Pour revenir en arrière : Ctrl+Z ou supprimer cette fonction.');
       pBtns([['⌫ Modifier les faces',()=>{exitCoqueMode(true);try{if(filMode||filModeX)exitFilletMode(true);}catch(e){}enterCoqueMode(f);}]]);
       visDel(f);
+      delFacePied(p,f);
       return;
     }
     /* — en-tête commun (extrude, fillet, xfillet, repeat, hole, revolve, combine…) — */
@@ -38515,7 +38649,7 @@ function skRedefStart(id){
   const sk=(doc.sketches||[]).find(s=>s.id===id);if(!sk)return;
   if(skEdit){faceEl.textContent='Changer de face : fermez d’abord l’esquisse ouverte.';return;}
   try{if(mvMode)exitMoveFaceMode(true);}catch(e){}
-  try{if(coqueMode)exitCoqueMode(true);}catch(e){}
+  try{if(coqueMode)coqueSortie();}catch(e){}
   try{if(draftMode)exitDraftMode(true);}catch(e){}
   skRedef={id};
   let c=null;try{c=tlHostFeatureOfSketch(sk);}catch(e){}
@@ -51452,6 +51586,7 @@ function exitFilletMode(silent){
 /* ----- mode exact : N'importe quelle arête du solide exact, rayon par arête ----- */
 function enterExactFilletMode(editF,kind){
   if(skEdit)return;
+  try{if(typeof coqueMode!=='undefined'&&coqueMode&&coqueMode.del)coqueSortie();}catch(e){}
   const editing=(editF&&editF.type==='xfillet')?editF:null;
   const k=editing?xKindOf(editing):(kind||'fillet');
   const label=xLabel(k);
@@ -51763,7 +51898,21 @@ function xPreviewUpdate(){
       if(bi>=0&&bd<1.5)jobs.push({src:E[bi].src,r:s.r,mid:E[bi].mid,pts:E[bi].pts,fn:Array.isArray(s.fn)?s.fn:null,rv:(!cham&&s.rv)?s.rv:null});
     });
     if(!jobs.length){xPrevRemove();return;}
-    const pv=xPreviewShape(base,jobs,cham,E);
+    // V1.7.39 : l'aperçu calcule la fonction que « OK » créera, avec le code du rejeu, sur le corps qui la recevra ;
+    // son résultat est repris à la validation (20-70 occApercuCalcule). L'ancien calcul d'aperçu, en retard sur
+    // « Appliquer » (bouts de congés, réparation), ne sert plus que sans point de contrôle.
+    let pv=null,baseV=base,tbV=tb,avert=null;
+    try{
+      const fT=xFonctionApercu(),cps=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost&&!b.preview&&b.shape);
+      const bc=fT&&cps.find(b=>b.sig&&b.bodyId===fT.body);
+      const R=bc?occApercuCalcule(bc.sig,fT):null;
+      if(R){
+        pv=R.shape?{shape:R.shape}:{shape:null,warns:R.err?[R.err]:[...new Set(R.warnings)]};
+        avert=R.shape&&R.warnings.length?R.warnings:null;
+        baseV=bc.shape;tbV=cps.length>1?{b:bc,E:null}:null;
+      }
+    }catch(e){pv=null;}
+    if(!pv)pv=xPreviewShape(base,jobs,cham,E);
     if(!pv||!pv.shape){
       // 2026-10-18 V0.2.4 : échec d'aperçu = message PRÉCIS + rayon maximal vérifié par
       // sonde descendante (0,7 → 0,2 × le rayon demandé, même mécanique qu'au rejeu).
@@ -51795,7 +51944,8 @@ function xPreviewUpdate(){
       xPrevRemove();
       return;
     }
-    xPreviewShow(pv.shape,base,tb,sig);
+    xPreviewShow(pv.shape,baseV,tbV,sig);
+    if(avert)faceEl.textContent=xLabel(filModeX.kind)+' (aperçu) : '+avert.join(' · ');
   }catch(e){xPrevRemove();}
 }
 function xPreviewShow(sh,base,tb,sig){
@@ -52403,23 +52553,9 @@ function xCorpsDesAretes(sel){
     return best?best.id:null;
   }catch(e){return null;}
 }
-function applyExactFillet(){
-  if(!filModeX)return;
-  const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
-  const k=filModeX.kind||xKindOf(ed);
-  const label=xLabel(k);
-  if(filModeX.mode3f){x3Apply(ed);return;}
-  const r=parseFloat(filModeX.radius);
-  if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
-  if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
-  // pos0 = position d'origine figée à la sélection : c'est elle la référence durable (celle que
-  // xAnchorMatch relit pour départager un arc de congé de son segment colinéaire, et celle qui
-  // permet de suivre l'arête quand le solide change de hauteur). Conservée en édition.
-  // seed = arête GERME (cliquée) : re-marquée depuis filModeX.seeds (indices stables dans la
-  // session), c'est elle qui ancre la propagation tangente à chaque rejeu (passe 2b).
-  // V0.11.19 : chanfrein — normale de la PREMIÈRE face de chaque arête (règle « vers le haut »,
-  // sans l'inversion), mémorisée pour que le rejeu et les copies d'une répétition (normale
-  // transformée) retrouvent la même face. Gardée telle quelle en édition.
+// V1.7.39 : arêtes et réglages de la fonction tels que la validation les écrit — partagés avec l'aperçu
+// (xFonctionApercu), qui calcule ainsi EXACTEMENT la fonction que « OK » créera.
+function xOutilsFonction(k){
   const firstN=s=>{
     if(!xIsChamfer(k))return null;
     if(Array.isArray(s.fn)&&s.fn.length===3)return s.fn.slice();
@@ -52432,8 +52568,8 @@ function applyExactFillet(){
     try{if(ff&&ff.f)ff.f.delete();}catch(e){}try{if(eh)eh.delete();}catch(e){}
     return n;
   };
-  const mkEdges=()=>filModeX.sel.map(s=>{
-    const e={pos:s.pos.slice(),pos0:(s.pos0||s.pos).slice(),r:s.r,len:+(s.len||0),anchor:s.anchor||null,name:s.name||entName('edge')};
+  const mkEdges=(nommer=true)=>filModeX.sel.map(s=>{
+    const e={pos:s.pos.slice(),pos0:(s.pos0||s.pos).slice(),r:s.r,len:+(s.len||0),anchor:s.anchor||null,name:s.name||(nommer?entName('edge'):null)};
     const fn=firstN(s);if(fn)e.fn=fn;
     if(filModeX.vari&&s.rv&&!xIsChamfer(k)){e.rv={a:+s.rv.a,b:+s.rv.b,p0:s.rv.p0.slice()};e.r=Math.max(e.rv.a,e.rv.b);}
     // ƒx : expression propre à l'arête, sinon celle du rayon par défaut si l'arête l'a gardé
@@ -52458,6 +52594,44 @@ function applyExactFillet(){
     g.cd2=+filModeX.cd2>0?+filModeX.cd2:1;g.cang=(+filModeX.cang>0&&+filModeX.cang<90)?+filModeX.cang:45;g.cflip=!!filModeX.cflip;
     parFxCopy(filModeX,g,['cd2','cang']);
   };
+  return {mkEdges,chamFields};
+}
+function xFonctionApercu(){
+  // Fonction que « OK » / « Enregistrer » produira pour la commande en cours ; rien n'est écrit dans le document
+  if(!filModeX||filModeX.mode3f||!filModeX.sel.length)return null;
+  if(!(parseFloat(filModeX.radius)>0)&&filModeX.sel.some(s=>!(s.r>0)))return null;
+  const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
+  const k=filModeX.kind||xKindOf(ed);
+  const {mkEdges,chamFields}=xOutilsFonction(k);
+  let g;
+  if(ed){
+    g=JSON.parse(JSON.stringify(ed,(key,v)=>(key&&key[0]==='_')?undefined:v));
+    delete g.mode3f;delete g.f3;g.edges=mkEdges(false);g.tangent=filModeX.tangent!==false;g.droit=true;chamFields(g);
+  }else{
+    g={type:'xfillet',name:xLabel(k),edges:mkEdges(false),visible:true,tangent:filModeX.tangent!==false,droit:true};
+    if(xIsChamfer(k)){g.chamfer=true;chamFields(g);}
+    g.body=xCorpsDesAretes(filModeX.sel)||(doc.activeBody&&(doc.bodies||[]).some(e=>e.id===doc.activeBody)?doc.activeBody:((doc.bodies||[])[0]||{}).id);
+  }
+  return g;
+}
+function applyExactFillet(){
+  if(!filModeX)return;
+  const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
+  const k=filModeX.kind||xKindOf(ed);
+  const label=xLabel(k);
+  if(filModeX.mode3f){x3Apply(ed);return;}
+  const r=parseFloat(filModeX.radius);
+  if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
+  if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
+  // pos0 = position d'origine figée à la sélection : c'est elle la référence durable (celle que
+  // xAnchorMatch relit pour départager un arc de congé de son segment colinéaire, et celle qui
+  // permet de suivre l'arête quand le solide change de hauteur). Conservée en édition.
+  // seed = arête GERME (cliquée) : re-marquée depuis filModeX.seeds (indices stables dans la
+  // session), c'est elle qui ancre la propagation tangente à chaque rejeu (passe 2b).
+  // V0.11.19 : chanfrein — normale de la PREMIÈRE face de chaque arête (règle « vers le haut »,
+  // sans l'inversion), mémorisée pour que le rejeu et les copies d'une répétition (normale
+  // transformée) retrouvent la même face. Gardée telle quelle en édition.
+  const {mkEdges,chamFields}=xOutilsFonction(k);
   if(filModeX.editing){
     // Édition en place : on met À JOUR la fonction existante (pas de 2ᵉ fonction).
     const f=doc.features.find(x=>x.id===filModeX.editing);
@@ -53034,7 +53208,7 @@ function enterMoveFaceMode(editF){
     return;
   }
   try{if(draftMode)exitDraftMode(true);}catch(e){}
-  try{if(coqueMode)exitCoqueMode(true);}catch(e){}
+  try{if(coqueMode)coqueSortie();}catch(e){}
   mvMode={faces:[],dist:5,tangent:editing?!!editing.tangent:mvMemo.tangent,editing:editing?editing.id:null};
   if(editing){
     // Édition : rejeu SANS la fonction (occSkipFeat) → les faces d'origine redeviennent
@@ -54263,7 +54437,7 @@ function enterSplitMode(editF){
   try{if(filMode||filModeX)exitFilletMode(true);}catch(e){}
   try{if(mvMode)exitMoveFaceMode(true);}catch(e){}
   try{if(draftMode)exitDraftMode(true);}catch(e){}
-  try{if(coqueMode)exitCoqueMode(true);}catch(e){}
+  try{if(coqueMode)coqueSortie();}catch(e){}
   let b0=null;try{b0=ensureActiveBody();}catch(e){}
   splitMode={mode:'face',faces:[],body:b0,pl:{src:'XY'},off:0,flip:false,pick:null,editing:editing?editing.id:null};
   if(editing){
@@ -54562,8 +54736,43 @@ function deleteSelectedFaces(){
   else faceEl.textContent=bad.length
     ?'Suppression de face : le noyau n\'a pas pu refermer le solide pour '+bad.length+' fonction(s) — voir ⚠ dans l\'arbre (Ctrl+Z pour annuler).'
     :`${n} face(s) supprimée(s) — les faces voisines ont été prolongées.${lost?` (${lost} face(s) ignorée(s) : hors solide exact)`:''} Ctrl+Z pour annuler.`;
+  delNeuf=made.length===1?made[0].id:null;
   if(made.length===1)try{sel={kind:'feature',id:made[0].id};renderProps();}catch(e){}
 }
+/* V1.7.39 (Fred, 09/12 : « il faut que je puisse valider en sortant de la fonction ») : Valider / Annuler au bas du
+   panneau, comme les autres fonctions. Entrée valide ; sortir autrement (autre outil, autre élément) garde la
+   suppression ; Annuler ne paraît que sur une suppression qui vient d'être faite. */
+let delNeuf=null; // identifiant de la suppression qui vient d'être créée
+function delFacePied(p,f){
+  const b=document.createElement('div');b.className='pnl-btns';b.style.cssText='justify-content:flex-end;gap:6px;margin-top:8px';
+  if(delNeuf===f.id){
+    const no=document.createElement('button');no.textContent='✖ Annuler';no.className='delFaceAnnule';no.title='Retirer cette suppression de face';no.onclick=delFaceAnnule;b.appendChild(no);
+  }
+  const ok=document.createElement('button');ok.className='primary delFaceOk';ok.textContent='✔ Valider';ok.title='Garder cette suppression et fermer (Entrée)';ok.onclick=delFaceValide;b.appendChild(ok);
+  p.appendChild(b);
+}
+function delFaceSelection(){
+  return sel&&sel.kind==='feature'?doc.features.find(x=>x&&x.id===sel.id&&x.type==='xdelface')||null:null;
+}
+function delFaceValide(){
+  const f=delFaceSelection();delNeuf=null;sel={kind:null,id:null};
+  try{renderTree();renderProps();}catch(e){}
+  faceEl.textContent=(f?f.name:'Suppression de face')+(f&&f._calc?' : validée, calcul en cours…':' : validée.');
+}
+function delFaceAnnule(){
+  const id=delNeuf,i=doc.features.findIndex(x=>x&&x.id===id);delNeuf=null;
+  sel={kind:null,id:null};
+  if(i>=0){docPushUndo('annulation de « '+doc.features[i].name+' »');if(tlMark===id)tlMark=null;doc.features.splice(i,1);markDirty();rebuild();}
+  try{renderTree();renderProps();}catch(e){}
+  faceEl.textContent='Suppression de face annulée.';
+}
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.defaultPrevented||!delFaceSelection())return;
+  const t=e.target;if(t&&(/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName)||t.isContentEditable))return;
+  try{if(skEdit||mvMode||draftMode||coqueMode||filModeX||filMode||splitMode)return;}catch(err){return;}
+  if(typeof asmMode!=='undefined'&&asmMode==='asm')return;
+  e.preventDefault();delFaceValide();
+});
 
 /* ═══════════════ 85-symetrie-corps.js — symetrie corps ═══════════════ */
 /* ---------- symétrie d'un corps entier ----------
@@ -54969,7 +55178,7 @@ function enterDraftMode(editF){
   if(filMode)exitFilletMode(true);
   if(filModeX)exitExactFilletMode(true);
   if(mvMode)exitMoveFaceMode(true);
-  if(typeof coqueMode!=='undefined'&&coqueMode)exitCoqueMode(true);
+  if(typeof coqueMode!=='undefined'&&coqueMode)coqueSortie();
   draftMode={phase:'ref',ref:null,faces:[],angle:5,flip:false,editing:editing?editing.id:null,tangent:true};
   if(editing){
     // Édition : rejeu SANS la fonction (occSkipFeat) → les faces à dépouiller redeviennent
@@ -56080,7 +56289,7 @@ function enterCoqueMode(editF){
   if(skEdit)return;
   const editing=(editF&&(editF.type==='xshell'||editF.type==='xdelface'))?editF:null;
   const del=!!(editing&&editing.type==='xdelface');
-  if(coqueMode){if(editing&&coqueMode.editing===editing.id)return;exitCoqueMode(true);}
+  if(coqueMode){if(editing&&coqueMode.editing===editing.id)return;coqueSortie();}
   if(!occLive||!occLive.shape){
     if(!occHas()){faceEl.textContent='Coque : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent='Coque : recalcul du solide…';
@@ -56119,7 +56328,7 @@ function enterCoqueMode(editF){
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   if(del){
     faceEl.innerHTML='<b>⌫ Édition « '+editing.name+' »</b><br><span class="note">Cliquez d\'autres faces à '+
-      'supprimer (re-clic = retirer), puis <b>Enregistrer</b> (<b>Entrée</b>). <b>Échap</b> annule.</span>';
+      'supprimer (re-clic = retirer), puis <b>Valider</b> (<b>Entrée</b>). Prendre un autre outil valide aussi ; <b>Échap</b> annule.</span>';
     coqueRempHelp();return;
   }
   faceEl.innerHTML=editing
@@ -56129,6 +56338,18 @@ function enterCoqueMode(editF){
      '(les ouvertures — re-clic = retirer), saisissez l\'<b>épaisseur</b> de paroi puis <b>Appliquer</b> '+
      '(<b>Entrée</b>). <b>Échap</b> annule.</span>';
   coqueRempHelp();
+}
+function coqueSortie(){
+  // V1.7.39 (Fred, 09/12 : « valider en sortant de la fonction ») : on passe à un autre outil pendant la modification
+  // d'une suppression de face → le choix des faces est enregistré s'il a changé (avant : perdu sans rien dire).
+  // Échap et « Annuler » l'abandonnent toujours ; la coque garde son comportement.
+  if(!coqueMode)return;
+  if(coqueMode.del&&(coqueMode.faces||[]).length){
+    const f=doc.features.find(x=>x.id===coqueMode.editing);
+    const cle=L=>(L||[]).map(r=>r.pos.map(v=>(+v).toFixed(3)).join(',')).sort().join('|');
+    if(f&&cle(f.faces)!==cle(coqueMode.faces)){delFaceApply();return;}
+  }
+  exitCoqueMode(true);
 }
 function exitCoqueMode(silent){
   if(!coqueMode)return;
@@ -56170,7 +56391,7 @@ function coqueToggle(e){
   // L'aperçu se recalcule (signature : sélection + épaisseur).
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   const nf=coqueMode.faces.length;
-  if(coqueMode.del){faceEl.textContent=nf?`${nf} face(s) à supprimer — Enregistrer (Entrée) ou Échap.`:'Aucune face retenue : cliquez les faces à supprimer, ou Échap pour annuler.';return;}
+  if(coqueMode.del){faceEl.textContent=nf?`${nf} face(s) à supprimer — Valider (Entrée) ou Échap pour annuler.`:'Aucune face retenue : cliquez les faces à supprimer, ou Échap pour annuler.';return;}
   if(coqueMode.kind==='souffle'){faceEl.textContent=nf?'Face poussée choisie — réglez distance et creux enjambés, puis Appliquer.':'Cliquez la face plane d’où part le souffle.';return;}
   faceEl.textContent=nf?`${nf} face(s) à retirer retenue(s) — saisissez l'épaisseur puis Appliquer.`
     :'Aucune face retenue : cliquez les faces à retirer (les ouvertures), ou Échap pour annuler.';
@@ -56244,7 +56465,7 @@ function renderCoquePanel(){
   }
   if(del){
     const b2=document.createElement('div');b2.className='pnl-btns';b2.style.marginTop='8px';
-    const ok2=document.createElement('button');ok2.className='primary';ok2.textContent='✔ Enregistrer';ok2.onclick=coqueApply;b2.appendChild(ok2);
+    const ok2=document.createElement('button');ok2.className='primary';ok2.textContent='✔ Valider';ok2.onclick=coqueApply;b2.appendChild(ok2);
     const q2=document.createElement('button');q2.textContent='✖ Annuler';q2.onclick=()=>exitCoqueMode();b2.appendChild(q2);
     p.appendChild(b2);
     const n3=document.createElement('span');n3.className='note';
@@ -56321,7 +56542,7 @@ function delFaceApply(){
     docPushUndo('édition de « '+f.name+' »');
     f.faces=faces;f.name=delFaceName(faces.length);delete f._m;delete f._err;
     repSyncForFeature(f);
-    sel={kind:'feature',id:f.id};
+    sel={kind:null,id:null}; // validée : la fenêtre se ferme
   }
   exitCoqueMode(true);
   markDirty();rebuild();renderTree();renderProps();
@@ -108702,8 +108923,8 @@ $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFill
 $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletMode();return;}if(filMode||filModeX)exitFilletMode(true);enterExactFilletMode(null,'chamfer');};
 $('btnRepeat').onclick=()=>{if(repMode)exitRepMode();else enterRepMode();};
 if($('btnMoveFace'))$('btnMoveFace').onclick=()=>{if(mvMode)exitMoveFaceMode();else{if(filMode||filModeX)exitFilletMode(true);}enterMoveFaceMode();};
-if($('btnDraft'))$('btnDraft').onclick=()=>{if(draftMode)exitDraftMode();else{if(filMode||filModeX)exitFilletMode(true);if(coqueMode)exitCoqueMode(true);}enterDraftMode();};
-if($('btnCoque'))$('btnCoque').onclick=()=>{if(coqueMode)exitCoqueMode();else{if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);}enterCoqueMode();};
+if($('btnDraft'))$('btnDraft').onclick=()=>{if(draftMode)exitDraftMode();else{if(filMode||filModeX)exitFilletMode(true);if(coqueMode)coqueSortie();}enterDraftMode();};
+if($('btnCoque'))$('btnCoque').onclick=()=>{if(coqueMode&&!coqueMode.del)exitCoqueMode();else{if(coqueMode)coqueSortie();if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);}enterCoqueMode();};
 $('btnFit').onclick=()=>viewFitAll(); // V1.0.7 : la vue enregistrée du fichier est oubliée
 $('btnSelfTest').onclick=runSelfTests;
 // 2026-10-15-009 : UN SEUL bouton « ⟳ Régénérer » (remplace Recalculer, ✓ Valider et

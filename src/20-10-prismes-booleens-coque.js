@@ -1035,6 +1035,7 @@ function occCoqueEvidage(base,out,thick){
   }catch(e){return false;}
 }
 function occCoqueValide(sh){
+  if(sh&&sh===occCoqueValide.vu)return true; // V1.7.39 : dernier solide déjà trouvé valide par une suppression de faces (0,35 s sur Carter Droit)
   try{
     const a=new occt.BRepCheck_Analyzer(sh,true);
     const v=a.IsValid_1(sh);
