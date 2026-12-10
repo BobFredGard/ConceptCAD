@@ -13,7 +13,7 @@ static int gCCZoneLoin = 0; // faces laissées de côté au dernier appel (bancs
 typedef NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> CCMap;
 class CCIterator : public BOPDS_Iterator {
 public:
-  CCIterator(const occ::handle<NCollection_BaseAllocator>& a, const CCMap* loin) : BOPDS_Iterator(a), myLoin(loin) {}
+  CCIterator(const occ::handle<NCollection_BaseAllocator>& a, const CCMap* loin, const CCMap* bord) : BOPDS_Iterator(a), myLoin(loin), myBord(bord) {}
 protected:
   void Intersect(const occ::handle<IntTools_Context>& c, const bool obb, const double fz) override {
     BOPDS_Iterator::Intersect(c, obb, fz);
@@ -23,6 +23,9 @@ protected:
         int n1 = 0, n2 = 0;
         myLists(i).Value(k).Indices(n1, n2);
         if (myLoin->Contains(myDS->ShapeInfo(n1).Shape()) || myLoin->Contains(myDS->ShapeInfo(n2).Shape())) continue;
+        const TopoDS_Shape &s1 = myDS->ShapeInfo(n1).Shape(), &s2 = myDS->ShapeInfo(n2).Shape();
+        // face mitoyenne loin de la zone : ses arêtes se recollent à celles de la voisine, la face n'est pas croisée
+        if ((s1.ShapeType() == TopAbs_FACE || s2.ShapeType() == TopAbs_FACE) && (myBord->Contains(s1) || myBord->Contains(s2))) continue;
         garde.push_back(myLists(i).Value(k));
       }
       if ((int)garde.size() == myLists(i).Length()) continue;
@@ -32,19 +35,27 @@ protected:
   }
 private:
   const CCMap* myLoin;
+  const CCMap* myBord;
 };
 class CCPaveFiller : public BOPAlgo_PaveFiller {
 public:
-  CCMap Loin;
+  CCMap Loin, Bord;
 protected:
   void Init(const Message_ProgressRange& r) override {
     BOPAlgo_PaveFiller::Init(r);
     if (HasErrors() || Loin.IsEmpty()) return;
     delete myIterator;
-    myIterator = new CCIterator(myAllocator, &Loin);
+    myIterator = new CCIterator(myAllocator, &Loin, &Bord);
     myIterator->SetRunParallel(myRunParallel);
     myIterator->SetDS(myDS);
     myIterator->Prepare(myContext, myUseOBB, myFuzzyValue);
+  }
+  // Faces mitoyennes : jamais croisées, mais leurs arêtes ont été recollées ; marquées « touchées », le noyau
+  // les refait avec ces arêtes (sinon la pièce ne se referme pas)
+  void PerformFF(const Message_ProgressRange& r) override {
+    for (int i = 0; i < myDS->NbSourceShapes(); ++i)
+      if (myDS->ShapeInfo(i).ShapeType() == TopAbs_FACE && Bord.Contains(myDS->ShapeInfo(i).Shape())) myDS->ChangeFaceInfo(i);
+    BOPAlgo_PaveFiller::PerformFF(r);
   }
 };
 // Enveloppes fermées seules, sans chercher lesquelles sont pleines ou creuses
@@ -133,7 +144,7 @@ struct CCArete {
 };
 // Faces (et leurs arêtes et sommets propres) que les voisines prolongées ne peuvent pas toucher
 static void ccLoin(const CCMap& gardees, const TopoDS_Shape& retirees,
-                   const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& voisines, CCMap& loin) {
+                   const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>& voisines, CCMap& loin, CCMap& bord) {
   gCCZoneLoin = 0;
   if (!gCCZone || gardees.Extent() < 100) return;
   CCMap sommets;
@@ -186,27 +197,32 @@ static void ccLoin(const CCMap& gardees, const TopoDS_Shape& retirees,
   }
   if (zone.IsVoid()) return;
   zone.Enlarge(1. + 0.25 * std::sqrt(zone.SquareExtent()));
-  std::vector<TopoDS_Shape> ecartees;
+  std::vector<TopoDS_Shape> ecartees, mitoyennes;
   CCMap proches;
   for (int i = 1; i <= gardees.Extent(); ++i) {
     const TopoDS_Shape& f = gardees(i);
     Bnd_Box b;
     BRepBndLib::Add(f, b);
-    bool pres = b.IsVoid() || !b.IsOut(zone);
-    for (TopExp_Explorer x(f, TopAbs_VERTEX); !pres && x.More(); x.Next()) pres = sommets.Contains(x.Current());
-    if (pres) TopExp::MapShapes(f, proches); else ecartees.push_back(f);
+    if (b.IsVoid() || !b.IsOut(zone)) { TopExp::MapShapes(f, proches); continue; }
+    bool touche = false;
+    for (TopExp_Explorer x(f, TopAbs_VERTEX); !touche && x.More(); x.Next()) touche = sommets.Contains(x.Current());
+    // arête fermée (un seul sommet) : il faut aussi la croiser avec l'arête recopiée de la voisine, comme les autres
+    (touche ? mitoyennes : ecartees).push_back(f);
   }
   gCCZoneLoin = (int)ecartees.size();
+  CCMap autour; // sous-formes des mitoyennes : jamais laissées de côté par une face lointaine qui les partage
+  for (const TopoDS_Shape& f : mitoyennes) TopExp::MapShapes(f, autour);
+  for (int k = 1; k <= autour.Extent(); ++k) if (!proches.Contains(autour(k))) bord.Add(autour(k));
   for (const TopoDS_Shape& f : ecartees) {
     CCMap s;
     TopExp::MapShapes(f, s);
-    for (int k = 1; k <= s.Extent(); ++k) if (!proches.Contains(s(k))) loin.Add(s(k));
+    for (int k = 1; k <= s.Extent(); ++k) if (!proches.Contains(s(k)) && !autour.Contains(s(k))) loin.Add(s(k));
   }
 }
 `;
 module.exports={CODE,
   retoucher(c,retouche){
-    c=retouche(c,'  BOPAlgo_MakerVolume aMV;\n','  CCPaveFiller ccPF; // avant aMV : il s\'en sert jusqu\'à la fin\n  if (bFuseShapes) ccLoin(aFacesToBeKept, theFeature, theAdjFaces, ccPF.Loin);\n  CCMakerVolume aMV;\n  aMV.Loin = &ccPF.Loin;\n','zone');
+    c=retouche(c,'  BOPAlgo_MakerVolume aMV;\n','  CCPaveFiller ccPF; // avant aMV : il s\'en sert jusqu\'à la fin\n  if (bFuseShapes) ccLoin(aFacesToBeKept, theFeature, theAdjFaces, ccPF.Loin, ccPF.Bord);\n  CCMakerVolume aMV;\n  aMV.Loin = &ccPF.Loin;\n','zone');
     return retouche(c,'  aMV.Perform(aPS.Next(90));',`  if (ccPF.Loin.IsEmpty()) aMV.Perform(aPS.Next(90));
   else {
     ccPF.SetArguments(aMV.Arguments());

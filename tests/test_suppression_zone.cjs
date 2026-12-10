@@ -22,6 +22,9 @@ const vm=require('vm');const {loadApp}=require('./appvm.cjs');
       poche:F.filter(f=>{const b=occFaceBox(f);return b.pos[0]>10&&b.pos[0]<18.01&&b.pos[1]>8-.01&&b.pos[1]<14.01&&b.pos[2]<6&&b.pos[2]>.5;})};
     const out={n:F.length,cas:{}};for(const k of Object.keys(cas))out.cas[k]={nb:cas[k].length,sans:un(cas[k],false),avec:un(cas[k],true)};
     occt.CCDefeaturing.SetZone(true);
+    // V1.7.46 : centres de faces gardés par table de noms ; une pièce déplacée a sa table à elle (mêmes noms)
+    {const N=out.n;NOMS_TABLES.set(s,{f:F.map((x,i)=>'f'+i),a:{}});const mv=occShapeCopy(s),cp=occShapeCopy(s);nomsMemeRangs(s,mv);nomsPartage(s,cp);
+      nomsCentresDe(nomsDe(s))[0]=[1,2,3];out.noms={bouge:nomsDe(mv)!==nomsDe(s)&&!nomsCentresDe(nomsDe(mv))[0],memes:nomsDe(mv).f.length===N&&nomsDe(mv).f[5]==='f5',copie:nomsCentresDe(nomsDe(cp))[0]===nomsCentresDe(nomsDe(s))[0]};}
     return JSON.stringify(out);})()`,ctx));
   let bad=0;const t=(n,ok,x)=>{console.log((ok?'ok   ':'ÉCHEC ')+n+(x?'  '+x:''));if(!ok)bad++;};
   t('la pièce a plus de 100 faces',r.n>100,String(r.n));
@@ -30,6 +33,9 @@ const vm=require('vm');const {loadApp}=require('./appvm.cjs');
     t(k+' : mêmes faces et arêtes, valide',o.sans.f===o.avec.f&&o.avec.val,o.sans.f+' / '+o.avec.f);
     t(k+' : même volume',Math.abs(o.sans.v-o.avec.v)<1e-6,o.sans.v+' / '+o.avec.v);
     t(k+' : sans la zone, tout est croisé',o.sans.loin===0);}
+  // V1.7.46 : la face du dessous touche les 59 autres poches ; elles se recollent par leurs arêtes, sans être croisées
+  t('poche : fonds des autres poches laissés de côté',r.cas.poche.avec.loin>=59,String(r.cas.poche.avec.loin));
+  t('pièce déplacée : mêmes noms, centres à remesurer ; copie exacte : centres repris',r.noms.bouge&&r.noms.memes&&r.noms.copie,JSON.stringify(r.noms));
   t('les faces lointaines sont laissées de côté',r.cas.conge.avec.loin>100&&r.cas.bossage.avec.loin>100,r.cas.conge.avec.loin+', '+r.cas.bossage.avec.loin);
   process.exit(bad?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});

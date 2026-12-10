@@ -21,7 +21,7 @@ Ce que la recette ajoute au noyau publié (`extras/conceptcad_extras.cpp`, liais
 
 - **`CCFillet`** — drapeau de la **jonction des congés** (V1.7.31) : `SetJonction`, `Candidats`, `RazCandidats`.
 
-- **`suppression-zone.cjs`** (V1.7.43) — `CCDefeaturing` travaille dans la zone : les faces lointaines ne sont plus
+- **`suppression-zone.cjs`** (V1.7.43, V1.7.46) — `CCDefeaturing` travaille dans la zone : les faces lointaines ne sont plus
   croisées avec les voisines prolongées, et le solide est refermé sans contrôles « dedans ou dehors » quand il n'y a
   qu'une enveloppe. `SetZone(false)` : comme OCCT (bancs) ; `ZoneLoin()` : faces laissées de côté ;
   `test_suppression_zone`.
