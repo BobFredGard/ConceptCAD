@@ -558,6 +558,20 @@ function stdLoop(s,pts){
     }else s.entities.push({id:skNewEid(s),t:'line',p1:a,p2:b});
   });
 }
+// V1.7.44 (Fred) : matériau d'aspect à l'insertion — visserie, goupilles, clavettes, rondelles en
+// chrome, douilles autotaraudeuses en acier zingué. La masse reste celle de la matière (doc.mat).
+const STD_MATIERE={iso:'chrome',ansi:'chrome',epaul:'chrome',pin:'chrome',key:'chrome',washer:'chrome',insert:'acier-zingue'};
+function stdMatiere(d,cat){
+  const m=matDef(STD_MATIERE[cat]),b=d&&d.bodies&&d.bodies[0];
+  if(!m||!b||b.mat!==undefined||b.color!==undefined)return false;
+  b.mat=m.k;b.color=m.col;return true;
+}
+function stdMatiereDe(c,sp){
+  // Pièce identique déjà dans l'assemblage, insérée avant V1.7.44 : elle prend le matériau aussi, sauf
+  // si une couleur, un matériau ou une apparence de rendu y a été choisi (pièce liée : son fichier décide)
+  if(!c||asmLinkOwner(c)||!c.doc||c.doc===doc||c.doc.rendu)return;
+  if(stdMatiere(c.doc,sp.cat))c._stale=true;
+}
 function stdDoc(sp){
   // Pièce complète : un corps (matière : l'acier par défaut, 48-composants-inspection), fiche normalisée (doc.std)
   const d=asmEmptyDoc(sp.name);
@@ -567,6 +581,7 @@ function stdDoc(sp){
   if(sp.mag)d.std.mag=sp.mag; // aimant : géométrie et caractéristiques (48-aimants-interface)
   if(sp.mat)d.mat=sp.mat;
   if(sp.color!=null)d.bodies[0].color=sp.color;
+  stdMatiere(d,sp.cat);
   const F=(f)=>{f.id=uid(f.type==='revolve'?'rv':f.type==='xthread'?'th':f.type==='gear'?'gr':f.type==='hole'?'ho':'ex');f.visible=true;f.body='b1';d.features.push(f);return f;};
   if(sp.mag&&sp.mag.s){magFillDoc(d,sp.mag);return d;} // aimant : deux moitiés, pôle sud vert, pôle nord rouge (48-aimants-interface)
   if(sp.prof){
@@ -624,7 +639,7 @@ function stdAddOcc(sp,ownerId,fr){
   asmEnsure();
   const owner=asmComp(ownerId||asm.active);if(!owner)return null;
   const same=asm.comps.find(c=>c.doc&&c.doc.std&&c.doc.std.key===sp.key&&asmCanPlace(c.id,owner.id));
-  if(same){const o=asmAddOcc(same.id,fr,owner.id);return o?{occ:o,fresh:false}:null;}
+  if(same){const o=asmAddOcc(same.id,fr,owner.id);if(o)stdMatiereDe(same,sp);return o?{occ:o,fresh:!!same._stale}:null;}
   asmPush('normalisé « '+sp.name+' »');
   const c={id:uid('cp'),kind:'comp',name:sp.name,doc:stdDoc(sp),occ:[],link:null};
   const L=asmLinkOwner(owner);if(L)c.of=L.id; // dans un composant lié : il en fait partie
@@ -949,7 +964,7 @@ function stdCompFor(sp,owner){
     c={id:uid('cp'),kind:'comp',name:sp.name,doc:stdDoc(sp),occ:[],link:null};
     const L=asmLinkOwner(owner);if(L)c.of=L.id;
     asm.comps.push(c);
-  }
+  }else stdMatiereDe(c,sp);
   return c;
 }
 function stdAddOnHoles(sp,ownerId,relPath,holes,at,by,swap){

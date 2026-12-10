@@ -25,7 +25,7 @@ const AIDE_SECTIONS=[
   ['3D — sélection et mesure',[
     ['Clic','Face (ou arête présélectionnée en orange)'],['Ctrl/Cmd + clic','Mesure, partout (CAO, FAO, assemblage, fonction ouverte) sans rien sélectionner : 1re puis 2e face ou arête (entraxe, distance ⟂, angle)'],
     ['Shift + clic','Ø exact'],['Molette','Tourner'],['Ctrl + clic droit','Recentrer'],
-    ['Alt + double-clic','Isoler'],['Clic droit','Menu pièce'],['Suppr','Supprime la ou les faces sélectionnées : les voisines se rejoignent (congé → arête vive, trou rebouché)'],['Échap','Effacer la sélection']]],
+    ['Assembler : glisser gauche','Attraper une pièce et la déplacer selon ses degrés de liberté (la vue tourne à la molette enfoncée)'],['Alt + double-clic','Isoler'],['Clic droit','Menu pièce'],['Suppr','Supprime la ou les faces sélectionnées : les voisines se rejoignent (congé → arête vive, trou rebouché)'],['Échap','Effacer la sélection']]],
   ['Couleurs d’esquisse',[
     ['Bleu','Entité libre (sous-contrainte)'],['Blanc','Entité entièrement déterminée'],
     ['Vert','Cote pilotante'],['Gris (entre parenthèses)','Cote de référence (mesure seulement)'],

@@ -417,6 +417,7 @@ const SUITES = [
   "test_composants_liaisons",
   "test_composants_relations",
   "test_relations_aretes",
+  "test_assemblage_attraper",
   "test_assemblage_historique",
   "test_composants_icones",
   "test_vue_enregistree",
