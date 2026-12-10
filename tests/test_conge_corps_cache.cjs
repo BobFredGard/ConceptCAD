@@ -27,7 +27,9 @@ const {loadApp}=require('./appvm.cjs');
     "A(corps(B1)&&corps(B2),'deux corps construits');",
     "doc.bodyVis=doc.bodyVis||{};doc.bodyVis[B2]=false;corps(B2).visible=false;corps(B2).mesh.visible=false;",
     "const choisir=()=>{const b=corps(B1);const e=occListEdges(b.shape).filter(e=>Math.abs(e.mid[2]-10)<1e-3).sort((a,b)=>b.len-a.len)[0];filModeX.sel=[{pos:e.mid.slice(),r:2}];xPreviewUpdate();};",
-    "let nfBase=-1;const xps=xPreviewShape;xPreviewShape=function(base){const l=occSubShapes(base,'TopAbs_FACE');nfBase=l.length;occDispose(l);return xps.apply(this,arguments);};",
+    // V1.7.39 : l'aperçu passe par occApplyXFillets (le calcul d'« OK ») ; xPreviewShape ne sert plus qu'en secours
+    "let nfBase=-1;const oax=occApplyXFillets;occApplyXFillets=function(base){if(nfBase<0){const l=occSubShapes(base,'TopAbs_FACE');nfBase=l.length;occDispose(l);}return oax.apply(this,arguments);};",
+    "const xps=xPreviewShape;xPreviewShape=function(base){const l=occSubShapes(base,'TopAbs_FACE');nfBase=l.length;occDispose(l);return xps.apply(this,arguments);};",
     "enterExactFilletMode();choisir();",
     "const pv=xPrevBody&&xPrevBody.mesh;",
     "A(!!pv,'aperçu du congé affiché au 1er clic');",
