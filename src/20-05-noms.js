@@ -269,6 +269,26 @@ function nomsMemeRangs(src,dst){
   finally{try{if(a)a.delete();}catch(e){}try{if(b)b.delete();}catch(e){}}
   return dst;
 }
+/* V1.7.39 (Fred, 09/12, Carter Droit : « travailler localement, dans la zone de modif et pas dans tout le solide ») :
+   le centre d'une face (boîte exacte, 0,3 ms, 2 000 faces, deux fois par opération) ne sert qu'à départager deux
+   faces sur la même surface. Il n'est plus calculé que pour elles : la photo garde les faces de l'entrée (carte du
+   noyau) et lit le centre à la demande ; une face restée telle quelle (même forme) reprend sa surface sans relecture.
+   Les photos jamais consommées (calcul en attente, échec) sont libérées à mesure (NOMS_PHOTOS_MAX). */
+const NOMS_PHOTOS=[],NOMS_PHOTOS_MAX=4;
+function nomsPhotoLibere(snap){
+  if(!snap)return;
+  const i=NOMS_PHOTOS.indexOf(snap);if(i>=0)NOMS_PHOTOS.splice(i,1);
+  if(snap.m){try{snap.m.delete();}catch(e){}snap.m=null;}
+}
+function nomsPhotoCentre(snap,q){
+  if(!q.c){
+    let x=null;
+    try{if(snap.m&&q.j){x=nomsFaceCle(snap.m,q.j);q.c=nomsCentre(x);}}catch(e){}
+    finally{try{if(x)x.delete();}catch(e){}}
+    if(!q.c)q.c=[0,0,0];
+  }
+  return q.c;
+}
 function nomsInstantane(s){
   // Photo de l'entrée d'une opération dont le noyau ne donne pas l'historique : surface + centre par nom
   if(!nomsActif||!s)return null;
@@ -280,12 +300,32 @@ function nomsInstantane(s){
     for(let i=1;i<=m.Size();i++){
       const nom=T.f[i-1];if(!nom)continue;
       const x=nomsFaceCle(m,i);
-      try{L.push({nom,d:occSurfDesc(x),c:nomsCentre(x)});}catch(e){}
+      try{L.push({nom,d:occSurfDesc(x),c:null,j:i,i:L.length});}catch(e){}
       finally{try{x.delete();}catch(e){}}
     }
-    return{L,a:Object.assign({},T.a||{})};
+    const snap={L,m,a:Object.assign({},T.a||{})};m=null;
+    NOMS_PHOTOS.push(snap);while(NOMS_PHOTOS.length>NOMS_PHOTOS_MAX)nomsPhotoLibere(NOMS_PHOTOS[0]);
+    return snap;
   }catch(e){return null;}
   finally{try{if(m)m.delete();}catch(e){}}
+}
+function nomsCasierCle(d){
+  // clé entière d'une surface (null : plan ni cylindre, jamais « la même » pour occSameSurf)
+  if(!d)return null;
+  if(d.k==='pl'&&d.n&&d.p)return Math.round(Math.abs(d.p[0]*d.n[0]+d.p[1]*d.n[1]+d.p[2]*d.n[2])*1000);
+  if(d.k==='cy'&&typeof d.r==='number')return Math.round(d.r*1000);
+  return null;
+}
+function nomsCasier(L){
+  const M=new Map();
+  L.forEach(q=>{const k=nomsCasierCle(q.d);if(k===null)return;const id=q.d.k+k;let a=M.get(id);if(!a)M.set(id,a=[]);a.push(q);});
+  return M;
+}
+function nomsCasierVoisins(M,d){
+  const k=nomsCasierCle(d);if(k===null||!M)return [];
+  const R=[];for(let j=k-1;j<=k+1;j++){const a=M.get(d.k+j);if(a)R.push(...a);}
+  // ordre d'origine gardé (départage à distance égale comme avant)
+  return R.length>1?R.sort((p,q)=>(p.i||0)-(q.i||0)):R;
 }
 function nomsCompleter(res,fid,snap){
   // Aucune face sans nom après une opération. 1) snap : une face restée sur la surface d'une face
@@ -293,7 +333,7 @@ function nomsCompleter(res,fid,snap){
   // géométrique). Sans fid, elles restent à nommer plus loin.
   if(!nomsActif||!res)return res;
   let T=NOMS_TABLES.get(res);
-  if(T&&T.f.length&&T.f.indexOf(null)<0)return res;
+  if(T&&T.f.length&&T.f.indexOf(null)<0){nomsPhotoLibere(snap);return res;}
   let m=null,tous=[];
   try{
     m=nomsCarteFaces(res);if(!m)return res;
@@ -304,22 +344,46 @@ function nomsCompleter(res,fid,snap){
     const pris=new Set(f.filter(Boolean));
     const libre=n=>{if(!pris.has(n))return n;for(let k=2;;k++){const q=n+'#'+k;if(!pris.has(q))return q;}};
     let vides=[];
-    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:nomsCentre(x)});}
-    vides.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2]));
-    if(snap&&snap.L.length)vides=vides.filter(v=>{
-      let d=null;try{d=occSurfDesc(v.x);}catch(e){return true;}
-      const c=snap.L.filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}});
-      if(!c.length)return true;
-      const dist=q=>Math.hypot(q.c[0]-v.c[0],q.c[1]-v.c[1],q.c[2]-v.c[2]);
-      c.sort((p,q)=>dist(p)-dist(q));
-      const q=c.find(z=>!pris.has(z.nom))||c[0];
-      const n=libre(q.nom);f[v.i]=n;pris.add(n);
-      return false;
-    });
+    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:null});}
+    const centre=v=>v.c||(v.c=nomsCentre(v.x));
+    const parCentre=L=>{L.forEach(centre);return L.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2])||(p.i-q.i));};
+    // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : faces de l'entrée rangées par surface (plan : distance à
+    // l'origine ; cylindre : rayon, au millième, cases voisines comprises) — chaque face neuve ne compare plus que
+    // ses voisines possibles (Carter Droit : 3,9 millions de comparaisons, 1,1 s par congé). Même résultat :
+    // occSameSurf décide toujours, et seuls plans et cylindres peuvent se ressembler.
+    if(snap&&snap.L.length){
+      const casier=nomsCasier(snap.L),parJ=new Map(snap.L.map(q=>[q.j,q])),nb=new Map();
+      vides.forEach(v=>{
+        let d=null;
+        try{const j=snap.m?snap.m.FindIndex(v.x):0,q=j>0?parJ.get(j):null;d=q?q.d:occSurfDesc(v.x);}catch(e){d=null;}
+        v.k=d?nomsCasierVoisins(casier,d).filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}}):[];
+        v.k.forEach(q=>nb.set(q,(nb.get(q)||0)+1));
+      });
+      const prend=v=>{
+        let q=v.k[0];
+        if(v.k.length>1){
+          const c=centre(v),dist=z=>{const p=nomsPhotoCentre(snap,z);return Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2]);};
+          const L=v.k.map(z=>({z,d:dist(z)})).sort((p,r)=>p.d-r.d).map(o=>o.z);
+          q=L.find(z=>!pris.has(z.nom))||L[0];
+        }
+        const n=libre(q.nom);f[v.i]=n;pris.add(n);return n!==q.nom?n:null;
+      };
+      // V1.7.39 : une face seule candidate à un seul nom le reçoit sans mesure ; les autres se départagent par
+      // leur centre, dans l'ordre géométrique. Nom de rechange (« #2 ») déjà porté par une autre face d'entrée :
+      // l'ordre compterait entre groupes, tout est refait dans l'ordre géométrique complet.
+      const avec=vides.filter(v=>v.k.length),seules=[],groupes=[];
+      avec.forEach(v=>(v.k.length===1&&nb.get(v.k[0])===1?seules:groupes).push(v));
+      const entree=new Set(snap.L.map(q=>q.nom)),pris0=new Set(pris);
+      let croise=false;
+      seules.concat(parCentre(groupes)).forEach(v=>{const n=prend(v);if(n&&entree.has(n))croise=true;});
+      if(croise){pris.clear();pris0.forEach(n=>pris.add(n));parCentre(avec).forEach(prend);}
+      vides=vides.filter(v=>!v.k.length);
+    }
+    if(fid)parCentre(vides);
     if(fid)vides.forEach((v,k)=>{const n=libre(fid+'/~'+(k+1));f[v.i]=n;pris.add(n);});
     if(!T)NOMS_TABLES.set(res,{f,a});
   }catch(e){}
-  finally{occDispose(tous);try{if(m)m.delete();}catch(e){}}
+  finally{occDispose(tous);nomsPhotoLibere(snap);try{if(m)m.delete();}catch(e){}}
   return res;
 }
 function nomsFaceSurSurface(res,nom,nd){

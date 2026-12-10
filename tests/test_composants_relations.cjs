@@ -96,7 +96,7 @@ const vm=require('vm');
     oC.cons=keep;asmResolve();
     // 11f. liste de faces vide jamais crue (V0.99.33 la rangeait pour une pièce importée)
     att(asmSnapGeomOK({faces:[]})===false,'11f : liste de faces vide refusée');
-    att(String(asmExactQuiet).includes('asmExactActive(true)'),'11g : pièce importée : ses imports comptent pour les faces');
+    att(String(asmExactQuiet).includes('asmExactActive(true'),'11g : pièce importée : ses imports comptent pour les faces');
     // 12. fichier
     const js=serialise();await deserialise(js,{rebuild:false});
     const oB2=asmOcc(oB.id),oC2=asmOcc(oC.id);

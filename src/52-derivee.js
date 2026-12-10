@@ -24,6 +24,18 @@ function derClean(list){
   return list.map(L=>({id:L.id,rel:L.rel||null,key:L.key||null,name:L.name,sig:L.sig||'',auto:!!L.auto,cw:L.cw||undefined,
     params:(L.params||[]).map(p=>{const q={src:p.src,name:p.name,value:p.value};if(p.miss)q.miss=true;return q;})}));
 }
+// V1.7.28 : empreinte d'une source par son CONTENU (47-composants-lies, asmSansPassagers) — le texte entier changeait
+// à chaque enregistrement (date, image de la pièce, vues du plan, vue, sélection, contexte d'assemblage) et la
+// dérivée rejouait sa source à chaque ouverture, puis se réenregistrait (SIRAP-14-002 : sig des dérivées changée
+// à 06:54 sans aucune forme changée). Les anciennes empreintes (texte entier) restent reconnues.
+const DER_SIG_HORS={view:1,sel:1,originVis:1,asmCtx:1,fao:1,mep:1,cam:1};
+function derSigDe(txt){
+  try{const {top}=derParse(txt);
+    const o=JSON.parse(JSON.stringify(top,(k,x)=>(k&&(k[0]==='_'||DER_SIG_HORS[k]===1))?undefined:x));
+    return 'c'+asmHash(asmCacheCanon(o));}
+  catch(e){return asmHash(txt);}
+}
+function derSigMeme(L,txt){return !!L.sig&&(L.sig===derSigDe(txt)||L.sig===asmHash(txt));}
 function derOk(L){L.st=L.cw?'warn':'ok';L.msg=L.cw||'';}
 function derLinkOf(f,d){return f&&f.derive?((d||doc).derive||[]).find(L=>L.id===f.derive.lk)||null:null;}
 function derParse(txt){
@@ -172,7 +184,7 @@ async function derApplySource(d,L,txt){
       changed=true;
     }
   }
-  L.sig=asmHash(txt);
+  L.sig=derSigDe(txt);
   const miss=(L.params||[]).filter(p=>p.miss).map(p=>p.src);
   L.cw=(lost.length?'corps disparu(s) de la source : '+lost.join(', ')+' (dernière forme gardée)':'')
     +(lost.length&&miss.length?' ; ':'')+(miss.length?'paramètre(s) disparu(s) de la source : '+miss.join(', ')+' (dernière valeur gardée)':'');
@@ -230,7 +242,7 @@ async function derCheckRun(ask){
         const entier=fs.every(x=>importGeom.has(x.id));
         if(entier&&asmLinkStampSame({link:L},f)){derOk(L);continue;}
         try{txt=await mffFileText(f);}catch(e){L.st='warn';L.msg='lecture impossible';out.warn.push(L.name);continue;}
-        if(entier&&asmHash(txt)===L.sig){asmLinkStamp({link:L},f);derOk(L);continue;}
+        if(entier&&derSigMeme(L,txt)){asmLinkStamp({link:L},f);derOk(L);continue;}
         try{
           const R=await derApplySource(d,L,txt);
           asmLinkStamp({link:L},f);olds.push(...R.olds);
@@ -354,7 +366,7 @@ async function derInsert(h,txt,name,choice){
     if(s&&!L.params.some(p=>p.src===nm))L.params.push({src:nm,name:derFreeName(doc,nm),value:s.value});
   });
   derSyncParams(doc,L,list);
-  L.sig=asmHash(txt);derOk(L);
+  L.sig=derSigDe(txt);derOk(L);
   try{ensureBodies();}catch(e){}
   const ids=[];
   built.forEach(({x,u,key,e})=>{

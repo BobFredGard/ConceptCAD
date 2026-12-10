@@ -119,6 +119,19 @@ public:
   }
 };
 
+// V1.7.31 : jonction d'un congé qui finit sur un petit congé existant (retouches d'OCCT ChFi3d faites par
+// occt-build/conges-jonction.cjs). Éteinte par défaut ; l'appli l'allume pour le second essai d'un congé refusé.
+extern bool ChFi3d_CCJonction;
+extern int ChFi3d_CCCandidats;
+class CCFillet {
+public:
+  static void SetJonction(bool on) { ChFi3d_CCJonction = on; }
+  static bool Jonction() { return ChFi3d_CCJonction; }
+  // bouts « prolongés sur une arête » vus depuis la dernière remise à zéro (drapeau éteint)
+  static int Candidats() { return ChFi3d_CCCandidats; }
+  static void RazCandidats() { ChFi3d_CCCandidats = 0; }
+};
+
 // Chronomètre : répond « arrête-toi » au noyau une fois le temps écoulé (0 = jamais).
 class CCChrono : public Message_ProgressIndicator {
 public:
@@ -163,11 +176,21 @@ private:
 
 class CCDefeaturing {
 public:
-  CCDefeaturing() : myLimit(0), myInterrupted(false), myElapsed(0), myDone(false) {}
+  CCDefeaturing() : myLimit(0), myInterrupted(false), myElapsed(0), myDone(false), myDebug(false) {}
   void SetShape(const TopoDS_Shape& s) { myAlgo.SetShape(s); myDone = false; }
   void AddFace(const TopoDS_Shape& f) { myAlgo.AddFaceToRemove(f); }
   void SetToFillHistory(bool on) { myAlgo.SetToFillHistory(on ? Standard_True : Standard_False); }
   void SetTimeLimit(double sec) { myLimit = sec; }
+  // Journal de mise au point : étape où le noyau renonce, faces prolongées et découpées (V1.7.21)
+  void SetDebug(bool on) { myDebug = on; }
+  // Bornes d'angle du prolongement des congés (rad ; 0 = prolongement d'origine d'OCCT), réglage global
+  static void SetAngles(double tube, double majeur) { gCCAngle = tube; gCCAngleMajeur = majeur; }
+  // V1.7.43 : faces lointaines non croisées (vrai par défaut ; faux : bancs, comme OCCT) ; nombre au dernier appel
+  static void SetZone(bool on) { gCCZone = on; }
+  static int ZoneLoin() { return gCCZoneLoin; }
+  std::string Journal() const { return myJournal; }
+  TopoDS_Shape DebugExtended() const { return myExt; }
+  TopoDS_Shape DebugTrimmed() const { return myTrim; }
   // Vrai si le solide est rendu ; faux sur refus, exception ou temps écoulé (Interrupted()).
   bool Build() {
     myMsg.clear();
@@ -175,6 +198,7 @@ public:
     const auto t0 = std::chrono::steady_clock::now();
     Handle(CCChrono) chrono = new CCChrono(myLimit);
     myDone = false;
+    gCCDebug = myDebug; gCCJournal.clear(); gCCExt.Nullify(); gCCTrim.Nullify();
     try {
       myAlgo.Perform(chrono->Start());
       myDone = !myAlgo.HasErrors();
@@ -190,6 +214,8 @@ public:
     myElapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     myInterrupted = chrono->Broke();
     myTrace = chrono->Trace();
+    myJournal = gCCJournal; myExt = gCCExt; myTrim = gCCTrim;
+    gCCDebug = false; gCCJournal.clear(); gCCExt.Nullify(); gCCTrim.Nullify();
     return myMsg.empty() && !myInterrupted && myDone;
   }
   bool IsDone() const { return myDone && !myInterrupted; }
@@ -209,6 +235,9 @@ private:
   std::string myMsg;
   std::string myTrace;
   bool myDone;
+  bool myDebug;
+  std::string myJournal;
+  TopoDS_Shape myExt, myTrim;
 };
 
 EMSCRIPTEN_BINDINGS(conceptcad_extras) {
@@ -237,6 +266,13 @@ EMSCRIPTEN_BINDINGS(conceptcad_extras) {
     .function("Elapsed", &CCDefeaturing::Elapsed)
     .function("Message", &CCDefeaturing::Message)
     .function("Trace", &CCDefeaturing::Trace)
+    .function("SetDebug", &CCDefeaturing::SetDebug)
+    .class_function("SetAngles", &CCDefeaturing::SetAngles)
+    .class_function("SetZone", &CCDefeaturing::SetZone)
+    .class_function("ZoneLoin", &CCDefeaturing::ZoneLoin)
+    .function("Journal", &CCDefeaturing::Journal)
+    .function("DebugExtended", &CCDefeaturing::DebugExtended)
+    .function("DebugTrimmed", &CCDefeaturing::DebugTrimmed)
     .function("Shape", &CCDefeaturing::Shape)
     .function("Modified", &CCDefeaturing::Modified)
     .function("Generated", &CCDefeaturing::Generated)
@@ -244,6 +280,11 @@ EMSCRIPTEN_BINDINGS(conceptcad_extras) {
   emscripten::class_<CCText>("CCText")
     .class_function("ToExtended", &CCText::ToExtended)
     .class_function("FromExtended", &CCText::FromExtended);
+  emscripten::class_<CCFillet>("CCFillet")
+    .class_function("SetJonction", &CCFillet::SetJonction)
+    .class_function("Jonction", &CCFillet::Jonction)
+    .class_function("Candidats", &CCFillet::Candidats)
+    .class_function("RazCandidats", &CCFillet::RazCandidats);
   emscripten::class_<CCStatic>("CCStatic")
     .class_function("SetCVal", &CCStatic::SetCVal)
     .class_function("SetIVal", &CCStatic::SetIVal)

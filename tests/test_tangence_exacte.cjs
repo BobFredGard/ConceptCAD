@@ -3,8 +3,8 @@
 // près : le point de jonction glisse de 7 µm (√(2·r·écart)) et la ligne s'arrête 7 µm avant le flanc x=6.
 // La découpe laissait une face cylindrique de 7 µm de large et 4 micro-arêtes ; le chanfrein du fond la
 // rendait invalide : l'aperçu la montrait, « Appliquer » la refusait.
-//  1. sans correction (skTangencesExactes neutralisée), le défaut est là : micro-arêtes, refus au rejeu,
-//     et l'aperçu ne montre plus le solide déchiré — il dit pourquoi, comme Appliquer ;
+//  1. sans correction (skTangencesExactes neutralisée), le défaut est là : micro-arêtes, rejeu refusé ou juste,
+//     et l'aperçu ne montre plus le solide déchiré — il dit pourquoi ;
 //  2. skTangencesExactes : copie seulement si besoin, esquisse d'origine intacte, vraie non-tangence ignorée ;
 //  3. avec la correction, par la commande réelle : plus de micro-arête, chanfrein appliqué, solide valide,
 //     matière enlevée = 1/2 × D² × 1,2 mm.
@@ -44,7 +44,11 @@ const {loadApp}=require('./appvm.cjs');
     "doc.features.push({id:'C0',type:'xfillet',name:'c',chamfer:true,cmode:'eq',tangent:true,visible:true,edges:[{pos:[6,0,2],pos0:[6,0,2],r:1,len:1.2,anchor:null,name:'e',seed:1}]});",
     "freshHard=true;occCkClear();markDirty();rebuild();",
     "const c0=doc.features.find(f=>f.id==='C0');",
-    "A(/déchiré/.test(c0._err||c0._adj||''),'1 : au rejeu, même verdict que l\\u2019aperçu ('+(c0._err||c0._adj||'aucune erreur')+')');",
+    // V1.7.31 et suivantes : le rejeu sait faire ce chanfrein, micro-arêtes comprises. Jamais de solide déchiré :
+    // ou il est refusé, ou il est valide et enlève exactement 0,6 mm³ (l'aperçu de la commande fait ce même calcul).
+    "const v0c=(()=>{const G=doc.features.pop();freshHard=true;occCkClear();markDirty();rebuild();const v=vol(occLive.shape);doc.features.push(G);freshHard=true;occCkClear();markDirty();rebuild();return v;})();",
+    "const dv=v0c-vol(occLive.shape),c1ok=!c0._err&&!c0._adj&&occCoqueValide(occLive.shape)&&near(dv,0.6,1e-3);",
+    "A(/déchiré/.test(c0._err||c0._adj||'')||c1ok,'1 : au rejeu, refusé ou juste ('+(c0._err||c0._adj||'valide, '+dv.toFixed(4)+' mm³ enlevés')+')');",
     "skTangencesExactes=vrai;",
     // 2. la fonction
     "const x0=rainure.points.p3.x,c1=skTangencesExactes(rainure);",

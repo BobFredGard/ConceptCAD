@@ -634,6 +634,20 @@
     }catch(e){}
     body.onchange=()=>{mepEdit('corps',()=>{v.asm=body.value==='__asm';v.bodyId=v.asm?null:(body.value||null);});};
     row('Corps',body);
+    // V1.7.30 : variante d'assemblage de la vue (48-assemblage-variantes) — par défaut celle de la vue mère
+    if(v.asm&&asmPlanOn()&&typeof asmVarsOf==='function'){
+      const V=asmVarsOf(),par=mepAsmParentOf(sh,v),vs=document.createElement('select');vs.id='mepAsmVar';
+      const nom=id=>{const x=id&&asmVarById(id);return x?x.name:(asmVarActive()||{}).name||'';};
+      const o0=document.createElement('option');o0.value='';
+      o0.textContent=par&&par.asm?'Comme la vue mère ('+nom(mepAsmVarOf(par,sh))+')':'Celle de l’arbre ('+nom(null)+')';
+      vs.appendChild(o0);
+      const cur=v.asmVar&&asmVarById(v.asmVar)?v.asmVar:'';
+      V.list.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;if(x.id===cur)o.selected=true;vs.appendChild(o);});
+      if(!cur)o0.selected=true;
+      vs.title='Composants montrés dans cette vue : variante d’affichage de l’assemblage (🗂 Variante dans l’arbre). Les vues projetées, coupes et détails suivent leur vue mère sauf autre choix.';
+      vs.onchange=()=>{mepEdit('variante',()=>{if(vs.value)v.asmVar=vs.value;else delete v.asmVar;});};
+      row('Variante',vs);
+    }
     // V1.0.4 : bulles automatiques sur CETTE vue (« il faudrait pouvoir choisir la vue par moi-même »)
     if(v.asm&&asmPlanOn()){
       const okBom=sh.bom&&sh.bom.on&&sh.bom.lvl&&sh.bom.lvl!=='corps';

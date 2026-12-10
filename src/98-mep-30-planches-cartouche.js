@@ -310,7 +310,9 @@
     // V0.6.7 : nomenclature des COMPOSANTS (premier niveau / tous niveaux / pièces seules)
     if(sh.bom&&sh.bom.lvl&&sh.bom.lvl!=='corps'&&asmPlanOn()){
       const bm=sh.bom.mat||{};
-      return asmBomRows(sh.bom.lvl).map(r=>Object.assign(r,{mat:bm[r.ids[0]]||r.mat}));
+      // V1.7.30 : la nomenclature suit la variante de la 1re vue « Assemblage » de la planche
+      const va=(sh.views||[]).find(v=>v&&v.asm);
+      return mepAsmAvec(va,()=>asmBomRows(sh.bom.lvl)).map(r=>Object.assign(r,{mat:bm[r.ids[0]]||r.mat}));
     }
     // corps du document (visibles) ; quantité = corps de même nom et mêmes dimensions
     const rows=[],bm=(sh.bom&&sh.bom.mat)||{};
@@ -353,6 +355,9 @@
     // V1.0.4 : sur la vue CHOISIE (« il faudrait pouvoir choisir la vue par moi-même ») — une bulle
     // par ligne de la nomenclature sur la planche : celles d'avant sont remplacées
     const v=mepBalloonView(sh,vid);if(!v)return 0;
+    return mepAsmAvec(v,()=>mepBalloonsAutoDe(sh,v)); // V1.7.30 : pièces de la variante de la vue
+  }
+  function mepBalloonsAutoDe(sh,v){
     sh.blView=v.id;
     const rows=mepBomRows(sh);
     sh.balloons=[];
@@ -449,7 +454,7 @@
     // V0.8.2 : outil « ＋ Bulle » — la pièce sous le clic (vue d'assemblage) reçoit une bulle
     const v=mepViewAt(sh,x,y);
     if(!v||!v.asm)return {ok:false,msg:'＋ Bulle : cliquez une pièce dans une vue « Assemblage ».'};
-    const l=mepFromSheet(v,x,y),h=asmPlanHit(v.dir,v.u,v.v,l.x,l.y);
+    const l=mepFromSheet(v,x,y),h=mepAsmAvec(v,()=>asmPlanHit(v.dir,v.u,v.v,l.x,l.y));
     if(!h||!h.comp)return {ok:false,msg:'＋ Bulle : aucune pièce de l’assemblage sous le clic.'};
     const row=mepBomRows(sh).find(r=>r.ids&&r.ids.indexOf(h.comp)>=0);
     if(!row)return {ok:false,msg:'＋ Bulle : cette pièce n’est pas dans la nomenclature (niveau choisi).'};

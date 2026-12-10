@@ -45,7 +45,82 @@ function suppressionInterruptible(v){
     (m,corps)=>'for (int i = 1; i <= aNbF && aPS.More(); ++i)'+corps+'TrimFace(aFExt, aFOriginal, aFeatureEdgesMap, anEFExtMap, aGFInter, aPS.Next());','boucle TrimFace');
   c=retouche(c,/(void TrimFace\([^)]*?BOPAlgo_Builder&\s+theGFInter)\)/,(m,d)=>d+', const Message_ProgressRange& theRange)','signature TrimFace');
   c=retouche(c,'aGFTrim.Perform();','aGFTrim.Perform(theRange);','découpe');
-  return '// ---- CCRemoveFeatures : copie retouchée de BOPAlgo_RemoveFeatures (voir occt-build/build.cjs) ----\n'+h+'\n'+c+'\n// ---- fin CCRemoveFeatures ----\n';
+  // Journal (CCDefeaturing.SetDebug) : étape où le noyau renonce, faces prolongées et découpées gardées
+  c=c.replace(/AddWarning\(new BOPAlgo_AlertUnableToRemoveTheFeature\(theFeature\)\);/g,m=>'{ CC_NOTE("refus"); '+m+' }');
+  if((c.match(/CC_NOTE\("refus"\)/g)||[]).length<4)throw new Error('CCRemoveFeatures : renoncements introuvables');
+  c=retouche(c,/(const int\s+aNbAF\s*=\s*theAdjFaces\.Extent\(\);)/,(m,d)=>d+' CC_NOTE("voisines reconstruites=" + std::to_string(aNbAF));','compte des voisines');
+  c=retouche(c,/(if \(aGFInter\.HasErrors\(\)\)\s*\{)/,(m,d)=>d+' CC_NOTE("intersection des prolongées en erreur");','erreur intersection');
+  c=retouche(c,/(if \(aGFTrim\.HasErrors\(\)\)\s*\{)/,(m,d)=>d+' CC_NOTE("découpe en erreur");','erreur découpe');
+  c=retouche(c,/(theFaceExtFaceMap\.Add\(aF, aFExt\);)/,(m,d)=>d+' ccAdd(gCCExt, aFExt);','faces prolongées');
+  c=retouche(c,/(myFaces\.Add\(theFOriginal, aLFTrimmed\);)/,(m,d)=>d+' for (NCollection_List<TopoDS_Shape>::Iterator itD(aLFTrimmed); itD.More(); itD.Next()) ccAdd(gCCTrim, itD.Value());','faces découpées');
+  c=retouche(c,/(if \(aLFTrimmed\.Extent\(\)\)\s*\{\s*\/\/ Remove the internal edges)/,(m,d)=>'if (aLFTrimmed.IsEmpty()) CC_NOTE("découpe vide");\n    '+d,'découpe vide');
+  c=retouche(c,/(catch \(Standard_Failure const&\)\s*\{\s*\/\/ Make sure the warning)/,(m,d)=>d.replace('{','{ CC_NOTE("exception dans le comblement");'),'exception comblement');
+  c=retouche(c,/(if \(aLSRes\.Extent\(\) != theSolids\.Extent\(\)\))/,(m,d)=>'CC_NOTE("solides valides=" + std::to_string(aLSRes.Extent()) + "/" + std::to_string(theSolids.Extent()));\n  '+d,'compte des solides');
+  c=require('./suppression-zone.cjs').retoucher(c,retouche); // V1.7.43 : faces lointaines non croisées
+  // V1.7.21 : prolongement des congés borné en angle (voir ccExtendFace) au lieu d'un tour complet
+  c=retouche(c,'BRepLib::ExtendFace(aF, anExtLength, true, true, true, true, aFExt);','ccExtendFace(aF, anExtLength, aFExt);','prolongement');
+  const prolonge=[
+    '#include <BRepAdaptor_Surface.hxx>','#include <BRepLib.hxx>','#include <BRepLib_MakeFace.hxx>','#include <BRep_Tool.hxx>',
+    '#include <Geom_Surface.hxx>','#include <TopoDS.hxx>','#include <TopoDS_Face.hxx>','#include <algorithm>','#include <cmath>',
+    '// Congé (cylindre, tore, cône, sphère) voisin de la face retirée : BRepLib::ExtendFace le prolonge de la',
+    '// longueur de la fonction (≈ 30 mm), soit plus d\'un tour sur un rayon de 2,5 mm. Devenu tube ou anneau',
+    '// complet, la découpe ne sait plus quel morceau garder (Carter Droit : 533 mm² de tore gardés pour 44).',
+    '// Ici, chaque côté d\'une direction angulaire est borné à gCCAngle (tour du tube) ou gCCAngleMajeur (tour',
+    '// principal d\'un tore), et toujours à moins de la moitié de ce qui reste du tour. gCCAngle <= 0 : comme OCCT.',
+    'static double gCCAngle = 0, gCCAngleMajeur = 0; // 0 : comme OCCT ; l appli règle par SetAngles (20-30, occDeleteFacesOnce)',
+    'static void ccExtendFace(const TopoDS_Face& theF, const double theExt, TopoDS_Face& theOut) {',
+    '  BRepAdaptor_Surface aS(theF);',
+    '  const GeomAbs_SurfaceType aT = aS.GetType();',
+    '  const bool anaPer = (aT == GeomAbs_Cylinder || aT == GeomAbs_Torus || aT == GeomAbs_Cone || aT == GeomAbs_Sphere) && (aS.IsUPeriodic() || aS.IsVPeriodic());',
+    '  if (gCCAngle <= 0 || !anaPer) { BRepLib::ExtendFace(theF, theExt, true, true, true, true, theOut); return; }',
+    '  Handle(Geom_Surface) aG = aS.GeomSurfaceTransformed();',
+    '  double su0, su1, sv0, sv1; aG->Bounds(su0, su1, sv0, sv1);',
+    '  double u0 = aS.FirstUParameter(), u1 = aS.LastUParameter(), v0 = aS.FirstVParameter(), v1 = aS.LastVParameter();',
+    '  const double ru = aS.UResolution(theExt), rv = aS.VResolution(theExt);',
+    '  auto borne = [](bool per, double period, double cap, double a, double b, double res, double lo, double hi, double& na, double& nb) {',
+    '    if (per) {',
+    '      const double room = period - (b - a);',
+    '      if (room <= 1e-9) { na = a; nb = b; return; }',
+    '      const double e = std::min(res, std::min(cap, 0.45 * room));',
+    '      na = a - e; nb = b + e;',
+    '      while (na < lo - 1e-12) { na += period; nb += period; }',
+    '    } else { na = std::max(lo, a - res); nb = std::min(hi, b + res); }',
+    '  };',
+    '  double nu0, nu1, nv0, nv1;',
+    '  borne(aS.IsUPeriodic(), aS.IsUPeriodic() ? aS.UPeriod() : 0, aT == GeomAbs_Torus ? gCCAngleMajeur : gCCAngle, u0, u1, ru, su0, su1, nu0, nu1);',
+    '  borne(aS.IsVPeriodic(), aS.IsVPeriodic() ? aS.VPeriod() : 0, gCCAngle, v0, v1, rv, sv0, sv1, nv0, nv1);',
+    '  BRepLib_MakeFace aMF(aG, nu0, nu1, nv0, nv1, BRep_Tool::Tolerance(theF));',
+    '  if (!aMF.IsDone()) { BRepLib::ExtendFace(theF, theExt, true, true, true, true, theOut); return; }',
+    '  theOut = TopoDS::Face(aMF.Shape());',
+    '  if (theF.Orientation() == TopAbs_REVERSED) theOut.Reverse();',
+    '}',''].join('\n');
+  const journal='#include <BRep_Builder.hxx>\n#include <TopoDS_Compound.hxx>\n#include <string>\n'+
+    'static std::string gCCJournal; static bool gCCDebug = false; static TopoDS_Compound gCCExt, gCCTrim;\n'+
+    '#define CC_NOTE(t) do { if (gCCDebug) { gCCJournal += std::string(t) + " (l." + std::to_string(__LINE__) + ") ; "; } } while (0)\n'+
+    'static void ccAdd(TopoDS_Compound& c, const TopoDS_Shape& s) { if (!gCCDebug) return; if (c.IsNull()) BRep_Builder().MakeCompound(c); BRep_Builder().Add(c, s); }\n';
+  return '// ---- CCRemoveFeatures : copie retouchée de BOPAlgo_RemoveFeatures (voir occt-build/build.cjs) ----\n'+journal+require('./suppression-zone.cjs').CODE+prolonge+h+'\n'+c+'\n// ---- fin CCRemoveFeatures ----\n';
+}
+
+// V1.7.31 : jonction d'un congé qui finit sur un petit congé existant. Deux sources de ChFi3d prises dans
+// l'image, retouchées par conges-jonction.cjs (chaque retouche vérifiée), compilées avec les options du noyau
+// (build-wasm.sh de l'image : CMake Release, No_Exception d'OCCT) et remises à leur place dans libTKFillet.a
+// juste avant l'édition des liens. Si l'archive était reprise d'un cache, ChFi3d_CCJonction (appelé par
+// CCFillet dans conceptcad_extras.cpp) manquerait et l'édition des liens échouerait : pas de noyau faux.
+const JONCTION=require('./conges-jonction.cjs');
+function congesJonction(work,v){
+  const D='/opencascade.js/deps/OCCT/src/ModelingAlgorithms/TKFillet/ChFi3d/';
+  const lire=f=>sh('docker',['run','--rm','--entrypoint','cat',VARIANTES[v].image,D+f],{capture:true});
+  const fichiers=Object.values(JONCTION.FICHIERS);
+  for(const k of Object.keys(JONCTION.FICHIERS)){const f=JONCTION.FICHIERS[k];fs.writeFileSync(path.join(work,'cc_'+f),JONCTION[k](lire(f)));}
+  const opts=['-std=c++17','-O3','-DNDEBUG','-DNo_Exception','-DIGNORE_NO_ATOMICS=1','-DOCCT_NO_PLUGINS','-DHAVE_RAPIDJSON','-frtti',
+    '-fwasm-exceptions','-DOCJS_EXCEPTIONS_ENABLED=1','-msimd128','-DOCCT_NO_DUMP','-UOCC_CONVERT_SIGNALS',...(v==='mt'?['-pthread']:[]),
+    '-I/opencascade.js/build/occt-includes'].join(' ');
+  fs.writeFileSync(path.join(work,'cc-avant-liens.sh'),['#!/usr/bin/env bash','set -euo pipefail','cd /src',
+    ...fichiers.map(f=>`em++ ${opts} -c cc_${f} -o ${f}.o`),
+    `emar r /opencascade.js/build/occt-libraries/libTKFillet.a ${fichiers.map(f=>f+'.o').join(' ')}`,
+    `rm -f ${fichiers.map(f=>f+'.o').join(' ')}`,
+    'echo "jonction des congés : ChFi3d retouché dans libTKFillet.a"',
+    'exec /opencascade.js/scripts/docker-entrypoint.sh "$@"',''].join('\n'));
 }
 
 function rendre(work,v){
@@ -67,8 +142,9 @@ function main(){
   fs.mkdirSync(work,{recursive:true});fs.mkdirSync(out,{recursive:true});
   sh('docker',['pull',VARIANTES[v].image]);
   rendre(work,v);
+  congesJonction(work,v);
   const t0=Date.now();
-  sh('docker',['run','--rm','-v',work+':/src','-w','/src',VARIANTES[v].image,...VARIANTES[v].args('conceptcad.yml')]);
+  sh('docker',['run','--rm','-v',work+':/src','-w','/src','--entrypoint','bash',VARIANTES[v].image,'/src/cc-avant-liens.sh',...VARIANTES[v].args('conceptcad.yml')]);
   const min=((Date.now()-t0)/60000).toFixed(1);
   // Le résultat (conceptcad.js/.wasm/.d.ts) atterrit à côté de la recette : on le range dans out/.
   // libcascade suffixe parfois le nom par la variante (conceptcad_single.js…).
@@ -82,7 +158,7 @@ function main(){
   const wasm=fs.readdirSync(out).filter(f=>f.endsWith('.wasm')).map(f=>`${f} ${(fs.statSync(path.join(out,f)).size/1e6).toFixed(1)} Mo`);
   const img=sh('docker',['image','inspect','--format','{{index .RepoDigests 0}}',VARIANTES[v].image],{capture:true}).trim();
   fs.writeFileSync(path.join(out,'PROVENANCE.txt'),
-    `image : ${img}\nrecette : occt-build/recettes/conceptcad-v3.yml + extras/conceptcad_extras.cpp\n`+
+    `image : ${img}\nrecette : occt-build/recettes/conceptcad-v3.yml + extras/conceptcad_extras.cpp + conges-jonction.cjs (ChFi3d)\n`+
     `date : ${new Date().toISOString()}\ndurée : ${min} min\n${wasm.join('\n')}\n`);
   console.log(`\nmoteur ${v} prêt en ${min} min → ${out}\n${wasm.join('\n')}\nessai : node tools/ci-moteur.cjs ${path.relative(process.cwd(),out)}`);
 }

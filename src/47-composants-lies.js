@@ -37,7 +37,7 @@ function asmSubtreeObj(L){
   const mem=asmLinkMembers(L);
   if(mem.length>1||L.occ.length){
     const occ=o=>{const s={id:I(o.id),comp:I(o.comp),name:o.name,fr:o.fr,fixed:!!o.fixed,visible:o.visible!==false,
-      align:o.align?Object.assign({},o.align,{src:{path:o.align.src.path.map(I),cg:o.align.src.cg},dst:{path:o.align.dst.path.map(I),cg:o.align.dst.cg}}):null};
+      align:asmAlignRemap(o.align,I)};
       if(o.pat)s.pat=asmPatOccRemap(o.pat,I);if(o.cons)s.cons=asmConsRemap(o.cons,I);return s;}; // instance de répétition (48)
     top.asm={v:2,name:L.name,root:I(L.id),active:I(L.id),path:[],mode:'part',
       comps:mem.map(c=>({id:I(c.id),kind:'comp',name:c.name,doc:c===L?null:serialiseObj(c.doc,false),occ:c.occ.map(occ),link:c===L?null:asmLinkSerial(c.link),
@@ -45,7 +45,13 @@ function asmSubtreeObj(L){
   }
   return top;
 }
-function asmSubtreeSig(L){try{return asmHash(JSON.stringify(asmSubtreeObj(L)));}catch(e){return '';}}
+/* V1.7.28 (Fred, 09/12, SIRAP-14-000 : « l'assemblage fournit les paramètres qui mettent à jour les pièces qui,
+   quand elles sont à jour, mettent à jour l'assemblage qui est resauvegardé et remet à jour les pièces… ») :
+   l'empreinte comptait les états passagers (_calc d'une suppression de faces encore au worker…) et l'ordre des
+   propriétés. La pièce passait pour modifiée, l'assemblage la réécrivait à chaque enregistrement (002 écrite
+   à 06:51 avec _calc), et chaque pièce qui en dérive la rejouait. Seul le contenu compte : clés triées, sans « _ ». */
+function asmSansPassagers(v){return JSON.parse(JSON.stringify(v,(k,x)=>(k&&k[0]==='_')?undefined:x));}
+function asmSubtreeSig(L){try{return asmHash(asmCacheCanon(asmSansPassagers(asmSubtreeObj(L))));}catch(e){return '';}}
 function asmLinkDirty(L){return !!(L&&L.link)&&(!!L.link.pend||asmSubtreeSig(L)!==L.link.base);}
 function asmLinkRebase(list){
   // Empreinte de référence prise APRÈS le rejeu des composants : la première activation
@@ -80,7 +86,7 @@ async function asmLinkLoad(L,txt){
   };
   t.comps.forEach(c=>{M(c.id);c.occ.forEach(o=>M(o.id));});
   const mo=o=>Object.assign({},o,{id:M(o.id),comp:M(o.comp),st:'ok',msg:'',
-    align:o.align?Object.assign({},o.align,{src:{path:o.align.src.path.map(M),cg:o.align.src.cg},dst:{path:o.align.dst.path.map(M),cg:o.align.dst.cg}}):null,
+    align:asmAlignRemap(o.align,M),
     pat:asmPatOccRemap(o.pat,M),cons:asmConsRemap(o.cons,M)});
   const mp=c=>{const p=asmPatRemap(c.pats,M);return p&&p.length?p:undefined;}; // répétitions (48)
   const keep=new Set();

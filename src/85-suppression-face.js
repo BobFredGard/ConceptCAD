@@ -64,5 +64,40 @@ function deleteSelectedFaces(){
   else faceEl.textContent=bad.length
     ?'Suppression de face : le noyau n\'a pas pu refermer le solide pour '+bad.length+' fonction(s) — voir ⚠ dans l\'arbre (Ctrl+Z pour annuler).'
     :`${n} face(s) supprimée(s) — les faces voisines ont été prolongées.${lost?` (${lost} face(s) ignorée(s) : hors solide exact)`:''} Ctrl+Z pour annuler.`;
+  delNeuf=made.length===1?made[0].id:null;
   if(made.length===1)try{sel={kind:'feature',id:made[0].id};renderProps();}catch(e){}
 }
+/* V1.7.39 (Fred, 09/12 : « il faut que je puisse valider en sortant de la fonction ») : Valider / Annuler au bas du
+   panneau, comme les autres fonctions. Entrée valide ; sortir autrement (autre outil, autre élément) garde la
+   suppression ; Annuler ne paraît que sur une suppression qui vient d'être faite. */
+let delNeuf=null; // identifiant de la suppression qui vient d'être créée
+function delFacePied(p,f){
+  const b=document.createElement('div');b.className='pnl-btns';b.style.cssText='justify-content:flex-end;gap:6px;margin-top:8px';
+  if(delNeuf===f.id){
+    const no=document.createElement('button');no.textContent='✖ Annuler';no.className='delFaceAnnule';no.title='Retirer cette suppression de face';no.onclick=delFaceAnnule;b.appendChild(no);
+  }
+  const ok=document.createElement('button');ok.className='primary delFaceOk';ok.textContent='✔ Valider';ok.title='Garder cette suppression et fermer (Entrée)';ok.onclick=delFaceValide;b.appendChild(ok);
+  p.appendChild(b);
+}
+function delFaceSelection(){
+  return sel&&sel.kind==='feature'?doc.features.find(x=>x&&x.id===sel.id&&x.type==='xdelface')||null:null;
+}
+function delFaceValide(){
+  const f=delFaceSelection();delNeuf=null;sel={kind:null,id:null};
+  try{renderTree();renderProps();}catch(e){}
+  faceEl.textContent=(f?f.name:'Suppression de face')+(f&&f._calc?' : validée, calcul en cours…':' : validée.');
+}
+function delFaceAnnule(){
+  const id=delNeuf,i=doc.features.findIndex(x=>x&&x.id===id);delNeuf=null;
+  sel={kind:null,id:null};
+  if(i>=0){docPushUndo('annulation de « '+doc.features[i].name+' »');if(tlMark===id)tlMark=null;doc.features.splice(i,1);markDirty();rebuild();}
+  try{renderTree();renderProps();}catch(e){}
+  faceEl.textContent='Suppression de face annulée.';
+}
+window.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.defaultPrevented||!delFaceSelection())return;
+  const t=e.target;if(t&&(/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName)||t.isContentEditable))return;
+  try{if(skEdit||mvMode||draftMode||coqueMode||filModeX||filMode||splitMode)return;}catch(err){return;}
+  if(typeof asmMode!=='undefined'&&asmMode==='asm')return;
+  e.preventDefault();delFaceValide();
+});

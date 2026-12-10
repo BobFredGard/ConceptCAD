@@ -8,7 +8,7 @@ function skRedefStart(id){
   const sk=(doc.sketches||[]).find(s=>s.id===id);if(!sk)return;
   if(skEdit){faceEl.textContent='Changer de face : fermez d’abord l’esquisse ouverte.';return;}
   try{if(mvMode)exitMoveFaceMode(true);}catch(e){}
-  try{if(coqueMode)exitCoqueMode(true);}catch(e){}
+  try{if(coqueMode)coqueSortie();}catch(e){}
   try{if(draftMode)exitDraftMode(true);}catch(e){}
   skRedef={id};
   let c=null;try{c=tlHostFeatureOfSketch(sk);}catch(e){}

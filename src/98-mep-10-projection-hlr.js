@@ -55,7 +55,7 @@
     const ds=typeof mepDetailSec==='function'?mepDetailSec(v):null; // détail d'une coupe : suit le plan de sa mère
     let s=[ds?'dsec:'+mepRound(ds.p)+mepRound(ds.n)+(ds.pts?JSON.stringify(ds.pts):''):'',v.kind==='dxf'?'dxf:'+((v.dxf&&v.dxf.rev)||0):'',mepRound(v.dir),mepRound(v.u),mepRound(v.v),v.bodyId||'',v.mode||'hide',v.tangent?1:0,
       v.hlrExact===false?'soft':'exact',v.shade?1:0,(v.render3d||v.real)?(v.mirror?'1m':1):0,v.real?'real':'',
-      v.section?mepRound(v.section.p)+mepRound(v.section.n)+(v.section.pts?JSON.stringify(v.section.pts):''):'',v.detail?v.detail.cx+','+v.detail.cy+','+v.detail.r:'',mepOblOf(v)?'obl:'+mepOblOf(v).a+','+mepOblOf(v).k:'',mepPerspOf(v)?'persp:'+mepPerspOf(v).fov:'',v.asm?'asm:'+asmPlanSig():'',mepLocalSig(v)].join('|');
+      v.section?mepRound(v.section.p)+mepRound(v.section.n)+(v.section.pts?JSON.stringify(v.section.pts):''):'',v.detail?v.detail.cx+','+v.detail.cy+','+v.detail.r:'',mepOblOf(v)?'obl:'+mepOblOf(v).a+','+mepOblOf(v).k:'',mepPerspOf(v)?'persp:'+mepPerspOf(v).fov:'',v.asm?'asm:'+mepAsmAvec(v,asmPlanSig):'',mepLocalSig(v)].join('|');
     /* l'ombrage et le rendu 3D dépendent de la couleur/opacité des corps :
        ces réglages ne changent pas _docVersion, donc on les met dans la clé
        de cache. Le thème influe aussi sur l'environnement du rendu 3D. */
@@ -356,7 +356,7 @@
   let mepRC=null;
   function mepMeshesOf(view){
     // vue « Assemblage » (V0.6.7) : corps du composant actif + ceux de ses instances (48-composants-plan)
-    if(view&&view.asm&&asmPlanOn())return asmPlanBodies();
+    if(view&&view.asm&&asmPlanOn())return mepAsmAvec(view,asmPlanBodies); // V1.7.30 : variante de la vue
     const out=[];const list=(typeof bodies!=='undefined'&&bodies)||[];
     list.forEach(b=>{
       if(!b||b.ghost||b.kind==='ghost'||!b.mesh||b.mesh.visible===false)return;
@@ -1400,7 +1400,7 @@
        figé sans rien montrer (Fred : « long entre le moment où j'appuie sur Plan et que le sablier
        apparaisse »). Le sablier est montré d'abord ; le relevé part juste après qu'il est affiché. */
     if(mepHlrDiffere==='attente')return true;
-    if(mepHlrDiffere!=='go'&&sh.views.some(v=>v&&v.asm)&&typeof asmPlanExactManque==='function'&&asmPlanExactManque()){
+    if(mepHlrDiffere!=='go'&&typeof asmPlanExactManque==='function'&&sh.views.some(v=>v&&v.asm&&mepAsmAvec(v,asmPlanExactManque))){
       mepHlrDiffere='attente';
       try{mepBusyShow();}catch(e){}
       try{mepStatus('Préparation des pièces de l’assemblage…');}catch(e){}

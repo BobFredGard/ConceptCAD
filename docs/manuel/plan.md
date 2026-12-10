@@ -21,6 +21,7 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
 
 - **Face, projection, ISO, caméra, auxiliaire, coupe et détail**, par corps ou en assemblage (une hachure par pièce, bulles automatiques).
   - **Bulles sur la vue de son choix** : cliquer une vue « Assemblage » puis « Bulles automatiques » dans son panneau (« Effacer » retire les siennes) ; dans le panneau de la planche, la liste « Vue des bulles » fait le même choix quand il y a plusieurs vues Assemblage. Une bulle par ligne de la nomenclature : celles d'avant sont remplacées.
+  - **Variante par vue** (V1.7.30) : dans le panneau d'une vue « Assemblage », la liste **Variante** choisit les composants montrés (🗂 Variantes de l'arbre d'assemblage). Par défaut, une vue de base suit la variante active de l'arbre, et une vue projetée, une coupe ou un détail suit sa vue mère ; on peut leur en donner une autre. La nomenclature de la planche suit la variante de la première vue « Assemblage » ; les bulles, celle de leur vue.
   - **Bulle glissée calée** sur le centre d'une autre bulle (même hauteur ou même verticale), avec un repère bleu en pointillé pendant le déplacement ; Maj enfoncée : placement libre.
   - **Assemblage** : à l'ouverture d'une planche vide, une seule vue de face de tout l'assemblage, avec tous ses composants (V0.94.8). Une pièce seule reçoit toujours face, dessus et côté.
 - **Orientation de la vue principale** : Face, Arrière, Côté gauche, Côté droit, Dessus, Dessous ; les projections suivent.

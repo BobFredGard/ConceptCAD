@@ -6,12 +6,22 @@
    Les solides des autres composants viennent d'un rejeu SILENCIEUX (doc échangé le temps du
    calcul, sans activation : activer fermerait le PLAN), gardés en cache (c._exact).
    Nomenclature par composant (premier niveau / tous niveaux / pièces seules), bulles. */
-let asmPlanCache=null; // {sig, list}
+let asmPlanCache=null; // {sig, list} : le dernier servi (bulles, rayons)
+const asmPlanCaches=new Map(); // V1.7.30 : sig → {sig, list}, une entrée par variante vue dans le PLAN
+const ASM_PLAN_CACHES_MAX=4;
+let asmPlanVar=null; // V1.7.30 : variante imposée par la vue du PLAN en cours (null = état de l'arbre)
+function asmPlanAvec(vid,fn){
+  // fn() vu à travers la variante vid (48-assemblage-variantes) : instances, signature, corps, nomenclature
+  const p=asmPlanVar;asmPlanVar=vid||null;
+  try{return fn();}finally{asmPlanVar=p;}
+}
 function asmPlanOn(){return !!asm&&!!asmActiveComp()&&asmActiveComp().occ.length>0;}
 function asmPlanInstances(){
   // Instances sous le composant actif (lui exclu), visibles
   const base=asmActiveComp();if(!base)return [];
-  const hidden=path=>{let c=base;for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o||o.visible===false)return true;c=asmComp(o.comp);}return false;};
+  const H=asmPlanVar&&typeof asmVarHiddenSet==='function'?asmVarHiddenSet(asmPlanVar):null; // V1.7.30 : variante de la vue
+  const off=o=>H?H.has(o.id):o.visible===false;
+  const hidden=path=>{let c=base;for(const id of path){const o=c&&c.occ.find(q=>q.id===id);if(!o||off(o))return true;c=asmComp(o.comp);}return false;};
   return asmInstances(base.id).filter(i=>i.path.length&&!hidden(i.path));
 }
 function asmPlanSig(){
@@ -19,11 +29,11 @@ function asmPlanSig(){
   return asmHash(JSON.stringify(asmPlanInstances().map(i=>{const c=asmComp(i.comp);
     return [i.path.join('/'),asmRound(i.F),c&&c._snap?c._snap.hash:'',c&&c._stale?1:0];})));
 }
-function asmExactQuiet(c){
+function asmExactQuiet(c,caches){
   // Solides exacts d'un composant SANS l'activer : document échangé le temps du rejeu
   const d0=doc,a0=asm.active,s0=occSkipFeat;
   let out=[];
-  try{doc=c.doc;asm.active=c.id;occSkipFeat=null;out=asmExactActive(true);}
+  try{doc=c.doc;asm.active=c.id;occSkipFeat=null;out=asmExactActive(true,caches);}
   finally{doc=d0;asm.active=a0;occSkipFeat=s0;}
   return out;
 }
@@ -60,7 +70,7 @@ function asmPlanExactManque(){
   // vue « Assemblage » à préparer : au moins un composant placé sans forme exacte prête (rejeu à venir)
   try{
     if(!asmPlanOn()||typeof occHas!=='function'||!occHas())return false;
-    if(asmPlanCache&&asmPlanCache.sig===asmPlanSig())return false;
+    if(asmPlanCaches.has(asmPlanSig()))return false;
     const vus=new Set();
     return asmPlanInstances().some(I=>{
       if(vus.has(I.comp))return false;vus.add(I.comp);
@@ -72,9 +82,11 @@ function asmPlanExactManque(){
     });
   }catch(e){return false;}
 }
+function asmPlanFreeOne(E){
+  E.list.forEach(b=>{try{b.mesh.geometry.dispose();b.mesh.material.dispose();}catch(e){}try{if(b.shape)b.shape.delete();}catch(e){}});
+}
 function asmPlanFree(){
-  if(!asmPlanCache)return;
-  asmPlanCache.list.forEach(b=>{try{b.mesh.geometry.dispose();b.mesh.material.dispose();}catch(e){}try{if(b.shape)b.shape.delete();}catch(e){}});
+  asmPlanCaches.forEach(asmPlanFreeOne);asmPlanCaches.clear();
   asmPlanCache=null;
 }
 function asmPlanBodies(){
@@ -82,8 +94,12 @@ function asmPlanBodies(){
   const own=((typeof bodies!=='undefined'&&bodies)||[]).filter(b=>b&&!b.ghost&&b.kind!=='ghost'&&b.mesh&&b.mesh.visible!==false);
   if(!asmPlanOn())return own;
   const sig=asmPlanSig();
-  if(asmPlanCache&&asmPlanCache.sig===sig){asmPlanCache.list.forEach(asmPlanRd);return own.concat(asmPlanCache.list);}
-  asmPlanFree();
+  const hit=asmPlanCaches.get(sig);
+  if(hit){asmPlanCaches.delete(sig);asmPlanCaches.set(sig,hit); // le plus récent en dernier
+    asmPlanCache=hit;hit.list.forEach(asmPlanRd);return own.concat(hit.list);}
+  // V1.7.30 : une entrée par variante (deux vues de variantes différentes ne se chassent plus) ;
+  // une pièce modifiée change la signature : les plus anciennes entrées sont libérées
+  while(asmPlanCaches.size>=ASM_PLAN_CACHES_MAX){const k=asmPlanCaches.keys().next().value;asmPlanFreeOne(asmPlanCaches.get(k));asmPlanCaches.delete(k);}
   const exact=typeof occHas==='function'&&occHas();
   const list=[];
   /* V0.97.1 : un solide de composant est facettisé UNE fois, puis ses triangles sont placés pour chaque
@@ -137,7 +153,7 @@ function asmPlanBodies(){
     }
   });
   list.forEach(asmPlanRd);
-  asmPlanCache={sig,list};
+  asmPlanCache={sig,list};asmPlanCaches.set(sig,asmPlanCache);
   return own.concat(list);
 }
 function asmPlanRd(b){

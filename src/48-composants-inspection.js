@@ -39,13 +39,14 @@ function asmBox(sh){
 }
 function asmBoxHit(a,b,tol){return [0,1,2].every(i=>a.min[i]<=b.max[i]+tol&&b.min[i]<=a.max[i]+tol);}
 function asmExactFree(c){if(c&&c._exact){(c._exact.list||[]).forEach(x=>{try{x.shape.delete();}catch(e){}});c._exact=null;}}
-function asmExactActive(imports){
+function asmExactActive(imports,caches){
+  // caches (V1.7.41) : aussi les corps masqués (points d'accroche : masquer un corps ne doit rien déplacer)
   // Corps exacts du composant actif (copies), d'un rejeu frais : les solides affichés peuvent
   // avoir été remplacés entre-temps (un rejeu libère les précédents).
   // imports : ajoute les STEP seuls dans leur corps (hors perBody), marqués lone
   const out=[];let FR=null;
   const name=id=>{const e=(doc.bodies||[]).find(x=>x.id===id);return (e&&e.name)||id;};
-  const vis=id=>!(doc.bodyVis&&doc.bodyVis[id]===false);
+  const vis=id=>!!caches||!(doc.bodyVis&&doc.bodyVis[id]===false);
   try{
     FR=occFinalShape(null);
     (FR.perBody||[]).forEach(pb=>{

@@ -95,6 +95,7 @@ const {loadApp}=require('./appvm.cjs');
     // ── 4. noyau exact : volumes ──
     const cases=[['iso',{type:'chc',size:'M8',pitch:'1',len:'30'}],['iso',{type:'fhc',size:'M6',len:'20'}],
       ['ansi',{type:'chc',size:'1/4',thr:'UNC',len:'1'}],['ansi',{type:'fhc',size:'#10',thr:'UNF',len:'3/4'}],
+      ['epaul',{type:'h8',mat:'inox',size:'M6',len:'30'}],['epaul',{type:'f9',mat:'acier',size:'M12',len:'40'}],['epaul',{type:'h8',mat:'acier',size:'M3',len:'6'}],
       ['plug',{type:'din906',size:'R 1/2'}],['plug',{type:'din908',size:'G 1/2'}],['plug',{type:'nptf',size:'1/4'}],
       ['pin',{type:'iso2338',size:'6',len:'30'}],['pin',{type:'iso8734',size:'6',len:'30'}],['pin',{type:'iso2339',size:'6',len:'40'}],
       ['pin',{type:'iso8752',size:'6',len:'30'}],['pin',{type:'dowel',size:'1/4',len:'1'}],['pin',{type:'spring',size:'1/8',len:'1'}],
@@ -196,6 +197,24 @@ const {loadApp}=require('./appvm.cjs');
       A(eL.length===4&&eL.every(o=>Math.abs(o.fr.o[2]-23.6)<1e-6&&o.st==='ok'),'23r : 4 goupilles, extrémité au fond des lamages (z = 13,6), vers le haut (centre '+zs(eL)+')');
       asmUndo();
     }
+    // V1.7.42 : vis épaulée (Emile Maurin) : tête sur l'assise si l'épaulement passe, sinon appui sur l'épaulement
+    {const E=(s)=>stdSpec('epaul',Object.assign({type:'h8',mat:'acier'},s)),e4=E({size:'M4',len:'20'}),e6=E({size:'M6',len:'20'});
+      A(e6.name==='Vis épaulée Ø8×20 M6 (31-520-6-20)'&&E({mat:'inox',type:'f9',size:'M6',len:'20'}).key==='EPAUL|31-535-6-20','23s : vis épaulée : référence de commande Emile Maurin');
+      const zMin=s=>Math.min(...s.prof.map(p=>p[1]));
+      A(zMin(e6)===-31&&zMin(E({type:'f9',size:'M6',len:'20'}))===-30&&zMin(E({type:'f9',mat:'inox',size:'M6',len:'20'}))===-31,'23t : l2 du M6 : 10 en f9 acier, 11 ailleurs');
+      const N=(q,m)=>stdNormState('epaul',Object.assign({type:'h8',mat:'acier'},q,{len:String(m)})).len===String(m);
+      A(N({size:'M10'},12)&&!N({size:'M10',mat:'inox'},12)&&N({size:'M20'},200)&&!N({size:'M20',mat:'inox'},150)&&!N({type:'f9',size:'M4'},35)&&N({type:'f9',size:'M5'},35),'23u : longueurs du catalogue seulement');
+      A(stdNormState('epaul',{type:'f9',mat:'inox',size:'M20'}).size==='M6'&&!stdDoc(e6).mat&&stdDoc(E({mat:'inox'})).mat.name==='Inox','23v : pas de M16 / M20 en inox f9 ; matière inox posée sur la pièce');
+      A(E({size:'M4'}).prof.some(p=>p[0]===4)&&E({type:'f9',size:'M4'}).prof.some(p=>p[0]===4.5),'23w : tête du M4 : Ø8 en h8, Ø9 en f9');
+      const a=stdAddOnHoles(e4,Rt.id,[],stdSameHoles(H,hS));
+      A(a.length===2&&a.every(o=>Math.abs(o.fr.o[2]-20)<1e-6),'23x : épaulement Ø5 dans un trou Ø6,6 : tête sur la face');
+      asmUndo();
+      const b=stdAddOnHoles(e6,Rt.id,[],stdSameHoles(H,hS));
+      A(b.length===2&&b.every(o=>Math.abs(o.fr.o[2]-40)<1e-6&&o.st==='ok'),'23y : épaulement Ø8 sur un trou Ø6,6 : appui sur l épaulement (tête à z = 40)');
+      stdReplace(b[0].id,E({size:'M6',len:'30'}),true);
+      const b2=Rt.occ.filter(o=>b.some(q=>q.id===o.id));
+      A(b2.length===2&&b2.every(o=>Math.abs(o.fr.o[2]-50)<1e-6),'23z : longueur 20 → 30 : l épaulement reste en appui');
+      asmUndo();asmUndo();}
     // associativité : les lamés bougent, les vis suivent
     Object.values(sCb.points).forEach(p=>{p.x+=p.x>0?3:-3;});
     markDirty();rebuild();asmSnapSync();

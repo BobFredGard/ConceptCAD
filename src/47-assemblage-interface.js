@@ -106,10 +106,11 @@ function asmCaptureActive(){
   // asmSnapGeomOf les reprend au lieu de son rejeu silencieux (composant servi par son image : pas de
   // points de contrôle). Pas dans _snapG : asmSnapSync doit encore voir le changement et réaligner.
   try{
-    if(c._snap.exact&&typeof asmSnapUses==='function'&&asmSnapUses().some(u=>u.comp===c.id)){
+    if(c._snap.exact&&!asmSnapProvisoire()&&typeof asmSnapUses==='function'&&asmSnapUses().some(u=>u.comp===c.id)){
       const vis=id=>!(doc.bodyVis&&doc.bodyVis[id]===false);
       const sh=(bodies||[]).filter(b=>b&&b.kind==='body'&&b.shape&&vis(b.bodyId)).map(b=>b.shape);
-      if(sh.length){const g=asmSnapExtract(sh);if(g&&g.faces&&g.faces.length)c._snapGpre={h:c._snap.hash,g};}
+      const masq=(bodies||[]).some(b=>b&&b.kind==='import')||(doc.bodies||[]).some(b=>!vis(b.id)); // corps masqué ou importé : lecture complète par asmSnapGeomOf
+      if(sh.length&&!masq){const g=asmSnapExtract(sh);if(g&&g.faces&&g.faces.length)c._snapGpre={h:c._snap.hash,g};}
     }
   }catch(e){}
   try{asmCacheSoon(c);}catch(e){} // gardé pour les prochaines ouvertures (47-assemblage-cache)
@@ -701,12 +702,11 @@ async function asmInsertText(txt,name){
   // identifiants neufs : composants, occurrences, chemins des alignements
   const cm={},om={};
   t.comps.forEach(c=>{cm[c.id]=uid('cp');c.occ.forEach(o=>{om[o.id]=uid('oc');});});
-  const rp=path=>(path||[]).map(id=>om[id]||id);
   const neufs=t.comps.map(c=>{
     const nm=c.id===t.root?base:c.name;c.doc.name=nm;
     const M=id=>om[id]||id;
     return {id:cm[c.id],kind:'comp',name:nm,doc:c.doc,link:null,occ:c.occ.map(o=>Object.assign({},o,{id:om[o.id],comp:cm[o.comp],
-      align:o.align?Object.assign({},o.align,{src:{path:rp(o.align.src.path),cg:o.align.src.cg},dst:{path:rp(o.align.dst.path),cg:o.align.dst.cg}}):null,
+      align:asmAlignRemap(o.align,M),
       pat:asmPatOccRemap(o.pat,M),cons:asmConsRemap(o.cons,M)})),pats:asmPatRemap(c.pats,M)}; // répétitions (48) : sources et instances renommées
   });
   {const L=asmLinkOwner(owner);if(L)neufs.forEach(c=>{c.of=L.id;});} // inséré dans un composant lié : il en fait partie

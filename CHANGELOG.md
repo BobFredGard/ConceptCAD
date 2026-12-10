@@ -1,4 +1,4 @@
-# Journal des modifications
+﻿# Journal des modifications
 
 Une entrée par version : **cause, correctif, test**. Source de vérité de l'historique.
 Ces entrées vivaient en commentaire dans `fusion_mvp.html` (577 lignes, 50 Ko) : un
@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**980 versions**, de `2026-09-28b` à `V1.7.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1001 versions**, de `2026-09-28b` à `V1.7.43` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11394,3 +11394,370 @@ Dans l'application (20-30), chaque essai est limité à 8 s, sur un budget total
 **Correctif** : 98-mep-10 — `mepGeoRaison` compare la clé du fichier à celle de la page, partie par partie : pièce changée, repère de la timeline, fonction sautée, corps montrés, filetages, forme exacte pas encore prête, maillage d'un corps. Il signale aussi une vue absente du fichier, un réglage de vue changé, des vues absentes ou faites par un calcul plus ancien. 98-mep-95 — la raison est écrite sous « Mise à jour du plan… » et dans la barre d'état (`window.mepPlanRaison`).
 
 **Test** : `test_composants_plan` 10d0 (pièce changée) et 10e0 (réglage de vue). Dans un vrai navigateur, avec une copie de SIRAP-14-002 dont l'empreinte du maillage a été faussée, l'animation affiche « maillage du corps b1 différent ».
+
+## V1.7.23 - Suppression de faces : un congé rentrant qui bloquait le noyau se supprime enfin
+
+**Cause** : Fred (08/12, Carter Droit), sur la piste 2 : comprendre pourquoi le noyau ne referme pas le solide. Le cas étudié est celui des 3 congés rentrants d'un bossage contre sa paroi : le congé du haut R2,5, le raccord en surface libre et le congé vertical R4,25. Aucune suppression ne passait, ni les trois ensemble, ni une face seule.
+
+Un journal ajouté dans la copie de l'algorithme (`CCRemoveFeatures`, `SetDebug`) montre l'étape où le noyau renonce, sans le dire, en rendant la pièce inchangée. OCCT prolonge chaque face voisine de la longueur de la fonction, environ 30 mm. Sur un congé de rayon 2,5 ou 4,25 mm, c'est plus d'un tour : le congé devient un tube ou un anneau complet. La découpe garde alors les mauvais morceaux (533 mm² de tore gardés pour 44 mm² à l'origine), et le solide refait perd des faces de la pièce.
+
+**Correctif** :
+- Noyau (`occt-build/build.cjs`, `ccExtendFace`) : prolongement des congés voisins (cylindre, tore, cône, sphère) borné en angle sur demande (`CCDefeaturing.SetAngles`). La limite est de 30° par côté sur le tour du tube et de 90° sur le tour principal d'un tore, toujours moins de la moitié de ce qui reste du tour.
+- 20-30 : en cas de refus, `occDeleteFacesOnce` fait un second essai avec ce prolongement borné. Il ne vient qu'en second, car sur la platine STEP (22 faces) le prolongement borné rend un solide invalide là où OCCT réussit : rien de ce qui passait ne change.
+- Reprise face par face : le temps restant est partagé entre les faces encore à essayer, en commençant par les plus petites. Le dernier solide réussi est gardé au lieu d'être recalculé.
+
+**Résultats sur Carter Droit** :
+- Le congé vertical R4,25 seul se supprime en 1,5 s (refusé avant). Volume −16 mm³, conforme au calcul (−19 mm³ pour un congé de 65° sur 15,5 mm, bouts compris).
+- Les 3 faces choisies ensemble : 1 sur 3 supprimée en 15 s, avec un message pour les deux autres (avant : rien).
+- Rejeu complet inchangé : 2001 faces, mêmes noms, 15/15 et 3/3.
+
+**Reste** : le congé du haut et le raccord en surface libre restent refusés, avec ou sans borne. Ils butent sur la rencontre des congés R2,5 qui convergent dans le coin, un cas que le prolongement seul ne sait pas refermer.
+
+**Test** : `test_suppression_face` cas 8 : un refus donne un 2e essai, un arrêt pour le temps n'en donne pas. Platine STEP inchangée (22/22, 5/5, 6/6). `npm run ci` vert, 269/269. Noyau multicœur : `test_suppression_face` vert.
+
+## V1.7.24 - Soustraction juste quand l'outil s'arrête pile sur une face d'une pièce importée
+
+**Cause** : Fred (08/12, Carter Droit) : « mon esquisse 1 n'arrive pas à se soustraire automatiquement lors de l'opération d'extrusion, du coup, j'en ai fait un solide et impossible de soustraire avec la fonction combiner/soustraire ». L'extrusion va « jusqu'à une face » du carter, une pièce STEP importée dont les tolérances vont jusqu'à 0,02 mm. Au contact, le noyau OCCT se trompe de côté :
+- la découpe rend la partie commune (45 694 mm³) au lieu du carter percé (500 255 mm³) ;
+- l'intersection rend un volume nul ;
+- la fusion rend l'outil seul.
+
+Le corps est pourtant valide et fermé. Avec une tolérance de 0,001 mm (fuzzy), le noyau donne le bon résultat.
+
+**Correctif** : 20-10 — `occBoolVerifie`, appelé par `occCut` et `occFuse`, contrôle le résultat par boîtes (rapide).
+- Une découpe ne peut pas faire reculer un côté de la pièce si l'outil n'y arrive pas. L'écart est jugé au regard du recul, car les boîtes des triangles sont gonflées de quelques millimètres sur un STEP.
+- Une fusion doit contenir les deux corps.
+
+Un résultat impossible est refait avec une tolérance de 0,001 mm, puis de 0,01 mm. Le premier résultat plausible est gardé (`occBoolReprises`). Les fonctions sont aussi passées au calcul de fond des suppressions de faces (21, `delWkSource`).
+
+**Test** : `test_booleen_tolerance` vérifie :
+- une partie commune rendue à la place de la découpe est reconnue et refaite ;
+- une fusion réduite à l'outil est reconnue et refaite ;
+- une découpe qui retire tout un bout et un outil qui englobe la pièce ne sont pas touchés.
+
+Sur une copie de Carter Droit, l'extrusion en soustraction et Combiner/Soustraire donnent 500 255 mm³.
+
+
+## V1.7.25 - Les suppressions de faces enregistrées dans la pièce se relisent à l'ouverture
+
+**Cause** : (Fred, 09/12, Carter Droit : « mes faces supprimées qui fonctionnaient ne fonctionnent plus », il a dû les supprimer puis les refaire.) Depuis V1.7.16, le calcul de fond rend le solide en BRep binaire. La pièce gardée (20-75, `pcCapture`) rangeait ce résultat sans son format. À la réouverture, il était relu en texte, la lecture était refusée, et la suppression s'affichait 0/n sans enlever de face. Hors de l'appli (Node, sans worker), tout passait.
+
+**Correctif** : 20-75 — `pcCapture` garde `bin`. 21 — `occBrepLire` lit d'abord le format annoncé, puis l'autre en cas de refus. Les fichiers enregistrés de V1.7.16 à V1.7.24 se rouvrent donc sans rien refaire.
+
+**Test** : `test_suppression_face` cas 9, qui échoue sans le correctif. Sur une copie de Carter Droit dans l'appli, les 5 suppressions repassent de 15/15, 0/3, 0/1, 0/5, 0/1 à 15/15, 3/3, 1/1, 5/5, 1/1.
+
+## V1.7.26 - Modifier une grosse pièce : la première modification ne recalcule plus toute la pièce, les suivantes vont plus vite
+
+**Cause** : (Fred, 09/12, Carter Droit : « la modification de gros fichiers, qu'ils soient issus d'un import ou de ConceptCAD, tout devient long ».) Mesure faite sur le Carter (STEP, 2 000 faces), en ajoutant puis en modifiant un congé R2.
+- **Après une ouverture**, les mémoires face par face (facettes, tracé des arêtes, 20-25) étaient vides. La première modification remaillait et reclassait donc toute la pièce : 5,4 s.
+- **À chaque modification d'un congé**, les 5 700 arêtes du solide d'entrée étaient relues deux fois, sur une copie neuve du point de contrôle (0,5 s).
+- **Après chaque congé**, le corps entier passait le contrôle complet même quand le recousage n'avait rien recousu (0,3 s).
+
+**Correctif** :
+- 20-75 : `pcPrechauffe` prépare facettes et arêtes au repos, sur le solide que le rejeu de fond vient de vérifier. `pcPrechauffeOuverture`, appelée par toute ouverture de fichier (97), fait de même une fois les calculs de fond finis, pas à pas.
+- 20-40 : `occListEdges` garde la liste des arêtes par solide. Une copie exacte (`occShapeCopy`, `OCC_COPIE_DE`) reprend celle de son original, avec des fiches copiées.
+- 20-70 : un recousage sans effet (mêmes nombres de faces et d'arêtes, `occNbSous`) garde le solide sans contrôle complet.
+
+Aucun numéro de cache n'a changé : formes, parcours et plans enregistrés restent valables.
+
+**Résultat** :
+
+| Carter Droit | avant | après |
+|---|---|---|
+| Première modification après l'ouverture | 5,4 s | 2,2 s |
+| Modifications suivantes | 2,1 s | 1,35 s |
+
+Il reste : sur SIRAP-14-002 (pièce ConceptCAD), la première modification reste à 5,6 s contre 1 s pour les suivantes. L'aperçu FAO et les projections d'esquisse y sont repris à froid.
+
+**Test** : `test_gros_fichiers` vérifie :
+- la liste des arêtes reprise, y compris par une copie de copie ;
+- les fiches isolées de la mémoire ;
+- la liste identique à une lecture neuve ;
+- le compte des faces et arêtes ;
+- les facettes et arêtes reprises après la préchauffe.
+
+`npm run ci:rapide` : 271/271.
+
+## V1.7.27 - Première modification après l'ouverture : la préparation sert aussi aux pièces ConceptCAD
+
+**Cause** : (Fred, 09/12, SIRAP-14-002.) La préparation de V1.7.26 ne servait à rien sur cette pièce : la première modification prenait 5,4 s, contre 1 s pour les suivantes.
+- **Facettes** : le solide tiré des points de contrôle est souvent celui de l'affichage, donc déjà maillé. Or `occTriPosFaces` ne garde rien d'une face déjà maillée : 3 faces reprises sur 1 794.
+- **Maillage d'outillage de la FAO** (`faoLegacyGeo`, à sa propre finesse) : jamais préparé.
+- **Arêtes vues par les esquisses à projections** : relues à la première modification, 1,2 s.
+
+**Correctif** (20-75 `pcPrechauffe`) :
+- facettes préparées sur une copie sans maillage du solide, à la finesse d'affichage et, si la FAO lit le corps, à celle de l'outillage ;
+- puis `projEdgesFor` pour chaque esquisse à projections.
+
+Ce sont des lectures seules : le document n'est pas modifié. Aucun numéro de cache n'a changé.
+
+**Résultat** (SIRAP-14-002, profondeur d'un perçage) : première modification 5,4 → 3,9 s, les suivantes restent à 1 s. Il reste 1,8 s d'aperçu FAO quand des contours d'opération suivent la pièce modifiée.
+
+**Test** : `test_gros_fichiers`. `npm run ci:rapide` : 271/271.
+
+## V1.7.28 - Assemblage et pièces liées : fin de la boucle des mises à jour
+
+**Cause** : (Fred, 09/12, SIRAP-14-000 : « comme l'ouroboros, le serpent qui se mange la queue : l'assemblage fournit les paramètres qui mettent à jour les pièces qui, quand elles sont à jour, mettent à jour l'assemblage qui est resauvegardé et remet à jour les pièces… ».)
+
+Deux empreintes comptaient autre chose que la forme :
+- **Pièce liée** (`asmSubtreeSig`, 47) : les états passagers et l'ordre des propriétés y entraient. Un calcul de suppression de faces encore en cours (`_calc`) suffisait à faire passer la pièce pour modifiée. L'assemblage la réécrivait alors à chaque enregistrement : la 002 a ainsi été écrite à 06:51 avec `_calc`.
+- **Source d'une dérivée** (`L.sig`, 52) : c'était le texte entier du fichier, que chaque enregistrement change (date, image de la pièce, vues du plan, vue, sélection, contexte d'assemblage). La dérivée rejouait donc sa source à chaque ouverture : la 002 a vu ses `sig` changer à 06:54 sans aucune forme changée.
+
+**Correctif** :
+- 47 : `asmSansPassagers` ; l'empreinte est faite sur les clés triées, sans les clés « _ ».
+- 52 : `derSigDe` et `derSigMeme` ; l'empreinte porte sur le contenu, sans la vue, la sélection, les origines, le contexte d'assemblage, la FAO ni le plan. Les anciennes empreintes (texte entier) restent reconnues.
+
+Aucun numéro de cache n'a changé.
+
+**Test** : `test_ouroboros`. `npm run ci:rapide` : 272/272.
+
+## V1.7.29 - Congé qui finit sur un congé existant : le noyau le construisait juste, il n'est plus refusé
+
+**Cause** : (Fred, 09/12, Carter Droit : « je n'ai toujours pas de jonction auto ».) Le noyau a été interrogé arête par arête : sur les 13 arêtes où un congé R2 bute sur un congé existant du STEP, il construit le congé dans 10 cas. C'est notre contrôle qui le refusait ensuite comme « déchiré » : le contour d'une grande face voisine (plan de joint) était mal rangé. L'appli passait alors à la reprise NURBS : 160 s, et pour deux arêtes près de 500 mm³ de matière **ajoutée** au lieu d'être retirée.
+
+**Correctif** (20-60 `occApplyXFillets`, `repare`) : un résultat jugé invalide passe par la réparation du noyau (`occCoqueRepare`, ShapeFix). Il est gardé seulement si trois conditions sont réunies :
+- le solide réparé est valide ;
+- son volume est celui du résultat brut, au millième de mm³ ;
+- il a autant de faces et d'arêtes, ce qui permet de reprendre les noms.
+
+Sinon, l'ancien chemin décide, comme avant.
+
+**Résultat** (Carter Droit, R2 sur 30 arêtes qui touchent un congé existant) : 28 passent.
+- Arêtes 122 et 127 : 160 s en NURBS avec +491 et +461 mm³ → 4 s, exactes, −10,7 et −43,6 mm³.
+- Arêtes 129 et 131 : NURBS → exactes.
+- Arêtes 134 à 147 : 3 s → 1,5 s.
+
+Restent 2 refus : parois de 0,33 et 2,37 mm, plus minces que le congé.
+
+**Test** : `test_conge_repare` (défaut simulé ; échoue sans la correction). `npm run ci:rapide` : 273/273.
+## V1.7.30 - Assemblage : variantes d'affichage, choisies vue par vue dans la mise en plan
+
+**Demande** : (Fred, 09/12 : « dans la variante 1, la 1ère créée, je puisse cacher/voir ce qui m'intéresse, et dans la Variante 2, voir ce qui m'intéresse et pouvoir choisir la Variante dans la MEP ».) Une variante ne fait que montrer ou cacher des composants : positions et liaisons restent communes. Le choix se fait vue par vue, et une vue suit sa vue mère par défaut. La nomenclature suit la variante.
+
+**Réalisation** :
+- 48 `asmVars*` (nouveau fichier `48-assemblage-variantes.js`) : `asm.vars = {active, list:[{id, name, hide}]}`. Il y a toujours une « Variante 1 », qui est l'état d'avant. La variante active, ce sont les yeux de l'arbre. Sa liste n'est relevée qu'en la quittant ou à l'enregistrement. Ligne 🗂 dans l'arbre (liste, ＋, ✎, 🗑). Ctrl+Z annule (`asmSnap`/`asmRestore`). Fichier inchangé tant qu'il n'y a que la Variante 1.
+- 48 `asmPlanAvec(vid, fn)` : le plan lit une autre variante sans toucher aux yeux. Cache du plan en Map de 4 entrées par signature, pour que deux vues sur deux variantes ne se chassent pas.
+- 98 `mepAsmVarOf` / `mepAsmAvec` : variante de la vue, sinon celle de sa vue mère (projetée, coupe, détail, auxiliaire), sinon celle de l'arbre. Signature de vue, maillages, HLR exact, nomenclature (1re vue d'assemblage de la planche), bulles. Liste « Variante » dans les propriétés de la vue.
+
+**Test** : `test_assemblage_variantes` (modèle : défaut, création, bascule, annulation, fichier, nomenclature) ; `test_composants_plan` 10v (vrai noyau : 2 vues sur 2 variantes de la même planche, héritage de la vue mère). Vérifié dans l'aperçu sur `Exemples/Test Assemblage` (goupille cachée dans « Sans goupille »). `npm run ci:rapide` : 275/275.
+
+
+## V1.7.31 - Congé qui finit sur un petit congé existant : le noyau ferme son bout et le raccorde
+
+**Cause** : (Fred, 09/12, Carter Droit, R4,25 sur l'arête 488 : « je n'ai toujours pas de jonction auto » ; « Ça servira partout ».) Le congé finit sur le rebord R2,5 du STEP. Dès que son rayon dépasse environ 2,5, son bout ne tombe plus sur le rebord mais sur l'arête plus loin (rebord, paroi et plan de joint). Le calcul des coins du noyau (ChFi3d, `PerformMoreThreeCorner`) remplaçait alors l'arête du bout par celle-ci sans changer de face : la courbe cherchée sur la mauvaise face n'existait pas, et le noyau refusait (« Failed to get p-curve »).
+
+**Correctif dans le noyau** (`occt-build/conges-jonction.cjs`, appliqué à la fabrication des deux noyaux, v3 et mt) :
+- `ChFi3d_Builder_C1` : le bout de congé « prolongé sur une arête » est retiré, et la fermeture passe par le calcul des coins ;
+- `ChFi3d_Builder_CnCrn` : quand le bout tombe au-delà de l'arête commune, la plaque de fermeture passe par le sommet commun, sur la bonne face, avec une simple continuité de position sur ce petit segment (sinon le contour se recoupait).
+
+Tout est derrière un drapeau du noyau (`CCFillet.SetJonction`), éteint par défaut. Le noyau compte les bouts de ce genre ; l'appli (20-20 `occFilletRun`) ne refait un congé refusé avec la jonction que dans ce cas, et ne garde le résultat que s'il est valide. Ce qui passait déjà est calculé exactement comme avant.
+
+**Résultat** (Carter Droit, arête 488) :
+- R2 et R2,4 : inchangés (passaient déjà) ;
+- R3, R3,5 et R4,25 : refusés → faits, solide valide (R4,25 : +103 mm³, 3,5 s) ;
+- R5 et plus : toujours refusés (résultat invalide écarté).
+
+Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : le second essai n'a servi que 2 fois, avec un résultat invalide écarté ; aucun plantage ajouté.
+
+**Test** : `test_conge_jonction` (coin de 18 faces découpé dans le Carter, anonyme). `npm run ci:rapide` : 275/275.
+
+## V1.7.32 - Congé qui finit sur un petit congé existant : la jonction marche aussi dans le coin symétrique
+
+**Demande** (Fred, 09/12, Carter Droit, R4,25) : « celui de droite presque parfaitement mais pas celui de gauche » ; « Il faut que la réparation soit universelle ! ».
+
+**Cause** : dans le coin symétrique (l'arête jumelle de l'autre rainure), la courbe qui ferme le bout du congé partait hors de la face. Sa tangence au sommet commun était prise dans le sens de l'arête d'origine du coin, qui y est inversé. La projection sur la face plane était vide, et la face était coupée au sommet même (premier point de rencontre). La plaque n'avait plus que 3 bords : plissée, retournée, solide invalide. L'appli revenait au calcul de secours (pointe).
+
+**Correctif** (noyau, `occt-build/conges-jonction.cjs`, CnCrn) : pour un raccord au sommet seulement, chaque tangence opposée au trajet de la courbe est retournée vers son autre bout. Le croisement avec l'arête commune des deux faces est pris à l'arrivée de la courbe projetée, et plus à son départ. Le reste du calcul est inchangé ; v3 et mt refaits.
+
+**Résultat** (Carter Droit) :
+- arête jumelle R3 / R3,5 / R4,25 : invalides → valides, +64,9 / +78,7 / +103,9 mm³ (côté déjà juste : 63,9 / 80,8 / 103,2, inchangé) ;
+- les deux arêtes ensemble en R4,25 : valide, +207,1 mm³ ;
+- banc sur tout le Carter (5 700 essais) : identique à V1.7.31 (2 seconds essais invalides écartés, aucun plantage ajouté).
+
+**Test** : `test_conge_jonction` vérifie aussi le coin symétrique (`fixtures/conge-jonction-jumeau.brep`, 28 faces découpées dans le Carter).
+
+## V1.7.33 - Congé qui finit sur un petit congé existant : face de raccord plus lisse
+
+**Demande** (Fred, 09/12, Carter Droit, R4,25) : la petite face qui ferme le bout du congé avait des arêtes vives ; « comme Fusion », puis « Fais au mieux ».
+
+**Cause** : la plaque qui ferme le coin était calculée en un seul passage, avec 10 points par bord : elle passait par les bords voisins sans leur être tangente.
+
+**Correctif** (noyau, `occt-build/conges-jonction.cjs`, CnCrn) : pour les coins avec raccord au sommet seulement (ceux de V1.7.31), plaque calculée en 3 passages avec 30 points par bord. Les autres coins gardent le calcul d'origine ; v3 et mt refaits.
+
+**Résultat** (Carter Droit, R4,25, les deux arêtes) :
+- contre le rebord arrondi : pli de 20° → 1,7° ;
+- contre le fond de la rainure : 6,6° → 2,5° ;
+- contre le congé : il reste un pli de 37 à 48° sur la moitié proche de la face plate ronde. Le congé y arrive sur une marche (fond de rainure arrêté net contre cette face) : être tangent au congé et suivre la marche à la fois n'a pas été obtenu (départ de la courbe de raccord le long de la marche essayé : coin refusé) ;
+- R3 / R3,5 / R4,25 toujours valides des deux côtés ;
+- banc sur tout le Carter (5 700 essais) : identique à V1.7.32 (un plantage de plus au 1er passage, dans le calcul d’origine, absent au 2e : aléatoire).
+
+**Test** : `test_conge_jonction` (inchangé, les deux coins).
+
+## V1.7.34 - Esquisse projetée : un recalage qui ouvrirait le contour est annulé
+
+**Demande** (Fred, 09/12, Carter Droit) : en modifiant le congé R4,25 pour ajouter une arête, « Aperçu indisponible », aucune arête retrouvée.
+
+**Cause** : la découpe « Esquisse 1 (face) » ne tenait qu'au résultat gardé en mémoire. Rejouée de zéro (c'est le cas en modifiant le congé qui la suit), deux droites projetées de son esquisse se recalaient, plus courtes, sur la pièce (faces supprimées ajoutées avant elle), et l'arc projeté entre elles, dont l'arête source n'existe plus, restait en place. Le contour était ouvert, la découpe exclue, la rainure absente, et l'arête du congé introuvable. Le même défaut serait apparu à la prochaine régénération complète.
+
+**Correctif** (`src/50-esquisse-1-ouverture-references.js`, projSansOuvrir) : un recalage des projetées qui ouvre un contour fermé est annulé. L'esquisse garde sa forme (celle qui marchait) et le lien est signalé dans ⚠ Liens perdus, à revoir.
+
+**Résultat** : Carter Droit, modification du congé : arête retrouvée, aperçu affiché, rainure présente.
+
+**Test** : `test_projection_contour_ouvert`.
+
+## V1.7.35 - Congé qui finit contre un rebord : il file jusqu'au rebord, les triangles du bout sont retirés
+
+**Demande** (Fred, 09/12, Carter Droit, R4,25) : avec tangence, la plaque de raccord du bout est « moche » ; sans tangence, le congé finit par deux triangles. « En supprimant les 2 triangles après coup » : c'est le bon résultat.
+
+**Correctif** (`src/20-20-aretes-et-maillage.js`, `src/20-60-conges.js`) :
+- `occCongeBoutsNets` : après un congé posé tout droit, les petites faces planes du bout qui sont dans le vide de la pièce de départ (triangles) sont retirées, bout par bout, par la suppression de faces du noyau : le congé se prolonge jusqu'au rebord et s'y arrête net (reste un vrai cylindre) ;
+- avec tangence, quand le noyau a dû fermer le bout par la plaque de jonction, le même congé posé tout droit et nettoyé est préféré s'il est valide, toutes arêtes faites et tous bouts nettoyés ; sinon la plaque reste ;
+- dans « Appliquer », avant la reprise NURBS d'un congé refusé déchiré, même essai ;
+- ces essais travaillent sur une copie : la soudure des morceaux retouchait les tolérances de la pièce d'entrée, et les congés suivants sur elle étaient refusés.
+
+**Résultat** (Carter Droit) :
+- R4,25 tout droit : +102,2 mm³ à droite, +94,7 mm³ à gauche, les deux ensemble +196,9 mm³ ;
+- votre fichier (1er congé sans tangence, 2e avec) : les deux bouts nettoyés, pièce valide ;
+- R3 sur l'arête de droite : le noyau refuse de retirer les triangles, la plaque de jonction reste ;
+- 6 à 13 s par congé au lieu de 3 à 8.
+
+**Test** : `test_conge_jonction` (l'essai R3 puis R4,25 sur la même pièce échouait sans la copie). Pas de pièce d'essai propre au nettoyage des bouts : les morceaux du Carter ne reproduisent pas le cas.
+
+## V1.7.36 - Fichier d'une pièce : les résultats des suppressions de face partent sans triangles
+
+**Demande** (Fred, 09/12, Carter Droit : « le fichier qui 100Mo!!! » ; « Oui, allège-le »).
+
+**Cause** : l'image de la pièce rangée dans le fichier (V0.99.16) contient aussi les résultats des 5 suppressions de face, pour que la réouverture ne les recalcule pas. Chacun gardait les triangles d'affichage de son calcul : 121 Mo bruts, 72 Mo compressés sur 100. Le STEP d'origine fait 10,7 Mo.
+
+**Correctif** (`src/20-75-piece-gardee.js`, `pcAllegerFichier`) : dans le fichier seulement, chaque résultat de plus d'1 Mo part sans triangles (BRep binaire exact, 32 → 5,4 Mo). La pièce affichée garde tout, donc l'ouverture reste aussi rapide. Seuls le contrôle en fond après l'ouverture, ou la 1re modification, remaillent ces étapes. Ce poste (pièce gardée dans le navigateur) n'est pas touché.
+
+**Résultat** (Carter Droit) : image 132 → 57 Mo, fichier 102 → 46 Mo. Les 5 étapes relues ont le même volume et les mêmes sous-formes.
+
+**Test** : `test_image_allegee`.
+
+## V1.7.37 - Fichier d'une pièce : les étapes de suppression de face ne partent plus
+
+**Demande** (Fred, 09/12, Carter Droit : après V1.7.36, « oui » pour descendre à ~30 Mo).
+
+**Cause** : chaque suppression de face rangée dans le fichier est une copie de toute la pièce (5 copies, 16 Mo compressés même sans triangles).
+
+**Correctif** (`src/20-75-piece-gardee.js`) :
+- `pcAllegerFichier` : dans le fichier, les résultats de plus d'1 Mo ne partent plus du tout (les petits restent). Le navigateur les garde toujours sur ce poste.
+- `pcPrechauffeApres` : le contrôle de fond attend ces calculs, puis vérifie la pièce affichée. Sans ce contrôle, une image périmée restait à l'écran. Pour des suppressions en chaîne, il recommence jusqu'à la dernière étape (12 tours au plus).
+
+**Résultat** (Carter Droit) :
+- fichier 102 → 30 Mo ;
+- ouverture 15 s, comme avant ;
+- les 5 suppressions recalculées en fond sans toucher l'affichage ;
+- au bout de 141 s, image reconnue périmée (congés V1.7.35) et pièce mise à jour seule : 1 990 → 1 976 faces, congés sans erreur.
+
+**Test** : `test_image_allegee`.
+
+## V1.7.38 - Grosses pièces : découpes, congés et suppressions de face plus rapides, résultat identique
+
+**Demande** (Fred, 09/12, Carter Droit : « beaucoup trop long comme réaction pour créer les chanfreins et autre soustraction ou suppression de face » ; « j'ai vraiment besoin de plus de souplesse »).
+
+**Mesure** : rejeu complet du Carter (STEP de près de 2 000 faces, 5 suppressions de face, une découpe, 2 congés) fonction par fonction, puis profil de chaque fonction.
+
+**Correctifs** :
+- `occUnifyCutSeams` (20-10) : après une découpe, les arêtes à retirer étaient cherchées une à une parmi les 11 000 de la pièce (6,6 s). Elles sont maintenant rangées dans une table du noyau : 0,4 s.
+- `nomsCompleter` (20-05) : chaque face neuve était comparée à toutes les faces d'entrée (3,9 millions de comparaisons). Les faces sont maintenant rangées par surface (`nomsCasier`, plan par distance, cylindre par rayon, cases voisines comprises) : 2,7 → 1,2 s par congé. Mêmes candidats, dans le même ordre.
+- `repare` (20-60) : la réparation d'un congé refusé contrôle la validité avant de mesurer deux volumes (1,6 s épargnées quand elle échoue). Même décision.
+
+**Résultat** (Carter Droit, en Node) :
+
+| Étape | Avant | Après |
+|---|---|---|
+| Rejeu complet | 54 s | 42 s |
+| Découpe | 8,2 s | 2,0 s |
+| 2e congé | 11,6 s | 9,4 s |
+
+À chaque étape : mêmes volumes, mêmes nombres de faces et d'arêtes, mêmes noms de faces qu'en V1.7.37.
+
+**Reste** : chaque suppression de face (4 à 5 s, dont 2,5 s de noyau et ~1,5 s de nommage) et les congés (prolongement et nettoyage des bouts, 4 à 5 s).
+
+**Test** : `test_noms_casier`.
+
+## V1.7.39 - Congé : OK immédiat après l'aperçu ; suppression de face : on valide en sortant
+
+**Demandes** (Fred, 09/12) : « Un seul congé ne devrait pas mettre 6s à apparaire », « 2/3 secondes MAX », « Il faut aussi que tu travailles localement, dans la zone de modif et pas dans tout le solide » ; « Le menu de la suppression de face est mal fait, Il faut que je puisse valider en sortant de la fonction ».
+
+**Congés et chanfreins** :
+- L'aperçu fait le vrai calcul, et OK reprend ce résultat (`occApercuCalcule`, `occApercuMemo`, 20-70) au lieu de tout refaire : 9,2 → 0,5 s sur le dernier congé du Carter. Volume, faces, noms et messages identiques au calcul direct.
+- `occScindeParVoisines` (20-20) : la pièce du congé est découpée par la douzaine de faces voisines, pas par les 2 000 de la pièce.
+- Aperçu d'une pièce de plus de 300 faces : les reprises longues (NURBS, chaîne arête par arête, recherche du plus grand rayon ; 7 à 26 s) ne sont tentées qu'à la validation ; l'aperçu le dit.
+- `nomsCompleter` (20-05) ne calcule le centre que des faces ambiguës ; un solide déjà trouvé valide n'est pas contrôlé deux fois (`occCoqueValide.vu`).
+
+**Suppression de face** :
+- ✔ Valider (Entrée) et ✖ Annuler (suppression qui vient d'être faite) au bas du panneau : `delFacePied` (85-suppression-face).
+- Pendant « Modifier les faces », prendre un autre outil enregistre le choix (`coqueSortie`, 87-coque), perdu avant sans rien dire. Échap et Annuler l'abandonnent.
+
+**Résultat** (Carter Droit, en Node) : rejeu complet 43 → 35 s ; suppression de face 4 à 4,7 → 3,2 à 3,9 s.
+
+**Reste** : l'aperçu du congé qui finit contre un rebord demande encore 6 s (nettoyage des bouts et contrôles sur toute la pièce).
+
+**Tests** : `test_apercu_repris`, `test_worker_noms_libres` (variable de la page lue dans le worker), `test_suppression_face_edition` (sortie par un autre outil).
+
+## V1.7.40 - Aperçu d'un congé contre un rebord : une seconde de moins, résultat identique
+
+**Demande** (Fred, 09/12 et 10/12, Carter Droit : « 2/3 secondes MAX » ; « Oui, commence » pour le bout des congés).
+
+**Correctifs** :
+- 20-70 `occApercuCalcule` : les noms de faces qui manquent sont complétés à la validation, pas pendant l'aperçu (0,75 s, reportées sur OK).
+- 20-20 `occSouderMorceaux` : la soudure d'un congé seul n'est plus contrôlée sur toute la pièce quand le nettoyage du bout, contrôlé lui aussi, la suit (0,4 s). Résultat invalide : tout est repris avec un contrôle à chaque étape (`opts.prudent`).
+- 20-20 `occCongeBoutsNets` : seules les faces proches du bout sont pesées.
+
+**Résultat** (Carter Droit, en Node) : aperçu du congé R4,25 contre le rebord 5,4 → 4,4 s ; OK après aperçu 0,5 → 1,3 s. Volume, faces, arêtes, noms et messages identiques.
+
+**Pistes écartées** :
+- couper la pièce par une boîte autour de la zone : volume changé de 1,4 mm³ selon la place des murs ;
+- ne donner au noyau que les faces voisines : elles sont prolongées en 0,1 s (au lieu de 1,4), mais leur recollage à la pièce n'est pas réussi ;
+- options du noyau (historique, parallèle) : gain nul ou faible.
+
+**Test** : `test_apercu_repris`.
+
+## V1.7.41 - Assemblage : les pièces posées gardent leurs références
+
+(Fred, 10/12 : « les pièces standard assemblées ou même des pièces seules ont tendance à perdre leurs refs de positionnement »).
+
+**Cause** (sauvegardes de MERLIN-44-000, 10/12, 8 h 53 → 8 h 57, entraxe 180 → 160 de la 002) :
+- une face visée qui n'était pas là au moment de la relecture était remplacée par « la moins loin » de même orientation (jusqu'à 130 mm), et la référence réécrite sur elle, sans retour possible ;
+- la relecture se faisait aussi sur une pièce à demi construite (marqueur de l'historique, fonction ou esquisse en cours), que l'empreinte du document ne distingue pas ;
+- un assemblage lié ou inséré dans un autre oubliait les points d'accroche : chaque vis revenait à l'origine de sa pièce ;
+- « centre de face » = centre de surface : un trou de plus décalait la pièce de quelques dixièmes.
+
+**Correctif** :
+- 48-assemblage-accroches : `asmSnapRang` / `asmSnapFind` — face inchangée, puis nom unique (`f.nm`), puis rangs géométriques sûrs ; sinon ⚠, position et référence gardées. Nom d'ordre (« ho_27/~5 ») : seule la fonction compte. `asmSnapProvisoire` : rien n'est relu sur une pièce à demi construite. Corps masqués lus quand même. Centre de face inchangé tant que le contour l'est (`f.rc`).
+- 48-assemblage-relations : `asmConsFind` suit les mêmes rangs.
+- 46 `asmAlignRemap` : le point d'accroche suit dans les composants liés (lecture, écriture) et les insertions.
+
+**Reste** : les relations sur une arête ou un sommet se retrouvent encore par la position seule ; une référence déjà perdue dans un fichier est à reposer.
+
+**Tests** : `test_refs_positionnement` (8 contrôles échouent sans la correction) ; MERLIN-44-000 rejoué en Node : vis et goupilles suivent l'entraxe.
+
+## V1.7.42 - Composants normalisés : vis épaulées Emile Maurin
+
+**Demande** (Fred, 10/12) : « Assemblage : Normalisée -> il faudrait ajouter les vis Epaulées d'Emile-Maurin ».
+
+**Ajout** (48-composants-vis-epaulees, onglet « Vis épaulées ») : fiches 31-52 (épaulement h8) et 31-53 (épaulement f9), acier 12.9 et inox A2, M3 à M20 (M12 au plus en inox f9), longueurs du catalogue seulement. La référence de commande est dans le nom ; l'inox pose sa matière sur la pièce. Profondeur du six pans et gorge sous l'épaulement, absentes des fiches : d'après l'ISO 7379.
+
+**Sur des trous** : si l'épaulement passe, la tête se pose sur l'assise ; dans un trou plus petit (taraudage), l'épaulement s'y appuie, et y reste quand on change la longueur.
+
+**Tests** : `test_composants_normalises` (14, 23s à 23z), `test_composants_icones`.
+
+---
+
+## V1.7.43 - Congés et suppressions de face : le noyau travaille dans la zone (10/12)
+
+**Demande** (Fred) : « localement, dans la zone de modif et pas dans tout le solide » ; « Oui, démarre Docker ».
+
+**Cause** : pour refermer la pièce après une suppression de face (ou le nettoyage d'un bout de congé), le noyau croisait les voisines prolongées avec toutes les faces dont la boîte touche la leur (Carter Droit : un grand cylindre contre deux filetages sans rapport, 0,6 s), puis cherchait plusieurs fois « dedans ou dehors » sur les 2 000 faces (0,8 s).
+
+**Correctif** (noyau, `occt-build/suppression-zone.cjs`) :
+- les faces hors de la zone (faces retirées + partie neuve des voisines) ne sont plus croisées ; elles restent dans la pièce ;
+- une seule enveloppe, orientée comme les faces intactes : le solide est rendu sans contrôles de position ; sinon, chemin d'OCCT ;
+- si le solide ne se referme pas, tout est repris avec toutes les faces.
+
+**Résultat** (Carter Droit, en Node) : fin de suppression 1,44 → 0,50 s ; aperçu du congé contre le rebord 5,0 → 4,1 s. Volumes, faces, arêtes et noms identiques à chaque étape.
+
+**Test** : `test_suppression_zone`.

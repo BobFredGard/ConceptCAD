@@ -56,6 +56,14 @@ function occBrepRead(bytes){
     return s;
   }finally{try{B.delete();}catch(e){}try{pi.delete();}catch(e){}try{occt.FS.unlink(p);}catch(e){}}
 }
+function occBrepLire(bytes,bin){
+  // V1.7.25 (Fred, 09/12, Carter Droit : « mes faces supprimées qui fonctionnaient ne fonctionnent
+  // plus ») : un résultat rangé dans le fichier sans son format (V1.7.16 → V1.7.24) était relu en
+  // texte et refusé → suppression affichée 0/n. Format annoncé d'abord, l'autre si refus.
+  const a=bin?occBinRead:occBrepRead,b=bin?occBrepRead:occBinRead;
+  try{return a(bytes);}
+  catch(e){if(!(occt.BinTools&&occt.BinTools.Read))throw e;try{return b(bytes);}catch(e2){throw e;}}
+}
 // V0.99.48 : BRep BINAIRE (BinTools) — le texte n'écrit que 15 chiffres : relu, un solide frais
 // change au 1e-15 près et son maillage fin n'est plus le même (SIRAP-14-002 : 193 774 cotes).
 // Le binaire garde les nombres exacts : maillage du worker identique à celui de la page.
@@ -206,14 +214,15 @@ function delWkSource(){
   // Le worker reçoit le code de CE fichier et de 20-noyau, pas une copie à entretenir.
   const fns=[occPileRemettre,occAjoute,occFree,occCastLibre,occFaceCur,occEdgeCur,occSolidCur,occShellCur,occXyz,occAvec, // V0.64.3
     occBinPush,occDispose,occUnifyKeepEdges,occUnify,occCoqueValide,occBoxMinMax,occDelFaceDebord,
-    occDeleteFacesOnce,occDelFacesTry,occBrepWrite,occBrepRead,occFaceAt,
+    occDeleteFacesOnce,occDeleteFacesOnce1,occDelFacesTry,occBrepWrite,occBrepRead,occFaceAt,
     occCut,occCutEach,occCutKids,occThrCut,occtV3Compat,
     occTriPos,occMeshShape,occFacePlane,occMeshParallele,occBinRead,occBinWrite, // V0.99.48 : maillage fin de la FAO ; V1.7.16 : suppression en binaire
     occCurvePts,occHlrEdgePts,occHlrPaquet, // V0.99.50 : vues de la mise en plan (21-vues-plan-calcul)
     occDelReboucher,occDelBouchon,occSubShapes,occShellToSolid,occShapeVolume,occShapeCopy,occFuse,occSurfKind,occFaceArea,occFaceCreuse,occDot3,occSub3,occCross3,occDelFlancPoint,occSplitRun,occDelBouchonLisse, // V0.99.58 : trou rebouché
-    occDelRaccords,occEdgeTangent,occSurfNormalAt]; // V0.99.65 : congés de raccord retirés avec les faces
+    occDelRaccords,occEdgeTangent,occSurfNormalAt, // V0.99.65 : congés de raccord retirés avec les faces
+    occBoolVerifie,occBoolAbsurde,occBoolFuzzy,occBoolBoite]; // V1.7.24 : booléen impossible refait avec tolérance
   // Noms uniques (20-05) : le worker n'en porte pas, le rejeu les redonne à la réponse (nomsCompleter)
-  return 'function nomsTransmet(a,b,r){return r;}\nfunction nomsApresUnify(){}\nfunction nomsPartage(a,b){return b;}\nlet occt=null,occtReady=false;const EDGE_TOL='+EDGE_TOL+',DEL_ISOLE_MAX='+DEL_ISOLE_MAX+',DEL_BUDGET_S='+DEL_BUDGET_S+',DEL_ESSAI_S='+DEL_ESSAI_S+',DEL_RACCORD_RANGS='+DEL_RACCORD_RANGS+',DEL_BREP_PATH='+JSON.stringify(DEL_BREP_PATH)+',OCC_MESH_SPLIT_FACES='+OCC_MESH_SPLIT_FACES+',DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';\n'+fns.map(String).join('\n')+'\n('+delWkMain+')();\n';
+  return 'function nomsTransmet(a,b,r){return r;}\nfunction nomsApresUnify(){}\nfunction nomsPartage(a,b){return b;}\nlet occt=null,occtReady=false;const EDGE_TOL='+EDGE_TOL+',DEL_ISOLE_MAX='+DEL_ISOLE_MAX+',DEL_BUDGET_S='+DEL_BUDGET_S+',DEL_ESSAI_S='+DEL_ESSAI_S+',DEL_RACCORD_RANGS='+DEL_RACCORD_RANGS+',DEL_BREP_PATH='+JSON.stringify(DEL_BREP_PATH)+',OCC_MESH_SPLIT_FACES='+OCC_MESH_SPLIT_FACES+',DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+',OCC_BOOL_FUZZY='+JSON.stringify(OCC_BOOL_FUZZY)+';let occBoolReprises=0;\n'+fns.map(String).join('\n')+'\n('+delWkMain+')();\n';
 }
 function delWkStart(){
   if(delWk)return delWk;
@@ -330,7 +339,7 @@ function delWkAsk(key,result,hs,fid,ckPre){
   const e=delWkRes.get(key);
   if(e&&e.st==='fin'){
     let r=null,err=e.err;
-    if(e.brep){try{r=e.bin?occBinRead(e.brep):occBrepRead(e.brep);}catch(x){err=(x&&x.message)||String(x);}}
+    if(e.brep){try{r=occBrepLire(e.brep,e.bin);}catch(x){err=(x&&x.message)||String(x);}}
     return{res:{r,kept:r?e.kept:0,err:err||'résultat illisible',warnings:e.warnings.slice()}};
   }
   if(e){if(!delWkFond)e.fond=false;delWkAttenteN++;return{pending:true,msg:'calcul en cours… (corps affiché sans la suppression)'};}

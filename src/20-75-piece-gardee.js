@@ -114,7 +114,7 @@ function pcCapture(cle){
     // contrôle relançait le calcul et la pièce était recalculée (plaque à suppression de face : 35 s)
     delWkRes.forEach((v,k)=>{
       if(!pris.has(v))return;
-      delwk.push([k,{sig:v.sig||null,brep:v.brep,kept:v.kept|0,err:v.err||null,warnings:(v.warnings||[]).slice(),ms:v.ms||0,thr:!!v.thr}]);
+      delwk.push([k,{sig:v.sig||null,brep:v.brep,kept:v.kept|0,err:v.err||null,warnings:(v.warnings||[]).slice(),ms:v.ms||0,thr:!!v.thr,bin:!!v.bin}]); // V1.7.25 : format binaire gardé (oublié depuis V1.7.16 : relu en texte, refusé)
     });
   }catch(e){}
   return{v:PC_V,cle,at:Date.now(),ver:APP_VER,D:pcDernier.D,corps:B,ghosts,msgs:pcDernier.msgs.slice(),
@@ -346,6 +346,25 @@ async function pcDepaquet(x){
   let e;try{e=un(meta);}catch(err){return null;}
   return pcEntreeOK(e)?e:null;
 }
+// V1.7.36 (Fred, 09/12, Carter Droit : « le fichier qui 100Mo!!! », puis « oui » à 30 Mo) : les résultats des
+// suppressions de face (delwk) sont des copies de TOUTE la pièce à chaque étape — 5 résultats, 72 Mo compressés
+// sur 100. Dans le FICHIER seulement, ceux de plus d'1 Mo ne partent plus. La pièce affichée (corps) garde tout :
+// l'ouverture reste immédiate ; le contrôle de fond les recalcule (~5 s chacune, sans toucher l'affichage) et
+// conclut après eux (pcPrechauffeApres). Ce poste (pièce gardée du navigateur) les garde.
+const PC_DELWK_NU=1000000; // au-delà (octets), un résultat ne part pas dans le fichier
+function pcAllegerFichier(e,seuil){
+  const lim=seuil>0?seuil:PC_DELWK_NU;
+  if(!e||!Array.isArray(e.delwk)||!e.delwk.length)return e;
+  let gain=0;const vus=new Set();
+  const delwk=e.delwk.filter(([k,v])=>{
+    if(!v||!v.brep||!(v.brep.length>=lim))return true;
+    if(!vus.has(v.brep)){vus.add(v.brep);gain+=v.brep.length;}
+    return false;
+  });
+  if(!gain)return e;
+  try{log('Image de la pièce : '+vus.size+' résultat(s) de suppression de face laissé(s) hors du fichier (−'+(gain/1e6).toFixed(1)+' Mo bruts), recalculé(s) en fond à l’ouverture');}catch(x){}
+  return Object.assign({},e,{delwk});
+}
 async function pcVersFichier(docTxt){
   // Enregistrement d'une pièce : son image, si la pièce est à jour → paquet ou null.
   // docTxt : texte du document tel qu'il part dans le fichier (empreinte sig)
@@ -379,6 +398,7 @@ async function pcVersFichier(docTxt){
     if(!e)e=await pcLire(cle);
     if(!e||!Array.isArray(e.corps)||!e.corps.length)return null;
     if(e.cle!==cle)e=Object.assign({},e,{cle});
+    e=pcAllegerFichier(e);
     const x=await pcPaquet(e);if(!x)return null;
     x.formes=FORMES_VER;x.cache=CACHE_VER;x.sig=pcSigDoc(docTxt);
     return x;
@@ -483,6 +503,92 @@ function pcApresServi(){
   try{faceEl.textContent=(faceEl.textContent?faceEl.textContent+'\n':'')+'Pièce relue telle qu’elle était (rien n’a changé depuis la dernière fois).';}catch(e){}
   pcChauffe=pcChauffer().catch(()=>false).finally(()=>{pcChauffe=null;});
 }
+// V1.7.26 (Fred, 09/12 : « la modification de gros fichiers… tout devient long ») : une pièce relue du fichier
+// est affichée avec ses facettes gardées, mais les mémoires face par face (20-25) restaient vides : la PREMIÈRE
+// modification remaillait et reclassait toute la pièce (Carter Droit, 2 000 faces : 4,6 s au lieu de 1,4 s).
+// Ici, au repos, sur le solide que le rejeu de fond vient de vérifier identique : facettes, puis arêtes.
+const pcPrechaufStat={n:0,ms:0};
+async function pcPrechauffe(FR,stale){
+  if(!FR||!FR.perBody||typeof occTriPosFaces!=='function')return;
+  const calme=async()=>{while(!pcCalme()||rebuildDepth){if(stale())return false;await new Promise(r=>setTimeout(r,150));}return !stale();};
+  const t0=performance.now();
+  for(const p of FR.perBody){
+    if(!p||!p.shape)continue;
+    if(typeof occRigidImport==='function'&&occRigidImport(p.bodyId))continue; // maillage de l'import, déplacé : rien à préparer
+    const D=(typeof occImportGros==='function'&&occImportGros(p.bodyId))?OCC_GROS_D:(pcDernier&&pcDernier.D);
+    if(!D)continue;
+    if(!await calme())return;
+    // sur une COPIE sans maillage : un solide tiré des points de contrôle est souvent déjà maillé (celui de
+    // l'affichage) et occTriPosFaces ne garde rien d'une face déjà maillée (SIRAP-14-002 : 3 faces reprises sur 1 794)
+    const finesses=[D];
+    if(bodies.some(b=>b&&b.kind==='body'&&b.id===p.bodyId&&b._faoGeo)&&typeof occXDefl==='function'){const X=occXDefl();if(X&&(X.lin!==D.lin||X.ang!==D.ang))finesses.push(X);} // maillage d'outillage FAO (90-30 faoLegacyGeo)
+    for(const F of finesses){
+      let c=null;
+      try{c=occShapeCopy(p.shape);occTriPosFaces(c,F.lin,F.ang);}catch(e){}
+      finally{try{c&&c!==p.shape&&c.delete();}catch(e){}}
+      await new Promise(r=>setTimeout(r,0));
+      if(!await calme())return;
+    }
+  }
+  if(FR.shape&&typeof occSharpEdgesMemo==='function'){if(!await calme())return;occSharpEdgesMemo(FR.shape);}
+  // arêtes vues par les esquisses à projections (50-esquisse-1, gardées par empreinte du préfixe) : sans elles la
+  // 1re modification relisait le solide de chaque esquisse (SIRAP-14-002 : 1,2 s). Lecture seule, rien n'est modifié.
+  if(typeof projEdgesFor==='function')for(const sk of (doc.sketches||[])){
+    const ent=sk&&sk.entities||[];
+    if(!((sk.plane==='FACE'&&!(sk.host&&sk.host.feat))||ent.some(e=>e&&(e.proj||e.isProj))))continue;
+    if(!await calme())return;
+    try{projEdgesFor(sk);}catch(e){}
+  }
+  pcPrechaufStat.n++;pcPrechaufStat.ms+=performance.now()-t0;pcPrechaufDoc=doc;
+}
+let pcPrechaufDoc=null; // document déjà préparé
+function pcPrechauffeOuverture(){
+  // Toute ouverture de fichier (pièce gardée servie ou non, image du fichier, rejeu complet) : une fois la pièce
+  // affichée et ses calculs de fond finis, le solide final est préparé comme le ferait une modification.
+  // SIRAP-14-002 (pièce ConceptCAD) : 1re modification 5,8 s, les suivantes 1 s.
+  if(!occHas())return;
+  const d0=doc;
+  setTimeout(async()=>{
+    const t0=performance.now();
+    while(pcChauffe||rebuildDepth){if(doc!==d0||performance.now()-t0>180000)return;await new Promise(r=>setTimeout(r,300));}
+    if(doc!==d0||pcPrechaufDoc===d0)return;
+    const v0=_docVersion,m0=tlMark;
+    try{await pcPrechauffeApres(()=>doc!==d0||_docVersion!==v0||tlMark!==m0||!occHas());}catch(e){}
+  },2000);
+}
+async function pcPrechauffeApres(stale,tour){
+  // V1.7.36 : suppressions de face EN CHAÎNE (chacune part du résultat de la précédente) — un rejeu ne découvre
+  // que l'étape suivante ; on recommence tant qu'il en demande une nouvelle (Carter Droit : 5 étapes)
+  tour=tour|0;if(tour>12)return;
+  // Calculs de fond (suppressions de faces, filets) encore en route au moment du contrôle : on attend qu'ils
+  // aient répondu (2 min au plus), puis le solide final, tiré des points de contrôle remplis, est préparé.
+  const t0=performance.now();
+  const occupe=()=>typeof delWk!=='undefined'&&delWk&&(delWk.job||(typeof delWkQ!=='undefined'&&delWkQ.length));
+  while(occupe()||rebuildDepth||!pcCalme()){if(stale()||performance.now()-t0>120000)return;await new Promise(r=>setTimeout(r,250));}
+  const att0=typeof delWkAttenteN!=='undefined'?delWkAttenteN:0;
+  // filets compris, comme le rejeu d'affichage (leur calcul de fond est fini) ; pas à pas, la main rendue entre
+  // deux fonctions (points de contrôle manquants : la vue ne gèle pas)
+  let FR=null;const g=occFinalShapeGen(tlReplayCount(),true);
+  for(;;){
+    if(stale()){try{g.return();}catch(e){}return;}
+    if(rebuildDepth||!pcCalme()){await new Promise(r=>setTimeout(r,150));continue;}
+    let r;try{delWkFond=true;r=g.next();}finally{delWkFond=false;}
+    if(r.done){FR=r.value;break;}
+    await new Promise(r=>setTimeout(r,0));
+  }
+  // V1.7.36 : les étapes de suppression de face ne sont plus dans le fichier — sans ce contrôle, une image
+  // périmée (calcul changé depuis l'enregistrement : bouts de congés en V1.7.35) restait affichée
+  if(FR&&!stale()&&!rebuildDepth&&!(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0)){
+    let ok=false;try{ok=doc.features.length>0&&buildKeyUpToDate();}catch(e){ok=false;}
+    const v=ok?pcVerifie(FR):null;
+    if(v===false){pcVerif.ecart++;pcFichierDoc=null;try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();return;}
+    if(v===true)pcVerif.ok++;
+  }
+  const encore=FR&&typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0;
+  try{if(FR&&!encore)await pcPrechauffe(FR,stale);}
+  finally{if(FR)try{occCleanup(FR,null);}catch(e){}}
+  if(encore&&!stale())await pcPrechauffeApres(stale,tour+1);
+}
 async function pcChauffer(){
   // Le rejeu (même code, mêmes clés que le rejeu d'affichage) vidé fonction par fonction, la main
   // rendue au navigateur entre deux : il ne touche ni à l'affichage, ni à bodies, ni au document.
@@ -514,7 +620,8 @@ async function pcChauffer(){
     // au lieu de 896, « pièce gardée périmée » et 38 s d'à-coups pour la recalculer à l'identique.
     const provisoire=typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0;
     const v=memes&&!provisoire?pcVerifie(FR):null;
-    if(v===true)pcVerif.ok++;
+    if(v===true){pcVerif.ok++;try{await pcPrechauffe(FR,stale);}catch(e){}}
+    else if(v===null&&!stale()){try{occCleanup(FR,null);}catch(e){}FR=null;try{await pcPrechauffeApres(stale);}catch(e){}} // V1.7.26 : rejeu provisoire (calcul de fond en cours)
     else if(v===false){pcVerif.ecart++;pcFichierDoc=null; // image du fichier fausse : ne plus la réenregistrer
 try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();}
     else pcVerif.sans++;

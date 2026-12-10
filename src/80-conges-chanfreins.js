@@ -36,6 +36,7 @@ function exitFilletMode(silent){
 /* ----- mode exact : N'importe quelle arête du solide exact, rayon par arête ----- */
 function enterExactFilletMode(editF,kind){
   if(skEdit)return;
+  try{if(typeof coqueMode!=='undefined'&&coqueMode&&coqueMode.del)coqueSortie();}catch(e){}
   const editing=(editF&&editF.type==='xfillet')?editF:null;
   const k=editing?xKindOf(editing):(kind||'fillet');
   const label=xLabel(k);
@@ -347,7 +348,21 @@ function xPreviewUpdate(){
       if(bi>=0&&bd<1.5)jobs.push({src:E[bi].src,r:s.r,mid:E[bi].mid,pts:E[bi].pts,fn:Array.isArray(s.fn)?s.fn:null,rv:(!cham&&s.rv)?s.rv:null});
     });
     if(!jobs.length){xPrevRemove();return;}
-    const pv=xPreviewShape(base,jobs,cham,E);
+    // V1.7.39 : l'aperçu calcule la fonction que « OK » créera, avec le code du rejeu, sur le corps qui la recevra ;
+    // son résultat est repris à la validation (20-70 occApercuCalcule). L'ancien calcul d'aperçu, en retard sur
+    // « Appliquer » (bouts de congés, réparation), ne sert plus que sans point de contrôle.
+    let pv=null,baseV=base,tbV=tb,avert=null;
+    try{
+      const fT=xFonctionApercu(),cps=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost&&!b.preview&&b.shape);
+      const bc=fT&&cps.find(b=>b.sig&&b.bodyId===fT.body);
+      const R=bc?occApercuCalcule(bc.sig,fT):null;
+      if(R){
+        pv=R.shape?{shape:R.shape}:{shape:null,warns:R.err?[R.err]:[...new Set(R.warnings)]};
+        avert=R.shape&&R.warnings.length?R.warnings:null;
+        baseV=bc.shape;tbV=cps.length>1?{b:bc,E:null}:null;
+      }
+    }catch(e){pv=null;}
+    if(!pv)pv=xPreviewShape(base,jobs,cham,E);
     if(!pv||!pv.shape){
       // 2026-10-18 V0.2.4 : échec d'aperçu = message PRÉCIS + rayon maximal vérifié par
       // sonde descendante (0,7 → 0,2 × le rayon demandé, même mécanique qu'au rejeu).
@@ -379,7 +394,8 @@ function xPreviewUpdate(){
       xPrevRemove();
       return;
     }
-    xPreviewShow(pv.shape,base,tb,sig);
+    xPreviewShow(pv.shape,baseV,tbV,sig);
+    if(avert)faceEl.textContent=xLabel(filModeX.kind)+' (aperçu) : '+avert.join(' · ');
   }catch(e){xPrevRemove();}
 }
 function xPreviewShow(sh,base,tb,sig){
@@ -987,23 +1003,9 @@ function xCorpsDesAretes(sel){
     return best?best.id:null;
   }catch(e){return null;}
 }
-function applyExactFillet(){
-  if(!filModeX)return;
-  const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
-  const k=filModeX.kind||xKindOf(ed);
-  const label=xLabel(k);
-  if(filModeX.mode3f){x3Apply(ed);return;}
-  const r=parseFloat(filModeX.radius);
-  if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
-  if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
-  // pos0 = position d'origine figée à la sélection : c'est elle la référence durable (celle que
-  // xAnchorMatch relit pour départager un arc de congé de son segment colinéaire, et celle qui
-  // permet de suivre l'arête quand le solide change de hauteur). Conservée en édition.
-  // seed = arête GERME (cliquée) : re-marquée depuis filModeX.seeds (indices stables dans la
-  // session), c'est elle qui ancre la propagation tangente à chaque rejeu (passe 2b).
-  // V0.11.19 : chanfrein — normale de la PREMIÈRE face de chaque arête (règle « vers le haut »,
-  // sans l'inversion), mémorisée pour que le rejeu et les copies d'une répétition (normale
-  // transformée) retrouvent la même face. Gardée telle quelle en édition.
+// V1.7.39 : arêtes et réglages de la fonction tels que la validation les écrit — partagés avec l'aperçu
+// (xFonctionApercu), qui calcule ainsi EXACTEMENT la fonction que « OK » créera.
+function xOutilsFonction(k){
   const firstN=s=>{
     if(!xIsChamfer(k))return null;
     if(Array.isArray(s.fn)&&s.fn.length===3)return s.fn.slice();
@@ -1016,8 +1018,8 @@ function applyExactFillet(){
     try{if(ff&&ff.f)ff.f.delete();}catch(e){}try{if(eh)eh.delete();}catch(e){}
     return n;
   };
-  const mkEdges=()=>filModeX.sel.map(s=>{
-    const e={pos:s.pos.slice(),pos0:(s.pos0||s.pos).slice(),r:s.r,len:+(s.len||0),anchor:s.anchor||null,name:s.name||entName('edge')};
+  const mkEdges=(nommer=true)=>filModeX.sel.map(s=>{
+    const e={pos:s.pos.slice(),pos0:(s.pos0||s.pos).slice(),r:s.r,len:+(s.len||0),anchor:s.anchor||null,name:s.name||(nommer?entName('edge'):null)};
     const fn=firstN(s);if(fn)e.fn=fn;
     if(filModeX.vari&&s.rv&&!xIsChamfer(k)){e.rv={a:+s.rv.a,b:+s.rv.b,p0:s.rv.p0.slice()};e.r=Math.max(e.rv.a,e.rv.b);}
     // ƒx : expression propre à l'arête, sinon celle du rayon par défaut si l'arête l'a gardé
@@ -1042,6 +1044,44 @@ function applyExactFillet(){
     g.cd2=+filModeX.cd2>0?+filModeX.cd2:1;g.cang=(+filModeX.cang>0&&+filModeX.cang<90)?+filModeX.cang:45;g.cflip=!!filModeX.cflip;
     parFxCopy(filModeX,g,['cd2','cang']);
   };
+  return {mkEdges,chamFields};
+}
+function xFonctionApercu(){
+  // Fonction que « OK » / « Enregistrer » produira pour la commande en cours ; rien n'est écrit dans le document
+  if(!filModeX||filModeX.mode3f||!filModeX.sel.length)return null;
+  if(!(parseFloat(filModeX.radius)>0)&&filModeX.sel.some(s=>!(s.r>0)))return null;
+  const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
+  const k=filModeX.kind||xKindOf(ed);
+  const {mkEdges,chamFields}=xOutilsFonction(k);
+  let g;
+  if(ed){
+    g=JSON.parse(JSON.stringify(ed,(key,v)=>(key&&key[0]==='_')?undefined:v));
+    delete g.mode3f;delete g.f3;g.edges=mkEdges(false);g.tangent=filModeX.tangent!==false;g.droit=true;chamFields(g);
+  }else{
+    g={type:'xfillet',name:xLabel(k),edges:mkEdges(false),visible:true,tangent:filModeX.tangent!==false,droit:true};
+    if(xIsChamfer(k)){g.chamfer=true;chamFields(g);}
+    g.body=xCorpsDesAretes(filModeX.sel)||(doc.activeBody&&(doc.bodies||[]).some(e=>e.id===doc.activeBody)?doc.activeBody:((doc.bodies||[])[0]||{}).id);
+  }
+  return g;
+}
+function applyExactFillet(){
+  if(!filModeX)return;
+  const ed=filModeX.editing?doc.features.find(x=>x.id===filModeX.editing):null;
+  const k=filModeX.kind||xKindOf(ed);
+  const label=xLabel(k);
+  if(filModeX.mode3f){x3Apply(ed);return;}
+  const r=parseFloat(filModeX.radius);
+  if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
+  if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
+  // pos0 = position d'origine figée à la sélection : c'est elle la référence durable (celle que
+  // xAnchorMatch relit pour départager un arc de congé de son segment colinéaire, et celle qui
+  // permet de suivre l'arête quand le solide change de hauteur). Conservée en édition.
+  // seed = arête GERME (cliquée) : re-marquée depuis filModeX.seeds (indices stables dans la
+  // session), c'est elle qui ancre la propagation tangente à chaque rejeu (passe 2b).
+  // V0.11.19 : chanfrein — normale de la PREMIÈRE face de chaque arête (règle « vers le haut »,
+  // sans l'inversion), mémorisée pour que le rejeu et les copies d'une répétition (normale
+  // transformée) retrouvent la même face. Gardée telle quelle en édition.
+  const {mkEdges,chamFields}=xOutilsFonction(k);
   if(filModeX.editing){
     // Édition en place : on met À JOUR la fonction existante (pas de 2ᵉ fonction).
     const f=doc.features.find(x=>x.id===filModeX.editing);

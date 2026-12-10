@@ -160,6 +160,13 @@ function asmInstances(cid){
   return out;
 }
 /* ── alignements ── */
+function asmAlignRemap(a,M){
+  // V1.7.41 : alignement aux identifiants d'occurrences renouvelés (composant lié, insertion). Le point
+  // d'accroche (sn) suit : il était oublié, et chaque vis posée dans un trou retombait sur l'origine.
+  if(!a)return null;
+  const r=s=>{const o={path:((s&&s.path)||[]).map(M),cg:(s&&s.cg)||null};if(s&&s.sn)o.sn=JSON.parse(JSON.stringify(s.sn));return o;};
+  return Object.assign({},a,{src:r(a.src),dst:r(a.dst)});
+}
 function asmAlignNorm(a){
   // Alignement sous sa forme V0.6.1 (src / dst = {path, cg}) ; null si inutilisable
   if(!a||typeof a!=='object')return null;
@@ -169,6 +176,8 @@ function asmAlignNorm(a){
     if(!s||typeof s!=='object'||!okFr(s.fr)||typeof s.w!=='string'||!s.f||!okV(s.f.c)||!okV(s.f.n)||(s.f.k!=='plane'&&s.f.k!=='cyl'))return null;
     const o={f:{k:s.f.k,c:s.f.c.map(Number),n:s.f.n.map(Number)},w:s.w,fr:s.fr,name:typeof s.name==='string'?s.name:'Point d’accroche'};
     if(s.f.k==='cyl'&&isFinite(+s.f.r))o.f.r=+s.f.r;
+    if(typeof s.f.nm==='string')o.f.nm=s.f.nm; // V1.7.41 : nom unique de la face
+    if(Array.isArray(s.f.rc)&&s.f.rc.length===5&&s.f.rc.every(x=>isFinite(+x)))o.f.rc=s.f.rc.map(Number);
     if(s.e&&(s.e.k==='line'||s.e.k==='circ')&&okV(s.e.m)){o.e={k:s.e.k,m:s.e.m.map(Number)};if(isFinite(+s.e.r))o.e.r=+s.e.r;}
     return o;
   };
@@ -467,7 +476,8 @@ function asmSnap(docIds){
   const occ={},pats={},hist={};asm.comps.forEach(c=>{occ[c.id]=JSON.parse(JSON.stringify(c.occ));if(c.pats)pats[c.id]=JSON.parse(JSON.stringify(c.pats));
     if(Array.isArray(c.hist))hist[c.id]=JSON.parse(JSON.stringify(c.hist));});
   const docs={};(docIds||[]).forEach(id=>{const c=asmComp(id);if(c&&c.doc)docs[id]=asmDocSnapOf(c.doc);});
-  return {occ,pats,hist,comps:asm.comps.slice(),active:asm.active,path:asm.path.slice(),docs};
+  const vars=asm.vars?JSON.parse(JSON.stringify(asm.vars)):null; // variantes d'affichage (48-assemblage-variantes)
+  return {occ,pats,hist,comps:asm.comps.slice(),active:asm.active,path:asm.path.slice(),docs,vars};
 }
 function asmPush(label,docIds){
   const s=asmSnap(docIds);if(!s)return;
@@ -487,6 +497,7 @@ function asmRestore(s){
   asm.comps=s.comps;asm.comps.forEach(c=>{if(s.occ[c.id])c.occ=s.occ[c.id];
     if(s.pats&&s.pats[c.id])c.pats=JSON.parse(JSON.stringify(s.pats[c.id]));else delete c.pats; // répétitions (48)
     if(s.hist&&s.hist[c.id])c.hist=JSON.parse(JSON.stringify(s.hist[c.id]));else if(s.hist)delete c.hist;}); // historique (48-assemblage-historique)
+  if('vars' in s){if(s.vars)asm.vars=JSON.parse(JSON.stringify(s.vars));else delete asm.vars;} // variantes (48-assemblage-variantes)
   const touched=[];
   Object.keys(s.docs||{}).forEach(id=>{
     const c=asmComp(id);if(!c)return;
@@ -536,7 +547,8 @@ function asmSerial(){
     occ:c.occ.map(asmOccSerial),link:asmLinkSerial(c.link,c),of:c.of||undefined,pats:asmPatSerial(c),
     hist:typeof asmHistSerial==='function'?asmHistSerial(c):undefined}));
   return {v:2,name:asm.name,root:asm.root,active:asm.active,path:asm.path.slice(),mode:asmMode,comps,
-    img:asm.img===false?false:undefined}; // images des pièces embarquées dans le fichier (47-assemblage-cache) — V0.99.16 : d'office, false si décochée
+    img:asm.img===false?false:undefined, // images des pièces embarquées dans le fichier (47-assemblage-cache) — V0.99.16 : d'office, false si décochée
+    vars:typeof asmVarSerial==='function'?asmVarSerial():undefined}; // V1.7.30 : variantes d'affichage (48-assemblage-variantes), seulement si utilisées
 }
 function asmLinkSerial(l,c){
   // Lien enregistré sans son état d'exécution (st, msg) ; pend : modifié ici et pas encore écrit
@@ -594,7 +606,8 @@ function asmFromSerial(a){
   asm=null;asmMode='part';asmUndoStack=[];asmRedoStack=[];
   const t=asmTreeFromSerial(a,doc);if(!t)return false;
   asm={name:t.name,root:t.root,comps:t.comps,path:[],active:t.active};
-  if(a.img===false)asm.img=false; // V0.99.16 : images dans le fichier d'office (ancien a.img===true : idem)
+  if(a.img===false)asm.img=false;
+  try{const V=typeof asmVarNorm==='function'?asmVarNorm(a.vars):undefined;if(V)asm.vars=V;}catch(e){} // V1.7.30 : variantes d'affichage // V0.99.16 : images dans le fichier d'office (ancien a.img===true : idem)
   asm.path=(t.path&&asmPathComp(t.path)===t.active)?t.path:(asmFirstPath(t.active)||[]);
   // la vue d'assemblage demande les instantanés de tous les composants : rétablie après le
   // chargement (asmAfterLoad, 47), on ouvre donc toujours en mode Modéliser

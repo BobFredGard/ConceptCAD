@@ -314,7 +314,7 @@ function enterDraftMode(editF){
   if(filMode)exitFilletMode(true);
   if(filModeX)exitExactFilletMode(true);
   if(mvMode)exitMoveFaceMode(true);
-  if(typeof coqueMode!=='undefined'&&coqueMode)exitCoqueMode(true);
+  if(typeof coqueMode!=='undefined'&&coqueMode)coqueSortie();
   draftMode={phase:'ref',ref:null,faces:[],angle:5,flip:false,editing:editing?editing.id:null,tangent:true};
   if(editing){
     // Édition : rejeu SANS la fonction (occSkipFeat) → les faces à dépouiller redeviennent

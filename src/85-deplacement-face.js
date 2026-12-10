@@ -90,7 +90,7 @@ function enterMoveFaceMode(editF){
     return;
   }
   try{if(draftMode)exitDraftMode(true);}catch(e){}
-  try{if(coqueMode)exitCoqueMode(true);}catch(e){}
+  try{if(coqueMode)coqueSortie();}catch(e){}
   mvMode={faces:[],dist:5,tangent:editing?!!editing.tangent:mvMemo.tangent,editing:editing?editing.id:null};
   if(editing){
     // Édition : rejeu SANS la fonction (occSkipFeat) → les faces d'origine redeviennent
