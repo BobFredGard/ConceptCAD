@@ -21,6 +21,11 @@ Ce que la recette ajoute au noyau publié (`extras/conceptcad_extras.cpp`, liais
 
 - **`CCFillet`** — drapeau de la **jonction des congés** (V1.7.31) : `SetJonction`, `Candidats`, `RazCandidats`.
 
+- **`suppression-zone.cjs`** (V1.7.43) — `CCDefeaturing` travaille dans la zone : les faces lointaines ne sont plus
+  croisées avec les voisines prolongées, et le solide est refermé sans contrôles « dedans ou dehors » quand il n'y a
+  qu'une enveloppe. `SetZone(false)` : comme OCCT (bancs) ; `ZoneLoin()` : faces laissées de côté ;
+  `test_suppression_zone`.
+
 Une retouche des sources d'OCCT (V1.7.31) : **`conges-jonction.cjs`** modifie `ChFi3d_Builder_C1.cxx` et
 `ChFi3d_Builder_CnCrn.cxx` (chaque retouche est vérifiée : elle doit tomber une fois et une seule). Un congé qui
 finit sur un petit congé existant est refermé par la plaque des coins, raccordée au sommet commun ; le drapeau

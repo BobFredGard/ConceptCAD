@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1000 versions**, de `2026-09-28b` à `V1.7.42` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1001 versions**, de `2026-09-28b` à `V1.7.43` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11744,3 +11744,20 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Sur des trous** : si l'épaulement passe, la tête se pose sur l'assise ; dans un trou plus petit (taraudage), l'épaulement s'y appuie, et y reste quand on change la longueur.
 
 **Tests** : `test_composants_normalises` (14, 23s à 23z), `test_composants_icones`.
+
+---
+
+## V1.7.43 - Congés et suppressions de face : le noyau travaille dans la zone (10/12)
+
+**Demande** (Fred) : « localement, dans la zone de modif et pas dans tout le solide » ; « Oui, démarre Docker ».
+
+**Cause** : pour refermer la pièce après une suppression de face (ou le nettoyage d'un bout de congé), le noyau croisait les voisines prolongées avec toutes les faces dont la boîte touche la leur (Carter Droit : un grand cylindre contre deux filetages sans rapport, 0,6 s), puis cherchait plusieurs fois « dedans ou dehors » sur les 2 000 faces (0,8 s).
+
+**Correctif** (noyau, `occt-build/suppression-zone.cjs`) :
+- les faces hors de la zone (faces retirées + partie neuve des voisines) ne sont plus croisées ; elles restent dans la pièce ;
+- une seule enveloppe, orientée comme les faces intactes : le solide est rendu sans contrôles de position ; sinon, chemin d'OCCT ;
+- si le solide ne se referme pas, tout est repris avec toutes les faces.
+
+**Résultat** (Carter Droit, en Node) : fin de suppression 1,44 → 0,50 s ; aperçu du congé contre le rebord 5,0 → 4,1 s. Volumes, faces, arêtes et noms identiques à chaque étape.
+
+**Test** : `test_suppression_zone`.

@@ -185,6 +185,9 @@ public:
   void SetDebug(bool on) { myDebug = on; }
   // Bornes d'angle du prolongement des congés (rad ; 0 = prolongement d'origine d'OCCT), réglage global
   static void SetAngles(double tube, double majeur) { gCCAngle = tube; gCCAngleMajeur = majeur; }
+  // V1.7.43 : faces lointaines non croisées (vrai par défaut ; faux : bancs, comme OCCT) ; nombre au dernier appel
+  static void SetZone(bool on) { gCCZone = on; }
+  static int ZoneLoin() { return gCCZoneLoin; }
   std::string Journal() const { return myJournal; }
   TopoDS_Shape DebugExtended() const { return myExt; }
   TopoDS_Shape DebugTrimmed() const { return myTrim; }
@@ -265,6 +268,8 @@ EMSCRIPTEN_BINDINGS(conceptcad_extras) {
     .function("Trace", &CCDefeaturing::Trace)
     .function("SetDebug", &CCDefeaturing::SetDebug)
     .class_function("SetAngles", &CCDefeaturing::SetAngles)
+    .class_function("SetZone", &CCDefeaturing::SetZone)
+    .class_function("ZoneLoin", &CCDefeaturing::ZoneLoin)
     .function("Journal", &CCDefeaturing::Journal)
     .function("DebugExtended", &CCDefeaturing::DebugExtended)
     .function("DebugTrimmed", &CCDefeaturing::DebugTrimmed)

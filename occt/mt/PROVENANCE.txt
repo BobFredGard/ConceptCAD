@@ -1,5 +1,5 @@
 image : ghcr.io/taucad/opencascade.js@sha256:10b1b3c60c88d090bef61f27f00ad838af233066a8d2e04541557c71599e9373
 recette : occt-build/recettes/conceptcad-v3.yml + extras/conceptcad_extras.cpp + conges-jonction.cjs (ChFi3d)
-date : 2026-12-09T13:41:02.546Z
-durée : 9.8 min
+date : 2026-12-10T09:44:17.898Z
+durée : 9.5 min
 conceptcad_v3.wasm 42.8 Mo

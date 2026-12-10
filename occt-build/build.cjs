@@ -56,6 +56,7 @@ function suppressionInterruptible(v){
   c=retouche(c,/(if \(aLFTrimmed\.Extent\(\)\)\s*\{\s*\/\/ Remove the internal edges)/,(m,d)=>'if (aLFTrimmed.IsEmpty()) CC_NOTE("découpe vide");\n    '+d,'découpe vide');
   c=retouche(c,/(catch \(Standard_Failure const&\)\s*\{\s*\/\/ Make sure the warning)/,(m,d)=>d.replace('{','{ CC_NOTE("exception dans le comblement");'),'exception comblement');
   c=retouche(c,/(if \(aLSRes\.Extent\(\) != theSolids\.Extent\(\)\))/,(m,d)=>'CC_NOTE("solides valides=" + std::to_string(aLSRes.Extent()) + "/" + std::to_string(theSolids.Extent()));\n  '+d,'compte des solides');
+  c=require('./suppression-zone.cjs').retoucher(c,retouche); // V1.7.43 : faces lointaines non croisées
   // V1.7.21 : prolongement des congés borné en angle (voir ccExtendFace) au lieu d'un tour complet
   c=retouche(c,'BRepLib::ExtendFace(aF, anExtLength, true, true, true, true, aFExt);','ccExtendFace(aF, anExtLength, aFExt);','prolongement');
   const prolonge=[
@@ -97,7 +98,7 @@ function suppressionInterruptible(v){
     'static std::string gCCJournal; static bool gCCDebug = false; static TopoDS_Compound gCCExt, gCCTrim;\n'+
     '#define CC_NOTE(t) do { if (gCCDebug) { gCCJournal += std::string(t) + " (l." + std::to_string(__LINE__) + ") ; "; } } while (0)\n'+
     'static void ccAdd(TopoDS_Compound& c, const TopoDS_Shape& s) { if (!gCCDebug) return; if (c.IsNull()) BRep_Builder().MakeCompound(c); BRep_Builder().Add(c, s); }\n';
-  return '// ---- CCRemoveFeatures : copie retouchée de BOPAlgo_RemoveFeatures (voir occt-build/build.cjs) ----\n'+journal+prolonge+h+'\n'+c+'\n// ---- fin CCRemoveFeatures ----\n';
+  return '// ---- CCRemoveFeatures : copie retouchée de BOPAlgo_RemoveFeatures (voir occt-build/build.cjs) ----\n'+journal+require('./suppression-zone.cjs').CODE+prolonge+h+'\n'+c+'\n// ---- fin CCRemoveFeatures ----\n';
 }
 
 // V1.7.31 : jonction d'un congé qui finit sur un petit congé existant. Deux sources de ChFi3d prises dans
