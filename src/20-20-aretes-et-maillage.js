@@ -399,14 +399,14 @@ function occSingleEdgeConcave(shape,pts,r,chamfer,cham,firstN,S0){
   try{return occSouderMorceaux(shape,[m]);}finally{try{m.delete();}catch(e){}}
 }
 // Soude des morceaux de congé à la pièce : une fusion, une unification, un contrôle. null si refusé.
-function occSouderMorceaux(shape,morceaux){
+function occSouderMorceaux(shape,morceaux,sansControle){
   if(!morceaux.length)return null;
   let res=null,outil=null;
   try{
     outil=morceaux.length===1?morceaux[0]:occCompoundOf(morceaux);
     res=occUnify(occFuse(shape,outil));
     const nSol=sh=>{const so=occSubShapes(sh,'TopAbs_SOLID'),n=so.length;occDispose(so);return n;};
-    if(occCoqueValide(res)&&nSol(res)<=nSol(shape))return res;
+    if((sansControle||occCoqueValide(res))&&nSol(res)<=nSol(shape))return res;
   }catch(e){}
   finally{if(outil&&morceaux.length>1){try{outil.delete();}catch(e){}}}
   try{res&&res.delete();}catch(e){}
@@ -778,6 +778,9 @@ function occCongeBoutsNets(base,cur,jobs){
         const c=cles[k++];
         if(c&&c[0]==='P'){
           const f=occt.TopoDS.Face_1(ex.Current());
+          // V1.7.40 : le centre d'une face est dans sa boîte — celles dont la boîte est loin du bout ne sont pas pesées
+          const bx=occFaceBoxLarge(f);
+          if(bx&&[0,1,2].some(i=>bx[0][i]>o.p[i]+2*o.r||bx[1][i]<o.p[i]-2*o.r)){try{f.delete();}catch(e){}ex.Next();continue;}
           let pris=false;
           const G=new occt.GProp_GProps_1();
           try{
@@ -874,14 +877,18 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     // case « tangentes » DÉCOCHÉE : chaque arête seule, sans chaîne tangente
     // V0.70.3 : les morceaux des coins intérieurs s'accumulent et sont soudés EN UNE FOIS (une fusion, une
     // unification, un contrôle de la pièce) ; tant que la pièce ne change pas, ses arêtes ne sont pas relues.
+    const nAvert=warns.length;
     let cur=base,E=null,Ecur=null,CL=null,CLcur=null;
     const aretes=()=>{if(Ecur!==cur){E=null;try{E=occListEdges(cur);}catch(e){}Ecur=cur;}return E;};
     const classeur=()=>{if(CLcur!==cur){try{CL&&CL.delete();}catch(e){}CL=occClassifier(cur);CLcur=cur;}return CL;};
     const enAttente=[]; // {m:morceau, j:job}
-    let soudKo=[],soudFaits=0;
+    let soudKo=[],soudFaits=0,aControler=false;
     const souder=()=>{
       if(!enAttente.length)return;
-      let nx=occSouderMorceaux(cur,enAttente.map(x=>x.m));
+      // V1.7.40 : soudure contrôlée une seule fois, à la fin, quand rien d'autre ne suit (opts.prudent : comme avant)
+      const vite=jobs.length===1&&!chamfer&&!(opts&&opts.prudent);
+      let nx=occSouderMorceaux(cur,enAttente.map(x=>x.m),vite);
+      if(nx&&vite)aControler=true;
       if(nx){if(cur!==base){try{cur.delete();}catch(e){}}cur=nx;soudFaits+=enAttente.length;}
       else{
         // refus en bloc : un par un, et le noyau pour celui qui ne passe pas
@@ -990,6 +997,10 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     if(nonFaites.length)warns.push(kindLabel+(nonFaites.length===jobs.length?' isolé impossible ('+(chamfer?'distance trop grande ?':'rayon trop grand ?')+')':' impossible sur '+nonFaites.length+'/'+jobs.length+' arête(s)'));
     if(!chamfer&&cur!==base){
       let q=null;try{q=occCongeBoutsNets(base,cur,jobs);}catch(e){q=null;}
+      if(!q&&aControler&&!occCoqueValide(cur)){ // soudure invalide : tout est repris avec un contrôle à chaque étape
+        try{cur.delete();}catch(e){}warns.length=nAvert;
+        return occFilletRun(base,jobs,warns,chamfer,Object.assign({},opts,{prudent:true}));
+      }
       if(bilan)bilan.boutsRestants=occBoutsRestants;
       if(q){try{cur.delete();}catch(e){}cur=q;warns.push(kindLabel+' : bouts en saillie retirés, congé prolongé jusqu’aux faces voisines');if(bilan)bilan.boutsNets=true;}
     }

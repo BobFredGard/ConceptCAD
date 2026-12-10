@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**997 versions**, de `2026-09-28b` à `V1.7.39` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**998 versions**, de `2026-09-28b` à `V1.7.40` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11697,3 +11697,21 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Reste** : l'aperçu du congé qui finit contre un rebord demande encore 6 s (nettoyage des bouts et contrôles sur toute la pièce).
 
 **Tests** : `test_apercu_repris`, `test_worker_noms_libres` (variable de la page lue dans le worker), `test_suppression_face_edition` (sortie par un autre outil).
+
+## V1.7.40 - Aperçu d'un congé contre un rebord : une seconde de moins, résultat identique
+
+**Demande** (Fred, 09/12 et 10/12, Carter Droit : « 2/3 secondes MAX » ; « Oui, commence » pour le bout des congés).
+
+**Correctifs** :
+- 20-70 `occApercuCalcule` : les noms de faces qui manquent sont complétés à la validation, pas pendant l'aperçu (0,75 s, reportées sur OK).
+- 20-20 `occSouderMorceaux` : la soudure d'un congé seul n'est plus contrôlée sur toute la pièce quand le nettoyage du bout, contrôlé lui aussi, la suit (0,4 s). Résultat invalide : tout est repris avec un contrôle à chaque étape (`opts.prudent`).
+- 20-20 `occCongeBoutsNets` : seules les faces proches du bout sont pesées.
+
+**Résultat** (Carter Droit, en Node) : aperçu du congé R4,25 contre le rebord 5,4 → 4,4 s ; OK après aperçu 0,5 → 1,3 s. Volume, faces, arêtes, noms et messages identiques.
+
+**Pistes écartées** :
+- couper la pièce par une boîte autour de la zone : volume changé de 1,4 mm³ selon la place des murs ;
+- ne donner au noyau que les faces voisines : elles sont prolongées en 0,1 s (au lieu de 1,4), mais leur recollage à la pièce n'est pas réussi ;
+- options du noyau (historique, parallèle) : gain nul ou faible.
+
+**Test** : `test_apercu_repris`.

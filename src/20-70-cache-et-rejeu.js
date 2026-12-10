@@ -276,11 +276,10 @@ function occApercuCalcule(cleEntree,f){
   let r=null,cp=null;
   try{
     cp=nomsPartage(ck,occShapeCopy(ck));if(!cp)return null;
-    const snap=nomsInstantane(cp);
     occApercuEnCours=true;
     try{r=occApplyXFillets(cp,[f]);}finally{occApercuEnCours=false;}
-    if(!r||!r.shape||r.shape===cp){nomsPhotoLibere(snap);return {shape:null,warnings:(r&&r.warnings)||[],err:f._err||null};}
-    nomsCompleter(r.shape,null,snap);
+    if(!r||!r.shape||r.shape===cp){return {shape:null,warnings:(r&&r.warnings)||[],err:f._err||null};}
+    // V1.7.40 : les noms qui manquent sont complétés à la reprise (OK), pas pendant l'aperçu (0,75 s sur Carter Droit)
     // noms perdus pendant le calcul : le rejeu les dira, rien n'est gardé
     if(!NOMS_PERTES.length){occApercuOublie();const g=nomsPartage(r.shape,occShapeCopy(r.shape));if(g)occApercuMemo={cle,shape:g,warnings:r.warnings.slice(),champs:occApercuChamps(f)};}
     return {shape:r.shape,warnings:r.warnings,err:null};
@@ -430,7 +429,7 @@ function* occReplayBodyGen(bid,list){
       }
       // V1.7.39 : même fonction, même entrée que l'aperçu qui vient d'être montré → son résultat
       const mA=occApercuMemo&&occApercuMemo.cle===ckPre+'§'+occApercuSig(f)?occApercuMemo:null;
-      const snapX=mA?null:nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
+      const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
       let r;
       if(mA){occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
       else r=occApplyXFillets(result,[f]);
@@ -440,7 +439,7 @@ function* occReplayBodyGen(bid,list){
       // il ne le retrouvait pas et refaisait ce congé et tout l'aval pour le même résultat
       // (barquette d'exemple : 1,9 s au lieu de 0,07 s au rejeu qui suit une ouverture).
       {const sigX=ckPre+featSig(f)+';';if(sigX!==ckKey)ckKey=sigX;}
-      if(!mA)nomsCompleter(r.shape,null,snapX);
+      nomsCompleter(r.shape,null,snapX);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
       occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
