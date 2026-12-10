@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1001 versions**, de `2026-09-28b` à `V1.7.43` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1004 versions**, de `2026-09-28b` à `V1.7.46` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11759,5 +11759,43 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 - si le solide ne se referme pas, tout est repris avec toutes les faces.
 
 **Résultat** (Carter Droit, en Node) : fin de suppression 1,44 → 0,50 s ; aperçu du congé contre le rebord 5,0 → 4,1 s. Volumes, faces, arêtes et noms identiques à chaque étape.
+
+**Test** : `test_suppression_zone`.
+
+---
+
+## V1.7.44 - Assemblage : attraper les pièces au clic gauche ; normalisés en chrome (10/12)
+
+**Demande** (Fred, 10/12) : « En mode assemblage, j'aimerais pouvoir attraper les pièces au clic gauche et les faire se déplacer en fonction des degrés de libertés laissés » (le clic gauche ne tourne donc plus la vue) ; « éléments normalisés de type Vis, Goupille, vis épaulée, clavette et rondelles : matériau Chrome » ; « douilles autotaraudeuses : acier zingué ».
+
+**Ajout** (48-assemblage-attraper) : glisser gauche sur une pièce en mode Assembler. Le mouvement est cherché par moindres carrés sur le mécanisme : la pièce, ce qui la porte, et les pièces qui referment une boucle ; relations tenues, butées respectées. La pièce glisse sans tourner quand cela suffit. Une relation cassée rend la position d'avant. Pièce libre qui en porte d'autres : elle sert de bâti, sauf si la pièce saisie n'a aucun jeu. Une étape d'annulation par geste, Échap annule.
+
+**Vue** (10-scene-3d, `orbitWire`) : en Assembler, le clic gauche ne tourne plus la vue (molette enfoncée) ; au doigt, inchangé.
+
+**Normalisés** (48-composants-normalises, `stdMatiere`) : chrome ou acier zingué à l'insertion ; une pièce identique déjà là le prend aussi, sauf si une couleur ou un matériau y a été choisi. Masse inchangée.
+
+**Test** : `test_assemblage_attraper`.
+
+---
+
+## V1.7.45 - Normalisés : en acier, aspect chrome (10/12)
+
+**Demande** (Fred) : « Le chrome c'était pour la couleur, les vis sont en acier normalement ».
+
+**Correctif** (48-composants-normalises, `stdMatiere`) : vis, vis épaulées, goupilles, clavettes et rondelles ont pour matériau l'acier (l'inox pour les vis épaulées inox) ; le chrome n'est plus que leur couleur et leur aspect au rendu. Une pièce insérée en V1.7.44 est corrigée à la prochaine insertion de la même.
+
+**Test** : `test_assemblage_attraper` (12).
+
+## V1.7.46 - Suppressions de face : presque deux fois plus rapides sur les grosses pièces, résultat identique
+
+**Demande** (Fred) : « 2/3 secondes MAX » ; « Aller, on continue ».
+
+**Cause** (Carter Droit) : la face retirée touche la grande semelle plane ; le noyau recroisait cette semelle avec ses 200 faces voisines, filetages compris (2,0 s), alors qu'une seule zone a changé. Puis les noms de faces remesuraient 2 400 centres par suppression.
+
+**Correctif** :
+- noyau (`occt-build/suppression-zone.cjs`) : une face voisine loin de la zone se recolle par ses arêtes, sans être croisée en entier ; si la pièce ne se referme pas, tout est repris comme OCCT ;
+- 20-05 : le centre d'une face inchangée est repris de l'étape d'avant (`NOMS_CENTRES`) ; une pièce déplacée remesure les siens.
+
+**Résultat** (Carter Droit, en Node, même PC chargé) : suppression de face 5,6-7,1 → 3,2-5,4 s ; calcul du noyau 2,4 → 0,9 s ; recalcul complet 60 → 49 s. Volumes, faces, arêtes et noms identiques à chaque étape. Une suppression refusée prend un peu plus de temps qu'avant (jusqu'à 2 s).
 
 **Test** : `test_suppression_zone`.

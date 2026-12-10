@@ -8,7 +8,7 @@
 |---|---|---|
 | Clic gauche | sélection (et la fonction qui a créé la face) | dessin, sélection |
 | `Ctrl+clic` | mesure seule, partout (CAO, FAO, assemblage, fonction ouverte), sans rien sélectionner ; aussi depuis un plan du repère (XY, XZ, YZ) ou un plan créé vers une face ou un cylindre — en assemblage, les plans créés des pièces apparaissent tant que `Ctrl` est tenu ; à partir de 3 faces, sélection pour `Suppr` | multi-sélection |
-| Glisser gauche | rotation autour du point visé ; sur une pièce lourde aussi, elle s'arrête dès qu'on lâche (V1.0.9) | dessin, déplacement d'entités, sélection au cadre |
+| Glisser gauche | **en Assembler (V1.7.44) : attrape la pièce et la déplace** selon ses degrés de liberté, `Échap` annule ; ailleurs : rotation autour du point visé ; sur une pièce lourde aussi, elle s'arrête dès qu'on lâche (V1.0.9) | dessin, déplacement d'entités, sélection au cadre |
 | Clic-molette glissé | rotation | rotation autour du dessin |
 | `Ctrl` + molette enfoncée, clic droit glissé | déplacement : le point saisi reste sous le curseur, rien ne glisse après le lâcher (V1.0.8) | déplacement |
 | Clic droit court | menu contextuel (matériau de rendu, masquer, isoler…) | menu contextuel / annuler l'action |

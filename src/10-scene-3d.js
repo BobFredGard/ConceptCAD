@@ -748,6 +748,7 @@ function orbitWire(el){
     if(e.button===1&&(e.ctrlKey||e.metaKey))return; // Ctrl + molette : déplacement (OrbitControls)
     if(!controls||controls.enabled===false||!controls.enableRotate)return; // esquisse : caméra figée
     try{if(typeof skEdit!=='undefined'&&skEdit)return;}catch(err){}
+    try{if(e.button===0&&asmGrabArm(e))return;}catch(err){} // mode Assembler : le clic gauche attrape les pièces (48-assemblage-attraper)
     _fo={id:e.pointerId,x:e.clientX,y:e.clientY,P:orbitPivotAt(e.clientX,e.clientY),x0:e.clientX,y0:e.clientY,vx:0,vy:0,down:true,moved:false};
   });
   el.addEventListener('wheel',orbitZoomWheel,{passive:false});
