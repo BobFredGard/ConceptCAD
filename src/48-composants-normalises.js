@@ -558,18 +558,26 @@ function stdLoop(s,pts){
     }else s.entities.push({id:skNewEid(s),t:'line',p1:a,p2:b});
   });
 }
-// V1.7.44 (Fred) : matériau d'aspect à l'insertion — visserie, goupilles, clavettes, rondelles en
-// chrome, douilles autotaraudeuses en acier zingué. La masse reste celle de la matière (doc.mat).
+// V1.7.44 (Fred) : aspect à l'insertion — visserie, goupilles, clavettes, rondelles chromées, douilles
+// autotaraudeuses en acier zingué. V1.7.45 (« le chrome c'était pour la couleur, les vis sont en
+// acier ») : le MATÉRIAU reste l'acier (ou l'inox) ; le chrome n'est que la couleur, et l'aspect au rendu.
 const STD_MATIERE={iso:'chrome',ansi:'chrome',epaul:'chrome',pin:'chrome',key:'chrome',washer:'chrome',insert:'acier-zingue'};
 function stdMatiere(d,cat){
   const m=matDef(STD_MATIERE[cat]),b=d&&d.bodies&&d.bodies[0];
   if(!m||!b||b.mat!==undefined||b.color!==undefined)return false;
-  b.mat=m.k;b.color=m.col;return true;
+  b.mat=m.k;b.color=m.col;
+  if(m.k==='chrome'){
+    b.mat=d.mat&&d.mat.name==='Inox'?'inox':'acier';
+    d.rendu={corps:{[b.id]:{mat:m.k,col:m.col}}};
+  }
+  return true;
 }
 function stdMatiereDe(c,sp){
   // Pièce identique déjà dans l'assemblage, insérée avant V1.7.44 : elle prend le matériau aussi, sauf
   // si une couleur, un matériau ou une apparence de rendu y a été choisi (pièce liée : son fichier décide)
   if(!c||asmLinkOwner(c)||!c.doc||c.doc===doc||c.doc.rendu)return;
+  const b=c.doc.bodies&&c.doc.bodies[0],m=matDef('chrome');
+  if(b&&b.mat==='chrome'&&b.color===m.col&&STD_MATIERE[sp.cat]==='chrome'){delete b.mat;delete b.color;} // insérée en V1.7.44
   if(stdMatiere(c.doc,sp.cat))c._stale=true;
 }
 function stdDoc(sp){

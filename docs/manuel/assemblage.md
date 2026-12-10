@@ -24,7 +24,7 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
   - La fonction **suit** l'autre pièce quand elle bouge ou change, même si la pièce qui la porte n'est pas celle qu'on modélise. Si la face ou l'arête disparaît, la dernière distance est gardée et la fenêtre l'indique par ⚠.
 - **FAO** permise seulement quand une **pièce** est active (pas en mode Assembler).
 - **Composant**, **Occurrence**, **Insérer** un autre fichier, **Depuis corps** pour convertir une pièce multicorps sans rien remodéliser.
-- **Normalisés** : vraies fonctions (révolution, six pans creux), avec aperçu coté. Vis, vis épaulées, goupilles, clavettes et rondelles arrivent en matériau **Chrome**, les douilles autotaraudeuses en **Acier zingué** (V1.7.44) ; la masse reste celle de l'acier.
+- **Normalisés** : vraies fonctions (révolution, six pans creux), avec aperçu coté. Vis, vis épaulées, goupilles, clavettes et rondelles arrivent en **acier** (ou inox) avec l'aspect **chrome**, les douilles autotaraudeuses en **acier zingué** (V1.7.45).
   - **Vis** ISO 4762 / ISO 10642 (pas gros par défaut, pas fins au choix), ANSI SHCS / FHCS 82° (UNC ou UNF).
   - **Vis épaulées** Emile Maurin, acier 12.9 ou inox A2 : fiches 31-52 (épaulement h8) et 31-53 (épaulement f9), longueurs et références du catalogue (la référence de commande est dans le nom). **Sur des trous** : si l'épaulement passe dans le trou, la tête se pose dessus ; si le trou est plus petit (taraudage), c'est l'épaulement qui s'y appuie.
   - **Bouchons** six pans creux DIN 906, DIN 908 et NPTF.

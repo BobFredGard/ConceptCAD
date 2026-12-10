@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1002 versions**, de `2026-09-28b` à `V1.7.44` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1003 versions**, de `2026-09-28b` à `V1.7.45` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11775,3 +11775,13 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Normalisés** (48-composants-normalises, `stdMatiere`) : chrome ou acier zingué à l'insertion ; une pièce identique déjà là le prend aussi, sauf si une couleur ou un matériau y a été choisi. Masse inchangée.
 
 **Test** : `test_assemblage_attraper`.
+
+---
+
+## V1.7.45 - Normalisés : en acier, aspect chrome (10/12)
+
+**Demande** (Fred) : « Le chrome c'était pour la couleur, les vis sont en acier normalement ».
+
+**Correctif** (48-composants-normalises, `stdMatiere`) : vis, vis épaulées, goupilles, clavettes et rondelles ont pour matériau l'acier (l'inox pour les vis épaulées inox) ; le chrome n'est plus que leur couleur et leur aspect au rendu. Une pièce insérée en V1.7.44 est corrigée à la prochaine insertion de la même.
+
+**Test** : `test_assemblage_attraper` (12).
