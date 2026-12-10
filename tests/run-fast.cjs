@@ -144,6 +144,7 @@ const SUITES = [
   'test_image_allegee',
   'test_noms_casier',
   'test_apercu_repris',
+  'test_apercu_a_part',
   'test_suppression_zone',
   'test_refs_positionnement',
   'test_worker_noms_libres',
