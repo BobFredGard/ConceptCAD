@@ -160,6 +160,13 @@ function asmInstances(cid){
   return out;
 }
 /* ── alignements ── */
+function asmAlignRemap(a,M){
+  // V1.7.41 : alignement aux identifiants d'occurrences renouvelés (composant lié, insertion). Le point
+  // d'accroche (sn) suit : il était oublié, et chaque vis posée dans un trou retombait sur l'origine.
+  if(!a)return null;
+  const r=s=>{const o={path:((s&&s.path)||[]).map(M),cg:(s&&s.cg)||null};if(s&&s.sn)o.sn=JSON.parse(JSON.stringify(s.sn));return o;};
+  return Object.assign({},a,{src:r(a.src),dst:r(a.dst)});
+}
 function asmAlignNorm(a){
   // Alignement sous sa forme V0.6.1 (src / dst = {path, cg}) ; null si inutilisable
   if(!a||typeof a!=='object')return null;
@@ -169,6 +176,8 @@ function asmAlignNorm(a){
     if(!s||typeof s!=='object'||!okFr(s.fr)||typeof s.w!=='string'||!s.f||!okV(s.f.c)||!okV(s.f.n)||(s.f.k!=='plane'&&s.f.k!=='cyl'))return null;
     const o={f:{k:s.f.k,c:s.f.c.map(Number),n:s.f.n.map(Number)},w:s.w,fr:s.fr,name:typeof s.name==='string'?s.name:'Point d’accroche'};
     if(s.f.k==='cyl'&&isFinite(+s.f.r))o.f.r=+s.f.r;
+    if(typeof s.f.nm==='string')o.f.nm=s.f.nm; // V1.7.41 : nom unique de la face
+    if(Array.isArray(s.f.rc)&&s.f.rc.length===5&&s.f.rc.every(x=>isFinite(+x)))o.f.rc=s.f.rc.map(Number);
     if(s.e&&(s.e.k==='line'||s.e.k==='circ')&&okV(s.e.m)){o.e={k:s.e.k,m:s.e.m.map(Number)};if(isFinite(+s.e.r))o.e.r=+s.e.r;}
     return o;
   };

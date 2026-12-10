@@ -13,7 +13,10 @@
    type, centre, normale ou axe, rayon), w (quel point), e (signature de l'arête), fr (dernier
    repère calculé), name}. Après un rejeu du composant, la face est retrouvée par sa signature
    (même type, même orientation, centre le plus proche), le point recalculé et la signature
-   mise à jour : l'occurrence alignée suit. Face introuvable → ⚠, position mémorisée. Sans
+   mise à jour : l'occurrence alignée suit.
+   V1.7.41 (Fred, 10/12 : « ont tendance à perdre leurs refs de positionnement », MERLIN-44-000) : la face
+   est d'abord retrouvée par son NOM unique (f.nm, 20-05-noms) ; une face qui n'est que « la moins loin »
+   n'est plus prise (asmSnapRang) ; rien n'est relu pendant un état provisoire (asmSnapProvisoire). Face introuvable → ⚠, position mémorisée. Sans
    noyau exact, le dernier repère calculé (fr) sert tel quel. */
 const ASM_SNAP_FACE=[['c','centre'],['n','nord'],['s','sud'],['e','est'],['o','ouest'],['ne','nord-est'],['no','nord-ouest'],['se','sud-est'],['so','sud-ouest']];
 const ASM_SNAP_CYL=[['a0','début de l’axe'],['am','milieu de l’axe'],['a1','fin de l’axe']];
@@ -54,6 +57,7 @@ function asmSnapExtract(shapes){
   const T=occt.GeomAbs_SurfaceType,FACE=occt.TopAbs_ShapeEnum.TopAbs_FACE,EDGE=occt.TopAbs_ShapeEnum.TopAbs_EDGE,SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE;
   (shapes||[]).forEach(sh=>{
     if(!sh)return;
+    const nomDe=typeof nomsFacesLecteur==='function'?nomsFacesLecteur(sh):null;
     const ex=new occt.TopExp_Explorer_2(sh,FACE,SH);
     while(ex.More()){
       const f=occFaceCur(ex);
@@ -92,12 +96,13 @@ function asmSnapExtract(shapes){
             F.t=[t0,t1];F.c=asmV.add(F.l,asmV.mul(F.n,(t0+t1)/2)); // milieu de l'axe (le centre de surface est hors axe)
           }
           F.edges.forEach(e=>{delete e.pts;});
-          if(F.c)faces.push(F);
+          if(F.c){const nm=nomDe&&nomDe(f);if(nm)F.nm=nm;faces.push(F);}
         }
       }catch(err){}
       ex.Next();
     }
     try{ex.delete();}catch(err){}
+    if(nomDe)nomDe.free();
   });
   const g={faces};
   try{asmSnapEdgesInto(g,shapes);}catch(err){}
@@ -170,7 +175,18 @@ function asmSnapItems(F){
 function asmSnapFaceName(F){
   return F.k==='plane'?'Face plane':'Cylindre Ø'+(+(2*F.r).toFixed(3));
 }
-function asmSnapSig(F){return {k:F.k,c:F.c.map(v=>+v.toFixed(6)),n:F.n.map(v=>+v.toFixed(6)),r:F.k==='cyl'?+F.r.toFixed(6):undefined};}
+function asmSnapRc(F){
+  // Rectangle englobant d'une face plane : centre (3) + demi-côtés (2)
+  if(F.k!=='plane'||!F.rect||!F.x||!F.y)return null;
+  const [u0,u1,v0,v1]=F.rect,c=asmV.add(F.c,asmV.add(asmV.mul(F.x,(u0+u1)/2),asmV.mul(F.y,(v0+v1)/2)));
+  return c.concat([(u1-u0)/2,(v1-v0)/2]).map(v=>+v.toFixed(6));
+}
+function asmSnapSig(F){
+  const o={k:F.k,c:F.c.map(v=>+v.toFixed(6)),n:F.n.map(v=>+v.toFixed(6)),r:F.k==='cyl'?+F.r.toFixed(6):undefined};
+  if(F.nm)o.nm=F.nm;
+  const rc=asmSnapRc(F);if(rc)o.rc=rc;
+  return o;
+}
 function asmSnapRef(F,it){
   // Référence durable d'un point d'accroche (rel.sn)
   const sn={f:asmSnapSig(F),w:it.w,fr:asmRound(it.fr),name:asmSnapFaceName(F)+' · '+it.name};
@@ -178,34 +194,77 @@ function asmSnapRef(F,it){
   return sn;
 }
 function asmSnapKey(sn){return sn?[sn.w,sn.f&&sn.f.c&&sn.f.c.join(','),sn.e&&sn.e.m&&sn.e.m.join(','),sn.fr&&sn.fr.o.join(',')].join('~'):'';}
+/* ── retrouver une face (V1.7.41) ──
+   MERLIN-44-000 : la 002 modifiée (entraxe 180 → 160), trois vis et deux pièces sautaient sur « la face
+   la moins loin » de même orientation, à 130 mm, et cette face remplaçait la leur pour toujours. Rangs :
+     0 face inchangée (même plan ou même axe, même centre) ; 1 même nom ; 2 morceau d'une face coupée ;
+   puis, pour une référence SANS nom (ancien fichier) ou une lecture sans noms :
+     3 même plan, la face contient encore le point ; 4 face avancée ou reculée le long de sa normale ;
+     cylindre : 3 même diamètre (trou déplacé), 4 même axe (diamètre changé) ; 5 même plan, plus loin ;
+     6 perçage déplacé : un cercle du même diamètre ; 7 autre face née de la même fonction.
+   Aucun rang : introuvable → ⚠, la pièce reste où elle est et sa référence est gardée. */
+function asmSnapRang(F,f,opt){
+  if(F.k!==f.k)return null;
+  const d=asmV.dot(F.n,f.n);
+  if(F.k==='plane'?d<0.999:Math.abs(d)<0.999)return null; // un cylindre peut avoir son axe retourné
+  const q=asmV.sub(F.c,f.c),s=asmV.len(q),h=Math.abs(asmV.dot(q,f.n)),lat=asmV.len(asmV.sub(q,asmV.mul(f.n,asmV.dot(q,f.n))));
+  const cyl=F.k==='cyl',mr=cyl&&Math.abs(F.r-(f.r||0))<1e-4;
+  if(s<0.01&&(!cyl||mr))return {g:0,s};
+  // nom d'ordre (« ho_27/~5 » : face rangée par numéro dans sa fonction, qui peut changer) : seule la fonction compte
+  const fn=x=>{const i=x?x.indexOf('/~'):-1;return i<0?'':x.slice(0,i);},ff=fn(f.nm),FF=fn(F.nm);
+  let meme=false;
+  if(f.nm&&F.nm&&(ff||FF)){if(ff!==FF)return null;meme=true;}
+  else if(f.nm&&F.nm){
+    if(F.nm===f.nm)return {g:1,s};
+    const b=x=>x.replace(/(#\d+)+$/,'');
+    return b(F.nm)===b(f.nm)&&(F.nm.indexOf(f.nm+'#')===0||f.nm.indexOf(F.nm+'#')===0)?{g:2,s}:null;
+  }
+  // V0.21.12 : un cylindre du MÊME diamètre passe avant tout autre, même plus loin (perçage déplacé)
+  if(cyl)return mr?{g:3,s}:lat<0.05||meme?{g:4,s:s+10*Math.abs(F.r-(f.r||0))}:null;
+  if(h<0.01){
+    const p=(opt&&opt.pt)||f.c,w=asmV.sub(p,F.c),u=asmV.dot(w,F.x),v=asmV.dot(w,F.y),R=F.rect;
+    return R&&u>=R[0]-0.01&&u<=R[1]+0.01&&v>=R[2]-0.01&&v<=R[3]+0.01?{g:3,s}:{g:5,s};
+  }
+  if(lat<1)return {g:4,s};
+  if(opt&&opt.r!=null&&(F.edges||[]).some(e=>e.k==='circ'&&Math.abs(e.r-opt.r)<1e-3))return {g:6,s};
+  return meme?{g:7,s}:null;
+}
+function asmSnapRanges(G,f,opt){
+  // Faces candidates, de la plus sûre à la moins sûre
+  return ((G&&G.faces)||[]).map(F=>({F,r:asmSnapRang(F,f,opt)})).filter(x=>x.r).sort((a,b)=>(a.r.g-b.r.g)||(a.r.s-b.r.s));
+}
 function asmSnapFind(G,sn){
-  // Face de même type et même orientation, centre le plus proche ; puis le point → {F, it} | null
+  // Face, puis point de cette face → {F, it, g} | null
   if(!G||!sn||!sn.f)return null;
-  let best=null;
-  G.faces.forEach(F=>{
-    if(F.k!==sn.f.k)return;
-    const d=asmV.dot(F.n,sn.f.n);
-    if(F.k==='plane'?d<0.999:Math.abs(d)<0.999)return; // un cylindre peut avoir son axe retourné
-    let s=asmV.len(asmV.sub(F.c,sn.f.c));
-    // V0.21.12 : un cylindre du MÊME diamètre passe avant tout autre, même plus loin — un perçage
-    // Ø8 déplacé au-delà des vis laissait le Ø9 d'une vis plus proche : la goupille y sautait,
-    // et la référence réécrite sur ce trou ne revenait jamais. Autre diamètre : repli (Ø modifié).
-    const sr=F.k==='cyl'&&Math.abs(F.r-(sn.f.r||0))<1e-4?0:1;
-    if(F.k==='cyl')s+=10*Math.abs(F.r-(sn.f.r||0));
-    if(!best||sr<best.sr||(sr===best.sr&&s<best.s))best={F,s,sr};
-  });
-  if(!best)return null;
-  const items=asmSnapItems(best.F);
-  let it=null;
-  if(sn.e){
-    let bd=Infinity;
-    items.forEach(q=>{if(!q.e||q.e.k!==sn.e.k||q.w!==sn.w)return;
-      // extrémité : celle qui est la plus proche du point précédent
-      const ref=sn.w==='ep'&&sn.fr?sn.fr.o:sn.e.m;
-      const d=asmV.len(asmV.sub(sn.w==='ep'?q.fr.o:q.e.m,ref))+(q.e.r!=null&&sn.e.r!=null?10*Math.abs(q.e.r-sn.e.r):0);
-      if(d<bd){bd=d;it=q;}});
-  }else it=items.find(q=>q.w===sn.w&&!q.e)||null;
-  return it?{F:best.F,it}:null;
+  const opt={pt:sn.fr&&sn.fr.o,r:sn.e&&sn.e.k==='circ'&&sn.e.r!=null?sn.e.r:null};
+  for(const x of asmSnapRanges(G,sn.f,opt)){
+    const items=asmSnapItems(x.F);
+    let it=null;
+    if(sn.e){
+      let bd=Infinity;
+      items.forEach(q=>{if(!q.e||q.e.k!==sn.e.k||q.w!==sn.w)return;
+        // extrémité : celle qui est la plus proche du point précédent
+        const ref=sn.w==='ep'&&sn.fr?sn.fr.o:sn.e.m;
+        const dr=q.e.r!=null&&sn.e.r!=null?Math.abs(q.e.r-sn.e.r):0,v=asmV.sub(sn.w==='ep'?q.fr.o:q.e.m,ref);
+        // cercle d'un autre diamètre : seulement sur le même axe (perçage agrandi)
+        if(dr>1e-3&&asmV.len(asmV.sub(v,asmV.mul(sn.f.n,asmV.dot(v,sn.f.n))))>0.05)return;
+        const d=asmV.len(v)+10*dr;
+        if(d<bd){bd=d;it=q;}});
+    }else it=items.find(q=>q.w===sn.w&&!q.e)||null;
+    if(it)return {F:x.F,it,g:x.r.g};
+  }
+  return null;
+}
+function asmSnapProvisoire(){
+  // V1.7.41 : le solide affiché du composant ouvert n'est pas la pièce finie (retour en arrière dans
+  // l'historique, fonction ou esquisse en cours, calcul au worker) : rien ne s'y lit. L'empreinte du
+  // document, elle, est la même : sans ce garde, les faces d'une pièce à demi construite passaient
+  // pour les siennes.
+  try{if(typeof tlMark!=='undefined'&&tlMark)return true;}catch(e){}
+  try{if(typeof occSkipFeat!=='undefined'&&occSkipFeat)return true;}catch(e){}
+  try{if(typeof skEdit!=='undefined'&&skEdit)return true;}catch(e){}
+  try{if((doc.features||[]).some(f=>f&&f._calc))return true;}catch(e){}
+  return false;
 }
 function asmSnapFresh(c){return !!(c&&c._snapG&&c._snap&&c._snapG.h===c._snap.hash&&!c._stale);}
 function asmSnapGeomOf(c){
@@ -213,10 +272,16 @@ function asmSnapGeomOf(c){
   // silencieux du composant si besoin, comme la mise en plan)
   if(!c||!c._snap||typeof occHas!=='function'||!occHas())return null;
   if(asmSnapFresh(c))return c._snapG.g;
+  if(c.doc===doc&&asmSnapProvisoire()&&c._snapG)return c._snapG.g; // pièce à demi construite : les faces d'avant
   let g=null;
   const pre=c._snapGpre;delete c._snapGpre; // relevées à la capture (47, V0.99.16)
   if(pre&&pre.h===c._snap.hash)g=pre.g;
-  else try{g=asmSnapExtract(asmExactOfQuiet(c).map(b=>b.shape));}catch(e){g=null;}
+  else try{
+    if((c.doc.bodies||[]).some(b=>b&&c.doc.bodyVis&&c.doc.bodyVis[b.id]===false)){ // corps masqués compris
+      const L=c.doc===doc?asmExactActive(true,true):asmExactQuiet(c,true);
+      try{g=asmSnapExtract(L.map(b=>b.shape));}finally{L.forEach(b=>{try{b.shape.delete();}catch(e){}});}
+    }else g=asmSnapExtract(asmExactOfQuiet(c).map(b=>b.shape));
+  }catch(e){g=null;}
   c._snapG={h:c._snap.hash,g};
   if(g&&g.faces.length&&c._snap.exact){try{asmCacheSnapGSave(c,g).catch(()=>{});}catch(e){}} // gardées pour la prochaine ouverture (47-assemblage-cache)
   return g;
@@ -225,13 +290,18 @@ function asmSnapFrame(cid,sn){
   // Repère du point d'accroche dans le composant cid. Géométrie à jour en cache : recalculé (et
   // la référence suit la face) ; sinon le dernier repère calculé. null : face introuvable.
   const c=asmComp(cid);
-  if(asmSnapFresh(c)&&c._snapG.g){
+  if(asmSnapFresh(c)&&c._snapG.g&&!(c.doc===doc&&asmSnapProvisoire())){
     const r=asmSnapFind(c._snapG.g,sn);
     if(!r){sn.miss=true;return null;}
     delete sn.miss;
-    const nw=asmSnapRef(r.F,r.it);sn.f=nw.f;if(nw.e)sn.e=nw.e;sn.fr=nw.fr;sn.name=nw.name; // nom à jour (Ø compris)
+    const nw=asmSnapRef(r.F,r.it);
+    // centre de face : un trou ou une poche de plus déplace le centre de surface de quelques dixièmes ;
+    // tant que le contour (rectangle) et le plan n'ont pas bougé, le point choisi ne bouge pas
+    if(sn.w==='c'&&sn.f.rc&&nw.f.rc&&sn.f.rc.every((v,i)=>Math.abs(v-nw.f.rc[i])<1e-3)&&asmV.len(asmV.sub(sn.f.n,nw.f.n))<1e-6)nw.fr.o=sn.fr.o.slice();
+    if(!nw.f.nm&&sn.f.nm)nw.f.nm=sn.f.nm; // lecture sans noms : le nom connu est gardé
+    sn.f=nw.f;if(nw.e)sn.e=nw.e;sn.fr=nw.fr;sn.name=nw.name; // nom à jour (Ø compris)
   }
-  if(sn.miss&&!asmSnapFresh(c))return null;
+  if(sn.miss)return null;
   const f=sn.fr;return f?{o:f.o.slice(),x:f.x.slice(),y:f.y.slice(),z:f.z.slice()}:null;
 }
 function asmSnapUses(){
@@ -249,12 +319,13 @@ function asmSnapUses(){
   })));
   return out;
 }
-let asmSnapBusy=false;
+let asmSnapBusy=false,asmSnapLater=null;
 function asmSnapSync(){
   // Composants visés dont la géométrie a changé : faces relues, alignements recalculés.
   // → 0 rien à relire, 1 relu sans mouvement, 2 des occurrences ont bougé
   if(!asm||asmSnapBusy)return 0;
-  const uses=asmSnapUses().filter(u=>!asmSnapFresh(asmComp(u.comp)));
+  const prov=asmSnapProvisoire();
+  const uses=asmSnapUses().filter(u=>{const c=asmComp(u.comp);return !asmSnapFresh(c)&&!(prov&&c&&c.doc===doc);});
   if(!uses.length)return 0;
   asmSnapBusy=true;
   try{
@@ -266,6 +337,9 @@ function asmSnapSync(){
 }
 function asmSnapSyncSoon(){
   if(asmSnapBusy||!asm)return;
+  if(asmSnapProvisoire()){ // relu dès que la pièce est de nouveau entière
+    if(!asmSnapLater)try{asmSnapLater=setTimeout(()=>{asmSnapLater=null;asmSnapSyncSoon();},1000);if(asmSnapLater&&asmSnapLater.unref)asmSnapLater.unref();}catch(e){}
+  }
   try{setTimeout(()=>{try{const r=asmSnapSync();if(r)asmNotify(r===1);}catch(e){}},0);}catch(e){}
 }
 /* ── interface : clic sur une face pendant Aligner ── */

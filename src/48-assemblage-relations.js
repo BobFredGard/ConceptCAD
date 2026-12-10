@@ -33,8 +33,9 @@ function asmConsRefNorm(r){
   if(r.pl&&typeof r.pl==='object'&&['XY','XZ','YZ'].includes(r.pl.p))o.pl={cg:typeof r.pl.cg==='string'?r.pl.cg:null,p:r.pl.p};
   else if(r.f&&(r.f.k==='plane'||r.f.k==='cyl')&&okV(r.f.c)&&okV(r.f.n)){
     o.f={k:r.f.k,c:r.f.c.map(Number),n:r.f.n.map(Number)};if(r.f.k==='cyl')o.f.r=+r.f.r||0;
+    if(typeof r.f.nm==='string')o.f.nm=r.f.nm; // V1.7.41 : nom unique
     // V0.99.36 : plan milieu entre deux faces planes parallèles (f, f2)
-    if(r.f.k==='plane'&&r.f2&&r.f2.k==='plane'&&okV(r.f2.c)&&okV(r.f2.n))o.f2={k:'plane',c:r.f2.c.map(Number),n:r.f2.n.map(Number)};}
+    if(r.f.k==='plane'&&r.f2&&r.f2.k==='plane'&&okV(r.f2.c)&&okV(r.f2.n)){o.f2={k:'plane',c:r.f2.c.map(Number),n:r.f2.n.map(Number)};if(typeof r.f2.nm==='string')o.f2.nm=r.f2.nm;}}
   else if(r.e&&r.e.k==='line'&&okV(r.e.m)&&okV(r.e.d))o.e={k:'line',m:r.e.m.map(Number),d:r.e.d.map(Number)};
   else if(r.e&&r.e.k==='circ'&&okV(r.e.c)&&okV(r.e.n)&&isFinite(+r.e.r))o.e={k:'circ',c:r.e.c.map(Number),n:r.e.n.map(Number),r:+r.e.r};
   else if(okV(r.v))o.v=r.v.map(Number);
@@ -58,19 +59,9 @@ function asmConsRemap(L,M){
 }
 function asmConsName(L,k){return k.name||('Relation '+(L.indexOf(k)+1));}
 function asmConsFind(G,f){
-  // Face de même type et même orientation, centre le plus proche (même Ø d'abord), comme les
-  // points d'accroche (48-assemblage-accroches : asmSnapFind)
-  let best=null;
-  (G&&G.faces||[]).forEach(F=>{
-    if(F.k!==f.k)return;
-    const d=asmV.dot(F.n,f.n);
-    if(F.k==='plane'?d<0.999:Math.abs(d)<0.999)return;
-    let s=asmV.len(asmV.sub(F.c,f.c));
-    const sr=F.k==='cyl'&&Math.abs(F.r-(f.r||0))<1e-4?0:1;
-    if(F.k==='cyl')s+=10*Math.abs(F.r-(f.r||0));
-    if(!best||sr<best.sr||(sr===best.sr&&s<best.s))best={F,s,sr};
-  });
-  return best?best.F:null;
+  // Face retrouvée comme les points d'accroche (48-assemblage-accroches : asmSnapRang)
+  const L=asmSnapRanges(G,f,null);
+  return L.length?L[0].F:null;
 }
 const asmR6=p=>p.map(v=>Math.round(v*1e6)/1e6);
 function asmEdgeSig(E){return E.k==='line'?{k:'line',m:asmR6(E.m),d:asmR6(E.d)}:{k:'circ',c:asmR6(E.c),n:asmR6(E.n),r:+(+E.r).toFixed(6)};}
@@ -106,18 +97,20 @@ function asmConsLocal(cid,ref){
   }
   const c=asmComp(cid);
   if(ref.e||ref.v){
-    if(typeof asmSnapFresh==='function'&&asmSnapFresh(c)&&c._snapG.g&&Array.isArray(c._snapG.g.edges)){
+    if(typeof asmSnapFresh==='function'&&asmSnapFresh(c)&&c._snapG.g&&Array.isArray(c._snapG.g.edges)&&!(c.doc===doc&&asmSnapProvisoire())){
       const g=c._snapG.g;
       if(ref.e){const E=asmConsFindEdge(g,ref.e);if(!E)return null;ref.e=asmEdgeSig(E);}
       else{const q=asmConsFindVert(g,ref.v);if(!q)return null;ref.v=asmR6(q);}
     }
     return asmConsEdgeGeo(ref);
   }
-  if(typeof asmSnapFresh==='function'&&asmSnapFresh(c)&&c._snapG.g){
+  if(typeof asmSnapFresh==='function'&&asmSnapFresh(c)&&c._snapG.g&&!(c.doc===doc&&asmSnapProvisoire())){
     const F=asmConsFind(c._snapG.g,ref.f);
     if(!F)return null;
-    ref.f=asmSnapSig(F); // la référence suit la face (rejeu du composant)
-    if(ref.f2){const F2=asmConsFind(c._snapG.g,ref.f2);if(!F2)return null;ref.f2=asmSnapSig(F2);}
+    const sig=(F,f)=>{const s=asmSnapSig(F);delete s.rc;if(!s.nm&&f.nm)s.nm=f.nm;return s;};
+    const F2=ref.f2?asmConsFind(c._snapG.g,ref.f2):null;if(ref.f2&&!F2)return null;
+    ref.f=sig(F,ref.f); // la référence suit la face (rejeu du composant)
+    if(F2)ref.f2=sig(F2,ref.f2);
   }
   const f=ref.f;if(!f)return null;
   if(ref.f2)return asmConsMid(f,ref.f2);

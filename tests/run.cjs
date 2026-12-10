@@ -434,6 +434,7 @@ const SUITES = [
   "test_engrenages_paire",
   "test_composants_plan",
   "test_composants_accroches",
+  "test_refs_positionnement",
   "test_composants_apparence",
   "test_extrusion_dynamique",
   "test_fenetre_dynamique",

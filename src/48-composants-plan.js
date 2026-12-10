@@ -29,11 +29,11 @@ function asmPlanSig(){
   return asmHash(JSON.stringify(asmPlanInstances().map(i=>{const c=asmComp(i.comp);
     return [i.path.join('/'),asmRound(i.F),c&&c._snap?c._snap.hash:'',c&&c._stale?1:0];})));
 }
-function asmExactQuiet(c){
+function asmExactQuiet(c,caches){
   // Solides exacts d'un composant SANS l'activer : document échangé le temps du rejeu
   const d0=doc,a0=asm.active,s0=occSkipFeat;
   let out=[];
-  try{doc=c.doc;asm.active=c.id;occSkipFeat=null;out=asmExactActive(true);}
+  try{doc=c.doc;asm.active=c.id;occSkipFeat=null;out=asmExactActive(true,caches);}
   finally{doc=d0;asm.active=a0;occSkipFeat=s0;}
   return out;
 }

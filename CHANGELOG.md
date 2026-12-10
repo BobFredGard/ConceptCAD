@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**998 versions**, de `2026-09-28b` à `V1.7.40` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**999 versions**, de `2026-09-28b` à `V1.7.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11715,3 +11715,22 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 - options du noyau (historique, parallèle) : gain nul ou faible.
 
 **Test** : `test_apercu_repris`.
+
+## V1.7.41 - Assemblage : les pièces posées gardent leurs références
+
+(Fred, 10/12 : « les pièces standard assemblées ou même des pièces seules ont tendance à perdre leurs refs de positionnement »).
+
+**Cause** (sauvegardes de MERLIN-44-000, 10/12, 8 h 53 → 8 h 57, entraxe 180 → 160 de la 002) :
+- une face visée qui n'était pas là au moment de la relecture était remplacée par « la moins loin » de même orientation (jusqu'à 130 mm), et la référence réécrite sur elle, sans retour possible ;
+- la relecture se faisait aussi sur une pièce à demi construite (marqueur de l'historique, fonction ou esquisse en cours), que l'empreinte du document ne distingue pas ;
+- un assemblage lié ou inséré dans un autre oubliait les points d'accroche : chaque vis revenait à l'origine de sa pièce ;
+- « centre de face » = centre de surface : un trou de plus décalait la pièce de quelques dixièmes.
+
+**Correctif** :
+- 48-assemblage-accroches : `asmSnapRang` / `asmSnapFind` — face inchangée, puis nom unique (`f.nm`), puis rangs géométriques sûrs ; sinon ⚠, position et référence gardées. Nom d'ordre (« ho_27/~5 ») : seule la fonction compte. `asmSnapProvisoire` : rien n'est relu sur une pièce à demi construite. Corps masqués lus quand même. Centre de face inchangé tant que le contour l'est (`f.rc`).
+- 48-assemblage-relations : `asmConsFind` suit les mêmes rangs.
+- 46 `asmAlignRemap` : le point d'accroche suit dans les composants liés (lecture, écriture) et les insertions.
+
+**Reste** : les relations sur une arête ou un sommet se retrouvent encore par la position seule ; une référence déjà perdue dans un fichier est à reposer.
+
+**Tests** : `test_refs_positionnement` (8 contrôles échouent sans la correction) ; MERLIN-44-000 rejoué en Node : vis et goupilles suivent l'entraxe.
