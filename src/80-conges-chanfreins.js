@@ -118,6 +118,7 @@ function enterExactFilletMode(editF,kind){
     filModeX.remp=filModeX.perdues.length?0:null;
   }
   buildExactOverlay();renderExactPanel();paintExact();
+  try{if(occLive&&occLive.shape)apWkPrepare(occLive.shape);}catch(e){}
   xPreviewUpdate(); // création comme édition : l'aperçu part dès l'entrée, sur la sélection chargée
   faceEl.textContent=editing
     ?`Édition « ${editing.name} » : ✕ ou clic sur une ligne de la liste = retirer · arête/face 3D = ajouter · ${filModeX.edges.length} arêtes · « Enregistrer » valide, Échap/Annuler restitue.`
@@ -129,6 +130,7 @@ function exitExactFilletMode(silent){
   const wasEditing=!!filModeX.editing;
   if(wasEditing)occSkipFeat=null;
   filModeX=null;xHover=null;
+  try{apWkFinMode();}catch(e){}
   try{xPrevRemove();}catch(e){}
   const o=scene.getObjectByName('filEdges');if(o)scene.remove(o);{const orb=scene.getObjectByName('filRibbons');if(orb)scene.remove(orb);}
   if(wasEditing){tlEditUnlock();markDirty();try{rebuild();}catch(e){}} // lève le verrou : la fonction modifiée ET celles qui suivent sont régénérées
@@ -351,14 +353,20 @@ function xPreviewUpdate(){
     // V1.7.39 : l'aperçu calcule la fonction que « OK » créera, avec le code du rejeu, sur le corps qui la recevra ;
     // son résultat est repris à la validation (20-70 occApercuCalcule). L'ancien calcul d'aperçu, en retard sur
     // « Appliquer » (bouts de congés, réparation), ne sert plus que sans point de contrôle.
-    let pv=null,baseV=base,tbV=tb,avert=null;
+    let pv=null,baseV=base,tbV=tb,avert=null,dessin=null;
     try{
       const fT=xFonctionApercu(),cps=bodies.filter(b=>b&&b.kind==='body'&&!b.ghost&&!b.preview&&b.shape);
       const bc=fT&&cps.find(b=>b.sig&&b.bodyId===fT.body);
-      const R=bc?occApercuCalcule(bc.sig,fT):null;
+      // V1.7.47 : grosse pièce → calculé à part (21-apercu-conge-calcul), l'écran reste libre
+      const wk=bc?apWkAsk(bc.sig,fT,bc.shape,bc.bodyId):null;
+      if(wk&&wk.attente){faceEl.textContent=xLabel(filModeX.kind)+' : aperçu en calcul… vous pouvez tourner la vue, changer une valeur ou valider.';return;}
+      if(wk)filModeX._failSig=sig; // refus venu du worker : pas de sonde de rayons sur la page (plusieurs secondes figées)
+      const R=wk?{shape:null,warnings:wk.echec.warnings,err:wk.echec.err}:bc?occApercuCalcule(bc.sig,fT):null;
+      if(wk)filModeX._prevMsg=(R.err?[R.err]:[...new Set(R.warnings)]).join(' · ')||'aperçu impossible';
       if(R){
         pv=R.shape?{shape:R.shape}:{shape:null,warns:R.err?[R.err]:[...new Set(R.warnings)]};
         avert=R.shape&&R.warnings.length?R.warnings:null;
+        dessin=bc.mesh?apWkDessin(bc.sig,fT,bc.mesh.geometry):null;
         baseV=bc.shape;tbV=cps.length>1?{b:bc,E:null}:null;
       }
     }catch(e){pv=null;}
@@ -394,16 +402,18 @@ function xPreviewUpdate(){
       xPrevRemove();
       return;
     }
-    xPreviewShow(pv.shape,baseV,tbV,sig);
+    xPreviewShow(pv.shape,baseV,tbV,sig,dessin);
+    if(dessin&&!avert)faceEl.textContent=xLabel(filModeX.kind)+' : aperçu prêt — OK pour valider.';
     if(avert)faceEl.textContent=xLabel(filModeX.kind)+' (aperçu) : '+avert.join(' · ');
   }catch(e){xPrevRemove();}
 }
-function xPreviewShow(sh,base,tb,sig){
+function xPreviewShow(sh,base,tb,sig,dessin){
   // Aperçu : le résultat à la place de la pièce, faces nouvelles en orange (sortie de xPreviewUpdate, V1.3.10)
   try{
     let g=null,isNew=null;
-    try{g=occTessellate(sh,0.5);}catch(e){g=null;}
-    try{isNew=xNewFaces(base,sh);}catch(e){isNew=null;}
+    if(dessin){g=dessin.g;isNew=dessin.neuf;} // V1.7.47 : dessin déjà prêt (21-apercu-conge-calcul)
+    else{try{g=occTessellate(sh,0.5);}catch(e){g=null;}}
+    if(!isNew)try{isNew=xNewFaces(base,sh);}catch(e){isNew=null;}
     try{sh.delete();}catch(e){}
     if(!g){xPrevRemove();return;}
     xPrevRemove();
@@ -1072,6 +1082,7 @@ function applyExactFillet(){
   if(filModeX.mode3f){x3Apply(ed);return;}
   const r=parseFloat(filModeX.radius);
   if(!filModeX.sel.length){faceEl.textContent=label+' : sélectionnez au moins une arête.';return;}
+  if(apWkEnCours()){filModeX._okAttente=true;faceEl.textContent=label+' : calcul en cours… validé dès qu’il est prêt.';return;} // V1.7.47
   if(!(r>0)&&filModeX.sel.some(s=>!(s.r>0))){faceEl.textContent=label+' : '+(xIsChamfer(k)?'distance':'rayon')+' invalide.';return;}
   // pos0 = position d'origine figée à la sélection : c'est elle la référence durable (celle que
   // xAnchorMatch relit pour départager un arc de congé de son segment colinéaire, et celle qui

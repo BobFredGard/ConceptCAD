@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1004 versions**, de `2026-09-28b` à `V1.7.46` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1005 versions**, de `2026-09-28b` à `V1.7.47` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11799,3 +11799,18 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Résultat** (Carter Droit, en Node, même PC chargé) : suppression de face 5,6-7,1 → 3,2-5,4 s ; calcul du noyau 2,4 → 0,9 s ; recalcul complet 60 → 49 s. Volumes, faces, arêtes et noms identiques à chaque étape. Une suppression refusée prend un peu plus de temps qu'avant (jusqu'à 2 s).
 
 **Test** : `test_suppression_zone`.
+
+## V1.7.47 - Congés et chanfreins : l'écran ne se fige plus pendant l'aperçu
+
+**Demande** (Fred, Carter Droit) : « faire en sorte que ce soit fluide pour l'opérateur » ; « le carter reste long et lague le temps de faire apparaître les chanfreins ».
+
+**Cause** : l'aperçu se calculait sur la page (8 s figées) et remaillait les 2 000 faces (4,5 s) ; puis, après chaque modification, une cote 3D dont les faces ont disparu les cherchait en remesurant 482 fois la découpe « à travers tout » (12 s).
+
+**Correctif** :
+- `21-apercu-conge-calcul` : sur une pièce de plus de 300 faces, l'aperçu est calculé par un worker, avec le code de la page ; on tourne la vue, on change la valeur ; « OK » pendant le calcul est appliqué dès qu'il est prêt. Donnée imprévue ou panne : calcul sur la page, comme avant ;
+- le dessin reprend les triangles déjà à l'écran, seules les faces neuves sont maillées (par le worker) ;
+- 20-30 : étendue d'une extrusion « à travers tout » mesurée une fois par recherche de face.
+
+**Résultat** (Carter Droit, appli réelle) : aperçu, écran figé 12 s → 0,25 s deux fois, calcul de 7 à 9 s à part ; blocage de 12 s après chaque modification supprimé. La validation fige encore 3 à 4 s.
+
+**Test** : `test_apercu_a_part` (même pièce, mêmes noms, même dessin).

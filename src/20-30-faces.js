@@ -104,6 +104,10 @@ function occFaceRef(f){
   if(!n||!b)return null;
   return {pos:b.pos.map(v=>+v.toFixed(3)),dim:b.dim.map(v=>+v.toFixed(3)),n:n.map(v=>+v.toFixed(4))};
 }
+/* V1.7.47 (Fred, Carter Droit : « le carter reste long et lague ») : l'étendue d'une extrusion « à travers tout » se
+   mesure sur toute la pièce (10 ms) ; la recherche d'une face la remesurait pour chaque candidate (482 → 5 s), deux
+   fois après chaque modification dès qu'une cote 3D avait perdu ses faces. Une mesure par recherche suffit. */
+let ANCRE_ETENDUES=null; // esquisse → étendues, le temps d'une recherche
 function faceAnchorScore(c,ref){
   // Cohérence d'une face candidate avec l'ancre d'esquisse mémorisée : la face est-elle
   // (encore) celle que l'ancre désigne ? Test en 2D esquisse (insensible aux découpes
@@ -117,7 +121,11 @@ function faceAnchorScore(c,ref){
     const q=[dx*B.u.x+dy*B.u.y+dz*B.u.z,dx*B.v.x+dy*B.v.y+dz*B.v.z,dx*B.n.x+dy*B.n.y+dz*B.n.z];
     // Antériorité : la face doit appartenir à la tranche COURANTE de son extrusion
     // (suit les changements de hauteur — c'est tout l'objet de cette passe).
-    const spans=(doc.features||[]).filter(f=>f.type==='extrude'&&f.sketchId===a.sk&&f.visible!==false).map(f=>extrudeSpan(f));
+    let spans=ANCRE_ETENDUES&&ANCRE_ETENDUES.get(a.sk);
+    if(!spans){
+      spans=(doc.features||[]).filter(f=>f.type==='extrude'&&f.sketchId===a.sk&&f.visible!==false).map(f=>extrudeSpan(f));
+      if(ANCRE_ETENDUES)ANCRE_ETENDUES.set(a.sk,spans);
+    }
     if(spans.length&&!spans.some(d=>q[2]>=d.lo-1.5&&q[2]<=d.hi+1.5))return null;
     const P=s.points||{};
     if(a.t==='p'){
@@ -161,6 +169,10 @@ function occFindFace(shape,ref){
   return g;
 }
 function occFindFace0(shape,ref){
+  const et0=ANCRE_ETENDUES;ANCRE_ETENDUES=new Map();
+  try{return occFindFace1(shape,ref);}finally{ANCRE_ETENDUES=et0;}
+}
+function occFindFace1(shape,ref){
   if(!ref.anchor){try{const a0=xAnchorFor(ref.pos);if(a0)ref.anchor=a0;}catch(e){}}
   const SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE;
   const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
@@ -1109,7 +1121,8 @@ function occFindFaceAny(shape,ref){
     }
     return parNom;
   }
-  const g=occFindFaceAny0(shape,ref);
+  let g=null;const et0=ANCRE_ETENDUES;ANCRE_ETENDUES=new Map();
+  try{g=occFindFaceAny0(shape,ref);}finally{ANCRE_ETENDUES=et0;}
   nomsRefNote(shape,ref,g);
   return g;
 }

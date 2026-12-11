@@ -23,7 +23,7 @@ const FAO_WK_BANDEAU=/\/\* ═+ (\S+) — [^\n]*?═+ \*\//g;
 // Noms que le worker fournit lui-même, ou qui n'ont aucun effet sur un parcours
 const FAO_WK_FOURNIS={doc:1,bodies:1,faoFineGeo:1,faoMeshFromBodyFine:1,faoMeshFromBodyMid:1};
 const FAO_WK_MUETS={faceEl:1}; // message d'état : sans effet sur le calcul
-function faoWkDecoupe(texte){
+function faoWkDecoupe(texte,sections){
   // Le script de la page, découpé par ses bandeaux (build.js) : {dedans, dehors}
   const m=[];let x;
   FAO_WK_BANDEAU.lastIndex=0;
@@ -31,7 +31,7 @@ function faoWkDecoupe(texte){
   const dedans=[],dehors=[];
   m.forEach(function(s,k){
     const bloc=texte.slice(s.i,k+1<m.length?m[k+1].i:texte.length);
-    (FAO_WK_SECTION.test(s.nom)?dedans:dehors).push(bloc);
+    ((sections||FAO_WK_SECTION).test(s.nom)?dedans:dehors).push(bloc);
   });
   return {dedans:dedans.join('\n'),dehors:dehors.join('\n')};
 }
