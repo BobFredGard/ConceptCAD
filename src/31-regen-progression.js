@@ -317,6 +317,7 @@ function rebuildEdit(apres){
 function fondFinir(sync){
   // pièce affichée mise à jour (les points de contrôle sont prêts), puis ce qui attendait
   try{if(regenUi&&regenUi.libre)regenUiHide();}catch(e){}
+  const selG=!sync&&typeof delSelPhoto==='function'?delSelPhoto():null; // V1.7.53 : faces choisies pendant le calcul
   try{rebuild();}catch(e){}
   const L=fondApres.splice(0);
   L.forEach(fn=>{try{fn();}catch(e){}});
@@ -328,6 +329,7 @@ function fondFinir(sync){
     }catch(e){}
     try{refreshParts();}catch(e){}
     try{if(typeof faoRegenFlush==='function')faoRegenFlush();}catch(e){}
+    if(selG)delSelRemettre(selG);
   }
 }
 try{if(typeof window!=='undefined')window.fondInfo=()=>({enCours:fondActif>0,dernier:fondDernier,off:fondOff,maillage:typeof fondMaillageDernier!=='undefined'?fondMaillageDernier:null});}catch(e){}

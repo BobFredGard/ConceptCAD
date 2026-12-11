@@ -131,9 +131,14 @@ function coqueOrdOf(ref){
   // faces d'un marquage. Avant : occFaceAt(rang) reparcourait le solide depuis le début
   // pour CHAQUE face candidate, et pour chaque face mémorisée — O(faces²) par face, des
   // secondes à l'entrée en édition d'une sélection nombreuse sur une grosse pièce.
+  // V1.7.53 (Fred : « à la modification d'une suppression, il faut voir les faces déjà sélectionnées ») : le corps de
+  // la fonction d'abord. Sur une copie de corps, la face était trouvée sur le corps SOURCE, masqué : rien d'allumé
   const k=coqueKey(ref);
-  for(const b of bodies){
+  const fe=coqueMode&&coqueMode.editing?doc.features.find(x=>x.id===coqueMode.editing):null,bc=fe&&fe.body;
+  const rangB=b=>b.id===bc||b.bodyId===bc?0:b.visible!==false?1:2;
+  for(const b of bodies.slice().sort((p,q)=>rangB(p)-rangB(q))){
     if(b.kind!=='body'||!b.mesh||!b.shape)continue;
+    if(coqueMode&&coqueMode.del&&bc&&rangB(b))continue;
     let idx=coqueOrdIdx&&coqueOrdIdx.get(b.shape);
     if(!idx){
       idx=new Map();
@@ -155,6 +160,40 @@ function coqueOrdOf(ref){
     if(o!==undefined){ref._bid=b.id;return o;}
   }
   return -1;
+}
+function coqueDelTri(){
+  // Suppression de face en modification : faces déjà retirées par une suppression précédente ôtées de la liste ;
+  // les autres, si leur place a bougé, retrouvées comme au rejeu (nom, position) — c'est lui qui les retire
+  const f=doc.features.find(x=>x.id===coqueMode.editing),b=f&&bodies.find(x=>x.kind==='body'&&x.shape&&(x.id===f.body||x.bodyId===f.body));
+  if(!b)return;
+  const refs=delDejaRefs(f);
+  coqueMode.faces=coqueMode.faces.filter(r=>{
+    if(r._ord>=0)return true;
+    if(delDeja(b.shape,r,refs)){coqueMode._deja=(coqueMode._deja||0)+1;return false;}
+    let h=null;
+    try{
+      h=occFindFaceAny(b.shape,JSON.parse(JSON.stringify(r)));
+      if(h){
+        const ex=new occt.TopExp_Explorer_2(b.shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
+        for(let o=0;ex.More();o++,ex.Next())if(occAvec(ex.Current(),c=>c.IsSame(h))){r._ord=o;r._bid=b.id;break;}
+        try{ex.delete();}catch(e){}
+      }
+    }catch(e){}finally{try{if(h)h.delete();}catch(e){}}
+    return true;
+  });
+}
+function coqueApresRejeu(){
+  // La pièce vient d'être redessinée pendant la modification (réponse d'un calcul de fond) : rangs et surbrillance refaits
+  if(!occLive||!occLive.shape)return;
+  coqueMode._stats=coqueMarkByPosition();
+  if(coqueMode.del){
+    coqueDelTri();
+    const att=delWkPending()>0; // une suppression précédente se calcule encore : rien n'est perdu pour l'instant
+    coqueMode.faces.forEach(r=>{r._perdue=!att&&!(r._ord>=0);});
+    const ip=coqueMode.faces.findIndex(r=>r._perdue);coqueMode.remp=ip>=0?ip:null;
+    renderCoquePanel();
+  }
+  coquePaint();
 }
 function coqueMarkByPosition(){
   // Re-fait correspondre chaque face mémorisée au solide courant, UNE PAR UNE : une face
@@ -297,6 +336,7 @@ function enterCoqueMode(editF){
     // faces perdues au dernier rejeu : la première attend déjà sa remplaçante (resélection)
     coqueMode.faces.forEach(r=>{r._perdue=refPerdue(editing,r._rang,r);delete r._rang;});
     const ip=coqueMode.faces.findIndex(r=>r._perdue);coqueMode.remp=ip>=0?ip:null;
+    if(del){coqueApresRejeu();coqueMode._depart=coqueMode.faces.slice();}
   }
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   if(del){
@@ -320,7 +360,9 @@ function coqueSortie(){
   if(coqueMode.del&&(coqueMode.faces||[]).length){
     const f=doc.features.find(x=>x.id===coqueMode.editing);
     const cle=L=>(L||[]).map(r=>r.pos.map(v=>(+v).toFixed(3)).join(',')).sort().join('|');
-    if(f&&cle(f.faces)!==cle(coqueMode.faces)){delFaceApply();return;}
+    const partis=(coqueMode._depart||f&&f.faces||[]).filter(r=>!f||!delDejaRefs(f).some(x=>delRefMeme(x,r)));
+    const restent=coqueMode.faces.filter(r=>!f||!delDejaRefs(f).some(x=>delRefMeme(x,r)));
+    if(f&&cle(partis)!==cle(restent)){delFaceApply();return;}
   }
   exitCoqueMode(true);
 }

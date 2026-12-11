@@ -175,7 +175,11 @@ function rebuild(pass){
   if(rebuildDepth>=REGEN_MAX_PASS+2){try{faceEl.textContent+=(faceEl.textContent?'\n':'')+'[Rejeu] reconstruction interrompue (rejeu non borné) — rechargez la page.';}catch(e){}return;}
   rebuildDepth++;
   const _pp=occProjPass;occProjPass=pass||0; // 0 = rejeu principal (pas de ck en mode frais)
-  try{return rebuildInner(pass);}finally{rebuildDepth--;occProjPass=_pp;}
+  try{return rebuildInner(pass);}finally{
+    rebuildDepth--;occProjPass=_pp;
+    // V1.7.53 : modification d'une coque ou d'une suppression de face — la pièce vient d'être redessinée, ses faces choisies aussi
+    if(!rebuildDepth&&!pass&&typeof coqueMode!=='undefined'&&coqueMode&&coqueMode.editing)try{coqueApresRejeu();}catch(e){}
+  }
 }
 function rebuildInner(projPass){
   projPass=projPass||0;

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1010 versions**, de `2026-09-28b` à `V1.7.52` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1011 versions**, de `2026-09-28b` à `V1.7.53` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11873,3 +11873,12 @@ Demande de Fred sur Carter Droit (« Oui, commence », découpe « à travers to
 **Résultat** (Carter Droit, modifier une ancienne suppression suivie de la découpe) : plus long blocage 1,8 s → 0,6 s. Même pièce : mêmes faces, mêmes noms, même volume (coordonnées à 10⁻¹⁴ mm près).
 
 **Test** : `test_coupe_a_part`.
+
+## V1.7.53 - Suppression de face : plus de faces perdues, faces choisies visibles en modification (11/12/2026)
+
+Fred (« test platine ») : « Pertes faces à la suppression », « À la modification d'une suppression, il faut voir les faces déjà sélectionnées ».
+
+- **Cause (faces perdues)** : pendant le calcul, la pièce restait affichée sans la suppression et rien ne le signalait ; les faces étaient choisies une deuxième fois dans la suppression suivante. Déjà parties, elles passaient pour perdues, et l'une était remplacée par une autre face de mêmes dimensions, jusqu'à 83 mm plus loin : 22 faces refusées après 15 s. **Correctif** : une face déjà retirée par une suppression précédente n'est ni cherchée ailleurs, ni comptée perdue (20-30, delDeja) ; faces en cours de suppression en rouge jusqu'au résultat, et refusées si on les reprend ; faces choisies pendant le calcul gardées quand la pièce se redessine (85, 31).
+- **Cause (modification)** : sur une copie de corps, les faces étaient retrouvées sur le corps source, masqué ; et la surbrillance n'était pas refaite quand un calcul de fond redessinait la pièce. **Correctif** : le corps de la fonction d'abord, surbrillance refaite à chaque redessin (87, 30).
+
+**Test** : `test_suppression_deja`.
