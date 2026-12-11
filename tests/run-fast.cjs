@@ -146,6 +146,7 @@ const SUITES = [
   'test_apercu_repris',
   'test_apercu_a_part',
   'test_fond_a_part',
+  'test_coupe_a_part',
   'test_brouillon_image',
   'test_suppression_zone',
   'test_refs_positionnement',

@@ -84,6 +84,19 @@ function apWkMain(){
       occApercuOublie();
       // esquisses et extrusions seulement (ancres des arêtes) ; toute autre lecture du document est un piège
       doc=new Proxy(m.doc,{get:function(t,k){if(typeof k==='symbol'||k in t)return t[k];self.__wkTouche('doc.'+k);}});
+      if(m.coupe){
+        const outil=occBinRead(m.coupe.brep),piece=occShapeCopy(base);
+        if(m.coupe.noms)NOMS_TABLES.set(outil,m.coupe.noms);
+        NOMS_PERTES=[];
+        const c=occUnifyCutSeams((m.coupe.trous?occCutEach:occCut)(piece,outil),piece,outil);
+        if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
+        if(NOMS_PERTES.length)throw new Error('noms perdus');
+        const r={t:'fin',n:m.n,warnings:[],err:null,noms:NOMS_TABLES.get(c)||null,brep:occBinWrite(c)};
+        [c,piece,outil].forEach(x=>{try{x.delete();}catch(e){}});
+        r.ms=Date.now()-t0;
+        self.postMessage(r,[r.brep.buffer]);
+        return;
+      }
       const f=m.f;
       const R=occApercuCalcule(m.sig,f);
       if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
@@ -187,6 +200,27 @@ function apWkFondDemande(sig,f,shape){
     return !!apWkFond;
   }catch(e){apWkFond=null;return false;}
 }
+/* V1.7.52 — même chemin pour une découpe (extrusion, perçage) : la page construit l'outil (ms), le worker fait le
+   booléen et le nettoyage des coutures (2 à 3 s sur Carter Droit), l'étape du rejeu reprend le solide (20-70). */
+const AP_WK_COUPE_FACES=800; // en dessous, l'aller-retour coûte plus que le calcul
+function apWkFondCoupe(sig,ck,f,shape,outil){
+  if(!apWkFondOk||apWkOff)return false;
+  let r=null;
+  try{
+    const cle=ck+'§coupe';
+    if(occCkGet(ck)||apWkFondNon.has(cle)||apWkFondRes.has(cle))return false;
+    if(!(apWkFond&&apWkFond.cle===cle)){
+      if(!occCkGet(sig)||!apWkPossible(shape)||!(apWkFaces.get(shape)>AP_WK_COUPE_FACES))return false;
+      r=outil();if(!r||!r.shape)return false;
+      if(apWk&&apWk.job&&apWk.job.fond){const u=apWkAttente;apWkArret();apWkAttente=u;}
+      apWkFond={cle,sig,fs:'coupe',f:null,doc:{},lin:0.5,ang:0.5,coupe:{brep:occBinWrite(r.shape),noms:nomsDe(r.shape),trous:f.type==='hole'}};
+    }
+    apWkStart();
+    if(!apWk.job)apWkEnvoi();
+    return !!apWkFond;
+  }catch(e){apWkFond=null;return false;}
+  finally{if(r){try{r.shape&&r.shape.delete();}catch(e){}occDispose(r.bins||[]);try{r.thr&&r.thr.delete();}catch(e){}}}
+}
 function apWkFondPrend(cle){const m=apWkFondRes.get(cle);if(m)apWkFondRes.delete(cle);return m||null;}
 function apWkFondFini(cle,m){
   if(apWkFond&&apWkFond.cle===cle)apWkFond=null;
@@ -238,7 +272,7 @@ function apWkEnvoi(){
   const a=apWkAttente||apWkFond,fond=!apWkAttente;
   if(!a||!apWk||!apWk.pret||apWk.job)return true;
   if(!fond)apWkAttente=null;
-  const msg={t:'job',fond,n:++apWkN,sig:a.sig,fs:a.fs,f:a.f,lin:a.lin,ang:a.ang,doc:a.doc||apWkDoc()};
+  const msg={t:'job',fond,n:++apWkN,sig:a.sig,fs:a.fs,f:a.f,lin:a.lin,ang:a.ang,doc:a.doc||apWkDoc(),coupe:a.coupe||null};
   try{
     if(apWk.base!==a.sig){
       const ck=occCkGet(a.sig);if(!ck){if(fond){apWkFondFini(a.cle,null);return true;}return false;}
@@ -273,7 +307,7 @@ function apWkMsg(me,m){
     let s=null;
     if(m.t==='fin'&&m.brep){try{s=occBinRead(m.brep);}catch(e){s=null;}}
     if(s&&m.noms)NOMS_TABLES.set(s,m.noms);
-    if(m.t==='non'){me.base=/absente/.test(String(m.err))?null:me.base;try{console.warn('[Recalcul] congé repris sur la page : '+m.err);}catch(e){}}
+    if(m.t==='non'){me.base=/absente/.test(String(m.err))?null:me.base;try{console.warn('[Recalcul] calcul repris sur la page : '+m.err);}catch(e){}}
     apWkFondFini(cle,s?{cle,shape:s,warnings:m.warnings,champs:m.champs}:null);
     apWkEnvoi();if(!me.job)apWkLibere();
     return;

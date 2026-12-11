@@ -405,6 +405,12 @@ function* occReplayBodyGen(bid,list){
     if(c){try{result.delete();}catch(e){}result=c;}
     else occEmprunts.delete(result); // copie impossible : gardé tel quel (comme une étape sans point de contrôle)
   };
+  const outilDe=(f,cle)=>{ // solide d'une extrusion, révolution, balayage ou perçage (gardé, occToolCk)
+    let r=occToolCkGet(cle);
+    if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(cle,r);}
+    return r;
+  };
+  let suiteF=null; // fin d'une étape, à jouer par tranches (rejeu de fond)
   const step=f=>{
     const ckPre=ckKey; // clé du solide d'entrée de cette fonction (worker de suppression, 21)
     ckKey+=featSig(f)+';';
@@ -467,14 +473,25 @@ function* occReplayBodyGen(bid,list){
       // quand son résultat est là (pas pendant qu'elle part au worker : 8 s d'écran figé pour rien sur Carter Droit)
       let snapM=f.type==='xmove'?nomsInstantane(result):null;
       const r=f.type==='xmove'?occApplyMoveFace(result,f):f.type==='bmove'?occApplyBodyMove(result,f):occApplyDeleteFaces(result,f,ckKey,ckPre,()=>{snapM=nomsInstantane(result);}); // bmove : 85-deplacer-corps
-      if(!r.pending&&snapM)nomsCompleter(r.shape,null,snapM);
+      const finM=()=>{
+        if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
+        if(f.type==='xdelface'&&f._m)occCkDelM[ckKey]=Object.assign({},f._m);
+        occCkPut(ckKey,()=>occShapeCopy(result));
+      };
+      if(!r.pending&&snapM){
+        // V1.7.52 : rejeu de fond — la main est rendue pendant que les faces reprennent leurs noms (0,6 à 0,9 s)
+        if(typeof apWkFondOk!=='undefined'&&apWkFondOk){
+          result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
+          const snap=snapM;suiteF=function*(){yield* nomsCompleterGen(result,null,snap);yield;finM();};
+          return;
+        }
+        nomsCompleter(r.shape,null,snapM);
+      }
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       // Suppression partie au worker : corps affiché SANS elle, et rien de mémorisé en aval
       // sous une clé qui la supposerait faite (même marque que le STEP en cours de restauration).
       if(r.pending){ckKey+=DEL_WK_MARK+f.id+';';return;}
-      if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
-      if(f.type==='xdelface'&&f._m)occCkDelM[ckKey]=Object.assign({},f._m);
-      occCkPut(ckKey,()=>occShapeCopy(result));
+      finM();
       return;
     }
     if(f.type==='bscale'||f.type==='bcopy'){ // bcopy : copie de corps (85-copier-corps), facteur 1
@@ -674,8 +691,7 @@ function* occReplayBodyGen(bid,list){
     occThroughBase=(((f.type==='extrude'&&f.through)||f.type==='hole')&&result)?result:null; // perçage : débouchant / prochaine face
     const xtra=occBodyOfFeat(f)!==bid; // découpe rejouée dans un corps visé en plus : un seul fantôme (celui de son corps)
     try{
-      let r=occToolCkGet(ckKey);
-      if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(ckKey,r);}
+      const r=outilDe(f,ckKey);
       if(r.hn&&typeof hnRun!=='undefined')hnRun.set(f.id,r.hn); // perçage normal : trous trouvés, même repris du cache
       bin.push(...r.bins);itemShapes.push(r.shape);
       if(r.thr)threads.push({f,thr:r.thr});
@@ -703,7 +719,8 @@ function* occReplayBodyGen(bid,list){
       const ckC=occCkGet(ckKey);
       const cpC=occCkPrise(ckC);
       if(cpC){try{result.delete();}catch(e){}result=cpC;return;}
-      let c=occUnifyCutSeams((f.type==='hole'?occCutEach:occCut)(result,shape),result,shape); // fond pile sur une face : pas de mini surface
+      const mC=typeof apWkFondPrend==='function'?apWkFondPrend(ckKey+'§coupe'):null; // V1.7.52 : calculée à part pour ce rejeu de fond
+      let c=mC?mC.shape:occUnifyCutSeams((f.type==='hole'?occCutEach:occCut)(result,shape),result,shape); // fond pile sur une face : pas de mini surface
       if(f.type==='extrude'){const c2=occCutSansFaceFine(f,result,c);if(c2){try{c.delete();}catch(e){}c=c2;}} // V0.63.6 : pas de face de quelques microns
       try{result.delete();}catch(e){}try{shape.delete();}catch(e){}
       result=c;
@@ -819,6 +836,15 @@ function* occReplayBodyGen(bid,list){
     yield vy;
     // V1.7.48 : rejeu de fond — congé d'une grosse pièce calculé à part (21-apercu-conge-calcul), sans figer la vue
     if(n===1&&result&&list[i].type==='xfillet'&&typeof apWkFondDemande==='function')while(apWkFondDemande(ckKey,list[i],result))yield {bid,fs:vy.fs,attente:true};
+    // V1.7.52 : idem pour une découpe (extrusion ou perçage) : 2 à 3 s d'écran figé sur Carter Droit
+    if(n===1&&result&&(list[i].type==='hole'||(list[i].type==='extrude'&&list[i].op==='cut'))&&typeof apWkFondCoupe==='function'&&apWkFondOk){
+      const g=list[i],ck=ckKey+featSig(g)+';';
+      while(apWkFondCoupe(ckKey,ck,g,result,()=>{
+        if(!occToolCk.has(ck))aMoi();
+        const tb=occThroughBase;occThroughBase=(g.type==='hole'||g.through)?result:null;
+        try{return outilDe(g,ck);}finally{occThroughBase=tb;}
+      }))yield {bid,fs:vy.fs,attente:true};
+    }
     if(n>1&&batch(list.slice(i,i+n))){nomsCompleter(result,list[i].id,null);i+=n;continue;}
     const f=list[i++];
     if(f.type==='import'&&!importSeul&&typeof apWkFondOk!=='undefined'&&apWkFondOk){ // V1.7.48 : rejeu de fond
@@ -827,6 +853,7 @@ function* occReplayBodyGen(bid,list){
     }
     NOMS_PERTES=[];
     step(f);
+    if(suiteF){const g=suiteF();suiteF=null;const pp=NOMS_PERTES;let fini=false;try{for(;!g.next().done;){yield {bid,fs:[]};}fini=true;}finally{if(!fini)try{g.return();}catch(e){}NOMS_PERTES=pp;}}
     // V1.7.50 : suppression de face partie au calcul — la main est rendue tout de suite : le fond (31) attend la réponse
     // au lieu de finir (recousage, affichage) un solide provisoire quand c'est la dernière fonction
     if(f.type==='xdelface'&&f._calc&&typeof apWkFondOk!=='undefined'&&apWkFondOk)yield {bid,fs:[]};

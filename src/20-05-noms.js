@@ -365,7 +365,8 @@ function* nomsCentresVides(res){
     }
   }finally{try{m&&m.delete();}catch(e){}}
 }
-function nomsCompleter(res,fid,snap){
+function nomsCompleter(res,fid,snap){return occDrain(nomsCompleterGen(res,fid,snap));}
+function* nomsCompleterGen(res,fid,snap){ // V1.7.52 : rend la main de place en place (rejeu de fond)
   // Aucune face sans nom après une opération. 1) snap : une face restée sur la surface d'une face
   // d'entrée reprend son nom. 2) fid : les autres sont nées de la fonction (« fid/~k », dans l'ordre
   // géométrique). Sans fid, elles restent à nommer plus loin.
@@ -382,26 +383,28 @@ function nomsCompleter(res,fid,snap){
     const pris=new Set(f.filter(Boolean));
     const libre=n=>{if(!pris.has(n))return n;for(let k=2;;k++){const q=n+'#'+k;if(!pris.has(q))return q;}};
     let vides=[];
-    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:null});}
+    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:null});if(vides.length%100===0)yield;}
     const toutes=vides;
     // V1.7.46 (Fred : « 2/3 secondes MAX ») : une face restée la même que dans l'entrée (v.q) en a le centre ; les
     // centres mesurés servent aussi à l'étape suivante (Carter Droit : 2 400 mesures par suppression, 0,8 s)
     const dejaC=T?nomsCentresDe(T):null;
     const avC=NOMS_AVANCE.get(res);
     const centre=v=>v.c||(v.c=(avC&&avC[v.i])||(dejaC&&dejaC[v.i])||(v.q&&nomsPhotoCentre(snap,v.q))||nomsCentre(v.x));
-    const parCentre=L=>{L.forEach(centre);return L.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2])||(p.i-q.i));};
+    const parCentre=function*(L){let k=0;for(const v of L){const neuf=!v.c;centre(v);if(neuf&&++k%8===0)yield;}return L.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2])||(p.i-q.i));};
     // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : faces de l'entrée rangées par surface (plan : distance à
     // l'origine ; cylindre : rayon, au millième, cases voisines comprises) — chaque face neuve ne compare plus que
     // ses voisines possibles (Carter Droit : 3,9 millions de comparaisons, 1,1 s par congé). Même résultat :
     // occSameSurf décide toujours, et seuls plans et cylindres peuvent se ressembler.
     if(snap&&snap.L.length){
       const casier=nomsCasier(snap.L),parJ=new Map(snap.L.map(q=>[q.j,q])),nb=new Map();
-      vides.forEach(v=>{
+      let vus=0;
+      for(const v of vides){
+        if(++vus%50===0)yield;
         let d=null;
         try{const j=snap.m?snap.m.FindIndex(v.x):0,q=j>0?parJ.get(j):null;v.q=q||null;d=q?q.d:occSurfDesc(v.x);}catch(e){d=null;}
         v.k=d?nomsCasierVoisins(casier,d).filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}}):[];
         v.k.forEach(q=>nb.set(q,(nb.get(q)||0)+1));
-      });
+      }
       const prend=v=>{
         let q=v.k[0];
         if(v.k.length>1){
@@ -418,11 +421,11 @@ function nomsCompleter(res,fid,snap){
       avec.forEach(v=>(v.k.length===1&&nb.get(v.k[0])===1?seules:groupes).push(v));
       const entree=new Set(snap.L.map(q=>q.nom)),pris0=new Set(pris);
       let croise=false;
-      seules.concat(parCentre(groupes)).forEach(v=>{const n=prend(v);if(n&&entree.has(n))croise=true;});
-      if(croise){pris.clear();pris0.forEach(n=>pris.add(n));parCentre(avec).forEach(prend);}
+      seules.concat(yield* parCentre(groupes)).forEach(v=>{const n=prend(v);if(n&&entree.has(n))croise=true;});
+      if(croise){pris.clear();pris0.forEach(n=>pris.add(n));(yield* parCentre(avec)).forEach(prend);}
       vides=vides.filter(v=>!v.k.length);
     }
-    if(fid)parCentre(vides);
+    if(fid)yield* parCentre(vides);
     if(fid)vides.forEach((v,k)=>{const n=libre(fid+'/~'+(k+1));f[v.i]=n;pris.add(n);});
     if(!T)NOMS_TABLES.set(res,T={f,a});
     const C=nomsCentresDe(T),C0=snap&&snap.T?nomsCentresDe(snap.T):[];

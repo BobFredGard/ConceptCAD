@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.51';
+const APP_VER='V1.7.52';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4253,7 +4253,8 @@ function* nomsCentresVides(res){
     }
   }finally{try{m&&m.delete();}catch(e){}}
 }
-function nomsCompleter(res,fid,snap){
+function nomsCompleter(res,fid,snap){return occDrain(nomsCompleterGen(res,fid,snap));}
+function* nomsCompleterGen(res,fid,snap){ // V1.7.52 : rend la main de place en place (rejeu de fond)
   // Aucune face sans nom après une opération. 1) snap : une face restée sur la surface d'une face
   // d'entrée reprend son nom. 2) fid : les autres sont nées de la fonction (« fid/~k », dans l'ordre
   // géométrique). Sans fid, elles restent à nommer plus loin.
@@ -4270,26 +4271,28 @@ function nomsCompleter(res,fid,snap){
     const pris=new Set(f.filter(Boolean));
     const libre=n=>{if(!pris.has(n))return n;for(let k=2;;k++){const q=n+'#'+k;if(!pris.has(q))return q;}};
     let vides=[];
-    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:null});}
+    for(let i=0;i<N;i++)if(!f[i]){const x=nomsFaceCle(m,i+1);tous.push(x);vides.push({i,x,c:null});if(vides.length%100===0)yield;}
     const toutes=vides;
     // V1.7.46 (Fred : « 2/3 secondes MAX ») : une face restée la même que dans l'entrée (v.q) en a le centre ; les
     // centres mesurés servent aussi à l'étape suivante (Carter Droit : 2 400 mesures par suppression, 0,8 s)
     const dejaC=T?nomsCentresDe(T):null;
     const avC=NOMS_AVANCE.get(res);
     const centre=v=>v.c||(v.c=(avC&&avC[v.i])||(dejaC&&dejaC[v.i])||(v.q&&nomsPhotoCentre(snap,v.q))||nomsCentre(v.x));
-    const parCentre=L=>{L.forEach(centre);return L.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2])||(p.i-q.i));};
+    const parCentre=function*(L){let k=0;for(const v of L){const neuf=!v.c;centre(v);if(neuf&&++k%8===0)yield;}return L.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2])||(p.i-q.i));};
     // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : faces de l'entrée rangées par surface (plan : distance à
     // l'origine ; cylindre : rayon, au millième, cases voisines comprises) — chaque face neuve ne compare plus que
     // ses voisines possibles (Carter Droit : 3,9 millions de comparaisons, 1,1 s par congé). Même résultat :
     // occSameSurf décide toujours, et seuls plans et cylindres peuvent se ressembler.
     if(snap&&snap.L.length){
       const casier=nomsCasier(snap.L),parJ=new Map(snap.L.map(q=>[q.j,q])),nb=new Map();
-      vides.forEach(v=>{
+      let vus=0;
+      for(const v of vides){
+        if(++vus%50===0)yield;
         let d=null;
         try{const j=snap.m?snap.m.FindIndex(v.x):0,q=j>0?parJ.get(j):null;v.q=q||null;d=q?q.d:occSurfDesc(v.x);}catch(e){d=null;}
         v.k=d?nomsCasierVoisins(casier,d).filter(q=>{try{return occSameSurf(q.d,d);}catch(e){return false;}}):[];
         v.k.forEach(q=>nb.set(q,(nb.get(q)||0)+1));
-      });
+      }
       const prend=v=>{
         let q=v.k[0];
         if(v.k.length>1){
@@ -4306,11 +4309,11 @@ function nomsCompleter(res,fid,snap){
       avec.forEach(v=>(v.k.length===1&&nb.get(v.k[0])===1?seules:groupes).push(v));
       const entree=new Set(snap.L.map(q=>q.nom)),pris0=new Set(pris);
       let croise=false;
-      seules.concat(parCentre(groupes)).forEach(v=>{const n=prend(v);if(n&&entree.has(n))croise=true;});
-      if(croise){pris.clear();pris0.forEach(n=>pris.add(n));parCentre(avec).forEach(prend);}
+      seules.concat(yield* parCentre(groupes)).forEach(v=>{const n=prend(v);if(n&&entree.has(n))croise=true;});
+      if(croise){pris.clear();pris0.forEach(n=>pris.add(n));(yield* parCentre(avec)).forEach(prend);}
       vides=vides.filter(v=>!v.k.length);
     }
-    if(fid)parCentre(vides);
+    if(fid)yield* parCentre(vides);
     if(fid)vides.forEach((v,k)=>{const n=libre(fid+'/~'+(k+1));f[v.i]=n;pris.add(n);});
     if(!T)NOMS_TABLES.set(res,T={f,a});
     const C=nomsCentresDe(T),C0=snap&&snap.T?nomsCentresDe(snap.T):[];
@@ -12264,6 +12267,12 @@ function* occReplayBodyGen(bid,list){
     if(c){try{result.delete();}catch(e){}result=c;}
     else occEmprunts.delete(result); // copie impossible : gardé tel quel (comme une étape sans point de contrôle)
   };
+  const outilDe=(f,cle)=>{ // solide d'une extrusion, révolution, balayage ou perçage (gardé, occToolCk)
+    let r=occToolCkGet(cle);
+    if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(cle,r);}
+    return r;
+  };
+  let suiteF=null; // fin d'une étape, à jouer par tranches (rejeu de fond)
   const step=f=>{
     const ckPre=ckKey; // clé du solide d'entrée de cette fonction (worker de suppression, 21)
     ckKey+=featSig(f)+';';
@@ -12326,14 +12335,25 @@ function* occReplayBodyGen(bid,list){
       // quand son résultat est là (pas pendant qu'elle part au worker : 8 s d'écran figé pour rien sur Carter Droit)
       let snapM=f.type==='xmove'?nomsInstantane(result):null;
       const r=f.type==='xmove'?occApplyMoveFace(result,f):f.type==='bmove'?occApplyBodyMove(result,f):occApplyDeleteFaces(result,f,ckKey,ckPre,()=>{snapM=nomsInstantane(result);}); // bmove : 85-deplacer-corps
-      if(!r.pending&&snapM)nomsCompleter(r.shape,null,snapM);
+      const finM=()=>{
+        if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
+        if(f.type==='xdelface'&&f._m)occCkDelM[ckKey]=Object.assign({},f._m);
+        occCkPut(ckKey,()=>occShapeCopy(result));
+      };
+      if(!r.pending&&snapM){
+        // V1.7.52 : rejeu de fond — la main est rendue pendant que les faces reprennent leurs noms (0,6 à 0,9 s)
+        if(typeof apWkFondOk!=='undefined'&&apWkFondOk){
+          result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
+          const snap=snapM;suiteF=function*(){yield* nomsCompleterGen(result,null,snap);yield;finM();};
+          return;
+        }
+        nomsCompleter(r.shape,null,snapM);
+      }
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       // Suppression partie au worker : corps affiché SANS elle, et rien de mémorisé en aval
       // sous une clé qui la supposerait faite (même marque que le STEP en cours de restauration).
       if(r.pending){ckKey+=DEL_WK_MARK+f.id+';';return;}
-      if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
-      if(f.type==='xdelface'&&f._m)occCkDelM[ckKey]=Object.assign({},f._m);
-      occCkPut(ckKey,()=>occShapeCopy(result));
+      finM();
       return;
     }
     if(f.type==='bscale'||f.type==='bcopy'){ // bcopy : copie de corps (85-copier-corps), facteur 1
@@ -12533,8 +12553,7 @@ function* occReplayBodyGen(bid,list){
     occThroughBase=(((f.type==='extrude'&&f.through)||f.type==='hole')&&result)?result:null; // perçage : débouchant / prochaine face
     const xtra=occBodyOfFeat(f)!==bid; // découpe rejouée dans un corps visé en plus : un seul fantôme (celui de son corps)
     try{
-      let r=occToolCkGet(ckKey);
-      if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(ckKey,r);}
+      const r=outilDe(f,ckKey);
       if(r.hn&&typeof hnRun!=='undefined')hnRun.set(f.id,r.hn); // perçage normal : trous trouvés, même repris du cache
       bin.push(...r.bins);itemShapes.push(r.shape);
       if(r.thr)threads.push({f,thr:r.thr});
@@ -12562,7 +12581,8 @@ function* occReplayBodyGen(bid,list){
       const ckC=occCkGet(ckKey);
       const cpC=occCkPrise(ckC);
       if(cpC){try{result.delete();}catch(e){}result=cpC;return;}
-      let c=occUnifyCutSeams((f.type==='hole'?occCutEach:occCut)(result,shape),result,shape); // fond pile sur une face : pas de mini surface
+      const mC=typeof apWkFondPrend==='function'?apWkFondPrend(ckKey+'§coupe'):null; // V1.7.52 : calculée à part pour ce rejeu de fond
+      let c=mC?mC.shape:occUnifyCutSeams((f.type==='hole'?occCutEach:occCut)(result,shape),result,shape); // fond pile sur une face : pas de mini surface
       if(f.type==='extrude'){const c2=occCutSansFaceFine(f,result,c);if(c2){try{c.delete();}catch(e){}c=c2;}} // V0.63.6 : pas de face de quelques microns
       try{result.delete();}catch(e){}try{shape.delete();}catch(e){}
       result=c;
@@ -12678,6 +12698,15 @@ function* occReplayBodyGen(bid,list){
     yield vy;
     // V1.7.48 : rejeu de fond — congé d'une grosse pièce calculé à part (21-apercu-conge-calcul), sans figer la vue
     if(n===1&&result&&list[i].type==='xfillet'&&typeof apWkFondDemande==='function')while(apWkFondDemande(ckKey,list[i],result))yield {bid,fs:vy.fs,attente:true};
+    // V1.7.52 : idem pour une découpe (extrusion ou perçage) : 2 à 3 s d'écran figé sur Carter Droit
+    if(n===1&&result&&(list[i].type==='hole'||(list[i].type==='extrude'&&list[i].op==='cut'))&&typeof apWkFondCoupe==='function'&&apWkFondOk){
+      const g=list[i],ck=ckKey+featSig(g)+';';
+      while(apWkFondCoupe(ckKey,ck,g,result,()=>{
+        if(!occToolCk.has(ck))aMoi();
+        const tb=occThroughBase;occThroughBase=(g.type==='hole'||g.through)?result:null;
+        try{return outilDe(g,ck);}finally{occThroughBase=tb;}
+      }))yield {bid,fs:vy.fs,attente:true};
+    }
     if(n>1&&batch(list.slice(i,i+n))){nomsCompleter(result,list[i].id,null);i+=n;continue;}
     const f=list[i++];
     if(f.type==='import'&&!importSeul&&typeof apWkFondOk!=='undefined'&&apWkFondOk){ // V1.7.48 : rejeu de fond
@@ -12686,6 +12715,7 @@ function* occReplayBodyGen(bid,list){
     }
     NOMS_PERTES=[];
     step(f);
+    if(suiteF){const g=suiteF();suiteF=null;const pp=NOMS_PERTES;let fini=false;try{for(;!g.next().done;){yield {bid,fs:[]};}fini=true;}finally{if(!fini)try{g.return();}catch(e){}NOMS_PERTES=pp;}}
     // V1.7.50 : suppression de face partie au calcul — la main est rendue tout de suite : le fond (31) attend la réponse
     // au lieu de finir (recousage, affichage) un solide provisoire quand c'est la dernière fonction
     if(f.type==='xdelface'&&f._calc&&typeof apWkFondOk!=='undefined'&&apWkFondOk)yield {bid,fs:[]};
@@ -14229,6 +14259,19 @@ function apWkMain(){
       occApercuOublie();
       // esquisses et extrusions seulement (ancres des arêtes) ; toute autre lecture du document est un piège
       doc=new Proxy(m.doc,{get:function(t,k){if(typeof k==='symbol'||k in t)return t[k];self.__wkTouche('doc.'+k);}});
+      if(m.coupe){
+        const outil=occBinRead(m.coupe.brep),piece=occShapeCopy(base);
+        if(m.coupe.noms)NOMS_TABLES.set(outil,m.coupe.noms);
+        NOMS_PERTES=[];
+        const c=occUnifyCutSeams((m.coupe.trous?occCutEach:occCut)(piece,outil),piece,outil);
+        if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
+        if(NOMS_PERTES.length)throw new Error('noms perdus');
+        const r={t:'fin',n:m.n,warnings:[],err:null,noms:NOMS_TABLES.get(c)||null,brep:occBinWrite(c)};
+        [c,piece,outil].forEach(x=>{try{x.delete();}catch(e){}});
+        r.ms=Date.now()-t0;
+        self.postMessage(r,[r.brep.buffer]);
+        return;
+      }
       const f=m.f;
       const R=occApercuCalcule(m.sig,f);
       if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
@@ -14332,6 +14375,27 @@ function apWkFondDemande(sig,f,shape){
     return !!apWkFond;
   }catch(e){apWkFond=null;return false;}
 }
+/* V1.7.52 — même chemin pour une découpe (extrusion, perçage) : la page construit l'outil (ms), le worker fait le
+   booléen et le nettoyage des coutures (2 à 3 s sur Carter Droit), l'étape du rejeu reprend le solide (20-70). */
+const AP_WK_COUPE_FACES=800; // en dessous, l'aller-retour coûte plus que le calcul
+function apWkFondCoupe(sig,ck,f,shape,outil){
+  if(!apWkFondOk||apWkOff)return false;
+  let r=null;
+  try{
+    const cle=ck+'§coupe';
+    if(occCkGet(ck)||apWkFondNon.has(cle)||apWkFondRes.has(cle))return false;
+    if(!(apWkFond&&apWkFond.cle===cle)){
+      if(!occCkGet(sig)||!apWkPossible(shape)||!(apWkFaces.get(shape)>AP_WK_COUPE_FACES))return false;
+      r=outil();if(!r||!r.shape)return false;
+      if(apWk&&apWk.job&&apWk.job.fond){const u=apWkAttente;apWkArret();apWkAttente=u;}
+      apWkFond={cle,sig,fs:'coupe',f:null,doc:{},lin:0.5,ang:0.5,coupe:{brep:occBinWrite(r.shape),noms:nomsDe(r.shape),trous:f.type==='hole'}};
+    }
+    apWkStart();
+    if(!apWk.job)apWkEnvoi();
+    return !!apWkFond;
+  }catch(e){apWkFond=null;return false;}
+  finally{if(r){try{r.shape&&r.shape.delete();}catch(e){}occDispose(r.bins||[]);try{r.thr&&r.thr.delete();}catch(e){}}}
+}
 function apWkFondPrend(cle){const m=apWkFondRes.get(cle);if(m)apWkFondRes.delete(cle);return m||null;}
 function apWkFondFini(cle,m){
   if(apWkFond&&apWkFond.cle===cle)apWkFond=null;
@@ -14383,7 +14447,7 @@ function apWkEnvoi(){
   const a=apWkAttente||apWkFond,fond=!apWkAttente;
   if(!a||!apWk||!apWk.pret||apWk.job)return true;
   if(!fond)apWkAttente=null;
-  const msg={t:'job',fond,n:++apWkN,sig:a.sig,fs:a.fs,f:a.f,lin:a.lin,ang:a.ang,doc:a.doc||apWkDoc()};
+  const msg={t:'job',fond,n:++apWkN,sig:a.sig,fs:a.fs,f:a.f,lin:a.lin,ang:a.ang,doc:a.doc||apWkDoc(),coupe:a.coupe||null};
   try{
     if(apWk.base!==a.sig){
       const ck=occCkGet(a.sig);if(!ck){if(fond){apWkFondFini(a.cle,null);return true;}return false;}
@@ -14418,7 +14482,7 @@ function apWkMsg(me,m){
     let s=null;
     if(m.t==='fin'&&m.brep){try{s=occBinRead(m.brep);}catch(e){s=null;}}
     if(s&&m.noms)NOMS_TABLES.set(s,m.noms);
-    if(m.t==='non'){me.base=/absente/.test(String(m.err))?null:me.base;try{console.warn('[Recalcul] congé repris sur la page : '+m.err);}catch(e){}}
+    if(m.t==='non'){me.base=/absente/.test(String(m.err))?null:me.base;try{console.warn('[Recalcul] calcul repris sur la page : '+m.err);}catch(e){}}
     apWkFondFini(cle,s?{cle,shape:s,warnings:m.warnings,champs:m.champs}:null);
     apWkEnvoi();if(!me.job)apWkLibere();
     return;
@@ -15995,7 +16059,8 @@ function* fondDerouler(mk,clone,force,fant,fin){
       const skip0=occThreadSkip,sf=occStepForce,fv=occFantomesVoulus;
       try{r=fondAvec(clone,()=>{occThreadSkip=true;if(force)occStepForce=true;if(fant)occFantomesVoulus=true;apWkFondOk=true;return g.next();});}
       finally{apWkFondOk=false;occThreadSkip=skip0;occStepForce=sf;occFantomesVoulus=fv;}
-      if(r.done){g=null;if(r.value){if(fin){try{fin(r.value);}catch(e){}}try{occCleanup(r.value,null);}catch(e){}}return;}
+      if(r.done){g=null;if(r.value){if(fin){let q=null;try{q=fin(r.value);}catch(e){}
+        if(q&&q.next)try{yield* q;}catch(e){}}try{occCleanup(r.value,null);}catch(e){}}return;}
       // V0.94.6 (comme regenWarmRun) : la suite serait calculée sans la face supprimée, puis refaite
       if(typeof delWkPending==='function'&&delWkPending()&&reprises<3){
         try{g.return();}catch(e){}g=null;reprises++;
@@ -16006,6 +16071,29 @@ function* fondDerouler(mk,clone,force,fant,fin){
       yield r.value||{};
     }
   }finally{if(g){try{g.return();}catch(e){}}}
+}
+function* fondProjPrep(FR,m,clone){
+  // V1.7.52 : arêtes que lira l'esquisse à projections posée sur ce préfixe (projEdgesFor, même clé), par tranches —
+  // la sonde suivante les lisait d'un bloc (Carter Droit : 1,1 s d'écran figé)
+  if(!FR||!FR.shape||typeof _projEdgePersist==='undefined')return;
+  const pk=fondAvec(clone,()=>{
+    const sk=(doc.sketches||[]).some(s=>{
+      if(!((s.plane==='FACE'&&!(s.host&&s.host.feat))||(s.entities||[]).some(e=>e&&(e.proj||e.isProj))))return false;
+      try{return skConsumerIdx(s)===m;}catch(e){return false;}});
+    return sk?projPrefixSig(m):null;
+  });
+  if(pk==null||_projEdgePersist.has(pk))return;
+  let L=yield* fondPas(occListEdges1Gen(FR.shape,0));
+  yield {};
+  L=nomsSurAretes(FR.shape,L);
+  yield {};
+  try{occFacesBordees(FR.shape,L);}catch(e){}
+  _projEdgePersist.set(pk,L);
+  while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);
+  yield {};
+}
+function* fondPas(g){ // générateur du noyau sans valeur : chaque pas rend la main
+  for(;;){const r=g.next();if(r.done)return r.value;yield {};}
 }
 function* fondTache(upto){
   // 1. projections : sonde, préfixe manquant calculé, nouvelle sonde… ; 2. la timeline sur la copie réglée
@@ -16018,7 +16106,7 @@ function* fondTache(upto){
     deja=m===m0?deja+1:0;m0=m;
     if(deja>1)break; // le même préfixe manque encore : le rejeu final s'en charge
     yield {proj:true};
-    yield* fondDerouler(()=>occFinalShapeGen(m,true),clone,true);
+    yield* fondDerouler(()=>occFinalShapeGen(m,true),clone,true,false,FR=>fondProjPrep(FR,m,clone));
   }
   yield {proj:true};
   // V0.99.54 (31-fond-maillage) : faces neuves de la pièce finie maillées ici, par paquets — seulement si le fond
