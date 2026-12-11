@@ -333,6 +333,38 @@ function nomsCasierVoisins(M,d){
   // ordre d'origine gardé (départage à distance égale comme avant)
   return R.length>1?R.sort((p,q)=>(p.i||0)-(q.i||0)):R;
 }
+// V1.7.48 : centres d'une pièce importée mesurés d'avance, la main rendue entre deux (rejeu de fond) : nomsCompleter les
+// mesurait d'un bloc (Carter Droit : 5 s d'écran figé après chaque ouverture)
+const NOMS_AVANCE=new WeakMap();
+function* nomsCentresAvance(res){
+  // res : solide de l'import ; mesuré sur une copie, comme le fera le rejeu (même boîte)
+  if(!nomsActif||!res||NOMS_AVANCE.has(res))return;
+  let m=null,cp=null;
+  try{
+    cp=occShapeCopy(res);m=nomsCarteFaces(cp);if(!m)return;
+    const C=[];
+    for(let i=0,N=m.Size();i<N;i++){
+      const x=nomsFaceCle(m,i+1);try{C[i]=nomsCentre(x);}finally{occFree(x);}
+      if(i%4===3)yield;
+    }
+    NOMS_AVANCE.set(res,C);
+  }finally{try{m&&m.delete();}catch(e){}try{cp&&cp.delete();}catch(e){}}
+}
+function* nomsCentresVides(res){
+  // idem pour les faces encore sans nom d'un résultat : nomsCompleter trouvera leur centre mesuré
+  const T=nomsActif?NOMS_TABLES.get(res):null;
+  if(!T||T.f.indexOf(null)<0)return;
+  let m=null;
+  try{
+    m=nomsCarteFaces(res);const N=m?m.Size():-1;if(T.f.length!==N)return;
+    const C=nomsCentresDe(T);let k=0;
+    for(let i=0;i<N;i++){
+      if(T.f[i]||C[i])continue;
+      const x=nomsFaceCle(m,i+1);try{C[i]=nomsCentre(x);}finally{occFree(x);}
+      if(++k%4===0)yield;
+    }
+  }finally{try{m&&m.delete();}catch(e){}}
+}
 function nomsCompleter(res,fid,snap){
   // Aucune face sans nom après une opération. 1) snap : une face restée sur la surface d'une face
   // d'entrée reprend son nom. 2) fid : les autres sont nées de la fonction (« fid/~k », dans l'ordre
@@ -355,7 +387,8 @@ function nomsCompleter(res,fid,snap){
     // V1.7.46 (Fred : « 2/3 secondes MAX ») : une face restée la même que dans l'entrée (v.q) en a le centre ; les
     // centres mesurés servent aussi à l'étape suivante (Carter Droit : 2 400 mesures par suppression, 0,8 s)
     const dejaC=T?nomsCentresDe(T):null;
-    const centre=v=>v.c||(v.c=(dejaC&&dejaC[v.i])||(v.q&&nomsPhotoCentre(snap,v.q))||nomsCentre(v.x));
+    const avC=NOMS_AVANCE.get(res);
+    const centre=v=>v.c||(v.c=(avC&&avC[v.i])||(dejaC&&dejaC[v.i])||(v.q&&nomsPhotoCentre(snap,v.q))||nomsCentre(v.x));
     const parCentre=L=>{L.forEach(centre);return L.sort((p,q)=>(p.c[0]-q.c[0])||(p.c[1]-q.c[1])||(p.c[2]-q.c[2])||(p.i-q.i));};
     // V1.7.38 (Fred, 09/12 : « beaucoup trop long ») : faces de l'entrée rangées par surface (plan : distance à
     // l'origine ; cylindre : rayon, au millième, cases voisines comprises) — chaque face neuve ne compare plus que

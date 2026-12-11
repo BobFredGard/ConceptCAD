@@ -277,7 +277,8 @@ function occAreteMemoPurge(){
   for(const [k,e] of occFaceUsesMemo)if(e.g<lim)occFaceUsesMemo.delete(k);
   for(const [k,e] of occEmpIds)if(e.g<lim)occEmpIds.delete(k);
 }
-function occSharpEdgesMemo(shape){
+function occSharpEdgesMemo(shape){return occDrain(occSharpEdgesMemoGen(shape));}
+function* occSharpEdgesMemoGen(shape){ // V1.7.48 : rend la main de place en place (préparation d'une pièce ouverte, 20-75)
   if(freshHard||!occFaceMemoDispo())return null;
   const out=[],bin=[];
   const cuts=splitCutPlanes(),cutsSig=cuts.length?JSON.stringify(cuts):'';
@@ -324,8 +325,9 @@ function occSharpEdgesMemo(shape){
       return AR[fi]=L;
     };
     for(let fi=0;fi<nf;fi++){
+      if(fi%10===9)yield;
       const k=dej?dej[fi]:occFaceEmpreinte(faces[fi]);
-      if(k===null||k===undefined){occDispose(bin);return null;}
+      if(k===null||k===undefined)return null;
       let d=occEmpIds.get(k);if(!d){d={id:++occEmpIdN,g:G};occEmpIds.set(k,d);}else d.g=G;
       ID[fi]=d.id;
       let m=occFaceUsesMemo.get(k);
@@ -373,12 +375,13 @@ function occSharpEdgesMemo(shape){
     const X={faces,cuts,onCut,seam,sameCyl},seen=new Set();
     occAreteMemoStat.appels++;
     for(let fi=0;fi<nf;fi++){const u=U[fi];
+      if(fi%10===9)yield;
       for(let j=0;j<u.length;j++){
         const kk=u[j];if(kk===null||seen.has(kk))continue;
         seen.add(kk);
         const fl=fmap.get(kk)||[];
         const e=aretes(fi)[j];
-        if(!e){occDispose(bin);return null;} // contour différent de celui gardé : ne devrait pas arriver
+        if(!e)return null; // contour différent de celui gardé : ne devrait pas arriver
         // drapeau de continuité du noyau, relu sur le solide courant
         let ct=null;
         if(fl.length>=2){try{ct=occt.BRep_Tool.Continuity_1(e,faces[fl[0]],faces[fl[1]]).value;}catch(err){ct='x';}}
@@ -405,7 +408,7 @@ function occSharpEdgesMemo(shape){
         if(m.E){const E=Object.assign({},m.E);if(fl.length)E.fs=fl.slice();out.push(E);}
       }
     }
-  }catch(e){occDispose(bin);return null;}
-  occDispose(bin);
+  }catch(e){return null;}
+  finally{occDispose(bin);}
   return out;
 }

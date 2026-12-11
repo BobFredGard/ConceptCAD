@@ -473,7 +473,9 @@ function importStepBuild(u8){
     if(nFao>OCC_DISPLAY_TRIS){g=faoGeo.clone();g.userData={occGroups:faoGeo.userData.occGroups};}
     else{
       const D=occDisplayDefl(shape);
-      g=occTessellateBudget(shape,D,OCC_DISPLAY_TRIS)||occTessellate(shape,D.lin,D.ang);
+      // V1.7.48 : sans occTessellateBudget — au-delà du budget il redemandait plus grossier, mais le noyau ne regrossit
+      // jamais : mêmes triangles relus deux fois de plus (Carter Droit : 8 s des 25 s d'import)
+      g=occTessellate(shape,D.lin,D.ang);
     }
     if(!g||!g.attributes.position.count)throw new Error('tessellation vide');
     const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x0a84ff}));

@@ -95,7 +95,7 @@ function apWkMain(){
         r.noms=NOMS_TABLES.get(occApercuMemo.shape)||null;
         r.brep=occBinWrite(occApercuMemo.shape);
         try{R.shape.delete();}catch(e){}
-        try{r.vue=vue(occApercuMemo.shape,m.lin,m.ang);}catch(e){r.vue=null;r.vueErr=String(e&&e.stack||e);}
+        if(!m.fond)try{r.vue=vue(occApercuMemo.shape,m.lin,m.ang);}catch(e){r.vue=null;r.vueErr=String(e&&e.stack||e);}
         if(self.__wkPiege){r.vueErr=self.__wkPiege;self.__wkPiege=null;r.vue=null;}
         r.ms=Date.now()-t0;
       }
@@ -162,18 +162,51 @@ function apWkArret(){
   try{clearTimeout(me.boot);}catch(e){}
   try{me.w.terminate();}catch(e){}
 }
+/* V1.7.48 — le même calcul pour les rejeux de fond (ouverture d'une pièce gardée, recalcul après une modification).
+   Fred, Carter Droit : « le carter reste long et lague » : après l'ouverture, les congés du fil étaient refaits sur la
+   page (10 s et 8 s figées). Le rejeu de fond (apWkFondOk posé pendant chaque pas) attend ici la réponse du worker, en
+   rendant la main ; son résultat est repris par le rejeu comme celui d'un aperçu. Refus, panne, petite pièce : sur la page. */
+let apWkFondOk=false;       // posé par le rejeu de fond, le temps d'un pas
+let apWkFond=null;          // demande {cle, sig, fs, f, doc}
+const apWkFondNon=new Set();// clés à calculer sur la page
+const apWkFondRes=new Map();// clé → {cle, shape, warnings, champs}
+function apWkFondDemande(sig,f,shape){
+  // rejeu de fond, congé ou chanfrein sur le point d'être calculé → true : attendre encore
+  if(!apWkFondOk||apWkOff)return false;
+  try{
+    if(occCkGet(sig+featSig(f)+';'))return false;
+    const fs=occApercuSig(f),cle=sig+'§'+fs;
+    if(apWkSur.has(cle)||apWkFondNon.has(cle)||apWkFondRes.has(cle)||(occApercuMemo&&occApercuMemo.cle===cle))return false;
+    if(!(apWkFond&&apWkFond.cle===cle)){
+      if(!occCkGet(sig)||!apWkPossible(shape))return false;
+      if(apWk&&apWk.job&&apWk.job.fond){const u=apWkAttente;apWkArret();apWkAttente=u;} // demande d'avant, plus utile
+      apWkFond={cle,sig,fs,f:JSON.parse(JSON.stringify(f)),doc:apWkDoc(),lin:0.5,ang:0.5};
+    }
+    apWkStart();
+    if(!apWk.job)apWkEnvoi();
+    return !!apWkFond;
+  }catch(e){apWkFond=null;return false;}
+}
+function apWkFondPrend(cle){const m=apWkFondRes.get(cle);if(m)apWkFondRes.delete(cle);return m||null;}
+function apWkFondFini(cle,m){
+  if(apWkFond&&apWkFond.cle===cle)apWkFond=null;
+  if(!m){apWkFondNon.add(cle);return;}
+  apWkFondRes.set(cle,m);
+  while(apWkFondRes.size>2){const k=apWkFondRes.keys().next().value;try{apWkFondRes.get(k).shape.delete();}catch(e){}apWkFondRes.delete(k);}
+}
+function apWkLibere(){clearTimeout(apWkRepos);apWkRepos=setTimeout(()=>{if(!filModeX&&!(apWk&&apWk.job))apWkArret();},60000);}
 function apWkFinMode(){
   // sortie de la commande : calcul en cours abandonné, worker au repos libéré au bout d'une minute
   apWkAttente=null;apWkEchec=null;apWkVue=null;apWkSur.clear();
   if(!apWk)return;
-  if(apWk.job){apWkArret();return;}
-  clearTimeout(apWkRepos);apWkRepos=setTimeout(()=>{if(!filModeX)apWkArret();},60000);
+  if(apWk.job&&!apWk.job.fond){apWkArret();return;}
+  apWkLibere();
 }
 function apWkPrepare(shape){
   // entrée dans la commande : le noyau du worker démarre pendant que l'on choisit les arêtes
   try{if(apWkPossible(shape))apWkStart();}catch(e){apWkOff=String(e);}
 }
-function apWkEnCours(){return !!(apWkAttente||(apWk&&apWk.job));}
+function apWkEnCours(){return !!(apWkAttente||(apWk&&apWk.job&&!apWk.job.fond));}
 function apWkAsk(sig,f,shape,bodyId){
   // → null : à calculer sur la page (ou déjà prêt) ; {attente:true} ; {echec}
   if(!apWkPossible(shape))return null;
@@ -181,7 +214,7 @@ function apWkAsk(sig,f,shape,bodyId){
   if(apWkSur.has(cle))return null;
   if(occApercuMemo&&occApercuMemo.cle===cle){apWkAbandon(cle);return null;} // prêt
   if(apWkEchec&&apWkEchec.cle===cle)return {echec:apWkEchec};
-  if((apWkAttente&&apWkAttente.cle===cle)||(apWk&&apWk.job&&apWk.job.cle===cle))return {attente:true};
+  if((apWkAttente&&apWkAttente.cle===cle)||(apWk&&apWk.job&&!apWk.job.fond&&apWk.job.cle===cle))return {attente:true};
   if(!occCkGet(sig))return null;
   apWkAbandon(cle);
   if(filModeX)filModeX._okAttente=false; // réglage changé : un « OK » d'avant ne vaut plus
@@ -194,7 +227,7 @@ function apWkAsk(sig,f,shape,bodyId){
 function apWkAbandon(cle){
   // un autre réglage est demandé : le calcul en cours ne sert plus
   if(apWkAttente&&apWkAttente.cle!==cle)apWkAttente=null;
-  if(apWk&&apWk.job&&apWk.job.cle!==cle)apWkArret();
+  if(apWk&&apWk.job&&!apWk.job.fond&&apWk.job.cle!==cle)apWkArret();
 }
 function apWkDoc(){
   return JSON.parse(JSON.stringify({sketches:doc.sketches||[],
@@ -202,18 +235,18 @@ function apWkDoc(){
     features:(doc.features||[]).filter(f=>f.type==='extrude').map(f=>Object.assign({},f,{apSpan:extrudeSpan(f)}))},(k,v)=>(k&&k[0]==='_')?undefined:v));
 }
 function apWkEnvoi(){
-  const a=apWkAttente;
+  const a=apWkAttente||apWkFond,fond=!apWkAttente;
   if(!a||!apWk||!apWk.pret||apWk.job)return true;
-  apWkAttente=null;
-  const msg={t:'job',n:++apWkN,sig:a.sig,fs:a.fs,f:a.f,lin:a.lin,ang:a.ang,doc:apWkDoc()};
+  if(!fond)apWkAttente=null;
+  const msg={t:'job',fond,n:++apWkN,sig:a.sig,fs:a.fs,f:a.f,lin:a.lin,ang:a.ang,doc:a.doc||apWkDoc()};
   try{
     if(apWk.base!==a.sig){
-      const ck=occCkGet(a.sig);if(!ck)return false;
+      const ck=occCkGet(a.sig);if(!ck){if(fond){apWkFondFini(a.cle,null);return true;}return false;}
       msg.brep=occBinWrite(ck);msg.noms=nomsDe(ck);
     }
     apWk.w.postMessage(msg,msg.brep?[msg.brep.buffer]:[]);
-  }catch(e){apWkSur.add(a.cle);return false;}
-  apWk.base=a.sig;apWk.job={n:msg.n,cle:a.cle};
+  }catch(e){if(fond){apWkFondFini(a.cle,null);return true;}apWkSur.add(a.cle);return false;}
+  apWk.base=a.sig;apWk.job={n:msg.n,cle:a.cle,fond};
   return true;
 }
 function apWkSuite(cle,okPossible){
@@ -235,7 +268,16 @@ function apWkMsg(me,m){
   if(m.t==='ko'){apWkPanne(me,m.err);return;}
   if(!me.job||m.n!==me.job.n)return;
   if(m.t==='debut')return;
-  const cle=me.job.cle;me.job=null;
+  const cle=me.job.cle,fond=me.job.fond;me.job=null;
+  if(fond){
+    let s=null;
+    if(m.t==='fin'&&m.brep){try{s=occBinRead(m.brep);}catch(e){s=null;}}
+    if(s&&m.noms)NOMS_TABLES.set(s,m.noms);
+    if(m.t==='non'){me.base=/absente/.test(String(m.err))?null:me.base;try{console.warn('[Recalcul] congé repris sur la page : '+m.err);}catch(e){}}
+    apWkFondFini(cle,s?{cle,shape:s,warnings:m.warnings,champs:m.champs}:null);
+    apWkEnvoi();if(!me.job)apWkLibere();
+    return;
+  }
   if(m.t==='non'){
     try{console.warn('[Aperçu] calcul repris sur la page : '+m.err);}catch(e){}
     apWkSur.add(cle);me.base=/absente/.test(String(m.err))?null:me.base;
@@ -255,10 +297,14 @@ function apWkMsg(me,m){
     }else apWkEchec={cle,warnings:m.warnings,err:m.err};
     apWkSuite(cle,!!s);
   }
+  if(apWk&&apWkFond)apWkEnvoi();
 }
 function apWkPanne(me,why){
   if(me!==apWk)return;
   const j=me.job||apWkAttente;
+  if(me.job&&me.job.fond){const u=apWkAttente;apWkArret();apWkAttente=u;apWkFondFini(j.cle,null);
+    if(u){try{apWkStart();}catch(e){apWkAttente=null;apWkSur.add(u.cle);apWkSuite(u.cle,true);}}
+    return;}
   apWkArret();
   if(!me.pret){apWkOff=String(why||'?');try{console.warn('[Aperçu] worker indisponible ('+apWkOff+') — calcul sur la page');}catch(e){}}
   else if(j)apWkSur.add(j.cle); // le noyau du worker a planté sur ce calcul

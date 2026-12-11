@@ -70,7 +70,7 @@ async function regenWarmRun(why,tout){
     for(;;){
       let r;const skip0=occThreadSkip;
       // occThreadSkip est global : un rejeu synchrone glissé dans une pause l'a pu reposer
-      try{occThreadSkip=true;r=g.next();}finally{occThreadSkip=skip0;}
+      try{occThreadSkip=true;apWkFondOk=true;r=g.next();}finally{occThreadSkip=skip0;apWkFondOk=false;}
       if(r.done){FR=r.value;break;}
       // V0.94.6 : une suppression de face vient de partir au calcul de fond (21). La suite serait
       // calculée sur la pièce SANS elle, puis refaite en entier à sa réponse (vraie pièce : deux fois
@@ -86,6 +86,13 @@ async function regenWarmRun(why,tout){
         continue;
       }
       const fs=(r.value&&r.value.fs)||[];
+      if(r.value&&r.value.attente){ // V1.7.48 : congé calculé à part
+        if(!shown&&performance.now()-t0>=seuil){regenUiShow(why);shown=true;}
+        if(shown)regenUiSet(Math.min(seenF.size+seenS.size,total),total,(fs[0]&&(fs[0].name||fs[0].type))||'','',cols);
+        await new Promise(k=>setTimeout(k,100));lastPaint=lastStep=performance.now();
+        if(stale()){try{g.return();}catch(e){}g=null;return false;}
+        continue;
+      }
       const nouv=[];
       fs.forEach(f=>{
         regenSketchIds(f).forEach(id=>{if(skAll.has(id)&&!seenS.has(id)){seenS.add(id);nouv.push(skName[id]);cols.push(regenCol('sketch',null));}});
@@ -177,8 +184,8 @@ function* fondDerouler(mk,clone,force,fant,fin){
       if(!g)g=mk();
       let r;
       const skip0=occThreadSkip,sf=occStepForce,fv=occFantomesVoulus;
-      try{r=fondAvec(clone,()=>{occThreadSkip=true;if(force)occStepForce=true;if(fant)occFantomesVoulus=true;return g.next();});}
-      finally{occThreadSkip=skip0;occStepForce=sf;occFantomesVoulus=fv;}
+      try{r=fondAvec(clone,()=>{occThreadSkip=true;if(force)occStepForce=true;if(fant)occFantomesVoulus=true;apWkFondOk=true;return g.next();});}
+      finally{apWkFondOk=false;occThreadSkip=skip0;occStepForce=sf;occFantomesVoulus=fv;}
       if(r.done){g=null;if(r.value){if(fin){try{fin(r.value);}catch(e){}}try{occCleanup(r.value,null);}catch(e){}}return;}
       // V0.94.6 (comme regenWarmRun) : la suite serait calculée sans la face supprimée, puis refaite
       if(typeof delWkPending==='function'&&delWkPending()&&reprises<3){

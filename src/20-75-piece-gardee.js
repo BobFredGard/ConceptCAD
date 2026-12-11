@@ -447,13 +447,31 @@ function pcServirComposant(c){
    false = la pièce gardée ne correspond plus à ce que le logiciel calcule aujourd'hui. Une lecture
    impossible ne déclenche rien : au doute sur le CONTRÔLE, on garde l'affichage. */
 function pcFonctions(){try{return (doc.features||[]).map(f=>f.id+(f.visible===false?'-':'')).join(',');}catch(e){return '';}}
-function pcVerifie(FR){
+function pcVerifie(FR){return occDrain(pcVerifieGen(FR));}
+async function pcPasAPas(g,stale){
+  // V1.7.48 : travail de fond mené par tranches de 30 ms, la vue au repos ; abandonné → null
+  let t=performance.now();
+  for(;;){
+    if(performance.now()-t>30){
+      await new Promise(r=>setTimeout(r,0));
+      while(!stale()&&(rebuildDepth||!pcCalme()))await new Promise(r=>setTimeout(r,150));
+      t=performance.now();
+    }
+    if(stale()){try{g.return();}catch(e){}return null;}
+    let r;try{r=g.next();}catch(e){return null;}
+    if(r.done)return r.value;
+  }
+}
+function* pcVerifieGen(FR){
   // true : conforme ; false : écart ; null : contrôle impossible (on ne conclut rien)
   try{
     if(!FR||!Array.isArray(FR.perBody))return null;
     const E=occt.TopAbs_ShapeEnum;
     const compte=(sh,t)=>{const x=new occt.TopExp_Explorer_2(sh,t,E.TopAbs_SHAPE);let n=0;try{while(x.More()){n++;x.Next();}}finally{try{x.delete();}catch(e){}}return n;};
-    const vol=sh=>{const G=new occt.GProp_GProps_1();try{occt.BRepGProp.VolumeProperties_1(sh,G,false,false,false);return G.Mass();}finally{try{G.delete();}catch(e){}}};
+    // face par face (la somme est le volume du solide) : la main peut être rendue entre deux
+    const vol=function*(sh){const x=new occt.TopExp_Explorer_2(sh,E.TopAbs_FACE,E.TopAbs_SHAPE);let V=0;
+      try{for(;x.More();x.Next()){const G=new occt.GProp_GProps_1(),f=occFaceCur(x);try{occt.BRepGProp.VolumeProperties_1(f,G,false,false,false);V+=G.Mass();}finally{try{f.delete();}catch(e){}try{G.delete();}catch(e){}}yield;}}
+      finally{try{x.delete();}catch(e){}}return V;};
     const vus=bodies.filter(b=>b&&b.kind==='body'&&b.shape);
     const neufs=FR.perBody.filter(p=>p&&p.shape);
     if(!vus.length||!neufs.length)return null; // rien d'affiché, ou rejeu sans corps : pas un écart de calcul
@@ -463,7 +481,7 @@ function pcVerifie(FR){
       const ref=b.shapeFao||b.shape;
       const nf=[compte(ref,E.TopAbs_FACE),compte(p.shape,E.TopAbs_FACE),compte(ref,E.TopAbs_EDGE),compte(p.shape,E.TopAbs_EDGE)];
       if(nf[0]!==nf[1]||nf[2]!==nf[3]){pcVerif.dernier=p.bodyId+' : faces '+nf[0]+' / '+nf[1]+', arêtes '+nf[2]+' / '+nf[3];return false;}
-      const a=vol(ref),c=vol(p.shape);
+      const a=yield* vol(ref),c=yield* vol(p.shape);
       if(!(Math.abs(a-c)<=1e-7*Math.max(1,Math.abs(a),Math.abs(c)))){pcVerif.dernier=p.bodyId+' : volume '+a+' / '+c;return false;}
     }
     return true;
@@ -499,9 +517,11 @@ try{
 function pcCalme(){return !pcMainBas&&performance.now()-pcMainT>PC_CALME;}
 /* ── après une pièce servie : points de contrôle remplis en fond ── */
 function pcApresServi(){
-  if(pcChauffe)return;
   try{faceEl.textContent=(faceEl.textContent?faceEl.textContent+'\n':'')+'Pièce relue telle qu’elle était (rien n’a changé depuis la dernière fois).';}catch(e){}
-  pcChauffe=pcChauffer().catch(()=>false).finally(()=>{pcChauffe=null;});
+  // V1.7.48 : pièce ouverte pendant la préparation de la précédente (brouillon repris au démarrage, par ex.) : la
+  // sienne suit, au lieu d'être oubliée (Carter Droit : la 1re modification rejouait alors toute la pièce, 20 s)
+  const p=(pcChauffe?pcChauffe.then(()=>pcChauffer()):pcChauffer()).catch(()=>false).finally(()=>{if(pcChauffe===p)pcChauffe=null;});
+  pcChauffe=p;
 }
 // V1.7.26 (Fred, 09/12 : « la modification de gros fichiers… tout devient long ») : une pièce relue du fichier
 // est affichée avec ses facettes gardées, mais les mémoires face par face (20-25) restaient vides : la PREMIÈRE
@@ -523,14 +543,16 @@ async function pcPrechauffe(FR,stale){
     const finesses=[D];
     if(bodies.some(b=>b&&b.kind==='body'&&b.id===p.bodyId&&b._faoGeo)&&typeof occXDefl==='function'){const X=occXDefl();if(X&&(X.lin!==D.lin||X.ang!==D.ang))finesses.push(X);} // maillage d'outillage FAO (90-30 faoLegacyGeo)
     for(const F of finesses){
-      let c=null;
-      try{c=occShapeCopy(p.shape);occTriPosFaces(c,F.lin,F.ang);}catch(e){}
-      finally{try{c&&c!==p.shape&&c.delete();}catch(e){}}
+      // V1.7.48 : par paquets de faces copiées sans maillage (31-fond-maillage) : d'un bloc, 5 à 9 s figées (Carter Droit)
+      // (finesse d'affichage seulement : 3 faces sur 2 000 n'ont pas les mêmes triangles que maillées d'un bloc, et la FAO
+      // reconnaît ses parcours à ceux de son maillage)
+      if(F!==D){let c=null;try{c=occShapeCopy(p.shape);occTriPosFaces(c,F.lin,F.ang);}catch(e){}finally{try{c&&c!==p.shape&&c.delete();}catch(e){}}}
+      else try{const h=p.shape.Oriented(p.shape.Orientation_1());await pcPasAPas(fondMaillageFait({corps:[h],niv:[{lin:F.lin,ang:F.ang}],min:1,t0:performance.now()}),stale);}catch(e){}
       await new Promise(r=>setTimeout(r,0));
       if(!await calme())return;
     }
   }
-  if(FR.shape&&typeof occSharpEdgesMemo==='function'){if(!await calme())return;occSharpEdgesMemo(FR.shape);}
+  if(FR.shape&&typeof occSharpEdgesMemo==='function'){if(!await calme())return;await pcPasAPas(occSharpEdgesMemoGen(FR.shape),stale);}
   // arêtes vues par les esquisses à projections (50-esquisse-1, gardées par empreinte du préfixe) : sans elles la
   // 1re modification relisait le solide de chaque esquisse (SIRAP-14-002 : 1,2 s). Lecture seule, rien n'est modifié.
   if(typeof projEdgesFor==='function')for(const sk of (doc.sketches||[])){
@@ -548,6 +570,7 @@ function pcPrechauffeOuverture(){
   // SIRAP-14-002 (pièce ConceptCAD) : 1re modification 5,8 s, les suivantes 1 s.
   if(!occHas())return;
   const d0=doc;
+  pcPrechaufDoc=null; // V1.7.48 : l'ouverture garde souvent le MÊME objet doc ; la pièce d'avant, préparée, n'en dispense pas
   setTimeout(async()=>{
     const t0=performance.now();
     while(pcChauffe||rebuildDepth){if(doc!==d0||performance.now()-t0>180000)return;await new Promise(r=>setTimeout(r,300));}
@@ -572,15 +595,17 @@ async function pcPrechauffeApres(stale,tour){
   for(;;){
     if(stale()){try{g.return();}catch(e){}return;}
     if(rebuildDepth||!pcCalme()){await new Promise(r=>setTimeout(r,150));continue;}
-    let r;try{delWkFond=true;r=g.next();}finally{delWkFond=false;}
+    let r;try{delWkFond=true;apWkFondOk=true;r=g.next();}finally{delWkFond=false;apWkFondOk=false;}
     if(r.done){FR=r.value;break;}
+    if(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0){try{g.return();}catch(e){}return pcPrechauffeApres(stale,tour+1);} // la suite attendrait cette suppression
+    if(r.value&&r.value.attente){await new Promise(k=>setTimeout(k,150));continue;}
     await new Promise(r=>setTimeout(r,0));
   }
   // V1.7.36 : les étapes de suppression de face ne sont plus dans le fichier — sans ce contrôle, une image
   // périmée (calcul changé depuis l'enregistrement : bouts de congés en V1.7.35) restait affichée
   if(FR&&!stale()&&!rebuildDepth&&!(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0)){
     let ok=false;try{ok=doc.features.length>0&&buildKeyUpToDate();}catch(e){ok=false;}
-    const v=ok?pcVerifie(FR):null;
+    const v=ok?await pcPasAPas(pcVerifieGen(FR),stale):null;
     if(v===false){pcVerif.ecart++;pcFichierDoc=null;try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();return;}
     if(v===true)pcVerif.ok++;
   }
@@ -606,8 +631,11 @@ async function pcChauffer(){
       if(rebuildDepth||(typeof regenRun!=='undefined'&&regenRun)||(typeof fondEnCours==='function'&&fondEnCours())){await new Promise(r=>setTimeout(r,200));continue;}
       if(!pcCalme()){await new Promise(r=>setTimeout(r,150));continue;} // V0.99.5 : vue en mouvement
       let r;const skip0=occThreadSkip;
-      try{occThreadSkip=true;delWkFond=true;r=g.next();}finally{occThreadSkip=skip0;delWkFond=false;}
+      try{occThreadSkip=true;delWkFond=true;apWkFondOk=true;r=g.next();}finally{occThreadSkip=skip0;delWkFond=false;apWkFondOk=false;}
       if(r.done){FR=r.value;break;}
+      // V1.7.48 : une suppression de face vient de partir au calcul : la suite serait faite sans elle, pour rien
+      if(typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0){try{g.return();}catch(e){}g=null;await pcPrechauffeApres(stale);return true;}
+      if(r.value&&r.value.attente){await new Promise(k=>setTimeout(k,150));continue;}
       await new Promise(r=>setTimeout(r,0));
     }
     // V0.96.3 : la pièce relue est-elle bien celle que le rejeu d'aujourd'hui donne ?
@@ -619,7 +647,7 @@ async function pcChauffer(){
     // son solide est provisoire, sans ce calcul — rien à conclure. Plaque à suppression de face : 898 faces
     // au lieu de 896, « pièce gardée périmée » et 38 s d'à-coups pour la recalculer à l'identique.
     const provisoire=typeof delWkAttenteN!=='undefined'&&delWkAttenteN!==att0;
-    const v=memes&&!provisoire?pcVerifie(FR):null;
+    const v=memes&&!provisoire?await pcPasAPas(pcVerifieGen(FR),stale):null;
     if(v===true){pcVerif.ok++;try{await pcPrechauffe(FR,stale);}catch(e){}}
     else if(v===null&&!stale()){try{occCleanup(FR,null);}catch(e){}FR=null;try{await pcPrechauffeApres(stale);}catch(e){}} // V1.7.26 : rejeu provisoire (calcul de fond en cours)
     else if(v===false){pcVerif.ecart++;pcFichierDoc=null; // image du fichier fausse : ne plus la réenregistrer
