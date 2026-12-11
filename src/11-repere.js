@@ -58,6 +58,25 @@ function triadWpp(pos){
     return 2*d*Math.tan((camera.fov*Math.PI/180)/2)/h;
   }catch(e){return 0.1;}
 }
+function pointEcran(col,r,ro){
+  // V1.7.49 : point de sélection de r pixels de rayon, quels que soient le zoom et la taille de la pièce
+  // (tenu par triadUpdateAll) ; les clics le visent à l'écran (pointEcranProche), pas par sa petite sphère
+  const s=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:0.95}));
+  s.renderOrder=ro;s.raycast=()=>{};s.userData.px=r;
+  TRIADS.push(s); // celui qui l'efface le retire de TRIADS
+  return s;
+}
+function pointEcranProche(e,pts,max){
+  // Rang du point (Vector3, monde) le plus proche du curseur à l'écran, à `max` pixels au plus ; -1 sinon
+  const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3();
+  let best=-1,bd=max;
+  pts.forEach((q,i)=>{
+    v.copy(q).project(camera);if(Math.abs(v.z)>=1)return;
+    const d=Math.hypot(r.left+(v.x+1)/2*r.width-e.clientX,r.top+(1-v.y)/2*r.height-e.clientY);
+    if(d<bd){bd=d;best=i;}
+  });
+  return best;
+}
 function triadUpdateAll(){
   const wp=new THREE.Vector3();
   for(const g of TRIADS){

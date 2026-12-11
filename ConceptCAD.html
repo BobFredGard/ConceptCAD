@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.48';
+const APP_VER='V1.7.49';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -3641,6 +3641,25 @@ function triadWpp(pos){
     const d=camera.position.distanceTo(pos);
     return 2*d*Math.tan((camera.fov*Math.PI/180)/2)/h;
   }catch(e){return 0.1;}
+}
+function pointEcran(col,r,ro){
+  // V1.7.49 : point de sélection de r pixels de rayon, quels que soient le zoom et la taille de la pièce
+  // (tenu par triadUpdateAll) ; les clics le visent à l'écran (pointEcranProche), pas par sa petite sphère
+  const s=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:0.95}));
+  s.renderOrder=ro;s.raycast=()=>{};s.userData.px=r;
+  TRIADS.push(s); // celui qui l'efface le retire de TRIADS
+  return s;
+}
+function pointEcranProche(e,pts,max){
+  // Rang du point (Vector3, monde) le plus proche du curseur à l'écran, à `max` pixels au plus ; -1 sinon
+  const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3();
+  let best=-1,bd=max;
+  pts.forEach((q,i)=>{
+    v.copy(q).project(camera);if(Math.abs(v.z)>=1)return;
+    const d=Math.hypot(r.left+(v.x+1)/2*r.width-e.clientX,r.top+(1-v.y)/2*r.height-e.clientY);
+    if(d<bd){bd=d;best=i;}
+  });
+  return best;
 }
 function triadUpdateAll(){
   const wp=new THREE.Vector3();
@@ -25062,14 +25081,14 @@ function asmSnapChoose(i){
   if(f.side==='src')asmAlignSetSrc(rel);else asmAlignSetDst(rel);
 }
 function asmSnapMarks(put,G){
-  // Points de la face choisie : petites sphères cliquables (repère : triade du point retenu)
+  // Points de la face choisie : points de 3 px de rayon, cliquables à 9 px (asmAlignPickAt) (repère : triade du point retenu)
   const A=asmAlign,f=A&&A.face;if(!f)return;
   const W=asmWorld(asm.path)||asmFr0(),V=asmInverse(W),Fi=asmCompose(V,asmWorld(f.abs)||asmFr0());
-  let size=1;try{const c=asmComp(f.comp),b=asmSnapBox(c._snap);size=Math.max(0.4,0.012*b.getSize(new THREE.Vector3()).length());}catch(e){}
   f.items.forEach((it,i)=>{
     const Fw=asmCompose(Fi,it.fr);
-    const s=new THREE.Mesh(new THREE.SphereGeometry(size,14,10),new THREE.MeshBasicMaterial({color:it.e?0xffb020:0x30d158,depthTest:false,transparent:true,opacity:0.95}));
-    s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.renderOrder=995;s.userData.am='p'+i;G.add(s);
+    const s=pointEcran(it.e?0xffb020:0x30d158,3,995);
+    s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.userData.ap=i;G.add(s);
+    try{const k=3*triadWpp(s.position);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(e){}
   });
 }
 
@@ -26912,8 +26931,10 @@ function asmAlignPickAt(e){
   const S=asmSceneGet(),G=S.getObjectByName('asmAlignMarks');if(!G)return true;
   rayc.ray.copy(asmRay(e));G.updateMatrixWorld(true);
   const ms=[];G.traverse(m=>{if(m.isMesh&&m.userData.am)ms.push(m);});
+  // point d'accroche : le plus proche du curseur à l'écran (V1.7.49)
+  const pa=G.children.filter(m=>m.userData.ap!=null),ip=pointEcranProche(e,pa.map(m=>m.getWorldPosition(new THREE.Vector3())),9);
+  if(ip>=0){asmSnapChoose(pa[ip].userData.ap);return true;}
   const h=rayc.intersectObjects(ms,false)[0];
-  if(h&&h.object.userData.am[0]==='p'){asmSnapChoose(+h.object.userData.am.slice(1));return true;} // point d'accroche
   if(!h||h.object.userData.am[0]==='x'){
     if(asmSnapPick(e))return true; // face d'une instance : ses points d'accroche
     try{faceEl.textContent='Cliquez une triade (repère) ou une face (points d’accroche), ou choisissez dans le panneau.';}catch(err){}return true;}
@@ -51663,6 +51684,7 @@ function cgModelExtent(){
 function cgDispose(o){
   // libère un dessin, SAUF les triades des repères (réemployées d'un rejeu à l'autre)
   if(!o||(o.userData&&o.userData.triad))return;
+  const i=TRIADS.indexOf(o);if(i>=0)TRIADS.splice(i,1); // point de taille constante
   (o.children||[]).slice().forEach(cgDispose);
   try{if(o.geometry)o.geometry.dispose();}catch(e){}
   try{if(o.material)o.material.dispose();}catch(e){}
@@ -51717,13 +51739,12 @@ function cgDrawOne(el,G,E,mode){
         const rc=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P('so'),P('se'),P('ne'),P('no')]),
           new THREE.LineDashedMaterial({color:CG_COL_PRE,dashSize:h/40,gapSize:h/60,transparent:true,opacity:0.8,depthTest:false}));
         rc.computeLineDistances();rc.renderOrder=971;rc.raycast=()=>{};grp.add(rc);
-        // taille constante à l'écran : rayon en mm pour ~5 px (7 px pour le point choisi)
-        const px=q=>{try{const d=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom:2*camera.position.distanceTo(q)*Math.tan((camera.fov||45)*Math.PI/360);
-          return d/Math.max(1,renderer.domElement.clientHeight);}catch(err){return h/400;}};
+        // taille constante à l'écran, aussi quand on zoome (V1.7.49) : 3 px de rayon, 4,5 px pour le point choisi
         el._card.forEach(q=>{
           const on=q.w===cur,c=cgV3(q.o);
-          const s=new THREE.Mesh(new THREE.SphereGeometry((on?7:4.5)*px(c),14,10),new THREE.MeshBasicMaterial({color:on?CG_COL_SEL:0xffffff,depthTest:false,transparent:true,opacity:on?1:0.9}));
-          s.position.copy(c);s.renderOrder=on?973:972;s.raycast=()=>{};grp.add(s);
+          const s=pointEcran(on?CG_COL_SEL:0xffffff,on?4.5:3,on?973:972);
+          s.position.copy(c);grp.add(s);
+          try{const k=s.userData.px*triadWpp(c);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(err){}
         });
       }
     }
@@ -51796,13 +51817,7 @@ function cgCardPickAt(e){
   const d=cgMode&&cgMode.draft;
   if(!d||d.kind!=='frame'||d.how!=='face'||!d._card)return false;
   try{
-    const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3();
-    let best=null,bd=9;
-    d._card.forEach(q=>{
-      v.set(q.o[0],q.o[1],q.o[2]).project(camera);if(Math.abs(v.z)>=1)return;
-      const dd=Math.hypot(r.left+(v.x+1)/2*r.width-e.clientX,r.top+(1-v.y)/2*r.height-e.clientY);
-      if(dd<bd){bd=dd;best=q;}
-    });
+    const best=d._card[pointEcranProche(e,d._card.map(q=>cgV3(q.o)),9)];
     if(!best)return false;
     d.p.w=best.w;
     cgRefresh();

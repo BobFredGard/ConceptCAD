@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1006 versions**, de `2026-09-28b` à `V1.7.48` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1007 versions**, de `2026-09-28b` à `V1.7.49` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11830,3 +11830,14 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Résultat** (Carter Droit, appli réelle) : après l'ouverture, plus long blocage 16 s → 3 s, les autres sous 1 s ; validation d'un chanfrein 3,8 → 2,3 s. Pièce identique.
 
 **Test** : `test_fond_a_part`.
+
+## V1.7.49 - Assemblage : points d'accroche fins
+
+**Cause** : les points d'accroche de la commande Aligner avaient une taille en mm, tirée de celle du composant (1,2 % de sa diagonale) : sur une grande pièce, ou en zoomant, ils se recouvraient et cachaient la face (Fred, 11/12 : « les points de sélection sont trop épais pour positionner un repère »).
+
+**Correctif** :
+- 11-repere : `pointEcran` (rayon constant en pixels, tenu par triadUpdateAll) et `pointEcranProche` (point le plus proche du curseur) ;
+- 48-assemblage-accroches et 48-assemblage-placement : points de 3 px de rayon, pris à 9 px au plus, le plus proche d'abord ;
+- 79-construction-interface : mêmes points pour Construire → Repère sur une face, qui grossissaient au zoom.
+
+**Test** : `test_composants_accroches`, `test_repere_face_cardinaux`, parcours navigateur « points d'accroche ».
