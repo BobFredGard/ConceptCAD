@@ -94,6 +94,14 @@ async function idbGet(k){
     rq.onerror=()=>{try{db.close();}catch(e){}rej(rq.error);};
   });
 }
+async function idbDel(k){
+  const db=await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx=db.transaction('kv','readwrite');tx.objectStore('kv').delete(k);
+    tx.oncomplete=()=>{try{db.close();}catch(e){}res();};
+    tx.onerror=()=>{try{db.close();}catch(e){}rej(tx.error);};
+  });
+}
 async function idbKeys(prefix){
   // Tous les identifiants du magasin « kv », filtres par prefixe — necessaire
   // pour embarquer le cache de trajectoires dans un fichier .miniFusion.
@@ -170,6 +178,7 @@ function autosave(){
   // (sérialisation + écriture synchrone qui bloquaient le fil principal). Le contenu
   // reste identique ; l'indicateur « non sauvegardé » reste honnête jusqu'à l'écriture.
   refreshParts();
+  try{pcBrouillonSoon();}catch(e){} // V1.7.50 : image de la pièce du brouillon (20-75)
   if(_autoT)clearTimeout(_autoT);
   _autoT=setTimeout(()=>{_autoT=null;try{autosaveWrite();dirty=false;}catch(e){}refreshParts();},600);
 }
@@ -182,9 +191,10 @@ function autosaveFlush(){ // fermeture d'onglet : plus aucune perte possible
    part alors dans IndexedDB ('draft' = {at, txt}) ; le stockage local n'en garde que la date
    (minifusion_auto_idb), et plus aucun brouillon périmé. Relu par draftRestore (99-init). */
 let bootHold=false; // V0.31.2 : brouillon mis de côté après un démarrage interrompu (99-init) — pas de sauvegarde auto
+let autosaveTxt=null; // dernier texte écrit
 function autosaveWrite(){
   if(bootHold||window.__mfResetting)return 'hold'; // … ou nettoyage « Vider le cache » en cours (écran de démarrage)
-  const txt=serialise(false);
+  const txt=autosaveTxt=serialise(false);
   try{localStorage.setItem('minifusion_auto',txt);try{localStorage.removeItem('minifusion_auto_idb');}catch(e){}return 'ls';}catch(e){}
   const at=Date.now();
   try{localStorage.removeItem('minifusion_auto');}catch(e){}
@@ -205,6 +215,7 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
 async function deserialise(json,opts){
   try{if(typeof viewFadeOut==='function')viewFadeOut();}catch(e){} // 2026-10-16-015 : fondu à l'ouverture
   const o=JSON.parse(json);doc=docFromSerial(o);
+  try{if(pcBrouillonTxt){if(pcBrouillonTxt.doc)pcBrouillonTxt=null;else pcBrouillonTxt.doc=doc;}}catch(e){} // V1.7.50 : image du brouillon
   // Autre document : l'historique d'annulation de l'ancien ne s'y applique pas
   try{docUndoStack=[];docRedoStack=[];docBase=null;docUndoUI();}catch(e){}
   // Document REMPLACÉ : nouvelle version (sans markDirty, ce n'est pas une modification). Sans
@@ -286,7 +297,8 @@ async function deserialise(json,opts){
     renderProps();showAll();}
   else renderProps();
   if(sansSrc.length)alert(sansSrc.length+' import(s) enregistré(s) sans leur fichier (ancien format) : '+sansSrc.join(', ')+'.\nRéimportez le STEP/STL (même nom, ou confirmez le rebranchement) : il reprend la fonction existante, usinages conservés. Puis ré-enregistrez.');
-  const pImp=importRestorePending(); // lancée ICI (même ordre qu'avant), attendue à la fin
+  // V1.7.50 : sans rejeu quand l'appelant s'en charge (brouillon repris au démarrage) : il se faisait deux fois
+  const pImp=importRestorePending(opts&&opts.rebuild===false?{sansRejeu:true}:undefined); // lancée ICI (même ordre qu'avant), attendue à la fin
   // Parcours d'outils : on lit d'abord le cache persisté (IndexedDB), on ne
   // recalcule que ce qui manque — l'ouverture ne reprend plus les ~90 s du calcul.
   try{ if(typeof faoMovesReset==='function')faoMovesReset(); }catch(e){}

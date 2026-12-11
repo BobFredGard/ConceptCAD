@@ -37,7 +37,7 @@ function fondMaillagePrend(FR){
   try{D=occDisplayDefl(FR.shape||parts[0].shape);}catch(e){return null;}
   const niv=[{lin:D.lin,ang:D.ang}];
   if(fondMaillageFao()){try{const X=occXDefl();if(X.lin!==D.lin||X.ang!==D.ang)niv.push({lin:X.lin,ang:X.ang});}catch(e){}}
-  const corps=[];
+  const corps=[],racines=[],lus=[];
   for(const p of parts){
     // V1.6.16 (Fred, 07/12, nha5289602_asm : esquisse fermée, « et à la fermeture aussi ») : STEP seulement
     // déplacé — le rejeu final affiche le maillage de l'IMPORT, déplacé (occRigidGeo) ; ses 21 000 faces
@@ -45,17 +45,53 @@ function fondMaillagePrend(FR){
     try{if(p.bodyId&&typeof occRigidImport==='function'&&occRigidImport(p.bodyId))continue;}catch(e){}
     // V1.6.18 : gros STEP suivi de fonctions — affiché à la finesse de l'import (occImportGros, 20-72), ses
     // faces gardées d'un rejeu à l'autre : rien à préparer ici à la finesse des petites pièces
-    try{if(p.bodyId&&typeof occImportGros==='function'&&occImportGros(p.bodyId))continue;}catch(e){}
+    // V1.7.50 (Carter Droit) : mais ses faces DÉJÀ maillées étaient toutes relues d'un bloc par le 1er rejeu
+    // final (1 058 faces, 2,8 s d'écran figé) : elles sont lues ici, par paquets (fondMaillageLit)
+    let lu=false;try{lu=!!(p.bodyId&&typeof occImportGros==='function'&&occImportGros(p.bodyId));}catch(e){}
     // nouvelle poignée sur le même solide : survit à occCleanup(FR)
-    try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull())corps.push(h);else if(h)h.delete();}catch(e){}
+    try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull()){corps.push(h);racines.push(occEmpRacine(p.shape));lus.push(lu);}else if(h)h.delete();}catch(e){}
   }
-  return corps.length?{corps,niv,t0:performance.now()}:null;
+  return corps.length?{corps,racines,lus,niv,t0:performance.now()}:null;
 }
 function fondFaceNue(f){
   // copie de la face sans aucun maillage (géométrie copiée telle quelle)
   let c=null;
   try{c=new occt.BRepBuilderAPI_Copy_2(f,true,false);const s=c.Shape();return occt.TopoDS.Face_1(s);}
   catch(e){return null;}finally{try{c&&c.delete();}catch(e){}}
+}
+function* fondMaillageLit(F,K){
+  // gros corps : triangles des faces déjà maillées, rangés comme le fait occTriPosFaces (clé « m| », finesse de
+  // l'import). Lus sur des copies avec leur maillage : les solides des points de contrôle ne changent pas.
+  if(F.length<=OCC_FACES_LOT_MAX)return 0;
+  const N=OCC_GROS_D,pre='m|'+N.lin+'|'+N.ang+'|',manque=[],vu=new Set();let n=0;
+  for(let i=0;i<F.length;i++){
+    if(K[i]===null||vu.has(K[i])||occFaceMemo.has(pre+K[i])||!occFaceMaillee(F[i]))continue;
+    vu.add(K[i]);manque.push(i);
+  }
+  for(let a=0;a<manque.length;a+=FOND_MAILLAGE_PAQUET){
+    const copies=[];let C=null,bld=null;
+    try{
+      bld=new occt.BRep_Builder();C=new occt.TopoDS_Compound();bld.MakeCompound(C);
+      for(const i of manque.slice(a,a+FOND_MAILLAGE_PAQUET)){
+        let c=null;
+        try{c=new occt.BRepBuilderAPI_Copy_2(F[i],true,true);const f=occt.TopoDS.Face_1(c.Shape());bld.Add(C,f);copies.push({i,f,nt:occFaceNbTri(f)});}
+        catch(e){}finally{try{c&&c.delete();}catch(e){}}
+      }
+      const T=occTriPos(C,N.lin,N.ang,true),parOrd=new Map();T.groups.forEach(g=>parOrd.set(g.f,g));
+      copies.forEach((x,o)=>{
+        const g=parOrd.get(o),k=pre+K[x.i],nt=occFaceNbTri(x.f);
+        if(!g||nt<0||nt!==x.nt||nt!==g.count||occFaceMemo.has(k))return; // remaillée ou douteuse : pas gardée
+        occFaceMemo.set(k,{p:Float64Array.from(T.pos.slice(g.start*9,(g.start+g.count)*9)),
+          n:Float64Array.from(T.nrm.slice(g.start*9,(g.start+g.count)*9)),tri:null,polys:null,g:occFaceMemoGen,nt});n++;
+      });
+    }catch(e){}
+    finally{
+      copies.forEach(x=>{try{x.f.delete();}catch(e){}});
+      try{C&&C.delete();}catch(e){}try{bld&&bld.delete();}catch(e){}
+    }
+    yield {};
+  }
+  return n;
 }
 function* fondMaillageFait(job){
   // faces neuves maillées par paquets et rangées dans occFaceMemo
@@ -65,7 +101,9 @@ function* fondMaillageFait(job){
   try{
     // 1. empreintes des faces (une fois pour toutes les finesses)
     const L=[];
+    const bouts=[];
     for(const sh of job.corps){
+      bouts.push(F.length);
       const ex=new occt.TopExp_Explorer_2(sh,E.TopAbs_FACE,E.TopAbs_SHAPE);
       try{while(ex.More()){F.push(occFaceCur(ex));ex.Next();}}finally{try{ex.delete();}catch(e){}}
     }
@@ -75,12 +113,21 @@ function* fondMaillageFait(job){
       if(++pas%40===0)yield {};
     }
     st.faces=F.length;
+    // V1.7.50 : empreintes rangées pour l'affichage qui suit (occEmpDeja, 20-25)
+    (job.racines||[]).forEach((r,j)=>{try{occEmpDeSolide.set(r,K.slice(bouts[j],j+1<bouts.length?bouts[j+1]:F.length));}catch(e){}});
+    // gros corps : lecture seule, jamais maillés ici
+    const aPart=new Set();
+    for(let j=0;j<bouts.length;j++)if(job.lus&&job.lus[j]){
+      const fin=j+1<bouts.length?bouts[j+1]:F.length;
+      for(let i=bouts[j];i<fin;i++)aPart.add(i);
+      ranges+=yield* fondMaillageLit(F.slice(bouts[j],fin),K.slice(bouts[j],fin));
+    }
     for(const N of job.niv){
       const pre=N.lin+'|'+N.ang+'|';
       // faces à faire : empreinte lisible, absente, une seule fois par empreinte
       const vu=new Set(),manque=[];
       for(let i=0;i<F.length;i++){
-        if(K[i]===null)continue;
+        if(K[i]===null||aPart.has(i))continue;
         const k=pre+K[i];
         if(vu.has(k)||occFaceMemo.has(k))continue;
         vu.add(k);manque.push(i);

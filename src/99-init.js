@@ -50,8 +50,8 @@ if(bootPrev){
 else{
   // V0.31.2 : brouillon rouvert APRÈS la fenêtre de l'écran de démarrage (window.__mfGate, 2 s ou
   // clic) : le bouton « Vider le cache » peut l'écarter avant qu'il ne bloque l'application.
-  const draftLoad=()=>{try{const auto=localStorage.getItem('minifusion_auto');if(auto){deserialise(auto,{rebuild:false});renderProps();faceEl.textContent='Brouillon local restauré.';return null;}
-    return draftRestore().then(t=>{if(t)return Promise.resolve(deserialise(t,{rebuild:false})).then(()=>{renderProps();faceEl.textContent='Brouillon local restauré (grand fichier).';});}).catch(()=>{});}catch(e){return null;}};
+  const draftLoad=()=>{try{const auto=localStorage.getItem('minifusion_auto');if(auto){pcBrouillonLu(auto);deserialise(auto,{rebuild:false});renderProps();faceEl.textContent='Brouillon local restauré.';return null;}
+    return draftRestore().then(t=>{if(t){pcBrouillonLu(t);return Promise.resolve(deserialise(t,{rebuild:false})).then(()=>{renderProps();faceEl.textContent='Brouillon local restauré (grand fichier).';});}}).catch(()=>{});}catch(e){return null;}};
   if(window.__mfGate)draftP=Promise.resolve(window.__mfGate).catch(()=>{}).then(()=>window.__mfResetting?null:draftLoad());
   else draftP=draftLoad();
 }
@@ -70,8 +70,11 @@ try{
     // puisque restoreViewCache vient de poser builtHash.
     builtVersion=-1;builtHash=null;builtEngine=null;
     // V0.42.0 : noyau déjà prêt → barre de progression (31) ; sinon repli maillage, immédiat
-    if(regenWarmUseful()){try{await regenWarm('Ouverture du brouillon');}catch(e){}builtVersion=-1;}
+    let pcOk=false; // V1.7.50 : image du brouillon, comme à l'ouverture d'un fichier
+    if(occHas()){try{await importRestorePending({sansRejeu:true});}catch(e){}try{pcOk=await pcPreparer();}catch(e){}}
+    if(!pcOk&&regenWarmUseful()){try{await regenWarm('Ouverture du brouillon');}catch(e){}builtVersion=-1;}
     try{rebuild();}catch(e){}finally{regenUiHide();}
+    if(pcOk)try{pcApresServi();}catch(e){}
     try{if(occtReady)showAll();}catch(e){}
     try{faoMovesPreloadSoon(true);}catch(e){} // solide rejoue : on (re)charge les parcours persistes
     if(occtReady)bootSafeDone(); // sinon : à la fin du rejeu exact (occtFinishBoot)

@@ -243,7 +243,7 @@ async function importRestorePending(opts){
       try{
         let e=null;
         if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
-        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):importStepBuild(b);}
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):await importGeoLire(f.src.key);if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
         if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
@@ -499,6 +499,56 @@ function importStepBuild(u8){
     entry.brep=shape;
     return entry; // {mesh, edges, faoGeo, brep}
   }
+}
+/* ---- V1.7.50 : GROS STEP LU GARDÉ SUR LE POSTE (Fred, 11/12 : redémarrage avec Carter Droit, 17 s d'écran figé) ----
+   À chaque démarrage le fichier STEP était relu et remaillé. Le solide (BRep binaire : nombres exacts, mailles
+   comprises) et ses maillages sont rangés au premier calcul et relus ensuite : mêmes solide, faces et triangles.
+   Clé = empreinte des octets du STEP + FORMES_VER. Seulement les lectures de plus de IMPORT_GEO_MS ; les
+   IMPORT_GEO_MAX derniers (les autres effacés). Tout écart ou erreur : le STEP est relu. */
+const IMPORT_GEO_MS=3000,IMPORT_GEO_MAX=2,IMPORT_GEO_OCTETS=400e6;
+function importGeoVers(g){
+  const at={};for(const n in g.attributes){if(n==='color')continue;const a=g.attributes[n];at[n]={a:a.array.slice(),n:a.itemSize};}
+  const u=g.userData||{},ud={};if(u.occGroups)ud.occGroups=u.occGroups;if(u.impOcc)ud.impOcc=u.impOcc;
+  return {at,ud};
+}
+function importGeoDe(o){
+  const g=new THREE.BufferGeometry();
+  for(const n in o.at)g.setAttribute(n,new THREE.BufferAttribute(o.at[n].a,o.at[n].n));
+  Object.assign(g.userData,o.ud||{});
+  return g;
+}
+function importGeoGarder(key,e,ms){
+  // capture tout de suite (avant toute retouche de l'affichage), écriture en tâche de fond
+  try{
+    if(!(ms>=IMPORT_GEO_MS)||typeof indexedDB==='undefined'||!e.brep||!(occt.BinTools&&occt.BinTools.Write))return false;
+    const v={v:1,bin:occBinWrite(e.brep),nf:occNbSous(e.brep),g:importGeoVers(e.mesh.geometry),f:e.faoGeo?importGeoVers(e.faoGeo):null};
+    let n=v.bin.length;[v.g,v.f].forEach(x=>{if(x)for(const k in x.at)n+=x.at[k].a.byteLength;});
+    if(n>IMPORT_GEO_OCTETS)return false;
+    const k='impgeo:'+key+':'+FORMES_VER;
+    (async()=>{
+      await idbSet(k,v);
+      const idx=(await idbGet('impgeo-index'))||{};idx[k]=Date.now();
+      const L=Object.keys(idx).sort((a,b)=>idx[b]-idx[a]);
+      for(const x of L.slice(IMPORT_GEO_MAX)){delete idx[x];await idbDel(x);}
+      await idbSet('impgeo-index',idx);
+    })().catch(()=>{});
+    return true;
+  }catch(err){return false;}
+}
+async function importGeoLire(key){
+  let sh=null;
+  try{
+    const v=await idbGet('impgeo:'+key+':'+FORMES_VER);
+    if(!v||v.v!==1||!v.bin||!v.g||!v.g.at||!v.g.at.position)return null;
+    sh=occBinRead(v.bin);
+    if(occNbSous(sh)!==v.nf){sh.delete();return null;}
+    const mesh=new THREE.Mesh(importGeoDe(v.g),new THREE.MeshStandardMaterial({color:0x0a84ff}));
+    mesh.raycast=importRaycast;
+    const entry={mesh};
+    if(v.f)entry.faoGeo=importGeoDe(v.f);
+    importEdgesProp(entry);entry.brep=sh;
+    return entry;
+  }catch(err){try{sh&&sh.delete();}catch(e){}return null;}
 }
 function importEdgesProp(entry){
   // arêtes classées au premier besoin (voir importStepBuild), puis gardées sur le poste

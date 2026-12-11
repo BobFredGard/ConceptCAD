@@ -324,11 +324,11 @@ function coqueSortie(){
   }
   exitCoqueMode(true);
 }
-function exitCoqueMode(silent){
+function exitCoqueMode(silent,sansRejeu){ // sansRejeu : l'appelant recalcule lui-même juste après
   if(!coqueMode)return;
   const wasEditing=!!coqueMode.editing;
   coqueMode=null;coqueClearHl();coquePreviewRemove();
-  if(wasEditing){occSkipFeat=null;tlEditUnlock();markDirty();try{rebuild();}catch(e){}}
+  if(wasEditing){occSkipFeat=null;tlEditUnlock();markDirty();if(!sansRejeu)try{rebuild();}catch(e){}}
   occStepForceEnd();
   if(!silent)renderProps();
 }
@@ -493,7 +493,7 @@ function coqueApply(){
       repSyncForFeature(f); // les instances de la répétition suivent la nouvelle épaisseur
       sel={kind:'feature',id:f.id};
     }
-    exitCoqueMode(true);
+    exitCoqueMode(true,true);
     markDirty();rebuild();renderTree();renderProps();
     faceEl.textContent='Coque mise à jour : '+shellName(f)+'.';
     return;
@@ -517,8 +517,10 @@ function delFaceApply(){
     repSyncForFeature(f);
     sel={kind:null,id:null}; // validée : la fenêtre se ferme
   }
-  exitCoqueMode(true);
-  markDirty();rebuild();renderTree();renderProps();
+  exitCoqueMode(true,true);
+  markDirty();
+  delFaceRejeu(f?[f]:[],()=>{
   const bad=f&&(f._err||(f._m&&f._m.m<f._m.t));
   faceEl.textContent=f?(f._calc?f.name+' : calcul en cours… (abandon au bout de '+Math.round(DEL_WK_DELAI/1000)+' s).':bad?'Suppression de face : le noyau n\'a pas pu refermer le solide — voir ⚠ dans l\'arbre (Ctrl+Z pour annuler).':f.name+' : mise à jour enregistrée.'):'Suppression de face : fonction introuvable.';
+  });
 }

@@ -337,8 +337,10 @@ function asmAlignPickAt(e){
   const S=asmSceneGet(),G=S.getObjectByName('asmAlignMarks');if(!G)return true;
   rayc.ray.copy(asmRay(e));G.updateMatrixWorld(true);
   const ms=[];G.traverse(m=>{if(m.isMesh&&m.userData.am)ms.push(m);});
+  // point d'accroche : le plus proche du curseur à l'écran (V1.7.49)
+  const pa=G.children.filter(m=>m.userData.ap!=null),ip=pointEcranProche(e,pa.map(m=>m.getWorldPosition(new THREE.Vector3())),9);
+  if(ip>=0){asmSnapChoose(pa[ip].userData.ap);return true;}
   const h=rayc.intersectObjects(ms,false)[0];
-  if(h&&h.object.userData.am[0]==='p'){asmSnapChoose(+h.object.userData.am.slice(1));return true;} // point d'accroche
   if(!h||h.object.userData.am[0]==='x'){
     if(asmSnapPick(e))return true; // face d'une instance : ses points d'accroche
     try{faceEl.textContent='Cliquez une triade (repère) ou une face (points d’accroche), ou choisissez dans le panneau.';}catch(err){}return true;}

@@ -399,13 +399,13 @@ function asmSnapChoose(i){
   if(f.side==='src')asmAlignSetSrc(rel);else asmAlignSetDst(rel);
 }
 function asmSnapMarks(put,G){
-  // Points de la face choisie : petites sphères cliquables (repère : triade du point retenu)
+  // Points de la face choisie : points de 3 px de rayon, cliquables à 9 px (asmAlignPickAt) (repère : triade du point retenu)
   const A=asmAlign,f=A&&A.face;if(!f)return;
   const W=asmWorld(asm.path)||asmFr0(),V=asmInverse(W),Fi=asmCompose(V,asmWorld(f.abs)||asmFr0());
-  let size=1;try{const c=asmComp(f.comp),b=asmSnapBox(c._snap);size=Math.max(0.4,0.012*b.getSize(new THREE.Vector3()).length());}catch(e){}
   f.items.forEach((it,i)=>{
     const Fw=asmCompose(Fi,it.fr);
-    const s=new THREE.Mesh(new THREE.SphereGeometry(size,14,10),new THREE.MeshBasicMaterial({color:it.e?0xffb020:0x30d158,depthTest:false,transparent:true,opacity:0.95}));
-    s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.renderOrder=995;s.userData.am='p'+i;G.add(s);
+    const s=pointEcran(it.e?0xffb020:0x30d158,3,995);
+    s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.userData.ap=i;G.add(s);
+    try{const k=3*triadWpp(s.position);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(e){}
   });
 }

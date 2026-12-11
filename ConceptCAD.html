@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.48';
+const APP_VER='V1.7.50';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -3641,6 +3641,25 @@ function triadWpp(pos){
     const d=camera.position.distanceTo(pos);
     return 2*d*Math.tan((camera.fov*Math.PI/180)/2)/h;
   }catch(e){return 0.1;}
+}
+function pointEcran(col,r,ro){
+  // V1.7.49 : point de sélection de r pixels de rayon, quels que soient le zoom et la taille de la pièce
+  // (tenu par triadUpdateAll) ; les clics le visent à l'écran (pointEcranProche), pas par sa petite sphère
+  const s=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),new THREE.MeshBasicMaterial({color:col,depthTest:false,transparent:true,opacity:0.95}));
+  s.renderOrder=ro;s.raycast=()=>{};s.userData.px=r;
+  TRIADS.push(s); // celui qui l'efface le retire de TRIADS
+  return s;
+}
+function pointEcranProche(e,pts,max){
+  // Rang du point (Vector3, monde) le plus proche du curseur à l'écran, à `max` pixels au plus ; -1 sinon
+  const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3();
+  let best=-1,bd=max;
+  pts.forEach((q,i)=>{
+    v.copy(q).project(camera);if(Math.abs(v.z)>=1)return;
+    const d=Math.hypot(r.left+(v.x+1)/2*r.width-e.clientX,r.top+(1-v.y)/2*r.height-e.clientY);
+    if(d<bd){bd=d;best=i;}
+  });
+  return best;
 }
 function triadUpdateAll(){
   const wp=new THREE.Vector3();
@@ -7144,6 +7163,15 @@ const occFaceMemoStat={appels:0,faces:0,reprises:0,maillees:0,replis:0};
 // empreintes des faces du dernier solide lu par occTriPosFaces (objet du solide → liste, dans l'ordre des
 // faces) : le classement des arêtes, qui suit aussitôt sur le même solide, ne les recalcule pas
 const occEmpDeSolide=new WeakMap();
+function occEmpRacine(sh){try{return OCC_COPIE_DE.get(sh)||sh;}catch(e){return sh;}}
+function occEmpDeja(sh,F){
+  // V1.7.50 : empreintes d'un solide dont celui-ci est une copie exacte (occShapeCopy), contrôlées sur une face sur
+  // seize ; null au moindre doute. Le recalcul de fond les a calculées par tranches : l'affichage ne les refait pas.
+  const r=occEmpRacine(sh),L=occEmpDeSolide.get(r);
+  if(!L||L.length!==F.length)return null;
+  for(let i=0;i<F.length;i=i===F.length-1?F.length:Math.min(F.length-1,i+16))if(L[i]!==occFaceEmpreinte(F[i]))return null;
+  return L;
+}
 function occFaceMemoLibere(e){
   // les poignées du noyau gardées par une entrée (triangulation, polygones d'arêtes)
   try{if(e.tri)e.tri.delete();}catch(er){}
@@ -7294,7 +7322,8 @@ function occTriPosFaces(shape,defl,ang){
     try{while(ex.More()){F.push(occFaceCur(ex));ex.Next();}}finally{try{ex.delete();}catch(e){}}
     const nf=F.length;if(!nf)return null;
     const pre=defl+'|'+ang+'|',K=new Array(nf),ent=new Array(nf),manque=[],neuve=new Array(nf),brutes=new Array(nf);
-    try{occEmpDeSolide.set(shape,brutes);}catch(e){}
+    const deja=occEmpDeja(shape,F);
+    try{occEmpDeSolide.set(shape,brutes);const rc=occEmpRacine(shape);if(!deja&&rc!==shape)occEmpDeSolide.set(rc,brutes);}catch(e){}
     bld=new occt.BRep_Builder();locId=new occt.TopLoc_Location_1();
     // V1.6.20 (gros STEP percé) : un corps bâti sur un gros import arrive DÉJÀ maillé (maillage de l'import, qui
     // suit le déplacement et la découpe locale) : rien n'était gardé pour ces faces, leurs 500 000 triangles étaient
@@ -7302,7 +7331,7 @@ function occTriPosFaces(shape,defl,ang){
     // (clé « m| », sans poignée du noyau) et repris tant que la face porte le même nombre de triangles.
     const grosC=nf>OCC_FACES_LOT_MAX,dejaM=[];
     for(let i=0;i<nf;i++){
-      const k=occFaceEmpreinte(F[i]);brutes[i]=k;K[i]=k===null?null:pre+k;
+      const k=deja?deja[i]:occFaceEmpreinte(F[i]);brutes[i]=k;K[i]=k===null?null:pre+k;
       neuve[i]=!occFaceMaillee(F[i]); // déjà maillée à l'arrivée : le mailleur décide, rien n'est gardé
       if(grosC&&!neuve[i]&&K[i]!==null){
         const em=occFaceMemo.get('m|'+K[i]);
@@ -9443,7 +9472,8 @@ function occListEdges(shape,max){
   }
   return occListEdges1(shape,max);
 }
-function occListEdges1(shape,max){
+function occListEdges1(shape,max){return occDrain(occListEdges1Gen(shape,max));}
+function* occListEdges1Gen(shape,max){
   // max (V1.6.20) : l'appelant ne garde que les max premières arêtes — la lecture s'arrête dès qu'elles y sont
   // (gros STEP : 116 000 arêtes lues pour n'en garder que 8 000, 2 s à chaque rejeu)
   // Données pures par arête (pas de handles conservés) : mid, polyline pts, longueur, src (rang explorateur).
@@ -9477,6 +9507,7 @@ function occListEdges1(shape,max){
     src++;ex.Next();
     if(max>0&&out.length>=max*4)break; // chaque arête est vue au plus 2 fois par solide ; marge pour les jumeaux
     if(bin.length>4096){occDispose(bin.splice(2));} // ex et P restent
+    if(src%100===0)yield; // V1.7.50 : lecture de fond (93) par tranches
   }
   occDispose(bin);
   const seen=new Set(),dedup=[]; // jumeaux exacts (splits) fusionnés
@@ -12655,6 +12686,9 @@ function* occReplayBodyGen(bid,list){
     }
     NOMS_PERTES=[];
     step(f);
+    // V1.7.50 : suppression de face partie au calcul — la main est rendue tout de suite : le fond (31) attend la réponse
+    // au lieu de finir (recousage, affichage) un solide provisoire quand c'est la dernière fonction
+    if(f.type==='xdelface'&&f._calc&&typeof apWkFondOk!=='undefined'&&apWkFondOk)yield {bid,fs:[]};
     if(result&&typeof apWkFondOk!=='undefined'&&apWkFondOk){const pp=NOMS_PERTES;for(const g=nomsCentresVides(result);!g.next().done;)yield {bid,fs:[]};NOMS_PERTES=pp;}
     nomsCompleter(result,f.id,null); // aucune face sans nom, quelle que soit la fonction
     const perdu=nomsPerteLue();
@@ -13487,7 +13521,9 @@ function pcChampsPose(o,r){
   if(r)for(const k in r)o[k]=JSON.parse(JSON.stringify(r[k]));
 }
 /* ── écriture : capture de l'état affiché ── */
-function pcCapture(cle){
+function pcCapture(cle,bin){
+  // bin (image du brouillon, V1.7.50) : solides en BRep binaire, exact et cinq fois plus rapide à écrire
+  const ecrit=s=>bin?occBinWrite(s):occBrepWrite(s);
   // → entrée, ou null si l'état affiché ne peut pas être gardé
   if(!occLive||!occLive.shape||!occLive.sig||builtEngine!=='exact'||!pcDernier||pcDernier.ver!==_docVersion)return null;
   if(occThrPending||(typeof delWkPending==='function'&&delWkPending()))return null;
@@ -13500,9 +13536,9 @@ function pcCapture(cle){
     if(!m||m.sig!==b.sig)return null; // maillage d'affichage introuvable : on ne garde rien
     const geo=pcGeoVers(m.geo);if(!geo)return null;
     verts+=geo.at.position.a.length/3;if(verts>PC_VERTS)return null;
-    const ent={bodyId:b.bodyId,sig:b.sig,brep:occBrepWrite(b.shape),noms:nomsDe(b.shape),
+    const ent={bodyId:b.bodyId,sig:b.sig,bin:!!bin,brep:ecrit(b.shape),noms:nomsDe(b.shape),
       mesh:{lin:m.lin,ang:m.ang,lin1:m.lin1,ang1:m.ang1,maxT:m.maxT,tris:m.tris,geo}};
-    if(b.shapeFao)ent.pre={brep:occBrepWrite(b.shapeFao),noms:nomsDe(b.shapeFao)};
+    if(b.shapeFao)ent.pre={brep:ecrit(b.shapeFao),noms:nomsDe(b.shapeFao)};
     B.push(ent);
   }
   const ghosts=[];
@@ -13572,6 +13608,39 @@ function pcEcrireSoon(){
   };
   pcEcrT=setTimeout(tente,1200);
 }
+/* ── V1.7.50 : IMAGE DU BROUILLON (Fred, 11/12 : redémarrage avec Carter Droit non enregistré, 45 s et plus) ──
+   Une pièce modifiée sans être enregistrée n'avait d'image nulle part : au redémarrage, le brouillon était
+   entièrement recalculé. Une SEULE image par poste (clé « pfinbrouillon », remplacée à chaque fois), prise au
+   repos quelques secondes après la dernière modification, avec l'empreinte du texte exact du brouillon écrit au
+   même moment : elle ne sert qu'à lui. Contrôlée ensuite par le rejeu de fond, comme toute pièce gardée. */
+const PC_BROUILLON_T=5000;
+let pcBrouillonT=null,pcBrouillonCle=null,pcBrouillonTxt=null; // Txt : {doc, sig} du brouillon repris au démarrage
+function pcBrouillonLu(txt){try{pcBrouillonTxt={doc:null,sig:pcSigDoc(txt)};}catch(e){pcBrouillonTxt=null;}}
+async function pcBrouillonLire(){try{const b=await idbGet('pfinbrouillon');return b&&b.formes===FORMES_VER&&b.cache===CACHE_VER&&b.e?b:null;}catch(e){return null;}}
+function pcBrouillonSoon(){
+  if(!pcIdbOK()||(typeof bootHold!=='undefined'&&bootHold))return;
+  if(pcBrouillonT)clearTimeout(pcBrouillonT);
+  const t0=Date.now();
+  const tente=()=>{
+    pcBrouillonT=null;
+    const occupe=rebuildDepth||(typeof regenRun!=='undefined'&&regenRun)||pcChauffe||occThrPending||!pcCalme()
+      ||(typeof delWkPending==='function'&&delWkPending())||!buildKeyUpToDate()||(typeof dirty!=='undefined'&&dirty);
+    if(occupe){if(Date.now()-t0<180000)pcBrouillonT=setTimeout(tente,2000);return;}
+    pcBrouillonEcrire().catch(()=>{});
+  };
+  pcBrouillonT=setTimeout(tente,PC_BROUILLON_T);
+}
+async function pcBrouillonEcrire(){
+  const cle=pcCle();if(!cle||cle===pcBrouillonCle||window.__mfResetting)return false;
+  let e=null;try{e=pcCapture(cle,!!(occt.BinTools&&occt.BinTools.Write&&occt.BinTools.Read));}catch(x){e=null;}
+  if(!e)return false;
+  if(autosaveWrite()==='hold')return false; // le texte du brouillon et son image, du même instant
+  e=pcAllegerFichier(e);
+  pcBrouillonCle=cle;
+  try{await idbSet('pfinbrouillon',{v:1,formes:FORMES_VER,cache:CACHE_VER,sig:pcSigDoc(autosaveTxt),at:Date.now(),e});}
+  catch(x){pcBrouillonCle=null;return false;}
+  return true;
+}
 /* ── lecture à l'ouverture ── */
 async function pcLire(cle){
   // → entrée (un alias est suivi une fois) ou null
@@ -13603,7 +13672,11 @@ async function pcPreparer(){
     // V0.99.16 : image du fichier qu'on ouvre (vérifiée avec son document par pcDuPaquet)
     const fa=pcFichierAttendu&&(!pcFichierAttendu.doc||pcFichierAttendu.doc===doc)?pcFichierAttendu.e:null;
     if(fa)pcFichierAttendu=null;
+    let fa2=null;
     let e=await pcLire(cle),duFichier=false;
+    // V1.7.50 : brouillon repris au démarrage — même texte que celui dont l'image a été prise
+    if(!e&&!fa&&pcBrouillonTxt&&pcBrouillonTxt.doc===doc){const b=await pcBrouillonLire();if(b&&pcBrouillonTxt&&(b.sig===pcBrouillonTxt.sig||b.e.cle===cle))fa2=b.e;}
+    if(!e&&fa2){e=fa2;duFichier=true;}
     if(!e&&fa){e=fa;duFichier=true;}
     if(!e||e.v!==PC_V||!Array.isArray(e.corps)||!e.corps.length)return false;
     if(doc!==d0||_docVersion!==v0)return false; // document changé pendant la lecture
@@ -13612,7 +13685,8 @@ async function pcPreparer(){
     // qui est exactement la clé propre de l'entrée quand on l'a trouvée par son alias. Refusée alors à tort :
     // la plaque SIRAP-14-003 était recalculée à chaque ouverture (11 s), pièce gardée rangée et lisible.
     if(!duFichier){const k2=pcCle();if(k2!==cle&&k2!==e.cle)return false;}
-    if(duFichier||pcFichier.get(cle)===e)pcFichierDoc=d0;
+    if((duFichier&&!fa2)||pcFichier.get(cle)===e)pcFichierDoc=d0;
+    pcBrouillonTxt=null;
     e._doc=d0;e._ver=v0;
     pcServi=e;pcEcrit.add(cle);pcEcrit.add(e.cle);
     return true;
@@ -13635,10 +13709,10 @@ function pcFR(){
   try{
     const perBody=[],preThr=[];
     for(const c of e.corps){
-      const sh=occBrepRead(c.brep);faits.push(sh);
+      const sh=occBrepLire(c.brep,c.bin);faits.push(sh);
       if(c.noms)NOMS_TABLES.set(sh,JSON.parse(JSON.stringify(c.noms)));
       perBody.push({bodyId:c.bodyId,shape:sh,sig:c.sig});
-      if(c.pre){const p=occBrepRead(c.pre.brep);faits.push(p);if(c.pre.noms)NOMS_TABLES.set(p,JSON.parse(JSON.stringify(c.pre.noms)));preThr.push({bodyId:c.bodyId,shape:p});}
+      if(c.pre){const p=occBrepLire(c.pre.brep,c.bin);faits.push(p);if(c.pre.noms)NOMS_TABLES.set(p,JSON.parse(JSON.stringify(c.pre.noms)));preThr.push({bodyId:c.bodyId,shape:p});}
     }
     const ids=perBody.map(p=>p.bodyId);
     const shape=nomsCompose(perBody.map(p=>p.shape),occCompoundOf(perBody.map(p=>p.shape)),ids);
@@ -15598,7 +15672,7 @@ function fondMaillagePrend(FR){
   try{D=occDisplayDefl(FR.shape||parts[0].shape);}catch(e){return null;}
   const niv=[{lin:D.lin,ang:D.ang}];
   if(fondMaillageFao()){try{const X=occXDefl();if(X.lin!==D.lin||X.ang!==D.ang)niv.push({lin:X.lin,ang:X.ang});}catch(e){}}
-  const corps=[];
+  const corps=[],racines=[],lus=[];
   for(const p of parts){
     // V1.6.16 (Fred, 07/12, nha5289602_asm : esquisse fermée, « et à la fermeture aussi ») : STEP seulement
     // déplacé — le rejeu final affiche le maillage de l'IMPORT, déplacé (occRigidGeo) ; ses 21 000 faces
@@ -15606,17 +15680,53 @@ function fondMaillagePrend(FR){
     try{if(p.bodyId&&typeof occRigidImport==='function'&&occRigidImport(p.bodyId))continue;}catch(e){}
     // V1.6.18 : gros STEP suivi de fonctions — affiché à la finesse de l'import (occImportGros, 20-72), ses
     // faces gardées d'un rejeu à l'autre : rien à préparer ici à la finesse des petites pièces
-    try{if(p.bodyId&&typeof occImportGros==='function'&&occImportGros(p.bodyId))continue;}catch(e){}
+    // V1.7.50 (Carter Droit) : mais ses faces DÉJÀ maillées étaient toutes relues d'un bloc par le 1er rejeu
+    // final (1 058 faces, 2,8 s d'écran figé) : elles sont lues ici, par paquets (fondMaillageLit)
+    let lu=false;try{lu=!!(p.bodyId&&typeof occImportGros==='function'&&occImportGros(p.bodyId));}catch(e){}
     // nouvelle poignée sur le même solide : survit à occCleanup(FR)
-    try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull())corps.push(h);else if(h)h.delete();}catch(e){}
+    try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull()){corps.push(h);racines.push(occEmpRacine(p.shape));lus.push(lu);}else if(h)h.delete();}catch(e){}
   }
-  return corps.length?{corps,niv,t0:performance.now()}:null;
+  return corps.length?{corps,racines,lus,niv,t0:performance.now()}:null;
 }
 function fondFaceNue(f){
   // copie de la face sans aucun maillage (géométrie copiée telle quelle)
   let c=null;
   try{c=new occt.BRepBuilderAPI_Copy_2(f,true,false);const s=c.Shape();return occt.TopoDS.Face_1(s);}
   catch(e){return null;}finally{try{c&&c.delete();}catch(e){}}
+}
+function* fondMaillageLit(F,K){
+  // gros corps : triangles des faces déjà maillées, rangés comme le fait occTriPosFaces (clé « m| », finesse de
+  // l'import). Lus sur des copies avec leur maillage : les solides des points de contrôle ne changent pas.
+  if(F.length<=OCC_FACES_LOT_MAX)return 0;
+  const N=OCC_GROS_D,pre='m|'+N.lin+'|'+N.ang+'|',manque=[],vu=new Set();let n=0;
+  for(let i=0;i<F.length;i++){
+    if(K[i]===null||vu.has(K[i])||occFaceMemo.has(pre+K[i])||!occFaceMaillee(F[i]))continue;
+    vu.add(K[i]);manque.push(i);
+  }
+  for(let a=0;a<manque.length;a+=FOND_MAILLAGE_PAQUET){
+    const copies=[];let C=null,bld=null;
+    try{
+      bld=new occt.BRep_Builder();C=new occt.TopoDS_Compound();bld.MakeCompound(C);
+      for(const i of manque.slice(a,a+FOND_MAILLAGE_PAQUET)){
+        let c=null;
+        try{c=new occt.BRepBuilderAPI_Copy_2(F[i],true,true);const f=occt.TopoDS.Face_1(c.Shape());bld.Add(C,f);copies.push({i,f,nt:occFaceNbTri(f)});}
+        catch(e){}finally{try{c&&c.delete();}catch(e){}}
+      }
+      const T=occTriPos(C,N.lin,N.ang,true),parOrd=new Map();T.groups.forEach(g=>parOrd.set(g.f,g));
+      copies.forEach((x,o)=>{
+        const g=parOrd.get(o),k=pre+K[x.i],nt=occFaceNbTri(x.f);
+        if(!g||nt<0||nt!==x.nt||nt!==g.count||occFaceMemo.has(k))return; // remaillée ou douteuse : pas gardée
+        occFaceMemo.set(k,{p:Float64Array.from(T.pos.slice(g.start*9,(g.start+g.count)*9)),
+          n:Float64Array.from(T.nrm.slice(g.start*9,(g.start+g.count)*9)),tri:null,polys:null,g:occFaceMemoGen,nt});n++;
+      });
+    }catch(e){}
+    finally{
+      copies.forEach(x=>{try{x.f.delete();}catch(e){}});
+      try{C&&C.delete();}catch(e){}try{bld&&bld.delete();}catch(e){}
+    }
+    yield {};
+  }
+  return n;
 }
 function* fondMaillageFait(job){
   // faces neuves maillées par paquets et rangées dans occFaceMemo
@@ -15626,7 +15736,9 @@ function* fondMaillageFait(job){
   try{
     // 1. empreintes des faces (une fois pour toutes les finesses)
     const L=[];
+    const bouts=[];
     for(const sh of job.corps){
+      bouts.push(F.length);
       const ex=new occt.TopExp_Explorer_2(sh,E.TopAbs_FACE,E.TopAbs_SHAPE);
       try{while(ex.More()){F.push(occFaceCur(ex));ex.Next();}}finally{try{ex.delete();}catch(e){}}
     }
@@ -15636,12 +15748,21 @@ function* fondMaillageFait(job){
       if(++pas%40===0)yield {};
     }
     st.faces=F.length;
+    // V1.7.50 : empreintes rangées pour l'affichage qui suit (occEmpDeja, 20-25)
+    (job.racines||[]).forEach((r,j)=>{try{occEmpDeSolide.set(r,K.slice(bouts[j],j+1<bouts.length?bouts[j+1]:F.length));}catch(e){}});
+    // gros corps : lecture seule, jamais maillés ici
+    const aPart=new Set();
+    for(let j=0;j<bouts.length;j++)if(job.lus&&job.lus[j]){
+      const fin=j+1<bouts.length?bouts[j+1]:F.length;
+      for(let i=bouts[j];i<fin;i++)aPart.add(i);
+      ranges+=yield* fondMaillageLit(F.slice(bouts[j],fin),K.slice(bouts[j],fin));
+    }
     for(const N of job.niv){
       const pre=N.lin+'|'+N.ang+'|';
       // faces à faire : empreinte lisible, absente, une seule fois par empreinte
       const vu=new Set(),manque=[];
       for(let i=0;i<F.length;i++){
-        if(K[i]===null)continue;
+        if(K[i]===null||aPart.has(i))continue;
         const k=pre+K[i];
         if(vu.has(k)||occFaceMemo.has(k))continue;
         vu.add(k);manque.push(i);
@@ -25062,14 +25183,14 @@ function asmSnapChoose(i){
   if(f.side==='src')asmAlignSetSrc(rel);else asmAlignSetDst(rel);
 }
 function asmSnapMarks(put,G){
-  // Points de la face choisie : petites sphères cliquables (repère : triade du point retenu)
+  // Points de la face choisie : points de 3 px de rayon, cliquables à 9 px (asmAlignPickAt) (repère : triade du point retenu)
   const A=asmAlign,f=A&&A.face;if(!f)return;
   const W=asmWorld(asm.path)||asmFr0(),V=asmInverse(W),Fi=asmCompose(V,asmWorld(f.abs)||asmFr0());
-  let size=1;try{const c=asmComp(f.comp),b=asmSnapBox(c._snap);size=Math.max(0.4,0.012*b.getSize(new THREE.Vector3()).length());}catch(e){}
   f.items.forEach((it,i)=>{
     const Fw=asmCompose(Fi,it.fr);
-    const s=new THREE.Mesh(new THREE.SphereGeometry(size,14,10),new THREE.MeshBasicMaterial({color:it.e?0xffb020:0x30d158,depthTest:false,transparent:true,opacity:0.95}));
-    s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.renderOrder=995;s.userData.am='p'+i;G.add(s);
+    const s=pointEcran(it.e?0xffb020:0x30d158,3,995);
+    s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.userData.ap=i;G.add(s);
+    try{const k=3*triadWpp(s.position);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(e){}
   });
 }
 
@@ -26912,8 +27033,10 @@ function asmAlignPickAt(e){
   const S=asmSceneGet(),G=S.getObjectByName('asmAlignMarks');if(!G)return true;
   rayc.ray.copy(asmRay(e));G.updateMatrixWorld(true);
   const ms=[];G.traverse(m=>{if(m.isMesh&&m.userData.am)ms.push(m);});
+  // point d'accroche : le plus proche du curseur à l'écran (V1.7.49)
+  const pa=G.children.filter(m=>m.userData.ap!=null),ip=pointEcranProche(e,pa.map(m=>m.getWorldPosition(new THREE.Vector3())),9);
+  if(ip>=0){asmSnapChoose(pa[ip].userData.ap);return true;}
   const h=rayc.intersectObjects(ms,false)[0];
-  if(h&&h.object.userData.am[0]==='p'){asmSnapChoose(+h.object.userData.am.slice(1));return true;} // point d'accroche
   if(!h||h.object.userData.am[0]==='x'){
     if(asmSnapPick(e))return true; // face d'une instance : ses points d'accroche
     try{faceEl.textContent='Cliquez une triade (repère) ou une face (points d’accroche), ou choisissez dans le panneau.';}catch(err){}return true;}
@@ -51663,6 +51786,7 @@ function cgModelExtent(){
 function cgDispose(o){
   // libère un dessin, SAUF les triades des repères (réemployées d'un rejeu à l'autre)
   if(!o||(o.userData&&o.userData.triad))return;
+  const i=TRIADS.indexOf(o);if(i>=0)TRIADS.splice(i,1); // point de taille constante
   (o.children||[]).slice().forEach(cgDispose);
   try{if(o.geometry)o.geometry.dispose();}catch(e){}
   try{if(o.material)o.material.dispose();}catch(e){}
@@ -51717,13 +51841,12 @@ function cgDrawOne(el,G,E,mode){
         const rc=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P('so'),P('se'),P('ne'),P('no')]),
           new THREE.LineDashedMaterial({color:CG_COL_PRE,dashSize:h/40,gapSize:h/60,transparent:true,opacity:0.8,depthTest:false}));
         rc.computeLineDistances();rc.renderOrder=971;rc.raycast=()=>{};grp.add(rc);
-        // taille constante à l'écran : rayon en mm pour ~5 px (7 px pour le point choisi)
-        const px=q=>{try{const d=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom:2*camera.position.distanceTo(q)*Math.tan((camera.fov||45)*Math.PI/360);
-          return d/Math.max(1,renderer.domElement.clientHeight);}catch(err){return h/400;}};
+        // taille constante à l'écran, aussi quand on zoome (V1.7.49) : 3 px de rayon, 4,5 px pour le point choisi
         el._card.forEach(q=>{
           const on=q.w===cur,c=cgV3(q.o);
-          const s=new THREE.Mesh(new THREE.SphereGeometry((on?7:4.5)*px(c),14,10),new THREE.MeshBasicMaterial({color:on?CG_COL_SEL:0xffffff,depthTest:false,transparent:true,opacity:on?1:0.9}));
-          s.position.copy(c);s.renderOrder=on?973:972;s.raycast=()=>{};grp.add(s);
+          const s=pointEcran(on?CG_COL_SEL:0xffffff,on?4.5:3,on?973:972);
+          s.position.copy(c);grp.add(s);
+          try{const k=s.userData.px*triadWpp(c);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(err){}
         });
       }
     }
@@ -51796,13 +51919,7 @@ function cgCardPickAt(e){
   const d=cgMode&&cgMode.draft;
   if(!d||d.kind!=='frame'||d.how!=='face'||!d._card)return false;
   try{
-    const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3();
-    let best=null,bd=9;
-    d._card.forEach(q=>{
-      v.set(q.o[0],q.o[1],q.o[2]).project(camera);if(Math.abs(v.z)>=1)return;
-      const dd=Math.hypot(r.left+(v.x+1)/2*r.width-e.clientX,r.top+(1-v.y)/2*r.height-e.clientY);
-      if(dd<bd){bd=dd;best=q;}
-    });
+    const best=d._card[pointEcranProche(e,d._card.map(q=>cgV3(q.o)),9)];
     if(!best)return false;
     d.p.w=best.w;
     cgRefresh();
@@ -55649,6 +55766,17 @@ document.addEventListener('pointerdown',e=>{
   try{delLastPtr3D=!!(renderer&&renderer.domElement&&e.target===renderer.domElement);}catch(err){delLastPtr3D=false;}
 },true);
 
+function delFaceRejeu(L,dire){
+  // V1.7.50 (Fred, 11/12 : « lags de l'écran à la validation ») : la pièce n'est redessinée qu'UNE fois, quand le
+  // résultat est là. Avant : redessinée tout de suite sans la suppression (1 à 2 s figées pour la même image), puis à
+  // la réponse. Le recalcul de fond (31) attend le worker ; sans lui (petit calcul, bancs) : immédiat, comme avant.
+  // L : fonctions concernées ; dire() : message final
+  const d=()=>{if(L.some(f=>doc.features.includes(f)))try{dire();}catch(e){}};
+  rebuildEdit(d);
+  renderTree();renderProps();
+  if(fondEnCours()){const n=L.reduce((a,f)=>a+(f.faces||[]).length,0);faceEl.textContent='Suppression de '+n+' face(s) : calcul en cours… La pièce reste affichée sans la suppression, abandon au bout de '+Math.round(DEL_WK_DELAI/1000)+' s.';}
+  else d();
+}
 function delFaceName(n){return n>1?`Suppression de ${n} faces`:'Suppression de face';}
 function delFacesWanted(){
   if(!delLastPtr3D||!selFaces||!selFaces.length)return false;
@@ -55692,8 +55820,9 @@ function deleteSelectedFaces(){
     ids.push(f.id);
   });
   try{clearMeasure();}catch(e){}
-  markDirty();rebuild();renderTree();renderProps();
   const made=ids.map(id=>doc.features.find(x=>x.id===id)).filter(Boolean);
+  markDirty();
+  delFaceRejeu(made,()=>{
   const bad=made.filter(f=>f._err||(f._m&&f._m.m<f._m.t));
   const n=made.reduce((a,f)=>a+(f.faces||[]).length,0);
   // Calcul parti au worker (21-suppression-face-calcul) : la réponse relance le rejeu.
@@ -55701,6 +55830,7 @@ function deleteSelectedFaces(){
   else faceEl.textContent=bad.length
     ?'Suppression de face : le noyau n\'a pas pu refermer le solide pour '+bad.length+' fonction(s) — voir ⚠ dans l\'arbre (Ctrl+Z pour annuler).'
     :`${n} face(s) supprimée(s) — les faces voisines ont été prolongées.${lost?` (${lost} face(s) ignorée(s) : hors solide exact)`:''} Ctrl+Z pour annuler.`;
+  });
   delNeuf=made.length===1?made[0].id:null;
   if(made.length===1)try{sel={kind:'feature',id:made[0].id};renderProps();}catch(e){}
 }
@@ -55722,7 +55852,7 @@ function delFaceSelection(){
 function delFaceValide(){
   const f=delFaceSelection();delNeuf=null;sel={kind:null,id:null};
   try{renderTree();renderProps();}catch(e){}
-  faceEl.textContent=(f?f.name:'Suppression de face')+(f&&f._calc?' : validée, calcul en cours…':' : validée.');
+  faceEl.textContent=(f?f.name:'Suppression de face')+(f&&(f._calc||fondEnCours())?' : validée, calcul en cours…':' : validée.');
 }
 function delFaceAnnule(){
   const id=delNeuf,i=doc.features.findIndex(x=>x&&x.id===id);delNeuf=null;
@@ -57316,11 +57446,11 @@ function coqueSortie(){
   }
   exitCoqueMode(true);
 }
-function exitCoqueMode(silent){
+function exitCoqueMode(silent,sansRejeu){ // sansRejeu : l'appelant recalcule lui-même juste après
   if(!coqueMode)return;
   const wasEditing=!!coqueMode.editing;
   coqueMode=null;coqueClearHl();coquePreviewRemove();
-  if(wasEditing){occSkipFeat=null;tlEditUnlock();markDirty();try{rebuild();}catch(e){}}
+  if(wasEditing){occSkipFeat=null;tlEditUnlock();markDirty();if(!sansRejeu)try{rebuild();}catch(e){}}
   occStepForceEnd();
   if(!silent)renderProps();
 }
@@ -57485,7 +57615,7 @@ function coqueApply(){
       repSyncForFeature(f); // les instances de la répétition suivent la nouvelle épaisseur
       sel={kind:'feature',id:f.id};
     }
-    exitCoqueMode(true);
+    exitCoqueMode(true,true);
     markDirty();rebuild();renderTree();renderProps();
     faceEl.textContent='Coque mise à jour : '+shellName(f)+'.';
     return;
@@ -57509,10 +57639,12 @@ function delFaceApply(){
     repSyncForFeature(f);
     sel={kind:null,id:null}; // validée : la fenêtre se ferme
   }
-  exitCoqueMode(true);
-  markDirty();rebuild();renderTree();renderProps();
+  exitCoqueMode(true,true);
+  markDirty();
+  delFaceRejeu(f?[f]:[],()=>{
   const bad=f&&(f._err||(f._m&&f._m.m<f._m.t));
   faceEl.textContent=f?(f._calc?f.name+' : calcul en cours… (abandon au bout de '+Math.round(DEL_WK_DELAI/1000)+' s).':bad?'Suppression de face : le noyau n\'a pas pu refermer le solide — voir ⚠ dans l\'arbre (Ctrl+Z pour annuler).':f.name+' : mise à jour enregistrée.'):'Suppression de face : fonction introuvable.';
+  });
 }
 
 /* ═══════════════ 88-fao-00-entete.js — fao 00 entete ═══════════════ */
@@ -101182,7 +101314,7 @@ async function importRestorePending(opts){
       try{
         let e=null;
         if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
-        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):importStepBuild(b);}
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):await importGeoLire(f.src.key);if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
         if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
@@ -101438,6 +101570,56 @@ function importStepBuild(u8){
     entry.brep=shape;
     return entry; // {mesh, edges, faoGeo, brep}
   }
+}
+/* ---- V1.7.50 : GROS STEP LU GARDÉ SUR LE POSTE (Fred, 11/12 : redémarrage avec Carter Droit, 17 s d'écran figé) ----
+   À chaque démarrage le fichier STEP était relu et remaillé. Le solide (BRep binaire : nombres exacts, mailles
+   comprises) et ses maillages sont rangés au premier calcul et relus ensuite : mêmes solide, faces et triangles.
+   Clé = empreinte des octets du STEP + FORMES_VER. Seulement les lectures de plus de IMPORT_GEO_MS ; les
+   IMPORT_GEO_MAX derniers (les autres effacés). Tout écart ou erreur : le STEP est relu. */
+const IMPORT_GEO_MS=3000,IMPORT_GEO_MAX=2,IMPORT_GEO_OCTETS=400e6;
+function importGeoVers(g){
+  const at={};for(const n in g.attributes){if(n==='color')continue;const a=g.attributes[n];at[n]={a:a.array.slice(),n:a.itemSize};}
+  const u=g.userData||{},ud={};if(u.occGroups)ud.occGroups=u.occGroups;if(u.impOcc)ud.impOcc=u.impOcc;
+  return {at,ud};
+}
+function importGeoDe(o){
+  const g=new THREE.BufferGeometry();
+  for(const n in o.at)g.setAttribute(n,new THREE.BufferAttribute(o.at[n].a,o.at[n].n));
+  Object.assign(g.userData,o.ud||{});
+  return g;
+}
+function importGeoGarder(key,e,ms){
+  // capture tout de suite (avant toute retouche de l'affichage), écriture en tâche de fond
+  try{
+    if(!(ms>=IMPORT_GEO_MS)||typeof indexedDB==='undefined'||!e.brep||!(occt.BinTools&&occt.BinTools.Write))return false;
+    const v={v:1,bin:occBinWrite(e.brep),nf:occNbSous(e.brep),g:importGeoVers(e.mesh.geometry),f:e.faoGeo?importGeoVers(e.faoGeo):null};
+    let n=v.bin.length;[v.g,v.f].forEach(x=>{if(x)for(const k in x.at)n+=x.at[k].a.byteLength;});
+    if(n>IMPORT_GEO_OCTETS)return false;
+    const k='impgeo:'+key+':'+FORMES_VER;
+    (async()=>{
+      await idbSet(k,v);
+      const idx=(await idbGet('impgeo-index'))||{};idx[k]=Date.now();
+      const L=Object.keys(idx).sort((a,b)=>idx[b]-idx[a]);
+      for(const x of L.slice(IMPORT_GEO_MAX)){delete idx[x];await idbDel(x);}
+      await idbSet('impgeo-index',idx);
+    })().catch(()=>{});
+    return true;
+  }catch(err){return false;}
+}
+async function importGeoLire(key){
+  let sh=null;
+  try{
+    const v=await idbGet('impgeo:'+key+':'+FORMES_VER);
+    if(!v||v.v!==1||!v.bin||!v.g||!v.g.at||!v.g.at.position)return null;
+    sh=occBinRead(v.bin);
+    if(occNbSous(sh)!==v.nf){sh.delete();return null;}
+    const mesh=new THREE.Mesh(importGeoDe(v.g),new THREE.MeshStandardMaterial({color:0x0a84ff}));
+    mesh.raycast=importRaycast;
+    const entry={mesh};
+    if(v.f)entry.faoGeo=importGeoDe(v.f);
+    importEdgesProp(entry);entry.brep=sh;
+    return entry;
+  }catch(err){try{sh&&sh.delete();}catch(e){}return null;}
 }
 function importEdgesProp(entry){
   // arêtes classées au premier besoin (voir importStepBuild), puis gardées sur le poste
@@ -103705,6 +103887,14 @@ async function idbGet(k){
     rq.onerror=()=>{try{db.close();}catch(e){}rej(rq.error);};
   });
 }
+async function idbDel(k){
+  const db=await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx=db.transaction('kv','readwrite');tx.objectStore('kv').delete(k);
+    tx.oncomplete=()=>{try{db.close();}catch(e){}res();};
+    tx.onerror=()=>{try{db.close();}catch(e){}rej(tx.error);};
+  });
+}
 async function idbKeys(prefix){
   // Tous les identifiants du magasin « kv », filtres par prefixe — necessaire
   // pour embarquer le cache de trajectoires dans un fichier .miniFusion.
@@ -103781,6 +103971,7 @@ function autosave(){
   // (sérialisation + écriture synchrone qui bloquaient le fil principal). Le contenu
   // reste identique ; l'indicateur « non sauvegardé » reste honnête jusqu'à l'écriture.
   refreshParts();
+  try{pcBrouillonSoon();}catch(e){} // V1.7.50 : image de la pièce du brouillon (20-75)
   if(_autoT)clearTimeout(_autoT);
   _autoT=setTimeout(()=>{_autoT=null;try{autosaveWrite();dirty=false;}catch(e){}refreshParts();},600);
 }
@@ -103793,9 +103984,10 @@ function autosaveFlush(){ // fermeture d'onglet : plus aucune perte possible
    part alors dans IndexedDB ('draft' = {at, txt}) ; le stockage local n'en garde que la date
    (minifusion_auto_idb), et plus aucun brouillon périmé. Relu par draftRestore (99-init). */
 let bootHold=false; // V0.31.2 : brouillon mis de côté après un démarrage interrompu (99-init) — pas de sauvegarde auto
+let autosaveTxt=null; // dernier texte écrit
 function autosaveWrite(){
   if(bootHold||window.__mfResetting)return 'hold'; // … ou nettoyage « Vider le cache » en cours (écran de démarrage)
-  const txt=serialise(false);
+  const txt=autosaveTxt=serialise(false);
   try{localStorage.setItem('minifusion_auto',txt);try{localStorage.removeItem('minifusion_auto_idb');}catch(e){}return 'ls';}catch(e){}
   const at=Date.now();
   try{localStorage.removeItem('minifusion_auto');}catch(e){}
@@ -103816,6 +104008,7 @@ addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')
 async function deserialise(json,opts){
   try{if(typeof viewFadeOut==='function')viewFadeOut();}catch(e){} // 2026-10-16-015 : fondu à l'ouverture
   const o=JSON.parse(json);doc=docFromSerial(o);
+  try{if(pcBrouillonTxt){if(pcBrouillonTxt.doc)pcBrouillonTxt=null;else pcBrouillonTxt.doc=doc;}}catch(e){} // V1.7.50 : image du brouillon
   // Autre document : l'historique d'annulation de l'ancien ne s'y applique pas
   try{docUndoStack=[];docRedoStack=[];docBase=null;docUndoUI();}catch(e){}
   // Document REMPLACÉ : nouvelle version (sans markDirty, ce n'est pas une modification). Sans
@@ -103897,7 +104090,8 @@ async function deserialise(json,opts){
     renderProps();showAll();}
   else renderProps();
   if(sansSrc.length)alert(sansSrc.length+' import(s) enregistré(s) sans leur fichier (ancien format) : '+sansSrc.join(', ')+'.\nRéimportez le STEP/STL (même nom, ou confirmez le rebranchement) : il reprend la fonction existante, usinages conservés. Puis ré-enregistrez.');
-  const pImp=importRestorePending(); // lancée ICI (même ordre qu'avant), attendue à la fin
+  // V1.7.50 : sans rejeu quand l'appelant s'en charge (brouillon repris au démarrage) : il se faisait deux fois
+  const pImp=importRestorePending(opts&&opts.rebuild===false?{sansRejeu:true}:undefined); // lancée ICI (même ordre qu'avant), attendue à la fin
   // Parcours d'outils : on lit d'abord le cache persisté (IndexedDB), on ne
   // recalcule que ce qui manque — l'ouverture ne reprend plus les ~90 s du calcul.
   try{ if(typeof faoMovesReset==='function')faoMovesReset(); }catch(e){}
@@ -108873,6 +109067,15 @@ async function ppRead(gen,cur){
   const out=[],OC=ppOwnerCtx();let t0=ppNow();
   for(const b of ppBodies()){
     if(ppTropGros(b))continue;
+    if(libre&&typeof OCC_LE_MEMO!=='undefined'){ // V1.7.50 : arêtes lues par tranches (0,3 s d'un bloc sur Carter Droit), gardées pour occListEdges
+      const sh=b.shape,k=OCC_COPIE_DE.get(sh)||sh;
+      if(!OCC_LE_MEMO.get(k)){
+        const g=occListEdges1Gen(sh,0);
+        for(;;){let r;try{r=g.next();}catch(e){break;}if(r.done){OCC_LE_MEMO.set(k,r.value);break;}
+          if(ppNow()-t0>12){await ppYield();t0=ppNow();if(gen!==cur()||!ppCalm()||b.shape!==sh)return null;}}
+        if(gen!==cur()||!ppCalm())return null;
+      }
+    }
     let E=null;try{E=occListEdges(b.shape);}catch(e){E=null;}
     if(!E)continue;
     try{if(typeof nomsSurAretes==='function')nomsSurAretes(b.shape,E);}catch(e){} // e.nom = « faceA|faceB »
@@ -134475,8 +134678,8 @@ if(bootPrev){
 else{
   // V0.31.2 : brouillon rouvert APRÈS la fenêtre de l'écran de démarrage (window.__mfGate, 2 s ou
   // clic) : le bouton « Vider le cache » peut l'écarter avant qu'il ne bloque l'application.
-  const draftLoad=()=>{try{const auto=localStorage.getItem('minifusion_auto');if(auto){deserialise(auto,{rebuild:false});renderProps();faceEl.textContent='Brouillon local restauré.';return null;}
-    return draftRestore().then(t=>{if(t)return Promise.resolve(deserialise(t,{rebuild:false})).then(()=>{renderProps();faceEl.textContent='Brouillon local restauré (grand fichier).';});}).catch(()=>{});}catch(e){return null;}};
+  const draftLoad=()=>{try{const auto=localStorage.getItem('minifusion_auto');if(auto){pcBrouillonLu(auto);deserialise(auto,{rebuild:false});renderProps();faceEl.textContent='Brouillon local restauré.';return null;}
+    return draftRestore().then(t=>{if(t){pcBrouillonLu(t);return Promise.resolve(deserialise(t,{rebuild:false})).then(()=>{renderProps();faceEl.textContent='Brouillon local restauré (grand fichier).';});}}).catch(()=>{});}catch(e){return null;}};
   if(window.__mfGate)draftP=Promise.resolve(window.__mfGate).catch(()=>{}).then(()=>window.__mfResetting?null:draftLoad());
   else draftP=draftLoad();
 }
@@ -134495,8 +134698,11 @@ try{
     // puisque restoreViewCache vient de poser builtHash.
     builtVersion=-1;builtHash=null;builtEngine=null;
     // V0.42.0 : noyau déjà prêt → barre de progression (31) ; sinon repli maillage, immédiat
-    if(regenWarmUseful()){try{await regenWarm('Ouverture du brouillon');}catch(e){}builtVersion=-1;}
+    let pcOk=false; // V1.7.50 : image du brouillon, comme à l'ouverture d'un fichier
+    if(occHas()){try{await importRestorePending({sansRejeu:true});}catch(e){}try{pcOk=await pcPreparer();}catch(e){}}
+    if(!pcOk&&regenWarmUseful()){try{await regenWarm('Ouverture du brouillon');}catch(e){}builtVersion=-1;}
     try{rebuild();}catch(e){}finally{regenUiHide();}
+    if(pcOk)try{pcApresServi();}catch(e){}
     try{if(occtReady)showAll();}catch(e){}
     try{faoMovesPreloadSoon(true);}catch(e){} // solide rejoue : on (re)charge les parcours persistes
     if(occtReady)bootSafeDone(); // sinon : à la fin du rejeu exact (occtFinishBoot)

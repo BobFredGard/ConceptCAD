@@ -24,6 +24,15 @@ const occFaceMemoStat={appels:0,faces:0,reprises:0,maillees:0,replis:0};
 // empreintes des faces du dernier solide lu par occTriPosFaces (objet du solide → liste, dans l'ordre des
 // faces) : le classement des arêtes, qui suit aussitôt sur le même solide, ne les recalcule pas
 const occEmpDeSolide=new WeakMap();
+function occEmpRacine(sh){try{return OCC_COPIE_DE.get(sh)||sh;}catch(e){return sh;}}
+function occEmpDeja(sh,F){
+  // V1.7.50 : empreintes d'un solide dont celui-ci est une copie exacte (occShapeCopy), contrôlées sur une face sur
+  // seize ; null au moindre doute. Le recalcul de fond les a calculées par tranches : l'affichage ne les refait pas.
+  const r=occEmpRacine(sh),L=occEmpDeSolide.get(r);
+  if(!L||L.length!==F.length)return null;
+  for(let i=0;i<F.length;i=i===F.length-1?F.length:Math.min(F.length-1,i+16))if(L[i]!==occFaceEmpreinte(F[i]))return null;
+  return L;
+}
 function occFaceMemoLibere(e){
   // les poignées du noyau gardées par une entrée (triangulation, polygones d'arêtes)
   try{if(e.tri)e.tri.delete();}catch(er){}
@@ -174,7 +183,8 @@ function occTriPosFaces(shape,defl,ang){
     try{while(ex.More()){F.push(occFaceCur(ex));ex.Next();}}finally{try{ex.delete();}catch(e){}}
     const nf=F.length;if(!nf)return null;
     const pre=defl+'|'+ang+'|',K=new Array(nf),ent=new Array(nf),manque=[],neuve=new Array(nf),brutes=new Array(nf);
-    try{occEmpDeSolide.set(shape,brutes);}catch(e){}
+    const deja=occEmpDeja(shape,F);
+    try{occEmpDeSolide.set(shape,brutes);const rc=occEmpRacine(shape);if(!deja&&rc!==shape)occEmpDeSolide.set(rc,brutes);}catch(e){}
     bld=new occt.BRep_Builder();locId=new occt.TopLoc_Location_1();
     // V1.6.20 (gros STEP percé) : un corps bâti sur un gros import arrive DÉJÀ maillé (maillage de l'import, qui
     // suit le déplacement et la découpe locale) : rien n'était gardé pour ces faces, leurs 500 000 triangles étaient
@@ -182,7 +192,7 @@ function occTriPosFaces(shape,defl,ang){
     // (clé « m| », sans poignée du noyau) et repris tant que la face porte le même nombre de triangles.
     const grosC=nf>OCC_FACES_LOT_MAX,dejaM=[];
     for(let i=0;i<nf;i++){
-      const k=occFaceEmpreinte(F[i]);brutes[i]=k;K[i]=k===null?null:pre+k;
+      const k=deja?deja[i]:occFaceEmpreinte(F[i]);brutes[i]=k;K[i]=k===null?null:pre+k;
       neuve[i]=!occFaceMaillee(F[i]); // déjà maillée à l'arrivée : le mailleur décide, rien n'est gardé
       if(grosC&&!neuve[i]&&K[i]!==null){
         const em=occFaceMemo.get('m|'+K[i]);

@@ -28,6 +28,7 @@ function cgModelExtent(){
 function cgDispose(o){
   // libère un dessin, SAUF les triades des repères (réemployées d'un rejeu à l'autre)
   if(!o||(o.userData&&o.userData.triad))return;
+  const i=TRIADS.indexOf(o);if(i>=0)TRIADS.splice(i,1); // point de taille constante
   (o.children||[]).slice().forEach(cgDispose);
   try{if(o.geometry)o.geometry.dispose();}catch(e){}
   try{if(o.material)o.material.dispose();}catch(e){}
@@ -82,13 +83,12 @@ function cgDrawOne(el,G,E,mode){
         const rc=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([P('so'),P('se'),P('ne'),P('no')]),
           new THREE.LineDashedMaterial({color:CG_COL_PRE,dashSize:h/40,gapSize:h/60,transparent:true,opacity:0.8,depthTest:false}));
         rc.computeLineDistances();rc.renderOrder=971;rc.raycast=()=>{};grp.add(rc);
-        // taille constante à l'écran : rayon en mm pour ~5 px (7 px pour le point choisi)
-        const px=q=>{try{const d=camera.isOrthographicCamera?(camera.top-camera.bottom)/camera.zoom:2*camera.position.distanceTo(q)*Math.tan((camera.fov||45)*Math.PI/360);
-          return d/Math.max(1,renderer.domElement.clientHeight);}catch(err){return h/400;}};
+        // taille constante à l'écran, aussi quand on zoome (V1.7.49) : 3 px de rayon, 4,5 px pour le point choisi
         el._card.forEach(q=>{
           const on=q.w===cur,c=cgV3(q.o);
-          const s=new THREE.Mesh(new THREE.SphereGeometry((on?7:4.5)*px(c),14,10),new THREE.MeshBasicMaterial({color:on?CG_COL_SEL:0xffffff,depthTest:false,transparent:true,opacity:on?1:0.9}));
-          s.position.copy(c);s.renderOrder=on?973:972;s.raycast=()=>{};grp.add(s);
+          const s=pointEcran(on?CG_COL_SEL:0xffffff,on?4.5:3,on?973:972);
+          s.position.copy(c);grp.add(s);
+          try{const k=s.userData.px*triadWpp(c);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(err){}
         });
       }
     }
@@ -161,13 +161,7 @@ function cgCardPickAt(e){
   const d=cgMode&&cgMode.draft;
   if(!d||d.kind!=='frame'||d.how!=='face'||!d._card)return false;
   try{
-    const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3();
-    let best=null,bd=9;
-    d._card.forEach(q=>{
-      v.set(q.o[0],q.o[1],q.o[2]).project(camera);if(Math.abs(v.z)>=1)return;
-      const dd=Math.hypot(r.left+(v.x+1)/2*r.width-e.clientX,r.top+(1-v.y)/2*r.height-e.clientY);
-      if(dd<bd){bd=dd;best=q;}
-    });
+    const best=d._card[pointEcranProche(e,d._card.map(q=>cgV3(q.o)),9)];
     if(!best)return false;
     d.p.w=best.w;
     cgRefresh();
