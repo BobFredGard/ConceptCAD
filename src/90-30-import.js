@@ -216,6 +216,28 @@ async function importSTL(file){
   sel={kind:'feature',id};viewSaved=null;markDirty();rebuild();showAll(); // V1.0.7 : nouvel import → recadrage
 }
 let _importRestoring=null; // restauration en cours (promesse), sinon null
+let _importRestoringDe=null; // V1.7.55 : assemblage d'une relecture de fond (tout) ; un autre fichier ouvert ne l'attend pas
+function importDiffere(c){
+  // V1.7.55 (Fred, MERLIN-44-000 : STEP de 75 Mo) : pièce dont l'image gardée est complète → son STEP n'est pas
+  // nécessaire pour afficher l'assemblage ; il est relu après, en fond. Jamais une dérivée, ni une pièce visée par
+  // un point d'accroche dont les faces ne sont pas gardées.
+  try{
+    if(!c||!c.doc||c.doc===doc||!c._snap||!c._snap.cached||!c._snap.exact||c._stale)return false;
+    if((c.doc.derive||[]).length||(c.doc.features||[]).some(f=>f&&f.derive))return false;
+    return asmSnapFresh(c)||!asmSnapUses().some(u=>u.comp===c.id);
+  }catch(e){return false;}
+}
+function importPoserTout(d){
+  // Besoin immédiat (PLAN, faces exactes) des STEP d'une pièce dont la relecture est différée : sur la page
+  let n=0;
+  (d&&d.features||[]).forEach(f=>{
+    if(!f||f.type!=='import'||f.visible===false||f._mesh||importGeom.has(f.id)||!f.src||!f.src.key||f.src.fmt==='stl')return;
+    const u8=importSrc.get(f.src.key);if(!u8)return;
+    let e=null;try{e=importStepBuild(u8);}catch(err){return;}
+    e.srcKey=f.src.key;importGeom.set(f.id,e);f._mesh=e.mesh;n++;
+  });
+  return n;
+}
 async function importRestorePending(opts){
   // opts.sansRejeu (V0.94.6) : l'appelant (ouverture) calcule la pièce lui-même juste après
   // Rejoue les imports du document à partir de leur source persistée. Appelée à
@@ -226,13 +248,16 @@ async function importRestorePending(opts){
   // V0.87.0 : aussi les imports des AUTRES composants d'un assemblage (corps dérivé d'une pièce
   // insérée : sans lui, sa soustraction manquait à l'ouverture, puis la vérification des dérivées
   // rejouait toute la source, ≈ 1 min, pour la retrouver). Leur image est refaite ensuite.
-  while(_importRestoring){try{await _importRestoring;}catch(e){}}
+  while(_importRestoring&&!(_importRestoringDe&&_importRestoringDe!==asm)){try{await _importRestoring;}catch(e){}}
+  const fond=!!(opts&&opts.tout);
   const want=f=>f&&f.type==='import'&&!f._mesh&&!importGeom.has(f.id)&&f.src&&f.src.key;
+  // V1.7.55 : images des pièces lues d'abord ; celles qui en ont une complète n'attendent pas leur STEP
+  if(!fond)try{if(asm&&asm.comps.length>1&&asm.comps.some(c=>c&&c.doc&&c.doc!==doc&&(c.doc.features||[]).some(want)))await asmCacheFill();}catch(e){}
   const todo=(doc.features||[]).filter(want).map(f=>({f,d:doc,c:null}));
-  try{if(typeof asm!=='undefined'&&asm)asm.comps.forEach(c=>{if(c&&c.doc&&c.doc!==doc)(c.doc.features||[]).filter(want).forEach(f=>todo.push({f,d:c.doc,c}));});}catch(e){}
+  try{if(typeof asm!=='undefined'&&asm)asm.comps.forEach(c=>{if(c&&c.doc&&c.doc!==doc&&(fond||!importDiffere(c)||!(c._impDiff=(c.doc.features||[]).some(want))))(c.doc.features||[]).filter(want).forEach(f=>todo.push({f,d:c.doc,c}));});}catch(e){}
   if(!todo.length)return 0;
   if(todo.some(t=>t.f.src.fmt!=='stl')&&!occHas())return 0; // occtFinishBoot relancera
-  let fin;_importRestoring=new Promise(r=>{fin=r;});let n=0;const miss=[],others=new Set(),lus=new Map(); // src.key -> table déjà lue (V1.3.44)
+  let fin;const moi=_importRestoring=new Promise(r=>{fin=r;});_importRestoringDe=fond?asm:null;const doc0=doc;let n=0;const miss=[],others=new Set(),lus=new Map(); // src.key -> table déjà lue (V1.3.44)
   try{
     for(const {f,d,c} of todo){
       const u8=lus.has(f.src.key)?true:await importSrcGet(f.src.key); // déjà lue : octets inutiles
@@ -243,14 +268,16 @@ async function importRestorePending(opts){
       try{
         let e=null;
         if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
-        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):(await importGeoLire(f.src.key)||await importStepAPart(b,f.src.key));if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):(await importGeoLire(f.src.key)||await importStepAPart(b,f.src.key,fond));if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
         if(!(d.features||[]).includes(f)||importGeom.has(f.id)){try{e.brep&&e.brep.delete();}catch(err){}continue;} // document remplacé pendant la lecture
         if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
       }catch(err){miss.push(f.name);}
     }
-  }finally{_importRestoring=null;fin();}
+  }finally{if(fond&&asm)asm.comps.forEach(c=>{delete c._impDiff;});if(_importRestoring===moi){_importRestoring=null;_importRestoringDe=null;}fin();}
+  // pièce ouverte pendant que son STEP était relu en fond : redessinée avec lui
+  if(fond&&(n||(doc!==doc0&&[...others].some(c=>c.doc===doc)))){builtVersion=-1;builtHash=null;builtEngine=null;try{rebuild();}catch(e){}}
   if(others.size){
     // image prise sans la forme importée : à refaire (asmAfterLoad attend cette restauration)
     others.forEach(c=>{if(c._snap&&!c._snap.cached)c._stale=true;});
@@ -570,7 +597,7 @@ function importGeoEntree(v){
    Le fichier est lu et maillé par le worker des congés (21, son propre noyau) ; il rend ce que V1.7.50 range sur
    le poste (solide en BRep binaire, maillages), repris par le même chemin. Petit fichier, IGES, pas de worker,
    échec : lecture sur la page. */
-const IMPORT_WK_OCTETS=1500000;
+const IMPORT_WK_OCTETS=100000; // V1.7.55 : 1,5 Mo → 0,1 Mo (un filetage STEP de 0,17 Mo figeait 2,9 s)
 function importStepMesures(u8){
   // (exécuté dans le worker) les calculs d'importStepBuild → enregistrement d'importGeoEntree
   const shape=importReadShape(u8);
@@ -587,11 +614,11 @@ function importStepMesures(u8){
   try{shape.delete();}catch(e){}
   return {v:1,bin,nf,g,f};
 }
-function importStepAPart(u8,key){
+function importStepAPart(u8,key,petit){ // petit : même un petit fichier (relecture de fond, V1.7.55)
   // → promesse d'une entrée (comme importStepBuild) ou null : à lire sur la page
   let url=null;
   try{
-    if(!u8||u8.length<IMPORT_WK_OCTETS||importIsIges(u8)||apWkOff||!(occt.BinTools&&occt.BinTools.Read)||!delWkUsable()||!(url=apWkUrl()))return Promise.resolve(null);
+    if(!u8||(u8.length<IMPORT_WK_OCTETS&&!petit)||importIsIges(u8)||apWkOff||!(occt.BinTools&&occt.BinTools.Read)||!delWkUsable()||!(url=apWkUrl()))return Promise.resolve(null);
   }catch(e){return Promise.resolve(null);}
   return new Promise(fin=>{
     let w=null,t=null;

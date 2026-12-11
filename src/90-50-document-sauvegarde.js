@@ -464,7 +464,7 @@ async function bundleSerialise(){
   const imports=await bundleAvecDelai(bundleImports(),'fichiers importés',{},60000);
   // V0.28.1 : images des pièces d'un assemblage, sur option (47-assemblage-cache)
   // V0.99.16 : option cochée d'office (asm.img === false seulement si décochée)
-  let asnap=null;try{if(asm&&asm.img!==false&&asm.comps&&asm.comps.length>1)asnap=await bundleAvecDelai(asmCacheExport(),'images des composants',null);}catch(e){asnap=null;}
+  let asnap=null;try{if(asm&&asm.img!==false&&asm.comps&&asm.comps.length>1)asnap=await bundleAvecDelai(asmCacheExport(),'images des composants',null,20000);}catch(e){asnap=null;}
   // V0.99.16 : image complète d'une pièce (20-75, pcVersFichier) — ouverture sans recalcul sur tout poste
   const docObj=JSON.parse(serialise());
   // (l'attente de la fin du calcul, PC_ATTENTE_ENR, s'ajoute au délai de lecture)
