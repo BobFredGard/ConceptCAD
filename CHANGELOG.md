@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1012 versions**, de `2026-09-28b` à `V1.7.54` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1013 versions**, de `2026-09-28b` à `V1.7.55` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11897,3 +11897,15 @@ Demande de Fred sur Carter Droit (« Traite tout »).
 Sans suite : congés R2,5 convergents de Carter Droit, toujours refusés à la suppression (26 groupes de faces essayés ; il faudrait modifier le noyau).
 
 **Tests** : `test_conge_fluide`, `test_step_a_part`.
+
+## V1.7.55 - Assemblage avec un gros STEP : ouverture en quelques secondes (11/12/2026)
+
+Demande de Fred (ouverture d'un assemblage contenant un STEP de 75 Mo).
+
+- **Image du gros STEP gardée** (47-assemblage-cache) : au-delà de 1,5 million de sommets, l'image d'un composant n'était jamais gardée ; ce STEP en a 1,8 million et était recalculé à chaque ouverture (33 à 47 s d'écran figé). Limite portée à 6 millions. Le fichier grossit d'autant (20 → 36 Mo ici).
+- **STEP relu après l'affichage** (90-30, importDiffere) : une pièce dont l'image est complète n'attend plus la relecture de son STEP ; elle se fait en fond, au worker, même pour un petit fichier. Besoin immédiat (PLAN, faces exactes) : importPoserTout.
+- Enregistrement : 20 s au lieu de 3 pour joindre les images, plus grosses.
+
+Mesures : 90 s → 2 à 3 s, une fois l'assemblage réenregistré avec cette version. La première ouverture reste longue.
+
+**Tests** : `test_import_differe`.

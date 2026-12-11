@@ -75,7 +75,7 @@ function asmExactCollect(cids){
       if(!ok(c)){
         asmExactFree(c);
         // composant actif : son rejeu courant fait foi ; les autres sont activés (rejoués)
-        if(c.id!==asm.active){asmActivate(c.id);moved=true;}
+        if(c.id!==asm.active){try{importPoserTout(c.doc);}catch(e){}asmActivate(c.id);moved=true;}
         c._exact={hash:c._snap?c._snap.hash:'',list:asmExactActive(true)};
       }
       out.set(id,c._exact.list);

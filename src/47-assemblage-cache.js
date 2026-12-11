@@ -27,7 +27,8 @@
    poste. Elles passent par les mêmes clés : une image qui ne correspond plus est ignorée. */
 const ASM_CACHE_V=6;        // format des entrées (2 : V0.29.0, faces exactes it.grp / it.fg pour les mesures ; 3 : V0.35.0, spirales des filets thr ; 4 : V1.3.30, faces bordées par chaque arête pedges[].fc — projeter une face ; 5 : V1.3.48, it.fg reconnaît aussi les plans / cylindres en B-spline ; 6 : V1.6.19, pièces d'un STEP en transparence avec leurs faces exactes)
 const ASM_CACHE_MAX=300;    // entrées gardées
-const ASM_CACHE_VERTS=1500000; // composant plus gros : pas de cache (comme saveViewCache)
+// V1.7.55 : 1,5 M → 6 M (STEP de 75 Mo de MERLIN-44 : 1,8 M de sommets, donc recalculé à CHAQUE ouverture, 43 s figées)
+const ASM_CACHE_VERTS=6000000; // composant plus gros : pas de cache
 const asmCachePend=new Map(); // composant → {snap, key} à écrire
 let asmCacheT=null;
 function asmCacheIdbOK(){return typeof indexedDB!=='undefined'&&!!indexedDB&&typeof idbOpen==='function';}

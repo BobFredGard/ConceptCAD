@@ -61,6 +61,8 @@ function asmCaptureActive(){
   // les originaux). Seulement avec des composants — une pièce seule ne paie rien.
   if(!asm||(!asmOn()&&!asm._force))return;
   const c=asmActiveComp();if(!c)return;
+  // V1.7.55 : STEP du composant pas encore relu (relecture différée, 90-30) : l'image déjà là reste la bonne
+  try{if(c._impDiff&&c._snap&&c._snap.exact&&projImportsEnAttente())return;}catch(e){}
   const items=[];
   const isig=asmImpSig();
   const keep=(asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap)?c._snap:
@@ -644,6 +646,7 @@ function asmAfterLoad(){
     if(asm!==A)return;
     // instantanés gardés d'une ouverture précédente : seuls les composants changés sont rejoués
     let n=0;try{n=await asmCacheFill();}catch(e){}
+    if(!n)n=A.comps.filter(c=>c&&c._snap&&c._snap.cached).length; // V1.7.55 : déjà servies (importRestorePending)
     if(asm!==A)return; // autre fichier ouvert pendant la lecture du cache
     // V0.99.16 : images complètes des composants encore à rejouer (fichiers, poste) — servies au rejeu
     try{if(typeof pcComposantsPrecharger==='function')await pcComposantsPrecharger();}catch(e){}
@@ -656,6 +659,8 @@ function asmAfterLoad(){
     // composants liés : sources vérifiées sans rien demander (l'autorisation demande un clic)
     if(asmLinked().length){try{asmLinkRebase();asmLinksCheck(false);}catch(e){}}
     try{asmSnapSyncSoon();}catch(e){} // points d'accroche : faces relues sur la forme exacte
+    // V1.7.55 : STEP des pièces servies par leur image, relus une fois l'assemblage affiché
+    setTimeout(()=>{if(asm===A)importRestorePending({tout:true,sansRejeu:true}).catch(()=>{});},2500);
   },0);
 }
 /* ── insérer un fichier .conceptcad ou .miniFusion (copie : il devient un composant du composant actif) ── */

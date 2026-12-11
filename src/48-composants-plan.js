@@ -33,6 +33,7 @@ function asmExactQuiet(c,caches){
   // Solides exacts d'un composant SANS l'activer : document échangé le temps du rejeu
   const d0=doc,a0=asm.active,s0=occSkipFeat;
   let out=[];
+  try{importPoserTout(c.doc);}catch(e){} // V1.7.55 : STEP dont la relecture était différée
   try{doc=c.doc;asm.active=c.id;occSkipFeat=null;out=asmExactActive(true,caches);}
   finally{doc=d0;asm.active=a0;occSkipFeat=s0;}
   return out;
