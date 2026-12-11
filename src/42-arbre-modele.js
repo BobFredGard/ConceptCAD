@@ -388,7 +388,7 @@ function treeComps(L,P){
       L.push({drop:treeDropComp(inst.comp),lvl:lv,cls:'tnode tocc troot'+(self?' tactive':''),style:self?{}:{opacity:'0.55'},
         html:'<span class="tri"></span><span>'+(self?'✏️':'🧩')+'</span><span class="nm">'+asmEsc(c.name)+'</span>',
         title:'Composant racine (le fichier) · double-clic = le modéliser',
-        on:{dbl:()=>asmShow([],'part')}});
+        on:{dbl:()=>asmOuvrir([])}});
       return {open,edit,togg,c};
     }
     const id=inst.path[inst.path.length-1],o=asmOcc(id);if(!o)return null;
@@ -410,9 +410,9 @@ function treeComps(L,P){
           {const f=globalThis.asmTreePick;if(typeof f==='function'&&f(inst.path))return;}
           if(direct){if(asmMode!=='asm'){asmShow(AP,'asm',id);return;}if(asmSelClick(id,ev))return;asmSelId=id;asmPivot=null;asmDraw();renderTree();renderProps();}
         },
-        dbl:()=>asmShow(inst.path,'part'),
+        dbl:()=>asmOuvrir(inst.path),
         ctx:e=>{
-          const items=[{html:'✏️ Modéliser ce composant',fn:()=>asmShow(inst.path,'part')}];
+          const items=[{html:'✏️ Modéliser ce composant',fn:()=>asmOuvrir(inst.path)}];
           if(c.occ&&c.occ.length)items.push({html:'🧩 Placer ses composants',fn:()=>asmShow(inst.path,'asm')});
           if(direct){
             if(asmMode==='asm'&&!asmLotHas(id)){asmSelId=id;asmDraw();renderTree();renderProps();} // dans le lot : le lot reste
@@ -470,7 +470,7 @@ function treeComps(L,P){
             gt();
           },
           eye:()=>{asmPush('visibilité');const v=nh===g.occ.length;g.occ.forEach(o=>{o.visible=v;});asmNotify();renderTree();},
-          dbl:()=>asmShow(path.concat(g.occ[0].id),'part')}});
+          dbl:()=>asmOuvrir(path.concat(g.occ[0].id))}});
       if(gopen)g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv+1));
     };
     G.forEach(g=>emitG(g,lv));
@@ -554,15 +554,16 @@ function treePatterns(L,all,lv){
 }
 function treeOpenFeature(path,fid){
   // Modéliser le composant de l'instance, puis y sélectionner la fonction (double-clic en lecture seule)
-  if(asmShow(path,'part')===false)return;
-  const f=(doc.features||[]).find(x=>x.id===fid);if(!f)return;
-  treeSel=[fid];sel={kind:'feature',id:fid};
-  renderTree();renderProps();refreshParts();
+  asmOuvrir(path,()=>{
+    const f=(doc.features||[]).find(x=>x.id===fid);if(!f)return;
+    treeSel=[fid];sel={kind:'feature',id:fid};
+    renderTree();renderProps();refreshParts();
+  });
 }
 function treeCompContent(L,inst,c,lv){
   // Contenu d'un composant NON édité : lecture seule, grisé ; double-clic = le modéliser
   const D=c.doc||{};
-  const on={click:()=>{try{faceEl.textContent='Lecture seule : double-clic pour modéliser « '+(c.name||'')+' ».';}catch(e){}},dbl:()=>asmShow(inst.path,'part')};
+  const on={click:()=>{try{faceEl.textContent='Lecture seule : double-clic pour modéliser « '+(c.name||'')+' ».';}catch(e){}},dbl:()=>asmOuvrir(inst.path)};
   const ro=(d,icon,label,meta,sec,fid)=>L.push({lvl:lv+d,cls:'tnode'+(sec?' tsec':''),style:{opacity:'0.55'},
     html:'<span>'+icon+'</span><span class="nm">'+asmEsc(label)+(meta?' <span style="color:var(--muted)">'+asmEsc(meta)+'</span>':'')+'</span>',
     title:'Lecture seule — double-clic = modéliser « '+(c.name||'')+' »'+(fid?' et sélectionner cette fonction':''),

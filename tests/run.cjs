@@ -238,6 +238,7 @@ const SUITES = [
   "test_coupe_a_part",
   "test_conge_fluide",
   "test_import_differe",
+  "test_assemblage_ouvrir",
   "test_step_a_part",
   "test_suppression_deja",
   "test_brouillon_image",

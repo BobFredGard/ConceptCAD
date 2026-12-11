@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1014 versions**, de `2026-09-28b` à `V1.7.56` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1015 versions**, de `2026-09-28b` à `V1.7.57` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11921,3 +11921,15 @@ Demande de Fred (patch fait dans une autre conversation, sur V1.7.55).
 Parcours existants inchangés.
 
 **Tests** : `test_fao_contour_finition`.
+
+## V1.7.57 - Entrer dans une grosse pièce d'un assemblage sans écran figé (11/12/2026)
+
+Demande de Fred (MERLIN-44-000 : entrer dans la pièce du gros STEP figeait l'écran 25 s).
+
+- **Pièce préparée avant d'y entrer** (47, `asmOuvrir`, `asmDansComp`) : calcul par tranches (recalcul de fond, 31), l'assemblage reste affiché et la vue tourne ; un autre geste abandonne la préparation. Petite pièce ou pièce servie par son image : entrée directe, comme avant. STEP encore lu en fond : attendu.
+- **Image d'assemblage reprise si la pièce n'a pas changé** (47, `asmImageMeme`) : arêtes, faces exactes et accroches étaient refaites à chaque entrée (8 s → 0,1 s).
+- Empreintes des faces reprises du point de contrôle (20-70, `occCkPrise`).
+
+MERLIN-44-000 : plus long blocage 25 → 2 s (préparation d'une vingtaine de secondes, vue utilisable) ; entrées suivantes en quelques secondes.
+
+**Tests** : `test_assemblage_ouvrir`.

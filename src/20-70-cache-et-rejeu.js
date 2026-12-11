@@ -371,7 +371,7 @@ function occCkPrise(ck){
   if(!ck)return null;
   try{
     const h=ck.Oriented(ck.Orientation_1?ck.Orientation_1():ck.Orientation());
-    if(h&&!h.IsNull()){occEmprunts.add(h);return nomsPartage(ck,h);}
+    if(h&&!h.IsNull()){occEmprunts.add(h);/* V1.7.57 : même solide, mêmes arêtes et empreintes */try{OCC_COPIE_DE.set(h,OCC_COPIE_DE.get(ck)||ck);}catch(e){}return nomsPartage(ck,h);}
     try{if(h)h.delete();}catch(e){}
   }catch(e){}
   return occShapeCopy(ck);

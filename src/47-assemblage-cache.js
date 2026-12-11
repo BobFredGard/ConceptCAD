@@ -202,7 +202,7 @@ async function asmCacheFill(list){
     if(c.doc===doc||!A.comps.includes(c))return; // activé ou retiré pendant la lecture
     let s;try{s=asmCacheUnpack(v,docHashOf(c.doc));}catch(e){return;}
     if(c._snap)asmSnapFree(c._snap);
-    c._snap=s;delete c._stale;
+    s.cle=key;c._snap=s;delete c._stale;
     // V0.99.15 : faces d'accroche gardées avec l'image — les alignements sur ce composant se
     // relisent sans rejouer le composant (asmSnapGeomOf : 2 × 8 s sur un vrai assemblage)
     if(asmSnapGeomOK(v.snapG))c._snapG={h:s.hash,g:v.snapG};else delete c._snapG;
