@@ -235,6 +235,7 @@ const SUITES = [
   "test_apercu_a_part",
   "test_fond_a_part",
   "test_coupe_a_part",
+  "test_suppression_deja",
   "test_brouillon_image",
   "test_suppression_zone",
   "test_worker_noms_libres",

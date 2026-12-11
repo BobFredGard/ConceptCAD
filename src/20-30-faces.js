@@ -1301,6 +1301,33 @@ const DEL_ISOLE_MAX=6;
 // V1.7.17 : budget total d'une suppression (s) et limite d'un essai ; le worker l'ajuste à son délai (21)
 let DEL_BUDGET_S=15;
 const DEL_ESSAI_S=8;
+function delRefMeme(a,b){
+  // Deux références désignent-elles la même face (même genre, centre et dimensions à 0,02 mm près) ?
+  if(!a||!b||a.st!==b.st||!Array.isArray(a.pos)||!Array.isArray(b.pos)||!Array.isArray(a.dim)||!Array.isArray(b.dim))return false;
+  for(let k=0;k<3;k++)if(Math.abs(a.pos[k]-b.pos[k])>0.02||Math.abs(a.dim[k]-b.dim[k])>0.02)return false;
+  return true;
+}
+function delDejaRefs(f){
+  // V1.7.53 (Fred, « test platine » : « pertes faces à la suppression ») : faces qu'une suppression PRÉCÉDENTE du
+  // même corps a déjà retirées. Reprises dans la suppression suivante, elles passaient pour perdues (⚠), et la
+  // recherche par dimensions en prenait une AUTRE (83 mm plus loin) : 22 faces refusées après 15 s. Une suppression
+  // qui n'a pas tout retiré (f._m) ne compte pas : ses faces peuvent être encore là.
+  const L=(typeof doc!=='undefined'&&doc&&doc.features)||[],i=L.findIndex(x=>x&&x.id===f.id),R=[];
+  for(let j=0;j<i;j++){
+    const g=L[j];
+    if(!g||g.type!=='xdelface'||g.visible===false||(g.body||null)!==(f.body||null)||(occSkipFeat&&g.id===occSkipFeat))continue;
+    if(g._m&&g._m.m<g._m.t)continue;
+    R.push(...(g.faces||[]));
+  }
+  return R;
+}
+function delDeja(shape,ref,refs){
+  // La face de ref a-t-elle été retirée avant (refs : delDejaRefs) ? Non si elle est encore sur le solide.
+  if(!refs.length||!refs.some(r=>delRefMeme(r,ref)))return false;
+  let h=null;try{h=occFaceExacte(shape,ref);}catch(e){}
+  if(h){try{h.delete();}catch(e){}return false;}
+  return true;
+}
 function occApplyDeleteFaces(result,f,ckKey,ckPre,avant){
   // avant() : appelé quand la suppression va être appliquée (pas « en cours »), `result` encore intact
   // Rejoue la suppression. Retourne {shape,warnings} comme occApplyCoque : les faces sont
@@ -1312,11 +1339,17 @@ function occApplyDeleteFaces(result,f,ckKey,ckPre,avant){
   const warnings=[];
   const total=(f.faces||[]).length;
   if(!total)return{shape:result,warnings:['aucune face à supprimer']};
-  const hs=occNotePerdues(f,(f.faces||[]).map(fr=>{try{return occFindFaceAny(result,fr);}catch(e){return null;}})).filter(Boolean);
+  const dRefs=delDejaRefs(f),deja=new Set();
+  const hs=occNotePerdues(f,(f.faces||[]).map((fr,i)=>{
+    try{if(delDeja(result,fr,dRefs)){deja.add(i);return null;}return occFindFaceAny(result,fr);}catch(e){return null;}})).filter(Boolean);
+  // faces déjà retirées par une suppression précédente : ni perdues, ni à refaire
+  if(deja.size&&f._perdues){f._perdues=f._perdues.filter(i=>!deja.has(i));if(!f._perdues.length)delete f._perdues;}
+  if(deja.size===total){f._m={m:total,t:total};return{shape:result,warnings};}
   // V0.99.65 : deux références sur la MÊME face → une seule fois au noyau (le doublon faisait tout
   // refuser, puis la reprise face par face n'en gardait qu'une partie)
   let nDup=0;for(let i=hs.length-1;i>0;i--){if(hs.slice(0,i).some(h=>h.IsSame(hs[i]))){try{hs[i].delete();}catch(e){}hs.splice(i,1);nDup++;}}
   const free=()=>hs.forEach(h=>{try{h.delete();}catch(e){}});
+  nDup+=deja.size;
   f._m={m:hs.length+nDup,t:total};
   if(!hs.length)return{shape:result,warnings:[`aucune des ${total} face(s) n'est retrouvée — la pièce a changé`]};
   if(hs.length+nDup<total)warnings.push(`${total-hs.length-nDup} face(s) introuvable(s) sur la pièce courante`);

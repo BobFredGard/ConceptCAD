@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.52';
+const APP_VER='V1.7.53';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -441,7 +441,7 @@ const PARCOURS_VER='2026-12-08-008';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-04-005'; // V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-11-006'; // V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -8869,6 +8869,33 @@ const DEL_ISOLE_MAX=6;
 // V1.7.17 : budget total d'une suppression (s) et limite d'un essai ; le worker l'ajuste à son délai (21)
 let DEL_BUDGET_S=15;
 const DEL_ESSAI_S=8;
+function delRefMeme(a,b){
+  // Deux références désignent-elles la même face (même genre, centre et dimensions à 0,02 mm près) ?
+  if(!a||!b||a.st!==b.st||!Array.isArray(a.pos)||!Array.isArray(b.pos)||!Array.isArray(a.dim)||!Array.isArray(b.dim))return false;
+  for(let k=0;k<3;k++)if(Math.abs(a.pos[k]-b.pos[k])>0.02||Math.abs(a.dim[k]-b.dim[k])>0.02)return false;
+  return true;
+}
+function delDejaRefs(f){
+  // V1.7.53 (Fred, « test platine » : « pertes faces à la suppression ») : faces qu'une suppression PRÉCÉDENTE du
+  // même corps a déjà retirées. Reprises dans la suppression suivante, elles passaient pour perdues (⚠), et la
+  // recherche par dimensions en prenait une AUTRE (83 mm plus loin) : 22 faces refusées après 15 s. Une suppression
+  // qui n'a pas tout retiré (f._m) ne compte pas : ses faces peuvent être encore là.
+  const L=(typeof doc!=='undefined'&&doc&&doc.features)||[],i=L.findIndex(x=>x&&x.id===f.id),R=[];
+  for(let j=0;j<i;j++){
+    const g=L[j];
+    if(!g||g.type!=='xdelface'||g.visible===false||(g.body||null)!==(f.body||null)||(occSkipFeat&&g.id===occSkipFeat))continue;
+    if(g._m&&g._m.m<g._m.t)continue;
+    R.push(...(g.faces||[]));
+  }
+  return R;
+}
+function delDeja(shape,ref,refs){
+  // La face de ref a-t-elle été retirée avant (refs : delDejaRefs) ? Non si elle est encore sur le solide.
+  if(!refs.length||!refs.some(r=>delRefMeme(r,ref)))return false;
+  let h=null;try{h=occFaceExacte(shape,ref);}catch(e){}
+  if(h){try{h.delete();}catch(e){}return false;}
+  return true;
+}
 function occApplyDeleteFaces(result,f,ckKey,ckPre,avant){
   // avant() : appelé quand la suppression va être appliquée (pas « en cours »), `result` encore intact
   // Rejoue la suppression. Retourne {shape,warnings} comme occApplyCoque : les faces sont
@@ -8880,11 +8907,17 @@ function occApplyDeleteFaces(result,f,ckKey,ckPre,avant){
   const warnings=[];
   const total=(f.faces||[]).length;
   if(!total)return{shape:result,warnings:['aucune face à supprimer']};
-  const hs=occNotePerdues(f,(f.faces||[]).map(fr=>{try{return occFindFaceAny(result,fr);}catch(e){return null;}})).filter(Boolean);
+  const dRefs=delDejaRefs(f),deja=new Set();
+  const hs=occNotePerdues(f,(f.faces||[]).map((fr,i)=>{
+    try{if(delDeja(result,fr,dRefs)){deja.add(i);return null;}return occFindFaceAny(result,fr);}catch(e){return null;}})).filter(Boolean);
+  // faces déjà retirées par une suppression précédente : ni perdues, ni à refaire
+  if(deja.size&&f._perdues){f._perdues=f._perdues.filter(i=>!deja.has(i));if(!f._perdues.length)delete f._perdues;}
+  if(deja.size===total){f._m={m:total,t:total};return{shape:result,warnings};}
   // V0.99.65 : deux références sur la MÊME face → une seule fois au noyau (le doublon faisait tout
   // refuser, puis la reprise face par face n'en gardait qu'une partie)
   let nDup=0;for(let i=hs.length-1;i>0;i--){if(hs.slice(0,i).some(h=>h.IsSame(hs[i]))){try{hs[i].delete();}catch(e){}hs.splice(i,1);nDup++;}}
   const free=()=>hs.forEach(h=>{try{h.delete();}catch(e){}});
+  nDup+=deja.size;
   f._m={m:hs.length+nDup,t:total};
   if(!hs.length)return{shape:result,warnings:[`aucune des ${total} face(s) n'est retrouvée — la pièce a changé`]};
   if(hs.length+nDup<total)warnings.push(`${total-hs.length-nDup} face(s) introuvable(s) sur la pièce courante`);
@@ -15344,7 +15377,11 @@ function rebuild(pass){
   if(rebuildDepth>=REGEN_MAX_PASS+2){try{faceEl.textContent+=(faceEl.textContent?'\n':'')+'[Rejeu] reconstruction interrompue (rejeu non borné) — rechargez la page.';}catch(e){}return;}
   rebuildDepth++;
   const _pp=occProjPass;occProjPass=pass||0; // 0 = rejeu principal (pas de ck en mode frais)
-  try{return rebuildInner(pass);}finally{rebuildDepth--;occProjPass=_pp;}
+  try{return rebuildInner(pass);}finally{
+    rebuildDepth--;occProjPass=_pp;
+    // V1.7.53 : modification d'une coque ou d'une suppression de face — la pièce vient d'être redessinée, ses faces choisies aussi
+    if(!rebuildDepth&&!pass&&typeof coqueMode!=='undefined'&&coqueMode&&coqueMode.editing)try{coqueApresRejeu();}catch(e){}
+  }
 }
 function rebuildInner(projPass){
   projPass=projPass||0;
@@ -16190,6 +16227,7 @@ function rebuildEdit(apres){
 function fondFinir(sync){
   // pièce affichée mise à jour (les points de contrôle sont prêts), puis ce qui attendait
   try{if(regenUi&&regenUi.libre)regenUiHide();}catch(e){}
+  const selG=!sync&&typeof delSelPhoto==='function'?delSelPhoto():null; // V1.7.53 : faces choisies pendant le calcul
   try{rebuild();}catch(e){}
   const L=fondApres.splice(0);
   L.forEach(fn=>{try{fn();}catch(e){}});
@@ -16201,6 +16239,7 @@ function fondFinir(sync){
     }catch(e){}
     try{refreshParts();}catch(e){}
     try{if(typeof faoRegenFlush==='function')faoRegenFlush();}catch(e){}
+    if(selG)delSelRemettre(selG);
   }
 }
 try{if(typeof window!=='undefined')window.fondInfo=()=>({enCours:fondActif>0,dernier:fondDernier,off:fondOff,maillage:typeof fondMaillageDernier!=='undefined'?fondMaillageDernier:null});}catch(e){}
@@ -55854,12 +55893,64 @@ document.addEventListener('pointerdown',e=>{
   try{delLastPtr3D=!!(renderer&&renderer.domElement&&e.target===renderer.domElement);}catch(err){delLastPtr3D=false;}
 },true);
 
+let delEnCoursFaces=[]; // leurs faces sur la pièce affichée (le rouge)
+let delEnCours=[]; // suppressions lancées, pas encore visibles à l'écran
+function delEnCoursMontre(S){
+  // V1.7.53 : faces en cours de suppression allumées en rouge jusqu'au résultat. La pièce reste affichée sans la
+  // suppression pendant le calcul (V1.7.50) : rien ne le disait, les faces semblaient oubliées et étaient reprises.
+  delEnCoursCache();
+  const g=new THREE.Group();g.name='delEnCours';scene.add(g);
+  S.forEach(s=>{try{highlightTris(s.mesh,faceTrisFor(s.mesh,s.faceIndex),0xff453a,0.7,g);}catch(e){}});
+}
+function delEnCoursCache(fin){
+  if(fin)delEnCoursFaces=[];
+  const g=scene.getObjectByName('delEnCours');if(!g)return;
+  g.traverse(o=>{try{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();}catch(e){}});
+  scene.remove(g);
+}
+// Faces sélectionnées pendant qu'un calcul de fond tourne : reprises sur la pièce redessinée (avant : perdues)
+function delSelCles(mesh){
+  const G=mesh&&mesh.geometry&&mesh.geometry.userData&&mesh.geometry.userData.occGroups,P=mesh&&mesh.geometry&&mesh.geometry.attributes&&mesh.geometry.attributes.position;
+  if(!G||!P||!P.array)return null;
+  return G.map(g=>{
+    const lo=[1e18,1e18,1e18],hi=[-1e18,-1e18,-1e18];
+    for(let i=g.start*9;i<(g.start+g.count)*9;i++){const v=P.array[i],k=i%3;if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v;}
+    return{g,b:lo.concat(hi)};
+  });
+}
+function delSelPhoto(){
+  try{
+    if(!selFaces||!selFaces.length)return null;
+    const memo=new Map(),R=[];
+    selFaces.forEach(s=>{
+      const bd=bodies.find(b=>b.mesh===s.mesh);if(!bd||bd.kind!=='body')return;
+      if(!memo.has(s.mesh))memo.set(s.mesh,delSelCles(s.mesh));
+      const c=(memo.get(s.mesh)||[]).find(x=>s.faceIndex>=x.g.start&&s.faceIndex<x.g.start+x.g.count);
+      if(c)R.push({id:bd.id,b:c.b,s});
+    });
+    return R.length?R:null;
+  }catch(e){return null;}
+}
+function delSelRemettre(R){
+  if(!R||(selFaces&&selFaces.length))return;
+  try{
+    const memo=new Map(),S=[];
+    R.forEach(r=>{
+      const bd=bodies.find(b=>b.id===r.id&&b.kind==='body'&&b.mesh);if(!bd)return;
+      if(!memo.has(bd))memo.set(bd,delSelCles(bd.mesh)||[]);
+      const c=memo.get(bd).find(x=>x.b.every((v,k)=>Math.abs(v-r.b[k])<0.05));
+      if(c&&!S.some(s=>s.mesh===bd.mesh&&s.faceIndex===c.g.start))S.push(Object.assign({},r.s,{mesh:bd.mesh,faceIndex:c.g.start}));
+    });
+    if(S.length){selFaces=S;faceSelRedessine(false);}
+  }catch(e){}
+}
 function delFaceRejeu(L,dire){
   // V1.7.50 (Fred, 11/12 : « lags de l'écran à la validation ») : la pièce n'est redessinée qu'UNE fois, quand le
   // résultat est là. Avant : redessinée tout de suite sans la suppression (1 à 2 s figées pour la même image), puis à
   // la réponse. Le recalcul de fond (31) attend le worker ; sans lui (petit calcul, bancs) : immédiat, comme avant.
   // L : fonctions concernées ; dire() : message final
-  const d=()=>{if(L.some(f=>doc.features.includes(f)))try{dire();}catch(e){}};
+  delEnCours.push(...L);
+  const d=()=>{delEnCours=delEnCours.filter(f=>!L.includes(f));if(!delEnCours.length)delEnCoursCache(true);if(L.some(f=>doc.features.includes(f)))try{dire();}catch(e){}};
   rebuildEdit(d);
   renderTree();renderProps();
   if(fondEnCours()){const n=L.reduce((a,f)=>a+(f.faces||[]).length,0);faceEl.textContent='Suppression de '+n+' face(s) : calcul en cours… La pièce reste affichée sans la suppression, abandon au bout de '+Math.round(DEL_WK_DELAI/1000)+' s.';}
@@ -55881,7 +55972,8 @@ function deleteSelectedFaces(){
   }
   // Faces regroupées par corps : une fonction par corps touché (multi-corps).
   const byBody=new Map(),seen=new Set();
-  let lost=0;
+  let lost=0,enCours=0;
+  const prises=[];
   for(const s of selFaces){
     let hit=null;
     try{hit=occFaceOfHit(s.mesh,s.faceIndex);}catch(e){}
@@ -55893,9 +55985,13 @@ function deleteSelectedFaces(){
     try{hit.face.delete();}catch(e){}
     if(ref==='dup')continue;
     if(!ref){lost++;continue;}
+    // déjà en cours de suppression (pièce pas encore redessinée) : pas une deuxième fois
+    if(delEnCours.some(f=>doc.features.includes(f)&&f.body===hit.bd.bodyId&&(f.faces||[]).some(r=>delRefMeme(r,ref)))){enCours++;continue;}
+    prises.push({mesh:s.mesh,faceIndex:s.faceIndex});
     if(!byBody.has(hit.bd.bodyId))byBody.set(hit.bd.bodyId,[]);
     byBody.get(hit.bd.bodyId).push(ref);
   }
+  if(!byBody.size&&enCours){faceEl.textContent=enCours+' face(s) déjà en cours de suppression : la pièce sera redessinée à la fin du calcul.';return;}
   if(!byBody.size){
     faceEl.textContent='Suppression de face : sélectionnez une face d\'un solide exact (les maillages STL ne se modifient pas).';
     return;
@@ -55910,6 +56006,7 @@ function deleteSelectedFaces(){
   try{clearMeasure();}catch(e){}
   const made=ids.map(id=>doc.features.find(x=>x.id===id)).filter(Boolean);
   markDirty();
+  delEnCoursMontre(prises.concat(delEnCoursFaces));delEnCoursFaces.push(...prises);
   delFaceRejeu(made,()=>{
   const bad=made.filter(f=>f._err||(f._m&&f._m.m<f._m.t));
   const n=made.reduce((a,f)=>a+(f.faces||[]).length,0);
@@ -57341,9 +57438,14 @@ function coqueOrdOf(ref){
   // faces d'un marquage. Avant : occFaceAt(rang) reparcourait le solide depuis le début
   // pour CHAQUE face candidate, et pour chaque face mémorisée — O(faces²) par face, des
   // secondes à l'entrée en édition d'une sélection nombreuse sur une grosse pièce.
+  // V1.7.53 (Fred : « à la modification d'une suppression, il faut voir les faces déjà sélectionnées ») : le corps de
+  // la fonction d'abord. Sur une copie de corps, la face était trouvée sur le corps SOURCE, masqué : rien d'allumé
   const k=coqueKey(ref);
-  for(const b of bodies){
+  const fe=coqueMode&&coqueMode.editing?doc.features.find(x=>x.id===coqueMode.editing):null,bc=fe&&fe.body;
+  const rangB=b=>b.id===bc||b.bodyId===bc?0:b.visible!==false?1:2;
+  for(const b of bodies.slice().sort((p,q)=>rangB(p)-rangB(q))){
     if(b.kind!=='body'||!b.mesh||!b.shape)continue;
+    if(coqueMode&&coqueMode.del&&bc&&rangB(b))continue;
     let idx=coqueOrdIdx&&coqueOrdIdx.get(b.shape);
     if(!idx){
       idx=new Map();
@@ -57365,6 +57467,40 @@ function coqueOrdOf(ref){
     if(o!==undefined){ref._bid=b.id;return o;}
   }
   return -1;
+}
+function coqueDelTri(){
+  // Suppression de face en modification : faces déjà retirées par une suppression précédente ôtées de la liste ;
+  // les autres, si leur place a bougé, retrouvées comme au rejeu (nom, position) — c'est lui qui les retire
+  const f=doc.features.find(x=>x.id===coqueMode.editing),b=f&&bodies.find(x=>x.kind==='body'&&x.shape&&(x.id===f.body||x.bodyId===f.body));
+  if(!b)return;
+  const refs=delDejaRefs(f);
+  coqueMode.faces=coqueMode.faces.filter(r=>{
+    if(r._ord>=0)return true;
+    if(delDeja(b.shape,r,refs)){coqueMode._deja=(coqueMode._deja||0)+1;return false;}
+    let h=null;
+    try{
+      h=occFindFaceAny(b.shape,JSON.parse(JSON.stringify(r)));
+      if(h){
+        const ex=new occt.TopExp_Explorer_2(b.shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
+        for(let o=0;ex.More();o++,ex.Next())if(occAvec(ex.Current(),c=>c.IsSame(h))){r._ord=o;r._bid=b.id;break;}
+        try{ex.delete();}catch(e){}
+      }
+    }catch(e){}finally{try{if(h)h.delete();}catch(e){}}
+    return true;
+  });
+}
+function coqueApresRejeu(){
+  // La pièce vient d'être redessinée pendant la modification (réponse d'un calcul de fond) : rangs et surbrillance refaits
+  if(!occLive||!occLive.shape)return;
+  coqueMode._stats=coqueMarkByPosition();
+  if(coqueMode.del){
+    coqueDelTri();
+    const att=delWkPending()>0; // une suppression précédente se calcule encore : rien n'est perdu pour l'instant
+    coqueMode.faces.forEach(r=>{r._perdue=!att&&!(r._ord>=0);});
+    const ip=coqueMode.faces.findIndex(r=>r._perdue);coqueMode.remp=ip>=0?ip:null;
+    renderCoquePanel();
+  }
+  coquePaint();
 }
 function coqueMarkByPosition(){
   // Re-fait correspondre chaque face mémorisée au solide courant, UNE PAR UNE : une face
@@ -57507,6 +57643,7 @@ function enterCoqueMode(editF){
     // faces perdues au dernier rejeu : la première attend déjà sa remplaçante (resélection)
     coqueMode.faces.forEach(r=>{r._perdue=refPerdue(editing,r._rang,r);delete r._rang;});
     const ip=coqueMode.faces.findIndex(r=>r._perdue);coqueMode.remp=ip>=0?ip:null;
+    if(del){coqueApresRejeu();coqueMode._depart=coqueMode.faces.slice();}
   }
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   if(del){
@@ -57530,7 +57667,9 @@ function coqueSortie(){
   if(coqueMode.del&&(coqueMode.faces||[]).length){
     const f=doc.features.find(x=>x.id===coqueMode.editing);
     const cle=L=>(L||[]).map(r=>r.pos.map(v=>(+v).toFixed(3)).join(',')).sort().join('|');
-    if(f&&cle(f.faces)!==cle(coqueMode.faces)){delFaceApply();return;}
+    const partis=(coqueMode._depart||f&&f.faces||[]).filter(r=>!f||!delDejaRefs(f).some(x=>delRefMeme(x,r)));
+    const restent=coqueMode.faces.filter(r=>!f||!delDejaRefs(f).some(x=>delRefMeme(x,r)));
+    if(f&&cle(partis)!==cle(restent)){delFaceApply();return;}
   }
   exitCoqueMode(true);
 }
