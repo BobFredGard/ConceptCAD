@@ -26,9 +26,11 @@
       return q;
     }
     if(h&&h.t==='eln'&&h.l){
-      const g=mepGeoOf(v);if(!mepGeoExact(g))return q; // jamais sur le maillage de l'ouverture
-      const e=mepAxisTrackLine(g,h.l,null);if(!e)return q;
-      h.l={x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k};
+      const g=mepGeoOf(v);if(!mepSuiviOk(v,g))return q; // jamais sur le maillage de l'ouverture
+      const l0=h.l,e=mepSuiviDroite(v,g,l0);if(!e)return q;
+      // même sens que l'arête d'avant (le noyau peut l'avoir retournée)
+      if((e.x2-e.x1)*(l0.x2-l0.x1)+(e.y2-e.y1)*(l0.y2-l0.y1)<0){let t=e.x1;e.x1=e.x2;e.x2=t;t=e.y1;e.y1=e.y2;e.y2=t;}
+      h.l=e;
       q.x=e.x1+(e.x2-e.x1)*h.f;q.y=e.y1+(e.y2-e.y1)*h.f;
       return q;
     }
@@ -46,7 +48,7 @@
       return q;
     }
     if(h&&(h.t==='axp'||h.t==='axc')){
-      const e=mepAxisLineByKey(sh,v,h.ak);if(!e)return q; // axe disparu : dernière position connue
+      const e=mepSuiviAxeAuto(sh,v,h);if(!e)return q; // axe disparu : dernière position connue
       if(h.t==='axc'){if(e.cx!=null){q.x=e.cx;q.y=e.cy;}return q;}
       const x1=e.bx1!=null?e.bx1:e.x1,y1=e.by1!=null?e.by1:e.y1,x2=e.bx2!=null?e.bx2:e.x2,y2=e.by2!=null?e.by2:e.y2;
       q.x=x1+(x2-x1)*h.f;q.y=y1+(y2-y1)*h.f;
@@ -105,7 +107,7 @@
   function mepIdxFollow(v,q){
     const h=q&&q.hint;
     if(!v||!h||(h.t!=='seg'&&h.t!=='ctr')||typeof h.i!=='number')return false;
-    const g=mepGeoOf(v);if(!mepGeoExact(g)||mepIdxSeen.get(q)===g)return false;
+    const g=mepGeoOf(v);if(!mepSuiviOk(v,g)||mepIdxSeen.get(q)===g)return false;
     mepIdxSeen.set(q,g);
     const cur=g.els[h.i];
     if(!h.s){ // première rencontre : la forme de l'entité qui passe bien par le point
@@ -114,11 +116,20 @@
         const k=g.els.findIndex(c=>(c.t==='C'||c.t==='A')&&Math.hypot(c.cx-q.x,c.cy-q.y)<0.05);
         if(k>=0){h.i=k;h.s=mepIdxSnap(g.els[k]);}
       }
+      if(h.s)mepSuiviNote(v,g,h.s,g.els[h.i],null);
       return false;
     }
-    if(mepIdxSame(cur,h.s))return false;
     const s=h.s;let e=null;
-    if(s.t==='L'){
+    // V1.7.51 : l'arête par son nom, sinon par son rang dans une vue aux mêmes traits (98-mep-73)
+    const N=mepSuiviTrouve(v,g,s,null);
+    if(N&&mepSuiviIdentique(s,N.p)){ // rien n'a bougé : seul l'index a pu changer
+      const k=N.e?g.els.indexOf(N.e):-1;
+      if(k>=0){if(!mepIdxSame(cur,s))h.i=k;delete h.c;}
+      mepSuiviNote(v,g,s,mepIdxSame(cur,s)&&!s.n?cur:N.e,s.n);
+      return false;
+    }
+    if(N)e=N.p;
+    else if(s.t==='L'){
       e=mepAxisTrackLine(g,s,null);
       // 2026-12-07 (Fred, MERLIN-45-007 : « juste la hauteur de la 1ère extrusion ») : arête déplacée de
       // plus que le suivi n'accepte (tête montée de 10 mm) — l'entité au même rang, de même nature,
@@ -146,7 +157,10 @@
       const ax=rev?e.x2:e.x1,ay=rev?e.y2:e.y1,bx=rev?e.x1:e.x2,by=rev?e.y1:e.y2;
       q.x=ax+(bx-ax)*f;q.y=ay+(by-ay)*f;
     }else{q.x=e.cx;q.y=e.cy;}
-    h.i=g.els.indexOf(e);h.s=mepIdxSnap(e);
+    const k=g.els.indexOf(e);
+    if(k>=0){h.i=k;delete h.c;}else h.c=1; // h.c : arête cachée dans cette vue, sans trait — sa place est dans h.s
+    h.s=mepIdxSnap(e);if(k<0&&s.k)h.s.k=s.k;
+    mepSuiviNote(v,g,h.s,k>=0?e:null,s.n);
     mepIdxSeen.set(q,g);
     return true;
   }
@@ -267,8 +281,12 @@
     if(typeof hint.i==='string'&&hint.i.indexOf('sk:')===0)return mepSkViewEnt(view,hint.i.slice(3));
     if(typeof hint.i==='string'&&hint.i.indexOf('ax:')===0){ // trait d'axe (2026-10-22-013)
       const sh=mepSheetOfView(view);
-      return sh?mepAxisLineByKey(sh,view,hint.i.slice(3)):null;
+      if(!sh)return null;
+      const H={ak:hint.i.slice(3),sk:hint.sk},e=mepSuiviAxeAuto(sh,view,H);
+      if(e&&H.ak!=null){const i='ax:'+H.ak;if(hint.i!==i)hint.i=i;if(H.sk&&hint.sk!==H.sk)hint.sk=H.sk;}
+      return e;
     }
+    if(hint.c&&hint.s)return hint.s; // arête suivie mais cachée dans la vue (98-mep-73)
     const g=mepGeoOf(view);
     return g.els[hint.i]||null;
   }
@@ -1038,8 +1056,13 @@
       const L=mepLocal(v,[p.x,p.y,p.z]);return{x:L[0],y:L[1],r:+p.hr>0?+p.hr:1,facing:1,dir2:[0,0]};
     }
     if(ref.ax){
-      const g=mepRevTrack(v,ref.ax);
-      if(g&&mepGeoExact(mepGeoOf(v)))ref.ax={o:g.o.slice(),d:g.d.slice(),r:ref.ax.r,t0:g.t0,t1:g.t1}; // dérivé : pas d'étape d'annulation
+      const vg=mepGeoOf(v),ok=mepSuiviOk(v,vg),nx=ok?mepSuiviAxe(v,ref.ax):null; // nx : par le nom de son arête (V1.7.51)
+      const g=(nx&&mepRevTrack(v,nx))||mepRevTrack(v,ref.ax);
+      if(g&&ok){
+        const ax={o:g.o.slice(),d:g.d.slice(),r:nx?nx.r:ref.ax.r,t0:g.t0,t1:g.t1},n=nx?ref.ax.n:mepSuiviAxeNom(v,ax);
+        if(n)ax.n=n;
+        ref.ax=ax;
+      } // dérivé : pas d'étape d'annulation
       const G=g||ref.ax,facing=mepDot(G.d,b.dir);
       const r=+ref.ax.r||G.r||1,t0=Number.isFinite(G.t0)?G.t0:0,t1=Number.isFinite(G.t1)?G.t1:t0;
       const P=t=>[G.o[0]+G.d[0]*t,G.o[1]+G.d[1]*t,G.o[2]+G.d[2]*t],c=P(t0);
@@ -1047,9 +1070,16 @@
         rev:{o:G.o,d:G.d,t0,t1,r,rs:G.rs}}; // rs : tous les rayons de la révolution (traits d'origine, 98-mep-74)
     }
     if(ref.c){
-      const e=mepCircTrack(v,ref.c);
-      if(e&&mepGeoExact(mepGeoOf(v)))ref.c={cx:e.cx,cy:e.cy,r:e.r};
-      const c=e||ref.c;
+      const vg=mepGeoOf(v);
+      if(mepSuiviOk(v,vg)){
+        if(mepSuiviVu.get(ref.c)!==vg){
+          const L={t:'C',cx:ref.c.cx,cy:ref.c.cy,r:ref.c.r,n:ref.c.n};
+          const R=mepSuiviTrouve(v,vg,L,()=>mepCircTrack(v,ref.c));
+          if(R){ref.c={cx:R.p.cx,cy:R.p.cy,r:R.p.r};const t={};mepSuiviNote(v,vg,t,R.e,L.n);if(t.n)ref.c.n=t.n;mepSuiviVu.set(ref.c,vg);}
+        }
+        return{x:ref.c.cx,y:ref.c.cy,r:ref.c.r,facing:1,dir2:[0,0]};
+      }
+      const c=mepCircTrack(v,ref.c)||ref.c;
       return{x:c.cx,y:c.cy,r:c.r,facing:1,dir2:[0,0]};
     }
     return null;
@@ -1143,9 +1173,10 @@
     if(!v)return[];
     const c=mepAxLinesCache.get(v),geo=mepGeoOf(v);
     if(!autoTest&&c&&c.gen===mepAxGen&&c.geo===geo)return c.list;
-    const out=[],ext=v.axExt||{};
+    const out=[],ext=v.axExt||{},skN=new Map();
     const add=(p,ak,ann)=>{
       const q=Object.assign({},p,{ak,ann:ann||null});
+      if(!ann){const s=mepSuiviAxeCle(p);if(s){const n=skN.get(s)||0;skN.set(s,n+1);q.sk=s+'.'+n;}} // clé durable (98-mep-73)
       if(p.t==='L'){
         q.bx1=p.x1;q.by1=p.y1;q.bx2=p.x2;q.by2=p.y2;
         const e=ext[ak],L=Math.hypot(p.x2-p.x1,p.y2-p.y1);

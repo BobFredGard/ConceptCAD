@@ -231,12 +231,21 @@
   function mepAxisSymTrack(v,ann){
     if(!ann.l1||!ann.l2)return null;
     const geo=mepGeoOf(v);
+    // V1.7.51 : chaque droite par son nom ou son rang (98-mep-73) ; sinon les deux ensemble, par la forme
+    if(mepSuiviOk(v,geo)){
+      if(mepSuiviVu.get(ann.l1)===geo&&mepSuiviVu.get(ann.l2)===geo)return mepAxisSymGeom(ann.l1,ann.l2,v);
+      const R1=mepSuiviTrouve(v,geo,ann.l1,null),R2=R1&&mepSuiviTrouve(v,geo,ann.l2,null);
+      if(R1&&R2){
+        ann.l1=mepSuiviForme(v,geo,R1,ann.l1);ann.l2=mepSuiviForme(v,geo,R2,ann.l2);
+        return mepAxisSymGeom(ann.l1,ann.l2,v);
+      }
+    }else if(mepGeoExact(geo))return mepAxisSymGeom(ann.l1,ann.l2,v); // vue en cours de calcul
     const pr=mepAxisTrackPair(geo,ann.l1,ann.l2),e1=pr?pr[0]:null,e2=pr?pr[1]:null;
     const ln=e=>({x1:e.x1,y1:e.y1,x2:e.x2,y2:e.y2,k:e.k});
     // « les axes de symétrie ne gardent pas leurs références » : à l'ouverture la vue est d'abord
     // calculée sur le MAILLAGE, et le suivi réécrivait l1/l2 sur des arêtes de triangles.
     // Mise à jour seulement sur la géométrie exacte, et sur deux traits retrouvés.
-    if(e1&&e2&&mepGeoExact(geo)){ann.l1=ln(e1);ann.l2=ln(e2);} // dérivé de la géométrie : pas d'étape d'annulation
+    if(e1&&e2&&mepGeoExact(geo)){const n1=ann.l1.n,n2=ann.l2.n;ann.l1=ln(e1);ann.l2=ln(e2);mepSuiviNote(v,geo,ann.l1,e1,n1);mepSuiviNote(v,geo,ann.l2,e2,n2);} // dérivé de la géométrie : pas d'étape d'annulation
     if(!mepGeoExact(geo))return mepAxisSymGeom(ann.l1,ann.l2,v);
     return mepAxisSymGeom(e1||ann.l1,e2||ann.l2,v);
   }
