@@ -827,6 +827,9 @@ function* occReplayBodyGen(bid,list){
     }
     NOMS_PERTES=[];
     step(f);
+    // V1.7.50 : suppression de face partie au calcul — la main est rendue tout de suite : le fond (31) attend la réponse
+    // au lieu de finir (recousage, affichage) un solide provisoire quand c'est la dernière fonction
+    if(f.type==='xdelface'&&f._calc&&typeof apWkFondOk!=='undefined'&&apWkFondOk)yield {bid,fs:[]};
     if(result&&typeof apWkFondOk!=='undefined'&&apWkFondOk){const pp=NOMS_PERTES;for(const g=nomsCentresVides(result);!g.next().done;)yield {bid,fs:[]};NOMS_PERTES=pp;}
     nomsCompleter(result,f.id,null); // aucune face sans nom, quelle que soit la fonction
     const perdu=nomsPerteLue();

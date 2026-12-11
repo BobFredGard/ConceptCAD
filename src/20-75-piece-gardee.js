@@ -76,7 +76,9 @@ function pcChampsPose(o,r){
   if(r)for(const k in r)o[k]=JSON.parse(JSON.stringify(r[k]));
 }
 /* ── écriture : capture de l'état affiché ── */
-function pcCapture(cle){
+function pcCapture(cle,bin){
+  // bin (image du brouillon, V1.7.50) : solides en BRep binaire, exact et cinq fois plus rapide à écrire
+  const ecrit=s=>bin?occBinWrite(s):occBrepWrite(s);
   // → entrée, ou null si l'état affiché ne peut pas être gardé
   if(!occLive||!occLive.shape||!occLive.sig||builtEngine!=='exact'||!pcDernier||pcDernier.ver!==_docVersion)return null;
   if(occThrPending||(typeof delWkPending==='function'&&delWkPending()))return null;
@@ -89,9 +91,9 @@ function pcCapture(cle){
     if(!m||m.sig!==b.sig)return null; // maillage d'affichage introuvable : on ne garde rien
     const geo=pcGeoVers(m.geo);if(!geo)return null;
     verts+=geo.at.position.a.length/3;if(verts>PC_VERTS)return null;
-    const ent={bodyId:b.bodyId,sig:b.sig,brep:occBrepWrite(b.shape),noms:nomsDe(b.shape),
+    const ent={bodyId:b.bodyId,sig:b.sig,bin:!!bin,brep:ecrit(b.shape),noms:nomsDe(b.shape),
       mesh:{lin:m.lin,ang:m.ang,lin1:m.lin1,ang1:m.ang1,maxT:m.maxT,tris:m.tris,geo}};
-    if(b.shapeFao)ent.pre={brep:occBrepWrite(b.shapeFao),noms:nomsDe(b.shapeFao)};
+    if(b.shapeFao)ent.pre={brep:ecrit(b.shapeFao),noms:nomsDe(b.shapeFao)};
     B.push(ent);
   }
   const ghosts=[];
@@ -161,6 +163,39 @@ function pcEcrireSoon(){
   };
   pcEcrT=setTimeout(tente,1200);
 }
+/* ── V1.7.50 : IMAGE DU BROUILLON (Fred, 11/12 : redémarrage avec Carter Droit non enregistré, 45 s et plus) ──
+   Une pièce modifiée sans être enregistrée n'avait d'image nulle part : au redémarrage, le brouillon était
+   entièrement recalculé. Une SEULE image par poste (clé « pfinbrouillon », remplacée à chaque fois), prise au
+   repos quelques secondes après la dernière modification, avec l'empreinte du texte exact du brouillon écrit au
+   même moment : elle ne sert qu'à lui. Contrôlée ensuite par le rejeu de fond, comme toute pièce gardée. */
+const PC_BROUILLON_T=5000;
+let pcBrouillonT=null,pcBrouillonCle=null,pcBrouillonTxt=null; // Txt : {doc, sig} du brouillon repris au démarrage
+function pcBrouillonLu(txt){try{pcBrouillonTxt={doc:null,sig:pcSigDoc(txt)};}catch(e){pcBrouillonTxt=null;}}
+async function pcBrouillonLire(){try{const b=await idbGet('pfinbrouillon');return b&&b.formes===FORMES_VER&&b.cache===CACHE_VER&&b.e?b:null;}catch(e){return null;}}
+function pcBrouillonSoon(){
+  if(!pcIdbOK()||(typeof bootHold!=='undefined'&&bootHold))return;
+  if(pcBrouillonT)clearTimeout(pcBrouillonT);
+  const t0=Date.now();
+  const tente=()=>{
+    pcBrouillonT=null;
+    const occupe=rebuildDepth||(typeof regenRun!=='undefined'&&regenRun)||pcChauffe||occThrPending||!pcCalme()
+      ||(typeof delWkPending==='function'&&delWkPending())||!buildKeyUpToDate()||(typeof dirty!=='undefined'&&dirty);
+    if(occupe){if(Date.now()-t0<180000)pcBrouillonT=setTimeout(tente,2000);return;}
+    pcBrouillonEcrire().catch(()=>{});
+  };
+  pcBrouillonT=setTimeout(tente,PC_BROUILLON_T);
+}
+async function pcBrouillonEcrire(){
+  const cle=pcCle();if(!cle||cle===pcBrouillonCle||window.__mfResetting)return false;
+  let e=null;try{e=pcCapture(cle,!!(occt.BinTools&&occt.BinTools.Write&&occt.BinTools.Read));}catch(x){e=null;}
+  if(!e)return false;
+  if(autosaveWrite()==='hold')return false; // le texte du brouillon et son image, du même instant
+  e=pcAllegerFichier(e);
+  pcBrouillonCle=cle;
+  try{await idbSet('pfinbrouillon',{v:1,formes:FORMES_VER,cache:CACHE_VER,sig:pcSigDoc(autosaveTxt),at:Date.now(),e});}
+  catch(x){pcBrouillonCle=null;return false;}
+  return true;
+}
 /* ── lecture à l'ouverture ── */
 async function pcLire(cle){
   // → entrée (un alias est suivi une fois) ou null
@@ -192,7 +227,11 @@ async function pcPreparer(){
     // V0.99.16 : image du fichier qu'on ouvre (vérifiée avec son document par pcDuPaquet)
     const fa=pcFichierAttendu&&(!pcFichierAttendu.doc||pcFichierAttendu.doc===doc)?pcFichierAttendu.e:null;
     if(fa)pcFichierAttendu=null;
+    let fa2=null;
     let e=await pcLire(cle),duFichier=false;
+    // V1.7.50 : brouillon repris au démarrage — même texte que celui dont l'image a été prise
+    if(!e&&!fa&&pcBrouillonTxt&&pcBrouillonTxt.doc===doc){const b=await pcBrouillonLire();if(b&&pcBrouillonTxt&&(b.sig===pcBrouillonTxt.sig||b.e.cle===cle))fa2=b.e;}
+    if(!e&&fa2){e=fa2;duFichier=true;}
     if(!e&&fa){e=fa;duFichier=true;}
     if(!e||e.v!==PC_V||!Array.isArray(e.corps)||!e.corps.length)return false;
     if(doc!==d0||_docVersion!==v0)return false; // document changé pendant la lecture
@@ -201,7 +240,8 @@ async function pcPreparer(){
     // qui est exactement la clé propre de l'entrée quand on l'a trouvée par son alias. Refusée alors à tort :
     // la plaque SIRAP-14-003 était recalculée à chaque ouverture (11 s), pièce gardée rangée et lisible.
     if(!duFichier){const k2=pcCle();if(k2!==cle&&k2!==e.cle)return false;}
-    if(duFichier||pcFichier.get(cle)===e)pcFichierDoc=d0;
+    if((duFichier&&!fa2)||pcFichier.get(cle)===e)pcFichierDoc=d0;
+    pcBrouillonTxt=null;
     e._doc=d0;e._ver=v0;
     pcServi=e;pcEcrit.add(cle);pcEcrit.add(e.cle);
     return true;
@@ -224,10 +264,10 @@ function pcFR(){
   try{
     const perBody=[],preThr=[];
     for(const c of e.corps){
-      const sh=occBrepRead(c.brep);faits.push(sh);
+      const sh=occBrepLire(c.brep,c.bin);faits.push(sh);
       if(c.noms)NOMS_TABLES.set(sh,JSON.parse(JSON.stringify(c.noms)));
       perBody.push({bodyId:c.bodyId,shape:sh,sig:c.sig});
-      if(c.pre){const p=occBrepRead(c.pre.brep);faits.push(p);if(c.pre.noms)NOMS_TABLES.set(p,JSON.parse(JSON.stringify(c.pre.noms)));preThr.push({bodyId:c.bodyId,shape:p});}
+      if(c.pre){const p=occBrepLire(c.pre.brep,c.bin);faits.push(p);if(c.pre.noms)NOMS_TABLES.set(p,JSON.parse(JSON.stringify(c.pre.noms)));preThr.push({bodyId:c.bodyId,shape:p});}
     }
     const ids=perBody.map(p=>p.bodyId);
     const shape=nomsCompose(perBody.map(p=>p.shape),occCompoundOf(perBody.map(p=>p.shape)),ids);

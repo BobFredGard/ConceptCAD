@@ -137,7 +137,7 @@ const {loadApp}=require('./appvm.cjs');
   const S=(c,m)=>{(c?o.info:o.fails).push(m);};
   S(/const tout=manque\.length===nf\|\|manque\.length>OCC_FACES_LOT_MAX;/.test(src('20-25-facettes-par-face.js')),'beaucoup de faces à mailler : le solide entier est donné au mailleur');
   S(/const gros=!rig&&occImportGros\(p\.bodyId\)/.test(src('20-70-cache-et-rejeu.js'))&&/const maxT=gros\?Infinity:/.test(src('20-70-cache-et-rejeu.js')),'affichage : gros corps à la finesse de l’import, sans budget');
-  S(/occImportGros\(p\.bodyId\)\)continue;/.test(src('31-fond-maillage.js')),'recalcul de fond : gros corps pas maillé à la finesse des petites pièces');
+  S(/let lu=false;try{lu=!!\(p\.bodyId&&typeof occImportGros==='function'&&occImportGros\(p\.bodyId\)\);/.test(src('31-fond-maillage.js'))&&/K\[i\]===null\|\|aPart\.has\(i\)\)continue;/.test(src('31-fond-maillage.js')),'recalcul de fond : gros corps pas maillé à la finesse des petites pièces');
   S(/BRepBuilderAPI_Transform_2\(result,t,true,true\)/.test(src('85-deplacer-corps.js')),'Déplacer : le maillage du gros STEP le suit');
   S(/const nomDe=nomsFacesLecteur\(shape\)/.test(src('46-assemblage-modele.js'))&&!/nomsFaceDe\(shape,f\)/.test(src('46-assemblage-modele.js')),'faces d’accroche : une seule carte des faces');
   S(src('48-assemblage-mesure.js').includes('let Q=ke!==null?asmCanonMemo.get(ke):undefined;'),'table des faces : plan / cylindre repris par empreinte de face');

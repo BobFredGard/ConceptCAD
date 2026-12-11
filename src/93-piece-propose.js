@@ -153,6 +153,15 @@ async function ppRead(gen,cur){
   const out=[],OC=ppOwnerCtx();let t0=ppNow();
   for(const b of ppBodies()){
     if(ppTropGros(b))continue;
+    if(libre&&typeof OCC_LE_MEMO!=='undefined'){ // V1.7.50 : arêtes lues par tranches (0,3 s d'un bloc sur Carter Droit), gardées pour occListEdges
+      const sh=b.shape,k=OCC_COPIE_DE.get(sh)||sh;
+      if(!OCC_LE_MEMO.get(k)){
+        const g=occListEdges1Gen(sh,0);
+        for(;;){let r;try{r=g.next();}catch(e){break;}if(r.done){OCC_LE_MEMO.set(k,r.value);break;}
+          if(ppNow()-t0>12){await ppYield();t0=ppNow();if(gen!==cur()||!ppCalm()||b.shape!==sh)return null;}}
+        if(gen!==cur()||!ppCalm())return null;
+      }
+    }
     let E=null;try{E=occListEdges(b.shape);}catch(e){E=null;}
     if(!E)continue;
     try{if(typeof nomsSurAretes==='function')nomsSurAretes(b.shape,E);}catch(e){} // e.nom = « faceA|faceB »

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1007 versions**, de `2026-09-28b` à `V1.7.49` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1008 versions**, de `2026-09-28b` à `V1.7.50` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11841,3 +11841,14 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 - 79-construction-interface : mêmes points pour Construire → Repère sur une face, qui grossissaient au zoom.
 
 **Test** : `test_composants_accroches`, `test_repere_face_cardinaux`, parcours navigateur « points d'accroche ».
+
+## V1.7.50 - Redémarrage avec une pièce non enregistrée, suppression de face sans à-coup (11/12/2026)
+
+Demandes de Fred sur Carter Droit : « Oui, commence » (redémarrage), puis « Suppression de faces plus rapide avec lags de l'écran à la validation ».
+
+- **Cause** : un brouillon modifié non enregistré n'avait pas d'image : toute la pièce était recalculée au redémarrage (plus de 58 s). **Correctif** : image du brouillon écrite 5 s après la dernière modification (20-75, une seule, remplacée à chaque fois, servie seulement pour le texte exact du brouillon) ; pièce affichée en 7 s. Un fichier ouvert n'utilise jamais cette image.
+- STEP long à lire (plus de 3 s) : solide et maillages gardés sur le poste (90-30), deux au plus ; tout écart, il est relu.
+- **Cause** : à la validation d'une suppression, la pièce était recalculée et redessinée deux fois, dont une avec le solide provisoire. **Correctif** : le recalcul de fond attend la réponse du calcul (20-70) et ne redessine qu'au résultat (85, 87) ; empreintes des faces reprises de la préparation (20-25, 31).
+- Gros STEP suivi de fonctions : à la 1re modification après l'ouverture, les facettes de ses faces déjà maillées étaient relues d'un bloc ; lues par paquets pendant le recalcul de fond (31, fondMaillageLit) : redessin 3,3 → 0,4 s, 351 634 triangles identiques au bit près.
+- « Pièce qui propose » : arêtes lues par tranches (93, 20-40).
+- Test : `test_brouillon_image`.

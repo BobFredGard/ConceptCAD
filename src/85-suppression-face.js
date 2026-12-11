@@ -12,6 +12,17 @@ document.addEventListener('pointerdown',e=>{
   try{delLastPtr3D=!!(renderer&&renderer.domElement&&e.target===renderer.domElement);}catch(err){delLastPtr3D=false;}
 },true);
 
+function delFaceRejeu(L,dire){
+  // V1.7.50 (Fred, 11/12 : « lags de l'écran à la validation ») : la pièce n'est redessinée qu'UNE fois, quand le
+  // résultat est là. Avant : redessinée tout de suite sans la suppression (1 à 2 s figées pour la même image), puis à
+  // la réponse. Le recalcul de fond (31) attend le worker ; sans lui (petit calcul, bancs) : immédiat, comme avant.
+  // L : fonctions concernées ; dire() : message final
+  const d=()=>{if(L.some(f=>doc.features.includes(f)))try{dire();}catch(e){}};
+  rebuildEdit(d);
+  renderTree();renderProps();
+  if(fondEnCours()){const n=L.reduce((a,f)=>a+(f.faces||[]).length,0);faceEl.textContent='Suppression de '+n+' face(s) : calcul en cours… La pièce reste affichée sans la suppression, abandon au bout de '+Math.round(DEL_WK_DELAI/1000)+' s.';}
+  else d();
+}
 function delFaceName(n){return n>1?`Suppression de ${n} faces`:'Suppression de face';}
 function delFacesWanted(){
   if(!delLastPtr3D||!selFaces||!selFaces.length)return false;
@@ -55,8 +66,9 @@ function deleteSelectedFaces(){
     ids.push(f.id);
   });
   try{clearMeasure();}catch(e){}
-  markDirty();rebuild();renderTree();renderProps();
   const made=ids.map(id=>doc.features.find(x=>x.id===id)).filter(Boolean);
+  markDirty();
+  delFaceRejeu(made,()=>{
   const bad=made.filter(f=>f._err||(f._m&&f._m.m<f._m.t));
   const n=made.reduce((a,f)=>a+(f.faces||[]).length,0);
   // Calcul parti au worker (21-suppression-face-calcul) : la réponse relance le rejeu.
@@ -64,6 +76,7 @@ function deleteSelectedFaces(){
   else faceEl.textContent=bad.length
     ?'Suppression de face : le noyau n\'a pas pu refermer le solide pour '+bad.length+' fonction(s) — voir ⚠ dans l\'arbre (Ctrl+Z pour annuler).'
     :`${n} face(s) supprimée(s) — les faces voisines ont été prolongées.${lost?` (${lost} face(s) ignorée(s) : hors solide exact)`:''} Ctrl+Z pour annuler.`;
+  });
   delNeuf=made.length===1?made[0].id:null;
   if(made.length===1)try{sel={kind:'feature',id:made[0].id};renderProps();}catch(e){}
 }
@@ -85,7 +98,7 @@ function delFaceSelection(){
 function delFaceValide(){
   const f=delFaceSelection();delNeuf=null;sel={kind:null,id:null};
   try{renderTree();renderProps();}catch(e){}
-  faceEl.textContent=(f?f.name:'Suppression de face')+(f&&f._calc?' : validée, calcul en cours…':' : validée.');
+  faceEl.textContent=(f?f.name:'Suppression de face')+(f&&(f._calc||fondEnCours())?' : validée, calcul en cours…':' : validée.');
 }
 function delFaceAnnule(){
   const id=delNeuf,i=doc.features.findIndex(x=>x&&x.id===id);delNeuf=null;
