@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1008 versions**, de `2026-09-28b` à `V1.7.50` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1010 versions**, de `2026-09-28b` à `V1.7.52` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11852,3 +11852,24 @@ Demandes de Fred sur Carter Droit : « Oui, commence » (redémarrage), puis « 
 - Gros STEP suivi de fonctions : à la 1re modification après l'ouverture, les facettes de ses faces déjà maillées étaient relues d'un bloc ; lues par paquets pendant le recalcul de fond (31, fondMaillageLit) : redessin 3,3 → 0,4 s, 351 634 triangles identiques au bit près.
 - « Pièce qui propose » : arêtes lues par tranches (93, 20-40).
 - Test : `test_brouillon_image`.
+
+## V1.7.51 - PLAN : les cotes suivent la pièce, même après une grande modification (11/12/2026)
+
+Fred : « Mise en plan, les cotes ne suivent pas tout le temps les changement du 3D! »
+
+- **Cause** : une cote retrouvait son arête par sa forme et sa place. Arête déplacée de beaucoup : perdue, cote figée ; autre arête arrivée plus près : prise à sa place, cote fausse. Un axe posé à la main lâchait un trou déplacé de plus de 2 mm ; un axe automatique changeait d'identité avec sa position.
+- **Correctif** : 98-mep-73-suivi (nouveau) — chaque arête cotée garde le nom unique de l'arête 3D (20-05), à défaut son rang dans la vue, et seulement ensuite sa forme, comme avant. Aussi pour les points sur arête, intersections, axes de symétrie et de révolution (98-mep-70, 80, 86). Aucun suivi sur l'ancienne image d'une vue en cours de calcul. Les plans existants prennent ces noms à l'ouverture, valeurs inchangées.
+- Limite : les composants d'un assemblage et les arêtes sans nom (contour d'un cylindre, coupe, STEP) sont toujours suivis par la forme.
+- Test : `test_mep_suivi_reel` (pièce réelle, 9 contrôles échouent sans la correction).
+
+## V1.7.52 - Grosses pièces : la découpe ne fige plus l'écran (11/12/2026)
+
+Demande de Fred sur Carter Droit (« Oui, commence », découpe « à travers tout »).
+
+- **Cause** : pendant un recalcul, le booléen d'une découpe et le nettoyage de ses coutures (2 à 3 s) se faisaient sur la page. **Correctif** : sur une pièce de plus de 800 faces, le worker des congés les calcule (21, apWkFondCoupe) ; la page ne construit que l'outil et reprend le résultat (20-70). Refus ou panne : calcul sur la page, comme avant.
+- Suppression de face : les noms des faces sont redonnés par tranches (20-05, nomsCompleterGen).
+- Esquisse à arêtes projetées : les arêtes de la pièce sont lues par tranches avant la sonde (31, fondProjPrep).
+
+**Résultat** (Carter Droit, modifier une ancienne suppression suivie de la découpe) : plus long blocage 1,8 s → 0,6 s. Même pièce : mêmes faces, mêmes noms, même volume (coordonnées à 10⁻¹⁴ mm près).
+
+**Test** : `test_coupe_a_part`.

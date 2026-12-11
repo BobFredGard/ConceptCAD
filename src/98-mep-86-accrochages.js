@@ -286,7 +286,8 @@
      (droite parallèle la plus proche, cercle de même rayon) puis le point recalculé */
   function mepIntRefresh(v,q){
     const h=q&&q.hint;if(!h||h.t!=='int'||!Array.isArray(h.e)||h.e.length!==2||!v)return q;
-    const g=mepGeoOf(v);if(!mepGeoExact(g))return q;
+    const g=mepGeoOf(v);if(!mepSuiviOk(v,g))return q;
+    const garde=(R,s)=>{const o=mepSnapEntOf(R.e||Object.assign({k:s.k},R.p));mepSuiviNote(v,g,o,R.e,s.n);return o;}; // identité gardée (98-mep-73)
     /* 2026-12-06 : « coter l'intersection des 2 axes rouges du détail C […] impossible » — un trait
        d'axe était recherché parmi les ARÊTES : l'arête parallèle la plus proche (bord d'un lobe) le
        remplaçait et le point sautait. Un axe se retrouve parmi les axes : même clé, sinon le plus proche. */
@@ -301,14 +302,16 @@
         L.forEach(p=>{if(p.t!==s.t)return;const c=Math.hypot(p.cx-s.cx,p.cy-s.cy)+Math.abs(p.r-s.r);if(c<bc){bc=c;b=p;}});
         return b&&bc<=Math.max(3,s.r)?mepSnapEntOf(b):s;
       }
-      if(s.t==='L'){const e=mepAxisTrackLine(g,s,null);return e?mepSnapEntOf(e):s;}
+      if(mepSuiviVu.get(s)===g)return s;
+      if(s.t==='L'){const R=mepSuiviTrouve(v,g,s,()=>mepAxisTrackLine(g,s,null));return R?garde(R,s):s;}
+      const R=mepSuiviTrouve(v,g,s,null);if(R)return garde(R,s);
       let b=null,bc=Infinity;
       (g.els||[]).forEach(e=>{
         if(e.t!=='C'&&e.t!=='A')return;
         if(Math.abs(e.r-s.r)>Math.max(0.05,0.2*s.r))return;
         const c=Math.hypot(e.cx-s.cx,e.cy-s.cy)+Math.abs(e.r-s.r);if(c<bc){bc=c;b=e;}
       });
-      return b&&bc<=Math.max(3,s.r)?mepSnapEntOf(b):s;
+      return b&&bc<=Math.max(3,s.r)?garde({e:b,p:b},s):s;
     });
     let p=null,bd=Infinity;
     mepSnapInter(ne[0],ne[1]).forEach(r=>{const d=Math.hypot(r.x-q.x,r.y-q.y);if(d<bd){bd=d;p=r;}});

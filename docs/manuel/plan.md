@@ -66,7 +66,7 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
   - Si ce côté se lirait à l'envers (dessous d'une arête, droite d'une arête verticale), ou si on l'éloigne, le symbole passe par une ligne de repère à flèche.
   - Usinage exigé, tout procédé ou enlèvement interdit, procédé facultatif.
 - **Filigranes** : « BON POUR FABRICATION », « ANNULÉ », « PLAN INTERNE » ou texte libre, en grandes lettres transparentes au centre de la planche, en diagonale ; on le glisse, on règle angle, taille, 1 ou 2 lignes, couleur et opacité. Il sort en SVG, PDF, impression et DXF.
-- **Tolérances ISO 286** (toutes les classes, alésages A … ZC et arbres a … zc, IT01 … IT18, ajustements) ; les cotes sont associatives et **suivent une modification du 3D**.
+- **Tolérances ISO 286** (toutes les classes, alésages A … ZC et arbres a … zc, IT01 … IT18, ajustements) ; les cotes sont associatives et **suivent une modification du 3D**, même grande : chaque arête cotée est reconnue par son nom, pas par sa place.
 - **Perçages** cotés depuis la fonction Perçage :
   - « Perçages auto » cote toute la planche ; la tolérance d'un alésé s'y écrit d'office ;
   - **tolérance sur le Ø de son choix** : quand l'étiquette a plusieurs Ø (lamage, fraisure, avant-trou, alésé), la liste « Sur » place la tolérance après le trou ou après le lamage (« Lamage Ø15 H7 (+0.018 / 0) ») ;

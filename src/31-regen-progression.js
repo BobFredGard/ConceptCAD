@@ -186,7 +186,8 @@ function* fondDerouler(mk,clone,force,fant,fin){
       const skip0=occThreadSkip,sf=occStepForce,fv=occFantomesVoulus;
       try{r=fondAvec(clone,()=>{occThreadSkip=true;if(force)occStepForce=true;if(fant)occFantomesVoulus=true;apWkFondOk=true;return g.next();});}
       finally{apWkFondOk=false;occThreadSkip=skip0;occStepForce=sf;occFantomesVoulus=fv;}
-      if(r.done){g=null;if(r.value){if(fin){try{fin(r.value);}catch(e){}}try{occCleanup(r.value,null);}catch(e){}}return;}
+      if(r.done){g=null;if(r.value){if(fin){let q=null;try{q=fin(r.value);}catch(e){}
+        if(q&&q.next)try{yield* q;}catch(e){}}try{occCleanup(r.value,null);}catch(e){}}return;}
       // V0.94.6 (comme regenWarmRun) : la suite serait calculée sans la face supprimée, puis refaite
       if(typeof delWkPending==='function'&&delWkPending()&&reprises<3){
         try{g.return();}catch(e){}g=null;reprises++;
@@ -197,6 +198,29 @@ function* fondDerouler(mk,clone,force,fant,fin){
       yield r.value||{};
     }
   }finally{if(g){try{g.return();}catch(e){}}}
+}
+function* fondProjPrep(FR,m,clone){
+  // V1.7.52 : arêtes que lira l'esquisse à projections posée sur ce préfixe (projEdgesFor, même clé), par tranches —
+  // la sonde suivante les lisait d'un bloc (Carter Droit : 1,1 s d'écran figé)
+  if(!FR||!FR.shape||typeof _projEdgePersist==='undefined')return;
+  const pk=fondAvec(clone,()=>{
+    const sk=(doc.sketches||[]).some(s=>{
+      if(!((s.plane==='FACE'&&!(s.host&&s.host.feat))||(s.entities||[]).some(e=>e&&(e.proj||e.isProj))))return false;
+      try{return skConsumerIdx(s)===m;}catch(e){return false;}});
+    return sk?projPrefixSig(m):null;
+  });
+  if(pk==null||_projEdgePersist.has(pk))return;
+  let L=yield* fondPas(occListEdges1Gen(FR.shape,0));
+  yield {};
+  L=nomsSurAretes(FR.shape,L);
+  yield {};
+  try{occFacesBordees(FR.shape,L);}catch(e){}
+  _projEdgePersist.set(pk,L);
+  while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);
+  yield {};
+}
+function* fondPas(g){ // générateur du noyau sans valeur : chaque pas rend la main
+  for(;;){const r=g.next();if(r.done)return r.value;yield {};}
 }
 function* fondTache(upto){
   // 1. projections : sonde, préfixe manquant calculé, nouvelle sonde… ; 2. la timeline sur la copie réglée
@@ -209,7 +233,7 @@ function* fondTache(upto){
     deja=m===m0?deja+1:0;m0=m;
     if(deja>1)break; // le même préfixe manque encore : le rejeu final s'en charge
     yield {proj:true};
-    yield* fondDerouler(()=>occFinalShapeGen(m,true),clone,true);
+    yield* fondDerouler(()=>occFinalShapeGen(m,true),clone,true,false,FR=>fondProjPrep(FR,m,clone));
   }
   yield {proj:true};
   // V0.99.54 (31-fond-maillage) : faces neuves de la pièce finie maillées ici, par paquets — seulement si le fond
