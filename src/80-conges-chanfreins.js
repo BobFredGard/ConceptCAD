@@ -44,6 +44,7 @@ function enterExactFilletMode(editF,kind){
     if(editF&&filModeX.editing===editF.id)return; // déjà en édition de ce congé
     exitFilletMode(true); // quitte proprement (restaure un éventuel rejeu partiel)
   }
+  if(editing&&fondAvantEdition(editing,()=>enterExactFilletMode(editF,kind)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occLive||!occLive.shape){ // recalcul paresseux : le BRep n'existe que si besoin
     if(!occHas()){faceEl.textContent=label+' : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent=label+' : recalcul du solide…';
@@ -125,15 +126,18 @@ function enterExactFilletMode(editF,kind){
     :`${label} : cliquez des arêtes vives (${filModeX.edges.length}, affichées noires — les grises sont des raccords lisses, non arrondissables) ou une face (toute sa boucle) · ${xIsChamfer(k)?'distance':'rayon'} par arête · aperçu avant de valider · Échap = quitter.`;
   xRempHelp();
 }
-function exitExactFilletMode(silent){
+function exitExactFilletMode(silent,valide){
+  // valide (V1.7.54) : « OK » — l'aperçu reste affiché jusqu'à ce que la pièce recalculée le remplace (xPrevRemove
+  // à la charge de l'appelant, ou ici en modification)
   if(!filModeX)return;
   const wasEditing=!!filModeX.editing;
   if(wasEditing)occSkipFeat=null;
   filModeX=null;xHover=null;
   try{apWkFinMode();}catch(e){}
-  try{xPrevRemove();}catch(e){}
+  if(!valide)try{xPrevRemove();}catch(e){}
   const o=scene.getObjectByName('filEdges');if(o)scene.remove(o);{const orb=scene.getObjectByName('filRibbons');if(orb)scene.remove(orb);}
-  if(wasEditing){tlEditUnlock();markDirty();try{rebuild();}catch(e){}} // lève le verrou : la fonction modifiée ET celles qui suivent sont régénérées
+  // V1.7.54 : recalcul de fond (écran libre) au lieu d'un bloc (2,3 s sur Carter Droit)
+  if(wasEditing){tlEditUnlock();markDirty();try{rebuildEdit(valide?xPrevRemove:undefined);}catch(e){}} // lève le verrou : la fonction modifiée ET celles qui suivent sont régénérées
   occStepForceEnd();
   if(!silent)renderProps();
 }
@@ -1097,7 +1101,7 @@ function applyExactFillet(){
     // Édition en place : on met À JOUR la fonction existante (pas de 2ᵉ fonction).
     const f=doc.features.find(x=>x.id===filModeX.editing);
     if(f){delete f.mode3f;delete f.f3;f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
-    exitExactFilletMode(true); // restaure le rejeu complet avec les arêtes mises à jour
+    exitExactFilletMode(true,true); // restaure le rejeu complet avec les arêtes mises à jour
     renderProps();
     faceEl.textContent=label+' : mise à jour enregistrée ('+(f?f.edges.length:0)+' arête(s)).';
     return;
@@ -1109,7 +1113,7 @@ function applyExactFillet(){
   addFeature(nf);
   try{ fdynStart(nf,snap0,len0); }catch(e){}
   sel={kind:'feature',id:nf.id};
-  exitFilletMode(true);markDirty();rebuild();renderProps();
+  exitExactFilletMode(true,true);markDirty();rebuildEdit(xPrevRemove);renderProps();
 }
  function buildFilletOverlay(){
   const old=scene.getObjectByName('filEdges');if(old)scene.remove(old);

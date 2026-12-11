@@ -147,6 +147,8 @@ const SUITES = [
   'test_apercu_a_part',
   'test_fond_a_part',
   'test_coupe_a_part',
+  'test_conge_fluide',
+  'test_step_a_part',
   'test_suppression_deja',
   'test_brouillon_image',
   'test_suppression_zone',

@@ -383,7 +383,9 @@ function* occReplayBodyGen(bid,list){
   // corps A ne retire jamais de matière au corps B (Fusion). Les clés de cache sont
   // préfixées du corps : deux corps aux signatures identiques ne se partagent rien.
   const bin=[],itemShapes=[],imports=[];let result=null;const msgs=[],ghostShapes=[];
-  let ckKey=asmCkPrefix()+bid+'|'+(occSkipFeat||'')+'|'; // signature cumulée du préfixe — SANS marqueur upto :
+  // V1.7.54 : plus la fonction en cours d'édition (occSkipFeat), absente de la liste donc des signatures : rouvrir un
+  // congé oubliait tous les points de contrôle et refaisait la pièce entière (Carter Droit : 10 s d'écran figé).
+  let ckKey=asmCkPrefix()+bid+'||'; // signature cumulée du préfixe — SANS marqueur upto :
   // ALL et UPn parcourent les MÊMES préfixes cumulatifs ; un marqueur dans la clé privait
   // les projections (upto<n) de tous les points de contrôle posés par le rejeu complet.
   const items=[]; // extrudes réussies, dans l'ordre (affichage nA/nC)
@@ -439,19 +441,30 @@ function* occReplayBodyGen(bid,list){
       const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
       let r;
       if(mA){if(mA===occApercuMemo)occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
-      else r=occApplyXFillets(result,[f]);
+      else{
+        // V1.7.54 : le congé part d'une COPIE du solide de l'étape d'avant, comme dans le worker et comme en édition
+        // (point de contrôle copié). Sur le solide brut, le noyau peut rendre un autre congé (Carter Droit, rejeu
+        // complet sans worker : 1 976 faces au lieu de 1 986) : la pièce dépendait du chemin de calcul.
+        const c=occShapeCopy(result);if(c&&c!==result){try{result.delete();}catch(e){}result=c;}
+        r=occApplyXFillets(result,[f]);
+      }
       // V0.89.2 : une arête sans ancre (copie de répétition dont la source est ancrée hors de la
       // répétition) reçoit la sienne PENDANT ce calcul : l'empreinte du congé change. Le point de
       // contrôle est rangé sous l'empreinte d'après, celle que le rejeu suivant recalculera — sinon
       // il ne le retrouvait pas et refaisait ce congé et tout l'aval pour le même résultat
       // (barquette d'exemple : 1,9 s au lieu de 0,07 s au rejeu qui suit une ouverture).
       {const sigX=ckPre+featSig(f)+';';if(sigX!==ckKey)ckKey=sigX;}
-      nomsCompleter(r.shape,null,snapX);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
-      if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
-      occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
-      if(f._rate)occCkEdges[ckKey].rate=JSON.parse(JSON.stringify(f._rate));
-      occCkPut(ckKey,()=>occShapeCopy(result));
+      const finX=()=>{
+        if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
+        occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
+        if(f._rate)occCkEdges[ckKey].rate=JSON.parse(JSON.stringify(f._rate));
+        occCkPut(ckKey,()=>occShapeCopy(result));
+      };
+      // V1.7.54 : rejeu de fond — noms des faces redonnés par tranches (0,75 s sur Carter Droit)
+      if(typeof apWkFondOk!=='undefined'&&apWkFondOk){suiteF=function*(){yield* nomsCompleterGen(result,null,snapX);yield;finX();};return;}
+      nomsCompleter(result,null,snapX);
+      finX();
       return;
     }
     if(f.type==='xmove'||f.type==='xdelface'||f.type==='bmove'){

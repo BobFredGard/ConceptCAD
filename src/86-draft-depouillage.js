@@ -306,6 +306,7 @@ function enterDraftMode(editF){
   if(skEdit)return;
   const editing=(editF&&editF.type==='xdraft')?editF:null;
   if(draftMode){if(editing&&draftMode.editing===editing.id)return;exitDraftMode(true);}
+  if(editing&&fondAvantEdition(editing,()=>enterDraftMode(editF)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occLive||!occLive.shape){
     if(!occHas()){faceEl.textContent='Dépouillage : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent='Dépouillage : recalcul du solide…';

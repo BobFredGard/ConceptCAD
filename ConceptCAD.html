@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.53';
+const APP_VER='V1.7.54';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12278,7 +12278,9 @@ function* occReplayBodyGen(bid,list){
   // corps A ne retire jamais de matière au corps B (Fusion). Les clés de cache sont
   // préfixées du corps : deux corps aux signatures identiques ne se partagent rien.
   const bin=[],itemShapes=[],imports=[];let result=null;const msgs=[],ghostShapes=[];
-  let ckKey=asmCkPrefix()+bid+'|'+(occSkipFeat||'')+'|'; // signature cumulée du préfixe — SANS marqueur upto :
+  // V1.7.54 : plus la fonction en cours d'édition (occSkipFeat), absente de la liste donc des signatures : rouvrir un
+  // congé oubliait tous les points de contrôle et refaisait la pièce entière (Carter Droit : 10 s d'écran figé).
+  let ckKey=asmCkPrefix()+bid+'||'; // signature cumulée du préfixe — SANS marqueur upto :
   // ALL et UPn parcourent les MÊMES préfixes cumulatifs ; un marqueur dans la clé privait
   // les projections (upto<n) de tous les points de contrôle posés par le rejeu complet.
   const items=[]; // extrudes réussies, dans l'ordre (affichage nA/nC)
@@ -12334,19 +12336,30 @@ function* occReplayBodyGen(bid,list){
       const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
       let r;
       if(mA){if(mA===occApercuMemo)occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
-      else r=occApplyXFillets(result,[f]);
+      else{
+        // V1.7.54 : le congé part d'une COPIE du solide de l'étape d'avant, comme dans le worker et comme en édition
+        // (point de contrôle copié). Sur le solide brut, le noyau peut rendre un autre congé (Carter Droit, rejeu
+        // complet sans worker : 1 976 faces au lieu de 1 986) : la pièce dépendait du chemin de calcul.
+        const c=occShapeCopy(result);if(c&&c!==result){try{result.delete();}catch(e){}result=c;}
+        r=occApplyXFillets(result,[f]);
+      }
       // V0.89.2 : une arête sans ancre (copie de répétition dont la source est ancrée hors de la
       // répétition) reçoit la sienne PENDANT ce calcul : l'empreinte du congé change. Le point de
       // contrôle est rangé sous l'empreinte d'après, celle que le rejeu suivant recalculera — sinon
       // il ne le retrouvait pas et refaisait ce congé et tout l'aval pour le même résultat
       // (barquette d'exemple : 1,9 s au lieu de 0,07 s au rejeu qui suit une ouverture).
       {const sigX=ckPre+featSig(f)+';';if(sigX!==ckKey)ckKey=sigX;}
-      nomsCompleter(r.shape,null,snapX);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
-      if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
-      occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
-      if(f._rate)occCkEdges[ckKey].rate=JSON.parse(JSON.stringify(f._rate));
-      occCkPut(ckKey,()=>occShapeCopy(result));
+      const finX=()=>{
+        if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
+        occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
+        if(f._rate)occCkEdges[ckKey].rate=JSON.parse(JSON.stringify(f._rate));
+        occCkPut(ckKey,()=>occShapeCopy(result));
+      };
+      // V1.7.54 : rejeu de fond — noms des faces redonnés par tranches (0,75 s sur Carter Droit)
+      if(typeof apWkFondOk!=='undefined'&&apWkFondOk){suiteF=function*(){yield* nomsCompleterGen(result,null,snapX);yield;finX();};return;}
+      nomsCompleter(result,null,snapX);
+      finX();
       return;
     }
     if(f.type==='xmove'||f.type==='xdelface'||f.type==='bmove'){
@@ -14277,6 +14290,16 @@ function apWkMain(){
       }catch(e){ko(e);}
       return;
     }
+    if(m.t==='step'){ // V1.7.54 : lecture d'un fichier STEP (90-30, importStepAPart)
+      try{
+        occPileRemettre();self.__wkPiege=null;
+        const v=importStepMesures(m.u8);
+        if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
+        const tr=[v.bin.buffer];[v.g,v.f].forEach(x=>{if(x)for(const k in x.at)if(tr.indexOf(x.at[k].a.buffer)<0)tr.push(x.at[k].a.buffer);});
+        self.postMessage({t:'step',v},tr);
+      }catch(e){self.postMessage({t:'non',n:m.n,err:String((e&&e.message)||e)});}
+      return;
+    }
     if(m.t!=='job')return;
     self.postMessage({t:'debut',n:m.n});
     const t0=Date.now();
@@ -14328,7 +14351,8 @@ function apWkSource(texte){
   // Code complet du worker, tiré du script de la page
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
-  const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite];
+  const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
+    importIsIges,importReadShape,importStepOcc,importStepMesures];
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège
@@ -14363,6 +14387,10 @@ function apWkPossible(shape){
   try{return !apWkOff&&!!shape&&!!(occt.BinTools&&occt.BinTools.Write&&occt.BinTools.Read)&&delWkUsable()&&apWkGrosse(shape)&&!!apWkUrl();}
   catch(e){return false;}
 }
+function apWkBoot(){
+  return {t:'boot',emb:window.__EMB?window.__EMB.blobs:null,js:occtFileUrl(OCCT_FILES.js),wasm:occtFileUrl(OCCT_FILES.wasm),mod:delWkMod,
+    compat:occtFileUrl(OCCT_FILES.compat),table:occtFileUrl(OCCT_FILES.table)};
+}
 function apWkStart(){
   clearTimeout(apWkRepos);apWkRepos=null;
   if(apWk)return apWk;
@@ -14371,8 +14399,7 @@ function apWkStart(){
   me.w.onmessage=ev=>apWkMsg(me,ev.data||{});
   me.w.onerror=ev=>{try{ev.preventDefault();}catch(e){}apWkPanne(me,(ev&&ev.message)||'erreur du worker');};
   me.boot=setTimeout(()=>apWkPanne(me,'démarrage trop long'),180000);
-  const msg={t:'boot',emb:window.__EMB?window.__EMB.blobs:null,js:occtFileUrl(OCCT_FILES.js),wasm:occtFileUrl(OCCT_FILES.wasm),mod:delWkMod,
-    compat:occtFileUrl(OCCT_FILES.compat),table:occtFileUrl(OCCT_FILES.table)};
+  const msg=apWkBoot();
   try{me.w.postMessage(msg);}catch(e){msg.mod=null;me.w.postMessage(msg);}
   return me;
 }
@@ -15787,7 +15814,7 @@ function fondMaillagePrend(FR){
     // nouvelle poignée sur le même solide : survit à occCleanup(FR)
     try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull()){corps.push(h);racines.push(occEmpRacine(p.shape));lus.push(lu);}else if(h)h.delete();}catch(e){}
   }
-  return corps.length?{corps,racines,lus,niv,t0:performance.now()}:null;
+  return corps.length?{corps,racines,lus,niv,aretes:true,t0:performance.now()}:null;
 }
 function fondFaceNue(f){
   // copie de la face sans aucun maillage (géométrie copiée telle quelle)
@@ -15900,6 +15927,13 @@ function* fondMaillageFait(job){
         yield {};
       }
     }
+    // V1.7.54 : arêtes de la pièce classées ici, par tranches (elles l'étaient d'un bloc à l'affichage : 0,8 s à la
+    // première modification de Carter Droit après son ouverture)
+    if(job.aretes&&typeof edgeMode!=='undefined'&&edgeMode==='on')for(let j=0;j<job.corps.length;j++){
+      const h=job.corps[j];
+      occEmpDeSolide.set(h,K.slice(bouts[j],j+1<bouts.length?bouts[j+1]:F.length));
+      for(const g=occSharpEdgesMemoGen(h);!g.next().done;)yield {};
+    }
   }finally{
     F.forEach(f=>{try{f.delete();}catch(e){}});
     job.corps.forEach(h=>{try{h.delete();}catch(e){}});
@@ -15953,6 +15987,13 @@ function regenWarm(why,tout){
   regenRun=regenWarmRun(why,tout).catch(()=>false).finally(()=>{regenRun=null;});
   return regenRun;
 }
+// V1.7.54 : une attente par suppression de face. Trois au plus avant : à la 4e (Carter Droit en a 5), la suite était
+// calculée sans elle, pour rien, puis toute refaite par le rejeu final (14 s d'écran figé à l'ouverture).
+const REGEN_MAILLE_MS=2000; // préparation plus courte : affichage d'un bloc, comme avant
+function regenReprisesMax(){
+  let n=3;try{n+=(doc.features||[]).filter(f=>f&&f.type==='xdelface').length;}catch(e){}
+  return n;
+}
 async function regenWarmRun(why,tout){
   const t0=performance.now(),seuil=tout?0:REGEN_SHOW_MS;
   // Normalisations légères du début de rebuildInner (signatures identiques au rejeu final)
@@ -15985,12 +16026,13 @@ async function regenWarmRun(why,tout){
       // V0.94.6 : une suppression de face vient de partir au calcul de fond (21). La suite serait
       // calculée sur la pièce SANS elle, puis refaite en entier à sa réponse (vraie pièce : deux fois
       // 5 s). On attend sa réponse, puis on reprend : tout ce qui la précède est déjà gardé.
-      if(typeof delWkPending==='function'&&delWkPending()&&reprises<3){
+      if(typeof delWkPending==='function'&&delWkPending()&&reprises<regenReprisesMax()){
         try{g.return();}catch(e){}g=null;reprises++;
         if(!shown){regenUiShow(why);shown=true;}
         regenUiSet(Math.min(seenF.size+seenS.size,total),total,'Suppression de face (calcul de fond)…','',cols);
         const fin=performance.now()+(typeof DEL_WK_DELAI==='number'?DEL_WK_DELAI:20000)+5000;
         while(delWkPending()&&performance.now()<fin){await new Promise(k=>setTimeout(k,150));if(stale())return false;}
+        if(delWkPending())reprises=1e9; // sans réponse : on n'attend plus
         if(stale())return false;
         g=occFinalShapeGen(upto,true);lastPaint=lastStep=performance.now();
         continue;
@@ -16020,6 +16062,19 @@ async function regenWarmRun(why,tout){
         await regenFrame();lastPaint=lastStep=performance.now();
         if(stale()){try{g.return();}catch(e){}g=null;return false;}
       }
+    }
+    // V1.7.54 : facettes et arêtes de la pièce préparées par tranches avant l'affichage (Carter Droit : 4 s d'un bloc)
+    const job=performance.now()-t0>=REGEN_MAILLE_MS?fondMaillagePrend(FR):null;
+    if(job){
+      job.niv.length=1; // finesse d'affichage seulement : l'outillage FAO garde son maillage d'un bloc
+      if(shown)regenUiSet(total,total,'Affichage du modèle…','',['var(--primary,#0a84ff)']);
+      const M=fondMaillageFait(job);
+      try{for(;;){
+        await regenFrame();if(stale())return false;
+        const t=performance.now();let d=false;
+        while(!d&&performance.now()-t<FOND_TRANCHE_MS)d=M.next().done;
+        if(d)break;
+      }}finally{try{M.return();}catch(e){}}
     }
   }catch(e){
     if(g){try{g.return();}catch(_){}}
@@ -16099,10 +16154,11 @@ function* fondDerouler(mk,clone,force,fant,fin){
       if(r.done){g=null;if(r.value){if(fin){let q=null;try{q=fin(r.value);}catch(e){}
         if(q&&q.next)try{yield* q;}catch(e){}}try{occCleanup(r.value,null);}catch(e){}}return;}
       // V0.94.6 (comme regenWarmRun) : la suite serait calculée sans la face supprimée, puis refaite
-      if(typeof delWkPending==='function'&&delWkPending()&&reprises<3){
+      if(typeof delWkPending==='function'&&delWkPending()&&reprises<regenReprisesMax()){
         try{g.return();}catch(e){}g=null;reprises++;
         const fin=performance.now()+(typeof DEL_WK_DELAI==='number'?DEL_WK_DELAI:20000)+5000;
         while(delWkPending()&&performance.now()<fin)yield {attente:true};
+        if(delWkPending())reprises=1e9;
         continue;
       }
       yield r.value||{};
@@ -16150,8 +16206,19 @@ function* fondTache(upto){
   // dure déjà (une petite modification finie dans le budget s'affiche tout de suite, comme avant)
   let job=null;
   yield* fondDerouler(()=>occFinalShapeGen(upto,true),clone,false,true,
-    FR=>{if(performance.now()-fondT0>=FOND_BUDGET_MS)job=fondMaillagePrend(FR);});
+    FR=>{fondAncres(clone);if(performance.now()-fondT0>=FOND_BUDGET_MS)job=fondMaillagePrend(FR);});
   if(job){yield {maillage:true};yield* fondMaillageFait(job);}
+}
+function fondAncres(clone){
+  // V1.7.54 : congé neuf — une arête sans ancre reçoit la sienne pendant son calcul, donc sur la copie ; la même est
+  // posée sur le vrai document, sinon le rejeu final cherche une autre clé et recalcule le congé sur la page
+  (clone.features||[]).forEach(g=>{
+    if(!g||g.type!=='xfillet'||!Array.isArray(g.edges))return;
+    const f=(doc.features||[]).find(x=>x&&x.id===g.id);
+    if(!f||!Array.isArray(f.edges)||f.edges.length!==g.edges.length)return;
+    f.edges.forEach((e,i)=>{const q=g.edges[i];
+      if(e&&q&&q.anchor&&!e.anchor&&e.pos0&&q.pos0&&e.pos0.join()===q.pos0.join())e.anchor=JSON.parse(JSON.stringify(q.anchor));});
+  });
 }
 function rebuildEdit(apres){
   // rebuild() d'une modification faite par l'utilisateur ; apres() quand la pièce affichée est à jour
@@ -16224,10 +16291,67 @@ function rebuildEdit(apres){
   };
   suite();
 }
+/* V1.7.54 — rouvrir une fonction (congé, dépouille, coque, suppression, déplacement de face) : la pièce d'AVANT elle
+   est calculée d'abord, par tranches. Juste après l'ouverture de Carter Droit, rien n'était encore prêt : 8 s d'écran
+   figé au double-clic. → true : suite() sera appelée quand c'est prêt ; false : tout est prêt, continuer. */
+let fondEditionOk=null; // fonction dont la pièce vient d'être préparée
+function fondAvantEdition(f,suite){
+  if(!f)return false;
+  if(fondEditionOk===f){fondEditionOk=null;return false;}
+  const libre=()=>!skEdit&&!filMode&&!filModeX&&!mvMode&&!draftMode&&!coqueMode;
+  const reprendre=()=>{if(libre()&&doc.features.includes(f)){fondEditionOk=f;try{suite();}finally{fondEditionOk=null;}}};
+  if(fondEnCours()){fondApres.push(reprendre);return true;} // recalcul en cours : juste après lui
+  let T=null,n=0;const t0=performance.now();
+  try{
+    if(fondOff||rebuildDepth||regenRun||!regenWarmUseful()||!libre())return false;
+    const i=doc.features.filter(x=>x.visible!==false).indexOf(f);
+    if(i<1)return false;
+    fondT0=t0;T=fondTache(i);
+    const budget=typeof window!=='undefined'&&window.__fondBudget!=null?+window.__fondBudget:FOND_BUDGET_MS;
+    for(;;){
+      const r=T.next();
+      if(r.done)return false;
+      if(r.value&&(r.value.attente||r.value.maillage))break;
+      if(performance.now()-t0>=budget)break;
+    }
+    n=++fondN;
+  }catch(e){try{T&&T.return();}catch(x){}return false;}
+  const d0=doc,v0=_docVersion,m0=tlMark;
+  const stale=()=>n!==fondN||doc!==d0||_docVersion!==v0||tlMark!==m0||!libre()||!occHas();
+  fondActif++;
+  (async()=>{
+    let ok=false;
+    try{
+      regenUiShow('Préparation de « '+(f.name||f.type)+' »',true);
+      for(;;){
+        await regenFrame();
+        if(stale())return;
+        const t=performance.now();let att=false;
+        while(performance.now()-t<FOND_TRANCHE_MS){
+          const r=T.next();
+          if(r.done){ok=true;break;}
+          if(r.value&&r.value.attente){att=true;break;}
+          if(r.value&&r.value.proj)break;
+        }
+        if(ok)break;
+        if(att)await new Promise(k=>setTimeout(k,150));
+      }
+    }catch(e){ok=true;}
+    finally{
+      try{T.return();}catch(e){}
+      fondActif--;
+      if((n===fondN||!fondActif)&&regenUi&&regenUi.libre)regenUiHide();
+      if(n===fondN){const L=fondApres.splice(0);L.forEach(fn=>{try{fn();}catch(e){}});} // demandes arrivées pendant ce temps
+    }
+    if(ok&&!stale())reprendre();
+  })();
+  return true;
+}
 function fondFinir(sync){
   // pièce affichée mise à jour (les points de contrôle sont prêts), puis ce qui attendait
   try{if(regenUi&&regenUi.libre)regenUiHide();}catch(e){}
   const selG=!sync&&typeof delSelPhoto==='function'?delSelPhoto():null; // V1.7.53 : faces choisies pendant le calcul
+  try{if(!filModeX&&xPrevBody)xPrevRemove();}catch(e){} // V1.7.54 : aperçu d'un congé validé, gardé jusqu'ici
   try{rebuild();}catch(e){}
   const L=fondApres.splice(0);
   L.forEach(fn=>{try{fn();}catch(e){}});
@@ -31945,7 +32069,7 @@ let _projEdgeCache=null;
 const _projEdgePersist=new Map();
 function projPrefixSig(idx){
   if(projImportsEnAttente())return null; // solide sans l'import : jamais mémorisé
-  try{const F=(doc.features||[]).filter(f=>f.visible!==false).slice(0,idx);let s=(typeof occSkipFeat!=='undefined'&&occSkipFeat)||'';for(const f of F)s+=featSig(f)+';';return s;}catch(e){return null;}
+  try{const F=(doc.features||[]).filter(f=>f.visible!==false).slice(0,idx);let s=(typeof occSkipFeat!=='undefined'&&occSkipFeat&&F.some(f=>f.id===occSkipFeat)&&occSkipFeat)||'';for(const f of F)s+=featSig(f)+';';return s;}catch(e){return null;}
 }
 function projEdgesFor(sk){
   // → tableau d'arêtes {pts,mid} (repère monde) du solide vu par l'esquisse, ou null
@@ -52730,7 +52854,7 @@ function x3Apply(ed){
   if(ed){
     ed.mode3f=true;ed.f3=F;ed.edges=[];delete ed.chamfer;ed.droit=true;ed.tangent=false;
     ed.name=xFeatName(ed);repSyncForFeature(ed);sel={kind:'feature',id:ed.id};
-    exitExactFilletMode(true);renderProps();
+    exitExactFilletMode(true,true);renderProps();
     faceEl.textContent='Congé 3 faces : mise à jour enregistrée ('+F.length+' face(s)).';
     return;
   }
@@ -52741,7 +52865,7 @@ function x3Apply(ed){
   addFeature(nf);
   try{fdynStart(nf,snap0,len0);}catch(e){}
   sel={kind:'feature',id:nf.id};
-  exitFilletMode(true);markDirty();rebuild();renderProps();
+  exitExactFilletMode(true,true);markDirty();rebuildEdit(xPrevRemove);renderProps();
   faceEl.textContent='Congé 3 faces appliqué ('+F.length+' face(s)).';
 }
 
@@ -52792,6 +52916,7 @@ function enterExactFilletMode(editF,kind){
     if(editF&&filModeX.editing===editF.id)return; // déjà en édition de ce congé
     exitFilletMode(true); // quitte proprement (restaure un éventuel rejeu partiel)
   }
+  if(editing&&fondAvantEdition(editing,()=>enterExactFilletMode(editF,kind)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occLive||!occLive.shape){ // recalcul paresseux : le BRep n'existe que si besoin
     if(!occHas()){faceEl.textContent=label+' : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent=label+' : recalcul du solide…';
@@ -52873,15 +52998,18 @@ function enterExactFilletMode(editF,kind){
     :`${label} : cliquez des arêtes vives (${filModeX.edges.length}, affichées noires — les grises sont des raccords lisses, non arrondissables) ou une face (toute sa boucle) · ${xIsChamfer(k)?'distance':'rayon'} par arête · aperçu avant de valider · Échap = quitter.`;
   xRempHelp();
 }
-function exitExactFilletMode(silent){
+function exitExactFilletMode(silent,valide){
+  // valide (V1.7.54) : « OK » — l'aperçu reste affiché jusqu'à ce que la pièce recalculée le remplace (xPrevRemove
+  // à la charge de l'appelant, ou ici en modification)
   if(!filModeX)return;
   const wasEditing=!!filModeX.editing;
   if(wasEditing)occSkipFeat=null;
   filModeX=null;xHover=null;
   try{apWkFinMode();}catch(e){}
-  try{xPrevRemove();}catch(e){}
+  if(!valide)try{xPrevRemove();}catch(e){}
   const o=scene.getObjectByName('filEdges');if(o)scene.remove(o);{const orb=scene.getObjectByName('filRibbons');if(orb)scene.remove(orb);}
-  if(wasEditing){tlEditUnlock();markDirty();try{rebuild();}catch(e){}} // lève le verrou : la fonction modifiée ET celles qui suivent sont régénérées
+  // V1.7.54 : recalcul de fond (écran libre) au lieu d'un bloc (2,3 s sur Carter Droit)
+  if(wasEditing){tlEditUnlock();markDirty();try{rebuildEdit(valide?xPrevRemove:undefined);}catch(e){}} // lève le verrou : la fonction modifiée ET celles qui suivent sont régénérées
   occStepForceEnd();
   if(!silent)renderProps();
 }
@@ -53845,7 +53973,7 @@ function applyExactFillet(){
     // Édition en place : on met À JOUR la fonction existante (pas de 2ᵉ fonction).
     const f=doc.features.find(x=>x.id===filModeX.editing);
     if(f){delete f.mode3f;delete f.f3;f.edges=mkEdges();f.tangent=filModeX.tangent!==false;f.droit=true;chamFields(f);f.name=xFeatName(f);repSyncForFeature(f);sel={kind:'feature',id:f.id};}
-    exitExactFilletMode(true); // restaure le rejeu complet avec les arêtes mises à jour
+    exitExactFilletMode(true,true); // restaure le rejeu complet avec les arêtes mises à jour
     renderProps();
     faceEl.textContent=label+' : mise à jour enregistrée ('+(f?f.edges.length:0)+' arête(s)).';
     return;
@@ -53857,7 +53985,7 @@ function applyExactFillet(){
   addFeature(nf);
   try{ fdynStart(nf,snap0,len0); }catch(e){}
   sel={kind:'feature',id:nf.id};
-  exitFilletMode(true);markDirty();rebuild();renderProps();
+  exitExactFilletMode(true,true);markDirty();rebuildEdit(xPrevRemove);renderProps();
 }
  function buildFilletOverlay(){
   const old=scene.getObjectByName('filEdges');if(old)scene.remove(old);
@@ -54412,6 +54540,7 @@ function mvHelp(){
 function enterMoveFaceMode(editF){
   const editing=(editF&&editF.type==='xmove')?editF:null;
   if(mvMode){if(editing&&mvMode.editing===editing.id)return;exitMoveFaceMode(true);}
+  if(editing&&fondAvantEdition(editing,()=>enterMoveFaceMode(editF)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occHas()||!occExactForTool()){ // STEP seul compris
     faceEl.textContent='Déplacement de face : solide exact indisponible (OCCT non chargé ou aucun volume).';
     return;
@@ -56450,6 +56579,7 @@ function enterDraftMode(editF){
   if(skEdit)return;
   const editing=(editF&&editF.type==='xdraft')?editF:null;
   if(draftMode){if(editing&&draftMode.editing===editing.id)return;exitDraftMode(true);}
+  if(editing&&fondAvantEdition(editing,()=>enterDraftMode(editF)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occLive||!occLive.shape){
     if(!occHas()){faceEl.textContent='Dépouillage : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent='Dépouillage : recalcul du solide…';
@@ -57609,6 +57739,7 @@ function enterCoqueMode(editF){
   const editing=(editF&&(editF.type==='xshell'||editF.type==='xdelface'))?editF:null;
   const del=!!(editing&&editing.type==='xdelface');
   if(coqueMode){if(editing&&coqueMode.editing===editing.id)return;coqueSortie();}
+  if(editing&&fondAvantEdition(editing,()=>enterCoqueMode(editF)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occLive||!occLive.shape){
     if(!occHas()){faceEl.textContent='Coque : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent='Coque : recalcul du solide…';
@@ -101541,7 +101672,8 @@ async function importRestorePending(opts){
       try{
         let e=null;
         if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
-        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):await importGeoLire(f.src.key);if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):(await importGeoLire(f.src.key)||await importStepAPart(b,f.src.key));if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
+        if(!(d.features||[]).includes(f)||importGeom.has(f.id)){try{e.brep&&e.brep.delete();}catch(err){}continue;} // document remplacé pendant la lecture
         if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
@@ -101589,7 +101721,14 @@ async function importSTEP(file){
     const u8=new Uint8Array(await file.arrayBuffer());
     const iges=importIsIges(u8);if(iges)nom='IGES';
     if(!iges&&/\.ig(e)?s$/i.test(file.name))throw new Error('ce fichier .igs ne ressemble pas à un IGES (lignes de 80 caractères)');
-    const entry=importStepBuild(u8);
+    // V1.7.54 : gros fichier lu à part, la page garde la main (bandeau affiché, clics retenus)
+    let entry=null;
+    const d0=doc;
+    if(u8.length>=IMPORT_WK_OCTETS){
+      try{regenUiShow('Lecture du fichier '+nom+'…');await regenFrame();entry=await importStepAPart(u8);}finally{try{regenUiHide();}catch(e){}}
+      if(doc!==d0){try{entry&&entry.brep&&entry.brep.delete();}catch(e){}faceEl.textContent=nom+' : import abandonné, la pièce a changé pendant la lecture.';return;}
+    }
+    if(!entry)entry=importStepBuild(u8);
     importAttach(file.name.replace(/\.[^.]+$/,''),iges?'iges':'step',u8,entry,file.name);
     viewSaved=null; // V1.0.7 : nouvel import → recadrage
     markDirty();rebuild();showAll();
@@ -101820,6 +101959,12 @@ function importGeoGarder(key,e,ms){
   try{
     if(!(ms>=IMPORT_GEO_MS)||typeof indexedDB==='undefined'||!e.brep||!(occt.BinTools&&occt.BinTools.Write))return false;
     const v={v:1,bin:occBinWrite(e.brep),nf:occNbSous(e.brep),g:importGeoVers(e.mesh.geometry),f:e.faoGeo?importGeoVers(e.faoGeo):null};
+    return importGeoRanger(key,v);
+  }catch(err){return false;}
+}
+function importGeoRanger(key,v){
+  try{
+    if(typeof indexedDB==='undefined')return false;
     let n=v.bin.length;[v.g,v.f].forEach(x=>{if(x)for(const k in x.at)n+=x.at[k].a.byteLength;});
     if(n>IMPORT_GEO_OCTETS)return false;
     const k='impgeo:'+key+':'+FORMES_VER;
@@ -101834,9 +101979,11 @@ function importGeoGarder(key,e,ms){
   }catch(err){return false;}
 }
 async function importGeoLire(key){
+  try{return importGeoEntree(await idbGet('impgeo:'+key+':'+FORMES_VER));}catch(err){return null;}
+}
+function importGeoEntree(v){
   let sh=null;
   try{
-    const v=await idbGet('impgeo:'+key+':'+FORMES_VER);
     if(!v||v.v!==1||!v.bin||!v.g||!v.g.at||!v.g.at.position)return null;
     sh=occBinRead(v.bin);
     if(occNbSous(sh)!==v.nf){sh.delete();return null;}
@@ -101847,6 +101994,58 @@ async function importGeoLire(key){
     importEdgesProp(entry);entry.brep=sh;
     return entry;
   }catch(err){try{sh&&sh.delete();}catch(e){}return null;}
+}
+/* ---- V1.7.54 : GROS STEP LU PAR UN WORKER (Fred, Carter Droit : 17 s d'écran figé à la première lecture) ----
+   Le fichier est lu et maillé par le worker des congés (21, son propre noyau) ; il rend ce que V1.7.50 range sur
+   le poste (solide en BRep binaire, maillages), repris par le même chemin. Petit fichier, IGES, pas de worker,
+   échec : lecture sur la page. */
+const IMPORT_WK_OCTETS=1500000;
+function importStepMesures(u8){
+  // (exécuté dans le worker) les calculs d'importStepBuild → enregistrement d'importGeoEntree
+  const shape=importReadShape(u8);
+  const geo=(lin,ang)=>{const T=occTriPos(shape,lin,ang,true);
+    return {at:{position:{a:Float32Array.from(T.pos),n:3},normal:{a:Float32Array.from(occTriNormals(T)),n:3}},ud:{occGroups:T.groups}};};
+  const f=geo(0.5,0.5);
+  let g;
+  if(f.at.position.a.length/9>OCC_DISPLAY_TRIS)g={at:{position:{a:f.at.position.a.slice(),n:3},normal:{a:f.at.normal.a.slice(),n:3}},ud:{occGroups:f.ud.occGroups}};
+  else{const D=occDisplayDefl(shape);g=geo(D.lin,D.ang);}
+  if(!g.at.position.a.length)throw new Error('tessellation vide');
+  let O=null;try{O=importStepOcc(shape);}catch(e){O=null;}
+  if(O)g.ud.impOcc=O;
+  const bin=occBinWrite(shape),nf=occNbSous(shape);
+  try{shape.delete();}catch(e){}
+  return {v:1,bin,nf,g,f};
+}
+function importStepAPart(u8,key){
+  // → promesse d'une entrée (comme importStepBuild) ou null : à lire sur la page
+  let url=null;
+  try{
+    if(!u8||u8.length<IMPORT_WK_OCTETS||importIsIges(u8)||apWkOff||!(occt.BinTools&&occt.BinTools.Read)||!delWkUsable()||!(url=apWkUrl()))return Promise.resolve(null);
+  }catch(e){return Promise.resolve(null);}
+  return new Promise(fin=>{
+    let w=null,t=null;
+    const bout=x=>{clearTimeout(t);try{w&&w.terminate();}catch(e){}w=null;fin(x);};
+    try{
+      w=new Worker(url);
+      t=setTimeout(()=>bout(null),600000);
+      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}bout(null);};
+      w.onmessage=ev=>{
+        const m=ev.data||{};
+        if(m.t==='pret'){const c=u8.slice();try{w.postMessage({t:'step',n:1,u8:c},[c.buffer]);}catch(e){bout(null);}return;}
+        if(m.t!=='step'){if(m.t==='ko'||m.t==='non'){try{console.warn('[STEP] lecture reprise sur la page : '+m.err);}catch(e){}bout(null);}return;}
+        let e=null;
+        try{
+          const O=m.v.g.ud.impOcc;
+          if(O)try{O.tree=importStepTree(u8,O.oc,O.nOcc);delete O.oc;}catch(err){delete m.v.g.ud.impOcc;} // comme importStepBuild
+          e=importGeoEntree(m.v);
+          if(e&&key){const cop=x=>{const at={};for(const k in x.at)at[k]={a:x.at[k].a.slice(),n:x.at[k].n};return {at,ud:x.ud};};importGeoRanger(key,Object.assign({},m.v,{g:cop(m.v.g),f:cop(m.v.f)}));}
+        }catch(err){e=null;}
+        bout(e);
+      };
+      const msg=apWkBoot();
+      try{w.postMessage(msg);}catch(e){msg.mod=null;w.postMessage(msg);}
+    }catch(e){bout(null);}
+  });
 }
 function importEdgesProp(entry){
   // arêtes classées au premier besoin (voir importStepBuild), puis gardées sur le poste

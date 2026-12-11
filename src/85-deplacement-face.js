@@ -85,6 +85,7 @@ function mvHelp(){
 function enterMoveFaceMode(editF){
   const editing=(editF&&editF.type==='xmove')?editF:null;
   if(mvMode){if(editing&&mvMode.editing===editing.id)return;exitMoveFaceMode(true);}
+  if(editing&&fondAvantEdition(editing,()=>enterMoveFaceMode(editF)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occHas()||!occExactForTool()){ // STEP seul compris
     faceEl.textContent='Déplacement de face : solide exact indisponible (OCCT non chargé ou aucun volume).';
     return;

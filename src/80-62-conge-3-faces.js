@@ -174,7 +174,7 @@ function x3Apply(ed){
   if(ed){
     ed.mode3f=true;ed.f3=F;ed.edges=[];delete ed.chamfer;ed.droit=true;ed.tangent=false;
     ed.name=xFeatName(ed);repSyncForFeature(ed);sel={kind:'feature',id:ed.id};
-    exitExactFilletMode(true);renderProps();
+    exitExactFilletMode(true,true);renderProps();
     faceEl.textContent='Congé 3 faces : mise à jour enregistrée ('+F.length+' face(s)).';
     return;
   }
@@ -185,6 +185,6 @@ function x3Apply(ed){
   addFeature(nf);
   try{fdynStart(nf,snap0,len0);}catch(e){}
   sel={kind:'feature',id:nf.id};
-  exitFilletMode(true);markDirty();rebuild();renderProps();
+  exitExactFilletMode(true,true);markDirty();rebuildEdit(xPrevRemove);renderProps();
   faceEl.textContent='Congé 3 faces appliqué ('+F.length+' face(s)).';
 }

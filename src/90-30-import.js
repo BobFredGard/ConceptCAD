@@ -243,7 +243,8 @@ async function importRestorePending(opts){
       try{
         let e=null;
         if(f.src.fmt!=='stl'&&lus.has(f.src.key))try{e=importEntryDup(lus.get(f.src.key));}catch(err){e=null;} // même STEP : lu une fois
-        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):await importGeoLire(f.src.key);if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
+        if(!e){const b=u8===true?await importSrcGet(f.src.key):u8;if(!b)throw new Error('source');e=(f.src.fmt==='stl')?importStlBuild(b):(await importGeoLire(f.src.key)||await importStepAPart(b,f.src.key));if(!e){const t0=performance.now();e=importStepBuild(b);importGeoGarder(f.src.key,e,performance.now()-t0);}}
+        if(!(d.features||[]).includes(f)||importGeom.has(f.id)){try{e.brep&&e.brep.delete();}catch(err){}continue;} // document remplacé pendant la lecture
         if(f.src.fmt!=='stl'){e.srcKey=f.src.key;await importEdgesLoad(e);await importSkLoad(e);if(!lus.has(f.src.key))lus.set(f.src.key,e);} // V1.3.43 : arêtes déjà classées sur ce poste
         importGeom.set(f.id,e);f._mesh=e.mesh;
         if(c)others.add(c);else n++;
@@ -291,7 +292,14 @@ async function importSTEP(file){
     const u8=new Uint8Array(await file.arrayBuffer());
     const iges=importIsIges(u8);if(iges)nom='IGES';
     if(!iges&&/\.ig(e)?s$/i.test(file.name))throw new Error('ce fichier .igs ne ressemble pas à un IGES (lignes de 80 caractères)');
-    const entry=importStepBuild(u8);
+    // V1.7.54 : gros fichier lu à part, la page garde la main (bandeau affiché, clics retenus)
+    let entry=null;
+    const d0=doc;
+    if(u8.length>=IMPORT_WK_OCTETS){
+      try{regenUiShow('Lecture du fichier '+nom+'…');await regenFrame();entry=await importStepAPart(u8);}finally{try{regenUiHide();}catch(e){}}
+      if(doc!==d0){try{entry&&entry.brep&&entry.brep.delete();}catch(e){}faceEl.textContent=nom+' : import abandonné, la pièce a changé pendant la lecture.';return;}
+    }
+    if(!entry)entry=importStepBuild(u8);
     importAttach(file.name.replace(/\.[^.]+$/,''),iges?'iges':'step',u8,entry,file.name);
     viewSaved=null; // V1.0.7 : nouvel import → recadrage
     markDirty();rebuild();showAll();
@@ -522,6 +530,12 @@ function importGeoGarder(key,e,ms){
   try{
     if(!(ms>=IMPORT_GEO_MS)||typeof indexedDB==='undefined'||!e.brep||!(occt.BinTools&&occt.BinTools.Write))return false;
     const v={v:1,bin:occBinWrite(e.brep),nf:occNbSous(e.brep),g:importGeoVers(e.mesh.geometry),f:e.faoGeo?importGeoVers(e.faoGeo):null};
+    return importGeoRanger(key,v);
+  }catch(err){return false;}
+}
+function importGeoRanger(key,v){
+  try{
+    if(typeof indexedDB==='undefined')return false;
     let n=v.bin.length;[v.g,v.f].forEach(x=>{if(x)for(const k in x.at)n+=x.at[k].a.byteLength;});
     if(n>IMPORT_GEO_OCTETS)return false;
     const k='impgeo:'+key+':'+FORMES_VER;
@@ -536,9 +550,11 @@ function importGeoGarder(key,e,ms){
   }catch(err){return false;}
 }
 async function importGeoLire(key){
+  try{return importGeoEntree(await idbGet('impgeo:'+key+':'+FORMES_VER));}catch(err){return null;}
+}
+function importGeoEntree(v){
   let sh=null;
   try{
-    const v=await idbGet('impgeo:'+key+':'+FORMES_VER);
     if(!v||v.v!==1||!v.bin||!v.g||!v.g.at||!v.g.at.position)return null;
     sh=occBinRead(v.bin);
     if(occNbSous(sh)!==v.nf){sh.delete();return null;}
@@ -549,6 +565,58 @@ async function importGeoLire(key){
     importEdgesProp(entry);entry.brep=sh;
     return entry;
   }catch(err){try{sh&&sh.delete();}catch(e){}return null;}
+}
+/* ---- V1.7.54 : GROS STEP LU PAR UN WORKER (Fred, Carter Droit : 17 s d'écran figé à la première lecture) ----
+   Le fichier est lu et maillé par le worker des congés (21, son propre noyau) ; il rend ce que V1.7.50 range sur
+   le poste (solide en BRep binaire, maillages), repris par le même chemin. Petit fichier, IGES, pas de worker,
+   échec : lecture sur la page. */
+const IMPORT_WK_OCTETS=1500000;
+function importStepMesures(u8){
+  // (exécuté dans le worker) les calculs d'importStepBuild → enregistrement d'importGeoEntree
+  const shape=importReadShape(u8);
+  const geo=(lin,ang)=>{const T=occTriPos(shape,lin,ang,true);
+    return {at:{position:{a:Float32Array.from(T.pos),n:3},normal:{a:Float32Array.from(occTriNormals(T)),n:3}},ud:{occGroups:T.groups}};};
+  const f=geo(0.5,0.5);
+  let g;
+  if(f.at.position.a.length/9>OCC_DISPLAY_TRIS)g={at:{position:{a:f.at.position.a.slice(),n:3},normal:{a:f.at.normal.a.slice(),n:3}},ud:{occGroups:f.ud.occGroups}};
+  else{const D=occDisplayDefl(shape);g=geo(D.lin,D.ang);}
+  if(!g.at.position.a.length)throw new Error('tessellation vide');
+  let O=null;try{O=importStepOcc(shape);}catch(e){O=null;}
+  if(O)g.ud.impOcc=O;
+  const bin=occBinWrite(shape),nf=occNbSous(shape);
+  try{shape.delete();}catch(e){}
+  return {v:1,bin,nf,g,f};
+}
+function importStepAPart(u8,key){
+  // → promesse d'une entrée (comme importStepBuild) ou null : à lire sur la page
+  let url=null;
+  try{
+    if(!u8||u8.length<IMPORT_WK_OCTETS||importIsIges(u8)||apWkOff||!(occt.BinTools&&occt.BinTools.Read)||!delWkUsable()||!(url=apWkUrl()))return Promise.resolve(null);
+  }catch(e){return Promise.resolve(null);}
+  return new Promise(fin=>{
+    let w=null,t=null;
+    const bout=x=>{clearTimeout(t);try{w&&w.terminate();}catch(e){}w=null;fin(x);};
+    try{
+      w=new Worker(url);
+      t=setTimeout(()=>bout(null),600000);
+      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}bout(null);};
+      w.onmessage=ev=>{
+        const m=ev.data||{};
+        if(m.t==='pret'){const c=u8.slice();try{w.postMessage({t:'step',n:1,u8:c},[c.buffer]);}catch(e){bout(null);}return;}
+        if(m.t!=='step'){if(m.t==='ko'||m.t==='non'){try{console.warn('[STEP] lecture reprise sur la page : '+m.err);}catch(e){}bout(null);}return;}
+        let e=null;
+        try{
+          const O=m.v.g.ud.impOcc;
+          if(O)try{O.tree=importStepTree(u8,O.oc,O.nOcc);delete O.oc;}catch(err){delete m.v.g.ud.impOcc;} // comme importStepBuild
+          e=importGeoEntree(m.v);
+          if(e&&key){const cop=x=>{const at={};for(const k in x.at)at[k]={a:x.at[k].a.slice(),n:x.at[k].n};return {at,ud:x.ud};};importGeoRanger(key,Object.assign({},m.v,{g:cop(m.v.g),f:cop(m.v.f)}));}
+        }catch(err){e=null;}
+        bout(e);
+      };
+      const msg=apWkBoot();
+      try{w.postMessage(msg);}catch(e){msg.mod=null;w.postMessage(msg);}
+    }catch(e){bout(null);}
+  });
 }
 function importEdgesProp(entry){
   // arêtes classées au premier besoin (voir importStepBuild), puis gardées sur le poste

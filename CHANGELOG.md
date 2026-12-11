@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1011 versions**, de `2026-09-28b` à `V1.7.53` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1012 versions**, de `2026-09-28b` à `V1.7.54` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11882,3 +11882,18 @@ Fred (« test platine ») : « Pertes faces à la suppression », « À la modif
 - **Cause (modification)** : sur une copie de corps, les faces étaient retrouvées sur le corps source, masqué ; et la surbrillance n'était pas refaite quand un calcul de fond redessinait la pièce. **Correctif** : le corps de la fonction d'abord, surbrillance refaite à chaque redessin (87, 30).
 
 **Test** : `test_suppression_deja`.
+
+## V1.7.54 - Grosses pièces : congés, ouverture et lecture du STEP sans écran figé (11/12/2026)
+
+Demande de Fred sur Carter Droit (« Traite tout »).
+
+- **Valider un congé** (80, 80-62) : la pièce est recalculée en fond (rebuildEdit), l'aperçu reste affiché jusqu'au résultat ; noms des faces par tranches (20-70). Ancre trouvée sur la copie de travail reportée sur le document (31, fondAncres). Écran figé 2,3 s → 0,35 s.
+- **Rouvrir une fonction** : la fonction en cours d'édition (occSkipFeat) entrait dans la clé des points de contrôle : tout était oublié et la pièce entière refaite (congé : 9,8 s → 0,4 s). Juste après l'ouverture, quand rien n'est encore prêt, la pièce d'avant est calculée par tranches (31, fondAvantEdition ; congé, dépouille, coque, suppression, déplacement de face).
+- **Ouverture d'une pièce à plus de 3 suppressions de face** : à la 4e, la préparation renonçait et le rejeu final refaisait tout d'un bloc (14 s figées) ; une attente par suppression maintenant (regenReprisesMax). Facettes et arêtes préparées par tranches avant l'affichage (4 s → 1,5 s).
+- **Première lecture d'un gros STEP** (plus de 1,5 Mo) : par le worker des congés (90-30, importStepAPart), 10 à 17 s d'écran figé en moins. IGES, petit fichier, échec : sur la page.
+- Première modification après l'ouverture : arêtes classées par tranches (31-fond-maillage).
+- **Même congé par les deux calculs** : le calcul de secours de la page part d'une copie du solide, comme le worker et l'édition (Carter : 1 976 faces au lieu de 1 986).
+
+Sans suite : congés R2,5 convergents de Carter Droit, toujours refusés à la suppression (26 groupes de faces essayés ; il faudrait modifier le noyau).
+
+**Tests** : `test_conge_fluide`, `test_step_a_part`.
