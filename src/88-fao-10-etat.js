@@ -337,32 +337,48 @@ function faoSanitiseOps(s){
 const FAO_FIN_GARDE={id:1,on:1,toolId:1,finDe:1,finFond:1,finTool:1,cut:1,stale:1,geoDiag:1,restDiag:1,
   expr:1,pname:1,exprErr:1,hidden:1,nom:1,name:1};
 const FAO_FIN_SANS=['finitParois','finitN','finitProf','finitFond','minipassesMode','marcheMaxi','brut','restIgn','restMarge','laisse','geoBlocked'];
+/* CONTOUR (profil d'arêtes) + FRAISE DE FINITION (onglet Finition de la fiche) : même principe.
+   Passe de finition active = op.fin > 0 (surépaisseur laissée par l'ébauche). Sans op.finTool :
+   la même fraise fait la finition en fin d'opération (comme avant). Avec : le contour s'arrête à
+   la surépaisseur et l'opération liée fait UN tour à pleine hauteur, à la cote. Ses corrections
+   (dCor, coteCor) lui sont propres : ce sont elles qui règlent la cote finie. */
+const FAO_FIN_GARDE_CT=Object.assign({},FAO_FIN_GARDE,{dCor:1,coteCor:1});
+function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&op.finTool&&+op.fin>0); }
+function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(op.type==='rough3d'||faoContourFinAutre(op)); }
+function faoFinLiee(op){ return !!op&&!!op.finDe&&(op.type==='rough3d'||op.type==='contour'); }
 function faoFinSync(s){
   const ops=s&&s.ops;
   if(!Array.isArray(ops)||!ops.length)return;
   const tools={};(s.tools||[]).forEach(function(t){ if(t&&t.id)tools[t.id]=t; });
   const byId={};ops.forEach(function(o){ if(o&&o.id)byId[o.id]=o; });
   const lie={};
-  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&(C.type!=='rough3d'||C.finDe||!tools[C.finTool]))delete C.finTool; });
+  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((C.type!=='rough3d'&&!faoContourProfil(C))||C.finDe||!tools[C.finTool]||
+    (faoContourProfil(C)&&(C.finTool===C.toolId||faoToolIsSlot(tools[C.finTool])||faoToolIsSlot(tools[C.toolId])))))delete C.finTool; });
   for(let i=0;i<ops.length;i++){
     const C=ops[i];
     if(!C)continue;
     if(!C.finDe){ if(!(C.type==='geofinish'&&C.traj==='parois'))delete C.finFond; continue; } // V1.5.26 : Finition parois
     const P=byId[C.finDe];
     // liée orpheline (ébauche supprimée, plus de fraise de finition) ou en double (copie) : retirée
-    if(!P||P===C||P.type!=='rough3d'||P.finDe||!P.finTool||lie[C.finDe]||C.type!=='rough3d'){ ops.splice(i,1); i--; continue; }
+    if(!P||P===C||!faoFinPere(P)||lie[C.finDe]||C.type!==P.type){ ops.splice(i,1); i--; continue; }
     lie[C.finDe]=C;
   }
   for(let i=0;i<ops.length;i++){
     const P=ops[i];
-    if(!P||P.type!=='rough3d'||P.finDe||!P.finTool)continue;
+    if(!faoFinPere(P))continue;
+    const ct=P.type==='contour',garde=ct?FAO_FIN_GARDE_CT:FAO_FIN_GARDE;
     let C=lie[P.id];
-    if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; }
-    for(const k in C)if(Object.prototype.hasOwnProperty.call(C,k)&&!FAO_FIN_GARDE[k]&&!Object.prototype.hasOwnProperty.call(P,k))delete C[k];
-    for(const k in P)if(Object.prototype.hasOwnProperty.call(P,k)&&!FAO_FIN_GARDE[k]&&k.charAt(0)!=='_')C[k]=P[k];
-    C.type='rough3d'; C.toolId=P.finTool; C.on=P.on!==false;
-    if(faoRA(P).axial>1e-9)C.finFond=true; else delete C.finFond;
-    C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;
+    if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; if(ct&&P.coteCor)C.coteCor=P.coteCor; } // cote déjà corrigée : reprise
+    for(const k in C)if(Object.prototype.hasOwnProperty.call(C,k)&&!garde[k]&&!Object.prototype.hasOwnProperty.call(P,k))delete C[k];
+    for(const k in P)if(Object.prototype.hasOwnProperty.call(P,k)&&!garde[k]&&k.charAt(0)!=='_')C[k]=P[k];
+    C.type=P.type; C.toolId=P.finTool; C.on=P.on!==false;
+    if(ct){ // un seul tour, à pleine hauteur ; « Matière à laisser » reste celle du contour
+      C.fin=0; C.nR=1; C.ap=1000;
+      delete C.descente; delete C.penteTour; delete C.finFond;
+    }else{
+      if(faoRA(P).axial>1e-9)C.finFond=true; else delete C.finFond;
+      C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;
+    }
     FAO_FIN_SANS.forEach(function(k){ delete C[k]; });
     if(ops[i+1]!==C){
       const j=ops.indexOf(C);

@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.55';
+const APP_VER='V1.7.57';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12266,7 +12266,7 @@ function occCkPrise(ck){
   if(!ck)return null;
   try{
     const h=ck.Oriented(ck.Orientation_1?ck.Orientation_1():ck.Orientation());
-    if(h&&!h.IsNull()){occEmprunts.add(h);return nomsPartage(ck,h);}
+    if(h&&!h.IsNull()){occEmprunts.add(h);/* V1.7.57 : même solide, mêmes arêtes et empreintes */try{OCC_COPIE_DE.set(h,OCC_COPIE_DE.get(ck)||ck);}catch(e){}return nomsPartage(ck,h);}
     try{if(h)h.delete();}catch(e){}
   }catch(e){}
   return occShapeCopy(ck);
@@ -15959,11 +15959,12 @@ function* fondMaillageFait(job){
    reste au moins REGEN_MIN_MS — le rejeu d'une pièce courante (~0,3 s) passait sous le seuil. */
 const REGEN_SHOW_MS=300,REGEN_MIN_MS=500;
 let regenRun=null,regenUi=null;
-function regenWarmUseful(){
+function regenWarmUseful(d){ // d : pièce à préparer (47 asmOuvrir) ; par défaut celle qui est ouverte
+  d=d||doc;
   try{
     if(typeof document==='undefined'||!document.body||!document.createElement)return false;
     if(typeof window!=='undefined'&&window.__regenSync)return false; // banc de test (tests/appvm)
-    return !!(occHas()&&!freshHard&&!occPrefixTap&&doc&&doc.features&&doc.features.length);
+    return !!(occHas()&&!freshHard&&!occPrefixTap&&d&&d.features&&d.features.length);
   }catch(e){return false;}
 }
 function regenFrame(){
@@ -20303,7 +20304,7 @@ function treeComps(L,P){
       L.push({drop:treeDropComp(inst.comp),lvl:lv,cls:'tnode tocc troot'+(self?' tactive':''),style:self?{}:{opacity:'0.55'},
         html:'<span class="tri"></span><span>'+(self?'✏️':'🧩')+'</span><span class="nm">'+asmEsc(c.name)+'</span>',
         title:'Composant racine (le fichier) · double-clic = le modéliser',
-        on:{dbl:()=>asmShow([],'part')}});
+        on:{dbl:()=>asmOuvrir([])}});
       return {open,edit,togg,c};
     }
     const id=inst.path[inst.path.length-1],o=asmOcc(id);if(!o)return null;
@@ -20325,9 +20326,9 @@ function treeComps(L,P){
           {const f=globalThis.asmTreePick;if(typeof f==='function'&&f(inst.path))return;}
           if(direct){if(asmMode!=='asm'){asmShow(AP,'asm',id);return;}if(asmSelClick(id,ev))return;asmSelId=id;asmPivot=null;asmDraw();renderTree();renderProps();}
         },
-        dbl:()=>asmShow(inst.path,'part'),
+        dbl:()=>asmOuvrir(inst.path),
         ctx:e=>{
-          const items=[{html:'✏️ Modéliser ce composant',fn:()=>asmShow(inst.path,'part')}];
+          const items=[{html:'✏️ Modéliser ce composant',fn:()=>asmOuvrir(inst.path)}];
           if(c.occ&&c.occ.length)items.push({html:'🧩 Placer ses composants',fn:()=>asmShow(inst.path,'asm')});
           if(direct){
             if(asmMode==='asm'&&!asmLotHas(id)){asmSelId=id;asmDraw();renderTree();renderProps();} // dans le lot : le lot reste
@@ -20385,7 +20386,7 @@ function treeComps(L,P){
             gt();
           },
           eye:()=>{asmPush('visibilité');const v=nh===g.occ.length;g.occ.forEach(o=>{o.visible=v;});asmNotify();renderTree();},
-          dbl:()=>asmShow(path.concat(g.occ[0].id),'part')}});
+          dbl:()=>asmOuvrir(path.concat(g.occ[0].id))}});
       if(gopen)g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv+1));
     };
     G.forEach(g=>emitG(g,lv));
@@ -20469,15 +20470,16 @@ function treePatterns(L,all,lv){
 }
 function treeOpenFeature(path,fid){
   // Modéliser le composant de l'instance, puis y sélectionner la fonction (double-clic en lecture seule)
-  if(asmShow(path,'part')===false)return;
-  const f=(doc.features||[]).find(x=>x.id===fid);if(!f)return;
-  treeSel=[fid];sel={kind:'feature',id:fid};
-  renderTree();renderProps();refreshParts();
+  asmOuvrir(path,()=>{
+    const f=(doc.features||[]).find(x=>x.id===fid);if(!f)return;
+    treeSel=[fid];sel={kind:'feature',id:fid};
+    renderTree();renderProps();refreshParts();
+  });
 }
 function treeCompContent(L,inst,c,lv){
   // Contenu d'un composant NON édité : lecture seule, grisé ; double-clic = le modéliser
   const D=c.doc||{};
-  const on={click:()=>{try{faceEl.textContent='Lecture seule : double-clic pour modéliser « '+(c.name||'')+' ».';}catch(e){}},dbl:()=>asmShow(inst.path,'part')};
+  const on={click:()=>{try{faceEl.textContent='Lecture seule : double-clic pour modéliser « '+(c.name||'')+' ».';}catch(e){}},dbl:()=>asmOuvrir(inst.path)};
   const ro=(d,icon,label,meta,sec,fid)=>L.push({lvl:lv+d,cls:'tnode'+(sec?' tsec':''),style:{opacity:'0.55'},
     html:'<span>'+icon+'</span><span class="nm">'+asmEsc(label)+(meta?' <span style="color:var(--muted)">'+asmEsc(meta)+'</span>':'')+'</span>',
     title:'Lecture seule — double-clic = modéliser « '+(c.name||'')+' »'+(fid?' et sélectionner cette fonction':''),
@@ -22569,7 +22571,7 @@ async function asmCacheFill(list){
     if(c.doc===doc||!A.comps.includes(c))return; // activé ou retiré pendant la lecture
     let s;try{s=asmCacheUnpack(v,docHashOf(c.doc));}catch(e){return;}
     if(c._snap)asmSnapFree(c._snap);
-    c._snap=s;delete c._stale;
+    s.cle=key;c._snap=s;delete c._stale;
     // V0.99.15 : faces d'accroche gardées avec l'image — les alignements sur ce composant se
     // relisent sans rejouer le composant (asmSnapGeomOf : 2 × 8 s sur un vrai assemblage)
     if(asmSnapGeomOK(v.snapG))c._snapG={h:s.hash,g:v.snapG};else delete c._snapG;
@@ -22798,6 +22800,16 @@ function asmImpSig(){
     return 'i1|'+F.map(f=>f.id+':'+((f.src&&f.src.key)||'')+':'+(f.body||'')+':'+(f.visible!==false?1:0)).join('|')+'|'+JSON.stringify(doc.bodyVis||{})+'|'+FORMES_VER;
   }catch(e){return null;}
 }
+function asmImageMeme(c){
+  // V1.7.57 (Fred, MERLIN-44-000) : entrer dans une pièce sans rien y changer refaisait toute son image d'assemblage
+  // (arêtes, faces exactes, accroches : 8 s). Même clé que l'image déjà là (celle qui la sert à l'ouverture) → elle.
+  try{
+    const s=c&&c._snap;
+    if(!s||!s.exact||!s.pedges||!s.cle||c._stale||builtEngine!=='exact'||asmSnapProvisoire()||!asmCacheImpReady(doc))return null;
+    const k=asmCacheKey(doc);
+    return k&&(s.cle===k||s.cle===c._rawKey)?s:null;
+  }catch(e){return null;}
+}
 function asmCaptureActive(){
   // Fin de rejeu (buildDone) : maillages du composant actif, clonés (le rejeu suivant libère
   // les originaux). Seulement avec des composants — une pièce seule ne paie rien.
@@ -22807,8 +22819,9 @@ function asmCaptureActive(){
   try{if(c._impDiff&&c._snap&&c._snap.exact&&projImportsEnAttente())return;}catch(e){}
   const items=[];
   const isig=asmImpSig();
-  const keep=(asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap)?c._snap:
-    (isig&&c._snap&&c._snap.isig===isig&&c._snap.exact&&c._snap.pedges&&builtEngine==='exact')?c._snap:null; // V1.3.43
+  const meme=asmImageMeme(c); // V1.7.57 : pièce ouverte sans rien y changer
+  let keep=meme||((asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap)?c._snap:
+    ((isig&&c._snap&&c._snap.isig===isig&&c._snap.exact&&c._snap.pedges&&builtEngine==='exact')?c._snap:null)); // V1.3.43
   (bodies||[]).forEach(b=>{
     if(!b||b.ghost||!b.mesh||!b.mesh.geometry||b.visible===false)return;
     try{
@@ -22834,8 +22847,11 @@ function asmCaptureActive(){
       });
     }catch(e){}
   });
+  const garde=!!meme&&meme.items.length===items.length&&items.every((x,i)=>{const p=q=>q&&q.geo&&q.geo.attributes.position?q.geo.attributes.position.count:-1;return p(x)===p(meme.items[i])&&x.bid===meme.items[i].bid;});
+  if(meme&&!garde)keep=null; // affichage différent de l'image : tout est relu
   const pedges=keep?keep.pedges:asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)
   const pfaces=keep?keep.pfaces:asmSkCaptureFaces(); // faces planes / cylindriques : références de construction des autres (46)
+  const hAv=c._snap?c._snap.hash:null;
   if(c._snap)asmSnapFree(c._snap);
   const edges=asmEdgeCapture(); // arêtes pour le mode Placer (48-assemblage-apparence)
   // V0.35.0 : spirales des filets cosmétiques (taraudages, filetages — 76) des corps affichés :
@@ -22845,12 +22861,18 @@ function asmCaptureActive(){
     thr=(typeof holeThreadPaths==='function'?holeThreadPaths():[]).filter(T=>holeThreadBodyShown(T.bodyId,memo)).map(T=>({helix:T.helix,ring:T.ring}));
     if(!thr.length)thr=null;}catch(e){thr=null;}
   c._snap={items,edges,pedges,pfaces,thr,isig:isig||undefined,exact:builtEngine==='exact',hash:(()=>{try{return docHash();}catch(e){return '';}})()};
+  try{c._snap.cle=asmCacheKey(doc);}catch(e){}
+  if(garde){
+    if(meme.cached&&c._snap.cle===meme.cle)c._snap.cached=true; // déjà rangée sous cette clé
+    if(c._snapG&&c._snapG.h===hAv)c._snapG.h=c._snap.hash;
+    if(c._exactB&&c._exactB.h===hAv)c._exactB.h=c._snap.hash;
+  }
   delete c._stale;
   // V0.99.16 : composant visé par des points d'accroche (48) — faces relevées sur le solide affiché ;
   // asmSnapGeomOf les reprend au lieu de son rejeu silencieux (composant servi par son image : pas de
   // points de contrôle). Pas dans _snapG : asmSnapSync doit encore voir le changement et réaligner.
   try{
-    if(c._snap.exact&&!asmSnapProvisoire()&&typeof asmSnapUses==='function'&&asmSnapUses().some(u=>u.comp===c.id)){
+    if(c._snap.exact&&!asmSnapFresh(c)&&!asmSnapProvisoire()&&typeof asmSnapUses==='function'&&asmSnapUses().some(u=>u.comp===c.id)){
       const vis=id=>!(doc.bodyVis&&doc.bodyVis[id]===false);
       const sh=(bodies||[]).filter(b=>b&&b.kind==='body'&&b.shape&&vis(b.bodyId)).map(b=>b.shape);
       const masq=(bodies||[]).some(b=>b&&b.kind==='import')||(doc.bodies||[]).some(b=>!vis(b.id)); // corps masqué ou importé : lecture complète par asmSnapGeomOf
@@ -23046,6 +23068,85 @@ function asmShow(path,mode,selId){
   }
   return true;
 }
+/* ── V1.7.57 (Fred, MERLIN-44-000 : 25 s d'écran figé en entrant dans la pièce du STEP) : la pièce est préparée
+   AVANT d'y entrer, par tranches (le recalcul de fond, 31) ; l'assemblage reste affiché et la vue tourne. Une petite
+   pièce est prête dans le budget : on entre tout de suite, comme avant. Un autre geste (autre pièce, modification)
+   pendant la préparation l'abandonne. suite() : une fois dans la pièce. */
+let asmOuvreEn=null; // {c, path} : pièce en cours de préparation
+function asmDansComp(c,path,fn){
+  // fn comme si la pièce c était ouverte, sans toucher à celle qui est affichée (tout est remis ensuite)
+  const s=[doc,asm.active,asm.path,tlMark,occLive,occSkipFeat,_docVersion,dirty,markDirty,autosave,_projEdgeCache,_hashMemo,_hashVer,sel],A=asm;
+  doc=c.doc;A.active=c.id;A.path=path;tlMark=(c._rt&&c._rt.tl)||null;occLive={autre:true};occSkipFeat=null;
+  markDirty=function(){};autosave=function(){};_projEdgeCache=null;_hashMemo=null;sel={kind:null,id:null};
+  try{return fn();}
+  finally{doc=s[0];A.active=s[1];A.path=s[2];[,,,tlMark,occLive,occSkipFeat,_docVersion,dirty,markDirty,autosave,_projEdgeCache,_hashMemo,_hashVer,sel]=s;}
+}
+function asmOuvreUtile(c){
+  // la préparation peut-elle servir ? (sinon : entrée directe)
+  try{
+    if(!c||!c.doc||c.doc===doc||fondOff||rebuildDepth||regenRun||(fondEnCours()&&!asmOuvreEn)||skEdit||!regenWarmUseful(c.doc))return false;
+    const k=pcCleDe(c.doc); // image du composant (20-75) : servie sans calcul
+    return !(c._pfin||(k&&(pcCompMem.has(k)||pcFichier.has(k))));
+  }catch(e){return false;}
+}
+function asmOuvrir(path,suite){
+  const p=asm&&asmPathOK(path)?path.slice():null,c=p&&asmComp(asmPathComp(p)),A=asm;
+  const entrer=()=>{const r=asmShow(path,'part');if(r!==false&&suite)try{suite();}catch(e){}return r;};
+  if(asmOuvreEn&&asmOuvreEn.c===c&&asmOuvreEn.path.join('/')===(p||[]).join('/'))return; // double clic répété
+  if(!p||!asmOuvreUtile(c))return entrer();
+  let T=null,fini=false;const t0=performance.now();
+  const attend=()=>c._impDiff&&A.comps.includes(c)&&performance.now()-t0<120000; // STEP encore lu en fond (90-30)
+  const pas=()=>asmDansComp(c,p,()=>{
+    if(!T){
+      try{parApplyAll();}catch(e){}try{importHydrate();}catch(e){}try{ensureBodies();}catch(e){}
+      try{(doc.sketches||[]).forEach(migrateSketch);}catch(e){}
+      T=fondTache(tlReplayCount());
+    }
+    return T.next();
+  });
+  fondT0=t0;
+  const budget=typeof window!=='undefined'&&window.__fondBudget!=null?+window.__fondBudget:FOND_BUDGET_MS;
+  try{
+    while(!attend()&&performance.now()-t0<budget){const r=pas();if(r.done){fini=true;break;}if(r.value&&r.value.attente)break;}
+  }catch(e){fini=true;}
+  if(fini)return entrer();
+  const n=++fondN,moi=asmOuvreEn={c,path:p},d0=doc,v0=_docVersion,m0=asmMode,a0=A.path.join('/');
+  const stale=()=>n!==fondN||asm!==A||doc!==d0||_docVersion!==v0||asmMode!==m0||A.path.join('/')!==a0||asmOuvreEn!==moi||!A.comps.includes(c)||!!skEdit||!occHas();
+  fondActif++;
+  (async()=>{
+    let ok=false;
+    try{
+      regenUiShow('Préparation de « '+c.name+' »',true);
+      const tot=(c.doc.features||[]).filter(f=>f.visible!==false).length;let vus=0;
+      regenUiSet(0,tot,attend()?'lecture du STEP':'','');
+      while(!ok){
+        const tf=performance.now();
+        await regenFrame();
+        if(stale())return;
+        if(attend()){await new Promise(k=>setTimeout(k,150));continue;}
+        const t=performance.now(),tranche=Math.max(pcCalme()?250:FOND_TRANCHE_MS,Math.min(400,t-tf));let att=false;
+        while(performance.now()-t<tranche){
+          const r=pas();
+          if(r.done){ok=true;break;}
+          const v=r.value||{};
+          if(v.attente){att=true;break;}
+          if(v.proj){vus=0;regenUiSet(0,tot,'esquisses projetées','');break;}
+          if(v.maillage){regenUiSet(tot,tot,'Affichage du modèle…','');break;}
+          const f=(v.fs||[])[0];if(f){vus++;regenUiSet(Math.min(vus,tot),tot,f.name||f.type||'','');}
+        }
+        if(att)await new Promise(k=>setTimeout(k,150));
+      }
+    }catch(e){ok=true;} // erreur : l'entrée fait le calcul, comme avant
+    finally{
+      try{if(T)asmDansComp(c,p,()=>T.return());}catch(e){}
+      fondActif--;if(asmOuvreEn===moi)asmOuvreEn=null;
+      if((n===fondN||!fondActif)&&regenUi&&regenUi.libre)regenUiHide();
+      if(n===fondN&&!ok){const L=fondApres.splice(0);L.forEach(fn=>{try{fn();}catch(e){}});}
+    }
+    asmOuvreEn=moi;const perdu=stale();asmOuvreEn=null;
+    if(ok&&!perdu)entrer();
+  })();
+}
 function asmEnter(){
   // Mode Placer. Un composant sans enfants n'a rien à placer : on remonte à son porteur,
   // l'occurrence d'où l'on vient sélectionnée (le « retour à l'assemblage » de V0.6.0).
@@ -23065,7 +23166,7 @@ function asmUp(){
   if(!asm||!asm.path.length)return false;
   return asmShow(asm.path.slice(0,-1),'asm',asm.path[asm.path.length-1]);
 }
-function asmToggle(){if(asmMode==='asm')asmExit();else asmEnter();}
+function asmToggle(){if(asmMode==='asm')asmOuvrir(asm.path);else asmEnter();}
 function asmOnChange(viewOnly){
   // Appelé par le modèle (46) après toute modification de l'assemblage (viewOnly : bascule)
   if(!viewOnly){try{dirty=true;autosave();}catch(e){}asmExtSyncSoon();} // références externes (46)
@@ -23164,7 +23265,7 @@ function asmSelClick(id,ev){
   return false;
 }
 function asmDblClick(e){
-  const id=asmPickAt(e);if(id)asmExit(id);
+  const id=asmPickAt(e);if(id)asmOuvrir(asm.path.concat(id));
 }
 function asmKey(e){
   // Clavier en mode Placer → true si consommé
@@ -23270,7 +23371,7 @@ function asmBreadcrumb(t){
     // pièce sans basculer en mode Placer) ; les boutons Modéliser / Placer changent de mode
     s.style.cssText='cursor:pointer;flex:none'+(on?';color:var(--primary)':'');
     s.title=on?'Composant actif':(asmMode==='asm'?'Placer les composants de « '+txt+' »':'Modéliser « '+txt+' » (sortir de l’édition de la pièce)');
-    s.onclick=ev=>{ev.stopPropagation();if(!on)asmShow(path,asmMode==='asm'?'asm':'part',next);};return s;};
+    s.onclick=ev=>{ev.stopPropagation();if(!on){if(asmMode==='asm')asmShow(path,'asm',next);else asmOuvrir(path);}};return s;};
   const ic=document.createElement('span');ic.textContent='🧩';d.appendChild(ic);
   let c=asmRoot();
   d.appendChild(seg(c.name,[],asm.path[0],!asm.path.length));
@@ -23290,7 +23391,7 @@ function asmBreadcrumb(t){
     b.onclick=ev=>{ev.stopPropagation();if(on)return;
       const P=asm.path.slice();
       if(k==='asm'){if(!asmActiveComp().occ.length&&P.length)asmShow(P.slice(0,-1),'asm',P[P.length-1]);else asmShow(P,'asm');}
-      else asmShow(asmSelId?P.concat(asmSelId):P,'part');};
+      else asmOuvrir(asmSelId?P.concat(asmSelId):P);};
     sw.appendChild(b);});
   d.appendChild(sw);
   t.appendChild(d);
@@ -23363,7 +23464,7 @@ function asmRenderProps(p){
   const f=v=>v.map(x=>(+x).toFixed(2).replace('.',',')).join(' ; ');
   Note('Position : '+f(o.fr.o)+' · Z : '+f(o.fr.z));
   {const g=globalThis.asmPlacementProps;if(typeof g==='function')g(p,o);} // placement (48)
-  const l=[['✏️ Modéliser',()=>asmExit(o.id),'primary']];
+  const l=[['✏️ Modéliser',()=>asmOuvrir(asm.path.concat(o.id)),'primary']];
   if(cc.occ&&cc.occ.length)l.push(['🧩 Placer ses composants',()=>asmShow(asm.path.concat(o.id),'asm')]);
   if(cc.doc&&cc.doc.std)l.push(['🔩 Modifier…',()=>stdDlg({occ:o.id})]); // pièce normalisée (48)
   l.push(['➕ Occurrence',asmCmdNewOcc]);
@@ -58649,32 +58750,48 @@ function faoSanitiseOps(s){
 const FAO_FIN_GARDE={id:1,on:1,toolId:1,finDe:1,finFond:1,finTool:1,cut:1,stale:1,geoDiag:1,restDiag:1,
   expr:1,pname:1,exprErr:1,hidden:1,nom:1,name:1};
 const FAO_FIN_SANS=['finitParois','finitN','finitProf','finitFond','minipassesMode','marcheMaxi','brut','restIgn','restMarge','laisse','geoBlocked'];
+/* CONTOUR (profil d'arêtes) + FRAISE DE FINITION (onglet Finition de la fiche) : même principe.
+   Passe de finition active = op.fin > 0 (surépaisseur laissée par l'ébauche). Sans op.finTool :
+   la même fraise fait la finition en fin d'opération (comme avant). Avec : le contour s'arrête à
+   la surépaisseur et l'opération liée fait UN tour à pleine hauteur, à la cote. Ses corrections
+   (dCor, coteCor) lui sont propres : ce sont elles qui règlent la cote finie. */
+const FAO_FIN_GARDE_CT=Object.assign({},FAO_FIN_GARDE,{dCor:1,coteCor:1});
+function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&op.finTool&&+op.fin>0); }
+function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(op.type==='rough3d'||faoContourFinAutre(op)); }
+function faoFinLiee(op){ return !!op&&!!op.finDe&&(op.type==='rough3d'||op.type==='contour'); }
 function faoFinSync(s){
   const ops=s&&s.ops;
   if(!Array.isArray(ops)||!ops.length)return;
   const tools={};(s.tools||[]).forEach(function(t){ if(t&&t.id)tools[t.id]=t; });
   const byId={};ops.forEach(function(o){ if(o&&o.id)byId[o.id]=o; });
   const lie={};
-  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&(C.type!=='rough3d'||C.finDe||!tools[C.finTool]))delete C.finTool; });
+  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((C.type!=='rough3d'&&!faoContourProfil(C))||C.finDe||!tools[C.finTool]||
+    (faoContourProfil(C)&&(C.finTool===C.toolId||faoToolIsSlot(tools[C.finTool])||faoToolIsSlot(tools[C.toolId])))))delete C.finTool; });
   for(let i=0;i<ops.length;i++){
     const C=ops[i];
     if(!C)continue;
     if(!C.finDe){ if(!(C.type==='geofinish'&&C.traj==='parois'))delete C.finFond; continue; } // V1.5.26 : Finition parois
     const P=byId[C.finDe];
     // liée orpheline (ébauche supprimée, plus de fraise de finition) ou en double (copie) : retirée
-    if(!P||P===C||P.type!=='rough3d'||P.finDe||!P.finTool||lie[C.finDe]||C.type!=='rough3d'){ ops.splice(i,1); i--; continue; }
+    if(!P||P===C||!faoFinPere(P)||lie[C.finDe]||C.type!==P.type){ ops.splice(i,1); i--; continue; }
     lie[C.finDe]=C;
   }
   for(let i=0;i<ops.length;i++){
     const P=ops[i];
-    if(!P||P.type!=='rough3d'||P.finDe||!P.finTool)continue;
+    if(!faoFinPere(P))continue;
+    const ct=P.type==='contour',garde=ct?FAO_FIN_GARDE_CT:FAO_FIN_GARDE;
     let C=lie[P.id];
-    if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; }
-    for(const k in C)if(Object.prototype.hasOwnProperty.call(C,k)&&!FAO_FIN_GARDE[k]&&!Object.prototype.hasOwnProperty.call(P,k))delete C[k];
-    for(const k in P)if(Object.prototype.hasOwnProperty.call(P,k)&&!FAO_FIN_GARDE[k]&&k.charAt(0)!=='_')C[k]=P[k];
-    C.type='rough3d'; C.toolId=P.finTool; C.on=P.on!==false;
-    if(faoRA(P).axial>1e-9)C.finFond=true; else delete C.finFond;
-    C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;
+    if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; if(ct&&P.coteCor)C.coteCor=P.coteCor; } // cote déjà corrigée : reprise
+    for(const k in C)if(Object.prototype.hasOwnProperty.call(C,k)&&!garde[k]&&!Object.prototype.hasOwnProperty.call(P,k))delete C[k];
+    for(const k in P)if(Object.prototype.hasOwnProperty.call(P,k)&&!garde[k]&&k.charAt(0)!=='_')C[k]=P[k];
+    C.type=P.type; C.toolId=P.finTool; C.on=P.on!==false;
+    if(ct){ // un seul tour, à pleine hauteur ; « Matière à laisser » reste celle du contour
+      C.fin=0; C.nR=1; C.ap=1000;
+      delete C.descente; delete C.penteTour; delete C.finFond;
+    }else{
+      if(faoRA(P).axial>1e-9)C.finFond=true; else delete C.finFond;
+      C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;
+    }
     FAO_FIN_SANS.forEach(function(k){ delete C[k]; });
     if(ops[i+1]!==C){
       const j=ops.indexOf(C);
@@ -61079,6 +61196,7 @@ function faoOpSig(op){
   // V1.5.3 : passes posées pile sur un fond calculées 0,001 au-dessus (dessus de palier usiné) —
   // seules les ébauches qui en ont (Fond 0, finir le fond, finition liée) sont à régénérer
   if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
+  if(faoContourFinAutre(op))o._finAutre=1; // contour : la finition part dans l'opération liée (autre fraise)
   if(op&&!op.finDe&&!faoParoisOn(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
@@ -61798,7 +61916,7 @@ function* faoOpMovesIt0(op,job){
         ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:op.fin,
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
-        descente:op.descente,penteTour:op.penteTour,cote:CC,depart:faoOpDepart(op)}));
+        descente:op.descente,penteTour:op.penteTour,finAutre:faoContourFinAutre(op),cote:CC,depart:faoOpDepart(op)}));
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière
@@ -64510,7 +64628,7 @@ function faoOpLabel(op,job){
     const sg=faoSlotGeom(op,tool),fz=function(z){return +(+z).toFixed(3);};
     return 'Contour 3 tailles '+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(profil à sélectionner) ')+'rainure '+fz(sg.z0)+' -> '+fz(sg.z1)+ra+tag+off;
   }
-  if(t==='contour'&&faoContourProfil(op))return 'Contour '+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(profil à sélectionner) ')+op.ztop+' -> '+op.zbot+ra+tag+off;
+  if(t==='contour'&&faoContourProfil(op))return (op.finDe?'Finition du contour ':'Contour ')+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(profil à sélectionner) ')+op.ztop+' -> '+op.zbot+ra+tag+off;
   if(t==='contour')return 'Contour ['+op.x0+','+op.y0+' -> '+op.x1+','+op.y1+'] '+op.ztop+' -> '+op.zbot+ra+tag+off+lim;
   if(t==='drill')return 'Perçage '+((op.src==='model'&&op.holes)?op.holes:(op.pts||[])).length+' trou(s) '+op.ztop+' -> '+op.zbot+((+op.peck)>0?' Q'+op.peck:'')+tag+off+lim;
   if(t==='rough3d'&&op.finDe)return "Finition de l'ébauche 3D "+op.ztop+' -> '+op.zbot+(op.finFond?' parois + fond':' parois')+tag+off+lim; // V1.5.1
@@ -70363,6 +70481,7 @@ function faoOpAutoLabel(op){
   const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',troch:'Trochoïdal',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'}[op.type]||op.type;
   if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
+  if(op.type==='contour'&&op.finDe)return 'Finition du contour'; // liée à un Contour
   if(op.type==='chamfer'&&op.auto)return op.chaModele===false?'Ébavurage':'Chanfreins auto'; // V1.6.3
   if(op.g3&&FAO_G3_NOMS[op.g3]&&op.type===(op.g3==='eb'||op.g3==='rep'?'rough3d':'geofinish'))return FAO_G3_NOMS[op.g3]; // V1.5.7 : gamme 3D
   if(op.type==='geofinish'&&op.traj==='parois')return 'Finition parois'; // V1.5.26
@@ -70677,7 +70796,7 @@ function faoPlanesCard(setup,op){
    explique le champ survolé ou en cours de saisie (son infobulle). Onglet
    choisi mémorisé par opération. */
 const faoTabSel={};
-const FAO_TAB_ORDER=['Réglages','Outil','Zone','Hauteurs','Passes','Entrées','Matière','Attaches','Repère'];
+const FAO_TAB_ORDER=['Réglages','Outil','Zone','Hauteurs','Passes','Finition','Entrées','Matière','Attaches','Repère'];
 const FAO_TAB_HELP={
   'Réglages':'Paramètres principaux de l’opération. Survolez un champ pour son explication.',
   'Repère':'Orientation de l’outil pour CETTE opération (3+2). Par défaut : le repère du posage.',
@@ -70685,6 +70804,7 @@ const FAO_TAB_HELP={
   'Zone':'Où usiner : tout le brut, un rectangle, des arêtes du modèle ou une esquisse — et ce qu’il faut épargner.',
   'Hauteurs':'Dégagement, Retrait, puis Haut et Bas de la zone usinée : chacun depuis le brut, le modèle ou une face cliquée, plus un décalage.',
   'Passes':'Descente par niveau, pas latéral et manière de vider.',
+  'Finition':'Finition des parois (et du fond en ébauche 3D), et la fraise qui la fait.',
   'Entrées':'Comment l’outil entre dans la matière.',
   'Matière':'Surépaisseur laissée pour l’opération suivante (mm) ; ébauche 3D, finition et géodésique : brut de départ (celui du posage, ou le brut restant après les opérations précédentes).',
   'Attaches':'Ponts de matière pour tenir la pièce en détourage traversant.'};
@@ -70696,7 +70816,7 @@ const FAO_TAB_HELP_CUT={
 function faoTabHelp(n,op){ return (op&&op.type==='slotcut'&&FAO_TAB_HELP_CUT[n])||FAO_TAB_HELP[n]||''; }
 function faoTabOf(t){
   t=String(t||'').toLowerCase().replace(/\s*\(.*$/,'').trim();
-  const M=[['outil','Outil'],['trous','Zone'],['hauteur','Hauteurs'],['vidage','Passes'],['passes','Passes'],['côté et sens','Passes'],
+  const M=[['outil','Outil'],['trous','Zone'],['hauteur','Hauteurs'],['vidage','Passes'],['passes','Passes'],['finition','Finition'],['côté et sens','Passes'],
     ['trajectoire','Entrées'],['plans','Hauteurs'],['entrée','Entrées'],['matière','Matière'],
     ['attaches','Attaches'],['brut','Matière'],['repère','Repère'],['zone','Zone'],['bord de la poche','Zone'],['profil','Zone']];
   for(let i=0;i<M.length;i++)if(t.indexOf(M[i][0])===0)return M[i][1];
@@ -70799,19 +70919,20 @@ function faoSetupTabs(p,setup){
   foot.forEach(function(el){p.appendChild(el);});
   show(sel);
 }
-// V1.5.1 : fiche de la finition liée à une Ébauche 3D (op.finDe, faoFinSync) — ses réglages
-// viennent de l'ébauche ; ici : la fraise de finition, ses vitesses, le temps.
+// V1.5.1 : fiche de la finition liée à une Ébauche 3D ou à un Contour (op.finDe, faoFinSync) — ses
+// réglages viennent de cette opération ; ici : la fraise de finition, ses vitesses, le temps.
 function faoFinCardElement(setup,op,i){
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
   const P=(setup.ops||[]).find(function(o){ return o&&o.id===op.finDe; });
+  const ct=op.type==='contour';
   const r=faoRow();
   const tt=document.createElement('span');
   tt.className='fao-opnum';
   tt.textContent=(i+1)+'. ↳ '+faoOpShortLabel(op); // V1.5.20 : nom choisi
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P)P.finTool=v; op.toolId=v; delete op.cut; faoFinSync(setup); },
-    'Fraise de finition de l’ébauche 3D'));
+    ct?'Fraise de finition du contour':'Fraise de finition de l’ébauche 3D'));
   if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
   else if(op.stale===true){
     const w=document.createElement('span');
@@ -70821,11 +70942,13 @@ function faoFinCardElement(setup,op,i){
     w.onclick=function(){ faoRegenOpStream(setup.id,op.id); };
     r.appendChild(w);
   }
-  r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },'Retirer la finition de l’ébauche (plus de fraise de finition)'));
+  r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },ct?'Retirer cette opération : la finition se fait avec la fraise du contour':'Retirer la finition de l’ébauche (plus de fraise de finition)'));
   d.appendChild(r);
   d.appendChild(faoOpNomRow(op)); // V1.5.20
   const pi=P?(setup.ops.indexOf(P)+1):0;
-  d.appendChild(faoHelp('Faite après l’ébauche'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour des parois à chaque fond'+
+  if(ct)d.appendChild(faoHelp('Faite après le contour'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour à pleine hauteur, qui enlève la surépaisseur'+
+    (P&&+P.fin>0?' de '+String(+P.fin).replace('.',',')+' mm':'')+'. Profil, hauteurs, entrées : se règlent dans le contour.'));
+  else d.appendChild(faoHelp('Faite après l’ébauche'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour des parois à chaque fond'+
     (op.finFond?', et le fond à sa cote (l’ébauche en a laissé)':' (fond déjà usiné à la cote par l’ébauche)')+
     ', matière laissée 0. Zone, hauteurs, entrées : ceux de l’ébauche — se règlent dans l’ébauche.'));
   try{ d.appendChild(faoOpToolSection(setup,op)); }catch(e){}
@@ -70842,7 +70965,7 @@ function faoFinCardElement(setup,op,i){
   return d;
 }
 function faoOpCardElement(setup,op,i){
-  if(op&&op.type==='rough3d'&&op.finDe)return faoFinCardElement(setup,op,i);
+  if(faoFinLiee(op))return faoFinCardElement(setup,op,i);
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
   const typeName={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',troch:'Trochoïdal',drill:'Perçage',
@@ -70871,9 +70994,10 @@ function faoOpCardElement(setup,op,i){
     w.onclick=function(){ faoRegenOpStream(setup.id,op.id); };
     r.appendChild(w);
   }
-  r.appendChild(faoMini('↑',function(){ if(i>0){ setup.ops.splice(i,1); setup.ops.splice(i-1,0,op); } },
+  // une finition liée reste collée à son opération : on passe par-dessus les deux d'un coup
+  r.appendChild(faoMini('↑',function(){ if(i>0){ const n=setup.ops[i-1].finDe&&i>1?2:1; setup.ops.splice(i,1); setup.ops.splice(i-n,0,op); } },
     'Remonter cette opération (usinée plus tôt)'));
-  r.appendChild(faoMini('↓',function(){ if(i<setup.ops.length-1){ setup.ops.splice(i,1); setup.ops.splice(i+1,0,op); } },
+  r.appendChild(faoMini('↓',function(){ const n=setup.ops[i+1]&&setup.ops[i+1].finDe===op.id?2:1; if(i+n<setup.ops.length){ setup.ops.splice(i,1); setup.ops.splice(i+n,0,op); } },
     'Descendre cette opération (usinée plus tard)'));
   r.appendChild(faoMini('✕',function(){ setup.ops.splice(i,1); },'Supprimer cette opération'));
   d.appendChild(r);
@@ -71102,6 +71226,7 @@ function faoOpCardElement(setup,op,i){
     rR.appendChild(faoLab('Fond')); rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,
       'Surépaisseur sur le fond : l’ébauche s’arrête à cette hauteur au-dessus du fond.'));
     d.appendChild(rR);
+    d.appendChild(faoH('Finition')); // onglet Finition (comme le Contour) : parois, fond, fraise de finition
     // 2026-10-07-001 : FINITION DES PAROIS — N contours « Parois » → 0 par
     // niveau. Case OFF par défaut : aucun document existant ne bouge ; tant que
     // la case est cochée, le sig de l'op change → parcours périmé → rejeu.
@@ -83351,7 +83476,8 @@ function faoGenContourProfil(mesh,loop0,o){
     passes.forEach(function(runs,k){runs.forEach(function(run){emitRun(run,z,offs[k]);});});
   });
   // finition à pleine hauteur (surépaisseur fin enlevée d'un coup au fond)
-  if(fin>0){
+  // o.finAutre : faite par l'opération liée, avec la fraise de finition (faoFinSync)
+  if(fin>0&&!o.finAutre){
     const zf=zbot+RA.axial;
     passAt(dFin).forEach(function(run){emitRun(run,zf,dFin);});
   }
@@ -83561,9 +83687,36 @@ function faoContourRows(d,setup,op){
   rP.appendChild(faoLab('passes')); rP.appendChild(faoNumFx(op,'nR',isFinite(+op.nR)?+op.nR:1,function(v){op.nR=Math.max(1,Math.min(20,Math.round(v)));},36,1,
     'Passes latérales (ébauche) : de la plus éloignée vers la paroi, écartées de ae.'));
   rP.appendChild(faoLab('ae')); rP.appendChild(faoNumFx(op,'ae',isFinite(+op.ae)?+op.ae:+(toolD*0.4).toFixed(2),function(v){op.ae=Math.max(0.05,v);},48,0.1,'Écart entre deux passes latérales.'));
-  rP.appendChild(faoLab('finition')); rP.appendChild(faoNumFx(op,'fin',isFinite(+op.fin)?+op.fin:0,function(v){op.fin=Math.max(0,v);},44,0.05,
-    'Surépaisseur laissée par les passes en Z puis enlevée par UNE passe de finition à pleine hauteur (0 = pas de passe de finition séparée).'));
   d.appendChild(rP);
+  // Onglet FINITION : passe de finition (op.fin > 0) et sa fraise (op.finTool, faoFinSync)
+  d.appendChild(faoH('Finition (mm)'));
+  const finOn=+op.fin>0;
+  const rF=faoRow();
+  const cbF=document.createElement('input'); cbF.type='checkbox'; cbF.checked=finOn;
+  cbF.title='Passe de finition : l’ébauche laisse une surépaisseur sur la paroi, enlevée ensuite par un seul tour'+(slot?'.':' à pleine hauteur.');
+  cbF.onchange=function(){ faoSnapshot('passe de finition');
+    op.fin=cbF.checked?0.2:0;
+    if(op.expr)delete op.expr.fin; if(op.pname)delete op.pname.fin; // une formule remettrait l'ancienne valeur
+    faoFinSync(setup); faoChanged(); };
+  rF.appendChild(cbF);
+  rF.appendChild(faoLab('Passe de finition'));
+  d.appendChild(rF);
+  if(finOn){
+    const rFe=faoRow();
+    rFe.appendChild(faoLab('Surépaisseur')); rFe.appendChild(faoNumFx(op,'fin',+op.fin,function(v){op.fin=Math.max(0,v);},48,0.05,
+      'Épaisseur laissée sur la paroi par l’ébauche et enlevée par la passe de finition (0 = plus de passe de finition).'));
+    d.appendChild(rFe);
+    if(!slot){
+      const rFt=faoRow();
+      rFt.appendChild(faoLab('Fraise de finition'));
+      const opts=faoToolOpts(setup).filter(function(q){ return q[0]!==op.toolId&&!faoToolIsSlot(faoToolById(setup,q[0])); });
+      rFt.appendChild(faoSel([['','Même fraise']].concat(opts),op.finTool||'',function(v){
+        if(v)op.finTool=v; else delete op.finTool; faoFinSync(setup); },
+        'Fraise de finition : une autre fraise fait la passe dans une opération « Finition du contour », juste après celle-ci (changement d’outil). Même fraise : la passe se fait à la fin de cette opération.'));
+      d.appendChild(rFt);
+      if(op.finTool)d.appendChild(faoHelp('Un tour à pleine hauteur avec cette fraise : opération suivante de la liste.'));
+    }
+  }
   d.appendChild(faoH('Côté et sens'));
   const rS=faoRow();
   rS.appendChild(faoLab('Côté'));

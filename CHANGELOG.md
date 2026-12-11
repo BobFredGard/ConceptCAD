@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1013 versions**, de `2026-09-28b` à `V1.7.55` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1015 versions**, de `2026-09-28b` à `V1.7.57` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11909,3 +11909,27 @@ Demande de Fred (ouverture d'un assemblage contenant un STEP de 75 Mo).
 Mesures : 90 s → 2 à 3 s, une fois l'assemblage réenregistré avec cette version. La première ouverture reste longue.
 
 **Tests** : `test_import_differe`.
+
+## V1.7.56 - FAO : onglet Finition, et fraise de finition du Contour (11/12/2026)
+
+Demande de Fred (patch fait dans une autre conversation, sur V1.7.55).
+
+- **Onglet Finition** dans les fiches Contour, Ébauche 3D et Poche (88-fao-80, 89-fao-contour).
+- **Contour, passe de finition** : case à cocher ; l'ébauche laisse la surépaisseur (0,2 mm par défaut), enlevée par un seul tour à pleine hauteur. Même fraise : en fin d'opération, comme avant. Autre fraise (`op.finTool`) : opération liée « Finition du contour » juste après (faoFinSync, comme l'Ébauche 3D), avec changement d'outil.
+- Flèches haut / bas : une finition liée reste collée à son opération.
+
+Parcours existants inchangés.
+
+**Tests** : `test_fao_contour_finition`.
+
+## V1.7.57 - Entrer dans une grosse pièce d'un assemblage sans écran figé (11/12/2026)
+
+Demande de Fred (MERLIN-44-000 : entrer dans la pièce du gros STEP figeait l'écran 25 s).
+
+- **Pièce préparée avant d'y entrer** (47, `asmOuvrir`, `asmDansComp`) : calcul par tranches (recalcul de fond, 31), l'assemblage reste affiché et la vue tourne ; un autre geste abandonne la préparation. Petite pièce ou pièce servie par son image : entrée directe, comme avant. STEP encore lu en fond : attendu.
+- **Image d'assemblage reprise si la pièce n'a pas changé** (47, `asmImageMeme`) : arêtes, faces exactes et accroches étaient refaites à chaque entrée (8 s → 0,1 s).
+- Empreintes des faces reprises du point de contrôle (20-70, `occCkPrise`).
+
+MERLIN-44-000 : plus long blocage 25 → 2 s (préparation d'une vingtaine de secondes, vue utilisable) ; entrées suivantes en quelques secondes.
+
+**Tests** : `test_assemblage_ouvrir`.

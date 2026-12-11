@@ -15,7 +15,7 @@ const vm=require('vm');
     "const R3=card('rough3d'),GF=card('geofinish'),PK=card('pocket'),CT=card('contour');",
     "const names=function(c){return tabs(c).map(b=>b.textContent).join('|');};",
     "p('ébauche : '+names(R3.c)+' ; finition : '+names(GF.c)+' ; poche : '+names(PK.c)+' ; contour : '+names(CT.c));",
-    "att(names(R3.c)==='Réglages|Outil|Zone|Hauteurs|Passes|Entrées|Matière|Repère','ébauche 3D : onglets Réglages (Nom, V1.5.23), Outil, Zone, Hauteurs, Passes, Entrées, Matière ('+names(R3.c)+')');",
+    "att(names(R3.c)==='Réglages|Outil|Zone|Hauteurs|Passes|Finition|Entrées|Matière|Repère','ébauche 3D : onglets Réglages (Nom, V1.5.23), Outil, Zone, Hauteurs, Passes, Entrées, Matière ('+names(R3.c)+')');",
     "att(names(GF.c)==='Réglages|Outil|Zone|Hauteurs|Passes|Entrées|Matière|Repère','finition : mêmes onglets ('+names(GF.c)+')');",
     "att(/Attaches/.test(names(CT.c))&&/Zone/.test(names(CT.c)),'contour : onglet Attaches et profil ('+names(CT.c)+')');",
     "att(/Zone/.test(names(PK.c))&&/Matière/.test(names(PK.c)),'poche : bord et matière ('+names(PK.c)+')');",

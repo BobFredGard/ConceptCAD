@@ -294,7 +294,8 @@ function faoGenContourProfil(mesh,loop0,o){
     passes.forEach(function(runs,k){runs.forEach(function(run){emitRun(run,z,offs[k]);});});
   });
   // finition à pleine hauteur (surépaisseur fin enlevée d'un coup au fond)
-  if(fin>0){
+  // o.finAutre : faite par l'opération liée, avec la fraise de finition (faoFinSync)
+  if(fin>0&&!o.finAutre){
     const zf=zbot+RA.axial;
     passAt(dFin).forEach(function(run){emitRun(run,zf,dFin);});
   }
@@ -504,9 +505,36 @@ function faoContourRows(d,setup,op){
   rP.appendChild(faoLab('passes')); rP.appendChild(faoNumFx(op,'nR',isFinite(+op.nR)?+op.nR:1,function(v){op.nR=Math.max(1,Math.min(20,Math.round(v)));},36,1,
     'Passes latérales (ébauche) : de la plus éloignée vers la paroi, écartées de ae.'));
   rP.appendChild(faoLab('ae')); rP.appendChild(faoNumFx(op,'ae',isFinite(+op.ae)?+op.ae:+(toolD*0.4).toFixed(2),function(v){op.ae=Math.max(0.05,v);},48,0.1,'Écart entre deux passes latérales.'));
-  rP.appendChild(faoLab('finition')); rP.appendChild(faoNumFx(op,'fin',isFinite(+op.fin)?+op.fin:0,function(v){op.fin=Math.max(0,v);},44,0.05,
-    'Surépaisseur laissée par les passes en Z puis enlevée par UNE passe de finition à pleine hauteur (0 = pas de passe de finition séparée).'));
   d.appendChild(rP);
+  // Onglet FINITION : passe de finition (op.fin > 0) et sa fraise (op.finTool, faoFinSync)
+  d.appendChild(faoH('Finition (mm)'));
+  const finOn=+op.fin>0;
+  const rF=faoRow();
+  const cbF=document.createElement('input'); cbF.type='checkbox'; cbF.checked=finOn;
+  cbF.title='Passe de finition : l’ébauche laisse une surépaisseur sur la paroi, enlevée ensuite par un seul tour'+(slot?'.':' à pleine hauteur.');
+  cbF.onchange=function(){ faoSnapshot('passe de finition');
+    op.fin=cbF.checked?0.2:0;
+    if(op.expr)delete op.expr.fin; if(op.pname)delete op.pname.fin; // une formule remettrait l'ancienne valeur
+    faoFinSync(setup); faoChanged(); };
+  rF.appendChild(cbF);
+  rF.appendChild(faoLab('Passe de finition'));
+  d.appendChild(rF);
+  if(finOn){
+    const rFe=faoRow();
+    rFe.appendChild(faoLab('Surépaisseur')); rFe.appendChild(faoNumFx(op,'fin',+op.fin,function(v){op.fin=Math.max(0,v);},48,0.05,
+      'Épaisseur laissée sur la paroi par l’ébauche et enlevée par la passe de finition (0 = plus de passe de finition).'));
+    d.appendChild(rFe);
+    if(!slot){
+      const rFt=faoRow();
+      rFt.appendChild(faoLab('Fraise de finition'));
+      const opts=faoToolOpts(setup).filter(function(q){ return q[0]!==op.toolId&&!faoToolIsSlot(faoToolById(setup,q[0])); });
+      rFt.appendChild(faoSel([['','Même fraise']].concat(opts),op.finTool||'',function(v){
+        if(v)op.finTool=v; else delete op.finTool; faoFinSync(setup); },
+        'Fraise de finition : une autre fraise fait la passe dans une opération « Finition du contour », juste après celle-ci (changement d’outil). Même fraise : la passe se fait à la fin de cette opération.'));
+      d.appendChild(rFt);
+      if(op.finTool)d.appendChild(faoHelp('Un tour à pleine hauteur avec cette fraise : opération suivante de la liste.'));
+    }
+  }
   d.appendChild(faoH('Côté et sens'));
   const rS=faoRow();
   rS.appendChild(faoLab('Côté'));

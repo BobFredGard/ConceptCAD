@@ -15,11 +15,12 @@
    reste au moins REGEN_MIN_MS — le rejeu d'une pièce courante (~0,3 s) passait sous le seuil. */
 const REGEN_SHOW_MS=300,REGEN_MIN_MS=500;
 let regenRun=null,regenUi=null;
-function regenWarmUseful(){
+function regenWarmUseful(d){ // d : pièce à préparer (47 asmOuvrir) ; par défaut celle qui est ouverte
+  d=d||doc;
   try{
     if(typeof document==='undefined'||!document.body||!document.createElement)return false;
     if(typeof window!=='undefined'&&window.__regenSync)return false; // banc de test (tests/appvm)
-    return !!(occHas()&&!freshHard&&!occPrefixTap&&doc&&doc.features&&doc.features.length);
+    return !!(occHas()&&!freshHard&&!occPrefixTap&&d&&d.features&&d.features.length);
   }catch(e){return false;}
 }
 function regenFrame(){

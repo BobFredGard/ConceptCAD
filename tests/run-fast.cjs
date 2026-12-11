@@ -129,6 +129,7 @@ const SUITES = [
   'test_fao_contour_niveaux',
   'test_fao_contour', // V1.0.1 : rapides, n'étaient que dans run.cjs (angle mort de npm run ci au « livre » de V1.0.0)
   'test_fao_contour_vide',
+  'test_fao_contour_finition',
   'test_simulation_rendu',
   'test_simulation_cartes',
   'test_fao_chanfrein',
@@ -149,6 +150,7 @@ const SUITES = [
   'test_coupe_a_part',
   'test_conge_fluide',
   'test_import_differe',
+  'test_assemblage_ouvrir',
   'test_step_a_part',
   'test_suppression_deja',
   'test_brouillon_image',

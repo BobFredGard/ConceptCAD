@@ -56,6 +56,16 @@ function asmImpSig(){
     return 'i1|'+F.map(f=>f.id+':'+((f.src&&f.src.key)||'')+':'+(f.body||'')+':'+(f.visible!==false?1:0)).join('|')+'|'+JSON.stringify(doc.bodyVis||{})+'|'+FORMES_VER;
   }catch(e){return null;}
 }
+function asmImageMeme(c){
+  // V1.7.57 (Fred, MERLIN-44-000) : entrer dans une pièce sans rien y changer refaisait toute son image d'assemblage
+  // (arêtes, faces exactes, accroches : 8 s). Même clé que l'image déjà là (celle qui la sert à l'ouverture) → elle.
+  try{
+    const s=c&&c._snap;
+    if(!s||!s.exact||!s.pedges||!s.cle||c._stale||builtEngine!=='exact'||asmSnapProvisoire()||!asmCacheImpReady(doc))return null;
+    const k=asmCacheKey(doc);
+    return k&&(s.cle===k||s.cle===c._rawKey)?s:null;
+  }catch(e){return null;}
+}
 function asmCaptureActive(){
   // Fin de rejeu (buildDone) : maillages du composant actif, clonés (le rejeu suivant libère
   // les originaux). Seulement avec des composants — une pièce seule ne paie rien.
@@ -65,8 +75,9 @@ function asmCaptureActive(){
   try{if(c._impDiff&&c._snap&&c._snap.exact&&projImportsEnAttente())return;}catch(e){}
   const items=[];
   const isig=asmImpSig();
-  const keep=(asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap)?c._snap:
-    (isig&&c._snap&&c._snap.isig===isig&&c._snap.exact&&c._snap.pedges&&builtEngine==='exact')?c._snap:null; // V1.3.43
+  const meme=asmImageMeme(c); // V1.7.57 : pièce ouverte sans rien y changer
+  let keep=meme||((asmCaptureKeep&&asmCaptureKeep.c===c&&c._snap)?c._snap:
+    ((isig&&c._snap&&c._snap.isig===isig&&c._snap.exact&&c._snap.pedges&&builtEngine==='exact')?c._snap:null)); // V1.3.43
   (bodies||[]).forEach(b=>{
     if(!b||b.ghost||!b.mesh||!b.mesh.geometry||b.visible===false)return;
     try{
@@ -92,8 +103,11 @@ function asmCaptureActive(){
       });
     }catch(e){}
   });
+  const garde=!!meme&&meme.items.length===items.length&&items.every((x,i)=>{const p=q=>q&&q.geo&&q.geo.attributes.position?q.geo.attributes.position.count:-1;return p(x)===p(meme.items[i])&&x.bid===meme.items[i].bid;});
+  if(meme&&!garde)keep=null; // affichage différent de l'image : tout est relu
   const pedges=keep?keep.pedges:asmSkCaptureEdges(); // V0.8.1 : arêtes exactes, projetables dans les esquisses des autres (46)
   const pfaces=keep?keep.pfaces:asmSkCaptureFaces(); // faces planes / cylindriques : références de construction des autres (46)
+  const hAv=c._snap?c._snap.hash:null;
   if(c._snap)asmSnapFree(c._snap);
   const edges=asmEdgeCapture(); // arêtes pour le mode Placer (48-assemblage-apparence)
   // V0.35.0 : spirales des filets cosmétiques (taraudages, filetages — 76) des corps affichés :
@@ -103,12 +117,18 @@ function asmCaptureActive(){
     thr=(typeof holeThreadPaths==='function'?holeThreadPaths():[]).filter(T=>holeThreadBodyShown(T.bodyId,memo)).map(T=>({helix:T.helix,ring:T.ring}));
     if(!thr.length)thr=null;}catch(e){thr=null;}
   c._snap={items,edges,pedges,pfaces,thr,isig:isig||undefined,exact:builtEngine==='exact',hash:(()=>{try{return docHash();}catch(e){return '';}})()};
+  try{c._snap.cle=asmCacheKey(doc);}catch(e){}
+  if(garde){
+    if(meme.cached&&c._snap.cle===meme.cle)c._snap.cached=true; // déjà rangée sous cette clé
+    if(c._snapG&&c._snapG.h===hAv)c._snapG.h=c._snap.hash;
+    if(c._exactB&&c._exactB.h===hAv)c._exactB.h=c._snap.hash;
+  }
   delete c._stale;
   // V0.99.16 : composant visé par des points d'accroche (48) — faces relevées sur le solide affiché ;
   // asmSnapGeomOf les reprend au lieu de son rejeu silencieux (composant servi par son image : pas de
   // points de contrôle). Pas dans _snapG : asmSnapSync doit encore voir le changement et réaligner.
   try{
-    if(c._snap.exact&&!asmSnapProvisoire()&&typeof asmSnapUses==='function'&&asmSnapUses().some(u=>u.comp===c.id)){
+    if(c._snap.exact&&!asmSnapFresh(c)&&!asmSnapProvisoire()&&typeof asmSnapUses==='function'&&asmSnapUses().some(u=>u.comp===c.id)){
       const vis=id=>!(doc.bodyVis&&doc.bodyVis[id]===false);
       const sh=(bodies||[]).filter(b=>b&&b.kind==='body'&&b.shape&&vis(b.bodyId)).map(b=>b.shape);
       const masq=(bodies||[]).some(b=>b&&b.kind==='import')||(doc.bodies||[]).some(b=>!vis(b.id)); // corps masqué ou importé : lecture complète par asmSnapGeomOf
@@ -304,6 +324,85 @@ function asmShow(path,mode,selId){
   }
   return true;
 }
+/* ── V1.7.57 (Fred, MERLIN-44-000 : 25 s d'écran figé en entrant dans la pièce du STEP) : la pièce est préparée
+   AVANT d'y entrer, par tranches (le recalcul de fond, 31) ; l'assemblage reste affiché et la vue tourne. Une petite
+   pièce est prête dans le budget : on entre tout de suite, comme avant. Un autre geste (autre pièce, modification)
+   pendant la préparation l'abandonne. suite() : une fois dans la pièce. */
+let asmOuvreEn=null; // {c, path} : pièce en cours de préparation
+function asmDansComp(c,path,fn){
+  // fn comme si la pièce c était ouverte, sans toucher à celle qui est affichée (tout est remis ensuite)
+  const s=[doc,asm.active,asm.path,tlMark,occLive,occSkipFeat,_docVersion,dirty,markDirty,autosave,_projEdgeCache,_hashMemo,_hashVer,sel],A=asm;
+  doc=c.doc;A.active=c.id;A.path=path;tlMark=(c._rt&&c._rt.tl)||null;occLive={autre:true};occSkipFeat=null;
+  markDirty=function(){};autosave=function(){};_projEdgeCache=null;_hashMemo=null;sel={kind:null,id:null};
+  try{return fn();}
+  finally{doc=s[0];A.active=s[1];A.path=s[2];[,,,tlMark,occLive,occSkipFeat,_docVersion,dirty,markDirty,autosave,_projEdgeCache,_hashMemo,_hashVer,sel]=s;}
+}
+function asmOuvreUtile(c){
+  // la préparation peut-elle servir ? (sinon : entrée directe)
+  try{
+    if(!c||!c.doc||c.doc===doc||fondOff||rebuildDepth||regenRun||(fondEnCours()&&!asmOuvreEn)||skEdit||!regenWarmUseful(c.doc))return false;
+    const k=pcCleDe(c.doc); // image du composant (20-75) : servie sans calcul
+    return !(c._pfin||(k&&(pcCompMem.has(k)||pcFichier.has(k))));
+  }catch(e){return false;}
+}
+function asmOuvrir(path,suite){
+  const p=asm&&asmPathOK(path)?path.slice():null,c=p&&asmComp(asmPathComp(p)),A=asm;
+  const entrer=()=>{const r=asmShow(path,'part');if(r!==false&&suite)try{suite();}catch(e){}return r;};
+  if(asmOuvreEn&&asmOuvreEn.c===c&&asmOuvreEn.path.join('/')===(p||[]).join('/'))return; // double clic répété
+  if(!p||!asmOuvreUtile(c))return entrer();
+  let T=null,fini=false;const t0=performance.now();
+  const attend=()=>c._impDiff&&A.comps.includes(c)&&performance.now()-t0<120000; // STEP encore lu en fond (90-30)
+  const pas=()=>asmDansComp(c,p,()=>{
+    if(!T){
+      try{parApplyAll();}catch(e){}try{importHydrate();}catch(e){}try{ensureBodies();}catch(e){}
+      try{(doc.sketches||[]).forEach(migrateSketch);}catch(e){}
+      T=fondTache(tlReplayCount());
+    }
+    return T.next();
+  });
+  fondT0=t0;
+  const budget=typeof window!=='undefined'&&window.__fondBudget!=null?+window.__fondBudget:FOND_BUDGET_MS;
+  try{
+    while(!attend()&&performance.now()-t0<budget){const r=pas();if(r.done){fini=true;break;}if(r.value&&r.value.attente)break;}
+  }catch(e){fini=true;}
+  if(fini)return entrer();
+  const n=++fondN,moi=asmOuvreEn={c,path:p},d0=doc,v0=_docVersion,m0=asmMode,a0=A.path.join('/');
+  const stale=()=>n!==fondN||asm!==A||doc!==d0||_docVersion!==v0||asmMode!==m0||A.path.join('/')!==a0||asmOuvreEn!==moi||!A.comps.includes(c)||!!skEdit||!occHas();
+  fondActif++;
+  (async()=>{
+    let ok=false;
+    try{
+      regenUiShow('Préparation de « '+c.name+' »',true);
+      const tot=(c.doc.features||[]).filter(f=>f.visible!==false).length;let vus=0;
+      regenUiSet(0,tot,attend()?'lecture du STEP':'','');
+      while(!ok){
+        const tf=performance.now();
+        await regenFrame();
+        if(stale())return;
+        if(attend()){await new Promise(k=>setTimeout(k,150));continue;}
+        const t=performance.now(),tranche=Math.max(pcCalme()?250:FOND_TRANCHE_MS,Math.min(400,t-tf));let att=false;
+        while(performance.now()-t<tranche){
+          const r=pas();
+          if(r.done){ok=true;break;}
+          const v=r.value||{};
+          if(v.attente){att=true;break;}
+          if(v.proj){vus=0;regenUiSet(0,tot,'esquisses projetées','');break;}
+          if(v.maillage){regenUiSet(tot,tot,'Affichage du modèle…','');break;}
+          const f=(v.fs||[])[0];if(f){vus++;regenUiSet(Math.min(vus,tot),tot,f.name||f.type||'','');}
+        }
+        if(att)await new Promise(k=>setTimeout(k,150));
+      }
+    }catch(e){ok=true;} // erreur : l'entrée fait le calcul, comme avant
+    finally{
+      try{if(T)asmDansComp(c,p,()=>T.return());}catch(e){}
+      fondActif--;if(asmOuvreEn===moi)asmOuvreEn=null;
+      if((n===fondN||!fondActif)&&regenUi&&regenUi.libre)regenUiHide();
+      if(n===fondN&&!ok){const L=fondApres.splice(0);L.forEach(fn=>{try{fn();}catch(e){}});}
+    }
+    asmOuvreEn=moi;const perdu=stale();asmOuvreEn=null;
+    if(ok&&!perdu)entrer();
+  })();
+}
 function asmEnter(){
   // Mode Placer. Un composant sans enfants n'a rien à placer : on remonte à son porteur,
   // l'occurrence d'où l'on vient sélectionnée (le « retour à l'assemblage » de V0.6.0).
@@ -323,7 +422,7 @@ function asmUp(){
   if(!asm||!asm.path.length)return false;
   return asmShow(asm.path.slice(0,-1),'asm',asm.path[asm.path.length-1]);
 }
-function asmToggle(){if(asmMode==='asm')asmExit();else asmEnter();}
+function asmToggle(){if(asmMode==='asm')asmOuvrir(asm.path);else asmEnter();}
 function asmOnChange(viewOnly){
   // Appelé par le modèle (46) après toute modification de l'assemblage (viewOnly : bascule)
   if(!viewOnly){try{dirty=true;autosave();}catch(e){}asmExtSyncSoon();} // références externes (46)
@@ -422,7 +521,7 @@ function asmSelClick(id,ev){
   return false;
 }
 function asmDblClick(e){
-  const id=asmPickAt(e);if(id)asmExit(id);
+  const id=asmPickAt(e);if(id)asmOuvrir(asm.path.concat(id));
 }
 function asmKey(e){
   // Clavier en mode Placer → true si consommé
@@ -528,7 +627,7 @@ function asmBreadcrumb(t){
     // pièce sans basculer en mode Placer) ; les boutons Modéliser / Placer changent de mode
     s.style.cssText='cursor:pointer;flex:none'+(on?';color:var(--primary)':'');
     s.title=on?'Composant actif':(asmMode==='asm'?'Placer les composants de « '+txt+' »':'Modéliser « '+txt+' » (sortir de l’édition de la pièce)');
-    s.onclick=ev=>{ev.stopPropagation();if(!on)asmShow(path,asmMode==='asm'?'asm':'part',next);};return s;};
+    s.onclick=ev=>{ev.stopPropagation();if(!on){if(asmMode==='asm')asmShow(path,'asm',next);else asmOuvrir(path);}};return s;};
   const ic=document.createElement('span');ic.textContent='🧩';d.appendChild(ic);
   let c=asmRoot();
   d.appendChild(seg(c.name,[],asm.path[0],!asm.path.length));
@@ -548,7 +647,7 @@ function asmBreadcrumb(t){
     b.onclick=ev=>{ev.stopPropagation();if(on)return;
       const P=asm.path.slice();
       if(k==='asm'){if(!asmActiveComp().occ.length&&P.length)asmShow(P.slice(0,-1),'asm',P[P.length-1]);else asmShow(P,'asm');}
-      else asmShow(asmSelId?P.concat(asmSelId):P,'part');};
+      else asmOuvrir(asmSelId?P.concat(asmSelId):P);};
     sw.appendChild(b);});
   d.appendChild(sw);
   t.appendChild(d);
@@ -621,7 +720,7 @@ function asmRenderProps(p){
   const f=v=>v.map(x=>(+x).toFixed(2).replace('.',',')).join(' ; ');
   Note('Position : '+f(o.fr.o)+' · Z : '+f(o.fr.z));
   {const g=globalThis.asmPlacementProps;if(typeof g==='function')g(p,o);} // placement (48)
-  const l=[['✏️ Modéliser',()=>asmExit(o.id),'primary']];
+  const l=[['✏️ Modéliser',()=>asmOuvrir(asm.path.concat(o.id)),'primary']];
   if(cc.occ&&cc.occ.length)l.push(['🧩 Placer ses composants',()=>asmShow(asm.path.concat(o.id),'asm')]);
   if(cc.doc&&cc.doc.std)l.push(['🔩 Modifier…',()=>stdDlg({occ:o.id})]); // pièce normalisée (48)
   l.push(['➕ Occurrence',asmCmdNewOcc]);
