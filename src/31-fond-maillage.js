@@ -86,7 +86,7 @@ function* fondMaillageFait(job){
         vu.add(k);manque.push(i);
       }
       vus+=F.length;neuves+=manque.length;
-      if(manque.length<FOND_MAILLAGE_MIN)continue;
+      if(manque.length<(job.min||FOND_MAILLAGE_MIN))continue;
       for(let a=0;a<manque.length;a+=FOND_MAILLAGE_PAQUET){
         const lot=manque.slice(a,a+FOND_MAILLAGE_PAQUET),nues=[];
         let C=null,bld=null;

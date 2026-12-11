@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1005 versions**, de `2026-09-28b` à `V1.7.47` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1006 versions**, de `2026-09-28b` à `V1.7.48` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11814,3 +11814,19 @@ Banc sur tout le Carter (5 700 essais, une arête sur trois, R1, R2,5 et R4) : l
 **Résultat** (Carter Droit, appli réelle) : aperçu, écran figé 12 s → 0,25 s deux fois, calcul de 7 à 9 s à part ; blocage de 12 s après chaque modification supprimé. La validation fige encore 3 à 4 s.
 
 **Test** : `test_apercu_a_part` (même pièce, mêmes noms, même dessin).
+
+## V1.7.48 - Grosses pièces : l'écran ne se fige plus après l'ouverture
+
+**Demande** (Fred) : « et on continue les améliorations » (Carter Droit : « le carter reste long et lague »).
+
+**Cause** : une pièce relue telle qu'elle était s'affiche en 2 s, puis tout son fil est refait en arrière-plan... sur la page. Congés recalculés (10 et 8 s figées), pièce remaillée d'un bloc (5 s), noms de faces (5 s), suite calculée pour rien pendant qu'une suppression de face attendait sa réponse.
+
+**Correctif** :
+- 21-apercu-conge-calcul : les congés et chanfreins des recalculs de fond (ouverture, modification en amont, ⟳) passent par le même worker que l'aperçu ; refus ou panne : sur la page ;
+- 20-75 : la préparation s'arrête dès qu'une suppression de face part au calcul, et reprend à sa réponse ; maillage, arêtes et contrôle de la pièce par tranches ; préparation enchaînée quand une pièce est ouverte pendant celle d'une autre ;
+- 20-05 : centres des faces mesurés d'avance, par tranches ;
+- 90-30 : un STEP au-delà du budget de triangles était relu deux fois de trop (import de Carter Droit : 25 → 17 s, mêmes triangles).
+
+**Résultat** (Carter Droit, appli réelle) : après l'ouverture, plus long blocage 16 s → 3 s, les autres sous 1 s ; validation d'un chanfrein 3,8 → 2,3 s. Pièce identique.
+
+**Test** : `test_fond_a_part`.

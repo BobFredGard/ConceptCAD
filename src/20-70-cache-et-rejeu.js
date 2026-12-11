@@ -428,10 +428,11 @@ function* occReplayBodyGen(bid,list){
         return;
       }
       // V1.7.39 : même fonction, même entrée que l'aperçu qui vient d'être montré → son résultat
-      const mA=occApercuMemo&&occApercuMemo.cle===ckPre+'§'+occApercuSig(f)?occApercuMemo:null;
+      const cA=ckPre+'§'+occApercuSig(f);
+      const mA=occApercuMemo&&occApercuMemo.cle===cA?occApercuMemo:typeof apWkFondPrend==='function'?apWkFondPrend(cA):null; // V1.7.48 : ou calculé à part pour ce rejeu de fond
       const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
       let r;
-      if(mA){occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
+      if(mA){if(mA===occApercuMemo)occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
       else r=occApplyXFillets(result,[f]);
       // V0.89.2 : une arête sans ancre (copie de répétition dont la source est ancrée hors de la
       // répétition) reçoit la sienne PENDANT ce calcul : l'empreinte du congé change. Le point de
@@ -631,6 +632,7 @@ function* occReplayBodyGen(bid,list){
       if(!result){const cp0=occCkPrise(occCkGet(ckKey));if(cp0){imports.push(f.id);result=cp0;return;}}
       shape=occShapeCopy(bp); // COPIE : la table reste propriétaire de son BRep
       if(!shape){msgs.push(`${f.name} : copie exacte impossible — ignoré`);return;}
+      if(NOMS_AVANCE.has(bp))NOMS_AVANCE.set(shape,NOMS_AVANCE.get(bp));
       nomsCompleter(shape,f.id,null); // fichier figé : l'ordre géométrique est stable
       imports.push(f.id);
       if(!result){result=shape;occCkPut(ckKey,()=>occShapeCopy(result));return;}
@@ -815,10 +817,17 @@ function* occReplayBodyGen(bid,list){
     // sonde du recalcul de fond (V0.99.52) : clé du point de contrôle qui suivra (lot compris), pour s'arrêter AVANT de calculer
     if(occRefSonde){let k=ckKey;vy.fs.forEach(g=>{k+=featSig(g)+';';});vy.cle=k;}
     yield vy;
+    // V1.7.48 : rejeu de fond — congé d'une grosse pièce calculé à part (21-apercu-conge-calcul), sans figer la vue
+    if(n===1&&result&&list[i].type==='xfillet'&&typeof apWkFondDemande==='function')while(apWkFondDemande(ckKey,list[i],result))yield {bid,fs:vy.fs,attente:true};
     if(n>1&&batch(list.slice(i,i+n))){nomsCompleter(result,list[i].id,null);i+=n;continue;}
     const f=list[i++];
+    if(f.type==='import'&&!importSeul&&typeof apWkFondOk!=='undefined'&&apWkFondOk){ // V1.7.48 : rejeu de fond
+      const e=importGeom.get(f.id),bp=e&&e.brep;
+      if(bp&&!occCkGet(ckKey+featSig(f)+';'))for(const g=nomsCentresAvance(bp);!g.next().done;)yield {bid,fs:[]};
+    }
     NOMS_PERTES=[];
     step(f);
+    if(result&&typeof apWkFondOk!=='undefined'&&apWkFondOk){const pp=NOMS_PERTES;for(const g=nomsCentresVides(result);!g.next().done;)yield {bid,fs:[]};NOMS_PERTES=pp;}
     nomsCompleter(result,f.id,null); // aucune face sans nom, quelle que soit la fonction
     const perdu=nomsPerteLue();
     if(perdu.length){

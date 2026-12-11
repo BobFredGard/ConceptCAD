@@ -232,6 +232,7 @@ const SUITES = [
   "test_noms_casier",
   "test_apercu_repris",
   "test_apercu_a_part",
+  "test_fond_a_part",
   "test_suppression_zone",
   "test_worker_noms_libres",
   "test_import_vie",

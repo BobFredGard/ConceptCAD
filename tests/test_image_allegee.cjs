@@ -20,6 +20,6 @@ const R=vm.runInContext(`(()=>{
 // le contrôle après les calculs de fond conclut (pcVerifie → pcPerimee)
 const src=fs.readFileSync(path.join(__dirname,'..','src','20-75-piece-gardee.js'),'utf8');
 const corps=src.slice(src.indexOf('async function pcPrechauffeApres'),src.indexOf('async function pcChauffer'));
-const ok2=/pcVerifie\(FR\)/.test(corps)&&/pcPerimee\(\)/.test(corps)&&/pcPrechauffeApres\(stale,tour\+1\)/.test(corps);
+const ok2=/pcVerifie(?:Gen)?\(FR\)/.test(corps)&&/pcPerimee\(\)/.test(corps)&&/pcPrechauffeApres\(stale,tour\+1\)/.test(corps);
 console.log(R+'\n'+(ok2?'  ✓ ':'  ✗ ')+'contrôle de la pièce affichée après les calculs de fond (suppressions en chaîne comprises)');
 if(/ÉCHECS/.test(R)||!ok2)process.exit(1);
