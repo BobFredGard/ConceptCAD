@@ -42,6 +42,7 @@ function faoOpSig(op){
   // V1.5.3 : passes posées pile sur un fond calculées 0,001 au-dessus (dessus de palier usiné) —
   // seules les ébauches qui en ont (Fond 0, finir le fond, finition liée) sont à régénérer
   if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
+  if(faoContourFinAutre(op))o._finAutre=1; // contour : la finition part dans l'opération liée (autre fraise)
   if(op&&!op.finDe&&!faoParoisOn(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
@@ -761,7 +762,7 @@ function* faoOpMovesIt0(op,job){
         ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:op.fin,
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
-        descente:op.descente,penteTour:op.penteTour,cote:CC,depart:faoOpDepart(op)}));
+        descente:op.descente,penteTour:op.penteTour,finAutre:faoContourFinAutre(op),cote:CC,depart:faoOpDepart(op)}));
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière

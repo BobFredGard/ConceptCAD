@@ -542,7 +542,7 @@ function faoOpLabel(op,job){
     const sg=faoSlotGeom(op,tool),fz=function(z){return +(+z).toFixed(3);};
     return 'Contour 3 tailles '+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(profil à sélectionner) ')+'rainure '+fz(sg.z0)+' -> '+fz(sg.z1)+ra+tag+off;
   }
-  if(t==='contour'&&faoContourProfil(op))return 'Contour '+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(profil à sélectionner) ')+op.ztop+' -> '+op.zbot+ra+tag+off;
+  if(t==='contour'&&faoContourProfil(op))return (op.finDe?'Finition du contour ':'Contour ')+((op.limit&&op.limit.nEdges)?op.limit.nEdges+' arêtes ':'(profil à sélectionner) ')+op.ztop+' -> '+op.zbot+ra+tag+off;
   if(t==='contour')return 'Contour ['+op.x0+','+op.y0+' -> '+op.x1+','+op.y1+'] '+op.ztop+' -> '+op.zbot+ra+tag+off+lim;
   if(t==='drill')return 'Perçage '+((op.src==='model'&&op.holes)?op.holes:(op.pts||[])).length+' trou(s) '+op.ztop+' -> '+op.zbot+((+op.peck)>0?' Q'+op.peck:'')+tag+off+lim;
   if(t==='rough3d'&&op.finDe)return "Finition de l'ébauche 3D "+op.ztop+' -> '+op.zbot+(op.finFond?' parois + fond':' parois')+tag+off+lim; // V1.5.1

@@ -155,6 +155,7 @@ const SUITES = [
   "test_fao_3tailles",
   "test_fao_decoupe_3tailles",
   "test_fao_contour_vide",
+  "test_fao_contour_finition",
   "test_fao_survol",
   "test_fao_torique",
   "test_fao_fiche_onglets",

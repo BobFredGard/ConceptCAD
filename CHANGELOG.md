@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1013 versions**, de `2026-09-28b` à `V1.7.55` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1014 versions**, de `2026-09-28b` à `V1.7.56` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11909,3 +11909,15 @@ Demande de Fred (ouverture d'un assemblage contenant un STEP de 75 Mo).
 Mesures : 90 s → 2 à 3 s, une fois l'assemblage réenregistré avec cette version. La première ouverture reste longue.
 
 **Tests** : `test_import_differe`.
+
+## V1.7.56 - FAO : onglet Finition, et fraise de finition du Contour (11/12/2026)
+
+Demande de Fred (patch fait dans une autre conversation, sur V1.7.55).
+
+- **Onglet Finition** dans les fiches Contour, Ébauche 3D et Poche (88-fao-80, 89-fao-contour).
+- **Contour, passe de finition** : case à cocher ; l'ébauche laisse la surépaisseur (0,2 mm par défaut), enlevée par un seul tour à pleine hauteur. Même fraise : en fin d'opération, comme avant. Autre fraise (`op.finTool`) : opération liée « Finition du contour » juste après (faoFinSync, comme l'Ébauche 3D), avec changement d'outil.
+- Flèches haut / bas : une finition liée reste collée à son opération.
+
+Parcours existants inchangés.
+
+**Tests** : `test_fao_contour_finition`.
