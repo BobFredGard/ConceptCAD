@@ -51,7 +51,7 @@ function fondMaillagePrend(FR){
     // nouvelle poignée sur le même solide : survit à occCleanup(FR)
     try{const h=p.shape.Oriented(p.shape.Orientation_1());if(h&&!h.IsNull()){corps.push(h);racines.push(occEmpRacine(p.shape));lus.push(lu);}else if(h)h.delete();}catch(e){}
   }
-  return corps.length?{corps,racines,lus,niv,t0:performance.now()}:null;
+  return corps.length?{corps,racines,lus,niv,aretes:true,t0:performance.now()}:null;
 }
 function fondFaceNue(f){
   // copie de la face sans aucun maillage (géométrie copiée telle quelle)
@@ -163,6 +163,13 @@ function* fondMaillageFait(job){
         }
         yield {};
       }
+    }
+    // V1.7.54 : arêtes de la pièce classées ici, par tranches (elles l'étaient d'un bloc à l'affichage : 0,8 s à la
+    // première modification de Carter Droit après son ouverture)
+    if(job.aretes&&typeof edgeMode!=='undefined'&&edgeMode==='on')for(let j=0;j<job.corps.length;j++){
+      const h=job.corps[j];
+      occEmpDeSolide.set(h,K.slice(bouts[j],j+1<bouts.length?bouts[j+1]:F.length));
+      for(const g=occSharpEdgesMemoGen(h);!g.next().done;)yield {};
     }
   }finally{
     F.forEach(f=>{try{f.delete();}catch(e){}});

@@ -302,6 +302,7 @@ function enterCoqueMode(editF){
   const editing=(editF&&(editF.type==='xshell'||editF.type==='xdelface'))?editF:null;
   const del=!!(editing&&editing.type==='xdelface');
   if(coqueMode){if(editing&&coqueMode.editing===editing.id)return;coqueSortie();}
+  if(editing&&fondAvantEdition(editing,()=>enterCoqueMode(editF)))return; // V1.7.54 : pièce d'avant calculée par tranches
   if(!occLive||!occLive.shape){
     if(!occHas()){faceEl.textContent='Coque : solide exact indisponible (OCCT non chargé ou aucun volume).';return;}
     faceEl.textContent='Coque : recalcul du solide…';

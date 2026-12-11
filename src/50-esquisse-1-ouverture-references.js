@@ -305,7 +305,7 @@ let _projEdgeCache=null;
 const _projEdgePersist=new Map();
 function projPrefixSig(idx){
   if(projImportsEnAttente())return null; // solide sans l'import : jamais mémorisé
-  try{const F=(doc.features||[]).filter(f=>f.visible!==false).slice(0,idx);let s=(typeof occSkipFeat!=='undefined'&&occSkipFeat)||'';for(const f of F)s+=featSig(f)+';';return s;}catch(e){return null;}
+  try{const F=(doc.features||[]).filter(f=>f.visible!==false).slice(0,idx);let s=(typeof occSkipFeat!=='undefined'&&occSkipFeat&&F.some(f=>f.id===occSkipFeat)&&occSkipFeat)||'';for(const f of F)s+=featSig(f)+';';return s;}catch(e){return null;}
 }
 function projEdgesFor(sk){
   // → tableau d'arêtes {pts,mid} (repère monde) du solide vu par l'esquisse, ou null

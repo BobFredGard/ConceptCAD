@@ -69,6 +69,16 @@ function apWkMain(){
       }catch(e){ko(e);}
       return;
     }
+    if(m.t==='step'){ // V1.7.54 : lecture d'un fichier STEP (90-30, importStepAPart)
+      try{
+        occPileRemettre();self.__wkPiege=null;
+        const v=importStepMesures(m.u8);
+        if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
+        const tr=[v.bin.buffer];[v.g,v.f].forEach(x=>{if(x)for(const k in x.at)if(tr.indexOf(x.at[k].a.buffer)<0)tr.push(x.at[k].a.buffer);});
+        self.postMessage({t:'step',v},tr);
+      }catch(e){self.postMessage({t:'non',n:m.n,err:String((e&&e.message)||e)});}
+      return;
+    }
     if(m.t!=='job')return;
     self.postMessage({t:'debut',n:m.n});
     const t0=Date.now();
@@ -120,7 +130,8 @@ function apWkSource(texte){
   // Code complet du worker, tiré du script de la page
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
-  const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite];
+  const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
+    importIsIges,importReadShape,importStepOcc,importStepMesures];
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège
@@ -155,6 +166,10 @@ function apWkPossible(shape){
   try{return !apWkOff&&!!shape&&!!(occt.BinTools&&occt.BinTools.Write&&occt.BinTools.Read)&&delWkUsable()&&apWkGrosse(shape)&&!!apWkUrl();}
   catch(e){return false;}
 }
+function apWkBoot(){
+  return {t:'boot',emb:window.__EMB?window.__EMB.blobs:null,js:occtFileUrl(OCCT_FILES.js),wasm:occtFileUrl(OCCT_FILES.wasm),mod:delWkMod,
+    compat:occtFileUrl(OCCT_FILES.compat),table:occtFileUrl(OCCT_FILES.table)};
+}
 function apWkStart(){
   clearTimeout(apWkRepos);apWkRepos=null;
   if(apWk)return apWk;
@@ -163,8 +178,7 @@ function apWkStart(){
   me.w.onmessage=ev=>apWkMsg(me,ev.data||{});
   me.w.onerror=ev=>{try{ev.preventDefault();}catch(e){}apWkPanne(me,(ev&&ev.message)||'erreur du worker');};
   me.boot=setTimeout(()=>apWkPanne(me,'démarrage trop long'),180000);
-  const msg={t:'boot',emb:window.__EMB?window.__EMB.blobs:null,js:occtFileUrl(OCCT_FILES.js),wasm:occtFileUrl(OCCT_FILES.wasm),mod:delWkMod,
-    compat:occtFileUrl(OCCT_FILES.compat),table:occtFileUrl(OCCT_FILES.table)};
+  const msg=apWkBoot();
   try{me.w.postMessage(msg);}catch(e){msg.mod=null;me.w.postMessage(msg);}
   return me;
 }

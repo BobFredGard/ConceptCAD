@@ -43,6 +43,13 @@ function regenWarm(why,tout){
   regenRun=regenWarmRun(why,tout).catch(()=>false).finally(()=>{regenRun=null;});
   return regenRun;
 }
+// V1.7.54 : une attente par suppression de face. Trois au plus avant : à la 4e (Carter Droit en a 5), la suite était
+// calculée sans elle, pour rien, puis toute refaite par le rejeu final (14 s d'écran figé à l'ouverture).
+const REGEN_MAILLE_MS=2000; // préparation plus courte : affichage d'un bloc, comme avant
+function regenReprisesMax(){
+  let n=3;try{n+=(doc.features||[]).filter(f=>f&&f.type==='xdelface').length;}catch(e){}
+  return n;
+}
 async function regenWarmRun(why,tout){
   const t0=performance.now(),seuil=tout?0:REGEN_SHOW_MS;
   // Normalisations légères du début de rebuildInner (signatures identiques au rejeu final)
@@ -75,12 +82,13 @@ async function regenWarmRun(why,tout){
       // V0.94.6 : une suppression de face vient de partir au calcul de fond (21). La suite serait
       // calculée sur la pièce SANS elle, puis refaite en entier à sa réponse (vraie pièce : deux fois
       // 5 s). On attend sa réponse, puis on reprend : tout ce qui la précède est déjà gardé.
-      if(typeof delWkPending==='function'&&delWkPending()&&reprises<3){
+      if(typeof delWkPending==='function'&&delWkPending()&&reprises<regenReprisesMax()){
         try{g.return();}catch(e){}g=null;reprises++;
         if(!shown){regenUiShow(why);shown=true;}
         regenUiSet(Math.min(seenF.size+seenS.size,total),total,'Suppression de face (calcul de fond)…','',cols);
         const fin=performance.now()+(typeof DEL_WK_DELAI==='number'?DEL_WK_DELAI:20000)+5000;
         while(delWkPending()&&performance.now()<fin){await new Promise(k=>setTimeout(k,150));if(stale())return false;}
+        if(delWkPending())reprises=1e9; // sans réponse : on n'attend plus
         if(stale())return false;
         g=occFinalShapeGen(upto,true);lastPaint=lastStep=performance.now();
         continue;
@@ -110,6 +118,19 @@ async function regenWarmRun(why,tout){
         await regenFrame();lastPaint=lastStep=performance.now();
         if(stale()){try{g.return();}catch(e){}g=null;return false;}
       }
+    }
+    // V1.7.54 : facettes et arêtes de la pièce préparées par tranches avant l'affichage (Carter Droit : 4 s d'un bloc)
+    const job=performance.now()-t0>=REGEN_MAILLE_MS?fondMaillagePrend(FR):null;
+    if(job){
+      job.niv.length=1; // finesse d'affichage seulement : l'outillage FAO garde son maillage d'un bloc
+      if(shown)regenUiSet(total,total,'Affichage du modèle…','',['var(--primary,#0a84ff)']);
+      const M=fondMaillageFait(job);
+      try{for(;;){
+        await regenFrame();if(stale())return false;
+        const t=performance.now();let d=false;
+        while(!d&&performance.now()-t<FOND_TRANCHE_MS)d=M.next().done;
+        if(d)break;
+      }}finally{try{M.return();}catch(e){}}
     }
   }catch(e){
     if(g){try{g.return();}catch(_){}}
@@ -189,10 +210,11 @@ function* fondDerouler(mk,clone,force,fant,fin){
       if(r.done){g=null;if(r.value){if(fin){let q=null;try{q=fin(r.value);}catch(e){}
         if(q&&q.next)try{yield* q;}catch(e){}}try{occCleanup(r.value,null);}catch(e){}}return;}
       // V0.94.6 (comme regenWarmRun) : la suite serait calculée sans la face supprimée, puis refaite
-      if(typeof delWkPending==='function'&&delWkPending()&&reprises<3){
+      if(typeof delWkPending==='function'&&delWkPending()&&reprises<regenReprisesMax()){
         try{g.return();}catch(e){}g=null;reprises++;
         const fin=performance.now()+(typeof DEL_WK_DELAI==='number'?DEL_WK_DELAI:20000)+5000;
         while(delWkPending()&&performance.now()<fin)yield {attente:true};
+        if(delWkPending())reprises=1e9;
         continue;
       }
       yield r.value||{};
@@ -240,8 +262,19 @@ function* fondTache(upto){
   // dure déjà (une petite modification finie dans le budget s'affiche tout de suite, comme avant)
   let job=null;
   yield* fondDerouler(()=>occFinalShapeGen(upto,true),clone,false,true,
-    FR=>{if(performance.now()-fondT0>=FOND_BUDGET_MS)job=fondMaillagePrend(FR);});
+    FR=>{fondAncres(clone);if(performance.now()-fondT0>=FOND_BUDGET_MS)job=fondMaillagePrend(FR);});
   if(job){yield {maillage:true};yield* fondMaillageFait(job);}
+}
+function fondAncres(clone){
+  // V1.7.54 : congé neuf — une arête sans ancre reçoit la sienne pendant son calcul, donc sur la copie ; la même est
+  // posée sur le vrai document, sinon le rejeu final cherche une autre clé et recalcule le congé sur la page
+  (clone.features||[]).forEach(g=>{
+    if(!g||g.type!=='xfillet'||!Array.isArray(g.edges))return;
+    const f=(doc.features||[]).find(x=>x&&x.id===g.id);
+    if(!f||!Array.isArray(f.edges)||f.edges.length!==g.edges.length)return;
+    f.edges.forEach((e,i)=>{const q=g.edges[i];
+      if(e&&q&&q.anchor&&!e.anchor&&e.pos0&&q.pos0&&e.pos0.join()===q.pos0.join())e.anchor=JSON.parse(JSON.stringify(q.anchor));});
+  });
 }
 function rebuildEdit(apres){
   // rebuild() d'une modification faite par l'utilisateur ; apres() quand la pièce affichée est à jour
@@ -314,10 +347,67 @@ function rebuildEdit(apres){
   };
   suite();
 }
+/* V1.7.54 — rouvrir une fonction (congé, dépouille, coque, suppression, déplacement de face) : la pièce d'AVANT elle
+   est calculée d'abord, par tranches. Juste après l'ouverture de Carter Droit, rien n'était encore prêt : 8 s d'écran
+   figé au double-clic. → true : suite() sera appelée quand c'est prêt ; false : tout est prêt, continuer. */
+let fondEditionOk=null; // fonction dont la pièce vient d'être préparée
+function fondAvantEdition(f,suite){
+  if(!f)return false;
+  if(fondEditionOk===f){fondEditionOk=null;return false;}
+  const libre=()=>!skEdit&&!filMode&&!filModeX&&!mvMode&&!draftMode&&!coqueMode;
+  const reprendre=()=>{if(libre()&&doc.features.includes(f)){fondEditionOk=f;try{suite();}finally{fondEditionOk=null;}}};
+  if(fondEnCours()){fondApres.push(reprendre);return true;} // recalcul en cours : juste après lui
+  let T=null,n=0;const t0=performance.now();
+  try{
+    if(fondOff||rebuildDepth||regenRun||!regenWarmUseful()||!libre())return false;
+    const i=doc.features.filter(x=>x.visible!==false).indexOf(f);
+    if(i<1)return false;
+    fondT0=t0;T=fondTache(i);
+    const budget=typeof window!=='undefined'&&window.__fondBudget!=null?+window.__fondBudget:FOND_BUDGET_MS;
+    for(;;){
+      const r=T.next();
+      if(r.done)return false;
+      if(r.value&&(r.value.attente||r.value.maillage))break;
+      if(performance.now()-t0>=budget)break;
+    }
+    n=++fondN;
+  }catch(e){try{T&&T.return();}catch(x){}return false;}
+  const d0=doc,v0=_docVersion,m0=tlMark;
+  const stale=()=>n!==fondN||doc!==d0||_docVersion!==v0||tlMark!==m0||!libre()||!occHas();
+  fondActif++;
+  (async()=>{
+    let ok=false;
+    try{
+      regenUiShow('Préparation de « '+(f.name||f.type)+' »',true);
+      for(;;){
+        await regenFrame();
+        if(stale())return;
+        const t=performance.now();let att=false;
+        while(performance.now()-t<FOND_TRANCHE_MS){
+          const r=T.next();
+          if(r.done){ok=true;break;}
+          if(r.value&&r.value.attente){att=true;break;}
+          if(r.value&&r.value.proj)break;
+        }
+        if(ok)break;
+        if(att)await new Promise(k=>setTimeout(k,150));
+      }
+    }catch(e){ok=true;}
+    finally{
+      try{T.return();}catch(e){}
+      fondActif--;
+      if((n===fondN||!fondActif)&&regenUi&&regenUi.libre)regenUiHide();
+      if(n===fondN){const L=fondApres.splice(0);L.forEach(fn=>{try{fn();}catch(e){}});} // demandes arrivées pendant ce temps
+    }
+    if(ok&&!stale())reprendre();
+  })();
+  return true;
+}
 function fondFinir(sync){
   // pièce affichée mise à jour (les points de contrôle sont prêts), puis ce qui attendait
   try{if(regenUi&&regenUi.libre)regenUiHide();}catch(e){}
   const selG=!sync&&typeof delSelPhoto==='function'?delSelPhoto():null; // V1.7.53 : faces choisies pendant le calcul
+  try{if(!filModeX&&xPrevBody)xPrevRemove();}catch(e){} // V1.7.54 : aperçu d'un congé validé, gardé jusqu'ici
   try{rebuild();}catch(e){}
   const L=fondApres.splice(0);
   L.forEach(fn=>{try{fn();}catch(e){}});
