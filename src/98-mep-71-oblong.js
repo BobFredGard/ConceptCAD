@@ -184,8 +184,12 @@
   function mepAngBin(a){const n=MEP_SLOT_BINS,st=2*Math.PI/n;return ((Math.floor(a/st)%n)+n)%n;}
   function mepASlotFind(els){
     const caps=mepSlotArcGroups(els),all=mepArcCircleGroups(els),cand=[],T=2*Math.PI;
-    for(let i=0;i<caps.length;i++)for(let j=i+1;j<caps.length;j++){
-      const A=caps[i],B=caps[j],w=(A.r+B.r)/2,tol=Math.max(0.01,w*0.002);
+    /* V1.7.62 (Fred, 12/12, MERLIN-44-003 : « ne fonctionne pas le trait d'axe quand coupé ») : un des deux bouts
+       peut être entamé par une autre forme (rainure qui le traverse) — il en reste au moins 60°, son centre donne
+       quand même le bout de l'axe. L'autre bout reste un vrai demi-cercle. */
+    const caps2=caps.concat(all.filter(g=>g.bins.size>=MEP_SLOT_BINS/6&&g.bins.size<MEP_SLOT_BINS/2-3));
+    for(let i=0;i<caps.length;i++)for(let j=i+1;j<caps2.length;j++){
+      const A=caps[i],B=caps2[j],w=(A.r+B.r)/2,tol=Math.max(0.01,w*0.002);
       if(Math.abs(A.r-B.r)>tol)continue;
       for(const G1 of all)for(const G2 of all){
         if(G1===G2||G1.r<=G2.r)continue;
@@ -197,10 +201,11 @@
         let d=(aB-aA)%T;if(d<0)d+=T;
         // l'arc extérieur dit de quel côté va la rainure
         let a0=aA,sw=d,c0=A,c1=B;
-        if(!G1.bins.has(mepAngBin(aA+d/2))){a0=aB;sw=T-d;c0=B;c1=A;}
-        // l'extérieur couvre la rainure (coupures du noyau comprises)
+        const cv=b=>G1.bins.has(b)||G2.bins.has(b); // côté extérieur OU intérieur (l'un des deux peut être entamé)
+        if(!cv(mepAngBin(aA+d/2))){a0=aB;sw=T-d;c0=B;c1=A;}
+        // les côtés couvrent la rainure (coupures du noyau comprises)
         let need=0,got=0;const st=T/MEP_SLOT_BINS;
-        for(let a=a0+st;a<a0+sw-st;a+=st){need++;if(G1.bins.has(mepAngBin(a)))got++;}
+        for(let a=a0+st;a<a0+sw-st;a+=st){need++;if(cv(mepAngBin(a)))got++;}
         if(need&&got<0.8*need)continue;
         // les bouts sont tournés vers l'extérieur de la rainure
         const a1=a0+sw;

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1015 versions**, de `2026-09-28b` à `V1.7.57` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1020 versions**, de `2026-09-28b` à `V1.7.62` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11933,3 +11933,51 @@ Demande de Fred (MERLIN-44-000 : entrer dans la pièce du gros STEP figeait l'é
 MERLIN-44-000 : plus long blocage 25 → 2 s (préparation d'une vingtaine de secondes, vue utilisable) ; entrées suivantes en quelques secondes.
 
 **Tests** : `test_assemblage_ouvrir`.
+
+## V1.7.58 - Entrer dans une grosse pièce : quelques dixièmes de moins (12/12/2026)
+
+Demande de Fred (« gagner encore quelques 1/10 de secondes »), MERLIN-44-000, pièce du gros STEP.
+
+- **Triangles repris en bloc** (20-25, `occFacesTout`) : un gros corps dont toutes les faces ont été reprises garde sa liste ; la fois suivante, contrôle par échantillon (comme les empreintes) au lieu de relire les 21 600 faces une à une.
+- **Couleurs du STEP reprises** (90-30, `importBodyColors`) : mêmes triangles et mêmes réglages de couleur → couleurs de la fois d'avant (0,17 s → 0).
+
+Entrée dans la pièce, à partir de la 2e fois : 1,08 → 0,81 s (sans le dessin à l'écran), image identique au point près, couleurs comprises.
+
+**Tests** : `test_facettes_tout`.
+
+## V1.7.59 - Esquisse : ce qui est blanc ne bouge plus à la souris, oblong circulaire extrudé (12/12/2026)
+
+Demande de Fred (esquisse toute blanche ; en tirant sur un arc tangent ou sur les deux droites de l'angle, les cercles tangents bougeaient très légèrement).
+
+- **Glisser refusé sur ce qui est entièrement contraint** (60, `skDragFige`) : point, droite, arc ou cercle blanc reste sélectionné, rien ne bouge, message dans la barre d'état. Cause : des contraintes qui se contredisent de quelques dix-millièmes de mm (arcs tangents appuyés sur des projections) ; le solveur déplaçait son compromis à chaque glisser.
+
+- **Extrusion d'un contour d'arcs qui ne se rejoignent pas tout à fait** (20-10, `occWireFromChain`) : dernier essai où chaque arc passe exactement par les points de l'esquisse (arc par trois points). Avant, deux arcs bout à bout posaient le point commun chacun sur son cercle, à 0,0002 mm l'un de l'autre : « contour non fermé ». Volume vérifié au millième.
+
+**Tests** : `test_esquisse_fige`, `test_oblong_arcs_ecart`.
+
+## V1.7.60 - Assemblage : points d'accroche choisis dans la vue, un peu plus gros (12/12/2026)
+
+Demande de Fred (« pas la peine de faire apparaître toutes les faces dans le bandeau de droite car on sélectionne le point souhaité dans la fenêtre 3D ; grossis légèrement ces points »).
+
+- **Aligner** (48-assemblage-placement) : plus un bouton par point d'accroche dans le panneau ; une ligne renvoie à la vue. Repères toujours proposés.
+- **Points d'accroche** (48-assemblage-accroches) : 5 px de rayon (3 avant), clic pris à 12 px (9 avant).
+- Esquisse (V1.7.59) : glisser sur un point « Fixe » — de nouveau le message « Entité fixée 🔒 ».
+
+**Tests** : `test_assemblage_points_vue`.
+
+## V1.7.61 - Esquisse : une cote de référence ne bloque plus le rayon (12/12/2026)
+
+Demande de Fred (dernière esquisse en erreur après un changement de Ø : « cela ne devrait plus arriver »).
+
+- **Cote de rayon ou de Ø de référence** (50-esquisse-2, `rLocked`) : grise, elle mesure le rayon sans le figer. Avant, l'arc de construction coté en référence gardait son rayon ; le Ø du cercle changé, le bout de l'arc posé dessus ne suivait plus (écart 0,63 mm), le contour s'ouvrait et la découpe disparaissait. Une esquisse déjà touchée se répare en l'ouvrant puis en la validant.
+
+**Tests** : `test_cote_reference_rayon`.
+
+## V1.7.62 - Mise en plan : rayon perpendiculaire à l'arc, axes d'un oblong en arc entamé (12/12/2026)
+
+Demandes de Fred (« le rayon doit suivre sa courbe et rester perpendiculaire » ; « ne fonctionne pas le trait d'axe quand coupé »).
+
+- **Cote de rayon d'un arc, texte au-delà de son bout** (98-mep-70) : la flèche reste sur le rayon qui passe par le texte, donc perpendiculaire à l'arc, et l'arc est prolongé en trait fin jusqu'à elle (arc d'axe d'un oblong en arc…). Avant, la flèche était ramenée au bout de l'arc et le trait partait de travers. Même chose pour un Ø à une flèche.
+- **Oblong en arc dont un bout est entamé** par une autre forme (rainure qui le traverse) (98-mep-71) : reconnu quand même s'il reste au moins 60° du bout ; l'outil Axes et les axes automatiques le trouvent.
+
+**Tests** : `test_mep_oblong_arc` (bout entamé, rayon perpendiculaire).

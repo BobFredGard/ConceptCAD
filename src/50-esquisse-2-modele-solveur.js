@@ -1361,7 +1361,9 @@ function arcAngles(sk,e){ // angles dérivés des points d'extrémité (e.pa/e.p
   return{a1,a2:a1+d};
 }
 function rLocked(sk,e){
-  return !!e.proj||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
+  // V1.7.61 (Fred, 12/12 : esquisse cassée après un Ø changé) : une cote de RÉFÉRENCE (grise) mesure le rayon, elle ne
+  // le bloque pas — l'arc de construction R11,4 coté en référence restait figé, le point posé dessus ne suivait plus.
+  return !!e.proj||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>!d.ref&&d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
 }
 function entLocked(sk,e,fix){
   fix=fix||skFixed(sk);

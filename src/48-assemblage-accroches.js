@@ -387,7 +387,7 @@ function asmSnapPick(e){
     if(!F){try{faceEl.textContent='Cette face n’a pas de points d’accroche (ni plane, ni cylindrique) — utilisez une arête circulaire voisine ou un repère.';}catch(err){}return true;}
     A.face={side:A.step,path:path.slice(A.step==='src'?n+1:n),abs:path.slice(),comp:cid,F,items:asmSnapItems(F)};
     asmAlignRefresh();
-    try{faceEl.textContent=asmSnapFaceName(F)+' : '+A.face.items.length+' points d’accroche — cliquez-en un (ou dans le panneau).';}catch(err){}
+    try{faceEl.textContent=asmSnapFaceName(F)+' : '+A.face.items.length+' points d’accroche — cliquez-en un dans la vue.';}catch(err){}
     return true;
   }
   return false;
@@ -398,14 +398,16 @@ function asmSnapChoose(i){
   A.face=null;
   if(f.side==='src')asmAlignSetSrc(rel);else asmAlignSetDst(rel);
 }
+const ASM_SNAP_PX=5,ASM_SNAP_PICK_PX=12;
 function asmSnapMarks(put,G){
-  // Points de la face choisie : points de 3 px de rayon, cliquables à 9 px (asmAlignPickAt) (repère : triade du point retenu)
+  // Points de la face choisie : points de 5 px de rayon (V1.7.60, Fred : « un peu trop petits » ; 3 px avant),
+  // cliquables à 12 px (asmAlignPickAt) (repère : triade du point retenu)
   const A=asmAlign,f=A&&A.face;if(!f)return;
   const W=asmWorld(asm.path)||asmFr0(),V=asmInverse(W),Fi=asmCompose(V,asmWorld(f.abs)||asmFr0());
   f.items.forEach((it,i)=>{
     const Fw=asmCompose(Fi,it.fr);
-    const s=pointEcran(it.e?0xffb020:0x30d158,3,995);
+    const s=pointEcran(it.e?0xffb020:0x30d158,ASM_SNAP_PX,995);
     s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.userData.ap=i;G.add(s);
-    try{const k=3*triadWpp(s.position);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(e){}
+    try{const k=ASM_SNAP_PX*triadWpp(s.position);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(e){}
   });
 }

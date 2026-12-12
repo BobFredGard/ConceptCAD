@@ -193,6 +193,10 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
   // ses extrémités (arc R accroché à un cercle projeté de rayon R − 3e-7) laissait un écart à peine
   // au-dessus de la tolérance du noyau (1e-7) : MakeWire écartait l'arc SANS ERREUR, le contour restait
   // ouvert, et l'extrusion donnait un solide faux qui effaçait la pièce entière.
+  // colle = 'points' (V1.7.59, Fred, 12/12 : oblong circulaire qui ne s'extrudait pas) : chaque arc passe EXACTEMENT
+  // par les points de l'esquisse (arc par trois points : départ, milieu sur son cercle, arrivée). Deux arcs bout à bout
+  // dont les contraintes se contredisent de quelques dix-millièmes (arcs tangents sur des projections) posaient chacun
+  // le point commun sur son propre cercle : écart bien au-dessus de la tolérance du noyau, contour refusé.
   const bati=colle=>{
   const mkW=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
   let rates=0; // arêtes que MakeWire n'a pas pu raccrocher (Add sans erreur levée)
@@ -205,7 +209,7 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
     if(ed.kind==='line'){
       const A=tr.pts[st.from],B=tr.pts[toId];
       if(!A||!B)throw new Error('ligne incomplète');
-      const pa=(colle&&surArc(i-1,st.from))||PW(A.x,A.y),pb=(colle&&surArc(i+1,toId))||PW(B.x,B.y);
+      const pa=(colle===true&&surArc(i-1,st.from))||PW(A.x,A.y),pb=(colle===true&&surArc(i+1,toId))||PW(B.x,B.y);
       const me=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(pa,pb));
       me.Build();if(!me.IsDone())throw new Error('arête ligne impossible');
       ajoute(occBinPush(bin,me.Edge()),ed);
@@ -250,6 +254,15 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
       const dA1=Math.min(norm(aF-an.a1),TAU-norm(aF-an.a1));
       const dA2=Math.min(norm(aF-(an.a2-TAU)),TAU-norm(aF-(an.a2-TAU)));
       let ccw=dA1<=dA2;
+      if(colle==='points'){
+        const dl=ccw?norm(aT-aF):-norm(aF-aT),am=aF+dl/2;
+        if(!(Math.abs(dl)>1e-9))throw new Error('arc aplati');
+        const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(PW(Pf.x,Pf.y),projOnCirc(Cc,a.r,am),PW(Pt.x,Pt.y)));
+        if(!arc.IsDone())throw new Error('arête arc impossible');
+        const me=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
+        me.Build();if(!me.IsDone())throw new Error('arête arc impossible');
+        ajoute(occBinPush(bin,me.Edge()),ed);continue;
+      }
       let P1,P2,rev=false;
       if(ccw){P1=projOnCirc(Cc,a.r,aF);P2=projOnCirc(Cc,a.r,aT);}
       else{P1=projOnCirc(Cc,a.r,aT);P2=projOnCirc(Cc,a.r,aF);rev=true;}
@@ -277,6 +290,12 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
     const r1=bati(true);
     if(!r1.rates){if(r0)occFree(r0.w);return r1.w;}
     occFree(r1.w);
+  }catch(e){}
+  if(cotes)cotes.length=c0;
+  try{
+    const r2=bati('points');
+    if(!r2.rates){if(r0)occFree(r0.w);return r2.w;}
+    occFree(r2.w);
   }catch(e){}
   if(cotes){cotes.length=c0;cotes.push(...noms0);}
   if(e0)throw e0;

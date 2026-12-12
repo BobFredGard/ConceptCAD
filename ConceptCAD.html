@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.57';
+const APP_VER='V1.7.62';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4696,6 +4696,10 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
   // ses extrémités (arc R accroché à un cercle projeté de rayon R − 3e-7) laissait un écart à peine
   // au-dessus de la tolérance du noyau (1e-7) : MakeWire écartait l'arc SANS ERREUR, le contour restait
   // ouvert, et l'extrusion donnait un solide faux qui effaçait la pièce entière.
+  // colle = 'points' (V1.7.59, Fred, 12/12 : oblong circulaire qui ne s'extrudait pas) : chaque arc passe EXACTEMENT
+  // par les points de l'esquisse (arc par trois points : départ, milieu sur son cercle, arrivée). Deux arcs bout à bout
+  // dont les contraintes se contredisent de quelques dix-millièmes (arcs tangents sur des projections) posaient chacun
+  // le point commun sur son propre cercle : écart bien au-dessus de la tolérance du noyau, contour refusé.
   const bati=colle=>{
   const mkW=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
   let rates=0; // arêtes que MakeWire n'a pas pu raccrocher (Add sans erreur levée)
@@ -4708,7 +4712,7 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
     if(ed.kind==='line'){
       const A=tr.pts[st.from],B=tr.pts[toId];
       if(!A||!B)throw new Error('ligne incomplète');
-      const pa=(colle&&surArc(i-1,st.from))||PW(A.x,A.y),pb=(colle&&surArc(i+1,toId))||PW(B.x,B.y);
+      const pa=(colle===true&&surArc(i-1,st.from))||PW(A.x,A.y),pb=(colle===true&&surArc(i+1,toId))||PW(B.x,B.y);
       const me=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(pa,pb));
       me.Build();if(!me.IsDone())throw new Error('arête ligne impossible');
       ajoute(occBinPush(bin,me.Edge()),ed);
@@ -4753,6 +4757,15 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
       const dA1=Math.min(norm(aF-an.a1),TAU-norm(aF-an.a1));
       const dA2=Math.min(norm(aF-(an.a2-TAU)),TAU-norm(aF-(an.a2-TAU)));
       let ccw=dA1<=dA2;
+      if(colle==='points'){
+        const dl=ccw?norm(aT-aF):-norm(aF-aT),am=aF+dl/2;
+        if(!(Math.abs(dl)>1e-9))throw new Error('arc aplati');
+        const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(PW(Pf.x,Pf.y),projOnCirc(Cc,a.r,am),PW(Pt.x,Pt.y)));
+        if(!arc.IsDone())throw new Error('arête arc impossible');
+        const me=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
+        me.Build();if(!me.IsDone())throw new Error('arête arc impossible');
+        ajoute(occBinPush(bin,me.Edge()),ed);continue;
+      }
       let P1,P2,rev=false;
       if(ccw){P1=projOnCirc(Cc,a.r,aF);P2=projOnCirc(Cc,a.r,aT);}
       else{P1=projOnCirc(Cc,a.r,aT);P2=projOnCirc(Cc,a.r,aF);rev=true;}
@@ -4780,6 +4793,12 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
     const r1=bati(true);
     if(!r1.rates){if(r0)occFree(r0.w);return r1.w;}
     occFree(r1.w);
+  }catch(e){}
+  if(cotes)cotes.length=c0;
+  try{
+    const r2=bati('points');
+    if(!r2.rates){if(r0)occFree(r0.w);return r2.w;}
+    occFree(r2.w);
   }catch(e){}
   if(cotes){cotes.length=c0;cotes.push(...noms0);}
   if(e0)throw e0;
@@ -7314,6 +7333,22 @@ function occFaceGreffe(f,ent,bld,locId){
 }
 function occFaceMemoNettoie(sh){try{occt.BRepTools.Clean(sh,true);}catch(e){try{occt.BRepTools.Clean(sh);}catch(e2){}}}
 const OCC_FACES_LOT_MAX=1500; // faces à mailler en un composé de faces isolées ; au-delà : le solide entier
+// V1.7.58 (MERLIN-44-000, entrée dans la pièce du gros STEP) : gros corps dont toutes les faces ont été reprises
+// (aucune à mailler) — liste des entrées gardée par solide d'origine (occEmpRacine) et finesse, avec les empreintes.
+// Reprise contrôlée : mêmes empreintes (occEmpDeja), mêmes entrées toujours gardées, nombre de triangles relu sur une face
+// sur seize ; les faces qui arrivaient sans maillage (quelques-unes) sont vérifiées et greffées comme avant.
+// Évite de relire les 21 600 faces une à une (0,15 s). userData.occFacesTout de la géométrie : couleurs reprises (90-30).
+const occFacesTout=new WeakMap(); // solide d'origine → {pre, L (empreintes), cles, ent, nv (faces sans maillage), col…}
+function occFacesToutRepris(rc,L,pre,F,bld,locId){
+  const m=occFacesTout.get(rc);if(!m||m.pre!==pre||m.cles.length!==F.length||L.length!==F.length)return null;
+  for(let i=0;i<m.cles.length;i++)if(m.L[i]!==L[i]||occFaceMemo.get(m.cles[i])!==m.ent[i])return null;
+  const nv=new Set(m.nv);
+  for(let i=0;i<F.length;i=i===F.length-1?F.length:Math.min(F.length-1,i+16))if(!nv.has(i)&&m.ent[i].nt!==occFaceNbTri(F[i]))return null;
+  for(const i of m.nv)if(occFaceMaillee(F[i]))return null;
+  for(const i of m.nv){const e=m.ent[i];if(e.tri&&!occFaceGreffe(F[i],e,bld,locId))throw new Error('greffe');}
+  for(const e of m.ent)e.g=occFaceMemoGen;
+  return m;
+}
 function occTriPosFaces(shape,defl,ang){
   // Même rendu que occTriPos(shape,defl,ang,true) — {pos,nrm,groups} — et même état du solide à la
   // sortie : entièrement maillé. Rend null si la voie ne s'applique pas (l'appelant prend l'ancien chemin).
@@ -7326,13 +7361,16 @@ function occTriPosFaces(shape,defl,ang){
     const nf=F.length;if(!nf)return null;
     const pre=defl+'|'+ang+'|',K=new Array(nf),ent=new Array(nf),manque=[],neuve=new Array(nf),brutes=new Array(nf);
     const deja=occEmpDeja(shape,F);
-    try{occEmpDeSolide.set(shape,brutes);const rc=occEmpRacine(shape);if(!deja&&rc!==shape)occEmpDeSolide.set(rc,brutes);}catch(e){}
+    const grosC=nf>OCC_FACES_LOT_MAX;
     bld=new occt.BRep_Builder();locId=new occt.TopLoc_Location_1();
+    if(grosC&&deja){touche=true;const t0=occFacesToutRepris(occEmpRacine(shape),deja,pre,F,bld,locId);touche=false;
+      if(t0){occEmpDeSolide.set(shape,deja);occFaceMemoStat.appels++;occFaceMemoStat.faces+=nf;occFaceMemoStat.reprises+=nf;return occFacesAssemble(t0.ent,t0);}}
+    try{occEmpDeSolide.set(shape,brutes);const rc=occEmpRacine(shape);if(!deja&&rc!==shape)occEmpDeSolide.set(rc,brutes);}catch(e){}
     // V1.6.20 (gros STEP percé) : un corps bâti sur un gros import arrive DÉJÀ maillé (maillage de l'import, qui
     // suit le déplacement et la découpe locale) : rien n'était gardé pour ces faces, leurs 500 000 triangles étaient
     // relus au noyau à chaque rejeu (2 s). Au-delà de OCC_FACES_LOT_MAX faces, leurs triangles LUS sont gardés
     // (clé « m| », sans poignée du noyau) et repris tant que la face porte le même nombre de triangles.
-    const grosC=nf>OCC_FACES_LOT_MAX,dejaM=[];
+    const dejaM=[];
     for(let i=0;i<nf;i++){
       const k=deja?deja[i]:occFaceEmpreinte(F[i]);brutes[i]=k;K[i]=k===null?null:pre+k;
       neuve[i]=!occFaceMaillee(F[i]); // déjà maillée à l'arrivée : le mailleur décide, rien n'est gardé
@@ -7371,15 +7409,11 @@ function occTriPosFaces(shape,defl,ang){
         occFaceMemo.set(K[i],e);
       });
     }
-    // assemblage dans l'ordre des faces
-    let nt=0;for(let i=0;i<nf;i++)nt+=ent[i].p.length;
-    const pos=new Float64Array(nt),nrm=new Float64Array(nt),groups=[];
-    let o=0;
-    for(let i=0;i<nf;i++){
-      const e=ent[i],l=e.p.length;if(!l)continue;
-      pos.set(e.p,o);nrm.set(e.n,o);groups.push({f:i,start:o/9,count:l/9});o+=l;
-    }
-    return {pos,nrm,groups};
+    let tout=null;
+    if(grosC&&deja&&K.every(k=>k!==null)){ // faces maillées ici comprises : contrôlées à la reprise (encore gardées ?)
+      const nv=[];for(let i=0;i<nf;i++)if(neuve[i])nv.push(i);
+      tout={pre,L:deja.slice(),cles:K.map((k,i)=>neuve[i]?k:'m|'+k),ent:ent.slice(),nv};occFacesTout.set(occEmpRacine(shape),tout);}
+    return occFacesAssemble(ent,tout);
   }catch(e){
     // greffe ou lecture interrompue : on retire tout ce qui a pu être posé, l'ancien chemin remaille
     occFaceMemoStat.replis++;
@@ -7389,6 +7423,18 @@ function occTriPosFaces(shape,defl,ang){
     F.forEach(f=>{try{f.delete();}catch(e){}});
     try{C&&C.delete();}catch(e){}try{bld&&bld.delete();}catch(e){}try{locId&&locId.delete();}catch(e){}
   }
+}
+function occFacesAssemble(ent,tout){
+  // assemblage dans l'ordre des faces
+  const nf=ent.length;let nt=0;for(let i=0;i<nf;i++)nt+=ent[i].p.length;
+  const pos=new Float64Array(nt),nrm=new Float64Array(nt),groups=[];
+  let o=0;
+  for(let i=0;i<nf;i++){
+    const e=ent[i],l=e.p.length;if(!l)continue;
+    pos.set(e.p,o);nrm.set(e.n,o);groups.push({f:i,start:o/9,count:l/9});o+=l;
+  }
+  const T={pos,nrm,groups};if(tout)T.tout=tout;
+  return T;
 }
 function occTessellateFaces(shape,D,maxTris){
   // Géométrie d'affichage d'un corps par les facettes gardées. null → ancien chemin
@@ -7403,6 +7449,7 @@ function occTessellateFaces(shape,D,maxTris){
   try{g.setAttribute('normal',new THREE.Float32BufferAttribute(occTriNormals(T),3));}
   catch(e){g.computeVertexNormals();}
   g.userData.occGroups=T.groups;
+  if(T.tout)g.userData.occFacesTout=T.tout;
   return g;
 }
 
@@ -25529,7 +25576,7 @@ function asmSnapPick(e){
     if(!F){try{faceEl.textContent='Cette face n’a pas de points d’accroche (ni plane, ni cylindrique) — utilisez une arête circulaire voisine ou un repère.';}catch(err){}return true;}
     A.face={side:A.step,path:path.slice(A.step==='src'?n+1:n),abs:path.slice(),comp:cid,F,items:asmSnapItems(F)};
     asmAlignRefresh();
-    try{faceEl.textContent=asmSnapFaceName(F)+' : '+A.face.items.length+' points d’accroche — cliquez-en un (ou dans le panneau).';}catch(err){}
+    try{faceEl.textContent=asmSnapFaceName(F)+' : '+A.face.items.length+' points d’accroche — cliquez-en un dans la vue.';}catch(err){}
     return true;
   }
   return false;
@@ -25540,15 +25587,17 @@ function asmSnapChoose(i){
   A.face=null;
   if(f.side==='src')asmAlignSetSrc(rel);else asmAlignSetDst(rel);
 }
+const ASM_SNAP_PX=5,ASM_SNAP_PICK_PX=12;
 function asmSnapMarks(put,G){
-  // Points de la face choisie : points de 3 px de rayon, cliquables à 9 px (asmAlignPickAt) (repère : triade du point retenu)
+  // Points de la face choisie : points de 5 px de rayon (V1.7.60, Fred : « un peu trop petits » ; 3 px avant),
+  // cliquables à 12 px (asmAlignPickAt) (repère : triade du point retenu)
   const A=asmAlign,f=A&&A.face;if(!f)return;
   const W=asmWorld(asm.path)||asmFr0(),V=asmInverse(W),Fi=asmCompose(V,asmWorld(f.abs)||asmFr0());
   f.items.forEach((it,i)=>{
     const Fw=asmCompose(Fi,it.fr);
-    const s=pointEcran(it.e?0xffb020:0x30d158,3,995);
+    const s=pointEcran(it.e?0xffb020:0x30d158,ASM_SNAP_PX,995);
     s.position.set(Fw.o[0],Fw.o[1],Fw.o[2]);s.userData.ap=i;G.add(s);
-    try{const k=3*triadWpp(s.position);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(e){}
+    try{const k=ASM_SNAP_PX*triadWpp(s.position);if(isFinite(k)&&k>0)s.scale.setScalar(k);}catch(e){}
   });
 }
 
@@ -27392,7 +27441,7 @@ function asmAlignPickAt(e){
   rayc.ray.copy(asmRay(e));G.updateMatrixWorld(true);
   const ms=[];G.traverse(m=>{if(m.isMesh&&m.userData.am)ms.push(m);});
   // point d'accroche : le plus proche du curseur à l'écran (V1.7.49)
-  const pa=G.children.filter(m=>m.userData.ap!=null),ip=pointEcranProche(e,pa.map(m=>m.getWorldPosition(new THREE.Vector3())),9);
+  const pa=G.children.filter(m=>m.userData.ap!=null),ip=pointEcranProche(e,pa.map(m=>m.getWorldPosition(new THREE.Vector3())),ASM_SNAP_PICK_PX);
   if(ip>=0){asmSnapChoose(pa[ip].userData.ap);return true;}
   const h=rayc.intersectObjects(ms,false)[0];
   if(!h||h.object.userData.am[0]==='x'){
@@ -27431,9 +27480,10 @@ function asmAlignProps(p){
   const choice=(lab,on,fn)=>{const b=mk('button','mini',lab);if(on)b.style.outline='2px solid var(--accent, #0a84ff)';b.onclick=fn;return b;};
   p.appendChild(mk('div','pnl-h','🔗 Aligner « '+o.name+' »'));
   // points d'accroche de la face cliquée (V0.7.2)
+  // V1.7.60 (Fred : « pas la peine de faire apparaître toutes les faces dans le bandeau de droite car on sélectionne
+  // le point souhaité dans la fenêtre 3D ») : plus de bouton par point, une ligne qui renvoie à la vue
   const faceList=side=>{const f=A.face;if(!f||f.side!==side)return;
-    p.appendChild(mk('div','pnl-note','Points d’accroche — '+asmSnapFaceName(f.F)+' :'));
-    const r=mk('div','pnl-btns');f.items.forEach((it,i)=>r.appendChild(choice(it.name,false,()=>asmSnapChoose(i))));p.appendChild(r);};
+    p.appendChild(mk('div','pnl-note','Points d’accroche — '+asmSnapFaceName(f.F)+' : '+f.items.length+' points, cliquez-en un dans la vue.'));};
   p.appendChild(mk('div','pnl-note','1. Repère du composant à poser (ou clic sur une de ses faces : points d’accroche)'));
   const r1=mk('div','pnl-btns');asmFramesOf(me).forEach(f=>r1.appendChild(choice(f.name,A.src!==undefined&&asmRelKey(A.src)===asmRelKey(f.rel),()=>asmAlignSetSrc(f.rel))));
   if(A.src&&A.src.sn)r1.appendChild(choice(asmRelName(me.comp,A.src),true,()=>{}));
@@ -34589,7 +34639,9 @@ function arcAngles(sk,e){ // angles dérivés des points d'extrémité (e.pa/e.p
   return{a1,a2:a1+d};
 }
 function rLocked(sk,e){
-  return !!e.proj||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
+  // V1.7.61 (Fred, 12/12 : esquisse cassée après un Ø changé) : une cote de RÉFÉRENCE (grise) mesure le rayon, elle ne
+  // le bloque pas — l'arc de construction R11,4 coté en référence restait figé, le point posé dessus ne suivait plus.
+  return !!e.proj||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>!d.ref&&d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
 }
 function entLocked(sk,e,fix){
   fix=fix||skFixed(sk);
@@ -44437,6 +44489,14 @@ function skDragHold(sk,anchor){
   skSymCenters(sk).forEach(p=>{if(a.indexOf(p)<0)a.push(p);});
   return a;
 }
+// V1.7.59 (Fred, 12/12 : « malgré le fait qu'elle soit blanche, donc toute fixe… le cercle et les cercles tangents
+// bougent très légèrement ») : ce qui est entièrement contraint (blanc) ne se glisse pas. Des contraintes qui se
+// contredisent de quelques dix-millièmes (arcs tangents posés sur des projections) laissaient le solveur déplacer son
+// compromis à chaque glisser. Sélectionné seulement, comme Fusion.
+function skDragFige(sk,pids,ent){
+  try{const D=skDofInfo(sk);return pids.length>0&&pids.every(p=>D.ptFull(p))&&(!ent||D.entFull(ent));}catch(e){return false;}
+}
+function skDragRefus(sk,pids){try{const fx=skFixed(sk);skStatus(pids.every(p=>fx.has(p))?'Entité fixée 🔒 — retirez « Fixe » pour la déplacer.':'Entièrement contraint (blanc) : rien ne bouge. Retirez une contrainte ou une cote pour le déplacer.');}catch(e){}}
 function skDragRigid(sk,comp){
   // Glisser EN BLOC seulement si la composante peut vraiment se translater (aucun point
   // fixe, origine comprise) et qu'elle est indéformable (esquisse ≤ 3 DDL : translation +
@@ -44631,6 +44691,7 @@ svg.addEventListener('pointerdown',e=>{
       const coin=(sk.constraints||[]).some(c=>c.type==='coincident'&&(c.a===pid||c.b===pid));
       // centre de symétrie saisi (rectangle par le centre non ancré) → toute la forme suit en bloc
       const isCtr=skSymCenters(sk).indexOf(pid)>=0&&!skDragComp(sk,[pid]).pids.some(p=>skFixed(sk).has(p));
+      if(skDragFige(sk,[pid])){skDragRefus(sk,[pid]);renderSkPanel();drawSketch2D();return;}
       if((nShared>1||coin)&&(isCtr||skDragRigid(sk,skDragComp(sk,[pid])))){
         const comp=skDragComp(sk,[pid]);
         const orig={};comp.pids.forEach(p=>{if(sk.points[p])orig[p]={x:sk.points[p].x,y:sk.points[p].y};});
@@ -44658,6 +44719,8 @@ svg.addEventListener('pointerdown',e=>{
         if(R&&sk.points[R.pa]){const pa=R.pa,fx=skFixed(sk).has(pa);
           skDragWalk=null;skDragEnt={x0:wx,y0:wy,pids:[pa],orig:{[pa]:{x:sk.points[pa].x,y:sk.points[pa].y}},anchor:fx?[]:[pa],pushed:false,rigid:true};
           renderSkPanel();drawSketch2D();return;}}
+      const fige0=(ent.t==='spline'?skSplineAllPids(sk,ent):skEntPids(ent)).filter(p=>p&&sk.points[p]);
+      if(skDragFige(sk,fige0,ent)){skDragRefus(sk,fige0);renderSkPanel();drawSketch2D();return;}
       const comp0=skDragComp(sk,skEntPids(ent));
       const rigid=skDragRigid(sk,comp0);
       const comp=rigid?comp0:{pids:(ent.t==='spline'?skSplineAllPids(sk,ent):skEntPids(ent)).filter(p=>p&&sk.points[p]),ents:[ent.id]}; // spline : ses poignées suivent
@@ -102811,6 +102874,11 @@ function importBodyColors(g,bodyId,lin){
     (f.colMode==='piece'||f.colMode==='occ'||(f.colMode==='file'&&importFileColOf(f,f._mesh.geometry.userData.impOcc))||importOccColOf(f,f._mesh.geometry.userData.impOcc)));
   if(!ims.length)return false;
   const tol=Math.max(0.05,2.5*(+lin||0.1)); // deux maillages de la même surface, chacun à lin près
+  // V1.7.58 : mêmes triangles que la fois d'avant (facettes reprises en bloc, 20-25) et mêmes réglages de couleur :
+  // couleurs reprises (MERLIN-44-000 : 0,17 s à chaque entrée dans la pièce)
+  const T0=g.userData.occFacesTout;let cle=null;
+  if(T0){try{cle=JSON.stringify([bodyColorOf(bodyId),tol,ims.map(f=>{const O=f._mesh.geometry.userData.impOcc;return [f.id,f.colMode||'',f._mesh.geometry.uuid,importOccColOf(f,O),f.colMode==='file'?importFileColOf(f,O):null];})]);}catch(e){cle=null;}
+    if(cle&&T0.colCle===cle){if(T0.col)g.setAttribute('color',new THREE.Float32BufferAttribute(T0.col.slice(),3));return !!T0.col;}}
   const P=g.attributes.position.array,n=(P.length/3)|0,col=new Float32Array(n*3);
   const base=new THREE.Color(bodyColorOf(bodyId)),c=new THREE.Color(),p=new THREE.Vector3();
   const G=ims.map(f=>importTriGrid(f._mesh.geometry));
@@ -102832,6 +102900,7 @@ function importBodyColors(g,bodyId,lin){
     if(cc)hit++;const C=cc||base;
     for(let t=gr.start*3,z=(gr.start+gr.count)*3;t<z&&t<n;t++){col[t*3]=C.r;col[t*3+1]=C.g;col[t*3+2]=C.b;}
   });
+  if(T0&&cle){T0.colCle=cle;T0.col=hit?col.slice():null;}
   if(!hit)return false;
   g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   return true;
@@ -125566,16 +125635,28 @@ function filmFrame(){
       let ux=tx-cx,uy=ty+uOff-cy,ul=Math.hypot(ux,uy);
       if(ul<1e-6){ux=1;uy=0;ul=1;}
       ux/=ul;uy/=ul;
-      let ang=Math.atan2(uy,ux);
+      let ang=Math.atan2(uy,ux),prol=null;
+      // V1.7.62 (Fred, 12/12 : « le rayon doit suivre sa courbe et rester perpendiculaire ») : rayon d'un arc, texte
+      // hors de l'arc (axe courbe d'un oblong en arc…) — la flèche reste sur le rayon qui passe par le texte, sur le
+      // prolongement de l'arc, tracé en trait fin depuis son bout. Avant, elle était ramenée au bout de l'arc et le
+      // trait de cote partait de travers. Diamètre à deux flèches : inchangé (son bord opposé doit exister).
+      const radial=d.kind==='rad'||!!d.dia1;
       if(e&&e.t==='A'){
-        const lo=Math.min(e.a0,e.a1),hi=Math.max(e.a0,e.a1);
-        let an=ang;while(an<lo)an+=2*Math.PI;while(an-2*Math.PI>=lo)an-=2*Math.PI;
-        if(an>hi){
+        const lo=Math.min(e.a0,e.a1),hi=Math.max(e.a0,e.a1),T2=2*Math.PI;
+        let an=ang;while(an<lo)an+=T2;while(an-T2>=lo)an-=T2;
+        if(an>hi&&radial&&rr>0){
+          if(an-hi<=lo+T2-an)prol={a:hi,b:an,sw:1};else prol={a:lo,b:an-T2,sw:0};
+        }else if(an>hi){
           const d0=Math.abs(ang-e.a0),d1=Math.abs(ang-e.a1);
           ang=d0<d1?e.a0:e.a1;
         }else ang=an;
       }
       const ex=cx+rr*Math.cos(ang),ey=cy+rr*Math.sin(ang);
+      if(prol){ // prolongement de l'arc : petit vide après son bout, un peu au-delà de la flèche
+        const s=prol.sw?1:-1,g0=prol.a+s*Math.min(MEP_DIM_STYLE.gap/rr,0.2),g1=prol.b+s*MEP_DIM_STYLE.overrun/rr;
+        if(s*(g1-g0)>1e-3){const Pa=a=>(cx+rr*Math.cos(a))+','+(cy+rr*Math.sin(a));
+          draw('path',Object.assign({d:'M'+Pa(g0)+' A'+rr+','+rr+' 0 '+(Math.abs(g1-g0)>Math.PI?1:0)+' '+prol.sw+' '+Pa(g1),fill:'none'},LX));}
+      }
       const pp=mepDimSymbolParts(d,val,d.kind==='dia'?'Ø':'R');
       const str=d.ref?'('+pp.main+')':pp.main; // cote de référence entre parenthèses, comme les longueurs (2026-11-27)
       // leader du texte vers la circonférence, flèche sur l'arête
@@ -125892,8 +125973,12 @@ function filmFrame(){
   function mepAngBin(a){const n=MEP_SLOT_BINS,st=2*Math.PI/n;return ((Math.floor(a/st)%n)+n)%n;}
   function mepASlotFind(els){
     const caps=mepSlotArcGroups(els),all=mepArcCircleGroups(els),cand=[],T=2*Math.PI;
-    for(let i=0;i<caps.length;i++)for(let j=i+1;j<caps.length;j++){
-      const A=caps[i],B=caps[j],w=(A.r+B.r)/2,tol=Math.max(0.01,w*0.002);
+    /* V1.7.62 (Fred, 12/12, MERLIN-44-003 : « ne fonctionne pas le trait d'axe quand coupé ») : un des deux bouts
+       peut être entamé par une autre forme (rainure qui le traverse) — il en reste au moins 60°, son centre donne
+       quand même le bout de l'axe. L'autre bout reste un vrai demi-cercle. */
+    const caps2=caps.concat(all.filter(g=>g.bins.size>=MEP_SLOT_BINS/6&&g.bins.size<MEP_SLOT_BINS/2-3));
+    for(let i=0;i<caps.length;i++)for(let j=i+1;j<caps2.length;j++){
+      const A=caps[i],B=caps2[j],w=(A.r+B.r)/2,tol=Math.max(0.01,w*0.002);
       if(Math.abs(A.r-B.r)>tol)continue;
       for(const G1 of all)for(const G2 of all){
         if(G1===G2||G1.r<=G2.r)continue;
@@ -125905,10 +125990,11 @@ function filmFrame(){
         let d=(aB-aA)%T;if(d<0)d+=T;
         // l'arc extérieur dit de quel côté va la rainure
         let a0=aA,sw=d,c0=A,c1=B;
-        if(!G1.bins.has(mepAngBin(aA+d/2))){a0=aB;sw=T-d;c0=B;c1=A;}
-        // l'extérieur couvre la rainure (coupures du noyau comprises)
+        const cv=b=>G1.bins.has(b)||G2.bins.has(b); // côté extérieur OU intérieur (l'un des deux peut être entamé)
+        if(!cv(mepAngBin(aA+d/2))){a0=aB;sw=T-d;c0=B;c1=A;}
+        // les côtés couvrent la rainure (coupures du noyau comprises)
         let need=0,got=0;const st=T/MEP_SLOT_BINS;
-        for(let a=a0+st;a<a0+sw-st;a+=st){need++;if(G1.bins.has(mepAngBin(a)))got++;}
+        for(let a=a0+st;a<a0+sw-st;a+=st){need++;if(cv(mepAngBin(a)))got++;}
         if(need&&got<0.8*need)continue;
         // les bouts sont tournés vers l'extérieur de la rainure
         const a1=a0+sw;

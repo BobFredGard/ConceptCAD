@@ -172,6 +172,22 @@ function occFaceGreffe(f,ent,bld,locId){
 }
 function occFaceMemoNettoie(sh){try{occt.BRepTools.Clean(sh,true);}catch(e){try{occt.BRepTools.Clean(sh);}catch(e2){}}}
 const OCC_FACES_LOT_MAX=1500; // faces à mailler en un composé de faces isolées ; au-delà : le solide entier
+// V1.7.58 (MERLIN-44-000, entrée dans la pièce du gros STEP) : gros corps dont toutes les faces ont été reprises
+// (aucune à mailler) — liste des entrées gardée par solide d'origine (occEmpRacine) et finesse, avec les empreintes.
+// Reprise contrôlée : mêmes empreintes (occEmpDeja), mêmes entrées toujours gardées, nombre de triangles relu sur une face
+// sur seize ; les faces qui arrivaient sans maillage (quelques-unes) sont vérifiées et greffées comme avant.
+// Évite de relire les 21 600 faces une à une (0,15 s). userData.occFacesTout de la géométrie : couleurs reprises (90-30).
+const occFacesTout=new WeakMap(); // solide d'origine → {pre, L (empreintes), cles, ent, nv (faces sans maillage), col…}
+function occFacesToutRepris(rc,L,pre,F,bld,locId){
+  const m=occFacesTout.get(rc);if(!m||m.pre!==pre||m.cles.length!==F.length||L.length!==F.length)return null;
+  for(let i=0;i<m.cles.length;i++)if(m.L[i]!==L[i]||occFaceMemo.get(m.cles[i])!==m.ent[i])return null;
+  const nv=new Set(m.nv);
+  for(let i=0;i<F.length;i=i===F.length-1?F.length:Math.min(F.length-1,i+16))if(!nv.has(i)&&m.ent[i].nt!==occFaceNbTri(F[i]))return null;
+  for(const i of m.nv)if(occFaceMaillee(F[i]))return null;
+  for(const i of m.nv){const e=m.ent[i];if(e.tri&&!occFaceGreffe(F[i],e,bld,locId))throw new Error('greffe');}
+  for(const e of m.ent)e.g=occFaceMemoGen;
+  return m;
+}
 function occTriPosFaces(shape,defl,ang){
   // Même rendu que occTriPos(shape,defl,ang,true) — {pos,nrm,groups} — et même état du solide à la
   // sortie : entièrement maillé. Rend null si la voie ne s'applique pas (l'appelant prend l'ancien chemin).
@@ -184,13 +200,16 @@ function occTriPosFaces(shape,defl,ang){
     const nf=F.length;if(!nf)return null;
     const pre=defl+'|'+ang+'|',K=new Array(nf),ent=new Array(nf),manque=[],neuve=new Array(nf),brutes=new Array(nf);
     const deja=occEmpDeja(shape,F);
-    try{occEmpDeSolide.set(shape,brutes);const rc=occEmpRacine(shape);if(!deja&&rc!==shape)occEmpDeSolide.set(rc,brutes);}catch(e){}
+    const grosC=nf>OCC_FACES_LOT_MAX;
     bld=new occt.BRep_Builder();locId=new occt.TopLoc_Location_1();
+    if(grosC&&deja){touche=true;const t0=occFacesToutRepris(occEmpRacine(shape),deja,pre,F,bld,locId);touche=false;
+      if(t0){occEmpDeSolide.set(shape,deja);occFaceMemoStat.appels++;occFaceMemoStat.faces+=nf;occFaceMemoStat.reprises+=nf;return occFacesAssemble(t0.ent,t0);}}
+    try{occEmpDeSolide.set(shape,brutes);const rc=occEmpRacine(shape);if(!deja&&rc!==shape)occEmpDeSolide.set(rc,brutes);}catch(e){}
     // V1.6.20 (gros STEP percé) : un corps bâti sur un gros import arrive DÉJÀ maillé (maillage de l'import, qui
     // suit le déplacement et la découpe locale) : rien n'était gardé pour ces faces, leurs 500 000 triangles étaient
     // relus au noyau à chaque rejeu (2 s). Au-delà de OCC_FACES_LOT_MAX faces, leurs triangles LUS sont gardés
     // (clé « m| », sans poignée du noyau) et repris tant que la face porte le même nombre de triangles.
-    const grosC=nf>OCC_FACES_LOT_MAX,dejaM=[];
+    const dejaM=[];
     for(let i=0;i<nf;i++){
       const k=deja?deja[i]:occFaceEmpreinte(F[i]);brutes[i]=k;K[i]=k===null?null:pre+k;
       neuve[i]=!occFaceMaillee(F[i]); // déjà maillée à l'arrivée : le mailleur décide, rien n'est gardé
@@ -229,15 +248,11 @@ function occTriPosFaces(shape,defl,ang){
         occFaceMemo.set(K[i],e);
       });
     }
-    // assemblage dans l'ordre des faces
-    let nt=0;for(let i=0;i<nf;i++)nt+=ent[i].p.length;
-    const pos=new Float64Array(nt),nrm=new Float64Array(nt),groups=[];
-    let o=0;
-    for(let i=0;i<nf;i++){
-      const e=ent[i],l=e.p.length;if(!l)continue;
-      pos.set(e.p,o);nrm.set(e.n,o);groups.push({f:i,start:o/9,count:l/9});o+=l;
-    }
-    return {pos,nrm,groups};
+    let tout=null;
+    if(grosC&&deja&&K.every(k=>k!==null)){ // faces maillées ici comprises : contrôlées à la reprise (encore gardées ?)
+      const nv=[];for(let i=0;i<nf;i++)if(neuve[i])nv.push(i);
+      tout={pre,L:deja.slice(),cles:K.map((k,i)=>neuve[i]?k:'m|'+k),ent:ent.slice(),nv};occFacesTout.set(occEmpRacine(shape),tout);}
+    return occFacesAssemble(ent,tout);
   }catch(e){
     // greffe ou lecture interrompue : on retire tout ce qui a pu être posé, l'ancien chemin remaille
     occFaceMemoStat.replis++;
@@ -247,6 +262,18 @@ function occTriPosFaces(shape,defl,ang){
     F.forEach(f=>{try{f.delete();}catch(e){}});
     try{C&&C.delete();}catch(e){}try{bld&&bld.delete();}catch(e){}try{locId&&locId.delete();}catch(e){}
   }
+}
+function occFacesAssemble(ent,tout){
+  // assemblage dans l'ordre des faces
+  const nf=ent.length;let nt=0;for(let i=0;i<nf;i++)nt+=ent[i].p.length;
+  const pos=new Float64Array(nt),nrm=new Float64Array(nt),groups=[];
+  let o=0;
+  for(let i=0;i<nf;i++){
+    const e=ent[i],l=e.p.length;if(!l)continue;
+    pos.set(e.p,o);nrm.set(e.n,o);groups.push({f:i,start:o/9,count:l/9});o+=l;
+  }
+  const T={pos,nrm,groups};if(tout)T.tout=tout;
+  return T;
 }
 function occTessellateFaces(shape,D,maxTris){
   // Géométrie d'affichage d'un corps par les facettes gardées. null → ancien chemin
@@ -261,6 +288,7 @@ function occTessellateFaces(shape,D,maxTris){
   try{g.setAttribute('normal',new THREE.Float32BufferAttribute(occTriNormals(T),3));}
   catch(e){g.computeVertexNormals();}
   g.userData.occGroups=T.groups;
+  if(T.tout)g.userData.occFacesTout=T.tout;
   return g;
 }
 

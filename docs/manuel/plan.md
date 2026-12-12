@@ -49,7 +49,7 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
 - **Cote** unique (longueur, distance, Ø, rayon, angle) avec **accrochages** imposés (extrémité, milieu, extrême X / Y, intersection), **cotation en chaîne** depuis une ligne de rappel, cotes d'angle sur les quatre secteurs, texte collé à l'arc et déplaçable.
   - Un **cercle ou un arc cliqué donne son centre** : distance, chaîne et ordonnées partent du centre du trou, pas du point cliqué sur le bord.
 - **Oblongs** repérés par leurs 2 centres : un clic de l'outil Axes pose les centres et l'axe ; entraxe et position sont cotés depuis les centres, et suivis quand la pièce change.
-- **Rainures circulaires** (oblong en arc vu de face) : un clic pose l'arc d'axe, les traits vers les centres des bouts et la croix du centre ; les cotes s'accrochent aux centres des bouts.
+- **Rainures circulaires** (oblong en arc vu de face) : un clic pose l'arc d'axe, les traits vers les centres des bouts et la croix du centre ; les cotes s'accrochent aux centres des bouts. Un bout entamé par une autre forme (rainure qui le traverse) est reconnu quand même (V1.7.62). Une cote de rayon sur l'arc d'axe reste perpendiculaire à l'arc, même texte posé au-delà de son bout : l'arc est alors prolongé en trait fin jusqu'à la flèche.
   - Un Ø sur un arc incomplet (bout de rainure) n'a qu'une flèche, et son trait dépasse le centre (ISO 129-1).
   - Au clic droit, un Ø se dessine **complet (2 flèches)** ou **à une flèche, comme un rayon** ; le texte, les flèches et le centre restent sur une seule droite.
   - L'**arc d'axe se cote en rayon ou en diamètre**, et ses **2 traits en angle**.
