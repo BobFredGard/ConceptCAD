@@ -1848,16 +1848,28 @@
       let ux=tx-cx,uy=ty+uOff-cy,ul=Math.hypot(ux,uy);
       if(ul<1e-6){ux=1;uy=0;ul=1;}
       ux/=ul;uy/=ul;
-      let ang=Math.atan2(uy,ux);
+      let ang=Math.atan2(uy,ux),prol=null;
+      // V1.7.62 (Fred, 12/12 : « le rayon doit suivre sa courbe et rester perpendiculaire ») : rayon d'un arc, texte
+      // hors de l'arc (axe courbe d'un oblong en arc…) — la flèche reste sur le rayon qui passe par le texte, sur le
+      // prolongement de l'arc, tracé en trait fin depuis son bout. Avant, elle était ramenée au bout de l'arc et le
+      // trait de cote partait de travers. Diamètre à deux flèches : inchangé (son bord opposé doit exister).
+      const radial=d.kind==='rad'||!!d.dia1;
       if(e&&e.t==='A'){
-        const lo=Math.min(e.a0,e.a1),hi=Math.max(e.a0,e.a1);
-        let an=ang;while(an<lo)an+=2*Math.PI;while(an-2*Math.PI>=lo)an-=2*Math.PI;
-        if(an>hi){
+        const lo=Math.min(e.a0,e.a1),hi=Math.max(e.a0,e.a1),T2=2*Math.PI;
+        let an=ang;while(an<lo)an+=T2;while(an-T2>=lo)an-=T2;
+        if(an>hi&&radial&&rr>0){
+          if(an-hi<=lo+T2-an)prol={a:hi,b:an,sw:1};else prol={a:lo,b:an-T2,sw:0};
+        }else if(an>hi){
           const d0=Math.abs(ang-e.a0),d1=Math.abs(ang-e.a1);
           ang=d0<d1?e.a0:e.a1;
         }else ang=an;
       }
       const ex=cx+rr*Math.cos(ang),ey=cy+rr*Math.sin(ang);
+      if(prol){ // prolongement de l'arc : petit vide après son bout, un peu au-delà de la flèche
+        const s=prol.sw?1:-1,g0=prol.a+s*Math.min(MEP_DIM_STYLE.gap/rr,0.2),g1=prol.b+s*MEP_DIM_STYLE.overrun/rr;
+        if(s*(g1-g0)>1e-3){const Pa=a=>(cx+rr*Math.cos(a))+','+(cy+rr*Math.sin(a));
+          draw('path',Object.assign({d:'M'+Pa(g0)+' A'+rr+','+rr+' 0 '+(Math.abs(g1-g0)>Math.PI?1:0)+' '+prol.sw+' '+Pa(g1),fill:'none'},LX));}
+      }
       const pp=mepDimSymbolParts(d,val,d.kind==='dia'?'Ø':'R');
       const str=d.ref?'('+pp.main+')':pp.main; // cote de référence entre parenthèses, comme les longueurs (2026-11-27)
       // leader du texte vers la circonférence, flèche sur l'arête

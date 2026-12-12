@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1019 versions**, de `2026-09-28b` à `V1.7.61` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1020 versions**, de `2026-09-28b` à `V1.7.62` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11972,3 +11972,12 @@ Demande de Fred (dernière esquisse en erreur après un changement de Ø : « ce
 - **Cote de rayon ou de Ø de référence** (50-esquisse-2, `rLocked`) : grise, elle mesure le rayon sans le figer. Avant, l'arc de construction coté en référence gardait son rayon ; le Ø du cercle changé, le bout de l'arc posé dessus ne suivait plus (écart 0,63 mm), le contour s'ouvrait et la découpe disparaissait. Une esquisse déjà touchée se répare en l'ouvrant puis en la validant.
 
 **Tests** : `test_cote_reference_rayon`.
+
+## V1.7.62 - Mise en plan : rayon perpendiculaire à l'arc, axes d'un oblong en arc entamé (12/12/2026)
+
+Demandes de Fred (« le rayon doit suivre sa courbe et rester perpendiculaire » ; « ne fonctionne pas le trait d'axe quand coupé »).
+
+- **Cote de rayon d'un arc, texte au-delà de son bout** (98-mep-70) : la flèche reste sur le rayon qui passe par le texte, donc perpendiculaire à l'arc, et l'arc est prolongé en trait fin jusqu'à elle (arc d'axe d'un oblong en arc…). Avant, la flèche était ramenée au bout de l'arc et le trait partait de travers. Même chose pour un Ø à une flèche.
+- **Oblong en arc dont un bout est entamé** par une autre forme (rainure qui le traverse) (98-mep-71) : reconnu quand même s'il reste au moins 60° du bout ; l'outil Axes et les axes automatiques le trouvent.
+
+**Tests** : `test_mep_oblong_arc` (bout entamé, rayon perpendiculaire).

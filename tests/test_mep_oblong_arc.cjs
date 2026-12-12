@@ -120,6 +120,30 @@ const out=vm.runInContext(`(function(){
   dD.dia1=true;Ls=traits();
   A(Ls.filter(l=>l['marker-end']||l['marker-start']).length===1&&!Ls.some(l=>Math.hypot((+l.x1+ +l.x2)/2-130,(+l.y1+ +l.y2)/2-100)<1),'Ø à une flèche : une flèche, aucun trait au travers du cercle');
   delete dD.dia1;
+  // 8. V1.7.62 (MERLIN-44-003) : un bout entamé par une rainure qui le traverse (114° restants, côté intérieur
+  // raccourci) — la rainure est quand même reconnue, et l'axe va jusqu'au centre du bout entamé
+  sh.dims.length=0;v.axes.length=0;
+  {const g=rainure(0,0,30,4,0,Math.PI/2);
+   g[3]={t:'A',cx:0,cy:30,r:4,a0:Math.PI/2+0.58,a1:Math.PI/2+2.56};  // 2e bout entamé
+   g[1]={t:'A',cx:0,cy:0,r:26,a0:0,a1:Math.PI/2-0.15};               // côté intérieur coupé avant le bout
+   geo(g.concat([bord]));}
+  S=T.aslotsOf(v);
+  A(S.length===1&&near(S[0].R,30)&&near(S[0].w,4)&&near(S[0].a0,0)&&near(S[0].sw,Math.PI/2),'bout entamé : rainure reconnue, de 0° à 90°');
+  {const g=rainure(0,0,30,4,0,Math.PI/2);g[3]={t:'A',cx:0,cy:30,r:4,a0:Math.PI/2+1.2,a1:Math.PI/2+1.7};geo(g);}
+  A(T.aslotsOf(v).length===0,'bout réduit à un petit arc (30°) : pas une rainure');
+  // 9. V1.7.62 (Fred, 12/12) : rayon d'un arc, texte au-delà du bout de l'arc — la flèche reste sur le rayon
+  // passant par le texte (perpendiculaire à l'arc), l'arc est prolongé en trait fin jusqu'à elle
+  geo(rainure(0,0,30,4,0,Math.PI/2).concat([bord]));
+  const dR={kind:'rad',vid:v.id,a:{x:0,y:0,hint:{t:'ent',i:0}},b:{x:0,y:0},off:10};sh.dims.push(dR);
+  const dessin=()=>{const o=[];T.drawDim((tag,a)=>{if(tag==='line'||tag==='path')o.push(Object.assign({tag},a));return{appendChild(){},setAttribute(){},textContent:''};},dR);return o;};
+  let prol=0;
+  [{x:60,y:-30},{x:-20,y:30},{x:20,y:20},{x:-30,y:-20}].forEach(b=>{dR.b=b;const o=dessin(),ld=o.find(l=>l.tag==='line'&&l['marker-end']);
+    if(!ld){A(false,'rayon texte en '+b.x+','+b.y+' : pas de flèche');return;}
+    const ex=+ld.x2-100,ey=+ld.y2-100,cr=(+ld.x1-100)*ey-(+ld.y1-100)*ex;
+    A(near(Math.hypot(ex,ey),34,1e-6)&&Math.abs(cr)<1e-6*Math.hypot(ex,ey)*Math.hypot(+ld.x1-100,+ld.y1-100)+1e-9,
+      'rayon texte en '+b.x+','+b.y+' : flèche sur le cercle, dans l’axe du centre (perpendiculaire)');
+    if(o.some(l=>l.tag==='path'&&/mepDimX/.test(l.class||'')))prol++;});
+  A(prol>=2,'texte au-delà de l’arc : prolongement de l’arc tracé ('+prol+')');
   return r;
 })();`,ctx);
 out.log.forEach(m=>console.log('  ok  '+m));
