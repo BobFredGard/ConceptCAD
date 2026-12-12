@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1015 versions**, de `2026-09-28b` à `V1.7.57` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1016 versions**, de `2026-09-28b` à `V1.7.58` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11933,3 +11933,14 @@ Demande de Fred (MERLIN-44-000 : entrer dans la pièce du gros STEP figeait l'é
 MERLIN-44-000 : plus long blocage 25 → 2 s (préparation d'une vingtaine de secondes, vue utilisable) ; entrées suivantes en quelques secondes.
 
 **Tests** : `test_assemblage_ouvrir`.
+
+## V1.7.58 - Entrer dans une grosse pièce : quelques dixièmes de moins (12/12/2026)
+
+Demande de Fred (« gagner encore quelques 1/10 de secondes »), MERLIN-44-000, pièce du gros STEP.
+
+- **Triangles repris en bloc** (20-25, `occFacesTout`) : un gros corps dont toutes les faces ont été reprises garde sa liste ; la fois suivante, contrôle par échantillon (comme les empreintes) au lieu de relire les 21 600 faces une à une.
+- **Couleurs du STEP reprises** (90-30, `importBodyColors`) : mêmes triangles et mêmes réglages de couleur → couleurs de la fois d'avant (0,17 s → 0).
+
+Entrée dans la pièce, à partir de la 2e fois : 1,08 → 0,81 s (sans le dessin à l'écran), image identique au point près, couleurs comprises.
+
+**Tests** : `test_facettes_tout`.

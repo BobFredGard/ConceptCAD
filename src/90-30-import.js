@@ -1222,6 +1222,11 @@ function importBodyColors(g,bodyId,lin){
     (f.colMode==='piece'||f.colMode==='occ'||(f.colMode==='file'&&importFileColOf(f,f._mesh.geometry.userData.impOcc))||importOccColOf(f,f._mesh.geometry.userData.impOcc)));
   if(!ims.length)return false;
   const tol=Math.max(0.05,2.5*(+lin||0.1)); // deux maillages de la même surface, chacun à lin près
+  // V1.7.58 : mêmes triangles que la fois d'avant (facettes reprises en bloc, 20-25) et mêmes réglages de couleur :
+  // couleurs reprises (MERLIN-44-000 : 0,17 s à chaque entrée dans la pièce)
+  const T0=g.userData.occFacesTout;let cle=null;
+  if(T0){try{cle=JSON.stringify([bodyColorOf(bodyId),tol,ims.map(f=>{const O=f._mesh.geometry.userData.impOcc;return [f.id,f.colMode||'',f._mesh.geometry.uuid,importOccColOf(f,O),f.colMode==='file'?importFileColOf(f,O):null];})]);}catch(e){cle=null;}
+    if(cle&&T0.colCle===cle){if(T0.col)g.setAttribute('color',new THREE.Float32BufferAttribute(T0.col.slice(),3));return !!T0.col;}}
   const P=g.attributes.position.array,n=(P.length/3)|0,col=new Float32Array(n*3);
   const base=new THREE.Color(bodyColorOf(bodyId)),c=new THREE.Color(),p=new THREE.Vector3();
   const G=ims.map(f=>importTriGrid(f._mesh.geometry));
@@ -1243,6 +1248,7 @@ function importBodyColors(g,bodyId,lin){
     if(cc)hit++;const C=cc||base;
     for(let t=gr.start*3,z=(gr.start+gr.count)*3;t<z&&t<n;t++){col[t*3]=C.r;col[t*3+1]=C.g;col[t*3+2]=C.b;}
   });
+  if(T0&&cle){T0.colCle=cle;T0.col=hit?col.slice():null;}
   if(!hit)return false;
   g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
   return true;
