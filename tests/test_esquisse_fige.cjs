@@ -13,6 +13,6 @@ console.log('     '+JSON.stringify(r));
 ok(r.k1&&r.pt,'cercle blanc (centre fixe, rayon coté) : pas de glisser');
 ok(!r.k2&&!r.l1&&!r.pt2,'cercle et droite libres : glisser comme avant');
 const src=fs.readFileSync(path.join(__dirname,'..','src','60-trim-et-souris.js'),'utf8');
-ok(/if\(skDragFige\(sk,\[pid\]\)\)\{skDragRefus\(\);[^\n]*\n\s*if\(\(nShared>1\|\|coin\)/.test(src),'point saisi : contrôle avant tout glisser');
-ok(/if\(skDragFige\(sk,\(ent\.t==='spline'[^\n]*skDragRefus\(\);[^\n]*\n\s*const comp0=skDragComp/.test(src),'entité saisie (arc, droite…) : contrôle avant tout glisser');
+ok(/if\(skDragFige\(sk,\[pid\]\)\)\{skDragRefus\(sk,\[pid\]\);[^\n]*\n\s*if\(\(nShared>1\|\|coin\)/.test(src),'point saisi : contrôle avant tout glisser');
+ok(/const fige0=\(ent\.t==='spline'[^\n]*\n\s*if\(skDragFige\(sk,fige0,ent\)\)\{skDragRefus\(sk,fige0\);[^\n]*\n\s*const comp0=skDragComp/.test(src),'entité saisie (arc, droite…) : contrôle avant tout glisser');
 console.log(ko?'*** ÉCHECS ***':'*** TOUT PASSE ***');process.exit(ko?1:0);

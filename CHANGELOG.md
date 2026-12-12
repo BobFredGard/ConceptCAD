@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1017 versions**, de `2026-09-28b` à `V1.7.59` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1018 versions**, de `2026-09-28b` à `V1.7.60` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11954,3 +11954,13 @@ Demande de Fred (esquisse toute blanche ; en tirant sur un arc tangent ou sur le
 - **Extrusion d'un contour d'arcs qui ne se rejoignent pas tout à fait** (20-10, `occWireFromChain`) : dernier essai où chaque arc passe exactement par les points de l'esquisse (arc par trois points). Avant, deux arcs bout à bout posaient le point commun chacun sur son cercle, à 0,0002 mm l'un de l'autre : « contour non fermé ». Volume vérifié au millième.
 
 **Tests** : `test_esquisse_fige`, `test_oblong_arcs_ecart`.
+
+## V1.7.60 - Assemblage : points d'accroche choisis dans la vue, un peu plus gros (12/12/2026)
+
+Demande de Fred (« pas la peine de faire apparaître toutes les faces dans le bandeau de droite car on sélectionne le point souhaité dans la fenêtre 3D ; grossis légèrement ces points »).
+
+- **Aligner** (48-assemblage-placement) : plus un bouton par point d'accroche dans le panneau ; une ligne renvoie à la vue. Repères toujours proposés.
+- **Points d'accroche** (48-assemblage-accroches) : 5 px de rayon (3 avant), clic pris à 12 px (9 avant).
+- Esquisse (V1.7.59) : glisser sur un point « Fixe » — de nouveau le message « Entité fixée 🔒 ».
+
+**Tests** : `test_assemblage_points_vue`.

@@ -338,7 +338,7 @@ function asmAlignPickAt(e){
   rayc.ray.copy(asmRay(e));G.updateMatrixWorld(true);
   const ms=[];G.traverse(m=>{if(m.isMesh&&m.userData.am)ms.push(m);});
   // point d'accroche : le plus proche du curseur à l'écran (V1.7.49)
-  const pa=G.children.filter(m=>m.userData.ap!=null),ip=pointEcranProche(e,pa.map(m=>m.getWorldPosition(new THREE.Vector3())),9);
+  const pa=G.children.filter(m=>m.userData.ap!=null),ip=pointEcranProche(e,pa.map(m=>m.getWorldPosition(new THREE.Vector3())),ASM_SNAP_PICK_PX);
   if(ip>=0){asmSnapChoose(pa[ip].userData.ap);return true;}
   const h=rayc.intersectObjects(ms,false)[0];
   if(!h||h.object.userData.am[0]==='x'){
@@ -377,9 +377,10 @@ function asmAlignProps(p){
   const choice=(lab,on,fn)=>{const b=mk('button','mini',lab);if(on)b.style.outline='2px solid var(--accent, #0a84ff)';b.onclick=fn;return b;};
   p.appendChild(mk('div','pnl-h','🔗 Aligner « '+o.name+' »'));
   // points d'accroche de la face cliquée (V0.7.2)
+  // V1.7.60 (Fred : « pas la peine de faire apparaître toutes les faces dans le bandeau de droite car on sélectionne
+  // le point souhaité dans la fenêtre 3D ») : plus de bouton par point, une ligne qui renvoie à la vue
   const faceList=side=>{const f=A.face;if(!f||f.side!==side)return;
-    p.appendChild(mk('div','pnl-note','Points d’accroche — '+asmSnapFaceName(f.F)+' :'));
-    const r=mk('div','pnl-btns');f.items.forEach((it,i)=>r.appendChild(choice(it.name,false,()=>asmSnapChoose(i))));p.appendChild(r);};
+    p.appendChild(mk('div','pnl-note','Points d’accroche — '+asmSnapFaceName(f.F)+' : '+f.items.length+' points, cliquez-en un dans la vue.'));};
   p.appendChild(mk('div','pnl-note','1. Repère du composant à poser (ou clic sur une de ses faces : points d’accroche)'));
   const r1=mk('div','pnl-btns');asmFramesOf(me).forEach(f=>r1.appendChild(choice(f.name,A.src!==undefined&&asmRelKey(A.src)===asmRelKey(f.rel),()=>asmAlignSetSrc(f.rel))));
   if(A.src&&A.src.sn)r1.appendChild(choice(asmRelName(me.comp,A.src),true,()=>{}));
