@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.58';
+const APP_VER='V1.7.59';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4696,6 +4696,10 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
   // ses extrémités (arc R accroché à un cercle projeté de rayon R − 3e-7) laissait un écart à peine
   // au-dessus de la tolérance du noyau (1e-7) : MakeWire écartait l'arc SANS ERREUR, le contour restait
   // ouvert, et l'extrusion donnait un solide faux qui effaçait la pièce entière.
+  // colle = 'points' (V1.7.59, Fred, 12/12 : oblong circulaire qui ne s'extrudait pas) : chaque arc passe EXACTEMENT
+  // par les points de l'esquisse (arc par trois points : départ, milieu sur son cercle, arrivée). Deux arcs bout à bout
+  // dont les contraintes se contredisent de quelques dix-millièmes (arcs tangents sur des projections) posaient chacun
+  // le point commun sur son propre cercle : écart bien au-dessus de la tolérance du noyau, contour refusé.
   const bati=colle=>{
   const mkW=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
   let rates=0; // arêtes que MakeWire n'a pas pu raccrocher (Add sans erreur levée)
@@ -4708,7 +4712,7 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
     if(ed.kind==='line'){
       const A=tr.pts[st.from],B=tr.pts[toId];
       if(!A||!B)throw new Error('ligne incomplète');
-      const pa=(colle&&surArc(i-1,st.from))||PW(A.x,A.y),pb=(colle&&surArc(i+1,toId))||PW(B.x,B.y);
+      const pa=(colle===true&&surArc(i-1,st.from))||PW(A.x,A.y),pb=(colle===true&&surArc(i+1,toId))||PW(B.x,B.y);
       const me=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(pa,pb));
       me.Build();if(!me.IsDone())throw new Error('arête ligne impossible');
       ajoute(occBinPush(bin,me.Edge()),ed);
@@ -4753,6 +4757,15 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
       const dA1=Math.min(norm(aF-an.a1),TAU-norm(aF-an.a1));
       const dA2=Math.min(norm(aF-(an.a2-TAU)),TAU-norm(aF-(an.a2-TAU)));
       let ccw=dA1<=dA2;
+      if(colle==='points'){
+        const dl=ccw?norm(aT-aF):-norm(aF-aT),am=aF+dl/2;
+        if(!(Math.abs(dl)>1e-9))throw new Error('arc aplati');
+        const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(PW(Pf.x,Pf.y),projOnCirc(Cc,a.r,am),PW(Pt.x,Pt.y)));
+        if(!arc.IsDone())throw new Error('arête arc impossible');
+        const me=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
+        me.Build();if(!me.IsDone())throw new Error('arête arc impossible');
+        ajoute(occBinPush(bin,me.Edge()),ed);continue;
+      }
       let P1,P2,rev=false;
       if(ccw){P1=projOnCirc(Cc,a.r,aF);P2=projOnCirc(Cc,a.r,aT);}
       else{P1=projOnCirc(Cc,a.r,aT);P2=projOnCirc(Cc,a.r,aF);rev=true;}
@@ -4780,6 +4793,12 @@ function occWireFromChain(sk,tr,chain,bin,z0,cotes){
     const r1=bati(true);
     if(!r1.rates){if(r0)occFree(r0.w);return r1.w;}
     occFree(r1.w);
+  }catch(e){}
+  if(cotes)cotes.length=c0;
+  try{
+    const r2=bati('points');
+    if(!r2.rates){if(r0)occFree(r0.w);return r2.w;}
+    occFree(r2.w);
   }catch(e){}
   if(cotes){cotes.length=c0;cotes.push(...noms0);}
   if(e0)throw e0;
@@ -44465,6 +44484,14 @@ function skDragHold(sk,anchor){
   skSymCenters(sk).forEach(p=>{if(a.indexOf(p)<0)a.push(p);});
   return a;
 }
+// V1.7.59 (Fred, 12/12 : « malgré le fait qu'elle soit blanche, donc toute fixe… le cercle et les cercles tangents
+// bougent très légèrement ») : ce qui est entièrement contraint (blanc) ne se glisse pas. Des contraintes qui se
+// contredisent de quelques dix-millièmes (arcs tangents posés sur des projections) laissaient le solveur déplacer son
+// compromis à chaque glisser. Sélectionné seulement, comme Fusion.
+function skDragFige(sk,pids,ent){
+  try{const D=skDofInfo(sk);return pids.length>0&&pids.every(p=>D.ptFull(p))&&(!ent||D.entFull(ent));}catch(e){return false;}
+}
+function skDragRefus(){try{skStatus('Entièrement contraint (blanc) : rien ne bouge. Retirez une contrainte ou une cote pour le déplacer.');}catch(e){}}
 function skDragRigid(sk,comp){
   // Glisser EN BLOC seulement si la composante peut vraiment se translater (aucun point
   // fixe, origine comprise) et qu'elle est indéformable (esquisse ≤ 3 DDL : translation +
@@ -44659,6 +44686,7 @@ svg.addEventListener('pointerdown',e=>{
       const coin=(sk.constraints||[]).some(c=>c.type==='coincident'&&(c.a===pid||c.b===pid));
       // centre de symétrie saisi (rectangle par le centre non ancré) → toute la forme suit en bloc
       const isCtr=skSymCenters(sk).indexOf(pid)>=0&&!skDragComp(sk,[pid]).pids.some(p=>skFixed(sk).has(p));
+      if(skDragFige(sk,[pid])){skDragRefus();renderSkPanel();drawSketch2D();return;}
       if((nShared>1||coin)&&(isCtr||skDragRigid(sk,skDragComp(sk,[pid])))){
         const comp=skDragComp(sk,[pid]);
         const orig={};comp.pids.forEach(p=>{if(sk.points[p])orig[p]={x:sk.points[p].x,y:sk.points[p].y};});
@@ -44686,6 +44714,7 @@ svg.addEventListener('pointerdown',e=>{
         if(R&&sk.points[R.pa]){const pa=R.pa,fx=skFixed(sk).has(pa);
           skDragWalk=null;skDragEnt={x0:wx,y0:wy,pids:[pa],orig:{[pa]:{x:sk.points[pa].x,y:sk.points[pa].y}},anchor:fx?[]:[pa],pushed:false,rigid:true};
           renderSkPanel();drawSketch2D();return;}}
+      if(skDragFige(sk,(ent.t==='spline'?skSplineAllPids(sk,ent):skEntPids(ent)).filter(p=>p&&sk.points[p]),ent)){skDragRefus();renderSkPanel();drawSketch2D();return;}
       const comp0=skDragComp(sk,skEntPids(ent));
       const rigid=skDragRigid(sk,comp0);
       const comp=rigid?comp0:{pids:(ent.t==='spline'?skSplineAllPids(sk,ent):skEntPids(ent)).filter(p=>p&&sk.points[p]),ents:[ent.id]}; // spline : ses poignées suivent

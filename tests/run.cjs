@@ -240,6 +240,8 @@ const SUITES = [
   "test_import_differe",
   "test_assemblage_ouvrir",
   "test_facettes_tout",
+  "test_esquisse_fige",
+  "test_oblong_arcs_ecart",
   "test_step_a_part",
   "test_suppression_deja",
   "test_brouillon_image",

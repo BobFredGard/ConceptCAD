@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1016 versions**, de `2026-09-28b` à `V1.7.58` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1017 versions**, de `2026-09-28b` à `V1.7.59` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11944,3 +11944,13 @@ Demande de Fred (« gagner encore quelques 1/10 de secondes »), MERLIN-44-000, 
 Entrée dans la pièce, à partir de la 2e fois : 1,08 → 0,81 s (sans le dessin à l'écran), image identique au point près, couleurs comprises.
 
 **Tests** : `test_facettes_tout`.
+
+## V1.7.59 - Esquisse : ce qui est blanc ne bouge plus à la souris, oblong circulaire extrudé (12/12/2026)
+
+Demande de Fred (esquisse toute blanche ; en tirant sur un arc tangent ou sur les deux droites de l'angle, les cercles tangents bougeaient très légèrement).
+
+- **Glisser refusé sur ce qui est entièrement contraint** (60, `skDragFige`) : point, droite, arc ou cercle blanc reste sélectionné, rien ne bouge, message dans la barre d'état. Cause : des contraintes qui se contredisent de quelques dix-millièmes de mm (arcs tangents appuyés sur des projections) ; le solveur déplaçait son compromis à chaque glisser.
+
+- **Extrusion d'un contour d'arcs qui ne se rejoignent pas tout à fait** (20-10, `occWireFromChain`) : dernier essai où chaque arc passe exactement par les points de l'esquisse (arc par trois points). Avant, deux arcs bout à bout posaient le point commun chacun sur son cercle, à 0,0002 mm l'un de l'autre : « contour non fermé ». Volume vérifié au millième.
+
+**Tests** : `test_esquisse_fige`, `test_oblong_arcs_ecart`.

@@ -434,6 +434,14 @@ function skDragHold(sk,anchor){
   skSymCenters(sk).forEach(p=>{if(a.indexOf(p)<0)a.push(p);});
   return a;
 }
+// V1.7.59 (Fred, 12/12 : « malgré le fait qu'elle soit blanche, donc toute fixe… le cercle et les cercles tangents
+// bougent très légèrement ») : ce qui est entièrement contraint (blanc) ne se glisse pas. Des contraintes qui se
+// contredisent de quelques dix-millièmes (arcs tangents posés sur des projections) laissaient le solveur déplacer son
+// compromis à chaque glisser. Sélectionné seulement, comme Fusion.
+function skDragFige(sk,pids,ent){
+  try{const D=skDofInfo(sk);return pids.length>0&&pids.every(p=>D.ptFull(p))&&(!ent||D.entFull(ent));}catch(e){return false;}
+}
+function skDragRefus(){try{skStatus('Entièrement contraint (blanc) : rien ne bouge. Retirez une contrainte ou une cote pour le déplacer.');}catch(e){}}
 function skDragRigid(sk,comp){
   // Glisser EN BLOC seulement si la composante peut vraiment se translater (aucun point
   // fixe, origine comprise) et qu'elle est indéformable (esquisse ≤ 3 DDL : translation +
@@ -628,6 +636,7 @@ svg.addEventListener('pointerdown',e=>{
       const coin=(sk.constraints||[]).some(c=>c.type==='coincident'&&(c.a===pid||c.b===pid));
       // centre de symétrie saisi (rectangle par le centre non ancré) → toute la forme suit en bloc
       const isCtr=skSymCenters(sk).indexOf(pid)>=0&&!skDragComp(sk,[pid]).pids.some(p=>skFixed(sk).has(p));
+      if(skDragFige(sk,[pid])){skDragRefus();renderSkPanel();drawSketch2D();return;}
       if((nShared>1||coin)&&(isCtr||skDragRigid(sk,skDragComp(sk,[pid])))){
         const comp=skDragComp(sk,[pid]);
         const orig={};comp.pids.forEach(p=>{if(sk.points[p])orig[p]={x:sk.points[p].x,y:sk.points[p].y};});
@@ -655,6 +664,7 @@ svg.addEventListener('pointerdown',e=>{
         if(R&&sk.points[R.pa]){const pa=R.pa,fx=skFixed(sk).has(pa);
           skDragWalk=null;skDragEnt={x0:wx,y0:wy,pids:[pa],orig:{[pa]:{x:sk.points[pa].x,y:sk.points[pa].y}},anchor:fx?[]:[pa],pushed:false,rigid:true};
           renderSkPanel();drawSketch2D();return;}}
+      if(skDragFige(sk,(ent.t==='spline'?skSplineAllPids(sk,ent):skEntPids(ent)).filter(p=>p&&sk.points[p]),ent)){skDragRefus();renderSkPanel();drawSketch2D();return;}
       const comp0=skDragComp(sk,skEntPids(ent));
       const rigid=skDragRigid(sk,comp0);
       const comp=rigid?comp0:{pids:(ent.t==='spline'?skSplineAllPids(sk,ent):skEntPids(ent)).filter(p=>p&&sk.points[p]),ents:[ent.id]}; // spline : ses poignées suivent
