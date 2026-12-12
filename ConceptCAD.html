@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.60';
+const APP_VER='V1.7.61';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -34639,7 +34639,9 @@ function arcAngles(sk,e){ // angles dérivés des points d'extrémité (e.pa/e.p
   return{a1,a2:a1+d};
 }
 function rLocked(sk,e){
-  return !!e.proj||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
+  // V1.7.61 (Fred, 12/12 : esquisse cassée après un Ø changé) : une cote de RÉFÉRENCE (grise) mesure le rayon, elle ne
+  // le bloque pas — l'arc de construction R11,4 coté en référence restait figé, le point posé dessus ne suivait plus.
+  return !!e.proj||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>!d.ref&&d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
 }
 function entLocked(sk,e,fix){
   fix=fix||skFixed(sk);

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1018 versions**, de `2026-09-28b` à `V1.7.60` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1019 versions**, de `2026-09-28b` à `V1.7.61` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11964,3 +11964,11 @@ Demande de Fred (« pas la peine de faire apparaître toutes les faces dans le b
 - Esquisse (V1.7.59) : glisser sur un point « Fixe » — de nouveau le message « Entité fixée 🔒 ».
 
 **Tests** : `test_assemblage_points_vue`.
+
+## V1.7.61 - Esquisse : une cote de référence ne bloque plus le rayon (12/12/2026)
+
+Demande de Fred (dernière esquisse en erreur après un changement de Ø : « cela ne devrait plus arriver »).
+
+- **Cote de rayon ou de Ø de référence** (50-esquisse-2, `rLocked`) : grise, elle mesure le rayon sans le figer. Avant, l'arc de construction coté en référence gardait son rayon ; le Ø du cercle changé, le bout de l'arc posé dessus ne suivait plus (écart 0,63 mm), le contour s'ouvrait et la découpe disparaissait. Une esquisse déjà touchée se répare en l'ouvrant puis en la validant.
+
+**Tests** : `test_cote_reference_rayon`.

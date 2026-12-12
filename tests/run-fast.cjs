@@ -155,6 +155,7 @@ const SUITES = [
   'test_esquisse_fige',
   'test_oblong_arcs_ecart',
   'test_assemblage_points_vue',
+  'test_cote_reference_rayon',
   'test_step_a_part',
   'test_suppression_deja',
   'test_brouillon_image',
