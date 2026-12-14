@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1024 versions**, de `2026-09-28b` à `V1.7.66` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1025 versions**, de `2026-09-28b` à `V1.7.67` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12014,3 +12014,13 @@ Demande de Fred : « quand on fait une extrusion, mettre le focus sur la valeur 
 - **Curseur dans Distance** (70-extrusion-dynamique extDynPanel) : à la création d'une extrusion (bouton ou touche E), le champ Distance reçoit le curseur, valeur sélectionnée : taper la remplace, Entrée l'applique. Une seule fois par extrusion (un panneau redessiné ne reprend pas le curseur), jamais si l'on est déjà dans un autre champ, rien quand on modifie une extrusion existante.
 
 **Tests** : `test_extrusion_focus_distance`.
+
+## V1.7.67 - La pièce ne disparaît plus au perçage d'une répétition (14/12/2026)
+
+Fred, MERLIN-43-002 : « problème de pièce qui disparaît au dernier perçage ! ou répétition », « dès que je mets le trou taraudé dans la répétition, la pièce disparaît ».
+
+- **Cause** : le lamage Ø14 d'un perçage lamé est tangent à la paroi d'un bossage de 15 mm (contact sur une ligne). Le solide reste jugé valide, mais le noyau se trompe ensuite : la fusion du bossage recopié par la répétition rendait 6 000 mm³ de trop (boîte juste, 6 faces gardées à l'envers), puis la découpe du perçage taraudé recopié rendait une pièce vide. Décaler le trou de 0,1 mm suffisait ; ni la tolérance ni la réparation de forme n'aidaient.
+- **Contrôle par le volume** (20-10 occBoolVerifie) : après chaque union et chaque découpe, le volume doit rester possible (union : pas plus que les deux réunies ; découpe : pas plus retiré que l'outil). Sinon le calcul est refait avec une tolérance, puis en collage (« GlueFull », qui donne la bonne fusion ici) ; une reprise n'est gardée que si elle est plausible et valide. Aussi pour les perçages en composé (occCutKids) et dans le calcul à part (21, worker).
+- **Coût presque nul** : seules les faces qui changent sont pesées (part de chaque face au volume, 20-10 occBoolPart / occBoolEcart) ; les faces gardées s'annulent, sauf si le noyau les a gardées à l'envers — l'erreur de MERLIN : 6 faces retournées, +6 105 mm³. Peser la pièce entière doublait le rejeu de Cavité Test (0,57 → 1,17 s) ; ainsi : 0,57 → 0,57 s, Cavité Usinage 0,65 → 0,66 s. MERLIN-43-002 rejouée en entier : 2 reprises, pièce entière et valide.
+
+**Tests** : `test_booleen_volume`.

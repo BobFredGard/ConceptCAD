@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.66';
+const APP_VER='V1.7.67';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -4989,23 +4989,78 @@ function occBoolAbsurde(kind,A,T,R,m){
   }
   return false;
 }
-function occBoolFuzzy(kind,a,b,fz){
+function occBoolFuzzy(kind,a,b,fz,glue){
   const c=kind==='cut'?new occt.BRepAlgoAPI_Cut_1():new occt.BRepAlgoAPI_Fuse_1();
   const L1=new occt.TopTools_ListOfShape_1(),L2=new occt.TopTools_ListOfShape_1();
   try{
-    occAjoute(L1,a);occAjoute(L2,b);c.SetArguments(L1);c.SetTools(L2);c.SetFuzzyValue(fz);
+    occAjoute(L1,a);occAjoute(L2,b);c.SetArguments(L1);c.SetTools(L2);if(fz)c.SetFuzzyValue(fz);
+    if(glue&&occt.BOPAlgo_GlueEnum)c.SetGlue(occt.BOPAlgo_GlueEnum[glue]);
     const pr=new occt.Message_ProgressRange_1();try{c.Build(pr);}finally{try{pr.delete();}catch(e){}}
     if(!c.IsDone())return null;
     const s=c.Shape();if(s)nomsTransmet([a,b],c,s);
     return s;
   }finally{try{c.delete();}catch(e){}try{L1.delete();}catch(e){}try{L2.delete();}catch(e){}}
 }
+/* V1.7.67 (Fred, 14/12, MERLIN-43-002 : « pièce qui disparaît au dernier perçage ou à la répétition ») : contrôle
+   par le VOLUME. Un lamage Ø14 tangent à la paroi d'un bossage (contact sur une ligne) laissait un solide jugé valide
+   mais qui trompait le noyau ensuite : chaque fusion rendait un volume faux (+6 000 mm³, boîte juste), puis la
+   découpe du perçage suivant rendait une pièce VIDE. Volume rendu impossible → refait (tolérance, puis collage
+   « GlueFull », qui donne la bonne fusion ici) ; une reprise n'est gardée que plausible ET valide.
+   Coût : seules les faces qui CHANGENT sont pesées — chaque face apporte au volume sa part (prisme vers l'origine,
+   BRepGProp_Vinert sur le domaine de la face) ; les faces gardées telles quelles s'annulent entre avant et après.
+   Une face gardée mais RETOURNÉE compte aussi : c'est l'erreur de MERLIN (6 faces gardées à l'envers = +6 105 mm³).
+   Peser la pièce entière doublait le rejeu d'une pièce à congés (Cavité Test : 0,57 → 1,17 s). */
+function occBoolPart(f,P0){
+  const fc=occt.TopoDS.Face_1(f),v=new occt.BRepGProp_Vinert(),F=new occt.BRepGProp_Face_2(fc,false),D=new occt.BRepGProp_Domain();
+  try{v.SetLocation(P0);D.Init(fc);v.Perform(F,D);return v.Mass();}
+  finally{[v,F,D,fc].forEach(x=>{try{x.delete();}catch(e){}});}
+}
+function occBoolEcart(a,s){
+  // volume(s) − volume(a) par les seules faces qui diffèrent ; null si la table du noyau manque
+  const MAP=occt.NCollection_IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher;if(!MAP)return null;
+  const ma=new MAP(),P0=new occt.gp_Pnt_3(0,0,0);
+  const fa=occSubShapes(a,'TopAbs_FACE'),fs=occSubShapes(s,'TopAbs_FACE');
+  try{
+    const parIdx=[];fa.forEach(x=>{const i=ma.Add(x);if(!parIdx[i])parIdx[i]=x;}); // même face (au sens près) → même indice
+    const vue=[];let d=0,abs=0;
+    const compte=(x,sg)=>{const v=occBoolPart(x,P0);d+=sg*v;abs+=Math.abs(v);};
+    fs.forEach(x=>{
+      const i=ma.FindIndex(x);
+      if(!i){compte(x,1);return;}                       // face neuve
+      vue[i]=true;
+      if(!parIdx[i].IsEqual(x)){compte(x,1);compte(parIdx[i],-1);} // gardée mais retournée
+    });
+    parIdx.forEach((x,i)=>{if(x&&!vue[i])compte(x,-1);}); // face disparue
+    return {d,abs};
+  }finally{occDispose(fa);occDispose(fs);[ma,P0].forEach(x=>{try{x.delete();}catch(e){}});}
+}
+function occBoolVolAbsurde(kind,a,s,vb){
+  // écart de volume impossible pour ce booléen (union : de 0 à +outil ; découpe : de −outil à 0)
+  const E=occBoolEcart(a,s);if(!E)return false;
+  if(!isFinite(E.d))return true;
+  const tol=2e-3*(E.abs+vb)+1e-2;
+  if(kind==='cut')return E.d>tol||E.d<-vb-tol;
+  if(kind==='fuse')return E.d<-tol||E.d>vb+tol;
+  return false;
+}
 function occBoolVerifie(kind,a,b,s){
   try{
     const A=occBoolBoite(a),T=occBoolBoite(b);
     const tailles=(A?[A[3]-A[0],A[4]-A[1],A[5]-A[2]]:[0]).concat(T?[T[3]-T[0],T[4]-T[1],T[5]-T[2]]:[0]);
     const m=Math.max(0.5,0.01*Math.max(...tailles)); // boîtes à peu près (triangles) : seuls les résultats grossièrement faux sont visés
-    if(!occBoolAbsurde(kind,A,T,occBoolBoite(s),m))return s;
+    if(!occBoolAbsurde(kind,A,T,occBoolBoite(s),m)){
+      let vb;
+      try{vb=Math.abs(occShapeVolume(b));if(!occBoolVolAbsurde(kind,a,s,vb))return s;}catch(e){return s;}
+      // volume impossible : tolérances, puis collage ; reprise gardée si plausible ET valide
+      for(const [fz,glue] of OCC_BOOL_FUZZY.map(x=>[x,null]).concat([[0,'BOPAlgo_GlueFull'],[0,'BOPAlgo_GlueShift']])){
+        let r=null;try{r=occBoolFuzzy(kind,a,b,fz,glue);}catch(e){r=null;}
+        let ok=false;
+        if(r&&!occBoolAbsurde(kind,A,T,occBoolBoite(r),m)){try{ok=!occBoolVolAbsurde(kind,a,r,vb)&&occSolideValide(r);}catch(e){ok=false;}}
+        if(ok){occBoolReprises++;try{s.delete();}catch(e){}return r;}
+        try{r&&r.delete();}catch(e){}
+      }
+      return s;
+    }
     for(const fz of OCC_BOOL_FUZZY){
       let r=null;try{r=occBoolFuzzy(kind,a,b,fz);}catch(e){r=null;}
       if(r&&!occBoolAbsurde(kind,A,T,occBoolBoite(r),m)){occBoolReprises++;try{s.delete();}catch(e){}return r;}
@@ -5135,7 +5190,7 @@ function occCutKids(a,b,kids){
     const s=c.IsDone()?c.Shape():null;
     if(!s||s.IsNull())throw new Error('découpe impossible');
     nomsTransmet([a,b],c,s); // b : le composé porte les noms, ses enfants non
-    return s;
+    return occBoolVerifie('cut',a,b,s); // V1.7.67 : volume impossible → refait (perçage sur une pièce piégée)
   }finally{try{c.delete();}catch(e){}try{la.delete();}catch(e){}try{lt.delete();}catch(e){}}
 }
 function occCommon(a,b){
@@ -14886,7 +14941,7 @@ function delWkSource(){
     occCurvePts,occHlrEdgePts,occHlrPaquet, // V0.99.50 : vues de la mise en plan (21-vues-plan-calcul)
     occDelReboucher,occDelBouchon,occSubShapes,occShellToSolid,occShapeVolume,occShapeCopy,occFuse,occSurfKind,occFaceArea,occFaceCreuse,occDot3,occSub3,occCross3,occDelFlancPoint,occSplitRun,occDelBouchonLisse, // V0.99.58 : trou rebouché
     occDelRaccords,occEdgeTangent,occSurfNormalAt, // V0.99.65 : congés de raccord retirés avec les faces
-    occBoolVerifie,occBoolAbsurde,occBoolFuzzy,occBoolBoite]; // V1.7.24 : booléen impossible refait avec tolérance
+    occBoolVerifie,occBoolAbsurde,occBoolFuzzy,occBoolBoite,occBoolPart,occBoolEcart,occBoolVolAbsurde,occSolideValide]; // V1.7.67 : contrôle par le volume // V1.7.24 : booléen impossible refait avec tolérance
   // Noms uniques (20-05) : le worker n'en porte pas, le rejeu les redonne à la réponse (nomsCompleter)
   return 'function nomsTransmet(a,b,r){return r;}\nfunction nomsApresUnify(){}\nfunction nomsPartage(a,b){return b;}\nlet occt=null,occtReady=false;const EDGE_TOL='+EDGE_TOL+',DEL_ISOLE_MAX='+DEL_ISOLE_MAX+',DEL_BUDGET_S='+DEL_BUDGET_S+',DEL_ESSAI_S='+DEL_ESSAI_S+',DEL_RACCORD_RANGS='+DEL_RACCORD_RANGS+',DEL_BREP_PATH='+JSON.stringify(DEL_BREP_PATH)+',OCC_MESH_SPLIT_FACES='+OCC_MESH_SPLIT_FACES+',DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+',OCC_BOOL_FUZZY='+JSON.stringify(OCC_BOOL_FUZZY)+';let occBoolReprises=0;\n'+fns.map(String).join('\n')+'\n('+delWkMain+')();\n';
 }
