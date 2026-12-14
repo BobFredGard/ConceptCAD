@@ -20,7 +20,7 @@
   - **texte**, avec **toutes les polices de l'ordinateur** (ou un fichier `.ttf`, `.otf`, `.ttc` choisi, gardé pour les fois suivantes) : style, hauteur des majuscules, angle, espacement, interligne, alignement, **miroir** (moules, tampons) ; les lettres sont de vraies courbes, prêtes à **extruder en relief ou en creux** comme tout profil, les contre-formes (intérieur du O, du A…) se choisissent à part ; **double-clic** sur une lettre du texte pour le modifier (texte, police, taille…) ; son point de départ se glisse, se cote et se contraint, le texte suit ; le fichier garde les lettres, il se rouvre même sans la police ;
   - **spline** ;
   - **points** de construction et de perçage (perçage = rond orange, point ordinaire = carré) ;
-  - **projection associative** d'arêtes, **intersection** du plan avec des faces ou un corps ;
+  - **projection associative** d'arêtes (recalée sur son arête au micron près : un bord projeté ne reste jamais quelques millièmes à côté, V1.7.69), **intersection** du plan avec des faces ou un corps ;
   - congé, chanfrein, ajustement ;
   - **décalage 2D comme Fusion** : un clic prend le trait ou toute sa chaîne tangente, aperçu à 3 mm du côté proposé, inverser, des deux côtés ; la copie n'est jamais en construction.
 - **Clic long = choisir sous le clic** (comme Fusion) : quand plusieurs éléments se chevauchent, un appui d'une demi-seconde sans bouger ouvre la liste des points, traits et cotes sous le curseur ; le survol (ou ↑ ↓) allume l'élément, un clic sur sa ligne ou `Entrée` le sélectionne, `Échap` ferme ; `Ctrl` pendant l'appui l'ajoute à la sélection.

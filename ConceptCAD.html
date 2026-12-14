@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.68';
+const APP_VER='V1.7.69';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -32700,6 +32700,7 @@ function projSansOuvrir(sk){
   try{nomsPerteNote(sk.id+'/ouvert',(sk.name||'Esquisse')+' : les arêtes projetées ont changé sur la pièce et ouvriraient le contour — esquisse gardée telle quelle, à vérifier');}catch(e){}
   return false;
 }
+const PROJ_SUIT=1e-4; // mm : écart au-delà duquel une projetée est recalée sur son arête (V1.7.69, avant 0,02)
 function updateAssociativeProjections1(sk){
   let changed=false;
   for(const e of sk.entities){
@@ -32741,7 +32742,11 @@ function updateAssociativeProjections1(sk){
       // 2026-10-16-003 : « d1>0.02||d2>0.02 » était TOUJOURS vrai (l'un des 2 sens de
       // parcours est forcément loin) → chaque projetée « changeait » à chaque passe et la
       // régénération rejouait tout jusqu'à REGEN_MAX_PASS (Cavité Usinage : 16 s au lieu de 2).
-      if(Math.min(d1,d2)>0.02){
+      // V1.7.69 (Fred, 14/12, MERLIN-43-004 : « pourquoi pas une seule face de chaque côté ? ») : au-dessous de
+      // 0,02 mm la projetée ne suivait plus. Bloc passé de 45 à 32 mm, les bords projetés des esquisses posées dessus
+      // s'étaient arrêtés à 16,0023 : semelle et montant 2,3 µm plus larges que le bloc, faces coupées d'un trait.
+      // Recalée dès PROJ_SUIT (0,1 µm) ; revenue pile sur l'arête, elle ne bouge plus à la passe suivante.
+      if(Math.min(d1,d2)>PROJ_SUIT){
         if(d2<d1){ A.x=pr.x2; A.y=pr.y2; B.x=pr.x1; B.y=pr.y1; } else { A.x=pr.x1; A.y=pr.y1; B.x=pr.x2; B.y=pr.y2; }
         changed=true;
       }
@@ -32750,7 +32755,7 @@ function updateAssociativeProjections1(sk){
       const pr=findClosestProjectedEdge(sk,C.x,C.y,projPreferMid(sk,e,EO),'circle',EO);
       if(!pr||pr.type!=='circle') continue;
       if(pr.srcMid)e.srcMid=pr.srcMid;
-      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>0.02 || Math.abs(e.r-pr.r)>0.02){ C.x=pr.cx; C.y=pr.cy; e.r=pr.r; changed=true; }
+      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>PROJ_SUIT || Math.abs(e.r-pr.r)>PROJ_SUIT){ C.x=pr.cx; C.y=pr.cy; e.r=pr.r; changed=true; }
     } else if(e.t==='spline'){
       if(e.proj&&projSplineSuit(sk,e,EO))changed=true;
     } else if(e.t==='arc'){
@@ -32759,7 +32764,7 @@ function updateAssociativeProjections1(sk){
       const pr=findClosestProjectedEdge(sk,mx,my,projPreferMid(sk,e,EO),'arc',EO);
       if(!pr||pr.type!=='arc') continue;
       if(pr.srcMid)e.srcMid=pr.srcMid;
-      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>0.02 || Math.hypot(A.x-pr.x1,A.y-pr.y1)>0.02 || Math.hypot(B.x-pr.x2,B.y-pr.y2)>0.02 || Math.abs(e.r-pr.r)>0.02){
+      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>PROJ_SUIT || Math.hypot(A.x-pr.x1,A.y-pr.y1)>PROJ_SUIT || Math.hypot(B.x-pr.x2,B.y-pr.y2)>PROJ_SUIT || Math.abs(e.r-pr.r)>PROJ_SUIT){
         C.x=pr.cx; C.y=pr.cy; A.x=pr.x1; A.y=pr.y1; B.x=pr.x2; B.y=pr.y2; e.r=pr.r; changed=true;
       }
     }

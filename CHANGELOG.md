@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1026 versions**, de `2026-09-28b` à `V1.7.68` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1027 versions**, de `2026-09-28b` à `V1.7.69` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12033,3 +12033,12 @@ Fred, MERLIN-43-000 : « dès que je me mets à plat dans un plan, voilà le ren
 - **Correction** (10-scene-3d viewNearFit, viewNearBox) : à plat, le plan proche est avancé jusque devant ce qui est affiché (boîte des corps, de l'assemblage, des esquisses — sol et lumières à part, relevée toutes les 0,4 s), sans aller au-delà de ce que la vue ordinaire montrait devant le point visé. Précision ramenée vers 0,01 mm, au zoom comme au recul. Perspective ordinaire inchangée.
 
 **Tests** : `test_vue_plat_profondeur`.
+
+## V1.7.69 - Projetées recalées au micron : une seule face de chaque côté (14/12/2026)
+
+Fred, MERLIN-43-004 : « pourquoi la 004 n’a pas une seule et même face de chaque côté ? » — chaque côté du bloc coupé d’un trait.
+
+- **Cause** : le bloc est passé de 45 à 32 mm de large. Les bords projetés des esquisses posées dessus (semelle de 6 mm, montant) ont suivi, mais se sont arrêtés à 16,0023 mm au lieu de 16. Une projetée n’était recalée qu’au-delà de 0,02 mm d’écart : les 2,3 µm restaient pour toujours, semelle et montant plus larges que le bloc, donc deux plans et deux faces.
+- **Correction** (50-esquisse-1 updateAssociativeProjections1, PROJ_SUIT) : lignes, cercles et arcs projetés recalés sur leur arête dès 0,1 µm d’écart. Revenue pile sur l’arête, une projetée ne bouge plus : pas de rejeu en plus. Les pièces déjà enregistrées se réparent à l’ouverture (MERLIN-43-004 : chaque côté redevient une seule face, de la semelle au dessus).
+
+**Tests** : `test_projection_suit_micron`.
