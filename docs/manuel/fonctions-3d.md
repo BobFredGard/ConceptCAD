@@ -52,6 +52,7 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
   - Une **case à cocher par copie** enlève celle qui tombe mal : dans le panneau, et sous chaque copie dans la vue avec l'option « Cases dans la vue 3D ». Au survol, la copie passe en bleu.
   - Balayages compris, sans esquisses copiées visibles dans l'arbre.
   - Les copies **s'unissent** à leur corps ou deviennent chacune un **nouveau corps**.
+  - Les **quantités** ont de petites flèches **▲ ▼** à côté du nombre : +1 / −1 d'un clic, jamais moins de 2 (l'original et une copie). Une formule part de sa valeur, un nom ƒx est gardé (V1.7.65).
   - Une répétition se répète.
   - Une copie posée sur la face d'une fonction hors répétition garde cette face, et son nom, d'une ouverture à l'autre : la pièce rouverte n'est pas reconstruite pour rien (V1.7.19).
 - **Modifier** :

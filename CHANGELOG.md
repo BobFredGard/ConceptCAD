@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1022 versions**, de `2026-09-28b` à `V1.7.64` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1023 versions**, de `2026-09-28b` à `V1.7.65` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11997,3 +11997,12 @@ Question de Fred (MERLIN-43-000 : « pourquoi la pièce 002 est si foncée ? »)
 - **Reflet minimum des métaux** (12-materiaux matEnvInt, 98-rendu-vue, 98-rendu) : une matière métallique garde au moins 0,6 × son caractère métallique de reflet, même avec « Reflets » à 0, dans la vue 3D comme dans la fenêtre RENDU. Les plastiques et peintures suivent toujours le réglage.
 
 **Tests** : `test_reflet_metaux`.
+
+## V1.7.65 - Répétition : flèches ▲ ▼ sur les quantités (14/12/2026)
+
+Demande de Fred : « ajouter des petites flèches aux quantités pour ajouter ou enlever des quantités ».
+
+- **Flèches ▲ ▼** (40-20-repetitions repQtyInput, repQtyStep, repQtyArrows) : à côté de chaque quantité de répétition, à la création comme à la modification (quantité, quantité en ligne, quantité de la 2ᵉ direction). ▲ ajoute 1, ▼ enlève 1, jamais moins de 2. Une formule part de sa valeur, un nom ƒx est gardé (« N = 4 » → « N = 5 »). L'aperçu rouge suit.
+- 40-40 : la quantité de la 2ᵉ direction est dans une rangée, ses flèches restent à côté du nombre.
+
+**Tests** : `test_repetition_fleches`.

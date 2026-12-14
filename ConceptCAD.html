@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.64';
+const APP_VER='V1.7.65';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -17883,7 +17883,33 @@ function repGenAll(){
 }
 const REPEAT_MAX=200; // garde-fou : une saisie de copies aberrante ne doit pas figer le rejeu
 // Champ QUANTITÉ (original compris) : texte pour accepter ƒx ; ↑ / ↓ ajoutent / retirent 1.
-function repQtyInput(v,tip){const i=document.createElement('input');i.type='text';i.inputMode='numeric';i.style.width='64px';i.value=String(v);i.title=tip;parNumKeys(i);return i;}
+function repQtyInput(v,tip){const i=document.createElement('input');i.type='text';i.inputMode='numeric';i.style.width='64px';i.value=String(v);i.title=tip;parNumKeys(i);
+  // V1.7.65 : petites flèches ▲ ▼ à côté du champ (+1 / −1, jamais sous 2), posées dès que le champ
+  // est placé dans le panneau — toutes les quantités de répétition (création et modification).
+  setTimeout(()=>{if(i.isConnected&&!i.disabled&&!(i.nextSibling&&i.nextSibling._repArr))i.after(repQtyArrows(i));},0);
+  return i;}
+function repQtyStep(i,d){
+  // Valeur actuelle : nombre saisi, ou résultat de la formule (« N*2 », « N = 6 ») ; le nom ƒx est gardé.
+  const s=String(i.value).trim(),m=/^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.*)$/.exec(s),ex=m?m[2]:s;
+  let n=NaN;
+  if(parIsNumber(ex))n=parseFloat(ex.replace(',','.'));
+  else{try{const r=parFxNum(ex);if(r.ok)n=r.v;}catch(e){}}
+  n=Math.round(isFinite(n)?n:repQtyRead(i));
+  const v=Math.max(2,n+d);if(v===n)return;
+  i.value=(m?m[1]+' = ':'')+v;
+  i.dispatchEvent(new Event('change'));
+}
+function repQtyArrows(i){
+  const b=document.createElement('span');b._repArr=1;b.className='repQtyArr';
+  b.style.cssText='display:inline-flex;flex-direction:column;vertical-align:middle;margin-left:3px;gap:1px';
+  [['▲',1,'Ajouter une quantité (+1)'],['▼',-1,'Enlever une quantité (−1, au moins 2)']].forEach(([t,d,tip])=>{
+    const k=document.createElement('button');k.type='button';k.textContent=t;k.title=tip;k.className=d>0?'repQtyPlus':'repQtyMoins';
+    k.style.cssText='width:24px;min-width:0;height:15px;padding:0;margin:0;font-size:9px;line-height:13px;display:block;cursor:pointer';
+    k.onmousedown=e=>e.preventDefault(); // le champ garde son contenu tel quel (pas de « blur » parasite)
+    k.onclick=e=>{e.stopPropagation();repQtyStep(i,d);};
+    b.appendChild(k);});
+  return b;
+}
 function repQtyRead(i){const n=Math.round(parseFloat(String(i.value).replace(',','.')));return n>=2?n:2;}
 function repMaxCopies(v){const n=Math.floor(+v||1);return isFinite(n)?Math.min(REPEAT_MAX,Math.max(1,n)):1;}
 function repCloneSkName(sk){return /\(rép\s*\d+\)\s*$/.test((sk&&sk.name)||'');}
@@ -18738,7 +18764,8 @@ function renderRepPanel(){
       const ax2=document.createElement('select');['X','Y','Z','Face'].forEach(v=>{const op=document.createElement('option');op.value=v;op.textContent=v==='Face'?'Face / arête':v;ax2.appendChild(op);});
       ax2.value=repMode.axis2||'Y';ax2.title='Axe de la 2ᵉ direction';ax2.onchange=()=>{repMode.axis2=ax2.value;delete repMode.dir2;renderRepPanel();};p.appendChild(ax2);
       const c2=repQtyInput((+repMode.copies2||1)+1,'Quantité dans la 2ᵉ direction, original compris');parFx(c2,repMode,'qty2',{keep:1});
-      c2.onchange=()=>{repMode.copies2=repMaxCopies(repQtyRead(c2)-1);repPreviewUpdate();};p.appendChild(c2);
+      c2.onchange=()=>{repMode.copies2=repMaxCopies(repQtyRead(c2)-1);repPreviewUpdate();};
+      {const rq2=document.createElement('div');rq2.className='row';rq2.appendChild(c2);p.appendChild(rq2);} // V1.7.65 : flèches ▲▼ à côté du champ
       const ld=document.createElement('label');ld.textContent=' Distance 2 (mm)';const i2=document.createElement('input');i2.type='text';i2.inputMode='decimal';i2.value=repMode.dist2;parFx(i2,repMode,'dist2',{keep:1});
       i2.onchange=()=>{repMode.dist2=parseFloat(String(i2.value).replace(',','.'))||0;repPreviewUpdate();};ld.appendChild(i2);p.appendChild(ld);
       const bf2=document.createElement('button');bf2.textContent='🎯 Face / arête → 2ᵉ direction';bf2.title='Prend la direction de l’arête sélectionnée (axe d’un cercle) ou la normale de la face sélectionnée';bf2.onclick=()=>repUseSelectedFace2();p.appendChild(bf2);

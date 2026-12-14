@@ -212,6 +212,7 @@ const SUITES = [
   "test_environnement_piece",
   "test_rendu_patine",
   "test_reflet_metaux",
+  "test_repetition_fleches",
   "test_rendu_scene",
   "test_noms_globaux",
   "test_noms_socle",

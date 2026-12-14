@@ -280,6 +280,7 @@ const SUITES = [
   'test_environnement_piece',
   'test_rendu_patine',
   'test_reflet_metaux', // V1.7.64 : un métal garde un reflet minimum (Reflets à 0)
+  'test_repetition_fleches', // V1.7.65 : flèches ▲▼ des quantités de répétition
   'test_rendu_scene',
   'test_fuite_noyau',
   'test_pile_noyau',
