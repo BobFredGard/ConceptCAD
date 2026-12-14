@@ -360,6 +360,7 @@ const SUITES = [
   "test_esquisse_retour_arriere",
   "test_esquisse_aleatoire",
   "test_vue_centre",
+  "test_vue_plat_profondeur",
   "test_ws_pose_cao",
   "test_mise_en_plan",
   "test_mep_step",

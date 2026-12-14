@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.67';
+const APP_VER='V1.7.68';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -1530,6 +1530,52 @@ function viewFlatTick(){ // à chaque image : la vue a tourné → la perspectiv
   if(d.lengthSq()<1e-18)return;
   if(d.normalize().dot(_vwFlat.D)<1-1e-9)viewFlatOff(); // ~0,003° : toute rotation
 }
+/* V1.7.68 — PLAN PROCHE DE LA VUE À PLAT (Fred, MERLIN-43-000 : « dès que je me mets à plat dans un plan,
+   voilà le rendu » — plaques rayées, pièces du dessous qui transparaissent). À 0,3° la caméra recule ~180 fois :
+   avec le plan proche à 0,1 × 180 = 18 mm pour une pièce à 180 m, la profondeur ne distinguait plus que
+   ~10 cm — deux faces à quelques centimètres se battaient pour le même pixel. Le plan proche est avancé
+   jusque devant ce qui est affiché (boîte des objets de la scène, relevée de temps en temps), sans aller
+   au-delà de ce que la vue ordinaire montrait devant le point visé : précision ramenée vers 0,01 mm. */
+const _vnBox=new THREE.Box3(),_vnB=new THREE.Box3(),_vnV=new THREE.Vector3(),_vnDir=new THREE.Vector3();
+let _vnT=0,_vnS=null;
+function viewNearBox(RS){ // boîte de ce qui est affiché : corps, assemblage, esquisses — décor (sol, lumières) à part
+  const now=performance.now();
+  if(_vnS===RS&&now-_vnT<400)return _vnBox;
+  _vnT=now;_vnS=RS;_vnBox.makeEmpty();
+  const skip=new Set([floorMesh]);
+  try{if(typeof vEnvS!=='undefined'&&vEnvS){skip.add(vEnvS.floor);skip.add(vEnvS.sun);}}catch(e){}
+  (RS.children||[]).forEach(o=>{
+    if(!o||!o.visible||skip.has(o)||o.isLight||o.isCamera)return;
+    _vnB.makeEmpty();try{_vnB.expandByObject(o);}catch(e){return;}
+    if(_vnB.isEmpty())return;
+    const sz=_vnB.getSize(_vnV);
+    if(!(Math.max(sz.x,sz.y,sz.z)<1e6))return; // grille, plans d'origine « infinis » : sans effet sur la profondeur
+    _vnBox.union(_vnB);
+  });
+  return _vnBox;
+}
+function viewNearFit(RS){
+  if(!camera||!camera.isPerspectiveCamera||!controls)return;
+  const k=Math.max(1,Math.tan(25*Math.PI/180)/Math.tan((camera.fov||50)*Math.PI/360));
+  if(k<1.5)return; // perspective ordinaire : réglage de camFovApply
+  const dist=camera.position.distanceTo(controls.target);
+  if(!(dist>0))return;
+  const d0=dist*Math.tan((camera.fov||50)*Math.PI/360)/Math.tan(viewFov*Math.PI/360); // recul de la vue ordinaire
+  let nr=dist-Math.max(d0,1),fr=5000*k;
+  const B=viewNearBox(RS||scene);
+  if(!B.isEmpty()){
+    _vnDir.copy(controls.target).sub(camera.position).normalize();
+    let mn=Infinity,mx=-Infinity;
+    for(let i=0;i<8;i++){
+      _vnV.set(i&1?B.max.x:B.min.x,i&2?B.max.y:B.min.y,i&4?B.max.z:B.min.z).sub(camera.position);
+      const z=_vnV.dot(_vnDir);if(z<mn)mn=z;if(z>mx)mx=z;
+    }
+    const m=Math.max(1,(mx-mn)*0.05);
+    nr=Math.min(nr,mn-m);fr=Math.max(fr,mx+m);
+  }
+  nr=Math.max(0.1*k,nr);
+  if(Math.abs(camera.near-nr)>1e-6*nr||camera.far!==fr){camera.near=nr;camera.far=fr;camera.updateProjectionMatrix();}
+}
 function viewLookAt(P,N){
   // « Regarder » : la vue se met en face du plan de normale N (côté de la caméra), centrée sur P,
   // même recul, sans perspective.
@@ -2093,6 +2139,7 @@ function animate(){
   updateLabels();
   const RS=asmRenderScene(); // vue d'assemblage : sa propre scène (47)
   viewDecorTo(RS);
+  try{viewNearFit(RS);}catch(e){} // V1.7.68 : vue à plat, plan proche avancé (profondeur précise)
   try{if(typeof vEnvTick==='function')vEnvTick();}catch(e){} // V0.10.0 : environnement de rendu (98-rendu-vue)
   if(mirrorOn&&floorMesh&&floorMesh.visible&&mirrorCam){ // aussi sous une ambiance de rendu : sinon le sol montrait le dernier reflet calculé, figé
     const vu=updateMirror();mirrorU.uRefl.value=vu?1:0; // caméra sous le sol : pas de reflet (il resterait figé)

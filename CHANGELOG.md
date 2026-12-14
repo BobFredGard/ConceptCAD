@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1025 versions**, de `2026-09-28b` à `V1.7.67` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1026 versions**, de `2026-09-28b` à `V1.7.68` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12024,3 +12024,12 @@ Fred, MERLIN-43-002 : « problème de pièce qui disparaît au dernier perçage 
 - **Coût presque nul** : seules les faces qui changent sont pesées (part de chaque face au volume, 20-10 occBoolPart / occBoolEcart) ; les faces gardées s'annulent, sauf si le noyau les a gardées à l'envers — l'erreur de MERLIN : 6 faces retournées, +6 105 mm³. Peser la pièce entière doublait le rejeu de Cavité Test (0,57 → 1,17 s) ; ainsi : 0,57 → 0,57 s, Cavité Usinage 0,65 → 0,66 s. MERLIN-43-002 rejouée en entier : 2 reprises, pièce entière et valide.
 
 **Tests** : `test_booleen_volume`.
+
+## V1.7.68 - Vue à plat : plus de rayures ni de pièce qui transparaît (14/12/2026)
+
+Fred, MERLIN-43-000 : « dès que je me mets à plat dans un plan, voilà le rendu » — plaques rayées, pièces du dessous visibles à travers celles du dessus.
+
+- **Cause** : en vue à plat (dessus, face, droite, Regarder…), l'angle de champ tombe à 0,3° et la caméra recule ~180 fois pour garder la taille à l'écran. Le plan proche suivait (0,1 × 180 = 18 mm) pour une pièce à des dizaines de mètres : la profondeur ne distinguait plus que ~10 cm, deux faces à quelques millimètres tombaient sur la même valeur et se battaient pour le pixel.
+- **Correction** (10-scene-3d viewNearFit, viewNearBox) : à plat, le plan proche est avancé jusque devant ce qui est affiché (boîte des corps, de l'assemblage, des esquisses — sol et lumières à part, relevée toutes les 0,4 s), sans aller au-delà de ce que la vue ordinaire montrait devant le point visé. Précision ramenée vers 0,01 mm, au zoom comme au recul. Perspective ordinaire inchangée.
+
+**Tests** : `test_vue_plat_profondeur`.
