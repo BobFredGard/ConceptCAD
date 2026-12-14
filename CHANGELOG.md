@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1020 versions**, de `2026-09-28b` à `V1.7.62` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1021 versions**, de `2026-09-28b` à `V1.7.63` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11981,3 +11981,11 @@ Demandes de Fred (« le rayon doit suivre sa courbe et rester perpendiculaire »
 - **Oblong en arc dont un bout est entamé** par une autre forme (rainure qui le traverse) (98-mep-71) : reconnu quand même s'il reste au moins 60° du bout ; l'outil Axes et les axes automatiques le trouvent.
 
 **Tests** : `test_mep_oblong_arc` (bout entamé, rayon perpendiculaire).
+
+## V1.7.63 - Scinder sur un STEP importé (14/12/2026)
+
+Demande de Fred (54621.STEP : « impossible de sélectionner ces rayons dans cet import de step »).
+
+- **Scinder sur un STEP importé seul** (85-scinder) : à l'ouverture de l'outil, le STEP entre dans le calcul exact, comme pour le congé, la coque ou la dépouille. Avant, aucune de ses faces (rayons compris) ne se laissait cliquer. Annulé, le STEP redevient un import affiché tel quel.
+
+**Tests** : `test_suppression_face_step` (Scinder ajouté : ouverture, annulation, face du trou scindée).

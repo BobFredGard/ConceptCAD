@@ -136,6 +136,9 @@ function enterSplitMode(editF){
   const editing=(editF&&editF.type==='xsplit')?editF:null;
   if(splitMode){if(editing&&splitMode.editing===editing.id)return;exitSplitMode(true);}
   if(!occHas()){faceEl.textContent='Scinder : solide exact indisponible (OCCT non chargé).';return;}
+  // V1.7.63 : un STEP seul entre dans la chaîne exacte le temps du mode, comme pour les autres
+  // outils de face (sinon aucune face d'un import n'était cliquable — 54621.STEP de Fred).
+  if(!editing&&!occExactForTool()){faceEl.textContent='Scinder : recalcul impossible.';return;}
   try{if(filMode||filModeX)exitFilletMode(true);}catch(e){}
   try{if(mvMode)exitMoveFaceMode(true);}catch(e){}
   try{if(draftMode)exitDraftMode(true);}catch(e){}
@@ -153,10 +156,8 @@ function enterSplitMode(editF){
     splitMode.faces.forEach(r=>{if(!r._bid)r._bid=editing.body;});
     occSkipFeat=editing.id;
     tlEditLock(editing);
-    try{rebuild();}catch(e){}
+    if(!occExactForTool(true)){try{rebuild();}catch(e){}} // sans la fonction, un STEP peut redevenir seul
     splitMode.faces.forEach(r=>{try{r._ord=splitOrdOf(r);}catch(e){r._ord=-1;}});
-  }else if(!occLive||!occLive.shape){
-    try{rebuild();}catch(e){}
   }
   splitPaint();renderSplitPanel();splitHelp();
 }
@@ -175,6 +176,7 @@ function exitSplitMode(silent){
   const wasEditing=!!splitMode.editing;
   splitMode=null;splitClearHl();
   if(wasEditing){occSkipFeat=null;tlEditUnlock();markDirty();try{rebuild();}catch(e){}}
+  occStepForceEnd();
   if(!silent)renderProps();
 }
 function splitClick(e){

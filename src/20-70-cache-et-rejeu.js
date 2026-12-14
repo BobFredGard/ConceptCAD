@@ -1185,7 +1185,7 @@ function occStepForceEnd(){
   setTimeout(()=>{
     if(!occStepForce)return;
     try{if((typeof filModeX!=='undefined'&&filModeX)||(typeof mvMode!=='undefined'&&mvMode)||
-      (typeof draftMode!=='undefined'&&draftMode)||(typeof coqueMode!=='undefined'&&coqueMode))return;}catch(e){}
+      (typeof draftMode!=='undefined'&&draftMode)||(typeof coqueMode!=='undefined'&&coqueMode)||(typeof splitMode!=='undefined'&&splitMode))return;}catch(e){}
     occStepForce=false;
     if(occLoneStep()){try{rebuild();renderTree();}catch(e){}}
   },0);
