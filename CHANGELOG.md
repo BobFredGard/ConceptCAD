@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1029 versions**, de `2026-09-28b` à `V1.7.71` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1030 versions**, de `2026-09-28b` à `V1.7.72` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12064,3 +12064,12 @@ Fred, MERLIN-43-004 : « faire un congé sur l'arête de gauche, plus grand que 
 - **Limites** : arêtes droites (4 au plus) entre deux faces planes, bande rectangulaire aussi longue que l'arête ; congé à rayon constant, pas les chanfreins.
 
 **Tests** : `test_conge_fini_arete`.
+
+## V1.7.72 - Congés symétriques de nouveau rapides (14/12/2026)
+
+Trouvé par les tests complets de la livraison : depuis V1.7.70, test_symetrie_conges ne finissait plus (plus de 25 min au lieu de 13).
+
+- **Cause** : V1.7.70 gardait toute découpe dont seule la boîte paraissait impossible, si son volume était plausible. Ailleurs que dans les perçages, ces découpes ont besoin d’être refaites avec tolérance : gardées telles quelles, elles bloquaient les congés qui suivent.
+- **Correction** (20-10 occBoolVerifie, perce) : la confirmation par le volume ne vaut plus que pour les perçages (occCutKids), où le filet perdait sa crête. Ailleurs, la règle des boîtes de V1.7.24 revient telle quelle.
+
+**Tests** : `test_symetrie_conges` (871 s), `test_filet_modele`, `test_booleen_volume`, `test_booleen_tolerance`.

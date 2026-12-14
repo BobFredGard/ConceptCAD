@@ -532,7 +532,7 @@ function occBoolVolAbsurde(kind,a,s,vb){
   if(kind==='fuse')return E.d<-tol||E.d>vb+tol;
   return false;
 }
-function occBoolVerifie(kind,a,b,s){
+function occBoolVerifie(kind,a,b,s,perce){
   try{
     const A=occBoolBoite(a),T=occBoolBoite(b);
     const tailles=(A?[A[3]-A[0],A[4]-A[1],A[5]-A[2]]:[0]).concat(T?[T[3]-T[0],T[4]-T[1],T[5]-T[2]]:[0]);
@@ -554,7 +554,8 @@ function occBoolVerifie(kind,a,b,s){
     // boîtes larges (le résultat semblait déborder de 1,3 mm sous la pièce) : depuis que occCutKids est contrôlé
     // (V1.7.67), la découpe juste du filet était refaite avec 0,01 mm de tolérance, qui effaçait sa crête
     // (test_filet_modele 11b). Volume plausible → résultat gardé ; volume non mesurable → règle des boîtes seule.
-    try{const vb=Math.abs(occShapeVolume(b)),E=occBoolEcart(a,s);if(E&&isFinite(E.d)&&!occBoolVolAbsurde(kind,a,s,vb))return s;}catch(e){}
+    // Perçages seulement (perce) : ailleurs la reprise à tolérance reste due (test_symetrie_conges bloquait sans elle).
+    if(perce)try{const vb=Math.abs(occShapeVolume(b)),E=occBoolEcart(a,s);if(E&&isFinite(E.d)&&!occBoolVolAbsurde(kind,a,s,vb))return s;}catch(e){}
     for(const fz of OCC_BOOL_FUZZY){
       let r=null;try{r=occBoolFuzzy(kind,a,b,fz);}catch(e){r=null;}
       if(r&&!occBoolAbsurde(kind,A,T,occBoolBoite(r),m)){occBoolReprises++;try{s.delete();}catch(e){}return r;}
@@ -684,7 +685,7 @@ function occCutKids(a,b,kids){
     const s=c.IsDone()?c.Shape():null;
     if(!s||s.IsNull())throw new Error('découpe impossible');
     nomsTransmet([a,b],c,s); // b : le composé porte les noms, ses enfants non
-    return occBoolVerifie('cut',a,b,s); // V1.7.67 : volume impossible → refait (perçage sur une pièce piégée)
+    return occBoolVerifie('cut',a,b,s,true); // V1.7.67 : volume impossible → refait (perçage sur une pièce piégée) ; V1.7.70 : boîte confirmée par le volume
   }finally{try{c.delete();}catch(e){}try{la.delete();}catch(e){}try{lt.delete();}catch(e){}}
 }
 function occCommon(a,b){
