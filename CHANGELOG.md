@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1023 versions**, de `2026-09-28b` à `V1.7.65` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1024 versions**, de `2026-09-28b` à `V1.7.66` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12006,3 +12006,11 @@ Demande de Fred : « ajouter des petites flèches aux quantités pour ajouter ou
 - 40-40 : la quantité de la 2ᵉ direction est dans une rangée, ses flèches restent à côté du nombre.
 
 **Tests** : `test_repetition_fleches`.
+
+## V1.7.66 - Extrusion : on tape la distance tout de suite (14/12/2026)
+
+Demande de Fred : « quand on fait une extrusion, mettre le focus sur la valeur de l'extrusion pour taper directement cette valeur sans aller choisir le champ ».
+
+- **Curseur dans Distance** (70-extrusion-dynamique extDynPanel) : à la création d'une extrusion (bouton ou touche E), le champ Distance reçoit le curseur, valeur sélectionnée : taper la remplace, Entrée l'applique. Une seule fois par extrusion (un panneau redessiné ne reprend pas le curseur), jamais si l'on est déjà dans un autre champ, rien quand on modifie une extrusion existante.
+
+**Tests** : `test_extrusion_focus_distance`.

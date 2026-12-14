@@ -281,6 +281,7 @@ const SUITES = [
   'test_rendu_patine',
   'test_reflet_metaux', // V1.7.64 : un métal garde un reflet minimum (Reflets à 0)
   'test_repetition_fleches', // V1.7.65 : flèches ▲▼ des quantités de répétition
+  'test_extrusion_focus_distance', // V1.7.66 : curseur dans la distance à la création d'une extrusion
   'test_rendu_scene',
   'test_fuite_noyau',
   'test_pile_noyau',
