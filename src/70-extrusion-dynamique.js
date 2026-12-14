@@ -167,6 +167,12 @@ function extDynPanel(p,f){
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){cd();inp.blur();}e.stopPropagation();});
     const w=mk('div','pnl-btns');w.style.cssText='align-items:center;gap:6px';w.appendChild(inp);w.appendChild(mk('span','pnl-note','mm'+(f.mid?' (course totale)':'')));
     sec('Distance',w);
+    // V1.7.66 (Fred) : à la création, le curseur est déjà dans la distance, valeur sélectionnée — on tape
+    // la valeur sans aller cliquer le champ. Une seule fois : un panneau redessiné ensuite ne le reprend pas.
+    if(E&&E.isNew&&!E.focusDist){E.focusDist=1;
+      setTimeout(()=>{if(!inp.isConnected)return;const a=document.activeElement;
+        if(a&&a!==document.body&&a!==inp&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
+        try{inp.focus({preventScroll:true});inp.select();}catch(e){}},0);}
   }
   // options repliables
   const det=document.createElement('details');det.className='extOpt';det.open=extDynOptOpen;det.style.cssText='margin:8px 0 4px';

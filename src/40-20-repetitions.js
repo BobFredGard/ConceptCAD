@@ -1006,7 +1006,33 @@ function repGenAll(){
 }
 const REPEAT_MAX=200; // garde-fou : une saisie de copies aberrante ne doit pas figer le rejeu
 // Champ QUANTITÉ (original compris) : texte pour accepter ƒx ; ↑ / ↓ ajoutent / retirent 1.
-function repQtyInput(v,tip){const i=document.createElement('input');i.type='text';i.inputMode='numeric';i.style.width='64px';i.value=String(v);i.title=tip;parNumKeys(i);return i;}
+function repQtyInput(v,tip){const i=document.createElement('input');i.type='text';i.inputMode='numeric';i.style.width='64px';i.value=String(v);i.title=tip;parNumKeys(i);
+  // V1.7.65 : petites flèches ▲ ▼ à côté du champ (+1 / −1, jamais sous 2), posées dès que le champ
+  // est placé dans le panneau — toutes les quantités de répétition (création et modification).
+  setTimeout(()=>{if(i.isConnected&&!i.disabled&&!(i.nextSibling&&i.nextSibling._repArr))i.after(repQtyArrows(i));},0);
+  return i;}
+function repQtyStep(i,d){
+  // Valeur actuelle : nombre saisi, ou résultat de la formule (« N*2 », « N = 6 ») ; le nom ƒx est gardé.
+  const s=String(i.value).trim(),m=/^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.*)$/.exec(s),ex=m?m[2]:s;
+  let n=NaN;
+  if(parIsNumber(ex))n=parseFloat(ex.replace(',','.'));
+  else{try{const r=parFxNum(ex);if(r.ok)n=r.v;}catch(e){}}
+  n=Math.round(isFinite(n)?n:repQtyRead(i));
+  const v=Math.max(2,n+d);if(v===n)return;
+  i.value=(m?m[1]+' = ':'')+v;
+  i.dispatchEvent(new Event('change'));
+}
+function repQtyArrows(i){
+  const b=document.createElement('span');b._repArr=1;b.className='repQtyArr';
+  b.style.cssText='display:inline-flex;flex-direction:column;vertical-align:middle;margin-left:3px;gap:1px';
+  [['▲',1,'Ajouter une quantité (+1)'],['▼',-1,'Enlever une quantité (−1, au moins 2)']].forEach(([t,d,tip])=>{
+    const k=document.createElement('button');k.type='button';k.textContent=t;k.title=tip;k.className=d>0?'repQtyPlus':'repQtyMoins';
+    k.style.cssText='width:24px;min-width:0;height:15px;padding:0;margin:0;font-size:9px;line-height:13px;display:block;cursor:pointer';
+    k.onmousedown=e=>e.preventDefault(); // le champ garde son contenu tel quel (pas de « blur » parasite)
+    k.onclick=e=>{e.stopPropagation();repQtyStep(i,d);};
+    b.appendChild(k);});
+  return b;
+}
 function repQtyRead(i){const n=Math.round(parseFloat(String(i.value).replace(',','.')));return n>=2?n:2;}
 function repMaxCopies(v){const n=Math.floor(+v||1);return isFinite(n)?Math.min(REPEAT_MAX,Math.max(1,n)):1;}
 function repCloneSkName(sk){return /\(rép\s*\d+\)\s*$/.test((sk&&sk.name)||'');}

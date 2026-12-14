@@ -10,7 +10,7 @@ Une image soignée de la pièce ou de l'assemblage, en **1920×1080 ou 4K**, enr
   - **couches** : paillettes sous vernis, irisation (titane bleui, peinture nacrée) ;
   - **reliefs procéduraux** : brossé, sablé, moleté, bois ;
   - **patine** par corps : taches de teinte, usure des arêtes vives, salissure des creux, de légère à très usée.
-- **Ambiances** générées à la volée (studio, studio lumineux, atelier, extérieur, scène noire), ou **image HDRI importée** (`.hdr`, `.exr`) dont le soleil porte l'ombre ; gardée par le navigateur, jamais dans le fichier.
+- **Ambiances** générées à la volée (studio, studio lumineux, atelier, extérieur, scène noire), ou **image HDRI importée** (`.hdr`, `.exr`) dont le soleil porte l'ombre ; gardée par le navigateur, jamais dans le fichier. Avec **« Reflets » à 0**, une pièce en métal garde un reflet minimum : elle ne devient plus noire (V1.7.64).
 - **Fond** : dégradé, uni, transparent (PNG détouré), **studio courbe** ou l'HDRI elle-même.
 - **Sol** : miroir, ombre réglable, et **80 supports** à l'échelle réelle, avec galerie de vignettes.
   - Pierre, bois, carrelage, métal, peintures mates, satinées, brillantes et métallisées, textiles, verres dépolis, LED, atelier.

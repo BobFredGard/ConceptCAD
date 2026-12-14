@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.62';
+const APP_VER='V1.7.72';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -1530,6 +1530,52 @@ function viewFlatTick(){ // à chaque image : la vue a tourné → la perspectiv
   if(d.lengthSq()<1e-18)return;
   if(d.normalize().dot(_vwFlat.D)<1-1e-9)viewFlatOff(); // ~0,003° : toute rotation
 }
+/* V1.7.68 — PLAN PROCHE DE LA VUE À PLAT (Fred, MERLIN-43-000 : « dès que je me mets à plat dans un plan,
+   voilà le rendu » — plaques rayées, pièces du dessous qui transparaissent). À 0,3° la caméra recule ~180 fois :
+   avec le plan proche à 0,1 × 180 = 18 mm pour une pièce à 180 m, la profondeur ne distinguait plus que
+   ~10 cm — deux faces à quelques centimètres se battaient pour le même pixel. Le plan proche est avancé
+   jusque devant ce qui est affiché (boîte des objets de la scène, relevée de temps en temps), sans aller
+   au-delà de ce que la vue ordinaire montrait devant le point visé : précision ramenée vers 0,01 mm. */
+const _vnBox=new THREE.Box3(),_vnB=new THREE.Box3(),_vnV=new THREE.Vector3(),_vnDir=new THREE.Vector3();
+let _vnT=0,_vnS=null;
+function viewNearBox(RS){ // boîte de ce qui est affiché : corps, assemblage, esquisses — décor (sol, lumières) à part
+  const now=performance.now();
+  if(_vnS===RS&&now-_vnT<400)return _vnBox;
+  _vnT=now;_vnS=RS;_vnBox.makeEmpty();
+  const skip=new Set([floorMesh]);
+  try{if(typeof vEnvS!=='undefined'&&vEnvS){skip.add(vEnvS.floor);skip.add(vEnvS.sun);}}catch(e){}
+  (RS.children||[]).forEach(o=>{
+    if(!o||!o.visible||skip.has(o)||o.isLight||o.isCamera)return;
+    _vnB.makeEmpty();try{_vnB.expandByObject(o);}catch(e){return;}
+    if(_vnB.isEmpty())return;
+    const sz=_vnB.getSize(_vnV);
+    if(!(Math.max(sz.x,sz.y,sz.z)<1e6))return; // grille, plans d'origine « infinis » : sans effet sur la profondeur
+    _vnBox.union(_vnB);
+  });
+  return _vnBox;
+}
+function viewNearFit(RS){
+  if(!camera||!camera.isPerspectiveCamera||!controls)return;
+  const k=Math.max(1,Math.tan(25*Math.PI/180)/Math.tan((camera.fov||50)*Math.PI/360));
+  if(k<1.5)return; // perspective ordinaire : réglage de camFovApply
+  const dist=camera.position.distanceTo(controls.target);
+  if(!(dist>0))return;
+  const d0=dist*Math.tan((camera.fov||50)*Math.PI/360)/Math.tan(viewFov*Math.PI/360); // recul de la vue ordinaire
+  let nr=dist-Math.max(d0,1),fr=5000*k;
+  const B=viewNearBox(RS||scene);
+  if(!B.isEmpty()){
+    _vnDir.copy(controls.target).sub(camera.position).normalize();
+    let mn=Infinity,mx=-Infinity;
+    for(let i=0;i<8;i++){
+      _vnV.set(i&1?B.max.x:B.min.x,i&2?B.max.y:B.min.y,i&4?B.max.z:B.min.z).sub(camera.position);
+      const z=_vnV.dot(_vnDir);if(z<mn)mn=z;if(z>mx)mx=z;
+    }
+    const m=Math.max(1,(mx-mn)*0.05);
+    nr=Math.min(nr,mn-m);fr=Math.max(fr,mx+m);
+  }
+  nr=Math.max(0.1*k,nr);
+  if(Math.abs(camera.near-nr)>1e-6*nr||camera.far!==fr){camera.near=nr;camera.far=fr;camera.updateProjectionMatrix();}
+}
 function viewLookAt(P,N){
   // « Regarder » : la vue se met en face du plan de normale N (côté de la caméra), centrée sur P,
   // même recul, sans perspective.
@@ -2093,6 +2139,7 @@ function animate(){
   updateLabels();
   const RS=asmRenderScene(); // vue d'assemblage : sa propre scène (47)
   viewDecorTo(RS);
+  try{viewNearFit(RS);}catch(e){} // V1.7.68 : vue à plat, plan proche avancé (profondeur précise)
   try{if(typeof vEnvTick==='function')vEnvTick();}catch(e){} // V0.10.0 : environnement de rendu (98-rendu-vue)
   if(mirrorOn&&floorMesh&&floorMesh.visible&&mirrorCam){ // aussi sous une ambiance de rendu : sinon le sol montrait le dernier reflet calculé, figé
     const vu=updateMirror();mirrorU.uRefl.value=vu?1:0; // caméra sous le sol : pas de reflet (il resterait figé)
@@ -3788,6 +3835,14 @@ const MAT_REL={acier:{t:'stries'},inox:{t:'brosse'},'acier-zingue':{t:'grain',e:
   'bois-hetre':{t:'bois'},'bois-chene':{t:'bois',e:3},'bois-noyer':{t:'bois',e:2.6},mdf:{t:'grain',e:0.5},'verre-depoli':{t:'sable',e:0.05}};
 Object.keys(MAT_REL).forEach(k=>{if(MAT_BY_KEY[k])MAT_BY_KEY[k].rel=MAT_REL[k];});
 function matDef(k){return(k&&MAT_BY_KEY[k])||null;}
+/* V1.7.64 — reflet minimum des métaux (Fred, MERLIN-43-002 en Aluminium usiné presque noire) : un métal n'a
+   pas de couleur propre, il ne montre que ce qu'il reflète ; avec « Reflets » à 0 (fenêtre RENDU), il devenait
+   noir. Intensité des reflets d'une matière de « métal » 0..1 : au moins MAT_REFLET_MIN × métal. */
+const MAT_REFLET_MIN=0.6;
+function matEnvInt(metal,envInt){
+  const e=+envInt,v=isFinite(e)&&e>=0?e:1,m=+metal;
+  return(isFinite(m)&&m>0)?Math.max(v,MAT_REFLET_MIN*Math.min(1,m)):v;
+}
 function bodyMatOf(id){ // clé du matériau d'un corps (null = aucun)
   try{const e=bodyEntryOf(id);return(e&&matDef(e.mat))?e.mat:null;}catch(err){return null;}
 }
@@ -4981,23 +5036,84 @@ function occBoolAbsurde(kind,A,T,R,m){
   }
   return false;
 }
-function occBoolFuzzy(kind,a,b,fz){
+function occBoolFuzzy(kind,a,b,fz,glue){
   const c=kind==='cut'?new occt.BRepAlgoAPI_Cut_1():new occt.BRepAlgoAPI_Fuse_1();
   const L1=new occt.TopTools_ListOfShape_1(),L2=new occt.TopTools_ListOfShape_1();
   try{
-    occAjoute(L1,a);occAjoute(L2,b);c.SetArguments(L1);c.SetTools(L2);c.SetFuzzyValue(fz);
+    occAjoute(L1,a);occAjoute(L2,b);c.SetArguments(L1);c.SetTools(L2);if(fz)c.SetFuzzyValue(fz);
+    if(glue&&occt.BOPAlgo_GlueEnum)c.SetGlue(occt.BOPAlgo_GlueEnum[glue]);
     const pr=new occt.Message_ProgressRange_1();try{c.Build(pr);}finally{try{pr.delete();}catch(e){}}
     if(!c.IsDone())return null;
     const s=c.Shape();if(s)nomsTransmet([a,b],c,s);
     return s;
   }finally{try{c.delete();}catch(e){}try{L1.delete();}catch(e){}try{L2.delete();}catch(e){}}
 }
-function occBoolVerifie(kind,a,b,s){
+/* V1.7.67 (Fred, 14/12, MERLIN-43-002 : « pièce qui disparaît au dernier perçage ou à la répétition ») : contrôle
+   par le VOLUME. Un lamage Ø14 tangent à la paroi d'un bossage (contact sur une ligne) laissait un solide jugé valide
+   mais qui trompait le noyau ensuite : chaque fusion rendait un volume faux (+6 000 mm³, boîte juste), puis la
+   découpe du perçage suivant rendait une pièce VIDE. Volume rendu impossible → refait (tolérance, puis collage
+   « GlueFull », qui donne la bonne fusion ici) ; une reprise n'est gardée que plausible ET valide.
+   Coût : seules les faces qui CHANGENT sont pesées — chaque face apporte au volume sa part (prisme vers l'origine,
+   BRepGProp_Vinert sur le domaine de la face) ; les faces gardées telles quelles s'annulent entre avant et après.
+   Une face gardée mais RETOURNÉE compte aussi : c'est l'erreur de MERLIN (6 faces gardées à l'envers = +6 105 mm³).
+   Peser la pièce entière doublait le rejeu d'une pièce à congés (Cavité Test : 0,57 → 1,17 s). */
+function occBoolPart(f,P0){
+  const fc=occt.TopoDS.Face_1(f),v=new occt.BRepGProp_Vinert(),F=new occt.BRepGProp_Face_2(fc,false),D=new occt.BRepGProp_Domain();
+  try{v.SetLocation(P0);D.Init(fc);v.Perform(F,D);return v.Mass();}
+  finally{[v,F,D,fc].forEach(x=>{try{x.delete();}catch(e){}});}
+}
+function occBoolEcart(a,s){
+  // volume(s) − volume(a) par les seules faces qui diffèrent ; null si la table du noyau manque
+  const MAP=occt.NCollection_IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher;if(!MAP)return null;
+  const ma=new MAP(),P0=new occt.gp_Pnt_3(0,0,0);
+  const fa=occSubShapes(a,'TopAbs_FACE'),fs=occSubShapes(s,'TopAbs_FACE');
+  try{
+    const parIdx=[];fa.forEach(x=>{const i=ma.Add(x);if(!parIdx[i])parIdx[i]=x;}); // même face (au sens près) → même indice
+    const vue=[];let d=0,abs=0;
+    const compte=(x,sg)=>{const v=occBoolPart(x,P0);d+=sg*v;abs+=Math.abs(v);};
+    fs.forEach(x=>{
+      const i=ma.FindIndex(x);
+      if(!i){compte(x,1);return;}                       // face neuve
+      vue[i]=true;
+      if(!parIdx[i].IsEqual(x)){compte(x,1);compte(parIdx[i],-1);} // gardée mais retournée
+    });
+    parIdx.forEach((x,i)=>{if(x&&!vue[i])compte(x,-1);}); // face disparue
+    return {d,abs};
+  }finally{occDispose(fa);occDispose(fs);[ma,P0].forEach(x=>{try{x.delete();}catch(e){}});}
+}
+function occBoolVolAbsurde(kind,a,s,vb){
+  // écart de volume impossible pour ce booléen (union : de 0 à +outil ; découpe : de −outil à 0)
+  const E=occBoolEcart(a,s);if(!E)return false;
+  if(!isFinite(E.d))return true;
+  const tol=2e-3*(E.abs+vb)+1e-2;
+  if(kind==='cut')return E.d>tol||E.d<-vb-tol;
+  if(kind==='fuse')return E.d<-tol||E.d>vb+tol;
+  return false;
+}
+function occBoolVerifie(kind,a,b,s,perce){
   try{
     const A=occBoolBoite(a),T=occBoolBoite(b);
     const tailles=(A?[A[3]-A[0],A[4]-A[1],A[5]-A[2]]:[0]).concat(T?[T[3]-T[0],T[4]-T[1],T[5]-T[2]]:[0]);
     const m=Math.max(0.5,0.01*Math.max(...tailles)); // boîtes à peu près (triangles) : seuls les résultats grossièrement faux sont visés
-    if(!occBoolAbsurde(kind,A,T,occBoolBoite(s),m))return s;
+    if(!occBoolAbsurde(kind,A,T,occBoolBoite(s),m)){
+      let vb;
+      try{vb=Math.abs(occShapeVolume(b));if(!occBoolVolAbsurde(kind,a,s,vb))return s;}catch(e){return s;}
+      // volume impossible : tolérances, puis collage ; reprise gardée si plausible ET valide
+      for(const [fz,glue] of OCC_BOOL_FUZZY.map(x=>[x,null]).concat([[0,'BOPAlgo_GlueFull'],[0,'BOPAlgo_GlueShift']])){
+        let r=null;try{r=occBoolFuzzy(kind,a,b,fz,glue);}catch(e){r=null;}
+        let ok=false;
+        if(r&&!occBoolAbsurde(kind,A,T,occBoolBoite(r),m)){try{ok=!occBoolVolAbsurde(kind,a,r,vb)&&occSolideValide(r);}catch(e){ok=false;}}
+        if(ok){occBoolReprises++;try{s.delete();}catch(e){}return r;}
+        try{r&&r.delete();}catch(e){}
+      }
+      return s;
+    }
+    // V1.7.69 : boîte « impossible » à confirmer par le volume. Les faces hélicoïdales d'un filet modélisé ont des
+    // boîtes larges (le résultat semblait déborder de 1,3 mm sous la pièce) : depuis que occCutKids est contrôlé
+    // (V1.7.67), la découpe juste du filet était refaite avec 0,01 mm de tolérance, qui effaçait sa crête
+    // (test_filet_modele 11b). Volume plausible → résultat gardé ; volume non mesurable → règle des boîtes seule.
+    // Perçages seulement (perce) : ailleurs la reprise à tolérance reste due (test_symetrie_conges bloquait sans elle).
+    if(perce)try{const vb=Math.abs(occShapeVolume(b)),E=occBoolEcart(a,s);if(E&&isFinite(E.d)&&!occBoolVolAbsurde(kind,a,s,vb))return s;}catch(e){}
     for(const fz of OCC_BOOL_FUZZY){
       let r=null;try{r=occBoolFuzzy(kind,a,b,fz);}catch(e){r=null;}
       if(r&&!occBoolAbsurde(kind,A,T,occBoolBoite(r),m)){occBoolReprises++;try{s.delete();}catch(e){}return r;}
@@ -5127,7 +5243,7 @@ function occCutKids(a,b,kids){
     const s=c.IsDone()?c.Shape():null;
     if(!s||s.IsNull())throw new Error('découpe impossible');
     nomsTransmet([a,b],c,s); // b : le composé porte les noms, ses enfants non
-    return s;
+    return occBoolVerifie('cut',a,b,s,true); // V1.7.67 : volume impossible → refait (perçage sur une pièce piégée) ; V1.7.70 : boîte confirmée par le volume
   }finally{try{c.delete();}catch(e){}try{la.delete();}catch(e){}try{lt.delete();}catch(e){}}
 }
 function occCommon(a,b){
@@ -10858,7 +10974,18 @@ function occApplyXFillets(base,xfils){
   // validation ; une chaîne de plus de 2 arêtes n'est essayée qu'en une passe (7 à 25 s arête par arête)
   let grosse=false;if(occApercuEnCours&&!rN){const F=occSubShapes(base,'TopAbs_FACE');grosse=F.length>OCC_LOCAL_FACES;occDispose(F);}
   const court=grosse&&js.length>2&&!single;
-  let s=rN?null:repare(occFilletRun(base,js,wA,chamfer,court?{single,cham,bilan,lot:true}:{single,cham,bilan}));
+  // V1.7.71 (Fred, MERLIN-43-004) : rayon plus large que la face voisine (bande) — tangent à l'autre face, fini sur
+  // l'arête d'en face de la bande (20-63), arête vive ou dans l'angle. Essayé AVANT le noyau : au-dessus de la largeur
+  // de la bande, le congé du noyau déborde sur la face suivante (R4 dans l'angle de MERLIN : +142 mm³ au lieu de 136).
+  // Arêtes droites seulement, 4 au plus (la recherche des faces voisines parcourt la pièce).
+  let s=null;
+  if(!rN&&!chamfer&&js.length<=4&&!js.some(j=>j.rv)&&js.every(j=>{const a=j.pts[0],b=j.pts[j.pts.length-1],L=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    return L>1e-4&&j.pts.every(p=>{const q=[p[0]-a[0],p[1]-a[1],p[2]-a[2]],t=(q[0]*(b[0]-a[0])+q[1]*(b[1]-a[1])+q[2]*(b[2]-a[2]))/(L*L);
+      return Math.hypot(q[0]-t*(b[0]-a[0]),q[1]-t*(b[1]-a[1]),q[2]-t*(b[2]-a[2]))<1e-5;});})){
+    let fa=null;try{fa=occCongeFiniArete(base,js);}catch(e){fa=null;}
+    if(fa&&!refuse(fa.shape)){s=fa.shape;wA.push(...fa.notes);}
+  }
+  if(!s&&!rN)s=repare(occFilletRun(base,js,wA,chamfer,court?{single,cham,bilan,lot:true}:{single,cham,bilan}));
   if(refuse(s))s=null;
   if(!s&&!rN&&js.length>1&&!court){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
     let q=null;try{q=repare(occFilletSeq(base,js,chamfer,single,cham));}catch(e){q=null;}
@@ -11937,6 +12064,148 @@ function occApply3F(base,f){
   if(f.id){if(rs.length)x3Rayons.set(f.id,rs);else x3Rayons.delete(f.id);}
   if(warns.length)f._err=warns.join(' · ');else delete f._err;
   return{shape:cur,warnings:warns};
+}
+
+/* ═══════════════ 20-63-conge-fini-arete.js — 63 conge fini arete ═══════════════ */
+// V1.7.71 : CONGÉ PLUS LARGE QUE LA FACE VOISINE, FINI SUR SON ARÊTE (Fred, 14/12, MERLIN-43-004 : « faire un congé
+// sur l'arête de gauche, plus grand que 3.5mm, qu'il soit tangent à la face de gauche et vienne finir sur l'arête de
+// droite » ; « on part de l'autre arête, dans l'angle » ; « on peut faire les 2 »). Une arête (vive, ou dans l'angle) borde une face étroite (bande de 3,5 mm) : un congé R > 3,5 n'y tient pas, le
+// noyau le refusait et l'appli appliquait R3,5, le plus grand qui passe. Ici l'arc est tangent à la grande face et
+// passe par l'arête d'en face de la bande : la bande disparaît. Arête vive : matière ôtée ; dans l'angle : angle rempli.
+// Coupe plane perpendiculaire à l'arête (P = arête, u = sens de la grande face A, nA sa normale sortante,
+// Q = P + w·v l'arête d'en face de la bande B) : centre C = P + t·u − R·nA, |Q − C| = R
+//   → t² − 2a·t + w² + 2R·b = 0, a = w·(v·u), b = w·(v·nA) ; t = a + √(a² − w² − 2R·b).
+// L'outil (P, T, arc T→Q) est tiré le long de l'arête puis ôté de la pièce. Seulement : arête droite entre deux faces
+// planes, convexe, bande rectangulaire (arête d'en face parallèle et aussi longue). Volume ôté contrôlé (aire de la
+// coupe × longueur) : sinon rien n'est fait et le chemin habituel (plus grand rayon qui passe) reprend.
+
+// Arête droite de la face f parallèle à d, la plus éloignée de la droite (P, d) : {w, v} ou null.
+function cfaBandeFace(f,P,d,s0,s1){
+  const E=occSubShapes(f,'TopAbs_EDGE');let best=null;
+  try{
+    E.forEach(e0=>{
+      let ad=null,e=null;
+      try{
+        e=occt.TopoDS.Edge_1(e0);
+        ad=new occt.BRepAdaptor_Curve_2(e);
+        if(ad.GetType()!==occt.GeomAbs_CurveType.GeomAbs_Line)return;
+        const a=occXyz(ad.Value(ad.FirstParameter())),b=occXyz(ad.Value(ad.LastParameter()));
+        const ab=t3fSub(b,a),L=t3fLen(ab);if(L<1e-6)return;
+        if(Math.abs(t3fDot(t3fNrm(ab),d))<1-1e-7)return;
+        const pa=t3fSub(a,P),q=t3fAdd(pa,d,-t3fDot(pa,d)),w=t3fLen(q);
+        if(w<1e-6)return;
+        // la bande doit couvrir toute l'arête (rectangle) : sinon l'arc ne finirait pas sur une arête
+        const ua=t3fDot(t3fSub(a,P),d),ub=t3fDot(t3fSub(b,P),d);
+        const lo=Math.min(ua,ub),hi=Math.max(ua,ub);
+        const cover=lo<=s0+1e-4&&hi>=s1-1e-4;
+        if(!best||w>best.w)best={w,v:t3fNrm(q),cover};
+      }catch(err){}finally{occFree(ad);occFree(e);}
+    });
+  }finally{occDispose(E);}
+  return best;
+}
+// Outil d'un congé « fini sur l'arête » pour un job {src, r, pts} : {tool, aire, L, tan, fin} ou {err}.
+function cfaOutil(base,j,cl){
+  const bin=[];
+  try{
+    const p0=j.pts[0],p1=j.pts[j.pts.length-1],L=t3fLen(t3fSub(p1,p0));
+    if(L<1e-4)return{err:'arête trop courte'};
+    const d=t3fNrm(t3fSub(p1,p0));
+    if(j.pts.some(p=>{const q=t3fSub(p,p0);return t3fLen(t3fAdd(q,d,-t3fDot(q,d)))>1e-5;}))return{err:'arête courbe'};
+    const e=occBinPush(bin,occEdgeAt(base,j.src));if(!e)return{err:'arête introuvable'};
+    const fl=occEdgeFaces(base,e);fl.forEach(x=>bin.push(x.f));
+    if(fl.length!==2||!fl[0].n||!fl[1].n)return{err:'arête sans deux faces'};
+    const F=fl.map(x=>{const sd=occSurfDesc(x.f);return{f:x.f,n:x.n,pl:sd.k==='pl'};});
+    if(!F[0].pl||!F[1].pl)return{err:'faces non planes'};
+    const P=p0,R=j.r;
+    F.forEach(x=>{
+      x.b=cfaBandeFace(x.f,P,d,0,L);
+      // sens dans la face, perpendiculaire à l'arête, qui s'éloigne de l'arête
+      let u=t3fNrm(t3fCross(d,x.n));
+      if(x.b&&t3fDot(u,x.b.v)<0)u=u.map(c=>-c);
+      x.u=x.b?x.b.v:u;x.w=x.b?x.b.w:Infinity;
+    });
+    // convexe (arête vive) : chaque face part du côté « matière » de l'autre ; rentrante (dans l'angle) : du côté vide.
+    // Une face sans bord parallèle prend le sens de l'autre (la coupe est contrôlée plus bas).
+    const ref=F.find(x=>x.b);if(!ref)return{err:'aucune face en bande'};
+    const autre=F[1-F.indexOf(ref)],sv=t3fDot(ref.u,autre.n);
+    if(Math.abs(sv)<1e-6)return{err:'faces dans le prolongement'};
+    const vive=sv<0,s=vive?-1:1; // s : côté du centre de l'arc (−1 : dans la matière, +1 : dans le vide)
+    if(!autre.b&&t3fDot(autre.u,ref.n)*s<0)autre.u=autre.u.map(c=>-c);
+    if(!(t3fDot(F[0].u,F[1].n)*s>1e-6&&t3fDot(F[1].u,F[0].n)*s>1e-6))return{err:'faces incohérentes'};
+    // rôles : B = bande plus étroite que R (bord d'en face sur toute la longueur), A = face tangente
+    const roles=[[F[0],F[1]],[F[1],F[0]]].map(([A,B])=>{
+      if(!B.b||!B.b.cover||!(B.w<R-1e-6))return null;
+      const w=B.w,v=B.u,a=w*t3fDot(v,A.u),b=w*t3fDot(v,A.n),disc=a*a-w*w+2*s*R*b;
+      if(disc<0)return null;
+      const t=a+Math.sqrt(disc);
+      if(!(t>0)||t>A.w+1e-6)return null; // le point de tangence doit rester sur la face A
+      return{A,B,t,w,v};
+    }).filter(Boolean);
+    if(!roles.length)return{err:'aucune face assez étroite'};
+    roles.sort((x,y)=>y.A.w-x.A.w); // tangent à la face la plus large
+    const {A,B,t,w,v}=roles[0];
+    // arête vive : l'outil dépasse aux deux bouts (dans le vide, contrôlé par le volume) ; dans l'angle, la matière
+    // ajoutée s'arrête pile aux bouts de l'arête (au-delà, elle sortirait de la pièce)
+    const m=vive?Math.max(0.5,R):0;
+    const P0=t3fAdd(P,d,-m);
+    const T=t3fAdd(P0,A.u,t),Q=t3fAdd(P0,v,w),C=t3fAdd(T,A.n,s*R);
+    const cT=t3fNrm(t3fSub(T,C)),cQ=t3fNrm(t3fSub(Q,C));
+    const th=Math.acos(Math.max(-1,Math.min(1,t3fDot(cT,cQ))));
+    if(!(th>1e-6&&th<Math.PI-1e-6))return{err:'arc impossible'};
+    const M=t3fAdd(C,t3fNrm(t3fAdd(cT,cQ)),R);
+    // l'arc reste du bon côté des deux faces : dans la matière (vive), dans le vide (angle)
+    if(s*t3fDot(t3fSub(M,P0),A.n)<-1e-7||s*t3fDot(t3fSub(M,P0),B.n)<-1e-7)return{err:'arc hors de la zone'};
+    // la coupe est dans la matière (vive) ou dans le vide (angle) : un point au milieu, à mi-longueur
+    const g=t3fAdd(t3fAdd(P0,d,m+L/2),t3fSub(M,P0),0.5);
+    {const q=new occt.gp_Pnt_3(g[0],g[1],g[2]);try{cl.Perform(q,1e-7);const dedans=cl.State()===occt.TopAbs_State.TopAbs_IN;
+      if(dedans!==vive)return{err:vive?'coupe hors matière':'angle déjà plein'};}finally{occFree(q);}}
+    const aire=0.5*t3fLen(t3fCross(t3fSub(T,P0),t3fSub(Q,P0)))-R*R/2*(th-Math.sin(th));
+    const Pt=p=>occBinPush(bin,new occt.gp_Pnt_3(p[0],p[1],p[2]));
+    const mk=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1());
+    const seg=(a,b)=>{const me=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(Pt(a),Pt(b)));mk.Add_1(occBinPush(bin,me.Edge()));};
+    seg(P0,T);
+    const arc=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(Pt(T),Pt(M),Pt(Q)));
+    if(!arc.IsDone())return{err:'arc impossible'};
+    const ea=occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(arc.Value().get()))));
+    mk.Add_1(occBinPush(bin,ea.Edge()));
+    seg(Q,P0);
+    mk.Build();if(!mk.IsDone())return{err:'contour impossible'};
+    const wire=occBinPush(bin,mk.Wire());
+    const fm=occBinPush(bin,new occt.BRepBuilderAPI_MakeFace_15(wire,true));
+    fm.Build();if(!fm.IsDone())return{err:'coupe impossible'};
+    const Ltot=L+2*m;
+    const vec=occBinPush(bin,new occt.gp_Vec_4(d[0]*Ltot,d[1]*Ltot,d[2]*Ltot));
+    const pr=occBinPush(bin,new occt.BRepPrimAPI_MakePrism_1(occBinPush(bin,fm.Face()),vec,false,true));
+    pr.Build();if(!pr.IsDone())return{err:'outil impossible'};
+    return{tool:pr.Shape(),aire,L,wTan:A.w,wFin:w,t,vive};
+  }catch(err){return{err:String(err&&err.message||err)};}
+  finally{occDispose(bin);}
+}
+// js = jobs du congé ({src, r, pts, mid}) ; toutes les arêtes doivent s'y prêter. → {shape, notes} ou null.
+// `base` n'est pas libéré.
+function occCongeFiniArete(base,js){
+  if(!js||!js.length)return null;
+  const cl=occClassifier(base),outils=[];
+  try{
+    for(const j of js){const o=cfaOutil(base,j,cl);if(!o.tool){outils.forEach(x=>occFree(x.tool));return null;}o.r=j.r;outils.push(o);}
+  }finally{try{cl.delete();}catch(e){}}
+  let cur=base;
+  const libere=s=>{if(s&&s!==base){try{s.delete();}catch(e){}}};
+  try{
+    for(const o of outils){
+      const v0=occCoqueVolume(cur);
+      let nx=null;
+      try{nx=o.vive?occCut(cur,o.tool):occUnify(occFuse(cur,o.tool));}catch(e){nx=null;}
+      const v1=nx?occCoqueVolume(nx):null;
+      const att=o.aire*o.L,dv=v0!=null&&v1!=null?(o.vive?v0-v1:v1-v0):null;
+      if(!nx||dv==null||Math.abs(dv-att)>Math.max(1e-3,5e-3*att)||!occCoqueValide(nx)){libere(nx);libere(cur);return null;}
+      libere(cur);cur=nx;
+    }
+  }finally{outils.forEach(x=>occFree(x.tool));}
+  const n=v=>String(+(+v).toFixed(2)).replace('.',',');
+  const notes=outils.map(o=>`congé R${n(o.r)} plus large que la face de ${n(o.wFin)} mm : tangent à la face voisine, fini sur l’arête d’en face`+(o.vive?'':' (angle rempli)'));
+  return{shape:cur,notes};
 }
 
 /* ═══════════════ 20-70-cache-et-rejeu.js — 70 cache et rejeu ═══════════════ */
@@ -13127,7 +13396,7 @@ function occStepForceEnd(){
   setTimeout(()=>{
     if(!occStepForce)return;
     try{if((typeof filModeX!=='undefined'&&filModeX)||(typeof mvMode!=='undefined'&&mvMode)||
-      (typeof draftMode!=='undefined'&&draftMode)||(typeof coqueMode!=='undefined'&&coqueMode))return;}catch(e){}
+      (typeof draftMode!=='undefined'&&draftMode)||(typeof coqueMode!=='undefined'&&coqueMode)||(typeof splitMode!=='undefined'&&splitMode))return;}catch(e){}
     occStepForce=false;
     if(occLoneStep()){try{rebuild();renderTree();}catch(e){}}
   },0);
@@ -14277,7 +14546,7 @@ try{occCleanup(FR,null);}catch(e){}FR=null;pcPerimee();}
    • Le résultat est rangé dans occApercuMemo : l'aperçu puis « OK » le reprennent par le chemin habituel.
    • Petite pièce (OCC_LOCAL_FACES faces au plus) : calcul sur la page, plus rapide qu'un aller-retour.
    • Pas de worker, démarrage raté : calcul sur la page. */
-const AP_WK_SECTION=/^20-(05|10|20|25|30|40|60|62|70)/;
+const AP_WK_SECTION=/^20-(05|10|20|25|30|40|60|62|63|70)/;
 let apWk=null;       // {w, pret, job:{cle,n}, base, boot}
 let apWkOff=null;    // raison de l'abandon (démarrage impossible)
 let apWkCode;        // adresse du code du worker ; null : indisponible
@@ -14878,7 +15147,7 @@ function delWkSource(){
     occCurvePts,occHlrEdgePts,occHlrPaquet, // V0.99.50 : vues de la mise en plan (21-vues-plan-calcul)
     occDelReboucher,occDelBouchon,occSubShapes,occShellToSolid,occShapeVolume,occShapeCopy,occFuse,occSurfKind,occFaceArea,occFaceCreuse,occDot3,occSub3,occCross3,occDelFlancPoint,occSplitRun,occDelBouchonLisse, // V0.99.58 : trou rebouché
     occDelRaccords,occEdgeTangent,occSurfNormalAt, // V0.99.65 : congés de raccord retirés avec les faces
-    occBoolVerifie,occBoolAbsurde,occBoolFuzzy,occBoolBoite]; // V1.7.24 : booléen impossible refait avec tolérance
+    occBoolVerifie,occBoolAbsurde,occBoolFuzzy,occBoolBoite,occBoolPart,occBoolEcart,occBoolVolAbsurde,occSolideValide]; // V1.7.67 : contrôle par le volume // V1.7.24 : booléen impossible refait avec tolérance
   // Noms uniques (20-05) : le worker n'en porte pas, le rejeu les redonne à la réponse (nomsCompleter)
   return 'function nomsTransmet(a,b,r){return r;}\nfunction nomsApresUnify(){}\nfunction nomsPartage(a,b){return b;}\nlet occt=null,occtReady=false;const EDGE_TOL='+EDGE_TOL+',DEL_ISOLE_MAX='+DEL_ISOLE_MAX+',DEL_BUDGET_S='+DEL_BUDGET_S+',DEL_ESSAI_S='+DEL_ESSAI_S+',DEL_RACCORD_RANGS='+DEL_RACCORD_RANGS+',DEL_BREP_PATH='+JSON.stringify(DEL_BREP_PATH)+',OCC_MESH_SPLIT_FACES='+OCC_MESH_SPLIT_FACES+',DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+',OCC_BOOL_FUZZY='+JSON.stringify(OCC_BOOL_FUZZY)+';let occBoolReprises=0;\n'+fns.map(String).join('\n')+'\n('+delWkMain+')();\n';
 }
@@ -17875,7 +18144,33 @@ function repGenAll(){
 }
 const REPEAT_MAX=200; // garde-fou : une saisie de copies aberrante ne doit pas figer le rejeu
 // Champ QUANTITÉ (original compris) : texte pour accepter ƒx ; ↑ / ↓ ajoutent / retirent 1.
-function repQtyInput(v,tip){const i=document.createElement('input');i.type='text';i.inputMode='numeric';i.style.width='64px';i.value=String(v);i.title=tip;parNumKeys(i);return i;}
+function repQtyInput(v,tip){const i=document.createElement('input');i.type='text';i.inputMode='numeric';i.style.width='64px';i.value=String(v);i.title=tip;parNumKeys(i);
+  // V1.7.65 : petites flèches ▲ ▼ à côté du champ (+1 / −1, jamais sous 2), posées dès que le champ
+  // est placé dans le panneau — toutes les quantités de répétition (création et modification).
+  setTimeout(()=>{if(i.isConnected&&!i.disabled&&!(i.nextSibling&&i.nextSibling._repArr))i.after(repQtyArrows(i));},0);
+  return i;}
+function repQtyStep(i,d){
+  // Valeur actuelle : nombre saisi, ou résultat de la formule (« N*2 », « N = 6 ») ; le nom ƒx est gardé.
+  const s=String(i.value).trim(),m=/^([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.*)$/.exec(s),ex=m?m[2]:s;
+  let n=NaN;
+  if(parIsNumber(ex))n=parseFloat(ex.replace(',','.'));
+  else{try{const r=parFxNum(ex);if(r.ok)n=r.v;}catch(e){}}
+  n=Math.round(isFinite(n)?n:repQtyRead(i));
+  const v=Math.max(2,n+d);if(v===n)return;
+  i.value=(m?m[1]+' = ':'')+v;
+  i.dispatchEvent(new Event('change'));
+}
+function repQtyArrows(i){
+  const b=document.createElement('span');b._repArr=1;b.className='repQtyArr';
+  b.style.cssText='display:inline-flex;flex-direction:column;vertical-align:middle;margin-left:3px;gap:1px';
+  [['▲',1,'Ajouter une quantité (+1)'],['▼',-1,'Enlever une quantité (−1, au moins 2)']].forEach(([t,d,tip])=>{
+    const k=document.createElement('button');k.type='button';k.textContent=t;k.title=tip;k.className=d>0?'repQtyPlus':'repQtyMoins';
+    k.style.cssText='width:24px;min-width:0;height:15px;padding:0;margin:0;font-size:9px;line-height:13px;display:block;cursor:pointer';
+    k.onmousedown=e=>e.preventDefault(); // le champ garde son contenu tel quel (pas de « blur » parasite)
+    k.onclick=e=>{e.stopPropagation();repQtyStep(i,d);};
+    b.appendChild(k);});
+  return b;
+}
 function repQtyRead(i){const n=Math.round(parseFloat(String(i.value).replace(',','.')));return n>=2?n:2;}
 function repMaxCopies(v){const n=Math.floor(+v||1);return isFinite(n)?Math.min(REPEAT_MAX,Math.max(1,n)):1;}
 function repCloneSkName(sk){return /\(rép\s*\d+\)\s*$/.test((sk&&sk.name)||'');}
@@ -18730,7 +19025,8 @@ function renderRepPanel(){
       const ax2=document.createElement('select');['X','Y','Z','Face'].forEach(v=>{const op=document.createElement('option');op.value=v;op.textContent=v==='Face'?'Face / arête':v;ax2.appendChild(op);});
       ax2.value=repMode.axis2||'Y';ax2.title='Axe de la 2ᵉ direction';ax2.onchange=()=>{repMode.axis2=ax2.value;delete repMode.dir2;renderRepPanel();};p.appendChild(ax2);
       const c2=repQtyInput((+repMode.copies2||1)+1,'Quantité dans la 2ᵉ direction, original compris');parFx(c2,repMode,'qty2',{keep:1});
-      c2.onchange=()=>{repMode.copies2=repMaxCopies(repQtyRead(c2)-1);repPreviewUpdate();};p.appendChild(c2);
+      c2.onchange=()=>{repMode.copies2=repMaxCopies(repQtyRead(c2)-1);repPreviewUpdate();};
+      {const rq2=document.createElement('div');rq2.className='row';rq2.appendChild(c2);p.appendChild(rq2);} // V1.7.65 : flèches ▲▼ à côté du champ
       const ld=document.createElement('label');ld.textContent=' Distance 2 (mm)';const i2=document.createElement('input');i2.type='text';i2.inputMode='decimal';i2.value=repMode.dist2;parFx(i2,repMode,'dist2',{keep:1});
       i2.onchange=()=>{repMode.dist2=parseFloat(String(i2.value).replace(',','.'))||0;repPreviewUpdate();};ld.appendChild(i2);p.appendChild(ld);
       const bf2=document.createElement('button');bf2.textContent='🎯 Face / arête → 2ᵉ direction';bf2.title='Prend la direction de l’arête sélectionnée (axe d’un cercle) ou la normale de la face sélectionnée';bf2.onclick=()=>repUseSelectedFace2();p.appendChild(bf2);
@@ -32563,6 +32859,7 @@ function projSansOuvrir(sk){
   try{nomsPerteNote(sk.id+'/ouvert',(sk.name||'Esquisse')+' : les arêtes projetées ont changé sur la pièce et ouvriraient le contour — esquisse gardée telle quelle, à vérifier');}catch(e){}
   return false;
 }
+const PROJ_SUIT=1e-4; // mm : écart au-delà duquel une projetée est recalée sur son arête (V1.7.69, avant 0,02)
 function updateAssociativeProjections1(sk){
   let changed=false;
   for(const e of sk.entities){
@@ -32604,7 +32901,11 @@ function updateAssociativeProjections1(sk){
       // 2026-10-16-003 : « d1>0.02||d2>0.02 » était TOUJOURS vrai (l'un des 2 sens de
       // parcours est forcément loin) → chaque projetée « changeait » à chaque passe et la
       // régénération rejouait tout jusqu'à REGEN_MAX_PASS (Cavité Usinage : 16 s au lieu de 2).
-      if(Math.min(d1,d2)>0.02){
+      // V1.7.69 (Fred, 14/12, MERLIN-43-004 : « pourquoi pas une seule face de chaque côté ? ») : au-dessous de
+      // 0,02 mm la projetée ne suivait plus. Bloc passé de 45 à 32 mm, les bords projetés des esquisses posées dessus
+      // s'étaient arrêtés à 16,0023 : semelle et montant 2,3 µm plus larges que le bloc, faces coupées d'un trait.
+      // Recalée dès PROJ_SUIT (0,1 µm) ; revenue pile sur l'arête, elle ne bouge plus à la passe suivante.
+      if(Math.min(d1,d2)>PROJ_SUIT){
         if(d2<d1){ A.x=pr.x2; A.y=pr.y2; B.x=pr.x1; B.y=pr.y1; } else { A.x=pr.x1; A.y=pr.y1; B.x=pr.x2; B.y=pr.y2; }
         changed=true;
       }
@@ -32613,7 +32914,7 @@ function updateAssociativeProjections1(sk){
       const pr=findClosestProjectedEdge(sk,C.x,C.y,projPreferMid(sk,e,EO),'circle',EO);
       if(!pr||pr.type!=='circle') continue;
       if(pr.srcMid)e.srcMid=pr.srcMid;
-      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>0.02 || Math.abs(e.r-pr.r)>0.02){ C.x=pr.cx; C.y=pr.cy; e.r=pr.r; changed=true; }
+      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>PROJ_SUIT || Math.abs(e.r-pr.r)>PROJ_SUIT){ C.x=pr.cx; C.y=pr.cy; e.r=pr.r; changed=true; }
     } else if(e.t==='spline'){
       if(e.proj&&projSplineSuit(sk,e,EO))changed=true;
     } else if(e.t==='arc'){
@@ -32622,7 +32923,7 @@ function updateAssociativeProjections1(sk){
       const pr=findClosestProjectedEdge(sk,mx,my,projPreferMid(sk,e,EO),'arc',EO);
       if(!pr||pr.type!=='arc') continue;
       if(pr.srcMid)e.srcMid=pr.srcMid;
-      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>0.02 || Math.hypot(A.x-pr.x1,A.y-pr.y1)>0.02 || Math.hypot(B.x-pr.x2,B.y-pr.y2)>0.02 || Math.abs(e.r-pr.r)>0.02){
+      if(Math.hypot(C.x-pr.cx,C.y-pr.cy)>PROJ_SUIT || Math.hypot(A.x-pr.x1,A.y-pr.y1)>PROJ_SUIT || Math.hypot(B.x-pr.x2,B.y-pr.y2)>PROJ_SUIT || Math.abs(e.r-pr.r)>PROJ_SUIT){
         C.x=pr.cx; C.y=pr.cy; A.x=pr.x1; A.y=pr.y1; B.x=pr.x2; B.y=pr.y2; e.r=pr.r; changed=true;
       }
     }
@@ -46269,6 +46570,12 @@ function extDynPanel(p,f){
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){cd();inp.blur();}e.stopPropagation();});
     const w=mk('div','pnl-btns');w.style.cssText='align-items:center;gap:6px';w.appendChild(inp);w.appendChild(mk('span','pnl-note','mm'+(f.mid?' (course totale)':'')));
     sec('Distance',w);
+    // V1.7.66 (Fred) : à la création, le curseur est déjà dans la distance, valeur sélectionnée — on tape
+    // la valeur sans aller cliquer le champ. Une seule fois : un panneau redessiné ensuite ne le reprend pas.
+    if(E&&E.isNew&&!E.focusDist){E.focusDist=1;
+      setTimeout(()=>{if(!inp.isConnected)return;const a=document.activeElement;
+        if(a&&a!==document.body&&a!==inp&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
+        try{inp.focus({preventScroll:true});inp.select();}catch(e){}},0);}
   }
   // options repliables
   const det=document.createElement('details');det.className='extOpt';det.open=extDynOptOpen;det.style.cssText='margin:8px 0 4px';
@@ -55943,6 +56250,9 @@ function enterSplitMode(editF){
   const editing=(editF&&editF.type==='xsplit')?editF:null;
   if(splitMode){if(editing&&splitMode.editing===editing.id)return;exitSplitMode(true);}
   if(!occHas()){faceEl.textContent='Scinder : solide exact indisponible (OCCT non chargé).';return;}
+  // V1.7.63 : un STEP seul entre dans la chaîne exacte le temps du mode, comme pour les autres
+  // outils de face (sinon aucune face d'un import n'était cliquable — 54621.STEP de Fred).
+  if(!editing&&!occExactForTool()){faceEl.textContent='Scinder : recalcul impossible.';return;}
   try{if(filMode||filModeX)exitFilletMode(true);}catch(e){}
   try{if(mvMode)exitMoveFaceMode(true);}catch(e){}
   try{if(draftMode)exitDraftMode(true);}catch(e){}
@@ -55960,10 +56270,8 @@ function enterSplitMode(editF){
     splitMode.faces.forEach(r=>{if(!r._bid)r._bid=editing.body;});
     occSkipFeat=editing.id;
     tlEditLock(editing);
-    try{rebuild();}catch(e){}
+    if(!occExactForTool(true)){try{rebuild();}catch(e){}} // sans la fonction, un STEP peut redevenir seul
     splitMode.faces.forEach(r=>{try{r._ord=splitOrdOf(r);}catch(e){r._ord=-1;}});
-  }else if(!occLive||!occLive.shape){
-    try{rebuild();}catch(e){}
   }
   splitPaint();renderSplitPanel();splitHelp();
 }
@@ -55982,6 +56290,7 @@ function exitSplitMode(silent){
   const wasEditing=!!splitMode.editing;
   splitMode=null;splitClearHl();
   if(wasEditing){occSkipFeat=null;tlEditUnlock();markDirty();try{rebuild();}catch(e){}}
+  occStepForceEnd();
   if(!silent)renderProps();
 }
 function splitClick(e){
@@ -134587,7 +134896,7 @@ function vEnvApply(mat,L,C){ // matière d'un corps → apparence de rendu L ({m
   else{U.uEnvMet.value=d?d.metal:0.15;U.uEnvRou.value=d?(d.cc?d.rough+((d.ccr!=null?d.ccr:0.1)-d.rough)*d.cc*0.5:d.rough):0.42;} // vernis : reflets plus nets
   vEnvRelU(U,L,d);
   if(mat.envMap!==vEnvS.rt.texture)mat.envMap=vEnvS.rt.texture;
-  mat.envMapIntensity=C.int; // « Reflets » de la fenêtre RENDU (1 pour les autres ambiances)
+  mat.envMapIntensity=matEnvInt(U.uEnvMet.value,C.int); // « Reflets » de la fenêtre RENDU (1 pour les autres ambiances) ; un métal en garde un minimum (V1.7.64)
 }
 /* ── PLAN (V0.23.4) : vue « Rendu réaliste » — l'image de la vue (mepRender3dImage) est rendue comme le
    Rendu direct (ambiance et reflets de la fenêtre RENDU, apparence de rendu de chaque pièce), le temps
@@ -134872,7 +135181,7 @@ function rdMaterial(src){
     color:rdLin(src.color),
     metalness:d?d.metal:0.15,roughness:d?d.rough:0.42,
     clearcoat:d&&d.cc?d.cc:(d?0:0.25),clearcoatRoughness:d&&d.ccr!=null?d.ccr:0.25,
-    envMapIntensity:rd.st.envInt,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}); // décalage : les arêtes restent devant les faces
+    envMapIntensity:matEnvInt(d?d.metal:0.15,rd.st.envInt),polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}); // décalage : les arêtes restent devant les faces
   if(d&&d.trans){m.transmission=d.trans;m.ior=d.ior||1.5;m.thickness=4;m.attenuationColor=rdLin(src.color);m.attenuationDistance=d.trans<1?8:60;m.color.setRGB(1,1,1);}
   if(d&&d.sheen){m.sheen=d.sheen;m.sheenRoughness=0.8;m.sheenColor=new THREE.Color(0.35,0.35,0.35);}
   if(d&&d.ir){m.iridescence=d.ir.i;m.iridescenceIOR=d.ir.ior;m.iridescenceThicknessRange=d.ir.th.slice();} // couche mince (V0.13.0)
@@ -135014,7 +135323,7 @@ function rdApplyCam(){
   cam.fov=rdFov(st.focale);cam.aspect=16/9;
   const d=cam.position.distanceTo(rd.ctl.target);
   cam.near=Math.max(0.05,d-R*4)*0.5;cam.far=d+R*30;cam.updateProjectionMatrix();
-  rd.group.traverse(o=>{if(o.material)o.material.envMapIntensity=st.envInt;});
+  rd.group.traverse(o=>{if(o.material)o.material.envMapIntensity=matEnvInt(o.material.metalness,st.envInt);}); // métaux : reflet minimum (V1.7.64)
 }
 function rdFocusDist(){ // distance de mise au point (mm) : point cliqué, sinon la cible
   return rd.st.map>0?rd.st.map:rd.cam.position.distanceTo(rd.ctl.target);

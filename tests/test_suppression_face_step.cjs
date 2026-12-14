@@ -78,6 +78,8 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
     await essai('déplacement',()=>enterMoveFaceMode(),()=>mvMode,()=>exitMoveFaceMode(false));
     await essai('dépouille',()=>enterDraftMode(),()=>draftMode,()=>exitDraftMode(false));
     await essai('coque',()=>enterCoqueMode(),()=>coqueMode,()=>exitCoqueMode(false));
+    // V1.7.63 (Fred, 54621.STEP) : Scinder ne faisait pas entrer le STEP seul → aucune face cliquable
+    await essai('scinder',()=>enterSplitMode(),()=>splitMode,()=>exitSplitMode(false));
     // un mode qui en remplace un autre garde le STEP dans la chaîne
     await seulDeNouveau();enterFilletMode();enterCoqueMode();await tick();
     out.relais=!!coqueMode&&!!(occLive&&occLive.shape);exitCoqueMode(true);await tick();
@@ -96,6 +98,14 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
     applyExactFillet();await tick();
     {const pc=bodies.filter(b=>b.kind==='body');const d=doc.features.find(x=>x.type==='xfillet');
       out.conge={feat:!!d,m:d&&d._m,corps:pc.length,import:bodies.some(b=>b.kind==='import'),faces:pc[0]&&pc[0].shape?nFaces(pc[0].shape):-1};}
+    // validation : scinder la face cylindrique du trou par le plan XY décalé de 20
+    await seulDeNouveau();enterSplitMode();
+    if(occLive&&occLive.shape){const H=occLive.shape;let ref=null;const x=new occt.TopExp_Explorer_2(H,FA,SH);
+      while(x.More()){const fc=occt.TopoDS.Face_1(x.Current());if(!ref&&occSurfKind(fc)==='Cylinder')ref=occFaceRefAny(fc);x.Next();}x.delete();
+      if(ref){ref._ord=0;ref._bid=splitMode.body;splitMode.faces.push(ref);}splitMode.off=20;}
+    splitApply();await tick();
+    {const pc=bodies.filter(b=>b.kind==='body');const d=doc.features.find(x=>x.type==='xsplit');
+      out.scinder={feat:!!d,m:d&&d._m,err:d&&d._err||null,corps:pc.length,import:bodies.some(b=>b.kind==='import'),faces:pc[0]&&pc[0].shape?nFaces(pc[0].shape):-1};}
     return out;
   `;
   const o=await vm.runInContext('(async()=>{'+body+'})()',ctx);
@@ -117,6 +127,7 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
   A(o.relais,'un outil qui en remplace un autre garde le STEP dans la chaîne exacte');
   A(o.coque&&o.coque.feat&&o.coque.corps===1&&!o.coque.import&&o.coque.vol>0&&o.coque.vol<240000-1000,'coque validée sur le STEP '+JSON.stringify(o.coque));
   A(o.conge&&o.conge.feat&&o.conge.corps===1&&!o.conge.import&&o.conge.faces>7,'congé validé sur le STEP '+JSON.stringify(o.conge));
+  A(o.scinder&&o.scinder.feat&&!o.scinder.err&&o.scinder.corps===1&&!o.scinder.import&&o.scinder.faces===8,'face du trou scindée sur le STEP '+JSON.stringify(o.scinder));
   console.log(ko?'\n*** '+ko+' PROBLEME(S) ***':'\n*** TOUT PASSE ***');
   process.exit(ko?1:0);
 })().catch(e=>{console.log("FATAL",String((e&&e.stack)||e).slice(0,1500));process.exit(1);});

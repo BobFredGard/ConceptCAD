@@ -249,7 +249,7 @@ function vEnvApply(mat,L,C){ // matière d'un corps → apparence de rendu L ({m
   else{U.uEnvMet.value=d?d.metal:0.15;U.uEnvRou.value=d?(d.cc?d.rough+((d.ccr!=null?d.ccr:0.1)-d.rough)*d.cc*0.5:d.rough):0.42;} // vernis : reflets plus nets
   vEnvRelU(U,L,d);
   if(mat.envMap!==vEnvS.rt.texture)mat.envMap=vEnvS.rt.texture;
-  mat.envMapIntensity=C.int; // « Reflets » de la fenêtre RENDU (1 pour les autres ambiances)
+  mat.envMapIntensity=matEnvInt(U.uEnvMet.value,C.int); // « Reflets » de la fenêtre RENDU (1 pour les autres ambiances) ; un métal en garde un minimum (V1.7.64)
 }
 /* ── PLAN (V0.23.4) : vue « Rendu réaliste » — l'image de la vue (mepRender3dImage) est rendue comme le
    Rendu direct (ambiance et reflets de la fenêtre RENDU, apparence de rendu de chaque pièce), le temps

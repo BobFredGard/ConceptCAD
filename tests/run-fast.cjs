@@ -137,6 +137,7 @@ const SUITES = [
   'test_repeat_corps',
   'test_rep_hote_flanc',
   'test_booleen_tolerance',
+  'test_booleen_volume',
   'test_gros_fichiers',
   'test_ouroboros',
   'test_conge_repare',
@@ -279,6 +280,12 @@ const SUITES = [
   'test_materiaux',
   'test_environnement_piece',
   'test_rendu_patine',
+  'test_reflet_metaux', // V1.7.64 : un métal garde un reflet minimum (Reflets à 0)
+  'test_repetition_fleches', // V1.7.65 : flèches ▲▼ des quantités de répétition
+  'test_extrusion_focus_distance', // V1.7.66 : curseur dans la distance à la création d'une extrusion
+  'test_vue_plat_profondeur', // V1.7.68 : vue à plat, plan proche avancé (pas de pièce qui transparaît)
+  'test_projection_suit_micron', // V1.7.69 : projetée recalée même à 2,3 µm de son arête
+  'test_conge_fini_arete', // V1.7.71 : congé plus large que la face voisine, fini sur son arête
   'test_rendu_scene',
   'test_fuite_noyau',
   'test_pile_noyau',

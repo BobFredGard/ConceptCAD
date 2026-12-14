@@ -83,6 +83,14 @@ const MAT_REL={acier:{t:'stries'},inox:{t:'brosse'},'acier-zingue':{t:'grain',e:
   'bois-hetre':{t:'bois'},'bois-chene':{t:'bois',e:3},'bois-noyer':{t:'bois',e:2.6},mdf:{t:'grain',e:0.5},'verre-depoli':{t:'sable',e:0.05}};
 Object.keys(MAT_REL).forEach(k=>{if(MAT_BY_KEY[k])MAT_BY_KEY[k].rel=MAT_REL[k];});
 function matDef(k){return(k&&MAT_BY_KEY[k])||null;}
+/* V1.7.64 — reflet minimum des métaux (Fred, MERLIN-43-002 en Aluminium usiné presque noire) : un métal n'a
+   pas de couleur propre, il ne montre que ce qu'il reflète ; avec « Reflets » à 0 (fenêtre RENDU), il devenait
+   noir. Intensité des reflets d'une matière de « métal » 0..1 : au moins MAT_REFLET_MIN × métal. */
+const MAT_REFLET_MIN=0.6;
+function matEnvInt(metal,envInt){
+  const e=+envInt,v=isFinite(e)&&e>=0?e:1,m=+metal;
+  return(isFinite(m)&&m>0)?Math.max(v,MAT_REFLET_MIN*Math.min(1,m)):v;
+}
 function bodyMatOf(id){ // clé du matériau d'un corps (null = aucun)
   try{const e=bodyEntryOf(id);return(e&&matDef(e.mat))?e.mat:null;}catch(err){return null;}
 }

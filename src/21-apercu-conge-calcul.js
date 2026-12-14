@@ -9,7 +9,7 @@
    • Le résultat est rangé dans occApercuMemo : l'aperçu puis « OK » le reprennent par le chemin habituel.
    • Petite pièce (OCC_LOCAL_FACES faces au plus) : calcul sur la page, plus rapide qu'un aller-retour.
    • Pas de worker, démarrage raté : calcul sur la page. */
-const AP_WK_SECTION=/^20-(05|10|20|25|30|40|60|62|70)/;
+const AP_WK_SECTION=/^20-(05|10|20|25|30|40|60|62|63|70)/;
 let apWk=null;       // {w, pret, job:{cle,n}, base, boot}
 let apWkOff=null;    // raison de l'abandon (démarrage impossible)
 let apWkCode;        // adresse du code du worker ; null : indisponible

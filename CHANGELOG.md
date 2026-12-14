@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1020 versions**, de `2026-09-28b` à `V1.7.62` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1030 versions**, de `2026-09-28b` à `V1.7.72` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11981,3 +11981,95 @@ Demandes de Fred (« le rayon doit suivre sa courbe et rester perpendiculaire »
 - **Oblong en arc dont un bout est entamé** par une autre forme (rainure qui le traverse) (98-mep-71) : reconnu quand même s'il reste au moins 60° du bout ; l'outil Axes et les axes automatiques le trouvent.
 
 **Tests** : `test_mep_oblong_arc` (bout entamé, rayon perpendiculaire).
+
+## V1.7.63 - Scinder sur un STEP importé (14/12/2026)
+
+Demande de Fred (54621.STEP : « impossible de sélectionner ces rayons dans cet import de step »).
+
+- **Scinder sur un STEP importé seul** (85-scinder) : à l'ouverture de l'outil, le STEP entre dans le calcul exact, comme pour le congé, la coque ou la dépouille. Avant, aucune de ses faces (rayons compris) ne se laissait cliquer. Annulé, le STEP redevient un import affiché tel quel.
+
+**Tests** : `test_suppression_face_step` (Scinder ajouté : ouverture, annulation, face du trou scindée).
+
+## V1.7.64 - Les métaux ne deviennent plus noirs (14/12/2026)
+
+Question de Fred (MERLIN-43-000 : « pourquoi la pièce 002 est si foncée ? »). La pièce 002 est en Aluminium usiné et le réglage « Reflets » de la fenêtre RENDU était à 0 : un métal ne montre que ce qu'il reflète, il paraissait noir.
+
+- **Reflet minimum des métaux** (12-materiaux matEnvInt, 98-rendu-vue, 98-rendu) : une matière métallique garde au moins 0,6 × son caractère métallique de reflet, même avec « Reflets » à 0, dans la vue 3D comme dans la fenêtre RENDU. Les plastiques et peintures suivent toujours le réglage.
+
+**Tests** : `test_reflet_metaux`.
+
+## V1.7.65 - Répétition : flèches ▲ ▼ sur les quantités (14/12/2026)
+
+Demande de Fred : « ajouter des petites flèches aux quantités pour ajouter ou enlever des quantités ».
+
+- **Flèches ▲ ▼** (40-20-repetitions repQtyInput, repQtyStep, repQtyArrows) : à côté de chaque quantité de répétition, à la création comme à la modification (quantité, quantité en ligne, quantité de la 2ᵉ direction). ▲ ajoute 1, ▼ enlève 1, jamais moins de 2. Une formule part de sa valeur, un nom ƒx est gardé (« N = 4 » → « N = 5 »). L'aperçu rouge suit.
+- 40-40 : la quantité de la 2ᵉ direction est dans une rangée, ses flèches restent à côté du nombre.
+
+**Tests** : `test_repetition_fleches`.
+
+## V1.7.66 - Extrusion : on tape la distance tout de suite (14/12/2026)
+
+Demande de Fred : « quand on fait une extrusion, mettre le focus sur la valeur de l'extrusion pour taper directement cette valeur sans aller choisir le champ ».
+
+- **Curseur dans Distance** (70-extrusion-dynamique extDynPanel) : à la création d'une extrusion (bouton ou touche E), le champ Distance reçoit le curseur, valeur sélectionnée : taper la remplace, Entrée l'applique. Une seule fois par extrusion (un panneau redessiné ne reprend pas le curseur), jamais si l'on est déjà dans un autre champ, rien quand on modifie une extrusion existante.
+
+**Tests** : `test_extrusion_focus_distance`.
+
+## V1.7.67 - La pièce ne disparaît plus au perçage d'une répétition (14/12/2026)
+
+Fred, MERLIN-43-002 : « problème de pièce qui disparaît au dernier perçage ! ou répétition », « dès que je mets le trou taraudé dans la répétition, la pièce disparaît ».
+
+- **Cause** : le lamage Ø14 d'un perçage lamé est tangent à la paroi d'un bossage de 15 mm (contact sur une ligne). Le solide reste jugé valide, mais le noyau se trompe ensuite : la fusion du bossage recopié par la répétition rendait 6 000 mm³ de trop (boîte juste, 6 faces gardées à l'envers), puis la découpe du perçage taraudé recopié rendait une pièce vide. Décaler le trou de 0,1 mm suffisait ; ni la tolérance ni la réparation de forme n'aidaient.
+- **Contrôle par le volume** (20-10 occBoolVerifie) : après chaque union et chaque découpe, le volume doit rester possible (union : pas plus que les deux réunies ; découpe : pas plus retiré que l'outil). Sinon le calcul est refait avec une tolérance, puis en collage (« GlueFull », qui donne la bonne fusion ici) ; une reprise n'est gardée que si elle est plausible et valide. Aussi pour les perçages en composé (occCutKids) et dans le calcul à part (21, worker).
+- **Coût presque nul** : seules les faces qui changent sont pesées (part de chaque face au volume, 20-10 occBoolPart / occBoolEcart) ; les faces gardées s'annulent, sauf si le noyau les a gardées à l'envers — l'erreur de MERLIN : 6 faces retournées, +6 105 mm³. Peser la pièce entière doublait le rejeu de Cavité Test (0,57 → 1,17 s) ; ainsi : 0,57 → 0,57 s, Cavité Usinage 0,65 → 0,66 s. MERLIN-43-002 rejouée en entier : 2 reprises, pièce entière et valide.
+
+**Tests** : `test_booleen_volume`.
+
+## V1.7.68 - Vue à plat : plus de rayures ni de pièce qui transparaît (14/12/2026)
+
+Fred, MERLIN-43-000 : « dès que je me mets à plat dans un plan, voilà le rendu » — plaques rayées, pièces du dessous visibles à travers celles du dessus.
+
+- **Cause** : en vue à plat (dessus, face, droite, Regarder…), l'angle de champ tombe à 0,3° et la caméra recule ~180 fois pour garder la taille à l'écran. Le plan proche suivait (0,1 × 180 = 18 mm) pour une pièce à des dizaines de mètres : la profondeur ne distinguait plus que ~10 cm, deux faces à quelques millimètres tombaient sur la même valeur et se battaient pour le pixel.
+- **Correction** (10-scene-3d viewNearFit, viewNearBox) : à plat, le plan proche est avancé jusque devant ce qui est affiché (boîte des corps, de l'assemblage, des esquisses — sol et lumières à part, relevée toutes les 0,4 s), sans aller au-delà de ce que la vue ordinaire montrait devant le point visé. Précision ramenée vers 0,01 mm, au zoom comme au recul. Perspective ordinaire inchangée.
+
+**Tests** : `test_vue_plat_profondeur`.
+
+## V1.7.69 - Projetées recalées au micron : une seule face de chaque côté (14/12/2026)
+
+Fred, MERLIN-43-004 : « pourquoi la 004 n’a pas une seule et même face de chaque côté ? » — chaque côté du bloc coupé d’un trait.
+
+- **Cause** : le bloc est passé de 45 à 32 mm de large. Les bords projetés des esquisses posées dessus (semelle de 6 mm, montant) ont suivi, mais se sont arrêtés à 16,0023 mm au lieu de 16. Une projetée n’était recalée qu’au-delà de 0,02 mm d’écart : les 2,3 µm restaient pour toujours, semelle et montant plus larges que le bloc, donc deux plans et deux faces.
+- **Correction** (50-esquisse-1 updateAssociativeProjections1, PROJ_SUIT) : lignes, cercles et arcs projetés recalés sur leur arête dès 0,1 µm d’écart. Revenue pile sur l’arête, une projetée ne bouge plus : pas de rejeu en plus. Les pièces déjà enregistrées se réparent à l’ouverture (MERLIN-43-004 : chaque côté redevient une seule face, de la semelle au dessus).
+
+**Tests** : `test_projection_suit_micron`.
+
+## V1.7.70 - Filets modélisés de nouveau exacts (14/12/2026)
+
+Trouvé par les tests complets de la livraison (test_filet_modele) : depuis V1.7.67, la crête d’un filet taraudé modélisé était effacée (Ø de perçage 6,75 au lieu de 6,77).
+
+- **Cause** : V1.7.67 contrôle aussi les perçages en composé (occCutKids). Les faces en hélice d’un filet ont des boîtes larges : la découpe, pourtant juste, semblait déborder de 1,3 mm sous la pièce. Elle était refaite avec 0,01 mm de tolérance, ce qui effaçait la crête de 0,01 mm.
+- **Correction** (20-10 occBoolVerifie) : un résultat dont la boîte paraît impossible n’est refait que si son volume l’est aussi ; volume non mesurable → règle des boîtes seule, comme avant. Les cas réparés par V1.7.24 et V1.7.67 restent réparés (test_booleen_tolerance, test_booleen_volume).
+
+**Tests** : `test_filet_modele`.
+
+## V1.7.71 - Congé plus large que la face voisine : fini sur son arête, vive ou dans l'angle (14/12/2026)
+
+Fred, MERLIN-43-004 : « faire un congé sur l'arête de gauche, plus grand que 3.5mm, qu'il soit tangent à la face de gauche et vienne finir sur l'arête de droite », puis « on part de l'autre arête, dans l'angle » et « on peut faire les 2 ».
+
+- **Avant** : la marche de la pièce a une bande de 3,5 mm entre ses deux arêtes. Un congé R5 n'y tient pas : le noyau le refusait (arête du haut, posé en R3,37) ou débordait sur le dessus de la marche (arête dans l'angle : R4 donnait 142 mm³ au lieu de 136, R5 ramené à R4,06).
+- **Maintenant** (20-63 occCongeFiniArete, essayé par 20-60 occApplyXFillets AVANT le noyau) : dès que le rayon dépasse la largeur de la bande, l'arc est tangent à la grande face et passe par l'arête d'en face de la bande ; la bande disparaît.
+  - **Arête vive** (haut de la marche) : matière ôtée, l'arc finit en vif sur l'arête du pied de la marche.
+  - **Arête dans l'angle** (pied de la marche) : l'angle est rempli, l'arc remonte jusqu'à l'arête du haut de la marche ; dessus et dessous restent chacun une seule face.
+- **Contrôle** : la matière ôtée ou ajoutée doit valoir l'aire de la coupe × la longueur, sinon le congé habituel reprend. Aussi dans l'aperçu calculé à part (21, worker). MERLIN-43-004, R5 : 182,24 mm³ ôtés (vive) ou ajoutés (angle).
+- **Limites** : arêtes droites (4 au plus) entre deux faces planes, bande rectangulaire aussi longue que l'arête ; congé à rayon constant, pas les chanfreins.
+
+**Tests** : `test_conge_fini_arete`.
+
+## V1.7.72 - Congés symétriques de nouveau rapides (14/12/2026)
+
+Trouvé par les tests complets de la livraison : depuis V1.7.70, test_symetrie_conges ne finissait plus (plus de 25 min au lieu de 13).
+
+- **Cause** : V1.7.70 gardait toute découpe dont seule la boîte paraissait impossible, si son volume était plausible. Ailleurs que dans les perçages, ces découpes ont besoin d’être refaites avec tolérance : gardées telles quelles, elles bloquaient les congés qui suivent.
+- **Correction** (20-10 occBoolVerifie, perce) : la confirmation par le volume ne vaut plus que pour les perçages (occCutKids), où le filet perdait sa crête. Ailleurs, la règle des boîtes de V1.7.24 revient telle quelle.
+
+**Tests** : `test_symetrie_conges` (871 s), `test_filet_modele`, `test_booleen_volume`, `test_booleen_tolerance`.
