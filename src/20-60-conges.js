@@ -587,7 +587,18 @@ function occApplyXFillets(base,xfils){
   // validation ; une chaîne de plus de 2 arêtes n'est essayée qu'en une passe (7 à 25 s arête par arête)
   let grosse=false;if(occApercuEnCours&&!rN){const F=occSubShapes(base,'TopAbs_FACE');grosse=F.length>OCC_LOCAL_FACES;occDispose(F);}
   const court=grosse&&js.length>2&&!single;
-  let s=rN?null:repare(occFilletRun(base,js,wA,chamfer,court?{single,cham,bilan,lot:true}:{single,cham,bilan}));
+  // V1.7.71 (Fred, MERLIN-43-004) : rayon plus large que la face voisine (bande) — tangent à l'autre face, fini sur
+  // l'arête d'en face de la bande (20-63), arête vive ou dans l'angle. Essayé AVANT le noyau : au-dessus de la largeur
+  // de la bande, le congé du noyau déborde sur la face suivante (R4 dans l'angle de MERLIN : +142 mm³ au lieu de 136).
+  // Arêtes droites seulement, 4 au plus (la recherche des faces voisines parcourt la pièce).
+  let s=null;
+  if(!rN&&!chamfer&&js.length<=4&&!js.some(j=>j.rv)&&js.every(j=>{const a=j.pts[0],b=j.pts[j.pts.length-1],L=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    return L>1e-4&&j.pts.every(p=>{const q=[p[0]-a[0],p[1]-a[1],p[2]-a[2]],t=(q[0]*(b[0]-a[0])+q[1]*(b[1]-a[1])+q[2]*(b[2]-a[2]))/(L*L);
+      return Math.hypot(q[0]-t*(b[0]-a[0]),q[1]-t*(b[1]-a[1]),q[2]-t*(b[2]-a[2]))<1e-5;});})){
+    let fa=null;try{fa=occCongeFiniArete(base,js);}catch(e){fa=null;}
+    if(fa&&!refuse(fa.shape)){s=fa.shape;wA.push(...fa.notes);}
+  }
+  if(!s&&!rN)s=repare(occFilletRun(base,js,wA,chamfer,court?{single,cham,bilan,lot:true}:{single,cham,bilan}));
   if(refuse(s))s=null;
   if(!s&&!rN&&js.length>1&&!court){ // V1.3.49 : chaînes l'une après l'autre, avant la reprise NURBS
     let q=null;try{q=repare(occFilletSeq(base,js,chamfer,single,cham));}catch(e){q=null;}

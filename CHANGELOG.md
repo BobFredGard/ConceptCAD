@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1028 versions**, de `2026-09-28b` à `V1.7.70` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1029 versions**, de `2026-09-28b` à `V1.7.71` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12051,3 +12051,16 @@ Trouvé par les tests complets de la livraison (test_filet_modele) : depuis V1.7
 - **Correction** (20-10 occBoolVerifie) : un résultat dont la boîte paraît impossible n’est refait que si son volume l’est aussi ; volume non mesurable → règle des boîtes seule, comme avant. Les cas réparés par V1.7.24 et V1.7.67 restent réparés (test_booleen_tolerance, test_booleen_volume).
 
 **Tests** : `test_filet_modele`.
+
+## V1.7.71 - Congé plus large que la face voisine : fini sur son arête, vive ou dans l'angle (14/12/2026)
+
+Fred, MERLIN-43-004 : « faire un congé sur l'arête de gauche, plus grand que 3.5mm, qu'il soit tangent à la face de gauche et vienne finir sur l'arête de droite », puis « on part de l'autre arête, dans l'angle » et « on peut faire les 2 ».
+
+- **Avant** : la marche de la pièce a une bande de 3,5 mm entre ses deux arêtes. Un congé R5 n'y tient pas : le noyau le refusait (arête du haut, posé en R3,37) ou débordait sur le dessus de la marche (arête dans l'angle : R4 donnait 142 mm³ au lieu de 136, R5 ramené à R4,06).
+- **Maintenant** (20-63 occCongeFiniArete, essayé par 20-60 occApplyXFillets AVANT le noyau) : dès que le rayon dépasse la largeur de la bande, l'arc est tangent à la grande face et passe par l'arête d'en face de la bande ; la bande disparaît.
+  - **Arête vive** (haut de la marche) : matière ôtée, l'arc finit en vif sur l'arête du pied de la marche.
+  - **Arête dans l'angle** (pied de la marche) : l'angle est rempli, l'arc remonte jusqu'à l'arête du haut de la marche ; dessus et dessous restent chacun une seule face.
+- **Contrôle** : la matière ôtée ou ajoutée doit valoir l'aire de la coupe × la longueur, sinon le congé habituel reprend. Aussi dans l'aperçu calculé à part (21, worker). MERLIN-43-004, R5 : 182,24 mm³ ôtés (vive) ou ajoutés (angle).
+- **Limites** : arêtes droites (4 au plus) entre deux faces planes, bande rectangulaire aussi longue que l'arête ; congé à rayon constant, pas les chanfreins.
+
+**Tests** : `test_conge_fini_arete`.
