@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1027 versions**, de `2026-09-28b` à `V1.7.69` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1028 versions**, de `2026-09-28b` à `V1.7.70` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12042,3 +12042,12 @@ Fred, MERLIN-43-004 : « pourquoi la 004 n’a pas une seule et même face de ch
 - **Correction** (50-esquisse-1 updateAssociativeProjections1, PROJ_SUIT) : lignes, cercles et arcs projetés recalés sur leur arête dès 0,1 µm d’écart. Revenue pile sur l’arête, une projetée ne bouge plus : pas de rejeu en plus. Les pièces déjà enregistrées se réparent à l’ouverture (MERLIN-43-004 : chaque côté redevient une seule face, de la semelle au dessus).
 
 **Tests** : `test_projection_suit_micron`.
+
+## V1.7.70 - Filets modélisés de nouveau exacts (14/12/2026)
+
+Trouvé par les tests complets de la livraison (test_filet_modele) : depuis V1.7.67, la crête d’un filet taraudé modélisé était effacée (Ø de perçage 6,75 au lieu de 6,77).
+
+- **Cause** : V1.7.67 contrôle aussi les perçages en composé (occCutKids). Les faces en hélice d’un filet ont des boîtes larges : la découpe, pourtant juste, semblait déborder de 1,3 mm sous la pièce. Elle était refaite avec 0,01 mm de tolérance, ce qui effaçait la crête de 0,01 mm.
+- **Correction** (20-10 occBoolVerifie) : un résultat dont la boîte paraît impossible n’est refait que si son volume l’est aussi ; volume non mesurable → règle des boîtes seule, comme avant. Les cas réparés par V1.7.24 et V1.7.67 restent réparés (test_booleen_tolerance, test_booleen_volume).
+
+**Tests** : `test_filet_modele`.

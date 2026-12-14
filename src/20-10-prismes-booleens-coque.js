@@ -550,6 +550,11 @@ function occBoolVerifie(kind,a,b,s){
       }
       return s;
     }
+    // V1.7.69 : boîte « impossible » à confirmer par le volume. Les faces hélicoïdales d'un filet modélisé ont des
+    // boîtes larges (le résultat semblait déborder de 1,3 mm sous la pièce) : depuis que occCutKids est contrôlé
+    // (V1.7.67), la découpe juste du filet était refaite avec 0,01 mm de tolérance, qui effaçait sa crête
+    // (test_filet_modele 11b). Volume plausible → résultat gardé ; volume non mesurable → règle des boîtes seule.
+    try{const vb=Math.abs(occShapeVolume(b)),E=occBoolEcart(a,s);if(E&&isFinite(E.d)&&!occBoolVolAbsurde(kind,a,s,vb))return s;}catch(e){}
     for(const fz of OCC_BOOL_FUZZY){
       let r=null;try{r=occBoolFuzzy(kind,a,b,fz);}catch(e){r=null;}
       if(r&&!occBoolAbsurde(kind,A,T,occBoolBoite(r),m)){occBoolReprises++;try{s.delete();}catch(e){}return r;}
