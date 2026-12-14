@@ -161,7 +161,7 @@ function rdMaterial(src){
     color:rdLin(src.color),
     metalness:d?d.metal:0.15,roughness:d?d.rough:0.42,
     clearcoat:d&&d.cc?d.cc:(d?0:0.25),clearcoatRoughness:d&&d.ccr!=null?d.ccr:0.25,
-    envMapIntensity:rd.st.envInt,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}); // décalage : les arêtes restent devant les faces
+    envMapIntensity:matEnvInt(d?d.metal:0.15,rd.st.envInt),polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}); // décalage : les arêtes restent devant les faces
   if(d&&d.trans){m.transmission=d.trans;m.ior=d.ior||1.5;m.thickness=4;m.attenuationColor=rdLin(src.color);m.attenuationDistance=d.trans<1?8:60;m.color.setRGB(1,1,1);}
   if(d&&d.sheen){m.sheen=d.sheen;m.sheenRoughness=0.8;m.sheenColor=new THREE.Color(0.35,0.35,0.35);}
   if(d&&d.ir){m.iridescence=d.ir.i;m.iridescenceIOR=d.ir.ior;m.iridescenceThicknessRange=d.ir.th.slice();} // couche mince (V0.13.0)
@@ -303,7 +303,7 @@ function rdApplyCam(){
   cam.fov=rdFov(st.focale);cam.aspect=16/9;
   const d=cam.position.distanceTo(rd.ctl.target);
   cam.near=Math.max(0.05,d-R*4)*0.5;cam.far=d+R*30;cam.updateProjectionMatrix();
-  rd.group.traverse(o=>{if(o.material)o.material.envMapIntensity=st.envInt;});
+  rd.group.traverse(o=>{if(o.material)o.material.envMapIntensity=matEnvInt(o.material.metalness,st.envInt);}); // métaux : reflet minimum (V1.7.64)
 }
 function rdFocusDist(){ // distance de mise au point (mm) : point cliqué, sinon la cible
   return rd.st.map>0?rd.st.map:rd.cam.position.distanceTo(rd.ctl.target);

@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.7.63';
+const APP_VER='V1.7.64';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -3788,6 +3788,14 @@ const MAT_REL={acier:{t:'stries'},inox:{t:'brosse'},'acier-zingue':{t:'grain',e:
   'bois-hetre':{t:'bois'},'bois-chene':{t:'bois',e:3},'bois-noyer':{t:'bois',e:2.6},mdf:{t:'grain',e:0.5},'verre-depoli':{t:'sable',e:0.05}};
 Object.keys(MAT_REL).forEach(k=>{if(MAT_BY_KEY[k])MAT_BY_KEY[k].rel=MAT_REL[k];});
 function matDef(k){return(k&&MAT_BY_KEY[k])||null;}
+/* V1.7.64 — reflet minimum des métaux (Fred, MERLIN-43-002 en Aluminium usiné presque noire) : un métal n'a
+   pas de couleur propre, il ne montre que ce qu'il reflète ; avec « Reflets » à 0 (fenêtre RENDU), il devenait
+   noir. Intensité des reflets d'une matière de « métal » 0..1 : au moins MAT_REFLET_MIN × métal. */
+const MAT_REFLET_MIN=0.6;
+function matEnvInt(metal,envInt){
+  const e=+envInt,v=isFinite(e)&&e>=0?e:1,m=+metal;
+  return(isFinite(m)&&m>0)?Math.max(v,MAT_REFLET_MIN*Math.min(1,m)):v;
+}
 function bodyMatOf(id){ // clé du matériau d'un corps (null = aucun)
   try{const e=bodyEntryOf(id);return(e&&matDef(e.mat))?e.mat:null;}catch(err){return null;}
 }
@@ -134589,7 +134597,7 @@ function vEnvApply(mat,L,C){ // matière d'un corps → apparence de rendu L ({m
   else{U.uEnvMet.value=d?d.metal:0.15;U.uEnvRou.value=d?(d.cc?d.rough+((d.ccr!=null?d.ccr:0.1)-d.rough)*d.cc*0.5:d.rough):0.42;} // vernis : reflets plus nets
   vEnvRelU(U,L,d);
   if(mat.envMap!==vEnvS.rt.texture)mat.envMap=vEnvS.rt.texture;
-  mat.envMapIntensity=C.int; // « Reflets » de la fenêtre RENDU (1 pour les autres ambiances)
+  mat.envMapIntensity=matEnvInt(U.uEnvMet.value,C.int); // « Reflets » de la fenêtre RENDU (1 pour les autres ambiances) ; un métal en garde un minimum (V1.7.64)
 }
 /* ── PLAN (V0.23.4) : vue « Rendu réaliste » — l'image de la vue (mepRender3dImage) est rendue comme le
    Rendu direct (ambiance et reflets de la fenêtre RENDU, apparence de rendu de chaque pièce), le temps
@@ -134874,7 +134882,7 @@ function rdMaterial(src){
     color:rdLin(src.color),
     metalness:d?d.metal:0.15,roughness:d?d.rough:0.42,
     clearcoat:d&&d.cc?d.cc:(d?0:0.25),clearcoatRoughness:d&&d.ccr!=null?d.ccr:0.25,
-    envMapIntensity:rd.st.envInt,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}); // décalage : les arêtes restent devant les faces
+    envMapIntensity:matEnvInt(d?d.metal:0.15,rd.st.envInt),polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}); // décalage : les arêtes restent devant les faces
   if(d&&d.trans){m.transmission=d.trans;m.ior=d.ior||1.5;m.thickness=4;m.attenuationColor=rdLin(src.color);m.attenuationDistance=d.trans<1?8:60;m.color.setRGB(1,1,1);}
   if(d&&d.sheen){m.sheen=d.sheen;m.sheenRoughness=0.8;m.sheenColor=new THREE.Color(0.35,0.35,0.35);}
   if(d&&d.ir){m.iridescence=d.ir.i;m.iridescenceIOR=d.ir.ior;m.iridescenceThicknessRange=d.ir.th.slice();} // couche mince (V0.13.0)
@@ -135016,7 +135024,7 @@ function rdApplyCam(){
   cam.fov=rdFov(st.focale);cam.aspect=16/9;
   const d=cam.position.distanceTo(rd.ctl.target);
   cam.near=Math.max(0.05,d-R*4)*0.5;cam.far=d+R*30;cam.updateProjectionMatrix();
-  rd.group.traverse(o=>{if(o.material)o.material.envMapIntensity=st.envInt;});
+  rd.group.traverse(o=>{if(o.material)o.material.envMapIntensity=matEnvInt(o.material.metalness,st.envInt);}); // métaux : reflet minimum (V1.7.64)
 }
 function rdFocusDist(){ // distance de mise au point (mm) : point cliqué, sinon la cible
   return rd.st.map>0?rd.st.map:rd.cam.position.distanceTo(rd.ctl.target);

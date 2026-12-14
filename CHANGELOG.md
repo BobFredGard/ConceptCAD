@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1021 versions**, de `2026-09-28b` à `V1.7.63` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1022 versions**, de `2026-09-28b` à `V1.7.64` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -11989,3 +11989,11 @@ Demande de Fred (54621.STEP : « impossible de sélectionner ces rayons dans cet
 - **Scinder sur un STEP importé seul** (85-scinder) : à l'ouverture de l'outil, le STEP entre dans le calcul exact, comme pour le congé, la coque ou la dépouille. Avant, aucune de ses faces (rayons compris) ne se laissait cliquer. Annulé, le STEP redevient un import affiché tel quel.
 
 **Tests** : `test_suppression_face_step` (Scinder ajouté : ouverture, annulation, face du trou scindée).
+
+## V1.7.64 - Les métaux ne deviennent plus noirs (14/12/2026)
+
+Question de Fred (MERLIN-43-000 : « pourquoi la pièce 002 est si foncée ? »). La pièce 002 est en Aluminium usiné et le réglage « Reflets » de la fenêtre RENDU était à 0 : un métal ne montre que ce qu'il reflète, il paraissait noir.
+
+- **Reflet minimum des métaux** (12-materiaux matEnvInt, 98-rendu-vue, 98-rendu) : une matière métallique garde au moins 0,6 × son caractère métallique de reflet, même avec « Reflets » à 0, dans la vue 3D comme dans la fenêtre RENDU. Les plastiques et peintures suivent toujours le réglage.
+
+**Tests** : `test_reflet_metaux`.
