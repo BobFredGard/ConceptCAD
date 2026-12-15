@@ -252,6 +252,7 @@ const SUITES = [
   "test_suppression_deja",
   "test_brouillon_image",
   "test_suppression_zone",
+  "test_arret_noyau",
   "test_worker_noms_libres",
   "test_import_vie",
   "test_import_persist",

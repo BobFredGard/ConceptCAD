@@ -41,6 +41,7 @@
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressRange.hxx>
 #include <Message_ProgressScope.hxx>
+#include <atomic>
 #include <chrono>
 
 class CCFaceOffset {
@@ -174,6 +175,27 @@ private:
   bool myBroke;
 };
 
+// Heure limite et lignes trop longues (V1.8.12) : définies dans IntPatch_TheIWalking_0.cxx retouché par
+// occt-build/arret-noyau.cjs. Sans elles, trois calculs d'intersection ne consultaient jamais le chronomètre
+// (425 s pour une limite de 20), et l'un pouvait remplir les 4 Go du noyau.
+extern std::atomic<double> CC_FinCalcul;
+extern std::atomic<int> CC_PointsLimite, CC_PointsVus, CC_Refus;
+struct CCFinCalcul { // heure limite du calcul en cours, retirée à la sortie même sur une erreur
+  explicit CCFinCalcul(double s) {
+    CC_FinCalcul = s > 0 ? std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() + s : 0;
+  }
+  ~CCFinCalcul() { CC_FinCalcul = 0; }
+};
+// CCArret — bancs et tests : ligne d'intersection la plus longue vue, lignes refusées, limite (0 = aucune)
+class CCArret {
+public:
+  static int PointsVus() { return CC_PointsVus; }
+  static int Refus() { return CC_Refus; }
+  static void Raz() { CC_PointsVus = 0; CC_Refus = 0; }
+  static int PointsLimite() { return CC_PointsLimite; }
+  static void SetPointsLimite(int n) { CC_PointsLimite = n; }
+};
+
 class CCDefeaturing {
 public:
   CCDefeaturing() : myLimit(0), myInterrupted(false), myElapsed(0), myDone(false), myDebug(false) {}
@@ -197,6 +219,7 @@ public:
     myInterrupted = false;
     const auto t0 = std::chrono::steady_clock::now();
     Handle(CCChrono) chrono = new CCChrono(myLimit);
+    CCFinCalcul fin(myLimit); // V1.8.12 : les intersections s'arrêtent aussi à l'heure
     myDone = false;
     gCCDebug = myDebug; gCCJournal.clear(); gCCExt.Nullify(); gCCTrim.Nullify();
     try {
@@ -254,6 +277,13 @@ EMSCRIPTEN_BINDINGS(conceptcad_extras) {
     .function("Shape", &CCFaceOffset::Shape)
     .function("Modified", &CCFaceOffset::Modified)
     .function("Generated", &CCFaceOffset::Generated);
+  emscripten::class_<CCArret>("CCArret")
+    .class_function("PointsVus", &CCArret::PointsVus)
+    .class_function("Refus", &CCArret::Refus)
+    .class_function("Raz", &CCArret::Raz)
+    .class_function("PointsLimite", &CCArret::PointsLimite)
+    .class_function("SetPointsLimite", &CCArret::SetPointsLimite);
+
   emscripten::class_<CCDefeaturing>("CCDefeaturing")
     .constructor<>()
     .function("SetShape", &CCDefeaturing::SetShape)

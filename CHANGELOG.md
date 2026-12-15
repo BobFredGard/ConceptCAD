@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1042 versions**, de `2026-09-28b` à `V1.8.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1043 versions**, de `2026-09-28b` à `V1.8.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12200,3 +12200,26 @@ Fred : « quand un assemblage est importé, on peut supprimer temporairement les
 - 90-31 `stTriExtraire` : les repères de pose des liens retirés (ITEM_DEFINED_TRANSFORMATION écarté) sortent aussi de la liste de la représentation qui les cite ; sinon le noyau les prenait pour l'origine et les formes propres d'un ensemble se décalaient (MERLIN-37-000 : surfaces de la racine décalées de 216 mm). Vaut aussi pour l'extrait de la fenêtre de tri. Sans TextDecoder (harnais), l'en-tête est lu octet par octet.
 
 **Tests** : `test_import_suppression_definitive` (vrai noyau, MERLIN-37-000 : chaque sous-ensemble retiré tour à tour, pièces gardées à la même place à 0,01 mm, aucune perdue, renumérotation, une pièce seule au fond d'un sous-ensemble, Ctrl+Z ; `STEP_FICHIER=` pour un autre STEP) ; essai navigateur (arbre, clic droit, 1,98 → 1,08 Mo, Ctrl+Z, Ctrl+Y, enregistrement et réouverture) ; `npm run ci`.
+
+## V1.8.12 - Congés : le noyau s'arrête à l'heure (15/12/2026)
+
+Fred : « Chercher la cause » (essai du noyau OCCT 8.0.2, qui s'effondrait sur `test_symetrie_conges`), puis « Oui, le chercher » et « Oui, sur 8.0.1 ».
+
+**Cause** : au bout de certains congés, l'appli essaie de retirer les petites faces qui dépassent (`occCongeBoutsNets`, 20 s au plus par essai). Trois calculs d'intersection d'OCCT ne consultaient jamais le chronomètre :
+
+- **face-face** : la ligne commune est suivie pas à pas « tant qu'elle n'est pas arrivée », sans limite ; si elle ne repasse pas par son départ, elle empile des points jusqu'aux 4 Go du noyau, qui ne calcule plus rien ensuite (OCCT 8.0.2 ; même boucle en 8.0.1, qui s'arrêtait avant de remplir la mémoire) ;
+- **arête-face** : jusqu'à 42 s d'un bloc ;
+- **arête-arête** : 407 s d'un bloc sur une courbe très chargée.
+
+**Correctif** (noyaux `occt/v3` et `occt/mt` refaits, toujours OCCT 8.0.1) : `occt-build/arret-noyau.cjs` — ces trois calculs s'arrêtent à l'heure demandée ; une ligne d'intersection de plus de 100 000 points est abandonnée, avec ou sans limite de temps (la plus longue de toute la suite de tests en a 16 177). OCCT traite l'arrêt comme une intersection refusée. `CCArret` (points vus, lignes refusées) pour les bancs.
+
+| Pièce de `test_symetrie_conges`, recalcul | Avant | Après |
+|---|---|---|
+| longueur 81 | 2 min 18 s | 57 s |
+| retour à 80 | 13 min 24 s | 1 min 04 s |
+
+Mêmes volumes, mêmes faces, mêmes congés. OCCT 8.0.2 n'est pas installé ; avec cette correction il passe aussi toute la suite.
+
+À savoir : le noyau multicœur rate parfois un calcul sous forte charge (« memory access out of bounds », environ 1 fois sur 100 avec 24 calculs à la fois) ; défaut mesuré aussi sur le noyau d'avant, à traiter à part.
+
+**Tests** : `test_arret_noyau` (les deux vraies formes en cause : 3 s demandées, 3,4 s tenues au lieu de 425 ; ligne sans fin abandonnée ; mémoire du noyau à 128 Mo ; noyau toujours juste ensuite) ; suite complète.
