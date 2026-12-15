@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1034 versions**, de `2026-09-28b` à `V1.8.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1035 versions**, de `2026-09-28b` à `V1.8.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12108,3 +12108,12 @@ Demande de Fred : « avec la fonction Relations de l'assemblage, je n'arrive pas
 - Mesure sur Test Assemblage, clics sur une grille couvrant les faces planes : arête prise à la place de la face 3,3 % → 1,8 % des clics en vue normale, 29 % → 10 % vue de 3 fois plus loin (ces 10 % restent au bord des faces, sur les arêtes elles-mêmes).
 
 **Tests** : essai dans le navigateur (grille de clics, sommets cachés ou vus selon la vue), `npm run ci`.
+
+## V1.8.4 - Plan : la ligne de rappel ne touche plus le texte (15/12/2026)
+
+Demande de Fred : « Il faudrait mettre un peu d'espace entre la ligne de cote et le texte » — la ligne de rappel oblique arrivait au bout du trait souligné, collée au premier caractère (« 2× Ø12 H7 … »).
+
+- **Le trait souligné dépasse le texte du côté du rappel** : le texte commence à 0,5 h du coude (1,75 mm en écriture 3,5) ; le trait souligné va du coude au bout du texte. Cotations de perçage, notes à flèche, Ø et R sur trait souligné ; texte à gauche ou à droite du rappel.
+- La hauteur du texte au-dessus du trait ne change pas.
+
+**Tests** : `test_mise_en_plan` (coude, décalage et longueur du souligné aux 2 orientations), essai dans le navigateur (Crochet), `npm run ci`.

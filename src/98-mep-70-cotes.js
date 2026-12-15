@@ -1490,6 +1490,9 @@
     return String(str||'').length*fs*0.6;
   }
   function mepDimUnderOff(h){return 0.3*h+0.9;} // ligne de rappel soulignée : écart sous la ligne de base
+  /* V1.8.4 (Fred : « la ligne de rappel se coupe / texte ») : le trait souligné dépasse le texte du côté où arrive la
+     ligne de rappel — le texte commence à 0,5 h du coude, plus collé au trait oblique */
+  function mepLeaderPad(h){return 0.5*h;}
   /* 2026-10-22-017 : tolérance d'une cotation de perçage — posée juste après le 1er « Ø… » de
      l'étiquette (le Ø du trou ; pour un taraudage, la ligne du foret), écarts en petit corps
      (balises \u0001…\u0002 → tspan réduit) : « Ø8 H7 (+0,015 / 0) ↧12 ». */
@@ -1544,12 +1547,12 @@
     const fs=MEP_DIM_STYLE.textHeight||7,h=MEP_TEXT_STYLE.dimH;
     const lh=fs*1.2,n=lines.length,mid=py+h*0.4;
     const y0=mid-(n-1)*lh/2;
-    const tx=px,anchor=ux<0?'end':'start';
+    const anchor=ux<0?'end':'start',pad=mepLeaderPad(h),tx=anchor==='end'?px-pad:px+pad; // px = coude du rappel
     const tw=Math.max(h,...lines.map(s=>mepTxtW(null,mepTolMarks(s),fs)));
-    const u0=anchor==='end'?tx-tw:tx,u1=anchor==='end'?tx:tx+tw;
+    const u0=anchor==='end'?tx-tw:px,u1=anchor==='end'?px:tx+tw;
     // souligné sous les jambages (ISO 3098 : 0,3 h) + le halo blanc du texte : sinon il touche le Ø
     const lineY=y0+(n-1)*lh+mepDimUnderOff(h);
-    return{ex,ey,lines,lh,y0,tx,anchor,u0,u1,lineY};
+    return{ex,ey,lines,lh,y0,px,tx,anchor,u0,u1,lineY};
   }
   /* 2026-10-22-015 : NOTE À FLÈCHE (« zone texte avec flèche comme pour les cotations de perçage,
      texte libre ») — d.kind 'note' : a = pointe de la flèche, b = départ du texte souligné (mm
@@ -1789,7 +1792,7 @@
         cx=p.x+dx*k;cy=p.y+dy*k;
       }
       const g=mepHoleCallout(cx,cy,rr,w.b.x,w.b.y,txt,a=>mepHoleArcAng(w.v1,e,a));
-      draw('line',Object.assign({x1:g.tx,y1:g.lineY,x2:g.ex,y2:g.ey,'marker-end':AR},L));
+      draw('line',Object.assign({x1:g.px,y1:g.lineY,x2:g.ex,y2:g.ey,'marker-end':AR},L)); // depuis le coude, pas du texte (V1.8.4)
       const t=draw('text',Object.assign({x:g.tx,y:g.y0,'text-anchor':g.anchor},T));
       let twM=0;
       const th=MEP_DIM_STYLE.textHeight||7,gap=mepDimStackGap();
@@ -1825,7 +1828,7 @@
         twM=Math.max(twM,mepTxtW(ts,s,MEP_DIM_STYLE.textHeight||7));
       });
       // souligné à la longueur réelle du texte (police et hauteur réglées)
-      const u0=twM>0?(g.anchor==='end'?g.tx-twM:g.tx):g.u0,u1=twM>0?(g.anchor==='end'?g.tx:g.tx+twM):g.u1;
+      const u0=twM>0?(g.anchor==='end'?g.tx-twM:g.px):g.u0,u1=twM>0?(g.anchor==='end'?g.px:g.tx+twM):g.u1; // du coude au bout du texte
       draw('line',Object.assign({x1:u0,y1:g.lineY,x2:u1,y2:g.lineY},L));
       return;
     }
@@ -1894,11 +1897,13 @@
           draw('line',Object.assign({x1:ex-dx*lg,y1:ey-dy*lg,x2:cx-ov*dx,y2:cy-ov*dy},L));}
       }
       // trait sous la valeur R/Ø : longueur du texte réel (symbole et tolérances compris)
-      const tEl=mepDimDrawText(draw,T,str,pp.up,pp.lo,tx,ty,ux<0?'end':'start',null,pp.sym,pp.par,pp.post);
+      // V1.8.4 : texte décalé du coude (mepLeaderPad), le trait souligné part du coude
+      const pad=mepLeaderPad(hh),txT=ux<0?tx-pad:tx+pad;
+      const tEl=mepDimDrawText(draw,T,str,pp.up,pp.lo,txT,ty,ux<0?'end':'start',null,pp.sym,pp.par,pp.post);
       let tw=mepTxtW(tEl,str+(pp.sym?' '+pp.sym:''),fs);
       if(pp.up||pp.lo)tw+=mepDimStackGap()+mepDimStackW(pp.up,pp.lo,pp.par,pp.post); // pile des écarts comprise
       tw=Math.max(hh,tw);
-      const u0=ux<0?tx-tw:tx,u1=ux<0?tx:tx+tw;
+      const u0=ux<0?txT-tw:tx,u1=ux<0?tx:txT+tw;
       draw('line',Object.assign({x1:u0,y1:ty+uOff,x2:u1,y2:ty+uOff},L));
       return;
     }

@@ -530,10 +530,10 @@ const A=(c,m)=>{if(!c){ko++;console.log('  x '+m);}else console.log('  ✓ '+m);
       ==='M10×1.25 ↧18\\nØ8.5 ↧25';
     const hgA=T.holeCallout(0,0,10,25,-20,'Ø8 déb.\\nLamage Ø11,2 ↧2');
     const hgB=T.holeCallout(0,0,10,-25,-20,'Ø8 déb.\\nLamage Ø11,2 ↧2');
-    out.holeLeaderUnderOK=!!hgA&&hgA.anchor==='start'&&hgA.u0===hgA.tx
+    out.holeLeaderUnderOK=!!hgA&&hgA.anchor==='start'&&hgA.u0===hgA.px&&Math.abs(hgA.tx-hgA.px-1.75)<1e-9 // V1.8.4 : texte à 0,5 h du coude
       &&Math.abs(hgA.lineY-(hgA.y0+(hgA.lines.length-1)*hgA.lh+1.95))<1e-9 // souligné : 0,3 h (jambages) + 0,9 (halo), h 3,5
-      &&Math.abs((hgA.u1-hgA.u0)-15*4.888*0.6)<1e-6; // souligné = texte (h 3,5), plus 3,8 mm par caractère
-    out.holeLeaderUnderEndOK=!!hgB&&hgB.anchor==='end'&&hgB.u1===hgB.tx
+      &&Math.abs((hgA.u1-hgA.u0)-(15*4.888*0.6+1.75))<1e-6; // souligné = coude + texte (h 3,5), plus 3,8 mm par caractère
+    out.holeLeaderUnderEndOK=!!hgB&&hgB.anchor==='end'&&hgB.u1===hgB.px&&Math.abs(hgB.px-hgB.tx-1.75)<1e-9
       &&Math.abs(hgB.lineY-(hgB.y0+(hgB.lines.length-1)*hgB.lh+1.95))<1e-9;
 
     // 24) réglages « Paramètres — Plan » : hauteur/couleur des cotes, flèches.
