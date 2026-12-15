@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.1';
+const APP_VER='V1.8.2';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -52700,6 +52700,7 @@ function cgSelRef(){
 function cgStart(kind){
   if(typeof skEdit!=='undefined'&&skEdit){try{faceEl.textContent='Fermez d’abord l’esquisse.';}catch(e){}return;}
   if(!CG_KINDS[kind])return;
+  try{rcNoter({cg:kind});}catch(e){} // V1.8.2 : relancée par un clic droit furtif (90-12)
   const d=cgDraftOf(kind,CG_DEF_HOW[kind]);
   const r=cgSelRef();
   const S=CG_HOW[kind][d.how].slots;
@@ -100149,7 +100150,13 @@ function wirePick(){
      if(fc&&fc.bid===filMode.target)renderer.domElement.style.cursor='pointer';
      else if(!ed)renderer.domElement.style.cursor='default';
    });
+  // V1.8.2 : clic droit furtif = valider la fonction ouverte, ou relancer la dernière (90-12)
+  try{rcBrancher(el);}catch(err){}
   el.addEventListener('contextmenu',e=>{
+    if(!e.ctrlKey&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6){try{if(rcClicDroit(e,ctx3D))return;}catch(err){}}
+    ctx3D(e);
+  });
+  const ctx3D=e=>{
     if(filMode||filModeX||faoChainMode||faoPlanePick||faoZPlanePick){e.preventDefault();return;}
     if(e.ctrlKey){e.preventDefault();return;}
     if(Math.hypot(e.clientX-dx,e.clientY-dy)>6)return;
@@ -100172,7 +100179,7 @@ function wirePick(){
     // V1.5.15 : « Regarder » — la face sous le clic droit (point et normale dans le monde)
     try{ctxLookNext=h.face?{P:h.point.clone(),N:h.face.normal.clone().transformDirection(h.object.matrixWorld)}:null;}catch(err){ctxLookNext=null;}
     showCtx3D(e.clientX,e.clientY,b?b.id:null);
-  });
+  };
   el.addEventListener('dblclick',e=>{
     if(filModeX){
       // Plus de sélection par double-clic : un clic = une arête. La propagation tangente
@@ -101352,6 +101359,105 @@ function isolate(id){
   refreshParts();buildEdgeOverlay();refreshMirror();
 }
 function showAll2(){bodies.forEach(b=>{b.visible=true;b.mesh.visible=true;});doc.bodyVis={};doc.features.forEach(f=>f.visible=true);doc.sketches.forEach(s=>{if(!skIsRepCopy(s))s.visible=true;});markDirty();refreshParts();viewFitAll();rebuild();} // esquisses copiées par une répétition : jamais montrées
+
+/* ═══════════════ 90-12-clic-droit-furtif.js — 12 clic droit furtif ═══════════════ */
+/* ---------- clic droit furtif dans la vue 3D (V1.8.2, demande de Fred) ----------
+   Un clic droit COURT (relâché en moins de 0,35 s, sans bouger la souris) :
+     · une fonction ouverte attend sa validation (panneau avec ✔ Appliquer / ✔ Créer /
+       ✔ Enregistrer / ✔ Valider / OK) → elle est validée, comme par un clic sur ce bouton ;
+     · hors fonction → la dernière fonction utilisée est relancée (Extrusion, Congé, Perçage,
+       plan de construction…), comme par un clic sur son bouton.
+   Le clic droit TENU garde le menu contextuel, de même que le clic droit furtif quand il n'y a
+   rien à valider ni de fonction déjà utilisée. Le clic droit glissé reste le déplacement de la
+   vue ; les menus synthétisés au doigt (99-mobile) ne sont pas concernés. L'esquisse garde ses
+   propres usages du clic droit (fin de polyligne, de spline, menu des cotes). */
+const RC_FURTIF_MS=350;
+const RC_OK_RE=/^(?:[✔✓]\s*)?(?:OK|Appliquer|Créer|Enregistrer|Valider|Combiner)(?:\s|$)/;
+// boutons de la barre qui lancent une fonction (les thèmes et les raccourcis passent par eux : b.click())
+const RC_FONCTIONS=['btnSketch','btnExtrude','btnRevolve','btnSweep','btnHole','btnHoleNorm','btnKeyway','btnOring',
+  'btnBody','btnBodyCopy','btnFillet','btnChamfer','btnMoveFace','btnDraft','btnCoque','btnThread','btnSplit',
+  'btnRepeat','btnCombine','btnBodyMove','btnBodyScale','btnBodyMirror'];
+let rcDerniere=null; // {id} bouton de fonction, ou {cg:kind} géométrie de construction (cgStart, 79)
+const rcEtat={bas:false,t0:0,t1:0,attente:null};
+function rcNoter(x){rcDerniere=x;}
+document.addEventListener('click',e=>{
+  try{const b=e.target&&e.target.closest&&e.target.closest('button');
+    if(b&&b.id&&RC_FONCTIONS.indexOf(b.id)>=0)rcNoter({id:b.id});}catch(err){}
+},true);
+/* bouton de validation de la fonction ouverte (panneau #props), sinon null */
+function rcBoutonValider(){
+  const P=$('props');if(!P)return null;
+  const bs=Array.from(P.querySelectorAll('button.primary')).filter(b=>!b.disabled&&b.getClientRects().length>0&&RC_OK_RE.test((b.textContent||'').trim()));
+  return bs.find(b=>b.closest('.pnl-btns'))||bs[0]||null;
+}
+/* une fonction ou une saisie dans la vue est en cours : rien à relancer */
+function rcEnFonction(){
+  try{if(typeof docUndoBusy==='function'&&docUndoBusy())return true;}catch(e){}
+  try{
+    return !!((typeof holeFacePick!=='undefined'&&holeFacePick)||(typeof threadPick!=='undefined'&&threadPick)||
+      (typeof hnPick!=='undefined'&&hnPick)||(typeof bmPick!=='undefined'&&bmPick)||(typeof c3Tool!=='undefined'&&c3Tool)||
+      (typeof parMesPick!=='undefined'&&parMesPick)||(typeof pgPick!=='undefined'&&pgPick)||
+      (typeof extPickFace!=='undefined'&&extPickFace)||(typeof faoPlanePick!=='undefined'&&faoPlanePick)||
+      (typeof faoZPlanePick!=='undefined'&&faoZPlanePick)||(typeof faoFramePick!=='undefined'&&faoFramePick)||
+      (typeof faoFacingDirPick!=='undefined'&&faoFacingDirPick)||(typeof faoFacePick!=='undefined'&&faoFacePick)||
+      (typeof faoHolePick!=='undefined'&&faoHolePick));
+  }catch(e){return false;}
+}
+function rcNom(){
+  if(!rcDerniere)return '';
+  try{if(rcDerniere.cg)return CG_KINDS[rcDerniere.cg].lab;}catch(e){}
+  const b=$(rcDerniere.id);const t=b&&(b.title||b.textContent)||rcDerniere.id;
+  return String(t).split(/\s[—(:]|\s*\(/)[0].trim();
+}
+/* relance la dernière fonction utilisée ; false si rien à relancer ici */
+function rcRelancer(){
+  if(!rcDerniere||rcEnFonction())return false;
+  try{if(asmMode==='asm')return false;}catch(e){}
+  try{if(typeof viewFaoActive==='function'&&viewFaoActive())return false;}catch(e){}
+  if(rcDerniere.cg){
+    if(typeof cgStart!=='function')return false;
+    cgStart(rcDerniere.cg);return true;
+  }
+  const b=$(rcDerniere.id);if(!b||b.disabled)return false;
+  b.click();
+  try{const t=faceEl.textContent;faceEl.textContent='↻ '+rcNom()+' (clic droit)'+(t?' — '+t:'');}catch(e){}
+  return true;
+}
+function rcAgir(){
+  const ok=rcBoutonValider();
+  if(ok){ok.click();return true;}
+  return rcRelancer();
+}
+/* appelé par le menu contextuel de la vue (90-10) : true = clic furtif traité, pas de menu */
+function rcClicDroit(e,menu){
+  if(e.isTrusted===false)return false; // appui long au doigt (99-mobile) : le menu, toujours
+  if(rcEtat.bas){ // bouton encore enfoncé (Mac : le menu arrive à l'appui) → on décide au relâcher
+    e.preventDefault();rcEtat.attente={e,menu};return true;
+  }
+  const dt=rcEtat.t1-rcEtat.t0;
+  if(!(rcEtat.t0&&rcEtat.t1&&dt>=0&&dt<RC_FURTIF_MS))return false;
+  rcEtat.t0=rcEtat.t1=0;
+  if(!rcAgir())return false;
+  e.preventDefault();try{hideCtx();}catch(err){}
+  return true;
+}
+function rcBrancher(el){
+  el.addEventListener('pointerdown',e=>{
+    if(e.button!==2||e.pointerType==='touch')return;
+    rcEtat.bas=true;rcEtat.t0=performance.now();rcEtat.t1=0;rcEtat.attente=null;rcEtat.x=e.clientX;rcEtat.y=e.clientY;
+  });
+  const fin=e=>{
+    if(!rcEtat.bas||(e.type==='pointerup'&&e.button!==2))return;
+    rcEtat.bas=false;rcEtat.t1=performance.now();
+    const A=rcEtat.attente;rcEtat.attente=null;if(!A)return;
+    if(e.type!=='pointerup'||Math.hypot(e.clientX-rcEtat.x,e.clientY-rcEtat.y)>6)return; // glissé = déplacement de la vue
+    const furtif=rcEtat.t1-rcEtat.t0<RC_FURTIF_MS;
+    rcEtat.t0=rcEtat.t1=0;
+    setTimeout(()=>{if(!(furtif&&rcAgir()))A.menu(A.e);},0);
+  };
+  window.addEventListener('pointerup',fin,true);
+  window.addEventListener('pointercancel',fin,true);
+}
 
 /* ═══════════════ 90-15-choix-sous-clic.js — 15 choix sous clic ═══════════════ */
 /* ---------- clic long : choisir parmi ce qui est sous le clic (comme Fusion) ----------

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1032 versions**, de `2026-09-28b` à `V1.8.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1033 versions**, de `2026-09-28b` à `V1.8.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12088,3 +12088,13 @@ Demande de Fred : « quand on édite un congé multiple, on ne sait pas qui est 
 - Face d'un congé = face de la pièce la plus proche du milieu de son arête (0,41 R pour un congé à 90°, 0,71 D pour un chanfrein ; les faces voisines sont à R). Nouveau fichier `src/80-64-conges-liste-vue.js`.
 
 **Tests** : essai dans le navigateur sur Crochet (congé de 3 arêtes : survol, clic dans la vue, édition, ✕), `npm run ci`.
+
+## V1.8.2 - Clic droit furtif : valider la fonction, ou relancer la dernière (15/12/2026)
+
+Demande de Fred : « quand on est dans une fonction qui demande une validation, clic droit furtif valide cette fonction ; hors fonction, le clic droit rappelle la dernière fonction utilisée ».
+
+- **Clic droit furtif** dans la vue 3D (relâché en moins de 0,35 s, sans bouger) : une fonction ouverte est **validée**, comme par son bouton ✔ Appliquer / ✔ Créer / ✔ Enregistrer / ✔ Valider / OK (extrusion, révolution, congé, chanfrein, coque, dépouille, scinder, répétition, plan de construction…).
+- **Hors fonction**, le même clic **relance la dernière fonction utilisée** (bouton de la barre, du ruban, raccourci clavier ou géométrie de construction), en CAO seulement (ni FAO ni Assembler).
+- **Clic droit tenu** : le menu contextuel, comme avant ; aussi au clic furtif quand il n'y a rien à valider ni à relancer. Clic droit glissé = déplacement de la vue, inchangé. L'esquisse garde ses clics droits (fin de polyligne, de spline, menu des cotes). Nouveau fichier `src/90-12-clic-droit-furtif.js`.
+
+**Tests** : essai dans le navigateur (extrusion validée au clic droit, extrusion relancée hors fonction, menu au clic tenu), `npm run ci`.

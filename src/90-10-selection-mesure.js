@@ -96,7 +96,13 @@ function wirePick(){
      if(fc&&fc.bid===filMode.target)renderer.domElement.style.cursor='pointer';
      else if(!ed)renderer.domElement.style.cursor='default';
    });
+  // V1.8.2 : clic droit furtif = valider la fonction ouverte, ou relancer la dernière (90-12)
+  try{rcBrancher(el);}catch(err){}
   el.addEventListener('contextmenu',e=>{
+    if(!e.ctrlKey&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6){try{if(rcClicDroit(e,ctx3D))return;}catch(err){}}
+    ctx3D(e);
+  });
+  const ctx3D=e=>{
     if(filMode||filModeX||faoChainMode||faoPlanePick||faoZPlanePick){e.preventDefault();return;}
     if(e.ctrlKey){e.preventDefault();return;}
     if(Math.hypot(e.clientX-dx,e.clientY-dy)>6)return;
@@ -119,7 +125,7 @@ function wirePick(){
     // V1.5.15 : « Regarder » — la face sous le clic droit (point et normale dans le monde)
     try{ctxLookNext=h.face?{P:h.point.clone(),N:h.face.normal.clone().transformDirection(h.object.matrixWorld)}:null;}catch(err){ctxLookNext=null;}
     showCtx3D(e.clientX,e.clientY,b?b.id:null);
-  });
+  };
   el.addEventListener('dblclick',e=>{
     if(filModeX){
       // Plus de sélection par double-clic : un clic = une arête. La propagation tangente
