@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.7';
+const APP_VER='V1.8.8';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -14681,7 +14681,7 @@ function apWkSource(texte){
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
   const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
-    importIsIges,importReadShape,importStepOcc,importStepMesures];
+    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe]; // V1.8.8 : couleurs et références d'assemblage lues dans le worker
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège
@@ -22517,6 +22517,44 @@ function asmSkMemoSave(sh,part,val){
     Promise.resolve(idbSet('impsk'+part+':'+e.srcKey+':'+FORMES_VER,{v:1,d:val})).catch(()=>{}); // une clé par partie (écritures concurrentes)
   }catch(err){}
 }
+// V1.8.8 : arêtes et faces d'UN solide, communes à la page et au worker de lecture des STEP (importStepMesures :
+// un import neuf arrive avec elles, plus de 3 s d'écran figé pour un STEP de 691 pièces)
+function asmSkAretesDe(sh,max,base){
+  let E=null;
+  try{E=nomsSurAretes(sh,max===undefined?occListEdges(sh):occListEdges(sh,max));}catch(e){E=null;}
+  if(!E||!E.length)return null;
+  try{occFacesBordees(sh,E,base||0);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
+  return E;
+}
+function asmSkFacesDe(shape,out,max){
+  // faces planes et cylindriques / coniques de shape, ajoutées à out (au plus max en tout)
+  const SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE,T=occt.GeomAbs_SurfaceType;
+  const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
+  const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
+  const nomDe=nomsFacesLecteur(shape); // V1.6.18 : une carte des faces pour tout le solide
+  try{
+    while(ex.More()&&out.length<max){
+      let f=null,ad=null;
+      try{
+        f=occFaceCur(ex);
+        ad=new occt.BRepAdaptor_Surface_2(f,true);
+        const gt=ad.GetType(),b=occFaceBox(f);
+        if(b&&gt===T.GeomAbs_Plane){
+          const n=occFaceOutNormal(f);
+          if(n)out.push({ref:occFaceRefAny(f),nom:nomDe(f),plane:{o:r(b.pos),n:r(n)}});
+        }else if(b&&(gt===T.GeomAbs_Cylinder||gt===T.GeomAbs_Cone)){
+          const S=gt===T.GeomAbs_Cylinder?ad.Cylinder():ad.Cone(),ax=S.Axis();
+          const d=[ax.Direction().X(),ax.Direction().Y(),ax.Direction().Z()],lo=[ax.Location().X(),ax.Location().Y(),ax.Location().Z()];
+          const t=(b.pos[0]-lo[0])*d[0]+(b.pos[1]-lo[1])*d[1]+(b.pos[2]-lo[2])*d[2];
+          out.push({ref:occFaceRefAny(f),nom:nomDe(f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
+        }
+      }catch(e){}
+      finally{try{if(ad)ad.delete();}catch(e){}try{if(f)f.delete();}catch(e){}}
+      ex.Next();
+    }
+  }finally{try{ex.delete();}catch(e){}nomDe.free();}
+  return out;
+}
 function asmSkCaptureEdges(){
   // Arêtes exactes du composant actif (fin de rejeu), données pures pour les esquisses des autres
   try{
@@ -22531,9 +22569,9 @@ function asmSkCaptureEdges(){
       if(M&&M.e&&M.e.k===kk){E=M.e.E;k++;}
       else{
         // V1.6.20 : solide refait à chaque rejeu (pas de liste gardée) → seulement les arêtes qui seront rangées
-        try{E=nomsSurAretes(sh,M?occListEdges(sh):occListEdges(sh,8000-R.length));}catch(e){E=null;}
+        E=asmSkAretesDe(sh,M?undefined:8000-R.length,k*100000);
         if(!E||!E.length)continue;
-        try{occFacesBordees(sh,E,(k++)*100000);}catch(e){} // V1.3.30 : faces bordées (projeter une face)
+        k++;
         if(M){M.e={k:kk,E};if(kk===0)asmSkMemoSave(sh,'e',{k:0,E,alias:E.alias||null});}
       }
       if(!E||!E.length)continue;
@@ -22554,37 +22592,14 @@ function asmSkCaptureEdges(){
 function asmSkCaptureFaces(){
   try{
     const shapes=asmSkLiveShapes();if(!shapes.length)return null;
-    const out=[],SH=occt.TopAbs_ShapeEnum.TopAbs_SHAPE,T=occt.GeomAbs_SurfaceType;
-    const r=p=>p.map(a=>Math.round(a*1e6)/1e6);
+    const out=[];
     for(const shape0 of shapes){
     // V1.3.44 : STEP seulement déplacé → faces de l'import (gardées), déplacées (20-72)
     const RG=typeof occRigidOf!=='undefined'?occRigidOf.get(shape0):null,shape=RG?RG.entry.brep:shape0;
     const M=asmSkMemoOf(shape); // V1.3.41 : STEP resté tel quel, lu une fois
     if(M&&M.f&&M.f.n0===out.length){out.push(...(RG?occRigidSkFaces(M.f.L,RG.F):M.f.L));continue;} // même point de départ : même liste (bornée à 4000)
     const n0=out.length;
-    const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,SH);
-    const nomDe=nomsFacesLecteur(shape); // V1.6.18 : une carte des faces pour tout le solide
-    try{
-      while(ex.More()&&out.length<4000){
-        let f=null,ad=null;
-        try{
-          f=occFaceCur(ex);
-          ad=new occt.BRepAdaptor_Surface_2(f,true);
-          const gt=ad.GetType(),b=occFaceBox(f);
-          if(b&&gt===T.GeomAbs_Plane){
-            const n=occFaceOutNormal(f);
-            if(n)out.push({ref:occFaceRefAny(f),nom:nomDe(f),plane:{o:r(b.pos),n:r(n)}});
-          }else if(b&&(gt===T.GeomAbs_Cylinder||gt===T.GeomAbs_Cone)){
-            const S=gt===T.GeomAbs_Cylinder?ad.Cylinder():ad.Cone(),ax=S.Axis();
-            const d=[ax.Direction().X(),ax.Direction().Y(),ax.Direction().Z()],lo=[ax.Location().X(),ax.Location().Y(),ax.Location().Z()];
-            const t=(b.pos[0]-lo[0])*d[0]+(b.pos[1]-lo[1])*d[1]+(b.pos[2]-lo[2])*d[2];
-            out.push({ref:occFaceRefAny(f),nom:nomDe(f),axis:{o:r([lo[0]+d[0]*t,lo[1]+d[1]*t,lo[2]+d[2]*t]),d:r(d),rad:gt===T.GeomAbs_Cylinder?+S.Radius().toFixed(6):null}});
-          }
-        }catch(e){}
-        finally{try{if(ad)ad.delete();}catch(e){}try{if(f)f.delete();}catch(e){}}
-        ex.Next();
-      }
-    }finally{try{ex.delete();}catch(e){}nomDe.free();}
+    asmSkFacesDe(shape,out,4000);
     if(M){M.f={n0,L:out.slice(n0)};if(n0===0)asmSkMemoSave(shape,'f',M.f);}
     if(RG)out.splice(n0,out.length-n0,...occRigidSkFaces(out.slice(n0),RG.F));
     }
@@ -102504,7 +102519,7 @@ function importAttach(name,fmt,u8,entry,fileName){
   const ph=importPlaceholder(name);
   if(ph){
     docPushUndo('réimport '+name);
-    entry.srcKey=key;ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
+    entry.srcKey=key;if(entry._edgesARanger){delete entry._edgesARanger;importEdgesSave(entry);}ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);importSkRanger(entry);
     sel={kind:'feature',id:ph.id};
     viewSaved=null; // V1.0.7 : nouvel import → recadrage
     markDirty();builtVersion=-1;builtHash=null;rebuild();showAll();
@@ -102512,12 +102527,16 @@ function importAttach(name,fmt,u8,entry,fileName){
   }
   const id=uid('im');
   entry.srcKey=key; // V1.3.43 : arêtes classées gardées sur le poste
+  if(entry._edgesARanger){delete entry._edgesARanger;importEdgesSave(entry);} // V1.8.8 : classées par le worker
   importGeom.set(id,entry);
+  importSkRanger(entry);
   const nf={id,type:'import',name,visible:true,_mesh:entry.mesh,src};
   const ud=entry.mesh.geometry&&entry.mesh.geometry.userData; // absent hors THREE réel (tests)
   if(ud&&ud.impOcc){
     // V0.99.40 : les couleurs du fichier d'abord ; sans elles, une couleur par pièce (palette)
-    const sc=fmt==='step'?importStepColors(u8,ud.impOcc.nOcc):null;
+    // V1.8.8 : couleurs déjà lues par le worker (importStepMesures) → pas de seconde lecture du fichier
+    const pret=entry.stepCol;delete entry.stepCol;
+    const sc=fmt!=='step'?null:pret!==undefined?(Array.isArray(pret)&&pret.length===ud.impOcc.nOcc?pret:null):importStepColors(u8,ud.impOcc.nOcc);
     if(sc){nf.stepCol=sc;nf.colMode='file';}else nf.colMode='piece'; // STEP à plusieurs solides : multicolore d'emblée
   }
   addFeature(nf);
@@ -102911,6 +102930,15 @@ function importGeoEntree(v){
     const entry={mesh};
     if(v.f)entry.faoGeo=importGeoDe(v.f);
     importEdgesProp(entry);entry.brep=sh;
+    if(Array.isArray(v.edges)&&v.edges.length){entry.edges=v.edges;entry._edgesARanger=true;} // V1.8.8 : classées par le worker
+    if('cols' in v)entry.stepCol=v.cols; // V1.8.8 : couleurs lues par le worker (null = aucune)
+    // V1.8.8 : arêtes et faces de référence d'assemblage relevées par le worker (comme importSkLoad)
+    if(v.sk&&typeof asmSkMemo!=='undefined'){
+      const m={};
+      if(Array.isArray(v.sk.E)&&v.sk.E.length){const E=v.sk.E;if(v.sk.alias)E.alias=v.sk.alias;m.e={k:0,E};}
+      if(Array.isArray(v.sk.L))m.f={n0:0,L:v.sk.L};
+      if(m.e||m.f){asmSkMemo.set(sh,m);entry._skARanger=m;}
+    }
     return entry;
   }catch(err){try{sh&&sh.delete();}catch(e){}return null;}
 }
@@ -102931,9 +102959,19 @@ function importStepMesures(u8){
   if(!g.at.position.a.length)throw new Error('tessellation vide');
   let O=null;try{O=importStepOcc(shape);}catch(e){O=null;}
   if(O)g.ud.impOcc=O;
+  // V1.8.8 : couleurs du fichier et arêtes classées ici aussi (Fred : extrait de 691 pièces, 14,7 s d'écran
+  // figé à l'import, dont 3,9 s de relecture XCAF des couleurs et 6,9 s de classement des arêtes)
+  // En plus : un piège du worker (fonction absente) n'abandonne que ce calcul, pas la lecture
+  const W=typeof self!=='undefined'&&self&&('__wkPiege' in self)?self:null,p0=W?W.__wkPiege:null;
+  const essai=fn=>{let r=null;try{r=fn();}catch(e){r=null;}if(W&&W.__wkPiege!==p0){W.__wkPiege=p0;r=null;}return r;};
+  const cols=essai(()=>O?importStepColors(u8,O.nOcc):null);
+  const edges=essai(()=>{const E=occSharpEdgesPlein(shape);return Array.isArray(E)&&E.length?E:null;}); // import neuf : jamais « seulement déplacé » (occRigidEdges)
+  // arêtes et faces de référence pour l'assemblage (asmSkMemo, 46) : 4,2 s de plus sur la page sinon
+  const sk=essai(()=>{const E=asmSkAretesDe(shape,undefined,0),L=asmSkFacesDe(shape,[],4000);
+    return (E&&E.length)||L.length?{E:E||null,alias:(E&&E.alias)||null,L}:null;});
   const bin=occBinWrite(shape),nf=occNbSous(shape);
   try{shape.delete();}catch(e){}
-  return {v:1,bin,nf,g,f};
+  return {v:1,bin,nf,g,f,cols,edges,sk};
 }
 function importStepAPart(u8,key,petit){ // petit : même un petit fichier (relecture de fond, V1.7.55)
   // → promesse d'une entrée (comme importStepBuild) ou null : à lire sur la page
@@ -102957,7 +102995,7 @@ function importStepAPart(u8,key,petit){ // petit : même un petit fichier (relec
           const O=m.v.g.ud.impOcc;
           if(O)try{O.tree=importStepTree(u8,O.oc,O.nOcc);delete O.oc;}catch(err){delete m.v.g.ud.impOcc;} // comme importStepBuild
           e=importGeoEntree(m.v);
-          if(e&&key){const cop=x=>{const at={};for(const k in x.at)at[k]={a:x.at[k].a.slice(),n:x.at[k].n};return {at,ud:x.ud};};importGeoRanger(key,Object.assign({},m.v,{g:cop(m.v.g),f:cop(m.v.f)}));}
+          if(e&&key){const cop=x=>{const at={};for(const k in x.at)at[k]={a:x.at[k].a.slice(),n:x.at[k].n};return {at,ud:x.ud};};importGeoRanger(key,Object.assign({},m.v,{g:cop(m.v.g),f:cop(m.v.f),edges:null,sk:null}));} // arêtes et références : rangées à part (importEdgesSave, importSkRanger)
         }catch(err){e=null;}
         bout(e);
       };
@@ -103005,6 +103043,13 @@ function importEntryDup(e0){
    prend 11 s, refaites à chaque ouverture du fichier (première image d'assemblage, overlay
    « Arêtes »). Même source (empreinte des octets) + même version des formes = mêmes arêtes : rangées
    dans l'IndexedDB au premier calcul, relues à la restauration suivante avant tout besoin. ---- */
+function importSkRanger(entry){
+  // V1.8.8 : références d'assemblage relevées par le worker → rangées sur le poste comme celles de la page
+  const m=entry&&entry._skARanger;if(!m)return;delete entry._skARanger;
+  try{if(typeof asmSkMemoSave!=='function'||!entry.brep)return;
+    if(m.e)asmSkMemoSave(entry.brep,'e',{k:0,E:m.e.E,alias:m.e.E.alias||null});
+    if(m.f)asmSkMemoSave(entry.brep,'f',m.f);}catch(e){}
+}
 function importEdgesKey(entry){return entry&&entry.srcKey?'impedges:'+entry.srcKey+':'+FORMES_VER:null;}
 function importEdgesSave(entry){
   const k=importEdgesKey(entry);if(!k||typeof idbSet!=='function')return;

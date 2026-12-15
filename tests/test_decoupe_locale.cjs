@@ -141,7 +141,7 @@ const {loadApp}=require('./appvm.cjs');
   S(/BRepBuilderAPI_Transform_2\(result,t,true,true\)/.test(src('85-deplacer-corps.js')),'Déplacer : le maillage du gros STEP le suit');
   S(/const nomDe=nomsFacesLecteur\(shape\)/.test(src('46-assemblage-modele.js'))&&!/nomsFaceDe\(shape,f\)/.test(src('46-assemblage-modele.js')),'faces d’accroche : une seule carte des faces');
   S(src('48-assemblage-mesure.js').includes('let Q=ke!==null?asmCanonMemo.get(ke):undefined;'),'table des faces : plan / cylindre repris par empreinte de face');
-  S(src('46-assemblage-modele.js').includes('M?occListEdges(sh):occListEdges(sh,8000-R.length)'),'arêtes d’accroche : seulement celles qui seront rangées');
+  S(src('46-assemblage-modele.js').includes('E=asmSkAretesDe(sh,M?undefined:8000-R.length,')&&src('46-assemblage-modele.js').includes('max===undefined?occListEdges(sh):occListEdges(sh,max)'),'arêtes d’accroche : seulement celles qui seront rangées');
   S(src('20-70-cache-et-rejeu.js').includes('if(gros)try{importGrosVue(p,mesh,mat);}catch(err){}'),'affichage : pièces cachées / en transparence posées sur le gros corps percé');
   S(src('47-assemblage-interface.js').includes('b.mesh.geometry.userData.occRigide||b.mesh.geometry.userData.impBody'),'image d’assemblage : pièces en transparence du gros corps percé reprises');
   o.info.forEach(m=>console.log('  ✓ '+m));

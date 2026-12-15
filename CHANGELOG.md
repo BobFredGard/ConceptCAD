@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1038 versions**, de `2026-09-28b` à `V1.8.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1039 versions**, de `2026-09-28b` à `V1.8.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12149,3 +12149,15 @@ Demande de Fred : « Import STEP de 648 Mo → possible ? », puis « un pré-vi
 - `src/90-31-step-tri.js` (lecture par morceaux de 16 Mo, index, sélection, extraction) et `src/90-32-step-tri-fenetre.js` (fenêtre, fil de calcul).
 
 **Tests** : `test_step_tri` (MERLIN-37-000 lu par le vrai noyau : tout cocher = mêmes solides aux mêmes places à 0,01 mm ; chaque sous-ensemble seul = solides du fichier entier, réunion = fichier ; aucune référence manquante ; nœud à sa place) ; sur la machine de Fred : LIFTING_DEVICE 186 solides sur 186, COVER 4 813 solides (74 Mo, lu en 17 s), nha5289602 tout / moitié + reste identiques au fichier entier ; essai navigateur (lecture 5,7 s sans blocage, extrait de 691 pièces en 1,2 s, importé en pièce à assembler) ; `npm run ci`.
+
+## V1.8.8 - Gros STEP : l'écran ne fige plus à l'import (15/12/2026)
+
+Suite de V1.8.7 (Fred : « Oui, vas-y ») : l'extrait de 691 pièces de sa machine (19 Mo) figeait l'écran 14,7 s à l'import, une fois le fichier lu. Mesure fonction par fonction : relecture du fichier pour ses couleurs 3,9 s, classement des arêtes vives / tangentes 6,9 s, arêtes et faces de référence pour l'assemblage 3,5 s, toutes sur la page.
+
+- **Ces trois calculs se font maintenant dans le fil qui lit déjà le STEP** (importStepMesures) et arrivent avec lui : écran figé **14,6 s → 1,4 s**. L'import dure environ 5 s de plus au total (31,6 s au lieu de 26 s), écran libre pendant ce temps.
+- Mêmes résultats que la page : couleurs identiques, même classement des 46 667 arêtes, mêmes noms et mêmes faces de référence (coordonnées à 0,00000004 mm près, passage par le binaire).
+- Rangés sur le poste comme avant (arêtes, références) : la réouverture reste rapide.
+- Un calcul en plus qui échouerait dans le fil (fonction absente) n'abandonne que lui : la lecture continue, la page le refait comme avant.
+- 46 : `asmSkAretesDe` / `asmSkFacesDe` (arêtes et faces d'un solide), communes à la page et au fil.
+
+**Tests** : `test_step_a_part` (couleurs, arêtes, références du fil = page, reprises sans recalcul ; MERLIN-37-000 et Cavité Usinage) ; essai navigateur sur l'extrait de la machine (tâche la plus longue 1,4 s au lieu de 14,6 s, 692 couleurs, références rangées) ; `npm run ci`.
