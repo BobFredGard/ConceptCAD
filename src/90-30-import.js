@@ -74,8 +74,10 @@ function importHydrate(){
 }
 $('btnImport').onclick=()=>$('fileImport').click();
 $('fileImport').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f)return;
+  let f=e.target.files[0];if(!f)return;
   e.target.value='';
+  // V1.8.7 : très gros STEP → choisir d'abord les sous-ensembles à garder (90-32-step-tri-fenetre.js)
+  if(/\.ste?p$/i.test(f.name)&&f.size>=STTRI_SEUIL){f=await stTriFenetre(f);if(!f)return;}
   if(/\.(x_[tb]|xmt_txt|xmt_bin)$/i.test(f.name)){alert('Fichier Parasolid (X_T) : format fermé de Siemens, illisible par le noyau libre.\nRéexportez la pièce en STEP (ou IGES) depuis le logiciel d’origine — SolidWorks, NX, Solid Edge… savent tous le faire.');return;}
   // V0.99.33 : corps de la pièce ou pièce à assembler (demande de Fred)
   const ou=await importAskWhere(f.name);
@@ -183,7 +185,7 @@ function importAttach(name,fmt,u8,entry,fileName){
   const ph=importPlaceholder(name);
   if(ph){
     docPushUndo('réimport '+name);
-    entry.srcKey=key;ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);
+    entry.srcKey=key;if(entry._edgesARanger){delete entry._edgesARanger;importEdgesSave(entry);}ph.src=src;ph._mesh=entry.mesh;importGeom.set(ph.id,entry);importSkRanger(entry);
     sel={kind:'feature',id:ph.id};
     viewSaved=null; // V1.0.7 : nouvel import → recadrage
     markDirty();builtVersion=-1;builtHash=null;rebuild();showAll();
@@ -191,12 +193,16 @@ function importAttach(name,fmt,u8,entry,fileName){
   }
   const id=uid('im');
   entry.srcKey=key; // V1.3.43 : arêtes classées gardées sur le poste
+  if(entry._edgesARanger){delete entry._edgesARanger;importEdgesSave(entry);} // V1.8.8 : classées par le worker
   importGeom.set(id,entry);
+  importSkRanger(entry);
   const nf={id,type:'import',name,visible:true,_mesh:entry.mesh,src};
   const ud=entry.mesh.geometry&&entry.mesh.geometry.userData; // absent hors THREE réel (tests)
   if(ud&&ud.impOcc){
     // V0.99.40 : les couleurs du fichier d'abord ; sans elles, une couleur par pièce (palette)
-    const sc=fmt==='step'?importStepColors(u8,ud.impOcc.nOcc):null;
+    // V1.8.8 : couleurs déjà lues par le worker (importStepMesures) → pas de seconde lecture du fichier
+    const pret=entry.stepCol;delete entry.stepCol;
+    const sc=fmt!=='step'?null:pret!==undefined?(Array.isArray(pret)&&pret.length===ud.impOcc.nOcc?pret:null):importStepColors(u8,ud.impOcc.nOcc);
     if(sc){nf.stepCol=sc;nf.colMode='file';}else nf.colMode='piece'; // STEP à plusieurs solides : multicolore d'emblée
   }
   addFeature(nf);
@@ -590,6 +596,15 @@ function importGeoEntree(v){
     const entry={mesh};
     if(v.f)entry.faoGeo=importGeoDe(v.f);
     importEdgesProp(entry);entry.brep=sh;
+    if(Array.isArray(v.edges)&&v.edges.length){entry.edges=v.edges;entry._edgesARanger=true;} // V1.8.8 : classées par le worker
+    if('cols' in v)entry.stepCol=v.cols; // V1.8.8 : couleurs lues par le worker (null = aucune)
+    // V1.8.8 : arêtes et faces de référence d'assemblage relevées par le worker (comme importSkLoad)
+    if(v.sk&&typeof asmSkMemo!=='undefined'){
+      const m={};
+      if(Array.isArray(v.sk.E)&&v.sk.E.length){const E=v.sk.E;if(v.sk.alias)E.alias=v.sk.alias;m.e={k:0,E};}
+      if(Array.isArray(v.sk.L))m.f={n0:0,L:v.sk.L};
+      if(m.e||m.f){asmSkMemo.set(sh,m);entry._skARanger=m;}
+    }
     return entry;
   }catch(err){try{sh&&sh.delete();}catch(e){}return null;}
 }
@@ -610,9 +625,19 @@ function importStepMesures(u8){
   if(!g.at.position.a.length)throw new Error('tessellation vide');
   let O=null;try{O=importStepOcc(shape);}catch(e){O=null;}
   if(O)g.ud.impOcc=O;
+  // V1.8.8 : couleurs du fichier et arêtes classées ici aussi (Fred : extrait de 691 pièces, 14,7 s d'écran
+  // figé à l'import, dont 3,9 s de relecture XCAF des couleurs et 6,9 s de classement des arêtes)
+  // En plus : un piège du worker (fonction absente) n'abandonne que ce calcul, pas la lecture
+  const W=typeof self!=='undefined'&&self&&('__wkPiege' in self)?self:null,p0=W?W.__wkPiege:null;
+  const essai=fn=>{let r=null;try{r=fn();}catch(e){r=null;}if(W&&W.__wkPiege!==p0){W.__wkPiege=p0;r=null;}return r;};
+  const cols=essai(()=>O?importStepColors(u8,O.nOcc):null);
+  const edges=essai(()=>{const E=occSharpEdgesPlein(shape);return Array.isArray(E)&&E.length?E:null;}); // import neuf : jamais « seulement déplacé » (occRigidEdges)
+  // arêtes et faces de référence pour l'assemblage (asmSkMemo, 46) : 4,2 s de plus sur la page sinon
+  const sk=essai(()=>{const E=asmSkAretesDe(shape,undefined,0),L=asmSkFacesDe(shape,[],4000);
+    return (E&&E.length)||L.length?{E:E||null,alias:(E&&E.alias)||null,L}:null;});
   const bin=occBinWrite(shape),nf=occNbSous(shape);
   try{shape.delete();}catch(e){}
-  return {v:1,bin,nf,g,f};
+  return {v:1,bin,nf,g,f,cols,edges,sk};
 }
 function importStepAPart(u8,key,petit){ // petit : même un petit fichier (relecture de fond, V1.7.55)
   // → promesse d'une entrée (comme importStepBuild) ou null : à lire sur la page
@@ -636,7 +661,7 @@ function importStepAPart(u8,key,petit){ // petit : même un petit fichier (relec
           const O=m.v.g.ud.impOcc;
           if(O)try{O.tree=importStepTree(u8,O.oc,O.nOcc);delete O.oc;}catch(err){delete m.v.g.ud.impOcc;} // comme importStepBuild
           e=importGeoEntree(m.v);
-          if(e&&key){const cop=x=>{const at={};for(const k in x.at)at[k]={a:x.at[k].a.slice(),n:x.at[k].n};return {at,ud:x.ud};};importGeoRanger(key,Object.assign({},m.v,{g:cop(m.v.g),f:cop(m.v.f)}));}
+          if(e&&key){const cop=x=>{const at={};for(const k in x.at)at[k]={a:x.at[k].a.slice(),n:x.at[k].n};return {at,ud:x.ud};};importGeoRanger(key,Object.assign({},m.v,{g:cop(m.v.g),f:cop(m.v.f),edges:null,sk:null}));} // arêtes et références : rangées à part (importEdgesSave, importSkRanger)
         }catch(err){e=null;}
         bout(e);
       };
@@ -684,6 +709,13 @@ function importEntryDup(e0){
    prend 11 s, refaites à chaque ouverture du fichier (première image d'assemblage, overlay
    « Arêtes »). Même source (empreinte des octets) + même version des formes = mêmes arêtes : rangées
    dans l'IndexedDB au premier calcul, relues à la restauration suivante avant tout besoin. ---- */
+function importSkRanger(entry){
+  // V1.8.8 : références d'assemblage relevées par le worker → rangées sur le poste comme celles de la page
+  const m=entry&&entry._skARanger;if(!m)return;delete entry._skARanger;
+  try{if(typeof asmSkMemoSave!=='function'||!entry.brep)return;
+    if(m.e)asmSkMemoSave(entry.brep,'e',{k:0,E:m.e.E,alias:m.e.E.alias||null});
+    if(m.f)asmSkMemoSave(entry.brep,'f',m.f);}catch(e){}
+}
 function importEdgesKey(entry){return entry&&entry.srcKey?'impedges:'+entry.srcKey+':'+FORMES_VER:null;}
 function importEdgesSave(entry){
   const k=importEdgesKey(entry);if(!k||typeof idbSet!=='function')return;

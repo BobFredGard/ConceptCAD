@@ -260,8 +260,11 @@ async function asmCacheSnapGSave(c,g){
    (BinTools : nombres exacts, faces dans le même ordre) dans l'entrée de l'image, sous la même clé,
    et partent avec elle dans le fichier. Contenu venu d'un fichier : vérifié, relu sous try. */
 const ASM_EXACTB_MAX=40*1024*1024; // octets par composant : au-delà, pas gardé (rejeu comme avant)
+// ASM_EXACTB_V : version du CONTENU des formes gardées. 2 : V1.8.5, pièces supprimées d'un STEP retirées
+// (avant, une pièce rejouée sans être ouverte les gardait : MERLIN-43-000) — les anciennes sont rejouées.
+const ASM_EXACTB_V=2;
 function asmExactBOK(l){
-  return Array.isArray(l)&&l.length>0&&l.every(x=>x&&typeof x.id==='string'&&x.b instanceof Uint8Array&&x.b.length>16&&(x.name===undefined||typeof x.name==='string'));
+  return Array.isArray(l)&&l.length>0&&l.every(x=>x&&x.ev===ASM_EXACTB_V&&typeof x.id==='string'&&x.b instanceof Uint8Array&&x.b.length>16&&(x.name===undefined||typeof x.name==='string'));
 }
 async function asmCacheExactSave(c,list){
   // Solides d'un composant rejoué sans activation → entrée de son image (ou en attente d'écriture)
@@ -273,7 +276,7 @@ async function asmCacheExactSave(c,list){
     for(const x of list){
       if(!x||!x.shape)return false;
       const b=occBinWrite(x.shape);tot+=b.length;if(tot>ASM_EXACTB_MAX)return false;
-      L.push({id:String(x.id),name:x.name==null?undefined:String(x.name),b:new Uint8Array(b),...(x.lone?{lone:true}:{})});
+      L.push({id:String(x.id),name:x.name==null?undefined:String(x.name),b:new Uint8Array(b),ev:ASM_EXACTB_V,...(x.lone?{lone:true}:{})});
     }
   }catch(e){return false;}
   c._exactB={h,list:L};

@@ -187,6 +187,8 @@ try{if($('optFloor')){$('optFloor').checked=floorOn;$('optFloor').onchange=()=>{
 try{if($('optMirror')){$('optMirror').checked=mirrorOn;$('optMirror').onchange=()=>{mirrorOn=$('optMirror').checked;try{localStorage.setItem('minifusion_mirror',mirrorOn?'on':'off');}catch(e){}refreshMirror();vEnvTouched();};}}catch(e){}
 try{if($('optAxes')){$('optAxes').checked=axHelper?axHelper.visible:true;$('optAxes').onchange=()=>{if(axHelper)axHelper.visible=$('optAxes').checked;markDirty();try{renderTree();}catch(e){}};}}catch(e){}
 try{if($('optZoomInv')){$('optZoomInv').checked=zoomInv;$('optZoomInv').onchange=()=>{zoomInv=$('optZoomInv').checked;if(controls)controls.zoomSpeed=zoomInv?-1:1;try{localStorage.setItem('minifusion_zoominv',zoomInv?'on':'off');}catch(e){}markDirty();};}}catch(e){}
+try{if($('optCpuLibres')){const s=$('optCpuLibres');s.value=String(cpuLibres);s.onchange=()=>{cpuSetLibres(s.value);try{if($('optCpuInfo'))$('optCpuInfo').textContent=cpuWkMax()+' calculs en parallèle au plus sur '+cpuCoeurs()+' processeurs'+(cpuLibres?' (noyau : à la prochaine ouverture)':'');}catch(e){}};
+  if($('optCpuInfo'))$('optCpuInfo').textContent=cpuWkMax()+' calculs en parallèle au plus sur '+cpuCoeurs()+' processeurs';}}catch(e){}
 try{if($('optOrbit')){$('optOrbit').value=orbitFree?'libre':'contrainte';$('optOrbit').onchange=()=>orbitSetMode($('optOrbit').value==='libre');}}catch(e){}
 try{if($('optFov')){const r=$('optFov'),o=$('optFovVal'),sh=()=>{if(o)o.textContent=Math.round(viewFov)+'°';};r.value=String(viewFov);sh();
   r.oninput=()=>{camSetFov(parseFloat(r.value),true);sh();};

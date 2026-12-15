@@ -126,3 +126,5 @@ Quatre espaces dans le bandeau supérieur : **CAO**, **FAO**, **PLAN** et **REND
 
 
 [← Démarrage](demarrage.md) · [Sommaire du manuel](README.md) · [Téléphone et tablette →](telephone.md)
+
+- **Processeurs laissés libres** (V1.8.6, menu Affichage, sous « Inverser le zoom ») : nombre de processeurs que les calculs en parallèle (usinage, vues du plan, perçages, noyau) n'occupent jamais, pour que l'ordinateur reste utilisable pendant un long calcul. **2 par défaut** ; 0 = tout utiliser (comme avant). La ligne en dessous dit combien de calculs peuvent tourner en même temps. Réglage gardé sur le poste ; pour le noyau, il vaut à la prochaine ouverture.

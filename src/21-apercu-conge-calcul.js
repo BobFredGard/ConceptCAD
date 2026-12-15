@@ -131,7 +131,7 @@ function apWkSource(texte){
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
   const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
-    importIsIges,importReadShape,importStepOcc,importStepMesures];
+    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe]; // V1.8.8 : couleurs et références d'assemblage lues dans le worker
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège

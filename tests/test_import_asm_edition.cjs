@@ -60,6 +60,13 @@ const {loadApp}=require('./appvm.cjs');
     const e=importGeom.get(f.id);let n=-1;
     try{const sh=importVisibleShape(fc(),e.brep);const ex=new occt.TopExp_Explorer_2(sh,occt.TopAbs_ShapeEnum.TopAbs_SOLID,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);n=0;while(ex.More()){n++;ex.Next();}ex.delete();sh.delete();}catch(err){n=-2;}
     att(n===1,'11 : export STEP sans pièce supprimée ni masquée ('+n+' solide(s))');
+    // V1.8.5 (Fred, MERLIN-43-000) : pièce rejouée sans être ouverte (PLAN d'assemblage) — pas d'affichage
+    // (f._mesh) : les pièces supprimées restaient dans la forme projetée
+    {const fz=Object.assign({},fc());delete fz._mesh;let m=-1;
+      try{const sh=importVisibleShape(fz,e.brep);const ex=new occt.TopExp_Explorer_2(sh,occt.TopAbs_ShapeEnum.TopAbs_SOLID,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);m=0;while(ex.More()){m++;ex.Next();}ex.delete();sh.delete();}catch(err){m=-2;}
+      att(m===1,'11b : sans affichage (pièce pas ouverte), toujours sans pièce supprimée ni masquée ('+m+' solide(s))');
+      const b=new Uint8Array(32);
+      att(!asmExactBOK([{id:'b1',b}])&&asmExactBOK([{id:'b1',b,ev:ASM_EXACTB_V}]),'11c : formes exactes gardées avant V1.8.5 refusées (rejouées)');}
     // annuler / rétablir
     asmUndo();
     att(!fc().delOcc,'12 : Ctrl+Z rend la pièce supprimée');

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1035 versions**, de `2026-09-28b` à `V1.8.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1039 versions**, de `2026-09-28b` à `V1.8.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12117,3 +12117,47 @@ Demande de Fred : « Il faudrait mettre un peu d'espace entre la ligne de cote e
 - La hauteur du texte au-dessus du trait ne change pas.
 
 **Tests** : `test_mise_en_plan` (coude, décalage et longueur du souligné aux 2 orientations), essai dans le navigateur (Crochet), `npm run ci`.
+
+## V1.8.5 - Plan d'assemblage : les pièces supprimées d'un STEP n'apparaissent plus (15/12/2026)
+
+Demande de Fred (MERLIN-43-000) : « Les pièces supprimées d'un import sont visibles dans l'assemblage et je n'en veux pas ! » — dans la vue « Assemblage » du PLAN, les 2 pièces supprimées du STEP « 005-24-000-Ensemble pas de pélerin » étaient dessinées.
+
+- **Cause** : pour le PLAN, une pièce de l'assemblage est rejouée sans être ouverte. Le tri des pièces supprimées (et masquées) d'un STEP seul dans son corps passait par son affichage, absent dans ce cas : le STEP entier était projeté.
+- **Correctif** : le tri se fait sur les listes de la fonction seules (`importVisibleShape`), affichage ou pas.
+- Les formes exactes déjà gardées sur le poste ou dans le fichier (`ASM_EXACTB_V` 2) et les vues du PLAN enregistrées (`MEP_GEO_VER` 3) sont recalculées une fois.
+
+**Tests** : `test_import_asm_edition` (forme sans affichage : 1 solide au lieu de 3 ; anciennes formes gardées refusées), `npm run ci`.
+
+## V1.8.6 - Processeurs laissés libres pour le système (15/12/2026)
+
+Demande de Fred : « mettre une option pour garder les 2 derniers processeurs de libre pour ne pas bloquer mon système ».
+
+- **Nouveau réglage « Processeurs laissés libres »** (menu Affichage) : 0, 1, 2 ou 4 ; **2 par défaut**. Les calculs en parallèle n'occupent jamais plus que « processeurs − libres », fil principal compris (24 processeurs : 21 calculs au plus au lieu de 23).
+- **Usinage et plan se partagent ce qui reste** : avant, chacun pouvait prendre 16 calculs à la fois, soit 32 sur 24 processeurs quand les deux tournaient ensemble. Maintenant, les calculs déjà au travail de l'un sont retirés de ce que l'autre peut lancer.
+- Le noyau multicœur prend aussi ses fils sur les processeurs non laissés libres (petits PC : noyau simple si trop juste).
+- Réglage du poste (pas du fichier). 0 = comportement d'avant.
+
+**Tests** : `test_processeurs_libres` (défaut, 0 à 4, partage usinage / plan, petit PC) ; `test_mep_multicoeur` et `test_fao_trous_multicoeur` sur un PC de 6 processeurs (3 calculs, comme avant sur 4) ; `npm run ci`.
+
+## V1.8.7 - Très gros STEP : choisir les sous-ensembles avant d'importer (15/12/2026)
+
+Demande de Fred : « Import STEP de 648 Mo → possible ? », puis « un pré-visualiseur qui me permettrait de choisir ce que je veux garder ». Machine Solid Edge de 680 Mo : 12 millions d'entités, 4 861 pièces, 20 578 placements. Le noyau (4 Go au plus) ne peut pas la lire, et le .conceptcad ne pourrait pas l'embarquer (900 millions de caractères, au-delà de la plus longue chaîne du navigateur).
+
+- **Nouvelle fenêtre « Choisir ce que l'on garde »** : au-delà de 100 Mo, l'import d'un STEP lit d'abord seulement l'arborescence (5,7 s pour 680 Mo, dans un fil à part : l'écran ne fige pas). On coche les sous-ensembles ou pièces à garder (recherche par nom, « 2× » pour les placements multiples) ; la taille de l'extrait s'affiche, refusé au-delà de 380 Mo.
+- **« Importer la sélection »** écrit un STEP réduit (« … (extrait).stp ») : les pièces cochées, leurs ensembles parents (positions exactes dans la machine) et leurs couleurs ; tout le reste est écarté. Puis l'import continue comme d'habitude (nouveau corps ou pièce à assembler).
+- Un nœud coché l'est **à sa place** : une vis cochée dans un sous-ensemble ne fait pas venir les mêmes vis posées ailleurs.
+- `src/90-31-step-tri.js` (lecture par morceaux de 16 Mo, index, sélection, extraction) et `src/90-32-step-tri-fenetre.js` (fenêtre, fil de calcul).
+
+**Tests** : `test_step_tri` (MERLIN-37-000 lu par le vrai noyau : tout cocher = mêmes solides aux mêmes places à 0,01 mm ; chaque sous-ensemble seul = solides du fichier entier, réunion = fichier ; aucune référence manquante ; nœud à sa place) ; sur la machine de Fred : LIFTING_DEVICE 186 solides sur 186, COVER 4 813 solides (74 Mo, lu en 17 s), nha5289602 tout / moitié + reste identiques au fichier entier ; essai navigateur (lecture 5,7 s sans blocage, extrait de 691 pièces en 1,2 s, importé en pièce à assembler) ; `npm run ci`.
+
+## V1.8.8 - Gros STEP : l'écran ne fige plus à l'import (15/12/2026)
+
+Suite de V1.8.7 (Fred : « Oui, vas-y ») : l'extrait de 691 pièces de sa machine (19 Mo) figeait l'écran 14,7 s à l'import, une fois le fichier lu. Mesure fonction par fonction : relecture du fichier pour ses couleurs 3,9 s, classement des arêtes vives / tangentes 6,9 s, arêtes et faces de référence pour l'assemblage 3,5 s, toutes sur la page.
+
+- **Ces trois calculs se font maintenant dans le fil qui lit déjà le STEP** (importStepMesures) et arrivent avec lui : écran figé **14,6 s → 1,4 s**. L'import dure environ 5 s de plus au total (31,6 s au lieu de 26 s), écran libre pendant ce temps.
+- Mêmes résultats que la page : couleurs identiques, même classement des 46 667 arêtes, mêmes noms et mêmes faces de référence (coordonnées à 0,00000004 mm près, passage par le binaire).
+- Rangés sur le poste comme avant (arêtes, références) : la réouverture reste rapide.
+- Un calcul en plus qui échouerait dans le fil (fonction absente) n'abandonne que lui : la lecture continue, la page le refait comme avant.
+- 46 : `asmSkAretesDe` / `asmSkFacesDe` (arêtes et faces d'un solide), communes à la page et au fil.
+
+**Tests** : `test_step_a_part` (couleurs, arêtes, références du fil = page, reprises sans recalcul ; MERLIN-37-000 et Cavité Usinage) ; essai navigateur sur l'extrait de la machine (tâche la plus longue 1,4 s au lieu de 14,6 s, 692 couleurs, références rangées) ; `npm run ci`.

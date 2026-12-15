@@ -367,9 +367,9 @@ function faoWkNivNb(op,job){
   return Math.max(0,Math.min(c,nL,8));
 }
 function faoWkNbCoeurs(){
-  let n=4;
-  try{ const h=+navigator.hardwareConcurrency; if(h>0)n=h; }catch(e){}
-  return Math.max(1,Math.min(FAO_WK_MAX,n-1));
+  // V1.8.6 : cœurs laissés libres (cpuLibres) et workers du PLAN déjà au travail décomptés
+  const hlr=typeof hlrWks!=='undefined'&&Array.isArray(hlrWks)?hlrWks.filter(function(me){ return me&&me.job; }).length:0;
+  return Math.max(1,Math.min(FAO_WK_MAX,cpuWkMax()-hlr));
 }
 /* ----- V0.99.79 : budget mémoire des workers -----
    STEP.conceptcad de Fred : « Tout régénérer » relançait la page sur 24 cœurs. Sous Chrome, Edge

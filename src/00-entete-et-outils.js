@@ -21,7 +21,7 @@
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.4';
+const APP_VER='V1.8.8';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -213,6 +213,16 @@ async function occtFinishBoot(){
 const VIVID=[0x0a84ff,0x30d158,0xff9f0a,0xbf5af2,0xff453a,0x64d2ff,0xffd60a,0x5e5ce6];
 const pickColor=i=>VIVID[i%VIVID.length];
 const cssHex=c=>'#'+(c>>>0).toString(16).padStart(6,'0');
+/* V1.8.6 (Fred : « garder les 2 derniers processeurs de libre pour ne pas bloquer mon système ») :
+   processeurs laissés au système. Calculs en parallèle (FAO, vues du PLAN, perçages, noyau multicœur)
+   limités à cœurs − cpuLibres en tout, fil principal compris. Réglage du poste (localStorage), pas du
+   fichier : Affichage → « Processeurs laissés libres ». 0 = tout utiliser (comportement d'avant). */
+const CPU_LIBRES_CHOIX=[0,1,2,4];
+let cpuLibres=2;
+try{const _cl=localStorage.getItem('minifusion_cpuLibres');if(_cl!==null&&CPU_LIBRES_CHOIX.includes(+_cl))cpuLibres=+_cl;}catch(e){}
+function cpuCoeurs(){let n=4;try{const h=+navigator.hardwareConcurrency;if(h>0)n=h;}catch(e){}return n;}
+function cpuWkMax(){return Math.max(1,cpuCoeurs()-1-cpuLibres);} // workers de calcul au plus, toutes réserves comprises
+function cpuSetLibres(n){n=+n;if(!CPU_LIBRES_CHOIX.includes(n))return;cpuLibres=n;try{localStorage.setItem('minifusion_cpuLibres',String(n));}catch(e){}}
 let vivid=true;
 try{const _vv=localStorage.getItem('minifusion_vivid');if(_vv==='off')vivid=false;}catch(e){}
 function autoCol(ci){return vivid?pickColor(ci):0x9a9aa0;}

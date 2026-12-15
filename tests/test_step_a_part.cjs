@@ -35,6 +35,19 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
       const O=importStepOcc(e.brep),W=v.g.ud.impOcc;
       o.occ=JSON.stringify(O)===JSON.stringify(W||null);o.nOcc=O?O.nOcc:1;
       o.sep=v.f.at.position.a.buffer!==v.g.at.position.a.buffer;
+      // V1.8.8 : couleurs, arêtes classées et références d'assemblage faites par le worker = celles de la page
+      // (nombres à 1e-6 près : le solide de la page n'est pas passé par le binaire)
+      const pres=(A,B)=>{const a=JSON.stringify(A),b=JSON.stringify(B);if(a===b)return true;
+        const na=a.match(/-?\\d+(\\.\\d+)?(e-?\\d+)?/g)||[],nb=b.match(/-?\\d+(\\.\\d+)?(e-?\\d+)?/g)||[];
+        if(na.length!==nb.length||a.replace(/-?\\d+(\\.\\d+)?(e-?\\d+)?/g,'0')!==b.replace(/-?\\d+(\\.\\d+)?(e-?\\d+)?/g,'0'))return false;
+        return na.every((x,i)=>Math.abs(+x-+nb[i])<=1e-6);};
+      const C=O?importStepColors(u8,O.nOcc):null;
+      o.cols=JSON.stringify(C)===JSON.stringify(v.cols===undefined?'absent':v.cols);o.ncols=C?C.length:0;
+      const EP=occSharpEdgesPlein(e.brep);o.edges=Array.isArray(v.edges)&&v.edges.length===EP.length&&pres(EP,v.edges);o.nedges=EP.length;
+      const SE=asmSkAretesDe(e.brep,undefined,0),SL=asmSkFacesDe(e.brep,[],4000);
+      o.sk=!!v.sk&&pres(SE,v.sk.E)&&JSON.stringify(SE.alias||null)===JSON.stringify(v.sk.alias)&&pres(SL,v.sk.L);o.nsk=[SE.length,SL.length];
+      const ent=importGeoEntree(v),mm=ent&&asmSkMemo.get(ent.brep);
+      o.entree=!!ent&&ent.edges===v.edges&&ent.stepCol===v.cols&&!!mm&&mm.e&&mm.e.k===0&&mm.e.E===v.sk.E&&mm.f.n0===0&&mm.f.L===v.sk.L;
       // refus
       o.petit=await importStepAPart(u8.slice(0,1000))===null;
       apWkOff=null;apWkUrl=()=>'x';delWkUsable=()=>true;
@@ -53,6 +66,10 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
     ok(r.t==='step'&&r.nf&&r.vol&&r.sous,nom+' : même solide');
     ok(r.aff&&r.fao&&r.gr,nom+' : mêmes maillages, au bit près');
     ok(r.occ,nom+' : mêmes occurrences ('+r.nOcc+')');
+    ok(r.cols,nom+' : couleurs lues par le worker = page ('+r.ncols+')');
+    ok(r.edges,nom+' : arêtes classées par le worker = page ('+r.nedges+')');
+    ok(r.sk,nom+' : références d’assemblage du worker = page ('+r.nsk+')');
+    ok(r.entree,nom+' : reprises sans recalcul à l’arrivée (arêtes, couleurs, références)');
     ok(r.petit&&r.panne&&r.refus&&r.off,nom+' : petit fichier, panne, refus → lecture sur la page');
     ok(r.rendu&&r.range&&r.sep&&r.octets,nom+' : résultat rendu et rangé à part');
   }
