@@ -24,7 +24,8 @@ document.addEventListener('click',e=>{
 /* bouton de validation de la fonction ouverte (panneau #props), sinon null */
 function rcBoutonValider(){
   const P=$('props');if(!P)return null;
-  const bs=Array.from(P.querySelectorAll('button.primary')).filter(b=>!b.disabled&&b.getClientRects().length>0&&RC_OK_RE.test((b.textContent||'').trim()));
+  // le panneau peut être caché (écran étroit, panneau replié) : son contenu reste celui de la fonction ouverte
+  const bs=Array.from(P.querySelectorAll('button.primary')).filter(b=>!b.disabled&&b.style.display!=='none'&&RC_OK_RE.test((b.textContent||'').trim()));
   return bs.find(b=>b.closest('.pnl-btns'))||bs[0]||null;
 }
 /* une fonction ou une saisie dans la vue est en cours : rien à relancer */
