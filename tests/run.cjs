@@ -331,6 +331,7 @@ const SUITES = [
   "test_fao_lock",
   "test_bool_import",
   "test_step_tri",
+  "test_import_suppression_definitive",
   "test_step_schema",
   "test_import_regen",
   "test_ctx_step",

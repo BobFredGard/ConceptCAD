@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1041 versions**, de `2026-09-28b` à `V1.8.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1042 versions**, de `2026-09-28b` à `V1.8.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12186,3 +12186,17 @@ Fred, sur la maquette en points de V1.8.9 : « pas facile de voir les pièces r�
 - 90-31 `stTriEnveloppe` (enveloppe convexe point par point), `stTriBoite` (repli : boîte épaissie si la pièce est plate), arcs lus sur la seule portion de l'arête (EDGE_CURVE, sens) ; budget de 3 millions de triangles ; 90-33 maillage Phong à facettes, deux couches (pleine / voile) par groupes de pièces consécutives.
 
 **Tests** : `test_step_tri` (MERLIN-37-000 : chaque sommet d'enveloppe dans un solide lu par le noyau, volumes fermés et convexes, budget, chemins) ; nha5289602_asm : 0 sommet hors des solides ; essai navigateur sur la machine de 680 Mo (volumes, coche, survol, recadrage, molette, double-clic) ; `npm run ci`.
+
+## V1.8.11 - STEP importé : supprimer des pièces définitivement (15/12/2026)
+
+Fred : « quand un assemblage est importé, on peut supprimer temporairement les sous-ensembles, mais j'aimerais aussi les supprimer définitivement ».
+
+**Avant** : 🗑 Supprimer retirait la pièce de la vue, de l'arbre et des exports, mais le STEP d'origine restait entier dans le fichier (relu à chaque ouverture).
+
+**Correctif** :
+- **✂ Supprimer définitivement** : au clic droit d'une pièce ou d'un sous-ensemble du STEP, et en bas de l'arbre (« ✂ les supprimer définitivement », pour toutes les pièces supprimées). Le STEP rangé dans la pièce est réécrit sans elles : fichier plus léger, ouverture plus rapide. Ctrl+Z le rend entier tant que la pièce est ouverte.
+- 90-34 (nouveau) : `importDefCles` (place de chaque occurrence dans le fichier : chemin de NAUO, `p` pour un solide propre d'une définition), `importDefFichier` (choix pour `stTriSelection` / `stTriExtraire`, le même outil que la fenêtre de tri), `importDefCorresp` + `importDefRenum` (couleurs, transparences, pièces masquées et suppressions temporaires suivent leur pièce), `importSupprimerDefinitif` (refus si une pièce gardée manquerait), `importSrcCoherent` (après Ctrl+Z / Ctrl+Y, l'import dont la source a changé est relu — appelé par `rebuild` et `asmBuildSnapshots`).
+- 90-30 `importStepTree(u8, oc, nOcc, cles)` remplit la place de chaque occurrence ; 20-70 : signature d'un import réécrit (`srcV` + clé de source).
+- 90-31 `stTriExtraire` : les repères de pose des liens retirés (ITEM_DEFINED_TRANSFORMATION écarté) sortent aussi de la liste de la représentation qui les cite ; sinon le noyau les prenait pour l'origine et les formes propres d'un ensemble se décalaient (MERLIN-37-000 : surfaces de la racine décalées de 216 mm). Vaut aussi pour l'extrait de la fenêtre de tri. Sans TextDecoder (harnais), l'en-tête est lu octet par octet.
+
+**Tests** : `test_import_suppression_definitive` (vrai noyau, MERLIN-37-000 : chaque sous-ensemble retiré tour à tour, pièces gardées à la même place à 0,01 mm, aucune perdue, renumérotation, une pièce seule au fond d'un sous-ensemble, Ctrl+Z ; `STEP_FICHIER=` pour un autre STEP) ; essai navigateur (arbre, clic droit, 1,98 → 1,08 Mo, Ctrl+Z, Ctrl+Y, enregistrement et réouverture) ; `npm run ci`.

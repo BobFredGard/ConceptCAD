@@ -129,6 +129,7 @@ function featSig(f){
   // flip (sens inversé) et draft (dépouille d'extrusion) modifient le prisme : sans eux
   // dans la signature, basculer le sens ou l'angle réutiliserait le solide périmé.
   let s=f.type+'|'+(f.op||'add')+'|'+(+f.distance||0)+'|'+(f.mid?1:0)+'|'+(f.visible!==false?1:0)+'|'+(f.through?1:0)+'|'+(f.upto?JSON.stringify(f.upto):'')+'|'+(f.flip?1:0)+'|'+(+f.draft||0)+'|b'+(f.body||'');
+  if(f.type==='import'&&f.srcV)s+='|v'+f.srcV+'|k'+((f.src&&f.src.key)||''); // V1.8.10 : STEP réécrit (suppression définitive)
   if(f.type==='import'&&f.derive)s+='|k'+((f.src&&f.src.key)||''); // corps dérivé (52) : sa forme suit la source
   // V0.47.0 : import pas encore restauré (ouverture, F5 : le noyau rejoue avant importRestorePending).
   // Sans cette marque, une combinaison dont il est l'outil gardait en mémoire son résultat SANS

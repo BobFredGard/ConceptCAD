@@ -47,7 +47,8 @@ async function stTriIndexer(src,prog){
     let i0=0;
     if(Z.finEntete<0){
       // « DATA; » termine l'en-tête (cherché sur le texte : l'en-tête tient dans le 1er morceau)
-      const t=(Z.dec?Z.dec.decode(u.subarray(0,Math.min(u.length,1<<20))):'');
+      const h=u.subarray(0,Math.min(u.length,1<<20));let t='';
+      if(Z.dec)t=Z.dec.decode(h);else for(let i=0;i<h.length;i+=0x8000)t+=String.fromCharCode.apply(null,Array.from(h.subarray(i,i+0x8000))); // sans TextDecoder (harnais)
       const m=/(^|[\r\n;])\s*DATA\s*;/.exec(t);
       if(!m)throw new Error('fichier STEP sans section DATA');
       i0=m.index+m[0].length;Z.finEntete=a+i0;
@@ -296,6 +297,23 @@ function stTriSelection(ix,choix){
     if(cite[k]||garde[k])continue;
     if(estPres(k))elaguer(k,r=>garde[r]&&(!estStyle(r)||ok[r]>0));
     else if(mv[k]&&!estStyle(k))elaguer(k,r=>!mv[r]);
+  }
+  // 4) V1.8.10 : repères de pose des liens retirés (ITEM_DEFINED_TRANSFORMATION écarté) — retirés aussi de la liste
+  // d'éléments de la représentation qui les cite : le noyau prend sinon ce repère orphelin pour l'origine de la
+  // représentation, et les formes propres d'un ensemble se décalent (MERLIN-37-000 : surfaces de la racine, 216 mm)
+  const tIDT=T.get('ITEM_DEFINED_TRANSFORMATION');
+  if(tIDT!==undefined){
+    const orph=new Set(),vus=new Set();
+    for(let k=0;k<n;k++){if(ty[k]!==tIDT)continue;for(let j=ix.r0[k];j<ix.r0[k+1];j++){const r=ix.refs[j];if(r<0)continue;if(garde[k])vus.add(r);else orph.add(r);}}
+    vus.forEach(r=>orph.delete(r));
+    if(orph.size)for(let k=0;k<n;k++){
+      if(!garde[k])continue;
+      const a=ix.r0[k],b=ix.r0[k+1],par=new Map(),rej=[];
+      for(let j=a;j<b;j++){const g=ix.grp[j];if(!g)continue;const r=ix.refs[j];
+        if(!par.has(g))par.set(g,0);if(r>=0&&orph.has(r))rej.push(r);else par.set(g,par.get(g)+1);}
+      if(!rej.length||[...par.values()].some(v=>!v))continue; // jamais une liste vide
+      const el=elague.get(k)||new Set();rej.forEach(r=>el.add(ix.ids[r]));elague.set(k,el);
+    }
   }
   let octets=ix.finEntete,nG=0;
   for(let k=0;k<n;k++)if(garde[k]){const el=elague.get(k);octets+=el?Math.round(ix.lon[k]*Math.max(0,1-el.size/Math.max(1,ix.r0[k+1]-ix.r0[k]))):ix.lon[k]+1;nG++;}

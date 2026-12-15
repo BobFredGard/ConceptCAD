@@ -812,7 +812,9 @@ function importStepStr(s){
   if(/[Â-ô][\u0080-¿]/.test(s)){try{s=decodeURIComponent(escape(s));}catch(e){}} // UTF-8 brut écrit tel quel
   return s.trim();
 }
-function importStepTree(u8,oc,nOcc){
+function importStepTree(u8,oc,nOcc,cles){
+  // cles (V1.8.10, facultatif) : rempli de la place de chaque occurrence dans le fichier — « r0/#12/#40 » (NAUO),
+  // « …/p0 » pour un solide propre d’une définition ; cles.echec si l’arbre n’a pas pu être calé
   if(!oc||!u8)return null;
   let txt='';
   try{txt=new TextDecoder('latin1').decode(u8);}
@@ -837,34 +839,35 @@ function importStepTree(u8,oc,nOcc){
   const kids=new Map(),isKid=new Set();
   [...ent.keys()].sort((a,b)=>a-b).forEach(n=>{const e=ent.get(n);if(e.t!=='NEXT_ASSEMBLY_USAGE_OCCURRENCE')return;
     const p=ref(e.a[3]),c=ref(e.a[4]);if(!kids.has(p))kids.set(p,[]);
-    kids.get(p).push({name:importStepStr(e.a[1])||importStepStr(e.a[0])||pdName(c),pd:c});isKid.add(c);});
+    kids.get(p).push({name:importStepStr(e.a[1])||importStepStr(e.a[0])||pdName(c),pd:c,na:n});isKid.add(c);});
   const roots=[...ent.keys()].filter(n=>ent.get(n).t==='PRODUCT_DEFINITION'&&!isKid.has(n)).sort((a,b)=>a-b);
   let nSub=0;
-  const gen=(c,name)=>{ // sans définition : noms génériques
-    if(c.o!==undefined)return {n:name||('Solide '+(c.o+1)),k:[],o:[c.o]};
+  const gen=(c,name,cle)=>{ // sans définition : noms génériques
+    cle=cle||'';
+    if(c.o!==undefined){if(cles)cles[c.o]=cle;return {n:name||('Solide '+(c.o+1)),k:[],o:[c.o]};}
     const nd={n:name||('Sous-ensemble '+(++nSub)),k:[],o:[]};
-    c.k.forEach(x=>{const ch=gen(x,null);nd.k.push(ch);nd.o.push(...ch.o);});
+    c.k.forEach((x,i)=>{const ch=gen(x,null,cle+'/'+i);nd.k.push(ch);nd.o.push(...ch.o);});
     return nd;
   };
-  const build=(c,name,pd)=>{
+  const build=(c,name,pd,cle)=>{
     const nau=kids.get(pd)||[];
-    if(c.o!==undefined){if(nau.length)throw 0;return {n:name,k:[],o:[c.o]};}
+    if(c.o!==undefined){if(nau.length)throw 0;if(cles)cles[c.o]=cle;return {n:name,k:[],o:[c.o]};}
     if(c.k.length<nau.length)throw 0;
     const nd={n:name,k:[],o:[]},own=c.k.length-nau.length,pn=pdName(pd)||name;
     c.k.forEach((x,i)=>{
-      const ch=i<nau.length?build(x,nau[i].name,nau[i].pd):gen(x,own>1?pn+' ('+(i-nau.length+1)+')':pn);
+      const ch=i<nau.length?build(x,nau[i].name,nau[i].pd,cle+'/#'+nau[i].na):gen(x,own>1?pn+' ('+(i-nau.length+1)+')':pn,cle+'/p'+(i-nau.length));
       nd.k.push(ch);nd.o.push(...ch.o);
     });
     return nd;
   };
   let T=null;
   try{
-    if(roots.length===1)T=build(oc,pdName(roots[0]),roots[0]);
+    if(roots.length===1)T=build(oc,pdName(roots[0]),roots[0],'r0');
     else if(roots.length>1&&oc.k.length===roots.length){
-      T={n:'',k:[],o:[]};oc.k.forEach((x,i)=>{const ch=build(x,pdName(roots[i]),roots[i]);T.k.push(ch);T.o.push(...ch.o);});
+      T={n:'',k:[],o:[]};oc.k.forEach((x,i)=>{const ch=build(x,pdName(roots[i]),roots[i],'r'+i);T.k.push(ch);T.o.push(...ch.o);});
     }
   }catch(e){T=null;}
-  if(!T){nSub=0;T=gen(oc,'');}
+  if(!T){nSub=0;if(cles)cles.echec=true;T=gen(oc,'');}
   if(T.o.length!==nOcc)return null; // garde-fou : chaque occurrence exactement une fois
   return T;
 }
@@ -1003,6 +1006,11 @@ function importTreeRows(L,f,T,lvl,opt){
     title:'Pièces supprimées de ce STEP · clic = les rétablir toutes (Ctrl+Z aussi)',
     html:'<span class="tri"></span><span>♻</span><span class="nm">'+D.size+' pièce(s) supprimée(s) · rétablir</span>',
     on:{click:()=>importDelSet(f.id,null,false)}});
+  // V1.8.10 : les retirer pour de bon du fichier STEP rangé (90-34)
+  if(D.size&&f.src&&f.src.fmt==='step')L.push({lvl,cls:'tnode',style:{opacity:'0.6'},
+    title:'Retirer ces pièces du fichier STEP rangé dans la pièce : plus léger, plus rapide (Ctrl+Z possible tant que la pièce est ouverte)',
+    html:'<span class="tri"></span><span>✂</span><span class="nm">les supprimer définitivement</span>',
+    on:{click:()=>importSupprimerDefinitif(f.id,null)}});
 }
 function importHideApply(f,gb){
   // Pièces masquées d'un import (f.hidOcc : n° d'occurrence) : leurs triangles sont aplatis

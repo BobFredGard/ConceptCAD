@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.10';
+const APP_VER='V1.8.11';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12353,6 +12353,7 @@ function featSig(f){
   // flip (sens inversé) et draft (dépouille d'extrusion) modifient le prisme : sans eux
   // dans la signature, basculer le sens ou l'angle réutiliserait le solide périmé.
   let s=f.type+'|'+(f.op||'add')+'|'+(+f.distance||0)+'|'+(f.mid?1:0)+'|'+(f.visible!==false?1:0)+'|'+(f.through?1:0)+'|'+(f.upto?JSON.stringify(f.upto):'')+'|'+(f.flip?1:0)+'|'+(+f.draft||0)+'|b'+(f.body||'');
+  if(f.type==='import'&&f.srcV)s+='|v'+f.srcV+'|k'+((f.src&&f.src.key)||''); // V1.8.10 : STEP réécrit (suppression définitive)
   if(f.type==='import'&&f.derive)s+='|k'+((f.src&&f.src.key)||''); // corps dérivé (52) : sa forme suit la source
   // V0.47.0 : import pas encore restauré (ouverture, F5 : le noyau rejoue avant importRestorePending).
   // Sans cette marque, une combinaison dont il est l'outil gardait en mémoire son résultat SANS
@@ -15717,6 +15718,8 @@ function rebuild(pass){
   // le document ne coutent plus rien).
   // 2026-10-16-008 : paramètres ƒx (cotes nommées, expressions des fonctions 3D) à jour AVANT le rejeu
   if(!pass){try{if(typeof parApplyAll==='function')parApplyAll();}catch(e){}}
+  // V1.8.10 : Ctrl+Z après une suppression définitive de pièces d'un STEP — l'import est relu depuis la bonne source
+  if(!pass&&!rebuildDepth){try{if(typeof importSrcCoherent==='function')importSrcCoherent();}catch(e){}}
   if(!pass&&buildKeyUpToDate())return;
   if(!pass&&!rebuildDepth&&occHas())occPileRemettre();
   // Mode « fraîcheur » : on jette les points de contrôle AVANT le rejeu, donc chaque
@@ -23292,6 +23295,7 @@ function asmBuildSnapshots(){
   // prêt), puis revient au composant actif. Synchrone : rebuild() construit et capture
   // (buildDone) avant de rendre la main.
   if(!asm)return;
+  try{if(typeof importSrcCoherent==='function')importSrcCoherent();}catch(e){} // V1.8.10 : STEP réécrit puis Ctrl+Z
   const back=asm.active,backPath=asm.path.slice(),exact=typeof occHas==='function'&&occHas();
   const need=c=>!c._snap||c._stale||(exact&&!c._snap.exact); // _stale : document changé de l'extérieur (48)
   let n=0;
@@ -102179,6 +102183,14 @@ function importPieceMenu(x,y,fid,occ,name){
     db.onclick=()=>{m.style.display='none';importDelSet(fid,occ,true);
       try{faceEl.textContent='🗑 « '+String(name).replace(/:\d+$/,'')+' » supprimé du STEP  —  Ctrl+Z pour annuler.';}catch(e){}};
     m.appendChild(db);
+    // V1.8.10 : pour de bon — retirées du fichier STEP rangé (90-34)
+    if(f.src&&f.src.fmt==='step'){
+      const dd=document.createElement('button');dd.dataset.act='piecedeldef';
+      dd.textContent='✂ Supprimer définitivement';
+      dd.title='Retire '+(occ.length>1?'ces pièces':'cette pièce')+' du fichier STEP rangé dans la pièce : plus léger, plus rapide. Ctrl+Z possible tant que la pièce reste ouverte.';
+      dd.onclick=()=>{m.style.display='none';importSupprimerDefinitif(fid,occ);};
+      m.appendChild(dd);
+    }
   }
   try{hideCtx();hideCtx3D();}catch(e){}
   m.style.display='block';ctxPlace(m,x,y);
@@ -103146,7 +103158,9 @@ function importStepStr(s){
   if(/[Â-ô][\u0080-¿]/.test(s)){try{s=decodeURIComponent(escape(s));}catch(e){}} // UTF-8 brut écrit tel quel
   return s.trim();
 }
-function importStepTree(u8,oc,nOcc){
+function importStepTree(u8,oc,nOcc,cles){
+  // cles (V1.8.10, facultatif) : rempli de la place de chaque occurrence dans le fichier — « r0/#12/#40 » (NAUO),
+  // « …/p0 » pour un solide propre d’une définition ; cles.echec si l’arbre n’a pas pu être calé
   if(!oc||!u8)return null;
   let txt='';
   try{txt=new TextDecoder('latin1').decode(u8);}
@@ -103171,34 +103185,35 @@ function importStepTree(u8,oc,nOcc){
   const kids=new Map(),isKid=new Set();
   [...ent.keys()].sort((a,b)=>a-b).forEach(n=>{const e=ent.get(n);if(e.t!=='NEXT_ASSEMBLY_USAGE_OCCURRENCE')return;
     const p=ref(e.a[3]),c=ref(e.a[4]);if(!kids.has(p))kids.set(p,[]);
-    kids.get(p).push({name:importStepStr(e.a[1])||importStepStr(e.a[0])||pdName(c),pd:c});isKid.add(c);});
+    kids.get(p).push({name:importStepStr(e.a[1])||importStepStr(e.a[0])||pdName(c),pd:c,na:n});isKid.add(c);});
   const roots=[...ent.keys()].filter(n=>ent.get(n).t==='PRODUCT_DEFINITION'&&!isKid.has(n)).sort((a,b)=>a-b);
   let nSub=0;
-  const gen=(c,name)=>{ // sans définition : noms génériques
-    if(c.o!==undefined)return {n:name||('Solide '+(c.o+1)),k:[],o:[c.o]};
+  const gen=(c,name,cle)=>{ // sans définition : noms génériques
+    cle=cle||'';
+    if(c.o!==undefined){if(cles)cles[c.o]=cle;return {n:name||('Solide '+(c.o+1)),k:[],o:[c.o]};}
     const nd={n:name||('Sous-ensemble '+(++nSub)),k:[],o:[]};
-    c.k.forEach(x=>{const ch=gen(x,null);nd.k.push(ch);nd.o.push(...ch.o);});
+    c.k.forEach((x,i)=>{const ch=gen(x,null,cle+'/'+i);nd.k.push(ch);nd.o.push(...ch.o);});
     return nd;
   };
-  const build=(c,name,pd)=>{
+  const build=(c,name,pd,cle)=>{
     const nau=kids.get(pd)||[];
-    if(c.o!==undefined){if(nau.length)throw 0;return {n:name,k:[],o:[c.o]};}
+    if(c.o!==undefined){if(nau.length)throw 0;if(cles)cles[c.o]=cle;return {n:name,k:[],o:[c.o]};}
     if(c.k.length<nau.length)throw 0;
     const nd={n:name,k:[],o:[]},own=c.k.length-nau.length,pn=pdName(pd)||name;
     c.k.forEach((x,i)=>{
-      const ch=i<nau.length?build(x,nau[i].name,nau[i].pd):gen(x,own>1?pn+' ('+(i-nau.length+1)+')':pn);
+      const ch=i<nau.length?build(x,nau[i].name,nau[i].pd,cle+'/#'+nau[i].na):gen(x,own>1?pn+' ('+(i-nau.length+1)+')':pn,cle+'/p'+(i-nau.length));
       nd.k.push(ch);nd.o.push(...ch.o);
     });
     return nd;
   };
   let T=null;
   try{
-    if(roots.length===1)T=build(oc,pdName(roots[0]),roots[0]);
+    if(roots.length===1)T=build(oc,pdName(roots[0]),roots[0],'r0');
     else if(roots.length>1&&oc.k.length===roots.length){
-      T={n:'',k:[],o:[]};oc.k.forEach((x,i)=>{const ch=build(x,pdName(roots[i]),roots[i]);T.k.push(ch);T.o.push(...ch.o);});
+      T={n:'',k:[],o:[]};oc.k.forEach((x,i)=>{const ch=build(x,pdName(roots[i]),roots[i],'r'+i);T.k.push(ch);T.o.push(...ch.o);});
     }
   }catch(e){T=null;}
-  if(!T){nSub=0;T=gen(oc,'');}
+  if(!T){nSub=0;if(cles)cles.echec=true;T=gen(oc,'');}
   if(T.o.length!==nOcc)return null; // garde-fou : chaque occurrence exactement une fois
   return T;
 }
@@ -103337,6 +103352,11 @@ function importTreeRows(L,f,T,lvl,opt){
     title:'Pièces supprimées de ce STEP · clic = les rétablir toutes (Ctrl+Z aussi)',
     html:'<span class="tri"></span><span>♻</span><span class="nm">'+D.size+' pièce(s) supprimée(s) · rétablir</span>',
     on:{click:()=>importDelSet(f.id,null,false)}});
+  // V1.8.10 : les retirer pour de bon du fichier STEP rangé (90-34)
+  if(D.size&&f.src&&f.src.fmt==='step')L.push({lvl,cls:'tnode',style:{opacity:'0.6'},
+    title:'Retirer ces pièces du fichier STEP rangé dans la pièce : plus léger, plus rapide (Ctrl+Z possible tant que la pièce est ouverte)',
+    html:'<span class="tri"></span><span>✂</span><span class="nm">les supprimer définitivement</span>',
+    on:{click:()=>importSupprimerDefinitif(f.id,null)}});
 }
 function importHideApply(f,gb){
   // Pièces masquées d'un import (f.hidOcc : n° d'occurrence) : leurs triangles sont aplatis
@@ -103888,7 +103908,8 @@ async function stTriIndexer(src,prog){
     let i0=0;
     if(Z.finEntete<0){
       // « DATA; » termine l'en-tête (cherché sur le texte : l'en-tête tient dans le 1er morceau)
-      const t=(Z.dec?Z.dec.decode(u.subarray(0,Math.min(u.length,1<<20))):'');
+      const h=u.subarray(0,Math.min(u.length,1<<20));let t='';
+      if(Z.dec)t=Z.dec.decode(h);else for(let i=0;i<h.length;i+=0x8000)t+=String.fromCharCode.apply(null,Array.from(h.subarray(i,i+0x8000))); // sans TextDecoder (harnais)
       const m=/(^|[\r\n;])\s*DATA\s*;/.exec(t);
       if(!m)throw new Error('fichier STEP sans section DATA');
       i0=m.index+m[0].length;Z.finEntete=a+i0;
@@ -104137,6 +104158,23 @@ function stTriSelection(ix,choix){
     if(cite[k]||garde[k])continue;
     if(estPres(k))elaguer(k,r=>garde[r]&&(!estStyle(r)||ok[r]>0));
     else if(mv[k]&&!estStyle(k))elaguer(k,r=>!mv[r]);
+  }
+  // 4) V1.8.10 : repères de pose des liens retirés (ITEM_DEFINED_TRANSFORMATION écarté) — retirés aussi de la liste
+  // d'éléments de la représentation qui les cite : le noyau prend sinon ce repère orphelin pour l'origine de la
+  // représentation, et les formes propres d'un ensemble se décalent (MERLIN-37-000 : surfaces de la racine, 216 mm)
+  const tIDT=T.get('ITEM_DEFINED_TRANSFORMATION');
+  if(tIDT!==undefined){
+    const orph=new Set(),vus=new Set();
+    for(let k=0;k<n;k++){if(ty[k]!==tIDT)continue;for(let j=ix.r0[k];j<ix.r0[k+1];j++){const r=ix.refs[j];if(r<0)continue;if(garde[k])vus.add(r);else orph.add(r);}}
+    vus.forEach(r=>orph.delete(r));
+    if(orph.size)for(let k=0;k<n;k++){
+      if(!garde[k])continue;
+      const a=ix.r0[k],b=ix.r0[k+1],par=new Map(),rej=[];
+      for(let j=a;j<b;j++){const g=ix.grp[j];if(!g)continue;const r=ix.refs[j];
+        if(!par.has(g))par.set(g,0);if(r>=0&&orph.has(r))rej.push(r);else par.set(g,par.get(g)+1);}
+      if(!rej.length||[...par.values()].some(v=>!v))continue; // jamais une liste vide
+      const el=elague.get(k)||new Set();rej.forEach(r=>el.add(ix.ids[r]));elague.set(k,el);
+    }
   }
   let octets=ix.finEntete,nG=0;
   for(let k=0;k<n;k++)if(garde[k]){const el=elague.get(k);octets+=el?Math.round(ix.lon[k]*Math.max(0,1-el.size/Math.max(1,ix.r0[k+1]-ix.r0[k]))):ix.lon[k]+1;nG++;}
@@ -104959,6 +104997,135 @@ function stTriVue(hote,rappels){
       rd=null;D=null;
     }
   };
+}
+
+/* ═══════════════ 90-34-import-suppression-definitive.js — 34 import suppression definitive ═══════════════ */
+/* ---------- V1.8.10 : supprimer DÉFINITIVEMENT des pièces d'un STEP importé ----------
+   Fred, 15/12 : « on peut supprimer temporairement les sous-ensembles, mais j'aimerais aussi les supprimer
+   définitivement ». La suppression de V1.3.40 (f.delOcc) ne fait que les retirer de la vue : le solide exact,
+   la FAO et la source rangée dans le .conceptcad restent entiers. Ici le fichier STEP rangé est RÉÉCRIT sans
+   elles (même outil que la fenêtre de tri des très gros STEP, 90-31 : stTriSelection / stTriExtraire), puis relu :
+   pièce plus légère, rejeu et enregistrement plus rapides.
+   - Chaque occurrence a sa place dans le fichier (importStepTree, cles : chemin des NAUO) : couleurs, pièces
+     masquées, transparences et suppressions encore temporaires suivent leur pièce dans le nouveau fichier.
+   - Une pièce qu'on ne peut pas retirer seule (sous-ensemble posé ailleurs en entier, solide propre d'un
+     ensemble) reste supprimée « temporairement », comme avant.
+   - Ctrl+Z revient au fichier complet (importSrcCoherent : l'import est relu depuis son ancienne source),
+     tant que la pièce est ouverte ; une fois enregistrée, l'ancienne source n'est plus dans le fichier. */
+
+// Clés « place dans le fichier » de chaque occurrence d'un STEP (null si l'arbre n'est pas reconnu)
+function importDefCles(u8,brep){
+  const O=importStepOcc(brep);if(!O||!O.oc)return null;
+  const cles=[];const T=importStepTree(u8,O.oc,O.nOcc,cles);
+  if(!T||cles.echec||cles.length!==O.nOcc||cles.some(k=>typeof k!=='string'))return null;
+  return cles;
+}
+// Nouveau fichier sans les occurrences P (Set d'indices) ; {u8, choix} ou null (rien à retirer)
+async function importDefFichier(u8,cles,P){
+  const ix=await stTriIndexer({size:u8.length,lire:async(a,b)=>u8.subarray(a,b)});
+  const A=ix.arbre;
+  // total / retirées sous chaque préfixe de clé
+  const S=new Map();
+  cles.forEach((k,i)=>{const p=k.split('/');let c='';
+    p.forEach((x,j)=>{c=j?c+'/'+x:x;let v=S.get(c);if(!v)S.set(c,v={t:0,d:0});v.t++;if(P.has(i))v.d++;});});
+  const racines=[...A.noeuds.keys()].filter(pd=>!A.noeuds.get(pd).parents).sort((a,b)=>ix.ids[a]-ix.ids[b]);
+  const choix=[];
+  const marche=(pd,cle,chemin)=>{
+    const v=S.get(cle);
+    if(!v||!v.d){choix.push({pd,chemin});return;}
+    if(v.d===v.t)return;
+    // en partie : ses enfants un à un ; la définition elle-même reste (solides propres) par son chemin
+    if(chemin.length)choix.push({pd:-1,chemin});
+    const nd=A.noeuds.get(pd);
+    if(nd)nd.enfants.forEach(e=>marche(e.pd,cle+'/#'+ix.ids[e.nauo],chemin.concat(e.nauo)));
+  };
+  racines.forEach((r,i)=>marche(r,'r'+i,[]));
+  if(!choix.length)return null;
+  const sel=stTriSelection(ix,choix);
+  const parts=await stTriExtraire(ix,sel);
+  let n=0;parts.forEach(p=>{n+=p.length;});
+  const out=new Uint8Array(n);let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length;});
+  return{u8:out,choix};
+}
+// Correspondance ancienne → nouvelle occurrence par la place dans le fichier.
+// {nouv:Int32Array(ancien→nouveau|-1), anc:Int32Array(nouveau→ancien), perdues:[anciennes gardées absentes]}
+function importDefCorresp(cles,cles2,P){
+  const ix2=new Map();cles2.forEach((k,j)=>{if(!ix2.has(k))ix2.set(k,j);});
+  const nouv=new Int32Array(cles.length).fill(-1),anc=new Int32Array(cles2.length).fill(-1),perdues=[];
+  cles.forEach((k,i)=>{const j=ix2.has(k)?ix2.get(k):-1;nouv[i]=j;if(j>=0)anc[j]=i;else if(!P.has(i))perdues.push(i);});
+  return{nouv,anc,perdues};
+}
+// Champs de la fonction import qui parlent d'occurrences, renumérotés
+function importDefRenum(f,C,P){
+  const L=a=>Array.isArray(a)?[...new Set(a.map(i=>C.nouv[i]!==undefined?C.nouv[i]:-1).filter(j=>j>=0))].sort((x,y)=>x-y):a;
+  const O=o=>{if(!o||typeof o!=='object')return o;const r={};Object.keys(o).forEach(k=>{const j=C.nouv[+k];if(j!==undefined&&j>=0)r[j]=o[k];});return r;};
+  // suppressions encore temporaires : les anciennes non retirées + celles retirées qui sont restées dans le fichier
+  const D=[...new Set([].concat(Array.isArray(f.delOcc)?f.delOcc:[],[...P]))];
+  const D2=L(D);if(D2&&D2.length)f.delOcc=D2;else delete f.delOcc;
+  if(f.hidOcc){f.hidOcc=L(f.hidOcc);if(!f.hidOcc.length)delete f.hidOcc;}
+  ['occCol','occGl'].forEach(k=>{if(f[k]){f[k]=O(f[k]);if(!Object.keys(f[k]).length)delete f[k];}});
+  if(Array.isArray(f.stepCol))f.stepCol=Array.from(C.anc,i=>i>=0&&i<f.stepCol.length?f.stepCol[i]:null);
+}
+
+// Commande : occ = occurrences à retirer (null : toutes les supprimées temporairement)
+async function importSupprimerDefinitif(fid,occ){
+  const R=importFeatFind(fid);if(!R)return false;
+  const f=R.f,e=importGeom.get(f.id);
+  const dire=t=>{try{faceEl.textContent=t;}catch(err){}};
+  if(!f.src||f.src.fmt!=='step'){alert('Suppression définitive : seulement pour un STEP.');return false;}
+  if(!e||!e.brep){alert('Le STEP « '+f.name+' » n’est pas encore lu : réessayez dans un instant.');return false;}
+  const P=new Set(occ&&occ.length?occ:[...importDelOf(f)]);
+  if(!P.size)return false;
+  if(!confirm('Supprimer définitivement '+P.size+' pièce(s) de « '+f.name+' » ?\n\n'
+    +'Elles sont retirées du fichier STEP rangé dans la pièce : la pièce devient plus légère et plus rapide.\n'
+    +'Ctrl+Z peut encore les rendre tant que la pièce reste ouverte ; une fois la pièce enregistrée et fermée, '
+    +'il faudra réimporter le STEP d’origine pour les retrouver.'))return false;
+  try{regenUiShow('Suppression définitive : réécriture du STEP…');await regenFrame();}catch(err){}
+  let e2=null,ok=false;
+  try{
+    const u8=await importSrcGet(f.src.key);if(!u8)throw new Error('source du STEP introuvable');
+    const cles=importDefCles(u8,e.brep);if(!cles)throw new Error('structure d’assemblage du fichier non reconnue');
+    const F=await importDefFichier(u8,cles,P);if(!F)throw new Error('il ne resterait aucune pièce');
+    const key=importSrcKey(F.u8);
+    e2=(F.u8.length>=IMPORT_WK_OCTETS?await importStepAPart(F.u8,key):null)||importStepBuild(F.u8);
+    const cles2=importDefCles(F.u8,e2.brep);if(!cles2)throw new Error('nouveau fichier illisible');
+    const C=importDefCorresp(cles,cles2,P);
+    if(C.perdues.length)throw new Error(C.perdues.length+' pièce(s) gardée(s) auraient disparu');
+    let restent=0;P.forEach(i=>{if(C.nouv[i]>=0)restent++;});
+    if(restent===P.size)throw new Error('ces pièces ne peuvent pas être retirées seules du fichier (sous-ensemble posé ailleurs en entier)');
+    await importSrcPut(key,F.u8);
+    e2.srcKey=key;
+    const avant=u8.length;
+    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{
+      importDefRenum(g,C,P);
+      g.src=Object.assign({},g.src,{key,size:F.u8.length});
+      g.srcV=(g.srcV||0)+1; // signature du rejeu (20-70) : les fonctions suivantes sont recalculées
+      importGeom.set(g.id,e2);g._mesh=e2.mesh;
+      if(e2._edgesARanger){delete e2._edgesARanger;importEdgesSave(e2);}
+      importSkRanger(e2);
+    });
+    ok=true;
+    dire('✂ '+(P.size-restent)+' pièce(s) retirée(s) définitivement de « '+f.name+' » — STEP '+stTriMo(avant)+' → '+stTriMo(F.u8.length)
+      +(restent?' ; '+restent+' restée(s) supprimée(s) temporairement (posées ailleurs en entier)':'')+'  —  Ctrl+Z pour annuler.');
+  }catch(err){
+    alert('Suppression définitive impossible : '+((err&&err.message)||err)+'.\nLes pièces restent supprimées temporairement.');
+  }finally{
+    try{regenUiHide();}catch(err){}
+    if(!ok&&e2&&e2.brep)try{e2.brep.delete();}catch(err){}
+  }
+  return ok;
+}
+// Annuler / rétablir : la source de la fonction a changé sous la forme lue → relire la bonne
+function importSrcCoherent(){
+  let n=0;
+  const voir=d=>(d&&d.features||[]).forEach(f=>{
+    if(!f||f.type!=='import'||!f.src||!f.src.key)return;
+    const e=importGeom.get(f.id);
+    if(e&&e.srcKey&&e.srcKey!==f.src.key){importGeom.delete(f.id);f._mesh=null;n++;}
+  });
+  try{voir(doc);if(typeof asm!=='undefined'&&asm)asm.comps.forEach(c=>{if(c&&c.doc&&c.doc!==doc)voir(c.doc);});}catch(e){}
+  if(n)setTimeout(()=>{try{importRestorePending({tout:true});}catch(e){}},0);
+  return n;
 }
 
 /* ═══════════════ 90-40-export.js — 40 export ═══════════════ */

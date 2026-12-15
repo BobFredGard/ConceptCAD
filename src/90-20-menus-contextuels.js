@@ -321,6 +321,14 @@ function importPieceMenu(x,y,fid,occ,name){
     db.onclick=()=>{m.style.display='none';importDelSet(fid,occ,true);
       try{faceEl.textContent='🗑 « '+String(name).replace(/:\d+$/,'')+' » supprimé du STEP  —  Ctrl+Z pour annuler.';}catch(e){}};
     m.appendChild(db);
+    // V1.8.10 : pour de bon — retirées du fichier STEP rangé (90-34)
+    if(f.src&&f.src.fmt==='step'){
+      const dd=document.createElement('button');dd.dataset.act='piecedeldef';
+      dd.textContent='✂ Supprimer définitivement';
+      dd.title='Retire '+(occ.length>1?'ces pièces':'cette pièce')+' du fichier STEP rangé dans la pièce : plus léger, plus rapide. Ctrl+Z possible tant que la pièce reste ouverte.';
+      dd.onclick=()=>{m.style.display='none';importSupprimerDefinitif(fid,occ);};
+      m.appendChild(dd);
+    }
   }
   try{hideCtx();hideCtx3D();}catch(e){}
   m.style.display='block';ctxPlace(m,x,y);
