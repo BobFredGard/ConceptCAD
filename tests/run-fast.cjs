@@ -3,6 +3,7 @@
 // Lancées en parallèle par le même pool que la suite complète (tests/pool.cjs : -j N, --verbose).
 const SUITES = [
   'test_processeurs_libres',
+  'test_step_tri',
   'test_fil_esquisses',
   'test_hote_face_exacte',
   'test_noms_jumelles',

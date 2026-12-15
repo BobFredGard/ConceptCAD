@@ -74,8 +74,10 @@ function importHydrate(){
 }
 $('btnImport').onclick=()=>$('fileImport').click();
 $('fileImport').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f)return;
+  let f=e.target.files[0];if(!f)return;
   e.target.value='';
+  // V1.8.7 : très gros STEP → choisir d'abord les sous-ensembles à garder (90-32-step-tri-fenetre.js)
+  if(/\.ste?p$/i.test(f.name)&&f.size>=STTRI_SEUIL){f=await stTriFenetre(f);if(!f)return;}
   if(/\.(x_[tb]|xmt_txt|xmt_bin)$/i.test(f.name)){alert('Fichier Parasolid (X_T) : format fermé de Siemens, illisible par le noyau libre.\nRéexportez la pièce en STEP (ou IGES) depuis le logiciel d’origine — SolidWorks, NX, Solid Edge… savent tous le faire.');return;}
   // V0.99.33 : corps de la pièce ou pièce à assembler (demande de Fred)
   const ou=await importAskWhere(f.name);

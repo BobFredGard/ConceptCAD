@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1037 versions**, de `2026-09-28b` à `V1.8.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1038 versions**, de `2026-09-28b` à `V1.8.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12138,3 +12138,14 @@ Demande de Fred : « mettre une option pour garder les 2 derniers processeurs de
 - Réglage du poste (pas du fichier). 0 = comportement d'avant.
 
 **Tests** : `test_processeurs_libres` (défaut, 0 à 4, partage usinage / plan, petit PC) ; `test_mep_multicoeur` et `test_fao_trous_multicoeur` sur un PC de 6 processeurs (3 calculs, comme avant sur 4) ; `npm run ci`.
+
+## V1.8.7 - Très gros STEP : choisir les sous-ensembles avant d'importer (15/12/2026)
+
+Demande de Fred : « Import STEP de 648 Mo → possible ? », puis « un pré-visualiseur qui me permettrait de choisir ce que je veux garder ». Machine Solid Edge de 680 Mo : 12 millions d'entités, 4 861 pièces, 20 578 placements. Le noyau (4 Go au plus) ne peut pas la lire, et le .conceptcad ne pourrait pas l'embarquer (900 millions de caractères, au-delà de la plus longue chaîne du navigateur).
+
+- **Nouvelle fenêtre « Choisir ce que l'on garde »** : au-delà de 100 Mo, l'import d'un STEP lit d'abord seulement l'arborescence (5,7 s pour 680 Mo, dans un fil à part : l'écran ne fige pas). On coche les sous-ensembles ou pièces à garder (recherche par nom, « 2× » pour les placements multiples) ; la taille de l'extrait s'affiche, refusé au-delà de 380 Mo.
+- **« Importer la sélection »** écrit un STEP réduit (« … (extrait).stp ») : les pièces cochées, leurs ensembles parents (positions exactes dans la machine) et leurs couleurs ; tout le reste est écarté. Puis l'import continue comme d'habitude (nouveau corps ou pièce à assembler).
+- Un nœud coché l'est **à sa place** : une vis cochée dans un sous-ensemble ne fait pas venir les mêmes vis posées ailleurs.
+- `src/90-31-step-tri.js` (lecture par morceaux de 16 Mo, index, sélection, extraction) et `src/90-32-step-tri-fenetre.js` (fenêtre, fil de calcul).
+
+**Tests** : `test_step_tri` (MERLIN-37-000 lu par le vrai noyau : tout cocher = mêmes solides aux mêmes places à 0,01 mm ; chaque sous-ensemble seul = solides du fichier entier, réunion = fichier ; aucune référence manquante ; nœud à sa place) ; sur la machine de Fred : LIFTING_DEVICE 186 solides sur 186, COVER 4 813 solides (74 Mo, lu en 17 s), nha5289602 tout / moitié + reste identiques au fichier entier ; essai navigateur (lecture 5,7 s sans blocage, extrait de 691 pièces en 1,2 s, importé en pièce à assembler) ; `npm run ci`.
