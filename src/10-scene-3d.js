@@ -930,6 +930,7 @@ function animate(){
   controls.update();
   try{viewFlatTick();}catch(e){} // V1.5.15 : vue en face sans perspective, rotation → perspective revenue
   if(viewCamMoved())viewWake();
+  try{xLitTick();}catch(e){} // V1.8.1 : congé de la ligne survolée / choisie, en rouge (80-64)
   try{if(typeof filModeX!=='undefined'&&filModeX)xRubansSuivre();}catch(e){} // V1.4.1 : arêtes d'un congé en édition à la bonne largeur
   if(!viewVeilleOff){
     const now=performance.now();

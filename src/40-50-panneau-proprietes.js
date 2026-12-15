@@ -353,7 +353,7 @@ function renderProps(){
         r.appendChild(num);
         const x=document.createElement('span');x.textContent='✕';x.title='Retirer';x.className='mf-pick-x';
         x.onclick=ev=>{ev.stopPropagation();f.edges.splice(i,1);f.name=xFeatName(f);repSyncForFeature(f);markDirty();rebuildEdit();renderProps();};
-        r.appendChild(x);lst.appendChild(r);
+        r.appendChild(x);xLitRow(r,s);lst.appendChild(r); // V1.8.1 : survol / clic = son congé en rouge dans la vue (80-64)
       });
       p.appendChild(lst);
       if(f.chamfer){

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1031 versions**, de `2026-09-28b` à `V1.8.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1032 versions**, de `2026-09-28b` à `V1.8.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12077,3 +12077,14 @@ Trouvé par les tests complets de la livraison : depuis V1.7.70, test_symetrie_c
 ## V1.8.0 - Assemblage MERLIN-43 : pièces, perçages, vues et congés (14/12/2026)
 
 Numéro choisi par Fred pour la publication du 14/12 : V1.8.0 regroupe V1.7.63 à V1.7.72, sans autre changement de code.
+
+## V1.8.1 - Congé à plusieurs arêtes : la liste et la vue se répondent (15/12/2026)
+
+Demande de Fred : « quand on édite un congé multiple, on ne sait pas qui est qui » ; « au survol de la liste, illuminer en rouge le congé » ; « cliquer dans la liste d'édition efface l'arête ».
+
+- **Survol d'une ligne** (congé ou chanfrein ouvert, ou en édition) : son congé, ou son arête en édition, s'allume en rouge dans la vue. **Clic** sur la ligne : il reste allumé ; second clic : éteint.
+- **Dans la vue** : survoler un congé de la fonction ouverte allume sa ligne ; cliquer dessus allume sa ligne et met le curseur dans sa valeur (la fonction reste ouverte). En édition, survoler une arête retenue allume sa ligne, et une arête ajoutée devient la ligne allumée.
+- **En édition, seul ✕ retire une arête** : avant, un clic n'importe où sur la ligne l'effaçait.
+- Face d'un congé = face de la pièce la plus proche du milieu de son arête (0,41 R pour un congé à 90°, 0,71 D pour un chanfrein ; les faces voisines sont à R). Nouveau fichier `src/80-64-conges-liste-vue.js`.
+
+**Tests** : essai dans le navigateur sur Crochet (congé de 3 arêtes : survol, clic dans la vue, édition, ✕), `npm run ci`.

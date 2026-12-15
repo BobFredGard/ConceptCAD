@@ -122,7 +122,7 @@ function enterExactFilletMode(editF,kind){
   try{if(occLive&&occLive.shape)apWkPrepare(occLive.shape);}catch(e){}
   xPreviewUpdate(); // création comme édition : l'aperçu part dès l'entrée, sur la sélection chargée
   faceEl.textContent=editing
-    ?`Édition « ${editing.name} » : ✕ ou clic sur une ligne de la liste = retirer · arête/face 3D = ajouter · ${filModeX.edges.length} arêtes · « Enregistrer » valide, Échap/Annuler restitue.`
+    ?`Édition « ${editing.name} » : ✕ = retirer · ligne survolée ou cliquée = son arête en rouge · arête/face 3D = ajouter · ${filModeX.edges.length} arêtes · « Enregistrer » valide, Échap/Annuler restitue.`
     :`${label} : cliquez des arêtes vives (${filModeX.edges.length}, affichées noires — les grises sont des raccords lisses, non arrondissables) ou une face (toute sa boucle) · ${xIsChamfer(k)?'distance':'rayon'} par arête · aperçu avant de valider · Échap = quitter.`;
   xRempHelp();
 }
@@ -537,6 +537,7 @@ function xPreviewShow(sh,base,tb,sig,dessin){
           pt.renderOrder=1001;pt.name='xRvDepart';rg.add(pt);
         }
       }
+      try{xLitEdition(rg);}catch(e){} // V1.8.1 : arête de la ligne survolée / choisie, en rouge (80-64)
       scene.add(rg);
       xRubansCam=xCamCle();
     }catch(e){}
@@ -680,9 +681,12 @@ function exactToggle(e){
       if(!xRempHelp())faceEl.textContent=xLabel(filModeX.kind)+' : arête remplacée — '+filModeX.sel.length+' arête(s) retenue(s).';
       return;
     }
+    const ajout=!xIsSeed(i);
     if(xIsSeed(i))xSeedDel(i);else xSeedAdd(i);
     xSelSync();
+    if(ajout)xLitSurArete(i); // V1.8.1 : l'arête ajoutée = sa ligne allumée, prête à recevoir sa valeur
     paintExact();renderExactPanel();
+    if(ajout)xLitMontrerLigne();
     const extra=(filModeX.tangent&&filModeX.sel.length>(filModeX.seeds||[]).length)
       ?' ('+filModeX.sel.length+' retenues dont '+(filModeX.seeds||[]).length+' cliquée(s) + tangentes)':'';
     faceEl.textContent=`${xLabel(filModeX.kind)} : ${filModeX.sel.length} arête(s) sélectionnée(s)${extra}.`;
@@ -777,6 +781,15 @@ function xTangentChainOf(list,startIdx,ancien){
   }catch(e){ return [startIdx]; }
 }
 function occTangentChain(startIdx){return xTangentChainOf(filModeX.edges,startIdx);}
+function xRetirerLigne(s,i){
+  // ✕ d'une ligne : retirer une arête = retirer son germe (et ce que sa chaîne avait apporté)
+  if(!filModeX)return;
+  if(s._perdue){const pi=filModeX.perdues.indexOf(s);if(pi>=0)filModeX.perdues.splice(pi,1);filModeX.remp=filModeX.perdues.length&&filModeX.remp!=null?0:null;}
+  const ei=filModeX.edges.findIndex(e=>Math.hypot(e.mid[0]-s.pos[0],e.mid[1]-s.pos[1],e.mid[2]-s.pos[2])<0.75);
+  if(ei>=0)xSeedDel(ei);else filModeX.sel.splice(i,1);
+  if(xLitEst(s,xLitSel))xLitSel=null;if(xLitEst(s,xLitHov))xLitHov=null;
+  xSelSync();paintExact();renderExactPanel();
+}
 function renderExactPanel(){
   if(!filModeX)return;
   const p=$('props');p.innerHTML='';
@@ -785,7 +798,7 @@ function renderExactPanel(){
   const dp=xDimPrefix(k);
   const h=document.createElement('div');h.className='pnl-h';
   h.innerHTML=ed
-    ?`✏️ Édition — ${ed.name||xLabel(k)} · ${filModeX.sel.length} arête(s) retenue(s) · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' + '+filModeX.tang.length+' grises (raccords lisses, non arrondissables)':''} · ✕ ou clic d'une ligne = retirer, arête/face 3D = ajouter.`
+    ?`✏️ Édition — ${ed.name||xLabel(k)} · ${filModeX.sel.length} arête(s) retenue(s) · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' + '+filModeX.tang.length+' grises (raccords lisses, non arrondissables)':''} · ✕ = retirer, ligne survolée ou cliquée = son arête en rouge, arête/face 3D = ajouter.`
     :`${xIcon(k)} ${xLabel(k)} OCCT (surfaces analytiques, lisses) · ${filModeX.sel.length?filModeX.sel.length+' arête(s) ✅':'Cliquez une arête en 3D (noire · jaune au survol) — les grises sont des raccords lisses, impossibles à arrondir.'} · ${filModeX.edges.length} arêtes vives${(filModeX.tang&&filModeX.tang.length)?' · '+filModeX.tang.length+' grises':''}.`;
   p.appendChild(h);
   if(!xIsChamfer(k))x3TypeRow(p,ed);
@@ -924,10 +937,10 @@ function renderExactPanel(){
   filModeX.sel.forEach((s,i)=>{
     const eLen=(filModeX.edges.find(e=>Math.hypot(e.mid[0]-s.pos[0],e.mid[1]-s.pos[1],e.mid[2]-s.pos[2])<0.75)||{len:0}).len;
     // V0.99.78 : une ligne courte « icône  n. nom  [valeur] ✕ » ; longueur, position et ⌖ dans l'infobulle
-    // (clic sur la ligne = retirer l'arête, comme avant)
+    // V1.8.1 (Fred) : clic sur la ligne = son arête en rouge dans la vue (ne la retire plus) ; ✕ = retirer
     const r=mfPickRow(null,(s.name||('Arête '+(i+1)))+(s._perdue?' perdue':''),s.anchor?'⌖':'',
       {warn:!!s._perdue,title:(s._perdue?'⚠ Arête perdue · ':'')+(s.name||'Arête '+(i+1))+' · '+dp+' '+xRvTexte(s)+' · L '+eLen.toFixed(1)+' mm'
-        +(s.anchor?' · ⌖ arête ancrée':'')+' · ('+s.pos.map(v=>v.toFixed(1)).join(', ')+') — clic sur la ligne = retirer'});
+        +(s.anchor?' · ⌖ arête ancrée':'')+' · ('+s.pos.map(v=>v.toFixed(1)).join(', ')+') — survol ou clic = son arête en rouge · ✕ = retirer'});
     r.style.cursor='pointer';
     const ic=document.createElement('span');ic.className='mf-pick-i';ic.textContent=s._perdue?'⚠':xIcon(k);r.insertBefore(ic,r.firstChild);
     if(filModeX.vari&&s.rv){
@@ -956,13 +969,9 @@ function renderExactPanel(){
         const pi=(filModeX.perdues||[]).indexOf(s);
         r.appendChild(remplacerBtn(filModeX.remp===pi,()=>{filModeX.remp=filModeX.remp===pi?null:pi;renderExactPanel();xRempHelp();}));
       }
-      r.onclick=()=>{
-        if(s._perdue){const pi=filModeX.perdues.indexOf(s);if(pi>=0)filModeX.perdues.splice(pi,1);filModeX.remp=filModeX.perdues.length&&filModeX.remp!=null?0:null;}
-        const ei=filModeX.edges.findIndex(e=>Math.hypot(e.mid[0]-s.pos[0],e.mid[1]-s.pos[1],e.mid[2]-s.pos[2])<0.75);
-        if(ei>=0)xSeedDel(ei);else filModeX.sel.splice(i,1);
-        xSelSync();paintExact();renderExactPanel();
-      };
       const xv=document.createElement('span');xv.className='mf-pick-x';xv.textContent='✕';xv.title='Retirer';r.appendChild(xv);
+      xv.onclick=ev=>{ev.stopPropagation();xRetirerLigne(s,i);};
+      xLitRow(r,s);
       lst.appendChild(r);
       return;
     }
@@ -980,14 +989,9 @@ function renderExactPanel(){
       const pi=(filModeX.perdues||[]).indexOf(s);
       r.appendChild(remplacerBtn(filModeX.remp===pi,()=>{filModeX.remp=filModeX.remp===pi?null:pi;renderExactPanel();xRempHelp();}));
     }
-    r.onclick=()=>{
-      // retirer une arête = retirer son germe (et ce que sa chaîne avait apporté)
-      if(s._perdue){const pi=filModeX.perdues.indexOf(s);if(pi>=0)filModeX.perdues.splice(pi,1);filModeX.remp=filModeX.perdues.length&&filModeX.remp!=null?0:null;}
-      const ei=filModeX.edges.findIndex(e=>Math.hypot(e.mid[0]-s.pos[0],e.mid[1]-s.pos[1],e.mid[2]-s.pos[2])<0.75);
-      if(ei>=0)xSeedDel(ei);else filModeX.sel.splice(i,1);
-      xSelSync();paintExact();renderExactPanel();
-    };
     const xv=document.createElement('span');xv.className='mf-pick-x';xv.textContent='✕';xv.title='Retirer';r.appendChild(xv);
+    xv.onclick=ev=>{ev.stopPropagation();xRetirerLigne(s,i);};
+    xLitRow(r,s);
     lst.appendChild(r);
   });
   p.appendChild(lst);

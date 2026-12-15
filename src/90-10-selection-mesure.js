@@ -47,6 +47,7 @@ function wirePick(){
     if(splitMode){if(e.button===0&&!e.ctrlKey)splitClick(e);return;} // scinder (85-scinder)
     if(e.altKey)return;
     if(e.button===0&&!(e.ctrlKey||e.metaKey)&&!mfPickForce&&typeof faoPosePickAt==='function'&&faoPosePickAt(e))return; // point cardinal → origine du posage
+    if(e.button===0&&!e.shiftKey&&!(e.ctrlKey||e.metaKey)&&!mfPickForce&&xLitClick(e))return; // V1.8.1 : congé ouvert — clic sur un de ses congés = sa ligne (80-64)
     if(e.shiftKey&&e.button===0){shiftMeasure(e);return;}
     if(e.button===0&&!(e.ctrlKey||e.metaKey))faceSelect(e,false);
     else if((e.ctrlKey||e.metaKey)&&e.button===0)faceSelect(e,true);
@@ -75,7 +76,7 @@ function wirePick(){
     if(splitMode){splitHover(e);return;}
       if(filModeX){
        const i=exactPick(e);
-       if(i!==xHover){xHover=i;paintExact();}
+       if(i!==xHover){xHover=i;try{xLitDepuisArete(i);}catch(err){}paintExact();} // V1.8.1 : arête retenue survolée = sa ligne allumée
        renderer.domElement.style.cursor=(i===null||i===undefined)?'default':'pointer';
        return;
      }
@@ -85,6 +86,7 @@ function wirePick(){
        renderer.domElement.style.cursor=(ci===null||ci===undefined)?'default':'pointer';
        return;
      }
+     try{xLitHover3D(e);}catch(err){} // V1.8.1 : congé ouvert — son congé survolé allume sa ligne (80-64)
      if(!filMode)return;
      const ed=filletPick(e);
      // survol = simple indication visuelle (jaune)
