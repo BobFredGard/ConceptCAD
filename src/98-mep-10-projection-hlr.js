@@ -209,7 +209,8 @@
   // pièce (traits cachés, détails, hachures, filetages…) : sans elle, une correction du plan restait sans
   // effet sur les fichiers déjà enregistrés (détail gardé avec ses cercles en segments d'avant V1.5.6).
   // FORMES_VER entre aussi dans la marque : un rejeu corrigé change les formes projetées.
-  const MEP_GEO_VER='2';
+  // 3 : V1.8.5, pièces supprimées d'un STEP retirées des vues d'assemblage (MERLIN-43-000)
+  const MEP_GEO_VER='3';
   function mepGeoMarque(){return MEP_GEO_VER+'|'+(typeof FORMES_VER!=='undefined'?FORMES_VER:'');}
   let mepGeoFichier=null; // {ver, vues:{id:{sig,geo}}} lu à l'ouverture, consommé vue par vue
   function mepGeoCacheGet(v,ver){

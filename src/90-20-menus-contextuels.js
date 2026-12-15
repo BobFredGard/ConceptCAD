@@ -143,8 +143,10 @@ document.querySelectorAll('#ctxMenu3D button').forEach(b=>b.onclick=()=>{
    On exporte alors son solide exact (importGeom.brep), sans les pièces masquées (👁 de
    l'arborescence : f.hidOcc). Rend [{bodyId,shape}] : handles NEUFS, à supprimer. ---- */
 function importVisibleShape(f,brep){
-  const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
-  const H=new Set(O?[].concat(Array.isArray(f.hidOcc)?f.hidOcc:[],Array.isArray(f.delOcc)?f.delOcc:[]):[]); // V1.3.40 : + supprimées
+  // V1.8.5 (Fred, MERLIN-43-000) : listes lues sur la fonction seule. Avant, il fallait son affichage
+  // (f._mesh) : une pièce rejouée sans être ouverte (PLAN d'assemblage) gardait ses pièces supprimées.
+  // importOccShape numérote les occurrences comme importStepOcc : pas besoin de l'affichage.
+  const H=new Set([].concat(Array.isArray(f&&f.hidOcc)?f.hidOcc:[],Array.isArray(f&&f.delOcc)?f.delOcc:[])); // V1.3.40 : + supprimées
   if(!H.size)return occShapeCopy(brep);
   return importOccShape(brep,o=>!H.has(o));
 }

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1035 versions**, de `2026-09-28b` à `V1.8.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1036 versions**, de `2026-09-28b` à `V1.8.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12117,3 +12117,13 @@ Demande de Fred : « Il faudrait mettre un peu d'espace entre la ligne de cote e
 - La hauteur du texte au-dessus du trait ne change pas.
 
 **Tests** : `test_mise_en_plan` (coude, décalage et longueur du souligné aux 2 orientations), essai dans le navigateur (Crochet), `npm run ci`.
+
+## V1.8.5 - Plan d'assemblage : les pièces supprimées d'un STEP n'apparaissent plus (15/12/2026)
+
+Demande de Fred (MERLIN-43-000) : « Les pièces supprimées d'un import sont visibles dans l'assemblage et je n'en veux pas ! » — dans la vue « Assemblage » du PLAN, les 2 pièces supprimées du STEP « 005-24-000-Ensemble pas de pélerin » étaient dessinées.
+
+- **Cause** : pour le PLAN, une pièce de l'assemblage est rejouée sans être ouverte. Le tri des pièces supprimées (et masquées) d'un STEP seul dans son corps passait par son affichage, absent dans ce cas : le STEP entier était projeté.
+- **Correctif** : le tri se fait sur les listes de la fonction seules (`importVisibleShape`), affichage ou pas.
+- Les formes exactes déjà gardées sur le poste ou dans le fichier (`ASM_EXACTB_V` 2) et les vues du PLAN enregistrées (`MEP_GEO_VER` 3) sont recalculées une fois.
+
+**Tests** : `test_import_asm_edition` (forme sans affichage : 1 solide au lieu de 3 ; anciennes formes gardées refusées), `npm run ci`.

@@ -411,7 +411,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.4';
+const APP_VER='V1.8.5';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -22973,8 +22973,11 @@ async function asmCacheSnapGSave(c,g){
    (BinTools : nombres exacts, faces dans le même ordre) dans l'entrée de l'image, sous la même clé,
    et partent avec elle dans le fichier. Contenu venu d'un fichier : vérifié, relu sous try. */
 const ASM_EXACTB_MAX=40*1024*1024; // octets par composant : au-delà, pas gardé (rejeu comme avant)
+// ASM_EXACTB_V : version du CONTENU des formes gardées. 2 : V1.8.5, pièces supprimées d'un STEP retirées
+// (avant, une pièce rejouée sans être ouverte les gardait : MERLIN-43-000) — les anciennes sont rejouées.
+const ASM_EXACTB_V=2;
 function asmExactBOK(l){
-  return Array.isArray(l)&&l.length>0&&l.every(x=>x&&typeof x.id==='string'&&x.b instanceof Uint8Array&&x.b.length>16&&(x.name===undefined||typeof x.name==='string'));
+  return Array.isArray(l)&&l.length>0&&l.every(x=>x&&x.ev===ASM_EXACTB_V&&typeof x.id==='string'&&x.b instanceof Uint8Array&&x.b.length>16&&(x.name===undefined||typeof x.name==='string'));
 }
 async function asmCacheExactSave(c,list){
   // Solides d'un composant rejoué sans activation → entrée de son image (ou en attente d'écriture)
@@ -22986,7 +22989,7 @@ async function asmCacheExactSave(c,list){
     for(const x of list){
       if(!x||!x.shape)return false;
       const b=occBinWrite(x.shape);tot+=b.length;if(tot>ASM_EXACTB_MAX)return false;
-      L.push({id:String(x.id),name:x.name==null?undefined:String(x.name),b:new Uint8Array(b),...(x.lone?{lone:true}:{})});
+      L.push({id:String(x.id),name:x.name==null?undefined:String(x.name),b:new Uint8Array(b),ev:ASM_EXACTB_V,...(x.lone?{lone:true}:{})});
     }
   }catch(e){return false;}
   c._exactB={h,list:L};
@@ -101971,8 +101974,10 @@ document.querySelectorAll('#ctxMenu3D button').forEach(b=>b.onclick=()=>{
    On exporte alors son solide exact (importGeom.brep), sans les pièces masquées (👁 de
    l'arborescence : f.hidOcc). Rend [{bodyId,shape}] : handles NEUFS, à supprimer. ---- */
 function importVisibleShape(f,brep){
-  const g=f&&f._mesh&&f._mesh.geometry,O=g&&g.userData&&g.userData.impOcc;
-  const H=new Set(O?[].concat(Array.isArray(f.hidOcc)?f.hidOcc:[],Array.isArray(f.delOcc)?f.delOcc:[]):[]); // V1.3.40 : + supprimées
+  // V1.8.5 (Fred, MERLIN-43-000) : listes lues sur la fonction seule. Avant, il fallait son affichage
+  // (f._mesh) : une pièce rejouée sans être ouverte (PLAN d'assemblage) gardait ses pièces supprimées.
+  // importOccShape numérote les occurrences comme importStepOcc : pas besoin de l'affichage.
+  const H=new Set([].concat(Array.isArray(f&&f.hidOcc)?f.hidOcc:[],Array.isArray(f&&f.delOcc)?f.delOcc:[])); // V1.3.40 : + supprimées
   if(!H.size)return occShapeCopy(brep);
   return importOccShape(brep,o=>!H.has(o));
 }
@@ -118554,7 +118559,8 @@ function filmFrame(){
   // pièce (traits cachés, détails, hachures, filetages…) : sans elle, une correction du plan restait sans
   // effet sur les fichiers déjà enregistrés (détail gardé avec ses cercles en segments d'avant V1.5.6).
   // FORMES_VER entre aussi dans la marque : un rejeu corrigé change les formes projetées.
-  const MEP_GEO_VER='2';
+  // 3 : V1.8.5, pièces supprimées d'un STEP retirées des vues d'assemblage (MERLIN-43-000)
+  const MEP_GEO_VER='3';
   function mepGeoMarque(){return MEP_GEO_VER+'|'+(typeof FORMES_VER!=='undefined'?FORMES_VER:'');}
   let mepGeoFichier=null; // {ver, vues:{id:{sig,geo}}} lu à l'ouverture, consommé vue par vue
   function mepGeoCacheGet(v,ver){
