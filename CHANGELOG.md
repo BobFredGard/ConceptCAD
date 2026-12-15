@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1039 versions**, de `2026-09-28b` à `V1.8.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1040 versions**, de `2026-09-28b` à `V1.8.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12161,3 +12161,16 @@ Suite de V1.8.7 (Fred : « Oui, vas-y ») : l'extrait de 691 pièces de sa machi
 - 46 : `asmSkAretesDe` / `asmSkFacesDe` (arêtes et faces d'un solide), communes à la page et au fil.
 
 **Tests** : `test_step_a_part` (couleurs, arêtes, références du fil = page, reprises sans recalcul ; MERLIN-37-000 et Cavité Usinage) ; essai navigateur sur l'extrait de la machine (tâche la plus longue 1,4 s au lieu de 14,6 s, 692 couleurs, références rangées) ; `npm run ci`.
+
+## V1.8.9 - Très gros STEP : maquette 3D dans la fenêtre de tri (15/12/2026)
+
+Fred : « est-ce que l'on peut envisager une fenêtre de preview 3D pour la sélection des parties à choisir ? », puis « la maquette légère peut suffire ».
+
+- **Maquette 3D de toute la machine** à droite de l'arbre, sans le noyau : quelques sommets de chaque pièce, posés à chacune de ses places (mêmes placements que le fichier). Machine de 680 Mo : 22 992 places, 1,5 million de points, prête en 4,6 s (arbre en 3,5 s), écran jamais figé (tâche la plus longue 0,09 s).
+- **Couleurs** : coché en bleu, sous-ensemble survolé en orange (dans la liste, ou dans la vue : tout le sous-ensemble principal, avec son chemin en haut), recherche en jaune ; ces pièces passent devant les autres pour rester visibles.
+- **Souris** : glisser = tourner, clic droit = déplacer, molette = zoom ; clic sur un point = la pièce retrouvée et encadrée dans la liste (sous-ensembles ouverts).
+- La taille de la sélection se calcule pendant que la maquette se prépare (plusieurs demandes à la fois au fil de lecture).
+- Corrigé : « Tout cocher » puis « Tout décocher » aussitôt laissait « 0 pièce » et le bouton Importer actif.
+- 90-31 `stTriMaquette` (représentations, sommets par la topologie seulement, placements CDSR → ITEM_DEFINED_TRANSFORMATION, relecture des seuls points et repères, budget de points) ; 90-33 `stTriVue` (vue Three.js, visée en écran) ; 90-32 (mise en page, liens arbre ↔ vue).
+
+**Tests** : `test_step_tri` (MERLIN-37-000 : chaque point de la maquette dans un solide lu par le noyau, budget, chemins) ; contrôle sur nha5289602_asm (37 190 points, 0 hors des solides) ; essai navigateur sur la machine de 680 Mo (cocher, survoler, chercher, cliquer, tourner, importer un extrait) ; `npm run ci`.

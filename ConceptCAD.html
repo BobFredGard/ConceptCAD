@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.8';
+const APP_VER='V1.8.9';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -104203,6 +104203,156 @@ async function stTriExtraire(ix,sel,prog){
   return parts;
 }
 
+/* V1.8.9 : maquette légère pour la fenêtre de tri (Fred : « une fenêtre de preview 3D pour la sélection »).
+   Sans noyau : quelques sommets (VERTEX_POINT) de chaque pièce, posés à chacune de leurs places dans la
+   machine (CONTEXT_DEPENDENT_SHAPE_REPRESENTATION → ITEM_DEFINED_TRANSFORMATION, deux AXIS2_PLACEMENT_3D).
+   Le fichier est relu seulement autour des entités utiles (points, repères). Au plus `budget` points en
+   tout : chaque pièce garde ses sommets répartis régulièrement, même nombre maximum pour toutes. */
+const STTRI_POINTS=1500000;
+const STTRI_DESCEND=/(SHAPE_REPRESENTATION|BREP|SHELL|FACE|BOUND|LOOP|EDGE|SURFACE_MODEL)/;
+function stTriRepere(o,z,x){
+  // matrice 3×4 (colonnes x, y, z, origine) d'un AXIS2_PLACEMENT_3D
+  const nz=Math.hypot(z[0],z[1],z[2])||1;z=[z[0]/nz,z[1]/nz,z[2]/nz];
+  let d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];
+  let nx=Math.hypot(x[0],x[1],x[2]);
+  if(nx<1e-9){x=Math.abs(z[0])<0.9?[1,0,0]:[0,1,0];d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];nx=Math.hypot(x[0],x[1],x[2]);}
+  x=[x[0]/nx,x[1]/nx,x[2]/nx];
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  return [x[0],y[0],z[0],o[0], x[1],y[1],z[1],o[1], x[2],y[2],z[2],o[2]];
+}
+function stTriMul(a,b){ // a·b (3×4, dernière ligne 0 0 0 1)
+  const r=new Array(12);
+  for(let i=0;i<3;i++){for(let j=0;j<4;j++){let s=a[i*4]*b[j]+a[i*4+1]*b[4+j]+a[i*4+2]*b[8+j];if(j===3)s+=a[i*4+3];r[i*4+j]=s;}}
+  return r;
+}
+function stTriInv(a){ // repère orthonormé : transposée
+  const r=[a[0],a[4],a[8],0, a[1],a[5],a[9],0, a[2],a[6],a[10],0];
+  for(let i=0;i<3;i++)r[i*4+3]=-(r[i*4]*a[3]+r[i*4+1]*a[7]+r[i*4+2]*a[11]);
+  return r;
+}
+async function stTriMaquette(ix,prog,budget){
+  budget=budget||STTRI_POINTS;
+  const T=ix.typeNum,ty=nm=>{const v=T.get(nm);return v===undefined?-2:v;};
+  const tSDR=ty('SHAPE_DEFINITION_REPRESENTATION'),tPDS=ty('PRODUCT_DEFINITION_SHAPE'),tSRR=ty('SHAPE_REPRESENTATION_RELATIONSHIP'),
+    tCDSR=ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT=ty('ITEM_DEFINED_TRANSFORMATION'),tVP=ty('VERTEX_POINT'),tA2=ty('AXIS2_PLACEMENT_3D');
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0,n=ix.n,A=ix.arbre;
+  const ref=(k,i)=>{const j=r0[k]+i;return j<r0[k+1]?refs[j]:-1;};
+  const desc=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{desc[i]=STTRI_DESCEND.test(t)&&!/PLACEMENT/.test(t)?1:0;});
+  // 1) représentation de chaque produit, liens entre représentations, placements des NAUO
+  const repDe=new Map(),liens=new Map(),cdsr=new Map();
+  const lier=(a,b)=>{if(a<0||b<0)return;let l=liens.get(a);if(!l)liens.set(a,l=[]);l.push(b);};
+  for(let k=0;k<n;k++){
+    const t=typ[k];
+    if(t===tSDR){const pds=ref(k,0),sr=ref(k,1);if(pds>=0&&sr>=0&&typ[pds]===tPDS){const pd=ref(pds,0);if(A.noeuds.has(pd))repDe.set(pd,sr);}}
+    else if(t===tSRR){const a=ref(k,0),b=ref(k,1);lier(a,b);lier(b,a);}
+    else if(t===tCDSR){
+      const rr=ref(k,0),pds=ref(k,1);if(rr<0||pds<0)continue;
+      let r1=-1,r2=-1,idt=-1;
+      for(let j=r0[rr];j<r0[rr+1];j++){const x=refs[j];if(x<0)continue;if(typ[x]===tIDT)idt=x;else if(r1<0)r1=x;else if(r2<0)r2=x;}
+      if(idt>=0)cdsr.set(ref(pds,0),{r1,r2,idt});
+    }
+    if(prog&&(k&1048575)===0)await prog(0.3*k/n);
+  }
+  // 2) sommets de chaque produit (topologie seulement : ni surfaces ni courbes)
+  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map();
+  let fait=0;
+  for(const [pd,sr] of repDe){
+    const reps=[sr];
+    for(let q=0;q<reps.length;q++)for(const b of (liens.get(reps[q])||[]))if(reps.indexOf(b)<0&&!srs.has(b))reps.push(b);
+    const V=[],st=reps.slice();
+    while(st.length){
+      const k=st.pop();if(vu[k])continue;vu[k]=1;
+      if(typ[k]===tVP){V.push(k);continue;}
+      if(!desc[typ[k]])continue;
+      for(let j=r0[k];j<r0[k+1];j++){const x=refs[j];if(x>=0&&!vu[x]&&(desc[typ[x]]||typ[x]===tVP))st.push(x);}
+    }
+    if(V.length)sommets.set(pd,V);
+    if(prog&&(++fait&255)===0)await prog(0.3+0.2*fait/repDe.size);
+  }
+  // 3) places de chaque pièce dans l'arbre
+  const occ=[];
+  const marche=(pd,rac,chemin,prof)=>{
+    if(prof>64||occ.length>500000)return;
+    const nd=A.noeuds.get(pd);
+    // un sous-ensemble ne montre que de vraies formes (pas un point ou un repère isolé)
+    if(sommets.has(pd)&&!(nd&&nd.enfants.length&&sommets.get(pd).length<8))occ.push({pd,rac,chemin});
+    if(nd)for(const e of nd.enfants)marche(e.pd,rac,chemin.concat(e.nauo),prof+1);
+  };
+  for(const r of A.racines)marche(r,r,[],0);
+  // 4) même plafond de sommets pour toutes les pièces, budget respecté
+  const nbOcc=new Map();occ.forEach(o=>nbOcc.set(o.pd,(nbOcc.get(o.pd)||0)+1));
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.min(K,sommets.get(pd).length);});return s;};
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const ech=new Map();
+  nbOcc.forEach((c,pd)=>{const V=sommets.get(pd),m=Math.min(K,V.length),S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=V[Math.floor(i*V.length/m)];ech.set(pd,S);});
+  // 5) entités à relire : points des sommets gardés, repères des placements et leurs points / directions
+  const besoin=new Set();
+  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
+  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
+  const aj2=a=>{if(a<0||typ[a]!==tA2)return;besoin.add(a);for(let j=r0[a];j<r0[a+1];j++)if(refs[j]>=0)besoin.add(refs[j]);};
+  placements.forEach(na=>{const c=cdsr.get(na);aj2(ref(c.idt,0));aj2(ref(c.idt,1));});
+  const R=Int32Array.from(besoin).sort((a,b)=>ix.deb[a]-ix.deb[b]);
+  const L=stTriLecteur(ix.src),Z={dec:(typeof TextDecoder!=='undefined')?new TextDecoder('latin1'):null};
+  const num=new Map(),a2t=new Map();
+  for(let i=0;i<R.length;){
+    const a=ix.deb[R[i]];let b=a+ix.lon[R[i]],j=i;
+    while(j+1<R.length){const d=ix.deb[R[j+1]],e=d+ix.lon[R[j+1]];if(e-a>STTRI_MORCEAU||d-b>(1<<20))break;j++;if(e>b)b=e;}
+    const u=await L.lire(a,b);
+    for(let q=i;q<=j;q++){
+      const k=R[q],t=stTriLatin(Z,u.subarray(ix.deb[k]-a,ix.deb[k]-a+ix.lon[k]));
+      if(typ[k]===tA2){a2t.set(k,t);continue;}
+      const p=t.lastIndexOf('('),f=t.indexOf(')',p);if(p<0||f<0)continue;
+      const v=t.slice(p+1,f).split(',').map(parseFloat);
+      num.set(k,[v[0]||0,v[1]||0,v[2]||0]);
+    }
+    i=j+1;
+    if(prog)await prog(0.5+0.45*i/R.length);
+  }
+  const memoA=new Map();
+  const repere=a=>{
+    if(memoA.has(a))return memoA.get(a);
+    let M=null;const t=a2t.get(a);
+    if(t){
+      const s=t.replace(/'(?:[^']|'')*'/g,"''"),args=s.slice(s.indexOf('(')+1).split(',').map(x=>x.trim());
+      const v=(tok,def)=>{const m=/^#(\d+)/.exec(tok||'');if(!m)return def;const r=+m[1]<ix.rang.length?ix.rang[+m[1]]:-1;return num.get(r)||def;};
+      M=stTriRepere(v(args[1],[0,0,0]),v(args[2],[0,0,1]),v(args[3],[1,0,0]));
+    }
+    memoA.set(a,M);return M;
+  };
+  const ID=[1,0,0,0,0,1,0,0,0,0,1,0];
+  const memoP=new Map();
+  const place=na=>{ // enfant → parent
+    if(memoP.has(na))return memoP.get(na);
+    let M=ID;const c=cdsr.get(na);
+    if(c){
+      const rc=repDe.get(ref(na,1)),i1=ref(c.idt,0),i2=ref(c.idt,1);
+      const [ac,ap]=c.r2===rc&&c.r1!==rc?[i2,i1]:[i1,i2];
+      const Ac=repere(ac),Ap=repere(ap);
+      if(Ac&&Ap)M=stTriMul(Ap,stTriInv(Ac));
+    }
+    memoP.set(na,M);return M;
+  };
+  // 6) nuage final
+  let tot=0;occ.forEach(o=>{tot+=ech.get(o.pd).length;});
+  const pos=new Float32Array(tot*3),off=new Uint32Array(occ.length+1),opd=new Int32Array(occ.length),orac=new Int32Array(occ.length);
+  const chOff=new Uint32Array(occ.length+1);let nch=0;occ.forEach(o=>{nch+=o.chemin.length;});const ch=new Int32Array(nch);
+  let w=0,c0=0;
+  occ.forEach((o,i)=>{
+    let M=ID;for(const na of o.chemin)M=stTriMul(M,place(na));
+    off[i]=w;opd[i]=o.pd;orac[i]=o.rac;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
+    for(const v of ech.get(o.pd)){
+      const p=num.get(ref(v,0));if(!p)continue;
+      pos[w*3]=M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3];
+      pos[w*3+1]=M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7];
+      pos[w*3+2]=M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11];
+      w++;
+    }
+  });
+  off[occ.length]=w;chOff[occ.length]=c0;
+  if(prog)await prog(1);
+  return{pos:pos.subarray(0,w*3),off,pd:opd,rac:orac,chOff,ch,K};
+}
+
 /* ═══════════════ 90-32-step-tri-fenetre.js — 32 step tri fenetre ═══════════════ */
 /* ---------- V1.8.7 : fenêtre « Choisir ce que l'on garde » d'un très gros STEP ----------
    Ouverte par l'import quand le fichier dépasse STTRI_SEUIL. Le fichier est lu dans un fil à part
@@ -104215,24 +104365,26 @@ const STTRI_LOURD=200*1048576; // au-delà : prévenir (lecture longue)
 
 function stTriFilSource(){
   const fns=[stTriGrandit,stTriLecteur,stTriIndexer,stTriScan,stTriLatin,stTriChaines,stTriArbre,stTriDrapeaux,
-    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire];
+    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriMaquette];
   return [
     'const STTRI_MORCEAU='+STTRI_MORCEAU+';',
     'const STTRI_PRES='+STTRI_PRES.toString()+';',
     'const STTRI_GARDE_TXT='+STTRI_GARDE_TXT.toString()+';',
+    'const STTRI_POINTS='+STTRI_POINTS+';',
+    'const STTRI_DESCEND='+STTRI_DESCEND.toString()+';',
     fns.map(f=>f.toString()).join('\n'),
     stTriFilCorps.toString(),
     'stTriFilCorps();'
   ].join('\n');
 }
-// Corps du fil : messages index / sel / extraire
+// Corps du fil : messages index / sel / extraire / maquette (V1.8.9) ; prog et ko disent pour quelle demande
 function stTriFilCorps(){
   let ix=null;
   self.onmessage=async ev=>{
     const m=ev.data||{};
     try{
       if(m.t==='index'){
-        ix=await stTriIndexer(m.file,f=>{self.postMessage({t:'prog',f});});
+        ix=await stTriIndexer(m.file,f=>{self.postMessage({t:'prog',pour:'arbre',f});});
         const A=ix.arbre,noeuds=[];
         A.noeuds.forEach(nd=>noeuds.push([nd.pd,nd.nom,nd.pieces,nd.enfants.map(e=>[e.nauo,e.pd])]));
         self.postMessage({t:'arbre',noeuds,racines:A.racines,n:ix.n,taille:ix.taille});
@@ -104241,33 +104393,37 @@ function stTriFilCorps(){
         self.postMessage({t:'sel',id:m.id,octets:s.octets,pieces:s.pieces});
       }else if(m.t==='extraire'){
         const s=stTriSelection(ix,m.choix);
-        const parts=await stTriExtraire(ix,s,f=>{self.postMessage({t:'prog',f});});
+        const parts=await stTriExtraire(ix,s,f=>{self.postMessage({t:'prog',pour:'fichier',f});});
         self.postMessage({t:'fichier',blob:new Blob(parts,{type:'application/step'}),pieces:s.pieces});
+      }else if(m.t==='maquette'){
+        const q=await stTriMaquette(ix,f=>{self.postMessage({t:'prog',pour:'maquette',f});});
+        self.postMessage(Object.assign({t:'maquette'},q),[q.pos.buffer,q.off.buffer,q.pd.buffer,q.rac.buffer,q.chOff.buffer,q.ch.buffer]);
       }
-    }catch(e){self.postMessage({t:'ko',err:String(e&&e.message||e)});}
+    }catch(e){self.postMessage({t:'ko',pour:{index:'arbre',sel:'sel',extraire:'fichier',maquette:'maquette'}[m.t],err:String(e&&e.message||e)});}
   };
 }
 // Fil de calcul, ou repli sur la page (Worker indisponible)
 function stTriFil(){
   let w=null;
   try{w=new Worker(URL.createObjectURL(new Blob([stTriFilSource()],{type:'text/javascript'})));}catch(e){w=null;}
-  if(w)return{
-    w,attente:null,surProg:null,
-    envoyer(msg,fin){return new Promise((ok,ko)=>{
-      this.attente={fin,ok,ko};
-      this.w.onmessage=ev=>{const d=ev.data||{};
-        if(d.t==='prog'){if(this.surProg)this.surProg(d.f);return;}
-        if(d.t==='ko'){this.attente=null;ko(new Error(d.err));return;}
-        if(d.t===fin){this.attente=null;ok(d);}
-      };
-      this.w.onerror=ev=>{try{ev.preventDefault();}catch(e){}ko(new Error((ev&&ev.message)||'fil de lecture arrêté'));};
-      this.w.postMessage(msg);
-    });},
-    fermer(){try{this.w.terminate();}catch(e){}}
-  };
+  if(w){
+    const F={w,attentes:new Map(),surProg:null,progDe:{},
+      envoyer(msg,fin){return new Promise((ok,ko)=>{
+        const av=this.attentes.get(fin);if(av)av.ko(new Error('remplacé'));
+        this.attentes.set(fin,{ok,ko});this.w.postMessage(msg);
+      });},
+      fermer(){try{this.w.terminate();}catch(e){}}};
+    // V1.8.9 : plusieurs demandes à la fois (taille de la sélection pendant le calcul de la maquette)
+    w.onmessage=ev=>{const d=ev.data||{};
+      if(d.t==='prog'){const f=F.progDe[d.pour]||F.surProg;if(f)f(d.f);return;}
+      const fin=d.t==='ko'?d.pour:d.t,a=F.attentes.get(fin);if(!a)return;F.attentes.delete(fin);
+      if(d.t==='ko')a.ko(new Error(d.err));else a.ok(d);};
+    w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error((ev&&ev.message)||'fil de lecture arrêté');F.attentes.forEach(a=>a.ko(er));F.attentes.clear();};
+    return F;
+  }
   // repli : même code sur la page
   let ix=null;
-  return{surProg:null,
+  return{surProg:null,progDe:{},
     async envoyer(m){
       const prog=async f=>{if(this.surProg)this.surProg(f);await new Promise(r=>setTimeout(r,0));};
       if(m.t==='index'){ix=await stTriIndexer(m.file,prog);const A=ix.arbre,noeuds=[];
@@ -104275,6 +104431,7 @@ function stTriFil(){
         return{t:'arbre',noeuds,racines:A.racines,n:ix.n,taille:ix.taille};}
       if(m.t==='sel'){const s=stTriSelection(ix,m.choix);return{t:'sel',id:m.id,octets:s.octets,pieces:s.pieces};}
       if(m.t==='extraire'){const s=stTriSelection(ix,m.choix);const parts=await stTriExtraire(ix,s,prog);return{t:'fichier',blob:new Blob(parts),pieces:s.pieces};}
+      if(m.t==='maquette'){const q=await stTriMaquette(ix,async f=>{const g=this.progDe.maquette;if(g)g(f);await new Promise(r=>setTimeout(r,0));});return Object.assign({t:'maquette'},q);}
     },
     fermer(){ix=null;}};
 }
@@ -104301,7 +104458,22 @@ function stTriStyle(){
     '.sttri .sttriTrouve>.sttriN{background:rgba(250,204,21,.35);border-radius:3px}',
     '.sttri .sttriBilan{margin:10px 0 12px;font-size:.92rem;line-height:1.4}',
     '.sttri .sttriBilan.trop{color:#ef4444}',
-    '.sttri .sttriBilan.lourd{color:#f59e0b}'
+    '.sttri .sttriBilan.lourd{color:#f59e0b}',
+    // V1.8.9 : arbre à gauche, maquette 3D à droite
+    '.mffDlg.sttri.avecVue{max-width:min(1280px,97vw);width:min(1280px,97vw)}',
+    '.sttri .sttriCorps{display:flex;gap:12px;min-height:0;flex:1}',
+    '.sttri .sttriGauche{display:flex;flex-direction:column;min-width:0;flex:1}',
+    '.sttri.avecVue .sttriGauche{flex:0 0 42%}',
+    '.sttri.avecVue .sttriCorps{height:min(64vh,680px);flex:none}',
+    '.sttri.avecVue .sttriArbre{flex:1;min-height:0}',
+    '.sttri .sttriVue{position:relative;flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg)}',
+    '.sttri .sttriCanvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}',
+    '.sttri .sttriVueNom{position:absolute;left:8px;top:6px;right:8px;font-size:.82rem;pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}',
+    '.sttri .sttriVueAide{position:absolute;left:8px;bottom:5px;font-size:.75rem;opacity:.6;pointer-events:none}',
+    '.sttri .sttriVueAttente{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.88rem;opacity:.75;text-align:center;padding:20px}',
+    '.sttri .sttriL.sttriSurvol{background:rgba(249,115,22,.18)}',
+    '.sttri .sttriL.sttriVu{outline:2px solid #f97316;outline-offset:-1px}',
+    '@media (max-width:820px){.sttri .sttriCorps{flex-direction:column}.sttri.avecVue .sttriGauche{flex:none}.sttri.avecVue .sttriCorps{height:auto}.sttri .sttriVue{height:40vh;flex:none}.sttri.avecVue .sttriArbre{height:30vh;flex:none}}'
   ].join('\n');
   document.head.appendChild(s);
 }
@@ -104314,17 +104486,19 @@ function stTriFenetre(file){
     const bg=document.createElement('div');bg.className='mffDlgBg';
     const d=document.createElement('div');d.className='mffDlg sttri';
     d.innerHTML='<div class="mffMsg"></div><div class="sttriInfo"></div><div class="sttriBarre"><i></i></div>'
+      +'<div class="sttriCorps"><div class="sttriGauche">'
       +'<div class="sttriOutils" hidden><input type="search" placeholder="Chercher un nom…"><button data-a="tout">Tout cocher</button><button data-a="rien">Tout décocher</button></div>'
-      +'<div class="sttriArbre" hidden></div><div class="sttriBilan"></div>'
+      +'<div class="sttriArbre" hidden></div></div><div class="sttriVue" hidden><div class="sttriVueAttente">Maquette 3D en préparation…</div></div></div><div class="sttriBilan"></div>'
       +'<div class="mffBtns"><button data-a="annuler">Annuler</button><button class="primary" data-a="ok" disabled>Importer la sélection</button></div>';
     bg.appendChild(d);document.body.appendChild(bg);
     const $q=s=>d.querySelector(s);
     const titre=$q('.mffMsg'),info=$q('.sttriInfo'),barre=$q('.sttriBarre'),barreI=barre.firstChild,outils=$q('.sttriOutils'),
-      arbreEl=$q('.sttriArbre'),bilan=$q('.sttriBilan'),bOk=$q('[data-a=ok]'),cherche=$q('input[type=search]');
+      arbreEl=$q('.sttriArbre'),vueEl=$q('.sttriVue'),bilan=$q('.sttriBilan'),bOk=$q('[data-a=ok]'),cherche=$q('input[type=search]');
     titre.textContent='« '+file.name+' » est très gros ('+stTriMo(file.size)+').\nChoisissez les sous-ensembles à importer : seuls ceux-là seront lus, à leur place dans la machine.';
     info.textContent='Lecture de l’arborescence…';
     let fini=false;
-    const fermer=v=>{if(fini)return;fini=true;document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
+    let vue=null; // V1.8.9 : maquette 3D (stTriVue, 90-33)
+    const fermer=v=>{if(fini)return;fini=true;try{if(vue)vue.detruire();}catch(e){}document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
     const touche=e=>{if(e.key==='Escape'){e.preventDefault();fermer(null);}};
     document.addEventListener('keydown',touche,true);
     $q('[data-a=annuler]').onclick=()=>fermer(null);
@@ -104369,6 +104543,7 @@ function stTriFenetre(file){
       L.appendChild(nm);
       const cpt=document.createElement('span');cpt.className='sttriC';cpt.textContent=ens?nd.pieces+' pièce'+(nd.pieces>1?'s':''):'';L.appendChild(cpt);
       u.el={L,c,f};
+      L.onmouseenter=()=>{survolU=u;colorer();};L.onmouseleave=()=>{if(survolU===u){survolU=null;colorer();}};
       const ouvrir=()=>{if(!ens)return;u.ouvert=!u.ouvert;dessiner();};
       f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}};
       c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();};
@@ -104377,6 +104552,7 @@ function stTriFenetre(file){
     const majCases=()=>{
       const m=u=>{if(u.el){u.el.c.checked=u.etat===1;u.el.c.indeterminate=u.etat===2;}if(u.ouvert&&u.enfants)u.enfants.forEach(m);};
       m(racine);
+      colorer();
     };
     let filtre='';
     const correspond=new Set(); // pd dont le sous-arbre contient le texte cherché
@@ -104401,7 +104577,54 @@ function stTriFenetre(file){
           let v=nd.nom.toLowerCase().includes(filtre);for(const [,c] of nd.enf)if(t(c))v=true;memo.set(pd,v);if(v)correspond.add(pd);return v;};
         t(racine.pd);
       }
+      dessiner();colorer();
+    };
+    // ---- maquette 3D : une place (occurrence) ↔ une ligne de l'arbre ----
+    let Q=null,occU=null,survolU=null,survolO=-1;
+    const feuilleDe=o=>{
+      const rac=Q.rac[o];let u=racine;
+      if(racine.pd<0)u=enfantsDe(racine).find(c=>c.pd===rac)||null;
+      else if(racine.pd!==rac)u=null;
+      for(let i=Q.chOff[o];u&&i<Q.chOff[o+1];i++){
+        const na=Q.ch[i];
+        if(!u.parNa){u.parNa=new Map();enfantsDe(u).forEach(c=>c.nauos.forEach(x=>u.parNa.set(x,c)));}
+        u=u.parNa.get(na)||null;
+      }
+      return u;
+    };
+    const principal=u=>{let x=u;while(x&&x.parent&&x.parent!==racine&&!(racine.pd<0&&x.parent.parent===racine))x=x.parent;return x;};
+    const sous=(u,a)=>{for(let x=u;x;x=x.parent)if(x===a)return true;return false;};
+    const trouve=u=>{for(let x=u;x;x=x.parent)if(x.pd>=0&&N.get(x.pd).nom.toLowerCase().includes(filtre))return true;return false;};
+    const colorer=()=>{
+      if(!vue||!occU)return;
+      const uSurvol=survolO>=0?principal(occU[survolO]):null; // vue survolée : tout le sous-ensemble principal
+      vue.colorer(o=>{const u=occU[o];if(!u)return 0;
+        if(survolU&&sous(u,survolU))return 2;
+        if(uSurvol&&sous(u,uSurvol))return 2;
+        if(filtre&&trouve(u))return 3;
+        return u.etat?1:0;});
+    };
+    const nomPlace=o=>{const u=occU[o];if(!u)return '';const t=[];for(let x=u;x;x=x.parent)if(x.pd>=0&&x!==racine)t.unshift(N.get(x.pd).nom);return t.join(' › ');};
+    const montrer=o=>{
+      const u=occU[o];if(!u)return;
+      if(filtre&&!correspond.has(u.pd)){cherche.value='';filtre='';correspond.clear();}
+      for(let x=u.parent;x;x=x.parent)x.ouvert=true;
       dessiner();
+      if(u.el){u.el.L.scrollIntoView({block:'center'});u.el.L.classList.add('sttriVu');setTimeout(()=>{if(u.el)u.el.L.classList.remove('sttriVu');},1800);}
+    };
+    const maquette=()=>{
+      if(typeof stTriVue!=='function'||typeof THREE==='undefined')return;
+      d.classList.add('avecVue');vueEl.hidden=false;
+      const att=vueEl.firstChild;
+      fil.progDe.maquette=f=>{att.textContent='Maquette 3D en préparation… '+Math.round(f*100)+' %';};
+      fil.envoyer({t:'maquette'},'maquette').then(r=>{
+        if(fini)return;
+        if(!r.pos.length){att.textContent='Pas de forme à montrer dans ce fichier.';return;}
+        Q=r;occU=new Array(r.pd.length);for(let o=0;o<occU.length;o++)occU[o]=feuilleDe(o);
+        vue=stTriVue(vueEl,{nom:nomPlace,clic:montrer,survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
+        if(!vue){att.textContent='Vue 3D indisponible sur ce poste.';return;}
+        att.remove();vue.charger(r);colorer();
+      }).catch(e=>{if(!fini)att.textContent='Maquette impossible : '+e.message;});
     };
     $q('[data-a=tout]').onclick=()=>{fixer(racine,1);majCases();estimer();};
     $q('[data-a=rien]').onclick=()=>{fixer(racine,0);majCases();estimer();};
@@ -104410,7 +104633,7 @@ function stTriFenetre(file){
     let numSel=0,minuterie=null,calcul=false,encore=false,derniere=null;
     const estimer=()=>{
       const ch=choix();
-      if(!ch.length){bilan.className='sttriBilan';bilan.textContent='Rien de coché.';bOk.disabled=true;return;}
+      if(!ch.length){clearTimeout(minuterie);numSel++;derniere=null;bilan.className='sttriBilan';bilan.textContent='Rien de coché.';bOk.disabled=true;return;} // V1.8.9 : un calcul encore en route ne rallume pas « Importer »
       bilan.className='sttriBilan';bilan.textContent='Calcul de la taille…';bOk.disabled=true;
       clearTimeout(minuterie);minuterie=setTimeout(lancer,250);
     };
@@ -104418,6 +104641,7 @@ function stTriFenetre(file){
       if(calcul){encore=true;return;}
       calcul=true;encore=false;
       const ch=choix(),id=++numSel;
+      if(!ch.length){calcul=false;return;}
       try{
         const r=await fil.envoyer({t:'sel',id,choix:ch},'sel');
         if(!encore&&r.id===numSel){
@@ -104435,14 +104659,14 @@ function stTriFenetre(file){
 
     bOk.onclick=async()=>{
       if(!derniere)return;
-      bOk.disabled=true;outils.hidden=true;arbreEl.hidden=true;barre.hidden=false;barreI.style.width='0';
+      bOk.disabled=true;outils.hidden=true;arbreEl.hidden=true;vueEl.hidden=true;d.classList.remove('avecVue');barre.hidden=false;barreI.style.width='0';
       info.textContent='Préparation de l’extrait ('+stTriMo(derniere.octets)+')…';
       try{
         const r=await fil.envoyer({t:'extraire',choix:derniere.choix},'fichier');
         const base=file.name.replace(/\.[^.]+$/,'');
         const f=new File([r.blob],base+' (extrait).stp',{type:'application/step'});
         fermer(f);
-      }catch(e){info.textContent='Extraction impossible : '+e.message;bOk.disabled=false;arbreEl.hidden=false;outils.hidden=false;}
+      }catch(e){info.textContent='Extraction impossible : '+e.message;bOk.disabled=false;arbreEl.hidden=false;outils.hidden=false;if(Q){vueEl.hidden=false;d.classList.add('avecVue');}}
     };
 
     // ---- lecture ----
@@ -104457,9 +104681,146 @@ function stTriFenetre(file){
       const R=N.get(racine.pd);
       info.textContent=R.pieces+' pièces posées, '+N.size+' pièces et sous-ensembles différents. Cochez ce que vous voulez garder.';
       barre.hidden=true;outils.hidden=false;arbreEl.hidden=false;
-      dessiner();estimer();
+      dessiner();estimer();maquette();
     }).catch(e=>{if(fini)return;barre.hidden=true;info.textContent='Lecture impossible : '+e.message;});
   });
+}
+
+/* ═══════════════ 90-33-step-tri-vue.js — 33 step tri vue ═══════════════ */
+/* ---------- V1.8.9 : vue 3D de la fenêtre de tri d'un très gros STEP ----------
+   Nuage des sommets de chaque pièce à sa place (stTriMaquette, 90-31), une couleur par point :
+   coché, non coché, survolé, trouvé par la recherche. Rendu seulement quand quelque chose change.
+   Souris : glisser = tourner, clic droit / milieu glissé = déplacer, molette = zoom, clic = trouver la pièce. */
+const STTRI_COUL=[[150,156,168],[59,130,246],[249,115,22],[250,204,21]]; // non coché, coché, survolé, trouvé
+
+function stTriVue(hote,rappels){
+  if(typeof THREE==='undefined')return null;
+  rappels=rappels||{};
+  const cv=document.createElement('canvas');cv.className='sttriCanvas';
+  const nom=document.createElement('div');nom.className='sttriVueNom';
+  const aide=document.createElement('div');aide.className='sttriVueAide';
+  aide.textContent='Glisser : tourner · Clic droit : déplacer · Molette : zoom · Clic : trouver la pièce';
+  hote.append(cv,nom,aide);
+  let rd=null;
+  try{rd=new THREE.WebGLRenderer({canvas:cv,antialias:true});rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));}catch(e){rd=null;}
+  if(!rd){hote.replaceChildren();return null;}
+  const fond=(getComputedStyle(hote).getPropertyValue('--bg')||'').trim()||'#1e1e24';
+  try{rd.setClearColor(new THREE.Color(fond),1);}catch(e){rd.setClearColor(0x1e1e24,1);}
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,1,1e6);cam.up.set(0,0,1);
+  let pts=null,pts2=null,idx=null,D=null,col=null,nOcc=0;
+  const vue={cible:new THREE.Vector3(),dist:1000,th:-Math.PI/4,ph:Math.PI/3};
+  let attendu=false;
+  const dessiner=()=>{
+    attendu=false;if(!rd)return;
+    const s=Math.sin(vue.ph);
+    cam.position.set(vue.cible.x+vue.dist*s*Math.cos(vue.th),vue.cible.y+vue.dist*s*Math.sin(vue.th),vue.cible.z+vue.dist*Math.cos(vue.ph));
+    cam.near=Math.max(vue.dist/1000,1e-3);cam.far=vue.dist*100;cam.updateProjectionMatrix();
+    cam.lookAt(vue.cible);
+    rd.render(scene,cam);
+  };
+  const demander=()=>{if(!attendu){attendu=true;requestAnimationFrame(dessiner);}};
+  const taille=()=>{const w=Math.max(10,hote.clientWidth),h=Math.max(10,hote.clientHeight);rd.setSize(w,h,false);cam.aspect=w/h;demander();};
+  const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(taille):null;if(ro)ro.observe(hote);
+
+  // cadrage sur l'essentiel des points (1 % – 99 % par axe : un solide aberrant ne réduit pas tout à un point)
+  const cadrer=()=>{
+    if(!D||!D.pos.length)return;
+    const P=D.pos,np=P.length/3,pas=Math.max(1,Math.floor(np/20000)),ax=[[],[],[]];
+    for(let i=0;i<np;i+=pas)for(let a=0;a<3;a++)ax[a].push(P[i*3+a]);
+    const q=(t,f)=>t[Math.min(t.length-1,Math.floor(f*t.length))];
+    const mn=[],mx=[];ax.forEach((t,a)=>{t.sort((x,y)=>x-y);mn[a]=q(t,0.01);mx[a]=q(t,0.99);});
+    vue.cible.set((mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2);
+    const r=Math.max(1e-3,Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])/2);
+    vue.dist=r/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))*1.05;
+    demander();
+  };
+  // point le plus proche du curseur (6 px), le plus en avant → place (occurrence)
+  const viser=(ex,ey)=>{
+    if(!D||!D.pos.length)return -1;
+    const r=cv.getBoundingClientRect(),w=r.width,h=r.height,mx=ex-r.left,my=ey-r.top;
+    cam.updateMatrixWorld();
+    const M=new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements;
+    const P=D.pos,np=P.length/3;let best=-1,bz=Infinity;const s2=36;
+    for(let i=0;i<np;i++){
+      const x=P[i*3],y=P[i*3+1],z=P[i*3+2];
+      const cw=M[3]*x+M[7]*y+M[11]*z+M[15];if(cw<=0)continue;
+      const sx=((M[0]*x+M[4]*y+M[8]*z+M[12])/cw*0.5+0.5)*w-mx,sy=((-(M[1]*x+M[5]*y+M[9]*z+M[13])/cw)*0.5+0.5)*h-my;
+      if(sx*sx+sy*sy>s2)continue;
+      if(cw<bz){bz=cw;best=i;}
+    }
+    if(best<0)return -1;
+    let lo=0,hi=nOcc-1;while(lo<hi){const m=(lo+hi+1)>>1;if(D.off[m]<=best)lo=m;else hi=m-1;}
+    return lo;
+  };
+
+  // souris
+  let glisse=null,bouge=false,survolAttendu=null;
+  cv.addEventListener('contextmenu',e=>e.preventDefault());
+  cv.addEventListener('pointerdown',e=>{glisse={x:e.clientX,y:e.clientY,b:e.button};bouge=false;try{cv.setPointerCapture(e.pointerId);}catch(er){}});
+  cv.addEventListener('pointermove',e=>{
+    if(glisse){
+      const dx=e.clientX-glisse.x,dy=e.clientY-glisse.y;if(Math.abs(dx)+Math.abs(dy)>3)bouge=true;
+      glisse.x=e.clientX;glisse.y=e.clientY;
+      if(glisse.b===0&&!e.shiftKey){vue.th-=dx*0.008;vue.ph=Math.min(Math.PI-0.01,Math.max(0.01,vue.ph-dy*0.008));}
+      else{
+        const k=vue.dist*2*Math.tan(THREE.MathUtils.degToRad(cam.fov/2))/Math.max(1,cv.clientHeight);
+        const dr=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+        vue.cible.addScaledVector(dr,-dx*k).addScaledVector(up,dy*k);
+      }
+      demander();return;
+    }
+    if(survolAttendu)return;
+    survolAttendu=requestAnimationFrame(()=>{survolAttendu=null;
+      const o=viser(e.clientX,e.clientY);
+      nom.textContent=o>=0&&rappels.nom?rappels.nom(o):'';
+      if(rappels.survol)rappels.survol(o);
+    });
+  });
+  const finGlisse=e=>{
+    if(glisse&&!bouge&&glisse.b===0){const o=viser(e.clientX,e.clientY);if(o>=0&&rappels.clic)rappels.clic(o);}
+    glisse=null;
+  };
+  cv.addEventListener('pointerup',finGlisse);
+  cv.addEventListener('pointerleave',()=>{nom.textContent='';if(rappels.survol)rappels.survol(-1);});
+  cv.addEventListener('wheel',e=>{e.preventDefault();vue.dist*=Math.exp(Math.sign(e.deltaY)*0.12);demander();},{passive:false});
+
+  return{
+    charger(d){
+      D=d;nOcc=d.off.length-1;
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.BufferAttribute(d.pos,3));
+      col=new Uint8Array(d.pos.length);
+      g.setAttribute('color',new THREE.BufferAttribute(col,3,true));
+      pts=new THREE.Points(g,new THREE.PointsMaterial({size:2,sizeAttenuation:false,vertexColors:true}));
+      pts.frustumCulled=false;scene.add(pts);
+      // pièces colorées (cochées, survolées, trouvées) redessinées par-dessus : visibles à travers les autres
+      idx=new Uint32Array(d.pos.length/3);
+      const g2=new THREE.BufferGeometry();g2.setAttribute('position',g.attributes.position);g2.setAttribute('color',g.attributes.color);
+      g2.setIndex(new THREE.BufferAttribute(idx,1));g2.setDrawRange(0,0);
+      pts2=new THREE.Points(g2,new THREE.PointsMaterial({size:2.5,sizeAttenuation:false,vertexColors:true,depthTest:false}));
+      pts2.frustumCulled=false;pts2.renderOrder=1;scene.add(pts2);
+      taille();cadrer();
+    },
+    // etat(o) → 0 non coché, 1 coché, 2 survolé, 3 trouvé
+    colorer(etat){
+      if(!D)return;
+      let k=0;
+      for(let o=0;o<nOcc;o++){
+        const e=etat(o),c=STTRI_COUL[e]||STTRI_COUL[0];
+        for(let i=D.off[o]*3,f=D.off[o+1]*3;i<f;i+=3){col[i]=c[0];col[i+1]=c[1];col[i+2]=c[2];}
+        if(e)for(let i=D.off[o],f=D.off[o+1];i<f;i++)idx[k++]=i;
+      }
+      pts.geometry.attributes.color.needsUpdate=true;
+      pts2.geometry.index.needsUpdate=true;pts2.geometry.setDrawRange(0,k);demander();
+    },
+    cadrer,
+    detruire(){
+      try{if(ro)ro.disconnect();}catch(e){}
+      try{if(pts){pts.geometry.dispose();pts.material.dispose();}if(pts2){pts2.geometry.dispose();pts2.material.dispose();}}catch(e){}
+      try{rd.dispose();rd.forceContextLoss();}catch(e){}
+      rd=null;D=null;
+    }
+  };
 }
 
 /* ═══════════════ 90-40-export.js — 40 export ═══════════════ */

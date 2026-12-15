@@ -361,3 +361,153 @@ async function stTriExtraire(ix,sel,prog){
   parts.push(octets('ENDSEC;\nEND-ISO-10303-21;\n'));
   return parts;
 }
+
+/* V1.8.9 : maquette légère pour la fenêtre de tri (Fred : « une fenêtre de preview 3D pour la sélection »).
+   Sans noyau : quelques sommets (VERTEX_POINT) de chaque pièce, posés à chacune de leurs places dans la
+   machine (CONTEXT_DEPENDENT_SHAPE_REPRESENTATION → ITEM_DEFINED_TRANSFORMATION, deux AXIS2_PLACEMENT_3D).
+   Le fichier est relu seulement autour des entités utiles (points, repères). Au plus `budget` points en
+   tout : chaque pièce garde ses sommets répartis régulièrement, même nombre maximum pour toutes. */
+const STTRI_POINTS=1500000;
+const STTRI_DESCEND=/(SHAPE_REPRESENTATION|BREP|SHELL|FACE|BOUND|LOOP|EDGE|SURFACE_MODEL)/;
+function stTriRepere(o,z,x){
+  // matrice 3×4 (colonnes x, y, z, origine) d'un AXIS2_PLACEMENT_3D
+  const nz=Math.hypot(z[0],z[1],z[2])||1;z=[z[0]/nz,z[1]/nz,z[2]/nz];
+  let d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];
+  let nx=Math.hypot(x[0],x[1],x[2]);
+  if(nx<1e-9){x=Math.abs(z[0])<0.9?[1,0,0]:[0,1,0];d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];nx=Math.hypot(x[0],x[1],x[2]);}
+  x=[x[0]/nx,x[1]/nx,x[2]/nx];
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  return [x[0],y[0],z[0],o[0], x[1],y[1],z[1],o[1], x[2],y[2],z[2],o[2]];
+}
+function stTriMul(a,b){ // a·b (3×4, dernière ligne 0 0 0 1)
+  const r=new Array(12);
+  for(let i=0;i<3;i++){for(let j=0;j<4;j++){let s=a[i*4]*b[j]+a[i*4+1]*b[4+j]+a[i*4+2]*b[8+j];if(j===3)s+=a[i*4+3];r[i*4+j]=s;}}
+  return r;
+}
+function stTriInv(a){ // repère orthonormé : transposée
+  const r=[a[0],a[4],a[8],0, a[1],a[5],a[9],0, a[2],a[6],a[10],0];
+  for(let i=0;i<3;i++)r[i*4+3]=-(r[i*4]*a[3]+r[i*4+1]*a[7]+r[i*4+2]*a[11]);
+  return r;
+}
+async function stTriMaquette(ix,prog,budget){
+  budget=budget||STTRI_POINTS;
+  const T=ix.typeNum,ty=nm=>{const v=T.get(nm);return v===undefined?-2:v;};
+  const tSDR=ty('SHAPE_DEFINITION_REPRESENTATION'),tPDS=ty('PRODUCT_DEFINITION_SHAPE'),tSRR=ty('SHAPE_REPRESENTATION_RELATIONSHIP'),
+    tCDSR=ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT=ty('ITEM_DEFINED_TRANSFORMATION'),tVP=ty('VERTEX_POINT'),tA2=ty('AXIS2_PLACEMENT_3D');
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0,n=ix.n,A=ix.arbre;
+  const ref=(k,i)=>{const j=r0[k]+i;return j<r0[k+1]?refs[j]:-1;};
+  const desc=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{desc[i]=STTRI_DESCEND.test(t)&&!/PLACEMENT/.test(t)?1:0;});
+  // 1) représentation de chaque produit, liens entre représentations, placements des NAUO
+  const repDe=new Map(),liens=new Map(),cdsr=new Map();
+  const lier=(a,b)=>{if(a<0||b<0)return;let l=liens.get(a);if(!l)liens.set(a,l=[]);l.push(b);};
+  for(let k=0;k<n;k++){
+    const t=typ[k];
+    if(t===tSDR){const pds=ref(k,0),sr=ref(k,1);if(pds>=0&&sr>=0&&typ[pds]===tPDS){const pd=ref(pds,0);if(A.noeuds.has(pd))repDe.set(pd,sr);}}
+    else if(t===tSRR){const a=ref(k,0),b=ref(k,1);lier(a,b);lier(b,a);}
+    else if(t===tCDSR){
+      const rr=ref(k,0),pds=ref(k,1);if(rr<0||pds<0)continue;
+      let r1=-1,r2=-1,idt=-1;
+      for(let j=r0[rr];j<r0[rr+1];j++){const x=refs[j];if(x<0)continue;if(typ[x]===tIDT)idt=x;else if(r1<0)r1=x;else if(r2<0)r2=x;}
+      if(idt>=0)cdsr.set(ref(pds,0),{r1,r2,idt});
+    }
+    if(prog&&(k&1048575)===0)await prog(0.3*k/n);
+  }
+  // 2) sommets de chaque produit (topologie seulement : ni surfaces ni courbes)
+  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map();
+  let fait=0;
+  for(const [pd,sr] of repDe){
+    const reps=[sr];
+    for(let q=0;q<reps.length;q++)for(const b of (liens.get(reps[q])||[]))if(reps.indexOf(b)<0&&!srs.has(b))reps.push(b);
+    const V=[],st=reps.slice();
+    while(st.length){
+      const k=st.pop();if(vu[k])continue;vu[k]=1;
+      if(typ[k]===tVP){V.push(k);continue;}
+      if(!desc[typ[k]])continue;
+      for(let j=r0[k];j<r0[k+1];j++){const x=refs[j];if(x>=0&&!vu[x]&&(desc[typ[x]]||typ[x]===tVP))st.push(x);}
+    }
+    if(V.length)sommets.set(pd,V);
+    if(prog&&(++fait&255)===0)await prog(0.3+0.2*fait/repDe.size);
+  }
+  // 3) places de chaque pièce dans l'arbre
+  const occ=[];
+  const marche=(pd,rac,chemin,prof)=>{
+    if(prof>64||occ.length>500000)return;
+    const nd=A.noeuds.get(pd);
+    // un sous-ensemble ne montre que de vraies formes (pas un point ou un repère isolé)
+    if(sommets.has(pd)&&!(nd&&nd.enfants.length&&sommets.get(pd).length<8))occ.push({pd,rac,chemin});
+    if(nd)for(const e of nd.enfants)marche(e.pd,rac,chemin.concat(e.nauo),prof+1);
+  };
+  for(const r of A.racines)marche(r,r,[],0);
+  // 4) même plafond de sommets pour toutes les pièces, budget respecté
+  const nbOcc=new Map();occ.forEach(o=>nbOcc.set(o.pd,(nbOcc.get(o.pd)||0)+1));
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.min(K,sommets.get(pd).length);});return s;};
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const ech=new Map();
+  nbOcc.forEach((c,pd)=>{const V=sommets.get(pd),m=Math.min(K,V.length),S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=V[Math.floor(i*V.length/m)];ech.set(pd,S);});
+  // 5) entités à relire : points des sommets gardés, repères des placements et leurs points / directions
+  const besoin=new Set();
+  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
+  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
+  const aj2=a=>{if(a<0||typ[a]!==tA2)return;besoin.add(a);for(let j=r0[a];j<r0[a+1];j++)if(refs[j]>=0)besoin.add(refs[j]);};
+  placements.forEach(na=>{const c=cdsr.get(na);aj2(ref(c.idt,0));aj2(ref(c.idt,1));});
+  const R=Int32Array.from(besoin).sort((a,b)=>ix.deb[a]-ix.deb[b]);
+  const L=stTriLecteur(ix.src),Z={dec:(typeof TextDecoder!=='undefined')?new TextDecoder('latin1'):null};
+  const num=new Map(),a2t=new Map();
+  for(let i=0;i<R.length;){
+    const a=ix.deb[R[i]];let b=a+ix.lon[R[i]],j=i;
+    while(j+1<R.length){const d=ix.deb[R[j+1]],e=d+ix.lon[R[j+1]];if(e-a>STTRI_MORCEAU||d-b>(1<<20))break;j++;if(e>b)b=e;}
+    const u=await L.lire(a,b);
+    for(let q=i;q<=j;q++){
+      const k=R[q],t=stTriLatin(Z,u.subarray(ix.deb[k]-a,ix.deb[k]-a+ix.lon[k]));
+      if(typ[k]===tA2){a2t.set(k,t);continue;}
+      const p=t.lastIndexOf('('),f=t.indexOf(')',p);if(p<0||f<0)continue;
+      const v=t.slice(p+1,f).split(',').map(parseFloat);
+      num.set(k,[v[0]||0,v[1]||0,v[2]||0]);
+    }
+    i=j+1;
+    if(prog)await prog(0.5+0.45*i/R.length);
+  }
+  const memoA=new Map();
+  const repere=a=>{
+    if(memoA.has(a))return memoA.get(a);
+    let M=null;const t=a2t.get(a);
+    if(t){
+      const s=t.replace(/'(?:[^']|'')*'/g,"''"),args=s.slice(s.indexOf('(')+1).split(',').map(x=>x.trim());
+      const v=(tok,def)=>{const m=/^#(\d+)/.exec(tok||'');if(!m)return def;const r=+m[1]<ix.rang.length?ix.rang[+m[1]]:-1;return num.get(r)||def;};
+      M=stTriRepere(v(args[1],[0,0,0]),v(args[2],[0,0,1]),v(args[3],[1,0,0]));
+    }
+    memoA.set(a,M);return M;
+  };
+  const ID=[1,0,0,0,0,1,0,0,0,0,1,0];
+  const memoP=new Map();
+  const place=na=>{ // enfant → parent
+    if(memoP.has(na))return memoP.get(na);
+    let M=ID;const c=cdsr.get(na);
+    if(c){
+      const rc=repDe.get(ref(na,1)),i1=ref(c.idt,0),i2=ref(c.idt,1);
+      const [ac,ap]=c.r2===rc&&c.r1!==rc?[i2,i1]:[i1,i2];
+      const Ac=repere(ac),Ap=repere(ap);
+      if(Ac&&Ap)M=stTriMul(Ap,stTriInv(Ac));
+    }
+    memoP.set(na,M);return M;
+  };
+  // 6) nuage final
+  let tot=0;occ.forEach(o=>{tot+=ech.get(o.pd).length;});
+  const pos=new Float32Array(tot*3),off=new Uint32Array(occ.length+1),opd=new Int32Array(occ.length),orac=new Int32Array(occ.length);
+  const chOff=new Uint32Array(occ.length+1);let nch=0;occ.forEach(o=>{nch+=o.chemin.length;});const ch=new Int32Array(nch);
+  let w=0,c0=0;
+  occ.forEach((o,i)=>{
+    let M=ID;for(const na of o.chemin)M=stTriMul(M,place(na));
+    off[i]=w;opd[i]=o.pd;orac[i]=o.rac;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
+    for(const v of ech.get(o.pd)){
+      const p=num.get(ref(v,0));if(!p)continue;
+      pos[w*3]=M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3];
+      pos[w*3+1]=M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7];
+      pos[w*3+2]=M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11];
+      w++;
+    }
+  });
+  off[occ.length]=w;chOff[occ.length]=c0;
+  if(prog)await prog(1);
+  return{pos:pos.subarray(0,w*3),off,pd:opd,rac:orac,chOff,ch,K};
+}

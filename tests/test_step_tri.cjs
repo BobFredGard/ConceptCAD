@@ -7,6 +7,7 @@
 //  4) aucune référence vers une entité écartée (le noyau lirait « Unresolved Reference ») ;
 //  5) un nœud coché à sa place (chemin) ne fait pas venir ses copies posées ailleurs ;
 //  6) élagage d'une liste : la référence qui suit la liste reste (bogue trouvé en écrivant le module).
+//  7) maquette légère de la fenêtre (V1.8.9) : chaque sommet posé dans un solide du noyau, budget, chemins.
 'use strict';
 const fs=require('fs'),path=require('path');
 const ROOT=path.join(__dirname,'..');
@@ -14,7 +15,7 @@ let ko=0;
 const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m);};
 // le module comme dans la page : même domaine JS (pas de vm : 10× plus lent sur les gros tableaux)
 const M=new Function(fs.readFileSync(path.join(ROOT,'src/90-31-step-tri.js'),'utf8')
-  +';return{I:stTriIndexer,S:stTriSelection,X:stTriExtraire,E:stTriElaguerTexte};')();
+  +';return{I:stTriIndexer,S:stTriSelection,X:stTriExtraire,E:stTriElaguerTexte,Q:stTriMaquette};')();
 const F=path.join(ROOT,'Exemples','MERLIN-37-000.step');
 (async()=>{
   const buf=fs.readFileSync(F);
@@ -86,6 +87,17 @@ const F=path.join(ROOT,'Exemples','MERLIN-37-000.step');
   A(t==="#10=MDGPR('',(#1,#3),#9);",'élagage au milieu : '+t);
   const t2=M.E("#10=MDGPR('',(#1,#2),#9);",new Set([2]));
   A(t2==="#10=MDGPR('',(#1),#9);",'élagage en fin de liste, référence suivante gardée : '+t2);
+  // 7) V1.8.9 : maquette légère (sommets de chaque pièce à sa place, sans noyau) — chaque point dans un solide lu par le noyau
+  const Q=await M.Q(ix);
+  const B=plein.map(t=>t.split(',').map(Number)),tol=0.05;
+  let hors=0;for(let i=0;i<Q.pos.length/3;i++){const x=Q.pos[i*3],y=Q.pos[i*3+1],z=Q.pos[i*3+2];
+    if(!B.some(b=>x>=b[0]-tol&&y>=b[1]-tol&&z>=b[2]-tol&&x<=b[3]+tol&&y<=b[4]+tol&&z<=b[5]+tol))hors++;}
+  A(Q.pd.length>=plein.length-2&&Q.pos.length>0,'maquette : '+Q.pd.length+' places, '+Q.pos.length/3+' points');
+  A(hors===0,'maquette : chaque point tombe dans un solide du noyau, à sa place ('+hors+' hors)');
+  const Q2=await M.Q(ix,null,200);
+  A(Q2.pos.length/3<=200&&Q2.pd.length===Q.pd.length,'maquette : budget de points respecté, toutes les places gardées ('+Q2.pos.length/3+' ≤ 200)');
+  let chemins=true;for(let o=0;o<Q.pd.length;o++){let pd=Q.rac[o];for(let i=Q.chOff[o];i<Q.chOff[o+1];i++){const e=T.noeuds.get(pd).enfants.find(x=>x.nauo===Q.ch[i]);if(!e){chemins=false;break;}pd=e.pd;}if(pd!==Q.pd[o])chemins=false;}
+  A(chemins,'maquette : chaque place retrouvée dans l’arbre par son chemin');
   console.log(ko?'ÉCHEC test_step_tri : '+ko:'OK test_step_tri');
   process.exit(ko?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});
