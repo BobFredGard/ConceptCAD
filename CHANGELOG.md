@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1033 versions**, de `2026-09-28b` à `V1.8.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1034 versions**, de `2026-09-28b` à `V1.8.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12098,3 +12098,13 @@ Demande de Fred : « quand on est dans une fonction qui demande une validation, 
 - **Clic droit tenu** : le menu contextuel, comme avant ; aussi au clic furtif quand il n'y a rien à valider ni à relancer. Clic droit glissé = déplacement de la vue, inchangé. L'esquisse garde ses clics droits (fin de polyligne, de spline, menu des cotes). Nouveau fichier `src/90-12-clic-droit-furtif.js`.
 
 **Tests** : essai dans le navigateur (extrusion validée au clic droit, extrusion relancée hors fonction, menu au clic tenu), `npm run ci`.
+
+## V1.8.3 - Relations : la face plane n'est plus prise pour une arête (15/12/2026)
+
+Demande de Fred : « avec la fonction Relations de l'assemblage, je n'arrive pas tout le temps à sélectionner des faces planes » — une arête s'allumait à la place.
+
+- **La face passe avant** : une arête n'est prise qu'à 5 px du curseur (7 px avant) et un sommet à 7 px (10 px avant). Sur une petite face ou de loin, la face n'était presque jamais prise.
+- **Arêtes cachées écartées** : une arête ou un sommet n'est pris que si rien des pièces n'est devant lui (rayon de la vue vers son point). Avant, une arête jusqu'à quelques millimètres derrière la face cliquée (plaque mince, poche de l'autre côté) passait pour visible.
+- Mesure sur Test Assemblage, clics sur une grille couvrant les faces planes : arête prise à la place de la face 3,3 % → 1,8 % des clics en vue normale, 29 % → 10 % vue de 3 fois plus loin (ces 10 % restent au bord des faces, sur les arêtes elles-mêmes).
+
+**Tests** : essai dans le navigateur (grille de clics, sommets cachés ou vus selon la vue), `npm run ci`.
