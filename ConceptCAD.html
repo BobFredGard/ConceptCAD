@@ -299,6 +299,8 @@ input[type=range]{accent-color:var(--primary);width:100%}
       <div class="setRow"><label>Arêtes <select id="optEdges" title="Sans arêtes : ombrage pur · Avec arêtes : vives noires, tangentes gris clair"><option value="off">Masquées</option><option value="on">Vives noires / tangentes grises</option></select></label></div>
       <div class="setRow"><label><input type="checkbox" id="optAxes" checked> Repère (axes XYZ)</label></div>
       <div class="setRow"><label><input type="checkbox" id="optZoomInv"> Inverser le zoom</label></div>
+      <div class="setRow" title="Processeurs que les calculs en parallèle (usinage, vues du plan, perçages, noyau) n'occupent jamais : le reste de l'ordinateur garde de quoi répondre pendant un long calcul. 0 = tout utiliser."><label>Processeurs laissés libres <select id="optCpuLibres"><option value="0">0 (tout utiliser)</option><option value="1">1</option><option value="2">2</option><option value="4">4</option></select></label></div>
+      <div class="ovlNote" id="optCpuInfo"></div>
       <div class="setRow"><label>Taille des icônes <select id="optIcSize" title="Icônes du ruban, de la barre rapide et des outils d'esquisse (les libellés gardent leur taille)"><option value="0.8">Petite</option><option value="1" selected>Normale</option><option value="1.25">Grande</option><option value="1.5">Très grande</option></select></label></div>
       <div class="setRow"><label>Orbite <select id="optOrbit" title="Contrainte : Z reste en haut de l'écran · Libre : la pièce tourne dans tous les sens (tour complet, par-dessus et par-dessous)"><option value="contrainte">Contrainte (Z en haut)</option><option value="libre">Libre (tous les sens)</option></select></label></div>
       <div class="setRow" title="Effet de perspective = angle de champ de la caméra : à gauche presque orthographique, à droite fuyantes marquées. La pièce garde sa taille à l'écran. Double-clic : 50° par défaut"><label for="optFov">Perspective</label><input type="range" id="optFov" min="5" max="90" step="1" value="50" style="flex:1"><span id="optFovVal" style="min-width:30px;text-align:right">50°</span></div>
@@ -411,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.5';
+const APP_VER='V1.8.6';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -603,6 +605,16 @@ async function occtFinishBoot(){
 const VIVID=[0x0a84ff,0x30d158,0xff9f0a,0xbf5af2,0xff453a,0x64d2ff,0xffd60a,0x5e5ce6];
 const pickColor=i=>VIVID[i%VIVID.length];
 const cssHex=c=>'#'+(c>>>0).toString(16).padStart(6,'0');
+/* V1.8.6 (Fred : « garder les 2 derniers processeurs de libre pour ne pas bloquer mon système ») :
+   processeurs laissés au système. Calculs en parallèle (FAO, vues du PLAN, perçages, noyau multicœur)
+   limités à cœurs − cpuLibres en tout, fil principal compris. Réglage du poste (localStorage), pas du
+   fichier : Affichage → « Processeurs laissés libres ». 0 = tout utiliser (comportement d'avant). */
+const CPU_LIBRES_CHOIX=[0,1,2,4];
+let cpuLibres=2;
+try{const _cl=localStorage.getItem('minifusion_cpuLibres');if(_cl!==null&&CPU_LIBRES_CHOIX.includes(+_cl))cpuLibres=+_cl;}catch(e){}
+function cpuCoeurs(){let n=4;try{const h=+navigator.hardwareConcurrency;if(h>0)n=h;}catch(e){}return n;}
+function cpuWkMax(){return Math.max(1,cpuCoeurs()-1-cpuLibres);} // workers de calcul au plus, toutes réserves comprises
+function cpuSetLibres(n){n=+n;if(!CPU_LIBRES_CHOIX.includes(n))return;cpuLibres=n;try{localStorage.setItem('minifusion_cpuLibres',String(n));}catch(e){}}
 let vivid=true;
 try{const _vv=localStorage.getItem('minifusion_vivid');if(_vv==='off')vivid=false;}catch(e){}
 function autoCol(ci){return vivid?pickColor(ci):0x9a9aa0;}
@@ -15452,9 +15464,9 @@ function hlrWkUsable(){
   try{return !hlrWkOff&&delWkUsable()&&!!(occt.BinTools&&occt.BinTools.Write&&occt.HLRAppli_ReflectLines);}catch(e){return false;}
 }
 function hlrWkNb(){
-  let n=4;
-  try{const h=+navigator.hardwareConcurrency;if(h>0)n=h;}catch(e){}
-  return Math.max(1,Math.min(HLR_WK_MAX,n-1));
+  // V1.8.6 : cœurs laissés libres (cpuLibres) et workers de la FAO déjà au travail décomptés
+  const fao=typeof faoWkActifs!=='undefined'&&Array.isArray(faoWkActifs)?faoWkActifs.length:0;
+  return Math.max(1,Math.min(HLR_WK_MAX,cpuWkMax()-fao));
 }
 function hlrWkBoot(){
   const url=URL.createObjectURL(new Blob([delWkSource()],{type:'text/javascript'}));
@@ -64338,9 +64350,9 @@ function faoWkNivNb(op,job){
   return Math.max(0,Math.min(c,nL,8));
 }
 function faoWkNbCoeurs(){
-  let n=4;
-  try{ const h=+navigator.hardwareConcurrency; if(h>0)n=h; }catch(e){}
-  return Math.max(1,Math.min(FAO_WK_MAX,n-1));
+  // V1.8.6 : cœurs laissés libres (cpuLibres) et workers du PLAN déjà au travail décomptés
+  const hlr=typeof hlrWks!=='undefined'&&Array.isArray(hlrWks)?hlrWks.filter(function(me){ return me&&me.job; }).length:0;
+  return Math.max(1,Math.min(FAO_WK_MAX,cpuWkMax()-hlr));
 }
 /* ----- V0.99.79 : budget mémoire des workers -----
    STEP.conceptcad de Fred : « Tout régénérer » relançait la page sur 24 cœurs. Sous Chrome, Edge
@@ -111513,6 +111525,8 @@ try{if($('optFloor')){$('optFloor').checked=floorOn;$('optFloor').onchange=()=>{
 try{if($('optMirror')){$('optMirror').checked=mirrorOn;$('optMirror').onchange=()=>{mirrorOn=$('optMirror').checked;try{localStorage.setItem('minifusion_mirror',mirrorOn?'on':'off');}catch(e){}refreshMirror();vEnvTouched();};}}catch(e){}
 try{if($('optAxes')){$('optAxes').checked=axHelper?axHelper.visible:true;$('optAxes').onchange=()=>{if(axHelper)axHelper.visible=$('optAxes').checked;markDirty();try{renderTree();}catch(e){}};}}catch(e){}
 try{if($('optZoomInv')){$('optZoomInv').checked=zoomInv;$('optZoomInv').onchange=()=>{zoomInv=$('optZoomInv').checked;if(controls)controls.zoomSpeed=zoomInv?-1:1;try{localStorage.setItem('minifusion_zoominv',zoomInv?'on':'off');}catch(e){}markDirty();};}}catch(e){}
+try{if($('optCpuLibres')){const s=$('optCpuLibres');s.value=String(cpuLibres);s.onchange=()=>{cpuSetLibres(s.value);try{if($('optCpuInfo'))$('optCpuInfo').textContent=cpuWkMax()+' calculs en parallèle au plus sur '+cpuCoeurs()+' processeurs'+(cpuLibres?' (noyau : à la prochaine ouverture)':'');}catch(e){}};
+  if($('optCpuInfo'))$('optCpuInfo').textContent=cpuWkMax()+' calculs en parallèle au plus sur '+cpuCoeurs()+' processeurs';}}catch(e){}
 try{if($('optOrbit')){$('optOrbit').value=orbitFree?'libre':'contrainte';$('optOrbit').onchange=()=>orbitSetMode($('optOrbit').value==='libre');}}catch(e){}
 try{if($('optFov')){const r=$('optFov'),o=$('optFovVal'),sh=()=>{if(o)o.textContent=Math.round(viewFov)+'°';};r.value=String(viewFov);sh();
   r.oninput=()=>{camSetFov(parseFloat(r.value),true);sh();};
@@ -111962,7 +111976,10 @@ function occtMtDemande(){
     return 0;
   }
   if(coeurs<OCCT_MT_FILS_DEFAUT||(navigator.deviceMemory&&navigator.deviceMemory<8)){occtMtAvis='Un seul cœur : PC trop juste pour le multicœur';return 0;}
-  return Math.max(2,Math.min(m?+m[1]:OCCT_MT_FILS_DEFAUT,OCCT_MT_FILS_MAX,coeurs));
+  // V1.8.6 : fils du noyau pris sur les cœurs qui ne sont pas laissés libres (cpuLibres)
+  const dispo=typeof cpuLibres==='number'?coeurs-cpuLibres:coeurs;
+  if(!m&&dispo<OCCT_MT_FILS_DEFAUT){occtMtAvis='Un seul cœur : processeurs laissés libres au système';return 0;}
+  return Math.max(2,Math.min(m?+m[1]:OCCT_MT_FILS_DEFAUT,OCCT_MT_FILS_MAX,dispo));
 }
 function occtIsolerPage(){
   // Le site (GitHub Pages) n'envoie pas les en-têtes d'isolation : le service worker les ajoute, à partir de

@@ -67,9 +67,9 @@ function hlrWkUsable(){
   try{return !hlrWkOff&&delWkUsable()&&!!(occt.BinTools&&occt.BinTools.Write&&occt.HLRAppli_ReflectLines);}catch(e){return false;}
 }
 function hlrWkNb(){
-  let n=4;
-  try{const h=+navigator.hardwareConcurrency;if(h>0)n=h;}catch(e){}
-  return Math.max(1,Math.min(HLR_WK_MAX,n-1));
+  // V1.8.6 : cœurs laissés libres (cpuLibres) et workers de la FAO déjà au travail décomptés
+  const fao=typeof faoWkActifs!=='undefined'&&Array.isArray(faoWkActifs)?faoWkActifs.length:0;
+  return Math.max(1,Math.min(HLR_WK_MAX,cpuWkMax()-fao));
 }
 function hlrWkBoot(){
   const url=URL.createObjectURL(new Blob([delWkSource()],{type:'text/javascript'}));

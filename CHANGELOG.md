@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1036 versions**, de `2026-09-28b` à `V1.8.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1037 versions**, de `2026-09-28b` à `V1.8.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12127,3 +12127,14 @@ Demande de Fred (MERLIN-43-000) : « Les pièces supprimées d'un import sont vi
 - Les formes exactes déjà gardées sur le poste ou dans le fichier (`ASM_EXACTB_V` 2) et les vues du PLAN enregistrées (`MEP_GEO_VER` 3) sont recalculées une fois.
 
 **Tests** : `test_import_asm_edition` (forme sans affichage : 1 solide au lieu de 3 ; anciennes formes gardées refusées), `npm run ci`.
+
+## V1.8.6 - Processeurs laissés libres pour le système (15/12/2026)
+
+Demande de Fred : « mettre une option pour garder les 2 derniers processeurs de libre pour ne pas bloquer mon système ».
+
+- **Nouveau réglage « Processeurs laissés libres »** (menu Affichage) : 0, 1, 2 ou 4 ; **2 par défaut**. Les calculs en parallèle n'occupent jamais plus que « processeurs − libres », fil principal compris (24 processeurs : 21 calculs au plus au lieu de 23).
+- **Usinage et plan se partagent ce qui reste** : avant, chacun pouvait prendre 16 calculs à la fois, soit 32 sur 24 processeurs quand les deux tournaient ensemble. Maintenant, les calculs déjà au travail de l'un sont retirés de ce que l'autre peut lancer.
+- Le noyau multicœur prend aussi ses fils sur les processeurs non laissés libres (petits PC : noyau simple si trop juste).
+- Réglage du poste (pas du fichier). 0 = comportement d'avant.
+
+**Tests** : `test_processeurs_libres` (défaut, 0 à 4, partage usinage / plan, petit PC) ; `test_mep_multicoeur` et `test_fao_trous_multicoeur` sur un PC de 6 processeurs (3 calculs, comme avant sur 4) ; `npm run ci`.

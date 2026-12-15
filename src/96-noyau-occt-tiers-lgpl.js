@@ -27,7 +27,10 @@ function occtMtDemande(){
     return 0;
   }
   if(coeurs<OCCT_MT_FILS_DEFAUT||(navigator.deviceMemory&&navigator.deviceMemory<8)){occtMtAvis='Un seul cœur : PC trop juste pour le multicœur';return 0;}
-  return Math.max(2,Math.min(m?+m[1]:OCCT_MT_FILS_DEFAUT,OCCT_MT_FILS_MAX,coeurs));
+  // V1.8.6 : fils du noyau pris sur les cœurs qui ne sont pas laissés libres (cpuLibres)
+  const dispo=typeof cpuLibres==='number'?coeurs-cpuLibres:coeurs;
+  if(!m&&dispo<OCCT_MT_FILS_DEFAUT){occtMtAvis='Un seul cœur : processeurs laissés libres au système';return 0;}
+  return Math.max(2,Math.min(m?+m[1]:OCCT_MT_FILS_DEFAUT,OCCT_MT_FILS_MAX,dispo));
 }
 function occtIsolerPage(){
   // Le site (GitHub Pages) n'envoie pas les en-têtes d'isolation : le service worker les ajoute, à partir de

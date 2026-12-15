@@ -47,6 +47,7 @@ class Worker{
     console.log('\n'+path.basename(fichier));
     const json=require('./lire-projet.cjs')(fichier);
     const {ctx,sandbox}=loadApp();
+    sandbox.navigator.hardwareConcurrency=6; // V1.8.6 : 6 cœurs − 2 laissés libres − fil principal = 3 workers (comme avant sur 4)
     sandbox.__realOcct=real;sandbox.Worker=Worker;sandbox.Blob=Blob;sandbox.URL=URLs;
     require('./noyau.cjs').brancherFichiers(sandbox,ctx);
     vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};window.confirm=function(){return true;};',ctx);
