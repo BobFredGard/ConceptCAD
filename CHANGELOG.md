@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1031 versions**, de `2026-09-28b` à `V1.8.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1035 versions**, de `2026-09-28b` à `V1.8.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12077,3 +12077,43 @@ Trouvé par les tests complets de la livraison : depuis V1.7.70, test_symetrie_c
 ## V1.8.0 - Assemblage MERLIN-43 : pièces, perçages, vues et congés (14/12/2026)
 
 Numéro choisi par Fred pour la publication du 14/12 : V1.8.0 regroupe V1.7.63 à V1.7.72, sans autre changement de code.
+
+## V1.8.1 - Congé à plusieurs arêtes : la liste et la vue se répondent (15/12/2026)
+
+Demande de Fred : « quand on édite un congé multiple, on ne sait pas qui est qui » ; « au survol de la liste, illuminer en rouge le congé » ; « cliquer dans la liste d'édition efface l'arête ».
+
+- **Survol d'une ligne** (congé ou chanfrein ouvert, ou en édition) : son congé, ou son arête en édition, s'allume en rouge dans la vue. **Clic** sur la ligne : il reste allumé ; second clic : éteint.
+- **Dans la vue** : survoler un congé de la fonction ouverte allume sa ligne ; cliquer dessus allume sa ligne et met le curseur dans sa valeur (la fonction reste ouverte). En édition, survoler une arête retenue allume sa ligne, et une arête ajoutée devient la ligne allumée.
+- **En édition, seul ✕ retire une arête** : avant, un clic n'importe où sur la ligne l'effaçait.
+- Face d'un congé = face de la pièce la plus proche du milieu de son arête (0,41 R pour un congé à 90°, 0,71 D pour un chanfrein ; les faces voisines sont à R). Nouveau fichier `src/80-64-conges-liste-vue.js`.
+
+**Tests** : essai dans le navigateur sur Crochet (congé de 3 arêtes : survol, clic dans la vue, édition, ✕), `npm run ci`.
+
+## V1.8.2 - Clic droit furtif : valider la fonction, ou relancer la dernière (15/12/2026)
+
+Demande de Fred : « quand on est dans une fonction qui demande une validation, clic droit furtif valide cette fonction ; hors fonction, le clic droit rappelle la dernière fonction utilisée ».
+
+- **Clic droit furtif** dans la vue 3D (relâché en moins de 0,35 s, sans bouger) : une fonction ouverte est **validée**, comme par son bouton ✔ Appliquer / ✔ Créer / ✔ Enregistrer / ✔ Valider / OK (extrusion, révolution, congé, chanfrein, coque, dépouille, scinder, répétition, plan de construction…).
+- **Hors fonction**, le même clic **relance la dernière fonction utilisée** (bouton de la barre, du ruban, raccourci clavier ou géométrie de construction), en CAO seulement (ni FAO ni Assembler).
+- **Clic droit tenu** : le menu contextuel, comme avant ; aussi au clic furtif quand il n'y a rien à valider ni à relancer. Clic droit glissé = déplacement de la vue, inchangé. L'esquisse garde ses clics droits (fin de polyligne, de spline, menu des cotes). Nouveau fichier `src/90-12-clic-droit-furtif.js`.
+
+**Tests** : essai dans le navigateur (extrusion validée au clic droit, extrusion relancée hors fonction, menu au clic tenu), `npm run ci`.
+
+## V1.8.3 - Relations : la face plane n'est plus prise pour une arête (15/12/2026)
+
+Demande de Fred : « avec la fonction Relations de l'assemblage, je n'arrive pas tout le temps à sélectionner des faces planes » — une arête s'allumait à la place.
+
+- **La face passe avant** : une arête n'est prise qu'à 5 px du curseur (7 px avant) et un sommet à 7 px (10 px avant). Sur une petite face ou de loin, la face n'était presque jamais prise.
+- **Arêtes cachées écartées** : une arête ou un sommet n'est pris que si rien des pièces n'est devant lui (rayon de la vue vers son point). Avant, une arête jusqu'à quelques millimètres derrière la face cliquée (plaque mince, poche de l'autre côté) passait pour visible.
+- Mesure sur Test Assemblage, clics sur une grille couvrant les faces planes : arête prise à la place de la face 3,3 % → 1,8 % des clics en vue normale, 29 % → 10 % vue de 3 fois plus loin (ces 10 % restent au bord des faces, sur les arêtes elles-mêmes).
+
+**Tests** : essai dans le navigateur (grille de clics, sommets cachés ou vus selon la vue), `npm run ci`.
+
+## V1.8.4 - Plan : la ligne de rappel ne touche plus le texte (15/12/2026)
+
+Demande de Fred : « Il faudrait mettre un peu d'espace entre la ligne de cote et le texte » — la ligne de rappel oblique arrivait au bout du trait souligné, collée au premier caractère (« 2× Ø12 H7 … »).
+
+- **Le trait souligné dépasse le texte du côté du rappel** : le texte commence à 0,5 h du coude (1,75 mm en écriture 3,5) ; le trait souligné va du coude au bout du texte. Cotations de perçage, notes à flèche, Ø et R sur trait souligné ; texte à gauche ou à droite du rappel.
+- La hauteur du texte au-dessus du trait ne change pas.
+
+**Tests** : `test_mise_en_plan` (coude, décalage et longueur du souligné aux 2 orientations), essai dans le navigateur (Crochet), `npm run ci`.

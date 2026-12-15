@@ -406,7 +406,7 @@ function asmRelPickAt(e){
     if(!Gs){asmRelSay('Relations : noyau exact indisponible (faces non lues).');return true;}
     // V0.99.41 : sommet (≤ 10 px) ou arête (≤ 7 px) sous le curseur, avant la face
     {const side0=R.occ?(path.slice(n)[0]===R.occ?'a':'b'):'a';
-      if(!(R.mid&&R.mid[side0])){const ev=asmRelEdgeHit(e,h,asmSnapEdgesOf(c));
+      if(!(R.mid&&R.mid[side0])){const ev=asmRelEdgeHit(e,h,asmSnapEdgesOf(c),ms);
         if(ev){R.midP=null;asmRelPickRef(path.slice(n),Object.assign({path:path.slice(n)},ev.ref),ev.G,path.slice());return true;}}}
     const inv=new THREE.Matrix4().copy(h.object.matrixWorld).invert();
     const pl=h.point.clone().applyMatrix4(inv),nl=h.face?h.face.normal.clone():null;
@@ -431,33 +431,51 @@ function asmRelPickAt(e){
   asmRelSay('Relations : cliquez une face plane ou cylindrique, une arête, un sommet ou un plan de repère.');
   return true;
 }
-function asmRelEdgeHit(e,h,G){
-  // Sommet à ≤ 10 px, sinon arête droite ou circulaire à ≤ 7 px du curseur, pas cachés derrière la
-  // surface touchée → {ref: {v} | {e}, G (surbrillance)} | null. G : arêtes du composant (repère local)
+function asmRelEdgeHit(e,h,G,ms){
+  // Sommet à ≤ 7 px, sinon arête droite ou circulaire à ≤ 5 px du curseur, VUS (rien devant eux)
+  // → {ref: {v} | {e}, G (surbrillance)} | null. G : arêtes du composant (repère local).
+  // V1.8.3 (Fred : « une arête s'allume » au lieu de la face plane) : seuils resserrés (10 et 7 px
+  // avant : sur une petite face ou de loin, la face n'était presque jamais prise) et arêtes cachées
+  // écartées par un rayon vers le point de l'arête — avant, une arête jusqu'à quelques mm DERRIÈRE
+  // la face (plaque mince, poche de l'autre côté) passait pour visible.
   if(!G||!Array.isArray(G.edges)||!Array.isArray(G.verts))return null;
   const r=renderer.domElement.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
   const M=h.object.matrixWorld,v=new THREE.Vector3(),lim=h.distance*1.004+0.5;
-  const toS=p=>{v.set(p[0],p[1],p[2]).applyMatrix4(M);const dc=camera.position.distanceTo(v);v.project(camera);return [(v.x+1)/2*r.width,(1-v.y)/2*r.height,v.z,dc];};
-  let bv=null,bdv=10;
-  G.verts.forEach(q=>{const s=toS(q);if(Math.abs(s[2])>=1||s[3]>lim)return;const d=Math.hypot(s[0]-mx,s[1]-my);if(d<bdv){bdv=d;bv=q;}});
-  let be=null,bd=7;
+  const toS=p=>{v.set(p[0],p[1],p[2]).applyMatrix4(M);const w=[v.x,v.y,v.z],dc=camera.position.distanceTo(v);v.project(camera);return [(v.x+1)/2*r.width,(1-v.y)/2*r.height,v.z,dc,w];};
+  const cands=[]; // {d, w (point dans le monde), sx, sy, ref, G}
+  G.verts.forEach(q=>{const s=toS(q);if(Math.abs(s[2])>=1||s[3]>lim)return;const d=Math.hypot(s[0]-mx,s[1]-my);
+    if(d<7)cands.push({d:d-4,w:s[4],sx:s[0],sy:s[1],ref:{v:asmR6(q)},G:{k:'pt',q}});}); // le sommet l'emporte à 4 px près
   G.edges.forEach(E=>{
     const pts=E.k==='line'?[E.p0,E.p1]:(Array.isArray(E.pts)&&E.pts.length>1?E.pts:asmRelCircPts(E,48));
-    let a=toS(pts[0]);
+    let a=toS(pts[0]),best=null;
     for(let i=1;i<pts.length;i++){
       const b=toS(pts[i]);
       if(Math.abs(a[2])<1&&Math.abs(b[2])<1){
         const dx=b[0]-a[0],dy=b[1]-a[1],L2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((mx-a[0])*dx+(my-a[1])*dy)/L2));
         const d=Math.hypot(mx-(a[0]+t*dx),my-(a[1]+t*dy));
-        if(d<bd&&a[3]+(b[3]-a[3])*t<=lim){bd=d;be=E;}
+        if(d<5&&a[3]+(b[3]-a[3])*t<=lim&&(!best||d<best.d))
+          best={d,w:a[4].map((x,k)=>x+(b[4][k]-x)*t),sx:a[0]+t*dx,sy:a[1]+t*dy};
       }
       a=b;
     }
+    if(best)cands.push(Object.assign(best,{ref:{e:asmEdgeSig(E)},G:{k:E.k,E}}));
   });
-  // le sommet l'emporte s'il est au moins aussi près que l'arête (à 4 px près) : un petit cercle
-  // garde son arête quand on clique dessus, loin de son point de raccord
-  if(bv&&(!be||bdv<=bd+4))return {ref:{v:asmR6(bv)},G:{k:'pt',q:bv}};
-  return be?{ref:{e:asmEdgeSig(be)},G:{k:be.k,E:be}}:null;
+  cands.sort((x,y)=>x.d-y.d);
+  for(const c of cands)if(asmRelVu(c,ms,r))return {ref:c.ref,G:c.G};
+  return null;
+}
+function asmRelVu(c,ms,r){
+  // Le point c.w (monde) est-il vu ? Rayon de la caméra vers lui : rien des pièces devant, à une
+  // tolérance près (l'arête est sur la surface qu'elle borde)
+  if(!Array.isArray(ms)||!ms.length)return true;
+  try{
+    const rc=new THREE.Raycaster();
+    rc.setFromCamera(new THREE.Vector2(c.sx/r.width*2-1,-(c.sy/r.height)*2+1),camera);
+    const P=new THREE.Vector3(c.w[0],c.w[1],c.w[2]),dist=rc.ray.origin.distanceTo(P);
+    const tol=0.3+dist*0.0005,hits=[];
+    ms.forEach(m=>{try{THREE.Mesh.prototype.raycast.call(m,rc,hits);}catch(err){}});
+    return !hits.some(x=>x.distance<dist-tol);
+  }catch(err){return true;}
 }
 function asmRelCircPts(E,n){
   // Cercle complet (arête circulaire sans ses points : image d'avant V0.99.41)
