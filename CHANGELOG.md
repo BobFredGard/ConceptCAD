@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1030 versions**, de `2026-09-28b` à `V1.7.72` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1031 versions**, de `2026-09-28b` à `V1.8.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12073,3 +12073,7 @@ Trouvé par les tests complets de la livraison : depuis V1.7.70, test_symetrie_c
 - **Correction** (20-10 occBoolVerifie, perce) : la confirmation par le volume ne vaut plus que pour les perçages (occCutKids), où le filet perdait sa crête. Ailleurs, la règle des boîtes de V1.7.24 revient telle quelle.
 
 **Tests** : `test_symetrie_conges` (871 s), `test_filet_modele`, `test_booleen_volume`, `test_booleen_tolerance`.
+
+## V1.8.0 - Assemblage MERLIN-43 : pièces, perçages, vues et congés (14/12/2026)
+
+Numéro choisi par Fred pour la publication du 14/12 : V1.8.0 regroupe V1.7.63 à V1.7.72, sans autre changement de code.
