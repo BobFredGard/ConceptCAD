@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1040 versions**, de `2026-09-28b` à `V1.8.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1041 versions**, de `2026-09-28b` à `V1.8.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12174,3 +12174,15 @@ Fred : « est-ce que l'on peut envisager une fenêtre de preview 3D pour la sél
 - 90-31 `stTriMaquette` (représentations, sommets par la topologie seulement, placements CDSR → ITEM_DEFINED_TRANSFORMATION, relecture des seuls points et repères, budget de points) ; 90-33 `stTriVue` (vue Three.js, visée en écran) ; 90-32 (mise en page, liens arbre ↔ vue).
 
 **Tests** : `test_step_tri` (MERLIN-37-000 : chaque point de la maquette dans un solide lu par le noyau, budget, chemins) ; contrôle sur nha5289602_asm (37 190 points, 0 hors des solides) ; essai navigateur sur la machine de 680 Mo (cocher, survoler, chercher, cliquer, tourner, importer un extrait) ; `npm run ci`.
+
+## V1.8.10 - Très gros STEP : pièces en volumes ombrés dans la fenêtre de tri (15/12/2026)
+
+Fred, sur la maquette en points de V1.8.9 : « pas facile de voir les pièces réellement », puis « oui 1 et 2 et inverse le zoom ».
+
+- **Chaque pièce est un volume ombré** : l'enveloppe de ses sommets et de points pris sur ses arcs (un axe ou une vis gardent leur rondeur), éclairée comme la vue principale. Machine de 680 Mo : 22 780 pièces, 1,1 million de triangles, prête en 4,2 s, écran jamais figé (0,08 s au plus).
+- **Mise en valeur** : dès qu'une pièce est cochée, survolée ou trouvée par la recherche, tout le reste devient un voile gris transparent ; on voit ce qui compte à travers la machine.
+- **Recadrage doux** (0,4 s) : clic sur un nom de la liste → la vue va sur ce sous-ensemble ; double-clic sur une pièce → son sous-ensemble principal ; double-clic dans le vide → toute la machine.
+- **Molette inversée** : vers l'avant, la vue s'éloigne.
+- 90-31 `stTriEnveloppe` (enveloppe convexe point par point), `stTriBoite` (repli : boîte épaissie si la pièce est plate), arcs lus sur la seule portion de l'arête (EDGE_CURVE, sens) ; budget de 3 millions de triangles ; 90-33 maillage Phong à facettes, deux couches (pleine / voile) par groupes de pièces consécutives.
+
+**Tests** : `test_step_tri` (MERLIN-37-000 : chaque sommet d'enveloppe dans un solide lu par le noyau, volumes fermés et convexes, budget, chemins) ; nha5289602_asm : 0 sommet hors des solides ; essai navigateur sur la machine de 680 Mo (volumes, coche, survol, recadrage, molette, double-clic) ; `npm run ci`.

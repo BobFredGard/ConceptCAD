@@ -9,12 +9,12 @@ const STTRI_LOURD=200*1048576; // au-delà : prévenir (lecture longue)
 
 function stTriFilSource(){
   const fns=[stTriGrandit,stTriLecteur,stTriIndexer,stTriScan,stTriLatin,stTriChaines,stTriArbre,stTriDrapeaux,
-    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriMaquette];
+    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriEnveloppe,stTriBoite,stTriMaquette];
   return [
     'const STTRI_MORCEAU='+STTRI_MORCEAU+';',
     'const STTRI_PRES='+STTRI_PRES.toString()+';',
     'const STTRI_GARDE_TXT='+STTRI_GARDE_TXT.toString()+';',
-    'const STTRI_POINTS='+STTRI_POINTS+';',
+    'const STTRI_TRIS='+STTRI_TRIS+',STTRI_HMAX='+STTRI_HMAX+',STTRI_CERCLES='+STTRI_CERCLES+',STTRI_CPTS='+STTRI_CPTS+';',
     'const STTRI_DESCEND='+STTRI_DESCEND.toString()+';',
     fns.map(f=>f.toString()).join('\n'),
     stTriFilCorps.toString(),
@@ -41,7 +41,7 @@ function stTriFilCorps(){
         self.postMessage({t:'fichier',blob:new Blob(parts,{type:'application/step'}),pieces:s.pieces});
       }else if(m.t==='maquette'){
         const q=await stTriMaquette(ix,f=>{self.postMessage({t:'prog',pour:'maquette',f});});
-        self.postMessage(Object.assign({t:'maquette'},q),[q.pos.buffer,q.off.buffer,q.pd.buffer,q.rac.buffer,q.chOff.buffer,q.ch.buffer]);
+        self.postMessage(Object.assign({t:'maquette'},q),[q.pos.buffer,q.idx.buffer,q.off.buffer,q.toff.buffer,q.pd.buffer,q.rac.buffer,q.boite.buffer,q.chOff.buffer,q.ch.buffer]);
       }
     }catch(e){self.postMessage({t:'ko',pour:{index:'arbre',sel:'sel',extraire:'fichier',maquette:'maquette'}[m.t],err:String(e&&e.message||e)});}
   };
@@ -189,7 +189,7 @@ function stTriFenetre(file){
       u.el={L,c,f};
       L.onmouseenter=()=>{survolU=u;colorer();};L.onmouseleave=()=>{if(survolU===u){survolU=null;colorer();}};
       const ouvrir=()=>{if(!ens)return;u.ouvert=!u.ouvert;dessiner();};
-      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}};
+      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}cadrerU(u);}; // V1.8.10 : la vue va sur ce nœud
       c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();};
       return L;
     };
@@ -238,6 +238,7 @@ function stTriFenetre(file){
     };
     const principal=u=>{let x=u;while(x&&x.parent&&x.parent!==racine&&!(racine.pd<0&&x.parent.parent===racine))x=x.parent;return x;};
     const sous=(u,a)=>{for(let x=u;x;x=x.parent)if(x===a)return true;return false;};
+    const cadrerU=u=>{if(!vue||!occU||!u)return;const L=[];for(let o=0;o<occU.length;o++)if(occU[o]&&sous(occU[o],u))L.push(o);if(L.length)vue.cadrerSur(L);};
     const trouve=u=>{for(let x=u;x;x=x.parent)if(x.pd>=0&&N.get(x.pd).nom.toLowerCase().includes(filtre))return true;return false;};
     const colorer=()=>{
       if(!vue||!occU)return;
@@ -265,7 +266,7 @@ function stTriFenetre(file){
         if(fini)return;
         if(!r.pos.length){att.textContent='Pas de forme à montrer dans ce fichier.';return;}
         Q=r;occU=new Array(r.pd.length);for(let o=0;o<occU.length;o++)occU[o]=feuilleDe(o);
-        vue=stTriVue(vueEl,{nom:nomPlace,clic:montrer,survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
+        vue=stTriVue(vueEl,{nom:nomPlace,clic:montrer,dbl:o=>cadrerU(principal(occU[o])),survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
         if(!vue){att.textContent='Vue 3D indisponible sur ce poste.';return;}
         att.remove();vue.charger(r);colorer();
       }).catch(e=>{if(!fini)att.textContent='Maquette impossible : '+e.message;});

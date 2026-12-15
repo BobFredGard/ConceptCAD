@@ -366,9 +366,73 @@ async function stTriExtraire(ix,sel,prog){
    Sans noyau : quelques sommets (VERTEX_POINT) de chaque pièce, posés à chacune de leurs places dans la
    machine (CONTEXT_DEPENDENT_SHAPE_REPRESENTATION → ITEM_DEFINED_TRANSFORMATION, deux AXIS2_PLACEMENT_3D).
    Le fichier est relu seulement autour des entités utiles (points, repères). Au plus `budget` points en
-   tout : chaque pièce garde ses sommets répartis régulièrement, même nombre maximum pour toutes. */
-const STTRI_POINTS=1500000;
+   tout : chaque pièce garde ses sommets répartis régulièrement, même nombre maximum pour toutes.
+   V1.8.10 (Fred : « pas facile de voir les pièces réellement ») : chaque pièce devient un VOLUME, l'enveloppe
+   convexe de ses sommets et de points pris sur ses arêtes circulaires (sinon un axe n'aurait que 2 sommets) ;
+   boîte épaissie si les points sont tous dans un plan ou sur une ligne. `budget` = triangles en tout. */
+const STTRI_TRIS=3000000;      // triangles en tout (toutes les places)
+const STTRI_HMAX=240;          // points au plus par enveloppe
+const STTRI_CERCLES=32,STTRI_CPTS=12; // cercles pris par pièce, points par cercle
 const STTRI_DESCEND=/(SHAPE_REPRESENTATION|BREP|SHELL|FACE|BOUND|LOOP|EDGE|SURFACE_MODEL)/;
+// Arcs : EDGE_CURVE(nom, sommet 1, sommet 2, CIRCLE ou SURFACE_CURVE(CIRCLE), même sens) ; points pris sur la portion de l'arête seulement
+// Enveloppe convexe (ajout point par point) de n points P[3n] → {v:Float64Array, t:Uint32Array}, ou null si plate
+function stTriEnveloppe(P){
+  const n=P.length/3;if(n<4)return null;
+  let e=0;for(let a=0;a<3;a++){let lo=Infinity,hi=-Infinity;for(let i=0;i<n;i++){const v=P[i*3+a];if(v<lo)lo=v;if(v>hi)hi=v;}e=Math.max(e,hi-lo);}
+  if(!(e>0))return null;
+  const eps=e*1e-7;
+  const X=i=>P[i*3],Y=i=>P[i*3+1],Zc=i=>P[i*3+2];
+  const d2=(i,j)=>(X(i)-X(j))**2+(Y(i)-Y(j))**2+(Zc(i)-Zc(j))**2;
+  let i0=0;for(let i=1;i<n;i++)if(X(i)<X(i0))i0=i;
+  let i1=-1,b=0;for(let i=0;i<n;i++){const d=d2(i,i0);if(d>b){b=d;i1=i;}}
+  if(i1<0||Math.sqrt(b)<e*1e-4)return null;
+  const ux=X(i1)-X(i0),uy=Y(i1)-Y(i0),uz=Zc(i1)-Zc(i0);
+  let i2=-1;b=0;
+  for(let i=0;i<n;i++){const wx=X(i)-X(i0),wy=Y(i)-Y(i0),wz=Zc(i)-Zc(i0);
+    const c=(uy*wz-uz*wy)**2+(uz*wx-ux*wz)**2+(ux*wy-uy*wx)**2;if(c>b){b=c;i2=i;}}
+  if(i2<0||Math.sqrt(b)/Math.sqrt(ux*ux+uy*uy+uz*uz)<e*1e-3)return null;
+  const F=[];
+  const face=(a,bb,c)=>{
+    const ax=X(bb)-X(a),ay=Y(bb)-Y(a),az=Zc(bb)-Zc(a),bx=X(c)-X(a),by=Y(c)-Y(a),bz=Zc(c)-Zc(a);
+    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+    return{a,b:bb,c,nx,ny,nz,d:nx*X(a)+ny*Y(a)+nz*Zc(a),vie:true};
+  };
+  const f0=face(i0,i1,i2);
+  let i3=-1;b=0;for(let i=0;i<n;i++){const h=Math.abs(f0.nx*X(i)+f0.ny*Y(i)+f0.nz*Zc(i)-f0.d);if(h>b){b=h;i3=i;}}
+  if(i3<0||b<e*1e-3)return null;
+  const cx=(X(i0)+X(i1)+X(i2)+X(i3))/4,cy=(Y(i0)+Y(i1)+Y(i2)+Y(i3))/4,cz=(Zc(i0)+Zc(i1)+Zc(i2)+Zc(i3))/4;
+  for(const [a,bb,c] of [[i0,i1,i2],[i0,i1,i3],[i0,i2,i3],[i1,i2,i3]]){
+    let f=face(a,bb,c);if(f.nx*cx+f.ny*cy+f.nz*cz-f.d>0)f=face(a,c,bb);F.push(f);
+  }
+  let vivantes=F.slice();
+  for(let p=0;p<n;p++){
+    if(p===i0||p===i1||p===i2||p===i3)continue;
+    const x=X(p),y=Y(p),z=Zc(p),vis=[];
+    for(const f of vivantes)if(f.nx*x+f.ny*y+f.nz*z-f.d>eps)vis.push(f);
+    if(!vis.length)continue;
+    const ar=new Set();
+    for(const f of vis){f.vie=false;ar.add(f.a*n+f.b);ar.add(f.b*n+f.c);ar.add(f.c*n+f.a);}
+    const neuves=[];
+    for(const f of vis)for(const [a,bb] of [[f.a,f.b],[f.b,f.c],[f.c,f.a]])if(!ar.has(bb*n+a))neuves.push(face(a,bb,p));
+    vivantes=vivantes.filter(f=>f.vie).concat(neuves);
+    if(vivantes.length>8*n)return null; // garde-fou (calcul instable)
+  }
+  const re=new Int32Array(n).fill(-1),v=[],t=new Uint32Array(vivantes.length*3);let k=0;
+  for(const f of vivantes)for(const i of [f.a,f.b,f.c]){if(re[i]<0){re[i]=v.length/3;v.push(X(i),Y(i),Zc(i));}t[k++]=re[i];}
+  return{v:Float64Array.from(v),t};
+}
+// Boîte des points (épaissie si plate) : 8 sommets, 12 triangles vers l'extérieur
+function stTriBoite(P){
+  const n=P.length/3;if(!n)return null;
+  const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<n;i++)for(let a=0;a<3;a++){const v=P[i*3+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v;}
+  const e=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]),ep=Math.max(e*0.02,1e-3);
+  for(let a=0;a<3;a++)if(mx[a]-mn[a]<ep){const c=(mx[a]+mn[a])/2;mn[a]=c-ep/2;mx[a]=c+ep/2;}
+  const v=new Float64Array(24);
+  for(let i=0;i<8;i++){v[i*3]=i&1?mx[0]:mn[0];v[i*3+1]=i&2?mx[1]:mn[1];v[i*3+2]=i&4?mx[2]:mn[2];}
+  const t=Uint32Array.from([0,2,1,1,2,3, 4,5,6,5,7,6, 0,1,4,1,5,4, 2,6,3,3,6,7, 0,4,2,2,4,6, 1,3,5,3,7,5]);
+  return{v,t};
+}
 function stTriRepere(o,z,x){
   // matrice 3×4 (colonnes x, y, z, origine) d'un AXIS2_PLACEMENT_3D
   const nz=Math.hypot(z[0],z[1],z[2])||1;z=[z[0]/nz,z[1]/nz,z[2]/nz];
@@ -390,10 +454,11 @@ function stTriInv(a){ // repère orthonormé : transposée
   return r;
 }
 async function stTriMaquette(ix,prog,budget){
-  budget=budget||STTRI_POINTS;
+  budget=budget||STTRI_TRIS;
   const T=ix.typeNum,ty=nm=>{const v=T.get(nm);return v===undefined?-2:v;};
   const tSDR=ty('SHAPE_DEFINITION_REPRESENTATION'),tPDS=ty('PRODUCT_DEFINITION_SHAPE'),tSRR=ty('SHAPE_REPRESENTATION_RELATIONSHIP'),
-    tCDSR=ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT=ty('ITEM_DEFINED_TRANSFORMATION'),tVP=ty('VERTEX_POINT'),tA2=ty('AXIS2_PLACEMENT_3D');
+    tCDSR=ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT=ty('ITEM_DEFINED_TRANSFORMATION'),tVP=ty('VERTEX_POINT'),tA2=ty('AXIS2_PLACEMENT_3D'),
+    tEC=ty('EDGE_CURVE'),tCI=ty('CIRCLE'),tSC=ty('SURFACE_CURVE'),tSE=ty('SEAM_CURVE');
   const typ=ix.typ,refs=ix.refs,r0=ix.r0,n=ix.n,A=ix.arbre;
   const ref=(k,i)=>{const j=r0[k]+i;return j<r0[k+1]?refs[j]:-1;};
   const desc=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{desc[i]=STTRI_DESCEND.test(t)&&!/PLACEMENT/.test(t)?1:0;});
@@ -412,20 +477,22 @@ async function stTriMaquette(ix,prog,budget){
     }
     if(prog&&(k&1048575)===0)await prog(0.3*k/n);
   }
-  // 2) sommets de chaque produit (topologie seulement : ni surfaces ni courbes)
-  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map();
+  // 2) sommets de chaque produit (topologie seulement : ni surfaces ni courbes), et ses arêtes circulaires
+  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map(),cercles=new Map();
+  const cercleDe=x=>{if(x<0)return -1;if(typ[x]===tCI)return x;if(typ[x]===tSC||typ[x]===tSE){const c=ref(x,0);return c>=0&&typ[c]===tCI?c:-1;}return -1;};
   let fait=0;
   for(const [pd,sr] of repDe){
     const reps=[sr];
     for(let q=0;q<reps.length;q++)for(const b of (liens.get(reps[q])||[]))if(reps.indexOf(b)<0&&!srs.has(b))reps.push(b);
-    const V=[],st=reps.slice();
+    const V=[],C=[],st=reps.slice();
     while(st.length){
       const k=st.pop();if(vu[k])continue;vu[k]=1;
       if(typ[k]===tVP){V.push(k);continue;}
       if(!desc[typ[k]])continue;
+      if(typ[k]===tEC&&cercleDe(ref(k,2))>=0)C.push(k); // arête en arc de cercle (prise une fois : vu)
       for(let j=r0[k];j<r0[k+1];j++){const x=refs[j];if(x>=0&&!vu[x]&&(desc[typ[x]]||typ[x]===tVP))st.push(x);}
     }
-    if(V.length)sommets.set(pd,V);
+    if(V.length||C.length){sommets.set(pd,V);if(C.length)cercles.set(pd,C);}
     if(prog&&(++fait&255)===0)await prog(0.3+0.2*fait/repDe.size);
   }
   // 3) places de chaque pièce dans l'arbre
@@ -438,21 +505,29 @@ async function stTriMaquette(ix,prog,budget){
     if(nd)for(const e of nd.enfants)marche(e.pd,rac,chemin.concat(e.nauo),prof+1);
   };
   for(const r of A.racines)marche(r,r,[],0);
-  // 4) même plafond de sommets pour toutes les pièces, budget respecté
+  // 4) même plafond de points d'enveloppe pour toutes les pièces : au plus budget triangles (≤ 2 par point)
   const nbOcc=new Map();occ.forEach(o=>nbOcc.set(o.pd,(nbOcc.get(o.pd)||0)+1));
-  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.min(K,sommets.get(pd).length);});return s;};
-  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
-  const ech=new Map();
-  nbOcc.forEach((c,pd)=>{const V=sommets.get(pd),m=Math.min(K,V.length),S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=V[Math.floor(i*V.length/m)];ech.set(pd,S);});
+  const nPts=pd=>sommets.get(pd).length+STTRI_CPTS*Math.min(STTRI_CERCLES,(cercles.get(pd)||[]).length);
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.max(12,2*Math.min(K,nPts(pd)));});return s;};
+  let K=4;{let lo=4,hi=STTRI_HMAX;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const parmi=(L,m)=>{const S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=L[Math.floor(i*L.length/m)];return S;};
+  const ech=new Map(),echC=new Map();
+  nbOcc.forEach((c,pd)=>{
+    const V=sommets.get(pd),Cs=cercles.get(pd)||[];
+    const nc=Math.min(Cs.length,STTRI_CERCLES,Math.floor(K/2/STTRI_CPTS)),nv=Math.min(V.length,K-nc*STTRI_CPTS);
+    ech.set(pd,parmi(V,nv));echC.set(pd,parmi(Cs,nc));
+  });
   // 5) entités à relire : points des sommets gardés, repères des placements et leurs points / directions
   const besoin=new Set();
-  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
-  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
   const aj2=a=>{if(a<0||typ[a]!==tA2)return;besoin.add(a);for(let j=r0[a];j<r0[a+1];j++)if(refs[j]>=0)besoin.add(refs[j]);};
+  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
+  echC.forEach(S=>{for(const e of S){const c=cercleDe(ref(e,2));besoin.add(e);besoin.add(c);aj2(ref(c,0));
+    for(const v of [ref(e,0),ref(e,1)])if(v>=0&&typ[v]===tVP){const q=ref(v,0);if(q>=0)besoin.add(q);}}});
+  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
   placements.forEach(na=>{const c=cdsr.get(na);aj2(ref(c.idt,0));aj2(ref(c.idt,1));});
   const R=Int32Array.from(besoin).sort((a,b)=>ix.deb[a]-ix.deb[b]);
   const L=stTriLecteur(ix.src),Z={dec:(typeof TextDecoder!=='undefined')?new TextDecoder('latin1'):null};
-  const num=new Map(),a2t=new Map();
+  const num=new Map(),a2t=new Map(),rayon=new Map(),sens=new Map();
   for(let i=0;i<R.length;){
     const a=ix.deb[R[i]];let b=a+ix.lon[R[i]],j=i;
     while(j+1<R.length){const d=ix.deb[R[j+1]],e=d+ix.lon[R[j+1]];if(e-a>STTRI_MORCEAU||d-b>(1<<20))break;j++;if(e>b)b=e;}
@@ -460,6 +535,8 @@ async function stTriMaquette(ix,prog,budget){
     for(let q=i;q<=j;q++){
       const k=R[q],t=stTriLatin(Z,u.subarray(ix.deb[k]-a,ix.deb[k]-a+ix.lon[k]));
       if(typ[k]===tA2){a2t.set(k,t);continue;}
+      if(typ[k]===tEC){sens.set(k,!/\.F\.\s*\)\s*;?\s*$/.test(t));continue;}
+      if(typ[k]===tCI){const z=t.replace(/'(?:[^']|'')*'/g,"''"),q=z.lastIndexOf(','),f=z.lastIndexOf(')');rayon.set(k,parseFloat(z.slice(q+1,f)));continue;}
       const p=t.lastIndexOf('('),f=t.indexOf(')',p);if(p<0||f<0)continue;
       const v=t.slice(p+1,f).split(',').map(parseFloat);
       num.set(k,[v[0]||0,v[1]||0,v[2]||0]);
@@ -491,23 +568,47 @@ async function stTriMaquette(ix,prog,budget){
     }
     memoP.set(na,M);return M;
   };
-  // 6) nuage final
-  let tot=0;occ.forEach(o=>{tot+=ech.get(o.pd).length;});
-  const pos=new Float32Array(tot*3),off=new Uint32Array(occ.length+1),opd=new Int32Array(occ.length),orac=new Int32Array(occ.length);
-  const chOff=new Uint32Array(occ.length+1);let nch=0;occ.forEach(o=>{nch+=o.chemin.length;});const ch=new Int32Array(nch);
-  let w=0,c0=0;
-  occ.forEach((o,i)=>{
-    let M=ID;for(const na of o.chemin)M=stTriMul(M,place(na));
-    off[i]=w;opd[i]=o.pd;orac[i]=o.rac;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
-    for(const v of ech.get(o.pd)){
-      const p=num.get(ref(v,0));if(!p)continue;
-      pos[w*3]=M[0]*p[0]+M[1]*p[1]+M[2]*p[2]+M[3];
-      pos[w*3+1]=M[4]*p[0]+M[5]*p[1]+M[6]*p[2]+M[7];
-      pos[w*3+2]=M[8]*p[0]+M[9]*p[1]+M[10]*p[2]+M[11];
-      w++;
+  // 6) une enveloppe par pièce (dans son repère), recopiée à chacune de ses places
+  const formes=new Map();let fpd=0;
+  for(const pd of nbOcc.keys()){
+    const P=[];
+    for(const v of ech.get(pd)){const p=num.get(ref(v,0));if(p)P.push(p[0],p[1],p[2]);}
+    for(const e of echC.get(pd)){
+      const c=cercleDe(ref(e,2)),M=repere(ref(c,0)),r=rayon.get(c);if(!M||!(r>0))continue;
+      const pt=v=>v>=0&&typ[v]===tVP?num.get(ref(v,0)):null,p1=pt(ref(e,0)),p2=pt(ref(e,1));
+      const ang=p=>{const dx=p[0]-M[3],dy=p[1]-M[7],dz=p[2]-M[11];return Math.atan2(dx*M[1]+dy*M[5]+dz*M[9],dx*M[0]+dy*M[4]+dz*M[8]);};
+      let a0=0,da=2*Math.PI;
+      if(p1&&p2&&Math.hypot(p1[0]-p2[0],p1[1]-p2[1],p1[2]-p2[2])>r*1e-6){
+        let a1=ang(p1),a2=ang(p2);if(sens.get(e)===false){const x=a1;a1=a2;a2=x;}
+        a0=a1;da=a2-a1;while(da<=0)da+=2*Math.PI;
+      }
+      const m=Math.max(2,Math.ceil(STTRI_CPTS*da/(2*Math.PI)));
+      for(let i=0;i<=m;i++){const a=a0+da*i/m,u=r*Math.cos(a),w=r*Math.sin(a);
+        P.push(M[3]+M[0]*u+M[1]*w,M[7]+M[4]*u+M[5]*w,M[11]+M[8]*u+M[9]*w);}
     }
+    let f=null,boite=0;
+    if(P.length>=12){try{f=stTriEnveloppe(P);}catch(e){f=null;}}
+    if(!f&&P.length>=6){f=stTriBoite(P);boite=1;}
+    if(f)formes.set(pd,{v:f.v,t:f.t,boite});
+    if(prog&&(++fpd&255)===0)await prog(0.95+0.04*fpd/nbOcc.size);
+  }
+  const occF=occ.filter(o=>formes.has(o.pd));
+  let nv=0,nt=0,nch=0;occF.forEach(o=>{const f=formes.get(o.pd);nv+=f.v.length/3;nt+=f.t.length;nch+=o.chemin.length;});
+  const pos=new Float32Array(nv*3),idx=new Uint32Array(nt),off=new Uint32Array(occF.length+1),toff=new Uint32Array(occF.length+1);
+  const opd=new Int32Array(occF.length),orac=new Int32Array(occF.length),boite=new Uint8Array(occF.length);
+  const chOff=new Uint32Array(occF.length+1),ch=new Int32Array(nch);
+  let w=0,ti=0,c0=0;
+  occF.forEach((o,i)=>{
+    let M=ID;for(const na of o.chemin)M=stTriMul(M,place(na));
+    const f=formes.get(o.pd),V=f.v,base=w;
+    off[i]=w;toff[i]=ti;opd[i]=o.pd;orac[i]=o.rac;boite[i]=f.boite;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
+    for(let q=0;q<V.length;q+=3){
+      const x=V[q],y=V[q+1],z=V[q+2];
+      pos[w*3]=M[0]*x+M[1]*y+M[2]*z+M[3];pos[w*3+1]=M[4]*x+M[5]*y+M[6]*z+M[7];pos[w*3+2]=M[8]*x+M[9]*y+M[10]*z+M[11];w++;
+    }
+    for(let q=0;q<f.t.length;q++)idx[ti++]=base+f.t[q];
   });
-  off[occ.length]=w;chOff[occ.length]=c0;
+  off[occF.length]=w;toff[occF.length]=ti;chOff[occF.length]=c0;
   if(prog)await prog(1);
-  return{pos:pos.subarray(0,w*3),off,pd:opd,rac:orac,chOff,ch,K};
+  return{pos,idx,off,toff,pd:opd,rac:orac,boite,chOff,ch,K};
 }

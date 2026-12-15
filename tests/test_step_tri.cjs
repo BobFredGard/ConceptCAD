@@ -7,7 +7,7 @@
 //  4) aucune référence vers une entité écartée (le noyau lirait « Unresolved Reference ») ;
 //  5) un nœud coché à sa place (chemin) ne fait pas venir ses copies posées ailleurs ;
 //  6) élagage d'une liste : la référence qui suit la liste reste (bogue trouvé en écrivant le module).
-//  7) maquette légère de la fenêtre (V1.8.9) : chaque sommet posé dans un solide du noyau, budget, chemins.
+//  7) maquette de la fenêtre (V1.8.9, volumes V1.8.10) : chaque sommet dans un solide du noyau, volumes fermés convexes, budget, chemins.
 'use strict';
 const fs=require('fs'),path=require('path');
 const ROOT=path.join(__dirname,'..');
@@ -87,16 +87,34 @@ const F=path.join(ROOT,'Exemples','MERLIN-37-000.step');
   A(t==="#10=MDGPR('',(#1,#3),#9);",'élagage au milieu : '+t);
   const t2=M.E("#10=MDGPR('',(#1,#2),#9);",new Set([2]));
   A(t2==="#10=MDGPR('',(#1),#9);",'élagage en fin de liste, référence suivante gardée : '+t2);
-  // 7) V1.8.9 : maquette légère (sommets de chaque pièce à sa place, sans noyau) — chaque point dans un solide lu par le noyau
-  const Q=await M.Q(ix);
+  // 7) V1.8.9 / V1.8.10 : maquette (un volume par pièce à chacune de ses places, sans noyau) — chaque sommet d'enveloppe
+  //    (sommets du fichier, points de ses arcs) dans un solide lu par le noyau ; enveloppes fermées et convexes ; budget ; chemins
+  const Q=await M.Q(ix),no=Q.pd.length;
   const B=plein.map(t=>t.split(',').map(Number)),tol=0.05;
-  let hors=0;for(let i=0;i<Q.pos.length/3;i++){const x=Q.pos[i*3],y=Q.pos[i*3+1],z=Q.pos[i*3+2];
-    if(!B.some(b=>x>=b[0]-tol&&y>=b[1]-tol&&z>=b[2]-tol&&x<=b[3]+tol&&y<=b[4]+tol&&z<=b[5]+tol))hors++;}
-  A(Q.pd.length>=plein.length-2&&Q.pos.length>0,'maquette : '+Q.pd.length+' places, '+Q.pos.length/3+' points');
-  A(hors===0,'maquette : chaque point tombe dans un solide du noyau, à sa place ('+hors+' hors)');
-  const Q2=await M.Q(ix,null,200);
-  A(Q2.pos.length/3<=200&&Q2.pd.length===Q.pd.length,'maquette : budget de points respecté, toutes les places gardées ('+Q2.pos.length/3+' ≤ 200)');
-  let chemins=true;for(let o=0;o<Q.pd.length;o++){let pd=Q.rac[o];for(let i=Q.chOff[o];i<Q.chOff[o+1];i++){const e=T.noeuds.get(pd).enfants.find(x=>x.nauo===Q.ch[i]);if(!e){chemins=false;break;}pd=e.pd;}if(pd!==Q.pd[o])chemins=false;}
+  let hors=0,boites=0;
+  for(let o=0;o<no;o++){if(Q.boite[o]){boites++;continue;}
+    for(let i=Q.off[o];i<Q.off[o+1];i++){const x=Q.pos[i*3],y=Q.pos[i*3+1],z=Q.pos[i*3+2];
+      if(!B.some(b=>x>=b[0]-tol&&y>=b[1]-tol&&z>=b[2]-tol&&x<=b[3]+tol&&y<=b[4]+tol&&z<=b[5]+tol))hors++;}}
+  A(no>=plein.length-3&&Q.idx.length>0,'maquette : '+no+' places, '+Q.idx.length/3+' triangles ('+boites+' en boîte)');
+  A(hors===0,'maquette : chaque sommet d’enveloppe tombe dans un solide du noyau, à sa place ('+hors+' hors)');
+  let ouvertes=0,creuses=0;
+  for(let o=0;o<no;o++){
+    const ar=new Map();
+    for(let k=Q.toff[o];k<Q.toff[o+1];k+=3)for(let j=0;j<3;j++){const u=Q.idx[k+j],v=Q.idx[k+(j+1)%3],c=u<v?u+','+v:v+','+u;ar.set(c,(ar.get(c)||0)+1);}
+    if([...ar.values()].some(n=>n!==2))ouvertes++;
+    let e=0;for(let i=Q.off[o];i<Q.off[o+1];i++)for(let a=0;a<3;a++)e=Math.max(e,Math.abs(Q.pos[i*3+a]-Q.pos[Q.off[o]*3+a]));
+    const V=i=>[Q.pos[i*3],Q.pos[i*3+1],Q.pos[i*3+2]];
+    for(let k=Q.toff[o];k<Q.toff[o+1];k+=3){const p0=V(Q.idx[k]),p1=V(Q.idx[k+1]),p2=V(Q.idx[k+2]);
+      const u=[p1[0]-p0[0],p1[1]-p0[1],p1[2]-p0[2]],w=[p2[0]-p0[0],p2[1]-p0[1],p2[2]-p0[2]],nn=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...nn);
+      if(l<e*e*1e-6)continue;
+      let dehors=false;for(let i=Q.off[o];i<Q.off[o+1];i++){const q=V(i);if(((q[0]-p0[0])*nn[0]+(q[1]-p0[1])*nn[1]+(q[2]-p0[2])*nn[2])/l>e*1e-4+1e-3)dehors=true;}
+      if(dehors){creuses++;break;}}
+  }
+  A(ouvertes===0,'maquette : chaque volume est fermé (chaque arête entre deux triangles)');
+  A(creuses===0,'maquette : chaque enveloppe est convexe, faces tournées vers l’extérieur');
+  const Q2=await M.Q(ix,null,600);
+  A(Q2.idx.length/3<=600&&Q2.pd.length===no,'maquette : budget de triangles respecté, toutes les places gardées ('+Q2.idx.length/3+' ≤ 600)');
+  let chemins=true;for(let o=0;o<no;o++){let pd=Q.rac[o];for(let i=Q.chOff[o];i<Q.chOff[o+1];i++){const e=T.noeuds.get(pd).enfants.find(x=>x.nauo===Q.ch[i]);if(!e){chemins=false;break;}pd=e.pd;}if(pd!==Q.pd[o])chemins=false;}
   A(chemins,'maquette : chaque place retrouvée dans l’arbre par son chemin');
   console.log(ko?'ÉCHEC test_step_tri : '+ko:'OK test_step_tri');
   process.exit(ko?1:0);
