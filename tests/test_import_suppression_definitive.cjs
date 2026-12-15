@@ -16,6 +16,15 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   sandbox.__b=new Uint8Array(fs.readFileSync(process.env.STEP_FICHIER||path.join(__dirname,'..','Exemples','MERLIN-37-000.step'))); // STEP_FICHIER : essai sur un autre STEP
   if(sandbox.__b.length<2000){console.log('MERLIN-37-000.step absent (pointeur LFS : git lfs checkout)');process.exit(1);}
   vm.runInContext('occt=__realOcct;occtReady=true;',ctx);
+  // maillages réels (le harnais n'a qu'un THREE de façade) : la voie sans relecture filtre les triangles
+  vm.runInContext(`
+    THREE.BufferAttribute=function(a,n){this.array=a;this.itemSize=n;this.count=a.length/n;this.clone=()=>new THREE.BufferAttribute(a.slice(),n);};
+    THREE.Float32BufferAttribute=function(a,n){return new THREE.BufferAttribute(Float32Array.from(a),n);};
+    THREE.BufferGeometry=function(){this.attributes={};this.userData={};
+      this.setAttribute=(k,v)=>{this.attributes[k]=v;return this;};this.getAttribute=k=>this.attributes[k];
+      this.clone=()=>{const g=new THREE.BufferGeometry();for(const k in this.attributes)g.attributes[k]=this.attributes[k].clone();g.userData=Object.assign({},this.userData);return g;};
+      this.dispose=()=>{};this.computeBoundingBox=()=>{};this.computeBoundingSphere=()=>{};};
+    THREE.Mesh=function(g,m){this.geometry=g;this.material=m;this.isMesh=true;this.userData={};};`,ctx);
   const r=JSON.parse(await vm.runInContext(`(async()=>{
     const o={},u8=new Uint8Array(__b),E=occt.TopAbs_ShapeEnum;
     // boîte de chaque occurrence (faces dans l'ordre de importStepOcc.faceOcc)
@@ -64,6 +73,12 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
       // formes portées par un ensemble lui-même (« /p ») : parties avec lui ; s’il reste, elles restent (suppression temporaire)
       const propre=i=>cles[i].split("/").some(x=>/^p[0-9]+$/.test(x));
       const okx=Cx.perdues.length===0&&cles.every((k,i)=>Px.has(i)?(Cx.nouv[i]<0||(propre(i)&&B0[i]===Bx[Cx.nouv[i]])):B0[i]===Bx[Cx.nouv[i]]);o.tous.push(okx);
+      // V1.8.11 : sans relecture — mêmes places, mêmes boîtes, mêmes triangles FAO que le fichier relu
+      const Rx=importDefEntree(e,Px,cles,Fx.u8);
+      const nt=g=>g&&g.attributes&&g.attributes.position?g.attributes.position.array.length:-1;
+      let okr=!!Rx&&JSON.stringify(Rx.cles2)===JSON.stringify(cx);
+      if(okr){const Or=importStepOcc(Rx.entry.brep),Br=boites(Rx.entry.brep,Or);okr=JSON.stringify(Br)===JSON.stringify(Bx)&&nt(Rx.entry.faoGeo)===nt(ex.faoGeo)&&Rx.entry.mesh.geometry.userData.impOcc.nOcc===Ox.nOcc;}
+      o.rapide=(o.rapide||"")+(okr?"✓":"✗");if(!okr&&!o.dr){o.dr={R:!!Rx,why:importDefRaison,c:Rx&&[Rx.cles2.length,cx.length,Rx.cles2.slice(0,4),cx.slice(0,4)],fao:Rx&&[nt(Rx.entry.faoGeo),nt(ex.faoGeo)]};}if(Rx)try{Rx.entry.brep.delete();}catch(err){}
       if(!okx)(o.detail=o.detail||[]).push({n:X.n,cles:X.o.map(i=>cles[i]),perdues:Cx.perdues.map(i=>cles[i]),restent:[...Px].filter(i=>Cx.nouv[i]>=0).map(i=>cles[i]),bouge:cles.map((k,i)=>!Px.has(i)&&Cx.nouv[i]>=0&&B0[i]!==Bx[Cx.nouv[i]]?[k,B0[i],Bx[Cx.nouv[i]]]:null).filter(Boolean)});try{ex.brep.delete();}catch(err){}}
     // 5) cohérence après Ctrl+Z
     const fid='imTest';importGeom.set(fid,{srcKey:'impsrc:nouveau',brep:null});
@@ -81,6 +96,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   ok(r.renum,'couleurs, masquées, transparences, suppressions temporaires : suivent leur pièce');
   ok(r.une.perdues===0&&r.une.places&&(r.une.retiree?r.une.n3===r.n-1:r.une.n3===r.n),'une seule pièce au fond d’un sous-ensemble : le reste reste ('+JSON.stringify(r.une)+')');
   ok(r.tous.length>=2&&r.tous.every(Boolean),'chaque sous-ensemble retiré tour à tour : le reste en place, formes propres d’un ensemble laissées ('+r.tous.map(x=>x?'✓':'✗').join('')+')');
+  ok(/^✓+$/.test(r.rapide||''),'sans relecture : même résultat que le fichier relu, pour chaque sous-ensemble ('+r.rapide+')');
   ok(r.coh&&r.coh2&&r.relu2,'Ctrl+Z : l’import revenu à son ancienne source est relu');
   console.log(ko?'*** ÉCHECS ***':'*** TOUT PASSE ***');
   process.exit(ko?1:0);

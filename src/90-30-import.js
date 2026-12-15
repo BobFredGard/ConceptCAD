@@ -679,6 +679,8 @@ function importEdgesProp(entry){
       return edges||undefined;
     },
     set(v){edges=v;}});
+  // V1.8.11 : déjà classées ? (sans déclencher le classement)
+  Object.defineProperty(entry,'_edgesLues',{enumerable:false,configurable:true,get(){return Array.isArray(edges);}});
 }
 /* ---- V1.3.44 : MÊME STEP DANS PLUSIEURS COMPOSANTS (Fred, 03/12 : « très long à ouvrir après
    sauvegarde et fermeture ») — à l'ouverture, chaque import relisait son fichier (nha5289602_asm :

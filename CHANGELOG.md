@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1043 versions**, de `2026-09-28b` à `V1.8.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1044 versions**, de `2026-09-28b` à `V1.8.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12223,3 +12223,19 @@ Mêmes volumes, mêmes faces, mêmes congés. OCCT 8.0.2 n'est pas installé ; a
 À savoir : le noyau multicœur rate parfois un calcul sous forte charge (« memory access out of bounds », environ 1 fois sur 100 avec 24 calculs à la fois) ; défaut mesuré aussi sur le noyau d'avant, à traiter à part.
 
 **Tests** : `test_arret_noyau` (les deux vraies formes en cause : 3 s demandées, 3,4 s tenues au lieu de 425 ; ligne sans fin abandonnée ; mémoire du noyau à 128 Mo ; noyau toujours juste ensuite) ; suite complète.
+
+## V1.8.13 - Suppression définitive des pièces d'un STEP : 69 s → 1,5 s (15/12/2026)
+
+Fred, sur V1.8.11 : « c'est super long ! ».
+
+**Cause** : après avoir réécrit le fichier sans les pièces retirées, V1.8.11 le faisait relire en entier par le noyau. Sur nha5289602_asm (55 Mo, 100 pièces retirées sur 110) : 69 s, dont 67 s de relecture ; Ctrl+Z et Ctrl+Y relisaient aussi tout le fichier.
+
+**Correctif** (90-34) :
+- `importDefEntree` : le nouveau solide est le composé déjà lu, sans les pièces retirées (`importDefComposeSans`, même ordre des pièces et des faces) ; maillages d'affichage et de FAO filtrés face par face (`importDefGeo`, mêmes triangles) ; arêtes déjà classées filtrées par leur milieu (`importDefMilieux`) ; couleurs du fichier reprises. Contrôle : l'arbre du nouveau fichier doit retrouver chaque pièce gardée à sa place et dans le même ordre ; sinon, relecture complète comme avant (`importDefRaison` dit pourquoi).
+- Solide et maillages rangés sur le poste sous la clé du nouveau fichier (`importGeoGarder`) : réouverture sans relecture.
+- `importDefPile` : l'ancienne et la nouvelle table restent en mémoire ; Ctrl+Z / Ctrl+Y les échangent sans relire (`importSrcCoherent`).
+- 90-30 `importEdgesProp` : `_edgesLues` (arêtes déjà classées, sans lancer le classement).
+
+**Mesures** (navigateur, nha5289602_asm) : suppression 69 s → 1,5 s (plus longue tâche 1,2 s), Ctrl+Z et Ctrl+Y instantanés, réouverture après enregistrement 0,2 s ; 56 132 → 33 183 arêtes.
+
+**Tests** : `test_import_suppression_definitive` : pour chaque sous-ensemble de MERLIN-37-000, la voie sans relecture donne les mêmes places, les mêmes boîtes et le même nombre de triangles FAO que le fichier relu par le noyau (vrais maillages dans le harnais) ; essai navigateur (couleur et pièce masquée suivies, Ctrl+Z, Ctrl+Y, enregistrement et réouverture) ; `npm run ci`.
