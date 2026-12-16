@@ -6,24 +6,26 @@
    sous-ensemble sous le même parent, cochés ensemble). Rend une promesse : File réduit, ou null (annulé). */
 const STTRI_MAX=380*1048576; // au-delà, l'extrait ne tiendrait ni dans le noyau ni dans le .conceptcad
 const STTRI_LOURD=200*1048576; // au-delà : prévenir (lecture longue)
+const STTRI_FORME_MAX=30*1048576; // V1.8.14 : vraie forme (noyau) d'un nœud cliqué jusqu'à cet extrait ; au-delà, arêtes seulement
 
 function stTriFilSource(){
   const fns=[stTriGrandit,stTriLecteur,stTriIndexer,stTriScan,stTriLatin,stTriChaines,stTriArbre,stTriDrapeaux,
-    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriEnveloppe,stTriBoite,stTriMaquette];
+    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriArc,stTriRelire,stTriValeurs,stTriGeo,
+    stTriMaquette,stTriSegments,stTriPoser,stTriFilDeFer,stTriDetail];
   return [
     'const STTRI_MORCEAU='+STTRI_MORCEAU+';',
     'const STTRI_PRES='+STTRI_PRES.toString()+';',
     'const STTRI_GARDE_TXT='+STTRI_GARDE_TXT.toString()+';',
-    'const STTRI_TRIS='+STTRI_TRIS+',STTRI_HMAX='+STTRI_HMAX+',STTRI_CERCLES='+STTRI_CERCLES+',STTRI_CPTS='+STTRI_CPTS+';',
+    'const STTRI_POINTS='+STTRI_POINTS+',STTRI_SEGS='+STTRI_SEGS+',STTRI_DETAIL='+STTRI_DETAIL+',STTRI_CERCLES='+STTRI_CERCLES+',STTRI_CPTS='+STTRI_CPTS+';',
     'const STTRI_DESCEND='+STTRI_DESCEND.toString()+';',
     fns.map(f=>f.toString()).join('\n'),
     stTriFilCorps.toString(),
     'stTriFilCorps();'
   ].join('\n');
 }
-// Corps du fil : messages index / sel / extraire / maquette (V1.8.9) ; prog et ko disent pour quelle demande
+// Corps du fil : messages index / sel / extraire / maquette (V1.8.9) / fildefer, detail, extrait (V1.8.14) ; prog et ko disent pour quelle demande
 function stTriFilCorps(){
-  let ix=null;
+  let ix=null,etat=null;
   self.onmessage=async ev=>{
     const m=ev.data||{};
     try{
@@ -41,9 +43,22 @@ function stTriFilCorps(){
         self.postMessage({t:'fichier',blob:new Blob(parts,{type:'application/step'}),pieces:s.pieces});
       }else if(m.t==='maquette'){
         const q=await stTriMaquette(ix,f=>{self.postMessage({t:'prog',pour:'maquette',f});});
-        self.postMessage(Object.assign({t:'maquette'},q),[q.pos.buffer,q.idx.buffer,q.off.buffer,q.toff.buffer,q.pd.buffer,q.rac.buffer,q.boite.buffer,q.chOff.buffer,q.ch.buffer]);
+        etat=q._etat;delete q._etat;q.pd=q.pd.slice(); // pd reste au fil (arêtes)
+        const mat=Float32Array.from(etat.mat);
+        self.postMessage(Object.assign({t:'maquette',mat},q),[q.pos.buffer,q.off.buffer,q.rac.buffer,q.chOff.buffer,q.ch.buffer,mat.buffer]);
+      }else if(m.t==='fildefer'){
+        const r=await stTriFilDeFer(ix,etat,f=>{self.postMessage({t:'prog',pour:'fildefer',f});});
+        self.postMessage({t:'fildefer',seg:r.seg,soff:r.soff},[r.seg.buffer,r.soff.buffer]);
+      }else if(m.t==='detail'){
+        const r=await stTriDetail(ix,etat,m.places);
+        self.postMessage({t:'detail',id:m.id,seg:r.seg},[r.seg.buffer]);
+      }else if(m.t==='extrait'){ // V1.8.14 : extrait d'un seul nœud, pour sa vraie forme (noyau)
+        const s=stTriSelection(ix,m.choix);
+        if(s.octets>m.max){self.postMessage({t:'extrait',id:m.id,trop:true,octets:s.octets});return;}
+        const parts=await stTriExtraire(ix,s,null);
+        self.postMessage({t:'extrait',id:m.id,blob:new Blob(parts,{type:'application/step'}),octets:s.octets});
       }
-    }catch(e){self.postMessage({t:'ko',pour:{index:'arbre',sel:'sel',extraire:'fichier',maquette:'maquette'}[m.t],err:String(e&&e.message||e)});}
+    }catch(e){self.postMessage({t:'ko',pour:{index:'arbre',sel:'sel',extraire:'fichier',maquette:'maquette',fildefer:'fildefer',detail:'detail',extrait:'extrait'}[m.t],err:String(e&&e.message||e)});}
   };
 }
 // Fil de calcul, ou repli sur la page (Worker indisponible)
@@ -66,7 +81,7 @@ function stTriFil(){
     return F;
   }
   // repli : même code sur la page
-  let ix=null;
+  let ix=null,etat=null;
   return{surProg:null,progDe:{},
     async envoyer(m){
       const prog=async f=>{if(this.surProg)this.surProg(f);await new Promise(r=>setTimeout(r,0));};
@@ -75,7 +90,12 @@ function stTriFil(){
         return{t:'arbre',noeuds,racines:A.racines,n:ix.n,taille:ix.taille};}
       if(m.t==='sel'){const s=stTriSelection(ix,m.choix);return{t:'sel',id:m.id,octets:s.octets,pieces:s.pieces};}
       if(m.t==='extraire'){const s=stTriSelection(ix,m.choix);const parts=await stTriExtraire(ix,s,prog);return{t:'fichier',blob:new Blob(parts),pieces:s.pieces};}
-      if(m.t==='maquette'){const q=await stTriMaquette(ix,async f=>{const g=this.progDe.maquette;if(g)g(f);await new Promise(r=>setTimeout(r,0));});return Object.assign({t:'maquette'},q);}
+      if(m.t==='maquette'){const q=await stTriMaquette(ix,async f=>{const g=this.progDe.maquette;if(g)g(f);await new Promise(r=>setTimeout(r,0));});
+        etat=q._etat;delete q._etat;return Object.assign({t:'maquette',mat:Float32Array.from(etat.mat)},q);}
+      if(m.t==='fildefer'){const r=await stTriFilDeFer(ix,etat,async()=>{await new Promise(r=>setTimeout(r,0));});return{t:'fildefer',seg:r.seg,soff:r.soff};}
+      if(m.t==='detail'){const r=await stTriDetail(ix,etat,m.places);return{t:'detail',id:m.id,seg:r.seg};}
+      if(m.t==='extrait'){const s=stTriSelection(ix,m.choix);if(s.octets>m.max)return{t:'extrait',id:m.id,trop:true,octets:s.octets};
+        const parts=await stTriExtraire(ix,s,null);return{t:'extrait',id:m.id,blob:new Blob(parts),octets:s.octets};}
     },
     fermer(){ix=null;}};
 }
@@ -114,6 +134,10 @@ function stTriStyle(){
     '.sttri .sttriCanvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}',
     '.sttri .sttriVueNom{position:absolute;left:8px;top:6px;right:8px;font-size:.82rem;pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}',
     '.sttri .sttriVueAide{position:absolute;left:8px;bottom:5px;font-size:.75rem;opacity:.6;pointer-events:none}',
+    // V1.8.14 : choix d'affichage et sens de la molette, messages (arêtes, vraie forme)
+    '.sttri .sttriVueMsg{position:absolute;left:8px;top:26px;right:8px;font-size:.78rem;opacity:.85;pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}',
+    '.sttri .sttriVueReg{position:absolute;right:6px;bottom:4px;display:flex;gap:6px;font-size:.75rem;align-items:center}',
+    '.sttri .sttriVueReg select{font-size:.75rem;padding:1px 4px;background:var(--panel,var(--bg));color:inherit;border:1px solid var(--border);border-radius:5px}',
     '.sttri .sttriVueAttente{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.88rem;opacity:.75;text-align:center;padding:20px}',
     '.sttri .sttriL.sttriSurvol{background:rgba(249,115,22,.18)}',
     '.sttri .sttriL.sttriVu{outline:2px solid #f97316;outline-offset:-1px}',
@@ -142,7 +166,7 @@ function stTriFenetre(file){
     info.textContent='Lecture de l’arborescence…';
     let fini=false;
     let vue=null; // V1.8.9 : maquette 3D (stTriVue, 90-33)
-    const fermer=v=>{if(fini)return;fini=true;try{if(vue)vue.detruire();}catch(e){}document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
+    const fermer=v=>{if(fini)return;fini=true;try{if(vue)vue.detruire();}catch(e){}try{if(noyau)noyau.fermer();}catch(e){}document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
     const touche=e=>{if(e.key==='Escape'){e.preventDefault();fermer(null);}};
     document.addEventListener('keydown',touche,true);
     $q('[data-a=annuler]').onclick=()=>fermer(null);
@@ -189,8 +213,8 @@ function stTriFenetre(file){
       u.el={L,c,f};
       L.onmouseenter=()=>{survolU=u;colorer();};L.onmouseleave=()=>{if(survolU===u){survolU=null;colorer();}};
       const ouvrir=()=>{if(!ens)return;u.ouvert=!u.ouvert;dessiner();};
-      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}cadrerU(u);}; // V1.8.10 : la vue va sur ce nœud
-      c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();};
+      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}cadrerU(u);voirForme(u);}; // V1.8.10 : la vue va sur ce nœud ; V1.8.14 : sa vraie forme
+      c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();if(c.checked)voirForme(u);};
       return L;
     };
     const majCases=()=>{
@@ -243,7 +267,10 @@ function stTriFenetre(file){
     const colorer=()=>{
       if(!vue||!occU)return;
       const uSurvol=survolO>=0?principal(occU[survolO]):null; // vue survolée : tout le sous-ensemble principal
+      demanderDetail(survolU||uSurvol);
+      if(formeU)vue.teinte(formeU,formeU.etat===1?0x3b82f6:0xd8dce4);
       vue.colorer(o=>{const u=occU[o];if(!u)return 0;
+        if(formeVue&&sous(u,formeU))return 4;
         if(survolU&&sous(u,survolU))return 2;
         if(uSurvol&&sous(u,uSurvol))return 2;
         if(filtre&&trouve(u))return 3;
@@ -257,18 +284,122 @@ function stTriFenetre(file){
       dessiner();
       if(u.el){u.el.L.scrollIntoView({block:'center'});u.el.L.classList.add('sttriVu');setTimeout(()=>{if(u.el)u.el.L.classList.remove('sttriVu');},1800);}
     };
+    // ---- V1.8.14 : choix d'affichage (points, points + arêtes, arêtes) et sens de la molette, gardés sur le poste ----
+    const lire=(k,d)=>{try{return localStorage.getItem(k)||d;}catch(e){return d;}};
+    const reg=document.createElement('div');reg.className='sttriVueReg';
+    reg.innerHTML='<select data-r="mode" title="Affichage de la maquette"><option value="points">Points</option><option value="mixte">Points + arêtes</option><option value="aretes">Arêtes</option></select>'
+      +'<select data-r="molette" title="Molette vers l’avant"><option value="eloigner">Molette avant : s’éloigner</option><option value="approcher">Molette avant : se rapprocher</option></select>';
+    const sMode=reg.querySelector('[data-r=mode]'),sMol=reg.querySelector('[data-r=molette]');
+    sMode.value=lire('sttriAffichage','mixte');sMol.value=lire('sttriMolette','eloigner');
+    const reglages=()=>{if(vue)vue.reglages({mode:sMode.value,inverse:sMol.value==='approcher'});};
+    sMode.onchange=()=>{try{localStorage.setItem('sttriAffichage',sMode.value);}catch(e){}reglages();};
+    sMol.onchange=()=>{try{localStorage.setItem('sttriMolette',sMol.value);}catch(e){}reglages();};
+    // ---- toutes les arêtes du sous-ensemble survolé (une demande à la fois, la dernière gagne) ----
+    let detailVoulu=null,detailEnCours=false,detailMontre=null;
+    const placesDe=u=>{const L=[];if(!occU||!u)return L;for(let o=0;o<occU.length;o++)if(occU[o]&&sous(occU[o],u))L.push(o);return L;};
+    const demanderDetail=u=>{
+      if(!vue||u===detailMontre&&!detailEnCours)return;
+      detailVoulu=u;
+      if(!u){detailMontre=null;vue.detail(null);return;}
+      if(detailEnCours)return;
+      detailEnCours=true;const cible=u,places=placesDe(u);
+      fil.envoyer({t:'detail',places},'detail').then(r=>{
+        detailEnCours=false;if(fini||!vue)return;
+        if(detailVoulu===cible){detailMontre=cible;vue.detail(r.seg);}
+        else demanderDetail(detailVoulu);
+      }).catch(()=>{detailEnCours=false;if(!fini&&detailVoulu!==cible)demanderDetail(detailVoulu);});
+    };
+    // ---- vraie forme (noyau, dans un worker) du nœud cliqué ; gardée pour les 8 derniers ----
+    let formeU=null,formeVue=false,numForme=0,noyau=null;
+    const formesFaites=new Map(); // u → {pos, nrm}
+    const choixDe=u=>{
+      if(!u||u.pd<0)return null;
+      const L=[];for(let x=u;x&&x!==racine;x=x.parent)L.unshift(x);
+      let chemin=[],mult=1;
+      for(const x of L){
+        if(racine.pd<0&&x.parent===racine){mult*=x.nauos.length>1?x.nauos.length:1;continue;}
+        chemin=chemin.concat(x.nauos);mult*=x.nauos.length;
+      }
+      return [{pd:u.pd,chemin,mult}];
+    };
+    const noyauDe=()=>{
+      if(noyau)return noyau;
+      let url=null;try{url=typeof apWkUrl==='function'&&typeof apWkBoot==='function'?apWkUrl():null;}catch(e){url=null;}
+      if(!url)return null;
+      const w=new Worker(url);let pret=null,n=0;const att=new Map();
+      const pretP=new Promise((ok,ko)=>{pret={ok,ko};});
+      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error('noyau arrêté');pret.ko(er);att.forEach(a=>a.ko(er));att.clear();noyau=null;};
+      w.onmessage=ev=>{const m=ev.data||{};
+        if(m.t==='pret'){pret.ok();return;}
+        if(m.t==='ko'&&!att.size){pret.ko(new Error(m.err));return;}
+        const a=att.get(m.n);if(!a)return;att.delete(m.n);
+        if(m.t==='forme')a.ok(m);else a.ko(new Error(m.err||'lecture impossible'));};
+      const msg=apWkBoot();try{w.postMessage(msg);}catch(e){msg.mod=null;w.postMessage(msg);}
+      noyau={w,fermer(){try{w.terminate();}catch(e){}},
+        async lire(u8){
+          // au-delà de 2 min : noyau arrêté (relancé au clic suivant), jamais d'attente sans fin
+          const minute=new Promise((ok,ko)=>setTimeout(()=>ko(new Error('délai dépassé')),120000));
+          await Promise.race([pretP,minute]);
+          return Promise.race([minute,new Promise((ok,ko)=>{const k=++n;att.set(k,{ok,ko});w.postMessage({t:'forme',n:k,u8},[u8.buffer]);})])
+            .catch(e=>{if(/délai/.test(e.message)){try{w.terminate();}catch(er){}att.clear();noyau=null;}throw e;});}};
+      return noyau;
+    };
+    const montrerForme=(u,F)=>{
+      if(formeU&&formeU!==u)vue.forme(formeU,null);
+      formeU=u;formeVue=!!F;
+      if(F)vue.forme(u,F.pos,F.nrm,u.etat===1?0x3b82f6:0xd8dce4);
+      colorer();
+    };
+    let formeFile=null,formeTravail=false;
+    const voirForme=u=>{
+      if(!vue||!u)return;
+      if(u===formeU&&formeVue)return;
+      const F=formesFaites.get(u);
+      if(F){montrerForme(u,F);vue.message('');return;}
+      if(formeU&&formeU!==u){vue.forme(formeU,null);formeU=null;formeVue=false;colorer();}
+      formeFile=u;if(!formeTravail)suiteForme();
+    };
+    const suiteForme=async()=>{
+      const u=formeFile;formeFile=null;if(!u||fini)return;
+      const ch=choixDe(u);if(!ch){vue.message('');return;}
+      formeTravail=true;const id=++numForme;
+      const nomU=N.get(u.pd).nom;
+      try{
+        vue.message('Vraie forme de « '+nomU+' » : calcul…');
+        const r=await fil.envoyer({t:'extrait',id,choix:ch,max:STTRI_FORME_MAX},'extrait');
+        if(r.trop){if(!formeFile)vue.message('« '+nomU+' » est trop gros pour sa vraie forme ('+stTriMo(r.octets)+') : arêtes seulement. Choisissez un sous-ensemble plus petit.');}
+        else{
+          const nk=noyauDe();if(!nk)throw new Error('noyau indisponible sur ce poste');
+          const u8=new Uint8Array(await r.blob.arrayBuffer());
+          const v=await nk.lire(u8);
+          if(fini)return;
+          formesFaites.set(u,{pos:v.pos,nrm:v.nrm});
+          if(formesFaites.size>8)formesFaites.delete(formesFaites.keys().next().value);
+          if(!formeFile){montrerForme(u,formesFaites.get(u));vue.message('');}
+        }
+      }catch(e){if(!fini&&!formeFile)vue.message('Vraie forme impossible : '+e.message);}
+      formeTravail=false;
+      if(formeFile&&!fini)suiteForme();
+    };
     const maquette=()=>{
       if(typeof stTriVue!=='function'||typeof THREE==='undefined')return;
       d.classList.add('avecVue');vueEl.hidden=false;
       const att=vueEl.firstChild;
       fil.progDe.maquette=f=>{att.textContent='Maquette 3D en préparation… '+Math.round(f*100)+' %';};
-      fil.envoyer({t:'maquette'},'maquette').then(r=>{
+      fil.envoyer({t:'maquette'},'maquette').then(async r=>{
         if(fini)return;
         if(!r.pos.length){att.textContent='Pas de forme à montrer dans ce fichier.';return;}
-        Q=r;occU=new Array(r.pd.length);for(let o=0;o<occU.length;o++)occU[o]=feuilleDe(o);
-        vue=stTriVue(vueEl,{nom:nomPlace,clic:montrer,dbl:o=>cadrerU(principal(occU[o])),survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
+        Q=r;occU=new Array(r.pd.length);
+        // V1.8.14 : par tranches (23 000 places : 70 ms d'un bloc)
+        for(let o=0;o<occU.length;o++){occU[o]=feuilleDe(o);if((o&2047)===2047){await new Promise(z=>setTimeout(z,0));if(fini)return;}}
+        vue=stTriVue(vueEl,{nom:nomPlace,clic:o=>{montrer(o);voirForme(occU[o]);},dbl:o=>cadrerU(principal(occU[o])),survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
         if(!vue){att.textContent='Vue 3D indisponible sur ce poste.';return;}
-        att.remove();vue.charger(r);colorer();
+        att.remove();vue.charger(r);vueEl.appendChild(reg);reglages();colorer();
+        setTimeout(()=>{if(!fini)try{noyauDe();}catch(e){}},1500); // noyau prêt avant le premier clic (sa mise en route : 2 à 3 s)
+        // V1.8.14 : arêtes de toute la machine, préparées après le nuage
+        fil.progDe.fildefer=f=>{if(vue)vue.message('Arêtes en préparation… '+Math.round(f*100)+' %');};
+        fil.envoyer({t:'fildefer'},'fildefer').then(a=>{if(fini||!vue)return;vue.message('');vue.aretes(a.seg,a.soff);colorer();})
+          .catch(e=>{if(!fini&&vue)vue.message('Arêtes indisponibles : '+e.message);});
       }).catch(e=>{if(!fini)att.textContent='Maquette impossible : '+e.message;});
     };
     $q('[data-a=tout]').onclick=()=>{fixer(racine,1);majCases();estimer();};

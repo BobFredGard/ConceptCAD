@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1044 versions**, de `2026-09-28b` à `V1.8.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1045 versions**, de `2026-09-28b` à `V1.8.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12239,3 +12239,16 @@ Fred, sur V1.8.11 : « c'est super long ! ».
 **Mesures** (navigateur, nha5289602_asm) : suppression 69 s → 1,5 s (plus longue tâche 1,2 s), Ctrl+Z et Ctrl+Y instantanés, réouverture après enregistrement 0,2 s ; 56 132 → 33 183 arêtes.
 
 **Tests** : `test_import_suppression_definitive` : pour chaque sous-ensemble de MERLIN-37-000, la voie sans relecture donne les mêmes places, les mêmes boîtes et le même nombre de triangles FAO que le fichier relu par le noyau (vrais maillages dans le harnais) ; essai navigateur (couleur et pièce masquée suivies, Ctrl+Z, Ctrl+Y, enregistrement et réouverture) ; `npm run ci`.
+
+## V1.8.14 - Très gros STEP : nuage de points, vraies arêtes et vraie forme dans la fenêtre de tri (16/12/2026)
+
+Fred, sur les volumes de V1.8.10 : « on distingue mal les pièces 3D car toutes déformées… j'aimais bien le nuage de points… faire apparaître les pièces au survol et au clic de meilleure qualité », puis « les arêtes en gris clair avec le nuage de points ? ou juste les arêtes ? avoir le choix dans la fenêtre, comme l'inversion du zoom ».
+
+- **Retour au nuage de points** (les enveloppes de V1.8.10 sont retirées), avec des points sur les arcs.
+- **Vraies arêtes** lues dans le fichier, sans le noyau : droites, arcs sur leur seule portion, courbes libres par leurs points de contrôle. Menu dans la vue : **Points**, **Points + arêtes** (gris clair, par défaut) ou **Arêtes** ; second menu : sens de la molette. Choix gardés sur le poste.
+- **Survol** d'un nom ou d'une pièce : toutes les arêtes du sous-ensemble en orange (COVER, 4 798 pièces : 0,5 s la première fois, ensuite immédiat).
+- **Clic** sur un nom, coche ou clic sur une pièce : sa **vraie forme ombrée**, lue par le noyau dans un worker sur l'extrait de ce seul nœud ; le noyau est mis en route dès l'ouverture ; message « calcul… » pendant ce temps ; 8 dernières formes gardées ; au-delà de 30 Mo d'extrait, arêtes seulement ; arrêt au bout de 2 min.
+- Machine de 680 Mo : arbre en 3,4 s, nuage en 4,1 s comme en V1.8.9, arêtes de toute la machine (2,2 millions de segments) 1,8 s plus tard ; aucune tâche de plus de 0,1 s (correspondance des places et envoi à la carte graphique faits par tranches) ; vraie forme : 395 pièces ≈ 5 s, 720 pièces ≈ 11 s (lecture du noyau).
+- 90-31 `stTriFilDeFer`, `stTriDetail`, `stTriSegments`, `stTriArc`, `stTriRelire` ; 90-32 messages `fildefer` / `detail` / `extrait` du fil, noyau de la fenêtre ; 90-33 `stTriForme` (worker de 21, message `forme`), vue par morceaux.
+
+**Tests** : `test_step_tri` (MERLIN-37-000 : points, fil de fer et détail posés SUR la vraie forme du noyau, budgets, chemins, extrait d'un nœud au même endroit que ses points) ; nha5289602_asm : aucun point ni segment hors des solides ; essai navigateur sur la machine de 680 Mo ; `npm run ci`.

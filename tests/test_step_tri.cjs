@@ -7,7 +7,7 @@
 //  4) aucune référence vers une entité écartée (le noyau lirait « Unresolved Reference ») ;
 //  5) un nœud coché à sa place (chemin) ne fait pas venir ses copies posées ailleurs ;
 //  6) élagage d'une liste : la référence qui suit la liste reste (bogue trouvé en écrivant le module).
-//  7) maquette de la fenêtre (V1.8.9, volumes V1.8.10) : chaque sommet dans un solide du noyau, volumes fermés convexes, budget, chemins.
+//  7) maquette de la fenêtre (V1.8.9, arêtes V1.8.14) : points, fil de fer et détail SUR la vraie forme du noyau, budgets, chemins, extrait d'un nœud.
 'use strict';
 const fs=require('fs'),path=require('path');
 const ROOT=path.join(__dirname,'..');
@@ -15,7 +15,7 @@ let ko=0;
 const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m);};
 // le module comme dans la page : même domaine JS (pas de vm : 10× plus lent sur les gros tableaux)
 const M=new Function(fs.readFileSync(path.join(ROOT,'src/90-31-step-tri.js'),'utf8')
-  +';return{I:stTriIndexer,S:stTriSelection,X:stTriExtraire,E:stTriElaguerTexte,Q:stTriMaquette};')();
+  +';return{I:stTriIndexer,S:stTriSelection,X:stTriExtraire,E:stTriElaguerTexte,Q:stTriMaquette,F:stTriFilDeFer,D:stTriDetail};')();
 const F=path.join(ROOT,'Exemples','MERLIN-37-000.step');
 (async()=>{
   const buf=fs.readFileSync(F);
@@ -87,35 +87,48 @@ const F=path.join(ROOT,'Exemples','MERLIN-37-000.step');
   A(t==="#10=MDGPR('',(#1,#3),#9);",'élagage au milieu : '+t);
   const t2=M.E("#10=MDGPR('',(#1,#2),#9);",new Set([2]));
   A(t2==="#10=MDGPR('',(#1),#9);",'élagage en fin de liste, référence suivante gardée : '+t2);
-  // 7) V1.8.9 / V1.8.10 : maquette (un volume par pièce à chacune de ses places, sans noyau) — chaque sommet d'enveloppe
-  //    (sommets du fichier, points de ses arcs) dans un solide lu par le noyau ; enveloppes fermées et convexes ; budget ; chemins
-  const Q=await M.Q(ix),no=Q.pd.length;
-  const B=plein.map(t=>t.split(',').map(Number)),tol=0.05;
-  let hors=0,boites=0;
-  for(let o=0;o<no;o++){if(Q.boite[o]){boites++;continue;}
-    for(let i=Q.off[o];i<Q.off[o+1];i++){const x=Q.pos[i*3],y=Q.pos[i*3+1],z=Q.pos[i*3+2];
-      if(!B.some(b=>x>=b[0]-tol&&y>=b[1]-tol&&z>=b[2]-tol&&x<=b[3]+tol&&y<=b[4]+tol&&z<=b[5]+tol))hors++;}}
-  A(no>=plein.length-3&&Q.idx.length>0,'maquette : '+no+' places, '+Q.idx.length/3+' triangles ('+boites+' en boîte)');
-  A(hors===0,'maquette : chaque sommet d’enveloppe tombe dans un solide du noyau, à sa place ('+hors+' hors)');
-  let ouvertes=0,creuses=0;
-  for(let o=0;o<no;o++){
-    const ar=new Map();
-    for(let k=Q.toff[o];k<Q.toff[o+1];k+=3)for(let j=0;j<3;j++){const u=Q.idx[k+j],v=Q.idx[k+(j+1)%3],c=u<v?u+','+v:v+','+u;ar.set(c,(ar.get(c)||0)+1);}
-    if([...ar.values()].some(n=>n!==2))ouvertes++;
-    let e=0;for(let i=Q.off[o];i<Q.off[o+1];i++)for(let a=0;a<3;a++)e=Math.max(e,Math.abs(Q.pos[i*3+a]-Q.pos[Q.off[o]*3+a]));
-    const V=i=>[Q.pos[i*3],Q.pos[i*3+1],Q.pos[i*3+2]];
-    for(let k=Q.toff[o];k<Q.toff[o+1];k+=3){const p0=V(Q.idx[k]),p1=V(Q.idx[k+1]),p2=V(Q.idx[k+2]);
-      const u=[p1[0]-p0[0],p1[1]-p0[1],p1[2]-p0[2]],w=[p2[0]-p0[0],p2[1]-p0[1],p2[2]-p0[2]],nn=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],l=Math.hypot(...nn);
-      if(l<e*e*1e-6)continue;
-      let dehors=false;for(let i=Q.off[o];i<Q.off[o+1];i++){const q=V(i);if(((q[0]-p0[0])*nn[0]+(q[1]-p0[1])*nn[1]+(q[2]-p0[2])*nn[2])/l>e*1e-4+1e-3)dehors=true;}
-      if(dehors){creuses++;break;}}
-  }
-  A(ouvertes===0,'maquette : chaque volume est fermé (chaque arête entre deux triangles)');
-  A(creuses===0,'maquette : chaque enveloppe est convexe, faces tournées vers l’extérieur');
-  const Q2=await M.Q(ix,null,600);
-  A(Q2.idx.length/3<=600&&Q2.pd.length===no,'maquette : budget de triangles respecté, toutes les places gardées ('+Q2.idx.length/3+' ≤ 600)');
+  // 7) V1.8.9 → V1.8.14 : maquette de la fenêtre (sans noyau) — nuage de points, fil de fer de toute la machine,
+  //    détail d'un sous-ensemble : chaque point posé SUR la vraie forme lue par le noyau (sommets, arcs, B-splines),
+  //    budgets, chemins ; extrait d'un seul nœud (vraie forme au clic) au même endroit que ses points
+  const Q=await M.Q(ix),no=Q.pd.length,ET=Q._etat,tol=0.05;
+  A(no>=plein.length-3&&Q.pos.length>0,'maquette : '+no+' places, '+Q.pos.length/3+' points');
+  try{oc.FS.unlink('/t.stp');}catch(e){}
+  oc.FS.writeFile('/t.stp',buf);
+  const rd=new oc.STEPControl_Reader_1();rd.ReadFile('/t.stp');rd.TransferRoots();const SH=rd.OneShape();
+  // distance au bord des solides (un point de sommet, d'arc ou d'arête est SUR la forme)
+  const ecart=(P,n)=>{let pire=0,pas=Math.max(1,Math.floor(P.length/3/n));
+    for(let i=0;i<P.length/3;i+=pas){
+      const pt=new oc.gp_Pnt_3(P[i*3],P[i*3+1],P[i*3+2]),mv=new oc.BRepBuilderAPI_MakeVertex(pt),v=mv.Vertex();
+      const x=new oc.BRepExtrema_DistShapeShape_2(v,SH,oc.Extrema_ExtFlag.Extrema_ExtFlag_MIN,oc.Extrema_ExtAlgo.Extrema_ExtAlgo_Grad,new oc.Message_ProgressRange_1());
+      const d=x.IsDone()?x.Value():1e9;if(d>pire)pire=d;
+      [x,v,mv,pt].forEach(o=>{try{o.delete();}catch(e){}});
+    }
+    return pire;};
+  const e1=ecart(Q.pos,300);
+  A(e1<0.01,'nuage : chaque point est sur la vraie forme (écart maxi '+e1.toFixed(4)+' mm)');
+  const Q2=await M.Q(ix,null,200);
+  A(Q2.pos.length/3<=200&&Q2.pd.length<=no,'nuage : budget de points respecté ('+Q2.pos.length/3+' ≤ 200)');
   let chemins=true;for(let o=0;o<no;o++){let pd=Q.rac[o];for(let i=Q.chOff[o];i<Q.chOff[o+1];i++){const e=T.noeuds.get(pd).enfants.find(x=>x.nauo===Q.ch[i]);if(!e){chemins=false;break;}pd=e.pd;}if(pd!==Q.pd[o])chemins=false;}
   A(chemins,'maquette : chaque place retrouvée dans l’arbre par son chemin');
+  const FF=await M.F(ix,ET);
+  A(FF.seg.length>0&&FF.soff.length===no+1&&FF.soff[no]*3===FF.seg.length,'fil de fer : '+FF.seg.length/6+' segments, rangés par place');
+  const e2=ecart(FF.seg,300);
+  A(e2<0.1,'fil de fer : chaque point est sur la vraie forme, à 0,1 mm (B-splines par leurs points de contrôle) (écart maxi '+e2.toFixed(4)+' mm)');
+  const FF2=await M.F(ix,ET,null,500);
+  A(FF2.seg.length/6<=1000,'fil de fer : budget de segments tenu ('+FF2.seg.length/6+')');
+  const tous=[];for(let o=0;o<no;o++)tous.push(o);
+  const DT=await M.D(ix,ET,tous,1e7);
+  const e3=ecart(DT.seg,400);
+  A(DT.seg.length>=FF.seg.length,'détail : toutes les arêtes ('+DT.seg.length/6+' segments ≥ '+FF.seg.length/6+')');
+  A(e3<0.1,'détail : chaque point est sur la vraie forme à 0,1 mm, arcs sur leur seule portion (écart maxi '+e3.toFixed(4)+' mm)');
+  // vraie forme d'un nœud : son extrait lu par le noyau contient les points de ses places (même repère que la maquette)
+  const g0=enfants.find(([pd])=>T.noeuds.get(pd).enfants.length)||enfants[0],na0=g0[1][0];
+  const b0=(await extraire([{pd:g0[0],chemin:[na0],mult:1}])).b.map(t=>t.split(',').map(Number));
+  let hors0=0,n0=0;
+  for(let o=0;o<no;o++){if(Q.ch[Q.chOff[o]]!==na0)continue;
+    for(let i=Q.off[o];i<Q.off[o+1];i++){n0++;const x=Q.pos[i*3],y=Q.pos[i*3+1],z=Q.pos[i*3+2];
+      if(!b0.some(b=>x>=b[0]-tol&&y>=b[1]-tol&&z>=b[2]-tol&&x<=b[3]+tol&&y<=b[4]+tol&&z<=b[5]+tol))hors0++;}}
+  A(n0>0&&hors0===0,'vraie forme au clic : l’extrait de « '+T.noeuds.get(g0[0]).nom+' » tombe sur ses '+n0+' points ('+hors0+' hors)');
   console.log(ko?'ÉCHEC test_step_tri : '+ko:'OK test_step_tri');
   process.exit(ko?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});

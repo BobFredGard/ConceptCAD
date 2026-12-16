@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.13';
+const APP_VER='V1.8.14';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -14630,6 +14630,15 @@ function apWkMain(){
       }catch(e){self.postMessage({t:'non',n:m.n,err:String((e&&e.message)||e)});}
       return;
     }
+    if(m.t==='forme'){ // V1.8.14 : vraie forme d'un nœud de la fenêtre de tri d'un très gros STEP (90-33)
+      try{
+        occPileRemettre();self.__wkPiege=null;
+        const v=stTriForme(m.u8);
+        if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
+        self.postMessage({t:'forme',n:m.n,pos:v.pos,nrm:v.nrm},[v.pos.buffer,v.nrm.buffer]);
+      }catch(e){self.postMessage({t:'non',n:m.n,err:String((e&&e.message)||e)});}
+      return;
+    }
     if(m.t!=='job')return;
     self.postMessage({t:'debut',n:m.n});
     const t0=Date.now();
@@ -14682,7 +14691,7 @@ function apWkSource(texte){
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
   const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
-    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe]; // V1.8.8 : couleurs et références d'assemblage lues dans le worker
+    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège
@@ -104248,72 +104257,17 @@ async function stTriExtraire(ix,sel,prog){
    machine (CONTEXT_DEPENDENT_SHAPE_REPRESENTATION → ITEM_DEFINED_TRANSFORMATION, deux AXIS2_PLACEMENT_3D).
    Le fichier est relu seulement autour des entités utiles (points, repères). Au plus `budget` points en
    tout : chaque pièce garde ses sommets répartis régulièrement, même nombre maximum pour toutes.
-   V1.8.10 (Fred : « pas facile de voir les pièces réellement ») : chaque pièce devient un VOLUME, l'enveloppe
-   convexe de ses sommets et de points pris sur ses arêtes circulaires (sinon un axe n'aurait que 2 sommets) ;
-   boîte épaissie si les points sont tous dans un plan ou sur une ligne. `budget` = triangles en tout. */
-const STTRI_TRIS=3000000;      // triangles en tout (toutes les places)
-const STTRI_HMAX=240;          // points au plus par enveloppe
-const STTRI_CERCLES=32,STTRI_CPTS=12; // cercles pris par pièce, points par cercle
+   V1.8.10 avait mis une enveloppe convexe par pièce ; V1.8.14 (Fred : « on distingue mal les pièces, toutes
+   déformées… j'aimais bien le nuage de points ») : retour au nuage (avec des points sur les arcs), et les VRAIES
+   arêtes (EDGE_CURVE : droites, arcs sur leur seule portion, B-splines par leurs points de contrôle) :
+   - stTriFilDeFer : toute la machine, au plus STTRI_SEGS segments (même nombre maximum d'arêtes par pièce) ;
+   - stTriDetail : toutes les arêtes des places demandées (survol d'un sous-ensemble).
+   La vraie forme ombrée vient du noyau, au clic (stTriForme, 90-33). */
+const STTRI_POINTS=1500000;   // points du nuage, toutes les places
+const STTRI_SEGS=2500000;     // segments du fil de fer de toute la machine
+const STTRI_DETAIL=600000;    // segments au plus pour le détail d'un sous-ensemble
+const STTRI_CERCLES=32,STTRI_CPTS=12; // cercles pris par pièce pour le nuage, points par tour
 const STTRI_DESCEND=/(SHAPE_REPRESENTATION|BREP|SHELL|FACE|BOUND|LOOP|EDGE|SURFACE_MODEL)/;
-// Arcs : EDGE_CURVE(nom, sommet 1, sommet 2, CIRCLE ou SURFACE_CURVE(CIRCLE), même sens) ; points pris sur la portion de l'arête seulement
-// Enveloppe convexe (ajout point par point) de n points P[3n] → {v:Float64Array, t:Uint32Array}, ou null si plate
-function stTriEnveloppe(P){
-  const n=P.length/3;if(n<4)return null;
-  let e=0;for(let a=0;a<3;a++){let lo=Infinity,hi=-Infinity;for(let i=0;i<n;i++){const v=P[i*3+a];if(v<lo)lo=v;if(v>hi)hi=v;}e=Math.max(e,hi-lo);}
-  if(!(e>0))return null;
-  const eps=e*1e-7;
-  const X=i=>P[i*3],Y=i=>P[i*3+1],Zc=i=>P[i*3+2];
-  const d2=(i,j)=>(X(i)-X(j))**2+(Y(i)-Y(j))**2+(Zc(i)-Zc(j))**2;
-  let i0=0;for(let i=1;i<n;i++)if(X(i)<X(i0))i0=i;
-  let i1=-1,b=0;for(let i=0;i<n;i++){const d=d2(i,i0);if(d>b){b=d;i1=i;}}
-  if(i1<0||Math.sqrt(b)<e*1e-4)return null;
-  const ux=X(i1)-X(i0),uy=Y(i1)-Y(i0),uz=Zc(i1)-Zc(i0);
-  let i2=-1;b=0;
-  for(let i=0;i<n;i++){const wx=X(i)-X(i0),wy=Y(i)-Y(i0),wz=Zc(i)-Zc(i0);
-    const c=(uy*wz-uz*wy)**2+(uz*wx-ux*wz)**2+(ux*wy-uy*wx)**2;if(c>b){b=c;i2=i;}}
-  if(i2<0||Math.sqrt(b)/Math.sqrt(ux*ux+uy*uy+uz*uz)<e*1e-3)return null;
-  const F=[];
-  const face=(a,bb,c)=>{
-    const ax=X(bb)-X(a),ay=Y(bb)-Y(a),az=Zc(bb)-Zc(a),bx=X(c)-X(a),by=Y(c)-Y(a),bz=Zc(c)-Zc(a);
-    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
-    return{a,b:bb,c,nx,ny,nz,d:nx*X(a)+ny*Y(a)+nz*Zc(a),vie:true};
-  };
-  const f0=face(i0,i1,i2);
-  let i3=-1;b=0;for(let i=0;i<n;i++){const h=Math.abs(f0.nx*X(i)+f0.ny*Y(i)+f0.nz*Zc(i)-f0.d);if(h>b){b=h;i3=i;}}
-  if(i3<0||b<e*1e-3)return null;
-  const cx=(X(i0)+X(i1)+X(i2)+X(i3))/4,cy=(Y(i0)+Y(i1)+Y(i2)+Y(i3))/4,cz=(Zc(i0)+Zc(i1)+Zc(i2)+Zc(i3))/4;
-  for(const [a,bb,c] of [[i0,i1,i2],[i0,i1,i3],[i0,i2,i3],[i1,i2,i3]]){
-    let f=face(a,bb,c);if(f.nx*cx+f.ny*cy+f.nz*cz-f.d>0)f=face(a,c,bb);F.push(f);
-  }
-  let vivantes=F.slice();
-  for(let p=0;p<n;p++){
-    if(p===i0||p===i1||p===i2||p===i3)continue;
-    const x=X(p),y=Y(p),z=Zc(p),vis=[];
-    for(const f of vivantes)if(f.nx*x+f.ny*y+f.nz*z-f.d>eps)vis.push(f);
-    if(!vis.length)continue;
-    const ar=new Set();
-    for(const f of vis){f.vie=false;ar.add(f.a*n+f.b);ar.add(f.b*n+f.c);ar.add(f.c*n+f.a);}
-    const neuves=[];
-    for(const f of vis)for(const [a,bb] of [[f.a,f.b],[f.b,f.c],[f.c,f.a]])if(!ar.has(bb*n+a))neuves.push(face(a,bb,p));
-    vivantes=vivantes.filter(f=>f.vie).concat(neuves);
-    if(vivantes.length>8*n)return null; // garde-fou (calcul instable)
-  }
-  const re=new Int32Array(n).fill(-1),v=[],t=new Uint32Array(vivantes.length*3);let k=0;
-  for(const f of vivantes)for(const i of [f.a,f.b,f.c]){if(re[i]<0){re[i]=v.length/3;v.push(X(i),Y(i),Zc(i));}t[k++]=re[i];}
-  return{v:Float64Array.from(v),t};
-}
-// Boîte des points (épaissie si plate) : 8 sommets, 12 triangles vers l'extérieur
-function stTriBoite(P){
-  const n=P.length/3;if(!n)return null;
-  const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
-  for(let i=0;i<n;i++)for(let a=0;a<3;a++){const v=P[i*3+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v;}
-  const e=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]),ep=Math.max(e*0.02,1e-3);
-  for(let a=0;a<3;a++)if(mx[a]-mn[a]<ep){const c=(mx[a]+mn[a])/2;mn[a]=c-ep/2;mx[a]=c+ep/2;}
-  const v=new Float64Array(24);
-  for(let i=0;i<8;i++){v[i*3]=i&1?mx[0]:mn[0];v[i*3+1]=i&2?mx[1]:mn[1];v[i*3+2]=i&4?mx[2]:mn[2];}
-  const t=Uint32Array.from([0,2,1,1,2,3, 4,5,6,5,7,6, 0,1,4,1,5,4, 2,6,3,3,6,7, 0,4,2,2,4,6, 1,3,5,3,7,5]);
-  return{v,t};
-}
 function stTriRepere(o,z,x){
   // matrice 3×4 (colonnes x, y, z, origine) d'un AXIS2_PLACEMENT_3D
   const nz=Math.hypot(z[0],z[1],z[2])||1;z=[z[0]/nz,z[1]/nz,z[2]/nz];
@@ -104334,98 +104288,45 @@ function stTriInv(a){ // repère orthonormé : transposée
   for(let i=0;i<3;i++)r[i*4+3]=-(r[i*4]*a[3]+r[i*4+1]*a[7]+r[i*4+2]*a[11]);
   return r;
 }
-async function stTriMaquette(ix,prog,budget){
-  budget=budget||STTRI_TRIS;
-  const T=ix.typeNum,ty=nm=>{const v=T.get(nm);return v===undefined?-2:v;};
-  const tSDR=ty('SHAPE_DEFINITION_REPRESENTATION'),tPDS=ty('PRODUCT_DEFINITION_SHAPE'),tSRR=ty('SHAPE_REPRESENTATION_RELATIONSHIP'),
-    tCDSR=ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT=ty('ITEM_DEFINED_TRANSFORMATION'),tVP=ty('VERTEX_POINT'),tA2=ty('AXIS2_PLACEMENT_3D'),
-    tEC=ty('EDGE_CURVE'),tCI=ty('CIRCLE'),tSC=ty('SURFACE_CURVE'),tSE=ty('SEAM_CURVE');
-  const typ=ix.typ,refs=ix.refs,r0=ix.r0,n=ix.n,A=ix.arbre;
-  const ref=(k,i)=>{const j=r0[k]+i;return j<r0[k+1]?refs[j]:-1;};
-  const desc=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{desc[i]=STTRI_DESCEND.test(t)&&!/PLACEMENT/.test(t)?1:0;});
-  // 1) représentation de chaque produit, liens entre représentations, placements des NAUO
-  const repDe=new Map(),liens=new Map(),cdsr=new Map();
-  const lier=(a,b)=>{if(a<0||b<0)return;let l=liens.get(a);if(!l)liens.set(a,l=[]);l.push(b);};
-  for(let k=0;k<n;k++){
-    const t=typ[k];
-    if(t===tSDR){const pds=ref(k,0),sr=ref(k,1);if(pds>=0&&sr>=0&&typ[pds]===tPDS){const pd=ref(pds,0);if(A.noeuds.has(pd))repDe.set(pd,sr);}}
-    else if(t===tSRR){const a=ref(k,0),b=ref(k,1);lier(a,b);lier(b,a);}
-    else if(t===tCDSR){
-      const rr=ref(k,0),pds=ref(k,1);if(rr<0||pds<0)continue;
-      let r1=-1,r2=-1,idt=-1;
-      for(let j=r0[rr];j<r0[rr+1];j++){const x=refs[j];if(x<0)continue;if(typ[x]===tIDT)idt=x;else if(r1<0)r1=x;else if(r2<0)r2=x;}
-      if(idt>=0)cdsr.set(ref(pds,0),{r1,r2,idt});
-    }
-    if(prog&&(k&1048575)===0)await prog(0.3*k/n);
+// Points d'un arc de cercle (repère M du CIRCLE, rayon r) entre les sommets p1 et p2 (cercle entier si confondus ou absents),
+// parcouru dans le sens de l'arête (direct = même sens que le cercle) ; n points par tour ; ajoutés à out (x, y, z…)
+function stTriArc(M,r,p1,p2,direct,n,out){
+  const ang=p=>{const dx=p[0]-M[3],dy=p[1]-M[7],dz=p[2]-M[11];return Math.atan2(dx*M[1]+dy*M[5]+dz*M[9],dx*M[0]+dy*M[4]+dz*M[8]);};
+  let a0=0,da=2*Math.PI;
+  if(p1&&p2&&Math.hypot(p1[0]-p2[0],p1[1]-p2[1],p1[2]-p2[2])>r*1e-6){
+    let a1=ang(p1),a2=ang(p2);if(!direct){const x=a1;a1=a2;a2=x;}
+    a0=a1;da=a2-a1;while(da<=0)da+=2*Math.PI;
   }
-  // 2) sommets de chaque produit (topologie seulement : ni surfaces ni courbes), et ses arêtes circulaires
-  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map(),cercles=new Map();
-  const cercleDe=x=>{if(x<0)return -1;if(typ[x]===tCI)return x;if(typ[x]===tSC||typ[x]===tSE){const c=ref(x,0);return c>=0&&typ[c]===tCI?c:-1;}return -1;};
-  let fait=0;
-  for(const [pd,sr] of repDe){
-    const reps=[sr];
-    for(let q=0;q<reps.length;q++)for(const b of (liens.get(reps[q])||[]))if(reps.indexOf(b)<0&&!srs.has(b))reps.push(b);
-    const V=[],C=[],st=reps.slice();
-    while(st.length){
-      const k=st.pop();if(vu[k])continue;vu[k]=1;
-      if(typ[k]===tVP){V.push(k);continue;}
-      if(!desc[typ[k]])continue;
-      if(typ[k]===tEC&&cercleDe(ref(k,2))>=0)C.push(k); // arête en arc de cercle (prise une fois : vu)
-      for(let j=r0[k];j<r0[k+1];j++){const x=refs[j];if(x>=0&&!vu[x]&&(desc[typ[x]]||typ[x]===tVP))st.push(x);}
-    }
-    if(V.length||C.length){sommets.set(pd,V);if(C.length)cercles.set(pd,C);}
-    if(prog&&(++fait&255)===0)await prog(0.3+0.2*fait/repDe.size);
-  }
-  // 3) places de chaque pièce dans l'arbre
-  const occ=[];
-  const marche=(pd,rac,chemin,prof)=>{
-    if(prof>64||occ.length>500000)return;
-    const nd=A.noeuds.get(pd);
-    // un sous-ensemble ne montre que de vraies formes (pas un point ou un repère isolé)
-    if(sommets.has(pd)&&!(nd&&nd.enfants.length&&sommets.get(pd).length<8))occ.push({pd,rac,chemin});
-    if(nd)for(const e of nd.enfants)marche(e.pd,rac,chemin.concat(e.nauo),prof+1);
-  };
-  for(const r of A.racines)marche(r,r,[],0);
-  // 4) même plafond de points d'enveloppe pour toutes les pièces : au plus budget triangles (≤ 2 par point)
-  const nbOcc=new Map();occ.forEach(o=>nbOcc.set(o.pd,(nbOcc.get(o.pd)||0)+1));
-  const nPts=pd=>sommets.get(pd).length+STTRI_CPTS*Math.min(STTRI_CERCLES,(cercles.get(pd)||[]).length);
-  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.max(12,2*Math.min(K,nPts(pd)));});return s;};
-  let K=4;{let lo=4,hi=STTRI_HMAX;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
-  const parmi=(L,m)=>{const S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=L[Math.floor(i*L.length/m)];return S;};
-  const ech=new Map(),echC=new Map();
-  nbOcc.forEach((c,pd)=>{
-    const V=sommets.get(pd),Cs=cercles.get(pd)||[];
-    const nc=Math.min(Cs.length,STTRI_CERCLES,Math.floor(K/2/STTRI_CPTS)),nv=Math.min(V.length,K-nc*STTRI_CPTS);
-    ech.set(pd,parmi(V,nv));echC.set(pd,parmi(Cs,nc));
-  });
-  // 5) entités à relire : points des sommets gardés, repères des placements et leurs points / directions
-  const besoin=new Set();
-  const aj2=a=>{if(a<0||typ[a]!==tA2)return;besoin.add(a);for(let j=r0[a];j<r0[a+1];j++)if(refs[j]>=0)besoin.add(refs[j]);};
-  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
-  echC.forEach(S=>{for(const e of S){const c=cercleDe(ref(e,2));besoin.add(e);besoin.add(c);aj2(ref(c,0));
-    for(const v of [ref(e,0),ref(e,1)])if(v>=0&&typ[v]===tVP){const q=ref(v,0);if(q>=0)besoin.add(q);}}});
-  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
-  placements.forEach(na=>{const c=cdsr.get(na);aj2(ref(c.idt,0));aj2(ref(c.idt,1));});
-  const R=Int32Array.from(besoin).sort((a,b)=>ix.deb[a]-ix.deb[b]);
+  const m=Math.max(2,Math.ceil(n*da/(2*Math.PI)));
+  for(let i=0;i<=m;i++){const a=a0+da*i/m,u=r*Math.cos(a),w=r*Math.sin(a);
+    out.push(M[3]+M[0]*u+M[1]*w,M[7]+M[4]*u+M[5]*w,M[11]+M[8]*u+M[9]*w);}
+  return m;
+}
+// Relit les entités R (rangs) par morceaux, dans l'ordre du fichier : fn(rang, texte)
+async function stTriRelire(ix,R,fn,prog){
+  R=Int32Array.from(R).sort((a,b)=>ix.deb[a]-ix.deb[b]);
   const L=stTriLecteur(ix.src),Z={dec:(typeof TextDecoder!=='undefined')?new TextDecoder('latin1'):null};
-  const num=new Map(),a2t=new Map(),rayon=new Map(),sens=new Map();
   for(let i=0;i<R.length;){
     const a=ix.deb[R[i]];let b=a+ix.lon[R[i]],j=i;
     while(j+1<R.length){const d=ix.deb[R[j+1]],e=d+ix.lon[R[j+1]];if(e-a>STTRI_MORCEAU||d-b>(1<<20))break;j++;if(e>b)b=e;}
     const u=await L.lire(a,b);
-    for(let q=i;q<=j;q++){
-      const k=R[q],t=stTriLatin(Z,u.subarray(ix.deb[k]-a,ix.deb[k]-a+ix.lon[k]));
-      if(typ[k]===tA2){a2t.set(k,t);continue;}
-      if(typ[k]===tEC){sens.set(k,!/\.F\.\s*\)\s*;?\s*$/.test(t));continue;}
-      if(typ[k]===tCI){const z=t.replace(/'(?:[^']|'')*'/g,"''"),q=z.lastIndexOf(','),f=z.lastIndexOf(')');rayon.set(k,parseFloat(z.slice(q+1,f)));continue;}
-      const p=t.lastIndexOf('('),f=t.indexOf(')',p);if(p<0||f<0)continue;
-      const v=t.slice(p+1,f).split(',').map(parseFloat);
-      num.set(k,[v[0]||0,v[1]||0,v[2]||0]);
-    }
+    for(let q=i;q<=j;q++){const k=R[q];fn(k,stTriLatin(Z,u.subarray(ix.deb[k]-a,ix.deb[k]-a+ix.lon[k])));}
     i=j+1;
-    if(prog)await prog(0.5+0.45*i/R.length);
+    if(prog)await prog(i/R.length);
   }
-  const memoA=new Map();
+}
+// Lecteur de valeurs commun : points, repères, rayons, sens des arêtes (rangs → valeurs)
+function stTriValeurs(ix,G){
+  const num=new Map(),a2t=new Map(),rayon=new Map(),sens=new Map(),memoA=new Map();
+  const lu=(k,t)=>{
+    const y=ix.typ[k];
+    if(y===G.tA2){a2t.set(k,t);return;}
+    if(y===G.tEC){sens.set(k,!/\.F\.\s*\)\s*;?\s*$/.test(t));return;}
+    if(y===G.tCI){const z=t.replace(/'(?:[^']|'')*'/g,"''"),q=z.lastIndexOf(','),f=z.lastIndexOf(')');rayon.set(k,parseFloat(z.slice(q+1,f)));return;}
+    const p=t.lastIndexOf('('),f=t.indexOf(')',p);if(p<0||f<0)return;
+    const v=t.slice(p+1,f).split(',').map(parseFloat);
+    num.set(k,[v[0]||0,v[1]||0,v[2]||0]);
+  };
   const repere=a=>{
     if(memoA.has(a))return memoA.get(a);
     let M=null;const t=a2t.get(a);
@@ -104436,6 +104337,91 @@ async function stTriMaquette(ix,prog,budget){
     }
     memoA.set(a,M);return M;
   };
+  return{num,rayon,sens,lu,repere};
+}
+// Types et accès aux références, communs à la maquette et aux arêtes
+function stTriGeo(ix){
+  const T=ix.typeNum,ty=nm=>{const v=T.get(nm);return v===undefined?-2:v;};
+  const G={tSDR:ty('SHAPE_DEFINITION_REPRESENTATION'),tPDS:ty('PRODUCT_DEFINITION_SHAPE'),tSRR:ty('SHAPE_REPRESENTATION_RELATIONSHIP'),
+    tCDSR:ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT:ty('ITEM_DEFINED_TRANSFORMATION'),tVP:ty('VERTEX_POINT'),tA2:ty('AXIS2_PLACEMENT_3D'),
+    tEC:ty('EDGE_CURVE'),tCI:ty('CIRCLE'),tSC:ty('SURFACE_CURVE'),tSE:ty('SEAM_CURVE'),tCP:ty('CARTESIAN_POINT')};
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0;
+  G.ref=(k,i)=>{const j=r0[k]+i;return j<r0[k+1]?refs[j]:-1;};
+  G.bs=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{G.bs[i]=/B_SPLINE_CURVE/.test(t)?1:0;});
+  G.courbe=e=>{let c=G.ref(e,2);if(c>=0&&(typ[c]===G.tSC||typ[c]===G.tSE))c=G.ref(c,0);return c;};
+  G.cercleDe=e=>{const c=G.courbe(e);return c>=0&&typ[c]===G.tCI?c:-1;};
+  G.aj2=(a,S)=>{if(a<0||typ[a]!==G.tA2)return;S.add(a);for(let j=r0[a];j<r0[a+1];j++)if(refs[j]>=0)S.add(refs[j]);};
+  return G;
+}
+async function stTriMaquette(ix,prog,budget){
+  budget=budget||STTRI_POINTS;
+  const G=stTriGeo(ix),ref=G.ref,cercleDe=G.cercleDe;
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0,n=ix.n,A=ix.arbre;
+  const desc=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{desc[i]=STTRI_DESCEND.test(t)&&!/PLACEMENT/.test(t)?1:0;});
+  // 1) représentation de chaque produit, liens entre représentations, placements des NAUO
+  const repDe=new Map(),liens=new Map(),cdsr=new Map();
+  const lier=(a,b)=>{if(a<0||b<0)return;let l=liens.get(a);if(!l)liens.set(a,l=[]);l.push(b);};
+  for(let k=0;k<n;k++){
+    const t=typ[k];
+    if(t===G.tSDR){const pds=ref(k,0),sr=ref(k,1);if(pds>=0&&sr>=0&&typ[pds]===G.tPDS){const pd=ref(pds,0);if(A.noeuds.has(pd))repDe.set(pd,sr);}}
+    else if(t===G.tSRR){const a=ref(k,0),b=ref(k,1);lier(a,b);lier(b,a);}
+    else if(t===G.tCDSR){
+      const rr=ref(k,0),pds=ref(k,1);if(rr<0||pds<0)continue;
+      let r1=-1,r2=-1,idt=-1;
+      for(let j=r0[rr];j<r0[rr+1];j++){const x=refs[j];if(x<0)continue;if(typ[x]===G.tIDT)idt=x;else if(r1<0)r1=x;else if(r2<0)r2=x;}
+      if(idt>=0)cdsr.set(ref(pds,0),{r1,r2,idt});
+    }
+    if(prog&&(k&1048575)===0)await prog(0.3*k/n);
+  }
+  // 2) sommets et arêtes de chaque produit (topologie seulement : ni surfaces ni courbes)
+  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map(),cercles=new Map(),aretes=new Map();
+  let fait=0;
+  for(const [pd,sr] of repDe){
+    const reps=[sr];
+    for(let q=0;q<reps.length;q++)for(const b of (liens.get(reps[q])||[]))if(reps.indexOf(b)<0&&!srs.has(b))reps.push(b);
+    const V=[],C=[],E=[],st=reps.slice();
+    while(st.length){
+      const k=st.pop();if(vu[k])continue;vu[k]=1;
+      if(typ[k]===G.tVP){V.push(k);continue;}
+      if(!desc[typ[k]])continue;
+      if(typ[k]===G.tEC){E.push(k);if(cercleDe(k)>=0)C.push(k);} // arête (prise une fois : vu)
+      for(let j=r0[k];j<r0[k+1];j++){const x=refs[j];if(x>=0&&!vu[x]&&(desc[typ[x]]||typ[x]===G.tVP))st.push(x);}
+    }
+    if(V.length||C.length){sommets.set(pd,V);if(C.length)cercles.set(pd,C);if(E.length)aretes.set(pd,Int32Array.from(E));}
+    if(prog&&(++fait&255)===0)await prog(0.3+0.2*fait/repDe.size);
+  }
+  // 3) places de chaque pièce dans l'arbre
+  const occ=[];
+  const marche=(pd,rac,chemin,prof)=>{
+    if(prof>64||occ.length>500000)return;
+    const nd=A.noeuds.get(pd);
+    // un sous-ensemble ne montre que de vraies formes (pas un point, un repère ou un cercle de construction isolé)
+    if(sommets.has(pd)&&!(nd&&nd.enfants.length&&sommets.get(pd).length<8))occ.push({pd,rac,chemin});
+    if(nd)for(const e of nd.enfants)marche(e.pd,rac,chemin.concat(e.nauo),prof+1);
+  };
+  for(const r of A.racines)marche(r,r,[],0);
+  // 4) même plafond de points pour toutes les pièces : au plus budget points
+  const nbOcc=new Map();occ.forEach(o=>nbOcc.set(o.pd,(nbOcc.get(o.pd)||0)+1));
+  const PA=STTRI_CPTS+1;
+  const nPts=pd=>sommets.get(pd).length+PA*Math.min(STTRI_CERCLES,(cercles.get(pd)||[]).length);
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.min(K,nPts(pd));});return s;};
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const parmi=(L,m)=>{const S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=L[Math.floor(i*L.length/m)];return S;};
+  const ech=new Map(),echC=new Map();
+  nbOcc.forEach((c,pd)=>{
+    const V=sommets.get(pd),Cs=cercles.get(pd)||[];
+    const nc=Math.min(Cs.length,STTRI_CERCLES,Math.floor(K/2/PA)),nv=Math.min(V.length,K-nc*PA);
+    ech.set(pd,parmi(V,nv));echC.set(pd,parmi(Cs,nc));
+  });
+  // 5) entités à relire : points des sommets gardés, cercles, repères des placements et leurs points / directions
+  const besoin=new Set();
+  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
+  echC.forEach(S=>{for(const e of S){const c=cercleDe(e);besoin.add(e);besoin.add(c);G.aj2(ref(c,0),besoin);
+    for(const v of [ref(e,0),ref(e,1)])if(v>=0&&typ[v]===G.tVP){const q=ref(v,0);if(q>=0)besoin.add(q);}}});
+  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
+  placements.forEach(na=>{const c=cdsr.get(na);G.aj2(ref(c.idt,0),besoin);G.aj2(ref(c.idt,1),besoin);});
+  const W=stTriValeurs(ix,G),num=W.num;
+  await stTriRelire(ix,besoin,W.lu,prog?f=>prog(0.5+0.45*f):null);
   const ID=[1,0,0,0,0,1,0,0,0,0,1,0];
   const memoP=new Map();
   const place=na=>{ // enfant → parent
@@ -104444,54 +104430,120 @@ async function stTriMaquette(ix,prog,budget){
     if(c){
       const rc=repDe.get(ref(na,1)),i1=ref(c.idt,0),i2=ref(c.idt,1);
       const [ac,ap]=c.r2===rc&&c.r1!==rc?[i2,i1]:[i1,i2];
-      const Ac=repere(ac),Ap=repere(ap);
+      const Ac=W.repere(ac),Ap=W.repere(ap);
       if(Ac&&Ap)M=stTriMul(Ap,stTriInv(Ac));
     }
     memoP.set(na,M);return M;
   };
-  // 6) une enveloppe par pièce (dans son repère), recopiée à chacune de ses places
-  const formes=new Map();let fpd=0;
+  // 6) points de chaque pièce (dans son repère), recopiés à chacune de ses places
+  const formes=new Map();
   for(const pd of nbOcc.keys()){
     const P=[];
     for(const v of ech.get(pd)){const p=num.get(ref(v,0));if(p)P.push(p[0],p[1],p[2]);}
     for(const e of echC.get(pd)){
-      const c=cercleDe(ref(e,2)),M=repere(ref(c,0)),r=rayon.get(c);if(!M||!(r>0))continue;
-      const pt=v=>v>=0&&typ[v]===tVP?num.get(ref(v,0)):null,p1=pt(ref(e,0)),p2=pt(ref(e,1));
-      const ang=p=>{const dx=p[0]-M[3],dy=p[1]-M[7],dz=p[2]-M[11];return Math.atan2(dx*M[1]+dy*M[5]+dz*M[9],dx*M[0]+dy*M[4]+dz*M[8]);};
-      let a0=0,da=2*Math.PI;
-      if(p1&&p2&&Math.hypot(p1[0]-p2[0],p1[1]-p2[1],p1[2]-p2[2])>r*1e-6){
-        let a1=ang(p1),a2=ang(p2);if(sens.get(e)===false){const x=a1;a1=a2;a2=x;}
-        a0=a1;da=a2-a1;while(da<=0)da+=2*Math.PI;
-      }
-      const m=Math.max(2,Math.ceil(STTRI_CPTS*da/(2*Math.PI)));
-      for(let i=0;i<=m;i++){const a=a0+da*i/m,u=r*Math.cos(a),w=r*Math.sin(a);
-        P.push(M[3]+M[0]*u+M[1]*w,M[7]+M[4]*u+M[5]*w,M[11]+M[8]*u+M[9]*w);}
+      const c=cercleDe(e),M=W.repere(ref(c,0)),r=W.rayon.get(c);if(!M||!(r>0))continue;
+      const pt=v=>v>=0&&typ[v]===G.tVP?num.get(ref(v,0)):null;
+      stTriArc(M,r,pt(ref(e,0)),pt(ref(e,1)),W.sens.get(e)!==false,STTRI_CPTS,P);
     }
-    let f=null,boite=0;
-    if(P.length>=12){try{f=stTriEnveloppe(P);}catch(e){f=null;}}
-    if(!f&&P.length>=6){f=stTriBoite(P);boite=1;}
-    if(f)formes.set(pd,{v:f.v,t:f.t,boite});
-    if(prog&&(++fpd&255)===0)await prog(0.95+0.04*fpd/nbOcc.size);
+    if(P.length)formes.set(pd,P);
   }
   const occF=occ.filter(o=>formes.has(o.pd));
-  let nv=0,nt=0,nch=0;occF.forEach(o=>{const f=formes.get(o.pd);nv+=f.v.length/3;nt+=f.t.length;nch+=o.chemin.length;});
-  const pos=new Float32Array(nv*3),idx=new Uint32Array(nt),off=new Uint32Array(occF.length+1),toff=new Uint32Array(occF.length+1);
-  const opd=new Int32Array(occF.length),orac=new Int32Array(occF.length),boite=new Uint8Array(occF.length);
+  let nv=0,nch=0;occF.forEach(o=>{nv+=formes.get(o.pd).length/3;nch+=o.chemin.length;});
+  const pos=new Float32Array(nv*3),off=new Uint32Array(occF.length+1),mat=new Float64Array(occF.length*12);
+  const opd=new Int32Array(occF.length),orac=new Int32Array(occF.length);
   const chOff=new Uint32Array(occF.length+1),ch=new Int32Array(nch);
-  let w=0,ti=0,c0=0;
+  let w=0,c0=0;
   occF.forEach((o,i)=>{
     let M=ID;for(const na of o.chemin)M=stTriMul(M,place(na));
-    const f=formes.get(o.pd),V=f.v,base=w;
-    off[i]=w;toff[i]=ti;opd[i]=o.pd;orac[i]=o.rac;boite[i]=f.boite;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
+    mat.set(M,i*12);
+    const V=formes.get(o.pd);
+    off[i]=w;opd[i]=o.pd;orac[i]=o.rac;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
     for(let q=0;q<V.length;q+=3){
       const x=V[q],y=V[q+1],z=V[q+2];
       pos[w*3]=M[0]*x+M[1]*y+M[2]*z+M[3];pos[w*3+1]=M[4]*x+M[5]*y+M[6]*z+M[7];pos[w*3+2]=M[8]*x+M[9]*y+M[10]*z+M[11];w++;
     }
-    for(let q=0;q<f.t.length;q++)idx[ti++]=base+f.t[q];
   });
-  off[occF.length]=w;toff[occF.length]=ti;chOff[occF.length]=c0;
+  off[occF.length]=w;chOff[occF.length]=c0;
   if(prog)await prog(1);
-  return{pos,idx,off,toff,pd:opd,rac:orac,boite,chOff,ch,K};
+  // _etat : gardé dans le fil (arêtes à la demande), jamais envoyé à la page
+  return{pos,off,pd:opd,rac:orac,chOff,ch,K,_etat:{G,aretes,mat,pd:opd,memo:new Map(),memoN:0}};
+}
+// Segments (repère de la pièce) des arêtes E[] : droites v1→v2, arcs sur leur portion, B-splines par leurs points de contrôle.
+// → Map arête → Float32Array (x1 y1 z1 x2 y2 z2…)
+async function stTriSegments(ix,G,E,parTour,prog){
+  const typ=ix.typ,ref=G.ref,r0=ix.r0,refs=ix.refs,besoin=new Set();
+  const pt=v=>v>=0&&typ[v]===G.tVP?ref(v,0):-1;
+  for(const e of E){
+    for(const v of [ref(e,0),ref(e,1)]){const q=pt(v);if(q>=0)besoin.add(q);}
+    const c=G.courbe(e);if(c<0)continue;
+    if(typ[c]===G.tCI){besoin.add(e);besoin.add(c);G.aj2(ref(c,0),besoin);}
+    else if(G.bs[typ[c]])for(let j=r0[c];j<r0[c+1];j++){const x=refs[j];if(x>=0&&typ[x]===G.tCP)besoin.add(x);}
+  }
+  const W=stTriValeurs(ix,G),num=W.num;
+  await stTriRelire(ix,besoin,W.lu,prog);
+  const S=new Map(),P=[];
+  for(const e of E){
+    P.length=0;
+    const p1=num.get(pt(ref(e,0))),p2=num.get(pt(ref(e,1))),c=G.courbe(e);
+    if(c>=0&&typ[c]===G.tCI){const M=W.repere(ref(c,0)),r=W.rayon.get(c);if(M&&r>0)stTriArc(M,r,p1,p2,W.sens.get(e)!==false,parTour,P);}
+    else if(c>=0&&G.bs[typ[c]]){for(let j=r0[c];j<r0[c+1];j++){const x=refs[j];if(x>=0&&typ[x]===G.tCP){const p=num.get(x);if(p)P.push(p[0],p[1],p[2]);}}}
+    if(!P.length&&p1&&p2&&(p1[0]!==p2[0]||p1[1]!==p2[1]||p1[2]!==p2[2]))P.push(p1[0],p1[1],p1[2],p2[0],p2[1],p2[2]);
+    const m=P.length/3-1;if(m<1)continue;
+    const f=new Float32Array(m*6);
+    for(let i=0;i<m;i++)for(let a=0;a<6;a++)f[i*6+a]=P[i*3+a];
+    S.set(e,f);
+  }
+  return S;
+}
+// Recopie des segments de chaque pièce à ses places (matrices mat) → {seg (monde), soff (sommets par place)}
+function stTriPoser(places,mat,segDe,max){
+  let tot=0;const L=[];
+  for(const o of places){const s=segDe(o);if(!s)continue;if(L.length&&tot+s.length>max*6)break;L.push([o,s]);tot+=s.length;}
+  const seg=new Float32Array(tot),soff=new Uint32Array(places.length+1);let w=0,i=0;
+  const pris=new Map(L);
+  for(const o of places){
+    soff[i++]=w/3;const s=pris.get(o);if(!s)continue;
+    const b=o*12,M=mat;
+    for(let q=0;q<s.length;q+=3){const x=s[q],y=s[q+1],z=s[q+2];
+      seg[w++]=M[b]*x+M[b+1]*y+M[b+2]*z+M[b+3];seg[w++]=M[b+4]*x+M[b+5]*y+M[b+6]*z+M[b+7];seg[w++]=M[b+8]*x+M[b+9]*y+M[b+10]*z+M[b+11];}
+  }
+  soff[i]=w/3;
+  return{seg,soff};
+}
+// Fil de fer de toute la machine : même nombre maximum d'arêtes par pièce, au plus budget segments
+async function stTriFilDeFer(ix,E,prog,budget){
+  budget=budget||STTRI_SEGS;
+  const nbOcc=new Map();for(const pd of E.pd)nbOcc.set(pd,(nbOcc.get(pd)||0)+1);
+  const nE=pd=>{const a=E.aretes.get(pd);return a?a.length:0;};
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*3*Math.min(K,nE(pd));});return s;}; // ~3 segments par arête (arcs)
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const ech=new Map(),tous=[];
+  nbOcc.forEach((c,pd)=>{const a=E.aretes.get(pd);if(!a)return;const m=Math.min(K,a.length),S=new Int32Array(m);
+    for(let i=0;i<m;i++)S[i]=a[Math.floor(i*a.length/m)];ech.set(pd,S);for(const e of S)tous.push(e);});
+  const S=await stTriSegments(ix,E.G,tous,8,prog);
+  const parPd=new Map();
+  ech.forEach((L,pd)=>{let t=0;for(const e of L){const s=S.get(e);if(s)t+=s.length;}const f=new Float32Array(t);let w=0;
+    for(const e of L){const s=S.get(e);if(s){f.set(s,w);w+=s.length;}}parPd.set(pd,f);});
+  const places=[];for(let o=0;o<E.pd.length;o++)places.push(o);
+  const r=stTriPoser(places,E.mat,o=>parPd.get(E.pd[o]),budget*2);
+  r.K=K;return r;
+}
+// Détail : toutes les arêtes des places demandées (gardées par pièce, au plus ~40 M nombres en mémoire)
+async function stTriDetail(ix,E,places,max){
+  const manque=[];const vu=new Set();
+  for(const o of places){const pd=E.pd[o];if(!vu.has(pd)&&!E.memo.has(pd)){vu.add(pd);manque.push(pd);}}
+  // pièces dans l'ordre des places : un gros sous-ensemble se dessine d'abord par ses premières pièces
+  let prevu=0;const lot=[];
+  for(const pd of manque){const a=E.aretes.get(pd);const n=a?a.length:0;if(prevu&&prevu+n*4>(max||STTRI_DETAIL))break;prevu+=n*4;lot.push(pd);}
+  if(lot.length){
+    const tous=[];for(const pd of lot){const a=E.aretes.get(pd);if(a)for(const e of a)tous.push(e);}
+    const S=await stTriSegments(ix,E.G,tous,24);
+    if(E.memoN>4e7){E.memo.clear();E.memoN=0;}
+    for(const pd of lot){const a=E.aretes.get(pd)||[];let t=0;for(const e of a){const s=S.get(e);if(s)t+=s.length;}
+      const f=new Float32Array(t);let w=0;for(const e of a){const s=S.get(e);if(s){f.set(s,w);w+=s.length;}}
+      E.memo.set(pd,f);E.memoN+=t;}
+  }
+  return stTriPoser(places,E.mat,o=>E.memo.get(E.pd[o]),max||STTRI_DETAIL);
 }
 
 /* ═══════════════ 90-32-step-tri-fenetre.js — 32 step tri fenetre ═══════════════ */
@@ -104503,24 +104555,26 @@ async function stTriMaquette(ix,prog,budget){
    sous-ensemble sous le même parent, cochés ensemble). Rend une promesse : File réduit, ou null (annulé). */
 const STTRI_MAX=380*1048576; // au-delà, l'extrait ne tiendrait ni dans le noyau ni dans le .conceptcad
 const STTRI_LOURD=200*1048576; // au-delà : prévenir (lecture longue)
+const STTRI_FORME_MAX=30*1048576; // V1.8.14 : vraie forme (noyau) d'un nœud cliqué jusqu'à cet extrait ; au-delà, arêtes seulement
 
 function stTriFilSource(){
   const fns=[stTriGrandit,stTriLecteur,stTriIndexer,stTriScan,stTriLatin,stTriChaines,stTriArbre,stTriDrapeaux,
-    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriEnveloppe,stTriBoite,stTriMaquette];
+    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriArc,stTriRelire,stTriValeurs,stTriGeo,
+    stTriMaquette,stTriSegments,stTriPoser,stTriFilDeFer,stTriDetail];
   return [
     'const STTRI_MORCEAU='+STTRI_MORCEAU+';',
     'const STTRI_PRES='+STTRI_PRES.toString()+';',
     'const STTRI_GARDE_TXT='+STTRI_GARDE_TXT.toString()+';',
-    'const STTRI_TRIS='+STTRI_TRIS+',STTRI_HMAX='+STTRI_HMAX+',STTRI_CERCLES='+STTRI_CERCLES+',STTRI_CPTS='+STTRI_CPTS+';',
+    'const STTRI_POINTS='+STTRI_POINTS+',STTRI_SEGS='+STTRI_SEGS+',STTRI_DETAIL='+STTRI_DETAIL+',STTRI_CERCLES='+STTRI_CERCLES+',STTRI_CPTS='+STTRI_CPTS+';',
     'const STTRI_DESCEND='+STTRI_DESCEND.toString()+';',
     fns.map(f=>f.toString()).join('\n'),
     stTriFilCorps.toString(),
     'stTriFilCorps();'
   ].join('\n');
 }
-// Corps du fil : messages index / sel / extraire / maquette (V1.8.9) ; prog et ko disent pour quelle demande
+// Corps du fil : messages index / sel / extraire / maquette (V1.8.9) / fildefer, detail, extrait (V1.8.14) ; prog et ko disent pour quelle demande
 function stTriFilCorps(){
-  let ix=null;
+  let ix=null,etat=null;
   self.onmessage=async ev=>{
     const m=ev.data||{};
     try{
@@ -104538,9 +104592,22 @@ function stTriFilCorps(){
         self.postMessage({t:'fichier',blob:new Blob(parts,{type:'application/step'}),pieces:s.pieces});
       }else if(m.t==='maquette'){
         const q=await stTriMaquette(ix,f=>{self.postMessage({t:'prog',pour:'maquette',f});});
-        self.postMessage(Object.assign({t:'maquette'},q),[q.pos.buffer,q.idx.buffer,q.off.buffer,q.toff.buffer,q.pd.buffer,q.rac.buffer,q.boite.buffer,q.chOff.buffer,q.ch.buffer]);
+        etat=q._etat;delete q._etat;q.pd=q.pd.slice(); // pd reste au fil (arêtes)
+        const mat=Float32Array.from(etat.mat);
+        self.postMessage(Object.assign({t:'maquette',mat},q),[q.pos.buffer,q.off.buffer,q.rac.buffer,q.chOff.buffer,q.ch.buffer,mat.buffer]);
+      }else if(m.t==='fildefer'){
+        const r=await stTriFilDeFer(ix,etat,f=>{self.postMessage({t:'prog',pour:'fildefer',f});});
+        self.postMessage({t:'fildefer',seg:r.seg,soff:r.soff},[r.seg.buffer,r.soff.buffer]);
+      }else if(m.t==='detail'){
+        const r=await stTriDetail(ix,etat,m.places);
+        self.postMessage({t:'detail',id:m.id,seg:r.seg},[r.seg.buffer]);
+      }else if(m.t==='extrait'){ // V1.8.14 : extrait d'un seul nœud, pour sa vraie forme (noyau)
+        const s=stTriSelection(ix,m.choix);
+        if(s.octets>m.max){self.postMessage({t:'extrait',id:m.id,trop:true,octets:s.octets});return;}
+        const parts=await stTriExtraire(ix,s,null);
+        self.postMessage({t:'extrait',id:m.id,blob:new Blob(parts,{type:'application/step'}),octets:s.octets});
       }
-    }catch(e){self.postMessage({t:'ko',pour:{index:'arbre',sel:'sel',extraire:'fichier',maquette:'maquette'}[m.t],err:String(e&&e.message||e)});}
+    }catch(e){self.postMessage({t:'ko',pour:{index:'arbre',sel:'sel',extraire:'fichier',maquette:'maquette',fildefer:'fildefer',detail:'detail',extrait:'extrait'}[m.t],err:String(e&&e.message||e)});}
   };
 }
 // Fil de calcul, ou repli sur la page (Worker indisponible)
@@ -104563,7 +104630,7 @@ function stTriFil(){
     return F;
   }
   // repli : même code sur la page
-  let ix=null;
+  let ix=null,etat=null;
   return{surProg:null,progDe:{},
     async envoyer(m){
       const prog=async f=>{if(this.surProg)this.surProg(f);await new Promise(r=>setTimeout(r,0));};
@@ -104572,7 +104639,12 @@ function stTriFil(){
         return{t:'arbre',noeuds,racines:A.racines,n:ix.n,taille:ix.taille};}
       if(m.t==='sel'){const s=stTriSelection(ix,m.choix);return{t:'sel',id:m.id,octets:s.octets,pieces:s.pieces};}
       if(m.t==='extraire'){const s=stTriSelection(ix,m.choix);const parts=await stTriExtraire(ix,s,prog);return{t:'fichier',blob:new Blob(parts),pieces:s.pieces};}
-      if(m.t==='maquette'){const q=await stTriMaquette(ix,async f=>{const g=this.progDe.maquette;if(g)g(f);await new Promise(r=>setTimeout(r,0));});return Object.assign({t:'maquette'},q);}
+      if(m.t==='maquette'){const q=await stTriMaquette(ix,async f=>{const g=this.progDe.maquette;if(g)g(f);await new Promise(r=>setTimeout(r,0));});
+        etat=q._etat;delete q._etat;return Object.assign({t:'maquette',mat:Float32Array.from(etat.mat)},q);}
+      if(m.t==='fildefer'){const r=await stTriFilDeFer(ix,etat,async()=>{await new Promise(r=>setTimeout(r,0));});return{t:'fildefer',seg:r.seg,soff:r.soff};}
+      if(m.t==='detail'){const r=await stTriDetail(ix,etat,m.places);return{t:'detail',id:m.id,seg:r.seg};}
+      if(m.t==='extrait'){const s=stTriSelection(ix,m.choix);if(s.octets>m.max)return{t:'extrait',id:m.id,trop:true,octets:s.octets};
+        const parts=await stTriExtraire(ix,s,null);return{t:'extrait',id:m.id,blob:new Blob(parts),octets:s.octets};}
     },
     fermer(){ix=null;}};
 }
@@ -104611,6 +104683,10 @@ function stTriStyle(){
     '.sttri .sttriCanvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}',
     '.sttri .sttriVueNom{position:absolute;left:8px;top:6px;right:8px;font-size:.82rem;pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}',
     '.sttri .sttriVueAide{position:absolute;left:8px;bottom:5px;font-size:.75rem;opacity:.6;pointer-events:none}',
+    // V1.8.14 : choix d'affichage et sens de la molette, messages (arêtes, vraie forme)
+    '.sttri .sttriVueMsg{position:absolute;left:8px;top:26px;right:8px;font-size:.78rem;opacity:.85;pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}',
+    '.sttri .sttriVueReg{position:absolute;right:6px;bottom:4px;display:flex;gap:6px;font-size:.75rem;align-items:center}',
+    '.sttri .sttriVueReg select{font-size:.75rem;padding:1px 4px;background:var(--panel,var(--bg));color:inherit;border:1px solid var(--border);border-radius:5px}',
     '.sttri .sttriVueAttente{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.88rem;opacity:.75;text-align:center;padding:20px}',
     '.sttri .sttriL.sttriSurvol{background:rgba(249,115,22,.18)}',
     '.sttri .sttriL.sttriVu{outline:2px solid #f97316;outline-offset:-1px}',
@@ -104639,7 +104715,7 @@ function stTriFenetre(file){
     info.textContent='Lecture de l’arborescence…';
     let fini=false;
     let vue=null; // V1.8.9 : maquette 3D (stTriVue, 90-33)
-    const fermer=v=>{if(fini)return;fini=true;try{if(vue)vue.detruire();}catch(e){}document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
+    const fermer=v=>{if(fini)return;fini=true;try{if(vue)vue.detruire();}catch(e){}try{if(noyau)noyau.fermer();}catch(e){}document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
     const touche=e=>{if(e.key==='Escape'){e.preventDefault();fermer(null);}};
     document.addEventListener('keydown',touche,true);
     $q('[data-a=annuler]').onclick=()=>fermer(null);
@@ -104686,8 +104762,8 @@ function stTriFenetre(file){
       u.el={L,c,f};
       L.onmouseenter=()=>{survolU=u;colorer();};L.onmouseleave=()=>{if(survolU===u){survolU=null;colorer();}};
       const ouvrir=()=>{if(!ens)return;u.ouvert=!u.ouvert;dessiner();};
-      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}cadrerU(u);}; // V1.8.10 : la vue va sur ce nœud
-      c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();};
+      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}cadrerU(u);voirForme(u);}; // V1.8.10 : la vue va sur ce nœud ; V1.8.14 : sa vraie forme
+      c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();if(c.checked)voirForme(u);};
       return L;
     };
     const majCases=()=>{
@@ -104740,7 +104816,10 @@ function stTriFenetre(file){
     const colorer=()=>{
       if(!vue||!occU)return;
       const uSurvol=survolO>=0?principal(occU[survolO]):null; // vue survolée : tout le sous-ensemble principal
+      demanderDetail(survolU||uSurvol);
+      if(formeU)vue.teinte(formeU,formeU.etat===1?0x3b82f6:0xd8dce4);
       vue.colorer(o=>{const u=occU[o];if(!u)return 0;
+        if(formeVue&&sous(u,formeU))return 4;
         if(survolU&&sous(u,survolU))return 2;
         if(uSurvol&&sous(u,uSurvol))return 2;
         if(filtre&&trouve(u))return 3;
@@ -104754,18 +104833,122 @@ function stTriFenetre(file){
       dessiner();
       if(u.el){u.el.L.scrollIntoView({block:'center'});u.el.L.classList.add('sttriVu');setTimeout(()=>{if(u.el)u.el.L.classList.remove('sttriVu');},1800);}
     };
+    // ---- V1.8.14 : choix d'affichage (points, points + arêtes, arêtes) et sens de la molette, gardés sur le poste ----
+    const lire=(k,d)=>{try{return localStorage.getItem(k)||d;}catch(e){return d;}};
+    const reg=document.createElement('div');reg.className='sttriVueReg';
+    reg.innerHTML='<select data-r="mode" title="Affichage de la maquette"><option value="points">Points</option><option value="mixte">Points + arêtes</option><option value="aretes">Arêtes</option></select>'
+      +'<select data-r="molette" title="Molette vers l’avant"><option value="eloigner">Molette avant : s’éloigner</option><option value="approcher">Molette avant : se rapprocher</option></select>';
+    const sMode=reg.querySelector('[data-r=mode]'),sMol=reg.querySelector('[data-r=molette]');
+    sMode.value=lire('sttriAffichage','mixte');sMol.value=lire('sttriMolette','eloigner');
+    const reglages=()=>{if(vue)vue.reglages({mode:sMode.value,inverse:sMol.value==='approcher'});};
+    sMode.onchange=()=>{try{localStorage.setItem('sttriAffichage',sMode.value);}catch(e){}reglages();};
+    sMol.onchange=()=>{try{localStorage.setItem('sttriMolette',sMol.value);}catch(e){}reglages();};
+    // ---- toutes les arêtes du sous-ensemble survolé (une demande à la fois, la dernière gagne) ----
+    let detailVoulu=null,detailEnCours=false,detailMontre=null;
+    const placesDe=u=>{const L=[];if(!occU||!u)return L;for(let o=0;o<occU.length;o++)if(occU[o]&&sous(occU[o],u))L.push(o);return L;};
+    const demanderDetail=u=>{
+      if(!vue||u===detailMontre&&!detailEnCours)return;
+      detailVoulu=u;
+      if(!u){detailMontre=null;vue.detail(null);return;}
+      if(detailEnCours)return;
+      detailEnCours=true;const cible=u,places=placesDe(u);
+      fil.envoyer({t:'detail',places},'detail').then(r=>{
+        detailEnCours=false;if(fini||!vue)return;
+        if(detailVoulu===cible){detailMontre=cible;vue.detail(r.seg);}
+        else demanderDetail(detailVoulu);
+      }).catch(()=>{detailEnCours=false;if(!fini&&detailVoulu!==cible)demanderDetail(detailVoulu);});
+    };
+    // ---- vraie forme (noyau, dans un worker) du nœud cliqué ; gardée pour les 8 derniers ----
+    let formeU=null,formeVue=false,numForme=0,noyau=null;
+    const formesFaites=new Map(); // u → {pos, nrm}
+    const choixDe=u=>{
+      if(!u||u.pd<0)return null;
+      const L=[];for(let x=u;x&&x!==racine;x=x.parent)L.unshift(x);
+      let chemin=[],mult=1;
+      for(const x of L){
+        if(racine.pd<0&&x.parent===racine){mult*=x.nauos.length>1?x.nauos.length:1;continue;}
+        chemin=chemin.concat(x.nauos);mult*=x.nauos.length;
+      }
+      return [{pd:u.pd,chemin,mult}];
+    };
+    const noyauDe=()=>{
+      if(noyau)return noyau;
+      let url=null;try{url=typeof apWkUrl==='function'&&typeof apWkBoot==='function'?apWkUrl():null;}catch(e){url=null;}
+      if(!url)return null;
+      const w=new Worker(url);let pret=null,n=0;const att=new Map();
+      const pretP=new Promise((ok,ko)=>{pret={ok,ko};});
+      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error('noyau arrêté');pret.ko(er);att.forEach(a=>a.ko(er));att.clear();noyau=null;};
+      w.onmessage=ev=>{const m=ev.data||{};
+        if(m.t==='pret'){pret.ok();return;}
+        if(m.t==='ko'&&!att.size){pret.ko(new Error(m.err));return;}
+        const a=att.get(m.n);if(!a)return;att.delete(m.n);
+        if(m.t==='forme')a.ok(m);else a.ko(new Error(m.err||'lecture impossible'));};
+      const msg=apWkBoot();try{w.postMessage(msg);}catch(e){msg.mod=null;w.postMessage(msg);}
+      noyau={w,fermer(){try{w.terminate();}catch(e){}},
+        async lire(u8){
+          // au-delà de 2 min : noyau arrêté (relancé au clic suivant), jamais d'attente sans fin
+          const minute=new Promise((ok,ko)=>setTimeout(()=>ko(new Error('délai dépassé')),120000));
+          await Promise.race([pretP,minute]);
+          return Promise.race([minute,new Promise((ok,ko)=>{const k=++n;att.set(k,{ok,ko});w.postMessage({t:'forme',n:k,u8},[u8.buffer]);})])
+            .catch(e=>{if(/délai/.test(e.message)){try{w.terminate();}catch(er){}att.clear();noyau=null;}throw e;});}};
+      return noyau;
+    };
+    const montrerForme=(u,F)=>{
+      if(formeU&&formeU!==u)vue.forme(formeU,null);
+      formeU=u;formeVue=!!F;
+      if(F)vue.forme(u,F.pos,F.nrm,u.etat===1?0x3b82f6:0xd8dce4);
+      colorer();
+    };
+    let formeFile=null,formeTravail=false;
+    const voirForme=u=>{
+      if(!vue||!u)return;
+      if(u===formeU&&formeVue)return;
+      const F=formesFaites.get(u);
+      if(F){montrerForme(u,F);vue.message('');return;}
+      if(formeU&&formeU!==u){vue.forme(formeU,null);formeU=null;formeVue=false;colorer();}
+      formeFile=u;if(!formeTravail)suiteForme();
+    };
+    const suiteForme=async()=>{
+      const u=formeFile;formeFile=null;if(!u||fini)return;
+      const ch=choixDe(u);if(!ch){vue.message('');return;}
+      formeTravail=true;const id=++numForme;
+      const nomU=N.get(u.pd).nom;
+      try{
+        vue.message('Vraie forme de « '+nomU+' » : calcul…');
+        const r=await fil.envoyer({t:'extrait',id,choix:ch,max:STTRI_FORME_MAX},'extrait');
+        if(r.trop){if(!formeFile)vue.message('« '+nomU+' » est trop gros pour sa vraie forme ('+stTriMo(r.octets)+') : arêtes seulement. Choisissez un sous-ensemble plus petit.');}
+        else{
+          const nk=noyauDe();if(!nk)throw new Error('noyau indisponible sur ce poste');
+          const u8=new Uint8Array(await r.blob.arrayBuffer());
+          const v=await nk.lire(u8);
+          if(fini)return;
+          formesFaites.set(u,{pos:v.pos,nrm:v.nrm});
+          if(formesFaites.size>8)formesFaites.delete(formesFaites.keys().next().value);
+          if(!formeFile){montrerForme(u,formesFaites.get(u));vue.message('');}
+        }
+      }catch(e){if(!fini&&!formeFile)vue.message('Vraie forme impossible : '+e.message);}
+      formeTravail=false;
+      if(formeFile&&!fini)suiteForme();
+    };
     const maquette=()=>{
       if(typeof stTriVue!=='function'||typeof THREE==='undefined')return;
       d.classList.add('avecVue');vueEl.hidden=false;
       const att=vueEl.firstChild;
       fil.progDe.maquette=f=>{att.textContent='Maquette 3D en préparation… '+Math.round(f*100)+' %';};
-      fil.envoyer({t:'maquette'},'maquette').then(r=>{
+      fil.envoyer({t:'maquette'},'maquette').then(async r=>{
         if(fini)return;
         if(!r.pos.length){att.textContent='Pas de forme à montrer dans ce fichier.';return;}
-        Q=r;occU=new Array(r.pd.length);for(let o=0;o<occU.length;o++)occU[o]=feuilleDe(o);
-        vue=stTriVue(vueEl,{nom:nomPlace,clic:montrer,dbl:o=>cadrerU(principal(occU[o])),survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
+        Q=r;occU=new Array(r.pd.length);
+        // V1.8.14 : par tranches (23 000 places : 70 ms d'un bloc)
+        for(let o=0;o<occU.length;o++){occU[o]=feuilleDe(o);if((o&2047)===2047){await new Promise(z=>setTimeout(z,0));if(fini)return;}}
+        vue=stTriVue(vueEl,{nom:nomPlace,clic:o=>{montrer(o);voirForme(occU[o]);},dbl:o=>cadrerU(principal(occU[o])),survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
         if(!vue){att.textContent='Vue 3D indisponible sur ce poste.';return;}
-        att.remove();vue.charger(r);colorer();
+        att.remove();vue.charger(r);vueEl.appendChild(reg);reglages();colorer();
+        setTimeout(()=>{if(!fini)try{noyauDe();}catch(e){}},1500); // noyau prêt avant le premier clic (sa mise en route : 2 à 3 s)
+        // V1.8.14 : arêtes de toute la machine, préparées après le nuage
+        fil.progDe.fildefer=f=>{if(vue)vue.message('Arêtes en préparation… '+Math.round(f*100)+' %');};
+        fil.envoyer({t:'fildefer'},'fildefer').then(a=>{if(fini||!vue)return;vue.message('');vue.aretes(a.seg,a.soff);colorer();})
+          .catch(e=>{if(!fini&&vue)vue.message('Arêtes indisponibles : '+e.message);});
       }).catch(e=>{if(!fini)att.textContent='Maquette impossible : '+e.message;});
     };
     $q('[data-a=tout]').onclick=()=>{fixer(racine,1);majCases();estimer();};
@@ -104832,31 +105015,49 @@ function stTriFenetre(file){
 /* ---------- V1.8.9 : vue 3D de la fenêtre de tri d'un très gros STEP ----------
    Chaque pièce à sa place (stTriMaquette, 90-31), une couleur par pièce : coché, non coché, survolé, trouvé
    par la recherche. Rendu seulement quand quelque chose change.
-   V1.8.10 (Fred : « pas facile de voir les pièces réellement ») : des VOLUMES ombrés (enveloppes) au lieu
-   des points ; dès qu'une pièce est cochée, survolée ou trouvée, les autres deviennent un voile gris
-   transparent ; recadrage doux (clic sur un nom de la liste, double-clic dans la vue) ; molette inversée.
+   V1.8.10 : voile transparent sur le reste dès qu'une pièce est cochée, survolée ou trouvée ; recadrage doux
+   (clic sur un nom de la liste, double-clic dans la vue) ; molette inversée.
+   V1.8.14 (Fred : « on distingue mal les pièces, toutes déformées… j'aimais bien le nuage de points », puis
+   « les arêtes en gris clair avec le nuage de points ? ou juste les arêtes ? avoir le choix dans la fenêtre ») :
+   les enveloppes de V1.8.10 sont retirées. Trois affichages au choix : points, points + arêtes, arêtes
+   (vraies arêtes du fichier, stTriFilDeFer) ; au survol, TOUTES les arêtes du sous-ensemble (stTriDetail) ;
+   au clic, sa vraie forme ombrée (noyau, stTriForme dans le worker de 21). Sens de la molette au choix.
    Souris : glisser = tourner, clic droit / milieu glissé = déplacer, molette = zoom, clic = trouver la pièce. */
-const STTRI_COUL=[[172,177,188],[59,130,246],[249,115,22],[250,204,21]]; // non coché, coché, survolé, trouvé
-const STTRI_RUNS=3000; // au-delà (pièces mises en valeur éparpillées), tout reste opaque
+const STTRI_COUL=[[150,156,168],[59,130,246],[249,115,22],[250,204,21]]; // non coché, coché, survolé, trouvé
+const STTRI_GRIS_ARETE=[196,201,212];
+const STTRI_RUNS=3000; // au-delà (pièces mises en valeur éparpillées), pas de voile
+
+// (exécuté dans le worker du noyau, 21) extrait STEP d'un nœud → triangles et normales, maillage d'aperçu
+function stTriForme(u8){
+  const shape=importReadShape(u8);
+  try{
+    let dg=1000;try{const b=occSolidBox(shape);if(b&&b.dg>0)dg=b.dg;}catch(e){}
+    const T=occTriPos(shape,Math.max(0.1,dg/800),0.5,true); // aperçu : la lecture du noyau domine (machine 680 Mo : 395 pièces, 2,7 s de lecture, 1,1 s de maillage)
+    return{pos:Float32Array.from(T.pos),nrm:Float32Array.from(occTriNormals(T))};
+  }finally{try{shape.delete();}catch(e){}}
+}
 
 function stTriVue(hote,rappels){
   if(typeof THREE==='undefined')return null;
   rappels=rappels||{};
   const cv=document.createElement('canvas');cv.className='sttriCanvas';
   const nom=document.createElement('div');nom.className='sttriVueNom';
+  const msg=document.createElement('div');msg.className='sttriVueMsg';
   const aide=document.createElement('div');aide.className='sttriVueAide';
-  aide.textContent='Glisser : tourner · Clic droit : déplacer · Molette : zoom · Clic : trouver la pièce · Double-clic : cadrer';
-  hote.append(cv,nom,aide);
+  aide.textContent='Glisser : tourner · Clic droit : déplacer · Molette : zoom · Clic : vraie forme · Double-clic : cadrer';
+  hote.append(cv,nom,msg,aide);
   let rd=null;
   try{rd=new THREE.WebGLRenderer({canvas:cv,antialias:true});rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));}catch(e){rd=null;}
   if(!rd){hote.replaceChildren();return null;}
   const fond=(getComputedStyle(hote).getPropertyValue('--bg')||'').trim()||'#1e1e24';
   try{rd.setClearColor(new THREE.Color(fond),1);}catch(e){rd.setClearColor(0x1e1e24,1);}
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,1,1e6);cam.up.set(0,0,1);
-  // éclairage comme la vue principale (10-scene-3d : ciel / sol + lampe), la lampe suivant la caméra
-  const ciel=new THREE.HemisphereLight(0xffffff,0x444444,0.75*Math.PI);ciel.position.set(0,0,1);scene.add(ciel); // Z vers le haut
+  // éclairage des vraies formes, comme la vue principale (10-scene-3d), la lampe suivant la caméra
+  const ciel=new THREE.HemisphereLight(0xffffff,0x444444,0.75*Math.PI);ciel.position.set(0,0,1);scene.add(ciel);
   const lampe=new THREE.DirectionalLight(0xffffff,0.9*Math.PI);lampe.position.set(0.4,0.8,1);cam.add(lampe);scene.add(cam);
-  let mesh=null,D=null,col=null,nOcc=0;
+  let D=null,nOcc=0,col=null,lcol=null,detail=null,mode='mixte',inverse=false,dernierEtat=null;
+  let pts=[],lig=[],ligOff=null; // morceaux (V1.8.14 : envoyés à la carte un par image, jamais 70 Mo d'un bloc)
+  const formes=new Map(); // clé → Mesh
   const vue={cible:new THREE.Vector3(),dist:1000,th:-Math.PI/4,ph:Math.PI/3};
   let attendu=false,anim=null;
   const dessiner=()=>{
@@ -104882,7 +105083,7 @@ function stTriVue(hote,rappels){
     anim={t0:performance.now(),dt:400,c0:vue.cible.clone(),c1:c.clone(),d0:vue.dist,d1:d};demander();
   };
   const distPour=r=>Math.max(1e-3,r)/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))*1.1;
-  // toute la machine : l'essentiel des sommets (1 % – 99 % par axe : un solide aberrant ne réduit pas tout à un point)
+  // toute la machine : l'essentiel des points (1 % – 99 % par axe : un solide aberrant ne réduit pas tout à un point)
   const cadrer=doux=>{
     if(!D||!D.pos.length)return;
     const P=D.pos,np=P.length/3,pas=Math.max(1,Math.floor(np/20000)),ax=[[],[],[]];
@@ -104899,7 +105100,7 @@ function stTriVue(hote,rappels){
     if(!(mn[0]<=mx[0]))return;
     aller(new THREE.Vector3((mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2),distPour(Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])/2),true);
   };
-  // sommet le plus proche du curseur (6 px), le plus en avant → place (occurrence)
+  // point le plus proche du curseur (6 px), le plus en avant → place (occurrence)
   const viser=(ex,ey)=>{
     if(!D||!D.pos.length)return -1;
     const r=cv.getBoundingClientRect(),w=r.width,h=r.height,mx=ex-r.left,my=ey-r.top;
@@ -104949,52 +105150,133 @@ function stTriVue(hote,rappels){
   cv.addEventListener('pointerleave',()=>{nom.textContent='';if(rappels.survol)rappels.survol(-1);});
   // double-clic : cadrer le sous-ensemble visé, ou toute la machine dans le vide
   cv.addEventListener('dblclick',e=>{const o=viser(e.clientX,e.clientY);if(o>=0&&rappels.dbl)rappels.dbl(o);else cadrer(true);});
-  // V1.8.10 (Fred : « inverse le zoom ») : molette vers soi = rapprocher
-  cv.addEventListener('wheel',e=>{e.preventDefault();anim=null;vue.dist*=Math.exp(-Math.sign(e.deltaY)*0.12);demander();},{passive:false});
+  // molette : vers l'avant = s'éloigner (V1.8.10, demandé par Fred) ; l'autre sens au choix (V1.8.14)
+  cv.addEventListener('wheel',e=>{e.preventDefault();anim=null;vue.dist*=Math.exp((inverse?1:-1)*Math.sign(e.deltaY)*0.12);demander();},{passive:false});
+
+  // couleurs et couches (matériaux : 0 mis en valeur, par-dessus ; 1 normal ; 2 voile). État 4 = montré par sa vraie forme : caché.
+  const couches=(m,off,E,allume)=>{
+    const g=m.geometry,a=m.userData.o0,b=m.userData.o1,base=off[a];
+    g.clearGroups();
+    const cou=e=>e===4?-1:e?0:allume?2:1;
+    let runs=[],o0=a;
+    for(let o=a+1;o<=b;o++){
+      if(o<b&&cou(E[o])===cou(E[o0]))continue;
+      const c=cou(E[o0]);if(c>=0)runs.push([off[o0]-base,off[o]-off[o0],c]);o0=o;
+      if(runs.length>STTRI_RUNS/4){runs=null;break;}
+    }
+    if(!runs)g.addGroup(0,off[b]-base,1);
+    else runs.forEach(r=>{if(r[1]>0)g.addGroup(r[0],r[1],r[2]);});
+  };
+  // morceaux de places consécutives d'au plus n sommets ; chacun ajouté à la scène à son tour
+  const morceaux=(P,C,off,n,fab,liste,ordre)=>{
+    const M=[];let a=0;
+    while(a<nOcc){let b=a+1;while(b<nOcc&&off[b+1]-off[a]<=n)b++;M.push([a,b]);a=b;}
+    let i=0;
+    const suite=()=>{
+      if(!rd||i>=M.length)return;
+      const [a,b]=M[i++];
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.BufferAttribute(P.subarray(off[a]*3,off[b]*3),3));
+      g.setAttribute('color',new THREE.BufferAttribute(C.subarray(off[a]*3,off[b]*3),3,true));
+      g.addGroup(0,off[b]-off[a],1);
+      const m=fab(g);m.frustumCulled=false;m.renderOrder=ordre;m.userData.o0=a;m.userData.o1=b;
+      liste.push(m);scene.add(m);
+      if(dernierEtat)appliquer();else demander();
+      if(i<M.length)setTimeout(suite,16);
+    };
+    suite();
+  };
+  const appliquer=()=>{
+    if(!D||!dernierEtat)return;
+    const E=dernierEtat.E,allume=dernierEtat.allume;
+    const avecLig=lig.length>0;
+    pts.forEach(m=>{m.visible=mode!=='aretes'||!avecLig;m.material[1].size=avecLig&&mode==='mixte'?1.5:2;couches(m,D.off,E,allume);});
+    lig.forEach(m=>{m.visible=mode!=='points';couches(m,ligOff,E,allume);});
+    demander();
+  };
+  const ptsMat=()=>[
+    new THREE.PointsMaterial({size:3,sizeAttenuation:false,vertexColors:true,depthTest:false}),
+    new THREE.PointsMaterial({size:2,sizeAttenuation:false,vertexColors:true}),
+    new THREE.PointsMaterial({size:1.5,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:0.2,depthWrite:false})];
+  const ligMat=()=>[
+    new THREE.LineBasicMaterial({vertexColors:true,depthTest:false,transparent:true,opacity:0.95}),
+    new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.55,depthWrite:false}),
+    new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.07,depthWrite:false})];
 
   return{
     charger(d){
       D=d;nOcc=d.off.length-1;
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.BufferAttribute(d.pos,3));
       col=new Uint8Array(d.pos.length);
-      g.setAttribute('color',new THREE.BufferAttribute(col,3,true));
-      g.setIndex(new THREE.BufferAttribute(d.idx,1));
-      const plein=new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:12,side:THREE.DoubleSide});
-      const voile=new THREE.MeshPhongMaterial({vertexColors:true,flatShading:true,shininess:0,transparent:true,opacity:0.12,depthWrite:false,side:THREE.DoubleSide});
-      mesh=new THREE.Mesh(g,[plein,voile]);mesh.frustumCulled=false;scene.add(mesh);
-      g.addGroup(0,d.idx.length,0);
+      const PM=ptsMat();
+      morceaux(d.pos,col,d.off,250000,g=>new THREE.Points(g,PM),pts,0);
       taille();cadrer(false);
     },
-    // etat(o) → 0 non coché, 1 coché, 2 survolé, 3 trouvé. Dès qu'une place est à 1, 2 ou 3, celles à 0 passent en voile.
+    // fil de fer de toute la machine : seg (segments, monde), soff (sommets par place)
+    aretes(seg,soff){
+      if(!D||ligOff)return;
+      ligOff=soff;lcol=new Uint8Array(seg.length);
+      if(dernierEtat)this.colorer(dernierEtat.etat);
+      const LM=ligMat();
+      morceaux(seg,lcol,soff,400000,g=>new THREE.LineSegments(g,LM),lig,1);
+    },
+    // toutes les arêtes d'un sous-ensemble survolé (null : rien)
+    detail(seg){
+      if(detail){scene.remove(detail);detail.geometry.dispose();detail.material.dispose();detail=null;}
+      if(seg&&seg.length){
+        const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(seg,3));
+        detail=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xf97316,depthTest:false,transparent:true,opacity:0.9}));
+        detail.frustumCulled=false;detail.renderOrder=3;scene.add(detail);
+      }
+      demander();
+    },
+    // vraie forme d'un nœud (triangles du noyau) ; pos null : la retirer
+    forme(cle,pos,nrm,couleur){
+      const m0=formes.get(cle);
+      if(m0){scene.remove(m0);m0.children.forEach(x=>x.geometry.dispose());m0.userData.mat.dispose();formes.delete(cle);}
+      if(pos&&pos.length){
+        // par morceaux de 200 000 triangles, un par image : l'écran ne fige pas à l'envoi vers la carte
+        const mat=new THREE.MeshPhongMaterial({color:couleur||0xd8dce4,shininess:20,side:THREE.DoubleSide});
+        const grp=new THREE.Group();grp.userData.mat=mat;scene.add(grp);formes.set(cle,grp);
+        const pas=200000*9;let a=0;
+        const suite=()=>{
+          if(!rd||formes.get(cle)!==grp||a>=pos.length)return;
+          const b=Math.min(pos.length,a+pas),g=new THREE.BufferGeometry();
+          g.setAttribute('position',new THREE.BufferAttribute(pos.subarray(a,b),3));g.setAttribute('normal',new THREE.BufferAttribute(nrm.subarray(a,b),3));
+          const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=2;grp.add(m);a=b;demander();
+          if(a<pos.length)setTimeout(suite,16);
+        };
+        suite();
+      }
+      demander();
+    },
+    teinte(cle,couleur){const m=formes.get(cle);if(m){m.userData.mat.color.set(couleur);demander();}},
+    message(t){msg.textContent=t||'';},
+    reglages(r){if(r.mode)mode=r.mode;if('inverse' in r)inverse=!!r.inverse;appliquer();},
+    // etat(o) → 0 non coché, 1 coché, 2 survolé, 3 trouvé, 4 montré par sa vraie forme.
+    // Dès qu'une place est à 1, 2 ou 3, celles à 0 passent en voile.
     colorer(etat){
       if(!D)return;
       const E=new Uint8Array(nOcc);let allume=false;
       for(let o=0;o<nOcc;o++){
-        const e=etat(o)|0;E[o]=e;if(e)allume=true;
+        const e=etat(o)|0;E[o]=e;if(e&&e!==4)allume=true;
         const c=STTRI_COUL[e]||STTRI_COUL[0];
         for(let i=D.off[o]*3,f=D.off[o+1]*3;i<f;i+=3){col[i]=c[0];col[i+1]=c[1];col[i+2]=c[2];}
+        if(ligOff&&(!dernierEtat||dernierEtat.E[o]!==e||!dernierEtat.lc)){const so=ligOff,cl=e&&e!==4?c:STTRI_GRIS_ARETE;
+          for(let i=so[o]*3,f=so[o+1]*3;i<f;i+=3){lcol[i]=cl[0];lcol[i+1]=cl[1];lcol[i+2]=cl[2];}}
       }
-      const g=mesh.geometry;g.attributes.color.needsUpdate=true;g.clearGroups();
-      // couches : suites de places consécutives (dans l'ordre de l'arbre) de même couche, un groupe chacune
-      let runs=[];
-      if(allume){
-        let o0=0;
-        for(let o=1;o<=nOcc;o++){
-          if(o<nOcc&&(E[o]?0:1)===(E[o0]?0:1))continue;
-          runs.push([D.toff[o0],D.toff[o]-D.toff[o0],E[o0]?0:1]);o0=o;
-          if(runs.length>STTRI_RUNS){runs=null;break;}
-        }
-      }
-      if(!runs||!runs.length)g.addGroup(0,D.idx.length,0);
-      else runs.forEach(r=>{if(r[1]>0)g.addGroup(r[0],r[1],r[2]);});
-      demander();
+      // seuls les morceaux dont une place a changé repartent vers la carte
+      const P=dernierEtat&&dernierEtat.E,change=m=>{if(!P)return true;for(let o=m.userData.o0;o<m.userData.o1;o++)if(P[o]!==E[o])return true;return false;};
+      pts.forEach(m=>{if(change(m))m.geometry.attributes.color.needsUpdate=true;});
+      lig.forEach(m=>{if(change(m)||!(dernierEtat&&dernierEtat.lc))m.geometry.attributes.color.needsUpdate=true;});
+      dernierEtat={etat,E,allume,lc:!!ligOff};
+      appliquer();
     },
     cadrer:()=>cadrer(true),
     cadrerSur,
     detruire(){
       try{if(ro)ro.disconnect();}catch(e){}
-      try{if(mesh){mesh.geometry.dispose();mesh.material.forEach(m=>m.dispose());}}catch(e){}
+      try{formes.forEach(m=>{m.children.forEach(x=>x.geometry.dispose());m.userData.mat.dispose();});formes.clear();}catch(e){}
+      try{[...pts,...lig,detail].forEach(x=>{if(!x)return;x.geometry.dispose();(Array.isArray(x.material)?x.material:[x.material]).forEach(m=>m.dispose());});}catch(e){}
       try{rd.dispose();rd.forceContextLoss();}catch(e){}
       rd=null;D=null;
     }
