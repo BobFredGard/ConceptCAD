@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.17';
+const APP_VER='V1.8.18';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -120060,6 +120060,8 @@ function filmFrame(){
     .mepDimL.mepDimSel{stroke:#ff3b30!important}
     .mepDimT.mepDimSel{fill:#ff3b30!important}
     .mepDimL.mepGdtFill{fill:var(--mepDimCol,#111)}
+    /* cote dont l'élément coté n'existe plus dans la pièce (V1.8.17) : orange, à l'écran seulement */
+    .mepDimL.mepDimLost{stroke:#ff9500}.mepDimT.mepDimLost{fill:#ff9500}.mepDimL.mepGdtFill.mepDimLost{fill:#ff9500}
     .mepDimL.mepGdtFill.mepDimSel{fill:#ff3b30!important}
     .mepLbl{font-family:sans-serif;font-size:var(--mepLblH,7px);fill:var(--mepText,#111);font-weight:700;paint-order:stroke;stroke:var(--mepPaper,#fff);stroke-width:1.6;stroke-linejoin:round}
     #mepSvg,#mepSvg *{-webkit-user-select:none;-moz-user-select:none;user-select:none}
@@ -126561,7 +126563,13 @@ function filmFrame(){
     }
     if(h&&h.t==='eln'&&h.l){
       const g=mepGeoOf(v);if(!mepSuiviOk(v,g))return q; // jamais sur le maillage de l'ouverture
-      const l0=h.l,e=mepSuiviDroite(v,g,l0);if(!e)return q;
+      const l0=h.l,e=mepSuiviDroite(v,g,l0);
+      if(!e){ // arête allongée ou fondue avec une voisine, toujours sous le point : elle (98-mep-73)
+        const k=mepSuiviSous(g,l0,q);if(k<0){mepSuiviPerdu.add(h);return q;}
+        const x=g.els[k],dx=x.x2-x.x1,dy=x.y2-x.y1;
+        h.l=mepIdxSnap(x);delete h.l.t;h.f=((q.x-x.x1)*dx+(q.y-x.y1)*dy)/(dx*dx+dy*dy);mepSuiviNote(v,g,h.l,x,l0.n);mepSuiviPerdu.delete(h);return q;
+      }
+      mepSuiviPerdu.delete(h);
       // même sens que l'arête d'avant (le noyau peut l'avoir retournée)
       if((e.x2-e.x1)*(l0.x2-l0.x1)+(e.y2-e.y1)*(l0.y2-l0.y1)<0){let t=e.x1;e.x1=e.x2;e.x2=t;t=e.y1;e.y1=e.y2;e.y2=t;}
       h.l=e;
@@ -126582,7 +126590,8 @@ function filmFrame(){
       return q;
     }
     if(h&&(h.t==='axp'||h.t==='axc')){
-      const e=mepSuiviAxeAuto(sh,v,h);if(!e)return q; // axe disparu : dernière position connue
+      const e=mepSuiviAxeAuto(sh,v,h);if(!e){if(mepSuiviOk(v,mepGeoOf(v)))mepSuiviPerdu.add(h);return q;} // axe disparu : dernière position connue
+      mepSuiviPerdu.delete(h);
       if(h.t==='axc'){if(e.cx!=null){q.x=e.cx;q.y=e.cy;}return q;}
       const x1=e.bx1!=null?e.bx1:e.x1,y1=e.by1!=null?e.by1:e.y1,x2=e.bx2!=null?e.bx2:e.x2,y2=e.by2!=null?e.by2:e.y2;
       q.x=x1+(x2-x1)*h.f;q.y=y1+(y2-y1)*h.f;
@@ -126638,7 +126647,7 @@ function filmFrame(){
     const n=(a,b)=>Math.abs(a-b)<1e-6;
     return e.t==='L'?n(e.x1,s.x1)&&n(e.y1,s.y1)&&n(e.x2,s.x2)&&n(e.y2,s.y2):n(e.cx,s.cx)&&n(e.cy,s.cy)&&n(e.r,s.r);
   }
-  function mepIdxFollow(v,q){
+  function mepIdxFollow(v,q,mesure){ // mesure : la cote lit l'entité elle-même (longueur, rayon, angle), pas seulement le point
     const h=q&&q.hint;
     if(!v||!h||(h.t!=='seg'&&h.t!=='ctr')||typeof h.i!=='number')return false;
     const g=mepGeoOf(v);if(!mepSuiviOk(v,g)||mepIdxSeen.get(q)===g)return false;
@@ -126655,7 +126664,8 @@ function filmFrame(){
     }
     const s=h.s;let e=null;
     // V1.7.51 : l'arête par son nom, sinon par son rang dans une vue aux mêmes traits (98-mep-73)
-    const N=mepSuiviTrouve(v,g,s,null);
+    const N=mepSuiviTrouve(v,g,s,null),p0=h.perdu;
+    mepSuiviPerdu.delete(h);delete h.perdu;
     if(N&&mepSuiviIdentique(s,N.p)){ // rien n'a bougé : seul l'index a pu changer
       const k=N.e?g.els.indexOf(N.e):-1;
       if(k>=0){if(!mepIdxSame(cur,s))h.i=k;delete h.c;}
@@ -126681,7 +126691,13 @@ function filmFrame(){
       });
       if(bc>Math.max(3,s.r))e=null;
     }
-    if(!e)return false; // entité disparue : dernière position connue
+    if(!e&&s.t==='L'&&!mesure){ // arête allongée ou fondue avec une voisine, toujours sous le point : elle, sans bouger le point
+      const k=mepSuiviSous(g,s,q);
+      if(k>=0){h.i=k;delete h.c;h.s=mepIdxSnap(g.els[k]);mepSuiviNote(v,g,h.s,g.els[k],s.n);return false;}
+    }
+    if(!e&&(s.t==='C'||s.t==='A'))e=mepSuiviCercleSeul(g,s); // cercle déplacé : le seul de même rayon tout près
+    // arête cachée sans nom, jamais vue disparaître : rien ne dit qu'elle n'est plus là (pas d'alerte)
+    if(!e){if(!h.c||s.n||p0){h.perdu=1;mepSuiviPerdu.add(h);}h.c=1;return false;} // entité disparue : dernière forme connue (h.s), jamais le trait qui a pris son rang (V1.8.17)
     if(s.t==='L'){
       const dx=s.x2-s.x1,dy=s.y2-s.y1,L2=dx*dx+dy*dy;
       const f=L2>1e-12?((q.x-s.x1)*dx+(q.y-s.y1)*dy)/L2:0;
@@ -126702,11 +126718,12 @@ function filmFrame(){
     const v1=mepView(sh,d.vid);if(!v1)return;
     // angle par trois points (pas angulaire repris de la 3D, 98-mep-77) : sommet et côtés suivent la pièce
     if(d.kind==='ang'&&d.o3){[d.o3,d.a,d.b].forEach(q=>{if(q&&q.hint)mepPtRefresh(sh,v1,q,null);});return;}
+    if(d.kind!=='ord')[d.a,d.b].forEach((q,i)=>mepSuiviPtAxe(sh,i&&d.vid2?mepView(sh,d.vid2):v1,q)); // points désignés par un trait d'axe (98-mep-73)
     // points accrochés par index d'entité : suivent la géométrie exacte (cote, ordonnées)
     if(d.kind==='ord'){mepIdxFollow(v1,d.o);(d.pts||[]).forEach(q=>mepIdxFollow(v1,q));}
     else{
       const v2=d.vid2?mepView(sh,d.vid2):v1;
-      if(mepIdxFollow(v1,d.a)&&d.kind==='len'&&!d.vid2&&d.b){
+      if(mepIdxFollow(v1,d.a,d.kind!=='dist')&&d.kind==='len'&&!d.vid2&&d.b){
         // longueur : ses 2 extrémités dessinées sont celles de l'arête retrouvée
         const e=mepEntByHint(v1,d.a.hint);
         if(e&&e.t==='L'){
@@ -126714,7 +126731,8 @@ function filmFrame(){
           d.a.x=sw?e.x2:e.x1;d.a.y=sw?e.y2:e.y1;d.b={x:sw?e.x1:e.x2,y:sw?e.y1:e.y2};
         }
       }
-      if(d.b&&v2)mepIdxFollow(v2,d.b);
+      if(d.b&&v2)mepIdxFollow(v2,d.b,d.kind!=='dist');
+      if(d.kind==='hole')mepSuiviPtTrou(sh,v1,d);
     }
     if(d.kind==='dist'){ // points d'intersection (accrochage imposé) : suivent leurs 2 entités
       mepIntRefresh(v1,d.a);if(d.b)mepIntRefresh(d.vid2?mepView(sh,d.vid2):v1,d.b);
@@ -126816,9 +126834,9 @@ function filmFrame(){
     if(typeof hint.i==='string'&&hint.i.indexOf('ax:')===0){ // trait d'axe (2026-10-22-013)
       const sh=mepSheetOfView(view);
       if(!sh)return null;
-      const H={ak:hint.i.slice(3),sk:hint.sk},e=mepSuiviAxeAuto(sh,view,H);
-      if(e&&H.ak!=null){const i='ax:'+H.ak;if(hint.i!==i)hint.i=i;if(H.sk&&hint.sk!==H.sk)hint.sk=H.sk;}
-      return e;
+      const H={ak:hint.i.slice(3),sk:hint.sk,id:hint.id},e=mepSuiviAxeAuto(sh,view,H);
+      if(e&&H.ak!=null){hint.i='ax:'+H.ak;['sk','id'].forEach(k=>{if(H[k])hint[k]=H[k];else delete hint[k];});}
+      return e||hint.s||null; // axe disparu : sa dernière place connue
     }
     if(hint.c&&hint.s)return hint.s; // arête suivie mais cachée dans la vue (98-mep-73)
     const g=mepGeoOf(view);
@@ -128221,11 +128239,12 @@ function filmFrame(){
     // une valeur désignée : elle seule en rouge (le reste du groupe en couleur normale), Suppr la retire
     if(hi!==null){const un=c=>String(c||'').replace(/\s*mepDimSel\b/g,'');L=Object.assign({},L,{class:un(L.class)});T=Object.assign({},T,{class:un(T.class)});}
     const Ls=Object.assign({},L,{class:L.class+' mepDimSel'}),Ts=Object.assign({},T,{class:T.class+' mepDimSel'});
+    const lo=mepPtLost(d.o),orange=S=>Object.assign({},S,{class:S.class+' mepDimLost'});
     [d.o].concat(d.pts||[]).forEach((p,k)=>{
-      const on=hi!==null&&k-1===hi,L1=on?Ls:L;
+      const on=hi!==null&&k-1===hi,pl=!d.__ghost&&(lo||mepPtLost(p)),L0=on?Ls:L,L1=pl?orange(L0):L0;
       // 2026-11-26 : « qu'une des cotes d'ordonnée soit une cote de référence » — p.ref : CETTE
       // valeur entre parenthèses, en gris, comme une cote de référence (d.ref) ; jamais l'origine
-      const rf=k>0&&!!p.ref,T0=on?Ts:T,T1=rf?Object.assign({},T0,{class:T0.class+' mepDimRef'}):T0;
+      const rf=k>0&&!!p.ref,T0=pl?orange(on?Ts:T):on?Ts:T,T1=rf?Object.assign({},T0,{class:T0.class+' mepDimRef'}):T0;
       mepDrawSnapExt(draw,L1,v,p); // intersection hors des entités : leurs prolongements
       // valeur toujours POSITIVE (distance à l'origine) — points des deux côtés du « 0 » compris
       const P=mepToSheet(v,p.x,p.y),val=Math.abs(mepOrdValue(d,p));
@@ -128282,9 +128301,10 @@ function filmFrame(){
     const sel=mepSt.selDim===d.id||!!(mepSt.lot&&mepSt.lot.dims.has(d.id));
     const ghost=!!d.__ghost;
     const col=sel?COL.sel:(d.ref?null:'#0a84ff');
-    const L={class:'mepDimL'+(sel?' mepDimSel':'')+(ghost?' mepDimGhost':'')};
+    const lost=!ghost&&d.kind!=='ord'&&mepDimLost(d)?' mepDimLost':''; // élément coté disparu de la pièce (98-mep-73) ; ordonnées : valeur par valeur
+    const L={class:'mepDimL'+(sel?' mepDimSel':'')+(ghost?' mepDimGhost':'')+lost};
     const LX={class:L.class+' mepDimX'}; // lignes de rappel (V0.23.4) : leur épaisseur propre (--mepLwExt)
-    const T={class:'mepDimT'+(sel?' mepDimSel':'')+(d.ref?' mepDimRef':'')+(ghost?' mepDimGhost':'')};
+    const T={class:'mepDimT'+(sel?' mepDimSel':'')+(d.ref?' mepDimRef':'')+(ghost?' mepDimGhost':'')+lost};
     const AR=sel?'url(#mepArrSel)':'url(#mepArr)';
     const ARS=sel?'url(#mepArrSSel)':'url(#mepArrS)';
     const hit=[];
@@ -129646,20 +129666,210 @@ function filmFrame(){
     return best;
   }
   /* trait d'axe AUTOMATIQUE désigné par une cote : sa clé contient sa position, elle change dès que le
-     trou bouge. sk (trou d'origine + rang) le désigne durablement ; sinon l'axe le plus proche de
-     l'ancienne position, lue dans la clé. H : porteur {ak, sk}, mis à jour. */
+     trou bouge. H : porteur {ak, sk, id}, mis à jour :
+       sk  trou d'origine + rang (axe tiré de perçages, vu de bout) ;
+       id  V1.8.17 (Fred, 16/12 : « Toujours des cotes qui perdent leurs refs après mise à jour 3D ! ») :
+           axe tiré d'un cylindre de la pièce (tout axe vu DE CÔTÉ, coupes comprises) — les perçages et les
+           arêtes circulaires nommées qu'il porte ; il n'avait aucune identité, le plus proche était pris.
+     Un axe masqué, ou les axes automatiques éteints : la cote suit quand même. Seulement ensuite, l'axe
+     le plus proche de l'ancienne position, lue dans la clé. */
+  const mepSuiviAxM=new WeakMap(); // géométrie de vue → Map(désignation → axe trouvé, ou null) : une seule recherche par changement
   function mepSuiviAxeAuto(sh,v,H){
     const L=mepAxisLines(sh,v),ak=String(H.ak||'');
     if(ak[0]!=='a')return L.find(p=>p.ak===ak)||null;
-    const ok=mepSuiviOk(v,mepGeoOf(v));
-    let e=(H.sk&&L.find(p=>p.sk===H.sk))||L.find(p=>p.ak===ak)||null;
-    if(!e&&ok){
-      const c=ak.slice(1).split('#')[0].split(',').map(Number),A=L.filter(p=>p.ak[0]==='a');
-      if(c.length===4)e=mepAxisTrackLine({els:A.filter(p=>p.t==='L')},{x1:c[0],y1:c[1],x2:c[2],y2:c[3]},null);
-      else if(c.length===3){let bc=Math.max(3,c[2]);A.forEach(p=>{if(p.t!=='C'&&p.t!=='A')return;const d=Math.hypot(p.cx-c[0],p.cy-c[1])+Math.abs(p.r-c[2]);if(d<bc){bc=d;e=p;}});}
-    }
-    if(e&&ok){H.ak=e.ak;if(e.sk)H.sk=e.sk;}
+    const g=mepGeoOf(v);if(!mepSuiviOk(v,g))return mepSuiviAxeCherche(sh,v,H,L,ak,false);
+    let M=mepSuiviAxM.get(g);if(!M)mepSuiviAxM.set(g,M=new Map());
+    const cle=h=>h.ak+'|'+(h.sk||'')+'|'+(h.id||[]).join('|'),k=cle(H);
+    if(M.has(k)){const e=M.get(k);return e&&(L.find(p=>p.ak===e.ak)||e);}
+    const e=mepSuiviAxeCherche(sh,v,H,L,ak,true);
+    M.set(cle(H),e);
     return e;
+  }
+  function mepSuiviAxeCherche(sh,v,H,L,ak,ok){
+    const c=ak.slice(1).split('#')[0].split(',').map(Number);
+    const sur=A=>(H.sk&&A.find(p=>p.sk===H.sk))||(ok&&H.id?mepSuiviAxeParId(v,A,H.id,c):null)||A.find(p=>p.ak===ak)||null;
+    let e=sur(L);
+    if(!e&&ok){
+      e=sur(mepSuiviAxesTous(sh,v));
+      const T=e?null:mepSuiviAxeTrous(H),f=T&&T.length===1?(doc.features||[]).find(x=>x&&x.id===T[0].fid):null;
+      if(f)return mepSuiviAxeDuTrou(v,H,f,T[0].pid,c); // perçage connu : son axe, même sans trait — perdu s'il est masqué
+      const A=L.filter(p=>p.ak[0]==='a'),max=T&&T.length===1?3:Infinity; // perçage supprimé : seulement un axe resté tout près
+      if(!e&&c.length===4){
+        e=mepAxisTrackLine({els:A.filter(p=>p.t==='L')},{x1:c[0],y1:c[1],x2:c[2],y2:c[3]},null);
+        if(e&&Math.hypot((e.x1+e.x2-c[0]-c[2])/2,(e.y1+e.y2-c[1]-c[3])/2)>max)e=null;
+      }else if(!e&&c.length===3){let bc=Math.min(max,Math.max(3,c[2]));A.forEach(p=>{if(p.t!=='C'&&p.t!=='A')return;const d=Math.hypot(p.cx-c[0],p.cy-c[1])+Math.abs(p.r-c[2]);if(d<bc){bc=d;e=p;}});}
+    }
+    if(e&&ok){
+      H.ak=e.ak;
+      if(e.sk){H.sk=e.sk;delete H.id;}
+      else{const n=mepSuiviAxeIds(v,e);if(n.length&&mepSuiviCorps(v).length){H.id=n.slice(0,8);delete H.sk;}} // sans noms à lire : l'identité connue est gardée
+    }
+    return e;
+  }
+  // tous les axes automatiques possibles de la vue, même éteints ou masqués
+  const mepSuiviTousM=new WeakMap();
+  function mepSuiviAxesTous(sh,v){
+    const g=mepGeoOf(v),m=mepSuiviTousM.get(v);
+    if(m&&m.g===g&&m.n===mepAxGen)return m.l;
+    let l=[];
+    try{const w=Object.assign({},v,{autoAxes:true,axHide:[],axes:[]});l=mepAxisLines(sh,w,mepAxisAutoGeom(sh,w));}catch(e){l=[];}
+    mepSuiviTousM.set(v,{g,n:mepAxGen,l});
+    return l;
+  }
+  // arêtes circulaires nommées d'un solide : [{o,d,nom}]
+  const mepSuiviCerM=new WeakMap();
+  function mepSuiviCercles(E){
+    let C=mepSuiviCerM.get(E);
+    if(!C){
+      C=[];
+      E.forEach(x=>{
+        if(!x.nom)return;
+        let G=null;try{G=c3EdgeGeo(x.pts);}catch(e){}
+        if(G&&G.kind==='circle')C.push({o:[G.c.x,G.c.y,G.c.z],d:[G.ax.x,G.ax.y,G.ax.z],nom:x.nom});
+      });
+      mepSuiviCerM.set(E,C);
+    }
+    return C;
+  }
+  // perçages de la pièce : [{fid,pid,o,d,on}]
+  function mepSuiviPercages(){
+    const out=[];
+    (doc.features||[]).forEach(f=>{
+      if(!f||f.type!=='hole')return;
+      const sk=(doc.sketches||[]).find(s=>s.id===f.sketchId);if(!sk)return;
+      let A=null;try{A=holeAxis(f,sk);}catch(e){}
+      if(!A||!A.pts||!A.dir)return;
+      const d=mepNorm([A.dir.x,A.dir.y,A.dir.z]);
+      A.pts.forEach(P=>out.push({fid:f.id,pid:P.id,o:[P.x,P.y,P.z],d,on:f.visible!==false}));
+    });
+    return out;
+  }
+  // ce que porte l'axe p tiré d'un cylindre : ['h:fid/pid', nom d'arête…], vide sinon
+  const mepSuiviIdM=new WeakMap();
+  function mepSuiviAxeIds(v,p){
+    let n=mepSuiviIdM.get(p);if(n)return n;
+    n=[];
+    const g=p.src&&p.src.length===1&&p.src[0]&&p.src[0].rev;
+    if(g){
+      try{mepSuiviPercages().forEach(h=>{if(h.on&&mepRevSameAxis(g,h,0.02))n.push('h:'+h.fid+'/'+h.pid);});}catch(e){}
+      mepSuiviCorps(v).forEach(c=>mepSuiviCercles(c.E).forEach(x=>{if(n.indexOf(x.nom)<0&&mepRevSameAxis(g,x,0.02))n.push(x.nom);}));
+    }
+    mepSuiviIdM.set(p,n);
+    return n;
+  }
+  // l'axe qui porte le plus de ces noms ; à égalité (croix : 2 traits), même direction que l'ancien (c) puis le plus proche
+  function mepSuiviAxeParId(v,A,ids,c){
+    let best=null,bs=0;
+    A.forEach(p=>{
+      if(p.ak[0]!=='a'||p.sk||(p.t==='L')!==(c.length===4))return;
+      const n=mepSuiviAxeIds(v,p).filter(x=>ids.indexOf(x)>=0).length;if(!n)return;
+      let s=n;
+      if(p.t==='L'){
+        const ax=c[2]-c[0],ay=c[3]-c[1],bx=p.x2-p.x1,by=p.y2-p.y1,m=Math.hypot(ax,ay)*Math.hypot(bx,by)||1;
+        if(Math.abs(ax*by-ay*bx)/m>0.035)return;
+        s+=0.5/(1+Math.hypot((p.x1+p.x2-c[0]-c[2])/2,(p.y1+p.y2-c[1]-c[3])/2));
+      }
+      if(s>bs){bs=s;best=p;}
+    });
+    return best;
+  }
+  // perçages qui désignent l'axe H : [{fid,pid}]
+  function mepSuiviAxeTrous(H){
+    const m=H.sk?/:(.*)\.\d+$/.exec(H.sk):null;
+    return (m?m[1].split(','):(H.id||[]).filter(x=>x.slice(0,2)==='h:').map(x=>x.slice(2))).map(x=>{const i=x.lastIndexOf('/');return{fid:x.slice(0,i),pid:x.slice(i+1)};});
+  }
+  // axe d'un perçage sans trait dans la vue : l'ancien trait (c), ramené sur le perçage ; null : masqué, point supprimé
+  function mepSuiviAxeDuTrou(v,H,f,pid,c){
+    if(c.length!==4)return null;
+    const h=mepSuiviPercages().find(x=>x.fid===f.id&&x.pid===pid);if(!h||!h.on)return null;
+    const b=mepBasisOf(v),x=mepDot(h.o,b.u),y=mepDot(h.o,b.v),L=Math.hypot(c[2]-c[0],c[3]-c[1]);if(!(L>1e-9))return null;
+    const ux=(c[2]-c[0])/L,uy=(c[3]-c[1])/L;
+    let dx=x-(c[0]+c[2])/2,dy=y-(c[1]+c[3])/2;
+    if(Math.abs(mepDot(h.d,b.dir))<0.999){const t=dx*ux+dy*uy;dx-=t*ux;dy-=t*uy;} // de côté : il reste à sa place le long de l'axe
+    return{t:'L',x1:c[0]+dx,y1:c[1]+dy,x2:c[2]+dx,y2:c[3]+dy,ak:H.ak,sk:H.sk,ann:null};
+  }
+  /* point de cote désigné par un trait d'axe (hint.i = « ax:<clé> ») : cote entre 2 droites, droite et cercle,
+     angle… Jusqu'à V1.8.16 la cote retrouvait l'axe sans y ramener le point : elle gardait ses valeurs et sa
+     place d'avant. h.s = l'axe tel qu'il était : le point garde sa place relative le long de lui. */
+  function mepSuiviPtAxe(sh,v,q){
+    const h=q&&q.hint;if(!h||!v||typeof h.i!=='string'||h.i.indexOf('ax:')!==0)return;
+    const s=h.s,e=mepEntByHint(v,h),ok=mepSuiviOk(v,mepGeoOf(v));
+    if(!e||e===s){if(ok)mepSuiviPerdu.add(h);return;}
+    mepSuiviPerdu.delete(h);
+    if(e.t!=='L'){q.x=e.cx;q.y=e.cy;if(ok)h.s=mepIdxSnap(e);return;}
+    let o={t:'L',x1:e.bx1!=null?e.bx1:e.x1,y1:e.by1!=null?e.by1:e.y1,x2:e.bx2!=null?e.bx2:e.x2,y2:e.by2!=null?e.by2:e.y2};
+    const dx=o.x2-o.x1,dy=o.y2-o.y1,L2=dx*dx+dy*dy;if(!(L2>1e-12))return;
+    if(s&&s.t==='L'){
+      if(mepSuiviIdentique(s,o))return;
+      const ax=s.x2-s.x1,ay=s.y2-s.y1,l2=ax*ax+ay*ay,f=l2>1e-12?((q.x-s.x1)*ax+(q.y-s.y1)*ay)/l2:0,k=ax*dx+ay*dy<0?1-f:f;
+      q.x=o.x1+dx*k;q.y=o.y1+dy*k;
+    }else{ // plan d'avant : le point revient d'équerre sur l'axe
+      const f=((q.x-o.x1)*dx+(q.y-o.y1)*dy)/L2,x=o.x1+dx*f,y=o.y1+dy*f;
+      if(Math.hypot(x-q.x,y-q.y)>1e-6){q.x=x;q.y=y;}
+    }
+    if(ok)h.s=o;
+  }
+  /* cotation de perçage posée sur un trait (trou vu de côté ou en coupe) : sa pointe reste sur un trait de CE
+     perçage. La paroi d'un cylindre n'a pas de nom : suivie par la forme, elle pouvait passer sur un autre trait,
+     et une pointe posée à plus de 0,6 mm de son trait ne suivait rien. */
+  function mepSuiviPtTrou(sh,v,d){
+    const q=d.a,h=q&&q.hint,g=mepGeoOf(v);
+    if(h&&h.t==='ctr'&&typeof h.i==='number'&&d.holeFid&&mepSuiviOk(v,g)){mepSuiviCtrTrou(sh,v,g,d);return;}
+    if(!h||h.t!=='seg'||typeof h.i!=='number'||!d.holeFid||!mepSuiviOk(v,g))return;
+    const duTrou=(e,i)=>{if(!e||e.t!=='L'||e.k==='thread'||e.k==='threadH')return false;let m=null;try{m=mepHoleAtLine(sh,v.id,e,i);}catch(x){}return !!m&&m.f.id===d.holeFid;};
+    if(h.s&&!h.c&&duTrou(g.els[h.i],h.i))return;
+    let best=-1,bd=Infinity;
+    g.els.forEach((e,i)=>{if(!duTrou(e,i))return;const k=mepSegDist(q,e);if(k<bd-1e-9){bd=k;best=i;}});
+    if(best<0)return;
+    const e=g.els[best],dx=e.x2-e.x1,dy=e.y2-e.y1,t=Math.max(0,Math.min(1,((q.x-e.x1)*dx+(q.y-e.y1)*dy)/(dx*dx+dy*dy||1)));
+    q.x=e.x1+dx*t;q.y=e.y1+dy*t;
+    h.i=best;delete h.c;h.s=mepIdxSnap(e);mepSuiviNote(v,g,h.s,e,null);
+    mepSuiviPerdu.delete(h);
+  }
+  /* cotation de perçage vue de bout : son cercle suivi par la forme se perdait dès que le trou bougeait de plus
+     que son rayon (MERLIN-44-007 : trou déplacé de 11 mm, cotation restée dans le vide). Le perçage est connu :
+     le cercle de CE perçage, de même rayon, le plus près de l'ancienne place. */
+  function mepSuiviCtrTrou(sh,v,g,d){
+    const q=d.a,h=q.hint,du=(e,i)=>{if(!e||(e.t!=='C'&&e.t!=='A'))return false;let m=null;try{m=mepHoleAt(sh,v.id,e,i);}catch(x){}return !!m&&m.f.id===d.holeFid;};
+    const cur=h.c?null:g.els[h.i];
+    if(cur&&du(cur,h.i)&&Math.hypot(cur.cx-q.x,cur.cy-q.y)<1e-6)return;
+    const r0=h.s&&h.s.r!=null?h.s.r:cur?cur.r:null;
+    let best=-1,bd=Infinity;
+    g.els.forEach((e,i)=>{if(!du(e,i))return;const k=Math.hypot(e.cx-q.x,e.cy-q.y)+(r0!=null?20*Math.abs(e.r-r0):0);if(k<bd-1e-9){bd=k;best=i;}});
+    if(best<0)return;
+    const e=g.els[best];q.x=e.cx;q.y=e.cy;
+    h.i=best;delete h.c;delete h.perdu;h.s=mepIdxSnap(e);mepSuiviNote(v,g,h.s,e,null);
+    mepSuiviPerdu.delete(h);
+  }
+  /* derniers recours, quand ni le nom ni la forme ne retrouvent l'élément (V1.8.17, rejeu des plans de Fred) :
+     droite : un trait de la vue sur la même droite, qui passe sous le point (arête allongée, fondue) ;
+     cercle : le cercle de même rayon le plus proche, à moins de 10 mm, sans autre cercle de ce rayon à moins
+     du double de cette distance (perçages en ligne : on ne choisit pas). */
+  function mepSuiviSous(g,L,q){
+    const dx=L.x2-L.x1,dy=L.y2-L.y1,l=Math.hypot(dx,dy);if(!(l>1e-9))return -1;
+    let k=-1,bd=Infinity;
+    g.els.forEach((x,i)=>{
+      if(x.t!=='L'||x.k==='thread'||x.k==='threadH'||(L.k&&x.k&&L.k!==x.k&&(L.k==='hidden'||x.k==='hidden')))return;
+      const ex=x.x2-x.x1,ey=x.y2-x.y1,el=Math.hypot(ex,ey);if(!(el>1e-9))return;
+      if(Math.abs(dx*ey-dy*ex)/(l*el)>1e-3||Math.abs((L.x1-x.x1)*ey-(L.y1-x.y1)*ex)/el>0.01)return;
+      const d=mepSegDist(q,x);if(d<0.01&&d<bd){bd=d;k=i;}
+    });
+    return k;
+  }
+  function mepSuiviCercleSeul(g,s){
+    const C=g.els.filter(e=>(e.t==='C'||e.t==='A')&&Math.abs(e.r-s.r)<0.01).map(e=>[Math.hypot(e.cx-s.cx,e.cy-s.cy),e]).sort((a,b)=>a[0]-b[0]);
+    if(!C.length||C[0][0]>10)return null;
+    if(C.some(c=>c!==C[0]&&c[0]<2*C[0][0]&&Math.hypot(c[1].cx-C[0][1].cx,c[1].cy-C[0][1].cy)>0.01))return null;
+    return C[0][1];
+  }
+  /* références perdues : l'arête, l'axe ou le perçage coté n'est plus dans la pièce. La cote garde sa dernière
+     place et sa dernière valeur ; elle est dessinée en orange à l'écran (jamais à l'export). */
+  const mepSuiviPerdu=new WeakSet(); // références (hint)
+  function mepPtLost(q){return!!(q&&q.hint&&mepSuiviPerdu.has(q.hint));}
+  function mepDimLost(d){
+    if(!d||!(doc.mep&&doc.mep.sheets||[]).some(s=>(s.views||[]).some(v=>v&&v.id===d.vid)))return false; // vue absente : cote jamais dessinée
+    if(d.kind==='hole'&&d.holeFid&&!(doc.features||[]).some(f=>f&&f.id===d.holeFid&&f.visible!==false))return true;
+    return[d.a,d.b,d.o,d.o3].concat(d.pts||[]).some(mepPtLost);
   }
   // clé durable d'un axe automatique tiré de perçages (p.src) ; null sinon
   function mepSuiviAxeCle(p){
@@ -133451,18 +133661,20 @@ function filmFrame(){
        d'axe était recherché parmi les ARÊTES : l'arête parallèle la plus proche (bord d'un lobe) le
        remplaçait et le point sautait. Un axe se retrouve parmi les axes : même clé, sinon le plus proche. */
     let axs=null;
+    mepSuiviPerdu.delete(h);
     const axList=()=>{if(!axs){axs=[];try{axs=mepAxisLines(mepSheetOfView(v),v)||[];}catch(e){}}return axs;};
     const ne=h.e.map(s=>{
       if(s.ak){
-        const L=axList(),same=L.find(p=>p.ak===s.ak&&p.t===s.t);
-        if(same)return mepSnapEntOf(same);
+        const L=axList(),H={ak:s.ak,sk:s.sk,id:s.id},same=mepSuiviAxeAuto(mepSheetOfView(v),v,H); // par son identité (98-mep-73)
+        if(same&&same.t===s.t){const o=mepSnapEntOf(same);if(H.sk)o.sk=H.sk;if(H.id)o.id=H.id;return o;}
+        if(String(s.ak)[0]==='a'){mepSuiviPerdu.add(h);return s;}
         if(s.t==='L'){const e=mepAxisTrackLine({els:L.filter(p=>p.t==='L')},s,null);return e?mepSnapEntOf(e):s;}
         let b=null,bc=Infinity;
         L.forEach(p=>{if(p.t!==s.t)return;const c=Math.hypot(p.cx-s.cx,p.cy-s.cy)+Math.abs(p.r-s.r);if(c<bc){bc=c;b=p;}});
         return b&&bc<=Math.max(3,s.r)?mepSnapEntOf(b):s;
       }
       if(mepSuiviVu.get(s)===g)return s;
-      if(s.t==='L'){const R=mepSuiviTrouve(v,g,s,()=>mepAxisTrackLine(g,s,null));return R?garde(R,s):s;}
+      if(s.t==='L'){const R=mepSuiviTrouve(v,g,s,()=>mepAxisTrackLine(g,s,null));if(!R)mepSuiviPerdu.add(h);return R?garde(R,s):s;}
       const R=mepSuiviTrouve(v,g,s,null);if(R)return garde(R,s);
       let b=null,bc=Infinity;
       (g.els||[]).forEach(e=>{
@@ -133470,6 +133682,7 @@ function filmFrame(){
         if(Math.abs(e.r-s.r)>Math.max(0.05,0.2*s.r))return;
         const c=Math.hypot(e.cx-s.cx,e.cy-s.cy)+Math.abs(e.r-s.r);if(c<bc){bc=c;b=e;}
       });
+      if(!(b&&bc<=Math.max(3,s.r)))mepSuiviPerdu.add(h);
       return b&&bc<=Math.max(3,s.r)?garde({e:b,p:b},s):s;
     });
     let p=null,bd=Infinity;
@@ -134808,6 +135021,12 @@ function filmFrame(){
     const h=document.createElement('h4');
     h.textContent={len:'Longueur',dist:'Distance',rad:'Rayon',dia:'Diamètre',ang:'Angle',hole:'Cotation perçage',note:'Note',ord:'Cotation d’ordonnées '+String(d.axis||'x').toUpperCase()}[d.kind]||'Cote';
     root.appendChild(h);
+    if(mepDimLost(d)){
+      const n=document.createElement('div');n.className='note';n.style.color='#ff9500';
+      n.textContent=d.kind==='ord'?'⚠ Les valeurs en orange visent un élément qui n’existe plus dans la pièce : elles gardent leur dernière place. À retirer (clic dessus, Suppr), ou à reposer sur un autre élément.'
+        :'⚠ L’élément coté n’existe plus dans la pièce : la cote garde sa dernière place et sa dernière valeur. À supprimer, ou à reposer sur un autre élément.';
+      root.appendChild(n);
+    }
     if(d.kind==='note'||d.kind==='ord'){
       const n=document.createElement('div');n.className='note';n.style.whiteSpace='pre-line';
       const r=document.createElement('div');r.className='row';
@@ -134939,6 +135158,7 @@ function filmFrame(){
     if(bw===undefined)bw=mepExportBW();
     // 2026-10-22-012 : les poignées d'axe (interface) ne sortent jamais
     try{clone.querySelectorAll('.mepAxisHandle,.mepAxisSrc').forEach(e=>e.parentNode&&e.parentNode.removeChild(e));}catch(e){} // + halo des traits d'origine (2026-11-26)
+    try{clone.querySelectorAll('.mepDimLost').forEach(e=>e.classList.remove('mepDimLost'));}catch(e){} // cote à revoir : repère d'écran (V1.8.17)
     const st=clone.style,set=(k,v)=>{try{st.setProperty(k,v);}catch(e){st[k]=v;}};
     if(bw){
       try{st.removeProperty('--mepDimCol');}catch(e){delete st['--mepDimCol'];}
@@ -135460,7 +135680,7 @@ function filmFrame(){
       holeText:mepHoleFeatureText,holeTol:d=>mepHoleTol(d),
       holeCallout:mepHoleCallout,holeAt:mepHoleAt,holeAtLine:mepHoleAtLine,holeDraft:mepHoleDraft,autoHoles:mepAutoHoles,
       fmt:mepFmtNum,
-      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),skAddPt:pt=>mepSkAddPt(mepSheet(),pt),skHit:P=>mepSkHit(mepSheet(),P),skDraw:mk=>{const sh=mepSheet();mepDrawSkCtx(mk,sh,mepSkCtx(sh,false),'sheet');},ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
+      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),dimLost:d=>mepDimLost(d),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),skAddPt:pt=>mepSkAddPt(mepSheet(),pt),skHit:P=>mepSkHit(mepSheet(),P),skDraw:mk=>{const sh=mepSheet();mepDrawSkCtx(mk,sh,mepSkCtx(sh,false),'sheet');},ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
       imgRect:(view,img)=>mepImg3dRect(view,img),
       shadeTri:(view,A,B,C,col,op)=>mepShadeTri(view,A,B,C,col,op),
       shadeFaces:view=>mepShadedFaces(view),

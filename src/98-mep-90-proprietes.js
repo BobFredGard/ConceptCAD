@@ -988,6 +988,12 @@
     const h=document.createElement('h4');
     h.textContent={len:'Longueur',dist:'Distance',rad:'Rayon',dia:'Diamètre',ang:'Angle',hole:'Cotation perçage',note:'Note',ord:'Cotation d’ordonnées '+String(d.axis||'x').toUpperCase()}[d.kind]||'Cote';
     root.appendChild(h);
+    if(mepDimLost(d)){
+      const n=document.createElement('div');n.className='note';n.style.color='#ff9500';
+      n.textContent=d.kind==='ord'?'⚠ Les valeurs en orange visent un élément qui n’existe plus dans la pièce : elles gardent leur dernière place. À retirer (clic dessus, Suppr), ou à reposer sur un autre élément.'
+        :'⚠ L’élément coté n’existe plus dans la pièce : la cote garde sa dernière place et sa dernière valeur. À supprimer, ou à reposer sur un autre élément.';
+      root.appendChild(n);
+    }
     if(d.kind==='note'||d.kind==='ord'){
       const n=document.createElement('div');n.className='note';n.style.whiteSpace='pre-line';
       const r=document.createElement('div');r.className='row';

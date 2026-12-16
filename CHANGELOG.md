@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1048 versions**, de `2026-09-28b` à `V1.8.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1049 versions**, de `2026-09-28b` à `V1.8.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12308,3 +12308,29 @@ Fred : « J'aimerais pouvoir prendre un STEP d'un import et créer un sous-compo
 **Vérifié** : vérin de Fred (copie hors dépôt) — tige sortie, 4 relations et 2 vis inchangées, mêmes positions, même vue, Ctrl+Z / Ctrl+Y.
 
 **Tests** : `test_import_sous_composant` (STEP de deux pièces fabriqué par le test, MERLIN-37-000 : sous-ensemble de 14 pièces, pièces au fond, relations, noms, annulation, suppression définitive 2 → 1, rejeu sans la pièce supprimée) ; ci 312/312.
+
+## V1.8.18 - PLAN : les cotes retrouvent leurs références après une mise à jour du 3D (16/12/2026)
+
+Fred (MERLIN-43-005) : « Toujours des cotes qui perdent leurs refs après mise à jour 3D ! »
+
+**Causes** (trouvées en rejouant les 20 sauvegardes de MERLIN-43-005, plan de la version N sur le 3D de la version N+1) :
+
+- **cote entre deux traits d'axe** (« 20 ±0,01 » de la coupe) : l'axe était bien retrouvé, mais rien ne ramenait les points de la cote dessus. La cote gardait sa place et sa valeur d'avant ; les rappels tombaient à côté des axes ;
+- **axe vu de côté** (cylindre, coupe) : il n'avait aucune identité, l'axe le plus proche de l'ancienne place était pris (le mauvais dès qu'un trou bouge de plus que l'écart entre deux trous) ;
+- **cotation de perçage** posée sur un trait (vue de côté, coupe) à plus de 0,6 mm de lui : elle ne suivait rien. Vue de bout, son cercle se perdait dès que le trou bougeait de plus que son rayon (MERLIN-44-007 : trou déplacé de 11 mm, cotation restée dans le vide) ;
+- **élément supprimé** (arrondi R2,2 retiré) : la cote lisait le trait qui avait pris son numéro et affichait une valeur fausse (« R17,04 » au lieu de R2,2) ;
+- **intersections** posées sur un axe : même défaut que les axes vus de côté.
+
+**Correctif** (98-mep-73, 98-mep-70, 98-mep-86) :
+
+- un axe tiré d'un cylindre est désigné par ce qu'il porte : le ou les perçages (`h:fonction/point`) et les arêtes circulaires nommées. Il est retrouvé même masqué ou si les axes automatiques sont éteints ; un perçage sans trait dans la vue donne quand même son axe ;
+- les points désignés par un axe le suivent (`mepSuiviPtAxe`), en gardant leur place le long de lui. Les plans enregistrés avant se réparent seuls à l'ouverture : la « 20 ±0,01 » de MERLIN-43-005 revient sur ses axes ;
+- la cotation de perçage reste sur un trait ou un cercle de SON perçage (`mepSuiviPtTrou`, `mepSuiviCtrTrou`) ;
+- derniers recours prudents : pour une distance, une arête allongée ou fondue qui passe toujours sous le point ; un cercle déplacé, s'il est le seul de même rayon à moins de 10 mm ;
+- **cote perdue** : si l'élément coté n'existe plus, la cote garde sa dernière place et sa dernière valeur, jamais celle d'un autre trait. Elle est dessinée **en orange à l'écran** (jamais à l'export ni à l'impression) ; son panneau dit qu'elle est à supprimer ou à reposer. Pour les ordonnées, seules les valeurs perdues passent en orange.
+
+**Vérifié** en rejouant les sauvegardes NumPLans des plans de Fred (57 plans, 398 changements de 3D, 4 182 cotes ; plan de la version N sur le 3D de la version N+1, ancien et nouveau code) : aucune cote qui suivait ne se détache. Ancien code : 59 cotes détachées par le changement, aucune signalée, et des valeurs fausses (R17,04, 90° au lieu de 15°…) ; nouveau : 51, dont 44 en orange (les 7 autres sont des cotes reprises de la 3D dans des vues de détail, inchangées). MERLIN-43-005 suit tout son historique. À l'ouverture des dernières versions, l'orange ne marque que des cotes déjà restées dans le vide dans le fichier (trou ou arrondi déplacé de 3 à 5 mm, perçage M4 supprimé…).
+
+**Limites** : contours de cylindres, traits de coupe, STEP et composants d'assemblage restent suivis par leur forme seulement ; un axe automatique masqué ou allongé (`axHide`, `axExt`) est retenu par sa place et revient après un grand déplacement.
+
+**Tests** : `test_mep_suivi_axes` (vraie pièce : axes vus de côté, perçages et cercles déplacés, plan d'avant la correction, intersections, arête disparue puis revenue, cotation de perçage vue de bout, cercle déplacé ; 14 échecs sans la correction) ; tous les `test_mep_*` ; `npm run ci`.

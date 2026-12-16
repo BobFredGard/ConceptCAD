@@ -77,6 +77,8 @@
     .mepDimL.mepDimSel{stroke:#ff3b30!important}
     .mepDimT.mepDimSel{fill:#ff3b30!important}
     .mepDimL.mepGdtFill{fill:var(--mepDimCol,#111)}
+    /* cote dont l'élément coté n'existe plus dans la pièce (V1.8.17) : orange, à l'écran seulement */
+    .mepDimL.mepDimLost{stroke:#ff9500}.mepDimT.mepDimLost{fill:#ff9500}.mepDimL.mepGdtFill.mepDimLost{fill:#ff9500}
     .mepDimL.mepGdtFill.mepDimSel{fill:#ff3b30!important}
     .mepLbl{font-family:sans-serif;font-size:var(--mepLblH,7px);fill:var(--mepText,#111);font-weight:700;paint-order:stroke;stroke:var(--mepPaper,#fff);stroke-width:1.6;stroke-linejoin:round}
     #mepSvg,#mepSvg *{-webkit-user-select:none;-moz-user-select:none;user-select:none}
