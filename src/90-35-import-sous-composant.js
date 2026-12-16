@@ -20,6 +20,75 @@ function importPieceComposable(fid){
   return !!(f&&f.src&&f.src.fmt==='step'&&!f.derive&&!f.repeatId);
 }
 
+/* ── V1.8.19 : la DERNIÈRE pièce d'un STEP ──
+   Fred, 16/12 (vérin, piston sorti en sous-composant) : « où est passé le corps du vérin ? […] dans l'arbre ? Il
+   est où ? » — un STEP réduit à une pièce n'a plus d'arborescence (impOcc absent) : le corps restait sous le seul nom
+   du fichier, introuvable, et absent du mode Assembler. Il a maintenant sa ligne 🧊, sous son nom (f.piece1, noté au
+   partage ; à défaut le nom de la fonction), en Modéliser comme en Assembler ; clic droit → « 🧩 Créer un
+   sous-composant » : « pour que je puisse le transformer en composant aussi ». Il n'y a plus rien à partager : le
+   corps qui porte l'import devient un composant (48 : asmCmdFromBodies), nommé comme la pièce. */
+function importPieceSeule(f){
+  // nom de l'unique pièce d'un STEP sans arborescence, ou null (montrée dans un assemblage, ou après un partage)
+  if(!f||f.type!=='import'||!importPieceComposable(f.id)||f.visible===false)return null;
+  if(typeof importTreeOf==='function'&&importTreeOf(f))return null;
+  const e=importGeom.get(f.id),m=f._mesh||(e&&e.mesh);if(!m||importDefOcc({mesh:m}))return null; // lu, d'une seule pièce
+  if(!f.piece1&&!(typeof asm!=='undefined'&&asm&&asm.comps.length>1))return null;
+  if(!f.piece1&&f._piece1===undefined){ // partagé avant V1.8.19 : le nom du produit, lu dans le fichier rangé
+    const u8=f.src&&importSrc.get(f.src.key);f._piece1=u8?importStepNomPiece(u8):undefined;}
+  return String(f.piece1||f._piece1||f.name);
+}
+function importStepNomPiece(u8){
+  // nom de l'unique pièce (produit qui n'en contient pas d'autre) d'un STEP, ou null
+  if(!u8||u8.length>3e7)return null;
+  let t='';try{t=new TextDecoder('latin1').decode(u8);}catch(e){return null;}
+  const P={},F={},D={},rel=new Set(),usage={},re=/#(\d+)\s*=\s*([A-Z_0-9]+)\s*\(([\s\S]*?)\)\s*;/g,ref=s=>(s.match(/#\d+/g)||[]).map(x=>x.slice(1));
+  for(let m;(m=re.exec(t));){
+    const ty=m[2],a=m[3];
+    if(ty==='PRODUCT'){const q=/'((?:[^']|'')*)'/.exec(a);if(q)P[m[1]]=q[1].replace(/''/g,"'");}
+    else if(ty.indexOf('PRODUCT_DEFINITION_FORMATION')===0){const r=ref(a);if(r[0])F[m[1]]=r[0];}
+    else if(ty==='PRODUCT_DEFINITION'){const r=ref(a);if(r[0])D[m[1]]=r[0];}
+    else if(ty==='NEXT_ASSEMBLY_USAGE_OCCURRENCE'){const r=ref(a);if(r[0])rel.add(r[0]);
+      // le nom de l'occurrence d'abord, comme l'arborescence (importStepTree)
+      const q=a.match(/'((?:[^']|'')*)'/g)||[],n=q[1]&&q[1].slice(1,-1).replace(/''/g,"'");if(r[1]&&n)usage[r[1]]=n;}
+  }
+  const N=[...new Set(Object.keys(D).filter(d=>!rel.has(d)).map(d=>usage[d]||P[F[D[d]]]).filter(Boolean))];
+  return N.length===1?N[0]:null;
+}
+function importPieceSeuleRow(L,f,lvl,path){
+  // la ligne 🧊 de la dernière pièce ; path : instance du composant qui porte le STEP
+  const nm=importPieceSeule(f);if(!nm)return false;
+  const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  // déjà un composant à elle seule (le piston sorti) : rien à en faire de plus
+  const C=asm&&asm.comps.find(c=>c&&c.doc&&(c.doc.features||[]).includes(f)),D=C&&C.doc;
+  const seul=!!(C&&C.id!==asm.root&&!(C.occ||[]).length&&(D.features||[]).every(g=>g===f||(g&&g.type!=='import'&&g.body===f.body))&&!(D.sketches||[]).length);
+  L.push({lvl,cls:'tnode',title:'Pièce du STEP « '+f.name+' »'+(seul?' · c’est déjà un composant à elle seule':' · clic droit = en faire un composant'),
+    html:'<span class="tri"></span><span>🧊</span><span class="nm">'+esc(nm)+'</span>',
+    on:{ctx:e=>{if(seul)return;try{mfPop({getBoundingClientRect:()=>({left:e.clientX,right:e.clientX+200,top:e.clientY-6,bottom:e.clientY-6,width:200,height:0})},
+      [{html:'🧩 Créer un sous-composant',fn:()=>importStepEnComposant(f.id,path)}]);}catch(err){}}}});
+  return true;
+}
+function importStepEnComposant(fid,path){
+  // le corps qui porte le STEP (une seule pièce) devient un composant, nommé comme la pièce
+  const R0=importFeatFind(fid);if(!R0)return null;
+  const P=Array.isArray(path)?path.slice():asm?asm.path.slice():[];
+  const faire=()=>{
+    const R=importFeatFind(fid);if(!R||R.c){try{faceEl.textContent='Modélisez d’abord le composant qui porte le STEP.';}catch(e){}return null;}
+    const f=R.f,B=doc.bodies||[],bid=B.some(b=>b.id===f.body)?f.body:(B[0]&&B[0].id);if(!bid)return null;
+    const nm=importCompNom(importPieceSeule(f)||f.piece1||f.name);
+    let col=null;try{col=bodyColorOf(bid);}catch(e){}
+    const r=asmCmdFromBodies([bid]),m=r&&r.made&&r.made[0];if(!m)return null;
+    m.comp.name=nm;m.comp.doc.name=nm;m.occ.name=nm+':1';
+    // comme le piston sorti (importPieceComposant) : le corps prend le nom de la pièce et garde sa couleur
+    {const b=(m.comp.doc.bodies||[])[0];if(b){b.name=nm;if(col>0&&!(b.color>0))b.color=col;}}
+    try{asmBuildSnapshots();asmNotify();renderTree();}catch(e){}
+    try{asmShow(asm.path.slice(),'asm',m.occ.id);asmNotify();}catch(e){}
+    try{faceEl.textContent='🧩 « '+nm+' » est un composant, à la même place : 🧲 Relations… ou 🔗 pour le contraindre  —  Ctrl+Z pour annuler.';}catch(e){}
+    return m;
+  };
+  if(R0.c||asmMode==='asm'){asmOuvrir(P,faire);return null;}
+  return faire();
+}
+
 /* ── noms de faces d'un import : rang → nouveau nom ── */
 function importDefNoms(fid,brep,cotes){
   // cotes : [{fid, nouv, ici}] — nouv[occurrence] ≥ 0 : la pièce est dans le fichier de ce côté ; ici (Set, facultatif) :
@@ -127,10 +196,11 @@ async function importPieceComposant(fid,occ,name,path){
   if(typeof skEdit!=='undefined'&&skEdit){dire('Fermez d’abord l’esquisse.');return null;}
   const R=importFeatFind(fid);if(!R||!importPieceComposable(fid))return null;
   const f=R.f,d=R.d,e=importGeom.get(fid),O=importDefOcc(e);
+  if(e&&e.brep&&!O)return importStepEnComposant(fid,path); // V1.8.19 : une seule pièce, rien à partager
   if(!e||!e.brep||!O){alert('Le STEP « '+f.name+' » n’est pas encore lu : réessayez dans un instant.');return null;}
   const del=importDelOf(f),V=new Set((occ||[]).filter(i=>i>=0&&i<O.nOcc&&!del.has(i)));if(!V.size)return null;
   const tous=[...Array(O.nOcc).keys()],reste=tous.filter(i=>!V.has(i)&&!del.has(i));
-  if(!reste.length){alert('« '+f.name+' » ne contient que cette pièce : il n’y a rien à en séparer.\nClic droit sur son corps → « Créer un composant depuis ce corps ».');return null;}
+  if(!reste.length)return importStepEnComposant(fid,path); // V1.8.19 : tout le STEP (pièces supprimées mises à part)
   // fonctions qui travaillent sur ce corps : déplacements et échelles suivent, les autres restent à l'import
   const B=d.bodies||[],bid=B.some(b=>b.id===f.body)?f.body:(B[0]&&B[0].id),sur=g=>(B.some(b=>b.id===g.body)?g.body:B[0]&&B[0].id)===bid;
   const apres=(d.features||[]).slice(d.features.indexOf(f)+1),moves=apres.filter(g=>g&&sur(g)&&!g.repeatId&&(g.type==='bmove'||(g.type==='bscale'&&!g.copy)));
@@ -179,6 +249,10 @@ async function importPieceComposant(fid,occ,name,path){
     // l'import, sans elle
     if(N.e!==e){importDefEmpiler(fid,f.src.key,e);importDefEmpiler(fid,N.key,N.e);importDefPoser(d,f,e,N,V);}
     else importDefRenumCoul(d,f,e,e,N.C,V);
+    // V1.8.19 : un côté réduit à une pièce perd son arborescence : son nom est gardé pour la ligne 🧊 de l'arbre
+    {const feuille=i=>{const q=[O.tree];while(q.length){const n=q.shift();if(!n)continue;if(!(n.k||[]).length&&(n.o||[]).length===1&&n.o[0]===i)return n.n;q.push(...(n.k||[]));}return null;};
+      if(reste.length===1&&!importDefOcc(N.e)){const n=feuille(reste[0]);if(n)f.piece1=n;}
+      if(V.size===1&&!importDefOcc(M.e)){const n=feuille([...V][0]);if(n)g.piece1=n;}}
     if(tr)cites.forEach(x=>{importDefNomsDans(x.doc,fid,tr);importDefNomsDans(x.occ,fid,tr);});
     asm.comps.push(c);C.occ.push(o);
     suivent.forEach(r=>{r.x.path=r.x.path.concat(o.id);});

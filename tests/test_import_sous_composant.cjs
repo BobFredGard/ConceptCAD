@@ -168,9 +168,33 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
           o.fondNoms=(o.fondNoms||'')+(nC===m.Size()&&A.every((t,k)=>{const q=t.split('/~'),x=(X[q[0]]||[])[+q[1]-1];return !!x&&Math.hypot(x[0]-CF[k][0],x[1]-CF[k][1],x[2]-CF[k][2])<1e-6;})?'✓':'✗');}
         L.push(R?[i,pr(vues(R.comp))===B[i],pr(vues(R.owner))===pr(B.filter((x,k)=>k!==i)),cl[i],(imp(R.owner).delOcc||[]).length,(imp(R.comp).delOcc||[]).length]:[i,false,false,__al.join('|')]);}
       o.fond=L;
-      // toutes les pièces : refus, rien ne change
+      // toutes les pièces (V1.8.19) : rien à partager, tout le STEP devient un composant, fichier entier
       f=await neuf(tout,'Ensemble');const ck=f.src.key;R=await importPieceComposant(f.id,[...Array(n).keys()],'Tout');
-      o.tout=R===null&&__al.length===1&&f.src.key===ck&&(!asm||asm.comps.length<=1);
+      const ct=R&&R.comp,ft=ct&&imp(ct);
+      o.tout=!!ft&&!__al.length&&ft.src.key===ck&&asm.comps.length===2&&!doc.features.some(x=>x.type==='import')&&importDefOcc(importGeom.get(ft.id)).nOcc===n;
+    }
+    // ── 8. V1.8.19 : la dernière pièce (Fred : « où est passé le corps du vérin ? » — « pour que je puisse le transformer en composant aussi »)
+    f=await neuf(deux,'Vérin');
+    {
+      const B=pieces(f.id),S=await importPieceComposant(f.id,[1],'Tige:1');
+      if(S){
+        const fP=imp(S.owner),fC=imp(S.comp),L=[],LC=[];
+        importPieceSeuleRow(L,fP,2,[]);importPieceSeuleRow(LC,fC,2,[S.occ.id]);
+        const u8=importSrc.get(fP.src.key);
+        o.huit={nomP:fP.piece1||null,nomC:fC.piece1||null,ligne:L.length===1&&L[0].html.indexOf(fP.piece1)>0&&/composant/.test(L[0].title),
+          ligneC:LC.length===1&&/déjà un composant/.test(LC[0].title),lu:importStepNomPiece(u8),
+          ancien:(()=>{const p=fP.piece1;delete fP.piece1;fP._piece1=undefined;const v=importPieceSeule(fP);fP.piece1=p;return v;})()};
+        // la ligne de l'assemblage (mode Assembler, contenu de la racine en lecture seule)
+        const pile=asmUndoStack.length,col=importDefCoulBase(doc,fP);
+        asmMode='part'; // depuis Modéliser (depuis Assembler, asmOuvrir y passe d'abord : essayé dans le navigateur)
+        const m=importStepEnComposant(fP.id,[]);
+        const H=m&&m.comp,fH=H&&imp(H);
+        const cv=o.huit.cv=fH?{nom:H.name===fP.piece1,corps:H.doc.bodies[0].name===fP.piece1,coul:H.doc.bodies[0].color===col||[H.doc.bodies[0].color,col],occ:m.occ.name===fP.piece1+':1',
+          place:J(vues(H))===J([B[0]]),comps:asm.comps.length,sous:asmActiveComp().occ.length,vide:!asmActiveComp().doc.features.some(x=>x.type==='import'),pile:asmUndoStack.length-pile}:{al:[...__al]};
+        o.huit.conv=!!fH&&cv.nom&&cv.corps&&cv.coul===true&&cv.occ&&cv.place&&cv.comps===3&&cv.sous===2&&cv.vide&&cv.pile===1;
+        asmUndo();importHydrate();
+        o.huit.annule=asm.comps.length===2&&asmActiveComp().doc.features.some(x=>x.type==='import'&&x.piece1===fP.piece1);
+      }
     }
     // ── 6. suppression définitive : il ne reste qu'une pièce
     f=await neuf(deux,'Vérin');f.delOcc=[1];
@@ -206,7 +230,11 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   ok(c.masC&&c.masP&&c.coul,'pièces masquées, supprimées et couleurs : suivent leur pièce');
   ok((r.fond||[]).length>=2&&r.fond.every(x=>x[1]&&x[2]),'une pièce au fond d’un sous-ensemble : même résultat à l’écran '+JSON.stringify(r.fond));
   ok(r.fondNoms&&/^✓+$/.test(r.fondNoms),'… et les noms de faces, même quand le fichier n’a pas pu être partagé ('+r.fondNoms+')');
-  ok(r.tout,'toutes les pièces à la fois : refusé, rien ne change');
+  ok(r.tout,'toutes les pièces à la fois : tout le STEP devient un composant, fichier entier');
+  const h=r.huit||{};
+  ok(h.nomP&&h.nomC&&h.nomP!==h.nomC&&h.ligne&&h.ligneC,'dernière pièce du STEP : une ligne à son nom (« '+h.nomP+' »), la pièce sortie n’en propose rien');
+  ok(h.lu===h.nomP&&h.ancien===h.nomP,'nom retrouvé dans le fichier rangé (partage d’avant V1.8.19)');
+  ok(h.conv&&h.annule,'dernière pièce → composant : même nom, même couleur, même place, une étape d’annulation');
   ok(d.ok&&d.un&&d.prop&&d.coul&&d.noms,'suppression définitive d’une pièce sur deux : l’autre reste, même couleur, mêmes faces '+(d.al||[]).join(' ; '));
   const j=r.rejeu||{};
   ok(j.n&&j.n.join()==='2,1,2'&&j.v[1]<j.v[0]-1&&j.noms&&j.retour,'pièce supprimée puis une fonction : elle ne revient pas dans le solide, les autres faces gardent leur nom ('+JSON.stringify(j.n)+')');

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1050 versions**, de `2026-09-28b` à `V1.8.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1051 versions**, de `2026-09-28b` à `V1.8.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12347,3 +12347,18 @@ Fred : « Peut-on ajouter une option pour réattribuer les arêtes perdues des c
 - lâchée dans le vide, dans une autre vue ou sur un élément qui ne convient pas : rien ne change, le message dit pourquoi ; une seule étape d'annulation.
 
 **Test** : test_mep_suivi_axes (+7 contrôles : pastille orange, lâcher dans le vide, longueur perdue reposée sur le bord du haut puis qui le suit, bout d'une distance passé d'un bord à l'autre puis qui le suit). Essai à la souris dans le navigateur : cote 7,07 perdue → 200 sur le bord du haut, Ctrl+Z la remet.
+
+## V1.8.20 - Assemblage : la dernière pièce d'un STEP reste dans l'arbre et devient un composant à son tour (16/12/2026)
+
+Fred (vérin Festo importé, piston sorti en sous-composant) : « où est passé le corps du vérin ? » — « dans l'arbre ? Il est où ? » — « pour que je puisse le transformer en composant aussi ! ».
+
+**Cause** : un STEP réduit à une pièce n'a plus d'arborescence (pas de table des pièces) : le corps du vérin, toujours là en 3D, n'apparaissait plus que sous le nom du fichier en Modéliser, et nulle part en Assembler (le contenu propre de l'assemblage n'y est pas listé). Sortir la dernière pièce était refusé.
+
+**Correctif** (90-35, 42-arbre-modele) :
+
+- au partage, le nom de la pièce restée seule est noté sur la fonction (`piece1`) ; pour un partage d'avant, il est relu dans le fichier rangé (`importStepNomPiece` : nom de l'occurrence, sinon du produit) ;
+- ligne 🧊 à son nom sous la fonction du STEP (Modéliser), sous les Repères (Assembler) et dans le contenu d'un composant ; la pièce déjà sortie seule (le piston) a sa ligne, sans menu ;
+- clic droit → 🧩 Créer un sous-composant : le corps qui porte le STEP devient un composant (`importStepEnComposant`, par « composant depuis ce corps »), nommé comme la pièce, corps du même nom et de la même couleur, même place, une étape d'annulation ; depuis Assembler, on passe d'abord par la pièce ;
+- sous-composant de toutes les pièces d'un STEP : plus de refus, tout le STEP devient un composant, fichier entier.
+
+**Test** : test_import_sous_composant (+3 contrôles : ligne à son nom, nom relu dans le fichier, conversion et Ctrl+Z ; le cas « toutes les pièces » suit le nouveau comportement). Essai dans le navigateur sur le STEP du vérin de Fred : piston sorti, corps « …(highH) » visible en Assembler, clic droit → composant, deux composants côte à côte.
