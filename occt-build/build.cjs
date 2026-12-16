@@ -57,6 +57,10 @@ function suppressionInterruptible(v){
   c=retouche(c,/(catch \(Standard_Failure const&\)\s*\{\s*\/\/ Make sure the warning)/,(m,d)=>d.replace('{','{ CC_NOTE("exception dans le comblement");'),'exception comblement');
   c=retouche(c,/(if \(aLSRes\.Extent\(\) != theSolids\.Extent\(\)\))/,(m,d)=>'CC_NOTE("solides valides=" + std::to_string(aLSRes.Extent()) + "/" + std::to_string(theSolids.Extent()));\n  '+d,'compte des solides');
   c=require('./suppression-zone.cjs').retoucher(c,retouche); // V1.7.43 : faces lointaines non croisées
+  // V1.8.15 : les trous laissés par des faces séparées sont refermés l'un après l'autre. OCCT les confiait chacun à un
+  // fil, alors qu'ils partagent des arêtes de la pièce et y ajoutent des courbes (BRepLib::BuildPCurveForEdgesOnPlane) :
+  // deux fils sur la même liste, mémoire abîmée. Dedans, chaque booléen garde tous ses fils.
+  c=retouche(c,'BOPTools_Parallel::Perform(myRunParallel, aVFG);','BOPTools_Parallel::Perform(false, aVFG);','trous un par un');
   // V1.7.21 : prolongement des congés borné en angle (voir ccExtendFace) au lieu d'un tour complet
   c=retouche(c,'BRepLib::ExtendFace(aF, anExtLength, true, true, true, true, aFExt);','ccExtendFace(aF, anExtLength, aFExt);','prolongement');
   const prolonge=[
@@ -94,10 +98,11 @@ function suppressionInterruptible(v){
     '  theOut = TopoDS::Face(aMF.Shape());',
     '  if (theF.Orientation() == TopAbs_REVERSED) theOut.Reverse();',
     '}',''].join('\n');
-  const journal='#include <BRep_Builder.hxx>\n#include <TopoDS_Compound.hxx>\n#include <string>\n'+
+  const journal='#include <BRep_Builder.hxx>\n#include <TopoDS_Compound.hxx>\n#include <atomic>\n#include <mutex>\n#include <string>\n'+
     'static std::string gCCJournal; static bool gCCDebug = false; static TopoDS_Compound gCCExt, gCCTrim;\n'+
-    '#define CC_NOTE(t) do { if (gCCDebug) { gCCJournal += std::string(t) + " (l." + std::to_string(__LINE__) + ") ; "; } } while (0)\n'+
-    'static void ccAdd(TopoDS_Compound& c, const TopoDS_Shape& s) { if (!gCCDebug) return; if (c.IsNull()) BRep_Builder().MakeCompound(c); BRep_Builder().Add(c, s); }\n';
+    'static std::mutex gCCVerrou; // V1.8.15 : plusieurs fils écrivent ce journal sur le noyau multicœur\n'+
+    '#define CC_NOTE(t) do { if (gCCDebug) { std::lock_guard<std::mutex> ccV(gCCVerrou); gCCJournal += std::string(t) + " (l." + std::to_string(__LINE__) + ") ; "; } } while (0)\n'+
+    'static void ccAdd(TopoDS_Compound& c, const TopoDS_Shape& s) { if (!gCCDebug) return; std::lock_guard<std::mutex> ccV(gCCVerrou); if (c.IsNull()) BRep_Builder().MakeCompound(c); BRep_Builder().Add(c, s); }\n';
   return '// ---- CCRemoveFeatures : copie retouchée de BOPAlgo_RemoveFeatures (voir occt-build/build.cjs) ----\n'+journal+require('./suppression-zone.cjs').CODE+prolonge+h+'\n'+c+'\n// ---- fin CCRemoveFeatures ----\n';
 }
 
@@ -107,7 +112,10 @@ function suppressionInterruptible(v){
 // juste avant l'édition des liens. Si l'archive était reprise d'un cache, ChFi3d_CCJonction (appelé par
 // CCFillet dans conceptcad_extras.cpp) manquerait et l'édition des liens échouerait : pas de noyau faux.
 const JONCTION=require('./conges-jonction.cjs');
-function congesJonction(work,v){
+// V1.8.12 : même procédé pour les intersections qui s'emballent (arret-noyau.cjs). Le fichier inclus
+// IntWalk_IWalking.gxx retouché est posé dans le dossier de travail, lu avant celui de l'image (-I/src).
+const ARRET=require('./arret-noyau.cjs');
+function sourcesRetouchees(work,v){
   const D='/opencascade.js/deps/OCCT/src/ModelingAlgorithms/TKFillet/ChFi3d/';
   const lire=f=>sh('docker',['run','--rm','--entrypoint','cat',VARIANTES[v].image,D+f],{capture:true});
   const fichiers=Object.values(JONCTION.FICHIERS);
@@ -115,11 +123,19 @@ function congesJonction(work,v){
   const opts=['-std=c++17','-O3','-DNDEBUG','-DNo_Exception','-DIGNORE_NO_ATOMICS=1','-DOCCT_NO_PLUGINS','-DHAVE_RAPIDJSON','-frtti',
     '-fwasm-exceptions','-DOCJS_EXCEPTIONS_ENABLED=1','-msimd128','-DOCCT_NO_DUMP','-UOCC_CONVERT_SIGNALS',...(v==='mt'?['-pthread']:[]),
     '-I/opencascade.js/build/occt-includes'].join(' ');
+  const arret=[];
+  for(const [k,r] of Object.entries(ARRET.SOURCES)){
+    const f=k.split('/').pop(),src=sh('docker',['run','--rm','--entrypoint','cat',VARIANTES[v].image,'/opencascade.js/deps/OCCT/src/ModelingAlgorithms/'+k],{capture:true});
+    fs.writeFileSync(path.join(work,r.lib?'cc_'+f:f),r.t(src));
+    if(r.lib)arret.push(`em++ -I/src ${opts} -c cc_${f} -o ${f}.o`,`emar r /opencascade.js/build/occt-libraries/${r.lib} ${f}.o`,`rm -f ${f}.o`);
+  }
   fs.writeFileSync(path.join(work,'cc-avant-liens.sh'),['#!/usr/bin/env bash','set -euo pipefail','cd /src',
     ...fichiers.map(f=>`em++ ${opts} -c cc_${f} -o ${f}.o`),
     `emar r /opencascade.js/build/occt-libraries/libTKFillet.a ${fichiers.map(f=>f+'.o').join(' ')}`,
     `rm -f ${fichiers.map(f=>f+'.o').join(' ')}`,
     'echo "jonction des congés : ChFi3d retouché dans libTKFillet.a"',
+    ...arret,
+    'echo "intersections : arrêt à l\'heure et lignes limitées (libTKGeomAlgo, libTKHLR, libTKBO)"',
     'exec /opencascade.js/scripts/docker-entrypoint.sh "$@"',''].join('\n'));
 }
 
@@ -142,7 +158,7 @@ function main(){
   fs.mkdirSync(work,{recursive:true});fs.mkdirSync(out,{recursive:true});
   sh('docker',['pull',VARIANTES[v].image]);
   rendre(work,v);
-  congesJonction(work,v);
+  sourcesRetouchees(work,v);
   const t0=Date.now();
   sh('docker',['run','--rm','-v',work+':/src','-w','/src','--entrypoint','bash',VARIANTES[v].image,'/src/cc-avant-liens.sh',...VARIANTES[v].args('conceptcad.yml')]);
   const min=((Date.now()-t0)/60000).toFixed(1);
@@ -158,7 +174,7 @@ function main(){
   const wasm=fs.readdirSync(out).filter(f=>f.endsWith('.wasm')).map(f=>`${f} ${(fs.statSync(path.join(out,f)).size/1e6).toFixed(1)} Mo`);
   const img=sh('docker',['image','inspect','--format','{{index .RepoDigests 0}}',VARIANTES[v].image],{capture:true}).trim();
   fs.writeFileSync(path.join(out,'PROVENANCE.txt'),
-    `image : ${img}\nrecette : occt-build/recettes/conceptcad-v3.yml + extras/conceptcad_extras.cpp + conges-jonction.cjs (ChFi3d)\n`+
+    `image : ${img}\nrecette : occt-build/recettes/conceptcad-v3.yml + extras/conceptcad_extras.cpp + conges-jonction.cjs (ChFi3d) + arret-noyau.cjs (intersections)\n`+
     `date : ${new Date().toISOString()}\ndurée : ${min} min\n${wasm.join('\n')}\n`);
   console.log(`\nmoteur ${v} prêt en ${min} min → ${out}\n${wasm.join('\n')}\nessai : node tools/ci-moteur.cjs ${path.relative(process.cwd(),out)}`);
 }

@@ -4,6 +4,7 @@
 const SUITES = [
   'test_processeurs_libres',
   'test_step_tri',
+  'test_import_suppression_definitive',
   'test_fil_esquisses',
   'test_hote_face_exacte',
   'test_noms_jumelles',
@@ -163,6 +164,8 @@ const SUITES = [
   'test_suppression_deja',
   'test_brouillon_image',
   'test_suppression_zone',
+  'test_arret_noyau',
+  'test_suppression_multicoeur',
   'test_refs_positionnement',
   'test_worker_noms_libres',
   'test_corps_suppression',

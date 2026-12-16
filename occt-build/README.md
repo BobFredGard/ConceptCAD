@@ -33,6 +33,17 @@ est éteint par défaut, l'appli ne l'allume que pour refaire un congé refusé.
 dans l'image, les retouche, les compile avec les options du noyau et les remet dans `libTKFillet.a`
 (`work/<v>/cc-avant-liens.sh`) juste avant l'édition des liens.
 
+Retouche des intersections (V1.8.12) : **`arret-noyau.cjs`** — trois calculs d'OCCT ne consultaient jamais le chronomètre de
+`CCDefeaturing` (face-face `IntWalk_IWalking`, arête-face `IntTools_BeanFaceIntersector`, arête-arête `IntTools_EdgeEdge`) :
+425 s pour une limite de 20, et une ligne d'intersection sans fin pouvait remplir les 4 Go du noyau, qui s'effondre alors
+avec « null function or function signature mismatch » (ce message = mémoire pleine : regarder `occt.HEAP8.length`). `CC_Controle`
+y lève une erreur à l'heure dite, ou au-delà de 100 000 points sur une ligne ; OCCT la rattrape (intersection refusée).
+Même procédé que la jonction : sources lues dans l'image, retouches vérifiées, objets remis dans `libTKGeomAlgo.a`, `libTKHLR.a`
+et `libTKBO.a`. **`CCArret`** : `PointsVus`, `Refus`, `Raz`, `SetPointsLimite` (0 = aucune) ; `test_arret_noyau`.
+
+**OCCT 8.0.2** (essayé le 15/12/2026, non installé) : libcascade 3.1 reste en 8.0.1 ; avec les sources 8.0.2 et `arret-noyau.cjs`,
+toute la suite passe. Sans cette retouche, il s'effondre sur `test_symetrie_conges`.
+
 Toutes les classes sont gardées ; on taillera plus tard pour la taille.
 
 ## Fabriquer un moteur
@@ -78,6 +89,21 @@ repli ; s'il faut compléter ses arguments, l'ajouter à la main dans ce fichier
 
 **Messages d'erreur** : les exceptions WebAssembly natives reçoivent `message` / `toString` =
 « OCCT <type> : <texte> » (`compat-v3`, via `getExceptionMessage`), au lieu de « [object WebAssembly.Exception] ».
+
+## Conflits entre fils (noyau multicœur)
+
+Sur `occt/mt`, les booléens appellent notre code (`CCChrono::UserBreak`, `CCRemoveFeatures`…) depuis plusieurs fils à la fois. Tout ce
+qui est partagé doit être atomique ou sous verrou : un texte (`std::string`) écrit par deux fils abîme la mémoire, et le
+plantage arrive plus loin, dans une fonction innocente (V1.8.15 : il se montrait dans le gestionnaire de mémoire).
+
+À refaire après toute retouche du C++ : **ThreadSanitizer**, hors navigateur. Dans l'image `multi-threaded`, compiler OCCT avec
+`clang++-18 -fsanitize=thread` (CMake, `BUILD_LIBRARY_TYPE=Static`, sans Visualization, Draw, DataExchange ni
+ApplicationFramework : 3 minutes), puis un petit programme qui inclut `work/mt/conceptcad_extras.cpp` sans ses liaisons
+embind et lance `CCDefeaturing` sur `tests/fixtures/multicoeur-face-deplacee.bin`. Attendus, sans gravité :
+`TopoDS_TShape::setBit`, `TopoDS_TShape::ShapeType`, `Geom_BSplineCurve::Resolution`. Tout autre conflit est à corriger.
+
+Juge de terrain : `tests/test_suppression_multicoeur.cjs` ; pour une preuve, la même boucle dans 24 programmes à la fois,
+ancien et nouveau noyau mélangés (plafonner la mémoire : 24 programmes suffisent à un PC de 64 Go).
 
 ## Docker Desktop sous Windows
 

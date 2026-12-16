@@ -47,7 +47,8 @@ async function stTriIndexer(src,prog){
     let i0=0;
     if(Z.finEntete<0){
       // « DATA; » termine l'en-tête (cherché sur le texte : l'en-tête tient dans le 1er morceau)
-      const t=(Z.dec?Z.dec.decode(u.subarray(0,Math.min(u.length,1<<20))):'');
+      const h=u.subarray(0,Math.min(u.length,1<<20));let t='';
+      if(Z.dec)t=Z.dec.decode(h);else for(let i=0;i<h.length;i+=0x8000)t+=String.fromCharCode.apply(null,Array.from(h.subarray(i,i+0x8000))); // sans TextDecoder (harnais)
       const m=/(^|[\r\n;])\s*DATA\s*;/.exec(t);
       if(!m)throw new Error('fichier STEP sans section DATA');
       i0=m.index+m[0].length;Z.finEntete=a+i0;
@@ -297,6 +298,23 @@ function stTriSelection(ix,choix){
     if(estPres(k))elaguer(k,r=>garde[r]&&(!estStyle(r)||ok[r]>0));
     else if(mv[k]&&!estStyle(k))elaguer(k,r=>!mv[r]);
   }
+  // 4) V1.8.10 : repères de pose des liens retirés (ITEM_DEFINED_TRANSFORMATION écarté) — retirés aussi de la liste
+  // d'éléments de la représentation qui les cite : le noyau prend sinon ce repère orphelin pour l'origine de la
+  // représentation, et les formes propres d'un ensemble se décalent (MERLIN-37-000 : surfaces de la racine, 216 mm)
+  const tIDT=T.get('ITEM_DEFINED_TRANSFORMATION');
+  if(tIDT!==undefined){
+    const orph=new Set(),vus=new Set();
+    for(let k=0;k<n;k++){if(ty[k]!==tIDT)continue;for(let j=ix.r0[k];j<ix.r0[k+1];j++){const r=ix.refs[j];if(r<0)continue;if(garde[k])vus.add(r);else orph.add(r);}}
+    vus.forEach(r=>orph.delete(r));
+    if(orph.size)for(let k=0;k<n;k++){
+      if(!garde[k])continue;
+      const a=ix.r0[k],b=ix.r0[k+1],par=new Map(),rej=[];
+      for(let j=a;j<b;j++){const g=ix.grp[j];if(!g)continue;const r=ix.refs[j];
+        if(!par.has(g))par.set(g,0);if(r>=0&&orph.has(r))rej.push(r);else par.set(g,par.get(g)+1);}
+      if(!rej.length||[...par.values()].some(v=>!v))continue; // jamais une liste vide
+      const el=elague.get(k)||new Set();rej.forEach(r=>el.add(ix.ids[r]));elague.set(k,el);
+    }
+  }
   let octets=ix.finEntete,nG=0;
   for(let k=0;k<n;k++)if(garde[k]){const el=elague.get(k);octets+=el?Math.round(ix.lon[k]*Math.max(0,1-el.size/Math.max(1,ix.r0[k+1]-ix.r0[k]))):ix.lon[k]+1;nG++;}
   let pieces=0;choix.forEach(c=>{const nd=A.noeuds.get(c.pd);if(nd)pieces+=nd.pieces*(c.mult||1);});
@@ -360,4 +378,298 @@ async function stTriExtraire(ix,sel,prog){
   }
   parts.push(octets('ENDSEC;\nEND-ISO-10303-21;\n'));
   return parts;
+}
+
+/* V1.8.9 : maquette légère pour la fenêtre de tri (Fred : « une fenêtre de preview 3D pour la sélection »).
+   Sans noyau : quelques sommets (VERTEX_POINT) de chaque pièce, posés à chacune de leurs places dans la
+   machine (CONTEXT_DEPENDENT_SHAPE_REPRESENTATION → ITEM_DEFINED_TRANSFORMATION, deux AXIS2_PLACEMENT_3D).
+   Le fichier est relu seulement autour des entités utiles (points, repères). Au plus `budget` points en
+   tout : chaque pièce garde ses sommets répartis régulièrement, même nombre maximum pour toutes.
+   V1.8.10 avait mis une enveloppe convexe par pièce ; V1.8.14 (Fred : « on distingue mal les pièces, toutes
+   déformées… j'aimais bien le nuage de points ») : retour au nuage (avec des points sur les arcs), et les VRAIES
+   arêtes (EDGE_CURVE : droites, arcs sur leur seule portion, B-splines par leurs points de contrôle) :
+   - stTriFilDeFer : toute la machine, au plus STTRI_SEGS segments (même nombre maximum d'arêtes par pièce) ;
+   - stTriDetail : toutes les arêtes des places demandées (survol d'un sous-ensemble).
+   La vraie forme ombrée vient du noyau, au clic (stTriForme, 90-33). */
+const STTRI_POINTS=1500000;   // points du nuage, toutes les places
+const STTRI_SEGS=2500000;     // segments du fil de fer de toute la machine
+const STTRI_DETAIL=600000;    // segments au plus pour le détail d'un sous-ensemble
+const STTRI_CERCLES=32,STTRI_CPTS=12; // cercles pris par pièce pour le nuage, points par tour
+const STTRI_DESCEND=/(SHAPE_REPRESENTATION|BREP|SHELL|FACE|BOUND|LOOP|EDGE|SURFACE_MODEL)/;
+function stTriRepere(o,z,x){
+  // matrice 3×4 (colonnes x, y, z, origine) d'un AXIS2_PLACEMENT_3D
+  const nz=Math.hypot(z[0],z[1],z[2])||1;z=[z[0]/nz,z[1]/nz,z[2]/nz];
+  let d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];
+  let nx=Math.hypot(x[0],x[1],x[2]);
+  if(nx<1e-9){x=Math.abs(z[0])<0.9?[1,0,0]:[0,1,0];d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];nx=Math.hypot(x[0],x[1],x[2]);}
+  x=[x[0]/nx,x[1]/nx,x[2]/nx];
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  return [x[0],y[0],z[0],o[0], x[1],y[1],z[1],o[1], x[2],y[2],z[2],o[2]];
+}
+function stTriMul(a,b){ // a·b (3×4, dernière ligne 0 0 0 1)
+  const r=new Array(12);
+  for(let i=0;i<3;i++){for(let j=0;j<4;j++){let s=a[i*4]*b[j]+a[i*4+1]*b[4+j]+a[i*4+2]*b[8+j];if(j===3)s+=a[i*4+3];r[i*4+j]=s;}}
+  return r;
+}
+function stTriInv(a){ // repère orthonormé : transposée
+  const r=[a[0],a[4],a[8],0, a[1],a[5],a[9],0, a[2],a[6],a[10],0];
+  for(let i=0;i<3;i++)r[i*4+3]=-(r[i*4]*a[3]+r[i*4+1]*a[7]+r[i*4+2]*a[11]);
+  return r;
+}
+// Points d'un arc de cercle (repère M du CIRCLE, rayon r) entre les sommets p1 et p2 (cercle entier si confondus ou absents),
+// parcouru dans le sens de l'arête (direct = même sens que le cercle) ; n points par tour ; ajoutés à out (x, y, z…)
+function stTriArc(M,r,p1,p2,direct,n,out){
+  const ang=p=>{const dx=p[0]-M[3],dy=p[1]-M[7],dz=p[2]-M[11];return Math.atan2(dx*M[1]+dy*M[5]+dz*M[9],dx*M[0]+dy*M[4]+dz*M[8]);};
+  let a0=0,da=2*Math.PI;
+  if(p1&&p2&&Math.hypot(p1[0]-p2[0],p1[1]-p2[1],p1[2]-p2[2])>r*1e-6){
+    let a1=ang(p1),a2=ang(p2);if(!direct){const x=a1;a1=a2;a2=x;}
+    a0=a1;da=a2-a1;while(da<=0)da+=2*Math.PI;
+  }
+  const m=Math.max(2,Math.ceil(n*da/(2*Math.PI)));
+  for(let i=0;i<=m;i++){const a=a0+da*i/m,u=r*Math.cos(a),w=r*Math.sin(a);
+    out.push(M[3]+M[0]*u+M[1]*w,M[7]+M[4]*u+M[5]*w,M[11]+M[8]*u+M[9]*w);}
+  return m;
+}
+// Relit les entités R (rangs) par morceaux, dans l'ordre du fichier : fn(rang, texte)
+async function stTriRelire(ix,R,fn,prog){
+  R=Int32Array.from(R).sort((a,b)=>ix.deb[a]-ix.deb[b]);
+  const L=stTriLecteur(ix.src),Z={dec:(typeof TextDecoder!=='undefined')?new TextDecoder('latin1'):null};
+  for(let i=0;i<R.length;){
+    const a=ix.deb[R[i]];let b=a+ix.lon[R[i]],j=i;
+    while(j+1<R.length){const d=ix.deb[R[j+1]],e=d+ix.lon[R[j+1]];if(e-a>STTRI_MORCEAU||d-b>(1<<20))break;j++;if(e>b)b=e;}
+    const u=await L.lire(a,b);
+    for(let q=i;q<=j;q++){const k=R[q];fn(k,stTriLatin(Z,u.subarray(ix.deb[k]-a,ix.deb[k]-a+ix.lon[k])));}
+    i=j+1;
+    if(prog)await prog(i/R.length);
+  }
+}
+// Lecteur de valeurs commun : points, repères, rayons, sens des arêtes (rangs → valeurs)
+function stTriValeurs(ix,G){
+  const num=new Map(),a2t=new Map(),rayon=new Map(),sens=new Map(),memoA=new Map();
+  const lu=(k,t)=>{
+    const y=ix.typ[k];
+    if(y===G.tA2){a2t.set(k,t);return;}
+    if(y===G.tEC){sens.set(k,!/\.F\.\s*\)\s*;?\s*$/.test(t));return;}
+    if(y===G.tCI){const z=t.replace(/'(?:[^']|'')*'/g,"''"),q=z.lastIndexOf(','),f=z.lastIndexOf(')');rayon.set(k,parseFloat(z.slice(q+1,f)));return;}
+    const p=t.lastIndexOf('('),f=t.indexOf(')',p);if(p<0||f<0)return;
+    const v=t.slice(p+1,f).split(',').map(parseFloat);
+    num.set(k,[v[0]||0,v[1]||0,v[2]||0]);
+  };
+  const repere=a=>{
+    if(memoA.has(a))return memoA.get(a);
+    let M=null;const t=a2t.get(a);
+    if(t){
+      const s=t.replace(/'(?:[^']|'')*'/g,"''"),args=s.slice(s.indexOf('(')+1).split(',').map(x=>x.trim());
+      const v=(tok,def)=>{const m=/^#(\d+)/.exec(tok||'');if(!m)return def;const r=+m[1]<ix.rang.length?ix.rang[+m[1]]:-1;return num.get(r)||def;};
+      M=stTriRepere(v(args[1],[0,0,0]),v(args[2],[0,0,1]),v(args[3],[1,0,0]));
+    }
+    memoA.set(a,M);return M;
+  };
+  return{num,rayon,sens,lu,repere};
+}
+// Types et accès aux références, communs à la maquette et aux arêtes
+function stTriGeo(ix){
+  const T=ix.typeNum,ty=nm=>{const v=T.get(nm);return v===undefined?-2:v;};
+  const G={tSDR:ty('SHAPE_DEFINITION_REPRESENTATION'),tPDS:ty('PRODUCT_DEFINITION_SHAPE'),tSRR:ty('SHAPE_REPRESENTATION_RELATIONSHIP'),
+    tCDSR:ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT:ty('ITEM_DEFINED_TRANSFORMATION'),tVP:ty('VERTEX_POINT'),tA2:ty('AXIS2_PLACEMENT_3D'),
+    tEC:ty('EDGE_CURVE'),tCI:ty('CIRCLE'),tSC:ty('SURFACE_CURVE'),tSE:ty('SEAM_CURVE'),tCP:ty('CARTESIAN_POINT')};
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0;
+  G.ref=(k,i)=>{const j=r0[k]+i;return j<r0[k+1]?refs[j]:-1;};
+  G.bs=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{G.bs[i]=/B_SPLINE_CURVE/.test(t)?1:0;});
+  G.courbe=e=>{let c=G.ref(e,2);if(c>=0&&(typ[c]===G.tSC||typ[c]===G.tSE))c=G.ref(c,0);return c;};
+  G.cercleDe=e=>{const c=G.courbe(e);return c>=0&&typ[c]===G.tCI?c:-1;};
+  G.aj2=(a,S)=>{if(a<0||typ[a]!==G.tA2)return;S.add(a);for(let j=r0[a];j<r0[a+1];j++)if(refs[j]>=0)S.add(refs[j]);};
+  return G;
+}
+async function stTriMaquette(ix,prog,budget){
+  budget=budget||STTRI_POINTS;
+  const G=stTriGeo(ix),ref=G.ref,cercleDe=G.cercleDe;
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0,n=ix.n,A=ix.arbre;
+  const desc=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{desc[i]=STTRI_DESCEND.test(t)&&!/PLACEMENT/.test(t)?1:0;});
+  // 1) représentation de chaque produit, liens entre représentations, placements des NAUO
+  const repDe=new Map(),liens=new Map(),cdsr=new Map();
+  const lier=(a,b)=>{if(a<0||b<0)return;let l=liens.get(a);if(!l)liens.set(a,l=[]);l.push(b);};
+  for(let k=0;k<n;k++){
+    const t=typ[k];
+    if(t===G.tSDR){const pds=ref(k,0),sr=ref(k,1);if(pds>=0&&sr>=0&&typ[pds]===G.tPDS){const pd=ref(pds,0);if(A.noeuds.has(pd))repDe.set(pd,sr);}}
+    else if(t===G.tSRR){const a=ref(k,0),b=ref(k,1);lier(a,b);lier(b,a);}
+    else if(t===G.tCDSR){
+      const rr=ref(k,0),pds=ref(k,1);if(rr<0||pds<0)continue;
+      let r1=-1,r2=-1,idt=-1;
+      for(let j=r0[rr];j<r0[rr+1];j++){const x=refs[j];if(x<0)continue;if(typ[x]===G.tIDT)idt=x;else if(r1<0)r1=x;else if(r2<0)r2=x;}
+      if(idt>=0)cdsr.set(ref(pds,0),{r1,r2,idt});
+    }
+    if(prog&&(k&1048575)===0)await prog(0.3*k/n);
+  }
+  // 2) sommets et arêtes de chaque produit (topologie seulement : ni surfaces ni courbes)
+  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map(),cercles=new Map(),aretes=new Map();
+  let fait=0;
+  for(const [pd,sr] of repDe){
+    const reps=[sr];
+    for(let q=0;q<reps.length;q++)for(const b of (liens.get(reps[q])||[]))if(reps.indexOf(b)<0&&!srs.has(b))reps.push(b);
+    const V=[],C=[],E=[],st=reps.slice();
+    while(st.length){
+      const k=st.pop();if(vu[k])continue;vu[k]=1;
+      if(typ[k]===G.tVP){V.push(k);continue;}
+      if(!desc[typ[k]])continue;
+      if(typ[k]===G.tEC){E.push(k);if(cercleDe(k)>=0)C.push(k);} // arête (prise une fois : vu)
+      for(let j=r0[k];j<r0[k+1];j++){const x=refs[j];if(x>=0&&!vu[x]&&(desc[typ[x]]||typ[x]===G.tVP))st.push(x);}
+    }
+    if(V.length||C.length){sommets.set(pd,V);if(C.length)cercles.set(pd,C);if(E.length)aretes.set(pd,Int32Array.from(E));}
+    if(prog&&(++fait&255)===0)await prog(0.3+0.2*fait/repDe.size);
+  }
+  // 3) places de chaque pièce dans l'arbre
+  const occ=[];
+  const marche=(pd,rac,chemin,prof)=>{
+    if(prof>64||occ.length>500000)return;
+    const nd=A.noeuds.get(pd);
+    // un sous-ensemble ne montre que de vraies formes (pas un point, un repère ou un cercle de construction isolé)
+    if(sommets.has(pd)&&!(nd&&nd.enfants.length&&sommets.get(pd).length<8))occ.push({pd,rac,chemin});
+    if(nd)for(const e of nd.enfants)marche(e.pd,rac,chemin.concat(e.nauo),prof+1);
+  };
+  for(const r of A.racines)marche(r,r,[],0);
+  // 4) même plafond de points pour toutes les pièces : au plus budget points
+  const nbOcc=new Map();occ.forEach(o=>nbOcc.set(o.pd,(nbOcc.get(o.pd)||0)+1));
+  const PA=STTRI_CPTS+1;
+  const nPts=pd=>sommets.get(pd).length+PA*Math.min(STTRI_CERCLES,(cercles.get(pd)||[]).length);
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.min(K,nPts(pd));});return s;};
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const parmi=(L,m)=>{const S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=L[Math.floor(i*L.length/m)];return S;};
+  const ech=new Map(),echC=new Map();
+  nbOcc.forEach((c,pd)=>{
+    const V=sommets.get(pd),Cs=cercles.get(pd)||[];
+    const nc=Math.min(Cs.length,STTRI_CERCLES,Math.floor(K/2/PA)),nv=Math.min(V.length,K-nc*PA);
+    ech.set(pd,parmi(V,nv));echC.set(pd,parmi(Cs,nc));
+  });
+  // 5) entités à relire : points des sommets gardés, cercles, repères des placements et leurs points / directions
+  const besoin=new Set();
+  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
+  echC.forEach(S=>{for(const e of S){const c=cercleDe(e);besoin.add(e);besoin.add(c);G.aj2(ref(c,0),besoin);
+    for(const v of [ref(e,0),ref(e,1)])if(v>=0&&typ[v]===G.tVP){const q=ref(v,0);if(q>=0)besoin.add(q);}}});
+  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
+  placements.forEach(na=>{const c=cdsr.get(na);G.aj2(ref(c.idt,0),besoin);G.aj2(ref(c.idt,1),besoin);});
+  const W=stTriValeurs(ix,G),num=W.num;
+  await stTriRelire(ix,besoin,W.lu,prog?f=>prog(0.5+0.45*f):null);
+  const ID=[1,0,0,0,0,1,0,0,0,0,1,0];
+  const memoP=new Map();
+  const place=na=>{ // enfant → parent
+    if(memoP.has(na))return memoP.get(na);
+    let M=ID;const c=cdsr.get(na);
+    if(c){
+      const rc=repDe.get(ref(na,1)),i1=ref(c.idt,0),i2=ref(c.idt,1);
+      const [ac,ap]=c.r2===rc&&c.r1!==rc?[i2,i1]:[i1,i2];
+      const Ac=W.repere(ac),Ap=W.repere(ap);
+      if(Ac&&Ap)M=stTriMul(Ap,stTriInv(Ac));
+    }
+    memoP.set(na,M);return M;
+  };
+  // 6) points de chaque pièce (dans son repère), recopiés à chacune de ses places
+  const formes=new Map();
+  for(const pd of nbOcc.keys()){
+    const P=[];
+    for(const v of ech.get(pd)){const p=num.get(ref(v,0));if(p)P.push(p[0],p[1],p[2]);}
+    for(const e of echC.get(pd)){
+      const c=cercleDe(e),M=W.repere(ref(c,0)),r=W.rayon.get(c);if(!M||!(r>0))continue;
+      const pt=v=>v>=0&&typ[v]===G.tVP?num.get(ref(v,0)):null;
+      stTriArc(M,r,pt(ref(e,0)),pt(ref(e,1)),W.sens.get(e)!==false,STTRI_CPTS,P);
+    }
+    if(P.length)formes.set(pd,P);
+  }
+  const occF=occ.filter(o=>formes.has(o.pd));
+  let nv=0,nch=0;occF.forEach(o=>{nv+=formes.get(o.pd).length/3;nch+=o.chemin.length;});
+  const pos=new Float32Array(nv*3),off=new Uint32Array(occF.length+1),mat=new Float64Array(occF.length*12);
+  const opd=new Int32Array(occF.length),orac=new Int32Array(occF.length);
+  const chOff=new Uint32Array(occF.length+1),ch=new Int32Array(nch);
+  let w=0,c0=0;
+  occF.forEach((o,i)=>{
+    let M=ID;for(const na of o.chemin)M=stTriMul(M,place(na));
+    mat.set(M,i*12);
+    const V=formes.get(o.pd);
+    off[i]=w;opd[i]=o.pd;orac[i]=o.rac;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
+    for(let q=0;q<V.length;q+=3){
+      const x=V[q],y=V[q+1],z=V[q+2];
+      pos[w*3]=M[0]*x+M[1]*y+M[2]*z+M[3];pos[w*3+1]=M[4]*x+M[5]*y+M[6]*z+M[7];pos[w*3+2]=M[8]*x+M[9]*y+M[10]*z+M[11];w++;
+    }
+  });
+  off[occF.length]=w;chOff[occF.length]=c0;
+  if(prog)await prog(1);
+  // _etat : gardé dans le fil (arêtes à la demande), jamais envoyé à la page
+  return{pos,off,pd:opd,rac:orac,chOff,ch,K,_etat:{G,aretes,mat,pd:opd,memo:new Map(),memoN:0}};
+}
+// Segments (repère de la pièce) des arêtes E[] : droites v1→v2, arcs sur leur portion, B-splines par leurs points de contrôle.
+// → Map arête → Float32Array (x1 y1 z1 x2 y2 z2…)
+async function stTriSegments(ix,G,E,parTour,prog){
+  const typ=ix.typ,ref=G.ref,r0=ix.r0,refs=ix.refs,besoin=new Set();
+  const pt=v=>v>=0&&typ[v]===G.tVP?ref(v,0):-1;
+  for(const e of E){
+    for(const v of [ref(e,0),ref(e,1)]){const q=pt(v);if(q>=0)besoin.add(q);}
+    const c=G.courbe(e);if(c<0)continue;
+    if(typ[c]===G.tCI){besoin.add(e);besoin.add(c);G.aj2(ref(c,0),besoin);}
+    else if(G.bs[typ[c]])for(let j=r0[c];j<r0[c+1];j++){const x=refs[j];if(x>=0&&typ[x]===G.tCP)besoin.add(x);}
+  }
+  const W=stTriValeurs(ix,G),num=W.num;
+  await stTriRelire(ix,besoin,W.lu,prog);
+  const S=new Map(),P=[];
+  for(const e of E){
+    P.length=0;
+    const p1=num.get(pt(ref(e,0))),p2=num.get(pt(ref(e,1))),c=G.courbe(e);
+    if(c>=0&&typ[c]===G.tCI){const M=W.repere(ref(c,0)),r=W.rayon.get(c);if(M&&r>0)stTriArc(M,r,p1,p2,W.sens.get(e)!==false,parTour,P);}
+    else if(c>=0&&G.bs[typ[c]]){for(let j=r0[c];j<r0[c+1];j++){const x=refs[j];if(x>=0&&typ[x]===G.tCP){const p=num.get(x);if(p)P.push(p[0],p[1],p[2]);}}}
+    if(!P.length&&p1&&p2&&(p1[0]!==p2[0]||p1[1]!==p2[1]||p1[2]!==p2[2]))P.push(p1[0],p1[1],p1[2],p2[0],p2[1],p2[2]);
+    const m=P.length/3-1;if(m<1)continue;
+    const f=new Float32Array(m*6);
+    for(let i=0;i<m;i++)for(let a=0;a<6;a++)f[i*6+a]=P[i*3+a];
+    S.set(e,f);
+  }
+  return S;
+}
+// Recopie des segments de chaque pièce à ses places (matrices mat) → {seg (monde), soff (sommets par place)}
+function stTriPoser(places,mat,segDe,max){
+  let tot=0;const L=[];
+  for(const o of places){const s=segDe(o);if(!s)continue;if(L.length&&tot+s.length>max*6)break;L.push([o,s]);tot+=s.length;}
+  const seg=new Float32Array(tot),soff=new Uint32Array(places.length+1);let w=0,i=0;
+  const pris=new Map(L);
+  for(const o of places){
+    soff[i++]=w/3;const s=pris.get(o);if(!s)continue;
+    const b=o*12,M=mat;
+    for(let q=0;q<s.length;q+=3){const x=s[q],y=s[q+1],z=s[q+2];
+      seg[w++]=M[b]*x+M[b+1]*y+M[b+2]*z+M[b+3];seg[w++]=M[b+4]*x+M[b+5]*y+M[b+6]*z+M[b+7];seg[w++]=M[b+8]*x+M[b+9]*y+M[b+10]*z+M[b+11];}
+  }
+  soff[i]=w/3;
+  return{seg,soff};
+}
+// Fil de fer de toute la machine : même nombre maximum d'arêtes par pièce, au plus budget segments
+async function stTriFilDeFer(ix,E,prog,budget){
+  budget=budget||STTRI_SEGS;
+  const nbOcc=new Map();for(const pd of E.pd)nbOcc.set(pd,(nbOcc.get(pd)||0)+1);
+  const nE=pd=>{const a=E.aretes.get(pd);return a?a.length:0;};
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*3*Math.min(K,nE(pd));});return s;}; // ~3 segments par arête (arcs)
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const ech=new Map(),tous=[];
+  nbOcc.forEach((c,pd)=>{const a=E.aretes.get(pd);if(!a)return;const m=Math.min(K,a.length),S=new Int32Array(m);
+    for(let i=0;i<m;i++)S[i]=a[Math.floor(i*a.length/m)];ech.set(pd,S);for(const e of S)tous.push(e);});
+  const S=await stTriSegments(ix,E.G,tous,8,prog);
+  const parPd=new Map();
+  ech.forEach((L,pd)=>{let t=0;for(const e of L){const s=S.get(e);if(s)t+=s.length;}const f=new Float32Array(t);let w=0;
+    for(const e of L){const s=S.get(e);if(s){f.set(s,w);w+=s.length;}}parPd.set(pd,f);});
+  const places=[];for(let o=0;o<E.pd.length;o++)places.push(o);
+  const r=stTriPoser(places,E.mat,o=>parPd.get(E.pd[o]),budget*2);
+  r.K=K;return r;
+}
+// Détail : toutes les arêtes des places demandées (gardées par pièce, au plus ~40 M nombres en mémoire)
+async function stTriDetail(ix,E,places,max){
+  const manque=[];const vu=new Set();
+  for(const o of places){const pd=E.pd[o];if(!vu.has(pd)&&!E.memo.has(pd)){vu.add(pd);manque.push(pd);}}
+  // pièces dans l'ordre des places : un gros sous-ensemble se dessine d'abord par ses premières pièces
+  let prevu=0;const lot=[];
+  for(const pd of manque){const a=E.aretes.get(pd);const n=a?a.length:0;if(prevu&&prevu+n*4>(max||STTRI_DETAIL))break;prevu+=n*4;lot.push(pd);}
+  if(lot.length){
+    const tous=[];for(const pd of lot){const a=E.aretes.get(pd);if(a)for(const e of a)tous.push(e);}
+    const S=await stTriSegments(ix,E.G,tous,24);
+    if(E.memoN>4e7){E.memo.clear();E.memoN=0;}
+    for(const pd of lot){const a=E.aretes.get(pd)||[];let t=0;for(const e of a){const s=S.get(e);if(s)t+=s.length;}
+      const f=new Float32Array(t);let w=0;for(const e of a){const s=S.get(e);if(s){f.set(s,w);w+=s.length;}}
+      E.memo.set(pd,f);E.memoN+=t;}
+  }
+  return stTriPoser(places,E.mat,o=>E.memo.get(E.pd[o]),max||STTRI_DETAIL);
 }

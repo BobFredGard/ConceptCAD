@@ -174,6 +174,7 @@ function asmBuildSnapshots(){
   // prêt), puis revient au composant actif. Synchrone : rebuild() construit et capture
   // (buildDone) avant de rendre la main.
   if(!asm)return;
+  try{if(typeof importSrcCoherent==='function')importSrcCoherent();}catch(e){} // V1.8.10 : STEP réécrit puis Ctrl+Z
   const back=asm.active,backPath=asm.path.slice(),exact=typeof occHas==='function'&&occHas();
   const need=c=>!c._snap||c._stale||(exact&&!c._snap.exact); // _stale : document changé de l'extérieur (48)
   let n=0;

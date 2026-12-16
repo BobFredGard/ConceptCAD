@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.8';
+const APP_VER='V1.8.16';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12353,6 +12353,7 @@ function featSig(f){
   // flip (sens inversé) et draft (dépouille d'extrusion) modifient le prisme : sans eux
   // dans la signature, basculer le sens ou l'angle réutiliserait le solide périmé.
   let s=f.type+'|'+(f.op||'add')+'|'+(+f.distance||0)+'|'+(f.mid?1:0)+'|'+(f.visible!==false?1:0)+'|'+(f.through?1:0)+'|'+(f.upto?JSON.stringify(f.upto):'')+'|'+(f.flip?1:0)+'|'+(+f.draft||0)+'|b'+(f.body||'');
+  if(f.type==='import'&&f.srcV)s+='|v'+f.srcV+'|k'+((f.src&&f.src.key)||''); // V1.8.10 : STEP réécrit (suppression définitive)
   if(f.type==='import'&&f.derive)s+='|k'+((f.src&&f.src.key)||''); // corps dérivé (52) : sa forme suit la source
   // V0.47.0 : import pas encore restauré (ouverture, F5 : le noyau rejoue avant importRestorePending).
   // Sans cette marque, une combinaison dont il est l'outil gardait en mémoire son résultat SANS
@@ -14629,6 +14630,15 @@ function apWkMain(){
       }catch(e){self.postMessage({t:'non',n:m.n,err:String((e&&e.message)||e)});}
       return;
     }
+    if(m.t==='forme'){ // V1.8.14 : vraie forme d'un nœud de la fenêtre de tri d'un très gros STEP (90-33)
+      try{
+        occPileRemettre();self.__wkPiege=null;
+        const v=stTriForme(m.u8);
+        if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
+        self.postMessage({t:'forme',n:m.n,pos:v.pos,nrm:v.nrm},[v.pos.buffer,v.nrm.buffer]);
+      }catch(e){self.postMessage({t:'non',n:m.n,err:String((e&&e.message)||e)});}
+      return;
+    }
     if(m.t!=='job')return;
     self.postMessage({t:'debut',n:m.n});
     const t0=Date.now();
@@ -14681,7 +14691,7 @@ function apWkSource(texte){
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
   const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
-    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe]; // V1.8.8 : couleurs et références d'assemblage lues dans le worker
+    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège
@@ -15717,6 +15727,8 @@ function rebuild(pass){
   // le document ne coutent plus rien).
   // 2026-10-16-008 : paramètres ƒx (cotes nommées, expressions des fonctions 3D) à jour AVANT le rejeu
   if(!pass){try{if(typeof parApplyAll==='function')parApplyAll();}catch(e){}}
+  // V1.8.10 : Ctrl+Z après une suppression définitive de pièces d'un STEP — l'import est relu depuis la bonne source
+  if(!pass&&!rebuildDepth){try{if(typeof importSrcCoherent==='function')importSrcCoherent();}catch(e){}}
   if(!pass&&buildKeyUpToDate())return;
   if(!pass&&!rebuildDepth&&occHas())occPileRemettre();
   // Mode « fraîcheur » : on jette les points de contrôle AVANT le rejeu, donc chaque
@@ -23292,6 +23304,7 @@ function asmBuildSnapshots(){
   // prêt), puis revient au composant actif. Synchrone : rebuild() construit et capture
   // (buildDone) avant de rendre la main.
   if(!asm)return;
+  try{if(typeof importSrcCoherent==='function')importSrcCoherent();}catch(e){} // V1.8.10 : STEP réécrit puis Ctrl+Z
   const back=asm.active,backPath=asm.path.slice(),exact=typeof occHas==='function'&&occHas();
   const need=c=>!c._snap||c._stale||(exact&&!c._snap.exact); // _stale : document changé de l'extérieur (48)
   let n=0;
@@ -102179,6 +102192,14 @@ function importPieceMenu(x,y,fid,occ,name){
     db.onclick=()=>{m.style.display='none';importDelSet(fid,occ,true);
       try{faceEl.textContent='🗑 « '+String(name).replace(/:\d+$/,'')+' » supprimé du STEP  —  Ctrl+Z pour annuler.';}catch(e){}};
     m.appendChild(db);
+    // V1.8.10 : pour de bon — retirées du fichier STEP rangé (90-34)
+    if(f.src&&f.src.fmt==='step'){
+      const dd=document.createElement('button');dd.dataset.act='piecedeldef';
+      dd.textContent='✂ Supprimer définitivement';
+      dd.title='Retire '+(occ.length>1?'ces pièces':'cette pièce')+' du fichier STEP rangé dans la pièce : plus léger, plus rapide. Ctrl+Z possible tant que la pièce reste ouverte.';
+      dd.onclick=()=>{m.style.display='none';importSupprimerDefinitif(fid,occ);};
+      m.appendChild(dd);
+    }
   }
   try{hideCtx();hideCtx3D();}catch(e){}
   m.style.display='block';ctxPlace(m,x,y);
@@ -103013,6 +103034,8 @@ function importEdgesProp(entry){
       return edges||undefined;
     },
     set(v){edges=v;}});
+  // V1.8.11 : déjà classées ? (sans déclencher le classement)
+  Object.defineProperty(entry,'_edgesLues',{enumerable:false,configurable:true,get(){return Array.isArray(edges);}});
 }
 /* ---- V1.3.44 : MÊME STEP DANS PLUSIEURS COMPOSANTS (Fred, 03/12 : « très long à ouvrir après
    sauvegarde et fermeture ») — à l'ouverture, chaque import relisait son fichier (nha5289602_asm :
@@ -103063,6 +103086,9 @@ async function importEdgesLoad(entry){
     const v=await idbGet(k);
     if(!v||v.v!==1||!Array.isArray(v.E)||v.E.length!==v.n||!v.n)return false;
     if(!v.E.every((e,i)=>i>3||(e&&Array.isArray(e.pts)&&e.pts.length>1)))return false;
+    // V1.8.15 : faces voisines hors du solide (arêtes rangées par la V1.8.13 après une suppression définitive) → reclassées
+    {const O=entry.mesh&&entry.mesh.geometry&&entry.mesh.geometry.userData&&entry.mesh.geometry.userData.impOcc;
+      if(O&&O.faceOcc){const n=O.faceOcc.length;if(v.E.some(e=>e&&Array.isArray(e.fs)&&e.fs.some(i=>!(i>=0&&i<n))))return false;}}
     entry.edges=v.E; // le calcul ne se fera pas
     return true;
   }catch(e){return false;}
@@ -103146,7 +103172,9 @@ function importStepStr(s){
   if(/[Â-ô][\u0080-¿]/.test(s)){try{s=decodeURIComponent(escape(s));}catch(e){}} // UTF-8 brut écrit tel quel
   return s.trim();
 }
-function importStepTree(u8,oc,nOcc){
+function importStepTree(u8,oc,nOcc,cles){
+  // cles (V1.8.10, facultatif) : rempli de la place de chaque occurrence dans le fichier — « r0/#12/#40 » (NAUO),
+  // « …/p0 » pour un solide propre d’une définition ; cles.echec si l’arbre n’a pas pu être calé
   if(!oc||!u8)return null;
   let txt='';
   try{txt=new TextDecoder('latin1').decode(u8);}
@@ -103171,34 +103199,35 @@ function importStepTree(u8,oc,nOcc){
   const kids=new Map(),isKid=new Set();
   [...ent.keys()].sort((a,b)=>a-b).forEach(n=>{const e=ent.get(n);if(e.t!=='NEXT_ASSEMBLY_USAGE_OCCURRENCE')return;
     const p=ref(e.a[3]),c=ref(e.a[4]);if(!kids.has(p))kids.set(p,[]);
-    kids.get(p).push({name:importStepStr(e.a[1])||importStepStr(e.a[0])||pdName(c),pd:c});isKid.add(c);});
+    kids.get(p).push({name:importStepStr(e.a[1])||importStepStr(e.a[0])||pdName(c),pd:c,na:n});isKid.add(c);});
   const roots=[...ent.keys()].filter(n=>ent.get(n).t==='PRODUCT_DEFINITION'&&!isKid.has(n)).sort((a,b)=>a-b);
   let nSub=0;
-  const gen=(c,name)=>{ // sans définition : noms génériques
-    if(c.o!==undefined)return {n:name||('Solide '+(c.o+1)),k:[],o:[c.o]};
+  const gen=(c,name,cle)=>{ // sans définition : noms génériques
+    cle=cle||'';
+    if(c.o!==undefined){if(cles)cles[c.o]=cle;return {n:name||('Solide '+(c.o+1)),k:[],o:[c.o]};}
     const nd={n:name||('Sous-ensemble '+(++nSub)),k:[],o:[]};
-    c.k.forEach(x=>{const ch=gen(x,null);nd.k.push(ch);nd.o.push(...ch.o);});
+    c.k.forEach((x,i)=>{const ch=gen(x,null,cle+'/'+i);nd.k.push(ch);nd.o.push(...ch.o);});
     return nd;
   };
-  const build=(c,name,pd)=>{
+  const build=(c,name,pd,cle)=>{
     const nau=kids.get(pd)||[];
-    if(c.o!==undefined){if(nau.length)throw 0;return {n:name,k:[],o:[c.o]};}
+    if(c.o!==undefined){if(nau.length)throw 0;if(cles)cles[c.o]=cle;return {n:name,k:[],o:[c.o]};}
     if(c.k.length<nau.length)throw 0;
     const nd={n:name,k:[],o:[]},own=c.k.length-nau.length,pn=pdName(pd)||name;
     c.k.forEach((x,i)=>{
-      const ch=i<nau.length?build(x,nau[i].name,nau[i].pd):gen(x,own>1?pn+' ('+(i-nau.length+1)+')':pn);
+      const ch=i<nau.length?build(x,nau[i].name,nau[i].pd,cle+'/#'+nau[i].na):gen(x,own>1?pn+' ('+(i-nau.length+1)+')':pn,cle+'/p'+(i-nau.length));
       nd.k.push(ch);nd.o.push(...ch.o);
     });
     return nd;
   };
   let T=null;
   try{
-    if(roots.length===1)T=build(oc,pdName(roots[0]),roots[0]);
+    if(roots.length===1)T=build(oc,pdName(roots[0]),roots[0],'r0');
     else if(roots.length>1&&oc.k.length===roots.length){
-      T={n:'',k:[],o:[]};oc.k.forEach((x,i)=>{const ch=build(x,pdName(roots[i]),roots[i]);T.k.push(ch);T.o.push(...ch.o);});
+      T={n:'',k:[],o:[]};oc.k.forEach((x,i)=>{const ch=build(x,pdName(roots[i]),roots[i],'r'+i);T.k.push(ch);T.o.push(...ch.o);});
     }
   }catch(e){T=null;}
-  if(!T){nSub=0;T=gen(oc,'');}
+  if(!T){nSub=0;if(cles)cles.echec=true;T=gen(oc,'');}
   if(T.o.length!==nOcc)return null; // garde-fou : chaque occurrence exactement une fois
   return T;
 }
@@ -103337,6 +103366,11 @@ function importTreeRows(L,f,T,lvl,opt){
     title:'Pièces supprimées de ce STEP · clic = les rétablir toutes (Ctrl+Z aussi)',
     html:'<span class="tri"></span><span>♻</span><span class="nm">'+D.size+' pièce(s) supprimée(s) · rétablir</span>',
     on:{click:()=>importDelSet(f.id,null,false)}});
+  // V1.8.10 : les retirer pour de bon du fichier STEP rangé (90-34)
+  if(D.size&&f.src&&f.src.fmt==='step')L.push({lvl,cls:'tnode',style:{opacity:'0.6'},
+    title:'Retirer ces pièces du fichier STEP rangé dans la pièce : plus léger, plus rapide (Ctrl+Z possible tant que la pièce est ouverte)',
+    html:'<span class="tri"></span><span>✂</span><span class="nm">les supprimer définitivement</span>',
+    on:{click:()=>importSupprimerDefinitif(f.id,null)}});
 }
 function importHideApply(f,gb){
   // Pièces masquées d'un import (f.hidOcc : n° d'occurrence) : leurs triangles sont aplatis
@@ -103888,7 +103922,8 @@ async function stTriIndexer(src,prog){
     let i0=0;
     if(Z.finEntete<0){
       // « DATA; » termine l'en-tête (cherché sur le texte : l'en-tête tient dans le 1er morceau)
-      const t=(Z.dec?Z.dec.decode(u.subarray(0,Math.min(u.length,1<<20))):'');
+      const h=u.subarray(0,Math.min(u.length,1<<20));let t='';
+      if(Z.dec)t=Z.dec.decode(h);else for(let i=0;i<h.length;i+=0x8000)t+=String.fromCharCode.apply(null,Array.from(h.subarray(i,i+0x8000))); // sans TextDecoder (harnais)
       const m=/(^|[\r\n;])\s*DATA\s*;/.exec(t);
       if(!m)throw new Error('fichier STEP sans section DATA');
       i0=m.index+m[0].length;Z.finEntete=a+i0;
@@ -104138,6 +104173,23 @@ function stTriSelection(ix,choix){
     if(estPres(k))elaguer(k,r=>garde[r]&&(!estStyle(r)||ok[r]>0));
     else if(mv[k]&&!estStyle(k))elaguer(k,r=>!mv[r]);
   }
+  // 4) V1.8.10 : repères de pose des liens retirés (ITEM_DEFINED_TRANSFORMATION écarté) — retirés aussi de la liste
+  // d'éléments de la représentation qui les cite : le noyau prend sinon ce repère orphelin pour l'origine de la
+  // représentation, et les formes propres d'un ensemble se décalent (MERLIN-37-000 : surfaces de la racine, 216 mm)
+  const tIDT=T.get('ITEM_DEFINED_TRANSFORMATION');
+  if(tIDT!==undefined){
+    const orph=new Set(),vus=new Set();
+    for(let k=0;k<n;k++){if(ty[k]!==tIDT)continue;for(let j=ix.r0[k];j<ix.r0[k+1];j++){const r=ix.refs[j];if(r<0)continue;if(garde[k])vus.add(r);else orph.add(r);}}
+    vus.forEach(r=>orph.delete(r));
+    if(orph.size)for(let k=0;k<n;k++){
+      if(!garde[k])continue;
+      const a=ix.r0[k],b=ix.r0[k+1],par=new Map(),rej=[];
+      for(let j=a;j<b;j++){const g=ix.grp[j];if(!g)continue;const r=ix.refs[j];
+        if(!par.has(g))par.set(g,0);if(r>=0&&orph.has(r))rej.push(r);else par.set(g,par.get(g)+1);}
+      if(!rej.length||[...par.values()].some(v=>!v))continue; // jamais une liste vide
+      const el=elague.get(k)||new Set();rej.forEach(r=>el.add(ix.ids[r]));elague.set(k,el);
+    }
+  }
   let octets=ix.finEntete,nG=0;
   for(let k=0;k<n;k++)if(garde[k]){const el=elague.get(k);octets+=el?Math.round(ix.lon[k]*Math.max(0,1-el.size/Math.max(1,ix.r0[k+1]-ix.r0[k]))):ix.lon[k]+1;nG++;}
   let pieces=0;choix.forEach(c=>{const nd=A.noeuds.get(c.pd);if(nd)pieces+=nd.pieces*(c.mult||1);});
@@ -104203,6 +104255,300 @@ async function stTriExtraire(ix,sel,prog){
   return parts;
 }
 
+/* V1.8.9 : maquette légère pour la fenêtre de tri (Fred : « une fenêtre de preview 3D pour la sélection »).
+   Sans noyau : quelques sommets (VERTEX_POINT) de chaque pièce, posés à chacune de leurs places dans la
+   machine (CONTEXT_DEPENDENT_SHAPE_REPRESENTATION → ITEM_DEFINED_TRANSFORMATION, deux AXIS2_PLACEMENT_3D).
+   Le fichier est relu seulement autour des entités utiles (points, repères). Au plus `budget` points en
+   tout : chaque pièce garde ses sommets répartis régulièrement, même nombre maximum pour toutes.
+   V1.8.10 avait mis une enveloppe convexe par pièce ; V1.8.14 (Fred : « on distingue mal les pièces, toutes
+   déformées… j'aimais bien le nuage de points ») : retour au nuage (avec des points sur les arcs), et les VRAIES
+   arêtes (EDGE_CURVE : droites, arcs sur leur seule portion, B-splines par leurs points de contrôle) :
+   - stTriFilDeFer : toute la machine, au plus STTRI_SEGS segments (même nombre maximum d'arêtes par pièce) ;
+   - stTriDetail : toutes les arêtes des places demandées (survol d'un sous-ensemble).
+   La vraie forme ombrée vient du noyau, au clic (stTriForme, 90-33). */
+const STTRI_POINTS=1500000;   // points du nuage, toutes les places
+const STTRI_SEGS=2500000;     // segments du fil de fer de toute la machine
+const STTRI_DETAIL=600000;    // segments au plus pour le détail d'un sous-ensemble
+const STTRI_CERCLES=32,STTRI_CPTS=12; // cercles pris par pièce pour le nuage, points par tour
+const STTRI_DESCEND=/(SHAPE_REPRESENTATION|BREP|SHELL|FACE|BOUND|LOOP|EDGE|SURFACE_MODEL)/;
+function stTriRepere(o,z,x){
+  // matrice 3×4 (colonnes x, y, z, origine) d'un AXIS2_PLACEMENT_3D
+  const nz=Math.hypot(z[0],z[1],z[2])||1;z=[z[0]/nz,z[1]/nz,z[2]/nz];
+  let d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];
+  let nx=Math.hypot(x[0],x[1],x[2]);
+  if(nx<1e-9){x=Math.abs(z[0])<0.9?[1,0,0]:[0,1,0];d=x[0]*z[0]+x[1]*z[1]+x[2]*z[2];x=[x[0]-d*z[0],x[1]-d*z[1],x[2]-d*z[2]];nx=Math.hypot(x[0],x[1],x[2]);}
+  x=[x[0]/nx,x[1]/nx,x[2]/nx];
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+  return [x[0],y[0],z[0],o[0], x[1],y[1],z[1],o[1], x[2],y[2],z[2],o[2]];
+}
+function stTriMul(a,b){ // a·b (3×4, dernière ligne 0 0 0 1)
+  const r=new Array(12);
+  for(let i=0;i<3;i++){for(let j=0;j<4;j++){let s=a[i*4]*b[j]+a[i*4+1]*b[4+j]+a[i*4+2]*b[8+j];if(j===3)s+=a[i*4+3];r[i*4+j]=s;}}
+  return r;
+}
+function stTriInv(a){ // repère orthonormé : transposée
+  const r=[a[0],a[4],a[8],0, a[1],a[5],a[9],0, a[2],a[6],a[10],0];
+  for(let i=0;i<3;i++)r[i*4+3]=-(r[i*4]*a[3]+r[i*4+1]*a[7]+r[i*4+2]*a[11]);
+  return r;
+}
+// Points d'un arc de cercle (repère M du CIRCLE, rayon r) entre les sommets p1 et p2 (cercle entier si confondus ou absents),
+// parcouru dans le sens de l'arête (direct = même sens que le cercle) ; n points par tour ; ajoutés à out (x, y, z…)
+function stTriArc(M,r,p1,p2,direct,n,out){
+  const ang=p=>{const dx=p[0]-M[3],dy=p[1]-M[7],dz=p[2]-M[11];return Math.atan2(dx*M[1]+dy*M[5]+dz*M[9],dx*M[0]+dy*M[4]+dz*M[8]);};
+  let a0=0,da=2*Math.PI;
+  if(p1&&p2&&Math.hypot(p1[0]-p2[0],p1[1]-p2[1],p1[2]-p2[2])>r*1e-6){
+    let a1=ang(p1),a2=ang(p2);if(!direct){const x=a1;a1=a2;a2=x;}
+    a0=a1;da=a2-a1;while(da<=0)da+=2*Math.PI;
+  }
+  const m=Math.max(2,Math.ceil(n*da/(2*Math.PI)));
+  for(let i=0;i<=m;i++){const a=a0+da*i/m,u=r*Math.cos(a),w=r*Math.sin(a);
+    out.push(M[3]+M[0]*u+M[1]*w,M[7]+M[4]*u+M[5]*w,M[11]+M[8]*u+M[9]*w);}
+  return m;
+}
+// Relit les entités R (rangs) par morceaux, dans l'ordre du fichier : fn(rang, texte)
+async function stTriRelire(ix,R,fn,prog){
+  R=Int32Array.from(R).sort((a,b)=>ix.deb[a]-ix.deb[b]);
+  const L=stTriLecteur(ix.src),Z={dec:(typeof TextDecoder!=='undefined')?new TextDecoder('latin1'):null};
+  for(let i=0;i<R.length;){
+    const a=ix.deb[R[i]];let b=a+ix.lon[R[i]],j=i;
+    while(j+1<R.length){const d=ix.deb[R[j+1]],e=d+ix.lon[R[j+1]];if(e-a>STTRI_MORCEAU||d-b>(1<<20))break;j++;if(e>b)b=e;}
+    const u=await L.lire(a,b);
+    for(let q=i;q<=j;q++){const k=R[q];fn(k,stTriLatin(Z,u.subarray(ix.deb[k]-a,ix.deb[k]-a+ix.lon[k])));}
+    i=j+1;
+    if(prog)await prog(i/R.length);
+  }
+}
+// Lecteur de valeurs commun : points, repères, rayons, sens des arêtes (rangs → valeurs)
+function stTriValeurs(ix,G){
+  const num=new Map(),a2t=new Map(),rayon=new Map(),sens=new Map(),memoA=new Map();
+  const lu=(k,t)=>{
+    const y=ix.typ[k];
+    if(y===G.tA2){a2t.set(k,t);return;}
+    if(y===G.tEC){sens.set(k,!/\.F\.\s*\)\s*;?\s*$/.test(t));return;}
+    if(y===G.tCI){const z=t.replace(/'(?:[^']|'')*'/g,"''"),q=z.lastIndexOf(','),f=z.lastIndexOf(')');rayon.set(k,parseFloat(z.slice(q+1,f)));return;}
+    const p=t.lastIndexOf('('),f=t.indexOf(')',p);if(p<0||f<0)return;
+    const v=t.slice(p+1,f).split(',').map(parseFloat);
+    num.set(k,[v[0]||0,v[1]||0,v[2]||0]);
+  };
+  const repere=a=>{
+    if(memoA.has(a))return memoA.get(a);
+    let M=null;const t=a2t.get(a);
+    if(t){
+      const s=t.replace(/'(?:[^']|'')*'/g,"''"),args=s.slice(s.indexOf('(')+1).split(',').map(x=>x.trim());
+      const v=(tok,def)=>{const m=/^#(\d+)/.exec(tok||'');if(!m)return def;const r=+m[1]<ix.rang.length?ix.rang[+m[1]]:-1;return num.get(r)||def;};
+      M=stTriRepere(v(args[1],[0,0,0]),v(args[2],[0,0,1]),v(args[3],[1,0,0]));
+    }
+    memoA.set(a,M);return M;
+  };
+  return{num,rayon,sens,lu,repere};
+}
+// Types et accès aux références, communs à la maquette et aux arêtes
+function stTriGeo(ix){
+  const T=ix.typeNum,ty=nm=>{const v=T.get(nm);return v===undefined?-2:v;};
+  const G={tSDR:ty('SHAPE_DEFINITION_REPRESENTATION'),tPDS:ty('PRODUCT_DEFINITION_SHAPE'),tSRR:ty('SHAPE_REPRESENTATION_RELATIONSHIP'),
+    tCDSR:ty('CONTEXT_DEPENDENT_SHAPE_REPRESENTATION'),tIDT:ty('ITEM_DEFINED_TRANSFORMATION'),tVP:ty('VERTEX_POINT'),tA2:ty('AXIS2_PLACEMENT_3D'),
+    tEC:ty('EDGE_CURVE'),tCI:ty('CIRCLE'),tSC:ty('SURFACE_CURVE'),tSE:ty('SEAM_CURVE'),tCP:ty('CARTESIAN_POINT')};
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0;
+  G.ref=(k,i)=>{const j=r0[k]+i;return j<r0[k+1]?refs[j]:-1;};
+  G.bs=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{G.bs[i]=/B_SPLINE_CURVE/.test(t)?1:0;});
+  G.courbe=e=>{let c=G.ref(e,2);if(c>=0&&(typ[c]===G.tSC||typ[c]===G.tSE))c=G.ref(c,0);return c;};
+  G.cercleDe=e=>{const c=G.courbe(e);return c>=0&&typ[c]===G.tCI?c:-1;};
+  G.aj2=(a,S)=>{if(a<0||typ[a]!==G.tA2)return;S.add(a);for(let j=r0[a];j<r0[a+1];j++)if(refs[j]>=0)S.add(refs[j]);};
+  return G;
+}
+async function stTriMaquette(ix,prog,budget){
+  budget=budget||STTRI_POINTS;
+  const G=stTriGeo(ix),ref=G.ref,cercleDe=G.cercleDe;
+  const typ=ix.typ,refs=ix.refs,r0=ix.r0,n=ix.n,A=ix.arbre;
+  const desc=new Uint8Array(ix.types.length);ix.types.forEach((t,i)=>{desc[i]=STTRI_DESCEND.test(t)&&!/PLACEMENT/.test(t)?1:0;});
+  // 1) représentation de chaque produit, liens entre représentations, placements des NAUO
+  const repDe=new Map(),liens=new Map(),cdsr=new Map();
+  const lier=(a,b)=>{if(a<0||b<0)return;let l=liens.get(a);if(!l)liens.set(a,l=[]);l.push(b);};
+  for(let k=0;k<n;k++){
+    const t=typ[k];
+    if(t===G.tSDR){const pds=ref(k,0),sr=ref(k,1);if(pds>=0&&sr>=0&&typ[pds]===G.tPDS){const pd=ref(pds,0);if(A.noeuds.has(pd))repDe.set(pd,sr);}}
+    else if(t===G.tSRR){const a=ref(k,0),b=ref(k,1);lier(a,b);lier(b,a);}
+    else if(t===G.tCDSR){
+      const rr=ref(k,0),pds=ref(k,1);if(rr<0||pds<0)continue;
+      let r1=-1,r2=-1,idt=-1;
+      for(let j=r0[rr];j<r0[rr+1];j++){const x=refs[j];if(x<0)continue;if(typ[x]===G.tIDT)idt=x;else if(r1<0)r1=x;else if(r2<0)r2=x;}
+      if(idt>=0)cdsr.set(ref(pds,0),{r1,r2,idt});
+    }
+    if(prog&&(k&1048575)===0)await prog(0.3*k/n);
+  }
+  // 2) sommets et arêtes de chaque produit (topologie seulement : ni surfaces ni courbes)
+  const srs=new Set(repDe.values()),vu=new Uint8Array(n),sommets=new Map(),cercles=new Map(),aretes=new Map();
+  let fait=0;
+  for(const [pd,sr] of repDe){
+    const reps=[sr];
+    for(let q=0;q<reps.length;q++)for(const b of (liens.get(reps[q])||[]))if(reps.indexOf(b)<0&&!srs.has(b))reps.push(b);
+    const V=[],C=[],E=[],st=reps.slice();
+    while(st.length){
+      const k=st.pop();if(vu[k])continue;vu[k]=1;
+      if(typ[k]===G.tVP){V.push(k);continue;}
+      if(!desc[typ[k]])continue;
+      if(typ[k]===G.tEC){E.push(k);if(cercleDe(k)>=0)C.push(k);} // arête (prise une fois : vu)
+      for(let j=r0[k];j<r0[k+1];j++){const x=refs[j];if(x>=0&&!vu[x]&&(desc[typ[x]]||typ[x]===G.tVP))st.push(x);}
+    }
+    if(V.length||C.length){sommets.set(pd,V);if(C.length)cercles.set(pd,C);if(E.length)aretes.set(pd,Int32Array.from(E));}
+    if(prog&&(++fait&255)===0)await prog(0.3+0.2*fait/repDe.size);
+  }
+  // 3) places de chaque pièce dans l'arbre
+  const occ=[];
+  const marche=(pd,rac,chemin,prof)=>{
+    if(prof>64||occ.length>500000)return;
+    const nd=A.noeuds.get(pd);
+    // un sous-ensemble ne montre que de vraies formes (pas un point, un repère ou un cercle de construction isolé)
+    if(sommets.has(pd)&&!(nd&&nd.enfants.length&&sommets.get(pd).length<8))occ.push({pd,rac,chemin});
+    if(nd)for(const e of nd.enfants)marche(e.pd,rac,chemin.concat(e.nauo),prof+1);
+  };
+  for(const r of A.racines)marche(r,r,[],0);
+  // 4) même plafond de points pour toutes les pièces : au plus budget points
+  const nbOcc=new Map();occ.forEach(o=>nbOcc.set(o.pd,(nbOcc.get(o.pd)||0)+1));
+  const PA=STTRI_CPTS+1;
+  const nPts=pd=>sommets.get(pd).length+PA*Math.min(STTRI_CERCLES,(cercles.get(pd)||[]).length);
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*Math.min(K,nPts(pd));});return s;};
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const parmi=(L,m)=>{const S=new Int32Array(m);for(let i=0;i<m;i++)S[i]=L[Math.floor(i*L.length/m)];return S;};
+  const ech=new Map(),echC=new Map();
+  nbOcc.forEach((c,pd)=>{
+    const V=sommets.get(pd),Cs=cercles.get(pd)||[];
+    const nc=Math.min(Cs.length,STTRI_CERCLES,Math.floor(K/2/PA)),nv=Math.min(V.length,K-nc*PA);
+    ech.set(pd,parmi(V,nv));echC.set(pd,parmi(Cs,nc));
+  });
+  // 5) entités à relire : points des sommets gardés, cercles, repères des placements et leurs points / directions
+  const besoin=new Set();
+  ech.forEach(S=>{for(const v of S){const p=ref(v,0);if(p>=0)besoin.add(p);}});
+  echC.forEach(S=>{for(const e of S){const c=cercleDe(e);besoin.add(e);besoin.add(c);G.aj2(ref(c,0),besoin);
+    for(const v of [ref(e,0),ref(e,1)])if(v>=0&&typ[v]===G.tVP){const q=ref(v,0);if(q>=0)besoin.add(q);}}});
+  const placements=new Set();occ.forEach(o=>o.chemin.forEach(na=>{if(cdsr.has(na))placements.add(na);}));
+  placements.forEach(na=>{const c=cdsr.get(na);G.aj2(ref(c.idt,0),besoin);G.aj2(ref(c.idt,1),besoin);});
+  const W=stTriValeurs(ix,G),num=W.num;
+  await stTriRelire(ix,besoin,W.lu,prog?f=>prog(0.5+0.45*f):null);
+  const ID=[1,0,0,0,0,1,0,0,0,0,1,0];
+  const memoP=new Map();
+  const place=na=>{ // enfant → parent
+    if(memoP.has(na))return memoP.get(na);
+    let M=ID;const c=cdsr.get(na);
+    if(c){
+      const rc=repDe.get(ref(na,1)),i1=ref(c.idt,0),i2=ref(c.idt,1);
+      const [ac,ap]=c.r2===rc&&c.r1!==rc?[i2,i1]:[i1,i2];
+      const Ac=W.repere(ac),Ap=W.repere(ap);
+      if(Ac&&Ap)M=stTriMul(Ap,stTriInv(Ac));
+    }
+    memoP.set(na,M);return M;
+  };
+  // 6) points de chaque pièce (dans son repère), recopiés à chacune de ses places
+  const formes=new Map();
+  for(const pd of nbOcc.keys()){
+    const P=[];
+    for(const v of ech.get(pd)){const p=num.get(ref(v,0));if(p)P.push(p[0],p[1],p[2]);}
+    for(const e of echC.get(pd)){
+      const c=cercleDe(e),M=W.repere(ref(c,0)),r=W.rayon.get(c);if(!M||!(r>0))continue;
+      const pt=v=>v>=0&&typ[v]===G.tVP?num.get(ref(v,0)):null;
+      stTriArc(M,r,pt(ref(e,0)),pt(ref(e,1)),W.sens.get(e)!==false,STTRI_CPTS,P);
+    }
+    if(P.length)formes.set(pd,P);
+  }
+  const occF=occ.filter(o=>formes.has(o.pd));
+  let nv=0,nch=0;occF.forEach(o=>{nv+=formes.get(o.pd).length/3;nch+=o.chemin.length;});
+  const pos=new Float32Array(nv*3),off=new Uint32Array(occF.length+1),mat=new Float64Array(occF.length*12);
+  const opd=new Int32Array(occF.length),orac=new Int32Array(occF.length);
+  const chOff=new Uint32Array(occF.length+1),ch=new Int32Array(nch);
+  let w=0,c0=0;
+  occF.forEach((o,i)=>{
+    let M=ID;for(const na of o.chemin)M=stTriMul(M,place(na));
+    mat.set(M,i*12);
+    const V=formes.get(o.pd);
+    off[i]=w;opd[i]=o.pd;orac[i]=o.rac;chOff[i]=c0;for(const na of o.chemin)ch[c0++]=na;
+    for(let q=0;q<V.length;q+=3){
+      const x=V[q],y=V[q+1],z=V[q+2];
+      pos[w*3]=M[0]*x+M[1]*y+M[2]*z+M[3];pos[w*3+1]=M[4]*x+M[5]*y+M[6]*z+M[7];pos[w*3+2]=M[8]*x+M[9]*y+M[10]*z+M[11];w++;
+    }
+  });
+  off[occF.length]=w;chOff[occF.length]=c0;
+  if(prog)await prog(1);
+  // _etat : gardé dans le fil (arêtes à la demande), jamais envoyé à la page
+  return{pos,off,pd:opd,rac:orac,chOff,ch,K,_etat:{G,aretes,mat,pd:opd,memo:new Map(),memoN:0}};
+}
+// Segments (repère de la pièce) des arêtes E[] : droites v1→v2, arcs sur leur portion, B-splines par leurs points de contrôle.
+// → Map arête → Float32Array (x1 y1 z1 x2 y2 z2…)
+async function stTriSegments(ix,G,E,parTour,prog){
+  const typ=ix.typ,ref=G.ref,r0=ix.r0,refs=ix.refs,besoin=new Set();
+  const pt=v=>v>=0&&typ[v]===G.tVP?ref(v,0):-1;
+  for(const e of E){
+    for(const v of [ref(e,0),ref(e,1)]){const q=pt(v);if(q>=0)besoin.add(q);}
+    const c=G.courbe(e);if(c<0)continue;
+    if(typ[c]===G.tCI){besoin.add(e);besoin.add(c);G.aj2(ref(c,0),besoin);}
+    else if(G.bs[typ[c]])for(let j=r0[c];j<r0[c+1];j++){const x=refs[j];if(x>=0&&typ[x]===G.tCP)besoin.add(x);}
+  }
+  const W=stTriValeurs(ix,G),num=W.num;
+  await stTriRelire(ix,besoin,W.lu,prog);
+  const S=new Map(),P=[];
+  for(const e of E){
+    P.length=0;
+    const p1=num.get(pt(ref(e,0))),p2=num.get(pt(ref(e,1))),c=G.courbe(e);
+    if(c>=0&&typ[c]===G.tCI){const M=W.repere(ref(c,0)),r=W.rayon.get(c);if(M&&r>0)stTriArc(M,r,p1,p2,W.sens.get(e)!==false,parTour,P);}
+    else if(c>=0&&G.bs[typ[c]]){for(let j=r0[c];j<r0[c+1];j++){const x=refs[j];if(x>=0&&typ[x]===G.tCP){const p=num.get(x);if(p)P.push(p[0],p[1],p[2]);}}}
+    if(!P.length&&p1&&p2&&(p1[0]!==p2[0]||p1[1]!==p2[1]||p1[2]!==p2[2]))P.push(p1[0],p1[1],p1[2],p2[0],p2[1],p2[2]);
+    const m=P.length/3-1;if(m<1)continue;
+    const f=new Float32Array(m*6);
+    for(let i=0;i<m;i++)for(let a=0;a<6;a++)f[i*6+a]=P[i*3+a];
+    S.set(e,f);
+  }
+  return S;
+}
+// Recopie des segments de chaque pièce à ses places (matrices mat) → {seg (monde), soff (sommets par place)}
+function stTriPoser(places,mat,segDe,max){
+  let tot=0;const L=[];
+  for(const o of places){const s=segDe(o);if(!s)continue;if(L.length&&tot+s.length>max*6)break;L.push([o,s]);tot+=s.length;}
+  const seg=new Float32Array(tot),soff=new Uint32Array(places.length+1);let w=0,i=0;
+  const pris=new Map(L);
+  for(const o of places){
+    soff[i++]=w/3;const s=pris.get(o);if(!s)continue;
+    const b=o*12,M=mat;
+    for(let q=0;q<s.length;q+=3){const x=s[q],y=s[q+1],z=s[q+2];
+      seg[w++]=M[b]*x+M[b+1]*y+M[b+2]*z+M[b+3];seg[w++]=M[b+4]*x+M[b+5]*y+M[b+6]*z+M[b+7];seg[w++]=M[b+8]*x+M[b+9]*y+M[b+10]*z+M[b+11];}
+  }
+  soff[i]=w/3;
+  return{seg,soff};
+}
+// Fil de fer de toute la machine : même nombre maximum d'arêtes par pièce, au plus budget segments
+async function stTriFilDeFer(ix,E,prog,budget){
+  budget=budget||STTRI_SEGS;
+  const nbOcc=new Map();for(const pd of E.pd)nbOcc.set(pd,(nbOcc.get(pd)||0)+1);
+  const nE=pd=>{const a=E.aretes.get(pd);return a?a.length:0;};
+  const total=K=>{let s=0;nbOcc.forEach((c,pd)=>{s+=c*3*Math.min(K,nE(pd));});return s;}; // ~3 segments par arête (arcs)
+  let K=1;{let lo=1,hi=1<<20;while(lo<hi){const m=(lo+hi+1)>>1;if(total(m)<=budget)lo=m;else hi=m-1;}K=lo;}
+  const ech=new Map(),tous=[];
+  nbOcc.forEach((c,pd)=>{const a=E.aretes.get(pd);if(!a)return;const m=Math.min(K,a.length),S=new Int32Array(m);
+    for(let i=0;i<m;i++)S[i]=a[Math.floor(i*a.length/m)];ech.set(pd,S);for(const e of S)tous.push(e);});
+  const S=await stTriSegments(ix,E.G,tous,8,prog);
+  const parPd=new Map();
+  ech.forEach((L,pd)=>{let t=0;for(const e of L){const s=S.get(e);if(s)t+=s.length;}const f=new Float32Array(t);let w=0;
+    for(const e of L){const s=S.get(e);if(s){f.set(s,w);w+=s.length;}}parPd.set(pd,f);});
+  const places=[];for(let o=0;o<E.pd.length;o++)places.push(o);
+  const r=stTriPoser(places,E.mat,o=>parPd.get(E.pd[o]),budget*2);
+  r.K=K;return r;
+}
+// Détail : toutes les arêtes des places demandées (gardées par pièce, au plus ~40 M nombres en mémoire)
+async function stTriDetail(ix,E,places,max){
+  const manque=[];const vu=new Set();
+  for(const o of places){const pd=E.pd[o];if(!vu.has(pd)&&!E.memo.has(pd)){vu.add(pd);manque.push(pd);}}
+  // pièces dans l'ordre des places : un gros sous-ensemble se dessine d'abord par ses premières pièces
+  let prevu=0;const lot=[];
+  for(const pd of manque){const a=E.aretes.get(pd);const n=a?a.length:0;if(prevu&&prevu+n*4>(max||STTRI_DETAIL))break;prevu+=n*4;lot.push(pd);}
+  if(lot.length){
+    const tous=[];for(const pd of lot){const a=E.aretes.get(pd);if(a)for(const e of a)tous.push(e);}
+    const S=await stTriSegments(ix,E.G,tous,24);
+    if(E.memoN>4e7){E.memo.clear();E.memoN=0;}
+    for(const pd of lot){const a=E.aretes.get(pd)||[];let t=0;for(const e of a){const s=S.get(e);if(s)t+=s.length;}
+      const f=new Float32Array(t);let w=0;for(const e of a){const s=S.get(e);if(s){f.set(s,w);w+=s.length;}}
+      E.memo.set(pd,f);E.memoN+=t;}
+  }
+  return stTriPoser(places,E.mat,o=>E.memo.get(E.pd[o]),max||STTRI_DETAIL);
+}
+
 /* ═══════════════ 90-32-step-tri-fenetre.js — 32 step tri fenetre ═══════════════ */
 /* ---------- V1.8.7 : fenêtre « Choisir ce que l'on garde » d'un très gros STEP ----------
    Ouverte par l'import quand le fichier dépasse STTRI_SEUIL. Le fichier est lu dans un fil à part
@@ -104212,27 +104558,31 @@ async function stTriExtraire(ix,sel,prog){
    sous-ensemble sous le même parent, cochés ensemble). Rend une promesse : File réduit, ou null (annulé). */
 const STTRI_MAX=380*1048576; // au-delà, l'extrait ne tiendrait ni dans le noyau ni dans le .conceptcad
 const STTRI_LOURD=200*1048576; // au-delà : prévenir (lecture longue)
+const STTRI_FORME_MAX=30*1048576; // V1.8.14 : vraie forme (noyau) d'un nœud cliqué jusqu'à cet extrait ; au-delà, arêtes seulement
 
 function stTriFilSource(){
   const fns=[stTriGrandit,stTriLecteur,stTriIndexer,stTriScan,stTriLatin,stTriChaines,stTriArbre,stTriDrapeaux,
-    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire];
+    stTriMauvais,stTriFermer,stTriSelection,stTriElaguerTexte,stTriExtraire,stTriRepere,stTriMul,stTriInv,stTriArc,stTriRelire,stTriValeurs,stTriGeo,
+    stTriMaquette,stTriSegments,stTriPoser,stTriFilDeFer,stTriDetail];
   return [
     'const STTRI_MORCEAU='+STTRI_MORCEAU+';',
     'const STTRI_PRES='+STTRI_PRES.toString()+';',
     'const STTRI_GARDE_TXT='+STTRI_GARDE_TXT.toString()+';',
+    'const STTRI_POINTS='+STTRI_POINTS+',STTRI_SEGS='+STTRI_SEGS+',STTRI_DETAIL='+STTRI_DETAIL+',STTRI_CERCLES='+STTRI_CERCLES+',STTRI_CPTS='+STTRI_CPTS+';',
+    'const STTRI_DESCEND='+STTRI_DESCEND.toString()+';',
     fns.map(f=>f.toString()).join('\n'),
     stTriFilCorps.toString(),
     'stTriFilCorps();'
   ].join('\n');
 }
-// Corps du fil : messages index / sel / extraire
+// Corps du fil : messages index / sel / extraire / maquette (V1.8.9) / fildefer, detail, extrait (V1.8.14) ; prog et ko disent pour quelle demande
 function stTriFilCorps(){
-  let ix=null;
+  let ix=null,etat=null;
   self.onmessage=async ev=>{
     const m=ev.data||{};
     try{
       if(m.t==='index'){
-        ix=await stTriIndexer(m.file,f=>{self.postMessage({t:'prog',f});});
+        ix=await stTriIndexer(m.file,f=>{self.postMessage({t:'prog',pour:'arbre',f});});
         const A=ix.arbre,noeuds=[];
         A.noeuds.forEach(nd=>noeuds.push([nd.pd,nd.nom,nd.pieces,nd.enfants.map(e=>[e.nauo,e.pd])]));
         self.postMessage({t:'arbre',noeuds,racines:A.racines,n:ix.n,taille:ix.taille});
@@ -104241,33 +104591,50 @@ function stTriFilCorps(){
         self.postMessage({t:'sel',id:m.id,octets:s.octets,pieces:s.pieces});
       }else if(m.t==='extraire'){
         const s=stTriSelection(ix,m.choix);
-        const parts=await stTriExtraire(ix,s,f=>{self.postMessage({t:'prog',f});});
+        const parts=await stTriExtraire(ix,s,f=>{self.postMessage({t:'prog',pour:'fichier',f});});
         self.postMessage({t:'fichier',blob:new Blob(parts,{type:'application/step'}),pieces:s.pieces});
+      }else if(m.t==='maquette'){
+        const q=await stTriMaquette(ix,f=>{self.postMessage({t:'prog',pour:'maquette',f});});
+        etat=q._etat;delete q._etat;q.pd=q.pd.slice(); // pd reste au fil (arêtes)
+        const mat=Float32Array.from(etat.mat);
+        self.postMessage(Object.assign({t:'maquette',mat},q),[q.pos.buffer,q.off.buffer,q.rac.buffer,q.chOff.buffer,q.ch.buffer,mat.buffer]);
+      }else if(m.t==='fildefer'){
+        const r=await stTriFilDeFer(ix,etat,f=>{self.postMessage({t:'prog',pour:'fildefer',f});});
+        self.postMessage({t:'fildefer',seg:r.seg,soff:r.soff},[r.seg.buffer,r.soff.buffer]);
+      }else if(m.t==='detail'){
+        const r=await stTriDetail(ix,etat,m.places);
+        self.postMessage({t:'detail',id:m.id,seg:r.seg},[r.seg.buffer]);
+      }else if(m.t==='extrait'){ // V1.8.14 : extrait d'un seul nœud, pour sa vraie forme (noyau)
+        const s=stTriSelection(ix,m.choix);
+        if(s.octets>m.max){self.postMessage({t:'extrait',id:m.id,trop:true,octets:s.octets});return;}
+        const parts=await stTriExtraire(ix,s,null);
+        self.postMessage({t:'extrait',id:m.id,blob:new Blob(parts,{type:'application/step'}),octets:s.octets});
       }
-    }catch(e){self.postMessage({t:'ko',err:String(e&&e.message||e)});}
+    }catch(e){self.postMessage({t:'ko',pour:{index:'arbre',sel:'sel',extraire:'fichier',maquette:'maquette',fildefer:'fildefer',detail:'detail',extrait:'extrait'}[m.t],err:String(e&&e.message||e)});}
   };
 }
 // Fil de calcul, ou repli sur la page (Worker indisponible)
 function stTriFil(){
   let w=null;
   try{w=new Worker(URL.createObjectURL(new Blob([stTriFilSource()],{type:'text/javascript'})));}catch(e){w=null;}
-  if(w)return{
-    w,attente:null,surProg:null,
-    envoyer(msg,fin){return new Promise((ok,ko)=>{
-      this.attente={fin,ok,ko};
-      this.w.onmessage=ev=>{const d=ev.data||{};
-        if(d.t==='prog'){if(this.surProg)this.surProg(d.f);return;}
-        if(d.t==='ko'){this.attente=null;ko(new Error(d.err));return;}
-        if(d.t===fin){this.attente=null;ok(d);}
-      };
-      this.w.onerror=ev=>{try{ev.preventDefault();}catch(e){}ko(new Error((ev&&ev.message)||'fil de lecture arrêté'));};
-      this.w.postMessage(msg);
-    });},
-    fermer(){try{this.w.terminate();}catch(e){}}
-  };
+  if(w){
+    const F={w,attentes:new Map(),surProg:null,progDe:{},
+      envoyer(msg,fin){return new Promise((ok,ko)=>{
+        const av=this.attentes.get(fin);if(av)av.ko(new Error('remplacé'));
+        this.attentes.set(fin,{ok,ko});this.w.postMessage(msg);
+      });},
+      fermer(){try{this.w.terminate();}catch(e){}}};
+    // V1.8.9 : plusieurs demandes à la fois (taille de la sélection pendant le calcul de la maquette)
+    w.onmessage=ev=>{const d=ev.data||{};
+      if(d.t==='prog'){const f=F.progDe[d.pour]||F.surProg;if(f)f(d.f);return;}
+      const fin=d.t==='ko'?d.pour:d.t,a=F.attentes.get(fin);if(!a)return;F.attentes.delete(fin);
+      if(d.t==='ko')a.ko(new Error(d.err));else a.ok(d);};
+    w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error((ev&&ev.message)||'fil de lecture arrêté');F.attentes.forEach(a=>a.ko(er));F.attentes.clear();};
+    return F;
+  }
   // repli : même code sur la page
-  let ix=null;
-  return{surProg:null,
+  let ix=null,etat=null;
+  return{surProg:null,progDe:{},
     async envoyer(m){
       const prog=async f=>{if(this.surProg)this.surProg(f);await new Promise(r=>setTimeout(r,0));};
       if(m.t==='index'){ix=await stTriIndexer(m.file,prog);const A=ix.arbre,noeuds=[];
@@ -104275,6 +104642,12 @@ function stTriFil(){
         return{t:'arbre',noeuds,racines:A.racines,n:ix.n,taille:ix.taille};}
       if(m.t==='sel'){const s=stTriSelection(ix,m.choix);return{t:'sel',id:m.id,octets:s.octets,pieces:s.pieces};}
       if(m.t==='extraire'){const s=stTriSelection(ix,m.choix);const parts=await stTriExtraire(ix,s,prog);return{t:'fichier',blob:new Blob(parts),pieces:s.pieces};}
+      if(m.t==='maquette'){const q=await stTriMaquette(ix,async f=>{const g=this.progDe.maquette;if(g)g(f);await new Promise(r=>setTimeout(r,0));});
+        etat=q._etat;delete q._etat;return Object.assign({t:'maquette',mat:Float32Array.from(etat.mat)},q);}
+      if(m.t==='fildefer'){const r=await stTriFilDeFer(ix,etat,async()=>{await new Promise(r=>setTimeout(r,0));});return{t:'fildefer',seg:r.seg,soff:r.soff};}
+      if(m.t==='detail'){const r=await stTriDetail(ix,etat,m.places);return{t:'detail',id:m.id,seg:r.seg};}
+      if(m.t==='extrait'){const s=stTriSelection(ix,m.choix);if(s.octets>m.max)return{t:'extrait',id:m.id,trop:true,octets:s.octets};
+        const parts=await stTriExtraire(ix,s,null);return{t:'extrait',id:m.id,blob:new Blob(parts),octets:s.octets};}
     },
     fermer(){ix=null;}};
 }
@@ -104301,7 +104674,26 @@ function stTriStyle(){
     '.sttri .sttriTrouve>.sttriN{background:rgba(250,204,21,.35);border-radius:3px}',
     '.sttri .sttriBilan{margin:10px 0 12px;font-size:.92rem;line-height:1.4}',
     '.sttri .sttriBilan.trop{color:#ef4444}',
-    '.sttri .sttriBilan.lourd{color:#f59e0b}'
+    '.sttri .sttriBilan.lourd{color:#f59e0b}',
+    // V1.8.9 : arbre à gauche, maquette 3D à droite
+    '.mffDlg.sttri.avecVue{max-width:min(1280px,97vw);width:min(1280px,97vw)}',
+    '.sttri .sttriCorps{display:flex;gap:12px;min-height:0;flex:1}',
+    '.sttri .sttriGauche{display:flex;flex-direction:column;min-width:0;flex:1}',
+    '.sttri.avecVue .sttriGauche{flex:0 0 42%}',
+    '.sttri.avecVue .sttriCorps{height:min(64vh,680px);flex:none}',
+    '.sttri.avecVue .sttriArbre{flex:1;min-height:0}',
+    '.sttri .sttriVue{position:relative;flex:1;min-width:0;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg)}',
+    '.sttri .sttriCanvas{display:block;width:100%;height:100%;cursor:grab;touch-action:none}',
+    '.sttri .sttriVueNom{position:absolute;left:8px;top:6px;right:8px;font-size:.82rem;pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}',
+    '.sttri .sttriVueAide{position:absolute;left:8px;bottom:5px;font-size:.75rem;opacity:.6;pointer-events:none}',
+    // V1.8.14 : choix d'affichage et sens de la molette, messages (arêtes, vraie forme)
+    '.sttri .sttriVueMsg{position:absolute;left:8px;top:26px;right:8px;font-size:.78rem;opacity:.85;pointer-events:none;text-shadow:0 0 3px var(--bg),0 0 3px var(--bg)}',
+    '.sttri .sttriVueReg{position:absolute;right:6px;bottom:4px;display:flex;gap:6px;font-size:.75rem;align-items:center}',
+    '.sttri .sttriVueReg select{font-size:.75rem;padding:1px 4px;background:var(--panel,var(--bg));color:inherit;border:1px solid var(--border);border-radius:5px}',
+    '.sttri .sttriVueAttente{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:.88rem;opacity:.75;text-align:center;padding:20px}',
+    '.sttri .sttriL.sttriSurvol{background:rgba(249,115,22,.18)}',
+    '.sttri .sttriL.sttriVu{outline:2px solid #f97316;outline-offset:-1px}',
+    '@media (max-width:820px){.sttri .sttriCorps{flex-direction:column}.sttri.avecVue .sttriGauche{flex:none}.sttri.avecVue .sttriCorps{height:auto}.sttri .sttriVue{height:40vh;flex:none}.sttri.avecVue .sttriArbre{height:30vh;flex:none}}'
   ].join('\n');
   document.head.appendChild(s);
 }
@@ -104314,17 +104706,19 @@ function stTriFenetre(file){
     const bg=document.createElement('div');bg.className='mffDlgBg';
     const d=document.createElement('div');d.className='mffDlg sttri';
     d.innerHTML='<div class="mffMsg"></div><div class="sttriInfo"></div><div class="sttriBarre"><i></i></div>'
+      +'<div class="sttriCorps"><div class="sttriGauche">'
       +'<div class="sttriOutils" hidden><input type="search" placeholder="Chercher un nom…"><button data-a="tout">Tout cocher</button><button data-a="rien">Tout décocher</button></div>'
-      +'<div class="sttriArbre" hidden></div><div class="sttriBilan"></div>'
+      +'<div class="sttriArbre" hidden></div></div><div class="sttriVue" hidden><div class="sttriVueAttente">Maquette 3D en préparation…</div></div></div><div class="sttriBilan"></div>'
       +'<div class="mffBtns"><button data-a="annuler">Annuler</button><button class="primary" data-a="ok" disabled>Importer la sélection</button></div>';
     bg.appendChild(d);document.body.appendChild(bg);
     const $q=s=>d.querySelector(s);
     const titre=$q('.mffMsg'),info=$q('.sttriInfo'),barre=$q('.sttriBarre'),barreI=barre.firstChild,outils=$q('.sttriOutils'),
-      arbreEl=$q('.sttriArbre'),bilan=$q('.sttriBilan'),bOk=$q('[data-a=ok]'),cherche=$q('input[type=search]');
+      arbreEl=$q('.sttriArbre'),vueEl=$q('.sttriVue'),bilan=$q('.sttriBilan'),bOk=$q('[data-a=ok]'),cherche=$q('input[type=search]');
     titre.textContent='« '+file.name+' » est très gros ('+stTriMo(file.size)+').\nChoisissez les sous-ensembles à importer : seuls ceux-là seront lus, à leur place dans la machine.';
     info.textContent='Lecture de l’arborescence…';
     let fini=false;
-    const fermer=v=>{if(fini)return;fini=true;document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
+    let vue=null; // V1.8.9 : maquette 3D (stTriVue, 90-33)
+    const fermer=v=>{if(fini)return;fini=true;try{if(vue)vue.detruire();}catch(e){}try{if(noyau)noyau.fermer();}catch(e){}document.removeEventListener('keydown',touche,true);try{fil.fermer();}catch(e){}bg.remove();fin(v);};
     const touche=e=>{if(e.key==='Escape'){e.preventDefault();fermer(null);}};
     document.addEventListener('keydown',touche,true);
     $q('[data-a=annuler]').onclick=()=>fermer(null);
@@ -104369,14 +104763,16 @@ function stTriFenetre(file){
       L.appendChild(nm);
       const cpt=document.createElement('span');cpt.className='sttriC';cpt.textContent=ens?nd.pieces+' pièce'+(nd.pieces>1?'s':''):'';L.appendChild(cpt);
       u.el={L,c,f};
+      L.onmouseenter=()=>{survolU=u;colorer();};L.onmouseleave=()=>{if(survolU===u){survolU=null;colorer();}};
       const ouvrir=()=>{if(!ens)return;u.ouvert=!u.ouvert;dessiner();};
-      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}};
-      c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();};
+      f.onclick=ouvrir;nm.onclick=()=>{if(ens)ouvrir();else{c.checked=!c.checked;c.onchange();}cadrerU(u);voirForme(u);}; // V1.8.10 : la vue va sur ce nœud ; V1.8.14 : sa vraie forme
+      c.onchange=()=>{fixer(u,c.checked?1:0);remonter(u);majCases();estimer();if(c.checked)voirForme(u);};
       return L;
     };
     const majCases=()=>{
       const m=u=>{if(u.el){u.el.c.checked=u.etat===1;u.el.c.indeterminate=u.etat===2;}if(u.ouvert&&u.enfants)u.enfants.forEach(m);};
       m(racine);
+      colorer();
     };
     let filtre='';
     const correspond=new Set(); // pd dont le sous-arbre contient le texte cherché
@@ -104401,7 +104797,162 @@ function stTriFenetre(file){
           let v=nd.nom.toLowerCase().includes(filtre);for(const [,c] of nd.enf)if(t(c))v=true;memo.set(pd,v);if(v)correspond.add(pd);return v;};
         t(racine.pd);
       }
+      dessiner();colorer();
+    };
+    // ---- maquette 3D : une place (occurrence) ↔ une ligne de l'arbre ----
+    let Q=null,occU=null,survolU=null,survolO=-1;
+    const feuilleDe=o=>{
+      const rac=Q.rac[o];let u=racine;
+      if(racine.pd<0)u=enfantsDe(racine).find(c=>c.pd===rac)||null;
+      else if(racine.pd!==rac)u=null;
+      for(let i=Q.chOff[o];u&&i<Q.chOff[o+1];i++){
+        const na=Q.ch[i];
+        if(!u.parNa){u.parNa=new Map();enfantsDe(u).forEach(c=>c.nauos.forEach(x=>u.parNa.set(x,c)));}
+        u=u.parNa.get(na)||null;
+      }
+      return u;
+    };
+    const principal=u=>{let x=u;while(x&&x.parent&&x.parent!==racine&&!(racine.pd<0&&x.parent.parent===racine))x=x.parent;return x;};
+    const sous=(u,a)=>{for(let x=u;x;x=x.parent)if(x===a)return true;return false;};
+    const cadrerU=u=>{if(!vue||!occU||!u)return;const L=[];for(let o=0;o<occU.length;o++)if(occU[o]&&sous(occU[o],u))L.push(o);if(L.length)vue.cadrerSur(L);};
+    const trouve=u=>{for(let x=u;x;x=x.parent)if(x.pd>=0&&N.get(x.pd).nom.toLowerCase().includes(filtre))return true;return false;};
+    const colorer=()=>{
+      if(!vue||!occU)return;
+      const uSurvol=survolO>=0?principal(occU[survolO]):null; // vue survolée : tout le sous-ensemble principal
+      demanderDetail(survolU||uSurvol);
+      if(formeU)vue.teinte(formeU,formeU.etat===1?0x3b82f6:0xd8dce4);
+      vue.colorer(o=>{const u=occU[o];if(!u)return 0;
+        if(formeVue&&sous(u,formeU))return 4;
+        if(survolU&&sous(u,survolU))return 2;
+        if(uSurvol&&sous(u,uSurvol))return 2;
+        if(filtre&&trouve(u))return 3;
+        return u.etat?1:0;});
+    };
+    const nomPlace=o=>{const u=occU[o];if(!u)return '';const t=[];for(let x=u;x;x=x.parent)if(x.pd>=0&&x!==racine)t.unshift(N.get(x.pd).nom);return t.join(' › ');};
+    const montrer=o=>{
+      const u=occU[o];if(!u)return;
+      if(filtre&&!correspond.has(u.pd)){cherche.value='';filtre='';correspond.clear();}
+      for(let x=u.parent;x;x=x.parent)x.ouvert=true;
       dessiner();
+      if(u.el){u.el.L.scrollIntoView({block:'center'});u.el.L.classList.add('sttriVu');setTimeout(()=>{if(u.el)u.el.L.classList.remove('sttriVu');},1800);}
+    };
+    // ---- V1.8.14 : choix d'affichage (points, points + arêtes, arêtes) et sens de la molette, gardés sur le poste ----
+    const lire=(k,d)=>{try{return localStorage.getItem(k)||d;}catch(e){return d;}};
+    const reg=document.createElement('div');reg.className='sttriVueReg';
+    reg.innerHTML='<select data-r="mode" title="Affichage de la maquette"><option value="points">Points</option><option value="mixte">Points + arêtes</option><option value="aretes">Arêtes</option></select>'
+      +'<select data-r="molette" title="Molette vers l’avant"><option value="eloigner">Molette avant : s’éloigner</option><option value="approcher">Molette avant : se rapprocher</option></select>';
+    const sMode=reg.querySelector('[data-r=mode]'),sMol=reg.querySelector('[data-r=molette]');
+    sMode.value=lire('sttriAffichage','mixte');sMol.value=lire('sttriMolette','eloigner');
+    const reglages=()=>{if(vue)vue.reglages({mode:sMode.value,inverse:sMol.value==='approcher'});};
+    sMode.onchange=()=>{try{localStorage.setItem('sttriAffichage',sMode.value);}catch(e){}reglages();};
+    sMol.onchange=()=>{try{localStorage.setItem('sttriMolette',sMol.value);}catch(e){}reglages();};
+    // ---- toutes les arêtes du sous-ensemble survolé (une demande à la fois, la dernière gagne) ----
+    let detailVoulu=null,detailEnCours=false,detailMontre=null;
+    const placesDe=u=>{const L=[];if(!occU||!u)return L;for(let o=0;o<occU.length;o++)if(occU[o]&&sous(occU[o],u))L.push(o);return L;};
+    const demanderDetail=u=>{
+      if(!vue||u===detailMontre&&!detailEnCours)return;
+      detailVoulu=u;
+      if(!u){detailMontre=null;vue.detail(null);return;}
+      if(detailEnCours)return;
+      detailEnCours=true;const cible=u,places=placesDe(u);
+      fil.envoyer({t:'detail',places},'detail').then(r=>{
+        detailEnCours=false;if(fini||!vue)return;
+        if(detailVoulu===cible){detailMontre=cible;vue.detail(r.seg);}
+        else demanderDetail(detailVoulu);
+      }).catch(()=>{detailEnCours=false;if(!fini&&detailVoulu!==cible)demanderDetail(detailVoulu);});
+    };
+    // ---- vraie forme (noyau, dans un worker) du nœud cliqué ; gardée pour les 8 derniers ----
+    let formeU=null,formeVue=false,numForme=0,noyau=null;
+    const formesFaites=new Map(); // u → {pos, nrm}
+    const choixDe=u=>{
+      if(!u||u.pd<0)return null;
+      const L=[];for(let x=u;x&&x!==racine;x=x.parent)L.unshift(x);
+      let chemin=[],mult=1;
+      for(const x of L){
+        if(racine.pd<0&&x.parent===racine){mult*=x.nauos.length>1?x.nauos.length:1;continue;}
+        chemin=chemin.concat(x.nauos);mult*=x.nauos.length;
+      }
+      return [{pd:u.pd,chemin,mult}];
+    };
+    const noyauDe=()=>{
+      if(noyau)return noyau;
+      let url=null;try{url=typeof apWkUrl==='function'&&typeof apWkBoot==='function'?apWkUrl():null;}catch(e){url=null;}
+      if(!url)return null;
+      const w=new Worker(url);let pret=null,n=0;const att=new Map();
+      const pretP=new Promise((ok,ko)=>{pret={ok,ko};});
+      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error('noyau arrêté');pret.ko(er);att.forEach(a=>a.ko(er));att.clear();noyau=null;};
+      w.onmessage=ev=>{const m=ev.data||{};
+        if(m.t==='pret'){pret.ok();return;}
+        if(m.t==='ko'&&!att.size){pret.ko(new Error(m.err));return;}
+        const a=att.get(m.n);if(!a)return;att.delete(m.n);
+        if(m.t==='forme')a.ok(m);else a.ko(new Error(m.err||'lecture impossible'));};
+      const msg=apWkBoot();try{w.postMessage(msg);}catch(e){msg.mod=null;w.postMessage(msg);}
+      noyau={w,fermer(){try{w.terminate();}catch(e){}},
+        async lire(u8){
+          // au-delà de 2 min : noyau arrêté (relancé au clic suivant), jamais d'attente sans fin
+          const minute=new Promise((ok,ko)=>setTimeout(()=>ko(new Error('délai dépassé')),120000));
+          await Promise.race([pretP,minute]);
+          return Promise.race([minute,new Promise((ok,ko)=>{const k=++n;att.set(k,{ok,ko});w.postMessage({t:'forme',n:k,u8},[u8.buffer]);})])
+            .catch(e=>{if(/délai/.test(e.message)){try{w.terminate();}catch(er){}att.clear();noyau=null;}throw e;});}};
+      return noyau;
+    };
+    const montrerForme=(u,F)=>{
+      if(formeU&&formeU!==u)vue.forme(formeU,null);
+      formeU=u;formeVue=!!F;
+      if(F)vue.forme(u,F.pos,F.nrm,u.etat===1?0x3b82f6:0xd8dce4);
+      colorer();
+    };
+    let formeFile=null,formeTravail=false;
+    const voirForme=u=>{
+      if(!vue||!u)return;
+      if(u===formeU&&formeVue)return;
+      const F=formesFaites.get(u);
+      if(F){montrerForme(u,F);vue.message('');return;}
+      if(formeU&&formeU!==u){vue.forme(formeU,null);formeU=null;formeVue=false;colorer();}
+      formeFile=u;if(!formeTravail)suiteForme();
+    };
+    const suiteForme=async()=>{
+      const u=formeFile;formeFile=null;if(!u||fini)return;
+      const ch=choixDe(u);if(!ch){vue.message('');return;}
+      formeTravail=true;const id=++numForme;
+      const nomU=N.get(u.pd).nom;
+      try{
+        vue.message('Vraie forme de « '+nomU+' » : calcul…');
+        const r=await fil.envoyer({t:'extrait',id,choix:ch,max:STTRI_FORME_MAX},'extrait');
+        if(r.trop){if(!formeFile)vue.message('« '+nomU+' » est trop gros pour sa vraie forme ('+stTriMo(r.octets)+') : arêtes seulement. Choisissez un sous-ensemble plus petit.');}
+        else{
+          const nk=noyauDe();if(!nk)throw new Error('noyau indisponible sur ce poste');
+          const u8=new Uint8Array(await r.blob.arrayBuffer());
+          const v=await nk.lire(u8);
+          if(fini)return;
+          formesFaites.set(u,{pos:v.pos,nrm:v.nrm});
+          if(formesFaites.size>8)formesFaites.delete(formesFaites.keys().next().value);
+          if(!formeFile){montrerForme(u,formesFaites.get(u));vue.message('');}
+        }
+      }catch(e){if(!fini&&!formeFile)vue.message('Vraie forme impossible : '+e.message);}
+      formeTravail=false;
+      if(formeFile&&!fini)suiteForme();
+    };
+    const maquette=()=>{
+      if(typeof stTriVue!=='function'||typeof THREE==='undefined')return;
+      d.classList.add('avecVue');vueEl.hidden=false;
+      const att=vueEl.firstChild;
+      fil.progDe.maquette=f=>{att.textContent='Maquette 3D en préparation… '+Math.round(f*100)+' %';};
+      fil.envoyer({t:'maquette'},'maquette').then(async r=>{
+        if(fini)return;
+        if(!r.pos.length){att.textContent='Pas de forme à montrer dans ce fichier.';return;}
+        Q=r;occU=new Array(r.pd.length);
+        // V1.8.14 : par tranches (23 000 places : 70 ms d'un bloc)
+        for(let o=0;o<occU.length;o++){occU[o]=feuilleDe(o);if((o&2047)===2047){await new Promise(z=>setTimeout(z,0));if(fini)return;}}
+        vue=stTriVue(vueEl,{nom:nomPlace,clic:o=>{montrer(o);voirForme(occU[o]);},dbl:o=>cadrerU(principal(occU[o])),survol:o=>{if(o!==survolO){survolO=o;colorer();}}});
+        if(!vue){att.textContent='Vue 3D indisponible sur ce poste.';return;}
+        att.remove();vue.charger(r);vueEl.appendChild(reg);reglages();colorer();
+        setTimeout(()=>{if(!fini)try{noyauDe();}catch(e){}},1500); // noyau prêt avant le premier clic (sa mise en route : 2 à 3 s)
+        // V1.8.14 : arêtes de toute la machine, préparées après le nuage
+        fil.progDe.fildefer=f=>{if(vue)vue.message('Arêtes en préparation… '+Math.round(f*100)+' %');};
+        fil.envoyer({t:'fildefer'},'fildefer').then(a=>{if(fini||!vue)return;vue.message('');vue.aretes(a.seg,a.soff);colorer();})
+          .catch(e=>{if(!fini&&vue)vue.message('Arêtes indisponibles : '+e.message);});
+      }).catch(e=>{if(!fini)att.textContent='Maquette impossible : '+e.message;});
     };
     $q('[data-a=tout]').onclick=()=>{fixer(racine,1);majCases();estimer();};
     $q('[data-a=rien]').onclick=()=>{fixer(racine,0);majCases();estimer();};
@@ -104410,7 +104961,7 @@ function stTriFenetre(file){
     let numSel=0,minuterie=null,calcul=false,encore=false,derniere=null;
     const estimer=()=>{
       const ch=choix();
-      if(!ch.length){bilan.className='sttriBilan';bilan.textContent='Rien de coché.';bOk.disabled=true;return;}
+      if(!ch.length){clearTimeout(minuterie);numSel++;derniere=null;bilan.className='sttriBilan';bilan.textContent='Rien de coché.';bOk.disabled=true;return;} // V1.8.9 : un calcul encore en route ne rallume pas « Importer »
       bilan.className='sttriBilan';bilan.textContent='Calcul de la taille…';bOk.disabled=true;
       clearTimeout(minuterie);minuterie=setTimeout(lancer,250);
     };
@@ -104418,6 +104969,7 @@ function stTriFenetre(file){
       if(calcul){encore=true;return;}
       calcul=true;encore=false;
       const ch=choix(),id=++numSel;
+      if(!ch.length){calcul=false;return;}
       try{
         const r=await fil.envoyer({t:'sel',id,choix:ch},'sel');
         if(!encore&&r.id===numSel){
@@ -104435,14 +104987,14 @@ function stTriFenetre(file){
 
     bOk.onclick=async()=>{
       if(!derniere)return;
-      bOk.disabled=true;outils.hidden=true;arbreEl.hidden=true;barre.hidden=false;barreI.style.width='0';
+      bOk.disabled=true;outils.hidden=true;arbreEl.hidden=true;vueEl.hidden=true;d.classList.remove('avecVue');barre.hidden=false;barreI.style.width='0';
       info.textContent='Préparation de l’extrait ('+stTriMo(derniere.octets)+')…';
       try{
         const r=await fil.envoyer({t:'extraire',choix:derniere.choix},'fichier');
         const base=file.name.replace(/\.[^.]+$/,'');
         const f=new File([r.blob],base+' (extrait).stp',{type:'application/step'});
         fermer(f);
-      }catch(e){info.textContent='Extraction impossible : '+e.message;bOk.disabled=false;arbreEl.hidden=false;outils.hidden=false;}
+      }catch(e){info.textContent='Extraction impossible : '+e.message;bOk.disabled=false;arbreEl.hidden=false;outils.hidden=false;if(Q){vueEl.hidden=false;d.classList.add('avecVue');}}
     };
 
     // ---- lecture ----
@@ -104457,9 +105009,538 @@ function stTriFenetre(file){
       const R=N.get(racine.pd);
       info.textContent=R.pieces+' pièces posées, '+N.size+' pièces et sous-ensembles différents. Cochez ce que vous voulez garder.';
       barre.hidden=true;outils.hidden=false;arbreEl.hidden=false;
-      dessiner();estimer();
+      dessiner();estimer();maquette();
     }).catch(e=>{if(fini)return;barre.hidden=true;info.textContent='Lecture impossible : '+e.message;});
   });
+}
+
+/* ═══════════════ 90-33-step-tri-vue.js — 33 step tri vue ═══════════════ */
+/* ---------- V1.8.9 : vue 3D de la fenêtre de tri d'un très gros STEP ----------
+   Chaque pièce à sa place (stTriMaquette, 90-31), une couleur par pièce : coché, non coché, survolé, trouvé
+   par la recherche. Rendu seulement quand quelque chose change.
+   V1.8.10 : voile transparent sur le reste dès qu'une pièce est cochée, survolée ou trouvée ; recadrage doux
+   (clic sur un nom de la liste, double-clic dans la vue) ; molette inversée.
+   V1.8.14 (Fred : « on distingue mal les pièces, toutes déformées… j'aimais bien le nuage de points », puis
+   « les arêtes en gris clair avec le nuage de points ? ou juste les arêtes ? avoir le choix dans la fenêtre ») :
+   les enveloppes de V1.8.10 sont retirées. Trois affichages au choix : points, points + arêtes, arêtes
+   (vraies arêtes du fichier, stTriFilDeFer) ; au survol, TOUTES les arêtes du sous-ensemble (stTriDetail) ;
+   au clic, sa vraie forme ombrée (noyau, stTriForme dans le worker de 21). Sens de la molette au choix.
+   Souris : glisser = tourner, clic droit / milieu glissé = déplacer, molette = zoom, clic = trouver la pièce. */
+const STTRI_COUL=[[150,156,168],[59,130,246],[249,115,22],[250,204,21]]; // non coché, coché, survolé, trouvé
+const STTRI_GRIS_ARETE=[196,201,212];
+const STTRI_RUNS=3000; // au-delà (pièces mises en valeur éparpillées), pas de voile
+
+// (exécuté dans le worker du noyau, 21) extrait STEP d'un nœud → triangles et normales, maillage d'aperçu
+function stTriForme(u8){
+  const shape=importReadShape(u8);
+  try{
+    let dg=1000;try{const b=occSolidBox(shape);if(b&&b.dg>0)dg=b.dg;}catch(e){}
+    const T=occTriPos(shape,Math.max(0.1,dg/800),0.5,true); // aperçu : la lecture du noyau domine (machine 680 Mo : 395 pièces, 2,7 s de lecture, 1,1 s de maillage)
+    return{pos:Float32Array.from(T.pos),nrm:Float32Array.from(occTriNormals(T))};
+  }finally{try{shape.delete();}catch(e){}}
+}
+
+function stTriVue(hote,rappels){
+  if(typeof THREE==='undefined')return null;
+  rappels=rappels||{};
+  const cv=document.createElement('canvas');cv.className='sttriCanvas';
+  const nom=document.createElement('div');nom.className='sttriVueNom';
+  const msg=document.createElement('div');msg.className='sttriVueMsg';
+  const aide=document.createElement('div');aide.className='sttriVueAide';
+  aide.textContent='Glisser : tourner · Clic droit : déplacer · Molette : zoom · Clic : vraie forme · Double-clic : cadrer';
+  hote.append(cv,nom,msg,aide);
+  let rd=null;
+  try{rd=new THREE.WebGLRenderer({canvas:cv,antialias:true});rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));}catch(e){rd=null;}
+  if(!rd){hote.replaceChildren();return null;}
+  const fond=(getComputedStyle(hote).getPropertyValue('--bg')||'').trim()||'#1e1e24';
+  try{rd.setClearColor(new THREE.Color(fond),1);}catch(e){rd.setClearColor(0x1e1e24,1);}
+  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,1,1e6);cam.up.set(0,0,1);
+  // éclairage des vraies formes, comme la vue principale (10-scene-3d), la lampe suivant la caméra
+  const ciel=new THREE.HemisphereLight(0xffffff,0x444444,0.75*Math.PI);ciel.position.set(0,0,1);scene.add(ciel);
+  const lampe=new THREE.DirectionalLight(0xffffff,0.9*Math.PI);lampe.position.set(0.4,0.8,1);cam.add(lampe);scene.add(cam);
+  let D=null,nOcc=0,col=null,lcol=null,detail=null,mode='mixte',inverse=false,dernierEtat=null;
+  let pts=[],lig=[],ligOff=null; // morceaux (V1.8.14 : envoyés à la carte un par image, jamais 70 Mo d'un bloc)
+  const formes=new Map(); // clé → Mesh
+  const vue={cible:new THREE.Vector3(),dist:1000,th:-Math.PI/4,ph:Math.PI/3};
+  let attendu=false,anim=null;
+  const dessiner=()=>{
+    attendu=false;if(!rd)return;
+    if(anim){
+      const t=Math.min(1,(performance.now()-anim.t0)/anim.dt),k=t<0.5?2*t*t:1-2*(1-t)*(1-t);
+      vue.cible.lerpVectors(anim.c0,anim.c1,k);vue.dist=anim.d0*Math.pow(anim.d1/anim.d0,k);
+      if(t<1)demander();else anim=null;
+    }
+    const s=Math.sin(vue.ph);
+    cam.position.set(vue.cible.x+vue.dist*s*Math.cos(vue.th),vue.cible.y+vue.dist*s*Math.sin(vue.th),vue.cible.z+vue.dist*Math.cos(vue.ph));
+    cam.near=Math.max(vue.dist/1000,1e-3);cam.far=vue.dist*100;cam.updateProjectionMatrix();
+    cam.lookAt(vue.cible);
+    rd.render(scene,cam);
+  };
+  const demander=()=>{if(!attendu){attendu=true;requestAnimationFrame(dessiner);}};
+  const taille=()=>{const w=Math.max(10,hote.clientWidth),h=Math.max(10,hote.clientHeight);rd.setSize(w,h,false);cam.aspect=w/h;demander();};
+  const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(taille):null;if(ro)ro.observe(hote);
+
+  // aller doucement (≈ 0,4 s) vers un centre et une distance
+  const aller=(c,d,doux)=>{
+    if(!doux){vue.cible.copy(c);vue.dist=d;anim=null;demander();return;}
+    anim={t0:performance.now(),dt:400,c0:vue.cible.clone(),c1:c.clone(),d0:vue.dist,d1:d};demander();
+  };
+  const distPour=r=>Math.max(1e-3,r)/Math.sin(THREE.MathUtils.degToRad(cam.fov/2))*1.1;
+  // toute la machine : l'essentiel des points (1 % – 99 % par axe : un solide aberrant ne réduit pas tout à un point)
+  const cadrer=doux=>{
+    if(!D||!D.pos.length)return;
+    const P=D.pos,np=P.length/3,pas=Math.max(1,Math.floor(np/20000)),ax=[[],[],[]];
+    for(let i=0;i<np;i+=pas)for(let a=0;a<3;a++)ax[a].push(P[i*3+a]);
+    const q=(t,f)=>t[Math.min(t.length-1,Math.floor(f*t.length))];
+    const mn=[],mx=[];ax.forEach((t,a)=>{t.sort((x,y)=>x-y);mn[a]=q(t,0.01);mx[a]=q(t,0.99);});
+    aller(new THREE.Vector3((mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2),distPour(Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])/2*0.95),doux);
+  };
+  // quelques places (liste d'occurrences) : leur boîte entière
+  const cadrerSur=L=>{
+    if(!D||!L||!L.length)return;
+    const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity],P=D.pos;
+    for(const o of L)for(let i=D.off[o];i<D.off[o+1];i++)for(let a=0;a<3;a++){const v=P[i*3+a];if(v<mn[a])mn[a]=v;if(v>mx[a])mx[a]=v;}
+    if(!(mn[0]<=mx[0]))return;
+    aller(new THREE.Vector3((mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2),distPour(Math.hypot(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])/2),true);
+  };
+  // point le plus proche du curseur (6 px), le plus en avant → place (occurrence)
+  const viser=(ex,ey)=>{
+    if(!D||!D.pos.length)return -1;
+    const r=cv.getBoundingClientRect(),w=r.width,h=r.height,mx=ex-r.left,my=ey-r.top;
+    cam.updateMatrixWorld();
+    const M=new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements;
+    const P=D.pos,np=P.length/3;let best=-1,bz=Infinity;const s2=36;
+    for(let i=0;i<np;i++){
+      const x=P[i*3],y=P[i*3+1],z=P[i*3+2];
+      const cw=M[3]*x+M[7]*y+M[11]*z+M[15];if(cw<=0)continue;
+      const sx=((M[0]*x+M[4]*y+M[8]*z+M[12])/cw*0.5+0.5)*w-mx,sy=((-(M[1]*x+M[5]*y+M[9]*z+M[13])/cw)*0.5+0.5)*h-my;
+      if(sx*sx+sy*sy>s2)continue;
+      if(cw<bz){bz=cw;best=i;}
+    }
+    if(best<0)return -1;
+    let lo=0,hi=nOcc-1;while(lo<hi){const m=(lo+hi+1)>>1;if(D.off[m]<=best)lo=m;else hi=m-1;}
+    return lo;
+  };
+
+  // souris
+  let glisse=null,bouge=false,survolAttendu=null;
+  cv.addEventListener('contextmenu',e=>e.preventDefault());
+  cv.addEventListener('pointerdown',e=>{anim=null;glisse={x:e.clientX,y:e.clientY,b:e.button};bouge=false;try{cv.setPointerCapture(e.pointerId);}catch(er){}});
+  cv.addEventListener('pointermove',e=>{
+    if(glisse){
+      const dx=e.clientX-glisse.x,dy=e.clientY-glisse.y;if(Math.abs(dx)+Math.abs(dy)>3)bouge=true;
+      glisse.x=e.clientX;glisse.y=e.clientY;
+      if(glisse.b===0&&!e.shiftKey){vue.th-=dx*0.008;vue.ph=Math.min(Math.PI-0.01,Math.max(0.01,vue.ph-dy*0.008));}
+      else{
+        const k=vue.dist*2*Math.tan(THREE.MathUtils.degToRad(cam.fov/2))/Math.max(1,cv.clientHeight);
+        const dr=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,0),up=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1);
+        vue.cible.addScaledVector(dr,-dx*k).addScaledVector(up,dy*k);
+      }
+      demander();return;
+    }
+    if(survolAttendu)return;
+    survolAttendu=requestAnimationFrame(()=>{survolAttendu=null;
+      const o=viser(e.clientX,e.clientY);
+      nom.textContent=o>=0&&rappels.nom?rappels.nom(o):'';
+      if(rappels.survol)rappels.survol(o);
+    });
+  });
+  const finGlisse=e=>{
+    if(glisse&&!bouge&&glisse.b===0){const o=viser(e.clientX,e.clientY);if(o>=0&&rappels.clic)rappels.clic(o);}
+    glisse=null;
+  };
+  cv.addEventListener('pointerup',finGlisse);
+  cv.addEventListener('pointerleave',()=>{nom.textContent='';if(rappels.survol)rappels.survol(-1);});
+  // double-clic : cadrer le sous-ensemble visé, ou toute la machine dans le vide
+  cv.addEventListener('dblclick',e=>{const o=viser(e.clientX,e.clientY);if(o>=0&&rappels.dbl)rappels.dbl(o);else cadrer(true);});
+  // molette : vers l'avant = s'éloigner (V1.8.10, demandé par Fred) ; l'autre sens au choix (V1.8.14)
+  cv.addEventListener('wheel',e=>{e.preventDefault();anim=null;vue.dist*=Math.exp((inverse?1:-1)*Math.sign(e.deltaY)*0.12);demander();},{passive:false});
+
+  // couleurs et couches (matériaux : 0 mis en valeur, par-dessus ; 1 normal ; 2 voile). État 4 = montré par sa vraie forme : caché.
+  const couches=(m,off,E,allume)=>{
+    const g=m.geometry,a=m.userData.o0,b=m.userData.o1,base=off[a];
+    g.clearGroups();
+    const cou=e=>e===4?-1:e?0:allume?2:1;
+    let runs=[],o0=a;
+    for(let o=a+1;o<=b;o++){
+      if(o<b&&cou(E[o])===cou(E[o0]))continue;
+      const c=cou(E[o0]);if(c>=0)runs.push([off[o0]-base,off[o]-off[o0],c]);o0=o;
+      if(runs.length>STTRI_RUNS/4){runs=null;break;}
+    }
+    if(!runs)g.addGroup(0,off[b]-base,1);
+    else runs.forEach(r=>{if(r[1]>0)g.addGroup(r[0],r[1],r[2]);});
+  };
+  // morceaux de places consécutives d'au plus n sommets ; chacun ajouté à la scène à son tour
+  const morceaux=(P,C,off,n,fab,liste,ordre)=>{
+    const M=[];let a=0;
+    while(a<nOcc){let b=a+1;while(b<nOcc&&off[b+1]-off[a]<=n)b++;M.push([a,b]);a=b;}
+    let i=0;
+    const suite=()=>{
+      if(!rd||i>=M.length)return;
+      const [a,b]=M[i++];
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.BufferAttribute(P.subarray(off[a]*3,off[b]*3),3));
+      g.setAttribute('color',new THREE.BufferAttribute(C.subarray(off[a]*3,off[b]*3),3,true));
+      g.addGroup(0,off[b]-off[a],1);
+      const m=fab(g);m.frustumCulled=false;m.renderOrder=ordre;m.userData.o0=a;m.userData.o1=b;
+      liste.push(m);scene.add(m);
+      if(dernierEtat)appliquer();else demander();
+      if(i<M.length)setTimeout(suite,16);
+    };
+    suite();
+  };
+  const appliquer=()=>{
+    if(!D||!dernierEtat)return;
+    const E=dernierEtat.E,allume=dernierEtat.allume;
+    const avecLig=lig.length>0;
+    pts.forEach(m=>{m.visible=mode!=='aretes'||!avecLig;m.material[1].size=avecLig&&mode==='mixte'?1.5:2;couches(m,D.off,E,allume);});
+    lig.forEach(m=>{m.visible=mode!=='points';couches(m,ligOff,E,allume);});
+    demander();
+  };
+  const ptsMat=()=>[
+    new THREE.PointsMaterial({size:3,sizeAttenuation:false,vertexColors:true,depthTest:false}),
+    new THREE.PointsMaterial({size:2,sizeAttenuation:false,vertexColors:true}),
+    new THREE.PointsMaterial({size:1.5,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:0.2,depthWrite:false})];
+  const ligMat=()=>[
+    new THREE.LineBasicMaterial({vertexColors:true,depthTest:false,transparent:true,opacity:0.95}),
+    new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.55,depthWrite:false}),
+    new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.07,depthWrite:false})];
+
+  return{
+    charger(d){
+      D=d;nOcc=d.off.length-1;
+      col=new Uint8Array(d.pos.length);
+      const PM=ptsMat();
+      morceaux(d.pos,col,d.off,250000,g=>new THREE.Points(g,PM),pts,0);
+      taille();cadrer(false);
+    },
+    // fil de fer de toute la machine : seg (segments, monde), soff (sommets par place)
+    aretes(seg,soff){
+      if(!D||ligOff)return;
+      ligOff=soff;lcol=new Uint8Array(seg.length);
+      if(dernierEtat)this.colorer(dernierEtat.etat);
+      const LM=ligMat();
+      morceaux(seg,lcol,soff,400000,g=>new THREE.LineSegments(g,LM),lig,1);
+    },
+    // toutes les arêtes d'un sous-ensemble survolé (null : rien)
+    detail(seg){
+      if(detail){scene.remove(detail);detail.geometry.dispose();detail.material.dispose();detail=null;}
+      if(seg&&seg.length){
+        const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(seg,3));
+        detail=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xf97316,depthTest:false,transparent:true,opacity:0.9}));
+        detail.frustumCulled=false;detail.renderOrder=3;scene.add(detail);
+      }
+      demander();
+    },
+    // vraie forme d'un nœud (triangles du noyau) ; pos null : la retirer
+    forme(cle,pos,nrm,couleur){
+      const m0=formes.get(cle);
+      if(m0){scene.remove(m0);m0.children.forEach(x=>x.geometry.dispose());m0.userData.mat.dispose();formes.delete(cle);}
+      if(pos&&pos.length){
+        // par morceaux de 200 000 triangles, un par image : l'écran ne fige pas à l'envoi vers la carte
+        const mat=new THREE.MeshPhongMaterial({color:couleur||0xd8dce4,shininess:20,side:THREE.DoubleSide});
+        const grp=new THREE.Group();grp.userData.mat=mat;scene.add(grp);formes.set(cle,grp);
+        const pas=200000*9;let a=0;
+        const suite=()=>{
+          if(!rd||formes.get(cle)!==grp||a>=pos.length)return;
+          const b=Math.min(pos.length,a+pas),g=new THREE.BufferGeometry();
+          g.setAttribute('position',new THREE.BufferAttribute(pos.subarray(a,b),3));g.setAttribute('normal',new THREE.BufferAttribute(nrm.subarray(a,b),3));
+          const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.renderOrder=2;grp.add(m);a=b;demander();
+          if(a<pos.length)setTimeout(suite,16);
+        };
+        suite();
+      }
+      demander();
+    },
+    teinte(cle,couleur){const m=formes.get(cle);if(m){m.userData.mat.color.set(couleur);demander();}},
+    message(t){msg.textContent=t||'';},
+    reglages(r){if(r.mode)mode=r.mode;if('inverse' in r)inverse=!!r.inverse;appliquer();},
+    // etat(o) → 0 non coché, 1 coché, 2 survolé, 3 trouvé, 4 montré par sa vraie forme.
+    // Dès qu'une place est à 1, 2 ou 3, celles à 0 passent en voile.
+    colorer(etat){
+      if(!D)return;
+      const E=new Uint8Array(nOcc);let allume=false;
+      for(let o=0;o<nOcc;o++){
+        const e=etat(o)|0;E[o]=e;if(e&&e!==4)allume=true;
+        const c=STTRI_COUL[e]||STTRI_COUL[0];
+        for(let i=D.off[o]*3,f=D.off[o+1]*3;i<f;i+=3){col[i]=c[0];col[i+1]=c[1];col[i+2]=c[2];}
+        if(ligOff&&(!dernierEtat||dernierEtat.E[o]!==e||!dernierEtat.lc)){const so=ligOff,cl=e&&e!==4?c:STTRI_GRIS_ARETE;
+          for(let i=so[o]*3,f=so[o+1]*3;i<f;i+=3){lcol[i]=cl[0];lcol[i+1]=cl[1];lcol[i+2]=cl[2];}}
+      }
+      // seuls les morceaux dont une place a changé repartent vers la carte
+      const P=dernierEtat&&dernierEtat.E,change=m=>{if(!P)return true;for(let o=m.userData.o0;o<m.userData.o1;o++)if(P[o]!==E[o])return true;return false;};
+      pts.forEach(m=>{if(change(m))m.geometry.attributes.color.needsUpdate=true;});
+      lig.forEach(m=>{if(change(m)||!(dernierEtat&&dernierEtat.lc))m.geometry.attributes.color.needsUpdate=true;});
+      dernierEtat={etat,E,allume,lc:!!ligOff};
+      appliquer();
+    },
+    cadrer:()=>cadrer(true),
+    cadrerSur,
+    detruire(){
+      try{if(ro)ro.disconnect();}catch(e){}
+      try{formes.forEach(m=>{m.children.forEach(x=>x.geometry.dispose());m.userData.mat.dispose();});formes.clear();}catch(e){}
+      try{[...pts,...lig,detail].forEach(x=>{if(!x)return;x.geometry.dispose();(Array.isArray(x.material)?x.material:[x.material]).forEach(m=>m.dispose());});}catch(e){}
+      try{rd.dispose();rd.forceContextLoss();}catch(e){}
+      rd=null;D=null;
+    }
+  };
+}
+
+/* ═══════════════ 90-34-import-suppression-definitive.js — 34 import suppression definitive ═══════════════ */
+/* ---------- V1.8.10 : supprimer DÉFINITIVEMENT des pièces d'un STEP importé ----------
+   Fred, 15/12 : « on peut supprimer temporairement les sous-ensembles, mais j'aimerais aussi les supprimer
+   définitivement ». La suppression de V1.3.40 (f.delOcc) ne fait que les retirer de la vue : le solide exact,
+   la FAO et la source rangée dans le .conceptcad restent entiers. Ici le fichier STEP rangé est RÉÉCRIT sans
+   elles (même outil que la fenêtre de tri des très gros STEP, 90-31 : stTriSelection / stTriExtraire), puis relu :
+   pièce plus légère, rejeu et enregistrement plus rapides.
+   - Chaque occurrence a sa place dans le fichier (importStepTree, cles : chemin des NAUO) : couleurs, pièces
+     masquées, transparences et suppressions encore temporaires suivent leur pièce dans le nouveau fichier.
+   - Une pièce qu'on ne peut pas retirer seule (sous-ensemble posé ailleurs en entier, solide propre d'un
+     ensemble) reste supprimée « temporairement », comme avant.
+   - Ctrl+Z revient au fichier complet (importSrcCoherent : l'import est relu depuis son ancienne source),
+     tant que la pièce est ouverte ; une fois enregistrée, l'ancienne source n'est plus dans le fichier. */
+
+// Clés « place dans le fichier » de chaque occurrence d'un STEP (null si l'arbre n'est pas reconnu)
+function importDefCles(u8,brep){
+  const O=importStepOcc(brep);if(!O||!O.oc)return null;
+  const cles=[];const T=importStepTree(u8,O.oc,O.nOcc,cles);
+  if(!T||cles.echec||cles.length!==O.nOcc||cles.some(k=>typeof k!=='string'))return null;
+  return cles;
+}
+// Nouveau fichier sans les occurrences P (Set d'indices) ; {u8, choix} ou null (rien à retirer)
+async function importDefFichier(u8,cles,P){
+  const ix=await stTriIndexer({size:u8.length,lire:async(a,b)=>u8.subarray(a,b)});
+  const A=ix.arbre;
+  // total / retirées sous chaque préfixe de clé
+  const S=new Map();
+  cles.forEach((k,i)=>{const p=k.split('/');let c='';
+    p.forEach((x,j)=>{c=j?c+'/'+x:x;let v=S.get(c);if(!v)S.set(c,v={t:0,d:0});v.t++;if(P.has(i))v.d++;});});
+  const racines=[...A.noeuds.keys()].filter(pd=>!A.noeuds.get(pd).parents).sort((a,b)=>ix.ids[a]-ix.ids[b]);
+  const choix=[];
+  const marche=(pd,cle,chemin)=>{
+    const v=S.get(cle);
+    if(!v||!v.d){choix.push({pd,chemin});return;}
+    if(v.d===v.t)return;
+    // en partie : ses enfants un à un ; la définition elle-même reste (solides propres) par son chemin
+    if(chemin.length)choix.push({pd:-1,chemin});
+    const nd=A.noeuds.get(pd);
+    if(nd)nd.enfants.forEach(e=>marche(e.pd,cle+'/#'+ix.ids[e.nauo],chemin.concat(e.nauo)));
+  };
+  racines.forEach((r,i)=>marche(r,'r'+i,[]));
+  if(!choix.length)return null;
+  const sel=stTriSelection(ix,choix);
+  const parts=await stTriExtraire(ix,sel);
+  let n=0;parts.forEach(p=>{n+=p.length;});
+  const out=new Uint8Array(n);let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length;});
+  return{u8:out,choix};
+}
+// Correspondance ancienne → nouvelle occurrence par la place dans le fichier.
+// {nouv:Int32Array(ancien→nouveau|-1), anc:Int32Array(nouveau→ancien), perdues:[anciennes gardées absentes]}
+function importDefCorresp(cles,cles2,P){
+  const ix2=new Map();cles2.forEach((k,j)=>{if(!ix2.has(k))ix2.set(k,j);});
+  const nouv=new Int32Array(cles.length).fill(-1),anc=new Int32Array(cles2.length).fill(-1),perdues=[];
+  cles.forEach((k,i)=>{const j=ix2.has(k)?ix2.get(k):-1;nouv[i]=j;if(j>=0)anc[j]=i;else if(!P.has(i))perdues.push(i);});
+  return{nouv,anc,perdues};
+}
+// Champs de la fonction import qui parlent d'occurrences, renumérotés
+function importDefRenum(f,C,P){
+  const L=a=>Array.isArray(a)?[...new Set(a.map(i=>C.nouv[i]!==undefined?C.nouv[i]:-1).filter(j=>j>=0))].sort((x,y)=>x-y):a;
+  const O=o=>{if(!o||typeof o!=='object')return o;const r={};Object.keys(o).forEach(k=>{const j=C.nouv[+k];if(j!==undefined&&j>=0)r[j]=o[k];});return r;};
+  // suppressions encore temporaires : les anciennes non retirées + celles retirées qui sont restées dans le fichier
+  const D=[...new Set([].concat(Array.isArray(f.delOcc)?f.delOcc:[],[...P]))];
+  const D2=L(D);if(D2&&D2.length)f.delOcc=D2;else delete f.delOcc;
+  if(f.hidOcc){f.hidOcc=L(f.hidOcc);if(!f.hidOcc.length)delete f.hidOcc;}
+  ['occCol','occGl'].forEach(k=>{if(f[k]){f[k]=O(f[k]);if(!Object.keys(f[k]).length)delete f[k];}});
+  if(Array.isArray(f.stepCol))f.stepCol=Array.from(C.anc,i=>i>=0&&i<f.stepCol.length?f.stepCol[i]:null);
+}
+
+/* V1.8.11 (Fred : « c'est super long ! ») — nha5289602_asm, 55 Mo : 69 s dont 67 s à RELIRE le nouveau fichier par
+   le noyau. Les pièces gardées sont déjà lues : le nouveau solide est le même composé, sans les retirées (mêmes
+   formes, mêmes faces, mêmes triangles, dans le même ordre), les maillages et les arêtes classées sont filtrés.
+   Contrôle : l'arbre du NOUVEAU fichier doit se caler sur ce composé avec les mêmes places, dans le même ordre ;
+   sinon (cas imprévu) on revient à la relecture complète. */
+// Occurrences qui restent dans le nouveau fichier : toutes sauf P, et les solides propres d'une définition gardée
+function importDefGarde(cles,P){
+  const S=new Map();
+  cles.forEach((k,i)=>{const p=k.split('/');let c='';
+    p.forEach((x,j)=>{c=j?c+'/'+x:x;let v=S.get(c);if(!v)S.set(c,v={t:0,d:0});v.t++;if(P.has(i))v.d++;});});
+  return cles.map((k,i)=>{
+    if(!P.has(i))return true;
+    const p=k.split('/'),j=p.findIndex(x=>/^p[0-9]+$/.test(x));
+    if(j<1)return false;
+    const v=S.get(p.slice(0,j).join('/'));
+    return !!v&&v.d<v.t; // la définition qui le porte reste (en partie)
+  });
+}
+// Composé sans les occurrences retirées : même parcours qu'importStepOcc (ordre des occurrences et des faces gardé)
+function importDefComposeSans(shape,garde,retirees){
+  const E=occt.TopAbs_ShapeEnum,bld=new occt.BRep_Builder();
+  const typ=s=>{const t=s.ShapeType();return t===E.TopAbs_SOLID?'so':t===E.TopAbs_SHELL?'sh':t===E.TopAbs_FACE?'f':t===E.TopAbs_COMPOUND||t===E.TopAbs_COMPSOLID?'c':'';};
+  let k=0;
+  const refait=s=>{ // composé d'assemblage → nouveau composé (null s'il ne reste rien)
+    const C=new occt.TopoDS_Compound();bld.MakeCompound(C);let n=0;
+    const it=new occt.TopoDS_Iterator_2(s,true,true);
+    try{while(it.More()){
+      const v=it.Value(),t=typ(v);
+      if(t==='so'||t==='sh'||t==='f'){const i=k++;if(garde[i]){bld.Add(C,v);n++;}else retirees.push(t==='so'?occt.TopoDS.Solid_1(v):t==='sh'?occt.TopoDS.Shell_1(v):occt.TopoDS.Face_1(v));}
+      else if(t==='c'){const c=refait(v);if(c){bld.Add(C,c);n++;try{c.delete();}catch(e){}}}
+      else{bld.Add(C,v);n++;} // arête, sommet libres : gardés tels quels
+      it.Next();
+    }}finally{try{it.delete();}catch(e){}}
+    if(!n){try{C.delete();}catch(e){}return null;}
+    return C;
+  };
+  try{return typ(shape)==='c'?refait(shape):null;}finally{try{bld.delete();}catch(e){}}
+}
+// Maillage filtré : triangles des faces gardées, faces renumérotées
+function importDefGeo(g,faceGarde){
+  if(!g||!g.attributes||!g.attributes.position)return null;
+  const U=g.userData||{},G=U.occGroups;if(!Array.isArray(G))return null;
+  const P0=U.impPos0||g.attributes.position.array,N0=g.attributes.normal?g.attributes.normal.array:null;
+  const nf=new Int32Array(faceGarde.length);let m=0;for(let i=0;i<faceGarde.length;i++)nf[i]=faceGarde[i]?m++:-1;
+  let nt=0;G.forEach(r=>{if(faceGarde[r.f])nt+=r.count;});if(!nt)return null;
+  const pos=new Float32Array(nt*9),nrm=N0?new Float32Array(nt*9):null,G2=[];let o=0;
+  G.forEach(r=>{if(!faceGarde[r.f])return;
+    pos.set(P0.subarray(r.start*9,(r.start+r.count)*9),o*9);if(nrm)nrm.set(N0.subarray(r.start*9,(r.start+r.count)*9),o*9);
+    G2.push({f:nf[r.f],start:o,count:r.count});o+=r.count;});
+  const h=new THREE.BufferGeometry();
+  h.setAttribute('position',new THREE.BufferAttribute(pos,3));if(nrm)h.setAttribute('normal',new THREE.BufferAttribute(nrm,3));
+  h.userData.occGroups=G2;
+  return h;
+}
+// Clés « milieu d'arête » (comme occSharpEdgesPlein) des arêtes d'une forme ; filtre = ne garder que celles-là
+function importDefMilieux(shape,dans){
+  const out=new Set(),k=m=>m[0].toFixed(6)+','+m[1].toFixed(6)+','+m[2].toFixed(6);
+  const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_EDGE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
+  try{for(;ex.More();ex.Next()){let e=null,ad=null,p=null;
+    try{e=occEdgeCur(ex);ad=new occt.BRepAdaptor_Curve_2(e);const u0=ad.FirstParameter(),u1=ad.LastParameter();
+      if(u1>u0){p=ad.Value((u0+u1)/2);const c=k([p.X(),p.Y(),p.Z()]);if(!dans||dans.has(c))out.add(c);}}
+    catch(err){}finally{occFree(p);occFree(ad);occFree(e);}}}
+  finally{try{ex.delete();}catch(e){}}
+  return{S:out,cle:k};
+}
+// pourquoi la voie rapide a été refusée (journal, tests)
+let importDefRaison='';function importDefNon(r){importDefRaison=r;return null;}
+// Nouvelle table d'import sans relire le fichier : {entry, cles2} ou null (→ relecture complète)
+function importDefEntree(e,P,cles,u8n){
+  const O=importStepOcc(e.brep);if(!O||O.nOcc!==cles.length)return importDefNon("occurrences");
+  const garde=importDefGarde(cles,P),retirees=[];
+  let sh=null,ok=false;
+  try{
+    sh=importDefComposeSans(e.brep,garde,retirees);if(!sh)return importDefNon("composé vide");
+    const O2=importStepOcc(sh);const nG=garde.filter(Boolean).length;
+    const faceGarde=Array.from(O.faceOcc,i=>garde[i]);
+    if(!O2||O2.nOcc!==nG||O2.faceOcc.length!==faceGarde.filter(Boolean).length)return importDefNon("faces ou occurrences");
+    const cles2=[];const T2=importStepTree(u8n,O2.oc,O2.nOcc,cles2);
+    if(!T2||cles2.echec||cles2.length!==nG)return importDefNon("arbre");
+    // mêmes places, même ordre
+    let j=0;for(let i=0;i<cles.length;i++)if(garde[i]){if(cles2[j]!==cles[i])return importDefNon("places");j++;}
+    const g=importDefGeo(e.mesh&&e.mesh.geometry,faceGarde);if(!g)return importDefNon("maillage");
+    delete O2.oc;O2.tree=T2;g.userData.impOcc=O2;
+    const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x0a84ff}));mesh.raycast=importRaycast;
+    const entry={mesh};
+    if(e.faoGeo){const fg=importDefGeo(e.faoGeo,faceGarde);if(fg)entry.faoGeo=fg;}
+    importEdgesProp(entry);entry.brep=sh;
+    // arêtes déjà classées : celles des pièces retirées s'en vont (sauf si une pièce gardée a la même)
+    if(e._edgesLues&&Array.isArray(e.edges)&&retirees.length){
+      const R=new Set();let cle=null;retirees.forEach(r=>{const x=importDefMilieux(r,null);cle=x.cle;x.S.forEach(c=>R.add(c));});
+      const K=importDefMilieux(sh,R).S;
+      // V1.8.15 : faces voisines (fs) renumérotées — sinon cacher une pièce ne cachait plus ses arêtes
+      const nf=new Int32Array(faceGarde.length);{let m=0;for(let i=0;i<faceGarde.length;i++)nf[i]=faceGarde[i]?m++:-1;}
+      entry.edges=e.edges.filter(a=>!a||!a.mid||!R.has(cle(a.mid))||K.has(cle(a.mid))).map(a=>{
+        if(!a||!Array.isArray(a.fs))return a;
+        const fs2=a.fs.map(i=>i>=0&&i<nf.length?nf[i]:-1).filter(i=>i>=0);
+        const b=Object.assign({},a);if(fs2.length)b.fs=fs2;else delete b.fs;return b;});
+      entry._edgesARanger=true;
+    }
+    if(Array.isArray(e.stepCol)){const A=[];garde.forEach((x,i)=>{if(x)A.push(e.stepCol[i]);});entry.stepCol=A;}
+    else if('stepCol' in e)entry.stepCol=e.stepCol;
+    ok=true;
+    return{entry,cles2};
+  }catch(err){return importDefNon('erreur : '+((err&&err.message)||err));}
+  finally{retirees.forEach(r=>{try{r.delete();}catch(e){}});if(!ok&&sh)try{sh.delete();}catch(e){}}
+}
+// Tables gardées pour Ctrl+Z / Ctrl+Y sans relecture : id de fonction → (clé de source → table)
+const importDefPile=new Map();
+function importDefEmpiler(id,key,entry){
+  let m=importDefPile.get(id);if(!m)importDefPile.set(id,m=new Map());
+  m.set(key,entry);
+}
+
+// Commande : occ = occurrences à retirer (null : toutes les supprimées temporairement)
+async function importSupprimerDefinitif(fid,occ){
+  const R=importFeatFind(fid);if(!R)return false;
+  const f=R.f,e=importGeom.get(f.id);
+  const dire=t=>{try{faceEl.textContent=t;}catch(err){}};
+  if(!f.src||f.src.fmt!=='step'){alert('Suppression définitive : seulement pour un STEP.');return false;}
+  if(!e||!e.brep){alert('Le STEP « '+f.name+' » n’est pas encore lu : réessayez dans un instant.');return false;}
+  const P=new Set(occ&&occ.length?occ:[...importDelOf(f)]);
+  if(!P.size)return false;
+  if(!confirm('Supprimer définitivement '+P.size+' pièce(s) de « '+f.name+' » ?\n\n'
+    +'Elles sont retirées du fichier STEP rangé dans la pièce : la pièce devient plus légère et plus rapide.\n'
+    +'Ctrl+Z peut encore les rendre tant que la pièce reste ouverte ; une fois la pièce enregistrée et fermée, '
+    +'il faudra réimporter le STEP d’origine pour les retrouver.'))return false;
+  try{regenUiShow('Suppression définitive : réécriture du STEP…');await regenFrame();}catch(err){}
+  let e2=null,ok=false;
+  try{
+    const u8=await importSrcGet(f.src.key);if(!u8)throw new Error('source du STEP introuvable');
+    const cles=importDefCles(u8,e.brep);if(!cles)throw new Error('structure d’assemblage du fichier non reconnue');
+    const F=await importDefFichier(u8,cles,P);if(!F)throw new Error('il ne resterait aucune pièce');
+    const key=importSrcKey(F.u8);
+    // V1.8.11 : sans relire le fichier (le plus souvent) ; sinon relecture complète comme en V1.8.10
+    let R=null;try{R=importDefEntree(e,P,cles,F.u8);}catch(err){R=null;}
+    let cles2;
+    if(R){e2=R.entry;cles2=R.cles2;}
+    else{
+      e2=(F.u8.length>=IMPORT_WK_OCTETS?await importStepAPart(F.u8,key):null)||importStepBuild(F.u8);
+      cles2=importDefCles(F.u8,e2.brep);if(!cles2)throw new Error('nouveau fichier illisible');
+    }
+    const C=importDefCorresp(cles,cles2,P);
+    if(C.perdues.length)throw new Error(C.perdues.length+' pièce(s) gardée(s) auraient disparu');
+    let restent=0;P.forEach(i=>{if(C.nouv[i]>=0)restent++;});
+    if(restent===P.size)throw new Error('ces pièces ne peuvent pas être retirées seules du fichier (sous-ensemble posé ailleurs en entier)');
+    await importSrcPut(key,F.u8);
+    e2.srcKey=key;
+    importDefEmpiler(f.id,f.src.key,e);importDefEmpiler(f.id,key,e2); // Ctrl+Z / Ctrl+Y sans relecture
+    // prochaine ouverture : solide et maillages repris du poste (comme après une lecture de plus de 3 s) —
+    // capturés maintenant, avant que l'affichage ne replie les pièces masquées
+    if(R)try{importGeoGarder(key,e2,Infinity);}catch(err){}
+    const avant=u8.length;
+    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{
+      importDefRenum(g,C,P);
+      g.src=Object.assign({},g.src,{key,size:F.u8.length});
+      g.srcV=(g.srcV||0)+1; // signature du rejeu (20-70) : les fonctions suivantes sont recalculées
+      importGeom.set(g.id,e2);g._mesh=e2.mesh;
+      if(e2._edgesARanger){delete e2._edgesARanger;importEdgesSave(e2);}
+      importSkRanger(e2);
+    });
+    ok=true;
+    dire('✂ '+(P.size-restent)+' pièce(s) retirée(s) définitivement de « '+f.name+' » — STEP '+stTriMo(avant)+' → '+stTriMo(F.u8.length)
+      +(restent?' ; '+restent+' restée(s) supprimée(s) temporairement (posées ailleurs en entier)':'')+'  —  Ctrl+Z pour annuler.');
+  }catch(err){
+    alert('Suppression définitive impossible : '+((err&&err.message)||err)+'.\nLes pièces restent supprimées temporairement.');
+  }finally{
+    try{regenUiHide();}catch(err){}
+    if(!ok&&e2&&e2.brep)try{e2.brep.delete();}catch(err){}
+  }
+  return ok;
+}
+// Annuler / rétablir : la source de la fonction a changé sous la forme lue → relire la bonne
+function importSrcCoherent(){
+  let n=0;
+  const voir=d=>(d&&d.features||[]).forEach(f=>{
+    if(!f||f.type!=='import'||!f.src||!f.src.key)return;
+    const e=importGeom.get(f.id);
+    if(e&&e.srcKey&&e.srcKey!==f.src.key){
+      // V1.8.11 : table gardée de la même fonction (Ctrl+Z / Ctrl+Y) → reprise telle quelle, sans relecture
+      const m=importDefPile.get(f.id),g=m&&m.get(f.src.key);
+      if(g&&g.brep&&g.mesh){importGeom.set(f.id,g);f._mesh=g.mesh;return;}
+      importGeom.delete(f.id);f._mesh=null;n++;
+    }
+  });
+  try{voir(doc);if(typeof asm!=='undefined'&&asm)asm.comps.forEach(c=>{if(c&&c.doc&&c.doc!==doc)voir(c.doc);});}catch(e){}
+  if(n)setTimeout(()=>{try{importRestorePending({tout:true});}catch(e){}},0);
+  return n;
 }
 
 /* ═══════════════ 90-40-export.js — 40 export ═══════════════ */

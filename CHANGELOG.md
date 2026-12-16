@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1039 versions**, de `2026-09-28b` à `V1.8.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1047 versions**, de `2026-09-28b` à `V1.8.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12161,3 +12161,127 @@ Suite de V1.8.7 (Fred : « Oui, vas-y ») : l'extrait de 691 pièces de sa machi
 - 46 : `asmSkAretesDe` / `asmSkFacesDe` (arêtes et faces d'un solide), communes à la page et au fil.
 
 **Tests** : `test_step_a_part` (couleurs, arêtes, références du fil = page, reprises sans recalcul ; MERLIN-37-000 et Cavité Usinage) ; essai navigateur sur l'extrait de la machine (tâche la plus longue 1,4 s au lieu de 14,6 s, 692 couleurs, références rangées) ; `npm run ci`.
+
+## V1.8.9 - Très gros STEP : maquette 3D dans la fenêtre de tri (15/12/2026)
+
+Fred : « est-ce que l'on peut envisager une fenêtre de preview 3D pour la sélection des parties à choisir ? », puis « la maquette légère peut suffire ».
+
+- **Maquette 3D de toute la machine** à droite de l'arbre, sans le noyau : quelques sommets de chaque pièce, posés à chacune de ses places (mêmes placements que le fichier). Machine de 680 Mo : 22 992 places, 1,5 million de points, prête en 4,6 s (arbre en 3,5 s), écran jamais figé (tâche la plus longue 0,09 s).
+- **Couleurs** : coché en bleu, sous-ensemble survolé en orange (dans la liste, ou dans la vue : tout le sous-ensemble principal, avec son chemin en haut), recherche en jaune ; ces pièces passent devant les autres pour rester visibles.
+- **Souris** : glisser = tourner, clic droit = déplacer, molette = zoom ; clic sur un point = la pièce retrouvée et encadrée dans la liste (sous-ensembles ouverts).
+- La taille de la sélection se calcule pendant que la maquette se prépare (plusieurs demandes à la fois au fil de lecture).
+- Corrigé : « Tout cocher » puis « Tout décocher » aussitôt laissait « 0 pièce » et le bouton Importer actif.
+- 90-31 `stTriMaquette` (représentations, sommets par la topologie seulement, placements CDSR → ITEM_DEFINED_TRANSFORMATION, relecture des seuls points et repères, budget de points) ; 90-33 `stTriVue` (vue Three.js, visée en écran) ; 90-32 (mise en page, liens arbre ↔ vue).
+
+**Tests** : `test_step_tri` (MERLIN-37-000 : chaque point de la maquette dans un solide lu par le noyau, budget, chemins) ; contrôle sur nha5289602_asm (37 190 points, 0 hors des solides) ; essai navigateur sur la machine de 680 Mo (cocher, survoler, chercher, cliquer, tourner, importer un extrait) ; `npm run ci`.
+
+## V1.8.10 - Très gros STEP : pièces en volumes ombrés dans la fenêtre de tri (15/12/2026)
+
+Fred, sur la maquette en points de V1.8.9 : « pas facile de voir les pièces réellement », puis « oui 1 et 2 et inverse le zoom ».
+
+- **Chaque pièce est un volume ombré** : l'enveloppe de ses sommets et de points pris sur ses arcs (un axe ou une vis gardent leur rondeur), éclairée comme la vue principale. Machine de 680 Mo : 22 780 pièces, 1,1 million de triangles, prête en 4,2 s, écran jamais figé (0,08 s au plus).
+- **Mise en valeur** : dès qu'une pièce est cochée, survolée ou trouvée par la recherche, tout le reste devient un voile gris transparent ; on voit ce qui compte à travers la machine.
+- **Recadrage doux** (0,4 s) : clic sur un nom de la liste → la vue va sur ce sous-ensemble ; double-clic sur une pièce → son sous-ensemble principal ; double-clic dans le vide → toute la machine.
+- **Molette inversée** : vers l'avant, la vue s'éloigne.
+- 90-31 `stTriEnveloppe` (enveloppe convexe point par point), `stTriBoite` (repli : boîte épaissie si la pièce est plate), arcs lus sur la seule portion de l'arête (EDGE_CURVE, sens) ; budget de 3 millions de triangles ; 90-33 maillage Phong à facettes, deux couches (pleine / voile) par groupes de pièces consécutives.
+
+**Tests** : `test_step_tri` (MERLIN-37-000 : chaque sommet d'enveloppe dans un solide lu par le noyau, volumes fermés et convexes, budget, chemins) ; nha5289602_asm : 0 sommet hors des solides ; essai navigateur sur la machine de 680 Mo (volumes, coche, survol, recadrage, molette, double-clic) ; `npm run ci`.
+
+## V1.8.11 - STEP importé : supprimer des pièces définitivement (15/12/2026)
+
+Fred : « quand un assemblage est importé, on peut supprimer temporairement les sous-ensembles, mais j'aimerais aussi les supprimer définitivement ».
+
+**Avant** : 🗑 Supprimer retirait la pièce de la vue, de l'arbre et des exports, mais le STEP d'origine restait entier dans le fichier (relu à chaque ouverture).
+
+**Correctif** :
+- **✂ Supprimer définitivement** : au clic droit d'une pièce ou d'un sous-ensemble du STEP, et en bas de l'arbre (« ✂ les supprimer définitivement », pour toutes les pièces supprimées). Le STEP rangé dans la pièce est réécrit sans elles : fichier plus léger, ouverture plus rapide. Ctrl+Z le rend entier tant que la pièce est ouverte.
+- 90-34 (nouveau) : `importDefCles` (place de chaque occurrence dans le fichier : chemin de NAUO, `p` pour un solide propre d'une définition), `importDefFichier` (choix pour `stTriSelection` / `stTriExtraire`, le même outil que la fenêtre de tri), `importDefCorresp` + `importDefRenum` (couleurs, transparences, pièces masquées et suppressions temporaires suivent leur pièce), `importSupprimerDefinitif` (refus si une pièce gardée manquerait), `importSrcCoherent` (après Ctrl+Z / Ctrl+Y, l'import dont la source a changé est relu — appelé par `rebuild` et `asmBuildSnapshots`).
+- 90-30 `importStepTree(u8, oc, nOcc, cles)` remplit la place de chaque occurrence ; 20-70 : signature d'un import réécrit (`srcV` + clé de source).
+- 90-31 `stTriExtraire` : les repères de pose des liens retirés (ITEM_DEFINED_TRANSFORMATION écarté) sortent aussi de la liste de la représentation qui les cite ; sinon le noyau les prenait pour l'origine et les formes propres d'un ensemble se décalaient (MERLIN-37-000 : surfaces de la racine décalées de 216 mm). Vaut aussi pour l'extrait de la fenêtre de tri. Sans TextDecoder (harnais), l'en-tête est lu octet par octet.
+
+**Tests** : `test_import_suppression_definitive` (vrai noyau, MERLIN-37-000 : chaque sous-ensemble retiré tour à tour, pièces gardées à la même place à 0,01 mm, aucune perdue, renumérotation, une pièce seule au fond d'un sous-ensemble, Ctrl+Z ; `STEP_FICHIER=` pour un autre STEP) ; essai navigateur (arbre, clic droit, 1,98 → 1,08 Mo, Ctrl+Z, Ctrl+Y, enregistrement et réouverture) ; `npm run ci`.
+
+## V1.8.12 - Congés : le noyau s'arrête à l'heure (15/12/2026)
+
+Fred : « Chercher la cause » (essai du noyau OCCT 8.0.2, qui s'effondrait sur `test_symetrie_conges`), puis « Oui, le chercher » et « Oui, sur 8.0.1 ».
+
+**Cause** : au bout de certains congés, l'appli essaie de retirer les petites faces qui dépassent (`occCongeBoutsNets`, 20 s au plus par essai). Trois calculs d'intersection d'OCCT ne consultaient jamais le chronomètre :
+
+- **face-face** : la ligne commune est suivie pas à pas « tant qu'elle n'est pas arrivée », sans limite ; si elle ne repasse pas par son départ, elle empile des points jusqu'aux 4 Go du noyau, qui ne calcule plus rien ensuite (OCCT 8.0.2 ; même boucle en 8.0.1, qui s'arrêtait avant de remplir la mémoire) ;
+- **arête-face** : jusqu'à 42 s d'un bloc ;
+- **arête-arête** : 407 s d'un bloc sur une courbe très chargée.
+
+**Correctif** (noyaux `occt/v3` et `occt/mt` refaits, toujours OCCT 8.0.1) : `occt-build/arret-noyau.cjs` — ces trois calculs s'arrêtent à l'heure demandée ; une ligne d'intersection de plus de 100 000 points est abandonnée, avec ou sans limite de temps (la plus longue de toute la suite de tests en a 16 177). OCCT traite l'arrêt comme une intersection refusée. `CCArret` (points vus, lignes refusées) pour les bancs.
+
+| Pièce de `test_symetrie_conges`, recalcul | Avant | Après |
+|---|---|---|
+| longueur 81 | 2 min 18 s | 57 s |
+| retour à 80 | 13 min 24 s | 1 min 04 s |
+
+Mêmes volumes, mêmes faces, mêmes congés. OCCT 8.0.2 n'est pas installé ; avec cette correction il passe aussi toute la suite.
+
+À savoir : le noyau multicœur rate parfois un calcul sous forte charge (« memory access out of bounds », environ 1 fois sur 100 avec 24 calculs à la fois) ; défaut mesuré aussi sur le noyau d'avant, à traiter à part.
+
+**Tests** : `test_arret_noyau` (les deux vraies formes en cause : 3 s demandées, 3,4 s tenues au lieu de 425 ; ligne sans fin abandonnée ; mémoire du noyau à 128 Mo ; noyau toujours juste ensuite) ; suite complète.
+
+## V1.8.13 - Suppression définitive des pièces d'un STEP : 69 s → 1,5 s (15/12/2026)
+
+Fred, sur V1.8.11 : « c'est super long ! ».
+
+**Cause** : après avoir réécrit le fichier sans les pièces retirées, V1.8.11 le faisait relire en entier par le noyau. Sur nha5289602_asm (55 Mo, 100 pièces retirées sur 110) : 69 s, dont 67 s de relecture ; Ctrl+Z et Ctrl+Y relisaient aussi tout le fichier.
+
+**Correctif** (90-34) :
+- `importDefEntree` : le nouveau solide est le composé déjà lu, sans les pièces retirées (`importDefComposeSans`, même ordre des pièces et des faces) ; maillages d'affichage et de FAO filtrés face par face (`importDefGeo`, mêmes triangles) ; arêtes déjà classées filtrées par leur milieu (`importDefMilieux`) ; couleurs du fichier reprises. Contrôle : l'arbre du nouveau fichier doit retrouver chaque pièce gardée à sa place et dans le même ordre ; sinon, relecture complète comme avant (`importDefRaison` dit pourquoi).
+- Solide et maillages rangés sur le poste sous la clé du nouveau fichier (`importGeoGarder`) : réouverture sans relecture.
+- `importDefPile` : l'ancienne et la nouvelle table restent en mémoire ; Ctrl+Z / Ctrl+Y les échangent sans relire (`importSrcCoherent`).
+- 90-30 `importEdgesProp` : `_edgesLues` (arêtes déjà classées, sans lancer le classement).
+
+**Mesures** (navigateur, nha5289602_asm) : suppression 69 s → 1,5 s (plus longue tâche 1,2 s), Ctrl+Z et Ctrl+Y instantanés, réouverture après enregistrement 0,2 s ; 56 132 → 33 183 arêtes.
+
+**Tests** : `test_import_suppression_definitive` : pour chaque sous-ensemble de MERLIN-37-000, la voie sans relecture donne les mêmes places, les mêmes boîtes et le même nombre de triangles FAO que le fichier relu par le noyau (vrais maillages dans le harnais) ; essai navigateur (couleur et pièce masquée suivies, Ctrl+Z, Ctrl+Y, enregistrement et réouverture) ; `npm run ci`.
+
+## V1.8.14 - Très gros STEP : nuage de points, vraies arêtes et vraie forme dans la fenêtre de tri (16/12/2026)
+
+Fred, sur les volumes de V1.8.10 : « on distingue mal les pièces 3D car toutes déformées… j'aimais bien le nuage de points… faire apparaître les pièces au survol et au clic de meilleure qualité », puis « les arêtes en gris clair avec le nuage de points ? ou juste les arêtes ? avoir le choix dans la fenêtre, comme l'inversion du zoom ».
+
+- **Retour au nuage de points** (les enveloppes de V1.8.10 sont retirées), avec des points sur les arcs.
+- **Vraies arêtes** lues dans le fichier, sans le noyau : droites, arcs sur leur seule portion, courbes libres par leurs points de contrôle. Menu dans la vue : **Points**, **Points + arêtes** (gris clair, par défaut) ou **Arêtes** ; second menu : sens de la molette. Choix gardés sur le poste.
+- **Survol** d'un nom ou d'une pièce : toutes les arêtes du sous-ensemble en orange (COVER, 4 798 pièces : 0,5 s la première fois, ensuite immédiat).
+- **Clic** sur un nom, coche ou clic sur une pièce : sa **vraie forme ombrée**, lue par le noyau dans un worker sur l'extrait de ce seul nœud ; le noyau est mis en route dès l'ouverture ; message « calcul… » pendant ce temps ; 8 dernières formes gardées ; au-delà de 30 Mo d'extrait, arêtes seulement ; arrêt au bout de 2 min.
+- Machine de 680 Mo : arbre en 3,4 s, nuage en 4,1 s comme en V1.8.9, arêtes de toute la machine (2,2 millions de segments) 1,8 s plus tard ; aucune tâche de plus de 0,1 s (correspondance des places et envoi à la carte graphique faits par tranches) ; vraie forme : 395 pièces ≈ 5 s, 720 pièces ≈ 11 s (lecture du noyau).
+- 90-31 `stTriFilDeFer`, `stTriDetail`, `stTriSegments`, `stTriArc`, `stTriRelire` ; 90-32 messages `fildefer` / `detail` / `extrait` du fil, noyau de la fenêtre ; 90-33 `stTriForme` (worker de 21, message `forme`), vue par morceaux.
+
+**Tests** : `test_step_tri` (MERLIN-37-000 : points, fil de fer et détail posés SUR la vraie forme du noyau, budgets, chemins, extrait d'un nœud au même endroit que ses points) ; nha5289602_asm : aucun point ni segment hors des solides ; essai navigateur sur la machine de 680 Mo ; `npm run ci`.
+
+## V1.8.15 - Noyau multicœur : plus de pièce vide par hasard (16/12/2026)
+
+Fred : « Fiabiliser le noyau multicœur (échec rare) ».
+
+**Défaut** : sur le noyau multicœur, une suppression de face (ou une face déplacée, ou le bout d'un congé) abîmait parfois la mémoire du noyau. La pièce cassait plus loin, sans rapport apparent : « memory access out of bounds », « null function… », pièce vide. Environ 1 suppression sur 1 000 sur un PC chargé ; vu aussi avec un seul programme d'essai en marche. Le noyau normal n'était pas touché.
+
+**Deux causes**, où deux fils écrivaient en même temps au même endroit :
+
+- **notre chronomètre** (`CCChrono`, V1.7.20) : à chaque contrôle, il notait le nom de l'étape dans des textes partagés, sans verrou. Le relevé n'est plus tenu que sur demande (`SetDebug`), sous verrou ; l'arrêt à l'heure n'utilise plus qu'une valeur atomique ;
+- **OCCT** (`BOPAlgo_RemoveFeatures`) : les trous laissés par des faces séparées étaient refermés chacun par un fil, alors qu'ils ajoutent des courbes aux mêmes arêtes. Ils sont refermés l'un après l'autre ; les calculs à l'intérieur gardent tous leurs fils.
+
+**Preuve** : même suppression répétée, 24 programmes à la fois, ancien et nouveau mélangés : ancien 10 programmes en échec sur 36, nouveau 0 sur 36 (9 000 suppressions). ThreadSanitizer (OCCT compilé hors navigateur) : environ 4 000 conflits sur le chronomètre avant, 0 après ; plus aucun sur les listes de courbes. Mêmes volumes, mêmes faces.
+
+**Vitesse** : 109 ms par suppression au lieu de 94 (198 ms avec le noyau normal).
+
+Restent dans OCCT des conflits sur les petits indicateurs des formes (`TopoDS_TShape::setBit`) et sur `Geom_BSplineCurve::Resolution` : ils ne touchent pas la mémoire et n'ont provoqué aucun échec.
+
+**Tests** : `test_suppression_multicoeur` (240 suppressions sur 4 fils, trois programmes à la fois) ; suite complète 490/490 sur le noyau normal, 484/490 sur le multicœur (les 6 autres tiennent au montage des tests, mêmes échecs avant).
+
+## V1.8.16 - STEP importé : les arêtes des pièces cachées ne restent plus affichées (16/12/2026)
+
+Fred : « quand on cache les pièces d'un import, le filaire reste visible ! »
+
+**Cause** : V1.8.13 (suppression définitive sans relecture) gardait les arêtes déjà classées, mais chacune retenait les numéros de ses faces voisines (`fs`) dans l'ANCIEN solide. Après une suppression définitive, ces numéros ne désignaient plus les bonnes pièces : cacher une pièce ne cachait plus ses arêtes (MERLIN-37-000 : toutes les pièces cachées, 1 247 arêtes restaient tracées). Les arêtes fausses étaient aussi rangées sur le poste.
+
+**Correctif** :
+- 90-34 `importDefEntree` : `fs` renumérotés avec les faces gardées.
+- 90-30 `importEdgesLoad` : arêtes rangées dont une face voisine sort du solide → refusées et reclassées (répare les pièces déjà touchées).
+
+**Vérifié** : MERLIN-37-000 après suppression définitive : tout caché → 0 arête (avant : 1 247) ; nha5289602_asm sans suppression : un sous-ensemble caché → 56 132 → 33 183 arêtes, tout caché → 0.
+
+**Tests** : `test_import_suppression_definitive` compare maintenant, pour chaque sous-ensemble retiré, les pièces voisines de chaque arête à celles d'une vraie relecture (1 247 à 2 739 arêtes par cas, 0 écart) ; `npm run ci`.
