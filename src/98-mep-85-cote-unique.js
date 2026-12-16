@@ -152,7 +152,10 @@
         // 2 droites parallèles = leur écart, cote perpendiculaire à elles d'office. Le choix au
         // curseur cède 12° à X/Y : des arêtes penchées de moins de ~12° donnaient toujours une
         // cote verticale (projection). X / Y restent au clic droit.
-        base.orient='a';base.__orientLock=true;
+        // V1.8.20 (Fred, 16/12, MERLIN-43-004 : « il ne garde pas si la cote est horizontale ou verticale ») :
+        // droites verticales → cote horizontale (X), droites horizontales → verticale (Y). En « alignée », un
+        // bout qui glissait le long de son trait après une mise à jour du 3D penchait la cote (10 H7 → 10,29).
+        base.orient=Math.abs(ax)<=1e-6*la?'h':Math.abs(ay)<=1e-6*la?'v':'a';base.__orientLock=true;base.par=1;
         return Object.assign(base,{kind:'dist',vid:Av.id,vid2:null,
           a:{x:ax0,y:ay0,hint:{t:'seg',i:Ai}},
           b:{x:Be.x1+bx*tb,y:Be.y1+by*tb,hint:{t:'seg',i:Bi}}},cyl?{dsym:'Ø'}:{});

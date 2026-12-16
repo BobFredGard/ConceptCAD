@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1051 versions**, de `2026-09-28b` à `V1.8.20` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1052 versions**, de `2026-09-28b` à `V1.8.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12362,3 +12362,19 @@ Fred (vérin Festo importé, piston sorti en sous-composant) : « où est passé
 - sous-composant de toutes les pièces d'un STEP : plus de refus, tout le STEP devient un composant, fichier entier.
 
 **Test** : test_import_sous_composant (+3 contrôles : ligne à son nom, nom relu dans le fichier, conversion et Ctrl+Z ; le cas « toutes les pièces » suit le nouveau comportement). Essai dans le navigateur sur le STEP du vérin de Fred : piston sorti, corps « …(highH) » visible en Assembler, clic droit → composant, deux composants côte à côte.
+
+## V1.8.21 - PLAN : une cote entre deux traits parallèles reste droite à la réouverture (16/12/2026)
+
+Fred (MERLIN-43-004, coupe A-A, « 10 H7 » affichée « 10,29 H7 » en biais) : « J'ai quand même pas mal de problèmes à la réouverture de mes plans ! » puis « il ne garde pas si la cote est horizontale ou verticale ! »
+
+**Cause** : depuis V1.7.8, une cote posée entre deux traits parallèles est enregistrée « alignée » (perpendiculaire aux traits, pour les traits penchés). Ses deux bouts étaient face à face à la pose ; quand le 3D change, chaque bout suit son trait et peut y glisser (trait raccourci) : la cote alignée penche et mesure la diagonale (10 → 10,29 ; 5 → 5,56 ; 46,3 → 46,30). Rien ne se souvenait qu'elle était horizontale.
+
+**Correctif** (98-mep-85, 98-mep-70 mepDistParallele / mepDistLigne) :
+
+- pose entre deux traits verticaux → cote horizontale (X) d'office ; entre deux traits horizontaux → verticale (Y) ; marquée `par` ;
+- à chaque mise à jour : cote alignée entre deux traits ou axes parallèles → horizontale ou verticale si les traits le sont ; sinon ses bouts sont remis face à face sur la partie commune des traits ; le trait de cote reste à sa hauteur ;
+- plans enregistrés avant : réparés à l'ouverture, seulement si les deux bouts sont DANS leur trait (une cote coin à coin, en diagonale, n'est pas touchée).
+
+**Contrôle sur 69 plans de Fred** (2 010 cotes, ancien / nouveau code) : 11 valeurs changent, toutes vers la valeur posée (10,29 → 10 ; 5,83 → 5 ; 5,11 → 5 ; 28,76 → 26,3 ; 7,32 → 3, enregistrée 3 ; 1,217 → 1,2) ; 77 cotes passent d'alignée à horizontale/verticale sans changer de valeur.
+
+**Test** : test_mep_suivi_axes (+3 contrôles, 2 échouent sans).

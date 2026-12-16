@@ -139,6 +139,22 @@ const {loadApp}=require('./appvm.cjs');
       A(N(dt.a.x,55)&&N(dt.a.y,-30)&&T.dimLost&&!T.dimLost(dt),'cotation du perçage : suit son trou déplacé de 15 mm ('+dt.a.x+')');
       A(N(dr.a.x,124)&&N(M('R'),3)&&T.dimLost&&!T.dimLost(dr),'rayon : suit le seul cercle de même rayon tout près ('+dr.a.x+')');
     }
+    // V1.8.20 (Fred, MERLIN-43-004 : « il ne garde pas si la cote est horizontale ou verticale ») : cote entre
+    // deux droites parallèles posée « alignée » ; un bout glissé le long de son trait la penchait (10 H7 → 10,29)
+    {const P0=paroi(0),PW=paroi(P.W);
+     const n=deux('PAR',P0,PW);
+     A(n.orient==='h'&&n.par,'2 traits verticaux : cote horizontale d’office ('+n.orient+')');
+     // plan enregistré avant : alignée, un bout qui a glissé sur son trait
+     const y0=-P.E/2;
+     const L=D('PAR2',{kind:'dist',orient:'a',a:{x:0,y:y0,hint:{t:'seg',i:P0}},b:{x:P.W,y:y0+5,hint:{t:'seg',i:PW}}});
+     const m=M('PAR2');
+     A(N(m,P.W)&&L.orient==='h','ancienne cote alignée penchée : redevient horizontale, '+m.toFixed(3)+' (attendu '+P.W+')');
+     // coin à coin, en diagonale : n'est pas touchée
+     const e0=els()[P0],eW=els()[PW];
+     const Dg=D('DIAG',{kind:'dist',orient:'a',a:{x:e0.x1,y:e0.y1,hint:{t:'seg',i:P0}},b:{x:eW.x2,y:eW.y2,hint:{t:'seg',i:PW}}});
+     const dg=M('DIAG'),att=Math.hypot(eW.x2-e0.x1,eW.y2-e0.y1);
+     A(N(dg,att)&&Dg.orient==='a','cote coin à coin en diagonale gardée : '+dg.toFixed(3)+' (attendu '+att.toFixed(3)+')');
+    }
     return r;
   })()`,ctx);
   console.log('=== PLAN : les cotes posées sur des traits d’axe suivent la pièce ===');

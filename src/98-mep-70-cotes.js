@@ -207,6 +207,7 @@
       mepPtRefresh(sh,v1,d.o,pr);d.a=d.b=d.o;(d.pts||[]).forEach(q=>mepPtRefresh(sh,v1,q,pr));
       return;
     }
+    if(d.kind==='dist')mepDistParallele(sh,v1,d);
     if(d.kind!=='dist'&&d.kind!=='note'&&!(mepIsTol(d.kind)&&d.a))return;
     const pr=d.kind==='dist'?(d.orient==='h'?'v':(d.orient==='v'?'h':null)):null;
     // distance oblique : pas de migration ambiguë, mais les références posées restent suivies
@@ -214,6 +215,53 @@
     if(ok(d.a))mepPtRefresh(sh,v1,d.a,pr);
     if(d.kind==='dist'&&ok(d.b))mepPtRefresh(sh,d.vid2?mepView(sh,d.vid2):v1,d.b,pr);
     else if(d.b&&d.b.hint&&d.b.hint.t==='c3'&&d.b.hint.rel)mepPtRefresh(sh,v1,d.b,null); // note / référence reprise de la 3D : le texte suit
+  }
+  /* V1.8.20 — cote entre deux droites parallèles (MERLIN-43-004, « 10 H7 » devenue « 10,29 ») : elle reste
+     perpendiculaire à elles. Droites verticales ou horizontales : la cote devient horizontale ou verticale
+     (ce qu'elle a toujours été à l'écran) ; droites penchées : ses deux bouts sont remis face à face, sur la
+     partie commune des deux traits, le trait de cote reste à sa place. Plans enregistrés avant (sans d.par) :
+     seulement si les deux bouts sont posés DANS leur trait (ni à un bout de trait, ni ailleurs) — une cote
+     posée coin à coin, en diagonale, n'est pas touchée. */
+  function mepDistLigne(sh,v,q){
+    const h=q&&q.hint;if(!h)return null;
+    let e=null;
+    if(h.t==='seg')e=mepEntByHint(v,h);
+    else if(h.t==='axp'){try{e=mepAxisLines(sh,v).find(p=>p.ak===h.ak&&p.t==='L')||null;}catch(x){e=null;}}
+    if(!e||e.t!=='L')return null;
+    const dx=e.x2-e.x1,dy=e.y2-e.y1,L=Math.hypot(dx,dy);if(L<1e-9)return null;
+    const t=((q.x-e.x1)*dx+(q.y-e.y1)*dy)/(L*L),dist=Math.abs((q.x-e.x1)*dy-(q.y-e.y1)*dx)/L;
+    return{e,ux:dx/L,uy:dy/L,L,t,dist,ax:h.t==='axp'};
+  }
+  function mepDistParallele(sh,v,d){
+    if(d.vid2||!d.b||(d.orient&&d.orient!=='a'))return;
+    const A=mepDistLigne(sh,v,d.a),B=mepDistLigne(sh,v,d.b);if(!A||!B)return;
+    if(Math.abs(A.ux*B.uy-A.uy*B.ux)>1e-4)return; // pas parallèles
+    const ux=A.ux,uy=A.uy,ecart=Math.abs((B.e.x1-A.e.x1)*uy-(B.e.y1-A.e.y1)*ux);
+    if(ecart<1e-6)return; // même droite
+    const tol=1e-3;
+    if(!d.par){ // plan ancien : les deux bouts sur leur trait, à l'intérieur (axe : partout)
+      const dedans=Z=>Z.dist<=tol&&(Z.ax||(Z.t*Z.L>tol&&(1-Z.t)*Z.L>tol));
+      if(!dedans(A)||!dedans(B))return;
+    }
+    const S=q=>mepToSheet(v,q.x,q.y);
+    // trait de cote actuel (mm papier) : son milieu, pour le garder en place
+    const sa=S(d.a),sb=S(d.b),dx0=sb.x-sa.x,dy0=sb.y-sa.y,L0=Math.hypot(dx0,dy0)||1,off0=+d.off||0;
+    const M={x:(sa.x+sb.x)/2+(-dy0/L0)*off0,y:(sa.y+sb.y)/2+(dx0/L0)*off0};
+    if(Math.abs(ux)<=1e-6||Math.abs(uy)<=1e-6){ // droites verticales / horizontales : cote X ou Y
+      const o=Math.abs(ux)<=1e-6?'h':'v';
+      d.orient=o;d.par=1;d.off=mepDimOffsetFromPts(sa.x,sa.y,sb.x,sb.y,o,M);
+      return;
+    }
+    if(Math.abs((d.b.x-d.a.x)*ux+(d.b.y-d.a.y)*uy)<=tol){d.par=1;return;} // déjà face à face
+    // abscisses le long des droites (repère de A) : partie commune, bout A gardé si possible
+    const s=(x,y)=>(x-A.e.x1)*ux+(y-A.e.y1)*uy;
+    const a0=Math.min(0,A.L),a1=Math.max(0,A.L),bs=[s(B.e.x1,B.e.y1),s(B.e.x2,B.e.y2)];
+    const lo=Math.max(a0,Math.min(...bs)),hi=Math.min(a1,Math.max(...bs));
+    let t=s(d.a.x,d.a.y);if(lo<=hi)t=Math.max(lo,Math.min(hi,t));
+    const pa={x:A.e.x1+ux*t,y:A.e.y1+uy*t};
+    const kb=(pa.x-B.e.x1)*ux+(pa.y-B.e.y1)*uy,pb={x:B.e.x1+ux*kb,y:B.e.y1+uy*kb};
+    d.a.x=pa.x;d.a.y=pa.y;d.b.x=pb.x;d.b.y=pb.y;d.par=1;
+    const na=S(d.a),nb=S(d.b);d.off=mepDimOffsetFromPts(na.x,na.y,nb.x,nb.y,'a',M);
   }
   function mepDimWorld(sh,d){
     // ancrages → mm papier
