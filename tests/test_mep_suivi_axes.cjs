@@ -98,6 +98,35 @@ const {loadApp}=require('./appvm.cjs');
       P.coin=true;faire();T.geoClear();const l2=M('L');
       A(N(l2,l0)&&T.dimLost&&!T.dimLost(d),'arête revenue : la cote la retrouve ('+l2.toFixed(3)+')');
     }
+    // V1.8.19 (Fred : « réattribuer les arêtes perdues des cotes », en glissant le bout) : pan coupé retiré, la
+    // longueur perdue est glissée sur le bord du haut ; puis le bout d'une distance passe d'un bord à l'autre
+    {const d=sh.dims.find(x=>x.id==='L');
+     if(d&&T.gripStart){
+      P.coin=false;faire();T.geoClear();M('L');
+      const Q=(v0,x,y,k)=>({x:v0.x+x*v0.scale,y:v0.y+y*v0.scale,px:k,py:k});
+      T.selDim('L');const g=T.dimGrips(d);
+      A(g.length===1&&g[0].lost,'longueur perdue : une pastille orange sur son bout');
+      const h0=JSON.stringify(d),gp={x:g[0].x,y:g[0].y,px:0,py:0};
+      T.gripStart(gp);T.gripMove(Q(w,P.W/2,-200,40));T.gripUp();
+      A(JSON.stringify(d)===h0,'lâchée dans le vide : la cote ne change pas');
+      T.selDim('L');T.gripStart(gp);T.gripMove(Q(w,P.W/2,-60,40));T.gripUp();M('L');
+      A(N(M('L'),P.W)&&!T.dimLost(d),'glissée sur le bord du haut : longueur '+M('L').toFixed(3)+' (attendu '+P.W+'), plus perdue');
+      P.W=230;faire();T.geoClear();M('L');
+      A(N(M('L'),230),'et elle le suit ensuite (plaque 200 → 230 : '+M('L').toFixed(3)+')');
+      P.W=200;faire();T.geoClear();
+     }else A(false,'pastilles des cotes : absentes');
+    }
+    if(T.dimGrips){const d=sh.dims.find(x=>x.id==='B');T.geoClear();M('B');
+     T.selDim('B');const g=T.dimGrips(d),gb=g.find(x=>x.end==='b');
+     A(!!gb,'distance : pastille sur ses 2 bouts ('+g.length+')');
+     if(gb){const m0=M('B');
+      T.gripStart({x:gb.x,y:gb.y,px:0,py:0});T.gripMove({x:v.x+P.W*v.scale,y:v.y+(-P.E/2)*v.scale,px:40,py:40});T.gripUp();
+      const m1=M('B');
+      A(N(m1,Math.abs(P.W-P.x1))&&N(d.b.x,P.W),'bout glissé du bord gauche au bord droit : '+m0.toFixed(3)+' → '+m1.toFixed(3)+' (attendu '+Math.abs(P.W-P.x1)+')');
+      P.x1=50;faire();T.geoClear();M('B');
+      A(N(M('B'),P.W-50),'et elle suit ensuite le perçage et ce bord : '+M('B').toFixed(3));
+      P.x1=40;faire();T.geoClear();}
+    }
     // vue de dessus : cotation du perçage 1 sur son cercle, rayon d'un cercle extrudé ; ils bougent de plus que leur rayon
     Object.assign(P,{x1:40,x2:80,c1:120,c2:150});faire();T.geoClear();
     const cer=(x,y,r)=>T.geo(w).els.findIndex(e=>e.t==='C'&&Math.abs(e.cx-x)<1e-4&&Math.abs(e.cy-y)<1e-4&&Math.abs(e.r-r)<1e-4);

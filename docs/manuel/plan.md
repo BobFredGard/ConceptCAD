@@ -69,6 +69,7 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
 - **Tolérances ISO 286** (toutes les classes, alésages A … ZC et arbres a … zc, IT01 … IT18, ajustements) ; les cotes sont associatives et **suivent une modification du 3D**, même grande : chaque arête cotée est reconnue par son nom, pas par sa place.
   - les traits d'axe aussi : un axe vu de côté est reconnu par le perçage ou le cylindre qu'il porte, une cotation de perçage reste sur son trou (V1.8.18) ;
   - **cote en orange** (à l'écran seulement, jamais à l'export ni à l'impression) : l'élément coté n'existe plus dans la pièce. La cote garde sa dernière place et sa dernière valeur ; à supprimer, ou à reposer sur un autre élément. Pour les ordonnées, seules les valeurs concernées passent en orange.
+  - **raccrocher un bout de cote** : sélectionnez la cote, une pastille apparaît sur chaque bout (orange s'il est perdu). Glissez-la sur une arête, un cercle ou un axe de la même vue : la cote s'y raccroche et garde sa place, son texte et sa tolérance. Lâchée ailleurs, rien ne change. Marche pour toutes les cotes.
 - **Perçages** cotés depuis la fonction Perçage :
   - « Perçages auto » cote toute la planche ; la tolérance d'un alésé s'y écrit d'office ;
   - **tolérance sur le Ø de son choix** : quand l'étiquette a plusieurs Ø (lamage, fraisure, avant-trou, alésé), la liste « Sur » place la tolérance après le trou ou après le lamage (« Lamage Ø15 H7 (+0.018 / 0) ») ;

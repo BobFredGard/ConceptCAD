@@ -267,6 +267,7 @@
     sh.dims.forEach(d=>{
       try{mepDrawDim(mk,d,sh);}catch(e){}
     });
+    try{mepDrawDimGrips(mk,sh);}catch(e){} // pastilles des bouts de la cote sélectionnée (98-mep-78)
     try{mepDrawBalloons(mk,sh);}catch(e){} // bulles de nomenclature (V0.6.7)
     try{mepDrawBalloonGuides(mk);}catch(e){} // V1.0.5 : repères d'alignement d'une bulle glissée
     /* cote en cours de placement : aperçu vivant (suit la souris) */

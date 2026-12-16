@@ -429,6 +429,7 @@
          mepSt.pick={kind:'ttlDrag',vid:tv.id,dy:P.y-(g.y-g.h/2),px0:P.px,py0:P.py,moved:false,undoPushed:false};
          mepSideShow();mepRender();return;}}
       // cote ? → sélection + glisser pour la déplacer (2ᵉ appui rapproché = double-clic)
+      if(mepDimGripStart(sh,P))return; // pastille d'un bout de la cote sélectionnée : réattribuer (98-mep-78)
       if(mepDimPressDbl(sh,P,ev))return;
       const dim=mepDimAt(sh,P.x,P.y);
       if(dim){mepDimDragStart(sh,P,dim,ev);return;}
@@ -508,6 +509,7 @@
       if(mepSt.chain){mepChainClick(sh,P);return;} // chaîne de cotes : chaque clic donne le point suivant
       // (sauf en accrochage imposé : le clic donne un point, même sur le rappel d'une autre cote)
       if(!mepSt.dim&&!mepSt.snapMode){
+        if(mepDimGripStart(sh,P))return;
         if(mepDimPressDbl(sh,P,ev))return;
         const dim=mepDimAt(sh,P.x,P.y);
         if(dim){mepDimDragStart(sh,P,dim,ev);return;}
@@ -815,6 +817,7 @@
         }
         return;
       }
+      if(pk.kind==='dimEnd'){mepDimGripMove(sh,P);return;}
       if(pk.kind==='dimDrag'){
         const d=sh.dims.find(x=>x.id===pk.id);
         if(d){
@@ -901,6 +904,7 @@
       mepSt.pick=null;
       return;
     }
+    if(pk.kind==='dimEnd'){mepDimGripUp(mepSheet());return;}
     if(pk.kind==='dimDrag'){
       if(pk.moved)mepEdit(pk.jog?'cassure d’ordonnée':'déplacement cote',()=>{},true);
       else if(pk.jog){ // Ctrl + clic sans glisser : cassure retirée

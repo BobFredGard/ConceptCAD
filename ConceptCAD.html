@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.18';
+const APP_VER='V1.8.19';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -125844,6 +125844,7 @@ function filmFrame(){
     sh.dims.forEach(d=>{
       try{mepDrawDim(mk,d,sh);}catch(e){}
     });
+    try{mepDrawDimGrips(mk,sh);}catch(e){} // pastilles des bouts de la cote sélectionnée (98-mep-78)
     try{mepDrawBalloons(mk,sh);}catch(e){} // bulles de nomenclature (V0.6.7)
     try{mepDrawBalloonGuides(mk);}catch(e){} // V1.0.5 : repères d'alignement d'une bulle glissée
     /* cote en cours de placement : aperçu vivant (suit la souris) */
@@ -131204,6 +131205,117 @@ function filmFrame(){
     return true;
   }
 
+/* ═══════════════ 98-mep-78-cotes-reattribuer.js — mep 78 cotes reattribuer ═══════════════ */
+// Espace PLAN — suite de la fonction englobante ouverte dans 98-mep-00-modele.js (état privé partagé, fermée dans 98-mep-95-export-init.js) : réattribuer le bout d'une cote.
+  /* ═══════════════ O5. réattribuer le bout d'une cote ═══════════════ */
+  /* V1.8.19 — Fred, 16/12 : « Peut-on ajouter une option pour réattribuer les arêtes perdues des cotes ? »
+     (choix : glisser le bout, pour toutes les cotes). Cote sélectionnée : une pastille sur chaque bout, là où
+     elle touche la pièce (orange si l'élément a disparu). On attrape la pastille et on la dépose sur une arête,
+     un cercle ou un axe de la même vue : la cote s'y raccroche et garde sa place, son texte, sa tolérance.
+     Lâchée dans le vide, ou sur un élément qui ne convient pas : rien ne change. */
+  const MEP_GRIP_KINDS={dist:1,len:1,ang:1,rad:1,dia:1,hole:1,ord:1};
+  // pastilles d'une cote : [{end : 'a' | 'b' | 'o' | rang du point d'ordonnée, x, y (mm papier), lost}]
+  function mepDimGrips(sh,d){
+    if(!d||!MEP_GRIP_KINDS[d.kind]||d.c3||(d.kind==='ang'&&d.o3))return[];
+    const w=mepDimWorld(sh,d);if(!w)return[];
+    const out=[],add=(end,q,v)=>{if(!q||!v)return;const S=mepToSheet(v,q.x,q.y);out.push({end,x:S.x,y:S.y,lost:mepPtLost(q)});};
+    if(d.kind==='ord'){add('o',d.o,w.v1);(d.pts||[]).forEach((q,i)=>add(i,q,w.v1));return out;}
+    if(d.kind==='rad'||d.kind==='dia'||d.kind==='hole'){
+      // le bout de la flèche, sur le cercle, du côté du texte
+      const e=mepEntByHint(w.v1,d.a.hint);let x=w.a.x,y=w.a.y;
+      if(e&&(e.t==='C'||e.t==='A')){
+        const c=mepToSheet(w.v1,e.cx,e.cy),rr=e.r*w.v1.scale,dx=w.b.x-c.x,dy=w.b.y-c.y,l=Math.hypot(dx,dy)||1;
+        x=c.x+rr*dx/l;y=c.y+rr*dy/l;
+      }
+      out.push({end:'a',x,y,lost:mepDimLost(d)});
+      return out;
+    }
+    add('a',d.a,w.v1);
+    if(d.b&&d.kind!=='len')add('b',d.b,w.v2||w.v1);
+    return out;
+  }
+  function mepDimGripAt(sh,P){
+    const d=mepSt.selDim&&sh.dims.find(x=>x.id===mepSt.selDim);if(!d)return null;
+    const tol=2.6/(mepSt.zoom||1);
+    let best=null,bd=tol;
+    mepDimGrips(sh,d).forEach(g=>{const k=Math.hypot(g.x-P.x,g.y-P.y);if(k<=bd){bd=k;best=g;}});
+    return best?{d,g:best}:null;
+  }
+  function mepDrawDimGrips(mk,sh){
+    const d=mepSt.selDim&&sh.dims.find(x=>x.id===mepSt.selDim);if(!d)return;
+    const r=1.8/(mepSt.zoom||1);
+    mepDimGrips(sh,d).forEach(g=>mk('circle',{cx:g.x,cy:g.y,r,fill:'#fff',stroke:g.lost?'#ff9500':'#ff3b30','stroke-width':0.6/(mepSt.zoom||1),class:'mepDimGrip'}));
+  }
+  // clic sur une pastille de la cote sélectionnée : début du glisser
+  function mepDimGripStart(sh,P){
+    const G=mepDimGripAt(sh,P);if(!G)return false;
+    const d=G.d,end=G.g.end;
+    mepSt.pick={kind:'dimEnd',id:d.id,end,px0:P.px,py0:P.py,moved:false,
+      orig:{a:d.a,b:d.b,o:d.o,pts:d.pts&&d.pts.slice(),holeFid:d.holeFid}}; // les objets eux-mêmes (ordonnées : a = b = o)
+    mepStatus('Glissez ce bout sur une arête, un cercle ou un axe : la cote s’y raccroche. Lâché ailleurs : rien ne change.');
+    mepRender();
+    return true;
+  }
+  function mepDimGripRestore(d,o){
+    ['a','b','o','pts','holeFid'].forEach(k=>{if(o[k]===undefined)delete d[k];else d[k]=k==='pts'?o.pts.slice():o[k];});
+  }
+  /* le point visé convient-il à ce bout ? {apply(d)} ou {err} */
+  function mepDimGripCible(sh,d,end,P){
+    const rond=d.kind==='rad'||d.kind==='dia'||d.kind==='hole';
+    const S=mepSnapLocal(sh,P,rond?{ctr:true}:null);
+    if(!S||!S.q.hint)return{err:'Déposez le bout sur une arête, un cercle ou un axe.'};
+    const vid=end==='b'&&d.vid2?d.vid2:d.vid;
+    if(S.v.id!==vid)return{err:'Le bout reste dans sa vue : déposez-le sur un élément de la même vue.'};
+    const q=S.q,h=q.hint,e=mepEntByHint(S.v,h);
+    if(rond){
+      if(!e||(e.t!=='C'&&e.t!=='A')){
+        if(d.kind!=='hole'||!e||e.t!=='L')return{err:d.kind==='hole'?'Déposez la cotation sur un cercle ou un trait de perçage.':'Déposez la cote sur un cercle ou un arc.'};
+      }
+      let fid=d.holeFid;
+      if(d.kind==='hole'){
+        let m=null;const i=typeof h.i==='number'?h.i:-1;
+        try{m=e.t==='L'?mepHoleAtLine(sh,S.v.id,e,i):mepHoleAt(sh,S.v.id,e,i);}catch(x){m=null;}
+        if(!m||!m.f)return{err:'Ce n’est pas un perçage : la cotation de perçage reste où elle était.'};
+        fid=m.f.id;
+      }
+      const ctr=e.t==='L'?{x:q.x,y:q.y}:{x:e.cx,y:e.cy};
+      return{apply(D){D.a={x:ctr.x,y:ctr.y,hint:h};if(D.kind==='hole')D.holeFid=fid;}};
+    }
+    if(d.kind==='len'){ // l'arête visée, où qu'on la pointe (bout, milieu, n'importe où dessus)
+      const sn=mepSnapPt(P.x,P.y,sh,null),k=sn.hit&&sn.hit.vid===S.v.id&&isFinite(sn.hit.i)?sn.hit.i:-1,x=k>=0?mepGeoOf(S.v).els[k]:null;
+      if(!x||x.t!=='L')return{err:'Une longueur se pose sur une arête droite.'};
+      return{apply(D){D.a={x:x.x1,y:x.y1,hint:{t:'seg',i:k}};D.b={x:x.x2,y:x.y2};}};
+    }
+    if(d.kind==='ang'&&(!e||e.t!=='L'))return{err:'Un angle se pose sur une arête droite ou un axe.'};
+    return{apply(D){
+      if(end==='o'){D.o=q;D.a=q;D.b=q;}
+      else if(typeof end==='number'){const k=D.pts[end];if(k&&k.ref)q.ref=true;if(k&&k.tol)q.tol=k.tol;if(k&&k.jog)q.jog=k.jog;D.pts[end]=q;}
+      else D[end]=q;
+    }};
+  }
+  function mepDimGripMove(sh,P){
+    const pk=mepSt.pick,d=sh.dims.find(x=>x.id===pk.id);if(!d)return;
+    if(!pk.dragStarted){if(Math.hypot(P.px-pk.px0,P.py-pk.py0)<3)return;pk.dragStarted=true;}
+    mepDimGripRestore(d,pk.orig);
+    const C=mepDimGripCible(sh,d,pk.end,P);
+    pk.cible=C;
+    if(C.apply){try{C.apply(d);}catch(e){}mepStatus('Relâchez : la cote se raccroche ici.');}
+    else mepStatus(C.err);
+    mepRender();
+  }
+  function mepDimGripUp(sh){
+    const pk=mepSt.pick,d=sh.dims.find(x=>x.id===pk.id);mepSt.pick=null;
+    if(!d){mepRender();return;}
+    mepDimGripRestore(d,pk.orig);
+    const C=pk.cible;
+    if(pk.dragStarted&&C&&C.apply){
+      mepEdit('cote réattribuée',()=>{C.apply(d);});
+      try{mepDimPtsRefresh(sh,d);}catch(e){}
+      mepStatus('Cote raccrochée'+(mepDimLost(d)?' (un autre bout vise encore un élément disparu).':'.'));
+    }else if(pk.dragStarted)mepStatus((C&&C.err)||'Rien n’a changé.');
+    mepSideShow();mepRender();
+  }
+
 /* ═══════════════ 98-mep-80-souris.js — mep 80 souris ═══════════════ */
 // Espace PLAN — suite de la fonction englobante ouverte dans 98-mep-00-modele.js (état privé partagé, fermée dans 98-mep-95-export-init.js) : interactions souris.
   /* ═══════════════ T. interactions souris ═══════════════ */
@@ -131636,6 +131748,7 @@ function filmFrame(){
          mepSt.pick={kind:'ttlDrag',vid:tv.id,dy:P.y-(g.y-g.h/2),px0:P.px,py0:P.py,moved:false,undoPushed:false};
          mepSideShow();mepRender();return;}}
       // cote ? → sélection + glisser pour la déplacer (2ᵉ appui rapproché = double-clic)
+      if(mepDimGripStart(sh,P))return; // pastille d'un bout de la cote sélectionnée : réattribuer (98-mep-78)
       if(mepDimPressDbl(sh,P,ev))return;
       const dim=mepDimAt(sh,P.x,P.y);
       if(dim){mepDimDragStart(sh,P,dim,ev);return;}
@@ -131715,6 +131828,7 @@ function filmFrame(){
       if(mepSt.chain){mepChainClick(sh,P);return;} // chaîne de cotes : chaque clic donne le point suivant
       // (sauf en accrochage imposé : le clic donne un point, même sur le rappel d'une autre cote)
       if(!mepSt.dim&&!mepSt.snapMode){
+        if(mepDimGripStart(sh,P))return;
         if(mepDimPressDbl(sh,P,ev))return;
         const dim=mepDimAt(sh,P.x,P.y);
         if(dim){mepDimDragStart(sh,P,dim,ev);return;}
@@ -132022,6 +132136,7 @@ function filmFrame(){
         }
         return;
       }
+      if(pk.kind==='dimEnd'){mepDimGripMove(sh,P);return;}
       if(pk.kind==='dimDrag'){
         const d=sh.dims.find(x=>x.id===pk.id);
         if(d){
@@ -132108,6 +132223,7 @@ function filmFrame(){
       mepSt.pick=null;
       return;
     }
+    if(pk.kind==='dimEnd'){mepDimGripUp(mepSheet());return;}
     if(pk.kind==='dimDrag'){
       if(pk.moved)mepEdit(pk.jog?'cassure d’ordonnée':'déplacement cote',()=>{},true);
       else if(pk.jog){ // Ctrl + clic sans glisser : cassure retirée
@@ -135157,7 +135273,7 @@ function filmFrame(){
     // Noir : tout en noir sur blanc (ISO), couleurs d'entités comprises. Renvoie le CSS à ajouter.
     if(bw===undefined)bw=mepExportBW();
     // 2026-10-22-012 : les poignées d'axe (interface) ne sortent jamais
-    try{clone.querySelectorAll('.mepAxisHandle,.mepAxisSrc').forEach(e=>e.parentNode&&e.parentNode.removeChild(e));}catch(e){} // + halo des traits d'origine (2026-11-26)
+    try{clone.querySelectorAll('.mepAxisHandle,.mepAxisSrc,.mepDimGrip').forEach(e=>e.parentNode&&e.parentNode.removeChild(e));}catch(e){} // + halo des traits d'origine (2026-11-26)
     try{clone.querySelectorAll('.mepDimLost').forEach(e=>e.classList.remove('mepDimLost'));}catch(e){} // cote à revoir : repère d'écran (V1.8.17)
     const st=clone.style,set=(k,v)=>{try{st.setProperty(k,v);}catch(e){st[k]=v;}};
     if(bw){
@@ -135680,7 +135796,7 @@ function filmFrame(){
       holeText:mepHoleFeatureText,holeTol:d=>mepHoleTol(d),
       holeCallout:mepHoleCallout,holeAt:mepHoleAt,holeAtLine:mepHoleAtLine,holeDraft:mepHoleDraft,autoHoles:mepAutoHoles,
       fmt:mepFmtNum,
-      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),dimLost:d=>mepDimLost(d),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),skAddPt:pt=>mepSkAddPt(mepSheet(),pt),skHit:P=>mepSkHit(mepSheet(),P),skDraw:mk=>{const sh=mepSheet();mepDrawSkCtx(mk,sh,mepSkCtx(sh,false),'sheet');},ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
+      geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),dimLost:d=>mepDimLost(d),dimGrips:d=>mepDimGrips(mepSheet(),d),gripStart:P=>mepDimGripStart(mepSheet(),P),gripMove:P=>mepDimGripMove(mepSheet(),P),gripUp:()=>mepDimGripUp(mepSheet()),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),skAddPt:pt=>mepSkAddPt(mepSheet(),pt),skHit:P=>mepSkHit(mepSheet(),P),skDraw:mk=>{const sh=mepSheet();mepDrawSkCtx(mk,sh,mepSkCtx(sh,false),'sheet');},ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
       imgRect:(view,img)=>mepImg3dRect(view,img),
       shadeTri:(view,A,B,C,col,op)=>mepShadeTri(view,A,B,C,col,op),
       shadeFaces:view=>mepShadedFaces(view),

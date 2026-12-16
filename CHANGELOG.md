@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1049 versions**, de `2026-09-28b` à `V1.8.18` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1050 versions**, de `2026-09-28b` à `V1.8.19` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12334,3 +12334,16 @@ Fred (MERLIN-43-005) : « Toujours des cotes qui perdent leurs refs après mise 
 **Limites** : contours de cylindres, traits de coupe, STEP et composants d'assemblage restent suivis par leur forme seulement ; un axe automatique masqué ou allongé (`axHide`, `axExt`) est retenu par sa place et revient après un grand déplacement.
 
 **Tests** : `test_mep_suivi_axes` (vraie pièce : axes vus de côté, perçages et cercles déplacés, plan d'avant la correction, intersections, arête disparue puis revenue, cotation de perçage vue de bout, cercle déplacé ; 14 échecs sans la correction) ; tous les `test_mep_*` ; `npm run ci`.
+
+## V1.8.19 - PLAN : glisser le bout d'une cote pour la raccrocher à un autre élément (16/12/2026)
+
+Fred : « Peut-on ajouter une option pour réattribuer les arêtes perdues des cotes ? » — choix : glisser le bout, pour toutes les cotes.
+
+**Correctif** (nouveau 98-mep-78-cotes-reattribuer.js, 98-mep-80, 98-mep-60, 98-mep-95) :
+
+- cote sélectionnée : une pastille ronde sur chaque bout, là où elle touche la pièce (orange si l'élément a disparu) ; ordonnées : une pastille par valeur et une sur l'origine ; rayon, diamètre, cotation de perçage : une sur la flèche ;
+- on attrape la pastille et on la dépose sur une arête, un cercle ou un axe de la même vue (accrochages habituels) : la cote s'y raccroche, avec la même référence durable qu'une cote neuve, et garde sa place, son texte, sa tolérance. Aperçu pendant le glisser ;
+- règles : longueur → une arête droite (prise entière) ; angle → une arête ou un axe ; rayon / diamètre → un cercle ou un arc ; cotation de perçage → un cercle ou un trait d'un perçage (le perçage suivi change avec) ;
+- lâchée dans le vide, dans une autre vue ou sur un élément qui ne convient pas : rien ne change, le message dit pourquoi ; une seule étape d'annulation.
+
+**Test** : test_mep_suivi_axes (+7 contrôles : pastille orange, lâcher dans le vide, longueur perdue reposée sur le bord du haut puis qui le suit, bout d'une distance passé d'un bord à l'autre puis qui le suit). Essai à la souris dans le navigateur : cote 7,07 perdue → 200 sur le bord du haut, Ctrl+Z la remet.
