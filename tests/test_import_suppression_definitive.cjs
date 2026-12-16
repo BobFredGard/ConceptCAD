@@ -67,7 +67,10 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
     o.une={n3:O3.nOcc,perdues:C3.perdues.length,retiree:C3.nouv[p1]<0};
     const B3=boites(e3.brep,O3);o.une.places=cles.every((k,i)=>i===p1||C3.nouv[i]<0||B0[i]===B3[C3.nouv[i]]);
     // 4b) chaque sous-ensemble retiré tour à tour : rien d'autre ne bouge ni ne disparaît
-    o.tous=[];
+    o.tous=[];void e.edges; // arêtes classées : la voie rapide les filtre
+    // V1.8.15 : arête → places des pièces de ses faces voisines (fs), clé = milieu
+    const aretesPieces=(E,O,K)=>{const m=new Map();(E||[]).forEach(a=>{if(!a||!a.mid||!Array.isArray(a.fs))return;
+      m.set(a.mid.map(v=>v.toFixed(4)).join(','),[...new Set(a.fs.map(i=>K[O.faceOcc[i]]))].sort().join('|'));});return m;};
     for(const X of ens){const Px=new Set(X.o),Fx=await importDefFichier(u8,cles,Px),ex=importStepBuild(Fx.u8),Ox=importStepOcc(ex.brep),cx=importDefCles(Fx.u8,ex.brep);
       const Cx=importDefCorresp(cles,cx,Px),Bx=boites(ex.brep,Ox);
       // formes portées par un ensemble lui-même (« /p ») : parties avec lui ; s’il reste, elles restent (suppression temporaire)
@@ -77,7 +80,9 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
       const Rx=importDefEntree(e,Px,cles,Fx.u8);
       const nt=g=>g&&g.attributes&&g.attributes.position?g.attributes.position.array.length:-1;
       let okr=!!Rx&&JSON.stringify(Rx.cles2)===JSON.stringify(cx);
-      if(okr){const Or=importStepOcc(Rx.entry.brep),Br=boites(Rx.entry.brep,Or);okr=JSON.stringify(Br)===JSON.stringify(Bx)&&nt(Rx.entry.faoGeo)===nt(ex.faoGeo)&&Rx.entry.mesh.geometry.userData.impOcc.nOcc===Ox.nOcc;}
+      if(okr){const Or=importStepOcc(Rx.entry.brep),Br=boites(Rx.entry.brep,Or);const Mr=aretesPieces(Rx.entry.edges,Or,Rx.cles2),Mx=aretesPieces(ex.edges,Ox,cx);let nA=0,dA=0;Mr.forEach((v,k)=>{if(Mx.has(k)){nA++;if(Mx.get(k)!==v)dA++;}});
+        if(!o.ar)o.ar=[];o.ar.push(nA+'/'+dA);
+        okr=nA>0&&dA===0&&JSON.stringify(Br)===JSON.stringify(Bx)&&nt(Rx.entry.faoGeo)===nt(ex.faoGeo)&&Rx.entry.mesh.geometry.userData.impOcc.nOcc===Ox.nOcc;}
       o.rapide=(o.rapide||"")+(okr?"✓":"✗");if(!okr&&!o.dr){o.dr={R:!!Rx,why:importDefRaison,c:Rx&&[Rx.cles2.length,cx.length,Rx.cles2.slice(0,4),cx.slice(0,4)],fao:Rx&&[nt(Rx.entry.faoGeo),nt(ex.faoGeo)]};}if(Rx)try{Rx.entry.brep.delete();}catch(err){}
       if(!okx)(o.detail=o.detail||[]).push({n:X.n,cles:X.o.map(i=>cles[i]),perdues:Cx.perdues.map(i=>cles[i]),restent:[...Px].filter(i=>Cx.nouv[i]>=0).map(i=>cles[i]),bouge:cles.map((k,i)=>!Px.has(i)&&Cx.nouv[i]>=0&&B0[i]!==Bx[Cx.nouv[i]]?[k,B0[i],Bx[Cx.nouv[i]]]:null).filter(Boolean)});try{ex.brep.delete();}catch(err){}}
     // 5) cohérence après Ctrl+Z
@@ -96,7 +101,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   ok(r.renum,'couleurs, masquées, transparences, suppressions temporaires : suivent leur pièce');
   ok(r.une.perdues===0&&r.une.places&&(r.une.retiree?r.une.n3===r.n-1:r.une.n3===r.n),'une seule pièce au fond d’un sous-ensemble : le reste reste ('+JSON.stringify(r.une)+')');
   ok(r.tous.length>=2&&r.tous.every(Boolean),'chaque sous-ensemble retiré tour à tour : le reste en place, formes propres d’un ensemble laissées ('+r.tous.map(x=>x?'✓':'✗').join('')+')');
-  ok(/^✓+$/.test(r.rapide||''),'sans relecture : même résultat que le fichier relu, pour chaque sous-ensemble ('+r.rapide+')');
+  ok(/^✓+$/.test(r.rapide||''),'sans relecture : même résultat que le fichier relu (places, boîtes, triangles, arêtes et leurs pièces), pour chaque sous-ensemble ('+r.rapide+' ; arêtes comparées/écarts '+(r.ar||[]).join(' ')+')');
   ok(r.coh&&r.coh2&&r.relu2,'Ctrl+Z : l’import revenu à son ancienne source est relu');
   console.log(ko?'*** ÉCHECS ***':'*** TOUT PASSE ***');
   process.exit(ko?1:0);

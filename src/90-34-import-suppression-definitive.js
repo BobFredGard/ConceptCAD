@@ -156,7 +156,12 @@ function importDefEntree(e,P,cles,u8n){
     if(e._edgesLues&&Array.isArray(e.edges)&&retirees.length){
       const R=new Set();let cle=null;retirees.forEach(r=>{const x=importDefMilieux(r,null);cle=x.cle;x.S.forEach(c=>R.add(c));});
       const K=importDefMilieux(sh,R).S;
-      entry.edges=e.edges.filter(a=>!a||!a.mid||!R.has(cle(a.mid))||K.has(cle(a.mid)));
+      // V1.8.15 : faces voisines (fs) renumérotées — sinon cacher une pièce ne cachait plus ses arêtes
+      const nf=new Int32Array(faceGarde.length);{let m=0;for(let i=0;i<faceGarde.length;i++)nf[i]=faceGarde[i]?m++:-1;}
+      entry.edges=e.edges.filter(a=>!a||!a.mid||!R.has(cle(a.mid))||K.has(cle(a.mid))).map(a=>{
+        if(!a||!Array.isArray(a.fs))return a;
+        const fs2=a.fs.map(i=>i>=0&&i<nf.length?nf[i]:-1).filter(i=>i>=0);
+        const b=Object.assign({},a);if(fs2.length)b.fs=fs2;else delete b.fs;return b;});
       entry._edgesARanger=true;
     }
     if(Array.isArray(e.stepCol)){const A=[];garde.forEach((x,i)=>{if(x)A.push(e.stepCol[i]);});entry.stepCol=A;}

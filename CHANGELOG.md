@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1046 versions**, de `2026-09-28b` à `V1.8.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1047 versions**, de `2026-09-28b` à `V1.8.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12271,3 +12271,17 @@ Fred : « Fiabiliser le noyau multicœur (échec rare) ».
 Restent dans OCCT des conflits sur les petits indicateurs des formes (`TopoDS_TShape::setBit`) et sur `Geom_BSplineCurve::Resolution` : ils ne touchent pas la mémoire et n'ont provoqué aucun échec.
 
 **Tests** : `test_suppression_multicoeur` (240 suppressions sur 4 fils, trois programmes à la fois) ; suite complète 490/490 sur le noyau normal, 484/490 sur le multicœur (les 6 autres tiennent au montage des tests, mêmes échecs avant).
+
+## V1.8.16 - STEP importé : les arêtes des pièces cachées ne restent plus affichées (16/12/2026)
+
+Fred : « quand on cache les pièces d'un import, le filaire reste visible ! »
+
+**Cause** : V1.8.13 (suppression définitive sans relecture) gardait les arêtes déjà classées, mais chacune retenait les numéros de ses faces voisines (`fs`) dans l'ANCIEN solide. Après une suppression définitive, ces numéros ne désignaient plus les bonnes pièces : cacher une pièce ne cachait plus ses arêtes (MERLIN-37-000 : toutes les pièces cachées, 1 247 arêtes restaient tracées). Les arêtes fausses étaient aussi rangées sur le poste.
+
+**Correctif** :
+- 90-34 `importDefEntree` : `fs` renumérotés avec les faces gardées.
+- 90-30 `importEdgesLoad` : arêtes rangées dont une face voisine sort du solide → refusées et reclassées (répare les pièces déjà touchées).
+
+**Vérifié** : MERLIN-37-000 après suppression définitive : tout caché → 0 arête (avant : 1 247) ; nha5289602_asm sans suppression : un sous-ensemble caché → 56 132 → 33 183 arêtes, tout caché → 0.
+
+**Tests** : `test_import_suppression_definitive` compare maintenant, pour chaque sous-ensemble retiré, les pièces voisines de chaque arête à celles d'une vraie relecture (1 247 à 2 739 arêtes par cas, 0 écart) ; `npm run ci`.

@@ -731,6 +731,9 @@ async function importEdgesLoad(entry){
     const v=await idbGet(k);
     if(!v||v.v!==1||!Array.isArray(v.E)||v.E.length!==v.n||!v.n)return false;
     if(!v.E.every((e,i)=>i>3||(e&&Array.isArray(e.pts)&&e.pts.length>1)))return false;
+    // V1.8.15 : faces voisines hors du solide (arêtes rangées par la V1.8.13 après une suppression définitive) → reclassées
+    {const O=entry.mesh&&entry.mesh.geometry&&entry.mesh.geometry.userData&&entry.mesh.geometry.userData.impOcc;
+      if(O&&O.faceOcc){const n=O.faceOcc.length;if(v.E.some(e=>e&&Array.isArray(e.fs)&&e.fs.some(i=>!(i>=0&&i<n))))return false;}}
     entry.edges=v.E; // le calcul ne se fera pas
     return true;
   }catch(e){return false;}
