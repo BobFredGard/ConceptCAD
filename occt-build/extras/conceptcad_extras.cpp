@@ -43,6 +43,7 @@
 #include <Message_ProgressScope.hxx>
 #include <atomic>
 #include <chrono>
+#include <mutex>
 
 class CCFaceOffset {
 public:
@@ -134,45 +135,52 @@ public:
 };
 
 // Chronomètre : répond « arrête-toi » au noyau une fois le temps écoulé (0 = jamais).
+// V1.8.15 : sur le noyau multicœur, TOUS les fils appellent UserBreak en même temps. Il notait le nom de l'étape dans
+// des textes partagés, sans verrou : deux fils à la fois abîmaient la mémoire du noyau, et la pièce revenait vide un
+// peu plus loin (« memory access out of bounds », environ 1 suppression de face sur 1 000, PC chargé). Le relevé des
+// étapes (Trace) n'est donc tenu que sur demande (CCDefeaturing.SetDebug), sous verrou ; le reste est atomique.
 class CCChrono : public Message_ProgressIndicator {
 public:
-  explicit CCChrono(double limitSec)
-      : myLimit(limitSec), myT0(std::chrono::steady_clock::now()), myBroke(false),
-        myLast(0), myMaxGap(0), myChecks(0) {}
+  explicit CCChrono(double limitSec, bool releve = false)
+      : myLast(0), myMaxGap(0), myChecks(0), myLimit(limitSec), myT0(std::chrono::steady_clock::now()),
+        myReleve(releve), myBroke(false) {}
   Standard_Boolean UserBreak() override {
-    note(nullptr);
-    if (myBroke) return Standard_True;
-    if (myLimit > 0) {
-      const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - myT0).count();
-      if (t > myLimit) myBroke = true;
-    }
+    if (myReleve) note(nullptr);
+    if (!myBroke && myLimit > 0 && ecoule() > myLimit) myBroke = true;
     return myBroke ? Standard_True : Standard_False;
   }
   void Show(const Message_ProgressScope& sc, const Standard_Boolean) override {
+    if (!myReleve) return;
     std::string n;
     for (const Message_ProgressScope* p = &sc; p; p = p->Parent())
       if (p->Name()) n = std::string(p->Name()) + (n.empty() ? "" : " > " + n);
     note(&n);
   }
   bool Broke() const { return myBroke; }
-  // Relevé : plus long passage sans contrôle (s) et étapes avant / après
+  // Relevé (SetDebug) : plus long passage sans contrôle (s) et étapes avant / après
   std::string Trace() const {
+    if (!myReleve) return "";
+    std::lock_guard<std::mutex> verrou(myVerrou);
     return std::to_string(myMaxGap) + " s sans controle entre [" + myGapFrom + "] et [" + myGapTo +
            "], " + std::to_string(myChecks) + " controles";
   }
 private:
+  double ecoule() const { return std::chrono::duration<double>(std::chrono::steady_clock::now() - myT0).count(); }
   void note(const std::string* name) {
-    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - myT0).count();
-    const std::string& nm = name ? *name : myLastName;
+    std::lock_guard<std::mutex> verrou(myVerrou);
+    const double t = ecoule();
+    const std::string nm = name ? *name : myLastName;
     if (t - myLast > myMaxGap) { myMaxGap = t - myLast; myGapFrom = myLastName; myGapTo = nm; }
     myLast = t; myLastName = nm; ++myChecks;
   }
+  mutable std::mutex myVerrou; // protège le relevé seulement
   double myLast, myMaxGap;
   long myChecks;
   std::string myLastName, myGapFrom, myGapTo;
-  double myLimit;
-  std::chrono::steady_clock::time_point myT0;
-  bool myBroke;
+  const double myLimit;
+  const std::chrono::steady_clock::time_point myT0;
+  const bool myReleve;
+  std::atomic<bool> myBroke;
 };
 
 // Heure limite et lignes trop longues (V1.8.12) : définies dans IntPatch_TheIWalking_0.cxx retouché par
@@ -218,7 +226,7 @@ public:
     myMsg.clear();
     myInterrupted = false;
     const auto t0 = std::chrono::steady_clock::now();
-    Handle(CCChrono) chrono = new CCChrono(myLimit);
+    Handle(CCChrono) chrono = new CCChrono(myLimit, myDebug);
     CCFinCalcul fin(myLimit); // V1.8.12 : les intersections s'arrêtent aussi à l'heure
     myDone = false;
     gCCDebug = myDebug; gCCJournal.clear(); gCCExt.Nullify(); gCCTrim.Nullify();

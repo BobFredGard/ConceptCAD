@@ -165,6 +165,7 @@ const SUITES = [
   'test_brouillon_image',
   'test_suppression_zone',
   'test_arret_noyau',
+  'test_suppression_multicoeur',
   'test_refs_positionnement',
   'test_worker_noms_libres',
   'test_corps_suppression',

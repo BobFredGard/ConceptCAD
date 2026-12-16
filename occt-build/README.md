@@ -90,6 +90,21 @@ repli ; s'il faut compléter ses arguments, l'ajouter à la main dans ce fichier
 **Messages d'erreur** : les exceptions WebAssembly natives reçoivent `message` / `toString` =
 « OCCT <type> : <texte> » (`compat-v3`, via `getExceptionMessage`), au lieu de « [object WebAssembly.Exception] ».
 
+## Conflits entre fils (noyau multicœur)
+
+Sur `occt/mt`, les booléens appellent notre code (`CCChrono::UserBreak`, `CCRemoveFeatures`…) depuis plusieurs fils à la fois. Tout ce
+qui est partagé doit être atomique ou sous verrou : un texte (`std::string`) écrit par deux fils abîme la mémoire, et le
+plantage arrive plus loin, dans une fonction innocente (V1.8.15 : il se montrait dans le gestionnaire de mémoire).
+
+À refaire après toute retouche du C++ : **ThreadSanitizer**, hors navigateur. Dans l'image `multi-threaded`, compiler OCCT avec
+`clang++-18 -fsanitize=thread` (CMake, `BUILD_LIBRARY_TYPE=Static`, sans Visualization, Draw, DataExchange ni
+ApplicationFramework : 3 minutes), puis un petit programme qui inclut `work/mt/conceptcad_extras.cpp` sans ses liaisons
+embind et lance `CCDefeaturing` sur `tests/fixtures/multicoeur-face-deplacee.bin`. Attendus, sans gravité :
+`TopoDS_TShape::setBit`, `TopoDS_TShape::ShapeType`, `Geom_BSplineCurve::Resolution`. Tout autre conflit est à corriger.
+
+Juge de terrain : `tests/test_suppression_multicoeur.cjs` ; pour une preuve, la même boucle dans 24 programmes à la fois,
+ancien et nouveau noyau mélangés (plafonner la mémoire : 24 programmes suffisent à un PC de 64 Go).
+
 ## Docker Desktop sous Windows
 
 Docker Desktop utilise WSL 2 : `wsl --install` (redémarrage), puis l'installeur de Docker Desktop. Le

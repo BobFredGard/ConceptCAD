@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1045 versions**, de `2026-09-28b` à `V1.8.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1046 versions**, de `2026-09-28b` à `V1.8.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12252,3 +12252,22 @@ Fred, sur les volumes de V1.8.10 : « on distingue mal les pièces 3D car toutes
 - 90-31 `stTriFilDeFer`, `stTriDetail`, `stTriSegments`, `stTriArc`, `stTriRelire` ; 90-32 messages `fildefer` / `detail` / `extrait` du fil, noyau de la fenêtre ; 90-33 `stTriForme` (worker de 21, message `forme`), vue par morceaux.
 
 **Tests** : `test_step_tri` (MERLIN-37-000 : points, fil de fer et détail posés SUR la vraie forme du noyau, budgets, chemins, extrait d'un nœud au même endroit que ses points) ; nha5289602_asm : aucun point ni segment hors des solides ; essai navigateur sur la machine de 680 Mo ; `npm run ci`.
+
+## V1.8.15 - Noyau multicœur : plus de pièce vide par hasard (16/12/2026)
+
+Fred : « Fiabiliser le noyau multicœur (échec rare) ».
+
+**Défaut** : sur le noyau multicœur, une suppression de face (ou une face déplacée, ou le bout d'un congé) abîmait parfois la mémoire du noyau. La pièce cassait plus loin, sans rapport apparent : « memory access out of bounds », « null function… », pièce vide. Environ 1 suppression sur 1 000 sur un PC chargé ; vu aussi avec un seul programme d'essai en marche. Le noyau normal n'était pas touché.
+
+**Deux causes**, où deux fils écrivaient en même temps au même endroit :
+
+- **notre chronomètre** (`CCChrono`, V1.7.20) : à chaque contrôle, il notait le nom de l'étape dans des textes partagés, sans verrou. Le relevé n'est plus tenu que sur demande (`SetDebug`), sous verrou ; l'arrêt à l'heure n'utilise plus qu'une valeur atomique ;
+- **OCCT** (`BOPAlgo_RemoveFeatures`) : les trous laissés par des faces séparées étaient refermés chacun par un fil, alors qu'ils ajoutent des courbes aux mêmes arêtes. Ils sont refermés l'un après l'autre ; les calculs à l'intérieur gardent tous leurs fils.
+
+**Preuve** : même suppression répétée, 24 programmes à la fois, ancien et nouveau mélangés : ancien 10 programmes en échec sur 36, nouveau 0 sur 36 (9 000 suppressions). ThreadSanitizer (OCCT compilé hors navigateur) : environ 4 000 conflits sur le chronomètre avant, 0 après ; plus aucun sur les listes de courbes. Mêmes volumes, mêmes faces.
+
+**Vitesse** : 109 ms par suppression au lieu de 94 (198 ms avec le noyau normal).
+
+Restent dans OCCT des conflits sur les petits indicateurs des formes (`TopoDS_TShape::setBit`) et sur `Geom_BSplineCurve::Resolution` : ils ne touchent pas la mémoire et n'ont provoqué aucun échec.
+
+**Tests** : `test_suppression_multicoeur` (240 suppressions sur 4 fils, trois programmes à la fois) ; suite complète 490/490 sur le noyau normal, 484/490 sur le multicœur (les 6 autres tiennent au montage des tests, mêmes échecs avant).

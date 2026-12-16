@@ -5,11 +5,11 @@
    Une face de la pièce ne peut être touchée que par la partie NEUVE d'une voisine (près des faces retirées) : le reste
    de la voisine existait déjà, sans la couper. Les faces sans sommet commun avec la zone et dont la boîte est hors de
    la partie neuve ne sont donc plus croisées. Elles restent dans la construction du solide : même résultat. */
-const ENTETES=['BOPAlgo_PaveFiller.hxx','BOPAlgo_MakerVolume.hxx','BOPAlgo_BuilderSolid.hxx','TopoDS_Iterator.hxx','TopoDS_Solid.hxx','TopoDS_Shell.hxx','BRep_Builder.hxx','BOPDS_DS.hxx','BOPDS_Iterator.hxx','BOPDS_Pair.hxx','BRepAdaptor_Curve.hxx','BRepBndLib.hxx','Bnd_Box.hxx',
+const ENTETES=['atomic','BOPAlgo_PaveFiller.hxx','BOPAlgo_MakerVolume.hxx','BOPAlgo_BuilderSolid.hxx','TopoDS_Iterator.hxx','TopoDS_Solid.hxx','TopoDS_Shell.hxx','BRep_Builder.hxx','BOPDS_DS.hxx','BOPDS_Iterator.hxx','BOPDS_Pair.hxx','BRepAdaptor_Curve.hxx','BRepBndLib.hxx','Bnd_Box.hxx',
   'NCollection_IndexedMap.hxx','NCollection_IndexedDataMap.hxx','NCollection_List.hxx','TopExp.hxx','TopExp_Explorer.hxx','TopTools_ShapeMapHasher.hxx','TopoDS.hxx','TopoDS_Edge.hxx','BRep_Tool.hxx','GeomAPI_ProjectPointOnCurve.hxx','chrono','vector'];
 const CODE=ENTETES.map(f=>'#include <'+f+'>').join('\n')+`
 static bool gCCZone = true; // CCDefeaturing.SetZone
-static int gCCZoneLoin = 0; // faces laissées de côté au dernier appel (bancs)
+static std::atomic<int> gCCZoneLoin{0}; // faces laissées de côté au dernier appel (bancs)
 typedef NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> CCMap;
 class CCIterator : public BOPDS_Iterator {
 public:
