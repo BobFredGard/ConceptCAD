@@ -15,6 +15,12 @@ let repMode=null;
       '#props .pnl-row>pnl-lab,#props .pnl-row>label{flex:1;min-width:0;color:var(--muted);font-size:.74rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
       '#props .pnl-row>input[type=text],#props .pnl-row>input[type=number],#props .pnl-row>input[data-fxnum],#props .pnl-row>select{max-width:130px;padding:3px 6px;font-size:.72rem;border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(--text);width:auto;flex:none}'+
       '#props .pnl-row>input[type=checkbox]{max-width:none;flex:none;margin-left:auto}'+
+      /* V1.8.17 (Fred : « en vertical les libellés, pour réduire la hauteur ») : X, Y, Z sur une ligne (48 asmXyzRow) */
+      '#props .pnl-row.asm-xyz{flex-wrap:nowrap;align-items:flex-end}'+
+      '#props .pnl-row.asm-xyz>label{flex:0 0 78px;padding-bottom:4px}'+
+      '#props .asm-xyz-c{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}'+
+      '#props .asm-xyz-c>span{font-size:.64rem;color:var(--muted);text-align:center}'+
+      '#props .asm-xyz-c>input{box-sizing:border-box;padding:3px 4px;font-size:.72rem;border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(--text);min-width:0}'+
       /* boutons d'action (Cadrer / Rejeter / Supprimer…) */
       '#props .pnl-btns{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}'+
       '#props .pnl-btns button{padding:3px 8px;font-size:.71rem;border:1px solid var(--border);background:none;color:var(--text);border-radius:6px;cursor:pointer}'+

@@ -5,6 +5,7 @@ const SUITES = [
   'test_processeurs_libres',
   'test_step_tri',
   'test_import_suppression_definitive',
+  'test_import_sous_composant',
   'test_fil_esquisses',
   'test_hote_face_exacte',
   'test_noms_jumelles',

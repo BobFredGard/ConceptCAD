@@ -230,7 +230,7 @@ function asmPlacementCore(p,o){
   }
   if(o.fixed){p.appendChild(mk('div','pnl-note','📌 Fixée : libérez-la pour la déplacer.'));}
   else{
-    ['X','Y','Z'].forEach((k,i)=>Row('Position '+k+' (mm)',num(o.fr.o[i],v=>{asmPush('position');o.fr=asmRound(Object.assign({},o.fr,{o:o.fr.o.map((q,j)=>j===i?v:q)}));asmNotify();})));
+    asmXyzRow(p,'Position (mm)',[0,1,2].map(i=>num(o.fr.o[i],v=>{asmPush('position');o.fr=asmRound(Object.assign({},o.fr,{o:o.fr.o.map((q,j)=>j===i?v:q)}));asmNotify();})));
     const rw=mk('div','pnl-btns');
     ['X','Y','Z'].forEach((k,i)=>{[-90,90].forEach(s=>{const b=mk('button','mini',(s>0?'+':'−')+'90° '+k);
       b.title='Tourner l’occurrence autour de l’axe '+k+' de l’assemblage, passant par son origine';
@@ -241,8 +241,8 @@ function asmPlacementCore(p,o){
     { // V0.99.36 : aussi avec des relations — les directions qu'elles tiennent reviennent
       const M=asmMoveRefOf(o),held=Array.isArray(o.cons)&&o.cons.length;
       p.appendChild(mk('div','pnl-note','Depuis la position de départ'+(held?' (les directions tenues par les relations ne bougent pas)':'')+' :'));
-      ['X','Y','Z'].forEach((k,i)=>Row('Distance '+k+' (mm)',num(M.v[i],v=>asmMoveBy(o,i,v-M.v[i]))));
-      ['X','Y','Z'].forEach((k,i)=>Row('Angle '+k+' (°)',num(M.v[3+i],v=>asmMoveBy(o,3+i,v-M.v[3+i]))));
+      asmXyzRow(p,'Distance (mm)',[0,1,2].map(i=>num(M.v[i],v=>asmMoveBy(o,i,v-M.v[i]))));
+      asmXyzRow(p,'Angle (°)',[0,1,2].map(i=>num(M.v[3+i],v=>asmMoveBy(o,3+i,v-M.v[3+i]))));
       if(M.v.some(x=>x)){const rb=mk('div','pnl-btns'),r0=mk('button','mini','↺ Position de départ');
         r0.onclick=()=>{asmPush('position de départ');o.fr=JSON.parse(JSON.stringify(M.fr0));M.v=[0,0,0,0,0,0];asmNotify();};rb.appendChild(r0);p.appendChild(rb);}
     }

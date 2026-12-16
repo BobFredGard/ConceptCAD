@@ -320,7 +320,7 @@ function asmRelStart(occId){
   if(!asm||!asmOn()){asmRelSay('Relations : insérez d’abord au moins deux composants (📥 Insérer, ➕ Nouveau composant).');return;}
   if(asmMode!=='asm')asmEnter();
   try{if(asmAlign)asmAlignCancel();}catch(e){}
-  asmRel={occ:null,list:[],cur:asmRelNew(),edit:-1,saved:null,planes:true};
+  asmRel={occ:null,list:[],cur:asmRelNew(),edit:-1,saved:null,planes:false}; // V1.8.17 (Fred) : plans des repères à la demande
   const o=occId&&asmOcc(occId);
   if(o&&asmActiveComp().occ.includes(o)&&!asmRelRefuse(o))asmRelTake(o);
   asmRelRefresh();
@@ -583,6 +583,15 @@ function asmRelCancel(){
   if(R&&R.saved){const cur=asmRel;asmRel=R;asmRelRestore();asmRel=cur;}
   asmRelMarks();try{asmResolve();asmDraw();asmGizmoDraw();renderTree();renderProps();}catch(e){}
 }
+/* V1.8.17 (Fred : « en vertical les libellés, pour réduire la hauteur de la fenêtre ») : X, Y, Z sur une ligne,
+   chaque lettre au-dessus de sa case — 3 lignes au lieu de 9 pour Position, Distance et Angle */
+function asmXyzRow(p,lab,ctls){
+  const r=document.createElement('div');r.className='pnl-row asm-xyz';
+  const l=document.createElement('label');l.textContent=lab;r.appendChild(l);
+  ['X','Y','Z'].forEach((k,i)=>{const c=document.createElement('div');c.className='asm-xyz-c';
+    const t=document.createElement('span');t.textContent=k;c.appendChild(t);ctls[i].style.width='100%';c.appendChild(ctls[i]);r.appendChild(c);});
+  p.appendChild(r);return r;
+}
 /* ── dessin : faces choisies (bleu) et plans des repères ── */
 function asmRelMarks(){
   const S=asmSceneGet();let G=S.getObjectByName('asmRelMarks');
@@ -732,8 +741,8 @@ function asmRelProps(p){
       R.saved.fr=k<3?asmRound(Object.assign({},F,{o:F.o.map((q,j)=>q+ASM_AX[k][j]*d)})):asmRotFr(F,F.o,ASM_AX[k-3],d*Math.PI/180);
       R.mv.v[k]=+(R.mv.v[k]+d).toFixed(9);asmRelRefresh();};
     p.appendChild(mk('div','pnl-note','Déplacer la pièce (depuis le début de la commande ; les directions tenues par les relations ne bougent pas) :'));
-    ['X','Y','Z'].forEach((k,i)=>Row('Distance '+k+' (mm)',num(R.mv.v[i],v=>mvBy(i,v-R.mv.v[i]))));
-    ['X','Y','Z'].forEach((k,i)=>Row('Angle '+k+' (°)',num(R.mv.v[3+i],v=>mvBy(3+i,v-R.mv.v[3+i]))));
+    asmXyzRow(p,'Distance (mm)',[0,1,2].map(i=>num(R.mv.v[i],v=>mvBy(i,v-R.mv.v[i]))));
+    asmXyzRow(p,'Angle (°)',[0,1,2].map(i=>num(R.mv.v[3+i],v=>mvBy(3+i,v-R.mv.v[3+i]))));
   }
   const pl=document.createElement('input');pl.type='checkbox';pl.checked=R.planes;pl.onchange=()=>{R.planes=pl.checked;asmRelMarks();};
   Row('Plans des repères',pl).title='Montrer les plans XY, XZ, YZ de l’origine et des repères (cliquables comme des faces)';

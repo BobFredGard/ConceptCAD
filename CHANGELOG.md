@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1047 versions**, de `2026-09-28b` à `V1.8.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1048 versions**, de `2026-09-28b` à `V1.8.17` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12285,3 +12285,26 @@ Fred : « quand on cache les pièces d'un import, le filaire reste visible ! »
 **Vérifié** : MERLIN-37-000 après suppression définitive : tout caché → 0 arête (avant : 1 247) ; nha5289602_asm sans suppression : un sous-ensemble caché → 56 132 → 33 183 arêtes, tout caché → 0.
 
 **Tests** : `test_import_suppression_definitive` compare maintenant, pour chaque sous-ensemble retiré, les pièces voisines de chaque arête à celles d'une vraie relecture (1 247 à 2 739 arêtes par cas, 0 écart) ; `npm run ci`.
+
+## V1.8.17 - Assemblage : un sous-composant depuis une pièce d'un STEP importé (16/12/2026)
+
+Fred : « J'aimerais pouvoir prendre un STEP d'un import et créer un sous-composant pour pouvoir y mettre des contraintes » (un vérin : corps et tige dans le même STEP).
+
+**Nouveau** : clic droit sur une pièce ou un sous-ensemble d'un STEP (arbre ou vue 3D) → **🧩 Créer un sous-composant** (90-35 `importPieceComposant`).
+- Le fichier STEP est partagé en deux (90-34, sans relecture le plus souvent) : la pièce dans un composant neuf, enfant de celui qui porte le STEP ; le reste dans l'import. Ce qu'on ne sait pas séparer dans le fichier (solides d'une même pièce, sous-ensemble posé ailleurs) garde le fichier entier, l'autre côté supprimé temporairement.
+- Rien ne bouge : même place, déplacements et échelles du corps recopiés, couleurs et pièces masquées gardées, même vue ; on arrive en mode Placer, la pièce choisie.
+- Les relations, alignements, arêtes projetées et « jusqu'à » des autres pièces qui visaient la pièce sortie la suivent (cible cherchée sur les deux moitiés, renvoyée seulement si elle n'existe que sur la pièce sortie).
+- Noms des faces d'un STEP (rang géométrique « im_3/~12 ») traduits : retirer une pièce décalait les rangs.
+- Une seule étape d'annulation ; Ctrl+Y rend le composant avec sa géométrie (`importHydrate` regarde aussi les annulations d'assemblage).
+
+**Corrigé au passage** :
+- Suppression définitive d'une pièce sur deux : « nouveau fichier illisible » (STEP réduit à une pièce). Sa couleur passe au corps ; noms de faces traduits aussi.
+- Pièce supprimée temporairement : elle revenait dans le solide dès qu'une fonction suivait l'import (perçage, échelle) ; les autres faces gardent leur nom (`importRejeuSans`).
+- Sans couleurs dans le fichier, retirer une pièce repeignait les suivantes.
+- STEP d'un composant lu en fond après l'ouverture : ses pièces n'apparaissaient dans l'arbre qu'au clic suivant.
+
+**Panneaux d'assemblage** (Fred) : « Plans des repères » décoché par défaut ; Position, Distance et Angle X / Y / Z sur une ligne chacun, lettre au-dessus de la case (panneau Relations entier à l'écran).
+
+**Vérifié** : vérin de Fred (copie hors dépôt) — tige sortie, 4 relations et 2 vis inchangées, mêmes positions, même vue, Ctrl+Z / Ctrl+Y.
+
+**Tests** : `test_import_sous_composant` (STEP de deux pièces fabriqué par le test, MERLIN-37-000 : sous-ensemble de 14 pièces, pièces au fond, relations, noms, annulation, suppression définitive 2 → 1, rejeu sans la pièce supprimée) ; ci 312/312.

@@ -170,6 +170,30 @@ function importOccShape(brep,keepOcc){
   if(keep.length>1)keep.forEach(s=>{try{s.delete();}catch(e){}});
   return c;
 }
+function importRejeuSans(f,brep){
+  // V1.8.17 : solide de l'import f pour le rejeu, sans ses pièces supprimées (f.delOcc) ; null : le STEP entier.
+  // Les faces restantes gardent le nom qu'elles ont dans le STEP entier (rang géométrique, 20-05) : supprimer ou
+  // rétablir une pièce ne déplace aucune référence.
+  const D=importDelOf(f);let v=null,m=null,m1=null;
+  try{
+    v=importOccShape(brep,i=>!D.has(i));if(!v)return null;
+    m=nomsCarteFaces(v);if(!m||!m.Size())return null;
+    const sh=occShapeCopy(v),noms=importFacesRangs(brep);if(!sh||!noms)return sh;
+    m1=nomsCarteFaces(brep);
+    const L=[];for(let i=1,N=m.Size();i<=N;i++){const x=nomsFaceCle(m,i),j=m1.FindIndex(x);occFree(x);L.push(j>0?f.id+'/~'+noms.rang[j-1]:null);}
+    return nomsNomme(sh,(c,t)=>{if(t.length===L.length)L.forEach((n,i)=>{t[i]=n;});});
+  }catch(e){return null;}
+  finally{[v,m,m1].forEach(x=>{try{if(x)x.delete();}catch(e){}});}
+}
+function importFacesRangs(brep){
+  // Rang des faces d'un import dans leurs noms (« im_3/~12 ») : même ordre que nomsCompleter (20-05) — centre (x, y, z),
+  // puis rang dans la carte des faces. → {ordre : [indice de carte], rang : [indice de carte → rang, dès 1]}
+  for(const g=nomsCentresAvance(brep);!g.next().done;);
+  const C=NOMS_AVANCE.get(brep);if(!C)return null;
+  const ordre=C.map((c,i)=>i).sort((a,b)=>(C[a][0]-C[b][0])||(C[a][1]-C[b][1])||(C[a][2]-C[b][2])||(a-b)),rang=[];
+  ordre.forEach((i,k)=>{rang[i]=k+1;});
+  return {ordre,rang};
+}
 function importLoneShapes(FR,bid){
   const out=[];
   try{
@@ -262,13 +286,18 @@ function ctxPieceBtnSync(p){
       cb.title='Choisir la couleur de cette pièce du STEP (affichage seul, Ctrl+Z pour annuler) — reprise en assemblage';
       cb.onclick=function(){const q=ctxPiece3d;try{hideCtx3D();}catch(e){}if(q)importPieceColorPick(q.fid,q.occ,q.name);};
       M.insertBefore(cb,b);ctxPieceBtn3d._col=cb;
+      // V1.8.17 : sortie du STEP, elle devient un composant (90-35)
+      const kb=document.createElement('button');kb.dataset.act='piececomp';kb.title=IMPORT_COMP_AIDE;
+      kb.onclick=function(){const q=ctxPiece3d;try{hideCtx3D();}catch(e){}if(q)importPieceComposant(q.fid,q.occ,q.name);};
+      M.insertBefore(kb,b);ctxPieceBtn3d._comp=kb;
     }
     ctxPieceBtn3d.style.display=p?'':'none';
     if(ctxPieceBtn3d._col){ctxPieceBtn3d._col.style.display=p?'':'none';if(p)ctxPieceBtn3d._col.textContent='🎨 Couleur de « '+String(p.name).replace(/:\d+$/,'')+' »…';}
+    if(ctxPieceBtn3d._comp){ctxPieceBtn3d._comp.style.display=p&&importPieceComposable(p.fid)?'':'none';if(p)ctxPieceBtn3d._comp.textContent='🧩 Sous-composant depuis « '+String(p.name).replace(/:\d+$/,'')+' »';}
     if(p)ctxPieceBtn3d.textContent='⬇ Exporter la pièce « '+String(p.name).replace(/:\d+$/,'')+' » en STEP';
   }catch(e){}
 }
-function importPieceMenu(x,y,fid,occ,name){
+function importPieceMenu(x,y,fid,occ,name,path){ // path : instance du composant qui porte le STEP (arbre de l'assemblage)
   // Clic droit sur une ligne de l'arborescence d'un STEP : petit menu de la pièce.
   let m=$('ctxPiece');
   if(!m){
@@ -311,6 +340,14 @@ function importPieceMenu(x,y,fid,occ,name){
       x.style.cssText='display:inline-block;width:auto;padding:3px 7px;margin-left:4px'+(t===cur?';outline:1px solid var(--accent,#0a84ff)':'');
       x.onclick=()=>{m.style.display='none';importSetOccGl(fid,occ,t?1-t/100:null);};row.appendChild(x);});
     m.appendChild(row);
+  }
+  // V1.8.17 : la sortir du STEP et en faire un composant, pour la contraindre (Fred, 16/12 — 90-35)
+  if(importPieceComposable(fid)){
+    const kb=document.createElement('button');kb.dataset.act='piececomp';
+    kb.textContent='🧩 Créer un sous-composant';
+    kb.title=IMPORT_COMP_AIDE;
+    kb.onclick=()=>{m.style.display='none';importPieceComposant(fid,occ,name,path);};
+    m.appendChild(kb);
   }
   // V1.3.40 : supprimer les pièces inutiles (Fred, 03/12) — retirées de la vue, de l'arborescence,
   // de l'assemblage et des exports ; « ♻ … rétablir » sous l'arborescence, ou Ctrl+Z

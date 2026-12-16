@@ -53,7 +53,7 @@ function asmImpSig(){
   try{
     const F=doc.features||[];
     if(!F.length||!F.every(f=>f&&f.type==='import')||(doc.sketches||[]).length||(doc.cgeo||[]).length)return null;
-    return 'i1|'+F.map(f=>f.id+':'+((f.src&&f.src.key)||'')+':'+(f.body||'')+':'+(f.visible!==false?1:0)).join('|')+'|'+JSON.stringify(doc.bodyVis||{})+'|'+FORMES_VER;
+    return 'i1|'+F.map(f=>f.id+':'+((f.src&&f.src.key)||'')+':'+(f.body||'')+':'+(f.visible!==false?1:0)+(f.delOcc&&f.delOcc.length?':x'+f.delOcc.join('.'):'')).join('|')+'|'+JSON.stringify(doc.bodyVis||{})+'|'+FORMES_VER;
   }catch(e){return null;}
 }
 function asmImageMeme(c){

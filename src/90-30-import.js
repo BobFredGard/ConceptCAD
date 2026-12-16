@@ -47,6 +47,15 @@ function importIdStillReachable(id){
       for(let i=0;i<p.length;i++){const e=p[i];if(e&&typeof e.snap==='string'&&e.snap.indexOf(id)>=0)return true;}
     }
   }catch(e){}
+  // V1.8.17 : annuler une opération d'ASSEMBLAGE retire aussi des composants entiers (sous-composant créé depuis un
+  // STEP) ; leur import n'est plus nulle part ailleurs que dans ces piles-là : Ctrl+Y rendait une pièce vide
+  try{
+    for(const p of [asmUndoStack,asmRedoStack])for(const e of p){
+      const s=e&&e.snap;if(!s)continue;
+      if((s.comps||[]).some(c=>c&&c.doc&&(c.doc.features||[]).some(f=>f&&f.id===id)))return true;
+      for(const k in (s.docs||{}))if(String(s.docs[k]).indexOf(id)>=0)return true;
+    }
+  }catch(e){}
   return false;
 }
 function importHydrate(){
@@ -291,6 +300,8 @@ async function importRestorePending(opts){
     // (fichier, poste) ne sont pas encore lues ; asmAfterLoad / la fin du chargement refont les instantanés
     // après elles (assemblage enregistré avec ses images : 2 pièces rejouées en entier, 30 s figées)
     try{if(!asmRestoreHold&&!(opts&&opts.sansRejeu))asmBuildSnapshots();}catch(e){}
+    // V1.8.17 : lus en fond après l'ouverture, leurs pièces manquaient dans l'arbre jusqu'au prochain clic
+    if(fond)try{renderTree();}catch(e){}
   }
   if(n&&opts&&opts.sansRejeu){builtVersion=-1;builtHash=null;builtEngine=null;}
   else if(n){
@@ -760,7 +771,7 @@ async function importSkLoad(entry){
    Le maillage d'affichage porte alors une couleur par sommet, choisie dans la
    palette auto ; f.colMode : 'piece' | 'occ' | absent (= couleur du corps).
    Seul l'affichage change : FAO (faoGeo) et solide exact (brep) intacts. */
-function importStepOcc(shape){
+function importStepOcc(shape,un){ // un (V1.8.17) : rendu aussi pour un seul solide
   // {faceOcc, occPart, nOcc, nPart} : ordinal de face (même ordre que occTriPos) →
   // occurrence → pièce. Occurrence = un solide, ou une coque / face LIBRE (hors solide :
   // MERLIN-37-000 en a 4 pour 25 solides — l'ancien test « tout est dans un solide »
@@ -788,7 +799,7 @@ function importStepOcc(shape){
   };
   try{
     visit(shape,-1,null);
-    if(owners.length<2)return null;
+    if(owners.length<(un?1:2))return null;
     const occPart=new Int32Array(owners.length),rep=[];
     owners.forEach((s,i)=>{
       let p=rep.findIndex(j=>{try{return s.IsPartner(owners[j]);}catch(e){return false;}});
@@ -1000,7 +1011,7 @@ function importTreeRows(L,f,T,lvl,opt){
       on:{
         tri:()=>{if(!kids.length)return;if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);renderTree();},
         eye:()=>importHideSet(f,vo,!all),
-        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,vo,c.n),
+        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,vo,c.n,opt&&opt.path),
         click:()=>{if(kids.length){if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);}
           if(opt&&opt.asm){renderTree();return;}
           treeSel=[f.id];sel={kind:'feature',id:f.id};renderTree();renderProps();}}});
