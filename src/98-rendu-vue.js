@@ -119,24 +119,27 @@ function vEnvSupSync(cao){ // à chaque image : ne touche au sol que si le suppo
 function vEnvPatch(m){
   if(!m||!m.isMeshStandardMaterial||m.userData.vEnv)return;
   const U={uEnvCol:{value:new THREE.Color()},uEnvMet:{value:0.35},uEnvRou:{value:0.4},uEnvGlass:{value:0},
+    uGlR:{value:0},uGlTint:{value:new THREE.Color(1,1,1)}, // verre des « Matériaux réalistes » (98-rendu-vue2-reel)
     // relief, patine, paillettes (relShader, 98-rendu-reliefs) : réglés à chaque image (vEnvTick), sans recompiler
     uRelT:{value:0},uRelF:{value:1},uRelA:{value:0},uRelR:{value:0},uRelD:{value:new THREE.Vector3(1,0,0)},
     uSfV:{value:0},uSfW:{value:0},uSfS:{value:0},uSfPaint:{value:0},uFlT:{value:1},uFlI:{value:0}};
   m.userData.vEnv={U,obc:m.onBeforeCompile,key:m.customProgramCacheKey,env:m.envMap,ei:m.envMapIntensity};
-  m.onBeforeCompile=function(sh){
+  m.onBeforeCompile=function(sh,r){
     Object.assign(sh.uniforms,U);
+    const inT=vTransRT(r); // V1.8.27 : image cachée du verre déformant : sortie linéaire
     relShader(sh);sh.fragmentShader='#define SURF_FLAKE\n'+sh.fragmentShader; // paillettes : sans effet tant que uFlI = 0
-    sh.fragmentShader=VENV_GLSL+sh.fragmentShader
+    sh.fragmentShader=VENV_GLSL+MREEL_UNI+sh.fragmentShader
+      .replace('#include <opaque_fragment>',MREEL_OPAQUE)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );','vec4 diffuseColor = vec4( pow( uEnvCol, vec3( 2.2 ) ), opacity );')
       .replace('vec3 totalEmissiveRadiance = emissive;','vec3 totalEmissiveRadiance = pow( emissive, vec3( 2.2 ) );')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor = uEnvRou;')
       .replace('#include <metalnessmap_fragment>','float metalnessFactor = uEnvMet;')
-      .replace('#include <colorspace_fragment>',
+      .replace('#include <colorspace_fragment>',inT?'#include <colorspace_fragment>':
         // verre approché : plus opaque et plus réfléchissant sur les bords (Fresnel)
-        'gl_FragColor.a = clamp( gl_FragColor.a + uEnvGlass * 0.6 * pow( 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 3.0 ), 0.0, 1.0 );'+
+        'if( uGlR < 0.5 ) gl_FragColor.a = clamp( gl_FragColor.a + uEnvGlass * 0.6 * pow( 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 3.0 ), 0.0, 1.0 );'+
         'gl_FragColor.rgb = vEnvAces( gl_FragColor.rgb ); gl_FragColor = sRGBTransferOETF( gl_FragColor );');
   };
-  m.customProgramCacheKey=function(){return 'vEnvPhoto2';};
+  m.customProgramCacheKey=function(){return 'vEnvPhoto3';};
   m.envMap=vEnvS.rt.texture;m.envMapIntensity=1;
   if(m.envMapRotation&&typeof viewLightQ!=='undefined'){m.userData.vEnv.rot=m.envMapRotation.clone();m.envMapRotation.setFromQuaternion(viewLightQ);} // V0.99.6 : reflets tournés avec le haut de la vue
   m.needsUpdate=true;vEnvS.mats.add(m);
@@ -293,6 +296,7 @@ function vEnvTick(){
   if(cao&&vEnvS.n%15===0&&(floorOn||mirrorOn)){try{refreshMirror();}catch(e){}}
   const C=envW?vEnvCfg():null;
   if(envW){if(!vEnvS.on||vEnvS.amb!==C.sig)vEnvOn();}else if(vEnvS.on)vEnvOff();
+  try{mReelTick(cao,envW);}catch(e){} // V1.8.27 : matériaux réalistes, verre (98-rendu-vue2-reel)
   if(shW&&!vEnvS.sun)vShadowStart();else if(!shW&&vEnvS.sun)vShadowStop();
   if(!envW&&!shW)return;
   if(envW&&mirrorU)mirrorU.color.value.set(C.sol); // sol à la couleur de l'ambiance (Rendu direct : celle de la fenêtre RENDU)

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1057 versions**, de `2026-09-28b` à `V1.8.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1058 versions**, de `2026-09-28b` à `V1.8.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12441,3 +12441,17 @@ Fred : « Pourrait-on ajouter une couleur par outil, comme le fait Fusion360? »
 Rien ne change dans les parcours, les caches ni le G-code.
 
 **Test** : test_fao_couleur_outil (nouveau, 17 contrôles : numéros dans l'ordre d'usinage, un par point, transmis avec chaque coupe, case et légende, palette, libellés) ; inscrit dans run.cjs et la suite rapide. gpu.spec « couleur par outil » sur la vraie carte graphique (RTX 5070 Ti) : Axe, surfaçage T1 puis finition boule T3 — cellules sous le surfaçage toutes à T3, aucune cellule taillée sans outil, brut intact sans couleur, numéros 1 et 2 dans la cible 3D du moteur lisse ; vue de dessus changée par la case dans les trois affichages, bas du flanc du brut inchangé (échouait avant la correction des flancs : 32 300 pixels sur 32 300), shaders compilés ; npm run test:gpu 5/5.
+
+## V1.8.27 - Vue CAO / FAO : matériaux réalistes et verre déformant (17/12/2026)
+
+Fred : « Rendu dans CAO et FAO -> je trouve que certains matériaux, comme le verre, ne sont pas réalistes dans le monde CAO/FAO » ; choix : les trois pistes, avec des cases à cocher (« Verre déformant »).
+
+**Avant** : vue Actuel (CAO) : toutes les pièces au même aspect satiné, le matériau ne donnait que la couleur ; verre = pièce rendue laiteuse (opacité 0,27, voile), reflets éteints par la transparence ; ambiances : métaux justes, verre toujours terne.
+
+**Correctif** (98-rendu-vue2-reel, 98-rendu-vue vEnvPatch / vEnvTick) : deux cases dans ⚙ Réglages de vue → Affichage, enregistrées sur le poste :
+
+- **Matériaux réalistes** (cochée par défaut) : vue Actuel : chaque pièce à matériau prend son éclat (métal ×0,7, rugosité ≥ 0,3 et reflets ×2,2 pour un métal : un alu poli devenait noir dans l'ambiance sombre de la vue) ; verre et transparents dans tous les environnements : clair (alpha de base tiré de « Transparence »), reflets ajoutés en entier au lieu d'être atténués (couleur = (corps·a + reflets) / A), bords plus opaques teintés (vert du verre clair, sinon couleur du matériau) ; vue Actuel : matériau et couleur de CAO, ambiances : apparence de RENDU ; décochée : aspect CAO d'avant (applyBodyStyle) ;
+- **Verre déformant** (décochée par défaut, active avec la précédente) : copie de la forme en MeshPhysicalMaterial à transmission (enfant glassPhys : indice du matériau, épaisseur = plus petite dimension, teinte par l'épaisseur), le corps n'est plus dessiné (colorWrite) mais garde sélection et arêtes ; ambiances : image cachée de la transmission en sortie linéaire (vTransRT), sinon le fond vu à travers était converti deux fois ;
+- vue en veille réveillée au changement de case (viewWake).
+
+**Test** : rendu.spec « matériaux réalistes, verre clair, verre déformant » (cases, verre clair puis laiteux, copie à transmission et épaisseur, ambiance Studio, retrait, alu poli 0,7 / 0,35, aucune erreur WebGL) ; essai navigateur sur Cache Piles (verre, barre rouge derrière, Atelier, alu poli, laiton) ; ci 315/315.

@@ -17,6 +17,7 @@ Une image soignée de la pièce ou de l'assemblage, en **1920×1080 ou 4K**, enr
   - Chacun a son reflet, et les LED éclairent la pièce au lancer de rayons.
   - Les mêmes sols s'affichent dans la vue 3D (⚙ → Support).
 - **Appareil photo** : focale en mm, ouverture et **profondeur de champ**, mise au point au clic, exposition, rendu des tons ; **vues enregistrées** avec la pièce.
+- **Vue CAO / FAO** (⚙ Réglages de vue → Affichage) : **Matériaux réalistes** donne à chaque pièce l’éclat de son matériau et un verre clair qui garde ses reflets ; **Verre déformant** montre ce qui est derrière le verre déformé et teinté par l’épaisseur, comme à travers une vraie vitre (plus lourd pour la carte graphique). Décochées : l’aspect CAO uniforme, verre laiteux qui laisse voir l’intérieur.
 - **Environnement par pièce** : chaque pièce est enregistrée avec son ambiance, son fond, son sol, ses reflets et son support, et les retrouve à l'ouverture ; en assemblage, chaque composant garde le sien.
 - **Finition** : débruitage (lancer de rayons), halo, vignettage, grain, contraste, saturation, température ; préréglages Neutre, Photo, Cinéma.
 - **Calques séparés** au choix : une archive `.zip` avec l'image finale, le masque, la profondeur, les normales, une couleur par corps et l'ombre seule, prêts pour la retouche.
