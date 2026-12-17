@@ -200,20 +200,210 @@
     return best;
   }
   /* trait d'axe AUTOMATIQUE désigné par une cote : sa clé contient sa position, elle change dès que le
-     trou bouge. sk (trou d'origine + rang) le désigne durablement ; sinon l'axe le plus proche de
-     l'ancienne position, lue dans la clé. H : porteur {ak, sk}, mis à jour. */
+     trou bouge. H : porteur {ak, sk, id}, mis à jour :
+       sk  trou d'origine + rang (axe tiré de perçages, vu de bout) ;
+       id  V1.8.17 (Fred, 16/12 : « Toujours des cotes qui perdent leurs refs après mise à jour 3D ! ») :
+           axe tiré d'un cylindre de la pièce (tout axe vu DE CÔTÉ, coupes comprises) — les perçages et les
+           arêtes circulaires nommées qu'il porte ; il n'avait aucune identité, le plus proche était pris.
+     Un axe masqué, ou les axes automatiques éteints : la cote suit quand même. Seulement ensuite, l'axe
+     le plus proche de l'ancienne position, lue dans la clé. */
+  const mepSuiviAxM=new WeakMap(); // géométrie de vue → Map(désignation → axe trouvé, ou null) : une seule recherche par changement
   function mepSuiviAxeAuto(sh,v,H){
     const L=mepAxisLines(sh,v),ak=String(H.ak||'');
     if(ak[0]!=='a')return L.find(p=>p.ak===ak)||null;
-    const ok=mepSuiviOk(v,mepGeoOf(v));
-    let e=(H.sk&&L.find(p=>p.sk===H.sk))||L.find(p=>p.ak===ak)||null;
-    if(!e&&ok){
-      const c=ak.slice(1).split('#')[0].split(',').map(Number),A=L.filter(p=>p.ak[0]==='a');
-      if(c.length===4)e=mepAxisTrackLine({els:A.filter(p=>p.t==='L')},{x1:c[0],y1:c[1],x2:c[2],y2:c[3]},null);
-      else if(c.length===3){let bc=Math.max(3,c[2]);A.forEach(p=>{if(p.t!=='C'&&p.t!=='A')return;const d=Math.hypot(p.cx-c[0],p.cy-c[1])+Math.abs(p.r-c[2]);if(d<bc){bc=d;e=p;}});}
-    }
-    if(e&&ok){H.ak=e.ak;if(e.sk)H.sk=e.sk;}
+    const g=mepGeoOf(v);if(!mepSuiviOk(v,g))return mepSuiviAxeCherche(sh,v,H,L,ak,false);
+    let M=mepSuiviAxM.get(g);if(!M)mepSuiviAxM.set(g,M=new Map());
+    const cle=h=>h.ak+'|'+(h.sk||'')+'|'+(h.id||[]).join('|'),k=cle(H);
+    if(M.has(k)){const e=M.get(k);return e&&(L.find(p=>p.ak===e.ak)||e);}
+    const e=mepSuiviAxeCherche(sh,v,H,L,ak,true);
+    M.set(cle(H),e);
     return e;
+  }
+  function mepSuiviAxeCherche(sh,v,H,L,ak,ok){
+    const c=ak.slice(1).split('#')[0].split(',').map(Number);
+    const sur=A=>(H.sk&&A.find(p=>p.sk===H.sk))||(ok&&H.id?mepSuiviAxeParId(v,A,H.id,c):null)||A.find(p=>p.ak===ak)||null;
+    let e=sur(L);
+    if(!e&&ok){
+      e=sur(mepSuiviAxesTous(sh,v));
+      const T=e?null:mepSuiviAxeTrous(H),f=T&&T.length===1?(doc.features||[]).find(x=>x&&x.id===T[0].fid):null;
+      if(f)return mepSuiviAxeDuTrou(v,H,f,T[0].pid,c); // perçage connu : son axe, même sans trait — perdu s'il est masqué
+      const A=L.filter(p=>p.ak[0]==='a'),max=T&&T.length===1?3:Infinity; // perçage supprimé : seulement un axe resté tout près
+      if(!e&&c.length===4){
+        e=mepAxisTrackLine({els:A.filter(p=>p.t==='L')},{x1:c[0],y1:c[1],x2:c[2],y2:c[3]},null);
+        if(e&&Math.hypot((e.x1+e.x2-c[0]-c[2])/2,(e.y1+e.y2-c[1]-c[3])/2)>max)e=null;
+      }else if(!e&&c.length===3){let bc=Math.min(max,Math.max(3,c[2]));A.forEach(p=>{if(p.t!=='C'&&p.t!=='A')return;const d=Math.hypot(p.cx-c[0],p.cy-c[1])+Math.abs(p.r-c[2]);if(d<bc){bc=d;e=p;}});}
+    }
+    if(e&&ok){
+      H.ak=e.ak;
+      if(e.sk){H.sk=e.sk;delete H.id;}
+      else{const n=mepSuiviAxeIds(v,e);if(n.length&&mepSuiviCorps(v).length){H.id=n.slice(0,8);delete H.sk;}} // sans noms à lire : l'identité connue est gardée
+    }
+    return e;
+  }
+  // tous les axes automatiques possibles de la vue, même éteints ou masqués
+  const mepSuiviTousM=new WeakMap();
+  function mepSuiviAxesTous(sh,v){
+    const g=mepGeoOf(v),m=mepSuiviTousM.get(v);
+    if(m&&m.g===g&&m.n===mepAxGen)return m.l;
+    let l=[];
+    try{const w=Object.assign({},v,{autoAxes:true,axHide:[],axes:[]});l=mepAxisLines(sh,w,mepAxisAutoGeom(sh,w));}catch(e){l=[];}
+    mepSuiviTousM.set(v,{g,n:mepAxGen,l});
+    return l;
+  }
+  // arêtes circulaires nommées d'un solide : [{o,d,nom}]
+  const mepSuiviCerM=new WeakMap();
+  function mepSuiviCercles(E){
+    let C=mepSuiviCerM.get(E);
+    if(!C){
+      C=[];
+      E.forEach(x=>{
+        if(!x.nom)return;
+        let G=null;try{G=c3EdgeGeo(x.pts);}catch(e){}
+        if(G&&G.kind==='circle')C.push({o:[G.c.x,G.c.y,G.c.z],d:[G.ax.x,G.ax.y,G.ax.z],nom:x.nom});
+      });
+      mepSuiviCerM.set(E,C);
+    }
+    return C;
+  }
+  // perçages de la pièce : [{fid,pid,o,d,on}]
+  function mepSuiviPercages(){
+    const out=[];
+    (doc.features||[]).forEach(f=>{
+      if(!f||f.type!=='hole')return;
+      const sk=(doc.sketches||[]).find(s=>s.id===f.sketchId);if(!sk)return;
+      let A=null;try{A=holeAxis(f,sk);}catch(e){}
+      if(!A||!A.pts||!A.dir)return;
+      const d=mepNorm([A.dir.x,A.dir.y,A.dir.z]);
+      A.pts.forEach(P=>out.push({fid:f.id,pid:P.id,o:[P.x,P.y,P.z],d,on:f.visible!==false}));
+    });
+    return out;
+  }
+  // ce que porte l'axe p tiré d'un cylindre : ['h:fid/pid', nom d'arête…], vide sinon
+  const mepSuiviIdM=new WeakMap();
+  function mepSuiviAxeIds(v,p){
+    let n=mepSuiviIdM.get(p);if(n)return n;
+    n=[];
+    const g=p.src&&p.src.length===1&&p.src[0]&&p.src[0].rev;
+    if(g){
+      try{mepSuiviPercages().forEach(h=>{if(h.on&&mepRevSameAxis(g,h,0.02))n.push('h:'+h.fid+'/'+h.pid);});}catch(e){}
+      mepSuiviCorps(v).forEach(c=>mepSuiviCercles(c.E).forEach(x=>{if(n.indexOf(x.nom)<0&&mepRevSameAxis(g,x,0.02))n.push(x.nom);}));
+    }
+    mepSuiviIdM.set(p,n);
+    return n;
+  }
+  // l'axe qui porte le plus de ces noms ; à égalité (croix : 2 traits), même direction que l'ancien (c) puis le plus proche
+  function mepSuiviAxeParId(v,A,ids,c){
+    let best=null,bs=0;
+    A.forEach(p=>{
+      if(p.ak[0]!=='a'||p.sk||(p.t==='L')!==(c.length===4))return;
+      const n=mepSuiviAxeIds(v,p).filter(x=>ids.indexOf(x)>=0).length;if(!n)return;
+      let s=n;
+      if(p.t==='L'){
+        const ax=c[2]-c[0],ay=c[3]-c[1],bx=p.x2-p.x1,by=p.y2-p.y1,m=Math.hypot(ax,ay)*Math.hypot(bx,by)||1;
+        if(Math.abs(ax*by-ay*bx)/m>0.035)return;
+        s+=0.5/(1+Math.hypot((p.x1+p.x2-c[0]-c[2])/2,(p.y1+p.y2-c[1]-c[3])/2));
+      }
+      if(s>bs){bs=s;best=p;}
+    });
+    return best;
+  }
+  // perçages qui désignent l'axe H : [{fid,pid}]
+  function mepSuiviAxeTrous(H){
+    const m=H.sk?/:(.*)\.\d+$/.exec(H.sk):null;
+    return (m?m[1].split(','):(H.id||[]).filter(x=>x.slice(0,2)==='h:').map(x=>x.slice(2))).map(x=>{const i=x.lastIndexOf('/');return{fid:x.slice(0,i),pid:x.slice(i+1)};});
+  }
+  // axe d'un perçage sans trait dans la vue : l'ancien trait (c), ramené sur le perçage ; null : masqué, point supprimé
+  function mepSuiviAxeDuTrou(v,H,f,pid,c){
+    if(c.length!==4)return null;
+    const h=mepSuiviPercages().find(x=>x.fid===f.id&&x.pid===pid);if(!h||!h.on)return null;
+    const b=mepBasisOf(v),x=mepDot(h.o,b.u),y=mepDot(h.o,b.v),L=Math.hypot(c[2]-c[0],c[3]-c[1]);if(!(L>1e-9))return null;
+    const ux=(c[2]-c[0])/L,uy=(c[3]-c[1])/L;
+    let dx=x-(c[0]+c[2])/2,dy=y-(c[1]+c[3])/2;
+    if(Math.abs(mepDot(h.d,b.dir))<0.999){const t=dx*ux+dy*uy;dx-=t*ux;dy-=t*uy;} // de côté : il reste à sa place le long de l'axe
+    return{t:'L',x1:c[0]+dx,y1:c[1]+dy,x2:c[2]+dx,y2:c[3]+dy,ak:H.ak,sk:H.sk,ann:null};
+  }
+  /* point de cote désigné par un trait d'axe (hint.i = « ax:<clé> ») : cote entre 2 droites, droite et cercle,
+     angle… Jusqu'à V1.8.16 la cote retrouvait l'axe sans y ramener le point : elle gardait ses valeurs et sa
+     place d'avant. h.s = l'axe tel qu'il était : le point garde sa place relative le long de lui. */
+  function mepSuiviPtAxe(sh,v,q){
+    const h=q&&q.hint;if(!h||!v||typeof h.i!=='string'||h.i.indexOf('ax:')!==0)return;
+    const s=h.s,e=mepEntByHint(v,h),ok=mepSuiviOk(v,mepGeoOf(v));
+    if(!e||e===s){if(ok)mepSuiviPerdu.add(h);return;}
+    mepSuiviPerdu.delete(h);
+    if(e.t!=='L'){q.x=e.cx;q.y=e.cy;if(ok)h.s=mepIdxSnap(e);return;}
+    let o={t:'L',x1:e.bx1!=null?e.bx1:e.x1,y1:e.by1!=null?e.by1:e.y1,x2:e.bx2!=null?e.bx2:e.x2,y2:e.by2!=null?e.by2:e.y2};
+    const dx=o.x2-o.x1,dy=o.y2-o.y1,L2=dx*dx+dy*dy;if(!(L2>1e-12))return;
+    if(s&&s.t==='L'){
+      if(mepSuiviIdentique(s,o))return;
+      const ax=s.x2-s.x1,ay=s.y2-s.y1,l2=ax*ax+ay*ay,f=l2>1e-12?((q.x-s.x1)*ax+(q.y-s.y1)*ay)/l2:0,k=ax*dx+ay*dy<0?1-f:f;
+      q.x=o.x1+dx*k;q.y=o.y1+dy*k;
+    }else{ // plan d'avant : le point revient d'équerre sur l'axe
+      const f=((q.x-o.x1)*dx+(q.y-o.y1)*dy)/L2,x=o.x1+dx*f,y=o.y1+dy*f;
+      if(Math.hypot(x-q.x,y-q.y)>1e-6){q.x=x;q.y=y;}
+    }
+    if(ok)h.s=o;
+  }
+  /* cotation de perçage posée sur un trait (trou vu de côté ou en coupe) : sa pointe reste sur un trait de CE
+     perçage. La paroi d'un cylindre n'a pas de nom : suivie par la forme, elle pouvait passer sur un autre trait,
+     et une pointe posée à plus de 0,6 mm de son trait ne suivait rien. */
+  function mepSuiviPtTrou(sh,v,d){
+    const q=d.a,h=q&&q.hint,g=mepGeoOf(v);
+    if(h&&h.t==='ctr'&&typeof h.i==='number'&&d.holeFid&&mepSuiviOk(v,g)){mepSuiviCtrTrou(sh,v,g,d);return;}
+    if(!h||h.t!=='seg'||typeof h.i!=='number'||!d.holeFid||!mepSuiviOk(v,g))return;
+    const duTrou=(e,i)=>{if(!e||e.t!=='L'||e.k==='thread'||e.k==='threadH')return false;let m=null;try{m=mepHoleAtLine(sh,v.id,e,i);}catch(x){}return !!m&&m.f.id===d.holeFid;};
+    if(h.s&&!h.c&&duTrou(g.els[h.i],h.i))return;
+    let best=-1,bd=Infinity;
+    g.els.forEach((e,i)=>{if(!duTrou(e,i))return;const k=mepSegDist(q,e);if(k<bd-1e-9){bd=k;best=i;}});
+    if(best<0)return;
+    const e=g.els[best],dx=e.x2-e.x1,dy=e.y2-e.y1,t=Math.max(0,Math.min(1,((q.x-e.x1)*dx+(q.y-e.y1)*dy)/(dx*dx+dy*dy||1)));
+    q.x=e.x1+dx*t;q.y=e.y1+dy*t;
+    h.i=best;delete h.c;h.s=mepIdxSnap(e);mepSuiviNote(v,g,h.s,e,null);
+    mepSuiviPerdu.delete(h);
+  }
+  /* cotation de perçage vue de bout : son cercle suivi par la forme se perdait dès que le trou bougeait de plus
+     que son rayon (MERLIN-44-007 : trou déplacé de 11 mm, cotation restée dans le vide). Le perçage est connu :
+     le cercle de CE perçage, de même rayon, le plus près de l'ancienne place. */
+  function mepSuiviCtrTrou(sh,v,g,d){
+    const q=d.a,h=q.hint,du=(e,i)=>{if(!e||(e.t!=='C'&&e.t!=='A'))return false;let m=null;try{m=mepHoleAt(sh,v.id,e,i);}catch(x){}return !!m&&m.f.id===d.holeFid;};
+    const cur=h.c?null:g.els[h.i];
+    if(cur&&du(cur,h.i)&&Math.hypot(cur.cx-q.x,cur.cy-q.y)<1e-6)return;
+    const r0=h.s&&h.s.r!=null?h.s.r:cur?cur.r:null;
+    let best=-1,bd=Infinity;
+    g.els.forEach((e,i)=>{if(!du(e,i))return;const k=Math.hypot(e.cx-q.x,e.cy-q.y)+(r0!=null?20*Math.abs(e.r-r0):0);if(k<bd-1e-9){bd=k;best=i;}});
+    if(best<0)return;
+    const e=g.els[best];q.x=e.cx;q.y=e.cy;
+    h.i=best;delete h.c;delete h.perdu;h.s=mepIdxSnap(e);mepSuiviNote(v,g,h.s,e,null);
+    mepSuiviPerdu.delete(h);
+  }
+  /* derniers recours, quand ni le nom ni la forme ne retrouvent l'élément (V1.8.17, rejeu des plans de Fred) :
+     droite : un trait de la vue sur la même droite, qui passe sous le point (arête allongée, fondue) ;
+     cercle : le cercle de même rayon le plus proche, à moins de 10 mm, sans autre cercle de ce rayon à moins
+     du double de cette distance (perçages en ligne : on ne choisit pas). */
+  function mepSuiviSous(g,L,q){
+    const dx=L.x2-L.x1,dy=L.y2-L.y1,l=Math.hypot(dx,dy);if(!(l>1e-9))return -1;
+    let k=-1,bd=Infinity;
+    g.els.forEach((x,i)=>{
+      if(x.t!=='L'||x.k==='thread'||x.k==='threadH'||(L.k&&x.k&&L.k!==x.k&&(L.k==='hidden'||x.k==='hidden')))return;
+      const ex=x.x2-x.x1,ey=x.y2-x.y1,el=Math.hypot(ex,ey);if(!(el>1e-9))return;
+      if(Math.abs(dx*ey-dy*ex)/(l*el)>1e-3||Math.abs((L.x1-x.x1)*ey-(L.y1-x.y1)*ex)/el>0.01)return;
+      const d=mepSegDist(q,x);if(d<0.01&&d<bd){bd=d;k=i;}
+    });
+    return k;
+  }
+  function mepSuiviCercleSeul(g,s){
+    const C=g.els.filter(e=>(e.t==='C'||e.t==='A')&&Math.abs(e.r-s.r)<0.01).map(e=>[Math.hypot(e.cx-s.cx,e.cy-s.cy),e]).sort((a,b)=>a[0]-b[0]);
+    if(!C.length||C[0][0]>10)return null;
+    if(C.some(c=>c!==C[0]&&c[0]<2*C[0][0]&&Math.hypot(c[1].cx-C[0][1].cx,c[1].cy-C[0][1].cy)>0.01))return null;
+    return C[0][1];
+  }
+  /* références perdues : l'arête, l'axe ou le perçage coté n'est plus dans la pièce. La cote garde sa dernière
+     place et sa dernière valeur ; elle est dessinée en orange à l'écran (jamais à l'export). */
+  const mepSuiviPerdu=new WeakSet(); // références (hint)
+  function mepPtLost(q){return!!(q&&q.hint&&mepSuiviPerdu.has(q.hint));}
+  function mepDimLost(d){
+    if(!d||!(doc.mep&&doc.mep.sheets||[]).some(s=>(s.views||[]).some(v=>v&&v.id===d.vid)))return false; // vue absente : cote jamais dessinée
+    if(d.kind==='hole'&&d.holeFid&&!(doc.features||[]).some(f=>f&&f.id===d.holeFid&&f.visible!==false))return true;
+    return[d.a,d.b,d.o,d.o3].concat(d.pts||[]).some(mepPtLost);
   }
   // clé durable d'un axe automatique tiré de perçages (p.src) ; null sinon
   function mepSuiviAxeCle(p){

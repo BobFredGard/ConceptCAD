@@ -1216,6 +1216,7 @@ function faoViewerOpen(){
       smooth:faoViewerMode==='lisse',
       matterOn:true, matter:null, matterGrid:null, mKills:[], mPos:null, mTops:null, mArr:null, mH:null, hideBodies:[]};
     faoVw=vw;
+    try{ faoTcIndex(vw); }catch(e){} // V1.8.26 : numéro de l'outil de chaque point (couleur par outil, src/88-fao-74)
     // 1) traces cachées (non destructif : juste .visible=false)
     try{ if(faoPrevGroup){ vw.prevVis=faoPrevGroup.visible!==false; faoPrevGroup.visible=false; } }catch(e){}
     // 2) le brut apparaît : box du stock + corps-brut masqué (v009) ré-affiché
@@ -1246,6 +1247,7 @@ function faoViewerOpen(){
     try{ faoViewerBarUpdate(); }catch(e){}
     faoViewerBtnUpdate();
     faoViewerMatterBarUpdate();
+    try{ faoTcLegendUpdate(); }catch(e){}
     faoViewerPieceBodyApply(); // état des cases (persistées entre deux ouvertures)
     faoViewerHoldApply();
     try{ refreshMirror(); }catch(e){} // V0.7.5 : le sol passe sous le brut simulé
@@ -1274,6 +1276,7 @@ function faoViewerClose(){
     try{ if(vw.line)faoDel3D(vw.line); }catch(e){}
   }
   try{ if(faoVwBar)faoVwBar.style.display='none'; }catch(e){}
+  try{ faoTcLegendHide(); }catch(e){}
   faoViewerBtnUpdate();
   try{ refreshMirror(); }catch(e){} // V0.7.5 : le brut simulé parti, le sol revient sous les pièces
 }
@@ -1445,6 +1448,11 @@ function faoViewerBarShow(){
       bar.appendChild(lb);
       return inp;
     };
+    // V1.8.26 : couleur par outil (comme Fusion) — légende à gauche (src/88-fao-74)
+    faoVwTcChk=mkChk('couleur par outil',
+      'Couleur par outil : chaque surface taillée prend la couleur de l’outil qui l’a taillée en dernier ; la matière jamais touchée garde son aspect. Légende en bas à gauche.',
+      function(){ return faoTcOn; },
+      function(v){ faoTcSet(v); });
     mkChk('corps pièce',
       'Corps de pièce : masque les corps 3D pendant la lecture — le brut (boîte ou fantôme) et la matière restent visibles (case cochée).',
       function(){ return faoVwHideBody; },

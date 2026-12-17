@@ -39,7 +39,7 @@ const FAO_CGC_FS=[
   '  vec2 ux=(rho>1e-9)?w/rho:vec2(0.0);',
   '  vec3 n=normalize(vec3(-s*ux,1.0));', // normale de la surface de l'outil (vers le vide)
   '  gl_FragDepth=clamp((zcol-uZr.x)/uZr.y,0.0,1.0);',
-  '  oH=vec4(zcol,0.0,0.0,1.0); oN=vec4(n,0.0); oW=vec4((rho>1e-9)?-ux:vec2(0.0),0.0,1.0);',
+  '  oH=vec4(zcol,0.0,0.0,1.0); oN=vec4(n,0.0); oW=vec4((rho>1e-9)?-ux:vec2(0.0),vZ.w,1.0);', // V1.8.26 : B = numéro de l'outil (couleur par outil)
   '}'].join('\n');
 function faoCarteGTex(arr,nx,ny,fmt){
   const t=new THREE.DataTexture(arr,nx,ny,fmt,THREE.FloatType);
@@ -65,7 +65,8 @@ function faoCarteGInit(vw,g){
     maps.forEach((m,i)=>{
       const rt=new THREE.WebGLRenderTarget(m.nx,m.ny,{count:3}); // trois textures (ex-WebGLMultipleRenderTargets, retiré en r172)
       rt.depthBuffer=true;
-      [[THREE.RedFormat],[THREE.RGBAFormat],[THREE.RGFormat]].forEach((f,k)=>{const t=rt.textures[k];t.format=f[0];t.type=THREE.FloatType;
+      // V1.8.26 : 3e texture en RGBA — direction radiale RG + numéro de l'outil en B (src/88-fao-74)
+      [[THREE.RedFormat],[THREE.RGBAFormat],[THREE.RGBAFormat]].forEach((f,k)=>{const t=rt.textures[k];t.format=f[0];t.type=THREE.FloatType;
         t.minFilter=THREE.NearestFilter;t.magFilter=THREE.NearestFilter;t.generateMipmaps=false;});
       const zlo=m.oz-1,zr=Math.max(1,(m.full!=null?m.full:m.sz1)-m.oz+2);
       const sH=faoCarteGTex(m.h,m.nx,m.ny,THREE.RedFormat),sN=faoCarteGTex(m.nrm,m.nx,m.ny,THREE.RGBAFormat),sW=faoCarteGTex(m.wn,m.nx,m.ny,THREE.RGFormat);
@@ -106,7 +107,7 @@ function faoCarteGProfil(r,cr,tp){
     hs[i]=i?Math.max(hs[i-1],h):h;}
   return {hs};
 }
-function faoCarteGQueue(vw,a,b,r,cr,tp,ax){
+function faoCarteGQueue(vw,a,b,r,cr,tp,ax,ti){
   if(tp&&tp.slot)return; // V0.99.85 : fraise 3 tailles — une carte de hauteurs ne creuse pas sous la matière
   // segment → pas à cote constante dans la carte de son orientation (même découpe que faoMatterCarveSeg)
   const C=vw.cg;let M=C.maps[0],A=a,B=b;
@@ -114,7 +115,7 @@ function faoCarteGQueue(vw,a,b,r,cr,tp,ax){
     const m=M.m,to=p=>({x:p.x*m.U[0]+p.y*m.U[1]+p.z*m.U[2],y:p.x*m.V[0]+p.y*m.V[1]+p.z*m.V[2],z:p.x*m.A[0]+p.y*m.A[1]+p.z*m.A[2]});A=to(a);B=to(b);}
   const row=faoCarteGTool(C,r,cr,tp),dz=Math.abs(B.z-A.z),n=dz>FAO_CARVE_DZ?Math.min(400,Math.ceil(dz/FAO_CARVE_DZ)):1,q=M.q;
   for(let s=0;s<n;s++){const t0=s/n,t1=(s+1)/n;
-    q.push(A.x+(B.x-A.x)*t0,A.y+(B.y-A.y)*t0,A.x+(B.x-A.x)*t1,A.y+(B.y-A.y)*t1,Math.min(A.z+(B.z-A.z)*t0,A.z+(B.z-A.z)*t1),r,row,0);}
+    q.push(A.x+(B.x-A.x)*t0,A.y+(B.y-A.y)*t0,A.x+(B.x-A.x)*t1,A.y+(B.y-A.y)*t1,Math.min(A.z+(B.z-A.z)*t0,A.z+(B.z-A.z)*t1),r,row,+ti||0);}
 }
 function faoEngIsVertAx(ax){const L=Math.hypot(ax[0],ax[1],ax[2])||1;return ax[2]/L>0.99999;}
 function faoCarteGFlush(vw){
@@ -143,12 +144,12 @@ function faoCarteGFlush(vw){
 }
 function faoCarteGCatch(vw){
   // rattrapage 0 → t : tous les segments joués, une passe par carte
-  faoEngSegments(vw,null,(a,b,r,cr,tp,ax)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax));
+  faoEngSegments(vw,null,(a,b,r,cr,tp,ax,ti)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax,ti));
   return faoCarteGFlush(vw);
 }
 function faoCarteGStep(vw,p){
   const mi=(vw.mPos&&isFinite(+vw.mPos.i))?Math.round(+vw.mPos.i):-1;
-  const cut=(a,b,r,cr,tp,ax)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax);
+  const cut=(a,b,r,cr,tp,ax,ti)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax,ti);
   if(mi>=0&&mi<=p.i)faoEngSegments(vw,{i:mi,x:vw.mPos.x,y:vw.mPos.y,z:vw.mPos.z,p},cut);
   else if(mi<0)faoEngSegments(vw,null,cut);
   vw.mPos={x:p.x,y:p.y,z:p.z,i:p.i};

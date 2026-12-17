@@ -38,7 +38,8 @@ const FAO_REST_IGN_PI=0.05; // mm — poche à îlots : elle finit les parois, l
 // V1.5.14 : surfaçage, poche, contour (rectangle ou profil), chanfrein — parcours calculé
 // normalement, puis filtré comme la finition (faoRestFinishOp : passes qui enlèvent encore de la matière)
 function faoRestPost(op){ return !!op&&(op.type==='facing'||op.type==='contour'||op.type==='chamfer'||(op.type==='pocket'&&!faoPocketAdapt(op))); }
-function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||op.type==='troch'||faoRestFin(op)||faoRestPost(op))&&op.brut==='restant'; }
+// V1.8.22 : perçage aussi — départ des trous sur le brut restant (src/89-fao-percage.js, faoDrillRestApply)
+function faoRestOn(op){ return !!op&&(op.type==='rough3d'||op.type==='pocketisl'||op.type==='troch'||op.type==='drill'||faoRestFin(op)||faoRestPost(op))&&op.brut==='restant'; }
 function faoRestIgnore(op){
   const v=op?+op.restIgn:NaN;
   return (isFinite(v)&&v>=0)?Math.min(v,5):(faoRestFin(op)?FAO_REST_IGN_FIN:(op&&(op.type==='pocketisl'||op.type==='troch'||faoRestPost(op))?FAO_REST_IGN_PI:FAO_REST_IGN));
@@ -90,6 +91,14 @@ function faoRestPrev(P,op){
   });
   return out;
 }
+function faoRestPrevMat(P,op){
+  // Opérations précédentes qui comptent pour la MATIÈRE de `op` : toutes, sauf pour un perçage
+  // (V1.8.22) les perçages d'avant — pointage, pré-trou : ils ne creusent que l'intérieur du
+  // trou, le foret, le taraud ou l'alésoir suivant part quand même du dessus du trou.
+  const L=faoRestPrev(P,op);
+  if(!(op&&op.type==='drill'))return L;
+  return L.filter(function(E){ return !!E&&!!E.op&&E.op.type!=='drill'; });
+}
 function faoRestHash(s){
   let h=2166136261;
   for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}
@@ -99,7 +108,7 @@ function faoRestDep(op,job){
   // Dépendances du parcours : clés des opérations précédentes (null = pas de clé possible)
   const P=faoRestBase(job);
   const parts=[faoRestIgnore(op)];
-  const L=faoRestPrev(P,op);
+  const L=faoRestPrev(P,op); // toutes (perçages d'avant compris pour un perçage : clé plus prudente)
   for(let i=0;i<L.length;i++){
     const k=faoOpMovesKey(L[i].op,P);
     if(k===null)return null;
@@ -187,7 +196,7 @@ function faoRestMap(op,job,D,radial){
   }
   const g={pas:p,pz:Math.max(1e-3,z1-z0),nx:nx,ny:ny,nz:1,n:nc,ox:X0,oy:Y0,oz:z0,alive:new Uint8Array(nc).fill(1),
     h:h,nrm:null,wn:null,sx1:X0+nx*p,sy1:Y0+ny*p,sz1:z1,full:z1};
-  const L=faoRestPrev(P,op);
+  const L=faoRestPrevMat(P,op);
   let nOps=0,nTilt=0;
   const O0=toO([0,0,0]);
   // 3+2 : une carte par AUTRE orientation d'outil, dans son propre repère (U, V, A) — l'outil

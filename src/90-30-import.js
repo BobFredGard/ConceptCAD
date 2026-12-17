@@ -47,6 +47,15 @@ function importIdStillReachable(id){
       for(let i=0;i<p.length;i++){const e=p[i];if(e&&typeof e.snap==='string'&&e.snap.indexOf(id)>=0)return true;}
     }
   }catch(e){}
+  // V1.8.17 : annuler une opération d'ASSEMBLAGE retire aussi des composants entiers (sous-composant créé depuis un
+  // STEP) ; leur import n'est plus nulle part ailleurs que dans ces piles-là : Ctrl+Y rendait une pièce vide
+  try{
+    for(const p of [asmUndoStack,asmRedoStack])for(const e of p){
+      const s=e&&e.snap;if(!s)continue;
+      if((s.comps||[]).some(c=>c&&c.doc&&(c.doc.features||[]).some(f=>f&&f.id===id)))return true;
+      for(const k in (s.docs||{}))if(String(s.docs[k]).indexOf(id)>=0)return true;
+    }
+  }catch(e){}
   return false;
 }
 function importHydrate(){
@@ -282,6 +291,9 @@ async function importRestorePending(opts){
       }catch(err){miss.push(f.name);}
     }
   }finally{if(fond&&asm)asm.comps.forEach(c=>{delete c._impDiff;});if(_importRestoring===moi){_importRestoring=null;_importRestoringDe=null;}fin();}
+  // V1.8.32 : pièces retouchées (couleur, matériau…) pendant la lecture de fond de leur STEP : image refaite maintenant
+  if(fond&&asm){const L=asm.comps.filter(c=>c&&c._apresLecture);
+    if(L.length){L.forEach(c=>{delete c._apresLecture;c._stale=true;});setTimeout(()=>{try{asmBuildSnapshots();asmNotify();renderTree();}catch(e){}},0);}}
   // pièce ouverte pendant que son STEP était relu en fond : redessinée avec lui
   if(fond&&(n||(doc!==doc0&&[...others].some(c=>c.doc===doc)))){builtVersion=-1;builtHash=null;builtEngine=null;try{rebuild();}catch(e){}}
   if(others.size){
@@ -291,6 +303,8 @@ async function importRestorePending(opts){
     // (fichier, poste) ne sont pas encore lues ; asmAfterLoad / la fin du chargement refont les instantanés
     // après elles (assemblage enregistré avec ses images : 2 pièces rejouées en entier, 30 s figées)
     try{if(!asmRestoreHold&&!(opts&&opts.sansRejeu))asmBuildSnapshots();}catch(e){}
+    // V1.8.17 : lus en fond après l'ouverture, leurs pièces manquaient dans l'arbre jusqu'au prochain clic
+    if(fond)try{renderTree();}catch(e){}
   }
   if(n&&opts&&opts.sansRejeu){builtVersion=-1;builtHash=null;builtEngine=null;}
   else if(n){
@@ -760,7 +774,7 @@ async function importSkLoad(entry){
    Le maillage d'affichage porte alors une couleur par sommet, choisie dans la
    palette auto ; f.colMode : 'piece' | 'occ' | absent (= couleur du corps).
    Seul l'affichage change : FAO (faoGeo) et solide exact (brep) intacts. */
-function importStepOcc(shape){
+function importStepOcc(shape,un){ // un (V1.8.17) : rendu aussi pour un seul solide
   // {faceOcc, occPart, nOcc, nPart} : ordinal de face (même ordre que occTriPos) →
   // occurrence → pièce. Occurrence = un solide, ou une coque / face LIBRE (hors solide :
   // MERLIN-37-000 en a 4 pour 25 solides — l'ancien test « tout est dans un solide »
@@ -788,7 +802,7 @@ function importStepOcc(shape){
   };
   try{
     visit(shape,-1,null);
-    if(owners.length<2)return null;
+    if(owners.length<(un?1:2))return null;
     const occPart=new Int32Array(owners.length),rep=[];
     owners.forEach((s,i)=>{
       let p=rep.findIndex(j=>{try{return s.IsPartner(owners[j]);}catch(e){return false;}});
@@ -941,7 +955,14 @@ function importFeatEdit(fid,label,fn,vue){
     else{markDirty();builtVersion=-1;builtHash=null;rebuild();}
   }else{
     asmPush(label,[R.c.id]);fn(R.f);
+    // V1.8.32 : couleur, matériau, transparence → l'image est repeinte, sans rejeu (47-assemblage-repeindre)
+    if(vue&&typeof asmSnapRepeindre==='function'&&asmSnapRepeindre(R.c,fid)){try{asmNotify();}catch(e){}try{renderTree();renderProps();}catch(e){}return true;}
     R.c._stale=true; // image du composant à refaire (47) — arêtes et faces exactes reprises (affichage seul)
+    // V1.8.32 : STEP encore relu en fond (pièce servie par son image à l'ouverture) : le rejeu se ferait sans lui et
+    // l'image ne bougeait pas (1er clic après l'ouverture « sans effet ») — refaite dès qu'il est lu (importRestorePending)
+    if(R.c._impDiff&&!R.f._mesh&&!importGeom.has(R.f.id)){R.c._apresLecture=true;
+      try{faceEl.textContent='« '+R.f.name+' » est encore lu en fond : la retouche s’affichera dès qu’il est prêt.';}catch(e){}
+      try{asmNotify();renderTree();renderProps();}catch(e){}return true;}
     asmCaptureKeep={c:R.c};
     try{asmBuildSnapshots();}catch(e){}finally{asmCaptureKeep=null;}
     try{asmNotify();}catch(e){}
@@ -1000,7 +1021,7 @@ function importTreeRows(L,f,T,lvl,opt){
       on:{
         tri:()=>{if(!kids.length)return;if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);renderTree();},
         eye:()=>importHideSet(f,vo,!all),
-        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,vo,c.n),
+        ctx:e=>importPieceMenu(e.clientX,e.clientY,f.id,vo,c.n,opt&&opt.path),
         click:()=>{if(kids.length){if(impTreeOpen.has(key))impTreeOpen.delete(key);else impTreeOpen.add(key);}
           if(opt&&opt.asm){renderTree();return;}
           treeSel=[f.id];sel={kind:'feature',id:f.id};renderTree();renderProps();}}});
@@ -1166,15 +1187,34 @@ function importGrosVue(p,mesh,mat){
   // userData est partagé avec la copie gardée d'un rejeu à l'autre (occMeshMemo) : ce maillage a le sien
   g.userData=Object.assign({},g.userData,{impOcc:{faceOcc:fo,occPart:O0.occPart,nOcc:O0.nOcc,nPart:O0.nPart,tree:O0.tree},impBody:{fid:f.id}});
   delete g.userData.impPos0;delete g.userData.impHidKey;delete g.userData.impGlKey;
+  // V1.8.34 (Fred : « on le voit bien en mode assemblage, mais pas dans le mode édition du composant ») : couleurs des
+  // pièces d'après cette table exacte — la recherche par proximité (importBodyColors) ratait tout dès que le corps
+  // était déplacé (le maillage de l'import reste à l'origine) : pièce ouverte toute de la couleur du corps
+  try{importGrosColors(f,g,mat);}catch(e){}
   importHideApply(f,g);
   importGlassKids(f,mat,mesh,null,g);
   return true;
+}
+function importGrosColors(f,g,mat){
+  // Couleurs par sommet du corps d'un gros STEP suivi de fonctions, d'après sa table face → pièce (importGrosVue) :
+  // même règle que l'import seul (importDefCoul) ; faces nouvelles (perçage…) : couleur du corps
+  const O=g&&g.userData&&g.userData.impOcc,GR=g&&g.userData&&g.userData.occGroups,P=g&&g.attributes&&g.attributes.position;
+  if(!O||!GR||!P||typeof importDefCoul!=='function')return;
+  const base=bodyColorOfImport(f),uni=!importOccColOf(f,O)&&f.colMode!=='piece'&&f.colMode!=='occ'&&!(f.colMode==='file'&&importFileColOf(f,O));
+  if(uni){if(g.getAttribute('color'))g.deleteAttribute('color');if(mat){mat.vertexColors=false;mat.color&&mat.color.setHex(base);mat.needsUpdate=true;}return;}
+  const n=P.count,col=new Float32Array(n*3),c=new THREE.Color(),memo=new Map();
+  GR.forEach(gr=>{const o=O.faceOcc[gr.f];
+    let h=memo.get(o);if(h==null){h=o!=null&&o>=0?importDefCoul(f,O,o,base):base;memo.set(o,h);}c.setHex(h);
+    for(let t=gr.start*3,z=(gr.start+gr.count)*3;t<z&&t<n;t++){col[t*3]=c.r;col[t*3+1]=c.g;col[t*3+2]=c.b;}});
+  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  if(mat){mat.vertexColors=true;mat.color&&mat.color.setHex(0xffffff);mat.needsUpdate=true;}
 }
 function importGrosRefresh(f){
   // Pièces cachées ou en transparence changées : le corps affiché est retouché sur place, sans rejeu
   try{
     const b=(typeof bodies!=='undefined'&&bodies||[]).find(x=>x&&x.kind==='body'&&x.mesh&&x.mesh.geometry&&x.mesh.geometry.userData&&x.mesh.geometry.userData.impBody&&x.mesh.geometry.userData.impBody.fid===f.id);
     if(!b)return false;
+    importGrosColors(f,b.mesh.geometry,b.mesh.material); // V1.8.31 : couleurs et matériaux des pièces suivis sans rejeu
     importHideApply(f,b.mesh.geometry);
     importGlassKids(f,b.mesh.material,b.mesh,null,b.mesh.geometry);
     return true;
@@ -1257,6 +1297,21 @@ function importTriNear(G,p,tol){
   }
   return best;
 }
+function importBodyMoveInv(f,bodyId){
+  // V1.8.34 : Déplacer du corps qui suivent l'import f → point du corps affiché ↦ point du maillage de l'import
+  // (resté à l'origine), sinon null. Rigide : le repère composé s'inverse par sa transposée.
+  try{
+    if(typeof bmFrame!=='function'||typeof occRigidFrames!=='function')return null;
+    const feats=doc.features.filter(x=>x&&x.visible!==false),n=tlReplayCount(),L=n==null?feats:feats.slice(0,n);
+    const i0=L.indexOf(f);if(i0<0)return null;
+    let F=null;
+    L.slice(i0+1).forEach(x=>{if(x.type==='bmove'&&x.body===bodyId){const B=bmFrame(x);F=F?occRigidFrames(F,B):B;}});
+    if(!F)return null;
+    const q=new THREE.Vector3();
+    return p=>{const d=[p.x-F.o[0],p.y-F.o[1],p.z-F.o[2]];
+      return q.set(F.x[0]*d[0]+F.x[1]*d[1]+F.x[2]*d[2],F.y[0]*d[0]+F.y[1]*d[1]+F.y[2]*d[2],F.z[0]*d[0]+F.z[1]*d[1]+F.z[2]*d[2]);};
+  }catch(e){return null;}
+}
 function importBodyColors(g,bodyId,lin){
   // Couleurs par sommet du maillage d'un corps exact qui contient un import multicolore
   // (f.colMode). Rend true si posées (la matière doit alors passer en vertexColors).
@@ -1270,11 +1325,12 @@ function importBodyColors(g,bodyId,lin){
   // V1.7.58 : mêmes triangles que la fois d'avant (facettes reprises en bloc, 20-25) et mêmes réglages de couleur :
   // couleurs reprises (MERLIN-44-000 : 0,17 s à chaque entrée dans la pièce)
   const T0=g.userData.occFacesTout;let cle=null;
-  if(T0){try{cle=JSON.stringify([bodyColorOf(bodyId),tol,ims.map(f=>{const O=f._mesh.geometry.userData.impOcc;return [f.id,f.colMode||'',f._mesh.geometry.uuid,importOccColOf(f,O),f.colMode==='file'?importFileColOf(f,O):null];})]);}catch(e){cle=null;}
+  if(T0){try{cle=JSON.stringify(['mv',(doc.features||[]).filter(x=>x&&x.type==='bmove'&&x.body===bodyId&&x.visible!==false).map(x=>x.steps),bodyColorOf(bodyId),tol,ims.map(f=>{const O=f._mesh.geometry.userData.impOcc;return [f.id,f.colMode||'',f._mesh.geometry.uuid,importOccColOf(f,O),f.colMode==='file'?importFileColOf(f,O):null];})]);}catch(e){cle=null;}
     if(cle&&T0.colCle===cle){if(T0.col)g.setAttribute('color',new THREE.Float32BufferAttribute(T0.col.slice(),3));return !!T0.col;}}
   const P=g.attributes.position.array,n=(P.length/3)|0,col=new Float32Array(n*3);
   const base=new THREE.Color(bodyColorOf(bodyId)),c=new THREE.Color(),p=new THREE.Vector3();
   const G=ims.map(f=>importTriGrid(f._mesh.geometry));
+  const MV=ims.map(f=>importBodyMoveInv(f,bodyId)); // V1.8.34 : corps déplacé après l'import (Déplacer)
   let hit=0;
   g.userData.occGroups.forEach(gr=>{
     // jusqu'à 5 triangles de la face (centroïdes) : le premier posé sur une pièce l'emporte
@@ -1283,7 +1339,7 @@ function importBodyColors(g,bodyId,lin){
       const o=(gr.start+k)*9;
       p.set((P[o]+P[o+3]+P[o+6])/3,(P[o+1]+P[o+4]+P[o+7])/3,(P[o+2]+P[o+5]+P[o+8])/3);
       for(let i=0;i<ims.length&&!cc;i++){
-        const fo=importTriNear(G[i],p,tol);if(fo<0)continue;
+        const fo=importTriNear(G[i],MV[i]?MV[i](p):p,tol);if(fo<0)continue;
         const O=ims[i]._mesh.geometry.userData.impOcc,oc=O.faceOcc[fo];if(oc===undefined)continue;
         const own=importOccColOf(ims[i],O),md=ims[i].colMode;
         const fc=md==='file'?importFileColOf(ims[i],O):null;
@@ -1367,9 +1423,22 @@ async function importReadFileColors(f){
   return u8?importStepColors(u8,O.nOcc):null;
 }
 function importOccColOf(f,O){
-  const C=f&&f.occCol;if(!C||typeof C!=='object')return null;
+  // V1.8.31 : une pièce à MATÉRIAU sans couleur choisie prend celle du matériau (comme un corps, setBodyMat)
+  const C=f&&f.occCol,M=importOccMatOf(f,O);if((!C||typeof C!=='object')&&!M)return null;
   const n=O&&O.nOcc,out={};let k=0;
-  Object.keys(C).forEach(i=>{const o=+i,v=+C[i];if(Number.isInteger(o)&&o>=0&&(!n||o<n)&&isFinite(v)&&v>=0&&v<=0xffffff){out[o]=v;k++;}});
+  if(M)Object.keys(M).forEach(o=>{out[o]=matDef(M[o]).col;k++;});
+  if(C&&typeof C==='object')Object.keys(C).forEach(i=>{const o=+i,v=+C[i];if(Number.isInteger(o)&&o>=0&&(!n||o<n)&&isFinite(v)&&v>=0&&v<=0xffffff){if(out[o]==null)k++;out[o]=v;}});
+  return k?out:null;
+}
+/* ---- V1.8.31 : MATÉRIAU pièce par pièce (Fred, 17/12 : « pouvoir choisir une couleur par pièce […] qu'elle soit
+   de type CAO ou rendu ») : f.occMat = {n° d'occurrence: clé de MAT_LIB (12-materiaux)}. Comme pour un corps :
+   choisir un matériau donne sa couleur à la pièce (la couleur reste modifiable : le matériau garde son FINI).
+   L'image d'assemblage dessine ces pièces à part (importMatSplit), chacune avec son matériau : aspect réaliste de
+   la vue (Matériaux réalistes) et atelier RENDU, comme un corps. */
+function importOccMatOf(f,O){
+  const C=f&&f.occMat;if(!C||typeof C!=='object')return null;
+  const n=O&&O.nOcc,out={};let k=0;
+  Object.keys(C).forEach(i=>{const o=+i;if(Number.isInteger(o)&&o>=0&&(!n||o<n)&&matDef(C[i])){out[o]=matDef(C[i]).k;k++;}});
   return k?out:null;
 }
 /* ---- V1.3.40 : TRANSPARENCE pièce par pièce (Fred, 03/12 : « et transparence aussi ») ----
@@ -1411,6 +1480,27 @@ function importGlassSplit(b,g){
   if(out.length)g.attributes.position.needsUpdate=true;
   return out.map(x=>({gl:x.gl,geo:x.geo,L:x.L,nt})); // L, nt : groupes de faces repris (asmGlassFaces, 48)
 }
+function importMatSplit(b,g){
+  // V1.8.31 : pièces à MATÉRIAU (f.occMat) de l'image d'assemblage — b : corps affiché ; g : son maillage cloné, posé
+  // (après importGlassSplit). → [{mk clé du matériau, col couleur, geo, L, nt}] ; leurs triangles sont aplatis dans g
+  // (mêmes numéros de triangle : faces exactes et mesures inchangées). Une par matériau et couleur : chaque maillage
+  // a UNE apparence (vue réaliste, atelier RENDU), comme un corps.
+  const sg0=b&&b.mesh&&b.mesh.geometry,RG=sg0&&sg0.userData&&sg0.userData.occRigide&&sg0.userData.occRigide.fid?sg0.userData.occRigide:null;
+  const IB=!RG&&sg0&&sg0.userData&&sg0.userData.impBody&&sg0.userData.impOcc?sg0.userData.impBody:null;
+  const fid=RG?RG.fid:IB?IB.fid:(b&&(b.ref||b.id)),f=fid&&(doc.features||[]).find(x=>x&&x.id===fid);
+  const sg=RG?(f&&f._mesh&&f._mesh.geometry):sg0,O=sg&&sg.userData&&sg.userData.impOcc,GR=sg&&sg.userData&&sg.userData.occGroups;
+  const M=importOccMatOf(f,O);
+  if(!M||!GR||g.index||!g.attributes.position)return [];
+  const H=new Set(f.hidOcc||[]);importDelOf(f).forEach(o=>H.add(o));
+  const G=importOccGlOf(f,O);if(G)Object.keys(G).forEach(o=>H.add(+o)); // en verre : déjà à part
+  const C=importOccColOf(f,O)||{},K={};
+  Object.keys(M).forEach(o=>{K[o]=M[o]+'#'+(C[o]!=null?C[o]:matDef(M[o]).col);});
+  const P=g.attributes.position.array,nt=(P.length/9)|0;
+  const out=importGlassGeos(g,GR,O,K,H,P);
+  out.forEach(x=>x.L.forEach(gr=>{for(let q=gr.start*9,z=Math.min(nt,gr.start+gr.count)*9;q<z;q+=9){P[q+3]=P[q+6]=P[q];P[q+4]=P[q+7]=P[q+1];P[q+5]=P[q+8]=P[q+2];}}));
+  if(out.length)g.attributes.position.needsUpdate=true;
+  return out.map(x=>{const i=String(x.gl).lastIndexOf('#');return {mk:String(x.gl).slice(0,i),col:+String(x.gl).slice(i+1),geo:x.geo,L:x.L,nt};});
+}
 function importSetOccGl(fid,occ,gl){
   // gl : verre 0,1…0,99 ; null ou ≥ 1 = opaque
   const R=importFeatFind(fid);if(!R||!Array.isArray(occ)||!occ.length)return false;
@@ -1429,6 +1519,17 @@ function importSetOccCol(fid,occ,hex){
   return importFeatEdit(fid,'couleur de pièce de « '+R.f.name+' »',f=>{
     const C=Object.assign({},f.occCol||{});
     occ.forEach(o=>{if(hex==null)delete C[o];else C[o]=hex&0xffffff;});
+    if(Object.keys(C).length)f.occCol=C;else delete f.occCol;
+  },true);
+}
+function importSetOccMat(fid,occ,k){
+  // k : clé de MAT_LIB, null = sans matériau (la couleur choisie reste)
+  const R=importFeatFind(fid);if(!R||!Array.isArray(occ)||!occ.length)return false;
+  const m=k?matDef(k):null;if(k&&!m)return false;
+  return importFeatEdit(fid,'matériau de pièce de « '+R.f.name+' »',f=>{
+    const M=Object.assign({},f.occMat||{}),C=Object.assign({},f.occCol||{});
+    occ.forEach(o=>{if(m){M[o]=m.k;delete C[o];}else{if(M[o]&&C[o]==null)C[o]=matDef(M[o]).col;delete M[o];}}); // matériau : sa couleur ; retiré : la couleur reste
+    if(Object.keys(M).length)f.occMat=M;else delete f.occMat;
     if(Object.keys(C).length)f.occCol=C;else delete f.occCol;
   },true);
 }

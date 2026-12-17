@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1047 versions**, de `2026-09-28b` à `V1.8.16` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1065 versions**, de `2026-09-28b` à `V1.8.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12285,3 +12285,274 @@ Fred : « quand on cache les pièces d'un import, le filaire reste visible ! »
 **Vérifié** : MERLIN-37-000 après suppression définitive : tout caché → 0 arête (avant : 1 247) ; nha5289602_asm sans suppression : un sous-ensemble caché → 56 132 → 33 183 arêtes, tout caché → 0.
 
 **Tests** : `test_import_suppression_definitive` compare maintenant, pour chaque sous-ensemble retiré, les pièces voisines de chaque arête à celles d'une vraie relecture (1 247 à 2 739 arêtes par cas, 0 écart) ; `npm run ci`.
+
+## V1.8.17 - Assemblage : un sous-composant depuis une pièce d'un STEP importé (16/12/2026)
+
+Fred : « J'aimerais pouvoir prendre un STEP d'un import et créer un sous-composant pour pouvoir y mettre des contraintes » (un vérin : corps et tige dans le même STEP).
+
+**Nouveau** : clic droit sur une pièce ou un sous-ensemble d'un STEP (arbre ou vue 3D) → **🧩 Créer un sous-composant** (90-35 `importPieceComposant`).
+- Le fichier STEP est partagé en deux (90-34, sans relecture le plus souvent) : la pièce dans un composant neuf, enfant de celui qui porte le STEP ; le reste dans l'import. Ce qu'on ne sait pas séparer dans le fichier (solides d'une même pièce, sous-ensemble posé ailleurs) garde le fichier entier, l'autre côté supprimé temporairement.
+- Rien ne bouge : même place, déplacements et échelles du corps recopiés, couleurs et pièces masquées gardées, même vue ; on arrive en mode Placer, la pièce choisie.
+- Les relations, alignements, arêtes projetées et « jusqu'à » des autres pièces qui visaient la pièce sortie la suivent (cible cherchée sur les deux moitiés, renvoyée seulement si elle n'existe que sur la pièce sortie).
+- Noms des faces d'un STEP (rang géométrique « im_3/~12 ») traduits : retirer une pièce décalait les rangs.
+- Une seule étape d'annulation ; Ctrl+Y rend le composant avec sa géométrie (`importHydrate` regarde aussi les annulations d'assemblage).
+
+**Corrigé au passage** :
+- Suppression définitive d'une pièce sur deux : « nouveau fichier illisible » (STEP réduit à une pièce). Sa couleur passe au corps ; noms de faces traduits aussi.
+- Pièce supprimée temporairement : elle revenait dans le solide dès qu'une fonction suivait l'import (perçage, échelle) ; les autres faces gardent leur nom (`importRejeuSans`).
+- Sans couleurs dans le fichier, retirer une pièce repeignait les suivantes.
+- STEP d'un composant lu en fond après l'ouverture : ses pièces n'apparaissaient dans l'arbre qu'au clic suivant.
+
+**Panneaux d'assemblage** (Fred) : « Plans des repères » décoché par défaut ; Position, Distance et Angle X / Y / Z sur une ligne chacun, lettre au-dessus de la case (panneau Relations entier à l'écran).
+
+**Vérifié** : vérin de Fred (copie hors dépôt) — tige sortie, 4 relations et 2 vis inchangées, mêmes positions, même vue, Ctrl+Z / Ctrl+Y.
+
+**Tests** : `test_import_sous_composant` (STEP de deux pièces fabriqué par le test, MERLIN-37-000 : sous-ensemble de 14 pièces, pièces au fond, relations, noms, annulation, suppression définitive 2 → 1, rejeu sans la pièce supprimée) ; ci 312/312.
+
+## V1.8.18 - PLAN : les cotes retrouvent leurs références après une mise à jour du 3D (16/12/2026)
+
+Fred (MERLIN-43-005) : « Toujours des cotes qui perdent leurs refs après mise à jour 3D ! »
+
+**Causes** (trouvées en rejouant les 20 sauvegardes de MERLIN-43-005, plan de la version N sur le 3D de la version N+1) :
+
+- **cote entre deux traits d'axe** (« 20 ±0,01 » de la coupe) : l'axe était bien retrouvé, mais rien ne ramenait les points de la cote dessus. La cote gardait sa place et sa valeur d'avant ; les rappels tombaient à côté des axes ;
+- **axe vu de côté** (cylindre, coupe) : il n'avait aucune identité, l'axe le plus proche de l'ancienne place était pris (le mauvais dès qu'un trou bouge de plus que l'écart entre deux trous) ;
+- **cotation de perçage** posée sur un trait (vue de côté, coupe) à plus de 0,6 mm de lui : elle ne suivait rien. Vue de bout, son cercle se perdait dès que le trou bougeait de plus que son rayon (MERLIN-44-007 : trou déplacé de 11 mm, cotation restée dans le vide) ;
+- **élément supprimé** (arrondi R2,2 retiré) : la cote lisait le trait qui avait pris son numéro et affichait une valeur fausse (« R17,04 » au lieu de R2,2) ;
+- **intersections** posées sur un axe : même défaut que les axes vus de côté.
+
+**Correctif** (98-mep-73, 98-mep-70, 98-mep-86) :
+
+- un axe tiré d'un cylindre est désigné par ce qu'il porte : le ou les perçages (`h:fonction/point`) et les arêtes circulaires nommées. Il est retrouvé même masqué ou si les axes automatiques sont éteints ; un perçage sans trait dans la vue donne quand même son axe ;
+- les points désignés par un axe le suivent (`mepSuiviPtAxe`), en gardant leur place le long de lui. Les plans enregistrés avant se réparent seuls à l'ouverture : la « 20 ±0,01 » de MERLIN-43-005 revient sur ses axes ;
+- la cotation de perçage reste sur un trait ou un cercle de SON perçage (`mepSuiviPtTrou`, `mepSuiviCtrTrou`) ;
+- derniers recours prudents : pour une distance, une arête allongée ou fondue qui passe toujours sous le point ; un cercle déplacé, s'il est le seul de même rayon à moins de 10 mm ;
+- **cote perdue** : si l'élément coté n'existe plus, la cote garde sa dernière place et sa dernière valeur, jamais celle d'un autre trait. Elle est dessinée **en orange à l'écran** (jamais à l'export ni à l'impression) ; son panneau dit qu'elle est à supprimer ou à reposer. Pour les ordonnées, seules les valeurs perdues passent en orange.
+
+**Vérifié** en rejouant les sauvegardes NumPLans des plans de Fred (57 plans, 398 changements de 3D, 4 182 cotes ; plan de la version N sur le 3D de la version N+1, ancien et nouveau code) : aucune cote qui suivait ne se détache. Ancien code : 59 cotes détachées par le changement, aucune signalée, et des valeurs fausses (R17,04, 90° au lieu de 15°…) ; nouveau : 51, dont 44 en orange (les 7 autres sont des cotes reprises de la 3D dans des vues de détail, inchangées). MERLIN-43-005 suit tout son historique. À l'ouverture des dernières versions, l'orange ne marque que des cotes déjà restées dans le vide dans le fichier (trou ou arrondi déplacé de 3 à 5 mm, perçage M4 supprimé…).
+
+**Limites** : contours de cylindres, traits de coupe, STEP et composants d'assemblage restent suivis par leur forme seulement ; un axe automatique masqué ou allongé (`axHide`, `axExt`) est retenu par sa place et revient après un grand déplacement.
+
+**Tests** : `test_mep_suivi_axes` (vraie pièce : axes vus de côté, perçages et cercles déplacés, plan d'avant la correction, intersections, arête disparue puis revenue, cotation de perçage vue de bout, cercle déplacé ; 14 échecs sans la correction) ; tous les `test_mep_*` ; `npm run ci`.
+
+## V1.8.19 - PLAN : glisser le bout d'une cote pour la raccrocher à un autre élément (16/12/2026)
+
+Fred : « Peut-on ajouter une option pour réattribuer les arêtes perdues des cotes ? » — choix : glisser le bout, pour toutes les cotes.
+
+**Correctif** (nouveau 98-mep-78-cotes-reattribuer.js, 98-mep-80, 98-mep-60, 98-mep-95) :
+
+- cote sélectionnée : une pastille ronde sur chaque bout, là où elle touche la pièce (orange si l'élément a disparu) ; ordonnées : une pastille par valeur et une sur l'origine ; rayon, diamètre, cotation de perçage : une sur la flèche ;
+- on attrape la pastille et on la dépose sur une arête, un cercle ou un axe de la même vue (accrochages habituels) : la cote s'y raccroche, avec la même référence durable qu'une cote neuve, et garde sa place, son texte, sa tolérance. Aperçu pendant le glisser ;
+- règles : longueur → une arête droite (prise entière) ; angle → une arête ou un axe ; rayon / diamètre → un cercle ou un arc ; cotation de perçage → un cercle ou un trait d'un perçage (le perçage suivi change avec) ;
+- lâchée dans le vide, dans une autre vue ou sur un élément qui ne convient pas : rien ne change, le message dit pourquoi ; une seule étape d'annulation.
+
+**Test** : test_mep_suivi_axes (+7 contrôles : pastille orange, lâcher dans le vide, longueur perdue reposée sur le bord du haut puis qui le suit, bout d'une distance passé d'un bord à l'autre puis qui le suit). Essai à la souris dans le navigateur : cote 7,07 perdue → 200 sur le bord du haut, Ctrl+Z la remet.
+
+## V1.8.20 - Assemblage : la dernière pièce d'un STEP reste dans l'arbre et devient un composant à son tour (16/12/2026)
+
+Fred (vérin Festo importé, piston sorti en sous-composant) : « où est passé le corps du vérin ? » — « dans l'arbre ? Il est où ? » — « pour que je puisse le transformer en composant aussi ! ».
+
+**Cause** : un STEP réduit à une pièce n'a plus d'arborescence (pas de table des pièces) : le corps du vérin, toujours là en 3D, n'apparaissait plus que sous le nom du fichier en Modéliser, et nulle part en Assembler (le contenu propre de l'assemblage n'y est pas listé). Sortir la dernière pièce était refusé.
+
+**Correctif** (90-35, 42-arbre-modele) :
+
+- au partage, le nom de la pièce restée seule est noté sur la fonction (`piece1`) ; pour un partage d'avant, il est relu dans le fichier rangé (`importStepNomPiece` : nom de l'occurrence, sinon du produit) ;
+- ligne 🧊 à son nom sous la fonction du STEP (Modéliser), sous les Repères (Assembler) et dans le contenu d'un composant ; la pièce déjà sortie seule (le piston) a sa ligne, sans menu ;
+- clic droit → 🧩 Créer un sous-composant : le corps qui porte le STEP devient un composant (`importStepEnComposant`, par « composant depuis ce corps »), nommé comme la pièce, corps du même nom et de la même couleur, même place, une étape d'annulation ; depuis Assembler, on passe d'abord par la pièce ;
+- sous-composant de toutes les pièces d'un STEP : plus de refus, tout le STEP devient un composant, fichier entier.
+
+**Test** : test_import_sous_composant (+3 contrôles : ligne à son nom, nom relu dans le fichier, conversion et Ctrl+Z ; le cas « toutes les pièces » suit le nouveau comportement). Essai dans le navigateur sur le STEP du vérin de Fred : piston sorti, corps « …(highH) » visible en Assembler, clic droit → composant, deux composants côte à côte.
+
+## V1.8.21 - PLAN : une cote entre deux traits parallèles reste droite à la réouverture (16/12/2026)
+
+Fred (MERLIN-43-004, coupe A-A, « 10 H7 » affichée « 10,29 H7 » en biais) : « J'ai quand même pas mal de problèmes à la réouverture de mes plans ! » puis « il ne garde pas si la cote est horizontale ou verticale ! »
+
+**Cause** : depuis V1.7.8, une cote posée entre deux traits parallèles est enregistrée « alignée » (perpendiculaire aux traits, pour les traits penchés). Ses deux bouts étaient face à face à la pose ; quand le 3D change, chaque bout suit son trait et peut y glisser (trait raccourci) : la cote alignée penche et mesure la diagonale (10 → 10,29 ; 5 → 5,56 ; 46,3 → 46,30). Rien ne se souvenait qu'elle était horizontale.
+
+**Correctif** (98-mep-85, 98-mep-70 mepDistParallele / mepDistLigne) :
+
+- pose entre deux traits verticaux → cote horizontale (X) d'office ; entre deux traits horizontaux → verticale (Y) ; marquée `par` ;
+- à chaque mise à jour : cote alignée entre deux traits ou axes parallèles → horizontale ou verticale si les traits le sont ; sinon ses bouts sont remis face à face sur la partie commune des traits ; le trait de cote reste à sa hauteur ;
+- plans enregistrés avant : réparés à l'ouverture, seulement si les deux bouts sont DANS leur trait (une cote coin à coin, en diagonale, n'est pas touchée).
+
+**Contrôle sur 69 plans de Fred** (2 010 cotes, ancien / nouveau code) : 11 valeurs changent, toutes vers la valeur posée (10,29 → 10 ; 5,83 → 5 ; 5,11 → 5 ; 28,76 → 26,3 ; 7,32 → 3, enregistrée 3 ; 1,217 → 1,2) ; 77 cotes passent d'alignée à horizontale/verticale sans changer de valeur.
+
+**Test** : test_mep_suivi_axes (+3 contrôles, 2 échouent sans).
+
+## V1.8.22 - FAO : perçage sur le brut restant (17/12/2026)
+
+Fred : « Il faut pouvoir avoir la possibilité d'usiner des trous en fonction du brut restant et non de la pièce finie ? L'idée est de prendre une série de trous et de commencer l'entrée de l'usinage sur le brut restant et la pièce finie ! » ; choix : départ sur le brut restant, fond sur la pièce finie, pour toute la gamme.
+
+**Avant** : chaque trou partait du dessus du trou de la pièce finie. Face pas encore surfacée : le foret arrivait en rapide dans la matière ; poche déjà vidée : il perçait dans l'air.
+
+**Correctif** (89-fao-percage faoDrillRestApply / faoDrillRestSet / faoDrillRestRows, 88-fao-57 faoRestOn / faoRestPrev) :
+
+- case **Brut restant (opérations précédentes)** dans la fiche d'un perçage (`op.brut='restant'`) : les opérations actives placées avant sont rejouées sur la carte du brut restant (faoRestMap, 3+2 compris), **sauf les perçages** (un pointage ou un pré-trou ne creuse que l'intérieur du trou : le taraud ou l'alésoir part quand même du dessus) ;
+- pour chaque trou, le plan R devient le plus haut point de matière sous le disque de l'outil (Ø de l'outil ou du trou, le plus grand ; dessus d'un brut-corps compris) ; le fond reste celui de la pièce finie, le débourrage compte depuis ce départ ; trou sans matière au-dessus de sa pointe : retiré ;
+- toute la gamme : la case suit sur les perçages du posage qui partagent un trou ; la gamme automatique la transmet à toutes ses opérations ; réglage **Départ des trous : Pièce finie / Brut restant** dans les réglages de la gamme (fiche du posage, onglet Perçage) ;
+- clé du parcours : celles des opérations d'avant (à régénérer quand l'une change) ; fiche : bilan (trous plus hauts, plus bas, retirés).
+
+**Test** : test_fao_percage_brut_restant (22 contrôles : départ Z35 sans rien avant, Z30 après surfaçage, Z25 dans une poche, trou retiré sous une poche plus profonde, pointage ignoré, clé, gamme, plan R du cycle, fiche).
+
+## V1.8.23 - FAO Perçage : trou de STEP fraisé pour une vis FHC → « Fraisure » proposée d'office (17/12/2026)
+
+Fred : « FAO : Perçage → Fraisure. Qu'y a-t-il de prévu pour les trous fraisés issus de ConceptCAD ou de STEP ? », puis « Oui, fais-le » (proposer la fraisure d'office quand le cône correspond à une vis FHC).
+
+**Avant** : dans la fenêtre « Gamme de perçage », un trou de STEP avec un cône à l'entrée était proposé en « Trou lisse » : le cône était pris pour un chanfrein et il fallait choisir « Fraisure » à la main, groupe par groupe.
+
+**Correctif** (89-fao-percage `faoStepFhcOf`, `faoStepHoleDefault`) : un cône à l'angle d'une tête de vis FHC (ISO 10642 à 90°, ASME B18.3 à 82°, ± 1,5°), de Ø compris entre 90 % du Ø de tête et le Ø de fraisure du Perçage + 1 mm, sur un trou de Ø de passage de cette vis (fin à large, 90 à 112 % du passage moyen) → « Fraisure » choisie d'office, la liste affiche « (vis FHC M6) ». Les autres cônes (petit chanfrein, autre angle, autre Ø) restent en « Trou lisse ». Un choix déjà enregistré pour le posage n'est pas touché ; l'étage du dessus d'un trou étagé reste proposé en lamage.
+
+**Test** : test_fao_alesage_gamme (+4 contrôles : Ø6,6 fraisé Ø13 à 90° vu comme un STEP → M6 et Fraisure, libellé, chanfreins et autres angles laissés en trou lisse, passage fin / pouces à 82° / M3).
+
+## V1.8.24 - FAO : le surfaçage ne passe plus sur une face déjà usinée (17/12/2026)
+
+**Demande de Fred** : « Surfaçage → restreindre le nb de passe à la matière réellement enlevée. Bien souvent la dernière passe se fait sur une face totalement usinée ! »
+
+**Cause** : le zigzag allait toujours jusqu'à une dernière ligne posée sur le bord du brut, même quand la ligne d'avant avait déjà dégagé ce bord. Brut de 80 de large, fraise Ø10, écart 6 : la ligne Y 78 coupe jusqu'à Y 83, puis une 15ᵉ ligne en Y 80 repassait à vide sur la face finie. Le cas se présente pour la plupart des largeurs.
+
+**Correctif** (88-fao-30 faoFacingLignes) : le zigzag s'arrête dès que la ligne faite dépasse le bord opposé du brut ; même règle à chaque passe en Z (le niveau suivant repart de la dernière ligne, sans déplacement en travers), pour la finition « toujours dans le même sens » et pour le compteur de lignes de la fiche. Mode « Passes » imposé (anciens documents) : inchangé. Seuls ces surfaçages sont à recalculer (clé « sans-ligne-vide », PARCOURS_VER inchangé).
+
+**Test** : test_fao_surfacage_finition (+12 contrôles : aucune ligne sans matière neuve, bords et coins toujours couverts, 5 écarts × 4 largeurs, passes en Z, finition) ; test_fao 008 et 019 mis à la nouvelle règle (14 lignes au lieu de 15).
+## V1.8.25 - FAO Perçage : fraisure à la fraise boule, en hélice qui remonte le cône (17/12/2026)
+
+Fred : « Les fraisures, pour le moment, sont faites avec un outil conique. J'aimerais pouvoir faire les fraisures avec une fraise boule, donc en m'appuyant sur les surfaces, et en partant d'en bas. » Choix : hélice continue, pas réglé par la hauteur de crête, fraisures seulement (pas les chanfreins de trous).
+
+**Nouveau** (89-fao-percage `faoCskBallGeom`, `faoCskBallPlan`, `faoGenCskBallPlan`, `faoCskBallTool` ; 88-fao-50 dispatch ; 88-fao-60 post) :
+
+- réglage de la gamme « Fraisure » (fiche du posage, fenêtre « Gamme de perçage ») : troisième choix **Fraise boule (hélice sur le cône)** → opération au cycle `cskball` ; aussi choisissable dans la liste Cycle d'une opération ;
+- parcours par trou : descente au centre du trou percé, approche jusqu'au bas du cône, un tour en bas, hélice qui monte en restant tangente au cône (centre de la boule à ρ du cône, côté vide), un tour en haut, recul de 0,5 mm perpendiculaire au cône, remontée ; en avalant (G3) ; tours en arcs, hélice en petites droites (écart de corde ≤ 2 µm) ;
+- montée : pas le long du cône = 2√(c(2ρ − c)) pour la crête c (champ **Crête** de l'opération, 0,005 mm par défaut), arrondi à un nombre entier de tours ; la fiche affiche la boule, la fraisure, le nombre de tours et la montée par tour, ou pourquoi c'est impossible (boule trop grosse, trou trop court) ;
+- outil : plus grande fraise boule de la bibliothèque entre 30 et 85 % du Ø du trou, sinon créée (≤ 70 %, ex. Ø4 pour Ø6,6) ;
+- G-code : pas de cycle de perçage, G1/G3 comme un fraisage hélicoïdal (G501 du Fagor compris).
+
+**Test** : test_fao_fraisure_boule (nouveau, 15 contrôles : gamme et outil, boule jamais dans la matière et tangente au cône sur 2 065 points, un tour en bas puis en haut, hélice qui ne fait que monter, crête 0,005 → 18 tours de 0,19 mm, crête 0,02 → 9 tours, G3 Siemens et Fagor, boule trop grosse refusée, réglage par défaut inchangé) ; inscrit dans run.cjs et la suite rapide.
+
+## V1.8.26 - Simulation : une couleur par outil sur la matière, comme Fusion (17/12/2026)
+
+Fred : « Pourrait-on ajouter une couleur par outil, comme le fait Fusion360? » Choix : sur la matière simulée (pas sur les trajets de l'aperçu).
+
+**Nouveau** (88-fao-74-couleurs-outils, nouveau fichier ; 88-fao-70, 76, 77, 78, 79) :
+- chaque point du parcours reçoit le numéro de son outil (1, 2, 3… dans l'ordre où les outils entrent en jeu dans le posage, `faoTcIndex`), transmis avec chaque coupe par `faoEngSegments` ;
+- moteur « cartes » : la 3e texture de chaque carte (direction radiale) passe de RG à RGBA ; la coupe qui gagne le test de profondeur y écrit son outil en B. Dessus d'une colonne = son outil, paroi = l'outil de la colonne basse qui l'a creusée, flanc du brut = jamais taillé ; colonnes instanciées (76) et lancer de rayons des posages 3+2 (77) ;
+- moteur « lisse » : 2e cible 3D d'un octet par échantillon, remplie par une 2e passe (le numéro dans tout le vide que l'outil occupe, le dernier pas gagne) ; le rendu lit le numéro juste au-dessus de la surface touchée ;
+- 12 couleurs qui tournent ; matière jamais taillée et taille en JavaScript (sans WebGL2) : aspect choisi (beige, aluminium) ;
+- case « couleur par outil » dans la barre de lecture (gardée dans le navigateur), légende outil → couleur en bas à gauche, retirée en quittant.
+
+Rien ne change dans les parcours, les caches ni le G-code.
+
+**Test** : test_fao_couleur_outil (nouveau, 17 contrôles : numéros dans l'ordre d'usinage, un par point, transmis avec chaque coupe, case et légende, palette, libellés) ; inscrit dans run.cjs et la suite rapide. gpu.spec « couleur par outil » sur la vraie carte graphique (RTX 5070 Ti) : Axe, surfaçage T1 puis finition boule T3 — cellules sous le surfaçage toutes à T3, aucune cellule taillée sans outil, brut intact sans couleur, numéros 1 et 2 dans la cible 3D du moteur lisse ; vue de dessus changée par la case dans les trois affichages, bas du flanc du brut inchangé (échouait avant la correction des flancs : 32 300 pixels sur 32 300), shaders compilés ; npm run test:gpu 5/5.
+
+## V1.8.27 - Vue CAO / FAO : matériaux réalistes et verre déformant (17/12/2026)
+
+Fred : « Rendu dans CAO et FAO -> je trouve que certains matériaux, comme le verre, ne sont pas réalistes dans le monde CAO/FAO » ; choix : les trois pistes, avec des cases à cocher (« Verre déformant »).
+
+**Avant** : vue Actuel (CAO) : toutes les pièces au même aspect satiné, le matériau ne donnait que la couleur ; verre = pièce rendue laiteuse (opacité 0,27, voile), reflets éteints par la transparence ; ambiances : métaux justes, verre toujours terne.
+
+**Correctif** (98-rendu-vue2-reel, 98-rendu-vue vEnvPatch / vEnvTick) : deux cases dans ⚙ Réglages de vue → Affichage, enregistrées sur le poste :
+
+- **Matériaux réalistes** (cochée par défaut) : vue Actuel : chaque pièce à matériau prend son éclat (métal ×0,7, rugosité ≥ 0,3 et reflets ×2,2 pour un métal : un alu poli devenait noir dans l'ambiance sombre de la vue) ; verre et transparents dans tous les environnements : clair (alpha de base tiré de « Transparence »), reflets ajoutés en entier au lieu d'être atténués (couleur = (corps·a + reflets) / A), bords plus opaques teintés (vert du verre clair, sinon couleur du matériau) ; vue Actuel : matériau et couleur de CAO, ambiances : apparence de RENDU ; décochée : aspect CAO d'avant (applyBodyStyle) ;
+- **Verre déformant** (décochée par défaut, active avec la précédente) : copie de la forme en MeshPhysicalMaterial à transmission (enfant glassPhys : indice du matériau, épaisseur = plus petite dimension, teinte par l'épaisseur), le corps n'est plus dessiné (colorWrite) mais garde sélection et arêtes ; ambiances : image cachée de la transmission en sortie linéaire (vTransRT), sinon le fond vu à travers était converti deux fois ;
+- vue en veille réveillée au changement de case (viewWake).
+
+**Test** : rendu.spec « matériaux réalistes, verre clair, verre déformant » (cases, verre clair puis laiteux, copie à transmission et épaisseur, ambiance Studio, retrait, alu poli 0,7 / 0,35, aucune erreur WebGL) ; essai navigateur sur Cache Piles (verre, barre rouge derrière, Atelier, alu poli, laiton) ; ci 315/315.
+
+## V1.8.28 - Simulation : contrôle des collisions 5 à 12 fois plus rapide, mêmes contacts (17/12/2026)
+
+Suite de la question de Fred sur sa carte graphique (RTX 5070 Ti) : le bouton **⚠ Collisions** tournait sur le processeur, 4,5 s à 3 min sur une poche de 200 × 150 mm. Fred : « Oui, vas-y ». Mesure avant de choisir : 96 % du temps dans `faoCollAt` (≈ 1 000 colonnes de la carte lues à chaque millimètre de trajet), 3 % dans la taille. La carte graphique aurait dû être interrogée à chaque millimètre (chaque contrôle dépend de la matière enlevée juste avant) : sauter les zones sans contact possible est plus simple, exact et marche partout.
+
+**Correctif** (88-fao-71 `faoCollBmBuild`, `faoCollBmFix`, `faoCollCarve`, `faoCollUb`, `faoCollZIn`) :
+- la carte du contrôle garde le plus haut point de la matière par bloc de 8 × 8 colonnes ; la taille du contrôle (`faoCollCarve`) recalcule les blocs touchés (un maximum en retard est trop haut, jamais trop bas) ;
+- `faoCollAt` : d'abord le plus haut bloc contre la silhouette juste hors de la fraise (le plus souvent : rien, fini) ; sinon chaque bloc est borné par la silhouette à son rayon le plus proche de l'axe (elle ne fait que monter avec le rayon ; silhouette non monotone : son point le plus bas) et sauté s'il ne peut ni dépasser la tolérance ni battre l'interférence déjà trouvée ;
+- colonnes lues dans le même ordre qu'avant : mêmes contacts, mêmes interférences, même pièce en cause (porte-outil / queue).
+
+Mesures (poches 200 × 150, deux opérations, ancien → nouveau, résultat identique au pas près dans tous les cas) : sans collision, ae 2 → 12,7 s → 1,07 s, ae 1 → 47,0 s → 3,83 s (× 12) ; avec des milliers de pas en collision (lus en entier) : × 5 à × 9 (ae 0,5 : 95,2 s → 10,1 s).
+
+**Test** : test_fao_collision +3 (10a : poches avec collisions, même résultat que la lecture colonne par colonne, au pas près ; 10b : colonnes lues 9 143 832 → 85 841 ; 10c : maximum de chaque bloc exact après la taille).
+
+## V1.8.29 - FAO : brut « résultat d'un posage » lisse, taillé par le moteur de la simulation (17/12/2026)
+
+Fred : « FAO : Brut restant entre posage -> […] le rendu du brut restant est dégradé. Que peux-tu faire pour qu'il soit proche du brut restant de l'usinage, lisse et de qualité ? », puis « Via la carte CUDA ou autre ? » et « Oui, fais-le ».
+
+**Avant** (V1.6.1) : le brut d'un posage « Résultat d'un posage » venait d'une grille de colonnes vue du dessus (pas ≥ 0,5 mm) : paroi verticale = rampe d'une maille (à 0,25 mm de la paroi : 15 au lieu de 20 ou 10), contour des poches en escalier, aperçu à facettes, matière gardée sous une poche 3+2. La simulation « Lisse » du posage suivant partait de cette forme.
+
+**Correctif** :
+- 89-fao-brut-posage `faoBpSdfCarve` : les parcours en mémoire du posage source sont rejoués dans le champ de distance du moteur « Lisse » (88-fao-78) : sur la carte graphique (`faoSdfCInit` / `faoSdfCQueue` / `faoSdfCFlush`, 8 M échantillons, champ relu couche par couche : `faoSdfCRead`, libéré sans toucher au rendu de la simulation : `faoSdfCFree`), sinon sur le processeur (2 M échantillons) ; forme réelle des outils (pointes, 3 tailles, fraises à fileter), 3+2 exact ;
+- `faoBpSdfMesh` : « surface nets » sur tout le champ, blocs cousus (`faoSdfChunk` avec sommets partagés) : maillage fermé et lisse ;
+- chaîne de posages : le champ du source est relu directement dans le repère du posage (`faoBpFieldFor`, une application affine + lecture trilinéaire), sans repasser par les triangles ; la simulation « Lisse » d'un posage au brut « résultat d'un posage » part aussi de ce champ (`faoSdfStockField`) : même matière qu'en fin de simulation du source ;
+- brut = corps (simulation « Lisse ») : matière entre le DESSOUS et le dessus du corps à chaque colonne (avant : tout ce qui est sous le dessus) — une poche faite par-dessous reste vide ; boîte du brut calculée sans `Math.hypot` (création du champ ×2 plus rapide) ;
+- aperçu du brut (voile orange) : sommets partagés, repoussé derrière une surface confondue : plus de rayures sur la matière simulée ;
+- fiche du posage : « moteur « Lisse », carte graphique, pas … mm » ; empreinte du brut marquée « lisse1 » : les posages qui en dépendent passent une fois « à régénérer ».
+
+Mesures (brut 100 × 80 × 20, poche + surfaçage incliné 3+2, RTX 5070 Ti) : carte 0,4 s au pas 0,28 mm (606 k triangles), processeur 0,6 s au pas 0,44 mm ; à 0,25 mm de part et d'autre d'une paroi : 19,90 / 10,03 (avant 15 / 10) ; un fond peut ressortir d'un cinquième de pas au plus, toujours côté matière.
+
+**Test** : test_fao_brut_posage +4 (7a paroi nette, 7b maillage fermé, 7c champ relu en chaîne, 7d repli processeur ; 4e : fond à moins d'un cinquième de pas) ; gpu.spec « brut résultat d'un posage » (taille sur la carte = taille JavaScript à 0,04 mm hors des arêtes, paroi nette, posage retourné, surfaçage incliné) ; test:gpu 6/6 ; essai navigateur (posage retourné, simulation « Lisse » : poche aux coins arrondis, plus de rayures).
+
+## V1.8.30 - Vue CAO / FAO : la transparence du verre ne reste plus collée après un changement de matière (17/12/2026)
+
+Fred : « quand on met du verre, il y a une sorte de transparence qui est mise et qui ne disparaît pas en changeant de matière. Il faut le faire à la main et pourtant, la transparence est à 0 ! Il faut bouger les curseurs et revenir à 0 pour ne plus en avoir ! »
+
+**Cause** (V1.8.27, 98-rendu-vue2-reel) : le verre clair règle la matière de la pièce (opacité ≈ 0,05, composition du verre uGlR). Une pièce qui quittait le verre par le **matériau de rendu** (clic droit, atelier RENDU) gardait ces réglages : rien ne rappelait l'aspect CAO du corps, seul un curseur de la fiche (applyBodyStyleLive) le faisait. Dans une ambiance (Studio…), même par la fiche, la composition du verre restait aussi active.
+
+**Correctif** : mReelUnglass — à la première image où la pièce n'est plus en verre (autre matériau ou « Sans matériau »), la matière reprend ses valeurs d'avant le verre, la composition est coupée, puis l'aspect CAO du corps est réappliqué (transparence de la fiche, passes intérieures, voile des arêtes) ; composants d'assemblage : leurs valeurs d'origine.
+
+**Test** : rendu.spec « matériaux réalistes » +4 étapes (Studio : rendu verre → acier → opaque ; verre → « Sans matériau » → opaque) ; échoue sans la correction (étape acier).
+
+## V1.8.31 - Assemblage : matériau pièce par pièce d'un STEP importé (17/12/2026)
+
+Fred : « Assemblage : Import STEP -> pouvoir choisir une couleur par pièce et non que pour l'assemblage. Pour l'heure, on peut choisir la transparence par pièce mais pas sa couleur, qu'elle soit de type CAO ou rendu » ; choix : « Matériau CAO + rendu ».
+
+**Avant** : une pièce d'un STEP n'avait qu'une couleur (🎨, V0.99.40), sans aspect : le fini (métal, plastique, verre) restait celui du corps, et l'atelier RENDU dessinait tout le STEP d'une seule couleur (les couleurs des pièces y étaient perdues). Dans la pièce ouverte, un gros STEP suivi de fonctions ne suivait pas une couleur changée avant le rejeu suivant.
+
+**Correctif** :
+- `f.occMat` = {n° de pièce : clé du matériau} (90-30 `importOccMatOf`, `importSetOccMat`) : clic droit sur une pièce (arborescence ou vue 3D) → **🧪 Matériau** (même liste que la fiche d'un corps). Comme pour un corps : la pièce prend la couleur du matériau (`importOccColOf` la fournit), la couleur reste modifiable ensuite (🎨) et le matériau garde son fini ; « — Aucun — » retire le matériau en gardant la couleur. Annulable, enregistré ;
+- image d'assemblage (47) : `importMatSplit` met chaque matériau (et chaque couleur) à part, comme les pièces en verre : apparence CAO (`cm`, Matériaux réalistes) et de RENDU (`rl`) de la pièce ;
+- atelier RENDU (98-rendu) : en pièce ouverte, les pièces à matériau à part aussi (`rdMatParts`) ; les couleurs par pièce sans matériau de rendu sont gardées (comme la vue réaliste) ;
+- gros STEP suivi de fonctions : couleurs reposées sur place, d'après la table face → pièce (`importGrosColors`), sans rejeu ;
+- suppression définitive (90-34) : matériaux renumérotés ; une seule pièce restante : le corps prend son matériau.
+
+Essai sur MERLIN-44-000 (nha5289602_asm + Déplacer + Perçage, dans l'assemblage) : laiton, chrome, alu anodisé bleu sur trois pièces, vus en Assembler et à l'atelier RENDU. Le découpage prend 3 ms ; chaque retouche d'apparence d'une pièce de ce STEP refait l'image du composant (rejeu, ~20 s, comme une couleur avant).
+
+**Test** : test_import_materiau_piece (25 contrôles : lecture, couleur du matériau, pose et retrait, image d'assemblage, verre / masquées / supprimées laissées, suppression définitive, gros STEP, menus).
+
+## V1.8.32 - Assemblage : couleur, matériau, transparence d'une pièce de STEP sans attente (17/12/2026)
+
+Fred : « Oui, vas-y » (supprimer les ~20 s figées à chaque changement d'apparence d'une pièce d'un STEP vu depuis l'assemblage).
+
+**Avant** : chaque couleur, matériau ou transparence choisi sur une pièce d'un STEP depuis l'assemblage rejouait tout son composant pour refaire son image (MERLIN-44-000, STEP + Déplacer + Perçage : 20 à 40 s figées), Ctrl+Z aussi. Juste après l'ouverture, tant que le STEP était relu en fond, le premier changement ne s'affichait pas du tout (rejeu sans le STEP, image gardée inchangée).
+
+**Correctif** :
+- 47-assemblage-repeindre (nouveau) : la capture note sur chaque maillage tiré d'un STEP de quoi le refaire (`it.imp` : groupes de triangles et n° de pièce, morceaux à part) ; `asmSnapRepeindre` recoud le corps, repeint les couleurs (`importDefCoul`), redécoupe verre et matériaux, remplace les maillages de l'image et range la nouvelle image (clé à jour, même empreinte) ;
+- `importFeatEdit` (90-30) : retouche d'apparence d'une pièce d'un autre composant → image repeinte ; rejeu seulement si l'image n'a pas de quoi (image d'un ancien cache : une fois, ensuite c'est noté) ;
+- Ctrl+Z / Ctrl+Y (46 `asmRestore`) : si seule l'apparence des pièces de STEP change (`asmApparenceSeule`), posée sur les fonctions en place et image repeinte ;
+- cache des images (47-assemblage-cache) : `imp` rangé et relu (vérifié par `asmImpNorm`) ;
+- STEP encore lu en fond : la retouche est notée (message), l'image est refaite dès la fin de la lecture.
+
+Mesures (MERLIN-44-000, 1,5 M de sommets) : matériau 0,1 s, couleur 0,09 s, transparence 0,08 s, Ctrl+Z 0,3 s (avant : 20 à 40 s chacun) ; image repeinte identique à celle d'un rejeu complet (positions et couleurs, essai sur trois boîtes).
+
+**Test** : test_import_materiau_piece +13 (G1-G9 repeint : recousu, peint, découpé, verre, retour au corps seul, refus sans métadonnée ; H1-H3 Ctrl+Z d'apparence seule, métadonnées relues).
+
+## V1.8.33 - Assemblage, mode Modéliser : la vue tourne autour du point cliqué, sur toutes les pièces affichées
+
+Demande de Fred : « Assemblage : Mode Modéliser -> la rotation et le point ne sont pas comme dans les autres modes ! »
+
+**Cause** (`src/10-scene-3d.js`, `viewHitAt`) : en Modéliser dans une pièce de l'assemblage, seuls la pièce et ses sous-composants comptaient pour le point sous la souris (choix de V0.21.14). Un clic glissé sur une pièce voisine (frère ou parent) était ignoré : la vue tournait autour du centre de la pièce éditée, et le point orange s'y posait, loin de la souris. En Assembler et en pièce seule, on tourne autour du point cliqué.
+
+**Correctif** : `asmCtxSub(true)` donne tous les composants affichés autour de la pièce ; `viewHitAt` les vise tous (pivot de rotation, point orange et centre du zoom à la molette, comme en Assembler). Dans le vide, le centre reste la pièce éditée et ses sous-composants (`orbitPivot`, inchangé). Composants masqués : pas visés.
+
+Essai : Test Assemblage, Goupille en Modéliser, clic sur la Base : pivot sur la face de la Base sous la souris (18,95 ; −18,95 ; 15) au lieu du centre de la goupille (0 ; 0 ; 17,5).
+
+**Test** : test_vue_centre +5 (s15-s17 : tous les composants visés sous la souris, seul le sous-composant pour le centre dans le vide, composant masqué ignoré ; branchement de `viewHitAt` et `orbitPivot`) — s15 échoue sans la correction.
+
+## V1.8.34 - Pièce ouverte : couleurs et matériaux des pièces d'un STEP déplacé enfin visibles (17/12/2026)
+
+Fred : « on le voit bien en mode assemblage, mais pas dans le mode édition du composant ! »
+
+**Cause** : dans la pièce ouverte (Modéliser), un STEP suivi d'un Déplacer puis d'autres fonctions (nha5289602_asm : STEP + Déplacer + Perçage) n'est plus le maillage de l'import : c'est le solide remaillé. Ses couleurs étaient retrouvées en cherchant, pour chaque triangle, le triangle le plus proche du maillage de l'import — resté à l'origine, lui. Corps déplacé : rien trouvé, toute la pièce de la couleur du corps (couleurs, matériaux et pièces vertes ou laiton invisibles), alors que l'image d'assemblage, faite autrement, les montrait.
+
+**Correctif** (90-30) :
+- gros STEP suivi de fonctions : couleurs posées d'après la table exacte face → pièce déjà connue (`importGrosColors` dans `importGrosVue`), plus de recherche par proximité ;
+- autres STEP déplacés puis suivis de fonctions : le point cherché est ramené à la place d'origine du STEP (`importBodyMoveInv`, Déplacer inversés) ; empreinte des couleurs gardées avec les Déplacer.
+
+Vérifié sur MERLIN-44-000, pièce nha5289602_asm ouverte : toutes les pièces vertes (110 sur 110), puis laiton + rouge visibles.
+
+**Test** : test_import_materiau_piece +4 (I1-I4 : Déplacer inversé, étapes composées, autre corps, Déplacer avant l'import).

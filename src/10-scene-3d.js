@@ -526,7 +526,7 @@ function viewHitAt(cx,cy){
     if(typeof faoPoseGrp!=='undefined'&&faoPoseGrp&&faoPoseGrp.parent&&faoPoseGrp.parent.visible!==false)
       faoPoseGrp.traverse(o=>{if(o.isMesh&&o.visible&&o.userData&&o.userData.faoStock)objs.push(o);});
   }catch(e){}
-  try{if(!(typeof asmMode!=='undefined'&&asmMode==='asm'))asmCtxSub().forEach(m=>prev.push(m));}catch(e){} // raycast coupé : lancé à la main
+  try{if(!(typeof asmMode!=='undefined'&&asmMode==='asm'))asmCtxSub(true).forEach(m=>prev.push(m));}catch(e){} // raycast coupé : lancé à la main
   if(!objs.length&&!prev.length)return null;
   let hits=[];try{hits=objs.length?rayc.intersectObjects(objs,false):[];}catch(e){}
   if(prev.length){
@@ -622,10 +622,14 @@ function viewPanBy(dx,dy,D){
 }
 // V0.21.14 : mode Modéliser — sous-composants du composant actif dessinés autour de la pièce (asmCtx, 47) :
 // ils servent au pivot de rotation comme les occurrences sélectionnables du mode Assembler
-function asmCtxSub(){
+// V1.8.33 (Fred : « Mode Modéliser -> la rotation et le point ne sont pas comme dans les autres modes ») :
+// all = tous les composants affichés autour de la pièce (frères, parents compris) — le point sous la souris
+// sert de pivot et de centre du zoom comme en Assembler ; dans le vide, le centre reste la pièce éditée
+// et ses sous-composants (asmCtxSub() sans argument)
+function asmCtxSub(all){
   const out=[];if(typeof scene==='undefined'||!scene)return out;
   const G=scene.getObjectByName('asmCtx');if(!G||G.visible===false)return out;
-  G.children.forEach(g=>{if(g.userData&&g.userData.sub&&g.visible!==false)g.traverse(m=>{if(m.isMesh&&m.geometry&&m.visible!==false)out.push(m);});});
+  G.children.forEach(g=>{if(g.userData&&(all||g.userData.sub)&&g.visible!==false)g.traverse(m=>{if(m.isMesh&&m.geometry&&m.visible!==false)out.push(m);});});
   return out;
 }
 // pivot hors pièce : centre des pièces visibles (+ brut en FAO) ; mode Placer : repère / occurrence

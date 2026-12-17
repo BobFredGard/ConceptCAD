@@ -292,18 +292,20 @@
        d'axe était recherché parmi les ARÊTES : l'arête parallèle la plus proche (bord d'un lobe) le
        remplaçait et le point sautait. Un axe se retrouve parmi les axes : même clé, sinon le plus proche. */
     let axs=null;
+    mepSuiviPerdu.delete(h);
     const axList=()=>{if(!axs){axs=[];try{axs=mepAxisLines(mepSheetOfView(v),v)||[];}catch(e){}}return axs;};
     const ne=h.e.map(s=>{
       if(s.ak){
-        const L=axList(),same=L.find(p=>p.ak===s.ak&&p.t===s.t);
-        if(same)return mepSnapEntOf(same);
+        const L=axList(),H={ak:s.ak,sk:s.sk,id:s.id},same=mepSuiviAxeAuto(mepSheetOfView(v),v,H); // par son identité (98-mep-73)
+        if(same&&same.t===s.t){const o=mepSnapEntOf(same);if(H.sk)o.sk=H.sk;if(H.id)o.id=H.id;return o;}
+        if(String(s.ak)[0]==='a'){mepSuiviPerdu.add(h);return s;}
         if(s.t==='L'){const e=mepAxisTrackLine({els:L.filter(p=>p.t==='L')},s,null);return e?mepSnapEntOf(e):s;}
         let b=null,bc=Infinity;
         L.forEach(p=>{if(p.t!==s.t)return;const c=Math.hypot(p.cx-s.cx,p.cy-s.cy)+Math.abs(p.r-s.r);if(c<bc){bc=c;b=p;}});
         return b&&bc<=Math.max(3,s.r)?mepSnapEntOf(b):s;
       }
       if(mepSuiviVu.get(s)===g)return s;
-      if(s.t==='L'){const R=mepSuiviTrouve(v,g,s,()=>mepAxisTrackLine(g,s,null));return R?garde(R,s):s;}
+      if(s.t==='L'){const R=mepSuiviTrouve(v,g,s,()=>mepAxisTrackLine(g,s,null));if(!R)mepSuiviPerdu.add(h);return R?garde(R,s):s;}
       const R=mepSuiviTrouve(v,g,s,null);if(R)return garde(R,s);
       let b=null,bc=Infinity;
       (g.els||[]).forEach(e=>{
@@ -311,6 +313,7 @@
         if(Math.abs(e.r-s.r)>Math.max(0.05,0.2*s.r))return;
         const c=Math.hypot(e.cx-s.cx,e.cy-s.cy)+Math.abs(e.r-s.r);if(c<bc){bc=c;b=e;}
       });
+      if(!(b&&bc<=Math.max(3,s.r)))mepSuiviPerdu.add(h);
       return b&&bc<=Math.max(3,s.r)?garde({e:b,p:b},s):s;
     });
     let p=null,bd=Infinity;

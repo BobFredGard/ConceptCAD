@@ -5,6 +5,7 @@ const SUITES = [
   'test_processeurs_libres',
   'test_step_tri',
   'test_import_suppression_definitive',
+  'test_import_sous_composant',
   'test_fil_esquisses',
   'test_hote_face_exacte',
   'test_noms_jumelles',
@@ -79,6 +80,7 @@ const SUITES = [
   'test_fao_outils',
   'test_fao_outils_fichier',
   'test_fao_collision',
+  'test_fao_couleur_outil',
   'test_fao_catalogue',
   'test_fao_copier_coller',
   'test_fao_posage_menu',
@@ -89,6 +91,7 @@ const SUITES = [
   'test_fao_percage',
   'test_fao_percage_pointe',
   'test_fao_percage_volume',
+  'test_fao_percage_brut_restant',
   'test_fao_filetage_fraise',
   'test_fao_trous_vote',
   'test_export_stl_finesse',
@@ -197,6 +200,7 @@ const SUITES = [
   'test_mep_angle_texte',
   'test_mep_cotes_suivi',
   'test_mep_suivi_reel',
+  'test_mep_suivi_axes',
   'test_mep_cote_paralleles',
   'test_mep_angle_fleches_dehors',
   'test_mep_rotation_vue',
@@ -301,6 +305,7 @@ const SUITES = [
   'test_noms_reouverture',
   'test_import_arbre',
   'test_import_edition_verre',
+  'test_import_materiau_piece',
   'test_export_step_import',
   'test_aimants',
   'test_export_freecad',
@@ -309,7 +314,8 @@ const SUITES = [
   'test_export_step_assemblage',
   "test_esquisse_reperes",
   "test_sk_decalage_outil",
-  "test_projection_import_ouverture"
+  "test_projection_import_ouverture",
+  "test_fao_fraisure_boule" // V1.8.25 : 3 s
 ];
 // liste reprise par tests/run-cible.cjs (tri des suites touchées) : lancée seulement en direct
 module.exports = { SUITES, TIMEOUT: 10 * 60 * 1000 };

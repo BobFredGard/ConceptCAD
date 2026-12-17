@@ -5,23 +5,22 @@
    développées, dans l'ordre d'usinage), dans la position de ce posage — pièce retournée comprise.
 
    MÉTHODE
-   · Repère du posage SOURCE : colonnes au pas p sur la boîte de son brut, de bas[c] à haut[c] —
+   · Repère du posage SOURCE, sur la boîte de son brut —
      la forme de départ de son brut (boîte, cylindre, corps, ou lui-même résultat d'un posage :
      maillage lu par le dessus ET le dessous, une face déjà usinée de l'autre côté est gardée).
-   · Parcours des opérations rejoués comme le brut restant (src/88-fao-57-brut-restant.js) :
-     faoMatterCarveSeg dans l'axe du posage, une carte par autre orientation (3+2) puis
-     intersection colonne par colonne. Les parcours sont ceux EN MÉMOIRE (même périmés) : rien
-     n'est recalculé en cachette, sauf une opération qui n'en a jamais eu.
-   · Maillage FERMÉ (dessus, dessous, flancs du bord) dans le repère monde, puis dans le repère
-     du posage qui l'utilise : ce maillage est le brut, exactement comme un corps choisi comme
-     brut (faoStockMeshOf : dessus du brut des parcours, simulation, contrôle des rapides).
+   · V1.8.28 : parcours des opérations rejoués par le moteur « Lisse » de la simulation (champ de
+     distance 3D, src/88-fao-78-moteurs-volume.js) — taille sur la carte graphique (même calcul que la
+     simulation, champ relu ensuite), repli sur le processeur. Forme réelle des outils (pointes, 3 tailles,
+     fraises à fileter), 3+2 et contre-dépouilles exacts. Les parcours sont ceux EN MÉMOIRE (même
+     périmés) : rien n'est recalculé en cachette, sauf une opération qui n'en a jamais eu.
+   · Maillage FERMÉ lissé (« surface nets » sur tout le champ, sommets partagés) dans le repère monde,
+     puis dans le repère du posage qui l'utilise : ce maillage est le brut, exactement comme un corps
+     choisi comme brut (faoStockMeshOf : dessus du brut des parcours, simulation, contrôle des rapides).
+     Avant (V1.6.1) : grille de colonnes vue du dessus, pas ≥ 0,5 mm — parois en pente d'une maille,
+     contours en escalier, matière gardée sous une poche 3+2.
    · Empreinte (sig) = brut du source + repère + clés des parcours lus : elle entre dans le brut
      du posage (job.stock.sig), donc dans la clé de ses parcours — régénérer le posage source
-     met ce posage « à régénérer ».
-   Limite : une matière en contre-dépouille vue du posage source (sous une poche latérale 3+2)
-   est gardée — plus de matière que la réalité, jamais moins : la fraise coupe dans le vide, sans
-   jamais entrer en rapide dans de la matière oubliée. */
-const FAO_BP_NODES=160000; // nœuds au plus par carte (pas élargi au-delà)
+     met ce posage « à régénérer ». */
 let faoBpMemo=new Map();   // id du posage source -> {sig, mesh monde, n, ms}
 let faoBpBusy=new Set();   // posages en cours de calcul (garde contre les boucles)
 
@@ -116,144 +115,120 @@ function faoBpResult(A){
       }
       srcSig=String(s.solid)+'|'+(s.sig||'')+'|'+fp;
     }
-    const parts=[JSON.stringify(s),faoFrameSig(A),srcSig];
+    const parts=['lisse1',JSON.stringify(s),faoFrameSig(A),srcSig]; // V1.8.28 : moteur « Lisse »
     L.forEach(function(E,i){ parts.push(faoBpHash(ML[i].key)+(E.xf?'@'+JSON.stringify(E.xf):'')); });
     const sig=faoBpHash(parts.join('#'));
     const memo=faoBpMemo.get(A.id);
     if(memo&&memo.sig===sig)return memo;
-    // grille : nœuds sur la boîte du brut, bords compris
-    const W=+s.x1-+s.x0,H=+s.y1-+s.y0,z0=+s.z0,z1=+s.z1;
-    const p=Math.max(0.5,Math.sqrt(W*H/FAO_BP_NODES));
-    const nx=Math.max(2,Math.ceil(W/p-1e-6)+1),ny=Math.max(2,Math.ceil(H/p-1e-6)+1);
-    const X0=+s.x0,Y0=+s.y0,X1=+s.x1,Y1=+s.y1,nc=nx*ny;
-    // nœuds au pas p, le dernier rang posé sur le bord du brut
-    const xs=function(i){return Math.min(X0+i*p,X1);},ys=function(j){return Math.min(Y0+j*p,Y1);};
-    const top=new Float32Array(nc),bot=new Float32Array(nc);
-    // forme de départ
-    let srcMesh=null;
-    if(s.solid!=null){ try{ srcMesh=faoStockMeshOf(A); }catch(e){ srcMesh=null; } }
-    if(srcMesh){
-      top.fill(-1/0);bot.fill(1/0);
-      faoBpRaster(srcMesh,X0,Y0,p,nx,ny,top,bot,xs,ys);
-    }else if(s.cyl&&s.cyl.r>0&&Array.isArray(s.cyl.c)){
-      const C=s.cyl,c=C.c.map(Number),r=+C.r;
-      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=xs(i),y=ys(j),k=j*nx+i;
-        if(C.axis==='z'){ const inn=Math.hypot(x-c[0],y-c[1])<=r+1e-9; top[k]=inn?z1:-1/0; bot[k]=inn?z0:1/0; }
-        else{ const u=C.axis==='x'?y-c[1]:x-c[0],q=r*r-u*u;
-          if(q<0){top[k]=-1/0;bot[k]=1/0;}else{const e=Math.sqrt(q);top[k]=Math.min(z1,c[2]+e);bot[k]=Math.max(z0,c[2]-e);} }}
-    }else{ top.fill(z1);bot.fill(z0); }
-    // parcours rejoués (repère du posage A) — grille de calcul : centres de maille = nœuds
-    const h=new Float32Array(nc);for(let k=0;k<nc;k++)h[k]=top[k]>-1/0?top[k]:z0;
-    // centre de la maille (i, j) = X0 + i·p (le dernier rang, posé sur le bord, en est à moins d'un pas)
-    const g={pas:p,pz:Math.max(1e-3,z1-z0),nx:nx,ny:ny,nz:1,n:nc,ox:X0-p/2,oy:Y0-p/2,oz:z0,alive:new Uint8Array(nc).fill(1),
-      h:h,nrm:null,wn:null,sx1:X0-p/2+nx*p,sy1:Y0-p/2+ny*p,sz1:z1,full:z1};
-    const tilted={},corners=[];
-    [+s.x0,+s.x1].forEach(function(x){[+s.y0,+s.y1].forEach(function(y){[z0,z1].forEach(function(z){corners.push([x,y,z]);});});});
-    const mapFor=function(Ax){
-      const k=Ax.map(function(v){return Math.round(v*1e4)/1e4;}).join(',');
-      if(tilted[k])return tilted[k];
-      const F=faoMapFrame(Ax);
-      let u0=1/0,u1=-1/0,v0=1/0,v1=-1/0,w1=-1/0,w0=1/0;
-      corners.forEach(function(c){const u=c[0]*F.U[0]+c[1]*F.U[1]+c[2]*F.U[2],v=c[0]*F.V[0]+c[1]*F.V[1]+c[2]*F.V[2],w=c[0]*F.A[0]+c[1]*F.A[1]+c[2]*F.A[2];
-        if(u<u0)u0=u;if(u>u1)u1=u;if(v<v0)v0=v;if(v>v1)v1=v;if(w>w1)w1=w;if(w<w0)w0=w;});
-      let pq=p,mx=Math.ceil((u1-u0)/pq)+1,my=Math.ceil((v1-v0)/pq)+1;
-      while(mx*my>2e6){pq*=1.15;mx=Math.ceil((u1-u0)/pq)+1;my=Math.ceil((v1-v0)/pq)+1;}
-      tilted[k]={F:F,g:{pas:pq,pz:Math.max(1e-3,w1-w0),nx:mx,ny:my,nz:1,n:mx*my,ox:u0-pq/2,oy:v0-pq/2,oz:w0,alive:new Uint8Array(mx*my).fill(1),
-        h:new Float32Array(mx*my).fill(w1),nrm:null,wn:null,sx1:u0-pq/2+mx*pq,sy1:v0-pq/2+my*pq,sz1:w1,full:w1}};
-      return tilted[k];
-    };
-    let nOps=0;
-    L.forEach(function(E,i){
-      const q=E.op;
+    // V1.8.28 : matière taillée par le moteur « Lisse » de la simulation (champ de distance 3D),
+    // sur la carte graphique quand elle le permet — la même forme que la fin de la simulation
+    // brut du source lui-même « résultat d'un posage » : son champ, relu dans ce repère (rapide, sans écart)
+    let srcMesh=null,srcField=null;
+    if(s.solid!=null&&faoStockShape(A)==='posage'){ try{ srcField=faoBpFieldFor(A); }catch(e){ srcField=null; } }
+    if(s.solid!=null&&!srcField){ try{ srcMesh=faoStockMeshOf(A); }catch(e){ srcMesh=null; } }
+    const R=faoBpSdfCarve(s,srcMesh,srcField,L,ML,A);
+    const mesh=R.mesh?faoBpMeshW(R.mesh,FA):null,p=R.p,nOps=R.n;
+    const out={sig:sig,mesh:mesh,n:nOps,ms:Date.now()-t0,pas:+p.toFixed(3),from:A.id,gpu:!!R.gpu,
+      field:R.S?{F:R.S.F,lo:R.S.lo,n:R.S.n,p:R.S.p,TR:R.S.TR,FA:FA}:null};
+    faoBpMemo.set(A.id,out);
+    return out;
+  }finally{ faoBpBusy.delete(A.id); }
+}
+// V1.8.28 (Fred : « le rendu du brut restant est dégradé […] proche du brut restant de l'usinage, lisse
+// et de qualité », puis « via la carte ») : la grille de colonnes (pas ≥ 0,5 mm, parois en pente d'une
+// maille, contours en escalier, matière gardée sous les poches 3+2) est remplacée par le moteur « Lisse ».
+const FAO_BP_SDF_GPU=8e6;  // échantillons du champ taillé sur la carte graphique
+const FAO_BP_SDF_CPU=2e6;  // … sur le processeur (pas de WebGL2 : tests, poste sans carte adaptée)
+let faoBpNoGpu=false;      // essais : forcer le processeur
+function faoBpGpuOk(){
+  if(faoBpNoGpu)return false;
+  try{ return typeof THREE!=='undefined'&&typeof renderer!=='undefined'&&!!renderer&&faoSdfCSupported(); }catch(e){ return false; }
+}
+function faoBpPas(s,gpu){
+  const X=+s.x1-+s.x0,Y=+s.y1-+s.y0,Z=+s.z1-+s.z0;
+  return Math.max(0.05,Math.cbrt((X+0.8)*(Y+0.8)*(Z+0.8)/(gpu?FAO_BP_SDF_GPU:FAO_BP_SDF_CPU)));
+}
+function faoBpSdfCarve(s,srcMesh,srcField,L,ML,A){
+  // Brut du posage A (repère de A) taillé par toutes ses opérations → {mesh (repère de A), p, n, gpu}
+  let gpu=faoBpGpuOk();
+  const p=faoBpPas(s,gpu);
+  // brut de départ : boîte, cylindre, ou maillage (corps ou résultat d'un posage, lu dessus ET dessous)
+  const st=Object.assign({},s);
+  if(srcField)st._field=srcField;else if(srcMesh)st._mesh=srcMesh;else st.solid=null;
+  const S=faoSdfCreate(st,p),E={kind:'sdf',D:S,p:p,stock:st};
+  if(gpu){ try{ faoSdfCInit(E); }catch(e){ gpu=false; faoSdfCFree(E); } }
+  const NQ=FAO_SDFC_N*150000; // instances en attente avant un passage sur la carte
+  const cut=gpu
+    ?function(a,b,r,cr,tp,ax){ faoSdfCQueue(E,a,b,r,cr,tp,ax,0); if(E.sc.q.length>NQ)faoSdfCFlush(E); }
+    :function(a,b,r,cr,tp,ax){ faoEngCarve(S,a,b,r,cr,tp,ax); };
+  let nOps=0;
+  try{
+    L.forEach(function(E2,i){
+      const q=E2.op;
       const t=faoToolById(A,q.toolId);if(!t)return;
-      if(faoToolIsSlot(t))return; // rainure de 3 tailles sous la matière : le dessus ne change pas
       const r=faoToolBodyD(t)/2;if(!(r>0))return;
-      const cr=faoToolEffCr(t),tp=faoToolTipProfile(t);
+      // forme réelle de l'outil, comme la simulation : pointe de foret, disque d'une 3 tailles, dents d'une fraise à fileter
+      const cr=faoToolEffCr(t),tp=faoToolTipProfile(t)||faoToolSlotTp(t)||faoToolThTp(t);
       let mv=null;
       // repère propre (3+2) : le parcours en mémoire est dans le repère de l'OPÉRATION (faoOpMovesTry) —
       // ramené dans celui du posage avant d'être rejoué, sinon la matière est creusée au mauvais endroit
       let fq=null;
       try{ fq=faoOpFrame(A,q); }catch(e){ fq=null; }
-      try{ mv=ML[i].mv?faoXfMoves(fq?faoMovesOpToPos(ML[i].mv,fq):ML[i].mv,E.xf):null; }catch(e){ mv=null; }
+      try{ mv=ML[i].mv?faoXfMoves(fq?faoMovesOpToPos(ML[i].mv,fq):ML[i].mv,E2.xf):null; }catch(e){ mv=null; }
       if(!mv||!mv.length)return;
       let Ax=[0,0,1];
       if(fq)Ax=fq.rel.Z.slice();
       const la=Math.hypot(Ax[0],Ax[1],Ax[2])||1;Ax=[Ax[0]/la,Ax[1]/la,Ax[2]/la];
-      const same=Ax[2]>1-1e-6;
       nOps++;
-      const T=same?null:mapFor(Ax);
-      const cut=function(a,b){
-        if(same){ faoMatterCarveSeg(g,a[0],a[1],a[2],b[0],b[1],b[2],r,null,cr,tp); return; }
-        const F=T.F,to=function(c){return [c[0]*F.U[0]+c[1]*F.U[1]+c[2]*F.U[2],c[0]*F.V[0]+c[1]*F.V[1]+c[2]*F.V[2],c[0]*F.A[0]+c[1]*F.A[1]+c[2]*F.A[2]];};
-        const pa=to(a),pb=to(b);
-        faoMatterCarveSeg(T.g,pa[0],pa[1],pa[2],pb[0],pb[1],pb[2],r,null,cr,tp);
-      };
+      const P=function(c){return {x:c[0],y:c[1],z:c[2]};};
       let pv=null;
       for(let k=0;k<mv.length;k++){
         const m=mv[k];if(!m||!isFinite(+m.x))continue;
         const b=[+m.x,+m.y,+m.z];
         if(pv&&!m.r){
           let last=pv;
-          if(m.arc){ try{ (faoArcSegs({x:pv[0],y:pv[1],z:pv[2]},m)||[]).forEach(function(c){ cut(last,c); last=c; }); }catch(e){} }
-          cut(last,b);
+          if(m.arc){ try{ (faoArcSegs({x:pv[0],y:pv[1],z:pv[2]},m)||[]).forEach(function(c){ cut(P(last),P(c),r,cr,tp,Ax); last=c; }); }catch(e){} }
+          cut(P(last),P(b),r,cr,tp,Ax);
         }
         pv=b;
       }
     });
-    // cartes 3+2 : dessus = plus haut point de la colonne encore dans la matière de chaque carte
-    const TL=Object.keys(tilted).map(function(k){return tilted[k];});
-    if(TL.length){
-      const inside=function(x,y,z){
-        for(let n=0;n<TL.length;n++){const F=TL[n].F,G=TL[n].g;
-          const u=x*F.U[0]+y*F.U[1]+z*F.U[2],v=x*F.V[0]+y*F.V[1]+z*F.V[2],w=x*F.A[0]+y*F.A[1]+z*F.A[2];
-          const i=Math.floor((u-G.ox)/G.pas),j=Math.floor((v-G.oy)/G.pas);
-          if(i<0||j<0||i>=G.nx||j>=G.ny)continue;
-          if(w>G.h[j*G.nx+i]+1e-6)return false;}
-        return true;};
-      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-        const c=j*nx+i;let z=h[c];const zb=bot[c];if(!(z>zb+1e-6))continue;
-        const x=xs(i),y=ys(j);
-        if(inside(x,y,z))continue;
-        let hi=z;z-=p;
-        while(z>zb&&!inside(x,y,z)){hi=z;z-=p;}
-        if(!(z>zb)){h[c]=zb;continue;}
-        let lo=z;for(let k=0;k<8;k++){const m=(lo+hi)/2;if(inside(x,y,m))lo=m;else hi=m;}
-        h[c]=lo;
-      }
-    }
-    // colonnes : [bot, min(top, h)] ; vide si épaisseur < 1 µm
-    const zt=new Float32Array(nc),al=new Uint8Array(nc);
-    for(let k=0;k<nc;k++){const a=Math.min(top[k],h[k]);zt[k]=a;al[k]=(a>bot[k]+1e-3)?1:0;}
-    const mesh=faoBpMesh(nx,ny,xs,ys,zt,bot,al,FA);
-    const out={sig:sig,mesh:mesh,n:nOps,ms:Date.now()-t0,pas:+p.toFixed(3),from:A.id};
-    faoBpMemo.set(A.id,out);
-    return out;
-  }finally{ faoBpBusy.delete(A.id); }
+    if(gpu){ faoSdfCFlush(E); S.F=faoSdfCRead(E); }
+  }finally{ if(gpu)faoSdfCFree(E); }
+  return {mesh:faoBpSdfMesh(S),p:p,n:nOps,gpu:gpu,S:S};
 }
-function faoBpMesh(nx,ny,xs,ys,zt,zb,al,FA){
-  // maillage fermé des colonnes : dessus et dessous sur les cases dont les 4 nœuds sont pleins,
-  // flancs sur les côtés de case qui bordent une case vide (ou le bord de la grille)
-  const V=[],T=[],idT=new Int32Array(nx*ny).fill(-1),idB=new Int32Array(nx*ny).fill(-1);
-  const W=function(p){return FA.id?p:faoToW(FA,p);};
-  const vT=function(k){if(idT[k]<0){idT[k]=V.length;V.push(W([xs(k%nx),ys((k/nx)|0),zt[k]]));}return idT[k];};
-  const vB=function(k){if(idB[k]<0){idB[k]=V.length;V.push(W([xs(k%nx),ys((k/nx)|0),zb[k]]));}return idB[k];};
-  const cx=nx-1,cy=ny-1,cell=new Uint8Array(cx*cy);
-  for(let j=0;j<cy;j++)for(let i=0;i<cx;i++){const k=j*nx+i;
-    if(al[k]&&al[k+1]&&al[k+nx]&&al[k+nx+1])cell[j*cx+i]=1;}
-  const on=function(i,j){return i>=0&&j>=0&&i<cx&&j<cy&&cell[j*cx+i]===1;};
-  for(let j=0;j<cy;j++)for(let i=0;i<cx;i++){
-    if(!cell[j*cx+i])continue;
-    const a=j*nx+i,b=a+1,c=a+nx+1,d=a+nx; // a(i,j) b(i+1,j) c(i+1,j+1) d(i,j+1)
-    T.push([vT(a),vT(b),vT(c)],[vT(a),vT(c),vT(d)]);   // dessus (normale +Z)
-    T.push([vB(a),vB(c),vB(b)],[vB(a),vB(d),vB(c)]);   // dessous (normale −Z)
-    // flancs (normale vers la case vide)
-    const wall=function(p,q){T.push([vB(p),vB(q),vT(q)],[vB(p),vT(q),vT(p)]);};
-    if(!on(i,j-1))wall(a,b);
-    if(!on(i+1,j))wall(b,c);
-    if(!on(i,j+1))wall(c,d);
-    if(!on(i-1,j))wall(d,a);
-  }
-  return T.length?{v:V,t:T}:null;
+function faoBpFieldFor(setup){
+  // champ du brut « résultat d'un posage » de `setup` (distance signée, < 0 dans la matière), lu dans le
+  // repère de `setup` : (x, y, z) → valeur ; hors du champ → vide. Repères rigides : une seule application affine.
+  const A=faoBpSrc(setup);if(!A)return null;
+  const R=faoBpResult(A);const G=R&&R.field;if(!G||!G.F)return null;
+  const FB=faoFrame(setup),FA=G.FA;
+  const f=function(P){const w=FB.id?P:faoToW(FB,P);return FA.id?w:faoToF(FA,w);};
+  const o=f([0,0,0]),ex=f([1,0,0]),ey=f([0,1,0]),ez=f([0,0,1]);
+  const m=[ex[0]-o[0],ey[0]-o[0],ez[0]-o[0],ex[1]-o[1],ey[1]-o[1],ez[1]-o[1],ex[2]-o[2],ey[2]-o[2],ez[2]-o[2]];
+  const F=G.F,lo=G.lo,n=G.n,p=G.p,TR=G.TR,n0=n[0],n01=n[0]*n[1];
+  return function(x,y,z){
+    const u=(o[0]+m[0]*x+m[1]*y+m[2]*z-lo[0])/p,v=(o[1]+m[3]*x+m[4]*y+m[5]*z-lo[1])/p,w=(o[2]+m[6]*x+m[7]*y+m[8]*z-lo[2])/p;
+    if(!(u>=0&&v>=0&&w>=0&&u<=n[0]-1&&v<=n[1]-1&&w<=n[2]-1))return TR;
+    const i=Math.min(n[0]-2,u|0),j=Math.min(n[1]-2,v|0),k=Math.min(n[2]-2,w|0),a=u-i,b=v-j,c=w-k,q=k*n01+j*n0+i;
+    const c00=F[q]+(F[q+1]-F[q])*a,c10=F[q+n0]+(F[q+n0+1]-F[q+n0])*a,c01=F[q+n01]+(F[q+n01+1]-F[q+n01])*a,c11=F[q+n01+n0]+(F[q+n01+n0+1]-F[q+n01+n0])*a;
+    const c0=c00+(c10-c00)*b,c1=c01+(c11-c01)*b;
+    return c0+(c1-c0)*c;
+  };
+}
+function faoBpSdfMesh(S){
+  // « surface nets » sur tout le champ, blocs cousus : maillage fermé {v, t} (sommets partagés)
+  const acc={vmap:new Map(),pos:[],nrm:[],idx:[]};
+  for(let c=0;c<S.nch[2];c++)for(let b=0;b<S.nch[1];b++)for(let a=0;a<S.nch[0];a++)faoSdfChunk(S,a,b,c,acc);
+  if(!acc.idx.length)return null;
+  const P=acc.pos,I=acc.idx,v=new Array(P.length/3),t=new Array(I.length/3);
+  for(let i=0;i<v.length;i++)v[i]=[P[i*3],P[i*3+1],P[i*3+2]];
+  for(let i=0;i<t.length;i++)t[i]=[I[i*3],I[i*3+1],I[i*3+2]];
+  return {v:v,t:t};
+}
+function faoBpMeshW(m,FA){
+  // repère du posage source → repère monde
+  return FA.id?m:{v:m.v.map(function(p){return faoToW(FA,p);}),t:m.t};
 }
 function faoBpMeshIn(setup,R){
   // maillage du résultat dans le repère du posage qui s'en sert (mémorisé sur son brut)
@@ -311,17 +286,22 @@ function faoBpInfo(setup){
   const R=faoBpMemo.get(A.id);
   let manque=0;
   try{ faoOpsSeq(A).forEach(function(E){ const h=faoOpMovesHit(E.op); if(!(h&&Array.isArray(h.mv))||E.op.stale===true)manque++; }); }catch(e){}
-  return {nom:A.name||A.id,n:R?R.n:0,ms:R?R.ms:0,pas:R?R.pas:0,manque:manque,vide:!(R&&R.mesh)};
+  return {nom:A.name||A.id,n:R?R.n:0,ms:R?R.ms:0,pas:R?R.pas:0,gpu:!!(R&&R.gpu),manque:manque,vide:!(R&&R.mesh)};
 }
 function faoBpPreviewMesh(setup){
   // brut transparent de la vue du posage (src/89-fao-posage-repere.js)
   const m=faoStockMeshOf(setup);if(!m||typeof THREE==='undefined')return null;
-  const pos=new Float32Array(m.t.length*9);let o=0;
-  m.t.forEach(function(t){for(let a=0;a<3;a++){const p=m.v[t[a]];pos[o++]=p[0];pos[o++]=p[1];pos[o++]=p[2];}});
+  // V1.8.28 : sommets partagés (maillage du moteur « Lisse ») ; voile repoussé derrière une surface
+  // confondue (matière de la simulation) : plus de rayures où les deux se disputaient la profondeur
+  const pos=new Float32Array(m.v.length*3);
+  m.v.forEach(function(p,i){pos[i*3]=p[0];pos[i*3+1]=p[1];pos[i*3+2]=p[2];});
+  const idx=(m.v.length>65535?new Uint32Array(m.t.length*3):new Uint16Array(m.t.length*3));
+  m.t.forEach(function(t,i){idx[i*3]=t[0];idx[i*3+1]=t[1];idx[i*3+2]=t[2];});
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  try{geo.computeVertexNormals();}catch(e){}
-  const mat=new THREE.MeshBasicMaterial({color:0xffb340,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide});
+  geo.setIndex(new THREE.BufferAttribute(idx,1));
+  const mat=new THREE.MeshBasicMaterial({color:0xffb340,transparent:true,opacity:.16,depthWrite:false,side:THREE.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:4});
   const me=new THREE.Mesh(geo,mat);me.raycast=function(){};me.renderOrder=5;me.userData.faoStock=true;
   return me;
 }

@@ -8,19 +8,22 @@
      masquées, transparences et suppressions encore temporaires suivent leur pièce dans le nouveau fichier.
    - Une pièce qu'on ne peut pas retirer seule (sous-ensemble posé ailleurs en entier, solide propre d'un
      ensemble) reste supprimée « temporairement », comme avant.
+   - V1.8.17 : il peut ne rester qu'UNE pièce (le STEP n'a alors plus d'arborescence : sa couleur passe au corps).
+     Avant, retirer l'une des deux pièces d'un STEP échouait (« nouveau fichier illisible »).
    - Ctrl+Z revient au fichier complet (importSrcCoherent : l'import est relu depuis son ancienne source),
      tant que la pièce est ouverte ; une fois enregistrée, l'ancienne source n'est plus dans le fichier. */
 
 // Clés « place dans le fichier » de chaque occurrence d'un STEP (null si l'arbre n'est pas reconnu)
 function importDefCles(u8,brep){
-  const O=importStepOcc(brep);if(!O||!O.oc)return null;
-  const cles=[];const T=importStepTree(u8,O.oc,O.nOcc,cles);
+  const O=importStepOcc(brep,true);if(!O||(!O.oc&&O.nOcc>1))return null;
+  const cles=[];const T=importStepTree(u8,O.oc||{o:0},O.nOcc,cles);
   if(!T||cles.echec||cles.length!==O.nOcc||cles.some(k=>typeof k!=='string'))return null;
   return cles;
 }
 // Nouveau fichier sans les occurrences P (Set d'indices) ; {u8, choix} ou null (rien à retirer)
-async function importDefFichier(u8,cles,P){
-  const ix=await stTriIndexer({size:u8.length,lire:async(a,b)=>u8.subarray(a,b)});
+function importDefIndex(u8){return stTriIndexer({size:u8.length,lire:async(a,b)=>u8.subarray(a,b)});}
+async function importDefFichier(u8,cles,P,ix){ // ix : index du fichier déjà fait (importDefIndex)
+  ix=ix||await importDefIndex(u8);
   const A=ix.arbre;
   // total / retirées sous chaque préfixe de clé
   const S=new Map();
@@ -61,8 +64,39 @@ function importDefRenum(f,C,P){
   const D=[...new Set([].concat(Array.isArray(f.delOcc)?f.delOcc:[],[...P]))];
   const D2=L(D);if(D2&&D2.length)f.delOcc=D2;else delete f.delOcc;
   if(f.hidOcc){f.hidOcc=L(f.hidOcc);if(!f.hidOcc.length)delete f.hidOcc;}
-  ['occCol','occGl'].forEach(k=>{if(f[k]){f[k]=O(f[k]);if(!Object.keys(f[k]).length)delete f[k];}});
+  ['occCol','occGl','occMat'].forEach(k=>{if(f[k]){f[k]=O(f[k]);if(!Object.keys(f[k]).length)delete f[k];}});
   if(Array.isArray(f.stepCol))f.stepCol=Array.from(C.anc,i=>i>=0&&i<f.stepCol.length?f.stepCol[i]:null);
+}
+/* V1.8.17 : couleurs à l'écran gardées. Sans couleurs dans le fichier, chaque pièce prend celle de son RANG : en
+   retirer une repeignait les suivantes. Et un STEP réduit à une pièce n'a plus de couleur par pièce : le corps la prend. */
+function importDefOcc(e){const g=e&&e.mesh&&e.mesh.geometry;return(g&&g.userData&&g.userData.impOcc)||null;}
+function importDefCoulBase(d,f){ // couleur du corps qui porte l'import f du document d
+  const B=d.bodies||[],k=B.findIndex(b=>b&&b.id===f.body),b=B[Math.max(0,k)];
+  if(b&&b.color>0)return b.color;
+  try{return d===doc&&b?bodyColorOf(b.id):autoCol(Math.max(0,k));}catch(e){return 0x0a84ff;}
+}
+function importDefCoul(f,O,i,base){ // couleur affichée de la pièce i (même règle qu'importColorMat)
+  const own=importOccColOf(f,O),fc=f.colMode==='file'?importFileColOf(f,O):null;
+  if(own&&own[i]!=null)return own[i];
+  if(fc)return fc[i]>=0?fc[i]:base;
+  if(f.colMode!=='piece'&&f.colMode!=='occ')return base;
+  return importCol(new THREE.Color(),f.colMode==='occ'?i:O.occPart[i]).getHex();
+}
+function importDefRenumCoul(d,f,e,e2,C,P){
+  // importDefRenum + couleurs : e = table d'avant, e2 = celle d'après ; d = document de f
+  const O=importDefOcc(e),O2=importDefOcc(e2),base=importDefCoulBase(d,f);
+  const av=O?Array.from({length:O.nOcc},(_,i)=>importDefCoul(f,O,i,base)):null;
+  const gl=O?importOccGlOf(f,O):null,cachee=new Set(f.hidOcc||[]);
+  const mt=O?importOccMatOf(f,O):null; // V1.8.31 : avant la renumérotation
+  importDefRenum(f,C,P);
+  if(!av)return;
+  if(O2){C.anc.forEach((i,j)=>{if(i>=0&&importDefCoul(f,O2,j,base)!==av[i])(f.occCol=f.occCol||{})[j]=av[i];});return;}
+  // une seule pièce : sa couleur, sa transparence et son œil passent au corps
+  const i=C.anc[0],b=(d.bodies||[]).find(x=>x&&x.id===f.body)||(d.bodies||[])[0];
+  ['delOcc','hidOcc','occCol','occGl','occMat','stepCol','colMode'].forEach(k=>{delete f[k];});
+  if(!b||!(i>=0))return;
+  b.color=av[i];if(gl&&gl[i]!=null)b.gl=gl[i];if(mt&&mt[i])b.mat=mt[i]; // V1.8.31 : son matériau aussi
+  if(cachee.has(i))(d.bodyVis=d.bodyVis||{})[b.id]=false;
 }
 
 /* V1.8.11 (Fred : « c'est super long ! ») — nha5289602_asm, 55 Mo : 69 s dont 67 s à RELIRE le nouveau fichier par
@@ -139,15 +173,15 @@ function importDefEntree(e,P,cles,u8n){
   let sh=null,ok=false;
   try{
     sh=importDefComposeSans(e.brep,garde,retirees);if(!sh)return importDefNon("composé vide");
-    const O2=importStepOcc(sh);const nG=garde.filter(Boolean).length;
+    const O2=importStepOcc(sh,true);const nG=garde.filter(Boolean).length;
     const faceGarde=Array.from(O.faceOcc,i=>garde[i]);
     if(!O2||O2.nOcc!==nG||O2.faceOcc.length!==faceGarde.filter(Boolean).length)return importDefNon("faces ou occurrences");
-    const cles2=[];const T2=importStepTree(u8n,O2.oc,O2.nOcc,cles2);
+    const cles2=[];const T2=importStepTree(u8n,O2.oc||{o:0},O2.nOcc,cles2);
     if(!T2||cles2.echec||cles2.length!==nG)return importDefNon("arbre");
     // mêmes places, même ordre
     let j=0;for(let i=0;i<cles.length;i++)if(garde[i]){if(cles2[j]!==cles[i])return importDefNon("places");j++;}
     const g=importDefGeo(e.mesh&&e.mesh.geometry,faceGarde);if(!g)return importDefNon("maillage");
-    delete O2.oc;O2.tree=T2;g.userData.impOcc=O2;
+    delete O2.oc;O2.tree=T2;if(O2.nOcc>1)g.userData.impOcc=O2; // une seule pièce : ni arborescence ni couleurs par pièce
     const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x0a84ff}));mesh.raycast=importRaycast;
     const entry={mesh};
     if(e.faoGeo){const fg=importDefGeo(e.faoGeo,faceGarde);if(fg)entry.faoGeo=fg;}
@@ -177,6 +211,37 @@ function importDefEmpiler(id,key,entry){
   let m=importDefPile.get(id);if(!m)importDefPile.set(id,m=new Map());
   m.set(key,entry);
 }
+// Fichier sans les pièces P, et sa table : {u8, key, e, C, rapide} ; null s'il ne resterait rien. ix : facultatif.
+async function importDefPreparer(u8,e,cles,P,ix){
+  const F=await importDefFichier(u8,cles,P,ix);if(!F)return null;
+  const key=importSrcKey(F.u8);
+  // V1.8.11 : sans relire le fichier (le plus souvent) ; sinon relecture complète comme en V1.8.10
+  let R=null,e2=null,cles2;try{R=importDefEntree(e,P,cles,F.u8);}catch(err){R=null;}
+  if(R){e2=R.entry;cles2=R.cles2;}
+  else{
+    e2=(F.u8.length>=IMPORT_WK_OCTETS?await importStepAPart(F.u8,key):null)||importStepBuild(F.u8);
+    cles2=importDefCles(F.u8,e2.brep);
+  }
+  const C=cles2?importDefCorresp(cles,cles2,P):null;
+  if(!C||C.perdues.length){
+    try{e2.brep.delete();}catch(err){}
+    throw new Error(C?C.perdues.length+' pièce(s) gardée(s) auraient disparu':'nouveau fichier illisible');
+  }
+  e2.srcKey=key;
+  return {u8:F.u8,key,e:e2,C,rapide:!!R};
+}
+// La fonction import f (document d) passe du fichier de la table e à celui de N (importDefPreparer), sans les pièces P
+function importDefPoser(d,f,e,N,P){
+  importDefRenumCoul(d,f,e,N.e,N.C,P);
+  f.src=Object.assign({},f.src,{key:N.key,size:N.u8.length});
+  f.srcV=(f.srcV||0)+1; // signature du rejeu (20-70) : les fonctions suivantes sont recalculées
+  importDefTable(f,N.e);
+}
+function importDefTable(f,e){
+  importGeom.set(f.id,e);f._mesh=e.mesh;
+  if(e._edgesARanger){delete e._edgesARanger;importEdgesSave(e);}
+  importSkRanger(e);
+}
 
 // Commande : occ = occurrences à retirer (null : toutes les supprimées temporairement)
 async function importSupprimerDefinitif(fid,occ){
@@ -192,47 +257,29 @@ async function importSupprimerDefinitif(fid,occ){
     +'Ctrl+Z peut encore les rendre tant que la pièce reste ouverte ; une fois la pièce enregistrée et fermée, '
     +'il faudra réimporter le STEP d’origine pour les retrouver.'))return false;
   try{regenUiShow('Suppression définitive : réécriture du STEP…');await regenFrame();}catch(err){}
-  let e2=null,ok=false;
+  let N=null,ok=false;
   try{
     const u8=await importSrcGet(f.src.key);if(!u8)throw new Error('source du STEP introuvable');
     const cles=importDefCles(u8,e.brep);if(!cles)throw new Error('structure d’assemblage du fichier non reconnue');
-    const F=await importDefFichier(u8,cles,P);if(!F)throw new Error('il ne resterait aucune pièce');
-    const key=importSrcKey(F.u8);
-    // V1.8.11 : sans relire le fichier (le plus souvent) ; sinon relecture complète comme en V1.8.10
-    let R=null;try{R=importDefEntree(e,P,cles,F.u8);}catch(err){R=null;}
-    let cles2;
-    if(R){e2=R.entry;cles2=R.cles2;}
-    else{
-      e2=(F.u8.length>=IMPORT_WK_OCTETS?await importStepAPart(F.u8,key):null)||importStepBuild(F.u8);
-      cles2=importDefCles(F.u8,e2.brep);if(!cles2)throw new Error('nouveau fichier illisible');
-    }
-    const C=importDefCorresp(cles,cles2,P);
-    if(C.perdues.length)throw new Error(C.perdues.length+' pièce(s) gardée(s) auraient disparu');
-    let restent=0;P.forEach(i=>{if(C.nouv[i]>=0)restent++;});
+    N=await importDefPreparer(u8,e,cles,P);if(!N)throw new Error('il ne resterait aucune pièce');
+    let restent=0;P.forEach(i=>{if(N.C.nouv[i]>=0)restent++;});
     if(restent===P.size)throw new Error('ces pièces ne peuvent pas être retirées seules du fichier (sous-ensemble posé ailleurs en entier)');
-    await importSrcPut(key,F.u8);
-    e2.srcKey=key;
-    importDefEmpiler(f.id,f.src.key,e);importDefEmpiler(f.id,key,e2); // Ctrl+Z / Ctrl+Y sans relecture
+    await importSrcPut(N.key,N.u8);
+    importDefEmpiler(f.id,f.src.key,e);importDefEmpiler(f.id,N.key,N.e); // Ctrl+Z / Ctrl+Y sans relecture
     // prochaine ouverture : solide et maillages repris du poste (comme après une lecture de plus de 3 s) —
     // capturés maintenant, avant que l'affichage ne replie les pièces masquées
-    if(R)try{importGeoGarder(key,e2,Infinity);}catch(err){}
-    const avant=u8.length;
-    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{
-      importDefRenum(g,C,P);
-      g.src=Object.assign({},g.src,{key,size:F.u8.length});
-      g.srcV=(g.srcV||0)+1; // signature du rejeu (20-70) : les fonctions suivantes sont recalculées
-      importGeom.set(g.id,e2);g._mesh=e2.mesh;
-      if(e2._edgesARanger){delete e2._edgesARanger;importEdgesSave(e2);}
-      importSkRanger(e2);
-    });
+    if(N.rapide)try{importGeoGarder(N.key,N.e,Infinity);}catch(err){}
+    // V1.8.17 : noms de faces cités par les fonctions suivantes (rang dans le STEP) : ceux des faces gardées ont changé de rang
+    const tr=importDefNomsDans(R.d,fid,null)?importDefNoms(fid,e.brep,[{fid,nouv:N.C.nouv}]):null;
+    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{importDefPoser(R.d,g,e,N,P);if(tr)importDefNomsDans(R.d,fid,tr);});
     ok=true;
-    dire('✂ '+(P.size-restent)+' pièce(s) retirée(s) définitivement de « '+f.name+' » — STEP '+stTriMo(avant)+' → '+stTriMo(F.u8.length)
+    dire('✂ '+(P.size-restent)+' pièce(s) retirée(s) définitivement de « '+f.name+' » — STEP '+stTriMo(u8.length)+' → '+stTriMo(N.u8.length)
       +(restent?' ; '+restent+' restée(s) supprimée(s) temporairement (posées ailleurs en entier)':'')+'  —  Ctrl+Z pour annuler.');
   }catch(err){
     alert('Suppression définitive impossible : '+((err&&err.message)||err)+'.\nLes pièces restent supprimées temporairement.');
   }finally{
     try{regenUiHide();}catch(err){}
-    if(!ok&&e2&&e2.brep)try{e2.brep.delete();}catch(err){}
+    if(!ok&&N&&N.e.brep)try{N.e.brep.delete();}catch(err){}
   }
   return ok;
 }

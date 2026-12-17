@@ -178,3 +178,56 @@ test('vue CAO : ambiance Studio, apparence de rendu, verre approché, ombre, ret
   await page.waitForFunction(()=>!vEnvS.on);
   expect(err).toEqual([]);
 });
+
+// V1.8.27 — ⚙ « Matériaux réalistes » et « Verre déformant » (98-rendu-vue2-reel) : verre clair à reflets
+// ajoutés (vue Actuel et ambiances), aspect CAO rendu à la case décochée, vraie réfraction par une copie
+// physique de la forme, métal lisible dans la vue Actuel.
+test('vue CAO : matériaux réalistes, verre clair, verre déformant',async({page})=>{
+  const err=await demarrerAxe(page);
+  const id=await page.evaluate(()=>bodyIdOfRuntime(bodies.find(b=>!b.ghost&&b.shape)));
+  const etat=i=>{const me=bodies.find(q=>bodyIdOfRuntime(q)===i).mesh,m=me.material,p=m.userData.mReelP,v=m.userData.vEnv,ch=me.userData.glassPhys;
+    return {op:m.opacity,met:m.metalness,glR:p?p.U.uGlR.value:v&&v.U.uGlR?v.U.uGlR.value:-1,cw:m.colorWrite,
+      ch:ch?{tr:ch.material.transmission,ior:ch.material.ior,ep:ch.material.thickness}:null};};
+  const attendre=(cond)=>page.waitForFunction(new Function('i','const e=('+etat+')(i);return '+cond+';'),id,{timeout:20000});
+  await page.evaluate(i=>{setBodyMat(i,'verre');applyBodyStyleLive(i);viewWake();},id);
+  await page.locator('#btnSettings').click();
+  await expect(page.locator('#optMatReel')).toBeChecked();
+  await expect(page.locator('#optVerreRefr')).not.toBeChecked();
+  await attendre('e.glR===1&&e.op<0.1&&e.met===0');            // verre clair, reflets ajoutés
+  await page.locator('#optMatReel').uncheck();
+  await expect(page.locator('#optVerreRefr')).toBeDisabled();
+  await attendre('e.glR===-1&&e.op>0.2');                       // aspect CAO : verre laiteux d'avant
+  await page.locator('#optMatReel').check();
+  await page.locator('#optVerreRefr').check();
+  await attendre('e.ch&&e.ch.tr===1&&e.cw===false');           // copie à transmission, corps plus dessiné
+  const ep=(await page.evaluate(new Function('i','return ('+etat+')(i);'),id)).ch.ep;
+  const dims=await page.evaluate(i=>{const g=bodies.find(q=>bodyIdOfRuntime(q)===i).mesh.geometry;g.computeBoundingBox();const s=g.boundingBox.getSize(new THREE.Vector3());return Math.min(s.x,s.y,s.z);},id);
+  expect(ep,'épaisseur du verre = plus petite dimension').toBeCloseTo(Math.max(0.5,dims),3);
+  await page.locator('#optEnv').selectOption('studio');           // ambiance : la copie suit, sortie linéaire dans l'image cachée
+  await page.waitForFunction(()=>vEnvS.on);
+  await attendre('e.ch&&e.cw===false');
+  await page.locator('#optEnv').selectOption('actuel');
+  await page.waitForFunction(()=>!vEnvS.on);
+  await page.locator('#optVerreRefr').uncheck();
+  await attendre('!e.ch&&e.cw===true&&e.glR===1');
+  // métal dans la vue Actuel : son éclat, sans devenir noir
+  await page.evaluate(i=>{setBodyMat(i,'alu-poli');applyBodyStyleLive(i);viewWake();},id);
+  await attendre('Math.abs(e.met-0.7)<1e-6');
+  await page.locator('#optMatReel').uncheck();
+  await attendre('Math.abs(e.met-0.35)<1e-6');                 // aspect CAO uniforme
+  await page.locator('#optMatReel').check();
+  // V1.8.30 — Fred : « la transparence ne disparaît pas en changeant de matière » : matériau de RENDU (clic
+  // droit) verre puis acier dans une ambiance → la pièce redevient opaque, sans toucher aux curseurs
+  await page.locator('#optEnv').selectOption('studio');
+  await page.waitForFunction(()=>vEnvS.on);
+  await page.evaluate(i=>{rdLookSet({id:i},'verre',null,undefined);viewWake();},id);
+  await attendre('e.glR===1&&e.op<0.1');
+  await page.evaluate(i=>{rdLookSet({id:i},'acier',null,undefined);viewWake();},id);
+  await attendre('e.glR===0&&e.op===1');
+  await page.evaluate(i=>{rdLookSet({id:i},'verre',null,undefined);viewWake();},id);
+  await attendre('e.op<0.1');
+  await page.evaluate(i=>{rdLookSet({id:i},null,null,undefined);viewWake();},id); // « Sans matériau »
+  await attendre('e.glR===0&&e.op===1');
+  await page.locator('#optEnv').selectOption('actuel');
+  expect(err).toEqual([]);
+});

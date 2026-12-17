@@ -102,6 +102,13 @@ const {loadApp}=require('./appvm.cjs');
     "  S.holeInfo={};faoStepInfoSet(S,(10).toFixed(2)+'@'+(40).toFixed(2),'cbore');",
     "  S.ops=[];const op8=faoOpDefaults('drill');op8.src='model';op8.holeSel=op7.holeSel.slice();S.ops.push(op8);faoDrillGamme(S,op8,true);",
     "  A(has(10,o=>o.cycle==='helix').length===1&&!has(10,o=>o.cycle==='ream').length,'7d : « Lamage » choisi → Ø10 fraisé en hélicoïdal');",
+    // V1.8.23 : trou de STEP au cône d'une fraisure de vis FHC → « Fraisure » proposée d'office
+    "  S.holeInfo={};const opK={holeSel:G.filter(g=>Math.abs(g.d-6.6)<0.02)};",
+    "  const uK=faoStepUnknown(S,opK)[0];",
+    "  A(uK&&faoStepFhcOf(uK.g.holes[0])==='M6'&&faoStepHoleDefault(uK.g.holes[0],uK.all)==='csk','7e : STEP Ø6,6 fraisé Ø13 à 90° → vis FHC M6, « Fraisure » proposée d’office');",
+    "  A(uK&&faoStepHoleOpts(uK.g,uK.all).some(o=>o[0]==='csk'&&/FHC M6/.test(o[1])),'7f : la liste dit « vis FHC M6 »');",
+    "  A(faoStepHoleDefault({d:6.6,chD:7.6,chA:90},[])===''&&faoStepHoleDefault({d:6.6,chD:13.4,chA:120},[])===''&&faoStepHoleDefault({d:10,chD:13.4,chA:90},[])==='','7g : petit chanfrein, autre angle ou Ø de passage d’une autre vis → trou lisse');",
+    "  A(faoStepFhcOf({d:6.4,chD:12.4,chA:90})==='M6'&&faoStepFhcOf({d:7.14,chD:13.84,chA:82})==='1/4\"'&&faoStepFhcOf({d:3.4,chD:6.3,chA:90})==='M3','7h : passage fin, vis en pouces à 82°, petite vis reconnus');",
     "}finally{holeAxis=hA;faoDrillGammeDlg=dA;faoHoleCache={shape:null,list:null};faoHoleMemo.clear();}",
     // fenêtre aussi pour une pièce CAO : choix alésoir / fraise et outil de fraisure si la sélection en a
     "let fl8=null;const dB=faoDrillGammeDlg;faoDrillGammeDlg=function(st,op,list,fl,done){fl8=fl;fl8.list=list.length;st.drillCfg={ream:'mill',csk:'chamfer'};done();};",

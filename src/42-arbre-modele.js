@@ -147,6 +147,8 @@ function treePlacer(){
     one(null,on,'<span class="pdot" style="background:#fff;box-shadow:0 0 0 2px #1c1c1e inset"></span>','Repère du composant : cible d’un alignement · clic = la vue tourne autour');
     (c.doc.cgeo||[]).forEach(k=>{if(k&&k.kind==='frame')one(k.id,k.name,'<span>⌖</span>','Repère de construction du composant : cible d’un alignement · clic = la vue tourne autour');});
   }
+  // V1.8.19 : pièce restée seule dans un STEP du composant lui-même (le corps du vérin, son piston sorti) — 90-35
+  if(typeof importPieceSeuleRow==='function')(c.doc.features||[]).forEach(f=>{if(f&&f.type==='import')importPieceSeuleRow(L,f,0,asm.path.slice());});
   if(!c.occ.length)L.push({lvl:0,cls:'tnode',html:'<span class="nm" style="color:var(--muted)">Aucun composant : « Nouveau composant » ou « Insérer ».</span>'});
   return L;
 }
@@ -318,6 +320,7 @@ function treePart(L){
       row.on.tri=()=>{if(impTreeOpen.has(f.id))impTreeOpen.delete(f.id);else impTreeOpen.add(f.id);renderTree();};
       if(open)importTreeRows(L,f,IT,2);
     }
+    else if(f.type==='import'&&typeof importPieceSeuleRow==='function')importPieceSeuleRow(L,f,2,null); // V1.8.19 : dernière pièce (90-35)
   };
   const groups=(doc.bodies||[]).length?doc.bodies:[{id:'b1',name:'Corps 1'}];
   groups.forEach(be=>{
@@ -571,7 +574,10 @@ function treeCompContent(L,inst,c,lv){
   // V1.3.40 : composant fait d'un seul STEP à plusieurs pièces (« Pièce à assembler ») — ses pièces
   // et sous-ensembles directement, modifiables d'ici : 👁, clic droit = couleur, supprimer, exporter
   {const F0=D.features||[],St=F0.filter(f=>f&&f.type==='import'&&f.visible!==false&&typeof importTreeOf==='function'&&importTreeOf(f));
-    if(St.length===1&&F0.every(f=>f&&f.type==='import')&&!(D.sketches||[]).length){importTreeRows(L,St[0],importTreeOf(St[0]),lv,{asm:true});return;}}
+    if(St.length===1&&F0.every(f=>f&&f.type==='import')&&!(D.sketches||[]).length){importTreeRows(L,St[0],importTreeOf(St[0]),lv,{asm:true,path:inst.path});return;}
+    // V1.8.19 : STEP réduit à une pièce (90-35) — sa ligne, sous son nom, même chose
+    if(!St.length&&F0.length&&F0.every(f=>f&&f.type==='import')&&!(D.sketches||[]).length&&typeof importPieceSeuleRow==='function'){
+      let n=0;F0.forEach(f=>{if(importPieceSeuleRow(L,f,lv,inst.path))n++;});if(n)return;}}
   ro(0,'⬒','Origine','',true);
   const CG=(D.cgeo||[]).filter(k=>k&&k.kind);
   if(CG.length)ro(0,'📐','Construction','('+CG.length+')',true);

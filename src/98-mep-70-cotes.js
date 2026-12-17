@@ -27,7 +27,13 @@
     }
     if(h&&h.t==='eln'&&h.l){
       const g=mepGeoOf(v);if(!mepSuiviOk(v,g))return q; // jamais sur le maillage de l'ouverture
-      const l0=h.l,e=mepSuiviDroite(v,g,l0);if(!e)return q;
+      const l0=h.l,e=mepSuiviDroite(v,g,l0);
+      if(!e){ // arête allongée ou fondue avec une voisine, toujours sous le point : elle (98-mep-73)
+        const k=mepSuiviSous(g,l0,q);if(k<0){mepSuiviPerdu.add(h);return q;}
+        const x=g.els[k],dx=x.x2-x.x1,dy=x.y2-x.y1;
+        h.l=mepIdxSnap(x);delete h.l.t;h.f=((q.x-x.x1)*dx+(q.y-x.y1)*dy)/(dx*dx+dy*dy);mepSuiviNote(v,g,h.l,x,l0.n);mepSuiviPerdu.delete(h);return q;
+      }
+      mepSuiviPerdu.delete(h);
       // même sens que l'arête d'avant (le noyau peut l'avoir retournée)
       if((e.x2-e.x1)*(l0.x2-l0.x1)+(e.y2-e.y1)*(l0.y2-l0.y1)<0){let t=e.x1;e.x1=e.x2;e.x2=t;t=e.y1;e.y1=e.y2;e.y2=t;}
       h.l=e;
@@ -48,7 +54,8 @@
       return q;
     }
     if(h&&(h.t==='axp'||h.t==='axc')){
-      const e=mepSuiviAxeAuto(sh,v,h);if(!e)return q; // axe disparu : dernière position connue
+      const e=mepSuiviAxeAuto(sh,v,h);if(!e){if(mepSuiviOk(v,mepGeoOf(v)))mepSuiviPerdu.add(h);return q;} // axe disparu : dernière position connue
+      mepSuiviPerdu.delete(h);
       if(h.t==='axc'){if(e.cx!=null){q.x=e.cx;q.y=e.cy;}return q;}
       const x1=e.bx1!=null?e.bx1:e.x1,y1=e.by1!=null?e.by1:e.y1,x2=e.bx2!=null?e.bx2:e.x2,y2=e.by2!=null?e.by2:e.y2;
       q.x=x1+(x2-x1)*h.f;q.y=y1+(y2-y1)*h.f;
@@ -104,7 +111,7 @@
     const n=(a,b)=>Math.abs(a-b)<1e-6;
     return e.t==='L'?n(e.x1,s.x1)&&n(e.y1,s.y1)&&n(e.x2,s.x2)&&n(e.y2,s.y2):n(e.cx,s.cx)&&n(e.cy,s.cy)&&n(e.r,s.r);
   }
-  function mepIdxFollow(v,q){
+  function mepIdxFollow(v,q,mesure){ // mesure : la cote lit l'entité elle-même (longueur, rayon, angle), pas seulement le point
     const h=q&&q.hint;
     if(!v||!h||(h.t!=='seg'&&h.t!=='ctr')||typeof h.i!=='number')return false;
     const g=mepGeoOf(v);if(!mepSuiviOk(v,g)||mepIdxSeen.get(q)===g)return false;
@@ -121,7 +128,8 @@
     }
     const s=h.s;let e=null;
     // V1.7.51 : l'arête par son nom, sinon par son rang dans une vue aux mêmes traits (98-mep-73)
-    const N=mepSuiviTrouve(v,g,s,null);
+    const N=mepSuiviTrouve(v,g,s,null),p0=h.perdu;
+    mepSuiviPerdu.delete(h);delete h.perdu;
     if(N&&mepSuiviIdentique(s,N.p)){ // rien n'a bougé : seul l'index a pu changer
       const k=N.e?g.els.indexOf(N.e):-1;
       if(k>=0){if(!mepIdxSame(cur,s))h.i=k;delete h.c;}
@@ -147,7 +155,13 @@
       });
       if(bc>Math.max(3,s.r))e=null;
     }
-    if(!e)return false; // entité disparue : dernière position connue
+    if(!e&&s.t==='L'&&!mesure){ // arête allongée ou fondue avec une voisine, toujours sous le point : elle, sans bouger le point
+      const k=mepSuiviSous(g,s,q);
+      if(k>=0){h.i=k;delete h.c;h.s=mepIdxSnap(g.els[k]);mepSuiviNote(v,g,h.s,g.els[k],s.n);return false;}
+    }
+    if(!e&&(s.t==='C'||s.t==='A'))e=mepSuiviCercleSeul(g,s); // cercle déplacé : le seul de même rayon tout près
+    // arête cachée sans nom, jamais vue disparaître : rien ne dit qu'elle n'est plus là (pas d'alerte)
+    if(!e){if(!h.c||s.n||p0){h.perdu=1;mepSuiviPerdu.add(h);}h.c=1;return false;} // entité disparue : dernière forme connue (h.s), jamais le trait qui a pris son rang (V1.8.17)
     if(s.t==='L'){
       const dx=s.x2-s.x1,dy=s.y2-s.y1,L2=dx*dx+dy*dy;
       const f=L2>1e-12?((q.x-s.x1)*dx+(q.y-s.y1)*dy)/L2:0;
@@ -168,11 +182,12 @@
     const v1=mepView(sh,d.vid);if(!v1)return;
     // angle par trois points (pas angulaire repris de la 3D, 98-mep-77) : sommet et côtés suivent la pièce
     if(d.kind==='ang'&&d.o3){[d.o3,d.a,d.b].forEach(q=>{if(q&&q.hint)mepPtRefresh(sh,v1,q,null);});return;}
+    if(d.kind!=='ord')[d.a,d.b].forEach((q,i)=>mepSuiviPtAxe(sh,i&&d.vid2?mepView(sh,d.vid2):v1,q)); // points désignés par un trait d'axe (98-mep-73)
     // points accrochés par index d'entité : suivent la géométrie exacte (cote, ordonnées)
     if(d.kind==='ord'){mepIdxFollow(v1,d.o);(d.pts||[]).forEach(q=>mepIdxFollow(v1,q));}
     else{
       const v2=d.vid2?mepView(sh,d.vid2):v1;
-      if(mepIdxFollow(v1,d.a)&&d.kind==='len'&&!d.vid2&&d.b){
+      if(mepIdxFollow(v1,d.a,d.kind!=='dist')&&d.kind==='len'&&!d.vid2&&d.b){
         // longueur : ses 2 extrémités dessinées sont celles de l'arête retrouvée
         const e=mepEntByHint(v1,d.a.hint);
         if(e&&e.t==='L'){
@@ -180,7 +195,8 @@
           d.a.x=sw?e.x2:e.x1;d.a.y=sw?e.y2:e.y1;d.b={x:sw?e.x1:e.x2,y:sw?e.y1:e.y2};
         }
       }
-      if(d.b&&v2)mepIdxFollow(v2,d.b);
+      if(d.b&&v2)mepIdxFollow(v2,d.b,d.kind!=='dist');
+      if(d.kind==='hole')mepSuiviPtTrou(sh,v1,d);
     }
     if(d.kind==='dist'){ // points d'intersection (accrochage imposé) : suivent leurs 2 entités
       mepIntRefresh(v1,d.a);if(d.b)mepIntRefresh(d.vid2?mepView(sh,d.vid2):v1,d.b);
@@ -191,6 +207,7 @@
       mepPtRefresh(sh,v1,d.o,pr);d.a=d.b=d.o;(d.pts||[]).forEach(q=>mepPtRefresh(sh,v1,q,pr));
       return;
     }
+    if(d.kind==='dist')mepDistParallele(sh,v1,d);
     if(d.kind!=='dist'&&d.kind!=='note'&&!(mepIsTol(d.kind)&&d.a))return;
     const pr=d.kind==='dist'?(d.orient==='h'?'v':(d.orient==='v'?'h':null)):null;
     // distance oblique : pas de migration ambiguë, mais les références posées restent suivies
@@ -198,6 +215,53 @@
     if(ok(d.a))mepPtRefresh(sh,v1,d.a,pr);
     if(d.kind==='dist'&&ok(d.b))mepPtRefresh(sh,d.vid2?mepView(sh,d.vid2):v1,d.b,pr);
     else if(d.b&&d.b.hint&&d.b.hint.t==='c3'&&d.b.hint.rel)mepPtRefresh(sh,v1,d.b,null); // note / référence reprise de la 3D : le texte suit
+  }
+  /* V1.8.20 — cote entre deux droites parallèles (MERLIN-43-004, « 10 H7 » devenue « 10,29 ») : elle reste
+     perpendiculaire à elles. Droites verticales ou horizontales : la cote devient horizontale ou verticale
+     (ce qu'elle a toujours été à l'écran) ; droites penchées : ses deux bouts sont remis face à face, sur la
+     partie commune des deux traits, le trait de cote reste à sa place. Plans enregistrés avant (sans d.par) :
+     seulement si les deux bouts sont posés DANS leur trait (ni à un bout de trait, ni ailleurs) — une cote
+     posée coin à coin, en diagonale, n'est pas touchée. */
+  function mepDistLigne(sh,v,q){
+    const h=q&&q.hint;if(!h)return null;
+    let e=null;
+    if(h.t==='seg')e=mepEntByHint(v,h);
+    else if(h.t==='axp'){try{e=mepAxisLines(sh,v).find(p=>p.ak===h.ak&&p.t==='L')||null;}catch(x){e=null;}}
+    if(!e||e.t!=='L')return null;
+    const dx=e.x2-e.x1,dy=e.y2-e.y1,L=Math.hypot(dx,dy);if(L<1e-9)return null;
+    const t=((q.x-e.x1)*dx+(q.y-e.y1)*dy)/(L*L),dist=Math.abs((q.x-e.x1)*dy-(q.y-e.y1)*dx)/L;
+    return{e,ux:dx/L,uy:dy/L,L,t,dist,ax:h.t==='axp'};
+  }
+  function mepDistParallele(sh,v,d){
+    if(d.vid2||!d.b||(d.orient&&d.orient!=='a'))return;
+    const A=mepDistLigne(sh,v,d.a),B=mepDistLigne(sh,v,d.b);if(!A||!B)return;
+    if(Math.abs(A.ux*B.uy-A.uy*B.ux)>1e-4)return; // pas parallèles
+    const ux=A.ux,uy=A.uy,ecart=Math.abs((B.e.x1-A.e.x1)*uy-(B.e.y1-A.e.y1)*ux);
+    if(ecart<1e-6)return; // même droite
+    const tol=1e-3;
+    if(!d.par){ // plan ancien : les deux bouts sur leur trait, à l'intérieur (axe : partout)
+      const dedans=Z=>Z.dist<=tol&&(Z.ax||(Z.t*Z.L>tol&&(1-Z.t)*Z.L>tol));
+      if(!dedans(A)||!dedans(B))return;
+    }
+    const S=q=>mepToSheet(v,q.x,q.y);
+    // trait de cote actuel (mm papier) : son milieu, pour le garder en place
+    const sa=S(d.a),sb=S(d.b),dx0=sb.x-sa.x,dy0=sb.y-sa.y,L0=Math.hypot(dx0,dy0)||1,off0=+d.off||0;
+    const M={x:(sa.x+sb.x)/2+(-dy0/L0)*off0,y:(sa.y+sb.y)/2+(dx0/L0)*off0};
+    if(Math.abs(ux)<=1e-6||Math.abs(uy)<=1e-6){ // droites verticales / horizontales : cote X ou Y
+      const o=Math.abs(ux)<=1e-6?'h':'v';
+      d.orient=o;d.par=1;d.off=mepDimOffsetFromPts(sa.x,sa.y,sb.x,sb.y,o,M);
+      return;
+    }
+    if(Math.abs((d.b.x-d.a.x)*ux+(d.b.y-d.a.y)*uy)<=tol){d.par=1;return;} // déjà face à face
+    // abscisses le long des droites (repère de A) : partie commune, bout A gardé si possible
+    const s=(x,y)=>(x-A.e.x1)*ux+(y-A.e.y1)*uy;
+    const a0=Math.min(0,A.L),a1=Math.max(0,A.L),bs=[s(B.e.x1,B.e.y1),s(B.e.x2,B.e.y2)];
+    const lo=Math.max(a0,Math.min(...bs)),hi=Math.min(a1,Math.max(...bs));
+    let t=s(d.a.x,d.a.y);if(lo<=hi)t=Math.max(lo,Math.min(hi,t));
+    const pa={x:A.e.x1+ux*t,y:A.e.y1+uy*t};
+    const kb=(pa.x-B.e.x1)*ux+(pa.y-B.e.y1)*uy,pb={x:B.e.x1+ux*kb,y:B.e.y1+uy*kb};
+    d.a.x=pa.x;d.a.y=pa.y;d.b.x=pb.x;d.b.y=pb.y;d.par=1;
+    const na=S(d.a),nb=S(d.b);d.off=mepDimOffsetFromPts(na.x,na.y,nb.x,nb.y,'a',M);
   }
   function mepDimWorld(sh,d){
     // ancrages → mm papier
@@ -282,9 +346,9 @@
     if(typeof hint.i==='string'&&hint.i.indexOf('ax:')===0){ // trait d'axe (2026-10-22-013)
       const sh=mepSheetOfView(view);
       if(!sh)return null;
-      const H={ak:hint.i.slice(3),sk:hint.sk},e=mepSuiviAxeAuto(sh,view,H);
-      if(e&&H.ak!=null){const i='ax:'+H.ak;if(hint.i!==i)hint.i=i;if(H.sk&&hint.sk!==H.sk)hint.sk=H.sk;}
-      return e;
+      const H={ak:hint.i.slice(3),sk:hint.sk,id:hint.id},e=mepSuiviAxeAuto(sh,view,H);
+      if(e&&H.ak!=null){hint.i='ax:'+H.ak;['sk','id'].forEach(k=>{if(H[k])hint[k]=H[k];else delete hint[k];});}
+      return e||hint.s||null; // axe disparu : sa dernière place connue
     }
     if(hint.c&&hint.s)return hint.s; // arête suivie mais cachée dans la vue (98-mep-73)
     const g=mepGeoOf(view);
@@ -1687,11 +1751,12 @@
     // une valeur désignée : elle seule en rouge (le reste du groupe en couleur normale), Suppr la retire
     if(hi!==null){const un=c=>String(c||'').replace(/\s*mepDimSel\b/g,'');L=Object.assign({},L,{class:un(L.class)});T=Object.assign({},T,{class:un(T.class)});}
     const Ls=Object.assign({},L,{class:L.class+' mepDimSel'}),Ts=Object.assign({},T,{class:T.class+' mepDimSel'});
+    const lo=mepPtLost(d.o),orange=S=>Object.assign({},S,{class:S.class+' mepDimLost'});
     [d.o].concat(d.pts||[]).forEach((p,k)=>{
-      const on=hi!==null&&k-1===hi,L1=on?Ls:L;
+      const on=hi!==null&&k-1===hi,pl=!d.__ghost&&(lo||mepPtLost(p)),L0=on?Ls:L,L1=pl?orange(L0):L0;
       // 2026-11-26 : « qu'une des cotes d'ordonnée soit une cote de référence » — p.ref : CETTE
       // valeur entre parenthèses, en gris, comme une cote de référence (d.ref) ; jamais l'origine
-      const rf=k>0&&!!p.ref,T0=on?Ts:T,T1=rf?Object.assign({},T0,{class:T0.class+' mepDimRef'}):T0;
+      const rf=k>0&&!!p.ref,T0=pl?orange(on?Ts:T):on?Ts:T,T1=rf?Object.assign({},T0,{class:T0.class+' mepDimRef'}):T0;
       mepDrawSnapExt(draw,L1,v,p); // intersection hors des entités : leurs prolongements
       // valeur toujours POSITIVE (distance à l'origine) — points des deux côtés du « 0 » compris
       const P=mepToSheet(v,p.x,p.y),val=Math.abs(mepOrdValue(d,p));
@@ -1748,9 +1813,10 @@
     const sel=mepSt.selDim===d.id||!!(mepSt.lot&&mepSt.lot.dims.has(d.id));
     const ghost=!!d.__ghost;
     const col=sel?COL.sel:(d.ref?null:'#0a84ff');
-    const L={class:'mepDimL'+(sel?' mepDimSel':'')+(ghost?' mepDimGhost':'')};
+    const lost=!ghost&&d.kind!=='ord'&&mepDimLost(d)?' mepDimLost':''; // élément coté disparu de la pièce (98-mep-73) ; ordonnées : valeur par valeur
+    const L={class:'mepDimL'+(sel?' mepDimSel':'')+(ghost?' mepDimGhost':'')+lost};
     const LX={class:L.class+' mepDimX'}; // lignes de rappel (V0.23.4) : leur épaisseur propre (--mepLwExt)
-    const T={class:'mepDimT'+(sel?' mepDimSel':'')+(d.ref?' mepDimRef':'')+(ghost?' mepDimGhost':'')};
+    const T={class:'mepDimT'+(sel?' mepDimSel':'')+(d.ref?' mepDimRef':'')+(ghost?' mepDimGhost':'')+lost};
     const AR=sel?'url(#mepArrSel)':'url(#mepArr)';
     const ARS=sel?'url(#mepArrSSel)':'url(#mepArrS)';
     const hit=[];

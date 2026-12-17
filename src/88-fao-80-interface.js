@@ -1117,6 +1117,7 @@ function faoOpAutoLabel(op){
     const fr=function(v){return String(+(+v).toFixed(2)).replace('.',',');};
     const rm=H.find(function(x){return x.ream;});
     if(c==='spot')return (op.gRole==='fraisure'?'Fraisure':'Pointage')+' ('+H.length+')';
+    if(c==='cskball')return 'Fraisure boule ('+H.length+')'; // V1.8.25
     if(c==='ream')return 'Alésage'+(H.length?' Ø'+fr(H[0].d):'')+(rm?' '+rm.ream.tol:'')+' ('+H.length+')';
     if(c==='helix'&&rm)return 'Alésage fraisé Ø'+fr(H[0].d)+' '+rm.ream.tol+' ('+H.length+')';
     if(op.gRole==='pretrou')return 'Pré-trou d’alésage'+(H.length?' Ø'+fr(H[0].d):'')+' ('+H.length+')';
@@ -2593,7 +2594,7 @@ function faoSetupFiche(p,setup){
     const I=faoBpInfo(setup),nI=document.createElement('div');
     nI.className=(I.err||I.vide)?'fao-alert':'fao-note';
     nI.textContent=I.err?('⚠ '+I.err):I.vide?'⚠ Plus aucune matière dans le résultat de « '+I.nom+' » : brut gardé tel quel.':
-      ('Matière laissée par « '+I.nom+' » : '+I.n+' opération'+(I.n>1?'s':'')+' rejouée'+(I.n>1?'s':'')+' (pas '+String(I.pas).replace('.',',')+' mm, '+I.ms+' ms).'+
+      ('Matière laissée par « '+I.nom+' » : '+I.n+' opération'+(I.n>1?'s':'')+' rejouée'+(I.n>1?'s':'')+' (moteur « Lisse »'+(I.gpu?', carte graphique':'')+', pas '+String(I.pas).replace('.',',')+' mm, '+I.ms+' ms).'+
       (I.manque?' ⚠ '+I.manque+' opération'+(I.manque>1?'s':'')+' de ce posage sans parcours à jour : « Tout régénérer » pour en tenir compte.':''));
     p.appendChild(nI);
   }
