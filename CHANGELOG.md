@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1060 versions**, de `2026-09-28b` à `V1.8.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1061 versions**, de `2026-09-28b` à `V1.8.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12486,3 +12486,13 @@ Fred : « FAO : Brut restant entre posage -> […] le rendu du brut restant est 
 Mesures (brut 100 × 80 × 20, poche + surfaçage incliné 3+2, RTX 5070 Ti) : carte 0,4 s au pas 0,28 mm (606 k triangles), processeur 0,6 s au pas 0,44 mm ; à 0,25 mm de part et d'autre d'une paroi : 19,90 / 10,03 (avant 15 / 10) ; un fond peut ressortir d'un cinquième de pas au plus, toujours côté matière.
 
 **Test** : test_fao_brut_posage +4 (7a paroi nette, 7b maillage fermé, 7c champ relu en chaîne, 7d repli processeur ; 4e : fond à moins d'un cinquième de pas) ; gpu.spec « brut résultat d'un posage » (taille sur la carte = taille JavaScript à 0,04 mm hors des arêtes, paroi nette, posage retourné, surfaçage incliné) ; test:gpu 6/6 ; essai navigateur (posage retourné, simulation « Lisse » : poche aux coins arrondis, plus de rayures).
+
+## V1.8.30 - Vue CAO / FAO : la transparence du verre ne reste plus collée après un changement de matière (17/12/2026)
+
+Fred : « quand on met du verre, il y a une sorte de transparence qui est mise et qui ne disparaît pas en changeant de matière. Il faut le faire à la main et pourtant, la transparence est à 0 ! Il faut bouger les curseurs et revenir à 0 pour ne plus en avoir ! »
+
+**Cause** (V1.8.27, 98-rendu-vue2-reel) : le verre clair règle la matière de la pièce (opacité ≈ 0,05, composition du verre uGlR). Une pièce qui quittait le verre par le **matériau de rendu** (clic droit, atelier RENDU) gardait ces réglages : rien ne rappelait l'aspect CAO du corps, seul un curseur de la fiche (applyBodyStyleLive) le faisait. Dans une ambiance (Studio…), même par la fiche, la composition du verre restait aussi active.
+
+**Correctif** : mReelUnglass — à la première image où la pièce n'est plus en verre (autre matériau ou « Sans matériau »), la matière reprend ses valeurs d'avant le verre, la composition est coupée, puis l'aspect CAO du corps est réappliqué (transparence de la fiche, passes intérieures, voile des arêtes) ; composants d'assemblage : leurs valeurs d'origine.
+
+**Test** : rendu.spec « matériaux réalistes » +4 étapes (Studio : rendu verre → acier → opaque ; verre → « Sans matériau » → opaque) ; échoue sans la correction (étape acier).

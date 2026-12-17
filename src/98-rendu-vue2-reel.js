@@ -88,7 +88,7 @@ function mReelTint(d,col){ // teinte vue sur la tranche : vert du verre clair, s
   return c;
 }
 function mReelGlass(m,d,L,envW,body){
-  mReelKeep(m);
+  mReelKeep(m);m.userData.mReelGl=true;
   if(!m.transparent){m.transparent=true;m.needsUpdate=true;}
   const g=body&&body.id?bodyGlassOf(body.id):1,a=body&&body.id?bodyOpOf(body.id):1;
   m.opacity=mReelGlassAlpha(d,g)*a;m.depthWrite=false;
@@ -125,13 +125,28 @@ function mReelRefr(me,d,L,envW,on){
   pm.colorWrite=false; // le corps n'est plus dessiné (sélection, arêtes et passes de profondeur restent les siennes)
   const inn=me.userData.glassIn;if(inn)inn.visible=false;
 }
+function mReelUnglass(me,body){
+  // V1.8.30 — Fred : « la transparence ne disparaît pas en changeant de matière » (matériau de rendu du
+  // clic droit, ou de la fiche, passé du verre à autre chose) : la matière reprend ses valeurs d'avant le
+  // verre, puis l'aspect CAO du corps (couleur, transparence de la fiche, passes intérieures)
+  const fix=m=>{if(!m||!m.userData||!m.userData.mReelGl)return false;delete m.userData.mReelGl;
+    const U1=m.userData.vEnv&&m.userData.vEnv.U,U2=m.userData.mReelP&&m.userData.mReelP.U;
+    if(U1&&U1.uGlR)U1.uGlR.value=0;if(U2)U2.uGlR.value=0;
+    const o=m.userData.mReelO;
+    if(o){if(m.transparent!==o.tr){m.transparent=o.tr;m.needsUpdate=true;}
+      m.opacity=o.op;m.depthWrite=o.dw;m.metalness=o.met;m.roughness=o.rou;if(m.emissive)m.emissive.setHex(o.em);m.envMapIntensity=o.ei;m.colorWrite=o.cw;
+      delete m.userData.mReelO;}
+    return true;};
+  const was=fix(me.material),inn=me.userData&&me.userData.glassIn;if(inn)fix(inn.material);
+  if(was&&body&&body.id){try{applyBodyStyleLive(body.id);}catch(e){}try{buildEdgeOverlay();}catch(e){}}
+}
 function mReelRestore(){
   mReelBodies.forEach(me=>mReelRefr(me,null,null,false,false));mReelBodies.clear();
   mReelMats.forEach(m=>{
     const o=m.userData.mReelO;if(!o)return;
     if(m.transparent!==o.tr){m.transparent=o.tr;m.needsUpdate=true;}
     m.opacity=o.op;m.depthWrite=o.dw;m.metalness=o.met;m.roughness=o.rou;if(m.emissive)m.emissive.setHex(o.em);m.envMapIntensity=o.ei;m.colorWrite=o.cw;
-    mReelUnpatch(m);delete m.userData.mReelO;
+    mReelUnpatch(m);delete m.userData.mReelO;delete m.userData.mReelGl;
   });
   mReelMats.clear();
   // corps : l'aspect CAO recalculé (couleur, transparence, passes intérieures)
@@ -145,7 +160,9 @@ function mReelTick(cao,envW){
     const b=(bodies||[]).find(x=>x&&x.mesh===me),body=b?{id:bodyIdOfRuntime(b)}:null;
     // environnement Actuel : la pièce garde son matériau et sa couleur de CAO (l'apparence de RENDU sert aux ambiances)
     if(!envW&&body&&body.id)L={mat:bodyMatOf(body.id),color:bodyColorOf(body.id),rel:null};
-    const d=matDef(L.mat);if(!d)return;
+    const d=matDef(L.mat);
+    if(!d||!d.trans)mReelUnglass(me,body); // n'est plus en verre : plus de transparence restée collée
+    if(!d)return;
     if(d.trans){
       mReelGlass(m,d,L,envW,body);
       const inn=me.userData&&me.userData.glassIn;

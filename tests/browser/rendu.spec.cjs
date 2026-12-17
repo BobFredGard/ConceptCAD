@@ -216,5 +216,18 @@ test('vue CAO : matériaux réalistes, verre clair, verre déformant',async({pag
   await page.locator('#optMatReel').uncheck();
   await attendre('Math.abs(e.met-0.35)<1e-6');                 // aspect CAO uniforme
   await page.locator('#optMatReel').check();
+  // V1.8.30 — Fred : « la transparence ne disparaît pas en changeant de matière » : matériau de RENDU (clic
+  // droit) verre puis acier dans une ambiance → la pièce redevient opaque, sans toucher aux curseurs
+  await page.locator('#optEnv').selectOption('studio');
+  await page.waitForFunction(()=>vEnvS.on);
+  await page.evaluate(i=>{rdLookSet({id:i},'verre',null,undefined);viewWake();},id);
+  await attendre('e.glR===1&&e.op<0.1');
+  await page.evaluate(i=>{rdLookSet({id:i},'acier',null,undefined);viewWake();},id);
+  await attendre('e.glR===0&&e.op===1');
+  await page.evaluate(i=>{rdLookSet({id:i},'verre',null,undefined);viewWake();},id);
+  await attendre('e.op<0.1');
+  await page.evaluate(i=>{rdLookSet({id:i},null,null,undefined);viewWake();},id); // « Sans matériau »
+  await attendre('e.glR===0&&e.op===1');
+  await page.locator('#optEnv').selectOption('actuel');
   expect(err).toEqual([]);
 });
