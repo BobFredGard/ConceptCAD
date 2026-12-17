@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1066 versions**, de `2026-09-28b` à `V1.8.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1067 versions**, de `2026-09-28b` à `V1.8.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12568,3 +12568,13 @@ Fred : « Gros STEP » (la lenteur qui le gêne le plus ; essai d'une lecture en
 Essai C++ natif (OCCT 8.0.1 officiel, D:\EssaiStepNatif, hors dépôt) : lecture + transfert de nha5289602 9,7 s natif contre 10,1 s dans le noyau du navigateur ; seuls gains nets : maillage (×3 en multicœur) et fichiers au-delà de 4 Go de mémoire (machine Solid Edge de 680 Mo lue entière en 2 min 20, 12 Go).
 
 **Test** : test_step_a_part +2 (fichier lu une seule fois par le worker : lecteur à couleurs seul pour MERLIN-37-000, lecteur simple pour Cavité Usinage ; échoue sur V1.8.34 : « simple+couleurs »).
+
+## V1.8.36 - Simulation : couleurs par outil fines, sans marches ni débord (17/12/2026)
+
+Fred : « FAO : Simulation -> Les couleurs bavent ! », « Manque de finesse » (capture : frontières en dents de scie entre deux outils, moteur lisse).
+
+**Cause** (V1.8.26) : la couleur était celle d'une case entière de la grille de simulation (colonne des cartes, échantillon du moteur lisse), alors que la surface, elle, est lissée. La frontière entre deux outils suivait donc les marches de la grille, et la couleur d'une case débordait sur la surface lisse voisine.
+
+**Correctif** : l'outil est choisi au pixel, par un vote pondéré des cases voisines : 4 colonnes de hauteur proche sur le dessus (88-fao-76 colonnes `faoTcVote`, 88-fao-77 lancer de rayons `rmTcSmooth`), 8 échantillons côté vide déjà taillés (88-fao-78 moteur lisse `faoSdTc`). La frontière devient une courbe douce, sans couleur mélangée (toujours la couleur d'un outil). Parois et flanc du brut inchangés.
+
+**Essai** sur la vraie carte graphique (Axe, surfaçage T1 puis finition boule T3, vue rapprochée de la frontière, avant / après) : dents de scie remplacées par une courbe dans les trois affichages ; gpu.spec « couleur par outil » vert (numéros, flanc du brut jamais coloré, shaders compilés).

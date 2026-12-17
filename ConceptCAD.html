@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.35';
+const APP_VER='V1.8.36';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -68834,7 +68834,7 @@ const FAO_GPU_VS=[
   'uniform sampler2D faoH; uniform sampler2D faoN; uniform sampler2D faoW;',
   'uniform vec4 faoG; uniform vec2 faoS; uniform ivec2 faoNX;', // ox, oy, pas, oz ; sx1, sy1 ; nx, ny
   'attribute float faoQ;',
-  'vec3 gP; vec3 gN; varying float faoTcId;', // V1.8.26 : numéro de l'outil (src/88-fao-74)
+  'vec3 gP; vec3 gN; varying float faoTcId; varying vec4 faoTcQ;', // V1.8.26 : numéro de l'outil (src/88-fao-74) ; V1.8.36 : faoTcQ = (x, y, hauteur de la colonne, dessus ?)
   'float faoHat(int ix,int iy){ return texelFetch(faoH, ivec2(ix,iy), 0).r; }',
   'void faoCell(){',
   '  int c=gl_InstanceID; int nx=faoNX.x; int ny=faoNX.y; int iy=c/nx; int ix=c-iy*nx;',
@@ -68847,12 +68847,12 @@ const FAO_GPU_VS=[
   '  vec3 p; vec3 n;',
   '  if(f==0){', // dessus : sens direct vu de dessus
   '    vec2 xy=(ci==0)?vec2(x0,y0):((ci==1)?vec2(x1,y0):((ci==2)?vec2(x1,y1):vec2(x0,y1)));',
-  '    p=vec3(xy,zt); n=N.xyz; faoTcId=texelFetch(faoW, ivec2(ix,iy), 0).b;',
+  '    p=vec3(xy,zt); n=N.xyz; faoTcId=texelFetch(faoW, ivec2(ix,iy), 0).b; faoTcQ=vec4(xy,zt,1.0);',
   '  }else{',
   '    int dx=0; int dy=0; vec3 fn;',
   '    if(f==1){dy=-1;fn=vec3(0.0,-1.0,0.0);}else if(f==2){dy=1;fn=vec3(0.0,1.0,0.0);}else if(f==3){dx=-1;fn=vec3(-1.0,0.0,0.0);}else{dx=1;fn=vec3(1.0,0.0,0.0);}',
   '    int jx=ix+dx; int jy=iy+dy; bool inb=(jx>=0&&jy>=0&&jx<nx&&jy<ny);',
-  '    faoTcId=inb?texelFetch(faoW, ivec2(jx,jy), 0).b:0.0;', // paroi : outil de la colonne basse qui l'a creusée ; flanc du brut : jamais taillé
+  '    faoTcId=inb?texelFetch(faoW, ivec2(jx,jy), 0).b:0.0; faoTcQ=vec4(0.0);', // paroi : outil de la colonne basse qui l'a creusée ; flanc du brut : jamais taillé
   '    float zn=inb?faoHat(jx,jy):oz; float z2=cv?zt:((zn<zt)?zn:zt);', // paroi vers une voisine plus basse ; sinon repliée
   '    float a0; float a1;', // sens direct vu depuis fn : -Y x0→x1 ; +Y x1→x0 ; -X y1→y0 ; +X y0→y1
   '    if(f==1){a0=x0;a1=x1;}else if(f==2){a0=x1;a1=x0;}else if(f==3){a0=y1;a1=y0;}else{a0=y0;a1=y1;}',
@@ -68864,6 +68864,26 @@ const FAO_GPU_VS=[
   '  gP=p; gN=n;',
   '}'
 ].join('\n');
+/* V1.8.36 (Fred : « Les couleurs bavent ! », « Manque de finesse ») : sur le dessus des colonnes, l'outil
+   est choisi au pixel, par un vote pondéré (bilinéaire) des 4 colonnes voisines de hauteur proche :
+   la frontière entre deux outils suit une courbe douce au lieu des marches d'une colonne entière. */
+const FAO_GPU_TC_FS=[
+  'uniform sampler2D faoH; uniform sampler2D faoW; uniform vec4 faoG; uniform ivec2 faoNX;',
+  'varying float faoTcId; varying vec4 faoTcQ;',
+  'float faoTcVote(){',
+  '  vec2 uv=(faoTcQ.xy-faoG.xy)/faoG.z; vec2 n1=vec2(faoNX)-1.0; float pas=faoG.z;',
+  '  ivec2 cc=ivec2(clamp(floor(uv),vec2(0.0),n1)); float hc=faoTcQ.z;',
+  '  vec2 f=uv-0.5; vec2 fl=floor(f); vec2 t=f-fl;',
+  '  ivec2 c0=ivec2(clamp(fl,vec2(0.0),n1)); ivec2 c1=ivec2(clamp(fl+1.0,vec2(0.0),n1));',
+  '  float id[4]; float w[4];',
+  '  for(int k=0;k<4;k++){ ivec2 c=(k==0)?c0:((k==1)?ivec2(c1.x,c0.y):((k==2)?ivec2(c0.x,c1.y):c1));',
+  '    float b=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)));',
+  '    id[k]=texelFetch(faoW,c,0).b; w[k]=(abs(texelFetch(faoH,c,0).r-hc)<=1.5*pas)?b:0.0; }',
+  '  float best=texelFetch(faoW,cc,0).b; float bw=1e-6;',
+  '  for(int k=0;k<4;k++){ float s=0.0; for(int j=0;j<4;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}'].join('\n');
+const FAO_GPU_TC_APPLY=' float faoTcPix=(faoTcQ.w>0.5)?faoTcVote():faoTcId;\n';
 let faoGpuMat=null, faoGpuU=null; // matériau unique (programme compilé une fois), uniforms partagés
 function faoMatterGpuMat(){
   if(faoGpuMat)return faoGpuMat;
@@ -68873,7 +68893,7 @@ function faoMatterGpuMat(){
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.FrontSide}));
   mat.onBeforeCompile=function(sh){
     Object.assign(sh.uniforms,U,faoTcUniforms());
-    sh.fragmentShader='varying float faoTcId;\n'+FAO_TC_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY);
+    sh.fragmentShader=FAO_GPU_TC_FS+'\n'+FAO_TC_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_GPU_TC_APPLY+FAO_TC_APPLY.replace('faoTcId','faoTcPix'));
     sh.vertexShader=FAO_GPU_VS+'\n'+sh.vertexShader
       .replace('#include <beginnormal_vertex>','faoCell();\n vec3 objectNormal = gN;')
       .replace('#include <begin_vertex>','vec3 transformed = gP;');
@@ -69015,6 +69035,17 @@ const FAO_RM_FS=[
   '    if(abs(rmHf(i,c)-hc)<=1.5*pas){ acc+=w*rmNf(i,c).xyz; wsum+=w; } }',
   '  return (wsum>1e-6)?normalize(acc/wsum):vec3(0.0,0.0,1.0);',
   '}',
+  'float rmTcSmooth(int i, vec2 uv, float hc, float pas, ivec2 cc){', // V1.8.36 : outil choisi au point, vote pondéré des 4 texels voisins de hauteur proche (frontières lisses, sans marches ni débord)
+  '  vec2 f=uv-0.5; vec2 fl=floor(f); vec2 t=f-fl; vec2 n1=rmNxy[i]-1.0;',
+  '  ivec2 c0=ivec2(clamp(fl,vec2(0.0),n1)); ivec2 c1=ivec2(clamp(fl+1.0,vec2(0.0),n1));',
+  '  float id[4]; float w[4];',
+  '  for(int k=0;k<4;k++){ ivec2 c=(k==0)?c0:((k==1)?ivec2(c1.x,c0.y):((k==2)?ivec2(c0.x,c1.y):c1));',
+  '    float b=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)));',
+  '    id[k]=rmWb(i,c); w[k]=(abs(rmHf(i,c)-hc)<=1.5*pas)?b:0.0; }',
+  '  float best=rmWb(i,cc); float bw=1e-6;',
+  '  for(int k=0;k<4;k++){ float s=0.0; for(int j=0;j<4;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}',
   'vec2 rmUV(int i, vec3 p){ return vec2((dot(p,rmU[i])-rmP[i].x)/rmP[i].z,(dot(p,rmV[i])-rmP[i].y)/rmP[i].z); }',
   'float rmMargin(int i, vec3 p){ return dot(p,rmA[i])-rmH(i,rmUV(i,p)); }', // > 0 : hors matière pour cette carte
   'bool rmInside(vec3 p, out int act, out float best){ act=0; best=-1e9;',
@@ -69041,7 +69072,7 @@ const FAO_RM_FS=[
   '    p=ro+rd*hi; vec3 pp=ro+rd*lo;',
   '    { int ac=-1; float bc=-1e9; for(int i=0;i<4;i++){ if(i>=rmCount)break; float mo=rmMargin(i,pp); if(mo>bc){bc=mo;ac=i;} } if(bc>0.0)act=ac; }', // carte franchie : la plus violée juste dehors (une paroi du posage près d'un trou latéral n'est pas la carte latérale)
   '    vec2 uv=rmUV(act,p); ivec2 c=rmCell(act,uv); float hc=rmHf(act,c); float w=dot(p,rmA[act]);',
-  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmWb(act,c); }', // dessus : normale de l'outil (lisse : interpolée)
+  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmTcSmooth(act,uv,hc,pas,c); }', // dessus : normale de l'outil (lisse : interpolée)
   '    else{', // paroi : direction radiale de la colonne basse (celle d'où vient le rayon)
   '      ivec2 cq=rmCell(act,rmUV(act,pp)); faoTcId=rmWb(act,cq); vec2 wn=rmWf(act,cq); vec2 lat=vec2(dot(pp-p,rmU[act]),dot(pp-p,rmV[act]));',
   '      rmWdbg=vec3(wn*0.5+0.5,0.0);',
@@ -69932,6 +69963,16 @@ const FAO_SDFG_FS=[
   'varying vec3 vSdPos;',
   'vec3 sdNv; vec4 sdPv; float sdDepth; float faoTcId;',
   'float sdF(vec3 p){ vec3 uvw=((p-sdLo)/sdP+0.5)/sdN3; return (texture(sdT,uvw).r*2.0-1.0)*sdTR; }',
+  'float faoSdTc(vec3 q){', // V1.8.36 : outil choisi au point, vote pondéré des 8 échantillons voisins côté vide (frontières lisses, sans marches ni débord)
+  '  vec3 g=(q-sdLo)/sdP; vec3 fl=floor(g); vec3 t=g-fl; vec3 n1=sdN3-1.0;',
+  '  float id[8]; float w[8];',
+  '  for(int k=0;k<8;k++){ vec3 o=vec3(float(k&1),float((k>>1)&1),float((k>>2)&1)); ivec3 c=ivec3(clamp(fl+o,vec3(0.0),n1));',
+  '    vec3 b=mix(1.0-t,t,o); float v=texelFetch(sdI,c,0).r*255.0; id[k]=v;',
+  '    w[k]=(v>0.5&&texelFetch(sdT,c,0).r>0.5)?b.x*b.y*b.z:0.0; }',
+  '  float best=texture(sdI,(g+0.5)/sdN3).r*255.0; float bw=1e-6;',
+  '  for(int k=0;k<8;k++){ float s=0.0; for(int j=0;j<8;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}',
   'void sdMarch(){',
   '  vec3 ro=(sdInvModel*vec4(cameraPosition,1.0)).xyz; vec3 rd=normalize(vSdPos-ro);',
   '  vec3 ird=1.0/rd; vec3 t0=(sdMin-ro)*ird; vec3 t1=(sdMax-ro)*ird; vec3 tmn=min(t0,t1); vec3 tmx=max(t0,t1);',
@@ -69945,7 +69986,7 @@ const FAO_SDFG_FS=[
   '  vec3 p=ro+rd*hi; float e=sdP*0.75;',
   '  vec3 g=vec3(sdF(p+vec3(e,0.0,0.0))-sdF(p-vec3(e,0.0,0.0)),sdF(p+vec3(0.0,e,0.0))-sdF(p-vec3(0.0,e,0.0)),sdF(p+vec3(0.0,0.0,e))-sdF(p-vec3(0.0,0.0,e)));',
   '  vec3 n=(dot(g,g)>1e-12)?normalize(g):-rd;',
-  '  vec3 qi=p+n*sdP*0.6; faoTcId=texture(sdI,((qi-sdLo)/sdP+0.5)/sdN3).r*255.0;', // côté vide : là où l'outil est passé
+  '  vec3 qi=p+n*sdP*0.6; faoTcId=faoSdTc(qi);', // côté vide : là où l'outil est passé
   '  sdNv=normalize(sdNormalMat*n); sdPv=sdModelView*vec4(p,1.0);',
   '  vec4 clip=sdProj*sdPv; sdDepth=(clip.z/clip.w)*0.5+0.5;',
   '  if(first&&tIn>0.0)sdDepth+=2e-6;', // face du brut : coplanaire avec le fantôme du brut → léger recul

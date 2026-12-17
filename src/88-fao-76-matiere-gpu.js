@@ -17,7 +17,7 @@ const FAO_GPU_VS=[
   'uniform sampler2D faoH; uniform sampler2D faoN; uniform sampler2D faoW;',
   'uniform vec4 faoG; uniform vec2 faoS; uniform ivec2 faoNX;', // ox, oy, pas, oz ; sx1, sy1 ; nx, ny
   'attribute float faoQ;',
-  'vec3 gP; vec3 gN; varying float faoTcId;', // V1.8.26 : numéro de l'outil (src/88-fao-74)
+  'vec3 gP; vec3 gN; varying float faoTcId; varying vec4 faoTcQ;', // V1.8.26 : numéro de l'outil (src/88-fao-74) ; V1.8.36 : faoTcQ = (x, y, hauteur de la colonne, dessus ?)
   'float faoHat(int ix,int iy){ return texelFetch(faoH, ivec2(ix,iy), 0).r; }',
   'void faoCell(){',
   '  int c=gl_InstanceID; int nx=faoNX.x; int ny=faoNX.y; int iy=c/nx; int ix=c-iy*nx;',
@@ -30,12 +30,12 @@ const FAO_GPU_VS=[
   '  vec3 p; vec3 n;',
   '  if(f==0){', // dessus : sens direct vu de dessus
   '    vec2 xy=(ci==0)?vec2(x0,y0):((ci==1)?vec2(x1,y0):((ci==2)?vec2(x1,y1):vec2(x0,y1)));',
-  '    p=vec3(xy,zt); n=N.xyz; faoTcId=texelFetch(faoW, ivec2(ix,iy), 0).b;',
+  '    p=vec3(xy,zt); n=N.xyz; faoTcId=texelFetch(faoW, ivec2(ix,iy), 0).b; faoTcQ=vec4(xy,zt,1.0);',
   '  }else{',
   '    int dx=0; int dy=0; vec3 fn;',
   '    if(f==1){dy=-1;fn=vec3(0.0,-1.0,0.0);}else if(f==2){dy=1;fn=vec3(0.0,1.0,0.0);}else if(f==3){dx=-1;fn=vec3(-1.0,0.0,0.0);}else{dx=1;fn=vec3(1.0,0.0,0.0);}',
   '    int jx=ix+dx; int jy=iy+dy; bool inb=(jx>=0&&jy>=0&&jx<nx&&jy<ny);',
-  '    faoTcId=inb?texelFetch(faoW, ivec2(jx,jy), 0).b:0.0;', // paroi : outil de la colonne basse qui l'a creusée ; flanc du brut : jamais taillé
+  '    faoTcId=inb?texelFetch(faoW, ivec2(jx,jy), 0).b:0.0; faoTcQ=vec4(0.0);', // paroi : outil de la colonne basse qui l'a creusée ; flanc du brut : jamais taillé
   '    float zn=inb?faoHat(jx,jy):oz; float z2=cv?zt:((zn<zt)?zn:zt);', // paroi vers une voisine plus basse ; sinon repliée
   '    float a0; float a1;', // sens direct vu depuis fn : -Y x0→x1 ; +Y x1→x0 ; -X y1→y0 ; +X y0→y1
   '    if(f==1){a0=x0;a1=x1;}else if(f==2){a0=x1;a1=x0;}else if(f==3){a0=y1;a1=y0;}else{a0=y0;a1=y1;}',
@@ -47,6 +47,26 @@ const FAO_GPU_VS=[
   '  gP=p; gN=n;',
   '}'
 ].join('\n');
+/* V1.8.36 (Fred : « Les couleurs bavent ! », « Manque de finesse ») : sur le dessus des colonnes, l'outil
+   est choisi au pixel, par un vote pondéré (bilinéaire) des 4 colonnes voisines de hauteur proche :
+   la frontière entre deux outils suit une courbe douce au lieu des marches d'une colonne entière. */
+const FAO_GPU_TC_FS=[
+  'uniform sampler2D faoH; uniform sampler2D faoW; uniform vec4 faoG; uniform ivec2 faoNX;',
+  'varying float faoTcId; varying vec4 faoTcQ;',
+  'float faoTcVote(){',
+  '  vec2 uv=(faoTcQ.xy-faoG.xy)/faoG.z; vec2 n1=vec2(faoNX)-1.0; float pas=faoG.z;',
+  '  ivec2 cc=ivec2(clamp(floor(uv),vec2(0.0),n1)); float hc=faoTcQ.z;',
+  '  vec2 f=uv-0.5; vec2 fl=floor(f); vec2 t=f-fl;',
+  '  ivec2 c0=ivec2(clamp(fl,vec2(0.0),n1)); ivec2 c1=ivec2(clamp(fl+1.0,vec2(0.0),n1));',
+  '  float id[4]; float w[4];',
+  '  for(int k=0;k<4;k++){ ivec2 c=(k==0)?c0:((k==1)?ivec2(c1.x,c0.y):((k==2)?ivec2(c0.x,c1.y):c1));',
+  '    float b=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)));',
+  '    id[k]=texelFetch(faoW,c,0).b; w[k]=(abs(texelFetch(faoH,c,0).r-hc)<=1.5*pas)?b:0.0; }',
+  '  float best=texelFetch(faoW,cc,0).b; float bw=1e-6;',
+  '  for(int k=0;k<4;k++){ float s=0.0; for(int j=0;j<4;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}'].join('\n');
+const FAO_GPU_TC_APPLY=' float faoTcPix=(faoTcQ.w>0.5)?faoTcVote():faoTcId;\n';
 let faoGpuMat=null, faoGpuU=null; // matériau unique (programme compilé une fois), uniforms partagés
 function faoMatterGpuMat(){
   if(faoGpuMat)return faoGpuMat;
@@ -56,7 +76,7 @@ function faoMatterGpuMat(){
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.FrontSide}));
   mat.onBeforeCompile=function(sh){
     Object.assign(sh.uniforms,U,faoTcUniforms());
-    sh.fragmentShader='varying float faoTcId;\n'+FAO_TC_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY);
+    sh.fragmentShader=FAO_GPU_TC_FS+'\n'+FAO_TC_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_GPU_TC_APPLY+FAO_TC_APPLY.replace('faoTcId','faoTcPix'));
     sh.vertexShader=FAO_GPU_VS+'\n'+sh.vertexShader
       .replace('#include <beginnormal_vertex>','faoCell();\n vec3 objectNormal = gN;')
       .replace('#include <begin_vertex>','vec3 transformed = gP;');

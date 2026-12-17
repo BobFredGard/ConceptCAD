@@ -91,6 +91,17 @@ const FAO_RM_FS=[
   '    if(abs(rmHf(i,c)-hc)<=1.5*pas){ acc+=w*rmNf(i,c).xyz; wsum+=w; } }',
   '  return (wsum>1e-6)?normalize(acc/wsum):vec3(0.0,0.0,1.0);',
   '}',
+  'float rmTcSmooth(int i, vec2 uv, float hc, float pas, ivec2 cc){', // V1.8.36 : outil choisi au point, vote pondéré des 4 texels voisins de hauteur proche (frontières lisses, sans marches ni débord)
+  '  vec2 f=uv-0.5; vec2 fl=floor(f); vec2 t=f-fl; vec2 n1=rmNxy[i]-1.0;',
+  '  ivec2 c0=ivec2(clamp(fl,vec2(0.0),n1)); ivec2 c1=ivec2(clamp(fl+1.0,vec2(0.0),n1));',
+  '  float id[4]; float w[4];',
+  '  for(int k=0;k<4;k++){ ivec2 c=(k==0)?c0:((k==1)?ivec2(c1.x,c0.y):((k==2)?ivec2(c0.x,c1.y):c1));',
+  '    float b=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)));',
+  '    id[k]=rmWb(i,c); w[k]=(abs(rmHf(i,c)-hc)<=1.5*pas)?b:0.0; }',
+  '  float best=rmWb(i,cc); float bw=1e-6;',
+  '  for(int k=0;k<4;k++){ float s=0.0; for(int j=0;j<4;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}',
   'vec2 rmUV(int i, vec3 p){ return vec2((dot(p,rmU[i])-rmP[i].x)/rmP[i].z,(dot(p,rmV[i])-rmP[i].y)/rmP[i].z); }',
   'float rmMargin(int i, vec3 p){ return dot(p,rmA[i])-rmH(i,rmUV(i,p)); }', // > 0 : hors matière pour cette carte
   'bool rmInside(vec3 p, out int act, out float best){ act=0; best=-1e9;',
@@ -117,7 +128,7 @@ const FAO_RM_FS=[
   '    p=ro+rd*hi; vec3 pp=ro+rd*lo;',
   '    { int ac=-1; float bc=-1e9; for(int i=0;i<4;i++){ if(i>=rmCount)break; float mo=rmMargin(i,pp); if(mo>bc){bc=mo;ac=i;} } if(bc>0.0)act=ac; }', // carte franchie : la plus violée juste dehors (une paroi du posage près d'un trou latéral n'est pas la carte latérale)
   '    vec2 uv=rmUV(act,p); ivec2 c=rmCell(act,uv); float hc=rmHf(act,c); float w=dot(p,rmA[act]);',
-  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmWb(act,c); }', // dessus : normale de l'outil (lisse : interpolée)
+  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmTcSmooth(act,uv,hc,pas,c); }', // dessus : normale de l'outil (lisse : interpolée)
   '    else{', // paroi : direction radiale de la colonne basse (celle d'où vient le rayon)
   '      ivec2 cq=rmCell(act,rmUV(act,pp)); faoTcId=rmWb(act,cq); vec2 wn=rmWf(act,cq); vec2 lat=vec2(dot(pp-p,rmU[act]),dot(pp-p,rmV[act]));',
   '      rmWdbg=vec3(wn*0.5+0.5,0.0);',
