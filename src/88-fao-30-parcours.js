@@ -37,9 +37,22 @@ function faoFacingCount(stock,D,ae){
   const r=d/2;
   const a=(isFinite(+ae)&&+ae>0)?+ae:d*0.6;
   const Y=faoFacingYs(stock,r,a,faoFacingUne(stock,d));
-  let y=Y.yA,n=1,guard=0;
-  while(y<Y.yB-1e-9&&guard++<100000){ y=Math.min(y+a,Y.yB); n++; }
-  return n;
+  return faoFacingLignes(stock,r,a,Y.yA,Y.yB,true).length;
+}
+// V1.8.24 (Fred : « restreindre le nb de passes à la matière réellement enlevée — bien souvent la
+// dernière passe se fait sur une face totalement usinée ») : positions Y des lignes du zigzag, de
+// yS vers yE par pas ae (dernier pas raccourci). coupe : arrêt dès que la ligne faite atteint déjà
+// le bord opposé du brut (y ± r) — la suivante ne passerait que sur la face usinée.
+function faoFacingLignes(stock,r,ae,yS,yE,coupe){
+  const up=yE>=yS, bord=up?+stock.y1:+stock.y0, L=[yS];
+  let y=yS,g=0;
+  while(g++<100000){
+    if(up?y>=yE-1e-9:y<=yE+1e-9)break;
+    if(coupe&&(up?y+r>=bord-1e-9:y-r<=bord+1e-9))break;
+    y=up?Math.min(y+ae,yE):Math.max(y-ae,yE);
+    L.push(y);
+  }
+  return L;
 }
 function faoFacingAp(stock,z,npz){
   // Pas en Z calculé du surfaçage : ébauche du dessus du brut (z1) à la cote z
@@ -194,6 +207,9 @@ function faoGenFacing0(stock,o){
     if(fin)for(let k=1;k<=finN;k++)zs.push(k<finN?Math.round((z+finEp*(finN-k)/finN)*1000)/1000:z);
   }else zs.push(z);
   const uni=fin&&!!o.finUni;
+  // V1.8.24 : passes pilotées par l'écart (pas par un nombre imposé) → pas de ligne sur la face déjà usinée
+  const coupe=np<2;
+  const lignes=function(yS,montee){ return faoFacingLignes(stock,r,ae,yS,montee?yB:yA,coupe); };
   const moves=[{r:1,x:stock.x0-dep,y:yA,z:secu}];
   let sens=1, garde=0;
   zs.forEach(function(lv,i){
@@ -201,22 +217,21 @@ function faoGenFacing0(stock,o){
       // finition dans un seul sens : descente hors matière, ligne, remontée, retour en rapide
       const last=moves[moves.length-1];
       const down=Math.abs(last.y-yB)<Math.abs(last.y-yA); // on part de la lisière où l'on se trouve
-      let yy=down?yB:yA;
       if(last.z<secu-1e-9)moves.push({r:1,x:last.x,y:last.y,z:secu});
-      while(garde++<100000){
+      lignes(last.y,!down).forEach(function(yy){
+        if(garde++>100000)return;
         moves.push({r:1,x:stock.x0-dep,y:yy,z:secu});
         moves.push({r:1,x:stock.x0-dep,y:yy,z:lv});
         moves.push({r:0,x:stock.x1+dep,y:yy,z:lv});
         moves.push({r:1,x:stock.x1+dep,y:yy,z:secu});
-        if(down?yy<=yA+1e-9:yy>=yB-1e-9)break;
-        yy=down?Math.max(yy-ae,yA):Math.min(yy+ae,yB);
-      }
+      });
       return;
     }
     // niveaux pairs montent en Y (yA→yB), impairs descendent (yB→yA) : le
     // boustrophédon se poursuit d'un niveau au suivant, plongée hors matière.
     const yDown=(i%2===1);
-    let y=yDown?yB:yA;
+    // on repart de la ligne où le niveau précédent s'est arrêté (lisière, ou bord déjà dégagé)
+    const Ls=lignes(i===0?yA:moves[moves.length-1].y,!yDown);
     if(i===0){
       moves.push({r:1,x:stock.x0-dep,y:yA,z:lv});
       moves.push({r:0,x:stock.x0-dep,y:yA,z:lv});
@@ -227,13 +242,11 @@ function faoGenFacing0(stock,o){
     }
     // 2026-10-04-005 : la ligne est sillonnée AVANT le test de lisière — la
     // dernière passe devait finir le travail (l'alignement de bord manquait).
-    while(garde++<100000){
+    for(let k=0;k<Ls.length&&garde++<100000;k++){
       const xT=sens>0?stock.x1+dep:stock.x0-dep;
-      moves.push({r:0,x:xT,y:y,z:lv});            // ligne : toute la largeur
+      moves.push({r:0,x:xT,y:Ls[k],z:lv});        // ligne : toute la largeur
       sens=-sens;                                  // prochaine ligne : l'autre côté
-      if(yDown?y<=yA+1e-9:y>=yB-1e-9)break;        // lisière atteinte : tout est fait
-      y=yDown?Math.max(y-ae,yA):Math.min(y+ae,yB);
-      moves.push({r:0,x:xT,y:y,z:lv});            // transposition verticale (hors matière)
+      if(k+1<Ls.length)moves.push({r:0,x:xT,y:Ls[k+1],z:lv}); // transposition verticale (hors matière)
     }
   });
   if(!uni||moves[moves.length-1].z<secu-1e-9)moves.push({r:1,x:moves[moves.length-1].x,y:moves[moves.length-1].y,z:secu});

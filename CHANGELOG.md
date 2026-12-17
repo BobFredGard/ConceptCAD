@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1054 versions**, de `2026-09-28b` à `V1.8.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1055 versions**, de `2026-09-28b` à `V1.8.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12403,3 +12403,13 @@ Fred : « FAO : Perçage → Fraisure. Qu'y a-t-il de prévu pour les trous frai
 **Correctif** (89-fao-percage `faoStepFhcOf`, `faoStepHoleDefault`) : un cône à l'angle d'une tête de vis FHC (ISO 10642 à 90°, ASME B18.3 à 82°, ± 1,5°), de Ø compris entre 90 % du Ø de tête et le Ø de fraisure du Perçage + 1 mm, sur un trou de Ø de passage de cette vis (fin à large, 90 à 112 % du passage moyen) → « Fraisure » choisie d'office, la liste affiche « (vis FHC M6) ». Les autres cônes (petit chanfrein, autre angle, autre Ø) restent en « Trou lisse ». Un choix déjà enregistré pour le posage n'est pas touché ; l'étage du dessus d'un trou étagé reste proposé en lamage.
 
 **Test** : test_fao_alesage_gamme (+4 contrôles : Ø6,6 fraisé Ø13 à 90° vu comme un STEP → M6 et Fraisure, libellé, chanfreins et autres angles laissés en trou lisse, passage fin / pouces à 82° / M3).
+
+## V1.8.24 - FAO : le surfaçage ne passe plus sur une face déjà usinée (17/12/2026)
+
+**Demande de Fred** : « Surfaçage → restreindre le nb de passe à la matière réellement enlevée. Bien souvent la dernière passe se fait sur une face totalement usinée ! »
+
+**Cause** : le zigzag allait toujours jusqu'à une dernière ligne posée sur le bord du brut, même quand la ligne d'avant avait déjà dégagé ce bord. Brut de 80 de large, fraise Ø10, écart 6 : la ligne Y 78 coupe jusqu'à Y 83, puis une 15ᵉ ligne en Y 80 repassait à vide sur la face finie. Le cas se présente pour la plupart des largeurs.
+
+**Correctif** (88-fao-30 faoFacingLignes) : le zigzag s'arrête dès que la ligne faite dépasse le bord opposé du brut ; même règle à chaque passe en Z (le niveau suivant repart de la dernière ligne, sans déplacement en travers), pour la finition « toujours dans le même sens » et pour le compteur de lignes de la fiche. Mode « Passes » imposé (anciens documents) : inchangé. Seuls ces surfaçages sont à recalculer (clé « sans-ligne-vide », PARCOURS_VER inchangé).
+
+**Test** : test_fao_surfacage_finition (+12 contrôles : aucune ligne sans matière neuve, bords et coins toujours couverts, 5 écarts × 4 largeurs, passes en Z, finition) ; test_fao 008 et 019 mis à la nouvelle règle (14 lignes au lieu de 15).

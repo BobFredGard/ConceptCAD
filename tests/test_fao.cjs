@@ -615,7 +615,7 @@ const vm=require('vm');
     "att(faoFacingAe(fkSt,10,3)===45,'facing : ae pour np=3 -> 45 (H=90)');",
     "att(faoFacingAe(fkSt,10,1)===null&&faoFacingAe(fkSt,10,0)===null,'facing : np<2 -> null (pilotage par ae)');",
     "att(faoFacingCount(fkSt,10,45)===3,'facing : ae=45 -> 3 lignes');",
-    "att(faoFacingCount(fkSt,10,6)===15,'facing : ae=6 -> 15 lignes (H=90, mordant 5)');",
+    "att(faoFacingCount(fkSt,10,6)===14,'facing : ae=6 -> 14 lignes (mordant 5 ; V1.8.24 : plus de 15e ligne sur la face deja usinee)');",
     "const gNP=faoGenFacing(fkSt,{toolD:10,z:25,secu:30,np:3});",
     "const gNY=[];gNP.filter(function(m){return !m.r;}).forEach(function(m){if(gNY.indexOf(m.y)<0)gNY.push(m.y);});gNY.sort(function(a,b){return a-b;});",
     "att(gNY.length===3&&Math.abs(gNY[0])<1e-6&&Math.abs(gNY[1]-45)<1e-6&&Math.abs(gNY[2]-80)<1e-6,'facing np=3 : lignes y=0/45/80 (extremites mordees)');",
@@ -1047,7 +1047,7 @@ const vm=require('vm');
     "const g19=faoGenFacing(st19,{toolD:10,z:25,secu:30,ae:6});",
     "const y19=[];g19.filter(function(m){return !m.r;}).forEach(function(m){if(y19.indexOf(m.y)<0)y19.push(m.y);});y19.sort(function(a,b){return a-b;});",
     "att(y19[0]>-5&&Math.abs(y19[0])<1e-9,'019 : 1re ligne morde de min(ae,r)=5 -> y=0, plus tangente ('+y19[0]+')');",
-    "att(Math.abs(y19[y19.length-1]-80)<1e-9,'019 : derniere ligne a y1=80 ('+y19[y19.length-1]+')');",
+    "att(Math.abs(y19[y19.length-1]-78)<1e-9&&y19[y19.length-1]+5>=80,'019 (V1.8.24) : derniere ligne y=78, elle degage deja le bord y1=80 ('+y19[y19.length-1]+')');",
     "att(y19.length===faoFacingCount(st19,10,6),'019 : lignes generees = faoFacingCount ('+y19.length+')');",
     // --- 020 : paramètre « Sortie » (mm au-dessus du brut) piloté par setup.secu
     "const s20=faoDefaultSetup();s20.stock={x0:0,y0:0,z0:0,x1:100,y1:80,z1:25};s20.secu=10;",

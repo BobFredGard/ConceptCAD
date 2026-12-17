@@ -197,6 +197,9 @@ function faoOpMovesKey(op,job){
     // V0.99.90 : surfaçage — une seule ligne quand la fraise couvre toute la largeur du brut :
     // seuls ces surfaçages sont à refaire (CACHE_VER inchangé)
     if(faoFacingUneOp(op,job))dep=['ligne-unique',dep];
+    // V1.8.24 : surfaçage piloté par l'écart — plus de ligne sur la face déjà usinée : seuls ces
+    // surfaçages sont à refaire (PARCOURS_VER inchangé)
+    else if(op&&op.type==='facing'&&!(isFinite(+op.np)&&Math.floor(+op.np)>=2))dep=['sans-ligne-vide',dep];
     // V0.99.18 : contour — rapide dans le vide : dépend du brut et des opérations qui le précèdent
     if(faoContourVideOn(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['vide',rd,dep]:['vide',rd]; }
     // V0.99.85 : contour à la fraise 3 tailles — descente à côté de la matière restante (brut, opérations précédentes)
