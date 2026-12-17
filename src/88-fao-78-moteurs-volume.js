@@ -83,11 +83,12 @@ function faoEngExitH(s,P,A,r){
 }
 function faoEngSegments(vw,from,cb){
   // Segments de coupe joués entre l'état mémorisé (from : {i,x,y,z} ou null = depuis 0) et vw.t ;
-  // cb(a, b, r, cr, tp, ax) — même découpage que faoMatterCarveTo / faoMatterCarveRange
+  // cb(a, b, r, cr, tp, ax, ti) — même découpage que faoMatterCarveTo / faoMatterCarveRange ;
+  // ti : numéro de l'outil pour la couleur par outil (src/88-fao-74), 0 si inconnu
   const pts=vw.pts,dd=vw.dd,times=vw.times,t=vw.t,crs=vw.exact?vw.cr:null,tps=vw.exact?vw.tp:null;
   if(!pts||pts.length<2)return;
   const seg=(i,a,b)=>{const r=((isFinite(dd[i+1])&&dd[i+1]>0)?dd[i+1]:10)/2;
-    cb(a,b,r,(crs&&isFinite(+crs[i+1]))?+crs[i+1]:0,tps&&tps[i+1],pts[i+1]&&pts[i+1].ax);};
+    cb(a,b,r,(crs&&isFinite(+crs[i+1]))?+crs[i+1]:0,tps&&tps[i+1],pts[i+1]&&pts[i+1].ax,(vw.tc&&vw.tc[i+1])||0);};
   if(!from){
     if(!(t>0))return;
     for(let i=0;i<pts.length-1;i++){
@@ -693,8 +694,9 @@ const FAO_SDFG_FS=[
   'precision highp sampler3D;',
   'uniform sampler3D sdT; uniform vec3 sdLo; uniform vec3 sdN3; uniform float sdP; uniform float sdTR;',
   'uniform vec3 sdMin; uniform vec3 sdMax; uniform mat4 sdInvModel; uniform mat4 sdModelView; uniform mat4 sdProj; uniform mat3 sdNormalMat;',
+  'uniform sampler3D sdI;', // V1.8.26 : numéro de l'outil par échantillon (src/88-fao-74)
   'varying vec3 vSdPos;',
-  'vec3 sdNv; vec4 sdPv; float sdDepth;',
+  'vec3 sdNv; vec4 sdPv; float sdDepth; float faoTcId;',
   'float sdF(vec3 p){ vec3 uvw=((p-sdLo)/sdP+0.5)/sdN3; return (texture(sdT,uvw).r*2.0-1.0)*sdTR; }',
   'void sdMarch(){',
   '  vec3 ro=(sdInvModel*vec4(cameraPosition,1.0)).xyz; vec3 rd=normalize(vSdPos-ro);',
@@ -709,6 +711,7 @@ const FAO_SDFG_FS=[
   '  vec3 p=ro+rd*hi; float e=sdP*0.75;',
   '  vec3 g=vec3(sdF(p+vec3(e,0.0,0.0))-sdF(p-vec3(e,0.0,0.0)),sdF(p+vec3(0.0,e,0.0))-sdF(p-vec3(0.0,e,0.0)),sdF(p+vec3(0.0,0.0,e))-sdF(p-vec3(0.0,0.0,e)));',
   '  vec3 n=(dot(g,g)>1e-12)?normalize(g):-rd;',
+  '  vec3 qi=p+n*sdP*0.6; faoTcId=texture(sdI,((qi-sdLo)/sdP+0.5)/sdN3).r*255.0;', // côté vide : là où l'outil est passé
   '  sdNv=normalize(sdNormalMat*n); sdPv=sdModelView*vec4(p,1.0);',
   '  vec4 clip=sdProj*sdPv; sdDepth=(clip.z/clip.w)*0.5+0.5;',
   '  if(first&&tIn>0.0)sdDepth+=2e-6;', // face du brut : coplanaire avec le fantôme du brut → léger recul
@@ -718,13 +721,14 @@ function faoSdfGMaterial(){
   if(faoSdfGMat)return faoSdfGMat;
   const U={sdT:{value:null},sdLo:{value:new THREE.Vector3()},sdN3:{value:new THREE.Vector3()},sdP:{value:0.4},sdTR:{value:1.6},
     sdMin:{value:new THREE.Vector3()},sdMax:{value:new THREE.Vector3()},sdInvModel:{value:new THREE.Matrix4()},sdModelView:{value:new THREE.Matrix4()},
-    sdProj:{value:new THREE.Matrix4()},sdNormalMat:{value:new THREE.Matrix3()}};
+    sdProj:{value:new THREE.Matrix4()},sdNormalMat:{value:new THREE.Matrix3()},sdI:{value:null}};
   faoSdfGU=U;
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.BackSide}));
   mat.onBeforeCompile=function(sh){
-    Object.assign(sh.uniforms,U);
+    Object.assign(sh.uniforms,U,faoTcUniforms());
     sh.vertexShader='varying vec3 vSdPos;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vSdPos = position;');
-    sh.fragmentShader=FAO_SDFG_FS+'\n'+sh.fragmentShader
+    sh.fragmentShader=FAO_TC_GLSL+'\n'+FAO_SDFG_FS+'\n'+sh.fragmentShader
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY)
       .replace('#include <clipping_planes_fragment>','sdMarch();\n#include <clipping_planes_fragment>')
       .replace('#include <normal_fragment_begin>','float faceDirection = 1.0;\n vec3 normal = sdNv;\n vec3 nonPerturbedNormal = normal;') // geometryNormal : lights_fragment_begin (three ≥ r155)
       .replace('geometry.position = - vViewPosition;','geometry.position = sdPv.xyz;')
@@ -774,11 +778,11 @@ function faoSdfGDispose(E){const G=E&&E.sg;if(!G)return;try{if(G.tex)G.tex.dispo
    le mélange MAX fait la taille, max(d, −d_outil), sans relecture. Le processeur ne fait plus que
    découper les segments et préparer les instances ; le champ initial du brut est copié une fois. */
 const FAO_SDFC_VS=[
-  'in vec3 iA; in vec3 iB; in vec4 iAx; in vec3 iMin; in vec3 iMax;',
+  'in vec3 iA; in vec3 iB; in vec4 iAx; in vec3 iMin; in vec3 iMax; in float iTc;',
   'uniform vec3 uLo; uniform vec3 uN; uniform float uP; uniform float uZ;',
-  'flat out vec3 vA; flat out vec3 vB; flat out vec4 vAx;',
+  'flat out vec3 vA; flat out vec3 vB; flat out vec4 vAx; flat out float vTc;',
   'void main(){',
-  '  vA=iA; vB=iB; vAx=iAx;',
+  '  vA=iA; vB=iB; vAx=iAx; vTc=iTc;',
   '  if(uZ<iMin.z||uZ>iMax.z){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }', // couche hors de la boîte : rien
   '  vec2 g0=floor((iMin.xy-uLo.xy)/uP); vec2 g1=ceil((iMax.xy-uLo.xy)/uP)+1.0;',
   '  vec2 g=mix(g0,g1,position.xy); vec2 ndc=clamp(g/uN.xy,0.0,1.0)*2.0-1.0;',
@@ -808,6 +812,9 @@ const FAO_SDFC_FS=[
   '  if(dt>=uTR)discard;',
   '  sdOut=vec4(clamp(0.5-dt/(2.0*uTR),0.0,1.0),0.0,0.0,1.0);', // max(d, −d_outil), encodé comme le champ
   '}'].join('\n');
+// V1.8.26 : 2e passe — le numéro de l'outil dans tout le vide qu'il occupe (pas de mélange : le dernier pas gagne)
+const FAO_SDFI_FS=FAO_SDFC_FS.replace('flat in vec3 vA; flat in vec3 vB; flat in vec4 vAx;','flat in vec3 vA; flat in vec3 vB; flat in vec4 vAx; flat in float vTc;')
+  .replace("  sdOut=vec4(clamp(0.5-dt/(2.0*uTR),0.0,1.0),0.0,0.0,1.0);","  if(dt>0.25*uP)discard; sdOut=vec4(vTc/255.0,0.0,0.0,1.0);");
 function faoSdfCSupported(){
   try{return faoDexGSupported()&&typeof THREE.WebGL3DRenderTarget==='function'&&THREE.MaxEquation!=null;}catch(e){return false;}
 }
@@ -859,7 +866,12 @@ function faoSdfCInit(E){
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:U,vertexShader:FAO_SDFC_VS,fragmentShader:FAO_SDFC_FS,
     depthTest:false,depthWrite:false,blending:THREE.CustomBlending,blendEquation:THREE.MaxEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor});
   const base=new THREE.BufferGeometry();base.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,0,0,1,0,0,1,1,0,0,0,0,1,1,0,0,1,0]),3));
-  E.sc={rt,mat,U,cam,scene:new THREE.Scene(),base,geo:null,mesh:null,q:[],tools:new Map(),tab:null,tabDirty:false};
+  // V1.8.26 : numéros d'outil (un octet par échantillon, 0 = jamais taillé — une texture neuve est à zéro)
+  const rtI=new THREE.WebGL3DRenderTarget(n[0],n[1],n[2]);rtI.depthBuffer=false;rtI.stencilBuffer=false;
+  const ti=rtI.texture;ti.format=THREE.RedFormat;ti.type=THREE.UnsignedByteType;ti.minFilter=THREE.NearestFilter;ti.magFilter=THREE.NearestFilter;
+  ti.wrapS=ti.wrapT=ti.wrapR=THREE.ClampToEdgeWrapping;ti.generateMipmaps=false;
+  const matI=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:U,vertexShader:FAO_SDFC_VS,fragmentShader:FAO_SDFI_FS,depthTest:false,depthWrite:false,blending:THREE.NoBlending});
+  E.sc={rt,mat,U,cam,scene:new THREE.Scene(),base,geo:null,mesh:null,q:[],tools:new Map(),tab:null,tabDirty:false,rtI,matI};
   quad.dispose();
   // F du processeur n'est plus tenu à jour : la vérité est sur la carte graphique
   return rt.texture;
@@ -882,7 +894,8 @@ function faoSdfCAtlas(E){
   tx.magFilter=THREE.NearestFilter;tx.minFilter=THREE.NearestFilter;tx.generateMipmaps=false;tx.unpackAlignment=1;tx.needsUpdate=true;
   C.tab=tx;C.U.uTab.value=tx;
 }
-function faoSdfCQueue(E,a,b,r,cr,tp,ax){
+const FAO_SDFC_N=17; // valeurs par instance en attente (dont le numéro de l'outil, la 17e)
+function faoSdfCQueue(E,a,b,r,cr,tp,ax,outil){
   // un segment de coupe → instances (pas à hauteur constante le long de l'axe de l'outil)
   const S=E.D,T=faoEngTool(r,cr,tp),ti=faoSdfCTool(E,T),q=E.sc.q;
   let A=ax?ax.slice():[0,0,1];const L=Math.hypot(A[0],A[1],A[2])||1;A=A.map(v=>v/L);
@@ -895,19 +908,20 @@ function faoSdfCQueue(E,a,b,r,cr,tp,ax){
     const A0=p0.map((v,i)=>v-A[i]*(w0-tc)),B0=p1.map((v,i)=>v-A[i]*(w1-tc)); // les deux bouts à la cote de pointe la plus profonde
     const mn=[0,0,0],mx=[0,0,0];
     for(let i=0;i<3;i++){const ends=[A0[i],B0[i],A0[i]+A[i]*H,B0[i]+A[i]*H];mn[i]=Math.min(...ends)-e;mx[i]=Math.max(...ends)+e;}
-    q.push(A0[0],A0[1],A0[2],B0[0],B0[1],B0[2],A[0],A[1],A[2],ti,mn[0],mn[1],mn[2],mx[0],mx[1],mx[2]);
+    q.push(A0[0],A0[1],A0[2],B0[0],B0[1],B0[2],A[0],A[1],A[2],ti,mn[0],mn[1],mn[2],mx[0],mx[1],mx[2],+outil||0); // FAO_SDFC_N valeurs (outil : numéro pour la couleur par outil)
   }
 }
 function faoSdfCFlush(E){
   // instances en attente → une passe par couche touchée (mélange MAX dans la cible 3D)
-  const C=E.sc,S=E.D,q=C.q,cnt=q.length/16;if(!cnt)return 0;
+  const C=E.sc,S=E.D,q=C.q,K=FAO_SDFC_N,cnt=q.length/K;if(!cnt)return 0;
   if(C.tabDirty||!C.tab)faoSdfCAtlas(E);
-  const a3=(o)=>{const f=new Float32Array(cnt*3);for(let i=0;i<cnt;i++){f[i*3]=q[i*16+o];f[i*3+1]=q[i*16+o+1];f[i*3+2]=q[i*16+o+2];}return f;};
-  const ax=new Float32Array(cnt*4);let zmin=Infinity,zmax=-Infinity;
-  for(let i=0;i<cnt;i++){for(let j=0;j<4;j++)ax[i*4+j]=q[i*16+6+j];if(q[i*16+12]<zmin)zmin=q[i*16+12];if(q[i*16+15]>zmax)zmax=q[i*16+15];}
+  const a3=(o)=>{const f=new Float32Array(cnt*3);for(let i=0;i<cnt;i++){f[i*3]=q[i*K+o];f[i*3+1]=q[i*K+o+1];f[i*3+2]=q[i*K+o+2];}return f;};
+  const ax=new Float32Array(cnt*4),tc=new Float32Array(cnt);let zmin=Infinity,zmax=-Infinity;
+  for(let i=0;i<cnt;i++){for(let j=0;j<4;j++)ax[i*4+j]=q[i*K+6+j];tc[i]=q[i*K+16];if(q[i*K+12]<zmin)zmin=q[i*K+12];if(q[i*K+15]>zmax)zmax=q[i*K+15];}
   const geo=new THREE.InstancedBufferGeometry();geo.setAttribute('position',C.base.getAttribute('position'));
   geo.setAttribute('iA',new THREE.InstancedBufferAttribute(a3(0),3));geo.setAttribute('iB',new THREE.InstancedBufferAttribute(a3(3),3));
   geo.setAttribute('iAx',new THREE.InstancedBufferAttribute(ax,4));
+  geo.setAttribute('iTc',new THREE.InstancedBufferAttribute(tc,1));
   geo.setAttribute('iMin',new THREE.InstancedBufferAttribute(a3(10),3));geo.setAttribute('iMax',new THREE.InstancedBufferAttribute(a3(13),3));
   geo.instanceCount=cnt;
   if(C.mesh){C.scene.remove(C.mesh);try{C.geo.dispose();}catch(e){}}
@@ -915,14 +929,15 @@ function faoSdfCFlush(E){
   q.length=0;
   const k0=Math.max(0,Math.floor((zmin-S.lo[2])/S.p)),k1=Math.min(S.n[2]-1,Math.ceil((zmax-S.lo[2])/S.p));
   const ac=renderer.autoClear,prev=renderer.getRenderTarget();renderer.autoClear=false;
-  try{for(let k=k0;k<=k1;k++){C.U.uK.value=k;C.U.uZ.value=S.lo[2]+k*S.p;C.mat.uniformsNeedUpdate=true;renderer.setRenderTarget(C.rt,k);renderer.render(C.scene,C.cam);}}
-  finally{renderer.setRenderTarget(prev);renderer.autoClear=ac;}
+  try{for(let k=k0;k<=k1;k++){C.U.uK.value=k;C.U.uZ.value=S.lo[2]+k*S.p;C.mat.uniformsNeedUpdate=true;m.material=C.mat;renderer.setRenderTarget(C.rt,k);renderer.render(C.scene,C.cam);
+      if(C.rtI){C.matI.uniformsNeedUpdate=true;m.material=C.matI;renderer.setRenderTarget(C.rtI,k);renderer.render(C.scene,C.cam);}}} // V1.8.26 : outil de chaque échantillon
+  finally{m.material=C.mat;renderer.setRenderTarget(prev);renderer.autoClear=ac;}
   S.ver++;
   return k1-k0+1;
 }
 function faoSdfCDispose(E){
   const C=E&&E.sc;if(!C)return;
-  try{C.rt.dispose();C.mat.dispose();C.base.dispose();if(C.geo)C.geo.dispose();if(C.tab)C.tab.dispose();}catch(e){}
+  try{C.rt.dispose();C.mat.dispose();C.base.dispose();if(C.rtI){C.rtI.dispose();C.matI.dispose();}if(faoSdfGU&&faoSdfGU.sdI)faoSdfGU.sdI.value=null;if(C.geo)C.geo.dispose();if(C.tab)C.tab.dispose();}catch(e){}
   E.sc=null;
 }
 /* ═══════════════ branchement dans la simulation ═══════════════ */
@@ -942,8 +957,8 @@ function faoEngEnable(vw){
   const E={kind:D.kind,D,p,stock:s,group:null,mesh:null,chunks:new Map(),tris:0,facets:0,shown:-1,timer:null,stats:{}};
   vw.eng=E;vw.vox=false;vw.cav=null;
   E.gpuCut=D.kind==='sdf'&&typeof THREE!=='undefined'&&faoSdfCSupported()&&typeof renderer!=='undefined'&&!!renderer;
-  if(E.gpuCut){try{faoSdfGBuild(E,s);faoSdfCInit(E);E.sg.tex.dispose();E.sg.tex=E.sc.rt.texture;faoSdfGU.sdT.value=E.sc.rt.texture;}catch(e){E.gpuCut=false;faoSdfCDispose(E);try{console.warn('taille GPU indisponible',e);}catch(e2){}}}
-  if(vw.t>0)faoEngSegments(vw,null,E.gpuCut?(a,b,r,cr,tp,ax)=>faoSdfCQueue(E,a,b,r,cr,tp,ax):(a,b,r,cr,tp,ax)=>faoEngCarve(D,a,b,r,cr,tp,ax));
+  if(E.gpuCut){try{faoSdfGBuild(E,s);faoSdfCInit(E);E.sg.tex.dispose();E.sg.tex=E.sc.rt.texture;faoSdfGU.sdT.value=E.sc.rt.texture;faoSdfGU.sdI.value=E.sc.rtI.texture;}catch(e){E.gpuCut=false;faoSdfCDispose(E);try{console.warn('taille GPU indisponible',e);}catch(e2){}}}
+  if(vw.t>0)faoEngSegments(vw,null,E.gpuCut?(a,b,r,cr,tp,ax,tc)=>faoSdfCQueue(E,a,b,r,cr,tp,ax,tc):(a,b,r,cr,tp,ax)=>faoEngCarve(D,a,b,r,cr,tp,ax));
   if(E.gpuCut){faoSdfCFlush(E);D.F=null;E.mesh=E.sg.mesh;if(typeof scene!=='undefined'&&scene)faoAdd3D(E.mesh);vw.matter=E.mesh;}
   const t1=(typeof performance!=='undefined'?performance:Date).now();
   if(!E.gpuCut)faoEngRefresh(vw,true);
@@ -987,7 +1002,7 @@ function faoEngRefresh(vw,force){
 function faoEngStep(vw,p){
   const E=vw.eng;if(!E)return;
   const mi=(vw.mPos&&isFinite(+vw.mPos.i))?Math.round(+vw.mPos.i):-1;
-  const cut=E.gpuCut?(a,b,r,cr,tp,ax)=>faoSdfCQueue(E,a,b,r,cr,tp,ax):(a,b,r,cr,tp,ax)=>faoEngCarve(E.D,a,b,r,cr,tp,ax);
+  const cut=E.gpuCut?(a,b,r,cr,tp,ax,tc)=>faoSdfCQueue(E,a,b,r,cr,tp,ax,tc):(a,b,r,cr,tp,ax)=>faoEngCarve(E.D,a,b,r,cr,tp,ax);
   if(mi>=0&&mi<=p.i)faoEngSegments(vw,{i:mi,x:vw.mPos.x,y:vw.mPos.y,z:vw.mPos.z,p},cut);
   else if(mi<0)faoEngSegments(vw,null,cut);
   vw.mPos={x:p.x,y:p.y,z:p.z,i:p.i};

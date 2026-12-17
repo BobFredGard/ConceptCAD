@@ -100,6 +100,94 @@ test('Axe, surfaçage + finition boule : taille GPU (shaders) = taille JavaScrip
   expect(err).toEqual([]);
 });
 
+// Couleur par outil (V1.8.26, demande de Fred : « une couleur par outil, comme le fait Fusion360 », sur la
+// matière simulée) : la taille sur la carte graphique range le numéro de l'outil avec chaque coupe
+// (src/88-fao-74). Surfaçage (outil 1) puis finition boule T3 (outil 2) : ce que seule la finition
+// atteint (sous le surfaçage) porte 2, le reste du surfacé 1 ou 2, le brut jamais touché 0 ; idem
+// dans le moteur « lisse » (2e cible 3D). Le rendu lit ces numéros (pixels colorés de la vue).
+test('simulation : couleur par outil, numéro de l’outil rangé avec chaque coupe (cartes et lisse)',async({page})=>{
+  const err=await demarrer(page);
+  await page.setInputFiles('#fileProj',AXE);
+  await page.waitForFunction(()=>doc&&doc.name==='Axe'&&builtEngine==='exact'&&bodies.some(b=>b.shape)&&faoSolidSettled(),null,{timeout:120000});
+  await page.locator('[data-mfws="fao"]').first().click();
+  await ruban(page,'Surfaçage').click();
+  await page.waitForFunction(()=>faoDoc().ops.some(o=>o.type==='facing'));
+  await page.evaluate(()=>{const s=faoStock(),job=faoDoc();
+    job.ops.find(o=>o.type==='facing').z=+(s.z1-1.5).toFixed(3);
+    const op=faoOpDefaults('geofinish');op.toolId='T3';op.step=2;job.ops.push(op);});
+  await ruban(page,'Régénérer').click();
+  await page.waitForFunction(()=>!faoPrevStale&&/FAO : \d+ points de parcours/.test(faceEl.textContent),null,{timeout:120000});
+  const R=await page.evaluate(()=>{
+    faoViewerModeSet('reel');faoEngineSet('cartes');faoTcSet(true);
+    if(!faoViewerOpen())return {err:'simulation impossible à ouvrir'};
+    const vw=faoVw,zf=faoDoc().ops.find(o=>o.type==='facing').z,z1=faoStock().z1;vw.t=vw.T;
+    const res={outils:(vw.tcList||[]).map(e=>e.id+':'+e.label),legende:!!(faoVwTcLeg&&faoVwTcLeg.style.display!=='none'&&/T3/.test(faoVwTcLeg.textContent))};
+    // 1. cartes : hauteur (cible 0) et numéro (B de la cible 2), cellule par cellule
+    faoViewerMatterEnable(vw,false);
+    if(!vw.cg)return {err:'taille GPU non branchée'};
+    const M=vw.cg.maps[0],nx=M.m.nx,ny=M.m.ny,gl=renderer.getContext(),prev=renderer.getRenderTarget();
+    const lire=k=>{const px=new Float32Array(nx*ny*4);renderer.setRenderTarget(M.rt);gl.readBuffer(gl.COLOR_ATTACHMENT0+k);gl.readPixels(0,0,nx,ny,gl.RGBA,gl.FLOAT,px);return px;};
+    const H=lire(0),W=lire(2);renderer.setRenderTarget(prev);gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    const c={0:0,1:0,2:0,autre:0};let sousSurf=0,sousSurf2=0,tailleSans=0,intactAvec=0;
+    for(let i=0;i<nx*ny;i++){const h=H[i*4],id=Math.round(W[i*4+2]);c[id in c?id:'autre']++;
+      if(h<zf-0.02){sousSurf++;if(id===2)sousSurf2++;}
+      if(h<z1-1e-3&&id===0)tailleSans++;if(h>=z1-1e-6&&id!==0)intactAvec++;}
+    Object.assign(res,{cartes:c,sousSurf,sousSurf2,tailleSans,intactAvec});
+    // 2. lisse : numéros de la 2e cible 3D, toutes les couches
+    faoEngineSet('sdf');
+    const E=vw.eng;
+    if(!E||!E.gpuCut||!E.sc||!E.sc.rtI){res.lisse={err:'taille GPU du moteur lisse non branchée'};}
+    else{const n=E.D.n,px=new Uint8Array(n[0]*n[1]*4),l={0:0,1:0,2:0,autre:0};
+      for(let k=0;k<n[2];k++){renderer.setRenderTarget(E.sc.rtI,k);gl.readPixels(0,0,n[0],n[1],gl.RGBA,gl.UNSIGNED_BYTE,px);
+        for(let i=0;i<n[0]*n[1];i++){const id=px[i*4];l[id in l?id:'autre']++;}}
+      renderer.setRenderTarget(prev);res.lisse=l;}
+    // 3. rendu : pixels changés par la case « couleur par outil » — vue de dessus (beaucoup), bas du flanc
+    //    du brut jamais taillé (rien), pour les trois affichages : colonnes, lisse, lancer de rayons
+    const B=faoViewerMatterBox(),C=B.getCenter(new THREE.Vector3()),sz=B.getSize(new THREE.Vector3());
+    const img=()=>{renderer.render(scene,camera);const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,p=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,p);return p;};
+    const ecart=Z=>{faoTcSet(true);const a=img();faoTcSet(false);const b=img();faoTcSet(true);const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
+      let r=null;if(Z){const p=[new THREE.Vector3(B.min.x,B.min.y,Z[0]),new THREE.Vector3(B.max.x,B.min.y,Z[1])].map(v=>v.project(camera)).map(v=>[(v.x+1)/2*w,(v.y+1)/2*h]);
+        r=[Math.min(p[0][0],p[1][0])+3,Math.max(p[0][0],p[1][0])-3,Math.min(p[0][1],p[1][1])+3,Math.max(p[0][1],p[1][1])-3];}
+      let d=0,n=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(r&&(x<r[0]||x>r[1]||y<r[2]||y>r[3]))continue;n++;const i=(y*w+x)*4;if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>40)d++;}return {d,n};};
+    const vue=(dessus)=>{if(dessus)camera.position.set(C.x,C.y-1,B.max.z+sz.length()*1.5);else camera.position.set(C.x,B.min.y-sz.length()*1.5,B.min.z+sz.z*0.3);
+      controls.target.set(C.x,C.y,dessus?C.z:B.min.z+sz.z*0.3);camera.up.set(0,0,1);camera.lookAt(controls.target);camera.updateMatrixWorld();};
+    const mesure=()=>{vue(true);const d=ecart();vue(false);return {dessus:d,flanc:ecart([B.min.z,B.min.z+sz.z*0.3])};};
+    const vis=[vw.tool,vw.line].filter(Boolean).map(o=>[o,o.visible]);vis.forEach(v=>v[0].visible=false);
+    res.vueLisse=mesure();
+    faoEngineSet('cartes');res.vueCartes=Object.assign(mesure(),{gpu:!!vw.gpu,cg:!!vw.cg});
+    // lancer de rayons (pris quand le parcours a des opérations inclinées) : un axe sur le 1er point suffit
+    vw.pts[0].ax=[0,0,1];faoViewerMatterEnable(vw,false);res.vueRm=Object.assign(mesure(),{rm:!!vw.rm,cg:!!vw.cg});vw.pts[0].ax=null;
+    vis.forEach(v=>v[0].visible=v[1]);
+    res.shaders=(renderer.info.programs||[]).filter(p=>p.diagnostics&&!p.diagnostics.runnable).map(p=>p.name);
+    faoViewerClose();res.legendeApres=!!(faoVwTcLeg&&faoVwTcLeg.style.display!=='none');
+    return res;
+  });
+  test.info().annotations.push({type:'couleurs',description:JSON.stringify(R)});
+  console.log('  couleur par outil :',JSON.stringify(R));
+  expect(R.err,R.err).toBeUndefined();
+  expect(R.outils.length,'deux outils en jeu').toBe(2);
+  expect(R.legende,'légende affichée avec T3').toBe(true);
+  expect(R.cartes.autre,'numéros inconnus').toBe(0);
+  expect(R.cartes[1],'cellules du surfaçage').toBeGreaterThan(0);
+  expect(R.cartes[2],'cellules de la finition').toBeGreaterThan(0);
+  expect(R.sousSurf,'la finition descend sous le surfaçage').toBeGreaterThan(0);
+  expect(R.sousSurf2,'sous le surfaçage : toujours la finition').toBe(R.sousSurf);
+  expect(R.tailleSans,'cellule taillée sans outil').toBe(0);
+  expect(R.intactAvec,'brut intact coloré').toBe(0);
+  expect(R.lisse.err,R.lisse.err).toBeUndefined();
+  expect(R.lisse[1]>0&&R.lisse[2]>0&&R.lisse.autre===0,'lisse : numéros 1 et 2 rangés').toBe(true);
+  expect(R.vueCartes.gpu&&R.vueCartes.cg,'colonnes + taille GPU').toBe(true);
+  expect(R.vueRm.rm&&R.vueRm.cg,'lancer de rayons + taille GPU').toBe(true);
+  for(const [k,V] of [['lisse',R.vueLisse],['colonnes',R.vueCartes],['lancer de rayons',R.vueRm]]){
+    expect(V.dessus.d,k+' : vue de dessus, la case change la vue').toBeGreaterThan(20000);
+    expect(V.flanc.n,k+' : bas du flanc vu').toBeGreaterThan(5000);
+    expect(V.flanc.d,k+' : bas du flanc du brut (jamais taillé), la case n’y change rien').toBeLessThan(V.flanc.n*0.01);
+  }
+  expect(R.shaders,'shaders compilés').toEqual([]);
+  expect(R.legendeApres,'légende retirée en quittant').toBe(false);
+  expect(err).toEqual([]);
+});
+
 // Centre de rotation en simulation (V0.69.2, demande de Fred : « mettre le point sur les faces du solide
 // et pas du brut ») : la pièce, masquée par la matière, est visée en premier ; hors de la pièce, la
 // matière simulée, dont les hauteurs vivent sur la carte graphique (faoViewerMatterHit, src/88-fao-77).

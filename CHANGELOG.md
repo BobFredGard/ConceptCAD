@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1056 versions**, de `2026-09-28b` à `V1.8.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1057 versions**, de `2026-09-28b` à `V1.8.26` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12426,3 +12426,18 @@ Fred : « Les fraisures, pour le moment, sont faites avec un outil conique. J'ai
 - G-code : pas de cycle de perçage, G1/G3 comme un fraisage hélicoïdal (G501 du Fagor compris).
 
 **Test** : test_fao_fraisure_boule (nouveau, 15 contrôles : gamme et outil, boule jamais dans la matière et tangente au cône sur 2 065 points, un tour en bas puis en haut, hélice qui ne fait que monter, crête 0,005 → 18 tours de 0,19 mm, crête 0,02 → 9 tours, G3 Siemens et Fagor, boule trop grosse refusée, réglage par défaut inchangé) ; inscrit dans run.cjs et la suite rapide.
+
+## V1.8.26 - Simulation : une couleur par outil sur la matière, comme Fusion (17/12/2026)
+
+Fred : « Pourrait-on ajouter une couleur par outil, comme le fait Fusion360? » Choix : sur la matière simulée (pas sur les trajets de l'aperçu).
+
+**Nouveau** (88-fao-74-couleurs-outils, nouveau fichier ; 88-fao-70, 76, 77, 78, 79) :
+- chaque point du parcours reçoit le numéro de son outil (1, 2, 3… dans l'ordre où les outils entrent en jeu dans le posage, `faoTcIndex`), transmis avec chaque coupe par `faoEngSegments` ;
+- moteur « cartes » : la 3e texture de chaque carte (direction radiale) passe de RG à RGBA ; la coupe qui gagne le test de profondeur y écrit son outil en B. Dessus d'une colonne = son outil, paroi = l'outil de la colonne basse qui l'a creusée, flanc du brut = jamais taillé ; colonnes instanciées (76) et lancer de rayons des posages 3+2 (77) ;
+- moteur « lisse » : 2e cible 3D d'un octet par échantillon, remplie par une 2e passe (le numéro dans tout le vide que l'outil occupe, le dernier pas gagne) ; le rendu lit le numéro juste au-dessus de la surface touchée ;
+- 12 couleurs qui tournent ; matière jamais taillée et taille en JavaScript (sans WebGL2) : aspect choisi (beige, aluminium) ;
+- case « couleur par outil » dans la barre de lecture (gardée dans le navigateur), légende outil → couleur en bas à gauche, retirée en quittant.
+
+Rien ne change dans les parcours, les caches ni le G-code.
+
+**Test** : test_fao_couleur_outil (nouveau, 17 contrôles : numéros dans l'ordre d'usinage, un par point, transmis avec chaque coupe, case et légende, palette, libellés) ; inscrit dans run.cjs et la suite rapide. gpu.spec « couleur par outil » sur la vraie carte graphique (RTX 5070 Ti) : Axe, surfaçage T1 puis finition boule T3 — cellules sous le surfaçage toutes à T3, aucune cellule taillée sans outil, brut intact sans couleur, numéros 1 et 2 dans la cible 3D du moteur lisse ; vue de dessus changée par la case dans les trois affichages, bas du flanc du brut inchangé (échouait avant la correction des flancs : 32 300 pixels sur 32 300), shaders compilés ; npm run test:gpu 5/5.

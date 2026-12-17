@@ -75,10 +75,11 @@ const FAO_RM_FS=[
   'uniform int rmCount; uniform vec3 rmMin; uniform vec3 rmMax; uniform float rmSmooth; uniform int rmDebug;',
   'uniform mat4 rmInvModel; uniform mat4 rmModelView; uniform mat4 rmProj; uniform mat3 rmNormalMat;',
   'varying vec3 vRmPos;',
-  'vec3 rmN; vec4 rmPv; float rmDepth; vec3 rmDbg; float rmIt; float rmTop; vec3 rmWdbg;',
+  'vec3 rmN; vec4 rmPv; float rmDepth; vec3 rmDbg; float rmIt; float rmTop; vec3 rmWdbg; float faoTcId;',
   'float rmHf(int i, ivec2 c){ if(i==0)return texelFetch(rmH0,c,0).r; if(i==1)return texelFetch(rmH1,c,0).r; if(i==2)return texelFetch(rmH2,c,0).r; return texelFetch(rmH3,c,0).r; }',
   'vec4 rmNf(int i, ivec2 c){ if(i==0)return texelFetch(rmN0,c,0); if(i==1)return texelFetch(rmN1,c,0); if(i==2)return texelFetch(rmN2,c,0); return texelFetch(rmN3,c,0); }',
   'vec2 rmWf(int i, ivec2 c){ if(i==0)return texelFetch(rmW0,c,0).rg; if(i==1)return texelFetch(rmW1,c,0).rg; if(i==2)return texelFetch(rmW2,c,0).rg; return texelFetch(rmW3,c,0).rg; }',
+  'float rmWb(int i, ivec2 c){ if(i==0)return texelFetch(rmW0,c,0).b; if(i==1)return texelFetch(rmW1,c,0).b; if(i==2)return texelFetch(rmW2,c,0).b; return texelFetch(rmW3,c,0).b; }', // V1.8.26 : numéro de l'outil (src/88-fao-74)
   'ivec2 rmCell(int i, vec2 uv){ return ivec2(clamp(floor(uv), vec2(0.0), rmNxy[i]-1.0)); }',
   'float rmH(int i, vec2 uv){ return rmHf(i,rmCell(i,uv)); }', // uv en cellules — hauteur du texel (exacte)
   'vec3 rmNsmooth(int i, vec2 uv, float hc, float pas){', // « lisse » : normale interpolée entre les 4 texels voisins de hauteur proche
@@ -101,7 +102,7 @@ const FAO_RM_FS=[
   '  float tIn=max(max(tmn.x,tmn.y),tmn.z); float tOut=min(min(tmx.x,tmx.y),tmx.z);',
   '  float tStart=max(tIn,0.0); if(tOut<=tStart)discard;',
   '  float pas=rmP[0].z; float t=tStart+1e-4; float tPrev=t; bool hit=false; int act=0; int first=1;',
-  '  rmIt=0.0; rmTop=0.0; rmWdbg=vec3(0.5,0.5,0.0);',
+  '  rmIt=0.0; rmTop=0.0; rmWdbg=vec3(0.5,0.5,0.0); faoTcId=0.0;',
   '  for(int k=0;k<1400;k++){ if(t>tOut)break; vec3 p=ro+rd*t; float best; int a; rmIt+=1.0;',
   '    if(rmInside(p,a,best)){ hit=true; act=a; break; }',
   '    first=0; float st=max(pas*0.6, min(best*0.5, 3.0)); tPrev=t; t+=st; }',
@@ -116,9 +117,9 @@ const FAO_RM_FS=[
   '    p=ro+rd*hi; vec3 pp=ro+rd*lo;',
   '    { int ac=-1; float bc=-1e9; for(int i=0;i<4;i++){ if(i>=rmCount)break; float mo=rmMargin(i,pp); if(mo>bc){bc=mo;ac=i;} } if(bc>0.0)act=ac; }', // carte franchie : la plus violée juste dehors (une paroi du posage près d'un trou latéral n'est pas la carte latérale)
   '    vec2 uv=rmUV(act,p); ivec2 c=rmCell(act,uv); float hc=rmHf(act,c); float w=dot(p,rmA[act]);',
-  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; }', // dessus : normale de l'outil (lisse : interpolée)
+  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmWb(act,c); }', // dessus : normale de l'outil (lisse : interpolée)
   '    else{', // paroi : direction radiale de la colonne basse (celle d'où vient le rayon)
-  '      ivec2 cq=rmCell(act,rmUV(act,pp)); vec2 wn=rmWf(act,cq); vec2 lat=vec2(dot(pp-p,rmU[act]),dot(pp-p,rmV[act]));',
+  '      ivec2 cq=rmCell(act,rmUV(act,pp)); faoTcId=rmWb(act,cq); vec2 wn=rmWf(act,cq); vec2 lat=vec2(dot(pp-p,rmU[act]),dot(pp-p,rmV[act]));',
   '      rmWdbg=vec3(wn*0.5+0.5,0.0);',
   '      if(!(dot(wn,wn)>0.5)){', // colonne sans direction : la plus basse des 4 voisines qui en a une
   '        float hb=1e9; for(int s=0;s<4;s++){ ivec2 d=(s==0)?ivec2(-1,0):((s==1)?ivec2(1,0):((s==2)?ivec2(0,-1):ivec2(0,1)));',
@@ -153,12 +154,12 @@ function faoMatterRmMat(){
   faoRmU=U;
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.BackSide}));
   mat.onBeforeCompile=function(sh){
-    Object.assign(sh.uniforms,U);
+    Object.assign(sh.uniforms,U,faoTcUniforms());
     sh.vertexShader='varying vec3 vRmPos;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vRmPos = position;');
-    sh.fragmentShader=FAO_RM_FS+'\n'+sh.fragmentShader
+    sh.fragmentShader=FAO_TC_GLSL+'\n'+FAO_RM_FS+'\n'+sh.fragmentShader
       .replace('#include <clipping_planes_fragment>','rmMarch();\n#include <clipping_planes_fragment>')
       .replace('#include <normal_fragment_begin>','float faceDirection = 1.0;\n vec3 normal = rmN;\n vec3 nonPerturbedNormal = normal;') // geometryNormal : lights_fragment_begin (three ≥ r155)
-      .replace('#include <color_fragment>','#include <color_fragment>\n if(rmDebug>0){ diffuseColor.rgb = rmDbg; }')
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY+'\n if(rmDebug>0){ diffuseColor.rgb = rmDbg; }')
       .replace('geometry.position = - vViewPosition;','geometry.position = rmPv.xyz;')
       .replace('normalize( vViewPosition );','normalize( -rmPv.xyz );')
       .replace('#include <dithering_fragment>','#include <dithering_fragment>\n gl_FragDepth = rmDepth;');

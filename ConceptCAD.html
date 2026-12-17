@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.25';
+const APP_VER='V1.8.26';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -67493,6 +67493,7 @@ function faoViewerOpen(){
       smooth:faoViewerMode==='lisse',
       matterOn:true, matter:null, matterGrid:null, mKills:[], mPos:null, mTops:null, mArr:null, mH:null, hideBodies:[]};
     faoVw=vw;
+    try{ faoTcIndex(vw); }catch(e){} // V1.8.26 : numéro de l'outil de chaque point (couleur par outil, src/88-fao-74)
     // 1) traces cachées (non destructif : juste .visible=false)
     try{ if(faoPrevGroup){ vw.prevVis=faoPrevGroup.visible!==false; faoPrevGroup.visible=false; } }catch(e){}
     // 2) le brut apparaît : box du stock + corps-brut masqué (v009) ré-affiché
@@ -67523,6 +67524,7 @@ function faoViewerOpen(){
     try{ faoViewerBarUpdate(); }catch(e){}
     faoViewerBtnUpdate();
     faoViewerMatterBarUpdate();
+    try{ faoTcLegendUpdate(); }catch(e){}
     faoViewerPieceBodyApply(); // état des cases (persistées entre deux ouvertures)
     faoViewerHoldApply();
     try{ refreshMirror(); }catch(e){} // V0.7.5 : le sol passe sous le brut simulé
@@ -67551,6 +67553,7 @@ function faoViewerClose(){
     try{ if(vw.line)faoDel3D(vw.line); }catch(e){}
   }
   try{ if(faoVwBar)faoVwBar.style.display='none'; }catch(e){}
+  try{ faoTcLegendHide(); }catch(e){}
   faoViewerBtnUpdate();
   try{ refreshMirror(); }catch(e){} // V0.7.5 : le brut simulé parti, le sol revient sous les pièces
 }
@@ -67722,6 +67725,11 @@ function faoViewerBarShow(){
       bar.appendChild(lb);
       return inp;
     };
+    // V1.8.26 : couleur par outil (comme Fusion) — légende à gauche (src/88-fao-74)
+    faoVwTcChk=mkChk('couleur par outil',
+      'Couleur par outil : chaque surface taillée prend la couleur de l’outil qui l’a taillée en dernier ; la matière jamais touchée garde son aspect. Légende en bas à gauche.',
+      function(){ return faoTcOn; },
+      function(v){ faoTcSet(v); });
     mkChk('corps pièce',
       'Corps de pièce : masque les corps 3D pendant la lecture — le brut (boîte ou fantôme) et la matière restent visibles (case cochée).',
       function(){ return faoVwHideBody; },
@@ -68300,6 +68308,86 @@ function faoGardeOp(mv,op,job,D,tool,secu){
   return mode==='retire'?r.mv:mv;
 }
 
+/* ═══════════════ 88-fao-74-couleurs-outils.js — fao 74 couleurs outils ═══════════════ */
+/* ---------- Simulation : une couleur par outil (V1.8.26) ----------
+   Demande de Fred (17/12) : « Pourrait-on ajouter une couleur par outil, comme le fait Fusion360 ? »,
+   choix : sur la matière simulée. Chaque surface taillée prend la couleur de l'outil qui l'a taillée
+   en dernier ; la matière jamais touchée garde l'aspect choisi (beige, aluminium).
+   L'outil de chaque coupe voyage avec la coupe jusqu'à la carte graphique :
+     · moteur « cartes » (src/88-fao-79) : la 3e texture de chaque carte (direction radiale, RG)
+       passe en RGBA ; la coupe qui gagne le test de profondeur (la plus basse) y écrit son outil en B.
+       Le dessus d'une colonne prend l'outil de la colonne, une paroi celui de la colonne basse d'où
+       on la voit (celle qui a été creusée) — src/88-fao-76 (colonnes), src/88-fao-77 (lancer de rayons) ;
+     · moteur « lisse » (src/88-fao-78) : une 2e cible 3D (un octet par échantillon) reçoit, pour
+       chaque pas d'outil, son numéro dans tout le vide que l'outil occupe ; le rendu lit ce numéro
+       juste au-dessus de la surface touchée (côté vide).
+   Numéros : 1, 2, 3… dans l'ordre où les outils entrent en jeu dans le posage (0 = jamais taillé),
+   12 couleurs qui tournent. Taille en JavaScript (sans WebGL2) : pas de couleurs.
+   Rien ne change dans les parcours, le cache ni le G-code. */
+const FAO_TC_PALETTE=['#2f80ed','#f2994a','#27ae60','#d6409f','#00b8d4','#f2c94c','#eb5757','#9b51e0','#8bc34a','#ff7eb6','#16a085','#a0522d'];
+const FAO_TC_MAX=32; // numéros gardés (un octet suffit ; au-delà, les couleurs tournent déjà)
+let faoTcOn=true;
+try{const k=localStorage.getItem('minifusion_faoCouleurOutil');if(k==='0')faoTcOn=false;}catch(e){}
+let faoTcU=null,faoVwTcChk=null,faoVwTcLeg=null;
+function faoTcColor(i){ return FAO_TC_PALETTE[(Math.max(1,i|0)-1)%FAO_TC_PALETTE.length]; }
+function faoTcUniforms(){
+  // uniforms PARTAGÉS par les trois matériaux de matière (mêmes objets : un changement vaut partout)
+  if(faoTcU)return faoTcU;
+  const cols=[];for(let i=0;i<=FAO_TC_MAX;i++)cols.push(typeof THREE!=='undefined'?new THREE.Color(i?faoTcColor(i):'#000000'):null);
+  faoTcU={fsTc:{value:cols},fsTcOn:{value:faoTcOn?1:0}};
+  return faoTcU;
+}
+// GLSL commun : couleur du numéro id, ou x < 0 = garder l'aspect de la matière
+const FAO_TC_GLSL=[
+  'uniform vec3 fsTc['+(FAO_TC_MAX+1)+']; uniform float fsTcOn;',
+  'vec3 faoTcCol(float id){ int i=int(id+0.5); if(fsTcOn<0.5||i<=0||i>'+FAO_TC_MAX+')return vec3(-1.0); return fsTc[i]; }'].join('\n');
+const FAO_TC_APPLY=' { vec3 tcC=faoTcCol(faoTcId); if(tcC.x>=0.0)diffuseColor.rgb=tcC; }';
+function faoTcKey(t){ return t?String(t.id!=null?t.id:(t.num!=null?'T'+t.num:(t.name||''))):''; }
+function faoTcLabel(t){
+  if(!t)return 'outil';
+  const num=(t.num!=null&&t.num!=='')?'T'+t.num:'',d=(+t.d>0)?'Ø'+String(+t.d).replace('.',','):'';
+  return [num,t.name||'',(t.name&&String(t.name).indexOf(d)>=0)?'':d].filter(Boolean).join(' ')||'outil';
+}
+function faoTcIndex(vw){
+  // numéro de l'outil de chaque point (celui du segment qui y arrive), dans l'ordre d'entrée en jeu
+  const n=(vw&&vw.pts)?vw.pts.length:0,tc=new Uint8Array(n),list=[],seen=new Map();
+  for(let i=0;i<n;i++){
+    const t=vw.tl&&vw.tl[i];if(!t)continue;
+    const k=faoTcKey(t);let id=seen.get(k);
+    if(id==null){id=Math.min(FAO_TC_MAX,list.length+1);seen.set(k,id);list.push({id,tool:t,label:faoTcLabel(t),color:faoTcColor(id)});}
+    tc[i]=id;
+  }
+  vw.tc=tc;vw.tcList=list;
+  return list;
+}
+function faoTcAt(vw,i){ return (vw&&vw.tc&&i>=0&&i<vw.tc.length)?vw.tc[i]:0; }
+function faoTcSet(on){
+  faoTcOn=!!on;
+  try{localStorage.setItem('minifusion_faoCouleurOutil',faoTcOn?'1':'0');}catch(e){}
+  if(faoTcU)faoTcU.fsTcOn.value=faoTcOn?1:0;
+  try{ if(faoVwTcChk&&faoVwTcChk.checked!==faoTcOn)faoVwTcChk.checked=faoTcOn; }catch(e){}
+  faoTcLegendUpdate();
+}
+function faoTcLegendUpdate(){
+  // légende outil → couleur, au-dessus de la barre de lecture, à gauche
+  try{
+    if(typeof document==='undefined')return;
+    const vw=(typeof faoVw!=='undefined')?faoVw:null,list=(vw&&vw.tcList)||[];
+    if(!vw||!faoTcOn||!list.length){ if(faoVwTcLeg)faoVwTcLeg.style.display='none'; return; }
+    if(!faoVwTcLeg){
+      const d=document.createElement('div');d.id='faoTcLegend';
+      d.style.cssText='position:absolute;left:12px;bottom:64px;z-index:30;background:rgba(18,20,24,.9);border:1px solid rgba(255,255,255,.16);'
+        +'border-radius:8px;padding:6px 9px;color:#fff;font-size:.75rem;line-height:1.5;max-height:45%;overflow:auto;pointer-events:auto;box-shadow:0 4px 14px rgba(0,0,0,.4);';
+      (document.getElementById('vpwrap')||document.body).appendChild(d);faoVwTcLeg=d;
+    }
+    const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    faoVwTcLeg.innerHTML='<div style="opacity:.7;margin-bottom:2px">Couleur par outil</div>'+list.map(e=>
+      '<div style="display:flex;gap:6px;align-items:center;white-space:nowrap"><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+e.color+'"></span>'+esc(e.label)+'</div>').join('');
+    faoVwTcLeg.style.display='block';
+  }catch(e){}
+}
+function faoTcLegendHide(){ try{ if(faoVwTcLeg)faoVwTcLeg.style.display='none'; }catch(e){} }
+
 /* ═══════════════ 88-fao-75-matiere-volume.js — fao 75 matiere volume ═══════════════ */
 /* ---------- Simulation : cavités des posages 3+2 (V0.7.6) ----------
    La matière simulée se dessine en Z-map : une hauteur par colonne, vue du dessus
@@ -68525,7 +68613,7 @@ const FAO_GPU_VS=[
   'uniform sampler2D faoH; uniform sampler2D faoN; uniform sampler2D faoW;',
   'uniform vec4 faoG; uniform vec2 faoS; uniform ivec2 faoNX;', // ox, oy, pas, oz ; sx1, sy1 ; nx, ny
   'attribute float faoQ;',
-  'vec3 gP; vec3 gN;',
+  'vec3 gP; vec3 gN; varying float faoTcId;', // V1.8.26 : numéro de l'outil (src/88-fao-74)
   'float faoHat(int ix,int iy){ return texelFetch(faoH, ivec2(ix,iy), 0).r; }',
   'void faoCell(){',
   '  int c=gl_InstanceID; int nx=faoNX.x; int ny=faoNX.y; int iy=c/nx; int ix=c-iy*nx;',
@@ -68538,11 +68626,12 @@ const FAO_GPU_VS=[
   '  vec3 p; vec3 n;',
   '  if(f==0){', // dessus : sens direct vu de dessus
   '    vec2 xy=(ci==0)?vec2(x0,y0):((ci==1)?vec2(x1,y0):((ci==2)?vec2(x1,y1):vec2(x0,y1)));',
-  '    p=vec3(xy,zt); n=N.xyz;',
+  '    p=vec3(xy,zt); n=N.xyz; faoTcId=texelFetch(faoW, ivec2(ix,iy), 0).b;',
   '  }else{',
   '    int dx=0; int dy=0; vec3 fn;',
   '    if(f==1){dy=-1;fn=vec3(0.0,-1.0,0.0);}else if(f==2){dy=1;fn=vec3(0.0,1.0,0.0);}else if(f==3){dx=-1;fn=vec3(-1.0,0.0,0.0);}else{dx=1;fn=vec3(1.0,0.0,0.0);}',
   '    int jx=ix+dx; int jy=iy+dy; bool inb=(jx>=0&&jy>=0&&jx<nx&&jy<ny);',
+  '    faoTcId=inb?texelFetch(faoW, ivec2(jx,jy), 0).b:0.0;', // paroi : outil de la colonne basse qui l'a creusée ; flanc du brut : jamais taillé
   '    float zn=inb?faoHat(jx,jy):oz; float z2=cv?zt:((zn<zt)?zn:zt);', // paroi vers une voisine plus basse ; sinon repliée
   '    float a0; float a1;', // sens direct vu depuis fn : -Y x0→x1 ; +Y x1→x0 ; -X y1→y0 ; +X y0→y1
   '    if(f==1){a0=x0;a1=x1;}else if(f==2){a0=x1;a1=x0;}else if(f==3){a0=y1;a1=y0;}else{a0=y0;a1=y1;}',
@@ -68562,7 +68651,8 @@ function faoMatterGpuMat(){
   const U=faoGpuU;
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.FrontSide}));
   mat.onBeforeCompile=function(sh){
-    Object.assign(sh.uniforms,U);
+    Object.assign(sh.uniforms,U,faoTcUniforms());
+    sh.fragmentShader='varying float faoTcId;\n'+FAO_TC_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY);
     sh.vertexShader=FAO_GPU_VS+'\n'+sh.vertexShader
       .replace('#include <beginnormal_vertex>','faoCell();\n vec3 objectNormal = gN;')
       .replace('#include <begin_vertex>','vec3 transformed = gP;');
@@ -68688,10 +68778,11 @@ const FAO_RM_FS=[
   'uniform int rmCount; uniform vec3 rmMin; uniform vec3 rmMax; uniform float rmSmooth; uniform int rmDebug;',
   'uniform mat4 rmInvModel; uniform mat4 rmModelView; uniform mat4 rmProj; uniform mat3 rmNormalMat;',
   'varying vec3 vRmPos;',
-  'vec3 rmN; vec4 rmPv; float rmDepth; vec3 rmDbg; float rmIt; float rmTop; vec3 rmWdbg;',
+  'vec3 rmN; vec4 rmPv; float rmDepth; vec3 rmDbg; float rmIt; float rmTop; vec3 rmWdbg; float faoTcId;',
   'float rmHf(int i, ivec2 c){ if(i==0)return texelFetch(rmH0,c,0).r; if(i==1)return texelFetch(rmH1,c,0).r; if(i==2)return texelFetch(rmH2,c,0).r; return texelFetch(rmH3,c,0).r; }',
   'vec4 rmNf(int i, ivec2 c){ if(i==0)return texelFetch(rmN0,c,0); if(i==1)return texelFetch(rmN1,c,0); if(i==2)return texelFetch(rmN2,c,0); return texelFetch(rmN3,c,0); }',
   'vec2 rmWf(int i, ivec2 c){ if(i==0)return texelFetch(rmW0,c,0).rg; if(i==1)return texelFetch(rmW1,c,0).rg; if(i==2)return texelFetch(rmW2,c,0).rg; return texelFetch(rmW3,c,0).rg; }',
+  'float rmWb(int i, ivec2 c){ if(i==0)return texelFetch(rmW0,c,0).b; if(i==1)return texelFetch(rmW1,c,0).b; if(i==2)return texelFetch(rmW2,c,0).b; return texelFetch(rmW3,c,0).b; }', // V1.8.26 : numéro de l'outil (src/88-fao-74)
   'ivec2 rmCell(int i, vec2 uv){ return ivec2(clamp(floor(uv), vec2(0.0), rmNxy[i]-1.0)); }',
   'float rmH(int i, vec2 uv){ return rmHf(i,rmCell(i,uv)); }', // uv en cellules — hauteur du texel (exacte)
   'vec3 rmNsmooth(int i, vec2 uv, float hc, float pas){', // « lisse » : normale interpolée entre les 4 texels voisins de hauteur proche
@@ -68714,7 +68805,7 @@ const FAO_RM_FS=[
   '  float tIn=max(max(tmn.x,tmn.y),tmn.z); float tOut=min(min(tmx.x,tmx.y),tmx.z);',
   '  float tStart=max(tIn,0.0); if(tOut<=tStart)discard;',
   '  float pas=rmP[0].z; float t=tStart+1e-4; float tPrev=t; bool hit=false; int act=0; int first=1;',
-  '  rmIt=0.0; rmTop=0.0; rmWdbg=vec3(0.5,0.5,0.0);',
+  '  rmIt=0.0; rmTop=0.0; rmWdbg=vec3(0.5,0.5,0.0); faoTcId=0.0;',
   '  for(int k=0;k<1400;k++){ if(t>tOut)break; vec3 p=ro+rd*t; float best; int a; rmIt+=1.0;',
   '    if(rmInside(p,a,best)){ hit=true; act=a; break; }',
   '    first=0; float st=max(pas*0.6, min(best*0.5, 3.0)); tPrev=t; t+=st; }',
@@ -68729,9 +68820,9 @@ const FAO_RM_FS=[
   '    p=ro+rd*hi; vec3 pp=ro+rd*lo;',
   '    { int ac=-1; float bc=-1e9; for(int i=0;i<4;i++){ if(i>=rmCount)break; float mo=rmMargin(i,pp); if(mo>bc){bc=mo;ac=i;} } if(bc>0.0)act=ac; }', // carte franchie : la plus violée juste dehors (une paroi du posage près d'un trou latéral n'est pas la carte latérale)
   '    vec2 uv=rmUV(act,p); ivec2 c=rmCell(act,uv); float hc=rmHf(act,c); float w=dot(p,rmA[act]);',
-  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; }', // dessus : normale de l'outil (lisse : interpolée)
+  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmWb(act,c); }', // dessus : normale de l'outil (lisse : interpolée)
   '    else{', // paroi : direction radiale de la colonne basse (celle d'où vient le rayon)
-  '      ivec2 cq=rmCell(act,rmUV(act,pp)); vec2 wn=rmWf(act,cq); vec2 lat=vec2(dot(pp-p,rmU[act]),dot(pp-p,rmV[act]));',
+  '      ivec2 cq=rmCell(act,rmUV(act,pp)); faoTcId=rmWb(act,cq); vec2 wn=rmWf(act,cq); vec2 lat=vec2(dot(pp-p,rmU[act]),dot(pp-p,rmV[act]));',
   '      rmWdbg=vec3(wn*0.5+0.5,0.0);',
   '      if(!(dot(wn,wn)>0.5)){', // colonne sans direction : la plus basse des 4 voisines qui en a une
   '        float hb=1e9; for(int s=0;s<4;s++){ ivec2 d=(s==0)?ivec2(-1,0):((s==1)?ivec2(1,0):((s==2)?ivec2(0,-1):ivec2(0,1)));',
@@ -68766,12 +68857,12 @@ function faoMatterRmMat(){
   faoRmU=U;
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.BackSide}));
   mat.onBeforeCompile=function(sh){
-    Object.assign(sh.uniforms,U);
+    Object.assign(sh.uniforms,U,faoTcUniforms());
     sh.vertexShader='varying vec3 vRmPos;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vRmPos = position;');
-    sh.fragmentShader=FAO_RM_FS+'\n'+sh.fragmentShader
+    sh.fragmentShader=FAO_TC_GLSL+'\n'+FAO_RM_FS+'\n'+sh.fragmentShader
       .replace('#include <clipping_planes_fragment>','rmMarch();\n#include <clipping_planes_fragment>')
       .replace('#include <normal_fragment_begin>','float faceDirection = 1.0;\n vec3 normal = rmN;\n vec3 nonPerturbedNormal = normal;') // geometryNormal : lights_fragment_begin (three ≥ r155)
-      .replace('#include <color_fragment>','#include <color_fragment>\n if(rmDebug>0){ diffuseColor.rgb = rmDbg; }')
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY+'\n if(rmDebug>0){ diffuseColor.rgb = rmDbg; }')
       .replace('geometry.position = - vViewPosition;','geometry.position = rmPv.xyz;')
       .replace('normalize( vViewPosition );','normalize( -rmPv.xyz );')
       .replace('#include <dithering_fragment>','#include <dithering_fragment>\n gl_FragDepth = rmDepth;');
@@ -68988,11 +69079,12 @@ function faoEngExitH(s,P,A,r){
 }
 function faoEngSegments(vw,from,cb){
   // Segments de coupe joués entre l'état mémorisé (from : {i,x,y,z} ou null = depuis 0) et vw.t ;
-  // cb(a, b, r, cr, tp, ax) — même découpage que faoMatterCarveTo / faoMatterCarveRange
+  // cb(a, b, r, cr, tp, ax, ti) — même découpage que faoMatterCarveTo / faoMatterCarveRange ;
+  // ti : numéro de l'outil pour la couleur par outil (src/88-fao-74), 0 si inconnu
   const pts=vw.pts,dd=vw.dd,times=vw.times,t=vw.t,crs=vw.exact?vw.cr:null,tps=vw.exact?vw.tp:null;
   if(!pts||pts.length<2)return;
   const seg=(i,a,b)=>{const r=((isFinite(dd[i+1])&&dd[i+1]>0)?dd[i+1]:10)/2;
-    cb(a,b,r,(crs&&isFinite(+crs[i+1]))?+crs[i+1]:0,tps&&tps[i+1],pts[i+1]&&pts[i+1].ax);};
+    cb(a,b,r,(crs&&isFinite(+crs[i+1]))?+crs[i+1]:0,tps&&tps[i+1],pts[i+1]&&pts[i+1].ax,(vw.tc&&vw.tc[i+1])||0);};
   if(!from){
     if(!(t>0))return;
     for(let i=0;i<pts.length-1;i++){
@@ -69598,8 +69690,9 @@ const FAO_SDFG_FS=[
   'precision highp sampler3D;',
   'uniform sampler3D sdT; uniform vec3 sdLo; uniform vec3 sdN3; uniform float sdP; uniform float sdTR;',
   'uniform vec3 sdMin; uniform vec3 sdMax; uniform mat4 sdInvModel; uniform mat4 sdModelView; uniform mat4 sdProj; uniform mat3 sdNormalMat;',
+  'uniform sampler3D sdI;', // V1.8.26 : numéro de l'outil par échantillon (src/88-fao-74)
   'varying vec3 vSdPos;',
-  'vec3 sdNv; vec4 sdPv; float sdDepth;',
+  'vec3 sdNv; vec4 sdPv; float sdDepth; float faoTcId;',
   'float sdF(vec3 p){ vec3 uvw=((p-sdLo)/sdP+0.5)/sdN3; return (texture(sdT,uvw).r*2.0-1.0)*sdTR; }',
   'void sdMarch(){',
   '  vec3 ro=(sdInvModel*vec4(cameraPosition,1.0)).xyz; vec3 rd=normalize(vSdPos-ro);',
@@ -69614,6 +69707,7 @@ const FAO_SDFG_FS=[
   '  vec3 p=ro+rd*hi; float e=sdP*0.75;',
   '  vec3 g=vec3(sdF(p+vec3(e,0.0,0.0))-sdF(p-vec3(e,0.0,0.0)),sdF(p+vec3(0.0,e,0.0))-sdF(p-vec3(0.0,e,0.0)),sdF(p+vec3(0.0,0.0,e))-sdF(p-vec3(0.0,0.0,e)));',
   '  vec3 n=(dot(g,g)>1e-12)?normalize(g):-rd;',
+  '  vec3 qi=p+n*sdP*0.6; faoTcId=texture(sdI,((qi-sdLo)/sdP+0.5)/sdN3).r*255.0;', // côté vide : là où l'outil est passé
   '  sdNv=normalize(sdNormalMat*n); sdPv=sdModelView*vec4(p,1.0);',
   '  vec4 clip=sdProj*sdPv; sdDepth=(clip.z/clip.w)*0.5+0.5;',
   '  if(first&&tIn>0.0)sdDepth+=2e-6;', // face du brut : coplanaire avec le fantôme du brut → léger recul
@@ -69623,13 +69717,14 @@ function faoSdfGMaterial(){
   if(faoSdfGMat)return faoSdfGMat;
   const U={sdT:{value:null},sdLo:{value:new THREE.Vector3()},sdN3:{value:new THREE.Vector3()},sdP:{value:0.4},sdTR:{value:1.6},
     sdMin:{value:new THREE.Vector3()},sdMax:{value:new THREE.Vector3()},sdInvModel:{value:new THREE.Matrix4()},sdModelView:{value:new THREE.Matrix4()},
-    sdProj:{value:new THREE.Matrix4()},sdNormalMat:{value:new THREE.Matrix3()}};
+    sdProj:{value:new THREE.Matrix4()},sdNormalMat:{value:new THREE.Matrix3()},sdI:{value:null}};
   faoSdfGU=U;
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.BackSide}));
   mat.onBeforeCompile=function(sh){
-    Object.assign(sh.uniforms,U);
+    Object.assign(sh.uniforms,U,faoTcUniforms());
     sh.vertexShader='varying vec3 vSdPos;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vSdPos = position;');
-    sh.fragmentShader=FAO_SDFG_FS+'\n'+sh.fragmentShader
+    sh.fragmentShader=FAO_TC_GLSL+'\n'+FAO_SDFG_FS+'\n'+sh.fragmentShader
+      .replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY)
       .replace('#include <clipping_planes_fragment>','sdMarch();\n#include <clipping_planes_fragment>')
       .replace('#include <normal_fragment_begin>','float faceDirection = 1.0;\n vec3 normal = sdNv;\n vec3 nonPerturbedNormal = normal;') // geometryNormal : lights_fragment_begin (three ≥ r155)
       .replace('geometry.position = - vViewPosition;','geometry.position = sdPv.xyz;')
@@ -69679,11 +69774,11 @@ function faoSdfGDispose(E){const G=E&&E.sg;if(!G)return;try{if(G.tex)G.tex.dispo
    le mélange MAX fait la taille, max(d, −d_outil), sans relecture. Le processeur ne fait plus que
    découper les segments et préparer les instances ; le champ initial du brut est copié une fois. */
 const FAO_SDFC_VS=[
-  'in vec3 iA; in vec3 iB; in vec4 iAx; in vec3 iMin; in vec3 iMax;',
+  'in vec3 iA; in vec3 iB; in vec4 iAx; in vec3 iMin; in vec3 iMax; in float iTc;',
   'uniform vec3 uLo; uniform vec3 uN; uniform float uP; uniform float uZ;',
-  'flat out vec3 vA; flat out vec3 vB; flat out vec4 vAx;',
+  'flat out vec3 vA; flat out vec3 vB; flat out vec4 vAx; flat out float vTc;',
   'void main(){',
-  '  vA=iA; vB=iB; vAx=iAx;',
+  '  vA=iA; vB=iB; vAx=iAx; vTc=iTc;',
   '  if(uZ<iMin.z||uZ>iMax.z){ gl_Position=vec4(2.0,2.0,2.0,1.0); return; }', // couche hors de la boîte : rien
   '  vec2 g0=floor((iMin.xy-uLo.xy)/uP); vec2 g1=ceil((iMax.xy-uLo.xy)/uP)+1.0;',
   '  vec2 g=mix(g0,g1,position.xy); vec2 ndc=clamp(g/uN.xy,0.0,1.0)*2.0-1.0;',
@@ -69713,6 +69808,9 @@ const FAO_SDFC_FS=[
   '  if(dt>=uTR)discard;',
   '  sdOut=vec4(clamp(0.5-dt/(2.0*uTR),0.0,1.0),0.0,0.0,1.0);', // max(d, −d_outil), encodé comme le champ
   '}'].join('\n');
+// V1.8.26 : 2e passe — le numéro de l'outil dans tout le vide qu'il occupe (pas de mélange : le dernier pas gagne)
+const FAO_SDFI_FS=FAO_SDFC_FS.replace('flat in vec3 vA; flat in vec3 vB; flat in vec4 vAx;','flat in vec3 vA; flat in vec3 vB; flat in vec4 vAx; flat in float vTc;')
+  .replace("  sdOut=vec4(clamp(0.5-dt/(2.0*uTR),0.0,1.0),0.0,0.0,1.0);","  if(dt>0.25*uP)discard; sdOut=vec4(vTc/255.0,0.0,0.0,1.0);");
 function faoSdfCSupported(){
   try{return faoDexGSupported()&&typeof THREE.WebGL3DRenderTarget==='function'&&THREE.MaxEquation!=null;}catch(e){return false;}
 }
@@ -69764,7 +69862,12 @@ function faoSdfCInit(E){
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:U,vertexShader:FAO_SDFC_VS,fragmentShader:FAO_SDFC_FS,
     depthTest:false,depthWrite:false,blending:THREE.CustomBlending,blendEquation:THREE.MaxEquation,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor});
   const base=new THREE.BufferGeometry();base.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,0,0,1,0,0,1,1,0,0,0,0,1,1,0,0,1,0]),3));
-  E.sc={rt,mat,U,cam,scene:new THREE.Scene(),base,geo:null,mesh:null,q:[],tools:new Map(),tab:null,tabDirty:false};
+  // V1.8.26 : numéros d'outil (un octet par échantillon, 0 = jamais taillé — une texture neuve est à zéro)
+  const rtI=new THREE.WebGL3DRenderTarget(n[0],n[1],n[2]);rtI.depthBuffer=false;rtI.stencilBuffer=false;
+  const ti=rtI.texture;ti.format=THREE.RedFormat;ti.type=THREE.UnsignedByteType;ti.minFilter=THREE.NearestFilter;ti.magFilter=THREE.NearestFilter;
+  ti.wrapS=ti.wrapT=ti.wrapR=THREE.ClampToEdgeWrapping;ti.generateMipmaps=false;
+  const matI=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:U,vertexShader:FAO_SDFC_VS,fragmentShader:FAO_SDFI_FS,depthTest:false,depthWrite:false,blending:THREE.NoBlending});
+  E.sc={rt,mat,U,cam,scene:new THREE.Scene(),base,geo:null,mesh:null,q:[],tools:new Map(),tab:null,tabDirty:false,rtI,matI};
   quad.dispose();
   // F du processeur n'est plus tenu à jour : la vérité est sur la carte graphique
   return rt.texture;
@@ -69787,7 +69890,8 @@ function faoSdfCAtlas(E){
   tx.magFilter=THREE.NearestFilter;tx.minFilter=THREE.NearestFilter;tx.generateMipmaps=false;tx.unpackAlignment=1;tx.needsUpdate=true;
   C.tab=tx;C.U.uTab.value=tx;
 }
-function faoSdfCQueue(E,a,b,r,cr,tp,ax){
+const FAO_SDFC_N=17; // valeurs par instance en attente (dont le numéro de l'outil, la 17e)
+function faoSdfCQueue(E,a,b,r,cr,tp,ax,outil){
   // un segment de coupe → instances (pas à hauteur constante le long de l'axe de l'outil)
   const S=E.D,T=faoEngTool(r,cr,tp),ti=faoSdfCTool(E,T),q=E.sc.q;
   let A=ax?ax.slice():[0,0,1];const L=Math.hypot(A[0],A[1],A[2])||1;A=A.map(v=>v/L);
@@ -69800,19 +69904,20 @@ function faoSdfCQueue(E,a,b,r,cr,tp,ax){
     const A0=p0.map((v,i)=>v-A[i]*(w0-tc)),B0=p1.map((v,i)=>v-A[i]*(w1-tc)); // les deux bouts à la cote de pointe la plus profonde
     const mn=[0,0,0],mx=[0,0,0];
     for(let i=0;i<3;i++){const ends=[A0[i],B0[i],A0[i]+A[i]*H,B0[i]+A[i]*H];mn[i]=Math.min(...ends)-e;mx[i]=Math.max(...ends)+e;}
-    q.push(A0[0],A0[1],A0[2],B0[0],B0[1],B0[2],A[0],A[1],A[2],ti,mn[0],mn[1],mn[2],mx[0],mx[1],mx[2]);
+    q.push(A0[0],A0[1],A0[2],B0[0],B0[1],B0[2],A[0],A[1],A[2],ti,mn[0],mn[1],mn[2],mx[0],mx[1],mx[2],+outil||0); // FAO_SDFC_N valeurs (outil : numéro pour la couleur par outil)
   }
 }
 function faoSdfCFlush(E){
   // instances en attente → une passe par couche touchée (mélange MAX dans la cible 3D)
-  const C=E.sc,S=E.D,q=C.q,cnt=q.length/16;if(!cnt)return 0;
+  const C=E.sc,S=E.D,q=C.q,K=FAO_SDFC_N,cnt=q.length/K;if(!cnt)return 0;
   if(C.tabDirty||!C.tab)faoSdfCAtlas(E);
-  const a3=(o)=>{const f=new Float32Array(cnt*3);for(let i=0;i<cnt;i++){f[i*3]=q[i*16+o];f[i*3+1]=q[i*16+o+1];f[i*3+2]=q[i*16+o+2];}return f;};
-  const ax=new Float32Array(cnt*4);let zmin=Infinity,zmax=-Infinity;
-  for(let i=0;i<cnt;i++){for(let j=0;j<4;j++)ax[i*4+j]=q[i*16+6+j];if(q[i*16+12]<zmin)zmin=q[i*16+12];if(q[i*16+15]>zmax)zmax=q[i*16+15];}
+  const a3=(o)=>{const f=new Float32Array(cnt*3);for(let i=0;i<cnt;i++){f[i*3]=q[i*K+o];f[i*3+1]=q[i*K+o+1];f[i*3+2]=q[i*K+o+2];}return f;};
+  const ax=new Float32Array(cnt*4),tc=new Float32Array(cnt);let zmin=Infinity,zmax=-Infinity;
+  for(let i=0;i<cnt;i++){for(let j=0;j<4;j++)ax[i*4+j]=q[i*K+6+j];tc[i]=q[i*K+16];if(q[i*K+12]<zmin)zmin=q[i*K+12];if(q[i*K+15]>zmax)zmax=q[i*K+15];}
   const geo=new THREE.InstancedBufferGeometry();geo.setAttribute('position',C.base.getAttribute('position'));
   geo.setAttribute('iA',new THREE.InstancedBufferAttribute(a3(0),3));geo.setAttribute('iB',new THREE.InstancedBufferAttribute(a3(3),3));
   geo.setAttribute('iAx',new THREE.InstancedBufferAttribute(ax,4));
+  geo.setAttribute('iTc',new THREE.InstancedBufferAttribute(tc,1));
   geo.setAttribute('iMin',new THREE.InstancedBufferAttribute(a3(10),3));geo.setAttribute('iMax',new THREE.InstancedBufferAttribute(a3(13),3));
   geo.instanceCount=cnt;
   if(C.mesh){C.scene.remove(C.mesh);try{C.geo.dispose();}catch(e){}}
@@ -69820,14 +69925,15 @@ function faoSdfCFlush(E){
   q.length=0;
   const k0=Math.max(0,Math.floor((zmin-S.lo[2])/S.p)),k1=Math.min(S.n[2]-1,Math.ceil((zmax-S.lo[2])/S.p));
   const ac=renderer.autoClear,prev=renderer.getRenderTarget();renderer.autoClear=false;
-  try{for(let k=k0;k<=k1;k++){C.U.uK.value=k;C.U.uZ.value=S.lo[2]+k*S.p;C.mat.uniformsNeedUpdate=true;renderer.setRenderTarget(C.rt,k);renderer.render(C.scene,C.cam);}}
-  finally{renderer.setRenderTarget(prev);renderer.autoClear=ac;}
+  try{for(let k=k0;k<=k1;k++){C.U.uK.value=k;C.U.uZ.value=S.lo[2]+k*S.p;C.mat.uniformsNeedUpdate=true;m.material=C.mat;renderer.setRenderTarget(C.rt,k);renderer.render(C.scene,C.cam);
+      if(C.rtI){C.matI.uniformsNeedUpdate=true;m.material=C.matI;renderer.setRenderTarget(C.rtI,k);renderer.render(C.scene,C.cam);}}} // V1.8.26 : outil de chaque échantillon
+  finally{m.material=C.mat;renderer.setRenderTarget(prev);renderer.autoClear=ac;}
   S.ver++;
   return k1-k0+1;
 }
 function faoSdfCDispose(E){
   const C=E&&E.sc;if(!C)return;
-  try{C.rt.dispose();C.mat.dispose();C.base.dispose();if(C.geo)C.geo.dispose();if(C.tab)C.tab.dispose();}catch(e){}
+  try{C.rt.dispose();C.mat.dispose();C.base.dispose();if(C.rtI){C.rtI.dispose();C.matI.dispose();}if(faoSdfGU&&faoSdfGU.sdI)faoSdfGU.sdI.value=null;if(C.geo)C.geo.dispose();if(C.tab)C.tab.dispose();}catch(e){}
   E.sc=null;
 }
 /* ═══════════════ branchement dans la simulation ═══════════════ */
@@ -69847,8 +69953,8 @@ function faoEngEnable(vw){
   const E={kind:D.kind,D,p,stock:s,group:null,mesh:null,chunks:new Map(),tris:0,facets:0,shown:-1,timer:null,stats:{}};
   vw.eng=E;vw.vox=false;vw.cav=null;
   E.gpuCut=D.kind==='sdf'&&typeof THREE!=='undefined'&&faoSdfCSupported()&&typeof renderer!=='undefined'&&!!renderer;
-  if(E.gpuCut){try{faoSdfGBuild(E,s);faoSdfCInit(E);E.sg.tex.dispose();E.sg.tex=E.sc.rt.texture;faoSdfGU.sdT.value=E.sc.rt.texture;}catch(e){E.gpuCut=false;faoSdfCDispose(E);try{console.warn('taille GPU indisponible',e);}catch(e2){}}}
-  if(vw.t>0)faoEngSegments(vw,null,E.gpuCut?(a,b,r,cr,tp,ax)=>faoSdfCQueue(E,a,b,r,cr,tp,ax):(a,b,r,cr,tp,ax)=>faoEngCarve(D,a,b,r,cr,tp,ax));
+  if(E.gpuCut){try{faoSdfGBuild(E,s);faoSdfCInit(E);E.sg.tex.dispose();E.sg.tex=E.sc.rt.texture;faoSdfGU.sdT.value=E.sc.rt.texture;faoSdfGU.sdI.value=E.sc.rtI.texture;}catch(e){E.gpuCut=false;faoSdfCDispose(E);try{console.warn('taille GPU indisponible',e);}catch(e2){}}}
+  if(vw.t>0)faoEngSegments(vw,null,E.gpuCut?(a,b,r,cr,tp,ax,tc)=>faoSdfCQueue(E,a,b,r,cr,tp,ax,tc):(a,b,r,cr,tp,ax)=>faoEngCarve(D,a,b,r,cr,tp,ax));
   if(E.gpuCut){faoSdfCFlush(E);D.F=null;E.mesh=E.sg.mesh;if(typeof scene!=='undefined'&&scene)faoAdd3D(E.mesh);vw.matter=E.mesh;}
   const t1=(typeof performance!=='undefined'?performance:Date).now();
   if(!E.gpuCut)faoEngRefresh(vw,true);
@@ -69892,7 +69998,7 @@ function faoEngRefresh(vw,force){
 function faoEngStep(vw,p){
   const E=vw.eng;if(!E)return;
   const mi=(vw.mPos&&isFinite(+vw.mPos.i))?Math.round(+vw.mPos.i):-1;
-  const cut=E.gpuCut?(a,b,r,cr,tp,ax)=>faoSdfCQueue(E,a,b,r,cr,tp,ax):(a,b,r,cr,tp,ax)=>faoEngCarve(E.D,a,b,r,cr,tp,ax);
+  const cut=E.gpuCut?(a,b,r,cr,tp,ax,tc)=>faoSdfCQueue(E,a,b,r,cr,tp,ax,tc):(a,b,r,cr,tp,ax)=>faoEngCarve(E.D,a,b,r,cr,tp,ax);
   if(mi>=0&&mi<=p.i)faoEngSegments(vw,{i:mi,x:vw.mPos.x,y:vw.mPos.y,z:vw.mPos.z,p},cut);
   else if(mi<0)faoEngSegments(vw,null,cut);
   vw.mPos={x:p.x,y:p.y,z:p.z,i:p.i};
@@ -69950,7 +70056,7 @@ const FAO_CGC_FS=[
   '  vec2 ux=(rho>1e-9)?w/rho:vec2(0.0);',
   '  vec3 n=normalize(vec3(-s*ux,1.0));', // normale de la surface de l'outil (vers le vide)
   '  gl_FragDepth=clamp((zcol-uZr.x)/uZr.y,0.0,1.0);',
-  '  oH=vec4(zcol,0.0,0.0,1.0); oN=vec4(n,0.0); oW=vec4((rho>1e-9)?-ux:vec2(0.0),0.0,1.0);',
+  '  oH=vec4(zcol,0.0,0.0,1.0); oN=vec4(n,0.0); oW=vec4((rho>1e-9)?-ux:vec2(0.0),vZ.w,1.0);', // V1.8.26 : B = numéro de l'outil (couleur par outil)
   '}'].join('\n');
 function faoCarteGTex(arr,nx,ny,fmt){
   const t=new THREE.DataTexture(arr,nx,ny,fmt,THREE.FloatType);
@@ -69976,7 +70082,8 @@ function faoCarteGInit(vw,g){
     maps.forEach((m,i)=>{
       const rt=new THREE.WebGLRenderTarget(m.nx,m.ny,{count:3}); // trois textures (ex-WebGLMultipleRenderTargets, retiré en r172)
       rt.depthBuffer=true;
-      [[THREE.RedFormat],[THREE.RGBAFormat],[THREE.RGFormat]].forEach((f,k)=>{const t=rt.textures[k];t.format=f[0];t.type=THREE.FloatType;
+      // V1.8.26 : 3e texture en RGBA — direction radiale RG + numéro de l'outil en B (src/88-fao-74)
+      [[THREE.RedFormat],[THREE.RGBAFormat],[THREE.RGBAFormat]].forEach((f,k)=>{const t=rt.textures[k];t.format=f[0];t.type=THREE.FloatType;
         t.minFilter=THREE.NearestFilter;t.magFilter=THREE.NearestFilter;t.generateMipmaps=false;});
       const zlo=m.oz-1,zr=Math.max(1,(m.full!=null?m.full:m.sz1)-m.oz+2);
       const sH=faoCarteGTex(m.h,m.nx,m.ny,THREE.RedFormat),sN=faoCarteGTex(m.nrm,m.nx,m.ny,THREE.RGBAFormat),sW=faoCarteGTex(m.wn,m.nx,m.ny,THREE.RGFormat);
@@ -70017,7 +70124,7 @@ function faoCarteGProfil(r,cr,tp){
     hs[i]=i?Math.max(hs[i-1],h):h;}
   return {hs};
 }
-function faoCarteGQueue(vw,a,b,r,cr,tp,ax){
+function faoCarteGQueue(vw,a,b,r,cr,tp,ax,ti){
   if(tp&&tp.slot)return; // V0.99.85 : fraise 3 tailles — une carte de hauteurs ne creuse pas sous la matière
   // segment → pas à cote constante dans la carte de son orientation (même découpe que faoMatterCarveSeg)
   const C=vw.cg;let M=C.maps[0],A=a,B=b;
@@ -70025,7 +70132,7 @@ function faoCarteGQueue(vw,a,b,r,cr,tp,ax){
     const m=M.m,to=p=>({x:p.x*m.U[0]+p.y*m.U[1]+p.z*m.U[2],y:p.x*m.V[0]+p.y*m.V[1]+p.z*m.V[2],z:p.x*m.A[0]+p.y*m.A[1]+p.z*m.A[2]});A=to(a);B=to(b);}
   const row=faoCarteGTool(C,r,cr,tp),dz=Math.abs(B.z-A.z),n=dz>FAO_CARVE_DZ?Math.min(400,Math.ceil(dz/FAO_CARVE_DZ)):1,q=M.q;
   for(let s=0;s<n;s++){const t0=s/n,t1=(s+1)/n;
-    q.push(A.x+(B.x-A.x)*t0,A.y+(B.y-A.y)*t0,A.x+(B.x-A.x)*t1,A.y+(B.y-A.y)*t1,Math.min(A.z+(B.z-A.z)*t0,A.z+(B.z-A.z)*t1),r,row,0);}
+    q.push(A.x+(B.x-A.x)*t0,A.y+(B.y-A.y)*t0,A.x+(B.x-A.x)*t1,A.y+(B.y-A.y)*t1,Math.min(A.z+(B.z-A.z)*t0,A.z+(B.z-A.z)*t1),r,row,+ti||0);}
 }
 function faoEngIsVertAx(ax){const L=Math.hypot(ax[0],ax[1],ax[2])||1;return ax[2]/L>0.99999;}
 function faoCarteGFlush(vw){
@@ -70054,12 +70161,12 @@ function faoCarteGFlush(vw){
 }
 function faoCarteGCatch(vw){
   // rattrapage 0 → t : tous les segments joués, une passe par carte
-  faoEngSegments(vw,null,(a,b,r,cr,tp,ax)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax));
+  faoEngSegments(vw,null,(a,b,r,cr,tp,ax,ti)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax,ti));
   return faoCarteGFlush(vw);
 }
 function faoCarteGStep(vw,p){
   const mi=(vw.mPos&&isFinite(+vw.mPos.i))?Math.round(+vw.mPos.i):-1;
-  const cut=(a,b,r,cr,tp,ax)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax);
+  const cut=(a,b,r,cr,tp,ax,ti)=>faoCarteGQueue(vw,a,b,r,cr,tp,ax,ti);
   if(mi>=0&&mi<=p.i)faoEngSegments(vw,{i:mi,x:vw.mPos.x,y:vw.mPos.y,z:vw.mPos.z,p},cut);
   else if(mi<0)faoEngSegments(vw,null,cut);
   vw.mPos={x:p.x,y:p.y,z:p.z,i:p.i};

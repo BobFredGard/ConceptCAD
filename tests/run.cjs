@@ -267,6 +267,7 @@ const SUITES = [
   "test_fao_outils",
   "test_fao_outils_fichier",
   "test_fao_collision",
+  "test_fao_couleur_outil",
   "test_fao_catalogue",
   "test_fao_percage",
   "test_fao_percage_pointe",
