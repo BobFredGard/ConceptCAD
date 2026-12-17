@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1053 versions**, de `2026-09-28b` à `V1.8.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1054 versions**, de `2026-09-28b` à `V1.8.23` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12393,3 +12393,13 @@ Fred : « Il faut pouvoir avoir la possibilité d'usiner des trous en fonction d
 - clé du parcours : celles des opérations d'avant (à régénérer quand l'une change) ; fiche : bilan (trous plus hauts, plus bas, retirés).
 
 **Test** : test_fao_percage_brut_restant (22 contrôles : départ Z35 sans rien avant, Z30 après surfaçage, Z25 dans une poche, trou retiré sous une poche plus profonde, pointage ignoré, clé, gamme, plan R du cycle, fiche).
+
+## V1.8.23 - FAO Perçage : trou de STEP fraisé pour une vis FHC → « Fraisure » proposée d'office (17/12/2026)
+
+Fred : « FAO : Perçage → Fraisure. Qu'y a-t-il de prévu pour les trous fraisés issus de ConceptCAD ou de STEP ? », puis « Oui, fais-le » (proposer la fraisure d'office quand le cône correspond à une vis FHC).
+
+**Avant** : dans la fenêtre « Gamme de perçage », un trou de STEP avec un cône à l'entrée était proposé en « Trou lisse » : le cône était pris pour un chanfrein et il fallait choisir « Fraisure » à la main, groupe par groupe.
+
+**Correctif** (89-fao-percage `faoStepFhcOf`, `faoStepHoleDefault`) : un cône à l'angle d'une tête de vis FHC (ISO 10642 à 90°, ASME B18.3 à 82°, ± 1,5°), de Ø compris entre 90 % du Ø de tête et le Ø de fraisure du Perçage + 1 mm, sur un trou de Ø de passage de cette vis (fin à large, 90 à 112 % du passage moyen) → « Fraisure » choisie d'office, la liste affiche « (vis FHC M6) ». Les autres cônes (petit chanfrein, autre angle, autre Ø) restent en « Trou lisse ». Un choix déjà enregistré pour le posage n'est pas touché ; l'étage du dessus d'un trou étagé reste proposé en lamage.
+
+**Test** : test_fao_alesage_gamme (+4 contrôles : Ø6,6 fraisé Ø13 à 90° vu comme un STEP → M6 et Fraisure, libellé, chanfreins et autres angles laissés en trou lisse, passage fin / pouces à 82° / M3).

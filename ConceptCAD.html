@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.22';
+const APP_VER='V1.8.23';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -91849,7 +91849,7 @@ function faoStepHoleOpts(g,all){
   ['H7','H6','H8'].forEach(function(t){opts.push(['ream|'+t,'Alésé '+t]);});
   const h0=g.holes[0];
   if(faoStepIsUpper(h0,all))opts.push(['cbore','Lamage (fraisé)']);
-  if(h0.chD>0)opts.push(['csk','Fraisure Ø'+(+h0.chD.toFixed(2))+(h0.chA?(' '+h0.chA+'°'):'')]);
+  if(h0.chD>0){const vis=faoStepFhcOf(h0);opts.push(['csk','Fraisure Ø'+(+h0.chD.toFixed(2))+(h0.chA?(' '+h0.chA+'°'):'')+(vis?(' (vis FHC '+vis+')'):'')]);}
   return opts;
 }
 function faoStepHoleVal(info){
@@ -91858,6 +91858,26 @@ function faoStepHoleVal(info){
   if(info.cbore)return 'cbore';
   if(info.csk)return 'csk';
   return info.thread?(info.thread.size+'|'+info.thread.p):'';
+}
+/* V1.8.23 (Fred, 17/12 : « Oui, fais-le ») : trou d'un STEP dont le cône d'entrée a la forme
+   d'une fraisure de vis FHC (ISO 10642 à 90°, ASME B18.3 à 82°) → « Fraisure » proposée d'office.
+   Un cône ne dit pas s'il est fraisure ou chanfrein : seul un cône à l'angle d'une tête de vis,
+   du Ø d'une tête pour ce Ø de passage (passages fin à large, ISO 273), est pris pour une fraisure.
+   Rend le nom de la vis ('M6', '1/4"'…) ou ''. */
+function faoStepFhcOf(h){
+  if(!h||!(+h.chD>0)||typeof ISO_FHC==='undefined')return '';
+  const a=+h.chA||0,d=+h.d,cs=+h.chD;
+  const c=ISO_FHC.map(function(x){return [x[0],x[1],x[2],90];}).concat(typeof ANSI_FHC!=='undefined'?ANSI_FHC:[])
+    .find(function(x){
+      return Math.abs(a-x[3])<=1.5&&d>=0.9*x[1]&&d<=1.12*x[1]&&cs>=0.9*x[2]&&cs<=fhcCsD(x)+1;
+    });
+  return c?c[0]:'';
+}
+// Nature proposée d'office pour un groupe de trous de STEP sans choix enregistré.
+function faoStepHoleDefault(h0,all){
+  if(faoStepFhcOf(h0))return 'csk';
+  if(faoStepIsUpper(h0,all))return 'cbore'; // étage du dessus : lamage le plus probable
+  return '';
 }
 function faoStepIsUpper(h,all){
   // Étage supérieur d'un trou étagé : un trou plus petit du même axe commence à son fond.
@@ -91938,7 +91958,7 @@ function faoDrillGammeDlg(setup,op,list,flags,done){
       const sl=mk('select','fao-sel');
       opts.forEach(function(o){const e=mk('option','',o[1]);e.value=o[0];sl.appendChild(e);});
       let v=faoStepHoleVal(info);
-      if(!v&&faoStepIsUpper(h0,it.all))v='cbore'; // étage du dessus : lamage le plus probable
+      if(!v)v=faoStepHoleDefault(h0,it.all); // V1.8.23 : fraisure de vis FHC, sinon lamage pour un étage du dessus
       sl.value=opts.some(function(o){return o[0]===v;})?v:'';
       row.appendChild(sl);lst.appendChild(row);sels.push({sl:sl,key:key,info:info});
     });
