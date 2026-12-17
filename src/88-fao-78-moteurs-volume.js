@@ -468,9 +468,20 @@ function faoSdfStockMesh(s){
   if(s&&s._mesh)return s._mesh; // tests : maillage fourni
   try{return faoStockMeshOf(faoSetup());}catch(e){return null;} // V1.6.1 : corps, ou résultat d'un posage
 }
-function faoSdfBodyTops(m,lo,n,p){
+function faoSdfStockField(s){
+  // V1.8.28 : brut « résultat d'un posage » — son champ de distance déjà taillé, relu dans le repère du
+  // posage (src/89-fao-brut-posage.js, faoBpFieldFor) : ni relecture des triangles ni écart au maillage
+  if(s&&s._field)return s._field;
+  if(!s||s._mesh||!/^posage:/.test(String(s.solid)))return null;
+  try{const B=faoSetup();if(B&&faoStockShape(B)==='posage')return faoBpFieldFor(B);}catch(e){}
+  return null;
+}
+function faoSdfBodyTops(m,lo,n,p,bot){
   // dessus exact du corps à chaque colonne (lo + i·p, lo + j·p) de la grille ; −∞ hors du corps
+  // bot (V1.8.28, facultatif) : reçoit le DESSOUS exact (+∞ hors du corps) — un brut usiné par-dessous
+  // (résultat d'un posage retourné) garde ses poches du dessous
   const n0=n[0],n1=n[1],top=new Float32Array(n0*n1).fill(-Infinity),V=m.v;
+  if(bot)bot.fill(Infinity);
   for(const t of m.t){
     const A=V[t[0]],B=V[t[1]],C=V[t[2]];
     const d=(B[1]-C[1])*(A[0]-C[0])+(C[0]-B[0])*(A[1]-C[1]);if(Math.abs(d)<1e-12)continue;
@@ -479,13 +490,15 @@ function faoSdfBodyTops(m,lo,n,p){
     for(let j=j0;j<=j1;j++){const y=lo[1]+j*p;for(let i=i0;i<=i1;i++){const x=lo[0]+i*p;
       const l1=((B[1]-C[1])*(x-C[0])+(C[0]-B[0])*(y-C[1]))/d,l2=((C[1]-A[1])*(x-C[0])+(A[0]-C[0])*(y-C[1]))/d,l3=1-l1-l2;
       if(l1<-1e-7||l2<-1e-7||l3<-1e-7)continue;
-      const z=l1*A[2]+l2*B[2]+l3*C[2],k=j*n0+i;if(z>top[k])top[k]=z;}}
+      const z=l1*A[2]+l2*B[2]+l3*C[2],k=j*n0+i;if(z>top[k])top[k]=z;if(bot&&z<bot[k])bot[k]=z;}}
   }
   // trou d'épingle (deux triangles voisins qui ne se touchent pas tout à fait) : colonne vide entre
   // deux colonnes pleines, à gauche et à droite ou devant et derrière → hauteur des deux voisines
   for(let j=0;j<n1;j++)for(let i=0;i<n0;i++){const k=j*n0+i;if(top[k]>-Infinity)continue;
     const a=i>0?top[k-1]:-Infinity,b=i<n0-1?top[k+1]:-Infinity,c=j>0?top[k-n0]:-Infinity,e=j<n1-1?top[k+n0]:-Infinity;
-    if(a>-Infinity&&b>-Infinity)top[k]=(a+b)/2;else if(c>-Infinity&&e>-Infinity)top[k]=(c+e)/2;}
+    if(a>-Infinity&&b>-Infinity)top[k]=(a+b)/2;else if(c>-Infinity&&e>-Infinity)top[k]=(c+e)/2;
+    if(bot&&top[k]>-Infinity){const ba=i>0?bot[k-1]:Infinity,bb=i<n0-1?bot[k+1]:Infinity,bc=j>0?bot[k-n0]:Infinity,be=j<n1-1?bot[k+n0]:Infinity;
+      if(ba<Infinity&&bb<Infinity)bot[k]=(ba+bb)/2;else if(bc<Infinity&&be<Infinity)bot[k]=(bc+be)/2;}}
   return top;
 }
 function faoSdfBodyDist(m,n,lo,p,F,BW){
@@ -557,14 +570,17 @@ function faoSdfCreate(s,p){
   const C=s.cyl,ai=C&&C.r>0&&Array.isArray(C.c)?{x:0,y:1,z:2}[C.axis]:null;
   const cc=ai!=null?[+C.c[0]||0,+C.c[1]||0,+C.c[2]||0]:null;
   // brut = corps : F reçoit d'abord la distance SANS signe au corps (TR au-delà de la bande)
-  const bm=s.solid!=null?faoSdfStockMesh(s):null,top=bm?faoSdfBodyTops(bm,lo,n,p):null;
+  const fs=s.solid!=null?faoSdfStockField(s):null;
+  const bm=(s.solid!=null&&!fs)?faoSdfStockMesh(s):null,bot=bm?new Float32Array(n[0]*n[1]):null,top=bm?faoSdfBodyTops(bm,lo,n,p,bot):null;
   if(top){F.fill(TR);faoSdfBodyDist(bm,n,lo,p,F,FAO_SDF_BW*p);}
   for(let k=0;k<n[2];k++){const z=lo[2]+k*p;for(let j=0;j<n[1];j++){const y=lo[1]+j*p,tj=j*n[0];for(let i=0;i<n[0];i++){const x=lo[0]+i*p;
     const qx=Math.abs(x-c[0])-hh[0],qy=Math.abs(y-c[1])-hh[1],qz=Math.abs(z-c[2])-hh[2];
-    let d=Math.hypot(Math.max(qx,0),Math.max(qy,0),Math.max(qz,0))+Math.min(Math.max(qx,qy,qz),0);
-    if(cc){const P=[x,y,z],a=(ai+1)%3,b=(ai+2)%3;d=Math.max(d,Math.hypot(P[a]-cc[a],P[b]-cc[b])-C.r);}
+    const ex=qx>0?qx:0,ey=qy>0?qy:0,ez=qz>0?qz:0,qm=qx>qy?(qx>qz?qx:qz):(qy>qz?qy:qz); // V1.8.28 : sans Math.hypot (lent)
+    let d=Math.sqrt(ex*ex+ey*ey+ez*ez)+(qm<0?qm:0);
+    if(cc){const P=[x,y,z],a=(ai+1)%3,b=(ai+2)%3,da=P[a]-cc[a],db=P[b]-cc[b];d=Math.max(d,Math.sqrt(da*da+db*db)-C.r);}
     const o=(k*n[1]+j)*n[0]+i;
-    if(top){const u=F[o];d=Math.max(d,z<top[tj+i]?-u:u);}
+    if(fs)d=Math.max(d,fs(x,y,z));
+    else if(top){const u=F[o];d=Math.max(d,(z<top[tj+i]&&z>bot[tj+i])?-u:u);} // V1.8.28 : entre le dessous et le dessus du corps
     F[o]=d>TR?TR:(d<-TR?-TR:d);}}}
   const S={kind:'sdf',p,lo,hi,n,F,TR,ver:0,nch:[0,1,2].map(i=>Math.ceil((n[i]-1)/FAO_SDF_C)),dirty:new Set(),all:true};
   S.flat=(w,sg,au,av,bu,bv,tc,T)=>faoSdfCarveFlat(S,w,sg,au,av,bu,bv,tc,T);
@@ -636,12 +652,13 @@ function faoSdfVolume(S){
   // volume de matière (mm³) : fraction pleine de chaque échantillon d'après la distance
   let v=0;const F=S.F,p=S.p;for(let i=0;i<F.length;i++){const f=0.5-F[i]/p;v+=f<0?0:(f>1?1:f);}return v*p*p*p;
 }
-function faoSdfChunk(S,ca,cb,cc){
+function faoSdfChunk(S,ca,cb,cc,acc){
   // « surface nets » sur un bloc : un sommet par cellule traversée (moyenne des points de passage
   // sur ses arêtes), un quadrilatère par arête d'échantillons qui change de signe
+  // acc (V1.8.28, facultatif) : {vmap, pos, nrm, idx} partagés — blocs cousus en un seul maillage
   const C=FAO_SDF_C,n=S.n,F=S.F,p=S.p,lo=S.lo,nx=n[0],nxy=n[0]*n[1];
   const i0=ca*C,i1=Math.min((ca+1)*C,n[0]-1),j0=cb*C,j1=Math.min((cb+1)*C,n[1]-1),k0=cc*C,k1=Math.min((cc+1)*C,n[2]-1);
-  const vmap=new Map(),pos=[],nrm=[],idx=[];
+  const vmap=acc?acc.vmap:new Map(),pos=acc?acc.pos:[],nrm=acc?acc.nrm:[],idx=acc?acc.idx:[];
   const val=(i,j,k)=>F[(k*n[1]+j)*nx+i];
   const vert=(i,j,k)=>{ // sommet de la cellule (i, j, k) — cellules 0 … n−2
     if(i<0||j<0||k<0||i>n[0]-2||j>n[1]-2||k>n[2]-2)return -1;
@@ -934,6 +951,22 @@ function faoSdfCFlush(E){
   finally{m.material=C.mat;renderer.setRenderTarget(prev);renderer.autoClear=ac;}
   S.ver++;
   return k1-k0+1;
+}
+function faoSdfCRead(E){
+  // V1.8.28 : champ taillé sur la carte relu couche par couche → Float32Array (même rangement que S.F)
+  const C=E.sc,S=E.D,n=S.n,n01=n[0]*n[1],F=new Float32Array(n01*n[2]),TR=S.TR,gl=renderer.getContext(),prev=renderer.getRenderTarget();
+  const half=!!E.half,buf=half?new Float32Array(n01*4):new Uint8Array(n01*4),sc=half?1:1/255;
+  try{for(let k=0;k<n[2];k++){renderer.setRenderTarget(C.rt,k);try{gl.readBuffer(gl.COLOR_ATTACHMENT0);}catch(e){}
+      gl.readPixels(0,0,n[0],n[1],gl.RGBA,half?gl.FLOAT:gl.UNSIGNED_BYTE,buf);
+      const o0=k*n01;for(let o=0;o<n01;o++)F[o0+o]=(buf[o*4]*sc-0.5)*2*TR;}}
+  finally{renderer.setRenderTarget(prev);}
+  return F;
+}
+function faoSdfCFree(E){
+  // V1.8.28 : libère une taille faite hors simulation, sans toucher aux réglages du rendu de la simulation
+  const C=E&&E.sc;if(!C)return;
+  try{C.rt.dispose();C.mat.dispose();C.base.dispose();if(C.rtI){C.rtI.dispose();C.matI.dispose();}if(C.geo)C.geo.dispose();if(C.tab)C.tab.dispose();}catch(e){}
+  E.sc=null;
 }
 function faoSdfCDispose(E){
   const C=E&&E.sc;if(!C)return;

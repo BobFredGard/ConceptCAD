@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1059 versions**, de `2026-09-28b` à `V1.8.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1060 versions**, de `2026-09-28b` à `V1.8.29` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12468,3 +12468,21 @@ Suite de la question de Fred sur sa carte graphique (RTX 5070 Ti) : le bouton **
 Mesures (poches 200 × 150, deux opérations, ancien → nouveau, résultat identique au pas près dans tous les cas) : sans collision, ae 2 → 12,7 s → 1,07 s, ae 1 → 47,0 s → 3,83 s (× 12) ; avec des milliers de pas en collision (lus en entier) : × 5 à × 9 (ae 0,5 : 95,2 s → 10,1 s).
 
 **Test** : test_fao_collision +3 (10a : poches avec collisions, même résultat que la lecture colonne par colonne, au pas près ; 10b : colonnes lues 9 143 832 → 85 841 ; 10c : maximum de chaque bloc exact après la taille).
+
+## V1.8.29 - FAO : brut « résultat d'un posage » lisse, taillé par le moteur de la simulation (17/12/2026)
+
+Fred : « FAO : Brut restant entre posage -> […] le rendu du brut restant est dégradé. Que peux-tu faire pour qu'il soit proche du brut restant de l'usinage, lisse et de qualité ? », puis « Via la carte CUDA ou autre ? » et « Oui, fais-le ».
+
+**Avant** (V1.6.1) : le brut d'un posage « Résultat d'un posage » venait d'une grille de colonnes vue du dessus (pas ≥ 0,5 mm) : paroi verticale = rampe d'une maille (à 0,25 mm de la paroi : 15 au lieu de 20 ou 10), contour des poches en escalier, aperçu à facettes, matière gardée sous une poche 3+2. La simulation « Lisse » du posage suivant partait de cette forme.
+
+**Correctif** :
+- 89-fao-brut-posage `faoBpSdfCarve` : les parcours en mémoire du posage source sont rejoués dans le champ de distance du moteur « Lisse » (88-fao-78) : sur la carte graphique (`faoSdfCInit` / `faoSdfCQueue` / `faoSdfCFlush`, 8 M échantillons, champ relu couche par couche : `faoSdfCRead`, libéré sans toucher au rendu de la simulation : `faoSdfCFree`), sinon sur le processeur (2 M échantillons) ; forme réelle des outils (pointes, 3 tailles, fraises à fileter), 3+2 exact ;
+- `faoBpSdfMesh` : « surface nets » sur tout le champ, blocs cousus (`faoSdfChunk` avec sommets partagés) : maillage fermé et lisse ;
+- chaîne de posages : le champ du source est relu directement dans le repère du posage (`faoBpFieldFor`, une application affine + lecture trilinéaire), sans repasser par les triangles ; la simulation « Lisse » d'un posage au brut « résultat d'un posage » part aussi de ce champ (`faoSdfStockField`) : même matière qu'en fin de simulation du source ;
+- brut = corps (simulation « Lisse ») : matière entre le DESSOUS et le dessus du corps à chaque colonne (avant : tout ce qui est sous le dessus) — une poche faite par-dessous reste vide ; boîte du brut calculée sans `Math.hypot` (création du champ ×2 plus rapide) ;
+- aperçu du brut (voile orange) : sommets partagés, repoussé derrière une surface confondue : plus de rayures sur la matière simulée ;
+- fiche du posage : « moteur « Lisse », carte graphique, pas … mm » ; empreinte du brut marquée « lisse1 » : les posages qui en dépendent passent une fois « à régénérer ».
+
+Mesures (brut 100 × 80 × 20, poche + surfaçage incliné 3+2, RTX 5070 Ti) : carte 0,4 s au pas 0,28 mm (606 k triangles), processeur 0,6 s au pas 0,44 mm ; à 0,25 mm de part et d'autre d'une paroi : 19,90 / 10,03 (avant 15 / 10) ; un fond peut ressortir d'un cinquième de pas au plus, toujours côté matière.
+
+**Test** : test_fao_brut_posage +4 (7a paroi nette, 7b maillage fermé, 7c champ relu en chaîne, 7d repli processeur ; 4e : fond à moins d'un cinquième de pas) ; gpu.spec « brut résultat d'un posage » (taille sur la carte = taille JavaScript à 0,04 mm hors des arêtes, paroi nette, posage retourné, surfaçage incliné) ; test:gpu 6/6 ; essai navigateur (posage retourné, simulation « Lisse » : poche aux coins arrondis, plus de rayures).

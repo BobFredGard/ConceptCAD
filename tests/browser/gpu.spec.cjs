@@ -332,3 +332,46 @@ test('atelier RENDU, « Lancer de rayons » : chargé à la demande, affinage su
   await page.keyboard.press('Escape');
   expect(err).toEqual([]);
 });
+
+// V1.8.28 (Fred : « le rendu du brut restant est dégradé ») : brut « résultat d'un posage » taillé par le
+// moteur « Lisse » sur la carte graphique, champ relu ensuite — même forme que la taille sur le processeur.
+test('brut « résultat d’un posage » : taille sur la carte = taille JavaScript, paroi nette, posage retourné',async({page})=>{
+  const err=await demarrer(page);
+  const r=await page.evaluate(()=>{
+    bodies.length=0;
+    const tools=[{id:'T1',num:1,name:'D10',kind:'flat',d:10,cornerR:0,flutes:3,vc:250,fz:0.06}];
+    const mk=function(id,name,extra){const s=faoDefaultSetup();s.id=id;s.name=name;s.stockSrc='manual';
+      s.stock={x0:0,y0:0,z0:0,x1:100,y1:80,z1:20};s.tools=JSON.parse(JSON.stringify(tools));s.ops=[];return Object.assign(s,extra||{});};
+    const S1=mk('S1','Dessus'),S2=mk('S2','Retourné',{frame:{flipZ:true}}),th=30*Math.PI/180;
+    S1.ops=[{id:'p1',on:true,toolId:'T1',type:'pocket',x0:10,y0:10,x1:50,y1:70,ztop:20,zbot:10,ap:5,ae:5,radial:0,axial:0},
+      {id:'f30',on:true,toolId:'T1',type:'facing',frame:{z:[-Math.sin(th),0,Math.cos(th)],x:'+X'},z:-15,ae:6,arrondi:0}];
+    doc.fao={setups:[S1,S2],activeSetupId:'S2'};faoSanitiseOps(S1);
+    S1.ops.forEach(o=>faoRegenOn(S1,()=>faoOpMoves(o,S1)));
+    S2.stockShape='posage';S2.stockFrom='S1';S2.stockSrc='bodies';
+    const probe=()=>{faoBpMemo.clear();S2.stock=null;const t=performance.now();faoRegenOn(S2,()=>faoStock());const ms=performance.now()-t;
+      const m=faoStockMeshOf(S2),nx=401,ny=321,top=new Float32Array(nx*ny).fill(-1/0),bot=new Float32Array(nx*ny).fill(1/0);
+      faoBpRaster(m,0,-80,0.25,nx,ny,top,bot,i=>i*0.25,j=>-80+j*0.25);
+      const R=faoBpMemo.get('S1');return {bot,ms:Math.round(ms),gpu:R.gpu,pas:R.pas,at:(x,y)=>bot[Math.round((y+80)/0.25)*nx+Math.round(x/0.25)]};};
+    const G=probe();faoBpNoGpu=true;const C=probe();faoBpNoGpu=false;
+    // écart hors des arêtes de la poche : une arête vive est arrondie d'environ un pas
+    // du champ, et les deux pas diffèrent (carte 0,28 mm, processeur 0,44 mm)
+    let loin=0,ou=null;for(let j=0;j<321;j++)for(let i=0;i<401;i++){const k=j*401+i,v=G.bot[k],x=i*0.25,y=80-j*0.25;
+      {const qx=Math.abs(x-30)-15,qy=Math.abs(y-40)-25; // poche = rectangle 40 × 60 aux coins de R5 (fraise Ø10)
+       const dr=Math.hypot(Math.max(qx,0),Math.max(qy,0))+Math.min(Math.max(qx,qy),0)-5;if(Math.abs(dr)<1.2)continue;}
+      if(x<1.2||x>98.8||y<1.2||y>78.8)continue;
+      if(isFinite(v)&&isFinite(C.bot[k])&&Math.abs(v-C.bot[k])>loin){loin=Math.abs(v-C.bot[k]);ou=[i*0.25,-80+j*0.25,v,C.bot[k]];}}
+    return {gpu:G.gpu,cpu:C.gpu,msG:G.ms,msC:C.ms,pasG:G.pas,pasC:C.pas,loin,ou,
+      fond:G.at(30,-40),dehors:G.at(80,-40),paroiA:G.at(50.25,-40),paroiB:G.at(49.75,-40),plan:G.at(5,-40)};
+  });
+  console.log('brut résultat d’un posage :',JSON.stringify(r));
+  expect(r.gpu,'taille sur la carte graphique').toBe(true);
+  expect(r.cpu).toBe(false);
+  expect(r.pasG).toBeLessThan(r.pasC);
+  expect(Math.abs(r.fond+10)).toBeLessThan(0.05);      // poche du posage 1, dessous une fois retourné
+  expect(Math.abs(r.dehors+20)).toBeLessThan(0.01);
+  expect(r.paroiA).toBeLessThan(-19.5);                // paroi x = 50 nette : la rampe d'une maille (V1.6.1) donnait ≈ −15 à 0,25 mm
+  expect(r.paroiB).toBeGreaterThan(-10.3);
+  expect(Math.abs(r.plan-(Math.tan(30*Math.PI/180)*5+2.68)*-1)).toBeLessThan(0.3); // surfaçage incliné 3+2
+  expect(r.loin,'carte et processeur : même matière hors des parois').toBeLessThan(0.08);
+  expect(err).toEqual([]);
+});

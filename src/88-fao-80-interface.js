@@ -2594,7 +2594,7 @@ function faoSetupFiche(p,setup){
     const I=faoBpInfo(setup),nI=document.createElement('div');
     nI.className=(I.err||I.vide)?'fao-alert':'fao-note';
     nI.textContent=I.err?('⚠ '+I.err):I.vide?'⚠ Plus aucune matière dans le résultat de « '+I.nom+' » : brut gardé tel quel.':
-      ('Matière laissée par « '+I.nom+' » : '+I.n+' opération'+(I.n>1?'s':'')+' rejouée'+(I.n>1?'s':'')+' (pas '+String(I.pas).replace('.',',')+' mm, '+I.ms+' ms).'+
+      ('Matière laissée par « '+I.nom+' » : '+I.n+' opération'+(I.n>1?'s':'')+' rejouée'+(I.n>1?'s':'')+' (moteur « Lisse »'+(I.gpu?', carte graphique':'')+', pas '+String(I.pas).replace('.',',')+' mm, '+I.ms+' ms).'+
       (I.manque?' ⚠ '+I.manque+' opération'+(I.manque>1?'s':'')+' de ce posage sans parcours à jour : « Tout régénérer » pour en tenir compte.':''));
     p.appendChild(nI);
   }

@@ -6,7 +6,9 @@
 //  3. empreinte : modifier puis recalculer la poche du posage 1 change le brut et la clé des parcours du posage 2 ;
 //  4. pas de boucle (le posage 1 ne peut pas prendre le posage 2), ordre de calcul sources d'abord,
 //     multicœur écarté, chaîne posage 1 → 2 → 4 ;
-//  5. fiche du posage : forme « Résultat d’un posage » et liste des posages.
+//  5. fiche du posage : forme « Résultat d’un posage » et liste des posages ;
+//  7. V1.8.28 (Fred : « le rendu du brut restant est dégradé ») : moteur « Lisse » — paroi de poche
+//     verticale et nette (avant : rampe d'une maille de 0,5 mm), maillage fermé, champ réutilisé en chaîne.
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
 (async()=>{
@@ -73,7 +75,8 @@ const vm=require('vm');
     const S4=mk('S4','Suite',{stockShape:'posage',stockFrom:'S2',stockSrc:'bodies'});doc.fao.setups.push(S4);
     faoRegenOn(S4,function(){return faoStock();});
     const T4=faoStockTop(S4,0.5);
-    A(T4&&Math.abs(T4.at(30,40)-10)<0.05&&Math.abs(T4.at(80,40)-15)<0.05&&Math.abs(T4.at(5,40)-20)<0.05,
+    // V1.8.28 : moteur « Lisse » — un fond peut ressortir d'un cinquième de pas au plus, toujours côté matière
+    A(T4&&Math.abs(T4.at(30,40)-10)<0.05&&T4.at(80,40)>15-0.01&&T4.at(80,40)<15+0.1&&Math.abs(T4.at(5,40)-20)<0.05,
       '4e : chaîne 1 → 2 → 4 : poches des posages 1 et 2 dans le brut ('+(T4&&[T4.at(30,40),T4.at(80,40),T4.at(5,40)].map(v=>v.toFixed(2)).join(' / '))+')');
     {const sg=S4.stock.sig,kg=faoOpMovesKey(S2.ops[0],S2);faoBodyGen+=5; // un corps maillé ailleurs (compteur de séance)
      faoRegenOn(S4,function(){return faoStock();});
@@ -105,6 +108,17 @@ const vm=require('vm');
     A(exp[0]<19&&exp[3]>19.99,'6b : le plan coupe le brut (attendu '+exp.map(v=>v.toFixed(2)).join(' / ')+')');
     A(T6&&got.every(function(v,i){return Math.abs(v-exp[i])<0.8;}),
       '6c : brut du posage suivant = matière sous le plan incliné ('+got.map(v=>(+v).toFixed(2)).join(' / ')+' pour '+exp.map(v=>v.toFixed(2)).join(' / ')+')');
+    // ---- 7. qualité (V1.8.28)
+    {const T7=faoStockTop(S2,0.05),m7=faoStockMeshOf(S2);
+     const zA=T7.at(9.75,40),zB=T7.at(10.25,40);
+     A(zA>19.5&&zB<10.3,'7a : paroi de la poche nette : 0,25 mm de part et d’autre = '+zA.toFixed(2)+' / '+zB.toFixed(2)+' (avant : 15 / 10, rampe d’une maille)');
+     const ed=new Map();m7.t.forEach(function(t){for(let e=0;e<3;e++){const a=t[e],b=t[(e+1)%3],k=a<b?a+'_'+b:b+'_'+a;ed.set(k,(ed.get(k)||0)+1);}});
+     let ouv=0;ed.forEach(function(v){if(v!==2)ouv++;});
+     A(m7.t.length>1000&&ouv===0,'7b : maillage fermé, sommets partagés ('+m7.t.length+' triangles, '+ouv+' côté(s) ouvert(s))');
+     const fl=faoBpFieldFor(S4);
+     A(!!fl&&fl(5,40,10)<0&&fl(30,40,15)>0&&fl(80,40,17)>0&&fl(80,40,13)<0,'7c : chaîne : champ du posage source relu dans ce repère (matière / vide aux bons endroits)');
+     const R7=faoBpMemo.get('S1');
+     A(R7&&R7.gpu===false&&R7.pas>0&&R7.pas<0.5,'7d : sans carte graphique : taille sur le processeur, pas '+(R7&&R7.pas)+' mm');}
     return P;
   })()`.replace('FZ30','-15'),ctx);
   console.log('=== V1.6.1 : brut du posage = résultat d’un autre posage ===');
