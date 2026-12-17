@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1063 versions**, de `2026-09-28b` à `V1.8.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1064 versions**, de `2026-09-28b` à `V1.8.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12530,3 +12530,15 @@ Fred : « Oui, vas-y » (supprimer les ~20 s figées à chaque changement d'appa
 Mesures (MERLIN-44-000, 1,5 M de sommets) : matériau 0,1 s, couleur 0,09 s, transparence 0,08 s, Ctrl+Z 0,3 s (avant : 20 à 40 s chacun) ; image repeinte identique à celle d'un rejeu complet (positions et couleurs, essai sur trois boîtes).
 
 **Test** : test_import_materiau_piece +13 (G1-G9 repeint : recousu, peint, découpé, verre, retour au corps seul, refus sans métadonnée ; H1-H3 Ctrl+Z d'apparence seule, métadonnées relues).
+
+## V1.8.33 - Assemblage, mode Modéliser : la vue tourne autour du point cliqué, sur toutes les pièces affichées
+
+Demande de Fred : « Assemblage : Mode Modéliser -> la rotation et le point ne sont pas comme dans les autres modes ! »
+
+**Cause** (`src/10-scene-3d.js`, `viewHitAt`) : en Modéliser dans une pièce de l'assemblage, seuls la pièce et ses sous-composants comptaient pour le point sous la souris (choix de V0.21.14). Un clic glissé sur une pièce voisine (frère ou parent) était ignoré : la vue tournait autour du centre de la pièce éditée, et le point orange s'y posait, loin de la souris. En Assembler et en pièce seule, on tourne autour du point cliqué.
+
+**Correctif** : `asmCtxSub(true)` donne tous les composants affichés autour de la pièce ; `viewHitAt` les vise tous (pivot de rotation, point orange et centre du zoom à la molette, comme en Assembler). Dans le vide, le centre reste la pièce éditée et ses sous-composants (`orbitPivot`, inchangé). Composants masqués : pas visés.
+
+Essai : Test Assemblage, Goupille en Modéliser, clic sur la Base : pivot sur la face de la Base sous la souris (18,95 ; −18,95 ; 15) au lieu du centre de la goupille (0 ; 0 ; 17,5).
+
+**Test** : test_vue_centre +5 (s15-s17 : tous les composants visés sous la souris, seul le sous-composant pour le centre dans le vide, composant masqué ignoré ; branchement de `viewHitAt` et `orbitPivot`) — s15 échoue sans la correction.

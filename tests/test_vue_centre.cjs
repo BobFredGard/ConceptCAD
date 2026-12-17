@@ -65,6 +65,18 @@ const b=[
 "   att(faoViewerMatterOn()===false&&faoViewerMatterBox()===null,'s14 hors simulation : le pivot habituel reste en place');}",
 // V0.69.2 : « mettre le point sur les faces du solide et pas du brut » : en simulation, la pièce masquée est visée avant la matière
 "  att(seg("+str(S.s10)+",'viewHitAt').indexOf('hideBodies')>=0&&seg("+str(S.s10)+",'viewHitAt').indexOf('hideBodies')<seg("+str(S.s10)+",'viewHitAt').lastIndexOf('faoViewerMatterHit'),'src/10 : en simulation, viewHitAt vise la pièce masquée avant la matière');",
+// V1.8.33 : Modéliser dans une pièce de l'assemblage — les composants voisins (frères, parents) comptent pour le
+// point sous la souris (pivot et zoom, comme en Assembler) ; dans le vide, le centre reste la pièce et ses sous-composants
+// (3D factice du harnais : groupes et maillages faits à la main)
+"  {const G={name:'asmCtx',visible:true,children:[]};const mk=function(sub){const m={isMesh:true,geometry:{},visible:true};const g={userData:{sub:sub},visible:true,traverse:function(f){f(g);f(m);}};G.children.push(g);return g;};",
+"   const gs=[mk(true),mk(false),mk(false)];",
+"   const o=scene.getObjectByName;scene.getObjectByName=function(n){return n==='asmCtx'?G:o.call(scene,n);};",
+"   att(asmCtxSub(true).length===3,'s15 Modéliser : tous les composants affichés autour de la pièce visés sous la souris ('+asmCtxSub(true).length+')');",
+"   att(asmCtxSub().length===1,'s16 Modéliser : seul le sous-composant compte pour le centre dans le vide ('+asmCtxSub().length+')');",
+"   gs[1].visible=false;att(asmCtxSub(true).length===2,'s17 composant masqué : pas visé');",
+"   scene.getObjectByName=o;}",
+"  att(seg("+str(S.s10)+",'viewHitAt').indexOf('asmCtxSub(true)')>=0,'src/10 : viewHitAt vise tous les composants autour de la pièce');",
+"  att(seg("+str(S.s10)+",'orbitPivot').indexOf('asmCtxSub()')>=0,'src/10 : orbitPivot (vide) garde la pièce et ses sous-composants');",
 "  fin();",
 "  });",
 ];
