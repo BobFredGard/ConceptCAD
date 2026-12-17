@@ -340,7 +340,7 @@ function faoWkPrecOps(op,job){
   if(!faoRestOn(op)&&!(typeof faoContourVideOn==='function'&&faoContourVideOn(op))&&!(typeof faoSlotCut==='function'&&faoSlotCut(op)))return [];
   const out=[];
   try{
-    faoRestPrev(faoRestBase(job),op).forEach(function(E){ if(E&&E.op&&out.indexOf(E.op)<0)out.push(E.op); });
+    faoRestPrevMat(faoRestBase(job),op).forEach(function(E){ if(E&&E.op&&out.indexOf(E.op)<0)out.push(E.op); });
   }catch(e){ return null; }
   return out;
 }

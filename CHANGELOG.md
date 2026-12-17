@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1052 versions**, de `2026-09-28b` à `V1.8.21` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1053 versions**, de `2026-09-28b` à `V1.8.22` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12378,3 +12378,18 @@ Fred (MERLIN-43-004, coupe A-A, « 10 H7 » affichée « 10,29 H7 » en biais) :
 **Contrôle sur 69 plans de Fred** (2 010 cotes, ancien / nouveau code) : 11 valeurs changent, toutes vers la valeur posée (10,29 → 10 ; 5,83 → 5 ; 5,11 → 5 ; 28,76 → 26,3 ; 7,32 → 3, enregistrée 3 ; 1,217 → 1,2) ; 77 cotes passent d'alignée à horizontale/verticale sans changer de valeur.
 
 **Test** : test_mep_suivi_axes (+3 contrôles, 2 échouent sans).
+
+## V1.8.22 - FAO : perçage sur le brut restant (17/12/2026)
+
+Fred : « Il faut pouvoir avoir la possibilité d'usiner des trous en fonction du brut restant et non de la pièce finie ? L'idée est de prendre une série de trous et de commencer l'entrée de l'usinage sur le brut restant et la pièce finie ! » ; choix : départ sur le brut restant, fond sur la pièce finie, pour toute la gamme.
+
+**Avant** : chaque trou partait du dessus du trou de la pièce finie. Face pas encore surfacée : le foret arrivait en rapide dans la matière ; poche déjà vidée : il perçait dans l'air.
+
+**Correctif** (89-fao-percage faoDrillRestApply / faoDrillRestSet / faoDrillRestRows, 88-fao-57 faoRestOn / faoRestPrev) :
+
+- case **Brut restant (opérations précédentes)** dans la fiche d'un perçage (`op.brut='restant'`) : les opérations actives placées avant sont rejouées sur la carte du brut restant (faoRestMap, 3+2 compris), **sauf les perçages** (un pointage ou un pré-trou ne creuse que l'intérieur du trou : le taraud ou l'alésoir part quand même du dessus) ;
+- pour chaque trou, le plan R devient le plus haut point de matière sous le disque de l'outil (Ø de l'outil ou du trou, le plus grand ; dessus d'un brut-corps compris) ; le fond reste celui de la pièce finie, le débourrage compte depuis ce départ ; trou sans matière au-dessus de sa pointe : retiré ;
+- toute la gamme : la case suit sur les perçages du posage qui partagent un trou ; la gamme automatique la transmet à toutes ses opérations ; réglage **Départ des trous : Pièce finie / Brut restant** dans les réglages de la gamme (fiche du posage, onglet Perçage) ;
+- clé du parcours : celles des opérations d'avant (à régénérer quand l'une change) ; fiche : bilan (trous plus hauts, plus bas, retirés).
+
+**Test** : test_fao_percage_brut_restant (22 contrôles : départ Z35 sans rien avant, Z30 après surfaçage, Z25 dans une poche, trou retiré sous une poche plus profonde, pointage ignoré, clé, gamme, plan R du cycle, fiche).

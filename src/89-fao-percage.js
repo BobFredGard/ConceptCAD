@@ -634,8 +634,91 @@ function faoDrillPlan(op,job){
   }
   // V0.23.20 : trou dont la pointe descendrait dans un corps FAO -> retiré
   list=faoWallDrillFilter(list,job,(t&&+t.d>0)?+t.d:10);
+  // V1.8.22 : départ sur le brut restant (case de la fiche)
+  if(faoDrillRestOn(op))list=faoDrillRestApply(op,job,list,(t&&+t.d>0)?+t.d:10);
   // saisie XY historique : ordre saisi (programmes existants inchangés) sauf choix explicite
   return faoDrillOrder(list,op.order||(op.src==='model'?'auto':'sel'),faoOpDepart(op));
+}
+/* ----- V1.8.22 : DÉPART DES TROUS SUR LE BRUT RESTANT -----
+   Demande de Fred (17/12) : « usiner des trous en fonction du brut restant et non de la pièce
+   finie […] commencer l'entrée de l'usinage sur le brut restant et la pièce finie » ; choix :
+   départ sur le brut restant, fond sur la pièce finie, pour toute la gamme.
+   Case « Brut restant (opérations précédentes) » d'une opération de perçage (op.brut='restant') :
+   les opérations actives placées avant elle sont rejouées sur la carte du brut restant
+   (faoRestMap, 3+2 compris), SAUF les perçages — un pointage ou un pré-trou ne creuse que
+   l'intérieur du trou, le taraud, l'alésoir ou le foret suivant doivent quand même partir du
+   dessus du trou. Pour chaque trou, le départ (plan R, p.rfp) devient le plus haut point de
+   matière sous le disque de l'outil (Ø de l'outil ou du trou, le plus grand) : plus haut que la
+   pièce finie si la face n'est pas encore surfacée, plus bas si une poche l'a déjà vidée. Le fond
+   (p.zTip) reste celui de la pièce finie ; le débourrage compte depuis ce départ. Trou où il ne
+   reste aucune matière au-dessus de la pointe : retiré. */
+function faoDrillRestOn(op){ return !!op&&op.type==='drill'&&op.brut==='restant'; }
+function faoDrillRestApply(op,job,list,toolD){
+  if(!list.length)return list;
+  let R=null;
+  try{ R=faoRestMap(op,job,toolD,0); }catch(e){ R=null; }
+  if(!R||!R.grid){ try{ op.restDiag={err:1}; }catch(e){} return list; }
+  // brut = corps (posage, pas en 3+2) : son dessus borne aussi la matière
+  let T=null;
+  if(!(job&&job.__opJob)){ try{ T=faoStockTop(faoRestBase(job),1); }catch(e){ T=null; } }
+  const G=R.grid,p=G.p;
+  let up=0,down=0,skip=0;
+  const out=[];
+  list.forEach(function(q){
+    const r=Math.max(toolD,+q.d||0)/2,rr=r+0.71*p;
+    const i0=Math.max(0,Math.floor((q.x-rr-G.x0)/p)),i1=Math.min(G.nx-1,Math.floor((q.x+rr-G.x0)/p));
+    const j0=Math.max(0,Math.floor((q.y-rr-G.y0)/p)),j1=Math.min(G.ny-1,Math.floor((q.y+rr-G.y0)/p));
+    let top=-1/0;
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+      const cx=G.x0+(i+0.5)*p,cy=G.y0+(j+0.5)*p;
+      if((cx-q.x)*(cx-q.x)+(cy-q.y)*(cy-q.y)>rr*rr)continue;
+      let z=G.h[j*G.nx+i];
+      if(T){ const zt=T.at(cx,cy); if(zt<z)z=zt; }
+      if(z>top)top=z;
+    }
+    if(!(top>q.zTip+0.01)){ skip++; return; }
+    const z=+top.toFixed(3);
+    if(z>q.rfp+0.005)up++; else if(z<q.rfp-0.005)down++;
+    out.push(Object.assign({},q,{rfp:z,rfpFini:q.rfp}));
+  });
+  try{ op.restDiag={n:R.n,tilt:R.tilt,ms:R.ms,pas:+p.toFixed(3),up:up,down:down,skip:skip,nb:list.length}; }catch(e){}
+  return out;
+}
+function faoDrillRestSet(setup,op,on){
+  // « Toute la gamme » : la case suit sur les perçages du posage qui ont un trou en commun
+  // (même Ø et même départ, même repère)
+  const keys=function(o){ return (o.holeSel||[]).map(function(s){ return (+s.d).toFixed(2)+'@'+(+s.z).toFixed(2); }); };
+  const fk=function(o){ return JSON.stringify(o.frame||null); };
+  const mine=keys(op);
+  (setup.ops||[]).forEach(function(o){
+    if(!o||o.type!=='drill')return;
+    if(o!==op&&(o.src!=='model'||op.src!=='model'||fk(o)!==fk(op)||!keys(o).some(function(k){ return mine.indexOf(k)>=0; })))return;
+    if(on)o.brut='restant'; else{ delete o.brut; delete o.restDiag; }
+  });
+}
+function faoDrillRestRows(setup,op,d){
+  const rB=faoRow();
+  const cb=document.createElement('input');cb.type='checkbox';cb.checked=faoDrillRestOn(op);
+  cb.title='Brut restant : les opérations actives placées avant celle-ci dans le posage (3+2 compris, perçages exceptés) sont rejouées ; '+
+    'chaque trou part du dessus de la matière qui reste à cet endroit (plus haut si la face n’est pas encore surfacée, plus bas si une poche l’a déjà vidée). '+
+    'Le fond reste celui de la pièce finie. La case suit sur toute la gamme de ces trous. Case vide : départ sur le dessus du trou de la pièce finie.';
+  cb.onchange=function(){ faoSnapshot('brut restant'); faoDrillRestSet(setup,op,cb.checked); faoChanged(); try{renderProps();}catch(e){} };
+  rB.appendChild(cb);
+  rB.appendChild(faoLab('Brut restant (opérations précédentes)'));
+  d.appendChild(rB);
+  if(!faoDrillRestOn(op))return;
+  const di=op.restDiag;
+  let n=0;try{ n=faoRestPrevMat(setup,op).length; }catch(e){ n=0; }
+  let txt=n?('Départ des trous sur la matière laissée par '+n+' opération'+(n>1?'s':'')+' précédente'+(n>1?'s':'')+(di&&di.tilt?(' (dont '+di.tilt+' en 3+2)'):'')+' ; fond sur la pièce finie.')
+    :'Aucune opération de fraisage avant celle-ci : départ sur le dessus du brut du posage, fond sur la pièce finie.';
+  if(di&&isFinite(+di.nb)){
+    const pa=[];
+    if(di.up)pa.push(di.up+' plus haut que la pièce finie');
+    if(di.down)pa.push(di.down+' plus bas (matière déjà enlevée)');
+    if(di.skip)pa.push(di.skip+' sans matière, non percé'+(di.skip>1?'s':''));
+    if(pa.length)txt+=' Trous : '+pa.join(', ')+'.';
+  }
+  d.appendChild(faoHelp(txt));
 }
 function faoGenDrillPlan(plan,secuAbs,op){
   // Taraudage : le taraud RESSORT à la MÊME avance qu'il est entré (F = pas × S),
@@ -728,7 +811,8 @@ function faoDrillAutoTool(setup,op,d){
 function faoDrillCfg(setup){
   const c=(setup&&setup.drillCfg)||{};
   // V1.3.34 : tap — trous taraudés au taraud ('tap') ou à la fraise à fileter ('mill')
-  return {spot:c.spot||'auto',ream:c.ream==='mill'?'mill':'ream',csk:c.csk==='chamfer'?'chamfer':'spot',tap:c.tap==='mill'?'mill':'tap'};
+  // V1.8.22 : rest — départ des trous de la gamme sur la pièce finie ('fini') ou le brut restant
+  return {spot:c.spot||'auto',ream:c.ream==='mill'?'mill':'ream',csk:c.csk==='chamfer'?'chamfer':'spot',tap:c.tap==='mill'?'mill':'tap',rest:c.rest==='restant'?'restant':'fini'};
 }
 function faoDrillCfgRows(setup){
   const c=faoDrillCfg(setup);
@@ -748,7 +832,11 @@ function faoDrillCfgRows(setup){
   r2.appendChild(faoLab('Taraudage'));
   r2.appendChild(faoSel([['tap','Taraud'],['mill','Fraise à fileter']],c.tap,function(v){set('tap',v);},
     'Gamme automatique : trous taraudés au taraud (cycle de taraudage rigide) ou à la fraise à fileter (hélice, un tour par pas)'));
-  const w=document.createElement('div');w.appendChild(r1);w.appendChild(r2);
+  const r3=faoRow();
+  r3.appendChild(faoLab('Départ des trous'));
+  r3.appendChild(faoSel([['fini','Pièce finie'],['restant','Brut restant']],c.rest,function(v){set('rest',v);},
+    'Gamme automatique : chaque trou part du dessus du trou sur la pièce finie, ou du dessus de la matière qui reste après les opérations placées avant (face pas encore surfacée, poche déjà vidée). Le fond reste celui de la pièce finie.'));
+  const w=document.createElement('div');w.appendChild(r1);w.appendChild(r2);w.appendChild(r3);
   return w;
 }
 function faoSpotToolCfg(setup,op){
@@ -1093,6 +1181,7 @@ function faoDrillSections(setup,op,d){
   rd.appendChild(faoLab('Ordre'));
   rd.appendChild(faoSel([['auto','Plus court'],['zigzag','Zigzag']],op.order||'auto',function(v){op.order=v;},'Ordre de passage des trous'));
   d.appendChild(rd);
+  faoDrillRestRows(setup,op,d); // V1.8.22
   if(!faoToolIsDrill(t)&&!(op.cycle==='tap'&&t.kind==='tap')&&!(op.cycle==='thmill'&&t.kind==='thmill')&&!(op.cycle==='helix'&&(t.kind==='flat'||t.kind==='bull'))&&!(op.cycle==='spot'&&t.kind==='chamfer')){
     const w=document.createElement('div');w.className='fao-note';
     w.textContent='⚠ L’outil T'+t.num+' n’est pas un foret ('+faoKindLabel(t.kind)+') — choisissez des trous : le foret du bon Ø est pris ou créé.';
@@ -1582,6 +1671,8 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   });});
   const plain=sel.filter(function(s){return cbores.indexOf(s)<0&&any(s,'plain');});
   const base={depthMode:op.depthMode||'full',depthVal:op.depthVal,brk:isFinite(+op.brk)?+op.brk:1,order:op.order||'auto',dwell:0};
+  // V1.8.22 : départ sur le brut restant — toute la gamme (case de l'opération, ou réglage de la gamme)
+  if(op.brut==='restant'||cfg.rest==='restant')base.brut='restant';
   // profondeur IMPOSÉE (à la pointe du foret) : elle ne vaut que pour le perçage des trous simples — jamais
   // pour un lamage, un alésage, un pré-trou ou une fraisure, dont la profondeur est celle du modèle
   // (sinon un lamage de 6,4 mm était fraisé à la profondeur saisie pour le foret)

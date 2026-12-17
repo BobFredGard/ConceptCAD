@@ -292,6 +292,7 @@ const SUITES = [
   "test_fao_tournage_2",
   "test_fao_tournage_3",
   "test_fao_percage_32_auto",
+  "test_fao_percage_brut_restant",
   "test_taraud_gauche",
   "test_filetage_axe",
   "test_esquisse_regles",
