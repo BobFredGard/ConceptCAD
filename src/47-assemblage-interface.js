@@ -101,6 +101,15 @@ function asmCaptureActive(){
         if(T)x.geo.userData.occGroups=T.grp;
         items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:T?T.grp:null,fg:T?T.fg:null,vc:vc&&!!x.geo.getAttribute('color')}));
       });
+      // V1.8.31 : pièces d'un STEP à MATÉRIAU (f.occMat) — à part elles aussi, chacune avec son matériau (vue réaliste, RENDU)
+      let mtx=[];try{if((b.kind==='import'||(b.mesh.geometry.userData&&(b.mesh.geometry.userData.occRigide||b.mesh.geometry.userData.impBody)))&&typeof importMatSplit==='function')mtx=importMatSplit(b,g);}catch(e){mtx=[];}
+      mtx.forEach(x=>{
+        const T=asmGlassFaces(x,grp,fg),d=matDef(x.mk);
+        if(T)x.geo.userData.occGroups=T.grp;
+        items.push(Object.assign({},it0,{geo:x.geo,grp:T?T.grp:null,fg:T?T.fg:null,vc:false,color:x.col, // une couleur : celle de la pièce (sommets inutiles, la vue réaliste les multiplierait)
+          
+          gl:Math.min(it0.gl,d&&d.gv?d.gv:1),cm:x.mk,rl:{mat:x.mk,color:x.col,rel:null}}));
+      });
     }catch(e){}
   });
   const garde=!!meme&&meme.items.length===items.length&&items.every((x,i)=>{const p=q=>q&&q.geo&&q.geo.attributes.position?q.geo.attributes.position.count:-1;return p(x)===p(meme.items[i])&&x.bid===meme.items[i].bid;});

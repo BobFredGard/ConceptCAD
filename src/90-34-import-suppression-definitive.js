@@ -64,7 +64,7 @@ function importDefRenum(f,C,P){
   const D=[...new Set([].concat(Array.isArray(f.delOcc)?f.delOcc:[],[...P]))];
   const D2=L(D);if(D2&&D2.length)f.delOcc=D2;else delete f.delOcc;
   if(f.hidOcc){f.hidOcc=L(f.hidOcc);if(!f.hidOcc.length)delete f.hidOcc;}
-  ['occCol','occGl'].forEach(k=>{if(f[k]){f[k]=O(f[k]);if(!Object.keys(f[k]).length)delete f[k];}});
+  ['occCol','occGl','occMat'].forEach(k=>{if(f[k]){f[k]=O(f[k]);if(!Object.keys(f[k]).length)delete f[k];}});
   if(Array.isArray(f.stepCol))f.stepCol=Array.from(C.anc,i=>i>=0&&i<f.stepCol.length?f.stepCol[i]:null);
 }
 /* V1.8.17 : couleurs à l'écran gardées. Sans couleurs dans le fichier, chaque pièce prend celle de son RANG : en
@@ -87,14 +87,15 @@ function importDefRenumCoul(d,f,e,e2,C,P){
   const O=importDefOcc(e),O2=importDefOcc(e2),base=importDefCoulBase(d,f);
   const av=O?Array.from({length:O.nOcc},(_,i)=>importDefCoul(f,O,i,base)):null;
   const gl=O?importOccGlOf(f,O):null,cachee=new Set(f.hidOcc||[]);
+  const mt=O?importOccMatOf(f,O):null; // V1.8.31 : avant la renumérotation
   importDefRenum(f,C,P);
   if(!av)return;
   if(O2){C.anc.forEach((i,j)=>{if(i>=0&&importDefCoul(f,O2,j,base)!==av[i])(f.occCol=f.occCol||{})[j]=av[i];});return;}
   // une seule pièce : sa couleur, sa transparence et son œil passent au corps
   const i=C.anc[0],b=(d.bodies||[]).find(x=>x&&x.id===f.body)||(d.bodies||[])[0];
-  ['delOcc','hidOcc','occCol','occGl','stepCol','colMode'].forEach(k=>{delete f[k];});
+  ['delOcc','hidOcc','occCol','occGl','occMat','stepCol','colMode'].forEach(k=>{delete f[k];});
   if(!b||!(i>=0))return;
-  b.color=av[i];if(gl&&gl[i]!=null)b.gl=gl[i];
+  b.color=av[i];if(gl&&gl[i]!=null)b.gl=gl[i];if(mt&&mt[i])b.mat=mt[i]; // V1.8.31 : son matériau aussi
   if(cachee.has(i))(d.bodyVis=d.bodyVis||{})[b.id]=false;
 }
 

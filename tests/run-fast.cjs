@@ -305,6 +305,7 @@ const SUITES = [
   'test_noms_reouverture',
   'test_import_arbre',
   'test_import_edition_verre',
+  'test_import_materiau_piece',
   'test_export_step_import',
   'test_aimants',
   'test_export_freecad',

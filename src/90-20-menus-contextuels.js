@@ -286,6 +286,11 @@ function ctxPieceBtnSync(p){
       cb.title='Choisir la couleur de cette pièce du STEP (affichage seul, Ctrl+Z pour annuler) — reprise en assemblage';
       cb.onclick=function(){const q=ctxPiece3d;try{hideCtx3D();}catch(e){}if(q)importPieceColorPick(q.fid,q.occ,q.name);};
       M.insertBefore(cb,b);ctxPieceBtn3d._col=cb;
+      // V1.8.31 : matériau de la pièce — le petit menu de la pièce (celui de l'arborescence), au même endroit
+      const mb=document.createElement('button');mb.dataset.act='piecemat';
+      mb.title='Matériau de cette pièce du STEP : sa couleur et son aspect en vue réaliste et au RENDU (Ctrl+Z pour annuler)';
+      mb.onclick=function(){const q=ctxPiece3d,r=M.getBoundingClientRect();try{hideCtx3D();}catch(e){}if(q)importPieceMenu(r.left,r.top,q.fid,q.occ,q.name);};
+      M.insertBefore(mb,b);ctxPieceBtn3d._mat=mb;
       // V1.8.17 : sortie du STEP, elle devient un composant (90-35)
       const kb=document.createElement('button');kb.dataset.act='piececomp';kb.title=IMPORT_COMP_AIDE;
       kb.onclick=function(){const q=ctxPiece3d;try{hideCtx3D();}catch(e){}if(q)importPieceComposant(q.fid,q.occ,q.name);};
@@ -293,6 +298,7 @@ function ctxPieceBtnSync(p){
     }
     ctxPieceBtn3d.style.display=p?'':'none';
     if(ctxPieceBtn3d._col){ctxPieceBtn3d._col.style.display=p?'':'none';if(p)ctxPieceBtn3d._col.textContent='🎨 Couleur de « '+String(p.name).replace(/:\d+$/,'')+' »…';}
+    if(ctxPieceBtn3d._mat){ctxPieceBtn3d._mat.style.display=p?'':'none';if(p)ctxPieceBtn3d._mat.textContent='🧪 Matériau de « '+String(p.name).replace(/:\d+$/,'')+' »…';}
     if(ctxPieceBtn3d._comp){ctxPieceBtn3d._comp.style.display=p&&importPieceComposable(p.fid)?'':'none';if(p)ctxPieceBtn3d._comp.textContent='🧩 Sous-composant depuis « '+String(p.name).replace(/:\d+$/,'')+' »';}
     if(p)ctxPieceBtn3d.textContent='⬇ Exporter la pièce « '+String(p.name).replace(/:\d+$/,'')+' » en STEP';
   }catch(e){}
@@ -329,6 +335,18 @@ function importPieceMenu(x,y,fid,occ,name,path){ // path : instance du composant
     const rb=document.createElement('button');rb.dataset.act='piececol0';rb.textContent='↺ Couleur automatique';
     rb.title='Retire la couleur choisie : celle du coloriage du STEP, ou du corps';
     rb.onclick=()=>{m.style.display='none';importSetOccCol(fid,occ,null);};m.appendChild(rb);
+  }
+  // V1.8.31 : matériau de la pièce (Fred, 17/12 : couleur « de type CAO ou rendu ») — sa couleur et son fini,
+  // dans la vue (Matériaux réalistes) et l'atelier RENDU, comme le matériau d'un corps (12-materiaux)
+  if(f){
+    const MM=f.occMat||{},k0=MM[occ[0]]&&occ.every(o=>MM[o]===MM[occ[0]])?MM[occ[0]]:null;
+    const row=document.createElement('div');row.className='ttl';row.dataset.act='piecemat';
+    row.textContent='🧪 Matériau :';
+    row.title='Matériau de '+(occ.length>1?'ce sous-ensemble':'cette pièce')+' : sa couleur et son aspect (métal, plastique, verre…) en vue réaliste et au RENDU. Ctrl+Z pour annuler.';
+    const sel=matSelect(k0,k=>{m.style.display='none';importSetOccMat(fid,occ,k);
+      try{faceEl.textContent='Matériau de « '+String(name).replace(/:\d+$/,'')+' » : '+(k?matDef(k).nom:'aucun')+'  —  Ctrl+Z pour annuler.';}catch(e){}},'— Aucun —');
+    sel.style.cssText='margin-left:6px;max-width:170px;font-size:.78rem';
+    row.appendChild(sel);m.appendChild(row);
   }
   // V1.3.40 : transparence de la pièce / du sous-ensemble (image d'assemblage)
   if(f){

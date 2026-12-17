@@ -125,6 +125,7 @@ function rdSources(){
       if(!b||b.ghost||!b.mesh||!b.mesh.geometry||b.visible===false||!rdShown(b.mesh))return;
       const id=bodyIdOfRuntime(b);
       const L=id?renderLookOf(id):null; // apparence de RENDU (sinon celle de la CAO) — 12-materiaux
+      if(rdMatParts(b,id,L,out))return; // V1.8.31 : pièces d'un STEP à matériau, à part
       out.push({mesh:b.mesh,id,mat:L?L.mat:null,color:L?L.color:(b.color||0x9a9aa0),rel:L?L.rel:null});
     });
   }
@@ -135,6 +136,21 @@ function rdSources(){
     out.push({mesh:o,id:null,mat:r.mat,color:r.color,rel:r.rel||null,bid:r.bid||null,comp:r.comp||null,occ:r.occ||null});
   });
   return out;
+}
+function rdMatParts(b,id,L,out){
+  // V1.8.31 : corps d'un STEP dont des pièces ont un MATÉRIAU (f.occMat, 90-30) : le reste du corps, puis chaque
+  // matériau à part (copies posées dans le monde), comme dans l'image d'assemblage. false : rien à séparer.
+  try{
+    const u=b.mesh.geometry.userData||{};
+    if(typeof importMatSplit!=='function'||!(b.kind==='import'||u.occRigide||u.impBody))return false;
+    b.mesh.updateMatrixWorld(true);
+    const g=b.mesh.geometry.clone();g.applyMatrix4(b.mesh.matrixWorld);
+    const X=importMatSplit(b,g);if(!X.length)return false;
+    const mk=geo=>{const m=new THREE.Mesh(geo,b.mesh.material);m.updateMatrixWorld(true);return m;};
+    out.push({mesh:mk(g),id,mat:L?L.mat:null,color:L?L.color:(b.color||0x9a9aa0),rel:L?L.rel:null});
+    X.forEach(x=>out.push({mesh:mk(x.geo),id:null,mat:x.mk,color:x.col,rel:null}));
+    return true;
+  }catch(e){return false;}
 }
 function rdUndo(lbl){try{if(typeof docPushUndo==='function')docPushUndo(lbl||'apparence de rendu');}catch(e){}}
 function rdBuildEdges(){
@@ -176,6 +192,8 @@ function rdBuildObjects(){
     // copie : un rejeu de la CAO libère ses maillages ; patine usée : bandes d'usure et de salissure (surfGeo)
     const g0=s.mesh.geometry,wear=surfOpts(s,matDef(s.mat)).wear;
     const m=new THREE.Mesh(wear?surfGeo(g0,surfBand(g0)):g0.clone(),rdMaterial(s));
+    // V1.8.31 : pièces d'un STEP colorées une à une (couleurs par sommet) : gardées sans matériau de rendu, comme la vue (vEnvApply)
+    if(!s.mat&&s.mesh.material&&s.mesh.material.vertexColors&&m.geometry.getAttribute('color')){m.material.vertexColors=true;m.material.color.setRGB(1,1,1);}
     m.matrixAutoUpdate=false;m.matrix.copy(s.mesh.matrixWorld);
     m.castShadow=true;m.receiveShadow=false; // seul le sol reçoit l'ombre (pas d'acné sur les faces)
     G.add(m);

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1061 versions**, de `2026-09-28b` à `V1.8.30` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1062 versions**, de `2026-09-28b` à `V1.8.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12496,3 +12496,20 @@ Fred : « quand on met du verre, il y a une sorte de transparence qui est mise e
 **Correctif** : mReelUnglass — à la première image où la pièce n'est plus en verre (autre matériau ou « Sans matériau »), la matière reprend ses valeurs d'avant le verre, la composition est coupée, puis l'aspect CAO du corps est réappliqué (transparence de la fiche, passes intérieures, voile des arêtes) ; composants d'assemblage : leurs valeurs d'origine.
 
 **Test** : rendu.spec « matériaux réalistes » +4 étapes (Studio : rendu verre → acier → opaque ; verre → « Sans matériau » → opaque) ; échoue sans la correction (étape acier).
+
+## V1.8.31 - Assemblage : matériau pièce par pièce d'un STEP importé (17/12/2026)
+
+Fred : « Assemblage : Import STEP -> pouvoir choisir une couleur par pièce et non que pour l'assemblage. Pour l'heure, on peut choisir la transparence par pièce mais pas sa couleur, qu'elle soit de type CAO ou rendu » ; choix : « Matériau CAO + rendu ».
+
+**Avant** : une pièce d'un STEP n'avait qu'une couleur (🎨, V0.99.40), sans aspect : le fini (métal, plastique, verre) restait celui du corps, et l'atelier RENDU dessinait tout le STEP d'une seule couleur (les couleurs des pièces y étaient perdues). Dans la pièce ouverte, un gros STEP suivi de fonctions ne suivait pas une couleur changée avant le rejeu suivant.
+
+**Correctif** :
+- `f.occMat` = {n° de pièce : clé du matériau} (90-30 `importOccMatOf`, `importSetOccMat`) : clic droit sur une pièce (arborescence ou vue 3D) → **🧪 Matériau** (même liste que la fiche d'un corps). Comme pour un corps : la pièce prend la couleur du matériau (`importOccColOf` la fournit), la couleur reste modifiable ensuite (🎨) et le matériau garde son fini ; « — Aucun — » retire le matériau en gardant la couleur. Annulable, enregistré ;
+- image d'assemblage (47) : `importMatSplit` met chaque matériau (et chaque couleur) à part, comme les pièces en verre : apparence CAO (`cm`, Matériaux réalistes) et de RENDU (`rl`) de la pièce ;
+- atelier RENDU (98-rendu) : en pièce ouverte, les pièces à matériau à part aussi (`rdMatParts`) ; les couleurs par pièce sans matériau de rendu sont gardées (comme la vue réaliste) ;
+- gros STEP suivi de fonctions : couleurs reposées sur place, d'après la table face → pièce (`importGrosColors`), sans rejeu ;
+- suppression définitive (90-34) : matériaux renumérotés ; une seule pièce restante : le corps prend son matériau.
+
+Essai sur MERLIN-44-000 (nha5289602_asm + Déplacer + Perçage, dans l'assemblage) : laiton, chrome, alu anodisé bleu sur trois pièces, vus en Assembler et à l'atelier RENDU. Le découpage prend 3 ms ; chaque retouche d'apparence d'une pièce de ce STEP refait l'image du composant (rejeu, ~20 s, comme une couleur avant).
+
+**Test** : test_import_materiau_piece (25 contrôles : lecture, couleur du matériau, pose et retrait, image d'assemblage, verre / masquées / supprimées laissées, suppression définitive, gros STEP, menus).

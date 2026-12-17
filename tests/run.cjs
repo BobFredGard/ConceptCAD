@@ -432,6 +432,7 @@ const SUITES = [
   "test_import_asm_edition",
   "test_processeurs_libres",
   "test_import_edition_verre",
+  "test_import_materiau_piece",
   "test_import_deplace",
   "test_decoupe_locale",
   "test_composants_plan_bulles",
