@@ -291,6 +291,9 @@ async function importRestorePending(opts){
       }catch(err){miss.push(f.name);}
     }
   }finally{if(fond&&asm)asm.comps.forEach(c=>{delete c._impDiff;});if(_importRestoring===moi){_importRestoring=null;_importRestoringDe=null;}fin();}
+  // V1.8.32 : pièces retouchées (couleur, matériau…) pendant la lecture de fond de leur STEP : image refaite maintenant
+  if(fond&&asm){const L=asm.comps.filter(c=>c&&c._apresLecture);
+    if(L.length){L.forEach(c=>{delete c._apresLecture;c._stale=true;});setTimeout(()=>{try{asmBuildSnapshots();asmNotify();renderTree();}catch(e){}},0);}}
   // pièce ouverte pendant que son STEP était relu en fond : redessinée avec lui
   if(fond&&(n||(doc!==doc0&&[...others].some(c=>c.doc===doc)))){builtVersion=-1;builtHash=null;builtEngine=null;try{rebuild();}catch(e){}}
   if(others.size){
@@ -952,7 +955,14 @@ function importFeatEdit(fid,label,fn,vue){
     else{markDirty();builtVersion=-1;builtHash=null;rebuild();}
   }else{
     asmPush(label,[R.c.id]);fn(R.f);
+    // V1.8.32 : couleur, matériau, transparence → l'image est repeinte, sans rejeu (47-assemblage-repeindre)
+    if(vue&&typeof asmSnapRepeindre==='function'&&asmSnapRepeindre(R.c,fid)){try{asmNotify();}catch(e){}try{renderTree();renderProps();}catch(e){}return true;}
     R.c._stale=true; // image du composant à refaire (47) — arêtes et faces exactes reprises (affichage seul)
+    // V1.8.32 : STEP encore relu en fond (pièce servie par son image à l'ouverture) : le rejeu se ferait sans lui et
+    // l'image ne bougeait pas (1er clic après l'ouverture « sans effet ») — refaite dès qu'il est lu (importRestorePending)
+    if(R.c._impDiff&&!R.f._mesh&&!importGeom.has(R.f.id)){R.c._apresLecture=true;
+      try{faceEl.textContent='« '+R.f.name+' » est encore lu en fond : la retouche s’affichera dès qu’il est prêt.';}catch(e){}
+      try{asmNotify();renderTree();renderProps();}catch(e){}return true;}
     asmCaptureKeep={c:R.c};
     try{asmBuildSnapshots();}catch(e){}finally{asmCaptureKeep=null;}
     try{asmNotify();}catch(e){}

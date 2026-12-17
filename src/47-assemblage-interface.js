@@ -96,10 +96,13 @@ function asmCaptureActive(){
       let glx=[];try{if((b.kind==='import'||(b.mesh.geometry.userData&&(b.mesh.geometry.userData.occRigide||b.mesh.geometry.userData.impBody)))&&typeof importGlassSplit==='function')glx=importGlassSplit(b,g);}catch(e){glx=[];}
       const it0={vc,grp:grp||null,fg:fg||null,geo:g,color:(m.color&&m.color.getHex)?m.color.getHex():0x9a9aa0,bid:bid||null,op:bid?bodyOpOf(bid):1,gl:bid?bodyGlassEff(bid):1,rl:bid?renderLookOf(bid):null,cm:bid?bodyMatOf(bid):null}; // rl : apparence de RENDU (atelier) ; cm : matériau CAO (vue) — 12-materiaux, V0.10.0
       items.push(it0);
+      // V1.8.32 : de quoi repeindre cette image sans rejeu (47-assemblage-repeindre)
+      const im=asmImpMeta(b),ik=im?++asmImpK:0;
+      if(im)it0.imp=Object.assign(im,{k:ik});
       glx.forEach(x=>{
         const T=asmGlassFaces(x,grp,fg); // V1.6.19 : les pièces en transparence gardent leurs faces exactes (mesures)
         if(T)x.geo.userData.occGroups=T.grp;
-        items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:T?T.grp:null,fg:T?T.fg:null,vc:vc&&!!x.geo.getAttribute('color')}));
+        items.push(Object.assign({},it0,{geo:x.geo,gl:x.gl,grp:T?T.grp:null,fg:T?T.fg:null,vc:vc&&!!x.geo.getAttribute('color'),imp:im?{fid:im.fid,of:ik,L0:asmImpPairs(x.L)}:undefined}));
       });
       // V1.8.31 : pièces d'un STEP à MATÉRIAU (f.occMat) — à part elles aussi, chacune avec son matériau (vue réaliste, RENDU)
       let mtx=[];try{if((b.kind==='import'||(b.mesh.geometry.userData&&(b.mesh.geometry.userData.occRigide||b.mesh.geometry.userData.impBody)))&&typeof importMatSplit==='function')mtx=importMatSplit(b,g);}catch(e){mtx=[];}
@@ -108,7 +111,7 @@ function asmCaptureActive(){
         if(T)x.geo.userData.occGroups=T.grp;
         items.push(Object.assign({},it0,{geo:x.geo,grp:T?T.grp:null,fg:T?T.fg:null,vc:false,color:x.col, // une couleur : celle de la pièce (sommets inutiles, la vue réaliste les multiplierait)
           
-          gl:Math.min(it0.gl,d&&d.gv?d.gv:1),cm:x.mk,rl:{mat:x.mk,color:x.col,rel:null}}));
+          gl:Math.min(it0.gl,d&&d.gv?d.gv:1),cm:x.mk,rl:{mat:x.mk,color:x.col,rel:null},imp:im?{fid:im.fid,of:ik,L0:asmImpPairs(x.L)}:undefined}));
       });
     }catch(e){}
   });

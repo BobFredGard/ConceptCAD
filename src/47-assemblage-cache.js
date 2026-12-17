@@ -104,7 +104,7 @@ function asmCachePack(s){
     if(!p||!p.array)return null;
     verts+=p.count||0;if(verts>ASM_CACHE_VERTS)return null;
     items.push({pos:p.array.slice(),nor:asmCacheArr(g.attributes.normal),col:it.vc?asmCacheArr(g.attributes.color):null,idx:g.index?asmCacheArr(g.index):null,
-      color:it.color,bid:it.bid,op:it.op,gl:it.gl,rl:it.rl||null,cm:it.cm||null,grp:it.grp||null,fg:it.fg||null});
+      color:it.color,bid:it.bid,op:it.op,gl:it.gl,rl:it.rl||null,cm:it.cm||null,grp:it.grp||null,fg:it.fg||null,imp:it.imp||undefined}); // imp : V1.8.32, repeindre sans rejeu
   }
   const e=s.edges&&s.edges.attributes;
   return {items,edges:e&&e.position?{pos:asmCacheArr(e.position),col:asmCacheArr(e.color)}:null,
@@ -124,7 +124,9 @@ function asmCacheUnpack(v,hash){
     // faces exactes (V0.29.0, mesures) : vérifiées, une table douteuse est simplement absente
     const grp=asmGrpNorm(it.grp),fg=grp?asmFgNorm(it.fg,grp.length):null;
     if(grp)g.userData.occGroups=grp;
-    return {vc,geo:g,color:it.color,bid:it.bid||null,op:it.op,gl:it.gl,rl:it.rl||null,cm:it.cm||null,grp:grp||null,fg:fg||null};
+    const imp=typeof asmImpNorm==='function'?asmImpNorm(it.imp):null; // V1.8.32
+    if(imp&&imp.k!=null)asmImpK=Math.max(asmImpK,imp.k);
+    return {vc,geo:g,color:it.color,bid:it.bid||null,op:it.op,gl:it.gl,rl:it.rl||null,cm:it.cm||null,grp:grp||null,fg:fg||null,imp:imp||undefined};
   });
   let edges=null;
   if(v.edges&&v.edges.pos&&v.edges.pos.length){

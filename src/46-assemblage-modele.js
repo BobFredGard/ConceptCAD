@@ -502,7 +502,15 @@ function asmRestore(s){
   Object.keys(s.docs||{}).forEach(id=>{
     const c=asmComp(id);if(!c)return;
     if(c.doc===doc){try{docApplySnap(s.docs[id]);}catch(e){}}
-    else{try{const d=JSON.parse(s.docs[id]);Object.keys(d).forEach(k=>{c.doc[k]=d[k];});}catch(e){}}
+    else{try{const d=JSON.parse(s.docs[id]);
+      // V1.8.32 : seule l'apparence de pièces d'un STEP change (Ctrl+Z d'une couleur…) : posée sur les fonctions en place,
+      // image repeinte sans rejeu (47-assemblage-repeindre)
+      const ids=typeof asmApparenceSeule==='function'&&c._snap?asmApparenceSeule(c.doc,d):null;
+      if(ids){const K=['occCol','occMat','occGl'];
+        ids.forEach(fid=>{const f=(c.doc.features||[]).find(x=>x&&x.id===fid),g=(d.features||[]).find(x=>x&&x.id===fid);
+          if(f&&g)K.forEach(k=>{if(g[k]!=null)f[k]=g[k];else delete f[k];});});
+        if(ids.every(fid=>asmSnapRepeindre(c,fid)))return;}
+      Object.keys(d).forEach(k=>{c.doc[k]=d[k];});}catch(e){}}
     touched.push(c);
   });
   if(!asmComp(asm.active)||!asm.comps.some(c=>c.doc===doc)||!asmPathOK(asm.path)){

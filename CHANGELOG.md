@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1062 versions**, de `2026-09-28b` à `V1.8.31` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1063 versions**, de `2026-09-28b` à `V1.8.32` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12513,3 +12513,20 @@ Fred : « Assemblage : Import STEP -> pouvoir choisir une couleur par pièce et 
 Essai sur MERLIN-44-000 (nha5289602_asm + Déplacer + Perçage, dans l'assemblage) : laiton, chrome, alu anodisé bleu sur trois pièces, vus en Assembler et à l'atelier RENDU. Le découpage prend 3 ms ; chaque retouche d'apparence d'une pièce de ce STEP refait l'image du composant (rejeu, ~20 s, comme une couleur avant).
 
 **Test** : test_import_materiau_piece (25 contrôles : lecture, couleur du matériau, pose et retrait, image d'assemblage, verre / masquées / supprimées laissées, suppression définitive, gros STEP, menus).
+
+## V1.8.32 - Assemblage : couleur, matériau, transparence d'une pièce de STEP sans attente (17/12/2026)
+
+Fred : « Oui, vas-y » (supprimer les ~20 s figées à chaque changement d'apparence d'une pièce d'un STEP vu depuis l'assemblage).
+
+**Avant** : chaque couleur, matériau ou transparence choisi sur une pièce d'un STEP depuis l'assemblage rejouait tout son composant pour refaire son image (MERLIN-44-000, STEP + Déplacer + Perçage : 20 à 40 s figées), Ctrl+Z aussi. Juste après l'ouverture, tant que le STEP était relu en fond, le premier changement ne s'affichait pas du tout (rejeu sans le STEP, image gardée inchangée).
+
+**Correctif** :
+- 47-assemblage-repeindre (nouveau) : la capture note sur chaque maillage tiré d'un STEP de quoi le refaire (`it.imp` : groupes de triangles et n° de pièce, morceaux à part) ; `asmSnapRepeindre` recoud le corps, repeint les couleurs (`importDefCoul`), redécoupe verre et matériaux, remplace les maillages de l'image et range la nouvelle image (clé à jour, même empreinte) ;
+- `importFeatEdit` (90-30) : retouche d'apparence d'une pièce d'un autre composant → image repeinte ; rejeu seulement si l'image n'a pas de quoi (image d'un ancien cache : une fois, ensuite c'est noté) ;
+- Ctrl+Z / Ctrl+Y (46 `asmRestore`) : si seule l'apparence des pièces de STEP change (`asmApparenceSeule`), posée sur les fonctions en place et image repeinte ;
+- cache des images (47-assemblage-cache) : `imp` rangé et relu (vérifié par `asmImpNorm`) ;
+- STEP encore lu en fond : la retouche est notée (message), l'image est refaite dès la fin de la lecture.
+
+Mesures (MERLIN-44-000, 1,5 M de sommets) : matériau 0,1 s, couleur 0,09 s, transparence 0,08 s, Ctrl+Z 0,3 s (avant : 20 à 40 s chacun) ; image repeinte identique à celle d'un rejeu complet (positions et couleurs, essai sur trois boîtes).
+
+**Test** : test_import_materiau_piece +13 (G1-G9 repeint : recousu, peint, découpé, verre, retour au corps seul, refus sans métadonnée ; H1-H3 Ctrl+Z d'apparence seule, métadonnées relues).

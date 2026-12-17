@@ -95,10 +95,52 @@ const R=String.raw`
   {let err='';try{importPieceMenu(10,10,f.id,[1],'Vis:1');}catch(e){err=String(e);}
     att(!err&&/piecemat/.test(String(importPieceMenu))&&/importSetOccMat/.test(String(importPieceMenu)),'F1 : le menu de la pièce propose son matériau '+err);
     att(/_mat/.test(String(ctxPieceBtnSync)),'F2 : le menu de la vue 3D aussi');}
+  // ── G. V1.8.32 : image d'assemblage repeinte sans rejeu (asmSnapRepeindre, 47-assemblage-repeindre) ──
+  {const sBG=THREE.BufferGeometry,sCol=THREE.Color;
+    THREE.BufferGeometry=function(){this.attributes={};this.index=null;this.userData={};};
+    Object.assign(THREE.BufferGeometry.prototype,{setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k]||null;},
+      deleteAttribute(k){delete this.attributes[k];},computeVertexNormals(){},dispose(){this._lib=true;}});
+    THREE.Float32BufferAttribute=function(a,n){this.array=Float32Array.from(a);this.itemSize=n;this.count=this.array.length/n;}; // copie, comme three
+    THREE.Color=function(){this.r=0;this.g=0;this.b=0;};
+    THREE.Color.prototype.setHex=function(h){this.r=((h>>16)&255)/255;this.g=((h>>8)&255)/255;this.b=(h&255)/255;return this;};
+    const mkG=(pos,col)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(col)g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));return g;};
+    const cd={features:[],bodies:[{id:'b1',color:0x808080}]};
+    const fc={id:'im_9',type:'import',name:'STEP9',visible:true,body:'b1'};cd.features.push(fc);
+    const c={id:'cp_9',doc:cd};const sAsm=asm,sCS=asmCacheSoon,sCK=asmCacheKey;
+    asm={comps:[c],active:'x'};asmCacheSoon=function(){};asmCacheKey=function(){return 'cle2';};
+    // corps de 3 triangles : pièce 0 (triangle 0), pièce 1 (triangles 1-2) ; la pièce 1 est déjà à part (laiton)
+    const flatP=Float32Array.from(P);for(let q=9;q<27;q+=9){flatP[q+3]=flatP[q+6]=flatP[q];flatP[q+4]=flatP[q+7]=flatP[q+1];flatP[q+5]=flatP[q+8]=flatP[q+2];}
+    const B={geo:mkG(flatP,new Float32Array(27)),vc:true,color:0xffffff,gl:1,bid:'b1',grp:null,fg:null,imp:{fid:'im_9',k:1,G:Int32Array.from([0,1,0, 1,2,1]),nOcc:2,occPart:Int32Array.from([0,1])}};
+    const S={geo:mkG(P.slice(9),new Float32Array(18)),vc:false,color:LAITON,gl:1,bid:'b1',cm:'laiton',imp:{fid:'im_9',of:1,L0:Int32Array.from([1,2])}};
+    const autre={geo:mkG(new Float32Array(9)),vc:false,color:1};
+    c._snap={items:[autre,B,S],cle:'cle1',cached:true};c._stale=true;
+    fc.occMat={0:'chrome'};fc.occCol={1:0x00ff00}; // la pièce 0 devient chrome, la pièce 1 perd son laiton et devient verte
+    const ok=asmSnapRepeindre(c,'im_9'),it=c._snap.items;
+    att(ok===true&&!c._stale&&c._snap.cle==='cle2'&&!c._snap.cached,'G1 : repeinte sans rejeu, clé d’image à jour, image à ranger');
+    att(it.length===3&&it[0]===autre&&it[2].cm==='chrome'&&it[2].color===CHROME&&it[2].vc===false,'G2 : la pièce 0 à part, en chrome ; l’autre maillage intact');
+    const P2=it[1].geo.attributes.position.array,C2=it[1].geo.attributes.color.array;
+    att(P2[9]===5&&P2[12]===6&&P2[21]===6&&P2[0]===P2[3]&&P2[0]===P2[6],'G3 : la pièce 1 recousue dans le corps (forme d’origine), la pièce 0 aplatie');
+    att(C2[9]===0&&C2[10]===1&&C2[11]===0,'G4 : la pièce 1 peinte en vert');
+    att(S.geo._lib&&B.geo._lib&&!autre.geo._lib,'G5 : anciens maillages libérés');
+    att(it[2].imp.of===it[1].imp.k&&it[2].imp.L0[0]===0&&it[2].imp.L0[1]===1,'G6 : de quoi repeindre encore');
+    fc.occGl={1:0.4};
+    att(asmSnapRepeindre(c,'im_9')&&c._snap.items.length===4&&c._snap.items.some(x=>x.gl===0.4),'G7 : transparence : la pièce passe en verre à part');
+    delete fc.occGl;delete fc.occMat;delete fc.occCol;
+    att(asmSnapRepeindre(c,'im_9')&&c._snap.items.length===2,'G8 : plus rien de choisi : le corps seul');
+    c._snap.items[1].imp=undefined;
+    att(asmSnapRepeindre(c,'im_9')===false,'G9 : image sans métadonnée (ancien cache) : refus, l’appelant rejoue');
+    asm=sAsm;asmCacheSoon=sCS;asmCacheKey=sCK;THREE.BufferGeometry=sBG;THREE.Color=sCol;}
+  // ── H. Ctrl+Z : seule l'apparence change ──
+  {const a={name:'x',features:[{id:'i',type:'import',occCol:{1:5},_mesh:{}} ,{id:'e',type:'extrude',d:3}]};
+    const b={name:'x',features:[{id:'i',type:'import',occMat:{1:'laiton'}},{id:'e',type:'extrude',d:3}]};
+    att(JSON.stringify(asmApparenceSeule(a,b))==='["i"]','H1 : seule l’apparence change : la fonction touchée');
+    b.features[1].d=4;att(asmApparenceSeule(a,b)===null,'H2 : autre chose change : rejeu');}
+  {const n=asmImpNorm({fid:'f',k:3,G:[0,1,0],nOcc:1,occPart:[0]}),m=asmImpNorm({fid:'f',of:3,L0:[0,1]});
+    att(n&&n.G instanceof Int32Array&&m&&m.L0.length===2&&asmImpNorm({fid:'f',k:1,G:[0,1],nOcc:1})===null,'H3 : métadonnées relues du cache vérifiées');}
   return {ATT,OK};
 `;
 const o=vm.runInContext('(function(){'+R+'})()',ctx);
-console.log('=== V1.8.31 : matériau pièce par pièce d’un STEP ===');
+console.log('=== V1.8.31 / V1.8.32 : matériau pièce par pièce d’un STEP, image repeinte sans rejeu ===');
 o.OK.forEach(m=>console.log('  ✓ '+m));
 o.ATT.forEach(m=>console.log('  ✗ '+m));
 console.log(o.ATT.length?'ÉCHEC : '+o.ATT.length:'OK');
