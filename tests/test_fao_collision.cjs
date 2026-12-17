@@ -70,6 +70,16 @@ const vm=require('vm');
     "A(faoVwCollBtn&&/1 collision/.test(faoVwCollBtn.textContent),'9d : le bouton affiche « '+(faoVwCollBtn&&faoVwCollBtn.textContent)+' »');",
     "faoViewerCollRun();A(Math.abs(faoVw.t-c.hits[0].t)<1e-9&&faoVw.playing===false,'9e : second clic : la simulation saute au contact, en pause');",
     "faoViewerClose();A(faoVw===null,'9f : fermeture propre');",
+    // ── 10. V1.8.28 : blocs sautés (g.bm) — résultat identique au contrôle colonne par colonne, beaucoup moins de lectures
+    "T1.lsm=27;delete T1.holderId;S.ops=[Object.assign(poche('p1',12),{ae:2,ap:2}),Object.assign(poche('p2',4),{x0:30,y0:25,x1:70,y1:55,ztop:12,ae:2,ap:2})];faoSanitiseOps(S);",
+    "const bq=faoViewerBuild(S),keep=faoCollBmBuild,lu={n:0},oAt=faoUpperZAt;faoUpperZAt=function(u,r){lu.n++;return oAt(u,r);};",
+    "faoCollBmBuild=function(g){};const rA=faoCollisionCheck(S,bq),nA=lu.n;faoCollBmBuild=keep;lu.n=0;const rB=faoCollisionCheck(S,bq),nB=lu.n;faoUpperZAt=oAt;",
+    "const sg=r=>JSON.stringify({n:r.n,h:r.hits.map(h=>[h.idx,h.part,h.d,h.n,h.x,h.y,h.z,h.t,h.rapid])});",
+    "A(rA.hits.length>=1&&rA.n>10&&sg(rA)===sg(rB),'10a : poches avec collisions : même résultat, au pas près ('+rA.hits.length+' op., '+rA.n+' pas en collision)');",
+    "A(nB*5<nA,'10b : colonnes lues : '+nA+' → '+nB+' (blocs sautés)');",
+    "const g10=faoCollGrid(faoStock(),S);for(let y=20;y<=60;y+=4)faoCollCarve(g10,20,y,10,80,y,10,5,0,null);",
+    "let okb=true;for(let bj=0;bj<g10.bny;bj++)for(let bi=0;bi<g10.bnx;bi++){let m=-Infinity;for(let j=bj*8;j<Math.min(g10.ny,bj*8+8);j++)for(let i=bi*8;i<Math.min(g10.nx,bi*8+8);i++)m=Math.max(m,g10.h[j*g10.nx+i]);if(g10.bm[bj*g10.bnx+bi]!==m)okb=false;}",
+    "A(okb,'10c : après la taille, maximum de chaque bloc exact');",
     "return out;"
   ].join('\n');
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx,{filename:'fao_collision.js'});

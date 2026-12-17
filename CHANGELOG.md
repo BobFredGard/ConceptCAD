@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1058 versions**, de `2026-09-28b` à `V1.8.27` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1059 versions**, de `2026-09-28b` à `V1.8.28` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12455,3 +12455,16 @@ Fred : « Rendu dans CAO et FAO -> je trouve que certains matériaux, comme le v
 - vue en veille réveillée au changement de case (viewWake).
 
 **Test** : rendu.spec « matériaux réalistes, verre clair, verre déformant » (cases, verre clair puis laiteux, copie à transmission et épaisseur, ambiance Studio, retrait, alu poli 0,7 / 0,35, aucune erreur WebGL) ; essai navigateur sur Cache Piles (verre, barre rouge derrière, Atelier, alu poli, laiton) ; ci 315/315.
+
+## V1.8.28 - Simulation : contrôle des collisions 5 à 12 fois plus rapide, mêmes contacts (17/12/2026)
+
+Suite de la question de Fred sur sa carte graphique (RTX 5070 Ti) : le bouton **⚠ Collisions** tournait sur le processeur, 4,5 s à 3 min sur une poche de 200 × 150 mm. Fred : « Oui, vas-y ». Mesure avant de choisir : 96 % du temps dans `faoCollAt` (≈ 1 000 colonnes de la carte lues à chaque millimètre de trajet), 3 % dans la taille. La carte graphique aurait dû être interrogée à chaque millimètre (chaque contrôle dépend de la matière enlevée juste avant) : sauter les zones sans contact possible est plus simple, exact et marche partout.
+
+**Correctif** (88-fao-71 `faoCollBmBuild`, `faoCollBmFix`, `faoCollCarve`, `faoCollUb`, `faoCollZIn`) :
+- la carte du contrôle garde le plus haut point de la matière par bloc de 8 × 8 colonnes ; la taille du contrôle (`faoCollCarve`) recalcule les blocs touchés (un maximum en retard est trop haut, jamais trop bas) ;
+- `faoCollAt` : d'abord le plus haut bloc contre la silhouette juste hors de la fraise (le plus souvent : rien, fini) ; sinon chaque bloc est borné par la silhouette à son rayon le plus proche de l'axe (elle ne fait que monter avec le rayon ; silhouette non monotone : son point le plus bas) et sauté s'il ne peut ni dépasser la tolérance ni battre l'interférence déjà trouvée ;
+- colonnes lues dans le même ordre qu'avant : mêmes contacts, mêmes interférences, même pièce en cause (porte-outil / queue).
+
+Mesures (poches 200 × 150, deux opérations, ancien → nouveau, résultat identique au pas près dans tous les cas) : sans collision, ae 2 → 12,7 s → 1,07 s, ae 1 → 47,0 s → 3,83 s (× 12) ; avec des milliers de pas en collision (lus en entier) : × 5 à × 9 (ae 0,5 : 95,2 s → 10,1 s).
+
+**Test** : test_fao_collision +3 (10a : poches avec collisions, même résultat que la lecture colonne par colonne, au pas près ; 10b : colonnes lues 9 143 832 → 85 841 ; 10c : maximum de chaque bloc exact après la taille).

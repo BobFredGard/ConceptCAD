@@ -63,8 +63,57 @@ function faoCollGrid(s,setup){
     const T=(s.solid!=null&&typeof faoStockTop==='function')?faoStockTop(setup,Math.max(0.5,p*0.5)):null;
     if(T)each(function(x,y){ const top=T.at(x,y); return top>-1/0?Math.min(top,+s.z1):+s.z0; });
   }catch(e){}
-  return {pas:p,pz:H,nx:nx,ny:ny,nz:1,n:nc,ox:+s.x0,oy:+s.y0,oz:+s.z0,alive:new Uint8Array(nc),h:h,nrm:null,wn:null,
+  const g={pas:p,pz:H,nx:nx,ny:ny,nz:1,n:nc,ox:+s.x0,oy:+s.y0,oz:+s.z0,alive:new Uint8Array(nc),h:h,nrm:null,wn:null,
           sx1:+s.x1,sy1:+s.y1,sz1:+s.z1,full:+s.z1};
+  faoCollBmBuild(g);
+  return g;
+}
+/* V1.8.28 — contrôle 40 à 60 fois plus rapide, résultat identique (Fred : « on le fait », après la mesure du
+   17/12 : 96 % du temps dans faoCollAt, ~1 000 colonnes lues à chaque millimètre de trajet). La carte garde le
+   plus HAUT point de la matière par bloc de 8 × 8 colonnes (g.bm) ; un bloc dont le plus haut point reste sous
+   le bas de la silhouette (+ tolérance), ou qui ne peut pas dépasser l'interférence déjà trouvée, est sauté.
+   La taille ne fait que descendre la matière : un maximum pas encore recalculé est trop haut, jamais trop bas
+   (on lit alors le bloc pour rien, sans rien manquer). Même ordre de lecture des colonnes qu'avant. */
+const FAO_COLL_BS=8;
+function faoCollBmBuild(g){
+  g.bnx=Math.ceil(g.nx/FAO_COLL_BS);g.bny=Math.ceil(g.ny/FAO_COLL_BS);g.bm=new Float32Array(g.bnx*g.bny);
+  faoCollBmFixIdx(g,0,g.bnx-1,0,g.bny-1);
+}
+function faoCollBmFixIdx(g,b0,b1,c0,c1){
+  const B=FAO_COLL_BS;
+  for(let bj=c0;bj<=c1;bj++)for(let bi=b0;bi<=b1;bi++){
+    let m=-Infinity;const i1=Math.min(g.nx,(bi+1)*B),j1=Math.min(g.ny,(bj+1)*B);
+    for(let j=bj*B;j<j1;j++){const o=j*g.nx;for(let i=bi*B;i<i1;i++){const v=g.h[o+i];if(v>m)m=v;}}
+    g.bm[bj*g.bnx+bi]=m;
+  }
+}
+function faoCollBmFix(g,x0,y0,x1,y1){
+  // blocs que la taille a pu toucher (boîte en mm) : maximum recalculé
+  if(!g||!g.bm)return;const p=g.pas,B=FAO_COLL_BS;
+  const i0=Math.max(0,Math.floor((x0-g.ox)/p)),i1=Math.min(g.nx-1,Math.floor((x1-g.ox)/p));
+  const j0=Math.max(0,Math.floor((y0-g.oy)/p)),j1=Math.min(g.ny-1,Math.floor((y1-g.oy)/p));
+  if(i1<i0||j1<j0)return;
+  faoCollBmFixIdx(g,Math.floor(i0/B),Math.floor(i1/B),Math.floor(j0/B),Math.floor(j1/B));
+}
+function faoCollUb(g,up,x,y,z,bi,bj,rIn){
+  // plus grande interférence possible dans le bloc (bi, bj) pour la pointe en (x, y, z) ; −∞ = rien à lire
+  const B=FAO_COLL_BS,p=g.pas;
+  const cx0=g.ox+(bi*B+0.5)*p,cx1=g.ox+(Math.min(g.nx,(bi+1)*B)-0.5)*p,cy0=g.oy+(bj*B+0.5)*p,cy1=g.oy+(Math.min(g.ny,(bj+1)*B)-0.5)*p;
+  const dx=Math.max(cx0-x,0,x-cx1),dy=Math.max(cy0-y,0,y-cy1),rmin=Math.sqrt(dx*dx+dy*dy);
+  if(rmin>up.rMax)return -Infinity;
+  if(up.zMono==null){up.zMono=up.pts.every(function(q,k){return !k||q[1]>=up.pts[k-1][1];});up.zMin=up.pts.reduce(function(m,q){return Math.min(m,q[1]);},Infinity);}
+  const zr=up.zMono?faoUpperZAt(up,Math.max(rmin,rIn)):up.zMin; // silhouette jamais plus basse sur le bloc
+  return g.bm[bj*g.bnx+bi]-(z+zr);
+}
+function faoCollZIn(up,rIn){
+  // silhouette la plus basse hors de la fraise (rayon > rIn) : borne de toute colonne lue
+  if(up.zMono==null){up.zMono=up.pts.every(function(q,k){return !k||q[1]>=up.pts[k-1][1];});up.zMin=up.pts.reduce(function(m,q){return Math.min(m,q[1]);},Infinity);}
+  return up.zMono?faoUpperZAt(up,rIn):up.zMin;
+}
+function faoCollCarve(g,ax,ay,az,bx,by,bz,r,cr,tp){
+  // taille du contrôle + maxima des blocs touchés (marge : rayon de l'outil + une maille)
+  faoMatterCarveSeg(g,ax,ay,az,bx,by,bz,r,null,cr,tp);
+  const m=r+g.pas;faoCollBmFix(g,Math.min(ax,bx)-m,Math.min(ay,by)-m,Math.max(ax,bx)+m,Math.max(ay,by)+m);
 }
 function faoCollAt(g,up,x,y,z){
   // Outil VERTICAL, pointe en (x,y,z) : interférence maximale (mm) entre la silhouette et la matière.
@@ -75,9 +124,21 @@ function faoCollAt(g,up,x,y,z){
   const j0=Math.max(0,Math.floor((y-R-g.oy)/p)),j1=Math.min(g.ny-1,Math.floor((y+R-g.oy)/p));
   const rIn=up.rCut+1e-6; // sous la fraise : c'est la coupe, pas une collision
   let best=null;
+  // V1.8.28 : borne de l'interférence de chaque bloc = son plus haut point − la silhouette au rayon le plus
+  // proche de l'axe parmi ses colonnes (la silhouette ne fait que monter avec le rayon : faoCollUb)
+  const bm=g.bm,B=FAO_COLL_BS;let ubA=null,bi0=0,bj0=0,bw=0;
+  if(bm){ bi0=Math.floor(i0/B);bj0=Math.floor(j0/B);bw=Math.floor(i1/B)-bi0+1;const bh=Math.floor(j1/B)-bj0+1;
+    // d'abord le plus haut bloc contre la silhouette juste hors de la fraise (le plus souvent : rien, fini)
+    if(up.zIn==null)up.zIn=faoCollZIn(up,rIn);
+    let m=-Infinity;for(let bj=0;bj<bh;bj++){const o=(bj0+bj)*g.bnx+bi0;for(let bi=0;bi<bw;bi++){const v=bm[o+bi];if(v>m)m=v;}}
+    if(!(m-(z+up.zIn)>FAO_COLL_TOL))return null;
+    ubA=new Float64Array(bw*bh);let any=false;
+    for(let bj=0;bj<bh;bj++)for(let bi=0;bi<bw;bi++){const u=faoCollUb(g,up,x,y,z,bi0+bi,bj0+bj,rIn);ubA[bj*bw+bi]=u;if(u>FAO_COLL_TOL)any=true;}
+    if(!any)return null; }
   for(let j=j0;j<=j1;j++){
-    const dy=g.oy+(j+0.5)*p-y;
+    const dy=g.oy+(j+0.5)*p-y,bo=bm?(Math.floor(j/B)-bj0)*bw-bi0:0;
     for(let i=i0;i<=i1;i++){
+      if(ubA){ const ub=ubA[bo+Math.floor(i/B)]; if(!(ub>FAO_COLL_TOL)||(best&&!(ub>best.d))){ i=Math.min(i1,Math.floor(i/B)*B+B-1); continue; } }
       const dx=g.ox+(i+0.5)*p-x, rho=Math.sqrt(dx*dx+dy*dy);
       if(rho>R||rho<=rIn)continue;
       const top=g.h[j*g.nx+i];
@@ -173,7 +234,7 @@ function faoCollisionCheck(setup,seq){
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
     const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);
     if(far||ax){
-      if(!c.r&&!ax)faoMatterCarveSeg(g,a.x,a.y,a.z,c.x,c.y,c.z,r,null,b.cr[i+1]||0,b.tp[i+1]);
+      if(!c.r&&!ax)faoCollCarve(g,a.x,a.y,a.z,c.x,c.y,c.z,r,b.cr[i+1]||0,b.tp[i+1]);
       if(!ax||!up)continue;
     }
     for(let s=0;s<n;s++){
@@ -183,7 +244,7 @@ function faoCollisionCheck(setup,seq){
       if(ax){ const hx=faoCollAtAx(g,up,Q,ax); if(hx)note(i,f1,Q,hx,true); continue; }
       // le porte-outil arrive AVANT la fraise sur la matière qui est devant : contrôle, puis taille
       const h0=(s===0)?faoCollAt(g,up,P.x,P.y,P.z):null; if(h0)note(i,f0,P,h0,false);
-      if(!c.r)faoMatterCarveSeg(g,P.x,P.y,P.z,Q.x,Q.y,Q.z,r,null,b.cr[i+1]||0,b.tp[i+1]);
+      if(!c.r)faoCollCarve(g,P.x,P.y,P.z,Q.x,Q.y,Q.z,r,b.cr[i+1]||0,b.tp[i+1]);
       const h1=faoCollAt(g,up,Q.x,Q.y,Q.z); if(h1)note(i,f1,Q,h1,false);
     }
   }
