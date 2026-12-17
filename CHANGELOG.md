@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1065 versions**, de `2026-09-28b` à `V1.8.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1066 versions**, de `2026-09-28b` à `V1.8.35` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12556,3 +12556,15 @@ Fred : « on le voit bien en mode assemblage, mais pas dans le mode édition du 
 Vérifié sur MERLIN-44-000, pièce nha5289602_asm ouverte : toutes les pièces vertes (110 sur 110), puis laiton + rouge visibles.
 
 **Test** : test_import_materiau_piece +4 (I1-I4 : Déplacer inversé, étapes composées, autre corps, Déplacer avant l'import).
+
+## V1.8.35 - Import d'un STEP coloré : le fichier n'est plus lu qu'une fois (17/12/2026)
+
+Fred : « Gros STEP » (la lenteur qui le gêne le plus ; essai d'une lecture en C++ natif avant, voir plus bas).
+
+**Cause** : un STEP avec des couleurs était lu deux fois par le noyau à l'import, une fois pour la forme (lecteur simple), une fois pour les couleurs (lecteur à couleurs). Sur nha5289602_asm (53 Mo, 110 pièces) : 2 × 10 s environ.
+
+**Correctif** (90-30, worker de lecture 21) : `importLireStepCouleurs` lit le fichier une seule fois avec le lecteur à couleurs et rend à la fois la forme et ses couleurs ; `importStepMesures` s'en sert, la lecture simple reste pour les STEP sans couleur et en cas d'échec. La forme du lecteur à couleurs est identique au bit près (BinTools) à celle du lecteur simple : vérifié sur les 111 STEP du poste, dont 19 colorés. Résultat complet du worker (solide, maillages, couleurs, arêtes, références d'assemblage) identique avant / après sur nha5289602 et MERLIN-37-000. Lecture par le worker de nha5289602 : 48 → 36 s (harnais Node) ; un STEP sans couleur ne change pas.
+
+Essai C++ natif (OCCT 8.0.1 officiel, D:\EssaiStepNatif, hors dépôt) : lecture + transfert de nha5289602 9,7 s natif contre 10,1 s dans le noyau du navigateur ; seuls gains nets : maillage (×3 en multicœur) et fichiers au-delà de 4 Go de mémoire (machine Solid Edge de 680 Mo lue entière en 2 min 20, 12 Go).
+
+**Test** : test_step_a_part +2 (fichier lu une seule fois par le worker : lecteur à couleurs seul pour MERLIN-37-000, lecteur simple pour Cavité Usinage ; échoue sur V1.8.34 : « simple+couleurs »).

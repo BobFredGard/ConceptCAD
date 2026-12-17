@@ -140,7 +140,7 @@ function apWkSource(texte){
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
   const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
-    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
+    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepMesuresDe,importStepColors,importStepACouleurs,importLireStepCouleurs,importStepColorsDe,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.34 : lecture unique d’un STEP coloré // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège

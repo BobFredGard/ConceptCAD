@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.34';
+const APP_VER='V1.8.35';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -14698,7 +14698,7 @@ function apWkSource(texte){
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
   const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
-    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
+    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepMesuresDe,importStepColors,importStepACouleurs,importLireStepCouleurs,importStepColorsDe,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.34 : lecture unique d’un STEP coloré // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège
@@ -103630,7 +103630,12 @@ function importGeoEntree(v){
 const IMPORT_WK_OCTETS=100000; // V1.7.55 : 1,5 Mo → 0,1 Mo (un filetage STEP de 0,17 Mo figeait 2,9 s)
 function importStepMesures(u8){
   // (exécuté dans le worker) les calculs d'importStepBuild → enregistrement d'importGeoEntree
-  const shape=importReadShape(u8);
+  // V1.8.34 : STEP coloré lu UNE fois (forme + couleurs, importLireStepCouleurs) ; sinon lecture simple
+  let L=null;try{L=importLireStepCouleurs(u8);}catch(e){L=null;}
+  try{return importStepMesuresDe(u8,L?L.shape:importReadShape(u8),L);}
+  finally{if(L)L.fin(false);}
+}
+function importStepMesuresDe(u8,shape,L){
   const geo=(lin,ang)=>{const T=occTriPos(shape,lin,ang,true);
     return {at:{position:{a:Float32Array.from(T.pos),n:3},normal:{a:Float32Array.from(occTriNormals(T)),n:3}},ud:{occGroups:T.groups}};};
   const f=geo(0.5,0.5);
@@ -103645,7 +103650,7 @@ function importStepMesures(u8){
   // En plus : un piège du worker (fonction absente) n'abandonne que ce calcul, pas la lecture
   const W=typeof self!=='undefined'&&self&&('__wkPiege' in self)?self:null,p0=W?W.__wkPiege:null;
   const essai=fn=>{let r=null;try{r=fn();}catch(e){r=null;}if(W&&W.__wkPiege!==p0){W.__wkPiege=p0;r=null;}return r;};
-  const cols=essai(()=>O?importStepColors(u8,O.nOcc):null);
+  const cols=essai(()=>O&&L?L.col(O.nOcc):null); // sans L : pas de couleur dans le fichier, ou lecture CAF en échec
   const edges=essai(()=>{const E=occSharpEdgesPlein(shape);return Array.isArray(E)&&E.length?E:null;}); // import neuf : jamais « seulement déplacé » (occRigidEdges)
   // arêtes et faces de référence pour l'assemblage (asmSkMemo, 46) : 4,2 s de plus sur la page sinon
   const sk=essai(()=>{const E=asmSkAretesDe(shape,undefined,0),L=asmSkFacesDe(shape,[],4000);
@@ -104362,11 +104367,28 @@ function importBodyColors(g,bodyId,lin){
    (pas de couleur dans le fichier, IGES, nombre d'occurrences différent). Seulement si le texte
    cite COLOUR_RGB : un STEP sans couleur ne paie rien. */
 function importStepColors(u8,nOcc){
-  if(!u8||!nOcc||importIsIges(u8)||typeof occt==='undefined'||!occt||!occt.STEPCAFControl_Reader)return null;
-  {let has=false;const n=u8.length;
-    for(let j=0;j<n&&!has;j+=65536){let t='';const e=Math.min(n,j+65536+16);for(let k=j;k<e;k+=8192)t+=String.fromCharCode.apply(null,u8.subarray(k,Math.min(e,k+8192)));if(t.indexOf('COLOUR_RGB')>=0)has=true;}
-    if(!has)return null;}
-  const path='/c.stp',bin=[],E=occt.TopAbs_ShapeEnum,T=occt.XCAFDoc_ColorType;
+  if(!nOcc)return null;
+  const L=importLireStepCouleurs(u8);if(!L)return null;
+  try{return L.col(nOcc);}finally{L.fin(true);}
+}
+function importStepACouleurs(u8){
+  // le texte cite COLOUR_RGB : un STEP sans couleur ne paie rien
+  if(!u8||importIsIges(u8)||typeof occt==='undefined'||!occt||!occt.STEPCAFControl_Reader)return false;
+  const n=u8.length;
+  for(let j=0;j<n;j+=65536){let t='';const e=Math.min(n,j+65536+16);for(let k=j;k<e;k+=8192)t+=String.fromCharCode.apply(null,u8.subarray(k,Math.min(e,k+8192)));if(t.indexOf('COLOUR_RGB')>=0)return true;}
+  return false;
+}
+/* V1.8.34 : LECTURE UNIQUE d'un STEP coloré (Fred, 17/12 : « Gros STEP » ; le fichier était lu deux fois, forme puis
+   couleurs — nha5289602 : 2 × 10 s). Le lecteur CAF rend la même forme que le lecteur simple, au bit près (BinTools,
+   vérifié sur les STEP du poste : essai D:\EssaiStepNatif\identite_tous.cjs) ; elle sert de solide de l'import.
+   → {shape (propriété de l'appelant, sauf fin(true)), col(nOcc), fin(avecForme)} ou null : sans couleur, IGES, échec
+   (lecture simple, importReadShape). */
+function importLireStepCouleurs(u8){
+  if(!importStepACouleurs(u8))return null;
+  const path='/c.stp',bin=[];
+  let sh=null,CT=null;
+  const fin=avecForme=>{bin.reverse().forEach(h=>{try{h.delete();}catch(e){}});bin.length=0;
+    if(avecForme&&sh)try{sh.delete();}catch(e){}try{occt.FS.unlink(path);}catch(e){}};
   try{
     try{occt.FS.unlink(path);}catch(e){}
     occt.FS.writeFile(path,u8);
@@ -104376,9 +104398,16 @@ function importStepColors(u8,nOcc){
     const r=occBinPush(bin,new occt.STEPCAFControl_Reader());
     r.SetColorMode(true);r.SetNameMode(false);r.SetLayerMode(false);r.SetPropsMode(false);
     r.ReadFile(path);
-    if(!r.Transfer(H,occBinPush(bin,new occt.Message_ProgressRange())))return null;
-    const sh=r.Reader().OneShape();if(!sh||sh.IsNull())return null;occBinPush(bin,sh);
-    const CT=occt.XCAFDoc_DocumentTool.ColorTool(D.Main()).get();
+    if(!r.Transfer(H,occBinPush(bin,new occt.Message_ProgressRange()))){fin(false);return null;}
+    sh=r.Reader().OneShape();if(!sh||sh.IsNull()){fin(true);return null;}
+    try{occt.FS.unlink(path);}catch(e){}
+    CT=occt.XCAFDoc_DocumentTool.ColorTool(D.Main()).get();
+  }catch(e){fin(true);return null;}
+  return {shape:sh,fin,col:nOcc=>importStepColorsDe(sh,CT,nOcc)};
+}
+function importStepColorsDe(sh,CT,nOcc){
+  const bin=[],E=occt.TopAbs_ShapeEnum,T=occt.XCAFDoc_ColorType;
+  try{
     // le noyau rend du RVB linéaire ; le fichier (et nos couleurs) sont en sRGB : 176/255 = 0,69 → 0,43
     const s8=v=>{v=Math.max(0,Math.min(1,+v||0));const s=v<=0.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-0.055;return Math.round(Math.max(0,Math.min(1,s))*255);};
     const hexOf=c=>(s8(c.Red())<<16)|(s8(c.Green())<<8)|s8(c.Blue());
@@ -104404,7 +104433,7 @@ function importStepColors(u8,nOcc){
     if(out.length!==nOcc||!out.some(v=>v>=0))return null;
     return out;
   }catch(e){return null;}
-  finally{bin.reverse().forEach(h=>{try{h.delete();}catch(e){}});try{occt.FS.unlink(path);}catch(e){}}
+  finally{bin.reverse().forEach(h=>{try{h.delete();}catch(e){}});}
 }
 /* ---- V0.99.40 : couleur choisie PIÈCE PAR PIÈCE (f.occCol = {n° d'occurrence: 0xRRGGBB}) ----
    « Pour un STEP ou IGES importé en assemblage qui comporte plusieurs corps, il faut changer leur
