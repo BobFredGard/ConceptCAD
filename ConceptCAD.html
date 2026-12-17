@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.33';
+const APP_VER='V1.8.34';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -104188,6 +104188,10 @@ function importGrosVue(p,mesh,mat){
   // userData est partagé avec la copie gardée d'un rejeu à l'autre (occMeshMemo) : ce maillage a le sien
   g.userData=Object.assign({},g.userData,{impOcc:{faceOcc:fo,occPart:O0.occPart,nOcc:O0.nOcc,nPart:O0.nPart,tree:O0.tree},impBody:{fid:f.id}});
   delete g.userData.impPos0;delete g.userData.impHidKey;delete g.userData.impGlKey;
+  // V1.8.34 (Fred : « on le voit bien en mode assemblage, mais pas dans le mode édition du composant ») : couleurs des
+  // pièces d'après cette table exacte — la recherche par proximité (importBodyColors) ratait tout dès que le corps
+  // était déplacé (le maillage de l'import reste à l'origine) : pièce ouverte toute de la couleur du corps
+  try{importGrosColors(f,g,mat);}catch(e){}
   importHideApply(f,g);
   importGlassKids(f,mat,mesh,null,g);
   return true;
@@ -104294,6 +104298,21 @@ function importTriNear(G,p,tol){
   }
   return best;
 }
+function importBodyMoveInv(f,bodyId){
+  // V1.8.34 : Déplacer du corps qui suivent l'import f → point du corps affiché ↦ point du maillage de l'import
+  // (resté à l'origine), sinon null. Rigide : le repère composé s'inverse par sa transposée.
+  try{
+    if(typeof bmFrame!=='function'||typeof occRigidFrames!=='function')return null;
+    const feats=doc.features.filter(x=>x&&x.visible!==false),n=tlReplayCount(),L=n==null?feats:feats.slice(0,n);
+    const i0=L.indexOf(f);if(i0<0)return null;
+    let F=null;
+    L.slice(i0+1).forEach(x=>{if(x.type==='bmove'&&x.body===bodyId){const B=bmFrame(x);F=F?occRigidFrames(F,B):B;}});
+    if(!F)return null;
+    const q=new THREE.Vector3();
+    return p=>{const d=[p.x-F.o[0],p.y-F.o[1],p.z-F.o[2]];
+      return q.set(F.x[0]*d[0]+F.x[1]*d[1]+F.x[2]*d[2],F.y[0]*d[0]+F.y[1]*d[1]+F.y[2]*d[2],F.z[0]*d[0]+F.z[1]*d[1]+F.z[2]*d[2]);};
+  }catch(e){return null;}
+}
 function importBodyColors(g,bodyId,lin){
   // Couleurs par sommet du maillage d'un corps exact qui contient un import multicolore
   // (f.colMode). Rend true si posées (la matière doit alors passer en vertexColors).
@@ -104307,11 +104326,12 @@ function importBodyColors(g,bodyId,lin){
   // V1.7.58 : mêmes triangles que la fois d'avant (facettes reprises en bloc, 20-25) et mêmes réglages de couleur :
   // couleurs reprises (MERLIN-44-000 : 0,17 s à chaque entrée dans la pièce)
   const T0=g.userData.occFacesTout;let cle=null;
-  if(T0){try{cle=JSON.stringify([bodyColorOf(bodyId),tol,ims.map(f=>{const O=f._mesh.geometry.userData.impOcc;return [f.id,f.colMode||'',f._mesh.geometry.uuid,importOccColOf(f,O),f.colMode==='file'?importFileColOf(f,O):null];})]);}catch(e){cle=null;}
+  if(T0){try{cle=JSON.stringify(['mv',(doc.features||[]).filter(x=>x&&x.type==='bmove'&&x.body===bodyId&&x.visible!==false).map(x=>x.steps),bodyColorOf(bodyId),tol,ims.map(f=>{const O=f._mesh.geometry.userData.impOcc;return [f.id,f.colMode||'',f._mesh.geometry.uuid,importOccColOf(f,O),f.colMode==='file'?importFileColOf(f,O):null];})]);}catch(e){cle=null;}
     if(cle&&T0.colCle===cle){if(T0.col)g.setAttribute('color',new THREE.Float32BufferAttribute(T0.col.slice(),3));return !!T0.col;}}
   const P=g.attributes.position.array,n=(P.length/3)|0,col=new Float32Array(n*3);
   const base=new THREE.Color(bodyColorOf(bodyId)),c=new THREE.Color(),p=new THREE.Vector3();
   const G=ims.map(f=>importTriGrid(f._mesh.geometry));
+  const MV=ims.map(f=>importBodyMoveInv(f,bodyId)); // V1.8.34 : corps déplacé après l'import (Déplacer)
   let hit=0;
   g.userData.occGroups.forEach(gr=>{
     // jusqu'à 5 triangles de la face (centroïdes) : le premier posé sur une pièce l'emporte
@@ -104320,7 +104340,7 @@ function importBodyColors(g,bodyId,lin){
       const o=(gr.start+k)*9;
       p.set((P[o]+P[o+3]+P[o+6])/3,(P[o+1]+P[o+4]+P[o+7])/3,(P[o+2]+P[o+5]+P[o+8])/3);
       for(let i=0;i<ims.length&&!cc;i++){
-        const fo=importTriNear(G[i],p,tol);if(fo<0)continue;
+        const fo=importTriNear(G[i],MV[i]?MV[i](p):p,tol);if(fo<0)continue;
         const O=ims[i]._mesh.geometry.userData.impOcc,oc=O.faceOcc[fo];if(oc===undefined)continue;
         const own=importOccColOf(ims[i],O),md=ims[i].colMode;
         const fc=md==='file'?importFileColOf(ims[i],O):null;

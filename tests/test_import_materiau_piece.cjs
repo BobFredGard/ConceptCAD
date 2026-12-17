@@ -6,6 +6,7 @@
 //     pièces masquées, supprimées ou en verre laissées ;
 //  D. suppression définitive : les numéros de pièce suivent ; une seule pièce restante : le corps prend son matériau ;
 //  E. gros STEP suivi de fonctions : couleurs reposées sans rejeu d'après la table face → pièce (importGrosColors).
+//  G-H. V1.8.32 image d'assemblage repeinte sans rejeu ; I. V1.8.34 pièce ouverte, STEP déplacé : couleurs retrouvées.
 // Sans noyau : maillage écrit à la main (3 triangles, 2 pièces), THREE factice du banc.
 const vm=require('vm');
 const {loadApp}=require('./appvm.cjs');
@@ -137,6 +138,16 @@ const R=String.raw`
     b.features[1].d=4;att(asmApparenceSeule(a,b)===null,'H2 : autre chose change : rejeu');}
   {const n=asmImpNorm({fid:'f',k:3,G:[0,1,0],nOcc:1,occPart:[0]}),m=asmImpNorm({fid:'f',of:3,L0:[0,1]});
     att(n&&n.G instanceof Int32Array&&m&&m.L0.length===2&&asmImpNorm({fid:'f',k:1,G:[0,1],nOcc:1})===null,'H3 : métadonnées relues du cache vérifiées');}
+  // ── I. V1.8.34 : pièce ouverte, STEP déplacé : couleur cherchée à la place d'origine du STEP ──
+  {const fI={id:'im_I',type:'import',visible:true,body:'bI'},mv={id:'mv_I',type:'bmove',visible:true,body:'bI',steps:[{k:'t',v:[100,0,0]}]};
+    const sDoc=doc.features;doc.features=[fI,mv];const sTl=tlReplayCount;tlReplayCount=function(){return null;};
+    const inv=importBodyMoveInv(fI,'bI'),p=inv&&inv({x:105,y:1,z:2});
+    att(p&&Math.abs(p.x-5)<1e-9&&p.y===1&&p.z===2,'I1 : point du corps déplacé ramené sur le maillage du STEP');
+    mv.steps=[{k:'t',v:[100,0,0]},{k:'t',v:[0,0,7]}];const q=importBodyMoveInv(fI,'bI')({x:100,y:0,z:7});
+    att(Math.abs(q.x)<1e-9&&Math.abs(q.z)<1e-9,'I2 : étapes composées');
+    att(importBodyMoveInv(fI,'autre')===null,'I3 : Déplacer d’un autre corps : rien');
+    doc.features=[mv,fI];att(importBodyMoveInv(fI,'bI')===null,'I4 : Déplacer avant l’import : rien');
+    doc.features=sDoc;tlReplayCount=sTl;}
   return {ATT,OK};
 `;
 const o=vm.runInContext('(function(){'+R+'})()',ctx);

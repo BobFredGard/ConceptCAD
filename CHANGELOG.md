@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1064 versions**, de `2026-09-28b` à `V1.8.33` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1065 versions**, de `2026-09-28b` à `V1.8.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12542,3 +12542,17 @@ Demande de Fred : « Assemblage : Mode Modéliser -> la rotation et le point ne 
 Essai : Test Assemblage, Goupille en Modéliser, clic sur la Base : pivot sur la face de la Base sous la souris (18,95 ; −18,95 ; 15) au lieu du centre de la goupille (0 ; 0 ; 17,5).
 
 **Test** : test_vue_centre +5 (s15-s17 : tous les composants visés sous la souris, seul le sous-composant pour le centre dans le vide, composant masqué ignoré ; branchement de `viewHitAt` et `orbitPivot`) — s15 échoue sans la correction.
+
+## V1.8.34 - Pièce ouverte : couleurs et matériaux des pièces d'un STEP déplacé enfin visibles (17/12/2026)
+
+Fred : « on le voit bien en mode assemblage, mais pas dans le mode édition du composant ! »
+
+**Cause** : dans la pièce ouverte (Modéliser), un STEP suivi d'un Déplacer puis d'autres fonctions (nha5289602_asm : STEP + Déplacer + Perçage) n'est plus le maillage de l'import : c'est le solide remaillé. Ses couleurs étaient retrouvées en cherchant, pour chaque triangle, le triangle le plus proche du maillage de l'import — resté à l'origine, lui. Corps déplacé : rien trouvé, toute la pièce de la couleur du corps (couleurs, matériaux et pièces vertes ou laiton invisibles), alors que l'image d'assemblage, faite autrement, les montrait.
+
+**Correctif** (90-30) :
+- gros STEP suivi de fonctions : couleurs posées d'après la table exacte face → pièce déjà connue (`importGrosColors` dans `importGrosVue`), plus de recherche par proximité ;
+- autres STEP déplacés puis suivis de fonctions : le point cherché est ramené à la place d'origine du STEP (`importBodyMoveInv`, Déplacer inversés) ; empreinte des couleurs gardées avec les Déplacer.
+
+Vérifié sur MERLIN-44-000, pièce nha5289602_asm ouverte : toutes les pièces vertes (110 sur 110), puis laiton + rouge visibles.
+
+**Test** : test_import_materiau_piece +4 (I1-I4 : Déplacer inversé, étapes composées, autre corps, Déplacer avant l'import).
