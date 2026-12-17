@@ -288,6 +288,7 @@ const SUITES = [
   "test_fao_filetage_fraise",
   "test_fao_percage_selection",
   "test_fao_alesage_gamme",
+  "test_fao_fraisure_boule",
   "test_fao_tournage",
   "test_fao_tournage_2",
   "test_fao_tournage_3",

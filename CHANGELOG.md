@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1055 versions**, de `2026-09-28b` à `V1.8.24` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1056 versions**, de `2026-09-28b` à `V1.8.25` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12413,3 +12413,16 @@ Fred : « FAO : Perçage → Fraisure. Qu'y a-t-il de prévu pour les trous frai
 **Correctif** (88-fao-30 faoFacingLignes) : le zigzag s'arrête dès que la ligne faite dépasse le bord opposé du brut ; même règle à chaque passe en Z (le niveau suivant repart de la dernière ligne, sans déplacement en travers), pour la finition « toujours dans le même sens » et pour le compteur de lignes de la fiche. Mode « Passes » imposé (anciens documents) : inchangé. Seuls ces surfaçages sont à recalculer (clé « sans-ligne-vide », PARCOURS_VER inchangé).
 
 **Test** : test_fao_surfacage_finition (+12 contrôles : aucune ligne sans matière neuve, bords et coins toujours couverts, 5 écarts × 4 largeurs, passes en Z, finition) ; test_fao 008 et 019 mis à la nouvelle règle (14 lignes au lieu de 15).
+## V1.8.25 - FAO Perçage : fraisure à la fraise boule, en hélice qui remonte le cône (17/12/2026)
+
+Fred : « Les fraisures, pour le moment, sont faites avec un outil conique. J'aimerais pouvoir faire les fraisures avec une fraise boule, donc en m'appuyant sur les surfaces, et en partant d'en bas. » Choix : hélice continue, pas réglé par la hauteur de crête, fraisures seulement (pas les chanfreins de trous).
+
+**Nouveau** (89-fao-percage `faoCskBallGeom`, `faoCskBallPlan`, `faoGenCskBallPlan`, `faoCskBallTool` ; 88-fao-50 dispatch ; 88-fao-60 post) :
+
+- réglage de la gamme « Fraisure » (fiche du posage, fenêtre « Gamme de perçage ») : troisième choix **Fraise boule (hélice sur le cône)** → opération au cycle `cskball` ; aussi choisissable dans la liste Cycle d'une opération ;
+- parcours par trou : descente au centre du trou percé, approche jusqu'au bas du cône, un tour en bas, hélice qui monte en restant tangente au cône (centre de la boule à ρ du cône, côté vide), un tour en haut, recul de 0,5 mm perpendiculaire au cône, remontée ; en avalant (G3) ; tours en arcs, hélice en petites droites (écart de corde ≤ 2 µm) ;
+- montée : pas le long du cône = 2√(c(2ρ − c)) pour la crête c (champ **Crête** de l'opération, 0,005 mm par défaut), arrondi à un nombre entier de tours ; la fiche affiche la boule, la fraisure, le nombre de tours et la montée par tour, ou pourquoi c'est impossible (boule trop grosse, trou trop court) ;
+- outil : plus grande fraise boule de la bibliothèque entre 30 et 85 % du Ø du trou, sinon créée (≤ 70 %, ex. Ø4 pour Ø6,6) ;
+- G-code : pas de cycle de perçage, G1/G3 comme un fraisage hélicoïdal (G501 du Fagor compris).
+
+**Test** : test_fao_fraisure_boule (nouveau, 15 contrôles : gamme et outil, boule jamais dans la matière et tangente au cône sur 2 065 points, un tour en bas puis en haut, hélice qui ne fait que monter, crête 0,005 → 18 tours de 0,19 mm, crête 0,02 → 9 tours, G3 Siemens et Fagor, boule trop grosse refusée, réglage par défaut inchangé) ; inscrit dans run.cjs et la suite rapide.

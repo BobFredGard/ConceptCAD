@@ -312,7 +312,8 @@ const SUITES = [
   'test_export_step_assemblage',
   "test_esquisse_reperes",
   "test_sk_decalage_outil",
-  "test_projection_import_ouverture"
+  "test_projection_import_ouverture",
+  "test_fao_fraisure_boule" // V1.8.25 : 3 s
 ];
 // liste reprise par tests/run-cible.cjs (tri des suites touchées) : lancée seulement en direct
 module.exports = { SUITES, TIMEOUT: 10 * 60 * 1000 };

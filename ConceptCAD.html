@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.24';
+const APP_VER='V1.8.25';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -62621,6 +62621,7 @@ function* faoOpMovesIt0(op,job){
   else if(op.type==='contour')mv=faoGenContour({x0:+op.x0,y0:+op.y0,x1:+op.x1,y1:+op.y1},
     +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,radial:RA.radial+CC,axial:RA.axial, // V1.3.19 : contour extérieur plus gros
       entry:op.entry||'circ',entryR:op.entryR}));
+  else if(op.type==='drill'&&op.cycle==='cskball')mv=faoGenCskBallPlan(faoCskBallPlan(op,job),D,op,secu); // V1.8.25 : fraisure à la fraise boule
   else if(op.type==='drill'&&op.cycle==='thmill')mv=faoGenThMillPlan(faoDrillPlan(op,job),D,op,secu,tool,tool&&+tool.d); // V1.3.34 : filetage à la fraise
   else if(op.type==='drill')mv=(op.cycle==='helix')?faoGenHelixPlan(faoDrillPlan(op,job),D,op,secu,tool&&+tool.d):faoGenDrillPlan(faoDrillPlan(op,job),secu,op); // trous du modèle ou XY (src/89-fao-percage.js) ; helix = fraisage
   // V1.5.4 : Finition « Parois » = tours de l'ébauche 3D en finition seule (faoParoisOn)
@@ -64852,7 +64853,7 @@ function faoHscTol(op){
 }
 function faoHscBloc(R,op){
   // ligne G501 de l'opération, ou null : pas de HSC (réglage Arrêt, perçage en cycle)
-  if(!R||!R.on||!op||(op.type==='drill'&&op.cycle!=='helix'&&op.cycle!=='thmill'))return null;
+  if(!R||!R.on||!op||(op.type==='drill'&&op.cycle!=='helix'&&op.cycle!=='thmill'&&op.cycle!=='cskball'))return null;
   const f=function(v,d){ return String(+(+v).toFixed(d)); };
   return 'G501 A'+f(R.accel,2)+' E'+f(faoHscTol(op)*1.2,5)+' J100 M1';
 }
@@ -64888,6 +64889,7 @@ function faoDrillCycle(op,job,oz,inFrame){
   if(!inFrame&&faoOpFrame(job,op))return null;
   if(op.cycle==='helix')return null; // fraisage hélicoïdal : émis en G1/G2/G3 comme un parcours
   if(op.cycle==='thmill')return null; // V1.3.34 : filetage à la fraise, idem
+  if(op.cycle==='cskball')return null; // V1.8.25 : fraisure à la fraise boule, idem
   // 2026-10-15-011 : un plan PAR TROU (départ et fond propres — trous du modèle à
   // des hauteurs différentes), dans l'ordre optimisé. Saisie XY : comme avant.
   const plan=faoDrillPlan(op,job);
@@ -71189,6 +71191,7 @@ function faoOpAutoLabel(op){
     const fr=function(v){return String(+(+v).toFixed(2)).replace('.',',');};
     const rm=H.find(function(x){return x.ream;});
     if(c==='spot')return (op.gRole==='fraisure'?'Fraisure':'Pointage')+' ('+H.length+')';
+    if(c==='cskball')return 'Fraisure boule ('+H.length+')'; // V1.8.25
     if(c==='ream')return 'Alésage'+(H.length?' Ø'+fr(H[0].d):'')+(rm?' '+rm.ream.tol:'')+' ('+H.length+')';
     if(c==='helix'&&rm)return 'Alésage fraisé Ø'+fr(H[0].d)+' '+rm.ream.tol+' ('+H.length+')';
     if(op.gRole==='pretrou')return 'Pré-trou d’alésage'+(H.length?' Ø'+fr(H[0].d):'')+' ('+H.length+')';
@@ -91253,6 +91256,7 @@ function faoDrillAutoTool(setup,op,d){
   if(op.cycle==='helix')return faoHelixTool(setup,op,d);
   if(op.cycle==='thmill')return faoThMillTool(setup,op); // V1.3.34
   if(op.cycle==='spot'&&op.gRole==='fraisure')return faoCskTool(setup,op);
+  if(op.cycle==='cskball')return faoCskBallTool(setup,op); // V1.8.25 : fraisure à la fraise boule
   if(op.cycle==='spot'){const r=faoSpotToolCfg(setup,op);if(r!==undefined)return r;}
   const want=(op.cycle==='spot')?'spot':(op.cycle==='tap'?'tap':(op.cycle==='ream'?'ream':'drill'));
   const cur=faoToolById(setup,op.toolId);
@@ -91303,7 +91307,7 @@ function faoDrillCfg(setup){
   const c=(setup&&setup.drillCfg)||{};
   // V1.3.34 : tap — trous taraudés au taraud ('tap') ou à la fraise à fileter ('mill')
   // V1.8.22 : rest — départ des trous de la gamme sur la pièce finie ('fini') ou le brut restant
-  return {spot:c.spot||'auto',ream:c.ream==='mill'?'mill':'ream',csk:c.csk==='chamfer'?'chamfer':'spot',tap:c.tap==='mill'?'mill':'tap',rest:c.rest==='restant'?'restant':'fini'};
+  return {spot:c.spot||'auto',ream:c.ream==='mill'?'mill':'ream',csk:(c.csk==='chamfer'||c.csk==='ball')?c.csk:'spot',tap:c.tap==='mill'?'mill':'tap',rest:c.rest==='restant'?'restant':'fini'};
 }
 function faoDrillCfgRows(setup){
   const c=faoDrillCfg(setup);
@@ -91318,7 +91322,7 @@ function faoDrillCfgRows(setup){
     'Gamme automatique : un trou alésé est pré-percé puis fini à l’alésoir (cycle d’alésage) ou à la fraise (interpolation hélicoïdale)'));
   const r2=faoRow();
   r2.appendChild(faoLab('Fraisure'));
-  r2.appendChild(faoSel([['spot','Foret à pointer'],['chamfer','Fraise à chanfreiner']],c.csk,function(v){set('csk',v);},
+  r2.appendChild(faoSel([['spot','Foret à pointer'],['chamfer','Fraise à chanfreiner'],['ball','Fraise boule (hélice sur le cône)']],c.csk,function(v){set('csk',v);},
     'Gamme automatique : outil des fraisures (même angle que la fraisure, Ø ≥ Ø de fraisure + 1), passé après le perçage'));
   r2.appendChild(faoLab('Taraudage'));
   r2.appendChild(faoSel([['tap','Taraud'],['mill','Fraise à fileter']],c.tap,function(v){set('tap',v);},
@@ -91367,6 +91371,77 @@ function faoCskTool(setup,op){
     t=kind==='chamfer'
       ?{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Fraise à chanfreiner D'+D+' '+ang+'°',kind:'chamfer',d:D,dt:0.5,cornerR:0,flutes:3,vc:120,fz:0.03,ang:ang}
       :{id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Foret à pointer D'+D+' '+ang+'°',kind:'spot',d:D,cornerR:0,flutes:2,vc:60,fz:0.03,ang:ang};
+    tools.push(t);made=true;
+  }
+  op.toolId=t.id;delete op.cut;return {tool:t,made:made};
+}
+/* ----- V1.8.25 : FRAISURE À LA FRAISE BOULE (Fred, 17/12 : « faire les fraisures avec une fraise boule,
+   donc en m'appuyant sur les surfaces, et en partant d'en bas » ; choix : hélice continue, pas réglé par
+   la hauteur de crête, fraisures seulement) -----
+   Cycle 'cskball' (gamme : réglage « Fraisure : Fraise boule »). Par trou : descente au centre du trou
+   (déjà percé, dans le vide), approche jusqu'au bas du cône, un tour au bas de la fraisure, hélice qui
+   remonte en restant tangente au cône (montée par tour = largeur de passe donnée par la crête, le long du
+   cône), un tour en haut, recul de 0,5 mm perpendiculaire au cône, remontée. Boule tangente au cône au
+   point de contact : centre à ρ du cône sur sa normale côté vide ; Z programmé = bout de la boule. En
+   avalant (G3, broche M3). Les tours sont en arcs ; l'hélice, dont le rayon grandit, en petites droites
+   (écart de corde ≤ 2 µm). */
+const FAO_CSKB_CRETE=0.005;
+function faoCskBallCrete(op){ const v=op?+op.crete:NaN; return isFinite(v)&&v>0?Math.min(0.5,v):FAO_CSKB_CRETE; }
+function faoCskBallGeom(h,rho,crete){
+  // Géométrie d'une fraisure pour une boule de rayon rho : null si impossible (raison dans .err).
+  const r=+h.d/2,Rt=+h.chD/2,ang=+h.csk||+h.chA||90,a=ang*Math.PI/360;
+  if(!(Rt>r+1e-3)||!(a>0.05&&a<1.52)||!(rho>0))return {err:'pas de fraisure'};
+  const zTop=+h.zSurf,zb=zTop-(Rt-r)/Math.tan(a),L=(Rt-r)/Math.sin(a);
+  const ca=Math.cos(a),sa=Math.sin(a);
+  if(!(r-rho*ca>0.01))return {err:'boule trop grosse pour le trou'};
+  const tip0=zb+rho*sa-rho;
+  if(!h.through&&isFinite(+h.zbot)&&tip0<+h.zbot-1e-3)return {err:'trou trop peu profond pour la boule'};
+  const c=Math.min(crete,rho*0.5),s=Math.min(2*Math.sqrt(c*(2*rho-c)),rho);
+  const n=Math.max(1,Math.ceil(L/s-1e-9));
+  const at=function(u){return {R:r+u*sa-rho*ca,z:zb+u*ca+rho*sa-rho};}; // centre (rayon) et bout de la boule
+  return {r:r,Rt:Rt,ang:ang,a:a,zb:zb,L:L,step:L/n,turns:n,rise:L/n*ca,at:at,ca:ca,sa:sa};
+}
+function faoCskBallPlan(op,job){
+  const list=(op.holes||[]).filter(function(h){return h.csk&&+h.chD>+h.d;}).map(function(h){
+    return {x:h.x,y:h.y,rfp:h.zSurf,zSurf:h.zSurf,d:h.d,chD:h.chD,csk:h.csk,chA:h.chA,zbot:h.zbot,through:h.through};});
+  return faoDrillOrder(list,op.order||'auto',faoOpDepart(op));
+}
+function faoGenCskBallPlan(plan,toolD,op,secuAbs){
+  const moves=[],rho=toolD/2,crete=faoCskBallCrete(op),TOL=0.002;
+  const circle=function(p,R,z){ // tour complet à Z constant depuis l'angle 0, en quarts d'arc
+    for(let q=1;q<=4;q++){const a1=q*Math.PI/2,a0=(q-1)*Math.PI/2;
+      moves.push({r:0,x:p.x+R*Math.cos(a1),y:p.y+R*Math.sin(a1),z:z,arc:{i:-R*Math.cos(a0),j:-R*Math.sin(a0),cw:false}});}
+  };
+  plan.forEach(function(p){
+    const G=faoCskBallGeom(p,rho,crete);if(!G||G.err)return;
+    const s=Math.max(+secuAbs||0,p.rfp+2),A=G.at(0),B=G.at(G.L);
+    moves.push({r:1,x:p.x,y:p.y,z:s});
+    moves.push({r:1,x:p.x,y:p.y,z:p.rfp+1});
+    moves.push({r:0,ent:1,x:p.x,y:p.y,z:A.z});      // descente dans le trou percé
+    moves.push({r:0,x:p.x+A.R,y:p.y,z:A.z});        // approche jusqu'au bas du cône
+    circle(p,A.R,A.z);                               // tour au bas de la fraisure
+    const dth=Math.min(Math.PI/18,2*Math.acos(Math.max(-1,1-TOL/Math.max(B.R,0.01))));
+    const N=Math.ceil(G.turns*2*Math.PI/dth);
+    for(let k=1;k<=N;k++){const th=G.turns*2*Math.PI*k/N,Q=G.at(G.L*k/N);
+      moves.push({r:0,x:p.x+Q.R*Math.cos(th),y:p.y+Q.R*Math.sin(th),z:Q.z});}
+    circle(p,B.R,B.z);                               // tour en haut de la fraisure
+    const e=0.5;moves.push({r:0,x:p.x+B.R-e*G.ca,y:p.y,z:B.z+e*G.sa}); // recul perpendiculaire au cône
+    moves.push({r:1,x:p.x+B.R-e*G.ca,y:p.y,z:s});
+  });
+  return moves;
+}
+function faoCskBallTool(setup,op){
+  // Plus grande fraise boule de la bibliothèque entre 30 et 85 % du Ø du plus petit trou, sinon création (≤ 70 %).
+  const hs=(op.holes||[]).filter(function(h){return h.csk;});
+  const dmin=hs.length?hs.reduce(function(m,h){return Math.min(m,+h.d);},Infinity):((op.holes||[])[0]?+op.holes[0].d:6);
+  const tools=setup.tools||(setup.tools=[]);
+  const ok=function(t){return t&&t.kind==='ball'&&+t.d>=0.3*dmin&&+t.d<=0.85*dmin;};
+  if(ok(faoToolById(setup,op.toolId)))return null;
+  let t=tools.filter(ok).sort(function(a,b){return +b.d-(+a.d);})[0],made=false;
+  if(!t){
+    const D=FAO_MILL_STD.filter(function(x){return x<=0.7*dmin;}).pop()||Math.max(0.5,+(0.6*dmin).toFixed(1));
+    const n=tools.reduce(function(m,x){return Math.max(m,+x.num||0);},0)+1;
+    t={id:'T'+n+'_'+Date.now().toString(36),num:n,name:'Fraise boule D'+D,kind:'ball',d:D,cornerR:D/2,flutes:2,vc:150,fz:0.03};
     tools.push(t);made=true;
   }
   op.toolId=t.id;delete op.cut;return {tool:t,made:made};
@@ -91477,6 +91552,7 @@ let faoDrillVolSig=null,faoDrillVolErr=null; // dernière erreur (diagnostic, ja
 function faoDrillVolProfile(op,t,p){
   // Profil [[ρ, h]] depuis le bas (h = 0 au point le plus bas) ; null = rien à montrer.
   const cyc=op.cycle||'drill';
+  if(cyc==='cskball')return null; // V1.8.25 : fraisure à la boule — parcours seul
   if(cyc==='helix'){
     const R=p.d/2+(typeof faoDCorVal==='function'?faoDCorVal(op.coteCor)/2:0);
     const D=(t&&+t.d>0)?+t.d:0;
@@ -91576,7 +91652,7 @@ function faoDrillSections(setup,op,d){
   // ── cycle (Réglages)
   const rc=faoRow();
   rc.appendChild(faoLab('Cycle'));
-  rc.appendChild(faoSel([['spot','Pointage (centrage)'],['drill','Perçage simple'],['peck','Débourrage (dégagement total)'],['chip','Brise-copeaux'],['tap','Taraudage'],['thmill','Filetage à la fraise'],['ream','Alésage (alésoir)'],['helix','Fraisage hélicoïdal (lamage, alésage)']],op.cycle||'drill',
+  rc.appendChild(faoSel([['spot','Pointage (centrage)'],['drill','Perçage simple'],['peck','Débourrage (dégagement total)'],['chip','Brise-copeaux'],['tap','Taraudage'],['thmill','Filetage à la fraise'],['ream','Alésage (alésoir)'],['helix','Fraisage hélicoïdal (lamage, alésage)'],['cskball','Fraisure à la fraise boule']],op.cycle||'drill',
     function(v){op.cycle=v; if(op.src==='model'&&(op.holes||[]).length){faoDrillAutoTool(setup,op,op.holes[0].d);} },
     'Pointage : G81/CYCLE81 à faible profondeur · Simple : G81 (G82 si temporisation) · Débourrage : G83/CYCLE83 remontée complète · Brise-copeaux : petit recul à chaque passe · Alésage : G85/CYCLE85, entrée et sortie en avance'));
   if(op.cycle==='peck'||op.cycle==='chip'){
@@ -91634,6 +91710,20 @@ function faoDrillSections(setup,op,d){
     const nt=document.createElement('span');nt.className='fao-meta';
     nt.textContent=h0?('alésage Ø'+(+h0.d.toFixed(3))+(h0.ream?' '+h0.ream.tol:'')+' · entrée et sortie en avance (G85 / CYCLE85)'+(tR&&tR.kind==='ream'&&Math.abs(+tR.d-h0.d)>0.011?' · ⚠ alésoir Ø'+tR.d:'')):'aucun trou';
     rd.appendChild(nt);
+  }else if(op.cycle==='cskball'){ // V1.8.25 : fraisure à la fraise boule
+    rd.appendChild(faoLab('Crête'));
+    rd.appendChild(faoNumFx(op,'crete',faoCskBallCrete(op),function(v){if(isFinite(v)&&v>0)op.crete=Math.min(0.5,v);else delete op.crete;},52,0.001,
+      'Hauteur de crête laissée sur le cône entre deux tours de l’hélice (mm) : la montée par tour en découle, selon le Ø de la boule. Vide ou 0 = '+String(FAO_CSKB_CRETE).replace('.',',')+' mm.'));
+    const tB=faoToolById(setup,op.toolId),dB=(tB&&+tB.d>0)?+tB.d:0;
+    const hB=(op.holes||[]).find(function(h){return h.csk;});
+    const nt=document.createElement('span');nt.className='fao-meta';
+    const f=function(v,k){return String(+(+v).toFixed(k)).replace('.',',');};
+    if(!hB)nt.textContent='⚠ aucun trou fraisé sélectionné';
+    else if(!tB||tB.kind!=='ball')nt.textContent='⚠ l’outil doit être une fraise boule';
+    else{const G=faoCskBallGeom(hB,dB/2,faoCskBallCrete(op));
+      nt.textContent=(!G||G.err)?('⚠ fraisure Ø'+f(hB.chD,2)+' : '+((G&&G.err)||'impossible')):
+        ('boule Ø'+f(dB,3)+' · fraisure Ø'+f(hB.chD,2)+' × '+f(G.ang,1)+'° · du bas vers le haut : '+G.turns+' tours, montée '+f(G.rise,3)+' mm par tour');}
+    rd.appendChild(nt);
   }else if(op.cycle==='spot'){
     rd.appendChild(faoLab('Ø pointage'));
     rd.appendChild(faoNumFx(op,'chD',(+op.chD)||0,function(v){op.chD=Math.max(0,v);},52,0.1,'Ø du chanfrein laissé par le foret à pointer / à centrer (0 = chanfrein du modèle, sinon Ø du trou + 0,4)'));
@@ -91673,7 +91763,7 @@ function faoDrillSections(setup,op,d){
   rd.appendChild(faoSel([['auto','Plus court'],['zigzag','Zigzag']],op.order||'auto',function(v){op.order=v;},'Ordre de passage des trous'));
   d.appendChild(rd);
   faoDrillRestRows(setup,op,d); // V1.8.22
-  if(!faoToolIsDrill(t)&&!(op.cycle==='tap'&&t.kind==='tap')&&!(op.cycle==='thmill'&&t.kind==='thmill')&&!(op.cycle==='helix'&&(t.kind==='flat'||t.kind==='bull'))&&!(op.cycle==='spot'&&t.kind==='chamfer')){
+  if(!faoToolIsDrill(t)&&!(op.cycle==='tap'&&t.kind==='tap')&&!(op.cycle==='thmill'&&t.kind==='thmill')&&!(op.cycle==='helix'&&(t.kind==='flat'||t.kind==='bull'))&&!(op.cycle==='spot'&&t.kind==='chamfer')&&!(op.cycle==='cskball'&&t.kind==='ball')){
     const w=document.createElement('div');w.className='fao-note';
     w.textContent='⚠ L’outil T'+t.num+' n’est pas un foret ('+faoKindLabel(t.kind)+') — choisissez des trous : le foret du bon Ø est pris ou créé.';
     d.appendChild(w);
@@ -91956,7 +92046,7 @@ function faoDrillGammeDlg(setup,op,list,flags,done){
   };
   const sSpot=pick('Pointage',faoDrillSpotOpts(setup),c.spot,'Outil de pointage de tous les trous (ou aucun)');
   const sReam=flags.ream?pick('Finition des alésages',[['ream','Alésoir'],['mill','Fraise (hélicoïdal)']],c.ream,'Après le pré-trou : alésoir (entrée et sortie en avance) ou fraise en hélice'):null;
-  const sCsk=flags.csk?pick('Fraisures',[['spot','Foret à pointer'],['chamfer','Fraise à chanfreiner']],c.csk,'Même angle que la fraisure, après le perçage'):null;
+  const sCsk=flags.csk?pick('Fraisures',[['spot','Foret à pointer'],['chamfer','Fraise à chanfreiner'],['ball','Fraise boule (hélice sur le cône)']],c.csk,'Foret à pointer ou fraise à chanfreiner du même angle, ou fraise boule qui remonte le cône en hélice, après le perçage'):null;
   const sTap=flags.tap?pick('Taraudages',[['tap','Taraud'],['mill','Fraise à fileter']],c.tap,'Taraud (taraudage rigide) ou fraise à fileter (hélice)'):null; // V1.3.34
   const sels=[];
   if(list.length){
@@ -92226,7 +92316,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   if(csks.length){
     const byA=new Map();csks.forEach(function(s){const k=String(of(s).find(function(h){return h.csk;}).csk);if(!byA.has(k))byA.set(k,[]);byA.get(k).push(s);});
     byA.forEach(function(list){
-      const fs=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:'spot',gRole:'fraisure',hf:'csk',holeSel:hsel(list)});
+      const fs=Object.assign(faoOpDefaults('drill'),baseAuto,{cycle:cfg.csk==='ball'?'cskball':'spot',gRole:'fraisure',hf:'csk',holeSel:hsel(list)}); // V1.8.25 : ou fraise boule
       push(fs);faoDrillAutoTool(setup,fs,list[0].d);
     });
   }
@@ -92254,7 +92344,7 @@ function faoDrillGamme(setup,op,noSnap,quiet){
   });
   if(!quiet)faoChanged(); // V0.99.10 : plusieurs orientations → un seul rafraîchissement, à la fin
   const names=made.map(function(o){const t=faoToolById(setup,o.toolId);
-    const nm=o.gRole==='fraisure'?'Fraisure':(o.gRole==='alesage'?(o.cycle==='ream'?'Alésage':'Alésage fraisé'):(o.gRole==='pretrou'?'Pré-trou d’alésage':({spot:'Pointage',drill:'Perçage',peck:'Perçage (débourrage)',tap:'Taraudage',thmill:'Filetage à la fraise',helix:'Lamage fraisé'}[o.cycle]||o.cycle)));
+    const nm=o.gRole==='fraisure'?'Fraisure':(o.gRole==='alesage'?(o.cycle==='ream'?'Alésage':'Alésage fraisé'):(o.gRole==='pretrou'?'Pré-trou d’alésage':({spot:'Pointage',drill:'Perçage',peck:'Perçage (débourrage)',tap:'Taraudage',thmill:'Filetage à la fraise',helix:'Lamage fraisé',cskball:'Fraisure (boule)'}[o.cycle]||o.cycle)));
     return nm+' T'+t.num+' '+t.name;});
   let msg='Gamme créée : '+names.join(' → ')+'.';
   if(skipped.length)msg+=' Petit trou du double perçage (Ø'+skipped.map(function(s){return +(+s.d).toFixed(2);}).join(', Ø')+') laissé pour l’autre côté.';

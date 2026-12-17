@@ -782,6 +782,7 @@ function* faoOpMovesIt0(op,job){
   else if(op.type==='contour')mv=faoGenContour({x0:+op.x0,y0:+op.y0,x1:+op.x1,y1:+op.y1},
     +op.ztop,+op.zbot,Object.assign({},base,{ap:+op.ap,radial:RA.radial+CC,axial:RA.axial, // V1.3.19 : contour extérieur plus gros
       entry:op.entry||'circ',entryR:op.entryR}));
+  else if(op.type==='drill'&&op.cycle==='cskball')mv=faoGenCskBallPlan(faoCskBallPlan(op,job),D,op,secu); // V1.8.25 : fraisure à la fraise boule
   else if(op.type==='drill'&&op.cycle==='thmill')mv=faoGenThMillPlan(faoDrillPlan(op,job),D,op,secu,tool,tool&&+tool.d); // V1.3.34 : filetage à la fraise
   else if(op.type==='drill')mv=(op.cycle==='helix')?faoGenHelixPlan(faoDrillPlan(op,job),D,op,secu,tool&&+tool.d):faoGenDrillPlan(faoDrillPlan(op,job),secu,op); // trous du modèle ou XY (src/89-fao-percage.js) ; helix = fraisage
   // V1.5.4 : Finition « Parois » = tours de l'ébauche 3D en finition seule (faoParoisOn)
