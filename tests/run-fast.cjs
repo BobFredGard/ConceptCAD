@@ -90,6 +90,7 @@ const SUITES = [
   'test_fao_carte_relais',
   'test_fao_contact_boule',
   'test_fao_equipe',
+  'test_fao_ebauche_couches',
   'test_fao_suppression_multiple',
   'test_fao_percage',
   'test_fao_percage_pointe',

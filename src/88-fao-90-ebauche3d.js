@@ -2960,7 +2960,9 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // et garde le haut de sa tranche (`top`) pour ses mini-passes.
   // Fonds calculés UNE fois (réutilisés par la finition : niveau cible).
   const zoneOk=isFinite(zt)&&isFinite(+zbot)&&zt>+zbot;
-  const floorsUp=zoneOk?faoUpFloors(M,Math.min(+zbot,zt),Math.max(+zbot,zt)):[];
+  const kU=(zoneOk&&faoGeoMemo)?'U|'+faoMeshSig(M)+'|'+zbot+'|'+zt:null; // V1.8.41 : déjà cherchés par les couches
+  const floorsUp=!zoneOk?[]:((kU&&faoGeoMemo.has(kU))?faoMemoClone(faoGeoMemo.get(kU)):faoUpFloors(M,Math.min(+zbot,zt),Math.max(+zbot,zt)));
+  if(kU)faoGeoMemo.set(kU,faoMemoClone(floorsUp));
   const plan=[];
   // V1.7.6 (Fred, 08/12, SIRAP-14-002 : « la toute dernière passe de l'ébauche 3D vient reprendre,
   // juste sur la poche de 120x40, le fond alors qu'il a déjà été fait ! ») : un Bas posé sur une face

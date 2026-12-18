@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1071 versions**, de `2026-09-28b` à `V1.8.40` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1072 versions**, de `2026-09-28b` à `V1.8.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12636,3 +12636,26 @@ réalisée pour une tâche qui attend, peut-être cela suffit pour la déclenche
   instant, elle restait nulle et les calculs se faisaient un par un jusqu'au bout. Elle est recomptée à chaque départ.
 - Tests : test_fao_equipe (aides perdues, en retard, préparées autrement, budgets serrés), test_fao_contact_boule,
   test_fao_budget_workers complété.
+
+## V1.8.41 - FAO : ébauche 3D assemblée deux fois plus vite, et vraie cause des arrêts de l'onglet (18/12/2026)
+
+Fred : « oui » à « Voulez-vous que je m'attaque à l'assemblage final de l'ébauche 3D, par paquets ? »
+
+- **L'assemblage** (outil torique ou boule) : un seul cœur refaisait ce que les couches avaient déjà fait — les
+  deux grilles de descente et les contours toriques de toutes les cotes, redemandés à la carte graphique
+  (12,4 s sur SIRAP-14-002, dont 3 d'attente de la carte).
+  - 89-fao-torique : contours (faoBullRingRuns), cotes et grilles rangés dans faoGeoMemo ; 88-fao-90 : fonds réels
+    (faoUpFloors). L'assemblage les relit. Environ 6 Mo transmis. Assemblage 12,4 → 6,8 s, « Tout régénérer »
+    58,6-60,7 → 53,5-55,1 s, parcours des 8 opérations identiques point par point.
+- **L'arrêt de l'onglet** : V1.8.40 le disait réglé sur 16 passages ; remesurée, elle s'arrêtait encore 2 fois sur 6
+  juste après l'ouverture. Les comptes rendus de Chrome (code 0xE0000008) montrent un worker qui n'occupe que
+  130 à 215 Mo, mais demande UN bloc de 65 Mo environ : le tas commun de 4 Go est trop morcelé pour l'offrir.
+  - Origine : les préparations des descentes (faoTorusDropper, faoGpuPrepTorus, faoGpuPrepBall, faoScDropper0)
+    remplissaient des tableaux ordinaires par push, recopiés en un seul bloc à chaque agrandissement.
+  - faoListeNb : liste de nombres en Float64Array, hors du tas commun. Plus gros bloc demandé : 12 Mo.
+  - Régénérer juste après l'ouverture, un essai à la fois (en partie avec 400 Mo de lest dans le tas commun) :
+    V1.8.40 4 arrêts sur 14, V1.8.41 aucun sur 24 (dont 6 régénérations complètes, 56 à 65 s).
+- Essayé et non retenu (branche archive/finition-carte-par-paquets) : toutes les passes de la finition 3D posées par
+  la carte. 34 s sur un cœur contre 9 s sur la carte, mais 59,0 → 58,0 s seulement avec l'équipe de cœurs.
+- Tests : test_fao_ebauche_couches (carte simulée : 10 demandes → 0 à l'assemblage, grilles perdues, une seule couche
+  rendue, sans carte, autre surépaisseur : même parcours que le calcul d'un seul tenant).

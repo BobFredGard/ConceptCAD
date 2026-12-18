@@ -418,7 +418,7 @@ function faoGpuPrepBall(mesh){
   let M=faoGpuPrepMemo.get(mesh);if(!M){M={};faoGpuPrepMemo.set(mesh,M);}
   if(M.ball)return M.ball;
   const Vm=mesh.v;
-  const usedV=new Uint8Array(Vm.length),E=[],F=[],eseen=new Set();
+  const usedV=new Uint8Array(Vm.length),LE=faoListeNb(),LF=faoListeNb(),eseen=new Set();
   for(let i=0;i<mesh.t.length;i++){
     const t=mesh.t[i],A=Vm[t[0]],B=Vm[t[1]],C=Vm[t[2]];
     const ux=B[0]-A[0],uy=B[1]-A[1],uz=B[2]-A[2],wx=C[0]-A[0],wy=C[1]-A[1],wz=C[2]-A[2];
@@ -428,20 +428,20 @@ function faoGpuPrepBall(mesh){
     fx/=l;fy/=l;fz/=l;
     if(fz<0){fx=-fx;fy=-fy;fz=-fz;}
     usedV[t[0]]=1;usedV[t[1]]=1;usedV[t[2]]=1;
-    if(fz>1e-9)F.push(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],fx,fy,fz,Math.max(A[2],B[2],C[2]));
+    if(fz>1e-9){const o=LF.loge(13),a=LF.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
     for(let e=0;e<3;e++){
       const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
       if(eseen.has(k))continue;eseen.add(k);
       const P=Vm[p],Q=Vm[q];
       const ex=Q[0]-P[0],ey=Q[1]-P[1],ez=Q[2]-P[2],el=Math.sqrt(ex*ex+ey*ey+ez*ez);
       if(!(el>1e-12))continue;
-      E.push(P[0],P[1],P[2],ex/el,ey/el,ez/el,el,Math.max(P[2],Q[2]));
+      {const o=LE.loge(8),a=LE.a;a[o]=P[0];a[o+1]=P[1];a[o+2]=P[2];a[o+3]=ex/el;a[o+4]=ey/el;a[o+5]=ez/el;a[o+6]=el;a[o+7]=Math.max(P[2],Q[2]);}
     }
   }
   const vIds=[];for(let i=0;i<Vm.length;i++)if(usedV[i])vIds.push(i);
   const VX=new Float64Array(vIds.length*3);
   vIds.forEach(function(i,n){VX[n*3]=Vm[i][0];VX[n*3+1]=Vm[i][1];VX[n*3+2]=Vm[i][2];});
-  M.ball={V:VX,F:Float64Array.from(F),E:Float64Array.from(E),nV:vIds.length,nF:F.length/13,nE:E.length/8,mesh:mesh};
+  M.ball={V:VX,F:LF.fin(),E:LE.fin(),nV:vIds.length,nF:LF.n/13,nE:LE.n/8,mesh:mesh};
   faoGpuLocal(M.ball);
   return M.ball;
 }
@@ -451,25 +451,24 @@ function faoGpuPrepTorus(mesh){
   if(M.torus)return M.torus;
   // copie fidèle de la préparation de faoTorusDropper (points : sommets + arêtes / 0,2 mm)
   const V=mesh.v,T=mesh.t;
-  const PX=[],PY=[],PZ=[];
+  const LP=faoListeNb(); // x, y, z à la suite
   const seen=new Set();
-  for(let i=0;i<V.length;i++){PX.push(V[i][0]);PY.push(V[i][1]);PZ.push(V[i][2]);}
-  const FA=[];
+  for(let i=0;i<V.length;i++){const o=LP.loge(3),a=LP.a;a[o]=V[i][0];a[o+1]=V[i][1];a[o+2]=V[i][2];}
+  const LFA=faoListeNb();
   for(let i=0;i<T.length;i++){
     const t=T[i],A=V[t[0]],B=V[t[1]],C=V[t[2]];
     for(let e=0;e<3;e++){const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
       if(seen.has(k))continue;seen.add(k);
       const P=V[p],Q=V[q],l=Math.hypot(Q[0]-P[0],Q[1]-P[1],Q[2]-P[2]),n=Math.ceil(l/0.2);
-      for(let s=1;s<n;s++){const u=s/n;PX.push(P[0]+(Q[0]-P[0])*u);PY.push(P[1]+(Q[1]-P[1])*u);PZ.push(P[2]+(Q[2]-P[2])*u);}}
+      if(n>1){let o=LP.loge(3*(n-1));const a=LP.a;for(let s=1;s<n;s++){const u=s/n;a[o++]=P[0]+(Q[0]-P[0])*u;a[o++]=P[1]+(Q[1]-P[1])*u;a[o++]=P[2]+(Q[2]-P[2])*u;}}}
     const ux=B[0]-A[0],uy=B[1]-A[1],uz=B[2]-A[2],wx=C[0]-A[0],wy=C[1]-A[1],wz=C[2]-A[2];
     let fx=uy*wz-uz*wy,fy=uz*wx-ux*wz,fz=ux*wy-uy*wx;const fl=Math.hypot(fx,fy,fz);
     if(!(fl>1e-12))continue;fx/=fl;fy/=fl;fz/=fl;if(fz<0){fx=-fx;fy=-fy;fz=-fz;}
     if(fz<1e-6)continue;
-    FA.push(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],fx,fy,fz,Math.max(A[2],B[2],C[2]));
+    {const o=LFA.loge(13),a=LFA.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
   }
-  const n=PX.length,PT=new Float64Array(n*3);
-  for(let i=0;i<n;i++){PT[i*3]=PX[i];PT[i*3+1]=PY[i];PT[i*3+2]=PZ[i];}
-  M.torus={V:PT,F:Float64Array.from(FA),E:new Float64Array(0),nV:n,nF:FA.length/13,nE:0,mesh:mesh,torus:true};
+  const n=LP.n/3,PT=LP.fin();
+  M.torus={V:PT,F:LFA.fin(),E:new Float64Array(0),nV:n,nF:LFA.n/13,nE:0,mesh:mesh,torus:true};
   faoGpuLocal(M.torus);
   return M.torus;
 }

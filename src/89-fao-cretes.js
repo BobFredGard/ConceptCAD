@@ -184,7 +184,7 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
   const VX=new Float64Array(Vm.length*3);
   for(let i=0;i<Vm.length;i++){VX[i*3]=Vm[i][0];VX[i*3+1]=Vm[i][1];VX[i*3+2]=Vm[i][2];}
   const usedV=new Uint8Array(Vm.length);
-  const E=[],F=[]; // arêtes : [x,y,z,ux,uy,uz,len,zt] ; facettes : [9 coords, n(3), zt]
+  const LE=faoListeNb(),LF=faoListeNb(); // arêtes : [x,y,z,ux,uy,uz,len,zt] ; facettes : [9 coords, n(3), zt]
   const eseen=new Set();
   for(let i=0;i<mesh.t.length;i++){
     const t=mesh.t[i],A=Vm[t[0]],B=Vm[t[1]],C=Vm[t[2]];
@@ -195,18 +195,18 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
     fx/=l;fy/=l;fz/=l;
     if(fz<0){fx=-fx;fy=-fy;fz=-fz;} // facette vue d'en haut
     usedV[t[0]]=1;usedV[t[1]]=1;usedV[t[2]]=1;
-    if(fz>1e-9)F.push(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],fx,fy,fz,Math.max(A[2],B[2],C[2]));
+    if(fz>1e-9){const o=LF.loge(13),a=LF.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
     for(let e=0;e<3;e++){
       const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
       if(eseen.has(k))continue;eseen.add(k);
       const P=Vm[p],Q=Vm[q];
       const ex=Q[0]-P[0],ey=Q[1]-P[1],ez=Q[2]-P[2],el=Math.sqrt(ex*ex+ey*ey+ez*ez);
       if(!(el>1e-12))continue;
-      E.push(P[0],P[1],P[2],ex/el,ey/el,ez/el,el,Math.max(P[2],Q[2]));
+      {const o=LE.loge(8),a=LE.a;a[o]=P[0];a[o+1]=P[1];a[o+2]=P[2];a[o+3]=ex/el;a[o+4]=ey/el;a[o+5]=ez/el;a[o+6]=el;a[o+7]=Math.max(P[2],Q[2]);}
     }
   }
-  const nE=E.length/8,nF=F.length/13;
-  const EA=Float64Array.from(E),FA=Float64Array.from(F);
+  const nE=LE.n/8,nF=LF.n/13;
+  const EA=LE.fin(),FA=LF.fin();
   // listes par cellule (boîte XY élargie de la portée outil), triées Z max ↓
   const build=function(count,bbox,ztOf){
     const lists=new Array(nx*ny);
