@@ -88,13 +88,13 @@ function hlrWkStop(me){
   try{me.w.terminate();}catch(e){}
   hlrWks=hlrWks.filter(x=>x!==me);
 }
-// V1.8.38 : workers au repos arrêtés tout de suite quand la FAO lance les siens (faoWkRemplir0) —
+// V1.8.38 : workers au repos arrêtés quand la FAO a besoin de leur mémoire (faoWkPlace) —
 // chacun garde son noyau (≈ 300 Mo) : sur SIRAP-14-002, 16 noyaux au repos juste après
 // l'ouverture (4,4 Go) faisaient dépasser à l'onglet sa limite (≈ 8 Go) et il plantait.
 // Ils redémarrent au prochain besoin (module du noyau gardé : delWkMod).
-function hlrWkLiberer(){
+function hlrWkLiberer(n){ // n : au plus (V1.8.40, voir faoWkPlace) ; sans n : tous ceux au repos
   if(hlrWkQ.length)return 0;
-  const L=hlrWks.filter(me=>!me.job);
+  const L=hlrWks.filter(me=>!me.job).slice(0,n===undefined?Infinity:Math.max(0,n));
   L.forEach(hlrWkStop);
   return L.length;
 }

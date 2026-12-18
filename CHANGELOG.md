@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1070 versions**, de `2026-09-28b` à `V1.8.39` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1071 versions**, de `2026-09-28b` à `V1.8.40` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12608,3 +12608,31 @@ Fred : « WEBGPU ? » « On teste alors ! » « Réécris la finition » « Et l
 **Correctif** : la page est seule à parler à la carte (WebGPU). 88-fao-59 : descentes boule / plate / torique, demandes des workers relayées à la page (`faoGpuRelais`, maillage envoyé une fois, `faoGpuMeshPaquet`), servies une à la fois (`faoGpuServeFile`), candidats recalculés en double précision par le worker (`faoGpuDropFinir`). 88-fao-73 : contrôle de la pièce ; la carte écarte les déplacements loin de la pièce (plus de 0,005 mm), les autres repassent par `faoGardeMove`. Crêtes constantes (89-fao-cretes) et passes toriques (89-fao-torique, 88-fao-90) posent leurs questions d'avance. Surépaisseur négative, navigateur sans WebGPU, `?nogpu` : JavaScript, comme avant. Carte perdue ou muette 30 s : JavaScript jusqu'au rechargement, calcul jamais bloqué. Parcours inchangés : PARCOURS_VER gardé.
 
 **Test** : test_fao_carte_relais (11, carte simulée). Vraie carte (RTX 5070 Ti), SIRAP-14-002 réparti sur les cœurs, une seule pièce mesurée : ébauche torique 39 → 31-33 s (77 459 points), finition à crêtes constantes 71 → 32-33 s (273 451 points), 0 point différent ; carte détruite en plein calcul : 41 s, 0 point différent ; entailles injectées (0,005 à 0,5 mm) : mêmes alertes, mêmes profondeurs.
+
+## V1.8.40 - FAO : finition 3D calculée en équipe, et onglet qui ne s'arrête plus (18/12/2026)
+
+Fred : « En V1.8.38, c'est beaucoup plus long la régénération ! », « Il y a eu un grand moment sans rien entre
+l'ébauche 3D et la finition 3D », « envoyer / traiter les parcours par paquets », « dès qu'une 1ère partie
+réalisée pour une tâche qui attend, peut-être cela suffit pour la déclencher ».
+
+- **Le temps mort** : la finition 3D (crêtes constantes) partait d'un bloc sur un seul cœur — 33 s sur
+  SIRAP-14-002, dont 25 à poser les passes une à une sur la surface de l'outil.
+  - Finition en ÉQUIPE (88-fao-58 faoWkEquipe*, 89-fao-cretes faoScEquipe) : un chef et jusqu'à 5 aides font
+    la même préparation puis piochent les passes par paquets ; le chef refait les arrondis de V dans l'ordre et
+    assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part.
+  - Départ en AVANCE : l'équipe prépare la surface d'outil pendant la fin de l'ébauche, puis reçoit ses
+    parcours ({t:'prec'}, restPret). Les avances sont rendues si une tâche prête manque de place.
+  - Contact de la boule (ballCenter) : contact du point d'avant essayé en premier, éléments écartés sur une
+    borne haute ; 0 écart sur 216 000 points.
+  - Finition 33 → 18 s, « Tout régénérer » 75 → 59 s, parcours des 8 opérations identiques au bit près.
+- **L'arrêt de l'onglet** : V1.8.38 annonçait l'avoir corrigé, c'était faux (essais faits sur une page sans noyau
+  multicœur). Vraie cause, mesurée worker par worker : les cœurs d'un onglet partagent UN tas JavaScript de 4 Go,
+  et juste après l'ouverture 3,1 Go étaient déjà pris, surtout par les 16 workers du PLAN au repos (130 Mo chacun).
+  Le budget ne retirait que la page. La « limite de 8 Go par onglet » n'existe pas (10 Go atteints sans arrêt).
+  - faoWkTasAutres : les autres workers comptent, et encore 1,5 s après leur arrêt. faoWkPlace n'arrête que
+    le nombre de workers du PLAN nécessaire aux calculs en attente.
+  - Régénérer juste après l'ouverture : 3 arrêts sur 5 avant ; 16 sur 16 sans arrêt, en 61 à 68 s au dernier réglage.
+- **La lenteur de V1.8.38** : la place n'était comptée qu'une fois, au lancement. Si le PLAN travaillait à cet
+  instant, elle restait nulle et les calculs se faisaient un par un jusqu'au bout. Elle est recomptée à chaque départ.
+- Tests : test_fao_equipe (aides perdues, en retard, préparées autrement, budgets serrés), test_fao_contact_boule,
+  test_fao_budget_workers complété.

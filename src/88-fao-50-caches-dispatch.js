@@ -896,13 +896,16 @@ function* faoOpMovesIt0(op,job){
       // dans les restes, descente outil sans surcoupe) — src/89-fao-cretes.js.
       // V0.99.5 (Fred) : crêtes constantes en brut restant — la zone du brut restant est la
       // LIMITE INTÉRIEURE du calcul (passes continues autour de la matière), plus de découpe après
+      // V1.8.40 : demandé par le générateur au moment où il en a besoin (restPret) — la descente
+      // d'outil sur toute la pièce, avant, se fait pendant que l'ébauche se termine
       let RZ=null;
-      if(op.traj==='scallop'&&faoRestOn(op)){
+      const zoneReste=function(){
         try{ const M=faoRestMap(op,job,D,0);
           if(M){ const ign=Math.max(faoRestIgnore(op),0.25*M.pas);
             RZ={eng:faoRestEngFn(M,tool,D,ign),marge:faoRestMarge(op),diag:{n:M.n,tilt:M.tilt,ms:M.ms,pas:+M.pas.toFixed(3),garde:100,ign:+ign.toFixed(3),zone:1}}; }
         }catch(e){ RZ=null; }
-      }
+        return RZ;
+      };
       const clipR0=(tool&&tool.kind!=='flat')?0.002:D; // V1.3.35 : même règle que le recoupage de la limite
       if(op.traj==='scallop')mv=yield* faoGenScallopIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
@@ -911,7 +914,7 @@ function* faoOpMovesIt0(op,job){
          // V0.99.3 : « Ignorer les trous » (Ø max, mm) ; V0.99.5 : coché par défaut (Fred)
          holeMax:faoHoleMax(op),
          lissage:op.lissage,finFusion:op.finFusion,
-         restEng:RZ?RZ.eng:null,restMarge:RZ?RZ.marge:0,
+         restPret:faoRestOn(op)?zoneReste:null,
          zoneAt:zctx?zctx.at:null,depart:faoOpDepart(op)});
       else mv=yield* faoGenGeoFinishIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,

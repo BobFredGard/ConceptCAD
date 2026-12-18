@@ -245,45 +245,72 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
     return !(neg&&pos);
   };
   // Boule de rayon rr : cote minimale du CENTRE sans pénétration (−∞ si rien)
+  // V1.8.40 (Fred : « un grand moment sans rien entre l'ébauche 3D et la finition 3D ») : le
+  // contact du point d'avant est essayé EN PREMIER (la finition avance par petits pas), et chaque
+  // élément est écarté sur une borne haute avant le calcul complet. Le résultat est le maximum des
+  // mêmes cotes, calculées par les mêmes formules : identique au bit près.
+  const ballV=function(i,x,y,r2){
+    const dx=x-VX[i],dy=y-VX[i+1],d2=dx*dx+dy*dy;
+    return d2<=r2?VX[i+2]+Math.sqrt(r2-d2):-1/0;
+  };
+  const ballF=function(o,x,y,rr){
+    const nxx=FA[o+9],nyy=FA[o+10],nzz=FA[o+11];
+    const cx=x-nxx*rr,cy=y-nyy*rr;
+    if(!inTriF(o,cx,cy))return -1/0;
+    const zc=FA[o+2]-(nxx*(cx-FA[o])+nyy*(cy-FA[o+1]))/nzz;
+    return zc+nzz*rr;
+  };
+  const ballE=function(o,x,y,r2,h){ // cote si elle dépasse h, −∞ sinon
+    const ux=EA[o+3],uy=EA[o+4],uz=EA[o+5];
+    const bb=uy*uy+ux*ux;
+    if(bb<1e-12)return -1/0;
+    const ax=x-EA[o],ay=y-EA[o+1];
+    const Az=ax*uy-ay*ux;
+    // distance à plat à la droite : le centre est au plus à √(r² − d²) au-dessus du haut de l'arête
+    const q=r2-Az*Az/bb;
+    if(q<-1e-9)return -1/0;
+    const m=h-EA[o+7]-1e-9;
+    if(m>0&&m*m>q+1e-9)return -1/0;
+    const az=-EA[o+2];
+    // (a+h·k)×u = A + h·B, B = k×u = (−uy, ux, 0)
+    const Ax=ay*uz-az*uy,Ay=az*ux-ax*uz;
+    const ab=-Ax*uy+Ay*ux;
+    const aa=Ax*Ax+Ay*Ay+Az*Az;
+    const disc=ab*ab-bb*(aa-r2);
+    if(disc<0)return -1/0;
+    const hz=(-ab+Math.sqrt(disc))/bb;
+    if(hz<=h)return -1/0;
+    const t=ax*ux+ay*uy+(hz+az)*uz;
+    return (t>=0&&t<=EA[o+6])?hz:-1/0;
+  };
+  let derT=-1,derO=0; // contact du point d'avant : 0 sommet, 1 facette, 2 arête
   const ballCenter=function(x,y,rr,k){
-    let h=-1/0;
+    let h=-1/0,z;
     const r2=rr*rr;
+    if(derT===0)h=ballV(derO,x,y,r2);
+    else if(derT===1)h=ballF(derO,x,y,rr);
+    else if(derT===2)h=ballE(derO,x,y,r2,h);
     const lv=GV[k];
     if(lv)for(let q=0;q<lv.length;q++){
-      const i=VI[lv[q]]*3,pz=VX[i+2];
-      if(pz+rr<=h)break;
-      const dx=x-VX[i],dy=y-VX[i+1],d2=dx*dx+dy*dy;
-      if(d2<=r2){const z=pz+Math.sqrt(r2-d2);if(z>h)h=z;}
+      const i=VI[lv[q]]*3;
+      if(VX[i+2]+rr<=h)break;
+      z=ballV(i,x,y,r2);
+      if(z>h){h=z;derT=0;derO=i;}
     }
     const lf=GF[k];
     if(lf)for(let q=0;q<lf.length;q++){
       const o=lf[q]*13;
       if(FA[o+12]+rr<=h)break;
-      const nxx=FA[o+9],nyy=FA[o+10],nzz=FA[o+11];
-      const cx=x-nxx*rr,cy=y-nyy*rr;
-      if(!inTriF(o,cx,cy))continue;
-      const zc=FA[o+2]-(nxx*(cx-FA[o])+nyy*(cy-FA[o+1]))/nzz;
-      const z=zc+nzz*rr;
-      if(z>h)h=z;
+      if(FA[o+12]+FA[o+11]*rr+1e-9<=h)continue; // centre au plus haut : sommet + nz·r
+      z=ballF(o,x,y,rr);
+      if(z>h){h=z;derT=1;derO=o;}
     }
     const le=GE[k];
     if(le)for(let q=0;q<le.length;q++){
       const o=le[q]*8;
       if(EA[o+7]+rr<=h)break;
-      const ux=EA[o+3],uy=EA[o+4],uz=EA[o+5];
-      const bb=uy*uy+ux*ux;
-      if(bb<1e-12)continue;
-      const ax=x-EA[o],ay=y-EA[o+1],az=-EA[o+2];
-      // (a+h·k)×u = A + h·B, B = k×u = (−uy, ux, 0)
-      const Ax=ay*uz-az*uy,Ay=az*ux-ax*uz,Az=ax*uy-ay*ux;
-      const ab=-Ax*uy+Ay*ux;
-      const aa=Ax*Ax+Ay*Ay+Az*Az;
-      const disc=ab*ab-bb*(aa-r2);
-      if(disc<0)continue;
-      const hz=(-ab+Math.sqrt(disc))/bb;
-      if(hz<=h)continue;
-      const t=ax*ux+ay*uy+(hz+az)*uz;
-      if(t>=0&&t<=EA[o+6])h=hz;
+      z=ballE(o,x,y,r2,h);
+      if(z>h){h=z;derT=2;derO=o;}
     }
     return h;
   };
@@ -607,6 +634,7 @@ function faoScSmoothField(F,nb,nbo,inside,R,h,V){
   for(let i=0;i<n;i++){if(!ok(i))continue;const w=Math.min(1,F[i]/R);A[i]=F[i]+w*(A[i]-F[i]);}
   return A;
 }
+let faoScEquipe=null; // V1.8.40 : {chef} dans un worker d'une équipe de finition (src/88-fao-58), sinon null
 function* faoGenScallopIt(mesh,o){
   o=o||{};
   if(!mesh||!mesh.v||!mesh.v.length)return [];
@@ -732,6 +760,11 @@ function* faoGenScallopIt(mesh,o){
   // au lieu d'être découpées après coup (une remontée à chaque traversée).
   // (Un rectangle arrondi par zone a été essayé : un seul grand rectangle sur SIRAP-14-002,
   // 69 m de coupe et 58 min au lieu de 49 m et 41 min — non retenu.)
+  if(typeof o.restPret==='function'){
+    // précédentes pas encore finies (worker lancé en avance) : attendre leurs parcours
+    if(faoScEquipe&&faoScEquipe.attend)yield {faoEquipe:{q:'prec'}};
+    const z=o.restPret();o=Object.assign({},o,{restEng:z?z.eng:null,restMarge:z?z.marge:0});
+  }
   if(typeof o.restEng==='function'){
     const mg=Math.max(0,isFinite(+o.restMarge)?+o.restMarge:1);
     // lissage (Fred) : fermeture de rayon cl (zones voisines réunies, creux comblés), puis
@@ -1715,33 +1748,6 @@ function* faoGenScallopIt(mesh,o){
     if(open)out.push(P[n-1]);else out.push({x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff});
     return out;
   };
-  loops.forEach(function(lp){
-    let P=lp.pts.map(toolPt);
-    // boucle fermée : dernier = premier exactement, puis lissage (sauf boucle
-    // qui longe une falaise : sa position est imposée par la paroi)
-    if(lp.closed){P[P.length-1]={x:P[0].x,y:P[0].y,z:P[0].z};
-      let cl=false;for(let i=0;i<P.length;i++)if(P[i].cliff){cl=true;break;}
-      if(!cl)P=smoothLoop(P);else if(fin2)P=smoothMixed(P);
-      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
-      else if(fin2)P=roundV(P,false,lp);}
-    else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
-    if(fin2){const tc0=Date.now();P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);diag.msCoudes=(diag.msCoudes||0)+Date.now()-tc0;}
-    if(!lp.seam)lvlAdd(lp,P);
-    // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
-    const Q=[P[0]];
-    for(let i=1;i<P.length;i++){
-      const a=Q[Q.length-1],b=P[i];
-      const dl=Math.hypot(b.x-a.x,b.y-a.y);
-      if(dl>2){const ns=Math.ceil(dl/1);
-        for(let s=1;s<ns;s++){const x=a.x+(b.x-a.x)*s/ns,y=a.y+(b.y-a.y)*s/ns;
-          let z=zAt(x,y);if(!(z>-1/0))z=a.z+(b.z-a.z)*s/ns;Q.push({x:x,y:y,z:z});}}
-      Q.push(b);
-    }
-    lp.tp=conform(simplify(Q,tol));
-    let l=0;for(let i=1;i<lp.tp.length;i++)l+=Math.hypot(lp.tp[i].x-lp.tp[i-1].x,lp.tp[i].y-lp.tp[i-1].y,lp.tp[i].z-lp.tp[i-1].z);
-    lp.len=l;
-  });
-  vAxes();
   // V1.7.14 (Fred, 08/12, SIRAP-14-002 : « une parade que tu n'as pas encore trouvée » → passe
   // crayon) : au fond d'un petit congé (R3,3 avec la boule R3 : pli de 0,3 mm de rayon sur la
   // surface outil), les passes qui le traversent en biais laissent de petits restes ALIGNÉS sur
@@ -1820,7 +1826,86 @@ function* faoGenScallopIt(mesh,o){
     });
     diag.crayons=nC||undefined;
   };
-  {const tc0=Date.now();crayons();diag.msCrayons=Date.now()-tc0;diag.msAvant=tc0-t0;}
+  // V1.8.40 (Fred : « un grand moment sans rien entre l'ébauche 3D et la finition 3D », « envoyer
+  // les parcours par paquets ») : les passes sont posées en deux temps, indépendants d'une passe à
+  // l'autre, sauf l'arrondi des V (roundV : il regarde la passe d'avant) entre les deux.
+  const pose=function(lp){ // points d'outil et lissage
+    let P=lp.pts.map(toolPt);
+    // boucle fermée : dernier = premier exactement, puis lissage (sauf boucle
+    // qui longe une falaise : sa position est imposée par la paroi)
+    if(lp.closed){P[P.length-1]={x:P[0].x,y:P[0].y,z:P[0].z};
+      let cl=false;for(let i=0;i<P.length;i++)if(P[i].cliff){cl=true;break;}
+      if(!cl)P=smoothLoop(P);else if(fin2)P=smoothMixed(P);
+      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp);} // lentilles seulement (couture : crête déjà parcourue)
+    else if(fin2)P=smoothMixed(P,true); // passes coupées (ouvertes) ; la couture suit la crête
+    return P;
+  };
+  const arrondi=function(P,lp){
+    if(!fin2)return P;
+    if(lp.closed)return (lp.rest&&!lp.seam&&!lp.coupe)?P:roundV(P,false,lp);
+    return lp.seam?P:roundV(P,true,lp);
+  };
+  const acheve=function(P,lp){ // coudes, recoupe et cordes conformes
+    if(fin2){const tc0=Date.now();P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);diag.msCoudes=(diag.msCoudes||0)+Date.now()-tc0;}
+    // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
+    const Q=[P[0]];
+    for(let i=1;i<P.length;i++){
+      const a=Q[Q.length-1],b=P[i];
+      const dl=Math.hypot(b.x-a.x,b.y-a.y);
+      if(dl>2){const ns=Math.ceil(dl/1);
+        for(let s=1;s<ns;s++){const x=a.x+(b.x-a.x)*s/ns,y=a.y+(b.y-a.y)*s/ns;
+          let z=zAt(x,y);if(!(z>-1/0))z=a.z+(b.z-a.z)*s/ns;Q.push({x:x,y:y,z:z});}}
+      Q.push(b);
+    }
+    return {P:P,tp:conform(simplify(Q,tol))};
+  };
+  // ÉQUIPE : plusieurs workers font la même préparation, puis piochent les passes par paquets
+  // (la page distribue, src/88-fao-58). Chaque paquet rend la passe posée ET achevée comme si son
+  // V n'était pas arrondi ; le chef refait l'arrondi dans l'ordre et n'achève lui-même que les
+  // passes qu'il a changées. Même calcul, même résultat : identique au bit près.
+  let faits=null;
+  const COMPTES=['tips','coudes','splines','msCoudes'];
+  const compte=function(f){ // ce que f ajoute au diagnostic, sans l'y laisser
+    const av=COMPTES.map(function(k){const v=diag[k];diag[k]=undefined;return v;}),r=f(),d={};
+    COMPTES.forEach(function(k,i){if(diag[k])d[k]=diag[k];if(av[i]===undefined)delete diag[k];else diag[k]=av[i];});
+    return {r:r,d:d};
+  };
+  const ajoute=function(d){for(const k in d)diag[k]=(diag[k]||0)+d[k];};
+  const nPasses=loops.length;
+  if(faoScEquipe&&nPasses>3){
+    const unPaquet=function(ix){
+      if(ix===nPasses){crayons();const c=loops.splice(nPasses),n=diag.crayons;delete diag.crayons;return {ix:ix,cr:c,n:n};}
+      const lp=loops[ix],A=compte(function(){return pose(lp);}),B=compte(function(){return acheve(A.r,lp);});
+      return {ix:ix,P:A.r,dP:A.d,P2:B.r.P,tp:B.r.tp,dC:B.d};
+    };
+    let som=0,nPts=0;loops.forEach(function(lp){lp.pts.forEach(function(q){som+=q.p[0]*1.7+q.p[1]*2.3+q.p[2];});nPts+=lp.pts.length;});
+    const sig=nPasses+'|'+nPts+'|'+som,poids=loops.map(function(lp){return lp.pts.length;});
+    poids.push(Math.round(nPts*0.1)); // passe crayon
+    faits=new Map();let rendu=[];
+    for(;;){
+      const r=yield {faoEquipe:{q:'lot',sig:sig,poids:poids,rendu:rendu}};
+      rendu=[];
+      if(!r||!r.lot||!r.lot.length)break;
+      for(const ix of r.lot){const x=unPaquet(ix);if(faoScEquipe.chef)faits.set(ix,x);else rendu.push(x);}
+    }
+    if(!faoScEquipe.chef)return moves;
+    const r=yield {faoEquipe:{q:'tout',sig:sig}};
+    ((r&&r.res)||[]).forEach(function(x){faits.set(x.ix,x);});
+  }
+  loops.forEach(function(lp,ix){
+    const f=faits&&faits.get(ix);
+    let P0;if(f){P0=f.P;ajoute(f.dP);}else P0=pose(lp);
+    const P1=arrondi(P0,lp);let C;
+    if(f&&P1===P0){C={P:f.P2,tp:f.tp};ajoute(f.dC);}else C=acheve(P1,lp);
+    if(!lp.seam)lvlAdd(lp,C.P);
+    lp.tp=C.tp;
+    let l=0;for(let i=1;i<lp.tp.length;i++)l+=Math.hypot(lp.tp[i].x-lp.tp[i-1].x,lp.tp[i].y-lp.tp[i-1].y,lp.tp[i].z-lp.tp[i-1].z);
+    lp.len=l;
+  });
+  vAxes();
+  {const tc0=Date.now();const cr=faits&&faits.get(nPasses);
+    if(cr){cr.cr.forEach(function(lp){loops.push(lp);});diag.crayons=cr.n;}else crayons();
+    diag.msCrayons=Date.now()-tc0;diag.msAvant=tc0-t0;}
   yield moves;
   // distance au SEGMENT le plus proche (2026-10-14-006 : la distance au
   // sommet le plus proche voyait à 4,5 mm un anneau à 1 mm — Douglas-Peucker
