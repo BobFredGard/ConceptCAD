@@ -395,15 +395,31 @@ function faoWkPoids(op,job,corps,niv){
   }catch(e){}
   return Math.round(p);
 }
+/* V1.8.38 : l'onglet entier a aussi sa limite (≈ 8 Go sous Chrome, mesuré : SIRAP-14-002 plantait
+   à 8,2 Go). Le tas JavaScript n'en est qu'une part : chaque noyau OCCT (page, aperçu des congés,
+   suppression de face, vues du PLAN) a sa propre mémoire, hors tas. Le budget retient donc aussi
+   FAO_WK_ONGLET_MO moins la page (tas + noyau) et FAO_WK_NOYAU_MO par noyau de worker en vie. */
+const FAO_WK_ONGLET_MO=6000,FAO_WK_NOYAU_MO=350;
+function faoWkNoyaux(){
+  // noyaux OCCT des workers en vie (au travail ou au repos)
+  let n=0;
+  try{ if(typeof hlrWks!=='undefined'&&Array.isArray(hlrWks))n+=hlrWks.length; }catch(e){}
+  try{ if(typeof apWk!=='undefined'&&apWk)n++; }catch(e){}
+  try{ if(typeof delWk!=='undefined'&&delWk)n++; }catch(e){}
+  return n;
+}
 function faoWkBudget(){
   // Mo laissés aux workers : 75 % du tas commun (4 Go au plus), moins la page elle-même et ses
   // déchets à venir (1,5 fois ce qu'elle occupe) ; sans mesure (Firefox, Safari) : page à 400 Mo
-  let lim=4096,pris=400;
+  let lim=4096,pris=400,noyau=0;
   try{
     const m=performance.memory;
     if(m&&m.jsHeapSizeLimit>0){ lim=m.jsHeapSizeLimit/1048576; pris=m.usedJSHeapSize/1048576; }
   }catch(e){}
-  return Math.max(0,Math.min(lim,4096)*0.75-1.5*pris);
+  try{ if(typeof occt!=='undefined'&&occt&&occt.HEAP8)noyau=occt.HEAP8.length/1048576; }catch(e){}
+  const tas=Math.min(lim,4096)*0.75-1.5*pris;
+  const onglet=FAO_WK_ONGLET_MO-noyau-1.5*pris-FAO_WK_NOYAU_MO*faoWkNoyaux();
+  return Math.max(0,Math.min(tas,onglet));
 }
 
 // ----- répartition -----
@@ -440,6 +456,8 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     }catch(e){ return fini(0); }
     let corps=null,donnees=null;
     const cles=new Map();
+    // V1.8.38 : noyaux du PLAN au repos rendus avant de lancer les calculs (voir hlrWkLiberer)
+    try{ if(typeof hlrWkLiberer==='function')hlrWkLiberer(); }catch(e){}
     try{
       // Clés d'abord : elles alignent aussi Haut/Bas de l'opération (faoHtsSync)
       liste=liste.filter(function(o){

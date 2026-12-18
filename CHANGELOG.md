@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1068 versions**, de `2026-09-28b` à `V1.8.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1069 versions**, de `2026-09-28b` à `V1.8.38` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12588,3 +12588,13 @@ Fred : « FAO -> Surépaisseurs négatives sont-elles possibles? » « pour les 
 **Correctif** : 88-fao-10 `faoLaisseFin` (l'outil réduit garde au moins 0,01 mm de rayon) et `faoLaisseMinOp` (limite de la case selon la fraise : rayon de bout en 3D, fraise droite sans négatif ; D/2 pour parois et contour, D/2 − rayon de coin en torique). Cases ouvertes au négatif : Finition 3D, Finition parois, Géodésique, Contour (simple et profil, parois et fond) ; l'infobulle donne la limite. Moteurs : 89-fao-cretes (descente boule/torique sous la surface, disque du torique abaissé, fenêtre Z décalée de la laisse — sinon le fond creusé sortait de la fenêtre et devenait un trou), 88-fao-94 parallèle, 89-fao-geodesique, 89-fao-torique (cercle des centres réduit), 88-fao-90 finition parois (`rad`, paroi cherchée à D/2 + surépaisseur), 88-fao-50 (parois : `op.laisse` → laisse radiale). 89-fao-faces `faoProtectFn` : les intouchables gardent toute leur marge. PARCOURS_VER 2026-12-18-001 (finition parois avec surépaisseur positive : parcours changé).
 
 **Test** : test_fao_laisse_negative (19) — bornes, pointe boule/torique à ±0,2 sur un plan, fraise droite inchangée ; parallèle et crêtes constantes : fond de la cuvette à −0,15 / 0 / +0,15 ; finition parois D6 : x 22,8 … 77,2 à −0,2, 23,3 … 76,7 à +0,3 (aucune passe avant le correctif) ; marge des intouchables.
+
+## V1.8.38 - FAO multicœur : l'onglet ne plante plus faute de mémoire juste après l'ouverture (18/12/2026)
+
+Fred : « Cherche le blocage » ; « Oui, corrige-le ». Trouvé pendant l'essai de la carte graphique (essai rangé sur la branche archive/essai-webgpu-1812, non retenu : aucun gain mesurable une fois le calcul réparti sur les cœurs).
+
+**Cause** : sur SIRAP-14-002, juste après l'ouverture, 16 workers des vues du PLAN restaient au repos 60 s (HLR_WK_REPOS), chacun avec son noyau OCCT (≈ 4,4 Go en tout). L'ébauche 3D lancée sur les cœurs ajoutait ses workers de couches : l'onglet dépassait ≈ 8 Go et Chrome l'arrêtait (page figée, une fois sur deux, V1.8.36 comprise). Le budget mémoire des workers (V0.99.79) ne comptait que le tas JavaScript, pas la mémoire des noyaux.
+
+**Correctif** : 21-vues-plan-calcul `hlrWkLiberer` (workers du PLAN au repos arrêtés quand la FAO lance les siens ; ils redémarrent au besoin, module du noyau gardé) ; 88-fao-58 `faoWkBudget` retient aussi la limite de l'onglet (`FAO_WK_ONGLET_MO` 6 Go) moins le noyau de la page, le tas de la page et `FAO_WK_NOYAU_MO` (350 Mo) par noyau de worker en vie (`faoWkNoyaux`). Les parcours ne changent pas.
+
+**Test** : test_fao_budget_workers +4 (16 noyaux du PLAN → budget nul ; 14 au repos rendus, 2 au travail gardés ; budget rendu). SIRAP-14-002, ébauche 3D op_6 sur les cœurs : 3 essais sur 3 sans plantage, 45 s, 77 459 points (avant : plantage environ une fois sur deux, 52 à 83 s quand elle passait).

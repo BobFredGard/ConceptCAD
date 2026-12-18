@@ -89,7 +89,27 @@ const vm=require('vm');
     return [a,c,d];
   })()`,ctx);
   console.log('budget : page à 500 Mo → '+b[0]+' Mo ; page à 2,5 Go → '+b[1]+' Mo ; sans mesure (Firefox) → '+b[2]+' Mo');
+  // V1.8.38 : limite de l'onglet entier (SIRAP-14-002 plantait à 8,2 Go) — noyau de la page et
+  // noyaux des workers en vie retirés ; noyaux du PLAN au repos rendus au lancement des calculs
+  const o=vm.runInContext(`(function(){
+    performance={memory:{jsHeapSizeLimit:4395630592,usedJSHeapSize:500*1048576}};
+    const occ0=typeof occt!=='undefined'?occt:undefined;
+    occt={HEAP8:{length:460*1048576}};
+    const H=hlrWks;
+    const faux=function(job){ return {w:{terminate:function(){ this.mort=true; }},job:job,ready:true}; };
+    hlrWks=[];for(let i=0;i<16;i++)hlrWks.push(faux(i<2?{key:'v'+i}:null));
+    const a=Math.round(faoWkBudget());
+    const n=hlrWkLiberer();
+    const reste=hlrWks.length,occupes=hlrWks.every(function(me){ return !!me.job; });
+    const c=Math.round(faoWkBudget());
+    hlrWks=H; occt=occ0; performance={};
+    return [a,n,reste,occupes,c];
+  })()`,ctx);
+  console.log('onglet : noyau de la page 460 Mo + 16 noyaux du PLAN → '+o[0]+' Mo ; '+o[1]+' noyaux au repos rendus, '+o[2]+' au travail gardés → '+o[4]+' Mo');
   let ko=/^[1-9]\d* échec/m.test(out)?1:0;
+  if(o[0]!==0){ko++;console.log('  KO 16 noyaux du PLAN : budget attendu nul, '+o[0]);}
+  if(o[1]!==14||o[2]!==2||!o[3]){ko++;console.log('  KO noyaux du PLAN au repos : '+o.join(','));}
+  if(o[4]!==Math.round(Math.min(4096*0.75-750,6000-460-750-2*350))){ko++;console.log('  KO budget onglet, 2 noyaux : '+o[4]);}
   if(b[0]!==4096*0.75-750){ko++;console.log('  KO budget page à 500 Mo : '+b[0]);}
   if(b[1]!==0){ko++;console.log('  KO budget page à 2,5 Go (plancher) : '+b[1]);}
   if(b[2]!==4096*0.75-600){ko++;console.log('  KO budget sans mesure : '+b[2]);}
