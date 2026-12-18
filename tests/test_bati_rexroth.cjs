@@ -10,7 +10,7 @@ const {loadApp}=require('./appvm.cjs');
   vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};confirm=function(){return true;};',ctx);
   const R=String.raw`
     const out={fails:[],log:[]};const A=(c,m,d)=>{if(!c)out.fails.push(m+(d!==undefined?' — '+JSON.stringify(d).slice(0,500):''));else out.log.push(m);};
-    const sans={eq:'non',pieds:false,caps:'non'};
+    const sans={fix:'biais',eq:'non',pieds:false,caps:'non'};
     const Ls=c=>c.parts.filter(q=>q.k==='prof').map(q=>q.sp.prf.L).sort((a,b)=>a-b).join(' ');
     const box=o=>{const p=batP(o);return batCalc(batBoxSegs(p),p);};
     const nb=(c,k)=>c.parts.filter(q=>q.k===k).length;
@@ -39,6 +39,17 @@ const {loadApp}=require('./appvm.cjs');
     c=batCalc(BR,sans);const b=c.mem.find(s=>s.role==='renfort');
     const att=300*Math.SQRT2-2*22.5*Math.SQRT2+45; // axe entre les faces, plus une demi-section de pointe à chaque bout
     A(b&&Math.abs(b.L-att)<0.02&&Math.abs(b.end[0].a)===45&&Math.abs(b.end[1].a)===45&&!c.warns.length,'10 : renfort : 45° / 45°, '+(b&&b.L)+' mm de pointe à pointe',[b&&b.L,att,c.warns]);
+    // ── 10b. raccords articulés : coupe d'équerre, axes à 36,5 mm des faces, angle de la ligne
+    c=batCalc(BR,Object.assign({},sans,{fix:'art'}));const ba=c.mem.find(s=>s.role==='renfort'),at2=300*Math.SQRT2-2*((22.5+36.5)*Math.SQRT2+36.5),ar=c.parts.filter(q=>q.k==='art');
+    A(ba&&Math.abs(ba.L-at2)<0.02&&!ba.end[0].a&&ar.length===2&&ar.every(q=>q.sp.art.a===45)&&!c.warns.length,'10b : deux raccords à 45°, renfort coupé d’équerre à '+(ba&&ba.L),[at2,ar.length,c.warns]);
+    const ep=V3=>{const P=asmV.add(V3.fr.o,asmV.mul(V3.fr.z,36.5));return Math.abs(P[2]-200-P[0]*1)<1e-6&&Math.abs(P[1])<1e-6;};
+    A(ar.every(ep),'10c : les axes tombent sur la ligne tracée');
+    c=batCalc([BR[0],BR[1],[[0,0,500-300*Math.tan(50*Math.PI/180)],[300,0,500]]],Object.assign({},sans,{fix:'ver'}));
+    A(c.parts.filter(q=>q.k==='art'&&/verrouillable/.test(q.sp.name)).length===2,'10d : verrouillable à 40° et 50° : dans la denture',c.warns);
+    c=batCalc([BR[0],BR[1],[[0,0,500-300*Math.tan(52*Math.PI/180)],[300,0,500]]],Object.assign({},sans,{fix:'ver'}));
+    A(c.parts.filter(q=>q.k==='art').every(q=>!/verrouillable/.test(q.sp.name))&&c.warns.some(w=>/denture/.test(w.txt)),'10e : hors denture : raccord simple, prévenu',c.warns);
+    c=batCalc(BR,Object.assign({},sans,{fix:'art',serie:'10-50'}));A(c.p.fix==='biais'&&!c.parts.some(q=>q.k==='art'),'10f : trame 50 : pas de raccord au catalogue, coupe en biais');
+    A(batNorm({p:{L:900}}).p.fix==='biais','10g : un bâti enregistré en V1.9.0 garde ses coupes en biais');
     // ── 11. équerres, pieds, caches
     c=box({bas:100});
     A(nb(c,'brk')===16&&nb(c,'foot')===4,'11 : une équerre par jonction (8 traverses × 2 bouts), 4 pieds',[nb(c,'brk'),nb(c,'foot'),c.warns]);
@@ -83,8 +94,15 @@ const {loadApp}=require('./appvm.cjs');
       'rainure 6':[null,{L:300,P:300,H:300,bas:60,serie:'6-20'}],
       'traverses 45x90, montants 90x90':[null,{L:700,P:600,H:700,bas:150,montant:'90x90L',traverse:'45x90L'}],
       'trame 60':[null,{L:500,P:400,H:500,bas:100,serie:'10-60'}],
-      'renfort à 45°':[BR,{}],
-      'renforts à 45° dans un cadre':[batBoxSegs(batP({L:1000,P:600,H:800,bas:100})).concat([[[22.5,22.5,450],[350,22.5,777.5]],[[977.5,22.5,450],[650,22.5,777.5]]]),{}],
+      'renfort en biais à 45°':[BR,{fix:'biais'}],
+      'raccords articulés 45':[BR,{}],
+      'raccords articulés verrouillables 45':[BR,{fix:'ver'}],
+      'raccords articulés 20':[BR,{serie:'6-20'}],
+      'raccords articulés 30':[BR,{serie:'8-30'}],
+      'raccords articulés 40':[BR,{serie:'10-40'}],
+      'raccords articulés 60':[[[[0,0,0],[0,0,1000]],[[0,0,700],[900,0,700]],[[0,0,200],[500,0,700]]],{serie:'10-60'}],
+      'renforts en biais dans un cadre':[batBoxSegs(batP({L:1000,P:600,H:800,bas:100})).concat([[[22.5,22.5,450],[350,22.5,777.5]],[[977.5,22.5,450],[650,22.5,777.5]]]),{fix:'biais'}],
+      'renforts articulés dans un cadre':[batBoxSegs(batP({L:1000,P:600,H:800,bas:100})).concat([[[22.5,22.5,450],[350,22.5,777.5]],[[977.5,22.5,450],[650,22.5,777.5]]]),{}],
       'renfort à 30° et horizontal':[[[[0,0,0],[0,0,600]],[[0,0,500],[800,0,500]],[[800,0,500],[800,600,500]],[[0,0,500-400/Math.sqrt(3)],[400,0,500]],[[500,0,500],[800,300,500]]],{pieds:false}]
     };
     const kb=[];let pcs=0;
@@ -98,7 +116,7 @@ const {loadApp}=require('./appvm.cjs');
       I.inter.filter(x=>!/Pied/.test(x.a+x.b)&&x.v>0.01).slice(0,3).forEach(x=>kb.push(k+' : '+x.a.split(' › ').pop()+' / '+x.b.split(' › ').pop()+' '+x.v.toFixed(2)));
       out.log.push('   · '+k+' : '+q.calc.parts.length+' pièces'+(q.calc.warns.length?' ('+q.calc.warns.map(w=>w.txt.slice(0,40)).join(' ; ')+')':''));
       if(segs){const m=q.calc.mem.find(s=>s.role==='renfort'),it=I.items.find(x=>x.body===m.sp.name);
-        const full=I.items.find(x=>x.body==='Profilé 45x45L × '+stdF(q.calc.mem.find(s=>s.role==='montant').L)),sec=full.v/q.calc.mem.find(s=>s.role==='montant').L;
+        const full=I.items.find(x=>x.body===q.calc.mem.find(s=>s.role==='montant').sp.name),sec=full.v/q.calc.mem.find(s=>s.role==='montant').L;
         if(Math.abs(it.v-sec*(m.z1-m.z0))/it.v>0.002)kb.push(k+' : volume du renfort '+it.v.toFixed(0)+' ≠ '+(sec*(m.z1-m.z0)).toFixed(0));}
     }
     A(!kb.length,'24 : noyau : '+Object.keys(CAS).length+' bâtis, '+pcs+' pièces, aucune interférence',kb);

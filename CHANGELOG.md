@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1075 versions**, de `2026-09-28b` à `V1.9.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1076 versions**, de `2026-09-28b` à `V1.9.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12706,3 +12706,18 @@ pareil pour les aimant »
 - Limites : pas de calcul de résistance ; renforts inclinés coupés, mais sans fixation posée.
 - Tests : test_profiles_rexroth, test_accessoires_rexroth, test_bati_rexroth (12 bâtis, 344 pièces, aucune interférence
   au noyau réel, hors filetage des pieds).
+
+## V1.9.1 - Raccords articulés Rexroth, à l'angle voulu, posés aussi par le bâti (18/12/2026)
+
+Fred : « J'ai oublié les raccords angulaires, sur axe pour définir un angle »
+
+- **Onglet « Raccords articulés »** (48-composants-rexroth-accessoires, rexArt) : 12 modèles du catalogue MGE 15.0 (p. 4-2 à
+  4-10), du 20x20 au 60x60, simples, à levier ou verrouillables ; angle de −90° à +90°, par crans pour les verrouillables.
+  Cotes W, D, H du catalogue ; bras et têtes relevés sur ses dessins à l'échelle.
+- **Bâti** (48-composants-rexroth-bati) : les lignes inclinées reçoivent un raccord à chaque bout, axe sur la ligne tracée, et
+  un profilé coupé d'équerre, plus court. Au choix : raccord simple, verrouillable, ou coupe en biais comme en V1.9.0. Un
+  bâti enregistré en V1.9.0 garde ses coupes en biais. Raccord impossible (pas de rainure en face, pas la place, trame 50) :
+  coupe en biais, signalée.
+- Liste de coupe : raccords comptés par référence, taraudages M12 et perçages Ø11 des bouts de renfort.
+- Tests : test_accessoires_rexroth (chaque raccord à 5 ou 6 angles : un seul solide, volume constant), test_bati_rexroth
+  (19 bâtis, aucune interférence au noyau réel, hors filetage des pieds).

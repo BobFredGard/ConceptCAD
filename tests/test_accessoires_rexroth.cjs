@@ -11,7 +11,7 @@ const {loadApp}=require('./appvm.cjs');
   vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};confirm=function(){return true;};',ctx);
   const R=String.raw`
     const out={fails:[],log:[]};const A=(c,m)=>{if(!c)out.fails.push(m);else out.log.push(m);};
-    const KS=['rexBrk','rexInb','rexNut','rexCap','rexFoot'];
+    const KS=['rexBrk','rexInb','rexArt','rexNut','rexCap','rexFoot'];
     // toutes les combinaisons proposées par les listes d un onglet
     const all=k=>{
       const C=stdCat(k),res=[];
@@ -81,6 +81,11 @@ const {loadApp}=require('./appvm.cjs');
         }
       });
     }
+    // ── raccords articulés : à tout angle, les deux étriers ne se touchent que par l'axe → volume constant, un solide
+    REX_ART.forEach(r=>{
+      const V=[];(r[8]?[-90,-45,0,30,90]:[-90,-37,0,12.5,60,90]).forEach(a=>run(stdSpec('rexArt',{slot:String(r[2]),type:r[0],ang:String(a),cran:String(a)}),sh=>{V.push(occCoqueVolume(sh));const k=nSol(sh);if(k!==1)vb.push(r[1]+' à '+a+' : '+k+' solides');}));
+      if(V.some(v=>Math.abs(v-V[0])/V[0]>1e-4))vb.push(r[1]+' : volume variable '+V.map(v=>v.toFixed(0)).join(' '));
+    });
     A(!vb.length,'8 : noyau : '+n+' géométries rejouées, un seul solide chacune'+(vb.length?' — '+vb.slice(0,8).join(' ; '):''));
     return out;
   `;

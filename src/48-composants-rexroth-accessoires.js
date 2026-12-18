@@ -241,6 +241,52 @@ function rexFoot(st){
   return Object.assign(sp,{key:'REXACC|FOOT|'+r1+'|'+r2,desig:'Pied articulé '+M+' × '+L+', semelle Ø'+D+' (réf. '+prfRef(r1)+' + '+prfRef(r2)+')',name:'Pied articulé '+M+' × '+L+' Ø'+D,reach:D/2,
     info:'Tige '+M+' × '+L+' (réf. '+prfRef(r1)+') et semelle articulée Ø'+D+' en '+(inox?'inox':st.mat==='pa'?'polyamide noir':'zamak noir')+' (réf. '+prfRef(r2)+') · réglage '+V+' mm, articulation 10° · se visse dans l’alésage central taraudé '+M});
 }
+/* ── raccords articulés (V1.9.1, Fred : « les raccords angulaires, sur axe pour définir un angle ») : catalogue p. 4-2
+   à 4-10. Deux étriers identiques, platine et bras arrondis, emboîtés tête-bêche sur un axe. Repère : platine du bas
+   en z = 0, axe parallèle à y à la hauteur H ; angle 0 = profilés dans le prolongement, 90 = d'équerre, vers +x.
+   [clé, libellé, rainure, largeur W (plan de rotation), profondeur D, hauteur d'axe H, bras e, tête dépassante,
+   cran (0 : angle libre), genre, réf., réf. designLINE, matière, levier, préparation du bout du profilé]
+   Cotés au catalogue : W, D, H. Relevés sur ses dessins, à l'échelle : bras, têtes. */
+const REX_ART=[['20x20','20x20',6,20,20,16,2.7,1.9,0,'std','3842555659','3842555665','alu','',''],
+  ['30x30','30x30',8,30,30,25,4.8,0,0,'std','3842502683','3842538683','zamak','','D11'],
+  ['30x30v','30x30 verrouillable',8,30,30,29,15,4.5,7.5,'ver','3842562086','','zamak','3842564090',''],
+  ['40x40','40x40',10,40,40,34,5,5,0,'std','3842543401','3842538684','alu','',''],
+  ['40x40s','40x40 à levier (support)',10,40,40,34,5,5,0,'sup','3842543402','3842538685','alu','3842516847',''],
+  ['40x40v','40x40 verrouillable',10,40,40,34,20,5,5,'ver','3842562087','','zamak','3842516847',''],
+  ['45x45','45x45',10,45,45,36.5,5.7,5.5,0,'std','3842543403','3842538686','alu','',''],
+  ['45x45s','45x45 à levier (support)',10,45,45,36.5,5.7,5.5,0,'sup','3842543404','3842538687','alu','3842538607',''],
+  ['45x45v','45x45 verrouillable',10,45,45,36.5,22.5,4.5,5,'ver','3842546564','','zamak','3842538607',''],
+  ['45x45z','45x45 zamak, axe à 38 mm',10,45,45,38,5.7,0,0,'std','3842502684','','zamak','3842505144','M12'],
+  ['60x45','60x45',10,60,45,45.5,5.9,0,0,'std','3842502688','3842539799','zamak','3842505144','M12'],
+  ['60x60','60x60',10,60,60,45.5,5.9,0,0,'std','3842502687','3842539800','zamak','3842505144','M12']];
+function rexArtRow(k){return REX_ART.find(r=>r[0]===k)||REX_ART.find(r=>r[0]==='45x45');}
+function rexArt(st){
+  const r=rexArtRow(st.type),[k,lab,slot,W,D,H,e,hd,cran,g,r1,r2,mat,lev,prep]=r,R=W/2,J=0.2,dl=st.four==='dl'&&!!r2,ref=dl?r2:r1;
+  const a=+(cran?st.cran:st.ang)||0,rb=W*0.1,rh=W*0.19;
+  // contour tourné de t autour de l'axe ; demi-pièce décrite axe à l'origine, platine en bas
+  const rot=(P,t)=>{const c=Math.cos(t*Math.PI/180),s=Math.sin(t*Math.PI/180),f=q=>[+(q[0]*c+q[1]*s).toFixed(6),+(H-q[0]*s+q[1]*c).toFixed(6)];
+    return P.map(p=>p[2]?f(p).concat([{c:f(p[2].c),ccw:p[2].ccw}]):f(p));};
+  const plat=[[-R,-H],[R,-H],[R,-R-J],[-R,-R-J]],bras=[[-R,-H],[R,-H],[R,0],[0,R,{c:[0,0],ccw:true}],[-R,0,{c:[0,0],ccw:true}]];
+  const ops=[],ext=(n,y0,y1,o)=>ops.push(Object.assign({k:'ext',n,pl:'XZ',off:+y0.toFixed(4),h:+(y1-y0).toFixed(4)},o)),d=D/2;
+  [[0,1,'fixe'],[180+a,-1,'mobile']].forEach(([t,s,n])=>{
+    const arm=(u,v,m)=>ext(m+' '+n,s>0?u:-v,s>0?v:-u,{loops:[rot(bras,t)]});
+    ext('Platine '+n,-d,d,{loops:[rot(plat,t)]});
+    if(g==='ver')arm(J/2,d,'Bras');else{arm(d-e,d,'Bras extérieur');arm(-(d-e-J),-(d-2*e),'Bras intérieur');}
+  });
+  const cyl=(n,y0,y1,q)=>ext(n,y0,y1,{circ:[[0,H,q]]});
+  if(g==='std')[1,-1].forEach(s=>{cyl('Axe',s>0?d-2*e:-d,s>0?d:-(d-2*e),rb);if(hd)cyl('Tête',s>0?d-0.5:-d-hd,s>0?d+hd:-d+0.5,rh);});
+  else{cyl('Axe',-d,d,rb);cyl('Tête',d-0.5,d+hd,rh);}
+  const x0=R+W*0.9+D/2,side=(y0,y1,z0,z1)=>[[x0+y0,z0],[x0+y1,z0],[x0+y1,z1],[x0+y0,z1]];
+  const view={shapes:[rot(bras,0),rot(bras,180+a),side(-d,d,0,H-R),side(-d,d,H+R,2*H),side(d-e,d,H-R,H+R),side(-d,-d+e,H-R,H+R)],holes:[rexCirc(0,H,rb)],hid:[]};
+  const A=stdF(Math.abs(a)),sg=a<0?'−':'',nm='Raccord articulé '+lab;
+  const sp={key:'REXACC|ART|'+ref+'|'+a,norm:'Rexroth MGE 15.0',desig:nm+' à '+sg+A+'° (réf. '+prfRef(ref)+')',name:nm+' à '+sg+A+'°',reach:R,
+    mat:REX_MAT[mat],color:dl?REX_COL.dl:REX_COL.alu,ops,view,art:{nom:nm,a,H,prep},
+    info:nm+', rainure '+slot+' · réglé à '+sg+A+'° (0 = profilés dans le prolongement, 90 = d’équerre) · '+(cran?'denture par crans de '+stdF(cran)+'°':'angle libre, graduation de 15°')+
+      ' · axe à '+stdF(H)+' mm de chaque profilé · '+(prep==='M12'?'tarauder M12 le bout du profilé':prep==='D11'?'percer Ø11 au bout du profilé, connecteur 3 842 555 590 à ajouter':'vis autotaraudeuse au bout du profilé, aucun usinage')+
+      ' · visserie fournie (non dessinée)'+(lev?' · levier de serrage en option : réf. '+prfRef(lev):'')+' · réf. '+prfRef(ref)};
+  return sp;
+}
+function rexArtCrans(st){const c=rexArtRow(st.type)[8]||15,o=[];for(let v=-90;v<=90+1e-9;v+=c)o.push([String(v),stdF(v)+'°']);return o;}
 // ── onglets de la fenêtre « Profilés et accessoires »
 STD_CATS.push(
   {k:'rexBrk',lab:'Équerres',grp:'prof',fields:[
@@ -249,6 +295,12 @@ STD_CATS.push(
     {k:'four',lab:'Fourniture',opts:st=>{const f=rexBrkRow(st.type)[8][st.slot];return Object.keys(REX_FOUR).filter(k=>f[k]).map(k=>[k,REX_FOUR[k]]);},def:()=>'kit'}],gen:rexBrk},
   {k:'rexInb',lab:'Équerres intérieures',grp:'prof',fields:[
     {k:'type',lab:'Rainures (traverse / montant)',opts:()=>REX_INB.map(r=>[r[0],r[0]+(r[9]?' — sous la traverse':'')]),def:()=>'10 / 10'}],gen:rexInb},
+  {k:'rexArt',lab:'Raccords articulés',grp:'prof',fields:[
+    {k:'slot',lab:'Rainure',opts:()=>REX_SLOTS,def:()=>'10'},
+    {k:'type',lab:'Raccord',opts:st=>REX_ART.filter(r=>String(r[2])===st.slot).map(r=>[r[0],r[1]]),def:st=>({6:'20x20',8:'30x30',10:'45x45'})[st.slot]},
+    {k:'ang',lab:'Angle (°) : 0 = en ligne, 90 = d’équerre',show:st=>!rexArtRow(st.type)[8],num:{min:-90,max:90,step:1},opts:()=>[['45','45']],def:()=>'45'},
+    {k:'cran',lab:'Angle, par crans : 0 = en ligne, 90 = d’équerre',show:st=>!!rexArtRow(st.type)[8],opts:rexArtCrans,def:()=>'45'},
+    {k:'four',lab:'Finition',opts:st=>[['std','Standard']].concat(rexArtRow(st.type)[11]?[['dl','designLINE (peint)']]:[]),def:()=>'std'}],gen:rexArt},
   {k:'rexNut',lab:'Écrous et boulons',grp:'prof',fields:[
     {k:'type',lab:'Type',opts:()=>Object.keys(REX_NUT).map(k=>[k,REX_NUT[k].lab]),def:()=>'tnut'},
     {k:'mat',lab:'Matière',opts:st=>[['acier','Acier zingué'],['inox','Inox']].filter(m=>REX_NUT[st.type][m[0]]),def:()=>'acier'},
@@ -267,14 +319,15 @@ STD_CATS.push(
     {k:'tige',lab:'Tige',show:st=>st.type==='mod',opts:()=>REX_TIGE.map((r,i)=>[String(i),r[0]+' × '+r[1]+' (réglage '+r[2]+' mm)']),def:()=>'1'},
     {k:'D',lab:'Semelle',show:st=>st.type==='mod',opts:()=>REX_SEM.map(r=>[String(r[0]),'Ø'+r[0]]),def:()=>'44'},
     {k:'mat',lab:'Matière',show:st=>st.type==='mod',opts:()=>[['zn','Tige acier, semelle zamak noir'],['pa','Tige acier, semelle polyamide'],['inox','Tout inox']],def:()=>'zn'}],gen:rexFoot});
-Object.assign(STD_IC_CAT,{rexBrk:'rexBrk',rexInb:'rexInb',rexNut:'rexNut',rexCap:'rexCap',rexFoot:'rexFoot'});
+Object.assign(STD_IC_CAT,{rexBrk:'rexBrk',rexArt:'rexArt',rexInb:'rexInb',rexNut:'rexNut',rexCap:'rexCap',rexFoot:'rexFoot'});
 // Dessin (24 × 24) d'une famille d'accessoires, d'après la clé REXACC|… de la fiche
-function rexIcKind(k){const t=k.split('|')[1];return t==='BRK'?'rexBrk':t==='INB'?'rexInb':t==='NUT'?'rexNut':t==='FOOT'?'rexFoot':'rexCap';}
+function rexIcKind(k){const t=k.split('|')[1];return t==='BRK'?'rexBrk':t==='INB'?'rexInb':t==='ART'?'rexArt':t==='NUT'?'rexNut':t==='FOOT'?'rexFoot':'rexCap';}
 function rexIcBody(kind,S,E,fS,fV,dS){
   const p=(d,f)=>'<path d="'+d+'" fill="'+f+'" '+E+'/>';
   switch(kind){
     case 'rexBrk':return {d:dS,b:p('M3.5 20.5V3.5H6.2L20.5 17.8V20.5Z',fS)+p('M6.2 7.4V17.8H16.6Z','#eef1f4')+p('M9.5 17.8H13V20.5H9.5Z',S.hole)+p('M3.5 11H6.2V14.5H3.5Z',S.hole)};
     case 'rexInb':return {d:dS,b:p('M3 3.5H21V9H9V21H3Z',fS)+'<path d="M6 9V21M9 6.2H21" stroke="#56616e" stroke-width=".7" fill="none"/>'+stdIcEll(16,4.9,1.7,.9,S.hole)+stdIcEll(4.6,15.5,.9,1.7,S.hole)};
+    case 'rexArt':return {d:dS,b:p('M3.5 21.5V14.5A4.5 4.5 0 0 1 12.5 14.5V21.5Z',fS)+p('M4.8 11.3L14.6 1.5L21 7.9L11.2 17.7A4.5 4.5 0 0 1 4.8 11.3Z',fV)+stdIcEll(8,14.5,1.8,1.8,S.hole)};
     case 'rexNut':return {d:dS,b:p('M8 5H16V9.5H21V13L17 17.5H7L3 13V9.5H8Z',fS)+'<path d="M10 5V17.5M14 5V17.5" stroke="#56616e" stroke-width=".8" stroke-dasharray="2 1.2" fill="none"/>'};
     case 'rexCap':return {d:'',b:'<rect x="5.5" y="3.5" width="15" height="15" rx="2" fill="#6f747a" '+E+'/><rect x="3.5" y="5.5" width="15" height="15" rx="2" fill="#a9adb2" '+E+'/>'};
     case 'rexFoot':return {d:dS,b:p('M10.6 2.5H13.4V15H10.6Z',fS)+p('M8.6 8.2H15.4V10.6H8.6Z',fV)+p('M4 21.5V19L9.5 14.2H14.5L20 19V21.5Z','#4a4f56')};
