@@ -2995,7 +2995,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     // V1.5.4 : paliers en Z (Fred : « 1 = 1 passe, 2 = 2 passes, toujours en Z ») — chaque hauteur
     // de paroi entre deux arrêts est finie en N tours également répartis, le dernier au fond
     const NP=Math.max(1,Math.min(50,Math.round(+o.finPaliers)||1));
-    const rad=+o.radial>0?+o.radial:0;
+    const rad=faoLaisseFin(o.radial,D/2); // V1.8.37 : négative permise (Finition parois sous la cote)
     let z=zt;
     for(let i=0;i<stops.length;i++){
       const S=stops[i];
@@ -3284,7 +3284,8 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   }
   faoSliceCache=null;
   if(o.finSeul&&!faoNivPart){const lcF=isFinite(+o.finLc)&&+o.finLc>0?+o.finLc:1/0;
-    faoFinSansRedite(moves,chunkAt,plan,secu,lcF,finAirF,faoFinParoiFn(M,D/2,lcF));
+    // V1.8.37 : paroi cherchée au rayon + surépaisseur (une passe laissée à 0,3 de la paroi était retirée)
+    faoFinSansRedite(moves,chunkAt,plan,secu,lcF,finAirF,faoFinParoiFn(M,D/2+Math.max(0,faoLaisseFin(o.radial,D/2)),lcF));
     // V1.5.28 : petits bouts de tour faits au passage, plongées sans coupe retirées
     if(o.enRoute!==false){const nm=faoPetitsEnRoute(moves,0,D,secu,finCap?function(x,y){return finCap(x,y,D/2+0.5);}:null);
       if(nm!==moves){moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);}}

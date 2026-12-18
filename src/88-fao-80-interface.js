@@ -1745,8 +1745,10 @@ function faoOpCardElement(setup,op,i){
     rect4(); // Haut / Bas : onglet Hauteurs (faoPlanesCard)
     rp.appendChild(faoLab('Descente ap')); rp.appendChild(faoNumFx(op,'ap',op.ap,function(v){op.ap=Math.max(0.5,v);},48));
     if(op.type==='pocket'){ rp.appendChild(faoLab('Pas latéral')); rp.appendChild(faoNumFx(op,'ae',op.ae,function(v){op.ae=Math.max(0.5,v);},48)); }
-    rp.appendChild(faoLab('Parois')); rp.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1));
-    rp.appendChild(faoLab('Fond')); rp.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1));
+    // V1.8.37 : contour (passe de finition) — surépaisseur négative permise, au plus le rayon de la fraise
+    const lmC=op.type==='contour'?faoLaisseMinOp(setup,op,'2d'):0;
+    rp.appendChild(faoLab('Parois')); rp.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(lmC,v);},44,0.1,lmC<0?'Surépaisseur laissée sur les parois (mm). Négative : la fraise va au-delà de la cote (jusqu’à '+lmC+' mm).':undefined));
+    rp.appendChild(faoLab('Fond')); rp.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(lmC,v);},44,0.1,lmC<0?'Surépaisseur au-dessus du Bas (mm). Négative : sous le Bas (jusqu’à '+lmC+' mm).':undefined));
     rp.appendChild(faoLab('Arrondi')); rp.appendChild(faoNumFx(op,'arrondi',isFinite(+op.arrondi)?+op.arrondi:0,function(v){op.arrondi=Math.max(0,v);},48,0.5));
     faoEntryRows(rp,op,(function(){const t=faoToolById(setup,op.toolId);
       return t&&+t.d>0?+t.d:10;})());
@@ -1992,7 +1994,7 @@ function faoOpCardElement(setup,op,i){
     faoRestRows(d,setup,op);
     d.appendChild(faoH('Matière à laisser (mm)'));
     const gM=faoRow();
-    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur les parois (mm). 0 = à la cote.'));
+    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(faoLaisseMinOp(setup,op,'parois'),v);},48,0.1,'Matière laissée sur les parois (mm). 0 = à la cote. Négative : la fraise va au-delà de la cote (jusqu’à '+faoLaisseMinOp(setup,op,'parois')+' mm avec cette fraise).'));
     d.appendChild(gM);
   }else if(op.type==='geofinish'){
     // 2026-10-14-011 : fiche en sections (onglets) — Hauteurs, Passes, Entrées, Matière
@@ -2081,7 +2083,7 @@ function faoOpCardElement(setup,op,i){
     faoRestRows(d,setup,op); // V0.99.1 : brut restant aussi en finition
     d.appendChild(faoH('Matière à laisser (mm)'));
     const gM=faoRow();
-    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur toute la surface (mm). 0 = à la cote.'));
+    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(faoLaisseMinOp(setup,op,'3d'),v);},48,0.1,'Matière laissée sur toute la surface (mm). 0 = à la cote. Négative : la fraise creuse sous la surface (au plus le rayon de bout : '+faoLaisseMinOp(setup,op,'3d')+' mm avec cette fraise ; fraise droite : pas de négatif).'));
     d.appendChild(gM);
     const tG=faoToolById(setup,op.toolId);
     if(tG&&tG.kind==='flat'){

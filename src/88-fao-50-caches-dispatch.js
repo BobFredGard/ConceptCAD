@@ -714,7 +714,9 @@ function* faoOpMovesIt0(op,job){
   const D=faoOpToolD(op,tool);
   const sortie=(isFinite(+((job||{}).secu))?+job.secu:5);
   const base={toolD:D, secu:secu, sortie:sortie};
-  const RA=faoRA(op||{});
+  // V1.8.37 : Finition parois — la case « Surépaisseur » (op.laisse) est la laisse des parois ; elle
+  // n'arrivait pas au calcul (op.radial, resté à 0) ; négative permise
+  const RA=faoParoisOn(op)?{radial:faoLaisseFin(op.laisse,D/2),axial:0}:faoRA(op||{});
   // V1.3.19 : correction de cote (+ = la cote grandit, au Ø) — paroi déplacée de la moitié
   const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,tool)/2:0;
   let mv=[];

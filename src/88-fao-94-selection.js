@@ -210,7 +210,7 @@ function* faoGenGeoFinishIt(mesh,o){
   const D=isFinite(+o.toolD)&&+o.toolD>0?+o.toolD:8;
   const kind=o.kind||'ball';
   const Rc=kind==='flat'?0:(kind==='bull'?Math.min(D/2,isFinite(+o.cornerR)?+o.cornerR:D/2):D/2);
-  const L=isFinite(+o.laisse)&&+o.laisse>0?+o.laisse:0;
+  const L=faoLaisseFin(o.laisse,Rc); // V1.8.37 : négative permise (finition sous la cote)
   const R=Rc+L;
   const secu=isFinite(+o.secu)?+o.secu:5;
   const step=isFinite(+o.step)&&+o.step>0?+o.step:1;

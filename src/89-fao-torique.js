@@ -328,7 +328,7 @@ function faoBullRingLevel(C,z,moves,o){
 // et la passe de faces suivait la frontière des deux, case par case (escalier de
 // 0,5 mm le long de toutes les parois). Laisse du fond = cotes du plan.
 function faoTorusDropper(mesh,D,rc,laisse){
-  const L=isFinite(+laisse)&&+laisse>0?+laisse:0;
+  const L=faoLaisseFin(laisse,Math.max(0,D/2-rc)); // V1.8.37 : négative (finition parois) — cercle des centres réduit
   const R0=Math.max(0,D/2-rc)+L,rL=rc,reach=R0+rL+1e-6,cs=2;
   const V=mesh.v,T=mesh.t;
   let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;

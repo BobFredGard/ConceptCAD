@@ -166,10 +166,10 @@ function faoScDropper(mesh,kind,D,cornerR,laisse,nsRing){
   return faoDropMemoGet(mesh,'sc|'+kind+'|'+D+'|'+cornerR+'|'+laisse+'|'+nsRing,function(){return faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing);});
 }
 function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
-  const L=isFinite(+laisse)&&+laisse>0?+laisse:0;
   const Rt=D/2;
   const r=kind==='flat'?0:(kind==='bull'?Math.min(Rt,isFinite(+cornerR)?+cornerR:Rt):Rt);
-  const reach=Rt+L+1e-6;
+  const L=faoLaisseFin(laisse,kind==='flat'?Rt:r); // V1.8.37 : négative = outil réduit (parois creusées ; boule/torique : fond aussi)
+  const reach=Rt+Math.max(0,L)+1e-6;
   // Primitives UNIQUES à plat (sommets, arêtes, facettes) : une arête n'est
   // testée qu'une fois (et non par chacun de ses deux triangles), aucune
   // allocation par requête ; listes par cellule triées par Z max décroissant
@@ -333,10 +333,11 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
   const tip=function(x,y){
     const k=cell(x,y);
     if(k<0)return -1/0;
-    if(kind==='flat')return discTip(x,y,Rt+L,k);
+    if(kind==='flat')return discTip(x,y,Rt+L,k); // laisse en rayon seulement (fond = cotes du plan), négative comprise
     if(kind==='bull'&&r<Rt-1e-9){
       // torique : anneau de boules (rayon r+L) au rayon Rt−r + disque central
-      let h=discTip(x,y,Rt-r,k);
+      // (V1.8.37 : laisse négative — le disque descend aussi de |L|, comme les boules)
+      let h=discTip(x,y,Rt-r,k);if(L<0)h+=L;
       const rc=Rt-r;
       for(let s=0;s<NS;s++){
         const an=2*Math.PI*s/NS,px=x+rc*Math.cos(an),py=y+rc*Math.sin(an);
@@ -613,7 +614,7 @@ function* faoGenScallopIt(mesh,o){
   const D=isFinite(+o.toolD)&&+o.toolD>0?+o.toolD:8;
   const kind=o.kind||'ball';
   const Rc=kind==='flat'?0:(kind==='bull'?Math.min(D/2,isFinite(+o.cornerR)?+o.cornerR:D/2):D/2);
-  const L=isFinite(+o.laisse)&&+o.laisse>0?+o.laisse:0;
+  const L=faoLaisseFin(o.laisse,Rc); // V1.8.37 : négative permise (finition sous la cote)
   const R=Rc+L;
   const secu=isFinite(+o.secu)?+o.secu:5;
   const step=isFinite(+o.step)&&+o.step>0?+o.step:1;
@@ -673,7 +674,9 @@ function* faoGenScallopIt(mesh,o){
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=bx0+i*g,y=by0+j*g;zin[j*nx+i]=(!zoneAt||zoneAt(x,y))?1:0;}
   const V=new Array(nv);
   const inside=new Uint8Array(nv);
-  const inWin=function(z){return z>-1/0&&z>=zb&&z<=zt;};
+  // V1.8.37 : laisse négative — la pointe descend de |L| sous la surface : fenêtre Z décalée d'autant
+  const zbW=zb+Math.min(0,L),ztW=zt+Math.min(0,L);
+  const inWin=function(z){return z>-1/0&&z>=zbW&&z<=ztW;};
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const k=j*nx+i,x=bx0+i*g,y=by0+j*g;
     // descente seulement dans la zone et sur un anneau d'un nœud autour
@@ -692,7 +695,7 @@ function* faoGenScallopIt(mesh,o){
     const hm=+o.holeMax,seen=new Uint8Array(nv),plug=new Float32Array(nv).fill(NaN);
     let nPlug=0;
     for(let s0=0;s0<nv;s0++){
-      if(seen[s0]||inside[s0]||!zin[s0]||!(V[s0][2]>-1/0)||!(V[s0][2]<zb))continue;
+      if(seen[s0]||inside[s0]||!zin[s0]||!(V[s0][2]>-1/0)||!(V[s0][2]<zbW))continue;
       const comp=[s0];seen[s0]=1;let open=false,rim=-1/0,x0=1/0,x1=-1/0,y0=1/0,y1=-1/0;
       for(let q=0;q<comp.length;q++){const k=comp[q],i=k%nx,j=(k-i)/nx;
         if(V[k][0]<x0)x0=V[k][0];if(V[k][0]>x1)x1=V[k][0];if(V[k][1]<y0)y0=V[k][1];if(V[k][1]>y1)y1=V[k][1];
@@ -700,7 +703,7 @@ function* faoGenScallopIt(mesh,o){
         const nb=[k-1,k+1,k-nx,k+nx];
         for(let t=0;t<4;t++){const w=nb[t];
           if(inside[w]){ if(V[w][2]>rim)rim=V[w][2]; continue; }
-          if(!zin[w]||!(V[w][2]>-1/0)||!(V[w][2]<zb)){open=true;continue;} // bord de zone ou bosse : pas un trou
+          if(!zin[w]||!(V[w][2]>-1/0)||!(V[w][2]<zbW)){open=true;continue;} // bord de zone ou bosse : pas un trou
           if(!seen[w]){seen[w]=1;comp.push(w);}}}
       if(open||!(rim>-1/0))continue;
       if(Math.max(x1-x0,y1-y0)>hm+1e-9)continue;

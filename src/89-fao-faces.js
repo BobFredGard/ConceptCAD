@@ -206,7 +206,7 @@ function faoProtectParts(job,op){
 // qui vrille »).
 function faoProtectFn(job,op,kind,D,cr,laisse,model){
   const P=faoProtectParts(job,op);if(!P)return null;
-  const m=faoProtectM(op),L=(+laisse||0)+m;
+  const m=faoProtectM(op),L=Math.max(0,+laisse||0)+m; // V1.8.37 : laisse négative — les intouchables gardent toute leur marge
   const dR=faoScDropper(P.red,kind,D,kind==='flat'?0:cr,L);
   const dF=P.front?faoScDropper(P.front,kind,D,kind==='flat'?0:cr,L):null;
   const below=(dF&&model)?faoScDropper(model,'flat',0.4,0,0):null;

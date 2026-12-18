@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1067 versions**, de `2026-09-28b` à `V1.8.36` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1068 versions**, de `2026-09-28b` à `V1.8.37` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12578,3 +12578,13 @@ Fred : « FAO : Simulation -> Les couleurs bavent ! », « Manque de finesse » 
 **Correctif** : l'outil est choisi au pixel, par un vote pondéré des cases voisines : 4 colonnes de hauteur proche sur le dessus (88-fao-76 colonnes `faoTcVote`, 88-fao-77 lancer de rayons `rmTcSmooth`), 8 échantillons côté vide déjà taillés (88-fao-78 moteur lisse `faoSdTc`). La frontière devient une courbe douce, sans couleur mélangée (toujours la couleur d'un outil). Parois et flanc du brut inchangés.
 
 **Essai** sur la vraie carte graphique (Axe, surfaçage T1 puis finition boule T3, vue rapprochée de la frontière, avant / après) : dents de scie remplacées par une courbe dans les trois affichages ; gpu.spec « couleur par outil » vert (numéros, flanc du brut jamais coloré, shaders compilés).
+
+## V1.8.37 - FAO : surépaisseur négative dans les passes de finition (18/12/2026)
+
+Fred : « FAO -> Surépaisseurs négatives sont-elles possibles? » « pour les passes de finition » ; « Oui, autorise-les ».
+
+**Cause** : toutes les cases « Surépaisseur » refusaient une valeur négative (ramenée à 0), et les moteurs de finition (crêtes constantes, parallèle, géodésique, torique) l'écrasaient aussi à 0. Seul le contrôle de collision avec la pièce l'avait déjà prévue (`faoGardeTol`). En passant : la case « Surépaisseur » de la *Finition parois* n'arrivait pas au calcul (le moteur lisait `op.radial`, resté à 0), et une passe décalée de la paroi était ensuite retirée par le filtre « seulement les parois verticales » (paroi cherchée au rayon de la fraise seul).
+
+**Correctif** : 88-fao-10 `faoLaisseFin` (l'outil réduit garde au moins 0,01 mm de rayon) et `faoLaisseMinOp` (limite de la case selon la fraise : rayon de bout en 3D, fraise droite sans négatif ; D/2 pour parois et contour, D/2 − rayon de coin en torique). Cases ouvertes au négatif : Finition 3D, Finition parois, Géodésique, Contour (simple et profil, parois et fond) ; l'infobulle donne la limite. Moteurs : 89-fao-cretes (descente boule/torique sous la surface, disque du torique abaissé, fenêtre Z décalée de la laisse — sinon le fond creusé sortait de la fenêtre et devenait un trou), 88-fao-94 parallèle, 89-fao-geodesique, 89-fao-torique (cercle des centres réduit), 88-fao-90 finition parois (`rad`, paroi cherchée à D/2 + surépaisseur), 88-fao-50 (parois : `op.laisse` → laisse radiale). 89-fao-faces `faoProtectFn` : les intouchables gardent toute leur marge. PARCOURS_VER 2026-12-18-001 (finition parois avec surépaisseur positive : parcours changé).
+
+**Test** : test_fao_laisse_negative (19) — bornes, pointe boule/torique à ±0,2 sur un plan, fraise droite inchangée ; parallèle et crêtes constantes : fond de la cuvette à −0,15 / 0 / +0,15 ; finition parois D6 : x 22,8 … 77,2 à −0,2, 23,3 … 76,7 à +0,3 (aucune passe avant le correctif) ; marge des intouchables.

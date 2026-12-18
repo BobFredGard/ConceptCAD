@@ -198,7 +198,7 @@ function* faoGenGeodesicIt(model,drive,o){
   const kind=o.kind||'ball';
   if(kind==='flat'){diag.flat=1;return moves;} // contact ponctuel exigé (boule / torique)
   const Rt=D/2;
-  const L=isFinite(+o.laisse)&&+o.laisse>0?+o.laisse:0;
+  const L=faoLaisseFin(o.laisse,kind==='bull'?Math.min(Rt,isFinite(+o.cornerR)?+o.cornerR:Rt):Rt); // V1.8.37 : négative permise
   const secu=isFinite(+o.secu)?+o.secu:5;
   const step=isFinite(+o.step)&&+o.step>0?+o.step:1;
   const tol=isFinite(+o.tol)&&+o.tol>0?+o.tol:0.005;
@@ -664,7 +664,7 @@ function faoGeoFiche(d,setup,op){
   d.appendChild(faoH('Matière à laisser (mm)'));
   const gM=faoRow();
   gM.appendChild(faoLab('Surépaisseur'));
-  gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur les faces choisies (mm). 0 = à la cote.'));
+  gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(faoLaisseMinOp(setup,op,'3d'),v);},48,0.1,'Matière laissée sur les faces choisies (mm). 0 = à la cote. Négative : la fraise creuse sous les faces (au plus le rayon de bout : '+faoLaisseMinOp(setup,op,'3d')+' mm avec cette fraise).'));
   d.appendChild(gM);
   const tG=faoToolById(setup,op.toolId);
   if(tG&&tG.kind==='flat'){

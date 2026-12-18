@@ -21,7 +21,7 @@
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.36';
+const APP_VER='V1.8.37';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -39,7 +39,7 @@ const CACHE_VER='2026-12-08-008';
    fois en une journée) faisait donc rejouer tout le modèle à chaque ouverture. PARCOURS_VER ne vaut plus
    que pour les parcours (poste et fichier) : à changer quand un générateur faoGen* change ses
    parcours ; CACHE_VER reste pour le moteur de géométrie. Départ à la même valeur : rien à refaire. */
-const PARCOURS_VER='2026-12-08-008';
+const PARCOURS_VER='2026-12-18-001';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
