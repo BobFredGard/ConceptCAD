@@ -41,16 +41,18 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
   - **Sur des oblongs** (rondelles) : un clic dans un trou oblong pose une rondelle sur sa face, sur tous les oblongs identiques : dans l'axe du trou rond de la pièce du dessous (elle suit ce trou), ou au centre de l'oblong s'il n'y en a pas ou si on le choisit.
   - **Dans une rainure** : une clavette se pose au fond d'une rainure (fermée ou débouchante), par le centre de face ou contre un bout rond, et toutes les rainures identiques sont équipées.
   - **Modifier…** (propriétés ou clic droit) rouvre la fenêtre sur la pièce : toutes ses occurrences, ou celle-ci seulement.
-- **Profilés** (V1.9.0) : profilés aluminium Rexroth et leurs accessoires, dans leur propre fenêtre.
-  - 53 **profilés**, rainures 6, 8 et 10 (Rexroth n'a pas de rainure 5), coupés à la longueur voulue, d'équerre ou en biais jusqu'à 60° à chaque bout. Sections simplifiées : contour et rainures justes, intérieur allégé. Référence et masse du catalogue MGE 15.0.
+- **Profilés** (V1.9.0) : profilés aluminium et leurs accessoires, dans leur propre fenêtre. La marque se choisit en haut : **Bosch Rexroth** ou **FlexLink** (V1.9.2).
+  - Rexroth, 53 **profilés**, rainures 6, 8 et 10 (Rexroth n'a pas de rainure 5), coupés à la longueur voulue, d'équerre ou en biais jusqu'à 60° à chaque bout. Sections simplifiées : contour et rainures justes, intérieur allégé. Référence et masse du catalogue MGE 15.0.
   - **Accessoires** : équerres, équerres intérieures, écrous et boulons de rainure, caches, pieds articulés. Certaines cotes secondaires sont relevées sur les dessins du catalogue.
   - **Raccords articulés** (V1.9.1) : deux étriers sur un axe, réglés à l'angle voulu de −90° à +90° (0 = profilés en ligne, 90 = d'équerre). Du 20x20 au 60x60, à angle libre, à levier, ou verrouillables par crans de 5° (7,5° en 30x30). **Modifier…** change l'angle d'un raccord posé ; les profilés, eux, ne tournent pas avec.
+  - **FlexLink** (V1.9.2) : toutes les références des fiches 2026 des systèmes XC (trame 44), XF (trame 30) et XD (trame 22), soit 34 profilés et 171 accessoires : équerres, platines, liaisons cachées, articulations, écrous, caches, pieds, roulettes, cloisons, portes, goulottes de câbles, guidages. La fiche de chaque pièce dit ce qui n'est pas coté au catalogue et donc estimé. La visserie est indiquée, pas dessinée.
 - **Bâti** (V1.9.0) : construit une structure en profilés d'un coup.
   - Départ : un **cadre par dimensions** (longueur, profondeur, hauteur, étages, montants intermédiaires) ou **les lignes de vos esquisses** (une ligne pleine = un profilé, les traits de construction sont ignorés).
+  - **Marque** : Rexroth ou FlexLink (V1.9.2) ; chacune propose ses profilés, ses équerres et ses pieds. En FlexLink, les montants allégés et les gros montants reçoivent une platine d'extrémité et un pied M12, et la liste de coupe compte la visserie à commander.
   - Les profilés sont coupés à longueur ; équerres, pieds et caches sont posés au choix. Les cas sans équerre ou sans pied possible sont signalés.
   - **Liste de coupe** : longueurs, angles, quantités, références, masses, taraudages ; export pour tableur (CSV).
   - **Mettre à jour** après un changement de ligne ou de réglage (pas automatique) : les pièces ajoutées à la main restent. Un seul Ctrl+Z annule tout.
-  - Limites : géométrie seulement, pas la résistance ; les lignes inclinées reçoivent des raccords articulés à leur angle (V1.9.1), ou une coupe en biais à fixer soi-même ; pas de pied automatique sous les gros montants.
+  - Limites : géométrie seulement, pas la résistance ; les lignes inclinées reçoivent des raccords articulés à leur angle (V1.9.1), ou une coupe en biais à fixer soi-même ; pas de pied automatique sous les gros montants Rexroth, ni sous les montants FlexLink de 132 et 176.
 - **Aimants** (fenêtre à part depuis V1.9.0) : bibliothèque d'aimants réels, avec leurs caractéristiques, montrés en deux moitiés (pôle nord rouge, pôle sud vert).
   - Formes : disques, cylindres, cubes, pavés, anneaux, cônes tronqués, disques aimantés en travers, disques et pavés à visser à trous fraisés.
   - Clic droit sur un aimant posé : afficher ou masquer ses lignes de champ 3D, calculées dans l'air. Avec plusieurs aimants posés, les lignes suivent leur champ additionné (attraction, répulsion).

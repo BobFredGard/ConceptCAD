@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.9.1';
+const APP_VER='V1.9.2';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -29814,8 +29814,9 @@ function stdIcKind(std){
     return m.s==='ring'?'magRing':m.s==='cone'?'magCone':m.holes?'magCs':'magCyl';
   }
   if((cat==='iso'||cat==='ansi')&&st.type)return st.type==='fhc'?'fhc':'chc';
-  if(/^REXROTH\|/.test(k))return 'prof'; // profilé alu (48-composants-profiles)
+  if(/^(REXROTH|FLEXLINK)\|/.test(k))return 'prof'; // profilé alu (48-composants-profiles)
   if(/^REXACC\|/.test(k))return rexIcKind(k); // équerre, écrou, cache, pied (48-composants-rexroth-accessoires)
+  if(/^FLXACC\|/.test(k))return flxIcKind(k); // accessoire FlexLink (48-composants-rexroth-flexlink)
   if(/^EPAUL\|/.test(k))return 'epaul';
   if(/^ISO 10642\||FHCS\|/.test(k))return 'fhc';
   if(/^ISO 4762\||SHCS\|/.test(k))return 'chc';
@@ -29844,6 +29845,7 @@ function stdIcBody(kind,u){
   const dS=stdIcGrad(gS,S)+stdIcGrad(gV,STD_IC_PAL.face,true);
   const chamfer=(cx,cy,rx,ry)=>stdIcEll(cx,cy,rx,ry,'#f7f9fb','stroke="#9aa5b1" stroke-width=".4"');
   if(/^rex/.test(kind))return rexIcBody(kind,S,E,fS,fV,dS);
+  if(/^flx/.test(kind))return flxIcBody(kind,S,E,fS,fV,dS);
   switch(kind){
     case 'prof': // profilé alu : sa section (48-composants-profiles)
       return {d:'',b:'<path d="'+prfIcD()+'M12 10.3A1.7 1.7 0 1 0 12 13.7A1.7 1.7 0 1 0 12 10.3Z" fill-rule="evenodd" fill="#c9d1da" '+E+'/>'};
@@ -30797,9 +30799,11 @@ function stdDoc(sp){
       // profilé alu (48-composants-profiles) : section extrudée, puis alésages centraux débouchants
       const s=stdSketch(d,'Section','XY',0);stdLoop(s,prfOutline(o));
       F({type:'extrude',name:'Profilé',sketchId:s.id,distance:o.L,op:'add',mid:false,upto:null});
-      const sb=stdSketch(d,'Alésages','XY',-1),rb=PRF_SERIES[o.s].b/2;
-      prfBores(o).forEach(c=>sb.entities.push({id:skNewEid(sb),t:'circle',pc:addPoint(sb,c[0],c[1]),r:rb}));
-      F({type:'extrude',name:'Alésages Ø'+stdF(2*rb),sketchId:sb.id,distance:o.L+2,op:'cut',mid:false,upto:null});
+      const bo=prfBores(o);if(!bo.length&&!o.hol)return;
+      const sb=stdSketch(d,'Alésages','XY',-1),q=(o.hol||0)/2,same=!q&&bo.every(c=>c[2]===bo[0][2]);
+      if(q)stdLoop(sb,[[-q,-q],[q,-q],[q,q],[-q,q]]); // creux central d'un profilé allégé
+      bo.forEach(c=>sb.entities.push({id:skNewEid(sb),t:'circle',pc:addPoint(sb,c[0],c[1]),r:c[2]}));
+      F({type:'extrude',name:'Alésages'+(same?' Ø'+stdF(2*bo[0][2]):''),sketchId:sb.id,distance:o.L+2,op:'cut',mid:false,upto:null});
     }else if(o.k==='ext'){
       // esquisse (contours loops, cercles circ [x,y,r]) extrudée de h depuis off le long de la normale du plan
       const s=stdSketch(d,o.n,o.pl,o.off);(o.loops||[]).forEach(P=>stdLoop(s,P));
@@ -31457,8 +31461,8 @@ function stdSvg(sp){
   (sp.ops||[]).forEach(o=>{ // profilé : sa section
     if(o.k!=='prof')return;
     shapes.push(stdPolyPts(prfOutline(o)));
-    const rb=PRF_SERIES[o.s].b/2;
-    prfBores(o).forEach(c=>{const P=[];for(let i=0;i<32;i++){const a=i/32*2*Math.PI;P.push([c[0]+rb*Math.cos(a),c[1]+rb*Math.sin(a)]);}holes.push(P);});
+    prfBores(o).forEach(c=>holes.push(rexCirc(c[0],c[1],c[2])));
+    if(o.hol){const q=o.hol/2;holes.push([[-q,-q],[q,-q],[q,q],[-q,q]]);}
   });
   (sp.ops||[]).forEach(o=>{ // aimant pavé : de face, pôle nord en haut
     if(o.k==='mbox')shapes.push([[-o.a/2,0],[o.a/2,0],[o.a/2,o.h],[-o.a/2,o.h]]);
@@ -31469,7 +31473,7 @@ function stdSvg(sp){
     shapes.push(P.map(p=>[p[0],p[1]+o.b/2+gap/2]));
     shapes.push([[-o.L/2,-gap/2],[o.L/2,-gap/2],[o.L/2,-gap/2-o.h],[-o.L/2,-gap/2-o.h]]);
   });
-  if(sp.view){shapes.push(...sp.view.shapes.map(stdPolyPts));holes.push(...sp.view.holes);hid.push(...sp.view.hid);} // accessoires Rexroth
+  if(sp.view){shapes.push(...sp.view.shapes.map(stdPolyPts));holes.push(...sp.view.holes);hid.push(...sp.view.hid);} // accessoires de profilés
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   shapes.forEach(S=>S.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}));
   const k=Math.min((W-24)/Math.max(1e-6,x1-x0),(H-24)/Math.max(1e-6,y1-y0));
@@ -31492,7 +31496,7 @@ function stdCss(){
     '#stdDlg .stdHead{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);cursor:move;user-select:none}',
     '#stdDlg .stdHead b{font-size:.95rem}#stdDlg .stdHead button{padding:2px 8px}',
     '#stdDlg .stdTabs{display:flex;gap:4px;padding:8px 14px 0;flex-wrap:wrap}',
-    '#stdDlg .stdTabs button{padding:4px 10px;border-radius:8px 8px 0 0;font-size:.8rem}',
+    '#stdDlg .stdTabs button{padding:4px 10px;border-radius:8px 8px 0 0;font-size:.8rem}#stdDlg .stdMk button{border-radius:999px;padding:4px 14px}',
     '#stdDlg .stdTabs button.on{background:var(--primary);color:#fff}',
     '#stdDlg .stdBody{display:flex;gap:14px;padding:12px 14px;border-top:1px solid var(--border);flex-wrap:wrap}',
     '#stdDlg .stdForm{flex:1 1 260px;display:flex;flex-direction:column;gap:8px;min-width:0}',
@@ -31511,13 +31515,16 @@ function stdCss(){
 // V1.9.0 (Fred : « une fenêtre dédiée aux profilés et leurs accessoires, ne pas les mettre dans
 // Normalisés. C'est pareil pour les aimants ») : chaque catégorie appartient à une FENÊTRE (grp) ;
 // une fenêtre ne montre que ses onglets, sous son titre. Même mécanique pour les trois.
+const STD_MK={rex:'Bosch Rexroth',flx:'FlexLink'}; // V1.9.2 : marques de la fenêtre des profilés (mk d'une catégorie, Rexroth par défaut)
+const STD_PROF_KEY=/^(REXROTH|REXACC|FLEXLINK|FLXACC)\|/;
+function stdMkOf(k){return stdCat(k).mk||'rex';}
 const STD_GRP={std:{t:'🔩 Composants normalisés'},prof:{t:'Profilés et accessoires'},mag:{t:'🧲 Aimants'}};
 function stdGrpOf(k){return stdCat(k).grp||'std';}
 function stdCompGrp(c){
   // fenêtre (et dossier de l'arbre) d'un composant du catalogue : 'std', 'prof' ou 'mag'
   const S=c&&c.doc&&c.doc.std;if(!S)return null;
   if(S.mag||/^MAG:/.test(S.key||''))return 'mag';
-  if(/^REX(ROTH|ACC)\|/.test(S.key||''))return 'prof';
+  if(STD_PROF_KEY.test(S.key||''))return 'prof';
   return S.cat&&STD_CATS.some(x=>x.k===S.cat)?stdGrpOf(S.cat):'std';
 }
 function stdDlg(edit,cat){
@@ -31542,10 +31549,10 @@ function stdDlg(edit,cat){
   }
   w=document.createElement('div');w.id='stdDlg';w.dataset.grp=G;
   w.innerHTML='<div class="stdHead"><b>'+(G==='prof'?prfIcSvg()+' ':'')+STD_GRP[G].t+'</b><button title="Fermer (Échap)">✕</button></div>'+
-    '<div class="stdTabs"></div><div class="stdBody"><div class="stdForm"></div><div class="stdPrev"></div></div>'+
+    (G==='prof'?'<div class="stdTabs stdMk" role="group" aria-label="Marque"></div>':'')+'<div class="stdTabs"></div><div class="stdBody"><div class="stdForm"></div><div class="stdPrev"></div></div>'+
     (edit?'<div class="stdFoot"><span></span><button class="primary">✔ Toutes les occurrences</button><button>Celle-ci seulement</button><button>Fermer</button></div>'
       :'<div class="stdFoot"><span></span><button title="Cliquez un trou dans la vue : tous les trous identiques (simple, lamé, fraisé) reçoivent la pièce, en liaison rigide">🎯 Sur des trous…</button><button class="primary">➕ Insérer</button><button>Fermer</button></div>');
-  const tabs=w.querySelector('.stdTabs'),form=w.querySelector('.stdForm'),prev=w.querySelector('.stdPrev'),msg=w.querySelector('.stdFoot span');
+  const tabs=w.querySelector('.stdTabs:not(.stdMk)'),mks=w.querySelector('.stdMk'),form=w.querySelector('.stdForm'),prev=w.querySelector('.stdPrev'),msg=w.querySelector('.stdFoot span');
   const close=()=>w.remove();
   w.querySelector('.stdHead button').onclick=close;
   const [bHole,bIns,bClose]=w.querySelectorAll('.stdFoot button');bClose.onclick=close;
@@ -31573,7 +31580,12 @@ function stdDlg(edit,cat){
     // le formulaire est refait à chaque changement : le champ où l'on tabule garde le curseur
     const focusK=form.contains(document.activeElement)?document.activeElement.dataset.k:null;
     tabs.innerHTML='';stdUi.last[G]=C.k;
-    const mine=STD_CATS.filter(c=>(c.grp||'std')===G);tabs.style.display=mine.length>1?'':'none'; // un seul onglet : pas de rangée d'onglets
+    if(mks){ // choix de la marque : chacune retrouve son dernier onglet
+      const mk=stdMkOf(C.k);stdUi.last['prof:'+mk]=C.k;mks.innerHTML='';
+      Object.keys(STD_MK).forEach(m=>{const b=document.createElement('button');b.textContent=STD_MK[m];b.dataset.mk=m;b.setAttribute('aria-pressed',String(m===mk));if(m===mk)b.className='on';
+        b.onclick=()=>{if(m===stdMkOf(stdUi.cat))return;const l=stdUi.last['prof:'+m];stdUi.cat=l&&STD_CATS.some(c=>c.k===l)&&stdMkOf(l)===m?l:STD_CATS.find(c=>c.grp==='prof'&&(c.mk||'rex')===m).k;save();draw();};mks.appendChild(b);});
+    }
+    const mine=STD_CATS.filter(c=>(c.grp||'std')===G&&(!mks||(c.mk||'rex')===stdMkOf(C.k)));tabs.style.display=mine.length>1?'':'none'; // un seul onglet : pas de rangée d'onglets
     mine.forEach(c=>{const b=document.createElement('button');b.innerHTML=stdCatIcon(c.k)+' '+asmEsc(c.lab);if(c.k===C.k)b.className='on'; // V1.0.6 : même dessin que dans l'arbre et la timeline
       b.onclick=()=>{stdUi.cat=c.k;save();draw();};tabs.appendChild(b);});
     form.innerHTML='';
@@ -32041,18 +32053,21 @@ const PRF_REXROTH=[
 const PRF_OPEN={'':[0,1,2,3],'3N':[0,1,2],'2N':[0,1],'2NVS':[0,2],'1N':[0],'0N':[]};
 function prfRef(r){return r.replace(/^(\d)(\d{3})(\d{3})(\d{3})$/,'$1 $2 $3 $4');}
 function prfGrid(s){return s.replace(/H$/,'');}
-function prfRow(desig){return PRF_REXROTH.find(r=>r[0]===desig)||null;}
+const PRF_ALL=PRF_REXROTH.slice(); // toutes marques : FlexLink s'y ajoute (48-composants-rexroth-flexlink)
+function prfRow(desig){return PRF_ALL.find(r=>r[0]===desig)||null;}
+function prfCells(E,R){const n=Math.max(1,Math.round(E/R)),c=[];for(let i=0;i<n;i++)c.push((i-(n-1)/2)*R);return c;} // rainures d'une face de largeur E, depuis son milieu
 function prfOutline(o){
   // Contour extérieur parcouru dans le sens direct, arcs aux coins (format de stdLoop)
-  const S=PRF_SERIES[o.s],W=o.W,H=o.H,r=S.r,R=S.R,open=PRF_OPEN[o.v||'']||PRF_OPEN[''];
+  if(o.sec)return flxSec(o.sec).P; // section spéciale
+  const S=PRF_SERIES[o.s],W=o.W,H=o.H,r=o.r||S.r,R=S.R,open=PRF_OPEN[o.v||'']||PRF_OPEN[''];
   const sides=[ // coin de départ, sens, normale vers l'intérieur, longueur
     {p:[-W/2,-H/2],u:[1,0],n:[0,1],L:W},{p:[W/2,-H/2],u:[0,1],n:[-1,0],L:H},
     {p:[W/2,H/2],u:[-1,0],n:[0,-1],L:W},{p:[-W/2,H/2],u:[0,-1],n:[1,0],L:H}];
   const pts=[],P=(sd,s,dp)=>[+(sd.p[0]+sd.u[0]*s+sd.n[0]*dp).toFixed(6),+(sd.p[1]+sd.u[1]*s+sd.n[1]*dp).toFixed(6)];
   sides.forEach((sd,i)=>{
     const c=P(sd,r,r),a=P(sd,r,0);a.push({c,ccw:true});pts.push(a); // fin de l'arc du coin
-    if(open.indexOf(i)>=0)for(let k=0;k<sd.L/R;k++){
-      const s=R/2+k*R,w=S.w/2,cc=S.c/2;
+    if(open.indexOf(i)>=0)for(const k of prfCells(sd.L,R)){
+      const s=sd.L/2+k,w=S.w/2,cc=S.c/2;
       [[s-w,0],[s-w,S.t],[s-cc,S.t],[s-cc,S.e],[s-S.f,S.d],[s+S.f,S.d],[s+cc,S.e],[s+cc,S.t],[s+w,S.t],[s+w,0]]
         .forEach(q=>pts.push(P(sd,q[0],q[1])));
     }
@@ -32061,16 +32076,18 @@ function prfOutline(o){
   return pts;
 }
 function prfBores(o){
-  // Centres des alésages : un par case de la trame
+  // Alésages [x, y, rayon] : un par case de la trame, sauf liste propre au profilé (bo)
+  if(o.sec)return flxSec(o.sec).b;
+  if(o.bo)return o.bo;
   const S=PRF_SERIES[o.s],R=S.R,out=[];
-  for(let i=0;i<o.W/R;i++)for(let j=0;j<o.H/R;j++)out.push([-o.W/2+R/2+i*R,-o.H/2+R/2+j*R]);
+  prfCells(o.W,R).forEach(x=>prfCells(o.H,R).forEach(y=>out.push([x,y,S.b/2])));
   return out;
 }
-function prfRho(row){
-  // masse volumique ramenée à la section simplifiée (pleine) : la masse affichée est celle du catalogue
-  const o={s:row[1],W:row[2],H:row[3],v:row[7]},P=stdPolyPts(prfOutline(o)),rb=PRF_SERIES[o.s].b/2;
+function prfRho(kg,o){
+  // masse volumique ramenée à la section simplifiée : la masse affichée est celle du catalogue
+  const P=stdPolyPts(prfOutline(o));
   let a=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length];a+=(p[0]*q[1]-q[0]*p[1])/2;});
-  return +(row[5]*1000/(a-prfBores(o).length*Math.PI*rb*rb)).toFixed(4);
+  return +(kg*1000/(a-(o.hol||0)*(o.hol||0)-prfBores(o).reduce((s,b)=>s+Math.PI*b[2]*b[2],0))).toFixed(4);
 }
 function prfCut(st,W,H){
   // coupes d'onglet : angle de chaque bout (0 = d'équerre), dans la largeur (x) ou la hauteur (y) de la
@@ -32082,25 +32099,30 @@ function prfCut(st,W,H){
   if(a2){const f=u=>L-h*Math.abs(T(a2))+u*T(a2),b=Math.max(f(-g),f(g))+1;add('Coupe '+stdF(Math.abs(a2))+'°',[[-g,f(-g)],[g,f(g)],[g,b],[-g,b]]);}
   return {a1,a2,ax:x?'x':'y',ops,min:h*(Math.abs(T(a1))+Math.abs(T(a2)))*2};
 }
-function prfSpec(st){
-  const row=prfRow(st.prof)||PRF_REXROTH[0],[desig,s,W,H,ref,kg,lmax,v]=row,S=PRF_SERIES[s];
-  const L=+st.len,checks=[];
+function prfMake(row,st,m){
+  // fiche d'un profilé coupé, toutes marques ; m : {maker, pre (clé), norm, op, ref, refs (texte), info, tail}
+  const [desig,,W,H,,kg,lmax]=row,L=+st.len,checks=[];
   if(L>lmax)checks.push({lvl:'warn',txt:'Plus long que le profilé du catalogue ('+lmax+' mm) : il faudra deux longueurs.'});
   const C=prfCut(st,W,H),ang=C.a1||C.a2;
   if(ang&&L<=C.min+1)throw new Error('Trop court pour ces coupes d’angle : il faut plus de '+stdF(Math.ceil(C.min))+' mm.');
   const ca=ang?', coupes '+stdF(Math.abs(C.a1))+'° / '+stdF(Math.abs(C.a2))+'°':'';
   const lab=desig+' × '+stdF(L)+(ang?' '+stdF(Math.abs(C.a1))+'°-'+stdF(Math.abs(C.a2))+'°':'');
-  return {key:'REXROTH|'+desig+'|'+L+(ang?'|'+C.a1+'|'+C.a2+'|'+C.ax:''),norm:'Rexroth MGE 15.0',desig:desig+' × '+stdF(L)+ca+' (réf. '+prfRef(ref)+' / '+stdF(L)+')',
+  return {key:m.pre+'|'+desig+'|'+L+(ang?'|'+C.a1+'|'+C.a2+'|'+C.ax:''),norm:m.norm,desig:desig+' × '+stdF(L)+ca+' (réf. '+(m.refs||m.ref)+')',
     name:'Profilé '+lab,reach:Math.max(W,H)/2,checks,
-    info:S.lab+' · section '+W+' × '+H+' · réf. '+prfRef(ref)+' / L · '+stdF(kg)+' kg/m → '+stdF(+(kg*L/1000).toFixed(2))+' kg'+
-      ' · longueur maxi '+lmax+' mm'+(ang?ca+' (longueur hors tout, de pointe à pointe)':'')+' · section simplifiée (rainures et alésages aux cotes, intérieur plein)',
-    mat:{name:'Aluminium',rho:prfRho(row)},prf:{maker:'Rexroth',desig,ref,kg,L,a1:C.a1,a2:C.a2,ax:C.ax},ops:[{k:'prof',s,W,H,v,L}].concat(C.ops)};
+    info:m.info+(ang?ca+' (longueur hors tout, de pointe à pointe)':'')+m.tail,
+    mat:{name:'Aluminium',rho:prfRho(kg,m.op)},prf:{maker:m.maker,desig,ref:m.ref,kg,L,a1:C.a1,a2:C.a2,ax:C.ax},ops:[Object.assign({},m.op,{L})].concat(C.ops)};
+}
+function prfSpec(st){
+  const row=PRF_REXROTH.find(r=>r[0]===st.prof)||PRF_REXROTH[0],[,s,W,H,ref,kg,lmax,v]=row,L=+st.len;
+  return prfMake(row,st,{maker:'Rexroth',pre:'REXROTH',norm:'Rexroth MGE 15.0',op:{k:'prof',s,W,H,v},ref,refs:prfRef(ref)+' / '+stdF(L),
+    info:PRF_SERIES[s].lab+' · section '+W+' × '+H+' · réf. '+prfRef(ref)+' / L · '+stdF(kg)+' kg/m → '+stdF(+(kg*L/1000).toFixed(2))+' kg · longueur maxi '+lmax+' mm',
+    tail:' · section simplifiée (rainures et alésages aux cotes, intérieur plein)'});
 }
 STD_CATS.push({k:'prof',lab:'Profilés Rexroth',grp:'prof',fields:[
-  {k:'serie',lab:'Rainure et trame',opts:()=>Object.keys(PRF_SERIES).filter(k=>!/H$/.test(k)).map(k=>[k,PRF_SERIES[k].lab.replace(' (lourde)','')]),def:()=>'10-45'},
+  {k:'serie',lab:'Rainure et trame',opts:()=>Object.keys(PRF_SERIES).filter(k=>!/H$/.test(k)&&!PRF_SERIES[k].mk).map(k=>[k,PRF_SERIES[k].lab.replace(' (lourde)','')]),def:()=>'10-45'},
   {k:'prof',lab:'Profilé',opts:st=>PRF_REXROTH.filter(r=>prfGrid(r[1])===st.serie).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),
     def:st=>{const r=PRF_REXROTH.find(x=>prfGrid(x[1])===st.serie&&!x[7]);return r?r[0]:'';}},
-  {k:'len',lab:'Longueur coupée L (mm)',num:{min:10,max:6070,step:1},opts:()=>[['500','500'],['1000','1000']],def:()=>'500'},
+  {k:'len',lab:'Longueur coupée L (mm)',num:{min:10,max:20000,step:1},opts:()=>[['500','500'],['1000','1000']],def:()=>'500'},
   {k:'a1',lab:'Coupe du premier bout (°, 0 = d’équerre)',num:{min:-60,max:60,step:1},opts:()=>[['0','0']],def:()=>'0'},
   {k:'a2',lab:'Coupe de l’autre bout (°, 0 = d’équerre)',num:{min:-60,max:60,step:1},opts:()=>[['0','0']],def:()=>'0'},
   {k:'ax',lab:'Coupes inclinées',show:st=>!!(+st.a1||+st.a2),opts:()=>[['y','Dans la hauteur de la section'],['x','Dans la largeur de la section']],def:()=>'y'}],
@@ -32383,9 +32405,9 @@ const REX_ART=[['20x20','20x20',6,20,20,16,2.7,1.9,0,'std','3842555659','3842555
   ['60x45','60x45',10,60,45,45.5,5.9,0,0,'std','3842502688','3842539799','zamak','3842505144','M12'],
   ['60x60','60x60',10,60,60,45.5,5.9,0,0,'std','3842502687','3842539800','zamak','3842505144','M12']];
 function rexArtRow(k){return REX_ART.find(r=>r[0]===k)||REX_ART.find(r=>r[0]==='45x45');}
-function rexArt(st){
-  const r=rexArtRow(st.type),[k,lab,slot,W,D,H,e,hd,cran,g,r1,r2,mat,lev,prep]=r,R=W/2,J=0.2,dl=st.four==='dl'&&!!r2,ref=dl?r2:r1;
-  const a=+(cran?st.cran:st.ang)||0,rb=W*0.1,rh=W*0.19;
+function rexArtGeom(r,a){
+  // pièces et aperçu d'un raccord réglé à l'angle a (aussi : FlexLink XCFJ 44)
+  const [,,,W,D,H,e,hd,,g]=r,R=W/2,J=0.2,rb=W*0.1,rh=W*0.19;
   // contour tourné de t autour de l'axe ; demi-pièce décrite axe à l'origine, platine en bas
   const rot=(P,t)=>{const c=Math.cos(t*Math.PI/180),s=Math.sin(t*Math.PI/180),f=q=>[+(q[0]*c+q[1]*s).toFixed(6),+(H-q[0]*s+q[1]*c).toFixed(6)];
     return P.map(p=>p[2]?f(p).concat([{c:f(p[2].c),ccw:p[2].ccw}]):f(p));};
@@ -32401,6 +32423,11 @@ function rexArt(st){
   else{cyl('Axe',-d,d,rb);cyl('Tête',d-0.5,d+hd,rh);}
   const x0=R+W*0.9+D/2,side=(y0,y1,z0,z1)=>[[x0+y0,z0],[x0+y1,z0],[x0+y1,z1],[x0+y0,z1]];
   const view={shapes:[rot(bras,0),rot(bras,180+a),side(-d,d,0,H-R),side(-d,d,H+R,2*H),side(d-e,d,H-R,H+R),side(-d,-d+e,H-R,H+R)],holes:[rexCirc(0,H,rb)],hid:[]};
+  return {ops,view};
+}
+function rexArt(st){
+  const r=rexArtRow(st.type),[,lab,slot,W,,H,,,cran,,r1,r2,mat,lev,prep]=r,R=W/2,dl=st.four==='dl'&&!!r2,ref=dl?r2:r1;
+  const a=+(cran?st.cran:st.ang)||0,{ops,view}=rexArtGeom(r,a);
   const A=stdF(Math.abs(a)),sg=a<0?'−':'',nm='Raccord articulé '+lab;
   const sp={key:'REXACC|ART|'+ref+'|'+a,norm:'Rexroth MGE 15.0',desig:nm+' à '+sg+A+'° (réf. '+prfRef(ref)+')',name:nm+' à '+sg+A+'°',reach:R,
     mat:REX_MAT[mat],color:dl?REX_COL.dl:REX_COL.alu,ops,view,art:{nom:nm,a,H,prep},
@@ -32481,6 +32508,28 @@ const BAT_DEF={fix:'art',src:'box',L:1000,P:600,H:800,bas:100,etages:0,inter:0,n
   mode:'montants',turn:false,eq:'une',eqT:'',four:'kit',pieds:true,caps:'non'};
 const BAT_TOL=0.05;
 let batUi=null;
+/* V1.9.2 : ce qui change d'une marque à l'autre (tables FlexLink : 48-composants-rexroth-flexlink) */
+function batFlx(serie){return PRF_SERIES[serie].mk==='flx';}
+function batProfs(serie){return PRF_ALL.filter(r=>prfGrid(r[1])===serie);}
+function batArtInfo(p){ // raccord articulé choisi : hauteur d'axe H, cran, fiche à l'angle t
+  const k=(BAT_ART[p.serie]||{})[p.fix];if(!k)return null;
+  if(batFlx(p.serie))return {H:33,cran:0,spec:t=>flxSpec(k,{ang:t})};
+  const r=rexArtRow(k);return {H:r[5],cran:r[8],spec:t=>stdSpec('rexArt',{slot:p.serie.split('-')[0],type:k,ang:t,cran:t,four:'std'})};
+}
+function batInt(serie){ // équerre intérieure : {sp, A, B, dans : logée à côté de la traverse, sans place au-delà}
+  const slot=serie.split('-')[0];
+  if(batFlx(serie))return slot==='XC'?{sp:flxSpec('XMRY 20 B'),A:27,B:37,dans:true}:null;
+  const r=REX_INB.find(x=>x[0]===BAT_INB[slot]);return {sp:stdSpec('rexInb',{type:r[0]}),A:r[3],B:r[4],dans:slot==='6'};
+}
+function batBrk(p){ // équerre extérieure : {sp, A, B, W}
+  if(batFlx(p.serie)){const b=flxRow(p.eqT)[6].bat;return {sp:flxSpec(p.eqT),A:b[0],B:b[1],W:b[2]};}
+  const r=rexBrkRow(p.eqT);return {sp:stdSpec('rexBrk',{slot:p.serie.split('-')[0],type:p.eqT,four:p.four}),A:r[1],B:r[2],W:r[3]};
+}
+function batCaps(s,p){ // caches d'un bout : [{sp, dy}] ; null si le catalogue n'en a pas
+  if(batFlx(p.serie)){const m=/^(.*?)( \(2\))?$/.exec(s.row[8]),sp=flxSpec(m[1]);return (m[2]?[-s.H/4,s.H/4]:[0]).map(dy=>({sp,dy}));}
+  const d=s.row[0].replace(/ .*/,''),c=REX_CAP.find(r=>r[0]===d)||REX_CAP.find(r=>r[0]===d.replace(/S?L$/,''));
+  return c?[{sp:stdSpec('rexCap',{type:'bout',sec:c[0],col:p.caps}),dy:0}]:null;
+}
 /* ── calcul pur : segments → pièces ── */
 function batP(o){
   // réglages complétés et bornés (fichier, mémoire de la fenêtre)
@@ -32488,15 +32537,15 @@ function batP(o){
   num('L',50,20000);num('P',50,20000);num('H',50,20000);num('bas',0,20000);num('etages',0,20);num('inter',0,20);
   p.etages=Math.round(p.etages);p.inter=Math.round(p.inter);
   if(!BAT_EQ[p.serie])p.serie='10-45';
-  const of=d=>{const r=prfRow(d);return r&&prfGrid(r[1])===p.serie;},d0=PRF_REXROTH.find(r=>prfGrid(r[1])===p.serie&&!r[7])[0];
+  const of=d=>{const r=prfRow(d);return r&&prfGrid(r[1])===p.serie;},d0=batProfs(p.serie).find(r=>!r[7])[0],flx=batFlx(p.serie);
   ['montant','traverse','renfort'].forEach(k=>{if(!of(p[k]))p[k]=d0;});
   if(p.src!=='sk')p.src='box';if(p.mode!=='traverses')p.mode='montants';
-  if(['non','une','deux','int'].indexOf(p.eq)<0)p.eq='une';
-  if(['non','gris','noir'].indexOf(p.caps)<0)p.caps='non';
+  if(['non','une','deux','int'].indexOf(p.eq)<0||(p.eq==='int'&&!batInt(p.serie)))p.eq='une';
+  if(['non','gris','noir'].indexOf(p.caps)<0)p.caps='non';if(flx&&p.caps==='noir')p.caps='gris';
   if(p.fix!=='biais'&&!(BAT_ART[p.serie]||{})[p.fix])p.fix=(BAT_ART[p.serie]||{}).art?'art':'biais';
   const slot=p.serie.split('-')[0],T=batBrkTypes(p.serie);
   if(T.indexOf(p.eqT)<0)p.eqT=BAT_EQ[p.serie];
-  const f=rexBrkRow(p.eqT)[8][slot];if(!f[p.four]||/810$/.test(p.four))p.four=['kit','dl','solo'].find(k=>f[k]);
+  if(!flx){const f=rexBrkRow(p.eqT)[8][slot];if(!f[p.four]||/810$/.test(p.four))p.four=['kit','dl','solo'].find(k=>f[k]);}
   p.turn=!!p.turn;p.pieds=!!p.pieds;
   p.non=Array.isArray(p.non)?p.non.filter(x=>typeof x==='string'):[]; // esquisses écartées : une nouvelle compte d'office
   return p;
@@ -32509,6 +32558,7 @@ function batNorm(b){
 }
 function batBrkTypes(serie){ // équerres d'une seule rangée qui tiennent sur la largeur d'une trame
   const [slot,R]=serie.split('-');
+  if(batFlx(serie))return FLX.filter(r=>r[0]==='BRK'&&r[1]===slot&&r[6].bat).map(r=>r[2]);
   return REX_BRK.filter(r=>r[8][slot]&&r[3]<=+R&&['kit','dl','solo'].some(k=>r[8][slot][k])).map(r=>r[0]);
 }
 function batBoxLines(p){
@@ -32591,7 +32641,7 @@ function batBoxHit(A,B){
   return T.every(n=>Math.abs(V.dot(D,n))<r(A,n)+r(B,n)-0.1);
 }
 function batCalc(raw,o){
-  const V=asmV,p=batP(o),warns=[],S=batClean(raw,p,warns),R=+p.serie.split('-')[1],slot=p.serie.split('-')[0];
+  const V=asmV,p=batP(o),warns=[],S=batClean(raw,p,warns),R=+p.serie.split('-')[1],slot=p.serie.split('-')[0],flx=batFlx(p.serie);
   const half=(m,v)=>Math.abs(V.dot(v,m.x))*m.W/2+Math.abs(V.dot(v,m.y))*m.H/2,once=new Set();
   const say=(k,txt)=>{if(!once.has(k)){once.add(k);warns.push({lvl:'warn',txt});}};
   S.forEach(s=>{
@@ -32601,19 +32651,20 @@ function batCalc(raw,o){
     s.end=[null,null];
   });
   // ── bouts, de la ligne la plus forte à la plus faible
-  const cells=E=>{const c=[];for(let i=0;i<Math.round(E/R);i++)c.push(-E/2+R/2+i*R);return c;};
+  const cells=E=>prfCells(E,R);
   const openAt=(m,v)=>{const f=V.dot(v,m.y)<-0.99?0:V.dot(v,m.x)>0.99?1:V.dot(v,m.y)>0.99?2:V.dot(v,m.x)<-0.99?3:-1;return (PRF_OPEN[m.row[7]||'']||[]).indexOf(f)>=0;};
   // raccord articulé entre le bout de s et la face de b.t : axe à H de la face, sur la ligne ; null si impossible
   const artAt=(s,N,inn,b)=>{
+    if(flx&&s.row[9]==='L'){say('creux','Le raccord articulé se visse dans l’alésage central : choisissez un renfort XCBM 44, le '+s.row[0]+' n’en a pas.');return null;}
     if(Math.abs(s.W-R)>0.1||Math.abs(s.H-R)>0.1||!openAt(b.t,b.n))return null;
     const a=Math.acos(Math.min(1,b.sn))*180/Math.PI,x=V.mul(V.sub(inn,V.mul(b.n,b.sn)),1/b.cs),y=V.cross(b.n,x);
     if(!cells(2*half(b.t,y)).some(c=>Math.abs(c)<0.1))return null;
-    let k=BAT_ART[p.serie][p.fix];const cran=rexArtRow(k)[8];
-    if(cran&&Math.abs(a/cran-Math.round(a/cran))*cran>0.05){k=BAT_ART[p.serie].art;say('cran','Un renfort n’est pas à un angle de la denture (crans de '+stdF(cran)+'°) : raccord articulé simple posé à la place.');}
-    const ver=!!rexArtRow(k)[8],H=rexArtRow(k)[5],P=V.add(N,V.mul(inn,(b.h+H)/b.sn)),u=V.dot(V.sub(P,b.t.a),b.t.d),l=V.dot(V.sub(b.t.b,b.t.a),b.t.d),[e0,e1]=b.t.end;
+    let q=batArtInfo(p);const cran=q.cran;
+    if(cran&&Math.abs(a/cran-Math.round(a/cran))*cran>0.05){q=batArtInfo(Object.assign({},p,{fix:'art'}));say('cran','Un renfort n’est pas à un angle de la denture (crans de '+stdF(cran)+'°) : raccord articulé simple posé à la place.');}
+    const ver=!!q.cran,H=q.H,P=V.add(N,V.mul(inn,(b.h+H)/b.sn)),u=V.dot(V.sub(P,b.t.a),b.t.d),l=V.dot(V.sub(b.t.b,b.t.a),b.t.d),[e0,e1]=b.t.end;
     if(u-R/2<-(e0?e0.off:0)-0.01||u+R/2>l+(e1?e1.off:0)+0.01)return null;
     const t=ver?String(Math.round(a*10)/10):String(+a.toFixed(2)),o=V.sub(P,V.mul(b.n,H));
-    return {off:-((b.h+H)/b.sn+H),sp:stdSpec('rexArt',{slot,type:k,ang:t,cran:t,four:'std'}),fr:{o,x,y,z:b.n},t:b.t,
+    return {off:-((b.h+H)/b.sn+H),sp:q.spec(t),fr:{o,x,y,z:b.n},t:b.t,
       box:[{c:V.add(o,V.mul(b.n,H/2)),ax:[x,y,b.n],h:[R/2,R/2,H/2]},{c:V.add(P,V.mul(inn,H/2)),ax:[V.cross(y,inn),y,inn],h:[R/2,R/2,H/2]}]};
   };
   const joints=[];let obl=false;
@@ -32659,7 +32710,7 @@ function batCalc(raw,o){
     const lo=s.z0-T(E0.a),L=Math.floor((s.z1+T(E1.a)-lo)*100+1e-4)/100; // au centième, jamais plus long que la place
     if(L<20||L<=2*(T(E0.a)+T(E1.a))+1){say('court','Une ligne est trop courte une fois les profilés coupés : elle est ignorée.');s.ko=true;return;}
     if(L>s.row[6])say('long','Un profilé dépasse la longueur maxi du catalogue ('+s.row[6]+' mm) : il faudra le faire en deux.');
-    s.L=L;s.sp=stdSpec('prof',{serie:p.serie,prof:s.row[0],len:String(L),a1:String(E0.a),a2:String(E1.a),ax});
+    s.L=L;s.sp=stdSpec(flx?'flxProf':'prof',{serie:p.serie,sys:slot,prof:s.row[0],len:String(L),a1:String(E0.a),a2:String(E1.a),ax});
     s.fr={o:V.add(s.a,V.mul(s.d,lo)),x:s.x,y:s.y,z:s.d};
     s.box={c:V.add(s.a,V.mul(s.d,(s.z0+s.z1)/2)),ax:[s.x,s.y,s.d],h:[s.W/2,s.H/2,(s.z1-s.z0)/2]};
     mem.push(s);
@@ -32682,8 +32733,7 @@ function batCalc(raw,o){
   if(gene)warns.push({lvl:'warn',txt:gene+' raccord(s) articulé(s) touchent une autre pièce : éloignez le renfort de l’angle.'});
   // ── équerres
   if(p.eq!=='non'){
-    const int=p.eq==='int',brk=int?stdSpec('rexInb',{type:BAT_INB[slot]}):stdSpec('rexBrk',{slot,type:p.eqT,four:p.four});
-    const r=int?REX_INB.find(x=>x[0]===BAT_INB[slot]):rexBrkRow(p.eqT),A=int?r[3]:r[1],B=int?r[4]:r[2],W=r[3],kept=taken;let none=0;
+    const int=p.eq==='int',{sp:brk,A,B,W,dans}=int?batInt(p.serie):batBrk(p),kept=taken;let none=0;
     joints.forEach(J=>{
       const {s,t,N,inn,h}=J;if(s.ko||t.ko)return;
       const w3=V.cross(inn,t.d),cs=cells(2*half(s,w3)),ct=cells(2*half(t,w3)),C=cs.filter(a=>ct.some(b=>Math.abs(a-b)<0.1));
@@ -32692,8 +32742,8 @@ function batCalc(raw,o){
       const want=p.eq==='deux'?2:1;let n=0;
       sides.forEach(q=>{
         if(n>=want||s.L<A||!openAt(s,q.z)||!openAt(t,inn))return;
-        if(!(int&&slot==='6')&&q.av<q.hs+B-(int?10:0)-1e-6)return;
-        const O=V.add(N,V.add(V.mul(inn,h),V.mul(q.z,q.hs))),fl=int&&slot!=='6';
+        if(!dans&&q.av<q.hs+B-(int?10:0)-1e-6)return;
+        const O=V.add(N,V.add(V.mul(inn,h),V.mul(q.z,q.hs))),fl=int&&!dans;
         let k=0;
         C.forEach(c=>{
           const z=fl?V.mul(q.z,-1):q.z,o=V.add(O,V.mul(w3,c)),fr={o,x:inn,y:V.cross(z,inn),z};
@@ -32713,21 +32763,21 @@ function batCalc(raw,o){
   // ── pieds : sous les montants qui touchent le bas ; caches : bouts libres restants
   const low=Math.min(...mem.filter(s=>s.role==='montant'&&s.end[0].free).map(s=>s.a[2]+s.z0)),foot=new Set();
   if(p.pieds){
-    const F={6:[{type:'fix',fix:'M6'},26],8:[{type:'mod',tige:'0',D:'29',mat:'zn'},35],10:[{type:'mod',tige:'1',D:'44',mat:'zn'},35]}[slot],sp=stdSpec('rexFoot',F[0]);let gros=0;
+    const F=flx?null:{6:[{type:'fix',fix:'M6'},26],8:[{type:'mod',tige:'0',D:'29',mat:'zn'},35],10:[{type:'mod',tige:'1',D:'44',mat:'zn'},35]}[slot],un=flx?null:[{sp:stdSpec('rexFoot',F[0]),dz:-F[1]}];let gros=0;
     mem.forEach(s=>{
       if(s.role!=='montant'||!s.end[0].free||s.a[2]+s.z0>low+1)return;
-      if(s.W>R||s.H>R){gros++;return;} // pas d'alésage au centre de la section
-      foot.add(s);parts.push({k:'foot',sp,fr:{o:[s.a[0],s.a[1],s.a[2]+s.z0-F[1]],x:[1,0,0],y:[0,1,0],z:[0,0,1]}});
+      const q=flx?flxFeet(s.row):s.W>R||s.H>R?null:un;if(!q){gros++;return;} // pas d'alésage au centre de la section
+      foot.add(s);q.forEach((g,i)=>parts.push({k:i<q.length-1?'plat':'foot',sp:g.sp,fr:{o:[s.a[0],s.a[1],s.a[2]+s.z0+g.dz],x:s.x,y:s.y,z:[0,0,1]}}));
     });
     if(gros)warns.push({lvl:'warn',txt:gros+' montant(s) sans pied : pas d’alésage au centre de cette section, il faut une plaque de base.'});
     else if(!foot.size)warns.push({lvl:'warn',txt:'Aucun pied posé : aucun montant ne descend jusqu’en bas (traverse basse à 0, ou montage « traverses d’un seul tenant »).'});
   }
   if(p.caps!=='non')mem.forEach(s=>[0,1].forEach(e=>{
     if(!s.end[e].free||(!e&&foot.has(s)))return;
-    const d=s.row[0].replace(/ .*/,''),c=REX_CAP.find(r=>r[0]===d)||REX_CAP.find(r=>r[0]===d.replace(/S?L$/,''));
-    if(!c){say('cap','Pas de cache au catalogue pour le profilé '+d+'.');return;}
-    const z=e?s.d:s.d.map(v=>-v);
-    parts.push({k:'cap',sp:stdSpec('rexCap',{type:'bout',sec:c[0],col:p.caps}),fr:{o:V.add(s.a,V.mul(s.d,e?s.z1:s.z0)),x:s.x,y:V.cross(z,s.x),z}});
+    const c=batCaps(s,p);
+    if(!c){say('cap','Pas de cache au catalogue pour le profilé '+s.row[0]+'.');return;}
+    const z=e?s.d:s.d.map(v=>-v),o=V.add(s.a,V.mul(s.d,e?s.z1:s.z0));
+    c.forEach(q=>parts.push({k:'cap',sp:q.sp,fr:{o:V.add(o,V.mul(s.y,q.dy)),x:s.x,y:V.cross(z,s.x),z}}));
   }));
   return {p,parts,warns,mem,obl,renforts:mem.some(s=>s.role==='renfort')};
 }
@@ -32735,23 +32785,24 @@ function batCalc(raw,o){
 function batRows(list){
   // [{sp, qty}] → {prof:[…], acc:[…], notes, m (mètres), kg (profilés)}
   const by=new Map();list.forEach(q=>{const r=by.get(q.sp.key);if(r)r.qty+=q.qty||1;else by.set(q.sp.key,{sp:q.sp,qty:q.qty||1});});
-  const prof=[],acc=[],taps={},prep={};
+  const prof=[],acc=[],taps={},prep={},vis={};
   by.forEach(({sp,qty})=>{
-    const refs=sp.key.split('|').filter(x=>/^3842\d{6}$/.test(x)).map(prfRef).join(' + ');
-    if(sp.prf)prof.push({desig:sp.prf.desig,ref:prfRef(sp.prf.ref),L:sp.prf.L,a1:Math.abs(sp.prf.a1),a2:Math.abs(sp.prf.a2),par:sp.prf.a1*sp.prf.a2>0,qty,m:sp.prf.L*qty/1000,kg:sp.prf.kg*sp.prf.L*qty/1000});
+    const refs=sp.ref||sp.key.split('|').filter(x=>/^3842\d{6}$/.test(x)).map(prfRef).join(' + ');
+    Object.keys(sp.mount||{}).forEach(k=>{vis[k]=(vis[k]||0)+sp.mount[k]*qty;});
+    if(sp.prf)prof.push({desig:sp.prf.desig,ref:sp.prf.maker==='FlexLink'?prfRow(sp.prf.desig)[4]:prfRef(sp.prf.ref),flx:sp.prf.maker==='FlexLink',L:sp.prf.L,a1:Math.abs(sp.prf.a1),a2:Math.abs(sp.prf.a2),par:sp.prf.a1*sp.prf.a2>0,qty,m:sp.prf.L*qty/1000,kg:sp.prf.kg*sp.prf.L*qty/1000});
     else if(sp.art){ // un même raccord réglé à plusieurs angles : une seule ligne
       const r=acc.find(x=>x.ref===refs);if(r)r.qty+=qty;else acc.push({name:sp.art.nom,ref:refs,qty});
       if(sp.art.prep)prep[sp.art.prep]=(prep[sp.art.prep]||0)+qty;
-    }else{acc.push({name:sp.name,ref:refs,qty});const M=sp.cat==='rexFoot'&&/ (M\d+)/.exec(sp.name);if(M)taps[M[1]]=(taps[M[1]]||0)+qty;}
+    }else{acc.push({name:sp.name,ref:refs,qty});const M=sp.tap?sp.tap!=='M12'&&[0,sp.tap]:sp.cat==='rexFoot'&&/ (M\d+)/.exec(sp.name);if(M)taps[M[1]]=(taps[M[1]]||0)+qty;}
   });
   prof.sort((a,b)=>a.desig.localeCompare(b.desig)||b.L-a.L);acc.sort((a,b)=>a.name.localeCompare(b.name));
   return {prof,acc,notes:Object.keys(taps).map(M=>'À tarauder '+M+' : un bout (alésage central) de '+taps[M]+' montant(s), pour les pieds.').concat(
-      prep.M12?['À tarauder M12 : '+prep.M12+' bout(s) de renfort, pour les raccords articulés.']:[],prep.D11?['À percer Ø11 : '+prep.D11+' bout(s) de renfort, avec un connecteur 3 842 555 590 chacun (à ajouter à la commande).']:[]),
+      prep.M12?['À tarauder M12 : '+prep.M12+' bout(s) de renfort, pour les raccords articulés.']:[],prep.M8?['À tarauder M8 : '+prep.M8+' bout(s) de renfort, pour les supports articulés.']:[],Object.keys(vis).length?['Visserie FlexLink à commander en plus : '+Object.keys(vis).map(k=>vis[k]+' '+k).join(', ')+'.']:[],prep.D11?['À percer Ø11 : '+prep.D11+' bout(s) de renfort, avec un connecteur 3 842 555 590 chacun (à ajouter à la commande).']:[]),
     m:prof.reduce((s,r)=>s+r.m,0),kg:prof.reduce((s,r)=>s+r.kg,0)};
 }
 function batTreeList(cid){
-  // profilés et accessoires Rexroth posés sous un composant (ceux ajoutés à la main compris)
-  return asmInstances(cid).filter(i=>i.path.length).map(i=>asmComp(i.comp)).filter(c=>c&&c.doc&&c.doc.std&&/^REX(ROTH|ACC)\|/.test(c.doc.std.key)).map(c=>{
+  // profilés et accessoires posés sous un composant (ceux ajoutés à la main compris)
+  return asmInstances(cid).filter(i=>i.path.length).map(i=>asmComp(i.comp)).filter(c=>c&&c.doc&&c.doc.std&&STD_PROF_KEY.test(c.doc.std.key)).map(c=>{
     const S=stdStateOf(c.doc.std);return S?{sp:stdSpec(S.cat,S.st),qty:1}:null;}).filter(Boolean);
 }
 function batCutTxt(r){return !r.a1&&!r.a2?'d’équerre':stdF(+r.a1.toFixed(1))+'° / '+stdF(+r.a2.toFixed(1))+'°'+(r.a1&&r.a2?(r.par?' (parallèles)':' (opposées)'):'');}
@@ -32759,7 +32810,7 @@ function batCsv(R){
   // tableur français : point-virgule, virgule décimale, accents lisibles par Excel (BOM)
   const n=(v,d)=>(+v.toFixed(d)).toString().replace('.',','),q=s=>/[;"\n]/.test(s)?'"'+String(s).replace(/"/g,'""')+'"':s;
   const L=[['Désignation','Référence','Longueur (mm)','Coupes','Quantité','Total (m)','Masse (kg)']];
-  R.prof.forEach(r=>L.push(['Profilé '+r.desig,r.ref+' / '+n(r.L,2),n(r.L,2),batCutTxt(r),r.qty,n(r.m,3),n(r.kg,2)]));
+  R.prof.forEach(r=>L.push(['Profilé '+r.desig,r.ref+(r.flx?'':' / '+n(r.L,2)),n(r.L,2),batCutTxt(r),r.qty,n(r.m,3),n(r.kg,2)]));
   L.push(['Total profilés','','','',R.prof.reduce((s,r)=>s+r.qty,0),n(R.m,3),n(R.kg,2)]);
   R.acc.forEach(r=>L.push([r.name,r.ref,'','',r.qty,'','']));
   R.notes.forEach(t=>L.push([t]));
@@ -32894,8 +32945,9 @@ function batDlg(){
         i.onchange=()=>{const no=new Set(p.non);if(i.checked)no.delete(x.sk.id);else no.add(x.sk.id);set('non',[...no]);};
         l.appendChild(i);l.appendChild(document.createTextNode(x.sk.name+' — '+x.n+' ligne(s)'));form.appendChild(l);});
     }
-    const op=PRF_REXROTH.filter(r=>prfGrid(r[1])===p.serie).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),slot=p.serie.split('-')[0];
-    sel('serie','Rainure et trame',Object.keys(BAT_EQ).map(k=>[k,PRF_SERIES[k].lab]),p.serie,v=>{p.eqT='';set('serie',v);});
+    const flx=batFlx(p.serie),op=batProfs(p.serie).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),slot=p.serie.split('-')[0];
+    sel('mk','Marque',Object.keys(STD_MK).map(k=>[k,STD_MK[k]]),flx?'flx':'rex',v=>{p.eqT='';set('serie',v==='flx'?'XC-44':BAT_DEF.serie);});
+    sel('serie','Rainure et trame',Object.keys(BAT_EQ).filter(k=>batFlx(k)===flx).map(k=>[k,PRF_SERIES[k].lab]),p.serie,v=>{p.eqT='';set('serie',v);});
     sel('montant','Montants',op,p.montant);
     const M=prfRow(p.montant);if(M[2]!==M[3])sel('turn','Grand côté des montants',[['',' Selon Y'],['1','Selon X']],p.turn?'1':'',v=>set('turn',!!v));
     sel('traverse','Traverses',op,p.traverse);
@@ -32903,13 +32955,13 @@ function batDlg(){
     const fa=BAT_ART[p.serie];
     if(calc&&calc.obl&&fa)sel('fix','Fixation des lignes inclinées',[['art','Raccords articulés, réglés à l’angle de la ligne']].concat(fa.ver?[['ver','Raccords articulés verrouillables (crans de '+stdF(rexArtRow(fa.ver)[8])+'°)']]:[],[['biais','Coupe en biais, fixation à ajouter']]),p.fix);
     sel('mode','Aux angles',[['montants','Montants d’un seul tenant'],['traverses','Traverses d’un seul tenant']],p.mode);
-    sel('eq','Équerres',[['une','Une par jonction'],['deux','Deux par jonction (dessus et dessous), si la place le permet'],['int','Intérieures, cachées dans les rainures'],['non','Sans']],p.eq);
+    sel('eq','Équerres',[['une','Une par jonction'],['deux','Deux par jonction (dessus et dessous), si la place le permet'],...(batInt(p.serie)?[['int','Intérieures, cachées dans les rainures']]:[]),['non','Sans']],p.eq);
     if(p.eq==='une'||p.eq==='deux'){
-      sel('eqT','Modèle d’équerre',batBrkTypes(p.serie).map(t=>[t,t]),p.eqT);
-      const f=rexBrkRow(p.eqT)[8][slot];sel('four','Fourniture',['kit','dl','solo'].filter(k=>f[k]).map(k=>[k,REX_FOUR[k]]),p.four);
+      sel('eqT','Modèle d’équerre',batBrkTypes(p.serie).map(t=>[t,flx?t+' — '+flxRow(t)[3]:t]),p.eqT);
+      const f=flx?null:rexBrkRow(p.eqT)[8][slot];if(f)sel('four','Fourniture',['kit','dl','solo'].filter(k=>f[k]).map(k=>[k,REX_FOUR[k]]),p.four);
     }
     sel('pieds','Pieds réglables',[['1','Sous les montants'],['','Sans']],p.pieds?'1':'',v=>set('pieds',!!v));
-    sel('caps','Caches aux bouts visibles',[['non','Sans'],['gris','Gris'],['noir','Noirs']],p.caps);
+    sel('caps','Caches aux bouts visibles',flx?[['non','Sans'],['gris','Avec']]:[['non','Sans'],['gris','Gris'],['noir','Noirs']],p.caps);
     if(act){const e=form.querySelector('[data-k="'+act+'"]');if(e)e.focus();}
     form.scrollTop=top;
     const list=view==='list'&&(calc||c);if(!list)view='form';
@@ -32920,7 +32972,7 @@ function batDlg(){
     const pn=(t,cls)=>{const d=document.createElement('div');d.className=cls;d.textContent=t;d.style.cssText='padding:0 10px;width:220px;box-sizing:border-box';prev.appendChild(d);};
     if(calc){
       const R=batRows(calc.parts),nb=k=>calc.parts.filter(x=>x.k===k).length,pl=(n,s)=>n?n+' '+s+(n>1?'s':''):'';
-      pn([pl(nb('prof'),'profilé'),pl(nb('brk'),'équerre'),nb('art')?nb('art')+(nb('art')>1?' raccords articulés':' raccord articulé'):'',pl(nb('foot'),'pied'),pl(nb('cap'),'cache')].filter(Boolean).join(', '),'stdName');
+      pn([pl(nb('prof'),'profilé'),pl(nb('brk'),'équerre'),nb('art')?nb('art')+(nb('art')>1?' raccords articulés':' raccord articulé'):'',pl(nb('foot'),'pied'),pl(nb('plat'),'platine'),pl(nb('cap'),'cache')].filter(Boolean).join(', '),'stdName');
       pn(stdF(+R.m.toFixed(2))+' m de profilé · '+stdF(+R.kg.toFixed(1))+' kg de profilé','stdInfo');
       calc.warns.forEach(x=>pn((x.lvl==='ok'?'✓ ':'⚠ ')+x.txt,'stdChk'+(x.lvl==='ok'?'':' warn')));
       pn('Contrôle de la géométrie seulement, pas de la résistance.','stdInfo');
@@ -32957,6 +33009,457 @@ function batDlg(){
   };
   w.addEventListener('keydown',e=>{if(e.key==='Escape')close();e.stopPropagation();});
   document.body.appendChild(w);draw();
+}
+
+/* ═══════════════ 48-composants-rexroth-flexlink.js — composants rexroth flexlink ═══════════════ */
+/* ---------- profilés et accessoires FlexLink (V1.9.2) ----------
+   Demandes de Fred (18/12) : « Assemblage : Catalogue Profilée et accessoires Rexroth et Flexlink »,
+   « Il y a un peu plus de référence chez Flexlink, fait les toutes ».
+   Source : fiches FlexLink 2026 « Structural system XC » (p. 469-490), « XF » (p. 491-496), « XD »
+   (p. 497-500) : références, cotes, masses linéiques. Trames 44 (XC), 30 (XF) et 22 (XD).
+   Référence : « 3 » = barre de 3 m (3030 ± 5), « L » = coupé à la demande (30 à 3000 mm).
+   Section simplifiée comme chez Rexroth : contour, rainures, alésages et trous d'angle justes.
+   NON cotés dans les fiches, donc relevés sur les dessins ou estimés : rainure XD, parois des équerres,
+   joints et bandes de cloison, roulettes, détails des pieds ; la fiche de chaque pièce le dit (est).
+   Visserie et ergots non dessinés. Fichier chargé après les trois fichiers Rexroth, qu'il complète.
+   Repères : comme Rexroth. Platine d'extrémité : plaquée sous le profilé, dessus à z = 0. */
+Object.assign(PRF_SERIES,{
+  'XC-44':{mk:'flx',lab:'XC — rainure 11, trame 44',w:11,t:3.35,c:20.25,e:9.1,f:8.4,d:10.85,b:7.5,r:2,R:44},
+  'XF-30':{mk:'flx',lab:'XF — rainure 7,2, trame 30',w:7.2,t:2.2,c:12.4,e:7.3,f:5.3,d:8.2,b:5.4,r:2,R:30},
+  'XD-22':{mk:'flx',lab:'XD — rainure 5,6, trame 22',w:5.6,t:1.8,c:9.4,e:4.85,f:3.1,d:6.45,b:4.6,r:1.2,R:22}
+});
+/* [désignation, série, largeur, hauteur, référence, kg/m, longueur maxi, variante, cache, genre]
+   genre : M alésages M8 + angles, L angles seulement, A angles + alésage central, C alésage central, S section spéciale */
+const PRF_FLEX=[
+  ['XCBM 44','XC-44',44,44,2.07,'','XCBE 44','M'],['XCBL 44','XC-44',44,44,1.59,'','XCBE 44','L'],
+  ['XCBM 44×64','XC-44',44,64,2.84,'','XCBE 44×64','M'],['XCBL 44×64','XC-44',44,64,1.96,'','XCBE 44×64','L'],
+  ['XCBM 64','XC-44',64,64,4.27,'','XCBE 64','M'],['XCBL 64','XC-44',64,64,2.29,'','XCBE 64','L'],
+  ['XCBM 44×88','XC-44',44,88,3.54,'','XCBE 44×88','M'],['XCBL 44×88','XC-44',44,88,2.39,'','XCBE 44×88','L'],
+  ['XCBM 88','XC-44',88,88,5.27,'','XCBE 88','M'],['XCBL 88','XC-44',88,88,3.18,'','XCBE 88','L'],
+  ['XCBM 44×132','XC-44',44,132,5.34,'','XCBE 44×132 A','M'],['XCBM 88×132','XC-44',88,132,8.01,'','XCBE 88×132 A','M'],
+  ['XCBM 44×176','XC-44',44,176,7.11,'','XCBE 44×88 (2)','M'],['XCBM 88×176','XC-44',88,176,10.7,'','XCBE 88 (2)','M'],
+  ['XCBL 44 T3','XC-44',44,44,1.76,'3N','XCBE 44','A'],['XCBL 44 T2','XC-44',44,44,1.66,'2N','XCBE 44','A'],['XCBL 44 T2A','XC-44',44,44,1.61,'2NVS','XCBE 44','A'],
+  ['XCBL 15×44','XC-s',15,44,0.88,'','XCBE 15×44','S'],['XCBB 24','XC-s',24,24,0.64,'','XCBE 24','S'],
+  ['XCBB 24×34','XC-s',24,34,0.83,'','XCBE 24×34','S'],['XCBB 24×44','XC-s',24,44,1.02,'','XCBE 24×44','S'],
+  ['XCBA 44','XC-s',44,44,1.55,'','XCBE 44 A','S'],['XCBR 44','XC-s',44,44,1.91,'','XCBE 44 R','S'],
+  ['XCBR 49','XC-s',49,49,1.77,'','XCBE 49 R','S'],['XCBR 88','XC-s',88,88,3.6,'','','S'],
+  ['XFBM 30','XF-30',30,30,0.93,'','XFBE 30','C'],['XFBM 30×60','XF-30',30,60,1.57,'','XFBE 30×60','C'],
+  ['XFEB 30','XF-30',30,30,0.92,'','XFEE 30','C'],['XFEB 30 T3','XF-30',30,30,0.91,'3N','XFEE 30','C'],['XFEB 30 T2','XF-30',30,30,0.91,'2N','XFEE 30','C'],
+  ['XDBM 22','XD-22',22,22,0.6,'','XDBE 22 L','C'],['XDEB 22','XD-22',22,22,0.6,'','XDEE 22','C'],['XDEB 22 T3','XD-22',22,22,0.6,'3N','XDEE 22','C'],['XDEB 22 T2','XD-22',22,22,0.6,'2N','XDEE 22','C']
+].map(r=>[r[0],r[1],r[2],r[3],r[0].replace(' ',' L×'),r[4],3030,r[5],r[6],r[7]]);
+PRF_ALL.push(...PRF_FLEX);
+const FLX_NORM='FlexLink 2026';
+const FLX_PRF_LAB={'XCBL 15×44':'petit profilé','XCBB 24':'petit profilé','XCBB 24×34':'petit profilé','XCBB 24×44':'petit profilé','XCBA 44':'à 45°','XCBR 44':'d’angle arrondi','XCBR 49':'d’angle, rainure de panneau 2 mm','XCBR 88':'d’angle arrondi',
+  'XCBL 44 T3':'3 rainures','XCBL 44 T2':'2 rainures voisines','XCBL 44 T2A':'2 rainures opposées','XFEB 30':'de cloison, arrondi','XFEB 30 T3':'de cloison, 3 rainures','XFEB 30 T2':'de cloison, 2 rainures',
+  'XDEB 22':'de cloison, arrondi','XDEB 22 T3':'de cloison, 3 rainures','XDEB 22 T2':'de cloison, 2 rainures'};
+/* ── sections spéciales : contour direct, rainures XC posées sur une arête p → q à la distance s */
+function flxSl(p,q,s,small){
+  const S=PRF_SERIES['XC-44'],l=Math.hypot(q[0]-p[0],q[1]-p[1]),u=[(q[0]-p[0])/l,(q[1]-p[1])/l],n=[-u[1],u[0]],w=S.w/2,c=S.c/2;
+  const e=small?9.6:S.e,f=small?c:S.f,d=small?9.6:S.d;
+  return rexClean([[s-w,0],[s-w,S.t],[s-c,S.t],[s-c,e],[s-f,d],[s+f,d],[s+c,e],[s+c,S.t],[s+w,S.t],[s+w,0]].map(k=>[p[0]+u[0]*k[0]+n[0]*k[1],p[1]+u[1]*k[0]+n[1]*k[1]]));
+}
+function flxCover(W,t,w,lip){ // couvre-rainure : face W × t sur le profilé (y = 0), crochets sous les lèvres
+  const h=w/2,a=W/2;return rexClean([[-a,t],[-a,0],[-h,0],[-h,-lip],[-h-0.5,-lip-0.6],[-h+0.9,-lip-1.6],[-h+0.9,0],[h-0.9,0],[h-0.9,-lip-1.6],[h+0.5,-lip-0.6],[h,-lip],[h,0],[a,0],[a,t]]);
+}
+function flxLid(W,H){ // couvercle de goulotte
+  const r=[[W,0],[W-2.7,0.4],[W-2.7,1.5],[W-1.5,2.2],[W-1.5,H-1.5]];
+  return [[0,H],[0,0],[2.7,0.4],[2.7,1.5],[1.5,2.2],[1.5,H-1.5]].concat(r.reverse(),[[W,H]]);
+}
+function flxDuct(H,div){ // goulotte de 88 de large : une rainure XC sur chaque côté, à 22 du dessous
+  const R=H===88?[[88,79.5],[81.5,79.5],[81.5,86],[79.5,86],[79.5,78],[86.5,78],[86.5,34],[79.6,34],[75.4,31],[75.4,1.5]]:[[88,35.5],[81.5,35.5],[81.5,42],[79.5,42],[79.5,34],[75.4,31],[75.4,1.5]];
+  const r=flxSl([88,0],[88,88],22).concat(R),m=r.map(p=>[88-p[0],p[1]]).reverse();
+  return [[0,0],[88,0]].concat(r,div?[[44.75,1.5],[44.75,86],[43.25,86],[43.25,1.5]]:[],m);
+}
+function flxRim(h,D){return [[-1,-D],[0.2,-D],[0.2,0],[6,0],[6,1.2],[1.6,1.2],[-1.8,h],[-3,h],[-1,0.6]];}
+function flxNet(b,a,h,D){return rexClean([[-a,-D],[a,-D],[a,0],[b,0],[b,h],[b-1.2,h],[b-1.2,1.2],[a-1.2,1.2],[a-1.2,1.2-D],[1.2-a,1.2-D],[1.2-a,1.2],[1.2-b,1.2],[1.2-b,h],[-b,h],[-b,0],[-a,0]]);}
+function flxSlide(W,h,t,w,D){const a=W/2,g=w/2;return [[-a,0],[-g,0],[-g,-D],[1.1-g,-D],[1.1-g,0],[g-1.1,0],[g-1.1,-D],[g,-D],[g,0],[a,0],[a,h],[a-1.2,h],[a-1.2,t],[0.6,t],[0.6,h],[-0.6,h],[-0.6,t],[1.2-a,t],[1.2-a,h],[-a,h]];}
+const FLX_SEC={
+  'XCBL 15×44':()=>({P:[[0,0],[15,0]].concat(flxSl([15,0],[15,44],22),[[15,44],[0,44]])}),
+  'XCBB 24':()=>({P:[[0,0],[24,0]].concat(flxSl([24,0],[24,24],12,1),[[24,24],[0,24]],flxSl([0,24],[0,0],12,1))}),
+  'XCBB 24×34':()=>({P:[[0,0],[24,0]].concat(flxSl([24,0],[24,34],12,1),[[24,34]],flxSl([24,34],[0,34],12,1),[[0,34]],flxSl([0,34],[0,0],22,1))}),
+  'XCBB 24×44':()=>({P:[[0,0]].concat(flxSl([0,0],[24,0],12,1),[[24,0]],flxSl([24,0],[24,44],22,1),[[24,44]],flxSl([24,44],[0,44],12,1),[[0,44]],flxSl([0,44],[0,0],22,1))}),
+  'XCBA 44':()=>({P:[[0,0]].concat(flxSl([0,0],[44,0],22),[[44,0],[44,12]],flxSl([44,12],[12,44],16*Math.SQRT2),[[12,44],[0,44]],flxSl([0,44],[0,0],22)),b:[[5.2,5.2,2.7]]}),
+  'XCBR 44':()=>({P:[[0,0]].concat(flxSl([0,0],[44,0],22),[[44,0],[0,44,{c:[0,0],ccw:true}]],flxSl([0,44],[0,0],22)),b:[[22,22,3.75]]}),
+  'XCBR 49':()=>({P:[[0,0]].concat(flxSl([0,0],[49,0],22),[[44,0],[44,7.5],[46.5,7.5],[46.5,0],[49,0],[49,8],[8,49,{c:[8,8],ccw:true}],[0,49],[0,46.5],[7.5,46.5],[7.5,44],[0,44]],flxSl([0,49],[0,0],27)),b:[[39,5,2.75],[5,39,2.75]]}),
+  'XCBR 88':()=>({P:[[0,44]].concat(flxSl([0,44],[44,44],22),[[44,44]],flxSl([44,44],[44,0],22),[[44,0]],flxSl([44,0],[88,0],22),[[88,0],[88,5],[5,88,{c:[5,5],ccw:true}],[0,88]],flxSl([0,88],[0,44],22)),b:[[52.4,52.4,5.1]]}),
+  'XCCD 22':()=>({P:[[0,0],[5.5,0],[5.5,-3.6],[4.4,-4.6],[6,-7.3],[6.8,-7.3],[6.8,1.4],[1.4,1.4],[1.4,20.6],[20.6,20.6],[20.6,1.4],[15.2,1.4],[15.2,-7.3],[16,-7.3],[17.6,-4.6],[16.5,-3.6],[16.5,0],[22,0],[22,22],[0,22]]}),
+  'XCCD 44':()=>({P:[[0,0]].concat(flxSl([0,0],[44,0],22),[[44,0],[44,31],[40.5,31],[40.5,35.5],[35.5,35.5],[35.5,34.2],[39,34.2],[39,29.5],[42.5,29.5],[42.5,8],[36,8],[31,12.6],[13,12.6],[8,8],[1.5,8],[1.5,29.5],[5,29.5],[5,34.2],[8.5,34.2],[8.5,35.5],[3.5,35.5],[3.5,31],[0,31]])}),
+  'XCCD 44×88':()=>({P:flxDuct(44)}),'XCCD 88':()=>({P:flxDuct(88)}),'XCCD 88 D':()=>({P:flxDuct(88,true)}),
+  'XCCC 44':()=>({P:flxLid(44,13)}),'XCCC 88':()=>({P:flxLid(86,8.5)}),
+  'XCEP 10×44':()=>({P:[[0,6],[40,6],[40,0],[44,0],[44,10],[0,10]]}),'XCEP 5×44':()=>({P:[[0,0],[44,0],[44,4],[0,4]]}),
+  'XCEP 6×44':()=>({P:[[0,0],[44,0],[44,2.8],[36.5,2.8],[36.5,5],[7.5,5],[7.5,2.8],[0,2.8]]}),
+  'XLFL':()=>{const B=[[0,0]];[7.95,21.8,35.85].forEach((c,i)=>{const [a,b]=[[2,13.9],[15.9,27.7],[29.7,42]][i];B.push([c-4.5,0],[c-4.5,2],[a,2],[a,9],[b,9],[b,2],[c+4.5,2],[c+4.5,0]);});
+    return {P:B.concat([[44,0],[44,31],[42,31],[42,11],[29.7,11],[29.7,31],[27.7,31],[27.7,11],[15.9,11],[15.9,31],[13.9,31],[13.9,11],[2,11],[2,31],[0,31]])};},
+  'XCLP 44':()=>({P:[[0,0],[43.5,0],[43.5,20.5],[33.5,20.5],[39.9,12.5],[32.3,4.4],[11.2,4.4],[3.6,12.5],[10,20.5],[0,20.5]],b:[[4.5,4.5,2.1],[39,4.5,2.1]]}),
+  'XCLY 88':()=>({P:[[0,0]].concat(flxSl([0,0],[88,0],22),[[73.2,0],[73.2,-12.5],[77.5,-12.5],[77.5,-3],[85.5,-3],[85.5,-12.5],[88,-12.5],[88,12.1],[70.8,15.25],[70.8,72.75],[88,75.9],[88,100.5],[85.5,100.5],[85.5,91],[77.5,91],[77.5,100.5],[73.2,100.5],[73.2,88]],flxSl([88,88],[0,88],66),[[0,88]],flxSl([0,88],[0,0],22),flxSl([0,88],[0,0],66)),b:[[5.2,5.2,2.7],[5.2,82.8,2.7],[82,5.2,2.7],[82,82.8,2.7]]}),
+  'XCLY 88×68':()=>({P:[[0,0]].concat(flxSl([0,0],[44,0],22),[[44,0],[44,21.3],[58.2,21.3],[58.2,14],[61,14],[61,20],[65.5,20],[65.5,14],[67.9,14],[67.9,23.6],[59,26.25],[59,61.75],[67.9,64.4],[67.9,74],[65.5,74],[65.5,68],[61,68],[61,74],[58.2,74],[58.2,66.7],[44,66.7],[44,88]],flxSl([44,88],[0,88],22),[[0,88]],flxSl([0,88],[0,0],22),flxSl([0,88],[0,0],66)),b:[[5.2,5.2,2.7],[5.2,82.8,2.7],[38.8,5.2,2.7],[38.8,82.8,2.7]]}),
+  'XCLY 88×15':()=>{const u=[[0,38],[4.4,41.5],[4.4,46],[0,50],[0,56.5],[4.2,56.5],[4.2,49],[12,49],[12,56.5],[14.9,56.5],[14.9,38],[9,32]];return {P:u.map(p=>[p[0],-p[1]]).concat(u.slice().reverse())};},
+  'XCAC 2':()=>({P:flxCover(11.8,0.9,10.8,3.35),k:1}),'XCAC 3 P':()=>({P:flxCover(10.3,0.5,10.3,3.35),k:1}),'XCAC 25 P':()=>({P:flxCover(16,2.1,10.6,3.35),k:1}),
+  'XFAC 3 T':()=>({P:flxCover(7.8,0.7,7,2.2),k:1}),'XDAC 3 P':()=>({P:flxCover(8.7,0.8,5.4,1.8),k:1}),
+  'XCET 3 A':()=>({P:flxRim(15,5.5),k:1}),'XCET 3 C':()=>({P:flxNet(8,5.2,20,8),k:1}),'XCET 3 D':()=>({P:flxSlide(20,16,1.2,10.6,6),k:1}),
+  'XCET 25':()=>({P:flxNet(7,5.2,7,5),k:1}),'XFET 3 A':()=>({P:flxRim(12.5,4.2),k:1}),'XFET 3 C':()=>({P:flxNet(5.25,3.4,12,6),k:1}),'XFET 3 D':()=>({P:flxSlide(15,14,1,6.9,4.5),k:1}),
+  'XDET 3 A':()=>({P:flxRim(10,3.6),k:1}),'XDET 3 C':()=>({P:flxNet(3.8,2.6,10,5),k:1}),
+  'XLFR 3':()=>({P:[[-6,0],[-3,0],[-3,6.5],[3,6.5],[3,0],[6,0],[6,20],[3,20],[3,9],[-3,9],[-3,20],[-6,20]],k:1})
+};
+const flxSecC={};
+function flxSec(n){
+  // section centrée sur son encombrement ; k : gardée telle quelle (face du profilé à y = 0)
+  if(flxSecC[n])return flxSecC[n];
+  const q=FLX_SEC[n](),X=q.P.map(p=>p[0]),Y=q.P.map(p=>p[1]),x=q.k?0:(Math.min(...X)+Math.max(...X))/2,y=q.k?0:(Math.min(...Y)+Math.max(...Y))/2,f=(u,v)=>[+(u-x).toFixed(6),+(v-y).toFixed(6)];
+  return flxSecC[n]={P:q.P.map(p=>p[2]?f(p[0],p[1]).concat([{c:f(...p[2].c),ccw:p[2].ccw}]):f(p[0],p[1])),b:(q.b||[]).map(b=>f(b[0],b[1]).concat([b[2]])),W:Math.max(...X)-Math.min(...X),H:Math.max(...Y)-Math.min(...Y)};
+}
+function flxPrfOp(row){
+  // opération « profilé » (48-composants-normalises, stdDoc) d'une ligne FlexLink
+  const [d,s,W,H]=row,g=row[9],o={k:'prof',s,W,H,v:row[7]};
+  if(g==='S'){o.sec=d;return o;}
+  const S=PRF_SERIES[s],b=S.b/2,n=E=>Math.max(1,Math.round(E/S.R)),at=E=>{const a=[];for(let i=0;i<n(E);i++)a.push((i-(n(E)-1)/2)*S.R);return a;},bo=[];
+  if(g!=='L'){
+    if(d==='XCBM 64')[-15,15].forEach(x=>[-15,15].forEach(y=>bo.push([x,y,b])));
+    else if(d==='XCBM 44×64')[-14,14].forEach(x=>[-17.5,17.5].forEach(y=>bo.push([x,y,b])));
+    else at(W).forEach(x=>at(H).forEach(y=>bo.push([x,y,b])));
+  }
+  if(s==='XC-44')[-1,1].forEach(i=>[-1,1].forEach(j=>bo.push([i*(W/2-5.2),j*(H/2-5.2),2.7])));
+  o.bo=bo;
+  if(d==='XCBL 44')o.hol=18.5;else if(s==='XC-44'&&(W>44||H>44)&&H<=88)o.hol=16; // creux central (réel plus grand)
+  if(/^XFEB/.test(d))o.r=4;else if(/^XDEB/.test(d))o.r=3;
+  return o;
+}
+function flxRef(pat,L){return pat.replace(' L×',L===3030?' 3×':' L×').replace(/^XLFL$/,L===3030?'XLFL 3':'XLFL L');}
+function flxProf(st){
+  const row=PRF_FLEX.find(r=>r[0]===st.prof)||PRF_FLEX[0],[d,s,W,H,ref,kg]=row,lab=FLX_PRF_LAB[d],xd=/^XD/.test(d);
+  return prfMake(row,st,{maker:'FlexLink',pre:'FLEXLINK',norm:FLX_NORM,op:flxPrfOp(row),ref:flxRef(ref,+st.len),
+    info:(s==='XC-s'?'Système XC, rainure 11':PRF_SERIES[s].lab)+(lab?' · '+lab:'')+' · section '+W+' × '+H+' · réf. '+flxRef(ref,+st.len)+(+st.len===3030?' (barre de 3 m)':' (L = longueur ; barre de 3 m : réf. '+flxRef(ref,3030)+', longueur 3030)')+
+      ' · '+stdF(kg)+' kg/m'+(xd?' (estimée : absente du catalogue)':'')+' → '+stdF(+(kg*st.len/1000).toFixed(2))+' kg'+(row[8]?' · cache : '+row[8]:''),
+    tail:' · section simplifiée : contour, rainures et alésages'+(xd?' relevés sur le dessin':' aux cotes')});
+}
+STD_CATS.push({k:'flxProf',lab:'Profilés FlexLink',grp:'prof',mk:'flx',fields:[
+  {k:'sys',lab:'Système',opts:()=>[['XC','XC — trame 44'],['XF','XF — trame 30'],['XD','XD — trame 22']],def:()=>'XC'},
+  {k:'prof',lab:'Profilé',opts:st=>PRF_FLEX.filter(r=>r[0].slice(0,2)===st.sys).map(r=>[r[0],r[0]+(FLX_PRF_LAB[r[0]]?' ('+FLX_PRF_LAB[r[0]]+')':'')+' — '+stdF(r[5])+' kg/m']),def:st=>PRF_FLEX.find(r=>r[0].slice(0,2)===st.sys)[0]},
+  {k:'len',lab:'Longueur coupée L (mm)',num:{min:10,max:20000,step:1},opts:()=>[['500','500'],['1000','1000']],def:()=>'500'},
+  {k:'a1',lab:'Coupe du premier bout (°, 0 = d’équerre)',num:{min:-60,max:60,step:1},opts:()=>[['0','0']],def:()=>'0'},
+  {k:'a2',lab:'Coupe de l’autre bout (°, 0 = d’équerre)',num:{min:-60,max:60,step:1},opts:()=>[['0','0']],def:()=>'0'},
+  {k:'ax',lab:'Coupes inclinées',show:st=>!!(+st.a1||+st.a2),opts:()=>[['y','Dans la hauteur de la section'],['x','Dans la largeur de la section']],def:()=>'y'}],gen:flxProf});
+/* ── accessoires : une ligne par référence. ops : X / Y / Z = extrusion le long de l'axe, entre deux cotes */
+const FLX_MAT={alu:REX_MAT.alu,zamak:REX_MAT.zamak,acier:REX_MAT.acier,inox:REX_MAT.inox,pvc:REX_MAT.pvc,pa:{name:'Polyamide',rho:1.14},pe:{name:'Polyéthylène UHMW',rho:0.94},epdm:{name:'Caoutchouc EPDM',rho:1.2},tpe:{name:'Polyester thermoplastique',rho:1.2}};
+const FLX_COL={alu:REX_COL.alu,zamak:0xa9adb2,acier:REX_COL.acier,inox:REX_COL.inox,pvc:0x9b9b9b,pa:0x8b9095,pe:0xe9ebe6,epdm:0x1f2022,tpe:0x2c2e31};
+const flxE=(pl,n,a,b,P,C,cut)=>({k:'ext',n,pl,off:pl==='XZ'?-b:a,h:+(b-a).toFixed(6),loops:P||[],circ:C||[],cut:!!cut}); // normale de XZ = −Y
+const flxX=(n,a,b,P,C,c)=>flxE('YZ',n,a,b,P,C,c),flxY=(n,a,b,P,C,c)=>flxE('XZ',n,a,b,P,C,c),flxZ=(n,a,b,P,C,c)=>flxE('XY',n,a,b,P,C,c);
+const flxR=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]];
+function flxObl(u,v,w,cc,vert){ // lumière : centre, largeur, entraxe, le long de la 2e coordonnée si vert
+  const r=w/2,h=cc/2;
+  return vert?[[u-r,v-h],[u+r,v-h,{c:[u,v-h],ccw:true}],[u+r,v+h],[u-r,v+h,{c:[u,v+h],ccw:true}]]:[[u+h,v-r],[u+h,v+r,{c:[u+h,v],ccw:true}],[u-h,v+r],[u-h,v-r,{c:[u-h,v],ccw:true}]];
+}
+function flxBend(L,M,w,b){ // bande coudée de b° : ailes L et M (hors tout), largeur w vers l'intérieur
+  const c=Math.cos(b*Math.PI/180),s=Math.sin(b*Math.PI/180),B=[M*c,M*s];
+  return [[-L,0],[0,0],B,[B[0]-s*w,B[1]+c*w],[-w*Math.tan(b*Math.PI/360),w],[-L,w]].map(p=>p.map(v=>+v.toFixed(6)));
+}
+function flxCastB(A,B,W,t,w,hx,hz){ // équerre de fonderie : trous [y, position, entraxe de la lumière (0 : rond)]
+  const G=rexBrkGeom(['',A,B,W,t,0]),ops=[flxY('Équerre',-W/2,W/2,[G.out]),flxY('Intérieur',-G.Wi/2,G.Wi/2,[G.pocket],[],true)];
+  const ho=(H,f,f2)=>[H.filter(h=>h[2]).map(h=>f(h)),H.filter(h=>!h[2]).map(h=>f2(h))];
+  const a=ho(hx,h=>flxObl(h[1],h[0],w,h[2]),h=>[h[1],h[0],w/2]),b=ho(hz,h=>flxObl(h[0],h[1],w,h[2],true),h=>[h[0],h[1],w/2]);
+  ops.push(flxZ('Lumières',-1,t+1,a[0],a[1],true),flxX('Lumières',-1,t+1,b[0],b[1],true));
+  ops.vue=[[t,B],[t,t],[A,t]];return ops; // aperçu : fond du creux
+}
+function flxLBr(A,B,W,t,hx,hz){ // équerre pliée ou filée : ailes A (selon x) et B (selon z)
+  return [flxY('Équerre',-W/2,W/2,[[[0,0],[A,0],[A,t],[t,t],[t,B],[0,B]]]),flxZ('Trous',-1,t+1,hx[0],hx[1],true),flxX('Trous',-1,t+1,hz[0],hz[1],true)].filter((o,i)=>!i||o.loops.length||o.circ.length);
+}
+function flxPlate(L,W,t,C,R){ // platine plane, chants longs chanfreinés ; trous [x, y, r]
+  return [flxY('Platine',-W/2,W/2,[[[-L/2,0],[L/2,0],[L/2,t-3],[L/2-3,t],[3-L/2,t],[-L/2,t-3]]]),flxZ('Trous',-1,t+1,[],C,true)];
+}
+const flxPM=(x,y,r)=>[[x,y,r]].concat(x?[[-x,y,r]]:[]).reduce((a,c)=>a.concat([c],c[1]?[[c[0],-c[1],r]]:[]),[]); // symétries
+function flxEnd(W,H,t,tab,M,boss){ // platine d'extrémité : contact en z = 0, vissée aux quatre angles
+  const d=REX_TAP[M]||{M12:10.2,M16:14}[M],a=W/2,b=H/2,ops=[flxZ('Platine',-t,0,[rexRect(W,H,1.5)])];
+  if(boss)ops.push(flxZ('Bossage',0,boss,[],[[0,0,9]]));
+  ops.push(flxZ('Dégagements',-t-1,-tab,[flxR(-a-1,-b-1,11-a,11-b),flxR(a-11,-b-1,a+1,11-b),flxR(a-11,b-11,a+1,b+1),flxR(-a-1,b-11,11-a,b+1)],[],true),
+    flxZ('Passages vis M6',-t-1,1,[],flxPM(a-5.2,b-5.2,3.25),true),flxZ('Trou '+M,-t-1,(boss||0)+1,[],[[0,0,d/2]],true));return ops;
+}
+function flxPied(M,D,L,thr,nut,o){ // pied réglable : base Ø D, hauteur totale L, tige filetée thr, écrou nut
+  const r=+M.slice(1)/2,h=L-thr,s={M5:8,M6:10,M8:13,M12:19,M16:24,M20:30}[M],z=h+Math.min(6,thr*0.15),o2=o||{};
+  const p=o2.oval?[[0,h*0.4],[22,h*0.4],[12,h],[r,h]]:[[0,0],[D/2,0],[D/2,Math.min(6,h*0.3)],[Math.max(r+1.5,s/2),h],[r,h]];
+  return {prof:p.concat([[r,L-1],[r-1,L],[0,L]]),ops:[flxZ('Écrou',z,z+nut,[stdHex(s)])].concat(o2.ops||[]),drop:z+nut,tap:M};
+}
+function flxSocle(B,In,Ou,H,b,d,e){ // pied de fonderie : semelle carrée B, fourreau, goussets
+  const g=[[-B/2+6,b-1],[B/2-6,b-1],[Ou/2,H*0.42],[-Ou/2,H*0.42]];
+  return [flxZ('Semelle',0,b,[rexRect(B,B,12)]),flxZ('Fourreau',b-1,H,[rexRect(Ou,Ou,5)]),flxY('Goussets',-6,6,[g]),flxX('Goussets',-6,6,[g]),
+    flxZ('Logement du profilé',b,H+1,[rexRect(In,In,1)],[],true),flxZ('Trous de scellement',-1,b+1,[],flxPM(e/2,e/2,d/2),true)];
+}
+function flxPattes(D,deux){ // pied à branches : volume de révolution conique, évidé entre les branches
+  const a=D/2+10,R=212,ax=deux?[90,270]:[90,210,330],T=q=>q*Math.PI/180;
+  const leg=t=>{const c=Math.cos(T(t)),s=Math.sin(T(t)),k=a/Math.max(Math.abs(c),Math.abs(s)),e=[];
+    [[-1],[1]].forEach(([g])=>{const n=[-s*g*12,c*g*12],h=Math.abs(c)>Math.abs(s)?(Math.sign(c)*a-n[0])/c:(Math.sign(s)*a-n[1])/s;e.push([[c*h+n[0],s*h+n[1]],[c*200-s*g*8,s*200+c*g*8]]);});
+    return [e[0][0],e[0][1],e[1][1],e[1][0]];};
+  const coins=[[a,a],[-a,a],[-a,-a],[a,-a]],ang=p=>(Math.atan2(p[1],p[0])*180/Math.PI+360)%360;
+  // évidements : un polygone par intervalle entre deux branches
+  const L=ax.map(leg),ops=[];
+  ax.forEach((t,i)=>{const u=ax[(i+1)%ax.length]+(i===ax.length-1?360:0),A=L[i],B=L[(i+1)%ax.length],P=[A[2],[R*Math.cos(T(t+4)),R*Math.sin(T(t+4))]];
+    for(let q=t+4;q<u-4;q+=30)if(q>t+10&&q<u-10)P.push([R*1.2*Math.cos(T(q)),R*1.2*Math.sin(T(q))]);
+    P.push([R*Math.cos(T(u-4)),R*Math.sin(T(u-4))],B[1],B[0]);
+    coins.map(p=>{let g=ang(p);while(g<t)g+=360;return [g,p];}).filter(x=>x[0]>t&&x[0]<u).sort((x,y)=>y[0]-x[0]).forEach(x=>P.push(x[1]));P.push(A[3]);
+    ops.push(flxZ('Entre les branches',-1,141,[P.map(p=>p.map(v=>+v.toFixed(5)))],[],true));});
+  const cot=[[-200,0],[-195,0],[-a*1.1,60],[a*1.1,60],[195,0],[200,0],[200,34],[a*1.45,140],[-a*1.45,140],[-200,34]].map(p=>[p[0]+430,p[1]-70]);
+  return {view:{shapes:L.map(P=>P.map(p=>p.slice())).concat([flxR(-a,-a,a,a),cot]),holes:[flxR(-D/2,-D/2,D/2,D/2)],hid:[]},prof:[[0,60],[a*1.1,60],[195,0],[200,0],[200,34],[a*1.45,140],[0,140]],ops:ops.concat([flxZ('Logement',-1,141,[flxR(-D/2,-D/2,D/2,D/2)],[],true)])};
+}
+function flxNut(hw,st,h,l,M){return [flxY('Écrou',-l/2,l/2,[rexTee(0,0,hw,st,h).map(p=>[p[0],-p[1]])]),{k:'hole',size:M,p:STD_ISO_PAS[M][0],d:tapDrill(M,STD_ISO_PAS[M][0]),len:h}];}
+function flxYoke(L,D,e,hw,st,h,r){ // étrier : cylindre transversal, deux vis, barrette de rainure
+  const z=D/2+8;return [flxX('Cylindre',-L/2,L/2,[],[[0,0,D/2]]),flxZ('Vis',-D/4,z+h-1,[],[[e-L/2,0,r],[L/2-e,0,r]]),flxX('Barrette',-L/2,L/2,[rexTee(0,0,hw,st,h).map(p=>[p[0],z+h-p[1]])])];
+}
+function flxHinge(a,b,T){ // kit de charnière fermé : deux ailes de 55 côte à côte, axe Ø6 de longueur T
+  const x=T/2,f=(n,p,q,d)=>[flxZ(n,0,4,[flxR(p,0,q,d+9)]),flxZ('Trous',-1,5,[],[[(p+q)/2-14.5,d,3.25],[(p+q)/2+14.5,d,3.25]],true)];
+  return [flxX('Charnons',-x,-x+55,[],[[0,2,6]]),flxX('Charnons',x-55,x,[],[[0,2,6]]),flxX('Axe Ø6',-x,x,[],[[0,2,3]])].concat(f('Aile',-x,-x+55,a),f('Aile',x-55,x,b));
+}
+function flxBride(A,B,d35,m5){ // équerre de verrou ou d'interrupteur, largeur 60, tôle de 4
+  return flxLBr(A,B,60,4,[[],m5?[[A-12,-20,2.1],[A-12,20,2.1]]:[[A-6,-20,2.1],[A-6,20,2.1]]],[[flxObl(-17.5,B-15,6.5,5,true),flxObl(17.5,B-15,6.5,5,true)],[]]);
+}
+function flxCorner(a,t,h){ // trièdre : trois faces de a, épaisseur t ; h : passages des vis
+  const o=[flxZ('Trièdre',0,a,[flxR(0,0,a,a)]),flxZ('Intérieur',t,a+1,[flxR(t,t,a+1,a+1)],[],true)];
+  if(h)o.push(flxZ('Passage',-1,t+1,[],[[15,15,h]],true),flxX('Passage',-1,t+1,[],[[15,15,h]],true),flxY('Passage',-1,t+1,[],[[15,15,h]],true));return o;
+}
+const flxCapP=(W,H,e)=>()=>({ops:[flxZ('Cache',0,e,[rexRect(W,H,2)])]}),flxCapS=(n,e)=>()=>({ops:[flxZ('Cache',0,e,[flxHull(n)])]});
+function flxHull(n){ // contour extérieur d'un profilé spécial, sans ses rainures
+  return {'XCBA 44':[[-22,-22],[22,-22],[22,-10],[-10,22],[-22,22]],'XCBR 44':[[-22,-22],[22,-22],[-22,22,{c:[-22,-22],ccw:true}]],
+    'XCBR 49':[[-24.5,-24.5],[24.5,-24.5],[24.5,-16.5],[-16.5,24.5,{c:[-16.5,-16.5],ccw:true}],[-24.5,24.5]]}[n];
+}
+const V8='M6S 8×16',R8='BRB 8.4×16',flxM8=n=>({[V8]:n,[R8]:n,'XCAN 8':n}),flxP8=(a,b)=>({'M6S 8×18':a,[R8]:a,'XCAN 8':a,['MF6S 8×30']:b}),TT4={'MC6S-TT 6×30':4};
+/* [famille, système, référence, nom, matière, fabrication, options] — options : i texte, mt visserie (catalogue),
+   est ce qui n'est pas coté, len longueur maxi vendue, lot pièces par lot, lots conditionnements, ang articulé */
+const FLX=[
+  // équerres et platines
+  ['BRK','XC','XCFA 44 B','Équerre 42×42×38','alu',()=>({ops:flxCastB(42,42,38,4.5,8.7,[[0,26,12]],[[0,26,12]])}),{mt:flxM8(2),bat:[42,42,38]}],
+  ['BRK','XC','XCFA 44 A','Équerre 80×80×38','alu',()=>({ops:flxCastB(80,80,38,5,8.7,[[0,22,4],[0,66,0]],[[0,22,4],[0,66,0]])}),{mt:flxM8(4),bat:[80,80,38]}],
+  ['BRK','XC','XCFA 44 C','Équerre 80×42×38','alu',()=>({ops:flxCastB(80,42,38,4.5,8.7,[[0,22,4],[0,66,2]],[[0,22,4]])}),{mt:flxM8(3),bat:[80,42,38]}],
+  ['BRK','XC','XCFA 44 D','Équerre 124×80×38','alu',()=>({ops:flxCastB(124,80,38,5,8.7,[[0,22,5],[0,66,2],[0,110,3]],[[0,22,5],[0,66,0]])}),{mt:flxM8(5),bat:[124,80,38]}],
+  ['BRK','XC','XCFA 88 B','Équerre 42×42×82','alu',()=>({ops:flxCastB(42,42,82,4.5,8.7,[[-22,22,4],[22,22,4]],[[-22,22,4],[22,22,4]])}),{mt:flxM8(4)}],
+  ['BRK','XC','XCFA 88 A','Équerre 80×80×82','alu',()=>{const h=[[-22,20,6],[22,20,6],[-22,64,2],[22,64,2]];return {ops:flxCastB(80,80,82,5,8.7,h,h)};},{mt:flxM8(8)}],
+  ['BRK','XC','XCFA 24','Équerre 24×33×22','alu',()=>({ops:flxCastB(24,33,22,3,6.5,[[0,14,3]],[[0,22,0]])}),{mt:{'MC6S 6×14':2,'BRB 6.4×12':2,'XCAN 6':2}}],
+  ['BRK','XC','XCFA 84','Équerre filée 90×40×80','alu',()=>({ops:flxLBr(90,40,80,5,[[],[[37,-22,4.5],[37,22,4.5],[81,-22,4.5],[81,22,4.5]]],[[flxObl(-22,20,9,2,true),flxObl(22,20,9,2,true)],[]])}),{mt:flxM8(6)}],
+  ['BRK','XC','XCFA 44','Équerre filée 80×40×40','alu',()=>({ops:flxLBr(80,40,40,5,[[flxObl(42,0,9,44)],[]],[[flxObl(0,20,9,2,true)],[]])}),{mt:flxM8(2)}],
+  ['BRK','XC','XCAB 44','Support fixe à 45°','alu',()=>({ops:[flxZ('Support',0,44,[flxSec('XCBA 44').P]),flxZ('Trou',-1,45,[],[[-16.8,-16.8,2.7]],true)]}),{i:'Tronçon de 44 mm du profilé à 45° ; ses trous de vis ne sont pas cotés, ni dessinés'}],
+  ['BRK','XC','XCFB 44','Platine de liaison 44×100','alu',()=>({ops:flxPlate(100,44,8,flxPM(37,0,4.5).concat([[0,0,4.5]]))}),{mt:flxP8(2,1),i:'Profilé de 44 × 44, sauf XCBL 44'}],
+  ['BRK','XC','XCFB 44×64 A','Platine de liaison 44×120','alu',()=>({ops:flxPlate(120,44,8,flxPM(47,0,4.5).concat(flxPM(17.5,14,4.5)))}),{mt:flxP8(2,4),i:'Profilé XCBM 44×64'}],
+  ['BRK','XC','XCFB 44×64 B','Platine de liaison 64×100','alu',()=>({ops:flxPlate(100,64,8,flxPM(37,0,4.5).concat(flxPM(14,17.5,4.5)))}),{mt:flxP8(2,4),i:'Profilé XCBM 44×64'}],
+  ['BRK','XC','XCFB 64 A','Platine de liaison 64×120','alu',()=>({ops:flxPlate(120,64,8,flxPM(47,0,4.5).concat(flxPM(15,15,4.5)))}),{mt:flxP8(2,4),i:'Profilé XCBM 64'}],
+  ['BRK','XC','XCFB 44×88 A','Platine de liaison 44×145','alu',()=>({ops:flxPlate(145,44,8,flxPM(60,0,4.5).concat(flxPM(22,0,4.5)))}),{mt:flxP8(2,2),i:'Profilé XCBM 44×88'}],
+  ['BRK','XC','XCFB 44×88 B','Platine de liaison 88×100','alu',()=>({ops:flxPlate(100,88,8,flxPM(37,22,4.5).concat([[0,22,4.5],[0,-22,4.5]]))}),{mt:flxP8(4,2),i:'Profilé XCBM 44×88'}],
+  ['BRK','XC','XCFB 88','Platine de liaison 88×145','alu',()=>({ops:flxPlate(145,88,8,flxPM(60,22,4.5).concat(flxPM(22,22,4.5)))}),{mt:flxP8(4,4),i:'Profilé XCBM 88'}],
+  ['BRK','XF','XFFA 30 A','Équerre 28×28×26','alu',()=>({ops:flxCastB(28,28,26,3,6.5,[[0,15,4]],[[0,15,4]])}),{mt:{'MLC6S 6×12':2,'BRB 6.4×12':2,'XFAN 6':2},bat:[28,28,26]}],
+  ['BRK','XF','XFFA 30 C','Équerre de coin à trois directions','zamak',()=>({ops:flxCorner(27,4,3.2)}),{mt:{'MC6S-TT 6×30':3},est:'épaisseur'}],
+  ['BRK','XF','5053010','Équerre de coin plate 70×70','alu',()=>({ops:[flxZ('Équerre',0,4,[[[5,5],[5,0],[70,0],[70,20],[20,20],[20,70],[0,70],[0,5]]]),flxZ('Trous',-1,5,[],[[38,10,3.25],[60,10,3.25],[10,38,3.25],[10,60,3.25],[10,10,2.5]],true)]}),{lot:4,i:'Visserie fournie ; taraudage M6 à l’angle'}],
+  ['BRK','XF','XFEF 30','Connecteur de cloison 30×30×35','zamak',()=>({ops:[flxZ('Connecteur',0,35,[prfOutline({s:'XF-30',W:30,H:30,v:'2NVS',r:3})]),flxZ('Trou M6',-1,36,[],[[0,0,2.5]],true),flxX('Trou latéral',4,16,[],[[0,17.5,4]],true)]}),{est:'perçages',i:'Visserie fournie'}],
+  ['BRK','XF','XFFB 30','Platine de liaison 30×70','alu',()=>({ops:flxPlate(70,30,6,flxPM(25,0,3.25).concat([[0,0,3.25]]))}),{mt:{'MC6S 6×14':2,'BRB 6.4×12':2,'XFAN 6':2,'MF6S 6×30':1}}],
+  ['BRK','XD','XDFA 22 A','Équerre 20×20×20','alu',()=>({ops:flxCastB(20,20,20,2.5,5.5,[[0,11,3]],[[0,11,3]])}),{mt:{'MLC6S 5×8':2,'BRB 5.3×10':2,'XDAN 5 A':2},est:'lumières',bat:[20,20,20]}],
+  ['BRK','XD','XDEF 22','Connecteur de cloison 22×22×25','alu',()=>({ops:[flxZ('Connecteur',0,25,[prfOutline({s:'XD-22',W:22,H:22,v:'2NVS',r:2})]),flxZ('Trou M5',-1,26,[],[[0,0,2.1]],true),flxX('Trou latéral',3,12,[],[[0,12.5,3]],true)]}),{est:'perçages',i:'Visserie fournie'}],
+  // liaisons logées dans les rainures
+  ['INB','XC','XMRY 20 B','Équerre intérieure 90° à collet, 33×33','acier',()=>({ops:[flxZ('Aile',-6.35,-3.35,[[[-6.35,-4],[0,-4],[0,-10],[26.65,-10],[26.65,10],[0,10],[0,4],[-6.35,4]]]),flxX('Aile',-6.35,-3.35,[[[-10,-36.35],[10,-36.35],[10,-3.35],[-10,-3.35]]]),
+    flxZ('Trou M8',-7.35,-2.35,[],[[17.65,0,3.4]],true),flxX('Trou M8',-7.35,-2.35,[],[[0,-27.35,3.4]],true)]}),{lot:10,est:'collet de 8',i:'Cachée dans les rainures, vis de pression fournies'}],
+  ['INB','XC','XMRY 20','Équerre intérieure 90° double','acier',()=>({ops:[flxY('Équerre',-10,10,[flxBend(33,33,6,90)]),flxZ('Trou',-1,7,[],[[-24,0,4.2]],true),flxX('Trou',-7,1,[],[[0,24,4.2]],true)]}),{lot:10,i:'Deux tôles de 3, visserie fournie'}],
+  ['INB','XC','XMRY 20 A','Équerre intérieure 90° 28×28','acier',()=>({ops:[flxY('Équerre',-10,10,[flxBend(28,28,3,90)]),flxZ('Lumière',-1,4,[flxObl(-19,0,8.4,3)],[],true),flxX('Lumière',-4,1,[flxObl(0,19,8.4,3,true)],[],true)]}),{lot:10,mt:{'M6S 8×14':2,[R8]:2,'XCAN 8':2}}],
+  ['INB','XC','XMRY 20×45 A','Équerre intérieure 45°','acier',()=>({ops:[flxY('Équerre',-10,10,[flxBend(28,28,3,45)]),flxZ('Lumière',-1,4,[flxObl(-19,0,8.4,3)],[],true)]}),{lot:10,mt:{'M6S 8×14':2,[R8]:2,'XCAN 8':2},i:'Trou de l’aile inclinée non dessiné'}],
+  ['INB','XC','XMRX 20 A','Équerre intérieure 90° 39×26','acier',()=>({ops:[flxZ('Semelle',0,4,[flxR(-12,0,12,26)]),flxY('Collet',22,26,[flxR(-5,3,5,12)]),flxY('Aile',22,26,[flxR(-10,9,10,43)]),flxZ('Trou',-1,5,[],[[0,8,4.2]],true),flxY('Trou M8',21,27,[],[[0,35,3.4]],true)]}),{lot:10,mt:{'M6S 8×14':1,[R8]:1,'XCAN 8':1},i:'Vis de pression fournie'}],
+  ['INB','XC','XMRW 20','Éclisse d’angle 90° 40×40','acier',()=>({ops:[flxZ('Éclisse',0,4,[flxBend(40,40,20,90)]),flxZ('Trous M8',-1,5,[],[[-30,10,3.4],[-10,30,3.4]],true)]}),{lot:10,i:'Vis de pression fournies'}],
+  ['INB','XC','XMRW 20×45','Éclisse d’angle 45°','acier',()=>{const q=Math.SQRT1_2;return {ops:[flxZ('Éclisse',0,4,[flxBend(40,40,20,45)]),flxZ('Trous M8',-1,5,[],[[-30,10,3.4],[30*q-10*q,30*q+10*q,3.4]],true)]};},{lot:10,i:'Vis de pression fournies'}],
+  ['INB','XC','XLCJ 5×76','Éclisse droite 76','acier',()=>({ops:[flxZ('Éclisse',0,5,[flxR(-38,-10,38,10)]),flxZ('Trous M8',-1,6,[],flxPM(22,0,3.4),true)]}),{lot:10}],
+  ['INB','XC','XLCJ 5×140','Éclisse droite 140','acier',()=>({ops:[flxZ('Éclisse',0,5,[flxR(-70,-10,70,10)]),flxZ('Trous M8',-1,6,[],flxPM(22,0,3.4).concat(flxPM(57,0,3.4)),true)]}),{lot:10,i:'Vis de pression M8 fournies'}],
+  ['INB','XC','XCFP 75','Connecteur parallèle 75','alu',()=>{const c=[[0,-12.5],[6.5,-12.5],[9,-9.8],[9,-7],[5.2,-7],[5.2,7],[9,7],[9,9.8],[6.5,12.5],[0,12.5]],f=s=>c.map(p=>[s*(p[0]+1.5),p[1]]);
+    return {ops:[flxZ('Mors',0,75,[f(1)]),flxZ('Mors',0,75,[f(-1)]),flxX('Vis',-6,14,[],[[0,15.5,3],[0,59.5,3]])]};},{est:'forme des mors',i:'Lie deux profilés rainure contre rainure'}],
+  ['INB','XC','XCEC 12','Connecteur de rainure Ø12','acier',()=>({ops:[flxZ('Cylindre',-23.5,0,[],[[0,0,6]]),flxX('Vis',-9,36,[],[[0,-11.75,3]]),flxX('Écrou',28,33,[flxR(-8,-18,8,-5.5)]),flxZ('Trou M8',-7,1,[],[[0,0,3.4]],true)]}),{est:'vis et écrou'}],
+  ['INB','XC','XCAF 44','Étrier de fixation 44','zamak',()=>({ops:flxYoke(44,18,6,9,1.5,6,4).concat([flxY('Trou',-10,10,[],[[0,0,3.4]],true)])}),{est:'barrette',i:'Perçage du profilé Ø18,25 (gabarit XCAD 10/18)'}],
+  ['INB','XC','XCAF 64','Étrier de fixation 64','zamak',()=>({ops:flxYoke(64,18,6,9,1.5,6,4).concat([flxY('Trou',-10,10,[],[[0,0,3.4]],true)])}),{est:'barrette',i:'Perçage du profilé Ø18,25 (gabarit XCAD 10/18)'}],
+  ['INB','XC','XCAF 88','Étrier de fixation 88','zamak',()=>({ops:flxYoke(88,18,6,9,1.5,6,4).concat([flxY('Trous',-10,10,[],[[-22,0,3.4],[22,0,3.4]],true)])}),{est:'barrette',i:'Perçage du profilé Ø18,25 (gabarit XCAD 10/18)'}],
+  ['INB','XF','XFAF 30','Étrier de fixation 30','acier',()=>({ops:flxYoke(30,12,5.3,5.8,1.3,4.5,2.5)}),{est:'barrette',i:'Perçage du profilé Ø12,2 (gabarit XFAD 12)'}],
+  ['INB','XF','XFAF 60','Étrier de fixation 60','acier',()=>({ops:flxYoke(60,12,5.3,5.8,1.3,4.5,2.5)}),{est:'barrette',i:'Perçage du profilé Ø12,2 (gabarit XFAD 12)'}],
+  ['INB','XD','XDFW 9','Éclisse d’angle 90° 20×20','acier',()=>({ops:[flxZ('Éclisse',0,3,[flxBend(20,20,9,90)]),flxZ('Trous',-1,4,[],[[-15.5,4.5,1.65],[-4.5,15.5,1.65]],true)]}),{est:'épaisseur et filetage',i:'Vis de pression fournies'}],
+  ['INB','XD','XDFW 9x45','Éclisse d’angle 45°','acier',()=>{const q=Math.SQRT1_2;return {ops:[flxZ('Éclisse',0,3,[flxBend(20,20,9,45)]),flxZ('Trous',-1,4,[],[[-15.5,4.5,1.65],[11*q,20*q,1.65]],true)]};},{est:'épaisseur et filetage',i:'Vis de pression fournies'}],
+  ['INB','XD','XDFC 9x40','Éclisse droite 40','acier',()=>({ops:[flxZ('Éclisse',0,3,[flxR(-20,-4.5,20,4.5)]),flxZ('Trous',-1,4,[],flxPM(14,0,1.65),true)]}),{est:'épaisseur et filetage',i:'Vis de pression fournies'}],
+  // articulations
+  ['ART','XC','XCFJ 44 F','Support articulé réglable 44','zamak',a=>rexArtGeom(['','','XC',44,44,33,6,0,0,'std'],a),{ang:33,i:'Se bloque à l’angle voulu · côté rainure : 2 MLC6S 8×14 et 2 XCAN 8 ; en bout : MLC6S 8×30'}],
+  ['ART','XC','XCFJ 44','Articulation 44','zamak',a=>rexArtGeom(['','','XC',44,44,33,6,0,0,'std'],a),{ang:33,i:'Tourne librement · côté rainure : 2 MLC6S 8×14 et 2 XCAN 8 ; en bout : MLC6S 8×30'}],
+  ['ART','XC','XCFJ 75 E','Articulation filée 75, rainure contre rainure','alu',a=>{const R=(P,t)=>{const c=Math.cos(t*Math.PI/180),s=Math.sin(t*Math.PI/180);return P.map(p=>[+(p[0]*c-p[1]*s).toFixed(6),+(p[0]*s+p[1]*c).toFixed(6)]);},b=flxR(-37.5,-12,37.5,12),h=[[-22,0],[22,0]];
+    return {ops:[flxZ('Moitié basse',0,10.8,[b]),flxZ('Moitié haute',11.2,22,[R(b,a)]),flxZ('Axe',5,17,[],[[0,0,10]]),flxZ('Trous',-1,11,[],h.map(p=>p.concat([4.5])),true),flxZ('Trous',11,23,[],R(h,a).map(p=>p.concat([4.5])),true)]};},{ang:0,mt:{'MLC6S 8×14':4,'XCAN 8':4},est:'axe et perçages'}],
+  // écrous, barrettes, rondelles, gabarits
+  ['NUT','XC','XCAN 8','Écrou de rainure M8','acier',()=>({ops:flxNut(9,1.5,6.3,25,'M8')}),{lots:1}],
+  ['NUT','XC','XCAN 6','Écrou de rainure M6','acier',()=>({ops:flxNut(9,1.5,6.3,25,'M6')}),{lots:1}],
+  ['NUT','XC','XCAN 5','Écrou de rainure M5','acier',()=>({ops:flxNut(9,1.5,6.3,25,'M5')}),{lots:1}],
+  ['NUT','XC','XCAP 500','Barrette de rainure 500','acier',()=>({ops:[flxY('Barrette',-250,250,[rexTee(0,0,9,1.5,6.3).map(p=>[p[0],-p[1]])])]}),{i:'À percer et tarauder où l’on veut'}],
+  ['NUT','XC','XCAQ 20 CA','Rondelle de rainure 20×20','acier',()=>({ops:[flxZ('Rondelle',-5,0,[rexRect(20,20,1)]),flxZ('Trou',-6,1,[],[[0,0,4.2]],true)]}),{lot:10,i:'Kit avec un bouchon pour trou Ø10'}],
+  ['NUT','XC','XCAQ 20×64 CA','Barrette-rondelle 20×64','acier',()=>({ops:[flxZ('Barrette',-5,0,[rexRect(64,20,1)]),flxZ('Trous',-6,1,[],flxPM(22,0,4.2),true)]}),{i:'Kit avec deux bouchons pour trou Ø10'}],
+  ['NUT','XC','XLAQ 6','Écrou carré 20 M6','acier',()=>({ops:[flxZ('Écrou',-5,0,[flxR(-10,-10,10,10)]),{k:'hole',size:'M6',p:1,d:5,len:5}]}),{lot:50}],
+  ['NUT','XC','XLAQ 8','Écrou carré 20 M8','acier',()=>({ops:[flxZ('Écrou',-5,0,[flxR(-10,-10,10,10)]),{k:'hole',size:'M8',p:1.25,d:6.8,len:5}]}),{lot:50}],
+  ['NUT','XC','XCAD 10/18','Gabarit de perçage Ø10 et Ø18','acier',()=>({ops:[flxZ('Corps',0,16,[flxR(-33,-20,33,20)]),flxZ('Guide',15,24,[],[[-11,0,14]]),flxZ('Passage',-1,25,[],[[-11,0,9.125]],true)]}),{est:'détails',i:'Pour les étriers XCAF (Ø18,25) et les rondelles XCAQ (Ø10)'}],
+  ['NUT','XC','18×16 12.2','Canon de perçage Ø12,2','acier',()=>({ops:[flxZ('Canon',0,16,[],[[0,0,9]]),flxZ('Alésage',-1,17,[],[[0,0,6.1]],true)]}),{i:'Se monte dans le gabarit XCAD 10/18'}],
+  ['NUT','XF','XFAN 6','Écrou de rainure M6','acier',()=>({ops:flxNut(5.8,1.5,4.8,20,'M6')}),{lots:1,est:'largeur et hauteur'}],
+  ['NUT','XF','XFAN 5','Écrou de rainure M5','acier',()=>({ops:flxNut(5.8,1.5,4.8,20,'M5')}),{lots:1,est:'largeur et hauteur'}],
+  ['NUT','XF','XFAD 12','Gabarit de perçage Ø12,2','acier',()=>({ops:[flxZ('Corps',0,15,[flxR(-27,-12.5,27,12.5)]),flxZ('Passage',-1,16,[],[[7,0,6.1]],true)]}),{est:'détails',i:'Pour les étriers XFAF'}],
+  ['NUT','XD','XDAN 5 A','Écrou de rainure M5','acier',()=>({ops:flxNut(4.4,1.4,4,15,'M5')}),{est:'largeur et hauteur'}],
+  // caches et couvre-rainures
+  ['CAP','XC','XCBE 44','Cache 44×44','pa',flxCapP(44,44,5),{lot:10}],['CAP','XC','XCBE 44×64','Cache 44×64','pa',flxCapP(44,64,5),{lot:10}],['CAP','XC','XCBE 64','Cache 64×64','pa',flxCapP(64,64,5),{lot:10}],
+  ['CAP','XC','XCBE 44×88','Cache 44×88','pa',flxCapP(44,88,5),{lot:10}],['CAP','XC','XCBE 88','Cache 88×88','pa',flxCapP(88,88,5),{lot:10}],['CAP','XC','XCBE 44×132 A','Cache 44×132','pa',flxCapP(44,132,5),{lot:10}],
+  ['CAP','XC','XCBE 88×132 A','Cache 88×132','pa',flxCapP(88,132,5),{lot:10}],['CAP','XC','XCBE 15×44','Cache 15×44','pa',flxCapP(15,44,3),{lot:10}],['CAP','XC','XCBE 24','Cache 24×24','pa',flxCapP(24,24,3),{lot:10}],
+  ['CAP','XC','XCBE 24×34','Cache 24×34','pa',flxCapP(24,34,3),{lot:10}],['CAP','XC','XCBE 24×44','Cache 24×44','pa',flxCapP(24,44,3),{lot:10}],['CAP','XC','XCBE 44 A','Cache à 45°','pa',flxCapS('XCBA 44',5),{lot:10}],
+  ['CAP','XC','XCBE 44 R','Cache d’angle arrondi 44','pa',flxCapS('XCBR 44',5),{lot:10}],['CAP','XC','XCBE 49 R','Cache d’angle arrondi 49','pa',flxCapS('XCBR 49',5),{lot:10,est:'épaisseur'}],
+  ['CAP','XC','XCBE 20×44','Cache de profilé de guidage','pa',()=>({ops:[flxZ('Cache',0,6.5,[flxR(-22,-10,22,10)]),flxZ('Trous',-1,8,[],flxPM(17.25,-6,2.75).slice(0,1).concat([[-17.25,-6,2.75]]),true)]}),{lot:10,mt:{'MLC6S 5×10':2}}],
+  ['CAP','XC','XCAC 2','Couvre-rainure alu','alu',{len:2000},{}],['CAP','XC','XCAC 3 P','Couvre-rainure PVC','pvc',{len:3000},{}],['CAP','XC','XCAC 25 P','Couvre-rainure PVC gris, en rouleau','pvc',{len:25000},{}],
+  ['CAP','XF','XFBE 30','Cache 30×30','pa',flxCapP(30,30,3),{lot:10}],['CAP','XF','XFBE 30×60','Cache 30×60','pa',flxCapP(30,60,3),{lot:10}],['CAP','XF','XFEE 30','Cache 30×30 de cloison','pa',()=>({ops:[flxZ('Cache',0,3,[rexRect(30,30,4)])]}),{lot:10}],
+  ['CAP','XF','XFBE 30 C','Cache d’équerre de coin','pa',()=>({ops:flxCorner(30,2,0)}),{lot:10,est:'cotes',i:'Pour l’équerre XFFA 30 C'}],['CAP','XF','XFEE 30 C','Cache d’équerre de coin, cloison','pa',()=>({ops:flxCorner(30,2,0)}),{lot:10,est:'cotes',i:'Pour l’équerre XFFA 30 C avec des profilés XFEB'}],
+  ['CAP','XF','XFAC 3 T','Couvre-rainure PVC gris','pvc',{len:3000},{}],
+  ['CAP','XD','XDBE 22 L','Cache 22×22','pa',()=>({ops:[flxZ('Cache',0,3,[rexRect(22,22,1.2)])]}),{}],['CAP','XD','XDEE 22','Cache 22×22 de cloison','pa',()=>({ops:[flxZ('Cache',0,3,[rexRect(22,22,3)])]}),{lot:10}],['CAP','XD','XDAC 3 P','Couvre-rainure PVC','pvc',{len:3000},{}],
+  // pieds, platines d'extrémité, roulettes
+  ['FOOT','XC','XCFS 8×40×43','Pied réglable M8 Ø40','pa',()=>flxPied('M8',40,74,43,6.5),{i:'Charge maxi 12 000 N',est:'forme de la base'}],
+  ['FOOT','XC','XLFS 8','Pied réglable M8 Ø47','acier',()=>flxPied('M8',47,56,40,6),{i:'Charge maxi 400 N'}],
+  ['FOOT','XC','XCFS 12×68','Pied réglable M12 Ø68','acier',()=>flxPied('M12',68,125,100,10),{i:'Charge maxi 2 500 N'}],
+  ['FOOT','XC','XCFS 12×60×71','Pied réglable M12 à patte 95×60','pa',()=>flxPied('M12',60,106,71,10,{oval:1,ops:[flxZ('Base',0,20,[[[0,-30],[0,30,{c:[0,0],ccw:true}],[-52,13],[-52,-13,{c:[-52,0],ccw:true}]]]),flxZ('Trou Ø9',-1,21,[],[[-48,0,4.5]],true)]}),{i:'Charge maxi 15 000 N',est:'forme de la base'}],
+  ['FOOT','XC','XCFS 16×60×115','Pied réglable M16 Ø60','inox',()=>flxPied('M16',60,150,115,13),{i:'Charge maxi 12 000 N'}],
+  ['FOOT','XC','XLFS 20 P','Pied à rotule M20 pour pied à branches','pa',()=>flxPied('M20',60,103,54,13),{i:'Pour XEFG 64 et 70 · charge maxi 500 N',est:'diamètre de la base'}],
+  ['FOOT','XC','XLFJ 69','Semelle antivibratoire Ø79','tpe',()=>({ops:[flxZ('Semelle',0,10,[],[[0,0,39.5]]),flxZ('Logement',4,11,[],[[0,0,34.5]],true)]}),{i:'Pour le pied XLFS 20 P',est:'hauteur'}],
+  ['FOOT','XC','XCFE 44 M8','Platine d’extrémité 44×44 M8','zamak',()=>({ops:flxEnd(44,44,12,6,'M8',6)}),{mt:TT4,i:'Pour XCBL 44',est:'diamètre du bossage'}],
+  ['FOOT','XC','XCFE 44 M12','Platine d’extrémité 44×44 M12','zamak',()=>({ops:flxEnd(44,44,12,6,'M12',6)}),{mt:TT4,i:'Pour XCBL 44',est:'diamètre du bossage'}],
+  ['FOOT','XC','XCFE 44×64 M12A','Platine d’extrémité 44×64 M12','zamak',()=>({ops:flxEnd(44,64,15,8,'M12')}),{mt:TT4}],['FOOT','XC','XCFE 64 M12A','Platine d’extrémité 64×64 M12','zamak',()=>({ops:flxEnd(64,64,15,8,'M12')}),{mt:TT4}],
+  ['FOOT','XC','XCFE 44×88 M12A','Platine d’extrémité 44×88 M12','zamak',()=>({ops:flxEnd(44,88,15,8,'M12')}),{mt:TT4}],['FOOT','XC','XCFE 88 M12A','Platine d’extrémité 88×88 M12','zamak',()=>({ops:flxEnd(88,88,15,8,'M12')}),{mt:TT4}],
+  ['FOOT','XC','XCFE 49 R M16','Platine d’extrémité d’angle 49 M16','zamak',()=>({ops:[flxZ('Platine',-9,0,[flxHull('XCBR 49')]),flxZ('Bossage',-18,-8,[],[[0.5,0.5,10.5]]),flxZ('Trou M16',-19,1,[],[[0.5,0.5,7]],true),flxZ('Passages',-10,1,[],[[14.5,-19.5,3.25],[-19.5,14.5,3.25]],true)]}),{mt:{'MC6S-TT 6×30':2},i:'Pour XCBR 49'}],
+  ['FOOT','XC','XCFB 44 F','Plaque de pied 100×100 pour 44×44','alu',()=>({ops:flxPlate(100,100,8,flxPM(37,37,4.5).concat(flxPM(16.8,16.8,3.25),[[0,0,4.5]]))}),{i:'Moment maxi 50 N·m · vissée par 1 MF6S 8×30 ou 4 MF6S 6×30'}],
+  ['FOOT','XC','XCFB 88 F','Plaque de pied 145×145 pour 88×88','alu',()=>({ops:flxPlate(145,145,8,flxPM(60,60,4.5).concat(flxPM(22,22,4.5),flxPM(38.8,38.8,3.25)))}),{i:'Moment maxi 200 N·m · vissée par 4 MF6S 8×30 ou 4 MF6S 6×30'}],
+  ['FOOT','XC','XCFF 44×130','Pied à sceller 130×130 pour 44×44','alu',()=>({ops:flxSocle(130,44.6,56,120,15,9,100)}),{i:'Moment maxi 250 N·m · fixation fournie',est:'parois et goussets'}],
+  ['FOOT','XC','XCFF 64×210','Pied à sceller 210×210 pour 64×64','alu',()=>({ops:flxSocle(210,64.6,78,150,15,11,180)}),{i:'Moment maxi 750 N·m · fixation fournie',est:'parois et goussets'}],
+  ['FOOT','XC','XCFF 88×260','Pied à sceller 260×260 pour 88×88','alu',()=>({ops:flxSocle(260,88.6,104,170,12,13.5,220)}),{i:'Moment maxi 1 500 N·m · fixation fournie',est:'parois et goussets'}],
+  ['FOOT','XC','XEFG 64 T','Pied à trois branches pour 64×64','pa',()=>flxPattes(64),{i:'Charge maxi 800 N · rayon 200 mm · vis et brides fournies',est:'forme des branches'}],
+  ['FOOT','XC','XEFG 64 D','Pied à deux branches pour 64×64','pa',()=>flxPattes(64,true),{i:'Charge maxi 800 N · envergure 400 mm · vis et brides fournies',est:'forme des branches'}],
+  ['FOOT','XC','XEFG 70 T','Pied à trois branches pour tube XEFU 500','pa',()=>flxPattes(70),{i:'Charge maxi 800 N · rayon 200 mm · vis et brides fournies',est:'forme des branches'}],
+  ['FOOT','XC','XEFU 500','Tube de réglage en hauteur 500','alu',()=>({ops:[flxZ('Tube',0,500,[rexRect(69.6,69.6,2)]),flxZ('Intérieur',-1,501,[rexRect(64.5,64.5,1)],[],true)]}),{i:'Pour XEFG 70 T ; un profilé de 64 coulisse dedans · manettes fournies, non dessinées',est:'épaisseur du tube'}],
+  ['FOOT','XC','XCFA 170 S','Patte de fixation au sol 170','inox',()=>({ops:[flxY('Patte',-20,20,[[[0,46],[21,0],[57,0],[57,6],[25,6],[6,47.3],[6,170],[0,170]]]),flxX('Trous Ø9',-1,7,[],[[0,155,4.5],[0,128,4.5],[0,106,4.5]],true),flxZ('Trou Ø11',-1,7,[],[[42,0,5.5]],true)]}),{i:'Visserie côté profilé fournie',est:'épaisseur'}],
+  ['FOOT','XC','XCAG 80 A','Roulette pivotante Ø80','acier',()=>({ops:flxCaster(0)}),{i:'Charge maxi 600 N · écrou XCAN 8 ou platine M12 · fixation fournie',est:'toutes les cotes sauf le diamètre 80'}],
+  ['FOOT','XC','XCAG 80 BA','Roulette pivotante à frein Ø80','acier',()=>({ops:flxCaster(1)}),{i:'Charge maxi 600 N · écrou XCAN 8 ou platine M12 · fixation fournie',est:'toutes les cotes sauf le diamètre 80'}],
+  ['FOOT','XF','XFFS 6×30','Pied réglable M6 Ø30','acier',()=>flxPied('M6',30,50,30,5),{i:'Hauteur sous profilé 28 à 36 mm · charge maxi 400 N'}],
+  ['FOOT','XF','XFFA 100 S','Patte de fixation au sol 95','inox',()=>({ops:[flxY('Patte',-10,10,[[[0,40],[20,0],[46,0],[46,4],[22.6,4],[4,41],[4,95],[0,95]]]),flxX('Trous Ø7',-1,5,[],[[0,85,3.5],[0,55,3.5]],true),flxZ('Trou Ø7',-1,5,[],[[36,0,3.5]],true)]}),{i:'Visserie fournie',est:'épaisseur'}],
+  ['FOOT','XD','XDFS 5x30','Pied réglable M5 Ø40','acier',()=>flxPied('M5',40,42,30,4),{i:'Hauteur sous profilé 21 à 30 mm · charge maxi 250 N',est:'diamètre de la base'}],
+  // cloisons, portes, goulottes
+  ['CLO','XC','XCEP L×10×44','Profilé de rive pour panneau de 6','alu',{len:3030},{i:'À percer Ø6,5 tous les 150 à 300 mm · MF6S 6×16 et XCAN 6',est:'forme intérieure'}],['CLO','XC','XCEP L×5×44','Profilé intermédiaire pour panneau','alu',{len:3030},{i:'À percer Ø6,5 tous les 150 à 300 mm · MF6S 6×16 et XCAN 6'}],
+  ['CLO','XC','XCEP L×6×44','Profilé pour panneau de 2','alu',{len:3030},{i:'À percer Ø6,5 · MF6S 6×14 et XCAN 6'}],['CLO','XC','XLFL','Profilé de porte coulissante','alu',{len:3030},{i:'MLC6S 6×12 et XCAN 6',est:'parois'}],
+  ['CLO','XC','XLFR 3','Bande de glissement de porte coulissante','pvc',{len:3000},{}],['CLO','XC','XCET 3 D','Joint de porte coulissante, panneaux de 4 à 5','pvc',{len:3000},{est:'section'}],['CLO','XC','XCET 3 A','Joint de bordure, panneau de 5 à 6','pvc',{len:3000},{est:'section'}],
+  ['CLO','XC','XCET 3 C','Joint de grillage de 4 à 5','pvc',{len:3000},{est:'section'}],['CLO','XC','XCET 25','Joint caoutchouc, panneau de 4 à 6','epdm',{len:25000},{est:'section'}],
+  ['CLO','XC','XCAM 14 A','Multibloc de panneau','pa',()=>({ops:[flxY('Bloc',-12.5,12.5,[[[0,0],[24,0],[24,21],[6,21],[0,15]]]),flxZ('Trou',-1,22,[],[[14,0,2.75]],true),flxX('Trou',-1,10,[],[[0,9,2.75]],true)]}),{lot:10,i:'Bride et vis fournies',est:'forme'}],
+  ['CLO','XC','XCAH 50','Charnière polyamide 88×38','pa',()=>({ops:[flxZ('Ailes',0,8,[rexRect(88,38,3)]),flxY('Charnon',-19,19,[],[[0,8,6]]),flxZ('Trous',-1,9,[],flxPM(25,0,3.25),true)]}),{mt:{'MLC6S 6×12':2,'XCAN 6':2}}],
+  ['CLO','XC','XCAH 110 A','Kit de charnière XC sur XC','alu',()=>({ops:flxHinge(28,28,114)}),{i:'Jeu de 4 mm entre profilés · visserie fournie'}],
+  ['CLO','XC','XDEH 160','Poignée 160','pa',()=>({ops:[flxY('Poignée',-8,8,[[[-80,0],[-54,0],[-50,29],[50,29],[54,0],[80,0],[80,12],[60,45],[-60,45],[-80,12]]]),flxZ('Trous',-1,46,[],flxPM(64,0,2.75),true)]}),{i:'Entraxe 128 · convient aussi aux systèmes XF et XD · plaque d’adaptation XC fournie, non dessinée',mt:{'MC6S 5×20':2,'XCAN 5':2},est:'forme'}],
+  ['CLO','XC','XCEL 60 B','Kit verrou à bille XC sur XC','alu',()=>({ops:flxBride(17,51)}),{i:'Verrou à bille et visserie fournis, non dessinés',est:'épaisseur'}],['CLO','XC','XCEL 60 BA','Kit verrou à bille XC sur XC, large','alu',()=>({ops:flxBride(43,51)}),{i:'Verrou à bille et visserie fournis, non dessinés',est:'épaisseur'}],
+  ['CLO','XC','XCEL 60 WA','Support d’interrupteur XC sur XC','alu',()=>({ops:flxBride(43,51,0,1)}),{i:'Pour Schmersal AZ 15/16-B1 ou Guardmaster Trojan 5 (non fournis)',est:'épaisseur'}],['CLO','XC','XFEL 60 WA','Support d’interrupteur XC ou XF sur XC','alu',()=>({ops:flxBride(50,51,0,1)}),{i:'Pour Schmersal AZ 15/16-B1 ou Guardmaster Trojan 5 (non fournis)',est:'épaisseur'}],
+  ['CLO','XC','XCCD L×22','Goulotte 22×22','alu',{len:3030},{i:'Se clipse dans une rainure XC',est:'parois'}],['CLO','XC','XCCD L×44','Goulotte 44×44','alu',{len:3030},{i:'Couvercle : XCCC 44',est:'parois'}],['CLO','XC','XCCD L×44×88','Goulotte 44×88','alu',{len:3030},{i:'Couvercle : XCCC 88',est:'parois'}],
+  ['CLO','XC','XCCD L×88','Goulotte 88×88','alu',{len:3030},{i:'Couvercle : XCCC 88',est:'parois'}],['CLO','XC','XCCD L×88 D','Goulotte 88×88 cloisonnée','alu',{len:3030},{i:'Couvercle : XCCC 88',est:'parois'}],['CLO','XC','XCCC L×44','Couvercle de goulotte 44','alu',{len:3030},{est:'parois'}],['CLO','XC','XCCC L×88','Couvercle de goulotte 88','alu',{len:3030},{est:'parois'}],
+  ['CLO','XC','5116127','Coude de goulotte 88×88 à 45°','alu',()=>flxElbow(45),{i:'Avec 2 adaptateurs 5116441, non dessinés',est:'épaisseur'}],['CLO','XC','5116125','Coude de goulotte 88×88 à 90°','alu',()=>flxElbow(90),{i:'Avec 2 adaptateurs 5116441, non dessinés',est:'épaisseur'}],['CLO','XC','5120361','Té de goulotte 88×88','alu',()=>flxTee(),{i:'Avec 3 adaptateurs 5116441, non dessinés',est:'épaisseur'}],
+  ['CLO','XF','XFET 3 A','Joint de bordure, panneau de 4 à 5','pvc',{len:3000},{est:'section'}],['CLO','XF','XFET 3 C','Joint de grillage de 2 à 3','pvc',{len:3000},{est:'section'}],['CLO','XF','XFET 3 D','Joint de porte coulissante, panneaux de 4 à 5','pvc',{len:3000},{est:'section'}],
+  ['CLO','XF','XFAM 6','Multibloc de panneau M6','pa',()=>({ops:flxMulti(16,17,22,7,2.2,12,5)}),{i:'Écrou carré M6 fourni',est:'forme'}],['CLO','XF','XFAH 110 B','Kit de charnière XF sur XF','alu',()=>({ops:flxHinge(20,20,111)}),{i:'Jeu de 4 mm entre profilés · visserie fournie'}],['CLO','XF','XFAH 110 A','Kit de charnière XF sur XC','alu',()=>({ops:flxHinge(20,28,111)}),{i:'Jeu de 4 mm entre profilés · visserie fournie'}],
+  ['CLO','XF','XFEL 60 B','Kit verrou à bille XF sur XF','alu',()=>({ops:flxBride(17.5,38)}),{i:'Verrou à bille et visserie fournis, non dessinés',est:'épaisseur'}],
+  ['CLO','XF','XFEL 60 BA','Kit verrou à bille XF sur XC','alu',()=>({ops:[flxY('Support',-30,30,[[[0,0],[4,0],[4,41],[9,41],[9,45],[-4.5,45],[-4.5,41],[0,41]]]),flxX('Lumières',-1,5,[flxObl(-17.5,14,6.5,5,true),flxObl(17.5,14,6.5,5,true)],[],true),flxZ('Trous',40,46,[],[[6.2,-20,2.1],[6.2,20,2.1]],true)]}),{i:'Verrou à bille et visserie fournis, non dessinés',est:'épaisseur'}],
+  ['CLO','XF','XFEL 60 W','Support d’interrupteur XF sur XF','alu',()=>({ops:flxBride(50,35,0,1)}),{i:'Pour Schmersal AZ 15/16-B1 ou Guardmaster Trojan 5 (non fournis)',est:'épaisseur'}],
+  ['CLO','XD','XDET 3 A','Joint de bordure, panneau de 3','pvc',{len:3000},{est:'section'}],['CLO','XD','XDET 3 C','Joint de grillage de 3 à 4','pvc',{len:3000},{est:'section'}],['CLO','XD','XDAM 2','Multibloc de panneau M5','pa',()=>({ops:flxMulti(15,14,16,5.4,1.8,9,4.2)}),{i:'Écrou carré M5 fourni · hauteur totale 22',est:'forme'}],['CLO','XD','XDAH 110 B','Kit de charnière XD sur XD','alu',()=>({ops:flxHinge(17,17,114)}),{i:'Jeu de 4 mm entre profilés · visserie fournie'}],
+  // guidages
+  ['LIN','XC','XCLP L×44','Profilé de guidage','alu',{len:3030},{i:'MF6S 6×12 et XCAN 6',est:'forme intérieure'}],['LIN','XC','XCLE 34×52','Patin de profilé de guidage 52','pe',()=>({ops:flxPatin(52)}),{mt:{'MC6S 8×14':1,'XCAN 8':1},i:'Pour XCLP',est:'forme'}],['LIN','XC','XCLE 34×80 A','Patin réglable de profilé de guidage 80','alu',()=>({ops:flxPatin(80,1)}),{i:'Pour XCLP · garnitures polyéthylène',est:'forme'}],
+  ['LIN','XC','XCLB 20×30','Coulisseau de rainure','pe',()=>({ops:[flxY('Coulisseau',-15,15,[[[-10,0],[10,0],[10,4.9],[5.2,4.9],[5.2,8.5],[12,8.5],[12,13.5],[5.2,13.5],[5.2,17.1],[10,17.1],[10,22],[-10,22],[-10,17.1],[-5.2,17.1],[-5.2,13.5],[-12,13.5],[-12,8.5],[-5.2,8.5],[-5.2,4.9],[-10,4.9]]])]}),{i:'Glisse entre deux rainures XC · vis de pression fournie',est:'gorges'}],
+  ['LIN','XC','XCAW 48','Galet Ø48','pa',()=>({prof:[[4.2,0],[10,0],[10,1],[24,1],[24,29],[10,29],[10,30],[4.2,30]],ops:[]}),{mt:{'M6S 8×30':1,[R8]:1,'XCAN 8':1},i:'Roulement et entretoise compris'}],
+  ['LIN','XC','XCAW 48 G','Galet à joue Ø48 / Ø58','pa',()=>({prof:[[4.2,0],[10,0],[10,1],[24,1],[24,18.5],[29,18.5],[29,29],[10,29],[10,30],[4.2,30]],ops:[]}),{mt:{'M6S 8×30':1,[R8]:1,'XCAN 8':1},i:'Roulement et entretoise compris'}],
+  ['LIN','XC','XCAY 44','Chape de galet 44','zamak',()=>({ops:[flxY('Chape',-22,22,[[[-22,0],[-22,-42],[22,-42,{c:[0,-42],ccw:true}],[22,0]]]),flxY('Passage du galet',-15.2,15.2,[flxR(-23,-70,23,-8)],[],true),flxY('Axe Ø8',-23,23,[],[[0,-42,4.2]],true),flxZ('Trou',-10,1,[],[[0,0,4.5]],true)]}),{i:'Axe à 42 mm, galet à 71 mm sous le profilé · MC6S 8×14 et XCAN 8, ou MC6S 8×30 en bout',est:'joues'}],
+  ['LIN','XC','XCLZ 250×132','Chariot de poutre linéaire 250','alu',()=>({ops:flxSaddle(132,42,256,41.3,24)}),{i:'Embouts à ressorts, feutres et huile fournis',est:'gorges des arbres'}],['LIN','XC','XCLZ 300×220','Chariot de poutre linéaire 300','alu',()=>({ops:flxSaddle(220,51,306,63.5,30)}),{i:'Embouts à ressorts, feutres et huile fournis',est:'gorges des arbres'}],
+  ['LIN','XC','XCLY L×88','Poutre linéaire 88×88','alu',{len:3030},{i:'Pour arbres XCLJ 10×3 · caches : 2 XCBE 88',est:'détails de la section'}],['LIN','XC','XCLY L×88×68','Poutre linéaire 68×88','alu',{len:3030},{i:'Pour arbres XDLJ 6×3 · caches : 2 XCBE 44×88 et 2 XCBE 15×44',est:'détails de la section'}],['LIN','XC','XCLY L×88×15','Adaptateur de poutre linéaire','alu',{len:3030},{i:'Pour profilé XC de 64 ou 88 et arbres XCLJ 10×3',est:'détails de la section'}],
+  ['LIN','XC','XCLJ 10×3','Arbre acier Ø10','acier',{len:3000,d:10},{}],['LIN','XC','XDLJ 6×3','Arbre acier Ø6','acier',{len:3000,d:6},{}],
+  ['LIN','XF','XFLB 25×50','Coulisseau de rainure','pe',()=>({ops:[flxZ('Plaque',-2.5,2.5,[flxR(-25,-12.5,25,12.5)]),flxZ('Guide',-5.5,5.5,[flxR(-12.5,-3.5,12.5,3.5)]),flxZ('Trous',-6,6,[],flxPM(18.5,0,2.75),true)]}),{i:'Glisse entre deux rainures XF · vis et écrous fournis',est:'guides'}]
+];
+function flxCaster(brake){ // sol à z = 0
+  const o=[flxY('Roue Ø80',-12,12,[],[[0,40,40]]),flxY('Chape',-18,18,[[[-8,34],[8,34],[46,86],[46,98],[14,98]]]),flxY('Passage de la roue',-13,13,[[[-60,-1],[60,-1],[60,92],[-60,92]]],[],true),flxY('Roue Ø80',-12,12,[],[[0,40,40]]),
+    flxY('Axe',-18,18,[],[[0,40,5]]),flxZ('Pivot',97,118,[],[[30,0,16]]),flxZ('Trou M12',100,119,[],[[30,0,5.1]],true)];
+  if(brake)o.push(flxY('Pédale de frein',-15,15,[[[34,78],[38,70],[78,64],[78,70],[44,88]]]));return o.slice(1);
+}
+function flxElbow(a){
+  const ri=a===90?88:72,ro=ri+88,T=q=>[Math.cos(q*Math.PI/180),Math.sin(q*Math.PI/180)],[c,s]=T(a),sec=(r0,r1,e)=>{const n=[-s*e,c*e];
+    return [[r0,-e],[r1,-e],[r1,0],[r1*c,r1*s,{c:[0,0],ccw:true}],[r1*c+n[0],r1*s+n[1]],[r0*c+n[0],r0*s+n[1]],[r0*c,r0*s],[r0,0,{c:[0,0],ccw:false}]].map(p=>p[2]?p:[+p[0].toFixed(6),+p[1].toFixed(6)]);};
+  const f=P=>P.filter((p,i)=>i===0||Math.hypot(p[0]-P[i-1][0],p[1]-P[i-1][1])>1e-6),out=f(sec(ri,ro,0)).slice(0);
+  if(Math.hypot(out[0][0]-out[out.length-1][0],out[0][1]-out[out.length-1][1])<1e-6)out[0]=out.pop();
+  return {ops:[flxZ('Coude',0,88,[out]),flxZ('Intérieur',1.5,86.5,[sec(ri+1.5,ro-1.5,3)],[],true)]};
+}
+function flxTee(){
+  const P=(w,e)=>{const r=88+w;return [[-132-e,w],[132+e,w],[132+e,88-w],[132,88-w],[44-w,176,{c:[132,176],ccw:false}],[44-w,176+e],[w-44,176+e],[w-44,176],[-132,88-w,{c:[-132,176],ccw:false}],[-132-e,88-w]].filter((p,i,a)=>{const q=a[(i+a.length-1)%a.length];return Math.hypot(p[0]-q[0],p[1]-q[1])>1e-6;});};
+  return {ops:[flxZ('Té',0,88,[P(0,0)]),flxZ('Intérieur',1.5,86.5,[P(1.5,3)],[],true)]};
+}
+function flxMulti(W,D,H,w,lip,cw,th){ // bloc sur le profilé (z = 0), tête dans la rainure (le long de x), vis à travers
+  const g=w/2-0.2;return [flxX('Bloc',-W/2,W/2,[[[-D/2,0],[D/2,0],[D/2-1,H],[1-D/2,H]]]),flxX('Col',-W/2+3,W/2-3,[[[-g,-lip-0.3],[g,-lip-0.3],[g,1],[-g,1]]]),flxX('Tête',-W/2+3,W/2-3,[[[-cw/2+0.8,-lip-0.2],[-cw/2+2.6,-lip-2.6],[cw/2-2.6,-lip-2.6],[cw/2-0.8,-lip-0.2]]]),
+    flxX('Lumière',-W,W,[flxObl(0,H*0.52,th+0.6,H*0.22,true)],[],true)];
+}
+function flxPatin(L,a){
+  const o=[flxY('Patin',-L/2,L/2,[[[-8.5,0],[8.5,0],[17.25,9.2],[17.25,10.8],[9.5,16.5],[9.5,18],[-9.5,18],[-9.5,16.5],[-17.25,10.8],[-17.25,9.2]]]),flxZ('Trous',-1,19,[],a?[[0,-26,3.4],[0,26,3.4]]:[[0,0,4.2]],true)];return o;
+}
+function flxSaddle(H,D,L,g,dp){ // dos rainuré XC tous les 44 (x = 0), creux recevant la poutre
+  const P=[[0,0]];for(let y=H-22;y>0;y-=44)P.splice(1,0,...flxSl([0,H],[0,0],H-y).reverse());
+  const back=[];for(let s=22;s<H;s+=44)back.push(...flxSl([0,H],[0,0],s));
+  return [flxZ('Chariot',0,L,[[[0,0],[D,0],[D,g],[D-dp+8,g],[D-dp+8,g-5],[D-dp,g-5],[D-dp,H-g+5],[D-dp+8,H-g+5],[D-dp+8,H-g],[D,H-g],[D,H],[0,H]].concat(back)])];
+}
+/* ── fiche et aperçu d'un accessoire */
+function flxView(ops,prof){
+  // deux vues côte à côte : celle du plus grand contour, puis une perpendiculaire
+  const big={XY:0,XZ:0,YZ:0},bb=P=>P.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])],[1e9,1e9,-1e9,-1e9]);
+  const cir=c=>rexCirc(c[0],c[1],c[2]),E=ops.filter(o=>o.k==='ext'),pol=o=>(o.loops||[]).map(stdPolyPts).concat((o.circ||[]).map(cir));
+  E.filter(o=>!o.cut).forEach(o=>pol(o).forEach(P=>{const b=bb(P);big[o.pl]+=(b[2]-b[0])*(b[3]-b[1]);}));
+  const ax={XY:[0,1],XZ:[0,2],YZ:[1,2]},nrm={XY:2,XZ:1,YZ:0},rg=o=>o.pl==='XZ'?[-o.off-o.h,-o.off]:[o.off,o.off+o.h];
+  const one=pl=>{const v={shapes:[],holes:[]};E.forEach(o=>{
+    if(o.pl===pl)(o.cut?v.holes:v.shapes).push(...pol(o));
+    else if(!o.cut)pol(o).forEach(P=>{const b=bb(P),B=[[0,0],[0,0],[0,0]];B[ax[o.pl][0]]=[b[0],b[2]];B[ax[o.pl][1]]=[b[1],b[3]];B[nrm[o.pl]]=rg(o);const u=B[ax[pl][0]],w=B[ax[pl][1]];v.shapes.push(flxR(u[0],w[0],u[1],w[1]));});});
+    if(pl==='XY')ops.filter(o=>o.k==='hole').forEach(o=>v.holes.push(rexCirc(0,0,o.d/2)));
+    const B=bb([].concat(...v.shapes));v.holes=v.holes.filter(P=>{const b=bb(P);return b[0]>=B[0]-1e-6&&b[1]>=B[1]-1e-6&&b[2]<=B[2]+1e-6&&b[3]<=B[3]+1e-6;}); // un creux qui déborde de la pièce la cacherait
+    return v;};
+  if(prof){const v=one('XZ');return {shapes:v.shapes,holes:v.holes,hid:[]};}
+  const o1=Object.keys(big).sort((a,b)=>big[b]-big[a])[0],a=one(o1),b=one({XY:'XZ',XZ:'XY',YZ:'XZ'}[o1]);
+  const A=bb([].concat(...a.shapes)),C=bb([].concat(...b.shapes)),dx=A[2]-C[0]+Math.max(6,(A[2]-A[0])*0.15),mv=P=>P.map(p=>[p[0]+dx,p[1]+(A[1]+A[3]-C[1]-C[3])/2]);
+  if(Math.max(C[2]-C[0],C[3]-C[1])>8*Math.max(A[2]-A[0],A[3]-A[1]))return {shapes:a.shapes,holes:a.holes,hid:[]};
+  return {shapes:a.shapes.concat(b.shapes.map(mv)),holes:a.holes.concat(b.holes.map(mv)),hid:[]};
+}
+const FLX_FAM={BRK:['flxBrk','Équerres et platines','rexBrk'],INB:['flxInb','Liaisons cachées','rexInb'],ART:['flxArt','Articulations','rexArt'],NUT:['flxNut','Écrous','rexNut'],
+  CAP:['flxCap','Caches','rexCap'],FOOT:['flxFoot','Pieds','rexFoot'],CLO:['flxClo','Cloisons et portes','flxClo'],LIN:['flxLin','Guidages','flxLin']};
+const FLX_LOTS=['10','100','250'];
+function flxRow(ref){return FLX.find(r=>r[2]===ref)||null;}
+function flxAcc(st){
+  const r=flxRow(st.ref),[fam,sys,pat,nom,mat,g,o]=r,ext=typeof g==='object',L=ext?+st.len:0,a=o.ang!=null?+st.ang||0:0;
+  const ref=ext?flxRef(pat,L):pat+(o.lots?' Q'+st.lot:''),sg=a<0?'−':'',A=sg+stdF(Math.abs(a))+'°';
+  let G;
+  if(ext)G=g.d?{ops:[flxZ('Arbre',0,L,[],[[0,0,g.d/2]])]}:{ops:[{k:'prof',sec:pat.replace(' L×',' '),W:0,H:0,L}]};
+  else G=g(a);
+  const name=nom+(ext?' × '+stdF(L):'')+(o.ang!=null?' à '+A:'')+' '+pat.replace(' L×',' ');
+  const sp={key:'FLXACC|'+fam+'|'+ref+(ext?'|'+L:o.ang!=null?'|'+a:''),ref,norm:FLX_NORM,name,desig:nom+(ext?' × '+stdF(L):'')+(o.ang!=null?' à '+A:'')+' (réf. '+ref+')',
+    mat:FLX_MAT[mat],color:FLX_COL[mat],ops:G.ops,reach:40,mount:o.mt||null,
+    info:'Système '+sys+(ext?' · '+(g.len>=3030?'barre de 3 m (longueur 3030) ou coupé de 30 à 3000 mm':'vendu en longueur de '+g.len+' mm'):'')+(o.i?' · '+o.i:'')+(o.mt?' · visserie à part : '+Object.keys(o.mt).map(k=>o.mt[k]+' '+k).join(', '):'')+
+      (o.lot?' · vendu par '+o.lot:o.lots?' · lot de '+st.lot:'')+(o.est?' · non coté au catalogue, estimé d’après le dessin : '+o.est:'')+' · réf. '+ref};
+  if(G.prof)sp.prof=G.prof;
+  if(!ext||g.d)sp.view=G.view||flxView(sp.ops,G.prof);
+  if(G.ops.vue)sp.view.hid.push(G.ops.vue);
+  if(G.tap){sp.tap=G.tap;sp.drop=G.drop;}
+  if(o.ang)sp.art={nom:nom+' '+pat,a,H:o.ang,prep:'M8'};
+  if(ext&&L>g.len)sp.checks=[{lvl:'warn',txt:'Vendu en longueurs de '+g.len+' mm : il en faudra plusieurs.'}];
+  return sp;
+}
+Object.keys(FLX_FAM).forEach(f=>{
+  const mine=FLX.filter(r=>r[0]===f),sys=['XC','XF','XD'].filter(s=>mine.some(r=>r[1]===s)),row=st=>flxRow(st.ref)||mine[0],ext=st=>typeof row(st)[5]==='object';
+  const F=[{k:'sys',lab:'Système',show:()=>sys.length>1,opts:()=>sys.map(s=>[s,{XC:'XC — trame 44',XF:'XF — trame 30',XD:'XD — trame 22'}[s]]),def:()=>sys[0]},
+    {k:'ref',lab:'Référence',opts:st=>mine.filter(r=>r[1]===st.sys).map(r=>[r[2],r[2].replace(' L×',' ')+' — '+r[3]]),def:st=>mine.find(r=>r[1]===st.sys)[2]}];
+  if(mine.some(r=>typeof r[5]==='object'))F.push({k:'len',lab:'Longueur coupée L (mm)',show:ext,num:{min:10,max:25000,step:1},opts:()=>[['500','500']],def:()=>'500'});
+  if(f==='ART')F.push({k:'ang',lab:'Angle (°) : 0 = en ligne, 90 = d’équerre',num:{min:-90,max:90,step:1},opts:()=>[['45','45']],def:()=>'45'});
+  if(f==='NUT')F.push({k:'lot',lab:'Conditionnement',show:st=>!!row(st)[6].lots,opts:()=>FLX_LOTS.map(n=>[n,'Lot de '+n]),def:()=>'10'});
+  STD_CATS.push({k:FLX_FAM[f][0],lab:FLX_FAM[f][1],grp:'prof',mk:'flx',fields:F,gen:flxAcc});
+  STD_IC_CAT[FLX_FAM[f][0]]=FLX_FAM[f][2];
+});
+STD_IC_CAT.flxProf='prof';STD_MATIERE.flxProf='alu-anod-nat';
+function flxIcKind(k){const t=FLX_FAM[k.split('|')[1]];return t?t[2]:'rexBrk';}
+function flxIcBody(kind,S,E,fS,fV,dS){
+  const p=(d,f)=>'<path d="'+d+'" fill="'+f+'" '+E+'/>';
+  if(kind==='flxClo')return {d:dS,b:p('M3.5 2.5H20.5V21.5H3.5Z',fS)+p('M6 5H18V19H6Z','#dfe7ea')+p('M14.6 10H16.4V14.5H14.6Z','#4a4f56')};
+  return {d:dS,b:p('M2.5 14.5H21.5V19.5H2.5Z',fS)+'<circle cx="7.5" cy="10" r="4.2" fill="#4a4f56" '+E+'/><circle cx="16.5" cy="10" r="4.2" fill="#4a4f56" '+E+'/>'+stdIcEll(7.5,10,1.3,1.3,S.hole)+stdIcEll(16.5,10,1.3,1.3,S.hole)};
+}
+/* ── outil Bâti (48-composants-rexroth-bati) : ce que chaque système propose */
+Object.assign(BAT_EQ,{'XC-44':'XCFA 44 B','XF-30':'XFFA 30 A','XD-22':'XDFA 22 A'});
+BAT_ART['XC-44']={art:'XCFJ 44 F'};
+const FLX_PLAT={'XCBL 44':'XCFE 44 M12','XCBM 44×64':'XCFE 44×64 M12A','XCBL 44×64':'XCFE 44×64 M12A','XCBM 64':'XCFE 64 M12A','XCBL 64':'XCFE 64 M12A','XCBM 44×88':'XCFE 44×88 M12A','XCBL 44×88':'XCFE 44×88 M12A','XCBM 88':'XCFE 88 M12A','XCBL 88':'XCFE 88 M12A'};
+function flxSpec(ref,st){const r=flxRow(ref);return stdSpec(FLX_FAM[r[0]][0],Object.assign({sys:r[1],ref},st||{}));}
+function flxFeet(row){
+  // pied sous un montant : [{sp, dz}] depuis le bas du profilé ; null si le catalogue n'a rien pour cette section
+  const d=row[0],p=FLX_PLAT[d];
+  if(p){const t=/^XCFE 44 M/.test(p)?12:15;return [{sp:flxSpec(p),dz:0},{sp:flxSpec('XCFS 12×68'),dz:-t-55}];}
+  if(row[2]!==row[3]||row[9]==='S')return null;
+  if(/^XC/.test(d))return [{sp:flxSpec('XCFS 8×40×43'),dz:-46}];
+  return [{sp:flxSpec(/^XF/.test(d)?'XFFS 6×30':'XDFS 5x30'),dz:/^XF/.test(d)?-32:-26}];
 }
 
 /* ═══════════════ 48-composants-vis-epaulees.js — composants vis epaulees ═══════════════ */

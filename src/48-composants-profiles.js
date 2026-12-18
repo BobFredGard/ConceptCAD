@@ -84,18 +84,21 @@ const PRF_REXROTH=[
 const PRF_OPEN={'':[0,1,2,3],'3N':[0,1,2],'2N':[0,1],'2NVS':[0,2],'1N':[0],'0N':[]};
 function prfRef(r){return r.replace(/^(\d)(\d{3})(\d{3})(\d{3})$/,'$1 $2 $3 $4');}
 function prfGrid(s){return s.replace(/H$/,'');}
-function prfRow(desig){return PRF_REXROTH.find(r=>r[0]===desig)||null;}
+const PRF_ALL=PRF_REXROTH.slice(); // toutes marques : FlexLink s'y ajoute (48-composants-rexroth-flexlink)
+function prfRow(desig){return PRF_ALL.find(r=>r[0]===desig)||null;}
+function prfCells(E,R){const n=Math.max(1,Math.round(E/R)),c=[];for(let i=0;i<n;i++)c.push((i-(n-1)/2)*R);return c;} // rainures d'une face de largeur E, depuis son milieu
 function prfOutline(o){
   // Contour extérieur parcouru dans le sens direct, arcs aux coins (format de stdLoop)
-  const S=PRF_SERIES[o.s],W=o.W,H=o.H,r=S.r,R=S.R,open=PRF_OPEN[o.v||'']||PRF_OPEN[''];
+  if(o.sec)return flxSec(o.sec).P; // section spéciale
+  const S=PRF_SERIES[o.s],W=o.W,H=o.H,r=o.r||S.r,R=S.R,open=PRF_OPEN[o.v||'']||PRF_OPEN[''];
   const sides=[ // coin de départ, sens, normale vers l'intérieur, longueur
     {p:[-W/2,-H/2],u:[1,0],n:[0,1],L:W},{p:[W/2,-H/2],u:[0,1],n:[-1,0],L:H},
     {p:[W/2,H/2],u:[-1,0],n:[0,-1],L:W},{p:[-W/2,H/2],u:[0,-1],n:[1,0],L:H}];
   const pts=[],P=(sd,s,dp)=>[+(sd.p[0]+sd.u[0]*s+sd.n[0]*dp).toFixed(6),+(sd.p[1]+sd.u[1]*s+sd.n[1]*dp).toFixed(6)];
   sides.forEach((sd,i)=>{
     const c=P(sd,r,r),a=P(sd,r,0);a.push({c,ccw:true});pts.push(a); // fin de l'arc du coin
-    if(open.indexOf(i)>=0)for(let k=0;k<sd.L/R;k++){
-      const s=R/2+k*R,w=S.w/2,cc=S.c/2;
+    if(open.indexOf(i)>=0)for(const k of prfCells(sd.L,R)){
+      const s=sd.L/2+k,w=S.w/2,cc=S.c/2;
       [[s-w,0],[s-w,S.t],[s-cc,S.t],[s-cc,S.e],[s-S.f,S.d],[s+S.f,S.d],[s+cc,S.e],[s+cc,S.t],[s+w,S.t],[s+w,0]]
         .forEach(q=>pts.push(P(sd,q[0],q[1])));
     }
@@ -104,16 +107,18 @@ function prfOutline(o){
   return pts;
 }
 function prfBores(o){
-  // Centres des alésages : un par case de la trame
+  // Alésages [x, y, rayon] : un par case de la trame, sauf liste propre au profilé (bo)
+  if(o.sec)return flxSec(o.sec).b;
+  if(o.bo)return o.bo;
   const S=PRF_SERIES[o.s],R=S.R,out=[];
-  for(let i=0;i<o.W/R;i++)for(let j=0;j<o.H/R;j++)out.push([-o.W/2+R/2+i*R,-o.H/2+R/2+j*R]);
+  prfCells(o.W,R).forEach(x=>prfCells(o.H,R).forEach(y=>out.push([x,y,S.b/2])));
   return out;
 }
-function prfRho(row){
-  // masse volumique ramenée à la section simplifiée (pleine) : la masse affichée est celle du catalogue
-  const o={s:row[1],W:row[2],H:row[3],v:row[7]},P=stdPolyPts(prfOutline(o)),rb=PRF_SERIES[o.s].b/2;
+function prfRho(kg,o){
+  // masse volumique ramenée à la section simplifiée : la masse affichée est celle du catalogue
+  const P=stdPolyPts(prfOutline(o));
   let a=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length];a+=(p[0]*q[1]-q[0]*p[1])/2;});
-  return +(row[5]*1000/(a-prfBores(o).length*Math.PI*rb*rb)).toFixed(4);
+  return +(kg*1000/(a-(o.hol||0)*(o.hol||0)-prfBores(o).reduce((s,b)=>s+Math.PI*b[2]*b[2],0))).toFixed(4);
 }
 function prfCut(st,W,H){
   // coupes d'onglet : angle de chaque bout (0 = d'équerre), dans la largeur (x) ou la hauteur (y) de la
@@ -125,25 +130,30 @@ function prfCut(st,W,H){
   if(a2){const f=u=>L-h*Math.abs(T(a2))+u*T(a2),b=Math.max(f(-g),f(g))+1;add('Coupe '+stdF(Math.abs(a2))+'°',[[-g,f(-g)],[g,f(g)],[g,b],[-g,b]]);}
   return {a1,a2,ax:x?'x':'y',ops,min:h*(Math.abs(T(a1))+Math.abs(T(a2)))*2};
 }
-function prfSpec(st){
-  const row=prfRow(st.prof)||PRF_REXROTH[0],[desig,s,W,H,ref,kg,lmax,v]=row,S=PRF_SERIES[s];
-  const L=+st.len,checks=[];
+function prfMake(row,st,m){
+  // fiche d'un profilé coupé, toutes marques ; m : {maker, pre (clé), norm, op, ref, refs (texte), info, tail}
+  const [desig,,W,H,,kg,lmax]=row,L=+st.len,checks=[];
   if(L>lmax)checks.push({lvl:'warn',txt:'Plus long que le profilé du catalogue ('+lmax+' mm) : il faudra deux longueurs.'});
   const C=prfCut(st,W,H),ang=C.a1||C.a2;
   if(ang&&L<=C.min+1)throw new Error('Trop court pour ces coupes d’angle : il faut plus de '+stdF(Math.ceil(C.min))+' mm.');
   const ca=ang?', coupes '+stdF(Math.abs(C.a1))+'° / '+stdF(Math.abs(C.a2))+'°':'';
   const lab=desig+' × '+stdF(L)+(ang?' '+stdF(Math.abs(C.a1))+'°-'+stdF(Math.abs(C.a2))+'°':'');
-  return {key:'REXROTH|'+desig+'|'+L+(ang?'|'+C.a1+'|'+C.a2+'|'+C.ax:''),norm:'Rexroth MGE 15.0',desig:desig+' × '+stdF(L)+ca+' (réf. '+prfRef(ref)+' / '+stdF(L)+')',
+  return {key:m.pre+'|'+desig+'|'+L+(ang?'|'+C.a1+'|'+C.a2+'|'+C.ax:''),norm:m.norm,desig:desig+' × '+stdF(L)+ca+' (réf. '+(m.refs||m.ref)+')',
     name:'Profilé '+lab,reach:Math.max(W,H)/2,checks,
-    info:S.lab+' · section '+W+' × '+H+' · réf. '+prfRef(ref)+' / L · '+stdF(kg)+' kg/m → '+stdF(+(kg*L/1000).toFixed(2))+' kg'+
-      ' · longueur maxi '+lmax+' mm'+(ang?ca+' (longueur hors tout, de pointe à pointe)':'')+' · section simplifiée (rainures et alésages aux cotes, intérieur plein)',
-    mat:{name:'Aluminium',rho:prfRho(row)},prf:{maker:'Rexroth',desig,ref,kg,L,a1:C.a1,a2:C.a2,ax:C.ax},ops:[{k:'prof',s,W,H,v,L}].concat(C.ops)};
+    info:m.info+(ang?ca+' (longueur hors tout, de pointe à pointe)':'')+m.tail,
+    mat:{name:'Aluminium',rho:prfRho(kg,m.op)},prf:{maker:m.maker,desig,ref:m.ref,kg,L,a1:C.a1,a2:C.a2,ax:C.ax},ops:[Object.assign({},m.op,{L})].concat(C.ops)};
+}
+function prfSpec(st){
+  const row=PRF_REXROTH.find(r=>r[0]===st.prof)||PRF_REXROTH[0],[,s,W,H,ref,kg,lmax,v]=row,L=+st.len;
+  return prfMake(row,st,{maker:'Rexroth',pre:'REXROTH',norm:'Rexroth MGE 15.0',op:{k:'prof',s,W,H,v},ref,refs:prfRef(ref)+' / '+stdF(L),
+    info:PRF_SERIES[s].lab+' · section '+W+' × '+H+' · réf. '+prfRef(ref)+' / L · '+stdF(kg)+' kg/m → '+stdF(+(kg*L/1000).toFixed(2))+' kg · longueur maxi '+lmax+' mm',
+    tail:' · section simplifiée (rainures et alésages aux cotes, intérieur plein)'});
 }
 STD_CATS.push({k:'prof',lab:'Profilés Rexroth',grp:'prof',fields:[
-  {k:'serie',lab:'Rainure et trame',opts:()=>Object.keys(PRF_SERIES).filter(k=>!/H$/.test(k)).map(k=>[k,PRF_SERIES[k].lab.replace(' (lourde)','')]),def:()=>'10-45'},
+  {k:'serie',lab:'Rainure et trame',opts:()=>Object.keys(PRF_SERIES).filter(k=>!/H$/.test(k)&&!PRF_SERIES[k].mk).map(k=>[k,PRF_SERIES[k].lab.replace(' (lourde)','')]),def:()=>'10-45'},
   {k:'prof',lab:'Profilé',opts:st=>PRF_REXROTH.filter(r=>prfGrid(r[1])===st.serie).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),
     def:st=>{const r=PRF_REXROTH.find(x=>prfGrid(x[1])===st.serie&&!x[7]);return r?r[0]:'';}},
-  {k:'len',lab:'Longueur coupée L (mm)',num:{min:10,max:6070,step:1},opts:()=>[['500','500'],['1000','1000']],def:()=>'500'},
+  {k:'len',lab:'Longueur coupée L (mm)',num:{min:10,max:20000,step:1},opts:()=>[['500','500'],['1000','1000']],def:()=>'500'},
   {k:'a1',lab:'Coupe du premier bout (°, 0 = d’équerre)',num:{min:-60,max:60,step:1},opts:()=>[['0','0']],def:()=>'0'},
   {k:'a2',lab:'Coupe de l’autre bout (°, 0 = d’équerre)',num:{min:-60,max:60,step:1},opts:()=>[['0','0']],def:()=>'0'},
   {k:'ax',lab:'Coupes inclinées',show:st=>!!(+st.a1||+st.a2),opts:()=>[['y','Dans la hauteur de la section'],['x','Dans la largeur de la section']],def:()=>'y'}],

@@ -20,6 +20,28 @@ const BAT_DEF={fix:'art',src:'box',L:1000,P:600,H:800,bas:100,etages:0,inter:0,n
   mode:'montants',turn:false,eq:'une',eqT:'',four:'kit',pieds:true,caps:'non'};
 const BAT_TOL=0.05;
 let batUi=null;
+/* V1.9.2 : ce qui change d'une marque à l'autre (tables FlexLink : 48-composants-rexroth-flexlink) */
+function batFlx(serie){return PRF_SERIES[serie].mk==='flx';}
+function batProfs(serie){return PRF_ALL.filter(r=>prfGrid(r[1])===serie);}
+function batArtInfo(p){ // raccord articulé choisi : hauteur d'axe H, cran, fiche à l'angle t
+  const k=(BAT_ART[p.serie]||{})[p.fix];if(!k)return null;
+  if(batFlx(p.serie))return {H:33,cran:0,spec:t=>flxSpec(k,{ang:t})};
+  const r=rexArtRow(k);return {H:r[5],cran:r[8],spec:t=>stdSpec('rexArt',{slot:p.serie.split('-')[0],type:k,ang:t,cran:t,four:'std'})};
+}
+function batInt(serie){ // équerre intérieure : {sp, A, B, dans : logée à côté de la traverse, sans place au-delà}
+  const slot=serie.split('-')[0];
+  if(batFlx(serie))return slot==='XC'?{sp:flxSpec('XMRY 20 B'),A:27,B:37,dans:true}:null;
+  const r=REX_INB.find(x=>x[0]===BAT_INB[slot]);return {sp:stdSpec('rexInb',{type:r[0]}),A:r[3],B:r[4],dans:slot==='6'};
+}
+function batBrk(p){ // équerre extérieure : {sp, A, B, W}
+  if(batFlx(p.serie)){const b=flxRow(p.eqT)[6].bat;return {sp:flxSpec(p.eqT),A:b[0],B:b[1],W:b[2]};}
+  const r=rexBrkRow(p.eqT);return {sp:stdSpec('rexBrk',{slot:p.serie.split('-')[0],type:p.eqT,four:p.four}),A:r[1],B:r[2],W:r[3]};
+}
+function batCaps(s,p){ // caches d'un bout : [{sp, dy}] ; null si le catalogue n'en a pas
+  if(batFlx(p.serie)){const m=/^(.*?)( \(2\))?$/.exec(s.row[8]),sp=flxSpec(m[1]);return (m[2]?[-s.H/4,s.H/4]:[0]).map(dy=>({sp,dy}));}
+  const d=s.row[0].replace(/ .*/,''),c=REX_CAP.find(r=>r[0]===d)||REX_CAP.find(r=>r[0]===d.replace(/S?L$/,''));
+  return c?[{sp:stdSpec('rexCap',{type:'bout',sec:c[0],col:p.caps}),dy:0}]:null;
+}
 /* ── calcul pur : segments → pièces ── */
 function batP(o){
   // réglages complétés et bornés (fichier, mémoire de la fenêtre)
@@ -27,15 +49,15 @@ function batP(o){
   num('L',50,20000);num('P',50,20000);num('H',50,20000);num('bas',0,20000);num('etages',0,20);num('inter',0,20);
   p.etages=Math.round(p.etages);p.inter=Math.round(p.inter);
   if(!BAT_EQ[p.serie])p.serie='10-45';
-  const of=d=>{const r=prfRow(d);return r&&prfGrid(r[1])===p.serie;},d0=PRF_REXROTH.find(r=>prfGrid(r[1])===p.serie&&!r[7])[0];
+  const of=d=>{const r=prfRow(d);return r&&prfGrid(r[1])===p.serie;},d0=batProfs(p.serie).find(r=>!r[7])[0],flx=batFlx(p.serie);
   ['montant','traverse','renfort'].forEach(k=>{if(!of(p[k]))p[k]=d0;});
   if(p.src!=='sk')p.src='box';if(p.mode!=='traverses')p.mode='montants';
-  if(['non','une','deux','int'].indexOf(p.eq)<0)p.eq='une';
-  if(['non','gris','noir'].indexOf(p.caps)<0)p.caps='non';
+  if(['non','une','deux','int'].indexOf(p.eq)<0||(p.eq==='int'&&!batInt(p.serie)))p.eq='une';
+  if(['non','gris','noir'].indexOf(p.caps)<0)p.caps='non';if(flx&&p.caps==='noir')p.caps='gris';
   if(p.fix!=='biais'&&!(BAT_ART[p.serie]||{})[p.fix])p.fix=(BAT_ART[p.serie]||{}).art?'art':'biais';
   const slot=p.serie.split('-')[0],T=batBrkTypes(p.serie);
   if(T.indexOf(p.eqT)<0)p.eqT=BAT_EQ[p.serie];
-  const f=rexBrkRow(p.eqT)[8][slot];if(!f[p.four]||/810$/.test(p.four))p.four=['kit','dl','solo'].find(k=>f[k]);
+  if(!flx){const f=rexBrkRow(p.eqT)[8][slot];if(!f[p.four]||/810$/.test(p.four))p.four=['kit','dl','solo'].find(k=>f[k]);}
   p.turn=!!p.turn;p.pieds=!!p.pieds;
   p.non=Array.isArray(p.non)?p.non.filter(x=>typeof x==='string'):[]; // esquisses écartées : une nouvelle compte d'office
   return p;
@@ -48,6 +70,7 @@ function batNorm(b){
 }
 function batBrkTypes(serie){ // équerres d'une seule rangée qui tiennent sur la largeur d'une trame
   const [slot,R]=serie.split('-');
+  if(batFlx(serie))return FLX.filter(r=>r[0]==='BRK'&&r[1]===slot&&r[6].bat).map(r=>r[2]);
   return REX_BRK.filter(r=>r[8][slot]&&r[3]<=+R&&['kit','dl','solo'].some(k=>r[8][slot][k])).map(r=>r[0]);
 }
 function batBoxLines(p){
@@ -130,7 +153,7 @@ function batBoxHit(A,B){
   return T.every(n=>Math.abs(V.dot(D,n))<r(A,n)+r(B,n)-0.1);
 }
 function batCalc(raw,o){
-  const V=asmV,p=batP(o),warns=[],S=batClean(raw,p,warns),R=+p.serie.split('-')[1],slot=p.serie.split('-')[0];
+  const V=asmV,p=batP(o),warns=[],S=batClean(raw,p,warns),R=+p.serie.split('-')[1],slot=p.serie.split('-')[0],flx=batFlx(p.serie);
   const half=(m,v)=>Math.abs(V.dot(v,m.x))*m.W/2+Math.abs(V.dot(v,m.y))*m.H/2,once=new Set();
   const say=(k,txt)=>{if(!once.has(k)){once.add(k);warns.push({lvl:'warn',txt});}};
   S.forEach(s=>{
@@ -140,19 +163,20 @@ function batCalc(raw,o){
     s.end=[null,null];
   });
   // ── bouts, de la ligne la plus forte à la plus faible
-  const cells=E=>{const c=[];for(let i=0;i<Math.round(E/R);i++)c.push(-E/2+R/2+i*R);return c;};
+  const cells=E=>prfCells(E,R);
   const openAt=(m,v)=>{const f=V.dot(v,m.y)<-0.99?0:V.dot(v,m.x)>0.99?1:V.dot(v,m.y)>0.99?2:V.dot(v,m.x)<-0.99?3:-1;return (PRF_OPEN[m.row[7]||'']||[]).indexOf(f)>=0;};
   // raccord articulé entre le bout de s et la face de b.t : axe à H de la face, sur la ligne ; null si impossible
   const artAt=(s,N,inn,b)=>{
+    if(flx&&s.row[9]==='L'){say('creux','Le raccord articulé se visse dans l’alésage central : choisissez un renfort XCBM 44, le '+s.row[0]+' n’en a pas.');return null;}
     if(Math.abs(s.W-R)>0.1||Math.abs(s.H-R)>0.1||!openAt(b.t,b.n))return null;
     const a=Math.acos(Math.min(1,b.sn))*180/Math.PI,x=V.mul(V.sub(inn,V.mul(b.n,b.sn)),1/b.cs),y=V.cross(b.n,x);
     if(!cells(2*half(b.t,y)).some(c=>Math.abs(c)<0.1))return null;
-    let k=BAT_ART[p.serie][p.fix];const cran=rexArtRow(k)[8];
-    if(cran&&Math.abs(a/cran-Math.round(a/cran))*cran>0.05){k=BAT_ART[p.serie].art;say('cran','Un renfort n’est pas à un angle de la denture (crans de '+stdF(cran)+'°) : raccord articulé simple posé à la place.');}
-    const ver=!!rexArtRow(k)[8],H=rexArtRow(k)[5],P=V.add(N,V.mul(inn,(b.h+H)/b.sn)),u=V.dot(V.sub(P,b.t.a),b.t.d),l=V.dot(V.sub(b.t.b,b.t.a),b.t.d),[e0,e1]=b.t.end;
+    let q=batArtInfo(p);const cran=q.cran;
+    if(cran&&Math.abs(a/cran-Math.round(a/cran))*cran>0.05){q=batArtInfo(Object.assign({},p,{fix:'art'}));say('cran','Un renfort n’est pas à un angle de la denture (crans de '+stdF(cran)+'°) : raccord articulé simple posé à la place.');}
+    const ver=!!q.cran,H=q.H,P=V.add(N,V.mul(inn,(b.h+H)/b.sn)),u=V.dot(V.sub(P,b.t.a),b.t.d),l=V.dot(V.sub(b.t.b,b.t.a),b.t.d),[e0,e1]=b.t.end;
     if(u-R/2<-(e0?e0.off:0)-0.01||u+R/2>l+(e1?e1.off:0)+0.01)return null;
     const t=ver?String(Math.round(a*10)/10):String(+a.toFixed(2)),o=V.sub(P,V.mul(b.n,H));
-    return {off:-((b.h+H)/b.sn+H),sp:stdSpec('rexArt',{slot,type:k,ang:t,cran:t,four:'std'}),fr:{o,x,y,z:b.n},t:b.t,
+    return {off:-((b.h+H)/b.sn+H),sp:q.spec(t),fr:{o,x,y,z:b.n},t:b.t,
       box:[{c:V.add(o,V.mul(b.n,H/2)),ax:[x,y,b.n],h:[R/2,R/2,H/2]},{c:V.add(P,V.mul(inn,H/2)),ax:[V.cross(y,inn),y,inn],h:[R/2,R/2,H/2]}]};
   };
   const joints=[];let obl=false;
@@ -198,7 +222,7 @@ function batCalc(raw,o){
     const lo=s.z0-T(E0.a),L=Math.floor((s.z1+T(E1.a)-lo)*100+1e-4)/100; // au centième, jamais plus long que la place
     if(L<20||L<=2*(T(E0.a)+T(E1.a))+1){say('court','Une ligne est trop courte une fois les profilés coupés : elle est ignorée.');s.ko=true;return;}
     if(L>s.row[6])say('long','Un profilé dépasse la longueur maxi du catalogue ('+s.row[6]+' mm) : il faudra le faire en deux.');
-    s.L=L;s.sp=stdSpec('prof',{serie:p.serie,prof:s.row[0],len:String(L),a1:String(E0.a),a2:String(E1.a),ax});
+    s.L=L;s.sp=stdSpec(flx?'flxProf':'prof',{serie:p.serie,sys:slot,prof:s.row[0],len:String(L),a1:String(E0.a),a2:String(E1.a),ax});
     s.fr={o:V.add(s.a,V.mul(s.d,lo)),x:s.x,y:s.y,z:s.d};
     s.box={c:V.add(s.a,V.mul(s.d,(s.z0+s.z1)/2)),ax:[s.x,s.y,s.d],h:[s.W/2,s.H/2,(s.z1-s.z0)/2]};
     mem.push(s);
@@ -221,8 +245,7 @@ function batCalc(raw,o){
   if(gene)warns.push({lvl:'warn',txt:gene+' raccord(s) articulé(s) touchent une autre pièce : éloignez le renfort de l’angle.'});
   // ── équerres
   if(p.eq!=='non'){
-    const int=p.eq==='int',brk=int?stdSpec('rexInb',{type:BAT_INB[slot]}):stdSpec('rexBrk',{slot,type:p.eqT,four:p.four});
-    const r=int?REX_INB.find(x=>x[0]===BAT_INB[slot]):rexBrkRow(p.eqT),A=int?r[3]:r[1],B=int?r[4]:r[2],W=r[3],kept=taken;let none=0;
+    const int=p.eq==='int',{sp:brk,A,B,W,dans}=int?batInt(p.serie):batBrk(p),kept=taken;let none=0;
     joints.forEach(J=>{
       const {s,t,N,inn,h}=J;if(s.ko||t.ko)return;
       const w3=V.cross(inn,t.d),cs=cells(2*half(s,w3)),ct=cells(2*half(t,w3)),C=cs.filter(a=>ct.some(b=>Math.abs(a-b)<0.1));
@@ -231,8 +254,8 @@ function batCalc(raw,o){
       const want=p.eq==='deux'?2:1;let n=0;
       sides.forEach(q=>{
         if(n>=want||s.L<A||!openAt(s,q.z)||!openAt(t,inn))return;
-        if(!(int&&slot==='6')&&q.av<q.hs+B-(int?10:0)-1e-6)return;
-        const O=V.add(N,V.add(V.mul(inn,h),V.mul(q.z,q.hs))),fl=int&&slot!=='6';
+        if(!dans&&q.av<q.hs+B-(int?10:0)-1e-6)return;
+        const O=V.add(N,V.add(V.mul(inn,h),V.mul(q.z,q.hs))),fl=int&&!dans;
         let k=0;
         C.forEach(c=>{
           const z=fl?V.mul(q.z,-1):q.z,o=V.add(O,V.mul(w3,c)),fr={o,x:inn,y:V.cross(z,inn),z};
@@ -252,21 +275,21 @@ function batCalc(raw,o){
   // ── pieds : sous les montants qui touchent le bas ; caches : bouts libres restants
   const low=Math.min(...mem.filter(s=>s.role==='montant'&&s.end[0].free).map(s=>s.a[2]+s.z0)),foot=new Set();
   if(p.pieds){
-    const F={6:[{type:'fix',fix:'M6'},26],8:[{type:'mod',tige:'0',D:'29',mat:'zn'},35],10:[{type:'mod',tige:'1',D:'44',mat:'zn'},35]}[slot],sp=stdSpec('rexFoot',F[0]);let gros=0;
+    const F=flx?null:{6:[{type:'fix',fix:'M6'},26],8:[{type:'mod',tige:'0',D:'29',mat:'zn'},35],10:[{type:'mod',tige:'1',D:'44',mat:'zn'},35]}[slot],un=flx?null:[{sp:stdSpec('rexFoot',F[0]),dz:-F[1]}];let gros=0;
     mem.forEach(s=>{
       if(s.role!=='montant'||!s.end[0].free||s.a[2]+s.z0>low+1)return;
-      if(s.W>R||s.H>R){gros++;return;} // pas d'alésage au centre de la section
-      foot.add(s);parts.push({k:'foot',sp,fr:{o:[s.a[0],s.a[1],s.a[2]+s.z0-F[1]],x:[1,0,0],y:[0,1,0],z:[0,0,1]}});
+      const q=flx?flxFeet(s.row):s.W>R||s.H>R?null:un;if(!q){gros++;return;} // pas d'alésage au centre de la section
+      foot.add(s);q.forEach((g,i)=>parts.push({k:i<q.length-1?'plat':'foot',sp:g.sp,fr:{o:[s.a[0],s.a[1],s.a[2]+s.z0+g.dz],x:s.x,y:s.y,z:[0,0,1]}}));
     });
     if(gros)warns.push({lvl:'warn',txt:gros+' montant(s) sans pied : pas d’alésage au centre de cette section, il faut une plaque de base.'});
     else if(!foot.size)warns.push({lvl:'warn',txt:'Aucun pied posé : aucun montant ne descend jusqu’en bas (traverse basse à 0, ou montage « traverses d’un seul tenant »).'});
   }
   if(p.caps!=='non')mem.forEach(s=>[0,1].forEach(e=>{
     if(!s.end[e].free||(!e&&foot.has(s)))return;
-    const d=s.row[0].replace(/ .*/,''),c=REX_CAP.find(r=>r[0]===d)||REX_CAP.find(r=>r[0]===d.replace(/S?L$/,''));
-    if(!c){say('cap','Pas de cache au catalogue pour le profilé '+d+'.');return;}
-    const z=e?s.d:s.d.map(v=>-v);
-    parts.push({k:'cap',sp:stdSpec('rexCap',{type:'bout',sec:c[0],col:p.caps}),fr:{o:V.add(s.a,V.mul(s.d,e?s.z1:s.z0)),x:s.x,y:V.cross(z,s.x),z}});
+    const c=batCaps(s,p);
+    if(!c){say('cap','Pas de cache au catalogue pour le profilé '+s.row[0]+'.');return;}
+    const z=e?s.d:s.d.map(v=>-v),o=V.add(s.a,V.mul(s.d,e?s.z1:s.z0));
+    c.forEach(q=>parts.push({k:'cap',sp:q.sp,fr:{o:V.add(o,V.mul(s.y,q.dy)),x:s.x,y:V.cross(z,s.x),z}}));
   }));
   return {p,parts,warns,mem,obl,renforts:mem.some(s=>s.role==='renfort')};
 }
@@ -274,23 +297,24 @@ function batCalc(raw,o){
 function batRows(list){
   // [{sp, qty}] → {prof:[…], acc:[…], notes, m (mètres), kg (profilés)}
   const by=new Map();list.forEach(q=>{const r=by.get(q.sp.key);if(r)r.qty+=q.qty||1;else by.set(q.sp.key,{sp:q.sp,qty:q.qty||1});});
-  const prof=[],acc=[],taps={},prep={};
+  const prof=[],acc=[],taps={},prep={},vis={};
   by.forEach(({sp,qty})=>{
-    const refs=sp.key.split('|').filter(x=>/^3842\d{6}$/.test(x)).map(prfRef).join(' + ');
-    if(sp.prf)prof.push({desig:sp.prf.desig,ref:prfRef(sp.prf.ref),L:sp.prf.L,a1:Math.abs(sp.prf.a1),a2:Math.abs(sp.prf.a2),par:sp.prf.a1*sp.prf.a2>0,qty,m:sp.prf.L*qty/1000,kg:sp.prf.kg*sp.prf.L*qty/1000});
+    const refs=sp.ref||sp.key.split('|').filter(x=>/^3842\d{6}$/.test(x)).map(prfRef).join(' + ');
+    Object.keys(sp.mount||{}).forEach(k=>{vis[k]=(vis[k]||0)+sp.mount[k]*qty;});
+    if(sp.prf)prof.push({desig:sp.prf.desig,ref:sp.prf.maker==='FlexLink'?prfRow(sp.prf.desig)[4]:prfRef(sp.prf.ref),flx:sp.prf.maker==='FlexLink',L:sp.prf.L,a1:Math.abs(sp.prf.a1),a2:Math.abs(sp.prf.a2),par:sp.prf.a1*sp.prf.a2>0,qty,m:sp.prf.L*qty/1000,kg:sp.prf.kg*sp.prf.L*qty/1000});
     else if(sp.art){ // un même raccord réglé à plusieurs angles : une seule ligne
       const r=acc.find(x=>x.ref===refs);if(r)r.qty+=qty;else acc.push({name:sp.art.nom,ref:refs,qty});
       if(sp.art.prep)prep[sp.art.prep]=(prep[sp.art.prep]||0)+qty;
-    }else{acc.push({name:sp.name,ref:refs,qty});const M=sp.cat==='rexFoot'&&/ (M\d+)/.exec(sp.name);if(M)taps[M[1]]=(taps[M[1]]||0)+qty;}
+    }else{acc.push({name:sp.name,ref:refs,qty});const M=sp.tap?sp.tap!=='M12'&&[0,sp.tap]:sp.cat==='rexFoot'&&/ (M\d+)/.exec(sp.name);if(M)taps[M[1]]=(taps[M[1]]||0)+qty;}
   });
   prof.sort((a,b)=>a.desig.localeCompare(b.desig)||b.L-a.L);acc.sort((a,b)=>a.name.localeCompare(b.name));
   return {prof,acc,notes:Object.keys(taps).map(M=>'À tarauder '+M+' : un bout (alésage central) de '+taps[M]+' montant(s), pour les pieds.').concat(
-      prep.M12?['À tarauder M12 : '+prep.M12+' bout(s) de renfort, pour les raccords articulés.']:[],prep.D11?['À percer Ø11 : '+prep.D11+' bout(s) de renfort, avec un connecteur 3 842 555 590 chacun (à ajouter à la commande).']:[]),
+      prep.M12?['À tarauder M12 : '+prep.M12+' bout(s) de renfort, pour les raccords articulés.']:[],prep.M8?['À tarauder M8 : '+prep.M8+' bout(s) de renfort, pour les supports articulés.']:[],Object.keys(vis).length?['Visserie FlexLink à commander en plus : '+Object.keys(vis).map(k=>vis[k]+' '+k).join(', ')+'.']:[],prep.D11?['À percer Ø11 : '+prep.D11+' bout(s) de renfort, avec un connecteur 3 842 555 590 chacun (à ajouter à la commande).']:[]),
     m:prof.reduce((s,r)=>s+r.m,0),kg:prof.reduce((s,r)=>s+r.kg,0)};
 }
 function batTreeList(cid){
-  // profilés et accessoires Rexroth posés sous un composant (ceux ajoutés à la main compris)
-  return asmInstances(cid).filter(i=>i.path.length).map(i=>asmComp(i.comp)).filter(c=>c&&c.doc&&c.doc.std&&/^REX(ROTH|ACC)\|/.test(c.doc.std.key)).map(c=>{
+  // profilés et accessoires posés sous un composant (ceux ajoutés à la main compris)
+  return asmInstances(cid).filter(i=>i.path.length).map(i=>asmComp(i.comp)).filter(c=>c&&c.doc&&c.doc.std&&STD_PROF_KEY.test(c.doc.std.key)).map(c=>{
     const S=stdStateOf(c.doc.std);return S?{sp:stdSpec(S.cat,S.st),qty:1}:null;}).filter(Boolean);
 }
 function batCutTxt(r){return !r.a1&&!r.a2?'d’équerre':stdF(+r.a1.toFixed(1))+'° / '+stdF(+r.a2.toFixed(1))+'°'+(r.a1&&r.a2?(r.par?' (parallèles)':' (opposées)'):'');}
@@ -298,7 +322,7 @@ function batCsv(R){
   // tableur français : point-virgule, virgule décimale, accents lisibles par Excel (BOM)
   const n=(v,d)=>(+v.toFixed(d)).toString().replace('.',','),q=s=>/[;"\n]/.test(s)?'"'+String(s).replace(/"/g,'""')+'"':s;
   const L=[['Désignation','Référence','Longueur (mm)','Coupes','Quantité','Total (m)','Masse (kg)']];
-  R.prof.forEach(r=>L.push(['Profilé '+r.desig,r.ref+' / '+n(r.L,2),n(r.L,2),batCutTxt(r),r.qty,n(r.m,3),n(r.kg,2)]));
+  R.prof.forEach(r=>L.push(['Profilé '+r.desig,r.ref+(r.flx?'':' / '+n(r.L,2)),n(r.L,2),batCutTxt(r),r.qty,n(r.m,3),n(r.kg,2)]));
   L.push(['Total profilés','','','',R.prof.reduce((s,r)=>s+r.qty,0),n(R.m,3),n(R.kg,2)]);
   R.acc.forEach(r=>L.push([r.name,r.ref,'','',r.qty,'','']));
   R.notes.forEach(t=>L.push([t]));
@@ -433,8 +457,9 @@ function batDlg(){
         i.onchange=()=>{const no=new Set(p.non);if(i.checked)no.delete(x.sk.id);else no.add(x.sk.id);set('non',[...no]);};
         l.appendChild(i);l.appendChild(document.createTextNode(x.sk.name+' — '+x.n+' ligne(s)'));form.appendChild(l);});
     }
-    const op=PRF_REXROTH.filter(r=>prfGrid(r[1])===p.serie).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),slot=p.serie.split('-')[0];
-    sel('serie','Rainure et trame',Object.keys(BAT_EQ).map(k=>[k,PRF_SERIES[k].lab]),p.serie,v=>{p.eqT='';set('serie',v);});
+    const flx=batFlx(p.serie),op=batProfs(p.serie).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),slot=p.serie.split('-')[0];
+    sel('mk','Marque',Object.keys(STD_MK).map(k=>[k,STD_MK[k]]),flx?'flx':'rex',v=>{p.eqT='';set('serie',v==='flx'?'XC-44':BAT_DEF.serie);});
+    sel('serie','Rainure et trame',Object.keys(BAT_EQ).filter(k=>batFlx(k)===flx).map(k=>[k,PRF_SERIES[k].lab]),p.serie,v=>{p.eqT='';set('serie',v);});
     sel('montant','Montants',op,p.montant);
     const M=prfRow(p.montant);if(M[2]!==M[3])sel('turn','Grand côté des montants',[['',' Selon Y'],['1','Selon X']],p.turn?'1':'',v=>set('turn',!!v));
     sel('traverse','Traverses',op,p.traverse);
@@ -442,13 +467,13 @@ function batDlg(){
     const fa=BAT_ART[p.serie];
     if(calc&&calc.obl&&fa)sel('fix','Fixation des lignes inclinées',[['art','Raccords articulés, réglés à l’angle de la ligne']].concat(fa.ver?[['ver','Raccords articulés verrouillables (crans de '+stdF(rexArtRow(fa.ver)[8])+'°)']]:[],[['biais','Coupe en biais, fixation à ajouter']]),p.fix);
     sel('mode','Aux angles',[['montants','Montants d’un seul tenant'],['traverses','Traverses d’un seul tenant']],p.mode);
-    sel('eq','Équerres',[['une','Une par jonction'],['deux','Deux par jonction (dessus et dessous), si la place le permet'],['int','Intérieures, cachées dans les rainures'],['non','Sans']],p.eq);
+    sel('eq','Équerres',[['une','Une par jonction'],['deux','Deux par jonction (dessus et dessous), si la place le permet'],...(batInt(p.serie)?[['int','Intérieures, cachées dans les rainures']]:[]),['non','Sans']],p.eq);
     if(p.eq==='une'||p.eq==='deux'){
-      sel('eqT','Modèle d’équerre',batBrkTypes(p.serie).map(t=>[t,t]),p.eqT);
-      const f=rexBrkRow(p.eqT)[8][slot];sel('four','Fourniture',['kit','dl','solo'].filter(k=>f[k]).map(k=>[k,REX_FOUR[k]]),p.four);
+      sel('eqT','Modèle d’équerre',batBrkTypes(p.serie).map(t=>[t,flx?t+' — '+flxRow(t)[3]:t]),p.eqT);
+      const f=flx?null:rexBrkRow(p.eqT)[8][slot];if(f)sel('four','Fourniture',['kit','dl','solo'].filter(k=>f[k]).map(k=>[k,REX_FOUR[k]]),p.four);
     }
     sel('pieds','Pieds réglables',[['1','Sous les montants'],['','Sans']],p.pieds?'1':'',v=>set('pieds',!!v));
-    sel('caps','Caches aux bouts visibles',[['non','Sans'],['gris','Gris'],['noir','Noirs']],p.caps);
+    sel('caps','Caches aux bouts visibles',flx?[['non','Sans'],['gris','Avec']]:[['non','Sans'],['gris','Gris'],['noir','Noirs']],p.caps);
     if(act){const e=form.querySelector('[data-k="'+act+'"]');if(e)e.focus();}
     form.scrollTop=top;
     const list=view==='list'&&(calc||c);if(!list)view='form';
@@ -459,7 +484,7 @@ function batDlg(){
     const pn=(t,cls)=>{const d=document.createElement('div');d.className=cls;d.textContent=t;d.style.cssText='padding:0 10px;width:220px;box-sizing:border-box';prev.appendChild(d);};
     if(calc){
       const R=batRows(calc.parts),nb=k=>calc.parts.filter(x=>x.k===k).length,pl=(n,s)=>n?n+' '+s+(n>1?'s':''):'';
-      pn([pl(nb('prof'),'profilé'),pl(nb('brk'),'équerre'),nb('art')?nb('art')+(nb('art')>1?' raccords articulés':' raccord articulé'):'',pl(nb('foot'),'pied'),pl(nb('cap'),'cache')].filter(Boolean).join(', '),'stdName');
+      pn([pl(nb('prof'),'profilé'),pl(nb('brk'),'équerre'),nb('art')?nb('art')+(nb('art')>1?' raccords articulés':' raccord articulé'):'',pl(nb('foot'),'pied'),pl(nb('plat'),'platine'),pl(nb('cap'),'cache')].filter(Boolean).join(', '),'stdName');
       pn(stdF(+R.m.toFixed(2))+' m de profilé · '+stdF(+R.kg.toFixed(1))+' kg de profilé','stdInfo');
       calc.warns.forEach(x=>pn((x.lvl==='ok'?'✓ ':'⚠ ')+x.txt,'stdChk'+(x.lvl==='ok'?'':' warn')));
       pn('Contrôle de la géométrie seulement, pas de la résistance.','stdInfo');
