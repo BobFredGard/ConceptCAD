@@ -201,6 +201,7 @@ const SUITES = [
   "test_fao_repetition",
   "test_fao_ordre_outils",
   "test_fao_budget_workers",
+  "test_fao_carte_relais",
   "test_fao_suppression_multiple",
   "test_fao_bundle",
   "test_fao_stale_why",

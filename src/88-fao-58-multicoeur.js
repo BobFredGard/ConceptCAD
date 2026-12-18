@@ -149,8 +149,9 @@ function faoWkPrincipal(){
     });
     return (doc.fao.setups||[]).find(function(s){return s.id===m.setupId;});
   };
-  self.onmessage=function(ev){
+  self.onmessage=async function(ev){
     const m=ev.data||{};
+    if(m.t==='gpuRes'){ faoGpuRelaisRecu(m); return; }
     if(m.t==='seq'){
       // V0.99.48 : séquence du posage (liaisons, retrait minimum) — faoSeqSafe, comme la page
       try{
@@ -173,6 +174,8 @@ function faoWkPrincipal(){
       return;
     }
     if(m.t!=='job')return;
+    if(m.nogpu)faoGpuOff=true; // ?nogpu de la page, ou carte absente : JavaScript aussi ici
+    else faoGpuRelaisOn=true; // la page seule parle à la carte
     try{
       const job=poser(m);
       const op=job&&(job.ops||[]).find(function(o){return o.id===m.opId;});
@@ -188,6 +191,8 @@ function faoWkPrincipal(){
       let n=0,r=it.next();
       while(!r.done){
         const a=r.value;
+        // V1.8.39 : demande de carte graphique — passée à la page, seule à parler à la carte (sinon JavaScript)
+        if(faoGpuIsAsk(a)){ r=it.next(await faoGpuRelais(a.faoGpu)); continue; }
         if(Array.isArray(a)&&a.length>n&&m.flux){
           self.postMessage({t:'flux',opId:m.opId,delta:a.slice(n)});
           n=a.length;
@@ -594,6 +599,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       w.onmessage=function(ev){
         const m=ev.data||{};
         if(estCaduc()){ clore(); return; }
+        if(m.t==='gpu'){ faoGpuPourWorker(w,m); return; }
         if(m.t==='flux'){ try{ if(surFlux)surFlux(op,m.delta); }catch(e){} return; }
         if(m.t==='memo'&&t.niv){
           const E=m.entries||[];
@@ -627,7 +633,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         if(!prec){ clore(); return; } // une précédente manque : calcul normal
       }
       try{
-        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,flux:!!surFlux&&op.hidden!==true&&!t.niv,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec});
+        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,flux:!!surFlux&&op.hidden!==true&&!t.niv,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
       }catch(e){
         try{ console.warn('[FAO multicœur] envoi impossible : '+((e&&e.message)||e)+' — calcul normal'); }catch(e2){}
         clore();

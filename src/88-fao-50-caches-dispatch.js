@@ -1027,7 +1027,7 @@ function* faoOpMovesIt0(op,job){
   if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
   // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
-  if(mv.length)mv=faoGardeOp(mv,op,job,D,tool,secu);
+  if(mv.length)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture
   if(op){ try{ op.stale=false; }catch(e){} } // generation fraiche
@@ -1065,6 +1065,8 @@ function faoOpMovesStream(op,job,onChunk){
   return (async function(){
     let r=it.next();
     while(!r.done){
+      // V1.8.39 : demande de carte graphique (faoGpuAsk) — réponse, ou null = JavaScript
+      if(faoGpuIsAsk(r.value)){ r=it.next(await faoGpuServeFile(r.value.faoGpu)); continue; }
       if(onChunk){ try{ onChunk(r.value); }catch(e){} }
       await faoYieldUI();
       r=it.next();

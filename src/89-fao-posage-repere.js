@@ -782,15 +782,16 @@ function faoSeqSafeOp(job,op,fr,mv,prev){
   return {out:out,prev:out.length?out[out.length-1]:prev};
 }
 function* faoOpMovesIt(op,job){
+  // V1.9.0 (essai WebGPU) : la réponse du pilote (carte graphique, faoGpuAsk) est transmise au calcul
   const fr=faoOpFrame(job,op),ec=faoEntryCfg(op);
   if(!fr&&!ec)return yield* faoOpMovesIt0(op,job);
   const it=fr?faoOpMovesIt0(op,faoOpJob(job,op,fr)):faoOpMovesIt0(op,job);
-  const step=()=>{const k=faoFrameCur,e=faoEntryCur;if(fr)faoFrameCur=fr;faoEntryCur=ec;try{return it.next();}finally{faoFrameCur=k;faoEntryCur=e;}};
+  const step=(a)=>{const k=faoFrameCur,e=faoEntryCur;if(fr)faoFrameCur=fr;faoEntryCur=ec;try{return it.next(a);}finally{faoFrameCur=k;faoEntryCur=e;}};
   let r=step();
   while(!r.done){
     const v=r.value;
-    yield (fr&&Array.isArray(v)&&v.length&&v[0]&&isFinite(+v[0].x))?faoMovesOpToPos(v,fr):v;
-    r=step();
+    const back=yield (fr&&Array.isArray(v)&&v.length&&v[0]&&isFinite(+v[0].x))?faoMovesOpToPos(v,fr):v;
+    r=step(back);
   }
   return fr?faoMovesOpToPos(r.value,fr):r.value;
 }

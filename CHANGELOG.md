@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1069 versions**, de `2026-09-28b` à `V1.8.38` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1070 versions**, de `2026-09-28b` à `V1.8.39` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12598,3 +12598,13 @@ Fred : « Cherche le blocage » ; « Oui, corrige-le ». Trouvé pendant l'essai
 **Correctif** : 21-vues-plan-calcul `hlrWkLiberer` (workers du PLAN au repos arrêtés quand la FAO lance les siens ; ils redémarrent au besoin, module du noyau gardé) ; 88-fao-58 `faoWkBudget` retient aussi la limite de l'onglet (`FAO_WK_ONGLET_MO` 6 Go) moins le noyau de la page, le tas de la page et `FAO_WK_NOYAU_MO` (350 Mo) par noyau de worker en vie (`faoWkNoyaux`). Les parcours ne changent pas.
 
 **Test** : test_fao_budget_workers +4 (16 noyaux du PLAN → budget nul ; 14 au repos rendus, 2 au travail gardés ; budget rendu). SIRAP-14-002, ébauche 3D op_6 sur les cœurs : 3 essais sur 3 sans plantage, 45 s, 77 459 points (avant : plantage environ une fois sur deux, 52 à 83 s quand elle passait).
+
+## V1.8.39 - FAO : finition 3D et ébauche 3D aidées par la carte graphique (18/12/2026)
+
+Fred : « WEBGPU ? » « On teste alors ! » « Réécris la finition » « Et l'ébauche 3D aussi ? » « Suis ta dernière piste » « cpt ».
+
+**Cause** : la moitié du temps d'une finition ou d'une ébauche 3D partait dans le contrôle de la pièce (88-fao-72) et dans les descentes d'outil, deux calculs que la carte graphique sait faire en parallèle. Essai du matin non retenu : chaque worker ouvrait SA liaison avec la carte → couches plus lentes (9-14 s contre 6-10 s), puis carte réinitialisée par Windows (DXGI_ERROR_DEVICE_REMOVED).
+
+**Correctif** : la page est seule à parler à la carte (WebGPU). 88-fao-59 : descentes boule / plate / torique, demandes des workers relayées à la page (`faoGpuRelais`, maillage envoyé une fois, `faoGpuMeshPaquet`), servies une à la fois (`faoGpuServeFile`), candidats recalculés en double précision par le worker (`faoGpuDropFinir`). 88-fao-73 : contrôle de la pièce ; la carte écarte les déplacements loin de la pièce (plus de 0,005 mm), les autres repassent par `faoGardeMove`. Crêtes constantes (89-fao-cretes) et passes toriques (89-fao-torique, 88-fao-90) posent leurs questions d'avance. Surépaisseur négative, navigateur sans WebGPU, `?nogpu` : JavaScript, comme avant. Carte perdue ou muette 30 s : JavaScript jusqu'au rechargement, calcul jamais bloqué. Parcours inchangés : PARCOURS_VER gardé.
+
+**Test** : test_fao_carte_relais (11, carte simulée). Vraie carte (RTX 5070 Ti), SIRAP-14-002 réparti sur les cœurs, une seule pièce mesurée : ébauche torique 39 → 31-33 s (77 459 points), finition à crêtes constantes 71 → 32-33 s (273 451 points), 0 point différent ; carte détruite en plein calcul : 41 s, 0 point différent ; entailles injectées (0,005 à 0,5 mm) : mêmes alertes, mêmes profondeurs.

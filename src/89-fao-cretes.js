@@ -677,13 +677,16 @@ function* faoGenScallopIt(mesh,o){
   // V1.8.37 : laisse négative — la pointe descend de |L| sous la surface : fenêtre Z décalée d'autant
   const zbW=zb+Math.min(0,L),ztW=zt+Math.min(0,L);
   const inWin=function(z){return z>-1/0&&z>=zbW&&z<=ztW;};
+  // Essai carte graphique : grille entière descendue par la carte (mêmes cotes, src/88-fao-59) ;
+  // laisse négative (outil réduit, V1.8.37) : JavaScript seul
+  const zg=(L>=0)?(yield* faoGpuAsk({kind:'drop',mesh:mesh,tool:kind,D:D,r:Rc,L:L,x0:bx0,y0:by0,g:g,nx:nx,ny:ny})):null;
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const k=j*nx+i,x=bx0+i*g,y=by0+j*g;
     // descente seulement dans la zone et sur un anneau d'un nœud autour
     let need=zin[k];
     if(!need)for(let dj=-1;dj<=1&&!need;dj++)for(let di=-1;di<=1;di++){
       const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=nx||jj>=ny)continue;if(zin[jj*nx+ii]){need=1;break;}}
-    const z=need?drop.tip(x,y):-1/0;
+    const z=need?(zg?zg[k]:drop.tip(x,y)):-1/0;
     V[k]=[x,y,z];
     inside[k]=(zin[k]&&inWin(z))?1:0;
   }
