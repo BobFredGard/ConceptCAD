@@ -94,11 +94,12 @@ function* faoBullRingPrefetch(C,zs){
       const ia=a%nx,ja=(a-ia)/nx,ib=b%nx,jb=(b-ib)/nx;
       // même cote de recherche que cross (V0.99.39 : relevée au-dessus du nœud faisable)
       const tA=C.bAt(a);let zt=z-0.005;
-      if(tA>-1e8&&tA>zt-0.001)zt=Math.min(z+0.001,tA+0.001);
+      let bi=false;
+      if(tA>-1e8&&tA>zt-0.001){zt=Math.min(z+0.001,tA+0.001);bi=true;} // V1.8.42 : dichotomie (voir cross)
       let flo=tA-zt,fhi=C.bAt(b)-zt;
       if(!(flo<=0))flo=-1e-6; if(!(fhi>0))fhi=1e-6;
       if(flo<-1e8)flo=-50;
-      const t={key:key,mp:mp,A:[C.x0+ia*g,C.y0+ja*g],B:[C.x0+ib*g,C.y0+jb*g],zt:zt,lo:0,hi:1,flo:flo,fhi:fhi,side:0,it:0,m:0};
+      const t={key:key,mp:mp,A:[C.x0+ia*g,C.y0+ja*g],B:[C.x0+ib*g,C.y0+jb*g],zt:zt,lo:0,hi:1,flo:flo,fhi:fhi,side:0,it:0,m:0,bi:bi};
       mp.set(key,null);J.push(t);
     };
     const tri=function(a,b,c){
@@ -120,9 +121,9 @@ function* faoBullRingPrefetch(C,zs){
   while(act.length){
     const nxt=[];
     for(let q=0;q<act.length;q++){const t=act[q];
-      if(t.it<8&&t.hi-t.lo>2e-4){
+      if(t.it<(t.bi?11:8)&&t.hi-t.lo>2e-4){
         let m=(t.lo*t.fhi-t.hi*t.flo)/(t.fhi-t.flo);
-        if(!(m>t.lo&&m<t.hi))m=(t.lo+t.hi)/2;
+        if(t.bi||!(m>t.lo&&m<t.hi))m=(t.lo+t.hi)/2;
         t.m=m;nxt.push(t);
       }else t.mp.set(t.key,[t.A[0]+(t.B[0]-t.A[0])*t.lo,t.A[1]+(t.B[1]-t.A[1])*t.lo]);
     }
@@ -172,14 +173,18 @@ function faoBullRingRuns0(C,z,climb,all,rb){
     // au-dessus de zt sur le nœud faisable : aucune racine, le point tombait sur le
     // nœud ou au milieu de l'arête — escalier de 0,5 mm (la maille) le long des
     // parois. Cote de recherche relevée juste au-dessus du nœud faisable (≤ 1 µm).
-    const A=P(a),B=P(b),tA=C.bAt(a);let zt=z-0.005;
-    if(tA>-1e8&&tA>zt-0.001)zt=Math.min(z+0.001,tA+0.001);
+    // V1.8.42 (Fred : « Pourquoi ce hachage sur ce rayon? ») : sur un fond, la pointe n'est
+    // qu'à 1 µm sous la cote cherchée puis monte d'un coup contre la paroi : la fausse
+    // position n'avançait que de quelques microns par tour et le point restait au nœud —
+    // encore l'escalier de 0,5 mm. Dans ce cas : dichotomie (0,25 µm en 11 tours).
+    const A=P(a),B=P(b),tA=C.bAt(a);let zt=z-0.005,bi=false;
+    if(tA>-1e8&&tA>zt-0.001){zt=Math.min(z+0.001,tA+0.001);bi=true;}
     let lo=0,hi=1,flo=tA-zt,fhi=C.bAt(b)-zt,side=0;
     if(!(flo<=0))flo=-1e-6; if(!(fhi>0))fhi=1e-6;
     if(flo<-1e8)flo=-50; // pas de matière : borne grossière
-    for(let it=0;it<8&&hi-lo>2e-4;it++){
+    for(let it=0;it<(bi?11:8)&&hi-lo>2e-4;it++){
       let m=(lo*fhi-hi*flo)/(fhi-flo);
-      if(!(m>lo&&m<hi))m=(lo+hi)/2;
+      if(bi||!(m>lo&&m<hi))m=(lo+hi)/2;
       const fm=C.tipB(A[0]+(B[0]-A[0])*m,A[1]+(B[1]-A[1])*m)-zt;
       if(fm<=0){lo=m;flo=fm;if(side===-1)fhi/=2;side=-1;}else{hi=m;fhi=fm;if(side===1)flo/=2;side=1;}
     }

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1072 versions**, de `2026-09-28b` à `V1.8.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1073 versions**, de `2026-09-28b` à `V1.8.42` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12659,3 +12659,16 @@ Fred : « oui » à « Voulez-vous que je m'attaque à l'assemblage final de l'�
   la carte. 34 s sur un cœur contre 9 s sur la carte, mais 59,0 → 58,0 s seulement avec l'équipe de cœurs.
 - Tests : test_fao_ebauche_couches (carte simulée : 10 demandes → 0 à l'assemblage, grilles perdues, une seule couche
   rendue, sans carte, autre surépaisseur : même parcours que le calcul d'un seul tenant).
+
+## V1.8.42 - Ébauche 3D : plus de marches dans les coins arrondis au niveau d'un fond (18/12/2026)
+
+Fred : « FAO -> Ebauche 3D : Pourquoi ce hachage sur ce rayon? Je pensais que l'on avait résolu ce problème » (SIRAP-14-002)
+
+- **Cause** : passe de bord d'une fraise à rayon de coin (89-fao-torique, faoBullRingRuns). Le contour est cherché sur
+  une grille de 0,5 mm, puis chaque point est placé au contact exact. Au niveau d'un fond, la pointe n'est qu'à 1 µm
+  sous la cote cherchée, puis monte d'un coup contre la paroi : la fausse position n'avançait presque pas en 8 tours et
+  le point restait sur la grille. Reste du défaut traité en V0.99.39.
+- **Correctif** : dans ce cas seulement, recherche par moitiés (cross, et faoBullRingPrefetch pour la carte graphique).
+  PARCOURS_VER 2026-12-18-002 : les parcours enregistrés sont à régénérer.
+- Test : test_fao_torique_fond (poche ronde à fond plat : 0,65 mm de marche avant, contour rond après ; même contour par
+  le chemin de la carte graphique).
