@@ -34,7 +34,7 @@ function cote(fichier, setupId, opId, corps, donnees, source, boites, prec, niv,
       else if (m.t === 'memo') fin({ memo: m.entries });
       else if (m.t === 'ko') fin({ err: m.err + (m.pile ? '\n' + m.pile.split('\n').slice(2, 9).join('\n') : ''), piege: m.piege });
     });
-    w.postMessage({ t: 'job', setupId, opId, flux: false, doc: donnees, corps, boites, prec: prec || null, niv: niv || null, memo: memo || null });
+    w.postMessage({ t: 'job', setupId, opId, flux: false, doc: donnees, corps, boites, prec: prec || null, niv: niv || null, memo: memo || null, nogpu: true }); // pas de page ici pour répondre au nom de la carte
   });
 }
 
