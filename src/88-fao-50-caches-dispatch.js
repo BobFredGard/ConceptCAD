@@ -714,7 +714,9 @@ function* faoOpMovesIt0(op,job){
   const D=faoOpToolD(op,tool);
   const sortie=(isFinite(+((job||{}).secu))?+job.secu:5);
   const base={toolD:D, secu:secu, sortie:sortie};
-  const RA=faoRA(op||{});
+  // V1.8.37 : Finition parois — la case « Surépaisseur » (op.laisse) est la laisse des parois ; elle
+  // n'arrivait pas au calcul (op.radial, resté à 0) ; négative permise
+  const RA=faoParoisOn(op)?{radial:faoLaisseFin(op.laisse,D/2),axial:0}:faoRA(op||{});
   // V1.3.19 : correction de cote (+ = la cote grandit, au Ø) — paroi déplacée de la moitié
   const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,tool)/2:0;
   let mv=[];
@@ -894,13 +896,16 @@ function* faoOpMovesIt0(op,job){
       // dans les restes, descente outil sans surcoupe) — src/89-fao-cretes.js.
       // V0.99.5 (Fred) : crêtes constantes en brut restant — la zone du brut restant est la
       // LIMITE INTÉRIEURE du calcul (passes continues autour de la matière), plus de découpe après
+      // V1.8.40 : demandé par le générateur au moment où il en a besoin (restPret) — la descente
+      // d'outil sur toute la pièce, avant, se fait pendant que l'ébauche se termine
       let RZ=null;
-      if(op.traj==='scallop'&&faoRestOn(op)){
+      const zoneReste=function(){
         try{ const M=faoRestMap(op,job,D,0);
           if(M){ const ign=Math.max(faoRestIgnore(op),0.25*M.pas);
             RZ={eng:faoRestEngFn(M,tool,D,ign),marge:faoRestMarge(op),diag:{n:M.n,tilt:M.tilt,ms:M.ms,pas:+M.pas.toFixed(3),garde:100,ign:+ign.toFixed(3),zone:1}}; }
         }catch(e){ RZ=null; }
-      }
+        return RZ;
+      };
       const clipR0=(tool&&tool.kind!=='flat')?0.002:D; // V1.3.35 : même règle que le recoupage de la limite
       if(op.traj==='scallop')mv=yield* faoGenScallopIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
@@ -909,7 +914,7 @@ function* faoOpMovesIt0(op,job){
          // V0.99.3 : « Ignorer les trous » (Ø max, mm) ; V0.99.5 : coché par défaut (Fred)
          holeMax:faoHoleMax(op),
          lissage:op.lissage,finFusion:op.finFusion,
-         restEng:RZ?RZ.eng:null,restMarge:RZ?RZ.marge:0,
+         restPret:faoRestOn(op)?zoneReste:null,
          zoneAt:zctx?zctx.at:null,depart:faoOpDepart(op)});
       else mv=yield* faoGenGeoFinishIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
@@ -1025,7 +1030,7 @@ function* faoOpMovesIt0(op,job){
   if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
   // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
-  if(mv.length)mv=faoGardeOp(mv,op,job,D,tool,secu);
+  if(mv.length)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture
   if(op){ try{ op.stale=false; }catch(e){} } // generation fraiche
@@ -1063,6 +1068,8 @@ function faoOpMovesStream(op,job,onChunk){
   return (async function(){
     let r=it.next();
     while(!r.done){
+      // V1.8.39 : demande de carte graphique (faoGpuAsk) — réponse, ou null = JavaScript
+      if(faoGpuIsAsk(r.value)){ r=it.next(await faoGpuServeFile(r.value.faoGpu)); continue; }
       if(onChunk){ try{ onChunk(r.value); }catch(e){} }
       await faoYieldUI();
       r=it.next();

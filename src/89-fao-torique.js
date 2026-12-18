@@ -34,27 +34,137 @@ function faoBullRingSetup(M,BB,D,rc,laisse,zoneAt){
   const R=D/2,g=0.5; // grille de repérage (1 mm : 92 % au contact au lieu de 96 %, cordes sur les courbes)
   const R0=Math.max(0,R-rc);
   // descente torique EXACTE (faoTorusDropper) : contact du vrai tore
-  const dB=faoTorusDropper(M,D,rc,laisse);
-  const dF=faoScDropper(M,'flat',D,0,laisse);
+  // V1.8.39 : descentes préparées à la première question seulement — quand la carte
+  // graphique a rempli les deux grilles (faoBullRingGpuFill), seules les questions hors
+  // grille (tipB, tipF) les préparent
+  let dB0=null,dF0=null;
+  const dB=function(){return dB0||(dB0=faoTorusDropper(M,D,rc,laisse));};
+  const dF=function(){return dF0||(dF0=faoScDropper(M,'flat',D,0,laisse));};
   const x0=BB.x0-R,y0=BB.y0-R,nx=Math.ceil((BB.x1+R-x0)/g)+1,ny=Math.ceil((BB.y1+R-y0)/g)+1;
   const tF=new Float64Array(nx*ny).fill(NaN),tB=new Float64Array(nx*ny).fill(NaN);
-  const fAt=function(k){let v=tF[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dF.tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tF[k]=v;}return v;};
-  const bAt=function(k){let v=tB[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dB.tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tB[k]=v;}return v;};
-  const tipB=function(x,y){const v=dB.tip(x,y);return v>-1/0?v:-1e9;};
-  const tipF=function(x,y){const v=dF.tip(x,y);return v>-1/0?v:-1e9;};
-  return {g:g,x0:x0,y0:y0,nx:nx,ny:ny,rc:rc,D:D,fAt:fAt,bAt:bAt,tipB:tipB,tipF:tipF,zoneAt:zoneAt};
+  const fAt=function(k){let v=tF[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dF().tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tF[k]=v;}return v;};
+  const bAt=function(k){let v=tB[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dB().tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tB[k]=v;}return v;};
+  const tipB=function(x,y){const v=dB().tip(x,y);return v>-1/0?v:-1e9;};
+  const tipF=function(x,y){const v=dF().tip(x,y);return v>-1/0?v:-1e9;};
+  return {g:g,x0:x0,y0:y0,nx:nx,ny:ny,rc:rc,D:D,fAt:fAt,bAt:bAt,tipB:tipB,tipF:tipF,zoneAt:zoneAt,
+    tF:tF,tB:tB,M:M,laisse:laisse};
+}
+// V1.8.41 (Fred : « oui » à l'assemblage de l'ébauche par paquets) : calcul réparti — les workers
+// de couches rendent aussi leurs contours toriques (T), la cote de ceux-ci (Z) et les deux
+// grilles (G, la première couche seulement) ; l'assemblage les relit au lieu de tout redemander
+// à la carte graphique. Mêmes fonctions, mêmes entrées : parcours identique.
+function faoBullRingCle(C){
+  return C.cle||(C.cle=faoMeshSig(C.M)+'|'+[C.D,C.rc,C.laisse,C.x0,C.y0,C.nx,C.ny,C.zoneAt?1:0].join('|'));
+}
+function* faoBullRingGpuFill(C){
+  // V1.8.39 : les deux grilles de la passe torique (fraise droite, tore exact) calculées
+  // d'un coup par la carte graphique — mêmes cotes que fAt / bAt (src/88-fao-59)
+  if(!C||C.gpuDone||!(+C.laisse>=0))return; // laisse négative (V1.8.37) : JavaScript seul
+  C.gpuDone=true;
+  const kG=faoGeoMemo?'G|'+faoBullRingCle(C):null,G=kG?faoGeoMemo.get(kG):null;
+  if(G){C.tF.set(G.F);C.tB.set(G.B);return;}
+  const q={mesh:C.M,D:C.D,L:C.laisse,x0:C.x0,y0:C.y0,g:C.g,nx:C.nx,ny:C.ny};
+  const zF=yield* faoGpuAsk(Object.assign({kind:'drop',tool:'flat',r:0},q));
+  if(zF)for(let k=0;k<zF.length;k++){const v=zF[k];C.tF[k]=v>-1/0?v:-1e9;}
+  const zB=yield* faoGpuAsk(Object.assign({kind:'torus',rc:C.rc},q));
+  if(zB)for(let k=0;k<zB.length;k++){const v=zB[k];C.tB[k]=v>-1/0?v:-1e9;}
+  if(kG&&zF&&zB&&faoNivPart&&faoNivPart.i===0)faoGeoMemo.set(kG,{F:C.tF.slice(),B:C.tB.slice()});
+}
+// V1.8.39 (essai « regroupement ») : points de coupe de l'iso-ligne (cross de
+// faoBullRingRuns) calculés d'avance pour plusieurs cotes z, la fausse position menée
+// en parallèle sur toutes les arêtes coupées : à chaque tour, une seule question à la
+// carte graphique pour tous les points. Mêmes opérations, dans le même ordre, que cross :
+// mêmes points. Sans carte : rien (cross calcule comme avant).
+function* faoBullRingPrefetch(C,zs){
+  if(!C||!zs||!zs.length||!faoGpuMaybe()||!(+C.laisse>=0))return;
+  const nx=C.nx,ny=C.ny,g=C.g,eps=1e-6;
+  if(!C.pre)C.pre=new Map();
+  const J=[]; // tâches : [clé, Ax, Ay, Bx, By, zt, lo, hi, flo, fhi, side, it, carte]
+  const Pm=[];
+  for(let zi=0;zi<zs.length;zi++){
+    const z=zs[zi];
+    if(C.pre.has(z)||(faoGeoMemo&&faoGeoMemo.has('Z|'+faoBullRingCle(C)+'|'+z)))continue;
+    const mp=new Map();C.pre.set(z,mp);
+    const fe=new Map();
+    const feas=function(k){let v=fe.get(k);if(v!==undefined)return v;const f=C.fAt(k);
+      v=f<=z+eps?true:(f-C.rc>z+eps?false:C.bAt(k)<=z+eps);fe.set(k,v);return v;};
+    const add=function(a,b){ // a faisable, b non
+      const key=a<b?a*67108864+b:b*67108864+a;
+      if(mp.has(key))return;
+      const ia=a%nx,ja=(a-ia)/nx,ib=b%nx,jb=(b-ib)/nx;
+      // même cote de recherche que cross (V0.99.39 : relevée au-dessus du nœud faisable)
+      const tA=C.bAt(a);let zt=z-0.005;
+      if(tA>-1e8&&tA>zt-0.001)zt=Math.min(z+0.001,tA+0.001);
+      let flo=tA-zt,fhi=C.bAt(b)-zt;
+      if(!(flo<=0))flo=-1e-6; if(!(fhi>0))fhi=1e-6;
+      if(flo<-1e8)flo=-50;
+      const t={key:key,mp:mp,A:[C.x0+ia*g,C.y0+ja*g],B:[C.x0+ib*g,C.y0+jb*g],zt:zt,lo:0,hi:1,flo:flo,fhi:fhi,side:0,it:0,m:0};
+      mp.set(key,null);J.push(t);
+    };
+    const tri=function(a,b,c){
+      const fa=feas(a),fb=feas(b),fc=feas(c);
+      if(fa===fb&&fb===fc)return;
+      const V=[[a,fa],[b,fb],[c,fc]];
+      for(let q=0;q<3;q++){const u=V[q],w=V[(q+1)%3];if(u[1]!==w[1]){if(u[1])add(u[0],w[0]);else add(w[0],u[0]);}}
+    };
+    for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+      const a=j*nx+i,b=a+1,c=a+nx,d=c+1;
+      const fa=C.fAt(a),fb=C.fAt(b),fc=C.fAt(c),fd=C.fAt(d);
+      const lo=Math.min(fa,fb,fc,fd),hi=Math.max(fa,fb,fc,fd);
+      if(hi<=z+eps||lo-C.rc>z+eps)continue;
+      if(((i+j)&1)===0){tri(a,b,d);tri(a,d,c);}else{tri(a,b,c);tri(b,d,c);}
+    }
+  }
+  let act=J;
+  const t0=performance.now();let tours=0;
+  while(act.length){
+    const nxt=[];
+    for(let q=0;q<act.length;q++){const t=act[q];
+      if(t.it<8&&t.hi-t.lo>2e-4){
+        let m=(t.lo*t.fhi-t.hi*t.flo)/(t.fhi-t.flo);
+        if(!(m>t.lo&&m<t.hi))m=(t.lo+t.hi)/2;
+        t.m=m;nxt.push(t);
+      }else t.mp.set(t.key,[t.A[0]+(t.B[0]-t.A[0])*t.lo,t.A[1]+(t.B[1]-t.A[1])*t.lo]);
+    }
+    if(!nxt.length)break;
+    const X=new Float64Array(2*nxt.length);
+    for(let q=0;q<nxt.length;q++){const t=nxt[q];X[2*q]=t.A[0]+(t.B[0]-t.A[0])*t.m;X[2*q+1]=t.A[1]+(t.B[1]-t.A[1])*t.m;}
+    const Z=yield* faoGpuAsk({kind:'torus',mesh:C.M,D:C.D,rc:C.rc,L:C.laisse,pts:X});
+    tours++;
+    if(!Z){ // carte indisponible : on oublie tout, cross calculera
+      for(let zi=0;zi<zs.length;zi++)C.pre.delete(zs[zi]);
+      return;
+    }
+    for(let q=0;q<nxt.length;q++){const t=nxt[q],v=Z[q];
+      const fm=(v>-1/0?v:-1e9)-t.zt;
+      if(fm<=0){t.lo=t.m;t.flo=fm;if(t.side===-1)t.fhi/=2;t.side=-1;}else{t.hi=t.m;t.fhi=fm;if(t.side===1)t.flo/=2;t.side=1;}
+      t.it++;
+    }
+    act=nxt;
+  }
+  if(typeof faoGpuStat!=='undefined'){faoGpuStat.pre=(faoGpuStat.pre||0)+J.length;faoGpuStat.preMs=(faoGpuStat.preMs||0)+performance.now()-t0;faoGpuStat.preTours=(faoGpuStat.preTours||0)+tours;}
 }
 // Courbes « pointe outil réel = z » : morceaux où la fraise droite n'était PAS
 // au contact (écart > 0,03 mm), orientés matière à droite si avalant.
 function faoBullRingRuns(C,z,climb,all,rb){
+  if(!faoGeoMemo)return faoBullRingRuns0(C,z,climb,all,rb);
+  const k=faoBullRingCle(C)+'|'+z,kT='T|'+k+'|'+(climb?1:0)+(all?1:0)+'|'+(rb?[rb.z,rb.seuil,rb.bridge,rb.marche,rb.k,rb.h,rb.d].join(','):'');
+  const v=faoGeoMemo.get(kT);if(v)return faoMemoClone(v);
+  const r=faoBullRingRuns0(C,z,climb,all,rb);
+  faoGeoMemo.set(kT,faoMemoClone(r));faoGeoMemo.set('Z|'+k,1);
+  return r;
+}
+function faoBullRingRuns0(C,z,climb,all,rb){
   const nx=C.nx,ny=C.ny,g=C.g,eps=1e-6;
   // faisable (pointe réelle <= z) ; la fraise droite borne : tB <= tF, tB >= tF − rc
   const feas=function(k){const f=C.fAt(k);if(f<=z+eps)return true;if(f-C.rc>z+eps)return false;return C.bAt(k)<=z+eps;};
   const P=function(k){const i=k%nx,j=(k-i)/nx;return [C.x0+i*g,C.y0+j*g];};
-  const cut=new Map();
+  const cut=new Map(),pre=C.pre?C.pre.get(z):null;
   const cross=function(a,b){ // a faisable, b non
     const key=a<b?a*67108864+b:b*67108864+a;
     let c=cut.get(key);if(c)return c;
+    const pq=pre&&pre.get(key);
+    if(pq){c={key:key,p:[pq[0],pq[1]]};cut.set(key,c);return c;}
     // fausse position (Illinois) sur la pointe exacte, bornée par les nœuds
     // (valeurs déjà calculées) : 4 à 6 évaluations au lieu de 14 dichotomies
     // marge 5 µm ; V0.99.39 (retour « la dernière passe fait de drôles de zigzags ») :
@@ -327,31 +437,49 @@ function faoBullRingLevel(C,z,moves,o){
 // au dernier niveau (fond à la cote) la fraise droite y descendait, la torique non,
 // et la passe de faces suivait la frontière des deux, case par case (escalier de
 // 0,5 mm le long de toutes les parois). Laisse du fond = cotes du plan.
+/* V1.8.41 : LISTE DE NOMBRES qui grandit HORS du tas JavaScript commun. Les préparations des descentes
+   remplissaient des tableaux ordinaires par push : à chaque agrandissement, V8 recopie tout dans UN
+   bloc plus grand (50 Mo et plus sur SIRAP-14-002, trois par outil torique). Les 4 Go partagés par
+   tous les workers de l'onglet, morcelés, n'avaient parfois plus de place d'un seul tenant : onglet
+   arrêté (0xE0000008) alors que le worker n'occupait que 130 à 215 Mo, un passage sur trois juste
+   après l'ouverture. Un Float64Array garde ses nombres en dehors de ces 4 Go. */
+function faoListeNb(){
+  const L={a:new Float64Array(3072),n:0};
+  L.loge=function(k){ // place pour k nombres de plus ; rend le rang du premier (relire L.a ensuite)
+    const o=L.n,n=o+k;
+    if(n>L.a.length){const b=new Float64Array(Math.max(n,Math.ceil(L.a.length*1.6)));b.set(L.a);L.a=b;}
+    L.n=n;return o;
+  };
+  L.fin=function(){return L.a.slice(0,L.n);};
+  return L;
+}
 function faoTorusDropper(mesh,D,rc,laisse){
-  const L=isFinite(+laisse)&&+laisse>0?+laisse:0;
+  const L=faoLaisseFin(laisse,Math.max(0,D/2-rc)); // V1.8.37 : négative (finition parois) — cercle des centres réduit
   const R0=Math.max(0,D/2-rc)+L,rL=rc,reach=R0+rL+1e-6,cs=2;
   const V=mesh.v,T=mesh.t;
   let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
   for(let i=0;i<V.length;i++){const p=V[i];if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}
   const ox=x0-reach,oy=y0-reach,nx=Math.ceil((x1-x0+2*reach)/cs)+1,ny=Math.ceil((y1-y0+2*reach)/cs)+1;
   // points : sommets + échantillons d'arêtes
-  const PX=[],PY=[],PZ=[];
+  const LP=faoListeNb(); // x, y, z à la suite
   const seen=new Set();
-  for(let i=0;i<V.length;i++){PX.push(V[i][0]);PY.push(V[i][1]);PZ.push(V[i][2]);}
-  const FA=[];
+  for(let i=0;i<V.length;i++){const o=LP.loge(3),a=LP.a;a[o]=V[i][0];a[o+1]=V[i][1];a[o+2]=V[i][2];}
+  const LFA=faoListeNb();
   for(let i=0;i<T.length;i++){
     const t=T[i],A=V[t[0]],B=V[t[1]],C=V[t[2]];
     for(let e=0;e<3;e++){const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
       if(seen.has(k))continue;seen.add(k);
       const P=V[p],Q=V[q],l=Math.hypot(Q[0]-P[0],Q[1]-P[1],Q[2]-P[2]),n=Math.ceil(l/0.2);
-      for(let s=1;s<n;s++){const u=s/n;PX.push(P[0]+(Q[0]-P[0])*u);PY.push(P[1]+(Q[1]-P[1])*u);PZ.push(P[2]+(Q[2]-P[2])*u);}}
+      if(n>1){let o=LP.loge(3*(n-1));const a=LP.a;for(let s=1;s<n;s++){const u=s/n;a[o++]=P[0]+(Q[0]-P[0])*u;a[o++]=P[1]+(Q[1]-P[1])*u;a[o++]=P[2]+(Q[2]-P[2])*u;}}}
     const ux=B[0]-A[0],uy=B[1]-A[1],uz=B[2]-A[2],wx=C[0]-A[0],wy=C[1]-A[1],wz=C[2]-A[2];
     let fx=uy*wz-uz*wy,fy=uz*wx-ux*wz,fz=ux*wy-uy*wx;const fl=Math.hypot(fx,fy,fz);
     if(!(fl>1e-12))continue;fx/=fl;fy/=fl;fz/=fl;if(fz<0){fx=-fx;fy=-fy;fz=-fz;}
     if(fz<1e-6)continue; // verticale : sommets/arêtes suffisent
-    FA.push(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],fx,fy,fz,Math.max(A[2],B[2],C[2]));
+    {const o=LFA.loge(13),a=LFA.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
   }
-  const nP=PX.length,nF=FA.length/13;
+  const nP=LP.n/3,nF=LFA.n/13,FA=LFA.fin();
+  const PX=new Float64Array(nP),PY=new Float64Array(nP),PZ=new Float64Array(nP);
+  for(let i=0;i<nP;i++){PX[i]=LP.a[3*i];PY[i]=LP.a[3*i+1];PZ[i]=LP.a[3*i+2];}
   const cellsP=new Array(nx*ny);
   for(let i=0;i<nP;i++){const ci=Math.floor((PX[i]-ox)/cs),cj=Math.floor((PY[i]-oy)/cs);const k=cj*nx+ci;(cellsP[k]||(cellsP[k]=[])).push(i);}
   for(let k=0;k<cellsP.length;k++)if(cellsP[k]){cellsP[k].sort(function(a,b){return PZ[b]-PZ[a];});cellsP[k]=Int32Array.from(cellsP[k]);}

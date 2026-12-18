@@ -73,6 +73,35 @@ const vm=require('vm');
     r=await essai(10);
     p('budget minuscule : '+r.pic+' worker à la fois, '+r.lances+' lancés');
     att(r.pic===1&&r.lances===21,'budget minuscule : un à la fois, tout lancé ('+r.pic+', '+r.lances+')');
+    // 4. V1.8.40 (« beaucoup plus long ») : PLAN au travail au lancement, fini peu après — la place
+    // est recomptée pendant la répartition : on repart à plusieurs dès qu'il a fini
+    faoWkBudget=BUD;
+    const H4=hlrWks,OC4=typeof occt!=='undefined'?occt:undefined,PF4=performance;
+    const noyau=function(j){ return {w:{terminate:function(){}},job:j,ready:true}; };
+    performance={now:function(){ return Date.now(); },memory:{jsHeapSizeLimit:4395630592,usedJSHeapSize:400*1048576}};
+    occt={HEAP8:{length:550*1048576}};
+    hlrWks=[];for(let i=0;i<16;i++)hlrWks.push(noyau({key:'v'+i}));
+    setTimeout(function(){ hlrWks.forEach(function(m){ m.job=null; }); },30);
+    const horloge=setInterval(function(){ faoWkRendus=[]; },20); // les 1,5 s de mémoire pas encore rendue, en accéléré
+    actifs=0;pic=0;lances=0;niv=0;charge=0;picCharge=0;
+    await faoWkRemplir0(job,job.ops,function(){ return false; },null,null);
+    p('PLAN au travail au départ, fini après 30 ms : '+pic+' workers à la fois');
+    att(pic>=3&&lances===niv+5,'PLAN fini en route : calculs de nouveau en parallèle ('+pic+' à la fois, '+lances+' lancés)');
+    clearInterval(horloge);faoWkRendus=[];
+    // 5. mémoire large : les noyaux du PLAN au repos restent prêts (pas de redémarrage pour rien)
+    hlrWks=[];for(let i=0;i<4;i++)hlrWks.push(noyau(null));
+    await faoWkRemplir0(job,[job.ops[2]],function(){ return false; },null,null);
+    p('4 noyaux du PLAN au repos, mémoire large : '+hlrWks.length+' gardés');
+    att(hlrWks.length===4,'mémoire large : noyaux du PLAN gardés prêts ('+hlrWks.length+')');
+    // 6. V1.8.40 (arrêts de l'onglet) : 16 workers du PLAN au repos — arrêtés pour faire la place, et
+    // leur mémoire compte encore tant qu'elle n'est pas rendue : pas de rafale de calculs tout de suite
+    hlrWks=[];for(let i=0;i<16;i++)hlrWks.push(noyau(null));
+    const av=faoWkBudget(400,true).tas;
+    faoWkPlace(400,5000);
+    const ap=faoWkBudget(400,true).tas;faoWkRendus=[];const fin=faoWkBudget(400,true).tas;
+    p('16 workers du PLAN au repos : place '+Math.round(av)+' Mo, '+Math.round(ap)+' juste après leur arrêt, '+Math.round(fin)+' ensuite');
+    att(hlrWks.length===0&&ap===av&&fin===av+16*FAO_WK_TAS_NOYAU,'place du PLAN comptée jusqu’à ce qu’elle soit rendue');
+    hlrWks=H4;occt=OC4;performance=PF4;
     faoWkBudget=BUD; console.warn=warn;
     return P.join('\\n')+'\\n'+ATT.length+' échec(s)'+(ATT.length?'\\n  - '+ATT.join('\\n  - '):'');
   `;
@@ -89,7 +118,27 @@ const vm=require('vm');
     return [a,c,d];
   })()`,ctx);
   console.log('budget : page à 500 Mo → '+b[0]+' Mo ; page à 2,5 Go → '+b[1]+' Mo ; sans mesure (Firefox) → '+b[2]+' Mo');
+  // V1.8.38 : limite de l'onglet entier (SIRAP-14-002 plantait à 8,2 Go) — noyau de la page et
+  // noyaux des workers en vie retirés ; noyaux du PLAN au repos rendus au lancement des calculs
+  const o=vm.runInContext(`(function(){
+    performance={memory:{jsHeapSizeLimit:4395630592,usedJSHeapSize:500*1048576}};
+    const occ0=typeof occt!=='undefined'?occt:undefined;
+    occt={HEAP8:{length:460*1048576}};
+    const H=hlrWks;
+    const faux=function(job){ return {w:{terminate:function(){ this.mort=true; }},job:job,ready:true}; };
+    hlrWks=[];for(let i=0;i<16;i++)hlrWks.push(faux(i<2?{key:'v'+i}:null));
+    const a=Math.round(faoWkBudget());
+    const n=hlrWkLiberer();
+    const reste=hlrWks.length,occupes=hlrWks.every(function(me){ return !!me.job; });
+    const c=Math.round(faoWkBudget());
+    hlrWks=H; occt=occ0; performance={};
+    return [a,n,reste,occupes,c];
+  })()`,ctx);
+  console.log('onglet : noyau de la page 460 Mo + 16 noyaux du PLAN → '+o[0]+' Mo ; '+o[1]+' noyaux au repos rendus, '+o[2]+' au travail gardés → '+o[4]+' Mo');
   let ko=/^[1-9]\d* échec/m.test(out)?1:0;
+  if(o[0]!==Math.max(0,Math.round(Math.min(4096*0.75-750-16*150,7000-460-750-16*350)))){ko++;console.log('  KO 16 noyaux du PLAN : '+o[0]);}
+  if(o[1]!==14||o[2]!==2||!o[3]){ko++;console.log('  KO noyaux du PLAN au repos : '+o.join(','));}
+  if(o[4]!==Math.round(Math.min(4096*0.75-750-2*150,7000-460-750-2*350))){ko++;console.log('  KO budget onglet, 2 noyaux : '+o[4]);}
   if(b[0]!==4096*0.75-750){ko++;console.log('  KO budget page à 500 Mo : '+b[0]);}
   if(b[1]!==0){ko++;console.log('  KO budget page à 2,5 Go (plancher) : '+b[1]);}
   if(b[2]!==4096*0.75-600){ko++;console.log('  KO budget sans mesure : '+b[2]);}

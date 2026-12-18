@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1065 versions**, de `2026-09-28b` à `V1.8.34` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1072 versions**, de `2026-09-28b` à `V1.8.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12556,3 +12556,106 @@ Fred : « on le voit bien en mode assemblage, mais pas dans le mode édition du 
 Vérifié sur MERLIN-44-000, pièce nha5289602_asm ouverte : toutes les pièces vertes (110 sur 110), puis laiton + rouge visibles.
 
 **Test** : test_import_materiau_piece +4 (I1-I4 : Déplacer inversé, étapes composées, autre corps, Déplacer avant l'import).
+
+## V1.8.35 - Import d'un STEP coloré : le fichier n'est plus lu qu'une fois (17/12/2026)
+
+Fred : « Gros STEP » (la lenteur qui le gêne le plus ; essai d'une lecture en C++ natif avant, voir plus bas).
+
+**Cause** : un STEP avec des couleurs était lu deux fois par le noyau à l'import, une fois pour la forme (lecteur simple), une fois pour les couleurs (lecteur à couleurs). Sur nha5289602_asm (53 Mo, 110 pièces) : 2 × 10 s environ.
+
+**Correctif** (90-30, worker de lecture 21) : `importLireStepCouleurs` lit le fichier une seule fois avec le lecteur à couleurs et rend à la fois la forme et ses couleurs ; `importStepMesures` s'en sert, la lecture simple reste pour les STEP sans couleur et en cas d'échec. La forme du lecteur à couleurs est identique au bit près (BinTools) à celle du lecteur simple : vérifié sur les 111 STEP du poste, dont 19 colorés. Résultat complet du worker (solide, maillages, couleurs, arêtes, références d'assemblage) identique avant / après sur nha5289602 et MERLIN-37-000. Lecture par le worker de nha5289602 : 48 → 36 s (harnais Node) ; un STEP sans couleur ne change pas.
+
+Essai C++ natif (OCCT 8.0.1 officiel, D:\EssaiStepNatif, hors dépôt) : lecture + transfert de nha5289602 9,7 s natif contre 10,1 s dans le noyau du navigateur ; seuls gains nets : maillage (×3 en multicœur) et fichiers au-delà de 4 Go de mémoire (machine Solid Edge de 680 Mo lue entière en 2 min 20, 12 Go).
+
+**Test** : test_step_a_part +2 (fichier lu une seule fois par le worker : lecteur à couleurs seul pour MERLIN-37-000, lecteur simple pour Cavité Usinage ; échoue sur V1.8.34 : « simple+couleurs »).
+
+## V1.8.36 - Simulation : couleurs par outil fines, sans marches ni débord (17/12/2026)
+
+Fred : « FAO : Simulation -> Les couleurs bavent ! », « Manque de finesse » (capture : frontières en dents de scie entre deux outils, moteur lisse).
+
+**Cause** (V1.8.26) : la couleur était celle d'une case entière de la grille de simulation (colonne des cartes, échantillon du moteur lisse), alors que la surface, elle, est lissée. La frontière entre deux outils suivait donc les marches de la grille, et la couleur d'une case débordait sur la surface lisse voisine.
+
+**Correctif** : l'outil est choisi au pixel, par un vote pondéré des cases voisines : 4 colonnes de hauteur proche sur le dessus (88-fao-76 colonnes `faoTcVote`, 88-fao-77 lancer de rayons `rmTcSmooth`), 8 échantillons côté vide déjà taillés (88-fao-78 moteur lisse `faoSdTc`). La frontière devient une courbe douce, sans couleur mélangée (toujours la couleur d'un outil). Parois et flanc du brut inchangés.
+
+**Essai** sur la vraie carte graphique (Axe, surfaçage T1 puis finition boule T3, vue rapprochée de la frontière, avant / après) : dents de scie remplacées par une courbe dans les trois affichages ; gpu.spec « couleur par outil » vert (numéros, flanc du brut jamais coloré, shaders compilés).
+
+## V1.8.37 - FAO : surépaisseur négative dans les passes de finition (18/12/2026)
+
+Fred : « FAO -> Surépaisseurs négatives sont-elles possibles? » « pour les passes de finition » ; « Oui, autorise-les ».
+
+**Cause** : toutes les cases « Surépaisseur » refusaient une valeur négative (ramenée à 0), et les moteurs de finition (crêtes constantes, parallèle, géodésique, torique) l'écrasaient aussi à 0. Seul le contrôle de collision avec la pièce l'avait déjà prévue (`faoGardeTol`). En passant : la case « Surépaisseur » de la *Finition parois* n'arrivait pas au calcul (le moteur lisait `op.radial`, resté à 0), et une passe décalée de la paroi était ensuite retirée par le filtre « seulement les parois verticales » (paroi cherchée au rayon de la fraise seul).
+
+**Correctif** : 88-fao-10 `faoLaisseFin` (l'outil réduit garde au moins 0,01 mm de rayon) et `faoLaisseMinOp` (limite de la case selon la fraise : rayon de bout en 3D, fraise droite sans négatif ; D/2 pour parois et contour, D/2 − rayon de coin en torique). Cases ouvertes au négatif : Finition 3D, Finition parois, Géodésique, Contour (simple et profil, parois et fond) ; l'infobulle donne la limite. Moteurs : 89-fao-cretes (descente boule/torique sous la surface, disque du torique abaissé, fenêtre Z décalée de la laisse — sinon le fond creusé sortait de la fenêtre et devenait un trou), 88-fao-94 parallèle, 89-fao-geodesique, 89-fao-torique (cercle des centres réduit), 88-fao-90 finition parois (`rad`, paroi cherchée à D/2 + surépaisseur), 88-fao-50 (parois : `op.laisse` → laisse radiale). 89-fao-faces `faoProtectFn` : les intouchables gardent toute leur marge. PARCOURS_VER 2026-12-18-001 (finition parois avec surépaisseur positive : parcours changé).
+
+**Test** : test_fao_laisse_negative (19) — bornes, pointe boule/torique à ±0,2 sur un plan, fraise droite inchangée ; parallèle et crêtes constantes : fond de la cuvette à −0,15 / 0 / +0,15 ; finition parois D6 : x 22,8 … 77,2 à −0,2, 23,3 … 76,7 à +0,3 (aucune passe avant le correctif) ; marge des intouchables.
+
+## V1.8.38 - FAO multicœur : l'onglet ne plante plus faute de mémoire juste après l'ouverture (18/12/2026)
+
+Fred : « Cherche le blocage » ; « Oui, corrige-le ». Trouvé pendant l'essai de la carte graphique (essai rangé sur la branche archive/essai-webgpu-1812, non retenu : aucun gain mesurable une fois le calcul réparti sur les cœurs).
+
+**Cause** : sur SIRAP-14-002, juste après l'ouverture, 16 workers des vues du PLAN restaient au repos 60 s (HLR_WK_REPOS), chacun avec son noyau OCCT (≈ 4,4 Go en tout). L'ébauche 3D lancée sur les cœurs ajoutait ses workers de couches : l'onglet dépassait ≈ 8 Go et Chrome l'arrêtait (page figée, une fois sur deux, V1.8.36 comprise). Le budget mémoire des workers (V0.99.79) ne comptait que le tas JavaScript, pas la mémoire des noyaux.
+
+**Correctif** : 21-vues-plan-calcul `hlrWkLiberer` (workers du PLAN au repos arrêtés quand la FAO lance les siens ; ils redémarrent au besoin, module du noyau gardé) ; 88-fao-58 `faoWkBudget` retient aussi la limite de l'onglet (`FAO_WK_ONGLET_MO` 6 Go) moins le noyau de la page, le tas de la page et `FAO_WK_NOYAU_MO` (350 Mo) par noyau de worker en vie (`faoWkNoyaux`). Les parcours ne changent pas.
+
+**Test** : test_fao_budget_workers +4 (16 noyaux du PLAN → budget nul ; 14 au repos rendus, 2 au travail gardés ; budget rendu). SIRAP-14-002, ébauche 3D op_6 sur les cœurs : 3 essais sur 3 sans plantage, 45 s, 77 459 points (avant : plantage environ une fois sur deux, 52 à 83 s quand elle passait).
+
+## V1.8.39 - FAO : finition 3D et ébauche 3D aidées par la carte graphique (18/12/2026)
+
+Fred : « WEBGPU ? » « On teste alors ! » « Réécris la finition » « Et l'ébauche 3D aussi ? » « Suis ta dernière piste » « cpt ».
+
+**Cause** : la moitié du temps d'une finition ou d'une ébauche 3D partait dans le contrôle de la pièce (88-fao-72) et dans les descentes d'outil, deux calculs que la carte graphique sait faire en parallèle. Essai du matin non retenu : chaque worker ouvrait SA liaison avec la carte → couches plus lentes (9-14 s contre 6-10 s), puis carte réinitialisée par Windows (DXGI_ERROR_DEVICE_REMOVED).
+
+**Correctif** : la page est seule à parler à la carte (WebGPU). 88-fao-59 : descentes boule / plate / torique, demandes des workers relayées à la page (`faoGpuRelais`, maillage envoyé une fois, `faoGpuMeshPaquet`), servies une à la fois (`faoGpuServeFile`), candidats recalculés en double précision par le worker (`faoGpuDropFinir`). 88-fao-73 : contrôle de la pièce ; la carte écarte les déplacements loin de la pièce (plus de 0,005 mm), les autres repassent par `faoGardeMove`. Crêtes constantes (89-fao-cretes) et passes toriques (89-fao-torique, 88-fao-90) posent leurs questions d'avance. Surépaisseur négative, navigateur sans WebGPU, `?nogpu` : JavaScript, comme avant. Carte perdue ou muette 30 s : JavaScript jusqu'au rechargement, calcul jamais bloqué. Parcours inchangés : PARCOURS_VER gardé.
+
+**Test** : test_fao_carte_relais (11, carte simulée). Vraie carte (RTX 5070 Ti), SIRAP-14-002 réparti sur les cœurs, une seule pièce mesurée : ébauche torique 39 → 31-33 s (77 459 points), finition à crêtes constantes 71 → 32-33 s (273 451 points), 0 point différent ; carte détruite en plein calcul : 41 s, 0 point différent ; entailles injectées (0,005 à 0,5 mm) : mêmes alertes, mêmes profondeurs.
+
+## V1.8.40 - FAO : finition 3D calculée en équipe, et onglet qui ne s'arrête plus (18/12/2026)
+
+Fred : « En V1.8.38, c'est beaucoup plus long la régénération ! », « Il y a eu un grand moment sans rien entre
+l'ébauche 3D et la finition 3D », « envoyer / traiter les parcours par paquets », « dès qu'une 1ère partie
+réalisée pour une tâche qui attend, peut-être cela suffit pour la déclencher ».
+
+- **Le temps mort** : la finition 3D (crêtes constantes) partait d'un bloc sur un seul cœur — 33 s sur
+  SIRAP-14-002, dont 25 à poser les passes une à une sur la surface de l'outil.
+  - Finition en ÉQUIPE (88-fao-58 faoWkEquipe*, 89-fao-cretes faoScEquipe) : un chef et jusqu'à 5 aides font
+    la même préparation puis piochent les passes par paquets ; le chef refait les arrondis de V dans l'ordre et
+    assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part.
+  - Départ en AVANCE : l'équipe prépare la surface d'outil pendant la fin de l'ébauche, puis reçoit ses
+    parcours ({t:'prec'}, restPret). Les avances sont rendues si une tâche prête manque de place.
+  - Contact de la boule (ballCenter) : contact du point d'avant essayé en premier, éléments écartés sur une
+    borne haute ; 0 écart sur 216 000 points.
+  - Finition 33 → 18 s, « Tout régénérer » 75 → 59 s, parcours des 8 opérations identiques au bit près.
+- **L'arrêt de l'onglet** : V1.8.38 annonçait l'avoir corrigé, c'était faux (essais faits sur une page sans noyau
+  multicœur). Vraie cause, mesurée worker par worker : les cœurs d'un onglet partagent UN tas JavaScript de 4 Go,
+  et juste après l'ouverture 3,1 Go étaient déjà pris, surtout par les 16 workers du PLAN au repos (130 Mo chacun).
+  Le budget ne retirait que la page. La « limite de 8 Go par onglet » n'existe pas (10 Go atteints sans arrêt).
+  - faoWkTasAutres : les autres workers comptent, et encore 1,5 s après leur arrêt. faoWkPlace n'arrête que
+    le nombre de workers du PLAN nécessaire aux calculs en attente.
+  - Régénérer juste après l'ouverture : 3 arrêts sur 5 avant ; 16 sur 16 sans arrêt, en 61 à 68 s au dernier réglage.
+- **La lenteur de V1.8.38** : la place n'était comptée qu'une fois, au lancement. Si le PLAN travaillait à cet
+  instant, elle restait nulle et les calculs se faisaient un par un jusqu'au bout. Elle est recomptée à chaque départ.
+- Tests : test_fao_equipe (aides perdues, en retard, préparées autrement, budgets serrés), test_fao_contact_boule,
+  test_fao_budget_workers complété.
+
+## V1.8.41 - FAO : ébauche 3D assemblée deux fois plus vite, et vraie cause des arrêts de l'onglet (18/12/2026)
+
+Fred : « oui » à « Voulez-vous que je m'attaque à l'assemblage final de l'ébauche 3D, par paquets ? »
+
+- **L'assemblage** (outil torique ou boule) : un seul cœur refaisait ce que les couches avaient déjà fait — les
+  deux grilles de descente et les contours toriques de toutes les cotes, redemandés à la carte graphique
+  (12,4 s sur SIRAP-14-002, dont 3 d'attente de la carte).
+  - 89-fao-torique : contours (faoBullRingRuns), cotes et grilles rangés dans faoGeoMemo ; 88-fao-90 : fonds réels
+    (faoUpFloors). L'assemblage les relit. Environ 6 Mo transmis. Assemblage 12,4 → 6,8 s, « Tout régénérer »
+    58,6-60,7 → 53,5-55,1 s, parcours des 8 opérations identiques point par point.
+- **L'arrêt de l'onglet** : V1.8.40 le disait réglé sur 16 passages ; remesurée, elle s'arrêtait encore 2 fois sur 6
+  juste après l'ouverture. Les comptes rendus de Chrome (code 0xE0000008) montrent un worker qui n'occupe que
+  130 à 215 Mo, mais demande UN bloc de 65 Mo environ : le tas commun de 4 Go est trop morcelé pour l'offrir.
+  - Origine : les préparations des descentes (faoTorusDropper, faoGpuPrepTorus, faoGpuPrepBall, faoScDropper0)
+    remplissaient des tableaux ordinaires par push, recopiés en un seul bloc à chaque agrandissement.
+  - faoListeNb : liste de nombres en Float64Array, hors du tas commun. Plus gros bloc demandé : 12 Mo.
+  - Régénérer juste après l'ouverture, un essai à la fois (en partie avec 400 Mo de lest dans le tas commun) :
+    V1.8.40 4 arrêts sur 14, V1.8.41 aucun sur 24 (dont 6 régénérations complètes, 56 à 65 s).
+- Essayé et non retenu (branche archive/finition-carte-par-paquets) : toutes les passes de la finition 3D posées par
+  la carte. 34 s sur un cœur contre 9 s sur la carte, mais 59,0 → 58,0 s seulement avec l'équipe de cœurs.
+- Tests : test_fao_ebauche_couches (carte simulée : 10 demandes → 0 à l'assemblage, grilles perdues, une seule couche
+  rendue, sans carte, autre surépaisseur : même parcours que le calcul d'un seul tenant).

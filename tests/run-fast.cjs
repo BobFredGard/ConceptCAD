@@ -87,6 +87,10 @@ const SUITES = [
   'test_fao_repetition',
   'test_fao_ordre_outils',
   'test_fao_budget_workers',
+  'test_fao_carte_relais',
+  'test_fao_contact_boule',
+  'test_fao_equipe',
+  'test_fao_ebauche_couches',
   'test_fao_suppression_multiple',
   'test_fao_percage',
   'test_fao_percage_pointe',
@@ -117,6 +121,7 @@ const SUITES = [
   'test_fao_depart_hauteur', // V1.6.31
   'test_fao_ebauche_fraise_finition', // V1.5.1
   'test_fao_finition_parois', // V1.5.4
+  'test_fao_laisse_negative', // V1.8.37
   'test_fao_ebauche_sans_vide', // V1.5.27
   'test_fao_ebauche_bas_colle', // V1.7.6
   'test_fao_parcours_surete', // V1.6.8

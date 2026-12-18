@@ -24,7 +24,12 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
       const G=[];const ot=occTessellate;occTessellate=function(s,l,a){const T=occTriPos(s,l,a,true);const g={attributes:{position:{array:Float32Array.from(T.pos),count:T.pos.length/3,itemSize:3},normal:{array:Float32Array.from(occTriNormals(T)),itemSize:3}},userData:{occGroups:T.groups}};g.clone=()=>g;G.push(g);return g;};
       const e=importStepBuild(u8);occTessellate=ot;
       const aff=G[G.length-1],fao=G[0];
-      const m=await __travail({t:'step',n:1,u8:u8.slice()});
+      // V1.8.34 : le fichier n'est lu qu'UNE fois par le worker (STEP coloré : lecteur à couleurs seul)
+      const lus=[],RS=__realOcct.STEPControl_Reader_1,RC=__realOcct.STEPCAFControl_Reader;
+      __realOcct.STEPControl_Reader_1=function(...a){lus.push('simple');return new RS(...a);};
+      __realOcct.STEPCAFControl_Reader=function(...a){lus.push('couleurs');return new RC(...a);};
+      let m;try{m=await __travail({t:'step',n:1,u8:u8.slice()});}finally{__realOcct.STEPControl_Reader_1=RS;__realOcct.STEPCAFControl_Reader=RC;}
+      o.lus=lus.join('+');
       o.t=m&&m.t;o.err=m&&m.err;if(o.t!=='step')return JSON.stringify(o);
       const v=m.v,eq=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
       o.nf=v.nf===occNbSous(e.brep);
@@ -67,6 +72,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
     ok(r.aff&&r.fao&&r.gr,nom+' : mêmes maillages, au bit près');
     ok(r.occ,nom+' : mêmes occurrences ('+r.nOcc+')');
     ok(r.cols,nom+' : couleurs lues par le worker = page ('+r.ncols+')');
+    ok(r.lus===(r.ncols?'couleurs':'simple'),nom+' : fichier lu une seule fois par le worker ('+r.lus+')');
     ok(r.edges,nom+' : arêtes classées par le worker = page ('+r.nedges+')');
     ok(r.sk,nom+' : références d’assemblage du worker = page ('+r.nsk+')');
     ok(r.entree,nom+' : reprises sans recalcul à l’arrivée (arêtes, couleurs, références)');

@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.8.34';
+const APP_VER='V1.8.41';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -431,7 +431,7 @@ const CACHE_VER='2026-12-08-008';
    fois en une journée) faisait donc rejouer tout le modèle à chaque ouverture. PARCOURS_VER ne vaut plus
    que pour les parcours (poste et fichier) : à changer quand un générateur faoGen* change ses
    parcours ; CACHE_VER reste pour le moteur de géométrie. Départ à la même valeur : rien à refaire. */
-const PARCOURS_VER='2026-12-08-008';
+const PARCOURS_VER='2026-12-18-001';
 /* ── Tampon de la PIÈCE FINIE gardée sur le poste (20-75) ──────────────────────
    V0.96.3 (décision de Fred du 13/11/2026 : « Oui, les garder ») : sa clé portait APP_VER, chaque
    livraison faisait donc recalculer chaque fichier une fois à sa première ouverture (barquette
@@ -14698,7 +14698,7 @@ function apWkSource(texte){
   const d=faoWkDecoupe(texte,AP_WK_SECTION);
   const nd=faoWkNoms(d.dedans),nh=faoWkNoms(d.dehors);
   const fns=[sketchBasis,planeBasis,arcAngles,occtV3Compat,xTangentChainOf,occFaceKeys,occBinRead,occBinWrite,
-    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepColors,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
+    importIsIges,importReadShape,importStepOcc,importStepMesures,importStepMesuresDe,importStepColors,importStepACouleurs,importLireStepCouleurs,importStepColorsDe,asmSkAretesDe,asmSkFacesDe,stTriForme]; // V1.8.34 : lecture unique d’un STEP coloré // V1.8.14 : vraie forme (fenêtre de tri) // V1.8.8 : couleurs et références d'assemblage lues dans le worker
   const pris=new Set(nd.fn.concat(nd.val,fns.map(f=>f.name),['occt','occtReady','doc','THREE','DEL_BIN_PATH','occtMtFils']));
   const L=['('+faoWkPrelude+')();','var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH='+JSON.stringify(DEL_BIN_PATH)+';',
     // repères d'esquisse : vecteurs simples (x, y, z), le reste est un piège
@@ -15501,6 +15501,16 @@ function hlrWkStop(me){
   try{clearTimeout(me.timer);clearTimeout(me.boot);}catch(e){}
   try{me.w.terminate();}catch(e){}
   hlrWks=hlrWks.filter(x=>x!==me);
+}
+// V1.8.38 : workers au repos arrêtés quand la FAO a besoin de leur mémoire (faoWkPlace) —
+// chacun garde son noyau (≈ 300 Mo) : sur SIRAP-14-002, 16 noyaux au repos juste après
+// l'ouverture (4,4 Go) faisaient dépasser à l'onglet sa limite (≈ 8 Go) et il plantait.
+// Ils redémarrent au prochain besoin (module du noyau gardé : delWkMod).
+function hlrWkLiberer(n){ // n : au plus (V1.8.40, voir faoWkPlace) ; sans n : tous ceux au repos
+  if(hlrWkQ.length)return 0;
+  const L=hlrWks.filter(me=>!me.job).slice(0,n===undefined?Infinity:Math.max(0,n));
+  L.forEach(hlrWkStop);
+  return L.length;
 }
 function hlrWkRendre(j,r){try{j.res(r);}catch(e){}}
 function hlrWkCrash(me,why){
@@ -59556,7 +59566,7 @@ function faoSanitiseOps(s){
       op.faces=faoFaceListClean(op.faces).filter(function(q){return !q.all;});
       if(!(+op.step>0))op.step=1; else op.step=Math.max(0.05,+op.step);
       op.tangent=op.tangent!==false;
-      if(!(+op.laisse>=0))op.laisse=0;
+      if(!isFinite(+op.laisse))op.laisse=0; // V1.8.37 : négative permise
     }
     if(op.type==='geofinish'){
       if(!isFinite(+op.ztop))op.ztop=faoStock().z1;
@@ -59634,6 +59644,20 @@ function faoFinSync(s){
   }
 }
 // radial/axial effectifs d'une op (compat 31v : `laisse` vaut les deux).
+// V1.8.37 : surépaisseur négative des finitions (Fred : « Surépaisseurs négatives sont-elles possibles ? »
+// « pour les passes de finition ») — l'outil réduit garde un rayon d'au moins 0,01 mm : la valeur est
+// bornée à −(rc − 0,01) ; rc ≤ 0,01 (fraise droite en 3D) : jamais sous 0
+function faoLaisseFin(l,rc){ const v=isFinite(+l)?+l:0; if(v>=0)return v; return (+rc>0.01)?Math.max(v,-(+rc-0.01)):0; }
+// plus petite valeur acceptée par la case, selon la fraise de l'opération : '3d' (finitions 3D,
+// géodésique) = rayon de bout (boule D/2, torique rayon de coin, droite 0 : pas de négatif) ;
+// 'parois' (Finition parois) = D/2, torique D/2 − rayon de coin ; '2d' (contour) = D/2
+function faoLaisseMinOp(job,op,mode){
+  let t=null;try{t=faoToolById(job,op&&op.toolId);}catch(e){t=null;}
+  const D=(t&&isFinite(+t.d)&&+t.d>0)?+t.d:10,kind=(t&&t.kind)||'flat';
+  const cr=Math.min(D/2,(t&&isFinite(+t.cornerR))?+t.cornerR:D/2);
+  const rc=mode==='3d'?(kind==='ball'?D/2:(kind==='bull'?cr:0)):(mode==='parois'&&kind==='bull'?Math.max(0,D/2-cr):D/2);
+  return rc>0.01?-Math.round((rc-0.01)*1000)/1000:0;
+}
 function faoRA(o){
   const leg=isFinite(+o.laisse)?+o.laisse:0;
   return {
@@ -62713,7 +62737,9 @@ function* faoOpMovesIt0(op,job){
   const D=faoOpToolD(op,tool);
   const sortie=(isFinite(+((job||{}).secu))?+job.secu:5);
   const base={toolD:D, secu:secu, sortie:sortie};
-  const RA=faoRA(op||{});
+  // V1.8.37 : Finition parois — la case « Surépaisseur » (op.laisse) est la laisse des parois ; elle
+  // n'arrivait pas au calcul (op.radial, resté à 0) ; négative permise
+  const RA=faoParoisOn(op)?{radial:faoLaisseFin(op.laisse,D/2),axial:0}:faoRA(op||{});
   // V1.3.19 : correction de cote (+ = la cote grandit, au Ø) — paroi déplacée de la moitié
   const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,tool)/2:0;
   let mv=[];
@@ -62893,13 +62919,16 @@ function* faoOpMovesIt0(op,job){
       // dans les restes, descente outil sans surcoupe) — src/89-fao-cretes.js.
       // V0.99.5 (Fred) : crêtes constantes en brut restant — la zone du brut restant est la
       // LIMITE INTÉRIEURE du calcul (passes continues autour de la matière), plus de découpe après
+      // V1.8.40 : demandé par le générateur au moment où il en a besoin (restPret) — la descente
+      // d'outil sur toute la pièce, avant, se fait pendant que l'ébauche se termine
       let RZ=null;
-      if(op.traj==='scallop'&&faoRestOn(op)){
+      const zoneReste=function(){
         try{ const M=faoRestMap(op,job,D,0);
           if(M){ const ign=Math.max(faoRestIgnore(op),0.25*M.pas);
             RZ={eng:faoRestEngFn(M,tool,D,ign),marge:faoRestMarge(op),diag:{n:M.n,tilt:M.tilt,ms:M.ms,pas:+M.pas.toFixed(3),garde:100,ign:+ign.toFixed(3),zone:1}}; }
         }catch(e){ RZ=null; }
-      }
+        return RZ;
+      };
       const clipR0=(tool&&tool.kind!=='flat')?0.002:D; // V1.3.35 : même règle que le recoupage de la limite
       if(op.traj==='scallop')mv=yield* faoGenScallopIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
@@ -62908,7 +62937,7 @@ function* faoOpMovesIt0(op,job){
          // V0.99.3 : « Ignorer les trous » (Ø max, mm) ; V0.99.5 : coché par défaut (Fred)
          holeMax:faoHoleMax(op),
          lissage:op.lissage,finFusion:op.finFusion,
-         restEng:RZ?RZ.eng:null,restMarge:RZ?RZ.marge:0,
+         restPret:faoRestOn(op)?zoneReste:null,
          zoneAt:zctx?zctx.at:null,depart:faoOpDepart(op)});
       else mv=yield* faoGenGeoFinishIt(am.mesh,
         {step:isFinite(+op.step)?+op.step:1,toolD:D,kind:tool.kind,
@@ -63024,7 +63053,7 @@ function* faoOpMovesIt0(op,job){
   if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
   // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
-  if(mv.length)mv=faoGardeOp(mv,op,job,D,tool,secu);
+  if(mv.length)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture
   if(op){ try{ op.stale=false; }catch(e){} } // generation fraiche
@@ -63062,6 +63091,8 @@ function faoOpMovesStream(op,job,onChunk){
   return (async function(){
     let r=it.next();
     while(!r.done){
+      // V1.8.39 : demande de carte graphique (faoGpuAsk) — réponse, ou null = JavaScript
+      if(faoGpuIsAsk(r.value)){ r=it.next(await faoGpuServeFile(r.value.faoGpu)); continue; }
       if(onChunk){ try{ onChunk(r.value); }catch(e){} }
       await faoYieldUI();
       r=it.next();
@@ -64370,8 +64401,13 @@ function faoWkPrincipal(){
     });
     return (doc.fao.setups||[]).find(function(s){return s.id===m.setupId;});
   };
-  self.onmessage=function(ev){
+  let precVenu=null,precAtt=null; // lancé en avance : parcours des précédentes, envoyés dès qu'ils sont finis
+  let equipeAtt=null; // V1.8.40 : réponse attendue de la page (paquet de passes)
+  self.onmessage=async function(ev){
     const m=ev.data||{};
+    if(m.t==='gpuRes'){ faoGpuRelaisRecu(m); return; }
+    if(m.t==='prec'){ precVenu=m; if(precAtt){ const f=precAtt; precAtt=null; f(); } return; }
+    if(m.t==='equipeRes'){ const f=equipeAtt; equipeAtt=null; if(f)f(m); return; }
     if(m.t==='seq'){
       // V0.99.48 : séquence du posage (liaisons, retrait minimum) — faoSeqSafe, comme la page
       try{
@@ -64394,6 +64430,8 @@ function faoWkPrincipal(){
       return;
     }
     if(m.t!=='job')return;
+    if(m.nogpu)faoGpuOff=true; // ?nogpu de la page, ou carte absente : JavaScript aussi ici
+    else faoGpuRelaisOn=true; // la page seule parle à la carte
     try{
       const job=poser(m);
       const op=job&&(job.ops||[]).find(function(o){return o.id===m.opId;});
@@ -64404,11 +64442,24 @@ function faoWkPrincipal(){
       // rendre la mémoire des parois ; m.memo : calcul final, mémoire des autres workers reprise
       faoNivPart=(m.niv&&m.niv.n>1)?{n:+m.niv.n,i:+m.niv.i}:null;
       faoGeoMemo=(faoNivPart||m.memo)?new Map(m.memo||[]):null;
+      faoScEquipe=m.equipe||null;
       self.__wkArme=true;
       const it=faoOpMovesIt(op,job);
       let n=0,r=it.next();
       while(!r.done){
         const a=r.value;
+        // V1.8.39 : demande de carte graphique — passée à la page, seule à parler à la carte (sinon JavaScript)
+        if(faoGpuIsAsk(a)){ r=it.next(await faoGpuRelais(a.faoGpu)); continue; }
+        // V1.8.40 : finition en équipe — paquet de passes suivant, ou résultats des autres
+        if(a&&a.faoEquipe&&a.faoEquipe.q==='prec'){
+          if(!precVenu)await new Promise(function(res){ precAtt=res; });
+          prec=precVenu.prec; r=it.next(); continue;
+        }
+        if(a&&a.faoEquipe){
+          const rep=await new Promise(function(res){ equipeAtt=res; self.postMessage({t:'equipe',opId:m.opId,req:a.faoEquipe}); });
+          if(!m.equipe.chef&&!(rep.lot&&rep.lot.length)){ self.__wkArme=false; self.postMessage({t:'equipefin',opId:m.opId}); return; }
+          r=it.next(rep); continue;
+        }
         if(Array.isArray(a)&&a.length>n&&m.flux){
           self.postMessage({t:'flux',opId:m.opId,delta:a.slice(n)});
           n=a.length;
@@ -64587,6 +64638,40 @@ function faoWkNivNb(op,job){
   const nL=Math.ceil(H/ap-1e-9);
   return Math.max(0,Math.min(c,nL,8));
 }
+/* ----- V1.8.40 : finition 3D (crêtes constantes) en ÉQUIPE -----
+   Fred : « envoyer / traiter les parcours par paquets ». La finition partait d'un bloc sur un seul
+   cœur (33 s sur SIRAP-14-002, dont 25 à poser les passes sur la surface). Le chef et ses aides font
+   la même préparation, puis demandent à la page le paquet de passes suivant dès qu'ils ont fini le
+   leur ; le chef assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part. */
+const FAO_WK_AIDES=5; // au plus, en plus du chef
+function faoWkAidesNb(op){
+  if(!op||op.type!=='geofinish'||op.traj!=='scallop')return 0;
+  return Math.max(0,Math.min(FAO_WK_AIDES,faoWkNbCoeurs()-1));
+}
+function faoWkEquipe(){ return {sig:null,file:[],poids:[],lot:0,tenus:new Map(),res:[],chef:null,fermer:[],fini:false}; }
+function faoWkEquipeRep(w,r){ try{ w.postMessage(Object.assign({t:'equipeRes'},r)); }catch(e){} }
+function faoWkEquipeVoir(E){
+  // le chef attend que tout ce qui est distribué soit rendu (ou perdu)
+  if(!E.chef||E.tenus.size)return;
+  const w=E.chef,R=E.res; E.chef=null; E.res=[];
+  faoWkEquipeRep(w,{res:R});
+}
+function faoWkEquipeRecu(E,w,q){
+  if(E.sig===null){
+    E.sig=q.sig; E.poids=q.poids||[];
+    E.file=E.poids.map(function(p,i){ return i; }).sort(function(a,b){ return E.poids[b]-E.poids[a]||a-b; });
+    E.lot=E.poids.reduce(function(a,b){ return a+b; },0)/48;
+  }
+  E.tenus.delete(w);
+  if(E.sig!==q.sig){ faoWkEquipeRep(w,{lot:[],res:[]}); faoWkEquipeVoir(E); return; } // préparation différente : rien en commun
+  (q.rendu||[]).forEach(function(x){ E.res.push(x); });
+  if(q.q==='tout'){ E.chef=w; faoWkEquipeVoir(E); return; }
+  const lot=[]; let p=0;
+  while(E.file.length&&(!lot.length||p+E.poids[E.file[0]]<=E.lot)){ const i=E.file.shift(); lot.push(i); p+=E.poids[i]; }
+  if(lot.length)E.tenus.set(w,lot);
+  faoWkEquipeRep(w,{lot:lot});
+  faoWkEquipeVoir(E);
+}
 function faoWkNbCoeurs(){
   // V1.8.6 : cœurs laissés libres (cpuLibres) et workers du PLAN déjà au travail décomptés
   const hlr=typeof hlrWks!=='undefined'&&Array.isArray(hlrWks)?hlrWks.filter(function(me){ return me&&me.job; }).length:0;
@@ -64602,7 +64687,7 @@ function faoWkNbCoeurs(){
    seul le nombre de calculs simultanés baisse quand la mémoire manque.
    Poids mesurés sur STEP.conceptcad (pointe du tas, Node) : couche d'ébauche 3D 410 à 590 Mo,
    ébauche entière 1,1 à 1,4 Go, finition 65 à 140 Mo. */
-const FAO_WK_POIDS={rough3d:900,couche:600,geofinish:200,geodesic:200,defaut:300};
+const FAO_WK_POIDS={rough3d:900,couche:600,geofinish:300,geodesic:200,defaut:300};
 function faoWkPoids(op,job,corps,niv){
   let p=niv?FAO_WK_POIDS.couche:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut);
   // maillages envoyés à CE worker (faoWkCorpsPour) : copiés, puis remis en points et
@@ -64616,15 +64701,62 @@ function faoWkPoids(op,job,corps,niv){
   }catch(e){}
   return Math.round(p);
 }
-function faoWkBudget(){
+/* V1.8.38 : l'onglet entier a aussi sa limite (≈ 8 Go sous Chrome, mesuré : SIRAP-14-002 plantait
+   à 8,2 Go). Le tas JavaScript n'en est qu'une part : chaque noyau OCCT (page, aperçu des congés,
+   suppression de face, vues du PLAN) a sa propre mémoire, hors tas. Le budget retient donc aussi
+   FAO_WK_ONGLET_MO moins la page (tas + noyau) et FAO_WK_NOYAU_MO par noyau de worker en vie. */
+const FAO_WK_ONGLET_MO=7000,FAO_WK_NOYAU_MO=350;
+function faoWkNoyaux(){
+  // noyaux OCCT des workers en vie (au travail ou au repos)
+  let n=0;
+  try{ if(typeof hlrWks!=='undefined'&&Array.isArray(hlrWks))n+=hlrWks.length; }catch(e){}
+  try{ if(typeof apWk!=='undefined'&&apWk)n++; }catch(e){}
+  try{ if(typeof delWk!=='undefined'&&delWk)n++; }catch(e){}
+  return n;
+}
+function faoWkTasPris(){
+  // Mo de tas JavaScript occupés par la page (400 sans mesure)
+  try{ const m=performance.memory; if(m&&m.jsHeapSizeLimit>0)return m.usedJSHeapSize/1048576; }catch(e){}
+  return 400;
+}
+function faoWkBudget(pris0,detail){
   // Mo laissés aux workers : 75 % du tas commun (4 Go au plus), moins la page elle-même et ses
   // déchets à venir (1,5 fois ce qu'elle occupe) ; sans mesure (Firefox, Safari) : page à 400 Mo
-  let lim=4096,pris=400;
+  // pris0 : tas relevé au lancement (les déchets de la page en cours de calcul ne comptent pas)
+  let lim=4096,pris=pris0===undefined?faoWkTasPris():pris0,noyau=0;
   try{
     const m=performance.memory;
-    if(m&&m.jsHeapSizeLimit>0){ lim=m.jsHeapSizeLimit/1048576; pris=m.usedJSHeapSize/1048576; }
+    if(m&&m.jsHeapSizeLimit>0)lim=m.jsHeapSizeLimit/1048576;
   }catch(e){}
-  return Math.max(0,Math.min(lim,4096)*0.75-1.5*pris);
+  try{ if(typeof occt!=='undefined'&&occt&&occt.HEAP8)noyau=occt.HEAP8.length/1048576; }catch(e){}
+  const tas=Math.min(lim,4096)*0.75-1.5*pris-faoWkTasAutres();
+  const onglet=FAO_WK_ONGLET_MO-noyau-1.5*pris-FAO_WK_NOYAU_MO*faoWkNoyaux();
+  if(detail)return {tas:tas,onglet:onglet};
+  return Math.max(0,Math.min(tas,onglet));
+}
+/* V1.8.40 : la vraie cause des arrêts de l'onglet (code 0xE0000008), mesurée worker par worker sur
+   SIRAP-14-002 : juste après l'ouverture, le tas commun de 4 Go portait déjà 3,1 Go AVANT la
+   régénération — 16 workers du PLAN au repos (≈ 130 Mo de tas chacun), l'aperçu des congés, les fils
+   du noyau multicœur. Le budget ne retirait que la page : 3 régénérations sur 5 tuaient l'onglet.
+   Un worker arrêté ne rend pas sa mémoire tout de suite : il compte encore FAO_WK_RENDU_MS. */
+const FAO_WK_TAS_NOYAU=150,FAO_WK_TAS_FILS=100,FAO_WK_RENDU_MS=1500;
+let faoWkRendus=[]; // dates d'arrêt des workers du PLAN
+function faoWkTasAutres(){
+  // Mo du tas commun tenus par les autres workers de la page
+  const t=Date.now();
+  faoWkRendus=faoWkRendus.filter(function(x){ return t-x<FAO_WK_RENDU_MS; });
+  let n=(faoWkNoyaux()+faoWkRendus.length)*FAO_WK_TAS_NOYAU;
+  try{ if(typeof crossOriginIsolated!=='undefined'&&crossOriginIsolated)n+=FAO_WK_TAS_FILS; }catch(e){}
+  return n;
+}
+function faoWkPlace(pris0,besoin){
+  // noyaux du PLAN au repos arrêtés seulement s'il manque de la place pour `besoin` Mo de calculs, et pas plus
+  try{
+    if(typeof hlrWkLiberer!=='function')return;
+    const d=faoWkBudget(pris0,true);
+    const n=Math.max(Math.ceil((besoin-d.tas)/FAO_WK_TAS_NOYAU),Math.ceil((besoin-d.onglet)/FAO_WK_NOYAU_MO));
+    if(n>0)for(let k=hlrWkLiberer(n);k>0;k--)faoWkRendus.push(Date.now());
+  }catch(e){}
 }
 
 // ----- répartition -----
@@ -64705,19 +64837,53 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     liste.forEach(function(o){ attend.set(o,(faoWkPrecOps(o,job)||[]).filter(function(q){ return liste.indexOf(q)>=0; })); });
     const pret=function(o){ return (attend.get(o)||[]).every(function(q){ return faites.has(q); }); };
     const perdue=function(o){ return (attend.get(o)||[]).some(function(q){ return ratees.has(q); }); };
-    const nb=Math.min(faoWkNbCoeurs(),total);
+    const aides=[]; // V1.8.40 : aides des finitions en équipe, lancées en dernier
+    let nbAides=0;
+    liste.forEach(function(o){ nbAides=Math.max(nbAides,faoWkAidesNb(o)); });
+    const nb=Math.min(faoWkNbCoeurs(),total+nbAides);
     // V0.99.79 : budget mémoire des workers (Mo) — voir faoWkBudget
-    const budget=faoWkBudget();
+    // V1.8.40 (« beaucoup plus long ») : place recomptée à chaque lancement. Comptée une seule fois
+    // au départ, pendant que le PLAN travaillait, elle restait nulle : un calcul à la fois jusqu'au bout.
+    // La page se vide peu après le départ (450 → 210 Mo mesurés) : le plus petit relevé compte.
+    let pris0=faoWkTasPris();
     let charge=0,pic=0;
     // Un autre rafraîchissement a pris la main : on n'attend pas la fin d'une opération longue
-    const veille=setInterval(function(){ if(estCaduc())suite(); },250);
+    const veille=setInterval(function(){ if(estCaduc()||(enCours>0&&enCours<nb&&(sous.length||file.length||aides.length)))suite(); },250);
     let miens=[]; // SES workers : le calcul suivant a peut-être déjà démarré les siens
     const termine=function(){
       clearInterval(veille);
       fini(rangees);
     };
+    // V1.8.40 (Fred : « dès qu'une première partie est réalisée, cela suffit peut-être pour la
+    // déclencher ») : une finition en équipe part AVANT la fin de ses précédentes s'il reste des cœurs
+    // et de la place. Elle prépare la surface d'outil, puis attend leurs parcours ({t:'prec'}).
+    const avances=new Set(); // chefs et aides en attente : {t, w, annuler}
+    const avancer=function(){
+      avances.forEach(function(A){
+        const o=A.t.op;
+        if(perdue(o)||!pret(o))return;
+        const p=faoWkPrec(o,job); avances.delete(A);
+        if(!p){ A.annuler(); return; }
+        try{ A.w.postMessage({t:'prec',prec:p}); }catch(e){ A.annuler(); }
+      });
+      avances.forEach(function(A){ if(perdue(A.t.op)){ avances.delete(A); A.annuler(); } });
+    };
+    const reprendre=function(){ // de la place pour une tâche prête : les avances sont rendues, puis relancées à leur tour
+      const L=Array.from(avances); avances.clear();
+      L.forEach(function(A){ A.annuler(true); });
+      return L.length>0;
+    };
+    const attendu=function(){ // Mo des tâches qui pourraient partir maintenant
+      const L=[];
+      sous.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,t.niv)); });
+      file.forEach(function(o){ if(!pret(o)&&!faoWkAidesNb(o))return;
+        const n=couches.get(o)||1,q=faoWkPoids(o,job,corps,n>1?{n:n,i:0}:null); for(let k=0;k<n;k++)L.push(q); });
+      aides.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,null)); });
+      return L.slice(0,nb-enCours).reduce(function(a,b){ return a+b; },0);
+    };
     const suite=function(){
       if(stop)return;
+      avancer();
       if(estCaduc()){
         stop=true;
         miens.forEach(function(w){ try{ w.terminate(); }catch(e){} });
@@ -64727,12 +64893,26 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       }
       // précédente ratée : calcul normal, après elle (boucle habituelle)
       for(let i=file.length-1;i>=0;i--)if(perdue(file[i])){ ratees.add(file[i]); file.splice(i,1); finies++; }
+      let budget=0;
+      if(enCours<nb&&(sous.length||file.length||aides.length)){ pris0=Math.min(pris0,faoWkTasPris()); faoWkPlace(pris0,charge+attendu()); budget=faoWkBudget(pris0); }
       while(enCours<nb){
         let t=null,fi=-1;
         if(sous.length)t=sous[0];
+        else if((fi=file.findIndex(pret))<0){
+          if(!enCours)break;
+          if(aides.length)t=aides[0];
+          else{
+            const k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); });
+            if(k<0)break;
+            fi=k; t={op:file[k]};
+          }
+          // en avance : garder un cœur et la place de l'ébauche qui doit encore s'assembler
+          if(!pret(t.op)){
+            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null)>budget)break;
+            t.avance=true;
+          }
+        }
         else{
-          fi=file.findIndex(pret);
-          if(fi<0)break;
           const o=file[fi];
           const n=couches.get(o);
           if(n){
@@ -64746,8 +64926,12 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         // V0.99.79 : mémoire partagée par tous les workers de la page — on attend qu'un
         // worker finisse plutôt que de dépasser le budget (le premier part toujours)
         const p=faoWkPoids(t.op,job,corps,t.niv);
-        if(enCours>0&&charge+p>budget)break;
-        if(fi<0)sous.shift(); else file.splice(fi,1);
+        if(enCours>0&&charge+p>budget){ if(!t.avance&&!t.aide&&reprendre())continue; break; }
+        if(t.aide)aides.shift(); else if(fi<0)sous.shift(); else file.splice(fi,1);
+        if(!t.aide&&!t.niv){
+          const na=faoWkAidesNb(t.op);
+          if(na>0){ t.equipe=faoWkEquipe(); for(let k=0;k<na;k++)aides.push({op:t.op,aide:true,equipe:t.equipe}); }
+        }
         t.poids=p;
         lancer(t);
       }
@@ -64772,11 +64956,25 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       faoWkActifs.push(w);
       miens.push(w);
       let clos=false,reussi=false;
+      let rendue=false; // avance annulée : l'opération retourne dans la file, ni réussie ni ratée
       const clore=function(){
         if(clos)return;
         clos=true;
+        avances.forEach(function(A){ if(A.w===w)avances.delete(A); });
         charge-=t.poids||0;
-        if(t.niv){
+        const E=t.equipe;
+        if(E&&!E.fini){
+          E.tenus.delete(w);
+          if(t.aide)faoWkEquipeVoir(E);
+          else{ // chef terminé : ses aides s'arrêtent
+            E.fini=true; E.res=[];
+            for(let i=aides.length-1;i>=0;i--)if(aides[i].equipe===E)aides.splice(i,1);
+            E.fermer.slice().forEach(function(f){ f(); });
+          }
+        }
+        if(rendue){ if(!t.aide)file.unshift(op); }
+        else if(t.aide){ /* ni réussite ni échec : l'opération est celle du chef */ }
+        else if(t.niv){
           // dernier worker de couches : le calcul final passe en tête (avec ou sans mémoire)
           const A=t.agg;
           if(++A.fin===A.n)sous.unshift({op:op,memo:A.memo.length?A.memo:null});
@@ -64785,10 +64983,11 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         try{ w.terminate(); }catch(e){}
         faoWkActifs=faoWkActifs.filter(function(x){return x!==w;});
         miens=miens.filter(function(x){return x!==w;});
-        enCours--;finies++;
+        enCours--;if(!t.aide&&!rendue)finies++;
         try{ if(surAvance)surAvance(finies,total,Math.max(1,pic)); }catch(e){}
-        suite();
+        if(!rendue)suite();
       };
+      if(t.aide)t.equipe.fermer.push(clore);
       w.onerror=function(ev){
         try{ ev.preventDefault(); }catch(e){}
         try{ console.warn('[FAO multicœur] '+op.id+' : '+((ev&&ev.message)||'erreur')+' — calcul normal'); }catch(e){}
@@ -64797,6 +64996,9 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       w.onmessage=function(ev){
         const m=ev.data||{};
         if(estCaduc()){ clore(); return; }
+        if(m.t==='gpu'){ faoGpuPourWorker(w,m); return; }
+        if(m.t==='equipe'){ if(t.equipe&&!t.equipe.fini)faoWkEquipeRecu(t.equipe,w,m.req||{}); else faoWkEquipeRep(w,{lot:[],res:[]}); return; }
+        if(m.t==='equipefin'){ clore(); return; }
         if(m.t==='flux'){ try{ if(surFlux)surFlux(op,m.delta); }catch(e){} return; }
         if(m.t==='memo'&&t.niv){
           const E=m.entries||[];
@@ -64809,6 +65011,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
           return;
         }
         if(m.t==='fin'){
+          if(t.aide){ clore(); return; }
           try{
             // Le document a pu changer pendant le calcul : on ne range que sous la clé du moment
             const k=faoOpMovesKey(op,job);
@@ -64825,12 +65028,15 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       };
       let prec=null;
       const LP=faoWkPrecOps(op,job);
-      if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
+      if(t.avance&&!pret(op)){
+        avances.add({t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }});
+        t.attend=true;
+      }else if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
         prec=faoWkPrec(op,job);
         if(!prec){ clore(); return; } // une précédente manque : calcul normal
       }
       try{
-        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,flux:!!surFlux&&op.hidden!==true&&!t.niv,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec});
+        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
       }catch(e){
         try{ console.warn('[FAO multicœur] envoi impossible : '+((e&&e.message)||e)+' — calcul normal'); }catch(e2){}
         clore();
@@ -64939,6 +65145,832 @@ function faoWkSeq(job,estCaduc){
       w.postMessage({t:'seq',setupId:job.id,doc:faoWkDocData(),corps:corps,boites:boites,precPaq:paq},tr);
     }catch(e){ finir(null); }
   });
+}
+
+/* ═══════════════ 88-fao-59-carte-graphique.js — fao 59 carte graphique ═══════════════ */
+/* ============ FAO : calculs sur la CARTE GRAPHIQUE (WebGPU, V1.8.39) ============
+   Demande de Fred (14/11) : « fais en sorte que tout ce qui peut être traité par la carte
+   graphique le soit ». Essai préalable (SIRAP-14-002, finition boule D6, RTX 5070 Ti) :
+   descente d'outil sur une grille de 156 000 points 4,4 s → 0,1 s.
+
+   CE QUI PART SUR LA CARTE — les calculs faits en grand nombre et indépendants :
+     · 'drop'  : descente d'outil sur une grille XY (faoScDropper : boule, plate, torique
+                 = disque + anneau de 24 boules) — grille de la finition à crêtes constantes,
+                 grille plate de la passe torique de l'ébauche 3D ;
+     · 'torus' : descente torique exacte sur une grille (faoTorusDropper) — passe torique ;
+     · 'rest'  : filtre du brut restant (l'outil posé là enlève-t-il de la matière ?), un
+                 test par point de passe (faoRestFinish).
+   Les calculs faits un par un, chacun dépendant du précédent (suivi des passes), restent
+   sur le processeur.
+
+   MÊME RÉSULTAT QUE LE JAVASCRIPT — la carte calcule en flottants 32 bits (7 chiffres) :
+     · descente : chaque élément de la pièce (sommet, facette, arête, point) « imprime » sa
+       cote sur les nœuds de grille à sa portée (maximum atomique) ; un 2e passage relève
+       tous les éléments à moins de FAO_GPU_EPS du maximum (tests élargis de FAO_GPU_DL), et
+       le processeur recalcule ces seuls candidats en double précision AVEC LES FORMULES DU
+       JAVASCRIPT : la cote rendue est celle que le JavaScript aurait trouvée ;
+     · brut restant : la carte rend l'écart à la matière ; les points à moins de 0,01 mm
+       du seuil sont refaits par le test JavaScript.
+   REPLI AUTOMATIQUE : pas de navigator.gpu (Node, vieux navigateur, Mac avant macOS 26),
+   pas de carte, erreur de la carte, adresse avec ?nogpu → calcul JavaScript habituel.
+
+   BRANCHEMENT — les calculs FAO sont des générateurs synchrones ; la carte répond de façon
+   asynchrone. Un calcul « demande » la carte par `yield* faoGpuAsk(requête)` : le pilote
+   asynchrone (faoOpMovesStream, worker multicœur) attend la carte et renvoie le résultat
+   par it.next(résultat) ; un pilote synchrone (faoOpMoves, tests Node) renvoie undefined
+   → le calcul prend son chemin JavaScript. */
+const FAO_GPU_EPS=0.02;   // mm — candidats retenus sous le maximum de la carte
+const FAO_GPU_STEEP=0.05; // élément presque vertical (nz, ou part horizontale d'une arête) : toujours candidat
+const FAO_GPU_DL=0.002;   // mm — élargissement des tests (bords de triangle, portée)
+const FAO_GPU_BAND=0.01;  // mm — brut restant : bande refaite en JavaScript
+let faoGpuOff=false;      // ?nogpu : jamais la carte (comparaison, secours)
+try{ faoGpuOff=/[?&]nogpu\b/.test(String(location.search||'')); }catch(e){}
+let faoGpuDevP=null,faoGpuBroken=false;
+const faoGpuStat={n:0,ms:0,cand:0,carte:'',err:''}; // dernier bilan (diagnostic)
+function faoGpuMaybe(){
+  if(faoGpuOff||faoGpuBroken)return false;
+  if(faoGpuRelaisOn)return true; // worker : la page parle à la carte
+  try{ return typeof navigator!=='undefined'&&!!navigator&&!!navigator.gpu; }catch(e){ return false; }
+}
+function* faoGpuAsk(req){
+  // Dans un générateur FAO : résultat de la carte, ou null (→ chemin JavaScript)
+  if(!faoGpuMaybe())return null;
+  const r=yield {faoGpu:req};
+  return (r&&r.faoGpuRes)?r.value:null;
+}
+function faoGpuIsAsk(v){ return !!v&&typeof v==='object'&&!Array.isArray(v)&&!!v.faoGpu; }
+async function faoGpuServe(req){
+  // Pilote asynchrone : {faoGpuRes:1, value} ou null (la carte n'a pas pu)
+  try{
+    const t0=performance.now();
+    const d=await faoGpuDevice();
+    if(!d)return null;
+    let v=null;
+    if(req.kind==='drop'||req.kind==='torus')v=await faoGpuDropRun(d,req);
+    else if(req.kind==='rest')v=await faoGpuRestRun(d,req);
+    else if(req.kind==='garde')v=await faoGpuGardeRun(d,req);
+    if(!v)return null;
+    faoGpuStat.n++;faoGpuStat.ms+=performance.now()-t0;
+    return {faoGpuRes:1,value:v};
+  }catch(e){
+    faoGpuStat.err=String((e&&e.message)||e);
+    try{ console.warn('[carte graphique] repli JavaScript : '+faoGpuStat.err); }catch(x){}
+    return null;
+  }
+}
+/* ----- une seule liaison avec la carte : la page -----
+   Mesuré le 18/12 (SIRAP-14-002) : 6 workers de couches avec chacun SA liaison → couches plus
+   lentes (9-14 s contre 6-10 s) puis carte réinitialisée par Windows (DXGI_ERROR_DEVICE_REMOVED).
+   Les workers confient leurs demandes à la page (faoGpuRelais) ; la page les passe à la carte UNE
+   à la fois (faoGpuServeFile), les siennes comprises. Maillage envoyé une fois par worker, retrouvé
+   ensuite par son empreinte (faoGpuMeshPaquet / faoGpuMeshDe). */
+let faoGpuRelaisOn=false,faoGpuRelaisN=0;
+const faoGpuRelaisAtt=new Map(),faoGpuMeshEnv=new WeakMap(),faoGpuMeshPage=new Map();
+let faoGpuChaine=Promise.resolve();
+let FAO_GPU_DELAI=30000; // ms : carte muette au-delà → JavaScript pour la suite (jamais de calcul bloqué)
+function faoGpuServeFile(req){
+  const p=faoGpuChaine.then(function(){
+    if(!faoGpuMaybe())return null; // carte perdue pendant l'attente
+    let h=null;
+    const garde=new Promise(function(res){ h=setTimeout(function(){
+      faoGpuBroken=true; faoGpuStat.err='carte muette';
+      try{ console.warn('[carte graphique] sans réponse : calcul repris en JavaScript'); }catch(e){}
+      res(null); },FAO_GPU_DELAI); });
+    return Promise.race([faoGpuServe(req),garde]).then(function(v){ clearTimeout(h); return v; },function(){ clearTimeout(h); return null; });
+  });
+  faoGpuChaine=p.catch(function(){ return null; });
+  return p;
+}
+function faoGpuMeshPaquet(mesh,complet){
+  let E=faoGpuMeshEnv.get(mesh);
+  if(!E){
+    const V=mesh.v,T=mesh.t,v=new Float64Array(3*V.length),t=new Int32Array(3*T.length);
+    let h=2166136261>>>0;
+    for(let i=0;i<V.length;i++){const p=V[i];v[3*i]=p[0];v[3*i+1]=p[1];v[3*i+2]=p[2];
+      h=Math.imul(h^Math.round(p[0]*1e6),16777619)>>>0;h=Math.imul(h^Math.round(p[1]*1e6),16777619)>>>0;h=Math.imul(h^Math.round(p[2]*1e6),16777619)>>>0;}
+    for(let i=0;i<T.length;i++){const q=T[i];t[3*i]=q[0];t[3*i+1]=q[1];t[3*i+2]=q[2];h=Math.imul(h^(q[0]+q[1]*7+q[2]*13),16777619)>>>0;}
+    E={id:V.length+'_'+T.length+'_'+h,v:v,t:t,envoye:false};
+    faoGpuMeshEnv.set(mesh,E);
+  }
+  if(E.envoye&&!complet)return {id:E.id};
+  E.envoye=true;
+  return {id:E.id,v:E.v,t:E.t};
+}
+function faoGpuMeshDe(P){
+  // page : maillage d'un worker (mêmes nombres), gardé par empreinte (8 au plus)
+  let M=faoGpuMeshPage.get(P.id);
+  if(M){ faoGpuMeshPage.delete(P.id); faoGpuMeshPage.set(P.id,M); return M; }
+  if(!P.v)return null;
+  const v=[],t=[];
+  for(let i=0;i<P.v.length;i+=3)v.push([P.v[i],P.v[i+1],P.v[i+2]]);
+  for(let i=0;i<P.t.length;i+=3)t.push([P.t[i],P.t[i+1],P.t[i+2]]);
+  M={v:v,t:t};
+  faoGpuMeshPage.set(P.id,M);
+  while(faoGpuMeshPage.size>8)faoGpuMeshPage.delete(faoGpuMeshPage.keys().next().value);
+  return M;
+}
+function faoGpuRelais(req){
+  // worker → page → carte ; null : JavaScript
+  const envoi=function(complet){
+    return new Promise(function(res){
+      const id=++faoGpuRelaisN;
+      faoGpuRelaisAtt.set(id,res);
+      const q=Object.assign({},req);
+      if(q.mesh)q.mesh=faoGpuMeshPaquet(q.mesh,complet);
+      try{ self.postMessage({t:'gpu',id:id,req:q}); }catch(e){ faoGpuRelaisAtt.delete(id); res(null); }
+    });
+  };
+  const finir=function(res){
+    if(res&&res.value&&res.value.brut){
+      try{ return {faoGpuRes:1,value:faoGpuDropBrut(req,res.value)}; }catch(e){ return null; }
+    }
+    return res||null;
+  };
+  return envoi(false).then(function(m){
+    if(m&&m.manque)return envoi(true).then(function(m2){ return finir(m2&&m2.res); });
+    return finir(m&&m.res);
+  });
+}
+function faoGpuRelaisRecu(m){
+  const f=faoGpuRelaisAtt.get(m.id);
+  if(m.non)faoGpuBroken=true; // la page n'a plus de carte : ne plus demander
+  if(f){ faoGpuRelaisAtt.delete(m.id); f(m); }
+}
+function faoGpuPourWorker(w,m){
+  // page : demande d'un worker, servie dans la file unique
+  const req=Object.assign({},m.req||{});
+  if(req.mesh){
+    const M=faoGpuMeshDe(req.mesh);
+    if(!M){ try{ w.postMessage({t:'gpuRes',id:m.id,manque:1}); }catch(e){} return; }
+    req.mesh=M;
+  }
+  const rendre=function(res){ try{ w.postMessage({t:'gpuRes',id:m.id,res:res,non:faoGpuMaybe()?0:1}); }catch(e){} };
+  if(!faoGpuMaybe()){ rendre(null); return; }
+  if(req.kind==='drop'||req.kind==='torus')req.brut=true;
+  faoGpuServeFile(req).then(rendre,function(){ rendre(null); });
+}
+function faoGpuDevice(){
+  if(faoGpuDevP)return faoGpuDevP;
+  faoGpuDevP=(async function(){
+    if(!faoGpuMaybe())return null;
+    const ad=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+    if(!ad){ faoGpuBroken=true; return null; }
+    try{ const i=ad.info||null; faoGpuStat.carte=i?((i.vendor||'')+' '+(i.architecture||'')+' '+(i.description||'')).trim():''; }catch(e){}
+    const lim=ad.limits||{};
+    const d=await ad.requestDevice({requiredLimits:{
+      maxStorageBufferBindingSize:Math.min(+lim.maxStorageBufferBindingSize||134217728,1<<30),
+      maxBufferSize:Math.min(+lim.maxBufferSize||268435456,1<<30)}});
+    // carte perdue (réinitialisée par Windows) : plus jamais sollicitée jusqu'au rechargement
+    d.lost.then(function(i){ faoGpuDevP=null; faoGpuBroken=true; faoGpuStat.err='carte perdue : '+((i&&i.message)||''); });
+    d.__pDrop=d.createComputePipeline({layout:'auto',compute:{module:d.createShaderModule({code:FAO_GPU_WGSL_DROP}),entryPoint:'main'}});
+    d.__pRest=d.createComputePipeline({layout:'auto',compute:{module:d.createShaderModule({code:FAO_GPU_WGSL_REST}),entryPoint:'main'}});
+    return d;
+  })().catch(function(e){ faoGpuBroken=true; faoGpuStat.err=String((e&&e.message)||e); return null; });
+  return faoGpuDevP;
+}
+
+/* ----- descente d'outil : programme de la carte -----
+   Un fil par élément ; il parcourt les nœuds de grille à sa portée. ptype :
+   0 sommet-boule, 1 facette-boule, 2 arête-boule, 3 sommet-disque, 4 facette-disque,
+   5 arête-disque, 6 point-tore, 7 facette-tore. Phase 0 : maximum atomique de la cote
+   (flottant codé en entier ordonné) ; phase 1 : candidats (nœud, élément) à moins de eps. */
+const FAO_GPU_WGSL_DROP=`
+struct U { nx:u32, ny:u32, cnt:u32, ptype:u32,
+           x0:f32, y0:f32, g:f32, rr:f32,
+           ox:f32, oy:f32, sub:f32, eps:f32,
+           phase:u32, code:u32, cap:u32, wx:u32,
+           R0:f32, rL:f32, rc:f32, L:f32,
+           dl:f32, steep:f32, pts:u32, q3:f32 };
+@group(0) @binding(0) var<uniform> u:U;
+@group(0) @binding(1) var<storage,read> P:array<f32>;
+@group(0) @binding(2) var<storage,read_write> OUT:array<atomic<u32>>;
+@group(0) @binding(3) var<storage,read_write> CNT:array<atomic<u32>>;
+@group(0) @binding(4) var<storage,read_write> CAND:array<u32>;
+@group(0) @binding(5) var<storage,read_write> CLM:array<atomic<u32>>;
+// mode « points quelconques » (u.pts = 1) : points rangés par case (BS = début de chaque
+// case, Q = x, y des points dans cet ordre) ; nx, ny, x0, y0, g décrivent alors les cases
+@group(0) @binding(6) var<storage,read> BS:array<u32>;
+@group(0) @binding(7) var<storage,read> Q:array<f32>;
+// tolérance des tests : resserrée en phase 0 (le maximum ne prend que des éléments
+// sûrement en contact), élargie en phase 1 (aucun élément en contact n'est oublié)
+var<private> tv:f32;
+fn enc(f:f32)->u32 { let b=bitcast<u32>(f); return select(b|0x80000000u, ~b, (b&0x80000000u)!=0u); }
+fn dec(b:u32)->f32 { return bitcast<f32>(select(~b, b&0x7fffffffu, (b&0x80000000u)!=0u)); }
+fn cand(k:u32,id:u32){
+  let c=atomicAdd(&CNT[0],1u);
+  if(c<u.cap){ CAND[3u*c]=k; CAND[3u*c+1u]=u.code; CAND[3u*c+2u]=id; }
+}
+fn put(k:u32,z:f32,id:u32){
+  if(u.phase==0u){ atomicMax(&OUT[k],enc(z)); return; }
+  let m=atomicLoad(&OUT[k]);
+  if(m==0u||z>=dec(m)-u.eps){ cand(k,id); }
+}
+// cote exacte d'un fond plat (sommet sous le disque, point du tore dans sa partie plate,
+// facette horizontale) : les égalités parfaites au maximum ne donnent qu'UN candidat par
+// nœud (des milliers de points d'un même fond sinon)
+fn putFlat(k:u32,z:f32,id:u32){
+  if(u.phase==0u){ atomicMax(&OUT[k],enc(z)); return; }
+  let m=atomicLoad(&OUT[k]);
+  if(m!=0u&&enc(z)==m){ if(atomicExchange(&CLM[k],1u)==0u){ cand(k,id); } return; }
+  if(m==0u||z>=dec(m)-u.eps){ cand(k,id); }
+}
+// élément mal conditionné (paroi presque verticale) : jamais dans le maximum, toujours
+// candidat : sa cote exacte est faite en double précision
+fn always(k:u32,id:u32){
+  if(u.phase==1u){ cand(k,id); }
+}
+fn rngI(lo:f32,hi:f32)->vec2<i32>{
+  if(u.pts==1u){ return vec2<i32>(max(0,i32(floor((lo-u.x0)/u.g))),min(i32(u.nx)-1,i32(floor((hi-u.x0)/u.g)))); }
+  return vec2<i32>(max(0,i32(ceil((lo-u.x0)/u.g))),min(i32(u.nx)-1,i32(floor((hi-u.x0)/u.g))));
+}
+fn rngJ(lo:f32,hi:f32)->vec2<i32>{
+  if(u.pts==1u){ return vec2<i32>(max(0,i32(floor((lo-u.y0)/u.g))),min(i32(u.ny)-1,i32(floor((hi-u.y0)/u.g)))); }
+  return vec2<i32>(max(0,i32(ceil((lo-u.y0)/u.g))),min(i32(u.ny)-1,i32(floor((hi-u.y0)/u.g))));
+}
+// point (px,py) dans le triangle de la facette o (élargi de dl)
+fn inTri(o:u32, px:f32, py:f32) -> bool {
+  let ax=P[o]; let ay=P[o+1u]; let bx=P[o+3u]; let by=P[o+4u]; let cx=P[o+6u]; let cy=P[o+7u];
+  let d1=(px-bx)*(ay-by)-(ax-bx)*(py-by);
+  let d2=(px-cx)*(by-cy)-(bx-cx)*(py-cy);
+  let d3=(px-ax)*(cy-ay)-(cx-ax)*(py-ay);
+  if(px<min(ax,min(bx,cx))-tv||px>max(ax,max(bx,cx))+tv||py<min(ay,min(by,cy))-tv||py>max(ay,max(by,cy))+tv){return false;}
+  let s=d1+d2+d3;
+  if(s==0.0){return tv>0.0;}
+  let sg=sign(s);
+  return d1*sg>=-tv*P[o+12u] && d2*sg>=-tv*P[o+13u] && d3*sg>=-tv*P[o+14u];
+}
+fn distTri(o:u32, px:f32, py:f32) -> f32 {
+  if(inTri(o,px,py)){return 0.0;}
+  var m:f32=1.0e30;
+  for(var e=0u;e<3u;e++){
+    let e2=(e+1u)%3u;
+    let ax=P[o+e*3u]; let ay=P[o+e*3u+1u]; let bx=P[o+e2*3u]; let by=P[o+e2*3u+1u];
+    let dx=bx-ax; let dy=by-ay; let l2=dx*dx+dy*dy;
+    var t:f32=0.0; if(l2>0.0){t=clamp(((px-ax)*dx+(py-ay)*dy)/l2,0.0,1.0);}
+    let qx=ax+dx*t-px; let qy=ay+dy*t-py; m=min(m,qx*qx+qy*qy);
+  }
+  return sqrt(m);
+}
+// portée de l'élément (x mini, x maxi, y mini, y maxi des points de requête), marge mg
+fn box(t:u32,id:u32,mg:f32)->vec4<f32>{
+  let rr=u.rr;
+  if(t==0u||t==3u||t==6u){
+    let vx=P[id*3u]; let vy=P[id*3u+1u]; let m=rr+mg;
+    return vec4<f32>(vx-u.ox-m,vx-u.ox+m,vy-u.oy-m,vy-u.oy+m);
+  }
+  if(t==1u||t==4u||t==7u){
+    let o=id*16u;
+    let fx=P[o+9u]; let fy=P[o+10u];
+    let bx0=min(P[o],min(P[o+3u],P[o+6u])); let bx1=max(P[o],max(P[o+3u],P[o+6u]));
+    let by0=min(P[o+1u],min(P[o+4u],P[o+7u])); let by1=max(P[o+1u],max(P[o+4u],P[o+7u]));
+    if(t==1u){ let sx=fx*rr-u.ox; let sy=fy*rr-u.oy; return vec4<f32>(bx0+sx-mg,bx1+sx+mg,by0+sy-mg,by1+sy+mg); }
+    if(t==4u){
+      let gl=sqrt(fx*fx+fy*fy);
+      var sx:f32=0.0; var sy:f32=0.0;
+      if(P[o+15u]>0.5){ sx=fx/gl*rr; sy=fy/gl*rr; }
+      return vec4<f32>(min(bx0,bx0+sx)-mg,max(bx1,bx1+sx)+mg,min(by0,by0+sy)-mg,max(by1,by1+sy)+mg);
+    }
+    if(P[o+15u]>0.5){ return vec4<f32>(bx0-u.R0-mg,bx1+u.R0+mg,by0-u.R0-mg,by1+u.R0+mg); }
+    let nh=sqrt(fx*fx+fy*fy); let k=u.R0/nh+u.rL;
+    let sx=k*fx; let sy=k*fy;
+    return vec4<f32>(bx0+sx-mg,bx1+sx+mg,by0+sy-mg,by1+sy+mg);
+  }
+  let o=id*8u;
+  let el=P[o+6u]; let x1=P[o]; let y1=P[o+1u]; let x2=x1+P[o+3u]*el; let y2=y1+P[o+4u]*el;
+  let m=rr+mg;
+  return vec4<f32>(min(x1,x2)-u.ox-m,max(x1,x2)-u.ox+m,min(y1,y2)-u.oy-m,max(y1,y2)-u.oy+m);
+}
+// élément id (type t) contre l'outil posé au point de requête k = (x, y)
+fn node(t:u32,id:u32,k:u32,x:f32,y:f32){
+  let rr=u.rr; let r2=rr*rr; let dl=u.dl; let st=u.steep;
+  if(t==0u||t==3u||t==6u){ // sommets / points
+    let vx=P[id*3u]; let vy=P[id*3u+1u]; let vz=P[id*3u+2u];
+    let dx=x+u.ox-vx; let dy=y+u.oy-vy; let d2=dx*dx+dy*dy;
+    if(d2>r2+2.0*rr*tv){return;}
+    if(t==0u){ put(k,vz+sqrt(max(0.0,r2-d2))-u.sub,id); }
+    else if(t==3u){ putFlat(k,vz,id); }
+    else { let d=sqrt(d2);
+      if(d<=u.R0-dl){ putFlat(k,vz+u.L,id); }
+      else if(d<=u.R0){ put(k,vz+u.L,id); }
+      else { let w=d-u.R0; put(k,vz+sqrt(max(0.0,u.rL*u.rL-w*w))-u.rc,id); } }
+    return;
+  }
+  if(t==1u||t==4u||t==7u){ // facettes (16 flottants)
+    let o=id*16u;
+    let fx=P[o+9u]; let fy=P[o+10u]; let fz=P[o+11u];
+    let raide=fz<st;
+    if(t==1u){
+      let cx=x+u.ox-fx*rr; let cy=y+u.oy-fy*rr;
+      if(!inTri(o,cx,cy)){return;}
+      if(raide){ always(k,id); return; }
+      let zc=P[o+2u]-(fx*(cx-P[o])+fy*(cy-P[o+1u]))/fz;
+      put(k,zc+fz*rr-u.sub,id);
+      return;
+    }
+    if(t==4u){
+      let gl=sqrt(fx*fx+fy*fy);
+      var sx:f32=0.0; var sy:f32=0.0;
+      if(P[o+15u]>0.5){ sx=fx/gl*rr; sy=fy/gl*rr; }
+      for(var w=0u;w<2u;w++){
+        let qx=select(x,x-sx,w==1u); let qy=select(y,y-sy,w==1u);
+        if(inTri(o,qx,qy)){
+          if(raide){ always(k,id); return; }
+          if(P[o+15u]<0.5){ putFlat(k,P[o+2u],id); return; }
+          put(k,P[o+2u]-(fx*(qx-P[o])+fy*(qy-P[o+1u]))/fz,id);
+        }
+      }
+      return;
+    }
+    if(P[o+15u]>0.5){ // horizontale : sous le disque plat de rayon R0
+      if(distTri(o,x,y)<=u.R0+tv){ putFlat(k,P[o+2u]+u.L,id); }
+      return;
+    }
+    let nh=sqrt(fx*fx+fy*fy); let kk=u.R0/nh+u.rL;
+    let px=x-kk*fx; let py=y-kk*fy;
+    if(!inTri(o,px,py)){return;}
+    if(raide){ always(k,id); return; }
+    let pz=P[o+2u]-(fx*(px-P[o])+fy*(py-P[o+1u]))/fz;
+    put(k,pz-u.rc+u.rL*fz,id);
+    return;
+  }
+  // arêtes (8 flottants : x y z ux uy uz long drapeaux)
+  let o=id*8u;
+  let ux=P[o+3u]; let uy=P[o+4u]; let uz=P[o+5u]; let el=P[o+6u]; let fl=u32(P[o+7u]);
+  let x1=P[o]; let y1=P[o+1u];
+  let hl=sqrt(ux*ux+uy*uy); // part horizontale de la direction
+  if(t==2u){
+    if((fl&1u)==0u){return;}
+    let wx=ux/hl; let wy=uy/hl;
+    let ax=x+u.ox-x1; let ay=y+u.oy-y1;
+    // plan vertical de l arête : écart au plan, abscisse, cercle de la boule dans le plan
+    let dp=ax*wy-ay*wx; let s2=r2-dp*dp;
+    if(s2<-2.0*rr*max(tv,0.0)&&s2<0.0){return;}
+    if(tv<0.0&&s2<2.0*rr*dl){return;}
+    let s=sqrt(max(s2,0.0)); let pc=ax*wx+ay*wy;
+    if(hl<st){ // presque verticale
+      if(pc>=-s-dl&&pc<=hl*el+s+dl){ always(k,id); }
+      return;
+    }
+    let t3=(pc+s*uz)/hl;
+    if(t3<-tv||t3>el+tv){return;}
+    put(k,P[o+2u]+uz*t3+s*hl-u.sub,id);
+    return;
+  }
+  if((fl&2u)==0u){return;}
+  let ex=ux*el; let ey=uy*el; let ez=uz*el; let a=ex*ex+ey*ey;
+  let tl=tv/el;
+  let fx=x1-x; let fy=y1-y;
+  let b=2.0*(fx*ex+fy*ey); let c=fx*fx+fy*fy-r2;
+  let disc=b*b-4.0*a*c;
+  if(disc<-8.0*a*rr*tv){return;}
+  let sq=sqrt(max(disc,0.0));
+  let t1=(-b-sq)/(2.0*a); let t2=(-b+sq)/(2.0*a);
+  let ok1=t1>=-tl&&t1<=1.0+tl; let ok2=t2>=-tl&&t2<=1.0+tl;
+  if(hl<st){ // presque verticale : candidate si le cercle du disque peut croiser l'arête vue de dessus
+    let l2=ex*ex+ey*ey; var tq:f32=0.0; if(l2>0.0){tq=clamp(-(fx*ex+fy*ey)/l2,0.0,1.0);}
+    let qx=fx+ex*tq; let qy=fy+ey*tq;
+    if(qx*qx+qy*qy<=(rr+dl)*(rr+dl)){ always(k,id); }
+    return; }
+  if(ok1){ put(k,P[o+2u]+ez*clamp(t1,0.0,1.0),id); }
+  if(ok2){ put(k,P[o+2u]+ez*clamp(t2,0.0,1.0),id); }
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid:vec3<u32>) {
+  let id=gid.x+gid.y*u.wx*64u;
+  if(id>=u.cnt){return;}
+  tv=select(u.dl,-u.dl,u.phase==0u);
+  let t=u.ptype;
+  if(t==2u&&(u32(P[id*8u+7u])&1u)==0u){return;}
+  if(t==5u&&(u32(P[id*8u+7u])&2u)==0u){return;}
+  let g=u.g;
+  if(u.pts==0u){
+    let b=box(t,id,u.dl+g);
+    let I=rngI(b.x,b.y); let J=rngJ(b.z,b.w);
+    for(var j=J.x;j<=J.y;j++){ for(var i=I.x;i<=I.y;i++){
+      node(t,id,u32(j)*u.nx+u32(i),u.x0+f32(i)*g,u.y0+f32(j)*g);
+    } }
+    return;
+  }
+  let b=box(t,id,4.0*u.dl+0.001);
+  let I=rngI(b.x,b.y); let J=rngJ(b.z,b.w);
+  for(var j=J.x;j<=J.y;j++){ for(var i=I.x;i<=I.y;i++){
+    let c=u32(j)*u.nx+u32(i);
+    for(var q=BS[c];q<BS[c+1u];q++){ node(t,id,q,Q[2u*q],Q[2u*q+1u]); }
+  } }
+}`;
+
+/* ----- préparation : éléments de la pièce, en double (recalcul) et en simple (carte) -----
+   Même choix d'éléments que faoScDropper / faoTorusDropper (mêmes filtres, mêmes calculs),
+   pour que le recalcul en double précision donne les mêmes bits que le JavaScript. */
+let faoGpuPrepMemo=null; // WeakMap maillage -> {ball, torus}
+function faoGpuPrepBall(mesh){
+  if(!faoGpuPrepMemo)faoGpuPrepMemo=new WeakMap();
+  let M=faoGpuPrepMemo.get(mesh);if(!M){M={};faoGpuPrepMemo.set(mesh,M);}
+  if(M.ball)return M.ball;
+  const Vm=mesh.v;
+  const usedV=new Uint8Array(Vm.length),LE=faoListeNb(),LF=faoListeNb(),eseen=new Set();
+  for(let i=0;i<mesh.t.length;i++){
+    const t=mesh.t[i],A=Vm[t[0]],B=Vm[t[1]],C=Vm[t[2]];
+    const ux=B[0]-A[0],uy=B[1]-A[1],uz=B[2]-A[2],wx=C[0]-A[0],wy=C[1]-A[1],wz=C[2]-A[2];
+    let fx=uy*wz-uz*wy,fy=uz*wx-ux*wz,fz=ux*wy-uy*wx;
+    const l=Math.sqrt(fx*fx+fy*fy+fz*fz);
+    if(!(l>1e-12))continue;
+    fx/=l;fy/=l;fz/=l;
+    if(fz<0){fx=-fx;fy=-fy;fz=-fz;}
+    usedV[t[0]]=1;usedV[t[1]]=1;usedV[t[2]]=1;
+    if(fz>1e-9){const o=LF.loge(13),a=LF.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
+    for(let e=0;e<3;e++){
+      const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
+      if(eseen.has(k))continue;eseen.add(k);
+      const P=Vm[p],Q=Vm[q];
+      const ex=Q[0]-P[0],ey=Q[1]-P[1],ez=Q[2]-P[2],el=Math.sqrt(ex*ex+ey*ey+ez*ez);
+      if(!(el>1e-12))continue;
+      {const o=LE.loge(8),a=LE.a;a[o]=P[0];a[o+1]=P[1];a[o+2]=P[2];a[o+3]=ex/el;a[o+4]=ey/el;a[o+5]=ez/el;a[o+6]=el;a[o+7]=Math.max(P[2],Q[2]);}
+    }
+  }
+  const vIds=[];for(let i=0;i<Vm.length;i++)if(usedV[i])vIds.push(i);
+  const VX=new Float64Array(vIds.length*3);
+  vIds.forEach(function(i,n){VX[n*3]=Vm[i][0];VX[n*3+1]=Vm[i][1];VX[n*3+2]=Vm[i][2];});
+  M.ball={V:VX,F:LF.fin(),E:LE.fin(),nV:vIds.length,nF:LF.n/13,nE:LE.n/8,mesh:mesh};
+  faoGpuLocal(M.ball);
+  return M.ball;
+}
+function faoGpuPrepTorus(mesh){
+  if(!faoGpuPrepMemo)faoGpuPrepMemo=new WeakMap();
+  let M=faoGpuPrepMemo.get(mesh);if(!M){M={};faoGpuPrepMemo.set(mesh,M);}
+  if(M.torus)return M.torus;
+  // copie fidèle de la préparation de faoTorusDropper (points : sommets + arêtes / 0,2 mm)
+  const V=mesh.v,T=mesh.t;
+  const LP=faoListeNb(); // x, y, z à la suite
+  const seen=new Set();
+  for(let i=0;i<V.length;i++){const o=LP.loge(3),a=LP.a;a[o]=V[i][0];a[o+1]=V[i][1];a[o+2]=V[i][2];}
+  const LFA=faoListeNb();
+  for(let i=0;i<T.length;i++){
+    const t=T[i],A=V[t[0]],B=V[t[1]],C=V[t[2]];
+    for(let e=0;e<3;e++){const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
+      if(seen.has(k))continue;seen.add(k);
+      const P=V[p],Q=V[q],l=Math.hypot(Q[0]-P[0],Q[1]-P[1],Q[2]-P[2]),n=Math.ceil(l/0.2);
+      if(n>1){let o=LP.loge(3*(n-1));const a=LP.a;for(let s=1;s<n;s++){const u=s/n;a[o++]=P[0]+(Q[0]-P[0])*u;a[o++]=P[1]+(Q[1]-P[1])*u;a[o++]=P[2]+(Q[2]-P[2])*u;}}}
+    const ux=B[0]-A[0],uy=B[1]-A[1],uz=B[2]-A[2],wx=C[0]-A[0],wy=C[1]-A[1],wz=C[2]-A[2];
+    let fx=uy*wz-uz*wy,fy=uz*wx-ux*wz,fz=ux*wy-uy*wx;const fl=Math.hypot(fx,fy,fz);
+    if(!(fl>1e-12))continue;fx/=fl;fy/=fl;fz/=fl;if(fz<0){fx=-fx;fy=-fy;fz=-fz;}
+    if(fz<1e-6)continue;
+    {const o=LFA.loge(13),a=LFA.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
+  }
+  const n=LP.n/3,PT=LP.fin();
+  M.torus={V:PT,F:LFA.fin(),E:new Float64Array(0),nV:n,nF:LFA.n/13,nE:0,mesh:mesh,torus:true};
+  faoGpuLocal(M.torus);
+  return M.torus;
+}
+function faoGpuLocal(S){
+  // Copies en simple précision, coordonnées LOCALES (origine au centre de la pièce) :
+  // sommets 3, facettes 16 (+ longueurs des côtés, drapeau), arêtes 8 (+ drapeaux)
+  let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0,z0=1/0;
+  for(let i=0;i<S.nV;i++){const x=S.V[i*3],y=S.V[i*3+1],z=S.V[i*3+2];
+    if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;}
+  if(!(x0<=x1)){x0=x1=y0=y1=z0=0;}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,cz=z0;
+  S.cx=cx;S.cy=cy;S.cz=cz;
+  const V=new Float32Array(Math.max(3,S.nV*3));
+  for(let i=0;i<S.nV;i++){V[i*3]=S.V[i*3]-cx;V[i*3+1]=S.V[i*3+1]-cy;V[i*3+2]=S.V[i*3+2]-cz;}
+  const F=new Float32Array(Math.max(16,S.nF*16));
+  for(let n=0;n<S.nF;n++){const o=n*13,q=n*16,A=S.F;
+    for(let c=0;c<3;c++){F[q+c*3]=A[o+c*3]-cx;F[q+c*3+1]=A[o+c*3+1]-cy;F[q+c*3+2]=A[o+c*3+2]-cz;}
+    F[q+9]=A[o+9];F[q+10]=A[o+10];F[q+11]=A[o+11];
+    F[q+12]=Math.hypot(A[o+3]-A[o],A[o+4]-A[o+1]);F[q+13]=Math.hypot(A[o+6]-A[o+3],A[o+7]-A[o+4]);F[q+14]=Math.hypot(A[o]-A[o+6],A[o+1]-A[o+7]);
+    // drapeau : disque (gl > 1e-12) ou tore (horizontale : nh < 1e-6)
+    const gl=Math.sqrt(A[o+9]*A[o+9]+A[o+10]*A[o+10]),nh=Math.hypot(A[o+9],A[o+10]);
+    F[q+15]=S.torus?(nh<1e-6?1:0):(gl>1e-12?1:0);}
+  const E=new Float32Array(Math.max(8,S.nE*8));
+  for(let n=0;n<S.nE;n++){const o=n*8,A=S.E;
+    E[o]=A[o]-cx;E[o+1]=A[o+1]-cy;E[o+2]=A[o+2]-cz;E[o+3]=A[o+3];E[o+4]=A[o+4];E[o+5]=A[o+5];E[o+6]=A[o+6];
+    const bb=A[o+4]*A[o+4]+A[o+3]*A[o+3],ex=A[o+3]*A[o+6],ey=A[o+4]*A[o+6];
+    E[o+7]=(bb<1e-12?0:1)+((ex*ex+ey*ey)<1e-12?0:2);}
+  S.V32=V;S.F32=F;S.E32=E;
+}
+
+/* ----- recalcul exact d'un candidat (formules de faoScDropper / faoTorusDropper) ----- */
+function faoGpuBallC(S,ty,id,x,y,rr){
+  // cote du CENTRE de la boule de rayon rr en (x,y) contre l'élément (−∞ si pas de contact)
+  const r2=rr*rr;
+  if(ty===0){const i=id*3,VX=S.V;
+    const dx=x-VX[i],dy=y-VX[i+1],d2=dx*dx+dy*dy;
+    return d2<=r2?VX[i+2]+Math.sqrt(r2-d2):-1/0;}
+  if(ty===1){const o=id*13,FA=S.F;
+    const nxx=FA[o+9],nyy=FA[o+10],nzz=FA[o+11];
+    const cx=x-nxx*rr,cy=y-nyy*rr;
+    if(!faoGpuInTri(FA,o,cx,cy))return -1/0;
+    const zc=FA[o+2]-(nxx*(cx-FA[o])+nyy*(cy-FA[o+1]))/nzz;
+    return zc+nzz*rr;}
+  const o=id*8,EA=S.E;
+  const ux=EA[o+3],uy=EA[o+4],uz=EA[o+5];
+  const bb=uy*uy+ux*ux;
+  if(bb<1e-12)return -1/0;
+  const ax=x-EA[o],ay=y-EA[o+1],az=-EA[o+2];
+  const Ax=ay*uz-az*uy,Ay=az*ux-ax*uz,Az=ax*uy-ay*ux;
+  const ab=-Ax*uy+Ay*ux;
+  const aa=Ax*Ax+Ay*Ay+Az*Az;
+  const disc=ab*ab-bb*(aa-r2);
+  if(disc<0)return -1/0;
+  const hz=(-ab+Math.sqrt(disc))/bb;
+  const t=ax*ux+ay*uy+(hz+az)*uz;
+  return (t>=0&&t<=EA[o+6])?hz:-1/0;
+}
+function faoGpuDiscZ(S,ty,id,x,y,rd){
+  // cote max de l'élément sous le disque plat de rayon rd posé en (x,y)
+  const r2=rd*rd;
+  if(ty===3){const i=id*3,VX=S.V;const dx=x-VX[i],dy=y-VX[i+1];return dx*dx+dy*dy<=r2?VX[i+2]:-1/0;}
+  if(ty===5){const o=id*8,EA=S.E;let h=-1/0;
+    const px=EA[o],py=EA[o+1],pz=EA[o+2],el=EA[o+6];
+    const ex=EA[o+3]*el,ey=EA[o+4]*el,ez=EA[o+5]*el;
+    const a=ex*ex+ey*ey;if(a<1e-12)return h;
+    const fx=px-x,fy=py-y;
+    const b=2*(fx*ex+fy*ey),c=fx*fx+fy*fy-r2;
+    const disc=b*b-4*a*c;if(disc<0)return h;
+    const sq=Math.sqrt(disc);
+    const t1=(-b-sq)/(2*a),t2=(-b+sq)/(2*a);
+    if(t1>=0&&t1<=1){const z=pz+ez*t1;if(z>h)h=z;}
+    if(t2>=0&&t2<=1){const z=pz+ez*t2;if(z>h)h=z;}
+    return h;}
+  const o=id*13,FA=S.F;let h=-1/0;
+  const nxx=FA[o+9],nyy=FA[o+10],nzz=FA[o+11];
+  const gl=Math.sqrt(nxx*nxx+nyy*nyy);
+  const px=gl>1e-12?x-nxx/gl*rd:x,py=gl>1e-12?y-nyy/gl*rd:y;
+  for(let w=0;w<2;w++){
+    const qx=w?px:x,qy=w?py:y;
+    if(faoGpuInTri(FA,o,qx,qy)){const z=FA[o+2]-(nxx*(qx-FA[o])+nyy*(qy-FA[o+1]))/nzz;if(z>h)h=z;}
+  }
+  return h;
+}
+function faoGpuTorusZ(S,ty,id,x,y,P){
+  // pointe du tore (faoTorusDropper.tip) contre un point (6) ou une facette (7)
+  const R0=P.R0,rL=P.rL,rc=P.rc,L=P.L,reach=R0+rL+1e-6,r2=reach*reach;
+  if(ty===6){const i=id*3,PT=S.V,pz=PT[i+2];
+    const dx=PT[i]-x,dy=PT[i+1]-y,d2=dx*dx+dy*dy;if(d2>r2)return -1/0;
+    const d=Math.sqrt(d2);
+    if(d<=R0)return pz+L;
+    const u=d-R0;return pz+Math.sqrt(Math.max(0,rL*rL-u*u))-rc;}
+  const o=id*13,FA=S.F;
+  const fx=FA[o+9],fy=FA[o+10],fz=FA[o+11],nh=Math.hypot(fx,fy);
+  if(nh<1e-6)return faoGpuDistTri(FA,o,x,y)<=R0+1e-9?FA[o+2]+L:-1/0;
+  const k=R0/nh+rL,px=x-k*fx,py=y-k*fy;
+  if(!faoGpuInTri(FA,o,px,py))return -1/0;
+  const pz=FA[o+2]-(fx*(px-FA[o])+fy*(py-FA[o+1]))/fz;
+  return pz-rc+rL*fz;
+}
+function faoGpuInTri(FA,o,px,py){
+  const ax=FA[o],ay=FA[o+1],bx=FA[o+3],by=FA[o+4],cx=FA[o+6],cy=FA[o+7];
+  const d1=(px-bx)*(ay-by)-(ax-bx)*(py-by);
+  const d2=(px-cx)*(by-cy)-(bx-cx)*(py-cy);
+  const d3=(px-ax)*(cy-ay)-(cx-ax)*(py-ay);
+  const neg=(d1<0)||(d2<0)||(d3<0),pos=(d1>0)||(d2>0)||(d3>0);
+  return !(neg&&pos);
+}
+function faoGpuDistTri(FA,o,px,py){
+  if(faoGpuInTri(FA,o,px,py))return 0;
+  let m=1/0;for(let e=0;e<3;e++){const ax=FA[o+e*3],ay=FA[o+e*3+1],bx=FA[o+((e+1)%3)*3],by=FA[o+((e+1)%3)*3+1];
+    const dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy;let t=l2>0?((px-ax)*dx+(py-ay)*dy)/l2:0;t=t<0?0:t>1?1:t;
+    const qx=ax+dx*t-px,qy=ay+dy*t-py,d=qx*qx+qy*qy;if(d<m)m=d;}
+  return Math.sqrt(m);
+}
+
+/* ----- requêtes de descente -----
+   req = {kind:'drop', mesh, tool:'ball'|'flat'|'bull', D, r (rayon de coin), L (laisse),
+          x0, y0, g, nx, ny}   → Float64Array nx·ny : cote de la POINTE = faoScDropper(...).tip
+   req = {kind:'torus', mesh, D, rc, L, x0, y0, g, nx, ny} → idem faoTorusDropper(...).tip
+   Nœud (i,j) en x0 + i·g, y0 + j·g (exactement l'expression des appelants). */
+function faoGpuDropPasses(req){
+  // Liste des passages : {ty, rr, ox, oy, sub, s} ; et la fonction de recalcul exact
+  const Rt=req.D/2,L=isFinite(+req.L)&&+req.L>0?+req.L:0;
+  const T=[];
+  if(req.kind==='torus'){
+    // V0.99.39 : laisse RADIALE (cercle des centres R0 + L, coin rc, pointe non relevée) — comme faoTorusDropper
+    const rc=+req.rc,R0=Math.max(0,Rt-rc)+L,rL=rc;
+    const P={R0:R0,rL:rL,rc:rc,L:0};
+    T.push({ty:6,rr:R0+rL+1e-6,ox:0,oy:0,sub:0,s:0,tor:P},{ty:7,rr:0,ox:0,oy:0,sub:0,s:0,tor:P});
+    return {T:T,exact:function(S,ty,s,id,x,y){return faoGpuTorusZ(S,ty,id,x,y,P);}};
+  }
+  const kind=req.tool;
+  const r=kind==='flat'?0:(kind==='bull'?Math.min(Rt,isFinite(+req.r)?+req.r:Rt):Rt);
+  if(kind==='flat'){
+    [3,4,5].forEach(function(ty){T.push({ty:ty,rr:Rt+L,ox:0,oy:0,sub:0,s:0});});
+    return {T:T,exact:function(S,ty,s,id,x,y){return faoGpuDiscZ(S,ty,id,x,y,Rt+L);}};
+  }
+  if(kind==='bull'&&r<Rt-1e-9){
+    const NS=(req.ns>24)?Math.round(req.ns):24,rc=Rt-r;
+    [3,4,5].forEach(function(ty){T.push({ty:ty,rr:Rt-r,ox:0,oy:0,sub:0,s:0});});
+    for(let s=0;s<NS;s++){
+      const an=2*Math.PI*s/NS;
+      [0,1,2].forEach(function(ty){T.push({ty:ty,rr:r+L,ox:rc*Math.cos(an),oy:rc*Math.sin(an),sub:r,s:s+1});});
+    }
+    return {T:T,exact:function(S,ty,s,id,x,y){
+      if(ty>=3)return faoGpuDiscZ(S,ty,id,x,y,Rt-r);
+      const an=2*Math.PI*(s-1)/NS,px=x+rc*Math.cos(an),py=y+rc*Math.sin(an);
+      const c=faoGpuBallC(S,ty,id,px,py,r+L);return c-r;}};
+  }
+  [0,1,2].forEach(function(ty){T.push({ty:ty,rr:Rt+L,ox:0,oy:0,sub:Rt,s:0});});
+  return {T:T,exact:function(S,ty,s,id,x,y){const c=faoGpuBallC(S,ty,id,x,y,Rt+L);return c===-1/0?-1/0:c-Rt;}};
+}
+function faoGpuDropFinir(req,S,PS,C,nc,n){
+  // recalcul exact des candidats (k : rang d'origine), maximum par nœud — page ou worker
+  const tPol=performance.now();
+  const out=new Float64Array(n).fill(-1/0);
+  if(req.pts){
+    const X=req.pts;
+    for(let q=0;q<nc;q++){
+      const k=C[3*q],code=C[3*q+1],ty=code>>5,s=code&31,id=C[3*q+2];
+      const z=PS.exact(S,ty,s,id,X[2*k],X[2*k+1]);
+      if(z>out[k])out[k]=z;
+    }
+  }else{
+    const nx=req.nx,X0=req.x0,Y0=req.y0,g=req.g;
+    for(let q=0;q<nc;q++){
+      const k=C[3*q],code=C[3*q+1],ty=code>>5,s=code&31,id=C[3*q+2];
+      const i=k%nx,j=(k-i)/nx;
+      const z=PS.exact(S,ty,s,id,X0+i*g,Y0+j*g);
+      if(z>out[k])out[k]=z;
+    }
+  }
+  faoGpuStat.cand=nc;faoGpuStat.candT=(faoGpuStat.candT||0)+nc;faoGpuStat.polMs=(faoGpuStat.polMs||0)+performance.now()-tPol;
+  return out;
+}
+function faoGpuDropBrut(req,v){
+  // worker : candidats bruts de la page → cotes exactes (mêmes calculs que faoGpuDropRun)
+  const n=req.pts?(req.pts.length>>1):req.nx*req.ny;
+  const S=req.kind==='torus'?faoGpuPrepTorus(req.mesh):faoGpuPrepBall(req.mesh);
+  return faoGpuDropFinir(req,S,faoGpuDropPasses(req),v.C,v.nc,n);
+}
+async function faoGpuDropRun(d,req){
+  // req.pts (x, y, x, y… en double) : points quelconques au lieu d'une grille
+  const pm=!!req.pts;
+  const n=pm?(req.pts.length>>1):req.nx*req.ny;
+  if(pm&&!n)return new Float64Array(0);
+  if(!(n>0)||!req.mesh||!req.mesh.v||!req.mesh.v.length)return null;
+  const S=req.kind==='torus'?faoGpuPrepTorus(req.mesh):faoGpuPrepBall(req.mesh);
+  const PS=faoGpuDropPasses(req);
+  if(n>=(1<<30))return null;
+  // points : rangés par cases carrées (tri par comptage) ; ord[case-ordre] = rang d'origine
+  let ord=null,bBS=null,bQ=null,bnx=1,bny=1,bx0=0,by0=0,bg=1;
+  if(pm){
+    const X=req.pts;let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
+    for(let k=0;k<n;k++){const x=X[2*k],y=X[2*k+1];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    if(!(x0<=x1&&y0<=y1))return null;
+    bg=Math.max(0.5,Math.sqrt((x1-x0+1)*(y1-y0+1)/(1<<21)));
+    bx0=x0-S.cx-bg;by0=y0-S.cy-bg;
+    bnx=Math.ceil((x1-x0)/bg)+3;bny=Math.ceil((y1-y0)/bg)+3;
+    const nb=bnx*bny,cnt=new Uint32Array(nb+1),cell=new Uint32Array(n);
+    for(let k=0;k<n;k++){const i=Math.floor((X[2*k]-S.cx-bx0)/bg),j=Math.floor((X[2*k+1]-S.cy-by0)/bg);
+      const c=Math.min(bny-1,Math.max(0,j))*bnx+Math.min(bnx-1,Math.max(0,i));cell[k]=c;cnt[c+1]++;}
+    for(let c=0;c<nb;c++)cnt[c+1]+=cnt[c];
+    const BS=Uint32Array.from(cnt),pos=cnt.slice(0,nb);
+    ord=new Uint32Array(n);const QL=new Float32Array(2*n);
+    for(let k=0;k<n;k++){const q=pos[cell[k]]++;ord[q]=k;QL[2*q]=X[2*k]-S.cx;QL[2*q+1]=X[2*k+1]-S.cy;}
+    bBS=BS;bQ=QL;
+  }
+  const U=GPUBufferUsage;
+  const mk=function(arr){const b=d.createBuffer({size:Math.max(16,(arr.byteLength+3)&~3),usage:U.STORAGE|U.COPY_DST});d.queue.writeBuffer(b,0,arr);return b;};
+  const bufs=[];
+  // éléments de la pièce : envoyés une fois par maillage (gardés sur la carte)
+  if(!S.gb||S.gb.d!==d)S.gb={d:d,V:mk(S.V32),F:mk(S.F32),E:mk(S.E32)};
+  const bV=S.gb.V,bF=S.gb.F,bE=S.gb.E;
+  const bBin=mk(pm?bBS:new Uint32Array(4)),bPts=mk(pm?bQ:new Float32Array(4));bufs.push(bBin,bPts);
+  const bOut=d.createBuffer({size:n*4,usage:U.STORAGE|U.COPY_SRC});bufs.push(bOut);
+  const bCnt=d.createBuffer({size:16,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});bufs.push(bCnt);
+  let bClm=d.createBuffer({size:n*4,usage:U.STORAGE});
+  let cap=Math.max(1<<16,Math.min(6*n,(1<<24)));
+  let bCand=d.createBuffer({size:cap*12,usage:U.STORAGE|U.COPY_SRC});
+  const x0=pm?bx0:req.x0-S.cx,y0=pm?by0:req.y0-S.cy;
+  const GX=pm?bnx:req.nx,GY=pm?bny:req.ny,GG=pm?bg:req.g;
+  const dispatch=function(phase){
+    const enc=d.createCommandEncoder();
+    PS.T.forEach(function(p){
+      const cnt=(p.ty===0||p.ty===3||p.ty===6)?S.nV:((p.ty===1||p.ty===4||p.ty===7)?S.nF:S.nE);
+      if(!cnt)return;
+      const wg=Math.ceil(cnt/64),wx=Math.min(wg,65535),wy=Math.ceil(wg/wx);
+      const ub=new ArrayBuffer(96),uu=new Uint32Array(ub),uf=new Float32Array(ub);
+      uu[0]=GX;uu[1]=GY;uu[2]=cnt;uu[3]=p.ty;
+      uf[4]=x0;uf[5]=y0;uf[6]=GG;uf[7]=p.rr;
+      uf[8]=p.ox;uf[9]=p.oy;uf[10]=p.sub;uf[11]=FAO_GPU_EPS;
+      uu[12]=phase;uu[13]=p.ty*32+p.s;uu[14]=cap;uu[15]=wx;
+      const tp=p.tor||{R0:0,rL:0,rc:0,L:0};
+      uf[16]=tp.R0;uf[17]=tp.rL;uf[18]=tp.rc;uf[19]=tp.L;uf[20]=FAO_GPU_DL;uf[21]=FAO_GPU_STEEP;uu[22]=pm?1:0;
+      const bU=d.createBuffer({size:96,usage:U.UNIFORM|U.COPY_DST});d.queue.writeBuffer(bU,0,ub);bufs.push(bU);
+      const P=(p.ty===0||p.ty===3||p.ty===6)?bV:((p.ty===1||p.ty===4||p.ty===7)?bF:bE);
+      const bg=d.createBindGroup({layout:d.__pDrop.getBindGroupLayout(0),entries:[
+        {binding:0,resource:{buffer:bU}},{binding:1,resource:{buffer:P}},{binding:2,resource:{buffer:bOut}},
+        {binding:3,resource:{buffer:bCnt}},{binding:4,resource:{buffer:bCand}},{binding:5,resource:{buffer:bClm}},
+        {binding:6,resource:{buffer:bBin}},{binding:7,resource:{buffer:bPts}}]});
+      const ps=enc.beginComputePass();ps.setPipeline(d.__pDrop);ps.setBindGroup(0,bg);ps.dispatchWorkgroups(wx,wy);ps.end();
+    });
+    return enc;
+  };
+  const readU32=async function(src,bytes){
+    const rb=d.createBuffer({size:bytes,usage:U.MAP_READ|U.COPY_DST});
+    const e=d.createCommandEncoder();e.copyBufferToBuffer(src,0,rb,0,bytes);d.queue.submit([e.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);const a=new Uint32Array(rb.getMappedRange().slice(0));rb.unmap();rb.destroy();return a;
+  };
+  try{
+    d.queue.writeBuffer(bCnt,0,new Uint32Array(4));
+    d.queue.submit([dispatch(0).finish()]);   // phase 0 : maximum (bOut est à zéro à la création)
+    d.queue.submit([dispatch(1).finish()]);   // phase 1 : candidats
+    let nc=(await readU32(bCnt,16))[0];
+    if(nc>cap){ // trop de candidats : place agrandie, phase 1 refaite
+      if(nc>(1<<26))return null;
+      bCand.destroy();cap=nc;bCand=d.createBuffer({size:cap*12,usage:U.STORAGE|U.COPY_SRC});
+      d.queue.writeBuffer(bCnt,0,new Uint32Array(4));
+      bClm.destroy();bClm=d.createBuffer({size:n*4,usage:U.STORAGE});
+      d.queue.submit([dispatch(1).finish()]);
+      nc=(await readU32(bCnt,16))[0];
+      if(nc>cap)return null;
+    }
+    const C=nc?await readU32(bCand,nc*12):new Uint32Array(0);
+    if(pm)for(let q=0;q<nc;q++)C[3*q]=ord[C[3*q]]; // rang d'origine du point
+    // relais d'un worker : candidats rendus bruts, recalculés par le worker (pas sur la page)
+    if(req.brut&&!req.dbg)return {brut:1,C:C,nc:nc};
+    const out=faoGpuDropFinir(req,S,PS,C,nc,n);
+    if(req.dbg){ // mise au point : maximum de la carte et candidats de quelques nœuds
+      const O=await readU32(bOut,n*4),u1=new Uint32Array(1),f1=new Float32Array(u1.buffer);
+      out.dbg={};req.dbg.forEach(function(k){const b=O[k];u1[0]=(b&0x80000000)?(b&0x7fffffff):~b;
+        const L=[];for(let q=0;q<nc;q++)if(C[3*q]===k)L.push([C[3*q+1]>>5,C[3*q+1]&31,C[3*q+2]]);
+        out.dbg[k]={m:b?f1[0]+S.cz:null,c:L};});
+    }
+    return out;
+  }finally{
+    bufs.forEach(function(b){try{b.destroy();}catch(e){}});
+    try{bCand.destroy();}catch(e){}
+    try{bClm.destroy();}catch(e){}
+  }
+}
+
+/* ----- brut restant : l'outil posé en (x,y,z) enlève-t-il plus de ign ? -----
+   req = {kind:'rest', grid:{h,nx,ny,x0,y0,p}, pts:Float64Array (x,y,z…), R, tool:{kind,cornerR}, ign}
+   La carte rend, par point, le plus grand dépassement h − (z + env(d) + ign) sous le disque ;
+   Uint8Array rendue : 1 / 0 nets, 2 = trop près du seuil (refait en JavaScript). */
+const FAO_GPU_WGSL_REST=`
+struct U { nx:u32, ny:u32, n:u32, wx:u32,
+           x0:f32, y0:f32, p:f32, R:f32,
+           ign:f32, r0:f32, rc:f32, flat:f32 };
+@group(0) @binding(0) var<uniform> u:U;
+@group(0) @binding(1) var<storage,read> H:array<f32>;
+@group(0) @binding(2) var<storage,read> S:array<f32>;
+@group(0) @binding(3) var<storage,read_write> O:array<f32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid:vec3<u32>) {
+  let id=gid.x+gid.y*u.wx*64u;
+  if(id>=u.n){return;}
+  let x=S[id*3u]; let y=S[id*3u+1u]; let z=S[id*3u+2u];
+  let R=u.R; let p=u.p;
+  let i0=max(0,i32(floor((x-R-u.x0)/p))-1); let i1=min(i32(u.nx)-1,i32(floor((x+R-u.x0)/p))+1);
+  let j0=max(0,i32(floor((y-R-u.y0)/p))-1); let j1=min(i32(u.ny)-1,i32(floor((y+R-u.y0)/p))+1);
+  var best:f32=-1.0e30; var unsure=false;
+  for(var j=j0;j<=j1;j++){ let cy=u.y0+(f32(j)+0.5)*p-y;
+    for(var i=i0;i<=i1;i++){ let cx=u.x0+(f32(i)+0.5)*p-x;
+      let d=sqrt(cx*cx+cy*cy);
+      if(d>R+0.002){continue;}
+      let h=H[u32(j)*u.nx+u32(i)];
+      if(h<-1.0e29){continue;}
+      var env:f32=0.0;
+      if(u.flat<0.5&&d>u.r0){ let w=min(u.rc,d-u.r0); env=u.rc-sqrt(max(0.0,u.rc*u.rc-w*w)); }
+      let e=h-(z+env+u.ign);
+      // maille au bord du disque : dedans ou dehors selon l'arrondi → décision au JavaScript
+      if(d>R-0.002){ if(e>-0.02){unsure=true;} continue; }
+      best=max(best,e);
+    } }
+  if(unsure&&best<=0.02){ best=0.0; }
+  O[id]=best;
+}`;
+async function faoGpuRestRun(d,req){
+  const G=req.grid,n=(req.pts.length/3)|0;
+  if(!n)return new Uint8Array(0);
+  const U=GPUBufferUsage;
+  // carte et points en coordonnées locales (origine au coin de la carte)
+  const H=new Float32Array(G.nx*G.ny);
+  for(let k=0;k<H.length;k++){const v=G.h[k];H[k]=(v>-1/0)?v:-1e30;}
+  const P=new Float32Array(n*3);
+  for(let k=0;k<n;k++){P[k*3]=req.pts[k*3]-G.x0;P[k*3+1]=req.pts[k*3+1]-G.y0;P[k*3+2]=req.pts[k*3+2];}
+  const tool=req.tool||{},R=req.R;
+  const flat=tool.kind==='flat';
+  const rc=tool.kind==='bull'?Math.max(0,Math.min(R,isFinite(+tool.cornerR)?+tool.cornerR:R)):R;
+  const bufs=[];
+  const mk=function(arr,us){const b=d.createBuffer({size:Math.max(16,(arr.byteLength+3)&~3),usage:us|U.COPY_DST});d.queue.writeBuffer(b,0,arr);bufs.push(b);return b;};
+  try{
+    const wg=Math.ceil(n/64),wx=Math.min(wg,65535),wy=Math.ceil(wg/wx);
+    const ub=new ArrayBuffer(48),uu=new Uint32Array(ub),uf=new Float32Array(ub);
+    uu[0]=G.nx;uu[1]=G.ny;uu[2]=n;uu[3]=wx;uf[4]=0;uf[5]=0;uf[6]=G.p;uf[7]=R;
+    uf[8]=req.ign;uf[9]=R-rc;uf[10]=rc;uf[11]=flat?1:0;
+    const bU=mk(new Uint8Array(ub),U.UNIFORM),bH=mk(H,U.STORAGE),bS=mk(P,U.STORAGE);
+    const bO=d.createBuffer({size:n*4,usage:U.STORAGE|U.COPY_SRC});bufs.push(bO);
+    const rb=d.createBuffer({size:n*4,usage:U.MAP_READ|U.COPY_DST});bufs.push(rb);
+    const bg=d.createBindGroup({layout:d.__pRest.getBindGroupLayout(0),entries:[bU,bH,bS,bO].map(function(b,i){return {binding:i,resource:{buffer:b}};})});
+    const e=d.createCommandEncoder(),ps=e.beginComputePass();
+    ps.setPipeline(d.__pRest);ps.setBindGroup(0,bg);ps.dispatchWorkgroups(wx,wy);ps.end();
+    e.copyBufferToBuffer(bO,0,rb,0,n*4);d.queue.submit([e.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);
+    const O=new Float32Array(rb.getMappedRange().slice(0));rb.unmap();
+    const out=new Uint8Array(n);
+    for(let k=0;k<n;k++){const v=O[k];out[k]=v>FAO_GPU_BAND?1:(v<-FAO_GPU_BAND?0:2);}
+    return out;
+  }finally{ bufs.forEach(function(b){try{b.destroy();}catch(x){}}); }
 }
 
 /* ═══════════════ 88-fao-60-postprocesseurs.js — fao 60 postprocesseurs ═══════════════ */
@@ -68445,16 +69477,39 @@ function faoGardeMove(I,p,m,tr,tol){
 }
 // Contrôle + réparation : rend {mv, n (passages retirés), d (écart maxi, mm), at:[x,y,z], ms}
 function faoGardePiece(mv,mesh,o){
+  // version synchrone (tests, pilotes synchrones, contrôle du programme) : processeur seul
+  const it=faoGardePieceIt(mv,mesh,o);
+  let r;while(!(r=it.next()).done){}
+  return r.value;
+}
+function* faoGardePieceIt(mv,mesh,o){
   const t0=Date.now(),res={mv:mv,n:0,d:0,at:null,nr:0,ms:0};
   if(!mv||mv.length<2||!mesh||!mesh.v||!mesh.t||!mesh.t.length)return res;
   const R=+o.D/2;if(!(R>0))return res;
   const tol=Math.max(FAO_GARDE_TOL,+o.tol||0),secu=+o.secu;
   const tr=faoGardeTranches(R,o.kind,o.cornerR);
+  const skip=function(k){const p=mv[k-1],m=mv[k];
+    return (o.rapOnly&&!m.r)||(Math.abs(m.x-p.x)<1e-12&&Math.abs(m.y-p.y)<1e-12&&Math.abs(m.z-p.z)<1e-12);};
+  // essai WebGPU (src/88-fao-73) : la carte écarte les déplacements nettement hors de la pièce ;
+  // sur[k] = 1 : sûr (le calcul exact y trouverait 0), sinon refait ci-dessous
+  let sur=null;
+  if(typeof faoGpuMaybe==='function'&&faoGpuMaybe()){
+    const SG=[],own=[];
+    for(let k=1;k<mv.length;k++){if(skip(k))continue;
+      const P=faoGardePts(mv[k-1],mv[k]);
+      for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];SG.push(a[0],a[1],b[0],b[1],Math.min(a[2],b[2]));own.push(k);}}
+    const J=own.length?(yield* faoGpuAsk({kind:'garde',mesh:mesh,segs:Float64Array.from(SG),tr:tr,tol:tol,c:Math.max(1,R)})):null;
+    if(J&&J.length===own.length){
+      sur=new Uint8Array(mv.length).fill(1);
+      for(let q=0;q<own.length;q++)if(!(J[q]>FAO_GARDE_GPU_JEU))sur[own[q]]=0;
+      let nr=0;for(let k=1;k<mv.length;k++)if(!sur[k]&&!skip(k))nr++;
+      if(typeof faoGpuStat!=='undefined'){faoGpuStat.gardeSeg=(faoGpuStat.gardeSeg||0)+own.length;faoGpuStat.gardeRefait=(faoGpuStat.gardeRefait||0)+nr;}
+    }
+  }
   const I=faoGardeIndex(mesh,Math.max(1,R));
   const bad=new Uint8Array(mv.length);let nb=0;
   for(let k=1;k<mv.length;k++){const p=mv[k-1],m=mv[k];
-    if(o.rapOnly&&!m.r)continue;
-    if(Math.abs(m.x-p.x)<1e-12&&Math.abs(m.y-p.y)<1e-12&&Math.abs(m.z-p.z)<1e-12)continue;
+    if(skip(k)||(sur&&sur[k]))continue;
     const e=faoGardeMove(I,p,m,tr,tol);
     if(e>0){bad[k]=1;nb++;if(e>res.d){res.d=e;res.at=[m.x,m.y,m.z];}}}
   res.ms=Date.now()-t0;
@@ -68518,15 +69573,176 @@ function faoGardeSeqText(L){
 }
 // Dispatch : contrôle d'une opération (op.garde pour la fiche)
 function faoGardeOp(mv,op,job,D,tool,secu){
+  const it=faoGardeOpIt(mv,op,job,D,tool,secu);
+  let r;while(!(r=it.next()).done){}
+  return r.value;
+}
+function* faoGardeOpIt(mv,op,job,D,tool,secu){
   try{delete op.garde;}catch(e){}
   const mode=(mv&&mv.length)?faoGardeOn(op,job,tool):false;
   if(!mode)return mv;
   let am=null;try{am=faoReel(function(){return faoActiveMesh(job,true);});}catch(e){am=null;} // V1.5.33 : toujours la vraie pièce
   if(!am||!am.mesh)return mv;
-  const r=faoGardePiece(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:faoGardeTol(op,tool),secu:secu});
+  const r=yield* faoGardePieceIt(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:faoGardeTol(op,tool),secu:secu});
   try{op.garde={n:r.n,nr:r.nr,d:Math.round(r.d*1000)/1000,at:r.at?r.at.map(function(v){return Math.round(v*100)/100;}):null,ms:r.ms,
     signale:mode==='signale'?1:0};}catch(e){}
   return mode==='retire'?r.mv:mv;
+}
+
+/* ═══════════════ 88-fao-73-garde-carte.js — fao 73 garde carte ═══════════════ */
+/* ============ FAO : contrôle de la pièce sur la CARTE GRAPHIQUE (essai WebGPU, 18/12) ============
+   Demande de Fred (18/12) : « Réécris la finition », « Et l'ébauche 3D aussi ? ». Mesure sur
+   SIRAP-14-002 : le contrôle de la pièce (src/88-fao-72) prend la moitié du temps de la finition
+   à crêtes constantes et de l'ébauche 3D — chaque déplacement y est confronté aux triangles de
+   la pièce, indépendamment des autres : un calcul fait pour la carte.
+   MÊME RÉSULTAT QUE LE PROCESSEUR — la carte ne décide jamais seule d'un défaut :
+     · elle rend, pour chaque tronçon (mêmes tronçons que faoGardeMove : faoGardePts), le plus
+       petit jeu « distance au polygone − rayon de la tranche » sur tous les triangles et toutes
+       les tranches, en prenant les coupes des triangles 1 µm plus bas (polygones plus grands :
+       jeu plus petit, jamais plus grand) ;
+     · un déplacement dont tous les tronçons gardent plus de FAO_GARDE_GPU_JEU de jeu est sûr
+       (le calcul exact y trouve 0 : l'écart des flottants 32 bits est cent fois plus petit) ;
+     · les autres sont refaits par faoGardeMove, en double précision, comme avant.
+   Sans carte (Node, ?nogpu, erreur) : faoGardePiece habituel. */
+const FAO_GARDE_GPU_JEU=0.005; // mm — jeu au-dessus duquel la carte suffit
+const FAO_GARDE_GPU_DZ=0.001;  // mm — coupes des triangles abaissées (polygones agrandis)
+const FAO_GPU_WGSL_GARDE=`
+struct U { nSeg:u32, off:u32, nS:u32, gnx:u32, gny:u32, wx:u32, p0:u32, p1:u32,
+           gx0:f32, gy0:f32, gc:f32, tol:f32, dz:f32, jeu:f32, q0:f32, q1:f32 };
+@group(0) @binding(0) var<uniform> u:U;
+@group(0) @binding(1) var<storage,read> SG:array<f32>;
+@group(0) @binding(2) var<storage,read> TR:array<f32>;
+@group(0) @binding(3) var<storage,read> CS:array<u32>;
+@group(0) @binding(4) var<storage,read> CT:array<u32>;
+@group(0) @binding(5) var<storage,read> SL:array<f32>;
+@group(0) @binding(6) var<storage,read_write> OUT:array<f32>;
+fn dPS(p:vec2<f32>,a:vec2<f32>,b:vec2<f32>)->f32{
+  let d=b-a; let l2=dot(d,d); var t=0.0;
+  if(l2>1e-12){ t=clamp(dot(p-a,d)/l2,0.0,1.0); }
+  return length(p-a-d*t);
+}
+fn orient(p:vec2<f32>,q:vec2<f32>,r:vec2<f32>)->f32{ return (q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x); }
+fn dSS(a:vec2<f32>,b:vec2<f32>,c:vec2<f32>,d:vec2<f32>)->f32{
+  let d1=orient(a,b,c); let d2=orient(a,b,d); let d3=orient(c,d,a); let d4=orient(c,d,b);
+  if(((d1>0.0&&d2<0.0)||(d1<0.0&&d2>0.0))&&((d3>0.0&&d4<0.0)||(d3<0.0&&d4>0.0))){ return 0.0; }
+  return min(min(dPS(a,c,d),dPS(b,c,d)),min(dPS(c,a,b),dPS(d,a,b)));
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid:vec3<u32>){
+  let i=u.off+gid.x+gid.y*u.wx*64u;
+  if(i>=u.nSeg){ return; }
+  let a=vec2<f32>(SG[i*5u],SG[i*5u+1u]); let b=vec2<f32>(SG[i*5u+2u],SG[i*5u+3u]); let zc=SG[i*5u+4u];
+  let Rm=SL[(u.nS-1u)*2u+1u];
+  let x0=min(a.x,b.x)-Rm; let x1=max(a.x,b.x)+Rm; let y0=min(a.y,b.y)-Rm; let y1=max(a.y,b.y)+Rm;
+  let zLow=zc+SL[0]+u.tol-u.dz;
+  var best=1e30;
+  let gw=f32(u.gnx)*u.gc; let gh=f32(u.gny)*u.gc;
+  if(x1<u.gx0||y1<u.gy0||x0>u.gx0+gw||y0>u.gy0+gh){ OUT[i]=best; return; }
+  let ci0=u32(clamp(floor((x0-u.gx0)/u.gc),0.0,f32(u.gnx-1u))); let ci1=u32(clamp(floor((x1-u.gx0)/u.gc),0.0,f32(u.gnx-1u)));
+  let cj0=u32(clamp(floor((y0-u.gy0)/u.gc),0.0,f32(u.gny-1u))); let cj1=u32(clamp(floor((y1-u.gy0)/u.gc),0.0,f32(u.gny-1u)));
+  for(var cj=cj0;cj<=cj1;cj++){ for(var ci=ci0;ci<=ci1;ci++){
+    let cell=cj*u.gnx+ci;
+    for(var k=CS[cell];k<CS[cell+1u];k++){
+      let t=CT[k]*14u; let zmax=TR[t+9u];
+      if(zmax<zLow){ continue; }
+      if(TR[t+10u]>x1||TR[t+12u]<x0||TR[t+11u]>y1||TR[t+13u]<y0){ continue; }
+      let P0=vec3<f32>(TR[t],TR[t+1u],TR[t+2u]); let P1=vec3<f32>(TR[t+3u],TR[t+4u],TR[t+5u]); let P2=vec3<f32>(TR[t+6u],TR[t+7u],TR[t+8u]);
+      for(var s=0u;s<u.nS;s++){
+        let r=SL[s*2u+1u]-u.tol; if(r<=0.0){ continue; }
+        let zs=zc+SL[s*2u]+u.tol-u.dz; if(zmax<zs){ break; }
+        // partie du triangle au-dessus de zs (4 sommets au plus)
+        var Q:array<vec2<f32>,4>; var n=0u;
+        for(var e=0u;e<3u;e++){
+          var p=P0; var q=P1;
+          if(e==1u){ p=P1; q=P2; } else if(e==2u){ p=P2; q=P0; }
+          let ip=p.z>=zs; let iq=q.z>=zs;
+          if(ip){ Q[n]=p.xy; n++; }
+          if(ip!=iq){ let tt=(zs-p.z)/(q.z-p.z); Q[n]=p.xy+(q.xy-p.xy)*tt; n++; }
+        }
+        if(n==0u){ break; }
+        var d=1e30;
+        if(n==1u){ d=dPS(Q[0],a,b); }
+        else{
+          var ar=0.0; for(var j=0u;j<n;j++){ let p=Q[j]; let q=Q[(j+1u)%n]; ar+=p.x*q.y-q.x*p.y; }
+          var inside=false;
+          if(n>=3u&&abs(ar)>1e-8){ var sg=0.0; var ok=true;
+            for(var j=0u;j<n;j++){ let cr=orient(Q[j],Q[(j+1u)%n],a); if(abs(cr)<1e-12){ continue; }
+              let sgn=select(-1.0,1.0,cr>0.0); if(sg==0.0){ sg=sgn; } else if(sgn!=sg){ ok=false; } }
+            inside=ok&&sg!=0.0; }
+          if(inside){ d=0.0; }
+          else{ for(var j=0u;j<n;j++){ d=min(d,dSS(a,b,Q[j],Q[(j+1u)%n])); } }
+        }
+        best=min(best,d-r);
+        if(best<=u.jeu){ OUT[i]=best; return; } // assez : refait par le processeur
+      }
+    }
+  }}
+  OUT[i]=best;
+}`;
+let faoGardeGpuMemo=null; // WeakMap maillage -> {c, données de la pièce}
+function faoGardeGpuPrep(mesh,c){
+  if(!faoGardeGpuMemo)faoGardeGpuMemo=new WeakMap();
+  let M=faoGardeGpuMemo.get(mesh);if(M&&M.c===c)return M;
+  const V=mesh.v,T=mesh.t,n=T.length;
+  let x0=1/0,y0=1/0,z0=1/0,x1=-1/0,y1=-1/0,z1=-1/0;
+  for(let i=0;i<V.length;i++){const p=V[i];if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];if(p[2]<z0)z0=p[2];if(p[2]>z1)z1=p[2];}
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,cz=(z0+z1)/2;
+  const gx0=x0-cx-c,gy0=y0-cy-c,gnx=Math.max(1,Math.ceil((x1-x0+2*c)/c)),gny=Math.max(1,Math.ceil((y1-y0+2*c)/c));
+  const TRf=new Float32Array(n*14),cnt=new Uint32Array(gnx*gny+1);
+  const rng=new Int32Array(n*4);
+  for(let i=0;i<n;i++){const A=V[T[i][0]],B=V[T[i][1]],C=V[T[i][2]],o=i*14;
+    TRf[o]=A[0]-cx;TRf[o+1]=A[1]-cy;TRf[o+2]=A[2]-cz;TRf[o+3]=B[0]-cx;TRf[o+4]=B[1]-cy;TRf[o+5]=B[2]-cz;TRf[o+6]=C[0]-cx;TRf[o+7]=C[1]-cy;TRf[o+8]=C[2]-cz;
+    const tx0=Math.min(A[0],B[0],C[0])-cx,tx1=Math.max(A[0],B[0],C[0])-cx,ty0=Math.min(A[1],B[1],C[1])-cy,ty1=Math.max(A[1],B[1],C[1])-cy;
+    // boîte et cote haute arrondies vers l'extérieur (jamais un triangle écarté à tort)
+    TRf[o+9]=Math.max(A[2],B[2],C[2])-cz+1e-4;TRf[o+10]=tx0-1e-4;TRf[o+11]=ty0-1e-4;TRf[o+12]=tx1+1e-4;TRf[o+13]=ty1+1e-4;
+    const i0=Math.max(0,Math.floor((tx0-gx0)/c)),i1=Math.min(gnx-1,Math.floor((tx1-gx0)/c)),j0=Math.max(0,Math.floor((ty0-gy0)/c)),j1=Math.min(gny-1,Math.floor((ty1-gy0)/c));
+    rng[i*4]=i0;rng[i*4+1]=i1;rng[i*4+2]=j0;rng[i*4+3]=j1;
+    for(let j=j0;j<=j1;j++)for(let k=i0;k<=i1;k++)cnt[j*gnx+k+1]++;}
+  for(let k=0;k<gnx*gny;k++)cnt[k+1]+=cnt[k];
+  const CT=new Uint32Array(cnt[gnx*gny]),pos=cnt.slice(0,gnx*gny);
+  for(let i=0;i<n;i++)for(let j=rng[i*4+2];j<=rng[i*4+3];j++)for(let k=rng[i*4];k<=rng[i*4+1];k++)CT[pos[j*gnx+k]++]=i;
+  M={c:c,cx:cx,cy:cy,cz:cz,gx0:gx0,gy0:gy0,gnx:gnx,gny:gny,TR:TRf,CS:cnt,CT:CT,gb:null};
+  faoGardeGpuMemo.set(mesh,M);
+  return M;
+}
+/* req = {kind:'garde', mesh, segs:Float64Array (ax,ay,bx,by,zc…), tr:[[h,r]…], tol, c}
+   → Float32Array : jeu le plus petit de chaque tronçon (≤ jeu : à refaire au processeur) */
+async function faoGpuGardeRun(d,req){
+  if(!d.__pGarde)d.__pGarde=d.createComputePipeline({layout:'auto',compute:{module:d.createShaderModule({code:FAO_GPU_WGSL_GARDE}),entryPoint:'main'}});
+  const M=faoGardeGpuPrep(req.mesh,req.c),S=req.segs,n=S.length/5;
+  if(!n)return new Float32Array(0);
+  const U=GPUBufferUsage;
+  const mk=function(arr){const b=d.createBuffer({size:Math.max(16,(arr.byteLength+3)&~3),usage:U.STORAGE|U.COPY_DST});d.queue.writeBuffer(b,0,arr);return b;};
+  if(!M.gb||M.gb.d!==d)M.gb={d:d,TR:mk(M.TR),CS:mk(M.CS),CT:mk(M.CT)};
+  const SG=new Float32Array(n*5);
+  for(let k=0;k<n;k++){SG[5*k]=S[5*k]-M.cx;SG[5*k+1]=S[5*k+1]-M.cy;SG[5*k+2]=S[5*k+2]-M.cx;SG[5*k+3]=S[5*k+3]-M.cy;SG[5*k+4]=S[5*k+4]-M.cz;}
+  const SLf=new Float32Array(req.tr.length*2);req.tr.forEach(function(t,k){SLf[2*k]=t[0];SLf[2*k+1]=t[1];});
+  const bufs=[];
+  const bSG=mk(SG),bSL=mk(SLf);bufs.push(bSG,bSL);
+  const bOut=d.createBuffer({size:n*4,usage:U.STORAGE|U.COPY_SRC});bufs.push(bOut);
+  try{
+    // par paquets : un envoi trop long serait coupé par Windows (≈ 2 s)
+    const PAQ=1<<16;
+    for(let off=0;off<n;off+=PAQ){
+      const cnt=Math.min(PAQ,n-off),wg=Math.ceil(cnt/64),wx=Math.min(wg,65535),wy=Math.ceil(wg/wx);
+      const ub=new ArrayBuffer(64),uu=new Uint32Array(ub),uf=new Float32Array(ub);
+      uu[0]=Math.min(n,off+cnt);uu[1]=off;uu[2]=req.tr.length;uu[3]=M.gnx;uu[4]=M.gny;uu[5]=wx;
+      uf[8]=M.gx0;uf[9]=M.gy0;uf[10]=M.c;uf[11]=req.tol;uf[12]=FAO_GARDE_GPU_DZ;uf[13]=FAO_GARDE_GPU_JEU;
+      const bU=d.createBuffer({size:64,usage:U.UNIFORM|U.COPY_DST});d.queue.writeBuffer(bU,0,ub);bufs.push(bU);
+      const bg=d.createBindGroup({layout:d.__pGarde.getBindGroupLayout(0),entries:[
+        {binding:0,resource:{buffer:bU}},{binding:1,resource:{buffer:bSG}},{binding:2,resource:{buffer:M.gb.TR}},
+        {binding:3,resource:{buffer:M.gb.CS}},{binding:4,resource:{buffer:M.gb.CT}},{binding:5,resource:{buffer:bSL}},
+        {binding:6,resource:{buffer:bOut}}]});
+      const enc=d.createCommandEncoder();const ps=enc.beginComputePass();
+      ps.setPipeline(d.__pGarde);ps.setBindGroup(0,bg);ps.dispatchWorkgroups(wx,wy);ps.end();
+      d.queue.submit([enc.finish()]);
+      await d.queue.onSubmittedWorkDone();
+    }
+    const rb=d.createBuffer({size:n*4,usage:U.MAP_READ|U.COPY_DST});bufs.push(rb);
+    const e=d.createCommandEncoder();e.copyBufferToBuffer(bOut,0,rb,0,n*4);d.queue.submit([e.finish()]);
+    await rb.mapAsync(GPUMapMode.READ);const out=new Float32Array(rb.getMappedRange().slice(0));rb.unmap();
+    return out;
+  }finally{ bufs.forEach(function(b){try{b.destroy();}catch(x){}}); }
 }
 
 /* ═══════════════ 88-fao-74-couleurs-outils.js — fao 74 couleurs outils ═══════════════ */
@@ -68834,7 +70050,7 @@ const FAO_GPU_VS=[
   'uniform sampler2D faoH; uniform sampler2D faoN; uniform sampler2D faoW;',
   'uniform vec4 faoG; uniform vec2 faoS; uniform ivec2 faoNX;', // ox, oy, pas, oz ; sx1, sy1 ; nx, ny
   'attribute float faoQ;',
-  'vec3 gP; vec3 gN; varying float faoTcId;', // V1.8.26 : numéro de l'outil (src/88-fao-74)
+  'vec3 gP; vec3 gN; varying float faoTcId; varying vec4 faoTcQ;', // V1.8.26 : numéro de l'outil (src/88-fao-74) ; V1.8.36 : faoTcQ = (x, y, hauteur de la colonne, dessus ?)
   'float faoHat(int ix,int iy){ return texelFetch(faoH, ivec2(ix,iy), 0).r; }',
   'void faoCell(){',
   '  int c=gl_InstanceID; int nx=faoNX.x; int ny=faoNX.y; int iy=c/nx; int ix=c-iy*nx;',
@@ -68847,12 +70063,12 @@ const FAO_GPU_VS=[
   '  vec3 p; vec3 n;',
   '  if(f==0){', // dessus : sens direct vu de dessus
   '    vec2 xy=(ci==0)?vec2(x0,y0):((ci==1)?vec2(x1,y0):((ci==2)?vec2(x1,y1):vec2(x0,y1)));',
-  '    p=vec3(xy,zt); n=N.xyz; faoTcId=texelFetch(faoW, ivec2(ix,iy), 0).b;',
+  '    p=vec3(xy,zt); n=N.xyz; faoTcId=texelFetch(faoW, ivec2(ix,iy), 0).b; faoTcQ=vec4(xy,zt,1.0);',
   '  }else{',
   '    int dx=0; int dy=0; vec3 fn;',
   '    if(f==1){dy=-1;fn=vec3(0.0,-1.0,0.0);}else if(f==2){dy=1;fn=vec3(0.0,1.0,0.0);}else if(f==3){dx=-1;fn=vec3(-1.0,0.0,0.0);}else{dx=1;fn=vec3(1.0,0.0,0.0);}',
   '    int jx=ix+dx; int jy=iy+dy; bool inb=(jx>=0&&jy>=0&&jx<nx&&jy<ny);',
-  '    faoTcId=inb?texelFetch(faoW, ivec2(jx,jy), 0).b:0.0;', // paroi : outil de la colonne basse qui l'a creusée ; flanc du brut : jamais taillé
+  '    faoTcId=inb?texelFetch(faoW, ivec2(jx,jy), 0).b:0.0; faoTcQ=vec4(0.0);', // paroi : outil de la colonne basse qui l'a creusée ; flanc du brut : jamais taillé
   '    float zn=inb?faoHat(jx,jy):oz; float z2=cv?zt:((zn<zt)?zn:zt);', // paroi vers une voisine plus basse ; sinon repliée
   '    float a0; float a1;', // sens direct vu depuis fn : -Y x0→x1 ; +Y x1→x0 ; -X y1→y0 ; +X y0→y1
   '    if(f==1){a0=x0;a1=x1;}else if(f==2){a0=x1;a1=x0;}else if(f==3){a0=y1;a1=y0;}else{a0=y0;a1=y1;}',
@@ -68864,6 +70080,26 @@ const FAO_GPU_VS=[
   '  gP=p; gN=n;',
   '}'
 ].join('\n');
+/* V1.8.36 (Fred : « Les couleurs bavent ! », « Manque de finesse ») : sur le dessus des colonnes, l'outil
+   est choisi au pixel, par un vote pondéré (bilinéaire) des 4 colonnes voisines de hauteur proche :
+   la frontière entre deux outils suit une courbe douce au lieu des marches d'une colonne entière. */
+const FAO_GPU_TC_FS=[
+  'uniform sampler2D faoH; uniform sampler2D faoW; uniform vec4 faoG; uniform ivec2 faoNX;',
+  'varying float faoTcId; varying vec4 faoTcQ;',
+  'float faoTcVote(){',
+  '  vec2 uv=(faoTcQ.xy-faoG.xy)/faoG.z; vec2 n1=vec2(faoNX)-1.0; float pas=faoG.z;',
+  '  ivec2 cc=ivec2(clamp(floor(uv),vec2(0.0),n1)); float hc=faoTcQ.z;',
+  '  vec2 f=uv-0.5; vec2 fl=floor(f); vec2 t=f-fl;',
+  '  ivec2 c0=ivec2(clamp(fl,vec2(0.0),n1)); ivec2 c1=ivec2(clamp(fl+1.0,vec2(0.0),n1));',
+  '  float id[4]; float w[4];',
+  '  for(int k=0;k<4;k++){ ivec2 c=(k==0)?c0:((k==1)?ivec2(c1.x,c0.y):((k==2)?ivec2(c0.x,c1.y):c1));',
+  '    float b=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)));',
+  '    id[k]=texelFetch(faoW,c,0).b; w[k]=(abs(texelFetch(faoH,c,0).r-hc)<=1.5*pas)?b:0.0; }',
+  '  float best=texelFetch(faoW,cc,0).b; float bw=1e-6;',
+  '  for(int k=0;k<4;k++){ float s=0.0; for(int j=0;j<4;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}'].join('\n');
+const FAO_GPU_TC_APPLY=' float faoTcPix=(faoTcQ.w>0.5)?faoTcVote():faoTcId;\n';
 let faoGpuMat=null, faoGpuU=null; // matériau unique (programme compilé une fois), uniforms partagés
 function faoMatterGpuMat(){
   if(faoGpuMat)return faoGpuMat;
@@ -68873,7 +70109,7 @@ function faoMatterGpuMat(){
   const mat=faoMatterStyle(new THREE.MeshPhongMaterial({color:0x9c846a,side:THREE.FrontSide}));
   mat.onBeforeCompile=function(sh){
     Object.assign(sh.uniforms,U,faoTcUniforms());
-    sh.fragmentShader='varying float faoTcId;\n'+FAO_TC_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_TC_APPLY);
+    sh.fragmentShader=FAO_GPU_TC_FS+'\n'+FAO_TC_GLSL+'\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+FAO_GPU_TC_APPLY+FAO_TC_APPLY.replace('faoTcId','faoTcPix'));
     sh.vertexShader=FAO_GPU_VS+'\n'+sh.vertexShader
       .replace('#include <beginnormal_vertex>','faoCell();\n vec3 objectNormal = gN;')
       .replace('#include <begin_vertex>','vec3 transformed = gP;');
@@ -69015,6 +70251,17 @@ const FAO_RM_FS=[
   '    if(abs(rmHf(i,c)-hc)<=1.5*pas){ acc+=w*rmNf(i,c).xyz; wsum+=w; } }',
   '  return (wsum>1e-6)?normalize(acc/wsum):vec3(0.0,0.0,1.0);',
   '}',
+  'float rmTcSmooth(int i, vec2 uv, float hc, float pas, ivec2 cc){', // V1.8.36 : outil choisi au point, vote pondéré des 4 texels voisins de hauteur proche (frontières lisses, sans marches ni débord)
+  '  vec2 f=uv-0.5; vec2 fl=floor(f); vec2 t=f-fl; vec2 n1=rmNxy[i]-1.0;',
+  '  ivec2 c0=ivec2(clamp(fl,vec2(0.0),n1)); ivec2 c1=ivec2(clamp(fl+1.0,vec2(0.0),n1));',
+  '  float id[4]; float w[4];',
+  '  for(int k=0;k<4;k++){ ivec2 c=(k==0)?c0:((k==1)?ivec2(c1.x,c0.y):((k==2)?ivec2(c0.x,c1.y):c1));',
+  '    float b=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)));',
+  '    id[k]=rmWb(i,c); w[k]=(abs(rmHf(i,c)-hc)<=1.5*pas)?b:0.0; }',
+  '  float best=rmWb(i,cc); float bw=1e-6;',
+  '  for(int k=0;k<4;k++){ float s=0.0; for(int j=0;j<4;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}',
   'vec2 rmUV(int i, vec3 p){ return vec2((dot(p,rmU[i])-rmP[i].x)/rmP[i].z,(dot(p,rmV[i])-rmP[i].y)/rmP[i].z); }',
   'float rmMargin(int i, vec3 p){ return dot(p,rmA[i])-rmH(i,rmUV(i,p)); }', // > 0 : hors matière pour cette carte
   'bool rmInside(vec3 p, out int act, out float best){ act=0; best=-1e9;',
@@ -69041,7 +70288,7 @@ const FAO_RM_FS=[
   '    p=ro+rd*hi; vec3 pp=ro+rd*lo;',
   '    { int ac=-1; float bc=-1e9; for(int i=0;i<4;i++){ if(i>=rmCount)break; float mo=rmMargin(i,pp); if(mo>bc){bc=mo;ac=i;} } if(bc>0.0)act=ac; }', // carte franchie : la plus violée juste dehors (une paroi du posage près d'un trou latéral n'est pas la carte latérale)
   '    vec2 uv=rmUV(act,p); ivec2 c=rmCell(act,uv); float hc=rmHf(act,c); float w=dot(p,rmA[act]);',
-  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmWb(act,c); }', // dessus : normale de l'outil (lisse : interpolée)
+  '    if(w>hc-1.5*pas){ rmTop=1.0; vec3 nl=(rmSmooth>0.5)?rmNsmooth(act,uv,hc,pas):rmNf(act,c).xyz; n=nl.x*rmU[act]+nl.y*rmV[act]+nl.z*rmA[act]; faoTcId=rmTcSmooth(act,uv,hc,pas,c); }', // dessus : normale de l'outil (lisse : interpolée)
   '    else{', // paroi : direction radiale de la colonne basse (celle d'où vient le rayon)
   '      ivec2 cq=rmCell(act,rmUV(act,pp)); faoTcId=rmWb(act,cq); vec2 wn=rmWf(act,cq); vec2 lat=vec2(dot(pp-p,rmU[act]),dot(pp-p,rmV[act]));',
   '      rmWdbg=vec3(wn*0.5+0.5,0.0);',
@@ -69932,6 +71179,16 @@ const FAO_SDFG_FS=[
   'varying vec3 vSdPos;',
   'vec3 sdNv; vec4 sdPv; float sdDepth; float faoTcId;',
   'float sdF(vec3 p){ vec3 uvw=((p-sdLo)/sdP+0.5)/sdN3; return (texture(sdT,uvw).r*2.0-1.0)*sdTR; }',
+  'float faoSdTc(vec3 q){', // V1.8.36 : outil choisi au point, vote pondéré des 8 échantillons voisins côté vide (frontières lisses, sans marches ni débord)
+  '  vec3 g=(q-sdLo)/sdP; vec3 fl=floor(g); vec3 t=g-fl; vec3 n1=sdN3-1.0;',
+  '  float id[8]; float w[8];',
+  '  for(int k=0;k<8;k++){ vec3 o=vec3(float(k&1),float((k>>1)&1),float((k>>2)&1)); ivec3 c=ivec3(clamp(fl+o,vec3(0.0),n1));',
+  '    vec3 b=mix(1.0-t,t,o); float v=texelFetch(sdI,c,0).r*255.0; id[k]=v;',
+  '    w[k]=(v>0.5&&texelFetch(sdT,c,0).r>0.5)?b.x*b.y*b.z:0.0; }',
+  '  float best=texture(sdI,(g+0.5)/sdN3).r*255.0; float bw=1e-6;',
+  '  for(int k=0;k<8;k++){ float s=0.0; for(int j=0;j<8;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}',
   'void sdMarch(){',
   '  vec3 ro=(sdInvModel*vec4(cameraPosition,1.0)).xyz; vec3 rd=normalize(vSdPos-ro);',
   '  vec3 ird=1.0/rd; vec3 t0=(sdMin-ro)*ird; vec3 t1=(sdMax-ro)*ird; vec3 tmn=min(t0,t1); vec3 tmx=max(t0,t1);',
@@ -69945,7 +71202,7 @@ const FAO_SDFG_FS=[
   '  vec3 p=ro+rd*hi; float e=sdP*0.75;',
   '  vec3 g=vec3(sdF(p+vec3(e,0.0,0.0))-sdF(p-vec3(e,0.0,0.0)),sdF(p+vec3(0.0,e,0.0))-sdF(p-vec3(0.0,e,0.0)),sdF(p+vec3(0.0,0.0,e))-sdF(p-vec3(0.0,0.0,e)));',
   '  vec3 n=(dot(g,g)>1e-12)?normalize(g):-rd;',
-  '  vec3 qi=p+n*sdP*0.6; faoTcId=texture(sdI,((qi-sdLo)/sdP+0.5)/sdN3).r*255.0;', // côté vide : là où l'outil est passé
+  '  vec3 qi=p+n*sdP*0.6; faoTcId=faoSdTc(qi);', // côté vide : là où l'outil est passé
   '  sdNv=normalize(sdNormalMat*n); sdPv=sdModelView*vec4(p,1.0);',
   '  vec4 clip=sdProj*sdPv; sdDepth=(clip.z/clip.w)*0.5+0.5;',
   '  if(first&&tIn>0.0)sdDepth+=2e-6;', // face du brut : coplanaire avec le fantôme du brut → léger recul
@@ -72180,8 +73437,10 @@ function faoOpCardElement(setup,op,i){
     rect4(); // Haut / Bas : onglet Hauteurs (faoPlanesCard)
     rp.appendChild(faoLab('Descente ap')); rp.appendChild(faoNumFx(op,'ap',op.ap,function(v){op.ap=Math.max(0.5,v);},48));
     if(op.type==='pocket'){ rp.appendChild(faoLab('Pas latéral')); rp.appendChild(faoNumFx(op,'ae',op.ae,function(v){op.ae=Math.max(0.5,v);},48)); }
-    rp.appendChild(faoLab('Parois')); rp.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1));
-    rp.appendChild(faoLab('Fond')); rp.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1));
+    // V1.8.37 : contour (passe de finition) — surépaisseur négative permise, au plus le rayon de la fraise
+    const lmC=op.type==='contour'?faoLaisseMinOp(setup,op,'2d'):0;
+    rp.appendChild(faoLab('Parois')); rp.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(lmC,v);},44,0.1,lmC<0?'Surépaisseur laissée sur les parois (mm). Négative : la fraise va au-delà de la cote (jusqu’à '+lmC+' mm).':undefined));
+    rp.appendChild(faoLab('Fond')); rp.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(lmC,v);},44,0.1,lmC<0?'Surépaisseur au-dessus du Bas (mm). Négative : sous le Bas (jusqu’à '+lmC+' mm).':undefined));
     rp.appendChild(faoLab('Arrondi')); rp.appendChild(faoNumFx(op,'arrondi',isFinite(+op.arrondi)?+op.arrondi:0,function(v){op.arrondi=Math.max(0,v);},48,0.5));
     faoEntryRows(rp,op,(function(){const t=faoToolById(setup,op.toolId);
       return t&&+t.d>0?+t.d:10;})());
@@ -72427,7 +73686,7 @@ function faoOpCardElement(setup,op,i){
     faoRestRows(d,setup,op);
     d.appendChild(faoH('Matière à laisser (mm)'));
     const gM=faoRow();
-    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur les parois (mm). 0 = à la cote.'));
+    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(faoLaisseMinOp(setup,op,'parois'),v);},48,0.1,'Matière laissée sur les parois (mm). 0 = à la cote. Négative : la fraise va au-delà de la cote (jusqu’à '+faoLaisseMinOp(setup,op,'parois')+' mm avec cette fraise).'));
     d.appendChild(gM);
   }else if(op.type==='geofinish'){
     // 2026-10-14-011 : fiche en sections (onglets) — Hauteurs, Passes, Entrées, Matière
@@ -72516,7 +73775,7 @@ function faoOpCardElement(setup,op,i){
     faoRestRows(d,setup,op); // V0.99.1 : brut restant aussi en finition
     d.appendChild(faoH('Matière à laisser (mm)'));
     const gM=faoRow();
-    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur toute la surface (mm). 0 = à la cote.'));
+    gM.appendChild(faoLab('Surépaisseur')); gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(faoLaisseMinOp(setup,op,'3d'),v);},48,0.1,'Matière laissée sur toute la surface (mm). 0 = à la cote. Négative : la fraise creuse sous la surface (au plus le rayon de bout : '+faoLaisseMinOp(setup,op,'3d')+' mm avec cette fraise ; fraise droite : pas de négatif).'));
     d.appendChild(gM);
     const tG=faoToolById(setup,op.toolId);
     if(tG&&tG.kind==='flat'){
@@ -77089,7 +78348,9 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // et garde le haut de sa tranche (`top`) pour ses mini-passes.
   // Fonds calculés UNE fois (réutilisés par la finition : niveau cible).
   const zoneOk=isFinite(zt)&&isFinite(+zbot)&&zt>+zbot;
-  const floorsUp=zoneOk?faoUpFloors(M,Math.min(+zbot,zt),Math.max(+zbot,zt)):[];
+  const kU=(zoneOk&&faoGeoMemo)?'U|'+faoMeshSig(M)+'|'+zbot+'|'+zt:null; // V1.8.41 : déjà cherchés par les couches
+  const floorsUp=!zoneOk?[]:((kU&&faoGeoMemo.has(kU))?faoMemoClone(faoGeoMemo.get(kU)):faoUpFloors(M,Math.min(+zbot,zt),Math.max(+zbot,zt)));
+  if(kU)faoGeoMemo.set(kU,faoMemoClone(floorsUp));
   const plan=[];
   // V1.7.6 (Fred, 08/12, SIRAP-14-002 : « la toute dernière passe de l'ébauche 3D vient reprendre,
   // juste sur la poche de 120x40, le fond alors qu'il a déjà été fait ! ») : un Bas posé sur une face
@@ -77124,7 +78385,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     // V1.5.4 : paliers en Z (Fred : « 1 = 1 passe, 2 = 2 passes, toujours en Z ») — chaque hauteur
     // de paroi entre deux arrêts est finie en N tours également répartis, le dernier au fond
     const NP=Math.max(1,Math.min(50,Math.round(+o.finPaliers)||1));
-    const rad=+o.radial>0?+o.radial:0;
+    const rad=faoLaisseFin(o.radial,D/2); // V1.8.37 : négative permise (Finition parois sous la cote)
     let z=zt;
     for(let i=0;i<stops.length;i++){
       const S=stops[i];
@@ -77290,6 +78551,35 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // forEach -> for (yield interdit dans une closure) : chaque itération de
   // niveau cède le fil au flux via yield moves (dessin progressif 005).
   const chunkAt=[]; // 2026-10-22-001 : début de chaque niveau dans moves (ordre par région)
+  // essai WebGPU (V1.8.39 repris) : grilles de la passe torique remplies d'avance par la carte graphique, pour
+  // chaque laisse qui servira (niveaux, mini-passes, finition des parois)
+  if(bullC){
+    // (même valeur que l'appel qui suivra : le contexte est rangé sous laisse.toFixed(4))
+    const ks=new Map(),add=function(v){const k=(+v||0).toFixed(4);if(!ks.has(k))ks.set(k,v);};
+    plan.forEach(function(L){add(L.radial||0);});
+    if(nb)add(RA.radial);
+    if(nf)for(let k=1;k<=nf;k++)add(RA.radial*(nf-k)/nf);
+    for(const v of ks.values())yield* faoBullRingGpuFill(bullCtx(v));
+    // essai « regroupement » : points de coupe de TOUTES les cotes de la passe torique
+    // (niveaux, mini-passes, finition des parois), d'un coup par laisse — mêmes cotes
+    // que les appels de la boucle ci-dessous
+    const zq=new Map(),addZ=function(v,z){const k=(+v||0).toFixed(4);let e=zq.get(k);if(!e){e={v:v,zs:[]};zq.set(k,e);}e.zs.push(z);};
+    for(let li=0;li<plan.length;li++){const L=plan[li];
+      if(faoNivPart&&(li%faoNivPart.n)!==faoNivPart.i)continue;
+      if(L.fin&&!L.fond){addZ(L.radial||0,L.pal?Math.round((L.z+0.001)*1e6)/1e6:zCalc(L.z));continue;}
+      addZ(L.radial,esc?zCalc(L.z):L.z);
+      const bandTop=L.top,h=bandTop-L.z;
+      const nbL=(!nb||L.fond||!(h>1e-9))?0:(h>=ap-1e-6?nb:Math.floor(nb*h/ap+1e-6));
+      for(let k=1;k<=nbL;k++)addZ(RA.radial,Math.round((bandTop-k*h/(nbL+1))*1000)/1000);
+      if(nf&&li===finIdx){
+        const zLow=L.z,range=Math.max(0,zt-zLow);
+        const np=(range>1e-9&&isFinite(+o.finitProf))?Math.max(1,Math.min(9,Math.round(+o.finitProf))):1;
+        for(let j=0;j<np;j++){const zj=(j===0)?zLow:Math.round((zLow+range*j/np)*1000)/1000;
+          for(let k=1;k<=nf;k++)addZ(RA.radial*(nf-k)/nf,zCalc(zj));}
+      }
+    }
+    for(const e of zq.values())yield* faoBullRingPrefetch(bullCtx(e.v),e.zs);
+  }
   for(let li=0;li<plan.length;li++){
     const L=plan[li];
     chunkAt.push(moves.length);
@@ -77311,6 +78601,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     if(L.fin&&!L.fond){
       // palier intermédiaire : calculé 0,001 mm plus haut (coupe pile à mi-hauteur d'une facette = niveau vide)
       const zF=Math.min(secu,bandTop),m0=moves.length,zs=L.pal?Math.round((L.z+0.001)*1e6)/1e6:zCalc(L.z);
+      if(bullC)yield* faoBullRingPrefetch(bullCtx(L.radial||0),[zs]); // essai WebGPU
       if(bullC)faoBullRingLevel(bullCtx(L.radial||0),zs,moves,{sens:o.sens,secu:secu,travelZ:tvZ,linkMax:bullLink,minRun:0,all:true});
       else faoRoughAdaptiveLevel(M,BB,zs,D,D/2+(L.radial||0),secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,airAt:finAir,restCap:finCap,restCap:finCap});
       aCote(m0,zs,L.z);
@@ -77322,6 +78613,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     // entrees/travel ; mini-passes et finition restent conventionnelles.
     // 2026-10-08-003 : sens (avalant = sens de coupe constant) porte par opt.
     const m0L=moves.length,zsL=zCalc(L.z); // V1.5.3 : calcul au-dessus d'un fond, coupes à la cote
+    if(esc&&bullC)yield* faoBullRingPrefetch(bullCtx(L.radial),[zsL]); // essai WebGPU
     if(esc)faoSpiralLevel(M,BB,zsL,D,D/2+L.radial,secu,zFrom,ae,entryMode,o.brutTop,zt,moves,{snail:o.mode==='anneaux'||o.mode==='contours',oneEntry:(o.mode==='anneaux'&&!!o.uneEntree)||o.mode==='contours',contours:o.mode==='contours',travelZ:tvZ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch,zoneDense:typeof o.protectTip==='function',stockTop:stockTopF,remBlocked:rem?rem.blocked:null,remTopAt:finCap?(rem?function(x,y){return Math.min(rem.topAt(x,y),finCap(x,y,D/2)-0.5);}:function(x,y){return finCap(x,y,D/2)-0.5;}):(rem?rem.topAt:null),remPtAt:finAirF?(rem?function(x,y){return Math.min(rem.ptAt(x,y),finAirF(x,y));}:finAirF):(rem?rem.ptAt:null),zoneSafe:o.zoneSafe||null,
       bullFaces:bullC?function(zz){return faoBullRingRuns(bullCtx(L.radial),zz,o.sens==='avalant',true);}:null,
       bullOK:bullC?function(x,y,zz){return bullCtx(L.radial).tipB(x,y)<=zz+1e-6;}:null,
@@ -77353,6 +78645,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
         // paroi) est calculée au CONTACT RÉEL de l'outil (laisse Parois), à la
         // même place du parcours, au lieu du calcul fraise droite (~1 mm de
         // trop sur les faces inclinées, torique D25 R2).
+        if(bullC)yield* faoBullRingPrefetch(bullCtx(s),[zm]);
         if(bullC)faoBullRingLevel(bullCtx(s),zm,moves,{sens:o.sens,secu:secu,travelZ:tvZ,linkMax:bullLink,minRun:rem?5:0,dzStay:rem?h:0,all:true,
           restBelow:o.minipassesMode==='pentes'?{z:L.z,bridge:bullLink,marche:o.marcheMaxi,k:k,h:h,d:h/(nbL+1)}:undefined}); // V0.38.0 : pentes seulement (V0.39.0 : marche maxi)
         else faoRoughAdaptiveLevel(M,BB,zm,D,D/2+s,secu,Math.min(secu,bandTop),ae,entryMode,o.brutTop,zt,moves,
@@ -77394,6 +78687,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
           const off=RA.radial*(nf-k)/nf;
           // 2026-10-14-010 : outil à rayon de coin — anneau au contact réel, en place
           const m0j=moves.length,zsj=zCalc(zj); // V1.5.3
+          if(bullC)yield* faoBullRingPrefetch(bullCtx(off),[zsj]); // essai WebGPU
           if(bullC)faoBullRingLevel(bullCtx(off),zsj,moves,{sens:o.sens,secu:secu,travelZ:tvJ,linkMax:bullLink,minRun:rem?5:0,all:true});
           else faoRoughAdaptiveLevel(M,BB,zsj,D,D/2+off,secu,zF,ae,entryMode,o.brutTop,zt,moves,{ringOnly:true,travelZ:tvJ,sens:o.sens,entryR:o.entryR,zoneAt:o.zoneAt,zoneBoxes:o.zoneBoxes||null,frameTouch:frameTouch});
           aCote(m0j,zsj,zj);
@@ -77404,6 +78698,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   }
   if(bullC){
     for(let q=0;q<bullJobs.length;q++){const J=bullJobs[q];
+      yield* faoBullRingPrefetch(bullCtx(J[0]),[J[1]]);
       chunkAt.push(moves.length);
       zCur=J[1];
       faoBullRingLevel(bullCtx(J[0]),J[1],moves,{sens:o.sens,secu:secu,travelZ:J[2],linkMax:bullLink,minRun:rem?5:0});
@@ -77413,7 +78708,8 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   }
   faoSliceCache=null;
   if(o.finSeul&&!faoNivPart){const lcF=isFinite(+o.finLc)&&+o.finLc>0?+o.finLc:1/0;
-    faoFinSansRedite(moves,chunkAt,plan,secu,lcF,finAirF,faoFinParoiFn(M,D/2,lcF));
+    // V1.8.37 : paroi cherchée au rayon + surépaisseur (une passe laissée à 0,3 de la paroi était retirée)
+    faoFinSansRedite(moves,chunkAt,plan,secu,lcF,finAirF,faoFinParoiFn(M,D/2+Math.max(0,faoLaisseFin(o.radial,D/2)),lcF));
     // V1.5.28 : petits bouts de tour faits au passage, plongées sans coupe retirées
     if(o.enRoute!==false){const nm=faoPetitsEnRoute(moves,0,D,secu,finCap?function(x,y){return finCap(x,y,D/2+0.5);}:null);
       if(nm!==moves){moves.length=0;for(let i=0;i<nm.length;i++)moves.push(nm[i]);}}
@@ -80733,7 +82029,7 @@ function* faoGenGeoFinishIt(mesh,o){
   const D=isFinite(+o.toolD)&&+o.toolD>0?+o.toolD:8;
   const kind=o.kind||'ball';
   const Rc=kind==='flat'?0:(kind==='bull'?Math.min(D/2,isFinite(+o.cornerR)?+o.cornerR:D/2):D/2);
-  const L=isFinite(+o.laisse)&&+o.laisse>0?+o.laisse:0;
+  const L=faoLaisseFin(o.laisse,Rc); // V1.8.37 : négative permise (finition sous la cote)
   const R=Rc+L;
   const secu=isFinite(+o.secu)?+o.secu:5;
   const step=isFinite(+o.step)&&+o.step>0?+o.step:1;
@@ -84835,8 +86131,10 @@ function faoContourRows(d,setup,op){
   }
   d.appendChild(faoH('Matière à laisser (mm)'));
   const rR=faoRow();
-  rR.appendChild(faoLab('Parois')); rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1,'Surépaisseur laissée sur la paroi (0 = à la cote).'));
-  rR.appendChild(faoLab('Fond')); rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,'Surépaisseur au-dessus du Bas.'));
+  // V1.8.37 : négative permise (passe de finition), au plus le rayon de la fraise
+  const lmC=faoLaisseMinOp(setup,op,'2d');
+  rR.appendChild(faoLab('Parois')); rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(lmC,v);},44,0.1,'Surépaisseur laissée sur la paroi (0 = à la cote ; négative : au-delà de la cote, jusqu’à '+lmC+' mm).'));
+  rR.appendChild(faoLab('Fond')); rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(lmC,v);},44,0.1,'Surépaisseur au-dessus du Bas (négative : sous le Bas, jusqu’à '+lmC+' mm).'));
   d.appendChild(rR);
 }
 
@@ -85009,10 +86307,10 @@ function faoScDropper(mesh,kind,D,cornerR,laisse,nsRing){
   return faoDropMemoGet(mesh,'sc|'+kind+'|'+D+'|'+cornerR+'|'+laisse+'|'+nsRing,function(){return faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing);});
 }
 function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
-  const L=isFinite(+laisse)&&+laisse>0?+laisse:0;
   const Rt=D/2;
   const r=kind==='flat'?0:(kind==='bull'?Math.min(Rt,isFinite(+cornerR)?+cornerR:Rt):Rt);
-  const reach=Rt+L+1e-6;
+  const L=faoLaisseFin(laisse,kind==='flat'?Rt:r); // V1.8.37 : négative = outil réduit (parois creusées ; boule/torique : fond aussi)
+  const reach=Rt+Math.max(0,L)+1e-6;
   // Primitives UNIQUES à plat (sommets, arêtes, facettes) : une arête n'est
   // testée qu'une fois (et non par chacun de ses deux triangles), aucune
   // allocation par requête ; listes par cellule triées par Z max décroissant
@@ -85027,7 +86325,7 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
   const VX=new Float64Array(Vm.length*3);
   for(let i=0;i<Vm.length;i++){VX[i*3]=Vm[i][0];VX[i*3+1]=Vm[i][1];VX[i*3+2]=Vm[i][2];}
   const usedV=new Uint8Array(Vm.length);
-  const E=[],F=[]; // arêtes : [x,y,z,ux,uy,uz,len,zt] ; facettes : [9 coords, n(3), zt]
+  const LE=faoListeNb(),LF=faoListeNb(); // arêtes : [x,y,z,ux,uy,uz,len,zt] ; facettes : [9 coords, n(3), zt]
   const eseen=new Set();
   for(let i=0;i<mesh.t.length;i++){
     const t=mesh.t[i],A=Vm[t[0]],B=Vm[t[1]],C=Vm[t[2]];
@@ -85038,18 +86336,18 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
     fx/=l;fy/=l;fz/=l;
     if(fz<0){fx=-fx;fy=-fy;fz=-fz;} // facette vue d'en haut
     usedV[t[0]]=1;usedV[t[1]]=1;usedV[t[2]]=1;
-    if(fz>1e-9)F.push(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],fx,fy,fz,Math.max(A[2],B[2],C[2]));
+    if(fz>1e-9){const o=LF.loge(13),a=LF.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
     for(let e=0;e<3;e++){
       const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
       if(eseen.has(k))continue;eseen.add(k);
       const P=Vm[p],Q=Vm[q];
       const ex=Q[0]-P[0],ey=Q[1]-P[1],ez=Q[2]-P[2],el=Math.sqrt(ex*ex+ey*ey+ez*ez);
       if(!(el>1e-12))continue;
-      E.push(P[0],P[1],P[2],ex/el,ey/el,ez/el,el,Math.max(P[2],Q[2]));
+      {const o=LE.loge(8),a=LE.a;a[o]=P[0];a[o+1]=P[1];a[o+2]=P[2];a[o+3]=ex/el;a[o+4]=ey/el;a[o+5]=ez/el;a[o+6]=el;a[o+7]=Math.max(P[2],Q[2]);}
     }
   }
-  const nE=E.length/8,nF=F.length/13;
-  const EA=Float64Array.from(E),FA=Float64Array.from(F);
+  const nE=LE.n/8,nF=LF.n/13;
+  const EA=LE.fin(),FA=LF.fin();
   // listes par cellule (boîte XY élargie de la portée outil), triées Z max ↓
   const build=function(count,bbox,ztOf){
     const lists=new Array(nx*ny);
@@ -85088,45 +86386,72 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
     return !(neg&&pos);
   };
   // Boule de rayon rr : cote minimale du CENTRE sans pénétration (−∞ si rien)
+  // V1.8.40 (Fred : « un grand moment sans rien entre l'ébauche 3D et la finition 3D ») : le
+  // contact du point d'avant est essayé EN PREMIER (la finition avance par petits pas), et chaque
+  // élément est écarté sur une borne haute avant le calcul complet. Le résultat est le maximum des
+  // mêmes cotes, calculées par les mêmes formules : identique au bit près.
+  const ballV=function(i,x,y,r2){
+    const dx=x-VX[i],dy=y-VX[i+1],d2=dx*dx+dy*dy;
+    return d2<=r2?VX[i+2]+Math.sqrt(r2-d2):-1/0;
+  };
+  const ballF=function(o,x,y,rr){
+    const nxx=FA[o+9],nyy=FA[o+10],nzz=FA[o+11];
+    const cx=x-nxx*rr,cy=y-nyy*rr;
+    if(!inTriF(o,cx,cy))return -1/0;
+    const zc=FA[o+2]-(nxx*(cx-FA[o])+nyy*(cy-FA[o+1]))/nzz;
+    return zc+nzz*rr;
+  };
+  const ballE=function(o,x,y,r2,h){ // cote si elle dépasse h, −∞ sinon
+    const ux=EA[o+3],uy=EA[o+4],uz=EA[o+5];
+    const bb=uy*uy+ux*ux;
+    if(bb<1e-12)return -1/0;
+    const ax=x-EA[o],ay=y-EA[o+1];
+    const Az=ax*uy-ay*ux;
+    // distance à plat à la droite : le centre est au plus à √(r² − d²) au-dessus du haut de l'arête
+    const q=r2-Az*Az/bb;
+    if(q<-1e-9)return -1/0;
+    const m=h-EA[o+7]-1e-9;
+    if(m>0&&m*m>q+1e-9)return -1/0;
+    const az=-EA[o+2];
+    // (a+h·k)×u = A + h·B, B = k×u = (−uy, ux, 0)
+    const Ax=ay*uz-az*uy,Ay=az*ux-ax*uz;
+    const ab=-Ax*uy+Ay*ux;
+    const aa=Ax*Ax+Ay*Ay+Az*Az;
+    const disc=ab*ab-bb*(aa-r2);
+    if(disc<0)return -1/0;
+    const hz=(-ab+Math.sqrt(disc))/bb;
+    if(hz<=h)return -1/0;
+    const t=ax*ux+ay*uy+(hz+az)*uz;
+    return (t>=0&&t<=EA[o+6])?hz:-1/0;
+  };
+  let derT=-1,derO=0; // contact du point d'avant : 0 sommet, 1 facette, 2 arête
   const ballCenter=function(x,y,rr,k){
-    let h=-1/0;
+    let h=-1/0,z;
     const r2=rr*rr;
+    if(derT===0)h=ballV(derO,x,y,r2);
+    else if(derT===1)h=ballF(derO,x,y,rr);
+    else if(derT===2)h=ballE(derO,x,y,r2,h);
     const lv=GV[k];
     if(lv)for(let q=0;q<lv.length;q++){
-      const i=VI[lv[q]]*3,pz=VX[i+2];
-      if(pz+rr<=h)break;
-      const dx=x-VX[i],dy=y-VX[i+1],d2=dx*dx+dy*dy;
-      if(d2<=r2){const z=pz+Math.sqrt(r2-d2);if(z>h)h=z;}
+      const i=VI[lv[q]]*3;
+      if(VX[i+2]+rr<=h)break;
+      z=ballV(i,x,y,r2);
+      if(z>h){h=z;derT=0;derO=i;}
     }
     const lf=GF[k];
     if(lf)for(let q=0;q<lf.length;q++){
       const o=lf[q]*13;
       if(FA[o+12]+rr<=h)break;
-      const nxx=FA[o+9],nyy=FA[o+10],nzz=FA[o+11];
-      const cx=x-nxx*rr,cy=y-nyy*rr;
-      if(!inTriF(o,cx,cy))continue;
-      const zc=FA[o+2]-(nxx*(cx-FA[o])+nyy*(cy-FA[o+1]))/nzz;
-      const z=zc+nzz*rr;
-      if(z>h)h=z;
+      if(FA[o+12]+FA[o+11]*rr+1e-9<=h)continue; // centre au plus haut : sommet + nz·r
+      z=ballF(o,x,y,rr);
+      if(z>h){h=z;derT=1;derO=o;}
     }
     const le=GE[k];
     if(le)for(let q=0;q<le.length;q++){
       const o=le[q]*8;
       if(EA[o+7]+rr<=h)break;
-      const ux=EA[o+3],uy=EA[o+4],uz=EA[o+5];
-      const bb=uy*uy+ux*ux;
-      if(bb<1e-12)continue;
-      const ax=x-EA[o],ay=y-EA[o+1],az=-EA[o+2];
-      // (a+h·k)×u = A + h·B, B = k×u = (−uy, ux, 0)
-      const Ax=ay*uz-az*uy,Ay=az*ux-ax*uz,Az=ax*uy-ay*ux;
-      const ab=-Ax*uy+Ay*ux;
-      const aa=Ax*Ax+Ay*Ay+Az*Az;
-      const disc=ab*ab-bb*(aa-r2);
-      if(disc<0)continue;
-      const hz=(-ab+Math.sqrt(disc))/bb;
-      if(hz<=h)continue;
-      const t=ax*ux+ay*uy+(hz+az)*uz;
-      if(t>=0&&t<=EA[o+6])h=hz;
+      z=ballE(o,x,y,r2,h);
+      if(z>h){h=z;derT=2;derO=o;}
     }
     return h;
   };
@@ -85176,10 +86501,11 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
   const tip=function(x,y){
     const k=cell(x,y);
     if(k<0)return -1/0;
-    if(kind==='flat')return discTip(x,y,Rt+L,k);
+    if(kind==='flat')return discTip(x,y,Rt+L,k); // laisse en rayon seulement (fond = cotes du plan), négative comprise
     if(kind==='bull'&&r<Rt-1e-9){
       // torique : anneau de boules (rayon r+L) au rayon Rt−r + disque central
-      let h=discTip(x,y,Rt-r,k);
+      // (V1.8.37 : laisse négative — le disque descend aussi de |L|, comme les boules)
+      let h=discTip(x,y,Rt-r,k);if(L<0)h+=L;
       const rc=Rt-r;
       for(let s=0;s<NS;s++){
         const an=2*Math.PI*s/NS,px=x+rc*Math.cos(an),py=y+rc*Math.sin(an);
@@ -85449,6 +86775,7 @@ function faoScSmoothField(F,nb,nbo,inside,R,h,V){
   for(let i=0;i<n;i++){if(!ok(i))continue;const w=Math.min(1,F[i]/R);A[i]=F[i]+w*(A[i]-F[i]);}
   return A;
 }
+let faoScEquipe=null; // V1.8.40 : {chef} dans un worker d'une équipe de finition (src/88-fao-58), sinon null
 function* faoGenScallopIt(mesh,o){
   o=o||{};
   if(!mesh||!mesh.v||!mesh.v.length)return [];
@@ -85456,7 +86783,7 @@ function* faoGenScallopIt(mesh,o){
   const D=isFinite(+o.toolD)&&+o.toolD>0?+o.toolD:8;
   const kind=o.kind||'ball';
   const Rc=kind==='flat'?0:(kind==='bull'?Math.min(D/2,isFinite(+o.cornerR)?+o.cornerR:D/2):D/2);
-  const L=isFinite(+o.laisse)&&+o.laisse>0?+o.laisse:0;
+  const L=faoLaisseFin(o.laisse,Rc); // V1.8.37 : négative permise (finition sous la cote)
   const R=Rc+L;
   const secu=isFinite(+o.secu)?+o.secu:5;
   const step=isFinite(+o.step)&&+o.step>0?+o.step:1;
@@ -85516,14 +86843,19 @@ function* faoGenScallopIt(mesh,o){
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=bx0+i*g,y=by0+j*g;zin[j*nx+i]=(!zoneAt||zoneAt(x,y))?1:0;}
   const V=new Array(nv);
   const inside=new Uint8Array(nv);
-  const inWin=function(z){return z>-1/0&&z>=zb&&z<=zt;};
+  // V1.8.37 : laisse négative — la pointe descend de |L| sous la surface : fenêtre Z décalée d'autant
+  const zbW=zb+Math.min(0,L),ztW=zt+Math.min(0,L);
+  const inWin=function(z){return z>-1/0&&z>=zbW&&z<=ztW;};
+  // Essai carte graphique : grille entière descendue par la carte (mêmes cotes, src/88-fao-59) ;
+  // laisse négative (outil réduit, V1.8.37) : JavaScript seul
+  const zg=(L>=0)?(yield* faoGpuAsk({kind:'drop',mesh:mesh,tool:kind,D:D,r:Rc,L:L,x0:bx0,y0:by0,g:g,nx:nx,ny:ny})):null;
   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const k=j*nx+i,x=bx0+i*g,y=by0+j*g;
     // descente seulement dans la zone et sur un anneau d'un nœud autour
     let need=zin[k];
     if(!need)for(let dj=-1;dj<=1&&!need;dj++)for(let di=-1;di<=1;di++){
       const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=nx||jj>=ny)continue;if(zin[jj*nx+ii]){need=1;break;}}
-    const z=need?drop.tip(x,y):-1/0;
+    const z=need?(zg?zg[k]:drop.tip(x,y)):-1/0;
     V[k]=[x,y,z];
     inside[k]=(zin[k]&&inWin(z))?1:0;
   }
@@ -85535,7 +86867,7 @@ function* faoGenScallopIt(mesh,o){
     const hm=+o.holeMax,seen=new Uint8Array(nv),plug=new Float32Array(nv).fill(NaN);
     let nPlug=0;
     for(let s0=0;s0<nv;s0++){
-      if(seen[s0]||inside[s0]||!zin[s0]||!(V[s0][2]>-1/0)||!(V[s0][2]<zb))continue;
+      if(seen[s0]||inside[s0]||!zin[s0]||!(V[s0][2]>-1/0)||!(V[s0][2]<zbW))continue;
       const comp=[s0];seen[s0]=1;let open=false,rim=-1/0,x0=1/0,x1=-1/0,y0=1/0,y1=-1/0;
       for(let q=0;q<comp.length;q++){const k=comp[q],i=k%nx,j=(k-i)/nx;
         if(V[k][0]<x0)x0=V[k][0];if(V[k][0]>x1)x1=V[k][0];if(V[k][1]<y0)y0=V[k][1];if(V[k][1]>y1)y1=V[k][1];
@@ -85543,7 +86875,7 @@ function* faoGenScallopIt(mesh,o){
         const nb=[k-1,k+1,k-nx,k+nx];
         for(let t=0;t<4;t++){const w=nb[t];
           if(inside[w]){ if(V[w][2]>rim)rim=V[w][2]; continue; }
-          if(!zin[w]||!(V[w][2]>-1/0)||!(V[w][2]<zb)){open=true;continue;} // bord de zone ou bosse : pas un trou
+          if(!zin[w]||!(V[w][2]>-1/0)||!(V[w][2]<zbW)){open=true;continue;} // bord de zone ou bosse : pas un trou
           if(!seen[w]){seen[w]=1;comp.push(w);}}}
       if(open||!(rim>-1/0))continue;
       if(Math.max(x1-x0,y1-y0)>hm+1e-9)continue;
@@ -85569,6 +86901,11 @@ function* faoGenScallopIt(mesh,o){
   // au lieu d'être découpées après coup (une remontée à chaque traversée).
   // (Un rectangle arrondi par zone a été essayé : un seul grand rectangle sur SIRAP-14-002,
   // 69 m de coupe et 58 min au lieu de 49 m et 41 min — non retenu.)
+  if(typeof o.restPret==='function'){
+    // précédentes pas encore finies (worker lancé en avance) : attendre leurs parcours
+    if(faoScEquipe&&faoScEquipe.attend)yield {faoEquipe:{q:'prec'}};
+    const z=o.restPret();o=Object.assign({},o,{restEng:z?z.eng:null,restMarge:z?z.marge:0});
+  }
   if(typeof o.restEng==='function'){
     const mg=Math.max(0,isFinite(+o.restMarge)?+o.restMarge:1);
     // lissage (Fred) : fermeture de rayon cl (zones voisines réunies, creux comblés), puis
@@ -86552,33 +87889,6 @@ function* faoGenScallopIt(mesh,o){
     if(open)out.push(P[n-1]);else out.push({x:out[0].x,y:out[0].y,z:out[0].z,cliff:out[0].cliff});
     return out;
   };
-  loops.forEach(function(lp){
-    let P=lp.pts.map(toolPt);
-    // boucle fermée : dernier = premier exactement, puis lissage (sauf boucle
-    // qui longe une falaise : sa position est imposée par la paroi)
-    if(lp.closed){P[P.length-1]={x:P[0].x,y:P[0].y,z:P[0].z};
-      let cl=false;for(let i=0;i<P.length;i++)if(P[i].cliff){cl=true;break;}
-      if(!cl)P=smoothLoop(P);else if(fin2)P=smoothMixed(P);
-      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp); // lentilles seulement (couture : crête déjà parcourue)
-      else if(fin2)P=roundV(P,false,lp);}
-    else if(fin2){P=smoothMixed(P,true);if(!lp.seam)P=roundV(P,true,lp);} // passes coupées (ouvertes) ; la couture suit la crête
-    if(fin2){const tc0=Date.now();P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);diag.msCoudes=(diag.msCoudes||0)+Date.now()-tc0;}
-    if(!lp.seam)lvlAdd(lp,P);
-    // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
-    const Q=[P[0]];
-    for(let i=1;i<P.length;i++){
-      const a=Q[Q.length-1],b=P[i];
-      const dl=Math.hypot(b.x-a.x,b.y-a.y);
-      if(dl>2){const ns=Math.ceil(dl/1);
-        for(let s=1;s<ns;s++){const x=a.x+(b.x-a.x)*s/ns,y=a.y+(b.y-a.y)*s/ns;
-          let z=zAt(x,y);if(!(z>-1/0))z=a.z+(b.z-a.z)*s/ns;Q.push({x:x,y:y,z:z});}}
-      Q.push(b);
-    }
-    lp.tp=conform(simplify(Q,tol));
-    let l=0;for(let i=1;i<lp.tp.length;i++)l+=Math.hypot(lp.tp[i].x-lp.tp[i-1].x,lp.tp[i].y-lp.tp[i-1].y,lp.tp[i].z-lp.tp[i-1].z);
-    lp.len=l;
-  });
-  vAxes();
   // V1.7.14 (Fred, 08/12, SIRAP-14-002 : « une parade que tu n'as pas encore trouvée » → passe
   // crayon) : au fond d'un petit congé (R3,3 avec la boule R3 : pli de 0,3 mm de rayon sur la
   // surface outil), les passes qui le traversent en biais laissent de petits restes ALIGNÉS sur
@@ -86657,7 +87967,86 @@ function* faoGenScallopIt(mesh,o){
     });
     diag.crayons=nC||undefined;
   };
-  {const tc0=Date.now();crayons();diag.msCrayons=Date.now()-tc0;diag.msAvant=tc0-t0;}
+  // V1.8.40 (Fred : « un grand moment sans rien entre l'ébauche 3D et la finition 3D », « envoyer
+  // les parcours par paquets ») : les passes sont posées en deux temps, indépendants d'une passe à
+  // l'autre, sauf l'arrondi des V (roundV : il regarde la passe d'avant) entre les deux.
+  const pose=function(lp){ // points d'outil et lissage
+    let P=lp.pts.map(toolPt);
+    // boucle fermée : dernier = premier exactement, puis lissage (sauf boucle
+    // qui longe une falaise : sa position est imposée par la paroi)
+    if(lp.closed){P[P.length-1]={x:P[0].x,y:P[0].y,z:P[0].z};
+      let cl=false;for(let i=0;i<P.length;i++)if(P[i].cliff){cl=true;break;}
+      if(!cl)P=smoothLoop(P);else if(fin2)P=smoothMixed(P);
+      if(lp.rest&&!lp.seam&&!lp.coupe)P=spikes(P,lp);} // lentilles seulement (couture : crête déjà parcourue)
+    else if(fin2)P=smoothMixed(P,true); // passes coupées (ouvertes) ; la couture suit la crête
+    return P;
+  };
+  const arrondi=function(P,lp){
+    if(!fin2)return P;
+    if(lp.closed)return (lp.rest&&!lp.seam&&!lp.coupe)?P:roundV(P,false,lp);
+    return lp.seam?P:roundV(P,true,lp);
+  };
+  const acheve=function(P,lp){ // coudes, recoupe et cordes conformes
+    if(fin2){const tc0=Date.now();P=coudes3(P,!lp.closed);P=coudes3(P,!lp.closed);diag.msCoudes=(diag.msCoudes||0)+Date.now()-tc0;}
+    // sous-échantillonnage de sécurité : segments ≤ 2 mm (Z suit la descente)
+    const Q=[P[0]];
+    for(let i=1;i<P.length;i++){
+      const a=Q[Q.length-1],b=P[i];
+      const dl=Math.hypot(b.x-a.x,b.y-a.y);
+      if(dl>2){const ns=Math.ceil(dl/1);
+        for(let s=1;s<ns;s++){const x=a.x+(b.x-a.x)*s/ns,y=a.y+(b.y-a.y)*s/ns;
+          let z=zAt(x,y);if(!(z>-1/0))z=a.z+(b.z-a.z)*s/ns;Q.push({x:x,y:y,z:z});}}
+      Q.push(b);
+    }
+    return {P:P,tp:conform(simplify(Q,tol))};
+  };
+  // ÉQUIPE : plusieurs workers font la même préparation, puis piochent les passes par paquets
+  // (la page distribue, src/88-fao-58). Chaque paquet rend la passe posée ET achevée comme si son
+  // V n'était pas arrondi ; le chef refait l'arrondi dans l'ordre et n'achève lui-même que les
+  // passes qu'il a changées. Même calcul, même résultat : identique au bit près.
+  let faits=null;
+  const COMPTES=['tips','coudes','splines','msCoudes'];
+  const compte=function(f){ // ce que f ajoute au diagnostic, sans l'y laisser
+    const av=COMPTES.map(function(k){const v=diag[k];diag[k]=undefined;return v;}),r=f(),d={};
+    COMPTES.forEach(function(k,i){if(diag[k])d[k]=diag[k];if(av[i]===undefined)delete diag[k];else diag[k]=av[i];});
+    return {r:r,d:d};
+  };
+  const ajoute=function(d){for(const k in d)diag[k]=(diag[k]||0)+d[k];};
+  const nPasses=loops.length;
+  if(faoScEquipe&&nPasses>3){
+    const unPaquet=function(ix){
+      if(ix===nPasses){crayons();const c=loops.splice(nPasses),n=diag.crayons;delete diag.crayons;return {ix:ix,cr:c,n:n};}
+      const lp=loops[ix],A=compte(function(){return pose(lp);}),B=compte(function(){return acheve(A.r,lp);});
+      return {ix:ix,P:A.r,dP:A.d,P2:B.r.P,tp:B.r.tp,dC:B.d};
+    };
+    let som=0,nPts=0;loops.forEach(function(lp){lp.pts.forEach(function(q){som+=q.p[0]*1.7+q.p[1]*2.3+q.p[2];});nPts+=lp.pts.length;});
+    const sig=nPasses+'|'+nPts+'|'+som,poids=loops.map(function(lp){return lp.pts.length;});
+    poids.push(Math.round(nPts*0.1)); // passe crayon
+    faits=new Map();let rendu=[];
+    for(;;){
+      const r=yield {faoEquipe:{q:'lot',sig:sig,poids:poids,rendu:rendu}};
+      rendu=[];
+      if(!r||!r.lot||!r.lot.length)break;
+      for(const ix of r.lot){const x=unPaquet(ix);if(faoScEquipe.chef)faits.set(ix,x);else rendu.push(x);}
+    }
+    if(!faoScEquipe.chef)return moves;
+    const r=yield {faoEquipe:{q:'tout',sig:sig}};
+    ((r&&r.res)||[]).forEach(function(x){faits.set(x.ix,x);});
+  }
+  loops.forEach(function(lp,ix){
+    const f=faits&&faits.get(ix);
+    let P0;if(f){P0=f.P;ajoute(f.dP);}else P0=pose(lp);
+    const P1=arrondi(P0,lp);let C;
+    if(f&&P1===P0){C={P:f.P2,tp:f.tp};ajoute(f.dC);}else C=acheve(P1,lp);
+    if(!lp.seam)lvlAdd(lp,C.P);
+    lp.tp=C.tp;
+    let l=0;for(let i=1;i<lp.tp.length;i++)l+=Math.hypot(lp.tp[i].x-lp.tp[i-1].x,lp.tp[i].y-lp.tp[i-1].y,lp.tp[i].z-lp.tp[i-1].z);
+    lp.len=l;
+  });
+  vAxes();
+  {const tc0=Date.now();const cr=faits&&faits.get(nPasses);
+    if(cr){cr.cr.forEach(function(lp){loops.push(lp);});diag.crayons=cr.n;}else crayons();
+    diag.msCrayons=Date.now()-tc0;diag.msAvant=tc0-t0;}
   yield moves;
   // distance au SEGMENT le plus proche (2026-10-14-006 : la distance au
   // sommet le plus proche voyait à 4,5 mm un anneau à 1 mm — Douglas-Peucker
@@ -87849,7 +89238,7 @@ function faoProtectParts(job,op){
 // qui vrille »).
 function faoProtectFn(job,op,kind,D,cr,laisse,model){
   const P=faoProtectParts(job,op);if(!P)return null;
-  const m=faoProtectM(op),L=(+laisse||0)+m;
+  const m=faoProtectM(op),L=Math.max(0,+laisse||0)+m; // V1.8.37 : laisse négative — les intouchables gardent toute leur marge
   const dR=faoScDropper(P.red,kind,D,kind==='flat'?0:cr,L);
   const dF=P.front?faoScDropper(P.front,kind,D,kind==='flat'?0:cr,L):null;
   const below=(dF&&model)?faoScDropper(model,'flat',0.4,0,0):null;
@@ -88661,7 +90050,7 @@ function* faoGenGeodesicIt(model,drive,o){
   const kind=o.kind||'ball';
   if(kind==='flat'){diag.flat=1;return moves;} // contact ponctuel exigé (boule / torique)
   const Rt=D/2;
-  const L=isFinite(+o.laisse)&&+o.laisse>0?+o.laisse:0;
+  const L=faoLaisseFin(o.laisse,kind==='bull'?Math.min(Rt,isFinite(+o.cornerR)?+o.cornerR:Rt):Rt); // V1.8.37 : négative permise
   const secu=isFinite(+o.secu)?+o.secu:5;
   const step=isFinite(+o.step)&&+o.step>0?+o.step:1;
   const tol=isFinite(+o.tol)&&+o.tol>0?+o.tol:0.005;
@@ -89127,7 +90516,7 @@ function faoGeoFiche(d,setup,op){
   d.appendChild(faoH('Matière à laisser (mm)'));
   const gM=faoRow();
   gM.appendChild(faoLab('Surépaisseur'));
-  gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(0,v);},48,0.1,'Matière laissée sur les faces choisies (mm). 0 = à la cote.'));
+  gM.appendChild(faoNumFx(op,'laisse',op.laisse,function(v){op.laisse=Math.max(faoLaisseMinOp(setup,op,'3d'),v);},48,0.1,'Matière laissée sur les faces choisies (mm). 0 = à la cote. Négative : la fraise creuse sous les faces (au plus le rayon de bout : '+faoLaisseMinOp(setup,op,'3d')+' mm avec cette fraise).'));
   d.appendChild(gM);
   const tG=faoToolById(setup,op.toolId);
   if(tG&&tG.kind==='flat'){
@@ -95623,15 +97012,16 @@ function faoSeqSafeOp(job,op,fr,mv,prev){
   return {out:out,prev:out.length?out[out.length-1]:prev};
 }
 function* faoOpMovesIt(op,job){
+  // V1.9.0 (essai WebGPU) : la réponse du pilote (carte graphique, faoGpuAsk) est transmise au calcul
   const fr=faoOpFrame(job,op),ec=faoEntryCfg(op);
   if(!fr&&!ec)return yield* faoOpMovesIt0(op,job);
   const it=fr?faoOpMovesIt0(op,faoOpJob(job,op,fr)):faoOpMovesIt0(op,job);
-  const step=()=>{const k=faoFrameCur,e=faoEntryCur;if(fr)faoFrameCur=fr;faoEntryCur=ec;try{return it.next();}finally{faoFrameCur=k;faoEntryCur=e;}};
+  const step=(a)=>{const k=faoFrameCur,e=faoEntryCur;if(fr)faoFrameCur=fr;faoEntryCur=ec;try{return it.next(a);}finally{faoFrameCur=k;faoEntryCur=e;}};
   let r=step();
   while(!r.done){
     const v=r.value;
-    yield (fr&&Array.isArray(v)&&v.length&&v[0]&&isFinite(+v[0].x))?faoMovesOpToPos(v,fr):v;
-    r=step();
+    const back=yield (fr&&Array.isArray(v)&&v.length&&v[0]&&isFinite(+v[0].x))?faoMovesOpToPos(v,fr):v;
+    r=step(back);
   }
   return fr?faoMovesOpToPos(r.value,fr):r.value;
 }
@@ -96731,27 +98121,137 @@ function faoBullRingSetup(M,BB,D,rc,laisse,zoneAt){
   const R=D/2,g=0.5; // grille de repérage (1 mm : 92 % au contact au lieu de 96 %, cordes sur les courbes)
   const R0=Math.max(0,R-rc);
   // descente torique EXACTE (faoTorusDropper) : contact du vrai tore
-  const dB=faoTorusDropper(M,D,rc,laisse);
-  const dF=faoScDropper(M,'flat',D,0,laisse);
+  // V1.8.39 : descentes préparées à la première question seulement — quand la carte
+  // graphique a rempli les deux grilles (faoBullRingGpuFill), seules les questions hors
+  // grille (tipB, tipF) les préparent
+  let dB0=null,dF0=null;
+  const dB=function(){return dB0||(dB0=faoTorusDropper(M,D,rc,laisse));};
+  const dF=function(){return dF0||(dF0=faoScDropper(M,'flat',D,0,laisse));};
   const x0=BB.x0-R,y0=BB.y0-R,nx=Math.ceil((BB.x1+R-x0)/g)+1,ny=Math.ceil((BB.y1+R-y0)/g)+1;
   const tF=new Float64Array(nx*ny).fill(NaN),tB=new Float64Array(nx*ny).fill(NaN);
-  const fAt=function(k){let v=tF[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dF.tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tF[k]=v;}return v;};
-  const bAt=function(k){let v=tB[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dB.tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tB[k]=v;}return v;};
-  const tipB=function(x,y){const v=dB.tip(x,y);return v>-1/0?v:-1e9;};
-  const tipF=function(x,y){const v=dF.tip(x,y);return v>-1/0?v:-1e9;};
-  return {g:g,x0:x0,y0:y0,nx:nx,ny:ny,rc:rc,D:D,fAt:fAt,bAt:bAt,tipB:tipB,tipF:tipF,zoneAt:zoneAt};
+  const fAt=function(k){let v=tF[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dF().tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tF[k]=v;}return v;};
+  const bAt=function(k){let v=tB[k];if(v!==v){const i=k%nx,j=(k-i)/nx;v=dB().tip(x0+i*g,y0+j*g);if(!(v>-1/0))v=-1e9;tB[k]=v;}return v;};
+  const tipB=function(x,y){const v=dB().tip(x,y);return v>-1/0?v:-1e9;};
+  const tipF=function(x,y){const v=dF().tip(x,y);return v>-1/0?v:-1e9;};
+  return {g:g,x0:x0,y0:y0,nx:nx,ny:ny,rc:rc,D:D,fAt:fAt,bAt:bAt,tipB:tipB,tipF:tipF,zoneAt:zoneAt,
+    tF:tF,tB:tB,M:M,laisse:laisse};
+}
+// V1.8.41 (Fred : « oui » à l'assemblage de l'ébauche par paquets) : calcul réparti — les workers
+// de couches rendent aussi leurs contours toriques (T), la cote de ceux-ci (Z) et les deux
+// grilles (G, la première couche seulement) ; l'assemblage les relit au lieu de tout redemander
+// à la carte graphique. Mêmes fonctions, mêmes entrées : parcours identique.
+function faoBullRingCle(C){
+  return C.cle||(C.cle=faoMeshSig(C.M)+'|'+[C.D,C.rc,C.laisse,C.x0,C.y0,C.nx,C.ny,C.zoneAt?1:0].join('|'));
+}
+function* faoBullRingGpuFill(C){
+  // V1.8.39 : les deux grilles de la passe torique (fraise droite, tore exact) calculées
+  // d'un coup par la carte graphique — mêmes cotes que fAt / bAt (src/88-fao-59)
+  if(!C||C.gpuDone||!(+C.laisse>=0))return; // laisse négative (V1.8.37) : JavaScript seul
+  C.gpuDone=true;
+  const kG=faoGeoMemo?'G|'+faoBullRingCle(C):null,G=kG?faoGeoMemo.get(kG):null;
+  if(G){C.tF.set(G.F);C.tB.set(G.B);return;}
+  const q={mesh:C.M,D:C.D,L:C.laisse,x0:C.x0,y0:C.y0,g:C.g,nx:C.nx,ny:C.ny};
+  const zF=yield* faoGpuAsk(Object.assign({kind:'drop',tool:'flat',r:0},q));
+  if(zF)for(let k=0;k<zF.length;k++){const v=zF[k];C.tF[k]=v>-1/0?v:-1e9;}
+  const zB=yield* faoGpuAsk(Object.assign({kind:'torus',rc:C.rc},q));
+  if(zB)for(let k=0;k<zB.length;k++){const v=zB[k];C.tB[k]=v>-1/0?v:-1e9;}
+  if(kG&&zF&&zB&&faoNivPart&&faoNivPart.i===0)faoGeoMemo.set(kG,{F:C.tF.slice(),B:C.tB.slice()});
+}
+// V1.8.39 (essai « regroupement ») : points de coupe de l'iso-ligne (cross de
+// faoBullRingRuns) calculés d'avance pour plusieurs cotes z, la fausse position menée
+// en parallèle sur toutes les arêtes coupées : à chaque tour, une seule question à la
+// carte graphique pour tous les points. Mêmes opérations, dans le même ordre, que cross :
+// mêmes points. Sans carte : rien (cross calcule comme avant).
+function* faoBullRingPrefetch(C,zs){
+  if(!C||!zs||!zs.length||!faoGpuMaybe()||!(+C.laisse>=0))return;
+  const nx=C.nx,ny=C.ny,g=C.g,eps=1e-6;
+  if(!C.pre)C.pre=new Map();
+  const J=[]; // tâches : [clé, Ax, Ay, Bx, By, zt, lo, hi, flo, fhi, side, it, carte]
+  const Pm=[];
+  for(let zi=0;zi<zs.length;zi++){
+    const z=zs[zi];
+    if(C.pre.has(z)||(faoGeoMemo&&faoGeoMemo.has('Z|'+faoBullRingCle(C)+'|'+z)))continue;
+    const mp=new Map();C.pre.set(z,mp);
+    const fe=new Map();
+    const feas=function(k){let v=fe.get(k);if(v!==undefined)return v;const f=C.fAt(k);
+      v=f<=z+eps?true:(f-C.rc>z+eps?false:C.bAt(k)<=z+eps);fe.set(k,v);return v;};
+    const add=function(a,b){ // a faisable, b non
+      const key=a<b?a*67108864+b:b*67108864+a;
+      if(mp.has(key))return;
+      const ia=a%nx,ja=(a-ia)/nx,ib=b%nx,jb=(b-ib)/nx;
+      // même cote de recherche que cross (V0.99.39 : relevée au-dessus du nœud faisable)
+      const tA=C.bAt(a);let zt=z-0.005;
+      if(tA>-1e8&&tA>zt-0.001)zt=Math.min(z+0.001,tA+0.001);
+      let flo=tA-zt,fhi=C.bAt(b)-zt;
+      if(!(flo<=0))flo=-1e-6; if(!(fhi>0))fhi=1e-6;
+      if(flo<-1e8)flo=-50;
+      const t={key:key,mp:mp,A:[C.x0+ia*g,C.y0+ja*g],B:[C.x0+ib*g,C.y0+jb*g],zt:zt,lo:0,hi:1,flo:flo,fhi:fhi,side:0,it:0,m:0};
+      mp.set(key,null);J.push(t);
+    };
+    const tri=function(a,b,c){
+      const fa=feas(a),fb=feas(b),fc=feas(c);
+      if(fa===fb&&fb===fc)return;
+      const V=[[a,fa],[b,fb],[c,fc]];
+      for(let q=0;q<3;q++){const u=V[q],w=V[(q+1)%3];if(u[1]!==w[1]){if(u[1])add(u[0],w[0]);else add(w[0],u[0]);}}
+    };
+    for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+      const a=j*nx+i,b=a+1,c=a+nx,d=c+1;
+      const fa=C.fAt(a),fb=C.fAt(b),fc=C.fAt(c),fd=C.fAt(d);
+      const lo=Math.min(fa,fb,fc,fd),hi=Math.max(fa,fb,fc,fd);
+      if(hi<=z+eps||lo-C.rc>z+eps)continue;
+      if(((i+j)&1)===0){tri(a,b,d);tri(a,d,c);}else{tri(a,b,c);tri(b,d,c);}
+    }
+  }
+  let act=J;
+  const t0=performance.now();let tours=0;
+  while(act.length){
+    const nxt=[];
+    for(let q=0;q<act.length;q++){const t=act[q];
+      if(t.it<8&&t.hi-t.lo>2e-4){
+        let m=(t.lo*t.fhi-t.hi*t.flo)/(t.fhi-t.flo);
+        if(!(m>t.lo&&m<t.hi))m=(t.lo+t.hi)/2;
+        t.m=m;nxt.push(t);
+      }else t.mp.set(t.key,[t.A[0]+(t.B[0]-t.A[0])*t.lo,t.A[1]+(t.B[1]-t.A[1])*t.lo]);
+    }
+    if(!nxt.length)break;
+    const X=new Float64Array(2*nxt.length);
+    for(let q=0;q<nxt.length;q++){const t=nxt[q];X[2*q]=t.A[0]+(t.B[0]-t.A[0])*t.m;X[2*q+1]=t.A[1]+(t.B[1]-t.A[1])*t.m;}
+    const Z=yield* faoGpuAsk({kind:'torus',mesh:C.M,D:C.D,rc:C.rc,L:C.laisse,pts:X});
+    tours++;
+    if(!Z){ // carte indisponible : on oublie tout, cross calculera
+      for(let zi=0;zi<zs.length;zi++)C.pre.delete(zs[zi]);
+      return;
+    }
+    for(let q=0;q<nxt.length;q++){const t=nxt[q],v=Z[q];
+      const fm=(v>-1/0?v:-1e9)-t.zt;
+      if(fm<=0){t.lo=t.m;t.flo=fm;if(t.side===-1)t.fhi/=2;t.side=-1;}else{t.hi=t.m;t.fhi=fm;if(t.side===1)t.flo/=2;t.side=1;}
+      t.it++;
+    }
+    act=nxt;
+  }
+  if(typeof faoGpuStat!=='undefined'){faoGpuStat.pre=(faoGpuStat.pre||0)+J.length;faoGpuStat.preMs=(faoGpuStat.preMs||0)+performance.now()-t0;faoGpuStat.preTours=(faoGpuStat.preTours||0)+tours;}
 }
 // Courbes « pointe outil réel = z » : morceaux où la fraise droite n'était PAS
 // au contact (écart > 0,03 mm), orientés matière à droite si avalant.
 function faoBullRingRuns(C,z,climb,all,rb){
+  if(!faoGeoMemo)return faoBullRingRuns0(C,z,climb,all,rb);
+  const k=faoBullRingCle(C)+'|'+z,kT='T|'+k+'|'+(climb?1:0)+(all?1:0)+'|'+(rb?[rb.z,rb.seuil,rb.bridge,rb.marche,rb.k,rb.h,rb.d].join(','):'');
+  const v=faoGeoMemo.get(kT);if(v)return faoMemoClone(v);
+  const r=faoBullRingRuns0(C,z,climb,all,rb);
+  faoGeoMemo.set(kT,faoMemoClone(r));faoGeoMemo.set('Z|'+k,1);
+  return r;
+}
+function faoBullRingRuns0(C,z,climb,all,rb){
   const nx=C.nx,ny=C.ny,g=C.g,eps=1e-6;
   // faisable (pointe réelle <= z) ; la fraise droite borne : tB <= tF, tB >= tF − rc
   const feas=function(k){const f=C.fAt(k);if(f<=z+eps)return true;if(f-C.rc>z+eps)return false;return C.bAt(k)<=z+eps;};
   const P=function(k){const i=k%nx,j=(k-i)/nx;return [C.x0+i*g,C.y0+j*g];};
-  const cut=new Map();
+  const cut=new Map(),pre=C.pre?C.pre.get(z):null;
   const cross=function(a,b){ // a faisable, b non
     const key=a<b?a*67108864+b:b*67108864+a;
     let c=cut.get(key);if(c)return c;
+    const pq=pre&&pre.get(key);
+    if(pq){c={key:key,p:[pq[0],pq[1]]};cut.set(key,c);return c;}
     // fausse position (Illinois) sur la pointe exacte, bornée par les nœuds
     // (valeurs déjà calculées) : 4 à 6 évaluations au lieu de 14 dichotomies
     // marge 5 µm ; V0.99.39 (retour « la dernière passe fait de drôles de zigzags ») :
@@ -97024,31 +98524,49 @@ function faoBullRingLevel(C,z,moves,o){
 // au dernier niveau (fond à la cote) la fraise droite y descendait, la torique non,
 // et la passe de faces suivait la frontière des deux, case par case (escalier de
 // 0,5 mm le long de toutes les parois). Laisse du fond = cotes du plan.
+/* V1.8.41 : LISTE DE NOMBRES qui grandit HORS du tas JavaScript commun. Les préparations des descentes
+   remplissaient des tableaux ordinaires par push : à chaque agrandissement, V8 recopie tout dans UN
+   bloc plus grand (50 Mo et plus sur SIRAP-14-002, trois par outil torique). Les 4 Go partagés par
+   tous les workers de l'onglet, morcelés, n'avaient parfois plus de place d'un seul tenant : onglet
+   arrêté (0xE0000008) alors que le worker n'occupait que 130 à 215 Mo, un passage sur trois juste
+   après l'ouverture. Un Float64Array garde ses nombres en dehors de ces 4 Go. */
+function faoListeNb(){
+  const L={a:new Float64Array(3072),n:0};
+  L.loge=function(k){ // place pour k nombres de plus ; rend le rang du premier (relire L.a ensuite)
+    const o=L.n,n=o+k;
+    if(n>L.a.length){const b=new Float64Array(Math.max(n,Math.ceil(L.a.length*1.6)));b.set(L.a);L.a=b;}
+    L.n=n;return o;
+  };
+  L.fin=function(){return L.a.slice(0,L.n);};
+  return L;
+}
 function faoTorusDropper(mesh,D,rc,laisse){
-  const L=isFinite(+laisse)&&+laisse>0?+laisse:0;
+  const L=faoLaisseFin(laisse,Math.max(0,D/2-rc)); // V1.8.37 : négative (finition parois) — cercle des centres réduit
   const R0=Math.max(0,D/2-rc)+L,rL=rc,reach=R0+rL+1e-6,cs=2;
   const V=mesh.v,T=mesh.t;
   let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
   for(let i=0;i<V.length;i++){const p=V[i];if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];}
   const ox=x0-reach,oy=y0-reach,nx=Math.ceil((x1-x0+2*reach)/cs)+1,ny=Math.ceil((y1-y0+2*reach)/cs)+1;
   // points : sommets + échantillons d'arêtes
-  const PX=[],PY=[],PZ=[];
+  const LP=faoListeNb(); // x, y, z à la suite
   const seen=new Set();
-  for(let i=0;i<V.length;i++){PX.push(V[i][0]);PY.push(V[i][1]);PZ.push(V[i][2]);}
-  const FA=[];
+  for(let i=0;i<V.length;i++){const o=LP.loge(3),a=LP.a;a[o]=V[i][0];a[o+1]=V[i][1];a[o+2]=V[i][2];}
+  const LFA=faoListeNb();
   for(let i=0;i<T.length;i++){
     const t=T[i],A=V[t[0]],B=V[t[1]],C=V[t[2]];
     for(let e=0;e<3;e++){const p=t[e],q=t[(e+1)%3],k=p<q?p*4194304+q:q*4194304+p;
       if(seen.has(k))continue;seen.add(k);
       const P=V[p],Q=V[q],l=Math.hypot(Q[0]-P[0],Q[1]-P[1],Q[2]-P[2]),n=Math.ceil(l/0.2);
-      for(let s=1;s<n;s++){const u=s/n;PX.push(P[0]+(Q[0]-P[0])*u);PY.push(P[1]+(Q[1]-P[1])*u);PZ.push(P[2]+(Q[2]-P[2])*u);}}
+      if(n>1){let o=LP.loge(3*(n-1));const a=LP.a;for(let s=1;s<n;s++){const u=s/n;a[o++]=P[0]+(Q[0]-P[0])*u;a[o++]=P[1]+(Q[1]-P[1])*u;a[o++]=P[2]+(Q[2]-P[2])*u;}}}
     const ux=B[0]-A[0],uy=B[1]-A[1],uz=B[2]-A[2],wx=C[0]-A[0],wy=C[1]-A[1],wz=C[2]-A[2];
     let fx=uy*wz-uz*wy,fy=uz*wx-ux*wz,fz=ux*wy-uy*wx;const fl=Math.hypot(fx,fy,fz);
     if(!(fl>1e-12))continue;fx/=fl;fy/=fl;fz/=fl;if(fz<0){fx=-fx;fy=-fy;fz=-fz;}
     if(fz<1e-6)continue; // verticale : sommets/arêtes suffisent
-    FA.push(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2],fx,fy,fz,Math.max(A[2],B[2],C[2]));
+    {const o=LFA.loge(13),a=LFA.a;a[o]=A[0];a[o+1]=A[1];a[o+2]=A[2];a[o+3]=B[0];a[o+4]=B[1];a[o+5]=B[2];a[o+6]=C[0];a[o+7]=C[1];a[o+8]=C[2];a[o+9]=fx;a[o+10]=fy;a[o+11]=fz;a[o+12]=Math.max(A[2],B[2],C[2]);}
   }
-  const nP=PX.length,nF=FA.length/13;
+  const nP=LP.n/3,nF=LFA.n/13,FA=LFA.fin();
+  const PX=new Float64Array(nP),PY=new Float64Array(nP),PZ=new Float64Array(nP);
+  for(let i=0;i<nP;i++){PX[i]=LP.a[3*i];PY[i]=LP.a[3*i+1];PZ[i]=LP.a[3*i+2];}
   const cellsP=new Array(nx*ny);
   for(let i=0;i<nP;i++){const ci=Math.floor((PX[i]-ox)/cs),cj=Math.floor((PY[i]-oy)/cs);const k=cj*nx+ci;(cellsP[k]||(cellsP[k]=[])).push(i);}
   for(let k=0;k<cellsP.length;k++)if(cellsP[k]){cellsP[k].sort(function(a,b){return PZ[b]-PZ[a];});cellsP[k]=Int32Array.from(cellsP[k]);}
@@ -103630,7 +105148,12 @@ function importGeoEntree(v){
 const IMPORT_WK_OCTETS=100000; // V1.7.55 : 1,5 Mo → 0,1 Mo (un filetage STEP de 0,17 Mo figeait 2,9 s)
 function importStepMesures(u8){
   // (exécuté dans le worker) les calculs d'importStepBuild → enregistrement d'importGeoEntree
-  const shape=importReadShape(u8);
+  // V1.8.34 : STEP coloré lu UNE fois (forme + couleurs, importLireStepCouleurs) ; sinon lecture simple
+  let L=null;try{L=importLireStepCouleurs(u8);}catch(e){L=null;}
+  try{return importStepMesuresDe(u8,L?L.shape:importReadShape(u8),L);}
+  finally{if(L)L.fin(false);}
+}
+function importStepMesuresDe(u8,shape,L){
   const geo=(lin,ang)=>{const T=occTriPos(shape,lin,ang,true);
     return {at:{position:{a:Float32Array.from(T.pos),n:3},normal:{a:Float32Array.from(occTriNormals(T)),n:3}},ud:{occGroups:T.groups}};};
   const f=geo(0.5,0.5);
@@ -103645,7 +105168,7 @@ function importStepMesures(u8){
   // En plus : un piège du worker (fonction absente) n'abandonne que ce calcul, pas la lecture
   const W=typeof self!=='undefined'&&self&&('__wkPiege' in self)?self:null,p0=W?W.__wkPiege:null;
   const essai=fn=>{let r=null;try{r=fn();}catch(e){r=null;}if(W&&W.__wkPiege!==p0){W.__wkPiege=p0;r=null;}return r;};
-  const cols=essai(()=>O?importStepColors(u8,O.nOcc):null);
+  const cols=essai(()=>O&&L?L.col(O.nOcc):null); // sans L : pas de couleur dans le fichier, ou lecture CAF en échec
   const edges=essai(()=>{const E=occSharpEdgesPlein(shape);return Array.isArray(E)&&E.length?E:null;}); // import neuf : jamais « seulement déplacé » (occRigidEdges)
   // arêtes et faces de référence pour l'assemblage (asmSkMemo, 46) : 4,2 s de plus sur la page sinon
   const sk=essai(()=>{const E=asmSkAretesDe(shape,undefined,0),L=asmSkFacesDe(shape,[],4000);
@@ -104362,11 +105885,28 @@ function importBodyColors(g,bodyId,lin){
    (pas de couleur dans le fichier, IGES, nombre d'occurrences différent). Seulement si le texte
    cite COLOUR_RGB : un STEP sans couleur ne paie rien. */
 function importStepColors(u8,nOcc){
-  if(!u8||!nOcc||importIsIges(u8)||typeof occt==='undefined'||!occt||!occt.STEPCAFControl_Reader)return null;
-  {let has=false;const n=u8.length;
-    for(let j=0;j<n&&!has;j+=65536){let t='';const e=Math.min(n,j+65536+16);for(let k=j;k<e;k+=8192)t+=String.fromCharCode.apply(null,u8.subarray(k,Math.min(e,k+8192)));if(t.indexOf('COLOUR_RGB')>=0)has=true;}
-    if(!has)return null;}
-  const path='/c.stp',bin=[],E=occt.TopAbs_ShapeEnum,T=occt.XCAFDoc_ColorType;
+  if(!nOcc)return null;
+  const L=importLireStepCouleurs(u8);if(!L)return null;
+  try{return L.col(nOcc);}finally{L.fin(true);}
+}
+function importStepACouleurs(u8){
+  // le texte cite COLOUR_RGB : un STEP sans couleur ne paie rien
+  if(!u8||importIsIges(u8)||typeof occt==='undefined'||!occt||!occt.STEPCAFControl_Reader)return false;
+  const n=u8.length;
+  for(let j=0;j<n;j+=65536){let t='';const e=Math.min(n,j+65536+16);for(let k=j;k<e;k+=8192)t+=String.fromCharCode.apply(null,u8.subarray(k,Math.min(e,k+8192)));if(t.indexOf('COLOUR_RGB')>=0)return true;}
+  return false;
+}
+/* V1.8.34 : LECTURE UNIQUE d'un STEP coloré (Fred, 17/12 : « Gros STEP » ; le fichier était lu deux fois, forme puis
+   couleurs — nha5289602 : 2 × 10 s). Le lecteur CAF rend la même forme que le lecteur simple, au bit près (BinTools,
+   vérifié sur les STEP du poste : essai D:\EssaiStepNatif\identite_tous.cjs) ; elle sert de solide de l'import.
+   → {shape (propriété de l'appelant, sauf fin(true)), col(nOcc), fin(avecForme)} ou null : sans couleur, IGES, échec
+   (lecture simple, importReadShape). */
+function importLireStepCouleurs(u8){
+  if(!importStepACouleurs(u8))return null;
+  const path='/c.stp',bin=[];
+  let sh=null,CT=null;
+  const fin=avecForme=>{bin.reverse().forEach(h=>{try{h.delete();}catch(e){}});bin.length=0;
+    if(avecForme&&sh)try{sh.delete();}catch(e){}try{occt.FS.unlink(path);}catch(e){}};
   try{
     try{occt.FS.unlink(path);}catch(e){}
     occt.FS.writeFile(path,u8);
@@ -104376,9 +105916,16 @@ function importStepColors(u8,nOcc){
     const r=occBinPush(bin,new occt.STEPCAFControl_Reader());
     r.SetColorMode(true);r.SetNameMode(false);r.SetLayerMode(false);r.SetPropsMode(false);
     r.ReadFile(path);
-    if(!r.Transfer(H,occBinPush(bin,new occt.Message_ProgressRange())))return null;
-    const sh=r.Reader().OneShape();if(!sh||sh.IsNull())return null;occBinPush(bin,sh);
-    const CT=occt.XCAFDoc_DocumentTool.ColorTool(D.Main()).get();
+    if(!r.Transfer(H,occBinPush(bin,new occt.Message_ProgressRange()))){fin(false);return null;}
+    sh=r.Reader().OneShape();if(!sh||sh.IsNull()){fin(true);return null;}
+    try{occt.FS.unlink(path);}catch(e){}
+    CT=occt.XCAFDoc_DocumentTool.ColorTool(D.Main()).get();
+  }catch(e){fin(true);return null;}
+  return {shape:sh,fin,col:nOcc=>importStepColorsDe(sh,CT,nOcc)};
+}
+function importStepColorsDe(sh,CT,nOcc){
+  const bin=[],E=occt.TopAbs_ShapeEnum,T=occt.XCAFDoc_ColorType;
+  try{
     // le noyau rend du RVB linéaire ; le fichier (et nos couleurs) sont en sRGB : 176/255 = 0,69 → 0,43
     const s8=v=>{v=Math.max(0,Math.min(1,+v||0));const s=v<=0.0031308?12.92*v:1.055*Math.pow(v,1/2.4)-0.055;return Math.round(Math.max(0,Math.min(1,s))*255);};
     const hexOf=c=>(s8(c.Red())<<16)|(s8(c.Green())<<8)|s8(c.Blue());
@@ -104404,7 +105951,7 @@ function importStepColors(u8,nOcc){
     if(out.length!==nOcc||!out.some(v=>v>=0))return null;
     return out;
   }catch(e){return null;}
-  finally{bin.reverse().forEach(h=>{try{h.delete();}catch(e){}});try{occt.FS.unlink(path);}catch(e){}}
+  finally{bin.reverse().forEach(h=>{try{h.delete();}catch(e){}});}
 }
 /* ---- V0.99.40 : couleur choisie PIÈCE PAR PIÈCE (f.occCol = {n° d'occurrence: 0xRRGGBB}) ----
    « Pour un STEP ou IGES importé en assemblage qui comporte plusieurs corps, il faut changer leur

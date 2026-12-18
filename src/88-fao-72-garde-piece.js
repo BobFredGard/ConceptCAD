@@ -172,16 +172,39 @@ function faoGardeMove(I,p,m,tr,tol){
 }
 // Contrôle + réparation : rend {mv, n (passages retirés), d (écart maxi, mm), at:[x,y,z], ms}
 function faoGardePiece(mv,mesh,o){
+  // version synchrone (tests, pilotes synchrones, contrôle du programme) : processeur seul
+  const it=faoGardePieceIt(mv,mesh,o);
+  let r;while(!(r=it.next()).done){}
+  return r.value;
+}
+function* faoGardePieceIt(mv,mesh,o){
   const t0=Date.now(),res={mv:mv,n:0,d:0,at:null,nr:0,ms:0};
   if(!mv||mv.length<2||!mesh||!mesh.v||!mesh.t||!mesh.t.length)return res;
   const R=+o.D/2;if(!(R>0))return res;
   const tol=Math.max(FAO_GARDE_TOL,+o.tol||0),secu=+o.secu;
   const tr=faoGardeTranches(R,o.kind,o.cornerR);
+  const skip=function(k){const p=mv[k-1],m=mv[k];
+    return (o.rapOnly&&!m.r)||(Math.abs(m.x-p.x)<1e-12&&Math.abs(m.y-p.y)<1e-12&&Math.abs(m.z-p.z)<1e-12);};
+  // essai WebGPU (src/88-fao-73) : la carte écarte les déplacements nettement hors de la pièce ;
+  // sur[k] = 1 : sûr (le calcul exact y trouverait 0), sinon refait ci-dessous
+  let sur=null;
+  if(typeof faoGpuMaybe==='function'&&faoGpuMaybe()){
+    const SG=[],own=[];
+    for(let k=1;k<mv.length;k++){if(skip(k))continue;
+      const P=faoGardePts(mv[k-1],mv[k]);
+      for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];SG.push(a[0],a[1],b[0],b[1],Math.min(a[2],b[2]));own.push(k);}}
+    const J=own.length?(yield* faoGpuAsk({kind:'garde',mesh:mesh,segs:Float64Array.from(SG),tr:tr,tol:tol,c:Math.max(1,R)})):null;
+    if(J&&J.length===own.length){
+      sur=new Uint8Array(mv.length).fill(1);
+      for(let q=0;q<own.length;q++)if(!(J[q]>FAO_GARDE_GPU_JEU))sur[own[q]]=0;
+      let nr=0;for(let k=1;k<mv.length;k++)if(!sur[k]&&!skip(k))nr++;
+      if(typeof faoGpuStat!=='undefined'){faoGpuStat.gardeSeg=(faoGpuStat.gardeSeg||0)+own.length;faoGpuStat.gardeRefait=(faoGpuStat.gardeRefait||0)+nr;}
+    }
+  }
   const I=faoGardeIndex(mesh,Math.max(1,R));
   const bad=new Uint8Array(mv.length);let nb=0;
   for(let k=1;k<mv.length;k++){const p=mv[k-1],m=mv[k];
-    if(o.rapOnly&&!m.r)continue;
-    if(Math.abs(m.x-p.x)<1e-12&&Math.abs(m.y-p.y)<1e-12&&Math.abs(m.z-p.z)<1e-12)continue;
+    if(skip(k)||(sur&&sur[k]))continue;
     const e=faoGardeMove(I,p,m,tr,tol);
     if(e>0){bad[k]=1;nb++;if(e>res.d){res.d=e;res.at=[m.x,m.y,m.z];}}}
   res.ms=Date.now()-t0;
@@ -245,12 +268,17 @@ function faoGardeSeqText(L){
 }
 // Dispatch : contrôle d'une opération (op.garde pour la fiche)
 function faoGardeOp(mv,op,job,D,tool,secu){
+  const it=faoGardeOpIt(mv,op,job,D,tool,secu);
+  let r;while(!(r=it.next()).done){}
+  return r.value;
+}
+function* faoGardeOpIt(mv,op,job,D,tool,secu){
   try{delete op.garde;}catch(e){}
   const mode=(mv&&mv.length)?faoGardeOn(op,job,tool):false;
   if(!mode)return mv;
   let am=null;try{am=faoReel(function(){return faoActiveMesh(job,true);});}catch(e){am=null;} // V1.5.33 : toujours la vraie pièce
   if(!am||!am.mesh)return mv;
-  const r=faoGardePiece(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:faoGardeTol(op,tool),secu:secu});
+  const r=yield* faoGardePieceIt(mv,am.mesh,{D:D,kind:tool&&tool.kind,cornerR:tool&&tool.cornerR,tol:faoGardeTol(op,tool),secu:secu});
   try{op.garde={n:r.n,nr:r.nr,d:Math.round(r.d*1000)/1000,at:r.at?r.at.map(function(v){return Math.round(v*100)/100;}):null,ms:r.ms,
     signale:mode==='signale'?1:0};}catch(e){}
   return mode==='retire'?r.mv:mv;

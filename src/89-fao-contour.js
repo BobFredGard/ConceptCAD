@@ -612,7 +612,9 @@ function faoContourRows(d,setup,op){
   }
   d.appendChild(faoH('Matière à laisser (mm)'));
   const rR=faoRow();
-  rR.appendChild(faoLab('Parois')); rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1,'Surépaisseur laissée sur la paroi (0 = à la cote).'));
-  rR.appendChild(faoLab('Fond')); rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,'Surépaisseur au-dessus du Bas.'));
+  // V1.8.37 : négative permise (passe de finition), au plus le rayon de la fraise
+  const lmC=faoLaisseMinOp(setup,op,'2d');
+  rR.appendChild(faoLab('Parois')); rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(lmC,v);},44,0.1,'Surépaisseur laissée sur la paroi (0 = à la cote ; négative : au-delà de la cote, jusqu’à '+lmC+' mm).'));
+  rR.appendChild(faoLab('Fond')); rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(lmC,v);},44,0.1,'Surépaisseur au-dessus du Bas (négative : sous le Bas, jusqu’à '+lmC+' mm).'));
   d.appendChild(rR);
 }

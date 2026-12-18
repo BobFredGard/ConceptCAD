@@ -715,6 +715,16 @@ const FAO_SDFG_FS=[
   'varying vec3 vSdPos;',
   'vec3 sdNv; vec4 sdPv; float sdDepth; float faoTcId;',
   'float sdF(vec3 p){ vec3 uvw=((p-sdLo)/sdP+0.5)/sdN3; return (texture(sdT,uvw).r*2.0-1.0)*sdTR; }',
+  'float faoSdTc(vec3 q){', // V1.8.36 : outil choisi au point, vote pondéré des 8 échantillons voisins côté vide (frontières lisses, sans marches ni débord)
+  '  vec3 g=(q-sdLo)/sdP; vec3 fl=floor(g); vec3 t=g-fl; vec3 n1=sdN3-1.0;',
+  '  float id[8]; float w[8];',
+  '  for(int k=0;k<8;k++){ vec3 o=vec3(float(k&1),float((k>>1)&1),float((k>>2)&1)); ivec3 c=ivec3(clamp(fl+o,vec3(0.0),n1));',
+  '    vec3 b=mix(1.0-t,t,o); float v=texelFetch(sdI,c,0).r*255.0; id[k]=v;',
+  '    w[k]=(v>0.5&&texelFetch(sdT,c,0).r>0.5)?b.x*b.y*b.z:0.0; }',
+  '  float best=texture(sdI,(g+0.5)/sdN3).r*255.0; float bw=1e-6;',
+  '  for(int k=0;k<8;k++){ float s=0.0; for(int j=0;j<8;j++){ if(abs(id[j]-id[k])<0.5)s+=w[j]; } if(s>bw){bw=s;best=id[k];} }',
+  '  return best;',
+  '}',
   'void sdMarch(){',
   '  vec3 ro=(sdInvModel*vec4(cameraPosition,1.0)).xyz; vec3 rd=normalize(vSdPos-ro);',
   '  vec3 ird=1.0/rd; vec3 t0=(sdMin-ro)*ird; vec3 t1=(sdMax-ro)*ird; vec3 tmn=min(t0,t1); vec3 tmx=max(t0,t1);',
@@ -728,7 +738,7 @@ const FAO_SDFG_FS=[
   '  vec3 p=ro+rd*hi; float e=sdP*0.75;',
   '  vec3 g=vec3(sdF(p+vec3(e,0.0,0.0))-sdF(p-vec3(e,0.0,0.0)),sdF(p+vec3(0.0,e,0.0))-sdF(p-vec3(0.0,e,0.0)),sdF(p+vec3(0.0,0.0,e))-sdF(p-vec3(0.0,0.0,e)));',
   '  vec3 n=(dot(g,g)>1e-12)?normalize(g):-rd;',
-  '  vec3 qi=p+n*sdP*0.6; faoTcId=texture(sdI,((qi-sdLo)/sdP+0.5)/sdN3).r*255.0;', // côté vide : là où l'outil est passé
+  '  vec3 qi=p+n*sdP*0.6; faoTcId=faoSdTc(qi);', // côté vide : là où l'outil est passé
   '  sdNv=normalize(sdNormalMat*n); sdPv=sdModelView*vec4(p,1.0);',
   '  vec4 clip=sdProj*sdPv; sdDepth=(clip.z/clip.w)*0.5+0.5;',
   '  if(first&&tIn>0.0)sdDepth+=2e-6;', // face du brut : coplanaire avec le fantôme du brut → léger recul

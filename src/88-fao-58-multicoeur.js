@@ -149,8 +149,13 @@ function faoWkPrincipal(){
     });
     return (doc.fao.setups||[]).find(function(s){return s.id===m.setupId;});
   };
-  self.onmessage=function(ev){
+  let precVenu=null,precAtt=null; // lancé en avance : parcours des précédentes, envoyés dès qu'ils sont finis
+  let equipeAtt=null; // V1.8.40 : réponse attendue de la page (paquet de passes)
+  self.onmessage=async function(ev){
     const m=ev.data||{};
+    if(m.t==='gpuRes'){ faoGpuRelaisRecu(m); return; }
+    if(m.t==='prec'){ precVenu=m; if(precAtt){ const f=precAtt; precAtt=null; f(); } return; }
+    if(m.t==='equipeRes'){ const f=equipeAtt; equipeAtt=null; if(f)f(m); return; }
     if(m.t==='seq'){
       // V0.99.48 : séquence du posage (liaisons, retrait minimum) — faoSeqSafe, comme la page
       try{
@@ -173,6 +178,8 @@ function faoWkPrincipal(){
       return;
     }
     if(m.t!=='job')return;
+    if(m.nogpu)faoGpuOff=true; // ?nogpu de la page, ou carte absente : JavaScript aussi ici
+    else faoGpuRelaisOn=true; // la page seule parle à la carte
     try{
       const job=poser(m);
       const op=job&&(job.ops||[]).find(function(o){return o.id===m.opId;});
@@ -183,11 +190,24 @@ function faoWkPrincipal(){
       // rendre la mémoire des parois ; m.memo : calcul final, mémoire des autres workers reprise
       faoNivPart=(m.niv&&m.niv.n>1)?{n:+m.niv.n,i:+m.niv.i}:null;
       faoGeoMemo=(faoNivPart||m.memo)?new Map(m.memo||[]):null;
+      faoScEquipe=m.equipe||null;
       self.__wkArme=true;
       const it=faoOpMovesIt(op,job);
       let n=0,r=it.next();
       while(!r.done){
         const a=r.value;
+        // V1.8.39 : demande de carte graphique — passée à la page, seule à parler à la carte (sinon JavaScript)
+        if(faoGpuIsAsk(a)){ r=it.next(await faoGpuRelais(a.faoGpu)); continue; }
+        // V1.8.40 : finition en équipe — paquet de passes suivant, ou résultats des autres
+        if(a&&a.faoEquipe&&a.faoEquipe.q==='prec'){
+          if(!precVenu)await new Promise(function(res){ precAtt=res; });
+          prec=precVenu.prec; r=it.next(); continue;
+        }
+        if(a&&a.faoEquipe){
+          const rep=await new Promise(function(res){ equipeAtt=res; self.postMessage({t:'equipe',opId:m.opId,req:a.faoEquipe}); });
+          if(!m.equipe.chef&&!(rep.lot&&rep.lot.length)){ self.__wkArme=false; self.postMessage({t:'equipefin',opId:m.opId}); return; }
+          r=it.next(rep); continue;
+        }
         if(Array.isArray(a)&&a.length>n&&m.flux){
           self.postMessage({t:'flux',opId:m.opId,delta:a.slice(n)});
           n=a.length;
@@ -366,6 +386,40 @@ function faoWkNivNb(op,job){
   const nL=Math.ceil(H/ap-1e-9);
   return Math.max(0,Math.min(c,nL,8));
 }
+/* ----- V1.8.40 : finition 3D (crêtes constantes) en ÉQUIPE -----
+   Fred : « envoyer / traiter les parcours par paquets ». La finition partait d'un bloc sur un seul
+   cœur (33 s sur SIRAP-14-002, dont 25 à poser les passes sur la surface). Le chef et ses aides font
+   la même préparation, puis demandent à la page le paquet de passes suivant dès qu'ils ont fini le
+   leur ; le chef assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part. */
+const FAO_WK_AIDES=5; // au plus, en plus du chef
+function faoWkAidesNb(op){
+  if(!op||op.type!=='geofinish'||op.traj!=='scallop')return 0;
+  return Math.max(0,Math.min(FAO_WK_AIDES,faoWkNbCoeurs()-1));
+}
+function faoWkEquipe(){ return {sig:null,file:[],poids:[],lot:0,tenus:new Map(),res:[],chef:null,fermer:[],fini:false}; }
+function faoWkEquipeRep(w,r){ try{ w.postMessage(Object.assign({t:'equipeRes'},r)); }catch(e){} }
+function faoWkEquipeVoir(E){
+  // le chef attend que tout ce qui est distribué soit rendu (ou perdu)
+  if(!E.chef||E.tenus.size)return;
+  const w=E.chef,R=E.res; E.chef=null; E.res=[];
+  faoWkEquipeRep(w,{res:R});
+}
+function faoWkEquipeRecu(E,w,q){
+  if(E.sig===null){
+    E.sig=q.sig; E.poids=q.poids||[];
+    E.file=E.poids.map(function(p,i){ return i; }).sort(function(a,b){ return E.poids[b]-E.poids[a]||a-b; });
+    E.lot=E.poids.reduce(function(a,b){ return a+b; },0)/48;
+  }
+  E.tenus.delete(w);
+  if(E.sig!==q.sig){ faoWkEquipeRep(w,{lot:[],res:[]}); faoWkEquipeVoir(E); return; } // préparation différente : rien en commun
+  (q.rendu||[]).forEach(function(x){ E.res.push(x); });
+  if(q.q==='tout'){ E.chef=w; faoWkEquipeVoir(E); return; }
+  const lot=[]; let p=0;
+  while(E.file.length&&(!lot.length||p+E.poids[E.file[0]]<=E.lot)){ const i=E.file.shift(); lot.push(i); p+=E.poids[i]; }
+  if(lot.length)E.tenus.set(w,lot);
+  faoWkEquipeRep(w,{lot:lot});
+  faoWkEquipeVoir(E);
+}
 function faoWkNbCoeurs(){
   // V1.8.6 : cœurs laissés libres (cpuLibres) et workers du PLAN déjà au travail décomptés
   const hlr=typeof hlrWks!=='undefined'&&Array.isArray(hlrWks)?hlrWks.filter(function(me){ return me&&me.job; }).length:0;
@@ -381,7 +435,7 @@ function faoWkNbCoeurs(){
    seul le nombre de calculs simultanés baisse quand la mémoire manque.
    Poids mesurés sur STEP.conceptcad (pointe du tas, Node) : couche d'ébauche 3D 410 à 590 Mo,
    ébauche entière 1,1 à 1,4 Go, finition 65 à 140 Mo. */
-const FAO_WK_POIDS={rough3d:900,couche:600,geofinish:200,geodesic:200,defaut:300};
+const FAO_WK_POIDS={rough3d:900,couche:600,geofinish:300,geodesic:200,defaut:300};
 function faoWkPoids(op,job,corps,niv){
   let p=niv?FAO_WK_POIDS.couche:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut);
   // maillages envoyés à CE worker (faoWkCorpsPour) : copiés, puis remis en points et
@@ -395,15 +449,62 @@ function faoWkPoids(op,job,corps,niv){
   }catch(e){}
   return Math.round(p);
 }
-function faoWkBudget(){
+/* V1.8.38 : l'onglet entier a aussi sa limite (≈ 8 Go sous Chrome, mesuré : SIRAP-14-002 plantait
+   à 8,2 Go). Le tas JavaScript n'en est qu'une part : chaque noyau OCCT (page, aperçu des congés,
+   suppression de face, vues du PLAN) a sa propre mémoire, hors tas. Le budget retient donc aussi
+   FAO_WK_ONGLET_MO moins la page (tas + noyau) et FAO_WK_NOYAU_MO par noyau de worker en vie. */
+const FAO_WK_ONGLET_MO=7000,FAO_WK_NOYAU_MO=350;
+function faoWkNoyaux(){
+  // noyaux OCCT des workers en vie (au travail ou au repos)
+  let n=0;
+  try{ if(typeof hlrWks!=='undefined'&&Array.isArray(hlrWks))n+=hlrWks.length; }catch(e){}
+  try{ if(typeof apWk!=='undefined'&&apWk)n++; }catch(e){}
+  try{ if(typeof delWk!=='undefined'&&delWk)n++; }catch(e){}
+  return n;
+}
+function faoWkTasPris(){
+  // Mo de tas JavaScript occupés par la page (400 sans mesure)
+  try{ const m=performance.memory; if(m&&m.jsHeapSizeLimit>0)return m.usedJSHeapSize/1048576; }catch(e){}
+  return 400;
+}
+function faoWkBudget(pris0,detail){
   // Mo laissés aux workers : 75 % du tas commun (4 Go au plus), moins la page elle-même et ses
   // déchets à venir (1,5 fois ce qu'elle occupe) ; sans mesure (Firefox, Safari) : page à 400 Mo
-  let lim=4096,pris=400;
+  // pris0 : tas relevé au lancement (les déchets de la page en cours de calcul ne comptent pas)
+  let lim=4096,pris=pris0===undefined?faoWkTasPris():pris0,noyau=0;
   try{
     const m=performance.memory;
-    if(m&&m.jsHeapSizeLimit>0){ lim=m.jsHeapSizeLimit/1048576; pris=m.usedJSHeapSize/1048576; }
+    if(m&&m.jsHeapSizeLimit>0)lim=m.jsHeapSizeLimit/1048576;
   }catch(e){}
-  return Math.max(0,Math.min(lim,4096)*0.75-1.5*pris);
+  try{ if(typeof occt!=='undefined'&&occt&&occt.HEAP8)noyau=occt.HEAP8.length/1048576; }catch(e){}
+  const tas=Math.min(lim,4096)*0.75-1.5*pris-faoWkTasAutres();
+  const onglet=FAO_WK_ONGLET_MO-noyau-1.5*pris-FAO_WK_NOYAU_MO*faoWkNoyaux();
+  if(detail)return {tas:tas,onglet:onglet};
+  return Math.max(0,Math.min(tas,onglet));
+}
+/* V1.8.40 : la vraie cause des arrêts de l'onglet (code 0xE0000008), mesurée worker par worker sur
+   SIRAP-14-002 : juste après l'ouverture, le tas commun de 4 Go portait déjà 3,1 Go AVANT la
+   régénération — 16 workers du PLAN au repos (≈ 130 Mo de tas chacun), l'aperçu des congés, les fils
+   du noyau multicœur. Le budget ne retirait que la page : 3 régénérations sur 5 tuaient l'onglet.
+   Un worker arrêté ne rend pas sa mémoire tout de suite : il compte encore FAO_WK_RENDU_MS. */
+const FAO_WK_TAS_NOYAU=150,FAO_WK_TAS_FILS=100,FAO_WK_RENDU_MS=1500;
+let faoWkRendus=[]; // dates d'arrêt des workers du PLAN
+function faoWkTasAutres(){
+  // Mo du tas commun tenus par les autres workers de la page
+  const t=Date.now();
+  faoWkRendus=faoWkRendus.filter(function(x){ return t-x<FAO_WK_RENDU_MS; });
+  let n=(faoWkNoyaux()+faoWkRendus.length)*FAO_WK_TAS_NOYAU;
+  try{ if(typeof crossOriginIsolated!=='undefined'&&crossOriginIsolated)n+=FAO_WK_TAS_FILS; }catch(e){}
+  return n;
+}
+function faoWkPlace(pris0,besoin){
+  // noyaux du PLAN au repos arrêtés seulement s'il manque de la place pour `besoin` Mo de calculs, et pas plus
+  try{
+    if(typeof hlrWkLiberer!=='function')return;
+    const d=faoWkBudget(pris0,true);
+    const n=Math.max(Math.ceil((besoin-d.tas)/FAO_WK_TAS_NOYAU),Math.ceil((besoin-d.onglet)/FAO_WK_NOYAU_MO));
+    if(n>0)for(let k=hlrWkLiberer(n);k>0;k--)faoWkRendus.push(Date.now());
+  }catch(e){}
 }
 
 // ----- répartition -----
@@ -484,19 +585,53 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     liste.forEach(function(o){ attend.set(o,(faoWkPrecOps(o,job)||[]).filter(function(q){ return liste.indexOf(q)>=0; })); });
     const pret=function(o){ return (attend.get(o)||[]).every(function(q){ return faites.has(q); }); };
     const perdue=function(o){ return (attend.get(o)||[]).some(function(q){ return ratees.has(q); }); };
-    const nb=Math.min(faoWkNbCoeurs(),total);
+    const aides=[]; // V1.8.40 : aides des finitions en équipe, lancées en dernier
+    let nbAides=0;
+    liste.forEach(function(o){ nbAides=Math.max(nbAides,faoWkAidesNb(o)); });
+    const nb=Math.min(faoWkNbCoeurs(),total+nbAides);
     // V0.99.79 : budget mémoire des workers (Mo) — voir faoWkBudget
-    const budget=faoWkBudget();
+    // V1.8.40 (« beaucoup plus long ») : place recomptée à chaque lancement. Comptée une seule fois
+    // au départ, pendant que le PLAN travaillait, elle restait nulle : un calcul à la fois jusqu'au bout.
+    // La page se vide peu après le départ (450 → 210 Mo mesurés) : le plus petit relevé compte.
+    let pris0=faoWkTasPris();
     let charge=0,pic=0;
     // Un autre rafraîchissement a pris la main : on n'attend pas la fin d'une opération longue
-    const veille=setInterval(function(){ if(estCaduc())suite(); },250);
+    const veille=setInterval(function(){ if(estCaduc()||(enCours>0&&enCours<nb&&(sous.length||file.length||aides.length)))suite(); },250);
     let miens=[]; // SES workers : le calcul suivant a peut-être déjà démarré les siens
     const termine=function(){
       clearInterval(veille);
       fini(rangees);
     };
+    // V1.8.40 (Fred : « dès qu'une première partie est réalisée, cela suffit peut-être pour la
+    // déclencher ») : une finition en équipe part AVANT la fin de ses précédentes s'il reste des cœurs
+    // et de la place. Elle prépare la surface d'outil, puis attend leurs parcours ({t:'prec'}).
+    const avances=new Set(); // chefs et aides en attente : {t, w, annuler}
+    const avancer=function(){
+      avances.forEach(function(A){
+        const o=A.t.op;
+        if(perdue(o)||!pret(o))return;
+        const p=faoWkPrec(o,job); avances.delete(A);
+        if(!p){ A.annuler(); return; }
+        try{ A.w.postMessage({t:'prec',prec:p}); }catch(e){ A.annuler(); }
+      });
+      avances.forEach(function(A){ if(perdue(A.t.op)){ avances.delete(A); A.annuler(); } });
+    };
+    const reprendre=function(){ // de la place pour une tâche prête : les avances sont rendues, puis relancées à leur tour
+      const L=Array.from(avances); avances.clear();
+      L.forEach(function(A){ A.annuler(true); });
+      return L.length>0;
+    };
+    const attendu=function(){ // Mo des tâches qui pourraient partir maintenant
+      const L=[];
+      sous.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,t.niv)); });
+      file.forEach(function(o){ if(!pret(o)&&!faoWkAidesNb(o))return;
+        const n=couches.get(o)||1,q=faoWkPoids(o,job,corps,n>1?{n:n,i:0}:null); for(let k=0;k<n;k++)L.push(q); });
+      aides.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,null)); });
+      return L.slice(0,nb-enCours).reduce(function(a,b){ return a+b; },0);
+    };
     const suite=function(){
       if(stop)return;
+      avancer();
       if(estCaduc()){
         stop=true;
         miens.forEach(function(w){ try{ w.terminate(); }catch(e){} });
@@ -506,12 +641,26 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       }
       // précédente ratée : calcul normal, après elle (boucle habituelle)
       for(let i=file.length-1;i>=0;i--)if(perdue(file[i])){ ratees.add(file[i]); file.splice(i,1); finies++; }
+      let budget=0;
+      if(enCours<nb&&(sous.length||file.length||aides.length)){ pris0=Math.min(pris0,faoWkTasPris()); faoWkPlace(pris0,charge+attendu()); budget=faoWkBudget(pris0); }
       while(enCours<nb){
         let t=null,fi=-1;
         if(sous.length)t=sous[0];
+        else if((fi=file.findIndex(pret))<0){
+          if(!enCours)break;
+          if(aides.length)t=aides[0];
+          else{
+            const k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); });
+            if(k<0)break;
+            fi=k; t={op:file[k]};
+          }
+          // en avance : garder un cœur et la place de l'ébauche qui doit encore s'assembler
+          if(!pret(t.op)){
+            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null)>budget)break;
+            t.avance=true;
+          }
+        }
         else{
-          fi=file.findIndex(pret);
-          if(fi<0)break;
           const o=file[fi];
           const n=couches.get(o);
           if(n){
@@ -525,8 +674,12 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         // V0.99.79 : mémoire partagée par tous les workers de la page — on attend qu'un
         // worker finisse plutôt que de dépasser le budget (le premier part toujours)
         const p=faoWkPoids(t.op,job,corps,t.niv);
-        if(enCours>0&&charge+p>budget)break;
-        if(fi<0)sous.shift(); else file.splice(fi,1);
+        if(enCours>0&&charge+p>budget){ if(!t.avance&&!t.aide&&reprendre())continue; break; }
+        if(t.aide)aides.shift(); else if(fi<0)sous.shift(); else file.splice(fi,1);
+        if(!t.aide&&!t.niv){
+          const na=faoWkAidesNb(t.op);
+          if(na>0){ t.equipe=faoWkEquipe(); for(let k=0;k<na;k++)aides.push({op:t.op,aide:true,equipe:t.equipe}); }
+        }
         t.poids=p;
         lancer(t);
       }
@@ -551,11 +704,25 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       faoWkActifs.push(w);
       miens.push(w);
       let clos=false,reussi=false;
+      let rendue=false; // avance annulée : l'opération retourne dans la file, ni réussie ni ratée
       const clore=function(){
         if(clos)return;
         clos=true;
+        avances.forEach(function(A){ if(A.w===w)avances.delete(A); });
         charge-=t.poids||0;
-        if(t.niv){
+        const E=t.equipe;
+        if(E&&!E.fini){
+          E.tenus.delete(w);
+          if(t.aide)faoWkEquipeVoir(E);
+          else{ // chef terminé : ses aides s'arrêtent
+            E.fini=true; E.res=[];
+            for(let i=aides.length-1;i>=0;i--)if(aides[i].equipe===E)aides.splice(i,1);
+            E.fermer.slice().forEach(function(f){ f(); });
+          }
+        }
+        if(rendue){ if(!t.aide)file.unshift(op); }
+        else if(t.aide){ /* ni réussite ni échec : l'opération est celle du chef */ }
+        else if(t.niv){
           // dernier worker de couches : le calcul final passe en tête (avec ou sans mémoire)
           const A=t.agg;
           if(++A.fin===A.n)sous.unshift({op:op,memo:A.memo.length?A.memo:null});
@@ -564,10 +731,11 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         try{ w.terminate(); }catch(e){}
         faoWkActifs=faoWkActifs.filter(function(x){return x!==w;});
         miens=miens.filter(function(x){return x!==w;});
-        enCours--;finies++;
+        enCours--;if(!t.aide&&!rendue)finies++;
         try{ if(surAvance)surAvance(finies,total,Math.max(1,pic)); }catch(e){}
-        suite();
+        if(!rendue)suite();
       };
+      if(t.aide)t.equipe.fermer.push(clore);
       w.onerror=function(ev){
         try{ ev.preventDefault(); }catch(e){}
         try{ console.warn('[FAO multicœur] '+op.id+' : '+((ev&&ev.message)||'erreur')+' — calcul normal'); }catch(e){}
@@ -576,6 +744,9 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       w.onmessage=function(ev){
         const m=ev.data||{};
         if(estCaduc()){ clore(); return; }
+        if(m.t==='gpu'){ faoGpuPourWorker(w,m); return; }
+        if(m.t==='equipe'){ if(t.equipe&&!t.equipe.fini)faoWkEquipeRecu(t.equipe,w,m.req||{}); else faoWkEquipeRep(w,{lot:[],res:[]}); return; }
+        if(m.t==='equipefin'){ clore(); return; }
         if(m.t==='flux'){ try{ if(surFlux)surFlux(op,m.delta); }catch(e){} return; }
         if(m.t==='memo'&&t.niv){
           const E=m.entries||[];
@@ -588,6 +759,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
           return;
         }
         if(m.t==='fin'){
+          if(t.aide){ clore(); return; }
           try{
             // Le document a pu changer pendant le calcul : on ne range que sous la clé du moment
             const k=faoOpMovesKey(op,job);
@@ -604,12 +776,15 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       };
       let prec=null;
       const LP=faoWkPrecOps(op,job);
-      if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
+      if(t.avance&&!pret(op)){
+        avances.add({t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }});
+        t.attend=true;
+      }else if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
         prec=faoWkPrec(op,job);
         if(!prec){ clore(); return; } // une précédente manque : calcul normal
       }
       try{
-        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,flux:!!surFlux&&op.hidden!==true&&!t.niv,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec});
+        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
       }catch(e){
         try{ console.warn('[FAO multicœur] envoi impossible : '+((e&&e.message)||e)+' — calcul normal'); }catch(e2){}
         clore();

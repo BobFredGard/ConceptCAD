@@ -311,7 +311,7 @@ function faoSanitiseOps(s){
       op.faces=faoFaceListClean(op.faces).filter(function(q){return !q.all;});
       if(!(+op.step>0))op.step=1; else op.step=Math.max(0.05,+op.step);
       op.tangent=op.tangent!==false;
-      if(!(+op.laisse>=0))op.laisse=0;
+      if(!isFinite(+op.laisse))op.laisse=0; // V1.8.37 : négative permise
     }
     if(op.type==='geofinish'){
       if(!isFinite(+op.ztop))op.ztop=faoStock().z1;
@@ -389,6 +389,20 @@ function faoFinSync(s){
   }
 }
 // radial/axial effectifs d'une op (compat 31v : `laisse` vaut les deux).
+// V1.8.37 : surépaisseur négative des finitions (Fred : « Surépaisseurs négatives sont-elles possibles ? »
+// « pour les passes de finition ») — l'outil réduit garde un rayon d'au moins 0,01 mm : la valeur est
+// bornée à −(rc − 0,01) ; rc ≤ 0,01 (fraise droite en 3D) : jamais sous 0
+function faoLaisseFin(l,rc){ const v=isFinite(+l)?+l:0; if(v>=0)return v; return (+rc>0.01)?Math.max(v,-(+rc-0.01)):0; }
+// plus petite valeur acceptée par la case, selon la fraise de l'opération : '3d' (finitions 3D,
+// géodésique) = rayon de bout (boule D/2, torique rayon de coin, droite 0 : pas de négatif) ;
+// 'parois' (Finition parois) = D/2, torique D/2 − rayon de coin ; '2d' (contour) = D/2
+function faoLaisseMinOp(job,op,mode){
+  let t=null;try{t=faoToolById(job,op&&op.toolId);}catch(e){t=null;}
+  const D=(t&&isFinite(+t.d)&&+t.d>0)?+t.d:10,kind=(t&&t.kind)||'flat';
+  const cr=Math.min(D/2,(t&&isFinite(+t.cornerR))?+t.cornerR:D/2);
+  const rc=mode==='3d'?(kind==='ball'?D/2:(kind==='bull'?cr:0)):(mode==='parois'&&kind==='bull'?Math.max(0,D/2-cr):D/2);
+  return rc>0.01?-Math.round((rc-0.01)*1000)/1000:0;
+}
 function faoRA(o){
   const leg=isFinite(+o.laisse)?+o.laisse:0;
   return {
