@@ -122,6 +122,8 @@ const SUITES = [
   'test_fao_ebauche_fraise_finition', // V1.5.1
   'test_fao_finition_parois', // V1.5.4
   'test_fao_laisse_negative', // V1.8.37
+  'test_fao_torique_fond', // V1.8.42
+  'test_fao_finition_arete', // V1.8.43
   'test_fao_ebauche_sans_vide', // V1.5.27
   'test_fao_ebauche_bas_colle', // V1.7.6
   'test_fao_parcours_surete', // V1.6.8
@@ -313,6 +315,9 @@ const SUITES = [
   'test_import_materiau_piece',
   'test_export_step_import',
   'test_aimants',
+  'test_profiles_rexroth',
+  'test_accessoires_rexroth',
+  'test_bati_rexroth',
   'test_export_freecad',
   'test_journal_erreurs',
   'test_engrenages',

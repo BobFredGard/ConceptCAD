@@ -781,7 +781,12 @@ function* faoGenScallopIt(mesh,o){
     }
     let restAt=null;
     {
-      const m1=new Uint8Array(nv);for(let k=0;k<nv;k++)m1[k]=dist[k]<=mg+cl?1:0;
+      // V1.8.43 (Fred, 18/12 : « Pourquoi, uniquement ici, la boule se dégage de l'arête? », « Des
+      // vagues dans le rayon ») : le dehors de la limite (ou de la fenêtre Z) compte comme zone dans
+      // la fermeture — une bande de moins de cl (½ Ø) entre le brut restant et la limite est finie
+      // aussi. Avant, la zone s'arrêtait à 1 mm de l'arête d'un seul côté (la maille de la carte du
+      // brut n'y tombe pas pareil) et touchait l'arête dans le coin : crochet recopié par les passes.
+      const m1=new Uint8Array(nv);for(let k=0;k<nv;k++)m1[k]=(!inside[k]||dist[k]<=mg+cl)?1:0;
       // distance au dehors de la dilatation (≤ cl + 2 g), depuis les nœuds dehors qui la bordent
       const r2=cl+2*g,w2=Math.ceil(r2/g),d2=new Float32Array(nv);
       for(let k=0;k<nv;k++)d2[k]=m1[k]?r2+g:0;

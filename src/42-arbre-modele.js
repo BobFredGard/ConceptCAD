@@ -445,7 +445,7 @@ function treeComps(L,P){
     stack.add(cid);
     const G0=[];c.occ.forEach(o=>{let g=G0.find(x=>x.comp===o.comp);if(!g)G0.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
     // V1.3.8 : pièces normalisées (catalogue) dans un dossier 🔩 Normalisés, en fin de liste (48-assemblage-ordre)
-    const GS=G0.filter(g=>asmCompStd(asmComp(g.comp))),G=G0.filter(g=>GS.indexOf(g)<0);
+    const GS0=G0.filter(g=>asmCompStd(asmComp(g.comp))),G=G0.filter(g=>GS0.indexOf(g)<0);
     const emitG=(g,lv)=>{
       if(g.occ.length<TREE_GRP_MIN){g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv));return;}
       const gk=(path.join('/')||'/')+'#'+g.comp;
@@ -477,20 +477,27 @@ function treeComps(L,P){
       if(gopen)g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv+1));
     };
     G.forEach(g=>emitG(g,lv));
+    // V1.9.0 : un dossier par fenêtre de catalogue — 🔩 Normalisés, Profilés, 🧲 Aimants (48-composants-normalises)
+    const TG={std:['🔩','Normalisés','Pièces du catalogue normalisé (vis, écrous, rondelles…)','toutes les pièces normalisées'],
+      prof:[typeof prfIcSvg==='function'?prfIcSvg():'▦','Profilés','Profilés alu et leurs accessoires','tous les profilés'],
+      mag:['🧲','Aimants','Aimants permanents','tous les aimants']};
+    Object.keys(TG).forEach(gk=>{
+    const GS=GS0.filter(g=>stdCompGrp(asmComp(g.comp))===gk),T=TG[gk];
     if(GS.length){
-      const sk=(path.join('/')||'/')+'#std',nS=GS.reduce((t,g)=>t+g.occ.length,0);
+      const sk=(path.join('/')||'/')+'#'+gk,nS=GS.reduce((t,g)=>t+g.occ.length,0);
       const sforce=Q||GS.some(g=>g.occ.some(o=>pre(path.concat(o.id),AP)||(asmSelId===o.id&&same(path,AP))));
       const sopen=treeStdOpen.has(sk)||sforce;
       const sids=GS.reduce((t,g)=>t.concat(g.occ.map(o=>o.id)),[]),sh=GS.every(g=>g.occ.every(o=>o.visible===false));
       L.push({lvl:lv,cls:'tnode tsec tstd'+(sh?' hidden':''),
-        html:'<span class="tri" title="Déplier / replier">'+(sopen?'▼':'▶')+'</span><span>🔩</span><span class="nm">Normalisés <span style="color:var(--muted)">('+nS+')</span></span>'+
-          '<span class="eye" title="Afficher / masquer toutes les pièces normalisées">'+(sh?EYE_OFF:'👁')+'</span>',
-        title:'Pièces du catalogue normalisé (vis, écrous, rondelles…) · ▶ = les détailler · 👁 = toutes',
+        html:'<span class="tri" title="Déplier / replier">'+(sopen?'▼':'▶')+'</span><span>'+T[0]+'</span><span class="nm">'+T[1]+' <span style="color:var(--muted)">('+nS+')</span></span>'+
+          '<span class="eye" title="Afficher / masquer '+T[3]+'">'+(sh?EYE_OFF:'👁')+'</span>',
+        title:T[2]+' · ▶ = les détailler · 👁 = toutes',
         on:{tri:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
           click:()=>{if(sforce)return;if(treeStdOpen.has(sk))treeStdOpen.delete(sk);else treeStdOpen.add(sk);renderTree();},
           eye:()=>{asmPush('visibilité');sids.forEach(id=>{const o=asmOcc(id);if(o)o.visible=sh;});asmNotify();renderTree();}}});
       if(sopen)GS.forEach(g=>emitG(g,lv+1));
     }
+    });
     stack.delete(cid);
   };
   const walk=(cid,path,lv)=>{

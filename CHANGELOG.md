@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1072 versions**, de `2026-09-28b` à `V1.8.41` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1076 versions**, de `2026-09-28b` à `V1.9.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12659,3 +12659,65 @@ Fred : « oui » à « Voulez-vous que je m'attaque à l'assemblage final de l'�
   la carte. 34 s sur un cœur contre 9 s sur la carte, mais 59,0 → 58,0 s seulement avec l'équipe de cœurs.
 - Tests : test_fao_ebauche_couches (carte simulée : 10 demandes → 0 à l'assemblage, grilles perdues, une seule couche
   rendue, sans carte, autre surépaisseur : même parcours que le calcul d'un seul tenant).
+
+## V1.8.42 - Ébauche 3D : plus de marches dans les coins arrondis au niveau d'un fond (18/12/2026)
+
+Fred : « FAO -> Ebauche 3D : Pourquoi ce hachage sur ce rayon? Je pensais que l'on avait résolu ce problème » (SIRAP-14-002)
+
+- **Cause** : passe de bord d'une fraise à rayon de coin (89-fao-torique, faoBullRingRuns). Le contour est cherché sur
+  une grille de 0,5 mm, puis chaque point est placé au contact exact. Au niveau d'un fond, la pointe n'est qu'à 1 µm
+  sous la cote cherchée, puis monte d'un coup contre la paroi : la fausse position n'avançait presque pas en 8 tours et
+  le point restait sur la grille. Reste du défaut traité en V0.99.39.
+- **Correctif** : dans ce cas seulement, recherche par moitiés (cross, et faoBullRingPrefetch pour la carte graphique).
+  PARCOURS_VER 2026-12-18-002 : les parcours enregistrés sont à régénérer.
+- Test : test_fao_torique_fond (poche ronde à fond plat : 0,65 mm de marche avant, contour rond après ; même contour par
+  le chemin de la carte graphique).
+
+## V1.8.43 - Finition 3D en brut restant : la boule longe l'arête partout, sans vagues dans les arrondis (18/12/2026)
+
+Fred : « FAO -> Finition 3D : Pourquoi, uniquement ici, la boule se dégage de l'arête? », « Des vagues dans le rayon et
+on ne touche pas l'arête », « Dans les 4 congés c'est pareil » (SIRAP-14-002)
+
+- **Cause** : en brut restant, la zone (matière vue + marge 1 mm) s'arrêtait juste avant la limite de l'opération. La
+  carte du brut a une maille de 0,75 mm, qui ne tombe pas au même endroit des deux côtés de la pièce : 1,02 mm d'écart à
+  l'arête sur le côté droit seulement. Dans les arrondis, la zone touchait l'arête puis s'en écartait, et toutes les
+  passes suivantes recopiaient cette ondulation.
+- **Correctif** (89-fao-cretes, faoGenScallopIt) : dans la fermeture de la zone, le dehors de la limite et de la fenêtre Z
+  compte comme zone. Une bande de moins d'un rayon d'outil entre le brut restant et la limite est donc finie aussi.
+  PARCOURS_VER 2026-12-18-003 : les parcours enregistrés sont à régénérer.
+- SIRAP-14-002 : écart du côté droit 1,02 → 0,04 mm, ondulation des passes dans les quatre arrondis 0,10 à 0,70 →
+  0,02 mm au plus, longueur de coupe 131,9 → 132,5 m, remontées 56 → 65.
+- Test : test_fao_finition_arete (rectangle arrondi, matière vue plus loin d'un seul côté ; matière loin de la limite :
+  la zone ne s'étend pas).
+
+## V1.9.0 - Assemblage : profilés aluminium Rexroth, accessoires et bâti construit d'un coup (18/12/2026)
+
+Fred : « un catalogue avec les profilés et les accessoires. Une sorte d'outil de création de structure semi-automatique? »,
+« Il faut faire un icône et une fenêtre dédiée au profilés et leurs accessoires, ne pas les mettre dans Normalisés. C'est
+pareil pour les aimant »
+
+- **Profilés** (48-composants-profiles) : 53 profilés, rainures 6, 8 et 10, longueur libre, coupe en biais à chaque bout ;
+  références et masses du catalogue Rexroth MGE 15.0, sections simplifiées.
+- **Accessoires** (48-composants-rexroth-accessoires) : équerres, équerres intérieures, écrous et boulons, caches, pieds.
+- **Bâti** (48-composants-rexroth-bati) : cadre par dimensions ou lignes d'esquisse → profilés coupés, équerres, pieds,
+  caches, liste de coupe et CSV. Réglages gardés dans le fichier (doc.bati), mise à jour par bouton, une seule annulation.
+- **Fenêtres séparées** : Normalisés, Profilés et accessoires, Aimants ; un dossier de l'arbre pour chacune.
+- Taraudage sans chanfrein d'entrée : la fonction n'est plus nommée « fraisé ».
+- Limites : pas de calcul de résistance ; renforts inclinés coupés, mais sans fixation posée.
+- Tests : test_profiles_rexroth, test_accessoires_rexroth, test_bati_rexroth (12 bâtis, 344 pièces, aucune interférence
+  au noyau réel, hors filetage des pieds).
+
+## V1.9.1 - Raccords articulés Rexroth, à l'angle voulu, posés aussi par le bâti (18/12/2026)
+
+Fred : « J'ai oublié les raccords angulaires, sur axe pour définir un angle »
+
+- **Onglet « Raccords articulés »** (48-composants-rexroth-accessoires, rexArt) : 12 modèles du catalogue MGE 15.0 (p. 4-2 à
+  4-10), du 20x20 au 60x60, simples, à levier ou verrouillables ; angle de −90° à +90°, par crans pour les verrouillables.
+  Cotes W, D, H du catalogue ; bras et têtes relevés sur ses dessins à l'échelle.
+- **Bâti** (48-composants-rexroth-bati) : les lignes inclinées reçoivent un raccord à chaque bout, axe sur la ligne tracée, et
+  un profilé coupé d'équerre, plus court. Au choix : raccord simple, verrouillable, ou coupe en biais comme en V1.9.0. Un
+  bâti enregistré en V1.9.0 garde ses coupes en biais. Raccord impossible (pas de rainure en face, pas la place, trame 50) :
+  coupe en biais, signalée.
+- Liste de coupe : raccords comptés par référence, taraudages M12 et perçages Ø11 des bouts de renfort.
+- Tests : test_accessoires_rexroth (chaque raccord à 5 ou 6 angles : un seul solide, volume constant), test_bati_rexroth
+  (19 bâtis, aucune interférence au noyau réel, hors filetage des pieds).

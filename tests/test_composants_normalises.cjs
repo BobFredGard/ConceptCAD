@@ -49,7 +49,7 @@ const {loadApp}=require('./appvm.cjs');
                   if(rm<e*1.02){why.push('six pans hors matière à z='+z.toFixed(2)+' (r '+rm.toFixed(2)+' < e/2 '+e.toFixed(2)+')');break;}}
               }
               if(o.k==='slot'&&!(o.x0<(sp.bore!=null?sp.bore:sp.prof[0][0])&&o.w>0))why.push('fente hors paroi');
-              if(o.k==='hole'&&!(o.d>0&&o.csD>o.d&&o.csD/2<Math.max(...P.map(p=>p[0]))-0.1))why.push('taraudage hors matière');
+              if(o.k==='hole'&&!(o.d>0&&(o.csD==null||o.csD>o.d)&&(o.csD||o.d)/2<Math.max(...P.map(p=>p[0]))-0.1))why.push('taraudage hors matière');
               if(o.k==='hole'&&sp.thr&&!(sp.thr.r-o.d/2>0.4))why.push('paroi trop mince');
             });
           }

@@ -490,7 +490,7 @@ const STD_CATS=[
     {k:'d2',lab:'Alésage de la roue Ø (mm, 0 = pleine)',num:{min:0,max:5000,step:0.5},opts:()=>[['0','0']],def:()=>'0',show:st=>st.kind==='ext'}],
     gen:stdGearPair},
   // V0.57.0 : aimants permanents, articles réels du catalogue (48-aimants-catalogue, 48-aimants-interface)
-  {k:'magnet',lab:'Aimants',fields:[
+  {k:'magnet',lab:'Aimants',grp:'mag',fields:[
     {k:'shape',lab:'Forme',opts:()=>MAG_SHAPES},
     {k:'grade',lab:'Nuance',opts:magGradeOpts,def:()=>'*'},
     {k:'art',lab:'Article',opts:magArtOpts,def:magArtDef}],
@@ -617,7 +617,7 @@ function stdDoc(sp){
       const s=stdSketch(d,'Taraudage','XY',0),pid=addPoint(s,0,0);s.entities.push({id:skNewEid(s),t:'cpoint',p:pid,hole:true});
       F({type:'hole',name:'',sketchId:s.id,kind:o.csD?'csink':'simple',d:o.d,thread:{size:o.size,p:o.p,len:o.len,model:false,clear:0,lh:false},
         cbD:o.d+2,cbH:1,csD:o.csD||o.d+1,csA:90,end:'through',depth:o.len,tip:0,flip:false,op:'cut'});
-      d.features[d.features.length-1].name='Taraudage '+o.size+' débouchant, fraisé Ø'+stdF(o.csD||o.d+1);
+      d.features[d.features.length-1].name='Taraudage '+o.size+' débouchant'+(o.csD?', fraisé Ø'+stdF(o.csD):'');
     }else if(o.k==='key'){
       const s=stdSketch(d,'Contour','XY',0);stdLoop(s,stdKeyOutline(o));
       F({type:'extrude',name:'Clavette',sketchId:s.id,distance:o.h,op:'add',mid:false,upto:null});
@@ -627,6 +627,18 @@ function stdDoc(sp){
       if(o.kind==='rack'){fg.kind='rack';fg.H=o.H;}
       if(o.j)fg.j=o.j;
       if(o.ks)fg.ks=o.ks;
+    }else if(o.k==='prof'){
+      // profilé alu (48-composants-profiles) : section extrudée, puis alésages centraux débouchants
+      const s=stdSketch(d,'Section','XY',0);stdLoop(s,prfOutline(o));
+      F({type:'extrude',name:'Profilé',sketchId:s.id,distance:o.L,op:'add',mid:false,upto:null});
+      const sb=stdSketch(d,'Alésages','XY',-1),rb=PRF_SERIES[o.s].b/2;
+      prfBores(o).forEach(c=>sb.entities.push({id:skNewEid(sb),t:'circle',pc:addPoint(sb,c[0],c[1]),r:rb}));
+      F({type:'extrude',name:'Alésages Ø'+stdF(2*rb),sketchId:sb.id,distance:o.L+2,op:'cut',mid:false,upto:null});
+    }else if(o.k==='ext'){
+      // esquisse (contours loops, cercles circ [x,y,r]) extrudée de h depuis off le long de la normale du plan
+      const s=stdSketch(d,o.n,o.pl,o.off);(o.loops||[]).forEach(P=>stdLoop(s,P));
+      (o.circ||[]).forEach(c=>s.entities.push({id:skNewEid(s),t:'circle',pc:addPoint(s,c[0],c[1]),r:c[2]}));
+      F({type:'extrude',name:o.n,sketchId:s.id,distance:o.h,op:o.cut?'cut':'add',mid:false,upto:null});
     }else if(o.k==='mbox'){
       const s=stdSketch(d,'Contour','XY',0),a=o.a/2,b=o.b/2;stdLoop(s,[[-a,-b],[a,-b],[a,b],[-a,b]]);
       F({type:'extrude',name:'Aimant',sketchId:s.id,distance:o.h,op:'add',mid:false,upto:null});
@@ -1276,6 +1288,12 @@ function stdSvg(sp){
       else{const P=[];for(let i=0;i<48;i++){const a=i/48*2*Math.PI;P.push([o.d/2*Math.cos(a),o.d/2*Math.sin(a)]);}holes.push(P);}
     }
   });
+  (sp.ops||[]).forEach(o=>{ // profilé : sa section
+    if(o.k!=='prof')return;
+    shapes.push(stdPolyPts(prfOutline(o)));
+    const rb=PRF_SERIES[o.s].b/2;
+    prfBores(o).forEach(c=>{const P=[];for(let i=0;i<32;i++){const a=i/32*2*Math.PI;P.push([c[0]+rb*Math.cos(a),c[1]+rb*Math.sin(a)]);}holes.push(P);});
+  });
   (sp.ops||[]).forEach(o=>{ // aimant pavé : de face, pôle nord en haut
     if(o.k==='mbox')shapes.push([[-o.a/2,0],[o.a/2,0],[o.a/2,o.h],[-o.a/2,o.h]]);
   });
@@ -1285,6 +1303,7 @@ function stdSvg(sp){
     shapes.push(P.map(p=>[p[0],p[1]+o.b/2+gap/2]));
     shapes.push([[-o.L/2,-gap/2],[o.L/2,-gap/2],[o.L/2,-gap/2-o.h],[-o.L/2,-gap/2-o.h]]);
   });
+  if(sp.view){shapes.push(...sp.view.shapes.map(stdPolyPts));holes.push(...sp.view.holes);hid.push(...sp.view.hid);} // accessoires Rexroth
   let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
   shapes.forEach(S=>S.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}));
   const k=Math.min((W-24)/Math.max(1e-6,x1-x0),(H-24)/Math.max(1e-6,y1-y0));
@@ -1323,21 +1342,40 @@ function stdCss(){
   ].join('\n');
   document.head.appendChild(st);
 }
+// V1.9.0 (Fred : « une fenêtre dédiée aux profilés et leurs accessoires, ne pas les mettre dans
+// Normalisés. C'est pareil pour les aimants ») : chaque catégorie appartient à une FENÊTRE (grp) ;
+// une fenêtre ne montre que ses onglets, sous son titre. Même mécanique pour les trois.
+const STD_GRP={std:{t:'🔩 Composants normalisés'},prof:{t:'Profilés et accessoires'},mag:{t:'🧲 Aimants'}};
+function stdGrpOf(k){return stdCat(k).grp||'std';}
+function stdCompGrp(c){
+  // fenêtre (et dossier de l'arbre) d'un composant du catalogue : 'std', 'prof' ou 'mag'
+  const S=c&&c.doc&&c.doc.std;if(!S)return null;
+  if(S.mag||/^MAG:/.test(S.key||''))return 'mag';
+  if(/^REX(ROTH|ACC)\|/.test(S.key||''))return 'prof';
+  return S.cat&&STD_CATS.some(x=>x.k===S.cat)?stdGrpOf(S.cat):'std';
+}
 function stdDlg(edit,cat){
-  // Ouvre (ou ferme) la fenêtre des composants normalisés. edit = {occ} : « Modifier… » une pièce
-  // posée — la fenêtre reprend ses réglages et applique à toutes ses occurrences ou à celle-ci.
-  let w=document.getElementById('stdDlg');if(w){w.remove();if(!edit)return;}
+  // Ouvre (ou ferme) une fenêtre de composants : normalisés, profilés (cat 'prof'), aimants (cat
+  // 'magnet'). edit = {occ} : « Modifier… » une pièce posée — la fenêtre de sa catégorie reprend
+  // ses réglages et applique à toutes ses occurrences ou à celle-ci.
+  const G0=cat?stdGrpOf(cat):'std';
+  let w=document.getElementById('stdDlg');if(w){const was=w.dataset.grp;w.remove();if(!edit&&was===G0)return;}
   stdCss();
   try{const v=JSON.parse(localStorage.getItem('minifusion_std')||'null');if(v&&typeof v.cat==='string'&&v.st&&typeof v.st==='object')stdUi=v;}catch(e){}
+  stdUi.last=stdUi.last&&typeof stdUi.last==='object'?stdUi.last:{};
+  let G=G0;
   if(edit){
     const o=asmOcc(edit.occ),c=o&&asmComp(o.comp),S=c&&c.doc&&stdStateOf(c.doc.std);
     if(!S){try{faceEl.textContent='Ce composant n’est pas une pièce normalisée (ou ses réglages sont illisibles).';}catch(e){}return;}
-    stdUi.cat=S.cat;stdUi.st=stdUi.st||{};stdUi.st[S.cat]=S.st;
+    stdUi.cat=S.cat;stdUi.st=stdUi.st||{};stdUi.st[S.cat]=S.st;G=stdGrpOf(S.cat);
   }
   else if(stdUi.st&&stdUi.st.gear){delete stdUi.st.gear.j;delete stdUi.st.gear.ks;}
-  if(cat&&!edit)stdUi.cat=cat; // commande « Aimants » du ruban : ouvre directement son onglet
-  w=document.createElement('div');w.id='stdDlg';
-  w.innerHTML='<div class="stdHead"><b>🔩 Composants normalisés</b><button title="Fermer (Échap)">✕</button></div>'+
+  if(cat&&!edit)stdUi.cat=cat; // commandes « Profilés », « Aimants » du ruban : leur fenêtre
+  else if(!edit&&stdGrpOf(stdUi.cat)!==G){ // dernier onglet de CETTE fenêtre
+    const l=stdUi.last[G];stdUi.cat=l&&stdGrpOf(l)===G?l:(STD_CATS.find(c=>(c.grp||'std')===G)||STD_CATS[0]).k;
+  }
+  w=document.createElement('div');w.id='stdDlg';w.dataset.grp=G;
+  w.innerHTML='<div class="stdHead"><b>'+(G==='prof'?prfIcSvg()+' ':'')+STD_GRP[G].t+'</b><button title="Fermer (Échap)">✕</button></div>'+
     '<div class="stdTabs"></div><div class="stdBody"><div class="stdForm"></div><div class="stdPrev"></div></div>'+
     (edit?'<div class="stdFoot"><span></span><button class="primary">✔ Toutes les occurrences</button><button>Celle-ci seulement</button><button>Fermer</button></div>'
       :'<div class="stdFoot"><span></span><button title="Cliquez un trou dans la vue : tous les trous identiques (simple, lamé, fraisé) reçoivent la pièce, en liaison rigide">🎯 Sur des trous…</button><button class="primary">➕ Insérer</button><button>Fermer</button></div>');
@@ -1345,6 +1383,7 @@ function stdDlg(edit,cat){
   const close=()=>w.remove();
   w.querySelector('.stdHead button').onclick=close;
   const [bHole,bIns,bClose]=w.querySelectorAll('.stdFoot button');bClose.onclick=close;
+  if(!edit&&G==='prof')bHole.style.display='none'; // un profilé ne se pose pas dans un trou
   const save=()=>{try{localStorage.setItem('minifusion_std',JSON.stringify(stdUi));}catch(e){}};
   const apply=(sp,all)=>{
     const r=sp&&stdReplace(edit.occ,sp,all);
@@ -1367,8 +1406,9 @@ function stdDlg(edit,cat){
     stdUi.st[C.k]=stdNormState(C.k,stdUi.st[C.k]);const st=stdUi.st[C.k];
     // le formulaire est refait à chaque changement : le champ où l'on tabule garde le curseur
     const focusK=form.contains(document.activeElement)?document.activeElement.dataset.k:null;
-    tabs.innerHTML='';
-    STD_CATS.forEach(c=>{const b=document.createElement('button');b.innerHTML=stdCatIcon(c.k)+' '+asmEsc(c.lab);if(c.k===C.k)b.className='on'; // V1.0.6 : même dessin que dans l'arbre et la timeline
+    tabs.innerHTML='';stdUi.last[G]=C.k;
+    const mine=STD_CATS.filter(c=>(c.grp||'std')===G);tabs.style.display=mine.length>1?'':'none'; // un seul onglet : pas de rangée d'onglets
+    mine.forEach(c=>{const b=document.createElement('button');b.innerHTML=stdCatIcon(c.k)+' '+asmEsc(c.lab);if(c.k===C.k)b.className='on'; // V1.0.6 : même dessin que dans l'arbre et la timeline
       b.onclick=()=>{stdUi.cat=c.k;save();draw();};tabs.appendChild(b);});
     form.innerHTML='';
     C.fields.forEach(f=>{
