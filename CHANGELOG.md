@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1073 versions**, de `2026-09-28b` à `V1.8.42` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1074 versions**, de `2026-09-28b` à `V1.8.43` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12672,3 +12672,20 @@ Fred : « FAO -> Ebauche 3D : Pourquoi ce hachage sur ce rayon? Je pensais que l
   PARCOURS_VER 2026-12-18-002 : les parcours enregistrés sont à régénérer.
 - Test : test_fao_torique_fond (poche ronde à fond plat : 0,65 mm de marche avant, contour rond après ; même contour par
   le chemin de la carte graphique).
+
+## V1.8.43 - Finition 3D en brut restant : la boule longe l'arête partout, sans vagues dans les arrondis (18/12/2026)
+
+Fred : « FAO -> Finition 3D : Pourquoi, uniquement ici, la boule se dégage de l'arête? », « Des vagues dans le rayon et
+on ne touche pas l'arête », « Dans les 4 congés c'est pareil » (SIRAP-14-002)
+
+- **Cause** : en brut restant, la zone (matière vue + marge 1 mm) s'arrêtait juste avant la limite de l'opération. La
+  carte du brut a une maille de 0,75 mm, qui ne tombe pas au même endroit des deux côtés de la pièce : 1,02 mm d'écart à
+  l'arête sur le côté droit seulement. Dans les arrondis, la zone touchait l'arête puis s'en écartait, et toutes les
+  passes suivantes recopiaient cette ondulation.
+- **Correctif** (89-fao-cretes, faoGenScallopIt) : dans la fermeture de la zone, le dehors de la limite et de la fenêtre Z
+  compte comme zone. Une bande de moins d'un rayon d'outil entre le brut restant et la limite est donc finie aussi.
+  PARCOURS_VER 2026-12-18-003 : les parcours enregistrés sont à régénérer.
+- SIRAP-14-002 : écart du côté droit 1,02 → 0,04 mm, ondulation des passes dans les quatre arrondis 0,10 à 0,70 →
+  0,02 mm au plus, longueur de coupe 131,9 → 132,5 m, remontées 56 → 65.
+- Test : test_fao_finition_arete (rectangle arrondi, matière vue plus loin d'un seul côté ; matière loin de la limite :
+  la zone ne s'étend pas).

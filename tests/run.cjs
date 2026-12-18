@@ -170,6 +170,7 @@ const SUITES = [
   "test_fao_finition_parois",
   "test_fao_laisse_negative",
   "test_fao_torique_fond",
+  "test_fao_finition_arete",
   "test_fao_ebauche_sans_vide",
   "test_fao_ebauche_bas_colle",
   "test_fao_parcours_surete",
