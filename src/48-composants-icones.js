@@ -71,6 +71,8 @@ function stdIcKind(std){
     return m.s==='ring'?'magRing':m.s==='cone'?'magCone':m.holes?'magCs':'magCyl';
   }
   if((cat==='iso'||cat==='ansi')&&st.type)return st.type==='fhc'?'fhc':'chc';
+  if(/^REXROTH\|/.test(k))return 'prof'; // profilé alu (48-composants-profiles)
+  if(/^REXACC\|/.test(k))return rexIcKind(k); // équerre, écrou, cache, pied (48-composants-rexroth-accessoires)
   if(/^EPAUL\|/.test(k))return 'epaul';
   if(/^ISO 10642\||FHCS\|/.test(k))return 'fhc';
   if(/^ISO 4762\||SHCS\|/.test(k))return 'chc';
@@ -98,7 +100,10 @@ function stdIcBody(kind,u){
   const S=STD_IC_PAL.steel,E=STD_IC_E,gS=u+'s',gV=u+'v',fS='url(#'+gS+')',fV='url(#'+gV+')';
   const dS=stdIcGrad(gS,S)+stdIcGrad(gV,STD_IC_PAL.face,true);
   const chamfer=(cx,cy,rx,ry)=>stdIcEll(cx,cy,rx,ry,'#f7f9fb','stroke="#9aa5b1" stroke-width=".4"');
+  if(/^rex/.test(kind))return rexIcBody(kind,S,E,fS,fV,dS);
   switch(kind){
+    case 'prof': // profilé alu : sa section (48-composants-profiles)
+      return {d:'',b:'<path d="'+prfIcD()+'M12 10.3A1.7 1.7 0 1 0 12 13.7A1.7 1.7 0 1 0 12 10.3Z" fill-rule="evenodd" fill="#c9d1da" '+E+'/>'};
     case 'chc': // tête cylindrique six pans creux, tige filetée au bout chanfreiné
       return {d:dS,b:'<path d="M9.4 8V20.3L10.3 21.3H13.7L14.6 20.3V8Z" fill="'+fS+'" '+E+'/>'+stdIcThr(12,2.6,11.6,20.2,1.5,.75)+
         stdIcCyl(12,6.2,3.6,8.3,1.7,fS,E)+stdIcEll(12,3.6,6.2,1.7,S.top,E)+stdIcHex(12,3.6,2.3,.8)};
