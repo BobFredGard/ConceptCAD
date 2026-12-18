@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1074 versions**, de `2026-09-28b` à `V1.8.43` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1075 versions**, de `2026-09-28b` à `V1.9.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12689,3 +12689,20 @@ on ne touche pas l'arête », « Dans les 4 congés c'est pareil » (SIRAP-14-00
   0,02 mm au plus, longueur de coupe 131,9 → 132,5 m, remontées 56 → 65.
 - Test : test_fao_finition_arete (rectangle arrondi, matière vue plus loin d'un seul côté ; matière loin de la limite :
   la zone ne s'étend pas).
+
+## V1.9.0 - Assemblage : profilés aluminium Rexroth, accessoires et bâti construit d'un coup (18/12/2026)
+
+Fred : « un catalogue avec les profilés et les accessoires. Une sorte d'outil de création de structure semi-automatique? »,
+« Il faut faire un icône et une fenêtre dédiée au profilés et leurs accessoires, ne pas les mettre dans Normalisés. C'est
+pareil pour les aimant »
+
+- **Profilés** (48-composants-profiles) : 53 profilés, rainures 6, 8 et 10, longueur libre, coupe en biais à chaque bout ;
+  références et masses du catalogue Rexroth MGE 15.0, sections simplifiées.
+- **Accessoires** (48-composants-rexroth-accessoires) : équerres, équerres intérieures, écrous et boulons, caches, pieds.
+- **Bâti** (48-composants-rexroth-bati) : cadre par dimensions ou lignes d'esquisse → profilés coupés, équerres, pieds,
+  caches, liste de coupe et CSV. Réglages gardés dans le fichier (doc.bati), mise à jour par bouton, une seule annulation.
+- **Fenêtres séparées** : Normalisés, Profilés et accessoires, Aimants ; un dossier de l'arbre pour chacune.
+- Taraudage sans chanfrein d'entrée : la fonction n'est plus nommée « fraisé ».
+- Limites : pas de calcul de résistance ; renforts inclinés coupés, mais sans fixation posée.
+- Tests : test_profiles_rexroth, test_accessoires_rexroth, test_bati_rexroth (12 bâtis, 344 pièces, aucune interférence
+  au noyau réel, hors filetage des pieds).
