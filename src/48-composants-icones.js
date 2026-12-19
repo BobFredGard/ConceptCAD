@@ -71,8 +71,9 @@ function stdIcKind(std){
     return m.s==='ring'?'magRing':m.s==='cone'?'magCone':m.holes?'magCs':'magCyl';
   }
   if((cat==='iso'||cat==='ansi')&&st.type)return st.type==='fhc'?'fhc':'chc';
-  if(/^REXROTH\|/.test(k))return 'prof'; // profilé alu (48-composants-profiles)
+  if(/^(REXROTH|FLEXLINK)\|/.test(k))return 'prof'; // profilé alu (48-composants-profiles)
   if(/^REXACC\|/.test(k))return rexIcKind(k); // équerre, écrou, cache, pied (48-composants-rexroth-accessoires)
+  if(/^FLXACC\|/.test(k))return flxIcKind(k); // accessoire FlexLink (48-composants-rexroth-flexlink)
   if(/^EPAUL\|/.test(k))return 'epaul';
   if(/^ISO 10642\||FHCS\|/.test(k))return 'fhc';
   if(/^ISO 4762\||SHCS\|/.test(k))return 'chc';
@@ -101,6 +102,7 @@ function stdIcBody(kind,u){
   const dS=stdIcGrad(gS,S)+stdIcGrad(gV,STD_IC_PAL.face,true);
   const chamfer=(cx,cy,rx,ry)=>stdIcEll(cx,cy,rx,ry,'#f7f9fb','stroke="#9aa5b1" stroke-width=".4"');
   if(/^rex/.test(kind))return rexIcBody(kind,S,E,fS,fV,dS);
+  if(/^flx/.test(kind))return flxIcBody(kind,S,E,fS,fV,dS);
   switch(kind){
     case 'prof': // profilé alu : sa section (48-composants-profiles)
       return {d:'',b:'<path d="'+prfIcD()+'M12 10.3A1.7 1.7 0 1 0 12 13.7A1.7 1.7 0 1 0 12 10.3Z" fill-rule="evenodd" fill="#c9d1da" '+E+'/>'};

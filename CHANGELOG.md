@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1076 versions**, de `2026-09-28b` à `V1.9.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1077 versions**, de `2026-09-28b` à `V1.9.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12721,3 +12721,19 @@ Fred : « J'ai oublié les raccords angulaires, sur axe pour définir un angle �
 - Liste de coupe : raccords comptés par référence, taraudages M12 et perçages Ø11 des bouts de renfort.
 - Tests : test_accessoires_rexroth (chaque raccord à 5 ou 6 angles : un seul solide, volume constant), test_bati_rexroth
   (19 bâtis, aucune interférence au noyau réel, hors filetage des pieds).
+
+## V1.9.2 - Catalogue FlexLink complet, et bâtis en FlexLink (18/12/2026)
+
+Fred : « Catalogue Profilée et accessoires Rexroth et Flexlink », « Il y a un peu plus de référence chez Flexlink, fait les toutes »
+
+- **Toutes les références des fiches FlexLink 2026** XC, XF et XD (48-composants-rexroth-flexlink) : 34 profilés et 171
+  accessoires, en neuf onglets. Référence de commande complète : barre de 3 m ou longueur coupée, conditionnement des écrous.
+- **Choix de la marque** en haut de la fenêtre « Profilés et accessoires » (48-composants-normalises, stdMkOf) ; chaque marque
+  retrouve son dernier onglet.
+- **Bâti** (48-composants-rexroth-bati) : trames XC 44, XF 30, XD 22 ; équerres, équerre intérieure XC, support articulé,
+  pieds avec ou sans platine d'extrémité, caches ; visserie comptée dans la liste de coupe.
+- Profilés de plus de 6070 mm : la longueur demandée est gardée (avec l'alerte), au lieu d'être ramenée à 6070.
+- Sections simplifiées. Cotes absentes des fiches, relevées sur les dessins ou estimées, et dites dans la fiche de la pièce :
+  rainure et masse du système XD, parois des équerres et des pieds, joints de cloison, roulettes. Visserie non dessinée.
+- Tests : test_flexlink (205 pièces, un seul solide chacune ; 15 bâtis, 467 pièces, aucune interférence au noyau réel, hors
+  filetage des pieds).

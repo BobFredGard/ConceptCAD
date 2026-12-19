@@ -260,9 +260,9 @@ const REX_ART=[['20x20','20x20',6,20,20,16,2.7,1.9,0,'std','3842555659','3842555
   ['60x45','60x45',10,60,45,45.5,5.9,0,0,'std','3842502688','3842539799','zamak','3842505144','M12'],
   ['60x60','60x60',10,60,60,45.5,5.9,0,0,'std','3842502687','3842539800','zamak','3842505144','M12']];
 function rexArtRow(k){return REX_ART.find(r=>r[0]===k)||REX_ART.find(r=>r[0]==='45x45');}
-function rexArt(st){
-  const r=rexArtRow(st.type),[k,lab,slot,W,D,H,e,hd,cran,g,r1,r2,mat,lev,prep]=r,R=W/2,J=0.2,dl=st.four==='dl'&&!!r2,ref=dl?r2:r1;
-  const a=+(cran?st.cran:st.ang)||0,rb=W*0.1,rh=W*0.19;
+function rexArtGeom(r,a){
+  // pièces et aperçu d'un raccord réglé à l'angle a (aussi : FlexLink XCFJ 44)
+  const [,,,W,D,H,e,hd,,g]=r,R=W/2,J=0.2,rb=W*0.1,rh=W*0.19;
   // contour tourné de t autour de l'axe ; demi-pièce décrite axe à l'origine, platine en bas
   const rot=(P,t)=>{const c=Math.cos(t*Math.PI/180),s=Math.sin(t*Math.PI/180),f=q=>[+(q[0]*c+q[1]*s).toFixed(6),+(H-q[0]*s+q[1]*c).toFixed(6)];
     return P.map(p=>p[2]?f(p).concat([{c:f(p[2].c),ccw:p[2].ccw}]):f(p));};
@@ -278,6 +278,11 @@ function rexArt(st){
   else{cyl('Axe',-d,d,rb);cyl('Tête',d-0.5,d+hd,rh);}
   const x0=R+W*0.9+D/2,side=(y0,y1,z0,z1)=>[[x0+y0,z0],[x0+y1,z0],[x0+y1,z1],[x0+y0,z1]];
   const view={shapes:[rot(bras,0),rot(bras,180+a),side(-d,d,0,H-R),side(-d,d,H+R,2*H),side(d-e,d,H-R,H+R),side(-d,-d+e,H-R,H+R)],holes:[rexCirc(0,H,rb)],hid:[]};
+  return {ops,view};
+}
+function rexArt(st){
+  const r=rexArtRow(st.type),[,lab,slot,W,,H,,,cran,,r1,r2,mat,lev,prep]=r,R=W/2,dl=st.four==='dl'&&!!r2,ref=dl?r2:r1;
+  const a=+(cran?st.cran:st.ang)||0,{ops,view}=rexArtGeom(r,a);
   const A=stdF(Math.abs(a)),sg=a<0?'−':'',nm='Raccord articulé '+lab;
   const sp={key:'REXACC|ART|'+ref+'|'+a,norm:'Rexroth MGE 15.0',desig:nm+' à '+sg+A+'° (réf. '+prfRef(ref)+')',name:nm+' à '+sg+A+'°',reach:R,
     mat:REX_MAT[mat],color:dl?REX_COL.dl:REX_COL.alu,ops,view,art:{nom:nm,a,H,prep},
