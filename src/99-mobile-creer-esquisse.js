@@ -26,6 +26,12 @@ function mfmCss2(){
   '#mfmCreate button:active{background:var(--primary);color:#fff}',
   '#mfmCreate button svg{width:24px;height:24px}',
   '@media (orientation:landscape){#mfmCreate{left:calc(68px + env(safe-area-inset-left));right:auto;width:min(60vw,520px);top:52px;bottom:8px;max-height:none}}',
+  /* V1.12.0 : fenêtres des composants (normalisés, profilés, bâti) à la taille de l'écran ; avant, elles en sortaient à gauche */
+  'body.mf-mobile #stdDlg{left:6px!important;right:6px;top:calc(50px + env(safe-area-inset-top))!important;bottom:calc(6px + env(safe-area-inset-bottom));width:auto;max-width:none}',
+  'body.mf-mobile #stdDlg .stdBody{flex:1;min-height:0;overflow:auto;flex-direction:column;flex-wrap:nowrap}',
+  'body.mf-mobile #stdDlg .stdForm{flex:none;max-height:none!important;overflow:visible!important}body.mf-mobile #stdDlg .stdPrev{flex:none}',
+  'body.mf-mobile #stdDlg .stdForm select,body.mf-mobile #stdDlg .stdForm input:not([type=checkbox]){font-size:16px;min-height:40px}',
+  'body.mf-mobile #stdDlg .stdFoot{flex-wrap:wrap}body.mf-mobile #stdDlg .stdFoot span{flex:1 1 100%}body.mf-mobile #stdDlg .stdFoot button{flex:1 1 auto;min-height:42px}body.mf-mobile #stdDlg .stdHead button{min-width:42px;min-height:38px}',
   /* esquisse : la barre d'outils laisse la place au bandeau d'esquisse */
   'body.mf-mobile.mf-sk #mfmNav{display:none}',
   'body.mf-mobile.mf-sk #mfSkBar{display:block!important;position:fixed;z-index:60;left:0;right:0;bottom:0;margin:0;border-radius:0;border:none;border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;background:rgba(20,22,27,.92)}',
@@ -88,6 +94,7 @@ function mfmRun(act){
   try{typeof act==='function'?act():mfClick(act);}catch(e){}
   // la fiche se remplit dans #props : panneau ouvert, réduit si la vue doit rester libre au doigt
   setTimeout(()=>{
+    if(e3Mode||document.getElementById('e3Ask'))return; // esquisse 3D, ou choix « À plat / 3D »
     if(document.body.classList.contains('mf-sk'))return; // esquisse ouverte : son propre écran
     const S=document.getElementById('mfmSheet');if(!S)return;
     S.dataset.h=mfmPicking()?'peek':'half';

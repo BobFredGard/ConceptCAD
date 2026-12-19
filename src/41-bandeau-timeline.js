@@ -86,6 +86,7 @@ function tlbSteps(){
     }
     S.push({kind:'sketch',id:sk.id,o:sk,key,sub:1e6+k,warn:!!lpResume(sk)}); // face ou arête perdue : double-clic = fenêtre des liens perdus (50-esquisse-97)
   });
+  e3List().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
   S.sort((a,b)=>(a.key-b.key)||(a.sub-b.sub));
   S.forEach(s=>{s.off=m>=0&&s.key>4*m;});
   return S;
@@ -166,6 +167,7 @@ const TLB_COL={add:'#30d158',cut:'#ff453a',sk:'#ff9f0a',mod:'#64d2ff',rep:'#bf5a
 function tlbSvgKey(s){
   const f=s.o;
   if(s.kind==='sketch')return ['sketch','sk'];
+  if(s.kind==='sketch3d')return ['sketch3d','sk'];
   if(s.kind==='cg')return [{plane:'cgPlane',axis:'cgAxis',point:'cgPoint',frame:'cgFrame'}[f.kind]||'cgPlane','cg'];
   const cut=(f.op||'add')==='cut';
   switch(f.type){
@@ -201,17 +203,18 @@ function tlbIcon(s){
       (k[2]?'<b style="position:absolute;right:-4px;bottom:-5px;font-size:12px;line-height:1;font-weight:900">−</b>':'')+'</span>';
   }
   if(s.kind==='feature')return featIconOf(s.o);
-  if(s.kind==='sketch')return '✏️';
+  if(s.kind==='sketch'||s.kind==='sketch3d')return '✏️';
   return (CG_KINDS[s.o.kind]||{ic:'◇'}).ic;
 }
 function tlbName(s){
   if(s.kind==='feature')return s.o.name+(s.o.type==='repeat'?' · '+(doc.features||[]).filter(k=>k.repeatId===s.o.id).length+' instance(s)':'');
   if(s.kind==='sketch')return s.o.name+' · esquisse';
+  if(s.kind==='sketch3d')return s.o.name+' · '+e3Txt(s.o);
   try{return cgLabel(s.o);}catch(e){return s.o.name||'Construction';}
 }
 function tlbIsSel(s){
   if(s.kind==='feature')return (sel.kind==='feature'&&sel.id===s.id)||treeSel.indexOf(s.id)>=0;
-  return (sel.kind===(s.kind==='cg'?'cg':'sketch')&&sel.id===s.id)||treeSel.indexOf(s.id)>=0;
+  return (sel.kind===s.kind&&sel.id===s.id)||treeSel.indexOf(s.id)>=0;
 }
 function tlbClick(s,ev){
   if(tlbNoClick){tlbNoClick=false;return;}
@@ -238,6 +241,7 @@ function tlbDbl(s){
   // Double-clic = édition : esquisse, congé/chanfrein exact, dépouille, coque, construction
   if(s.kind==='sketch'){if(lpResume(s.o))lpOuvrir(s.id);else openSketch(s.id);return;} // V0.99.82 : liens perdus → leur fenêtre (50-esquisse-97)
   if(s.kind==='cg'){if(!cgMode)cgEdit(s.id);return;}
+  if(s.kind==='sketch3d'){e3Open(s.id);return;}
   const f=s.o;
   sel={kind:'feature',id:f.id};treeSel=[];
   if(f.type==='xfillet')enterExactFilletMode(f);
@@ -402,14 +406,14 @@ function renderTimeline(){
     if(i===mg)R.appendChild(mk());
     const d=document.createElement('div');
     const vis=s.o.visible!==false;
-    d.className='tlbS '+(s.kind==='feature'?'ft':(s.kind==='sketch'?'sk':'cg'))+(tlbIsSel(s)?' sel':'')+(vis?'':' hid')+(s.off?' off':'')+(s.warn?' warn':'')+repCls(s);
+    d.className='tlbS '+(s.kind==='feature'?'ft':(s.kind==='cg'?'cg':'sk'))+(tlbIsSel(s)?' sel':'')+(vis?'':' hid')+(s.off?' off':'')+(s.warn?' warn':'')+repCls(s);
     d.innerHTML='<span>'+tlbIcon(s)+'</span>'+(s.warn?'<span class="w">⚠</span>':'');
     d.dataset.id=s.id; // V1.1.8 : la tige de la Goutte repère l'étape qui vient de naître (97-interface-themes-goutte)
     const perdu=s.warn&&(s.kind==='sketch'||(s.o&&((s.o._perdues&&s.o._perdues.length)||(s.o._m&&s.o._m.m<s.o._m.t))));
     const why=s.warn&&s.kind==='cg'&&s.o.msg?' — ⚠ '+s.o.msg:(s.warn&&s.o&&s.o._adj&&!s.o._err?' — ⚠ '+s.o._adj:
       (perdu?' — ⚠ '+(s.kind==='sketch'?lpResume(s.o)+' : double-clic pour les réparer':'face ou arête perdue : double-clic pour la resélectionner'):(s.warn?' — ⚠ à vérifier (résultat incomplet)':'')));
     d.title=tlbName(s)+why+(s.off?' — hors rejeu (au-delà du marqueur)':'')+(vis?'':' — masqué')+
-      '\nClic = sélectionner · double-clic = '+(s.kind==='sketch'?'modifier l’esquisse':(s.kind==='cg'?'modifier':'éditer'))+(s.kind==='feature'?' · glisser = réordonner dans le corps (avec son esquisse)':(tlbDragFeatOf(s)?' · glisser = déplacer avec sa fonction':''))+repWhy(s);
+      '\nClic = sélectionner · double-clic = '+(s.kind==='sketch'||s.kind==='sketch3d'?'modifier l’esquisse':(s.kind==='cg'?'modifier':'éditer'))+(s.kind==='feature'?' · glisser = réordonner dans le corps (avec son esquisse)':(tlbDragFeatOf(s)?' · glisser = déplacer avec sa fonction':''))+repWhy(s);
     d.onclick=ev=>tlbClick(s,ev);
     d.ondblclick=()=>tlbDbl(s);
     d.oncontextmenu=e=>{e.preventDefault();showCtx(e.clientX,e.clientY,{kind:s.kind,id:s.id});};

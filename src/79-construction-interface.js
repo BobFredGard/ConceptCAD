@@ -212,6 +212,7 @@ function cgSelRef(){
 function cgStart(kind){
   if(typeof skEdit!=='undefined'&&skEdit){try{faceEl.textContent='Fermez d’abord l’esquisse.';}catch(e){}return;}
   if(!CG_KINDS[kind])return;
+  try{e3Close();}catch(e){} // esquisse 3D en cours : refermée, gardée
   try{rcNoter({cg:kind});}catch(e){} // V1.8.2 : relancée par un clic droit furtif (90-12)
   const d=cgDraftOf(kind,CG_DEF_HOW[kind]);
   const r=cgSelRef();

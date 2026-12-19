@@ -70,6 +70,27 @@
   - Il ne se règle pas à la main, mais sert dans les autres valeurs (`Ecart1/2`), qui suivent.
   - 👁 montre les 2 faces et la cote ; ⚠ si une face disparaît.
 
+## Esquisse 3D
+
+V1.10.0, cotes en V1.11.0, au doigt en V1.12.0 (voir [Téléphone et tablette](telephone.md)). Des lignes dans l'espace, sans plan de départ, pour dessiner un [bâti en profilés](assemblage.md) d'un seul coup.
+
+- **Ouvrir** : bouton **Esquisse** sans rien de sélectionné, puis **3D** (ou **À plat** pour l'esquisse habituelle). Un plan ou une face sélectionné ouvre directement l'esquisse à plat.
+- **Tracer** : cliquez l'origine ou un point déjà tracé, puis le point suivant. La vue tourne comme d'habitude.
+  - Un petit repère suit le bout de la ligne : un clic sur un de ses trois plans (dessus, face, droite) choisit le plan des points suivants.
+  - Au clavier : une longueur, `Tab`, un angle, `Entrée`. `X`, `Y` ou `Z` suit un axe, du côté de la souris ; souris immobile, dans le sens positif. Une longueur négative part de l'autre côté.
+  - Accroches : points, milieux, n'importe quel point d'une ligne, alignement sur un autre point.
+- **Cotes qui tiennent** : une longueur tapée pendant le tracé devient une cote. Outil **Cote** (`D`) pour en ajouter :
+  - une ligne puis un clic à côté : sa longueur ; deux points : leur distance ; deux lignes : leur écart si elles sont parallèles, sinon leur angle.
+  - Cliquez une valeur pour la changer, glissez-la pour la déplacer, `Suppr` l'efface. Tout le cadre suit et reste d'équerre.
+  - La valeur peut être une formule (`larg/2 + 30`) ou un nom (`larg = 1000`), comme partout dans le logiciel.
+  - Entre parenthèses : les autres cotes la donnent déjà, elle ne commande rien. Une valeur impossible est refusée et rien ne change.
+- **Relations** : **∥** parallèle, **⊥** perpendiculaire, **=** même longueur. Cliquez la ligne modèle, puis celle qui doit suivre. Une ligne tracée le long d'un axe y reste. Le panneau de la ligne choisie montre ce qui la tient ; la croix libère.
+- **Couleurs** : blanc, la ligne est tenue ; bleu, elle peut encore bouger.
+- **Modifier** : un point se glisse dans le plan choisi, sans jamais défaire une cote. Un clic sur une ligne la choisit : longueur, trait de construction, effacer. Un second clic en fait partir une autre ligne.
+- **Retrouver** : l'esquisse 3D est dans l'arbre et dans l'historique ; double-clic pour la rouvrir. Elle ne recalcule jamais la pièce.
+- **Hauteur d'une traverse** : tracez un trait de **construction** de cette hauteur au pied du montant, puis partez de son bout. Le montant reste d'une seule pièce.
+- **Limites** : un bâti déjà construit ne suit pas l'esquisse tout seul, reconstruisez-le après une modification ; pas d'accroche aux pièces déjà posées. Un fichier réenregistré par une version plus ancienne perd son esquisse 3D (le bâti reste).
+
 ---
 
 [← Téléphone et tablette](telephone.md) · [Sommaire du manuel](README.md) · [Fonctions 3D →](fonctions-3d.md)

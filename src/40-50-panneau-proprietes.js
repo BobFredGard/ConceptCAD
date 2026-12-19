@@ -14,6 +14,7 @@ function renderProps(){
   if(asmMode==='asm'&&asm){try{asmRenderProps(p);}catch(e){}return;} // vue d'assemblage (47)
   // Géométrie de construction (79) : création / modification en cours, ou élément sélectionné
   if(cgMode||(sel&&sel.kind==='cg')){try{cgRenderProps(p);}catch(e){}return;}
+  if(e3Mode||(sel&&sel.kind==='sketch3d')){try{e3RenderProps(p);}catch(e){}return;} // esquisse 3D (55)
   /* ── helpers layout PLAN (mêmes classes que #mepSide de 98) ── */
   const pH=t=>{const h=document.createElement('div');h.className='pnl-h';h.textContent=t;p.appendChild(h);return h;};
   const pRow=(lab,el)=>{const r=document.createElement('div');r.className='pnl-row';

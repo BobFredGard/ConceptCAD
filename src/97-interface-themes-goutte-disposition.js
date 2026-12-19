@@ -314,6 +314,7 @@ const gtNb=v=>String(+(+v||0).toFixed(2)).replace('.',','); // 5,5 et non 5,50
 function gtTigeDetail(s){
   if(!s)return '';
   if(s.kind==='sketch')return 'esquisse';
+  if(s.kind==='sketch3d')return e3Txt(s.o);
   if(s.kind==='cg')return 'construction';
   const o=s.o||{},n=v=>gtNb(Math.abs(+v||0));
   switch(o.type){

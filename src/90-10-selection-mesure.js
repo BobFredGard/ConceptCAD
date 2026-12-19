@@ -12,6 +12,7 @@ function wirePick(){
   window.addEventListener('blur',()=>ctrlVue(false));
   el.addEventListener('pointermove',e=>ctrlVue(e.ctrlKey||e.metaKey));
   const onUp=e=>{
+    if(e3Mode){if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6)e3Click(e);return;} // esquisse 3D (55)
     if(choix3dPris(e))return; // le clic long a ouvert la liste : ce relâcher ne sélectionne rien
     if(ctrlMesureEv(e)&&!skEdit&&e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6){
       faceSelect(e,true);
@@ -99,6 +100,7 @@ function wirePick(){
   // V1.8.2 : clic droit furtif = valider la fonction ouverte, ou relancer la dernière (90-12)
   try{rcBrancher(el);}catch(err){}
   el.addEventListener('contextmenu',e=>{
+    if(e3Mode){e.preventDefault();if(Math.hypot(e.clientX-dx,e.clientY-dy)<=6)e3Stop();return;} // esquisse 3D : fin de la suite de lignes
     if(!e.ctrlKey&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6){try{if(rcClicDroit(e,ctx3D))return;}catch(err){}}
     ctx3D(e);
   });
@@ -1235,6 +1237,7 @@ function edgeHoverDraw(P,grp,color,o){
   m.renderOrder=xr?996:997;m.raycast=()=>{};grp.add(m);
 }
 function hoverMove(e){
+  if(e3Mode){e3Hover(e);return;} // esquisse 3D (55)
   // Pré-sélection lumineuse au survol (comme le viewer), ~15 Hz max, jamais en orbite/clic.
   const meas=ctrlMesureEv(e); // Ctrl : les faces et arêtes s'allument aussi quand une fonction est ouverte, et en Assembler
   if(asmMode==='asm'&&!meas){if(hoverKey)clearHover();return;} // vue d'assemblage : seule la mesure survole

@@ -87,6 +87,7 @@ function batBoxLines(p){
 }
 function batSkSegs(sk){
   // lignes pleines d'une esquisse, en 3D (ni construction, ni projections)
+  if(sk.lines)return e3Segs(sk); // esquisse 3D (54)
   const B=sketchBasis(sk),at=q=>[0,1,2].map(i=>{const k='xyz'[i];return B.o[k]+B.u[k]*q.x+B.v[k]*q.y;}),out=[];
   (sk.entities||[]).forEach(e=>{if(!e||e.t!=='line'||e.construction||e.proj)return;const a=sk.points[e.p1],b=sk.points[e.p2];if(a&&b)out.push([at(a),at(b)]);});
   return out;
@@ -336,7 +337,7 @@ function batOwner(){
   return asmActiveComp();
 }
 function batList(owner){return (owner?owner.occ:[]).map(o=>asmComp(o.comp)).filter((c,i,a)=>c&&c.doc&&c.doc.bati&&a.indexOf(c)===i);}
-function batSketches(owner){return (owner.doc.sketches||[]).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
+function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
 function batSegs(owner,p){
   if(p.src==='box')return batBoxSegs(p);
   const all=batSketches(owner);return [].concat(...all.filter(x=>p.non.indexOf(x.sk.id)<0).map(x=>batSkSegs(x.sk)));
@@ -450,7 +451,7 @@ function batDlg(){
       num('L','Longueur hors tout, selon X (mm)',20000,10);num('P','Profondeur hors tout, selon Y (mm)',20000,10);num('H','Hauteur hors tout, sans les pieds (mm)',20000,10);
       num('bas','Dessous de la traverse basse à (mm, 0 = en bas)',20000,10);num('etages','Étages intermédiaires',20,1);num('inter','Montants intermédiaires, avant et arrière',20,1);
       if(c)note('La mise à jour redessine les esquisses de ce cadre. Pour garder vos retouches, choisissez « Lignes de mes esquisses ».');
-    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés dans une ou plusieurs esquisses (plans décalés pour les étages), puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
+    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés : Esquisse → « 3D » pour tout le bâti d’un coup, ou des esquisses à plat. Puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
     else{
       sks.forEach(x=>{const l=document.createElement('label');l.style.cssText='flex-direction:row;align-items:center;gap:8px;color:var(--text)';
         const i=document.createElement('input');i.type='checkbox';i.style.cssText='width:auto';i.checked=p.non.indexOf(x.sk.id)<0;i.dataset.k='sk'+x.sk.id;
@@ -510,6 +511,7 @@ function batDlg(){
     asmNotify();if(r.fresh){try{asmFit();}catch(e){}}
     draw();msg.textContent=r.fresh?'✓ « '+r.comp.name+' » créé':'✓ « '+r.comp.name+' » à jour';
     try{faceEl.textContent='« '+r.comp.name+' » : '+r.calc.mem.length+' profilés. Modifiez les lignes ou les réglages puis « Mettre à jour ». Ctrl+Z pour annuler.';}catch(e){}
+    if(e3m()){close();mfmSheetClose();mfmFit();} // téléphone : la fenêtre couvre la vue, place au résultat
   };
   const hd=q('.stdHead');
   hd.onmousedown=e=>{

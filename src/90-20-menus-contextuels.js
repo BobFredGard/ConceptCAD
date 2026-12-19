@@ -93,6 +93,7 @@ document.querySelectorAll('#ctxMenu button').forEach(b=>b.onclick=()=>{
   const t=ctxTarget;hideCtx();if(!t)return;
   if(b.dataset.act==='look'){const L=viewLookTarget(t);if(L)viewLookAt(L.P,L.N);return;} // V1.5.17 : en face du plan, sans perspective
   if(t.kind==='cg'){cgCtxAct(b.dataset.act,t);return;} // construction (79)
+  if(t.kind==='sketch3d'){e3CtxAct(b.dataset.act,t.id);return;} // esquisse 3D (55)
   if(b.dataset.act==='rename'){
     const n=prompt('Nouveau nom :',curName(t));if(!n)return;
     if(t.kind==='sketch')doc.sketches.find(s=>s.id===t.id).name=n;

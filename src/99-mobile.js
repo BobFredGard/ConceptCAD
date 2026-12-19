@@ -176,15 +176,17 @@ function mfmSheetBuild(){
 function mfmFit(){
   try{
     const box=new THREE.Box3();
-    bodies.forEach(b=>{if(b.visible&&b.mesh)box.expandByObject(b.mesh);});
-    doc.sketches.forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
+    const asmVue=asmMode==='asm'; // V1.12.0 : en Assembler, les composants (avant : la pièce, absente de cette vue)
+    if(asmVue)asmSceneGet().getObjectByName('asmOcc').traverse(m=>{if(m.isMesh)box.expandByObject(m);});
+    else bodies.forEach(b=>{if(b.visible&&b.mesh)box.expandByObject(b.mesh);});
+    if(!asmVue)doc.sketches.concat(e3List()).forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
     if(box.isEmpty())return;
     const c=box.getCenter(new THREE.Vector3()),r=(box.getSize(new THREE.Vector3()).length()*0.5)||50;
     const dir=camera.position.clone().sub(controls.target);
     if(dir.lengthSq()<1e-12)dir.set(0.6,-0.6,0.6);
     dir.normalize();
     const H=renderer.domElement.clientHeight||1,W=renderer.domElement.clientWidth||1;
-    const fv=(camera.fov||50)*Math.PI/180,tv=Math.tan(fv/2)*Math.max(0.4,(H-110)/H); // barres : ~110 px
+    const fv=(camera.fov||50)*Math.PI/180,tv=Math.tan(fv/2)*Math.max(0.4,(H-(e3Mode?e3Bar.offsetHeight*2:110))/H); // barres : ~110 px ; esquisse 3D : sa barre
     const s=Math.min(Math.sin(Math.atan(tv)),Math.sin(Math.atan(Math.tan(fv/2)*W/H)));
     const d=r/Math.max(s,0.05)*1.1;
     controls.target.copy(c);camera.position.copy(c).addScaledVector(dir,d);
@@ -252,19 +254,19 @@ function mfmTouchWire(){
     const esq=typeof skEdit!=='undefined'&&skEdit;
     if(mfmT.pts.size===1){
       mfmT.tap={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:false};
-      if(!esq&&controls&&controls.enabled!==false&&controls.enableRotate)
+      if(!(!esq&&e3Mode&&e3mDown(e))&&!esq&&controls&&controls.enabled!==false&&controls.enableRotate)
         _fo={id:e.pointerId,x:e.clientX,y:e.clientY,P:orbitPivotAt(e.clientX,e.clientY),x0:e.clientX,y0:e.clientY,vx:0,vy:0,down:true,moved:false};
       cancelLp();
       mfmT.lp=setTimeout(()=>{ // appui long : menu contextuel (pièce, face)
         mfmT.lp=null;const t=mfmT.tap;if(!t||t.moved||mfmT.pts.size!==1)return;
-        mfmT.tap=null;if(_fo){_fo=null;orbitMarkShow(null);}
+        mfmT.tap=null;if(_fo){_fo=null;orbitMarkShow(null);}e3mCancel();
         try{navigator.vibrate&&navigator.vibrate(15);}catch(err){}
         mfmT.eatCtx=performance.now();
         mfmSynth('pointerdown',t.x,t.y,2);mfmSynth('contextmenu',t.x,t.y,2);mfmSynth('pointerup',t.x,t.y,2);
       },550);
     }else if(mfmT.pts.size===2){
       // second doigt : fin de l'orbite et du tap, début du pincement
-      cancelLp();mfmT.tap=null;
+      cancelLp();mfmT.tap=null;e3mCancel();
       if(_fo){_fo=null;orbitMarkShow(null);}
       const [a,b]=[...mfmT.pts.values()];
       const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
@@ -278,6 +280,7 @@ function mfmTouchWire(){
     mfmT.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const t=mfmT.tap;
     if(t&&t.id===e.pointerId&&Math.hypot(e.clientX-t.x,e.clientY-t.y)>8){t.moved=true;cancelLp();}
+    if(e3Mode&&!mfmT.pinch)e3mMove(e,!!(t&&t.moved)); // esquisse 3D : ligne tirée, point glissé (55)
     if(mfmT.pinch&&mfmT.pts.size>=2){
       const [a,b]=[...mfmT.pts.values()],pn=mfmT.pinch;
       const d=Math.hypot(a.x-b.x,a.y-b.y)||1,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
@@ -300,14 +303,16 @@ function mfmTouchWire(){
     if(mfmT.pts.size<2)mfmT.pinch=null;
     if(_fo&&_fo.id===e.pointerId){_fo.down=false;if(!_fo.vx&&!_fo.vy){_fo=null;orbitMarkShow(null);}}
     const t=mfmT.tap;mfmT.tap=null;
+    if(e3Mode&&e3mUp(e))return;
     if(e.type!=='pointerup'||!t||t.id!==e.pointerId||t.moved||performance.now()-t.t>500)return;
     if(_fo&&!_fo.moved){_fo=null;orbitMarkShow(null);}
     const now=performance.now(),L=mfmT.lastTap;
-    if(L&&now-L.t<320&&Math.hypot(t.x-L.x,t.y-L.y)<30&&!(typeof skEdit!=='undefined'&&skEdit)){ // double tap : cadrer
+    if(L&&now-L.t<320&&Math.hypot(t.x-L.x,t.y-L.y)<30&&!(typeof skEdit!=='undefined'&&skEdit)&&!e3Mode){ // double tap : cadrer
       mfmT.lastTap=null;mfmFit();return;
     }
     mfmT.lastTap={t:now,x:t.x,y:t.y};
     mfmSynth('pointerdown',t.x,t.y,0);mfmSynth('pointerup',t.x,t.y,0);
+    e3mTapEnd();
   };
   window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
   // le menu natif de l'appui long (Android) doublerait le nôtre
@@ -363,7 +368,7 @@ function mfmBuild(){
   try{const src=document.getElementById('mffName');if(src)new MutationObserver(mfmNameSync).observe(src,{childList:true,characterData:true,subtree:true,attributes:true});}catch(e){}
   mfmNameSync();
   // double-clic dans l'arbre = éditer : la fiche s'ouvre dans l'onglet Paramètres
-  try{document.getElementById('tree').addEventListener('dblclick',()=>setTimeout(()=>mfmSheetOpen('props'),0));}catch(e){}
+  try{document.getElementById('tree').addEventListener('dblclick',()=>setTimeout(()=>{if(!e3Mode)mfmSheetOpen('props');},0));}catch(e){}
   mfmTreeLongPress();
   mfmTouchWire();
   try{mfmPhase23();}catch(e){try{console.warn('téléphone, phases 2-3 :',e);}catch(err){}}

@@ -1155,6 +1155,7 @@ function skBuildRefs(){
 }
 let skOpenAt=0; // instant d'ouverture : sketchCamTick recadre si la mise en page bouge juste après
 function openSketch(id){
+  try{e3Close();}catch(e){} // esquisse 3D en cours : refermée, gardée
   try{if(skDimEditInp)skDimEditInp._cancel();}catch(e){} // V0.11.23 : saisie de cote d’une autre esquisse refermée
   try{docCheckpoint();}catch(e){} // filet d'annulation (45) : ce qui précède l'esquisse est relevé à part
   try{const sg=doc.sketches.find(x=>x.id===id);const ng=sg?skGapToAngle(sg):0;

@@ -344,6 +344,7 @@ function mfTopButtons(){
 }
 /* ---------- icônes au trait (SVG 24×24, couleur du thème) ---------- */
 const MF_IC={
+  sketch3d:'<path d="M4 20V9M4 20h11M4 20l5-4"/><path d="M11 13l1-4 7-7 3 3-7 7z"/>',
   sketch:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   extrude:'<path d="M4 15l8 4 8-4M4 15v-4l8-4 8 4v4M12 19v-8M4 11l8 4 8-4"/><path d="M12 7V2M9.5 4.5L12 2l2.5 2.5"/>',
   revolve:'<path d="M12 2v20" stroke-dasharray="2 2"/><ellipse cx="12" cy="13" rx="8" ry="3.2"/><path d="M17.5 8.5l2.2 2.4-3 .9"/>',
@@ -724,7 +725,7 @@ const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep
 function mfRibCaoActive(){
   const on=new Set(),g=f=>{try{return f();}catch(e){return undefined;}}; // états déclarés dans d'autres fichiers (absents : undefined)
   const ws=document.body.getAttribute('data-ws')||'cao';if(ws!=='cao')return on;
-  if(g(()=>skEdit))on.add('Esquisse/Esquisse');
+  if(g(()=>skEdit)||g(()=>e3Mode))on.add('Esquisse/Esquisse');
   if(g(()=>extDyn)||g(()=>extNew))on.add('Créer/Extrusion');
   if(g(()=>revNew))on.add('Créer/Révolution');
   if(g(()=>swNew))on.add('Créer/Balayage');
