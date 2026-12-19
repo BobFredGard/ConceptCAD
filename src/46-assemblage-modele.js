@@ -378,6 +378,7 @@ function asmLeavePart(){
   // Ferme tout ce qui tient un état sur le composant courant, SANS toucher à son document
   try{if(typeof skEdit!=='undefined'&&skEdit)closeSketch(true);}catch(e){}
   try{if(typeof cgMode!=='undefined'&&cgMode)cgCancel();}catch(e){}
+  try{e3Close();}catch(e){}
   try{if(filMode)exitFilletMode(true);}catch(e){}
   try{if(filModeX)exitExactFilletMode(true);}catch(e){}
   try{if(typeof draftMode!=='undefined'&&draftMode)exitDraftMode(true);}catch(e){}
@@ -1032,6 +1033,7 @@ function asmPartBusy(){
   // dont 002 et 003 projettent des arêtes) — mêmes états que ceux fermés par asmLeavePart.
   try{if(typeof skEdit!=='undefined'&&skEdit)return true;}catch(e){}
   try{if(typeof cgMode!=='undefined'&&cgMode)return true;}catch(e){}
+  try{if(e3Mode)return true;}catch(e){}
   try{if(filMode||filModeX)return true;}catch(e){}
   try{if(typeof draftMode!=='undefined'&&draftMode)return true;}catch(e){}
   try{if(typeof coqueMode!=='undefined'&&coqueMode)return true;}catch(e){}

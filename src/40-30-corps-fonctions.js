@@ -447,17 +447,19 @@ function bremCtxSync(t,menuId){
 // Le lot mêle esquisses, fonctions et éléments de construction (ids uniques, uid) :
 // le genre se retrouve par l'id. V0.19.8 : Shift+clic = plage, dans le genre cliqué.
 let treeAnchor=null; // dernier clic simple ou Ctrl : origine de la plage Shift
-const TREE_LOT_KINDS=['feature','sketch','cg'];
+const TREE_LOT_KINDS=['feature','sketch','cg','sketch3d'];
 function treeKindOf(id){
   if(doc.features.some(f=>f.id===id))return 'feature';
   if((doc.sketches||[]).some(s=>s.id===id))return 'sketch';
   if((doc.cgeo||[]).some(c=>c.id===id))return 'cg';
+  if(e3Get(id))return 'sketch3d';
   return null;
 }
 // Ordre d'affichage de l'arbre pour un genre (42 : esquisses, construction, corps → fonctions)
 function treeOrderOf(kind){
   if(kind==='sketch')return (doc.sketches||[]).filter(s=>!skIsRepCopy(s)).map(s=>s.id);
   if(kind==='cg')return (doc.cgeo||[]).filter(cgValid).filter(c=>!cgLocked(c)).map(c=>c.id);
+  if(kind==='sketch3d')return e3List().map(s=>s.id);
   const B=((doc.bodies||[]).length?doc.bodies:[{id:'b1'}]).map(e=>e.id);
   const bodyOf=f=>B.indexOf(f.body)>=0?f.body:B[0];
   const out=[];
@@ -536,14 +538,15 @@ function treeDeleteSel(){
   // une esquisse emporte les fonctions tracées dessus (comme le menu clic droit)
   const ids=lot.filter(id=>doc.features.some(f=>f.id===id));
   doc.features.forEach(f=>{if(f.sketchId&&skIds.indexOf(f.sketchId)>=0&&ids.indexOf(f.id)<0)ids.push(f.id);});
-  if(!ids.length&&!skIds.length&&!cgIds.length)return;
-  const noms=id=>{const f=doc.features.find(x=>x.id===id)||(doc.sketches||[]).find(x=>x.id===id)||(doc.cgeo||[]).find(x=>x.id===id);return f?f.name:id;};
+  const e3Ids=lot.filter(id=>e3Get(id)); // esquisses 3D
+  if(!ids.length&&!skIds.length&&!cgIds.length){if(e3Ids.length)e3Delete(e3Ids);return;}
+  const noms=id=>{const f=doc.features.find(x=>x.id===id)||(doc.sketches||[]).find(x=>x.id===id)||(doc.cgeo||[]).find(x=>x.id===id)||e3Get(id);return f?f.name:id;};
   const deps=treeSelDeps(ids);
   const feats=ids.concat(deps);
-  const tous=skIds.concat(cgIds,feats);
+  const tous=skIds.concat(e3Ids,cgIds,feats);
   let msg;
   if(tous.length===1)msg='Supprimer « '+noms(tous[0])+' » ?';
-  else msg='Supprimer '+[skIds.length?skIds.length+' esquisse(s)':'',cgIds.length?cgIds.length+' élément(s) de construction':'',
+  else msg='Supprimer '+[skIds.length+e3Ids.length?skIds.length+e3Ids.length+' esquisse(s)':'',cgIds.length?cgIds.length+' élément(s) de construction':'',
     feats.length?feats.length+' fonction(s)':''].filter(Boolean).join(', ')+' ?\n\n· '+tous.map(noms).join('\n· ');
   if(deps.length)msg+='\n\n'+deps.length+' fonction(s) en dépendent : elles seront supprimées aussi.';
   // les esquisses posées sur une face de la fonction supprimée ne sont PAS
@@ -558,6 +561,7 @@ function treeDeleteSel(){
     if(f)delFeature(f);
   });
   if(skIds.length)doc.sketches=doc.sketches.filter(s=>skIds.indexOf(s.id)<0);
+  if(e3Ids.length)e3Remove(e3Ids);
   // construction : comme cgDelete (78), sous la même annulation
   cgIds.forEach(id=>{
     doc.cgeo=doc.cgeo.filter(c=>c.id!==id);

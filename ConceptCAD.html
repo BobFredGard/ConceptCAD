@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.9.2';
+const APP_VER='V1.10.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -2010,6 +2010,7 @@ function orbitWire(el){
     if(e.button===1&&(e.ctrlKey||e.metaKey))return; // Ctrl + molette : déplacement (OrbitControls)
     if(!controls||controls.enabled===false||!controls.enableRotate)return; // esquisse : caméra figée
     try{if(typeof skEdit!=='undefined'&&skEdit)return;}catch(err){}
+    try{if(e.button===0&&e3DragArm(e))return;}catch(err){} // esquisse 3D : point glissé (55)
     try{if(e.button===0&&asmGrabArm(e))return;}catch(err){} // mode Assembler : le clic gauche attrape les pièces (48-assemblage-attraper)
     _fo={id:e.pointerId,x:e.clientX,y:e.clientY,P:orbitPivotAt(e.clientX,e.clientY),x0:e.clientX,y0:e.clientY,vx:0,vy:0,down:true,moved:false};
   });
@@ -2267,7 +2268,7 @@ function showAll(){
   if(viewSavedTake())return; // V1.0.7 : vue enregistrée dans le fichier ouvert
   const box=new THREE.Box3();
   bodies.forEach(b=>{if(b.visible)box.expandByObject(b.mesh);});
-  doc.sketches.forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
+  doc.sketches.concat(e3List()).forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
   try{if(typeof c3FitBox==='function')c3FitBox(box);}catch(e){} // cotes 3D visibles comprises (92)
   viewUpReset();
   if(box.isEmpty()){camera.position.set(90,-90,90);controls.target.set(0,0,0);}
@@ -2281,7 +2282,7 @@ function viewFit(o){
   // deux angles FOV vertical / horizontal, marge 25%).
   const box=new THREE.Box3();
   bodies.forEach(b=>{if(b.visible)box.expandByObject(b.mesh);});
-  doc.sketches.forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
+  doc.sketches.concat(e3List()).forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
   try{if(typeof c3FitBox==='function')c3FitBox(box);}catch(e){} // cotes 3D visibles comprises (92)
   if(box.isEmpty())return;
   viewFlatOff(); // le recul se calcule avec l'angle de champ réglé
@@ -15983,6 +15984,7 @@ else if(filModeX){if(occLive&&occLive.shape){try{filEdgesReload();}catch(e){}}bu
 function FreshMat(c){return new THREE.MeshStandardMaterial({color:c,metalness:.35,roughness:.4,clippingPlanes:clipPlane?[clipPlane]:null});}
 function skStrong3D(){try{return document.body.getAttribute('data-theme')==='clair'?0x2a2d33:0xffffff;}catch(e){return 0xffffff;}}
 function drawSketchHelpers(){
+  try{e3DrawAll();}catch(e){} // esquisses 3D (55)
   (doc.sketches||[]).forEach(sk=>{
     // L'esquisse ouverte est dessinée à plat par l'éditeur : son tracé 3D, figé, ferait doublon dessous.
     if(sk.visible===false||sk===skEdit)return;
@@ -18673,17 +18675,19 @@ function bremCtxSync(t,menuId){
 // Le lot mêle esquisses, fonctions et éléments de construction (ids uniques, uid) :
 // le genre se retrouve par l'id. V0.19.8 : Shift+clic = plage, dans le genre cliqué.
 let treeAnchor=null; // dernier clic simple ou Ctrl : origine de la plage Shift
-const TREE_LOT_KINDS=['feature','sketch','cg'];
+const TREE_LOT_KINDS=['feature','sketch','cg','sketch3d'];
 function treeKindOf(id){
   if(doc.features.some(f=>f.id===id))return 'feature';
   if((doc.sketches||[]).some(s=>s.id===id))return 'sketch';
   if((doc.cgeo||[]).some(c=>c.id===id))return 'cg';
+  if(e3Get(id))return 'sketch3d';
   return null;
 }
 // Ordre d'affichage de l'arbre pour un genre (42 : esquisses, construction, corps → fonctions)
 function treeOrderOf(kind){
   if(kind==='sketch')return (doc.sketches||[]).filter(s=>!skIsRepCopy(s)).map(s=>s.id);
   if(kind==='cg')return (doc.cgeo||[]).filter(cgValid).filter(c=>!cgLocked(c)).map(c=>c.id);
+  if(kind==='sketch3d')return e3List().map(s=>s.id);
   const B=((doc.bodies||[]).length?doc.bodies:[{id:'b1'}]).map(e=>e.id);
   const bodyOf=f=>B.indexOf(f.body)>=0?f.body:B[0];
   const out=[];
@@ -18762,14 +18766,15 @@ function treeDeleteSel(){
   // une esquisse emporte les fonctions tracées dessus (comme le menu clic droit)
   const ids=lot.filter(id=>doc.features.some(f=>f.id===id));
   doc.features.forEach(f=>{if(f.sketchId&&skIds.indexOf(f.sketchId)>=0&&ids.indexOf(f.id)<0)ids.push(f.id);});
-  if(!ids.length&&!skIds.length&&!cgIds.length)return;
-  const noms=id=>{const f=doc.features.find(x=>x.id===id)||(doc.sketches||[]).find(x=>x.id===id)||(doc.cgeo||[]).find(x=>x.id===id);return f?f.name:id;};
+  const e3Ids=lot.filter(id=>e3Get(id)); // esquisses 3D
+  if(!ids.length&&!skIds.length&&!cgIds.length){if(e3Ids.length)e3Delete(e3Ids);return;}
+  const noms=id=>{const f=doc.features.find(x=>x.id===id)||(doc.sketches||[]).find(x=>x.id===id)||(doc.cgeo||[]).find(x=>x.id===id)||e3Get(id);return f?f.name:id;};
   const deps=treeSelDeps(ids);
   const feats=ids.concat(deps);
-  const tous=skIds.concat(cgIds,feats);
+  const tous=skIds.concat(e3Ids,cgIds,feats);
   let msg;
   if(tous.length===1)msg='Supprimer « '+noms(tous[0])+' » ?';
-  else msg='Supprimer '+[skIds.length?skIds.length+' esquisse(s)':'',cgIds.length?cgIds.length+' élément(s) de construction':'',
+  else msg='Supprimer '+[skIds.length+e3Ids.length?skIds.length+e3Ids.length+' esquisse(s)':'',cgIds.length?cgIds.length+' élément(s) de construction':'',
     feats.length?feats.length+' fonction(s)':''].filter(Boolean).join(', ')+' ?\n\n· '+tous.map(noms).join('\n· ');
   if(deps.length)msg+='\n\n'+deps.length+' fonction(s) en dépendent : elles seront supprimées aussi.';
   // les esquisses posées sur une face de la fonction supprimée ne sont PAS
@@ -18784,6 +18789,7 @@ function treeDeleteSel(){
     if(f)delFeature(f);
   });
   if(skIds.length)doc.sketches=doc.sketches.filter(s=>skIds.indexOf(s.id)<0);
+  if(e3Ids.length)e3Remove(e3Ids);
   // construction : comme cgDelete (78), sous la même annulation
   cgIds.forEach(id=>{
     doc.cgeo=doc.cgeo.filter(c=>c.id!==id);
@@ -19226,6 +19232,7 @@ function renderProps(){
   if(asmMode==='asm'&&asm){try{asmRenderProps(p);}catch(e){}return;} // vue d'assemblage (47)
   // Géométrie de construction (79) : création / modification en cours, ou élément sélectionné
   if(cgMode||(sel&&sel.kind==='cg')){try{cgRenderProps(p);}catch(e){}return;}
+  if(e3Mode||(sel&&sel.kind==='sketch3d')){try{e3RenderProps(p);}catch(e){}return;} // esquisse 3D (55)
   /* ── helpers layout PLAN (mêmes classes que #mepSide de 98) ── */
   const pH=t=>{const h=document.createElement('div');h.className='pnl-h';h.textContent=t;p.appendChild(h);return h;};
   const pRow=(lab,el)=>{const r=document.createElement('div');r.className='pnl-row';
@@ -19838,6 +19845,7 @@ function tlbSteps(){
     }
     S.push({kind:'sketch',id:sk.id,o:sk,key,sub:1e6+k,warn:!!lpResume(sk)}); // face ou arête perdue : double-clic = fenêtre des liens perdus (50-esquisse-97)
   });
+  e3List().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
   S.sort((a,b)=>(a.key-b.key)||(a.sub-b.sub));
   S.forEach(s=>{s.off=m>=0&&s.key>4*m;});
   return S;
@@ -19918,6 +19926,7 @@ const TLB_COL={add:'#30d158',cut:'#ff453a',sk:'#ff9f0a',mod:'#64d2ff',rep:'#bf5a
 function tlbSvgKey(s){
   const f=s.o;
   if(s.kind==='sketch')return ['sketch','sk'];
+  if(s.kind==='sketch3d')return ['sketch3d','sk'];
   if(s.kind==='cg')return [{plane:'cgPlane',axis:'cgAxis',point:'cgPoint',frame:'cgFrame'}[f.kind]||'cgPlane','cg'];
   const cut=(f.op||'add')==='cut';
   switch(f.type){
@@ -19953,17 +19962,18 @@ function tlbIcon(s){
       (k[2]?'<b style="position:absolute;right:-4px;bottom:-5px;font-size:12px;line-height:1;font-weight:900">−</b>':'')+'</span>';
   }
   if(s.kind==='feature')return featIconOf(s.o);
-  if(s.kind==='sketch')return '✏️';
+  if(s.kind==='sketch'||s.kind==='sketch3d')return '✏️';
   return (CG_KINDS[s.o.kind]||{ic:'◇'}).ic;
 }
 function tlbName(s){
   if(s.kind==='feature')return s.o.name+(s.o.type==='repeat'?' · '+(doc.features||[]).filter(k=>k.repeatId===s.o.id).length+' instance(s)':'');
   if(s.kind==='sketch')return s.o.name+' · esquisse';
+  if(s.kind==='sketch3d')return s.o.name+' · '+e3Txt(s.o);
   try{return cgLabel(s.o);}catch(e){return s.o.name||'Construction';}
 }
 function tlbIsSel(s){
   if(s.kind==='feature')return (sel.kind==='feature'&&sel.id===s.id)||treeSel.indexOf(s.id)>=0;
-  return (sel.kind===(s.kind==='cg'?'cg':'sketch')&&sel.id===s.id)||treeSel.indexOf(s.id)>=0;
+  return (sel.kind===s.kind&&sel.id===s.id)||treeSel.indexOf(s.id)>=0;
 }
 function tlbClick(s,ev){
   if(tlbNoClick){tlbNoClick=false;return;}
@@ -19990,6 +20000,7 @@ function tlbDbl(s){
   // Double-clic = édition : esquisse, congé/chanfrein exact, dépouille, coque, construction
   if(s.kind==='sketch'){if(lpResume(s.o))lpOuvrir(s.id);else openSketch(s.id);return;} // V0.99.82 : liens perdus → leur fenêtre (50-esquisse-97)
   if(s.kind==='cg'){if(!cgMode)cgEdit(s.id);return;}
+  if(s.kind==='sketch3d'){e3Open(s.id);return;}
   const f=s.o;
   sel={kind:'feature',id:f.id};treeSel=[];
   if(f.type==='xfillet')enterExactFilletMode(f);
@@ -20154,14 +20165,14 @@ function renderTimeline(){
     if(i===mg)R.appendChild(mk());
     const d=document.createElement('div');
     const vis=s.o.visible!==false;
-    d.className='tlbS '+(s.kind==='feature'?'ft':(s.kind==='sketch'?'sk':'cg'))+(tlbIsSel(s)?' sel':'')+(vis?'':' hid')+(s.off?' off':'')+(s.warn?' warn':'')+repCls(s);
+    d.className='tlbS '+(s.kind==='feature'?'ft':(s.kind==='cg'?'cg':'sk'))+(tlbIsSel(s)?' sel':'')+(vis?'':' hid')+(s.off?' off':'')+(s.warn?' warn':'')+repCls(s);
     d.innerHTML='<span>'+tlbIcon(s)+'</span>'+(s.warn?'<span class="w">⚠</span>':'');
     d.dataset.id=s.id; // V1.1.8 : la tige de la Goutte repère l'étape qui vient de naître (97-interface-themes-goutte)
     const perdu=s.warn&&(s.kind==='sketch'||(s.o&&((s.o._perdues&&s.o._perdues.length)||(s.o._m&&s.o._m.m<s.o._m.t))));
     const why=s.warn&&s.kind==='cg'&&s.o.msg?' — ⚠ '+s.o.msg:(s.warn&&s.o&&s.o._adj&&!s.o._err?' — ⚠ '+s.o._adj:
       (perdu?' — ⚠ '+(s.kind==='sketch'?lpResume(s.o)+' : double-clic pour les réparer':'face ou arête perdue : double-clic pour la resélectionner'):(s.warn?' — ⚠ à vérifier (résultat incomplet)':'')));
     d.title=tlbName(s)+why+(s.off?' — hors rejeu (au-delà du marqueur)':'')+(vis?'':' — masqué')+
-      '\nClic = sélectionner · double-clic = '+(s.kind==='sketch'?'modifier l’esquisse':(s.kind==='cg'?'modifier':'éditer'))+(s.kind==='feature'?' · glisser = réordonner dans le corps (avec son esquisse)':(tlbDragFeatOf(s)?' · glisser = déplacer avec sa fonction':''))+repWhy(s);
+      '\nClic = sélectionner · double-clic = '+(s.kind==='sketch'||s.kind==='sketch3d'?'modifier l’esquisse':(s.kind==='cg'?'modifier':'éditer'))+(s.kind==='feature'?' · glisser = réordonner dans le corps (avec son esquisse)':(tlbDragFeatOf(s)?' · glisser = déplacer avec sa fonction':''))+repWhy(s);
     d.onclick=ev=>tlbClick(s,ev);
     d.ondblclick=()=>tlbDbl(s);
     d.oncontextmenu=e=>{e.preventDefault();showCtx(e.clientX,e.clientY,{kind:s.kind,id:s.id});};
@@ -20487,6 +20498,7 @@ function treePart(L){
       mv:dd=>{if(!featMove(id,dd))featMoveFail();},
       eye:()=>{
         if(kind==='plane'){setOriginVis(id,!originVis[id]);return;}
+        if(kind==='sketch3d'){e3Eye(id);return;}
         if(kind==='sketch'){const s=doc.sketches.find(x=>x.id===id);if(s){s.visible=!(s.visible!==false);markDirty();rebuildEdit();renderTree();}}
         else if(kind==='feature'){const f=doc.features.find(x=>x.id===id);if(f){f.visible=!(f.visible!==false);if(f.type==='repeat')doc.features.forEach(k=>{if(k.repeatId===f.id)k.visible=f.visible;});
           if(!f.repeatId&&doc.bodyVis)bodies.forEach(b=>{if(b.ref===f.id)delete doc.bodyVis[b.id];});
@@ -20506,7 +20518,7 @@ function treePart(L){
     const dd=kind==='sketch'?{drag:{kind:'sketch',id}}:(mvOk?{drag:{kind:'feature',id},drop:treeDropFeat(id)}:{});
     L.push(Object.assign(dd,{lvl:1,cls:'tnode'+(estSel?' sel':'')+(visible===false?' hidden':'')+(lk?' locked':''),
       html:`<span>${icon}</span><span class="nm">${name}</span>${kind==='feature'?antTag(id):''}${SOLO?asmSoloTag(id,SOLO):''}${mv}<span class="eye" title="Afficher / masquer">`+(visible===false?EYE_OFF:'👁')+`</span>`,
-      title:kind==='sketch'?(info?info+' — ':'')+'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · Suppr = supprimer · double-clic = modifier l’esquisse · 👁 = afficher/masquer':
+      title:kind==='sketch'||kind==='sketch3d'?(info?info+' — ':'')+'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · Suppr = supprimer · double-clic = modifier l’esquisse · 👁 = afficher/masquer':
         kind==='feature'?'Clic = sélectionner · Ctrl+clic = ajouter au lot · Shift+clic = plage · double-clic = éditer congé/chanfrein exact · 👁 = afficher/masquer · ▲▼ = décaler dans le corps':undefined,
       on}));
   };
@@ -20554,7 +20566,8 @@ function treePart(L){
   try{const ord={};tlbSteps().forEach((st,i)=>{if(st.kind==='sketch')ord[st.id]=i;});
     const k0=new Map(skVis.map((x,i)=>[x,i]));
     skVis.sort((a,b)=>((ord[a.id]??1e9)-(ord[b.id]??1e9))||(k0.get(a)-k0.get(b)));}catch(e){}
-  if(gfold('sk','✏️','Esquisses ('+skVis.length+')','Esquisses de la pièce',false)){
+  if(gfold('sk','✏️','Esquisses ('+(skVis.length+e3List().length)+')','Esquisses de la pièce',false)){
+    e3List().forEach(s=>node(e3Ic(),s.name,'sketch3d',s.id,s.visible,()=>e3Open(s.id),e3Txt(s)));
     skVis.forEach(s=>{const pd=lpResume(s);node(pd?'⚠':'✏️',s.name,'sketch',s.id,s.visible,()=>pd?lpOuvrir(s.id):openSketch(s.id),sketchFaceLabel(s)+' · '+s.entities.length+' traits'+(pd?' — ⚠ '+pd+' : double-clic pour les réparer (fenêtre des liens perdus)':''));});
   }
   if(tlMark!=null){
@@ -21551,9 +21564,25 @@ function docApplyFaoVis(d){
   docBaseSync();
   return true;
 }
+// V1.10.0 : seule une esquisse 3D a changé : elle ne sert pas au solide, la pièce n'est pas rejouée
+function docSnapE3Only(d){
+  try{
+    if(!d||(!d.esq3d&&!doc.esq3d))return false;
+    const key=o=>{const r=Object.assign({},o);delete r.esq3d;return JSON.stringify(r,undoKeyRep);};
+    return undoSame(key(d),key(docSnapObj()));
+  }catch(e){return false;}
+}
 function docApplySnap(snap){
   let d;
   try{d=JSON.parse(snap);}catch(e){return false;}
+  if(docSnapE3Only(d)){
+    if(d.esq3d)doc.esq3d=d.esq3d;else delete doc.esq3d;
+    try{c3Dirty();}catch(e){}
+    try{e3AfterUndo();}catch(e){}
+    try{autosave();}catch(e){}
+    docBaseSync();
+    return true;
+  }
   if(docSnapFaoVisOnly(d))return docApplyFaoVis(d);
   // Geste de mise en plan : la pièce n'a pas changé, ni rejeu ni reprojection des vues
   // (1,5 s pour 9 vues avant, à chaque Ctrl+Z). Seule la planche est remplacée.
@@ -22110,6 +22139,7 @@ function asmLeavePart(){
   // Ferme tout ce qui tient un état sur le composant courant, SANS toucher à son document
   try{if(typeof skEdit!=='undefined'&&skEdit)closeSketch(true);}catch(e){}
   try{if(typeof cgMode!=='undefined'&&cgMode)cgCancel();}catch(e){}
+  try{e3Close();}catch(e){}
   try{if(filMode)exitFilletMode(true);}catch(e){}
   try{if(filModeX)exitExactFilletMode(true);}catch(e){}
   try{if(typeof draftMode!=='undefined'&&draftMode)exitDraftMode(true);}catch(e){}
@@ -22764,6 +22794,7 @@ function asmPartBusy(){
   // dont 002 et 003 projettent des arêtes) — mêmes états que ceux fermés par asmLeavePart.
   try{if(typeof skEdit!=='undefined'&&skEdit)return true;}catch(e){}
   try{if(typeof cgMode!=='undefined'&&cgMode)return true;}catch(e){}
+  try{if(e3Mode)return true;}catch(e){}
   try{if(filMode||filModeX)return true;}catch(e){}
   try{if(typeof draftMode!=='undefined'&&draftMode)return true;}catch(e){}
   try{if(typeof coqueMode!=='undefined'&&coqueMode)return true;}catch(e){}
@@ -32575,6 +32606,7 @@ function batBoxLines(p){
 }
 function batSkSegs(sk){
   // lignes pleines d'une esquisse, en 3D (ni construction, ni projections)
+  if(sk.lines)return e3Segs(sk); // esquisse 3D (54)
   const B=sketchBasis(sk),at=q=>[0,1,2].map(i=>{const k='xyz'[i];return B.o[k]+B.u[k]*q.x+B.v[k]*q.y;}),out=[];
   (sk.entities||[]).forEach(e=>{if(!e||e.t!=='line'||e.construction||e.proj)return;const a=sk.points[e.p1],b=sk.points[e.p2];if(a&&b)out.push([at(a),at(b)]);});
   return out;
@@ -32824,7 +32856,7 @@ function batOwner(){
   return asmActiveComp();
 }
 function batList(owner){return (owner?owner.occ:[]).map(o=>asmComp(o.comp)).filter((c,i,a)=>c&&c.doc&&c.doc.bati&&a.indexOf(c)===i);}
-function batSketches(owner){return (owner.doc.sketches||[]).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
+function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
 function batSegs(owner,p){
   if(p.src==='box')return batBoxSegs(p);
   const all=batSketches(owner);return [].concat(...all.filter(x=>p.non.indexOf(x.sk.id)<0).map(x=>batSkSegs(x.sk)));
@@ -32938,7 +32970,7 @@ function batDlg(){
       num('L','Longueur hors tout, selon X (mm)',20000,10);num('P','Profondeur hors tout, selon Y (mm)',20000,10);num('H','Hauteur hors tout, sans les pieds (mm)',20000,10);
       num('bas','Dessous de la traverse basse à (mm, 0 = en bas)',20000,10);num('etages','Étages intermédiaires',20,1);num('inter','Montants intermédiaires, avant et arrière',20,1);
       if(c)note('La mise à jour redessine les esquisses de ce cadre. Pour garder vos retouches, choisissez « Lignes de mes esquisses ».');
-    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés dans une ou plusieurs esquisses (plans décalés pour les étages), puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
+    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés : Esquisse → « 3D » pour tout le bâti d’un coup, ou des esquisses à plat. Puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
     else{
       sks.forEach(x=>{const l=document.createElement('label');l.style.cssText='flex-direction:row;align-items:center;gap:8px;color:var(--text)';
         const i=document.createElement('input');i.type='checkbox';i.style.cssText='width:auto';i.checked=p.non.indexOf(x.sk.id)<0;i.dataset.k='sk'+x.sk.id;
@@ -35189,6 +35221,7 @@ function skBuildRefs(){
 }
 let skOpenAt=0; // instant d'ouverture : sketchCamTick recadre si la mise en page bouge juste après
 function openSketch(id){
+  try{e3Close();}catch(e){} // esquisse 3D en cours : refermée, gardée
   try{if(skDimEditInp)skDimEditInp._cancel();}catch(e){} // V0.11.23 : saisie de cote d’une autre esquisse refermée
   try{docCheckpoint();}catch(e){} // filet d'annulation (45) : ce qui précède l'esquisse est relevé à part
   try{const sg=doc.sketches.find(x=>x.id===id);const ng=sg?skGapToAngle(sg):0;
@@ -46169,6 +46202,540 @@ function mfScriptMenu(){
 }
 try{setTimeout(mfScriptMenu,0);setTimeout(mfScriptMenu,1500);}catch(e){}
 
+/* ═══════════════ 54-esquisse-3d.js — esquisse 3d ═══════════════ */
+/* ---------- esquisse 3D : modèle et calcul du point (V1.10.0) ----------
+   Fred, 19/12 : « ne faudrait-il pas créer une esquisse 3D pour l'utiliser dans le bâti ? », « peut-être
+   peut-on ajouter ce mode 3D à l'esquisse actuelle ». Les esquisses à plat restent en 2D (tout le logiciel
+   compte dessus) : les lignes dans l'espace sont rangées à part, dans
+     doc.esq3d = [{id,name,visible,at,seq,pts:{p1:[x,y,z]},lines:[{id,a,b,aux?,ax?}]}]
+   aux : trait de construction ; ax : 'x' | 'y' | 'z', ligne parallèle à un axe.
+   Hors de l'empreinte de la pièce (docHash) : tracer une ligne ne recalcule rien.
+   Ici tout est pur (ni écran, ni souris) ; l'interface est dans 55. */
+const E3_TOL=1e-4; // deux points plus proches que cela n'en font qu'un (mm)
+const E3_AX={x:[1,0,0],y:[0,1,0],z:[0,0,1]};
+const e3Sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],e3Dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const e3Mad=(a,d,t)=>[a[0]+d[0]*t,a[1]+d[1]*t,a[2]+d[2]*t],e3Len=a=>Math.hypot(a[0],a[1],a[2]);
+const e3R=v=>{const r=Math.round(v*1e6)/1e6;return r===0?0:r;},e3Rp=P=>P.map(e3R); // ni −0 ni 0,30000000000000004
+function e3List(d){d=d||doc;return d&&Array.isArray(d.esq3d)?d.esq3d:[];}
+function e3Get(id,d){return e3List(d).find(s=>s.id===id)||null;}
+function e3New(d){
+  const L=e3List(d);let n=0,k=0;
+  L.forEach(s=>{n=Math.max(n,+(/^e3_(\d+)$/.exec(s.id)||[0,0])[1]);k=Math.max(k,+(/^Esquisse 3D (\d+)$/.exec(s.name)||[0,0])[1]);});
+  return {id:'e3_'+(n+1),name:'Esquisse 3D '+(k+1),visible:true,at:null,seq:1,pts:{},lines:[]};
+}
+function e3Norm(v){
+  // lecture d'un fichier : ce qui est abîmé est écarté ; rien de valable = pas de clé (fichier inchangé)
+  if(!Array.isArray(v))return undefined;
+  const vus=new Set(),out=[];
+  v.forEach(s=>{
+    if(!s||typeof s.id!=='string'||vus.has(s.id)||!s.pts||typeof s.pts!=='object'||!Array.isArray(s.lines))return;
+    vus.add(s.id);
+    const pts={},ids=new Set();let seq=Math.max(1,Math.floor(+s.seq)||1);
+    Object.keys(s.pts).forEach(k=>{const P=s.pts[k];if(Array.isArray(P)&&P.length===3&&P.every(c=>typeof c==='number'&&isFinite(c)))pts[k]=P.slice();});
+    const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>{
+      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;if(E3_AX[l.ax])q.ax=l.ax;return q;});
+    Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
+    const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};
+    if(isFinite(+s.ai)&&s.ai!=null)o.ai=+s.ai;
+    e3Clean(o);out.push(o);
+  });
+  return out.length?out:undefined;
+}
+function e3Clean(sk){ // points que plus aucune ligne n'utilise
+  const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});
+  Object.keys(sk.pts).forEach(k=>{if(!u.has(k))delete sk.pts[k];});
+}
+function e3PtAt(sk,P){return Object.keys(sk.pts).find(k=>e3Len(e3Sub(sk.pts[k],P))<=E3_TOL)||null;}
+function e3AxOf(A,B){ // axe auquel AB est parallèle, sinon null
+  const d=e3Sub(B,A),L=e3Len(d);if(!(L>E3_TOL))return null;
+  return ['x','y','z'].find((k,i)=>Math.hypot(d[(i+1)%3],d[(i+2)%3])<=1e-5*Math.max(1,L/1000))||null;
+}
+function e3AddLine(sk,A,B,aux){
+  // ligne entre deux positions, points partagés ; null si longueur nulle ou ligne déjà là
+  if(!(e3Len(e3Sub(A,B))>1e-3))return null;
+  let a=e3PtAt(sk,A),b=e3PtAt(sk,B);
+  if(a&&b&&sk.lines.some(l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a)))return null;
+  if(!a){a='p'+sk.seq++;sk.pts[a]=e3Rp(A);}
+  if(!b){b='p'+sk.seq++;sk.pts[b]=e3Rp(B);}
+  const l={id:'l'+sk.seq++,a,b},ax=e3AxOf(sk.pts[a],sk.pts[b]);
+  if(aux)l.aux=true;if(ax)l.ax=ax;
+  sk.lines.push(l);return l;
+}
+function e3DelLine(sk,id){sk.lines=sk.lines.filter(l=>l.id!==id);e3Clean(sk);}
+function e3DelPt(sk,id){sk.lines=sk.lines.filter(l=>l.a!==id&&l.b!==id);e3Clean(sk);}
+function e3Weld(sk){
+  // après un déplacement : points confondus réunis, lignes nulles ou en double retirées, axes relus
+  const ids=Object.keys(sk.pts),to={};
+  ids.forEach((k,i)=>{const j=ids.slice(0,i).find(q=>!to[q]&&e3Len(e3Sub(sk.pts[q],sk.pts[k]))<=E3_TOL);if(j)to[k]=j;});
+  const vus=new Set();
+  sk.lines=sk.lines.filter(l=>{
+    l.a=to[l.a]||l.a;l.b=to[l.b]||l.b;
+    const k=[l.a,l.b].sort().join();if(l.a===l.b||vus.has(k))return false;vus.add(k);
+    const ax=e3AxOf(sk.pts[l.a],sk.pts[l.b]);if(ax)l.ax=ax;else delete l.ax;
+    return true;});
+  e3Clean(sk);
+}
+function e3MovePt(sk,id,P){if(!sk.pts[id]||!P.every(isFinite))return false;sk.pts[id]=e3Rp(P);e3Weld(sk);return true;}
+function e3LineLen(sk,l){return e3Len(e3Sub(sk.pts[l.b],sk.pts[l.a]));}
+function e3SetLen(sk,id,L){
+  // nouvelle longueur : c'est le bout le moins tenu (le moins de lignes) qui bouge, le second à égalité
+  const l=sk.lines.find(q=>q.id===id);if(!l||!(L>1e-3)||!isFinite(L))return false;
+  const n=p=>sk.lines.filter(q=>q.a===p||q.b===p).length;
+  const mv=n(l.a)<n(l.b)?l.a:l.b,fx=mv===l.a?l.b:l.a,d=e3Sub(sk.pts[mv],sk.pts[fx]);
+  return e3MovePt(sk,mv,e3Mad(sk.pts[fx],d,L/e3Len(d)));
+}
+function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()]);} // pour le bâti
+/* ── plan de travail : XY (dessus), XZ (face), YZ (côté), par le point de départ ── */
+function e3Dir(pl,A,B){ // longueur, et angle (0 à 360°) de la projection de AB dans le plan
+  const F=CG_O_PLANES[pl],d=e3Sub(B,A),a=Math.atan2(e3Dot(d,F.v),e3Dot(d,F.u))*180/Math.PI;
+  return {len:e3Len(d),ang:a<-1e-9?a+360:Math.max(0,a)};
+}
+function e3Polar(pl,A,len,ang){
+  const F=CG_O_PLANES[pl],r=ang*Math.PI/180;
+  return e3Rp(e3Mad(e3Mad(A,F.u,len*Math.cos(r)),F.v,len*Math.sin(r)));
+}
+function e3Step(mmpx){ // pas d'arrondi d'un point posé à la souris : environ 5 pixels
+  const s=mmpx*5;return [0.1,0.5,1,5,10,50,100].find(q=>q>=s*0.999)||500;
+}
+function e3Target(sk,R,o){
+  /* Point visé. R : {o,d} rayon sous la souris (d unitaire), m : [x,y] souris en pixels, proj(P) → [x,y]
+     ou null, mmpx. o : {from,pl,ax,len,ang} ; len et ang : valeurs tapées, ou null ;
+     still : souris immobile depuis le départ, elle ne donne pas de sens (sens positif de l'axe).
+     → {p,kind,ax?,ref?} ; kind : 'pt' 'mid' 'line' 'align' 'axis' 'free' 'typed' ; {err} si rien n'est visable. */
+  const from=o.from||null,F=CG_O_PLANES[o.pl],typed=o.len!=null||o.ang!=null;
+  const dpx=P=>{const q=R.proj(P);return q?Math.hypot(q[0]-R.m[0],q[1]-R.m[1]):1e9;};
+  const same=P=>!!from&&e3Len(e3Sub(P,from))<=E3_TOL;
+  const P0=Object.keys(sk.pts).map(k=>sk.pts[k]).concat([[0,0,0]]);
+  const near=(list,max)=>{let b=null,bd=max;list.forEach(P=>{if(same(P))return;const d=dpx(P);if(d<bd){bd=d;b=P;}});return b;};
+  const step=e3Step(R.mmpx),rnd=v=>Math.round(v/step)*step;
+  let hit=null;
+  if(!o.noSnap){
+    const L=sk.lines.map(l=>[sk.pts[l.a],sk.pts[l.b]]),a=near(P0,12);
+    if(a)hit={p:a.slice(),kind:'pt'};
+    else{
+      const m=near(L.map(s=>s[0].map((c,i)=>(c+s[1][i])/2)),9);
+      if(m)hit={p:e3Rp(m),kind:'mid'};
+      else{
+        // point d'une ligne : le plus proche du rayon (une ligne qui part du point de départ ne compte pas)
+        const q=near(L.filter(s=>!same(s[0])&&!same(s[1])).map(s=>{const u=e3Sub(s[1],s[0]),l=e3Len(u),t=e3OnAxis(R,s[0],u.map(c=>c/l));return t==null?null:e3Mad(s[0],u,Math.max(0,Math.min(1,t/l)));}).filter(Boolean),7);
+        if(q)hit={p:e3Rp(q),kind:'line'};
+      }
+    }
+  }
+  // coordonnée d'un autre point, à moins de 8 pixels le long de l'axe k
+  const align=(P,k)=>{let b=null,bd=8;P0.forEach(Q=>{if(same(Q))return;const T=P.slice();T[k]=Q[k];if(from&&Math.abs(T[k]-from[k])<E3_TOL)return;
+    const a=R.proj(P),c=R.proj(T);if(!a||!c)return;const d=Math.hypot(a[0]-c[0],a[1]-c[1]);if(d<bd){bd=d;b={p:T,ref:Q};}});return b;};
+  let T=null;
+  if(from&&o.ax){ // axe imposé : le point visé, ou le rayon, ramené sur l'axe
+    const k='xyz'.indexOf(o.ax),D=E3_AX[o.ax];
+    if(hit){const p=from.slice();p[k]=hit.p[k];T={p,kind:same(hit.p.map((c,i)=>i===k?from[k]:c))?hit.kind:'align',ref:hit.p};}
+    else{
+      const t=e3OnAxis(R,from,D);
+      if(t==null)T={err:'L’axe '+o.ax.toUpperCase()+' est vu par le bout : tournez la vue.'};
+      else{const p=e3Mad(from,D,t),al=align(p,k);T=al?{p:al.p,kind:'align',ref:al.ref}:{p:e3Mad(from,D,rnd(t)),kind:'axis'};}
+    }
+  }else if(hit)T=hit;
+  else{
+    const C=from||[0,0,0],dn=e3Dot(R.d,F.n),t=e3Dot(e3Sub(C,R.o),F.n)/dn;
+    if(Math.abs(dn)<0.03||!isFinite(t)||t<=0)T={err:'Ce plan est vu par la tranche : tournez la vue ou choisissez un autre plan.'};
+    else{
+      const W=e3Mad(R.o,R.d,t),r=e3Sub(W,C),iu=F.u.indexOf(1),iv=F.v.indexOf(1);
+      let u=e3Dot(r,F.u),v=e3Dot(r,F.v),kind='free',ref=null,l=Math.hypot(u,v);
+      const mk=()=>e3Mad(e3Mad(C,F.u,u),F.v,v);
+      if(from&&l>0&&Math.abs(v)<l*0.07){v=0;kind='axis';}else if(from&&l>0&&Math.abs(u)<l*0.07){u=0;kind='axis';}
+      const au=u?align(mk(),iu):null,av=v?align(mk(),iv):null;
+      if(au){u=au.p[iu]-C[iu];ref=au.ref;kind='align';}else u=rnd(u);
+      if(av){v=av.p[iv]-C[iv];ref=ref||av.ref;kind='align';}else v=rnd(v);
+      T={p:mk(),kind};if(ref)T.ref=ref;
+    }
+  }
+  if(from&&typed){
+    const q=!o.still&&T.p&&!same(T.p)?T.p:null,c=q?e3Dir(o.pl,from,q):{len:100,ang:0};
+    const len=o.len!=null?o.len:Math.max(step,rnd(c.len));
+    if(o.ang!=null)T={p:e3Polar(o.pl,from,len,o.ang),kind:'typed'};
+    else{const d=q?e3Sub(q,from):o.ax?E3_AX[o.ax]:F.u;T={p:e3Mad(from,d,len/e3Len(d)),kind:'typed'};}
+  }
+  if(T.p){T.p=e3Rp(T.p);if(from){const ax=e3AxOf(from,T.p);if(ax)T.ax=ax;}}
+  return T;
+}
+function e3OnAxis(R,A,D){ // abscisse, sur la droite (A, D unitaire), du point le plus proche du rayon ; null si parallèles
+  const w=e3Sub(A,R.o),b=e3Dot(D,R.d),k=1-b*b;if(k<1e-4)return null;
+  return (b*e3Dot(w,R.d)-e3Dot(w,D))/k;
+}
+
+/* ═══════════════ 55-esquisse-3d-interface.js — esquisse 3d interface ═══════════════ */
+/* ---------- esquisse 3D : tracé dans la vue (V1.10.0) ----------
+   Modèle et calcul du point visé : 54. Ici la souris, le clavier, le repère à trois plans au bout de la
+   ligne (Fred, 19/12 : « un petit repère au bout de chaque point de ligne créé avec ses 3 plans »), la
+   barre de saisie, le panneau et l'arbre. La pièce n'est jamais rejouée pour une esquisse 3D (c3Dirty). */
+let e3Mode=null; // {doc,id,fresh,pl,from,ax,len,ang,aux,T,selL,trail,ev,drag}
+const E3_PL={XY:'Dessus',XZ:'Face',YZ:'Droite'},E3_COL={x:0xff453a,y:0x30d158,z:0x0a84ff};
+let e3Stat=null,e3Hov=null,e3Tri=null,e3Bar=null,e3Lab=null,e3Raf=0;
+const e3F=v=>String(+(+v).toFixed(2)).replace('.',',');
+const e3Say=t=>{try{faceEl.textContent=t;}catch(e){}};
+const e3V=P=>new THREE.Vector3(P[0],P[1],P[2]);
+function e3Ic(){const s=typeof mfI==='function'?mfI('sketch3d',14):null;return s||'✏️';}
+function e3Txt(s){const n=s.lines.length;return 'esquisse 3D · '+n+' ligne'+(n>1?'s':'');}
+function e3Cur(){ // esquisse ouverte ; document remplacé ou esquisse disparue (annulation) : le tracé se ferme
+  if(!e3Mode)return null;
+  const s=e3Mode.doc===doc?e3Get(e3Mode.id):null;
+  if(!s){e3Quit();if(sel&&sel.kind==='sketch3d'&&!e3Get(sel.id))sel={kind:null,id:null};setTimeout(()=>{try{renderTree();renderProps();}catch(e){}},0);}
+  return s;
+}
+/* ── ouvrir, fermer ── */
+function e3Choix(){
+  // bouton Esquisse sans rien de choisi : « À plat » ou « 3D » (téléphone : à plat, le tracé 3D y viendra ensuite)
+  if((typeof mfmOn!=='undefined'&&mfmOn)||asmMode==='asm'){newSketch('XY');return;}
+  const old=document.getElementById('e3Ask');if(old){old.remove();return;}
+  e3Css();
+  const w=document.createElement('div');w.id='e3Ask';
+  w.innerHTML='<b>Nouvelle esquisse</b><div><button type="button" data-k="2"><b>À plat</b><span>Sur le plan du dessus. Pour un autre plan, choisissez-le d’abord.</span></button>'+
+    '<button type="button" data-k="3"><b>3D</b><span>Des lignes dans l’espace, pour un bâti en profilés.</span></button></div>';
+  const fin=()=>{w.remove();window.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',out,true);};
+  const go=k=>{fin();if(k==='3')e3Open(null);else newSketch('XY');};
+  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin();}
+    else if(!e.ctrlKey&&!e.metaKey&&(e.key==='2'||e.key==='3')){e.preventDefault();e.stopPropagation();go(e.key);}};
+  const out=e=>{if(!w.contains(e.target))fin();};
+  w.querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.k));
+  document.body.appendChild(w);
+  const r=renderer.domElement.getBoundingClientRect();w.style.left=Math.max(8,r.left+r.width/2-w.offsetWidth/2)+'px';w.style.top=r.top+70+'px';
+  window.addEventListener('keydown',key,true);document.addEventListener('pointerdown',out,true);
+  w.querySelector('[data-k="2"]').focus();
+}
+function e3Open(id){
+  // id : esquisse 3D à rouvrir ; null : nouvelle
+  if(e3Mode){if(id&&e3Mode.id===id)return true;e3Close();}
+  if(skEdit){e3Say('Fermez d’abord l’esquisse.');return false;}
+  if(asmMode==='asm'){e3Say('Passez d’abord en « Modéliser » pour tracer.');return false;}
+  if(asmPartBusy()){e3Say('Terminez d’abord la fonction en cours.');return false;}
+  let s=id?e3Get(id):null;if(id&&!s)return false;
+  const fresh=!s;
+  if(fresh){docPushUndo('esquisse 3D');s=e3New(doc);s.at=cgAtNow();doc.esq3d=e3List().concat([s]);c3Dirty();}
+  else if(s.visible===false){s.visible=true;c3Dirty();}
+  e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,T:null,selL:null,trail:[],ev:null,drag:null};
+  sel={kind:'sketch3d',id:s.id};treeSel=[];
+  try{clearHover();}catch(e){}
+  e3BarMake();renderTree();renderProps();e3Refresh();
+  e3Say(fresh?'Esquisse 3D : cliquez l’origine pour commencer. La vue tourne comme d’habitude.':'« '+s.name+' » : cliquez un point pour en faire partir une ligne, ou une ligne pour la modifier.');
+  return true;
+}
+function e3Quit(){ // retire tout ce que le tracé affiche, sans toucher au document
+  e3Mode=null;
+  [e3Stat,e3Hov].forEach(e3Wipe);e3Stat=e3Hov=null;
+  if(e3Tri){e3Wipe(e3Tri.userData.planeGroup);e3Wipe(e3Tri);e3Tri=null;}
+  if(e3Bar)e3Bar.remove();if(e3Lab)e3Lab.remove();e3Bar=e3Lab=null;
+  try{renderer.domElement.style.cursor='default';}catch(e){}
+  try{viewWake();}catch(e){}
+}
+function e3Close(){
+  if(!e3Mode)return;
+  const m=e3Mode,s=m.doc===doc?e3Get(m.id):null;
+  e3Quit();
+  if(s&&!s.lines.length){ // rien de tracé : rien de gardé, et pas d'étape d'annulation pour rien
+    e3Remove([s.id]);sel={kind:null,id:null};
+    const top=docUndoStack[docUndoStack.length-1];
+    if(m.fresh&&top&&top.label==='esquisse 3D'){docUndoStack.pop();docBaseSync();docUndoUI();}
+    c3Dirty();e3Say('Esquisse 3D vide : rien n’est gardé.');
+  }else if(s){sel={kind:'sketch3d',id:s.id};e3Say('« '+s.name+' » : '+s.lines.length+' ligne'+(s.lines.length>1?'s':'')+'. « Bâti en profilés » pose un profilé sur chacune.');}
+  sk3dRedessine();renderTree();renderProps();
+}
+function e3Remove(ids){doc.esq3d=e3List().filter(s=>ids.indexOf(s.id)<0);if(!doc.esq3d.length)delete doc.esq3d;}
+function e3Delete(ids){
+  const n=ids.map(id=>(e3Get(id)||{}).name);
+  if(!confirm('Supprimer '+n.map(x=>'« '+x+' »').join(', ')+' ?'))return;
+  if(e3Mode&&ids.indexOf(e3Mode.id)>=0)e3Quit();
+  docPushUndo('suppression de '+n.join(', '));e3Remove(ids);c3Dirty();
+  treeSel=[];treeAnchor=null;sel={kind:null,id:null};
+  sk3dRedessine();renderTree();renderProps();e3Say('🗑 Supprimé : '+n.join(', ')+'  —  Ctrl+Z pour annuler.');
+}
+function e3Eye(id){const s=e3Get(id);if(!s||(e3Mode&&e3Mode.id===id))return;s.visible=s.visible===false;c3Dirty();sk3dRedessine();renderTree();renderProps();}
+function e3CtxAct(act,id){
+  const s=e3Get(id);if(!s)return;
+  if(act==='rename'){const n=prompt('Nouveau nom :',s.name);if(!n)return;docPushUndo('renommage');s.name=n;c3Dirty();renderTree();renderProps();}
+  if(act==='toggle')e3Eye(id);
+  if(act==='edit')e3Open(id);
+  if(act==='del')e3Delete([id]);
+}
+/* ── modifier : sur une copie, rangée d'un coup avec une étape d'annulation ; fn rend false = rien ── */
+function e3Edit(label,fn){
+  const s=e3Cur();if(!s)return null;
+  const c=JSON.parse(JSON.stringify(s)),r=fn(c);if(!r)return null;
+  docPushUndo(label);s.seq=c.seq;s.pts=c.pts;s.lines=c.lines;
+  c3Dirty();sk3dRedessine();renderTree();renderProps();return r;
+}
+function e3Put(T){
+  const m=e3Mode,s=e3Cur();if(!s||!m.from)return false;
+  if(!T||!T.p){e3Say(T&&T.err||'Longueur ou angle illisible.');return false;}
+  const n=s.lines.length,A=m.from,l=e3Edit('ligne 3D',c=>e3AddLine(c,A,T.p,m.aux));
+  if(!l){
+    if(e3Len(e3Sub(A,T.p))<=1e-3){e3Say('Longueur nulle : pas de ligne.');return false;}
+    e3Say('Cette ligne existe déjà : le tracé repart de son autre bout.');
+  }else{m.trail.push({n,from:A});e3Say(e3F(e3LineLen(s,l))+' mm. Cliquez le point suivant, ou tapez une longueur. Clic droit ou Échap : fin de cette suite de lignes.');}
+  m.still=true;m.from=T.p.slice();m.ax=null;m.len=m.ang='';m.T=null;m.selL=null;
+  e3Refresh();return true;
+}
+function e3AfterUndo(){ // Ctrl+Z / Ctrl+Y pendant le tracé : on repart du bout d'où venait la ligne
+  if(sel&&sel.kind==='sketch3d'&&!e3Get(sel.id))sel={kind:null,id:null};
+  const s=e3Cur();
+  if(s){
+    const m=e3Mode;let f=m.from;
+    while(m.trail.length&&m.trail[m.trail.length-1].n>=s.lines.length)f=m.trail.pop().from;
+    if(f&&!e3PtAt(s,f)&&e3Len(f)>E3_TOL)f=null;
+    m.from=f;m.T=null;m.drag=null;if(!s.lines.some(l=>l.id===m.selL))m.selL=null;
+    e3Refresh();
+  }
+  sk3dRedessine();renderTree();renderProps();
+}
+/* ── viser ── */
+function e3Ray(e,base){
+  const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3(),X=new THREE.Raycaster();
+  camera.updateMatrixWorld();
+  X.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
+  const o=X.ray.origin,d=X.ray.direction;
+  return {o:[o.x,o.y,o.z],d:[d.x,d.y,d.z],m:[e.clientX,e.clientY],mmpx:triadWpp(base?e3V(base):controls.target),
+    proj:P=>{v.set(P[0],P[1],P[2]).project(camera);return Math.abs(v.z)>=1?null:[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height];}};
+}
+function e3Val(t){ // champ : null si vide, NaN si illisible
+  if(!String(t).trim())return null;
+  try{const v=parEval(t,parValueNow);return isFinite(v)?v:NaN;}catch(e){return NaN;}
+}
+function e3Mid(){const r=renderer.domElement.getBoundingClientRect();return {clientX:r.left+r.width/2,clientY:r.top+r.height/2};}
+function e3Aim(e){
+  const m=e3Mode,s=e3Cur();if(!s)return {err:''};
+  const len=m.from?e3Val(m.len):null,ang=m.from?e3Val(m.ang):null;
+  if(Number.isNaN(len)||Number.isNaN(ang))return {err:'Longueur ou angle illisible.'};
+  return e3Target(s,e3Ray(e||m.ev||e3Mid(),m.from),{from:m.from,pl:m.pl,ax:m.ax,len,ang,still:m.still});
+}
+function e3PlaneAt(e){ // petit plan du repère sous la souris
+  if(!e3Tri||!e3Tri.visible)return null;
+  const r=renderer.domElement.getBoundingClientRect(),X=new THREE.Raycaster();
+  X.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
+  e3Tri.userData.planeGroup.updateMatrixWorld(true);
+  const P=e3Tri.userData.planes,h=X.intersectObjects(Object.keys(P).map(k=>P[k]),false)[0];
+  return h?h.object.userData.plane:null;
+}
+function e3LineAt(s,p){ // ligne qui passe par p
+  return s.lines.find(l=>{const A=s.pts[l.a],u=e3Sub(s.pts[l.b],A),L=e3Len(u),t=Math.max(0,Math.min(L,e3Dot(e3Sub(p,A),u)/L));return e3Len(e3Sub(p,e3Mad(A,u,t/L)))<1e-3;})||null;
+}
+function e3SetPl(pl){const m=e3Mode;if(!m)return;m.pl=pl;m.ax=null;m.T=null;e3Refresh();e3Say('Plan « '+E3_PL[pl]+' » pour les points suivants.');}
+function e3SetAx(k){const m=e3Mode;if(!m)return;if(!m.from){e3Say('Cliquez d’abord le point de départ.');return;}m.ax=m.ax===k?null:k;m.ang='';e3Refresh();}
+/* ── souris ── */
+function e3Click(e){
+  const m=e3Mode,s=e3Cur();if(!s||(m.drag&&m.drag.on))return;
+  m.ev={clientX:e.clientX,clientY:e.clientY};
+  const T=e3Aim(e),pl=e3PlaneAt(e);
+  if(pl&&T.kind!=='pt'){e3SetPl(pl);return;}
+  if(m.from){e3Put(T);return;}
+  if(T.kind==='line'||T.kind==='mid'){ // 1er clic : choisir la ligne ; 2e : en faire partir une autre
+    const l=e3LineAt(s,T.p);
+    if(l&&l.id!==m.selL){m.selL=l.id;e3Refresh();renderProps();e3Say('Ligne de '+e3F(e3LineLen(s,l))+' mm : sa longueur se change dans le panneau, Suppr l’efface. Recliquez dessus pour en faire partir une autre.');return;}
+  }else if(m.selL&&T.kind!=='pt'){m.selL=null;e3Refresh();renderProps();return;}
+  if(!T.p){e3Say(T.err);return;}
+  m.still=true;m.from=T.p.slice();m.selL=null;m.T=null;e3Refresh();renderProps();
+  e3Say('Départ posé. Choisissez un plan sur le petit repère, puis cliquez le point suivant ; ou tapez une longueur, Tab, un angle, Entrée. X, Y, Z : le long d’un axe.');
+}
+function e3Hover(e){
+  if(!e3Mode||e.buttons!==0||(e3Mode.drag&&e3Mode.drag.on))return;
+  const m=e3Mode,o=m.ev;if(!o||Math.hypot(e.clientX-o.clientX,e.clientY-o.clientY)>0)m.still=false;
+  m.ev={clientX:e.clientX,clientY:e.clientY};
+  if(!e3Raf)e3Raf=requestAnimationFrame(()=>{e3Raf=0;e3HoverPaint();});
+}
+function e3DragArm(e){ // appui sur un point : le glisser le déplace dans le plan choisi ; un simple clic reste un clic
+  const m=e3Mode,s=e3Cur();if(!s)return false;
+  const ids=Object.keys(s.pts),i=pointEcranProche(e,ids.map(k=>e3V(s.pts[k])),10);if(i<0)return false;
+  m.drag={id:ids[i],pid:e.pointerId,x:e.clientX,y:e.clientY,P0:s.pts[ids[i]].slice(),on:false};
+  return true;
+}
+function e3DragMove(e){
+  const m=e3Mode,g=m&&m.drag;if(!g||e.pointerId!==g.pid)return;
+  const s=e3Cur();if(!s||!s.pts[g.id])return;
+  if(!g.on){
+    if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<=6)return;
+    g.on=true;g.fr=!!m.from&&e3Len(e3Sub(m.from,g.P0))<=E3_TOL;docPushUndo('déplacement d’un point 3D');
+    g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
+    s.lines.forEach(l=>{[l.a,l.b].forEach(k=>{if(k!==g.id)g.sans.pts[k]=s.pts[k];});});
+    e3Wipe(e3Hov);e3Hov=null;
+  }
+  const T=e3Target(g.sans,e3Ray(e,g.P0),{from:g.P0,pl:m.pl,ax:m.ax});if(!T.p)return;
+  s.pts[g.id]=T.p;if(g.fr)m.from=T.p.slice();
+  if(!e3Raf)e3Raf=requestAnimationFrame(()=>{e3Raf=0;sk3dRedessine();e3Refresh();});
+}
+function e3DragEnd(e){
+  const m=e3Mode,g=m&&m.drag;if(!g||e.pointerId!==g.pid)return;
+  m.drag=null;if(!g.on)return;
+  const s=e3Cur();if(!s||!s.pts[g.id])return;
+  e3MovePt(s,g.id,s.pts[g.id]);c3Dirty();sk3dRedessine();e3Refresh();renderTree();renderProps();
+}
+/* ── clavier ── */
+function e3Stop(){ // clic droit, Échap : fin de la suite de lignes en cours ; false si rien n'était en cours
+  const m=e3Mode;if(!m)return false;
+  if(m.len||m.ang||m.ax){m.len=m.ang='';m.ax=null;e3Blur();e3Refresh();return true;}
+  if(m.from||m.selL){m.from=m.selL=m.T=null;e3Blur();e3Refresh();renderProps();e3Say('Cliquez un autre point de départ, ou « Terminer » (Échap).');return true;}
+  return false;
+}
+function e3Blur(){try{const a=document.activeElement;if(a&&e3Bar&&e3Bar.contains(a))a.blur();}catch(e){}}
+function e3DelSel(){const m=e3Mode;if(!m||!m.selL)return false;const id=m.selL;m.selL=null;e3Edit('suppression d’une ligne 3D',c=>{e3DelLine(c,id);return true;});
+  const s=e3Cur();if(s&&m.from&&!e3PtAt(s,m.from)&&e3Len(m.from)>E3_TOL)m.from=null;e3Refresh();e3Say('🗑 Ligne effacée  —  Ctrl+Z pour annuler.');return true;}
+function e3Key(e){
+  const m=e3Mode;if(!m)return;
+  if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('.mffDlgBg'))return;
+  const t=e.target,mine=!!(e3Bar&&t&&e3Bar.contains(t)),inp=mine&&t.tagName==='INPUT';
+  if(!mine&&t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;
+  if(m.drag&&m.drag.on){e.preventDefault();e.stopPropagation();return;}
+  const k=e.key,eat=()=>{e.preventDefault();e.stopPropagation();};
+  if(k==='Escape'){eat();if(!e3Stop())e3Close();return;}
+  if(k==='Enter'){if(mine&&!inp)return;eat();if(m.from&&(m.len||m.ang)){if(e3Put(e3Aim()))e3Blur();}return;}
+  if(/^[xyz]$/i.test(k)){eat();e3SetAx(k.toLowerCase());return;}
+  if(k==='Tab'&&m.from){eat();const L=e3Bar.querySelector('[data-v=len]'),A=e3Bar.querySelector('[data-v=ang]');(document.activeElement===L?A:L).focus();return;}
+  if(inp)return;
+  if(k==='Delete'||k==='Backspace'){eat();e3DelSel();return;}
+  if(m.from&&/^[0-9.,(+-]$/.test(k)){e3Bar.querySelector('[data-v=len]').focus();e.stopPropagation();} // le chiffre tapé entre dans le champ
+}
+(function(){
+  if(typeof window==='undefined'||!window.addEventListener)return;
+  window.addEventListener('keydown',e3Key,true);
+  window.addEventListener('resize',()=>{if(e3Mode)e3BarSync();});
+  window.addEventListener('pointermove',e3DragMove);
+  window.addEventListener('pointerup',e3DragEnd);window.addEventListener('pointercancel',e3DragEnd);
+  // une autre commande (fonction, bâti, espace FAO ou Plan) : le tracé se ferme d'abord, ses lignes sont gardées
+  document.addEventListener('click',e=>{
+    if(!e3Mode)return;
+    const b=e.target&&e.target.closest&&e.target.closest('button,[data-ws]:not(body)');if(!b||(e3Bar&&e3Bar.contains(b)))return;
+    if((b.id&&b.id!=='btnSketch'&&RC_FONCTIONS.indexOf(b.id)>=0)||(b.dataset&&b.dataset.ws))e3Close();
+  },true);
+})();
+/* ── dessin ── */
+function e3Wipe(g){
+  if(!g)return;
+  g.traverse(c=>{const i=TRIADS.indexOf(c);if(i>=0)TRIADS.splice(i,1);if(c.geometry)c.geometry.dispose();if(c.material)c.material.dispose();});
+  if(g.parent)g.parent.remove(g);
+}
+function e3DrawAll(){ // appelé avec les esquisses à plat (30-marqueur-temps) : à chaque rejeu, et après une retouche
+  const cur=e3Cur();
+  e3List().forEach(s=>{
+    if(s.visible===false&&s!==cur)return;
+    const g=new THREE.Group();g.name='sk_'+s.id;
+    const pl=f=>s.lines.filter(f).map(l=>[e3V(s.pts[l.a]),e3V(s.pts[l.b])]);
+    let ext=0;Object.keys(s.pts).forEach(k=>{ext=Math.max(ext,...s.pts[k].map(Math.abs));});
+    const t=Math.max(2,Math.min(20,ext/60));
+    sk3dTraits(g,pl(l=>!l.aux),{col:skStrong3D(),larg:SK3D_FORT,fort:true});
+    sk3dTraits(g,pl(l=>l.aux),{col:0xffd60a,larg:SK3D_AIDE,tiret:t,vide:t*0.8});
+    scene.add(g);
+  });
+}
+function e3Refresh(){ // points, ligne choisie, repère, barre : après chaque changement d'état
+  const m=e3Mode,s=e3Cur();if(!s)return;
+  e3Wipe(e3Stat);e3Stat=new THREE.Group();e3Stat.name='e3Stat';
+  const dot=(P,col,r)=>{const q=pointEcran(col,r,985);q.position.copy(e3V(P));e3Stat.add(q);};
+  if(!e3PtAt(s,[0,0,0]))dot([0,0,0],0xff9f0a,5);
+  Object.keys(s.pts).forEach(k=>dot(s.pts[k],0x64d2ff,4));
+  const l=m.selL&&s.lines.find(q=>q.id===m.selL);
+  if(l)sk3dTraits(e3Stat,[[e3V(s.pts[l.a]),e3V(s.pts[l.b])]],{col:0xff9f0a,larg:{vu:5,cache:4}});
+  scene.add(e3Stat);
+  if(!e3Tri){e3Tri=triadMake({name:'e3Triad',px:(axHelper&&axHelper.userData.px)||100,renderOrder:992});scene.add(e3Tri);scene.add(e3Tri.userData.planeGroup);}
+  e3Tri.visible=e3Tri.userData.planeGroup.visible=!!m.from;
+  if(m.from){e3Tri.position.copy(e3V(m.from));e3Tri.userData.planeGroup.position.copy(e3Tri.position);}
+  e3BarSync();e3HoverPaint();
+}
+function e3HoverPaint(){ // ligne en cours, accroche, étiquette près de la souris
+  const m=e3Mode,s=e3Cur();if(!s)return;
+  e3Wipe(e3Hov);e3Hov=null;
+  if(m.drag&&m.drag.on){if(e3Lab)e3Lab.style.display='none';return;}
+  const typed=!!(m.len||m.ang),pl=m.ev?e3PlaneAt(m.ev):null;
+  let T=m.ev||typed?e3Aim():null;
+  const onPl=pl&&!(T&&T.kind==='pt');if(onPl&&!typed)T=null;
+  if(T&&T.p&&m.from&&e3Len(e3Sub(T.p,m.from))<=1e-3)T=null; // souris encore sur le départ
+  m.T=T;
+  Object.keys(e3Tri.userData.planes).forEach(p=>{e3Tri.userData.planes[p].material.opacity=p===m.pl&&!m.ax?0.75:onPl&&p===pl?0.55:0.2;});
+  let txt='';
+  if(T&&T.p){
+    e3Hov=new THREE.Group();e3Hov.name='e3Hov';
+    const snap={pt:'point',mid:'milieu',line:'sur la ligne',align:'aligné'}[T.kind]||'';
+    const q=pointEcran(snap&&T.kind!=='align'?0x30d158:0xffffff,snap?6:4,988);q.position.copy(e3V(T.p));e3Hov.add(q);
+    if(m.from){
+      sk3dTraits(e3Hov,[[e3V(m.from),e3V(T.p)]],{col:T.ax?E3_COL[T.ax]:0xff9f0a,larg:{vu:3,cache:3}});
+      const D=e3Dir(m.pl,m.from,T.p);
+      txt=e3F(D.len)+' mm'+(T.ax?' · axe '+T.ax.toUpperCase():' · '+e3F(D.ang)+'°');
+      e3Bar.querySelector('[data-v=len]').placeholder=e3F(D.len);e3Bar.querySelector('[data-v=ang]').placeholder=e3F(D.ang);
+    }
+    if(T.kind==='align'&&T.ref)sk3dTraits(e3Hov,[[e3V(T.ref),e3V(T.p)]],{col:0x8e8e93,larg:{vu:1.5,cache:1.5},tiret:8,vide:6});
+    if(snap)txt+=(txt?' · ':'')+snap;
+    scene.add(e3Hov);
+  }else if(onPl)txt='Plan « '+E3_PL[pl]+' »';
+  else if(T&&T.err)txt=T.err;
+  if(e3Lab){e3Lab.textContent=txt;e3Lab.style.display=txt&&m.ev?'block':'none';if(m.ev){e3Lab.style.left=m.ev.clientX+16+'px';e3Lab.style.top=m.ev.clientY+18+'px';}}
+  try{renderer.domElement.style.cursor=onPl||(!m.from&&T&&T.kind&&T.kind!=='free')?'pointer':'crosshair';}catch(e){}
+  viewWake();
+}
+/* ── barre de saisie, panneau ── */
+function e3Css(){
+  if(document.getElementById('e3Css'))return;
+  const st=document.createElement('style');st.id='e3Css';
+  st.textContent='#e3Bar,#e3Ask{position:fixed;z-index:60;background:var(--panel,#1e1e1e);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:.8rem}'+
+    '#e3Bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 10px}#e3Bar .sep{width:1px;height:18px;background:var(--border,#444);margin:0 3px}'+
+    '#e3Bar button{padding:3px 9px;font-size:.78rem}#e3Bar button[aria-pressed=true]{background:var(--accent,#0a84ff);color:#fff}'+
+    '#e3Bar label{display:flex;align-items:center;gap:5px}#e3Bar input{background:var(--bg,#111);color:inherit;border:1px solid var(--border,#444);border-radius:6px;width:74px;padding:3px 6px;font-size:.8rem;text-align:right}'+
+    '#e3Lab{position:fixed;z-index:61;pointer-events:none;background:rgba(20,20,22,.88);color:#fff;border-radius:6px;padding:3px 7px;font-size:.76rem;max-width:280px}'+
+    '#e3Ask{padding:12px}#e3Ask>div{display:flex;gap:8px;margin-top:8px}#e3Ask button{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;width:190px;height:auto;padding:10px;white-space:normal}#e3Ask button span{font-size:.74rem;opacity:.8;font-weight:400}';
+  document.head.appendChild(st);
+}
+function e3BarMake(){
+  e3Css();
+  const b=e3Bar=document.createElement('div');b.id='e3Bar';
+  const btn=(a,v,t,tip)=>'<button type="button" data-a="'+a+'" data-k="'+v+'" title="'+tip+'">'+t+'</button>';
+  b.innerHTML='<b>Esquisse 3D</b><span class="sep"></span>'+
+    Object.keys(E3_PL).map(k=>btn('pl',k,E3_PL[k],'Plan des points suivants (aussi sur le petit repère)')).join('')+'<span class="sep"></span>'+
+    ['x','y','z'].map(k=>btn('ax',k,k.toUpperCase(),'Le long de l’axe '+k.toUpperCase()+' (touche '+k.toUpperCase()+')')).join('')+'<span class="sep"></span>'+
+    '<label>Longueur <input data-v="len" inputmode="decimal" autocomplete="off" title="Longueur en mm, puis Entrée"></label><label>Angle <input data-v="ang" inputmode="decimal" autocomplete="off" title="Angle dans le plan choisi, en degrés"></label><span class="sep"></span>'+
+    btn('aux','','Construction','Trait de construction : repère de tracé, sans profilé')+'<button type="button" class="primary" data-a="fin" title="Fermer l’esquisse 3D (Échap)">✔ Terminer</button>';
+  b.addEventListener('click',e=>{
+    const q=e.target.closest('button'),m=e3Mode;if(!q||!m)return;
+    const a=q.dataset.a;q.blur();
+    if(a==='pl')e3SetPl(q.dataset.k);else if(a==='ax')e3SetAx(q.dataset.k);else if(a==='aux'){m.aux=!m.aux;e3BarSync();}else if(a==='fin')e3Close();
+  });
+  b.querySelectorAll('input').forEach(i=>{i.oninput=()=>{const m=e3Mode;if(!m)return;m[i.dataset.v]=i.value;if(i.dataset.v==='ang'&&i.value)m.ax=null;if(!m.from&&i.value)e3Say('Cliquez d’abord le point de départ.');e3BarSync();e3HoverPaint();};});
+  document.body.appendChild(b);
+  e3Lab=document.createElement('div');e3Lab.id='e3Lab';e3Lab.style.display='none';document.body.appendChild(e3Lab);
+}
+function e3BarSync(){
+  const m=e3Mode,b=e3Bar;if(!m||!b)return;
+  b.querySelectorAll('button[data-a]').forEach(q=>{const a=q.dataset.a,on=a==='pl'?q.dataset.k===m.pl&&!m.ax:a==='ax'?q.dataset.k===m.ax:a==='aux'&&m.aux;q.setAttribute('aria-pressed',on?'true':'false');});
+  b.querySelectorAll('input').forEach(i=>{if(i.value!==m[i.dataset.v])i.value=m[i.dataset.v];if(!m.from)i.placeholder='';});
+  // sous les boutons de vue, entre l'arbre et le panneau ; sur deux rangées si la place manque
+  const r=renderer.domElement.getBoundingClientRect(),q=id=>{const e=document.getElementById(id),c=e&&e.getBoundingClientRect();return c&&c.width>40&&c.height>40?c:null;};
+  let g=r.left+10,d=r.right-10;const A=q('treeOverlay'),P=q('propsWrap');
+  if(A&&A.right<r.left+r.width*0.45)g=Math.max(g,A.right+10);
+  if(P&&P.left>r.left+r.width*0.55)d=Math.min(d,P.left-10);
+  if(d-g<320){g=r.left+10;d=r.right-10;}
+  b.style.left=g+'px';b.style.maxWidth=d-g+'px';b.style.left=g+Math.max(0,(d-g-b.offsetWidth)/2)+'px';b.style.top=r.top+56+'px';
+}
+function e3RenderProps(p){
+  const id=e3Mode?e3Mode.id:sel.id,s=e3Get(id);if(!s)return;
+  const mk=(tag,cls,txt)=>{const d=document.createElement(tag);if(cls)d.className=cls;if(txt!=null)d.textContent=txt;return d;};
+  const note=t=>p.appendChild(mk('div','pnl-note',t));
+  const row=(lab,c)=>{const r=mk('div','pnl-row');r.appendChild(mk('label',null,lab));r.appendChild(c);p.appendChild(r);};
+  const btns=list=>{const d=mk('div','pnl-btns');list.forEach(([t,fn,cls])=>{const b=mk('button',cls||null,t);b.onclick=fn;d.appendChild(b);});p.appendChild(d);};
+  const chk=(v,fn)=>{const c=document.createElement('input');c.type='checkbox';c.checked=v;c.onchange=()=>fn(c.checked);return c;};
+  const n=s.lines.filter(l=>!l.aux).length,tot=s.lines.reduce((t,l)=>t+(l.aux?0:e3LineLen(s,l)),0);
+  p.appendChild(mk('div','pnl-h','✏️ '+s.name));
+  note(n+' ligne'+(n>1?'s':'')+' · '+e3F(tot/1000)+' m'+(s.lines.length>n?' · '+(s.lines.length-n)+' de construction':''));
+  if(!e3Mode){
+    btns([['✏️ Modifier',()=>e3Open(id)],['▦ Bâti en profilés',()=>batDlg()],['🗑 Supprimer',()=>e3Delete([id]),'danger']]);
+    row('Visible',chk(s.visible!==false,()=>e3Eye(id)));
+    return;
+  }
+  const l=s.lines.find(q=>q.id===e3Mode.selL);
+  if(!l){note('Départ : l’origine ou un point déjà tracé. Puis un clic, ou une longueur, Tab, un angle, Entrée.');note('Un point se glisse dans le plan choisi. Un clic sur une ligne la choisit.');return;}
+  p.appendChild(mk('div','pnl-h','Ligne choisie'));
+  const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.value=e3F(e3LineLen(s,l));
+  i.onchange=()=>{const v=e3Val(i.value);
+    if(v===null||Number.isNaN(v)||!e3Edit('longueur d’une ligne 3D',c=>e3SetLen(c,l.id,v))){e3Say('Longueur refusée : '+i.value);renderProps();return;}
+    e3Refresh();e3Say('Ligne : '+e3F(v)+' mm.');};
+  row('Longueur (mm)',i);
+  row('Construction',chk(!!l.aux,v=>{e3Edit('trait de construction',c=>{const q=c.lines.find(x=>x.id===l.id);if(v)q.aux=true;else delete q.aux;return true;});e3Refresh();}));
+  btns([['🗑 Effacer la ligne',()=>e3DelSel(),'danger']]);
+}
+
 /* ═══════════════ 60-trim-et-souris.js — trim et souris ═══════════════ */
 /* ----- ajuster (trim) : retire le tronçon cliqué entre intersections ----- */
 function interLineLine(A,B,C,D){
@@ -54515,6 +55082,7 @@ function cgSelRef(){
 function cgStart(kind){
   if(typeof skEdit!=='undefined'&&skEdit){try{faceEl.textContent='Fermez d’abord l’esquisse.';}catch(e){}return;}
   if(!CG_KINDS[kind])return;
+  try{e3Close();}catch(e){} // esquisse 3D en cours : refermée, gardée
   try{rcNoter({cg:kind});}catch(e){} // V1.8.2 : relancée par un clic droit furtif (90-12)
   const d=cgDraftOf(kind,CG_DEF_HOW[kind]);
   const r=cgSelRef();
@@ -103806,6 +104374,7 @@ function wirePick(){
   window.addEventListener('blur',()=>ctrlVue(false));
   el.addEventListener('pointermove',e=>ctrlVue(e.ctrlKey||e.metaKey));
   const onUp=e=>{
+    if(e3Mode){if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6)e3Click(e);return;} // esquisse 3D (55)
     if(choix3dPris(e))return; // le clic long a ouvert la liste : ce relâcher ne sélectionne rien
     if(ctrlMesureEv(e)&&!skEdit&&e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6){
       faceSelect(e,true);
@@ -103893,6 +104462,7 @@ function wirePick(){
   // V1.8.2 : clic droit furtif = valider la fonction ouverte, ou relancer la dernière (90-12)
   try{rcBrancher(el);}catch(err){}
   el.addEventListener('contextmenu',e=>{
+    if(e3Mode){e.preventDefault();if(Math.hypot(e.clientX-dx,e.clientY-dy)<=6)e3Stop();return;} // esquisse 3D : fin de la suite de lignes
     if(!e.ctrlKey&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6){try{if(rcClicDroit(e,ctx3D))return;}catch(err){}}
     ctx3D(e);
   });
@@ -105029,6 +105599,7 @@ function edgeHoverDraw(P,grp,color,o){
   m.renderOrder=xr?996:997;m.raycast=()=>{};grp.add(m);
 }
 function hoverMove(e){
+  if(e3Mode){e3Hover(e);return;} // esquisse 3D (55)
   // Pré-sélection lumineuse au survol (comme le viewer), ~15 Hz max, jamais en orbite/clic.
   const meas=ctrlMesureEv(e); // Ctrl : les faces et arêtes s'allument aussi quand une fonction est ouverte, et en Assembler
   if(asmMode==='asm'&&!meas){if(hoverKey)clearHover();return;} // vue d'assemblage : seule la mesure survole
@@ -105135,7 +105706,7 @@ function rcBoutonValider(){
 function rcEnFonction(){
   try{if(typeof docUndoBusy==='function'&&docUndoBusy())return true;}catch(e){}
   try{
-    return !!((typeof holeFacePick!=='undefined'&&holeFacePick)||(typeof threadPick!=='undefined'&&threadPick)||
+    return !!(e3Mode||(typeof holeFacePick!=='undefined'&&holeFacePick)||(typeof threadPick!=='undefined'&&threadPick)||
       (typeof hnPick!=='undefined'&&hnPick)||(typeof bmPick!=='undefined'&&bmPick)||(typeof c3Tool!=='undefined'&&c3Tool)||
       (typeof parMesPick!=='undefined'&&parMesPick)||(typeof pgPick!=='undefined'&&pgPick)||
       (typeof extPickFace!=='undefined'&&extPickFace)||(typeof faoPlanePick!=='undefined'&&faoPlanePick)||
@@ -105524,7 +106095,7 @@ function choix3dArm(e){
   if(choix3dMinut){choix3dMinut.annuler();choix3dMinut=null;}
   choix3dOuvert=false;
   const mesure=ctrlMesureEv(e); // Ctrl / Cmd : la liste de l'outil de mesure (pièce + composants, STEP compris)
-  if(!choixSouris(e)||skEdit||(typeof asmMode!=='undefined'&&asmMode==='asm'&&!mesure))return;
+  if(!choixSouris(e)||skEdit||e3Mode||(typeof asmMode!=='undefined'&&asmMode==='asm'&&!mesure))return;
   const mods={ctrlKey:!!e.ctrlKey,metaKey:!!e.metaKey,shiftKey:!!e.shiftKey,altKey:!!e.altKey},cx=e.clientX,cy=e.clientY;
   choix3dMinut=choixAppui(e,()=>{
     choix3dMinut=null;
@@ -105643,6 +106214,7 @@ document.querySelectorAll('#ctxMenu button').forEach(b=>b.onclick=()=>{
   const t=ctxTarget;hideCtx();if(!t)return;
   if(b.dataset.act==='look'){const L=viewLookTarget(t);if(L)viewLookAt(L.P,L.N);return;} // V1.5.17 : en face du plan, sans perspective
   if(t.kind==='cg'){cgCtxAct(b.dataset.act,t);return;} // construction (79)
+  if(t.kind==='sketch3d'){e3CtxAct(b.dataset.act,t.id);return;} // esquisse 3D (55)
   if(b.dataset.act==='rename'){
     const n=prompt('Nouveau nom :',curName(t));if(!n)return;
     if(t.kind==='sketch')doc.sketches.find(s=>s.id===t.id).name=n;
@@ -111101,7 +111673,7 @@ function serialise(pretty){
 function serialiseObj(d,ui){
   // Objet d'une pièce. ui : état d'interface (repère, vue, sélection) — pièce active seulement
   // (undefined → clé absente du JSON : l'ordre et le contenu restent ceux d'avant).
-  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,bati:d.bati||undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
+  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,bati:d.bati||undefined,esq3d:(d.esq3d&&d.esq3d.length)?d.esq3d:undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
 }
 function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : ce qu'elles ont gardé
   try{return d===doc?vEnvCollect():(d._env||undefined);}catch(e){return d._env||undefined;}
@@ -111109,7 +111681,7 @@ function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : 
 function docFromSerial(o){
   // Document de pièce à partir de son objet sérialisé (ouverture, pièces d'un assemblage)
   const d={name:o.name||'Sans titre',tint:o.tint||0,entNames:o.entNames||null,sketches:o.sketches||[],features:o.features||[],cgeo:Array.isArray(o.cgeo)?o.cgeo.filter(cgValid):[],bodyVis:o.bodyVis||{},bodies:Array.isArray(o.bodies)?o.bodies.filter(e=>e&&typeof e.id==='string').map(e=>({id:e.id,name:String(e.name||e.id),c:Array.isArray(e.c)&&e.c.length===3?e.c.slice():null,color:isFinite(+e.color)?+e.color:undefined,mat:(typeof matDef==='function'&&matDef(e.mat))?e.mat:undefined,op:(e.op>0&&e.op<1)?+e.op:undefined,gl:(e.gl>0&&e.gl<1)?+e.gl:undefined,open:e.open!==false})):[],
-    bodySeq:o.bodySeq>0?Math.floor(o.bodySeq):1,activeBody:(typeof o.activeBody==='string')?o.activeBody:null,fold:(o.fold&&typeof o.fold==='object')?{sk:!!o.fold.sk,origin:!!o.fold.origin}:{},fao:o.fao||null,mep:o.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(o.rendu):null),_env:vEnvNorm(o.env),params:Array.isArray(o.params)?o.params.filter(p=>p&&typeof p.name==='string'):[],derive:Array.isArray(o.derive)?o.derive.filter(L=>L&&typeof L.id==='string'):undefined,configs:(typeof cfgNorm==='function'?cfgNorm(o.configs):null),cotes3d:Array.isArray(o.cotes3d)?o.cotes3d.filter(c=>c&&typeof c.id==='string'&&c.a):undefined,
+    bodySeq:o.bodySeq>0?Math.floor(o.bodySeq):1,activeBody:(typeof o.activeBody==='string')?o.activeBody:null,fold:(o.fold&&typeof o.fold==='object')?{sk:!!o.fold.sk,origin:!!o.fold.origin}:{},fao:o.fao||null,mep:o.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(o.rendu):null),_env:vEnvNorm(o.env),params:Array.isArray(o.params)?o.params.filter(p=>p&&typeof p.name==='string'):[],derive:Array.isArray(o.derive)?o.derive.filter(L=>L&&typeof L.id==='string'):undefined,configs:(typeof cfgNorm==='function'?cfgNorm(o.configs):null),cotes3d:Array.isArray(o.cotes3d)?o.cotes3d.filter(c=>c&&typeof c.id==='string'&&c.a):undefined,esq3d:(typeof e3Norm==='function'?e3Norm(o.esq3d):undefined),
     std:(o.std&&typeof o.std==='object'&&typeof o.std.key==='string')?Object.assign({key:o.std.key,norm:String(o.std.norm||''),desig:String(o.std.desig||'')},
       typeof o.std.cat==='string'&&o.std.st&&typeof o.std.st==='object'?{cat:o.std.cat,st:Object.fromEntries(Object.entries(o.std.st).filter(e=>typeof e[1]==='string'))}:{},magNorm(o.std.mag)?{mag:magNorm(o.std.mag)}:{}):undefined,
     bati:(typeof batNorm==='function'?batNorm(o.bati):undefined), // bâti en profilés (48-composants-rexroth-bati)
@@ -111344,6 +111916,7 @@ async function deserialise(json,opts){
   if(o.sel&&o.sel.id){
     if(o.sel.kind==='plane'&&PLANES[o.sel.id])sel={kind:'plane',id:o.sel.id};
     else if(o.sel.kind==='sketch'&&doc.sketches.some(s=>s.id===o.sel.id))sel={kind:'sketch',id:o.sel.id};
+    else if(o.sel.kind==='sketch3d'&&e3Get(o.sel.id))sel={kind:'sketch3d',id:o.sel.id};
     else if(o.sel.kind==='feature'&&doc.features.some(f=>f.id===o.sel.id))sel={kind:'feature',id:o.sel.id};
     else if(o.sel.kind==='cg'&&cgGet(o.sel.id))sel={kind:'cg',id:o.sel.id};
     else if(o.sel.kind==='body'&&(doc.bodies||[]).some(e=>e.id===o.sel.id))sel={kind:'body',id:o.sel.id};
@@ -117379,11 +117952,11 @@ const btnRevolve=$('btnRevolve');
 if(btnRevolve)btnRevolve.onclick=()=>askRevolve(sel.kind==='sketch'?sel.id:null);
 if($('btnSweep'))$('btnSweep').onclick=()=>askSweep(sel.kind==='sketch'?sel.id:null);
 $('btnSketch').onclick=()=>{
-  if(skEdit)return;
+  if(skEdit||e3Mode)return;
   if(selFaces&&selFaces.length){newSketchOnFace();return;}
   if(sel.kind==='plane'&&typeof sel.id==='string'&&PLANES[sel.id]){newSketch(sel.id);return;}
   if(sel.kind==='cg'&&cgGet(sel.id)){newSketchOnCg(sel.id,sel.sub||null);return;} // construction (78/79)
-  newSketch('XY');
+  e3Choix(); // rien de choisi : à plat ou 3D (55)
 };
 $('btnExtrude').onclick=()=>askExtrude(sel.kind==='sketch'?sel.id:null);
 $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFilletMode();};
@@ -117447,7 +118020,7 @@ function hardRefresh(opt){
   lignes.push('Code '+APP_VER+' — rafraîchissement dur terminé en '+ms+' ms');
   lignes.push('· caches jetés : '+nCk+' point(s) de contrôle du rejeu, empreinte, affichage');
   lignes.push('· moteur : '+(occEngineMsg||'?'));
-  lignes.push('· modèle : '+doc.features.length+' fonction(s), '+doc.sketches.length+' esquisse(s)');
+  lignes.push('· modèle : '+doc.features.length+' fonction(s), '+(doc.sketches.length+e3List().length)+' esquisse(s)');
   lignes.push('· affichage : '+nb+' corps, ≈'+Math.round(t2).toLocaleString('fr')+' triangles (avant : ≈'+Math.round(tris).toLocaleString('fr')+')');
   if(err)lignes.push('ERREUR : '+String((err&&err.message)||err));
   else if(!nb)lignes.push('⚠ aucun corps affiché — le modèle est vide ou toutes les fonctions sont masquées.');
@@ -118320,7 +118893,7 @@ function mffSig(){
     let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36)+'_'+s.length;}catch(e){return '';}
 }
 function mffModified(){
-  try{const empty=!(doc.sketches||[]).length&&!(doc.features||[]).length;
+  try{const empty=!(doc.sketches||[]).length&&!(doc.features||[]).length&&!e3List().length;
     if(mffSavedSig===null)return !empty;return mffSig()!==mffSavedSig;}catch(e){return false;}
 }
 function mffMark(){mffSavedSig=mffSig();mffTitle();try{pcEcrireSoon();}catch(e){}} // V0.94.6 : pièce enregistrée ou ouverte → gardée sur ce poste (20-75)
@@ -120068,6 +120641,7 @@ function mfTopButtons(){
 }
 /* ---------- icônes au trait (SVG 24×24, couleur du thème) ---------- */
 const MF_IC={
+  sketch3d:'<path d="M4 20V9M4 20h11M4 20l5-4"/><path d="M11 13l1-4 7-7 3 3-7 7z"/>',
   sketch:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>',
   extrude:'<path d="M4 15l8 4 8-4M4 15v-4l8-4 8 4v4M12 19v-8M4 11l8 4 8-4"/><path d="M12 7V2M9.5 4.5L12 2l2.5 2.5"/>',
   revolve:'<path d="M12 2v20" stroke-dasharray="2 2"/><ellipse cx="12" cy="13" rx="8" ry="3.2"/><path d="M17.5 8.5l2.2 2.4-3 .9"/>',
@@ -120448,7 +121022,7 @@ const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep
 function mfRibCaoActive(){
   const on=new Set(),g=f=>{try{return f();}catch(e){return undefined;}}; // états déclarés dans d'autres fichiers (absents : undefined)
   const ws=document.body.getAttribute('data-ws')||'cao';if(ws!=='cao')return on;
-  if(g(()=>skEdit))on.add('Esquisse/Esquisse');
+  if(g(()=>skEdit)||g(()=>e3Mode))on.add('Esquisse/Esquisse');
   if(g(()=>extDyn)||g(()=>extNew))on.add('Créer/Extrusion');
   if(g(()=>revNew))on.add('Créer/Révolution');
   if(g(()=>swNew))on.add('Créer/Balayage');
@@ -121467,6 +122041,7 @@ const gtNb=v=>String(+(+v||0).toFixed(2)).replace('.',','); // 5,5 et non 5,50
 function gtTigeDetail(s){
   if(!s)return '';
   if(s.kind==='sketch')return 'esquisse';
+  if(s.kind==='sketch3d')return e3Txt(s.o);
   if(s.kind==='cg')return 'construction';
   const o=s.o||{},n=v=>gtNb(Math.abs(+v||0));
   switch(o.type){
@@ -121696,7 +122271,7 @@ function gtOutilOuvert(){
     ()=>typeof coqueMode!=='undefined'&&coqueMode,()=>typeof splitMode!=='undefined'&&splitMode,
     ()=>typeof c3Tool!=='undefined'&&c3Tool,()=>typeof hnPick!=='undefined'&&hnPick,
     ()=>typeof holeFacePick!=='undefined'&&holeFacePick,()=>typeof threadPick!=='undefined'&&threadPick,
-    ()=>typeof parMesPick!=='undefined'&&parMesPick,()=>typeof cgMode!=='undefined'&&cgMode,
+    ()=>typeof parMesPick!=='undefined'&&parMesPick,()=>typeof cgMode!=='undefined'&&cgMode,()=>typeof e3Mode!=='undefined'&&e3Mode,
     ()=>typeof extPickFace!=='undefined'&&extPickFace,()=>typeof pgPick!=='undefined'&&pgPick,
     ()=>typeof bmPick!=='undefined'&&bmPick,()=>typeof skRedef!=='undefined'&&skRedef,
     ()=>typeof faoChainMode!=='undefined'&&faoChainMode,()=>typeof faoPlanePick!=='undefined'&&faoPlanePick
@@ -143330,7 +143905,7 @@ function mfmFit(){
   try{
     const box=new THREE.Box3();
     bodies.forEach(b=>{if(b.visible&&b.mesh)box.expandByObject(b.mesh);});
-    doc.sketches.forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
+    doc.sketches.concat(e3List()).forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
     if(box.isEmpty())return;
     const c=box.getCenter(new THREE.Vector3()),r=(box.getSize(new THREE.Vector3()).length()*0.5)||50;
     const dir=camera.position.clone().sub(controls.target);

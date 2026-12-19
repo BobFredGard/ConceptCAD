@@ -16,6 +16,17 @@
 | Molette | zoom vers le curseur ; dans le vide, vers la pièce la plus proche du curseur, sans foncer dessus (V1.0.8) ; même vitesse sur une pièce lourde | zoom sous le curseur |
 | Clavier | `Ctrl+K` commandes, `A` retour en Assembler (depuis une pièce de l'assemblage), `Suppr` supprimer, `Ctrl+Z` / `Ctrl+Y`, `Ctrl+C` / `Ctrl+V` (FAO) | `N` à plat, `Échap` fin d'outil, `F1`–`F12` contraintes, `L` `C` `R` `B` `P` `T` `D` `F` `O` outils, `H` perçage, `X` construction, `I` intersection |
 
+**Esquisse 3D (V1.10.0)**
+
+| Geste | Effet |
+|---|---|
+| Clic | point de départ, puis point suivant ; sur un plan du petit repère : choisit ce plan |
+| `X` `Y` `Z` | suivre un axe (la même touche l'enlève) |
+| Chiffres, `Tab`, `Entrée` | longueur, angle, valider |
+| Glisser un point | le déplace dans le plan choisi ; dans le vide, la vue tourne |
+| `Échap` ou clic droit | fin de la suite de lignes ; `Échap` encore : ferme l'esquisse |
+| `Suppr` | efface la ligne choisie |
+
 **Doigts (interface téléphone)**
 
 | | Vue 3D | Esquisse |

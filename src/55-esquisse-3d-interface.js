@@ -1,0 +1,371 @@
+/* ---------- esquisse 3D : tracé dans la vue (V1.10.0) ----------
+   Modèle et calcul du point visé : 54. Ici la souris, le clavier, le repère à trois plans au bout de la
+   ligne (Fred, 19/12 : « un petit repère au bout de chaque point de ligne créé avec ses 3 plans »), la
+   barre de saisie, le panneau et l'arbre. La pièce n'est jamais rejouée pour une esquisse 3D (c3Dirty). */
+let e3Mode=null; // {doc,id,fresh,pl,from,ax,len,ang,aux,T,selL,trail,ev,drag}
+const E3_PL={XY:'Dessus',XZ:'Face',YZ:'Droite'},E3_COL={x:0xff453a,y:0x30d158,z:0x0a84ff};
+let e3Stat=null,e3Hov=null,e3Tri=null,e3Bar=null,e3Lab=null,e3Raf=0;
+const e3F=v=>String(+(+v).toFixed(2)).replace('.',',');
+const e3Say=t=>{try{faceEl.textContent=t;}catch(e){}};
+const e3V=P=>new THREE.Vector3(P[0],P[1],P[2]);
+function e3Ic(){const s=typeof mfI==='function'?mfI('sketch3d',14):null;return s||'✏️';}
+function e3Txt(s){const n=s.lines.length;return 'esquisse 3D · '+n+' ligne'+(n>1?'s':'');}
+function e3Cur(){ // esquisse ouverte ; document remplacé ou esquisse disparue (annulation) : le tracé se ferme
+  if(!e3Mode)return null;
+  const s=e3Mode.doc===doc?e3Get(e3Mode.id):null;
+  if(!s){e3Quit();if(sel&&sel.kind==='sketch3d'&&!e3Get(sel.id))sel={kind:null,id:null};setTimeout(()=>{try{renderTree();renderProps();}catch(e){}},0);}
+  return s;
+}
+/* ── ouvrir, fermer ── */
+function e3Choix(){
+  // bouton Esquisse sans rien de choisi : « À plat » ou « 3D » (téléphone : à plat, le tracé 3D y viendra ensuite)
+  if((typeof mfmOn!=='undefined'&&mfmOn)||asmMode==='asm'){newSketch('XY');return;}
+  const old=document.getElementById('e3Ask');if(old){old.remove();return;}
+  e3Css();
+  const w=document.createElement('div');w.id='e3Ask';
+  w.innerHTML='<b>Nouvelle esquisse</b><div><button type="button" data-k="2"><b>À plat</b><span>Sur le plan du dessus. Pour un autre plan, choisissez-le d’abord.</span></button>'+
+    '<button type="button" data-k="3"><b>3D</b><span>Des lignes dans l’espace, pour un bâti en profilés.</span></button></div>';
+  const fin=()=>{w.remove();window.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',out,true);};
+  const go=k=>{fin();if(k==='3')e3Open(null);else newSketch('XY');};
+  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin();}
+    else if(!e.ctrlKey&&!e.metaKey&&(e.key==='2'||e.key==='3')){e.preventDefault();e.stopPropagation();go(e.key);}};
+  const out=e=>{if(!w.contains(e.target))fin();};
+  w.querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.k));
+  document.body.appendChild(w);
+  const r=renderer.domElement.getBoundingClientRect();w.style.left=Math.max(8,r.left+r.width/2-w.offsetWidth/2)+'px';w.style.top=r.top+70+'px';
+  window.addEventListener('keydown',key,true);document.addEventListener('pointerdown',out,true);
+  w.querySelector('[data-k="2"]').focus();
+}
+function e3Open(id){
+  // id : esquisse 3D à rouvrir ; null : nouvelle
+  if(e3Mode){if(id&&e3Mode.id===id)return true;e3Close();}
+  if(skEdit){e3Say('Fermez d’abord l’esquisse.');return false;}
+  if(asmMode==='asm'){e3Say('Passez d’abord en « Modéliser » pour tracer.');return false;}
+  if(asmPartBusy()){e3Say('Terminez d’abord la fonction en cours.');return false;}
+  let s=id?e3Get(id):null;if(id&&!s)return false;
+  const fresh=!s;
+  if(fresh){docPushUndo('esquisse 3D');s=e3New(doc);s.at=cgAtNow();doc.esq3d=e3List().concat([s]);c3Dirty();}
+  else if(s.visible===false){s.visible=true;c3Dirty();}
+  e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,T:null,selL:null,trail:[],ev:null,drag:null};
+  sel={kind:'sketch3d',id:s.id};treeSel=[];
+  try{clearHover();}catch(e){}
+  e3BarMake();renderTree();renderProps();e3Refresh();
+  e3Say(fresh?'Esquisse 3D : cliquez l’origine pour commencer. La vue tourne comme d’habitude.':'« '+s.name+' » : cliquez un point pour en faire partir une ligne, ou une ligne pour la modifier.');
+  return true;
+}
+function e3Quit(){ // retire tout ce que le tracé affiche, sans toucher au document
+  e3Mode=null;
+  [e3Stat,e3Hov].forEach(e3Wipe);e3Stat=e3Hov=null;
+  if(e3Tri){e3Wipe(e3Tri.userData.planeGroup);e3Wipe(e3Tri);e3Tri=null;}
+  if(e3Bar)e3Bar.remove();if(e3Lab)e3Lab.remove();e3Bar=e3Lab=null;
+  try{renderer.domElement.style.cursor='default';}catch(e){}
+  try{viewWake();}catch(e){}
+}
+function e3Close(){
+  if(!e3Mode)return;
+  const m=e3Mode,s=m.doc===doc?e3Get(m.id):null;
+  e3Quit();
+  if(s&&!s.lines.length){ // rien de tracé : rien de gardé, et pas d'étape d'annulation pour rien
+    e3Remove([s.id]);sel={kind:null,id:null};
+    const top=docUndoStack[docUndoStack.length-1];
+    if(m.fresh&&top&&top.label==='esquisse 3D'){docUndoStack.pop();docBaseSync();docUndoUI();}
+    c3Dirty();e3Say('Esquisse 3D vide : rien n’est gardé.');
+  }else if(s){sel={kind:'sketch3d',id:s.id};e3Say('« '+s.name+' » : '+s.lines.length+' ligne'+(s.lines.length>1?'s':'')+'. « Bâti en profilés » pose un profilé sur chacune.');}
+  sk3dRedessine();renderTree();renderProps();
+}
+function e3Remove(ids){doc.esq3d=e3List().filter(s=>ids.indexOf(s.id)<0);if(!doc.esq3d.length)delete doc.esq3d;}
+function e3Delete(ids){
+  const n=ids.map(id=>(e3Get(id)||{}).name);
+  if(!confirm('Supprimer '+n.map(x=>'« '+x+' »').join(', ')+' ?'))return;
+  if(e3Mode&&ids.indexOf(e3Mode.id)>=0)e3Quit();
+  docPushUndo('suppression de '+n.join(', '));e3Remove(ids);c3Dirty();
+  treeSel=[];treeAnchor=null;sel={kind:null,id:null};
+  sk3dRedessine();renderTree();renderProps();e3Say('🗑 Supprimé : '+n.join(', ')+'  —  Ctrl+Z pour annuler.');
+}
+function e3Eye(id){const s=e3Get(id);if(!s||(e3Mode&&e3Mode.id===id))return;s.visible=s.visible===false;c3Dirty();sk3dRedessine();renderTree();renderProps();}
+function e3CtxAct(act,id){
+  const s=e3Get(id);if(!s)return;
+  if(act==='rename'){const n=prompt('Nouveau nom :',s.name);if(!n)return;docPushUndo('renommage');s.name=n;c3Dirty();renderTree();renderProps();}
+  if(act==='toggle')e3Eye(id);
+  if(act==='edit')e3Open(id);
+  if(act==='del')e3Delete([id]);
+}
+/* ── modifier : sur une copie, rangée d'un coup avec une étape d'annulation ; fn rend false = rien ── */
+function e3Edit(label,fn){
+  const s=e3Cur();if(!s)return null;
+  const c=JSON.parse(JSON.stringify(s)),r=fn(c);if(!r)return null;
+  docPushUndo(label);s.seq=c.seq;s.pts=c.pts;s.lines=c.lines;
+  c3Dirty();sk3dRedessine();renderTree();renderProps();return r;
+}
+function e3Put(T){
+  const m=e3Mode,s=e3Cur();if(!s||!m.from)return false;
+  if(!T||!T.p){e3Say(T&&T.err||'Longueur ou angle illisible.');return false;}
+  const n=s.lines.length,A=m.from,l=e3Edit('ligne 3D',c=>e3AddLine(c,A,T.p,m.aux));
+  if(!l){
+    if(e3Len(e3Sub(A,T.p))<=1e-3){e3Say('Longueur nulle : pas de ligne.');return false;}
+    e3Say('Cette ligne existe déjà : le tracé repart de son autre bout.');
+  }else{m.trail.push({n,from:A});e3Say(e3F(e3LineLen(s,l))+' mm. Cliquez le point suivant, ou tapez une longueur. Clic droit ou Échap : fin de cette suite de lignes.');}
+  m.still=true;m.from=T.p.slice();m.ax=null;m.len=m.ang='';m.T=null;m.selL=null;
+  e3Refresh();return true;
+}
+function e3AfterUndo(){ // Ctrl+Z / Ctrl+Y pendant le tracé : on repart du bout d'où venait la ligne
+  if(sel&&sel.kind==='sketch3d'&&!e3Get(sel.id))sel={kind:null,id:null};
+  const s=e3Cur();
+  if(s){
+    const m=e3Mode;let f=m.from;
+    while(m.trail.length&&m.trail[m.trail.length-1].n>=s.lines.length)f=m.trail.pop().from;
+    if(f&&!e3PtAt(s,f)&&e3Len(f)>E3_TOL)f=null;
+    m.from=f;m.T=null;m.drag=null;if(!s.lines.some(l=>l.id===m.selL))m.selL=null;
+    e3Refresh();
+  }
+  sk3dRedessine();renderTree();renderProps();
+}
+/* ── viser ── */
+function e3Ray(e,base){
+  const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3(),X=new THREE.Raycaster();
+  camera.updateMatrixWorld();
+  X.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
+  const o=X.ray.origin,d=X.ray.direction;
+  return {o:[o.x,o.y,o.z],d:[d.x,d.y,d.z],m:[e.clientX,e.clientY],mmpx:triadWpp(base?e3V(base):controls.target),
+    proj:P=>{v.set(P[0],P[1],P[2]).project(camera);return Math.abs(v.z)>=1?null:[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height];}};
+}
+function e3Val(t){ // champ : null si vide, NaN si illisible
+  if(!String(t).trim())return null;
+  try{const v=parEval(t,parValueNow);return isFinite(v)?v:NaN;}catch(e){return NaN;}
+}
+function e3Mid(){const r=renderer.domElement.getBoundingClientRect();return {clientX:r.left+r.width/2,clientY:r.top+r.height/2};}
+function e3Aim(e){
+  const m=e3Mode,s=e3Cur();if(!s)return {err:''};
+  const len=m.from?e3Val(m.len):null,ang=m.from?e3Val(m.ang):null;
+  if(Number.isNaN(len)||Number.isNaN(ang))return {err:'Longueur ou angle illisible.'};
+  return e3Target(s,e3Ray(e||m.ev||e3Mid(),m.from),{from:m.from,pl:m.pl,ax:m.ax,len,ang,still:m.still});
+}
+function e3PlaneAt(e){ // petit plan du repère sous la souris
+  if(!e3Tri||!e3Tri.visible)return null;
+  const r=renderer.domElement.getBoundingClientRect(),X=new THREE.Raycaster();
+  X.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
+  e3Tri.userData.planeGroup.updateMatrixWorld(true);
+  const P=e3Tri.userData.planes,h=X.intersectObjects(Object.keys(P).map(k=>P[k]),false)[0];
+  return h?h.object.userData.plane:null;
+}
+function e3LineAt(s,p){ // ligne qui passe par p
+  return s.lines.find(l=>{const A=s.pts[l.a],u=e3Sub(s.pts[l.b],A),L=e3Len(u),t=Math.max(0,Math.min(L,e3Dot(e3Sub(p,A),u)/L));return e3Len(e3Sub(p,e3Mad(A,u,t/L)))<1e-3;})||null;
+}
+function e3SetPl(pl){const m=e3Mode;if(!m)return;m.pl=pl;m.ax=null;m.T=null;e3Refresh();e3Say('Plan « '+E3_PL[pl]+' » pour les points suivants.');}
+function e3SetAx(k){const m=e3Mode;if(!m)return;if(!m.from){e3Say('Cliquez d’abord le point de départ.');return;}m.ax=m.ax===k?null:k;m.ang='';e3Refresh();}
+/* ── souris ── */
+function e3Click(e){
+  const m=e3Mode,s=e3Cur();if(!s||(m.drag&&m.drag.on))return;
+  m.ev={clientX:e.clientX,clientY:e.clientY};
+  const T=e3Aim(e),pl=e3PlaneAt(e);
+  if(pl&&T.kind!=='pt'){e3SetPl(pl);return;}
+  if(m.from){e3Put(T);return;}
+  if(T.kind==='line'||T.kind==='mid'){ // 1er clic : choisir la ligne ; 2e : en faire partir une autre
+    const l=e3LineAt(s,T.p);
+    if(l&&l.id!==m.selL){m.selL=l.id;e3Refresh();renderProps();e3Say('Ligne de '+e3F(e3LineLen(s,l))+' mm : sa longueur se change dans le panneau, Suppr l’efface. Recliquez dessus pour en faire partir une autre.');return;}
+  }else if(m.selL&&T.kind!=='pt'){m.selL=null;e3Refresh();renderProps();return;}
+  if(!T.p){e3Say(T.err);return;}
+  m.still=true;m.from=T.p.slice();m.selL=null;m.T=null;e3Refresh();renderProps();
+  e3Say('Départ posé. Choisissez un plan sur le petit repère, puis cliquez le point suivant ; ou tapez une longueur, Tab, un angle, Entrée. X, Y, Z : le long d’un axe.');
+}
+function e3Hover(e){
+  if(!e3Mode||e.buttons!==0||(e3Mode.drag&&e3Mode.drag.on))return;
+  const m=e3Mode,o=m.ev;if(!o||Math.hypot(e.clientX-o.clientX,e.clientY-o.clientY)>0)m.still=false;
+  m.ev={clientX:e.clientX,clientY:e.clientY};
+  if(!e3Raf)e3Raf=requestAnimationFrame(()=>{e3Raf=0;e3HoverPaint();});
+}
+function e3DragArm(e){ // appui sur un point : le glisser le déplace dans le plan choisi ; un simple clic reste un clic
+  const m=e3Mode,s=e3Cur();if(!s)return false;
+  const ids=Object.keys(s.pts),i=pointEcranProche(e,ids.map(k=>e3V(s.pts[k])),10);if(i<0)return false;
+  m.drag={id:ids[i],pid:e.pointerId,x:e.clientX,y:e.clientY,P0:s.pts[ids[i]].slice(),on:false};
+  return true;
+}
+function e3DragMove(e){
+  const m=e3Mode,g=m&&m.drag;if(!g||e.pointerId!==g.pid)return;
+  const s=e3Cur();if(!s||!s.pts[g.id])return;
+  if(!g.on){
+    if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<=6)return;
+    g.on=true;g.fr=!!m.from&&e3Len(e3Sub(m.from,g.P0))<=E3_TOL;docPushUndo('déplacement d’un point 3D');
+    g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
+    s.lines.forEach(l=>{[l.a,l.b].forEach(k=>{if(k!==g.id)g.sans.pts[k]=s.pts[k];});});
+    e3Wipe(e3Hov);e3Hov=null;
+  }
+  const T=e3Target(g.sans,e3Ray(e,g.P0),{from:g.P0,pl:m.pl,ax:m.ax});if(!T.p)return;
+  s.pts[g.id]=T.p;if(g.fr)m.from=T.p.slice();
+  if(!e3Raf)e3Raf=requestAnimationFrame(()=>{e3Raf=0;sk3dRedessine();e3Refresh();});
+}
+function e3DragEnd(e){
+  const m=e3Mode,g=m&&m.drag;if(!g||e.pointerId!==g.pid)return;
+  m.drag=null;if(!g.on)return;
+  const s=e3Cur();if(!s||!s.pts[g.id])return;
+  e3MovePt(s,g.id,s.pts[g.id]);c3Dirty();sk3dRedessine();e3Refresh();renderTree();renderProps();
+}
+/* ── clavier ── */
+function e3Stop(){ // clic droit, Échap : fin de la suite de lignes en cours ; false si rien n'était en cours
+  const m=e3Mode;if(!m)return false;
+  if(m.len||m.ang||m.ax){m.len=m.ang='';m.ax=null;e3Blur();e3Refresh();return true;}
+  if(m.from||m.selL){m.from=m.selL=m.T=null;e3Blur();e3Refresh();renderProps();e3Say('Cliquez un autre point de départ, ou « Terminer » (Échap).');return true;}
+  return false;
+}
+function e3Blur(){try{const a=document.activeElement;if(a&&e3Bar&&e3Bar.contains(a))a.blur();}catch(e){}}
+function e3DelSel(){const m=e3Mode;if(!m||!m.selL)return false;const id=m.selL;m.selL=null;e3Edit('suppression d’une ligne 3D',c=>{e3DelLine(c,id);return true;});
+  const s=e3Cur();if(s&&m.from&&!e3PtAt(s,m.from)&&e3Len(m.from)>E3_TOL)m.from=null;e3Refresh();e3Say('🗑 Ligne effacée  —  Ctrl+Z pour annuler.');return true;}
+function e3Key(e){
+  const m=e3Mode;if(!m)return;
+  if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('.mffDlgBg'))return;
+  const t=e.target,mine=!!(e3Bar&&t&&e3Bar.contains(t)),inp=mine&&t.tagName==='INPUT';
+  if(!mine&&t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;
+  if(m.drag&&m.drag.on){e.preventDefault();e.stopPropagation();return;}
+  const k=e.key,eat=()=>{e.preventDefault();e.stopPropagation();};
+  if(k==='Escape'){eat();if(!e3Stop())e3Close();return;}
+  if(k==='Enter'){if(mine&&!inp)return;eat();if(m.from&&(m.len||m.ang)){if(e3Put(e3Aim()))e3Blur();}return;}
+  if(/^[xyz]$/i.test(k)){eat();e3SetAx(k.toLowerCase());return;}
+  if(k==='Tab'&&m.from){eat();const L=e3Bar.querySelector('[data-v=len]'),A=e3Bar.querySelector('[data-v=ang]');(document.activeElement===L?A:L).focus();return;}
+  if(inp)return;
+  if(k==='Delete'||k==='Backspace'){eat();e3DelSel();return;}
+  if(m.from&&/^[0-9.,(+-]$/.test(k)){e3Bar.querySelector('[data-v=len]').focus();e.stopPropagation();} // le chiffre tapé entre dans le champ
+}
+(function(){
+  if(typeof window==='undefined'||!window.addEventListener)return;
+  window.addEventListener('keydown',e3Key,true);
+  window.addEventListener('resize',()=>{if(e3Mode)e3BarSync();});
+  window.addEventListener('pointermove',e3DragMove);
+  window.addEventListener('pointerup',e3DragEnd);window.addEventListener('pointercancel',e3DragEnd);
+  // une autre commande (fonction, bâti, espace FAO ou Plan) : le tracé se ferme d'abord, ses lignes sont gardées
+  document.addEventListener('click',e=>{
+    if(!e3Mode)return;
+    const b=e.target&&e.target.closest&&e.target.closest('button,[data-ws]:not(body)');if(!b||(e3Bar&&e3Bar.contains(b)))return;
+    if((b.id&&b.id!=='btnSketch'&&RC_FONCTIONS.indexOf(b.id)>=0)||(b.dataset&&b.dataset.ws))e3Close();
+  },true);
+})();
+/* ── dessin ── */
+function e3Wipe(g){
+  if(!g)return;
+  g.traverse(c=>{const i=TRIADS.indexOf(c);if(i>=0)TRIADS.splice(i,1);if(c.geometry)c.geometry.dispose();if(c.material)c.material.dispose();});
+  if(g.parent)g.parent.remove(g);
+}
+function e3DrawAll(){ // appelé avec les esquisses à plat (30-marqueur-temps) : à chaque rejeu, et après une retouche
+  const cur=e3Cur();
+  e3List().forEach(s=>{
+    if(s.visible===false&&s!==cur)return;
+    const g=new THREE.Group();g.name='sk_'+s.id;
+    const pl=f=>s.lines.filter(f).map(l=>[e3V(s.pts[l.a]),e3V(s.pts[l.b])]);
+    let ext=0;Object.keys(s.pts).forEach(k=>{ext=Math.max(ext,...s.pts[k].map(Math.abs));});
+    const t=Math.max(2,Math.min(20,ext/60));
+    sk3dTraits(g,pl(l=>!l.aux),{col:skStrong3D(),larg:SK3D_FORT,fort:true});
+    sk3dTraits(g,pl(l=>l.aux),{col:0xffd60a,larg:SK3D_AIDE,tiret:t,vide:t*0.8});
+    scene.add(g);
+  });
+}
+function e3Refresh(){ // points, ligne choisie, repère, barre : après chaque changement d'état
+  const m=e3Mode,s=e3Cur();if(!s)return;
+  e3Wipe(e3Stat);e3Stat=new THREE.Group();e3Stat.name='e3Stat';
+  const dot=(P,col,r)=>{const q=pointEcran(col,r,985);q.position.copy(e3V(P));e3Stat.add(q);};
+  if(!e3PtAt(s,[0,0,0]))dot([0,0,0],0xff9f0a,5);
+  Object.keys(s.pts).forEach(k=>dot(s.pts[k],0x64d2ff,4));
+  const l=m.selL&&s.lines.find(q=>q.id===m.selL);
+  if(l)sk3dTraits(e3Stat,[[e3V(s.pts[l.a]),e3V(s.pts[l.b])]],{col:0xff9f0a,larg:{vu:5,cache:4}});
+  scene.add(e3Stat);
+  if(!e3Tri){e3Tri=triadMake({name:'e3Triad',px:(axHelper&&axHelper.userData.px)||100,renderOrder:992});scene.add(e3Tri);scene.add(e3Tri.userData.planeGroup);}
+  e3Tri.visible=e3Tri.userData.planeGroup.visible=!!m.from;
+  if(m.from){e3Tri.position.copy(e3V(m.from));e3Tri.userData.planeGroup.position.copy(e3Tri.position);}
+  e3BarSync();e3HoverPaint();
+}
+function e3HoverPaint(){ // ligne en cours, accroche, étiquette près de la souris
+  const m=e3Mode,s=e3Cur();if(!s)return;
+  e3Wipe(e3Hov);e3Hov=null;
+  if(m.drag&&m.drag.on){if(e3Lab)e3Lab.style.display='none';return;}
+  const typed=!!(m.len||m.ang),pl=m.ev?e3PlaneAt(m.ev):null;
+  let T=m.ev||typed?e3Aim():null;
+  const onPl=pl&&!(T&&T.kind==='pt');if(onPl&&!typed)T=null;
+  if(T&&T.p&&m.from&&e3Len(e3Sub(T.p,m.from))<=1e-3)T=null; // souris encore sur le départ
+  m.T=T;
+  Object.keys(e3Tri.userData.planes).forEach(p=>{e3Tri.userData.planes[p].material.opacity=p===m.pl&&!m.ax?0.75:onPl&&p===pl?0.55:0.2;});
+  let txt='';
+  if(T&&T.p){
+    e3Hov=new THREE.Group();e3Hov.name='e3Hov';
+    const snap={pt:'point',mid:'milieu',line:'sur la ligne',align:'aligné'}[T.kind]||'';
+    const q=pointEcran(snap&&T.kind!=='align'?0x30d158:0xffffff,snap?6:4,988);q.position.copy(e3V(T.p));e3Hov.add(q);
+    if(m.from){
+      sk3dTraits(e3Hov,[[e3V(m.from),e3V(T.p)]],{col:T.ax?E3_COL[T.ax]:0xff9f0a,larg:{vu:3,cache:3}});
+      const D=e3Dir(m.pl,m.from,T.p);
+      txt=e3F(D.len)+' mm'+(T.ax?' · axe '+T.ax.toUpperCase():' · '+e3F(D.ang)+'°');
+      e3Bar.querySelector('[data-v=len]').placeholder=e3F(D.len);e3Bar.querySelector('[data-v=ang]').placeholder=e3F(D.ang);
+    }
+    if(T.kind==='align'&&T.ref)sk3dTraits(e3Hov,[[e3V(T.ref),e3V(T.p)]],{col:0x8e8e93,larg:{vu:1.5,cache:1.5},tiret:8,vide:6});
+    if(snap)txt+=(txt?' · ':'')+snap;
+    scene.add(e3Hov);
+  }else if(onPl)txt='Plan « '+E3_PL[pl]+' »';
+  else if(T&&T.err)txt=T.err;
+  if(e3Lab){e3Lab.textContent=txt;e3Lab.style.display=txt&&m.ev?'block':'none';if(m.ev){e3Lab.style.left=m.ev.clientX+16+'px';e3Lab.style.top=m.ev.clientY+18+'px';}}
+  try{renderer.domElement.style.cursor=onPl||(!m.from&&T&&T.kind&&T.kind!=='free')?'pointer':'crosshair';}catch(e){}
+  viewWake();
+}
+/* ── barre de saisie, panneau ── */
+function e3Css(){
+  if(document.getElementById('e3Css'))return;
+  const st=document.createElement('style');st.id='e3Css';
+  st.textContent='#e3Bar,#e3Ask{position:fixed;z-index:60;background:var(--panel,#1e1e1e);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:.8rem}'+
+    '#e3Bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 10px}#e3Bar .sep{width:1px;height:18px;background:var(--border,#444);margin:0 3px}'+
+    '#e3Bar button{padding:3px 9px;font-size:.78rem}#e3Bar button[aria-pressed=true]{background:var(--accent,#0a84ff);color:#fff}'+
+    '#e3Bar label{display:flex;align-items:center;gap:5px}#e3Bar input{background:var(--bg,#111);color:inherit;border:1px solid var(--border,#444);border-radius:6px;width:74px;padding:3px 6px;font-size:.8rem;text-align:right}'+
+    '#e3Lab{position:fixed;z-index:61;pointer-events:none;background:rgba(20,20,22,.88);color:#fff;border-radius:6px;padding:3px 7px;font-size:.76rem;max-width:280px}'+
+    '#e3Ask{padding:12px}#e3Ask>div{display:flex;gap:8px;margin-top:8px}#e3Ask button{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;width:190px;height:auto;padding:10px;white-space:normal}#e3Ask button span{font-size:.74rem;opacity:.8;font-weight:400}';
+  document.head.appendChild(st);
+}
+function e3BarMake(){
+  e3Css();
+  const b=e3Bar=document.createElement('div');b.id='e3Bar';
+  const btn=(a,v,t,tip)=>'<button type="button" data-a="'+a+'" data-k="'+v+'" title="'+tip+'">'+t+'</button>';
+  b.innerHTML='<b>Esquisse 3D</b><span class="sep"></span>'+
+    Object.keys(E3_PL).map(k=>btn('pl',k,E3_PL[k],'Plan des points suivants (aussi sur le petit repère)')).join('')+'<span class="sep"></span>'+
+    ['x','y','z'].map(k=>btn('ax',k,k.toUpperCase(),'Le long de l’axe '+k.toUpperCase()+' (touche '+k.toUpperCase()+')')).join('')+'<span class="sep"></span>'+
+    '<label>Longueur <input data-v="len" inputmode="decimal" autocomplete="off" title="Longueur en mm, puis Entrée"></label><label>Angle <input data-v="ang" inputmode="decimal" autocomplete="off" title="Angle dans le plan choisi, en degrés"></label><span class="sep"></span>'+
+    btn('aux','','Construction','Trait de construction : repère de tracé, sans profilé')+'<button type="button" class="primary" data-a="fin" title="Fermer l’esquisse 3D (Échap)">✔ Terminer</button>';
+  b.addEventListener('click',e=>{
+    const q=e.target.closest('button'),m=e3Mode;if(!q||!m)return;
+    const a=q.dataset.a;q.blur();
+    if(a==='pl')e3SetPl(q.dataset.k);else if(a==='ax')e3SetAx(q.dataset.k);else if(a==='aux'){m.aux=!m.aux;e3BarSync();}else if(a==='fin')e3Close();
+  });
+  b.querySelectorAll('input').forEach(i=>{i.oninput=()=>{const m=e3Mode;if(!m)return;m[i.dataset.v]=i.value;if(i.dataset.v==='ang'&&i.value)m.ax=null;if(!m.from&&i.value)e3Say('Cliquez d’abord le point de départ.');e3BarSync();e3HoverPaint();};});
+  document.body.appendChild(b);
+  e3Lab=document.createElement('div');e3Lab.id='e3Lab';e3Lab.style.display='none';document.body.appendChild(e3Lab);
+}
+function e3BarSync(){
+  const m=e3Mode,b=e3Bar;if(!m||!b)return;
+  b.querySelectorAll('button[data-a]').forEach(q=>{const a=q.dataset.a,on=a==='pl'?q.dataset.k===m.pl&&!m.ax:a==='ax'?q.dataset.k===m.ax:a==='aux'&&m.aux;q.setAttribute('aria-pressed',on?'true':'false');});
+  b.querySelectorAll('input').forEach(i=>{if(i.value!==m[i.dataset.v])i.value=m[i.dataset.v];if(!m.from)i.placeholder='';});
+  // sous les boutons de vue, entre l'arbre et le panneau ; sur deux rangées si la place manque
+  const r=renderer.domElement.getBoundingClientRect(),q=id=>{const e=document.getElementById(id),c=e&&e.getBoundingClientRect();return c&&c.width>40&&c.height>40?c:null;};
+  let g=r.left+10,d=r.right-10;const A=q('treeOverlay'),P=q('propsWrap');
+  if(A&&A.right<r.left+r.width*0.45)g=Math.max(g,A.right+10);
+  if(P&&P.left>r.left+r.width*0.55)d=Math.min(d,P.left-10);
+  if(d-g<320){g=r.left+10;d=r.right-10;}
+  b.style.left=g+'px';b.style.maxWidth=d-g+'px';b.style.left=g+Math.max(0,(d-g-b.offsetWidth)/2)+'px';b.style.top=r.top+56+'px';
+}
+function e3RenderProps(p){
+  const id=e3Mode?e3Mode.id:sel.id,s=e3Get(id);if(!s)return;
+  const mk=(tag,cls,txt)=>{const d=document.createElement(tag);if(cls)d.className=cls;if(txt!=null)d.textContent=txt;return d;};
+  const note=t=>p.appendChild(mk('div','pnl-note',t));
+  const row=(lab,c)=>{const r=mk('div','pnl-row');r.appendChild(mk('label',null,lab));r.appendChild(c);p.appendChild(r);};
+  const btns=list=>{const d=mk('div','pnl-btns');list.forEach(([t,fn,cls])=>{const b=mk('button',cls||null,t);b.onclick=fn;d.appendChild(b);});p.appendChild(d);};
+  const chk=(v,fn)=>{const c=document.createElement('input');c.type='checkbox';c.checked=v;c.onchange=()=>fn(c.checked);return c;};
+  const n=s.lines.filter(l=>!l.aux).length,tot=s.lines.reduce((t,l)=>t+(l.aux?0:e3LineLen(s,l)),0);
+  p.appendChild(mk('div','pnl-h','✏️ '+s.name));
+  note(n+' ligne'+(n>1?'s':'')+' · '+e3F(tot/1000)+' m'+(s.lines.length>n?' · '+(s.lines.length-n)+' de construction':''));
+  if(!e3Mode){
+    btns([['✏️ Modifier',()=>e3Open(id)],['▦ Bâti en profilés',()=>batDlg()],['🗑 Supprimer',()=>e3Delete([id]),'danger']]);
+    row('Visible',chk(s.visible!==false,()=>e3Eye(id)));
+    return;
+  }
+  const l=s.lines.find(q=>q.id===e3Mode.selL);
+  if(!l){note('Départ : l’origine ou un point déjà tracé. Puis un clic, ou une longueur, Tab, un angle, Entrée.');note('Un point se glisse dans le plan choisi. Un clic sur une ligne la choisit.');return;}
+  p.appendChild(mk('div','pnl-h','Ligne choisie'));
+  const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.value=e3F(e3LineLen(s,l));
+  i.onchange=()=>{const v=e3Val(i.value);
+    if(v===null||Number.isNaN(v)||!e3Edit('longueur d’une ligne 3D',c=>e3SetLen(c,l.id,v))){e3Say('Longueur refusée : '+i.value);renderProps();return;}
+    e3Refresh();e3Say('Ligne : '+e3F(v)+' mm.');};
+  row('Longueur (mm)',i);
+  row('Construction',chk(!!l.aux,v=>{e3Edit('trait de construction',c=>{const q=c.lines.find(x=>x.id===l.id);if(v)q.aux=true;else delete q.aux;return true;});e3Refresh();}));
+  btns([['🗑 Effacer la ligne',()=>e3DelSel(),'danger']]);
+}

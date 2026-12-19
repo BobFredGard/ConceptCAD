@@ -23,7 +23,7 @@ function mffSig(){
     let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(36)+'_'+s.length;}catch(e){return '';}
 }
 function mffModified(){
-  try{const empty=!(doc.sketches||[]).length&&!(doc.features||[]).length;
+  try{const empty=!(doc.sketches||[]).length&&!(doc.features||[]).length&&!e3List().length;
     if(mffSavedSig===null)return !empty;return mffSig()!==mffSavedSig;}catch(e){return false;}
 }
 function mffMark(){mffSavedSig=mffSig();mffTitle();try{pcEcrireSoon();}catch(e){}} // V0.94.6 : pièce enregistrée ou ouverte → gardée sur ce poste (20-75)

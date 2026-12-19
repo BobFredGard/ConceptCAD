@@ -398,6 +398,7 @@ else if(filModeX){if(occLive&&occLive.shape){try{filEdgesReload();}catch(e){}}bu
 function FreshMat(c){return new THREE.MeshStandardMaterial({color:c,metalness:.35,roughness:.4,clippingPlanes:clipPlane?[clipPlane]:null});}
 function skStrong3D(){try{return document.body.getAttribute('data-theme')==='clair'?0x2a2d33:0xffffff;}catch(e){return 0xffffff;}}
 function drawSketchHelpers(){
+  try{e3DrawAll();}catch(e){} // esquisses 3D (55)
   (doc.sketches||[]).forEach(sk=>{
     // L'esquisse ouverte est dessinée à plat par l'éditeur : son tracé 3D, figé, ferait doublon dessous.
     if(sk.visible===false||sk===skEdit)return;

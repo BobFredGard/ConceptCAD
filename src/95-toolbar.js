@@ -93,11 +93,11 @@ const btnRevolve=$('btnRevolve');
 if(btnRevolve)btnRevolve.onclick=()=>askRevolve(sel.kind==='sketch'?sel.id:null);
 if($('btnSweep'))$('btnSweep').onclick=()=>askSweep(sel.kind==='sketch'?sel.id:null);
 $('btnSketch').onclick=()=>{
-  if(skEdit)return;
+  if(skEdit||e3Mode)return;
   if(selFaces&&selFaces.length){newSketchOnFace();return;}
   if(sel.kind==='plane'&&typeof sel.id==='string'&&PLANES[sel.id]){newSketch(sel.id);return;}
   if(sel.kind==='cg'&&cgGet(sel.id)){newSketchOnCg(sel.id,sel.sub||null);return;} // construction (78/79)
-  newSketch('XY');
+  e3Choix(); // rien de choisi : à plat ou 3D (55)
 };
 $('btnExtrude').onclick=()=>askExtrude(sel.kind==='sketch'?sel.id:null);
 $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFilletMode();};
@@ -161,7 +161,7 @@ function hardRefresh(opt){
   lignes.push('Code '+APP_VER+' — rafraîchissement dur terminé en '+ms+' ms');
   lignes.push('· caches jetés : '+nCk+' point(s) de contrôle du rejeu, empreinte, affichage');
   lignes.push('· moteur : '+(occEngineMsg||'?'));
-  lignes.push('· modèle : '+doc.features.length+' fonction(s), '+doc.sketches.length+' esquisse(s)');
+  lignes.push('· modèle : '+doc.features.length+' fonction(s), '+(doc.sketches.length+e3List().length)+' esquisse(s)');
   lignes.push('· affichage : '+nb+' corps, ≈'+Math.round(t2).toLocaleString('fr')+' triangles (avant : ≈'+Math.round(tris).toLocaleString('fr')+')');
   if(err)lignes.push('ERREUR : '+String((err&&err.message)||err));
   else if(!nb)lignes.push('⚠ aucun corps affiché — le modèle est vide ou toutes les fonctions sont masquées.');

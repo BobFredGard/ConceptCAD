@@ -32,7 +32,7 @@ function rcBoutonValider(){
 function rcEnFonction(){
   try{if(typeof docUndoBusy==='function'&&docUndoBusy())return true;}catch(e){}
   try{
-    return !!((typeof holeFacePick!=='undefined'&&holeFacePick)||(typeof threadPick!=='undefined'&&threadPick)||
+    return !!(e3Mode||(typeof holeFacePick!=='undefined'&&holeFacePick)||(typeof threadPick!=='undefined'&&threadPick)||
       (typeof hnPick!=='undefined'&&hnPick)||(typeof bmPick!=='undefined'&&bmPick)||(typeof c3Tool!=='undefined'&&c3Tool)||
       (typeof parMesPick!=='undefined'&&parMesPick)||(typeof pgPick!=='undefined'&&pgPick)||
       (typeof extPickFace!=='undefined'&&extPickFace)||(typeof faoPlanePick!=='undefined'&&faoPlanePick)||

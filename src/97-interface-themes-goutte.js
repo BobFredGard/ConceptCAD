@@ -54,7 +54,7 @@ function gtOutilOuvert(){
     ()=>typeof coqueMode!=='undefined'&&coqueMode,()=>typeof splitMode!=='undefined'&&splitMode,
     ()=>typeof c3Tool!=='undefined'&&c3Tool,()=>typeof hnPick!=='undefined'&&hnPick,
     ()=>typeof holeFacePick!=='undefined'&&holeFacePick,()=>typeof threadPick!=='undefined'&&threadPick,
-    ()=>typeof parMesPick!=='undefined'&&parMesPick,()=>typeof cgMode!=='undefined'&&cgMode,
+    ()=>typeof parMesPick!=='undefined'&&parMesPick,()=>typeof cgMode!=='undefined'&&cgMode,()=>typeof e3Mode!=='undefined'&&e3Mode,
     ()=>typeof extPickFace!=='undefined'&&extPickFace,()=>typeof pgPick!=='undefined'&&pgPick,
     ()=>typeof bmPick!=='undefined'&&bmPick,()=>typeof skRedef!=='undefined'&&skRedef,
     ()=>typeof faoChainMode!=='undefined'&&faoChainMode,()=>typeof faoPlanePick!=='undefined'&&faoPlanePick

@@ -317,9 +317,25 @@ function docApplyFaoVis(d){
   docBaseSync();
   return true;
 }
+// V1.10.0 : seule une esquisse 3D a changé : elle ne sert pas au solide, la pièce n'est pas rejouée
+function docSnapE3Only(d){
+  try{
+    if(!d||(!d.esq3d&&!doc.esq3d))return false;
+    const key=o=>{const r=Object.assign({},o);delete r.esq3d;return JSON.stringify(r,undoKeyRep);};
+    return undoSame(key(d),key(docSnapObj()));
+  }catch(e){return false;}
+}
 function docApplySnap(snap){
   let d;
   try{d=JSON.parse(snap);}catch(e){return false;}
+  if(docSnapE3Only(d)){
+    if(d.esq3d)doc.esq3d=d.esq3d;else delete doc.esq3d;
+    try{c3Dirty();}catch(e){}
+    try{e3AfterUndo();}catch(e){}
+    try{autosave();}catch(e){}
+    docBaseSync();
+    return true;
+  }
   if(docSnapFaoVisOnly(d))return docApplyFaoVis(d);
   // Geste de mise en plan : la pièce n'a pas changé, ni rejeu ni reprojection des vues
   // (1,5 s pour 9 vues avant, à chaque Ctrl+Z). Seule la planche est remplacée.

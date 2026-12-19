@@ -177,7 +177,7 @@ function mfmFit(){
   try{
     const box=new THREE.Box3();
     bodies.forEach(b=>{if(b.visible&&b.mesh)box.expandByObject(b.mesh);});
-    doc.sketches.forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
+    doc.sketches.concat(e3List()).forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
     if(box.isEmpty())return;
     const c=box.getCenter(new THREE.Vector3()),r=(box.getSize(new THREE.Vector3()).length()*0.5)||50;
     const dir=camera.position.clone().sub(controls.target);

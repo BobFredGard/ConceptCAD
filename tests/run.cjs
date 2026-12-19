@@ -468,7 +468,7 @@ const SUITES = [
   "test_cotes_3d",
   "test_composants_inspection",
   "test_composants_normalises",
-  "test_profiles_rexroth","test_accessoires_rexroth","test_bati_rexroth","test_flexlink",
+  "test_profiles_rexroth","test_accessoires_rexroth","test_bati_rexroth","test_flexlink","test_esquisse3d",
   "test_aimants",
   "test_export_freecad",
   "test_journal_erreurs",

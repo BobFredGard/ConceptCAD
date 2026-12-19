@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1077 versions**, de `2026-09-28b` à `V1.9.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1078 versions**, de `2026-09-28b` à `V1.10.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12737,3 +12737,18 @@ Fred : « Catalogue Profilée et accessoires Rexroth et Flexlink », « Il y a u
   rainure et masse du système XD, parois des équerres et des pieds, joints de cloison, roulettes. Visserie non dessinée.
 - Tests : test_flexlink (205 pièces, un seul solide chacune ; 15 bâtis, 467 pièces, aucune interférence au noyau réel, hors
   filetage des pieds).
+
+## V1.10.0 - Esquisse 3D : tracer un bâti dans l'espace (19/12/2026)
+
+Fred : « ne faudrait-il pas créer une esquisse 3D pour l'utiliser dans le bâti ? », « Dans Fusion 360, on a un petit repère au
+bout de chaque point de ligne créé avec ses 3 plans »
+
+- **Esquisse 3D** (54-esquisse-3d, 55-esquisse-3d-interface) : le bouton Esquisse propose « À plat » ou « 3D ». Lignes tracées
+  dans l'espace à la souris ou au clavier, repère à trois plans au bout de la ligne, axes X, Y, Z, accroches, points à
+  glisser, traits de construction. Dans l'arbre et dans l'historique.
+- Rangée à part (doc.esq3d), hors de l'empreinte : la pièce n'est jamais recalculée, même à l'annulation. Un fichier sans
+  esquisse 3D est enregistré comme avant. Une version plus ancienne qui réenregistre le fichier perd l'esquisse 3D.
+- **Bâti** (48-composants-rexroth-bati) : les esquisses 3D s'ajoutent aux esquisses à plat ; 1 ligne pleine = 1 profilé.
+- Pas encore : cotes pilotantes, accroche aux pièces posées, téléphone.
+- Tests : test_esquisse3d (40 contrôles), tests/browser/esquisse-3d (cadre 1000 × 600 × 800 et jambe de force tracés à la
+  souris et au clavier, puis bâti de 13 profilés).

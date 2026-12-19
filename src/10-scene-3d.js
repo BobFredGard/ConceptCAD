@@ -798,6 +798,7 @@ function orbitWire(el){
     if(e.button===1&&(e.ctrlKey||e.metaKey))return; // Ctrl + molette : déplacement (OrbitControls)
     if(!controls||controls.enabled===false||!controls.enableRotate)return; // esquisse : caméra figée
     try{if(typeof skEdit!=='undefined'&&skEdit)return;}catch(err){}
+    try{if(e.button===0&&e3DragArm(e))return;}catch(err){} // esquisse 3D : point glissé (55)
     try{if(e.button===0&&asmGrabArm(e))return;}catch(err){} // mode Assembler : le clic gauche attrape les pièces (48-assemblage-attraper)
     _fo={id:e.pointerId,x:e.clientX,y:e.clientY,P:orbitPivotAt(e.clientX,e.clientY),x0:e.clientX,y0:e.clientY,vx:0,vy:0,down:true,moved:false};
   });
@@ -1055,7 +1056,7 @@ function showAll(){
   if(viewSavedTake())return; // V1.0.7 : vue enregistrée dans le fichier ouvert
   const box=new THREE.Box3();
   bodies.forEach(b=>{if(b.visible)box.expandByObject(b.mesh);});
-  doc.sketches.forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
+  doc.sketches.concat(e3List()).forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
   try{if(typeof c3FitBox==='function')c3FitBox(box);}catch(e){} // cotes 3D visibles comprises (92)
   viewUpReset();
   if(box.isEmpty()){camera.position.set(90,-90,90);controls.target.set(0,0,0);}
@@ -1069,7 +1070,7 @@ function viewFit(o){
   // deux angles FOV vertical / horizontal, marge 25%).
   const box=new THREE.Box3();
   bodies.forEach(b=>{if(b.visible)box.expandByObject(b.mesh);});
-  doc.sketches.forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
+  doc.sketches.concat(e3List()).forEach(s=>{const m=scene.getObjectByName('sk_'+s.id);if(m&&s.visible!==false)box.expandByObject(m);});
   try{if(typeof c3FitBox==='function')c3FitBox(box);}catch(e){} // cotes 3D visibles comprises (92)
   if(box.isEmpty())return;
   viewFlatOff(); // le recul se calcule avec l'angle de champ réglé

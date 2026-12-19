@@ -321,7 +321,7 @@ function choix3dArm(e){
   if(choix3dMinut){choix3dMinut.annuler();choix3dMinut=null;}
   choix3dOuvert=false;
   const mesure=ctrlMesureEv(e); // Ctrl / Cmd : la liste de l'outil de mesure (pièce + composants, STEP compris)
-  if(!choixSouris(e)||skEdit||(typeof asmMode!=='undefined'&&asmMode==='asm'&&!mesure))return;
+  if(!choixSouris(e)||skEdit||e3Mode||(typeof asmMode!=='undefined'&&asmMode==='asm'&&!mesure))return;
   const mods={ctrlKey:!!e.ctrlKey,metaKey:!!e.metaKey,shiftKey:!!e.shiftKey,altKey:!!e.altKey},cx=e.clientX,cy=e.clientY;
   choix3dMinut=choixAppui(e,()=>{
     choix3dMinut=null;
