@@ -146,5 +146,17 @@ test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
   await page.locator('#stdDlg [data-b=go]').click();
   await page.waitForFunction(()=>asm&&asm.comps.some(c=>c.doc&&c.doc.bati&&c.doc.bati.occ.length>13),null,{timeout:120000});
   await page.waitForTimeout(3000);await page.screenshot({path:'test-results/esq3d-4.png'});
+
+  // 14. V1.12.1 : l'esquisse reste dans l'arbre, en Assembler puis entré dans le bâti ; double-clic = rouverte
+  await page.locator('#stdDlg [data-b=x]').click();
+  const ligne=page.locator('#tree .tnode',{hasText:'Esquisse 3D 1'});
+  for(const mode of ['asm','part']){
+    if(mode==='part'){await page.locator('#tree .asmModeBtn[data-mode=part]').click();await page.waitForFunction(()=>asmMode==='part'&&asm.path.length===1);}
+    expect(await page.evaluate(()=>asmMode)).toBe(mode);await expect(ligne).toHaveCount(1);
+    await page.screenshot({path:'test-results/esq3d-arbre-'+mode+'.png'});
+    await ligne.dblclick();await page.waitForFunction(()=>e3Mode&&e3Mode.id==='e3_1'&&!asm.path.length);
+    await page.evaluate(()=>{e3Close();});await expect(ligne).toHaveCount(1);
+    if(mode==='asm')await page.evaluate(()=>{asmEnter();asmSelId=asmActiveComp().occ[0].id;asmNotify();});
+  }
   expect(err).toEqual([]);
 });

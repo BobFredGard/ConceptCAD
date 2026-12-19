@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1080 versions**, de `2026-09-28b` à `V1.12.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1081 versions**, de `2026-09-28b` à `V1.12.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12779,3 +12779,12 @@ Fred : « Cette idée du téléphone sera pour la version smartphone »
   Après « Créer le bâti », la fenêtre se ferme et la vue se cadre.
 - « Cadrer » en Assembler visait la pièce, absente de cette vue : il cadre les composants.
 - Tests : tests/browser/esquisse-3d-telephone (événements tactiles, écran 390 × 780 et 780 × 390, cadre tracé, coté, bâti).
+
+## V1.12.1 - Esquisse 3D visible dans l'arbre, même depuis le bâti (19/12/2026)
+
+Fred : « Je ne vois aucune esquisse 3D dans l'arbre », « l'esquisse 3D visible dans l'arbre, même depuis le bâti »
+
+- Après « Créer le bâti », on est en Assembler, où l'arbre ne montrait aucune esquisse ; « Modéliser » entre ensuite dans le bâti
+  choisi, d'où le contenu du document principal restait caché s'il n'avait qu'une esquisse 3D.
+- L'arbre montre l'esquisse 3D dans les deux cas (42-arbre-modele) ; double-clic : retour au bon composant, esquisse ouverte.
+- Test : tests/browser/esquisse-3d.
