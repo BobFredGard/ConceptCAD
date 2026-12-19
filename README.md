@@ -12,7 +12,11 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.12.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.12.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+
+> **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
+
+> **V1.6 à V1.9 : usinage et gros fichiers.** Opération **Trochoïdal** à pleine profondeur, **chanfreins auto**, brut repris d'un autre posage, finition et ébauche 3D aidées par la **carte graphique** ; très gros STEP triés avant l'import, congés et suppressions de faces plus rapides, cotes du plan qui retrouvent leurs références ([FAO](docs/manuel/fao.md), [Assemblage](docs/manuel/assemblage.md)).
 
 > **V1.5.0 : les grands assemblages s’ouvrent et se mettent en plan vite.** Les images des pièces sont retrouvées à chaque ouverture, avec leurs formes exactes : plus de pièces rejouées. La vue d’un assemblage se calcule pièce par pièce sur tous les cœurs, et les vues du plan sont gardées dans le fichier : le PLAN s’affiche aussitôt si rien n’a changé. Une barre défile pendant l’ouverture d’un gros fichier. Sur un assemblage de 161 pièces : ouverture 49 s → 1,3 s, PLAN 82 s → instantané après enregistrement. Et aussi : chanfrein contre une paroi sans trou, arêtes d’un congé ou d’un chanfrein bien visibles en modification ([Assemblage](docs/manuel/assemblage.md), [Plan](docs/manuel/plan.md)).
 
@@ -75,6 +79,7 @@ Manuel : [Interface](docs/manuel/interface.md) · [Souris, clavier et doigts](do
 ![Espace CAO : plaque à perçages taraudés, lamés et fraisés](docs/captures/cao-percages.png)
 
 - **Esquisses** contraintes et cotées : le bandeau de choix guide le tracé, comme dans Fusion 360. On y trouve lignes, rectangles, cercles, arcs tangents, oblongs, splines et **texte** (toutes les polices).
+- **Esquisse 3D** : des lignes tracées dans l'espace, cotées, pour un bâti en profilés ([voir plus bas](#esquisse-3d-et-bâtis-en-profilés)).
 - **Paramètres et formules** (ƒx) dans tous les champs : CAO, FAO et plan.
 - **Fonctions à historique** :
   - extrusion, révolution et balayage ;
@@ -109,6 +114,20 @@ Manuel : [Esquisse](docs/manuel/esquisse.md) · [Fonctions 3D](docs/manuel/fonct
 
 Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
 
+## Esquisse 3D et bâtis en profilés
+
+![Esquisse 3D d'un bâti : lignes dans l'espace, cotes, et la longueur passée de 1000 à 1200](docs/captures/esquisse3d.png)
+
+- **Tracer dans l'espace** (bouton Esquisse, puis **3D**) : on choisit le plan dessus, face ou droite au bout de la ligne, ou on suit un axe ; on clique, ou on tape une longueur et un angle.
+- **Coter** : longueur, distance, écart suivant un axe, angle ; parallèle, perpendiculaire, même longueur ; formules ƒx. Une valeur change, le reste du cadre suit.
+- **Construire** : **Bâti en profilés** pose un profilé sur chaque ligne, avec les équerres, les pieds et les raccords articulés des lignes inclinées.
+- **Deux marques** : **Bosch Rexroth** et **FlexLink** (34 profilés et 171 accessoires).
+- **Liste de coupe** à enregistrer, longueurs et masse des profilés.
+
+Le contrôle porte sur la géométrie, pas sur la résistance. Après une modification de l'esquisse, **Mettre à jour** refait le bâti.
+
+Manuel : [Esquisse](docs/manuel/esquisse.md) · [Assemblage](docs/manuel/assemblage.md)
+
 ## Assemblage
 
 <img width="1920" height="1080" alt="1" src="https://github.com/user-attachments/assets/0b4f3081-757d-484e-b730-92943895d7a7" />
@@ -123,8 +142,8 @@ Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
   - vis ISO et ANSI, bouchons, goupilles, clavettes, rondelles ;
   - douilles Ensat, joints toriques, quadrilobes et racleurs ;
   - **engrenages** à vraie développante : roue, couronne, crémaillère, paire au bon entraxe.
-- **Gros STEP** insérés sans long blocage : pièces masquées, colorées, transparentes ou supprimées depuis l'arbre.
-- **Profilés aluminium** Rexroth, accessoires, et **bâti** construit d'un coup depuis des dimensions ou une **esquisse 3D** cotée (cotes qui tiennent, formules), avec sa liste de coupe.
+- **Gros STEP** insérés sans long blocage ; pour les très gros, une fenêtre avec maquette 3D fait choisir ce qu'on garde avant l'import. Pièces masquées, colorées, transparentes ou supprimées depuis l'arbre.
+- **Profilés aluminium** Rexroth et FlexLink, leurs accessoires, et **bâti** construit d'un coup depuis des dimensions ou une [esquisse 3D](#esquisse-3d-et-bâtis-en-profilés).
 - **Aimants** réels avec leurs lignes de champ.
 - **Liaisons animées**, interférences, masse et centre de gravité.
 
@@ -136,9 +155,11 @@ Manuel : [Assemblage](docs/manuel/assemblage.md)
 <img width="1920" height="1080" alt="1" src="https://github.com/user-attachments/assets/de37d709-c522-429b-97ca-d59a566261c9" />
 <img width="1920" height="1080" alt="2" src="https://github.com/user-attachments/assets/62479a0a-4410-4c53-a308-43f16214ff06" />
 
-- **Posages** : repère d'usinage sur un des 27 points du brut ou du modèle. Brut en boîte, en cylindre ou en vrai corps. Usinage **3+2**.
+- **Posages** : repère d'usinage sur un des 27 points du brut ou du modèle. Brut en boîte, en cylindre, en vrai corps, ou **résultat d'un autre posage**. Usinage **3+2**.
 - **Opérations** :
-  - Surfaçage, Chanfrein, Contour et Découpe 3 tailles ;
+  - Surfaçage, Contour, Découpe 3 tailles et Chanfrein, avec les **chanfreins auto** ;
+  - **Trochoïdal** : poches et rainures à pleine profondeur ;
+  - **Fraisage auto** : ébauche et finitions posées en un clic, un outil par opération ;
   - **Perçage**, avec la gamme automatique des trous reconnus sur le modèle, une profondeur à la pointe, le volume de l'outil montré en rouge, et le **filetage à la fraise** des trous taraudés ;
   - **Ébauche 3D** (Escargot, Contours, brut restant), **Finition** à crêtes constantes et Géodésique ;
   - **Répétition** d'opérations.
@@ -151,7 +172,7 @@ Manuel : [Assemblage](docs/manuel/assemblage.md)
 - **Simulation** de la matière enlevée, avec l'outil réel et le vrai brut, contrôle des collisions et temps estimé.
 - **G-code Siemens 840D et Fagor 8065**, avec usinage grande vitesse HSC sur la Fagor. Les essais sur machine ont été faits sur une **Fagor 8065**.
 - **Tournage** (onglet Tournage du ruban FAO) : profil lu sur le modèle, dressage, chariotage, finition, perçage, alésage, gorges, filetage, tronçonnage, reprise de la 2e face, perçages hors axe à l'axe C ; simulation de la barre, programmes Fagor 8065 T et Siemens 840D T.
-- Les calculs se répartissent sur **tous les cœurs** du PC : l'écran ne se fige pas.
+- Les calculs se répartissent sur **les cœurs du processeur**, et la **carte graphique** aide l'ébauche et la finition 3D (Chrome et Edge, carte compatible).
 
 Manuel : [FAO](docs/manuel/fao.md)
 
@@ -189,6 +210,11 @@ Manuel : [Scripts et pilotage par Claude (MCP)](docs/manuel/scripts-mcp.md)
 
 ## Sur téléphone et tablette
 
+<p>
+<img src="docs/captures/telephone-esquisse3d.png" width="260" alt="Esquisse 3D au doigt : directions, longueur et plans dans la barre du bas">
+<img src="docs/captures/telephone-bati.png" width="260" alt="Le bâti en profilés construit depuis l'esquisse 3D, sur téléphone">
+</p>
+
 Sur un petit écran tactile, ConceptCAD passe tout seul en **interface téléphone** :
 - vue 3D plein écran ;
 - panneau translucide ;
@@ -206,9 +232,9 @@ C'est le même logiciel partout, et les fichiers passent d'une version à l'autr
 | Version | Pour qui | Lien |
 |---|---|---|
 | **En ligne** | Essayer tout de suite, sur PC ou téléphone | [Ouvrir ConceptCAD](https://bobfredgard.github.io/ConceptCAD/) |
-| **Autonome** | PC sans Internet : un seul fichier, ouvert par double-clic | [Télécharger](https://www.dropbox.com/scl/fi/sne7f5a9y8dr659b2xrow/ConceptCAD-autonome.html?rlkey=fgd0w1r5816ake50vxtd4fnuj&dl=0) (≈ 23 Mo) |
-| **Windows** | Vraies fenêtres Ouvrir et Enregistrer, double-clic sur un fichier | [Installateur](https://github.com/BobFredGard/ConceptCAD/releases/latest/download/ConceptCAD-Windows-setup.exe) (≈ 22 Mo) |
-| **Mac** | macOS 12 ou plus récent | [DMG](https://github.com/BobFredGard/ConceptCAD/releases/latest/download/ConceptCAD-Mac.dmg) (≈ 45 Mo) |
+| **Autonome** | PC sans Internet : un seul fichier, ouvert par double-clic | [Télécharger](https://www.dropbox.com/scl/fi/sne7f5a9y8dr659b2xrow/ConceptCAD-autonome.html?rlkey=fgd0w1r5816ake50vxtd4fnuj&dl=0) (≈ 28 Mo) |
+| **Windows** | Vraies fenêtres Ouvrir et Enregistrer, double-clic sur un fichier | [Installateur](https://github.com/BobFredGard/ConceptCAD/releases/latest/download/ConceptCAD-Windows-setup.exe) (≈ 25 Mo) |
+| **Mac** | macOS 12 ou plus récent | [DMG](https://github.com/BobFredGard/ConceptCAD/releases/latest/download/ConceptCAD-Mac.dmg) (≈ 50 Mo) |
 
 Les applications Windows et Mac proposent d'elles-mêmes la mise à jour quand une nouvelle version sort. Elles ne sont pas signées : le système peut afficher un avertissement au premier lancement. Détails et points pas encore vérifiés : [Démarrage](docs/manuel/demarrage.md).
 
@@ -235,7 +261,7 @@ D'autres projets à ouvrir sont dans le dossier [Exemples](Exemples) : Crochet, 
 ## Sous le capot
 
 - **Noyau géométrique exact** : OpenCascade 8, compilé en WebAssembly par nos soins. Il est multicœur quand le navigateur et le PC le permettent.
-- **Affichage** : three.js. La simulation et le rendu tournent sur la carte graphique (NVIDIA, AMD, Apple).
+- **Affichage** : three.js. La simulation, le rendu et une partie des calculs d'usinage 3D tournent sur la carte graphique (NVIDIA, AMD, Apple).
 - **Calculs FAO et mise en plan** répartis sur tous les cœurs du processeur.
 - Pour lancer depuis les sources, comprendre le dépôt ou livrer une version : [Développement](docs/manuel/developpement.md).
 

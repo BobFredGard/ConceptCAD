@@ -87,7 +87,7 @@ V1.10.0, cotes en V1.11.0, au doigt en V1.12.0 (voir [Téléphone et tablette](t
 - **Relations** : **∥** parallèle, **⊥** perpendiculaire, **=** même longueur. Cliquez la ligne modèle, puis celle qui doit suivre. Une ligne tracée le long d'un axe y reste. Le panneau de la ligne choisie montre ce qui la tient ; la croix libère.
 - **Couleurs** : blanc, la ligne est tenue ; bleu, elle peut encore bouger.
 - **Modifier** : un point se glisse dans le plan choisi, sans jamais défaire une cote. Un clic sur une ligne la choisit : longueur, trait de construction, effacer. Un second clic en fait partir une autre ligne.
-- **Retrouver** : l'esquisse 3D est dans l'arbre et dans l'historique ; double-clic pour la rouvrir. Elle ne recalcule jamais la pièce.
+- **Retrouver** : l'esquisse 3D est dans l'arbre et dans l'historique ; double-clic pour la rouvrir. Depuis la V1.12.1, l'arbre la montre aussi en « Assembler » et quand vous êtes entré dans le bâti : le double-clic y ramène et l'ouvre. Elle ne recalcule jamais la pièce.
 - **Hauteur d'une traverse** : tracez un trait de **construction** de cette hauteur au pied du montant, puis partez de son bout. Le montant reste d'une seule pièce.
 - **Limites** : un bâti déjà construit ne suit pas l'esquisse tout seul, reconstruisez-le après une modification ; pas d'accroche aux pièces déjà posées. Un fichier réenregistré par une version plus ancienne perd son esquisse 3D (le bâti reste).
 
