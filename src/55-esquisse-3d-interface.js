@@ -17,25 +17,6 @@ function e3Cur(){ // esquisse ouverte ; document remplacé ou esquisse disparue 
   return s;
 }
 /* ── ouvrir, fermer ── */
-function e3Choix(){
-  // bouton Esquisse sans rien de choisi : « À plat » ou « 3D »
-  if(asmMode==='asm'){newSketch('XY');return;}
-  const old=document.getElementById('e3Ask');if(old){old.remove();return;}
-  e3Css();if(e3m())e3mCss();
-  const w=document.createElement('div');w.id='e3Ask';
-  w.innerHTML='<b>Nouvelle esquisse</b><div><button type="button" data-k="2"><b>À plat</b><span>Sur le plan du dessus. Pour un autre plan, choisissez-le d’abord.</span></button>'+
-    '<button type="button" data-k="3"><b>3D</b><span>Des lignes dans l’espace, pour un bâti en profilés.</span></button></div>';
-  const fin=()=>{w.remove();window.removeEventListener('keydown',key,true);window.removeEventListener('pointerdown',out,true);};
-  const go=k=>{fin();if(k==='3')e3Open(null);else newSketch('XY');};
-  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin();}
-    else if(!e.ctrlKey&&!e.metaKey&&(e.key==='2'||e.key==='3')){e.preventDefault();e.stopPropagation();go(e.key);}};
-  const out=e=>{if(!w.contains(e.target))fin();};
-  w.querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.k));
-  document.body.appendChild(w);
-  const r=renderer.domElement.getBoundingClientRect();w.style.left=Math.max(8,r.left+r.width/2-w.offsetWidth/2)+'px';w.style.top=r.top+70+'px';
-  window.addEventListener('keydown',key,true);window.addEventListener('pointerdown',out,true);
-  w.querySelector('[data-k="2"]').focus();
-}
 function e3Open(id){
   // id : esquisse 3D à rouvrir ; null : nouvelle
   if(e3Mode){if(id&&e3Mode.id===id)return true;e3Close();}
@@ -263,7 +244,7 @@ function e3Key(e){
   document.addEventListener('click',e=>{
     if(!e3Mode)return;
     const b=e.target&&e.target.closest&&e.target.closest('button,[data-ws]:not(body)');if(!b||(e3Bar&&e3Bar.contains(b)))return;
-    if((b.id&&b.id!=='btnSketch'&&RC_FONCTIONS.indexOf(b.id)>=0)||(b.dataset&&b.dataset.ws))e3Close();
+    if((b.id&&b.id!=='btnSketch3d'&&RC_FONCTIONS.indexOf(b.id)>=0)||(b.dataset&&b.dataset.ws))e3Close();
   },true);
 })();
 /* ── dessin ── */
@@ -339,15 +320,14 @@ function e3HoverPaint(){ // ligne en cours, accroche, étiquette près de la sou
 function e3Css(){
   if(document.getElementById('e3Css'))return;
   const st=document.createElement('style');st.id='e3Css';
-  st.textContent='#e3Bar,#e3Ask{position:fixed;z-index:60;background:var(--panel,#1e1e1e);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:.8rem}'+
+  st.textContent='#e3Bar{position:fixed;z-index:60;background:var(--panel,#1e1e1e);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:.8rem}'+
     '#e3Bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 10px}#e3Bar .sep{width:1px;height:18px;background:var(--border,#444);margin:0 3px}'+
     '#e3Bar button{padding:3px 9px;font-size:.78rem}#e3Bar button[aria-pressed=true]{background:var(--accent,#0a84ff);color:#fff}'+
     '#e3Bar label{display:flex;align-items:center;gap:5px}#e3Bar input{background:var(--bg,#111);color:inherit;border:1px solid var(--border,#444);border-radius:6px;width:74px;padding:3px 6px;font-size:.8rem;text-align:right}'+
     '#e3Lab{position:fixed;z-index:61;pointer-events:none;background:rgba(20,20,22,.88);color:#fff;border-radius:6px;padding:3px 7px;font-size:.76rem;max-width:280px}'+
     '#e3Dims{position:fixed;left:0;top:0;z-index:6;pointer-events:none}#e3Dims .e3Dim{position:fixed;left:0;top:0;white-space:nowrap;background:rgba(20,20,22,.88);color:#fff;border-radius:5px;padding:1px 6px;font-size:.76rem;user-select:none;touch-action:none}'+
     '#e3Dims.off .e3Dim{opacity:.55}#e3Dims .ref{color:#b0b0b6}#e3Dims .on{outline:2px solid #ff9f0a}#e3Dims .err{outline:2px solid #ff453a}'+
-    '#e3DimInp{position:fixed;left:0;top:0;z-index:62;width:120px;text-align:center;background:#1e1e1e;color:#fff;border:1.5px solid #0a84ff;border-radius:5px;padding:3px 6px;font-size:.82rem}'+
-    '#e3Ask{padding:12px}#e3Ask>div{display:flex;gap:8px;margin-top:8px}#e3Ask button{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;width:190px;height:auto;padding:10px;white-space:normal}#e3Ask button span{font-size:.74rem;opacity:.8;font-weight:400}';
+    '#e3DimInp{position:fixed;left:0;top:0;z-index:62;width:120px;text-align:center;background:#1e1e1e;color:#fff;border:1.5px solid #0a84ff;border-radius:5px;padding:3px 6px;font-size:.82rem}';
   document.head.appendChild(st);
 }
 function e3BarMake(){

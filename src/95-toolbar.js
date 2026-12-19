@@ -97,8 +97,10 @@ $('btnSketch').onclick=()=>{
   if(selFaces&&selFaces.length){newSketchOnFace();return;}
   if(sel.kind==='plane'&&typeof sel.id==='string'&&PLANES[sel.id]){newSketch(sel.id);return;}
   if(sel.kind==='cg'&&cgGet(sel.id)){newSketchOnCg(sel.id,sel.sub||null);return;} // construction (78/79)
-  e3Choix(); // rien de choisi : à plat ou 3D (55)
+  newSketch('XY');
 };
+// V1.13.0 (Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu de choix »)
+$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null);}; // 55
 $('btnExtrude').onclick=()=>askExtrude(sel.kind==='sketch'?sel.id:null);
 $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFilletMode();};
 $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletMode();return;}if(filMode||filModeX)exitFilletMode(true);enterExactFilletMode(null,'chamfer');};

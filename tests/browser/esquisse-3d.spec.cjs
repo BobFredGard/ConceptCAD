@@ -14,9 +14,13 @@ test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
   const plan=k=>page.locator('#e3Bar [data-a=pl][data-k='+k+']').click();
   const tape=async(l,a)=>{await page.keyboard.type(String(l));if(a!=null){await page.keyboard.press('Tab');await page.keyboard.type(String(a));}await page.keyboard.press('Enter');};
 
-  // 1. le bouton propose « À plat » et « 3D »
-  await page.evaluate(()=>$('btnSketch').click());
-  await page.locator('#e3Ask [data-k="3"]').click();
+  // 1. deux icônes, sans fenêtre de choix : « Esquisse » ouvre à plat, « Esquisse 3D » la 3D ; chacune s'allume
+  const ic=n=>page.locator('#mfRibbon .mfRb[data-fi="Esquisse/'+n+'"]');
+  await page.screenshot({path:'test-results/esq3d-icones.png',clip:{x:0,y:0,width:760,height:150}});
+  await ic('Esquisse 3D').click();expect((await S()).on).toBe(true);await expect(ic('Esquisse 3D')).toHaveClass(/mfOn/);
+  await ic('Esquisse').click();expect(await page.evaluate(()=>[!!e3Mode,!!skEdit,e3List().length])).toEqual([false,true,0]);
+  await page.evaluate(()=>{$('skCancel').click();});await page.waitForFunction(()=>!skEdit);
+  await ic('Esquisse 3D').click();
   await page.evaluate(()=>{camera.position.set(1900,-2300,1700);controls.target.set(500,300,400);controls.update();});
   await page.waitForTimeout(200);
   await click([0,0,0]);
