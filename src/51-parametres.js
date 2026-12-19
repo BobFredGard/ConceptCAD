@@ -110,6 +110,7 @@ function parHolders(){
   try{if(doc.fao&&Array.isArray(doc.fao.setups))doc.fao.setups.forEach(s=>fx(s,s,'fao',0));}catch(e){}
   try{if(doc.fao&&typeof doc.fao==='object')for(const k in doc.fao)if(k!=='setups'&&k[0]!=='_')fx(doc.fao[k],null,'fao',1);}catch(e){} // corps et esquisses FAO (murs)…
   try{if(doc.mep&&typeof doc.mep==='object')fx(doc.mep,null,'mep',0);}catch(e){}
+  try{(doc.esq3d||[]).forEach(s=>fx(s,s,'e3',0));}catch(e){} // cotes des esquisses 3D (54-esquisse-3d-solveur)
   return out;
 }
 // Copie d'un objet sans ses formules (expr / pname / exprErr) : les clés de cache FAO n'en dépendent pas
@@ -196,6 +197,7 @@ function parApplyAll(){
     try{if(typeof repSyncForFeature==='function'&&!f.repeatId)repSyncForFeature(f);}catch(e){}});
   // V0.95.0 : une valeur FAO ou de mise en plan liée à un paramètre a changé : brut, parcours périmés, feuille
   if(r.kinds&&r.kinds.has('fao')){try{if(typeof faoStock==='function')faoStock();}catch(e){}try{if(typeof faoChanged==='function')faoChanged();}catch(e){}}
+  try{if(e3List().filter(e3FxSolve).length){c3Dirty();sk3dRedessine();if(e3Mode)e3Refresh();}}catch(e){} // esquisses 3D : le tracé suit
   if(r.kinds&&r.kinds.has('mep')){try{if(typeof window!=='undefined'&&typeof window.mepFxRedraw==='function')window.mepFxRedraw();}catch(e){}}
   return r;
 }
@@ -486,7 +488,7 @@ function openParamsDlg(){
         setExpr:ex=>parSetDim(sk,d,ex)});
     }));
     // valeurs de fonctions 3D nommées ou en expression
-    const featLbl={distance:'distance',draft:'dépouille',angle:'angle',dist:'distance',thick:'épaisseur',radius:'rayon',r:'rayon',d:'Ø',depth:'profondeur',cbD:'Ø lamage',cbH:'prof. lamage',csD:'Ø fraisure',stD:'Ø avant-trou',stH:'prof. avant-trou',len:'longueur filetée',qty:'quantité',qty2:'quantité 2'};
+    const featLbl={v:'cote',distance:'distance',draft:'dépouille',angle:'angle',dist:'distance',thick:'épaisseur',radius:'rayon',r:'rayon',d:'Ø',depth:'profondeur',cbD:'Ø lamage',cbH:'prof. lamage',csD:'Ø fraisure',stD:'Ø avant-trou',stH:'prof. avant-trou',len:'longueur filetée',qty:'quantité',qty2:'quantité 2'};
     parHolders().forEach(({h,f})=>{
       const ks=new Set([...Object.keys(h.expr||{}),...Object.keys(h.pname||{})]);
       ks.forEach(k=>{

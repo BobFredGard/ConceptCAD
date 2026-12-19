@@ -943,6 +943,7 @@ function animate(){
     _vwLast=now;
   }
   updateLabels();
+  try{if(e3Mode)e3DimsTick();}catch(e){} // valeurs des cotes d'une esquisse 3D (55)
   const RS=asmRenderScene(); // vue d'assemblage : sa propre scène (47)
   viewDecorTo(RS);
   try{viewNearFit(RS);}catch(e){} // V1.7.68 : vue à plat, plan proche avancé (profondeur précise)

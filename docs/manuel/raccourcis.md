@@ -25,7 +25,9 @@
 | Chiffres, `Tab`, `Entrée` | longueur, angle, valider |
 | Glisser un point | le déplace dans le plan choisi ; dans le vide, la vue tourne |
 | `Échap` ou clic droit | fin de la suite de lignes ; `Échap` encore : ferme l'esquisse |
-| `Suppr` | efface la ligne choisie |
+| `D` | outil Cote (V1.11.0) |
+| Clic sur une valeur, la glisser | la changer, la déplacer |
+| `Suppr` | efface la ligne ou la cote choisie |
 
 **Doigts (interface téléphone)**
 

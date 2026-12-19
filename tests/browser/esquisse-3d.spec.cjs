@@ -4,7 +4,7 @@
 const {test,expect}=require('@playwright/test');
 
 test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
-  const err=[];page.on('pageerror',e=>err.push('pageerror : '+e.message));page.on('dialog',d=>d.accept());
+  const err=[];page.on('pageerror',e=>err.push('pageerror : '+e.message));page.on('dialog',d=>d.accept());page.setDefaultTimeout(30000);
   await page.goto('/ConceptCAD.html');
   await page.waitForFunction(()=>typeof occtReady!=='undefined'&&occtReady===true,null,{timeout:200000});
   await page.waitForFunction(()=>!skEdit&&rebuildDepth===0);
@@ -60,13 +60,57 @@ test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
   await page.keyboard.press('Control+y');
   expect((await S()).n).toBe(14);
 
-  // 7. glisser un point dans le plan choisi (la vue ne tourne pas), puis annuler
-  await page.keyboard.press('Escape');await plan('XY');
+  // 7. les longueurs tapées sont devenues des cotes : 1000 · 600 · 800 · 120 et les trois pieds ; tout est tenu
+  const D=()=>page.evaluate(()=>({d:(e3List()[0].dims||[]).map(d=>d.v).sort((a,b)=>a-b),dof:e3StateOf(e3List()[0]).dof,u:docUndoStack.length}));
+  const nX=x=>page.evaluate(x=>Object.values(e3List()[0].pts).filter(p=>Math.abs(p[0]-x)<1e-6).length,x);
+  const val=t=>page.locator('#e3Dims .e3Dim',{hasText:new RegExp('^'+t+'$')});
+  await page.keyboard.press('Escape');
+  expect(await D()).toMatchObject({d:[120,600,800,800,800,800,1000],dof:0});
+  await page.screenshot({path:'test-results/esq3d-5.png'});
+  // clic sur la valeur 1000 : 1200, tout le côté suit et le cadre reste d'équerre
+  const clicV=async t=>{const r=await val(t).first().boundingBox();await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.click(r.x+r.width/2,r.y+r.height/2);};
+  const cote=async(t,v)=>{await clicV(t);await page.locator('#e3DimInp').fill(String(v));await page.keyboard.press('Enter');};
+  await cote('1000',1200);expect([await nX(1200),await nX(0),await nX(1000)]).toEqual([6,6,0]);
+  await page.screenshot({path:'test-results/esq3d-6.png'});
+  await page.keyboard.press('Control+z');expect([await nX(1000),await nX(1200)]).toEqual([6,0]);
+  // refus : rien ne change, pas d'étape d'annulation
+  const u0=(await D()).u;await cote('1000','abc');await cote('1000','0');expect([(await D()).u,await nX(1000)]).toEqual([u0,6]);
+  // formule
+  await page.evaluate(()=>{doc.params=[{name:'larg',expr:'1000',value:1000}];});
+  await cote('1000','larg + 50');expect(await nX(1050)).toBe(6);
+  await page.evaluate(()=>{doc.params[0].expr='1400';parAfterChange();});expect(await nX(1450)).toBe(6);
+  await page.evaluate(()=>{doc.params[0].expr='950';parAfterChange();});expect(await nX(1000)).toBe(6);
+  await clicV('ƒx 1000');expect(await page.locator('#e3DimInp').inputValue()).toBe('larg + 50');await page.locator('#e3DimInp').fill('1000');await page.keyboard.press('Enter');
+  // outil Cote : angle entre deux lignes, déjà donné par le reste : entre parenthèses
+  await page.keyboard.press('Escape');await page.keyboard.press('d');expect(await page.evaluate(()=>e3Mode.tool)).toBe('dim');
+  expect(await page.evaluate(()=>/Cote 3D : clique/.test(document.body.innerText))).toBe(false); // l'outil de la pièce reste fermé
+  await click([700,0,120]);await click([300,0,324]);
+  expect(await val('\\(34,22°\\)').count()).toBe(1);
+  await page.screenshot({path:'test-results/esq3d-7.png'});
+  await page.keyboard.press('Delete');expect((await D()).d.length).toBe(7);
+  // longueur : la ligne, puis un clic à côté
+  await click([700,600,800]);await click([700,900,900]);
+  expect(await val('\\(1000\\)').count()).toBe(1);await page.keyboard.press('Delete');
+  await page.keyboard.press('Escape');expect(await page.evaluate(()=>e3Mode.tool)).toBe(null);
+  // un point tenu ne se glisse pas, et n'ajoute pas d'étape
+  {const a=await at([1000,600,800]),b=await at([1200,600,800]),u=(await D()).u;await page.mouse.move(...a);await page.mouse.down();await page.mouse.move(...b,{steps:5});await page.mouse.up();
+   expect([await nX(1000),(await D()).u]).toEqual([6,u]);}
+  // cote 1000 effacée : le côté redevient libre
+  await clicV('1000');await page.keyboard.press('Escape');await page.keyboard.press('Delete');
+  expect(await D()).toMatchObject({d:[120,600,800,800,800,800],dof:1});
+
+  // relation : même longueur que le petit côté, tout le cadre suit ; puis annuler
+  await page.locator('#e3Bar [data-a=tool][data-k=eq]').click();await click([1000,400,800]);await click([400,600,800]);
+  expect([await nX(600),(await D()).dof]).toEqual([6,0]);await page.keyboard.press('Control+z');expect(await nX(1000)).toBe(6);
+  await page.locator('#e3Bar [data-a=tool][data-k=eq]').click();expect(await page.evaluate(()=>e3Mode.tool)).toBe(null);
+
+  // 7b. glisser un point dans le plan choisi (la vue ne tourne pas), le cadre suit ; puis annuler
+  await plan('XY');
   const cam=()=>page.evaluate(()=>camera.position.toArray().map(v=>Math.round(v*100)/100));
   const c0=await cam(),a=await at([1000,600,800]),b=await at([1200,600,800]);
   await page.mouse.move(...a);await page.mouse.down();await page.mouse.move((a[0]+b[0])/2,(a[1]+b[1])/2,{steps:4});await page.mouse.move(...b,{steps:4});await page.mouse.up();
   const bouge=await page.evaluate(()=>Object.values(e3List()[0].pts).find(p=>p[0]>1001));
-  expect(bouge).toBeTruthy();expect(bouge[2]).toBe(800);expect(Math.abs(bouge[0]-1200)).toBeLessThanOrEqual(20);expect(await cam()).toEqual(c0);
+  expect(bouge).toBeTruthy();expect(bouge[2]).toBe(800);expect(Math.abs(bouge[0]-1200)).toBeLessThanOrEqual(20);expect(await cam()).toEqual(c0);expect(await page.evaluate(()=>new Set(Object.values(e3List()[0].pts).map(p=>p[0])).size)).toBe(2);
   await page.keyboard.press('Control+z');
   expect(await page.evaluate(()=>Object.values(e3List()[0].pts).some(p=>p[0]>1001))).toBe(false);
 

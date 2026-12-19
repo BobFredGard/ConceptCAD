@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.10.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.11.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.5.0 : les grands assemblages s’ouvrent et se mettent en plan vite.** Les images des pièces sont retrouvées à chaque ouverture, avec leurs formes exactes : plus de pièces rejouées. La vue d’un assemblage se calcule pièce par pièce sur tous les cœurs, et les vues du plan sont gardées dans le fichier : le PLAN s’affiche aussitôt si rien n’a changé. Une barre défile pendant l’ouverture d’un gros fichier. Sur un assemblage de 161 pièces : ouverture 49 s → 1,3 s, PLAN 82 s → instantané après enregistrement. Et aussi : chanfrein contre une paroi sans trou, arêtes d’un congé ou d’un chanfrein bien visibles en modification ([Assemblage](docs/manuel/assemblage.md), [Plan](docs/manuel/plan.md)).
 
@@ -124,7 +124,7 @@ Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
   - douilles Ensat, joints toriques, quadrilobes et racleurs ;
   - **engrenages** à vraie développante : roue, couronne, crémaillère, paire au bon entraxe.
 - **Gros STEP** insérés sans long blocage : pièces masquées, colorées, transparentes ou supprimées depuis l'arbre.
-- **Profilés aluminium** Rexroth, accessoires, et **bâti** construit d'un coup depuis des dimensions ou une **esquisse 3D**, avec sa liste de coupe.
+- **Profilés aluminium** Rexroth, accessoires, et **bâti** construit d'un coup depuis des dimensions ou une **esquisse 3D** cotée (cotes qui tiennent, formules), avec sa liste de coupe.
 - **Aimants** réels avec leurs lignes de champ.
 - **Liaisons animées**, interférences, masse et centre de gravité.
 

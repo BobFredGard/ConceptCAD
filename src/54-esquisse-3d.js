@@ -2,7 +2,7 @@
    Fred, 19/12 : « ne faudrait-il pas créer une esquisse 3D pour l'utiliser dans le bâti ? », « peut-être
    peut-on ajouter ce mode 3D à l'esquisse actuelle ». Les esquisses à plat restent en 2D (tout le logiciel
    compte dessus) : les lignes dans l'espace sont rangées à part, dans
-     doc.esq3d = [{id,name,visible,at,seq,pts:{p1:[x,y,z]},lines:[{id,a,b,aux?,ax?}]}]
+     doc.esq3d = [{id,name,visible,at,seq,pts:{p1:[x,y,z]},lines:[{id,a,b,aux?,ax?}],rels?,dims?}]
    aux : trait de construction ; ax : 'x' | 'y' | 'z', ligne parallèle à un axe.
    Hors de l'empreinte de la pièce (docHash) : tracer une ligne ne recalcule rien.
    Ici tout est pur (ni écran, ni souris) ; l'interface est dans 55. */
@@ -32,6 +32,11 @@ function e3Norm(v){
     Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
     const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};
     if(isFinite(+s.ai)&&s.ai!=null)o.ai=+s.ai;
+    // cotes et relations (54-solveur) : absentes d'un fichier V1.10.0, et gardées absentes
+    const un=new Set(),id=x=>x&&typeof x.id==='string'&&!un.has(x.id)&&!ids.has(x.id)&&un.add(x.id);
+    if(Array.isArray(s.rels))o.rels=s.rels.filter(r=>id(r)&&E3_REL_T.indexOf(r.t)>=0&&e3RefOk(o,r)).map(r=>({id:r.id,t:r.t,a:r.a,b:r.b}));
+    if(Array.isArray(s.dims))o.dims=s.dims.filter(d=>id(d)&&E3_DIM_T.indexOf(d.t)>=0&&e3RefOk(o,d)&&typeof d.v==='number'&&isFinite(d.v)&&d.v>0).map(d=>Object.assign({},d));
+    un.forEach(k=>{const m=/(\d+)$/.exec(k);if(m)o.seq=Math.max(o.seq,+m[1]+1);});
     e3Clean(o);out.push(o);
   });
   return out.length?out:undefined;
@@ -39,6 +44,8 @@ function e3Norm(v){
 function e3Clean(sk){ // points que plus aucune ligne n'utilise
   const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});
   Object.keys(sk.pts).forEach(k=>{if(!u.has(k))delete sk.pts[k];});
+  if(sk.rels)sk.rels=sk.rels.filter(r=>e3RefOk(sk,r)); // cotes et relations de ce qui n'est plus là
+  if(sk.dims)sk.dims=sk.dims.filter(d=>e3RefOk(sk,d));
 }
 function e3PtAt(sk,P){return Object.keys(sk.pts).find(k=>e3Len(e3Sub(sk.pts[k],P))<=E3_TOL)||null;}
 function e3AxOf(A,B){ // axe auquel AB est parallèle, sinon null
@@ -59,26 +66,20 @@ function e3AddLine(sk,A,B,aux){
 function e3DelLine(sk,id){sk.lines=sk.lines.filter(l=>l.id!==id);e3Clean(sk);}
 function e3DelPt(sk,id){sk.lines=sk.lines.filter(l=>l.a!==id&&l.b!==id);e3Clean(sk);}
 function e3Weld(sk){
-  // après un déplacement : points confondus réunis, lignes nulles ou en double retirées, axes relus
+  // après un déplacement : points confondus réunis, lignes nulles ou en double retirées
   const ids=Object.keys(sk.pts),to={};
   ids.forEach((k,i)=>{const j=ids.slice(0,i).find(q=>!to[q]&&e3Len(e3Sub(sk.pts[q],sk.pts[k]))<=E3_TOL);if(j)to[k]=j;});
   const vus=new Set();
   sk.lines=sk.lines.filter(l=>{
     l.a=to[l.a]||l.a;l.b=to[l.b]||l.b;
     const k=[l.a,l.b].sort().join();if(l.a===l.b||vus.has(k))return false;vus.add(k);
-    const ax=e3AxOf(sk.pts[l.a],sk.pts[l.b]);if(ax)l.ax=ax;else delete l.ax;
+    if(l.ax&&e3AxOf(sk.pts[l.a],sk.pts[l.b])!==l.ax)delete l.ax;
     return true;});
+  (sk.rels||[]).concat(sk.dims||[]).forEach(x=>{['a','b'].forEach(k=>{if(to[x[k]])x[k]=to[x[k]];});});
   e3Clean(sk);
 }
 function e3MovePt(sk,id,P){if(!sk.pts[id]||!P.every(isFinite))return false;sk.pts[id]=e3Rp(P);e3Weld(sk);return true;}
 function e3LineLen(sk,l){return e3Len(e3Sub(sk.pts[l.b],sk.pts[l.a]));}
-function e3SetLen(sk,id,L){
-  // nouvelle longueur : c'est le bout le moins tenu (le moins de lignes) qui bouge, le second à égalité
-  const l=sk.lines.find(q=>q.id===id);if(!l||!(L>1e-3)||!isFinite(L))return false;
-  const n=p=>sk.lines.filter(q=>q.a===p||q.b===p).length;
-  const mv=n(l.a)<n(l.b)?l.a:l.b,fx=mv===l.a?l.b:l.a,d=e3Sub(sk.pts[mv],sk.pts[fx]);
-  return e3MovePt(sk,mv,e3Mad(sk.pts[fx],d,L/e3Len(d)));
-}
 function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()]);} // pour le bâti
 /* ── plan de travail : XY (dessus), XZ (face), YZ (côté), par le point de départ ── */
 function e3Dir(pl,A,B){ // longueur, et angle (0 à 360°) de la projection de AB dans le plan

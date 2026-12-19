@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1078 versions**, de `2026-09-28b` à `V1.10.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1079 versions**, de `2026-09-28b` à `V1.11.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12752,3 +12752,18 @@ bout de chaque point de ligne créé avec ses 3 plans »
 - Pas encore : cotes pilotantes, accroche aux pièces posées, téléphone.
 - Tests : test_esquisse3d (40 contrôles), tests/browser/esquisse-3d (cadre 1000 × 600 × 800 et jambe de force tracés à la
   souris et au clavier, puis bâti de 13 profilés).
+
+## V1.11.0 - Esquisse 3D : cotes et relations qui tiennent (19/12/2026)
+
+Fred : « Et le même outil de cotation » (esquisse 3D du bâti)
+
+- **Cotes qui tiennent** (54-esquisse-3d-solveur, 55-esquisse-3d-cotes) : longueur, distance entre deux points, écart entre
+  parallèles, angle. Une longueur tapée pendant le tracé devient une cote ; celle que la fermeture du cadre rend inutile s'en
+  va. En trop : entre parenthèses. Impossible : refusée, rien ne change. Formules et noms ƒx (51-parametres).
+- **Relations** : parallèle, perpendiculaire, même longueur ; ligne tenue sur son axe, bout tenu sur une autre ligne ou en son
+  milieu. Blanc = tenu, bleu = libre. Un point glissé respecte tout.
+- Un fichier V1.10.0 s'ouvre sans changement : ce qui tient les lignes est déduit du tracé à la première retouche.
+- Corrigé en chemin : une formule tapée était remplacée par sa valeur (filet ƒx global) ; D ouvrait aussi la cote 3D de la
+  pièce ; une valeur affichée sur un coin empêchait de l'attraper.
+- Pas encore : accroche aux pièces posées, téléphone ; un bâti construit ne suit pas l'esquisse tout seul.
+- Tests : test_esquisse3d (82 contrôles, dont 143 lignes cotées puis modifiées), tests/browser/esquisse-3d.
