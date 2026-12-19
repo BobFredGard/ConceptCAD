@@ -21,10 +21,10 @@ test('Esquisse 3D au doigt',async({page})=>{
   const nX=x=>page.evaluate(x=>Object.values(e3List()[0].pts).filter(p=>Math.abs(p[0]-x)<1e-6).length,x);
   const cam=()=>page.evaluate(()=>camera.position.toArray().map(v=>Math.round(v*10)/10));
 
-  // 1. Créer → Esquisse → 3D ; le panneau ne recouvre pas le choix
-  await page.locator('#mfmNavCreate').tap();await page.locator('#mfmCreate button',{hasText:/^Esquisse$/}).tap();
+  // 1. Créer → Esquisse 3D, sans fenêtre de choix
+  await page.locator('#mfmNavCreate').tap();await page.locator('#mfmCreate button',{hasText:/^Esquisse 3D$/}).tap();
   await page.waitForTimeout(150);await page.screenshot({path:'test-results/esq3d-tel-1.png'});
-  await page.locator('#e3Ask [data-k="3"]').tap();expect((await S()).on).toBe(true);
+  expect((await S()).on).toBe(true);
   // tout tient dans la largeur, rien ne se recouvre
   expect(await page.evaluate(()=>[...document.querySelectorAll('#e3Bar button,#e3Bar input,#mfmTop .mfmE3Only')].every(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&b.scrollWidth<=b.clientWidth+1;}))).toBe(true);
 

@@ -29,8 +29,6 @@ function e3mCss(){
   'body.mf-mobile #e3Bar .r>button:disabled{opacity:.35}',
   'body.mf-mobile #e3Bar label{flex:1 1 0;min-width:0;font-size:.74rem}',
   'body.mf-mobile #e3Bar input{flex:1;min-width:0;width:40px;min-height:40px;font-size:16px}', // 16 px : pas de zoom automatique sur iPhone
-  'body.mf-mobile #e3Ask{left:12px!important;right:12px;top:26dvh!important}',
-  'body.mf-mobile #e3Ask button{flex:1;width:auto;min-height:96px}',
   'body.mf-mobile #e3DimInp{left:50%;top:calc(88px + env(safe-area-inset-top));transform:translateX(-50%);width:200px;min-height:44px;font-size:18px;visibility:visible}',
   'body.mf-mobile #e3Dims .e3Dim{font-size:.82rem;padding:3px 8px}',
   '.mfmE3Only{display:none!important}body.mf-mobile.mf-e3 .mfmE3Only{display:flex!important}body.mf-mobile.mf-e3 .mfmSkHide{display:none!important}',

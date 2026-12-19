@@ -74,7 +74,7 @@
 
 V1.10.0, cotes en V1.11.0, au doigt en V1.12.0 (voir [Téléphone et tablette](telephone.md)). Des lignes dans l'espace, sans plan de départ, pour dessiner un [bâti en profilés](assemblage.md) d'un seul coup.
 
-- **Ouvrir** : bouton **Esquisse** sans rien de sélectionné, puis **3D** (ou **À plat** pour l'esquisse habituelle). Un plan ou une face sélectionné ouvre directement l'esquisse à plat.
+- **Ouvrir** : bouton **Esquisse 3D**, à côté d'**Esquisse** (V1.13.0). **Esquisse** ouvre l'esquisse à plat : sur le plan ou la face sélectionné, sinon sur le plan du dessus.
 - **Tracer** : cliquez l'origine ou un point déjà tracé, puis le point suivant. La vue tourne comme d'habitude.
   - Un petit repère suit le bout de la ligne : un clic sur un de ses trois plans (dessus, face, droite) choisit le plan des points suivants.
   - Au clavier : une longueur, `Tab`, un angle, `Entrée`. `X`, `Y` ou `Z` suit un axe, du côté de la souris ; souris immobile, dans le sens positif. Une longueur négative part de l'autre côté.

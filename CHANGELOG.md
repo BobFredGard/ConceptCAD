@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1081 versions**, de `2026-09-28b` à `V1.12.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1082 versions**, de `2026-09-28b` à `V1.13.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12788,3 +12788,12 @@ Fred : « Je ne vois aucune esquisse 3D dans l'arbre », « l'esquisse 3D visibl
   choisi, d'où le contenu du document principal restait caché s'il n'avait qu'une esquisse 3D.
 - L'arbre montre l'esquisse 3D dans les deux cas (42-arbre-modele) ; double-clic : retour au bon composant, esquisse ouverte.
 - Test : tests/browser/esquisse-3d.
+
+## V1.13.0 - Deux icônes : Esquisse et Esquisse 3D (19/12/2026)
+
+Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu de choix »
+
+- « Esquisse 3D » a sa propre icône et sa fiche au survol, sur PC et dans « Créer » au téléphone ; elle reste allumée pendant le tracé.
+- « Esquisse » ouvre directement l'esquisse à plat (plan ou face choisi, sinon le dessus) : la fenêtre « À plat / 3D » est retirée.
+- Pendant un tracé 3D, « Esquisse » le termine et ouvre l'esquisse à plat.
+- Tests : tests/browser/esquisse-3d et esquisse-3d-telephone.

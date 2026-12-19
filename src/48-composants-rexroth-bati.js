@@ -451,7 +451,7 @@ function batDlg(){
       num('L','Longueur hors tout, selon X (mm)',20000,10);num('P','Profondeur hors tout, selon Y (mm)',20000,10);num('H','Hauteur hors tout, sans les pieds (mm)',20000,10);
       num('bas','Dessous de la traverse basse à (mm, 0 = en bas)',20000,10);num('etages','Étages intermédiaires',20,1);num('inter','Montants intermédiaires, avant et arrière',20,1);
       if(c)note('La mise à jour redessine les esquisses de ce cadre. Pour garder vos retouches, choisissez « Lignes de mes esquisses ».');
-    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés : Esquisse → « 3D » pour tout le bâti d’un coup, ou des esquisses à plat. Puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
+    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés : « Esquisse 3D » pour tout le bâti d’un coup, ou des esquisses à plat. Puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
     else{
       sks.forEach(x=>{const l=document.createElement('label');l.style.cssText='flex-direction:row;align-items:center;gap:8px;color:var(--text)';
         const i=document.createElement('input');i.type='checkbox';i.style.cssText='width:auto';i.checked=p.non.indexOf(x.sk.id)<0;i.dataset.k='sk'+x.sk.id;

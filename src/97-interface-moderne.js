@@ -481,7 +481,7 @@ function mfI(k,size){const p=MF_IC[k];if(!p)return null;const s=size||20,f=typeo
 let mfBuilt=false;
 function mfClick(id){mfCloseMenus();const b=document.getElementById(id);if(b){b.click();return true;}try{faceEl.textContent='Commande indisponible ici ('+id+').';}catch(e){}return false;}
 const MF_CAO=[
-  ['Esquisse',[['sketch','Esquisse','btnSketch']]],
+  ['Esquisse',[['sketch','Esquisse','btnSketch'],['sketch3d','Esquisse 3D','btnSketch3d']]],
   ['Créer',[['extrude','Extrusion','btnExtrude'],['revolve','Révolution','btnRevolve'],['sweep','Balayage','btnSweep'],['hole','Perçage','btnHole'],['hole','Normal','btnHoleNorm'],['keyway','Clavette','btnKeyway'],['oring','Joint','btnOring'],['body','Corps','btnBody'],['copy','Copier','btnBodyCopy']]],
   // V0.5.0 : géométrie de construction (78/79)
   ['Construire',[['cgPlane','Plan',()=>cgStart('plane'),'Plan de construction : décalé, à un angle, par 3 points, médian, normal à un axe'],
@@ -725,7 +725,8 @@ const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep
 function mfRibCaoActive(){
   const on=new Set(),g=f=>{try{return f();}catch(e){return undefined;}}; // états déclarés dans d'autres fichiers (absents : undefined)
   const ws=document.body.getAttribute('data-ws')||'cao';if(ws!=='cao')return on;
-  if(g(()=>skEdit)||g(()=>e3Mode))on.add('Esquisse/Esquisse');
+  if(g(()=>skEdit))on.add('Esquisse/Esquisse');
+  if(g(()=>e3Mode))on.add('Esquisse/Esquisse 3D');
   if(g(()=>extDyn)||g(()=>extNew))on.add('Créer/Extrusion');
   if(g(()=>revNew))on.add('Créer/Révolution');
   if(g(()=>swNew))on.add('Créer/Balayage');

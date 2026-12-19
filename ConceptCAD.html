@@ -247,6 +247,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
   <div class="brand"><span class="mk" aria-hidden="true"></span>Concept<span class="cad">CAD</span></div>
   <div class="tb">
     <button id="btnSketch" class="primary" title="Nouvelle esquisse — sur la face sélectionnée si une face est sélectionnée, sinon sur le plan XY (double-clic sur un plan de l'arborescence = esquisse dessus)">✏️ Esquisse</button>
+    <button id="btnSketch3d" title="Nouvelle esquisse 3D : des lignes dans l'espace, pour un bâti en profilés">✏️ Esquisse 3D</button>
     <button id="btnExtrude" title="Extruder une esquisse — raccourci E (sens, étendue et distance dans les propriétés ; flèche )">🧱 Extrusion</button>
     <button id="btnFillet" title="Congé exact OCCT : toutes les arêtes cliquables, rayon par arête (repli maillage si noyau indisponible)">⤢ Congé</button>
     <button id="btnChamfer" title="Chanfrein exact OCCT : toutes les arêtes cliquables, distance par arête">⟋ Chanfrein</button>
@@ -413,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.12.1';
+const APP_VER='V1.13.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -32981,7 +32982,7 @@ function batDlg(){
       num('L','Longueur hors tout, selon X (mm)',20000,10);num('P','Profondeur hors tout, selon Y (mm)',20000,10);num('H','Hauteur hors tout, sans les pieds (mm)',20000,10);
       num('bas','Dessous de la traverse basse à (mm, 0 = en bas)',20000,10);num('etages','Étages intermédiaires',20,1);num('inter','Montants intermédiaires, avant et arrière',20,1);
       if(c)note('La mise à jour redessine les esquisses de ce cadre. Pour garder vos retouches, choisissez « Lignes de mes esquisses ».');
-    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés : Esquisse → « 3D » pour tout le bâti d’un coup, ou des esquisses à plat. Puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
+    }else if(!sks.length)note('Aucune ligne dans ce composant. En mode « Modéliser », tracez l’axe des profilés : « Esquisse 3D » pour tout le bâti d’un coup, ou des esquisses à plat. Puis revenez ici. 1 ligne = 1 profilé.','stdChk warn');
     else{
       sks.forEach(x=>{const l=document.createElement('label');l.style.cssText='flex-direction:row;align-items:center;gap:8px;color:var(--text)';
         const i=document.createElement('input');i.type='checkbox';i.style.cssText='width:auto';i.checked=p.non.indexOf(x.sk.id)<0;i.dataset.k='sk'+x.sk.id;
@@ -46794,25 +46795,6 @@ function e3Cur(){ // esquisse ouverte ; document remplacé ou esquisse disparue 
   return s;
 }
 /* ── ouvrir, fermer ── */
-function e3Choix(){
-  // bouton Esquisse sans rien de choisi : « À plat » ou « 3D »
-  if(asmMode==='asm'){newSketch('XY');return;}
-  const old=document.getElementById('e3Ask');if(old){old.remove();return;}
-  e3Css();if(e3m())e3mCss();
-  const w=document.createElement('div');w.id='e3Ask';
-  w.innerHTML='<b>Nouvelle esquisse</b><div><button type="button" data-k="2"><b>À plat</b><span>Sur le plan du dessus. Pour un autre plan, choisissez-le d’abord.</span></button>'+
-    '<button type="button" data-k="3"><b>3D</b><span>Des lignes dans l’espace, pour un bâti en profilés.</span></button></div>';
-  const fin=()=>{w.remove();window.removeEventListener('keydown',key,true);window.removeEventListener('pointerdown',out,true);};
-  const go=k=>{fin();if(k==='3')e3Open(null);else newSketch('XY');};
-  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin();}
-    else if(!e.ctrlKey&&!e.metaKey&&(e.key==='2'||e.key==='3')){e.preventDefault();e.stopPropagation();go(e.key);}};
-  const out=e=>{if(!w.contains(e.target))fin();};
-  w.querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.k));
-  document.body.appendChild(w);
-  const r=renderer.domElement.getBoundingClientRect();w.style.left=Math.max(8,r.left+r.width/2-w.offsetWidth/2)+'px';w.style.top=r.top+70+'px';
-  window.addEventListener('keydown',key,true);window.addEventListener('pointerdown',out,true);
-  w.querySelector('[data-k="2"]').focus();
-}
 function e3Open(id){
   // id : esquisse 3D à rouvrir ; null : nouvelle
   if(e3Mode){if(id&&e3Mode.id===id)return true;e3Close();}
@@ -47040,7 +47022,7 @@ function e3Key(e){
   document.addEventListener('click',e=>{
     if(!e3Mode)return;
     const b=e.target&&e.target.closest&&e.target.closest('button,[data-ws]:not(body)');if(!b||(e3Bar&&e3Bar.contains(b)))return;
-    if((b.id&&b.id!=='btnSketch'&&RC_FONCTIONS.indexOf(b.id)>=0)||(b.dataset&&b.dataset.ws))e3Close();
+    if((b.id&&b.id!=='btnSketch3d'&&RC_FONCTIONS.indexOf(b.id)>=0)||(b.dataset&&b.dataset.ws))e3Close();
   },true);
 })();
 /* ── dessin ── */
@@ -47116,15 +47098,14 @@ function e3HoverPaint(){ // ligne en cours, accroche, étiquette près de la sou
 function e3Css(){
   if(document.getElementById('e3Css'))return;
   const st=document.createElement('style');st.id='e3Css';
-  st.textContent='#e3Bar,#e3Ask{position:fixed;z-index:60;background:var(--panel,#1e1e1e);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:.8rem}'+
+  st.textContent='#e3Bar{position:fixed;z-index:60;background:var(--panel,#1e1e1e);color:var(--text,#eee);border:1px solid var(--border,#444);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:.8rem}'+
     '#e3Bar{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:6px 10px}#e3Bar .sep{width:1px;height:18px;background:var(--border,#444);margin:0 3px}'+
     '#e3Bar button{padding:3px 9px;font-size:.78rem}#e3Bar button[aria-pressed=true]{background:var(--accent,#0a84ff);color:#fff}'+
     '#e3Bar label{display:flex;align-items:center;gap:5px}#e3Bar input{background:var(--bg,#111);color:inherit;border:1px solid var(--border,#444);border-radius:6px;width:74px;padding:3px 6px;font-size:.8rem;text-align:right}'+
     '#e3Lab{position:fixed;z-index:61;pointer-events:none;background:rgba(20,20,22,.88);color:#fff;border-radius:6px;padding:3px 7px;font-size:.76rem;max-width:280px}'+
     '#e3Dims{position:fixed;left:0;top:0;z-index:6;pointer-events:none}#e3Dims .e3Dim{position:fixed;left:0;top:0;white-space:nowrap;background:rgba(20,20,22,.88);color:#fff;border-radius:5px;padding:1px 6px;font-size:.76rem;user-select:none;touch-action:none}'+
     '#e3Dims.off .e3Dim{opacity:.55}#e3Dims .ref{color:#b0b0b6}#e3Dims .on{outline:2px solid #ff9f0a}#e3Dims .err{outline:2px solid #ff453a}'+
-    '#e3DimInp{position:fixed;left:0;top:0;z-index:62;width:120px;text-align:center;background:#1e1e1e;color:#fff;border:1.5px solid #0a84ff;border-radius:5px;padding:3px 6px;font-size:.82rem}'+
-    '#e3Ask{padding:12px}#e3Ask>div{display:flex;gap:8px;margin-top:8px}#e3Ask button{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;width:190px;height:auto;padding:10px;white-space:normal}#e3Ask button span{font-size:.74rem;opacity:.8;font-weight:400}';
+    '#e3DimInp{position:fixed;left:0;top:0;z-index:62;width:120px;text-align:center;background:#1e1e1e;color:#fff;border:1.5px solid #0a84ff;border-radius:5px;padding:3px 6px;font-size:.82rem}';
   document.head.appendChild(st);
 }
 function e3BarMake(){
@@ -47221,8 +47202,6 @@ function e3mCss(){
   'body.mf-mobile #e3Bar .r>button:disabled{opacity:.35}',
   'body.mf-mobile #e3Bar label{flex:1 1 0;min-width:0;font-size:.74rem}',
   'body.mf-mobile #e3Bar input{flex:1;min-width:0;width:40px;min-height:40px;font-size:16px}', // 16 px : pas de zoom automatique sur iPhone
-  'body.mf-mobile #e3Ask{left:12px!important;right:12px;top:26dvh!important}',
-  'body.mf-mobile #e3Ask button{flex:1;width:auto;min-height:96px}',
   'body.mf-mobile #e3DimInp{left:50%;top:calc(88px + env(safe-area-inset-top));transform:translateX(-50%);width:200px;min-height:44px;font-size:18px;visibility:visible}',
   'body.mf-mobile #e3Dims .e3Dim{font-size:.82rem;padding:3px 8px}',
   '.mfmE3Only{display:none!important}body.mf-mobile.mf-e3 .mfmE3Only{display:flex!important}body.mf-mobile.mf-e3 .mfmSkHide{display:none!important}',
@@ -106253,7 +106232,7 @@ function showAll2(){bodies.forEach(b=>{b.visible=true;b.mesh.visible=true;});doc
 const RC_FURTIF_MS=350;
 const RC_OK_RE=/^(?:[✔✓]\s*)?(?:OK|Appliquer|Créer|Enregistrer|Valider|Combiner)(?:\s|$)/;
 // boutons de la barre qui lancent une fonction (les thèmes et les raccourcis passent par eux : b.click())
-const RC_FONCTIONS=['btnSketch','btnExtrude','btnRevolve','btnSweep','btnHole','btnHoleNorm','btnKeyway','btnOring',
+const RC_FONCTIONS=['btnSketch','btnSketch3d','btnExtrude','btnRevolve','btnSweep','btnHole','btnHoleNorm','btnKeyway','btnOring',
   'btnBody','btnBodyCopy','btnFillet','btnChamfer','btnMoveFace','btnDraft','btnCoque','btnThread','btnSplit',
   'btnRepeat','btnCombine','btnBodyMove','btnBodyScale','btnBodyMirror'];
 let rcDerniere=null; // {id} bouton de fonction, ou {cg:kind} géométrie de construction (cgStart, 79)
@@ -118524,8 +118503,10 @@ $('btnSketch').onclick=()=>{
   if(selFaces&&selFaces.length){newSketchOnFace();return;}
   if(sel.kind==='plane'&&typeof sel.id==='string'&&PLANES[sel.id]){newSketch(sel.id);return;}
   if(sel.kind==='cg'&&cgGet(sel.id)){newSketchOnCg(sel.id,sel.sub||null);return;} // construction (78/79)
-  e3Choix(); // rien de choisi : à plat ou 3D (55)
+  newSketch('XY');
 };
+// V1.13.0 (Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu de choix »)
+$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null);}; // 55
 $('btnExtrude').onclick=()=>askExtrude(sel.kind==='sketch'?sel.id:null);
 $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFilletMode();};
 $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletMode();return;}if(filMode||filModeX)exitFilletMode(true);enterExactFilletMode(null,'chamfer');};
@@ -120105,6 +120086,7 @@ function mfFiTable(){
   F('ws/rendu','Rendu','Crée une belle image réaliste de la pièce : matière, lumière et décor.',[],LPART(),ficR(0,0,100,76,'none',0,'#1f2937')+ficBox(-13,-9,-8,3,9,12,'m')+ficBox(3,-9,-8,15,9,1,'m')+ficD('M18 12l-3-5M60 7l1-5M84 22l5-3','#fde047',2.2),null,'Le modèle','L’image réaliste');
   /* ========== CAO : esquisse et création ========== */
   F('Esquisse/Esquisse','Esquisse','Commence un dessin à plat sur un plan ou une face. C’est le point de départ de presque toute pièce.',['Choisissez un plan ou une face','Dessinez : lignes, cercles…','Validez pour revenir en 3D'],PLAN(22,-3),PLAN(22,-3)+PROF(11,-3)+PEN(66,35));
+  F('Esquisse/Esquisse 3D','Esquisse 3D','Trace des lignes dans l’espace, sans plan de départ. Chaque ligne peut devenir un profilé de bâti.',['Cliquez l’origine, puis le point suivant','Tapez la longueur ; X, Y ou Z suit un axe','Terminez, puis « Bâti en profilés »'],PLAN(20,-9),PLAN(20,-9)+ficL3([[-13,13,-9],[-13,13,9],[-13,-13,9],[13,-13,9],[13,13,9],[-13,13,9]],SK,2)+ficL3([[-13,-13,-9],[-13,-13,9]],SK,2)+ficL3([[13,-13,-9],[13,-13,9]],SK,2)+ficL3([[13,13,-9],[13,13,9]],SK,2));
   F('Créer/Extrusion','Extrusion','Donne de l’épaisseur à un dessin fermé : il monte (ou creuse) tout droit, comme une pâte qui sort d’un moule.',['Sélectionnez une esquisse fermée','Réglez la hauteur'],PLAN(22,-8)+PROF(12,-8),ficBox(-12,-12,-8,12,12,10,'b','o')+ficAr(50,31,50,8),'E');
   F('Créer/Révolution','Révolution','Fait tourner un profil autour d’un axe pour créer une forme ronde, comme un vase sur un tour de potier.',['Sélectionnez le profil','Choisissez l’axe de rotation'],ficL(38,6,38,70,'#64748b',1,'4 2 1 2')+ficD('M44 14h12c-4 14 0 30 8 42h-20z',SK,1.6,null,'#bfdbfe'),ficL(50,3,50,72,'#64748b',1,'4 2 1 2')+'<path d="M38 16C44 30 42 46 30 58A20 7 0 0 0 70 58C58 46 56 30 62 16Z" fill="url(#mfFcHb)" stroke="#1e293b" stroke-width="1.2"/><ellipse cx="50" cy="16" rx="12" ry="4.2" fill="#e3ecf5" stroke="#1e293b" stroke-width="1.2"/>'+ficD('M18 38A32 10 0 0 0 80 40',BL,1.6)+ficAr(79,43,83,35,BL,1.4),'R');
   const TUBE='M16 62C34 62 34 20 62 20H84';
@@ -120628,6 +120610,8 @@ const FZ_DOC='<path d="M6 2.5h8.5l4 4V21a.8.8 0 0 1-.8.8H6.8A.8.8 0 0 1 6 21z" f
 const MF_ICF={
   sketch:fzPoly([[-6,-6,-1],[6,-6,-1],[6,6,-1],[-6,6,-1]],'#dbeafe','#60a5fa')+
     fzPath([['M',-4,-4,-1],['L',1,-4,-1],['L',1,1,-1],['L',-4,1,-1],['Z']],'fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.3" stroke-linejoin="round"')+FZ_PENCIL,
+  sketch3d:fzPoly([[-6,-6,-5],[6,-6,-5],[6,6,-5],[-6,6,-5]],'#dbeafe','#60a5fa')+ // cadre en lignes dans l'espace
+    fzPath([['M',-5,5,-5],['L',-5,5,5],['M',-5,-5,-5],['L',-5,-5,5],['L',5,-5,5],['L',5,-5,-5],['M',-5,-5,5],['L',-5,5,5],['L',5,5,5],['L',5,-5,5],['M',5,5,5],['L',5,5,-5]],'fill="none" stroke="#1d4ed8" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"')+FZ_PENCIL,
   extrude:fzBox(-5,-5,-6,5,5,-1,'b','o')+fzArrow(12,11,12,1.2,'#1e88e5',2.2),
   revolve:'<path d="M12 1.5v21" stroke="#64748b" stroke-width=".9" stroke-dasharray="2 1.5"/>'+
     '<path d="M6.5 7C9 10 9 13.5 6.2 18.5A5.8 2.3 0 0 0 17.8 18.5C15 13.5 15 10 17.5 7Z" fill="url(#mfFzHb)" '+FZ_E+'/>'+
@@ -121346,7 +121330,7 @@ function mfI(k,size){const p=MF_IC[k];if(!p)return null;const s=size||20,f=typeo
 let mfBuilt=false;
 function mfClick(id){mfCloseMenus();const b=document.getElementById(id);if(b){b.click();return true;}try{faceEl.textContent='Commande indisponible ici ('+id+').';}catch(e){}return false;}
 const MF_CAO=[
-  ['Esquisse',[['sketch','Esquisse','btnSketch']]],
+  ['Esquisse',[['sketch','Esquisse','btnSketch'],['sketch3d','Esquisse 3D','btnSketch3d']]],
   ['Créer',[['extrude','Extrusion','btnExtrude'],['revolve','Révolution','btnRevolve'],['sweep','Balayage','btnSweep'],['hole','Perçage','btnHole'],['hole','Normal','btnHoleNorm'],['keyway','Clavette','btnKeyway'],['oring','Joint','btnOring'],['body','Corps','btnBody'],['copy','Copier','btnBodyCopy']]],
   // V0.5.0 : géométrie de construction (78/79)
   ['Construire',[['cgPlane','Plan',()=>cgStart('plane'),'Plan de construction : décalé, à un angle, par 3 points, médian, normal à un axe'],
@@ -121590,7 +121574,8 @@ const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep
 function mfRibCaoActive(){
   const on=new Set(),g=f=>{try{return f();}catch(e){return undefined;}}; // états déclarés dans d'autres fichiers (absents : undefined)
   const ws=document.body.getAttribute('data-ws')||'cao';if(ws!=='cao')return on;
-  if(g(()=>skEdit)||g(()=>e3Mode))on.add('Esquisse/Esquisse');
+  if(g(()=>skEdit))on.add('Esquisse/Esquisse');
+  if(g(()=>e3Mode))on.add('Esquisse/Esquisse 3D');
   if(g(()=>extDyn)||g(()=>extNew))on.add('Créer/Extrusion');
   if(g(()=>revNew))on.add('Créer/Révolution');
   if(g(()=>swNew))on.add('Créer/Balayage');
@@ -144155,7 +144140,7 @@ function mfmRun(act){
   try{typeof act==='function'?act():mfClick(act);}catch(e){}
   // la fiche se remplit dans #props : panneau ouvert, réduit si la vue doit rester libre au doigt
   setTimeout(()=>{
-    if(e3Mode||document.getElementById('e3Ask'))return; // esquisse 3D, ou choix « À plat / 3D »
+    if(e3Mode)return; // esquisse 3D : sa propre barre
     if(document.body.classList.contains('mf-sk'))return; // esquisse ouverte : son propre écran
     const S=document.getElementById('mfmSheet');if(!S)return;
     S.dataset.h=mfmPicking()?'peek':'half';

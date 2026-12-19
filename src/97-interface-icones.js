@@ -81,6 +81,8 @@ const FZ_DOC='<path d="M6 2.5h8.5l4 4V21a.8.8 0 0 1-.8.8H6.8A.8.8 0 0 1 6 21z" f
 const MF_ICF={
   sketch:fzPoly([[-6,-6,-1],[6,-6,-1],[6,6,-1],[-6,6,-1]],'#dbeafe','#60a5fa')+
     fzPath([['M',-4,-4,-1],['L',1,-4,-1],['L',1,1,-1],['L',-4,1,-1],['Z']],'fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.3" stroke-linejoin="round"')+FZ_PENCIL,
+  sketch3d:fzPoly([[-6,-6,-5],[6,-6,-5],[6,6,-5],[-6,6,-5]],'#dbeafe','#60a5fa')+ // cadre en lignes dans l'espace
+    fzPath([['M',-5,5,-5],['L',-5,5,5],['M',-5,-5,-5],['L',-5,-5,5],['L',5,-5,5],['L',5,-5,-5],['M',-5,-5,5],['L',-5,5,5],['L',5,5,5],['L',5,-5,5],['M',5,5,5],['L',5,5,-5]],'fill="none" stroke="#1d4ed8" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"')+FZ_PENCIL,
   extrude:fzBox(-5,-5,-6,5,5,-1,'b','o')+fzArrow(12,11,12,1.2,'#1e88e5',2.2),
   revolve:'<path d="M12 1.5v21" stroke="#64748b" stroke-width=".9" stroke-dasharray="2 1.5"/>'+
     '<path d="M6.5 7C9 10 9 13.5 6.2 18.5A5.8 2.3 0 0 0 17.8 18.5C15 13.5 15 10 17.5 7Z" fill="url(#mfFzHb)" '+FZ_E+'/>'+

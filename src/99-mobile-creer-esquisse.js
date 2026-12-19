@@ -94,7 +94,7 @@ function mfmRun(act){
   try{typeof act==='function'?act():mfClick(act);}catch(e){}
   // la fiche se remplit dans #props : panneau ouvert, réduit si la vue doit rester libre au doigt
   setTimeout(()=>{
-    if(e3Mode||document.getElementById('e3Ask'))return; // esquisse 3D, ou choix « À plat / 3D »
+    if(e3Mode)return; // esquisse 3D : sa propre barre
     if(document.body.classList.contains('mf-sk'))return; // esquisse ouverte : son propre écran
     const S=document.getElementById('mfmSheet');if(!S)return;
     S.dataset.h=mfmPicking()?'peek':'half';
