@@ -19,6 +19,13 @@ Sur un appareil tactile à petit écran, ConceptCAD passe tout seul en **interfa
 - **Esquisse** : bandeau d'outils défilant à la place de la barre d'outils, **Abandonner** et **✔ Terminer** en haut.
   - Onglet « Esquisse » du panneau pour la santé, les contraintes et les cotes.
   - Un outil de tracé **vise en glissant** (aperçu et accrochages suivent le doigt) et pose le point **au lever** ; un tap pose sur place.
+- **Esquisse 3D** (V1.12.0) : **Créer → Esquisse → 3D**. Touchez l'origine, puis, au choix :
+  - une direction en bas (**+X**, **−X**, **+Y**…), une longueur, **Poser** ;
+  - tirez depuis le bout de la ligne : le point se pose au lever, avec les accroches (points, milieux, lignes) ;
+  - touchez un point déjà tracé.
+  - **Fin**, un appui long, ou toucher le bout de la ligne : fin de la suite. Glisser ailleurs tourne la vue, deux doigts la zooment et la déplacent.
+  - Touchez une valeur pour la changer. **Cote**, **∥**, **⊥** et **=** s'utilisent comme sur PC ; 🗑 efface la ligne ou la cote choisie.
+  - **✔ Terminer**, puis **Bâti en profilés** dans le panneau : le bâti se construit et la vue se cadre dessus.
 - **Activation** : automatique. `?mobile=1` force l'interface téléphone, `?mobile=0` l'interface bureau, `?mobile=auto` revient à la détection ; le choix est mémorisé. Sur un téléphone en interface bureau, un bouton « Interface téléphone » permet d'y revenir.
 - Le premier lancement télécharge le noyau OCCT (≈ 43 Mo, puis en cache) : à faire de préférence en Wi-Fi.
 

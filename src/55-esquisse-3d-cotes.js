@@ -65,7 +65,7 @@ function e3DimsTick(){ // à chaque image : les valeurs suivent la vue
   const pose=t=>{v.copy(t._at).project(camera);const x=r.left+(v.x+1)/2*r.width,y=r.top+(1-v.y)/2*r.height,ok=Math.abs(v.z)<1&&x>r.left&&x<r.right&&y>r.top&&y<r.bottom;
     t.style.transform='translate(-50%,-50%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';t.style.visibility=ok?'':'hidden';};
   for(const t of e3Dims.children)pose(t);
-  if(e3DimInp)pose(e3DimInp);
+  if(e3DimInp&&!e3m())pose(e3DimInp); // téléphone : champ fixe en haut, hors du clavier
 }
 function e3DimsQuit(){if(e3DimInp){const i=e3DimInp;e3DimInp=null;i.remove();}if(e3Dims)e3Dims.remove();e3Dims=null;e3StMem={k:'',v:null};}
 function e3OffAt(e,s,d){ // écart entre la ligne cotée et la souris, dans le plan de l'écran
@@ -78,7 +78,7 @@ function e3OffAt(e,s,d){ // écart entre la ligne cotée et la souris, dans le p
 function e3DimHit(e){ // valeur sous la souris ; un point du tracé passe toujours avant, et rien ne gêne une ligne en cours
   const m=e3Mode,s=e3Cur();if(!s||!e3Dims||m.from)return null;
   if(pointEcranProche(e,Object.keys(s.pts).map(k=>e3V(s.pts[k])),10)>=0)return null;
-  return [...e3Dims.children].reverse().find(t=>{if(t.style.visibility==='hidden')return false;const r=t.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;})||null;
+  return [...e3Dims.children].reverse().find(t=>{if(t.style.visibility==='hidden')return false;const r=t.getBoundingClientRect();const k=e3m()?8:0;return e.clientX>=r.left-k&&e.clientX<=r.right+k&&e.clientY>=r.top-k&&e.clientY<=r.bottom+k;})||null;
 }
 function e3DimGrab(e,id){ // appui sur une valeur : la glisser la déplace ; un simple clic arrive ensuite dans e3Click
   const s=e3Cur(),x=e.clientX,y=e.clientY;let on=false;if(!s)return;
@@ -99,7 +99,7 @@ function e3DimAsk(id){
   m.selD=id;m.selL=null;e3Refresh();renderProps();
   if(d.ref){e3Say('Cote entre parenthèses : les autres cotes et relations la donnent déjà. Pour la changer, modifiez l’une d’elles. Suppr l’efface.');return;}
   const t=[...e3Dims.children].find(q=>q.dataset.id===id);if(!t)return;
-  const i=document.createElement('input');i.id='e3DimInp';i.autocomplete='off';i.value=e3DimText(d);i._at=t._at;i._parFx=1;i.title='Valeur, formule (L/2 + 30) ou « nom = valeur »';
+  const i=document.createElement('input');i.id='e3DimInp';i.autocomplete='off';i.value=e3DimText(d);if(e3m()){i.enterKeyHint='done';if(parIsNumber(i.value))i.inputMode='decimal';}i._at=t._at;i._parFx=1;i.title='Valeur, formule (L/2 + 30) ou « nom = valeur »';
   const v0=i.value;let fini=false;
   const fin=ok=>{if(fini)return;fini=true;if(e3DimInp===i)e3DimInp=null;i.remove();if(ok&&i.value!==v0)e3DimCommit(id,i.value);};
   i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();fin(true);}else if(e.key==='Escape'){e.preventDefault();fin(false);}};

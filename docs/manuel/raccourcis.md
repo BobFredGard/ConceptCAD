@@ -4,13 +4,13 @@
 
 **Souris et clavier (PC)**
 
-| | Vue 3D | Esquisse |
-|---|---|---|
-| Clic gauche | sélection (et la fonction qui a créé la face) | dessin, sélection |
-| `Ctrl+clic` | mesure seule, partout (CAO, FAO, assemblage, fonction ouverte), sans rien sélectionner ; aussi depuis un plan du repère (XY, XZ, YZ) ou un plan créé vers une face ou un cylindre — en assemblage, les plans créés des pièces apparaissent tant que `Ctrl` est tenu ; à partir de 3 faces, sélection pour `Suppr` | multi-sélection |
-| Glisser gauche | **en Assembler (V1.7.44) : attrape la pièce et la déplace** selon ses degrés de liberté, `Échap` annule ; ailleurs : rotation autour du point visé ; sur une pièce lourde aussi, elle s'arrête dès qu'on lâche (V1.0.9) | dessin, déplacement d'entités, sélection au cadre |
-| Clic-molette glissé | rotation | rotation autour du dessin |
-| `Ctrl` + molette enfoncée, clic droit glissé | déplacement : le point saisi reste sous le curseur, rien ne glisse après le lâcher (V1.0.8) | déplacement |
+| | Vue 3D | Esquisse | Esquisse 3D |
+|---|---|---|---|
+| Clic gauche | sélection (et la fonction qui a créé la face) | dessin, sélection | poser un point, choisir une ligne ou une valeur |
+| `Ctrl+clic` | mesure seule, partout (CAO, FAO, assemblage, fonction ouverte), sans rien sélectionner ; aussi depuis un plan du repère (XY, XZ, YZ) ou un plan créé vers une face ou un cylindre — en assemblage, les plans créés des pièces apparaissent tant que `Ctrl` est tenu ; à partir de 3 faces, sélection pour `Suppr` | multi-sélection | depuis le bout : tirer une ligne ; sur un point : le déplacer ; ailleurs : tourner la vue |
+| Glisser gauche | **en Assembler (V1.7.44) : attrape la pièce et la déplace** selon ses degrés de liberté, `Échap` annule ; ailleurs : rotation autour du point visé ; sur une pièce lourde aussi, elle s'arrête dès qu'on lâche (V1.0.9) | dessin, déplacement d'entités, sélection au cadre | pincer = zoom, glisser = déplacement |
+| Clic-molette glissé | rotation | rotation autour du dessin | sans effet |
+| `Ctrl` + molette enfoncée, clic droit glissé | déplacement : le point saisi reste sous le curseur, rien ne glisse après le lâcher (V1.0.8) | déplacement | fin de la suite de lignes |
 | Clic droit furtif (V1.8.2, relâché en moins de 0,35 s) | **fonction ouverte** : la valide (comme ✔ Appliquer / ✔ Créer / OK) ; **hors fonction** : relance la dernière fonction utilisée (extrusion, congé, perçage, plan de construction…) | menu contextuel / annuler l'action |
 | Clic droit tenu | menu contextuel (matériau de rendu, masquer, isoler…) ; aussi au clic furtif quand il n'y a rien à valider ni à relancer | — |
 | Molette | zoom vers le curseur ; dans le vide, vers la pièce la plus proche du curseur, sans foncer dessus (V1.0.8) ; même vitesse sur une pièce lourde | zoom sous le curseur |

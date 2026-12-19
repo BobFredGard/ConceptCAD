@@ -511,6 +511,7 @@ function batDlg(){
     asmNotify();if(r.fresh){try{asmFit();}catch(e){}}
     draw();msg.textContent=r.fresh?'✓ « '+r.comp.name+' » créé':'✓ « '+r.comp.name+' » à jour';
     try{faceEl.textContent='« '+r.comp.name+' » : '+r.calc.mem.length+' profilés. Modifiez les lignes ou les réglages puis « Mettre à jour ». Ctrl+Z pour annuler.';}catch(e){}
+    if(e3m()){close();mfmSheetClose();mfmFit();} // téléphone : la fenêtre couvre la vue, place au résultat
   };
   const hd=q('.stdHead');
   hd.onmousedown=e=>{

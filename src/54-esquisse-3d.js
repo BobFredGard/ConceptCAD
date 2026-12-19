@@ -96,8 +96,10 @@ function e3Step(mmpx){ // pas d'arrondi d'un point posé à la souris : environ 
 function e3Target(sk,R,o){
   /* Point visé. R : {o,d} rayon sous la souris (d unitaire), m : [x,y] souris en pixels, proj(P) → [x,y]
      ou null, mmpx. o : {from,pl,ax,len,ang} ; len et ang : valeurs tapées, ou null ;
+     sg : sens imposé sur l'axe (boutons +X, −X du téléphone) ; R.tol : accroches élargies pour le doigt ;
      still : souris immobile depuis le départ, elle ne donne pas de sens (sens positif de l'axe).
      → {p,kind,ax?,ref?} ; kind : 'pt' 'mid' 'line' 'align' 'axis' 'free' 'typed' ; {err} si rien n'est visable. */
+  const tk=R.tol||1; // doigt : accroches plus larges
   const from=o.from||null,F=CG_O_PLANES[o.pl],typed=o.len!=null||o.ang!=null;
   const dpx=P=>{const q=R.proj(P);return q?Math.hypot(q[0]-R.m[0],q[1]-R.m[1]):1e9;};
   const same=P=>!!from&&e3Len(e3Sub(P,from))<=E3_TOL;
@@ -106,14 +108,14 @@ function e3Target(sk,R,o){
   const step=e3Step(R.mmpx),rnd=v=>Math.round(v/step)*step;
   let hit=null;
   if(!o.noSnap){
-    const L=sk.lines.map(l=>[sk.pts[l.a],sk.pts[l.b]]),a=near(P0,12);
+    const L=sk.lines.map(l=>[sk.pts[l.a],sk.pts[l.b]]),a=near(P0,12*tk);
     if(a)hit={p:a.slice(),kind:'pt'};
     else{
-      const m=near(L.map(s=>s[0].map((c,i)=>(c+s[1][i])/2)),9);
+      const m=near(L.map(s=>s[0].map((c,i)=>(c+s[1][i])/2)),9*tk);
       if(m)hit={p:e3Rp(m),kind:'mid'};
       else{
         // point d'une ligne : le plus proche du rayon (une ligne qui part du point de départ ne compte pas)
-        const q=near(L.filter(s=>!same(s[0])&&!same(s[1])).map(s=>{const u=e3Sub(s[1],s[0]),l=e3Len(u),t=e3OnAxis(R,s[0],u.map(c=>c/l));return t==null?null:e3Mad(s[0],u,Math.max(0,Math.min(1,t/l)));}).filter(Boolean),7);
+        const q=near(L.filter(s=>!same(s[0])&&!same(s[1])).map(s=>{const u=e3Sub(s[1],s[0]),l=e3Len(u),t=e3OnAxis(R,s[0],u.map(c=>c/l));return t==null?null:e3Mad(s[0],u,Math.max(0,Math.min(1,t/l)));}).filter(Boolean),7*tk);
         if(q)hit={p:e3Rp(q),kind:'line'};
       }
     }
@@ -149,7 +151,7 @@ function e3Target(sk,R,o){
     const q=!o.still&&T.p&&!same(T.p)?T.p:null,c=q?e3Dir(o.pl,from,q):{len:100,ang:0};
     const len=o.len!=null?o.len:Math.max(step,rnd(c.len));
     if(o.ang!=null)T={p:e3Polar(o.pl,from,len,o.ang),kind:'typed'};
-    else{const d=q?e3Sub(q,from):o.ax?E3_AX[o.ax]:F.u;T={p:e3Mad(from,d,len/e3Len(d)),kind:'typed'};}
+    else{const d=o.ax&&o.sg?e3Mul(E3_AX[o.ax],o.sg):q?e3Sub(q,from):o.ax?E3_AX[o.ax]:F.u;T={p:e3Mad(from,d,len/e3Len(d)),kind:'typed'};}
   }
   if(T.p){T.p=e3Rp(T.p);if(from){const ax=e3AxOf(from,T.p);if(ax)T.ax=ax;}}
   return T;

@@ -72,7 +72,7 @@
 
 ## Esquisse 3D
 
-V1.10.0, cotes en V1.11.0. Des lignes dans l'espace, sans plan de départ, pour dessiner un [bâti en profilés](assemblage.md) d'un seul coup.
+V1.10.0, cotes en V1.11.0, au doigt en V1.12.0 (voir [Téléphone et tablette](telephone.md)). Des lignes dans l'espace, sans plan de départ, pour dessiner un [bâti en profilés](assemblage.md) d'un seul coup.
 
 - **Ouvrir** : bouton **Esquisse** sans rien de sélectionné, puis **3D** (ou **À plat** pour l'esquisse habituelle). Un plan ou une face sélectionné ouvre directement l'esquisse à plat.
 - **Tracer** : cliquez l'origine ou un point déjà tracé, puis le point suivant. La vue tourne comme d'habitude.
@@ -89,7 +89,7 @@ V1.10.0, cotes en V1.11.0. Des lignes dans l'espace, sans plan de départ, pour 
 - **Modifier** : un point se glisse dans le plan choisi, sans jamais défaire une cote. Un clic sur une ligne la choisit : longueur, trait de construction, effacer. Un second clic en fait partir une autre ligne.
 - **Retrouver** : l'esquisse 3D est dans l'arbre et dans l'historique ; double-clic pour la rouvrir. Elle ne recalcule jamais la pièce.
 - **Hauteur d'une traverse** : tracez un trait de **construction** de cette hauteur au pied du montant, puis partez de son bout. Le montant reste d'une seule pièce.
-- **Limites** : un bâti déjà construit ne suit pas l'esquisse tout seul, reconstruisez-le après une modification ; pas d'accroche aux pièces déjà posées ; sur PC seulement. Un fichier réenregistré par une version plus ancienne perd son esquisse 3D (le bâti reste).
+- **Limites** : un bâti déjà construit ne suit pas l'esquisse tout seul, reconstruisez-le après une modification ; pas d'accroche aux pièces déjà posées. Un fichier réenregistré par une version plus ancienne perd son esquisse 3D (le bâti reste).
 
 ---
 

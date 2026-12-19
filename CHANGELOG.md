@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1079 versions**, de `2026-09-28b` à `V1.11.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1080 versions**, de `2026-09-28b` à `V1.12.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12767,3 +12767,15 @@ Fred : « Et le même outil de cotation » (esquisse 3D du bâti)
   pièce ; une valeur affichée sur un coin empêchait de l'attraper.
 - Pas encore : accroche aux pièces posées, téléphone ; un bâti construit ne suit pas l'esquisse tout seul.
 - Tests : test_esquisse3d (82 contrôles, dont 143 lignes cotées puis modifiées), tests/browser/esquisse-3d.
+
+## V1.12.0 - Esquisse 3D et bâti au doigt, sur téléphone (19/12/2026)
+
+Fred : « Cette idée du téléphone sera pour la version smartphone »
+
+- **Esquisse 3D au doigt** (55-esquisse-3d-telephone, gestes dans 99-mobile) : barre en bas avec directions +X à −Z, longueur,
+  angle, plans, cotes, relations ; ligne tirée depuis son bout, posée au lever ; accroches élargies ; vue recadrée quand un
+  bout sort de l'écran ; barre au-dessus du clavier. Même modèle et mêmes cotes que sur PC.
+- **Fenêtres des composants** (normalisés, profilés, bâti) à la taille de l'écran : avant, elles en sortaient à gauche.
+  Après « Créer le bâti », la fenêtre se ferme et la vue se cadre.
+- « Cadrer » en Assembler visait la pièce, absente de cette vue : il cadre les composants.
+- Tests : tests/browser/esquisse-3d-telephone (événements tactiles, écran 390 × 780 et 780 × 390, cadre tracé, coté, bâti).

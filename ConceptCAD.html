@@ -413,7 +413,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.11.0';
+const APP_VER='V1.12.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -33031,6 +33031,7 @@ function batDlg(){
     asmNotify();if(r.fresh){try{asmFit();}catch(e){}}
     draw();msg.textContent=r.fresh?'✓ « '+r.comp.name+' » créé':'✓ « '+r.comp.name+' » à jour';
     try{faceEl.textContent='« '+r.comp.name+' » : '+r.calc.mem.length+' profilés. Modifiez les lignes ou les réglages puis « Mettre à jour ». Ctrl+Z pour annuler.';}catch(e){}
+    if(e3m()){close();mfmSheetClose();mfmFit();} // téléphone : la fenêtre couvre la vue, place au résultat
   };
   const hd=q('.stdHead');
   hd.onmousedown=e=>{
@@ -46525,8 +46526,10 @@ function e3Step(mmpx){ // pas d'arrondi d'un point posé à la souris : environ 
 function e3Target(sk,R,o){
   /* Point visé. R : {o,d} rayon sous la souris (d unitaire), m : [x,y] souris en pixels, proj(P) → [x,y]
      ou null, mmpx. o : {from,pl,ax,len,ang} ; len et ang : valeurs tapées, ou null ;
+     sg : sens imposé sur l'axe (boutons +X, −X du téléphone) ; R.tol : accroches élargies pour le doigt ;
      still : souris immobile depuis le départ, elle ne donne pas de sens (sens positif de l'axe).
      → {p,kind,ax?,ref?} ; kind : 'pt' 'mid' 'line' 'align' 'axis' 'free' 'typed' ; {err} si rien n'est visable. */
+  const tk=R.tol||1; // doigt : accroches plus larges
   const from=o.from||null,F=CG_O_PLANES[o.pl],typed=o.len!=null||o.ang!=null;
   const dpx=P=>{const q=R.proj(P);return q?Math.hypot(q[0]-R.m[0],q[1]-R.m[1]):1e9;};
   const same=P=>!!from&&e3Len(e3Sub(P,from))<=E3_TOL;
@@ -46535,14 +46538,14 @@ function e3Target(sk,R,o){
   const step=e3Step(R.mmpx),rnd=v=>Math.round(v/step)*step;
   let hit=null;
   if(!o.noSnap){
-    const L=sk.lines.map(l=>[sk.pts[l.a],sk.pts[l.b]]),a=near(P0,12);
+    const L=sk.lines.map(l=>[sk.pts[l.a],sk.pts[l.b]]),a=near(P0,12*tk);
     if(a)hit={p:a.slice(),kind:'pt'};
     else{
-      const m=near(L.map(s=>s[0].map((c,i)=>(c+s[1][i])/2)),9);
+      const m=near(L.map(s=>s[0].map((c,i)=>(c+s[1][i])/2)),9*tk);
       if(m)hit={p:e3Rp(m),kind:'mid'};
       else{
         // point d'une ligne : le plus proche du rayon (une ligne qui part du point de départ ne compte pas)
-        const q=near(L.filter(s=>!same(s[0])&&!same(s[1])).map(s=>{const u=e3Sub(s[1],s[0]),l=e3Len(u),t=e3OnAxis(R,s[0],u.map(c=>c/l));return t==null?null:e3Mad(s[0],u,Math.max(0,Math.min(1,t/l)));}).filter(Boolean),7);
+        const q=near(L.filter(s=>!same(s[0])&&!same(s[1])).map(s=>{const u=e3Sub(s[1],s[0]),l=e3Len(u),t=e3OnAxis(R,s[0],u.map(c=>c/l));return t==null?null:e3Mad(s[0],u,Math.max(0,Math.min(1,t/l)));}).filter(Boolean),7*tk);
         if(q)hit={p:e3Rp(q),kind:'line'};
       }
     }
@@ -46578,7 +46581,7 @@ function e3Target(sk,R,o){
     const q=!o.still&&T.p&&!same(T.p)?T.p:null,c=q?e3Dir(o.pl,from,q):{len:100,ang:0};
     const len=o.len!=null?o.len:Math.max(step,rnd(c.len));
     if(o.ang!=null)T={p:e3Polar(o.pl,from,len,o.ang),kind:'typed'};
-    else{const d=q?e3Sub(q,from):o.ax?E3_AX[o.ax]:F.u;T={p:e3Mad(from,d,len/e3Len(d)),kind:'typed'};}
+    else{const d=o.ax&&o.sg?e3Mul(E3_AX[o.ax],o.sg):q?e3Sub(q,from):o.ax?E3_AX[o.ax]:F.u;T={p:e3Mad(from,d,len/e3Len(d)),kind:'typed'};}
   }
   if(T.p){T.p=e3Rp(T.p);if(from){const ax=e3AxOf(from,T.p);if(ax)T.ax=ax;}}
   return T;
@@ -46656,7 +46659,7 @@ function e3DimsTick(){ // à chaque image : les valeurs suivent la vue
   const pose=t=>{v.copy(t._at).project(camera);const x=r.left+(v.x+1)/2*r.width,y=r.top+(1-v.y)/2*r.height,ok=Math.abs(v.z)<1&&x>r.left&&x<r.right&&y>r.top&&y<r.bottom;
     t.style.transform='translate(-50%,-50%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';t.style.visibility=ok?'':'hidden';};
   for(const t of e3Dims.children)pose(t);
-  if(e3DimInp)pose(e3DimInp);
+  if(e3DimInp&&!e3m())pose(e3DimInp); // téléphone : champ fixe en haut, hors du clavier
 }
 function e3DimsQuit(){if(e3DimInp){const i=e3DimInp;e3DimInp=null;i.remove();}if(e3Dims)e3Dims.remove();e3Dims=null;e3StMem={k:'',v:null};}
 function e3OffAt(e,s,d){ // écart entre la ligne cotée et la souris, dans le plan de l'écran
@@ -46669,7 +46672,7 @@ function e3OffAt(e,s,d){ // écart entre la ligne cotée et la souris, dans le p
 function e3DimHit(e){ // valeur sous la souris ; un point du tracé passe toujours avant, et rien ne gêne une ligne en cours
   const m=e3Mode,s=e3Cur();if(!s||!e3Dims||m.from)return null;
   if(pointEcranProche(e,Object.keys(s.pts).map(k=>e3V(s.pts[k])),10)>=0)return null;
-  return [...e3Dims.children].reverse().find(t=>{if(t.style.visibility==='hidden')return false;const r=t.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;})||null;
+  return [...e3Dims.children].reverse().find(t=>{if(t.style.visibility==='hidden')return false;const r=t.getBoundingClientRect();const k=e3m()?8:0;return e.clientX>=r.left-k&&e.clientX<=r.right+k&&e.clientY>=r.top-k&&e.clientY<=r.bottom+k;})||null;
 }
 function e3DimGrab(e,id){ // appui sur une valeur : la glisser la déplace ; un simple clic arrive ensuite dans e3Click
   const s=e3Cur(),x=e.clientX,y=e.clientY;let on=false;if(!s)return;
@@ -46690,7 +46693,7 @@ function e3DimAsk(id){
   m.selD=id;m.selL=null;e3Refresh();renderProps();
   if(d.ref){e3Say('Cote entre parenthèses : les autres cotes et relations la donnent déjà. Pour la changer, modifiez l’une d’elles. Suppr l’efface.');return;}
   const t=[...e3Dims.children].find(q=>q.dataset.id===id);if(!t)return;
-  const i=document.createElement('input');i.id='e3DimInp';i.autocomplete='off';i.value=e3DimText(d);i._at=t._at;i._parFx=1;i.title='Valeur, formule (L/2 + 30) ou « nom = valeur »';
+  const i=document.createElement('input');i.id='e3DimInp';i.autocomplete='off';i.value=e3DimText(d);if(e3m()){i.enterKeyHint='done';if(parIsNumber(i.value))i.inputMode='decimal';}i._at=t._at;i._parFx=1;i.title='Valeur, formule (L/2 + 30) ou « nom = valeur »';
   const v0=i.value;let fini=false;
   const fin=ok=>{if(fini)return;fini=true;if(e3DimInp===i)e3DimInp=null;i.remove();if(ok&&i.value!==v0)e3DimCommit(id,i.value);};
   i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();fin(true);}else if(e.key==='Escape'){e.preventDefault();fin(false);}};
@@ -46770,7 +46773,7 @@ let e3Mode=null; // {doc,id,fresh,pl,from,ax,len,ang,aux,T,selL,trail,ev,drag}
 const E3_PL={XY:'Dessus',XZ:'Face',YZ:'Droite'},E3_COL={x:0xff453a,y:0x30d158,z:0x0a84ff};
 let e3Stat=null,e3Hov=null,e3Tri=null,e3Bar=null,e3Lab=null,e3Raf=0;
 const e3F=v=>String(+(+v).toFixed(2)).replace('.',',');
-const e3Say=t=>{try{faceEl.textContent=t;}catch(e){}};
+const e3Say=t=>{try{faceEl.textContent=e3mTxt(t);}catch(e){}};
 const e3V=P=>new THREE.Vector3(P[0],P[1],P[2]);
 function e3Ic(){const s=typeof mfI==='function'?mfI('sketch3d',14):null;return s||'✏️';}
 function e3Txt(s){const n=s.lines.length;return 'esquisse 3D · '+n+' ligne'+(n>1?'s':'');}
@@ -46782,14 +46785,14 @@ function e3Cur(){ // esquisse ouverte ; document remplacé ou esquisse disparue 
 }
 /* ── ouvrir, fermer ── */
 function e3Choix(){
-  // bouton Esquisse sans rien de choisi : « À plat » ou « 3D » (téléphone : à plat, le tracé 3D y viendra ensuite)
-  if((typeof mfmOn!=='undefined'&&mfmOn)||asmMode==='asm'){newSketch('XY');return;}
+  // bouton Esquisse sans rien de choisi : « À plat » ou « 3D »
+  if(asmMode==='asm'){newSketch('XY');return;}
   const old=document.getElementById('e3Ask');if(old){old.remove();return;}
-  e3Css();
+  e3Css();if(e3m())e3mCss();
   const w=document.createElement('div');w.id='e3Ask';
   w.innerHTML='<b>Nouvelle esquisse</b><div><button type="button" data-k="2"><b>À plat</b><span>Sur le plan du dessus. Pour un autre plan, choisissez-le d’abord.</span></button>'+
     '<button type="button" data-k="3"><b>3D</b><span>Des lignes dans l’espace, pour un bâti en profilés.</span></button></div>';
-  const fin=()=>{w.remove();window.removeEventListener('keydown',key,true);document.removeEventListener('pointerdown',out,true);};
+  const fin=()=>{w.remove();window.removeEventListener('keydown',key,true);window.removeEventListener('pointerdown',out,true);};
   const go=k=>{fin();if(k==='3')e3Open(null);else newSketch('XY');};
   const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fin();}
     else if(!e.ctrlKey&&!e.metaKey&&(e.key==='2'||e.key==='3')){e.preventDefault();e.stopPropagation();go(e.key);}};
@@ -46797,7 +46800,7 @@ function e3Choix(){
   w.querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.k));
   document.body.appendChild(w);
   const r=renderer.domElement.getBoundingClientRect();w.style.left=Math.max(8,r.left+r.width/2-w.offsetWidth/2)+'px';w.style.top=r.top+70+'px';
-  window.addEventListener('keydown',key,true);document.addEventListener('pointerdown',out,true);
+  window.addEventListener('keydown',key,true);window.addEventListener('pointerdown',out,true);
   w.querySelector('[data-k="2"]').focus();
 }
 function e3Open(id){
@@ -46813,12 +46816,12 @@ function e3Open(id){
   e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,tool:null,pick:[],selD:null,T:null,selL:null,trail:[],ev:null,drag:null};
   sel={kind:'sketch3d',id:s.id};treeSel=[];
   try{clearHover();}catch(e){}
-  e3BarMake();renderTree();renderProps();e3Refresh();
+  e3BarMake();if(e3m())e3mOpen();renderTree();renderProps();e3Refresh();
   e3Say(fresh?'Esquisse 3D : cliquez l’origine pour commencer. La vue tourne comme d’habitude.':'« '+s.name+' » : cliquez un point pour en faire partir une ligne, ou une ligne pour la modifier.');
   return true;
 }
 function e3Quit(){ // retire tout ce que le tracé affiche, sans toucher au document
-  e3Mode=null;e3DimsQuit();
+  e3Mode=null;e3DimsQuit();e3mQuit();
   [e3Stat,e3Hov].forEach(e3Wipe);e3Stat=e3Hov=null;
   if(e3Tri){e3Wipe(e3Tri.userData.planeGroup);e3Wipe(e3Tri);e3Tri=null;}
   if(e3Bar)e3Bar.remove();if(e3Lab)e3Lab.remove();e3Bar=e3Lab=null;
@@ -46836,6 +46839,7 @@ function e3Close(){
     c3Dirty();e3Say('Esquisse 3D vide : rien n’est gardé.');
   }else if(s){sel={kind:'sketch3d',id:s.id};e3Say('« '+s.name+' » : '+s.lines.length+' ligne'+(s.lines.length>1?'s':'')+'. « Bâti en profilés » pose un profilé sur chacune.');}
   sk3dRedessine();renderTree();renderProps();
+  if(e3m()&&s&&s.lines.length){document.getElementById('mfmSheet').dataset.h='peek';mfmSheetOpen('props');} // « Bâti en profilés » sous le doigt
 }
 function e3Remove(ids){doc.esq3d=e3List().filter(s=>ids.indexOf(s.id)<0);if(!doc.esq3d.length)delete doc.esq3d;}
 function e3Delete(ids){
@@ -46874,7 +46878,8 @@ function e3Put(T){
     if(e3Len(e3Sub(A,T.p))<=1e-3){e3Say('Longueur nulle : pas de ligne.');return false;}
     e3Say('Cette ligne existe déjà : le tracé repart de son autre bout.');
   }else{m.trail.push({n,from:A});e3Say(e3F(e3LineLen(s,l))+' mm. Cliquez le point suivant, ou tapez une longueur. Clic droit ou Échap : fin de cette suite de lignes.');}
-  m.still=true;m.from=T.p.slice();m.ax=null;m.len=m.ang='';m.T=null;m.selL=null;
+  m.still=true;m.from=T.p.slice();m.ax=null;m.sg=0;m.len=m.ang='';m.T=null;m.selL=null;
+  if(e3m()){m.ev=null;e3mVoir(m.from);}
   e3Refresh();return true;
 }
 function e3AfterUndo(){ // Ctrl+Z / Ctrl+Y pendant le tracé : on repart du bout d'où venait la ligne
@@ -46895,7 +46900,7 @@ function e3Ray(e,base){
   camera.updateMatrixWorld();
   X.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
   const o=X.ray.origin,d=X.ray.direction;
-  return {o:[o.x,o.y,o.z],d:[d.x,d.y,d.z],m:[e.clientX,e.clientY],mmpx:triadWpp(base?e3V(base):controls.target),
+  return {o:[o.x,o.y,o.z],d:[d.x,d.y,d.z],m:[e.clientX,e.clientY],mmpx:triadWpp(base?e3V(base):controls.target),tol:e3m()?2.2:1,
     proj:P=>{v.set(P[0],P[1],P[2]).project(camera);return Math.abs(v.z)>=1?null:[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height];}};
 }
 function e3Val(t){ // champ : null si vide, NaN si illisible
@@ -46907,7 +46912,7 @@ function e3Aim(e){
   const m=e3Mode,s=e3Cur();if(!s)return {err:''};
   const len=m.from?e3Val(m.len):null,ang=m.from?e3Val(m.ang):null;
   if(Number.isNaN(len)||Number.isNaN(ang))return {err:'Longueur ou angle illisible.'};
-  return e3Target(s,e3Ray(e||m.ev||e3Mid(),m.from),{from:m.from,pl:m.pl,ax:m.ax,len,ang,still:m.still});
+  return e3Target(s,e3Ray(e||m.ev||e3Mid(),m.from),{from:m.from,pl:m.pl,ax:m.ax,sg:m.sg,len,ang,still:m.still});
 }
 function e3PlaneAt(e){ // petit plan du repère sous la souris
   if(!e3Tri||!e3Tri.visible)return null;
@@ -46950,7 +46955,7 @@ function e3DragArm(e){ // appui sur un point : le glisser le déplace dans le pl
   const m=e3Mode,s=e3Cur();if(!s)return false;
   const dh=e3DimHit(e);if(dh){e3DimGrab(e,dh.dataset.id);return true;}
   if(m.tool)return false;
-  const ids=Object.keys(s.pts),i=pointEcranProche(e,ids.map(k=>e3V(s.pts[k])),10);if(i<0)return false;
+  const ids=Object.keys(s.pts),i=pointEcranProche(e,ids.map(k=>e3V(s.pts[k])),e3m()?24:10);if(i<0)return false;
   m.drag={id:ids[i],pid:e.pointerId,x:e.clientX,y:e.clientY,P0:s.pts[ids[i]].slice(),on:false};
   return true;
 }
@@ -46992,7 +46997,7 @@ function e3Stop(){ // clic droit, Échap : fin de la suite de lignes en cours ; 
   const m=e3Mode;if(!m)return false;
   if(m.tool){if(m.pick.length){m.pick=[];e3Refresh();}else e3Tool(m.tool);return true;}
   if(m.selD){m.selD=null;e3Refresh();renderProps();return true;}
-  if(m.len||m.ang||m.ax){m.len=m.ang='';m.ax=null;e3Blur();e3Refresh();return true;}
+  if(m.len||m.ang||m.ax){m.len=m.ang='';m.ax=null;m.sg=0;e3Blur();e3Refresh();return true;}
   if(m.from||m.selL){m.from=m.selL=m.T=null;e3Blur();e3Refresh();renderProps();e3Say('Cliquez un autre point de départ, ou « Terminer » (Échap).');return true;}
   return false;
 }
@@ -47093,7 +47098,7 @@ function e3HoverPaint(){ // ligne en cours, accroche, étiquette près de la sou
   }else if(onPl)txt='Plan « '+E3_PL[pl]+' »';
   else if(T&&T.err)txt=T.err;
   if(dh)txt=dh._tip;
-  if(e3Lab){e3Lab.textContent=txt;e3Lab.style.display=txt&&m.ev?'block':'none';if(m.ev){e3Lab.style.left=m.ev.clientX+16+'px';e3Lab.style.top=m.ev.clientY+18+'px';}}
+  if(e3Lab){e3Lab.textContent=txt;e3Lab.style.display=txt&&m.ev?'block':'none';if(m.ev){e3Lab.style.left=m.ev.clientX+16+'px';e3Lab.style.top=m.ev.clientY+(e3m()?-64:18)+'px';}}
   try{renderer.domElement.style.cursor=dh||onPl||(!m.from&&T&&T.kind&&T.kind!=='free')?'pointer':'crosshair';}catch(e){}
   viewWake();
 }
@@ -47115,8 +47120,9 @@ function e3Css(){
 function e3BarMake(){
   e3Css();
   const b=e3Bar=document.createElement('div');b.id='e3Bar';
+  if(e3m())e3mBar(b);
   const btn=(a,v,t,tip)=>'<button type="button" data-a="'+a+'" data-k="'+v+'" title="'+tip+'">'+t+'</button>';
-  b.innerHTML='<b>Esquisse 3D</b><span class="sep"></span>'+
+  if(!e3m())b.innerHTML='<b>Esquisse 3D</b><span class="sep"></span>'+
     Object.keys(E3_PL).map(k=>btn('pl',k,E3_PL[k],'Plan des points suivants (aussi sur le petit repère)')).join('')+'<span class="sep"></span>'+
     ['x','y','z'].map(k=>btn('ax',k,k.toUpperCase(),'Le long de l’axe '+k.toUpperCase()+' (touche '+k.toUpperCase()+')')).join('')+'<span class="sep"></span>'+
     '<label>Longueur <input data-v="len" inputmode="decimal" autocomplete="off" title="Longueur en mm, puis Entrée"></label><label>Angle <input data-v="ang" inputmode="decimal" autocomplete="off" title="Angle dans le plan choisi, en degrés"></label><span class="sep"></span>'+
@@ -47125,7 +47131,7 @@ function e3BarMake(){
   b.addEventListener('click',e=>{
     const q=e.target.closest('button'),m=e3Mode;if(!q||!m)return;
     const a=q.dataset.a;q.blur();
-    if(a==='pl')e3SetPl(q.dataset.k);else if(a==='ax')e3SetAx(q.dataset.k);else if(a==='aux'){m.aux=!m.aux;e3BarSync();}else if(a==='tool')e3Tool(q.dataset.k);else if(a==='fin')e3Close();
+    if(a==='pl')e3SetPl(q.dataset.k);else if(a==='ax')e3SetAx(q.dataset.k);else if(a==='aux'){m.aux=!m.aux;e3BarSync();}else if(a==='tool')e3Tool(q.dataset.k);else if(a==='fin')e3Close();else e3mAct(a,q.dataset.k);
   });
   b.querySelectorAll('input').forEach(i=>{i._parFx=1;i.oninput=()=>{const m=e3Mode;if(!m)return;m[i.dataset.v]=i.value;if(i.dataset.v==='ang'&&i.value)m.ax=null;if(!m.from&&i.value)e3Say('Cliquez d’abord le point de départ.');e3BarSync();e3HoverPaint();};});
   document.body.appendChild(b);
@@ -47135,6 +47141,7 @@ function e3BarSync(){
   const m=e3Mode,b=e3Bar;if(!m||!b)return;
   b.querySelectorAll('button[data-a]').forEach(q=>{const a=q.dataset.a,on=a==='pl'?q.dataset.k===m.pl&&!m.ax:a==='ax'?q.dataset.k===m.ax:a==='tool'?q.dataset.k===m.tool:a==='aux'&&m.aux;q.setAttribute('aria-pressed',on?'true':'false');});
   b.querySelectorAll('input').forEach(i=>{if(i.value!==m[i.dataset.v])i.value=m[i.dataset.v];if(!m.from)i.placeholder='';});
+  if(e3m()){e3mSync();return;}
   // sous les boutons de vue, entre l'arbre et le panneau ; sur deux rangées si la place manque
   const r=renderer.domElement.getBoundingClientRect(),q=id=>{const e=document.getElementById(id),c=e&&e.getBoundingClientRect();return c&&c.width>40&&c.height>40?c:null;};
   let g=r.left+10,d=r.right-10;const A=q('treeOverlay'),P=q('propsWrap');
@@ -47146,7 +47153,7 @@ function e3BarSync(){
 function e3RenderProps(p){
   const id=e3Mode?e3Mode.id:sel.id,s=e3Get(id);if(!s)return;
   const mk=(tag,cls,txt)=>{const d=document.createElement(tag);if(cls)d.className=cls;if(txt!=null)d.textContent=txt;return d;};
-  const note=t=>p.appendChild(mk('div','pnl-note',t));
+  const note=t=>p.appendChild(mk('div','pnl-note',e3mTxt(t)));
   const row=(lab,c)=>{const r=mk('div','pnl-row');r.appendChild(mk('label',null,lab));r.appendChild(c);p.appendChild(r);};
   const btns=list=>{const d=mk('div','pnl-btns');list.forEach(([t,fn,cls])=>{const b=mk('button',cls||null,t);b.onclick=fn;d.appendChild(b);});p.appendChild(d);};
   const chk=(v,fn)=>{const c=document.createElement('input');c.type='checkbox';c.checked=v;c.onchange=()=>fn(c.checked);return c;};
@@ -47171,6 +47178,121 @@ function e3RenderProps(p){
   e3PanelRels(p,s,l,mk);
   btns([['🗑 Effacer la ligne',()=>e3DelSel(),'danger']]);
 }
+
+/* ═══════════════ 55-esquisse-3d-telephone.js — esquisse 3d telephone ═══════════════ */
+/* ---------- esquisse 3D au doigt (V1.12.0) ----------
+   Interface téléphone seulement (99-mobile) ; tracé, cotes et calcul : 54 et 55, les mêmes que sur PC.
+   Fred, 19/12 : « Cette idée du téléphone sera pour la version smartphone » (boutons de plan, de direction, longueur).
+   Toucher : poser un point, choisir une ligne ou une valeur. Tirer depuis le bout de la ligne : tracer, le point
+   est posé au lever. Glisser un point (aucune ligne en cours) : le déplacer. Glisser ailleurs : tourner la vue ;
+   deux doigts : zoom et déplacement. Toucher le bout, « Fin », ou appui long : fin de la suite de lignes. */
+function e3m(){try{return mfmOn===true;}catch(e){return false;}}
+function e3mTxt(t){ // messages du PC, dits pour le doigt
+  return !e3m()?t:String(t)
+    .replace(/ ; ou tapez une longueur, Tab, un angle, Entrée\. X, Y, Z : le long d’un axe\./,', tirez depuis ce point, ou choisissez une direction et une longueur en bas.')
+    .replace(/ Clic droit ou Échap : fin de cette suite de lignes\./,' « Fin » termine cette suite de lignes.')
+    .replace(/, ou tapez une longueur\./,', ou donnez une longueur en bas.')
+    .replace(/ Puis un clic, ou une longueur, Tab, un angle, Entrée\./,' Puis touchez le point suivant, ou donnez une direction et une longueur en bas.')
+    .replace(/, Suppr l’efface, D pose une cote\./,', 🗑 l’efface.').replace(/ Suppr l’efface\./,' 🗑 l’efface.')
+    .replace(/ {2}— {2}Ctrl\+Z pour annuler\./,' La flèche du haut annule.').replace(/ D : poser une cote\./,' « Cote » pose une cote.')
+    .replace(/, ou Échap\./,', ou retouchez le bouton.').replace(/ \(Échap\)/,'')
+    .replace(/Un clic sur une ligne la choisit/,'Toucher une ligne la choisit').replace(/Recliquez dessus/,'Retouchez-la').replace(/Cliquez/g,'Touchez').replace(/cliquez/g,'touchez');
+}
+function e3mCss(){
+  if(document.getElementById('e3mCss'))return;
+  const st=document.createElement('style');st.id='e3mCss';
+  st.textContent=[
+  'body.mf-mobile.mf-e3 #mfmNav{display:none}',
+  'body.mf-mobile.mf-e3 #mfmSheet{bottom:0;z-index:62;background:rgba(18,20,25,.96)}','body.mf-mobile.mf-e3[data-theme="clair"] #mfmSheet{background:rgba(255,255,255,.97)}',
+  'body.mf-mobile #e3Bar{left:0;right:0;bottom:0;top:auto;max-width:none;border-radius:14px 14px 0 0;border-width:1px 0 0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px;flex-direction:column;align-items:stretch;background:rgba(20,22,27,.92);color:#eceef2}',
+  'body.mf-mobile[data-theme="clair"] #e3Bar{background:rgba(255,255,255,.95);color:#1c1c1e}',
+  'body.mf-mobile #e3Bar .r{display:flex;gap:6px;align-items:center}',
+  'body.mf-mobile #e3Bar .r>button{flex:1 1 0;min-width:0;min-height:42px;padding:2px 4px;font-size:.84rem;white-space:nowrap}',
+  'body.mf-mobile #e3Bar .r>button:disabled{opacity:.35}',
+  'body.mf-mobile #e3Bar label{flex:1 1 0;min-width:0;font-size:.74rem}',
+  'body.mf-mobile #e3Bar input{flex:1;min-width:0;width:40px;min-height:40px;font-size:16px}', // 16 px : pas de zoom automatique sur iPhone
+  'body.mf-mobile #e3Ask{left:12px!important;right:12px;top:26dvh!important}',
+  'body.mf-mobile #e3Ask button{flex:1;width:auto;min-height:96px}',
+  'body.mf-mobile #e3DimInp{left:50%;top:calc(88px + env(safe-area-inset-top));transform:translateX(-50%);width:200px;min-height:44px;font-size:18px;visibility:visible}',
+  'body.mf-mobile #e3Dims .e3Dim{font-size:.82rem;padding:3px 8px}',
+  '.mfmE3Only{display:none!important}body.mf-mobile.mf-e3 .mfmE3Only{display:flex!important}body.mf-mobile.mf-e3 .mfmSkHide{display:none!important}',
+  '#mfmE3Ok{color:#fff!important;background:var(--primary)!important;padding:4px 12px!important;font-weight:600}',
+  '@media (orientation:landscape){body.mf-mobile #e3Bar{flex-direction:row;flex-wrap:wrap}body.mf-mobile #e3Bar .r{flex:1 1 300px}body.mf-mobile #e3Bar .r>button{min-height:38px}body.mf-mobile.mf-e3 .layout{left:0}body.mf-mobile.mf-e3 #mfmTop{left:0}}'
+  ].join('\n');
+  document.head.appendChild(st);
+}
+function e3mBar(b){
+  e3mCss();
+  const B=(a,k,t,tip)=>'<button type="button" data-a="'+a+'" data-k="'+k+'" title="'+tip+'">'+t+'</button>';
+  b.innerHTML='<div class="r">'+['x','y','z'].map(k=>B('dir','+'+k,'+'+k.toUpperCase(),'Dans le sens de '+k.toUpperCase())+B('dir','-'+k,'−'+k.toUpperCase(),'Dans le sens opposé à '+k.toUpperCase())).join('')+'</div>'+
+    '<div class="r"><label>Long. <input data-v="len" inputmode="decimal" enterkeyhint="done" autocomplete="off"></label><label>Angle <input data-v="ang" inputmode="decimal" enterkeyhint="done" autocomplete="off"></label><button type="button" class="primary" data-a="put" style="flex:0 0 84px">Poser</button></div>'+
+    '<div class="r">'+Object.keys(E3_PL).map(k=>B('pl',k,E3_PL[k],'Plan des points suivants')).join('')+B('aux','','Constr.','Trait de construction : sans profilé')+'</div>'+
+    '<div class="r">'+B('tool','dim','Cote','Deux points, une ligne ou deux lignes')+B('tool','par','∥','Parallèle')+B('tool','perp','⊥','Perpendiculaire')+B('tool','eq','=','Même longueur')+B('stop','','Fin','Fin de cette suite de lignes')+B('del','','🗑','Effacer la ligne ou la cote choisie')+'</div>';
+}
+function e3mAct(a,k){ // boutons propres au téléphone
+  const m=e3Mode;if(!m)return;
+  if(a==='dir'){
+    if(!m.from){e3Say('Cliquez d’abord le point de départ.');return;}
+    const ax=k[1],sg=k[0]==='-'?-1:1,off=m.ax===ax&&m.sg===sg;
+    m.ax=off?null:ax;m.sg=off?0:sg;m.ang='';m.ev=null;m.tool=null;m.pick=[];e3Refresh();
+    if(!off&&!m.len)e3Bar.querySelector('[data-v=len]').focus();
+  }else if(a==='put'){
+    if(!m.from)e3Say('Cliquez d’abord le point de départ.');
+    else if(!m.len&&!m.ang)e3Say('Donnez une longueur, ou touchez le point suivant dans la vue.');
+    else{m.ev=null;if(e3Put(e3Aim()))e3Blur();}
+  }else if(a==='stop')e3Stop();
+  else if(a==='del')e3DelSel();
+}
+function e3mSync(){
+  const m=e3Mode,b=e3Bar;
+  b.querySelectorAll('[data-a=dir]').forEach(q=>q.setAttribute('aria-pressed',m.ax===q.dataset.k[1]&&(m.sg||1)===(q.dataset.k[0]==='-'?-1:1)?'true':'false'));
+  b.querySelector('[data-a=stop]').disabled=!(m.from||m.tool);b.querySelector('[data-a=del]').disabled=!(m.selL||m.selD);
+  // clavier ouvert : la barre reste juste au-dessus
+  const v=window.visualViewport;b.style.bottom=(v?Math.max(0,Math.round(window.innerHeight-v.height-v.offsetTop)):0)+'px';
+}
+function e3mOpen(){
+  document.body.classList.add('mf-e3');mfmSheetClose();
+  if(!document.getElementById('mfmE3Ok')){ // barre du haut : liste, terminer
+    const top=document.getElementById('mfmTop'),add=b=>{b.classList.add('mfmE3Only');return b;};
+    const sp=document.createElement('span');sp.style.flex='1';add(sp);top.insertBefore(sp,document.getElementById('mfmName'));
+    add(mfmBtn(top,'fit','',()=>mfmFit())).title='Cadrer';add(mfmBtn(top,'views','',b=>mfmViewsMenu(b))).title='Vues';
+    add(mfmBtn(top,'props','',()=>mfmSheetToggle('props'),'mfmE3List')).title='Ligne ou cote choisie';
+    const ok=document.createElement('button');ok.id='mfmE3Ok';ok.textContent='✔ Terminer';ok.onclick=()=>e3Close();top.appendChild(add(ok));
+    if(window.visualViewport)['resize','scroll'].forEach(k=>window.visualViewport.addEventListener(k,()=>{if(e3Mode)e3mSync();}));
+  }
+}
+function e3mQuit(){document.body.classList.remove('mf-e3');}
+function e3mVoir(P){ // nouveau bout hors de la partie visible : la vue se recadre
+  const r=renderer.domElement.getBoundingClientRect(),v=e3V(P).project(camera),x=r.left+(v.x+1)/2*r.width,y=r.top+(1-v.y)/2*r.height;
+  if(Math.abs(v.z)>=1||x<r.left+16||x>r.right-16||y<r.top+56||y>e3Bar.getBoundingClientRect().top-16)mfmFit();
+}
+/* ── doigt (appelé par mfmTouchWire, 99-mobile) ── */
+function e3mDown(e){ // true : ce doigt ne tourne pas la vue
+  const m=e3Mode,s=e3Cur();if(!s)return false;
+  m.pull=null;
+  if(m.from&&!m.tool&&pointEcranProche(e,[e3V(m.from)],30)===0){m.pull={id:e.pointerId,on:false};return true;}
+  return e3DragArm(e);
+}
+function e3mMove(e,moved){
+  const m=e3Mode;if(!m)return;
+  if(m.pull&&m.pull.id===e.pointerId){if(moved){m.pull.on=true;e3Hover({clientX:e.clientX,clientY:e.clientY,buttons:0});}}
+  else e3DragMove(e);
+}
+function e3mUp(e){ // true : geste fini ici, ce n'est pas un toucher
+  const m=e3Mode;if(!m)return false;
+  const g=m.pull,d=m.drag;m.pull=null;
+  if(g&&g.id===e.pointerId){
+    if(g.on){m.still=false;m.ev={clientX:e.clientX,clientY:e.clientY};const T=e3Aim();m.ev=null;if(e.type==='pointerup')e3Put(T);e3HoverPaint();return true;}
+    if(e.type==='pointerup'){e3Stop();return true;} // toucher le bout : fin de la suite
+  }
+  const on=!!(d&&d.on&&d.pid===e.pointerId);e3DragEnd(e);m.ev=null;m.still=true;return on;
+}
+function e3mCancel(e){ // second doigt, appui long : le geste commencé s'arrête là
+  const m=e3Mode;if(!m)return;m.pull=null;m.ev=null;m.still=true;
+  if(m.drag){if(m.drag.on)e3DragEnd({pointerId:m.drag.pid});else m.drag=null;}
+  e3HoverPaint();
+}
+function e3mTapEnd(){if(e3Mode){e3Mode.ev=null;e3HoverPaint();}} // plus de doigt : plus d'aperçu sous lui
 
 /* ═══════════════ 60-trim-et-souris.js — trim et souris ═══════════════ */
 /* ----- ajuster (trim) : retire le tronçon cliqué entre intersections ----- */
@@ -143955,6 +144077,12 @@ function mfmCss2(){
   '#mfmCreate button:active{background:var(--primary);color:#fff}',
   '#mfmCreate button svg{width:24px;height:24px}',
   '@media (orientation:landscape){#mfmCreate{left:calc(68px + env(safe-area-inset-left));right:auto;width:min(60vw,520px);top:52px;bottom:8px;max-height:none}}',
+  /* V1.12.0 : fenêtres des composants (normalisés, profilés, bâti) à la taille de l'écran ; avant, elles en sortaient à gauche */
+  'body.mf-mobile #stdDlg{left:6px!important;right:6px;top:calc(50px + env(safe-area-inset-top))!important;bottom:calc(6px + env(safe-area-inset-bottom));width:auto;max-width:none}',
+  'body.mf-mobile #stdDlg .stdBody{flex:1;min-height:0;overflow:auto;flex-direction:column;flex-wrap:nowrap}',
+  'body.mf-mobile #stdDlg .stdForm{flex:none;max-height:none!important;overflow:visible!important}body.mf-mobile #stdDlg .stdPrev{flex:none}',
+  'body.mf-mobile #stdDlg .stdForm select,body.mf-mobile #stdDlg .stdForm input:not([type=checkbox]){font-size:16px;min-height:40px}',
+  'body.mf-mobile #stdDlg .stdFoot{flex-wrap:wrap}body.mf-mobile #stdDlg .stdFoot span{flex:1 1 100%}body.mf-mobile #stdDlg .stdFoot button{flex:1 1 auto;min-height:42px}body.mf-mobile #stdDlg .stdHead button{min-width:42px;min-height:38px}',
   /* esquisse : la barre d'outils laisse la place au bandeau d'esquisse */
   'body.mf-mobile.mf-sk #mfmNav{display:none}',
   'body.mf-mobile.mf-sk #mfSkBar{display:block!important;position:fixed;z-index:60;left:0;right:0;bottom:0;margin:0;border-radius:0;border:none;border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;background:rgba(20,22,27,.92)}',
@@ -144017,6 +144145,7 @@ function mfmRun(act){
   try{typeof act==='function'?act():mfClick(act);}catch(e){}
   // la fiche se remplit dans #props : panneau ouvert, réduit si la vue doit rester libre au doigt
   setTimeout(()=>{
+    if(e3Mode||document.getElementById('e3Ask'))return; // esquisse 3D, ou choix « À plat / 3D »
     if(document.body.classList.contains('mf-sk'))return; // esquisse ouverte : son propre écran
     const S=document.getElementById('mfmSheet');if(!S)return;
     S.dataset.h=mfmPicking()?'peek':'half';
@@ -144340,15 +144469,17 @@ function mfmSheetBuild(){
 function mfmFit(){
   try{
     const box=new THREE.Box3();
-    bodies.forEach(b=>{if(b.visible&&b.mesh)box.expandByObject(b.mesh);});
-    doc.sketches.concat(e3List()).forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
+    const asmVue=asmMode==='asm'; // V1.12.0 : en Assembler, les composants (avant : la pièce, absente de cette vue)
+    if(asmVue)asmSceneGet().getObjectByName('asmOcc').traverse(m=>{if(m.isMesh)box.expandByObject(m);});
+    else bodies.forEach(b=>{if(b.visible&&b.mesh)box.expandByObject(b.mesh);});
+    if(!asmVue)doc.sketches.concat(e3List()).forEach(sk=>{const m=scene.getObjectByName('sk_'+sk.id);if(m&&sk.visible!==false)box.expandByObject(m);});
     if(box.isEmpty())return;
     const c=box.getCenter(new THREE.Vector3()),r=(box.getSize(new THREE.Vector3()).length()*0.5)||50;
     const dir=camera.position.clone().sub(controls.target);
     if(dir.lengthSq()<1e-12)dir.set(0.6,-0.6,0.6);
     dir.normalize();
     const H=renderer.domElement.clientHeight||1,W=renderer.domElement.clientWidth||1;
-    const fv=(camera.fov||50)*Math.PI/180,tv=Math.tan(fv/2)*Math.max(0.4,(H-110)/H); // barres : ~110 px
+    const fv=(camera.fov||50)*Math.PI/180,tv=Math.tan(fv/2)*Math.max(0.4,(H-(e3Mode?e3Bar.offsetHeight*2:110))/H); // barres : ~110 px ; esquisse 3D : sa barre
     const s=Math.min(Math.sin(Math.atan(tv)),Math.sin(Math.atan(Math.tan(fv/2)*W/H)));
     const d=r/Math.max(s,0.05)*1.1;
     controls.target.copy(c);camera.position.copy(c).addScaledVector(dir,d);
@@ -144416,19 +144547,19 @@ function mfmTouchWire(){
     const esq=typeof skEdit!=='undefined'&&skEdit;
     if(mfmT.pts.size===1){
       mfmT.tap={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),moved:false};
-      if(!esq&&controls&&controls.enabled!==false&&controls.enableRotate)
+      if(!(!esq&&e3Mode&&e3mDown(e))&&!esq&&controls&&controls.enabled!==false&&controls.enableRotate)
         _fo={id:e.pointerId,x:e.clientX,y:e.clientY,P:orbitPivotAt(e.clientX,e.clientY),x0:e.clientX,y0:e.clientY,vx:0,vy:0,down:true,moved:false};
       cancelLp();
       mfmT.lp=setTimeout(()=>{ // appui long : menu contextuel (pièce, face)
         mfmT.lp=null;const t=mfmT.tap;if(!t||t.moved||mfmT.pts.size!==1)return;
-        mfmT.tap=null;if(_fo){_fo=null;orbitMarkShow(null);}
+        mfmT.tap=null;if(_fo){_fo=null;orbitMarkShow(null);}e3mCancel();
         try{navigator.vibrate&&navigator.vibrate(15);}catch(err){}
         mfmT.eatCtx=performance.now();
         mfmSynth('pointerdown',t.x,t.y,2);mfmSynth('contextmenu',t.x,t.y,2);mfmSynth('pointerup',t.x,t.y,2);
       },550);
     }else if(mfmT.pts.size===2){
       // second doigt : fin de l'orbite et du tap, début du pincement
-      cancelLp();mfmT.tap=null;
+      cancelLp();mfmT.tap=null;e3mCancel();
       if(_fo){_fo=null;orbitMarkShow(null);}
       const [a,b]=[...mfmT.pts.values()];
       const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
@@ -144442,6 +144573,7 @@ function mfmTouchWire(){
     mfmT.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
     const t=mfmT.tap;
     if(t&&t.id===e.pointerId&&Math.hypot(e.clientX-t.x,e.clientY-t.y)>8){t.moved=true;cancelLp();}
+    if(e3Mode&&!mfmT.pinch)e3mMove(e,!!(t&&t.moved)); // esquisse 3D : ligne tirée, point glissé (55)
     if(mfmT.pinch&&mfmT.pts.size>=2){
       const [a,b]=[...mfmT.pts.values()],pn=mfmT.pinch;
       const d=Math.hypot(a.x-b.x,a.y-b.y)||1,cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
@@ -144464,14 +144596,16 @@ function mfmTouchWire(){
     if(mfmT.pts.size<2)mfmT.pinch=null;
     if(_fo&&_fo.id===e.pointerId){_fo.down=false;if(!_fo.vx&&!_fo.vy){_fo=null;orbitMarkShow(null);}}
     const t=mfmT.tap;mfmT.tap=null;
+    if(e3Mode&&e3mUp(e))return;
     if(e.type!=='pointerup'||!t||t.id!==e.pointerId||t.moved||performance.now()-t.t>500)return;
     if(_fo&&!_fo.moved){_fo=null;orbitMarkShow(null);}
     const now=performance.now(),L=mfmT.lastTap;
-    if(L&&now-L.t<320&&Math.hypot(t.x-L.x,t.y-L.y)<30&&!(typeof skEdit!=='undefined'&&skEdit)){ // double tap : cadrer
+    if(L&&now-L.t<320&&Math.hypot(t.x-L.x,t.y-L.y)<30&&!(typeof skEdit!=='undefined'&&skEdit)&&!e3Mode){ // double tap : cadrer
       mfmT.lastTap=null;mfmFit();return;
     }
     mfmT.lastTap={t:now,x:t.x,y:t.y};
     mfmSynth('pointerdown',t.x,t.y,0);mfmSynth('pointerup',t.x,t.y,0);
+    e3mTapEnd();
   };
   window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
   // le menu natif de l'appui long (Android) doublerait le nôtre
@@ -144527,7 +144661,7 @@ function mfmBuild(){
   try{const src=document.getElementById('mffName');if(src)new MutationObserver(mfmNameSync).observe(src,{childList:true,characterData:true,subtree:true,attributes:true});}catch(e){}
   mfmNameSync();
   // double-clic dans l'arbre = éditer : la fiche s'ouvre dans l'onglet Paramètres
-  try{document.getElementById('tree').addEventListener('dblclick',()=>setTimeout(()=>mfmSheetOpen('props'),0));}catch(e){}
+  try{document.getElementById('tree').addEventListener('dblclick',()=>setTimeout(()=>{if(!e3Mode)mfmSheetOpen('props');},0));}catch(e){}
   mfmTreeLongPress();
   mfmTouchWire();
   try{mfmPhase23();}catch(e){try{console.warn('téléphone, phases 2-3 :',e);}catch(err){}}
