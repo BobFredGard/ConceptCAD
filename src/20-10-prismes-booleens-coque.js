@@ -1022,7 +1022,114 @@ function shellName(f){
   const t=String(Math.round((+f.thick||0)*100)/100).replace('.',',');
   return `Coque ${t} mm · ${(f.faces||[]).length} face(s) retirée(s)`;
 }
-function occCoqueThick(result,faces,thick,join,inter){
+function occCoqueNommer(result,mk,brut){
+  // Paroi intérieure : née de la face extérieure qu'elle double (« nom/int »)
+  try{
+    const T=nomsDe(result),mS=T?nomsCarteFaces(result):null;
+    if(mS)try{
+      nomsTransmet([result],mk,brut,{nais:(m,f)=>{
+        for(let i=1;i<=mS.Size();i++){
+          const nom=T.f[i-1];if(!nom)continue;
+          occAvec(mS.FindKey(i),c=>nomsChaque(mk.Generated(c),y=>{const j=m.FindIndex(y);if(j>0&&!f[j-1])f[j-1]=nom+'/int';}));
+        }
+      }});
+    }finally{try{mS.delete();}catch(e){}}
+  }catch(e){}
+}
+const COQUE_BORD=0.2; // part de la paroi qui peut manquer au ras d'une ouverture et être prolongée droit (occCoqueSimple)
+function occCoqueParois(result,faces,bin){
+  // Peau sans les faces retirées, si elle est lisse partout (aucune arête vive entre ses faces) et les
+  // ouvertures planes → {S:[faces gardées], plans:[{o,n}]} ; sinon null
+  const dur=faces.map(f=>occBinPush(bin,occt.TopoDS.Face_1(f))),plans=[];
+  for(const f of dur){
+    const a=occBinPush(bin,new occt.BRepAdaptor_Surface_2(f,true));
+    if(a.GetType()!==occt.GeomAbs_SurfaceType.GeomAbs_Plane)return null;
+    const P=occBinPush(bin,a.Plane()),o=occXyz(P.Location()),n=occBinPush(bin,occBinPush(bin,P.Axis()).Direction());
+    const k=f.Orientation_1()===occt.TopAbs_Orientation.TopAbs_REVERSED?-1:1;
+    plans.push({o,n:[k*n.X(),k*n.Y(),k*n.Z()]}); // n : vers l'extérieur
+  }
+  const S=[];occSubShapes(result,'TopAbs_FACE').forEach(g=>{occBinPush(bin,g);if(!dur.some(f=>f.IsSame(g)))S.push(occBinPush(bin,occt.TopoDS.Face_1(g)));});
+  dur.forEach((f,i)=>{plans[i].ar=occSubShapes(f,'TopAbs_EDGE');plans[i].ar.forEach(x=>occBinPush(bin,x));});
+  return S.length&&occTangentChainIdx(S,[0]).length===S.length?{S,dur,plans}:null;
+}
+function occCoqueSimple(result,W,thick){
+  /* Peau lisse doublée face à face (MakeThickSolidBySimple) : aucun calcul de jonction, donc rien à refuser. Mais le
+     bord de chaque ouverture y suit la normale de la peau : de travers dès que la peau penche. On ne garde donc que la
+     paroi intérieure, prolongée au-delà de chaque ouverture et recoupée par les seules faces d'ouverture (pas par toute
+     la peau, toute proche : 9 s) : bords exactement dans leur plan.
+     → {shape, ecart} (ecart : mm de paroi au ras des ouvertures, là où elle a été prolongée) ou null */
+  const bin=[],P=x=>occBinPush(bin,x);
+  try{
+    const B=P(new occt.BRep_Builder()),Sh=P(new occt.TopoDS_Shell());
+    B.MakeShell(Sh);W.S.forEach(f=>B.Add(Sh,f));
+    const mk=P(new occt.BRepOffsetAPI_MakeThickSolid());
+    mk.MakeThickSolidBySimple(Sh,-Math.abs(thick));
+    if(!mk.IsDone())return null;
+    const brut=P(mk.Shape()),int=[],bords=W.plans.map(()=>[]);
+    for(const g of occSubShapes(brut,'TopAbs_FACE')){
+      P(g);if(W.S.some(f=>f.IsSame(g)))continue;
+      const L=occSubShapes(g,'TopAbs_EDGE').map(P),i=W.plans.findIndex(q=>q.ar.some(a=>L.some(x=>x.IsSame(a))));
+      if(i<0)int.push({g,L});else bords[i].push(...L);
+    }
+    if(int.length!==W.S.length)return null;
+    const outil=int.map(f=>({g:P(occt.TopoDS.Face_1(f.g)),de:f}));
+    let manque=0;
+    for(let i=0;i<W.plans.length;i++){
+      const q=W.plans[i],bout=bords[i].filter(x=>int.some(f=>f.L.some(y=>y.IsSame(x))));
+      if(!bout.length)return null;
+      let m=0;
+      for(const x of bout){
+        const c=P(new occt.BRepAdaptor_Curve_2(P(occt.TopoDS.Edge_1(x)))),a=c.FirstParameter(),b=c.LastParameter();
+        for(let k=0;k<=16;k++)m=Math.max(m,occAvec(c.Value(a+(b-a)*k/16),p=>-(q.n[0]*(p.X()-q.o[0])+q.n[1]*(p.Y()-q.o[1])+q.n[2]*(p.Z()-q.o[2]))));
+      }
+      if(m>COQUE_BORD*thick)return null;
+      manque=Math.max(manque,m);
+      const C=P(new occt.TopoDS_Compound());B.MakeCompound(C);bout.forEach(x=>B.Add(C,x));
+      const h=m*1.5+0.5,pr=P(new occt.BRepPrimAPI_MakePrism_1(C,P(new occt.gp_Vec_4(q.n[0]*h,q.n[1]*h,q.n[2]*h)),false,true));
+      for(const g of occSubShapes(P(pr.Shape()),'TopAbs_FACE').map(P)){
+        // prolongement : même matière que la face intérieure qu'il continue (arête commune parcourue à l'envers)
+        let de=null,sens=false;
+        for(const z of occSubShapes(g,'TopAbs_EDGE').map(P))for(const f of int){const y=de?null:f.L.find(y=>y.IsSame(z));if(y){de=f;sens=y.Orientation_1()===z.Orientation_1();}}
+        if(!de)return null;
+        outil.push({g:P(occt.TopoDS.Face_1(sens?P(g.Reversed()):g)),de,suite:true});
+      }
+    }
+    const A=P(new occt.TopTools_ListOfShape_1());
+    const bloc=P(new occt.TopoDS_Shell());B.MakeShell(bloc);outil.forEach(o=>B.Add(bloc,o.g)); // d'un bloc : ses faces ne se recoupent pas entre elles
+    W.dur.forEach(f=>occAjoute(A,f));occAjoute(A,bloc);
+    const gf=P(new occt.BRepAlgoAPI_BuilderAlgo_1());
+    gf.SetArguments(A);gf.Build(P(new occt.Message_ProgressRange_1()));
+    if(!gf.IsDone())return null;
+    const morceaux=f=>{const L=nomsListe(gf.Modified(f)).map(P);return(L.length?L:[f]).map(x=>P(occt.TopoDS.Face_1(x)));};
+    const T=nomsDe(result),mS=T?P(nomsCarteFaces(result)):null,nom=f=>{const k=mS?mS.FindIndex(f):0;return k>0?T.f[k-1]:null;};
+    const mur=P(new occt.TopoDS_Shell()),noms=[];B.MakeShell(mur);
+    const pose=(f,n)=>{B.Add(mur,f);if(n)noms.push({f,n});};
+    W.S.forEach(f=>pose(f,nom(f)));
+    for(let i=0;i<W.dur.length;i++){ // anneau : le morceau de l'ouverture qui touche la peau
+      const L=morceaux(W.dur[i]).filter(g=>occSubShapes(g,'TopAbs_EDGE').map(P).some(x=>W.plans[i].ar.some(a=>a.IsSame(x))));
+      if(L.length!==1)return null;
+      pose(L[0],nom(W.dur[i]));
+    }
+    const dedans=g=>{ // morceau du côté de la pièce ; une lamelle d'un millième se juge à sa moyenne
+      const som=W.plans.map(()=>0);let sort=false;
+      for(const x of occSubShapes(g,'TopAbs_EDGE').map(P)){
+        const c=P(new occt.BRepAdaptor_Curve_2(P(occt.TopoDS.Edge_1(x)))),a=c.FirstParameter(),b=c.LastParameter();
+        for(let k=0;k<=8;k++)occAvec(c.Value(a+(b-a)*k/8),p=>W.plans.forEach((q,i)=>{
+          const d=q.n[0]*(p.X()-q.o[0])+q.n[1]*(p.Y()-q.o[1])+q.n[2]*(p.Z()-q.o[2]);som[i]+=d;if(d>1e-3)sort=true;}));
+      }
+      return !sort&&som.every(v=>v<0);
+    };
+    outil.forEach(o=>{const n=nom(W.S[int.indexOf(o.de)]);morceaux(o.g).filter(dedans).forEach((g,k)=>pose(g,n&&n+'/int'+(o.suite?'/bord':'')+(k?'#'+(k+1):'')));});
+    const ms=P(new occt.BRepBuilderAPI_MakeSolid_1());ms.Add(mur);
+    const so=P(ms.Solid());
+    if(T)nomsNomme(so,(m,f)=>noms.forEach(q=>{const k=m.FindIndex(q.f);if(k>0)f[k-1]=q.n;}));
+    const out=occShapeCopy(so);
+    if(out&&!out.IsNull()&&occCoqueValide(out)&&occCoqueEvidage(result,out,thick))return{shape:out,ecart:manque*manque/thick};
+    try{if(out)out.delete();}catch(e){}
+    return null;
+  }finally{occDispose(bin);}
+}
+function occCoqueThick(result,faces,thick,join,inter,tol){
   // Cœur MakeThickSolid partagé par toutes les recettes : join/inter paramétrables
   // (Arc direct, Intersection, …). `faces` = handles OCCT résolus, `thick` > 0 en mm.
   const bin=[];
@@ -1032,10 +1139,10 @@ function occCoqueThick(result,faces,thick,join,inter){
     let mk;
     if(occt.BRepOffsetAPI_MakeThickSolid_2){
       mk=occBinPush(bin,new occt.BRepOffsetAPI_MakeThickSolid_2(
-        result,L,-Math.abs(thick),0.01,join,inter,false,join,false));
+        result,L,-Math.abs(thick),tol||0.01,join,inter,false,join,false));
     }else{ // OCCT ≥ 7.6 (noyau recompilé, occt-build/) : constructeur vide + MakeThickSolidByJoin
       mk=occBinPush(bin,new occt.BRepOffsetAPI_MakeThickSolid());
-      mk.MakeThickSolidByJoin(result,L,-Math.abs(thick),0.01,occt.BRepOffset_Mode.BRepOffset_Skin,
+      mk.MakeThickSolidByJoin(result,L,-Math.abs(thick),tol||0.01,occt.BRepOffset_Mode.BRepOffset_Skin,
         inter,false,join,false,occBinPush(bin,new occt.Message_ProgressRange_1()));
     }
     mk.Build();
@@ -1043,18 +1150,7 @@ function occCoqueThick(result,faces,thick,join,inter){
     try{done=!!mk.IsDone();}catch(e){}
     if(!done)throw new Error('évidage refusé par le moteur (paroi trop épaisse ? ouverture mal placée ?)');
     const brut=mk.Shape();
-    // Paroi intérieure : née de la face extérieure qu'elle double (« nom/int »)
-    try{
-      const T=nomsDe(result),mS=T?nomsCarteFaces(result):null;
-      if(mS)try{
-        nomsTransmet([result],mk,brut,{nais:(m,f)=>{
-          for(let i=1;i<=mS.Size();i++){
-            const nom=T.f[i-1];if(!nom)continue;
-            occAvec(mS.FindKey(i),c=>nomsChaque(mk.Generated(c),y=>{const j=m.FindIndex(y);if(j>0&&!f[j-1])f[j-1]=nom+'/int';}));
-          }
-        }});
-      }finally{try{mS.delete();}catch(e){}}
-    }catch(e){}
+    occCoqueNommer(result,mk,brut);
     const out=occShapeCopy(brut);
     if(!out||out.IsNull()){try{if(out)out.delete();}catch(e){}throw new Error('solide évidé vide');}
     return out;
@@ -1142,6 +1238,8 @@ function occCoqueRepare(sh){
 function occCoqueRecettes(result,entries,thick){
   // Chaîne de recettes d'évidage, acceptées UNIQUEMENT après validation :
   //   1. Arc direct            — cas simples (boîte, dépouille nulle) : inchangé ;
+  //      peau lisse sans arête vive (lissage et ses congés, V1.31.2) : Arc à 0,001 mm, car à 0,01 le moteur
+  //      se perd sur les congés d'une peau libre ; puis la peau doublée face à face (occCoqueSimple) ;
   //   2. Intersection (jI)     — dépouille simple sans congé ;
   //   3. ConvertToBSpline+Arc  — arcs non maniables sur les surfaces de dépouille
   //      (convertir les extrusions en BSpline rend l'offset Arc calculable),
@@ -1150,16 +1248,18 @@ function occCoqueRecettes(result,entries,thick){
   // convertie — les handles de `result` n'y sont pas valables) + handles résolus.
   const Arc=occt.GeomAbs_JoinType.GeomAbs_Arc;
   const I=occt.GeomAbs_JoinType.GeomAbs_Intersection;
-  const essai=(shape,faces,join,inter)=>{
-    const out=occCoqueThick(shape,faces,thick,join,inter);
+  const essai=(shape,faces,join,inter,tol)=>{
+    const out=occCoqueThick(shape,faces,thick,join,inter,tol);
     if(!occCoqueEvidage(result,out,thick)){try{out.delete();}catch(e){}return null;}
     if(occCoqueValide(out))return out;
     const fix=occCoqueRepare(out);
     if(fix&&occCoqueValide(fix)&&occCoqueEvidage(result,fix,thick)){
+      nomsMemeRangs(out,fix); // la réparation garde l'ordre des faces
       try{out.delete();}catch(e){}
       return fix;
     }
     try{if(fix)fix.delete();}catch(e){}
+    if(tol){try{out.delete();}catch(e){}return null;} // essai de plus : seulement s'il est sain
     return out;
   };
   const hs=entries.map(e=>e.h).filter(Boolean);
@@ -1168,6 +1268,15 @@ function occCoqueRecettes(result,entries,thick){
     const r=essai(result,hs,Arc,false);
     if(r)return{shape:r};
   }catch(e){errA=e;}
+  const bin=[];
+  try{
+    const W=occCoqueParois(result,hs,bin);
+    if(W){
+      let r=null;try{r=essai(result,hs,Arc,false,0.001);}catch(e){}
+      if(r)return{shape:r};
+      r=occCoqueSimple(result,W,thick);if(r)return r;
+    }
+  }catch(e){}finally{occDispose(bin);}
   try{
     const r=essai(result,hs,I,true);
     if(r)return{shape:r};
@@ -1236,6 +1345,7 @@ function occApplyCoque(result,f){
     warnings.push(`coque partielle : ${garde.length}/${total} face(s) retirée(s), `+
       `${total-garde.length} écartée(s) par le moteur`);
   }
+  if(r.ecart>0.02)warnings.push('paroi tenue à '+r.ecart.toFixed(2).replace('.',',')+' mm près au ras des ouvertures');
   try{
     const s=occPlisReparer(r.shape,warnings,'coque'); // V0.76.2 : paroi intérieure repliée (vrille)
     let out=s;

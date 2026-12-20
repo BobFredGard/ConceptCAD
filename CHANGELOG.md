@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1109 versions**, de `2026-09-28b` à `V1.31.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1110 versions**, de `2026-09-28b` à `V1.31.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13086,3 +13086,11 @@ Fred : « quand le plan change, l'esquisse 2d a suivi pas la 3d »
 - Si les cotes ou les contraintes empêchent de suivre, l'esquisse reste entière et un message le dit.
 - Pas encore suivis : les points accrochés aux sommets et aux arêtes de la pièce.
 - Tests : test_esquisse3d_suivi, tests/browser/suivi-3d.
+
+## V1.31.2 - Coque d'un lissage aux arêtes arrondies (20/12/2026)
+
+- **La coque passe sur un lissage guidé dont les arêtes sont arrondies** (Fred : « Pourquoi la coque ne passe pas? »). Les deux ouvertures sont retirées ; avant, une seule l'était, après 46 s de calcul. Maintenant environ 5 s.
+- Cause : le moteur calcule la jonction entre les parois intérieures avec une marge trop large pour les congés d'une forme libre, et se perdait. La marge est resserrée pour les peaux sans arête vive.
+- Parois plus épaisses (au-delà d'environ 1 mm sur cette pièce) : une seconde méthode double la peau face à face, puis la coupe au plan de chaque ouverture. Essayé de 0,5 à 8 mm. Si la paroi a dû être prolongée au ras d'une ouverture, un message donne l'écart (0,03 mm pour 2 mm de paroi).
+- Les faces d'une coque réparée gardent leurs noms.
+- Test : test_coque_lissage.

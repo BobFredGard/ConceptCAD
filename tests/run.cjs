@@ -416,6 +416,7 @@ const SUITES = [
   "test_esquisse_repetition",
   "test_esquisse3d_repetition",
   "test_esquisse3d_suivi",
+  "test_coque_lissage",
   "test_survol_grande_face",
   "test_maillage_parallele",
   "test_points_controle_retour",
