@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1094 versions**, de `2026-09-28b` à `V1.20.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1095 versions**, de `2026-09-28b` à `V1.20.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12928,3 +12928,13 @@ Fred : « Il faut donc pouvoir aussi mettre en plan la vue dépliée », « uniq
 - Fenêtre « Déplié » : « Plan du déplié seul » (sa propre planche, rouverte si elle existe) ou « Ajouter à la planche ».
 - Icône « Déplié » dans le groupe Vues du PLAN ; choix de la tôlerie quand il y en a plusieurs.
 - Tests : tests/browser/tolerie.
+
+## V1.20.2 - Quatre essais navigateur remis à jour (20/12/2026)
+
+Aimants, appui long en esquisse (2) et Clavette échouaient depuis plusieurs versions sans que personne le voie : `npm run ci` ne lance pas `tests/browser`. Aucun défaut de l'application ; elle avait changé exprès, pas les essais.
+
+- Aimants : depuis V0.70.1, un seul dessin réunit les lignes de tous les aimants (champ additionné) au lieu d'un par aimant. L'essai contrôle ce dessin et les aimants qui y sont allumés, aussi après masquage et Ctrl+Z.
+- Appui long en esquisse et Projeter : depuis V1.5.16, l'esquisse s'ouvre en glissant (0,5 s). L'essai posait son cadrage pendant la glissade et cliquait à côté ; il attend maintenant qu'elle soit finie.
+- Projeter : depuis V1.3.30, l'appui long liste aussi les faces, après les arêtes ; l'essai contrôle les 4 arêtes, les 4 faces et leur ordre.
+- Clavette : depuis V0.76.0, la commande est dans la liste « Créer ▾ », plus dans le bandeau ; l'essai passe par cette liste.
+- Tests : tests/browser/aimants, choix-sous-clic, clavette.
