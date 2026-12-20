@@ -10,7 +10,7 @@
 const MF_ICSTYLES=[['trait','Au trait (actuel)'],['couleur','Couleurs par famille'],['fusion','Dessinées en volume'],['delire','Délire 🤪']];
 /* couleur de chaque famille du ruban (titre du groupe) — les autres tournent dans MF_GC_CYC */
 const MF_GC={'Esquisse':'#22c55e','Créer':'#3b82f6','Construire':'#f59e0b','Modifier':'#a855f7','Ensembles':'#14b8a6','Fichier':'#94a3b8',
-  'Composants':'#ec4899','Posage':'#06b6d4','Limites':'#f43f5e','Opérations':'#f59e0b','Simulation':'#22c55e','Calcul':'#ef4444','Export':'#3b82f6',
+  'Composants':'#ec4899','Profilés et bâtis':'#0ea5e9','Posage':'#06b6d4','Limites':'#f43f5e','Opérations':'#f59e0b','Simulation':'#22c55e','Calcul':'#ef4444','Export':'#3b82f6',
   'Planches':'#94a3b8','Vues':'#06b6d4','Dessin':'#22c55e','Cotes':'#f59e0b','Axes':'#a855f7','Sortie':'#3b82f6'};
 const MF_GC_CYC=['#3b82f6','#22c55e','#f59e0b','#a855f7','#ec4899','#14b8a6'];
 /* ---------- dessins en volume ---------- */

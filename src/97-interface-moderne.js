@@ -562,12 +562,14 @@ function mfRibbon(){
     ['asmInspect','Inspecter',()=>asmCmdInspect(),'Interférences entre corps / composants, masses (matière par composant) et centre de gravité',asmO],
     ['asmFromBodies','Depuis corps',()=>asmCmdFromBodies(),'Créer un composant depuis le corps sélectionné (ou depuis chaque corps) : la pièce multicorps devient un assemblage, sans rien remodéliser',asmO],
     ['asmStd','Normalisés',()=>stdDlg(),'Vis ISO / ANSI (CHC, FHC, pas au choix), vis épaulées, bouchons gaz six pans creux, goupilles, clavettes ISO, joints, rondelles, douilles, engrenages et paires d’engrenages : insérés comme composants du composant actif',asmO],
-    // V1.9.0 : profilés alu et leurs accessoires, fenêtre à part (48-composants-profiles)
-    ['asmProf','Profilés',()=>prfDlg(),'Profilés aluminium Rexroth (rainures 6, 8, 10 ; trames 20 à 60) coupés à longueur, avec leur référence de commande : insérés comme composants du composant actif',asmO],
-    ['asmBati','Bâti',()=>batDlg(),'Bâti en profilés : vos lignes d’esquisse (ou un cadre donné par ses dimensions) deviennent des profilés coupés à longueur, avec équerres, pieds, caches et liste de coupe',asmO],
-    ['asmPortes','Portes',()=>batOuvDlg(),'Portes et vitres du bâti : cliquez dans une ouverture, la porte s’y place avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, largeurs égales ou différentes, avec ou sans vitre',asmO],
     ['asmMag','Aimants',()=>magDlg(),'Bibliothèque d’aimants permanents (disques, cylindres, cubes, pavés, anneaux, cônes ; aimantation axiale ou diamétrale), articles réels avec leurs caractéristiques. Clic droit sur un aimant posé : afficher ou masquer ses lignes de champ',asmO],
     ['import','Insérer',()=>asmCmdInsert(),'Insérer un fichier .conceptcad (ou .miniFusion) comme composant du composant actif : lié (modifiable ici, la source suit) ou copié',asmO]],'mfCao mfAsmG');
+  // V1.17.3 (Fred : « une catégorie d'icônes pour tout ce qui concerne les profilés, bâtis et portes ») ; en assemblage seulement
+  grp('Profilés et bâtis',[['sketch3d','Esquisse 3D',()=>{if(asmMode==='asm')asmToggle();if(!e3Mode)e3Open(null);},'Tracer le squelette du bâti : des lignes dans l’espace, qui deviendront des profilés (passe en « Modéliser »)'],
+    // V1.9.0 : profilés alu et leurs accessoires, fenêtre à part (48-composants-profiles)
+    ['asmProf','Profilés',()=>prfDlg(),'Profilés aluminium Rexroth (rainures 6, 8, 10 ; trames 20 à 60) coupés à longueur, avec leur référence de commande : insérés comme composants du composant actif'],
+    ['asmBati','Bâti',()=>batDlg(),'Bâti en profilés : vos lignes d’esquisse (ou un cadre donné par ses dimensions) deviennent des profilés coupés à longueur, avec équerres, pieds, caches et liste de coupe'],
+    ['asmPortes','Portes',()=>batOuvDlg(),'Portes et vitres du bâti : cliquez dans une ouverture, la porte s’y place avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, largeurs égales ou différentes, avec ou sans vitre']],'mfCao mfAsmG '+asmO);
   // FAO : posage, opérations (mêmes fiches que la barre « + Usinage »), simulation, calcul, export
   // V1.2.7 : deux onglets, Fraisage et Tournage — chacun ne montre que ses icônes
   grp('Mode',[['mill','Fraisage',()=>mfFaoProc('fraisage'),'Fraisage : posages de fraiseuse, opérations 2D / 3D, limites','mfFaoTab'],
@@ -661,7 +663,10 @@ const MF_RB_HIDE=new Set(['Créer/Balayage','Créer/Clavette',
 // raccourcis existants (90-10-selection-mesure : E R H F C M ; 98-mep-95 : Ctrl+P)
 const MF_RB_KEYS={'Créer/Extrusion':'E','Créer/Révolution':'R','Créer/Perçage':'H','Modifier/Congé':'F','Modifier/Chanfrein':'C',
   'Ensembles/Répétition':'M','Sortie/Imprimer':'Ctrl+P','Sortie/PDF':'Ctrl+P'};
-function mfRbPins(){try{return JSON.parse(mfIcLire('minifusion_rbpins')||'{}')||{};}catch(e){return {};}} // V1.2.6 : par thème (97-interface-icones)
+function mfRbPins(){
+  try{const p=JSON.parse(mfIcLire('minifusion_rbpins')||'{}')||{};
+    ['Profilés','Bâti','Portes'].forEach(n=>{const k='Composants/'+n;if(k in p){if(!('Profilés et bâtis/'+n in p))p['Profilés et bâtis/'+n]=p[k];delete p[k];}}); // V1.17.3 : changées de groupe
+    return p;}catch(e){return {};}} // V1.2.6 : par thème (97-interface-icones)
 function mfRbShown(fi,pins){pins=pins||mfRbPins();return fi in pins?!!pins[fi]:!MF_RB_HIDE.has(fi);}
 function mfRbPinApply(root){const pins=mfRbPins();
   (root||document).querySelectorAll('#mfRibbon .mfRb,.mfRb').forEach(b=>{if(b.dataset.fi)b.classList.toggle('mfOff',!mfRbShown(b.dataset.fi,pins));});}

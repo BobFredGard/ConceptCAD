@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.17.2';
+const APP_VER='V1.17.3';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -120941,6 +120941,7 @@ function mfFiTable(){
   /* ========== CAO : esquisse et création ========== */
   F('Esquisse/Esquisse','Esquisse','Commence un dessin à plat sur un plan ou une face. C’est le point de départ de presque toute pièce.',['Choisissez un plan ou une face','Dessinez : lignes, cercles…','Validez pour revenir en 3D'],PLAN(22,-3),PLAN(22,-3)+PROF(11,-3)+PEN(66,35));
   F('Esquisse/Esquisse 3D','Esquisse 3D','Trace des lignes dans l’espace, sans plan de départ. Chaque ligne peut devenir un profilé de bâti.',['Cliquez l’origine, puis le point suivant','Tapez la longueur ; X, Y ou Z suit un axe','Terminez, puis « Bâti en profilés »'],PLAN(20,-9),PLAN(20,-9)+ficL3([[-13,13,-9],[-13,13,9],[-13,-13,9],[13,-13,9],[13,13,9],[-13,13,9]],SK,2)+ficL3([[-13,-13,-9],[-13,-13,9]],SK,2)+ficL3([[13,-13,-9],[13,-13,9]],SK,2)+ficL3([[13,13,-9],[13,13,9]],SK,2));
+  F('Profilés et bâtis/Esquisse 3D','Esquisse 3D','Trace des lignes dans l’espace, sans plan de départ. Chaque ligne peut devenir un profilé de bâti.',['Cliquez l’origine, puis le point suivant','Tapez la longueur ; X, Y ou Z suit un axe','Terminez, puis « Bâti en profilés »'],PLAN(20,-9),PLAN(20,-9)+ficL3([[-13,13,-9],[-13,13,9],[-13,-13,9],[13,-13,9],[13,13,9],[-13,13,9]],SK,2)+ficL3([[-13,-13,-9],[-13,-13,9]],SK,2)+ficL3([[13,-13,-9],[13,-13,9]],SK,2)+ficL3([[13,13,-9],[13,13,9]],SK,2));
   F('Créer/Extrusion','Extrusion','Donne de l’épaisseur à un dessin fermé : il monte (ou creuse) tout droit, comme une pâte qui sort d’un moule.',['Sélectionnez une esquisse fermée','Réglez la hauteur'],PLAN(22,-8)+PROF(12,-8),ficBox(-12,-12,-8,12,12,10,'b','o')+ficAr(50,31,50,8),'E');
   F('Créer/Révolution','Révolution','Fait tourner un profil autour d’un axe pour créer une forme ronde, comme un vase sur un tour de potier.',['Sélectionnez le profil','Choisissez l’axe de rotation'],ficL(38,6,38,70,'#64748b',1,'4 2 1 2')+ficD('M44 14h12c-4 14 0 30 8 42h-20z',SK,1.6,null,'#bfdbfe'),ficL(50,3,50,72,'#64748b',1,'4 2 1 2')+'<path d="M38 16C44 30 42 46 30 58A20 7 0 0 0 70 58C58 46 56 30 62 16Z" fill="url(#mfFcHb)" stroke="#1e293b" stroke-width="1.2"/><ellipse cx="50" cy="16" rx="12" ry="4.2" fill="#e3ecf5" stroke="#1e293b" stroke-width="1.2"/>'+ficD('M18 38A32 10 0 0 0 80 40',BL,1.6)+ficAr(79,43,83,35,BL,1.4),'R');
   const TUBE='M16 62C34 62 34 20 62 20H84';
@@ -121030,10 +121031,10 @@ function mfFiTable(){
   const SCREW=()=>ficCyl(0,0,-24,4,32,'mfFcHm','m')+ficCyl(0,0,8,9,8,'mfFcHm','m')+ficE3(0,0,16,4,'#374151','#374151');
   F('Composants/Normalisés','Pièces normalisées','Insère des pièces toutes prêtes : vis, bouchons, goupilles, clavettes, engrenages. Une paire d’engrenages se pose calée, au bon entraxe.',['Choisissez la famille','Choisissez la taille'],ficR(16,13,68,50,'#94a3b8',1,'#fff',3)+['Vis CHC M6','Goupille','Clavette','Engrenage'].map((s,i)=>ficT(22,25+i*11.5,s,7,i?'#334155':OR,'start')).join(''),SCREW(),null,'Le catalogue','Votre pièce');
   // V1.9.0 : profilés alu (48-composants-profiles) — la section, puis le profilé coupé à longueur
-  F('Composants/Profilés','Profilés aluminium','Insère un profilé Rexroth (rainures 6, 8 ou 10) coupé à la longueur voulue, avec sa référence de commande et sa masse.',['Choisissez la rainure et le profilé','Tapez la longueur'],ficG(26,8,2.1,'<path d="'+prfIcD()+'M12 10.3A1.7 1.7 0 1 0 12 13.7A1.7 1.7 0 1 0 12 10.3Z" fill-rule="evenodd" fill="#e2e8f0" stroke="#334155" stroke-width=".5"/>'),ficBox(-7,-7,-18,7,7,18,'b'),null,'Le catalogue','Votre profilé');
+  F('Profilés et bâtis/Profilés','Profilés aluminium','Insère un profilé Rexroth (rainures 6, 8 ou 10) coupé à la longueur voulue, avec sa référence de commande et sa masse.',['Choisissez la rainure et le profilé','Tapez la longueur'],ficG(26,8,2.1,'<path d="'+prfIcD()+'M12 10.3A1.7 1.7 0 1 0 12 13.7A1.7 1.7 0 1 0 12 10.3Z" fill-rule="evenodd" fill="#e2e8f0" stroke="#334155" stroke-width=".5"/>'),ficBox(-7,-7,-18,7,7,18,'b'),null,'Le catalogue','Votre profilé');
   // V1.9.0 : bâti (48-composants-rexroth-bati) — les lignes, puis les profilés coupés
-  F('Composants/Bâti','Bâti en profilés','Vos lignes d’esquisse deviennent un bâti : profilés coupés à longueur, équerres aux angles, pieds, caches et liste de coupe. Ou donnez seulement les dimensions du cadre.',['Cadre par dimensions, ou vos lignes','Choisissez profilé et équerres','Créer le bâti'],'<path d="M22 24L58 34M22 24V58M58 34V68M22 58L58 68M22 24L46 14L82 24L58 34M82 24V58L58 68" fill="none" stroke="'+OR+'" stroke-width="1.6"/>',ficBox(-16,-10,-14,-12,-6,14,'b')+ficBox(12,-10,-14,16,-6,14,'b')+ficBox(-12,-10,9,12,-6,13,'o')+ficBox(-12,-10,-12,12,-6,-8,'o'),null,'Vos lignes','Votre bâti');
-  F('Composants/Portes','Portes et vitres du bâti','Place une porte dans une ouverture du bâti, avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, égales ou non, avec ou sans vitre ; ou une vitre seule.',['Choisissez une porte, deux portes ou une vitre','Cliquez dans une ouverture du bâti','Cliquez-la de nouveau pour la changer'],'<path d="M24 16H84V70H24Z" fill="none" stroke="#6b7280" stroke-width="5"/><path d="M27 19H81V67H27Z" fill="#0a84ff" fill-opacity=".3" stroke="#0a84ff" stroke-width="1.4"/>','<path d="M24 16H84V70H24Z" fill="none" stroke="#6b7280" stroke-width="5"/><path d="M29 21H52V65H29ZM56 21H79V65H56Z" fill="#bae6fd" fill-opacity=".7" stroke="'+OR+'" stroke-width="3"/><path d="M49 38V48M59 38V48" stroke="#374151" stroke-width="2.4"/>',null,'L’ouverture','Les portes');
+  F('Profilés et bâtis/Bâti','Bâti en profilés','Vos lignes d’esquisse deviennent un bâti : profilés coupés à longueur, équerres aux angles, pieds, caches et liste de coupe. Ou donnez seulement les dimensions du cadre.',['Cadre par dimensions, ou vos lignes','Choisissez profilé et équerres','Créer le bâti'],'<path d="M22 24L58 34M22 24V58M58 34V68M22 58L58 68M22 24L46 14L82 24L58 34M82 24V58L58 68" fill="none" stroke="'+OR+'" stroke-width="1.6"/>',ficBox(-16,-10,-14,-12,-6,14,'b')+ficBox(12,-10,-14,16,-6,14,'b')+ficBox(-12,-10,9,12,-6,13,'o')+ficBox(-12,-10,-12,12,-6,-8,'o'),null,'Vos lignes','Votre bâti');
+  F('Profilés et bâtis/Portes','Portes et vitres du bâti','Place une porte dans une ouverture du bâti, avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, égales ou non, avec ou sans vitre ; ou une vitre seule.',['Choisissez une porte, deux portes ou une vitre','Cliquez dans une ouverture du bâti','Cliquez-la de nouveau pour la changer'],'<path d="M24 16H84V70H24Z" fill="none" stroke="#6b7280" stroke-width="5"/><path d="M27 19H81V67H27Z" fill="#0a84ff" fill-opacity=".3" stroke="#0a84ff" stroke-width="1.4"/>','<path d="M24 16H84V70H24Z" fill="none" stroke="#6b7280" stroke-width="5"/><path d="M29 21H52V65H29ZM56 21H79V65H56Z" fill="#bae6fd" fill-opacity=".7" stroke="'+OR+'" stroke-width="3"/><path d="M49 38V48M59 38V48" stroke="#374151" stroke-width="2.4"/>',null,'L’ouverture','Les portes');
   F('Composants/Aimants','Aimants permanents','Insère un aimant réel du catalogue, avec ses caractéristiques. Un clic droit sur l’aimant affiche ou masque ses lignes de champ, calculées pour l’aimant seul dans l’air.',['Choisissez la forme et l’article','Clic droit : lignes de champ'],ficR(16,13,68,50,'#94a3b8',1,'#fff',3)+['Ø10 × 5 N45','Cube 5 N42','Pavé 20 × 10 × 5','Anneau Ø10/4'].map((s,i)=>ficT(22,25+i*11.5,s,7,i?'#334155':OR,'start')).join(''),ficCyl(0,0,-8,14,14,'mfFcHm','m')+ficE3(0,0,6,14,'#dc2626','#dc2626'),null,'Le catalogue','Votre aimant');
   F('Composants/Insérer','Insérer un fichier','Ajoute une pièce d’un autre fichier à l’assemblage : liée (elle suit le fichier) ou copiée.',['Choisissez le fichier','Lié ou copié'],DOC(34,14,'.CAD',OR),PA(-10,0,-12,'b')+PB(12,-8,'o'),null,'Le fichier','Dans l’assemblage');
   /* ========== FAO ========== */
@@ -121394,7 +121395,7 @@ function mfFiSet(on){
 const MF_ICSTYLES=[['trait','Au trait (actuel)'],['couleur','Couleurs par famille'],['fusion','Dessinées en volume'],['delire','Délire 🤪']];
 /* couleur de chaque famille du ruban (titre du groupe) — les autres tournent dans MF_GC_CYC */
 const MF_GC={'Esquisse':'#22c55e','Créer':'#3b82f6','Construire':'#f59e0b','Modifier':'#a855f7','Ensembles':'#14b8a6','Fichier':'#94a3b8',
-  'Composants':'#ec4899','Posage':'#06b6d4','Limites':'#f43f5e','Opérations':'#f59e0b','Simulation':'#22c55e','Calcul':'#ef4444','Export':'#3b82f6',
+  'Composants':'#ec4899','Profilés et bâtis':'#0ea5e9','Posage':'#06b6d4','Limites':'#f43f5e','Opérations':'#f59e0b','Simulation':'#22c55e','Calcul':'#ef4444','Export':'#3b82f6',
   'Planches':'#94a3b8','Vues':'#06b6d4','Dessin':'#22c55e','Cotes':'#f59e0b','Axes':'#a855f7','Sortie':'#3b82f6'};
 const MF_GC_CYC=['#3b82f6','#22c55e','#f59e0b','#a855f7','#ec4899','#14b8a6'];
 /* ---------- dessins en volume ---------- */
@@ -122267,12 +122268,14 @@ function mfRibbon(){
     ['asmInspect','Inspecter',()=>asmCmdInspect(),'Interférences entre corps / composants, masses (matière par composant) et centre de gravité',asmO],
     ['asmFromBodies','Depuis corps',()=>asmCmdFromBodies(),'Créer un composant depuis le corps sélectionné (ou depuis chaque corps) : la pièce multicorps devient un assemblage, sans rien remodéliser',asmO],
     ['asmStd','Normalisés',()=>stdDlg(),'Vis ISO / ANSI (CHC, FHC, pas au choix), vis épaulées, bouchons gaz six pans creux, goupilles, clavettes ISO, joints, rondelles, douilles, engrenages et paires d’engrenages : insérés comme composants du composant actif',asmO],
-    // V1.9.0 : profilés alu et leurs accessoires, fenêtre à part (48-composants-profiles)
-    ['asmProf','Profilés',()=>prfDlg(),'Profilés aluminium Rexroth (rainures 6, 8, 10 ; trames 20 à 60) coupés à longueur, avec leur référence de commande : insérés comme composants du composant actif',asmO],
-    ['asmBati','Bâti',()=>batDlg(),'Bâti en profilés : vos lignes d’esquisse (ou un cadre donné par ses dimensions) deviennent des profilés coupés à longueur, avec équerres, pieds, caches et liste de coupe',asmO],
-    ['asmPortes','Portes',()=>batOuvDlg(),'Portes et vitres du bâti : cliquez dans une ouverture, la porte s’y place avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, largeurs égales ou différentes, avec ou sans vitre',asmO],
     ['asmMag','Aimants',()=>magDlg(),'Bibliothèque d’aimants permanents (disques, cylindres, cubes, pavés, anneaux, cônes ; aimantation axiale ou diamétrale), articles réels avec leurs caractéristiques. Clic droit sur un aimant posé : afficher ou masquer ses lignes de champ',asmO],
     ['import','Insérer',()=>asmCmdInsert(),'Insérer un fichier .conceptcad (ou .miniFusion) comme composant du composant actif : lié (modifiable ici, la source suit) ou copié',asmO]],'mfCao mfAsmG');
+  // V1.17.3 (Fred : « une catégorie d'icônes pour tout ce qui concerne les profilés, bâtis et portes ») ; en assemblage seulement
+  grp('Profilés et bâtis',[['sketch3d','Esquisse 3D',()=>{if(asmMode==='asm')asmToggle();if(!e3Mode)e3Open(null);},'Tracer le squelette du bâti : des lignes dans l’espace, qui deviendront des profilés (passe en « Modéliser »)'],
+    // V1.9.0 : profilés alu et leurs accessoires, fenêtre à part (48-composants-profiles)
+    ['asmProf','Profilés',()=>prfDlg(),'Profilés aluminium Rexroth (rainures 6, 8, 10 ; trames 20 à 60) coupés à longueur, avec leur référence de commande : insérés comme composants du composant actif'],
+    ['asmBati','Bâti',()=>batDlg(),'Bâti en profilés : vos lignes d’esquisse (ou un cadre donné par ses dimensions) deviennent des profilés coupés à longueur, avec équerres, pieds, caches et liste de coupe'],
+    ['asmPortes','Portes',()=>batOuvDlg(),'Portes et vitres du bâti : cliquez dans une ouverture, la porte s’y place avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, largeurs égales ou différentes, avec ou sans vitre']],'mfCao mfAsmG '+asmO);
   // FAO : posage, opérations (mêmes fiches que la barre « + Usinage »), simulation, calcul, export
   // V1.2.7 : deux onglets, Fraisage et Tournage — chacun ne montre que ses icônes
   grp('Mode',[['mill','Fraisage',()=>mfFaoProc('fraisage'),'Fraisage : posages de fraiseuse, opérations 2D / 3D, limites','mfFaoTab'],
@@ -122366,7 +122369,10 @@ const MF_RB_HIDE=new Set(['Créer/Balayage','Créer/Clavette',
 // raccourcis existants (90-10-selection-mesure : E R H F C M ; 98-mep-95 : Ctrl+P)
 const MF_RB_KEYS={'Créer/Extrusion':'E','Créer/Révolution':'R','Créer/Perçage':'H','Modifier/Congé':'F','Modifier/Chanfrein':'C',
   'Ensembles/Répétition':'M','Sortie/Imprimer':'Ctrl+P','Sortie/PDF':'Ctrl+P'};
-function mfRbPins(){try{return JSON.parse(mfIcLire('minifusion_rbpins')||'{}')||{};}catch(e){return {};}} // V1.2.6 : par thème (97-interface-icones)
+function mfRbPins(){
+  try{const p=JSON.parse(mfIcLire('minifusion_rbpins')||'{}')||{};
+    ['Profilés','Bâti','Portes'].forEach(n=>{const k='Composants/'+n;if(k in p){if(!('Profilés et bâtis/'+n in p))p['Profilés et bâtis/'+n]=p[k];delete p[k];}}); // V1.17.3 : changées de groupe
+    return p;}catch(e){return {};}} // V1.2.6 : par thème (97-interface-icones)
 function mfRbShown(fi,pins){pins=pins||mfRbPins();return fi in pins?!!pins[fi]:!MF_RB_HIDE.has(fi);}
 function mfRbPinApply(root){const pins=mfRbPins();
   (root||document).querySelectorAll('#mfRibbon .mfRb,.mfRb').forEach(b=>{if(b.dataset.fi)b.classList.toggle('mfOff',!mfRbShown(b.dataset.fi,pins));});}

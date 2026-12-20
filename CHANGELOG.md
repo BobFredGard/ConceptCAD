@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1089 versions**, de `2026-09-28b` à `V1.17.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1090 versions**, de `2026-09-28b` à `V1.17.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12881,3 +12881,12 @@ Fred : « Pour les portes, il faudrait favoriser les types d'équerre interne ou
 - Trames sans équerre intérieure au catalogue (FlexLink XF, XD) : extérieures.
 - Un bâti d'avant prend les équerres cachées dans ses portes à sa prochaine mise à jour.
 - Tests : test_bati_options (11).
+
+## V1.17.3 - Catégorie « Profilés et bâtis » dans le bandeau (20/12/2026)
+
+Fred : « J'aimerais une catégorie d'icônes pour tout ce qui concerne les profilés, bâtis et portes, pour les différencier »
+
+- Nouveau groupe du bandeau, en « Assembler » : Esquisse 3D, Profilés, Bâti, Portes ; couleur à lui. « Composants » garde le reste.
+- « Esquisse 3D » y passe d'abord en « Modéliser », puis ouvre une esquisse neuve.
+- Le choix 📌 fait sur Profilés, Bâti ou Portes suit dans le nouveau groupe.
+- Tests : tests/browser/bati-categorie.

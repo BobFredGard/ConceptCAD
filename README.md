@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.17.2** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.17.3** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -56,7 +56,7 @@ Une cote change : le solide, les parcours d'outil et les plans suivent.
 
 | Espace | Groupes du ruban |
 |---|---|
-| **CAO** | Esquisse · Créer · Construire · Modifier · Ensembles · Fichier · Composants |
+| **CAO** | Esquisse · Créer · Construire · Modifier · Ensembles · Fichier · Composants · Profilés et bâtis |
 | **Assemblage** (bouton Assembler) | Modéliser · Composant · Occurrence · Relations · Répétition · Inspecter · Depuis corps · Normalisés · Profilés · Bâti · Aimants · Insérer |
 | **FAO** | Mode (Fraisage / Tournage) · Posage · Limites · Opérations ou Tournage · Simulation · Calcul · Export |
 | **PLAN** | Planches · Vues · Dessin · Cotes · Filigrane · Tolérances · Axes · Sortie |
