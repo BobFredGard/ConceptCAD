@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1100 versions**, de `2026-09-28b` à `V1.24.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1101 versions**, de `2026-09-28b` à `V1.25.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12989,3 +12989,14 @@ Fred : « 2 pliures ont une arête vive à la place du rayon de pliage », « aj
 - Coque puis tôlerie, fond choisi par l'intérieur : la coque arrondit d'un seul côté les angles rentrants (rayon = épaisseur). Pris pour un pli déjà fait, l'arrondi donnait un rayon intérieur nul. Il est maintenant ramené à l'arête vive puis plié au rayon demandé. Les tôleries déjà faites se corrigent au recalcul.
 - Dents d'assemblage : entre parois et fond, ou sur toutes les fentes ; longueur et écart réglables, jeu des fentes sur chaque flanc et au bout, au ras du dehors, parois penchées comprises. Arête trop courte : une seule dent, du tiers.
 - Tests : test_tolerie (coque, dents mesurées dans le coin de l'arête), tests/browser/tolerie.
+
+## V1.25.0 - Tôlerie : fond détaché, parois en morceaux, dents tout le long (20/12/2026)
+
+Fred : « il y a des manques », « que je puisse aussi définir si tout le bord sera ou non attaché au fond », « faire le bord en 2 parties », « que les bords des dents du fond soient rentrés de la moitié de l'épaisseur pour la soudure future »
+
+- Dents d'un bout à l'autre du bord : au droit d'un pli, le fond ressort et suit l'arrondi (avant : un manque de chaque côté). Longueur exacte, écart ajusté.
+- Retrait soudure : bout des dents du fond en retrait d'une demi-épaisseur, réglable.
+- Fond attaché ou détaché ; parois en 1 à 4 morceaux, coupe équilibrée à un pli ou choisie au clic.
+- Déplié à plusieurs pièces : onglets Ensemble / Fond / Parois, DXF ensemble ou par pièce, plan ensemble ou une planche par pièce ; les vues suivent la pièce.
+- Les dents des tôleries faites en V1.24.0 sont recalculées avec ces règles.
+- Tests : test_tolerie (pièce de Fred), test_fuite_noyau, tests/browser/tolerie.
