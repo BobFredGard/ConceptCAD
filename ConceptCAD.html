@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.16.0';
+const APP_VER='V1.17.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -20740,6 +20740,7 @@ function treeComps(L,P){
         click:ev=>{
           {const f=globalThis.asmTreePick;if(typeof f==='function'&&f(inst.path))return;}
           if(direct){if(asmMode!=='asm'){asmShow(AP,'asm',id);return;}if(asmSelClick(id,ev))return;asmSelId=id;asmPivot=null;asmDraw();renderTree();renderProps();}
+          else if(batSous(inst.path))asmShow(inst.path.slice(0,-1),'asm',id); // porte, vitre… d'un bâti : un clic suffit (48-composants-rexroth-bati-options)
         },
         dbl:()=>asmOuvrir(inst.path),
         ctx:e=>{
@@ -20808,9 +20809,10 @@ function treeComps(L,P){
     // V1.9.0 : un dossier par fenêtre de catalogue — 🔩 Normalisés, Profilés, 🧲 Aimants (48-composants-normalises)
     const TG={std:['🔩','Normalisés','Pièces du catalogue normalisé (vis, écrous, rondelles…)','toutes les pièces normalisées'],
       prof:[typeof prfIcSvg==='function'?prfIcSvg():'▦','Profilés','Profilés alu et leurs accessoires','tous les profilés'],
+      vit:['🪟','Vitres','Vitres du bâti : un clic pour changer leur matière','toutes les vitres'],
       mag:['🧲','Aimants','Aimants permanents','tous les aimants']};
     Object.keys(TG).forEach(gk=>{
-    const GS=GS0.filter(g=>stdCompGrp(asmComp(g.comp))===gk),T=TG[gk];
+    const GS=GS0.filter(g=>(batEstVitre(asmComp(g.comp))?'vit':stdCompGrp(asmComp(g.comp)))===gk),T=TG[gk];
     if(GS.length){
       const sk=(path.join('/')||'/')+'#'+gk,nS=GS.reduce((t,g)=>t+g.occ.length,0);
       const sforce=Q||GS.some(g=>g.occ.some(o=>pre(path.concat(o.id),AP)||(asmSelId===o.id&&same(path,AP))));
@@ -23457,6 +23459,7 @@ function asmFill(G,placer){
       const m=new THREE.Mesh(it.geo,mat);const ro=it.bid?asmOccRenduOf(inst.path,it.bid):null; // apparence de rendu choisie dans le rendu d'assemblage (occurrence)
       m.userData.rd={mat:ro?ro.mat:(it.rl?it.rl.mat:null),color:ro?ro.col:(it.rl?it.rl.color:it.color),rel:ro?ro.rel:(it.rl?it.rl.rel:null),cmat:it.cm||null,ccol:it.color,ghost:kind==='ghost',
         bid:it.bid||null,comp:inst.comp,occ:inst.path.length?inst.path[inst.path.length-1]:null}; // apparence de rendu (98-rendu, 98-rendu-vue)
+      if(on)m.userData.selOn=true;
       m.userData.fg=it.fg||null;m.userData.ipath=inst.path; // mesures entre pièces (48-assemblage-mesure)
       if(kind==='pick')m.userData.occ=key;else{m.raycast=()=>{};if(kind==='ghost')m.renderOrder=-1;}
       g.add(m);
@@ -23811,6 +23814,7 @@ function asmToggleFixed(id){
 }
 function asmAskDelete(id){
   const o=asmOcc(id);if(!o)return;
+  if(batSupprimer(id))return; // porte ou vitre d'un bâti : son ouverture redevient libre
   const c=asmComp(o.comp),seule=asmCompOccs(o.comp).length===1;
   if(!confirm('Supprimer l’occurrence « '+o.name+' » ?'+(seule?'\nC’est la dernière du composant « '+((c||{}).name||'')+' » : il sera supprimé avec ses sous-composants (Ctrl+Z pour annuler).':'')))return;
   asmDeleteOcc(id);if(asmSelId===id)asmSelId=null;asmNotify();
@@ -23956,9 +23960,11 @@ function asmRenderProps(p){
   if(cc.link)Note('🔗 Lié à '+(cc.link.rel||cc.link.name)+(asmLinkDirty(cc)?' · ✎ modifié ici (écrit à l’enregistrement)':'')+(cc.link.st==='warn'?' · ⚠ '+cc.link.msg:''));
   else if(cc.of)Note('🔗 Fait partie d’un composant lié.');
   if(o.st==='warn')Note('⚠ '+o.msg);
+  const bat=batPanneau(p,o,cc,Note,Btns); // porte ou vitre d'un bâti : ses options d'abord (48-composants-rexroth-bati-options)
   const f=v=>v.map(x=>(+x).toFixed(2).replace('.',',')).join(' ; ');
-  Note('Position : '+f(o.fr.o)+' · Z : '+f(o.fr.z));
+  if(!bat)Note('Position : '+f(o.fr.o)+' · Z : '+f(o.fr.z));
   {const g=globalThis.asmPlacementProps;if(typeof g==='function')g(p,o);} // placement (48)
+  if(bat)return;
   const l=[['✏️ Modéliser',()=>asmOuvrir(asm.path.concat(o.id)),'primary']];
   if(cc.occ&&cc.occ.length)l.push(['🧩 Placer ses composants',()=>asmShow(asm.path.concat(o.id),'asm')]);
   if(cc.doc&&cc.doc.std)l.push(['🔩 Modifier…',()=>stdDlg({occ:o.id})]); // pièce normalisée (48)
@@ -26259,6 +26265,7 @@ function asmLookMat(it,look,on){
   const mat=new THREE.MeshStandardMaterial({color:it.color,metalness:.35,roughness:.4,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
   if(it.vc&&it.geo&&it.geo.getAttribute&&it.geo.getAttribute('color')){mat.color.setHex(0xffffff);mat.vertexColors=true;} // V0.99.40 : couleurs des pièces d'un STEP
   setMatAlpha(mat,look.op!=null?look.op:(it.op||1),look.gl!=null?look.gl:(it.gl||1));
+  if(on&&mat.transparent&&mat.opacity<0.5)mat.opacity=0.5; // vitre choisie : on la voit
   if(on&&mat.emissive){mat.emissive.setHex(ASM_SEL_COL);mat.emissiveIntensity=0.35;}
   return mat;
 }
@@ -30004,8 +30011,9 @@ function stdIcon(std){
 function stdCatIcon(cat){return stdIcSvg(STD_IC_CAT[cat]);} // onglet de la fenêtre « Composants normalisés »
 function asmCompIcon(c){
   // icône d'un composant : son dessin s'il est normalisé, sinon le cube
+  if(batEstVitre(c))return '🪟';
   const s=c&&c.doc&&c.doc.std?stdIcon(c.doc.std):'';
-  return s||'📦';
+  return s||(c&&c.doc&&c.doc.porte?'🚪':'📦');
 }
 
 /* ═══════════════ 48-composants-inspection.js — composants inspection ═══════════════ */
@@ -32539,19 +32547,128 @@ function rexIcBody(kind,S,E,fS,fV,dS){
   return null;
 }
 
+/* ═══════════════ 48-composants-rexroth-bati-options.js — composants rexroth bati options ═══════════════ */
+/* ---------- bâti en profilés : portes et vitres dans l'arbre, réglages par porte (V1.17.0) ----------
+   Fred, 20/12 : « voir les portes dans l'assemblage ainsi que les vitres pour changer leur matériau par exemple ou
+   les options par porte ou bâti ».
+   Une porte est un sous-ensemble du bâti : doc.porte = {k clé, ks ouvertures ou droites réglées ensemble (les deux
+   vantaux), lg, ht, occ pièces posées}. Ses réglages propres passent avant ceux du bâti : p.baies[i].o pour une
+   ouverture équipée à la souris (clé « b » + numéro), p.po[esquisse:ligne] pour une droite « Charnière ». */
+const BAT_OP=['porte','charn','nch','ferm','ecart','poig','cote','vep','vmat','vjeu'];
+function batOptN(o,vit){ // réglages propres relus d'un fichier ou de la fenêtre ; vit : vitre oui / non gardée aussi
+  const r={};if(!o||typeof o!=='object'||Array.isArray(o))return r;
+  BAT_OP.forEach(k=>{const v=o[k];if(typeof v==='string'||(typeof v==='number'&&isFinite(v)))r[k]=v;});
+  if(vit&&typeof o.vit==='boolean')r.vit=o.vit;return r;
+}
+function batAvec(p,o){
+  // réglages du bâti, ceux de la porte par-dessus ; un choix devenu impossible (autre trame) rend la main au bâti
+  const w=batOptN(o),K=Object.keys(w);if(!K.length)return p;
+  const q=batVitP(batPorteP(Object.assign({},p,w,{baies:[],po:{}}))),no=K.filter(k=>['porte','charn','ferm','poig','vep','vmat'].indexOf(k)>=0&&String(q[k])!==String(w[k]));
+  if(!no.length)return q;no.forEach(k=>{delete w[k];});return batAvec(p,w);
+}
+function batPorteNorm(d){
+  if(!d||typeof d!=='object'||typeof d.k!=='string')return undefined;
+  const t=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];return {k:d.k,ks:t(d.ks),lg:+d.lg||0,ht:+d.ht||0,occ:t(d.occ)};
+}
+function batOptCible(p,k){ // réglages propres à la clé k, à modifier sur place
+  const b=p.baies.find(x=>'b'+x.id===k);if(b)return b.o;
+  return k.indexOf(':')>0?(p.po[k]=p.po[k]||{}):null;
+}
+function batOptTout(p,o){ // pour tout le bâti : les réglages propres qui disent autre chose tombent
+  Object.assign(p,o);const K=Object.keys(o);p.baies.map(b=>b.o).concat(Object.values(p.po)).forEach(q=>K.forEach(k=>{delete q[k];}));return p;
+}
+function batEstVitre(c){return !!(c&&c.doc&&c.doc.std&&/^PANNEAU\|/.test(c.doc.std.key||''));}
+function batSous(path){ // l'instance est-elle à l'intérieur d'un bâti ?
+  let c=asmRoot();for(const id of path||[]){if(c&&c.doc&&c.doc.bati)return true;const o=c&&c.occ.find(q=>q.id===id);if(!o)return false;c=asmComp(o.comp);}
+  return false;
+}
+function batRef(id){
+  // porte ou vitre d'un bâti → {c bâti, owner, ks, porte occurrence de la porte, vitre, tr : tracée dans l'esquisse 3D}, sinon null
+  const o=asmOcc(id),t=o&&asmComp(o.comp);let h=o&&asmOccOwner(id);if(!t||!h||!h.doc)return null;
+  const vitre=batEstVitre(t);let ks=null,porte=null;
+  if(t.doc&&t.doc.porte)porte=o;else if(h.doc.porte){porte=asmCompOccs(h.id)[0];h=porte&&asmOccOwner(porte.id);}
+  if(porte)ks=asmComp(porte.comp).doc.porte.ks;else if(vitre&&h.doc.bati&&h.doc.bati.vk&&h.doc.bati.vk[id])ks=[h.doc.bati.vk[id]];
+  if(!ks||!ks.length||!h||!h.doc.bati)return null;
+  const u=asmCompOccs(h.id)[0],owner=u&&asmOccOwner(u.id);return owner?{c:h,owner,ks,porte,vitre,tr:ks[0].indexOf(':')>0}:null;
+}
+function batRefaire(owner,c,p){ // le bâti, avec les réglages p, ses esquisses et elles seules
+  const r=batApply(owner,p,c.id,batOuvSuit(owner,c.doc.bati));if(!r)return null;
+  try{asmBuildSnapshots();}catch(e){}
+  return r;
+}
+function batChange(ref,fn){
+  // change les réglages et refait le bâti ; la sélection reste sur la porte, ou sur la vitre qui remplace l'ancienne
+  const p=batP(ref.c.doc.bati.p),id=asmSelId;fn(p);
+  let r=null;try{r=batRefaire(ref.owner,ref.c,p);}catch(e){try{faceEl.textContent='Impossible : '+(e.message||e);}catch(x){}return null;}
+  if(!asmOcc(id)){const a=asmActiveComp(),o=a&&a.occ.find(q=>{const w=batRef(q.id);return w&&w.vitre===ref.vitre&&w.ks.join()===ref.ks.join();});asmSelId=o?o.id:null;}
+  asmNotify();
+  const w=r?r.calc.warns.filter(x=>x.lvl!=='ok'):[];try{faceEl.textContent=r?'✓ « '+ref.c.name+' » à jour. Ctrl+Z pour annuler.'+(w.length?' ⚠ '+w[0].txt:''):'Rien à poser.';}catch(e){}
+  return r;
+}
+function batSupprimer(id){
+  // → true si la suppression est traitée ici : sinon la porte reviendrait à la prochaine mise à jour du bâti
+  const R=batRef(id),o=asmOcc(id);if(!R||!(R.vitre||R.porte===o))return false;
+  const dans=R.vitre&&R.porte;
+  if(R.tr&&!dans){try{faceEl.textContent='« '+o.name+' » vient d’une droite « Charnière » de l’esquisse 3D : effacez cette droite, le bâti suivra.';}catch(e){}return true;}
+  if(!confirm(dans?'Enlever la vitre de « '+R.porte.name+' »'+(batVantaux(R)>1?' (et de l’autre vantail)':'')+' ?':'Retirer « '+o.name+' » ?'+(batVantaux(R)>1?'\nLes deux portes de cette ouverture partent ensemble.':'')+' Ctrl+Z pour annuler.'))return true;
+  batChange(R,p=>{
+    if(dans)R.ks.forEach(k=>{const b=p.baies.find(x=>'b'+x.id===k);if(b)b.vit=false;else batOptCible(p,k).vit=false;});
+    else p.baies=p.baies.filter(b=>R.ks.indexOf('b'+b.id)<0);
+  });
+  return true;
+}
+function batVantaux(R){return R.c.occ.filter(q=>{const t=asmComp(q.comp);return t&&t.doc&&t.doc.porte&&t.doc.porte.ks.some(k=>R.ks.indexOf(k)>=0);}).length;}
+/* ── panneau de droite : bâti, porte ou vitre choisis dans l'arbre ou dans la vue ── */
+let batTout=false; // « s'applique à » : tout le bâti
+function batPanneau(p,o,cc,Note,Btns){ // → true si le panneau est complet (pas de boutons généraux)
+  if(cc.doc&&cc.doc.bati){
+    const L=cc.occ.map(q=>[q,batRef(q.id)]).filter(x=>x[1]);
+    Btns([['▦ Modifier le bâti…',()=>batDlgDe(cc),'primary'],['🚪 Portes et vitres…',()=>batOuvDlg()]]);
+    if(L.length){Note('Portes et vitres : un clic pour voir et changer leurs options.');
+      Btns(L.map(([q,R])=>[(R.porte?'🚪 ':'🪟 ')+q.name,()=>asmShow(asm.path.concat(o.id),'asm',q.id)]));}
+    return false;
+  }
+  const R=batRef(o.id);if(!R||!(R.vitre||R.porte===o))return false;
+  const B=R.c.doc.bati.p,Q=batAvec(B,batOptCible(batP(B),R.ks[0])),flx=batFlx(Q.serie),nv=batVantaux(R);
+  const sel=(k,t,op,v,fn)=>{const d=document.createElement('div');d.className='skrow';const l=document.createElement('label');l.textContent=t;l.style.flex='1';const s=document.createElement('select');s.dataset.k=k;s.style.flex='2';s.style.minWidth='0';
+    op.forEach(([a,b])=>{const e=document.createElement('option');e.value=a;e.textContent=b;if(String(a)===String(v))e.selected=true;s.appendChild(e);});s.onchange=()=>fn(s.value);d.appendChild(l);d.appendChild(s);p.appendChild(d);};
+  if(R.porte===o){
+    const D=cc.doc.porte,n=k=>cc.occ.filter(q=>{const t=asmComp(q.comp);return t.doc.std&&t.doc.std.cat===k;}).length,v=n('vitre');
+    Note(stdF(D.lg)+' × '+stdF(D.ht)+' mm, profilé '+Q.porte+(n('rexHinge')?' · '+n('rexHinge')+' charnières':'')+' · '+(Q.ferm?REX_LCK[Q.ferm].lab:'sans fermeture')+' · '+(Q.poig?(flx?'poignée '+Q.poig:REX_HDL[Q.poig].lab):'sans poignée')+' · '+(v?'vitrée':'sans vitre'));
+    if(nv>1)Note('Les deux portes de cette ouverture se règlent ensemble.');
+  }
+  const vit=R.vitre||cc.occ.some(q=>batEstVitre(asmComp(q.comp)));
+  if(vit){
+    const met=q=>batChange(R,p=>{if(batTout)batOptTout(p,q);else R.ks.forEach(k=>Object.assign(batOptCible(p,k),q));});
+    sel('tout','S’applique à',[['',R.porte?(nv>1?'Ces deux portes':'Cette porte'):'Cette vitre'],['1','Tout le bâti']],batTout?'1':'',v=>{batTout=!!v;});
+    sel('vmat','Matière de la vitre',Object.keys(VIT_M).map(k=>[k,VIT_M[k][0]]),Q.vmat,v=>met({vmat:v}));
+    sel('vep','Épaisseur',Object.keys(vitT(Q.serie)).map(k=>[k,k+' mm']),Q.vep,v=>met({vep:v}));
+  }
+  const l=[[R.porte?'🚪 Options de la porte…':'🪟 Options de la vitre…',()=>batOuvDlg(R),'primary']];
+  if(R.vitre&&R.porte)l.push(['↑ Voir la porte',()=>{const i=asm.path.indexOf(R.porte.id);asmShow(i<0?asm.path:asm.path.slice(0,i),'asm',R.porte.id);}]);
+  else l.push(['↑ Voir le bâti',()=>{if(!asm.path.length)return;asmShow(asm.path.slice(0,-1),'asm',asm.path[asm.path.length-1]);}]);
+  if(R.porte===o)l.push(['🧩 Ses pièces',()=>asmShow(asm.path.concat(o.id),'asm')]);
+  l.push(['🗑 Retirer',()=>asmAskDelete(o.id),'danger']);
+  Btns(l);
+  return true;
+}
+function batDlgDe(c){ // fenêtre « Bâti », sur ce bâti-là
+  const w=document.getElementById('stdDlg');if(w)w.remove();batDlg();const s=document.querySelector('#stdDlg[data-grp=bati] [data-k=cid]');if(s&&s.value!==c.id&&[...s.options].some(o=>o.value===c.id)){s.value=c.id;s.onchange();}
+}
+
 /* ═══════════════ 48-composants-rexroth-bati-ouvertures.js — composants rexroth bati ouvertures ═══════════════ */
 /* ---------- bâti en profilés : commande « Portes » (V1.16.0) ----------
    Fred, 20/12 : « un icône "Portes" qui placerait automatiquement des portes dans la zone indiquée à la souris ».
    Les ouvertures du bâti se dessinent dans la vue ; un clic dans l'une y pose la porte (ou la vitre) réglée dans la
    fenêtre, un clic sur une ouverture équipée la reprend. Calcul : 48-composants-rexroth-bati-vitres. */
-let batOuv=null; // commande ouverte : {owner, cid, p, b, sel, hov, L, cle, dirty, draw}
+let batOuv=null; // commande ouverte : {owner, cid, p, b, sel, ks, tout, hov, L, cle, dirty, draw} ; ks : porte tracée dans l'esquisse 3D, reprise
 function batOuvSuit(owner,B){return B.p.src==='box'?[]:B.sk?Object.keys(B.sk):batSketches(owner).map(x=>x.sk.id);} // esquisses du bâti, et elles seules
 function batOuvComp(){const s=batOuv,c=s&&s.cid&&asm&&asmComp(s.cid);return c&&c.doc.bati&&batList(s.owner).indexOf(c)>=0?c:null;}
 function batOuvListe(){
   // ouvertures du bâti choisi, relues seulement s'il a changé
   const s=batOuv,c=batOuvComp();if(!c)return [];
   const B=c.doc.bati,segs=batSegs(s.owner,B.p,B.p.src==='box'?null:batOuvSuit(s.owner,B)),k=JSON.stringify([B.p,segs]);
-  if(s.cle!==k){s.cle=k;const r=batBaies(segs,Object.assign({},B.p,{baies:B.p.baies.map(b=>Object.assign({},b))}),[]);s.L=r.O.length?r.O:batOuvCadre(segs,B.p);s.hov=null;if(!s.dirty)s.p=batP(B.p);if(s.sel!=null&&!s.p.baies[s.sel])s.sel=null;}
+  if(s.cle!==k){s.cle=k;const r=batBaies(segs,Object.assign({},B.p,{baies:B.p.baies.map(b=>Object.assign({},b))}),[]);s.L=r.O.length?r.O:batOuvCadre(segs,B.p);s.hov=null;s.L.forEach(O=>{const h=O.i==null?batHDans(segs,O,PRF_SERIES[B.p.serie].R):[];if(h.length&&h[0][3])O.ks=h.map(x=>x[3].k);});if(!s.dirty)s.p=batP(B.p);if(s.sel!=null&&!s.p.baies[s.sel])s.sel=null;}
   return s.L;
 }
 function batOuvFr(c){const o=batOuv.owner.occ.find(q=>q.comp===c.id);return o?o.fr:asmFr0();}
@@ -32570,7 +32687,7 @@ function batOuvMarques(){
   const c=batOuvComp();if(!c||asmMode!=='asm')return;
   const G=new THREE.Group();G.name='batOuv';G.matrixAutoUpdate=false;G.matrix.copy(asmMat4(batOuvFr(c)));
   batOuvListe().forEach(O=>{
-    const on=O===batOuv.hov,sel=O.i!=null&&O.i===batOuv.sel,P=[[0,0],[1,0],[1,1],[0,1]].map(([a,b])=>new THREE.Vector3(...batOuvPt(O,O.x[a],O.y[b]))),col=sel?0xff9f0a:O.i!=null?0x30d158:0x0a84ff,g=new THREE.BufferGeometry().setFromPoints(P);
+    const on=O===batOuv.hov,pris=O.i!=null||!!O.ks,sel=O.i!=null?O.i===batOuv.sel:!!(O.ks&&batOuv.ks&&O.ks.some(k=>batOuv.ks.indexOf(k)>=0)),P=[[0,0],[1,0],[1,1],[0,1]].map(([a,b])=>new THREE.Vector3(...batOuvPt(O,O.x[a],O.y[b]))),col=sel?0xff9f0a:pris?0x30d158:0x0a84ff,g=new THREE.BufferGeometry().setFromPoints(P);
     const l=new THREE.LineLoop(g,new THREE.LineBasicMaterial({color:col,transparent:true,opacity:on||sel?1:0.75,depthTest:false}));l.renderOrder=995;l.raycast=()=>{};G.add(l);
     if(on||sel){const f=new THREE.BufferGeometry().setFromPoints(P);f.setIndex([0,1,2,0,2,3]);const m=new THREE.Mesh(f,new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:on?0.35:0.06,side:THREE.DoubleSide,depthTest:false,depthWrite:false}));m.renderOrder=994;m.raycast=()=>{};G.add(m);}
   });
@@ -32591,18 +32708,23 @@ function batOuvPose(p,i){
   const s=batOuv,c=batOuvComp(),B=c.doc.bati,suit=batOuvSuit(s.owner,B);
   const t=batCalc(batSegs(s.owner,batP(p),B.p.src==='box'?null:suit),p);
   if(i!=null&&t.ko.indexOf(i)>=0){const w=t.warns.filter(x=>x.lvl!=='ok').map(x=>x.txt);return {ko:w[0]||'Rien ne peut être posé dans cette ouverture.'};}
-  const r=batApply(s.owner,p,c.id,suit);if(!r)return {ko:'Rien à poser.'};
-  try{asmBuildSnapshots();}catch(e){}
+  const r=batRefaire(s.owner,c,p);if(!r)return {ko:'Rien à poser.'};
   s.dirty=false;s.cle='';asmNotify();return {r};
+}
+function batOuvPrend(i,ks){ // reprend une ouverture équipée : i, ou ks pour une porte tracée dans l'esquisse 3D
+  const s=batOuv,p=s.p=batP(batOuvComp().doc.bati.p);s.sel=i;s.ks=ks||null;s.tout=false;s.dirty=false;
+  if(i!=null){const b=p.baies[i];s.b={type:b.type,larg:b.larg,vit:b.vit,o:Object.assign({},b.o)};}
+  else{const o=p.po[ks[0]]||{};s.b={type:'',larg:'',vit:o.vit===undefined?p.vport:o.vit,o:batOptN(o)};}
 }
 function batOuvClic(e){ // → true si le clic est pour la commande
   const s=batOuv;if(!s||asmMode!=='asm')return false;
   const O=batOuvSous(e);s.hov=null;
   if(!O){s.msg='Cliquez dans une ouverture du bâti (contours bleus).';s.draw();return true;}
-  if(O.i!=null){s.sel=O.i;s.p=batP(batOuvComp().doc.bati.p);s.b=Object.assign({},s.p.baies[O.i]);s.dirty=false;s.msg='Ouverture reprise : changez ses réglages puis « Mettre à jour ».';s.draw();return true;}
-  const p=batP(s.p);p.baies.push(batBaieIci(O,{type:s.b.type,larg:s.b.larg,vit:s.b.vit}));
+  if(O.i!=null||O.ks){batOuvPrend(O.i!=null?O.i:null,O.ks);s.msg='Ouverture reprise : changez ses réglages puis « Mettre à jour ».'+(O.ks?' Cette porte est tracée dans l’esquisse 3D : c’est là qu’elle se déplace ou s’efface.':'');s.draw();return true;}
+  if(s.ks||!s.b.type){s.ks=null;s.b.type='g';}
+  const p=batP(s.p);p.baies.push(batBaieIci(O,{type:s.b.type,larg:s.b.larg,vit:s.b.vit,o:Object.assign({},s.b.o),id:0}));
   const i=p.baies.length-1,q=batOuvPose(p,i);
-  if(q.ko)s.msg='⚠ '+q.ko;else{s.sel=i;s.p=batP(batOuvComp().doc.bati.p);s.b=Object.assign({},s.p.baies[i]);s.msg='✓ Posé. Cliquez une autre ouverture, ou changez les réglages de celle-ci.';}
+  if(q.ko)s.msg='⚠ '+q.ko;else{batOuvPrend(i);s.msg='✓ Posé. Cliquez une autre ouverture, ou changez les réglages de celle-ci.';}
   s.draw();return true;
 }
 /* réglages communs à toutes les portes et vitres du bâti ; F : {p, set, sel, num, note, lab} de la fenêtre */
@@ -32628,16 +32750,17 @@ function batFormPortes(F,o){
     if(p.eq!=='non')F.num('vjeu','Jeu des découpes autour des équerres (mm)',50,0.5);
   }
 }
-function batOuvDlg(){
-  let w=document.getElementById('stdDlg');if(w){const was=w.dataset.grp;w.remove();if(was==='ouv')return;}
+function batOuvDlg(R){ // R (batRef) : porte ou vitre à reprendre tout de suite
+  let w=document.getElementById('stdDlg');if(w){const was=w.dataset.grp;w.remove();if(was==='ouv'&&!R)return;}
   if(typeof skEdit!=='undefined'&&skEdit){try{faceEl.textContent='Fermez d’abord l’esquisse.';}catch(e){}return;}
   stdCss();const owner=batOwner();if(!owner)return;
   const L0=batList(owner);
   if(!L0.length){batDlg();const m=document.querySelector('#stdDlg .stdFoot span');if(m)m.textContent='Créez d’abord le bâti, puis « Portes ».';return;}
   if(asmMode!=='asm')asmEnter();
-  const c0=L0.find(c=>batUi&&c.id===batUi.cid)||L0[0];
-  batOuv={owner,cid:c0.id,p:batP(c0.doc.bati.p),b:{type:'g',larg:'',vit:false},sel:null,hov:null,L:[],cle:'',dirty:false,msg:'Cliquez dans une ouverture du bâti (contours bleus).'};
+  const c0=(R&&L0.find(c=>c===R.c))||L0.find(c=>batUi&&c.id===batUi.cid)||L0[0];
+  batOuv={owner,cid:c0.id,p:batP(c0.doc.bati.p),b:{type:'g',larg:'',vit:false,o:{}},sel:null,ks:null,tout:true,hov:null,L:[],cle:'',dirty:false,msg:'Cliquez dans une ouverture du bâti (contours bleus).'};
   const s=batOuv;
+  if(R){const i=s.p.baies.findIndex(b=>R.ks.indexOf('b'+b.id)>=0);if(i>=0||R.tr){batOuvPrend(i>=0?i:null,i>=0?null:R.ks);s.msg='Changez ses réglages puis « Mettre à jour ».';}}
   w=document.createElement('div');w.id='stdDlg';w.dataset.grp='ouv';w.style.cssText='width:330px;left:auto;right:16px;top:150px';
   w.innerHTML='<div class="stdHead"><b>Portes et vitres</b><button title="Fermer (Échap)">✕</button></div><div class="stdInfo ouvMsg" role="status" style="padding:10px 14px 0"></div>'+
     '<div class="stdBody" style="border-top:0"><div class="stdForm" style="max-height:min(52vh,480px);overflow:auto;padding-right:4px"></div></div>'+
@@ -32646,34 +32769,35 @@ function batOuvDlg(){
   const close=()=>w.remove();q('.stdHead button').onclick=close;btn('x').onclick=close;
   new MutationObserver((m,o)=>{if(!w.isConnected){o.disconnect();if(batOuv===s)batOuvFin();}}).observe(document.body,{childList:true}); // fermée par une autre fenêtre : la commande s'arrête aussi
   s.draw=()=>{
-    if(!batOuvComp()){const l=batList(s.owner)[0];if(!l){close();return;}s.cid=l.id;s.sel=null;s.dirty=false;s.cle='';}
-    batOuvListe();const p=s.p=batP(s.p),b=s.b,act=form.contains(document.activeElement)?document.activeElement.dataset.k:null,top=form.scrollTop;
+    if(!batOuvComp()){const l=batList(s.owner)[0];if(!l){close();return;}s.cid=l.id;s.sel=s.ks=null;s.dirty=false;s.cle='';}
+    batOuvListe();const p=s.p=batP(s.p),b=s.b,pris=s.sel!=null||!!s.ks,q0=s.tout?p:batAvec(p,b.o),act=form.contains(document.activeElement)?document.activeElement.dataset.k:null,top=form.scrollTop;
     form.innerHTML='';
     const lab=t=>{const l=document.createElement('label');l.textContent=t;form.appendChild(l);return l;};
-    const set=(k,v)=>{p[k]=v;s.dirty=true;s.draw();},setB=(k,v)=>{b[k]=v;if(s.sel!=null)s.dirty=true;s.draw();};
+    const set=(k,v)=>{if(s.tout){batOptTout(p,{[k]:v});delete b.o[k];s.dirty=true;}else{b.o[k]=v;b.o[k]=batAvec(p,b.o)[k];if(pris)s.dirty=true;}s.draw();},setB=(k,v)=>{b[k]=v;if(pris)s.dirty=true;s.draw();};
     const sel=(k,t,op,v,fn)=>{const e=document.createElement('select');e.dataset.k=k;op.forEach(([a,x])=>{const o=document.createElement('option');o.value=a;o.textContent=x;if(a===v)o.selected=true;e.appendChild(o);});e.onchange=()=>fn?fn(e.value):set(k,e.value);lab(t).appendChild(e);};
-    const num=(k,t,max,step,v,fn)=>{const e=document.createElement('input');e.type='number';e.min=0;e.max=max;e.step=step;e.value=v!==undefined?v:p[k];e.dataset.k=k;e.onchange=()=>fn?fn(e.value):set(k,e.value);lab(t).appendChild(e);return e;};
+    const num=(k,t,max,step,v,fn)=>{const e=document.createElement('input');e.type='number';e.min=0;e.max=max;e.step=step;e.value=v!==undefined?v:q0[k];e.dataset.k=k;e.onchange=()=>fn?fn(e.value):set(k,e.value);lab(t).appendChild(e);return e;};
     const note=t=>{const d=document.createElement('div');d.className='stdInfo';d.textContent=t;form.appendChild(d);};
     const batis=batList(s.owner);
-    if(batis.length>1)sel('cid','Bâti',batis.map(x=>[x.id,x.name]),s.cid,v=>{s.cid=v;s.sel=null;s.dirty=false;s.cle='';s.draw();});
-    sel('type',s.sel!=null?'Dans l’ouverture choisie':'À poser dans l’ouverture',Object.keys(BAIE_T).sort((a,c)=>'gd2f'.indexOf(a[0])-'gd2f'.indexOf(c[0])).map(k=>[k,BAIE_T[k]]),b.type,v=>setB('type',v));
+    if(batis.length>1)sel('cid','Bâti',batis.map(x=>[x.id,x.name]),s.cid,v=>{s.cid=v;s.sel=s.ks=null;s.b={type:'g',larg:'',vit:false,o:{}};s.tout=true;s.dirty=false;s.cle='';s.draw();});
+    if(!s.ks)sel('type',s.sel!=null?'Dans l’ouverture choisie':'À poser dans l’ouverture',Object.keys(BAIE_T).sort((a,c)=>'gd2f'.indexOf(a[0])-'gd2f'.indexOf(c[0])).map(k=>[k,BAIE_T[k]]),b.type,v=>setB('type',v));
     if(b.type==='2'){
       const inegal=b.larg!=='';
       sel('sym','Largeurs',[['1','Égales'],['','Différentes']],inegal?'':'1',v=>{const O=s.L.find(o=>s.sel!=null&&o.i===s.sel);setB('larg',v?'':Math.round((O?O.x[1]-O.x[0]:1000)/3));});
       if(inegal)num('larg','Largeur de la porte de gauche, vue de l’extérieur (mm)',20000,1,b.larg,v=>setB('larg',v===''?'':Math.max(0,+v)));
     }
     if(b.type!=='fixe')sel('vit','Vitre dans la porte',[['','Sans'],['1','Avec, dans les rainures']],b.vit?'1':'',v=>setB('vit',!!v));
-    const pt=b.type!=='fixe'||p.baies.some(x=>x.type!=='fixe'),vt=b.type==='fixe'||b.vit||p.baies.some(x=>x.vit);
-    note('Les réglages suivants valent pour tout le bâti.');
-    batFormPortes({p,set,sel,num,note,lab},{porte:pt,vitre:vt});
+    const pt=b.type!=='fixe'||(s.tout&&p.baies.some(x=>x.type!=='fixe')),vt=b.type==='fixe'||b.vit||(s.tout&&p.baies.some(x=>x.vit));
+    sel('tout','Les réglages suivants valent pour',[['',b.type==='fixe'?'Cette vitre seulement':b.type==='2'||(s.ks&&s.ks.length>1)?'Ces deux portes seulement':'Cette porte seulement'],['1','Tout le bâti']],s.tout?'1':'',v=>{s.tout=!!v;s.draw();});
+    if(!s.tout&&Object.keys(b.o).length){const r=document.createElement('button');r.dataset.b='raz';r.textContent='↩ Reprendre les réglages du bâti';r.onclick=()=>{b.o={};if(pris)s.dirty=true;s.draw();};form.appendChild(r);}
+    batFormPortes({p:q0,set,sel,num,note,lab},{porte:pt,vitre:vt});
     if(act){const e=form.querySelector('[data-k="'+act+'"]');if(e)e.focus();}
     form.scrollTop=top;q('.ouvMsg').textContent=s.msg;
-    btn('sup').style.display=s.sel!=null?'':'none';btn('go').style.display=p.baies.length?'':'none';btn('go').disabled=!s.dirty;
+    btn('sup').style.display=s.sel!=null?'':'none';btn('go').style.display=p.baies.length||s.ks?'':'none';btn('go').disabled=!s.dirty;
     batOuvMarques();
   };
   const suite=(r,t)=>{const w=r.ko?[]:r.r.calc.warns.filter(x=>x.lvl!=='ok');s.msg=r.ko?'⚠ '+r.ko:t+(w.length?' ⚠ '+w[0].txt:'');s.draw();};
-  btn('go').onclick=()=>{const p=batP(s.p);if(s.sel!=null)Object.assign(p.baies[s.sel],{type:s.b.type,larg:s.b.larg,vit:s.b.vit});suite(batOuvPose(p,s.sel),'✓ Mis à jour.');};
-  btn('sup').onclick=()=>{const p=batP(batOuvComp().doc.bati.p);p.baies.splice(s.sel,1);s.sel=null;suite(batOuvPose(p,null),'✓ Retiré.');};
+  btn('go').onclick=()=>{const p=batP(s.p);if(s.sel!=null)Object.assign(p.baies[s.sel],{type:s.b.type,larg:s.b.larg,vit:s.b.vit,o:Object.assign({},s.b.o)});else if(s.ks)s.ks.forEach(k=>{p.po[k]=Object.assign({},s.b.o,{vit:s.b.vit});});suite(batOuvPose(p,s.sel),'✓ Mis à jour.');};
+  btn('sup').onclick=()=>{const p=batP(batOuvComp().doc.bati.p);p.baies.splice(s.sel,1);s.sel=null;s.tout=true;s.b.o={};suite(batOuvPose(p,null),'✓ Retiré.');};
   const hd=q('.stdHead');
   hd.onmousedown=e=>{
     if(e.target.tagName==='BUTTON')return;const r=w.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
@@ -32734,8 +32858,8 @@ function batPgSpec(p){return batFlx(p.serie)?flxSpec(p.poig):stdSpec('rexHandle'
 function batFermJeu(p){return p.ferm?BAT_FM[p.ferm].jeu:batCh(p).jeu;} // écartement proposé côté fermeture
 function batPortes(raw,p,warns){
   // → {segs : squelette avec les portes en place ([A,B,n° de porte]), parts : quincaillerie, did}
-  const B=batBaies(raw,p,warns),HL=raw.filter(s=>s[2]==='h').concat(B.hl),vit=[];if(!HL.length)return {segs:raw,parts:[],did:false,vit,fixe:B.fixe,ko:B.ko}; // B : ouvertures équipées à la souris (48-…-bati-vitres)
-  const V=asmV,R=PRF_SERIES[p.serie].R,C=batCh(p),J=C.jeu,Jc=p.ecart===''?batFermJeu(p):p.ecart,len=v=>Math.hypot(v[0],v[1],v[2]),un=v=>V.mul(v,1/len(v));
+  const B=batBaies(raw,p,warns),HL=raw.filter(s=>s[2]==='h').concat(B.hl),vit=[];if(!HL.length)return {segs:raw,parts:[],did:false,vit,fixe:B.fixe,ko:B.ko,doors:[],Q:{}}; // B : ouvertures équipées à la souris (48-…-bati-vitres)
+  const V=asmV,R=PRF_SERIES[p.serie].R,doors=[],PQ={},len=v=>Math.hypot(v[0],v[1],v[2]),un=v=>V.mul(v,1/len(v));
   const say=txt=>warns.push({lvl:'warn',txt}),ok=txt=>warns.push({lvl:'ok',txt}),mm=v=>stdF(+v.toFixed(1)),PRES=3*R+10;
   const S=batClean(raw.filter(s=>s[2]!=='h'),p,warns);S.forEach(s=>batSec(s,p));
   const half=(m,v)=>Math.abs(V.dot(v,m.x))*m.W/2+Math.abs(V.dot(v,m.y))*m.H/2,perp=(q,v)=>V.sub(q,V.mul(v,V.dot(q,v)));
@@ -32758,7 +32882,8 @@ function batPortes(raw,p,warns){
     if(c!==null&&pris.has(c))return; // deuxième droite sur la même porte : une seule suffit
     if(c===null&&fx[0].d<1){say('Une droite « Charnière » est posée sur le montant lui-même : tracez-la juste à côté, du côté de la porte.');return;}
     if(c===null&&fx[1]&&Math.abs(fx[1].d-fx[0].d)<1){say('Une droite « Charnière » est au milieu de deux montants du cadre : rapprochez-la de celui qui porte la porte.');return;}
-    if(c!==null)pris.add(c);D.push({a,b,O,v,F,c,m:h[3]||null,L:S.filter(s=>c!==null&&s.c===c)});
+    const m=h[3]||null,bv=!!m&&m.i!=null,own=bv?m.o:m&&p.po[m.k]; // réglages propres à cette porte (48-…-bati-options)
+    if(c!==null)pris.add(c);D.push({a,b,O,v,F,c,m,bv,k:m?m.k:'h'+HL.indexOf(h),Q:batAvec(p,own),vit:bv?m.vit:own&&own.vit!==undefined?own.vit:p.vport,L:S.filter(s=>c!==null&&s.c===c)});
   });
   const libre=S.filter(s=>!pris.has(s.c)),parts=[],segs=[],rate=new Set();
   // ── 2. repère de chaque porte
@@ -32775,23 +32900,24 @@ function batPortes(raw,p,warns){
     }
     let n=V.cross(u,v);const m=libre.reduce((s,q)=>{const c=V.dot(V.sub(V.mul(V.add(q.a,q.b),0.5),F.a),n);return [s[0]+c*q.l0,s[1]+q.l0];},[0,0]),c=m[0]/m[1];
     const dehors=batDehors(c,n);
-    if(dehors===(p.cote==='in'))n=V.mul(n,-1);
+    if(dehors===(d.Q.cote==='in'))n=V.mul(n,-1);
     Object.assign(d,{u,n,loc:q=>{const w=V.sub(q,F.a);return [V.dot(w,u),V.dot(w,v),V.dot(w,n)];},pt:(x,y,z)=>V.add(F.a,V.add(V.mul(u,x),V.add(V.mul(v,y),V.mul(n,z)))),fu:half(F,u),fw:half(F,n)});
     d.P=d.L.flatMap(s=>[d.loc(s.a),d.loc(s.b)]);
   });
   // ── 3. place, jeux, quincaillerie
   let no=0;
   D.forEach((d,i)=>{
-    const fin=t=>{say(t);if(d.m)B.ko.push(d.m.i);if(d.c!==null)rate.add(d.c);};if(d.ko){fin(d.ko);return;}
-    const {u,v,n,F,loc}=d,u0=d.fu+J+R/2,wD=d.fw-R/2,vo=loc(d.O)[1],x=k=>d.P.map(q=>q[k]),dr=d.P.length?{a:Math.min(...x(0)),b:Math.max(...x(0)),c:Math.min(...x(1)),d:Math.max(...x(1))}:null;
+    const fin=t=>{say(t);if(d.bv)B.ko.push(d.m.i);if(d.c!==null)rate.add(d.c);};if(d.ko){fin(d.ko);return;}
+    const {u,v,n,F,loc,Q}=d,C=batCh(Q),J=C.jeu,u0=d.fu+J+R/2,wD=d.fw-R/2,vo=loc(d.O)[1],x=k=>d.P.map(q=>q[k]),dr=d.P.length?{a:Math.min(...x(0)),b:Math.max(...x(0)),c:Math.min(...x(1)),d:Math.max(...x(1))}:null;
     const vm=dr?(dr.c+dr.d)/2:vo,inW=(t,w)=>Math.abs(w)<=half(t,n)+R/2;
     const far=libre.filter(t=>t!==F&&Math.abs(V.dot(t.d,v))>1-1e-6).map(t=>{const A=loc(t.a),B=loc(t.b);return {t,U:A[0],W:A[2],lo:Math.min(A[1],B[1]),hi:Math.max(A[1],B[1])};})
       .filter(q=>q.U>(dr?(u0+dr.b)/2:u0)&&q.lo<vm&&q.hi>vm&&inW(q.t,q.W)).sort((a,b)=>a.U-b.U)[0]||null;
     // autre vantail : sa droite « Charnière » est près du montant d'en face
     const tw=D.find((e,j)=>{if(j===i||e.ko||Math.abs(V.dot(e.v,v))<1-1e-6||V.dot(e.u,u)>-0.9)return false;const q=loc(e.O);return q[0]>u0&&(!far||q[0]<far.U+1)&&Math.abs(q[2])<=PRES&&Math.abs(q[1]-vo)<(len(V.sub(d.b,d.a))+len(V.sub(e.b,e.a)))/2&&(!far||e.F===far.t||far.U-q[0]<=PRES);})||null;
+    const K=tw&&D.indexOf(tw)<i?tw.Q:Q,Jc=K.ecart===''?batFermJeu(K):K.ecart; // deux vantaux : une seule fermeture, un seul écartement
     let face=null; // ce que la porte a en face d'elle, côté fermeture
     if(tw){const e=tw.P.length?Math.min(...tw.L.flatMap(s=>[loc(s.a)[0],loc(s.b)[0]])):null,g=R/2+Jc/2;
-      const m=d.m&&d.m.cut?loc(d.m.cut)[0]:dr&&e!==null?(dr.b+e)/2:dr?dr.b+g:e!==null?e-g:far?(d.fu+far.U-half(far.t,u))/2:null;if(m!==null)face=m+Jc/2;}
+      const m=d.bv&&d.m.cut?loc(d.m.cut)[0]:dr&&e!==null?(dr.b+e)/2:dr?dr.b+g:e!==null?e-g:far?(d.fu+far.U-half(far.t,u))/2:null;if(m!==null)face=m+Jc/2;}
     else if(far)face=far.U-half(far.t,u);
     const um=((face===null?dr?dr.b:u0:face)+u0)/2,hor=libre.filter(t=>Math.abs(V.dot(t.d,u))>1-1e-6).map(t=>{const A=loc(t.a),B=loc(t.b);return {t,V:A[1],W:A[2],lo:Math.min(A[0],B[0]),hi:Math.max(A[0],B[0])};}).filter(q=>q.lo<um&&q.hi>um&&inW(q.t,q.W));
     const up=hor.filter(q=>q.V>vm).sort((a,b)=>a.V-b.V)[0],dn=hor.filter(q=>q.V<vm).sort((a,b)=>b.V-a.V)[0],fe=[loc(F.a)[1],loc(F.b)[1]].sort((a,b)=>a-b);
@@ -32800,7 +32926,7 @@ function batPortes(raw,p,warns){
     const u1=pose('b',null),v1=pose('d',fe[1]-R/2),v0=pose('c',fe[0]+R/2);
     if(u1===null){fin('Une porte n’a pas de montant en face de sa charnière : tracez son contour dans l’esquisse 3D.');return;}
     if(u1-u0<1.5*R||v1-v0<1.5*R){fin('L’ouverture d’une porte est trop petite pour ces profilés, ou la droite « Charnière » est du mauvais côté du montant.');return;}
-    no++;d.no=no;if(d.m?d.m.vit:p.vport)vit.push({no,n});
+    no++;d.no=no;PQ[no]=Q;if(d.vit)vit.push({no,n,Q});
     const W=(a,b)=>segs.push([d.pt(a[0],a[1],wD),d.pt(b[0],b[1],wD),no]);
     if(!dr){W([u0,v0],[u0,v1]);W([u1,v0],[u1,v1]);W([u0,v1],[u1,v1]);W([u0,v0],[u1,v0]);}
     else{
@@ -32810,27 +32936,29 @@ function batPortes(raw,p,warns){
     }
     // charnières, le long de la droite tracée si elle est assez longue
     const E=[v0-R/2,v1+R/2],ht=E[1]-E[0],lg=u1-u0+R,h=[loc(d.a)[1],loc(d.b)[1]];let lo=Math.max(E[0],h[0]),hi=Math.min(E[1],h[1]);if(hi-lo<Math.max(2.5*C.len,ht/3)){lo=E[0];hi=E[1];}
-    const nb=hi-lo<2*C.len+10?1:Math.min(p.nch||(ht>1850?3:2),Math.floor((hi-lo)/(C.len+5))),mg=Math.max(C.len/2+2,Math.min(150,(hi-lo)/6));
+    const nb=hi-lo<2*C.len+10?1:Math.min(Q.nch||(ht>1850?3:2),Math.floor((hi-lo)/(C.len+5))),mg=Math.max(C.len/2+2,Math.min(150,(hi-lo)/6));
     if(nb===1)say('Porte '+no+' : une seule charnière, pas la place pour deux.');
     for(let q=0;q<nb;q++){const y=nb===1?(lo+hi)/2:lo+mg+(hi-lo-2*mg)*q/(nb-1);parts.push({k:'hinge',sp:C.sp,fr:C.fr(d.pt(d.fu+J/2,y,d.fw),u,v,n),no});}
     // fermeture (un seul vantail la porte), poignée
     const z=n,ym=(v0+v1)/2;let hp=0;
-    if(p.ferm&&!(tw&&tw.no)){
-      const T=BAT_FM[p.ferm],vis=face===null?null:face-u1-R/2,X=V.mul(u,-1);
+    if(K.ferm&&!(tw&&tw.no)){
+      const T=BAT_FM[K.ferm],vis=face===null?null:face-u1-R/2,X=V.mul(u,-1);
       if(vis===null||vis<0||vis>T.jeu+2)say('Porte '+no+' : fermeture non posée, il n’y a rien en face à '+mm(T.jeu)+' mm.');
       else{
         if(!tw&&Math.abs(far.W+half(far.t,n)-d.fw)>0.1)say('Porte '+no+' : le montant en face n’est pas à fleur de la porte, la fermeture est à vérifier.');
-        parts.push({k:'lock',sp:stdSpec('rexLock',{type:p.ferm}),fr:{o:d.pt(T.rain?u1:u1+R/2+vis/2,ym,d.fw),x:X,y:V.cross(z,X),z},no});hp=T.h/2;
+        parts.push({k:'lock',sp:stdSpec('rexLock',{type:K.ferm}),fr:{o:d.pt(T.rain?u1:u1+R/2+vis/2,ym,d.fw),x:X,y:V.cross(z,X),z},no});hp=T.h/2;
       }
-    }else if(p.ferm&&tw)hp=BAT_FM[p.ferm].h/2;
-    if(p.poig){
-      const sp=batPgSpec(p),r=sp.reach||90,y=hp?ym+hp+20+r:ym;
+    }else if(K.ferm&&tw)hp=BAT_FM[K.ferm].h/2;
+    if(Q.poig){
+      const sp=batPgSpec(Q),r=sp.reach||90,y=hp?ym+hp+20+r:ym;
       if(y+r>E[1]-R)say('Porte '+no+' : pas la place pour la poignée.');
       else parts.push({k:'handle',sp,fr:{o:d.pt(u1,y,d.fw),x:v,y:V.cross(z,v),z},no});
     }
+    // sous-ensemble « Porte » de l'assemblage : repère sur l'axe des charnières, en bas, x vers la poignée, z le long de l'axe
+    doors.push({no,k:d.k+'#'+doors.filter(q=>q.d.k===d.k).length,ks:[...new Set([d.k].concat(tw?[tw.k]:[]))],d,lg:+lg.toFixed(1),ht:+ht.toFixed(1),fr:{o:d.pt(d.fu+J/2,E[0],d.fw),x:u,y:V.cross(v,u),z:v}});
     ok('Porte '+no+' : '+mm(lg)+' × '+mm(ht)+' mm, '+(dr?'d’après votre contour':'elle remplit l’ouverture')+'. Jeu de '+mm(J)+' mm côté charnières'+(face!==null?', '+mm(face-u1-R/2)+(tw?' mm entre les deux vantaux':' mm côté fermeture'):'')+'.');
   });
-  return {segs:libre.concat(S.filter(s=>rate.has(s.c))).map(s=>[s.a,s.b]).concat(segs),parts,did:true,vit,fixe:B.fixe,ko:B.ko};
+  return {segs:libre.concat(S.filter(s=>rate.has(s.c))).map(s=>[s.a,s.b]).concat(segs),parts,did:true,vit,fixe:B.fixe,ko:B.ko,doors,Q:PQ};
 }
 
 /* ═══════════════ 48-composants-rexroth-bati-vitres.js — composants rexroth bati vitres ═══════════════ */
@@ -32891,7 +33019,9 @@ function batVitP(p){
   const n=(v,a,b)=>{const q=parseFloat(String(v).replace(',','.'));return isFinite(q)?Math.min(b,Math.max(a,q)):'';},v3=a=>Array.isArray(a)&&a.length===3&&a.every(x=>isFinite(x)&&x!==null);
   p.vep=vitT(p.serie)[p.vep]?String(p.vep):vitDef(p.serie);if(!VIT_M[p.vmat])p.vmat='pmma';
   p.vjeu=n(p.vjeu,0,50);if(p.vjeu==='')p.vjeu=2;p.vport=!!p.vport;
-  p.baies=(Array.isArray(p.baies)?p.baies:[]).filter(b=>b&&v3(b.c)&&v3(b.n)&&BAIE_T[b.type]).map(b=>({c:b.c.map(Number),n:b.n.map(Number),type:String(b.type),larg:b.type==='2'||b.type===2?n(b.larg,0,20000):'',vit:b.type==='fixe'||!!b.vit}));
+  p.baies=(Array.isArray(p.baies)?p.baies:[]).filter(b=>b&&v3(b.c)&&v3(b.n)&&BAIE_T[b.type]).map(b=>({c:b.c.map(Number),n:b.n.map(Number),type:String(b.type),larg:b.type==='2'||b.type===2?n(b.larg,0,20000):'',vit:b.type==='fixe'||!!b.vit,o:batOptN(b.o),id:b.id>0?Math.round(b.id):0}));
+  p.baies.forEach((b,i)=>{if(!b.id||p.baies.some((x,j)=>j<i&&x.id===b.id)){let k=1;while(p.baies.some(x=>x.id===k))k++;b.id=k;}}); // numéro stable : c'est lui que suit la porte dans l'assemblage
+  const po=p.po&&typeof p.po==='object'&&!Array.isArray(p.po)?p.po:{};p.po={};Object.keys(po).forEach(k=>{const o=batOptN(po[k],true);if(Object.keys(o).length)p.po[k]=o;}); // portes tracées : réglages par droite « Charnière »
   return p;
 }
 /* ── ouvertures du squelette ── */
@@ -32945,21 +33075,25 @@ function batOuvCadre(raw,p){
   return batOuvertures(S).map(O=>Object.assign(O,{f:O.c.map((x,k)=>+((x-lo[k])/(hi[k]-lo[k]||1)).toFixed(5))}));
 }
 function batBaieIci(O,o){return Object.assign({c:O.f.slice(),n:O.n.map(x=>+x.toFixed(5)),type:'g',larg:'',vit:false},o);}
+function batHDans(raw,o,R){ // droites « Charnière » tracées dans cette ouverture
+  const V=asmV;return raw.filter(h=>{if(h[2]!=='h')return false;const q=batOuvLoc(o,V.mul(V.add(h[0],h[1]),0.5));return q[0]>o.x[0]&&q[0]<o.x[1]&&q[1]>o.y[0]&&q[1]<o.y[1]&&Math.abs(q[2])<3*R;});
+}
 function batBaies(raw,p,warns){
   // ouvertures équipées → droites « Charnière » calculées, vitres fixes ; les repères c sont remis à jour
   const out={hl:[],fixe:[],O:[],ko:[]};if(!p.baies.length)return out;
   const V=asmV,O=out.O=batOuvCadre(raw,p),L=[];
   p.baies.forEach((b,i)=>O.forEach(o=>{if(Math.abs(V.dot(o.n,b.n))<0.99)return;const d=V.sub(o.f,b.c);L.push([Math.hypot(d[0],d[1],d[2]),i,o]);}));
   L.sort((a,b)=>a[0]-b[0]).forEach(([d,i,o])=>{if(d>0.3||o.i!=null||O.some(q=>q.i===i))return;o.i=i;});
-  const J=batCh(p).jeu,Jc=p.ecart===''?batFermJeu(p):p.ecart,R=PRF_SERIES[p.serie].R;
+  const R=PRF_SERIES[p.serie].R;
   p.baies.forEach((b,i)=>{
     const o=O.find(q=>q.i===i);
     if(!o){out.ko.push(i);warns.push({lvl:'warn',txt:'Une ouverture équipée avec « Portes » n’existe plus dans ce bâti : sa '+(b.type==='fixe'?'vitre':'porte')+' n’est pas posée.'});return;}
     b.c=o.f.slice();b.n=o.n.map(x=>+x.toFixed(5));
-    if(raw.some(h=>{if(h[2]!=='h')return false;const q=batOuvLoc(o,V.mul(V.add(h[0],h[1]),0.5));return q[0]>o.x[0]&&q[0]<o.x[1]&&q[1]>o.y[0]&&q[1]<o.y[1]&&Math.abs(q[2])<3*R;})){
+    if(batHDans(raw,o,R).length){
       out.ko.push(i);warns.push({lvl:'warn',txt:'Une ouverture a déjà une droite « Charnière » de l’esquisse 3D : c’est elle qui donne la porte.'});return;}
-    if(b.type==='fixe'){out.fixe.push(o);return;}
-    const [x0,x1]=o.x,[y0,y1]=o.y,m={i,vit:b.vit},ln=x=>[batOuvPt(o,x,y0),batOuvPt(o,x,y1),'h',m];
+    const Q=batAvec(p,b.o),k='b'+b.id,J=batCh(Q).jeu,Jc=Q.ecart===''?batFermJeu(Q):Q.ecart;
+    if(b.type==='fixe'){out.fixe.push(Object.assign(o,{Q,k}));return;}
+    const [x0,x1]=o.x,[y0,y1]=o.y,m={i,k,o:b.o,vit:b.vit},ln=x=>[batOuvPt(o,x,y0),batOuvPt(o,x,y1),'h',m];
     if(b.type==='2'){const T=x1-x0-2*J-Jc,w=b.larg===''?T/2:b.larg;
       if(w<2.5*R||T-w<2.5*R){out.ko.push(i);warns.push({lvl:'warn',txt:'Deux portes ne tiennent pas dans une ouverture de '+stdF(+(x1-x0).toFixed(1))+' mm avec ces largeurs : il faut au moins '+stdF(2.5*R)+' mm par porte.'});return;}
       m.cut=batOuvPt(o,x0+J+w+Jc/2,0);}
@@ -32970,15 +33104,16 @@ function batBaies(raw,p,warns){
 }
 /* ── vitres : une par ouverture du cadre choisie, et par ouverture d'un vantail vitré ── */
 function batVitres(mem,parts,p,PO,warns,cells,openAt){
-  const V=asmV,say=t=>{if(!warns.some(w=>w.txt===t))warns.push({lvl:'warn',txt:t});},T=vitT(p.serie)[p.vep],e=T[1],ep=+p.vep,brk=parts.filter(q=>q.g),todo=[];
-  if(PO.fixe.length){const L=batOuvertures(mem.filter(s=>!s.porte));PO.fixe.forEach(o=>{const q=L.find(x=>Math.abs(V.dot(x.n,o.n))>0.99&&Math.hypot(...V.sub(x.c,o.c))<1);if(q)todo.push([q,'Vitre fixe']);});}
-  PO.vit.forEach(d=>batOuvertures(mem.filter(s=>s.porte===d.no),d.n).forEach(q=>todo.push([q,'Porte '+d.no])));
-  todo.forEach(([O,qui])=>{
+  const V=asmV,say=t=>{if(!warns.some(w=>w.txt===t))warns.push({lvl:'warn',txt:t});},brk=parts.filter(q=>q.g),todo=[];
+  if(PO.fixe.length){const L=batOuvertures(mem.filter(s=>!s.porte));PO.fixe.forEach(o=>{const q=L.find(x=>Math.abs(V.dot(x.n,o.n))>0.99&&Math.hypot(...V.sub(x.c,o.c))<1);if(q)todo.push([q,'Vitre fixe',o.Q,0,o.k]);});}
+  PO.vit.forEach(d=>batOuvertures(mem.filter(s=>s.porte===d.no),d.n).forEach(q=>todo.push([q,'Porte '+d.no,d.Q,d.no,''])));
+  todo.forEach(([O,qui,Q,no,key])=>{
+    const e=vitT(p.serie)[Q.vep][1],ep=+Q.vep;
     const half=(m,v)=>Math.abs(V.dot(v,m.x))*m.W/2+Math.abs(V.dot(v,m.y))*m.H/2,to=[O.u,V.mul(O.u,-1),O.v,V.mul(O.v,-1)]; // de chaque bord vers l'ouverture
     if(O.side.some((s,i)=>!openAt(s,to[i]))){say(qui+' : vitre non posée, un des profilés n’a pas de rainure de ce côté.');return;}
     const C=O.side.map(s=>cells(2*half(s,O.n))),w=C[0].filter(a=>C.every(L=>L.some(b=>Math.abs(a-b)<0.1))).sort((a,b)=>Math.abs(a)-Math.abs(b)||b-a)[0];
     if(w===undefined){say(qui+' : vitre non posée, les rainures des quatre profilés ne sont pas en face.');return;}
-    const f=v=>Math.floor(v*10+1e-6)/10,[x0,x1]=O.x,[y0,y1]=O.y,W=f(x1-x0+2*e),H=f(y1-y0+2*e),j=+p.vjeu,up=v=>Math.ceil(v*10-1e-6)/10;
+    const f=v=>Math.floor(v*10+1e-6)/10,[x0,x1]=O.x,[y0,y1]=O.y,W=f(x1-x0+2*e),H=f(y1-y0+2*e),j=+Q.vjeu,up=v=>Math.ceil(v*10-1e-6)/10;
     const cut=[[0,0],[1,0],[1,1],[0,1]].map(([a,b])=>{
       const sx=a?-1:1,sy=b?-1:1,r=[];
       const bx={c:batOuvPt(O,O.x[a]-sx*e/2,O.y[b]-sy*e/2,w),ax:[O.u,O.v,O.n],h:[e/2,e/2,ep/2]};
@@ -32994,12 +33129,12 @@ function batVitres(mem,parts,p,PO,warns,cells,openAt){
       if(mem.some(m=>O.side.indexOf(m)<0&&batBoxHit(m.box,bx)))r.push([up(e+0.5),up(e+0.5)]);
       return r.map(x=>x.join('x')).join(',');
     }).join(';');
-    const sp=stdSpec('vitre',{serie:p.serie,mat:p.vmat,ep:String(ep),W:String(W),H:String(H),cut});
+    const sp=stdSpec('vitre',{serie:p.serie,mat:Q.vmat,ep:String(ep),W:String(W),H:String(H),cut});
     if(cut!==';;;'&&sp.vit.cut===';;;'){say(qui+' : vitre non posée, les équerres prennent toute la place.');return;}
-    parts.push({k:'vitre',sp,fr:{o:batOuvPt(O,(x0+x1)/2,(y0+y1)/2,w),x:O.u,y:O.v,z:O.n},O});
+    parts.push({k:'vitre',sp,fr:{o:batOuvPt(O,(x0+x1)/2,(y0+y1)/2,w),x:O.u,y:O.v,z:O.n},O,no,key});
   });
   const n=parts.filter(q=>q.k==='vitre'),c=n.reduce((s,q)=>s+q.sp.vit.coins.filter(L=>L.length).length,0);
-  if(n.length)warns.push({lvl:'ok',txt:n.length+' vitre(s) dans les rainures'+(c?', '+c+' coin(s) découpé(s) pour les équerres':'')+'. Elles se mettent en place pendant le montage des cadres.'+(batFlx(p.serie)?' Prise dans la rainure estimée à '+stdF(e)+' mm : à vérifier avant de couper.':'')});
+  if(n.length)warns.push({lvl:'ok',txt:n.length+' vitre(s) dans les rainures'+(c?', '+c+' coin(s) découpé(s) pour les équerres':'')+'. Elles se mettent en place pendant le montage des cadres.'+(batFlx(p.serie)?' Prise dans la rainure estimée d’après la rainure : à vérifier avant de couper.':'')});
 }
 
 /* ═══════════════ 48-composants-rexroth-bati.js — composants rexroth bati ═══════════════ */
@@ -33024,7 +33159,7 @@ const BAT_ART={'6-20':{art:'20x20'},'8-30':{art:'30x30',ver:'30x30v'},'10-40':{a
 const BAT_DEF={fix:'art',src:'box',L:1000,P:600,H:800,bas:100,etages:0,inter:0,non:[],serie:'10-45',montant:'45x45L',traverse:'45x45L',renfort:'45x45L',
   mode:'montants',turn:false,eq:'une',eqT:'',four:'kit',pieds:true,caps:'non',
   porte:'',charn:'',nch:'',ferm:'',ecart:'',poig:'',cale:'cadre',cote:'', // portes : 48-composants-rexroth-bati-portes
-  baies:[],vep:'',vmat:'pmma',vjeu:2,vport:false}; // ouvertures équipées à la souris, vitres : 48-composants-rexroth-bati-vitres
+  baies:[],po:{},vep:'',vmat:'pmma',vjeu:2,vport:false}; // ouvertures équipées à la souris, vitres : 48-composants-rexroth-bati-vitres
 const BAT_TOL=0.05;
 let batUi=null;
 /* V1.9.2 : ce qui change d'une marque à l'autre (tables FlexLink : 48-composants-rexroth-flexlink) */
@@ -33076,6 +33211,7 @@ function batNorm(b){
   const r={v:1,p:batP(Object.assign({fix:'biais'},b.p)),occ:ids(b.occ),box:ids(b.box)};
   // sk : esquisses dont il est fait, et empreinte de leurs lignes à ce moment-là (V1.13.1 ; absent avant)
   if(b.sk&&typeof b.sk==='object'&&!Array.isArray(b.sk)){r.sk={};Object.keys(b.sk).forEach(k=>{if(typeof b.sk[k]==='string')r.sk[k]=b.sk[k];});}
+  if(b.vk&&typeof b.vk==='object'&&!Array.isArray(b.vk)){r.vk={};Object.keys(b.vk).forEach(k=>{if(typeof b.vk[k]==='string')r.vk[k]=b.vk[k];});} // vk : vitre fixe → son ouverture (V1.17.0)
   return r;
 }
 function batBrkTypes(serie){ // équerres d'une seule rangée qui tiennent sur la largeur d'une trame
@@ -33173,7 +33309,7 @@ function batCalc(raw,o){
   const half=(m,v)=>Math.abs(V.dot(v,m.x))*m.W/2+Math.abs(V.dot(v,m.y))*m.H/2,once=new Set();
   const say=(k,txt)=>{if(!once.has(k)){once.add(k);warns.push({lvl:'warn',txt});}};
   S.forEach(s=>{
-    batSec(s,p);s.end=[null,null];
+    batSec(s,(s.porte&&PO.Q[s.porte])||p);s.end=[null,null];
   });
   // ── bouts, de la ligne la plus forte à la plus faible
   const cells=E=>prfCells(E,R);
@@ -33246,14 +33382,14 @@ function batCalc(raw,o){
     if(batBoxHit(a.box,b.box)){hit++;a.bad=b.bad=true;}
   }
   if(hit)warns.push({lvl:'warn',txt:hit+' chevauchement(s) de profilés (en rouge) : des lignes passent trop près l’une de l’autre sans se toucher.'});
-  const parts=mem.map(s=>({k:'prof',role:s.role,sp:s.sp,fr:s.fr,s})).concat(PO.parts);
+  const parts=mem.map(s=>({k:'prof',role:s.role,sp:s.sp,fr:s.fr,s,no:s.porte})).concat(PO.parts);
   // ── raccords articulés, posés avant les équerres (qui les évitent)
   const taken=[];let gene=0;
   mem.forEach(s=>s.end.forEach(E=>{
     const J=E.art;if(!J)return;
     if(J.t.ko)return;
     if(J.box.some(b=>mem.some(m=>m!==s&&m!==J.t&&batBoxHit(m.box,b))||taken.some(q=>batBoxHit(q,b))))gene++;
-    taken.push(...J.box);parts.push({k:'art',sp:J.sp,fr:J.fr});
+    taken.push(...J.box);parts.push({k:'art',sp:J.sp,fr:J.fr,no:s.porte});
   }));
   if(gene)warns.push({lvl:'warn',txt:gene+' raccord(s) articulé(s) touchent une autre pièce : éloignez le renfort de l’angle.'});
   // ── équerres
@@ -33277,7 +33413,7 @@ function batCalc(raw,o){
             if(mem.some(m=>batBoxHit(m.box,box))||kept.some(b=>batBoxHit(b,box)))return;
             kept.push(box);
           }
-          parts.push({k:'brk',sp:brk,fr,g:{o:V.add(O,V.mul(w3,c)),x:inn,z:q.z,A,B,W:int?0:W,int}});k++; // g : coin, pour les découpes des vitres
+          parts.push({k:'brk',sp:brk,fr,no:s.porte===t.porte?s.porte:0,g:{o:V.add(O,V.mul(w3,c)),x:inn,z:q.z,A,B,W:int?0:W,int}});k++; // g : coin, pour les découpes des vitres
         });
         if(k)n++;
       });
@@ -33308,9 +33444,9 @@ function batCalc(raw,o){
     const c=batCaps(s,p);
     if(!c){say('cap','Pas de cache au catalogue pour le profilé '+s.row[0]+'.');return;}
     const z=e?s.d:s.d.map(v=>-v),o=V.add(s.a,V.mul(s.d,e?s.z1:s.z0));
-    c.forEach(q=>parts.push({k:'cap',sp:q.sp,fr:{o:V.add(o,V.mul(s.y,q.dy)),x:s.x,y:V.cross(z,s.x),z}}));
+    c.forEach(q=>parts.push({k:'cap',sp:q.sp,no:s.porte,fr:{o:V.add(o,V.mul(s.y,q.dy)),x:s.x,y:V.cross(z,s.x),z}}));
   }));
-  return {p,parts,warns,mem,obl,ko:PO.ko,renforts:mem.some(s=>s.role==='renfort')};
+  return {p,parts,warns,mem,obl,ko:PO.ko,doors:PO.doors,renforts:mem.some(s=>s.role==='renfort')};
 }
 /* ── liste de coupe ── */
 function batRows(list){
@@ -33352,12 +33488,12 @@ function batCsv(R){
 function batOwner(){
   // composant qui porte le squelette : l'actif, ou son parent si l'on est entré dans un bâti
   asmEnsure();
-  const c=asmActiveComp();if(c&&c.doc&&c.doc.bati&&asm.path.length)asmActivatePath(asm.path.slice(0,-1));
+  for(let c=asmActiveComp();c&&c.doc&&(c.doc.bati||c.doc.porte)&&asm.path.length;c=asmActiveComp())asmActivatePath(asm.path.slice(0,-1)); // porte, bâti → porteur
   return asmActiveComp();
 }
 function batList(owner){return (owner?owner.occ:[]).map(o=>asmComp(o.comp)).filter((c,i,a)=>c&&c.doc&&c.doc.bati&&a.indexOf(c)===i);}
 function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
-function batSkSig(sk){return asmHash(JSON.stringify(batSkSegs(sk).map(s=>s.map(P=>P==='h'?P:P.map(v=>Math.round(v*1e4)/1e4||0)))));}
+function batSkSig(sk){return asmHash(JSON.stringify(batSkSegs(sk).map(s=>s.slice(0,3).map(P=>P==='h'?P:P.map(v=>Math.round(v*1e4)/1e4||0)))));}
 function batSegs(owner,p,only){ // only : ids des seules esquisses à prendre
   if(p.src==='box')return batBoxSegs(p);
   const all=batSketches(owner).filter(x=>!only||only.indexOf(x.sk.id)>=0);return [].concat(...all.filter(x=>p.non.indexOf(x.sk.id)<0).map(x=>batSkSegs(x.sk)));
@@ -33383,7 +33519,8 @@ function batApply(owner,o,cid,suit){
   const calc=batCalc(batSegs(owner,batP(o),suit),o),p=calc.p;if(!calc.mem.length)return null;
   let c=cid&&asmComp(cid);if(c&&!(c.doc&&c.doc.bati))c=null;
   const fresh=!c,box=p.src==='box',L=asmLinkOwner(owner);
-  asmPush(fresh?'bâti':'mise à jour du bâti',((box&&!suit)||suit?[owner.id]:[]).concat(c?[c.id]:[]));
+  const dOcc=new Map();if(c){const was=new Set(c.doc.bati.occ);c.occ.forEach(q=>{const t=asmComp(q.comp);if(was.has(q.id)&&t&&t.doc&&t.doc.porte&&asmCompOccs(t.id).length===1)dOcc.set(t.doc.porte.k,q);});} // portes déjà là
+  asmPush(fresh?'bâti':'mise à jour du bâti',((box&&!suit)||suit?[owner.id]:[]).concat(c?[c.id]:[],[...dOcc.values()].map(q=>q.comp)));
   if(fresh){
     let k=1;while(asm.comps.some(x=>x.name==='Bâti '+k))k++;
     c={id:uid('cp'),kind:'comp',name:'Bâti '+k,doc:asmEmptyDoc('Bâti '+k),occ:[],link:null};if(L)c.of=L.id;
@@ -33393,18 +33530,36 @@ function batApply(owner,o,cid,suit){
   const B=c.doc.bati;
   if(box&&!suit){B.box=batBoxSketch(owner.doc,p,B.box);p.non=[];} // suit : les esquisses du cadre ne sont pas redessinées
   // les occurrences d'avant sont reprises (mêmes pièces, mêmes noms) ; celles ajoutées à la main restent
-  const mine=new Set(B.occ),pool=new Map(),ids=[],keep=c.occ.filter(q=>!mine.has(q.id));
+  const ids=[],vk={};
+  const byKey=new Map();asm.comps.forEach(x=>{if(x.doc&&x.doc.std&&!byKey.has(x.doc.std.key)&&asmCanPlace(x.id,c.id))byKey.set(x.doc.std.key,x);});
+  const pose=(c,ids,was0,parts,I)=>{ // pièces d'un même porteur : le bâti, ou une de ses portes (I : inverse de son repère)
+  const mine=new Set(was0),pool=new Map(),keep=c.occ.filter(q=>!mine.has(q.id));
   c.occ.forEach(q=>{if(mine.has(q.id)){if(!pool.has(q.comp))pool.set(q.comp,[]);pool.get(q.comp).push(q);}});
   c.occ=keep;
-  const byKey=new Map();asm.comps.forEach(x=>{if(x.doc&&x.doc.std&&!byKey.has(x.doc.std.key)&&asmCanPlace(x.id,c.id))byKey.set(x.doc.std.key,x);});
-  calc.parts.forEach(q=>{
+  parts.forEach(q=>{
     let t=byKey.get(q.sp.key);
     if(!t){t={id:uid('cp'),kind:'comp',name:q.sp.name,doc:stdDoc(q.sp),occ:[],link:null};if(L)t.of=L.id;asm.comps.push(t);byKey.set(q.sp.key,t);}
     const was=(pool.get(t.id)||[]).shift(),oc=was||asmNewOccObj(t.id,asmOccName(t.id));
-    oc.fr=asmRound(q.fr);oc.fixed=true;c.occ.push(oc);ids.push(oc.id); // fixées : le bâti se déplace en bloc
+    oc.fr=asmRound(I?asmCompose(I,q.fr):q.fr);oc.fixed=true;c.occ.push(oc);ids.push(oc.id); // fixées : le bâti se déplace en bloc
+    if(q.key)vk[oc.id]=q.key;
   });
   pool.forEach(a=>a.forEach(q=>{try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(q.id);}catch(e){}}));
-  B.p=p;B.occ=ids;delete B.sk;
+  };
+  const no=new Set(calc.doors.map(d=>d.no));
+  pose(c,ids,B.occ,calc.parts.filter(q=>!no.has(q.no)),null);
+  // V1.17.0 (Fred, 20/12 : « voir les portes dans l'assemblage ainsi que les vitres ») : un sous-ensemble par porte
+  calc.doors.forEach(d=>{
+    let oc=dOcc.get(d.k),t=oc&&asmComp(oc.comp);const nom='Porte '+d.no;
+    if(!t){
+      t={id:uid('cp'),kind:'comp',name:nom,doc:asmEmptyDoc(nom),occ:[],link:null};if(L)t.of=L.id;asm.comps.push(t);oc=asmNewOccObj(t.id,nom+':1');
+      t.doc.porte={occ:[]};
+    }else if(t.name!==nom&&/^Porte \d+$/.test(t.name)){t.name=t.doc.name=nom;oc.name=nom+':1';} // pas renommée par l'utilisateur : elle suit l'ordre
+    const in0=t.doc.porte.occ,li=[];
+    oc.fr=asmRound(d.fr);oc.fixed=true;c.occ.push(oc);ids.push(oc.id);
+    pose(t,li,in0,calc.parts.filter(q=>q.no===d.no),asmInverse(oc.fr));
+    t.doc.porte={k:d.k,ks:d.ks,lg:d.lg,ht:d.ht,occ:li};
+  });
+  B.p=p;B.occ=ids;delete B.sk;delete B.vk;if(Object.keys(vk).length)B.vk=vk;
   if(!box){B.sk={};batSketches(owner).forEach(x=>{const id=x.sk.id;if(p.non.indexOf(id)<0&&(!suit||suit.indexOf(id)>=0))B.sk[id]=batSkSig(x.sk);});}
   asmPurge();asmResolve();
   return {comp:c,calc,fresh};
@@ -33462,9 +33617,9 @@ function batDlg(){
   if(typeof skEdit!=='undefined'&&skEdit){try{faceEl.textContent='Fermez d’abord l’esquisse.';}catch(e){}return;}
   stdCss();
   let owner=batOwner();if(!owner)return;
-  if(!batUi){batUi={p:null,cid:null};try{batUi.p=JSON.parse(localStorage.getItem('minifusion_bati')||'null');}catch(e){}batUi.p=batP(batUi.p);batUi.p.non=[];batUi.p.baies=[];}
+  if(!batUi){batUi={p:null,cid:null};try{batUi.p=JSON.parse(localStorage.getItem('minifusion_bati')||'null');}catch(e){}batUi.p=batP(batUi.p);batUi.p.non=[];batUi.p.baies=[];batUi.p.po={};}
   let view='form',dirty=false,calc=null,err='';
-  const load=c=>{batUi.cid=c?c.id:null;if(c){batUi.p=batP(c.doc.bati.p);}else{batUi.p.non=[];batUi.p.baies=[];}dirty=false;};
+  const load=c=>{batUi.cid=c?c.id:null;if(c){batUi.p=batP(c.doc.bati.p);}else{batUi.p.non=[];batUi.p.baies=[];batUi.p.po={};}dirty=false;};
   const first=batList(owner);load(first.find(c=>c.id===batUi.cid)||first[0]||null);
   if(!batUi.cid&&batSketches(owner).length)batUi.p.src='sk';
   w=document.createElement('div');w.id='stdDlg';w.dataset.grp='bati';
@@ -33516,6 +33671,7 @@ function batDlg(){
     if(tr)note('Portes : une par droite « Charnière » de l’esquisse 3D.');
     if(p.baies.length)note(p.baies.length+' ouverture(s) équipée(s) avec la commande « Portes » : elle les change une à une.');
     batFormPortes({p,set,sel,num,note,lab},{porte:tr||bp,trace:tr,vitre:p.baies.some(b=>b.vit)||(tr&&p.vport)});
+    {const n=p.baies.filter(b=>Object.keys(b.o).length).length+Object.keys(p.po).length;if(n)note(n+' ouverture(s) ou porte(s) gardent leurs propres réglages (commande « Portes »).');}
     sel('mode','Aux angles',[['montants','Montants d’un seul tenant'],['traverses','Traverses d’un seul tenant']],p.mode);
     sel('eq','Équerres',[['une','Une par jonction'],['deux','Deux par jonction (dessus et dessous), si la place le permet'],...(batInt(p.serie)?[['int','Intérieures, cachées dans les rainures']]:[]),['non','Sans']],p.eq);
     if(p.eq==='une'||p.eq==='deux'){
@@ -47190,7 +47346,7 @@ function e3Weld(sk){
 }
 function e3MovePt(sk,id,P){if(!sk.pts[id]||!P.every(isFinite))return false;sk.pts[id]=e3Rp(P);e3Weld(sk);return true;}
 function e3LineLen(sk,l){return e3Len(e3Sub(sk.pts[l.b],sk.pts[l.a]));}
-function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()].concat(l.hinge?['h']:[]));} // pour le bâti
+function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()].concat(l.hinge?['h',{k:sk.id+':'+l.id}]:[]));} // pour le bâti
 /* ── plan de travail : XY (dessus), XZ (face), YZ (côté), par le point de départ ── */
 function e3Dir(pl,A,B){ // longueur, et angle (0 à 360°) de la projection de AB dans le plan
   const F=CG_O_PLANES[pl],d=e3Sub(B,A),a=Math.atan2(e3Dot(d,F.v),e3Dot(d,F.u))*180/Math.PI;
@@ -112899,7 +113055,7 @@ function serialise(pretty){
 function serialiseObj(d,ui){
   // Objet d'une pièce. ui : état d'interface (repère, vue, sélection) — pièce active seulement
   // (undefined → clé absente du JSON : l'ordre et le contenu restent ceux d'avant).
-  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,bati:d.bati||undefined,esq3d:(d.esq3d&&d.esq3d.length)?d.esq3d:undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
+  return {app:'ConceptCAD',v:1,name:d.name,tint:d.tint||0,entNames:d.entNames||null,originVis:ui?originVis:undefined,view:ui?collectView():undefined,bodyVis:d.bodyVis||{},bodies:(d.bodies||[]).map(e=>({id:e.id,name:e.name,c:e.c,color:e.color,mat:e.mat||undefined,op:e.op,gl:e.gl,open:e.open!==false})),bodySeq:d.bodySeq||0,activeBody:d.activeBody||null,fold:{sk:!!(d.fold&&d.fold.sk),origin:!!(d.fold&&d.fold.origin)},fao:d.fao||null,mep:d.mep||null,rendu:(typeof renduNorm==='function'?renduNorm(d.rendu):null)||undefined,params:(d.params||[]).map(p=>({name:p.name,expr:p.expr,value:p.value,mes:p.mes||undefined})),derive:derClean(d.derive),configs:(typeof cfgNorm==='function'?cfgNorm(d.configs):null)||undefined,cotes3d:(Array.isArray(d.cotes3d)&&d.cotes3d.length)?JSON.parse(JSON.stringify(d.cotes3d)):undefined,sel:ui?{kind:sel.kind,id:sel.id}:undefined,sketches:(d.sketches||[]).map(s=>{const c=Object.assign({},s);delete c._refs;return c;}),features:(d.features||[]).map(({_mesh,_m,_perdues,...r})=>r),cgeo:(d.cgeo||[]).map(cgClean),std:d.std||undefined,bati:d.bati||undefined,porte:d.porte||undefined,esq3d:(d.esq3d&&d.esq3d.length)?d.esq3d:undefined,mat:d.mat||undefined,env:serialEnv(d),asmCtx:d.asmCtx||undefined}; // std : pièce normalisée (48-composants-normalises) ; env : environnement de la pièce (98-rendu-vue)
 }
 function serialEnv(d){ // pièce active : ce qui est à l'écran ; les autres : ce qu'elles ont gardé
   try{return d===doc?vEnvCollect():(d._env||undefined);}catch(e){return d._env||undefined;}
@@ -112911,6 +113067,7 @@ function docFromSerial(o){
     std:(o.std&&typeof o.std==='object'&&typeof o.std.key==='string')?Object.assign({key:o.std.key,norm:String(o.std.norm||''),desig:String(o.std.desig||'')},
       typeof o.std.cat==='string'&&o.std.st&&typeof o.std.st==='object'?{cat:o.std.cat,st:Object.fromEntries(Object.entries(o.std.st).filter(e=>typeof e[1]==='string'))}:{},magNorm(o.std.mag)?{mag:magNorm(o.std.mag)}:{}):undefined,
     bati:(typeof batNorm==='function'?batNorm(o.bati):undefined), // bâti en profilés (48-composants-rexroth-bati)
+    porte:(typeof batPorteNorm==='function'?batPorteNorm(o.porte):undefined), // porte d'un bâti (48-composants-rexroth-bati-options)
     mat:(o.mat&&typeof o.mat==='object'&&typeof o.mat.name==='string'&&o.mat.rho>0&&isFinite(+o.mat.rho))?{name:o.mat.name,rho:+o.mat.rho}:undefined,
     asmCtx:(typeof asmCtxNorm==='function'?asmCtxNorm(o.asmCtx):undefined)}; // assemblage de la pièce (47-assemblage-seule, V1.3.4)
   let mx=0;
@@ -143706,7 +143863,7 @@ function mReelTick(cao,envW){
   if(!cao||!mReelOn){if(mReelMats.size||mReelBodies.size)mReelRestore();return;}
   const seen=new Set();
   vEnvMeshes((me,L)=>{
-    const m=me.material;if(!m||!m.isMeshStandardMaterial||me.name==='glassPhys'||me.name==='glassIn')return;
+    const m=me.material;if(!m||!m.isMeshStandardMaterial||me.name==='glassPhys'||me.name==='glassIn'||me.userData.selOn)return; // selOn : pièce choisie dans l'assemblage, une vitre garde la couleur de sélection
     const b=(bodies||[]).find(x=>x&&x.mesh===me),body=b?{id:bodyIdOfRuntime(b)}:null;
     // environnement Actuel : la pièce garde son matériau et sa couleur de CAO (l'apparence de RENDU sert aux ambiances)
     if(!envW&&body&&body.id)L={mat:bodyMatOf(body.id),color:bodyColorOf(body.id),rel:null};

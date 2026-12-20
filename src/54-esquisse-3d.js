@@ -80,7 +80,7 @@ function e3Weld(sk){
 }
 function e3MovePt(sk,id,P){if(!sk.pts[id]||!P.every(isFinite))return false;sk.pts[id]=e3Rp(P);e3Weld(sk);return true;}
 function e3LineLen(sk,l){return e3Len(e3Sub(sk.pts[l.b],sk.pts[l.a]));}
-function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()].concat(l.hinge?['h']:[]));} // pour le bâti
+function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()].concat(l.hinge?['h',{k:sk.id+':'+l.id}]:[]));} // pour le bâti
 /* ── plan de travail : XY (dessus), XZ (face), YZ (côté), par le point de départ ── */
 function e3Dir(pl,A,B){ // longueur, et angle (0 à 360°) de la projection de AB dans le plan
   const F=CG_O_PLANES[pl],d=e3Sub(B,A),a=Math.atan2(e3Dot(d,F.v),e3Dot(d,F.u))*180/Math.PI;

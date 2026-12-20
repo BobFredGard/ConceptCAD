@@ -10,7 +10,7 @@ test('icône « Portes » : clic dans une ouverture, deux portes inégales vitr�
   await page.evaluate(()=>{asmEnsure();asmEnter();const ow=batOwner(),r=batApply(ow,{src:'box',L:1400,P:600,H:1000},null);ow.occ.find(o=>o.comp===r.comp.id).fr.o=[200,100,0];asmBuildSnapshots();asmNotify();
     camera.position.set(500,-2300,1500);controls.target.set(900,300,500);controls.update();});
   const at=p=>page.evaluate(p=>{camera.updateMatrixWorld();const v=new THREE.Vector3(...p).project(camera),r=renderer.domElement.getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height];},p);
-  const B=()=>page.evaluate(()=>{const c=asm.comps.find(c=>c.doc&&c.doc.bati),b=c.doc.bati,k={};b.occ.forEach(i=>{const q=asmComp(c.occ.find(o=>o.id===i).comp).doc.std.cat;k[q]=(k[q]||0)+1;});return {baies:b.p.baies.map(x=>[x.type,x.larg,x.vit]),k};});
+  const B=()=>page.evaluate(()=>{const c=asm.comps.find(c=>c.doc&&c.doc.bati),b=c.doc.bati,k={};asmInstances(c.id).forEach(i=>{const s=asmComp(i.comp).doc.std;if(s)k[s.cat]=(k[s.cat]||0)+1;});return {baies:b.p.baies.map(x=>[x.type,x.larg,x.vit]),k};});
   await page.locator('.mfRb',{hasText:'Portes'}).first().click();
   await expect(page.locator('#stdDlg .ouvMsg')).toContainText('Cliquez dans une ouverture');
   const f=k=>page.locator('#stdDlg [data-k='+k+']');
@@ -27,7 +27,7 @@ test('icône « Portes » : clic dans une ouverture, deux portes inégales vitr�
   expect((await B()).baies).toEqual([['2','',true]]);
   // vitre fixe sur le côté gauche
   await page.evaluate(()=>{camera.position.set(-1700,-900,1300);controls.target.set(700,300,500);controls.update();});await page.waitForTimeout(300);
-  await page.evaluate(()=>{batOuv.sel=null;batOuv.draw();});await f('type').selectOption('fixe');
+  await page.evaluate(()=>{batOuv.sel=null;batOuv.tout=true;batOuv.draw();});await f('type').selectOption('fixe');
   const cg=await at([222,400,560]);await page.mouse.move(...cg);await page.mouse.click(...cg);await expect(page.locator('#stdDlg .ouvMsg')).toContainText('✓ Posé',{timeout:120000});
   b=await B();expect(b.baies.map(x=>x[0])).toEqual(['2','fixe']);expect(b.k.vitre).toBe(3);
   await page.waitForTimeout(1500);await page.screenshot({path:'test-results/ouv-3.png'});

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1086 versions**, de `2026-09-28b` à `V1.16.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1087 versions**, de `2026-09-28b` à `V1.17.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12849,3 +12849,18 @@ différentes et équipées de vitres aussi », « il faut garder les 2 possibili
 - Vue de très loin (grand bâti, écran étroit) : plus rien n'est coupé au-delà de 5 m (`viewNearFit`, 10-scene-3d).
 - Pas fait : vitres sur tasseaux (Variofix, multibloc), ouverture des portes.
 - Tests : test_bati_vitres (14 bâtis dans le noyau, 56 vitres, aucun contact), tests/browser/bati-ouvertures.
+
+## V1.17.0 - Portes et vitres dans l'arbre, options par porte ou pour tout le bâti (20/12/2026)
+
+Fred : « J'aimerais pouvoir voir les portes dans l'assemblage ainsi que les vitres pour changer leur matériau par exemple ou les options
+par porte ou bâti »
+
+- Chaque porte est un sous-ensemble du bâti (`doc.porte`) : profilés, charnières, fermeture, poignée, vitre. Repère sur l'axe des
+  charnières. Dossier « Vitres » dans l'arbre. Un clic dans l'arbre suffit, même depuis l'assemblage du dessus.
+- Panneau d'une porte ou d'une vitre : matière et épaisseur, pour elle seule ou pour tout le bâti ; « Options de la porte… ».
+- Réglages propres (48-composants-rexroth-bati-options) : `p.baies[i].o`, ou `p.po[esquisse:ligne]` pour une droite « Charnière » ;
+  `batAvec` les pose par-dessus ceux du bâti. Deux vantaux : une seule fermeture, réglés ensemble.
+- Fenêtre « Portes » : « Les réglages suivants valent pour : cette porte / tout le bâti » ; elle reprend aussi les portes de l'esquisse 3D.
+- Supprimer une porte ou une vitre libère son ouverture : elle ne revient plus à la mise à jour du bâti.
+- Une pièce en verre choisie dans l'assemblage prend enfin la couleur de sélection (98-rendu-vue2-reel la repeignait en verre).
+- Tests : test_bati_options, tests/browser/bati-options.

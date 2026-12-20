@@ -36,7 +36,7 @@ test('droite « Charnière », bâti à deux vantaux, écartement par la serrure
   await expect(page.locator('#stdDlg .stdPrev')).toContainText('5 mm entre les deux vantaux');await expect(page.locator('#stdDlg .stdPrev')).toContainText('4 charnières, 1 fermeture, 2 poignées');
   await f('ferm').scrollIntoViewIfNeeded();await page.screenshot({path:'test-results/portes-3.png'});
   await page.locator('#stdDlg [data-b=go]').click();
-  await page.waitForFunction(()=>asm&&asm.comps.some(c=>c.doc&&c.doc.bati&&c.doc.bati.occ.length>40),null,{timeout:120000});
+  await page.waitForFunction(()=>asm&&asm.comps.some(c=>c.doc&&c.doc.bati&&asmInstances(c.id).length>40),null,{timeout:120000});
   await page.locator('#stdDlg [data-b=x]').click();await page.evaluate(()=>{asmSelId=null;asmNotify();camera.position.set(100,-1900,1500);controls.target.set(700,200,500);controls.update();});
   await page.waitForTimeout(2500);await page.screenshot({path:'test-results/portes-4.png'});
   await page.evaluate(()=>{camera.position.set(600,-700,900);controls.target.set(720,0,560);controls.update();});await page.waitForTimeout(800);await page.screenshot({path:'test-results/portes-5.png'});

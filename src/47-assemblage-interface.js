@@ -233,6 +233,7 @@ function asmFill(G,placer){
       const m=new THREE.Mesh(it.geo,mat);const ro=it.bid?asmOccRenduOf(inst.path,it.bid):null; // apparence de rendu choisie dans le rendu d'assemblage (occurrence)
       m.userData.rd={mat:ro?ro.mat:(it.rl?it.rl.mat:null),color:ro?ro.col:(it.rl?it.rl.color:it.color),rel:ro?ro.rel:(it.rl?it.rl.rel:null),cmat:it.cm||null,ccol:it.color,ghost:kind==='ghost',
         bid:it.bid||null,comp:inst.comp,occ:inst.path.length?inst.path[inst.path.length-1]:null}; // apparence de rendu (98-rendu, 98-rendu-vue)
+      if(on)m.userData.selOn=true;
       m.userData.fg=it.fg||null;m.userData.ipath=inst.path; // mesures entre pièces (48-assemblage-mesure)
       if(kind==='pick')m.userData.occ=key;else{m.raycast=()=>{};if(kind==='ghost')m.renderOrder=-1;}
       g.add(m);
@@ -587,6 +588,7 @@ function asmToggleFixed(id){
 }
 function asmAskDelete(id){
   const o=asmOcc(id);if(!o)return;
+  if(batSupprimer(id))return; // porte ou vitre d'un bâti : son ouverture redevient libre
   const c=asmComp(o.comp),seule=asmCompOccs(o.comp).length===1;
   if(!confirm('Supprimer l’occurrence « '+o.name+' » ?'+(seule?'\nC’est la dernière du composant « '+((c||{}).name||'')+' » : il sera supprimé avec ses sous-composants (Ctrl+Z pour annuler).':'')))return;
   asmDeleteOcc(id);if(asmSelId===id)asmSelId=null;asmNotify();
@@ -732,9 +734,11 @@ function asmRenderProps(p){
   if(cc.link)Note('🔗 Lié à '+(cc.link.rel||cc.link.name)+(asmLinkDirty(cc)?' · ✎ modifié ici (écrit à l’enregistrement)':'')+(cc.link.st==='warn'?' · ⚠ '+cc.link.msg:''));
   else if(cc.of)Note('🔗 Fait partie d’un composant lié.');
   if(o.st==='warn')Note('⚠ '+o.msg);
+  const bat=batPanneau(p,o,cc,Note,Btns); // porte ou vitre d'un bâti : ses options d'abord (48-composants-rexroth-bati-options)
   const f=v=>v.map(x=>(+x).toFixed(2).replace('.',',')).join(' ; ');
-  Note('Position : '+f(o.fr.o)+' · Z : '+f(o.fr.z));
+  if(!bat)Note('Position : '+f(o.fr.o)+' · Z : '+f(o.fr.z));
   {const g=globalThis.asmPlacementProps;if(typeof g==='function')g(p,o);} // placement (48)
+  if(bat)return;
   const l=[['✏️ Modéliser',()=>asmOuvrir(asm.path.concat(o.id)),'primary']];
   if(cc.occ&&cc.occ.length)l.push(['🧩 Placer ses composants',()=>asmShow(asm.path.concat(o.id),'asm')]);
   if(cc.doc&&cc.doc.std)l.push(['🔩 Modifier…',()=>stdDlg({occ:o.id})]); // pièce normalisée (48)

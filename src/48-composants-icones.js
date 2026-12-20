@@ -211,6 +211,7 @@ function stdIcon(std){
 function stdCatIcon(cat){return stdIcSvg(STD_IC_CAT[cat]);} // onglet de la fenêtre « Composants normalisés »
 function asmCompIcon(c){
   // icône d'un composant : son dessin s'il est normalisé, sinon le cube
+  if(batEstVitre(c))return '🪟';
   const s=c&&c.doc&&c.doc.std?stdIcon(c.doc.std):'';
-  return s||'📦';
+  return s||(c&&c.doc&&c.doc.porte?'🚪':'📦');
 }

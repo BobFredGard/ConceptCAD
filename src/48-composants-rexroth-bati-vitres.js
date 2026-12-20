@@ -55,7 +55,9 @@ function batVitP(p){
   const n=(v,a,b)=>{const q=parseFloat(String(v).replace(',','.'));return isFinite(q)?Math.min(b,Math.max(a,q)):'';},v3=a=>Array.isArray(a)&&a.length===3&&a.every(x=>isFinite(x)&&x!==null);
   p.vep=vitT(p.serie)[p.vep]?String(p.vep):vitDef(p.serie);if(!VIT_M[p.vmat])p.vmat='pmma';
   p.vjeu=n(p.vjeu,0,50);if(p.vjeu==='')p.vjeu=2;p.vport=!!p.vport;
-  p.baies=(Array.isArray(p.baies)?p.baies:[]).filter(b=>b&&v3(b.c)&&v3(b.n)&&BAIE_T[b.type]).map(b=>({c:b.c.map(Number),n:b.n.map(Number),type:String(b.type),larg:b.type==='2'||b.type===2?n(b.larg,0,20000):'',vit:b.type==='fixe'||!!b.vit}));
+  p.baies=(Array.isArray(p.baies)?p.baies:[]).filter(b=>b&&v3(b.c)&&v3(b.n)&&BAIE_T[b.type]).map(b=>({c:b.c.map(Number),n:b.n.map(Number),type:String(b.type),larg:b.type==='2'||b.type===2?n(b.larg,0,20000):'',vit:b.type==='fixe'||!!b.vit,o:batOptN(b.o),id:b.id>0?Math.round(b.id):0}));
+  p.baies.forEach((b,i)=>{if(!b.id||p.baies.some((x,j)=>j<i&&x.id===b.id)){let k=1;while(p.baies.some(x=>x.id===k))k++;b.id=k;}}); // numéro stable : c'est lui que suit la porte dans l'assemblage
+  const po=p.po&&typeof p.po==='object'&&!Array.isArray(p.po)?p.po:{};p.po={};Object.keys(po).forEach(k=>{const o=batOptN(po[k],true);if(Object.keys(o).length)p.po[k]=o;}); // portes tracées : réglages par droite « Charnière »
   return p;
 }
 /* ── ouvertures du squelette ── */
@@ -109,21 +111,25 @@ function batOuvCadre(raw,p){
   return batOuvertures(S).map(O=>Object.assign(O,{f:O.c.map((x,k)=>+((x-lo[k])/(hi[k]-lo[k]||1)).toFixed(5))}));
 }
 function batBaieIci(O,o){return Object.assign({c:O.f.slice(),n:O.n.map(x=>+x.toFixed(5)),type:'g',larg:'',vit:false},o);}
+function batHDans(raw,o,R){ // droites « Charnière » tracées dans cette ouverture
+  const V=asmV;return raw.filter(h=>{if(h[2]!=='h')return false;const q=batOuvLoc(o,V.mul(V.add(h[0],h[1]),0.5));return q[0]>o.x[0]&&q[0]<o.x[1]&&q[1]>o.y[0]&&q[1]<o.y[1]&&Math.abs(q[2])<3*R;});
+}
 function batBaies(raw,p,warns){
   // ouvertures équipées → droites « Charnière » calculées, vitres fixes ; les repères c sont remis à jour
   const out={hl:[],fixe:[],O:[],ko:[]};if(!p.baies.length)return out;
   const V=asmV,O=out.O=batOuvCadre(raw,p),L=[];
   p.baies.forEach((b,i)=>O.forEach(o=>{if(Math.abs(V.dot(o.n,b.n))<0.99)return;const d=V.sub(o.f,b.c);L.push([Math.hypot(d[0],d[1],d[2]),i,o]);}));
   L.sort((a,b)=>a[0]-b[0]).forEach(([d,i,o])=>{if(d>0.3||o.i!=null||O.some(q=>q.i===i))return;o.i=i;});
-  const J=batCh(p).jeu,Jc=p.ecart===''?batFermJeu(p):p.ecart,R=PRF_SERIES[p.serie].R;
+  const R=PRF_SERIES[p.serie].R;
   p.baies.forEach((b,i)=>{
     const o=O.find(q=>q.i===i);
     if(!o){out.ko.push(i);warns.push({lvl:'warn',txt:'Une ouverture équipée avec « Portes » n’existe plus dans ce bâti : sa '+(b.type==='fixe'?'vitre':'porte')+' n’est pas posée.'});return;}
     b.c=o.f.slice();b.n=o.n.map(x=>+x.toFixed(5));
-    if(raw.some(h=>{if(h[2]!=='h')return false;const q=batOuvLoc(o,V.mul(V.add(h[0],h[1]),0.5));return q[0]>o.x[0]&&q[0]<o.x[1]&&q[1]>o.y[0]&&q[1]<o.y[1]&&Math.abs(q[2])<3*R;})){
+    if(batHDans(raw,o,R).length){
       out.ko.push(i);warns.push({lvl:'warn',txt:'Une ouverture a déjà une droite « Charnière » de l’esquisse 3D : c’est elle qui donne la porte.'});return;}
-    if(b.type==='fixe'){out.fixe.push(o);return;}
-    const [x0,x1]=o.x,[y0,y1]=o.y,m={i,vit:b.vit},ln=x=>[batOuvPt(o,x,y0),batOuvPt(o,x,y1),'h',m];
+    const Q=batAvec(p,b.o),k='b'+b.id,J=batCh(Q).jeu,Jc=Q.ecart===''?batFermJeu(Q):Q.ecart;
+    if(b.type==='fixe'){out.fixe.push(Object.assign(o,{Q,k}));return;}
+    const [x0,x1]=o.x,[y0,y1]=o.y,m={i,k,o:b.o,vit:b.vit},ln=x=>[batOuvPt(o,x,y0),batOuvPt(o,x,y1),'h',m];
     if(b.type==='2'){const T=x1-x0-2*J-Jc,w=b.larg===''?T/2:b.larg;
       if(w<2.5*R||T-w<2.5*R){out.ko.push(i);warns.push({lvl:'warn',txt:'Deux portes ne tiennent pas dans une ouverture de '+stdF(+(x1-x0).toFixed(1))+' mm avec ces largeurs : il faut au moins '+stdF(2.5*R)+' mm par porte.'});return;}
       m.cut=batOuvPt(o,x0+J+w+Jc/2,0);}
@@ -134,15 +140,16 @@ function batBaies(raw,p,warns){
 }
 /* ── vitres : une par ouverture du cadre choisie, et par ouverture d'un vantail vitré ── */
 function batVitres(mem,parts,p,PO,warns,cells,openAt){
-  const V=asmV,say=t=>{if(!warns.some(w=>w.txt===t))warns.push({lvl:'warn',txt:t});},T=vitT(p.serie)[p.vep],e=T[1],ep=+p.vep,brk=parts.filter(q=>q.g),todo=[];
-  if(PO.fixe.length){const L=batOuvertures(mem.filter(s=>!s.porte));PO.fixe.forEach(o=>{const q=L.find(x=>Math.abs(V.dot(x.n,o.n))>0.99&&Math.hypot(...V.sub(x.c,o.c))<1);if(q)todo.push([q,'Vitre fixe']);});}
-  PO.vit.forEach(d=>batOuvertures(mem.filter(s=>s.porte===d.no),d.n).forEach(q=>todo.push([q,'Porte '+d.no])));
-  todo.forEach(([O,qui])=>{
+  const V=asmV,say=t=>{if(!warns.some(w=>w.txt===t))warns.push({lvl:'warn',txt:t});},brk=parts.filter(q=>q.g),todo=[];
+  if(PO.fixe.length){const L=batOuvertures(mem.filter(s=>!s.porte));PO.fixe.forEach(o=>{const q=L.find(x=>Math.abs(V.dot(x.n,o.n))>0.99&&Math.hypot(...V.sub(x.c,o.c))<1);if(q)todo.push([q,'Vitre fixe',o.Q,0,o.k]);});}
+  PO.vit.forEach(d=>batOuvertures(mem.filter(s=>s.porte===d.no),d.n).forEach(q=>todo.push([q,'Porte '+d.no,d.Q,d.no,''])));
+  todo.forEach(([O,qui,Q,no,key])=>{
+    const e=vitT(p.serie)[Q.vep][1],ep=+Q.vep;
     const half=(m,v)=>Math.abs(V.dot(v,m.x))*m.W/2+Math.abs(V.dot(v,m.y))*m.H/2,to=[O.u,V.mul(O.u,-1),O.v,V.mul(O.v,-1)]; // de chaque bord vers l'ouverture
     if(O.side.some((s,i)=>!openAt(s,to[i]))){say(qui+' : vitre non posée, un des profilés n’a pas de rainure de ce côté.');return;}
     const C=O.side.map(s=>cells(2*half(s,O.n))),w=C[0].filter(a=>C.every(L=>L.some(b=>Math.abs(a-b)<0.1))).sort((a,b)=>Math.abs(a)-Math.abs(b)||b-a)[0];
     if(w===undefined){say(qui+' : vitre non posée, les rainures des quatre profilés ne sont pas en face.');return;}
-    const f=v=>Math.floor(v*10+1e-6)/10,[x0,x1]=O.x,[y0,y1]=O.y,W=f(x1-x0+2*e),H=f(y1-y0+2*e),j=+p.vjeu,up=v=>Math.ceil(v*10-1e-6)/10;
+    const f=v=>Math.floor(v*10+1e-6)/10,[x0,x1]=O.x,[y0,y1]=O.y,W=f(x1-x0+2*e),H=f(y1-y0+2*e),j=+Q.vjeu,up=v=>Math.ceil(v*10-1e-6)/10;
     const cut=[[0,0],[1,0],[1,1],[0,1]].map(([a,b])=>{
       const sx=a?-1:1,sy=b?-1:1,r=[];
       const bx={c:batOuvPt(O,O.x[a]-sx*e/2,O.y[b]-sy*e/2,w),ax:[O.u,O.v,O.n],h:[e/2,e/2,ep/2]};
@@ -158,10 +165,10 @@ function batVitres(mem,parts,p,PO,warns,cells,openAt){
       if(mem.some(m=>O.side.indexOf(m)<0&&batBoxHit(m.box,bx)))r.push([up(e+0.5),up(e+0.5)]);
       return r.map(x=>x.join('x')).join(',');
     }).join(';');
-    const sp=stdSpec('vitre',{serie:p.serie,mat:p.vmat,ep:String(ep),W:String(W),H:String(H),cut});
+    const sp=stdSpec('vitre',{serie:p.serie,mat:Q.vmat,ep:String(ep),W:String(W),H:String(H),cut});
     if(cut!==';;;'&&sp.vit.cut===';;;'){say(qui+' : vitre non posée, les équerres prennent toute la place.');return;}
-    parts.push({k:'vitre',sp,fr:{o:batOuvPt(O,(x0+x1)/2,(y0+y1)/2,w),x:O.u,y:O.v,z:O.n},O});
+    parts.push({k:'vitre',sp,fr:{o:batOuvPt(O,(x0+x1)/2,(y0+y1)/2,w),x:O.u,y:O.v,z:O.n},O,no,key});
   });
   const n=parts.filter(q=>q.k==='vitre'),c=n.reduce((s,q)=>s+q.sp.vit.coins.filter(L=>L.length).length,0);
-  if(n.length)warns.push({lvl:'ok',txt:n.length+' vitre(s) dans les rainures'+(c?', '+c+' coin(s) découpé(s) pour les équerres':'')+'. Elles se mettent en place pendant le montage des cadres.'+(batFlx(p.serie)?' Prise dans la rainure estimée à '+stdF(e)+' mm : à vérifier avant de couper.':'')});
+  if(n.length)warns.push({lvl:'ok',txt:n.length+' vitre(s) dans les rainures'+(c?', '+c+' coin(s) découpé(s) pour les équerres':'')+'. Elles se mettent en place pendant le montage des cadres.'+(batFlx(p.serie)?' Prise dans la rainure estimée d’après la rainure : à vérifier avant de couper.':'')});
 }

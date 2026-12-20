@@ -415,6 +415,7 @@ function treeComps(L,P){
         click:ev=>{
           {const f=globalThis.asmTreePick;if(typeof f==='function'&&f(inst.path))return;}
           if(direct){if(asmMode!=='asm'){asmShow(AP,'asm',id);return;}if(asmSelClick(id,ev))return;asmSelId=id;asmPivot=null;asmDraw();renderTree();renderProps();}
+          else if(batSous(inst.path))asmShow(inst.path.slice(0,-1),'asm',id); // porte, vitre… d'un bâti : un clic suffit (48-composants-rexroth-bati-options)
         },
         dbl:()=>asmOuvrir(inst.path),
         ctx:e=>{
@@ -483,9 +484,10 @@ function treeComps(L,P){
     // V1.9.0 : un dossier par fenêtre de catalogue — 🔩 Normalisés, Profilés, 🧲 Aimants (48-composants-normalises)
     const TG={std:['🔩','Normalisés','Pièces du catalogue normalisé (vis, écrous, rondelles…)','toutes les pièces normalisées'],
       prof:[typeof prfIcSvg==='function'?prfIcSvg():'▦','Profilés','Profilés alu et leurs accessoires','tous les profilés'],
+      vit:['🪟','Vitres','Vitres du bâti : un clic pour changer leur matière','toutes les vitres'],
       mag:['🧲','Aimants','Aimants permanents','tous les aimants']};
     Object.keys(TG).forEach(gk=>{
-    const GS=GS0.filter(g=>stdCompGrp(asmComp(g.comp))===gk),T=TG[gk];
+    const GS=GS0.filter(g=>(batEstVitre(asmComp(g.comp))?'vit':stdCompGrp(asmComp(g.comp)))===gk),T=TG[gk];
     if(GS.length){
       const sk=(path.join('/')||'/')+'#'+gk,nS=GS.reduce((t,g)=>t+g.occ.length,0);
       const sforce=Q||GS.some(g=>g.occ.some(o=>pre(path.concat(o.id),AP)||(asmSelId===o.id&&same(path,AP))));

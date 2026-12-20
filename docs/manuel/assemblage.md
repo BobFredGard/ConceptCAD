@@ -61,7 +61,13 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
     - Une porte (charnières à gauche ou à droite, vu de l'extérieur), deux portes **égales ou de largeurs différentes**, ou une vitre fixe sans porte.
     - Cliquez une ouverture équipée (contour vert) pour la reprendre, puis « Mettre à jour » ou « Retirer ». Ctrl+Z annule.
     - Une ouverture est un rectangle bordé de quatre profilés. Si le bâti est redimensionné, sa porte suit ; si l'ouverture disparaît, un message le dit.
-    - Profilé, charnières, fermeture, poignée et vitrage valent pour tout le bâti.
+    - « **Les réglages suivants valent pour** » : cette porte seulement, ou tout le bâti (V1.17.0). Profilé, charnières, fermeture, écartement, poignée, matière et épaisseur des vitres. « Reprendre les réglages du bâti » efface les choix propres à une porte.
+    - Les portes tracées avec la droite « Charnière » se reprennent de la même façon ; elles se déplacent ou s'effacent dans l'esquisse 3D.
+  - **Portes et vitres dans l'arbre** (V1.17.0) : sous le bâti, un sous-ensemble par porte (profilés, charnières, fermeture, poignée, vitre) et un dossier « Vitres ».
+    - Un clic sur une porte ou une vitre montre ses options à droite : matière, épaisseur, pour elle seule ou pour **tout le bâti**. « Options de la porte… » ouvre tous les réglages.
+    - L'œil la masque. « Retirer » (ou Suppr) libère l'ouverture : elle ne revient pas à la mise à jour du bâti.
+    - Deux portes d'une même ouverture se règlent ensemble : elles partagent la fermeture et l'écartement.
+    - Un bâti fait avant la V1.17.0 range ses portes à sa prochaine mise à jour.
   - **Vitres** (V1.16.0) : plexiglas ou polycarbonate, logé dans les rainures avec son profil de bordure, en Rexroth et FlexLink. Dans les portes ou dans une ouverture fixe.
     - Les coins sont **découpés autour des équerres**, avec un jeu réglable (2 mm au départ). Dimensions et découpes sont dans la liste de coupe, avec la longueur de profil de bordure.
     - La prise dans la rainure vient du catalogue Rexroth. Elle est **estimée en FlexLink** : à vérifier avant de couper.
