@@ -142,7 +142,7 @@ function tolChamp(p,h,[lab,k,ok,msg],fn,def){
   if(k==='kf')row.title='Place de la ligne qui ne s’allonge pas au pliage, dans l’épaisseur : 0,44 pour la plupart des tôles pliées à la presse. Ne change que le déplié.';
   if(k==='jeu')row.title='Écart laissé entre deux bords fendus, et autour de chaque dent d’assemblage.';
   const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.id='tol_'+k;const val=()=>tolFr(tolNb(h[k],def==null?TOL_DEF[k]:def));i.value=val();if(k!=='dentR')parFx(i,h,k);
-  if(k==='dentR')row.title='Le bout des dents du fond s’arrête en retrait du dehors de la paroi, pour loger le cordon de soudure. Demi-épaisseur si vous n’y touchez pas.';
+  if(k==='dentR')row.title='Le bout de toutes les dents s’arrête en retrait du dehors de l’autre tôle, pour loger le cordon de soudure. Demi-épaisseur si vous n’y touchez pas.';
   i.addEventListener('change',()=>{const v=parseFloat(String(i.value).replace(',','.').replace(/\s/g,''));if(!isFinite(v)||!ok(v)){i.value=val();faceEl.textContent=msg;return;}fn(k,v,lab);});
   row.appendChild(i);p.appendChild(row);
 }

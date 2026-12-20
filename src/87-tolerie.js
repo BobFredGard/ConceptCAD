@@ -5,7 +5,7 @@
      base (face qui reste à plat), faces (faces ouvertes), plies / fendues (paires de faces imposées), alt (⇄),
      thick (épaisseur), ray (rayon intérieur), jeu (fentes), kf (facteur K), deja (forme déjà en tôle),
      dents (0 = non, 1 = entre parois et face à plat, 2 = toutes les fentes), dentL / dentE (longueur, écart),
-     dentR (retrait du bout des dents du fond, place du cordon de soudure ; absent = demi-épaisseur),
+     dentR (retrait du bout des dents, place du cordon de soudure ; absent = demi-épaisseur),
      detache (fond séparé des parois), morceaux (la bande des parois en 1 à 4 pièces).
    Calcul :
    - la PEAU = les faces planes atteintes depuis la base. Deux faces se touchent par une arête vive ou par un cylindre
@@ -305,13 +305,13 @@ function tolPlaques(m,dans){
 /* ── dents d'assemblage (V1.24.0) ──
    Fred : « des dents entre les parois et le fond, qui permettent de positionner les 2 parties au 0,2 mm près en
    laissant du jeu », 15 à 20 mm de long, écartées de 15 à 20 mm, réglables. Les deux bords d'une fente reculent de
-   `creux` ; les dents de l'un vont jusqu'à `bout` (au ras du dehors de l'autre) dans les creux de l'autre. Le jeu est
+   `creux` ; les dents de l'un vont jusqu'à `bout` (en retrait du dehors de l'autre) dans les creux de l'autre. Le jeu est
    laissé sur chaque flanc et au fond des creux. Fred : « que les bords des dents du fond soient rentrés de la moitié
-   de l'épaisseur pour la soudure future » ; au droit d'un pli, le fond ressort et suit l'arrondi. */
+   de l'épaisseur pour la soudure future », puis « toutes les dents » ; au droit d'un pli, le fond ressort et suit l'arrondi. */
 function tolDent(m,l,o,jeu){
   if(!o||!o.dents||l.th<0.69||l.th>2.45||(+o.dents===1&&l.a!==m.base&&l.b!==m.base))return null;
   const c=Math.cos(l.th),s=Math.sin(l.th),ep=m.ep,r=tolRetrait({thick:ep,dentR:o.dentR})/s,q=l.conv?{bout:ep*Math.max(0,-c)/s,creux:(ep+jeu+ep*Math.max(0,-c))/s}:{bout:ep*(Math.max(0,c)-1)/s,creux:(jeu+ep*Math.max(0,c))/s};
-  q.male=q.bout+r;return q; // male : bout des dents du fond, rentré pour la soudure
+  q.bout+=r;return q; // bout des dents, rentré pour la soudure
 }
 function tolMale(m,l){ // des deux tôles d'une fente, celle qui va jusqu'au dehors et porte les creux : le fond, puis ce qui lui est parallèle
   const r=i=>i===m.base?0:Math.abs(occDot3(m.T.F[i].n,m.T.F[m.base].n))>0.999?1:2,a=r(l.a),b=r(l.b);
@@ -361,7 +361,7 @@ function tolConstruire(m,arbre,ray,jeu,kf,o){
   if(o&&o.dents)plaques.forEach(P=>{ // coin arrondi entre deux bords à dents : refait ensuite au bon rayon (tolArrondirCoins)
     const L=P.brut,n=L.length,d=s=>s.joint&&!dans.has(s.joint)&&tolDent(m,s.joint,o,jeu);if(n>3)P.brut=L.filter((s,i)=>s.joint||!s.cr||!d(L[(i+n-1)%n])||!d(L[(i+1)%n]));
   });
-  const recul=(s,i)=>{const l=s.joint;if(!l||s.libre)return 0;if(dans.has(l))return info(l).sb;const q=tolDent(m,l,o,jeu);return (q?(tolMale(m,l)===i?q.male:q.creux):(l.conv?ep*tg(l):0)+jeu/2)-(l.cy>=0?l.r*tg(l):0);}; // fente d'un arrondi : l'arête vive, à r·tg de là
+  const recul=(s,i)=>{const l=s.joint;if(!l||s.libre)return 0;if(dans.has(l))return info(l).sb;const q=tolDent(m,l,o,jeu);return (q?(tolMale(m,l)===i?q.bout:q.creux):(l.conv?ep*tg(l):0)+jeu/2)-(l.cy>=0?l.r*tg(l):0);}; // fente d'un arrondi : l'arête vive, à r·tg de là
   const rogne=()=>plaques.forEach(P=>{try{P.segs=tolRogner(P.brut,P.brut.map(s=>recul(s,P.i)),'cette face');}catch(e){if(!(e.tolFaces||[]).length)e.tolFaces=[P.i];throw e;}});
   rogne();
   const dirDe=l=>{const a=T.A[l.ea[0]].pts;return tolNorm(occSub3(a[1],a[0]));};
@@ -397,7 +397,7 @@ function tolConstruire(m,arbre,ray,jeu,kf,o){
     if(rin<-1e-6)throw tolErr('l’arrondi de ce pli (R '+tolFr(rs)+') est plus petit que l’épaisseur',l.cy>=0?[l.cy]:[l.a,l.b]);
     return {l,d,th:l.th,rs,rin:Math.max(0,rin),conv:l.conv,seg,pa:tol3(plaques.get(l.a).R,IA[0].s.p[0]),pb:tol3(plaques.get(l.b).R,IB[0].s.p[0])};
   });
-  // dents : la tôle mâle va jusqu'au dehors et reçoit les creux ; l'autre est en retrait et porte les dents
+  // dents : la tôle mâle va jusqu'au bout des dents et reçoit les creux ; l'autre est en retrait et porte les dents
   let nd=0;
   if(o&&o.dents){
     plaques.forEach(P=>tolArrondirCoins(m,P,dans,(p,f)=>{const rs=info(p).rs;return f.conv?rs:p.conv?rs-ep:rs+ep;},tolRetrait({thick:ep,dentR:o.dentR})));
@@ -405,7 +405,7 @@ function tolConstruire(m,arbre,ray,jeu,kf,o){
       const q=!dans.has(l)&&tolDent(m,l,o,jeu);if(!q)return;
       const d=dirDe(l),f=tolMale(m,l),w=l.a===f?l.b:l.a,W=plaques.get(w),B=plaques.get(f),bords=P=>P.segs.filter(s=>s.joint===l&&s.p.length===2).map(s=>{const [x,y]=s.p.map(p=>occDot3(tol3(P.R,p),d));return {lo:Math.min(x,y),hi:Math.max(x,y),s,D:[]};}),IW=bords(W),IB=bords(B);
       IW.forEach(x=>IB.forEach(y=>{const t=tolRangDents(Math.max(x.lo,y.lo),Math.min(x.hi,y.hi),o,ep);x.D.push(...t);y.D.push(...t.map(([u,v])=>[u-jeu,v+jeu]));nd+=t.length;}));
-      [[W,IW,q.creux-q.bout],[B,IB,q.male-q.creux]].forEach(([P,I,k])=>I.forEach(x=>{if(x.D.length)tolPoserDents(P,x.s,x.D.sort((a,b)=>a[0]-b[0]),k,d);}));
+      [[W,IW,q.creux-q.bout],[B,IB,q.bout-q.creux]].forEach(([P,I,k])=>I.forEach(x=>{if(x.D.length)tolPoserDents(P,x.s,x.D.sort((a,b)=>a[0]-b[0]),k,d);}));
     });
   }
   const r={plaques,plis,nDents:nd,comp,racines};

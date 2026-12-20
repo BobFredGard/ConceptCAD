@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.25.0';
+const APP_VER='V1.25.1';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -444,7 +444,7 @@ const PARCOURS_VER='2026-12-18-003';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-20-002'; // V1.25.0 : dents de tôlerie tout le long du bord, retrait de soudure — V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-20-003'; // V1.25.1 : toutes les dents de tôlerie rentrées — V1.25.0 : dents de tôlerie tout le long du bord, retrait de soudure — V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -65002,7 +65002,7 @@ function tolChamp(p,h,[lab,k,ok,msg],fn,def){
   if(k==='kf')row.title='Place de la ligne qui ne s’allonge pas au pliage, dans l’épaisseur : 0,44 pour la plupart des tôles pliées à la presse. Ne change que le déplié.';
   if(k==='jeu')row.title='Écart laissé entre deux bords fendus, et autour de chaque dent d’assemblage.';
   const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.id='tol_'+k;const val=()=>tolFr(tolNb(h[k],def==null?TOL_DEF[k]:def));i.value=val();if(k!=='dentR')parFx(i,h,k);
-  if(k==='dentR')row.title='Le bout des dents du fond s’arrête en retrait du dehors de la paroi, pour loger le cordon de soudure. Demi-épaisseur si vous n’y touchez pas.';
+  if(k==='dentR')row.title='Le bout de toutes les dents s’arrête en retrait du dehors de l’autre tôle, pour loger le cordon de soudure. Demi-épaisseur si vous n’y touchez pas.';
   i.addEventListener('change',()=>{const v=parseFloat(String(i.value).replace(',','.').replace(/\s/g,''));if(!isFinite(v)||!ok(v)){i.value=val();faceEl.textContent=msg;return;}fn(k,v,lab);});
   row.appendChild(i);p.appendChild(row);
 }
@@ -65079,7 +65079,7 @@ function tolProps(p,f){
      base (face qui reste à plat), faces (faces ouvertes), plies / fendues (paires de faces imposées), alt (⇄),
      thick (épaisseur), ray (rayon intérieur), jeu (fentes), kf (facteur K), deja (forme déjà en tôle),
      dents (0 = non, 1 = entre parois et face à plat, 2 = toutes les fentes), dentL / dentE (longueur, écart),
-     dentR (retrait du bout des dents du fond, place du cordon de soudure ; absent = demi-épaisseur),
+     dentR (retrait du bout des dents, place du cordon de soudure ; absent = demi-épaisseur),
      detache (fond séparé des parois), morceaux (la bande des parois en 1 à 4 pièces).
    Calcul :
    - la PEAU = les faces planes atteintes depuis la base. Deux faces se touchent par une arête vive ou par un cylindre
@@ -65379,13 +65379,13 @@ function tolPlaques(m,dans){
 /* ── dents d'assemblage (V1.24.0) ──
    Fred : « des dents entre les parois et le fond, qui permettent de positionner les 2 parties au 0,2 mm près en
    laissant du jeu », 15 à 20 mm de long, écartées de 15 à 20 mm, réglables. Les deux bords d'une fente reculent de
-   `creux` ; les dents de l'un vont jusqu'à `bout` (au ras du dehors de l'autre) dans les creux de l'autre. Le jeu est
+   `creux` ; les dents de l'un vont jusqu'à `bout` (en retrait du dehors de l'autre) dans les creux de l'autre. Le jeu est
    laissé sur chaque flanc et au fond des creux. Fred : « que les bords des dents du fond soient rentrés de la moitié
-   de l'épaisseur pour la soudure future » ; au droit d'un pli, le fond ressort et suit l'arrondi. */
+   de l'épaisseur pour la soudure future », puis « toutes les dents » ; au droit d'un pli, le fond ressort et suit l'arrondi. */
 function tolDent(m,l,o,jeu){
   if(!o||!o.dents||l.th<0.69||l.th>2.45||(+o.dents===1&&l.a!==m.base&&l.b!==m.base))return null;
   const c=Math.cos(l.th),s=Math.sin(l.th),ep=m.ep,r=tolRetrait({thick:ep,dentR:o.dentR})/s,q=l.conv?{bout:ep*Math.max(0,-c)/s,creux:(ep+jeu+ep*Math.max(0,-c))/s}:{bout:ep*(Math.max(0,c)-1)/s,creux:(jeu+ep*Math.max(0,c))/s};
-  q.male=q.bout+r;return q; // male : bout des dents du fond, rentré pour la soudure
+  q.bout+=r;return q; // bout des dents, rentré pour la soudure
 }
 function tolMale(m,l){ // des deux tôles d'une fente, celle qui va jusqu'au dehors et porte les creux : le fond, puis ce qui lui est parallèle
   const r=i=>i===m.base?0:Math.abs(occDot3(m.T.F[i].n,m.T.F[m.base].n))>0.999?1:2,a=r(l.a),b=r(l.b);
@@ -65435,7 +65435,7 @@ function tolConstruire(m,arbre,ray,jeu,kf,o){
   if(o&&o.dents)plaques.forEach(P=>{ // coin arrondi entre deux bords à dents : refait ensuite au bon rayon (tolArrondirCoins)
     const L=P.brut,n=L.length,d=s=>s.joint&&!dans.has(s.joint)&&tolDent(m,s.joint,o,jeu);if(n>3)P.brut=L.filter((s,i)=>s.joint||!s.cr||!d(L[(i+n-1)%n])||!d(L[(i+1)%n]));
   });
-  const recul=(s,i)=>{const l=s.joint;if(!l||s.libre)return 0;if(dans.has(l))return info(l).sb;const q=tolDent(m,l,o,jeu);return (q?(tolMale(m,l)===i?q.male:q.creux):(l.conv?ep*tg(l):0)+jeu/2)-(l.cy>=0?l.r*tg(l):0);}; // fente d'un arrondi : l'arête vive, à r·tg de là
+  const recul=(s,i)=>{const l=s.joint;if(!l||s.libre)return 0;if(dans.has(l))return info(l).sb;const q=tolDent(m,l,o,jeu);return (q?(tolMale(m,l)===i?q.bout:q.creux):(l.conv?ep*tg(l):0)+jeu/2)-(l.cy>=0?l.r*tg(l):0);}; // fente d'un arrondi : l'arête vive, à r·tg de là
   const rogne=()=>plaques.forEach(P=>{try{P.segs=tolRogner(P.brut,P.brut.map(s=>recul(s,P.i)),'cette face');}catch(e){if(!(e.tolFaces||[]).length)e.tolFaces=[P.i];throw e;}});
   rogne();
   const dirDe=l=>{const a=T.A[l.ea[0]].pts;return tolNorm(occSub3(a[1],a[0]));};
@@ -65471,7 +65471,7 @@ function tolConstruire(m,arbre,ray,jeu,kf,o){
     if(rin<-1e-6)throw tolErr('l’arrondi de ce pli (R '+tolFr(rs)+') est plus petit que l’épaisseur',l.cy>=0?[l.cy]:[l.a,l.b]);
     return {l,d,th:l.th,rs,rin:Math.max(0,rin),conv:l.conv,seg,pa:tol3(plaques.get(l.a).R,IA[0].s.p[0]),pb:tol3(plaques.get(l.b).R,IB[0].s.p[0])};
   });
-  // dents : la tôle mâle va jusqu'au dehors et reçoit les creux ; l'autre est en retrait et porte les dents
+  // dents : la tôle mâle va jusqu'au bout des dents et reçoit les creux ; l'autre est en retrait et porte les dents
   let nd=0;
   if(o&&o.dents){
     plaques.forEach(P=>tolArrondirCoins(m,P,dans,(p,f)=>{const rs=info(p).rs;return f.conv?rs:p.conv?rs-ep:rs+ep;},tolRetrait({thick:ep,dentR:o.dentR})));
@@ -65479,7 +65479,7 @@ function tolConstruire(m,arbre,ray,jeu,kf,o){
       const q=!dans.has(l)&&tolDent(m,l,o,jeu);if(!q)return;
       const d=dirDe(l),f=tolMale(m,l),w=l.a===f?l.b:l.a,W=plaques.get(w),B=plaques.get(f),bords=P=>P.segs.filter(s=>s.joint===l&&s.p.length===2).map(s=>{const [x,y]=s.p.map(p=>occDot3(tol3(P.R,p),d));return {lo:Math.min(x,y),hi:Math.max(x,y),s,D:[]};}),IW=bords(W),IB=bords(B);
       IW.forEach(x=>IB.forEach(y=>{const t=tolRangDents(Math.max(x.lo,y.lo),Math.min(x.hi,y.hi),o,ep);x.D.push(...t);y.D.push(...t.map(([u,v])=>[u-jeu,v+jeu]));nd+=t.length;}));
-      [[W,IW,q.creux-q.bout],[B,IB,q.male-q.creux]].forEach(([P,I,k])=>I.forEach(x=>{if(x.D.length)tolPoserDents(P,x.s,x.D.sort((a,b)=>a[0]-b[0]),k,d);}));
+      [[W,IW,q.creux-q.bout],[B,IB,q.bout-q.creux]].forEach(([P,I,k])=>I.forEach(x=>{if(x.D.length)tolPoserDents(P,x.s,x.D.sort((a,b)=>a[0]-b[0]),k,d);}));
     });
   }
   const r={plaques,plis,nDents:nd,comp,racines};

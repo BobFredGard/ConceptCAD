@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1101 versions**, de `2026-09-28b` à `V1.25.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1102 versions**, de `2026-09-28b` à `V1.25.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13000,3 +13000,10 @@ Fred : « il y a des manques », « que je puisse aussi définir si tout le bord
 - Déplié à plusieurs pièces : onglets Ensemble / Fond / Parois, DXF ensemble ou par pièce, plan ensemble ou une planche par pièce ; les vues suivent la pièce.
 - Les dents des tôleries faites en V1.24.0 sont recalculées avec ces règles.
 - Tests : test_tolerie (pièce de Fred), test_fuite_noyau, tests/browser/tolerie.
+
+## V1.25.1 - Tôlerie : toutes les dents rentrées pour la soudure (20/12/2026)
+
+Fred : « toutes les dents doivent être plus courtes de la moitié de l'épaisseur »
+
+- Le retrait de soudure vaut aussi pour les dents des parois, plus seulement pour celles du fond. Même réglage, demi-épaisseur au départ.
+- Tests : test_tolerie.

@@ -187,7 +187,7 @@ test('fond détaché et parois en morceaux',async({page})=>{
   await page.waitForTimeout(800);await page.screenshot({path:'test-results/fond-6.png'});
   // la forme change : chaque planche suit ; depuis les propriétés, retour au fond attaché puis annuler
   await page.evaluate(()=>{mfWs('cao');doc.features.find(x=>x.type==='extrude').distance=44;markDirty();rebuild();});await pret();
-  await page.evaluate(()=>mfWs('plan'));await expect.poll(()=>page.evaluate(()=>doc.mep.sheets.slice(1,3).map(s=>+s.views[0].dxf.bbox.h.toFixed(1)))).toEqual([44,44]);
+  await page.evaluate(()=>mfWs('plan'));await expect.poll(()=>page.evaluate(()=>doc.mep.sheets.slice(1,3).map(s=>+s.views[0].dxf.bbox.h.toFixed(1)))).toEqual([43,43]);
   await page.evaluate(()=>{mfWs('cao');sel={kind:'feature',id:doc.features.find(tolEst).id};renderProps();});
   const np=()=>page.evaluate(()=>{const f=doc.features.find(tolEst),r=tolDeplieDe(f);return [f._err||r.err||'',r.d?(r.d.pieces||[r.d]).length:0];});
   expect(await np()).toEqual(['',3]);await page.locator('#tol_morceaux').selectOption('4');await pret();expect(await np()).toEqual(['',5]);
