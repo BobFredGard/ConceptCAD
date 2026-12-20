@@ -46,13 +46,34 @@ test('bac en tôle, déplié, DXF et plan',async({page})=>{
   const [dl]=await Promise.all([page.waitForEvent('download'),page.locator('#tolDlg button',{hasText:'DXF'}).click()]);
   const dxf=fs.readFileSync(await dl.path(),'latin1');expect(dxf).toContain('PLI_BAS');expect(dxf.trim().endsWith('EOF')).toBe(true);
   // mise au plan
-  await page.locator('#tolDlg button',{hasText:'Mettre au plan'}).click();
+  await page.locator('#tolDlg button',{hasText:'Plan du déplié seul'}).click();
   const vp=()=>page.evaluate(()=>doc.mep.sheets.flatMap(s=>s.views).filter(v=>v.dxf&&v.dxf.tole).map(v=>[+v.dxf.bbox.w.toFixed(1),v.dxf.rev]));
   await expect.poll(vp).toEqual([[153,1]]);await expect(page.locator('.mepPli')).toHaveText(Array(4).fill('90° bas R2'));await page.waitForTimeout(1500);await page.screenshot({path:'test-results/tole-4.png'});
+  expect(await page.evaluate(()=>doc.mep.sheets.map(s=>s.views.length))).toEqual([1]); // lui uniquement
+  // cote posée à la souris entre les deux bords extrêmes
+  const bord=q=>page.evaluate(q=>{const v=doc.mep.sheets[0].views[0],E=v.dxf.els.filter(e=>e.t==='L'&&Math.abs(e.x1-e.x2)<1e-6).sort((a,b)=>a.x1-b.x1),e=q?E[E.length-1]:E[0],sv=document.querySelector('.mepPli').ownerSVGElement,p=sv.createSVGPoint();
+    p.x=v.x+e.x1*v.scale;p.y=v.y+(e.y1*.7+e.y2*.3)*v.scale;const s=p.matrixTransform(document.querySelector('.mepPli').parentNode.getScreenCTM());return{x:s.x,y:s.y};},q);
+  await page.evaluate(()=>mepSetTool('dim'));
+  for(const q of [0,1]){const s=await bord(q);await page.mouse.move(s.x,s.y);await page.mouse.click(s.x,s.y);}
+  {const s=await bord(0);await page.mouse.move(s.x+180,s.y+160);await page.mouse.click(s.x+180,s.y+160);}
+  await page.waitForTimeout(400);await page.screenshot({path:'test-results/tole-6.png'});
+  const cote=()=>page.evaluate(()=>[...document.querySelectorAll('.mepDimT')].map(t=>t.textContent.trim()).filter(Boolean));
+  expect((await cote()).join()).toContain('153.05');
+  await page.evaluate(()=>mepSetTool('select'));
   // la forme change : tôle, déplié et plan suivent
   await page.evaluate(()=>{mfWs('cao');doc.features.find(x=>x.type==='extrude').distance=50;markDirty();rebuild();});await pret();
   expect(await f()).toMatchObject({err:'',W:193.05,H:173.05});
   await page.evaluate(()=>mfWs('plan'));await expect.poll(vp).toEqual([[193,2]]);
+  await expect.poll(async()=>(await cote()).join()).toContain('193.05'); // la cote suit
+
+  // planche avec d'autres vues : « seul » rouvre la sienne, « Ajouter » pose à côté des autres ; icône du PLAN
+  const deplie=async t=>{await page.locator('#mfRibbon .mfRb[data-fi="Vues/Déplié"]').click();await page.locator('#tolDlg button',{hasText:t}).click();};
+  const pl=()=>page.evaluate(()=>[doc.mep.cur,...doc.mep.sheets.map(s=>s.views.length)]);
+  await page.evaluate(()=>mepAddSheet());await page.waitForTimeout(500);await page.evaluate(()=>{if(!doc.mep.sheets[1].views.length)mepAddViewStd('front');});
+  const n1=(await pl())[2];await deplie('Ajouter à la planche');await expect.poll(pl).toEqual([1,1,n1+1]);
+  await page.screenshot({path:'test-results/tole-7.png'});
+  await deplie('Plan du déplié seul');await expect.poll(pl).toEqual([0,1,n1+1]);
+  await page.evaluate(()=>{doc.mep.sheets.splice(0,1);doc.mep.cur=0;});await deplie('Plan du déplié seul');await expect.poll(pl).toEqual([1,n1+1,1]);
   // un trou ajouté après la tôlerie est dans le déplié
   await page.evaluate(()=>{
     mfWs('cao');newSketch('XY');const sk=skEdit,c=addPoint(sk,50,40);sk.entities.push({id:'C1',t:'circle',pc:c,r:6});closeSketch(true);

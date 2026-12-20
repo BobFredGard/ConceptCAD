@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1093 versions**, de `2026-09-28b` à `V1.20.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1094 versions**, de `2026-09-28b` à `V1.20.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12920,3 +12920,11 @@ Fred : « L'idée est de faire la forme en 3D puis de la transformer en tôlerie
 - Plan : vue « Déplié » avec l'angle de chaque pli, refaite à l'ouverture du plan quand la pièce a changé.
 - Pas encore : tôles roulées, bords rabattus, pattes.
 - Tests : test_tolerie, test_fuite_noyau, tests/browser/tolerie.
+
+## V1.20.1 - Plan du déplié seul (20/12/2026)
+
+Fred : « Il faut donc pouvoir aussi mettre en plan la vue dépliée », « uniquement »
+
+- Fenêtre « Déplié » : « Plan du déplié seul » (sa propre planche, rouverte si elle existe) ou « Ajouter à la planche ».
+- Icône « Déplié » dans le groupe Vues du PLAN ; choix de la tôlerie quand il y en a plusieurs.
+- Tests : tests/browser/tolerie.

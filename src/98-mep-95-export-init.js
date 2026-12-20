@@ -444,7 +444,7 @@
   }catch(e){}
   // exports publics
   window.mepSetActive=mepSetActive;
-  window.mepAddDeplie=f=>{try{mfWs('plan');}catch(e){mepSetActive(true);}return mepAddDeplie(f);}; // V1.20.0 : déplié d'une tôlerie
+  window.mepAddDeplie=(f,seul)=>{try{mfWs('plan');}catch(e){mepSetActive(true);}mepDepliesSuivre();return mepAddDeplie(f,seul);}; // V1.20.0 : déplié d'une tôlerie
   window.mepDepliesSuivre=mepDepliesSuivre; // tests
   window.mepGeoVersFichier=mepGeoVersFichier;window.mepGeoDuFichier=mepGeoDuFichier; // V1.4.4 : vues gardées dans le fichier (90-50)
   window.mepThemeApply=()=>{try{mepThemeApply();if(mepSt.open)mepRender();}catch(e){}};

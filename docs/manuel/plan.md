@@ -42,7 +42,7 @@ La planche reste fluide même chargée : pendant la molette ou le panoramique, l
 - **Ligne de coupe** droite ou brisée (ISO 128-44), **hachures** (ISO 128-50), **filetages** (ISO 6410), **axes** (ISO 128-2) étirables et cotables ; nom de vue affiché seulement sur les coupes et détails.
 - **Coupe locale** : contour libre plus une arête du plan, modifiable ou supprimable (double-clic sur ses hachures) ; les filetages coupés y sont représentés comme dans une vue en coupe.
 - **Filetages extérieurs** (fonction Filetage, filet cosmétique) : fond de filet en trait fin gris, comme les trous taraudés — 2 traits de côté, du chanfrein à la fin du filet, et 3/4 de cercle vu du bout libre ; trait fort de fin de filetage si le filet s’arrête avant le bout de la face. Une cote Ø du cylindre fileté s’écrit « M4 » (pas fin, filet à gauche, classe « M4-6g ») (V1.0.16).
-- **Déplié d'une tôlerie** (V1.20.0) : depuis le panneau de la tôlerie, **Déplié** puis **Mettre au plan** ; angle et rayon écrits sur chaque pli. La vue suit la pièce : elle est refaite à l'ouverture du plan.
+- **Déplié d'une tôlerie** (V1.20.0) : icône **Déplié** du groupe Vues (ou bouton Déplié du panneau de la tôlerie). **Plan du déplié seul** : lui uniquement, sur sa propre planche. **Ajouter à la planche** : avec les autres vues ; angle et rayon écrits sur chaque pli. La vue suit la pièce : elle est refaite à l'ouverture du plan.
 - **Import DXF** : un dessin DXF (lignes, arcs, polylignes, splines, blocs) devient une vue de la planche.
 
 ## Cotation et sorties

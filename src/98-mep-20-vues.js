@@ -760,8 +760,13 @@
     D.tole=f.id;D.plis=r.d.plis.map(tolTextePli);D.skipped={}; // angles écrits par mepDrawPlis
     D.sig=txt.length+':'+[...txt].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7);return{D};
   }
-  function mepAddDeplie(f){
+  function mepAddDeplie(f,seul){
     const r=mepDeplieData(f,1);if(r.err){mepStatus('Déplié impossible : '+r.err+'.');return null;}
+    if(seul){ // V1.20.1 (Fred : « uniquement ») : une planche à lui ; celle déjà faite est rouverte, une planche vide est prise
+      const k=doc.mep.sheets.findIndex(s=>s.views.length&&s.views.every(v=>v.dxf&&v.dxf.tole===f.id));
+      if(k>=0){doc.mep.cur=k;mepAfterSheetSwitch();mepStatus('Planche du déplié, à jour.');return doc.mep.sheets[k].views[0];}
+      if(mepSheet().views.length)mepAddSheetCmd();
+    }
     const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:r.D,mode:'wire',tangent:false,hlrExact:false});
     mepStatus('Déplié ajouté : '+mepFmtNum(r.D.bbox.w,1)+' × '+mepFmtNum(r.D.bbox.h,1)+' mm. Il suit la pièce.');
     mepSideShow();mepRender();return v;

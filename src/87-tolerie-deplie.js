@@ -132,6 +132,10 @@ function tolSvg(d){
     return '<path d="M'+P(p.a)+'L'+P(p.b)+'" class="'+(p.haut?'ph':'pb')+'"/><text transform="translate('+F(m[0])+' '+F(m[1])+') rotate('+F(a)+')" y="'+F(-t*0.35)+'" font-size="'+F(t)+'" text-anchor="middle" class="'+(p.haut?'ph':'pb')+'">'+tolTextePli(p)+'</text>';}).join('');
   return '<svg class="tolSvg" viewBox="'+[-mg,-mg,d.W+2*mg,d.H+2*mg].map(F).join(' ')+'" xmlns="http://www.w3.org/2000/svg"><path class="ct" fill-rule="evenodd" d="'+ch+'"/>'+pl+'</svg>';
 }
+function tolDeplieChoisie(){ // bouton « Déplié » du PLAN : la tôlerie choisie, sinon la dernière
+  const L=(doc.features||[]).filter(tolEst),f=sel&&L.find(x=>x.id===sel.id)||L[L.length-1];
+  if(f)tolDeplieDlg(f);else faceEl.textContent='Déplié : la pièce n’a pas de tôlerie. Faites-la d’abord en CAO (Modifier → Tôlerie).';
+}
 function tolDeplieDlg(f){
   // fenêtre « Déplié » : dessin, dimensions, DXF, mise au plan
   const old=document.getElementById('tolDlg');if(old)old.remove();
@@ -143,10 +147,14 @@ function tolDeplieDlg(f){
     '#tolDlg path.ph,#tolDlg path.pb{stroke-width:1.4px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}#tolDlg path.ph{stroke:#2f80ed}#tolDlg path.pb{stroke:#e5484d}#tolDlg text.ph{fill:#2f80ed}#tolDlg text.pb{fill:#e5484d}'+
     '#tolDlg .inf{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.85rem}#tolDlg .bt{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}</style>';
   const d=r.d;
-  w.innerHTML=css+'<div class="bx"><h3>📐 Déplié</h3>'+(d?tolSvg(d)+'<div class="inf"><span>Flan <b>'+tolFr(d.W)+' × '+tolFr(d.H)+' mm</b></span><span>Épaisseur <b>'+tolFr(d.ep)+' mm</b></span><span>Plis <b>'+d.plis.length+'</b></span><span>Trous <b>'+(d.contours.length-1)+'</b></span><span>Surface <b>'+tolFr(d.aire/1e4)+' dm²</b></span><span>Facteur K <b>'+tolFr(d.kf)+'</b></span></div>'+
+  w.innerHTML=css+'<div class="bx"><h3>📐 Déplié <select id="tolQui" aria-label="Tôlerie"></select></h3>'+(d?tolSvg(d)+'<div class="inf"><span>Flan <b>'+tolFr(d.W)+' × '+tolFr(d.H)+' mm</b></span><span>Épaisseur <b>'+tolFr(d.ep)+' mm</b></span><span>Plis <b>'+d.plis.length+'</b></span><span>Trous <b>'+(d.contours.length-1)+'</b></span><span>Surface <b>'+tolFr(d.aire/1e4)+' dm²</b></span><span>Facteur K <b>'+tolFr(d.kf)+'</b></span></div>'+
     '<div class="note"><span style="color:#2f80ed">Bleu</span> : pli vers vous · <span style="color:#e5484d">rouge</span> : pli vers l’arrière (vu du côté de la face choisie).</div>'
     :'<div class="note">⚠ Déplié impossible : <span class="er"></span></div>')+'<div class="bt"></div></div>';
   if(!d)w.querySelector('.er').textContent=r.err;
+  const qui=w.querySelector('#tolQui'),T=(doc.features||[]).filter(tolEst);
+  if(T.length<2)qui.remove();
+  else{T.forEach((x,i)=>{const o=document.createElement('option');o.value=x.id;o.selected=x===f;o.textContent=(i+1)+' · '+(typeof bmBodyName==='function'&&(doc.bodies||[]).length>1?bmBodyName(occBodyOfFeat(x))+' · ':'')+x.name;qui.appendChild(o);});
+    qui.onchange=()=>{const x=T.find(y=>y.id===qui.value);ferme();tolDeplieDlg(x);};}
   const bt=w.querySelector('.bt'),ferme=()=>{w.remove();window.removeEventListener('keydown',ech,true);},ech=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();ferme();}};
   const B=(t,fn,c)=>{const b=document.createElement('button');b.textContent=t;if(c)b.className=c;b.onclick=fn;bt.appendChild(b);return b;};
   if(d){
@@ -154,7 +162,10 @@ function tolDeplieDlg(f){
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tolDxf(d,doc.name)],{type:'application/dxf'}));a.download=tolNomFichier(f)+'.dxf';
       document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},400);faceEl.textContent='Déplié exporté : '+a.download+'.';
     },'primary').title='Fichier pour la découpe : contour, trous et lignes de pli sur des calques séparés';
-    if(typeof window.mepAddDeplie==='function')B('📄 Mettre au plan',()=>{ferme();window.mepAddDeplie(f);}).title='Ajoute une vue du déplié à la planche ; elle suit la pièce';
+    if(typeof window.mepAddDeplie==='function'){
+      B('📄 Plan du déplié seul',()=>{ferme();window.mepAddDeplie(f,true);}).title='Le déplié uniquement, sur sa propre planche ; il suit la pièce';
+      B('Ajouter à la planche',()=>{ferme();window.mepAddDeplie(f);}).title='Ajoute le déplié à la planche en cours, avec les autres vues ; il suit la pièce';
+    }
   }
   B('Fermer',ferme);
   w.onclick=e=>{if(e.target===w)ferme();};window.addEventListener('keydown',ech,true);

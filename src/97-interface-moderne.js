@@ -618,6 +618,7 @@ function mfRibbon(){
     ['pViewSection','Coupe',mepK('v:section',()=>{try{mepSetActive(true);mepBeginSectionCmd();}catch(e){}}),'Vue en coupe : points de la ligne sur une vue (2, ou plus pour une coupe brisée à l’équerre), ✓ / Entrée pour valider, ↶ / Retour arrière pour reculer, puis placez la vue (le côté donne le sens du regard)'],
     ['pViewDetail','Détail',mepK('v:detail',()=>{try{mepSetActive(true);mepBeginDetailCmd();}catch(e){}}),'Vue de détail : centre, rayon, puis placement'],
     ['pViewLocal','Coupe locale',mepK('v:local',()=>{try{mepSetActive(true);mepBeginLocalCmd();}catch(e){}}),'Coupe locale (arrachement) : points d’une forme libre fermée sur une vue (1er point ou Entrée pour fermer), puis l’arête qui place le plan de coupe — le plan suit l’arête quand la pièce change'],
+    ['tole','Déplié',()=>{try{tolDeplieChoisie();}catch(e){}},'Déplié d’une tôlerie : seul sur sa planche, ou ajouté à la planche en cours'],
     ['pDxfIn','DXF',()=>{try{mepSetActive(true);mepImportDxf();}catch(e){}},'Importer un DXF comme vue : on peut la coter, y accrocher lignes, cercles, axes…']],'mfPlan');
   grp('Dessin',[['pLine','Ligne',mepT('line'),'Ligne enchaînée (Échap termine)'],['pRect','Rectangle',mepT('rect')],
     ['pCircle','Cercle',mepT('circle')],['pArc','Arc',mepT('arc'),'Arc : centre, départ, arrivée'],
