@@ -107,7 +107,7 @@ function occShapeOfLoft(f){
 }
 // ── noyau en cours de chargement : un modèle à lissages l’attend (le repli maillage figeait la page, V1.19.0) ──
 let occtAttente=false,occtRejeuRemis=false;
-function loftAttendNoyau(){return occtAttente&&!occHas()&&doc.features.some(f=>f.type==='loft');}
+function loftAttendNoyau(){return occtAttente&&!occHas()&&doc.features.some(f=>f.type==='loft'||f.type==='maille');}
 function loftNoyauAbsent(){ // noyau non chargé : le repli maillage reprend la main
   occtAttente=false;if(!occtRejeuRemis)return;occtRejeuRemis=false;try{builtVersion=-1;builtHash=null;rebuild();}catch(e){}
 }

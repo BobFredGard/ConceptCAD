@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1096 versions**, de `2026-09-28b` à `V1.21.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1097 versions**, de `2026-09-28b` à `V1.22.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12950,3 +12950,14 @@ Fred : « J'aimerais garder l'outil Esquisse 3D du mode Assemblage telle quelle.
 - `75-balayage-3d.js` : balayage le long d'une esquisse 3D (courbe gauche : repère à rotation minimale, `SetDiscreteMode`), contour 3D comme section de lissage ; empreinte, annulation, historique et répétitions suivent.
 - Centre de perçage et cotes ordonnées : non repris.
 - Tests : test_esquisse3d_cao, test_balayage_3d, tests/browser/esquisse-3d-cao.
+
+## V1.22.0 - Maillage : forme libre tendue sur une cage de points (20/12/2026)
+
+Fred (carrosserie de la Renault 4L) : « Si il le faut, crée un module de MESH pour créer des surfaces de type MESH et obtenir un meilleurs résultat », puis « Je pense que le module de maillage sera nécessaire, comme le fait Fusion360 »
+
+- `75-maillage.js` : fonction `maille` — cage de points et de faces, symétrie (moitié + reflet), plis vifs, niveau de lissage, coque creuse, peau attirée par les points ou passant par eux. Subdivision de Catmull-Clark puis un carreau bicubique par face (Loop et Schaefer), cousus en solide par le noyau : la forme se perce et se découpe comme une autre.
+- Icône « Maillage » (Créer) : boîte quadrillée de départ ; les points se déplacent dans la vue (glisser) ou par X Y Z ; Maj + clic sur un second point pour marquer un pli ; « Affiner la cage » multiplie les points sans changer la forme. La symétrie se pose ou se retire dans le panneau, à tout moment (Fred : « Le travail en symétrie doit être une option dans le menu »).
+- Commande `mesh` des scripts et du pilotage par l'IA (points et faces, ou boîte).
+- Sans noyau : peau en triangles ; noyau en cours de chargement : la pièce l'attend, comme pour un lissage.
+- Non repris : répétition d'un maillage, ajout ou retrait d'une face à la souris.
+- Tests : test_maillage (cube à arêtes vives exact, galet, symétrie, coque, pli, découpe, refus).

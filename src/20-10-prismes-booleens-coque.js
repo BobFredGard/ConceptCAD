@@ -701,7 +701,7 @@ function occBodyOfFeat(f){return (f&&f.body&&doc.bodies.some(e=>e.id===f.body))?
 // V0.15.12 : DÉCOUPE MULTI-CORPS. Une découpe (poche, perçage, révolution en retrait) peut viser,
 // en plus de son corps, d'autres corps (f.cutBodies) : elle est alors rejouée dans chacun, à sa
 // place dans la timeline — comme « Objets à découper » de Fusion.
-function occIsCutFeat(f){return !!f&&(f.type==='hole'||((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft')&&(f.op||'add')==='cut'));}
+function occIsCutFeat(f){return !!f&&(f.type==='hole'||((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='maille')&&(f.op||'add')==='cut'));}
 function occCutExtraBodies(f){
   if(!occIsCutFeat(f)||!Array.isArray(f.cutBodies))return [];
   const own=occBodyOfFeat(f);

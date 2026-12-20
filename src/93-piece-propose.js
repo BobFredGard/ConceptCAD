@@ -250,7 +250,7 @@ function ppMots(c,n,own){
   const w=(c.ori==='curve'&&(own||[]).some(id=>id&&ppIsHole(id)))?PP_MOTS.hole:(PP_MOTS[c.conv+' '+c.ori]||['arête','arêtes','l’arête']);
   return {one:w[0],many:w[1],le:w[2],txt:n>1?n+' '+w[1]:w[2]};
 }
-const PP_TYPE={extrude:'Extrusion',revolve:'Révolution',xfillet:'Congé',hole:'Perçage',repeat:'Répétition',shell:'Coque',sweep:'Balayage',loft:'Lissage'};
+const PP_TYPE={extrude:'Extrusion',revolve:'Révolution',xfillet:'Congé',hole:'Perçage',repeat:'Répétition',shell:'Coque',sweep:'Balayage',loft:'Lissage',maille:'Maillage'};
 function ppFeatName(f){
   if(!f)return 'la pièce';
   // « Découpe Esquisse 2 -6mm » → « Découpe Esquisse 2 » ; « Congé exact (4 arête(s)) » → « Congé exact »

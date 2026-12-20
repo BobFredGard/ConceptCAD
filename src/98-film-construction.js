@@ -11,7 +11,7 @@
      la caméra et la sélection, rendus tels quels à la fin. Espace CAO seulement (la FAO suit
      le solide reconstruit : on ne la promène pas dans des états intermédiaires). */
 let film=null; // état du film en cours (null = aucun)
-const FILM_KIND={extrude:'Extrusion',revolve:'Révolution',sweep:'Balayage',loft:'Lissage',hole:'Perçage',fillet:'Congé',repeat:'Répétition',
+const FILM_KIND={extrude:'Extrusion',revolve:'Révolution',sweep:'Balayage',loft:'Lissage',maille:'Maillage',hole:'Perçage',fillet:'Congé',repeat:'Répétition',
   combine:'Combiner',xmove:'Déplacer une face',xdelface:'Supprimer une face',xdraft:'Dépouille',xshell:'Coque',xthread:'Filetage',gear:'Engrenage',xsplit:'Scinder',bmove:'Déplacer le corps',bremove:'Retirer le corps',bscale:'Échelle',bcopy:'Copier le corps',bmirror:'Symétrie',import:'Import'};
 function filmKind(f){
   // [libellé, couleur] de la nature d'une fonction — mêmes couleurs que le bandeau (TLB_COL)
@@ -19,7 +19,7 @@ function filmKind(f){
   const col=(k&&TLB_COL[k[1]])||'#64d2ff';
   let l=FILM_KIND[f.type]||'Fonction';
   if(f.type==='xfillet'){let x='';try{x=xKindOf(f);}catch(e){}l=/cham/i.test(x)?'Chanfrein':'Congé';}
-  if((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft')&&(f.op||'add')==='cut')l='Enlèvement · '+l.toLowerCase();
+  if((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='maille')&&(f.op||'add')==='cut')l='Enlèvement · '+l.toLowerCase();
   if(f.type==='combine'&&f.mode==='cut')l+=' · soustraction';
   return [l,col];
 }

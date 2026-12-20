@@ -105,6 +105,20 @@ if($('btnOring'))$('btnOring').onclick=()=>orjStart();
 const btnRevolve=$('btnRevolve');
 if(btnRevolve)btnRevolve.onclick=()=>askRevolve(sel.kind==='sketch'?sel.id:null);
 if($('btnLoft'))$('btnLoft').onclick=()=>askLoft(sel.kind==='sketch'?sel.id:null);
+// V1.22.0 : bouton « Maillage » (75-maillage), juste après le Lissage.
+(function(){
+  if(!document.getElementById('btnMaille')){
+    const b=document.getElementById('btnLoft');
+    if(b&&b.parentNode){
+      const n=document.createElement('button');
+      n.id='btnMaille';
+      n.textContent='⬡ Maillage';
+      n.title='Maillage : une forme libre tendue sur une cage de points, que l’on déplace dans la vue — carrosserie, coque, poignée, galet.';
+      b.parentNode.insertBefore(n,b.nextSibling);
+    }
+  }
+})();
+if($('btnMaille'))$('btnMaille').onclick=()=>askMaille();
 if($('btnSweep'))$('btnSweep').onclick=()=>askSweep(sel.kind==='sketch'?sel.id:null);
 $('btnSketch').onclick=()=>{
   if(skEdit||e3Mode)return;

@@ -285,12 +285,12 @@ function rebuildInner2(projPass){
   // Phase 1 : construit chaque prisme en coordonnées monde (sans l'afficher encore)
   const jobs=[]; // {f, geos:[BufferGeometry monde], ghost?:false}
   tlActiveList().filter(f=>f.visible!==false).forEach(f=>{
-    if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole'){
+    if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='maille'||f.type==='hole'){
       try{
-        const geos=(f.type==='revolve')?legacyRevolveGeos(f,filWarn):(f.type==='sweep'?legacySweepGeos(f,filWarn):f.type==='loft'?legacyLoftGeos(f):(f.type==='hole'?legacyHoleGeos(f,filWarn):legacyPrismGeos(f,filWarn)));
+        const geos=(f.type==='revolve')?legacyRevolveGeos(f,filWarn):(f.type==='sweep'?legacySweepGeos(f,filWarn):f.type==='loft'?legacyLoftGeos(f):f.type==='maille'?legacyMailleGeos(f):(f.type==='hole'?legacyHoleGeos(f,filWarn):legacyPrismGeos(f,filWarn)));
         if(geos.length)jobs.push({f,geos});
       }catch(e){
-        const quoi=(f.type==='revolve')?'révolution impossible':(f.type==='sweep'?'balayage impossible':f.type==='loft'?'lissage impossible':'extrusion impossible');
+        const quoi=(f.type==='revolve')?'révolution impossible':(f.type==='sweep'?'balayage impossible':f.type==='loft'?'lissage impossible':f.type==='maille'?'maillage impossible':'extrusion impossible');
         let msg=`${f.name} : ${quoi} — ${e.message}. Ouvrez l'esquisse : les bouts ouverts sont en rouge, bouton « Refermer ».`;
         faceEl.textContent+=(faceEl.textContent?'\n':'')+msg;
       }

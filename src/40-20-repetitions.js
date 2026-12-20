@@ -36,6 +36,7 @@ function repCanFeatureHint(f){
   if(f.type==='revolve')return revolveName(f);
   if(f.type==='sweep')return sweepName(f);
   if(f.type==='loft')return loftName(f);
+  if(f.type==='maille')return mlName(f);
   if(f.type==='hole'&&f.kind==='ream')return 'Perçage alésé · Ø'+holeNorm(f).reamD+' '+(f.reamTol||'H7');
   if(f.type==='hole'&&f.kind==='step')return 'Double perçage · Ø'+holeNorm(f).stD+' ↧'+holeNorm(f).stH+' + Ø'+(+f.d||0);
   if(f.type==='hole')return 'Perçage · Ø'+(+f.d||0)+(f.thread&&f.thread.size?' · taraudé '+f.thread.size+(f.thread.lh?'-LH':''):'')+(f.kind&&f.kind!=='simple'?' · '+f.kind:'');

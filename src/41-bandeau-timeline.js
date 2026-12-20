@@ -174,6 +174,7 @@ function tlbSvgKey(s){
     case 'extrude':return ['extrude',cut?'cut':'add',cut];
     case 'revolve':return ['revolve',cut?'cut':'add',cut];
     case 'loft':return ['loft',cut?'cut':'add',cut];
+    case 'maille':return ['maille',cut?'cut':'add',cut];
     case 'sweep':return ['sweep',cut?'cut':'add',cut];
     case 'hole':return ['hole','cut'];
     case 'xthread':return ['thread','mod'];

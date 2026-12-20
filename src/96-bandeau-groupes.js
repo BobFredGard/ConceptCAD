@@ -79,6 +79,7 @@
     ['btnRevolve','\u{1F504}','Révolution (R)'],
     ['btnSweep','〰','Balayage (profil le long d’un chemin)'],
     ['btnLoft','⧗','Lissage (forme tendue entre plusieurs sections)'],
+    ['btnMaille','⬡','Maillage (forme libre tendue sur une cage de points)'],
     ['btnHole','⊚','Perçage (H)'],
     ['btnHoleNorm','⟂','Perçage normal à une face (vise le fond des trous borgnes)'],
     ['btnKeyway','\u{1F511}','Rainure de clavette automatique (arbre ou alésage)'],
