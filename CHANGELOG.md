@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1112 versions**, de `2026-09-28b` à `V1.32.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1113 versions**, de `2026-09-28b` à `V1.32.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13113,3 +13113,9 @@ Fred : « Faire une version Anglaise avec choix de la langue, Français par déf
 
 - **La pièce suit de nouveau son chemin 3D.** Depuis la V1.28.0, une ligne de code était avalée par un commentaire : changer un chemin 3D ne changeait plus l'empreinte du document, et Ctrl+Z pouvait remettre l'ancien chemin sans refaire la pièce.
 - Trouvé par les tests complets de la livraison ; test_balayage_3d passe dans la suite rapide pour être vu à chaque version.
+
+## V1.32.2 - Interface en anglais : les noms des pièces et des fonctions (20/12/2026)
+
+- **Les noms fabriqués par l'application sont traduits en entier**, dans l'arbre comme dans les messages : « Perçage Taraudé M6 débouchant tout ×4 » s'affiche « Hole tapped M6 through all ×4 ». Avant, ils restaient à moitié en français.
+- **Les noms donnés par l'utilisateur ne sont plus abîmés** (« Levier de vitesses » devenait « Levier of vitesses »). Seuls des noms de pièces courants, reconnus en entier, sont traduits : « Plaque de base » s'affiche « Base plate » (Fred : « Base Plate c'est mieux nom? »). Le fichier garde toujours le nom d'origine.
+- Nouveau fichier source 02-langue-noms ; test_langue complété.

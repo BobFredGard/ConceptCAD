@@ -68,6 +68,12 @@ function langueTradCalc(s,prof){
   const D=langueDico,m=/^([^\p{L}\p{N}]*)([^]*?)([^\p{L}\p{N})»%°]*)$/u.exec(s);
   const av=m[1],co=m[2],ap=m[3],L=x=>(x.match(/\p{L}/gu)||[]).length,n=L(co);
   if(!n)return {t:s,c:0};
+  // nom du document : traduit s'il vient de l'application, jamais s'il vient de l'utilisateur (02-langue-noms.js)
+  const K=langueNoms(),nt=s.trim();
+  if(K.size&&(prof||!D.exact.has(nt))&&prof<6&&nt!==langueNomDico){
+    if(K.has(nt))return {t:s.replace(nt,()=>langueNom(nt)),c:n};
+    if(K.has(co))return {t:av+langueNom(co)+ap,c:n};
+  }
   let e=D.exact.get(co);if(e!==undefined)return {t:av+e+ap,c:n};
   // parenthèse ou guillemet fermant qui n'appartient pas au texte relevé
   const q=/^([^]*?[\p{L}\p{N}.…!?])([)»%°\s]+)$/u.exec(co);
@@ -85,8 +91,9 @@ function langueTradCalc(s,prof){
   }
   tient.sort((x,y)=>y.p.n-x.p.n);
   for(const {p,v,a,z} of tient.slice(0,prof?3:6)){
-    let c=p.n;
-    const r=v.map(x=>{const y=langueTrad(x,prof+1);c+=y.c;return y.t;});
+    let c=p.n,tout=true;
+    const r=v.map(x=>{const y=langueTrad(x,prof+1);c+=y.c;if(y.c<L(x))tout=false;return y.t;});
+    if(p.n<4&&!tout)continue; // « {} de {} » ne tient que si tout le reste est connu
     const t=langueRemplir(p.en,r,v);
     if(c>best.c)best={t:a+t+z,c};
     if(best.c>=n)return best;
@@ -104,6 +111,7 @@ function langueTxt(s){
   // traduction d'un texte affiché ; rend le texte tel quel en français
   if(langue==='fr'||!langueDico||typeof s!=='string'||!/\p{L}{2}/u.test(s))return s;
   if(/^[\s\d.,+\-−×°ØR∅()]*(mm|cm|deg|min|px|kg|Mo|Ko|ms)?[²³]?\s*$/.test(s))return s;
+  langueNoms(); // les noms du document ont pu changer
   let t=langueCache.get(s);if(t!==undefined)return t;
   if(s.length>4000)return s;
   t=s.split(/(\n+)/).length>1&&!langueDico.exact.has(langueNorm(s).trim())?langueLignes(s):langueUne(s);
@@ -140,6 +148,7 @@ const LANGUE_CONTEXTE=[
 const LANGUE_CTX_MOTS=new Set(LANGUE_CONTEXTE.flatMap(x=>Object.keys(x[1])));
 function langueIci(v,p){
   if(p&&p.dataset&&p.dataset.en&&v.trim())return p.dataset.en; // cas unique : data-en="…" posé sur l'élément
+  if(p&&p.closest&&p.closest('.nm')&&langueNoms().has(langueNorm(v).trim()))return langueNom(v); // ligne de l'arbre
   const m=/^(\s*)(.*?)(\s*▾?\s*)$/.exec(v);
   if(m&&LANGUE_CTX_MOTS.has(m[2])&&p&&p.closest)for(const [sel,T] of LANGUE_CONTEXTE)if(T[m[2]]&&p.closest(sel))return m[1]+T[m[2]]+m[3];
   return langueTxt(v);

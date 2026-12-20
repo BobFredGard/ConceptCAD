@@ -33,7 +33,7 @@ Quatre espaces dans le bandeau supérieur : **CAO**, **FAO**, **PLAN** et **REND
 - **Annuler / Rétablir partout** (`Ctrl+Z` / `Ctrl+Y`) : CAO, esquisse, assemblage, FAO, PLAN et RENDU.
 - **Langue** (V1.32.0) : le bouton **FR / EN**, en haut à droite, passe l'interface en anglais ou en français.
   - Le changement est immédiat et le choix est gardé sur le poste ; au départ, l'interface est en français.
-  - Le fichier ne change pas : « Corps 1 » s'affiche « Body 1 », mais garde son nom. Les noms et les textes que vous écrivez ne sont pas traduits, le G-code non plus.
+  - Le fichier ne change pas : « Corps 1 » s'affiche « Body 1 », mais garde son nom. Les textes que vous écrivez ne sont pas traduits, le G-code non plus. Vos noms restent tels quels, sauf les noms de pièces courants : « Plaque de base » s'affiche « Base plate ».
   - Sur une planche, les intitulés du cartouche, des révisions et de la nomenclature suivent la langue, à l'écran comme à l'export ; vos textes restent tels quels.
 - **Apparence** (menu 🎨) :
   - **cinq thèmes** : Nuit, Graphite, Atelier, Clair, Contraste élevé ;
