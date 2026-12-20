@@ -155,7 +155,7 @@ function featSig(f){
     s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+swPathSig(f.pathId); // chemin à plat ou 3D (75-balayage-3d)
   }
   if(f.type==='maille')s+='|'+mlSig(f); // Maillage (75-maillage) : sa cage fait tout le solide
-  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join('')+loftGuideIds(f).map(id=>'|g'+id+'|'+swPathSig(id)).join(''); // Lissage (75-lissage) : toutes ses sections, ses guides
+  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join('')+loftGuideRefs(f).map(r=>'|g'+r+'|'+swPathSig(lgRefId(r))).join(''); // Lissage (75-lissage) : toutes ses sections, ses guides
   if(f.type==='extrude'||f.type==='revolve'){
     s+='|'+f.sketchId;
     const sk=doc.sketches.find(x=>x.id===f.sketchId);s+='|'+(sk?skSig(sk):'?');

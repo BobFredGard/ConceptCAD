@@ -682,11 +682,11 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
       nf.pathId=pk.pts?swE3Clone(pk,i,cfg,reusePk,skMap):repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
     }
     if(f.type==='loft'){ // toutes les sections suivent la copie
-      const suit=champ=>(f[champ]||[]).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk((reuse[champ]||[])[k]):null;
+      const suit=lit=>lit(f).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk(lit(reuse)[k]):null;
         return !q?null:q.pts?swE3Clone(q,i,cfg,r,skMap):repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),r);});
-      const secs=suit('secs'),guides=suit('guides'); // sections, puis courbes guides
+      const secs=suit(o=>o.secs||[]),guides=suit(loftGuideIds); // sections, puis courbes guides
       if(secs.concat(guides).some(x=>!x))return null;
-      nf.secs=secs;if(guides.length)nf.guides=guides;
+      nf.secs=secs;if(guides.length){const I=loftGuideIds(f);nf.guides=loftGuideRefs(f).map(r=>{const id=lgRefId(r);return guides[I.indexOf(id)]+r.slice(id.length);});}
     }
     if(nf.upto&&nf.upto.ex){if(featMap[nf.upto.ex])nf.upto.ex=featMap[nf.upto.ex];else nf.upto=null;}
     if(f.type==='revolve'){

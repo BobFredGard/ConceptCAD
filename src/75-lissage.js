@@ -5,7 +5,7 @@
 
    f = {type:'loft', sketchId (1re section), secs:[esquisses suivantes, dans l'ordre], op:'add'|'cut',
         ruled:true (faces droites d'une section à la suivante ; sinon surface lisse),
-        guides:[esquisses] (courbes que la peau suit entre les sections, 75-lissage-guides)}
+        guides:[« esquisse » ou « esquisse#trait »] (courbes que la peau suit entre les sections, 75-lissage-guides)}
    Noyau : BRepOffsetAPI_ThruSections. Les sections passent par skLoopTrace comme un profil
    d'extrusion ; CheckCompatibility accorde leur sens, leur départ et leur nombre de côtés.
    Deux sections ayant le même nombre de côtés se répondent côté à côté.
@@ -198,21 +198,24 @@ function loftSecList(f,set){
 }
 // courbes guides (facultatif) : esquisses à chaîne ouverte
 function loftGuideList(f,set){
-  const box=document.createElement('div'),ids=loftGuideIds(f),secs=loftIds(f);box.className='lfGuides';
-  ids.forEach(id=>{
+  const box=document.createElement('div'),refs=loftGuideRefs(f),ids=loftGuideIds(f),secs=loftIds(f);box.className='lfGuides';
+  refs.forEach(id=>{
     const r=document.createElement('div');r.className='pnl-row';
-    const l=document.createElement('label');l.textContent='⌒ '+skName(id);r.appendChild(l);
-    const x=document.createElement('button');x.type='button';x.textContent='✕';x.title='Retirer cette guide';x.onclick=()=>set(ids.filter(k=>k!==id));r.appendChild(x);
+    const l=document.createElement('label');{const c=lgCourbes(id),n=c.err?0:c.L.length;l.textContent='⌒ '+(n===1?c.L[0].nom.replace(/[«»]\s?/g,'').replace(' (',' · ').replace(')',''):skName(lgRefId(id))+(n?' · '+n+' courbes':' ⚠'));}r.appendChild(l);
+    const x=document.createElement('button');x.type='button';x.textContent='✕';x.title='Retirer cette guide';x.onclick=()=>set(refs.filter(k=>k!==id));r.appendChild(x);
     box.appendChild(r);
   });
-  const reste=sweepPaths().filter(s=>ids.indexOf(s.id)<0&&secs.indexOf(s.id)<0&&!lgCourbes(s.id).err);
+  if(refs.length||sweepPaths().some(s=>secs.indexOf(s.id)<0&&lgProposables(s.id).length))box.appendChild(lgPickBouton(f,set));else lgPickStop();
+  const refus=[],reste=sweepPaths().filter(s=>{if(ids.indexOf(s.id)>=0||secs.indexOf(s.id)>=0)return false;
+    const e=lgCourbes(s.id).err;if(e&&/ramifie/.test(e))refus.push('« '+s.name+' » : '+e.replace(/^guide : /,''));return !e;}); // presque utilisable : dire pourquoi elle manque
   if(reste.length){
-    const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter une courbe guide…</option>';
+    const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter toutes les courbes d’une esquisse…</option>';
     reste.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;s.appendChild(o);});
-    s.onchange=()=>{if(s.value)set(ids.concat(s.value));};box.appendChild(s);
-  }else if(!ids.length){
+    s.onchange=()=>{if(s.value)set(refs.concat(s.value));};box.appendChild(s);
+  }else if(!ids.length&&!refus.length){
     const n=document.createElement('div');n.className='pnl-note';n.textContent='Aucune courbe ouverte : dessinez-la dans une autre esquisse, en touchant chaque section.';box.appendChild(n);
   }
+  refus.forEach(t=>{const n=document.createElement('div');n.className='pnl-note';n.textContent='⚠ '+t;box.appendChild(n);});
   return box;
 }
 function loftSetGuides(f,ids){if(ids.length){f.guides=ids;delete f.ruled;}else delete f.guides;}
@@ -240,7 +243,7 @@ function renderNewLoft(){
 }
 function loftCreate(o){
   const f={id:uid('lf'),type:'loft',name:'',sketchId:o.sketchId,secs:(o.secs||[]).slice(),op:o.op==='cut'?'cut':'add',visible:true};
-  if(loftGuideIds(o).length)f.guides=loftGuideIds(o).slice();
+  if(loftGuideRefs(o).length)f.guides=loftGuideRefs(o).slice();
   else if(o.ruled)f.ruled=true;
   f.name=o.name||loftName(f);
   addFeature(f);
@@ -251,13 +254,14 @@ function lfNewOk(){
   if(!lfNew)return;
   const ck=loftCheck(lfNew);
   if(!ck.ok){faceEl.textContent='Lissage : '+ck.msg;return;}
+  lgPickStop();
   const f=loftCreate(lfNew);lfNew=null;
   ghostHide=f.op==='cut'?f.id:null;
   sel={kind:'feature',id:f.id};
   markDirty();rebuild();renderTree();renderProps();
   faceEl.textContent='Lissage créé : '+f.name;
 }
-function lfNewCancel(){lfNew=null;sel={kind:null,id:null};renderProps();}
+function lfNewCancel(){lgPickStop();lfNew=null;sel={kind:null,id:null};renderProps();}
 // ── PANNEAU d'un lissage existant (fenêtre dynamique : OK / Annuler) ────────
 function loftPanel(p,f){
   fdynEnsure(f);
@@ -267,7 +271,7 @@ function loftPanel(p,f){
     if(ids.length<2){faceEl.textContent='Lissage : il faut au moins deux sections.';return;}
     fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});});}));
   fdynSec(p,'Courbes guides (facultatif)',loftGuideList(f,ids=>fdynSet('guides de « '+f.name+' »',g=>{
-    loftSetGuides(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});})));
+    loftSetGuides(g,ids);loftGuideIds(g).forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});})));
   fdynSec(p,'Surface',loftRuledSel(f,v=>fdynSet('surface de « '+f.name+' »',g=>{if(v)g.ruled=true;else delete g.ruled;})));
   p.appendChild(loftNote(f));
   fdynFoot(p,f);

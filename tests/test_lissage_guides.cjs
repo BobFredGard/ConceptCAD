@@ -71,6 +71,21 @@ const pres=(a,b,t)=>Math.abs(a-b)<=(t||1e-5)*Math.abs(b);
     {const s={id:'e3t',name:'G3',seq:9,visible:true,pts:{a:[10,0,0],b:[13,3,13],c:[13,-2,27],d:[10,0,40]},lines:[],ents:[],rels:[],dims:[]};doc.esq3d=[s];e3cPush(s,{t:'spline',pts:['a','b','c','d']});
       const o={type:'loft',sketchId:doc.sketches[0].id,secs:[doc.sketches[1].id],guides:['e3t'],op:'add'},ck=loftCheck(o);
       if(ck.ok){loftCreate(o);out.trois3d=fin();const g=lgCourbes('e3t').L[0],L=[];for(let i=1;i<30;i++)L.push(lgAt(g,g.m*i/30));out.trois3d.e=ecart(L);}else out.trois3d={err:ck.msg};}
+    // une seule esquisse 3D, quatre splines séparées : deux miroirs d'une même courbe, aux coins (Fred, 20/12)
+    mfScriptRun([{op:'new',name:'t'},{op:'sketch',id:'a',name:'a',plane:'XY',offset:0,shapes:[{rect:[-52,-30,52,30]}]},car('b',50,36)]);
+    {const s=e3Norm([{id:'e3q',name:'G4',seq:50,visible:true,cao:true,pts:{p1:[18,-18,50],p2:[21,-19.5,33.5],p3:[40,-27,21],p4:[52,-30,0],p6:[52,-30,-12],p8:[18,-18,67]},lines:[{id:'l7',a:'p4',b:'p6',aux:true},{id:'l9',a:'p1',b:'p8',aux:true}],
+        ents:[{id:'e5',t:'spline',pts:['p1','p2','p3','p4']}],rels:[],dims:[],reps:[{id:'q16',mode:'mir',src:['e5'],pm:{},pl:'YZ'},{id:'q24',mode:'mir',src:['q16'],pm:{},pl:'XZ'}]}])[0];
+      e3rSuit(s);doc.esq3d=[s];const o={type:'loft',sketchId:doc.sketches[0].id,secs:[doc.sketches[1].id],guides:['e3q'],op:'add'},ck=loftCheck(o);
+      if(ck.ok){const n=ck.guides.G.length;loftCreate(o);out.quatre=fin();out.quatre.n=n;const L=[];lgCourbes('e3q').L.forEach(g=>{for(let i=1;i<20;i++)L.push(lgAt(g,g.m*i/20));});out.quatre.e=ecart(L);}else out.quatre={err:ck.msg};
+      // courbe par courbe : la même forme avec les quatre ; retirer, reprendre, deux fois la même
+      const R=lgProposables('e3q').map(g=>g.cle),F=doc.features[0];out.cles=R;F.guides=R.slice();out.une4=fin();out.une4.n=loftCheck(F).guides.G.length;
+      out.bascule=[lgBascule({guides:['e3q']},R[1]).join()===[R[0],R[2],R[3]].join(),lgBascule({guides:[R[0]]},R[2]).join()===[R[0],R[2]].join(),lgBascule({guides:[R[0],R[2]]},R[0]).join()===R[2]];
+      out.bis=loftCheck(Object.assign({},F,{guides:['e3q',R[0]]})).msg;
+      F.guides=[R[0],R[2]];out.deux=fin();out.sigC=(()=>{const a=featSig(F);F.guides=[R[0],R[3]];return a!==featSig(F);})();F.guides=[R[0],R[2]];
+      const av=e3cEnts(s).map(e=>e.id).join();e3rSuit(s);out.ids=av===e3cEnts(s).map(e=>e.id).join();
+      {const r=mfScriptRun([{op:'pattern',features:[F.id],type:'linear',count:2,distance:200,axis:'X'}]);const k=doc.features.find(x=>x.type==='loft'&&x.repeatId);out.repC=r.ok&&k?[loftCheck(k).ok,k.guides.length,k.guides.every((g,i)=>g!==F.guides[i]&&g.split('#')[1]===F.guides[i].split('#')[1])]:r.error;}
+      out.morte=loftCheck(Object.assign({},F,{guides:['e3q#zz']})).msg;
+      e3AddLine(s,s.pts.p1,[0,0,80]);e3AddLine(s,s.pts.p1,[0,0,90]);out.branche=lgCourbes('e3q').err;out.seul=lgCourbes('e3q#e5').L.map(g=>g.m).join();}
     // capot : grandes cotes, sections inégales, deux silhouettes et un profil de toit
     const cap=(id,x,l,h)=>({op:'sketch',id,name:id,plane:'XY',offset:x,shapes:[{poly:[[-l,0],[l,0],[l*.9,h*.8],[l*.4,h],[-l*.4,h],[-l*.9,h*.8]]}]});
     out.capot=go([cap('a',0,600,250),cap('b',300,680,330),cap('c',1000,740,400)],[['gz','YZ',[[[0,250,0],[0,330,300],[0,400,1000]]]],['gl','XZ',[[[600,0,0],[680,0,300],[740,0,1000]],[[-600,0,0],[-680,0,300],[-740,0,1000]]]]]);
@@ -102,7 +117,11 @@ const pres=(a,b,t)=>Math.abs(a-b)<=(t||1e-5)*Math.abs(b);
   ['ellipse','tonneau','rect','une','droites','coude','trois'].forEach(k=>V(k,1e-4));
   ['ellipse','tonneau','rect','une','tremie','trois'].forEach(k=>A(o[k].e<0.01,k+' : guide suivie à '+o[k].e+' mm'));
   V('coupe',1e-4);
-  ['reste','spline','trois3d','capot'].forEach(k=>A(o[k].ok&&!o[k].m.length&&!(o[k].e>=0.01),k+' : solide valide, volume '+o[k].v+', guides à '+o[k].e+' mm '+(o[k].err||o[k].m)+(o[k].ms?' '+o[k].ms+' ms':'')));
+  ['reste','spline','trois3d','quatre','capot'].forEach(k=>A(o[k].ok&&!o[k].m.length&&!(o[k].e>=0.01),k+' : solide valide, volume '+o[k].v+', guides à '+o[k].e+' mm '+(o[k].err||o[k].m)+(o[k].ms?' '+o[k].ms+' ms':'')));
+  A(o.quatre.n===4,'une esquisse 3D à quatre courbes séparées : '+o.quatre.n+' guides');A(/ramifie/.test(o.branche),'embranchement dit : '+o.branche);
+  A(o.une4.ok&&o.une4.n===4&&pres(o.une4.v,o.quatre.v,1e-9),'les quatre, une par une : même volume '+o.une4.v+' '+o.une4.m);A(o.bascule.every(x=>x),'prendre, retirer : '+o.bascule);A(/deux fois/.test(o.bis),'esquisse entière et une de ses courbes : '+o.bis);
+  A(o.deux.ok&&!o.deux.m.length&&Math.abs(o.deux.v-o.quatre.v)>1,'deux courbes sur quatre : '+o.deux.v+' '+o.deux.m);A(o.sigC&&o.ids,'signature, numéros des copies stables : '+o.sigC+' '+o.ids);
+  A(o.repC&&o.repC.join()==='true,2,true','courbes choisies reprises par la répétition : '+o.repC);A(/n’existe plus/.test(o.morte)&&o.seul==='1','courbe disparue ; trait seul d’un tracé ramifié : '+o.morte+' '+o.seul);
   A(o.suitG[1]>o.suitG[0]+100,'point d’une guide spline déplacé : la pièce suit '+o.suitG);
   A(o.suitE[1]>o.suitE[0]+100,'point d’un profil spline déplacé : l’extrusion suit '+o.suitE);
   A(o.garde&&/introuvable/.test(o.perdue),'guide supprimée : '+o.perdue);

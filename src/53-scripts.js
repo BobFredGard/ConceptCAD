@@ -7,7 +7,7 @@
                   (+ construction:true) — coordonnées dans le plan, offset le long de sa normale
      {op:'extrude', sketch, distance, cut, symmetric, name}
      {op:'revolve', sketch, axis:'X'|'Y'|'Z', angle, cut, name}
-     {op:'loft', sketches:[ids], guides:[ids], ruled, cut, name}   lissage entre sections, dans l'ordre ; guides : courbes ouvertes à suivre
+     {op:'loft', sketches:[ids], guides:[ids], ruled, cut, name}   lissage entre sections, dans l'ordre ; guides : courbes ouvertes à suivre ('esquisse', ou 'esquisse#trait' pour une seule courbe)
      {op:'mesh', points:[[x,y,z]…], faces:[[i,j,k,l]…], creases:[[i,j]…], sym:'XZ'|'YZ'|'XY', level:0…3, thickness, through, cut, name}
                                                        maillage : forme libre tendue sur une cage (rangs à partir de 0) ;
                                                        ou box:{L,l,h,c:[x,y,z],nx,ny,nz} pour une boîte quadrillée
@@ -121,7 +121,7 @@ function mfScriptRun(script){
       }
       if(c.op==='loft'){ // V1.19.0 : lissage entre sections (75-lissage)
         const liste=L=>(Array.isArray(L)?L:[]).map(r=>{const k=mfSketchFind(r,ids);if(!k)throw new Error('loft : esquisse « '+r+' » introuvable');return k.id;});
-        const S=liste(c.sketches),o={type:'loft',guides:liste(c.guides),sketchId:S[0],secs:S.slice(1),op:c.cut?'cut':'add',ruled:!!c.ruled,name:c.name?String(c.name):''};
+        const S=liste(c.sketches),o={type:'loft',guides:(Array.isArray(c.guides)?c.guides:[]).map(r=>{const[g,e]=String(r).split('#');return liste([g])[0]+(e?'#'+e:'');}),sketchId:S[0],secs:S.slice(1),op:c.cut?'cut':'add',ruled:!!c.ruled,name:c.name?String(c.name):''};
         const ck=loftCheck(o);if(!ck.ok)throw new Error('loft : '+ck.msg);
         const f=loftCreate(o);if(c.id!=null)ids[String(c.id)]=f.id;
         changed=true;results.push({op:'loft',id:f.id,name:f.name});return;

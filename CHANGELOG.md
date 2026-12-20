@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1107 versions**, de `2026-09-28b` à `V1.30.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1108 versions**, de `2026-09-28b` à `V1.31.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13063,3 +13063,14 @@ Fred : « répétitions dans l'esquisse 3d aussi? »
 - Points confondus réunis plus vite dans les grandes esquisses 3D : 1,4 s → 0,02 s pour 2000 traits.
 - L'esquisse 3D de l'assemblage ne change pas.
 - Tests : test_esquisse3d_repetition, tests/browser/repetition-3d.
+
+## V1.31.0 - Lissage : guides choisies courbe par courbe (20/12/2026)
+
+Fred : « 2 esquisse 2D et 1 3D avec 4 spline, pas possible de l'utiliser pour les guides de lissage? », puis « Peut-on sélection la courbe et pas l'esquisse? »
+
+- **Une esquisse 3D peut porter plusieurs guides** : chaque courbe séparée en est une, comme à plat. Avant, une esquisse 3D à plusieurs courbes n'était pas proposée, sans explication.
+- **🎯 Choisir dans la vue** (75-lissage-guides-choix) : les courbes s'allument dans la vue, un clic prend, un autre retire, à la création comme sur un lissage existant. Vaut aussi pour les esquisses à plat, et pour un seul trait d'un tracé fermé ou qui se ramifie.
+- La peau colle mieux aux guides près des sections de bout : 0,033 mm → 0,007 mm sur l'exemple de Fred. Les lissages guidés sont donc recalculés (FORMES_VER).
+- Une esquisse au tracé ramifié dit maintenant pourquoi elle ne peut pas guider en entier.
+- Scripts : `guides:["esquisse#trait"]` pour une seule courbe.
+- Tests : test_lissage_guides, tests/browser/lissage-guides.

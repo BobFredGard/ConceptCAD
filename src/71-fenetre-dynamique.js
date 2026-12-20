@@ -40,7 +40,7 @@ function fdynSet(label,fn){
   try{repSyncForFeature(f);}catch(e){}
   markDirty();rebuildEdit();renderTree();renderProps();
 }
-function fdynClose(){fdyn=null;fdynHide();}
+function fdynClose(){try{lgPickStop();}catch(e){}fdyn=null;fdynHide();}
 function fdynOk(){
   const f=fdynFeature();fdynClose();sel={kind:null,id:null};
   try{renderTree();renderProps();}catch(e){}

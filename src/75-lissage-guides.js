@@ -27,31 +27,60 @@ const lgUnit=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]
 const lgMm=v=>(+v).toFixed(2).replace('.',',')+' mm';
 const lgFrac=u=>u-Math.floor(u);
 
-function loftGuideIds(f){return f&&Array.isArray(f.guides)?f.guides.filter(Boolean):[];}
+// f.guides : « esquisse » (toutes ses courbes) ou « esquisse#trait » (la courbe qui contient ce trait, V1.31.0)
+function loftGuideRefs(f){return f&&Array.isArray(f.guides)?f.guides.filter(Boolean):[];}
+const lgRefId=r=>String(r).split('#')[0];
+function loftGuideIds(f){return[...new Set(loftGuideRefs(f).map(lgRefId))];}
 
-// ── courbes guides d'une esquisse → {L:[{nom, segs:[{at(t)}]}]} ou {err} ────
-function lgCourbes(id){
-  const e3=swE3(id);let L;
-  if(e3){
-    const c=e3cChaine(e3,null);if(c.err)return{err:'guide : '+c.err};
-    if(c.closed)return{err:'la guide « '+e3.name+' » est fermée — il faut une courbe ouverte'};
-    L=[c.chain.map(({e,inv})=>{const k=e3cCurve(e3,e);return{at:t=>k.at(inv?1-t:t)};})];
-    return lgVerifie(L,e3.name);
+// esquisse 3D → une esquisse par groupe de traits qui se touchent par leurs bouts (V1.31.0)
+function lgMorceaux(e3){
+  const R=e3cTraits(e3),G=[];
+  while(R.length){
+    const g=[R.shift()],b=new Set(e3cEnds(g[0]));
+    for(let i=0;i<R.length;)if(e3cEnds(R[i]).some(p=>b.has(p))){e3cEnds(R[i]).forEach(p=>b.add(p));g.push(R.splice(i,1)[0]);i=0;}else i++;
+    G.push(Object.assign({},e3,{lines:g.filter(e=>e.t==null),ents:g.filter(e=>e.t!=null)}));
   }
+  return G.length?G:[e3];
+}
+// chaînes d'une esquisse → {nom, G:[{T:[{id, ouvert, at(t)}], closed | err}]} ou {err}
+function lgGroupes(id){
+  const e3=swE3(id);
+  if(e3)return{nom:e3.name,G:lgMorceaux(e3).map(g=>{
+    const trait=(e,inv)=>{const k=e3cCurve(e3,e),b=e3cEnds(e);return{id:e.id,ouvert:b.length===2&&b[0]!==b[1],at:t=>k.at(inv?1-t:t)};};
+    const c=e3cChaine(g,null);
+    return c.err?{T:e3cTraits(g).map(e=>trait(e,false)),err:c.err}:{T:c.chain.map(({e,inv})=>trait(e,inv)),closed:c.closed};
+  })};
   const sk=doc.sketches.find(s=>s.id===id);
   if(!sk)return{err:'esquisse d’une guide introuvable'};
-  const C=pgChains(Object.assign({},sk,{entities:(sk.entities||[]).filter(e=>e&&!skHorsProfil(sk,e))}));
-  if(!C.length)return{err:'la guide « '+sk.name+' » est vide (aucune ligne, arc ni spline hors construction)'};
-  if(C.some(c=>c.closed))return{err:'la guide « '+sk.name+' » est fermée — il faut une courbe ouverte'};
-  L=C.map(c=>c.segs.map(g=>{
+  return{nom:sk.name,G:pgChains(Object.assign({},sk,{entities:(sk.entities||[]).filter(e=>e&&!skHorsProfil(sk,e))})).map(c=>({closed:c.closed,T:c.segs.map(g=>{
+    const o={id:g.e.id,ouvert:!!pgEnds(g.e)};
     if(g.e.t==='spline'){const bs=skSplineFit(sk,g.e);
-      return{at:t=>{const q=bsEval(bs,bs.a+(bs.b-bs.a)*(g.fwd?t:1-t),0)[0];return occW(sk,q[0],q[1]);}};}
-    return{at:t=>{const q=g.at(t*g.len);return occW(sk,q.x,q.y);}};
-  }));
-  return lgVerifie(L,sk.name);
+      o.at=t=>{const q=bsEval(bs,bs.a+(bs.b-bs.a)*(g.fwd?t:1-t),0)[0];return occW(sk,q[0],q[1]);};}
+    else o.at=t=>{const q=g.at(t*g.len);return occW(sk,q.x,q.y);};
+    return o;})}))};
 }
-function lgVerifie(L,nom){
-  return{L:L.map((segs,k)=>({nom:'« '+nom+' »'+(L.length>1?' (courbe '+(k+1)+')':''),segs,m:segs.length}))};
+// ── courbes guides → {L:[{cle, nom, segs:[{at(t)}], m}]} ou {err} ───────────
+function lgCourbes(ref){
+  const id=lgRefId(ref),R=lgGroupes(id);if(R.err)return R;
+  if(id!==ref){ // une seule courbe
+    const e=String(ref).slice(id.length+1),k=R.G.findIndex(g=>g.T.some(t=>t.id===e));
+    if(k<0)return{err:'une courbe guide n’existe plus dans « '+R.nom+' »'};
+    const c=lgUne(id,R,k,e);
+    return c?{L:[c]}:{err:'la guide « '+R.nom+' » est fermée — il faut une courbe ouverte'};
+  }
+  const b=R.G.find(g=>g.err);if(b)return{err:'guide : '+b.err};
+  if(!R.G.length)return{err:'la guide « '+R.nom+' » est vide (aucune ligne, arc ni spline hors construction)'};
+  if(R.G.some(g=>g.closed))return{err:'la guide « '+R.nom+' » est fermée — il faut une courbe ouverte'};
+  return{L:R.G.map((g,k)=>lgUne(id,R,k))};
+}
+// la courbe k ; dans un tracé fermé ou qui se ramifie, le trait e tout seul
+function lgUne(id,R,k,e){
+  const g=R.G[k],seul=g.err||g.closed,T=seul?g.T.filter(t=>t.id===e&&t.ouvert):g.T;if(!T.length)return null;
+  return{cle:id+'#'+T[0].id,nom:'« '+R.nom+' »'+(R.G.length>1?' (courbe '+(k+1)+')':''),segs:T,m:T.length};
+}
+function lgProposables(id){ // tout ce qui peut guider dans une esquisse, une courbe à la fois
+  const R=lgGroupes(id);if(R.err)return[];
+  return[].concat(...R.G.map((g,k)=>(g.err||g.closed?g.T.map(t=>lgUne(id,R,k,t.id)):[lgUne(id,R,k)]))).filter(Boolean);
 }
 function lgAt(g,T){const k=Math.max(0,Math.min(g.m-1,Math.floor(T)));return g.segs[k].at(Math.max(0,Math.min(1,T-k)));}
 function lgVif(g,k){ // angle (°) entre les traits k et k+1
@@ -108,7 +137,6 @@ function lgProche(S,X){ // point du contour le plus proche de X → {d, k trait,
 function lgPrepare(f,secs){
   const ids=loftGuideIds(f);
   if(f.ruled)return{err:'la surface droite ne suit pas de guides — choisissez « Lisse »'};
-  if(new Set(ids).size<ids.length)return{err:'la même guide est choisie deux fois'};
   const si=loftIds(f);
   if(ids.some(id=>si.indexOf(id)>=0))return{err:'une section ne peut pas servir aussi de guide'};
   const S=secs.map(lgSection),be=S.find(s=>s.err);if(be)return be;
@@ -118,7 +146,8 @@ function lgPrepare(f,secs){
     if(lgDot(S[i].n,d)<0)lgOriente(S[i],S[i].n.map(v=>-v));
   }
   const G=[];
-  for(const id of ids){const c=lgCourbes(id);if(c.err)return c;G.push(...c.L);}
+  for(const r of loftGuideRefs(f)){const c=lgCourbes(r);if(c.err)return c;G.push(...c.L);}
+  if(new Set(G.map(g=>g.cle)).size<G.length)return{err:'la même guide est choisie deux fois'};
   for(const g of G){
     // passage de la guide dans le plan de chaque section, au plus près du contour
     const N=g.m*LG_PAS,P=[];for(let i=0;i<=N;i++)P.push(lgAt(g,i/LG_PAS));
@@ -281,14 +310,15 @@ function lgCalcul(R){
   let K=6,ecart=Infinity;
   const memo=new Map(),sec=(i,t)=>{const k=i+'|'+t;if(!memo.has(k))memo.set(k,contour(i,niveau(i,t)));return memo.get(k);};
   for(;;){
-    for(let i=0;i<T.length;i++){T[i]=[];for(let k=1;k<K;k++)T[i].push(sec(i,k/K));}
+    const H=lgNiveaux(K),nH=H.length-1; // parts de longueur, de 0 à 1
+    for(let i=0;i<T.length;i++){T[i]=[];for(let k=1;k<nH;k++)T[i].push(sec(i,H[k]));}
     const L=[D[0]];T.forEach((c,i)=>L.push(...c,D[i+1]));
     const W=L.map(temoin),Z=[0];
     for(let k=1;k<W.length;k++)Z.push(Z[k-1]+W[k].reduce((m,p,j)=>m+lgD(p,W[k-1][j]),0)/W[k].length);
     const cs=W[0].map((p,j)=>lgSpline(Z,W.map(w=>w[j])));
     ecart=0;
-    for(let i=0;i<T.length;i++)for(let k=0;k<K;k++){
-      const v=temoin(sec(i,(k+0.5)/K)),q=i*K+k;
+    for(let i=0;i<T.length;i++)for(let k=0;k<nH;k++){
+      const v=temoin(sec(i,(H[k]+H[k+1])/2)),q=i*nH+k;
       v.forEach((p,j)=>{let a=Z[q],b=Z[q+1];
         for(let r=0;r<40;r++){const x=a+(b-a)/3,y=b-(b-a)/3;if(lgD(cs[j](x),p)<lgD(cs[j](y),p))b=y;else a=x;}
         ecart=Math.max(ecart,lgD(cs[j]((a+b)/2),p));});
@@ -299,6 +329,11 @@ function lgCalcul(R){
     }
     K*=2;
   }
+}
+// parts de longueur d'une section donnée à la suivante : pas 1/K, resserré aux deux bouts, où la courbe du
+// noyau s'écarte le plus de la guide
+function lgNiveaux(K){
+  const H=[0,0.125/K,0.25/K,0.5/K];for(let k=1;k<K;k++)H.push(k/K);H.push(1-0.5/K,1-0.25/K,1-0.125/K,1);return H;
 }
 function lgDroit(L){
   const A=L[0],B=L[L.length-1],n=L.length-1;

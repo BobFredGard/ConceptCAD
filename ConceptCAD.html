@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.30.0';
+const APP_VER='V1.31.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -444,7 +444,7 @@ const PARCOURS_VER='2026-12-18-003';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-20-003'; // V1.25.1 : toutes les dents de tôlerie rentrées — V1.25.0 : dents de tôlerie tout le long du bord, retrait de soudure — V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-20-004'; // V1.31.0 : lissage guidé, peau plus près des guides aux deux bouts — V1.25.1 : toutes les dents de tôlerie rentrées — V1.25.0 : dents de tôlerie tout le long du bord, retrait de soudure — V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -12393,7 +12393,7 @@ function featSig(f){
     s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+swPathSig(f.pathId); // chemin à plat ou 3D (75-balayage-3d)
   }
   if(f.type==='maille')s+='|'+mlSig(f); // Maillage (75-maillage) : sa cage fait tout le solide
-  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join('')+loftGuideIds(f).map(id=>'|g'+id+'|'+swPathSig(id)).join(''); // Lissage (75-lissage) : toutes ses sections, ses guides
+  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join('')+loftGuideRefs(f).map(r=>'|g'+r+'|'+swPathSig(lgRefId(r))).join(''); // Lissage (75-lissage) : toutes ses sections, ses guides
   if(f.type==='extrude'||f.type==='revolve'){
     s+='|'+f.sketchId;
     const sk=doc.sketches.find(x=>x.id===f.sketchId);s+='|'+(sk?skSig(sk):'?');
@@ -17887,11 +17887,11 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
       nf.pathId=pk.pts?swE3Clone(pk,i,cfg,reusePk,skMap):repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
     }
     if(f.type==='loft'){ // toutes les sections suivent la copie
-      const suit=champ=>(f[champ]||[]).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk((reuse[champ]||[])[k]):null;
+      const suit=lit=>lit(f).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk(lit(reuse)[k]):null;
         return !q?null:q.pts?swE3Clone(q,i,cfg,r,skMap):repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),r);});
-      const secs=suit('secs'),guides=suit('guides'); // sections, puis courbes guides
+      const secs=suit(o=>o.secs||[]),guides=suit(loftGuideIds); // sections, puis courbes guides
       if(secs.concat(guides).some(x=>!x))return null;
-      nf.secs=secs;if(guides.length)nf.guides=guides;
+      nf.secs=secs;if(guides.length){const I=loftGuideIds(f);nf.guides=loftGuideRefs(f).map(r=>{const id=lgRefId(r);return guides[I.indexOf(id)]+r.slice(id.length);});}
     }
     if(nf.upto&&nf.upto.ex){if(featMap[nf.upto.ex])nf.upto.ex=featMap[nf.upto.ex];else nf.upto=null;}
     if(f.type==='revolve'){
@@ -26404,7 +26404,7 @@ function asmGrabArm(e){
   // Appui gauche dans la vue (orbitWire, 10) → true : le clic gauche ne tourne pas la vue
   if(asmMode!=='asm'||!asm||e.pointerType==='touch')return false;
   if(asmGrab)asmGrabEnd(false);
-  const cmd=asmRel||asmAlign||asmPatEd||stdHolePick||(typeof pgPick!=='undefined'&&pgPick);
+  const cmd=asmRel||asmAlign||asmPatEd||stdHolePick||(typeof pgPick!=='undefined'&&pgPick)||(typeof lgPick!=='undefined'&&lgPick);
   asmGrab={id:e.pointerId,x0:e.clientX,y0:e.clientY,on:false,off:!!(cmd||e.ctrlKey||e.metaKey)};
   window.addEventListener('pointermove',asmGrabMove,true);
   window.addEventListener('pointerup',asmGrabUp,true);
@@ -27821,7 +27821,7 @@ function asmRotFr(F,O,a,ang){
 function asmGizmoDown(e){
   // Capture (document) : avant OrbitControls — un clic sur le manipulateur ne fait pas tourner la vue
   if(asmMode!=='asm'||!asmGz||e.button!==0||!renderer||e.target!==renderer.domElement)return;
-  if(typeof pgPick!=='undefined'&&pgPick)return; // choix du départ d'une répétition suivant un profil (41) : le clic va au point
+  if((typeof pgPick!=='undefined'&&pgPick)||(typeof lgPick!=='undefined'&&lgPick))return; // choix du départ d'une répétition suivant un profil (41) : le clic va au point
   const o=asmOcc(asmSelId),G=asmGizmoSpec(o);if(!G)return;
   const ray=asmRay(e);rayc.ray.copy(ray);
   asmGz.updateMatrixWorld(true);
@@ -47526,7 +47526,7 @@ const MF_OPS_PIECES={
                   (+ construction:true) — coordonnées dans le plan, offset le long de sa normale
      {op:'extrude', sketch, distance, cut, symmetric, name}
      {op:'revolve', sketch, axis:'X'|'Y'|'Z', angle, cut, name}
-     {op:'loft', sketches:[ids], guides:[ids], ruled, cut, name}   lissage entre sections, dans l'ordre ; guides : courbes ouvertes à suivre
+     {op:'loft', sketches:[ids], guides:[ids], ruled, cut, name}   lissage entre sections, dans l'ordre ; guides : courbes ouvertes à suivre ('esquisse', ou 'esquisse#trait' pour une seule courbe)
      {op:'mesh', points:[[x,y,z]…], faces:[[i,j,k,l]…], creases:[[i,j]…], sym:'XZ'|'YZ'|'XY', level:0…3, thickness, through, cut, name}
                                                        maillage : forme libre tendue sur une cage (rangs à partir de 0) ;
                                                        ou box:{L,l,h,c:[x,y,z],nx,ny,nz} pour une boîte quadrillée
@@ -47640,7 +47640,7 @@ function mfScriptRun(script){
       }
       if(c.op==='loft'){ // V1.19.0 : lissage entre sections (75-lissage)
         const liste=L=>(Array.isArray(L)?L:[]).map(r=>{const k=mfSketchFind(r,ids);if(!k)throw new Error('loft : esquisse « '+r+' » introuvable');return k.id;});
-        const S=liste(c.sketches),o={type:'loft',guides:liste(c.guides),sketchId:S[0],secs:S.slice(1),op:c.cut?'cut':'add',ruled:!!c.ruled,name:c.name?String(c.name):''};
+        const S=liste(c.sketches),o={type:'loft',guides:(Array.isArray(c.guides)?c.guides:[]).map(r=>{const[g,e]=String(r).split('#');return liste([g])[0]+(e?'#'+e:'');}),sketchId:S[0],secs:S.slice(1),op:c.cut?'cut':'add',ruled:!!c.ruled,name:c.name?String(c.name):''};
         const ck=loftCheck(o);if(!ck.ok)throw new Error('loft : '+ck.msg);
         const f=loftCreate(o);if(c.id!=null)ids[String(c.id)]=f.id;
         changed=true;results.push({op:'loft',id:f.id,name:f.name});return;
@@ -53554,7 +53554,7 @@ function fdynSet(label,fn){
   try{repSyncForFeature(f);}catch(e){}
   markDirty();rebuildEdit();renderTree();renderProps();
 }
-function fdynClose(){fdyn=null;fdynHide();}
+function fdynClose(){try{lgPickStop();}catch(e){}fdyn=null;fdynHide();}
 function fdynOk(){
   const f=fdynFeature();fdynClose();sel={kind:null,id:null};
   try{renderTree();renderProps();}catch(e){}
@@ -54411,6 +54411,113 @@ function sweepPanel(p,f){
   fdynFoot(p,f);
 }
 
+/* ═══════════════ 75-lissage-guides-choix.js — lissage guides choix ═══════════════ */
+/* ═══════════════════════════════════════════════════════════════════════════
+   GUIDES D'UN LISSAGE CHOISIES COURBE PAR COURBE, DANS LA VUE (V1.31.0)
+   Demande de Fred : « Peut-on sélectionner la courbe et pas l'esquisse ? »
+   « 🎯 Choisir dans la vue » : les courbes ouvertes des esquisses affichées passent en orange, celles
+   déjà prises en vert, la courbe survolée en blanc. Un clic prend ou retire, jusqu'à Échap.
+   f.guides garde « esquisse#trait » pour une courbe, « esquisse » pour toutes ses courbes (75-lissage-guides).
+   lgPick = {f, set, C:[{cle, ref, nom, pris, poly:[points]}], grp, hov}
+   ═══════════════════════════════════════════════════════════════════════════ */
+let lgPick=null;
+const LG_COUL={libre:0xff9f0a,pris:0x30d158,survol:0xffffff},LG_PX=10;
+
+// courbes proposables : esquisses visibles, plus celles qui guident déjà ; jamais les sections
+function lgPickCourbes(f){
+  const G=loftGuideIds(f),S=loftIds(f),pris=new Set(),C=[];
+  loftGuideRefs(f).forEach(r=>{const c=lgCourbes(r);if(!c.err)c.L.forEach(g=>pris.add(g.cle));});
+  sweepPaths().filter(s=>S.indexOf(s.id)<0&&(s.visible!==false||G.indexOf(s.id)>=0)).forEach(s=>{
+    lgProposables(s.id).forEach(g=>{
+      const poly=[];g.segs.forEach(e=>{for(let i=poly.length?1:0;i<=48;i++)poly.push(new THREE.Vector3(...e.at(i/48)));});
+      C.push({cle:g.cle,nom:g.nom,pris:pris.has(g.cle),poly});
+    });
+  });
+  return C;
+}
+// prendre ou retirer une courbe → nouvelle liste de guides
+function lgBascule(f,cle){
+  const R=loftGuideRefs(f),k=R.findIndex(r=>{const c=lgCourbes(r);return !c.err&&c.L.some(g=>g.cle===cle);});
+  if(k<0)return R.concat(cle);
+  const reste=lgCourbes(R[k]).L.map(g=>g.cle).filter(c=>c!==cle); // esquisse entière : ses autres courbes restent
+  return R.slice(0,k).concat(reste,R.slice(k+1));
+}
+function lgPickVif(){ // le panneau du lissage est-il toujours ouvert ?
+  if(!lgPick)return false;
+  if(lgPick.f===lfNew)return true;
+  const f=fdynFeature();return !!f&&f.id===lgPick.f.id;
+}
+function lgPickEfface(){
+  const g=lgPick&&lgPick.grp;if(!g)return;lgPick.grp=null;
+  g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});if(g.parent)g.parent.remove(g);
+}
+function lgPickDessine(){
+  lgPickEfface();
+  const g=new THREE.Group(),T=(L,col,vu)=>sk3dTraits(g,L.map(c=>c.poly),{col,larg:{vu,cache:vu-1}}),h=lgPick.hov;g.name='lgPick';
+  T(lgPick.C.filter(c=>!c.pris&&c.cle!==h),LG_COUL.libre,4);T(lgPick.C.filter(c=>c.pris&&c.cle!==h),LG_COUL.pris,5);
+  T(lgPick.C.filter(c=>c.cle===h),LG_COUL.survol,6);
+  (typeof asmRenderScene==='function'?asmRenderScene():scene).add(g);lgPick.grp=g;
+}
+function lgPickMsg(){
+  const n=lgPick.C.filter(c=>c.pris).length,c=lgPick.C.find(x=>x.cle===lgPick.hov);
+  faceEl.textContent=c?'Guide : '+c.nom+(c.pris?' — clic pour la retirer':' — clic pour la prendre')
+    :'Guides : cliquez les courbes à suivre ('+n+' prise'+(n>1?'s':'')+') — Échap pour finir.';
+}
+function lgPickStart(f,set){
+  lgPickStop();const C=lgPickCourbes(f);
+  if(!C.length){faceEl.textContent='Guides : aucune courbe ouverte dans les esquisses affichées.';return false;}
+  lgPick={f,set,C,grp:null,hov:null};lgPickDessine();lgPickMsg();return true;
+}
+function lgPickStop(){
+  if(!lgPick)return;lgPickEfface();lgPick=null;
+  try{renderer.domElement.style.cursor='';}catch(e){}
+  if(typeof document!=='undefined')document.querySelectorAll('.lfGuidePick').forEach(b=>{b.textContent=LG_BOUTON;});
+}
+const LG_BOUTON='🎯 Choisir dans la vue';
+function lgPickSuit(f,set){ // panneau refait : mêmes courbes, guides à jour
+  if(!lgPick||!(lgPick.f===f||(f.id&&f.id===lgPick.f.id)))return false;
+  lgPick.f=f;lgPick.set=set;lgPick.C=lgPickCourbes(f);lgPickDessine();return true;
+}
+// courbe la plus proche du curseur à l'écran ; à un pixel près, la plus proche de l'œil
+function lgPickSous(e){
+  const r=renderer.domElement.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,v=new THREE.Vector3();let b=null;
+  lgPick.C.forEach(c=>{
+    let p=null,m={d:Infinity,z:0};
+    c.poly.forEach(w=>{
+      v.copy(w).project(camera);const q=Math.abs(v.z)<=1?[(v.x+1)/2*r.width,(1-v.y)/2*r.height,v.z]:null;
+      if(p&&q){const x=q[0]-p[0],y=q[1]-p[1],t=Math.max(0,Math.min(1,((mx-p[0])*x+(my-p[1])*y)/(x*x+y*y||1)));
+        const d=Math.hypot(p[0]+x*t-mx,p[1]+y*t-my);if(d<m.d)m={d,z:p[2]+(q[2]-p[2])*t};}
+      p=q;
+    });
+    if(m.d<=LG_PX&&(!b||m.d<b.d-1||(m.d<b.d+1&&m.z<b.z)))b={d:m.d,z:m.z,c};
+  });
+  return b&&b.c;
+}
+function lgPickHover(e){
+  if(!lgPickVif()){lgPickStop();return false;}
+  const c=e.buttons?null:lgPickSous(e),h=c?c.cle:null;if(h===lgPick.hov)return true;
+  lgPick.hov=h;lgPickDessine();renderer.domElement.style.cursor=h?'pointer':'';lgPickMsg();return true;
+}
+function lgPickAt(e){
+  if(!lgPickVif()){lgPickStop();return false;}
+  const c=lgPickSous(e);if(!c){lgPickMsg();return true;}
+  const P=lgPick;P.set(lgBascule(P.f,c.cle));if(lgPick)lgPickMsg();return true;
+}
+function lgPickBouton(f,set){
+  const b=document.createElement('button'),on=lgPickSuit(f,set);b.type='button';b.className='mini lfGuidePick';
+  b.textContent=on?'✓ Terminer le choix':LG_BOUTON;b.title='Cliquer les courbes à suivre, une par une, dans la vue 3D';
+  b.onclick=()=>{if(lgPick)lgPickStop();else if(lgPickStart(f,set))b.textContent='✓ Terminer le choix';};
+  return b;
+}
+(function(){
+  if(typeof document==='undefined'||!document.addEventListener)return;
+  document.addEventListener('keydown',e=>{
+    if(!lgPick||e.key!=='Escape')return;
+    const v=lgPickVif();lgPickStop();if(!v)return;
+    e.preventDefault();e.stopPropagation();faceEl.textContent='Choix des guides terminé.';
+  },true);
+})();
+
 /* ═══════════════ 75-lissage-guides.js — lissage guides ═══════════════ */
 /* ═══════════════════════════════════════════════════════════════════════════
    COURBES GUIDES D'UN LISSAGE (V1.26.0) — la peau passe par les sections ET suit des courbes.
@@ -54441,31 +54548,60 @@ const lgUnit=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]
 const lgMm=v=>(+v).toFixed(2).replace('.',',')+' mm';
 const lgFrac=u=>u-Math.floor(u);
 
-function loftGuideIds(f){return f&&Array.isArray(f.guides)?f.guides.filter(Boolean):[];}
+// f.guides : « esquisse » (toutes ses courbes) ou « esquisse#trait » (la courbe qui contient ce trait, V1.31.0)
+function loftGuideRefs(f){return f&&Array.isArray(f.guides)?f.guides.filter(Boolean):[];}
+const lgRefId=r=>String(r).split('#')[0];
+function loftGuideIds(f){return[...new Set(loftGuideRefs(f).map(lgRefId))];}
 
-// ── courbes guides d'une esquisse → {L:[{nom, segs:[{at(t)}]}]} ou {err} ────
-function lgCourbes(id){
-  const e3=swE3(id);let L;
-  if(e3){
-    const c=e3cChaine(e3,null);if(c.err)return{err:'guide : '+c.err};
-    if(c.closed)return{err:'la guide « '+e3.name+' » est fermée — il faut une courbe ouverte'};
-    L=[c.chain.map(({e,inv})=>{const k=e3cCurve(e3,e);return{at:t=>k.at(inv?1-t:t)};})];
-    return lgVerifie(L,e3.name);
+// esquisse 3D → une esquisse par groupe de traits qui se touchent par leurs bouts (V1.31.0)
+function lgMorceaux(e3){
+  const R=e3cTraits(e3),G=[];
+  while(R.length){
+    const g=[R.shift()],b=new Set(e3cEnds(g[0]));
+    for(let i=0;i<R.length;)if(e3cEnds(R[i]).some(p=>b.has(p))){e3cEnds(R[i]).forEach(p=>b.add(p));g.push(R.splice(i,1)[0]);i=0;}else i++;
+    G.push(Object.assign({},e3,{lines:g.filter(e=>e.t==null),ents:g.filter(e=>e.t!=null)}));
   }
+  return G.length?G:[e3];
+}
+// chaînes d'une esquisse → {nom, G:[{T:[{id, ouvert, at(t)}], closed | err}]} ou {err}
+function lgGroupes(id){
+  const e3=swE3(id);
+  if(e3)return{nom:e3.name,G:lgMorceaux(e3).map(g=>{
+    const trait=(e,inv)=>{const k=e3cCurve(e3,e),b=e3cEnds(e);return{id:e.id,ouvert:b.length===2&&b[0]!==b[1],at:t=>k.at(inv?1-t:t)};};
+    const c=e3cChaine(g,null);
+    return c.err?{T:e3cTraits(g).map(e=>trait(e,false)),err:c.err}:{T:c.chain.map(({e,inv})=>trait(e,inv)),closed:c.closed};
+  })};
   const sk=doc.sketches.find(s=>s.id===id);
   if(!sk)return{err:'esquisse d’une guide introuvable'};
-  const C=pgChains(Object.assign({},sk,{entities:(sk.entities||[]).filter(e=>e&&!skHorsProfil(sk,e))}));
-  if(!C.length)return{err:'la guide « '+sk.name+' » est vide (aucune ligne, arc ni spline hors construction)'};
-  if(C.some(c=>c.closed))return{err:'la guide « '+sk.name+' » est fermée — il faut une courbe ouverte'};
-  L=C.map(c=>c.segs.map(g=>{
+  return{nom:sk.name,G:pgChains(Object.assign({},sk,{entities:(sk.entities||[]).filter(e=>e&&!skHorsProfil(sk,e))})).map(c=>({closed:c.closed,T:c.segs.map(g=>{
+    const o={id:g.e.id,ouvert:!!pgEnds(g.e)};
     if(g.e.t==='spline'){const bs=skSplineFit(sk,g.e);
-      return{at:t=>{const q=bsEval(bs,bs.a+(bs.b-bs.a)*(g.fwd?t:1-t),0)[0];return occW(sk,q[0],q[1]);}};}
-    return{at:t=>{const q=g.at(t*g.len);return occW(sk,q.x,q.y);}};
-  }));
-  return lgVerifie(L,sk.name);
+      o.at=t=>{const q=bsEval(bs,bs.a+(bs.b-bs.a)*(g.fwd?t:1-t),0)[0];return occW(sk,q[0],q[1]);};}
+    else o.at=t=>{const q=g.at(t*g.len);return occW(sk,q.x,q.y);};
+    return o;})}))};
 }
-function lgVerifie(L,nom){
-  return{L:L.map((segs,k)=>({nom:'« '+nom+' »'+(L.length>1?' (courbe '+(k+1)+')':''),segs,m:segs.length}))};
+// ── courbes guides → {L:[{cle, nom, segs:[{at(t)}], m}]} ou {err} ───────────
+function lgCourbes(ref){
+  const id=lgRefId(ref),R=lgGroupes(id);if(R.err)return R;
+  if(id!==ref){ // une seule courbe
+    const e=String(ref).slice(id.length+1),k=R.G.findIndex(g=>g.T.some(t=>t.id===e));
+    if(k<0)return{err:'une courbe guide n’existe plus dans « '+R.nom+' »'};
+    const c=lgUne(id,R,k,e);
+    return c?{L:[c]}:{err:'la guide « '+R.nom+' » est fermée — il faut une courbe ouverte'};
+  }
+  const b=R.G.find(g=>g.err);if(b)return{err:'guide : '+b.err};
+  if(!R.G.length)return{err:'la guide « '+R.nom+' » est vide (aucune ligne, arc ni spline hors construction)'};
+  if(R.G.some(g=>g.closed))return{err:'la guide « '+R.nom+' » est fermée — il faut une courbe ouverte'};
+  return{L:R.G.map((g,k)=>lgUne(id,R,k))};
+}
+// la courbe k ; dans un tracé fermé ou qui se ramifie, le trait e tout seul
+function lgUne(id,R,k,e){
+  const g=R.G[k],seul=g.err||g.closed,T=seul?g.T.filter(t=>t.id===e&&t.ouvert):g.T;if(!T.length)return null;
+  return{cle:id+'#'+T[0].id,nom:'« '+R.nom+' »'+(R.G.length>1?' (courbe '+(k+1)+')':''),segs:T,m:T.length};
+}
+function lgProposables(id){ // tout ce qui peut guider dans une esquisse, une courbe à la fois
+  const R=lgGroupes(id);if(R.err)return[];
+  return[].concat(...R.G.map((g,k)=>(g.err||g.closed?g.T.map(t=>lgUne(id,R,k,t.id)):[lgUne(id,R,k)]))).filter(Boolean);
 }
 function lgAt(g,T){const k=Math.max(0,Math.min(g.m-1,Math.floor(T)));return g.segs[k].at(Math.max(0,Math.min(1,T-k)));}
 function lgVif(g,k){ // angle (°) entre les traits k et k+1
@@ -54522,7 +54658,6 @@ function lgProche(S,X){ // point du contour le plus proche de X → {d, k trait,
 function lgPrepare(f,secs){
   const ids=loftGuideIds(f);
   if(f.ruled)return{err:'la surface droite ne suit pas de guides — choisissez « Lisse »'};
-  if(new Set(ids).size<ids.length)return{err:'la même guide est choisie deux fois'};
   const si=loftIds(f);
   if(ids.some(id=>si.indexOf(id)>=0))return{err:'une section ne peut pas servir aussi de guide'};
   const S=secs.map(lgSection),be=S.find(s=>s.err);if(be)return be;
@@ -54532,7 +54667,8 @@ function lgPrepare(f,secs){
     if(lgDot(S[i].n,d)<0)lgOriente(S[i],S[i].n.map(v=>-v));
   }
   const G=[];
-  for(const id of ids){const c=lgCourbes(id);if(c.err)return c;G.push(...c.L);}
+  for(const r of loftGuideRefs(f)){const c=lgCourbes(r);if(c.err)return c;G.push(...c.L);}
+  if(new Set(G.map(g=>g.cle)).size<G.length)return{err:'la même guide est choisie deux fois'};
   for(const g of G){
     // passage de la guide dans le plan de chaque section, au plus près du contour
     const N=g.m*LG_PAS,P=[];for(let i=0;i<=N;i++)P.push(lgAt(g,i/LG_PAS));
@@ -54695,14 +54831,15 @@ function lgCalcul(R){
   let K=6,ecart=Infinity;
   const memo=new Map(),sec=(i,t)=>{const k=i+'|'+t;if(!memo.has(k))memo.set(k,contour(i,niveau(i,t)));return memo.get(k);};
   for(;;){
-    for(let i=0;i<T.length;i++){T[i]=[];for(let k=1;k<K;k++)T[i].push(sec(i,k/K));}
+    const H=lgNiveaux(K),nH=H.length-1; // parts de longueur, de 0 à 1
+    for(let i=0;i<T.length;i++){T[i]=[];for(let k=1;k<nH;k++)T[i].push(sec(i,H[k]));}
     const L=[D[0]];T.forEach((c,i)=>L.push(...c,D[i+1]));
     const W=L.map(temoin),Z=[0];
     for(let k=1;k<W.length;k++)Z.push(Z[k-1]+W[k].reduce((m,p,j)=>m+lgD(p,W[k-1][j]),0)/W[k].length);
     const cs=W[0].map((p,j)=>lgSpline(Z,W.map(w=>w[j])));
     ecart=0;
-    for(let i=0;i<T.length;i++)for(let k=0;k<K;k++){
-      const v=temoin(sec(i,(k+0.5)/K)),q=i*K+k;
+    for(let i=0;i<T.length;i++)for(let k=0;k<nH;k++){
+      const v=temoin(sec(i,(H[k]+H[k+1])/2)),q=i*nH+k;
       v.forEach((p,j)=>{let a=Z[q],b=Z[q+1];
         for(let r=0;r<40;r++){const x=a+(b-a)/3,y=b-(b-a)/3;if(lgD(cs[j](x),p)<lgD(cs[j](y),p))b=y;else a=x;}
         ecart=Math.max(ecart,lgD(cs[j]((a+b)/2),p));});
@@ -54713,6 +54850,11 @@ function lgCalcul(R){
     }
     K*=2;
   }
+}
+// parts de longueur d'une section donnée à la suivante : pas 1/K, resserré aux deux bouts, où la courbe du
+// noyau s'écarte le plus de la guide
+function lgNiveaux(K){
+  const H=[0,0.125/K,0.25/K,0.5/K];for(let k=1;k<K;k++)H.push(k/K);H.push(1-0.5/K,1-0.25/K,1-0.125/K,1);return H;
 }
 function lgDroit(L){
   const A=L[0],B=L[L.length-1],n=L.length-1;
@@ -54793,7 +54935,7 @@ function lgFils(f,ck,bins,cotes){
 
    f = {type:'loft', sketchId (1re section), secs:[esquisses suivantes, dans l'ordre], op:'add'|'cut',
         ruled:true (faces droites d'une section à la suivante ; sinon surface lisse),
-        guides:[esquisses] (courbes que la peau suit entre les sections, 75-lissage-guides)}
+        guides:[« esquisse » ou « esquisse#trait »] (courbes que la peau suit entre les sections, 75-lissage-guides)}
    Noyau : BRepOffsetAPI_ThruSections. Les sections passent par skLoopTrace comme un profil
    d'extrusion ; CheckCompatibility accorde leur sens, leur départ et leur nombre de côtés.
    Deux sections ayant le même nombre de côtés se répondent côté à côté.
@@ -54986,21 +55128,24 @@ function loftSecList(f,set){
 }
 // courbes guides (facultatif) : esquisses à chaîne ouverte
 function loftGuideList(f,set){
-  const box=document.createElement('div'),ids=loftGuideIds(f),secs=loftIds(f);box.className='lfGuides';
-  ids.forEach(id=>{
+  const box=document.createElement('div'),refs=loftGuideRefs(f),ids=loftGuideIds(f),secs=loftIds(f);box.className='lfGuides';
+  refs.forEach(id=>{
     const r=document.createElement('div');r.className='pnl-row';
-    const l=document.createElement('label');l.textContent='⌒ '+skName(id);r.appendChild(l);
-    const x=document.createElement('button');x.type='button';x.textContent='✕';x.title='Retirer cette guide';x.onclick=()=>set(ids.filter(k=>k!==id));r.appendChild(x);
+    const l=document.createElement('label');{const c=lgCourbes(id),n=c.err?0:c.L.length;l.textContent='⌒ '+(n===1?c.L[0].nom.replace(/[«»]\s?/g,'').replace(' (',' · ').replace(')',''):skName(lgRefId(id))+(n?' · '+n+' courbes':' ⚠'));}r.appendChild(l);
+    const x=document.createElement('button');x.type='button';x.textContent='✕';x.title='Retirer cette guide';x.onclick=()=>set(refs.filter(k=>k!==id));r.appendChild(x);
     box.appendChild(r);
   });
-  const reste=sweepPaths().filter(s=>ids.indexOf(s.id)<0&&secs.indexOf(s.id)<0&&!lgCourbes(s.id).err);
+  if(refs.length||sweepPaths().some(s=>secs.indexOf(s.id)<0&&lgProposables(s.id).length))box.appendChild(lgPickBouton(f,set));else lgPickStop();
+  const refus=[],reste=sweepPaths().filter(s=>{if(ids.indexOf(s.id)>=0||secs.indexOf(s.id)>=0)return false;
+    const e=lgCourbes(s.id).err;if(e&&/ramifie/.test(e))refus.push('« '+s.name+' » : '+e.replace(/^guide : /,''));return !e;}); // presque utilisable : dire pourquoi elle manque
   if(reste.length){
-    const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter une courbe guide…</option>';
+    const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter toutes les courbes d’une esquisse…</option>';
     reste.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;s.appendChild(o);});
-    s.onchange=()=>{if(s.value)set(ids.concat(s.value));};box.appendChild(s);
-  }else if(!ids.length){
+    s.onchange=()=>{if(s.value)set(refs.concat(s.value));};box.appendChild(s);
+  }else if(!ids.length&&!refus.length){
     const n=document.createElement('div');n.className='pnl-note';n.textContent='Aucune courbe ouverte : dessinez-la dans une autre esquisse, en touchant chaque section.';box.appendChild(n);
   }
+  refus.forEach(t=>{const n=document.createElement('div');n.className='pnl-note';n.textContent='⚠ '+t;box.appendChild(n);});
   return box;
 }
 function loftSetGuides(f,ids){if(ids.length){f.guides=ids;delete f.ruled;}else delete f.guides;}
@@ -55028,7 +55173,7 @@ function renderNewLoft(){
 }
 function loftCreate(o){
   const f={id:uid('lf'),type:'loft',name:'',sketchId:o.sketchId,secs:(o.secs||[]).slice(),op:o.op==='cut'?'cut':'add',visible:true};
-  if(loftGuideIds(o).length)f.guides=loftGuideIds(o).slice();
+  if(loftGuideRefs(o).length)f.guides=loftGuideRefs(o).slice();
   else if(o.ruled)f.ruled=true;
   f.name=o.name||loftName(f);
   addFeature(f);
@@ -55039,13 +55184,14 @@ function lfNewOk(){
   if(!lfNew)return;
   const ck=loftCheck(lfNew);
   if(!ck.ok){faceEl.textContent='Lissage : '+ck.msg;return;}
+  lgPickStop();
   const f=loftCreate(lfNew);lfNew=null;
   ghostHide=f.op==='cut'?f.id:null;
   sel={kind:'feature',id:f.id};
   markDirty();rebuild();renderTree();renderProps();
   faceEl.textContent='Lissage créé : '+f.name;
 }
-function lfNewCancel(){lfNew=null;sel={kind:null,id:null};renderProps();}
+function lfNewCancel(){lgPickStop();lfNew=null;sel={kind:null,id:null};renderProps();}
 // ── PANNEAU d'un lissage existant (fenêtre dynamique : OK / Annuler) ────────
 function loftPanel(p,f){
   fdynEnsure(f);
@@ -55055,7 +55201,7 @@ function loftPanel(p,f){
     if(ids.length<2){faceEl.textContent='Lissage : il faut au moins deux sections.';return;}
     fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});});}));
   fdynSec(p,'Courbes guides (facultatif)',loftGuideList(f,ids=>fdynSet('guides de « '+f.name+' »',g=>{
-    loftSetGuides(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});})));
+    loftSetGuides(g,ids);loftGuideIds(g).forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});})));
   fdynSec(p,'Surface',loftRuledSel(f,v=>fdynSet('surface de « '+f.name+' »',g=>{if(v)g.ruled=true;else delete g.ruled;})));
   p.appendChild(loftNote(f));
   fdynFoot(p,f);
@@ -110266,6 +110412,7 @@ function wirePick(){
       faceSelect(e,true);
       return;
     }
+    if(typeof lgPick!=='undefined'&&lgPick){const c=e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6;if(!c||lgPickAt(e))return;} // guides d'un lissage (75-lissage-guides-choix)
     if(typeof pgPick!=='undefined'&&pgPick){if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6)pgPickAt(e);return;} // répétition suivant un profil : départ (41)
     if(asmMode==='asm'){if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6)asmClick(e);return;} // vue d'assemblage (47)
     if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6&&typeof extProfClick==='function'&&extProfClick(e))return; // zone d'esquisse de l'extrusion (70-extrusion-profils)
@@ -110309,6 +110456,7 @@ function wirePick(){
    el.addEventListener('pointerleave',()=>clearHover());
    el.addEventListener('pointermove',e=>{
       if(ctrlMesureEv(e))return; // Ctrl : survol de mesure seulement (hoverMove), pas celui de la fonction ouverte
+      if(typeof lgPick!=='undefined'&&lgPick&&lgPickHover(e))return; // guides d'un lissage
       if(typeof pgPick!=='undefined'&&pgPick){pgPickHover(e);return;} // répétition suivant un profil : départ (41)
       if(!e.buttons&&typeof extProfHover==='function'&&extProfHover(e))return; // zone d'esquisse de l'extrusion
       // « jusqu'à » : une face, une arête ou un sommet d'une autre pièce s'allume au survol (48-assemblage-jusqua)
@@ -111594,7 +111742,7 @@ function rcEnFonction(){
   try{
     return !!(e3Mode||(typeof holeFacePick!=='undefined'&&holeFacePick)||(typeof threadPick!=='undefined'&&threadPick)||
       (typeof hnPick!=='undefined'&&hnPick)||(typeof bmPick!=='undefined'&&bmPick)||(typeof c3Tool!=='undefined'&&c3Tool)||
-      (typeof parMesPick!=='undefined'&&parMesPick)||(typeof pgPick!=='undefined'&&pgPick)||
+      (typeof parMesPick!=='undefined'&&parMesPick)||(typeof pgPick!=='undefined'&&pgPick)||(typeof lgPick!=='undefined'&&lgPick)||
       (typeof extPickFace!=='undefined'&&extPickFace)||(typeof faoPlanePick!=='undefined'&&faoPlanePick)||
       (typeof faoZPlanePick!=='undefined'&&faoZPlanePick)||(typeof faoFramePick!=='undefined'&&faoFramePick)||
       (typeof faoFacingDirPick!=='undefined'&&faoFacingDirPick)||(typeof faoFacePick!=='undefined'&&faoFacePick)||
@@ -128228,7 +128376,7 @@ function gtOutilOuvert(){
     ()=>typeof c3Tool!=='undefined'&&c3Tool,()=>typeof hnPick!=='undefined'&&hnPick,
     ()=>typeof holeFacePick!=='undefined'&&holeFacePick,()=>typeof threadPick!=='undefined'&&threadPick,
     ()=>typeof parMesPick!=='undefined'&&parMesPick,()=>typeof cgMode!=='undefined'&&cgMode,()=>typeof e3Mode!=='undefined'&&e3Mode,
-    ()=>typeof extPickFace!=='undefined'&&extPickFace,()=>typeof pgPick!=='undefined'&&pgPick,
+    ()=>typeof extPickFace!=='undefined'&&extPickFace,()=>typeof pgPick!=='undefined'&&pgPick,()=>typeof lgPick!=='undefined'&&lgPick,
     ()=>typeof bmPick!=='undefined'&&bmPick,()=>typeof skRedef!=='undefined'&&skRedef,
     ()=>typeof faoChainMode!=='undefined'&&faoChainMode,()=>typeof faoPlanePick!=='undefined'&&faoPlanePick
   ];
