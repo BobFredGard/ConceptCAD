@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.13.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.13.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -124,7 +124,7 @@ Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
 - **Deux marques** : **Bosch Rexroth** et **FlexLink** (34 profilés et 171 accessoires).
 - **Liste de coupe** à enregistrer, longueurs et masse des profilés.
 
-Le contrôle porte sur la géométrie, pas sur la résistance. Après une modification de l'esquisse, **Mettre à jour** refait le bâti.
+Le contrôle porte sur la géométrie, pas sur la résistance. Le bâti suit tout seul quand on ferme l'esquisse 3D modifiée.
 
 Manuel : [Esquisse](docs/manuel/esquisse.md) · [Assemblage](docs/manuel/assemblage.md)
 

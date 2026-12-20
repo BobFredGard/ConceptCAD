@@ -51,7 +51,7 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
   - **Marque** : Rexroth ou FlexLink (V1.9.2) ; chacune propose ses profilés, ses équerres et ses pieds. En FlexLink, les montants allégés et les gros montants reçoivent une platine d'extrémité et un pied M12, et la liste de coupe compte la visserie à commander.
   - Les profilés sont coupés à longueur ; équerres, pieds et caches sont posés au choix. Les cas sans équerre ou sans pied possible sont signalés.
   - **Liste de coupe** : longueurs, angles, quantités, références, masses, taraudages ; export pour tableur (CSV).
-  - **Mettre à jour** après un changement de ligne ou de réglage (pas automatique) : les pièces ajoutées à la main restent. Un seul Ctrl+Z annule tout.
+  - **Mise à jour** : automatique quand vous fermez l'esquisse 3D dont le bâti est fait (V1.13.1). Après un changement de réglage ou d'une esquisse à plat, bouton **Mettre à jour** : les pièces ajoutées à la main restent. Un seul Ctrl+Z annule tout.
   - Limites : géométrie seulement, pas la résistance ; les lignes inclinées reçoivent des raccords articulés à leur angle (V1.9.1), ou une coupe en biais à fixer soi-même ; pas de pied automatique sous les gros montants Rexroth, ni sous les montants FlexLink de 132 et 176.
 - **Aimants** (fenêtre à part depuis V1.9.0) : bibliothèque d'aimants réels, avec leurs caractéristiques, montrés en deux moitiés (pôle nord rouge, pôle sud vert).
   - Formes : disques, cylindres, cubes, pavés, anneaux, cônes tronqués, disques aimantés en travers, disques et pavés à visser à trous fraisés.

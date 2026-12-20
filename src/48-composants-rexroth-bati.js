@@ -66,7 +66,10 @@ function batNorm(b){
   // doc.bati relu d'un fichier
   if(!b||typeof b!=='object'||!b.p)return undefined;
   const ids=a=>Array.isArray(a)?a.filter(x=>typeof x==='string'):[];
-  return {v:1,p:batP(Object.assign({fix:'biais'},b.p)),occ:ids(b.occ),box:ids(b.box)};
+  const r={v:1,p:batP(Object.assign({fix:'biais'},b.p)),occ:ids(b.occ),box:ids(b.box)};
+  // sk : esquisses dont il est fait, et empreinte de leurs lignes à ce moment-là (V1.13.1 ; absent avant)
+  if(b.sk&&typeof b.sk==='object'&&!Array.isArray(b.sk)){r.sk={};Object.keys(b.sk).forEach(k=>{if(typeof b.sk[k]==='string')r.sk[k]=b.sk[k];});}
+  return r;
 }
 function batBrkTypes(serie){ // équerres d'une seule rangée qui tiennent sur la largeur d'une trame
   const [slot,R]=serie.split('-');
@@ -338,9 +341,10 @@ function batOwner(){
 }
 function batList(owner){return (owner?owner.occ:[]).map(o=>asmComp(o.comp)).filter((c,i,a)=>c&&c.doc&&c.doc.bati&&a.indexOf(c)===i);}
 function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
-function batSegs(owner,p){
+function batSkSig(sk){return asmHash(JSON.stringify(batSkSegs(sk).map(s=>s.map(P=>P.map(v=>Math.round(v*1e4)/1e4||0)))));}
+function batSegs(owner,p,only){ // only : ids des seules esquisses à prendre
   if(p.src==='box')return batBoxSegs(p);
-  const all=batSketches(owner);return [].concat(...all.filter(x=>p.non.indexOf(x.sk.id)<0).map(x=>batSkSegs(x.sk)));
+  const all=batSketches(owner).filter(x=>!only||only.indexOf(x.sk.id)>=0);return [].concat(...all.filter(x=>p.non.indexOf(x.sk.id)<0).map(x=>batSkSegs(x.sk)));
 }
 function batBoxSketch(d,p,old){
   // esquisses du cadre dans le document du porteur ; celles de la fois d'avant sont remplacées sur place
@@ -357,12 +361,13 @@ function batBoxSketch(d,p,old){
   d.sketches=d.sketches.filter(s=>extra.indexOf(s.id)<0);
   return ids;
 }
-function batApply(owner,o,cid){
+function batApply(owner,o,cid,suit){
   // Crée le bâti, ou met à jour celui de cid : une seule annulation ; → {comp, calc, fresh}
-  const calc=batCalc(batSegs(owner,batP(o)),o),p=calc.p;if(!calc.mem.length)return null;
+  // suit (batSuivre) : ids des esquisses du bâti ; les autres n'y entrent pas
+  const calc=batCalc(batSegs(owner,batP(o),suit),o),p=calc.p;if(!calc.mem.length)return null;
   let c=cid&&asmComp(cid);if(c&&!(c.doc&&c.doc.bati))c=null;
   const fresh=!c,box=p.src==='box',L=asmLinkOwner(owner);
-  asmPush(fresh?'bâti':'mise à jour du bâti',(box?[owner.id]:[]).concat(c?[c.id]:[]));
+  asmPush(fresh?'bâti':'mise à jour du bâti',(box||suit?[owner.id]:[]).concat(c?[c.id]:[]));
   if(fresh){
     let k=1;while(asm.comps.some(x=>x.name==='Bâti '+k))k++;
     c={id:uid('cp'),kind:'comp',name:'Bâti '+k,doc:asmEmptyDoc('Bâti '+k),occ:[],link:null};if(L)c.of=L.id;
@@ -383,9 +388,31 @@ function batApply(owner,o,cid){
     oc.fr=asmRound(q.fr);oc.fixed=true;c.occ.push(oc);ids.push(oc.id); // fixées : le bâti se déplace en bloc
   });
   pool.forEach(a=>a.forEach(q=>{try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(q.id);}catch(e){}}));
-  B.p=p;B.occ=ids;
+  B.p=p;B.occ=ids;delete B.sk;
+  if(!box){B.sk={};batSketches(owner).forEach(x=>{const id=x.sk.id;if(p.non.indexOf(id)<0&&(!suit||suit.indexOf(id)>=0))B.sk[id]=batSkSig(x.sk);});}
   asmPurge();asmResolve();
   return {comp:c,calc,fresh};
+}
+/* ── V1.13.1 : le bâti suit l'esquisse 3D qu'on ferme (Fred, 20/12 : « il n'y a aucune relation entre
+   l'esquisse 3D et le bâti ? ») ──
+   Seuls suivent les bâtis faits de cette esquisse (B.sk) et dont les lignes ont changé ; une esquisse neuve
+   n'entre jamais toute seule dans un bâti existant. Bâti d'avant V1.13.1, sans B.sk : ses esquisses non
+   décochées, si celle-ci a changé depuis son ouverture. → message, '' si rien n'a suivi. */
+function batSuivre(owner,id,change,fresh){
+  if(!asm||!owner||asm.comps.indexOf(owner)<0)return '';
+  const s=e3Get(id,owner.doc);if(!s)return '';
+  const sig=batSkSig(s),ok=[],ko=[];
+  batList(owner).forEach(c=>{
+    const B=c.doc.bati;
+    if(B.p.src!=='sk'||B.p.non.indexOf(id)>=0)return;
+    if(B.sk?!(id in B.sk)||B.sk[id]===sig:fresh||!change)return;
+    const suit=B.sk?Object.keys(B.sk):batSketches(owner).map(x=>x.sk.id);
+    let r=null,e='aucun profilé possible';try{r=batApply(owner,B.p,c.id,suit);}catch(x){e=String(x.message||x);}
+    if(r)ok.push('« '+c.name+' » suit l’esquisse : '+r.calc.mem.length+' profilé'+(r.calc.mem.length>1?'s':'')+(r.calc.warns.some(w=>w.lvl!=='ok')?', à vérifier dans « Bâti en profilés »':''));
+    else ko.push('« '+c.name+' » garde sa forme d’avant : '+e);
+  });
+  if(ok.length){try{asmBuildSnapshots();}catch(e){}asmNotify();}
+  return ok.concat(ko).join('. ')+(ok.length?'. Ctrl+Z pour annuler.':'');
 }
 /* ── fenêtre ── */
 function batSvg(calc){

@@ -27,7 +27,7 @@ function e3Open(id){
   const fresh=!s;
   if(fresh){docPushUndo('esquisse 3D');s=e3New(doc);s.at=cgAtNow();doc.esq3d=e3List().concat([s]);c3Dirty();}
   else if(s.visible===false){s.visible=true;c3Dirty();}
-  e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,tool:null,pick:[],selD:null,T:null,selL:null,trail:[],ev:null,drag:null};
+  e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,tool:null,pick:[],selD:null,T:null,selL:null,trail:[],ev:null,drag:null,sig0:batSkSig(s)};
   sel={kind:'sketch3d',id:s.id};treeSel=[];
   try{clearHover();}catch(e){}
   e3BarMake();if(e3m())e3mOpen();renderTree();renderProps();e3Refresh();
@@ -42,7 +42,7 @@ function e3Quit(){ // retire tout ce que le tracé affiche, sans toucher au docu
   try{renderer.domElement.style.cursor='default';}catch(e){}
   try{viewWake();}catch(e){}
 }
-function e3Close(){
+function e3Close(quitte){ // quitte : on change de composant (asmLeavePart), le bâti suit juste après
   if(!e3Mode)return;
   const m=e3Mode,s=m.doc===doc?e3Get(m.id):null;
   e3Quit();
@@ -51,7 +51,10 @@ function e3Close(){
     const top=docUndoStack[docUndoStack.length-1];
     if(m.fresh&&top&&top.label==='esquisse 3D'){docUndoStack.pop();docBaseSync();docUndoUI();}
     c3Dirty();e3Say('Esquisse 3D vide : rien n’est gardé.');
-  }else if(s){sel={kind:'sketch3d',id:s.id};e3Say('« '+s.name+' » : '+s.lines.length+' ligne'+(s.lines.length>1?'s':'')+'. « Bâti en profilés » pose un profilé sur chacune.');}
+  }else if(s){sel={kind:'sketch3d',id:s.id};e3Say('« '+s.name+' » : '+s.lines.length+' ligne'+(s.lines.length>1?'s':'')+'. « Bâti en profilés » pose un profilé sur chacune.');
+    const C=asmActiveComp(),A=asm,ch=m.sig0!==batSkSig(s),suit=()=>{if(asm!==A)return;const t=batSuivre(C,s.id,ch,m.fresh);if(t)e3Say(t);};
+    if(quitte===true)setTimeout(suit,0);else suit();
+  }
   sk3dRedessine();renderTree();renderProps();
   if(e3m()&&s&&s.lines.length){document.getElementById('mfmSheet').dataset.h='peek';mfmSheetOpen('props');} // « Bâti en profilés » sous le doigt
 }

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1082 versions**, de `2026-09-28b` à `V1.13.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1083 versions**, de `2026-09-28b` à `V1.13.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12797,3 +12797,14 @@ Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu 
 - « Esquisse » ouvre directement l'esquisse à plat (plan ou face choisi, sinon le dessus) : la fenêtre « À plat / 3D » est retirée.
 - Pendant un tracé 3D, « Esquisse » le termine et ouvre l'esquisse à plat.
 - Tests : tests/browser/esquisse-3d et esquisse-3d-telephone.
+
+## V1.13.1 - Le bâti suit l'esquisse 3D (20/12/2026)
+
+Fred : « Donc, il n'y a aucune relation entre l'esquisse 3D et le bâti ? », puis « oui » au suivi automatique
+
+- À la fermeture de l'esquisse 3D, tout bâti fait de ses lignes est recalculé (`batSuivre`, 48-composants-rexroth-bati) ; un Ctrl+Z
+  annule. Rien ne se passe si les lignes n'ont pas changé. Si le calcul échoue, le bâti garde sa forme et le message dit pourquoi.
+- Le bâti retient ses esquisses et l'empreinte de leurs lignes (`doc.bati.sk`) : une esquisse neuve n'entre pas dans un bâti existant.
+- Esquisse quittée en changeant de composant : le bâti suit juste après le changement.
+- Titre de l'arborescence : il gardait parfois le nom d'un profilé ; il suit le document (40-10-arbre).
+- Tests : test_bati_rexroth (23c à 23h), tests/browser/esquisse-3d et esquisse-3d-telephone.

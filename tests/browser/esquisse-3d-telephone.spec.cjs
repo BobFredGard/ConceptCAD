@@ -90,5 +90,13 @@ test('Esquisse 3D au doigt',async({page})=>{
   expect(await page.evaluate(()=>{const b=new THREE.Box3();asmSceneGet().getObjectByName('asmOcc').traverse(m=>{if(m.isMesh)b.expandByObject(m);});
     const dans=[0,1,2,3,4,5,6,7].every(i=>{const v=new THREE.Vector3(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).project(camera);return Math.abs(v.x)<=1&&Math.abs(v.y)<=1;});
     return [!document.getElementById('stdDlg'),b.isEmpty(),dans];})).toEqual([true,false,true]);
+
+  // 10. V1.13.1 : une cote changée au doigt, « Terminer » : le bâti suit
+  const L=()=>page.evaluate(()=>batRows(batTreeList(asm.comps.find(x=>x.doc&&x.doc.bati).id)).prof.map(q=>q.L+'x'+q.qty).sort().join(' '));const l0=await L();
+  await page.evaluate(()=>asmOuvrir([],()=>e3Open(e3List()[0].id)));await page.waitForFunction(()=>!!e3Mode);await page.evaluate(()=>{mfmSheetClose();mfmFit();});await page.waitForTimeout(400);
+  const c=await page.locator('#e3Dims .e3Dim',{hasText:/^1000$/}).boundingBox();await tapXY([c.x+c.width/2,c.y+c.height/2]);
+  await page.locator('#e3DimInp').fill('1250');await page.keyboard.press('Enter');expect(await nX(1250)).toBe(4);
+  await page.locator('#mfmE3Ok').tap();await page.waitForFunction(()=>!e3Mode);expect(await L()).not.toBe(l0);
+  await page.waitForTimeout(500);await page.screenshot({path:'test-results/esq3d-tel-9.png'});
   expect(err).toEqual([]);
 });

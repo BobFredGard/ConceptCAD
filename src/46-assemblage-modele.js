@@ -378,7 +378,7 @@ function asmLeavePart(){
   // Ferme tout ce qui tient un état sur le composant courant, SANS toucher à son document
   try{if(typeof skEdit!=='undefined'&&skEdit)closeSketch(true);}catch(e){}
   try{if(typeof cgMode!=='undefined'&&cgMode)cgCancel();}catch(e){}
-  try{e3Close();}catch(e){}
+  try{e3Close(true);}catch(e){}
   try{if(filMode)exitFilletMode(true);}catch(e){}
   try{if(filModeX)exitExactFilletMode(true);}catch(e){}
   try{if(typeof draftMode!=='undefined'&&draftMode)exitDraftMode(true);}catch(e){}

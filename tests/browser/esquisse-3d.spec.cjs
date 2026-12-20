@@ -104,7 +104,7 @@ test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
   expect(await D()).toMatchObject({d:[120,600,800,800,800,800],dof:1});
 
   // relation : même longueur que le petit côté, tout le cadre suit ; puis annuler
-  await page.locator('#e3Bar [data-a=tool][data-k=eq]').click();await click([1000,400,800]);await click([400,600,800]);
+  await page.locator('#e3Bar [data-a=tool][data-k=eq]').click();await click([1000,200,800]);await click([400,600,800]);
   expect([await nX(600),(await D()).dof]).toEqual([6,0]);await page.keyboard.press('Control+z');expect(await nX(1000)).toBe(6);
   await page.locator('#e3Bar [data-a=tool][data-k=eq]').click();expect(await page.evaluate(()=>e3Mode.tool)).toBe(null);
 
@@ -125,7 +125,7 @@ test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
   await page.keyboard.press('Control+z');expect((await S()).n).toBe(14);
 
   // 9. glisser dans le vide tourne la vue
-  const v=await at([1400,-600,0]);await page.mouse.move(...v);await page.mouse.down();await page.mouse.move(v[0]+60,v[1]+10,{steps:5});await page.mouse.up();
+  const v=[450,700];await page.mouse.move(...v);await page.mouse.down();await page.mouse.move(v[0]+60,v[1]+10,{steps:5});await page.mouse.up();
   expect(await cam()).not.toEqual(c0);expect((await S()).n).toBe(14);
 
   // 10. terminer ; arbre, historique, vue
@@ -162,5 +162,21 @@ test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
     await page.evaluate(()=>{e3Close();});await expect(ligne).toHaveCount(1);
     if(mode==='asm')await page.evaluate(()=>{asmEnter();asmSelId=asmActiveComp().occ[0].id;asmNotify();});
   }
+
+  // 15. V1.13.1 : esquisse modifiée puis refermée = le bâti suit ; un Ctrl+Z le rend, l'esquisse reste
+  const B=()=>page.evaluate(()=>{const c=asm.comps.find(x=>x.doc&&x.doc.bati);return {L:batRows(batTreeList(c.id)).prof.map(q=>q.L+'x'+q.qty).sort().join(' '),mode:asmMode,path:asm.path.length,snap:c.occ.every(o=>{const q=asmComp(o.comp);return q._snap&&q._snap.items.length>0;}),u:asmUndoStack.length,titre:document.getElementById('docName').textContent===doc.name,msg:faceEl.textContent};});
+  const b0=await B();
+  await page.evaluate(()=>{e3Open('e3_1');e3Close();});expect((await B()).u).toBe(b0.u);
+  await page.evaluate(()=>{e3Open('e3_1');e3Edit('essai',c=>{Object.keys(c.pts).forEach(k=>{if(c.pts[k][0]>900)c.pts[k][0]=1300;});return true;});});
+  await page.locator('#e3Bar [data-a=fin]').click();
+  let b1=await B();expect(b1.L).not.toBe(b0.L);expect(b1).toMatchObject({mode:'part',path:0,titre:true,snap:true,u:b0.u+1});expect(b1.msg).toMatch(/« Bâti 1 » suit l’esquisse : 13 profilés/);
+  await page.waitForTimeout(500);await page.screenshot({path:'test-results/esq3d-suit.png'});
+  await page.keyboard.press('Control+z');expect((await B()).L).toBe(b0.L);expect(await nX(1300)).toBe(6);
+  await page.keyboard.press('Control+y');expect((await B()).L).toBe(b1.L);
+  // quittée par « Assembler » : il suit aussi
+  await page.evaluate(()=>{e3Open('e3_1');e3Edit('essai',c=>{Object.keys(c.pts).forEach(k=>{if(c.pts[k][0]>900)c.pts[k][0]=1500;});return true;});asmEnter();});
+  await page.waitForFunction(()=>/suit l’esquisse/.test(faceEl.textContent));
+  const b2=await B();expect(b2.L).not.toBe(b1.L);expect(b2).toMatchObject({mode:'asm',titre:true,snap:true});
+  await page.waitForTimeout(500);await page.screenshot({path:'test-results/esq3d-suit-asm.png'});
   expect(err).toEqual([]);
 });
