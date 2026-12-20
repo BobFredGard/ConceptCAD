@@ -42,7 +42,7 @@ function e3mBar(b){
   const B=(a,k,t,tip)=>'<button type="button" data-a="'+a+'" data-k="'+k+'" title="'+tip+'">'+t+'</button>';
   b.innerHTML='<div class="r">'+['x','y','z'].map(k=>B('dir','+'+k,'+'+k.toUpperCase(),'Dans le sens de '+k.toUpperCase())+B('dir','-'+k,'−'+k.toUpperCase(),'Dans le sens opposé à '+k.toUpperCase())).join('')+'</div>'+
     '<div class="r"><label>Long. <input data-v="len" inputmode="decimal" enterkeyhint="done" autocomplete="off"></label><label>Angle <input data-v="ang" inputmode="decimal" enterkeyhint="done" autocomplete="off"></label><button type="button" class="primary" data-a="put" style="flex:0 0 84px">Poser</button></div>'+
-    '<div class="r">'+Object.keys(E3_PL).map(k=>B('pl',k,E3_PL[k],'Plan des points suivants')).join('')+B('aux','','Constr.','Trait de construction : sans profilé')+'</div>'+
+    '<div class="r">'+Object.keys(E3_PL).map(k=>B('pl',k,E3_PL[k],'Plan des points suivants')).join('')+B('aux','','Constr.','Trait de construction : sans profilé')+B('hinge','','Charn.','Charnière d’une porte : une droite entre les deux montants')+'</div>'+
     '<div class="r">'+B('tool','dim','Cote','Deux points, une ligne ou deux lignes')+B('tool','par','∥','Parallèle')+B('tool','perp','⊥','Perpendiculaire')+B('tool','eq','=','Même longueur')+B('stop','','Fin','Fin de cette suite de lignes')+B('del','','🗑','Effacer la ligne ou la cote choisie')+'</div>';
 }
 function e3mAct(a,k){ // boutons propres au téléphone

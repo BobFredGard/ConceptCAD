@@ -2,8 +2,8 @@
    Fred, 19/12 : « ne faudrait-il pas créer une esquisse 3D pour l'utiliser dans le bâti ? », « peut-être
    peut-on ajouter ce mode 3D à l'esquisse actuelle ». Les esquisses à plat restent en 2D (tout le logiciel
    compte dessus) : les lignes dans l'espace sont rangées à part, dans
-     doc.esq3d = [{id,name,visible,at,seq,pts:{p1:[x,y,z]},lines:[{id,a,b,aux?,ax?}],rels?,dims?}]
-   aux : trait de construction ; ax : 'x' | 'y' | 'z', ligne parallèle à un axe.
+     doc.esq3d = [{id,name,visible,at,seq,pts:{p1:[x,y,z]},lines:[{id,a,b,aux?,hinge?,ax?}],rels?,dims?}]
+   aux : trait de construction ; hinge : droite « Charnière » d'une porte (V1.15.0, 48-composants-rexroth-bati-portes) ; ax : 'x' | 'y' | 'z', ligne parallèle à un axe.
    Hors de l'empreinte de la pièce (docHash) : tracer une ligne ne recalcule rien.
    Ici tout est pur (ni écran, ni souris) ; l'interface est dans 55. */
 const E3_TOL=1e-4; // deux points plus proches que cela n'en font qu'un (mm)
@@ -28,7 +28,7 @@ function e3Norm(v){
     const pts={},ids=new Set();let seq=Math.max(1,Math.floor(+s.seq)||1);
     Object.keys(s.pts).forEach(k=>{const P=s.pts[k];if(Array.isArray(P)&&P.length===3&&P.every(c=>typeof c==='number'&&isFinite(c)))pts[k]=P.slice();});
     const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>{
-      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;if(E3_AX[l.ax])q.ax=l.ax;return q;});
+      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;return q;});
     Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
     const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};
     if(isFinite(+s.ai)&&s.ai!=null)o.ai=+s.ai;
@@ -52,7 +52,7 @@ function e3AxOf(A,B){ // axe auquel AB est parallèle, sinon null
   const d=e3Sub(B,A),L=e3Len(d);if(!(L>E3_TOL))return null;
   return ['x','y','z'].find((k,i)=>Math.hypot(d[(i+1)%3],d[(i+2)%3])<=1e-5*Math.max(1,L/1000))||null;
 }
-function e3AddLine(sk,A,B,aux){
+function e3AddLine(sk,A,B,aux){ // aux : true = construction, 'h' = charnière
   // ligne entre deux positions, points partagés ; null si longueur nulle ou ligne déjà là
   if(!(e3Len(e3Sub(A,B))>1e-3))return null;
   let a=e3PtAt(sk,A),b=e3PtAt(sk,B);
@@ -60,7 +60,7 @@ function e3AddLine(sk,A,B,aux){
   if(!a){a='p'+sk.seq++;sk.pts[a]=e3Rp(A);}
   if(!b){b='p'+sk.seq++;sk.pts[b]=e3Rp(B);}
   const l={id:'l'+sk.seq++,a,b},ax=e3AxOf(sk.pts[a],sk.pts[b]);
-  if(aux)l.aux=true;if(ax)l.ax=ax;
+  if(aux==='h')l.hinge=true;else if(aux)l.aux=true;if(ax)l.ax=ax;
   sk.lines.push(l);return l;
 }
 function e3DelLine(sk,id){sk.lines=sk.lines.filter(l=>l.id!==id);e3Clean(sk);}
@@ -80,7 +80,7 @@ function e3Weld(sk){
 }
 function e3MovePt(sk,id,P){if(!sk.pts[id]||!P.every(isFinite))return false;sk.pts[id]=e3Rp(P);e3Weld(sk);return true;}
 function e3LineLen(sk,l){return e3Len(e3Sub(sk.pts[l.b],sk.pts[l.a]));}
-function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()]);} // pour le bâti
+function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()].concat(l.hinge?['h']:[]));} // pour le bâti
 /* ── plan de travail : XY (dessus), XZ (face), YZ (côté), par le point de départ ── */
 function e3Dir(pl,A,B){ // longueur, et angle (0 à 360°) de la projection de AB dans le plan
   const F=CG_O_PLANES[pl],d=e3Sub(B,A),a=Math.atan2(e3Dot(d,F.v),e3Dot(d,F.u))*180/Math.PI;

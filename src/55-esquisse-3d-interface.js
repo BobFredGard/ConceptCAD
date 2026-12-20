@@ -96,6 +96,7 @@ function e3Put(T){
     e3Say('Cette ligne existe déjà : le tracé repart de son autre bout.');
   }else{m.trail.push({n,from:A});e3Say(e3F(e3LineLen(s,l))+' mm. Cliquez le point suivant, ou tapez une longueur. Clic droit ou Échap : fin de cette suite de lignes.');}
   m.still=true;m.from=T.p.slice();m.ax=null;m.sg=0;m.len=m.ang='';m.T=null;m.selL=null;
+  if(l&&m.aux==='h'){m.aux=false;e3Say('Charnière posée. Tracez le contour de la porte à partir de ce point, ou arrêtez-vous là : la porte remplira l’ouverture.');} // une droite à la fois
   if(e3m()){m.ev=null;e3mVoir(m.from);}
   e3Refresh();return true;
 }
@@ -265,8 +266,9 @@ function e3DrawAll(){ // appelé avec les esquisses à plat (30-marqueur-temps) 
     let ext=0;Object.keys(s.pts).forEach(k=>{ext=Math.max(ext,...s.pts[k].map(Math.abs));});
     const t=Math.max(2,Math.min(20,ext/60));
     const st=s===cur?e3StateOf(s):null,libre=l=>!!st&&(st.free.has(l.a)||st.free.has(l.b)); // bleu : encore libre, comme à plat
-    sk3dTraits(g,pl(l=>!l.aux&&!libre(l)),{col:skStrong3D(),larg:SK3D_FORT,fort:true});
-    sk3dTraits(g,pl(l=>!l.aux&&libre(l)),{col:0x64d2ff,larg:SK3D_FORT,fort:true});
+    sk3dTraits(g,pl(l=>!l.aux&&!l.hinge&&!libre(l)),{col:skStrong3D(),larg:SK3D_FORT,fort:true});
+    sk3dTraits(g,pl(l=>!l.aux&&!l.hinge&&libre(l)),{col:0x64d2ff,larg:SK3D_FORT,fort:true});
+    sk3dTraits(g,pl(l=>l.hinge),{col:0xbf5af2,larg:SK3D_FORT,fort:true,tiret:t*2,vide:t*0.8});
     sk3dTraits(g,pl(l=>l.aux),{col:0xffd60a,larg:SK3D_AIDE,tiret:t,vide:t*0.8});
     scene.add(g);
   });
@@ -342,20 +344,24 @@ function e3BarMake(){
     Object.keys(E3_PL).map(k=>btn('pl',k,E3_PL[k],'Plan des points suivants (aussi sur le petit repère)')).join('')+'<span class="sep"></span>'+
     ['x','y','z'].map(k=>btn('ax',k,k.toUpperCase(),'Le long de l’axe '+k.toUpperCase()+' (touche '+k.toUpperCase()+')')).join('')+'<span class="sep"></span>'+
     '<label>Longueur <input data-v="len" inputmode="decimal" autocomplete="off" title="Longueur en mm, puis Entrée"></label><label>Angle <input data-v="ang" inputmode="decimal" autocomplete="off" title="Angle dans le plan choisi, en degrés"></label><span class="sep"></span>'+
-    btn('aux','','Construction','Trait de construction : repère de tracé, sans profilé')+'<span class="sep"></span>'+
+    btn('aux','','Construction','Trait de construction : repère de tracé, sans profilé')+btn('hinge','','Charnière','Charnière d’une porte : une droite entre le montant fixe et celui de la porte')+'<span class="sep"></span>'+
     btn('tool','dim','Cote','Cote : deux points, une ligne ou deux lignes (touche D)')+btn('tool','par','∥','Parallèle : la seconde ligne suit la première')+btn('tool','perp','⊥','Perpendiculaire : la seconde ligne suit la première')+btn('tool','eq','=','Même longueur : la seconde ligne suit la première')+'<span class="sep"></span>'+'<button type="button" class="primary" data-a="fin" title="Fermer l’esquisse 3D (Échap)">✔ Terminer</button>';
   b.addEventListener('click',e=>{
     const q=e.target.closest('button'),m=e3Mode;if(!q||!m)return;
     const a=q.dataset.a;q.blur();
-    if(a==='pl')e3SetPl(q.dataset.k);else if(a==='ax')e3SetAx(q.dataset.k);else if(a==='aux'){m.aux=!m.aux;e3BarSync();}else if(a==='tool')e3Tool(q.dataset.k);else if(a==='fin')e3Close();else e3mAct(a,q.dataset.k);
+    if(a==='pl')e3SetPl(q.dataset.k);else if(a==='ax')e3SetAx(q.dataset.k);else if(a==='aux'||a==='hinge')e3Kind(a==='aux'?true:'h');else if(a==='tool')e3Tool(q.dataset.k);else if(a==='fin')e3Close();else e3mAct(a,q.dataset.k);
   });
   b.querySelectorAll('input').forEach(i=>{i._parFx=1;i.oninput=()=>{const m=e3Mode;if(!m)return;m[i.dataset.v]=i.value;if(i.dataset.v==='ang'&&i.value)m.ax=null;if(!m.from&&i.value)e3Say('Cliquez d’abord le point de départ.');e3BarSync();e3HoverPaint();};});
   document.body.appendChild(b);
   e3Lab=document.createElement('div');e3Lab.id='e3Lab';e3Lab.style.display='none';document.body.appendChild(e3Lab);
 }
+function e3Kind(k){ // nature des lignes suivantes : profilé, construction (true), charnière ('h')
+  const m=e3Mode;m.aux=m.aux===k?false:k;e3BarSync();
+  if(m.aux==='h')e3Say('Charnière : tracez une droite le long du montant fixe, du côté de la porte. Sa distance exacte n’a pas d’importance : le bâti la calcule d’après la charnière.');
+}
 function e3BarSync(){
   const m=e3Mode,b=e3Bar;if(!m||!b)return;
-  b.querySelectorAll('button[data-a]').forEach(q=>{const a=q.dataset.a,on=a==='pl'?q.dataset.k===m.pl&&!m.ax:a==='ax'?q.dataset.k===m.ax:a==='tool'?q.dataset.k===m.tool:a==='aux'&&m.aux;q.setAttribute('aria-pressed',on?'true':'false');});
+  b.querySelectorAll('button[data-a]').forEach(q=>{const a=q.dataset.a,on=a==='pl'?q.dataset.k===m.pl&&!m.ax:a==='ax'?q.dataset.k===m.ax:a==='tool'?q.dataset.k===m.tool:a==='aux'?m.aux===true:a==='hinge'&&m.aux==='h';q.setAttribute('aria-pressed',on?'true':'false');});
   b.querySelectorAll('input').forEach(i=>{if(i.value!==m[i.dataset.v])i.value=m[i.dataset.v];if(!m.from)i.placeholder='';});
   if(e3m()){e3mSync();return;}
   // sous les boutons de vue, entre l'arbre et le panneau ; sur deux rangées si la place manque
@@ -373,9 +379,9 @@ function e3RenderProps(p){
   const row=(lab,c)=>{const r=mk('div','pnl-row');r.appendChild(mk('label',null,lab));r.appendChild(c);p.appendChild(r);};
   const btns=list=>{const d=mk('div','pnl-btns');list.forEach(([t,fn,cls])=>{const b=mk('button',cls||null,t);b.onclick=fn;d.appendChild(b);});p.appendChild(d);};
   const chk=(v,fn)=>{const c=document.createElement('input');c.type='checkbox';c.checked=v;c.onchange=()=>fn(c.checked);return c;};
-  const n=s.lines.filter(l=>!l.aux).length,tot=s.lines.reduce((t,l)=>t+(l.aux?0:e3LineLen(s,l)),0);
+  const n=s.lines.filter(l=>!l.aux&&!l.hinge).length,nh=s.lines.filter(l=>l.hinge).length,tot=s.lines.reduce((t,l)=>t+(l.aux||l.hinge?0:e3LineLen(s,l)),0);
   p.appendChild(mk('div','pnl-h','✏️ '+s.name));
-  note(n+' ligne'+(n>1?'s':'')+' · '+e3F(tot/1000)+' m'+(s.lines.length>n?' · '+(s.lines.length-n)+' de construction':''));
+  note(n+' ligne'+(n>1?'s':'')+' · '+e3F(tot/1000)+' m'+(nh?' · '+nh+' charnière'+(nh>1?'s':''):'')+(s.lines.length>n+nh?' · '+(s.lines.length-n-nh)+' de construction':''));
   if(!e3Mode){
     btns([['✏️ Modifier',()=>e3Open(id)],['▦ Bâti en profilés',()=>batDlg()],['🗑 Supprimer',()=>e3Delete([id]),'danger']]);
     row('Visible',chk(s.visible!==false,()=>e3Eye(id)));
@@ -390,7 +396,8 @@ function e3RenderProps(p){
     if(v===null||Number.isNaN(v)||!e3Edit('longueur d’une ligne 3D',c=>e3SetLen(c,l.id,v))){e3Say('Longueur refusée : '+i.value);renderProps();return;}
     e3Refresh();e3Say('Ligne : '+e3F(v)+' mm.');};
   row('Longueur (mm)',i);
-  row('Construction',chk(!!l.aux,v=>{e3Edit('trait de construction',c=>{const q=c.lines.find(x=>x.id===l.id);if(v)q.aux=true;else delete q.aux;return true;});e3Refresh();}));
+  row('Construction',chk(!!l.aux,v=>{e3Edit('trait de construction',c=>{const q=c.lines.find(x=>x.id===l.id);if(v){q.aux=true;delete q.hinge;}else delete q.aux;return true;});e3Refresh();}));
+  row('Charnière de porte',chk(!!l.hinge,v=>{e3Edit('droite charnière',c=>{const q=c.lines.find(x=>x.id===l.id);if(v){q.hinge=true;delete q.aux;}else delete q.hinge;return true;});e3Refresh();}));
   e3PanelRels(p,s,l,mk);
   btns([['🗑 Effacer la ligne',()=>e3DelSel(),'danger']]);
 }

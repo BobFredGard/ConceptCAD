@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.14.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.15.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -122,7 +122,7 @@ Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
 - **Coter** : longueur, distance, écart suivant un axe, angle ; parallèle, perpendiculaire, même longueur ; formules ƒx. Une valeur change, le reste du cadre suit.
 - **Construire** : **Bâti en profilés** pose un profilé sur chaque ligne, avec les équerres, les pieds et les raccords articulés des lignes inclinées.
 - **Deux marques** : **Bosch Rexroth** et **FlexLink** (34 profilés et 171 accessoires).
-- **Portes** : charnières, poignées, serrures et loqueteaux Rexroth, avec le jeu à laisser entre les profilés.
+- **Portes** : une droite « Charnière » entre deux montants, et la porte se place toute seule, avec ses charnières, sa serrure, sa poignée et les bons jeux. Un ou deux vantaux, contour libre ou ouverture remplie, Rexroth et FlexLink.
 - **Liste de coupe** à enregistrer, longueurs et masse des profilés.
 
 Le contrôle porte sur la géométrie, pas sur la résistance. Le bâti suit tout seul quand on ferme l'esquisse 3D modifiée.

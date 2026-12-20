@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1084 versions**, de `2026-09-28b` à `V1.14.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1085 versions**, de `2026-09-28b` à `V1.15.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12819,3 +12819,18 @@ Fred : « Oui, il faut ajouter celles de Rexroth », « idem pour les poignées 
 - La fiche dit ce qui n'est pas coté au catalogue et donc estimé ; la visserie n'est pas dessinée.
 - Absents : profilé de charnière à couper, plaques d'adaptation et porte pliante EcoSafe.
 - Test : test_accessoires_rexroth (références, un seul solide par pièce dans le noyau, vis de charnière dans la rainure).
+
+## V1.15.0 - Portes du bâti : la droite « Charnière » (20/12/2026)
+
+Fred : « Mon idée était de dessiner la droite charnière entre le montant fixe et celui de la porte », « si j'ai 2 portes en miroir,
+je pourrais aussi définir leur écartement grâce au système de blocage des portes, non ? »
+
+- Esquisse 3D : type de ligne « Charnière » (`l.hinge`), bouton sur PC et téléphone, case dans le panneau de la ligne, violet en tirets.
+- Bâti (48-composants-rexroth-bati-portes, `batPortes`) : montant fixe et porte trouvés de part et d'autre de la droite ; montant de porte
+  placé d'après le jeu de la charnière, dans les neuf trames Rexroth et FlexLink. Contour tracé, ajusté ou gardé ; sinon porte qui remplit.
+- Deux vantaux : l'écartement vient de la fermeture choisie, ou d'une valeur donnée ; une seule serrure pour la paire.
+- Charnières, fermeture et poignée posées et comptées dans la liste de coupe ; cas impossibles dits en clair.
+- Angles où la porte prend la place de l'équerre : équerre intérieure, cachée dans la rainure (6, 8, 10 et XC).
+- Sans droite « Charnière », un bâti est calculé comme avant.
+- Estimé : place en largeur de la serrure « Multi Use ». Pas fait : ouverture de la porte, vitres, fermetures FlexLink.
+- Tests : test_bati_portes (huit bâtis dans le noyau, aucune interférence), tests/browser/bati-portes.
