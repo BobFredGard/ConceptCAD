@@ -46,6 +46,9 @@ const {loadApp}=require('./appvm.cjs');
     batChange(R2,q=>R2.ks.forEach(k=>Object.assign(batOptCible(q,k),{vmat:'fume',ferm:'bat'})));
     const V=asmInstances(b.id).map(i=>asmComp(i.comp)).filter(batEstVitre);A(V.length===2&&V.every(x=>x.doc.std.st.mat==='fume')&&r.calc.mem.length&&batCalc(batSegs(ow,b.doc.bati.p),b.doc.bati.p).warns.some(w=>/2 mm entre les deux vantaux/.test(w.txt)),'8b : matière et serrure propres : l’écartement suit',V.map(x=>x.doc.std.st));
     const n0=portes(b).length;batSupprimer(id);A(portes(b).length===n0,'8c : porte tracée : c’est l’esquisse qui la retire');
+    {const n=()=>asmInstances(b.id).filter(i=>batEstVitre(asmComp(i.comp))).length;batChange(R2,q=>batOptVitre(q,R2.ks,false,false));const x=n();batChange(R2,q=>batOptVitre(q,R2.ks,true,false));const y=n();batChange(R2,q=>batOptVitre(q,R2.ks,false,true));const z=n();
+     const q=batOptVitre(batP({baies:[{c:[.5,0,.5],n:AV,type:'g'},{c:[.5,1,.5],n:[0,1,0],type:'d'},{c:[0,.5,.5],n:[-1,0,0],type:'fixe'}]}),['b2'],true,false).baies.map(w=>w.vit).join();
+     A(x===0&&y===2&&z===0&&q==='false,true,true','10 : vitre ajoutée ou enlevée dans une porte, ou dans toutes',[x,y,z,q]);}
     {const q=batAvec(batP({serie:'10-45',poig:'p133'}),{poig:'n’existe pas',vmat:'pc',ecart:'3,5'});A(q.poig==='p133'&&q.vmat==='pc'&&q.ecart===3.5,'9 : choix impossible : celui du bâti reprend',[q.poig,q.vmat,q.ecart]);}
     return out;
   `;

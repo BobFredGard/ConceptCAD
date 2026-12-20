@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.17.0';
+const APP_VER='V1.17.1';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -32577,6 +32577,12 @@ function batOptCible(p,k){ // réglages propres à la clé k, à modifier sur pl
 function batOptTout(p,o){ // pour tout le bâti : les réglages propres qui disent autre chose tombent
   Object.assign(p,o);const K=Object.keys(o);p.baies.map(b=>b.o).concat(Object.values(p.po)).forEach(q=>K.forEach(k=>{delete q[k];}));return p;
 }
+function batOptVitre(p,ks,v,tout){ // vitre oui / non dans les portes de clés ks, ou dans toutes
+  if(tout){p.vport=v;Object.values(p.po).forEach(o=>{delete o.vit;});}
+  p.baies.forEach(b=>{if(b.type!=='fixe'&&(tout||ks.indexOf('b'+b.id)>=0))b.vit=v;});
+  if(!tout)ks.forEach(k=>{if(k.indexOf(':')>0)batOptCible(p,k).vit=v;});
+  return p;
+}
 function batEstVitre(c){return !!(c&&c.doc&&c.doc.std&&/^PANNEAU\|/.test(c.doc.std.key||''));}
 function batSous(path){ // l'instance est-elle à l'intérieur d'un bâti ?
   let c=asmRoot();for(const id of path||[]){if(c&&c.doc&&c.doc.bati)return true;const o=c&&c.occ.find(q=>q.id===id);if(!o)return false;c=asmComp(o.comp);}
@@ -32638,9 +32644,14 @@ function batPanneau(p,o,cc,Note,Btns){ // → true si le panneau est complet (pa
     if(nv>1)Note('Les deux portes de cette ouverture se règlent ensemble.');
   }
   const vit=R.vitre||cc.occ.some(q=>batEstVitre(asmComp(q.comp)));
+  const met=q=>batChange(R,p=>{if(batTout)batOptTout(p,q);else R.ks.forEach(k=>Object.assign(batOptCible(p,k),q));});
+  if(vit||R.porte===o)sel('tout','S’applique à',[['',R.porte?(nv>1?'Ces deux portes':'Cette porte'):'Cette vitre'],['1','Tout le bâti']],batTout?'1':'',v=>{batTout=!!v;});
+  if(R.porte===o){
+    sel('vit','Vitre',[['','Sans'],['1','Avec, dans les rainures']],vit?'1':'',v=>batChange(R,p=>batOptVitre(p,R.ks,!!v,batTout)));
+    if(!flx)sel('ferm','Fermeture',[['','Sans']].concat(batFmTypes(Q.serie).map(k=>[k,REX_LCK[k].lab])),Q.ferm,v=>met({ferm:v}));
+    sel('poig','Poignée',[['','Sans']].concat(batPgTypes(Q.serie).map(k=>[k,flx?flxRow(k)[3]:REX_HDL[k].lab])),Q.poig,v=>met({poig:v}));
+  }
   if(vit){
-    const met=q=>batChange(R,p=>{if(batTout)batOptTout(p,q);else R.ks.forEach(k=>Object.assign(batOptCible(p,k),q));});
-    sel('tout','S’applique à',[['',R.porte?(nv>1?'Ces deux portes':'Cette porte'):'Cette vitre'],['1','Tout le bâti']],batTout?'1':'',v=>{batTout=!!v;});
     sel('vmat','Matière de la vitre',Object.keys(VIT_M).map(k=>[k,VIT_M[k][0]]),Q.vmat,v=>met({vmat:v}));
     sel('vep','Épaisseur',Object.keys(vitT(Q.serie)).map(k=>[k,k+' mm']),Q.vep,v=>met({vep:v}));
   }

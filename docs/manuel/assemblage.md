@@ -65,6 +65,7 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
     - Les portes tracées avec la droite « Charnière » se reprennent de la même façon ; elles se déplacent ou s'effacent dans l'esquisse 3D.
   - **Portes et vitres dans l'arbre** (V1.17.0) : sous le bâti, un sous-ensemble par porte (profilés, charnières, fermeture, poignée, vitre) et un dossier « Vitres ».
     - Un clic sur une porte ou une vitre montre ses options à droite : matière, épaisseur, pour elle seule ou pour **tout le bâti**. « Options de la porte… » ouvre tous les réglages.
+    - Dans le panneau d'une porte (V1.17.1) : **Vitre** avec ou sans, fermeture et poignée, sans ouvrir de fenêtre.
     - L'œil la masque. « Retirer » (ou Suppr) libère l'ouverture : elle ne revient pas à la mise à jour du bâti.
     - Deux portes d'une même ouverture se règlent ensemble : elles partagent la fermeture et l'écartement.
     - Un bâti fait avant la V1.17.0 range ses portes à sa prochaine mise à jour.

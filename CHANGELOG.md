@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1087 versions**, de `2026-09-28b` à `V1.17.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1088 versions**, de `2026-09-28b` à `V1.17.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12864,3 +12864,11 @@ par porte ou bâti »
 - Supprimer une porte ou une vitre libère son ouverture : elle ne revient plus à la mise à jour du bâti.
 - Une pièce en verre choisie dans l'assemblage prend enfin la couleur de sélection (98-rendu-vue2-reel la repeignait en verre).
 - Tests : test_bati_options, tests/browser/bati-options.
+
+## V1.17.1 - Ajouter une vitre à une porte depuis son panneau (20/12/2026)
+
+Fred : « je peux modifier une vitre mais pas une porte pour ajouter une vitre par exemple ? »
+
+- Panneau d'une porte : « Vitre » avec ou sans, « Fermeture » et « Poignée », pour cette porte ou tout le bâti (`batOptVitre`).
+  Avant, il fallait passer par « Options de la porte… ».
+- Tests : test_bati_options (10), tests/browser/bati-options.
