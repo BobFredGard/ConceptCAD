@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1102 versions**, de `2026-09-28b` à `V1.25.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1103 versions**, de `2026-09-28b` à `V1.26.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13007,3 +13007,12 @@ Fred : « toutes les dents doivent être plus courtes de la moitié de l'épaiss
 
 - Le retrait de soudure vaut aussi pour les dents des parois, plus seulement pour celles du fond. Même réglage, demi-épaisseur au départ.
 - Tests : test_tolerie.
+
+## V1.26.0 - Lissage : courbes guides (20/12/2026)
+
+- **Courbes guides** (75-lissage-guides.js) : le lissage suit des courbes ouvertes (lignes, arcs, splines, esquisse 3D) d'une section à l'autre. Chacune touche toutes les sections, à 0,05 mm près, sans angle vif ni retour en arrière ; une esquisse peut en porter plusieurs. Avec une seule guide, le côté opposé ne bouge pas. Surface lisse seulement.
+- Le noyau ne connaît pas les guides : des sections intermédiaires passant par elles sont calculées, autant qu'il en faut pour les suivre à 0,003 mm. Un écart de plus de 0,02 mm est signalé. Sans guide, le calcul ne change pas.
+- Guide à côté d'une section, trop courte, croisée, choisie deux fois : le panneau dit laquelle et pourquoi. Supprimer l'esquisse d'une guide garde le lissage, qui signale la guide manquante.
+- Répétitions, scripts et pilotage MCP (`guides` de l'opération loft) prennent les guides.
+- **Correctif** : déplacer un point de passage d'une spline ne recalculait pas la pièce. Cause : skSig (20-70) ignorait les points et poignées des splines.
+- Tests : test_lissage_guides (volumes connus, écart aux guides, refus, répétition, spline déplacée).
