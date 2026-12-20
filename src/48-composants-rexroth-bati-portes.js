@@ -22,6 +22,7 @@ function batPgTypes(serie){const s=serie.split('-')[0];return batFlx(serie)?['XD
 function batPorteP(p){ // réglages des portes, complétés et bornés
   const R=PRF_SERIES[p.serie].R,L=batProfs(p.serie).filter(r=>Math.abs(r[2]-R)<0.1&&Math.abs(r[3]-R)<0.1),n=(v,a,b)=>{const q=parseFloat(String(v).replace(',','.'));return isFinite(q)?Math.min(b,Math.max(a,q)):'';};
   if(!L.some(r=>r[0]===p.porte))p.porte=(L.find(r=>r[0]===p.traverse)||L.find(r=>!r[7])||L[0])[0];
+  if(['non','une','deux','int'].indexOf(p.peq)<0)p.peq='int';if(p.peq==='int'&&!batInt(p.serie))p.peq='une'; // équerres des portes : cachées d'office, si le catalogue en a
   const T=batChTypes(p.serie);if(T.indexOf(p.charn)<0)p.charn=T[0]||'';
   p.nch=[2,3,4].indexOf(+p.nch)>=0?+p.nch:'';
   if(batFmTypes(p.serie).indexOf(p.ferm)<0)p.ferm='';
@@ -35,6 +36,9 @@ function batCh(p){ // charnière : {sp, jeu, len, fr(H point de l'axe à fleur d
     return {sp:flxSpec(ref),jeu:4,len:ref==='XFAH 110 B'?111:114,fr:(H,u,v,n)=>{const y=V.mul(n,-1),z=V.cross(v,y);return {o:V.add(H,V.add(V.mul(n,d-R/2),V.mul(z,-2))),x:v,y,z};}};}
   const T=REX_HNG[p.charn];
   return {sp:stdSpec('rexHinge',{type:p.charn,P:batChP(p.charn,R)}),jeu:T.jeu||REX_JEU,len:T.len,fr:(H,u,v,n)=>({o:H,x:u,y:V.cross(n,u),z:n})};
+}
+function batPeqL(serie){ // choix des équerres d'une porte
+  return (batInt(serie)?[['int','Intérieures, cachées dans les rainures']]:[]).concat([['une','Extérieures, une par angle'],['deux','Extérieures, deux par angle si la place le permet'],['non','Sans']]);
 }
 function batPgSpec(p){return batFlx(p.serie)?flxSpec(p.poig):stdSpec('rexHandle',{type:p.poig,col:'gris'});}
 function batFermJeu(p){return p.ferm?BAT_FM[p.ferm].jeu:batCh(p).jeu;} // écartement proposé côté fermeture

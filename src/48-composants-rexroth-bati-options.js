@@ -4,7 +4,7 @@
    Une porte est un sous-ensemble du bâti : doc.porte = {k clé, ks ouvertures ou droites réglées ensemble (les deux
    vantaux), lg, ht, occ pièces posées}. Ses réglages propres passent avant ceux du bâti : p.baies[i].o pour une
    ouverture équipée à la souris (clé « b » + numéro), p.po[esquisse:ligne] pour une droite « Charnière ». */
-const BAT_OP=['porte','charn','nch','ferm','ecart','poig','cote','vep','vmat','vjeu'];
+const BAT_OP=['porte','peq','charn','nch','ferm','ecart','poig','cote','vep','vmat','vjeu'];
 function batOptN(o,vit){ // réglages propres relus d'un fichier ou de la fenêtre ; vit : vitre oui / non gardée aussi
   const r={};if(!o||typeof o!=='object'||Array.isArray(o))return r;
   BAT_OP.forEach(k=>{const v=o[k];if(typeof v==='string'||(typeof v==='number'&&isFinite(v)))r[k]=v;});
@@ -13,7 +13,7 @@ function batOptN(o,vit){ // réglages propres relus d'un fichier ou de la fenêt
 function batAvec(p,o){
   // réglages du bâti, ceux de la porte par-dessus ; un choix devenu impossible (autre trame) rend la main au bâti
   const w=batOptN(o),K=Object.keys(w);if(!K.length)return p;
-  const q=batVitP(batPorteP(Object.assign({},p,w,{baies:[],po:{}}))),no=K.filter(k=>['porte','charn','ferm','poig','vep','vmat'].indexOf(k)>=0&&String(q[k])!==String(w[k]));
+  const q=batVitP(batPorteP(Object.assign({},p,w,{baies:[],po:{}}))),no=K.filter(k=>['porte','peq','charn','ferm','poig','vep','vmat'].indexOf(k)>=0&&String(q[k])!==String(w[k]));
   if(!no.length)return q;no.forEach(k=>{delete w[k];});return batAvec(p,w);
 }
 function batPorteNorm(d){
@@ -100,6 +100,7 @@ function batPanneau(p,o,cc,Note,Btns){ // → true si le panneau est complet (pa
     sel('vit','Vitre',[['','Sans'],['1','Avec, dans les rainures']],vit?'1':'',v=>batChange(R,p=>batOptVitre(p,R.ks,!!v,batTout)));
     if(!flx)sel('ferm','Fermeture',[['','Sans']].concat(batFmTypes(Q.serie).map(k=>[k,REX_LCK[k].lab])),Q.ferm,v=>met({ferm:v}));
     sel('poig','Poignée',[['','Sans']].concat(batPgTypes(Q.serie).map(k=>[k,flx?flxRow(k)[3]:REX_HDL[k].lab])),Q.poig,v=>met({poig:v}));
+    sel('peq','Équerres',batPeqL(Q.serie),Q.peq,v=>met({peq:v}));
   }
   if(vit){
     sel('vmat','Matière de la vitre',Object.keys(VIT_M).map(k=>[k,VIT_M[k][0]]),Q.vmat,v=>met({vmat:v}));

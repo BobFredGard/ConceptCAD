@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.17.1';
+const APP_VER='V1.17.2';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -32554,7 +32554,7 @@ function rexIcBody(kind,S,E,fS,fV,dS){
    Une porte est un sous-ensemble du bâti : doc.porte = {k clé, ks ouvertures ou droites réglées ensemble (les deux
    vantaux), lg, ht, occ pièces posées}. Ses réglages propres passent avant ceux du bâti : p.baies[i].o pour une
    ouverture équipée à la souris (clé « b » + numéro), p.po[esquisse:ligne] pour une droite « Charnière ». */
-const BAT_OP=['porte','charn','nch','ferm','ecart','poig','cote','vep','vmat','vjeu'];
+const BAT_OP=['porte','peq','charn','nch','ferm','ecart','poig','cote','vep','vmat','vjeu'];
 function batOptN(o,vit){ // réglages propres relus d'un fichier ou de la fenêtre ; vit : vitre oui / non gardée aussi
   const r={};if(!o||typeof o!=='object'||Array.isArray(o))return r;
   BAT_OP.forEach(k=>{const v=o[k];if(typeof v==='string'||(typeof v==='number'&&isFinite(v)))r[k]=v;});
@@ -32563,7 +32563,7 @@ function batOptN(o,vit){ // réglages propres relus d'un fichier ou de la fenêt
 function batAvec(p,o){
   // réglages du bâti, ceux de la porte par-dessus ; un choix devenu impossible (autre trame) rend la main au bâti
   const w=batOptN(o),K=Object.keys(w);if(!K.length)return p;
-  const q=batVitP(batPorteP(Object.assign({},p,w,{baies:[],po:{}}))),no=K.filter(k=>['porte','charn','ferm','poig','vep','vmat'].indexOf(k)>=0&&String(q[k])!==String(w[k]));
+  const q=batVitP(batPorteP(Object.assign({},p,w,{baies:[],po:{}}))),no=K.filter(k=>['porte','peq','charn','ferm','poig','vep','vmat'].indexOf(k)>=0&&String(q[k])!==String(w[k]));
   if(!no.length)return q;no.forEach(k=>{delete w[k];});return batAvec(p,w);
 }
 function batPorteNorm(d){
@@ -32650,6 +32650,7 @@ function batPanneau(p,o,cc,Note,Btns){ // → true si le panneau est complet (pa
     sel('vit','Vitre',[['','Sans'],['1','Avec, dans les rainures']],vit?'1':'',v=>batChange(R,p=>batOptVitre(p,R.ks,!!v,batTout)));
     if(!flx)sel('ferm','Fermeture',[['','Sans']].concat(batFmTypes(Q.serie).map(k=>[k,REX_LCK[k].lab])),Q.ferm,v=>met({ferm:v}));
     sel('poig','Poignée',[['','Sans']].concat(batPgTypes(Q.serie).map(k=>[k,flx?flxRow(k)[3]:REX_HDL[k].lab])),Q.poig,v=>met({poig:v}));
+    sel('peq','Équerres',batPeqL(Q.serie),Q.peq,v=>met({peq:v}));
   }
   if(vit){
     sel('vmat','Matière de la vitre',Object.keys(VIT_M).map(k=>[k,VIT_M[k][0]]),Q.vmat,v=>met({vmat:v}));
@@ -32743,6 +32744,7 @@ function batFormPortes(F,o){
   const {p,set,sel,lab}=F,flx=batFlx(p.serie),R=PRF_SERIES[p.serie].R;
   if(o.porte){
     sel('porte','Profilé des portes',batProfs(p.serie).filter(r=>Math.abs(r[2]-R)<0.1&&Math.abs(r[3]-R)<0.1).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),p.porte);
+    sel('peq','Équerres des portes',batPeqL(p.serie),p.peq);
     if(batChTypes(p.serie).length>1)sel('charn','Charnières',batChTypes(p.serie).map(k=>[k,REX_HNG[k].lab]),p.charn);
     sel('nch','Charnières par porte',[['','Automatique (3 au-delà de 1850 mm)'],['2','2'],['3','3'],['4','4']],String(p.nch));
     if(!flx)sel('ferm','Fermeture',[['','Sans']].concat(batFmTypes(p.serie).map(k=>[k,REX_LCK[k].lab+' — jeu '+stdF(BAT_FM[k].jeu)])),p.ferm);
@@ -32758,7 +32760,7 @@ function batFormPortes(F,o){
   if(o.vitre){
     sel('vmat','Matière des vitres',Object.keys(VIT_M).map(k=>[k,VIT_M[k][0]]),p.vmat);
     sel('vep','Épaisseur des vitres (mm)',Object.keys(vitT(p.serie)).map(k=>[k,k+' — profil de bordure '+(flx?vitT(p.serie)[k][0]:prfRef(vitT(p.serie)[k][0]))]),p.vep);
-    if(p.eq!=='non')F.num('vjeu','Jeu des découpes autour des équerres (mm)',50,0.5);
+    if(p.eq!=='non'||p.peq!=='non')F.num('vjeu','Jeu des découpes autour des équerres (mm)',50,0.5);
   }
 }
 function batOuvDlg(R){ // R (batRef) : porte ou vitre à reprendre tout de suite
@@ -32851,6 +32853,7 @@ function batPgTypes(serie){const s=serie.split('-')[0];return batFlx(serie)?['XD
 function batPorteP(p){ // réglages des portes, complétés et bornés
   const R=PRF_SERIES[p.serie].R,L=batProfs(p.serie).filter(r=>Math.abs(r[2]-R)<0.1&&Math.abs(r[3]-R)<0.1),n=(v,a,b)=>{const q=parseFloat(String(v).replace(',','.'));return isFinite(q)?Math.min(b,Math.max(a,q)):'';};
   if(!L.some(r=>r[0]===p.porte))p.porte=(L.find(r=>r[0]===p.traverse)||L.find(r=>!r[7])||L[0])[0];
+  if(['non','une','deux','int'].indexOf(p.peq)<0)p.peq='int';if(p.peq==='int'&&!batInt(p.serie))p.peq='une'; // équerres des portes : cachées d'office, si le catalogue en a
   const T=batChTypes(p.serie);if(T.indexOf(p.charn)<0)p.charn=T[0]||'';
   p.nch=[2,3,4].indexOf(+p.nch)>=0?+p.nch:'';
   if(batFmTypes(p.serie).indexOf(p.ferm)<0)p.ferm='';
@@ -32864,6 +32867,9 @@ function batCh(p){ // charnière : {sp, jeu, len, fr(H point de l'axe à fleur d
     return {sp:flxSpec(ref),jeu:4,len:ref==='XFAH 110 B'?111:114,fr:(H,u,v,n)=>{const y=V.mul(n,-1),z=V.cross(v,y);return {o:V.add(H,V.add(V.mul(n,d-R/2),V.mul(z,-2))),x:v,y,z};}};}
   const T=REX_HNG[p.charn];
   return {sp:stdSpec('rexHinge',{type:p.charn,P:batChP(p.charn,R)}),jeu:T.jeu||REX_JEU,len:T.len,fr:(H,u,v,n)=>({o:H,x:u,y:V.cross(n,u),z:n})};
+}
+function batPeqL(serie){ // choix des équerres d'une porte
+  return (batInt(serie)?[['int','Intérieures, cachées dans les rainures']]:[]).concat([['une','Extérieures, une par angle'],['deux','Extérieures, deux par angle si la place le permet'],['non','Sans']]);
 }
 function batPgSpec(p){return batFlx(p.serie)?flxSpec(p.poig):stdSpec('rexHandle',{type:p.poig,col:'gris'});}
 function batFermJeu(p){return p.ferm?BAT_FM[p.ferm].jeu:batCh(p).jeu;} // écartement proposé côté fermeture
@@ -33169,7 +33175,7 @@ const BAT_INB={6:'6 / 6',8:'R 8 / 8',10:'R 10 / 10'};
 const BAT_ART={'6-20':{art:'20x20'},'8-30':{art:'30x30',ver:'30x30v'},'10-40':{art:'40x40',ver:'40x40v'},'10-45':{art:'45x45',ver:'45x45v'},'10-60':{art:'60x60'}};
 const BAT_DEF={fix:'art',src:'box',L:1000,P:600,H:800,bas:100,etages:0,inter:0,non:[],serie:'10-45',montant:'45x45L',traverse:'45x45L',renfort:'45x45L',
   mode:'montants',turn:false,eq:'une',eqT:'',four:'kit',pieds:true,caps:'non',
-  porte:'',charn:'',nch:'',ferm:'',ecart:'',poig:'',cale:'cadre',cote:'', // portes : 48-composants-rexroth-bati-portes
+  porte:'',peq:'int',charn:'',nch:'',ferm:'',ecart:'',poig:'',cale:'cadre',cote:'', // portes : 48-composants-rexroth-bati-portes
   baies:[],po:{},vep:'',vmat:'pmma',vjeu:2,vport:false}; // ouvertures équipées à la souris, vitres : 48-composants-rexroth-bati-vitres
 const BAT_TOL=0.05;
 let batUi=null;
@@ -33404,14 +33410,15 @@ function batCalc(raw,o){
   }));
   if(gene)warns.push({lvl:'warn',txt:gene+' raccord(s) articulé(s) touchent une autre pièce : éloignez le renfort de l’angle.'});
   // ── équerres
-  if(p.eq!=='non'){
+  const eqDe=J=>J.s.porte&&J.s.porte===J.t.porte?PO.Q[J.s.porte].peq:p.eq; // V1.17.2 : les portes ont leur propre choix
+  if(joints.some(J=>eqDe(J)!=='non')){
     const kept=taken;let none=0,cach=0;
     const pose=(J,int)=>{ // → nombre de côtés équipés
       const {s,t,N,inn,h}=J,{sp:brk,A,B,W,dans}=int?batInt(p.serie):batBrk(p);
       const w3=V.cross(inn,t.d),cs=cells(2*half(s,w3)),ct=cells(2*half(t,w3)),C=cs.filter(a=>ct.some(b=>Math.abs(a-b)<0.1));
       const pos=V.dot(V.sub(N,t.a),t.d),sides=[1,-1].map(g=>{const z=V.mul(t.d,g);return {z,hs:half(s,z),av:g>0?t.z1-pos:pos-t.z0};});
       const vt=Math.abs(t.d[2])>0.99;sides.sort((a,b)=>vt?a.z[2]-b.z[2]:b.av-a.av); // sous la traverse d'abord
-      const want=p.eq==='deux'?2:1;let n=0;
+      const want=eqDe(J)==='deux'?2:1;let n=0;
       sides.forEach(q=>{
         if(n>=want||s.L<A||!openAt(s,q.z)||!openAt(t,inn))return;
         if(!dans&&q.av<q.hs+B-(int?10:0)-1e-6)return;
@@ -33431,8 +33438,8 @@ function batCalc(raw,o){
       return n;
     };
     joints.forEach(J=>{
-      if(J.s.ko||J.t.ko||pose(J,p.eq==='int'))return;
-      if(PO.did&&p.eq!=='int'&&batInt(p.serie)&&pose(J,true))cach++;else none++; // la porte prend la place de l'équerre : cachée dans la rainure
+      const m=eqDe(J);if(J.s.ko||J.t.ko||m==='non'||pose(J,m==='int'))return;
+      if(PO.did&&m!=='int'&&batInt(p.serie)&&pose(J,true))cach++;else none++; // la porte prend la place de l'équerre : cachée dans la rainure
     });
     if(cach)warns.push({lvl:'ok',txt:cach+' équerre(s) intérieure(s), cachée(s) dans la rainure, là où la porte prend la place.'});
     if(none)warns.push({lvl:'warn',txt:none+' jonction(s) sans équerre : pas la place, ou pas de rainure en face.'+(PO.did?' Autour d’une porte, il faut une fixation qui ne dépasse pas dans l’ouverture.':'')});

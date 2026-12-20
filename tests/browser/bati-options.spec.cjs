@@ -22,6 +22,11 @@ test('porte et vitre choisies dans l’arbre, options propres, tout le bâti, re
   // vitre enlevée puis remise depuis le panneau de la porte : la matière choisie est gardée
   await page.locator('#props [data-k=vit]').selectOption('');await expect.poll(V,{timeout:120000}).toBe('pmma');await page.waitForTimeout(600);await page.screenshot({path:'test-results/opt-6.png'});
   await page.locator('#props [data-k=vit]').selectOption('1');await expect.poll(V,{timeout:120000}).toBe('fume,fume,pmma');
+  // équerres de la porte : cachées d'office, extérieures au choix, puis retour
+  const EQ=()=>page.evaluate(()=>asm.comps.filter(c=>c.doc.porte).map(d=>d.occ.filter(o=>{const s=asmComp(o.comp).doc.std;return s&&s.cat==='rexBrk';}).length).join());
+  await expect(page.locator('#props [data-k=peq]')).toHaveValue('int');const eq0=await EQ();
+  await page.locator('#props [data-k=peq]').selectOption('une');await expect.poll(EQ,{timeout:120000}).not.toBe(eq0);await page.waitForTimeout(600);await page.screenshot({path:'test-results/opt-7.png'});
+  await page.locator('#props [data-k=peq]').selectOption('int');await expect.poll(EQ,{timeout:120000}).toBe(eq0);
   // options de la porte : fenêtre sur la bonne ouverture, réglée pour ces portes seulement
   await page.locator('#props button',{hasText:'Options de la porte'}).click();
   const f=k=>page.locator('#stdDlg [data-k='+k+']');await expect(f('type')).toHaveValue('2');await expect(f('tout')).toHaveValue('');await expect(f('vmat')).toHaveValue('fume');

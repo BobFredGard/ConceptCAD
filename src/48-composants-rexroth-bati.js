@@ -18,7 +18,7 @@ const BAT_INB={6:'6 / 6',8:'R 8 / 8',10:'R 10 / 10'};
 const BAT_ART={'6-20':{art:'20x20'},'8-30':{art:'30x30',ver:'30x30v'},'10-40':{art:'40x40',ver:'40x40v'},'10-45':{art:'45x45',ver:'45x45v'},'10-60':{art:'60x60'}};
 const BAT_DEF={fix:'art',src:'box',L:1000,P:600,H:800,bas:100,etages:0,inter:0,non:[],serie:'10-45',montant:'45x45L',traverse:'45x45L',renfort:'45x45L',
   mode:'montants',turn:false,eq:'une',eqT:'',four:'kit',pieds:true,caps:'non',
-  porte:'',charn:'',nch:'',ferm:'',ecart:'',poig:'',cale:'cadre',cote:'', // portes : 48-composants-rexroth-bati-portes
+  porte:'',peq:'int',charn:'',nch:'',ferm:'',ecart:'',poig:'',cale:'cadre',cote:'', // portes : 48-composants-rexroth-bati-portes
   baies:[],po:{},vep:'',vmat:'pmma',vjeu:2,vport:false}; // ouvertures équipées à la souris, vitres : 48-composants-rexroth-bati-vitres
 const BAT_TOL=0.05;
 let batUi=null;
@@ -253,14 +253,15 @@ function batCalc(raw,o){
   }));
   if(gene)warns.push({lvl:'warn',txt:gene+' raccord(s) articulé(s) touchent une autre pièce : éloignez le renfort de l’angle.'});
   // ── équerres
-  if(p.eq!=='non'){
+  const eqDe=J=>J.s.porte&&J.s.porte===J.t.porte?PO.Q[J.s.porte].peq:p.eq; // V1.17.2 : les portes ont leur propre choix
+  if(joints.some(J=>eqDe(J)!=='non')){
     const kept=taken;let none=0,cach=0;
     const pose=(J,int)=>{ // → nombre de côtés équipés
       const {s,t,N,inn,h}=J,{sp:brk,A,B,W,dans}=int?batInt(p.serie):batBrk(p);
       const w3=V.cross(inn,t.d),cs=cells(2*half(s,w3)),ct=cells(2*half(t,w3)),C=cs.filter(a=>ct.some(b=>Math.abs(a-b)<0.1));
       const pos=V.dot(V.sub(N,t.a),t.d),sides=[1,-1].map(g=>{const z=V.mul(t.d,g);return {z,hs:half(s,z),av:g>0?t.z1-pos:pos-t.z0};});
       const vt=Math.abs(t.d[2])>0.99;sides.sort((a,b)=>vt?a.z[2]-b.z[2]:b.av-a.av); // sous la traverse d'abord
-      const want=p.eq==='deux'?2:1;let n=0;
+      const want=eqDe(J)==='deux'?2:1;let n=0;
       sides.forEach(q=>{
         if(n>=want||s.L<A||!openAt(s,q.z)||!openAt(t,inn))return;
         if(!dans&&q.av<q.hs+B-(int?10:0)-1e-6)return;
@@ -280,8 +281,8 @@ function batCalc(raw,o){
       return n;
     };
     joints.forEach(J=>{
-      if(J.s.ko||J.t.ko||pose(J,p.eq==='int'))return;
-      if(PO.did&&p.eq!=='int'&&batInt(p.serie)&&pose(J,true))cach++;else none++; // la porte prend la place de l'équerre : cachée dans la rainure
+      const m=eqDe(J);if(J.s.ko||J.t.ko||m==='non'||pose(J,m==='int'))return;
+      if(PO.did&&m!=='int'&&batInt(p.serie)&&pose(J,true))cach++;else none++; // la porte prend la place de l'équerre : cachée dans la rainure
     });
     if(cach)warns.push({lvl:'ok',txt:cach+' équerre(s) intérieure(s), cachée(s) dans la rainure, là où la porte prend la place.'});
     if(none)warns.push({lvl:'warn',txt:none+' jonction(s) sans équerre : pas la place, ou pas de rainure en face.'+(PO.did?' Autour d’une porte, il faut une fixation qui ne dépasse pas dans l’ouverture.':'')});

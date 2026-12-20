@@ -49,6 +49,11 @@ const {loadApp}=require('./appvm.cjs');
     {const n=()=>asmInstances(b.id).filter(i=>batEstVitre(asmComp(i.comp))).length;batChange(R2,q=>batOptVitre(q,R2.ks,false,false));const x=n();batChange(R2,q=>batOptVitre(q,R2.ks,true,false));const y=n();batChange(R2,q=>batOptVitre(q,R2.ks,false,true));const z=n();
      const q=batOptVitre(batP({baies:[{c:[.5,0,.5],n:AV,type:'g'},{c:[.5,1,.5],n:[0,1,0],type:'d'},{c:[0,.5,.5],n:[-1,0,0],type:'fixe'}]}),['b2'],true,false).baies.map(w=>w.vit).join();
      A(x===0&&y===2&&z===0&&q==='false,true,true','10 : vitre ajoutée ou enlevée dans une porte, ou dans toutes',[x,y,z,q]);}
+    {const bk=o=>{const c=batCalc(raw,Object.assign({},P,{baies:[face(raw,AV,{type:'g',vit:true},P)]},o)),B=c.parts.filter(q=>q.k==='brk');return [c.parts.filter(q=>q.k==='brk'&&q.no&&q.g.int).length,B.filter(q=>q.no&&!q.g.int).length,B.filter(q=>!q.no&&!q.g.int).length>0,c.warns.filter(w=>/sans équerre/.test(w.txt)).length,c.parts.find(q=>q.k==='vitre').sp.vit.coins.flat().length];};
+     const a=bk({}),e=bk({peq:'une'}),n=bk({peq:'non'}),z=bk({eq:'non'});
+     A(a[0]>=4&&!a[1]&&a[2]&&!a[3]&&!e[0]&&e[1]===4&&!n[0]&&!n[1]&&!n[3]&&z[0]>=4&&!z[2],'11 : équerres de porte cachées d’office, extérieures ou sans au choix, à part du bâti',[a,e,n,z]);
+     A(batP({serie:'XF-30'}).peq==='une'&&batP({serie:'XC-44'}).peq==='int'&&batP({serie:'6-20'}).peq==='int','11b : trame sans équerre intérieure : extérieure');
+     batChange(R2,q=>Object.assign(batOptCible(q,R2.ks[0]),{peq:'une'}));const T=portes(b).map(d=>d.occ.filter(o=>asmComp(o.comp).doc.std.cat==='rexBrk').length);A(T[0]===4&&T[1]===0,'11c : une seule porte changée',T);}
     {const q=batAvec(batP({serie:'10-45',poig:'p133'}),{poig:'n’existe pas',vmat:'pc',ecart:'3,5'});A(q.poig==='p133'&&q.vmat==='pc'&&q.ecart===3.5,'9 : choix impossible : celui du bâti reprend',[q.poig,q.vmat,q.ecart]);}
     return out;
   `;

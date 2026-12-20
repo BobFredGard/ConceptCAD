@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1088 versions**, de `2026-09-28b` à `V1.17.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1089 versions**, de `2026-09-28b` à `V1.17.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12872,3 +12872,12 @@ Fred : « je peux modifier une vitre mais pas une porte pour ajouter une vitre p
 - Panneau d'une porte : « Vitre » avec ou sans, « Fermeture » et « Poignée », pour cette porte ou tout le bâti (`batOptVitre`).
   Avant, il fallait passer par « Options de la porte… ».
 - Tests : test_bati_options (10), tests/browser/bati-options.
+
+## V1.17.2 - Équerres des portes : cachées d'office, ou au choix (20/12/2026)
+
+Fred : « Pour les portes, il faudrait favoriser les types d'équerre interne ou avoir le choix »
+
+- Réglage `peq`, à part de celui du bâti (`eq`) : intérieures d'office, extérieures (une ou deux), sans ; par porte ou pour tout le bâti.
+- Trames sans équerre intérieure au catalogue (FlexLink XF, XD) : extérieures.
+- Un bâti d'avant prend les équerres cachées dans ses portes à sa prochaine mise à jour.
+- Tests : test_bati_options (11).

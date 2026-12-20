@@ -73,6 +73,7 @@ function batFormPortes(F,o){
   const {p,set,sel,lab}=F,flx=batFlx(p.serie),R=PRF_SERIES[p.serie].R;
   if(o.porte){
     sel('porte','Profilé des portes',batProfs(p.serie).filter(r=>Math.abs(r[2]-R)<0.1&&Math.abs(r[3]-R)<0.1).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),p.porte);
+    sel('peq','Équerres des portes',batPeqL(p.serie),p.peq);
     if(batChTypes(p.serie).length>1)sel('charn','Charnières',batChTypes(p.serie).map(k=>[k,REX_HNG[k].lab]),p.charn);
     sel('nch','Charnières par porte',[['','Automatique (3 au-delà de 1850 mm)'],['2','2'],['3','3'],['4','4']],String(p.nch));
     if(!flx)sel('ferm','Fermeture',[['','Sans']].concat(batFmTypes(p.serie).map(k=>[k,REX_LCK[k].lab+' — jeu '+stdF(BAT_FM[k].jeu)])),p.ferm);
@@ -88,7 +89,7 @@ function batFormPortes(F,o){
   if(o.vitre){
     sel('vmat','Matière des vitres',Object.keys(VIT_M).map(k=>[k,VIT_M[k][0]]),p.vmat);
     sel('vep','Épaisseur des vitres (mm)',Object.keys(vitT(p.serie)).map(k=>[k,k+' — profil de bordure '+(flx?vitT(p.serie)[k][0]:prfRef(vitT(p.serie)[k][0]))]),p.vep);
-    if(p.eq!=='non')F.num('vjeu','Jeu des découpes autour des équerres (mm)',50,0.5);
+    if(p.eq!=='non'||p.peq!=='non')F.num('vjeu','Jeu des découpes autour des équerres (mm)',50,0.5);
   }
 }
 function batOuvDlg(R){ // R (batRef) : porte ou vitre à reprendre tout de suite
