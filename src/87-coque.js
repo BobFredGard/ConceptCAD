@@ -64,6 +64,7 @@ function coqueClearHl(){
 function coquePaint(){
   coqueClearHl();
   if(!coqueMode)return;
+  if(coqueMode.kind==='tole'){tolPeindre();return;} // tôlerie (87-tolerie-panneau)
   coqueGroup=facesHlGroup(coqueMode.faces,0xff453a,'coqueFaces');
 }
 function facesHlGroup(faces,hex,name){
@@ -186,6 +187,7 @@ function coqueApresRejeu(){
   // La pièce vient d'être redessinée pendant la modification (réponse d'un calcul de fond) : rangs et surbrillance refaits
   if(!occLive||!occLive.shape)return;
   coqueMode._stats=coqueMarkByPosition();
+  if(coqueMode.kind==='tole'){tolMaj();return;}
   if(coqueMode.del){
     coqueDelTri();
     const att=delWkPending()>0; // une suppression précédente se calcule encore : rien n'est perdu pour l'instant
@@ -201,6 +203,7 @@ function coqueMarkByPosition(){
   // une seule face problématique effaçait toute la surbrillance. Retourne le bilan.
   const st={ok:0,ko:0};
   if(!coqueMode||!occLive||!occLive.shape)return st;
+  if(coqueMode.kind==='tole')return tolMarquer();
   coqueOrdIdx=new Map();
   try{
     (coqueMode.faces||[]).forEach(r=>{
@@ -233,6 +236,7 @@ function coquePreviewRemove(){
 function coquePreviewUpdate(){
   try{
     if(!coqueMode||coqueMode.del){coquePreviewRemove();return;}
+    if(coqueMode.kind==='tole'){tolApercu();return;}
     if(coqueMode.kind==='souffle'){coqueSoufPreview();return;}
     const faces=coqueMode.faces||[];
     const t=+coqueMode.thick||0;
@@ -297,7 +301,7 @@ function coquePreviewShow(sh){
     try{refreshParts();}catch(e){}
   }catch(e){coquePreviewRemove();}
 }
-function enterCoqueMode(editF){
+function enterCoqueMode(editF,genre){ // genre 'tole' : bouton Tôlerie
   if(skEdit)return;
   const editing=(editF&&(editF.type==='xshell'||editF.type==='xdelface'))?editF:null;
   const del=!!(editing&&editing.type==='xdelface');
@@ -314,6 +318,7 @@ function enterCoqueMode(editF){
   if(draftMode)exitDraftMode(true);
   coqueMode={faces:[],thick:2,editing:editing?editing.id:null,kind:'evid',dist:SOUF_DEF.dist,pont:SOUF_DEF.pont,lis:SOUF_DEF.lis,flip:false,plein:false};
   if(del)coqueMode.del=true;
+  if(genre==='tole'&&!editing)tolEntrer(coqueMode);
   if(editing&&editing.kind==='souffle'){
     // coque soufflée (87-coque-souffle) : mêmes réglages que la fonction
     coqueMode.kind='souffle';
@@ -330,6 +335,7 @@ function enterCoqueMode(editF){
     coqueMode.faces=(editing.faces||[]).map((r,i)=>{const c=coqueCleanRef(r);if(c)c._rang=i;return c;}).filter(Boolean);
     coqueMode._ecartees=avant-coqueMode.faces.length;
     if(!del){coqueMode.thick=(+editing.thick>0)?+editing.thick:2;parFxFrom(editing,coqueMode,['thick','dist','pont','lis']);}
+    if(editing.kind==='tole')tolEntrer(coqueMode,editing);
     occSkipFeat=editing.id;
     tlEditLock(editing); // arbre bloqué sur la coque : seules les opérations précédentes rejouées
     if(!occExactForTool(true)){occSkipFeat=null;coqueMode=null;tlEditUnlock();faceEl.textContent=(del?'Suppression de face':'Coque')+' : recalcul impossible.';return;} // rejeu sans la fonction (un STEP resté seul compris)
@@ -339,6 +345,7 @@ function enterCoqueMode(editF){
     const ip=coqueMode.faces.findIndex(r=>r._perdue);coqueMode.remp=ip>=0?ip:null;
     if(del){coqueApresRejeu();coqueMode._depart=coqueMode.faces.slice();}
   }
+  if(coqueMode.kind==='tole'){tolMaj();tolDire();return;}
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   if(del){
     faceEl.innerHTML='<b>⌫ Édition « '+editing.name+' »</b><br><span class="note">Cliquez d\'autres faces à '+
@@ -385,6 +392,7 @@ function coqueRempHelp(){
 }
 function coqueToggle(e){
   if(!coqueMode)return;
+  if(coqueMode.kind==='tole'){tolClic(e);return;}
   const hit=coqueFaceUnder(e);
   if(!hit){faceEl.textContent=(coqueMode.del?'Suppression de face':'Coque')+' : cliquez une face du solide exact.';return;}
   hit.ref._ord=hit.ord;
@@ -420,6 +428,7 @@ function coqueHover(e){
 function renderCoquePanel(){
   const p=document.getElementById('props');if(!p)return;
   p.innerHTML='';if(!coqueMode)return;
+  if(coqueMode.kind==='tole'){renderTolPanel(p);return;}
   const ed=coqueMode.editing;
   const h=document.createElement('div');h.className='pnl-h';
   const del=!!coqueMode.del;
@@ -520,6 +529,7 @@ function renderCoquePanel(){
 function coqueApply(){
   if(!coqueMode)return;
   if(coqueMode.del){delFaceApply();return;}
+  if(coqueMode.kind==='tole'){tolAppliquer();return;}
   if(coqueMode.kind==='souffle'){coqueSoufApply();return;}
   if(!(coqueMode.faces||[]).length){faceEl.textContent='Coque : retenez au moins une face à retirer (l\'ouverture).';return;}
   const t=+coqueMode.thick||0;

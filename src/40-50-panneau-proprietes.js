@@ -133,6 +133,7 @@ function renderProps(){
       return;
     }
     /* — coque — */
+    if(tolEst(f)){tolProps(p,f);visDel(f);return;} // tôlerie (87-tolerie-panneau)
     if(f.type==='xshell'&&f.kind==='souffle'){soufProps(p,f);visDel(f);return;} // coque soufflée (87-coque-souffle)
     if(f.type==='xshell'){
       pH('Coque (évidage)');

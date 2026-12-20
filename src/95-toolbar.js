@@ -121,6 +121,7 @@ $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletM
 $('btnRepeat').onclick=()=>{if(repMode)exitRepMode();else enterRepMode();};
 if($('btnMoveFace'))$('btnMoveFace').onclick=()=>{if(mvMode)exitMoveFaceMode();else{if(filMode||filModeX)exitFilletMode(true);}enterMoveFaceMode();};
 if($('btnDraft'))$('btnDraft').onclick=()=>{if(draftMode)exitDraftMode();else{if(filMode||filModeX)exitFilletMode(true);if(coqueMode)coqueSortie();}enterDraftMode();};
+if($('btnTole'))$('btnTole').onclick=()=>{const la=coqueMode&&coqueMode.kind==='tole'&&!coqueMode.editing;if(la){exitCoqueMode();return;}if(coqueMode)coqueSortie();if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);enterCoqueMode(null,'tole');}; // tôlerie (87-tolerie-panneau)
 if($('btnCoque'))$('btnCoque').onclick=()=>{if(coqueMode&&!coqueMode.del)exitCoqueMode();else{if(coqueMode)coqueSortie();if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);}enterCoqueMode();};
 $('btnFit').onclick=()=>viewFitAll(); // V1.0.7 : la vue enregistrée du fichier est oubliée
 $('btnSelfTest').onclick=runSelfTests;

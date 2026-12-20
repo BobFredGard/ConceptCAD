@@ -364,6 +364,7 @@ const MF_IC={
   move:'<path d="M12 3v18M3 12h18"/><path d="M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
   draft:'<path d="M8 4h8l4 16H4z"/><path d="M12 4v16" stroke-dasharray="2 2"/>',
   shell:'<path d="M3 6v14h18V6"/><path d="M7 6v10h10V6"/>',
+  tole:'<path d="M3 5v11a3 3 0 0 0 3 3h15"/><path d="M7 5v8a2 2 0 0 0 2 2h12"/>',
   split:'<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path d="M2 13h20" stroke-dasharray="3 2"/>',
   pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
   combine:'<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
@@ -491,7 +492,7 @@ const MF_CAO=[
     ['cgAxis','Axe',()=>cgStart('axis'),'Axe de construction : arête, cylindre, 2 points, intersection de plans, normal à un plan'],
     ['cgPoint','Point',()=>cgStart('point'),'Point de construction : sommet, centre, coordonnées, intersection axe / plan'],
     ['cgFrame','Repère',()=>cgStart('frame'),'Repère de construction : origine + Z + X, sur un plan ou une face, par 3 points']]],
-  ['Modifier',[['fillet','Congé','btnFillet'],['chamfer','Chanfrein','btnChamfer'],['face','Face','btnMoveFace'],['draft','Dépouille','btnDraft'],['shell','Coque','btnCoque'],['thread','Filetage','btnThread'],['split','Scinder','btnSplit']]],
+  ['Modifier',[['fillet','Congé','btnFillet'],['chamfer','Chanfrein','btnChamfer'],['face','Face','btnMoveFace'],['draft','Dépouille','btnDraft'],['shell','Coque','btnCoque'],['tole','Tôlerie','btnTole'],['thread','Filetage','btnThread'],['split','Scinder','btnSplit']]],
   ['Ensembles',[['pattern','Répétition','btnRepeat'],['combine','Combiner','btnCombine'],['move','Déplacer','btnBodyMove'],['scale','Échelle','btnBodyScale'],['mirror','Symétrie','btnBodyMirror'],['params','Paramètres','btnParams']]],
   ['Fichier',[['import','Importer','btnImport'],['import','Dériver','btnDerive'],['export','STEP','btnExportStep'],['export','STL','btnExportStl'],['export','OBJ','btnExportObj'],['export','FreeCAD','btnExportFcstd'],['export','Dossier','btnExportPack']]]
 ];
@@ -749,7 +750,7 @@ function mfRibCaoActive(){
   if(fm||fx)on.add(fx&&fx.kind==='chamfer'?'Modifier/Chanfrein':'Modifier/Congé');
   if(g(()=>mvMode))on.add('Modifier/Face');
   if(g(()=>draftMode))on.add('Modifier/Dépouille');
-  if(g(()=>coqueMode))on.add('Modifier/Coque');
+  if(g(()=>coqueMode))on.add(g(()=>coqueMode.kind)==='tole'?'Modifier/Tôlerie':'Modifier/Coque');
   if(g(()=>threadPick))on.add('Modifier/Filetage');
   if(g(()=>splitMode))on.add('Modifier/Scinder');
   if(g(()=>repMode))on.add('Ensembles/Répétition');
@@ -764,6 +765,7 @@ function mfRibCaoActive(){
       else if(f.orj||f.orjRing)on.add('Créer/Joint');
       else if(f.type==='hole'&&f.place)on.add('Créer/Normal'); // perçage normal à une face (76-percage-normal)
       else if(f.type==='xfillet'||f.type==='fillet')on.add(f.chamfer?'Modifier/Chanfrein':'Modifier/Congé');
+      else if(tolEst(f))on.add('Modifier/Tôlerie');
       else if(MF_RIB_FEAT[f.type])on.add(MF_RIB_FEAT[f.type]);
     }
   }

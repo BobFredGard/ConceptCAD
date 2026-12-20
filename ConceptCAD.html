@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.19.0';
+const APP_VER='V1.20.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -5600,6 +5600,7 @@ function occUnifyCutSeams(res,prev,tool){
 // à partir de FACES, pas la conversion solide→évidé : son ctor exigeait 2 params
 // (« invalid number of parameters (1) ») et l'opération n'avait aucun sens ici.
 function shellName(f){
+  if(f&&f.kind==='tole')return tolName(f); // tôlerie (87-tolerie)
   if(f&&f.kind==='souffle')return soufName(f); // coque soufflée (87-coque-souffle)
   const t=String(Math.round((+f.thick||0)*100)/100).replace('.',',');
   return `Coque ${t} mm · ${(f.faces||[]).length} face(s) retirée(s)`;
@@ -5779,6 +5780,7 @@ function occApplyCoque(result,f){
   // Rejoue l'évidage. Retourne {shape,warnings} comme occApplyDraft/occApplyMoveFace.
   // Les refs durables `f.faces` ne sont JAMAIS écrasées (même règle que le
   // dépouillage : des handles dans le document casseraient les rejeux suivants).
+  if(f.kind==='tole')return occApplyTole(result,f); // tôlerie (87-tolerie)
   if(f.kind==='souffle')return occApplySouffle(result,f); // coque soufflée (87-coque-souffle)
   const warnings=[];
   const t=+f.thick||0;
@@ -12455,6 +12457,7 @@ function featSig(f){
     // sans elles le cache réappliquerait l'ancien évidage après un changement.
     const q=r=>r?((r.pos||[]).map(v=>(+v).toFixed(2)).join(',')+'/'+(r.n||[]).map(v=>(+v).toFixed(3)).join(',')+'/'+(r.dim||[]).map(v=>(+v).toFixed(2)).join(',')):'?';
     s+='|t'+(+f.thick||0)+'|'+((f.faces||[]).map(q).join(';'));
+    if(f.kind==='tole')s+='|tole'+tolSig(f);
     if(f.kind==='souffle')s+='|souffle'+soufSig(f); // distance, creux enjambés, sens, bloc plein, pas
   }else if(f.type==='repeat'){
     s+='|'+(f.base||[]).join(',')+'|'+(+f.copies||1)+'|'+(+f.dist||0)+'|'+(+f.angle||0)+'|'+(f.axis||f.plane||'')+'|'+JSON.stringify(f.planeN||null)+'|'+(f.plane2||'')+'|'+JSON.stringify(f.planeN2||null)
@@ -17184,7 +17187,7 @@ function featIconOf(f){
   if(f.type==='bmirror')return f._err?'⚠':'◫';
   if(f.type==='xdelface')return f._calc?'⏳':((f._m&&f._m.m<f._m.t)||f._err)?'⚠':'⌫'; // ⏳ : calcul au worker (21)
   if(f.type==='xdraft')return ((f._m&&f._m.m<f._m.t)||f._err||f._thin)?'⚠':'📐';
-  if(f.type==='xshell')return ((f._m&&f._m.m<f._m.t)||f._err)?'⚠':f.kind==='souffle'?'🎈':'🥚';
+  if(f.type==='xshell')return ((f._m&&f._m.m<f._m.t)||f._err)?'⚠':f.kind==='tole'?'📐':f.kind==='souffle'?'🎈':'🥚';
   if(f.type==='xsplit')return ((f._m&&f._m.m<f._m.t)||f._err)?'⚠':'✂';
   return '◧';
 }
@@ -17247,6 +17250,7 @@ function repCanFeatureHint(f){
   if(f.type==='bmirror')return bmirName(f);
   if(f.type==='xdelface')return 'Suppression · '+(f.faces||[]).length+' face(s)';
   if(f.type==='xdraft')return 'Dépouillage · '+draftAngleEff(f).toFixed(1).replace('.',',').replace('-','−')+'° · '+(f.faces||[]).length+' face(s)';
+  if(f.type==='xshell'&&f.kind==='tole')return tolName(f);
   if(f.type==='xshell'&&f.kind==='souffle')return soufName(f);
   if(f.type==='xshell')return 'Coque · '+String(Math.round((+f.thick||0)*100)/100).replace('.',',')+' mm · '+(f.faces||[]).length+' face(s) retirée(s)';
   if(f.type==='xsplit')return splitName(f);
@@ -19369,6 +19373,7 @@ function renderProps(){
       return;
     }
     /* — coque — */
+    if(tolEst(f)){tolProps(p,f);visDel(f);return;} // tôlerie (87-tolerie-panneau)
     if(f.type==='xshell'&&f.kind==='souffle'){soufProps(p,f);visDel(f);return;} // coque soufflée (87-coque-souffle)
     if(f.type==='xshell'){
       pH('Coque (évidage)');
@@ -19963,7 +19968,7 @@ function tlbSvgKey(s){
     case 'combine':return ['combine',f.mode==='cut'?'cut':'mod',f.mode==='cut'];
     case 'xmove':case 'xdelface':return ['face','mod'];
     case 'xdraft':return ['draft','mod'];
-    case 'xshell':return ['shell','cut'];
+    case 'xshell':return f.kind==='tole'?['tole','mod']:['shell','cut'];
     case 'xsplit':return ['split','mod'];
     case 'bmove':return ['move','mod'];
     case 'bremove':return ['body','cut',true];
@@ -62400,6 +62405,7 @@ function coqueClearHl(){
 function coquePaint(){
   coqueClearHl();
   if(!coqueMode)return;
+  if(coqueMode.kind==='tole'){tolPeindre();return;} // tôlerie (87-tolerie-panneau)
   coqueGroup=facesHlGroup(coqueMode.faces,0xff453a,'coqueFaces');
 }
 function facesHlGroup(faces,hex,name){
@@ -62522,6 +62528,7 @@ function coqueApresRejeu(){
   // La pièce vient d'être redessinée pendant la modification (réponse d'un calcul de fond) : rangs et surbrillance refaits
   if(!occLive||!occLive.shape)return;
   coqueMode._stats=coqueMarkByPosition();
+  if(coqueMode.kind==='tole'){tolMaj();return;}
   if(coqueMode.del){
     coqueDelTri();
     const att=delWkPending()>0; // une suppression précédente se calcule encore : rien n'est perdu pour l'instant
@@ -62537,6 +62544,7 @@ function coqueMarkByPosition(){
   // une seule face problématique effaçait toute la surbrillance. Retourne le bilan.
   const st={ok:0,ko:0};
   if(!coqueMode||!occLive||!occLive.shape)return st;
+  if(coqueMode.kind==='tole')return tolMarquer();
   coqueOrdIdx=new Map();
   try{
     (coqueMode.faces||[]).forEach(r=>{
@@ -62569,6 +62577,7 @@ function coquePreviewRemove(){
 function coquePreviewUpdate(){
   try{
     if(!coqueMode||coqueMode.del){coquePreviewRemove();return;}
+    if(coqueMode.kind==='tole'){tolApercu();return;}
     if(coqueMode.kind==='souffle'){coqueSoufPreview();return;}
     const faces=coqueMode.faces||[];
     const t=+coqueMode.thick||0;
@@ -62633,7 +62642,7 @@ function coquePreviewShow(sh){
     try{refreshParts();}catch(e){}
   }catch(e){coquePreviewRemove();}
 }
-function enterCoqueMode(editF){
+function enterCoqueMode(editF,genre){ // genre 'tole' : bouton Tôlerie
   if(skEdit)return;
   const editing=(editF&&(editF.type==='xshell'||editF.type==='xdelface'))?editF:null;
   const del=!!(editing&&editing.type==='xdelface');
@@ -62650,6 +62659,7 @@ function enterCoqueMode(editF){
   if(draftMode)exitDraftMode(true);
   coqueMode={faces:[],thick:2,editing:editing?editing.id:null,kind:'evid',dist:SOUF_DEF.dist,pont:SOUF_DEF.pont,lis:SOUF_DEF.lis,flip:false,plein:false};
   if(del)coqueMode.del=true;
+  if(genre==='tole'&&!editing)tolEntrer(coqueMode);
   if(editing&&editing.kind==='souffle'){
     // coque soufflée (87-coque-souffle) : mêmes réglages que la fonction
     coqueMode.kind='souffle';
@@ -62666,6 +62676,7 @@ function enterCoqueMode(editF){
     coqueMode.faces=(editing.faces||[]).map((r,i)=>{const c=coqueCleanRef(r);if(c)c._rang=i;return c;}).filter(Boolean);
     coqueMode._ecartees=avant-coqueMode.faces.length;
     if(!del){coqueMode.thick=(+editing.thick>0)?+editing.thick:2;parFxFrom(editing,coqueMode,['thick','dist','pont','lis']);}
+    if(editing.kind==='tole')tolEntrer(coqueMode,editing);
     occSkipFeat=editing.id;
     tlEditLock(editing); // arbre bloqué sur la coque : seules les opérations précédentes rejouées
     if(!occExactForTool(true)){occSkipFeat=null;coqueMode=null;tlEditUnlock();faceEl.textContent=(del?'Suppression de face':'Coque')+' : recalcul impossible.';return;} // rejeu sans la fonction (un STEP resté seul compris)
@@ -62675,6 +62686,7 @@ function enterCoqueMode(editF){
     const ip=coqueMode.faces.findIndex(r=>r._perdue);coqueMode.remp=ip>=0?ip:null;
     if(del){coqueApresRejeu();coqueMode._depart=coqueMode.faces.slice();}
   }
+  if(coqueMode.kind==='tole'){tolMaj();tolDire();return;}
   coquePaint();coquePreviewUpdate();renderCoquePanel();
   if(del){
     faceEl.innerHTML='<b>⌫ Édition « '+editing.name+' »</b><br><span class="note">Cliquez d\'autres faces à '+
@@ -62721,6 +62733,7 @@ function coqueRempHelp(){
 }
 function coqueToggle(e){
   if(!coqueMode)return;
+  if(coqueMode.kind==='tole'){tolClic(e);return;}
   const hit=coqueFaceUnder(e);
   if(!hit){faceEl.textContent=(coqueMode.del?'Suppression de face':'Coque')+' : cliquez une face du solide exact.';return;}
   hit.ref._ord=hit.ord;
@@ -62756,6 +62769,7 @@ function coqueHover(e){
 function renderCoquePanel(){
   const p=document.getElementById('props');if(!p)return;
   p.innerHTML='';if(!coqueMode)return;
+  if(coqueMode.kind==='tole'){renderTolPanel(p);return;}
   const ed=coqueMode.editing;
   const h=document.createElement('div');h.className='pnl-h';
   const del=!!coqueMode.del;
@@ -62856,6 +62870,7 @@ function renderCoquePanel(){
 function coqueApply(){
   if(!coqueMode)return;
   if(coqueMode.del){delFaceApply();return;}
+  if(coqueMode.kind==='tole'){tolAppliquer();return;}
   if(coqueMode.kind==='souffle'){coqueSoufApply();return;}
   if(!(coqueMode.faces||[]).length){faceEl.textContent='Coque : retenez au moins une face à retirer (l\'ouverture).';return;}
   const t=+coqueMode.thick||0;
@@ -62902,6 +62917,797 @@ function delFaceApply(){
   const bad=f&&(f._err||(f._m&&f._m.m<f._m.t));
   faceEl.textContent=f?(f._calc?f.name+' : calcul en cours… (abandon au bout de '+Math.round(DEL_WK_DELAI/1000)+' s).':bad?'Suppression de face : le noyau n\'a pas pu refermer le solide — voir ⚠ dans l\'arbre (Ctrl+Z pour annuler).':f.name+' : mise à jour enregistrée.'):'Suppression de face : fonction introuvable.';
   });
+}
+
+/* ═══════════════ 87-tolerie-deplie.js — tolerie deplie ═══════════════ */
+/* ---------- tôlerie : déplié (V1.20.0) ----------
+   tolDeplier(solide fini, fonction) → {ep,kf,W,H,aire,contours:[[entités]],plis:[{a,b,deg,haut,rin,lon}]}
+     entités : {t:'L',a,b} · {t:'A',c,r,a0,a1 (rad, sens direct)} · {t:'C',c,r} · {t:'P',p} ; contours[0] = extérieur ; mm, y vers le haut.
+   Lu sur la pièce FINIE : un trou percé après la tôlerie, même en travers d'un pli, y est. Vue du côté de la face à plat.
+   Un contour = les bords des faces et des plis déroulés, moins les lignes communes. */
+function tolDeplier(shape,f){
+  const bin=[],m={};
+  try{
+    const T=m.T=tolLire(shape,bin);tolMesures(shape,T);
+    // la face à plat : même plan que celle choisie, la plus grande ; sinon la plus grande face plane
+    const pl=T.F.filter(q=>q.n),aire=q=>Math.abs(occFaceArea(q.f)),grande=L=>L.reduce((a,q)=>!a||aire(q)>aire(a)?q:a,null);
+const surPlan=(b,dp)=>b&&grande(pl.filter(q=>occDot3(q.n,b.n)>0.9999&&Math.abs(occDot3(occSub3(q.loops[0].segs[0].p[0],b.pos),b.n))<dp));
+    const B=surPlan(f._base,0.01)||surPlan(f.base,0.01)||surPlan(f.base,1e9)||grande(pl);
+    if(!B)throw tolErr('aucune face plane');
+    m.base=B.i;m.ep=(f.deja&&tolEpaisseur(T,B))||+f.thick;
+    const G=m.G=tolGraphe(T,{base:B.i,ouvertes:new Set(),ep:m.ep,ronds:true});
+    if(G.liens.length!==G.faces.length-1)throw tolErr('la tôle est refermée sur elle-même : fendez une arête');
+    const plaques=tolPlaques(m,new Set(G.liens));plaques.forEach(P=>{P.segs=P.brut;});
+    const bout=(i,l)=>{const P=plaques.get(i);return tol3(P.R,P.brut.find(s=>s.joint===l).p[0]);};
+    const plis=G.liens.map(l=>{
+      const a=T.A[l.ea[0]].pts,d=tolNorm(occSub3(a[1],a[0]));
+      return l.th<1e-4?{l,d,th:0,seg:[]}:{l,d,th:l.th,rs:l.r,rin:Math.max(0,l.conv?l.r-m.ep:l.r),conv:l.conv,seg:[],pa:bout(l.a,l),pb:bout(l.b,l)};
+    });
+    const poses=tolPoser(m,plaques,plis,f.kf),S=[],out={ep:m.ep,kf:tolNb(f.kf,TOL_DEF.kf),plis:[]};
+    plaques.forEach((P,i)=>{const t=poses.get(i);[P.brut].concat(P.trous).forEach(L=>L.forEach(s=>{if(!s.joint)S.push({p:s.p.map(p=>poses.ap(t,p)),cr:s.cr});}));});
+    plis.forEach(p=>{
+      if(!p.th)return;
+      const c=T.F[p.l.cy],ax=p.d,BA=p.plat.BA,communes=new Set(p.l.ea.concat(p.l.eb)),n0=T.F[p.de].n.map(x=>p.conv?x:-x),n1=T.F[p.vers].n.map(x=>p.conv?x:-x);
+      const ec=s=>Math.hypot(...occSub3(tolTourne(n0,ax,s*p.th),n1)),sg=ec(1)<ec(-1)?1:-1,e1=occCross3(ax,n0);
+      const pt=q=>{const w=occSub3(q,c.s.p);let a=sg*Math.atan2(occDot3(w,e1),occDot3(w,n0));if(a<-0.01)a+=2*Math.PI;return [occDot3(q,ax),a/p.th*BA];};
+      const tours=p.l.cys.flatMap(j=>T.F[j].loops).map(L=>L.segs.map(s=>({e:s.e,p:s.p.map(pt)})));
+      tours.forEach(L=>L.forEach(s=>{if(!communes.has(s.e))S.push({p:tolDroit(s.p.map(([u,w])=>tolSurPli(p,u,w)))});}));
+      p.seg=p.l.cys.map(j=>{const u=T.F[j].loops[0].segs.flatMap(s=>s.p.map(q=>occDot3(q,ax)));return {lo:Math.min(...u),hi:Math.max(...u)};});
+      // ligne de pli au milieu, coupée par les trous
+      const us=[],mi=BA/2;tours.forEach(L=>L.forEach(s=>{for(let i=0;i+1<s.p.length;i++){const a=s.p[i],b=s.p[i+1];if((a[1]>mi)!==(b[1]>mi))us.push(a[0]+(b[0]-a[0])*(mi-a[1])/(b[1]-a[1]));}}));
+      us.sort((a,b)=>a-b);
+      for(let i=0;i+1<us.length;i+=2)if(us[i+1]-us[i]>1e-3)out.plis.push({a:tolSurPli(p,us[i],mi),b:tolSurPli(p,us[i+1],mi),deg:p.th*180/Math.PI,haut:!p.conv,rin:p.rin,lon:us[i+1]-us[i]});
+    });
+    if(tolRecouvre({plaques,plis,poses}))throw tolErr('une fois à plat, deux morceaux se recouvrent : fendez une autre arête');
+    const C=tolChainer(S).map(L=>({L,a:Math.abs(tolAire(tolPoly(L)))})).sort((a,b)=>b.a-a.a);
+    if(!C.length)throw tolErr('contour introuvable');
+    let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18;C[0].L.forEach(s=>s.p.forEach(p=>{x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}));
+    const mv=p=>[p[0]-x0,p[1]-y0];
+    out.W=x1-x0;out.H=y1-y0;out.aire=C[0].a-C.slice(1).reduce((s,c)=>s+c.a,0);
+    out.contours=C.map(c=>tolEntites(c.L.map(s=>({p:s.p.map(mv),cr:s.cr}))));
+    out.plis.forEach(q=>{q.a=mv(q.a);q.b=mv(q.b);});
+    return out;
+  }finally{occDispose(bin);}
+}
+function tolDroit(p){ // suite de points alignés → ses deux bouts
+  const a=p[0],b=p[p.length-1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);
+  return p.length>2&&l>1e-9&&p.every(q=>Math.abs((q[0]-a[0])*(b[1]-a[1])-(q[1]-a[1])*(b[0]-a[0]))/l<1e-4)?[a,b]:p;
+}
+function tolChainer(S){
+  const R=S.slice(),out=[],pr=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<2e-3;
+  while(R.length){
+    const L=[R.shift()],deb=L[0].p[0];let fin=L[0].p[L[0].p.length-1];
+    while(!pr(fin,deb)||(L.length===1&&L[0].p.length===2)){
+      const k=R.findIndex(s=>pr(s.p[0],fin)||pr(s.p[s.p.length-1],fin));
+      if(k<0)throw tolErr('contour du déplié ouvert');
+      const s=R.splice(k,1)[0];if(!pr(s.p[0],fin))s.p=s.p.slice().reverse();
+      L.push(s);fin=s.p[s.p.length-1];
+    }
+    out.push(L);
+  }
+  return out;
+}
+function tolEntites(L){
+  // segments droits alignés réunis, arcs et cercles refaits
+  const al=(a,b)=>{if(a.p.length!==2||b.p.length!==2)return false;const u=[a.p[1][0]-a.p[0][0],a.p[1][1]-a.p[0][1]],v=[b.p[1][0]-b.p[0][0],b.p[1][1]-b.p[0][1]],l=Math.hypot(...u)*Math.hypot(...v);return Math.abs(u[0]*v[1]-u[1]*v[0])<1e-5*l&&u[0]*v[0]+u[1]*v[1]>0;};
+  L=L.filter(s=>s.p.length>2||Math.hypot(s.p[1][0]-s.p[0][0],s.p[1][1]-s.p[0][1])>1e-5);
+  for(let i=0;L.length>3&&i<L.length;){const j=(i+1)%L.length;if(al(L[i],L[j])){L[i]={p:[L[i].p[0],L[j].p[1]]};L.splice(j,1);if(j<i)i--;}else i++;}
+  return L.map(s=>{
+    const p=s.p,n=p.length;
+    if(n===2)return {t:'L',a:p[0],b:p[1]};
+    if(s.cr){
+      const ferme=Math.hypot(p[0][0]-p[n-1][0],p[0][1]-p[n-1][1])<1e-6,A=p[0],B=p[ferme?Math.round(n/3):n>>1],C=p[ferme?Math.round(2*n/3):n-1];
+      const D=2*(A[0]*(B[1]-C[1])+B[0]*(C[1]-A[1])+C[0]*(A[1]-B[1])),q=v=>v[0]*v[0]+v[1]*v[1];
+      if(Math.abs(D)>1e-9){
+        const c=[(q(A)*(B[1]-C[1])+q(B)*(C[1]-A[1])+q(C)*(A[1]-B[1]))/D,(q(A)*(C[0]-B[0])+q(B)*(A[0]-C[0])+q(C)*(B[0]-A[0]))/D];
+        if(ferme)return {t:'C',c,r:s.cr,p};
+        const dir=(B[0]-A[0])*(C[1]-A[1])-(B[1]-A[1])*(C[0]-A[0])>0,[u,v]=dir?[A,C]:[C,A];let a0=Math.atan2(u[1]-c[1],u[0]-c[0]),a1=Math.atan2(v[1]-c[1],v[0]-c[0]);if(a1<=a0)a1+=2*Math.PI;
+        return {t:'A',c,r:s.cr,a0,a1,p};
+      }
+    }
+    return {t:'P',p};
+  });
+}
+
+/* ── DXF R12 : DECOUPE (contour et trous), PLI_HAUT / PLI_BAS (lignes de pli), INFOS (texte) ── */
+function tolDxf(d,nom){
+  const out=[],g=(c,v)=>{out.push(String(c));out.push(String(v));},R=v=>String(Math.round(v*1e4)/1e4),D=a=>R(((a*180/Math.PI)%360+360)%360);
+  g(0,'SECTION');g(2,'HEADER');g(9,'$ACADVER');g(1,'AC1009');g(9,'$INSUNITS');g(70,4);g(9,'$EXTMIN');g(10,0);g(20,0);g(9,'$EXTMAX');g(10,R(d.W));g(20,R(d.H));g(0,'ENDSEC');
+  g(0,'SECTION');g(2,'TABLES');g(0,'TABLE');g(2,'LTYPE');g(70,2);
+  g(0,'LTYPE');g(2,'CONTINUOUS');g(70,0);g(3,'Solid line');g(72,65);g(73,0);g(40,0);
+  g(0,'LTYPE');g(2,'DASHED');g(70,0);g(3,'__ __ __');g(72,65);g(73,2);g(40,6);g(49,4);g(49,-2);g(0,'ENDTAB');
+  const C=[['DECOUPE',7,'CONTINUOUS'],['PLI_HAUT',5,'DASHED'],['PLI_BAS',1,'DASHED'],['INFOS',3,'CONTINUOUS']];
+  g(0,'TABLE');g(2,'LAYER');g(70,C.length);C.forEach(([n,c,l])=>{g(0,'LAYER');g(2,n);g(70,0);g(62,c);g(6,l);});g(0,'ENDTAB');g(0,'ENDSEC');
+  g(0,'SECTION');g(2,'ENTITIES');
+  const line=(L,a,b,lt)=>{g(0,'LINE');g(8,L);if(lt)g(6,lt);g(10,R(a[0]));g(20,R(a[1]));g(11,R(b[0]));g(21,R(b[1]));},txt=(x,y,h,t,a)=>{g(0,'TEXT');g(8,'INFOS');g(10,R(x));g(20,R(y));g(40,R(h));g(1,String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/°/g,'%%d').replace(/[^\x20-\x7e]/g,' '));if(a)g(50,R(a));};
+  d.contours.forEach(L=>L.forEach(e=>{
+    if(e.t==='L')line('DECOUPE',e.a,e.b);
+    else if(e.t==='P'){g(0,'POLYLINE');g(8,'DECOUPE');g(66,1);g(10,0);g(20,0);g(70,0);e.p.forEach(q=>{g(0,'VERTEX');g(8,'DECOUPE');g(10,R(q[0]));g(20,R(q[1]));});g(0,'SEQEND');g(8,'DECOUPE');}
+    else{g(0,e.t==='C'?'CIRCLE':'ARC');g(8,'DECOUPE');g(10,R(e.c[0]));g(20,R(e.c[1]));g(40,R(e.r));if(e.t==='A'){g(50,D(e.a0));g(51,D(e.a1));}}
+  }));
+  const h=Math.max(2,Math.min(6,Math.max(d.W,d.H)/60));
+  d.plis.forEach(p=>{line(p.haut?'PLI_HAUT':'PLI_BAS',p.a,p.b,'DASHED');let a=Math.atan2(p.b[1]-p.a[1],p.b[0]-p.a[0])*180/Math.PI;if(a>90.01)a-=180;if(a<=-89.99)a+=180;const t=a*Math.PI/180,m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2];txt(m[0]-Math.sin(t)*h*0.4,m[1]+Math.cos(t)*h*0.4,h,tolTextePli(p),a);});
+  txt(0,-2.5*h,h,(nom?nom+' - ':'')+'Ep. '+tolFr(d.ep)+' mm - flan '+tolFr(d.W)+' x '+tolFr(d.H)+' mm - K '+tolFr(d.kf));
+  g(0,'ENDSEC');g(0,'EOF');
+  return out.join('\r\n')+'\r\n';
+}
+const tolTextePli=p=>(Math.round(p.deg*10)/10+'° '+(p.haut?'haut':'bas')+' R'+tolFr(p.rin)).replace('.',',');
+
+/* ── la tôle d'un document : solide fini du corps de la fonction ── */
+const tolEst=f=>!!(f&&f.type==='xshell'&&f.kind==='tole');
+function tolDeplieDe(f){
+  // {d} ou {err} ; gardé tant que le solide n'a pas changé
+  const bd=bodies.find(b=>b.kind==='body'&&b.shape&&(b.id===occBodyOfFeat(f)||b.bodyId===occBodyOfFeat(f))),sh=bd?bd.shape:(occLive&&occLive.shape);
+  if(!sh)return {err:'solide non calculé : cliquez « Régénérer »'};
+  if(f._err)return {err:f._err};
+  const c=tolDeplieDe.c,k=tolSig(f)+'|'+tolNb(f.kf,TOL_DEF.kf);
+  if(c&&c.sh===sh&&c.k===k&&c.id===f.id)return c.r;
+  let r;try{r={d:tolDeplier(sh,f)};}catch(e){r={err:(e&&e.message)||String(e)};}
+  tolDeplieDe.c={sh,k,id:f.id,r};
+  return r;
+}
+const tolNomFichier=f=>((typeof bmBodyName==='function'&&(doc.bodies||[]).length>1?(doc.name||'piece')+'_'+bmBodyName(occBodyOfFeat(f)):doc.name)||'piece').replace(/[^\w.-]+/g,'_')+'_deplie_ep'+String(+f.thick||0).replace('.','_');
+function tolSvg(d){
+  const F=v=>String(Math.round(v*1e3)/1e3),Y=y=>d.H-y,mg=Math.max(d.W,d.H)*0.07+2,t=Math.max(d.W,d.H)/48,P=p=>F(p[0])+' '+F(Y(p[1]));
+  const ch=d.contours.map(L=>L.map((e,i)=>{const q=e.t==='L'?[e.a,e.b]:e.p;return (i?'':'M'+P(q[0]))+q.slice(1).map(p=>'L'+P(p)).join('');}).join('')+'Z').join('');
+  const pl=d.plis.map(p=>{let a=-Math.atan2(p.b[1]-p.a[1],p.b[0]-p.a[0])*180/Math.PI;if(a>90.01)a-=180;if(a<=-89.99)a+=180;const m=[(p.a[0]+p.b[0])/2,Y((p.a[1]+p.b[1])/2)];
+    return '<path d="M'+P(p.a)+'L'+P(p.b)+'" class="'+(p.haut?'ph':'pb')+'"/><text transform="translate('+F(m[0])+' '+F(m[1])+') rotate('+F(a)+')" y="'+F(-t*0.35)+'" font-size="'+F(t)+'" text-anchor="middle" class="'+(p.haut?'ph':'pb')+'">'+tolTextePli(p)+'</text>';}).join('');
+  return '<svg class="tolSvg" viewBox="'+[-mg,-mg,d.W+2*mg,d.H+2*mg].map(F).join(' ')+'" xmlns="http://www.w3.org/2000/svg"><path class="ct" fill-rule="evenodd" d="'+ch+'"/>'+pl+'</svg>';
+}
+function tolDeplieDlg(f){
+  // fenêtre « Déplié » : dessin, dimensions, DXF, mise au plan
+  const old=document.getElementById('tolDlg');if(old)old.remove();
+  const r=tolDeplieDe(f),w=document.createElement('div');w.id='tolDlg';w.setAttribute('role','dialog');w.setAttribute('aria-label','Déplié');
+  const css='<style>#tolDlg{position:fixed;inset:0;z-index:4000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}'+
+    '#tolDlg .bx{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:14px 16px;width:min(920px,94vw);max-height:92vh;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}'+
+    '#tolDlg h3{margin:0;font-size:1rem}#tolDlg .tolSvg{width:100%;height:min(58vh,560px);background:var(--bg);border-radius:8px}'+
+    '#tolDlg .ct{fill:var(--primary);fill-opacity:.14;stroke:var(--text);stroke-width:1.4px;vector-effect:non-scaling-stroke}'+
+    '#tolDlg path.ph,#tolDlg path.pb{stroke-width:1.4px;stroke-dasharray:6 4;vector-effect:non-scaling-stroke}#tolDlg path.ph{stroke:#2f80ed}#tolDlg path.pb{stroke:#e5484d}#tolDlg text.ph{fill:#2f80ed}#tolDlg text.pb{fill:#e5484d}'+
+    '#tolDlg .inf{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.85rem}#tolDlg .bt{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}</style>';
+  const d=r.d;
+  w.innerHTML=css+'<div class="bx"><h3>📐 Déplié</h3>'+(d?tolSvg(d)+'<div class="inf"><span>Flan <b>'+tolFr(d.W)+' × '+tolFr(d.H)+' mm</b></span><span>Épaisseur <b>'+tolFr(d.ep)+' mm</b></span><span>Plis <b>'+d.plis.length+'</b></span><span>Trous <b>'+(d.contours.length-1)+'</b></span><span>Surface <b>'+tolFr(d.aire/1e4)+' dm²</b></span><span>Facteur K <b>'+tolFr(d.kf)+'</b></span></div>'+
+    '<div class="note"><span style="color:#2f80ed">Bleu</span> : pli vers vous · <span style="color:#e5484d">rouge</span> : pli vers l’arrière (vu du côté de la face choisie).</div>'
+    :'<div class="note">⚠ Déplié impossible : <span class="er"></span></div>')+'<div class="bt"></div></div>';
+  if(!d)w.querySelector('.er').textContent=r.err;
+  const bt=w.querySelector('.bt'),ferme=()=>{w.remove();window.removeEventListener('keydown',ech,true);},ech=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();ferme();}};
+  const B=(t,fn,c)=>{const b=document.createElement('button');b.textContent=t;if(c)b.className=c;b.onclick=fn;bt.appendChild(b);return b;};
+  if(d){
+    B('⬇ DXF',()=>{
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tolDxf(d,doc.name)],{type:'application/dxf'}));a.download=tolNomFichier(f)+'.dxf';
+      document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},400);faceEl.textContent='Déplié exporté : '+a.download+'.';
+    },'primary').title='Fichier pour la découpe : contour, trous et lignes de pli sur des calques séparés';
+    if(typeof window.mepAddDeplie==='function')B('📄 Mettre au plan',()=>{ferme();window.mepAddDeplie(f);}).title='Ajoute une vue du déplié à la planche ; elle suit la pièce';
+  }
+  B('Fermer',ferme);
+  w.onclick=e=>{if(e.target===w)ferme();};window.addEventListener('keydown',ech,true);
+  document.body.appendChild(w);
+}
+
+/* ═══════════════ 87-tolerie-panneau.js — tolerie panneau ═══════════════ */
+/* ---------- tôlerie : choix des faces et des arêtes, panneau (V1.20.0) ----------
+   Mode partagé avec la coque (coqueMode, kind 'tole') : Échap, Entrée, édition et sorties sont les siens.
+   M.base = face qui reste à plat · M.faces = faces ouvertes · M.plies / M.fendues = paires de faces imposées au clic.
+   M._aff = dernier calcul {liens,nAlt,deja,ep,d} ou {err,faces} : surbrillance, clic sur une arête et panneau en viennent. */
+(function(){
+  if(document.getElementById('btnTole'))return;
+  const after=document.getElementById('btnCoque');if(!after||!after.parentNode)return;
+  const b=document.createElement('button');b.id='btnTole';b.textContent='📐 Tôlerie';
+  b.title='Transformer la forme 3D en tôle pliée, et obtenir son déplié.';
+  after.parentNode.insertBefore(b,after.nextSibling);
+})();
+const TOL_COUL={base:0x2f80ed,ouverte:0xff453a,pli:0x2f80ed,fente:0xff9f0a};
+const tolRefs=M=>[M.base].concat(M.faces,...(M.plies||[]),...(M.fendues||[])).filter(Boolean);
+function tolBodyDe(M){ // corps dont la tôle est faite : celui de la face à plat
+  const L=bodies.filter(b=>b.kind==='body'&&b.shape&&b.mesh),id=M.base&&M.base._bid;
+  return L.find(b=>b.id===id||b.bodyId===id)||null;
+}
+function tolRang(shape,h){ // rang de la face dans son solide (surbrillance)
+  const ex=new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_FACE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE);
+  try{for(let o=0;ex.More();o++,ex.Next())if(occAvec(ex.Current(),c=>c.IsSame(h)))return o;return -1;}finally{ex.delete();}
+}
+function tolMarquer(){
+  // faces mémorisées retrouvées sur la pièce courante (même recherche que le rejeu : nom, puis place)
+  const M=coqueMode,st={ok:0,ko:0},fe=M.editing&&doc.features.find(x=>x.id===M.editing),L=bodies.filter(b=>b.kind==='body'&&b.shape&&b.mesh);
+  const bc=fe&&occBodyOfFeat(fe),mien=b=>b.id===bc||b.bodyId===bc?0:1;L.sort((a,b)=>mien(a)-mien(b));
+  tolRefs(M).forEach(r=>{
+    r._ord=-1;
+    for(const b of L){
+      if(fe&&mien(b)&&L.some(x=>!mien(x)))continue;
+      let h=null;try{h=occFindFace(b.shape,r);if(!h)continue;r._ord=tolRang(b.shape,h);r._bid=b.id;const c=occFaceRef(h);if(c){r.pos=c.pos;r.n=c.n;r.dim=c.dim;}break;}catch(e){}finally{if(h)occFree(h);}
+    }
+    if(r._ord>=0)st.ok++;else st.ko++;
+  });
+  M._prevSig=null;
+  return st;
+}
+const tolCopie=r=>{const o=JSON.parse(JSON.stringify(r,(k,v)=>k[0]==='_'&&k!=='_bid'?undefined:v));return o;};
+function tolEntrer(M,f){
+  // réglages du mode : ceux de la fonction, ou les derniers employés
+  const d=Object.assign({},TOL_DEF,tolEntrer.der||{});
+  Object.assign(M,{kind:'tole',base:null,plies:[],fendues:[],alt:0,deja:null,thick:d.thick,ray:d.ray,jeu:d.jeu,kf:d.kf});
+  if(!f)return;
+  ['thick','ray','jeu','kf'].forEach(k=>{M[k]=tolNb(f[k],TOL_DEF[k]);});
+  parFxFrom(f,M,['thick','ray','jeu','kf']);
+  M.base=f.base?tolCopie(f.base):null;M.faces=(f.faces||[]).map(tolCopie);
+  M.plies=(f.plies||[]).map(q=>q.map(tolCopie));M.fendues=(f.fendues||[]).map(q=>q.map(tolCopie));
+  M.alt=f.alt||0;M.deja=f.deja==null?null:!!f.deja;
+}
+const tolAide=()=>coqueMode.base
+  ?'<b>📐 Tôlerie</b><br><span class="note">Cliquez les <b>faces à laisser ouvertes</b> (re-clic = gardée). Un clic sur une <b>arête</b> la plie (bleu) ou la fend (orange). <b>Entrée</b> applique, <b>Échap</b> annule.</span>'
+  :'<b>📐 Tôlerie</b><br><span class="note">Cliquez la <b>face qui reste à plat</b> (le fond). <b>Échap</b> annule.</span>';
+/* ── calcul et aperçu ── */
+function tolApercu(){
+  const M=coqueMode,b=tolBodyDe(M);
+  if(!M.base||!b){M._aff=null;M._prevSig=null;coquePreviewRemove();return;}
+  const cle=r=>coqueKey(r),sig=[cle(M.base),M.faces.map(cle).join(';'),M.plies.concat([['/']],M.fendues).map(q=>q.map(r=>r.pos?cle(r):r).join('~')).join(';'),M.alt,M.thick,M.ray,M.jeu,M.kf,M.deja].join('|');
+  if(M._prevSig===sig&&M._sh===b.shape)return;
+  M._prevSig=sig;M._sh=b.shape;
+  const hs=[];let m=null,s=null;
+  try{
+    m=tolModele(b.shape,tolOptions(b.shape,M,hs));
+    const ref=i=>Object.assign(occFaceRef(m.T.F[i].f),{_bid:b.id}),aff=M._aff={nAlt:m.nAlt,deja:m.deja,ep:m.ep,mince:m.mince,
+      liens:m.G.liens.filter(l=>l.th>1e-4).map(l=>({pli:m.arbre.includes(l),a:ref(l.a),b:ref(l.b),L:l.ea.concat(l.cy>=0?l.eb:[]).map(e=>m.T.A[e].pts)}))};
+    if(m.tel)s=occShapeCopy(b.shape);else s=tolSolide(m);
+    aff.n=m.arbre.filter(l=>l.th>1e-4).length;
+    try{aff.d=tolDeplier(s,Object.assign({},M,{deja:m.deja,thick:m.ep}));}catch(e){aff.derr=(e&&e.message)||String(e);}
+    const q=s;s=null;coquePreviewShow(q);if(coquePrevBody)coquePrevBody.name='📐 Aperçu tôlerie (non validé)';
+  }catch(e){
+    const fa=[];try{if(m||e.tolFaces){const F=occSubShapes(b.shape,'TopAbs_FACE');(e.tolFaces||[]).forEach(i=>fa.push({_ord:i,_bid:b.id}));F.forEach(occFree);}}catch(x){}
+    M._aff=Object.assign({},M._aff||{},{err:(e&&e.message)||String(e),faces:fa,d:null});if(!m)M._aff.liens=[];
+    coquePreviewRemove();
+  }finally{if(s)occFree(s);hs.forEach(occFree);if(m)occDispose(m.bin);}
+}
+function tolPeindre(){
+  // face à plat en bleu, faces ouvertes en rouge, face en cause d'un refus en orange ; arêtes pliées / fendues
+  const M=coqueMode,A=M._aff||{},g=new THREE.Group(),add=(L,c)=>{const h=L.length&&facesHlGroup(L,c,'toleFaces');if(h)g.add(h);};
+  if(M.base)add([M.base],TOL_COUL.base);
+  add(M.faces,TOL_COUL.ouverte);if(A.err)add(A.faces||[],TOL_COUL.fente);
+  const b=tolBodyDe(M);
+  if(b&&(A.liens||[]).length){
+    b.mesh.geometry.computeBoundingSphere();const r=Math.max(0.15,b.mesh.geometry.boundingSphere.radius*0.009),Y=new THREE.Vector3(0,1,0);
+    A.liens.forEach(l=>{const mat=new THREE.MeshBasicMaterial({color:l.pli?TOL_COUL.pli:TOL_COUL.fente,depthTest:false,transparent:true,opacity:.95});
+      l.L.forEach(P=>{for(let i=0;i+1<P.length;i++){const u=new THREE.Vector3(...P[i]),v=new THREE.Vector3(...P[i+1]),d=v.clone().sub(u),n=d.length();if(n<1e-6)continue;
+        const me=new THREE.Mesh(new THREE.CylinderGeometry(r,r,n,8),mat);me.position.copy(u).addScaledVector(d,.5);me.quaternion.setFromUnitVectors(Y,d.normalize());me.renderOrder=1003;me.raycast=()=>{};g.add(me);}});});
+  }
+  g.name='coqueFaces';scene.add(g);coqueGroup=g;
+}
+const tolMaj=()=>{coquePreviewUpdate();coquePaint();renderCoquePanel();};
+/* ── clic : face à plat, arête, face ouverte ── */
+function tolClic(e){
+  const M=coqueMode,A=M._aff||{},P=[],de=[];
+  (A.liens||[]).forEach(l=>l.L.forEach(p=>{P.push(p);de.push(l);}));
+  const ar=M.base&&P.length?edgePickScreen(e,P,pick(e),7):null;
+  if(ar){tolInverser(de[ar.pi]);return;}
+  const hit=coqueFaceUnder(e);if(!hit){faceEl.textContent='Tôlerie : cliquez une face de la pièce.';return;}
+  const r=hit.ref,k=coqueKey(r);r._ord=hit.ord;
+  if(!M.base){
+    const b=bodies.find(x=>x.id===r._bid),q=b&&occFaceAt(b.shape,hit.ord);let pl=false;try{pl=q&&occSurfDesc(q).k==='pl';}catch(x){}finally{if(q)occFree(q);}
+    if(!pl){faceEl.textContent='Tôlerie : la face qui reste à plat doit être plane.';return;}
+    M.base=r;M.faces=M.faces.filter(x=>coqueKey(x)!==k&&x._bid===r._bid);
+  }else if(r._bid!==M.base._bid){faceEl.textContent='Tôlerie : cette face est sur un autre corps.';return;}
+  else if(coqueKey(M.base)===k){faceEl.textContent='C’est la face qui reste à plat. Bouton « Changer » dans le panneau pour en choisir une autre.';return;}
+  else{const i=M.faces.findIndex(x=>coqueKey(x)===k);if(i>=0)M.faces.splice(i,1);else M.faces.push(r);}
+  tolMaj();tolDire();
+}
+function tolInverser(l){
+  // l'arête change d'état ; si la pièce n'y tient plus, on revient
+  const M=coqueMode,kp=q=>q.map(coqueKey).sort().join('~'),k=kp([l.a,l.b]),sans=L=>L.filter(q=>kp(q)!==k),av=[M.plies,M.fendues,M._aff&&M._aff.err],etait=l.pli;
+  M.plies=sans(M.plies);M.fendues=sans(M.fendues);(etait?M.fendues:M.plies).push([l.a,l.b]);
+  coquePreviewUpdate();
+  const er=M._aff&&M._aff.err;
+  if(er&&!av[2]){M.plies=av[0];M.fendues=av[1];M._prevSig=null;tolMaj();faceEl.textContent='Arête laissée '+(etait?'pliée':'fendue')+' : '+er+'.';return;}
+  tolMaj();faceEl.textContent=er?'Tôlerie : '+er+'.':'Arête '+(etait?'fendue':'pliée')+'.';
+}
+function tolDire(){const A=coqueMode._aff||{};if(A.err)faceEl.textContent='Tôlerie : '+A.err+'.';else faceEl.innerHTML=tolAide();}
+/* ── panneau du mode ── */
+const tolChamps=deja=>[[deja?null:'Épaisseur (mm)','thick',v=>v>0,'Épaisseur invalide : plus grande que 0 (ex. 2).'],['Rayon intérieur (mm)','ray',v=>v>=0,'Rayon invalide : 0 ou plus (ex. 2).'],
+  ['Jeu des fentes (mm)','jeu',v=>v>=0,'Jeu invalide : 0 ou plus (ex. 0,2).'],['Facteur K','kf',v=>v>0&&v<=1,'Facteur K invalide : entre 0 et 1 (0,44 le plus souvent).']].filter(c=>c[0]);
+function tolChamp(p,h,[lab,k,ok,msg],fn){
+  const row=document.createElement('div');row.className='pnl-row';const l=document.createElement('label');l.textContent=lab;row.appendChild(l);
+  if(k==='kf')row.title='Place de la ligne qui ne s’allonge pas au pliage, dans l’épaisseur : 0,44 pour la plupart des tôles pliées à la presse. Ne change que le déplié.';
+  if(k==='jeu')row.title='Écart laissé entre deux bords fendus, pour que les volets ne se touchent pas.';
+  const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.id='tol_'+k;i.value=tolFr(h[k]);parFx(i,h,k);
+  i.addEventListener('change',()=>{const v=parseFloat(String(i.value).replace(',','.').replace(/\s/g,''));if(!isFinite(v)||!ok(v)){i.value=tolFr(h[k]);faceEl.textContent=msg;return;}fn(k,v,lab);});
+  row.appendChild(i);p.appendChild(row);
+}
+function renderTolPanel(p){
+  const M=coqueMode,A=M._aff||{},mk=(t,c,x)=>{const d=document.createElement(t);if(c)d.className=c;if(x!=null)d.textContent=x;p.appendChild(d);return d;};
+  mk('div','pnl-h',M.editing?'📐 Édition de la tôlerie':'📐 Tôlerie');
+  const ligne=(txt,bt,ti,fn)=>{const r=mk('div','pnl-row'),l=document.createElement('label');l.textContent=txt;r.appendChild(l);if(bt){const b=document.createElement('button');b.textContent=bt;b.title=ti;b.onclick=fn;r.appendChild(b);}return r;};
+  if(!M.base){mk('span','note','1. Cliquez la face qui reste à plat (le fond de la pièce).');}
+  else{
+    ligne((M.base._ord>=0?'✅ ':'⚠ ')+'Face à plat','Changer','Choisir une autre face à plat',()=>{M.base=null;M._aff=null;tolMaj();tolDire();});
+    ligne('Faces ouvertes : '+M.faces.length,M.faces.length?'Aucune':'','Garder toutes les faces',()=>{M.faces=[];tolMaj();tolDire();});
+    const n=(A.liens||[]).filter(l=>!l.pli).length;
+    if(!A.err){
+      const r=ligne('Plis : '+(A.n||0)+' · arêtes fendues : '+n,A.nAlt>1?'⇄ Autre solution':'','Montrer une autre façon de plier la pièce',()=>{M.alt=(M.alt+1)%A.nAlt;tolMaj();tolDire();});r.id='tolSol';
+      if(M.plies.length+M.fendues.length)ligne('Arêtes choisies à la main : '+(M.plies.length+M.fendues.length),'Effacer','Revenir au choix automatique',()=>{M.plies=[];M.fendues=[];tolMaj();tolDire();});
+    }
+    if(A.mince||M.deja){const r=ligne('Pièce déjà en tôle'+(A.deja?' ('+tolFr(A.ep)+' mm)':'')),c=document.createElement('input');c.type='checkbox';c.checked=!!A.deja;c.onchange=()=>{M.deja=c.checked;tolMaj();tolDire();};r.appendChild(c);r.title='Coché : la pièce est déjà mince, on garde son épaisseur. Décoché : on la traite comme une forme pleine.';}
+  }
+  tolChamps(!!A.deja).forEach(c=>tolChamp(p,M,c,(k,v)=>{M[k]=v;tolMaj();tolDire();}));
+  if(A.err)mk('div','pnl-note','⚠ '+A.err+'.').id='tolErr';
+  else if(A.derr)mk('div','pnl-note','⚠ Déplié : '+A.derr+'.').id='tolErr';
+  else if(A.d)mk('div','pnl-note','Déplié : '+tolFr(A.d.W)+' × '+tolFr(A.d.H)+' mm').id='tolFlan';
+  const bt=mk('div','pnl-btns');bt.style.marginTop='8px';
+  const ok=document.createElement('button');ok.className='primary';ok.textContent=M.editing?'✔ Enregistrer':'✔ Appliquer';ok.disabled=!M.base||!!A.err;ok.onclick=coqueApply;bt.appendChild(ok);
+  const q=document.createElement('button');q.textContent=M.editing?'✖ Annuler':'Quitter';q.onclick=()=>exitCoqueMode();bt.appendChild(q);
+  if(M.base&&!A.err)mk('span','note','Bleu = plié, orange = fendu, rouge = ouvert. L’extérieur de la pièce ne bouge pas.');
+}
+function tolAppliquer(){
+  const M=coqueMode,A=M._aff||{};
+  if(!M.base){faceEl.textContent='Tôlerie : cliquez d’abord la face qui reste à plat.';return;}
+  if(A.err){faceEl.textContent='Tôlerie : '+A.err+'.';return;}
+  const set=f=>{
+    f.kind='tole';f.base=tolCopie(M.base);f.faces=M.faces.map(tolCopie);f.plies=M.plies.map(q=>q.map(tolCopie));f.fendues=M.fendues.map(q=>q.map(tolCopie));
+    f.alt=M.alt||0;f.deja=!!A.deja;f.thick=A.deja?A.ep:+M.thick;f.ray=+M.ray;f.jeu=+M.jeu;f.kf=+M.kf;parFxCopy(M,f,['thick','ray','jeu','kf']);f.name=tolName(f);
+  };
+  tolEntrer.der={ray:+M.ray,jeu:+M.jeu,kf:+M.kf};if(!A.deja)tolEntrer.der.thick=+M.thick;
+  let f;
+  if(M.editing){
+    f=doc.features.find(x=>x.id===M.editing&&x.type==='xshell');
+    if(f){docPushUndo('édition de « '+f.name+' »');set(f);repSyncForFeature(f);}
+    exitCoqueMode(true,true);
+  }else{
+    f={id:uid('sh'),type:'xshell',visible:true};set(f);
+    if(f.base._bid&&doc.bodies.some(b=>b.id===f.base._bid))f.body=f.base._bid;
+    addFeature(f);exitCoqueMode(true);
+  }
+  if(f)sel={kind:'feature',id:f.id};
+  markDirty();rebuild();renderTree();renderProps();
+  faceEl.textContent=!f?'Tôlerie : fonction introuvable.':f._err?'Tôlerie : '+f._err+'.':'Tôlerie faite. « Déplié » dans le panneau montre la tôle à plat.';
+}
+/* ── propriétés de la fonction ── */
+function tolProps(p,f){
+  const mk=(tag,cls,txt)=>{const d=document.createElement(tag);if(cls)d.className=cls;if(txt!=null)d.textContent=txt;return d;};
+  const set=(lab,fn)=>{docPushUndo(lab+' (« '+f.name+' »)');fn();f.name=tolName(f);repSyncForFeature(f);markDirty();rebuild();renderTree();renderProps();};
+  p.appendChild(mk('div','pnl-h','📐 Tôlerie'));
+  if(f._err)p.appendChild(mk('div','pnl-note','⚠ '+f._err+'.'));
+  else if(f._m&&f._m.m<f._m.t)p.appendChild(mk('div','pnl-note','⚠ une face choisie n’est plus retrouvée : « Faces et arêtes » pour la reprendre.'));
+  if(f.deja)p.appendChild(mk('div','pnl-note','Pièce déjà en tôle de '+tolFr(f.thick)+' mm.'));
+  tolChamps(!!f.deja).forEach(c=>tolChamp(p,f,c,(k,v,lab)=>{if(v!==+f[k])set(lab.replace(/ \(.*/,'').toLowerCase(),()=>{f[k]=v;});}));
+  const b=mk('div','pnl-btns'),d=mk('button','primary','📐 Déplié'),r=mk('button',null,'Faces et arêtes');
+  d.id='tolBtnDeplie';d.title='Voir la tôle à plat, l’exporter en DXF ou la mettre au plan';d.onclick=()=>tolDeplieDlg(f);
+  r.title='Reprendre la face à plat, les faces ouvertes, les arêtes pliées et fendues';
+  r.onclick=()=>{exitCoqueMode(true);try{if(filMode||filModeX)exitFilletMode(true);}catch(e){}enterCoqueMode(f);};
+  b.appendChild(d);b.appendChild(r);p.appendChild(b);
+}
+
+/* ═══════════════ 87-tolerie.js — tolerie ═══════════════ */
+/* ---------- tôlerie : forme 3D → tôle pliée (V1.20.0) ----------
+   Fred, 20/12 : « L'idée est de faire la forme en 3D puis de la transformer en tôlerie via le module Tôlerie et
+   obtenir des dépliés ».
+   Fonction rangée comme une coque : type 'xshell', kind 'tole'. Réglages :
+     base (face qui reste à plat), faces (faces ouvertes), plies / fendues (paires de faces imposées), alt (⇄),
+     thick (épaisseur), ray (rayon intérieur), jeu (fentes), kf (facteur K), deja (forme déjà en tôle).
+   Calcul :
+   - la PEAU = les faces planes atteintes depuis la base. Deux faces se touchent par une arête vive ou par un cylindre
+     tangent aux deux (pli déjà arrondi). La matière est toujours du côté opposé à la normale.
+   - un ARBRE de pliage relie toutes les faces gardées ; les autres arêtes sont fendues.
+   - chaque face est rognée (recul du pli, recul de la fente) puis épaissie ; chaque pli est un secteur d'anneau.
+   - forme déjà en tôle, plis tous arrondis : rien n'est refait, le solide est gardé tel quel.
+   Le déplié (87-tolerie-deplie) relit le solide FINI avec le même graphe. */
+const TOL_DEF={thick:2,ray:2,jeu:0.2,kf:0.44};
+const tolNb=(v,d)=>{const q=v==null||v===''?NaN:+v;return isFinite(q)?q:d;};
+const tolFr=v=>String(Math.round((+v||0)*100)/100).replace('.',',');
+function tolName(f){return 'Tôlerie · ép. '+tolFr(f.thick)+' mm · R '+tolFr(f.ray);}
+function tolSig(f){return JSON.stringify([f.thick,f.ray,f.jeu,f.deja?1:0,f.alt||0]);} // le reste passe par la fonction entière (featSig)
+const tolAdd=(a,b,k)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+const tolNorm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+function tolTourne(v,k,t){ // v tourné de t autour de l'axe unitaire k
+  const c=Math.cos(t),s=Math.sin(t),x=occCross3(k,v),d=occDot3(k,v)*(1-c);
+  return [v[0]*c+x[0]*s+k[0]*d,v[1]*c+x[1]*s+k[1]*d,v[2]*c+x[2]*s+k[2]*d];
+}
+function tolErr(msg,faces){const e=new Error(msg);e.tolFaces=faces||[];return e;}
+
+/* ── lecture du solide : faces, contours ordonnés, arêtes partagées ── */
+function tolLire(shape,bin){
+  const E=occt.TopAbs_ShapeEnum,map=occBinPush(bin,nomsCarte(shape,E.TopAbs_EDGE,E.TopAbs_FACE)),CT=occt.GeomAbs_CurveType,REV=occt.TopAbs_Orientation.TopAbs_REVERSED;
+  const A=[],F=occSubShapes(shape,'TopAbs_FACE').map((f,i)=>{bin.push(f);return {i,f,s:occSurfDesc(f),loops:[]};}); // A : arête → {faces, t, pts}
+  const arete=e=>{
+    const k=map.FindIndex(e);if(A[k])return k;
+    const c=occBinPush(bin,new occt.BRepAdaptor_Curve_2(e)),a=c.FirstParameter(),b=c.LastParameter(),ty=c.GetType(),P=t=>occXyz(c.Value(t)),o={faces:[],pts:null,t:'P'};
+    if(ty===CT.GeomAbs_Line){o.t='L';o.pts=[P(a),P(b)];}
+    else{
+      const N=ty===CT.GeomAbs_Circle?Math.max(2,2*Math.ceil((b-a)/0.04)):96;o.pts=[];for(let j=0;j<=N;j++)o.pts.push(P(a+(b-a)*j/N));
+      if(ty===CT.GeomAbs_Circle){const ci=occBinPush(bin,c.Circle());o.t='A';o.r=ci.Radius();}
+    }
+    A[k]=o;return k;
+  };
+  const d3=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  F.forEach(q=>{
+    if(q.s.k==='pl')q.n=occFaceOutNormal(q.f);
+    const ow=occBinPush(bin,occt.BRepTools.OuterWire(q.f));
+    occSubShapes(q.f,'TopAbs_WIRE').forEach(w0=>{
+      bin.push(w0);const w=occBinPush(bin,occt.TopoDS.Wire_1(w0)),x=occBinPush(bin,new occt.BRepTools_WireExplorer_3(w,q.f)),L=[];
+      while(x.More()){
+        const e=occEdgeCur(x);bin.push(e);const k=arete(e);
+        if(!A[k].faces.includes(q.i))A[k].faces.push(q.i);
+        const p=A[k].pts.slice();if(e.Orientation_1()===REV)p.reverse();
+        L.push({e:k,p});x.Next();
+      }
+      // remis bout à bout si une arête est lue à l'envers
+      if(L.length>1)L.forEach((s,j)=>{const n=L[(j+1)%L.length],z=s.p[s.p.length-1];if(d3(z,n.p[0])>1e-4&&d3(z,n.p[n.p.length-1])<1e-4)n.p.reverse();});
+      q.loops.push({out:w.IsSame(ow),segs:L});
+    });
+    q.loops.sort((a,b)=>(b.out?1:0)-(a.out?1:0));
+    // sens d'un cylindre : normale sortante loin de l'axe (pli bombé) ou vers l'axe (pli creux)
+    if(q.s.k==='cy'){const rev=q.f.Orientation_1()===REV;q.conv=q.s.direct?!rev:rev;q.ang=q.s.u1-q.s.u0;}
+  });
+  return {F,A};
+}
+const tolAire=P=>{let s=0;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];s+=a[0]*b[1]-b[0]*a[1];}return s/2;};
+const tolPoly=segs=>segs.flatMap(s=>s.p.slice(0,-1));
+function tolRepere(q){
+  // repère 2D d'une face plane : x le long de sa plus longue arête droite, z = normale sortante
+  let best=null,L=-1;
+  q.loops[0].segs.forEach(s=>{if(s.p.length!==2)return;const d=occSub3(s.p[1],s.p[0]),l=Math.hypot(...d);if(l>L+1e-6){L=l;best=d;}});
+  if(!best)best=Math.abs(q.n[2])<0.9?occCross3([0,0,1],q.n):[1,0,0];
+  const x=tolNorm(tolAdd(best,q.n,-occDot3(best,q.n))),y=occCross3(q.n,x);
+  return {o:q.loops[0].segs[0].p[0],x,y,n:q.n};
+}
+const tol2=(R,p)=>{const d=occSub3(p,R.o);return [occDot3(d,R.x),occDot3(d,R.y)];};
+const tol3=(R,p)=>tolAdd(tolAdd(R.o,R.x,p[0]),R.y,p[1]);
+function tolDedans(P,q){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+function tolEpaisseur(T,b){
+  // épaisseur de la tôle si la forme en est déjà une : écart au plan d'en face, comparé à volume ÷ demi-surface
+  if(!T.vol||!T.aire)return 0;
+  const moy=2*T.vol/T.aire;let best=0,ec=1e9;
+  T.F.forEach(q=>{if(!q.n||occDot3(q.n,b.n)>-0.9999)return;const d=-occDot3(occSub3(q.loops[0].segs[0].p[0],b.loops[0].segs[0].p[0]),b.n);if(d>0.05&&Math.abs(d-moy)<ec){ec=Math.abs(d-moy);best=d;}});
+  return best&&moy/best>0.72&&moy/best<1.1?Math.round(best*1e4)/1e4:0;
+}
+function tolEstChant(T,q,g,ek,ep){
+  // g, voisine de q par l'arête ek, n'est-elle que l'épaisseur de la tôle (chant) ?
+  const o=q.loops[0].segs[0].p[0],prof=p=>-occDot3(occSub3(p,o),q.n);
+  let max=0,min=0;g.loops.forEach(l=>l.segs.forEach(s=>s.p.forEach(p=>{const d=prof(p);if(d>max)max=d;if(d<min)min=d;})));
+  if(max<ep*1.02+1e-3&&min>-1e-3){
+    // dans l'épaisseur : chant, sauf un pli arrondi (tangent) ou un volet à peine plié (bien plus long que l'épaisseur)
+    if(g.s.k==='cy'){const w=occSub3(T.A[ek].pts[0],g.s.p);return Math.abs(occDot3(tolNorm(tolAdd(w,g.s.a,-occDot3(w,g.s.a))),q.n))<0.9995||T.A[ek].t!=='L';}
+    if(g.s.k!=='pl'||T.A[ek].t!=='L')return true;
+    const [u,v]=T.A[ek].pts,d=tolNorm(occSub3(v,u));let lg=0;g.loops[0].segs.forEach(s=>s.p.forEach(p=>{const w=occSub3(p,u);lg=Math.max(lg,Math.hypot(...tolAdd(w,d,-occDot3(w,d))));}));
+    return lg<=3*ep;
+  }
+  if(g.s.k!=='pl'||T.A[ek].t!=='L')return false;
+  // plus large que l'épaisseur : on regarde, le long de l'arête, jusqu'où la face descend
+  const R=tolRepere(g),[a3,b3]=T.A[ek].pts,a=tol2(R,a3),b=tol2(R,b3),l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<1e-6)return true;
+  const d=[(b[0]-a[0])/l,(b[1]-a[1])/l];let w=[-d[1],d[0]];
+  const w3=tolAdd(tolAdd([0,0,0],R.x,w[0]),R.y,w[1]);if(occDot3(w3,q.n)>0)w=[-w[0],-w[1]];
+  const pente=Math.abs(occDot3(w3,q.n))||1e-9,S=g.loops.flatMap(L=>L.segs.flatMap(s=>s.p.slice(1).map((p,i)=>[tol2(R,s.p[i]),tol2(R,p)])));
+  const sortie=t=>{
+    const p=[a[0]+d[0]*t,a[1]+d[1]*t];let m=1e9;
+    S.forEach(([u,v])=>{const x1=(u[0]-p[0])*d[0]+(u[1]-p[1])*d[1],x2=(v[0]-p[0])*d[0]+(v[1]-p[1])*d[1];if((x1>0)===(x2>0))return;
+      const k=x1/(x1-x2),y=(u[0]+(v[0]-u[0])*k-p[0])*w[0]+(u[1]+(v[1]-u[1])*k-p[1])*w[1];if(y>1e-4&&y<m)m=y;});
+    return m*pente;
+  };
+  const bord=l>4*ep?1.5*ep:l*0.45;
+  for(let i=0;i<=8;i++)if(sortie(bord+(l-2*bord)*(i+0.013)/8.1)>ep*1.02+1e-3)return false;
+  return true;
+}
+
+/* ── graphe : faces gardées et liaisons ── */
+const tolCle=(a,b)=>a<b?a+'_'+b:b+'_'+a;
+function tolGraphe(T,o){
+  // o : {base, ouvertes:Set, ep (0 = forme pleine), ronds (déplié : seulement les plis arrondis)}
+  // rend {faces:[i], liens:[{k,a,b,th,conv,r,cy,ea,eb,lon}], R:{i:repère}}
+  const L=new Map(),vues=new Set([o.base]),file=[o.base],R={},attente=[],chants=new Set();
+  const voisine=(i,k)=>T.A[k].faces.find(x=>x!==i);
+  const refus=(msg,j)=>{if(!o.ronds)throw tolErr(msg,[j]);};
+  while(file.length){
+    const i=file.shift(),q=T.F[i];R[i]=tolRepere(q);
+    const sens=tolAire(tolPoly(q.loops[0].segs.map(x=>({p:x.p.map(p=>tol2(R[i],p))}))))>0?1:-1;
+    for(const s of q.loops[0].segs){
+      const j=voisine(i,s.e);if(j===undefined||o.ouvertes.has(j))continue;
+      const g=T.F[j];
+      if(o.ep){
+        if(chants.has(j)||(g.n&&Math.hypot(...occSub3(s.p[s.p.length-1],s.p[0]))<=o.ep*1.02))continue; // bout de chant contre bout de chant
+        if(tolEstChant(T,q,g,s.e,o.ep)){if(!vues.has(j))chants.add(j);continue;}
+        if(g.n&&tolEstChant(T,g,q,s.e,o.ep))continue; // ici, c'est q qui n'est qu'un chant de g
+      }
+      const lon=Math.hypot(...occSub3(s.p[s.p.length-1],s.p[0]));
+      if(g.s.k==='pl'){
+        if(T.A[s.e].t!=='L')continue;
+        const th=Math.acos(Math.max(-1,Math.min(1,occDot3(q.n,g.n)))),k=tolCle(i,j);
+        if(o.ronds&&th>1e-4)continue;
+        let l=L.get(k);
+        if(!l){const w=occCross3(tolNorm(occSub3(s.p[1],s.p[0])),q.n).map(v=>v*sens);l={k,a:i,b:j,th,conv:occDot3(w,g.n)>0,cy:-1,ea:[],eb:[],lon:0};L.set(k,l);} // w : dans la face, vers l'extérieur
+        if(!l.ea.includes(s.e)){l.ea.push(s.e);l.eb.push(s.e);l.lon+=lon;}
+        if(!vues.has(j)){vues.add(j);file.push(j);}
+        continue;
+      }
+      if(g.s.k!=='cy'){refus('cette face n’est ni plane ni un pli droit : cliquez-la pour la laisser ouverte',j);continue;}
+      const ax=g.s.a,rayon=p=>{const w=occSub3(p,g.s.p);return tolNorm(tolAdd(w,ax,-occDot3(w,ax)));};
+      if(T.A[s.e].t==='L'&&Math.abs(occDot3(rayon(s.p[0]),q.n))>0.9995){
+        // pli arrondi : l'autre face plane tangente au même cylindre
+        let autre=-1;const e2=[];
+        g.loops.forEach(l=>l.segs.forEach(x=>{if(T.A[x.e].t!=='L')return;const m=voisine(j,x.e);if(m===undefined||m===i||T.F[m].s.k!=='pl'||Math.abs(occDot3(rayon(x.p[0]),T.F[m].n))<0.9995)return;if(autre<0)autre=m;if(m===autre)e2.push(x.e);}));
+        if(autre<0){refus('cette face arrondie ne mène à aucune face plane (tôle roulée, pas encore dépliable) : laissez-la ouverte',j);continue;}
+        if(o.ouvertes.has(autre))continue; // l'autre côté est ouvert : bord libre
+        const p0=tolCle(i,autre),l0=[...L.values()].find(l=>l.cy>=0&&tolCle(l.a,l.b)===p0&&occSameSurf(T.F[l.cy].s,g.s)),e1=q.loops[0].segs.filter(x=>T.A[x.e].t==='L'&&T.A[x.e].faces.includes(j)).map(x=>x.e);
+        if(!l0)L.set(p0+'c'+j,{k:p0+'c'+j,a:i,b:autre,th:g.ang,conv:g.conv,r:g.s.r,cy:j,cys:[j],ea:[...new Set(e1)],eb:[...new Set(e2)],lon});
+        else if(!l0.cys.includes(j)){l0.cys.push(j);const [u,v]=l0.a===i?[l0.ea,l0.eb]:[l0.eb,l0.ea];u.push(...new Set(e1));v.push(...new Set(e2));l0.lon+=lon;} // même pli, coupé en deux par une découpe
+        if(!vues.has(autre)){vues.add(autre);file.push(autre);}
+        continue;
+      }
+      if(Math.abs(occDot3(ax,q.n))>0.9999)attente.push(j); // bout d'un pli arrondi entre deux autres faces ?
+      else refus('cette face courbe ne se déplie pas : cliquez-la pour la laisser ouverte',j);
+    }
+  }
+  const liens=[...L.values()];
+  attente.forEach(j=>{if(!liens.some(l=>l.cys&&l.cys.includes(j)))refus('cette face courbe n’est pas un pli entre deux faces planes : cliquez-la pour la laisser ouverte',j);});
+  return {faces:[...vues],liens,R};
+}
+function tolArbres(G,base,plies,fendues){
+  // propositions d'arbres de pliage, la plus naturelle d'abord (au plus près de la face à plat)
+  const libres=G.liens.filter(l=>!fendues.has(tolCle(l.a,l.b))),autour=i=>libres.filter(l=>l.a===i||l.b===i).sort((x,y)=>y.lon-x.lon),bout=(l,i)=>l.a===i?l.b:l.a;
+  const vus0=new Set([base]),pres=[],file=[base];
+  while(file.length){const i=file.shift();autour(i).forEach(l=>{const j=bout(l,i);if(!vus0.has(j)){vus0.add(j);file.push(j);pres.push(l);}});}
+  if(vus0.size<G.faces.length)throw tolErr('une face ne tient plus à rien : gardez au moins un pli pour elle',G.faces.filter(i=>!vus0.has(i)));
+  const long=libres.slice().sort((x,y)=>y.lon-x.lon),chaine=[],vu=new Set([base]);
+  const va=i=>autour(i).forEach(l=>{const j=bout(l,i);if(vu.has(j))return;vu.add(j);chaine.push(l);va(j);});va(base);
+  const imposes=plies.slice().reverse().flatMap(k=>libres.filter(l=>tolCle(l.a,l.b)===k)),ronds=libres.filter(l=>l.cy>=0),out=[],deja=new Set();
+  [pres,long,chaine].forEach(ord=>{
+    const P={},rac=i=>{while(P[i]!==undefined)i=P[i];return i;},A=[];
+    imposes.concat(ronds,ord,long).forEach(l=>{const a=rac(l.a),b=rac(l.b);if(a===b)return;P[a]=b;A.push(l);});
+    const sg=A.map(l=>l.k).sort().join();if(!deja.has(sg)){deja.add(sg);out.push(A);}
+  });
+  return out;
+}
+
+/* ── rognage d'un contour : chaque segment recule de r[i] vers l'intérieur ── */
+function tolRogner(segs0,recul,nom){
+  const S=segs0.map((s,i)=>({e:s.e,lien:s.lien,r:recul[i]||0,p:s.p,t:s.p.length===2?'L':'P',cr:s.cr}));
+  if(S.length<2)return segs0.map(s=>Object.assign({},s));
+  S.forEach(s=>{if(s.t!=='L')return;const a=s.p[0],b=s.p[1],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;s.d=[(b[0]-a[0])/l,(b[1]-a[1])/l];s.q=[a[0]-s.d[1]*s.r,a[1]+s.d[0]*s.r];});
+  const droite=(s,p)=>(p[0]-s.q[0])*-s.d[1]+(p[1]-s.q[1])*s.d[0]; // distance signée à la droite reculée (+ = dedans)
+  const pied=(s,p)=>{const k=(p[0]-s.q[0])*s.d[0]+(p[1]-s.q[1])*s.d[1];return [s.q[0]+s.d[0]*k,s.q[1]+s.d[1]*k];};
+  const lieu=(P,Q)=>{let m=0,e=1e18;for(let j=0;j+1<P.length;j++){const u=P[j],v=P[j+1],L2=(v[0]-u[0])**2+(v[1]-u[1])**2||1e-18,k=Math.max(0,Math.min(1,((Q[0]-u[0])*(v[0]-u[0])+(Q[1]-u[1])*(v[1]-u[1]))/L2)),d=Math.hypot(u[0]+(v[0]-u[0])*k-Q[0],u[1]+(v[1]-u[1])*k-Q[1]);if(d<e-1e-9){e=d;m=j+k;}}return m;};
+  for(let tour=0;tour<200;tour++){
+    const n=S.length;let mort=-1;
+    const J=S.map((a,i)=>{ // joint entre a et le suivant
+      const b=S[(i+1)%n],V=a.p[a.p.length-1],W=b.p[0];
+      if(a.t==='L'&&b.t==='L'){
+        const c=a.d[0]*b.d[1]-a.d[1]*b.d[0];
+        if(Math.abs(c)<1e-5){
+          if(a.d[0]*b.d[0]+a.d[1]*b.d[1]<0){mort=a.lien&&!b.lien?(i+1)%n:i;return null;}
+          const A=pied(a,W);
+          return Math.abs(droite(b,A))<1e-6?[A,A]:[A,pied(b,W),true]; // décrochement
+        }
+        const k=((b.q[0]-a.q[0])*b.d[1]-(b.q[1]-a.q[1])*b.d[0])/c,P=[a.q[0]+a.d[0]*k,a.q[1]+a.d[1]*k];return [P,P];
+      }
+      if(a.t!=='L'&&b.t!=='L')return [V,V];
+      const ln=a.t==='L'?a:b,cv=a.t==='L'?b:a;
+      if(!ln.r)return [V,V];
+      // droite reculée et courbe voisine : premier passage en partant du sommet
+      const P=a.t==='L'?cv.p:cv.p.slice().reverse();
+      for(let j=0;j+1<P.length;j++){const x=droite(ln,P[j]),y=droite(ln,P[j+1]);if(x<=1e-9&&y>=-1e-9&&y>x){const k=-x/(y-x),Q=[P[j][0]+(P[j+1][0]-P[j][0])*k,P[j][1]+(P[j+1][1]-P[j][1])*k];return [Q,Q];}}
+      mort=a.t==='L'?(i+1)%n:i;return null;
+    });
+    if(mort<0)S.forEach((s,i)=>{ // segment retourné : avalé par ses voisins
+      if(s.t!=='L')return;const a=J[(i+n-1)%n][1],b=J[i][0],l=(b[0]-a[0])*s.d[0]+(b[1]-a[1])*s.d[1];
+      if(l<1e-4&&(mort<0||(S[mort].lien&&!s.lien)))mort=i;
+    });
+    if(mort>=0){
+      if(S[mort].lien||n<4)throw tolErr('pas la place de plier '+(nom||'')+' : réduisez le rayon ou l’épaisseur');
+      S.splice(mort,1);continue;
+    }
+    const out=[];
+    S.forEach((s,i)=>{
+      const a=J[(i+n-1)%n],b=J[i];let p=[a[1],b[0]];
+      if(s.t!=='L'){const k0=lieu(s.p,a[1]),k1=s.p.length&&Math.hypot(b[0][0]-s.p[s.p.length-1][0],b[0][1]-s.p[s.p.length-1][1])<1e-9?s.p.length-1:lieu(s.p,b[0]);p=k1<=k0+1e-9?null:[a[1]].concat(s.p.filter((_,j)=>j>k0+1e-6&&j<k1-1e-6),[b[0]]);}
+      if(p)out.push({e:s.e,lien:s.lien,p,cr:s.cr,dec0:!!a[2],dec1:!!b[2]});
+      if(b[2])out.push({e:0,p:[b[0],b[1]]});
+    });
+    return out;
+  }
+  throw tolErr('contour trop petit pour ce pli : réduisez le rayon ou l’épaisseur');
+}
+
+/* ── modèle complet ── */
+function tolMesures(shape,T){T.vol=Math.abs(occShapeVolume(shape));T.aire=T.F.reduce((s,q)=>s+Math.abs(occFaceArea(q.f)),0);}
+function tolModele(shape,o){
+  /* o : {base, ouvertes:[faces], plies / fendues:[[face,face]], ep, ray, jeu, kf, deja (true / false / null = à deviner), alt}
+     Rend {T,G,base,ep,ray,mince,deja,arbre,fentes,plaques,plis,poses,recouvre,nAlt,tel,bin} ; m.bin à libérer par l'appelant. */
+  const bin=[],m={bin};
+  try{
+    const T=m.T=tolLire(shape,bin);tolMesures(shape,T);
+    const idx=h=>h?T.F.findIndex(q=>q.f.IsSame(h)):-1;
+    m.base=idx(o.base);
+    if(m.base<0)throw tolErr('la face qui reste à plat n’est pas retrouvée : cliquez-la à nouveau');
+    if(T.F[m.base].s.k!=='pl')throw tolErr('la face qui reste à plat doit être plane',[m.base]);
+    m.mince=tolEpaisseur(T,T.F[m.base]);
+    m.deja=o.deja==null?m.mince>0:!!o.deja;
+    m.ep=m.deja?(m.mince||+o.ep):+o.ep;
+    if(!(m.ep>0))throw tolErr('épaisseur nulle');
+    m.ray=Math.max(0.05*m.ep,+o.ray||0);
+    const ouv=new Set((o.ouvertes||[]).map(idx).filter(i=>i>=0));
+    if(ouv.has(m.base))throw tolErr('la face qui reste à plat ne peut pas être ouverte',[m.base]);
+    const G=m.G=tolGraphe(T,{base:m.base,ouvertes:ouv,ep:m.deja?m.ep:0});
+    const paire=q=>{const a=idx(q[0]),b=idx(q[1]);return a>=0&&b>=0?tolCle(a,b):null;};
+    const alts=tolArbres(G,m.base,(o.plies||[]).map(paire).filter(Boolean),new Set((o.fendues||[]).map(paire).filter(Boolean))),essais=[];
+    let err=null;
+    alts.forEach(A=>{try{const r=tolConstruire(m,A,m.ray,Math.max(0,+o.jeu||0),o.kf);r.arbre=A;essais.push(r);}catch(e){if(!err)err=e;}});
+    if(!essais.length)throw err;
+    const bons=essais.filter(r=>!r.recouvre),L=bons.length?bons:essais;
+    m.nAlt=L.length;Object.assign(m,L[((+(o.alt||0)%L.length)+L.length)%L.length]);
+    m.fentes=G.liens.filter(l=>!m.arbre.includes(l));
+    m.tel=m.deja&&m.mince>0&&!m.fentes.length&&m.arbre.every(l=>l.cy>=0||l.th<1e-4); // déjà une vraie tôle pliée : rien à refaire
+    return m;
+  }catch(e){occDispose(bin);throw e;}
+}
+function tolPlaques(m,dans){
+  // contours 2D des faces (extérieur dans le sens direct), chaque segment relié à sa liaison (joint) et à son pli (lien)
+  const {T,G}=m,par=new Map(),out=new Map();
+  G.liens.forEach(l=>{l.ea.forEach(e=>par.set(l.a+':'+e,l));l.eb.forEach(e=>par.set(l.b+':'+e,l));});
+  G.faces.forEach(i=>{
+    const R=G.R[i],loops=T.F[i].loops.map((L,k)=>{
+      const a=L.segs.map(s=>({e:s.e,p:s.p.map(p=>tol2(R,p)),cr:T.A[s.e].t==='A'?T.A[s.e].r:0})),pos=tolAire(tolPoly(a))>0;
+      return pos===(k===0)?a:a.reverse().map(s=>Object.assign(s,{p:s.p.slice().reverse()}));
+    });
+    loops[0].forEach(s=>{const l=par.get(i+':'+s.e);if(!l)return;s.joint=l;s.lien=dans.has(l)?l:null;});
+    out.set(i,{i,R,brut:loops[0],trous:loops.slice(1)});
+  });
+  return out;
+}
+function tolConstruire(m,arbre,ray,jeu,kf){
+  const {T,ep}=m,dans=new Set(arbre),tg=l=>Math.tan(Math.min(l.th,3.05)/2),info=l=>{ // rs : rayon de la peau, sb : recul
+    if(l.th<1e-4)return {rs:0,sb:0};
+    if(l.cy>=0)return {rs:l.r,sb:0};
+    if(l.th>3.05)throw tolErr('pli trop fermé entre ces deux faces',[l.a,l.b]);
+    const rs=l.conv?ray+ep:ray;return {rs,sb:rs*tg(l)};
+  };
+  const plaques=tolPlaques(m,dans);
+  const recul=s=>{const l=s.joint;if(!l||s.libre)return 0;if(dans.has(l))return info(l).sb;return l.cy>=0?0:(l.conv?ep*tg(l):0)+jeu/2;};
+  const rogne=()=>plaques.forEach(P=>{try{P.segs=tolRogner(P.brut,P.brut.map(recul),'cette face');}catch(e){if(!(e.tolFaces||[]).length)e.tolFaces=[P.i];throw e;}});
+  rogne();
+  const dirDe=l=>{const a=T.A[l.ea[0]].pts;return tolNorm(occSub3(a[1],a[0]));};
+  const inter=(P,l,d)=>P.segs.filter(s=>s.lien===l).map(s=>{
+    const [x,y]=s.p.map(p=>occDot3(tol3(P.R,p),d)),inv=x>y;let lo=Math.min(x,y),hi=Math.max(x,y);
+    if(l.cy<0){if(inv?s.dec1:s.dec0)lo+=ep;if(inv?s.dec0:s.dec1)hi-=ep;} // décrochement : dégagement d'une épaisseur, la tôle ne se déchire pas
+    return {lo,hi,s};
+  });
+  // volet plus étroit que la face qui le porte : le pli ne mord que sur sa largeur
+  let refait=false;
+  arbre.forEach(l=>{
+    if(l.cy>=0||l.th<1e-4||l.ea.length>1)return;const d=dirDe(l),seuil=info(l).sb+ep+0.01;
+    [[l.a,l.b],[l.b,l.a]].forEach(([x,y])=>{
+      const P=plaques.get(x),Ix=inter(P,l,d)[0],Iy=inter(plaques.get(y),l,d)[0];if(!Ix||!Iy)return;
+      const c0=Iy.lo-Ix.lo>seuil?Iy.lo-ep:-1e18,c1=Ix.hi-Iy.hi>seuil?Iy.hi+ep:1e18;if(c0<-1e17&&c1>1e17)return;
+      const k=P.brut.findIndex(s=>s.lien===l);if(k<0)return;const s=P.brut[k],a=occDot3(tol3(P.R,s.p[0]),d),b=occDot3(tol3(P.R,s.p[1]),d);
+      const at=u=>{const t=(u-a)/(b-a);return [s.p[0][0]+(s.p[1][0]-s.p[0][0])*t,s.p[0][1]+(s.p[1][1]-s.p[0][1])*t];};
+      const us=[a].concat([c0,c1].filter(u=>Math.abs(u)<1e17).sort((u,v)=>a<b?u-v:v-u),[b]),N=[];
+      for(let j=0;j+1<us.length;j++){const mi=(us[j]+us[j+1])/2,libre=mi<c0||mi>c1;N.push({e:s.e,p:[at(us[j]),at(us[j+1])],joint:l,lien:libre?null:l,libre,cr:0});}
+      P.brut.splice(k,1,...N);refait=true;
+    });
+  });
+  if(refait)rogne();
+  if(arbre.some(l=>l.cy<0&&l.th>1e-4)||m.G.liens.length>arbre.length)plaques.forEach(P=>{const K=tolPoly(P.segs);if(P.trous.some(t=>tolPoly(t).some(p=>!tolDedans(K,p))))throw tolErr('un trou est trop près d’un pli ou d’une fente : éloignez-le, ou percez-le après la tôlerie',[P.i]);});
+  // plis : intervalle commun aux deux faces
+  const plis=arbre.map(l=>{
+    const {rs}=info(l),d=dirDe(l);
+    if(l.th<1e-4)return {l,d,th:0,rs:0,rin:0,conv:true,seg:[]};
+    const IA=inter(plaques.get(l.a),l,d),IB=inter(plaques.get(l.b),l,d),seg=[];
+    IA.forEach(x=>IB.forEach(y=>{const lo=Math.max(x.lo,y.lo),hi=Math.min(x.hi,y.hi);if(hi-lo>0.2)seg.push({lo,hi});}));
+    if(!seg.length)throw tolErr('pas la place de plier entre ces deux faces : réduisez le rayon ou l’épaisseur',[l.a,l.b]);
+    const rin=l.conv?rs-ep:rs;
+    if(rin<-1e-6)throw tolErr('l’arrondi de ce pli (R '+tolFr(rs)+') est plus petit que l’épaisseur',l.cy>=0?[l.cy]:[l.a,l.b]);
+    return {l,d,th:l.th,rs,rin:Math.max(0,rin),conv:l.conv,seg,pa:tol3(plaques.get(l.a).R,IA[0].s.p[0]),pb:tol3(plaques.get(l.b).R,IB[0].s.p[0])};
+  });
+  const r={plaques,plis};
+  r.poses=tolPoser(m,plaques,plis,kf);r.recouvre=tolRecouvre(r);
+  return r;
+}
+function tolLongPli(p,ep,kf){return p.th*(p.rin+tolNb(kf,TOL_DEF.kf)*ep);} // longueur à plat d'un pli : arc de la fibre neutre
+function tolPoser(m,plaques,plis,kf){
+  // position à plat de chaque face : transformation du repère 2D de la face vers la feuille
+  const M=new Map([[m.base,{o:[0,0],x:[1,0],y:[0,1]}]]),file=[m.base];
+  const ap=M.ap=(t,p)=>[t.o[0]+t.x[0]*p[0]+t.y[0]*p[1],t.o[1]+t.x[1]*p[0]+t.y[1]*p[1]],lin=(t,R,v)=>{const a=occDot3(v,R.x),b=occDot3(v,R.y);return [t.x[0]*a+t.y[0]*b,t.x[1]*a+t.y[1]*b];};
+  const dedans=(k,l)=>{const P=plaques.get(k),s=P.brut.find(x=>x.joint===l),a=s.p[0],b=s.p[1],n=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return tolAdd(tolAdd([0,0,0],P.R.x,-(b[1]-a[1])/n),P.R.y,(b[0]-a[0])/n);};
+  while(file.length){
+    const i=file.shift(),t=M.get(i),Ra=plaques.get(i).R;
+    plis.forEach(p=>{
+      const inv=p.l.b===i;if(p.l.a!==i&&!inv)return;const j=inv?p.l.a:p.l.b;if(M.has(j))return;
+      const Rb=plaques.get(j).R,d=p.d,e0=m.T.A[p.l.ea[0]].pts[0],pa=p.th?(inv?p.pb:p.pa):e0,pb=p.th?(inv?p.pa:p.pb):e0;
+      const wb=dedans(j,p.l),D=lin(t,Ra,d),W=lin(t,Ra,dedans(i,p.l).map(v=>-v)),BA=p.th?tolLongPli(p,m.ep,kf):0; // W : sort de la face i vers le pli ; wb : entre dans la face j
+      const q0=ap(t,tol2(Ra,tolAdd(pa,d,occDot3(occSub3(pb,pa),d)))),or=[q0[0]+W[0]*BA,q0[1]+W[1]*BA]; // où tombe pb
+      const dir=v=>{const a=occDot3(v,d),b=occDot3(v,wb);return [D[0]*a+W[0]*b,D[1]*a+W[1]*b];},x=dir(Rb.x),y=dir(Rb.y),b2=tol2(Rb,pb);
+      M.set(j,{o:[or[0]-x[0]*b2[0]-y[0]*b2[1],or[1]-x[1]*b2[0]-y[1]*b2[1]],x,y});
+      p.de=i;p.vers=j;p.plat={D,W,BA,q:ap(t,tol2(Ra,pa)),u0:occDot3(pa,d)};
+      file.push(j);
+    });
+  }
+  return M;
+}
+const tolSurPli=(p,u,w)=>{const {D,W,q,u0}=p.plat;return [q[0]+D[0]*(u-u0)+W[0]*w,q[1]+D[1]*(u-u0)+W[1]*w];}; // u le long du pli, w en travers
+function tolSeCroisent(P,Q){
+  const bx=K=>K.reduce((b,p)=>[Math.min(b[0],p[0]),Math.min(b[1],p[1]),Math.max(b[2],p[0]),Math.max(b[3],p[1])],[1e18,1e18,-1e18,-1e18]),a=bx(P),b=bx(Q),e=0.02;
+  if(a[2]<b[0]+e||b[2]<a[0]+e||a[3]<b[1]+e||b[3]<a[1]+e)return false;
+  const cr=(o,u,v)=>((u[0]-o[0])*(v[1]-o[1])-(u[1]-o[1])*(v[0]-o[0]))/(Math.hypot(u[0]-o[0],u[1]-o[1])||1);
+  for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];for(let j=0;j<Q.length;j++){const u=Q[j],v=Q[(j+1)%Q.length],x=cr(p,q,u),y=cr(p,q,v),z=cr(u,v,p),w=cr(u,v,q);if(((x>e&&y<-e)||(x<-e&&y>e))&&((z>e&&w<-e)||(z<-e&&w>e)))return true;}}
+  const bord=(K,q)=>K.some((u,i)=>{const v=K[(i+1)%K.length],L2=(v[0]-u[0])**2+(v[1]-u[1])**2||1e-18,t=Math.max(0,Math.min(1,((q[0]-u[0])*(v[0]-u[0])+(q[1]-u[1])*(v[1]-u[1]))/L2));return Math.hypot(u[0]+(v[0]-u[0])*t-q[0],u[1]+(v[1]-u[1])*t-q[1])<e;});
+  const net=(K,q)=>tolDedans(K,q)&&!bord(K,q);
+  const un=(K,H)=>K.some((p,i)=>{const n=K[(i+1)%K.length];return net(H,p)||net(H,[(p[0]+n[0])/2,(p[1]+n[1])/2]);});
+  const g=K=>[K.reduce((s,p)=>s+p[0],0)/K.length,K.reduce((s,p)=>s+p[1],0)/K.length],c=g(P),h=g(Q);
+  return un(P,Q)||un(Q,P)||(net(P,c)&&net(Q,c))||(net(P,h)&&net(Q,h)); // le dernier : deux contours exactement superposés
+}
+function tolRecouvre(r){
+  // deux morceaux l'un sur l'autre une fois à plat ? rend les deux faces, sinon null
+  const L=[];
+  r.plaques.forEach((P,i)=>{const t=r.poses.get(i);if(t)L.push({f:i,P:tolPoly(P.segs).map(p=>r.poses.ap(t,p))});});
+  r.plis.forEach(p=>{if(p.th&&p.plat)p.seg.forEach(s=>L.push({f:p.vers,P:[[s.lo,0],[s.hi,0],[s.hi,p.plat.BA],[s.lo,p.plat.BA]].map(([u,w])=>tolSurPli(p,u,w))}));});
+  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(tolSeCroisent(L[i].P,L[j].P))return [L[i].f,L[j].f];
+  return null;
+}
+
+/* ── solide plié ── */
+function tolFil(segs,bin){
+  // contour fermé : [{p:[points 3D], arc}] — un arc est refait exact
+  const mk=occBinPush(bin,new occt.BRepBuilderAPI_MakeWire_1()),P=p=>occBinPush(bin,new occt.gp_Pnt_3(p[0],p[1],p[2])),lg=(u,v)=>Math.hypot(u[0]-v[0],u[1]-v[1],u[2]-v[2]);
+  const add=e=>{mk.Add_1(occBinPush(bin,e.Edge()));if(!mk.IsDone())throw new Error('contour de tôle ouvert');};
+  const arc=(u,c,v)=>{const g=occBinPush(bin,new occt.GC_MakeArcOfCircle_4(P(u),P(c),P(v)));add(occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_24(occBinPush(bin,new occt.Handle_Geom_Curve_2(occBinPush(bin,g.Value()).get())))));};
+  segs.forEach(s=>{
+    const n=s.p.length,h=n>>1;
+    if(s.arc&&n>2){if(n>150){arc(s.p[0],s.p[h>>1],s.p[h]);arc(s.p[h],s.p[(h+n-1)>>1],s.p[n-1]);}else arc(s.p[0],s.p[h],s.p[n-1]);return;} // arcs de plus d'un demi-tour en deux
+    for(let i=0;i+1<n;i++)if(lg(s.p[i],s.p[i+1])>1e-6)add(occBinPush(bin,new occt.BRepBuilderAPI_MakeEdge_3(P(s.p[i]),P(s.p[i+1]))));
+  });
+  return occBinPush(bin,mk.Wire());
+}
+function tolPrisme(segs,v,bin){
+  const fm=occBinPush(bin,new occt.BRepBuilderAPI_MakeFace_15(tolFil(segs,bin),true));if(!fm.IsDone())throw new Error('face de tôle impossible');
+  const pr=occBinPush(bin,new occt.BRepPrimAPI_MakePrism_1(occBinPush(bin,fm.Face()),occBinPush(bin,new occt.gp_Vec_4(v[0],v[1],v[2])),false,true));pr.Build();
+  if(!pr.IsDone())throw new Error('épaisseur de tôle impossible');
+  return pr.Shape();
+}
+function tolSolide(m){
+  if(m.recouvre)throw tolErr('une fois à plat, deux morceaux se recouvrent : fendez une autre arête ou laissez une face ouverte',m.recouvre);
+  m.plis.forEach(p=>{ // pli arrondi d'une forme à refaire : il doit être un simple rectangle
+    if(p.l.cy<0)return;const q=m.T.F[p.l.cy];if(q.loops.length>1||q.loops[0].segs.length!==4||p.l.cys.length>1)throw tolErr('ce pli arrondi est percé ou découpé : percez-le après la tôlerie',[p.l.cy]);
+  });
+  const bin=[],L=[],ep=m.ep;let vol=0;
+  const garde=s=>{vol+=Math.abs(occShapeVolume(s));L.push(s);};
+  try{
+    m.plaques.forEach(P=>{
+      const n=P.R.n,en3=(segs,k)=>segs.map(s=>({p:s.p.map(p=>tolAdd(tol3(P.R,p),n,k)),arc:!!s.cr}));let s=tolPrisme(en3(P.segs,0),n.map(x=>-x*ep),bin);
+      P.trous.forEach(t=>{const h=tolPrisme(en3(t,ep),n.map(x=>-x*3*ep),bin),c=occCut(s,h);occFree(h);occFree(s);s=c;});
+      garde(s);
+    });
+    m.plis.forEach(p=>{
+      if(!p.th)return;
+      const na=m.T.F[p.l.a].n,nb=m.T.F[p.l.b].n,c=p.conv?-1:1,rb=p.conv?p.rs-ep:p.rs+ep,d=p.d,ec=s=>Math.hypot(...occSub3(tolTourne(na,d,s*p.th),nb)),sg=ec(1)<ec(-1)?1:-1;
+      p.seg.forEach(s=>{
+        const C=tolAdd(tolAdd(p.pa,d,s.lo-occDot3(p.pa,d)),na,c*p.rs),pt=(r,k)=>r<1e-6?C:tolAdd(C,tolTourne(na,d,sg*p.th*k),-c*r),arc=(r,k0,k1)=>({arc:true,p:[k0,(k0+k1)/2,k1].map(k=>pt(r,k))});
+        const prof=[arc(p.rs,0,1),{p:[pt(p.rs,1),pt(rb,1)]}];if(rb>1e-6)prof.push(arc(rb,1,0));prof.push({p:[pt(rb,0),pt(p.rs,0)]});
+        garde(tolPrisme(prof,d.map(x=>x*(s.hi-s.lo)),bin));
+      });
+    });
+    let s=L.shift();while(L.length){const q=L.shift(),n=occFuse(s,q);occFree(q);occFree(s);s=n;}
+    const u=occUnify(s);if(u!==s)occFree(s);
+    if(Math.abs(Math.abs(occShapeVolume(u))-vol)>1e-3*vol||!occCoqueValide(u)){occFree(u);throw tolErr('les volets se touchent une fois pliés : augmentez le jeu des fentes ou réduisez le rayon');}
+    return u;
+  }finally{L.forEach(occFree);occDispose(bin);}
+}
+
+/* ── rejeu (occApplyCoque, 20-10) : {shape,warnings[,fatal]} ; l'entrée est libérée si le solide change ── */
+function tolOptions(shape,f,hs){
+  const g=r=>{if(!r)return null;let h=null;try{h=occFindFace(shape,r);}catch(e){}if(h)hs.push(h);return h;},ouvertes=(f.faces||[]).map(g),paires=L=>(L||[]).map(q=>[g(q[0]),g(q[1])]);
+  return {base:g(f.base),ouvertes:ouvertes.filter(Boolean),perdues:ouvertes.filter(h=>!h).length,plies:paires(f.plies),fendues:paires(f.fendues),
+    ep:f.thick,ray:f.ray,jeu:tolNb(f.jeu,TOL_DEF.jeu),kf:tolNb(f.kf,TOL_DEF.kf),deja:f.deja,alt:f.alt||0};
+}
+function occApplyTole(result,f){
+  const hs=[],warnings=[];let m=null;
+  try{
+    const o=tolOptions(result,f,hs),t=(f.faces||[]).length+1;
+    f._m={m:t-o.perdues-(o.base?0:1),t};
+    if(o.perdues)warnings.push(o.perdues+' face(s) ouverte(s) introuvable(s) sur la pièce courante');
+    m=tolModele(result,o);
+    f._base=occFaceRef(o.base); // place du jour de la face à plat, pour le déplié
+    const s=m.tel?result:tolSolide(m);
+    delete f._err;
+    if(s!==result)occFree(result);
+    return {shape:s,warnings};
+  }catch(e){
+    f._err=(e&&e.message)||String(e);
+    return {shape:result,warnings:['tôlerie impossible — '+f._err],fatal:true};
+  }finally{hs.forEach(occFree);if(m)occDispose(m.bin);}
 }
 
 /* ═══════════════ 88-fao-00-entete.js — fao 00 entete ═══════════════ */
@@ -107507,7 +108313,7 @@ const RC_FURTIF_MS=350;
 const RC_OK_RE=/^(?:[✔✓]\s*)?(?:OK|Appliquer|Créer|Enregistrer|Valider|Combiner)(?:\s|$)/;
 // boutons de la barre qui lancent une fonction (les thèmes et les raccourcis passent par eux : b.click())
 const RC_FONCTIONS=['btnSketch','btnSketch3d','btnExtrude','btnRevolve','btnSweep','btnLoft','btnHole','btnHoleNorm','btnKeyway','btnOring',
-  'btnBody','btnBodyCopy','btnFillet','btnChamfer','btnMoveFace','btnDraft','btnCoque','btnThread','btnSplit',
+  'btnBody','btnBodyCopy','btnFillet','btnChamfer','btnMoveFace','btnDraft','btnCoque','btnTole','btnThread','btnSplit',
   'btnRepeat','btnCombine','btnBodyMove','btnBodyScale','btnBodyMirror'];
 let rcDerniere=null; // {id} bouton de fonction, ou {cg:kind} géométrie de construction (cgStart, 79)
 const rcEtat={bas:false,t0:0,t1:0,attente:null};
@@ -115871,7 +116677,7 @@ function c3IsoLoc(d0){
 function c3ShellOf(refs){
   // coque de la face « …/int » : la dernière coque (évidage) du corps
   const bd=(refs.find(r=>r&&r.body)||{}).body;
-  const L=(doc.features||[]).filter(x=>x&&x.type==='xshell'&&x.kind!=='souffle'&&x.visible!==false&&(!bd||!x.body||x.body===bd));
+  const L=(doc.features||[]).filter(x=>x&&x.type==='xshell'&&x.kind!=='souffle'&&x.kind!=='tole'&&x.visible!==false&&(!bd||!x.body||x.body===bd));
   return L.length?L[L.length-1]:null;
 }
 function c3Name(d){
@@ -116486,7 +117292,7 @@ function c3AutoFeat(f){
       if(drv&&drv.f===f.id)ok(c3AutoMake(best,null,drv,r));
     });
   }
-  if(f.type==='xshell'&&f.kind!=='souffle'&&+f.thick>0){
+  if(f.type==='xshell'&&f.kind!=='souffle'&&f.kind!=='tole'&&+f.thick>0){
     // coque : une face et sa face intérieure (le dessus d'abord) → l'épaisseur
     const I=c3AutoFaces('').filter(x=>/\/int$/.test(x.nom)).sort((a,b)=>(/\/haut\/int$/.test(b.nom)?1:0)-(/\/haut\/int$/.test(a.nom)?1:0)).slice(0,40);
     let done=false;
@@ -119802,6 +120608,7 @@ $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletM
 $('btnRepeat').onclick=()=>{if(repMode)exitRepMode();else enterRepMode();};
 if($('btnMoveFace'))$('btnMoveFace').onclick=()=>{if(mvMode)exitMoveFaceMode();else{if(filMode||filModeX)exitFilletMode(true);}enterMoveFaceMode();};
 if($('btnDraft'))$('btnDraft').onclick=()=>{if(draftMode)exitDraftMode();else{if(filMode||filModeX)exitFilletMode(true);if(coqueMode)coqueSortie();}enterDraftMode();};
+if($('btnTole'))$('btnTole').onclick=()=>{const la=coqueMode&&coqueMode.kind==='tole'&&!coqueMode.editing;if(la){exitCoqueMode();return;}if(coqueMode)coqueSortie();if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);enterCoqueMode(null,'tole');}; // tôlerie (87-tolerie-panneau)
 if($('btnCoque'))$('btnCoque').onclick=()=>{if(coqueMode&&!coqueMode.del)exitCoqueMode();else{if(coqueMode)coqueSortie();if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);}enterCoqueMode();};
 $('btnFit').onclick=()=>viewFitAll(); // V1.0.7 : la vue enregistrée du fichier est oubliée
 $('btnSelfTest').onclick=runSelfTests;
@@ -120232,6 +121039,7 @@ function openAide(){
     ['btnMoveFace','\u{1F4D0}','Déplacer une face'],
     ['btnDraft','\u{1F6E1}','Dépouillage (angle de démoulage)'],
       ['btnCoque','⚙','Coque'],
+    ['btnTole','📐','Tôlerie — forme 3D en tôle pliée, et son déplié'],
     ['btnThread','🔩','Filetage d’un axe (vis, tige filetée)'],
     ['btnSplit','✂','Scinder (faces ou corps) par un plan'],
     '#',
@@ -121428,6 +122236,9 @@ function mfFiTable(){
     '<path d="M'+ficPt(-15,-15,z1)+'L'+ficPt(15,-15,z1)+'L'+ficPt(15,15,z1)+'L'+ficPt(-15,15,z1)+'ZM'+ficPt(-A1,-A1,z1)+'L'+ficPt(A1,-A1,z1)+'L'+ficPt(A1,A1,z1)+'L'+ficPt(-A1,A1,z1)+'Z" fill="#ffd27a" fill-rule="evenodd" stroke="#8a5200" stroke-width="1.1"/>'+
     ficPoly([[-15,15,z0],[15,15,z0],[15,15,z1],[-15,15,z1]],FIC.b[1],FIC.b[3])+ficPoly([[15,-15,z0],[15,15,z0],[15,15,z1],[15,-15,z1]],FIC.b[2],FIC.b[3]);
   F('Modifier/Coque','Coque','Évide la pièce pour n’en garder qu’une paroi d’épaisseur régulière, comme une boîte.',['Cliquez la face à ouvrir','Réglez l’épaisseur'],BK()+FACEO(),HOLLOW);
+  const TOP0=[[-12,-9],[12,-9],[12,9],[-12,9]],TV=[[[-12,9],[12,9],[12,18],[-12,18]],[[12,-9],[22,-9],[22,9],[12,9]],[[-12,-9],[-22,-9],[-22,9],[-12,9]],[[-12,-9],[12,-9],[12,-18],[-12,-18]]],z3=L=>L.map(q=>[q[0],q[1],-6]);
+  F('Modifier/Tôlerie','Tôlerie','Transforme la forme 3D en tôle pliée, et donne son déplié : dimensions, lignes de pli, fichier DXF.',['Cliquez la face qui reste à plat','Cliquez les faces à laisser ouvertes','Réglez l’épaisseur et le rayon'],BK()+FACEO(),
+    TV.map(v=>ficPoly(z3(v),FIC.b[0],FIC.b[3])).join('')+ficPoly(z3(TOP0),'#f6a623','#8a5200'),null,'La forme','Le déplié');
   const THREADS=()=>{let s='';for(let i=0;i<7;i++)s+=ficD('M38 '+(53-i*5.6)+'Q50 '+(59-i*5.6)+' 62 '+(49-i*5.6),'#1e293b',1);return s;};
   F('Modifier/Filetage','Filetage','Ajoute un filet de vis sur un axe rond : métrique, UNC/UNF ou gaz.',['Cliquez la face cylindrique','Choisissez le filet'],ficCyl(0,0,-20,10,42,'mfFcHb','b'),ficCyl(0,0,-20,10,42,'mfFcHb','b')+THREADS());
   F('Modifier/Scinder','Scinder','Coupe avec un plan : soit les faces seules, soit la pièce en deux morceaux.',['Choisissez un plan','Choisissez ce qu’il faut couper'],ficBox(-15,-15,-12,15,15,10,'b')+OPL(22,-1),ficBox(-15,-15,-17,15,15,-5,'b')+ficBox(-15,-15,3,15,15,15,'o')+ficAr(14,44,14,28,BL,1.2));
@@ -121935,6 +122746,8 @@ const MF_ICF={
     fzPoly([[-6,-4,3],[2,-4,3],[2,4,3],[-6,4,3]],FZ.b[0],FZ.b[3])+fzArrow(13.7,12.5,20.6,16.5,'#1e88e5',2),
   draft:fzPoly([[-5,5,-5],[5,5,-5],[3,3,2],[-5,3,2]],'#f6a623','#8a5200')+fzPoly([[5,-5,-5],[5,5,-5],[3,3,2],[3,-5,2]],FZ.b[2],FZ.b[3])+
     fzPoly([[-5,-5,2],[3,-5,2],[3,3,2],[-5,3,2]],FZ.b[0],FZ.b[3])+fzPath([['M',5,5,-5],['L',5,5,3]],'stroke="#1e88e5" stroke-width=".9" stroke-dasharray="1.6 1.2"'),
+  tole:fzPoly([[-6,-5,-4],[3,-5,-4],[3,5,-4],[-6,5,-4]],FZ.b[0],FZ.b[3])+fzPoly([[-6,5,-5],[3,5,-5],[3,5,-4],[-6,5,-4]],FZ.b[1],FZ.b[3])+fzPoly([[-6,-5,-4],[-6,-5,4],[-6,5,4],[-6,5,-4]],FZ.b[2],FZ.b[3])+
+    fzPoly([[3,-5,-4],[6,-5,3],[6,5,3],[3,5,-4]],'#f6a623','#8a5200')+fzPath([['M',3,-5,-4],['L',3,5,-4]],'stroke="#1e88e5" stroke-width="1.1" stroke-dasharray="2 1.3"'),
   shell:fzPocket(3.6,1,4.5,'b','#5d7896')+fzRim(5,3.6,1,'b')+fzSides(-5,-5,-5,5,5,1,'b'),
   split:fzBox(-4.5,-4.5,-6,4.5,4.5,-2,'b')+fzPoly([[-6.5,-6.5,-1.5],[6.5,-6.5,-1.5],[6.5,6.5,-1.5],[-6.5,6.5,-1.5]],'#f6a623','#c2410c',' fill-opacity=".55"')+fzBox(-4.5,-4.5,-0.6,4.5,4.5,3,'b'),
   pattern:fzBox(-5.5,-5.5,-2,-1.5,-1.5,2,'b','o')+fzBox(1.5,-5.5,-2,5.5,-1.5,2,'b')+fzBox(-5.5,1.5,-2,-1.5,5.5,2,'b')+fzBox(1.5,1.5,-2,5.5,5.5,2,'b'),
@@ -122511,6 +123324,7 @@ const MF_IC={
   move:'<path d="M12 3v18M3 12h18"/><path d="M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
   draft:'<path d="M8 4h8l4 16H4z"/><path d="M12 4v16" stroke-dasharray="2 2"/>',
   shell:'<path d="M3 6v14h18V6"/><path d="M7 6v10h10V6"/>',
+  tole:'<path d="M3 5v11a3 3 0 0 0 3 3h15"/><path d="M7 5v8a2 2 0 0 0 2 2h12"/>',
   split:'<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path d="M2 13h20" stroke-dasharray="3 2"/>',
   pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
   combine:'<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
@@ -122638,7 +123452,7 @@ const MF_CAO=[
     ['cgAxis','Axe',()=>cgStart('axis'),'Axe de construction : arête, cylindre, 2 points, intersection de plans, normal à un plan'],
     ['cgPoint','Point',()=>cgStart('point'),'Point de construction : sommet, centre, coordonnées, intersection axe / plan'],
     ['cgFrame','Repère',()=>cgStart('frame'),'Repère de construction : origine + Z + X, sur un plan ou une face, par 3 points']]],
-  ['Modifier',[['fillet','Congé','btnFillet'],['chamfer','Chanfrein','btnChamfer'],['face','Face','btnMoveFace'],['draft','Dépouille','btnDraft'],['shell','Coque','btnCoque'],['thread','Filetage','btnThread'],['split','Scinder','btnSplit']]],
+  ['Modifier',[['fillet','Congé','btnFillet'],['chamfer','Chanfrein','btnChamfer'],['face','Face','btnMoveFace'],['draft','Dépouille','btnDraft'],['shell','Coque','btnCoque'],['tole','Tôlerie','btnTole'],['thread','Filetage','btnThread'],['split','Scinder','btnSplit']]],
   ['Ensembles',[['pattern','Répétition','btnRepeat'],['combine','Combiner','btnCombine'],['move','Déplacer','btnBodyMove'],['scale','Échelle','btnBodyScale'],['mirror','Symétrie','btnBodyMirror'],['params','Paramètres','btnParams']]],
   ['Fichier',[['import','Importer','btnImport'],['import','Dériver','btnDerive'],['export','STEP','btnExportStep'],['export','STL','btnExportStl'],['export','OBJ','btnExportObj'],['export','FreeCAD','btnExportFcstd'],['export','Dossier','btnExportPack']]]
 ];
@@ -122896,7 +123710,7 @@ function mfRibCaoActive(){
   if(fm||fx)on.add(fx&&fx.kind==='chamfer'?'Modifier/Chanfrein':'Modifier/Congé');
   if(g(()=>mvMode))on.add('Modifier/Face');
   if(g(()=>draftMode))on.add('Modifier/Dépouille');
-  if(g(()=>coqueMode))on.add('Modifier/Coque');
+  if(g(()=>coqueMode))on.add(g(()=>coqueMode.kind)==='tole'?'Modifier/Tôlerie':'Modifier/Coque');
   if(g(()=>threadPick))on.add('Modifier/Filetage');
   if(g(()=>splitMode))on.add('Modifier/Scinder');
   if(g(()=>repMode))on.add('Ensembles/Répétition');
@@ -122911,6 +123725,7 @@ function mfRibCaoActive(){
       else if(f.orj||f.orjRing)on.add('Créer/Joint');
       else if(f.type==='hole'&&f.place)on.add('Créer/Normal'); // perçage normal à une face (76-percage-normal)
       else if(f.type==='xfillet'||f.type==='fillet')on.add(f.chamfer?'Modifier/Chanfrein':'Modifier/Congé');
+      else if(tolEst(f))on.add('Modifier/Tôlerie');
       else if(MF_RIB_FEAT[f.type])on.add(MF_RIB_FEAT[f.type]);
     }
   }
@@ -129178,6 +129993,39 @@ function filmFrame(){
       mepSideShow();mepRender();return v;
     });
   }
+  // V1.20.0 : déplié d'une tôlerie (87-tolerie-deplie) en vue du plan ; v.dxf.tole = fonction d'origine, v.dxf.sig = dessin repris
+  function mepDeplieData(f,rev){
+    const r=tolDeplieDe(f);if(!r.d)return{err:r.err};
+    const txt=tolDxf(r.d,doc.name),D=mepDxfData(mepDxfParse(txt),'Déplié '+f.name,rev);
+    D.tole=f.id;D.plis=r.d.plis.map(tolTextePli);D.skipped={}; // angles écrits par mepDrawPlis
+    D.sig=txt.length+':'+[...txt].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7);return{D};
+  }
+  function mepAddDeplie(f){
+    const r=mepDeplieData(f,1);if(r.err){mepStatus('Déplié impossible : '+r.err+'.');return null;}
+    const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:r.D,mode:'wire',tangent:false,hlrExact:false});
+    mepStatus('Déplié ajouté : '+mepFmtNum(r.D.bbox.w,1)+' × '+mepFmtNum(r.D.bbox.h,1)+' mm. Il suit la pièce.');
+    mepSideShow();mepRender();return v;
+  }
+  function mepDrawPlis(mk,v){
+    // angle et rayon au-dessus de chaque ligne de pli (traits interrompus du DXF, dans l'ordre des plis)
+    const h=Math.max(2,MEP_TEXT_STYLE.lblH*0.6);
+    ((v.dxf&&v.dxf.els)||[]).filter(e=>e.t==='L'&&e.k==='hidden').forEach((e,i)=>{
+      const t=v.dxf.plis&&v.dxf.plis[i];if(!t)return;
+      const p=mepToSheet(v,(e.x1+e.x2)/2,(e.y1+e.y2)/2);let a=Math.atan2(e.y2-e.y1,e.x2-e.x1)*180/Math.PI;if(a>90.01)a-=180;if(a<=-89.99)a+=180;
+      mk('text',{x:0,y:-0.8,class:'mepLbl mepPli','text-anchor':'middle',style:'font-size:'+h+'px;font-weight:400',transform:'translate('+p.x.toFixed(3)+' '+p.y.toFixed(3)+') rotate('+a.toFixed(2)+')'}).textContent=t;
+    });
+  }
+  function mepDepliesSuivre(){
+    // à chaque entrée dans le plan : les dépliés dont la tôle a changé sont redessinés, à la même place
+    let n=0;
+    (doc.mep&&doc.mep.sheets||[]).forEach(sh=>(sh.views||[]).forEach(v=>{
+      if(!v.dxf||!v.dxf.tole)return;const f=(doc.features||[]).find(x=>x.id===v.dxf.tole);if(!tolEst(f))return;
+      const r=mepDeplieData(f,(v.dxf.rev||0)+1);if(r.err){mepStatus('⚠ Déplié non mis à jour : '+r.err+'.');return;}
+      if(r.D.sig===v.dxf.sig)return;
+      v.dxf=r.D;mepGeoCache.delete(v.id);n++;
+    }));
+    return n;
+  }
   function mepDxfReplace(v){
     mepDxfPick((r,name)=>{
       mepEdit('DXF remplacé',()=>{v.dxf=mepDxfData(r,name,((v.dxf&&v.dxf.rev)||0)+1);});
@@ -132287,6 +133135,7 @@ function filmFrame(){
     /* traits de la vue : bloc gardé tant que la vue ne change pas (V0.99.55, 98-mep-61) ;
        sélection et survol redessinés par-dessus, seuls */
     mepEntsDraw(mk,v,g,X,Y);
+    if(v.dxf&&v.dxf.tole)mepDrawPlis(mk,v); // V1.20.0
     /* hachures */
     // détail d'une coupe : hachures rognées au cercle du détail
     const detClip=v.detail?[(()=>{const d=v.detail,c=[];for(let i=0;i<64;i++){const a=i*Math.PI/32;c.push([d.cx+d.r*Math.cos(a),d.cy+d.r*Math.sin(a)]);}return c;})()]:null;
@@ -141061,7 +141910,7 @@ function filmFrame(){
   }
   function mepSideView(root,v,sh){
     const h=document.createElement('h4');
-    h.textContent=v.kind==='dxf'?'Vue DXF « '+((v.dxf&&v.dxf.name)||'?')+' »':v.kind==='section'?'Coupe '+(v.label||''):(v.kind==='detail'?'Détail '+(v.label||''):
+    h.textContent=v.kind==='dxf'?(v.dxf&&v.dxf.tole?'Vue « ':'Vue DXF « ')+((v.dxf&&v.dxf.name)||'?')+' »':v.kind==='section'?'Coupe '+(v.label||''):(v.kind==='detail'?'Détail '+(v.label||''):
       (v.kind==='proj'?'Projection '+(v.label||'')+' ('+((MEP_PROJ[v.proj||'']||{}).lab||'?')+')':'Vue '+(v.label||v.vk||'')));
     root.appendChild(h);
     const row=(lab,el)=>{
@@ -141134,7 +141983,7 @@ function filmFrame(){
       const bR=document.createElement('button');bR.textContent='Remplacer le DXF…';bR.title='Charger un autre DXF dans cette vue (cotes et position gardées)';bR.onclick=()=>mepDxfReplace(v);
       const bF=document.createElement('button');bF.textContent='Cadrer';bF.onclick=()=>mepFitViewContent(v);
       const bD=document.createElement('button');bD.textContent='Supprimer';bD.className='danger';bD.onclick=()=>mepDelView(v.id);
-      [bR,bF,bD].forEach(b=>act.appendChild(b));root.appendChild(act);
+      (D.tole?[bF,bD]:[bR,bF,bD]).forEach(b=>act.appendChild(b));root.appendChild(act); // déplié d'une tôlerie : il suit la pièce
       const n=document.createElement('div');n.className='note';
       n.textContent=(D.n||0)+' élément(s), '+mepFmtNum((D.bbox&&D.bbox.w)||0,1)+' × '+mepFmtNum((D.bbox&&D.bbox.h)||0,1)+' mm (vraie grandeur)'+
         mepDxfSkipText(D)+'. Cotes, axes, perçages et esquisse de planche (lignes, cercles…) s’y accrochent comme sur une vue projetée ; Détail possible.';
@@ -142024,6 +142873,7 @@ function filmFrame(){
       // masque les commandes CAO/FAO du ruban via data-ws
       try{document.body.setAttribute('data-ws','plan');}catch(e){}
       const fill=()=>docSansEtape(()=>{
+        try{mepDepliesSuivre();}catch(e){console.warn(e);}
         try{mepRender();}catch(e){console.warn(e);}
         mepStatus('Espace PLAN — planches, vues, cotes. '+mepSheet().name);
         // vues standards auto si planche vide et corps présents
@@ -142083,6 +142933,8 @@ function filmFrame(){
   }catch(e){}
   // exports publics
   window.mepSetActive=mepSetActive;
+  window.mepAddDeplie=f=>{try{mfWs('plan');}catch(e){mepSetActive(true);}return mepAddDeplie(f);}; // V1.20.0 : déplié d'une tôlerie
+  window.mepDepliesSuivre=mepDepliesSuivre; // tests
   window.mepGeoVersFichier=mepGeoVersFichier;window.mepGeoDuFichier=mepGeoDuFichier; // V1.4.4 : vues gardées dans le fichier (90-50)
   window.mepThemeApply=()=>{try{mepThemeApply();if(mepSt.open)mepRender();}catch(e){}};
   window.mepSetPaper=mepSetPaper;

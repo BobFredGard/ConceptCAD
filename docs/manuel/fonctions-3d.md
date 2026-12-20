@@ -73,6 +73,17 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
     - un **trou à cheval sur plusieurs faces** (un plat et un arrondi) se rebouche aussi : le trou est comblé par un bouchon coupé par les faces voisines prolongées, pli compris ; dans les plis faits de petites surfaces libres (tôle importée), le refus reste possible ;
   - **dépouille** : angle signé, sens inversable ;
   - **coque** : évidage à épaisseur constante, peau autour de la pièce, ou **soufflée** (la face choisie s'enfonce dans la pièce jusqu'à une paroi donnée de l'extérieur, en enjambant les creux plus étroits qu'une largeur choisie ; surface lisse, lissage réglable) ;
+  - **tôlerie** (V1.20.0) : la forme 3D devient une tôle pliée, et donne son déplié.
+    1. Dessinez la forme pleine, puis bouton **Tôlerie** (Modifier) ; cliquez la **face qui reste à plat**, puis les **faces à laisser ouvertes**.
+    2. Réglez l'épaisseur et le rayon intérieur. L'extérieur de la pièce ne bouge pas, la matière va vers l'intérieur.
+    3. ConceptCAD choisit les arêtes **pliées** (bleu) et **fendues** (orange) : un clic sur une arête l'inverse, **⇄ Autre solution** en propose une autre. **Appliquer**.
+    4. Bouton **Déplié** dans le panneau : tôle à plat, lignes de pli, angles, dimensions ; export **DXF** (calques DECOUPE, PLI_HAUT, PLI_BAS, INFOS) ou **Mettre au plan**. Le déplié est lu sur la pièce finie : un trou percé après la tôlerie y est, même en travers d'un pli.
+
+    ![Le déplié d'un bac : contour, lignes de pli et dimensions](../captures/tolerie-deplie.png)
+
+    - Une pièce déjà en tôle (dessinée mince, ou STEP) est reconnue : son épaisseur est gardée ; si ses plis sont déjà arrondis, elle n'est pas modifiée, seulement dépliée.
+    - Facteur K : 0,44 au départ, réglable ; il ne change que le déplié.
+    - Plis droits seulement, à tout angle. Les formes embouties, les tôles roulées et un déplié qui se recouvre sont refusés, avec la face en cause montrée.
   - **scinder** par un plan (aussi sur les faces d'un STEP importé, rayons compris, V1.7.63) ;
   - **déplacer un corps** (translation, rotation, point à point) : un **repère** s'affiche sur le corps ; on **tire ses flèches** X, Y, Z (pas de 1 mm) ou **ses anneaux** (rotation, pas de 5°), Maj = sans pas ; un **simple clic** sur une flèche ou un anneau ouvre une case pour **taper la valeur** (aussi dans le panneau, section Repère). La **boule blanche** du centre (ou « 📍 Placer le repère… ») propose les **27 points cardinaux** du corps (centre, milieux des faces et des arêtes, coins) et son centre de gravité, ou les points d'une face cliquée ; le repère suit ensuite le corps. Le point à point part, lui aussi, des points cardinaux du corps ;
   - **échelle / homothétie** d’un corps : facteur uniforme ou X, Y, Z ; centre = origine, point ou centre du corps ; corps modifié ou nouveau corps ;

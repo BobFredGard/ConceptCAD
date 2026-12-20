@@ -384,6 +384,7 @@
       // masque les commandes CAO/FAO du ruban via data-ws
       try{document.body.setAttribute('data-ws','plan');}catch(e){}
       const fill=()=>docSansEtape(()=>{
+        try{mepDepliesSuivre();}catch(e){console.warn(e);}
         try{mepRender();}catch(e){console.warn(e);}
         mepStatus('Espace PLAN — planches, vues, cotes. '+mepSheet().name);
         // vues standards auto si planche vide et corps présents
@@ -443,6 +444,8 @@
   }catch(e){}
   // exports publics
   window.mepSetActive=mepSetActive;
+  window.mepAddDeplie=f=>{try{mfWs('plan');}catch(e){mepSetActive(true);}return mepAddDeplie(f);}; // V1.20.0 : déplié d'une tôlerie
+  window.mepDepliesSuivre=mepDepliesSuivre; // tests
   window.mepGeoVersFichier=mepGeoVersFichier;window.mepGeoDuFichier=mepGeoDuFichier; // V1.4.4 : vues gardées dans le fichier (90-50)
   window.mepThemeApply=()=>{try{mepThemeApply();if(mepSt.open)mepRender();}catch(e){}};
   window.mepSetPaper=mepSetPaper;

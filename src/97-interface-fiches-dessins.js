@@ -144,6 +144,9 @@ function mfFiTable(){
     '<path d="M'+ficPt(-15,-15,z1)+'L'+ficPt(15,-15,z1)+'L'+ficPt(15,15,z1)+'L'+ficPt(-15,15,z1)+'ZM'+ficPt(-A1,-A1,z1)+'L'+ficPt(A1,-A1,z1)+'L'+ficPt(A1,A1,z1)+'L'+ficPt(-A1,A1,z1)+'Z" fill="#ffd27a" fill-rule="evenodd" stroke="#8a5200" stroke-width="1.1"/>'+
     ficPoly([[-15,15,z0],[15,15,z0],[15,15,z1],[-15,15,z1]],FIC.b[1],FIC.b[3])+ficPoly([[15,-15,z0],[15,15,z0],[15,15,z1],[15,-15,z1]],FIC.b[2],FIC.b[3]);
   F('Modifier/Coque','Coque','Évide la pièce pour n’en garder qu’une paroi d’épaisseur régulière, comme une boîte.',['Cliquez la face à ouvrir','Réglez l’épaisseur'],BK()+FACEO(),HOLLOW);
+  const TOP0=[[-12,-9],[12,-9],[12,9],[-12,9]],TV=[[[-12,9],[12,9],[12,18],[-12,18]],[[12,-9],[22,-9],[22,9],[12,9]],[[-12,-9],[-22,-9],[-22,9],[-12,9]],[[-12,-9],[12,-9],[12,-18],[-12,-18]]],z3=L=>L.map(q=>[q[0],q[1],-6]);
+  F('Modifier/Tôlerie','Tôlerie','Transforme la forme 3D en tôle pliée, et donne son déplié : dimensions, lignes de pli, fichier DXF.',['Cliquez la face qui reste à plat','Cliquez les faces à laisser ouvertes','Réglez l’épaisseur et le rayon'],BK()+FACEO(),
+    TV.map(v=>ficPoly(z3(v),FIC.b[0],FIC.b[3])).join('')+ficPoly(z3(TOP0),'#f6a623','#8a5200'),null,'La forme','Le déplié');
   const THREADS=()=>{let s='';for(let i=0;i<7;i++)s+=ficD('M38 '+(53-i*5.6)+'Q50 '+(59-i*5.6)+' 62 '+(49-i*5.6),'#1e293b',1);return s;};
   F('Modifier/Filetage','Filetage','Ajoute un filet de vis sur un axe rond : métrique, UNC/UNF ou gaz.',['Cliquez la face cylindrique','Choisissez le filet'],ficCyl(0,0,-20,10,42,'mfFcHb','b'),ficCyl(0,0,-20,10,42,'mfFcHb','b')+THREADS());
   F('Modifier/Scinder','Scinder','Coupe avec un plan : soit les faces seules, soit la pièce en deux morceaux.',['Choisissez un plan','Choisissez ce qu’il faut couper'],ficBox(-15,-15,-12,15,15,10,'b')+OPL(22,-1),ficBox(-15,-15,-17,15,15,-5,'b')+ficBox(-15,-15,3,15,15,15,'o')+ficAr(14,44,14,28,BL,1.2));

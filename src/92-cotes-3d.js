@@ -277,7 +277,7 @@ function c3IsoLoc(d0){
 function c3ShellOf(refs){
   // coque de la face « …/int » : la dernière coque (évidage) du corps
   const bd=(refs.find(r=>r&&r.body)||{}).body;
-  const L=(doc.features||[]).filter(x=>x&&x.type==='xshell'&&x.kind!=='souffle'&&x.visible!==false&&(!bd||!x.body||x.body===bd));
+  const L=(doc.features||[]).filter(x=>x&&x.type==='xshell'&&x.kind!=='souffle'&&x.kind!=='tole'&&x.visible!==false&&(!bd||!x.body||x.body===bd));
   return L.length?L[L.length-1]:null;
 }
 function c3Name(d){
@@ -892,7 +892,7 @@ function c3AutoFeat(f){
       if(drv&&drv.f===f.id)ok(c3AutoMake(best,null,drv,r));
     });
   }
-  if(f.type==='xshell'&&f.kind!=='souffle'&&+f.thick>0){
+  if(f.type==='xshell'&&f.kind!=='souffle'&&f.kind!=='tole'&&+f.thick>0){
     // coque : une face et sa face intérieure (le dessus d'abord) → l'épaisseur
     const I=c3AutoFaces('').filter(x=>/\/int$/.test(x.nom)).sort((a,b)=>(/\/haut\/int$/.test(b.nom)?1:0)-(/\/haut\/int$/.test(a.nom)?1:0)).slice(0,40);
     let done=false;

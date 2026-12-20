@@ -184,7 +184,7 @@ function tlbSvgKey(s){
     case 'combine':return ['combine',f.mode==='cut'?'cut':'mod',f.mode==='cut'];
     case 'xmove':case 'xdelface':return ['face','mod'];
     case 'xdraft':return ['draft','mod'];
-    case 'xshell':return ['shell','cut'];
+    case 'xshell':return f.kind==='tole'?['tole','mod']:['shell','cut'];
     case 'xsplit':return ['split','mod'];
     case 'bmove':return ['move','mod'];
     case 'bremove':return ['body','cut',true];

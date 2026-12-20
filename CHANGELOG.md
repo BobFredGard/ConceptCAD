@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1092 versions**, de `2026-09-28b` à `V1.19.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1093 versions**, de `2026-09-28b` à `V1.20.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12909,3 +12909,14 @@ Fred : « Si des fonctions n'existent pas, crées les » (dessin de la Renault 4
 - Surface limitée au degré 3 : au degré d'office, la peau ondulait entre des sections inégalement espacées (capot de la 4L : 1044 mm au lieu de 743) et les booléens suivants prenaient 70 s au lieu de 2.
 - Page rechargée avec une pièce à lissages en brouillon : elle attend le noyau, au lieu de se figer dans le repli maillage (`loftAttendNoyau`).
 - Tests : test_lissage.
+
+## V1.20.0 - Tôlerie et dépliés (20/12/2026)
+
+Fred : « L'idée est de faire la forme en 3D puis de la transformer en tôlerie via le module Tôlerie et obtenir des dépliés »
+
+- `87-tolerie.js` : fonction `xshell`, `kind:'tole'`. Graphe des faces planes, choix des arêtes pliées ou fendues, plaques rognées et plis arrondis réunis par le noyau. Pièce déjà en tôle reconnue ; gardée telle quelle si ses plis sont arrondis.
+- `87-tolerie-deplie.js` : déplié lu sur la pièce finie (perçages faits après compris), fenêtre « Déplié », DXF R12 par calques.
+- `87-tolerie-panneau.js` : icône « Tôlerie » (Modifier), clic sur les faces et les arêtes, ⇄ autre solution, aperçu, propriétés.
+- Plan : vue « Déplié » avec l'angle de chaque pli, refaite à l'ouverture du plan quand la pièce a changé.
+- Pas encore : tôles roulées, bords rabattus, pattes.
+- Tests : test_tolerie, test_fuite_noyau, tests/browser/tolerie.

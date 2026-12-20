@@ -319,7 +319,7 @@ const SUITES = [
   'test_profiles_rexroth',
   'test_accessoires_rexroth',
   'test_bati_rexroth',
-  'test_bati_portes','test_bati_vitres','test_bati_options','test_bati_plateau',
+  'test_bati_portes','test_bati_vitres','test_bati_options','test_bati_plateau','test_tolerie',
   'test_flexlink',
   'test_esquisse3d',
   'test_export_freecad',
