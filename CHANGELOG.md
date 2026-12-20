@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1111 versions**, de `2026-09-28b` à `V1.32.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1112 versions**, de `2026-09-28b` à `V1.32.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13108,3 +13108,8 @@ Fred : « Faire une version Anglaise avec choix de la langue, Français par déf
 - **Règle** : tout texte nouveau doit avoir sa traduction. `npm run ci` échoue s'il en manque une (tools/langue-extraire).
 - Pas encore traduits : le manuel (docs/manuel) et la page 3D exportée pour le web.
 - Tests : test_langue, tests/browser/langue.
+
+## V1.32.1 - Annuler refait la pièce balayée le long d'une esquisse 3D (20/12/2026)
+
+- **La pièce suit de nouveau son chemin 3D.** Depuis la V1.28.0, une ligne de code était avalée par un commentaire : changer un chemin 3D ne changeait plus l'empreinte du document, et Ctrl+Z pouvait remettre l'ancien chemin sans refaire la pièce.
+- Trouvé par les tests complets de la livraison ; test_balayage_3d passe dans la suite rapide pour être vu à chaque version.

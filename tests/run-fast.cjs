@@ -258,6 +258,7 @@ const SUITES = [
   'test_esquisse3d_repetition',
   'test_esquisse3d_suivi',
   'test_coque_lissage',
+  'test_balayage_3d', // V1.32.1 : hors de la suite rapide, une panne de la V1.28.0 n'a été vue qu'à la livraison
   'test_survol_grande_face',
   'test_maillage_parallele',
   'test_points_controle_retour',
