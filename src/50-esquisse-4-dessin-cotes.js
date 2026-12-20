@@ -108,6 +108,7 @@ function drawSketch2D(){
   const showDof=skDofInfo(sk).dof>0; // flèches DOF tant que sous-contrainte (rang réel)
   const selIds=new Set();if(skSel&&skSel.kind==='ent')selIds.add(skSel.id);skSelX.forEach(s=>{if(s.kind==='ent')selIds.add(s.id);});
   {const sT=skTxtSelSet();if(sT.size)(sk.entities||[]).forEach(e=>{if(e&&e.txt&&sT.has(e.txt))selIds.add(e.id);});} // texte : tout le texte surligné
+  {const sR=new Set();(sk.entities||[]).forEach(e=>{if(e&&e.rep&&selIds.has(e.id))sR.add(e.rep+'|'+e.rk);});if(sR.size)sk.entities.forEach(e=>{if(e&&e.rep&&sR.has(e.rep+'|'+e.rk))selIds.add(e.id);});} // copie : tout l'exemplaire
   // 2026-10-16-001 : bleu = entité encore libre (au moins un degré de liberté),
   // blanc = entité entièrement déterminée (contraintes + cotes + points fixes) —
   // par ANALYSE DE RANG (avant : seules les entités aux points « fixes » blanchissaient).
@@ -157,7 +158,7 @@ function drawSketch2D(){
     }
     if(e.t==='spline'){const pl=skSplinePoly(sk,e);if(!pl)return;
       const toD=a=>'M '+a.map(q=>{const s=w2s(q[0],q[1]);return s[0].toFixed(1)+' '+s[1].toFixed(1);}).join(' L ');
-      if(e.mode==='ctrl'&&!e.txt){ // polygone de contrôle : pôles reliés en pointillé (jamais pour les lettres d'un texte)
+      if(e.mode==='ctrl'&&!e.txt&&!e.rep){ // polygone de contrôle : pôles reliés en pointillé (jamais pour les lettres d'un texte)
         const Q=e.pts.map(p=>P[p]).filter(Boolean).map(q=>[q.x,q.y]);if(e.closed&&Q.length)Q.push(Q[0]);
         if(Q.length>1)skEl('path',{d:toD(Q),fill:'none',stroke:selIds.has(e.id)?'#ff9f0a':'#bf5af2','stroke-width':1.1,'stroke-dasharray':'3 3',opacity:.75});
         (sk.constraints||[]).forEach(k=>{if(k.type==='stangent'&&(k.s===e.id||k.ent===e.id)&&P[k.p])drawT(P[k.p]);});
@@ -306,6 +307,7 @@ function drawSketch2D(){
   if(skTool==='ord'){try{skOrdOverlay(sk);}catch(e){}} // zéro des ordonnées choisi (50-esquisse-98)
   // ⇄ Décalage : aperçu orange de la copie, survol de la chaîne (50-esquisse-93-decalage)
   if(skTool==='offset'){try{skOffDraw(sk);}catch(e){}}
+  if(skTool==='rep'){try{skRepDraw(sk);}catch(e){}}
   // brouillon + cote live (longueur/angle comme Fusion)
   if(skDraft){
     const d=skDraft;
@@ -360,7 +362,7 @@ function drawSketch2D(){
     h.textContent='Tab angle/longueur · Entrée OK · Échap annule';
   }
   if(skRoot)skOrbUpright(skRoot); // orbite : textes et étiquettes restent lisibles
-  skPolySync();skTxtSync();skModeBarSync();skOffBarSync();skToolBtnSync();
+  skPolySync();skTxtSync();skModeBarSync();skOffBarSync();skRepBar();skToolBtnSync();
 }
 function dimById(sk,id){return (sk.dims||[]).find(d=>d.id===id);}
 function angleArcInfo(sk,d){ // {V,rr,a1,dd} — secteur STOCKE (a1=rayon A, dd=±value), arc et texte toujours cohérents

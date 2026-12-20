@@ -339,7 +339,7 @@ function skTxtFollow(sk){
     for(const k in P){const q=P[k];if(q&&q.txt===r.id){q.x+=dx;q.y+=dy;}}
   }
 }
-function skTxtFixedInto(sk,f){for(const k in(sk.points||{})){const q=sk.points[k];if(q&&q.txt)f.add(k);}}
+function skTxtFixedInto(sk,f){for(const k in(sk.points||{})){const q=sk.points[k];if(q&&(q.txt||q.rep))f.add(k);}} // rep : copies d'une répétition (99)
 function skTxtPidHidden(sk,pid){const q=sk&&sk.points&&sk.points[pid];return!!(q&&q.txt);}
 function skTxtSelSet(){
   // ids des textes sélectionnés (un trait d'un texte sélectionne tout le texte, à l'écran)

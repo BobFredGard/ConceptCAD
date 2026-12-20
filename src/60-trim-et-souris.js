@@ -73,7 +73,7 @@ function splitOtherAt(sk,selfId,x,y){ // matérialise le point de coupe dans les
     if(distSeg(x,y,A,B)>=tol)return;
     // V0.36.4 : une PROJECTION ne se coupe pas (elle suit son arête entière au rejeu et ramenait le
     // point de coupe au bout de l'arête) — le point y est posé (« sur la droite »)
-    if(o.proj){if(!(sk.constraints||[]).some(c=>c.type==='online'&&c.p===pid&&c.line===o.id))sk.constraints.push({id:skNewEid(sk),type:'online',p:pid,line:o.id});return;}
+    if(o.proj||o.rep){if(!(sk.constraints||[]).some(c=>c.type==='online'&&c.p===pid&&c.line===o.id))sk.constraints.push({id:skNewEid(sk),type:'online',p:pid,line:o.id});return;}
     splitLineAt(sk,o.id,pid);
   });
   return pid;
@@ -141,6 +141,7 @@ function skPinTangent(sk,lineId,entId){
 }
 function trimEntity(sk,ent,cx,cy){
   const P=sk.points;
+  if(ent.rep)return 'Copie d’une répétition : ajustez l’original, ou double-clic sur la copie puis « Détacher ».';
   if(ent.proj&&ent.t==='line'){ // (même en construction)
     // V0.36.4 : une projetée ne se coupe pas (elle suit son arête entière au rejeu). Le tronçon gardé
     // devient une droite ordinaire posée dessus (mêmes bouts fixes, coupes « sur la droite ») et la
@@ -441,7 +442,7 @@ function skDragHold(sk,anchor){
 function skDragFige(sk,pids,ent){
   try{const D=skDofInfo(sk);return pids.length>0&&pids.every(p=>D.ptFull(p))&&(!ent||D.entFull(ent));}catch(e){return false;}
 }
-function skDragRefus(sk,pids){try{const fx=skFixed(sk);skStatus(pids.every(p=>fx.has(p))?'Entité fixée 🔒 — retirez « Fixe » pour la déplacer.':'Entièrement contraint (blanc) : rien ne bouge. Retirez une contrainte ou une cote pour le déplacer.');}catch(e){}}
+function skDragRefus(sk,pids){try{if(pids.length&&pids.every(p=>sk.points[p]&&sk.points[p].rep)){skStatus('Copie d’une répétition : elle suit l’original — double-clic pour la régler, Suppr pour enlever cet exemplaire.');return;}const fx=skFixed(sk);skStatus(pids.every(p=>fx.has(p))?'Entité fixée 🔒 — retirez « Fixe » pour la déplacer.':'Entièrement contraint (blanc) : rien ne bouge. Retirez une contrainte ou une cote pour le déplacer.');}catch(e){}}
 function skDragRigid(sk,comp){
   // Glisser EN BLOC seulement si la composante peut vraiment se translater (aucun point
   // fixe, origine comprise) et qu'elle est indéformable (esquisse ≤ 3 DDL : translation +
@@ -528,11 +529,11 @@ function skDimPressDbl(sk,e,px,py,wx,wy){
 let skTxtPress=null;
 function skTxtPressDbl(sk,e,wx,wy){
   if(skMulti(e)){skTxtPress=null;return false;}
-  const ent=nearestPoint(sk,wx,wy,SK_PT)?null:nearestEntity(sk,wx,wy,SK_PICK);
-  const id=ent&&ent.txt?ent.txt:null,now=Date.now(),lp=skTxtPress;
+  const pp=nearestPoint(sk,wx,wy,SK_PT),ent=pp?sk.points[pp]:nearestEntity(sk,wx,wy,SK_PICK); // copie d'une répétition (V1.29.0) : par un trait ou par un point
+  const id=ent?(pp?null:ent.txt)||ent.rep||null:null,now=Date.now(),lp=skTxtPress;
   if(id&&lp&&lp.id===id&&now-lp.t<500&&Math.hypot(e.clientX-lp.cx,e.clientY-lp.cy)<8){
     skTxtPress=null;try{e.preventDefault();}catch(_){}
-    skDragEnt=null;skDrag=null;skTxtEdit(sk,id);return true;
+    skDragEnt=null;skDrag=null;if(skRepRec(sk,id))skRepEdit(sk,id);else skTxtEdit(sk,id);return true;
   }
   skTxtPress=id?{id,t:now,cx:e.clientX,cy:e.clientY}:null;
   return false;
@@ -548,6 +549,7 @@ svg.addEventListener('dblclick',e=>{
   if(dl){editDim(dl);return;}
   const ent=nearestEntity(sk,wx,wy,SK_PT);if(!ent)return;
   if(ent.txt){skTxtEdit(sk,ent.txt);return;} // V0.96.0 : double-clic sur un texte = le modifier (50-esquisse-96)
+  if(ent.rep){skRepEdit(sk,ent.rep);return;} // V1.29.0 : double-clic sur une copie = régler sa répétition
   if(ent.t!=='line'&&ent.t!=='circle'&&ent.t!=='arc')return;
   const ex=sk.dims.find(d=>(d.type==='length'&&d.line===ent.id)||(d.ent===ent.id&&(d.type==='diameter'||d.type==='radius')));
   if(ex){editDim(ex.id);return;}
@@ -780,10 +782,11 @@ svg.addEventListener('pointerdown',e=>{
       if(ls.length===2){skCornA={tool:skTool,id:ls[0].id};skCornerPick=ls[1];}
     }
     const ent=skCornerPick||nearestEntity(sk,wx,wy,SK_PICKX,false);skCornerPick=null;
+    if(ent&&ent.rep){skStatus('Copie d’une répétition : faites-le sur l’original, les copies suivent.');return;}
     if(!ent||ent.t!=='line'){skStatus((isF?'Congé ⦾':'Chanfrein ◣')+' : cliquez une ligne droite.');return;}
     if(!skCornA||skCornA.tool!==skTool){skCornA={tool:skTool,id:ent.id};skStatus((isF?'Congé ⦾ : 1ʳᵉ arête ✓ — cliquez la 2ᵉ (coin commun).':'Chanfrein ◣ : 1ʳᵉ arête ✓ — cliquez la 2ᵉ (coin commun).'));drawSketch2D();return;}
     if(ent.id===skCornA.id){skStatus('Même ligne — cliquez une autre ligne.');return;}
-    skPushUndo();
+    skPushUndo();const repAv=skRepIds(sk),repSrc=[skCornA.id,ent.id];
     // 2026-10-16-001 : rayon / retrait proportionnés à la géométrie (≤ 20 % de la plus
     // courte des 2 lignes, valeur ronde) — un R5 sur une esquisse de 8 mm la déformait.
     const lA=lineLen(sk,entById(sk,skCornA.id)),lB=lineLen(sk,ent);
@@ -791,6 +794,7 @@ svg.addEventListener('pointerdown',e=>{
     const r=isF?skFilletCorner(sk,skCornA.id,ent.id,Math.min(skFilletR,cap)):skChamferCorner(sk,skCornA.id,ent.id,Math.min(skChamferD,cap));
     skCornA=null;
     if(!r.ok){skUndoStack.pop();skUndoBtn();skStatus(r.msg);drawSketch2D();return;}
+    skRepAdopte(sk,repSrc,repAv);
     const linked=skCornerLink(sk,isF,r);
     afterEdit();
     skStatus(r.msg+(linked?' — lié au 1er (une seule cote pilote tous les coins de la passe ; Échap = nouvelle passe).':(isF?' — R modifiable (double-clic la cote) ; les coins suivants suivront cette cote.':' — retrait modifiable (double-clic la cote) ; les coins suivants suivront cette cote.')));
@@ -806,8 +810,9 @@ svg.addEventListener('pointerdown',e=>{
   if(skTool==='trim'){
     const ent=nearestEntity(sk,wx,wy,SK_PICKX,true);
     if(!ent){skStatus('Ajuster : cliquez un tronçon de ligne, d’arc, de cercle ou de spline près d’une intersection.');return;}
-    skPushUndo();skStatus(trimEntity(sk,ent,wx,wy));afterEdit();return;
+    skPushUndo();const av=skRepIds(sk);skStatus(trimEntity(sk,ent,wx,wy));skRepAdopte(sk,[ent.id],av);afterEdit();return;
   }
+  if(skTool==='rep'){skRepClick(sk,wx,wy);return;} // Répétition (50-esquisse-99)
   if(skTool==='offset'){skOffClick(sk,wx,wy,e);return;} // Décalage comme Fusion (50-esquisse-93-decalage)
 });
 svg.addEventListener('pointermove',e=>{
@@ -833,6 +838,7 @@ svg.addEventListener('pointermove',e=>{
   }
   if(skTool==='isect'){skIsectHoverAt(sk,wx,wy,!!e.shiftKey);return;}
   if(skTool==='text'){skTxtMove(sk,wx,wy);return;} // V0.96.0 : aperçu du texte sous la souris
+  if(skTool==='rep'){skRepHover(sk,wx,wy);return;}
   if(skTool==='offset'){skOffHover(sk,wx,wy);return;} // survol : trait ou chaîne tangente que le clic prendrait
   if(skDrag){
     // V0.11.27 : SEUIL ANTI-CLIC (comme pour une entité) — un simple clic de sélection sur un point
@@ -1436,6 +1442,7 @@ window.addEventListener('keydown',e=>{
   // spline : Entrée = fin du tracé (l'outil reste) · Échap = fin puis Sélection
   if(skEdit&&(skTool==='spline'||skTool==='cspline')&&skSpl&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();skSplFinish(false);if(e.key==='Escape')skEscapeToSelect();return;}
   if(skEdit&&skTool==='ord'&&skOrd&&(e.key==='Enter'||e.key==='Escape')){e.preventDefault();skOrdEnd();if(e.key==='Escape')skEscapeToSelect();return;} // ordonnées : Entrée = fin de la famille (l'outil reste)
+  if(skEdit&&skTool==='rep'&&skRepKey(e))return;
   if(skEdit&&skTool==='offset'&&skOffKey(e))return; // Décalage : Échap vide d'abord la sélection, Entrée valide, chiffres = distance
   if(e.key==='Escape'){e.preventDefault();skEscapeToSelect();return;}
   if(e.key==='Enter'&&skEdit&&skTool==='isect'){e.preventDefault();skIsectValidate();return;}
@@ -1478,6 +1485,8 @@ window.addEventListener('keydown',e=>{
   mk('fillet','⦾','Congé (F) : cliquez 2 lignes en coin → arc tangent + cote R (double-clic pour modifier)');
   mk('chamfer','◣','Chanfrein (H) : cliquez 2 lignes en coin → coupe + cote (double-clic pour modifier)');
   mk('offset','⇄','Décalage (O) : cliquez un trait (ou sa chaîne tangente), aperçu à 3 mm du côté proposé — tapez la distance, ⇄ Inverser, Des deux côtés, puis Entrée · la copie n’est jamais en construction');
+  mk('rep','▦','Répétition (M) : cliquez les formes à répéter — linéaire dans une ou deux directions, circulaire ou symétrie ; les copies suivent l’original, et un motif se répète à son tour · double-clic sur une copie pour la régler');
+  {const o=bar.querySelector('[data-tool="offset"]'),r=bar.querySelector('[data-tool="rep"]');if(o&&r&&o.parentNode)o.parentNode.insertBefore(r,o.nextSibling);}
   // 2026-10-29 : Spline (S), rangée avec les outils de dessin, juste après l'arc
   mk('spline','∿','Spline (S) : cliquez les points de passage — double-clic / Entrée / clic droit = fin, clic sur le 1er point = fermée · clic droit sur un point : poignée de tangence');
   mk('cspline','∿','Spline par points de contrôle (Maj+S) : cliquez les pôles — la courbe part du 1er, finit au dernier et suit le polygone · double-clic / Entrée / clic droit = fin, clic sur le 1er pôle = fermée');
@@ -1485,7 +1494,7 @@ window.addEventListener('keydown',e=>{
   mk('polygon','⬡','Polygone régulier (G) : réglez le nombre de côtés et le Ø intérieur (tangent aux côtés), cliquez le centre, puis cliquez pour orienter — Ø vide : à la souris');
   const pg=bar.querySelector('[data-tool="polygon"]'),ci=bar.querySelector('[data-tool="circle"]');
   if(pg&&ci&&ci.parentNode)ci.parentNode.insertBefore(pg,ci.nextSibling);
-  bar.addEventListener('click',ev=>{const tb=ev&&ev.target&&ev.target.closest?ev.target.closest('[data-tool]'):null;if(skEdit&&skTool==='text'&&tb&&tb.dataset.tool==='text')skTxtStart();skTxtSync();skPolySync();skModeBarSync();skOffBarSync();if(skEdit&&skTool==='offset'){skOffPv=null;skOffHov=null;drawSketch2D();skStatus(skOffMsg());}if(skEdit&&SK_TRACE_MODES[skTool])skStatus(skTraceMsg(skTool));}); // tout changement d'outil : réglages du polygone montrés ou masqués
+  bar.addEventListener('click',ev=>{const tb=ev&&ev.target&&ev.target.closest?ev.target.closest('[data-tool]'):null;if(skEdit&&skTool==='text'&&tb&&tb.dataset.tool==='text')skTxtStart();if(skEdit&&skTool==='rep'&&tb&&tb.dataset.tool==='rep')skRepStart(skSelectedEnts().map(x=>x.id));else skRepBar();skTxtSync();skPolySync();skModeBarSync();skOffBarSync();if(skEdit&&skTool==='offset'){skOffPv=null;skOffHov=null;drawSketch2D();skStatus(skOffMsg());}if(skEdit&&SK_TRACE_MODES[skTool])skStatus(skTraceMsg(skTool));}); // tout changement d'outil : réglages du polygone montrés ou masqués
   const sp=bar.querySelector('[data-tool="spline"]'),cs=bar.querySelector('[data-tool="cspline"]'),arc=bar.querySelector('[data-tool="arc"]');
   if(sp&&arc&&arc.parentNode)arc.parentNode.insertBefore(sp,arc.nextSibling);
   if(cs&&sp&&sp.parentNode)sp.parentNode.insertBefore(cs,sp.nextSibling);

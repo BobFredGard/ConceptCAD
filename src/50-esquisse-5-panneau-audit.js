@@ -67,6 +67,7 @@ function renderSkPanel(){
     const e=entById(sk,skSel.id);
     const pn=e&&e.projName?(e.projName+(e.srcName?' ← '+e.srcName:'')+' · '):'';
     if(!e){skSel=null;note('Entité supprimée.');}
+    else if(e.rep)skRepPanneau(sk,box,e);
     else if(e.t==='line'){const A=sk.points[e.p1],B=sk.points[e.p2];
       note(`${pn}Ligne${e.ref?' (référence 3D)':(e.construction?' (construction)':'')} · L=${lineLen(sk,e).toFixed(2)} mm`);mkRow('x1',A.x,v=>A.x=v);mkRow('y1',A.y,v=>A.y=v);mkRow('x2',B.x,v=>B.x=v);mkRow('y2',B.y,v=>B.y=v);}
     else if(e.t==='circle'){const C=sk.points[e.pc];note(`${pn}Cercle`+(e.construction?' (construction)':'')+' · Ø='+(e.r*2).toFixed(2)+' mm');mkRow('cx',C.x,v=>C.x=v);mkRow('cy',C.y,v=>C.y=v);mkRow('r',e.r,v=>e.r=Math.max(v,.1));}
@@ -83,7 +84,7 @@ function renderSkPanel(){
     else{note('Point'+(skFixed(sk).has(skSel.pid)?' 🔒 fixe':''));mkRow('x',p.x,v=>p.x=v);mkRow('y',p.y,v=>p.y=v);addBtn('🗑 Supprimer',deleteSkSel);}
   }else if(skSel&&(skSel.kind==='con'||skSel.kind==='dim')){
     note('Voir listes ci-dessous (✕ pour retirer).');addBtn('🗑 Supprimer',deleteSkSel);
-  }else note('Cliquez une entité (outil ➤). Ctrl/Cmd = multi-sélection.');
+  }else {note('Cliquez une entité (outil ➤). Ctrl/Cmd = multi-sélection.');skRepPanneau(sk,box,null);}
   // santé / docteur : chaque problème a son bouton de réparation
   const hl=$('skHealth');hl.innerHTML='';
   const H0=sk._health;
@@ -148,13 +149,14 @@ function toggleConstr(){
   if(!ents.length){skStatus('Sélectionnez une ligne, un cercle, un arc ou une spline (➤), puis basculez en construction (X).');return;}
   skPushUndo();
   const toCon=!ents.some(e=>e.construction);
-  ents.forEach(e=>{if(toCon)e.construction=true;else delete e.construction;});
+  ents.forEach(e=>{const o=skRepSource(skEdit,e);if(toCon)o.construction=true;else delete o.construction;});
   afterEdit();
   skStatus(toCon?'Géométrie de construction ⇄ — trait discontinu, hors profil.':'Géométrie normale ⇄ — participe au profil.');
 }
 function applyCon(type){
   if(!skEdit)return;const sk=skEdit,ents=skSelectedEnts();
   if(type==='construction'){toggleConstr();return;}
+  if(skRepBoucle(sk,ents.map(e=>e.id).concat([skSel].concat(skSelX).filter(s=>s&&s.kind==='point').map(s=>s.pid)))){skStatus('Copie d’une répétition : posez la contrainte sur l’original, la copie suit.');return;}
   const lines=ents.filter(e=>e.t==='line');
   // V0.2.2 : COÏNCIDENT en contrainte (l'outil ⌖ reste) — 2 points : confondus ; 1 point + 1 ligne :
   // le point reste sur la DROITE (prolongement compris : distance à la droite infinie) ;
@@ -328,6 +330,7 @@ function deleteSkSel(){
   };
   take(skSel);(skSelX||[]).forEach(take);
   skTxtKillWith(sk,killEnts); // V0.96.0 : un trait d'un texte emporte tout le texte (50-esquisse-96)
+  const repSup=skRepSuppr(sk,killEnts,killPts); // V1.29.0 : une copie enlève son exemplaire (50-esquisse-99)
   const projFix=[...killCons].filter(id=>skIsProjFix(sk,(sk.constraints||[]).find(c=>c.id===id)));
   projFix.forEach(id=>killCons.delete(id)); // les fix d'une projection restent (elle suit son arête source)
   if(projFix.length&&!killEnts.size&&!killPts.size&&!killCons.size&&!killDims.size){skStatus('Fixe d’une projection : elle suit son arête source — supprimez la projection pour la libérer.');return;}
@@ -335,6 +338,7 @@ function deleteSkSel(){
   const blockedOrigin=killPts.has(SK_ORIGIN);
   if(blockedOrigin)killPts.delete(SK_ORIGIN);
   skPushUndo();
+  repSup.forEach(([r,k])=>{r.skip=(r.skip||[]).concat(k);});
   const projAvant=new Map();(sk.entities||[]).forEach(e=>{if(e&&e.proj)projAvant.set(e.id,skProjPids(sk,e));});
   if(killEnts.size)sk.entities=sk.entities.filter(x=>!killEnts.has(x.id));
   if(killPts.size)sk.entities.forEach(x=>{if(x.t==='spline')x.pts=x.pts.filter(p=>!killPts.has(p));}); // spline : le point de passage seul est retiré
@@ -483,7 +487,7 @@ function skJacobian(sk,skipDim){
   // rayon CONSTANT pour le solveur — en faire une inconnue sans équation laissait 1 DDL
   // fantôme : l'arc et tout ce qui s'y appuie (point sur cercle, tangence) restaient bleus
   // alors que l'esquisse était entièrement contrainte (Cavité Test, Esquisse 3).
-  const rFixed=e=>(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id);
+  const rFixed=e=>!!e.rep||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id);
   (sk.entities||[]).forEach(e=>{if((e.t==='circle'||e.t==='arc')&&B.rad.indexOf(e.id)<0&&!rFixed(e))B.rad.push(e.id);});
   B.n=2*B.pts.length+B.rad.length;
   const n=B.n;if(!n)return{B,J:[],m:0,n:0};
@@ -585,8 +589,9 @@ function skCheckNewDims(sk){
     const wasRef=!!d.ref;
     if(d.ref){if(was===undefined||d.refV!==2)return;delete d.ref;delete d.refV;} // cote changée : référence automatique réévaluée
     try{
-      const a=skJacobian(sk,d),b=skJacobian(sk,null);
+      const boucle=skRepCote(sk,d),a=skJacobian(sk,d),b=skJacobian(sk,null);
       const ra=a.n?skRref(a.J,a.m,a.n).rank:0,rb=b.n?skRref(b.J,b.m,b.n).rank:0;
+      if(boucle){d.ref=true;d.refV=2;skStatus('Cote sur une copie : elle mesure sans piloter — réglez la répétition (double-clic sur la copie) ou cotez l’original.');return;}
       if(rb<=ra){d.ref=true;d.refV=2;
         // V0.11.23 : la barre d'état NOMME ce qui détermine déjà la cote (SolidCraft : « already determined by … »)
         let by=[];try{by=skDimDeterminedBy(sk,d,3);}catch(e){}
@@ -616,6 +621,7 @@ function skDimDeterminedBy(sk,d,max){
 }
 function skDimCanDrive(sk,d){
   // vrai si la cote d (de référence) ajouterait du RANG en devenant pilotante
+  if(skRepCote(sk,d))return false;
   const was=d.ref;
   try{
     d.ref=false;
@@ -660,6 +666,7 @@ function skHealth(sk){
   for(let i=0;i<pids.length;i++)for(let j=i+1;j<pids.length;j++){
     if(pids[i]===SK_ORIGIN||pids[j]===SK_ORIGIN)continue; // l'origine n'est jamais un « doublon »
     if(coinc.has(pids[i])&&coinc.has(pids[j]))continue;
+    if(P[pids[i]].rep||P[pids[j]].rep)continue; // copie d'une répétition : sa place est calculée
     if(prj.has(pids[i])&&prj.has(pids[j]))continue; // bout et trait repris de la même source : les fusionner casserait leur suivi (V1.28.0)
     const A=P[pids[i]],B=P[pids[j]];
     if(Math.hypot(A.x-B.x,A.y-B.y)<1e-3)dupes.push([pids[i],pids[j]]);

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1105 versions**, de `2026-09-28b` à `V1.28.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1106 versions**, de `2026-09-28b` à `V1.29.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13038,3 +13038,15 @@ Fred, après l'esquisse 3D de la V1.27.0 : « D'ailleurs, on peut faire pareil p
 - Une esquisse posée sur une face faite après celle que l'on modifie n'est plus proposée, même avec ⧉ Projeter : la pièce aurait dépendu d'elle-même.
 - Les arêtes des autres pièces d'un assemblage restent réservées à ⧉ Projeter : sinon elles attireraient partout et lieraient des pièces sans qu'on le veuille.
 - Tests : tests/browser/accroches-2d (tracé, sélection, cote, point glissé, suivi, annulation, pas de boucle), test_esquisse_plan_cibles.
+
+## V1.29.0 - Répétitions dans l'esquisse (20/12/2026)
+
+Fred : « Il faudrait que je puisse faire de répétitions dans l'esquisse, un peu comme dans le 3D, avec des répétitions multiples »
+
+- **Outil Répétition** (touche M, 50-esquisse-99) : linéaire dans une ou deux directions, circulaire, symétrie. Aperçu en direct, exemplaires enlevés ou remis d'un clic, quantité original compris comme en 3D, formules ƒx.
+- **Répétitions multiples** : une répétition en prend une autre comme source, avec toutes ses copies ; le motif change, la suivante suit.
+- Les copies sont de vrais traits, calculés après chaque résolution : elles suivent l'original sans ajouter de liberté ni d'inconnue au solveur. Deux bouts au même endroit partagent un point : un demi-contour en miroir se ferme.
+- Congé, chanfrein et ajustement se font sur l'original, les copies les reprennent. Sur une copie, un message le dit.
+- Double-clic sur une copie pour régler, Suppr pour enlever cet exemplaire, 🔓 pour détacher.
+- Pas dans cette version : la répétition le long d'un profil, qui reste une fonction 3D.
+- Tests : test_esquisse_repetition, tests/browser/repetition-2d (tracé, motif de motif, réglage, annulation, glisser, extrusion, symétrie).
