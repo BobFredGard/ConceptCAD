@@ -539,7 +539,7 @@
   }
   function mepSideView(root,v,sh){
     const h=document.createElement('h4');
-    h.textContent=v.kind==='dxf'?'Vue DXF « '+((v.dxf&&v.dxf.name)||'?')+' »':v.kind==='section'?'Coupe '+(v.label||''):(v.kind==='detail'?'Détail '+(v.label||''):
+    h.textContent=v.kind==='dxf'?(v.dxf&&v.dxf.tole?'Vue « ':'Vue DXF « ')+((v.dxf&&v.dxf.name)||'?')+' »':v.kind==='section'?'Coupe '+(v.label||''):(v.kind==='detail'?'Détail '+(v.label||''):
       (v.kind==='proj'?'Projection '+(v.label||'')+' ('+((MEP_PROJ[v.proj||'']||{}).lab||'?')+')':'Vue '+(v.label||v.vk||'')));
     root.appendChild(h);
     const row=(lab,el)=>{
@@ -612,7 +612,7 @@
       const bR=document.createElement('button');bR.textContent='Remplacer le DXF…';bR.title='Charger un autre DXF dans cette vue (cotes et position gardées)';bR.onclick=()=>mepDxfReplace(v);
       const bF=document.createElement('button');bF.textContent='Cadrer';bF.onclick=()=>mepFitViewContent(v);
       const bD=document.createElement('button');bD.textContent='Supprimer';bD.className='danger';bD.onclick=()=>mepDelView(v.id);
-      [bR,bF,bD].forEach(b=>act.appendChild(b));root.appendChild(act);
+      (D.tole?[bF,bD]:[bR,bF,bD]).forEach(b=>act.appendChild(b));root.appendChild(act); // déplié d'une tôlerie : il suit la pièce
       const n=document.createElement('div');n.className='note';
       n.textContent=(D.n||0)+' élément(s), '+mepFmtNum((D.bbox&&D.bbox.w)||0,1)+' × '+mepFmtNum((D.bbox&&D.bbox.h)||0,1)+' mm (vraie grandeur)'+
         mepDxfSkipText(D)+'. Cotes, axes, perçages et esquisse de planche (lignes, cercles…) s’y accrochent comme sur une vue projetée ; Détail possible.';

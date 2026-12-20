@@ -589,6 +589,7 @@ function stdDoc(sp){
   if(sp.mag)d.std.mag=sp.mag; // aimant : géométrie et caractéristiques (48-aimants-interface)
   if(sp.mat)d.mat=sp.mat;
   if(sp.color!=null)d.bodies[0].color=sp.color;
+  if(sp.mk&&matDef(sp.mk)){d.bodies[0].mat=sp.mk;d.bodies[0].color=matDef(sp.mk).col;} // vitre : sa matière, transparente
   stdMatiere(d,sp.cat);
   const F=(f)=>{f.id=uid(f.type==='revolve'?'rv':f.type==='xthread'?'th':f.type==='gear'?'gr':f.type==='hole'?'ho':'ex');f.visible=true;f.body='b1';d.features.push(f);return f;};
   if(sp.mag&&sp.mag.s){magFillDoc(d,sp.mag);return d;} // aimant : deux moitiés, pôle sud vert, pôle nord rouge (48-aimants-interface)
@@ -1348,7 +1349,7 @@ function stdCss(){
 // Normalisés. C'est pareil pour les aimants ») : chaque catégorie appartient à une FENÊTRE (grp) ;
 // une fenêtre ne montre que ses onglets, sous son titre. Même mécanique pour les trois.
 const STD_MK={rex:'Bosch Rexroth',flx:'FlexLink'}; // V1.9.2 : marques de la fenêtre des profilés (mk d'une catégorie, Rexroth par défaut)
-const STD_PROF_KEY=/^(REXROTH|REXACC|FLEXLINK|FLXACC)\|/;
+const STD_PROF_KEY=/^(REXROTH|REXACC|FLEXLINK|FLXACC|PANNEAU|PLATEAU)\|/;
 function stdMkOf(k){return stdCat(k).mk||'rex';}
 const STD_GRP={std:{t:'🔩 Composants normalisés'},prof:{t:'Profilés et accessoires'},mag:{t:'🧲 Aimants'}};
 function stdGrpOf(k){return stdCat(k).grp||'std';}

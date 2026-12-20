@@ -34,6 +34,7 @@ function sweepName(f){
 // → {chain, pts, closed, len, n} | {circle, closed:true, len} | {err}
 function sweepPath2D(sk,near){
   if(!sk)return{err:'esquisse du chemin introuvable'};
+  if(sk.lines&&sk.pts)return swE3Path(sk,near); // esquisse 3D (75-balayage-3d)
   const P=sk.points||{},TAU=Math.PI*2;
   const ents=(sk.entities||[]).filter(e=>e&&!skHorsProfil(sk,e)&&(e.t==='line'||e.t==='arc'||e.t==='circle'||e.t==='spline'));
   if(!ents.length)return{err:'le chemin est vide (aucune ligne, arc ni spline hors construction dans « '+sk.name+' »)'};
@@ -100,6 +101,7 @@ function sweepPath2D(sk,near){
 }
 // départ du chemin en MONDE : point S et tangente unitaire T (sens de parcours)
 function sweepStart3(sk,p){
+  if(p.e3)return swE3Start(p);
   const B=sketchBasis(sk);
   const to3=(x,y)=>({x:B.u.x*x+B.v.x*y,y:B.u.y*x+B.v.y*y,z:B.u.z*x+B.v.z*y});
   let s2,t2;
@@ -136,7 +138,7 @@ function sweepCheck(f){
   if(!sk)return{ok:false,msg:'esquisse du profil introuvable'};
   if(!f.pathId)return{ok:false,msg:'aucun chemin choisi'};
   if(f.pathId===f.sketchId)return{ok:false,msg:'le chemin doit être dans une AUTRE esquisse que le profil'};
-  const pk=doc.sketches.find(s=>s.id===f.pathId);
+  const pk=swPathSk(f.pathId);
   if(!pk)return{ok:false,msg:'esquisse du chemin introuvable'};
   const tr=skLoopTrace(sk);
   if(!tr.solids.length&&!tr.circlesOut.length)return{ok:false,msg:'profil non fermé (bouts ouverts en rouge dans l’esquisse)'};
@@ -179,7 +181,8 @@ function occShapeOfSweep(f){
   if(ck.warn)warns.push(ck.warn);
   // fil du chemin (ouvert ou fermé) : occWireFromChain ne lit que tr.pts et la chaîne
   let spine;
-  if(path.circle){
+  if(path.e3){try{spine=swE3Fil(path,bins);}catch(e){occDispose(bins);throw new Error(typeof e==='number'?'chemin impossible':e.message);}}
+  else if(path.circle){
     const C=pk.points[path.circle.pc],w=occW(pk,C.x,C.y),n=sketchBasis(pk).n;
     const ax=occBinPush(bins,new occt.gp_Ax2_3(occBinPush(bins,new occt.gp_Pnt_3(w[0],w[1],w[2])),occBinPush(bins,new occt.gp_Dir_4(n.x,n.y,n.z))));
     const me=occBinPush(bins,new occt.BRepBuilderAPI_MakeEdge_8(occBinPush(bins,new occt.gp_Circ_2(ax,path.circle.r))));
@@ -193,11 +196,13 @@ function occShapeOfSweep(f){
   const vol=s=>{let v=0;try{const G=new occt.GProp_GProps_1();occt.BRepGProp.VolumeProperties_1(s,G,false,false,false);v=G.Mass();G.delete();}catch(e){}return v;};
   // chemin à spline : binormale FIXE = normale de son esquisse (repère à rotation minimale d'une courbe plane).
   // Le Frenet corrigé ne rend jamais la main sur une B-spline (mesuré, OCCT wasm) ; le Frenet pur vrille aux inflexions.
-  const binorm=!path.circle&&path.chain.some(st=>st.ed.kind==='spline')?sketchBasis(pk).n:null;
+  const rep=path.e3?swE3Repere(path):null;
+  const binorm=rep?(rep.n?{x:rep.n[0],y:rep.n[1],z:rep.n[2]}:null):!path.circle&&path.chain.some(st=>st.ed.kind==='spline')?sketchBasis(pk).n:null;
   const cotesDe=new Map(); // fil → côtés du profil (noms des faces)
   const pipe=w=>{
     const ps=occBinPush(bins,new occt.BRepOffsetAPI_MakePipeShell(spine));
     if(binorm)ps.SetMode_3(occBinPush(bins,new occt.gp_Dir_4(binorm.x,binorm.y,binorm.z)));
+    else if(rep&&rep.discret)ps.SetDiscreteMode(); // courbe gauche : rotation minimale pas à pas
     else try{ps.SetMode_1(false);}catch(e){}
     try{ps.SetTransitionMode(occt.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RightCorner);}catch(e){}
     ps.Add_1(w,false,false);
@@ -287,14 +292,15 @@ function legacySweepGeos(f,warnArr){
   };
   // chemin en monde
   let P2;
-  if(path.circle){
+  if(path.e3)P2=null;
+  else if(path.circle){
     const C=pk.points[path.circle.pc],r=path.circle.r,n=Math.max(48,Math.ceil(TAU_SW*r/0.8));
     P2=[];for(let k=0;k<=n;k++){const t=TAU_SW*k/n;P2.push({x:C.x+r*Math.cos(t),y:C.y+r*Math.sin(t)});}
   }else{
     P2=sweepChainPts2D(pk,Object.assign({},pk.points,path.pts),path.chain);
     if(path.closed&&P2.length)P2.push(P2[0]);
   }
-  const Q=P2.map(p=>occW(pk,p.x,p.y));
+  const Q=P2?P2.map(p=>occW(pk,p.x,p.y)):e3cChainePoly(path.e3,path);
   if(Q.length<2)throw new Error('chemin trop court');
   const seg=[];for(let i=0;i<Q.length-1;i++)seg.push(unit(sub(Q[i+1],Q[i])));
   for(let i=seg.length-1;i>=0;i--)if(!seg[i])seg[i]=seg[i+1]||[1,0,0];
@@ -339,8 +345,9 @@ function legacySweepGeos(f,warnArr){
 // des AUTRES esquisses dont le chemin est lisible. Les deux valables → la fonction naît tout de
 // suite (fenêtre dynamique, OK / Annuler) ; sinon le formulaire dit ce qui manque.
 function sweepSketches(){return doc.sketches.filter(s=>!repCloneSkName(s));}
+function sweepPaths(){return sweepSketches().concat(e3Vues());} // chemins possibles : à plat, et 3D (V1.21.0)
 function sweepDefaultPath(profId){
-  const S=sweepSketches();
+  const S=sweepPaths();
   for(let i=S.length-1;i>=0;i--){
     if(S[i].id===profId)continue;
     if(sweepCheck({sketchId:profId,pathId:S[i].id}).ok)return S[i].id;
@@ -350,7 +357,7 @@ function sweepDefaultPath(profId){
 }
 function askSweep(presetSketchId){
   const S=sweepSketches();
-  if(S.length<2){alert('Balayage : il faut deux esquisses — le PROFIL (fermé) et le CHEMIN (lignes, arcs et splines bout à bout), sur des plans différents.');return;}
+  if(!S.length||sweepPaths().length<2){alert('Balayage : il faut deux esquisses — le PROFIL (fermé, à plat) et le CHEMIN (lignes, arcs et splines bout à bout), dans une autre esquisse, à plat ou 3D.');return;}
   let prof=presetSketchId;
   if(!prof){
     for(let i=S.length-1;i>=0&&!prof;i--){const tr=skLoopTrace(S[i]);if(tr.solids.length||tr.circlesOut.length)prof=S[i].id;}
@@ -362,7 +369,7 @@ function askSweep(presetSketchId){
     const nf={id:uid('sw'),type:'sweep',name:'',sketchId:prof,pathId:pathId,op:'add',visible:true};
     nf.name=sweepName(nf);
     addFeature(nf);
-    [prof,pathId].forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s&&s.visible!==false)s.visible=false;});
+    [prof,pathId].forEach(id=>{const s=swPathSk(id);if(s&&s.visible!==false)s.visible=false;});
     sel={kind:'feature',id:nf.id};
     fdynStart(nf,snap,len);
     markDirty();rebuild();renderTree();renderProps();
@@ -375,7 +382,7 @@ function askSweep(presetSketchId){
 }
 function sweepSkSelect(val,onSet,exclude){
   const s=document.createElement('select');
-  sweepSketches().forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name+(k.id===exclude?' (profil)':'');s.appendChild(o);});
+  (exclude!==undefined?sweepPaths():sweepSketches()).forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name+(k.id===exclude?' (profil)':'');s.appendChild(o);});
   if(!val){const o=document.createElement('option');o.value='';o.textContent='— choisir —';s.insertBefore(o,s.firstChild);}
   s.value=val||'';
   s.onchange=()=>{if(s.value)onSet(s.value);};
@@ -416,7 +423,7 @@ function swNewOk(){
   const nf={id:uid('sw'),type:'sweep',name:'',sketchId:swNew.sketchId,pathId:swNew.pathId,op:swNew.op,visible:true};
   nf.name=sweepName(nf);
   addFeature(nf);
-  [nf.sketchId,nf.pathId].forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s&&s.visible!==false)s.visible=false;});
+  [nf.sketchId,nf.pathId].forEach(id=>{const s=swPathSk(id);if(s&&s.visible!==false)s.visible=false;});
   swNew=null;
   ghostHide=(nf.op==='cut')?nf.id:null;
   sel={kind:'feature',id:nf.id};
@@ -431,7 +438,7 @@ function sweepPanel(p,f){
   if(fdyn&&fdyn.isNew){const n=document.createElement('div');n.className='pnl-note';n.textContent='Aperçu : la pièce montrée EST le résultat. Changez le profil, le chemin ou l’opération au besoin.';p.appendChild(n);}
   fdynSec(p,'Opération',extSeg([['add','➕','Plot','Ajoute de la matière'],['cut','➖','Poche','Retire de la matière']],f.op||'add',
     v=>fdynSet('opération de « '+f.name+' »',g=>{g.op=v;ghostHide=(v==='cut')?g.id:null;})));
-  const hide=id=>{const s=doc.sketches.find(x=>x.id===id);if(s&&s.visible!==false)s.visible=false;};
+  const hide=id=>{const s=swPathSk(id);if(s&&s.visible!==false)s.visible=false;};
   fdynSec(p,'Profil (fermé)',sweepSkSelect(f.sketchId,v=>fdynSet('profil de « '+f.name+' »',g=>{g.sketchId=v;hide(v);})));
   fdynSec(p,'Chemin',sweepSkSelect(f.pathId,v=>fdynSet('chemin de « '+f.name+' »',g=>{g.pathId=v;hide(v);}),f.sketchId));
   p.appendChild(sweepNote(f));

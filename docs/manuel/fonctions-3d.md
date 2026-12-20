@@ -15,7 +15,12 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
   - À la création, le curseur est déjà dans **Distance**, valeur sélectionnée : on tape la valeur (par exemple `E`, `35`, Entrée) sans cliquer le champ (V1.7.66).
 - **Zones fermées** (comme Fusion 360) : en esquisse, chaque zone fermée est teintée (un contour ouvert ne l'est pas) ; dans l'extrusion, un clic sur une zone l'ajoute ou la retire — plusieurs zones pour une même extrusion, ↺ Auto pour toute la matière.
   - Un arc accroché à une arête projetée d'une autre pièce, dont le rayon diffère de quelques dix-millièmes de micron de celui de l'arc, donne un contour bien fermé : l'extrusion ne fait plus disparaître la pièce.
-- **Balayage** d'un profil le long d'une ligne, d'un arc ou d'une **spline**.
+- **Balayage** d'un profil le long d'une ligne, d'un arc ou d'une **spline**, à plat ou dans une [esquisse 3D](esquisse.md#esquisse-3d-du-mode-cao) (V1.21.0) : tube plié dans plusieurs plans, câble, poignée. Le profil se dessine sur un plan qui coupe le départ du chemin.
+- **Maillage** (V1.22.0) : une forme libre, comme les formes de Fusion 360. On part d'une boîte quadrillée ; une peau lisse se tend sur sa cage de points. Sélectionnez le maillage : la cage apparaît, chaque point se déplace en le faisant glisser dans la vue ou par ses X Y Z. Maj + clic sur un second point puis « Marquer un pli vif » : la peau garde une ligne marquée le long de cette arête (il faut au moins deux arêtes vives qui se suivent). **Symétrie** (dans le panneau, à tout moment) : on ne règle qu'une moitié, l'autre suit ; la retirer rend les deux côtés indépendants sans changer la forme. **Lissage** : brut, doux, fin. **Peau** : attirée par les points (comme dans Fusion) ou passant par eux. **Épaisseur** : 0 pour une forme pleine, sinon une coque creuse. « Affiner la cage » donne quatre fois plus de points sans changer la forme. Le résultat est un solide comme les autres : on le perce, on le découpe, on le combine.
+- **Lissage** : une forme tendue entre plusieurs contours fermés (les sections) dessinés sur des plans différents. Le contour fermé d'une esquisse 3D peut servir de section (V1.21.0) ; la première et la dernière doivent être planes.
+  - Surface lisse, ou faces droites d'une section à la suivante ; ajout ou enlèvement de matière.
+  - Les sections se rangent dans l'ordre dans le panneau ; on peut en ajouter, en retirer, les remonter.
+  - Même nombre de côtés dans chaque section = chaque côté suit le sien.
 - **Perçage** simple, lamé, fraisé, **alésé** (fond plat avec ou sans perçage, ou débouchant ; classe ISO 286 : H7… ; jeu de l'avant-trou en jeu ou en Ø) ou **taraudé**, débouchant ou borgne ; fond borgne en **pointe 140°** par défaut (118°, 135°, 90° ou fond plat au choix). Fin du trou et longueur filetée **jusqu'à une face**, avec **décalage** `+1` / `-1` mm (dans un assemblage, aussi une face, une arête ou un sommet d'une autre pièce).
   - Taraudages des corps de douilles Ensat 302 aussi proposés : M4,5×0,5, M5×0,5, M6,5×0,75, M9×1, M26×1,5.
   - Filetages : **métrique ISO**, **ANSI UNC / UNF**, **gaz G, Rc et NPT**.
@@ -69,6 +74,17 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
     - un **trou à cheval sur plusieurs faces** (un plat et un arrondi) se rebouche aussi : le trou est comblé par un bouchon coupé par les faces voisines prolongées, pli compris ; dans les plis faits de petites surfaces libres (tôle importée), le refus reste possible ;
   - **dépouille** : angle signé, sens inversable ;
   - **coque** : évidage à épaisseur constante, peau autour de la pièce, ou **soufflée** (la face choisie s'enfonce dans la pièce jusqu'à une paroi donnée de l'extérieur, en enjambant les creux plus étroits qu'une largeur choisie ; surface lisse, lissage réglable) ;
+  - **tôlerie** (V1.20.0) : la forme 3D devient une tôle pliée, et donne son déplié.
+    1. Dessinez la forme pleine, puis bouton **Tôlerie** (Modifier) ; cliquez la **face qui reste à plat**, puis les **faces à laisser ouvertes**.
+    2. Réglez l'épaisseur et le rayon intérieur. L'extérieur de la pièce ne bouge pas, la matière va vers l'intérieur.
+    3. ConceptCAD choisit les arêtes **pliées** (bleu) et **fendues** (orange) : un clic sur une arête l'inverse, **⇄ Autre solution** en propose une autre. **Appliquer**.
+    4. Bouton **Déplié** dans le panneau : tôle à plat, lignes de pli, angles, dimensions ; export **DXF** (calques DECOUPE, PLI_HAUT, PLI_BAS, INFOS) ou mise au plan, **seul** sur sa planche ou avec les autres vues. Le déplié est lu sur la pièce finie : un trou percé après la tôlerie y est, même en travers d'un pli.
+
+    ![Le déplié d'un bac : contour, lignes de pli et dimensions](../captures/tolerie-deplie.png)
+
+    - Une pièce déjà en tôle (dessinée mince, ou STEP) est reconnue : son épaisseur est gardée ; si ses plis sont déjà arrondis, elle n'est pas modifiée, seulement dépliée.
+    - Facteur K : 0,44 au départ, réglable ; il ne change que le déplié.
+    - Plis droits seulement, à tout angle. Les formes embouties, les tôles roulées et un déplié qui se recouvre sont refusés, avec la face en cause montrée.
   - **scinder** par un plan (aussi sur les faces d'un STEP importé, rayons compris, V1.7.63) ;
   - **déplacer un corps** (translation, rotation, point à point) : un **repère** s'affiche sur le corps ; on **tire ses flèches** X, Y, Z (pas de 1 mm) ou **ses anneaux** (rotation, pas de 5°), Maj = sans pas ; un **simple clic** sur une flèche ou un anneau ouvre une case pour **taper la valeur** (aussi dans le panneau, section Repère). La **boule blanche** du centre (ou « 📍 Placer le repère… ») propose les **27 points cardinaux** du corps (centre, milieux des faces et des arêtes, coins) et son centre de gravité, ou les points d'une face cliquée ; le repère suit ensuite le corps. Le point à point part, lui aussi, des points cardinaux du corps ;
   - **échelle / homothétie** d’un corps : facteur uniforme ou X, Y, Z ; centre = origine, point ou centre du corps ; corps modifié ou nouveau corps ;

@@ -70,11 +70,25 @@
   - Il ne se règle pas à la main, mais sert dans les autres valeurs (`Ecart1/2`), qui suivent.
   - 👁 montre les 2 faces et la cote ; ⚠ si une face disparaît.
 
+## Esquisse 3D du mode CAO
+
+V1.21.0. L'icône **Esquisse 3D** du mode CAO ouvre les outils de l'esquisse à plat, utilisables dans l'espace. L'outil simple, pour les bâtis, reste dans la catégorie « Profilés et bâtis » de l'assemblage ([plus bas](#esquisse-3d)). Une esquisse 3D se rouvre toujours avec l'outil qui l'a faite.
+
+- **Le plan** : **Dessus**, **Face** ou **Droite**, dans la petite barre ou sur le repère au bout du tracé. **Sur une face** prend celui d'une face de la pièce. On peut en changer entre deux points.
+- **Tracer** : ligne, rectangle, oblong, cercle, polygone, arc, spline, texte, point. Les variantes (2 points, 3 points, tangent…) sont dans la petite barre, avec les valeurs à taper : une valeur tapée devient une cote.
+- **Spline** : points de passage ou points de contrôle, dans des plans différents. Clic droit ou `Entrée` pour finir, clic sur le premier point pour la fermer. Choisissez un de ses points pour lui ajouter une **poignée de tangence**.
+- **Contraintes** : choisissez les éléments puis la contrainte, ou l'inverse. Coïncident, suivant X, Y ou Z, parallèle, perpendiculaire, colinéaire, égal, symétrie, fixe, **tangence**, **courbure**, coaxial, milieu. Elles tiennent entre deux plans différents. Le panneau du trait choisi les montre ; la croix libère.
+- **Cotes** (`D`) : longueur, distance (directe ou le long de X, Y, Z), point à ligne, écart, angle, rayon, diamètre, décalage. Formules ƒx comme partout.
+- **Retoucher** : ajuster, décalage (traits d'un même plan), congé, chanfrein. Outil **Sélection** : glissez un point, un trait ou le tour d'un cercle.
+- **Projeter** reprend une arête de la pièce là où elle est ; elle suit la pièce quand on rouvre l'esquisse. **Intersection** pose la coupe d'une face ou de la pièce par le plan choisi ; elle ne suit pas la pièce.
+- **Ensuite** : chemin d'un [balayage](fonctions-3d.md), section d'un lissage, ou lignes d'un bâti. La pièce se refait à la fermeture de l'esquisse.
+- **Pas repris de l'esquisse à plat** : centre de perçage et cotes ordonnées.
+
 ## Esquisse 3D
 
 V1.10.0, cotes en V1.11.0, au doigt en V1.12.0 (voir [Téléphone et tablette](telephone.md)). Des lignes dans l'espace, sans plan de départ, pour dessiner un [bâti en profilés](assemblage.md) d'un seul coup.
 
-- **Ouvrir** : bouton **Esquisse 3D**, à côté d'**Esquisse** (V1.13.0). **Esquisse** ouvre l'esquisse à plat : sur le plan ou la face sélectionné, sinon sur le plan du dessus.
+- **Ouvrir** : icône **Esquisse 3D** de la catégorie « Profilés et bâtis », en « Assembler » (V1.17.3). **Esquisse** ouvre l'esquisse à plat : sur le plan ou la face sélectionné, sinon sur le plan du dessus.
 - **Tracer** : cliquez l'origine ou un point déjà tracé, puis le point suivant. La vue tourne comme d'habitude.
   - Un petit repère suit le bout de la ligne : un clic sur un de ses trois plans (dessus, face, droite) choisit le plan des points suivants.
   - Au clavier : une longueur, `Tab`, un angle, `Entrée`. `X`, `Y` ou `Z` suit un axe, du côté de la souris ; souris immobile, dans le sens positif. Une longueur négative part de l'autre côté.
@@ -89,7 +103,11 @@ V1.10.0, cotes en V1.11.0, au doigt en V1.12.0 (voir [Téléphone et tablette](t
 - **Modifier** : un point se glisse dans le plan choisi, sans jamais défaire une cote. Un clic sur une ligne la choisit : longueur, trait de construction, effacer. Un second clic en fait partir une autre ligne.
 - **Retrouver** : l'esquisse 3D est dans l'arbre et dans l'historique ; double-clic pour la rouvrir. Depuis la V1.12.1, l'arbre la montre aussi en « Assembler » et quand vous êtes entré dans le bâti : le double-clic y ramène et l'ouvre. Elle ne recalcule jamais la pièce.
 - **Hauteur d'une traverse** : tracez un trait de **construction** de cette hauteur au pied du montant, puis partez de son bout. Le montant reste d'une seule pièce.
-- **Limites** : un bâti déjà construit ne suit pas l'esquisse tout seul, reconstruisez-le après une modification ; pas d'accroche aux pièces déjà posées. Un fichier réenregistré par une version plus ancienne perd son esquisse 3D (le bâti reste).
+- **Charnière** (V1.15.0) : bouton de la barre pour tracer une droite entre le montant fixe et celui de la porte ; elle est violette, en tirets. Sa distance au montant n'a pas à être juste : le [bâti](assemblage.md) la calcule. Une ligne déjà tracée devient une charnière dans le panneau.
+  - Tracez ensuite le contour de la porte à l'intérieur de l'ouverture, sans toucher les lignes du cadre. Il peut partir d'un bout de la charnière : le montant de la porte de ce côté est alors ajouté.
+  - Sans contour, la porte remplit l'ouverture. Deux droites, une près de chaque montant : deux vantaux.
+- **Le bâti suit** (V1.13.1) : à la fermeture de l'esquisse 3D, le [bâti](assemblage.md) fait de ses lignes est recalculé. `Ctrl+Z` annule cette mise à jour. Une nouvelle esquisse n'entre pas toute seule dans un bâti existant : cochez-la dans « Bâti en profilés ».
+- **Limites** : le bâti suit à la fermeture de l'esquisse, pas au changement d'un paramètre ƒx tant qu'elle n'est pas rouverte puis refermée ; pas d'accroche aux pièces déjà posées. Un fichier réenregistré par une version plus ancienne perd son esquisse 3D (le bâti reste).
 
 ---
 

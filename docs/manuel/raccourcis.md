@@ -28,6 +28,7 @@
 | `D` | outil Cote (V1.11.0) |
 | Clic sur une valeur, la glisser | la changer, la déplacer |
 | `Suppr` | efface la ligne ou la cote choisie |
+| `L` `R` `B` `C` `G` `A` `S` `P` `I` `T` `O` `F` `D` | outils du mode CAO, mêmes touches qu'à plat (V1.21.0) |
 
 **Doigts (interface téléphone)**
 

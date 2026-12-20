@@ -22,7 +22,7 @@ function docSanitise(){
     if(f.type!=='repeat'||f.q)return;f.q=1;
     if(f.mode==='circ'&&Math.abs(+f.angle||360)>=360-1e-9&&f.copies>=2){f.copies--;cap++;try{repGenChildren(f);}catch(e){}}
   });
-  const used=new Set(doc.features.map(f=>f.sketchId).concat(doc.features.map(f=>f.pathId)).filter(Boolean));
+  const used=new Set([].concat(...doc.features.map(featSketchIds)));
   doc.sketches=(doc.sketches||[]).filter(x=>{
     if(used.has(x.id))return true;
     if(repCloneSkName(x)){sk++;return false;}
@@ -459,7 +459,7 @@ function treeKindOf(id){
 function treeOrderOf(kind){
   if(kind==='sketch')return (doc.sketches||[]).filter(s=>!skIsRepCopy(s)).map(s=>s.id);
   if(kind==='cg')return (doc.cgeo||[]).filter(cgValid).filter(c=>!cgLocked(c)).map(c=>c.id);
-  if(kind==='sketch3d')return e3List().map(s=>s.id);
+  if(kind==='sketch3d')return e3Vues().map(s=>s.id);
   const B=((doc.bodies||[]).length?doc.bodies:[{id:'b1'}]).map(e=>e.id);
   const bodyOf=f=>B.indexOf(f.body)>=0?f.body:B[0];
   const out=[];
@@ -537,7 +537,7 @@ function treeDeleteSel(){
   const cgIds=lot.filter(id=>(doc.cgeo||[]).some(c=>c.id===id));
   // une esquisse emporte les fonctions tracées dessus (comme le menu clic droit)
   const ids=lot.filter(id=>doc.features.some(f=>f.id===id));
-  doc.features.forEach(f=>{if(f.sketchId&&skIds.indexOf(f.sketchId)>=0&&ids.indexOf(f.id)<0)ids.push(f.id);});
+  doc.features.forEach(f=>{if((f.type==='loft'?featSketchIds(f).some(id=>skIds.indexOf(id)>=0):f.sketchId&&skIds.indexOf(f.sketchId)>=0)&&ids.indexOf(f.id)<0)ids.push(f.id);});
   const e3Ids=lot.filter(id=>e3Get(id)); // esquisses 3D
   if(!ids.length&&!skIds.length&&!cgIds.length){if(e3Ids.length)e3Delete(e3Ids);return;}
   const noms=id=>{const f=doc.features.find(x=>x.id===id)||(doc.sketches||[]).find(x=>x.id===id)||(doc.cgeo||[]).find(x=>x.id===id)||e3Get(id);return f?f.name:id;};

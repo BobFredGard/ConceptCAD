@@ -44,14 +44,45 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
 - **Profilés** (V1.9.0) : profilés aluminium et leurs accessoires, dans leur propre fenêtre. La marque se choisit en haut : **Bosch Rexroth** ou **FlexLink** (V1.9.2).
   - Rexroth, 53 **profilés**, rainures 6, 8 et 10 (Rexroth n'a pas de rainure 5), coupés à la longueur voulue, d'équerre ou en biais jusqu'à 60° à chaque bout. Sections simplifiées : contour et rainures justes, intérieur allégé. Référence et masse du catalogue MGE 15.0.
   - **Accessoires** : équerres, équerres intérieures, écrous et boulons de rainure, caches, pieds articulés. Certaines cotes secondaires sont relevées sur les dessins du catalogue.
+  - **Charnières, poignées, serrures** (V1.14.0) : tout ce qu'il faut pour une porte Rexroth. Charnières aluminium, dégondables, polyamide, inox, doubles ou pour porte lourde, choisies d'après les deux profilés ; poignées étrier et de sécurité ; serrures à béquille, à clé, en coffre ou à larder ; loqueteaux à bille et magnétiques. La fiche donne le jeu à laisser entre les deux profilés (5 mm pour la plupart) et ce qui est estimé d'après les dessins du catalogue.
   - **Raccords articulés** (V1.9.1) : deux étriers sur un axe, réglés à l'angle voulu de −90° à +90° (0 = profilés en ligne, 90 = d'équerre). Du 20x20 au 60x60, à angle libre, à levier, ou verrouillables par crans de 5° (7,5° en 30x30). **Modifier…** change l'angle d'un raccord posé ; les profilés, eux, ne tournent pas avec.
   - **FlexLink** (V1.9.2) : toutes les références des fiches 2026 des systèmes XC (trame 44), XF (trame 30) et XD (trame 22), soit 34 profilés et 171 accessoires : équerres, platines, liaisons cachées, articulations, écrous, caches, pieds, roulettes, cloisons, portes, goulottes de câbles, guidages. La fiche de chaque pièce dit ce qui n'est pas coté au catalogue et donc estimé. La visserie est indiquée, pas dessinée.
 - **Bâti** (V1.9.0) : construit une structure en profilés d'un coup.
   - Départ : un **cadre par dimensions** (longueur, profondeur, hauteur, étages, montants intermédiaires) ou **les lignes de vos esquisses**, à plat ou [en 3D](esquisse.md#esquisse-3d) (V1.10.0) (une ligne pleine = un profilé, les traits de construction sont ignorés).
   - **Marque** : Rexroth ou FlexLink (V1.9.2) ; chacune propose ses profilés, ses équerres et ses pieds. En FlexLink, les montants allégés et les gros montants reçoivent une platine d'extrémité et un pied M12, et la liste de coupe compte la visserie à commander.
   - Les profilés sont coupés à longueur ; équerres, pieds et caches sont posés au choix. Les cas sans équerre ou sans pied possible sont signalés.
+  - **Portes** (V1.15.0) : une par droite **Charnière** de l'[esquisse 3D](esquisse.md#esquisse-3d). Le montant de la porte se place à la distance voulue par la charnière de sa trame (5 mm de jeu en Rexroth, 4,2 pour l'inox de 20, 4 en FlexLink), à fleur du cadre.
+    - Contour tracé : ajusté au cadre avec les bons jeux quand il en est proche, ou gardé comme dessiné. Pas de contour : la porte remplit l'ouverture.
+    - Charnières : deux, trois au-delà de 1850 mm de haut, ou le nombre choisi.
+    - **Écartement** côté fermeture, ou entre deux vantaux : celui de la serrure choisie (5 mm pour « Compact » et « Multi Use », 2 pour la serrure de porte battante et le loqueteau à bille), ou votre valeur. La fermeture n'est pas posée si l'écartement est trop grand pour elle.
+    - Poignée au choix ; côté extérieur ou intérieur. Autour de la porte, les équerres qui gêneraient sont remplacées par des équerres cachées dans la rainure, quand la trame en a.
+    - Limites : la porte est dessinée fermée et ne s'ouvre pas ; la place de la serrure « Multi Use » dans la largeur est estimée ; pas de fermeture automatique en FlexLink (trames XF et XD : pas d'équerre cachée).
+  - **Commande Portes** (V1.16.0) : icône de la catégorie « Profilés et bâtis » (V1.17.3 : Esquisse 3D, Profilés, Bâti, Portes, Plateau, visibles en « Assembler »). Les ouvertures du bâti s'entourent de bleu ; cliquez dans l'une, la porte s'y place avec ses charnières, sa fermeture et sa poignée. La droite « Charnière » reste disponible, avec le même calcul.
+    - Une porte (charnières à gauche ou à droite, vu de l'extérieur), deux portes **égales ou de largeurs différentes**, ou une vitre fixe sans porte.
+    - Cliquez une ouverture équipée (contour vert) pour la reprendre, puis « Mettre à jour » ou « Retirer ». Ctrl+Z annule.
+    - Une ouverture est un rectangle bordé de quatre profilés. Si le bâti est redimensionné, sa porte suit ; si l'ouverture disparaît, un message le dit.
+    - « **Les réglages suivants valent pour** » : cette porte seulement, ou tout le bâti (V1.17.0). Profilé, charnières, fermeture, écartement, poignée, matière et épaisseur des vitres. « Reprendre les réglages du bâti » efface les choix propres à une porte.
+    - Les portes tracées avec la droite « Charnière » se reprennent de la même façon ; elles se déplacent ou s'effacent dans l'esquisse 3D.
+  - **Portes et vitres dans l'arbre** (V1.17.0) : sous le bâti, un sous-ensemble par porte (profilés, charnières, fermeture, poignée, vitre) et un dossier « Vitres ».
+    - Un clic sur une porte ou une vitre montre ses options à droite : matière, épaisseur, pour elle seule ou pour **tout le bâti**. « Options de la porte… » ouvre tous les réglages.
+    - Dans le panneau d'une porte (V1.17.1) : **Vitre** avec ou sans, fermeture, poignée et équerres, sans ouvrir de fenêtre.
+    - **Équerres des portes** (V1.17.2) : **intérieures, cachées dans les rainures** d'office ; ou extérieures (une ou deux par angle), ou sans. Le choix du bâti reste à part. FlexLink XF et XD n'ont pas d'équerre intérieure : elles sont extérieures.
+    - L'œil la masque. « Retirer » (ou Suppr) libère l'ouverture : elle ne revient pas à la mise à jour du bâti.
+    - Deux portes d'une même ouverture se règlent ensemble : elles partagent la fermeture et l'écartement.
+    - Un bâti fait avant la V1.17.0 range ses portes à sa prochaine mise à jour.
+  - **Vitres** (V1.16.0) : plexiglas ou polycarbonate, logé dans les rainures avec son profil de bordure, en Rexroth et FlexLink. Dans les portes ou dans une ouverture fixe.
+    - Les coins sont **découpés autour des équerres**, avec un jeu réglable (2 mm au départ). Dimensions et découpes sont dans la liste de coupe, avec la longueur de profil de bordure.
+    - La prise dans la rainure vient du catalogue Rexroth. Elle est **estimée en FlexLink** : à vérifier avant de couper.
+    - Les vitres se montent pendant l'assemblage des cadres. Pas encore de fixation sur tasseaux (Variofix, multibloc) pour un cadre déjà monté.
+    - Les rainures des quatre profilés doivent être en face ; sinon la vitre n'est pas posée et un message le dit.
+  - **Plateau** (V1.18.0) : icône de la catégorie « Profilés et bâtis », ou ligne « Plateau sur le dessus » de la fenêtre « Bâti ».
+    - Deux réglages : l'**épaisseur**, et le bord **au ras du bâti** ou **débordant** tout autour (cote au choix).
+    - Il se pose sur les traverses les plus hautes et suit le contour extérieur du dessus (rectangle, L…). Si le bâti change, il suit.
+    - Cliquez-le dans l'arbre ou dans la vue pour changer ses réglages ou le retirer. Ses dimensions sont dans la liste de coupe.
+    - Il est en hêtre ; sa fixation sur le bâti n'est pas posée. Les caches qu'il recouvre sont retirés.
+    - Si des montants montent plus haut que lui, un message le dit : l'entaille reste à faire.
   - **Liste de coupe** : longueurs, angles, quantités, références, masses, taraudages ; export pour tableur (CSV).
-  - **Mettre à jour** après un changement de ligne ou de réglage (pas automatique) : les pièces ajoutées à la main restent. Un seul Ctrl+Z annule tout.
+  - **Mise à jour** : automatique quand vous fermez l'esquisse 3D dont le bâti est fait (V1.13.1). Après un changement de réglage ou d'une esquisse à plat, bouton **Mettre à jour** : les pièces ajoutées à la main restent. Un seul Ctrl+Z annule tout.
   - Limites : géométrie seulement, pas la résistance ; les lignes inclinées reçoivent des raccords articulés à leur angle (V1.9.1), ou une coupe en biais à fixer soi-même ; pas de pied automatique sous les gros montants Rexroth, ni sous les montants FlexLink de 132 et 176.
 - **Aimants** (fenêtre à part depuis V1.9.0) : bibliothèque d'aimants réels, avec leurs caractéristiques, montrés en deux moitiés (pôle nord rouge, pôle sud vert).
   - Formes : disques, cylindres, cubes, pavés, anneaux, cônes tronqués, disques aimantés en travers, disques et pavés à visser à trous fraisés.

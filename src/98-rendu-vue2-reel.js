@@ -156,7 +156,7 @@ function mReelTick(cao,envW){
   if(!cao||!mReelOn){if(mReelMats.size||mReelBodies.size)mReelRestore();return;}
   const seen=new Set();
   vEnvMeshes((me,L)=>{
-    const m=me.material;if(!m||!m.isMeshStandardMaterial||me.name==='glassPhys'||me.name==='glassIn')return;
+    const m=me.material;if(!m||!m.isMeshStandardMaterial||me.name==='glassPhys'||me.name==='glassIn'||me.userData.selOn)return; // selOn : pièce choisie dans l'assemblage, une vitre garde la couleur de sélection
     const b=(bodies||[]).find(x=>x&&x.mesh===me),body=b?{id:bodyIdOfRuntime(b)}:null;
     // environnement Actuel : la pièce garde son matériau et sa couleur de CAO (l'apparence de RENDU sert aux ambiances)
     if(!envW&&body&&body.id)L={mat:bodyMatOf(body.id),color:bodyColorOf(body.id),rel:null};

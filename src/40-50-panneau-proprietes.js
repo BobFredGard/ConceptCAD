@@ -133,6 +133,7 @@ function renderProps(){
       return;
     }
     /* — coque — */
+    if(tolEst(f)){tolProps(p,f);visDel(f);return;} // tôlerie (87-tolerie-panneau)
     if(f.type==='xshell'&&f.kind==='souffle'){soufProps(p,f);visDel(f);return;} // coque soufflée (87-coque-souffle)
     if(f.type==='xshell'){
       pH('Coque (évidage)');
@@ -182,6 +183,8 @@ function renderProps(){
       :f.type==='hole'?'Perçage'
       :f.type==='revolve'?'Révolution'
       :f.type==='sweep'?'Balayage'
+      :f.type==='loft'?'Lissage'
+      :f.type==='maille'?'Maillage'
       :f.type==='combine'?'Combiner'
       :f.type==='gear'?'Fonction'
       :'Import';
@@ -405,6 +408,8 @@ function renderProps(){
     /* — révolution — V0.8.0 : fenêtre dynamique (71-fenetre-dynamique) */
     if(f.type==='revolve'){ if(f.orj)orjPanel(p,f);else if(f.orjRing)orjRingPanel(p,f);else fdynRevolvePanel(p,f); } // joint torique : 76-joint-torique
     if(f.type==='sweep'){ sweepPanel(p,f); } // 75-balayage
+    if(f.type==='loft'){ loftPanel(p,f); } // 75-lissage
+    if(f.type==='maille'){ mlPanel(p,f); } // 75-maillage
     if(f.type==='import'&&f.derive)derProps(p,f); // V0.47.0 : corps dérivé (52)
     if(f.type==='import'){ importColorsPanel(p,f,pRow,pSel,pNote); } // STEP multi-corps : couleur par pièce / occurrence (90)
     /* — extrusion — */
@@ -453,7 +458,7 @@ function renderProps(){
   }
   pNote('Sélectionnez un plan / esquisse / fonction / corps dans l\'arbre.').dataset.pnlHome='1'; // panneau « vide » : se replie seul en CAO (95)
 }
-const skName=id=>(doc.sketches.find(s=>s.id===id)||{name:'?'}).name;
+const skName=id=>(swPathSk(id)||{name:'?'}).name; // à plat, ou 3D (chemin d'un balayage)
 const exName=id=>(doc.features.find(f=>f.id===id)||{name:'?'}).name;
 function bodyStyleField(id){
   // ── Couleur + transparence du CORPS : la fiche doc.bodies fait foi PARTOUT ──

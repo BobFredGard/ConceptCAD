@@ -9,7 +9,7 @@
      · OK / ANNULER / Échap : Annuler remet le document EXACTEMENT comme à l'ouverture de la fenêtre
        (création : la fonction disparaît) et retire les étapes d'annulation prises entre-temps. */
 let fdyn=null; // session : {id, type, snap, len, isNew}
-const FDYN_TYPES={revolve:1,sweep:1,hole:1,xfillet:1};
+const FDYN_TYPES={revolve:1,sweep:1,loft:1,maille:1,hole:1,xfillet:1};
 function fdynFeature(){
   if(typeof sel==='undefined'||!sel||sel.kind!=='feature')return null;
   const f=(doc.features||[]).find(x=>x&&x.id===sel.id);
@@ -27,6 +27,8 @@ function fdynRename(f){
     if(f.orj||f.orjRing)return; // joint torique : nom donné par orjSync
     if(f.type==='revolve')f.name=revolveName(f);
     else if(f.type==='sweep')f.name=sweepName(f);
+    else if(f.type==='maille'){if(/^Maillage (\(découpe\) )?·/.test(f.name||'Maillage ·'))f.name=mlName(f);}
+    else if(f.type==='loft'){if(/^Lissage (\(découpe\) )?·/.test(f.name||'Lissage ·'))f.name=loftName(f);}
     else if(f.type==='hole')f.name=holeName(f);
     else if(f.type==='xfillet')f.name=xFeatName(f);
   }catch(e){}

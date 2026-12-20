@@ -74,6 +74,8 @@ const SUITES = [
   "test_undo_aller_retour",
   "test_revolve",
   "test_balayage",
+  "test_lissage", // V1.19.0
+  "test_maillage", // V1.22.0
   "test_repeat_balayage",
   "test_repeat_decoupe_inclinee",
   "test_fuite_noyau",
@@ -468,7 +470,7 @@ const SUITES = [
   "test_cotes_3d",
   "test_composants_inspection",
   "test_composants_normalises",
-  "test_profiles_rexroth","test_accessoires_rexroth","test_bati_rexroth","test_flexlink","test_esquisse3d",
+  "test_profiles_rexroth","test_accessoires_rexroth","test_bati_rexroth","test_bati_portes","test_bati_vitres","test_bati_options","test_bati_plateau","test_tolerie","test_flexlink","test_esquisse3d","test_esquisse3d_cao","test_balayage_3d",
   "test_aimants",
   "test_export_freecad",
   "test_journal_erreurs",

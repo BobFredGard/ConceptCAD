@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1082 versions**, de `2026-09-28b` à `V1.13.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1097 versions**, de `2026-09-28b` à `V1.22.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12797,3 +12797,167 @@ Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu 
 - « Esquisse » ouvre directement l'esquisse à plat (plan ou face choisi, sinon le dessus) : la fenêtre « À plat / 3D » est retirée.
 - Pendant un tracé 3D, « Esquisse » le termine et ouvre l'esquisse à plat.
 - Tests : tests/browser/esquisse-3d et esquisse-3d-telephone.
+
+## V1.13.1 - Le bâti suit l'esquisse 3D (20/12/2026)
+
+Fred : « Donc, il n'y a aucune relation entre l'esquisse 3D et le bâti ? », puis « oui » au suivi automatique
+
+- À la fermeture de l'esquisse 3D, tout bâti fait de ses lignes est recalculé (`batSuivre`, 48-composants-rexroth-bati) ; un Ctrl+Z
+  annule. Rien ne se passe si les lignes n'ont pas changé. Si le calcul échoue, le bâti garde sa forme et le message dit pourquoi.
+- Le bâti retient ses esquisses et l'empreinte de leurs lignes (`doc.bati.sk`) : une esquisse neuve n'entre pas dans un bâti existant.
+- Esquisse quittée en changeant de composant : le bâti suit juste après le changement.
+- Titre de l'arborescence : il gardait parfois le nom d'un profilé ; il suit le document (40-10-arbre).
+- Tests : test_bati_rexroth (23c à 23h), tests/browser/esquisse-3d et esquisse-3d-telephone.
+
+## V1.14.0 - Portes Rexroth : charnières, poignées, serrures (20/12/2026)
+
+Fred : « Oui, il faut ajouter celles de Rexroth », « idem pour les poignées de porte et autre bloquage de porte »
+
+- Trois onglets de plus dans « Profilés et accessoires » (48-composants-rexroth-portes) : Charnières (7 familles), Poignées, Serrures
+  et loqueteaux. Références et cotes du catalogue MGE 15.0, p. 8-3 à 8-25 et 9-6 à 9-8.
+- Charnière : origine sur l'axe, au milieu du jeu de 5 mm entre les deux profilés ; les vis tombent dans leurs rainures.
+- La fiche dit ce qui n'est pas coté au catalogue et donc estimé ; la visserie n'est pas dessinée.
+- Absents : profilé de charnière à couper, plaques d'adaptation et porte pliante EcoSafe.
+- Test : test_accessoires_rexroth (références, un seul solide par pièce dans le noyau, vis de charnière dans la rainure).
+
+## V1.15.0 - Portes du bâti : la droite « Charnière » (20/12/2026)
+
+Fred : « Mon idée était de dessiner la droite charnière entre le montant fixe et celui de la porte », « si j'ai 2 portes en miroir,
+je pourrais aussi définir leur écartement grâce au système de blocage des portes, non ? »
+
+- Esquisse 3D : type de ligne « Charnière » (`l.hinge`), bouton sur PC et téléphone, case dans le panneau de la ligne, violet en tirets.
+- Bâti (48-composants-rexroth-bati-portes, `batPortes`) : montant fixe et porte trouvés de part et d'autre de la droite ; montant de porte
+  placé d'après le jeu de la charnière, dans les neuf trames Rexroth et FlexLink. Contour tracé, ajusté ou gardé ; sinon porte qui remplit.
+- Deux vantaux : l'écartement vient de la fermeture choisie, ou d'une valeur donnée ; une seule serrure pour la paire.
+- Charnières, fermeture et poignée posées et comptées dans la liste de coupe ; cas impossibles dits en clair.
+- Angles où la porte prend la place de l'équerre : équerre intérieure, cachée dans la rainure (6, 8, 10 et XC).
+- Sans droite « Charnière », un bâti est calculé comme avant.
+- Estimé : place en largeur de la serrure « Multi Use ». Pas fait : ouverture de la porte, vitres, fermetures FlexLink.
+- Tests : test_bati_portes (huit bâtis dans le noyau, aucune interférence), tests/browser/bati-portes.
+
+## V1.16.0 - Icône « Portes » et vitres du bâti (20/12/2026)
+
+Fred : « un icône "Portes" qui placerait automatiquement des portes dans la zone indiquée à la souris », « symétriques ou de largeurs
+différentes et équipées de vitres aussi », « il faut garder les 2 possibilités », « découpes pour le passage de cornières »
+
+- Commande « Portes » (48-composants-rexroth-bati-ouvertures) : ouvertures dessinées dans la vue, pose au clic, reprise, retrait.
+- `batOuvertures` (48-composants-rexroth-bati-vitres) : rectangles vides bordés de quatre lignes ; `p.baies` les garde en fractions de
+  l'encombrement. Chaque ouverture équipée devient une droite « Charnière » calculée : même calcul que celle de l'esquisse 3D, qui reste.
+- Vitres (catégorie « Vitres », clé PANNEAU|) : prise dans la rainure du catalogue Rexroth, estimée en FlexLink ; coins découpés autour
+  des équerres visibles, cachées, et des montants qui passent dans l'angle ; profil de bordure et découpes dans la liste de coupe.
+- Téléphone : fenêtre en bas d'écran, bâti visible au-dessus.
+- Vue de très loin (grand bâti, écran étroit) : plus rien n'est coupé au-delà de 5 m (`viewNearFit`, 10-scene-3d).
+- Pas fait : vitres sur tasseaux (Variofix, multibloc), ouverture des portes.
+- Tests : test_bati_vitres (14 bâtis dans le noyau, 56 vitres, aucun contact), tests/browser/bati-ouvertures.
+
+## V1.17.0 - Portes et vitres dans l'arbre, options par porte ou pour tout le bâti (20/12/2026)
+
+Fred : « J'aimerais pouvoir voir les portes dans l'assemblage ainsi que les vitres pour changer leur matériau par exemple ou les options
+par porte ou bâti »
+
+- Chaque porte est un sous-ensemble du bâti (`doc.porte`) : profilés, charnières, fermeture, poignée, vitre. Repère sur l'axe des
+  charnières. Dossier « Vitres » dans l'arbre. Un clic dans l'arbre suffit, même depuis l'assemblage du dessus.
+- Panneau d'une porte ou d'une vitre : matière et épaisseur, pour elle seule ou pour tout le bâti ; « Options de la porte… ».
+- Réglages propres (48-composants-rexroth-bati-options) : `p.baies[i].o`, ou `p.po[esquisse:ligne]` pour une droite « Charnière » ;
+  `batAvec` les pose par-dessus ceux du bâti. Deux vantaux : une seule fermeture, réglés ensemble.
+- Fenêtre « Portes » : « Les réglages suivants valent pour : cette porte / tout le bâti » ; elle reprend aussi les portes de l'esquisse 3D.
+- Supprimer une porte ou une vitre libère son ouverture : elle ne revient plus à la mise à jour du bâti.
+- Une pièce en verre choisie dans l'assemblage prend enfin la couleur de sélection (98-rendu-vue2-reel la repeignait en verre).
+- Tests : test_bati_options, tests/browser/bati-options.
+
+## V1.17.1 - Ajouter une vitre à une porte depuis son panneau (20/12/2026)
+
+Fred : « je peux modifier une vitre mais pas une porte pour ajouter une vitre par exemple ? »
+
+- Panneau d'une porte : « Vitre » avec ou sans, « Fermeture » et « Poignée », pour cette porte ou tout le bâti (`batOptVitre`).
+  Avant, il fallait passer par « Options de la porte… ».
+- Tests : test_bati_options (10), tests/browser/bati-options.
+
+## V1.17.2 - Équerres des portes : cachées d'office, ou au choix (20/12/2026)
+
+Fred : « Pour les portes, il faudrait favoriser les types d'équerre interne ou avoir le choix »
+
+- Réglage `peq`, à part de celui du bâti (`eq`) : intérieures d'office, extérieures (une ou deux), sans ; par porte ou pour tout le bâti.
+- Trames sans équerre intérieure au catalogue (FlexLink XF, XD) : extérieures.
+- Un bâti d'avant prend les équerres cachées dans ses portes à sa prochaine mise à jour.
+- Tests : test_bati_options (11).
+
+## V1.17.3 - Catégorie « Profilés et bâtis » dans le bandeau (20/12/2026)
+
+Fred : « J'aimerais une catégorie d'icônes pour tout ce qui concerne les profilés, bâtis et portes, pour les différencier »
+
+- Nouveau groupe du bandeau, en « Assembler » : Esquisse 3D, Profilés, Bâti, Portes ; couleur à lui. « Composants » garde le reste.
+- « Esquisse 3D » y passe d'abord en « Modéliser », puis ouvre une esquisse neuve.
+- Le choix 📌 fait sur Profilés, Bâti ou Portes suit dans le nouveau groupe.
+- Tests : tests/browser/bati-categorie.
+
+## V1.18.0 - Plateau sur le dessus du bâti (20/12/2026)
+
+Fred : « Il faut ajouter une fonction "Plateau" pour dessiner un plateau automatique sur le dessus d'un bâti complet. Il faut juste pouvoir définir son épaisseur et si il déborde ou pas »
+
+- `48-composants-rexroth-bati-plateau.js` : réglages du bâti `pla`, `plaEp`, `plaDeb` ; contour extérieur des profilés du dessus (rectangle, L…), agrandi du débord ; contour convexe si le dessus est en biais.
+- Icône « Plateau » (catégorie « Profilés et bâtis »), ligne dans la fenêtre « Bâti », panneau de droite, arbre, liste de coupe.
+- Il est recalculé avec le bâti ; les caches recouverts sont retirés ; montants plus hauts que le plateau : signalés.
+- Tests : test_bati_plateau, tests/browser/bati-plateau.
+
+## V1.19.0 - Lissage entre sections
+
+Fred : « Si des fonctions n'existent pas, crées les » (dessin de la Renault 4L). Il manquait une forme tendue entre plusieurs contours.
+
+- `75-lissage.js` : fonction `loft` (BRepOffsetAPI_ThruSections), 2 sections ou plus, surface lisse ou faces droites, ajout ou découpe ; panneau, arbre, fil, répétitions, antériorité, repli maillage.
+- Icône « Lissage » (Créer), fiche, commande `loft` des scripts et du pilotage par l'IA.
+- Surface limitée au degré 3 : au degré d'office, la peau ondulait entre des sections inégalement espacées (capot de la 4L : 1044 mm au lieu de 743) et les booléens suivants prenaient 70 s au lieu de 2.
+- Page rechargée avec une pièce à lissages en brouillon : elle attend le noyau, au lieu de se figer dans le repli maillage (`loftAttendNoyau`).
+- Tests : test_lissage.
+
+## V1.20.0 - Tôlerie et dépliés (20/12/2026)
+
+Fred : « L'idée est de faire la forme en 3D puis de la transformer en tôlerie via le module Tôlerie et obtenir des dépliés »
+
+- `87-tolerie.js` : fonction `xshell`, `kind:'tole'`. Graphe des faces planes, choix des arêtes pliées ou fendues, plaques rognées et plis arrondis réunis par le noyau. Pièce déjà en tôle reconnue ; gardée telle quelle si ses plis sont arrondis.
+- `87-tolerie-deplie.js` : déplié lu sur la pièce finie (perçages faits après compris), fenêtre « Déplié », DXF R12 par calques.
+- `87-tolerie-panneau.js` : icône « Tôlerie » (Modifier), clic sur les faces et les arêtes, ⇄ autre solution, aperçu, propriétés.
+- Plan : vue « Déplié » avec l'angle de chaque pli, refaite à l'ouverture du plan quand la pièce a changé.
+- Pas encore : tôles roulées, bords rabattus, pattes.
+- Tests : test_tolerie, test_fuite_noyau, tests/browser/tolerie.
+
+## V1.20.1 - Plan du déplié seul (20/12/2026)
+
+Fred : « Il faut donc pouvoir aussi mettre en plan la vue dépliée », « uniquement »
+
+- Fenêtre « Déplié » : « Plan du déplié seul » (sa propre planche, rouverte si elle existe) ou « Ajouter à la planche ».
+- Icône « Déplié » dans le groupe Vues du PLAN ; choix de la tôlerie quand il y en a plusieurs.
+- Tests : tests/browser/tolerie.
+
+## V1.20.2 - Quatre essais navigateur remis à jour (20/12/2026)
+
+Aimants, appui long en esquisse (2) et Clavette échouaient depuis plusieurs versions sans que personne le voie : `npm run ci` ne lance pas `tests/browser`. Aucun défaut de l'application ; elle avait changé exprès, pas les essais.
+
+- Aimants : depuis V0.70.1, un seul dessin réunit les lignes de tous les aimants (champ additionné) au lieu d'un par aimant. L'essai contrôle ce dessin et les aimants qui y sont allumés, aussi après masquage et Ctrl+Z.
+- Appui long en esquisse et Projeter : depuis V1.5.16, l'esquisse s'ouvre en glissant (0,5 s). L'essai posait son cadrage pendant la glissade et cliquait à côté ; il attend maintenant qu'elle soit finie.
+- Projeter : depuis V1.3.30, l'appui long liste aussi les faces, après les arêtes ; l'essai contrôle les 4 arêtes, les 4 faces et leur ordre.
+- Clavette : depuis V0.76.0, la commande est dans la liste « Créer ▾ », plus dans le bandeau ; l'essai passe par cette liste.
+- Tests : tests/browser/aimants, choix-sous-clic, clavette.
+
+## V1.21.0 - Esquisse 3D du mode CAO : tous les outils, dans l'espace (20/12/2026)
+
+Fred : « J'aimerais garder l'outil Esquisse 3D du mode Assemblage telle quelle. Par contre, j'aimerais calquer l'Esquisse 3D du mode CAO sur l'esquisse 2D actuelle avec les toutes les fonctions existantes mais accessible en 3D, comme les Spline et les contraintes de tangences et autres »
+
+- Esquisse `cao:true` avec `ents` (cercle, arc, spline, point, texte) ; celles d'avant et l'outil de l'assemblage ne changent pas.
+- `54-esquisse-3d-courbes.js` : courbes, contraintes (tangence, courbure G2, coaxial, symétrie, fixe…) et cotes (rayon, diamètre, le long de X/Y/Z, point-ligne, décalage), résolues avec les lignes ; congé, chanfrein.
+- `54-esquisse-3d-formes.js` : rectangle, oblong, polygone, variantes du cercle et de l'arc, ajuster, décalage.
+- `56-esquisse-3d-cao.js` : barre d'outils de l'esquisse à plat, plan pris sur une face, arêtes reprises et coupe de la pièce, texte, panneau, téléphone.
+- `75-balayage-3d.js` : balayage le long d'une esquisse 3D (courbe gauche : repère à rotation minimale, `SetDiscreteMode`), contour 3D comme section de lissage ; empreinte, annulation, historique et répétitions suivent.
+- Centre de perçage et cotes ordonnées : non repris.
+- Tests : test_esquisse3d_cao, test_balayage_3d, tests/browser/esquisse-3d-cao.
+
+## V1.22.0 - Maillage : forme libre tendue sur une cage de points (20/12/2026)
+
+Fred (carrosserie de la Renault 4L) : « Si il le faut, crée un module de MESH pour créer des surfaces de type MESH et obtenir un meilleurs résultat », puis « Je pense que le module de maillage sera nécessaire, comme le fait Fusion360 »
+
+- `75-maillage.js` : fonction `maille` — cage de points et de faces, symétrie (moitié + reflet), plis vifs, niveau de lissage, coque creuse, peau attirée par les points ou passant par eux. Subdivision de Catmull-Clark puis un carreau bicubique par face (Loop et Schaefer), cousus en solide par le noyau : la forme se perce et se découpe comme une autre.
+- Icône « Maillage » (Créer) : boîte quadrillée de départ ; les points se déplacent dans la vue (glisser) ou par X Y Z ; Maj + clic sur un second point pour marquer un pli ; « Affiner la cage » multiplie les points sans changer la forme. La symétrie se pose ou se retire dans le panneau, à tout moment (Fred : « Le travail en symétrie doit être une option dans le menu »).
+- Commande `mesh` des scripts et du pilotage par l'IA (points et faces, ou boîte).
+- Sans noyau : peau en triangles ; noyau en cours de chargement : la pièce l'attend, comme pour un lissage.
+- Non repris : répétition d'un maillage, ajout ou retrait d'une face à la souris.
+- Tests : test_maillage (cube à arêtes vives exact, galet, symétrie, coque, pli, découpe, refus).

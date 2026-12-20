@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.13.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.22.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -56,7 +56,7 @@ Une cote change : le solide, les parcours d'outil et les plans suivent.
 
 | Espace | Groupes du ruban |
 |---|---|
-| **CAO** | Esquisse · Créer · Construire · Modifier · Ensembles · Fichier · Composants |
+| **CAO** | Esquisse · Créer · Construire · Modifier · Ensembles · Fichier · Composants · Profilés et bâtis |
 | **Assemblage** (bouton Assembler) | Modéliser · Composant · Occurrence · Relations · Répétition · Inspecter · Depuis corps · Normalisés · Profilés · Bâti · Aimants · Insérer |
 | **FAO** | Mode (Fraisage / Tournage) · Posage · Limites · Opérations ou Tournage · Simulation · Calcul · Export |
 | **PLAN** | Planches · Vues · Dessin · Cotes · Filigrane · Tolérances · Axes · Sortie |
@@ -79,13 +79,15 @@ Manuel : [Interface](docs/manuel/interface.md) · [Souris, clavier et doigts](do
 ![Espace CAO : plaque à perçages taraudés, lamés et fraisés](docs/captures/cao-percages.png)
 
 - **Esquisses** contraintes et cotées : le bandeau de choix guide le tracé, comme dans Fusion 360. On y trouve lignes, rectangles, cercles, arcs tangents, oblongs, splines et **texte** (toutes les polices).
-- **Esquisse 3D** : des lignes tracées dans l'espace, cotées, pour un bâti en profilés ([voir plus bas](#esquisse-3d-et-bâtis-en-profilés)).
+- **Esquisse 3D** : les outils de l'esquisse à plat, dans l'espace (V1.21.0) : lignes, arcs, cercles, **splines**, congés, contraintes (tangence, courbure, symétrie…) et cotes. Elle sert de chemin à un **balayage** ou de section à un **lissage**. En assemblage, l'outil simple pour un bâti en profilés ([voir plus bas](#esquisse-3d-et-bâtis-en-profilés)).
+- **Maillage** (forme libre, V1.22.0) : une peau lisse tendue sur une cage de points que l'on déplace dans la vue, comme les formes de Fusion 360. Symétrie, plis vifs, coque creuse ; le résultat est un vrai solide, qui se perce et se découpe comme les autres.
 - **Paramètres et formules** (ƒx) dans tous les champs : CAO, FAO et plan.
 - **Fonctions à historique** :
-  - extrusion, révolution et balayage ;
+  - extrusion, révolution, balayage et lissage ;
   - **perçages** lisses, lamés, fraisés et taraudés, aussi sur un cylindre ;
   - rainure de clavette et **gorge de joint torique** automatiques ;
   - **congés exacts**, à rayon constant ou variable, et chanfreins ; un chanfrein qui bute sur une paroi s'arrête où la **fraise à chanfreiner** se dégage, comme usiné ;
+  - **tôlerie** : la forme 3D devient une tôle pliée, avec son déplié (DXF ou vue du plan) ;
   - coque, dépouille, filetage, scission, déplacement ou suppression de faces ;
   - **répétitions** linéaires, en grille, circulaires, en symétrie ou suivant un profil.
 - **Géométrie de construction** : plans, axes, points, repères.
@@ -122,9 +124,12 @@ Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
 - **Coter** : longueur, distance, écart suivant un axe, angle ; parallèle, perpendiculaire, même longueur ; formules ƒx. Une valeur change, le reste du cadre suit.
 - **Construire** : **Bâti en profilés** pose un profilé sur chaque ligne, avec les équerres, les pieds et les raccords articulés des lignes inclinées.
 - **Deux marques** : **Bosch Rexroth** et **FlexLink** (34 profilés et 171 accessoires).
+- **Portes** : une droite « Charnière » entre deux montants, et la porte se place toute seule, avec ses charnières, sa serrure, sa poignée et les bons jeux. Ou l'icône « Portes » : un clic dans une ouverture du bâti. Un ou deux vantaux, égaux ou non, Rexroth et FlexLink.
+- **Plateau** : posé d'un clic sur le dessus du bâti, épaisseur et débord au choix ; il suit le contour et les changements du bâti.
+- **Vitres** : plexiglas ou polycarbonate dans les rainures, coins découpés autour des équerres, dimensions dans la liste de coupe. Portes et vitres sont dans l'arbre : matière et options pour une porte ou pour tout le bâti.
 - **Liste de coupe** à enregistrer, longueurs et masse des profilés.
 
-Le contrôle porte sur la géométrie, pas sur la résistance. Après une modification de l'esquisse, **Mettre à jour** refait le bâti.
+Le contrôle porte sur la géométrie, pas sur la résistance. Le bâti suit tout seul quand on ferme l'esquisse 3D modifiée.
 
 Manuel : [Esquisse](docs/manuel/esquisse.md) · [Assemblage](docs/manuel/assemblage.md)
 

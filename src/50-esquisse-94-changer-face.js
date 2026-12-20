@@ -13,9 +13,9 @@ function skRedefStart(id){
   skRedef={id};
   let c=null;try{c=tlHostFeatureOfSketch(sk);}catch(e){}
   // l'esquisse posée sur une face, la fonction « hôte » est AVANT elle : seule la consommatrice compte
-  const users=(doc.features||[]).filter(f=>f.sketchId===sk.id||f.pathId===sk.id);
+  const users=(doc.features||[]).filter(f=>skUsedBy(f,sk.id));
   if(users.length)c=users[0];
-  if(c&&c.sketchId!==sk.id&&c.pathId!==sk.id)c=null;
+  if(c&&!skUsedBy(c,sk.id))c=null;
   if(c&&tlEditLock(c))rebuild();
   skRedefHelp();
 }

@@ -326,7 +326,7 @@ STD_CATS.push(
     {k:'mat',lab:'Matière',show:st=>st.type==='mod',opts:()=>[['zn','Tige acier, semelle zamak noir'],['pa','Tige acier, semelle polyamide'],['inox','Tout inox']],def:()=>'zn'}],gen:rexFoot});
 Object.assign(STD_IC_CAT,{rexBrk:'rexBrk',rexArt:'rexArt',rexInb:'rexInb',rexNut:'rexNut',rexCap:'rexCap',rexFoot:'rexFoot'});
 // Dessin (24 × 24) d'une famille d'accessoires, d'après la clé REXACC|… de la fiche
-function rexIcKind(k){const t=k.split('|')[1];return t==='BRK'?'rexBrk':t==='INB'?'rexInb':t==='ART'?'rexArt':t==='NUT'?'rexNut':t==='FOOT'?'rexFoot':'rexCap';}
+function rexIcKind(k){const t=k.split('|')[1];return t==='BRK'?'rexBrk':t==='INB'?'rexInb':t==='ART'?'rexArt':t==='NUT'?'rexNut':t==='FOOT'?'rexFoot':t==='HNG'?'rexHinge':t==='HDL'?'rexHandle':t==='LCK'?'rexLock':'rexCap';}
 function rexIcBody(kind,S,E,fS,fV,dS){
   const p=(d,f)=>'<path d="'+d+'" fill="'+f+'" '+E+'/>';
   switch(kind){
@@ -335,6 +335,9 @@ function rexIcBody(kind,S,E,fS,fV,dS){
     case 'rexArt':return {d:dS,b:p('M3.5 21.5V14.5A4.5 4.5 0 0 1 12.5 14.5V21.5Z',fS)+p('M4.8 11.3L14.6 1.5L21 7.9L11.2 17.7A4.5 4.5 0 0 1 4.8 11.3Z',fV)+stdIcEll(8,14.5,1.8,1.8,S.hole)};
     case 'rexNut':return {d:dS,b:p('M8 5H16V9.5H21V13L17 17.5H7L3 13V9.5H8Z',fS)+'<path d="M10 5V17.5M14 5V17.5" stroke="#56616e" stroke-width=".8" stroke-dasharray="2 1.2" fill="none"/>'};
     case 'rexCap':return {d:'',b:'<rect x="5.5" y="3.5" width="15" height="15" rx="2" fill="#6f747a" '+E+'/><rect x="3.5" y="5.5" width="15" height="15" rx="2" fill="#a9adb2" '+E+'/>'};
+    case 'rexHinge':return {d:dS,b:p('M2.5 5H10V19H2.5Z',fS)+p('M14 5H21.5V19H14Z',fS)+p('M9.8 3.5H14.2V20.5H9.8Z',fV)+'<path d="M9.8 9H14.2M9.8 15H14.2" stroke="#56616e" stroke-width=".8"/>'+[8.5,15.5].map(y=>stdIcEll(5.8,y,1.2,1.2,S.hole)+stdIcEll(18.2,y,1.2,1.2,S.hole)).join('')};
+    case 'rexHandle':return {d:dS,b:p('M2.5 19V9.5Q2.5 5 7 5H17Q21.5 5 21.5 9.5V19H17V10.5Q17 9.5 16 9.5H8Q7 9.5 7 10.5V19Z','#6f747a')};
+    case 'rexLock':return {d:dS,b:p('M3.5 4H13.5V20H3.5Z',fS)+p('M7 8.5H20.5V11.5H10V13H7Z','#4a4f56')+stdIcEll(8.5,16.2,1.4,1.4,S.hole)};
     case 'rexFoot':return {d:dS,b:p('M10.6 2.5H13.4V15H10.6Z',fS)+p('M8.6 8.2H15.4V10.6H8.6Z',fV)+p('M4 21.5V19L9.5 14.2H14.5L20 19V21.5Z','#4a4f56')};
   }
   return null;

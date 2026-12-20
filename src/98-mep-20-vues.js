@@ -753,6 +753,44 @@
       mepSideShow();mepRender();return v;
     });
   }
+  // V1.20.0 : déplié d'une tôlerie (87-tolerie-deplie) en vue du plan ; v.dxf.tole = fonction d'origine, v.dxf.sig = dessin repris
+  function mepDeplieData(f,rev){
+    const r=tolDeplieDe(f);if(!r.d)return{err:r.err};
+    const txt=tolDxf(r.d,doc.name),D=mepDxfData(mepDxfParse(txt),'Déplié '+f.name,rev);
+    D.tole=f.id;D.plis=r.d.plis.map(tolTextePli);D.skipped={}; // angles écrits par mepDrawPlis
+    D.sig=txt.length+':'+[...txt].reduce((h,c)=>(h*31+c.charCodeAt(0))|0,7);return{D};
+  }
+  function mepAddDeplie(f,seul){
+    const r=mepDeplieData(f,1);if(r.err){mepStatus('Déplié impossible : '+r.err+'.');return null;}
+    if(seul){ // V1.20.1 (Fred : « uniquement ») : une planche à lui ; celle déjà faite est rouverte, une planche vide est prise
+      const k=doc.mep.sheets.findIndex(s=>s.views.length&&s.views.every(v=>v.dxf&&v.dxf.tole===f.id));
+      if(k>=0){doc.mep.cur=k;mepAfterSheetSwitch();mepStatus('Planche du déplié, à jour.');return doc.mep.sheets[k].views[0];}
+      if(mepSheet().views.length)mepAddSheetCmd();
+    }
+    const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:r.D,mode:'wire',tangent:false,hlrExact:false});
+    mepStatus('Déplié ajouté : '+mepFmtNum(r.D.bbox.w,1)+' × '+mepFmtNum(r.D.bbox.h,1)+' mm. Il suit la pièce.');
+    mepSideShow();mepRender();return v;
+  }
+  function mepDrawPlis(mk,v){
+    // angle et rayon au-dessus de chaque ligne de pli (traits interrompus du DXF, dans l'ordre des plis)
+    const h=Math.max(2,MEP_TEXT_STYLE.lblH*0.6);
+    ((v.dxf&&v.dxf.els)||[]).filter(e=>e.t==='L'&&e.k==='hidden').forEach((e,i)=>{
+      const t=v.dxf.plis&&v.dxf.plis[i];if(!t)return;
+      const p=mepToSheet(v,(e.x1+e.x2)/2,(e.y1+e.y2)/2);let a=Math.atan2(e.y2-e.y1,e.x2-e.x1)*180/Math.PI;if(a>90.01)a-=180;if(a<=-89.99)a+=180;
+      mk('text',{x:0,y:-0.8,class:'mepLbl mepPli','text-anchor':'middle',style:'font-size:'+h+'px;font-weight:400',transform:'translate('+p.x.toFixed(3)+' '+p.y.toFixed(3)+') rotate('+a.toFixed(2)+')'}).textContent=t;
+    });
+  }
+  function mepDepliesSuivre(){
+    // à chaque entrée dans le plan : les dépliés dont la tôle a changé sont redessinés, à la même place
+    let n=0;
+    (doc.mep&&doc.mep.sheets||[]).forEach(sh=>(sh.views||[]).forEach(v=>{
+      if(!v.dxf||!v.dxf.tole)return;const f=(doc.features||[]).find(x=>x.id===v.dxf.tole);if(!tolEst(f))return;
+      const r=mepDeplieData(f,(v.dxf.rev||0)+1);if(r.err){mepStatus('⚠ Déplié non mis à jour : '+r.err+'.');return;}
+      if(r.D.sig===v.dxf.sig)return;
+      v.dxf=r.D;mepGeoCache.delete(v.id);n++;
+    }));
+    return n;
+  }
   function mepDxfReplace(v){
     mepDxfPick((r,name)=>{
       mepEdit('DXF remplacé',()=>{v.dxf=mepDxfData(r,name,((v.dxf&&v.dxf.rev)||0)+1);});

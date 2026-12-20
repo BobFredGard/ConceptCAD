@@ -58,8 +58,14 @@ test('aimants : insertion, clic droit, lignes de champ',async({page})=>{
     await expect(page.locator('#magCtx')).toHaveCount(0);
     expect(await page.evaluate(id=>!!asmOcc(id).mag,P.id)).toBe(true);
   }
-  const n=await page.evaluate(()=>{let k=0;asmSceneGet().getObjectByName('asmOcc').traverse(o=>{if(o.name==='magLines')k++;});return k;});
-  expect(n,'un groupe de lignes par aimant').toBe(3);
+  // V0.70.1 : dès deux aimants posés, un seul dessin réunit leurs lignes (champ additionné) et remplace ceux
+  // des aimants seuls ; allumes = aimants dont ce dessin-là, celui de l'écran, trace les lignes.
+  const dessin=()=>page.evaluate(()=>{
+    let seuls=0;const ens=[];
+    asmSceneGet().getObjectByName('asmOcc').traverse(o=>{if(o.name==='magLines')seuls++;if(o.name==='magLinesMulti')ens.push(o);});
+    const geo=ens.length?ens[0].children[0].geometry:null,cle=[...magMultiCache].find(([,g])=>g===geo);
+    return {seuls,ensembles:ens.length,allumes:cle?JSON.parse(cle[0].slice(1)).map(a=>a[1]):null,traits:!!geo&&geo.attributes.position.count>0};});
+  expect(await dessin(),'un dessin commun, les lignes des trois aimants').toEqual({seuls:0,ensembles:1,allumes:[1,1,1],traits:true});
   await page.waitForTimeout(400);
   if(dir)await page.screenshot({path:path.join(dir,'2-lignes.png')});
 
@@ -74,11 +80,11 @@ test('aimants : insertion, clic droit, lignes de champ',async({page})=>{
   // second clic droit : masqué, les deux autres restent
   await page.locator('#magCtxLines').click();
   expect(await page.evaluate(id=>!!asmOcc(id).mag,P0.id)).toBe(false);
-  const n2=await page.evaluate(()=>{let k=0;asmSceneGet().getObjectByName('asmOcc').traverse(o=>{if(o.name==='magLines')k++;});return k;});
-  expect(n2).toBe(2);
+  expect(await dessin(),'les deux autres restent').toEqual({seuls:0,ensembles:1,allumes:[0,1,1],traits:true});
 
   // Ctrl+Z réaffiche
   await page.evaluate(()=>{asmUndo();asmDraw();});
   expect(await page.evaluate(id=>!!asmOcc(id).mag,P0.id)).toBe(true);
+  expect((await dessin()).allumes,'lignes réaffichées').toEqual([1,1,1]);
   expect(err,'aucune erreur de page').toEqual([]);
 });

@@ -131,6 +131,8 @@ const SUITES = [
   'test_fao_garde_piece', // V1.5.29
   'test_fao_entree_exterieure', // V1.5.31
   'test_fao_balayage', // V1.5.32
+  'test_lissage', // V1.19.0
+  'test_maillage', // V1.22.0
   'test_fao_sans_details', // V1.5.33
   'test_fao_sans_poches', // V1.6.32
   'test_fao_trous_step', // V1.6.33
@@ -318,8 +320,10 @@ const SUITES = [
   'test_profiles_rexroth',
   'test_accessoires_rexroth',
   'test_bati_rexroth',
+  'test_bati_portes','test_bati_vitres','test_bati_options','test_bati_plateau','test_tolerie',
   'test_flexlink',
   'test_esquisse3d',
+  'test_esquisse3d_cao', // V1.21.0
   'test_export_freecad',
   'test_journal_erreurs',
   'test_engrenages',

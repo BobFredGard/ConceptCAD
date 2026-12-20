@@ -83,6 +83,20 @@ const {loadApp}=require('./appvm.cjs');
     sn.entities.push({id:skNewEid(sn),t:'line',construction:true,p1:addPoint(sn,0,0),p2:addPoint(sn,300,300)});
     r=batApply(root,p2,B.id);const p3=Object.assign({},p2,{non:[sn.id]});
     A(r.calc.mem.filter(s=>s.role==='renfort').length===2&&batCalc(batSegs(root,batP(p3)),p3).mem.length===12,'23b : esquisse ajoutée après coup : ses 2 renforts sont posés (trait de construction ignoré), décochée elle ne compte plus',Ls(r.calc));
+    // ── V1.13.1 : le bâti suit l'esquisse 3D dont il est fait
+    {
+      docResetEmpty();asm=null;asmEnsure();const ow=asmComp(asm.root),cadre=(o,y)=>{const s=e3New(ow.doc);[[[0,y,0],[0,y,800]],[[1000,y,0],[1000,y,800]],[[0,y,800],[1000,y,800]]].forEach(l=>e3AddLine(s,l[0],l[1]));ow.doc.esq3d=e3List(ow.doc).concat([s]);return s;};
+      const s1=cadre(ow,0),b1=batApply(ow,{src:'sk'},null).comp,long=c=>batRows(batTreeList(c.id)).prof.map(q=>q.L+'x'+q.qty).sort().join(' '),L0=long(b1),u=()=>asmUndoStack.length;
+      const bouge=(s,x)=>Object.keys(s.pts).forEach(k=>{if(s.pts[k][0]>1)s.pts[k][0]=x;});
+      let n=u();A(Object.keys(b1.doc.bati.sk).join()===s1.id&&batSuivre(ow,s1.id,true,false)===''&&u()===n,'23c : esquisse refermée sans changement : rien n’est refait');
+      const s2=cadre(ow,700);A(batSuivre(ow,s2.id,true,true)===''&&long(b1)===L0,'23d : une esquisse neuve n’entre pas toute seule dans un bâti existant');
+      bouge(s1,1200);n=u();const t=batSuivre(ow,s1.id,true,false);
+      A(/suit l’esquisse : 3 profilés/.test(t)&&u()===n+1&&long(b1)!==L0&&b1.doc.bati.p.non.length===0,'23e : ligne allongée : le bâti suit, sans l’autre esquisse, en une étape',[t,L0,long(b1)]);
+      asmUndo();A(long(b1)===L0&&e3Get(s1.id,ow.doc).lines.length===3&&Object.values(e3Get(s1.id,ow.doc).pts).some(P=>P[0]===1200),'23f : Ctrl+Z : bâti d’avant, esquisse gardée',long(b1));
+      const sv=batNorm(JSON.parse(JSON.stringify(b1.doc.bati)));A(sv.sk&&sv.sk[s1.id]===b1.doc.bati.sk[s1.id]&&!('sk' in batNorm({p:{}})),'23g : lien enregistré et relu ; fichier d’avant inchangé');
+      const old=b1.doc.bati.sk;delete b1.doc.bati.sk;b1.doc.bati.p.non=[s2.id];
+      A(batSuivre(ow,s1.id,false,false)===''&&/3 profilés/.test(batSuivre(ow,s1.id,true,false))&&b1.doc.bati.sk[s1.id]!==old[s1.id],'23h : bâti d’avant V1.13.1 : il suit dès que l’esquisse change');
+    }
     // ── 24. noyau réel : aucune interférence (hors filetage des pieds dans l'alésage)
     const CAS={
       'montants filants, équerres':[null,{L:500,P:400,H:500,bas:100}],

@@ -350,6 +350,8 @@ const MF_IC={
   revolve:'<path d="M12 2v20" stroke-dasharray="2 2"/><ellipse cx="12" cy="13" rx="8" ry="3.2"/><path d="M17.5 8.5l2.2 2.4-3 .9"/>',
   keyway:'<rect x="2.5" y="7.5" width="19" height="10" rx="5"/><rect x="7.5" y="10" width="9" height="3.5" rx="1.75"/>',
   oring:'<ellipse cx="12" cy="12" rx="9.5" ry="5.5"/><ellipse cx="12" cy="12" rx="5.5" ry="2.6"/>',
+  maille:'<path d="M4 9c5-4 11-4 16 0M4 15c5 4 11 4 16 0M4 9v6M20 9v6M12 6v12M8 7.2v9.6M16 7.2v9.6M4 12h16"/>',
+  loft:'<ellipse cx="12" cy="18.5" rx="8.5" ry="2.8"/><ellipse cx="12" cy="5" rx="4" ry="1.6"/><path d="M3.5 18.5c3-4 4.5-8 4.5-13.5M20.5 18.5c-3-4-4.5-8-4.5-13.5"/>',
   sweep:'<path d="M3 18c4 0 5-12 10-12h4"/><ellipse cx="18.5" cy="6" rx="1.8" ry="3.2"/><ellipse cx="4.5" cy="18" rx="1.8" ry="3.2" stroke-dasharray="2 2"/>',
   thread:'<path d="M8 3h8M8 21h8M8 3v18M16 3v18"/><path d="M8 6l8 2M8 10l8 2M8 14l8 2M8 18l8 2"/>',
   hole:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
@@ -363,6 +365,7 @@ const MF_IC={
   move:'<path d="M12 3v18M3 12h18"/><path d="M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
   draft:'<path d="M8 4h8l4 16H4z"/><path d="M12 4v16" stroke-dasharray="2 2"/>',
   shell:'<path d="M3 6v14h18V6"/><path d="M7 6v10h10V6"/>',
+  tole:'<path d="M3 5v11a3 3 0 0 0 3 3h15"/><path d="M7 5v8a2 2 0 0 0 2 2h12"/>',
   split:'<path d="M4 9l8-4 8 4v7l-8 4-8-4z"/><path d="M2 13h20" stroke-dasharray="3 2"/>',
   pattern:'<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/>',
   combine:'<circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>',
@@ -469,6 +472,8 @@ const MF_IC={
   asmMag:'<path d="M5 4h5v9a2 2 0 0 0 4 0V4h5v9a7 7 0 0 1-14 0z"/><path d="M5 8h5M14 8h5"/>',
   asmProf:'<path d="M4 4h6.5v1.6H8.8v1.2l1.6 1.4h3.2l1.6-1.4V5.6h-1.7V4H20v6.5h-1.6V8.8h-1.2l-1.4 1.6v3.2l1.4 1.6h1.2v-1.7H20V20h-6.5v-1.6h1.7v-1.2l-1.6-1.4h-3.2l-1.6 1.4v1.2h1.7V20H4v-6.5h1.6v1.7h1.2l1.4-1.6v-3.2L6.8 8.8H5.6v1.7H4z"/><circle cx="12" cy="12" r="1.7"/>',
   asmBati:'<path d="M4 8v13M15 8v13M20 4v12M4 8h11M15 8l5-4M4 8l5-4h11M4 18h11M15 18l5-4"/>',
+  asmPlateau:'<path d="M2 5.5h20v3H2zM5 8.5V20M19 8.5V20M5 15.5h14"/>',
+  asmPortes:'<path d="M3 3h18v18H3zM5.5 5.5h6v13h-6zM12.5 5.5h6v13h-6zM10 11v2.5M14 11v2.5"/>',
   asmRel:'<path d="M3 5h7v14H3zM14 5h7v14h-7z"/><path d="M12 3v18" stroke-dasharray="2 2"/>',
   asmInspect:'<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L21 21"/><path d="M7 10h6M10 7v6"/>',
   asmFromBodies:'<path d="M3 14l5-3 5 3v5l-5 3-5-3z"/><path d="M14 6l4-2 4 2v4l-4 2-4-2z"/><path d="M12 12l3-3M15 9h-2.5M15 9v2.5"/>',
@@ -482,13 +487,13 @@ let mfBuilt=false;
 function mfClick(id){mfCloseMenus();const b=document.getElementById(id);if(b){b.click();return true;}try{faceEl.textContent='Commande indisponible ici ('+id+').';}catch(e){}return false;}
 const MF_CAO=[
   ['Esquisse',[['sketch','Esquisse','btnSketch'],['sketch3d','Esquisse 3D','btnSketch3d']]],
-  ['Créer',[['extrude','Extrusion','btnExtrude'],['revolve','Révolution','btnRevolve'],['sweep','Balayage','btnSweep'],['hole','Perçage','btnHole'],['hole','Normal','btnHoleNorm'],['keyway','Clavette','btnKeyway'],['oring','Joint','btnOring'],['body','Corps','btnBody'],['copy','Copier','btnBodyCopy']]],
+  ['Créer',[['extrude','Extrusion','btnExtrude'],['revolve','Révolution','btnRevolve'],['sweep','Balayage','btnSweep'],['loft','Lissage','btnLoft'],['maille','Maillage','btnMaille'],['hole','Perçage','btnHole'],['hole','Normal','btnHoleNorm'],['keyway','Clavette','btnKeyway'],['oring','Joint','btnOring'],['body','Corps','btnBody'],['copy','Copier','btnBodyCopy']]],
   // V0.5.0 : géométrie de construction (78/79)
   ['Construire',[['cgPlane','Plan',()=>cgStart('plane'),'Plan de construction : décalé, à un angle, par 3 points, médian, normal à un axe'],
     ['cgAxis','Axe',()=>cgStart('axis'),'Axe de construction : arête, cylindre, 2 points, intersection de plans, normal à un plan'],
     ['cgPoint','Point',()=>cgStart('point'),'Point de construction : sommet, centre, coordonnées, intersection axe / plan'],
     ['cgFrame','Repère',()=>cgStart('frame'),'Repère de construction : origine + Z + X, sur un plan ou une face, par 3 points']]],
-  ['Modifier',[['fillet','Congé','btnFillet'],['chamfer','Chanfrein','btnChamfer'],['face','Face','btnMoveFace'],['draft','Dépouille','btnDraft'],['shell','Coque','btnCoque'],['thread','Filetage','btnThread'],['split','Scinder','btnSplit']]],
+  ['Modifier',[['fillet','Congé','btnFillet'],['chamfer','Chanfrein','btnChamfer'],['face','Face','btnMoveFace'],['draft','Dépouille','btnDraft'],['shell','Coque','btnCoque'],['tole','Tôlerie','btnTole'],['thread','Filetage','btnThread'],['split','Scinder','btnSplit']]],
   ['Ensembles',[['pattern','Répétition','btnRepeat'],['combine','Combiner','btnCombine'],['move','Déplacer','btnBodyMove'],['scale','Échelle','btnBodyScale'],['mirror','Symétrie','btnBodyMirror'],['params','Paramètres','btnParams']]],
   ['Fichier',[['import','Importer','btnImport'],['import','Dériver','btnDerive'],['export','STEP','btnExportStep'],['export','STL','btnExportStl'],['export','OBJ','btnExportObj'],['export','FreeCAD','btnExportFcstd'],['export','Dossier','btnExportPack']]]
 ];
@@ -561,11 +566,15 @@ function mfRibbon(){
     ['asmInspect','Inspecter',()=>asmCmdInspect(),'Interférences entre corps / composants, masses (matière par composant) et centre de gravité',asmO],
     ['asmFromBodies','Depuis corps',()=>asmCmdFromBodies(),'Créer un composant depuis le corps sélectionné (ou depuis chaque corps) : la pièce multicorps devient un assemblage, sans rien remodéliser',asmO],
     ['asmStd','Normalisés',()=>stdDlg(),'Vis ISO / ANSI (CHC, FHC, pas au choix), vis épaulées, bouchons gaz six pans creux, goupilles, clavettes ISO, joints, rondelles, douilles, engrenages et paires d’engrenages : insérés comme composants du composant actif',asmO],
-    // V1.9.0 : profilés alu et leurs accessoires, fenêtre à part (48-composants-profiles)
-    ['asmProf','Profilés',()=>prfDlg(),'Profilés aluminium Rexroth (rainures 6, 8, 10 ; trames 20 à 60) coupés à longueur, avec leur référence de commande : insérés comme composants du composant actif',asmO],
-    ['asmBati','Bâti',()=>batDlg(),'Bâti en profilés : vos lignes d’esquisse (ou un cadre donné par ses dimensions) deviennent des profilés coupés à longueur, avec équerres, pieds, caches et liste de coupe',asmO],
     ['asmMag','Aimants',()=>magDlg(),'Bibliothèque d’aimants permanents (disques, cylindres, cubes, pavés, anneaux, cônes ; aimantation axiale ou diamétrale), articles réels avec leurs caractéristiques. Clic droit sur un aimant posé : afficher ou masquer ses lignes de champ',asmO],
     ['import','Insérer',()=>asmCmdInsert(),'Insérer un fichier .conceptcad (ou .miniFusion) comme composant du composant actif : lié (modifiable ici, la source suit) ou copié',asmO]],'mfCao mfAsmG');
+  // V1.17.3 (Fred : « une catégorie d'icônes pour tout ce qui concerne les profilés, bâtis et portes ») ; en assemblage seulement
+  grp('Profilés et bâtis',[['sketch3d','Esquisse 3D',()=>{if(asmMode==='asm')asmToggle();if(!e3Mode)e3Open(null);},'Tracer le squelette du bâti : des lignes dans l’espace, qui deviendront des profilés (passe en « Modéliser »)'],
+    // V1.9.0 : profilés alu et leurs accessoires, fenêtre à part (48-composants-profiles)
+    ['asmProf','Profilés',()=>prfDlg(),'Profilés aluminium Rexroth (rainures 6, 8, 10 ; trames 20 à 60) coupés à longueur, avec leur référence de commande : insérés comme composants du composant actif'],
+    ['asmBati','Bâti',()=>batDlg(),'Bâti en profilés : vos lignes d’esquisse (ou un cadre donné par ses dimensions) deviennent des profilés coupés à longueur, avec équerres, pieds, caches et liste de coupe'],
+    ['asmPortes','Portes',()=>batOuvDlg(),'Portes et vitres du bâti : cliquez dans une ouverture, la porte s’y place avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, largeurs égales ou différentes, avec ou sans vitre'],
+    ['asmPlateau','Plateau',()=>batPlaDlg(),'Plateau sur le dessus du bâti : il en suit le contour. Épaisseur, et débord ou non']],'mfCao mfAsmG '+asmO);
   // FAO : posage, opérations (mêmes fiches que la barre « + Usinage »), simulation, calcul, export
   // V1.2.7 : deux onglets, Fraisage et Tournage — chacun ne montre que ses icônes
   grp('Mode',[['mill','Fraisage',()=>mfFaoProc('fraisage'),'Fraisage : posages de fraiseuse, opérations 2D / 3D, limites','mfFaoTab'],
@@ -610,6 +619,7 @@ function mfRibbon(){
     ['pViewSection','Coupe',mepK('v:section',()=>{try{mepSetActive(true);mepBeginSectionCmd();}catch(e){}}),'Vue en coupe : points de la ligne sur une vue (2, ou plus pour une coupe brisée à l’équerre), ✓ / Entrée pour valider, ↶ / Retour arrière pour reculer, puis placez la vue (le côté donne le sens du regard)'],
     ['pViewDetail','Détail',mepK('v:detail',()=>{try{mepSetActive(true);mepBeginDetailCmd();}catch(e){}}),'Vue de détail : centre, rayon, puis placement'],
     ['pViewLocal','Coupe locale',mepK('v:local',()=>{try{mepSetActive(true);mepBeginLocalCmd();}catch(e){}}),'Coupe locale (arrachement) : points d’une forme libre fermée sur une vue (1er point ou Entrée pour fermer), puis l’arête qui place le plan de coupe — le plan suit l’arête quand la pièce change'],
+    ['tole','Déplié',()=>{try{tolDeplieChoisie();}catch(e){}},'Déplié d’une tôlerie : seul sur sa planche, ou ajouté à la planche en cours'],
     ['pDxfIn','DXF',()=>{try{mepSetActive(true);mepImportDxf();}catch(e){}},'Importer un DXF comme vue : on peut la coter, y accrocher lignes, cercles, axes…']],'mfPlan');
   grp('Dessin',[['pLine','Ligne',mepT('line'),'Ligne enchaînée (Échap termine)'],['pRect','Rectangle',mepT('rect')],
     ['pCircle','Cercle',mepT('circle')],['pArc','Arc',mepT('arc'),'Arc : centre, départ, arrivée'],
@@ -659,7 +669,10 @@ const MF_RB_HIDE=new Set(['Créer/Balayage','Créer/Clavette',
 // raccourcis existants (90-10-selection-mesure : E R H F C M ; 98-mep-95 : Ctrl+P)
 const MF_RB_KEYS={'Créer/Extrusion':'E','Créer/Révolution':'R','Créer/Perçage':'H','Modifier/Congé':'F','Modifier/Chanfrein':'C',
   'Ensembles/Répétition':'M','Sortie/Imprimer':'Ctrl+P','Sortie/PDF':'Ctrl+P'};
-function mfRbPins(){try{return JSON.parse(mfIcLire('minifusion_rbpins')||'{}')||{};}catch(e){return {};}} // V1.2.6 : par thème (97-interface-icones)
+function mfRbPins(){
+  try{const p=JSON.parse(mfIcLire('minifusion_rbpins')||'{}')||{};
+    ['Profilés','Bâti','Portes'].forEach(n=>{const k='Composants/'+n;if(k in p){if(!('Profilés et bâtis/'+n in p))p['Profilés et bâtis/'+n]=p[k];delete p[k];}}); // V1.17.3 : changées de groupe
+    return p;}catch(e){return {};}} // V1.2.6 : par thème (97-interface-icones)
 function mfRbShown(fi,pins){pins=pins||mfRbPins();return fi in pins?!!pins[fi]:!MF_RB_HIDE.has(fi);}
 function mfRbPinApply(root){const pins=mfRbPins();
   (root||document).querySelectorAll('#mfRibbon .mfRb,.mfRb').forEach(b=>{if(b.dataset.fi)b.classList.toggle('mfOff',!mfRbShown(b.dataset.fi,pins));});}
@@ -719,7 +732,7 @@ function mfRibMepSync(st){
 // que la fonction est active ». Chaque fonction a son propre état (fenêtre, saisie de faces, fonction en
 // cours de réglage) : on lit ces états et on allume le bouton correspondant. Lecture seule, toutes les
 // 250 ms (aucun branchement dans les fonctions elles-mêmes).
-const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep:'Créer/Balayage',hole:'Créer/Perçage',
+const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep:'Créer/Balayage',loft:'Créer/Lissage',maille:'Créer/Maillage',hole:'Créer/Perçage',
   xdraft:'Modifier/Dépouille',xshell:'Modifier/Coque',xthread:'Modifier/Filetage',xsplit:'Modifier/Scinder',xmove:'Modifier/Face',
   combine:'Ensembles/Combiner',bmove:'Ensembles/Déplacer',bscale:'Ensembles/Échelle',bmirror:'Ensembles/Symétrie',bcopy:'Créer/Copier'};
 function mfRibCaoActive(){
@@ -730,6 +743,7 @@ function mfRibCaoActive(){
   if(g(()=>extDyn)||g(()=>extNew))on.add('Créer/Extrusion');
   if(g(()=>revNew))on.add('Créer/Révolution');
   if(g(()=>swNew))on.add('Créer/Balayage');
+  if(g(()=>lfNew))on.add('Créer/Lissage');
   if(g(()=>hnPick))on.add('Créer/Normal');
   const hp=g(()=>holeFacePick);if(hp)on.add(hp.which==='cylKw'?'Créer/Clavette':/^cylOrj/.test(hp.which)?'Créer/Joint':'Créer/Perçage');
   const cg=g(()=>cgMode),cgK={plane:'Plan',axis:'Axe',point:'Point',frame:'Repère'};
@@ -738,7 +752,7 @@ function mfRibCaoActive(){
   if(fm||fx)on.add(fx&&fx.kind==='chamfer'?'Modifier/Chanfrein':'Modifier/Congé');
   if(g(()=>mvMode))on.add('Modifier/Face');
   if(g(()=>draftMode))on.add('Modifier/Dépouille');
-  if(g(()=>coqueMode))on.add('Modifier/Coque');
+  if(g(()=>coqueMode))on.add(g(()=>coqueMode.kind)==='tole'?'Modifier/Tôlerie':'Modifier/Coque');
   if(g(()=>threadPick))on.add('Modifier/Filetage');
   if(g(()=>splitMode))on.add('Modifier/Scinder');
   if(g(()=>repMode))on.add('Ensembles/Répétition');
@@ -753,6 +767,7 @@ function mfRibCaoActive(){
       else if(f.orj||f.orjRing)on.add('Créer/Joint');
       else if(f.type==='hole'&&f.place)on.add('Créer/Normal'); // perçage normal à une face (76-percage-normal)
       else if(f.type==='xfillet'||f.type==='fillet')on.add(f.chamfer?'Modifier/Chanfrein':'Modifier/Congé');
+      else if(tolEst(f))on.add('Modifier/Tôlerie');
       else if(MF_RIB_FEAT[f.type])on.add(MF_RIB_FEAT[f.type]);
     }
   }

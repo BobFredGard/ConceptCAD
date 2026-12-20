@@ -27,6 +27,19 @@
     }
   }
 })();
+// V1.19.0 : bouton « Lissage » (75-lissage), juste après le Balayage.
+(function(){
+  if(!document.getElementById('btnLoft')){
+    const b=document.getElementById('btnSweep');
+    if(b&&b.parentNode){
+      const n=document.createElement('button');
+      n.id='btnLoft';
+      n.textContent='⧗ Lissage';
+      n.title='Lissage : une forme tendue entre plusieurs contours fermés (les sections) dessinés sur des plans différents — capot, coque, trémie carré → rond.';
+      b.parentNode.insertBefore(n,b.nextSibling);
+    }
+  }
+})();
 // 2026-10-15-012 : bouton « Perçage » (fonction 3D, src/76-percage.js), après l'Extrusion.
 (function(){
   if(!document.getElementById('btnHole')){
@@ -91,6 +104,21 @@ if($('btnKeyway'))$('btnKeyway').onclick=()=>kwStart();
 if($('btnOring'))$('btnOring').onclick=()=>orjStart();
 const btnRevolve=$('btnRevolve');
 if(btnRevolve)btnRevolve.onclick=()=>askRevolve(sel.kind==='sketch'?sel.id:null);
+if($('btnLoft'))$('btnLoft').onclick=()=>askLoft(sel.kind==='sketch'?sel.id:null);
+// V1.22.0 : bouton « Maillage » (75-maillage), juste après le Lissage.
+(function(){
+  if(!document.getElementById('btnMaille')){
+    const b=document.getElementById('btnLoft');
+    if(b&&b.parentNode){
+      const n=document.createElement('button');
+      n.id='btnMaille';
+      n.textContent='⬡ Maillage';
+      n.title='Maillage : une forme libre tendue sur une cage de points, que l’on déplace dans la vue — carrosserie, coque, poignée, galet.';
+      b.parentNode.insertBefore(n,b.nextSibling);
+    }
+  }
+})();
+if($('btnMaille'))$('btnMaille').onclick=()=>askMaille();
 if($('btnSweep'))$('btnSweep').onclick=()=>askSweep(sel.kind==='sketch'?sel.id:null);
 $('btnSketch').onclick=()=>{
   if(skEdit||e3Mode)return;
@@ -100,13 +128,14 @@ $('btnSketch').onclick=()=>{
   newSketch('XY');
 };
 // V1.13.0 (Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu de choix »)
-$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null);}; // 55
+$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null,true);}; // 55, 56 (V1.21.0 : tous les outils ; l'assemblage garde le sien)
 $('btnExtrude').onclick=()=>askExtrude(sel.kind==='sketch'?sel.id:null);
 $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFilletMode();};
 $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletMode();return;}if(filMode||filModeX)exitFilletMode(true);enterExactFilletMode(null,'chamfer');};
 $('btnRepeat').onclick=()=>{if(repMode)exitRepMode();else enterRepMode();};
 if($('btnMoveFace'))$('btnMoveFace').onclick=()=>{if(mvMode)exitMoveFaceMode();else{if(filMode||filModeX)exitFilletMode(true);}enterMoveFaceMode();};
 if($('btnDraft'))$('btnDraft').onclick=()=>{if(draftMode)exitDraftMode();else{if(filMode||filModeX)exitFilletMode(true);if(coqueMode)coqueSortie();}enterDraftMode();};
+if($('btnTole'))$('btnTole').onclick=()=>{const la=coqueMode&&coqueMode.kind==='tole'&&!coqueMode.editing;if(la){exitCoqueMode();return;}if(coqueMode)coqueSortie();if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);enterCoqueMode(null,'tole');}; // tôlerie (87-tolerie-panneau)
 if($('btnCoque'))$('btnCoque').onclick=()=>{if(coqueMode&&!coqueMode.del)exitCoqueMode();else{if(coqueMode)coqueSortie();if(filMode||filModeX)exitFilletMode(true);if(draftMode)exitDraftMode(true);}enterCoqueMode();};
 $('btnFit').onclick=()=>viewFitAll(); // V1.0.7 : la vue enregistrée du fichier est oubliée
 $('btnSelfTest').onclick=runSelfTests;

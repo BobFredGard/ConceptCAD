@@ -701,7 +701,7 @@ function occBodyOfFeat(f){return (f&&f.body&&doc.bodies.some(e=>e.id===f.body))?
 // V0.15.12 : DÉCOUPE MULTI-CORPS. Une découpe (poche, perçage, révolution en retrait) peut viser,
 // en plus de son corps, d'autres corps (f.cutBodies) : elle est alors rejouée dans chacun, à sa
 // place dans la timeline — comme « Objets à découper » de Fusion.
-function occIsCutFeat(f){return !!f&&(f.type==='hole'||((f.type==='extrude'||f.type==='revolve'||f.type==='sweep')&&(f.op||'add')==='cut'));}
+function occIsCutFeat(f){return !!f&&(f.type==='hole'||((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='maille')&&(f.op||'add')==='cut'));}
 function occCutExtraBodies(f){
   if(!occIsCutFeat(f)||!Array.isArray(f.cutBodies))return [];
   const own=occBodyOfFeat(f);
@@ -1017,6 +1017,7 @@ function occUnifyCutSeams(res,prev,tool){
 // à partir de FACES, pas la conversion solide→évidé : son ctor exigeait 2 params
 // (« invalid number of parameters (1) ») et l'opération n'avait aucun sens ici.
 function shellName(f){
+  if(f&&f.kind==='tole')return tolName(f); // tôlerie (87-tolerie)
   if(f&&f.kind==='souffle')return soufName(f); // coque soufflée (87-coque-souffle)
   const t=String(Math.round((+f.thick||0)*100)/100).replace('.',',');
   return `Coque ${t} mm · ${(f.faces||[]).length} face(s) retirée(s)`;
@@ -1196,6 +1197,7 @@ function occApplyCoque(result,f){
   // Rejoue l'évidage. Retourne {shape,warnings} comme occApplyDraft/occApplyMoveFace.
   // Les refs durables `f.faces` ne sont JAMAIS écrasées (même règle que le
   // dépouillage : des handles dans le document casseraient les rejeux suivants).
+  if(f.kind==='tole')return occApplyTole(result,f); // tôlerie (87-tolerie)
   if(f.kind==='souffle')return occApplySouffle(result,f); // coque soufflée (87-coque-souffle)
   const warnings=[];
   const t=+f.thick||0;

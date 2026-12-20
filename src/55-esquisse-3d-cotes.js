@@ -6,7 +6,7 @@ const E3_REL={par:'Parallèle',perp:'Perpendiculaire',eq:'Égale'};
 let e3Dims=null,e3DimInp=null,e3StMem={k:'',v:null};
 function e3StateOf(s){ // ce qui est libre ; gardé tant que le tracé ne change pas, et pendant un glisser
   if(e3Mode&&e3Mode.drag&&e3Mode.drag.on&&e3StMem.v)return e3StMem.v;
-  const k=s.id+JSON.stringify([s.pts,s.lines,s.rels,s.dims]);
+  const k=s.id+JSON.stringify([s.pts,s.lines,s.ents,s.rels,s.dims]);
   if(e3StMem.k!==k){let v;try{v=e3State(s);}catch(e){v={dof:0,free:new Set()};}e3StMem={k,v};}
   return e3StMem.v;
 }
@@ -25,6 +25,7 @@ function e3DimGeo(s,d){
     return {L,at:at(a/2)};
   }
   let A,B;const L=[];
+  if(E3C_DIM.indexOf(d.t)>=0)return e3cDimGeo(s,d,off,ext);
   if(d.t==='gap'){
     const p=e3LineById(s,d.a),q=e3LineById(s,d.b),u=e3Unit(e3Sub(P[p.b],P[p.a])),l=e3LineLen(s,p);
     B=mid(P[q.a],P[q.b]);const t=e3Dot(e3Sub(B,P[p.a]),u);A=e3Mad(P[p.a],u,t);
@@ -40,7 +41,7 @@ function e3DimGeo(s,d){
   const a=e3Mad(A,w,1),b=e3Mad(B,w,1);
   L.push([A,a],[B,b],[a,b]);return {L,at:mid(a,b)};
 }
-function e3DimTxt(d){const u=e3F(d.v)+(d.t==='ang'?'°':'');return d.ref?'('+u+')':(d.expr&&d.expr.v?'ƒx ':'')+u;}
+function e3DimTxt(d){const u=({rad:'R ',dia:'Ø ',dx:'X ',dy:'Y ',dz:'Z '}[d.t]||'')+e3F(d.v)+(d.t==='ang'?'°':'');return d.ref?'('+u+')':(d.expr&&d.expr.v?'ƒx ':'')+u;}
 /* ── dessin : traits dans la scène (groupe e3Stat), valeurs par-dessus la vue ── */
 function e3DimsDraw(g,s){
   const m=e3Mode,A=[],B=[];
@@ -69,14 +70,14 @@ function e3DimsTick(){ // à chaque image : les valeurs suivent la vue
 }
 function e3DimsQuit(){if(e3DimInp){const i=e3DimInp;e3DimInp=null;i.remove();}if(e3Dims)e3Dims.remove();e3Dims=null;e3StMem={k:'',v:null};}
 function e3OffAt(e,s,d){ // écart entre la ligne cotée et la souris, dans le plan de l'écran
-  const l=d.t==='len'?e3LineById(s,d.a):d.t==='dist'?d:null;if(!l)return null;
+  const l=d.t==='len'?e3LineById(s,d.a):d.t==='dist'?d:null;if(!l)return e3cOffAt(e,s,d);
   const M=e3Mul([0,1,2].map(i=>s.pts[l.a][i]+s.pts[l.b][i]),.5),R=e3Ray(e,M),c=new THREE.Vector3();camera.getWorldDirection(c);
   const n=[c.x,c.y,c.z],k=e3Dot(R.d,n);if(Math.abs(k)<1e-6)return null;
   const w=e3Sub(e3Mad(R.o,R.d,e3Dot(e3Sub(M,R.o),n)/k),M),u=e3Unit(e3Sub(s.pts[l.b],s.pts[l.a])),q=e3Sub(w,e3Mul(u,e3Dot(w,u)));
   return e3Len(q)>R.mmpx*8?e3Rp(q):null;
 }
 function e3DimHit(e){ // valeur sous la souris ; un point du tracé passe toujours avant, et rien ne gêne une ligne en cours
-  const m=e3Mode,s=e3Cur();if(!s||!e3Dims||m.from)return null;
+  const m=e3Mode,s=e3Cur();if(!s||!e3Dims||m.from||(m.cao&&m.clics.length))return null;
   if(pointEcranProche(e,Object.keys(s.pts).map(k=>e3V(s.pts[k])),10)>=0)return null;
   return [...e3Dims.children].reverse().find(t=>{if(t.style.visibility==='hidden')return false;const r=t.getBoundingClientRect();const k=e3m()?8:0;return e.clientX>=r.left-k&&e.clientX<=r.right+k&&e.clientY>=r.top-k&&e.clientY<=r.bottom+k;})||null;
 }
@@ -123,6 +124,7 @@ function e3DimDel(id){const m=e3Mode;m.selD=null;e3Edit('suppression d’une cot
 /* ── outils ── */
 function e3Tool(t){
   const m=e3Mode;if(!m)return;
+  if(m.cao){e3cOutil(t);return;}
   m.tool=m.tool===t?null:t;m.pick=[];m.from=m.ax=m.T=m.selL=m.selD=null;m.len=m.ang='';
   e3Refresh();renderProps();
   e3Say(!m.tool?'Cliquez un point pour en faire partir une ligne.':t==='dim'?'Cote : cliquez deux points, deux lignes, ou une ligne puis un endroit libre à côté.':E3_REL[t]+' : cliquez la ligne qui sert de modèle, puis celle qui doit suivre.');

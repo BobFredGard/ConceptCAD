@@ -12,6 +12,12 @@ async function demarrer(page){
   return err;
 }
 const appuiLong=async(page,x,y)=>{await page.mouse.move(x,y);await page.mouse.down();await page.waitForTimeout(800);await page.mouse.up();};
+// V1.5.16 : une esquisse s'ouvre en glissant de la vue 3D à la vue à plat (0,5 s) ; un cadrage posé avant
+// la fin serait repris par la glissade, et le clic tomberait à côté de l'endroit visé.
+const vuePosee=async(page,cx,cy,s)=>{
+  await page.waitForFunction(()=>!!skEdit&&!_skAnim);
+  await page.evaluate(([cx,cy,s])=>{skView.cx=cx;skView.cy=cy;skView.s=s;skUpdateTols();drawSketch2D();},[cx,cy,s]);
+};
 const lignes=page=>page.locator('#mfChoixSous .mfcL');
 
 test('esquisse : ligne tangente à un cercle, appui long → liste, flèche + Entrée choisit le cercle',async({page})=>{
@@ -20,9 +26,10 @@ test('esquisse : ligne tangente à un cercle, appui long → liste, flèche + En
     newSketch('XY');const sk=skEdit;
     const c=addPoint(sk,0,0),a=addPoint(sk,-20,10),b=addPoint(sk,20,10);
     sk.entities.push({id:'C1',t:'circle',pc:c,r:10},{id:'L1',t:'line',p1:a,p2:b});
-    skView.cx=0;skView.cy=5;skView.s=8;skUpdateTols();drawSketch2D();skTool='select';
+    skTool='select';
     return {c:'C1',l:'L1'};
   });
+  await vuePosee(page,0,5,8);
   const pt=await page.evaluate(()=>{const r=svg.getBoundingClientRect(),[x,y]=w2s(0,10);return {x:r.left+x,y:r.top+y};});
   await appuiLong(page,pt.x,pt.y);
   await expect(page.locator('#mfChoixSous')).toBeVisible();
@@ -100,22 +107,28 @@ test('Projeter : appui long → arêtes de la pièce ET des autres pièces de l�
     asmActivatePath([oA.id]);bloc(20);await attendre();
     asmActivatePath([oB.id]);bloc(10);await attendre();
     window.__oA=oA.id;
-    newSketch('XY');skView.cx=20;skView.cy=15;skView.s=8;skUpdateTols();skTool='project';drawSketch2D();
+    newSketch('XY');skTool='project';
   });
+  await vuePosee(page,20,15,8);
   const pt=await page.evaluate(()=>{const r=svg.getBoundingClientRect(),[x,y]=w2s(20,0);return {x:r.left+x,y:r.top+y};});
   const projetees=()=>page.evaluate(()=>skEdit.entities.filter(e=>e.proj).map(e=>e.ext?'socle':'capot'));
   // clic court : rien à l'appui, l'arête du capot au relâcher, pas de liste
   await page.mouse.click(pt.x,pt.y);await page.waitForTimeout(700);
   await expect(page.locator('#mfChoixSous')).toHaveCount(0);
   expect(await projetees()).toEqual(['capot']);
-  // appui long : la liste montre les arêtes du capot et du socle
+  // appui long : la liste montre les arêtes du capot et du socle, puis leurs faces (V1.3.30)
   await appuiLong(page,pt.x,pt.y);
   await expect(page.locator('#mfChoixSous')).toBeVisible();
   await expect(page.locator('#mfChoixSous .mfcT')).toContainText('d’autres pièces');
   const txt=await lignes(page).allTextContents();
-  expect(txt.length).toBe(4);
-  expect(txt.filter(t=>/cette pièce « Capot »/.test(t)).length).toBe(2);
-  expect(txt.filter(t=>/pièce « Socle:1 »/.test(t)).length).toBe(2);
+  expect(txt.length).toBe(8);
+  const aretes=txt.slice(0,4),faces=txt.slice(4);
+  expect(aretes.every(t=>/Arête L40/.test(t)),'les arêtes d’abord').toBe(true);
+  expect(faces.every(t=>/Face \(4 arêtes\)/.test(t)),'les faces ensuite').toBe(true);
+  for(const L of [aretes,faces]){
+    expect(L.filter(t=>/cette pièce « Capot »/.test(t)).length).toBe(2);
+    expect(L.filter(t=>/pièce « Socle:1 »/.test(t)).length).toBe(2);
+  }
   expect(await projetees()).toEqual(['capot']); // le relâcher de l'appui long n'a rien projeté
   // survol puis clic sur l'arête du socle dans le plan
   const i=txt.findIndex(t=>/Socle:1 » · dans le plan/.test(t));

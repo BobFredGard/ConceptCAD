@@ -7,6 +7,10 @@
                   (+ construction:true) — coordonnées dans le plan, offset le long de sa normale
      {op:'extrude', sketch, distance, cut, symmetric, name}
      {op:'revolve', sketch, axis:'X'|'Y'|'Z', angle, cut, name}
+     {op:'loft', sketches:[ids], ruled, cut, name}       lissage entre sections, dans l'ordre
+     {op:'mesh', points:[[x,y,z]…], faces:[[i,j,k,l]…], creases:[[i,j]…], sym:'XZ'|'YZ'|'XY', level:0…3, thickness, through, cut, name}
+                                                       maillage : forme libre tendue sur une cage (rangs à partir de 0) ;
+                                                       ou box:{L,l,h,c:[x,y,z],nx,ny,nz} pour une boîte quadrillée
      {op:'config', name}                                 active une configuration (52)
      {op:'info'}                                         état : fonctions, paramètres, corps (volume, centre, boîte)
      {op:'undo'}
@@ -16,7 +20,7 @@
    Pilotage : le pont (🔌, menu Projet) relie la page à un serveur local (tools/mcp-conceptcad.cjs,
    serveur MCP) par WebSocket sur 127.0.0.1 — seulement quand l'utilisateur le demande. */
 // V0.94.0 : + les gestes de pièce complète de 53-scripts-pieces.js (congé, chanfrein, perçage, coque…)
-const MF_SCRIPT_OPS=['new','param','sketch','extrude','revolve','config','info','undo'].concat(Object.keys(MF_OPS_PIECES).filter(k=>k[0]!=='_'));
+const MF_SCRIPT_OPS=['new','param','sketch','extrude','revolve','loft','mesh','config','info','undo'].concat(Object.keys(MF_OPS_PIECES).filter(k=>k[0]!=='_'));
 function mfNum(v,what){const n=+v;if(!isFinite(n))throw new Error(what+' : nombre attendu ('+JSON.stringify(v)+')');return n;}
 function mfSketchFind(ref,ids){
   if(ref==null)return null;const r=String(ref);
@@ -105,6 +109,22 @@ function mfScriptRun(script){
         }
         sk.visible=false;addFeature(f);if(c.id!=null)ids[String(c.id)]=f.id;
         changed=true;results.push({op:c.op,id:f.id,name:f.name});return;
+      }
+      if(c.op==='mesh'){ // V1.22.0 : maillage, forme libre (75-maillage)
+        const o={op:c.cut?'cut':'add',sym:c.sym||'',niv:c.level==null?1:c.level,ep:+c.thickness||0,passe:!!c.through,name:c.name?String(c.name):''};
+        if(c.box){const B=mlBoite(Object.assign({sym:o.sym},c.box));o.pts=B.pts;o.faces=B.faces;}
+        else{o.pts=Array.isArray(c.points)?c.points:[];o.faces=Array.isArray(c.faces)?c.faces:[];}
+        o.plis=Array.isArray(c.creases)?c.creases:[];
+        const ck=mlCheck(o);if(!ck.ok)throw new Error('mesh : '+ck.msg);
+        const f=mlCreate(o);if(c.id!=null)ids[String(c.id)]=f.id;
+        changed=true;results.push({op:'mesh',id:f.id,name:f.name,points:f.pts.length,patches:ck.n});return;
+      }
+      if(c.op==='loft'){ // V1.19.0 : lissage entre sections (75-lissage)
+        const S=(Array.isArray(c.sketches)?c.sketches:[]).map(r=>{const k=mfSketchFind(r,ids);if(!k)throw new Error('loft : esquisse « '+r+' » introuvable');return k.id;});
+        const o={type:'loft',sketchId:S[0],secs:S.slice(1),op:c.cut?'cut':'add',ruled:!!c.ruled,name:c.name?String(c.name):''};
+        const ck=loftCheck(o);if(!ck.ok)throw new Error('loft : '+ck.msg);
+        const f=loftCreate(o);if(c.id!=null)ids[String(c.id)]=f.id;
+        changed=true;results.push({op:'loft',id:f.id,name:f.name});return;
       }
       if(c.op==='config'){
         const C=typeof cfgOf==='function'&&cfgOf();const row=C&&C.rows.find(r=>r.name===c.name||r.id===c.name);

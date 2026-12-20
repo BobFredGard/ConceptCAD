@@ -137,6 +137,8 @@ function featIconOf(f){
   if(f.orjRing)return '⭕'; // joint torique, corps séparé (76-joint-torique)
   if(f.orj)return '◎'; // gorge de joint torique
   if(f.type==='revolve')return (f.op||'add')==='cut'?'◔':'◍';
+  if(f.type==='maille')return (f.op||'add')==='cut'?'◫':'⬡';
+  if(f.type==='loft')return (f.op||'add')==='cut'?'◫':'⧗';
   if(f.type==='sweep')return (f.op||'add')==='cut'?'≋':'〰';
   if(f.type==='hole')return '⊚';
   if(f.kwKey)return '🔑'; // clavette, corps séparé (76-clavette)
@@ -151,13 +153,14 @@ function featIconOf(f){
   if(f.type==='bmirror')return f._err?'⚠':'◫';
   if(f.type==='xdelface')return f._calc?'⏳':((f._m&&f._m.m<f._m.t)||f._err)?'⚠':'⌫'; // ⏳ : calcul au worker (21)
   if(f.type==='xdraft')return ((f._m&&f._m.m<f._m.t)||f._err||f._thin)?'⚠':'📐';
-  if(f.type==='xshell')return ((f._m&&f._m.m<f._m.t)||f._err)?'⚠':f.kind==='souffle'?'🎈':'🥚';
+  if(f.type==='xshell')return ((f._m&&f._m.m<f._m.t)||f._err)?'⚠':f.kind==='tole'?'📐':f.kind==='souffle'?'🎈':'🥚';
   if(f.type==='xsplit')return ((f._m&&f._m.m<f._m.t)||f._err)?'⚠':'✂';
   return '◧';
 }
 function renderTree(){
   // L'arbre est construit par le modèle générique (42-arbre-modele.js : treeModel → treeDraw)
   treeRender();
+  try{$('docName').textContent=doc.name;}catch(e){} // V1.13.1 : le titre gardait le nom du dernier composant rejoué
   try{mfFaoGate();}catch(e){} // V0.21.11 : FAO grisé sans pièce active (97)
   try{lpRafraichir();}catch(e){} // V0.99.82 : fenêtre des liens perdus à jour (50-esquisse-97)
 }

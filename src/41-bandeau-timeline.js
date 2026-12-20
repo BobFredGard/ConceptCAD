@@ -77,7 +77,7 @@ function tlbSteps(){
   (doc.sketches||[]).forEach((sk,k)=>{
     if(skIsRepCopy(sk))return; // copie d'une répétition : comme ses fonctions d'instance, hors du fil
     const h=tlHostFeatureOfSketch(sk);let key;
-    if(h&&(h.sketchId===sk.id||h.pathId===sk.id))key=4*at(h.id)+1;                                  // consommée : juste avant sa fonction
+    if(h&&skUsedBy(h,sk.id))key=4*at(h.id)+1;                                  // consommée : juste avant sa fonction
     else{
       // pas encore consommée : à sa place de création (sk.at), jamais avant ce qui la porte
       const support=sk.plane==='CG'&&sk.cg&&cgKey[sk.cg.id]!=null?cgKey[sk.cg.id]:(h?4*at(h.id)+3:null);
@@ -86,7 +86,7 @@ function tlbSteps(){
     }
     S.push({kind:'sketch',id:sk.id,o:sk,key,sub:1e6+k,warn:!!lpResume(sk)}); // face ou arête perdue : double-clic = fenêtre des liens perdus (50-esquisse-97)
   });
-  e3List().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
+  e3Vues().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:swE3User(s.id)?4*at(swE3User(s.id).id)+1:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
   S.sort((a,b)=>(a.key-b.key)||(a.sub-b.sub));
   S.forEach(s=>{s.off=m>=0&&s.key>4*m;});
   return S;
@@ -173,6 +173,8 @@ function tlbSvgKey(s){
   switch(f.type){
     case 'extrude':return ['extrude',cut?'cut':'add',cut];
     case 'revolve':return ['revolve',cut?'cut':'add',cut];
+    case 'loft':return ['loft',cut?'cut':'add',cut];
+    case 'maille':return ['maille',cut?'cut':'add',cut];
     case 'sweep':return ['sweep',cut?'cut':'add',cut];
     case 'hole':return ['hole','cut'];
     case 'xthread':return ['thread','mod'];
@@ -183,7 +185,7 @@ function tlbSvgKey(s){
     case 'combine':return ['combine',f.mode==='cut'?'cut':'mod',f.mode==='cut'];
     case 'xmove':case 'xdelface':return ['face','mod'];
     case 'xdraft':return ['draft','mod'];
-    case 'xshell':return ['shell','cut'];
+    case 'xshell':return f.kind==='tole'?['tole','mod']:['shell','cut'];
     case 'xsplit':return ['split','mod'];
     case 'bmove':return ['move','mod'];
     case 'bremove':return ['body','cut',true];
@@ -361,7 +363,7 @@ function tlbDragFeatOf(s){
   if(s.kind==='feature')return s.o.repeatId?null:s.o;
   if(s.kind!=='sketch')return null;
   let h=null;try{h=tlHostFeatureOfSketch(s.o);}catch(e){}
-  return h&&!h.repeatId&&(h.sketchId===s.id||h.pathId===s.id)?h:null;
+  return h&&!h.repeatId&&skUsedBy(h,s.id)?h:null;
 }
 function tlbDragStart(S,i,e){
   if(e.button)return;

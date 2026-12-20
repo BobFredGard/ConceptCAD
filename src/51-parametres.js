@@ -197,7 +197,7 @@ function parApplyAll(){
     try{if(typeof repSyncForFeature==='function'&&!f.repeatId)repSyncForFeature(f);}catch(e){}});
   // V0.95.0 : une valeur FAO ou de mise en plan liée à un paramètre a changé : brut, parcours périmés, feuille
   if(r.kinds&&r.kinds.has('fao')){try{if(typeof faoStock==='function')faoStock();}catch(e){}try{if(typeof faoChanged==='function')faoChanged();}catch(e){}}
-  try{if(e3List().filter(e3FxSolve).length){c3Dirty();sk3dRedessine();if(e3Mode)e3Refresh();}}catch(e){} // esquisses 3D : le tracé suit
+  try{const E=e3List().filter(e3FxSolve);if(E.length){c3Dirty();if(E.some(s=>swE3User(s.id)))r.featChanged=true;sk3dRedessine();if(e3Mode)e3Refresh();}}catch(e){} // esquisses 3D : le tracé suit
   if(r.kinds&&r.kinds.has('mep')){try{if(typeof window!=='undefined'&&typeof window.mepFxRedraw==='function')window.mepFxRedraw();}catch(e){}}
   return r;
 }

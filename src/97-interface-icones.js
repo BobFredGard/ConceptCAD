@@ -10,7 +10,7 @@
 const MF_ICSTYLES=[['trait','Au trait (actuel)'],['couleur','Couleurs par famille'],['fusion','Dessinées en volume'],['delire','Délire 🤪']];
 /* couleur de chaque famille du ruban (titre du groupe) — les autres tournent dans MF_GC_CYC */
 const MF_GC={'Esquisse':'#22c55e','Créer':'#3b82f6','Construire':'#f59e0b','Modifier':'#a855f7','Ensembles':'#14b8a6','Fichier':'#94a3b8',
-  'Composants':'#ec4899','Posage':'#06b6d4','Limites':'#f43f5e','Opérations':'#f59e0b','Simulation':'#22c55e','Calcul':'#ef4444','Export':'#3b82f6',
+  'Composants':'#ec4899','Profilés et bâtis':'#0ea5e9','Posage':'#06b6d4','Limites':'#f43f5e','Opérations':'#f59e0b','Simulation':'#22c55e','Calcul':'#ef4444','Export':'#3b82f6',
   'Planches':'#94a3b8','Vues':'#06b6d4','Dessin':'#22c55e','Cotes':'#f59e0b','Axes':'#a855f7','Sortie':'#3b82f6'};
 const MF_GC_CYC=['#3b82f6','#22c55e','#f59e0b','#a855f7','#ec4899','#14b8a6'];
 /* ---------- dessins en volume ---------- */
@@ -110,6 +110,8 @@ const MF_ICF={
     fzPoly([[-6,-4,3],[2,-4,3],[2,4,3],[-6,4,3]],FZ.b[0],FZ.b[3])+fzArrow(13.7,12.5,20.6,16.5,'#1e88e5',2),
   draft:fzPoly([[-5,5,-5],[5,5,-5],[3,3,2],[-5,3,2]],'#f6a623','#8a5200')+fzPoly([[5,-5,-5],[5,5,-5],[3,3,2],[3,-5,2]],FZ.b[2],FZ.b[3])+
     fzPoly([[-5,-5,2],[3,-5,2],[3,3,2],[-5,3,2]],FZ.b[0],FZ.b[3])+fzPath([['M',5,5,-5],['L',5,5,3]],'stroke="#1e88e5" stroke-width=".9" stroke-dasharray="1.6 1.2"'),
+  tole:fzPoly([[-6,-5,-4],[3,-5,-4],[3,5,-4],[-6,5,-4]],FZ.b[0],FZ.b[3])+fzPoly([[-6,5,-5],[3,5,-5],[3,5,-4],[-6,5,-4]],FZ.b[1],FZ.b[3])+fzPoly([[-6,-5,-4],[-6,-5,4],[-6,5,4],[-6,5,-4]],FZ.b[2],FZ.b[3])+
+    fzPoly([[3,-5,-4],[6,-5,3],[6,5,3],[3,5,-4]],'#f6a623','#8a5200')+fzPath([['M',3,-5,-4],['L',3,5,-4]],'stroke="#1e88e5" stroke-width="1.1" stroke-dasharray="2 1.3"'),
   shell:fzPocket(3.6,1,4.5,'b','#5d7896')+fzRim(5,3.6,1,'b')+fzSides(-5,-5,-5,5,5,1,'b'),
   split:fzBox(-4.5,-4.5,-6,4.5,4.5,-2,'b')+fzPoly([[-6.5,-6.5,-1.5],[6.5,-6.5,-1.5],[6.5,6.5,-1.5],[-6.5,6.5,-1.5]],'#f6a623','#c2410c',' fill-opacity=".55"')+fzBox(-4.5,-4.5,-0.6,4.5,4.5,3,'b'),
   pattern:fzBox(-5.5,-5.5,-2,-1.5,-1.5,2,'b','o')+fzBox(1.5,-5.5,-2,5.5,-1.5,2,'b')+fzBox(-5.5,1.5,-2,-1.5,5.5,2,'b')+fzBox(1.5,1.5,-2,5.5,5.5,2,'b'),
@@ -143,6 +145,8 @@ const MF_ICF={
   asmFromBodies:fzBox(-7,-1,-3,-3,3,1,'b')+fzBox(1,-7,0,5,-3,4,'o')+fzArrow(9,18.5,19,18.5,'#16a34a',2),
   asmProf:'<path d="'+prfIcD()+'M12 10.3A1.7 1.7 0 1 0 12 13.7A1.7 1.7 0 1 0 12 10.3Z" fill-rule="evenodd" fill="#d1d5db" stroke="#374151" stroke-width=".8" stroke-linejoin="round"/>',
   asmBati:['M9 4.2V15','M9 15H20M9 15L4.5 18.6'].map(d=>'<path d="'+d+'" stroke="#6b7280" stroke-width="2" fill="none"/>').join('')+'<path d="M4.5 8V21.5M15 8V21.5M20 4V17M4.5 8H15L20 4H9L4.5 8M4.5 18.6H15L20 15" stroke="#374151" stroke-width="3.2" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.5 8V21.5M15 8V21.5M20 4V17M4.5 8H15L20 4H9L4.5 8M4.5 18.6H15L20 15" stroke="#d1d5db" stroke-width="1.7" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M4.5 11.2V8h3.2M15 11.2V8h-3.2" stroke="#f97316" stroke-width="1.5" fill="none"/>',
+  asmPlateau:'<path d="M5 9V21M19 9V21M5 16H19" stroke="#374151" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M5 9V21M19 9V21M5 16H19" stroke="#9ca3af" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M4.5 4.2H19.5L22 7H2Z" fill="#ffd27a" stroke="#8a5200" stroke-width=".7" stroke-linejoin="round"/><path d="M2 7H22V9.8H2Z" fill="#f6a623" stroke="#8a5200" stroke-width=".7" stroke-linejoin="round"/>',
+  asmPortes:'<path d="M3 2.8H21V21.2H3Z" fill="none" stroke="#374151" stroke-width="3" stroke-linejoin="round"/><path d="M3 2.8H21V21.2H3Z" fill="none" stroke="#9ca3af" stroke-width="1.2"/><path d="M6 5.8H11.2V18.2H6ZM12.8 5.8H18V18.2H12.8Z" fill="#bae6fd" stroke="#2563eb" stroke-width="1.4"/><path d="M9.9 10.5V13.5M14.1 10.5V13.5" stroke="#f97316" stroke-width="1.5" stroke-linecap="round"/>',
   asmMag:'<path d="M5 3h5v10a2 2 0 0 0 4 0V3h5v10a7 7 0 0 1-14 0z" fill="#dc2626" stroke="#7f1d1d" stroke-width=".8"/><path d="M5 3h5v4H5zM14 3h5v4h-5z" fill="#e5e7eb" stroke="#4b5563" stroke-width=".7"/>',
   asmStd:'<rect x="10" y="9" width="4" height="10.5" fill="url(#mfFzHm)" stroke="#4b5563" stroke-width=".7"/><path d="M10 11l4 1.3M10 13.4l4 1.3M10 15.8l4 1.3M10 18.2l4 1.3" stroke="#4b5563" stroke-width=".7"/><path d="M10 19.5l2 2.5 2-2.5" fill="#cbd5e1" stroke="#4b5563" stroke-width=".7"/>'+
     fzCyl(12,8.6,5.6,3.6,'mfFzHm','m')+'<path d="M10.3 5 13.7 5 15.4 5.9 13.7 6.9 10.3 6.9 8.6 5.9Z" fill="#374151"/>',

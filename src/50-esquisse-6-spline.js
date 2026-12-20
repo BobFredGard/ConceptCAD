@@ -73,11 +73,11 @@ function skSplineHandles(sk,e){ // point de passage → bout de sa poignée
   return m;
 }
 function skSplineHandleLine(sk,e,pid){return (sk.entities||[]).find(l=>l&&l.t==='line'&&l.handle===e.id&&l.p1===pid)||null;}
-function bsInterpolate(Q,H,closed){
+function bsInterpolate(Q,H,closed,dd){
   // Q : points de passage [[x,y]…] ; H : bout de poignée par point ([x,y] ou null) ; closed : boucle (Q[0] n'est pas répété)
   const m=Q.length;if(m<2)return null;
   const X=closed?Q.concat([Q[0]]):Q.slice(),HH=closed?H.concat([H[0]]):H.slice(),n=X.length-1;
-  const d=[0];for(let k=1;k<=n;k++)d.push(Math.max(Math.hypot(X[k][0]-X[k-1][0],X[k][1]-X[k-1][1]),1e-6));
+  const d=[0];for(let k=1;k<=n;k++)d.push(dd?dd[k]:Math.max(Math.hypot(X[k][0]-X[k-1][0],X[k][1]-X[k-1][1]),1e-6)); // dd : cordes données (spline 3D, 54-esquisse-3d-courbes)
   const u=[0];for(let k=1;k<=n;k++)u.push(u[k-1]+d[k]);
   const deriv=k=>{ // dérivée imposée par la poignée du point k (null : pas de poignée)
     const h=HH[k];if(!h)return null;const P=X[k],vx=h[0]-P[0],vy=h[1]-P[1];

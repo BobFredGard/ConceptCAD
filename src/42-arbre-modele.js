@@ -249,8 +249,8 @@ function treePart(L){
   try{const ord={};tlbSteps().forEach((st,i)=>{if(st.kind==='sketch')ord[st.id]=i;});
     const k0=new Map(skVis.map((x,i)=>[x,i]));
     skVis.sort((a,b)=>((ord[a.id]??1e9)-(ord[b.id]??1e9))||(k0.get(a)-k0.get(b)));}catch(e){}
-  if(gfold('sk','✏️','Esquisses ('+(skVis.length+e3List().length)+')','Esquisses de la pièce',false)){
-    e3List().forEach(s=>node(e3Ic(),s.name,'sketch3d',s.id,s.visible,()=>e3Open(s.id),e3Txt(s)));
+  if(gfold('sk','✏️','Esquisses ('+(skVis.length+e3Vues().length)+')','Esquisses de la pièce',false)){
+    e3Vues().forEach(s=>node(e3Ic(),s.name,'sketch3d',s.id,s.visible,()=>e3Open(s.id),e3Txt(s)));
     skVis.forEach(s=>{const pd=lpResume(s);node(pd?'⚠':'✏️',s.name,'sketch',s.id,s.visible,()=>pd?lpOuvrir(s.id):openSketch(s.id),sketchFaceLabel(s)+' · '+s.entities.length+' traits'+(pd?' — ⚠ '+pd+' : double-clic pour les réparer (fenêtre des liens perdus)':''));});
   }
   if(tlMark!=null){
@@ -415,6 +415,7 @@ function treeComps(L,P){
         click:ev=>{
           {const f=globalThis.asmTreePick;if(typeof f==='function'&&f(inst.path))return;}
           if(direct){if(asmMode!=='asm'){asmShow(AP,'asm',id);return;}if(asmSelClick(id,ev))return;asmSelId=id;asmPivot=null;asmDraw();renderTree();renderProps();}
+          else if(batSous(inst.path))asmShow(inst.path.slice(0,-1),'asm',id); // porte, vitre… d'un bâti : un clic suffit (48-composants-rexroth-bati-options)
         },
         dbl:()=>asmOuvrir(inst.path),
         ctx:e=>{
@@ -448,7 +449,7 @@ function treeComps(L,P){
     stack.add(cid);
     const G0=[];c.occ.forEach(o=>{let g=G0.find(x=>x.comp===o.comp);if(!g)G0.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
     // V1.3.8 : pièces normalisées (catalogue) dans un dossier 🔩 Normalisés, en fin de liste (48-assemblage-ordre)
-    const GS0=G0.filter(g=>asmCompStd(asmComp(g.comp))),G=G0.filter(g=>GS0.indexOf(g)<0);
+    const GS0=G0.filter(g=>asmCompStd(asmComp(g.comp))&&!batEstPlateau(asmComp(g.comp))),G=G0.filter(g=>GS0.indexOf(g)<0);
     const emitG=(g,lv)=>{
       if(g.occ.length<TREE_GRP_MIN){g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv));return;}
       const gk=(path.join('/')||'/')+'#'+g.comp;
@@ -483,9 +484,10 @@ function treeComps(L,P){
     // V1.9.0 : un dossier par fenêtre de catalogue — 🔩 Normalisés, Profilés, 🧲 Aimants (48-composants-normalises)
     const TG={std:['🔩','Normalisés','Pièces du catalogue normalisé (vis, écrous, rondelles…)','toutes les pièces normalisées'],
       prof:[typeof prfIcSvg==='function'?prfIcSvg():'▦','Profilés','Profilés alu et leurs accessoires','tous les profilés'],
+      vit:['🪟','Vitres','Vitres du bâti : un clic pour changer leur matière','toutes les vitres'],
       mag:['🧲','Aimants','Aimants permanents','tous les aimants']};
     Object.keys(TG).forEach(gk=>{
-    const GS=GS0.filter(g=>stdCompGrp(asmComp(g.comp))===gk),T=TG[gk];
+    const GS=GS0.filter(g=>(batEstVitre(asmComp(g.comp))?'vit':stdCompGrp(asmComp(g.comp)))===gk),T=TG[gk];
     if(GS.length){
       const sk=(path.join('/')||'/')+'#'+gk,nS=GS.reduce((t,g)=>t+g.occ.length,0);
       const sforce=Q||GS.some(g=>g.occ.some(o=>pre(path.concat(o.id),AP)||(asmSelId===o.id&&same(path,AP))));
@@ -677,7 +679,7 @@ function treeFeatMoveTo(id,targetId){
 // place dans l'ordre de rejeu ; une étape d'annulation. Seules les fonctions qui ne visent pas des
 // faces ou arêtes précises de leur corps : extrusion, révolution, perçage (un congé, une
 // dépouille, une coque, une répétition, une combinaison y perdraient leurs références).
-const TREE_TO_BODY=['extrude','revolve','sweep','hole'];
+const TREE_TO_BODY=['extrude','revolve','sweep','loft','maille','hole'];
 function treeFeatToBody(id,bodyId){
   const f=doc.features.find(x=>x.id===id),b=(doc.bodies||[]).find(x=>x.id===bodyId);
   if(!f||!b||f.repeatId||f.body===bodyId)return false;

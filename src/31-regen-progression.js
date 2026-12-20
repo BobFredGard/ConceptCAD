@@ -34,7 +34,7 @@ function regenCol(kind,o){
   try{const k=tlbSvgKey({kind,o});if(k&&TLB_COL[k[1]])return TLB_COL[k[1]];}catch(e){}
   return kind==='sketch'?'#ff9f0a':'#64d2ff';
 }
-function regenSketchIds(f){const o=[];if(f.sketchId)o.push(f.sketchId);if(f.pathId&&f.pathId!==f.sketchId)o.push(f.pathId);return o;}
+function regenSketchIds(f){return[...new Set(featSketchIds(f))];}
 function regenWarm(why,tout){
   // Promesse → true si la préchauffe est allée au bout. La barre reste affichée (« Affichage du
   // modèle… ») pour le rejeu final : l'appelant appelle regenUiHide() après son rebuild().
@@ -62,7 +62,7 @@ async function regenWarmRun(why,tout){
   const upto=tlReplayCount();
   const feats=doc.features.filter(f=>f.visible!==false);
   const list=(upto==null?feats:feats.slice(0,upto)).filter(f=>!(occSkipFeat&&f.id===occSkipFeat));
-  const skName={};(doc.sketches||[]).forEach(s=>{skName[s.id]=s.name||'Esquisse';});
+  const skName={};(doc.sketches||[]).concat(e3List()).forEach(s=>{skName[s.id]=s.name||'Esquisse';});
   const skAll=new Set();list.forEach(f=>regenSketchIds(f).forEach(id=>{if(skName[id]!=null)skAll.add(id);}));
   const total=list.length+skAll.size,seenF=new Set(),seenS=new Set();
   const cols=[]; // couleurs des étapes traitées, dans l'ordre : la dernière colore la barre

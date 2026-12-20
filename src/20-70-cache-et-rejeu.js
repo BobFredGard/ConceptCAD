@@ -150,9 +150,11 @@ function featSig(f){
   if(f.type==='gear')s+='|'+JSON.stringify(gearSig(f)); // Engrenage (76-engrenage) : ses réglages font tout le solide
   if(f.type==='sweep'){
     // Balayage (75-balayage) : profil ET chemin — éditer l'un ou l'autre change le solide
-    const sk=doc.sketches.find(x=>x.id===f.sketchId),pk=doc.sketches.find(x=>x.id===f.pathId);
-    s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+(pk?skSig(pk):'?');
+    const sk=doc.sketches.find(x=>x.id===f.sketchId);
+    s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+swPathSig(f.pathId); // chemin à plat ou 3D (75-balayage-3d)
   }
+  if(f.type==='maille')s+='|'+mlSig(f); // Maillage (75-maillage) : sa cage fait tout le solide
+  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join(''); // Lissage (75-lissage) : toutes ses sections
   if(f.type==='extrude'||f.type==='revolve'){
     s+='|'+f.sketchId;
     const sk=doc.sketches.find(x=>x.id===f.sketchId);s+='|'+(sk?skSig(sk):'?');
@@ -218,6 +220,7 @@ function featSig(f){
     // sans elles le cache réappliquerait l'ancien évidage après un changement.
     const q=r=>r?((r.pos||[]).map(v=>(+v).toFixed(2)).join(',')+'/'+(r.n||[]).map(v=>(+v).toFixed(3)).join(',')+'/'+(r.dim||[]).map(v=>(+v).toFixed(2)).join(',')):'?';
     s+='|t'+(+f.thick||0)+'|'+((f.faces||[]).map(q).join(';'));
+    if(f.kind==='tole')s+='|tole'+tolSig(f);
     if(f.kind==='souffle')s+='|souffle'+soufSig(f); // distance, creux enjambés, sens, bloc plein, pas
   }else if(f.type==='repeat'){
     s+='|'+(f.base||[]).join(',')+'|'+(+f.copies||1)+'|'+(+f.dist||0)+'|'+(+f.angle||0)+'|'+(f.axis||f.plane||'')+'|'+JSON.stringify(f.planeN||null)+'|'+(f.plane2||'')+'|'+JSON.stringify(f.planeN2||null)
@@ -368,7 +371,7 @@ function occFantomeGeo(key,mk){
 // copie avant de s'en servir.
 const occEmprunts=new WeakSet();
 // types de fonction qui ont une branche dans le rejeu d'un corps (les autres ne lisent pas le solide)
-const OCC_TYPES_REJEU={xfillet:1,xmove:1,xdelface:1,bmove:1,bscale:1,bcopy:1,bmirror:1,xsplit:1,xdraft:1,xshell:1,xthread:1,gear:1,import:1,combine:1,extrude:1,revolve:1,sweep:1,hole:1};
+const OCC_TYPES_REJEU={xfillet:1,xmove:1,xdelface:1,bmove:1,bscale:1,bcopy:1,bmirror:1,xsplit:1,xdraft:1,xshell:1,xthread:1,gear:1,import:1,combine:1,extrude:1,revolve:1,sweep:1,loft:1,maille:1,hole:1};
 function occCkPrise(ck){
   if(!ck)return null;
   try{
@@ -411,7 +414,7 @@ function* occReplayBodyGen(bid,list){
   };
   const outilDe=(f,cle)=>{ // solide d'une extrusion, révolution, balayage ou perçage (gardé, occToolCk)
     let r=occToolCkGet(cle);
-    if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(cle,r);}
+    if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):f.type==='loft'?occShapeOfLoft(f):f.type==='maille'?occShapeOfMaille(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(cle,r);}
     return r;
   };
   let suiteF=null; // fin d'une étape, à jouer par tranches (rejeu de fond)
@@ -421,7 +424,7 @@ function* occReplayBodyGen(bid,list){
     // fonctions sans branche ci-dessous (répétition, retrait de corps…) : le solide n'est pas lu, pas de copie
     // idem pour une échelle / copie « nouveau corps » rejouée dans le corps SOURCE (elle n'y fait rien)
     const ailleurs=(f.type==='bscale'||f.type==='bcopy')&&(()=>{const nbs=occNewBodies(f);return !!nbs[0]&&nbs.indexOf(bid)<0;})();
-    if(result&&occEmprunts.has(result)&&OCC_TYPES_REJEU[f.type]&&!ailleurs){const outil=f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole';
+    if(result&&occEmprunts.has(result)&&OCC_TYPES_REJEU[f.type]&&!ailleurs){const outil=f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='maille'||f.type==='hole';
       if(!occCkGet(ckKey)||(outil&&!occToolCk.has(ckKey)))aMoi();}
     if(f.type==='xfillet'){
       if(!result){msgs.push(`${f.name} : aucun volume à congédier — ignoré`);return;}
@@ -702,7 +705,7 @@ function* occReplayBodyGen(bid,list){
       occCkPut(ckKey,()=>occShapeCopy(result));
       return;
     }
-    if(f.type!=='extrude'&&f.type!=='revolve'&&f.type!=='sweep'&&f.type!=='hole')return; // sweep : 75-balayage ; hole : fonction Perçage (src/76), toujours une découpe
+    if(f.type!=='extrude'&&f.type!=='revolve'&&f.type!=='sweep'&&f.type!=='loft'&&f.type!=='maille'&&f.type!=='hole')return; // sweep : 75-balayage ; hole : fonction Perçage (src/76), toujours une découpe
     // Pour une découpe « à travers tout », l'étendue se mesure sur le solide DÉJÀ reconstruit
     // (tout ce qui précède dans la timeline) — jamais sur l'affichage de l'édition précédente.
     occThroughBase=(((f.type==='extrude'&&f.through)||f.type==='hole')&&result)?result:null; // perçage : débouchant / prochaine face
@@ -718,7 +721,7 @@ function* occReplayBodyGen(bid,list){
       // Isolation : UNE esquisse fautive ne fait plus basculer tout le solide en maillage.
       msgs.push(`${f.name} : exclu de l'exact (${err.message})`);
       try{
-        const gl=(f.type==='revolve')?legacyRevolveGeos(f,msgs):(f.type==='sweep'?legacySweepGeos(f,msgs):(f.type==='hole'?legacyHoleGeos(f,msgs):legacyPrismGeos(f,msgs)));
+        const gl=(f.type==='revolve')?legacyRevolveGeos(f,msgs):(f.type==='sweep'?legacySweepGeos(f,msgs):f.type==='loft'?legacyLoftGeos(f):f.type==='maille'?legacyMailleGeos(f):(f.type==='hole'?legacyHoleGeos(f,msgs):legacyPrismGeos(f,msgs)));
         gl.forEach(g=>ghostShapes.push({geo:g,orphan:true,inexact:f.name,fid:f.id}));
       }catch(e2){msgs.push(`${f.name} : même le maillage échoue (${e2.message})`);}
       return;

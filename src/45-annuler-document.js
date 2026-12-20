@@ -321,6 +321,7 @@ function docApplyFaoVis(d){
 function docSnapE3Only(d){
   try{
     if(!d||(!d.esq3d&&!doc.esq3d))return false;
+    if(JSON.stringify(swE3Utiles(d))!==JSON.stringify(swE3Utiles(doc)))return false; // elle porte un balayage (V1.21.0) : la pièce se refait
     const key=o=>{const r=Object.assign({},o);delete r.esq3d;return JSON.stringify(r,undoKeyRep);};
     return undoSame(key(d),key(docSnapObj()));
   }catch(e){return false;}

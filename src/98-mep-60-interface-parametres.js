@@ -388,6 +388,7 @@
     /* traits de la vue : bloc gardé tant que la vue ne change pas (V0.99.55, 98-mep-61) ;
        sélection et survol redessinés par-dessus, seuls */
     mepEntsDraw(mk,v,g,X,Y);
+    if(v.dxf&&v.dxf.tole)mepDrawPlis(mk,v); // V1.20.0
     /* hachures */
     // détail d'une coupe : hachures rognées au cercle du détail
     const detClip=v.detail?[(()=>{const d=v.detail,c=[];for(let i=0;i<64;i++){const a=i*Math.PI/32;c.push([d.cx+d.r*Math.cos(a),d.cy+d.r*Math.sin(a)]);}return c;})()]:null;
