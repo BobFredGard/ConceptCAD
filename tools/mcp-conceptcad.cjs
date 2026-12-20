@@ -141,6 +141,7 @@ Esquisses et volumes
   {"op":"extrude","sketch":"s1","distance":10,"cut":false,"symmetric":false,"name":"Plaque"}
   {"op":"revolve","sketch":"s1","axis":"Z","angle":360,"cut":false}
   {"op":"loft","sketches":["s1","s2","s3"],"ruled":false,"cut":false}   lissage : forme tendue entre des contours fermés, dans l'ordre
+       "guides":["g1"] en option : esquisses de courbes ouvertes que la surface suit ; chacune touche toutes les sections (pas avec "ruled")
   {"op":"mesh","points":[[x,y,z]],"faces":[[0,1,2,3]],"creases":[[0,1]],"sym":"XZ","level":1,"thickness":0,"through":false,"cut":false}   maillage : forme libre tendue sur une cage fermée (rangs à partir de 0, faces tournées vers l'extérieur) ; through : la peau passe par les points ; sym : la cage décrit une moitié (bord ouvert sur le plan) ; ou "box":{"L":100,"l":60,"h":40,"nx":2,"ny":2,"nz":1}
 
 Voir la pièce (avant de choisir des arêtes ou des faces)

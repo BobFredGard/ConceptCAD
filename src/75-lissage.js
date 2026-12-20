@@ -4,7 +4,8 @@
    Cas d'école : coque, capot, carénage, trémie carré → rond, poignée.
 
    f = {type:'loft', sketchId (1re section), secs:[esquisses suivantes, dans l'ordre], op:'add'|'cut',
-        ruled:true (faces droites d'une section à la suivante ; sinon surface lisse)}
+        ruled:true (faces droites d'une section à la suivante ; sinon surface lisse),
+        guides:[esquisses] (courbes que la peau suit entre les sections, 75-lissage-guides)}
    Noyau : BRepOffsetAPI_ThruSections. Les sections passent par skLoopTrace comme un profil
    d'extrusion ; CheckCompatibility accorde leur sens, leur départ et leur nombre de côtés.
    Deux sections ayant le même nombre de côtés se répondent côté à côté.
@@ -13,12 +14,12 @@
 
 let lfNew=null; // lissage en cours de création (formulaire)
 
-// Toutes les esquisses consommées par une fonction : profil, chemin d'un balayage, sections d'un lissage
-function featSketchIds(f){return f?[f.sketchId,f.pathId].concat(f.type==='loft'&&Array.isArray(f.secs)?f.secs:[]).filter(Boolean):[];}
+// Toutes les esquisses consommées par une fonction : profil, chemin d'un balayage, sections et guides d'un lissage
+function featSketchIds(f){return f?[f.sketchId,f.pathId].concat(f.type==='loft'?(f.secs||[]).concat(loftGuideIds(f)):[]).filter(Boolean):[];}
 function loftIds(f){return[f.sketchId].concat(f.secs||[]).filter(Boolean);}
 function loftName(f){
   if(!f)return'Lissage';
-  return'Lissage '+(f.op==='cut'?'(découpe) ':'')+'· '+loftIds(f).length+' sections';
+  return'Lissage '+(f.op==='cut'?'(découpe) ':'')+'· '+loftIds(f).length+' sections'+(loftGuideIds(f).length?', guidé':'');
 }
 // Contour d'une section → {sk, tr, chain | circle} ou {err}
 function loftSection(id){
@@ -64,6 +65,7 @@ function loftCheck(f){
     const d=Math.abs((B.o.x-A.o.x)*A.n.x+(B.o.y-A.o.y)*A.n.y+(B.o.z-A.o.z)*A.n.z);
     if(par&&d<1e-4)return{ok:false,msg:'« '+S[i-1].sk.name+' » et « '+S[i].sk.name+' » sont dans le même plan'};
   }
+  if(loftGuideIds(f).length){const g=lgPrepare(f,S);return g.err?{ok:false,msg:g.err}:{ok:true,msg:'',S,guides:g};}
   return{ok:true,msg:'',S};
 }
 // ── solide EXACT (noyau OCCT) ───────────────────────────────────────────────
@@ -74,7 +76,10 @@ function occShapeOfLoft(f){
   const vol=s=>{const G=new occt.GProp_GProps_1();try{occt.BRepGProp.VolumeProperties_1(s,G,false,false,false);return G.Mass();}finally{G.delete();}};
   try{
     const ts=occBinPush(bins,new occt.BRepOffsetAPI_ThruSections(true,!!f.ruled,1e-6));
-    ck.S.forEach((s,i)=>{
+    if(ck.guides){
+      const g=lgFils(f,ck,bins,cotes);g.fils.forEach(w=>ts.AddWire(w));
+      if(g.ecart>0.02)warns.push('la peau s’écarte des guides de '+lgMm(g.ecart)+' par endroits');
+    }else ck.S.forEach((s,i)=>{
       let w;
       if(s.e3)w=swE3Fil(s.e3,bins,i?null:cotes);
       else if(s.circle){
@@ -88,7 +93,7 @@ function occShapeOfLoft(f){
       }else w=occBinPush(bins,occWireFromChain(s.sk,s.tr,s.chain,bins,0,i?null:cotes));
       ts.AddWire(w);
     });
-    ts.CheckCompatibility(true);
+    ts.CheckCompatibility(!ck.guides); // guidé : les côtés se répondent déjà
     // Degré 3 : au degré d’office (8), la peau ondule entre des sections inégalement espacées
     // (capot de la 4L : 1044 mm de demi-largeur au lieu de 743)
     ts.SetMaxDegree(3);
@@ -123,7 +128,8 @@ function legacyLoftGeos(f){
       const u=(t-L[j])/((L[j+1]-L[j])||1),a=W[j],b=W[(j+1)%W.length];o.push(a.map((v,i)=>v+(b[i]-v)*u));}
     return o;};
   const R=[];
-  ck.S.forEach((s,i)=>{
+  if(ck.guides)lgCalcul(ck.guides).rows.forEach(r=>R.push(reg([].concat(...r.map(L=>L.slice(0,-1))))));
+  else ck.S.forEach((s,i)=>{
     let w=reg(loftPtsW(s));
     if(i){ // sens et départ les plus proches de la section d'avant
       const c=w.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]),p0=R[i-1],c0=p0.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]);
@@ -182,7 +188,7 @@ function loftSecList(f,set){
     b('✕','Retirer cette section',()=>set(ids.filter(x=>x!==id)));
     box.appendChild(r);
   });
-  const reste=sweepPaths().filter(s=>ids.indexOf(s.id)<0);
+  const reste=sweepPaths().filter(s=>ids.indexOf(s.id)<0&&loftGuideIds(f).indexOf(s.id)<0);
   if(reste.length){
     const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter une section…</option>';
     reste.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;s.appendChild(o);});
@@ -190,12 +196,33 @@ function loftSecList(f,set){
   }
   return box;
 }
+// courbes guides (facultatif) : esquisses à chaîne ouverte
+function loftGuideList(f,set){
+  const box=document.createElement('div'),ids=loftGuideIds(f),secs=loftIds(f);box.className='lfGuides';
+  ids.forEach(id=>{
+    const r=document.createElement('div');r.className='pnl-row';
+    const l=document.createElement('label');l.textContent='⌒ '+skName(id);r.appendChild(l);
+    const x=document.createElement('button');x.type='button';x.textContent='✕';x.title='Retirer cette guide';x.onclick=()=>set(ids.filter(k=>k!==id));r.appendChild(x);
+    box.appendChild(r);
+  });
+  const reste=sweepPaths().filter(s=>ids.indexOf(s.id)<0&&secs.indexOf(s.id)<0&&!lgCourbes(s.id).err);
+  if(reste.length){
+    const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter une courbe guide…</option>';
+    reste.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;s.appendChild(o);});
+    s.onchange=()=>{if(s.value)set(ids.concat(s.value));};box.appendChild(s);
+  }else if(!ids.length){
+    const n=document.createElement('div');n.className='pnl-note';n.textContent='Aucune courbe ouverte : dessinez-la dans une autre esquisse, en touchant chaque section.';box.appendChild(n);
+  }
+  return box;
+}
+function loftSetGuides(f,ids){if(ids.length){f.guides=ids;delete f.ruled;}else delete f.guides;}
 function loftRuledSel(f,set){
+  if(loftGuideIds(f).length){const n=document.createElement('div');n.className='pnl-note';n.textContent='Lisse (suit les guides)';return n;}
   return extSeg([['lisse','◠','Lisse','Surface continue qui passe par toutes les sections'],['droit','∧','Droit','Faces droites d’une section à la suivante']],f.ruled?'droit':'lisse',v=>set(v==='droit'));
 }
 function loftNote(f){
   const n=document.createElement('div');n.className='pnl-note';n.style.marginTop='6px';
-  const ck=loftCheck(f);n.textContent=ck.ok?'✓ '+ck.S.length+' sections':'⚠ '+ck.msg;return n;
+  const ck=loftCheck(f);n.textContent=ck.ok?'✓ '+ck.S.length+' sections'+(ck.guides?', '+ck.guides.G.length+' courbe'+(ck.guides.G.length>1?'s':'')+' guide'+(ck.guides.G.length>1?'s':''):''):'⚠ '+ck.msg;return n;
 }
 function renderNewLoft(){
   if(!lfNew)return;
@@ -203,6 +230,7 @@ function renderNewLoft(){
   const h=document.createElement('div');h.className='pnl-h';h.textContent='Lissage';p.appendChild(h);
   fdynSec(p,'Opération',extSeg([['add','➕','Plot','Ajoute de la matière'],['cut','➖','Poche','Retire de la matière']],lfNew.op,v=>{lfNew.op=v;renderNewLoft();}));
   fdynSec(p,'Sections (dans l’ordre)',loftSecList(lfNew,ids=>{loftSetIds(lfNew,ids);renderNewLoft();}));
+  fdynSec(p,'Courbes guides (facultatif)',loftGuideList(lfNew,ids=>{loftSetGuides(lfNew,ids);renderNewLoft();}));
   fdynSec(p,'Surface',loftRuledSel(lfNew,v=>{lfNew.ruled=v;renderNewLoft();}));
   p.appendChild(loftNote(lfNew));
   const b=document.createElement('div');b.className='pnl-btns';b.style.marginTop='8px';
@@ -212,10 +240,11 @@ function renderNewLoft(){
 }
 function loftCreate(o){
   const f={id:uid('lf'),type:'loft',name:'',sketchId:o.sketchId,secs:(o.secs||[]).slice(),op:o.op==='cut'?'cut':'add',visible:true};
-  if(o.ruled)f.ruled=true;
+  if(loftGuideIds(o).length)f.guides=loftGuideIds(o).slice();
+  else if(o.ruled)f.ruled=true;
   f.name=o.name||loftName(f);
   addFeature(f);
-  loftIds(f).forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});
+  featSketchIds(f).forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});
   return f;
 }
 function lfNewOk(){
@@ -237,6 +266,8 @@ function loftPanel(p,f){
   fdynSec(p,'Sections (dans l’ordre)',loftSecList(f,ids=>{
     if(ids.length<2){faceEl.textContent='Lissage : il faut au moins deux sections.';return;}
     fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});});}));
+  fdynSec(p,'Courbes guides (facultatif)',loftGuideList(f,ids=>fdynSet('guides de « '+f.name+' »',g=>{
+    loftSetGuides(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});})));
   fdynSec(p,'Surface',loftRuledSel(f,v=>fdynSet('surface de « '+f.name+' »',g=>{if(v)g.ruled=true;else delete g.ruled;})));
   p.appendChild(loftNote(f));
   fdynFoot(p,f);

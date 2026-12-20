@@ -132,6 +132,7 @@ const SUITES = [
   'test_fao_entree_exterieure', // V1.5.31
   'test_fao_balayage', // V1.5.32
   'test_lissage', // V1.19.0
+  'test_lissage_guides', // V1.26.0
   'test_maillage', // V1.22.0
   'test_fao_sans_details', // V1.5.33
   'test_fao_sans_poches', // V1.6.32
