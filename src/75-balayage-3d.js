@@ -8,10 +8,10 @@ const swE3Sig=s=>JSON.stringify([Object.keys(s.pts).sort().map(k=>[k,s.pts[k]]),
 const swPathSig=id=>{const k=doc.sketches.find(s=>s.id===id);if(k)return skSig(k);const s=swE3(id);return s?swE3Sig(s):'?';};
 const swE3User=id=>(doc.features||[]).find(f=>f&&skUsedBy(f,id))||null; // balayage (chemin) ou lissage (section)
 function swE3Utiles(d){ // esquisses 3D d'un document qui portent un balayage → [[id, empreinte]] ; null s'il n'y en a pas
-  const L=(d.esq3d||[]).filter(s=>s&&(d.features||[]).some(f=>f&&skUsedBy(f,s.id)));return L.length?L.map(s=>[s.id,swE3Sig(s)]):null;
+  const L=(d.esq3d||[]).filter(s=>s&&((d.features||[]).some(f=>f&&skUsedBy(f,s.id))||skpE3Sert(s.id,d))); // ou qu'une esquisse à plat reprend (V1.28.0)return L.length?L.map(s=>[s.id,swE3Sig(s)]):null;
 }
 function swE3Suit(id){ // l'esquisse 3D id vient de changer : la pièce suit si elle porte un balayage
-  if(!swE3User(id))return false;markDirty();rebuild();return true;
+  if(!swE3User(id)&&!skpE3Sert(id))return false;markDirty();rebuild();return true;
 }
 function swE3Path(s,near){const c=e3cChaine(s,near?[near.x,near.y,near.z]:null);return c.err?c:Object.assign(c,{e3:s});}
 function swE3Start(p){ // départ en monde, comme sweepStart3

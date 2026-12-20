@@ -654,11 +654,13 @@ function skHealth(sk){
     if(d<gapD){gapD=d;gapPair=[ends[i],ends[j]];}
   }
   const pids=Object.keys(P),dupes=[];
+  const prj=new Set();(sk.entities||[]).forEach(e=>{if(e&&e.proj)(e.t==='cpoint'?[e.p]:skEntPids(e)).forEach(p=>prj.add(p));});
   const coinc=new Set(); // points volontairement coïncidents (contrainte) → pas doublon
   (sk.constraints||[]).forEach(c=>{if(c.type==='coincident'){if(c.a)coinc.add(c.a);if(c.b)coinc.add(c.b);}});
   for(let i=0;i<pids.length;i++)for(let j=i+1;j<pids.length;j++){
     if(pids[i]===SK_ORIGIN||pids[j]===SK_ORIGIN)continue; // l'origine n'est jamais un « doublon »
     if(coinc.has(pids[i])&&coinc.has(pids[j]))continue;
+    if(prj.has(pids[i])&&prj.has(pids[j]))continue; // bout et trait repris de la même source : les fusionner casserait leur suivi (V1.28.0)
     const A=P[pids[i]],B=P[pids[j]];
     if(Math.hypot(A.x-B.x,A.y-B.y)<1e-3)dupes.push([pids[i],pids[j]]);
   }

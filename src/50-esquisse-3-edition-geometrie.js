@@ -45,12 +45,15 @@ function skDragSnapFind(sk,x,y,pid){
         bd=d;best={kind:'oncircle',ent:e.id,x:qx,y:qy};}}
     else if(e.t==='spline'){const h=skSplineClosest(sk,e,x,y);if(h&&h.d<bd){bd=h.d;best={kind:'onspline',ent:e.id,x:h.x,y:h.y};}}
   });
-  return best;
+  if(best)return best;
+  const h=skPlHit(sk,x,y); // arête de la pièce, autre esquisse (50-esquisse-7) : projetée au lâcher
+  return h?{kind:'plane',x:h.x,y:h.y,pl:h}:null;
 }
 function skDragRelease(sk,pid,s){
   // V0.11.24 : au lâcher d'un point glissé sur une accroche, la contrainte est posée (coïncident, milieu,
   // sur la ligne, sur le cercle) — avant, deux points superposés restaient libres l'un de l'autre.
   if(!s||!pid||!sk.points[pid])return null;
+  if(s.kind==='plane'){const m=skPlRelease(sk,pid,s.pl);try{skStatus(m?m+' Ctrl+Z pour annuler.':'Accroche impossible ici (contraintes en conflit) — point déplacé sans contrainte.');}catch(e){}return m;}
   const has=f=>(sk.constraints||[]).some(f);
   let c=null,msg='';
   if(s.kind==='point'){if(!sk.points[s.pid]||skHasCoincident(sk,pid,s.pid))return null;c={id:skNewEid(sk),type:'coincident',a:pid,b:s.pid};msg='Points coïncidents ⌾ (lâcher sur un point).';}

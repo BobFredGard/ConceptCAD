@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1104 versions**, de `2026-09-28b` à `V1.27.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1105 versions**, de `2026-09-28b` à `V1.28.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13026,3 +13026,15 @@ Fred : « elle ne reconnaît pas les points ou extrémités d'entités d'autres 
 - **Glisser un trait** le déplace en entier : ligne, spline, arc, cercle. **Cause** : le déplacement se faisait toujours dans le plan par défaut, vu par la tranche en vue de face ou de droite ; le trait partait en profondeur sans bouger à l'écran. Arc et cercle changeaient de rayon au lieu de bouger. Le plan est maintenant celui choisi, sinon celui de la forme, sinon le mieux vu. Possible aussi avec un outil de tracé, tant que rien n'est commencé.
 - L'outil simple de l'assemblage ne change pas.
 - Tests : tests/browser/accroches-3d (accroches, choix, contrainte, projection suivie ; glisser dans quatre vues, rectangle coté ou non).
+
+## V1.28.0 - Esquisse à plat : accroches aux autres esquisses, sans Projeter (20/12/2026)
+
+Fred, après l'esquisse 3D de la V1.27.0 : « D'ailleurs, on peut faire pareil pour l'esquisse 2D »
+
+- **Autres esquisses** (50-esquisse-7, 50-esquisse-8) : points, milieux et traits des esquisses visibles s'accrochent et se choisissent dans les outils de tracé, Cote et Sélection, comme les arêtes de la pièce. Repris en construction, ils suivent leur source. Avant, il fallait passer par ⧉ Projeter.
+- **Esquisses 3D** du mode CAO : reprises aussi, par accroche, Sélection ou ⧉ Projeter. La pièce se refait quand l'esquisse 3D change.
+- **Arêtes courbes** de la pièce : prises sur toute leur longueur, plus seulement par leurs bouts.
+- **Point glissé** lâché sur une arête de la pièce ou un trait d'une autre esquisse : il y est tenu.
+- Une esquisse posée sur une face faite après celle que l'on modifie n'est plus proposée, même avec ⧉ Projeter : la pièce aurait dépendu d'elle-même.
+- Les arêtes des autres pièces d'un assemblage restent réservées à ⧉ Projeter : sinon elles attireraient partout et lieraient des pièces sans qu'on le veuille.
+- Tests : tests/browser/accroches-2d (tracé, sélection, cote, point glissé, suivi, annulation, pas de boucle), test_esquisse_plan_cibles.

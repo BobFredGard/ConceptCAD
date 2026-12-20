@@ -7,6 +7,7 @@
      plans inclinés   → un cercle ou un arc devient une ellipse, donc une spline ;
      vu par la tranche (une ligne réduite à un point, un cercle réduit à un trait) → non proposé.
    L'entité mémorise sa source : e.skSrc = {sk, ent|pt, m} (m : nombre de segments d'une spline).
+   Depuis la V1.28.0 les mêmes éléments s'accrochent et se choisissent sans l'outil ⧉ (skPlEsq, 50-esquisse-7).
    Elle la suit à chaque rejeu (updateAssociativeProjections0) ; source supprimée = entité figée à
    sa dernière place, avec un avertissement. Une esquisse ne peut pas dépendre d'elle-même : les
    sources qui, de proche en proche, s'appuient déjà sur la cible ne sont pas proposées. */
@@ -40,6 +41,7 @@ function skpPlan(S,T){
     const dx=a.o.x+a.u.x*x+a.v.x*y-b.o.x,dy=a.o.y+a.u.y*x+a.v.y*y-b.o.y,dz=a.o.z+a.u.z*x+a.v.z*y-b.o.z;
     return[dx*b.u.x+dy*b.u.y+dz*b.u.z,dx*b.v.x+dy*b.v.y+dz*b.v.z];};
   f.par=Math.abs(a.n.x*b.n.x+a.n.y*b.n.y+a.n.z*b.n.z)>1-1e-9;
+  f.dz=(x,y)=>Math.abs((a.o.x+a.u.x*x+a.v.x*y-b.o.x)*b.n.x+(a.o.y+a.u.y*x+a.v.y*y-b.o.y)*b.n.y+(a.o.z+a.u.z*x+a.v.z*y-b.o.z)*b.n.z); // écart au plan de T
   return f;
 }
 function skpPlat(pts){
@@ -108,17 +110,57 @@ function skpPoints(S){
   });
   return[...ids].filter(p=>p&&(S.points||{})[p]);
 }
+/* Esquisse 3D du mode CAO reprise dans une esquisse à plat (V1.28.0) : source « S » réduite à {id,name,s3:true}, formes tirées
+   de la description que l'esquisse 3D donne d'elle-même (e3cDeh3D, 56-esquisse-3d-dehors). Lien : skSrc = {s3, ent|pt, m}. */
+const skpLien=(S,o)=>Object.assign(S.s3?{s3:S.id}:{sk:S.id},o);
+const skpE3Sert=(id,d)=>((d||doc).sketches||[]).some(s=>(s.entities||[]).some(e=>e&&e.skSrc&&e.skSrc.s3===id)); // une esquisse à plat reprend-elle l'esquisse 3D id ?
+const skpE3Srcs=s=>new Set(s.lines.concat(e3cEnts(s)).map(e=>e.src&&e.src.sk).filter(Boolean));
+function skpFormes3(s,T){ // → {S,pts,ents} comme une source à plat ; .far : hors du plan de T
+  const B=sketchBasis(T),X=p=>[p[0]-B.o.x,p[1]-B.o.y,p[2]-B.o.z],D=(w,a)=>w[0]*a.x+w[1]*a.y+w[2]*a.z;
+  const f=p=>{const w=X(p);return[D(w,B.u),D(w,B.v)];},hors=p=>Math.abs(D(X(p),B.n))>=SK_PL_TOLZ,N=[B.n.x,B.n.y,B.n.z];
+  const R=e3cDeh3D(s);
+  const forme=t=>{
+    const d=t.D();if(!d)return null;
+    if(d.k==='line'){const a=f(d.a),b=f(d.b);return Math.hypot(b[0]-a[0],b[1]-a[1])<1e-4?null:{type:'line',x1:a[0],y1:a[1],x2:b[0],y2:b[1]};}
+    const K=d.k==='circle'?{c:d.c,n:d.n,r:e3Len(e3Sub(d.a,d.c))}:d.k==='arc'?e3cPar3(d.a,d.m,d.b):null;
+    if(K&&Math.abs(e3Dot(e3Unit(K.n),N))>1-1e-9){
+      const c=f(K.c);if(d.k==='circle')return{type:'circle',cx:c[0],cy:c[1],r:K.r};
+      const a=f(d.a),b=f(d.b),m=f(d.m),o=arcOrient(c[0],c[1],a[0],a[1],b[0],b[1],m[0],m[1]);
+      return{type:'arc',cx:c[0],cy:c[1],r:K.r,x1:o[0],y1:o[1],x2:o[2],y2:o[3]};}
+    const q=e3cCurve(s,e3cGet(s,t.src.e));if(!q)return null;
+    const pts=[];for(let i=0;i<=192;i++)pts.push(f(q.at(i/192)));
+    return skpPlat(pts)?null:{type:'curve',pts,closed:!!q.closed,m:d.k==='pts'?Math.max(24,Math.min(96,d.pts.length*4)):48};
+  };
+  return{S:{id:s.id,name:s.name,s3:true},
+    pts:R.P.filter(p=>p.src&&p.src.p).map(p=>{const q=f(p.p);return{pid:p.src.p,x:q[0],y:q[1],far:hors(p.p)};}),
+    ents:R.T.map(t=>{const pr=forme(t);return pr?{e:{id:t.src.e},pr,far:t.L.some(hors)}:null;}).filter(Boolean)};
+}
+function skpApres(T){
+  // esquisses portées par une face qui vient après l'esquisse T (celle que T a servi à faire, ou une suivante) :
+  // les reprendre ferait dépendre T de ce qu'elle crée
+  const n=skConsumerIdx(T);if(n<0)return()=>false;
+  const rang=new Map((doc.features||[]).filter(f=>f.visible!==false).map((f,i)=>[f.id,i]));
+  const apres=(s,vu)=>{
+    if(!s||vu.has(s.id))return false;vu.add(s.id);
+    const h=s.host&&s.host.feat;if(h&&rang.has(h)&&rang.get(h)>=n)return true;
+    if(!h&&s.hostFace){const k=skConsumerIdx(s);if(k<0||k>n)return true;} // face nommée seulement : dans le doute, celle d'après
+    return[...skpDeps(s)].some(id=>apres(skpSketch(id),vu));};
+  return s=>apres(s,new Set());
+}
 function skpItems(T){
   // formes projetées des esquisses visibles que T peut reprendre
   const src=(doc.sketches||[]).filter(s=>s.id!==T.id&&s.visible!==false&&!repCloneSkName(s)&&!skpDepend(s,T.id));
-  const cle=T.id+'|'+src.map(s=>s.id).join();
+  const src3=e3List().filter(s=>s.cao&&!s.rep&&s.visible!==false&&![...skpE3Srcs(s)].some(id=>{const q=skpSketch(id);return id===T.id||q&&skpDepend(q,T.id);}));
+  const cle=T.id+'|'+src.map(s=>s.id).join()+'|'+src3.map(s=>s.id).join();
   if(_skpCache&&_skpCache.cle===cle)return _skpCache.items;
-  const items=src.map(S=>{
+  const apres=skpApres(T);
+  const items=src.filter(S=>!apres(S)).map(S=>{
     const f=skpPlan(S,T),P=S.points;
     return{S,
-      pts:skpPoints(S).map(pid=>{const q=f(P[pid].x,P[pid].y);return{pid,x:q[0],y:q[1]};}),
-      ents:(S.entities||[]).map(e=>{const pr=e&&e.t!=='cpoint'?skpForme(S,e,f):null;return pr?{e,pr}:null;}).filter(Boolean)};
+      pts:skpPoints(S).map(pid=>{const q=f(P[pid].x,P[pid].y);return{pid,x:q[0],y:q[1],far:f.dz(P[pid].x,P[pid].y)>=SK_PL_TOLZ};}),
+      ents:(S.entities||[]).map(e=>{const pr=e&&e.t!=='cpoint'?skpForme(S,e,f):null;return pr?{e,pr,far:!f.par||f.dz(0,0)>=SK_PL_TOLZ}:null;}).filter(Boolean)};
   });
+  src3.forEach(s=>{try{items.push(skpFormes3(s,T));}catch(e){}});
   _skpCache={cle,items};
   return items;
 }
@@ -137,15 +179,15 @@ function skpDistance(pr,x,y){
 function skpHit(T,x,y){
   // ce qui est sous (x,y) : un point d'abord (comme partout dans l'esquisse), puis une entité
   const items=skpItems(T);let best=null,bd=SK_PT;
-  items.forEach(it=>it.pts.forEach(q=>{const d=Math.hypot(q.x-x,q.y-y);if(d<bd){bd=d;best={type:'point',x:q.x,y:q.y,srcName:it.S.name,skSrc:{sk:it.S.id,pt:q.pid}};}}));
+  items.forEach(it=>it.pts.forEach(q=>{const d=Math.hypot(q.x-x,q.y-y);if(d<bd){bd=d;best={type:'point',x:q.x,y:q.y,srcName:it.S.name,skSrc:skpLien(it.S,{pt:q.pid})};}}));
   if(best)return best;
   bd=SK_PICK;
-  items.forEach(it=>it.ents.forEach(c=>{const d=skpDistance(c.pr,x,y);if(d<bd){bd=d;best=Object.assign({},c.pr,{srcName:it.S.name,skSrc:{sk:it.S.id,ent:c.e.id}});}}));
+  items.forEach(it=>it.ents.forEach(c=>{const d=skpDistance(c.pr,x,y);if(d<bd){bd=d;best=Object.assign({},c.pr,{srcName:it.S.name,skSrc:skpLien(it.S,{ent:c.e.id})});}}));
   return best;
 }
 function skpExistante(T,pr){
   const s=pr.skSrc;
-  return(T.entities||[]).find(e=>e&&e.skSrc&&e.skSrc.sk===s.sk&&(s.pt?e.skSrc.pt===s.pt:e.skSrc.ent===s.ent))||null;
+  return(T.entities||[]).find(e=>e&&e.skSrc&&e.skSrc.sk===s.sk&&e.skSrc.s3===s.s3&&(s.pt?e.skSrc.pt===s.pt:e.skSrc.ent===s.ent))||null;
 }
 function skpCreer(T,pr){
   // entité projetée dans T (mêmes réglages qu'une arête projetée) → id, ou null
@@ -188,19 +230,19 @@ function skpProjeter(T,pr){
 }
 function skpTrack(T,e){
   // rejeu : l'entité suit sa source. → true si elle a bougé ; source perdue : figée, avec un avertissement
-  const s=e.skSrc,S=skpSketch(s.sk),P=T.points,TOL=1e-5;
+  const s=e.skSrc,S3=s.s3?e3Get(s.s3):null,S=s.s3?S3:skpSketch(s.sk),P=T.points,TOL=1e-5;
   const perdu=q=>{NOMS_PERTES_ESQ.set('skp:'+T.id+'/'+e.id,(T.name||'Esquisse')+' : '+(e.projName||'projection')+' — '+q+' ; elle reste figée à sa dernière place');return false;};
   if(!S)return perdu('son esquisse source n’existe plus');
-  const f=skpPlan(S,T);
+  const f=S3?null:skpPlan(S,T),F3=S3?skpFormes3(S3,T):null;
   const pose=(q,x,y)=>{if(!q||Math.hypot(q.x-x,q.y-y)<=TOL)return false;q.x=x;q.y=y;return true;};
   if(s.pt){
-    const q=(S.points||{})[s.pt],Q=P[e.p];
+    const q=F3?F3.pts.find(x=>x.pid===s.pt):(S.points||{})[s.pt],Q=P[e.p];
     if(!q||!Q)return perdu('son point source n’existe plus');
-    const c=f(q.x,q.y);return pose(Q,c[0],c[1]);
+    const c=F3?[q.x,q.y]:f(q.x,q.y);return pose(Q,c[0],c[1]);
   }
-  const src=(S.entities||[]).find(x=>x&&x.id===s.ent);
+  const src=F3?e3cGet(S3,s.ent):(S.entities||[]).find(x=>x&&x.id===s.ent);
   if(!src)return perdu('son élément source n’existe plus');
-  const pr=skpForme(S,src,f);
+  const pr=F3?(F3.ents.find(x=>x.e.id===s.ent)||{}).pr:skpForme(S,src,f);
   const attendu={line:'line',circle:'circle',arc:'arc',spline:'curve'}[e.t];
   if(!pr||pr.type!==attendu)return perdu('sa source n’a plus la même forme vue depuis ce plan');
   let bouge=false;const b=v=>{if(v)bouge=true;};

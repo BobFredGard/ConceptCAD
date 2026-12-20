@@ -5,6 +5,9 @@
 // (associative : suit le solide au rejeu) — l'utilisateur n'a plus à projeter ce qui est déjà
 // dans le plan. V0.36.4 : les arêtes HORS du plan aussi, vues en projection (tiretés orange,
 // moins prioritaires que celles du plan) — un clic les projette comme ⧉, sans passer par l'outil.
+// V1.28.0 (Fred, 20/12, après l'esquisse 3D : « on peut faire pareil pour l'esquisse 2D ») : les traits et points des
+// AUTRES esquisses visibles, à plat ou 3D, sont des cibles comme les arêtes (skPlEsq ; formes : skpItems, 50-esquisse-8) ;
+// les arêtes COURBES se visent sur toute leur longueur ; un point glissé s'y accroche aussi (skPlRelease).
 const SK_PL_TOOLS=new Set(['line','rect','slot','circle','polygon','arc','cpoint','hpoint','spline','cspline','dim']);
 const SK_PL_TOLZ=2e-3; // écart au plan toléré (mm) : arête « dans le plan »
 let skPlHover=null; // cible sous le curseur {kind:'pt'|'edge',...} — transitoire, jamais sauvée
@@ -109,7 +112,12 @@ function skPlBuild(sk){
   const nIn=E.length;
   // arêtes vues en projection APRÈS celles du plan : une arête confondue garde sa nature du plan
   far.forEach(addE);
-  const near=(x,y)=>P.find(p=>Math.hypot(p.x-x,p.y-y)<1e-4);
+  // points déjà là, rangés par cases (grosses pièces : des milliers de sommets)
+  const G=new Map(),cel=v=>Math.floor(v/1e-3),ranges={n:0};
+  const near=(x,y)=>{
+    for(;ranges.n<P.length;ranges.n++){const p=P[ranges.n],q=cel(p.x)+','+cel(p.y),L=G.get(q);if(L)L.push(p);else G.set(q,[p]);}
+    for(let i=cel(x-1e-4);i<=cel(x+1e-4);i++)for(let j=cel(y-1e-4);j<=cel(y+1e-4);j++){const p=(G.get(i+','+j)||[]).find(p=>Math.hypot(p.x-x,p.y-y)<1e-4);if(p)return p;}
+    return undefined;};
   const addP=(kind,x,y,i)=>{const q=near(x,y);if(q){if(i!=null&&q.e.indexOf(i)<0&&!(i>=nIn&&q.e.some(j=>j<nIn)))q.e.push(i);return;}
     P.push(Object.assign({kind,x,y,e:i!=null?[i]:[]},i!=null&&i>=nIn?{far:true}:{}));};
   const ptsOf=lo=>{E.forEach((s,i)=>{if((i>=nIn)!==lo)return;
@@ -131,13 +139,26 @@ function skPlBuild(sk){
   ptsOf(true);
   return{E,P};
 }
+function skPlEsq(sk,T0){
+  // cibles de la pièce + celles des autres esquisses, après elles : à égalité l'arête de la pièce l'emporte
+  let I=[];try{I=skpItems(sk);}catch(e){I=[];}
+  if(T0.I===I)return T0.T;
+  const E=T0.E.slice(),P=T0.P.slice();
+  I.forEach(it=>{
+    it.pts.forEach(q=>{const pr={type:'point',x:q.x,y:q.y,srcName:it.S.name,skSrc:skpLien(it.S,{pt:q.pid})};
+      P.push({kind:'end',x:q.x,y:q.y,e:[],pr,nom:'point de « '+it.S.name+' »',far:q.far});});
+    it.ents.forEach(c=>{const s=Object.assign({},c.pr,{srcName:it.S.name,skSrc:skpLien(it.S,{ent:c.e.id}),nom:'trait de « '+it.S.name+' »',far:c.far});
+      E.push(s);if(s.type==='line')P.push({kind:'mid',x:(s.x1+s.x2)/2,y:(s.y1+s.y2)/2,e:[E.length-1],nom:'milieu, « '+it.S.name+' »',far:c.far});});
+  });
+  T0.I=I;return T0.T={E,P};
+}
 function skPlTargets(sk){
   if(!sk)return null;
   const live=(typeof occLive!=='undefined'&&occLive)?occLive.shape:null;
-  if(_skPlCache&&_skPlCache.id===sk.id&&_skPlCache.live===live)return _skPlCache.T;
+  if(_skPlCache&&_skPlCache.id===sk.id&&_skPlCache.live===live)return skPlEsq(sk,_skPlCache.T);
   let T=null;try{T=skPlBuild(sk);}catch(e){T={E:[],P:[]};}
   _skPlCache={id:sk.id,live,T};
-  return T;
+  return skPlEsq(sk,T);
 }
 function skPlFoot(s,x,y){
   // pied du curseur sur une arête du plan → {d,x,y}
@@ -146,7 +167,10 @@ function skPlFoot(s,x,y){
   if(s.type==='circle'||s.type==='arc'){const dc=Math.hypot(x-s.cx,y-s.cy);if(dc<1e-9)return null;
     if(s.type==='arc'&&!angInArc(Math.atan2(y-s.cy,x-s.cx),Math.atan2(s.y1-s.cy,s.x1-s.cx),Math.atan2(s.y2-s.cy,s.x2-s.cx)))return null;
     return{d:Math.abs(dc-s.r),x:s.cx+(x-s.cx)/dc*s.r,y:s.cy+(y-s.cy)/dc*s.r};}
-  return null; // courbe : seuls ses bouts sont des cibles
+  if(s.type==='curve'){ // courbe : pied sur sa polyligne (recalé sur la courbe exacte au clic, skPlMaterialize)
+    let m=null;for(let i=0;i+1<s.pts.length;i++){const a=s.pts[i],b=s.pts[i+1],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1e-12))),fx=a[0]+t*dx,fy=a[1]+t*dy,d=Math.hypot(x-fx,y-fy);if(!m||d<m.d)m={d,x:fx,y:fy};}
+    return m;}
+  return null;
 }
 const SK_PL_SELKINDS=new Set(['end','mid','center','pierce','origin']); // outil Sélection : bouts, milieux, centres
 function skPlHit(sk,x,y,sel){
@@ -210,6 +234,7 @@ function skProjectCreate(sk,pr){
 function skPlEnsureEdge(sk,i){
   // l'arête du plan n° i comme entité d'esquisse (réutilisée si déjà là)
   const T=skPlTargets(sk),s=T&&T.E[i];if(!s)return null;
+  if(s.skSrc){const ex=skpExistante(sk,s);if(ex)return ex;const id=skpCreer(sk,s);return id?entById(sk,id):null;} // trait d'une autre esquisse
   const ex=(sk.entities||[]).find(en=>skPlSame(sk,en,s));
   if(ex)return ex;
   const eid=skProjectCreate(sk,s);
@@ -228,7 +253,9 @@ function skPlPin(sk,pid,en){
 function skPlMaterialize(sk,h){
   // cible du plan → id de point d'esquisse, entités projetées créées au besoin (associatives)
   const T=skPlTargets(sk);if(!T||!h)return null;
-  if(h.kind==='edge'){const en=skPlEnsureEdge(sk,h.i);const pid=addPoint(sk,h.x,h.y);if(en)skPlPin(sk,pid,en);return pid;}
+  if(h.kind==='edge'){const en=skPlEnsureEdge(sk,h.i);const pid=addPoint(sk,h.x,h.y);
+    if(en){if(en.t==='spline'){const q=skSplineClosest(sk,en,h.x,h.y);if(q){sk.points[pid].x=q.x;sk.points[pid].y=q.y;}}skPlPin(sk,pid,en);}return pid;}
+  if(h.p.pr){const ex=skpExistante(sk,h.p.pr)||entById(sk,skpCreer(sk,h.p.pr));return ex?ex.p:null;} // point d'une autre esquisse : il la suit
   const p=h.p,eq=(q,x,y)=>q&&Math.hypot(q.x-x,q.y-y)<1e-4;
   if(p.kind==='end'){
     // arête déjà projetée d'abord, sinon une ligne, sinon un arc (le sommet en est une extrémité)
@@ -250,6 +277,20 @@ function skPlMaterialize(sk,h){
     sk.entities.push(Object.assign({id:skNewEid(sk),t:'cpoint',p:pid,construction:true,proj:true,pierce:true},projNames({srcMid:p.srcMid})));
   }
   return pid;
+}
+function skPlRelease(sk,pid,h){
+  // point glissé lâché sur une cible du plan (pièce ou autre esquisse) : elle est projetée, le point y est tenu.
+  // → message, ou null si la contrainte ne tient pas (rien n'est alors ajouté)
+  const av=JSON.stringify([sk.points,sk.entities,sk.constraints]);
+  let quoi='';
+  if(h.kind==='edge'||h.p.kind==='mid'){
+    const en=skPlEnsureEdge(sk,h.kind==='edge'?h.i:h.p.e[0]);
+    if(en&&h.kind==='edge'){skPlPin(sk,pid,en);quoi='Point tenu sur ce trait';}
+    else if(en&&en.t==='line'){sk.constraints.push({id:skNewEid(sk),type:'midpoint',p:pid,line:en.id});quoi='Point au milieu de ce trait';}
+  }else{const q=skPlMaterialize(sk,h);if(q&&q!==pid){sk.constraints.push({id:skNewEid(sk),type:'coincident',a:pid,b:q});quoi='Point tenu ici';}}
+  if(quoi){solveSketch(sk);if(skResid(sk)<=SK_OK_RES)return quoi+' (projeté en construction).';}
+  [sk.points,sk.entities,sk.constraints]=JSON.parse(av);solveSketch(sk);
+  return null;
 }
 function skPlTrackPierce(sk,e,EO){
   // rejeu : le point de traversée suit son arête source (retrouvée par son milieu mémorisé)
@@ -298,7 +339,7 @@ function skPlSelect(sk,x,y,multi){
 }
 function skPlDrawHover(sk){
   // surbrillance orange de la cible du plan survolée (arête(s) + point)
-  const h=skPlHover;if(!h||!(SK_PL_TOOLS.has(skTool)||skTool==='select'||skTool==='project'&&h.p&&h.p.kind==='origin'))return;
+  const h=skPlHover;if(!h||!(skDrag||SK_PL_TOOLS.has(skTool)||skTool==='select'||skTool==='project'&&h.p&&h.p.kind==='origin'))return;
   const T=skPlTargets(sk);if(!T)return;
   const C='#ff9f0a',skElBase=skEl,sel=skTool==='select';
   const drawE=s=>{
@@ -323,6 +364,8 @@ function skPlDrawHover(sk){
   else if(h.kind==='pt'&&h.p.kind==='pierce')skEl('path',{d:`M ${a} ${b-6} L ${a+6} ${b} L ${a} ${b+6} L ${a-6} ${b} Z`,fill:C,stroke:'#101012','stroke-width':1});
   else if(h.kind==='pt')skEl('rect',{x:a-4.5,y:b-4.5,width:9,height:9,fill:C,stroke:'#101012','stroke-width':1}); // carré, comme les points d'esquisse
   else if(!sel)skEl('circle',{cx:a,cy:b,r:3.5,fill:C,stroke:'#101012','stroke-width':1}); // pied sur l'arête (Sélection : l'arête seule)
+  const nom=h.kind==='edge'?(T.E[h.i]||{}).nom:h.p.nom; // autre esquisse : dire laquelle
+  if(nom){const t=skEl('text',{x:a+14,y:b+22,fill:C,'font-size':12,stroke:'#101012','stroke-width':3,'paint-order':'stroke','pointer-events':'none'});t.textContent=nom;}
 }
 
 // ---- Centres de repères projetables (V0.78.1) ----

@@ -843,7 +843,7 @@ svg.addEventListener('pointermove',e=>{
     if(skFixed(sk).has(skDrag)){skStatus('Point fixé 🔒 — retirez « Fixe » pour le déplacer.');return;}
     if(!skDragPushed){skPushUndo();skDragPushed=true;}
     const s=skDragSnapFind(sk,wx,wy,skDrag); // V0.11.24 : point, milieu, sur ligne / cercle (contrainte au lâcher)
-    skDragSnap=s;
+    skDragSnap=s;skPlHover=s&&s.kind==='plane'?s.pl:null;
     let nx=wx,ny=wy;
     if(s){nx=s.x;ny=s.y;skSnapMk={x:nx,y:ny};}
     else{if($('skSnap').checked){nx=skSnapVal(nx);ny=skSnapVal(ny);}skSnapMk=null;}
@@ -1029,7 +1029,7 @@ svg.addEventListener('pointerup',e=>{
   if(skProjAppui){const A=skProjAppui;skProjAppui=null; // ⧉ : le clic projette au relâcher, là où il a été posé
     if(A.sk===sk&&skTool==='project')skProjeterClic(sk,A.wx,A.wy);return;}
   if(skDimDrag){skDimDrag=null;drawSketch2D();return;}
-  if(skDrag){const pid=skDrag,s=skDragSnap,F=skDragFrom;skDrag=null;skDragWalk=null;skDragPushed=false;skSnapMk=null;skDragSnap=null;skDragFrom=null;
+  if(skDrag){const pid=skDrag,s=skDragSnap,F=skDragFrom;skDrag=null;skPlHover=null;skDragWalk=null;skDragPushed=false;skSnapMk=null;skDragSnap=null;skDragFrom=null;
     // V0.11.27 : accroche où le point était DÉJÀ au départ (milieu, ligne porteuse…) : rien à poser
     const already=!!(s&&F&&Math.hypot(s.x-F.x,s.y-F.y)<1e-6);
     if(s&&skDragMoved&&!already)skDragRelease(sk,pid,s); // V0.11.24 : lâché sur une accroche → contrainte posée
