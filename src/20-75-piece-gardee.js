@@ -586,7 +586,7 @@ async function pcPrechauffe(FR,stale){
       // V1.7.48 : par paquets de faces copiées sans maillage (31-fond-maillage) : d'un bloc, 5 à 9 s figées (Carter Droit)
       // (finesse d'affichage seulement : 3 faces sur 2 000 n'ont pas les mêmes triangles que maillées d'un bloc, et la FAO
       // reconnaît ses parcours à ceux de son maillage)
-      if(F!==D){let c=null;try{c=occShapeCopy(p.shape);occTriPosFaces(c,F.lin,F.ang);}catch(e){}finally{try{c&&c!==p.shape&&c.delete();}catch(e){}}}
+      if(F!==D||fondMaillageOff){let c=null;try{c=occShapeCopy(p.shape);occTriPosFaces(c,F.lin,F.ang);}catch(e){}finally{try{c&&c!==p.shape&&c.delete();}catch(e){}}}
       else try{const h=p.shape.Oriented(p.shape.Orientation_1());await pcPasAPas(fondMaillageFait({corps:[h],niv:[{lin:F.lin,ang:F.ang}],min:1,t0:performance.now()}),stale);}catch(e){}
       await new Promise(r=>setTimeout(r,0));
       if(!await calme())return;

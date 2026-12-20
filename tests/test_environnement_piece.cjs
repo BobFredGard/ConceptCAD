@@ -30,6 +30,15 @@ const vm=require('vm');
     // 3
     const n=vEnvNorm({v:'inconnu',rd:{amb:'studio',focale:85,fc1:{x:1}}});
     att(n.v==='actuel'&&n.rd.amb==='studio'&&n.rd.focale===undefined&&n.rd.fc1===undefined,'3 : valeurs étrangères écartées');
+    { // V1.23.1 : Vitrine choisie à la main → cases d'avant enregistrées avec la pièce, rendues en la quittant
+      vEnvChoose('actuel');vEnvBoxes(false,true,false);vEnvChoose('vitrine');
+      att(!floorOn&&!mirrorOn&&vShadowOn&&vEnvCfg().halo&&vEnvCfg().vit.contact>0,'3b : Vitrine douce : ombre seule, fond en halo, ombre de contact');
+      vEnvChoose('vitrineR');att(mirrorOn,'3b : Vitrine brillante : miroir');
+      const e=vEnvNorm(JSON.parse(JSON.stringify(vEnvCollect())));vEnvDocApply(vEnvNorm({v:'studio'}));vEnvDocApply(e);
+      att(vEnv==='vitrineR'&&vEnvCfg().vit&&vEnvCfg().amb==='vitrineR','3b : Vitrine relue du fichier');
+      vEnvChoose('actuel');att(!floorOn&&mirrorOn&&!vShadowOn&&!('av' in vEnvCollect()),'3b : cases d’avant rendues');
+      vEnvBoxes(true,true,true);
+    }
     att(vEnvNorm('abc')===null&&vEnvNorm(null)===null&&vEnvNorm([1])===null,'3 : environnement illisible ignoré');
     // 4
     docResetEmpty();doc.name='Racine';

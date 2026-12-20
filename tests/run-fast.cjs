@@ -305,6 +305,7 @@ const SUITES = [
   'test_projection_suit_micron', // V1.7.69 : projetée recalée même à 2,3 µm de son arête
   'test_conge_fini_arete', // V1.7.71 : congé plus large que la face voisine, fini sur son arête
   'test_rendu_scene',
+  'test_rendu_web',
   'test_fuite_noyau',
   'test_pile_noyau',
   'test_noms_globaux',

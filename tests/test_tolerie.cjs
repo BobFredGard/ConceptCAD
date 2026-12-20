@@ -87,6 +87,82 @@ const {loadApp}=require('./appvm.cjs');
       // découpe à cheval sur un pli : oblong traversant fond et côté
       const t=moins(occShapeCopy(q.s),box(70,25,-1,90,45,15)),e=tolDeplier(t,fu);A(e.contours.length===2&&e.plis.length===5,'C : découpe à cheval sur un pli, '+(e.contours.length-1)+' ouverture');const av=q.d.aire-e.aire,at=20*((76-70)+BA(2,2)+(15-4));A(pres(av,at,0.1),'C : surface ouverte '+av.toFixed(2)+' (attendu '+at.toFixed(2)+')');}
   }
+  { // V1.24.0 (Fred : « 2 pliures ont une arête vive ») : coque PUIS tôlerie ; la coque arrondit d'un seul côté les angles rentrants
+    const pr=(P,h)=>{const b=[],q=tolPrisme(P.map((p,i)=>({p:[[p[0],p[1],0],[P[(i+1)%P.length][0],P[(i+1)%P.length][1],0]]})),[0,0,h],b);occDispose(b);return q;};
+    const PO=[[0,0],[45,-45],[130,-60],[300,-130],[300,0],[160,40],[110,70],[50,70]],n=PO.map((p,i)=>{const q=PO[(i+1)%PO.length],l=Math.hypot(q[0]-p[0],q[1]-p[1]);return [(q[1]-p[1])/l,-(q[0]-p[0])/l,0];});
+    const plein=pr(PO,50),cq=occApplyCoque(occShapeCopy(plein),{type:'xshell',thick:2,faces:[face(plein,Z),face(plein,X)]}).shape;
+    // chaque pli : deux cylindres de même axe, R 2 dedans et R 4 dehors
+    const rayons=s=>{const C=occSubShapes(s,'TopAbs_FACE').map(h=>{const q=occSurfDesc(h);h.delete();return q;}).filter(q=>q.k==='cy');
+      return C.map(q=>C.filter(p=>Math.abs(Math.abs(occDot3(p.a,q.a))-1)<1e-6&&Math.hypot(...occCross3(occSub3(p.p,q.p),q.a))<1e-4).map(p=>p.r.toFixed(2)).sort().join('/'));};
+    for(const [nom,nb,zb] of [['par-dessous',z,0],['par le dedans',Z,2]]){
+      const s=occShapeCopy(cq),fd=face(s,nb,zb),mur=i=>{const L=occSubShapes(s,'TopAbs_FACE').map(h=>{const r=occFaceRef(h);h.delete();return r;}).filter(r=>r&&occDot3(r.n,n[i])*(zb?-1:1)>0.9999);
+        const d=r=>Math.abs(occDot3(occSub3(r.pos,[...PO[i],0]),n[i]));return L.sort((a,b)=>zb?d(b)-d(a):d(a)-d(b)).find(r=>zb?d(r)>1&&d(r)<3:d(r)<0.1);};
+      const M=[0,1,2,4,5,6,7].map(mur),f=F(s,{base:fd,deja:null,fendues:M.slice(0,6).map(m=>[fd,m])}),r=go('coque puis tôlerie, '+nom,s,f);
+      if(r){const C=rayons(r.s);A(C.length===14&&C.every(t=>t==='2.00/4.00'),'coque puis tôlerie, '+nom+' : 7 plis, R 2 dedans et R 4 dehors partout');
+        A(r.d.plis.length===7&&r.d.plis.every(p=>pres(p.rin,2)),'coque puis tôlerie, '+nom+' : 7 plis au déplié');out.flans=(out.flans||[]).concat([[r.d.W,r.d.H,vol(r.s)]]);}
+    }
+    const [a,b]=out.flans||[];A(a&&b&&pres(a[0],b[0],0.26)&&pres(a[1],b[1],0.26),'même flan par-dessous et par le dedans, au biais du bout ouvert près ('+JSON.stringify(out.flans)+')');
+  }
+  { // V1.24.0 dents d'assemblage entre parois et fond : mesurées dans le coin de l'arête
+    const coin=(s,b)=>{const c=occCommon(s,b),n=occSubShapes(c,'TopAbs_SOLID');const r=[vol(c),n.length];n.forEach(x=>x.delete());c.delete();b.delete();return r;};
+    const s=box(0,0,0,100,80,30),fd=face(s,z),o={base:fd,faces:[face(s,Z)],fendues:[x,Y,y].map(n=>[fd,face(s,n)]),dents:1,dentL:15,dentE:18};
+    const sans=go('bac sans dents',occShapeCopy(s),F(s,Object.assign({},o,{dents:0}))),r=go('bac à dents',occShapeCopy(s),F(s,o));
+    if(r&&sans){
+      A(r.d.plis.length===sans.d.plis.length&&r.d.contours.length===1,'dents : mêmes plis, '+r.d.plis.length);
+      const b=occCoqueBBox(r.s),b0=occCoqueBBox(sans.s);A(JSON.stringify(b.map?b.map(v=>+v.toFixed(3)):b)===JSON.stringify(b0.map?b0.map(v=>+v.toFixed(3)):b0),'dents : même encombrement, au ras du dehors');
+      // arête avant (y = 0), coin de 2 × 2 sur toute la longueur : rien sans dents, dents des deux tôles avec
+      const v0=coin(sans.s,box(8,0,0,92,2,2)),v=coin(r.s,box(8,0,0,92,2,2));
+      A(v0[0]<1e-6,'sans dents : coin vide');
+      // moitié du dehors : les dents de la paroi seules (fond rentré d'une demi-épaisseur) ; moitié du dedans : les deux, 0,2 de jeu entre elles
+      const de=coin(r.s,box(8,0,0,92,1,2)),dd=coin(r.s,box(8,1,0,92,2,2));
+      A(de[1]===3&&pres(de[0],3*15*1,0.01)&&coin(r.s,box(8,0,0,92,1,1))[0]<1e-6,'dents : 3 de 15 mm ; celles de la paroi et du fond rentrées de 1 mm pour la soudure ('+de[1]+', '+de[0].toFixed(2)+')');
+      A(dd[1]===7&&pres(dd[0],3*15+(84-45-6*0.2)*2,0.01),'dents : le fond remplit tout entre elles, 0,2 de jeu sur chaque flanc ('+dd[1]+', '+dd[0].toFixed(2)+')');
+      const r0=go('dents sans retrait',occShapeCopy(s),F(s,Object.assign({},o,{dentR:0})));if(r0)A(pres(coin(r0.s,box(8,0,0,92,1,2))[0],(84-1.2)*2,0.01),'retrait 0 : dents du fond au ras du dehors');
+      // fond du creux : 0,2 sous la dent
+      const g=coin(r.s,box(45,2,0,55,2.2,2)),g1=coin(r.s,box(45,2.2,0,55,2.3,2));A(g[0]<1e-6&&pres(g1[0],10*0.1*2,1e-3),'dents : 0,2 de jeu au bout ('+g[0].toFixed(4)+' / '+g1[0].toFixed(4)+')');
+      const t=tolDxf(r.d,'B');A(/ENDSEC/.test(t)&&pres(mepDxfParse(t).bbox.w,r.d.W),'dents : DXF relu');
+      const j0=occApplyTole(occShapeCopy(s),F(s,Object.assign({},o,{jeu:0})));A(j0.fatal&&/jeu/.test(j0.warnings.join()),'dents sans jeu : refus ('+j0.warnings+')');
+    }
+    // toutes les fentes d'une boîte fermée, dents plus longues que l'arête → une seule
+    const f2=F(s,{base:fd,dents:2,dentL:20,dentE:20}),r2=go('boîte fermée, dents partout',occShapeCopy(s),f2);
+    const f3=F(s,{base:fd,faces:[face(s,Z)],fendues:o.fendues,dents:1,dentL:200,dentE:20}),r3=go('dents plus longues que l’arête',occShapeCopy(s),f3);if(r3)A(coin(r3.s,box(8,0,0,92,2,2))[0]>20,'dent trop longue : ramenée au tiers de l’arête');
+    // fond pris par-dessous ou par le dedans d'une coque : même tôle
+    const cq=occApplyCoque(occShapeCopy(s),{type:'xshell',thick:2,faces:[face(s,Z)]}).shape,k=(b,w)=>{const q=occShapeCopy(cq);const fo=F(q,Object.assign({},o,{base:b,faces:[],deja:null,fendues:w.map(m=>[b,m])}));return go('coque à dents',q,fo);};
+    const e=k(face(cq,z),[face(cq,x),face(cq,Y),face(cq,y)]),i=k(face(cq,Z,2),[face(cq,X,2),face(cq,y,-78),face(cq,Y,2)]);
+    if(e&&i&&r)A(pres(vol(e.s),vol(r.s),0.1)&&pres(vol(i.s),vol(r.s),0.1),'dents : même tôle depuis la forme pleine, la coque par-dessous et par le dedans ('+[r,e,i].map(q=>vol(q.s).toFixed(1)).join(' / ')+')');
+    // parois penchées : tronc à 60° et 120°
+    const pr=(L,v)=>{const b=[],P=L.map((p,i)=>({p:[p,L[(i+1)%L.length]]})),q=tolPrisme(P,v,b);occDispose(b);return q;};
+    const t=pr([[0,0,0],[100,0,0],[125,0,43.30127],[25,0,43.30127]],[0,90,0]),ft=face(t,z);
+    const LL=occSubShapes(t,'TopAbs_FACE').map(h=>{const r=occFaceRef(h);h.delete();return r;}),ob=LL.filter(r=>Math.abs(r.n[0])>0.5);
+    ob.forEach(w=>{const a=ob.find(q=>q!==w),q=go('dents, paroi penchée à '+(w.n[2]>0?120:60)+'°',occShapeCopy(t),F(t,{base:ft,faces:[face(t,Z),a],fendues:[[ft,w]],dents:1}));if(q){const b=occCoqueBBox(q.s);A(b[2]>-1e-3&&b[0]>-1e-3&&b[3]<125.001,'dents, paroi penchée : rien ne dépasse du fond');}});
+  }
+  { // V1.25.0 : pièce de Fred (coque puis tôlerie, fond par le dedans) : dents tout le long, fond détaché, parois en morceaux
+    const pr=(P,h)=>{const b=[],q=tolPrisme(P.map((p,i)=>({p:[[p[0],p[1],0],[P[(i+1)%P.length][0],P[(i+1)%P.length][1],0]]})),[0,0,h],b);occDispose(b);return q;};
+    const PO=[[-74,-50],[-24,-50],[60,-28],[132,-28],[132,30],[56,30],[-16,54],[-74,54]],plein=pr(PO,34),cq=occApplyCoque(occShapeCopy(plein),{type:'xshell',thick:2,faces:[face(plein,Z),face(plein,X)]}).shape;
+    const nbS=s=>{const L=occSubShapes(s,'TopAbs_SOLID');L.forEach(occFree);return L.length;},tr=occCommon(plein,box(-80,-60,1,140,60,2)),v0=vol(tr),peau=moins(occShapeCopy(tr),pr([[-73,-49],[-24.13,-49],[59.87,-27],[132,-27],[132,29],[55.844,29],[-16.156,53],[-73,53]],3));
+    const fait=(nom,b,zb,o)=>{const s=occShapeCopy(cq),f=F(s,Object.assign({base:face(s,b,zb),deja:null,dents:1,dentL:15,dentE:15},o)),r=go(nom,s,f);if(!r)return null;r.f=f;r.n=nbS(r.s);r.p=r.d.pieces||[r.d];r.b=occCoqueBBox(r.s).map(v=>+v.toFixed(2)).join();
+      r.dehors=vol(occCut(r.s,plein));r.haut=r.p.slice(1).every(p=>pres(p.H,33,0.01));return r;};
+    const a=fait('Fred, attaché',Z,2,{}),d=fait('Fred, fond détaché',Z,2,{detache:1}),e=fait('Fred, parois en 2',Z,2,{detache:1,morceaux:2}),g=fait('Fred, parois en 3, dents partout',z,0,{detache:1,morceaux:3,dents:2});
+    if(a&&d&&e&&g){
+      A(a.n===1&&d.n===2&&e.n===3&&g.n===4&&[a,d,e,g].every(r=>r.p.length===r.n),'1, 2, 3 et 4 pièces séparées, autant de dépliés');
+      A([a,d,e,g].every(r=>r.b==='-74,-50,0,132,54,34'&&r.dehors<0.3),'même encombrement ; au dehors, seul l’arrondi des plis rentrants ('+[a,d,e,g].map(r=>r.b+' +'+r.dehors.toFixed(3)).join(' ; ')+')');
+      A(d.p[0].nom==='Fond'&&d.p[0].plis.length===0&&d.p[1].nom==='Parois'&&d.p[1].plis.length===6&&d.haut&&e.haut&&g.haut,'fond sans pli, bandes de parois de 33 mm de haut (34 moins le retrait des dents)');
+      A(e.p[1].plis.length+e.p[2].plis.length===5&&Math.max(e.p[1].W,e.p[2].W)<0.62*d.p[1].W,'parois en 2 : coupe équilibrée ('+e.p.slice(1).map(p=>p.W.toFixed(1)).join(' + ')+' mm)');
+      // sous les parois : la demi-épaisseur du dedans est pleine tout le long, au jeu près
+      const pa=vol(occCommon(d.s,tr)),sansTrou=v0-vol(peau);
+      A(pa-vol(occCommon(d.s,peau))>sansTrou*0.985,'fond détaché : plus de manque au droit des plis ('+((pa-vol(occCommon(d.s,peau)))/sansTrou*100).toFixed(2)+' % plein)');
+      // coupe choisie : l'arête entre les deux parois du bout
+      const D=d.d,t=tolDxf(D,'F'),gx=mepDxfParse(t);A(pres(gx.bbox.h,D.H,0.01)&&D.contours.length===2&&gx.els.filter(u=>u.k==='hidden').length===6,'DXF : les 2 pièces dans un même fichier');
+      const u=mepDxfParse(tolDxf(tolPiece(D,2),'F'));A(pres(u.bbox.w,d.p[1].W,0.01)&&pres(u.bbox.h,33,0.01),'DXF : une pièce seule');
+      // coupe imposée au clic : la pièce se coupe là, et seulement là
+      const c=occShapeCopy(cq),c1=face(c,X,-72),c2=face(c,[0,1,0],-48),ff=F(c,{base:face(c,Z,2),deja:null,dents:1,detache:1,morceaux:2,fendues:[[c1,c2]]}),rr=go('coupe choisie',c,ff);
+      if(rr)A(rr.d.pieces.length===3&&Math.min(rr.d.pieces[1].plis.length,rr.d.pieces[2].plis.length)===2&&Math.max(rr.d.pieces[1].plis.length,rr.d.pieces[2].plis.length)===3,'coupe choisie : '+rr.d.pieces.slice(1).map(p=>p.plis.length+' plis').join(' + '));
+      // trou percé après dans une paroi : dans le bon déplié
+      const h=moins(occShapeCopy(e.s),cyl([100,-40,18],[0,1,0],4,20)),dh=tolDeplier(h,e.f);A(dh.pieces.filter(p=>p.contours.length===2).length===1&&dh.pieces[0].contours.length===1,'trou percé après : sur une seule des parois');
+    }
+    const bx=box(0,0,0,100,80,30),fb=face(bx,z);
+    for(const n of [1,2,4]){const r=go('bac, fond détaché, parois en '+n,occShapeCopy(bx),F(bx,{base:fb,faces:[face(bx,Z)],detache:1,morceaux:n,dents:2,dentL:15,dentE:15}));if(r)A(r.d.pieces.length===n+1&&r.d.plis.length===4-n,'bac : fond + '+n+' paroi(s), '+r.d.plis.length+' plis');}
+  }
   A(shellName({type:'xshell',kind:'tole',thick:1.5,ray:2})==='Tôlerie · ép. 1,5 mm · R 2','nom : '+shellName({type:'xshell',kind:'tole',thick:1.5,ray:2}));
   return out;`;
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx);

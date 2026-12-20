@@ -1,15 +1,17 @@
 // Noms uniques partout (src/20-05-noms.js) : sur chaque exemple, chaque face de chaque corps a un nom,
 // aucun doublon ; chaque référence (congé, face, projection) a retenu le sien ; chaque élément d'esquisse
 // est désigné sans ambiguïté et ses contraintes et cotes visent des éléments qui existent.
-// Lancé seul : node tests/test_noms_partout.cjs [filtre]
+// Lancé seul : node tests/test_noms_partout.cjs [filtre]   (« sauf-x » : toutes sauf celles dont le nom contient x)
+// Parties (tests/pool.cjs) : la Renault 4L (72 corps, 21 800 faces) d'un côté, les autres exemples de l'autre.
 const fs=require('fs'),vm=require('vm'),path=require('path');
 const ROOT=path.join(__dirname,'..');
 const {loadApp}=require('./appvm.cjs'),lire=require('./lire-projet.cjs');
-const filtre=process.argv[2]||'';
+const arg=(process.argv[2]||'').toLowerCase(),sauf=arg.startsWith('sauf-'),filtre=sauf?arg.slice(5):arg;
 (async()=>{
   const real=await require('./noyau.cjs').charger();
   const dir=path.join(ROOT,'Exemples');
-  const L=fs.readdirSync(dir).filter(n=>n.endsWith('.conceptcad')&&n.toLowerCase().includes(filtre.toLowerCase()));
+  const L=fs.readdirSync(dir).filter(n=>n.endsWith('.conceptcad')&&n.toLowerCase().includes(filtre)!==sauf);
+  if(!L.length){console.log('aucun exemple pour « '+arg+' »');process.exit(1);}
   let bad=0;
   console.log('=== Noms uniques partout (exemples, noyau réel) ===');
   for(const nom of L){
@@ -19,7 +21,8 @@ const filtre=process.argv[2]||'';
     sandbox.__realOcct=real;sandbox.__txt=txt;
     vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};showAll=function(){};applyView=function(){};',ctx);
     const R=String.raw`
-      await bundleRestore(__txt,{name:'banc'});occt=__realOcct;occtReady=true;markDirty();rebuild();markDirty();rebuild();
+      await bundleRestore(__txt,{name:'banc'});occt=__realOcct;occtReady=true;
+      markDirty();rebuild(); // deuxième calcul : l'ouverture vient de faire le premier avec le noyau
       const o={corps:0,faces:0,sans:0,doublons:[],nes:0,refs:0,refsSans:[],proj:0,projSans:0,esq:[],types:{}};
       (doc.bodies||[]).forEach(b=>{
         const list=doc.features.filter(f=>f.visible!==false&&(f.body===b.id||occSplitNewBody(f)===b.id||occCutExtraBodies(f).indexOf(b.id)>=0));

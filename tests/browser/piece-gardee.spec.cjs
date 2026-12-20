@@ -105,6 +105,10 @@ test('pièce finie gardée : clé sans numéro de version, pièce périmée dét
   const volume=()=>page.evaluate(()=>{const G=new occt.GProp_GProps_1();try{occt.BRepGProp.VolumeProperties_1(occLive.shape,G,false,false,false);return +G.Mass().toFixed(3);}finally{G.delete();}});
   const controle=()=>page.evaluate(()=>({ok:pcVerif.ok,ecart:pcVerif.ecart}));
   const fini=()=>page.waitForFunction(()=>!pcChauffe&&rebuildDepth===0&&(pcVerif.ok+pcVerif.ecart)>0,null,{timeout:300000});
+  // Compteurs remis à zéro juste avant l'ouverture : le brouillon repris au démarrage a son propre contrôle (son image
+  // est bonne), il ne doit pas compter pour le fichier. Un 2e contrôle peut suivre (pcPrechauffeApres) : ok ≥ 1.
+  const ouvrirCompte=async()=>{await page.evaluate(()=>{pcVerif.ok=pcVerif.ecart=0;});await ouvrirFichier(page,FIX);};
+  const bonne=async()=>{const c=await controle();expect(c.ecart).toBe(0);expect(c.ok).toBeGreaterThan(0);};
   await page.goto('/ConceptCAD.html');await pret(page);
   await page.evaluate(async()=>{const db=await idbOpen();await new Promise(r=>{const tx=db.transaction('kv','readwrite'),st=tx.objectStore('kv');const q=st.getAllKeys();q.onsuccess=()=>{q.result.filter(k=>/^pfin:/.test(k)).forEach(k=>st.delete(k));};tx.oncomplete=tx.onerror=()=>r();});db.close();});
   await ouvrirFichier(page,FIX);
@@ -115,34 +119,39 @@ test('pièce finie gardée : clé sans numéro de version, pièce périmée dét
   for(const k of cles.k){expect(k.startsWith('pfin:'+cles.formes+':')).toBe(true);expect(k.includes(cles.app)).toBe(false);}
   // relue : le rejeu de fond la contrôle et la trouve bonne
   await page.reload();await pret(page);await calme(page);
-  await ouvrirFichier(page,FIX);
+  await ouvrirCompte();
   await fini();
-  expect(await controle()).toEqual({ok:1,ecart:0});
+  await bonne();
   expect(await volume()).toBe(v0);
-  // pièce gardée faussée dans le magasin : un cube à la place du solide
-  const fausse=await page.evaluate(async()=>{
-    const m=new occt.BRepPrimAPI_MakeBox_2(10,10,10),s=m.Shape();const octets=occBrepWrite(s);s.delete();m.delete();
-    const db=await idbOpen();let n=0;
+  // pièce gardée faussée dans le magasin : un cube à la place du solide. L'application est fermée avant (page sans
+  // script, même site) : sinon elle range encore la bonne pièce quelques secondes après l'ouverture, et la remet.
+  const cube=await page.evaluate(()=>{const m=new occt.BRepPrimAPI_MakeBox_2(10,10,10),s=m.Shape();const o=occBrepWrite(s);s.delete();m.delete();
+    return typeof o==='string'?{s:o}:{u:Array.from(o)};});
+  const base=await page.evaluate(async()=>{const db=await idbOpen(),r={nom:db.name,v:db.version};db.close();return r;});
+  await page.route('**/vide.html',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>vide</title>'}));await page.goto('/vide.html');
+  const fausse=await page.evaluate(async([cube,base])=>{
+    const octets=cube.s||Uint8Array.from(cube.u);
+    const db=await new Promise((ok,ko)=>{const q=indexedDB.open(base.nom,base.v);q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error);});let n=0;
     await new Promise(r=>{const tx=db.transaction('kv','readwrite'),st=tx.objectStore('kv');const q=st.openCursor();
       q.onsuccess=()=>{const c=q.result;if(!c)return;const e=c.value;
         if(/^pfin:/.test(String(c.key))&&e&&Array.isArray(e.corps)){e.corps.forEach(x=>{x.brep=octets;x.noms=null;if(x.pre)delete x.pre;});c.update(e);n++;}
         c.continue();};
       tx.oncomplete=tx.onerror=()=>r();});
-    db.close();return n;});
+    db.close();return n;},[cube,base]);
   expect(fausse).toBeGreaterThan(0);
-  await page.reload();await pret(page);await calme(page);
-  await ouvrirFichier(page,FIX);
+  await page.goto('/ConceptCAD.html');await pret(page);await calme(page);
+  await ouvrirCompte();
   await fini();
-  expect(await controle()).toEqual({ok:0,ecart:1});
+  expect((await controle()).ecart).toBe(1);
   await calme(page);
   expect(await volume()).toBe(v0); // recalculée : le vrai solide est revenu
   expect(await page.evaluate(()=>faceEl.textContent)).toContain('Pièce gardée périmée');
   // … et rangée à la place de la fausse : la réouverture suivante est bonne
   await page.waitForTimeout(6000);
   await page.reload();await pret(page);await calme(page);
-  await ouvrirFichier(page,FIX);
+  await ouvrirCompte();
   await fini();
-  expect(await controle()).toEqual({ok:1,ecart:0});
+  await bonne();
   expect(await volume()).toBe(v0);
   expect(err).toEqual([]);
 });

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1097 versions**, de `2026-09-28b` à `V1.22.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1102 versions**, de `2026-09-28b` à `V1.25.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12961,3 +12961,49 @@ Fred (carrosserie de la Renault 4L) : « Si il le faut, crée un module de MESH 
 - Sans noyau : peau en triangles ; noyau en cours de chargement : la pièce l'attend, comme pour un lissage.
 - Non repris : répétition d'un maillage, ajout ou retrait d'une face à la souris.
 - Tests : test_maillage (cube à arêtes vives exact, galet, symétrie, coque, pli, découpe, refus).
+
+## V1.23.0 - RENDU : Vitrine, page 3D pour un site, fin des taches noires (20/12/2026)
+
+Fred : « Construire une version à intégrer dans un site web, vue 3D uniquement avec rendu des matières », « comment fait-on pour avoir ce type de rendu dans ConceptCAD? », « Oui, ajoute-les »
+
+- Taches noires autour des vitres et des portes de la Renault 4L : en vue rapprochée (recul < 4 R), le plan proche de l'atelier tombait à 0,025 mm pour un plan lointain de 60 m ; à 8 m, des surfaces distantes de 15 cm étaient confondues. Il suit maintenant la profondeur de la pièce (`rdNear`).
+- « Vitrine » : ambiance et tons du même nom (Khronos PBR Neutral), fond clair, ombre, sans arêtes ; un second clic rend les réglages d'avant.
+- « Exporter pour le web » (`98-rendu-web.js`) : une page HTML autonome (4L : 385 000 triangles, 3,1 Mo) avec les matières, reliefs, patines, ambiance, tons, fond, ombre et vue de l'atelier ; code `<iframe>` à copier. Options `?fond=transparent` et `?rotation=0`.
+- Non repris dans la page : miroir, supports, finition, réfraction des verres, image HDRI (remplacée par Studio lumineux).
+- Les réglages d’avant « Vitrine » sont gardés avec les autres : fermer l’atelier ou la page ne les perd pas.
+- `test_noms_partout` dépassait 10 min à cause de la Renault 4L : pièce calculée une fois de moins, et lancée à côté des autres exemples.
+- Tests : test_rendu_web, tests/browser/rendu.
+
+## V1.23.1 - Vitrine dans la vue 3D, douce ou brillante (20/12/2026)
+
+- **Demandes de Fred** : « il faut me faire une option Rendu Vitrine dans les options de rendu de la vue 3D », « le flou, je l'aime bien ainsi », « Avoir le choix des 2 c'est sympa aussi ».
+- **Vue 3D** (⚙ → Environnement) : « Vitrine (douce) », la même que dans l'atelier, et « Vitrine brillante (reflets) ». Mêmes tons (Neutral), même exposition, même lampe : les deux lampes de travail de la vue, qui brûlaient une laque blanche, cèdent la place à celle de l'atelier. Les cases Sol, Miroir et Ombre sont posées au choix de la Vitrine, restent libres, et reviennent à leur état d'avant en la quittant (gardé aussi dans le fichier). Le Rendu direct prend les mêmes tons quand l'atelier est en Vitrine.
+- **Atelier RENDU** : « Vitrine » reprend la page 3D « Renault 4L » retenue par Fred : fond en halo (nouveau choix de fond), sans disque de sol, et ombre de contact — la pièce vue de dessous puis floutée (vContact, 98-rendu-vue), réglage « Contact », la même dans la vue 3D, l'image et la page web. Bouton « Vitrine brillante » à côté : bandes de lumière étroites et vives, miroir au sol ; on passe de l'une à l'autre sans perdre « mes réglages ».
+- **Essais à l'écran remis à jour** : parcours (surbrillance d'un simple clic, points d'accroche, glisser en mode Placer, G-code enregistré par la fenêtre du système puis par téléchargement), fichier compressé et pièce gardée suivent de nouveau l'application ; celle-ci avait raison partout. L'option de diagnostic ?sansfondmaillage est de nouveau respectée (20-75).
+- **Contrôle** : tests/browser/rendu.spec.cjs (vue 3D : Vitrine), tests/test_environnement_piece.cjs (3b) ; essayé sur l'exemple Renault 4L 1979.
+
+## V1.24.0 - Tôlerie : dents d'assemblage, rayons d'une coque (20/12/2026)
+
+Fred : « 2 pliures ont une arête vive à la place du rayon de pliage », « ajouter une option de création de "Dents" entre les parois et le fond »
+
+- Coque puis tôlerie, fond choisi par l'intérieur : la coque arrondit d'un seul côté les angles rentrants (rayon = épaisseur). Pris pour un pli déjà fait, l'arrondi donnait un rayon intérieur nul. Il est maintenant ramené à l'arête vive puis plié au rayon demandé. Les tôleries déjà faites se corrigent au recalcul.
+- Dents d'assemblage : entre parois et fond, ou sur toutes les fentes ; longueur et écart réglables, jeu des fentes sur chaque flanc et au bout, au ras du dehors, parois penchées comprises. Arête trop courte : une seule dent, du tiers.
+- Tests : test_tolerie (coque, dents mesurées dans le coin de l'arête), tests/browser/tolerie.
+
+## V1.25.0 - Tôlerie : fond détaché, parois en morceaux, dents tout le long (20/12/2026)
+
+Fred : « il y a des manques », « que je puisse aussi définir si tout le bord sera ou non attaché au fond », « faire le bord en 2 parties », « que les bords des dents du fond soient rentrés de la moitié de l'épaisseur pour la soudure future »
+
+- Dents d'un bout à l'autre du bord : au droit d'un pli, le fond ressort et suit l'arrondi (avant : un manque de chaque côté). Longueur exacte, écart ajusté.
+- Retrait soudure : bout des dents du fond en retrait d'une demi-épaisseur, réglable.
+- Fond attaché ou détaché ; parois en 1 à 4 morceaux, coupe équilibrée à un pli ou choisie au clic.
+- Déplié à plusieurs pièces : onglets Ensemble / Fond / Parois, DXF ensemble ou par pièce, plan ensemble ou une planche par pièce ; les vues suivent la pièce.
+- Les dents des tôleries faites en V1.24.0 sont recalculées avec ces règles.
+- Tests : test_tolerie (pièce de Fred), test_fuite_noyau, tests/browser/tolerie.
+
+## V1.25.1 - Tôlerie : toutes les dents rentrées pour la soudure (20/12/2026)
+
+Fred : « toutes les dents doivent être plus courtes de la moitié de l'épaisseur »
+
+- Le retrait de soudure vaut aussi pour les dents des parois, plus seulement pour celles du fond. Même réglage, demi-épaisseur au départ.
+- Tests : test_tolerie.
