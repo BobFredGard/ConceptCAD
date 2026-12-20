@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1108 versions**, de `2026-09-28b` à `V1.31.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1109 versions**, de `2026-09-28b` à `V1.31.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13074,3 +13074,15 @@ Fred : « 2 esquisse 2D et 1 3D avec 4 spline, pas possible de l'utiliser pour l
 - Une esquisse au tracé ramifié dit maintenant pourquoi elle ne peut pas guider en entier.
 - Scripts : `guides:["esquisse#trait"]` pour une seule courbe.
 - Tests : test_lissage_guides, tests/browser/lissage-guides.
+
+## V1.31.1 - L'esquisse 3D suit les esquisses où elle est accrochée (20/12/2026)
+
+Fred : « quand le plan change, l'esquisse 2d a suivi pas la 3d »
+
+- **L'esquisse 3D du mode CAO suit** (56-esquisse-3d-suivi) : un point posé sur un point ou un milieu de trait d'une esquisse à plat, ou d'une esquisse 3D placée avant dans l'arbre, se déplace avec lui quand son plan ou ses cotes changent. Le lissage et le balayage qui s'en servent suivent dans le même calcul.
+- Les points de passage d'une courbe se répartissent le déplacement, les tangentes et les répétitions suivent ; tenu d'un seul côté, le tracé se déplace d'un bloc.
+- Vaut pour les fichiers déjà faits : rien à refaire, rien de plus dans le fichier. Un point glissé ailleurs n'est plus accroché.
+- Les traits repris d'une autre esquisse (« Projeter ») se recalent aussi à chaque calcul, plus seulement à la réouverture.
+- Si les cotes ou les contraintes empêchent de suivre, l'esquisse reste entière et un message le dit.
+- Pas encore suivis : les points accrochés aux sommets et aux arêtes de la pièce.
+- Tests : test_esquisse3d_suivi, tests/browser/suivi-3d.

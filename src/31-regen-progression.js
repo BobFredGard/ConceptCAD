@@ -173,7 +173,7 @@ function fondEnCours(){return fondActif>0;}
 function fondClone(){
   const c=JSON.parse(JSON.stringify(docSnapObj()));
   (doc.features||[]).forEach((f,i)=>{const g=c.features[i];if(g&&g.id===f.id){if(f._mesh)g._mesh=f._mesh;if(f._m)g._m=f._m;}});
-  return c;
+  return e3sHerite(c);
 }
 function fondAvec(clone,fn){
   // fn avec la copie pour document : rien de ce qu'elle fait ne compte comme une modification
@@ -191,7 +191,7 @@ function fondSonde(clone,cleOff){
     occRefSonde=S;
     try{
       try{rebuildHotes();}catch(e){}
-      try{if(typeof projPreUpdate==='function'&&projPreUpdate()&&typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();}catch(e){}
+      try{if(typeof projPreUpdate==='function'&&projPreUpdate()&&typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();e3sSuivre();}catch(e){}
     }finally{occRefSonde=null;}
   });
   return S.manque;

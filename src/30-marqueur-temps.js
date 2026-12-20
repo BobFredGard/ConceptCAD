@@ -207,6 +207,7 @@ function rebuildHotes(){
   // source déplacée par une projection ou une face porteuse laissait la copie périmée).
   // Garde par signature : seules les répétitions dont une source a changé sont refaites.
   try{if(typeof repSyncStale==='function'&&repSyncStale())resolveAllSketchHosts();}catch(e){}
+  try{e3sSuivre();}catch(e){} // esquisses 3D accrochées aux esquisses qui viennent de bouger (56-esquisse-3d-suivi)
   // V0.99.94 : fins de perçage prises sur une autre pièce de l'assemblage — plan relu après les hôtes
   // (l'axe du trou suit son esquisse), avant le rejeu (la clé du cache voit le nouveau plan)
   try{if(typeof asmUptoSyncAll==='function')asmUptoSyncAll();}catch(e){}
@@ -220,7 +221,7 @@ function rebuildInner2(projPass){
   // V0.94.6 : pièce finie gardée servie (20-75) : le document est celui qu'elle a vu, projections
   // comprises — rien à rejouer pour elles. Sinon l'entrée est abandonnée (rejeu normal).
   const pcOn=!projPass&&typeof pcServi!=='undefined'&&!!pcServi&&occHas()&&pcValide();
-  if(!projPass&&!pcOn){const _tq=performance.now();try{if(typeof projPreUpdate==='function'&&projPreUpdate()&&typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();}catch(e){}phAdd('proj',performance.now()-_tq);}
+  if(!projPass&&!pcOn){const _tq=performance.now();try{if(typeof projPreUpdate==='function'&&projPreUpdate()&&typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();e3sSuivre();}catch(e){}phAdd('proj',performance.now()-_tq);}
   if(!pcOn&&typeof pcServi!=='undefined')pcServi=null;
   // Snapshot du dernier état valide : commit si le rebuild aboutit, rollback sinon.
   const prevBodies=bodies,prevLive=occLive;

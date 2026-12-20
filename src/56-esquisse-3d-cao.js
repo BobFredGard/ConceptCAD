@@ -76,8 +76,8 @@ function e3cProjeter(e){
   const s=e3Cur(),n=s.lines.length+e3cEnts(s).length;e3cReprendre(h,e3Mode.aux===true);const ok=s.lines.length+e3cEnts(s).length>n;
   e3Refresh();e3Say(ok?'Repris : '+h.nom+'. Il est fixe. « Projeter » de nouveau pour un autre, ou Échap.':'Déjà dans l’esquisse.');
 }
-function e3cProjMaj(s){ // à la réouverture : les arêtes reprises suivent la pièce → nombre d'arêtes qui ont bougé
-  const L=s.lines.concat(e3cEnts(s)).filter(e3cSuivi);if(!L.length)return 0;
+function e3cProjMaj(s,quoi){ // à la réouverture : les arêtes reprises suivent la pièce → nombre d'arêtes qui ont bougé ; quoi(source) : celles-là seulement
+  const L=s.lines.concat(e3cEnts(s)).filter(e=>e3cSuivi(e)&&(!quoi||quoi(e.src)));if(!L.length)return 0;
   let n=0;const P0=JSON.stringify(s),but=new Map(),B=[];
   L.forEach(e=>{const D=e3cSrcDesc(e.src);if(!D)return;
     const t={pts:{},lines:[],ents:[],rels:[],seq:1},q=e3cFixe(t,D);if(!q||q.t!==e.t||(q.pts&&q.pts.length!==e.pts.length))return;
