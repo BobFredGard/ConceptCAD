@@ -33,8 +33,11 @@ Quatre espaces dans le bandeau supérieur : **CAO**, **FAO**, **PLAN** et **REND
 - **Annuler / Rétablir partout** (`Ctrl+Z` / `Ctrl+Y`) : CAO, esquisse, assemblage, FAO, PLAN et RENDU.
 - **Langue** (V1.32.0) : le bouton **FR / EN**, en haut à droite, passe l'interface en anglais ou en français.
   - Le changement est immédiat et le choix est gardé sur le poste ; au départ, l'interface est en français.
-  - Le fichier ne change pas : « Corps 1 » s'affiche « Body 1 », mais garde son nom. Les noms et les textes que vous écrivez ne sont pas traduits, le G-code non plus.
+  - Le fichier ne change pas : « Corps 1 » s'affiche « Body 1 », mais garde son nom. Les textes que vous écrivez ne sont pas traduits, le G-code non plus. Vos noms restent tels quels, sauf les noms de pièces courants : « Plaque de base » s'affiche « Base plate ».
   - Sur une planche, les intitulés du cartouche, des révisions et de la nomenclature suivent la langue, à l'écran comme à l'export ; vos textes restent tels quels.
+
+  ![L'interface en anglais : ruban, arbre et noms de fonctions traduits](../captures/interface-anglais.png)
+
 - **Apparence** (menu 🎨) :
   - **cinq thèmes** : Nuit, Graphite, Atelier, Clair, Contraste élevé ;
   - **quatre interfaces du futur** (partie « Interfaces du futur » du même menu) : c'est l'allure de toute l'application qui change, vue 3D comprise ; chacune a aussi **sa propre disposition**, celle de sa maquette (menu 🎨 › *Disposition de la maquette* décochée : disposition habituelle, couleurs gardées ; pour la Goutte, c'est la bulle qui la porte) :

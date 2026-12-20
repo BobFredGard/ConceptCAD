@@ -20,7 +20,7 @@ npx serve . -l 3000
 
 | Chemin | Rôle |
 |---|---|
-| `src/*.js` | **Les sources** : 296 fichiers concaténés dans l'ordre alphabétique (noyau, esquisse, fonctions 3D, assemblage, FAO découpée par domaine, mise en plan, rendu, interface téléphone `99-mobile*.js`). C'est ici qu'on travaille. |
+| `src/*.js` | **Les sources** : 297 fichiers concaténés dans l'ordre alphabétique (noyau, esquisse, fonctions 3D, assemblage, FAO découpée par domaine, mise en plan, rendu, interface téléphone `99-mobile*.js`). C'est ici qu'on travaille. |
 | `ConceptCAD.html` | **Livrable généré** par `node build.js`. On n'édite jamais son script à la main. |
 | `PostPro/` | Une fiche par machine (`siemens-630.js`, `siemens-1520.js`, `fagor-8065.js`). Nouvelle machine = copier une fiche, la modifier, `npm run build`. |
 | `tests/` | 524 suites Node lancées en parallèle (`npm run ci:full`), 345 rapides (`npm run ci`), non-régression des parcours FAO (`npm run parcours`), banc de sûreté (`npm run surete` : contrôle de la pièce, collisions, rapides dans la matière et programme final de chaque opération des exemples ; `-- --dossier <chemin>` pour d'autres pièces), tests de référence (`tests/oracle/`, [docs/oracle.md](../oracle.md)). |
@@ -61,3 +61,4 @@ Les captures du README et du manuel sont refaites par `npm run captures` (Chromi
 - `npm run langue` liste les textes sans traduction ; `npm run ci` échoue s'il en reste.
 - Texte identique en anglais, ou interne et jamais affiché : une ligne dans `tools/langue-identiques.txt`.
 - Un mot qui se traduit autrement selon l'endroit : `LANGUE_CONTEXTE`, dans `src/02-langue.js` ; pour un cas unique, `data-en="…"` sur l'élément.
+- Un nom que l'application fabrique (fonction, corps, esquisse) : sa forme dans `src/02-langue-noms.js`. Les autres noms du document ne sont jamais traduits, sauf la courte liste de pièces courantes du même fichier.

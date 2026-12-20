@@ -1,6 +1,8 @@
 # ConceptCAD
 
-**CAO paramétrique, assemblage, FAO, mise en plan et rendu, dans le navigateur.** Sur PC comme sur téléphone : rien à installer, pas de compte.
+**CAO paramétrique, assemblage, FAO, mise en plan et rendu, dans le navigateur.** Sur PC comme sur téléphone : rien à installer, pas de compte. En français ou en **anglais**.
+
+*Also in English: click the **FR / EN** button at the top right of the app.*
 
 [![▶ Lancer ConceptCAD dans le navigateur](https://img.shields.io/badge/%E2%96%B6%20Lancer%20ConceptCAD-dans%20le%20navigateur-2ea44f?style=for-the-badge)](https://bobfredgard.github.io/ConceptCAD/)
 
@@ -12,7 +14,11 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.32.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.32.2** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+
+> **V1.26 à V1.32 : en anglais, et des esquisses plus rapides à tracer.** Toute l'interface passe en **anglais** d'un clic, et le français reste la langue de départ. Dans l'esquisse à plat comme en 3D : **répétitions** en ligne, en grille, autour d'un centre ou en miroir, et accroches aux arêtes de la pièce et aux autres esquisses. L'esquisse 3D suit les esquisses où elle est accrochée, et le **lissage** se guide avec des courbes choisies une par une ([Esquisse](docs/manuel/esquisse.md), [Fonctions 3D](docs/manuel/fonctions-3d.md)).
+
+> **V1.14 à V1.25 : tôlerie, formes libres, portes et page 3D.** La forme 3D devient une **tôle pliée** avec son déplié, un **lissage** relie plusieurs sections, un **maillage** donne des formes libres. Le bâti en profilés reçoit ses **portes**, ses **vitres** et son plateau. Au RENDU : la **Vitrine** et la **page 3D** à poser sur un site ([Tôlerie](#tôlerie-et-dépliés), [Fonctions 3D](docs/manuel/fonctions-3d.md), [RENDU](docs/manuel/rendu.md)).
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -48,7 +54,8 @@ Une cote change : le solide, les parcours d'outil et les plans suivent.
 - **Bandeau du haut** :
   - les quatre espaces **CAO**, **FAO**, **PLAN** et **RENDU** ;
   - annuler, rétablir et les fichiers (nouveau, ouvrir, récents, enregistrer, dossier de projets) ;
-  - la **recherche de commandes** (`Ctrl+K`), **Régénérer**, le nom du document et la version.
+  - la **recherche de commandes** (`Ctrl+K`), **Régénérer**, le nom du document et la version ;
+  - les couleurs 🎨 et la **langue FR / EN**.
 - **Ruban** propre à chaque espace, rangé en groupes comme dans Fusion 360 :
   - le **nom d'un groupe** (Créer ▾, Modifier ▾…) ouvre la liste de toutes ses fonctions, avec leur raccourci clavier ;
   - l'**épingle 📌** choisit celles qui restent aussi dans le ruban.
@@ -67,11 +74,13 @@ Autres repères :
   - **Ctrl+Z / Ctrl+Y** annule et rétablit dans tous les espaces ;
   - un **clic long** liste tout ce qui est sous la souris, même caché.
 - **Recalcul** : il se fait en arrière-plan, et la vue continue de tourner.
-- **Langue** : français ou **anglais** (bouton FR / EN en haut à droite) ;
+- **Langue** : français ou **anglais**, changée sur le champ et gardée pour la fois suivante. Les fichiers sont les mêmes dans les deux langues ; le manuel est en français.
 - **Apparence** :
-  - **cinq thèmes** de couleurs ;
+  - **cinq thèmes** de couleurs et **quatre interfaces du futur** (Habitacle, Table holographique, Plan vivant, Goutte) ;
   - **quatre styles d'icônes** ;
   - des **fiches illustrées** qui s'animent au survol des icônes.
+
+![La même interface en anglais : plaque à perçages, arbre et ruban traduits](docs/captures/interface-anglais.png)
 
 Manuel : [Interface](docs/manuel/interface.md) · [Souris, clavier et doigts](docs/manuel/raccourcis.md)
 
@@ -79,16 +88,16 @@ Manuel : [Interface](docs/manuel/interface.md) · [Souris, clavier et doigts](do
 
 ![Espace CAO : plaque à perçages taraudés, lamés et fraisés](docs/captures/cao-percages.png)
 
-- **Esquisses** contraintes et cotées : le bandeau de choix guide le tracé, comme dans Fusion 360. On y trouve lignes, rectangles, cercles, arcs tangents, oblongs, splines et **texte** (toutes les polices). Le tracé s'accroche aux **arêtes de la pièce** et aux **autres esquisses**, à plat ou 3D, sans passer par Projeter (V1.28.0). Des formes s'y **répètent** en ligne, en grille, autour d'un centre ou en miroir, et un motif se répète à son tour (V1.29.0) ; pareil dans l'**esquisse 3D**, autour d'une ligne ou de l'autre côté d'un plan (V1.30.0).
-- **Esquisse 3D** : les outils de l'esquisse à plat, dans l'espace (V1.21.0) : lignes, arcs, cercles, **splines**, congés, contraintes (tangence, courbure, symétrie…) et cotes. Elle s'accroche aux **arêtes de la pièce** et aux **autres esquisses**, et ses traits se glissent à la souris (V1.27.0). Elle sert de chemin à un **balayage** ou de section à un **lissage**. En assemblage, l'outil simple pour un bâti en profilés ([voir plus bas](#esquisse-3d-et-bâtis-en-profilés)).
+- **Esquisses** contraintes et cotées : le bandeau de choix guide le tracé, comme dans Fusion 360. On y trouve lignes, rectangles, cercles, arcs tangents, oblongs, splines et **texte** (toutes les polices). Le tracé s'accroche aux **arêtes de la pièce** et aux **autres esquisses**, à plat ou 3D, sans passer par Projeter (V1.28.0). Des formes s'y **répètent**, à plat comme en 3D ([voir plus bas](#répétitions-dans-les-esquisses)).
+- **Esquisse 3D** : les outils de l'esquisse à plat, dans l'espace (V1.21.0) : lignes, arcs, cercles, **splines**, congés, contraintes (tangence, courbure, symétrie…) et cotes. Elle s'accroche aux **arêtes de la pièce** et aux **autres esquisses**, et ses traits se glissent à la souris (V1.27.0) ; quand ces esquisses changent, elle suit (V1.31.1). Elle sert de chemin à un **balayage** ou de section à un **lissage**. En assemblage, l'outil simple pour un bâti en profilés ([voir plus bas](#esquisse-3d-et-bâtis-en-profilés)).
 - **Maillage** (forme libre, V1.22.0) : une peau lisse tendue sur une cage de points que l'on déplace dans la vue, comme les formes de Fusion 360. Symétrie, plis vifs, coque creuse ; le résultat est un vrai solide, qui se perce et se découpe comme les autres.
 - **Paramètres et formules** (ƒx) dans tous les champs : CAO, FAO et plan.
 - **Fonctions à historique** :
-  - extrusion, révolution, balayage et lissage (avec courbes guides, choisies d'un clic dans la vue) ;
+  - extrusion, révolution, balayage et **lissage** guidé par des courbes ([voir plus bas](#lissage-et-courbes-guides)) ;
   - **perçages** lisses, lamés, fraisés et taraudés, aussi sur un cylindre ;
   - rainure de clavette et **gorge de joint torique** automatiques ;
-  - **congés exacts**, à rayon constant ou variable, et chanfreins ; un chanfrein qui bute sur une paroi s'arrête où la **fraise à chanfreiner** se dégage, comme usiné ;
-  - **tôlerie** : la forme 3D devient une tôle pliée, avec son déplié (DXF ou vue du plan) des dents d'assemblage et un fond détaché en option ;
+  - **congés exacts**, à rayon constant ou variable, **congé 3 faces** (le dessus d'une nervure devient un arrondi), et chanfreins ; un chanfrein qui bute sur une paroi s'arrête où la **fraise à chanfreiner** se dégage, comme usiné ;
+  - **tôlerie** : la forme 3D devient une tôle pliée, avec son déplié (DXF ou vue du plan), des dents d'assemblage et un fond détaché en option ([voir plus bas](#tôlerie-et-dépliés)) ;
   - coque, dépouille, filetage, scission, déplacement ou suppression de faces ;
   - **répétitions** linéaires, en grille, circulaires, en symétrie ou suivant un profil.
 - **Géométrie de construction** : plans, axes, points, repères.
@@ -117,6 +126,42 @@ Manuel : [Esquisse](docs/manuel/esquisse.md) · [Fonctions 3D](docs/manuel/fonct
 
 Manuel : [Cotes 3D](docs/manuel/cotes-3d.md)
 
+## Répétitions dans les esquisses
+
+![Esquisse à plat : une grille de quatre cercles répétée six fois autour du centre, avec l'aperçu orange et la barre de réglages](docs/captures/esquisse-repetition.png)
+
+- **En ligne, en grille, autour d'un centre ou en miroir** : touche `M`, un clic sur la forme, et l'aperçu orange suit les réglages. `Entrée` pose la répétition.
+- **Répétitions multiples** : un clic sur une copie reprend tout son motif. Une grille peut tourner autour d'un centre, puis passer en miroir.
+- **Les copies suivent l'original** : une cote, un congé ou un déplacement, et toutes changent. La quantité et le pas acceptent les formules ƒx.
+- **Retouches** : double-clic sur une copie pour changer les réglages, et on enlève ou remet un exemplaire d'un clic.
+- **Dans l'esquisse 3D aussi** : suivant X, Y, Z ou une ligne, autour d'un axe, ou de l'autre côté d'un plan ou d'une face.
+
+Manuel : [Esquisse](docs/manuel/esquisse.md)
+
+## Lissage et courbes guides
+
+![Lissage d'une trémie : deux sections rectangulaires reliées par quatre courbes guides, vertes dans la vue](docs/captures/lissage-guides.png)
+
+- **Relier des sections** : une forme lisse tendue entre deux contours fermés ou plus, dessinés sur des plans différents ; en matière ou en découpe.
+- **Courbes guides** : la surface suit des lignes, des arcs ou des splines d'une section à l'autre. Une seule tire un côté ; quatre pilotent toute la forme.
+- **Choisies une par une** dans la vue : orange = disponible, vert = prise. Une même esquisse, à plat ou 3D, peut en porter plusieurs.
+- **Tout suit** : une section ou une guide change, la forme se recalcule.
+
+Manuel : [Fonctions 3D](docs/manuel/fonctions-3d.md)
+
+## Tôlerie et dépliés
+
+![Le déplié d'un bac en tôle : contour, lignes de pli avec angle et rayon, dimensions du flan](docs/captures/tolerie-deplie.png)
+
+- **De la forme pleine à la tôle** : on clique la face qui reste à plat et les faces à laisser ouvertes ; épaisseur, rayon de pli et jeu des fentes au choix.
+- **Déplié** : la tôle à plat avec ses lignes de pli, ses angles et ses dimensions, en **DXF** pour la découpe ou sur un **plan**, seul ou avec les autres vues.
+- **À souder** : dents d'assemblage le long des bords, fond détaché, parois en plusieurs morceaux ; chaque morceau a son déplié.
+- **Une tôle importée en STEP** est reconnue, avec son épaisseur, et se déplie aussi.
+
+Plis droits seulement : pas de formes embouties ni de tôles roulées.
+
+Manuel : [Fonctions 3D](docs/manuel/fonctions-3d.md) · [PLAN](docs/manuel/plan.md)
+
 ## Esquisse 3D et bâtis en profilés
 
 ![Esquisse 3D d'un bâti : lignes dans l'espace, cotes, et la longueur passée de 1000 à 1200](docs/captures/esquisse3d.png)
@@ -140,12 +185,14 @@ Manuel : [Esquisse](docs/manuel/esquisse.md) · [Assemblage](docs/manuel/assembl
 <img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/e775dd9d-c943-4608-9c59-574f40386ff3" />
 
 - **Tout est composant**, comme dans Fusion 360 : pièces, sous-ensembles, fichiers liés ou dérivés, à n'importe quelle profondeur.
+- **Attraper une pièce** au clic gauche : elle suit la souris, dans la limite de ses liaisons, et les pièces liées bougent avec elle.
+- **Isoler** un composant, ou garder plusieurs **variantes d'affichage**, choisies vue par vue dans la mise en plan.
 - **Relations entre faces** : face contre face, cylindre dans cylindre, tangente, angle, parallèle. Elles sont gardées dans un historique d'étapes qu'on peut modifier.
 - **Dessiner d'après les autres pièces** :
   - projeter leurs arêtes, ou une face entière d'un clic, dans une esquisse ;
   - extruder ou percer **jusqu'à** une de leurs faces, arêtes ou sommets, avec un décalage + / −.
 - **Normalisés**, posés d'un clic dans tous les trous identiques :
-  - vis ISO et ANSI, bouchons, goupilles, clavettes, rondelles ;
+  - vis ISO et ANSI, **vis épaulées**, bouchons, goupilles, clavettes, rondelles ;
   - douilles Ensat, joints toriques, quadrilobes et racleurs ;
   - **engrenages** à vraie développante : roue, couronne, crémaillère, paire au bon entraxe.
 - **Gros STEP** insérés sans long blocage ; pour les très gros, une fenêtre avec maquette 3D fait choisir ce qu'on garde avant l'import. Pièces masquées, colorées, transparentes ou supprimées depuis l'arbre.
@@ -164,18 +211,22 @@ Manuel : [Assemblage](docs/manuel/assemblage.md)
 - **Posages** : repère d'usinage sur un des 27 points du brut ou du modèle. Brut en boîte, en cylindre, en vrai corps, ou **résultat d'un autre posage**. Usinage **3+2**.
 - **Opérations** :
   - Surfaçage, Contour, Découpe 3 tailles et Chanfrein, avec les **chanfreins auto** ;
+  - **Poches-îlots** : vide une poche autour de ses îlots en suivant les parois, avec une seule entrée par niveau ;
   - **Trochoïdal** : poches et rainures à pleine profondeur ;
   - **Fraisage auto** : ébauche et finitions posées en un clic, un outil par opération ;
   - **Perçage**, avec la gamme automatique des trous reconnus sur le modèle, une profondeur à la pointe, le volume de l'outil montré en rouge, et le **filetage à la fraise** des trous taraudés ;
-  - **Ébauche 3D** (Escargot, Contours, brut restant), **Finition** à crêtes constantes et Géodésique ;
+  - **Ébauche 3D** (Escargot, Contours, brut restant), **Finition 3D** à crêtes constantes, **Finition parois** et Géodésique ;
   - **Répétition** d'opérations.
+- **Sans les détails** : une case pour usiner comme si les perçages, les chanfreins ou certaines poches n'existaient pas.
+- **Brut restant** : une opération n'enlève que la matière laissée par les précédentes.
+- **À la bonne cote** : on tape l'écart mesuré sur la pièce, et l'opération se corrige.
 - **Point de départ** choisi en faisant glisser la fraise sur la pièce.
 - **Liaisons soignées** :
   - entrées et sorties en arc ;
   - congés en **G2 / G3** ;
   - la fraise reste en bas d'un niveau à l'autre ;
   - plus de rapides dans le vide.
-- **Simulation** de la matière enlevée, avec l'outil réel et le vrai brut, contrôle des collisions et temps estimé.
+- **Simulation** de la matière enlevée, avec l'outil réel et le vrai brut, une couleur par outil, contrôle des collisions et temps estimé. Chaque passe est aussi **vérifiée contre la forme de la pièce** à la fin du calcul.
 - **G-code Siemens 840D et Fagor 8065**, avec usinage grande vitesse HSC sur la Fagor. Les essais sur machine ont été faits sur une **Fagor 8065**.
 - **Tournage** (onglet Tournage du ruban FAO) : profil lu sur le modèle, dressage, chariotage, finition, perçage, alésage, gorges, filetage, tronçonnage, reprise de la 2e face, perçages hors axe à l'axe C ; simulation de la barre, programmes Fagor 8065 T et Siemens 840D T.
 - Les calculs se répartissent sur **les cœurs du processeur**, et la **carte graphique** aide l'ébauche et la finition 3D (Chrome et Edge, carte compatible).
@@ -188,7 +239,8 @@ Manuel : [FAO](docs/manuel/fao.md)
 
 - **Planches** A4 à A0, cartouche dessiné, nomenclature.
 - **Vues aux arêtes exactes**, calculées sur plusieurs cœurs : face, projections, ISO, caméra, auxiliaire, **coupe** (même brisée), détail, coupe locale. On peut aussi importer un DXF.
-- **Cotes qui suivent la pièce** : Ø, longueurs, angles, perçages cotés automatiquement, ordonnées, notes.
+- **Cotes qui suivent la pièce** : Ø, longueurs, angles, perçages cotés automatiquement, ordonnées, notes. Le bout d'une cote se glisse pour la raccrocher ailleurs.
+- **Assemblages** : bulles automatiques, colonnes de la nomenclature au choix, une hachure par pièce.
 - **Tolérances et marques** :
   - tolérances géométriques ISO 1101 et références ISO 5459 ;
   - états de surface ;
