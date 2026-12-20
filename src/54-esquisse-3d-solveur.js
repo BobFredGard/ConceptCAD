@@ -68,9 +68,9 @@ function e3FixedPts(sk,o){
 }
 function e3Solve(sk,o){
   /* amène les points là où tout est tenu. o : fix (points tenus en plus), lourd (point glissé : il cède le
-     moins), libre (pas d'attache), cons (équations en plus). → true ; sinon rien n'a bougé. */
+     moins), lourds (idem, plusieurs), libre (pas d'attache), cons (équations en plus). → true ; sinon rien n'a bougé. */
   o=o||{};
-  const C=e3Cons(sk,o).concat(o.cons||[]),fx=e3FixedPts(sk,o),P={},w=k=>fx.has(k)?0:k===o.lourd?1e-4:1;
+  const C=e3Cons(sk,o).concat(o.cons||[]),fx=e3FixedPts(sk,o),P={},w=k=>fx.has(k)?0:k===o.lourd||(o.lourds&&o.lourds.has(k))?1e-4:1;
   Object.keys(sk.pts).forEach(k=>{P[k]=sk.pts[k].slice();});
   const P0=o.ref||sk.pts;let best=1e99,dull=0;
   for(let it=0;it<80;it++){

@@ -77,10 +77,18 @@ V1.21.0. L'icône **Esquisse 3D** du mode CAO ouvre les outils de l'esquisse à 
 - **Le plan** : **Dessus**, **Face** ou **Droite**, dans la petite barre ou sur le repère au bout du tracé. **Sur une face** prend celui d'une face de la pièce. On peut en changer entre deux points.
 - **Tracer** : ligne, rectangle, oblong, cercle, polygone, arc, spline, texte, point. Les variantes (2 points, 3 points, tangent…) sont dans la petite barre, avec les valeurs à taper : une valeur tapée devient une cote.
 - **Spline** : points de passage ou points de contrôle, dans des plans différents. Clic droit ou `Entrée` pour finir, clic sur le premier point pour la fermer. Choisissez un de ses points pour lui ajouter une **poignée de tangence**.
+- **S'accrocher à ce qui existe** (V1.27.0) : extrémités, milieux, centres et traits des **autres esquisses** visibles, à plat ou 3D, et **arêtes de la pièce**. Le trait visé s'allume et son nom s'affiche à côté de la souris.
+  - Une esquisse cachée n'accroche pas : montrez-la avec son œil dans l'arbre. Une arête cachée derrière la pièce non plus.
+  - L'accroche donne la position du moment. Pour que le tracé suive les changements, passez par **Projeter** ou par une contrainte.
+  - **Choisir** un de ces éléments, pour une cote, une contrainte ou avec l'outil Sélection, le reprend dans l'esquisse en trait de construction fixe. Il suit sa source quand on rouvre l'esquisse.
+  - En assemblage, les arêtes des autres pièces s'accrochent et se reprennent aussi, là où elles sont : elles ne suivent pas.
 - **Contraintes** : choisissez les éléments puis la contrainte, ou l'inverse. Coïncident, suivant X, Y ou Z, parallèle, perpendiculaire, colinéaire, égal, symétrie, fixe, **tangence**, **courbure**, coaxial, milieu. Elles tiennent entre deux plans différents. Le panneau du trait choisi les montre ; la croix libère.
 - **Cotes** (`D`) : longueur, distance (directe ou le long de X, Y, Z), point à ligne, écart, angle, rayon, diamètre, décalage. Formules ƒx comme partout.
-- **Retoucher** : ajuster, décalage (traits d'un même plan), congé, chanfrein. Outil **Sélection** : glissez un point, un trait ou le tour d'un cercle.
-- **Projeter** reprend une arête de la pièce là où elle est ; elle suit la pièce quand on rouvre l'esquisse. **Intersection** pose la coupe d'une face ou de la pièce par le plan choisi ; elle ne suit pas la pièce.
+- **Retoucher** : ajuster, décalage (traits d'un même plan), congé, chanfrein. Outil **Sélection** : glissez un point ou un trait.
+- **Déplacer un trait** (V1.27.0) : glissez une ligne, une spline, un arc ou un cercle, il se déplace en entier comme dans l'esquisse à plat. Cela marche aussi avec un outil de tracé, tant que rien n'est commencé.
+  - Le déplacement se fait dans le plan que vous avez choisi ; sinon dans celui de la forme, ou celui que l'on voit le mieux. Le bandeau dit lequel.
+  - Contraintes et cotes tiennent. Un cercle dont le centre est fixe change de rayon.
+- **Projeter** reprend une arête de la pièce, ou un trait ou un point d'une autre esquisse, là où il est ; il suit sa source quand on rouvre l'esquisse. **Intersection** pose la coupe d'une face ou de la pièce par le plan choisi ; elle ne suit pas la pièce.
 - **Ensuite** : chemin d'un [balayage](fonctions-3d.md), section d'un lissage, ou lignes d'un bâti. La pièce se refait à la fermeture de l'esquisse.
 - **Pas repris de l'esquisse à plat** : centre de perçage et cotes ordonnées.
 

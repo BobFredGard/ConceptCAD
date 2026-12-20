@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1103 versions**, de `2026-09-28b` à `V1.26.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1104 versions**, de `2026-09-28b` à `V1.27.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13016,3 +13016,13 @@ Fred : « toutes les dents doivent être plus courtes de la moitié de l'épaiss
 - Répétitions, scripts et pilotage MCP (`guides` de l'opération loft) prennent les guides.
 - **Correctif** : déplacer un point de passage d'une spline ne recalculait pas la pièce. Cause : skSig (20-70) ignorait les points et poignées des splines.
 - Tests : test_lissage_guides (volumes connus, écart aux guides, refus, répétition, spline déplacée).
+
+## V1.27.0 - Esquisse 3D : accroches aux arêtes et aux autres esquisses, traits à glisser (20/12/2026)
+
+Fred : « elle ne reconnaît pas les points ou extrémités d'entités d'autres esquisses. […] Il faut que je puisse les sélectionner et m'accrocher à elles ! », « Il faut que je puisse déplacer une droite ou spline ou autre comme dans l'esquisse 2D »
+
+- **Accroches hors de l'esquisse** (56-esquisse-3d-dehors.js, mode CAO) : points, milieux, centres et traits des autres esquisses visibles, arêtes de la pièce, arêtes des autres composants en assemblage. Nom et surbrillance au survol. Ce qui est caché derrière la pièce n'attire pas. Avant, seuls les sommets de la pièce étaient connus.
+- **Choisir** un de ces éléments (Sélection, Cote, contraintes) le reprend en construction, fixe. **Projeter** prend aussi les traits et points des autres esquisses. Ce qui est repris suit sa source à la réouverture.
+- **Glisser un trait** le déplace en entier : ligne, spline, arc, cercle. **Cause** : le déplacement se faisait toujours dans le plan par défaut, vu par la tranche en vue de face ou de droite ; le trait partait en profondeur sans bouger à l'écran. Arc et cercle changeaient de rayon au lieu de bouger. Le plan est maintenant celui choisi, sinon celui de la forme, sinon le mieux vu. Possible aussi avec un outil de tracé, tant que rien n'est commencé.
+- L'outil simple de l'assemblage ne change pas.
+- Tests : tests/browser/accroches-3d (accroches, choix, contrainte, projection suivie ; glisser dans quatre vues, rectangle coté ou non).
