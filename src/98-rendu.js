@@ -23,7 +23,7 @@ const RD_DEF={amb:'studio',envRot:0,envInt:1,lum:1,fond:'degrade',fc1:'#f2f3f5',
   focale:50,ev:0,tons:'aces',res:'1080',ech:64,aretes:'non',solOn:true,solCol:'',miroir:true,ombreOn:true,ouv:0,map:0,moteur:'rapide',support:'',
   pDen:0.5,pHalo:0,pVig:0,pGrain:0,pCon:0,pSat:0,pTemp:0,calques:false}; // support : 98-rendu-scene (V0.14.0) ; p… finition, calques : 98-rendu-post (V0.15.0) // solCol '' = couleur du bas du fond ; ouv 0 = tout net ; map 0 = mise au point sur la cible ; moteur 'rayons' : 98-rendu-rayons
 const RD_AMB=[
-  ['studio','Studio (softbox)'],['clair','Studio lumineux'],['atelier','Atelier (lumière chaude)'],['exterieur','Extérieur (ciel)'],['noir','Scène noire (contre-jour)']];
+  ['vitrine','Vitrine (catalogue, page web)'],['studio','Studio (softbox)'],['clair','Studio lumineux'],['atelier','Atelier (lumière chaude)'],['exterieur','Extérieur (ciel)'],['noir','Scène noire (contre-jour)']];
 const RD_PREVIEW=64; // passes de l'aperçu
 let rd=null; // état de l'atelier ouvert (null = fermé)
 function rdSettings(){
@@ -55,6 +55,10 @@ function rdEnvDesc(amb){
     sky(new THREE.Color(0x2f5fb3).multiplyScalar(1.4),new THREE.Color(0xdde8f2).multiplyScalar(1.5),new THREE.Color(0x4a4236));
     panel(-45,50,40,5,5,120,0xfff2d6); // soleil
     key=[-45,50];
+  }else if(amb==='vitrine'){ // V1.23.0 : grands panneaux doux, lampe basse sur le côté — vue de catalogue et page web (98-rendu-web)
+    sky(new THREE.Color(0.42,0.43,0.45),new THREE.Color(0.2,0.205,0.215),new THREE.Color(0.05,0.052,0.056));
+    panel(90,62,30,30,9,3.4);panel(-140,30,30,16,24,4.5);panel(-60,16,30,12,20,1.6);panel(35,24,30,10,30,4);panel(130,14,30,40,5,2);
+    key=[-112,32];
   }else if(amb==='noir'){
     sky(0x050506,0x0b0b0d,0x020203);
     panel(160,20,30,7,44,24);panel(-160,20,30,7,44,24);panel(90,75,30,34,18,5);panel(-70,15,30,26,20,1.2);
@@ -315,12 +319,20 @@ function rdMirror(){ // passe reflet, avant chaque passe : caméra RÉELLE de la
   hid.forEach(o=>{o.visible=true;});
 }
 /* ── appareil photo ── */
+function rdNear(box,cam,R){
+  // Plan proche : 15 % de la profondeur du premier coin de la pièce (le sol passe devant elle). V1.23.0 — avant, une
+  // vue rapprochée (recul < 4 R) tombait à 0,025 mm : le tampon de profondeur, partagé entre 0,025 mm et 30 R,
+  // confondait sur une voiture des surfaces distantes de 15 cm (taches noires autour des vitres et des portes).
+  const d=new THREE.Vector3(0,0,-1).applyQuaternion(cam.quaternion),p=cam.position;let m=Infinity;
+  for(let i=0;i<8;i++)m=Math.min(m,((i&1?box.max.x:box.min.x)-p.x)*d.x+((i&2?box.max.y:box.min.y)-p.y)*d.y+((i&4?box.max.z:box.min.z)-p.z)*d.z);
+  return Math.max(R*0.002,m*0.15);
+}
 function rdFov(f){return 2*Math.atan(18/f/(16/9))*180/Math.PI;} // capteur 36 mm de large, cadre 16:9
 function rdApplyCam(){
   const st=rd.st,cam=rd.cam,R=rd.box.getSize(new THREE.Vector3()).length()*0.5||50;
   cam.fov=rdFov(st.focale);cam.aspect=16/9;
   const d=cam.position.distanceTo(rd.ctl.target);
-  cam.near=Math.max(0.05,d-R*4)*0.5;cam.far=d+R*30;cam.updateProjectionMatrix();
+  cam.near=rdNear(rd.box,cam,R);cam.far=d+R*30;cam.updateProjectionMatrix();
   rd.group.traverse(o=>{if(o.material)o.material.envMapIntensity=matEnvInt(o.material.metalness,st.envInt);}); // métaux : reflet minimum (V1.7.64)
 }
 function rdFocusDist(){ // distance de mise au point (mm) : point cliqué, sinon la cible
@@ -563,6 +575,8 @@ function rdPanel(){
   const card=el('div','panel rdCard');p.appendChild(card);rd.card=card;
   const head=el('div','rdHead');head.appendChild(el('p','panel-title','Paramètres — Rendu'));
   const x=el('button',null,'Fermer');x.title='Revenir à la modélisation (Échap)';x.onclick=rdClose;head.appendChild(x);card.appendChild(head);
+  const vit=el('button','rdB',rd.st.avant?'Revenir à mes réglages':'Vitrine');vit.style.cssText='width:100%;margin-top:8px;padding:6px';
+  vit.title='Vue de catalogue en un clic : lumière douce, fond clair, ombre au sol, sans arêtes (98-rendu-web)';vit.onclick=rwVitrine;card.appendChild(vit);
   // une seule page : un bloc encadré et titré par sujet (V0.11.2, habillage de la mise en plan)
   let pane=card;
   const row=(lab,...nodes)=>{const r=el('div','rdRow');r.appendChild(el('label',null,lab));nodes.forEach(n=>{if(n)r.appendChild(n);});pane.appendChild(r);return r;};
@@ -595,7 +609,7 @@ function rdPanel(){
     slider('Lampe','lum',0,3,0.05,v=>v.toFixed(2).replace('.',','),null);
     slider('Douceur','douceur',0,20,1,v=>v?String(v):'nette',null).title='Taille de la lampe : pénombre de l’ombre, calculée passe après passe';
     slider('Exposition','ev',-3,3,0.1,v=>(v>0?'+':'')+v.toFixed(1).replace('.',',')+' EV',null);
-    row('Tons',select([['aces','Film (ACES)'],['doux','Doux (Reinhard)'],['cine','Cinéon'],['lin','Neutre (linéaire)']],st.tons,v=>{st.tons=v;rdRefresh();}));
+    row('Tons',select([['aces','Film (ACES)'],['doux','Doux (Reinhard)'],['cine','Cinéon'],['lin','Neutre (linéaire)'],['neutre','Vitrine (couleurs fidèles)']],st.tons,v=>{st.tons=v;rdRefresh();}));
   }else if(t==='fond'){
     const fonds=[['degrade','Dégradé'],['uni','Uni'],['studio','Studio','Fond courbe de photographe (sol, gorge et mur d’un seul tenant), couleur du sol']]
       .concat(st.amb==='hdri'&&rdHdri?[['hdri','Image','L’image HDRI derrière la pièce']]:[]).concat([['transparent','Transp.','Transparent : PNG détouré']]);
@@ -696,6 +710,7 @@ function rdFoot(){
   const r=document.createElement('div');r.className='rdFootRow';
   const s=document.createElement('span');s.textContent=(st.res==='2160'?'3840 × 2160':'1920 × 1080')+' · '+(st.moteur==='rayons'?(RT_ECH[+st.ech]||512)+' échantillons':(+st.ech||64)+' passes')+(st.fond==='transparent'?' · détouré':'');r.appendChild(s);f.appendChild(r);
   const go=document.createElement('button');go.className='rdGo';go.textContent='Rendre et enregistrer le PNG';go.onclick=rdExport;f.appendChild(go);
+  rwPied(f); // page 3D pour un site (98-rendu-web)
   rd.msg=document.createElement('div');rd.msg.className='rdMsg';rd.msg.textContent=msg;f.appendChild(rd.msg);
 }
 function rdRelRow(el,select,rel0,dm,fn){
@@ -757,7 +772,7 @@ function rdOpen(){
   // clic droit sans glisser sur une pièce : son matériau (98-rendu-apparence) ; glissé : déplacer la vue
   canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(downR&&rd&&!rd.busy&&Math.hypot(e.clientX-downR.x,e.clientY-downR.y)<4){try{rdLookPick(e);}catch(err){}}downR=null;});
   canvas.addEventListener('pointerup',e=>{if(down&&rd&&!rd.busy&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<4){try{rdPick(e);rdPanel();}catch(err){}}down=null;});
-  rd={ov,view,canvas,panel,r,cam,ctl,cnt,scene:new THREE.Scene(),pmrem:new THREE.PMREMGenerator(r),st:rdSettings(),keyDir:[-55,45],drag:false,raf:0};
+  rd={ov,view,canvas,panel,r,cam,ctl,cnt,scene:new THREE.Scene(),pmrem:new THREE.PMREMGenerator(r),st:rwAvant(rdSettings()),keyDir:[-55,45],drag:false,raf:0};
   rdBuildObjects();rdBuildEnv();rdBackground();rdFloor();
   rdFromView();
   rdPanel();

@@ -36,13 +36,15 @@ const { NCPU, masque, lancerProc, tuer, coeursPE, ecrire } = require('./coeurs.c
 const PARTIES = {
   test_noms_barquette: ['a', 'b', 'c', 'd', 'e'],
   test_engrenages: ['a', 'b'],
+  test_noms_partout: ['4l', 'sauf-4l'],
 };
 // Suites très longues qui ne tournent QUE sur un cœur P, avec un délai à elles (ms) : sur un cœur E,
 // test_barquette_120 (~950 s sur P) dépassait les 20 min et bloquait chaque cpt depuis le 09/11.
 // 26/11 : ~38-39 min seule (V1.0.0 comme V1.0.16), plus de 40 min dans ci:full chargé → « livre »
 // arrêté ; délai porté à 75 min (Fred : « Yes, do it »). V1.0.18 : 20 modifications suffisent (voir
 // l'en-tête de la suite), ~4,5 min seule ; toujours sur cœur P, délai de 30 min.
-const SUR_P = { test_barquette_120: 30 * 60 * 1000 };
+// V1.23.0 : la Renault 4L de test_noms_partout (~5 min seule) dépassait les 10 min de ci:rapide.
+const SUR_P = { test_barquette_120: 30 * 60 * 1000, 'test_noms_partout:4l': 20 * 60 * 1000 };
 const DUREES = path.join(__dirname, '.durees.json');
 const sec = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
 
@@ -128,7 +130,7 @@ async function pool(SUITES, { titre, timeout }) {
   // tard, mais plus rapide) ne finirait avant celui-ci ; à défaut, la plus courte.
   function choisir(w) {
     const now = Date.now();
-    const interdit = e => !w.P && pcores && SUR_P[e.split(':')[0]] && ouvriers.some(o => o.P);
+    const interdit = e => !w.P && pcores && (SUR_P[e] || SUR_P[e.split(':')[0]]) && ouvriers.some(o => o.P);
     for (let i = 0; i < file.length; i++) {
       if (interdit(file[i])) continue;
       const d = est(file[i]);
@@ -153,7 +155,7 @@ async function pool(SUITES, { titre, timeout }) {
         }) : null);
       p.stdout.on('data', d => sortie.push(d));
       p.stderr.on('data', d => sortie.push(d));
-      const delai = SUR_P[s] || timeout;
+      const delai = SUR_P[e] || SUR_P[s] || timeout;
       let coupe = false;
       const minuterie = setTimeout(() => { coupe = true; sortie.push(Buffer.from('\n✗ délai dépassé (' + sec(delai) + ')\n')); tuer(p, w.aff); }, delai);
       p.on('close', code => {

@@ -225,6 +225,7 @@ const SUITES = [
   "test_repetition_fleches",
   "test_extrusion_focus_distance",
   "test_rendu_scene",
+  "test_rendu_web",
   "test_noms_globaux",
   "test_noms_socle",
   "test_noms_partout",

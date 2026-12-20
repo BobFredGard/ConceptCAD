@@ -231,3 +231,45 @@ test('vue CAO : matériaux réalistes, verre clair, verre déformant',async({pag
   await page.locator('#optEnv').selectOption('actuel');
   expect(err).toEqual([]);
 });
+
+// V1.23.0 — « Vitrine » (aller et retour) et « Exporter pour le web » : la page enregistrée est ouverte seule,
+// sans réseau, avec patine usée (attribut aUse, reliefs) et un verre ; elle dessine la pièce et tourne.
+test('atelier RENDU : Vitrine et page 3D pour un site',async({page,context})=>{
+  const err=await demarrerAxe(page);
+  const id=await page.evaluate(()=>bodyIdOfRuntime(bodies.find(b=>!b.ghost&&b.shape)));
+  await page.evaluate(i=>setRenderLook(i,'peint-laque',null,{t:'sable',p:'usee'}),id);
+  await page.evaluate(()=>rdOpen());
+  await page.waitForFunction(()=>rd&&rd.acc&&rd.acc.n>0);
+  const avant=await page.evaluate(()=>JSON.stringify(rd.st));
+  await page.getByRole('button',{name:'Vitrine',exact:true}).click();
+  expect(await page.evaluate(()=>[rd.st.amb,rd.st.tons,rd.st.aretes,rd.st.focale].join())).toBe('vitrine,neutre,non,45');
+  await page.evaluate(()=>{rdClose();rdOpen();}); // fermer l'atelier ne perd pas les réglages d'avant
+  await page.getByRole('button',{name:'Revenir à mes réglages'}).click();
+  expect(await page.evaluate(()=>JSON.stringify(rd.st)),'réglages rendus').toBe(avant);
+  // Vitrine, puis une pièce qui ramène son environnement : tons, exposition et focale reviennent aussi
+  expect(await page.evaluate(()=>{const a=Object.assign({},rd.st);rwVitrine();const s=Object.assign({},rd.st);VENV_DOC_KEYS.forEach(k=>{s[k]=a[k];});return JSON.stringify(rwAvant(s))===JSON.stringify(a);}),'environnement d’une autre pièce').toBe(true);
+  await page.getByRole('button',{name:'Revenir à mes réglages'}).click();
+  await page.getByRole('button',{name:'Vitrine',exact:true}).click();
+  await page.waitForFunction(()=>rd.acc.n>=8);
+  expect((await imageAtelier(page)).part,'pièce visible en Vitrine').toBeGreaterThan(0.02);
+  const [dl]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Exporter pour le web'}).click()]);
+  expect(dl.suggestedFilename()).toBe('axe-3d.html');
+  await expect(page.getByLabel('Code à coller dans la page du site')).toHaveValue(/^<iframe src="axe-3d\.html"/);
+  const html=fs.readFileSync(await dl.path(),'utf8');
+  const p2=await context.newPage(),err2=[],dem=[];
+  p2.on('pageerror',e=>err2.push(e.message));p2.on('console',m=>{if(m.type()==='error')err2.push(m.text().slice(0,300));});
+  p2.on('request',r=>{if(!/^(data|blob):/.test(r.url()))dem.push(r.url());});
+  await p2.route('**/axe-3d.html*',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}));
+  await p2.goto('/axe-3d.html?rotation=0');
+  await p2.waitForFunction(()=>window.vue3d&&document.querySelector('#vue.pret'),null,{timeout:60000});
+  const part=()=>p2.evaluate(()=>{ // part de pixels couverts par la pièce, lue juste après un dessin
+    const {R,S,cam}=vue3d;R.render(S,cam);const c=document.createElement('canvas');c.width=96;c.height=54;const x=c.getContext('2d');x.drawImage(R.domElement,0,0,96,54);
+    const d=x.getImageData(0,0,96,54).data;let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>250)n++;return n/(96*54);});
+  expect(await part(),'pièce dessinée dans la page').toBeGreaterThan(0.02);
+  const p0=await p2.evaluate(()=>vue3d.cam.position.toArray());
+  await p2.locator('#vue').focus();await p2.keyboard.press('ArrowRight');
+  expect(await p2.evaluate(a=>vue3d.cam.position.distanceTo(new THREE.Vector3(...a)),p0),'la flèche tourne la pièce').toBeGreaterThan(1);
+  expect(dem.filter(u=>!/axe-3d\.html|favicon/.test(u)),'aucun autre fichier demandé').toEqual([]);
+  expect(err2.filter(t=>!/favicon|404/.test(t))).toEqual([]);
+  expect(err).toEqual([]);
+});

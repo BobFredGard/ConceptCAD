@@ -45,7 +45,10 @@ const RP_FINAL=[
   '  const mat3 I = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));',
   '  const mat3 O = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));',
   '  c *= 1.0 / 0.6; c = I * c; c = rpRrt(c); c = O * c; return clamp(c, 0.0, 1.0); }',
-  'vec3 rpTone(vec3 c){ if(uTone < 0.5) return rpAces(c); if(uTone < 1.5) return clamp(c / (1.0 + c), 0.0, 1.0);',
+  'vec3 rpNeutre(vec3 c){', // « Khronos PBR Neutral » : couleurs tenues jusqu'aux reflets (NeutralToneMapping de three, V1.23.0)
+  '  float x = min(c.r, min(c.g, c.b)); c -= x < 0.08 ? x - 6.25 * x * x : 0.04; float p = max(c.r, max(c.g, c.b)); if(p < 0.76) return max(c, 0.0);',
+  '  float n = 1.0 - 0.0576 / (p - 0.52); c *= n / p; return mix(c, vec3(n), 1.0 - 1.0 / (0.15 * (p - n) + 1.0)); }',
+  'vec3 rpTone(vec3 c){ if(uTone > 3.5) return clamp(rpNeutre(c), 0.0, 1.0); if(uTone < 0.5) return rpAces(c); if(uTone < 1.5) return clamp(c / (1.0 + c), 0.0, 1.0);',
   '  if(uTone < 2.5){ c = max(vec3(0.0), c - 0.004); return pow((c * (6.2 * c + 0.5)) / (c * (6.2 * c + 1.7) + 0.06), vec3(2.2)); } return clamp(c, 0.0, 1.0); }',
   'vec3 rpSrgb(vec3 c){ c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }',
   'vec3 rpLin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }',
@@ -114,7 +117,7 @@ function rpRender(P,src,w,h,o){
 function rpHex(c,h){const v=parseInt(String(h).slice(1),16)||0;c.setRGB(((v>>16)&255)/255,((v>>8)&255)/255,(v&255)/255);}
 function rpOpts(premul,den){ // réglages de l'atelier → rpRender
   const st=rd.st;
-  return {premul,den:den?+st.pDen:0,halo:+st.pHalo,expo:Math.pow(2,st.ev),tone:{aces:0,doux:1,cine:2,lin:3}[st.tons]||0,
+  return {premul,den:den?+st.pDen:0,halo:+st.pHalo,expo:Math.pow(2,st.ev),tone:{aces:0,doux:1,cine:2,lin:3,neutre:4}[st.tons]||0,
     bg:st.fond==='transparent'?2:st.fond==='degrade'||st.fond==='studio'?1:0,c1:st.fc1,c2:st.fc2,
     vig:+st.pVig,grain:+st.pGrain,con:+st.pCon,sat:+st.pSat,temp:+st.pTemp};
 }

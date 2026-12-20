@@ -3,6 +3,7 @@
 # RENDU
 
 Une image soignée de la pièce ou de l'assemblage, en **1920×1080 ou 4K**, enregistrée en PNG. L'atelier a sa propre scène : la vue CAO n'est jamais touchée. Ses réglages servent aussi au **rendu direct** de la vue CAO / FAO.
+- **Vitrine** (bouton en haut du panneau) : une vue de catalogue en un clic — lumière douce, fond clair, ombre au sol, sans arêtes. Un second clic rend vos réglages.
 - **Deux moteurs**, tous deux sur la carte graphique :
   - **Rapide** : l'image s'affine passe après passe, quelques secondes ;
   - **Lancer de rayons** (three-gpu-pathtracer) : lumière renvoyée, reflets entre pièces, vrai verre ; 128, 512 ou 2048 échantillons pour l'image finale, chargé seulement quand on le choisit.
@@ -10,7 +11,7 @@ Une image soignée de la pièce ou de l'assemblage, en **1920×1080 ou 4K**, enr
   - **couches** : paillettes sous vernis, irisation (titane bleui, peinture nacrée) ;
   - **reliefs procéduraux** : brossé, sablé, moleté, bois ;
   - **patine** par corps : taches de teinte, usure des arêtes vives, salissure des creux, de légère à très usée.
-- **Ambiances** générées à la volée (studio, studio lumineux, atelier, extérieur, scène noire), ou **image HDRI importée** (`.hdr`, `.exr`) dont le soleil porte l'ombre ; gardée par le navigateur, jamais dans le fichier. Avec **« Reflets » à 0**, une pièce en métal garde un reflet minimum : elle ne devient plus noire (V1.7.64).
+- **Ambiances** générées à la volée (vitrine, studio, studio lumineux, atelier, extérieur, scène noire), ou **image HDRI importée** (`.hdr`, `.exr`) dont le soleil porte l'ombre ; gardée par le navigateur, jamais dans le fichier. Avec **« Reflets » à 0**, une pièce en métal garde un reflet minimum : elle ne devient plus noire (V1.7.64).
 - **Fond** : dégradé, uni, transparent (PNG détouré), **studio courbe** ou l'HDRI elle-même.
 - **Sol** : miroir, ombre réglable, et **80 supports** à l'échelle réelle, avec galerie de vignettes.
   - Pierre, bois, carrelage, métal, peintures mates, satinées, brillantes et métallisées, textiles, verres dépolis, LED, atelier.
@@ -21,6 +22,12 @@ Une image soignée de la pièce ou de l'assemblage, en **1920×1080 ou 4K**, enr
 - **Environnement par pièce** : chaque pièce est enregistrée avec son ambiance, son fond, son sol, ses reflets et son support, et les retrouve à l'ouverture ; en assemblage, chaque composant garde le sien.
 - **Finition** : débruitage (lancer de rayons), halo, vignettage, grain, contraste, saturation, température ; préréglages Neutre, Photo, Cinéma.
 - **Calques séparés** au choix : une archive `.zip` avec l'image finale, le masque, la profondeur, les normales, une couleur par corps et l'ombre seule, prêts pour la retouche.
+- **Exporter pour le web** (bas du panneau) : une page 3D à poser dans un site, en un seul fichier qui n'a besoin de rien d'autre.
+  - La pièce seule, avec ses matières, la lumière, le fond, l'ombre et la vue de l'atelier. On la tourne et on zoome, à la souris ou au doigt.
+  - Déposer le fichier sur le site, puis coller le code affiché sous le bouton (« Copier le code »).
+  - À ajouter après le nom du fichier : `?fond=transparent` garde le fond du site, `?rotation=0` arrête la rotation automatique ; les deux : `?fond=transparent&rotation=0`.
+  - Différences avec l'image : verres simplifiés, pas de miroir, de support ni de finition (halo, grain…) ; une image HDRI est remplacée par « Studio lumineux ».
+  - La page contient la forme de la pièce en triangles : qui l'ouvre peut la récupérer. Les noms des corps n'y sont pas.
 
 ---
 

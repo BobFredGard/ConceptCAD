@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.22.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.23.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -203,6 +203,7 @@ Manuel : [PLAN](docs/manuel/plan.md)
 - Images réalistes en 1920×1080 ou en 4K.
 - **Deux moteurs** : rapide, ou lancer de rayons (reflets entre pièces, vrai verre).
 - Matériaux choisis au clic droit sur chaque pièce, reliefs (brossé, sablé, moleté), patine, ambiances, 80 sols, appareil photo réglable.
+- **Page 3D pour un site** : la pièce et ses matières dans un seul fichier, à poser dans une page web.
 - **Rendu direct** : la vue CAO ou FAO prend les matériaux de l'atelier, en temps réel.
 
 Manuel : [RENDU](docs/manuel/rendu.md)

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1097 versions**, de `2026-09-28b` à `V1.22.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1098 versions**, de `2026-09-28b` à `V1.23.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12961,3 +12961,15 @@ Fred (carrosserie de la Renault 4L) : « Si il le faut, crée un module de MESH 
 - Sans noyau : peau en triangles ; noyau en cours de chargement : la pièce l'attend, comme pour un lissage.
 - Non repris : répétition d'un maillage, ajout ou retrait d'une face à la souris.
 - Tests : test_maillage (cube à arêtes vives exact, galet, symétrie, coque, pli, découpe, refus).
+
+## V1.23.0 - RENDU : Vitrine, page 3D pour un site, fin des taches noires (20/12/2026)
+
+Fred : « Construire une version à intégrer dans un site web, vue 3D uniquement avec rendu des matières », « comment fait-on pour avoir ce type de rendu dans ConceptCAD? », « Oui, ajoute-les »
+
+- Taches noires autour des vitres et des portes de la Renault 4L : en vue rapprochée (recul < 4 R), le plan proche de l'atelier tombait à 0,025 mm pour un plan lointain de 60 m ; à 8 m, des surfaces distantes de 15 cm étaient confondues. Il suit maintenant la profondeur de la pièce (`rdNear`).
+- « Vitrine » : ambiance et tons du même nom (Khronos PBR Neutral), fond clair, ombre, sans arêtes ; un second clic rend les réglages d'avant.
+- « Exporter pour le web » (`98-rendu-web.js`) : une page HTML autonome (4L : 385 000 triangles, 3,1 Mo) avec les matières, reliefs, patines, ambiance, tons, fond, ombre et vue de l'atelier ; code `<iframe>` à copier. Options `?fond=transparent` et `?rotation=0`.
+- Non repris dans la page : miroir, supports, finition, réfraction des verres, image HDRI (remplacée par Studio lumineux).
+- Les réglages d’avant « Vitrine » sont gardés avec les autres : fermer l’atelier ou la page ne les perd pas.
+- `test_noms_partout` dépassait 10 min à cause de la Renault 4L : pièce calculée une fois de moins, et lancée à côté des autres exemples.
+- Tests : test_rendu_web, tests/browser/rendu.
