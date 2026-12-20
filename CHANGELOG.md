@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1085 versions**, de `2026-09-28b` à `V1.15.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1086 versions**, de `2026-09-28b` à `V1.16.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12834,3 +12834,18 @@ je pourrais aussi définir leur écartement grâce au système de blocage des po
 - Sans droite « Charnière », un bâti est calculé comme avant.
 - Estimé : place en largeur de la serrure « Multi Use ». Pas fait : ouverture de la porte, vitres, fermetures FlexLink.
 - Tests : test_bati_portes (huit bâtis dans le noyau, aucune interférence), tests/browser/bati-portes.
+
+## V1.16.0 - Icône « Portes » et vitres du bâti (20/12/2026)
+
+Fred : « un icône "Portes" qui placerait automatiquement des portes dans la zone indiquée à la souris », « symétriques ou de largeurs
+différentes et équipées de vitres aussi », « il faut garder les 2 possibilités », « découpes pour le passage de cornières »
+
+- Commande « Portes » (48-composants-rexroth-bati-ouvertures) : ouvertures dessinées dans la vue, pose au clic, reprise, retrait.
+- `batOuvertures` (48-composants-rexroth-bati-vitres) : rectangles vides bordés de quatre lignes ; `p.baies` les garde en fractions de
+  l'encombrement. Chaque ouverture équipée devient une droite « Charnière » calculée : même calcul que celle de l'esquisse 3D, qui reste.
+- Vitres (catégorie « Vitres », clé PANNEAU|) : prise dans la rainure du catalogue Rexroth, estimée en FlexLink ; coins découpés autour
+  des équerres visibles, cachées, et des montants qui passent dans l'angle ; profil de bordure et découpes dans la liste de coupe.
+- Téléphone : fenêtre en bas d'écran, bâti visible au-dessus.
+- Vue de très loin (grand bâti, écran étroit) : plus rien n'est coupé au-delà de 5 m (`viewNearFit`, 10-scene-3d).
+- Pas fait : vitres sur tasseaux (Variofix, multibloc), ouverture des portes.
+- Tests : test_bati_vitres (14 bâtis dans le noyau, 56 vitres, aucun contact), tests/browser/bati-ouvertures.

@@ -357,8 +357,12 @@ function viewNearBox(RS){ // boîte de ce qui est affiché : corps, assemblage, 
 function viewNearFit(RS){
   if(!camera||!camera.isPerspectiveCamera||!controls)return;
   const k=Math.max(1,Math.tan(25*Math.PI/180)/Math.tan((camera.fov||50)*Math.PI/360));
-  if(k<1.5)return; // perspective ordinaire : réglage de camFovApply
   const dist=camera.position.distanceTo(controls.target);
+  if(k<1.5){ // perspective ordinaire : réglage de camFovApply ; V1.16.0 : vue de très loin (grand bâti, téléphone), la coupe à 5 m recule aussi
+    const far=dist>1600?dist*3:0,fr=Math.max(5000*k,far),nr=0.1*k*fr/(5000*k);
+    if(Math.abs(camera.far-fr)>1e-6*fr||Math.abs(camera.near-nr)>1e-6*nr){camera.near=nr;camera.far=fr;camera.updateProjectionMatrix();}
+    return;
+  }
   if(!(dist>0))return;
   const d0=dist*Math.tan((camera.fov||50)*Math.PI/360)/Math.tan(viewFov*Math.PI/360); // recul de la vue ordinaire
   let nr=dist-Math.max(d0,1),fr=5000*k;

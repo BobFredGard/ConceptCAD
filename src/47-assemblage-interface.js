@@ -484,6 +484,7 @@ function asmClick(e){
   asmMeasStop(true);
   if(asmAlignPickAt(e))return; // commande Aligner : clic = repère (48)
   if(asmRelPickAt(e))return; // commande Relations : clic = face ou plan (48-assemblage-relations)
+  if(batOuvClic(e))return; // commande Portes : ouverture du bâti (48-composants-rexroth-bati-ouvertures)
   if(stdHolePickAt(e))return; // composants normalisés : pose sur des trous (48)
   const id=asmPickAt(e);
   if(id&&asmSelClick(id,e))return;
@@ -550,6 +551,7 @@ function asmKey(e){
   if(e.key==='Escape'&&asmRel){asmRelCancel();return true;}
   if(e.key==='Enter'&&asmRel){e.preventDefault();asmRelCommit();return true;}
   if(e.key==='Escape'&&stdHolePick){stdHoleCancel();return true;}
+  if(e.key==='Escape'&&batOuv){batOuvDlg();return true;} // commande Portes : fermer
   if(e.key==='Escape'&&asmAnim){asmAnimStop();return true;} // animation d'une liaison (48)
   if(e.key==='Escape'){
     if(asmSelId){asmSelId=null;asmDraw();renderTree();renderProps();}

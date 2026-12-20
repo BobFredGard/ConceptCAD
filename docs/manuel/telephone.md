@@ -26,6 +26,7 @@ Sur un appareil tactile à petit écran, ConceptCAD passe tout seul en **interfa
   - **Fin**, un appui long, ou toucher le bout de la ligne : fin de la suite. Glisser ailleurs tourne la vue, deux doigts la zooment et la déplacent.
   - Touchez une valeur pour la changer. **Cote**, **∥**, **⊥** et **=** s'utilisent comme sur PC ; 🗑 efface la ligne ou la cote choisie.
   - **Charn.** : la droite « Charnière » d'une porte (V1.15.0).
+  - **Portes et vitres** (V1.16.0) : une fois le bâti créé, dans le panneau de l'esquisse 3D ; touchez une ouverture.
   - **✔ Terminer**, puis **Bâti en profilés** dans le panneau : le bâti se construit et la vue se cadre dessus.
 - **Activation** : automatique. `?mobile=1` force l'interface téléphone, `?mobile=0` l'interface bureau, `?mobile=auto` revient à la détection ; le choix est mémorisé. Sur un téléphone en interface bureau, un bouton « Interface téléphone » permet d'y revenir.
 - Le premier lancement télécharge le noyau OCCT (≈ 43 Mo, puis en cache) : à faire de préférence en Wi-Fi.

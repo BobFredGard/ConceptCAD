@@ -18,7 +18,8 @@ const BAT_INB={6:'6 / 6',8:'R 8 / 8',10:'R 10 / 10'};
 const BAT_ART={'6-20':{art:'20x20'},'8-30':{art:'30x30',ver:'30x30v'},'10-40':{art:'40x40',ver:'40x40v'},'10-45':{art:'45x45',ver:'45x45v'},'10-60':{art:'60x60'}};
 const BAT_DEF={fix:'art',src:'box',L:1000,P:600,H:800,bas:100,etages:0,inter:0,non:[],serie:'10-45',montant:'45x45L',traverse:'45x45L',renfort:'45x45L',
   mode:'montants',turn:false,eq:'une',eqT:'',four:'kit',pieds:true,caps:'non',
-  porte:'',charn:'',nch:'',ferm:'',ecart:'',poig:'',cale:'cadre',cote:''}; // portes : 48-composants-rexroth-bati-portes
+  porte:'',charn:'',nch:'',ferm:'',ecart:'',poig:'',cale:'cadre',cote:'', // portes : 48-composants-rexroth-bati-portes
+  baies:[],vep:'',vmat:'pmma',vjeu:2,vport:false}; // ouvertures équipées à la souris, vitres : 48-composants-rexroth-bati-vitres
 const BAT_TOL=0.05;
 let batUi=null;
 /* V1.9.2 : ce qui change d'une marque à l'autre (tables FlexLink : 48-composants-rexroth-flexlink) */
@@ -61,7 +62,7 @@ function batP(o){
   if(!flx){const f=rexBrkRow(p.eqT)[8][slot];if(!f[p.four]||/810$/.test(p.four))p.four=['kit','dl','solo'].find(k=>f[k]);}
   p.turn=!!p.turn;p.pieds=!!p.pieds;
   p.non=Array.isArray(p.non)?p.non.filter(x=>typeof x==='string'):[]; // esquisses écartées : une nouvelle compte d'office
-  return batPorteP(p);
+  return batVitP(batPorteP(p));
 }
 function batNorm(b){
   // doc.bati relu d'un fichier
@@ -271,7 +272,7 @@ function batCalc(raw,o){
             if(mem.some(m=>batBoxHit(m.box,box))||kept.some(b=>batBoxHit(b,box)))return;
             kept.push(box);
           }
-          parts.push({k:'brk',sp:brk,fr});k++;
+          parts.push({k:'brk',sp:brk,fr,g:{o:V.add(O,V.mul(w3,c)),x:inn,z:q.z,A,B,W:int?0:W,int}});k++; // g : coin, pour les découpes des vitres
         });
         if(k)n++;
       });
@@ -284,6 +285,7 @@ function batCalc(raw,o){
     if(cach)warns.push({lvl:'ok',txt:cach+' équerre(s) intérieure(s), cachée(s) dans la rainure, là où la porte prend la place.'});
     if(none)warns.push({lvl:'warn',txt:none+' jonction(s) sans équerre : pas la place, ou pas de rainure en face.'+(PO.did?' Autour d’une porte, il faut une fixation qui ne dépasse pas dans l’ouverture.':'')});
   }
+  if(PO.vit.length||PO.fixe.length)batVitres(mem,parts,p,PO,warns,cells,openAt);
   // ── pieds : sous les montants qui touchent le bas ; caches : bouts libres restants
   const low=Math.min(...mem.filter(s=>s.role==='montant'&&!s.porte&&s.end[0].free).map(s=>s.a[2]+s.z0)),foot=new Set();
   if(p.pieds){
@@ -303,17 +305,18 @@ function batCalc(raw,o){
     const z=e?s.d:s.d.map(v=>-v),o=V.add(s.a,V.mul(s.d,e?s.z1:s.z0));
     c.forEach(q=>parts.push({k:'cap',sp:q.sp,fr:{o:V.add(o,V.mul(s.y,q.dy)),x:s.x,y:V.cross(z,s.x),z}}));
   }));
-  return {p,parts,warns,mem,obl,renforts:mem.some(s=>s.role==='renfort')};
+  return {p,parts,warns,mem,obl,ko:PO.ko,renforts:mem.some(s=>s.role==='renfort')};
 }
 /* ── liste de coupe ── */
 function batRows(list){
   // [{sp, qty}] → {prof:[…], acc:[…], notes, m (mètres), kg (profilés)}
   const by=new Map();list.forEach(q=>{const r=by.get(q.sp.key);if(r)r.qty+=q.qty||1;else by.set(q.sp.key,{sp:q.sp,qty:q.qty||1});});
-  const prof=[],acc=[],taps={},prep={},vis={};
+  const prof=[],acc=[],taps={},prep={},vis={},bord={},dec=[];
   by.forEach(({sp,qty})=>{
     const refs=sp.ref||sp.key.split('|').filter(x=>/^3842\d{6}$/.test(x)).map(prfRef).join(' + ');
     Object.keys(sp.mount||{}).forEach(k=>{vis[k]=(vis[k]||0)+sp.mount[k]*qty;});
     if(sp.prf)prof.push({desig:sp.prf.desig,ref:sp.prf.maker==='FlexLink'?prfRow(sp.prf.desig)[4]:prfRef(sp.prf.ref),flx:sp.prf.maker==='FlexLink',L:sp.prf.L,a1:Math.abs(sp.prf.a1),a2:Math.abs(sp.prf.a2),par:sp.prf.a1*sp.prf.a2>0,qty,m:sp.prf.L*qty/1000,kg:sp.prf.kg*sp.prf.L*qty/1000});
+    else if(sp.vit){acc.push({name:sp.name,ref:refs,qty});bord[sp.vit.ref]=(bord[sp.vit.ref]||0)+sp.vit.bord*qty;const t=vitTexte(sp.vit.cut);if(t)dec.push('Découpes (largeur × hauteur, depuis le coin) de la vitre '+stdF(sp.vit.W)+' × '+stdF(sp.vit.H)+' : '+t+'.');}
     else if(sp.art){ // un même raccord réglé à plusieurs angles : une seule ligne
       const r=acc.find(x=>x.ref===refs);if(r)r.qty+=qty;else acc.push({name:sp.art.nom,ref:refs,qty});
       if(sp.art.prep)prep[sp.art.prep]=(prep[sp.art.prep]||0)+qty;
@@ -321,7 +324,7 @@ function batRows(list){
   });
   prof.sort((a,b)=>a.desig.localeCompare(b.desig)||b.L-a.L);acc.sort((a,b)=>a.name.localeCompare(b.name));
   return {prof,acc,notes:Object.keys(taps).map(M=>'À tarauder '+M+' : un bout (alésage central) de '+taps[M]+' montant(s), pour les pieds.').concat(
-      prep.M12?['À tarauder M12 : '+prep.M12+' bout(s) de renfort, pour les raccords articulés.']:[],prep.M8?['À tarauder M8 : '+prep.M8+' bout(s) de renfort, pour les supports articulés.']:[],Object.keys(vis).length?['Visserie FlexLink à commander en plus : '+Object.keys(vis).map(k=>vis[k]+' '+k).join(', ')+'.']:[],prep.D11?['À percer Ø11 : '+prep.D11+' bout(s) de renfort, avec un connecteur 3 842 555 590 chacun (à ajouter à la commande).']:[]),
+      prep.M12?['À tarauder M12 : '+prep.M12+' bout(s) de renfort, pour les raccords articulés.']:[],prep.M8?['À tarauder M8 : '+prep.M8+' bout(s) de renfort, pour les supports articulés.']:[],Object.keys(vis).length?['Visserie FlexLink à commander en plus : '+Object.keys(vis).map(k=>vis[k]+' '+k).join(', ')+'.']:[],prep.D11?['À percer Ø11 : '+prep.D11+' bout(s) de renfort, avec un connecteur 3 842 555 590 chacun (à ajouter à la commande).']:[],Object.keys(bord).map(k=>'Profil de bordure des vitres, réf. '+k+' : '+stdF(+bord[k].toFixed(1))+' m, à couper sur place.'),dec),
     m:prof.reduce((s,r)=>s+r.m,0),kg:prof.reduce((s,r)=>s+r.kg,0)};
 }
 function batTreeList(cid){
@@ -375,7 +378,7 @@ function batApply(owner,o,cid,suit){
   const calc=batCalc(batSegs(owner,batP(o),suit),o),p=calc.p;if(!calc.mem.length)return null;
   let c=cid&&asmComp(cid);if(c&&!(c.doc&&c.doc.bati))c=null;
   const fresh=!c,box=p.src==='box',L=asmLinkOwner(owner);
-  asmPush(fresh?'bâti':'mise à jour du bâti',(box||suit?[owner.id]:[]).concat(c?[c.id]:[]));
+  asmPush(fresh?'bâti':'mise à jour du bâti',((box&&!suit)||suit?[owner.id]:[]).concat(c?[c.id]:[]));
   if(fresh){
     let k=1;while(asm.comps.some(x=>x.name==='Bâti '+k))k++;
     c={id:uid('cp'),kind:'comp',name:'Bâti '+k,doc:asmEmptyDoc('Bâti '+k),occ:[],link:null};if(L)c.of=L.id;
@@ -383,7 +386,7 @@ function batApply(owner,o,cid,suit){
     const oc=asmNewOccObj(c.id,c.name+':1');owner.occ.push(oc);
   }
   const B=c.doc.bati;
-  if(box){B.box=batBoxSketch(owner.doc,p,B.box);p.non=[];}
+  if(box&&!suit){B.box=batBoxSketch(owner.doc,p,B.box);p.non=[];} // suit : les esquisses du cadre ne sont pas redessinées
   // les occurrences d'avant sont reprises (mêmes pièces, mêmes noms) ; celles ajoutées à la main restent
   const mine=new Set(B.occ),pool=new Map(),ids=[],keep=c.occ.filter(q=>!mine.has(q.id));
   c.occ.forEach(q=>{if(mine.has(q.id)){if(!pool.has(q.comp))pool.set(q.comp,[]);pool.get(q.comp).push(q);}});
@@ -433,9 +436,10 @@ function batSvg(calc){
   I.sort((a,b)=>a.z-b.z);
   const bars=I.map(i=>{const e=Math.max(2,Math.min(i.s.W,i.s.H)*k*0.9),d='M'+f(i.a)+'L'+f(i.b);
     return '<path d="'+d+'" stroke="#334155" stroke-width="'+(e+1.2).toFixed(1)+'"/><path d="'+d+'" stroke="'+(i.s.bad?'#ff453a':i.s.porte?'#86efac':col[i.s.role])+'" stroke-width="'+e.toFixed(1)+'"/>';}).join('');
+  const vitres=calc.parts.filter(q=>q.k==='vitre').map(q=>'<path d="M'+[[0,0],[1,0],[1,1],[0,1]].map(([a,b])=>f(pr(batOuvPt(q.O,q.O.x[a],q.O.y[b])))).join('L')+'Z" fill="#38bdf8" fill-opacity=".28"/>').join('');
   const dots=calc.parts.filter(q=>q.k==='brk'||q.k==='art').map(q=>{const c=f(pr(q.fr.o)).split(' ');return '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="1.8" fill="#f97316"/>';}).join('')+
     calc.parts.filter(q=>q.no).map(q=>{const c=f(pr(q.fr.o)).split(' ');return '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="2.6" fill="'+(q.k==='hinge'?'#bf5af2':'#facc15')+'"/>';}).join('');
-  return '<svg viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Aperçu du bâti"><g fill="none" stroke-linecap="butt">'+bars+'</g>'+dots+'</svg>';
+  return '<svg viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="Aperçu du bâti"><g fill="none" stroke-linecap="butt">'+bars+'</g>'+vitres+dots+'</svg>';
 }
 function batListHtml(R){
   const E=asmEsc,td=(v,r)=>'<td style="padding:4px 6px;border-bottom:1px solid var(--border);text-align:'+(r?'right':'left')+(r?';white-space:nowrap;font-variant-numeric:tabular-nums':'')+'">'+v+'</td>';
@@ -453,9 +457,9 @@ function batDlg(){
   if(typeof skEdit!=='undefined'&&skEdit){try{faceEl.textContent='Fermez d’abord l’esquisse.';}catch(e){}return;}
   stdCss();
   let owner=batOwner();if(!owner)return;
-  if(!batUi){batUi={p:null,cid:null};try{batUi.p=JSON.parse(localStorage.getItem('minifusion_bati')||'null');}catch(e){}batUi.p=batP(batUi.p);batUi.p.non=[];}
+  if(!batUi){batUi={p:null,cid:null};try{batUi.p=JSON.parse(localStorage.getItem('minifusion_bati')||'null');}catch(e){}batUi.p=batP(batUi.p);batUi.p.non=[];batUi.p.baies=[];}
   let view='form',dirty=false,calc=null,err='';
-  const load=c=>{batUi.cid=c?c.id:null;if(c){batUi.p=batP(c.doc.bati.p);}else batUi.p.non=[];dirty=false;};
+  const load=c=>{batUi.cid=c?c.id:null;if(c){batUi.p=batP(c.doc.bati.p);}else{batUi.p.non=[];batUi.p.baies=[];}dirty=false;};
   const first=batList(owner);load(first.find(c=>c.id===batUi.cid)||first[0]||null);
   if(!batUi.cid&&batSketches(owner).length)batUi.p.src='sk';
   w=document.createElement('div');w.id='stdDlg';w.dataset.grp='bati';
@@ -503,19 +507,10 @@ function batDlg(){
     if(calc&&calc.renforts)sel('renfort','Renforts inclinés',op,p.renfort);
     const fa=BAT_ART[p.serie];
     if(calc&&calc.obl&&fa)sel('fix','Fixation des lignes inclinées',[['art','Raccords articulés, réglés à l’angle de la ligne']].concat(fa.ver?[['ver','Raccords articulés verrouillables (crans de '+stdF(rexArtRow(fa.ver)[8])+'°)']]:[],[['biais','Coupe en biais, fixation à ajouter']]),p.fix);
-    if(segs&&segs.some(s=>s[2]==='h')){
-      note('Portes : une par droite « Charnière » de l’esquisse 3D.');
-      const R=PRF_SERIES[p.serie].R;
-      sel('porte','Profilé des portes',batProfs(p.serie).filter(r=>Math.abs(r[2]-R)<0.1&&Math.abs(r[3]-R)<0.1).map(r=>[r[0],r[0]+' — '+stdF(r[5])+' kg/m']),p.porte);
-      if(batChTypes(p.serie).length>1)sel('charn','Charnières',batChTypes(p.serie).map(k=>[k,REX_HNG[k].lab]),p.charn);
-      sel('nch','Charnières par porte',[['','Automatique (3 au-delà de 1850 mm)'],['2','2'],['3','3'],['4','4']],String(p.nch));
-      if(!flx)sel('ferm','Fermeture',[['','Sans']].concat(batFmTypes(p.serie).map(k=>[k,REX_LCK[k].lab+' — jeu '+stdF(BAT_FM[k].jeu)])),p.ferm);
-      const e=document.createElement('input');e.type='number';e.min=0;e.max=50;e.step=0.5;e.value=p.ecart;e.placeholder=stdF(batFermJeu(p));e.dataset.k='ecart';e.onchange=()=>set('ecart',e.value);
-      lab('Écartement côté fermeture, ou entre deux vantaux (mm ; vide = '+(p.ferm?'celui de la fermeture':'celui des charnières')+')').appendChild(e);
-      sel('poig','Poignée',[['','Sans']].concat(batPgTypes(p.serie).map(k=>[k,flx?flxRow(k)[3]+' ('+k+')':REX_HDL[k].lab])),p.poig);
-      sel('cote','Charnières et poignées',[['','À l’extérieur du bâti'],['in','À l’intérieur']],p.cote);
-      sel('cale','Contour que j’ai tracé',[['cadre','Ajusté au cadre, avec les bons jeux'],['dessin','Gardé comme dessiné, sauf côté charnières']],p.cale);
-    }
+    const tr=!!segs&&segs.some(s=>s[2]==='h'),bp=p.baies.some(b=>b.type!=='fixe');
+    if(tr)note('Portes : une par droite « Charnière » de l’esquisse 3D.');
+    if(p.baies.length)note(p.baies.length+' ouverture(s) équipée(s) avec la commande « Portes » : elle les change une à une.');
+    batFormPortes({p,set,sel,num,note,lab},{porte:tr||bp,trace:tr,vitre:p.baies.some(b=>b.vit)||(tr&&p.vport)});
     sel('mode','Aux angles',[['montants','Montants d’un seul tenant'],['traverses','Traverses d’un seul tenant']],p.mode);
     sel('eq','Équerres',[['une','Une par jonction'],['deux','Deux par jonction (dessus et dessous), si la place le permet'],...(batInt(p.serie)?[['int','Intérieures, cachées dans les rainures']]:[]),['non','Sans']],p.eq);
     if(p.eq==='une'||p.eq==='deux'){
@@ -534,7 +529,7 @@ function batDlg(){
     const pn=(t,cls)=>{const d=document.createElement('div');d.className=cls;d.textContent=t;d.style.cssText='padding:0 10px;width:220px;box-sizing:border-box';prev.appendChild(d);};
     if(calc){
       const R=batRows(calc.parts),nb=k=>calc.parts.filter(x=>x.k===k).length,pl=(n,s)=>n?n+' '+s+(n>1?'s':''):'';
-      pn([pl(nb('prof'),'profilé'),pl(nb('brk'),'équerre'),nb('art')?nb('art')+(nb('art')>1?' raccords articulés':' raccord articulé'):'',pl(nb('foot'),'pied'),pl(nb('plat'),'platine'),pl(nb('cap'),'cache'),pl(nb('hinge'),'charnière'),pl(nb('lock'),'fermeture'),pl(nb('handle'),'poignée')].filter(Boolean).join(', '),'stdName');
+      pn([pl(nb('prof'),'profilé'),pl(nb('brk'),'équerre'),nb('art')?nb('art')+(nb('art')>1?' raccords articulés':' raccord articulé'):'',pl(nb('foot'),'pied'),pl(nb('plat'),'platine'),pl(nb('cap'),'cache'),pl(nb('hinge'),'charnière'),pl(nb('lock'),'fermeture'),pl(nb('handle'),'poignée'),pl(nb('vitre'),'vitre')].filter(Boolean).join(', '),'stdName');
       pn(stdF(+R.m.toFixed(2))+' m de profilé · '+stdF(+R.kg.toFixed(1))+' kg de profilé','stdInfo');
       calc.warns.forEach(x=>pn((x.lvl==='ok'?'✓ ':'⚠ ')+x.txt,'stdChk'+(x.lvl==='ok'?'':' warn')));
       pn('Contrôle de la géométrie seulement, pas de la résistance.','stdInfo');

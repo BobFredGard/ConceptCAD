@@ -383,7 +383,7 @@ function e3RenderProps(p){
   p.appendChild(mk('div','pnl-h','✏️ '+s.name));
   note(n+' ligne'+(n>1?'s':'')+' · '+e3F(tot/1000)+' m'+(nh?' · '+nh+' charnière'+(nh>1?'s':''):'')+(s.lines.length>n+nh?' · '+(s.lines.length-n-nh)+' de construction':''));
   if(!e3Mode){
-    btns([['✏️ Modifier',()=>e3Open(id)],['▦ Bâti en profilés',()=>batDlg()],['🗑 Supprimer',()=>e3Delete([id]),'danger']]);
+    btns([['✏️ Modifier',()=>e3Open(id)],['▦ Bâti en profilés',()=>batDlg()],...(batList(batOwner()).length?[['🚪 Portes et vitres',()=>batOuvDlg()]]:[]),['🗑 Supprimer',()=>e3Delete([id]),'danger']]);
     row('Visible',chk(s.visible!==false,()=>e3Eye(id)));
     return;
   }

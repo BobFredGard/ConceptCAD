@@ -1240,7 +1240,7 @@ function hoverMove(e){
   if(e3Mode){e3Hover(e);return;} // esquisse 3D (55)
   // Pré-sélection lumineuse au survol (comme le viewer), ~15 Hz max, jamais en orbite/clic.
   const meas=ctrlMesureEv(e); // Ctrl : les faces et arêtes s'allument aussi quand une fonction est ouverte, et en Assembler
-  if(asmMode==='asm'&&!meas){if(hoverKey)clearHover();return;} // vue d'assemblage : seule la mesure survole
+  if(asmMode==='asm'&&!meas){if(hoverKey)clearHover();batOuvSurvol(e);return;} // vue d'assemblage : seule la mesure survole
   if(skEdit||(!meas&&(filMode||filModeX||faoChainMode)))return;
   if(e.buttons!==0)return;
   if(choixMenuOuvert())return; // liste du clic long ouverte : l'élément survolé dans la liste reste allumé

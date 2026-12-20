@@ -28,6 +28,7 @@ function mfmCss2(){
   '@media (orientation:landscape){#mfmCreate{left:calc(68px + env(safe-area-inset-left));right:auto;width:min(60vw,520px);top:52px;bottom:8px;max-height:none}}',
   /* V1.12.0 : fenêtres des composants (normalisés, profilés, bâti) à la taille de l'écran ; avant, elles en sortaient à gauche */
   'body.mf-mobile #stdDlg{left:6px!important;right:6px;top:calc(50px + env(safe-area-inset-top))!important;bottom:calc(6px + env(safe-area-inset-bottom));width:auto;max-width:none}',
+  'body.mf-mobile #stdDlg[data-grp=ouv]{left:0!important;right:0!important;top:auto!important;bottom:0!important;width:auto!important;height:44vh;border-radius:14px 14px 0 0}', // Portes : le bâti reste visible au-dessus
   'body.mf-mobile #stdDlg .stdBody{flex:1;min-height:0;overflow:auto;flex-direction:column;flex-wrap:nowrap}',
   'body.mf-mobile #stdDlg .stdForm{flex:none;max-height:none!important;overflow:visible!important}body.mf-mobile #stdDlg .stdPrev{flex:none}',
   'body.mf-mobile #stdDlg .stdForm select,body.mf-mobile #stdDlg .stdForm input:not([type=checkbox]){font-size:16px;min-height:40px}',

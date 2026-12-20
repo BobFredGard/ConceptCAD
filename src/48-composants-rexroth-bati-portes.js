@@ -40,7 +40,7 @@ function batPgSpec(p){return batFlx(p.serie)?flxSpec(p.poig):stdSpec('rexHandle'
 function batFermJeu(p){return p.ferm?BAT_FM[p.ferm].jeu:batCh(p).jeu;} // écartement proposé côté fermeture
 function batPortes(raw,p,warns){
   // → {segs : squelette avec les portes en place ([A,B,n° de porte]), parts : quincaillerie, did}
-  const HL=raw.filter(s=>s[2]==='h');if(!HL.length)return {segs:raw,parts:[],did:false};
+  const B=batBaies(raw,p,warns),HL=raw.filter(s=>s[2]==='h').concat(B.hl),vit=[];if(!HL.length)return {segs:raw,parts:[],did:false,vit,fixe:B.fixe,ko:B.ko}; // B : ouvertures équipées à la souris (48-…-bati-vitres)
   const V=asmV,R=PRF_SERIES[p.serie].R,C=batCh(p),J=C.jeu,Jc=p.ecart===''?batFermJeu(p):p.ecart,len=v=>Math.hypot(v[0],v[1],v[2]),un=v=>V.mul(v,1/len(v));
   const say=txt=>warns.push({lvl:'warn',txt}),ok=txt=>warns.push({lvl:'ok',txt}),mm=v=>stdF(+v.toFixed(1)),PRES=3*R+10;
   const S=batClean(raw.filter(s=>s[2]!=='h'),p,warns);S.forEach(s=>batSec(s,p));
@@ -64,7 +64,7 @@ function batPortes(raw,p,warns){
     if(c!==null&&pris.has(c))return; // deuxième droite sur la même porte : une seule suffit
     if(c===null&&fx[0].d<1){say('Une droite « Charnière » est posée sur le montant lui-même : tracez-la juste à côté, du côté de la porte.');return;}
     if(c===null&&fx[1]&&Math.abs(fx[1].d-fx[0].d)<1){say('Une droite « Charnière » est au milieu de deux montants du cadre : rapprochez-la de celui qui porte la porte.');return;}
-    if(c!==null)pris.add(c);D.push({a,b,O,v,F,c,L:S.filter(s=>c!==null&&s.c===c)});
+    if(c!==null)pris.add(c);D.push({a,b,O,v,F,c,m:h[3]||null,L:S.filter(s=>c!==null&&s.c===c)});
   });
   const libre=S.filter(s=>!pris.has(s.c)),parts=[],segs=[],rate=new Set();
   // ── 2. repère de chaque porte
@@ -80,7 +80,7 @@ function batPortes(raw,p,warns){
       if(t)u=un(t);
     }
     let n=V.cross(u,v);const m=libre.reduce((s,q)=>{const c=V.dot(V.sub(V.mul(V.add(q.a,q.b),0.5),F.a),n);return [s[0]+c*q.l0,s[1]+q.l0];},[0,0]),c=m[0]/m[1];
-    const dehors=Math.abs(c)>1?c<0:n[1]<-1e-6||(Math.abs(n[1])<1e-6&&n[0]+n[2]>0); // cadre plat : vers l'avant (−Y)
+    const dehors=batDehors(c,n);
     if(dehors===(p.cote==='in'))n=V.mul(n,-1);
     Object.assign(d,{u,n,loc:q=>{const w=V.sub(q,F.a);return [V.dot(w,u),V.dot(w,v),V.dot(w,n)];},pt:(x,y,z)=>V.add(F.a,V.add(V.mul(u,x),V.add(V.mul(v,y),V.mul(n,z)))),fu:half(F,u),fw:half(F,n)});
     d.P=d.L.flatMap(s=>[d.loc(s.a),d.loc(s.b)]);
@@ -88,7 +88,7 @@ function batPortes(raw,p,warns){
   // ── 3. place, jeux, quincaillerie
   let no=0;
   D.forEach((d,i)=>{
-    const fin=t=>{say(t);if(d.c!==null)rate.add(d.c);};if(d.ko){fin(d.ko);return;}
+    const fin=t=>{say(t);if(d.m)B.ko.push(d.m.i);if(d.c!==null)rate.add(d.c);};if(d.ko){fin(d.ko);return;}
     const {u,v,n,F,loc}=d,u0=d.fu+J+R/2,wD=d.fw-R/2,vo=loc(d.O)[1],x=k=>d.P.map(q=>q[k]),dr=d.P.length?{a:Math.min(...x(0)),b:Math.max(...x(0)),c:Math.min(...x(1)),d:Math.max(...x(1))}:null;
     const vm=dr?(dr.c+dr.d)/2:vo,inW=(t,w)=>Math.abs(w)<=half(t,n)+R/2;
     const far=libre.filter(t=>t!==F&&Math.abs(V.dot(t.d,v))>1-1e-6).map(t=>{const A=loc(t.a),B=loc(t.b);return {t,U:A[0],W:A[2],lo:Math.min(A[1],B[1]),hi:Math.max(A[1],B[1])};})
@@ -97,7 +97,7 @@ function batPortes(raw,p,warns){
     const tw=D.find((e,j)=>{if(j===i||e.ko||Math.abs(V.dot(e.v,v))<1-1e-6||V.dot(e.u,u)>-0.9)return false;const q=loc(e.O);return q[0]>u0&&(!far||q[0]<far.U+1)&&Math.abs(q[2])<=PRES&&Math.abs(q[1]-vo)<(len(V.sub(d.b,d.a))+len(V.sub(e.b,e.a)))/2&&(!far||e.F===far.t||far.U-q[0]<=PRES);})||null;
     let face=null; // ce que la porte a en face d'elle, côté fermeture
     if(tw){const e=tw.P.length?Math.min(...tw.L.flatMap(s=>[loc(s.a)[0],loc(s.b)[0]])):null,g=R/2+Jc/2;
-      const m=dr&&e!==null?(dr.b+e)/2:dr?dr.b+g:e!==null?e-g:far?(d.fu+far.U-half(far.t,u))/2:null;if(m!==null)face=m+Jc/2;}
+      const m=d.m&&d.m.cut?loc(d.m.cut)[0]:dr&&e!==null?(dr.b+e)/2:dr?dr.b+g:e!==null?e-g:far?(d.fu+far.U-half(far.t,u))/2:null;if(m!==null)face=m+Jc/2;}
     else if(far)face=far.U-half(far.t,u);
     const um=((face===null?dr?dr.b:u0:face)+u0)/2,hor=libre.filter(t=>Math.abs(V.dot(t.d,u))>1-1e-6).map(t=>{const A=loc(t.a),B=loc(t.b);return {t,V:A[1],W:A[2],lo:Math.min(A[0],B[0]),hi:Math.max(A[0],B[0])};}).filter(q=>q.lo<um&&q.hi>um&&inW(q.t,q.W));
     const up=hor.filter(q=>q.V>vm).sort((a,b)=>a.V-b.V)[0],dn=hor.filter(q=>q.V<vm).sort((a,b)=>b.V-a.V)[0],fe=[loc(F.a)[1],loc(F.b)[1]].sort((a,b)=>a-b);
@@ -106,7 +106,7 @@ function batPortes(raw,p,warns){
     const u1=pose('b',null),v1=pose('d',fe[1]-R/2),v0=pose('c',fe[0]+R/2);
     if(u1===null){fin('Une porte n’a pas de montant en face de sa charnière : tracez son contour dans l’esquisse 3D.');return;}
     if(u1-u0<1.5*R||v1-v0<1.5*R){fin('L’ouverture d’une porte est trop petite pour ces profilés, ou la droite « Charnière » est du mauvais côté du montant.');return;}
-    no++;d.no=no;
+    no++;d.no=no;if(d.m?d.m.vit:p.vport)vit.push({no,n});
     const W=(a,b)=>segs.push([d.pt(a[0],a[1],wD),d.pt(b[0],b[1],wD),no]);
     if(!dr){W([u0,v0],[u0,v1]);W([u1,v0],[u1,v1]);W([u0,v1],[u1,v1]);W([u0,v0],[u1,v0]);}
     else{
@@ -136,5 +136,5 @@ function batPortes(raw,p,warns){
     }
     ok('Porte '+no+' : '+mm(lg)+' × '+mm(ht)+' mm, '+(dr?'d’après votre contour':'elle remplit l’ouverture')+'. Jeu de '+mm(J)+' mm côté charnières'+(face!==null?', '+mm(face-u1-R/2)+(tw?' mm entre les deux vantaux':' mm côté fermeture'):'')+'.');
   });
-  return {segs:libre.concat(S.filter(s=>rate.has(s.c))).map(s=>[s.a,s.b]).concat(segs),parts,did:true};
+  return {segs:libre.concat(S.filter(s=>rate.has(s.c))).map(s=>[s.a,s.b]).concat(segs),parts,did:true,vit,fixe:B.fixe,ko:B.ko};
 }
