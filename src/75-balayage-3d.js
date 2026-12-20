@@ -47,7 +47,7 @@ function swE3Repere(p){ // ce qui porte le profil → {n} normale d'un chemin pl
 }
 function swE3Clone(s,i,cfg,reuse,skMap){ // répétition : le chemin 3D suit la copie ; jamais montré ni proposé (rep), id gardé d'une régénération à l'autre
   if(!reuse&&skMap[s.id])return skMap[s.id];
-  const c=JSON.parse(JSON.stringify(s));c.id=reuse?reuse.id:uid('e3');c.name=s.name+' (rép '+i+')';c.rep=true;c.visible=false;c.rels=[];c.dims=[];
+  const c=JSON.parse(JSON.stringify(s));c.id=reuse?reuse.id:uid('e3');c.name=s.name+' (rép '+i+')';c.rep=true;c.visible=false;c.rels=[];c.dims=[];delete c.reps;c.lines.concat(c.ents||[]).forEach(e=>{delete e.rep;delete e.rs;delete e.rk;}); // chemin figé, recopié d'un bloc
   c.lines.forEach(l=>{delete l.ax;});e3cEnts(c).forEach(e=>{delete e.nx;});
   Object.keys(c.pts).forEach(k=>{c.pts[k]=repTransformPoint(s.pts[k],i,cfg).map(v=>+v.toFixed(6));});
   if(reuse){Object.keys(reuse).forEach(k=>delete reuse[k]);Object.assign(reuse,c);}else doc.esq3d=e3List().concat([c]);

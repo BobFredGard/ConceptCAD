@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1106 versions**, de `2026-09-28b` à `V1.29.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1107 versions**, de `2026-09-28b` à `V1.30.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13050,3 +13050,16 @@ Fred : « Il faudrait que je puisse faire de répétitions dans l'esquisse, un p
 - Double-clic sur une copie pour régler, Suppr pour enlever cet exemplaire, 🔓 pour détacher.
 - Pas dans cette version : la répétition le long d'un profil, qui reste une fonction 3D.
 - Tests : test_esquisse_repetition, tests/browser/repetition-2d (tracé, motif de motif, réglage, annulation, glisser, extrusion, symétrie).
+
+## V1.30.0 - Répétitions dans l'esquisse 3D (20/12/2026)
+
+Fred : « répétitions dans l'esquisse 3d aussi? »
+
+- **Outil Répétition dans l'esquisse 3D du mode CAO** (touche M, 54-esquisse-3d-repetition et 56-esquisse-3d-repetition) : linéaire dans une ou deux directions (X, Y, Z ou une ligne), circulaire autour d'un axe ou d'une ligne, symétrie par un plan ou une face. Mêmes réglages, même aperçu et mêmes formules ƒx qu'à plat.
+- **Répétitions multiples** : un motif entier sert de source à un autre, et le suit quand il change.
+- Copies exactes : cercles, arcs, splines avec leurs poignées, textes. Elles n'ajoutent aucune liberté, suivent l'original et entraînent ce qui s'y accroche. Au plus 2000 traits copiés par répétition.
+- Congé, chanfrein et ajustement repris par les copies ; une cote entre l'original et sa copie mesure sans piloter, une contrainte entre eux est refusée.
+- **Centre d'un cercle glissé** dans l'esquisse 3D : le cercle se déplace au même rayon, comme à plat. Avant, son rayon changeait.
+- Points confondus réunis plus vite dans les grandes esquisses 3D : 1,4 s → 0,02 s pour 2000 traits.
+- L'esquisse 3D de l'assemblage ne change pas.
+- Tests : test_esquisse3d_repetition, tests/browser/repetition-3d.

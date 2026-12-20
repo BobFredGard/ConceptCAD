@@ -83,8 +83,9 @@ function e3CtxAct(act,id){
 function e3Edit(label,fn){
   const s=e3Cur();if(!s)return null;
   const c=JSON.parse(JSON.stringify(s)),r=fn(c);if(!r)return null;
+  if(!e3rSuit(c))return null; // copies des répétitions (54-esquisse-3d-repetition)
   e3Weld(c);e3RefVals(c);
-  docPushUndo(label);['seq','pts','lines','ents','rels','dims'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
+  docPushUndo(label);['seq','pts','lines','ents','rels','dims','reps'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
   c3Dirty();sk3dRedessine();renderTree();renderProps();return r;
 }
 function e3Put(T){
@@ -189,9 +190,9 @@ function e3DragMove(e){
   if(!g.on){
     if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<=6)return;
     g.on=true;g.fr=!!m.from&&e3Len(e3Sub(m.from,g.P0))<=E3_TOL;docPushUndo('déplacement d’un point 3D');
-    e3StateOf(s);g.own=!!s.rels;e3RelsOwn(s);g.pts=JSON.stringify(s.pts);
-    if(g.cur){g.sans={pts:{},lines:[]};g.ns=true;}else g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
-    s.lines.forEach(l=>{[l.a,l.b].forEach(k=>{if(k!==g.id&&!g.cur)g.sans.pts[k]=s.pts[k];});});
+    e3StateOf(s);g.own=!!s.rels;e3RelsOwn(s);g.pts=JSON.stringify(s.pts);if(s.reps)g.all=e3rTout(s);
+    if(g.cur){g.sans={pts:{},lines:[]};g.ns=true;}else g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id&&!l.rep)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
+    s.lines.forEach(l=>{if(!l.rep)[l.a,l.b].forEach(k=>{if(k!==g.id&&!g.cur)g.sans.pts[k]=s.pts[k];});}); // une copie suit le trait glissé : pas d'accroche dessus
     e3Wipe(e3Hov);e3Hov=null;
     if(m.cao){g.pl=e3cPlanGlisse(e,s,g.cur||g.id);e3Say('Déplacement dans le plan « '+(E3_PL[g.pl]||'de la face')+' ».');}
   }
@@ -200,7 +201,8 @@ function e3DragMove(e){
   if(!e3Raf)e3Raf=requestAnimationFrame(()=>{e3Raf=0;if(m.drag===g)e3DragTo(s,g);sk3dRedessine();e3Refresh();});
 }
 function e3DragTo(s,g){ // le point va au plus près de la souris, les cotes et relations restent justes
-  if(!g.p)return;s.pts=JSON.parse(g.pts);if(g.cur)e3cDragCourbe(s,g.cur,g.P0,g.p);else e3DragPt(s,g.id,g.p);g.p=null;e3RefVals(s);
+  if(!g.p)return;const av=g.all&&e3rTout(s);s.pts=JSON.parse(g.pts);if(g.all)e3rRemet(s,g.all);
+  if(g.cur)e3cDragCourbe(s,g.cur,g.P0,g.p);else e3DragPt(s,g.id,g.p);g.p=null;if(g.all&&!e3rSuit(s))e3rRemet(s,av);e3RefVals(s);
   if(g.fr)e3Mode.from=s.pts[g.id].slice();
 }
 function e3DragEnd(e){
@@ -210,12 +212,12 @@ function e3DragEnd(e){
   e3DragTo(s,g);m.drag=null;
   const p0=JSON.parse(g.pts);
   if(Object.keys(p0).every(k=>s.pts[k]&&e3Len(e3Sub(p0[k],s.pts[k]))<1e-2)){ // rien n'a bougé : pas d'étape d'annulation
-    s.pts=p0;
+    s.pts=p0;if(g.all)e3rRemet(s,g.all);
     if(!g.own)delete s.rels;
     const top=docUndoStack[docUndoStack.length-1];if(top&&top.label==='déplacement d’un point 3D'){docUndoStack.pop();docBaseSync();docUndoUI();}
     e3Say(e3Len(s.pts[g.id])<=E3_TOL?'Ce point est sur l’origine : il ne bouge pas.':'Ce point est tenu par les cotes et relations : changez une cote, ou libérez la ligne dans le panneau.');
   }
-  e3Weld(s);e3RefVals(s);c3Dirty();sk3dRedessine();e3Refresh();renderTree();renderProps();
+  e3Weld(s);e3rSuit(s);e3RefVals(s);c3Dirty();sk3dRedessine();e3Refresh();renderTree();renderProps();
 }
 /* ── clavier ── */
 function e3Stop(){ // clic droit, Échap : fin de la suite de lignes en cours ; false si rien n'était en cours

@@ -414,6 +414,7 @@ const SUITES = [
   "test_symetrie_lineaire",
   "test_esquisse_texte",
   "test_esquisse_repetition",
+  "test_esquisse3d_repetition",
   "test_survol_grande_face",
   "test_maillage_parallele",
   "test_points_controle_retour",

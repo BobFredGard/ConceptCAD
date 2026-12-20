@@ -32,7 +32,7 @@ function e3cEntClone(e){ // lecture d'un fichier : une entité valable, sinon nu
     o.pts=e.pts.slice();if(e.mode==='ctrl')o.mode='ctrl';if(e.closed)o.closed=true;
     if(Array.isArray(e.knots)&&e.knots.every(isFinite)){o.knots=e.knots.slice();o.deg=+e.deg||3;}
   }else return null;
-  if(e.aux)o.aux=true;if(E3_AX[e.nx])o.nx=e.nx;if(e.src&&typeof e.src==='object')o.src=JSON.parse(JSON.stringify(e.src));
+  if(e.aux)o.aux=true;if(E3_AX[e.nx])o.nx=e.nx;if(e.src&&typeof e.src==='object')o.src=JSON.parse(JSON.stringify(e.src));if(typeof e.rep==='string'){o.rep=e.rep;o.rs=e.rs;o.rk=e.rk;}
   return o;
 }
 /* ── géométrie ── P : positions (sk.pts, ou celles du solveur en cours) */
@@ -176,7 +176,7 @@ function e3cEvalC(sk,c,P,out){ // appelée par e3Eval (54-solveur) : résidus et
   r.forEach((x,j)=>out.push({r:x,g:g[j]}));return true;
 }
 function e3cCons(sk){ // ce qui fait qu'un arc reste un arc, et son plan s'il est tenu
-  const C=[];e3cEnts(sk).forEach(e=>{if(e.t!=='spline'&&e.t!=='pt')C.push({t:'ent',a:e.id});if(e.nx&&e3cRond(e))C.push({t:'nx',a:e.id,ax:e.nx});});return C;
+  const C=[];e3cEnts(sk).forEach(e=>{if(e.rep)return;if(e.t!=='spline'&&e.t!=='pt')C.push({t:'ent',a:e.id});if(e.nx&&e3cRond(e))C.push({t:'nx',a:e.id,ax:e.nx});});return C;
 }
 function e3cJauge(sk){
   const n={},u={};sk.lines.forEach(l=>{n[l.a]=n[l.b]=1;});(sk.rels||[]).concat(sk.dims||[]).forEach(r=>{n[r.a]=n[r.b]=1;});
@@ -313,6 +313,7 @@ function e3cConfondre(sk,p,q){ // q vient sur p, puis ils ne font qu'un ; → tr
 }
 function e3cCon(sk,t,ids){ // ids : éléments choisis, dans l'ordre → true, ou {err} (rien n'a changé)
   const K=ids.map(i=>e3cNature(sk,i)),b=e3cConBesoin(t,K);if(b!=='ok')return {err:b==='suite'?'Il manque un élément.':b};
+  if(e3rBoucle(sk,ids))return {err:'Copie d’une répétition : posez la contrainte sur l’original, la copie suit.'};
   sk.rels=sk.rels||[];sk.ents=sk.ents||[];
   const av={};['pts','rels','lines','ents'].forEach(k=>{av[k]=JSON.stringify(sk[k]);});
   const back=err=>{Object.keys(av).forEach(k=>{sk[k]=JSON.parse(av[k]);});return {err};},[a,c,m]=ids,E=id=>e3cGet(sk,id),P=sk.pts;

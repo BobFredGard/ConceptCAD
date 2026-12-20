@@ -98,6 +98,12 @@ V1.21.0. L'icône **Esquisse 3D** du mode CAO ouvre les outils de l'esquisse à 
 - **Déplacer un trait** (V1.27.0) : glissez une ligne, une spline, un arc ou un cercle, il se déplace en entier comme dans l'esquisse à plat. Cela marche aussi avec un outil de tracé, tant que rien n'est commencé.
   - Le déplacement se fait dans le plan que vous avez choisi ; sinon dans celui de la forme, ou celui que l'on voit le mieux. Le bandeau dit lequel.
   - Contraintes et cotes tiennent. Un cercle dont le centre est fixe change de rayon.
+- **Répétition** (`M`, V1.30.0) : même conduite que dans l'esquisse à plat. Cliquez les formes, réglez dans la petite barre, l'aperçu orange suit, `Entrée` pose la répétition.
+  - **Linéaire** : le long de X, Y, Z ou d'une ligne ; **+ 2ᵉ direction** pour une grille. **Circulaire** : autour d'un axe X, Y ou Z passant par l'origine ou par un point choisi, ou autour d'une ligne du tracé. **Symétrie** : plan Dessus, Face ou Droite, passant par l'origine ou par un point choisi, ou plan d'une face de la pièce ; un demi-tracé qui touche le plan devient un seul trait continu.
+  - **Répétitions multiples** : avec l'outil, cliquez une copie déjà posée, tout son motif est repris.
+  - Les copies **suivent l'original** et servent comme les autres traits, en balayage, en lissage ou pour un bâti. Congé, chanfrein et ajustement se font sur l'original. Une copie ne se glisse pas, mais on peut s'y accrocher.
+  - **Double-clic sur une copie** : régler ; un clic sur une copie l'enlève ou la remet. `Suppr` enlève cet exemplaire. **🔓 Détacher** rend les copies indépendantes.
+  - Le plan pris sur une face garde la place qu'elle avait au moment du clic.
 - **Projeter** reprend une arête de la pièce, ou un trait ou un point d'une autre esquisse, là où il est ; il suit sa source quand on rouvre l'esquisse. **Intersection** pose la coupe d'une face ou de la pièce par le plan choisi ; elle ne suit pas la pièce.
 - **Ensuite** : chemin d'un [balayage](fonctions-3d.md), section d'un lissage, ou lignes d'un bâti. La pièce se refait à la fermeture de l'esquisse.
 - **Pas repris de l'esquisse à plat** : centre de perçage et cotes ordonnées.

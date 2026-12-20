@@ -30,13 +30,13 @@ function e3Norm(v){
     const pts={},ids=new Set();let seq=Math.max(1,Math.floor(+s.seq)||1);
     Object.keys(s.pts).forEach(k=>{const P=s.pts[k];if(Array.isArray(P)&&P.length===3&&P.every(c=>typeof c==='number'&&isFinite(c)))pts[k]=P.slice();});
     const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>{
-      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(s.cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));return q;});
+      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(s.cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));if(s.cao&&typeof l.rep==='string'){q.rep=l.rep;q.rs=l.rs;q.rk=l.rk;}return q;});
     const ents=s.cao?(Array.isArray(s.ents)?s.ents:[]).map(e3cEntClone).filter(e=>e&&!ids.has(e.id)&&e3cEntPts(e).every(p=>pts[p])&&ids.add(e.id)):[];
     Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
     const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};
     if(isFinite(+s.ai)&&s.ai!=null)o.ai=+s.ai;
     if(s.rep)o.rep=true; // chemin copié par une répétition (75-balayage-3d)
-    if(s.cao){o.cao=true;o.ents=ents;} // esquisse du mode CAO (54-esquisse-3d-courbes)
+    if(s.cao){o.cao=true;o.ents=ents;e3rNorm(s.reps,o);e3rReps(o).forEach(r=>{const m=/(\d+)$/.exec(r.id);if(m)o.seq=Math.max(o.seq,+m[1]+1);});} // esquisse du mode CAO (54-esquisse-3d-courbes)
     // cotes et relations (54-solveur) : absentes d'un fichier V1.10.0, et gardées absentes
     const un=new Set(),id=x=>x&&typeof x.id==='string'&&!un.has(x.id)&&!ids.has(x.id)&&un.add(x.id);
     if(Array.isArray(s.rels)){
@@ -50,7 +50,7 @@ function e3Norm(v){
 }
 function e3Clean(sk){ // points que plus aucune ligne n'utilise
   if(sk.ents)e3cClean(sk);
-  const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});e3cEnts(sk).forEach(e=>e3cEntPts(e).forEach(p=>u.add(p)));
+  const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});e3cEnts(sk).forEach(e=>e3cEntPts(e).forEach(p=>u.add(p)));e3rReps(sk).forEach(r=>{if(r.p)u.add(r.p);});
   Object.keys(sk.pts).forEach(k=>{if(!u.has(k))delete sk.pts[k];});
   if(sk.rels)sk.rels=sk.rels.filter(r=>e3RefOk(sk,r)); // cotes et relations de ce qui n'est plus là
   if(sk.dims)sk.dims=sk.dims.filter(d=>e3RefOk(sk,d));
@@ -76,14 +76,18 @@ function e3DelPt(sk,id){sk.lines=sk.lines.filter(l=>l.a!==id&&l.b!==id);e3Clean(
 function e3Weld(sk){
   // après un déplacement : points confondus réunis, lignes nulles ou en double retirées
   const ids=Object.keys(sk.pts),to={};
-  ids.forEach((k,i)=>{const j=ids.slice(0,i).find(q=>!to[q]&&e3Len(e3Sub(sk.pts[q],sk.pts[k]))<=E3_TOL);if(j)to[k]=j;});
+  if(sk.reps){const A=e3rAncres(sk),C=e3rPids(sk),n=k=>A.has(k)?0:C.has(k)?1:2;ids.sort((a,b)=>n(a)-n(b));} // original, puis copie, puis le reste : ce qui touche une copie la suit
+  const G=new Map(),pas=2*E3_TOL; // grille : seuls les voisins sont comparés ; au plus ancien des points confondus
+  ids.forEach((k,i)=>{const P=sk.pts[k],n=P.map(v=>Math.floor(v/pas));let j=-1;
+    for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++){const L=G.get((n[0]+x)+':'+(n[1]+y)+':'+(n[2]+z));if(L)L.forEach(q=>{if((j<0||q<j)&&e3Len(e3Sub(sk.pts[ids[q]],P))<=E3_TOL)j=q;});}
+    if(j>=0)to[k]=ids[j];else{const c=n.join(':');if(G.has(c))G.get(c).push(i);else G.set(c,[i]);}});
   const vus=new Set();
   sk.lines=sk.lines.filter(l=>{
     l.a=to[l.a]||l.a;l.b=to[l.b]||l.b;
     const k=[l.a,l.b].sort().join();if(l.a===l.b||vus.has(k))return false;vus.add(k);
     if(l.ax&&e3AxOf(sk.pts[l.a],sk.pts[l.b])!==l.ax)delete l.ax;
     return true;});
-  if(sk.ents)e3cWeld(sk,to);
+  if(sk.ents)e3cWeld(sk,to);e3rReps(sk).forEach(r=>{if(to[r.p])r.p=to[r.p];});
   (sk.rels||[]).concat(sk.dims||[]).forEach(x=>{['a','b','p'].forEach(k=>{if(to[x[k]])x[k]=to[x[k]];});});
   e3Clean(sk);
 }
