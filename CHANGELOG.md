@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1102 versions**, de `2026-09-28b` à `V1.25.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1112 versions**, de `2026-09-28b` à `V1.32.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13007,3 +13007,109 @@ Fred : « toutes les dents doivent être plus courtes de la moitié de l'épaiss
 
 - Le retrait de soudure vaut aussi pour les dents des parois, plus seulement pour celles du fond. Même réglage, demi-épaisseur au départ.
 - Tests : test_tolerie.
+
+## V1.26.0 - Lissage : courbes guides (20/12/2026)
+
+- **Courbes guides** (75-lissage-guides.js) : le lissage suit des courbes ouvertes (lignes, arcs, splines, esquisse 3D) d'une section à l'autre. Chacune touche toutes les sections, à 0,05 mm près, sans angle vif ni retour en arrière ; une esquisse peut en porter plusieurs. Avec une seule guide, le côté opposé ne bouge pas. Surface lisse seulement.
+- Le noyau ne connaît pas les guides : des sections intermédiaires passant par elles sont calculées, autant qu'il en faut pour les suivre à 0,003 mm. Un écart de plus de 0,02 mm est signalé. Sans guide, le calcul ne change pas.
+- Guide à côté d'une section, trop courte, croisée, choisie deux fois : le panneau dit laquelle et pourquoi. Supprimer l'esquisse d'une guide garde le lissage, qui signale la guide manquante.
+- Répétitions, scripts et pilotage MCP (`guides` de l'opération loft) prennent les guides.
+- **Correctif** : déplacer un point de passage d'une spline ne recalculait pas la pièce. Cause : skSig (20-70) ignorait les points et poignées des splines.
+- Tests : test_lissage_guides (volumes connus, écart aux guides, refus, répétition, spline déplacée).
+
+## V1.27.0 - Esquisse 3D : accroches aux arêtes et aux autres esquisses, traits à glisser (20/12/2026)
+
+Fred : « elle ne reconnaît pas les points ou extrémités d'entités d'autres esquisses. […] Il faut que je puisse les sélectionner et m'accrocher à elles ! », « Il faut que je puisse déplacer une droite ou spline ou autre comme dans l'esquisse 2D »
+
+- **Accroches hors de l'esquisse** (56-esquisse-3d-dehors.js, mode CAO) : points, milieux, centres et traits des autres esquisses visibles, arêtes de la pièce, arêtes des autres composants en assemblage. Nom et surbrillance au survol. Ce qui est caché derrière la pièce n'attire pas. Avant, seuls les sommets de la pièce étaient connus.
+- **Choisir** un de ces éléments (Sélection, Cote, contraintes) le reprend en construction, fixe. **Projeter** prend aussi les traits et points des autres esquisses. Ce qui est repris suit sa source à la réouverture.
+- **Glisser un trait** le déplace en entier : ligne, spline, arc, cercle. **Cause** : le déplacement se faisait toujours dans le plan par défaut, vu par la tranche en vue de face ou de droite ; le trait partait en profondeur sans bouger à l'écran. Arc et cercle changeaient de rayon au lieu de bouger. Le plan est maintenant celui choisi, sinon celui de la forme, sinon le mieux vu. Possible aussi avec un outil de tracé, tant que rien n'est commencé.
+- L'outil simple de l'assemblage ne change pas.
+- Tests : tests/browser/accroches-3d (accroches, choix, contrainte, projection suivie ; glisser dans quatre vues, rectangle coté ou non).
+
+## V1.28.0 - Esquisse à plat : accroches aux autres esquisses, sans Projeter (20/12/2026)
+
+Fred, après l'esquisse 3D de la V1.27.0 : « D'ailleurs, on peut faire pareil pour l'esquisse 2D »
+
+- **Autres esquisses** (50-esquisse-7, 50-esquisse-8) : points, milieux et traits des esquisses visibles s'accrochent et se choisissent dans les outils de tracé, Cote et Sélection, comme les arêtes de la pièce. Repris en construction, ils suivent leur source. Avant, il fallait passer par ⧉ Projeter.
+- **Esquisses 3D** du mode CAO : reprises aussi, par accroche, Sélection ou ⧉ Projeter. La pièce se refait quand l'esquisse 3D change.
+- **Arêtes courbes** de la pièce : prises sur toute leur longueur, plus seulement par leurs bouts.
+- **Point glissé** lâché sur une arête de la pièce ou un trait d'une autre esquisse : il y est tenu.
+- Une esquisse posée sur une face faite après celle que l'on modifie n'est plus proposée, même avec ⧉ Projeter : la pièce aurait dépendu d'elle-même.
+- Les arêtes des autres pièces d'un assemblage restent réservées à ⧉ Projeter : sinon elles attireraient partout et lieraient des pièces sans qu'on le veuille.
+- Tests : tests/browser/accroches-2d (tracé, sélection, cote, point glissé, suivi, annulation, pas de boucle), test_esquisse_plan_cibles.
+
+## V1.29.0 - Répétitions dans l'esquisse (20/12/2026)
+
+Fred : « Il faudrait que je puisse faire de répétitions dans l'esquisse, un peu comme dans le 3D, avec des répétitions multiples »
+
+- **Outil Répétition** (touche M, 50-esquisse-99) : linéaire dans une ou deux directions, circulaire, symétrie. Aperçu en direct, exemplaires enlevés ou remis d'un clic, quantité original compris comme en 3D, formules ƒx.
+- **Répétitions multiples** : une répétition en prend une autre comme source, avec toutes ses copies ; le motif change, la suivante suit.
+- Les copies sont de vrais traits, calculés après chaque résolution : elles suivent l'original sans ajouter de liberté ni d'inconnue au solveur. Deux bouts au même endroit partagent un point : un demi-contour en miroir se ferme.
+- Congé, chanfrein et ajustement se font sur l'original, les copies les reprennent. Sur une copie, un message le dit.
+- Double-clic sur une copie pour régler, Suppr pour enlever cet exemplaire, 🔓 pour détacher.
+- Pas dans cette version : la répétition le long d'un profil, qui reste une fonction 3D.
+- Tests : test_esquisse_repetition, tests/browser/repetition-2d (tracé, motif de motif, réglage, annulation, glisser, extrusion, symétrie).
+
+## V1.30.0 - Répétitions dans l'esquisse 3D (20/12/2026)
+
+Fred : « répétitions dans l'esquisse 3d aussi? »
+
+- **Outil Répétition dans l'esquisse 3D du mode CAO** (touche M, 54-esquisse-3d-repetition et 56-esquisse-3d-repetition) : linéaire dans une ou deux directions (X, Y, Z ou une ligne), circulaire autour d'un axe ou d'une ligne, symétrie par un plan ou une face. Mêmes réglages, même aperçu et mêmes formules ƒx qu'à plat.
+- **Répétitions multiples** : un motif entier sert de source à un autre, et le suit quand il change.
+- Copies exactes : cercles, arcs, splines avec leurs poignées, textes. Elles n'ajoutent aucune liberté, suivent l'original et entraînent ce qui s'y accroche. Au plus 2000 traits copiés par répétition.
+- Congé, chanfrein et ajustement repris par les copies ; une cote entre l'original et sa copie mesure sans piloter, une contrainte entre eux est refusée.
+- **Centre d'un cercle glissé** dans l'esquisse 3D : le cercle se déplace au même rayon, comme à plat. Avant, son rayon changeait.
+- Points confondus réunis plus vite dans les grandes esquisses 3D : 1,4 s → 0,02 s pour 2000 traits.
+- L'esquisse 3D de l'assemblage ne change pas.
+- Tests : test_esquisse3d_repetition, tests/browser/repetition-3d.
+
+## V1.31.0 - Lissage : guides choisies courbe par courbe (20/12/2026)
+
+Fred : « 2 esquisse 2D et 1 3D avec 4 spline, pas possible de l'utiliser pour les guides de lissage? », puis « Peut-on sélection la courbe et pas l'esquisse? »
+
+- **Une esquisse 3D peut porter plusieurs guides** : chaque courbe séparée en est une, comme à plat. Avant, une esquisse 3D à plusieurs courbes n'était pas proposée, sans explication.
+- **🎯 Choisir dans la vue** (75-lissage-guides-choix) : les courbes s'allument dans la vue, un clic prend, un autre retire, à la création comme sur un lissage existant. Vaut aussi pour les esquisses à plat, et pour un seul trait d'un tracé fermé ou qui se ramifie.
+- La peau colle mieux aux guides près des sections de bout : 0,033 mm → 0,007 mm sur l'exemple de Fred. Les lissages guidés sont donc recalculés (FORMES_VER).
+- Une esquisse au tracé ramifié dit maintenant pourquoi elle ne peut pas guider en entier.
+- Scripts : `guides:["esquisse#trait"]` pour une seule courbe.
+- Tests : test_lissage_guides, tests/browser/lissage-guides.
+
+## V1.31.1 - L'esquisse 3D suit les esquisses où elle est accrochée (20/12/2026)
+
+Fred : « quand le plan change, l'esquisse 2d a suivi pas la 3d »
+
+- **L'esquisse 3D du mode CAO suit** (56-esquisse-3d-suivi) : un point posé sur un point ou un milieu de trait d'une esquisse à plat, ou d'une esquisse 3D placée avant dans l'arbre, se déplace avec lui quand son plan ou ses cotes changent. Le lissage et le balayage qui s'en servent suivent dans le même calcul.
+- Les points de passage d'une courbe se répartissent le déplacement, les tangentes et les répétitions suivent ; tenu d'un seul côté, le tracé se déplace d'un bloc.
+- Vaut pour les fichiers déjà faits : rien à refaire, rien de plus dans le fichier. Un point glissé ailleurs n'est plus accroché.
+- Les traits repris d'une autre esquisse (« Projeter ») se recalent aussi à chaque calcul, plus seulement à la réouverture.
+- Si les cotes ou les contraintes empêchent de suivre, l'esquisse reste entière et un message le dit.
+- Pas encore suivis : les points accrochés aux sommets et aux arêtes de la pièce.
+- Tests : test_esquisse3d_suivi, tests/browser/suivi-3d.
+
+## V1.31.2 - Coque d'un lissage aux arêtes arrondies (20/12/2026)
+
+- **La coque passe sur un lissage guidé dont les arêtes sont arrondies** (Fred : « Pourquoi la coque ne passe pas? »). Les deux ouvertures sont retirées ; avant, une seule l'était, après 46 s de calcul. Maintenant environ 5 s.
+- Cause : le moteur calcule la jonction entre les parois intérieures avec une marge trop large pour les congés d'une forme libre, et se perdait. La marge est resserrée pour les peaux sans arête vive.
+- Parois plus épaisses (au-delà d'environ 1 mm sur cette pièce) : une seconde méthode double la peau face à face, puis la coupe au plan de chaque ouverture. Essayé de 0,5 à 8 mm. Si la paroi a dû être prolongée au ras d'une ouverture, un message donne l'écart (0,03 mm pour 2 mm de paroi).
+- Les faces d'une coque réparée gardent leurs noms.
+- Test : test_coque_lissage.
+
+## V1.32.0 - Interface en anglais, au choix (20/12/2026)
+
+Fred : « Faire une version Anglaise avec choix de la langue, Français par défaut », puis « tout doit être traduit en anglais »
+
+- **Bouton FR / EN** en haut à droite, à côté des couleurs (aussi dans le menu ☰ du téléphone et dans la recherche de commandes). Le changement est immédiat, sans recharger ni perdre le travail ; le choix est gardé sur le poste. Sans choix : français, quelle que soit la langue du navigateur.
+- **Toute l'interface** : menus, ruban, infobulles, panneaux, messages, boîtes de dialogue, aide, fiches, cube de vue, et les intitulés du cartouche, du tableau des révisions et de la nomenclature. Environ 11 800 textes.
+- Le code reste en français ; seul l'affichage est traduit (02-langue, dictionnaire 02-langue-en). En français, rien n'est installé : rien ne change. Le code qui relit un libellé affiché retrouve toujours le français.
+- **Les fichiers ne changent pas** : « Corps 1 » y reste « Corps 1 » et s'affiche « Body 1 ». Une même pièce s'ouvre dans les deux langues.
+- Restent tels quels : ce que l'utilisateur écrit, les textes et valeurs posés sur une planche, le G-code.
+- La demande écrite se lit aussi en anglais quand l'interface est en anglais (« 4 M6 holes 10 from the edge »).
+- **Règle** : tout texte nouveau doit avoir sa traduction. `npm run ci` échoue s'il en manque une (tools/langue-extraire).
+- Pas encore traduits : le manuel (docs/manuel) et la page 3D exportée pour le web.
+- Tests : test_langue, tests/browser/langue.
+
+## V1.32.1 - Annuler refait la pièce balayée le long d'une esquisse 3D (20/12/2026)
+
+- **La pièce suit de nouveau son chemin 3D.** Depuis la V1.28.0, une ligne de code était avalée par un commentaire : changer un chemin 3D ne changeait plus l'empreinte du document, et Ctrl+Z pouvait remettre l'ancien chemin sans refaire la pièce.
+- Trouvé par les tests complets de la livraison ; test_balayage_3d passe dans la suite rapide pour être vu à chaque version.

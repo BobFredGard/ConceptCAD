@@ -19,7 +19,7 @@ function asmGrabArm(e){
   // Appui gauche dans la vue (orbitWire, 10) → true : le clic gauche ne tourne pas la vue
   if(asmMode!=='asm'||!asm||e.pointerType==='touch')return false;
   if(asmGrab)asmGrabEnd(false);
-  const cmd=asmRel||asmAlign||asmPatEd||stdHolePick||(typeof pgPick!=='undefined'&&pgPick);
+  const cmd=asmRel||asmAlign||asmPatEd||stdHolePick||(typeof pgPick!=='undefined'&&pgPick)||(typeof lgPick!=='undefined'&&lgPick);
   asmGrab={id:e.pointerId,x0:e.clientX,y0:e.clientY,on:false,off:!!(cmd||e.ctrlKey||e.metaKey)};
   window.addEventListener('pointermove',asmGrabMove,true);
   window.addEventListener('pointerup',asmGrabUp,true);

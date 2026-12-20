@@ -224,7 +224,8 @@ const e3cOffSens=(sk,a,b)=>e3cRond(a)&&e3cRay(a,sk.pts)<e3cRay(b,sk.pts)?-1:1;
 /* ── arête ou section de la pièce → trait fixe ── D : {k:'line',a,b} | {k:'circle',c,n,a} | {k:'arc',a,m,b} | {k:'pts',pts,closed} */
 function e3cFixe(sk,D,aux,src){
   let e=null;sk.rels=sk.rels||[];
-  if(D.k==='line'){e=e3AddLine(sk,D.a,D.b,aux);}
+  if(D.k==='pt')e=e3cPush(sk,{t:'pt',a:e3cPt(sk,D.p)},aux);
+  else if(D.k==='line'){e=e3AddLine(sk,D.a,D.b,aux);}
   else if(D.k==='circle')e=e3cCircle(sk,D.c,D.n,D.a,aux);else if(D.k==='arc')e=e3cArc(sk,D.a,D.m,D.b,aux);else e=e3cSpline(sk,D.pts,{closed:D.closed,aux});
   if(!e)return null;if(src)e.src=src;
   e3cEntPtsL(e).forEach(p=>{if(!sk.rels.some(r=>r.t==='fix'&&r.a===p))sk.rels.push({id:'r'+sk.seq++,t:'fix',a:p});});return e;

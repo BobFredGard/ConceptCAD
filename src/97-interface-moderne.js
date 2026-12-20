@@ -322,6 +322,16 @@ function mfPop(anchor,items){
   setTimeout(()=>{const off=ev=>{if(!p.contains(ev.target)){p.remove();document.removeEventListener('pointerdown',off,true);}};document.addEventListener('pointerdown',off,true);},0);
   return p;
 }
+/* V1.32.0 : langue de l'interface (02-langue.js) — le bouton porte le code de la langue en cours */
+function mfLangueBtn(){
+  const b=document.createElement('button');b.id='mfLangueBtn';b.dataset.langue='non';b.style.cssText='font-size:11px;font-weight:700;letter-spacing:.04em';
+  const sync=()=>{b.textContent=langue.toUpperCase();b.title='Langue / Language';};sync();
+  window.addEventListener('conceptcad-langue',sync);
+  b.onclick=e=>{e.stopPropagation();
+    const p=mfPop(b,[{title:'Langue / Language'}].concat(LANGUES.map(([k,l])=>({html:(k===langue?'✓ ':'')+l,cls:'mfLangueOpt'+(k===langue?' on':''),data:{l:k},fn:()=>langueChoisir(k)}))));
+    if(p)p.dataset.langue='non';};
+  return b;
+}
 function mfTopButtons(){
   const top=document.querySelector('.topbar');if(!top||document.getElementById('mfThemeBtn'))return;
   const box=document.createElement('div');box.className='mfTop';box.id='mfTopBox';
@@ -339,6 +349,7 @@ function mfTopButtons(){
     mfPop(th,[{title:'Thème'}].concat(MF_THEMES.filter(x=>!fut(x[0])).map(thIt),[{title:'Interfaces du futur'}],MF_THEMES.filter(x=>fut(x[0])).map(thIt),gtIt,mqIt,
       [{title:'Icônes'}],MF_ICSTYLES.map(([k,l])=>({html:'<span class="mfIcSw">'+IS[k].map(c=>'<i style="background:'+c+'"></i>').join('')+'</span>'+l,cls:'mfIconOpt'+(k===ci?' on':''),data:{i:k},fn:()=>mfIcons(k)}))));};
   box.appendChild(th);
+  box.appendChild(mfLangueBtn());
   const pv=document.getElementById('prodVer');
   if(pv&&pv.parentNode===top){top.insertBefore(box,pv.nextSibling);}else top.appendChild(box);
 }
@@ -863,6 +874,7 @@ function mfCommands(){
   add('Rendu (image réaliste)',()=>{try{rdOpen();}catch(e){}});
   add('Film de construction (rejouer l’historique)',()=>{try{filmPlay();}catch(e){}},'film vidéo animation historique timeline');
   MF_THEMES.forEach(([k,l])=>add('Thème : '+l,()=>mfTheme(k)));
+  LANGUES.forEach(([k,l])=>add('Langue / Language : '+l,()=>langueChoisir(k),'langue language english anglais français'));
   add('Interface classique',()=>mfUiMode('classique'));
   return out;
 }
@@ -875,7 +887,7 @@ function mfSearchBox(){
     const q=inp.value.trim().toLowerCase();close();if(!q)return;
     const norm=s=>s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
     const nq=norm(q);
-    list=mfCommands().filter(c=>norm(c.label).indexOf(nq)>=0||norm(c.hint).indexOf(nq)>=0).slice(0,12);
+    list=mfCommands().filter(c=>[c.label,c.hint,c.label==='Annuler'?'Undo':langueTxt(c.label),langueTxt(c.hint)].some(t=>norm(t).indexOf(nq)>=0)).slice(0,12);
     if(!list.length)return;idx=Math.min(idx,list.length-1);
     res=document.createElement('div');res.className='mfPop mfRes';
     list.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c.label;if(i===idx)b.className='on';b.title=c.hint;b.onmousedown=e=>{e.preventDefault();close();inp.value='';inp.blur();c.fn();};res.appendChild(b);});
@@ -963,11 +975,13 @@ function mfCube(){
   const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(28,1,0.1,50);
   // ordre des faces BoxGeometry : +X, −X, +Y, −Y, +Z, −Z ; rot = rotation du texte (Z monde vers le haut)
   const FACES=[['DROITE',[1,0,0],Math.PI/2],['GAUCHE',[-1,0,0],-Math.PI/2],['ARRIÈRE',[0,1,0],Math.PI],['FACE',[0,-1,0],0],['DESSUS',[0,0,1],0],['DESSOUS',[0,0,-1],Math.PI]];
-  const mats=FACES.map(([l,,rot])=>{
+  const mats=FACES.map(([fr,,rot])=>{let l=fr;
     const k=document.createElement('canvas');k.width=k.height=128;const x=k.getContext('2d');
+    const peint=()=>{l=langueTxt(fr);
     x.fillStyle='#2c313a';x.fillRect(0,0,128,128);x.strokeStyle='rgba(255,255,255,.55)';x.lineWidth=6;x.strokeRect(3,3,122,122);
-    x.fillStyle='#e9e9ec';x.font='700 '+(l.length>6?19:22)+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(l,64,64);
+    x.fillStyle='#e9e9ec';x.font='700 '+(l.length>6?19:22)+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(l,64,64);};peint();
     const t=new THREE.CanvasTexture(k);t.center.set(0.5,0.5);t.rotation=rot;
+    window.addEventListener('conceptcad-langue',()=>{peint();t.needsUpdate=true;sig='';});
     return new THREE.MeshBasicMaterial({map:t});
   });
   const cube=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),mats);sc.add(cube);
@@ -1012,7 +1026,7 @@ function mfCube(){
    modélisation (sous le bandeau du haut) et le panneau latéral (santé, sélection, contraintes,
    cotes) passe dans le panneau de droite. Fermeture / retour en classique : tout revient à sa
    place d'origine (mêmes nœuds, déplacés — leurs gestionnaires restent attachés). */
-const MF_SK_LAB={select:'Sélection',line:'Ligne',rect:'Rectangle',slot:'Oblong',circle:'Cercle',polygon:'Polygone',text:'Texte',arc:'Arc',cpoint:'Point',hpoint:'Perçage',project:'Projeter',isect:'Intersection',dim:'Cote',ord:'Ordonnées',coincident:'Coïncident',trim:'Ajuster',offset:'Décalage',chamfer:'Chanfrein',fillet:'Congé',
+const MF_SK_LAB={select:'Sélection',line:'Ligne',rect:'Rectangle',slot:'Oblong',circle:'Cercle',polygon:'Polygone',text:'Texte',arc:'Arc',cpoint:'Point',hpoint:'Perçage',project:'Projeter',isect:'Intersection',dim:'Cote',ord:'Ordonnées',coincident:'Coïncident',trim:'Ajuster',offset:'Décalage',rep:'Répétition',chamfer:'Chanfrein',fillet:'Congé',
   h:'Horizontal',v:'Vertical',parallel:'Parallèle',perpendicular:'Perpend.',collinear:'Colinéaire',equal:'Égal',symmetric:'Symétrie',fix:'Fixe',tangent:'Tangence',coaxial:'Coaxial',midpoint:'Milieu',construction:'Constr.',
   skZoomIn:'Zoom +',skZoomOut:'Zoom −',skFit:'Cadrer',skGrid:'Grille',skRefs:'Arêtes',skParams:'Param.',skUndo:'Annuler',skRedo:'Rétablir'};
 function mfSkLabels(){

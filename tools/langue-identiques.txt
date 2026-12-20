@@ -1,0 +1,1360 @@
+0 0 0 2px #fff
+0 0 10px
+0 0 auto
+0&&jy>=0&&jx<nx&&jy
+0.5&&h2<hc-0.5*pas&&h2
+1 $3trous $2
+1 kg
+10 kg
+100 kg
+11 kg
+12 kg
+120 kg
+13 kg
+14 kg
+140 kg
+15 kg
+150 kg
+16 kg
+18 kg
+1ᵉʳ
+2 kg
+2 points
+20 kg
+200 kg
+20x20 2NVS
+21 kg
+24 kg
+25 kg
+29 kg
+3 axes
+3 kg
+3 points
+30x30 2NVS
+33 kg
+35 kg
+38 kg
+4 - normales.png
+4 kg
+40CrMnMoS8-6 (40CMD8+S)
+40x40L 2NVS
+45x45L 2NVS
+56 kg
+6 kg
+60 kg
+69 kg
+6px 0
+7 kg
+8 kg
+82° (UNC)
+ABCDEFGHJKLMNPRSTUVWXYZ
+ACADVER
+AHEAD
+AP203 — config control design
+AP214 — automotive design
+APPLICATION_CONTEXT('configuration controlled 3D designs of mechanical parts and assemblies')
+APPLICATION_PROTOCOL_DEFINITION('$1','config_control_design',1994
+APPROVAL({},'')
+APPROVAL_DATE_TIME({},{})
+APPROVAL_PERSON_ORGANIZATION({},{},{})
+APPROVAL_ROLE('approver')
+APPROVAL_STATUS('not_yet_approved')
+ASME B1.20.3 NPTF
+ASME B18.21.1
+ASME B18.22.1 Type A {}
+ASME B18.3 FHCS
+ASME B18.3 SHCS
+ASME B18.8.2 dowel
+ASME B18.8.2 spring
+Abc
+Alcantara
+Alt
+Alu
+Angle
+Angle (°)
+Angle = {}°
+Angle {}°
+Angle°
+App::DocumentObjectGroup
+App::PropertyBool
+App::PropertyColor
+App::PropertyFloatConstraint
+App::PropertyLinkList
+App::PropertyMaterialList
+App::PropertyPlacement
+App::PropertyString
+Arc
+Arc (3 points)
+Arc R{}
+Auto
+Axes
+BEHIND
+BLOCK
+BOTTOM
+BRB 8.4×16
+Base
+Bosch Rexroth
+Bronze
+CALENDAR_DATE({},{},{})
+CASCADE Topology
+CAX OFF
+CC_DESIGN_APPROVAL({},{})
+CC_DESIGN_DATE_AND_TIME_ASSIGNMENT({},{},{})
+CC_DESIGN_PERSON_AND_ORGANIZATION_ASSIGNMENT({},{},{})
+CC_DESIGN_SECURITY_CLASSIFICATION({},{})
+CENTER
+CIRCLE
+CLIENT
+CONCEPTCAD
+CONTINUOUS
+CONTOUR
+COORDINATED_UNIVERSAL_TIME_OFFSET({},{},{})
+CYCLE800(1,"{}",0,27,0,0,0,{},{},{},0,0,0,{},,1)
+CYCLE81({}, {}, {}, {}, )
+CYCLE82({}, {}, {}, {}, , {})
+CYCLE83({}, {}, {}, {}, , {}, , 0, {}, , 1, {}, , {}, 0, 0, 0)
+CYCLE84({}, {}, {}, {}, , {}, 3, , {}, 0, {}, {})
+CYCLE85({}, {}, {}, {}, , {}, {}, {})
+Capture
+Cascadia Mono",Consolas,"Lucida Console",ui-monospace,monospace
+Chrome
+Collisions
+Concept
+ConceptCAD STL
+ConceptCAD — three
+Conditions
+Configuration
+Configurations
+Constant
+Constr
+Construction
+Construction (X)
+Construction ({})
+Contact
+Contour
+Contour [{},{} -> {},{}] {} -> {}
+Contours
+Control
+Ctrl+O
+Ctrl+P
+Ctrl+S
+Ctrl+Y
+Ctrl+Z
+Ctrl/Cmd + rectangle
+Ctrl/Cmd+Z · Ctrl/Cmd+Y
+Cube
+Cube 5 N42
+Cycle
+Cyl
+DASHED
+DATA
+DATE
+DATE_AND_TIME({},{})
+DATE_TIME_ROLE('classification_date')
+DATE_TIME_ROLE('creation_date')
+DECOUPE
+DESIGN_CONTEXT('detailed design
+DIMENSIONS (mm)
+DIN 127 B
+DIN 906
+DIN 906 {}
+DIN 908
+DIN 908|{}
+DWGCODEPAGE
+Date
+Denim
+Direction
+Direction 2
+Distance
+Distance (mm)
+Distance + angle
+Distance 2 (mm)
+Double
+Dowel pin
+EN AW-2017 (AU4G)
+EN AW-5083
+EN AW-6082
+EN AW-7075
+ENDSEC
+ENDTAB
+ENSAT 302|{}
+ENTITIES
+EPAUL|{}
+ERR {}
+EXTMAX
+EXTMIN
+Emile Maurin {}
+Ensat 302
+Export
+Expression
+Extensions="True
+F (via fz)
+FACE @({}){}
+FHCS
+FILE_SCHEMA(('CONFIG_CONTROL_DESIGN'))
+FLEXLINK
+FLXACC|{}|{}
+FOOT
+FORMAT
+Face {}
+Face Ø {}
+Faces
+Face{}
+Fagor 8065
+Fagor 8065 T
+Ferrite
+Film (ACES)
+Flat washer
+FlexLink 2026
+Format
+Fred Creation
+FreeCAD Document, see https://www.freecad.org for more information
+G0 SUPA X-200
+G0 SUPA X-430
+G0 SUPA Z600 D0
+G71 G90 G18 DIAMON G40 {}
+GEARPAIR|{}
+GEAR|{}
+Grain
+Graphite
+Group
+Guide
+HEADER
+Halo
+Hard] {}
+Horizontal
+Horizontal (H)
+IGES
+INFOS
+INSERT
+INSUNITS
+ISO 10642
+ISO 2338
+ISO 2338|{}
+ISO 2339
+ISO 2339|{}
+ISO 261 / ISO 965-1
+ISO 2768-c
+ISO 2768-f
+ISO 2768-fH
+ISO 2768-m
+ISO 2768-mK
+ISO 2768-v
+ISO 3601-1 A
+ISO 3601-1 A / AS568-{}
+ISO 4762
+ISO 53
+ISO 53 / ISO 21771
+ISO 53 / ISO 21771{}
+ISO 6195 type A
+ISO 68-1 / ISO 965-1
+ISO 7089
+ISO 7090
+ISO 7092
+ISO 7093-1
+ISO 773
+ISO 773|{}|{}
+ISO 8734
+ISO 8752
+Identification
+Image
+Import
+Info{}
+Init
+Inspection
+Interface
+Intersection
+Iso
+Joint
+LAYER
+LIMMAX
+LIMMIN
+LIMS={}
+LINE
+LOCAL_TIME({},{},{}.,{})
+LOGO
+LTYPE
+Label
+Langue / Language
+Langue / Language : {}
+Lc {}
+Lock washer
+Logo
+Lsm {}
+MASTER S1
+MF6S 8×30
+MSG["{}
+Machine
+Machine (G41)
+Meta
+Mode
+Module
+Module (mm)
+NPTF
+Normal
+Note
+Nylon (PA)
+OCCT
+OCCT (perspective)
+OCCT 8.0.1)
+OCCT HLR
+ORGANIZATION('UNKNOWN','UNKNOWN','')
+ORING
+Obj{}
+Options
+Orange
+Ord. X
+Ord. Y
+Orientation
+PANNEAU|{}|{}|{}x{}x{}|{}
+PEHD
+PERSON('UNKNOWN','UNKNOWN','',$,$,$)
+PERSON_AND_ORGANIZATION({},{})
+PERSON_AND_ORGANIZATION_ROLE('{}')
+PETG
+PLATEAU|{}x{}x{}|{}
+POLY
+POLYLINE
+POM (Delrin)
+PO{}
+PRODUCT
+Part::Feature
+Part::PropertyPartShape
+Passes
+Passes (mm)
+Passivation
+Pause
+Perspective
+Photo
+Placement
+Plexiglas (PMMA)
+Poche [{},{} -> {},{}] {} -> {}
+Point
+Point 1
+Point 2
+Point 3
+Point {}
+Point {} — X, Y, Z
+Point · {}
+Points
+Point{}
+Polyamide
+Polyamide (nylon)
+Polycarbonate
+Position
+Position (mm)
+Projection
+Projection {} ({})
+R {} mm (Ø {})
+R+uTR||h
+REXACC|ART|{}|{}
+REXACC|BRK|{}
+REXACC|CAPB|{}
+REXACC|CAP|{}
+REXACC|FOOT|{}
+REXACC|FOOT|{}|{}
+REXACC|HDL|{}
+REXACC|HNG|{}
+REXACC|INB|{}
+REXACC|LCK|{}
+REXACC|NUT|{}
+REXACC|STRIP|{}|{}
+REXROTH
+Rc{}
+Rectangle
+Relations
+Rexroth
+Rexroth MGE 15.0
+Rmax
+Rotation
+Rotation (°)
+SECTION
+SECURITY_CLASSIFICATION('','',{})
+SECURITY_CLASSIFICATION_LEVEL('unclassified')
+SEQEND
+SHCS
+SIDE
+SOLID
+SOURCE
+SPOS=0
+STEP
+Saturation
+Script
+Section {}
+Segoe Print","Bradley Hand","Comic Sans MS","Chalkboard SE",cursive
+Shape
+Shift
+Siemens 840D · 1520
+Siemens 840D · 630
+Silicone
+Simple
+Simulation
+Socket head cap screw
+Solid line
+Source
+Spline
+Spring pin
+Standard
+Studio
+Studio (softbox)
+Style
+Style ({})
+Supermagnete
+Support
+Surface
+TABLE
+TABLES
+TEXT
+THREE
+THREE.OrbitControls = OrbitControls
+TRAFOOF
+TRAORI(1)
+TTS (surface)
+Tangent
+Terrazzo
+Textiles
+Total
+Total (m)
+Translation
+Transp
+Transparent
+Tube
+Tweed
+Type
+VERTEX
+Vc {} · {} · S{} F{}
+Version
+Vertical
+Vertical (V)
+Visibility
+Visible
+WASHER|{}|{}
+WIPER|{}
+WORKPIECE(,"C",,"BOX",112,{},{},80,{},{},{},{})
+Weldon
+Weldon Ø{} × {}
+Weldon Ø{} × {} (Ø{})
+X {} Y {} mm
+X2CrNiMo17-12-2 (316L)
+X5CrNi18-10 (304)
+XCAB 44
+XCAC 2
+XCAC 25 P
+XCAC 3 P
+XCAD 10/18
+XCAF 44
+XCAF 64
+XCAF 88
+XCAG 80 A
+XCAG 80 BA
+XCAH 110 A
+XCAH 50
+XCAM 14 A
+XCAN 5
+XCAN 6
+XCAN 8
+XCAP 500
+XCAQ 20 CA
+XCAQ 20×64 CA
+XCAW 48
+XCAW 48 G
+XCAY 44
+XCBA 44
+XCBB 24
+XCBB 24×34
+XCBB 24×44
+XCBE 15×44
+XCBE 20×44
+XCBE 24
+XCBE 24×34
+XCBE 24×44
+XCBE 44
+XCBE 44 A
+XCBE 44 R
+XCBE 44×132 A
+XCBE 44×64
+XCBE 44×88
+XCBE 44×88 (2)
+XCBE 49 R
+XCBE 64
+XCBE 88
+XCBE 88 (2)
+XCBE 88×132 A
+XCBL 15×44
+XCBL 44
+XCBL 44 T2
+XCBL 44 T2A
+XCBL 44 T3
+XCBL 44×64
+XCBL 44×88
+XCBL 64
+XCBL 88
+XCBM 44
+XCBM 44×132
+XCBM 44×176
+XCBM 44×64
+XCBM 44×88
+XCBM 64
+XCBM 88
+XCBM 88×132
+XCBM 88×176
+XCBR 44
+XCBR 49
+XCBR 88
+XCCC L×44
+XCCC L×88
+XCCD L×22
+XCCD L×44
+XCCD L×44×88
+XCCD L×88
+XCCD L×88 D
+XCEC 12
+XCEL 60 B
+XCEL 60 BA
+XCEL 60 WA
+XCEP L×10×44
+XCEP L×5×44
+XCEP L×6×44
+XCET 25
+XCET 3 A
+XCET 3 C
+XCET 3 D
+XCFA 170 S
+XCFA 24
+XCFA 44
+XCFA 44 A
+XCFA 44 B
+XCFA 44 C
+XCFA 44 D
+XCFA 84
+XCFA 88 A
+XCFA 88 B
+XCFB 44
+XCFB 44 F
+XCFB 44×64 A
+XCFB 44×64 B
+XCFB 44×88 A
+XCFB 44×88 B
+XCFB 64 A
+XCFB 88
+XCFB 88 F
+XCFE 44 M12
+XCFE 44 M8
+XCFE 44×64 M12A
+XCFE 44×88 M12A
+XCFE 49 R M16
+XCFE 64 M12A
+XCFE 88 M12A
+XCFF 44×130
+XCFF 64×210
+XCFF 88×260
+XCFJ 44
+XCFJ 44 F
+XCFJ 75 E
+XCFP 75
+XCFS 12×60×71
+XCFS 12×68
+XCFS 16×60×115
+XCFS 8×40×43
+XCLB 20×30
+XCLE 34×52
+XCLE 34×80 A
+XCLJ 10×3
+XCLP L×44
+XCLY L×88
+XCLY L×88×15
+XCLY L×88×68
+XCLZ 250×132
+XCLZ 300×220
+XDAC 3 P
+XDAH 110 B
+XDAM 2
+XDAN 5 A
+XDBE 22 L
+XDBM 22
+XDEB 22
+XDEB 22 T2
+XDEB 22 T3
+XDEE 22
+XDEF 22
+XDEH 160
+XDET 3 A
+XDET 3 C
+XDFA 22 A
+XDFC 9x40
+XDFS 5x30
+XDFW 9
+XDFW 9x45
+XDLJ 6×3
+XEFG 64 D
+XEFG 64 T
+XEFG 70 T
+XEFU 500
+XFAC 3 T
+XFAD 12
+XFAF 30
+XFAF 60
+XFAH 110 A
+XFAH 110 B
+XFAM 6
+XFAN 5
+XFAN 6
+XFBE 30
+XFBE 30 C
+XFBE 30×60
+XFBM 30
+XFBM 30×60
+XFEB 30
+XFEB 30 T2
+XFEB 30 T3
+XFEE 30
+XFEE 30 C
+XFEF 30
+XFEL 60 B
+XFEL 60 BA
+XFEL 60 W
+XFEL 60 WA
+XFET 3 A
+XFET 3 C
+XFET 3 D
+XFFA 100 S
+XFFA 30 A
+XFFA 30 C
+XFFB 30
+XFFS 6×30
+XFLB 25×50
+XLAQ 6
+XLAQ 8
+XLCJ 5×140
+XLCJ 5×76
+XLFJ 69
+XLFL
+XLFL 3
+XLFL L
+XLFR 3
+XLFS 20 P
+XLFS 8
+XMRW 20
+XMRW 20×45
+XMRX 20 A
+XMRY 20
+XMRY 20 A
+XMRY 20 B
+XMRY 20×45 A
+XRING
+Zamak
+Zigzag
+Zone
+Zone (mm)
+Zone Ø
+Zoom
+a $1 du bord
+a.xy+=nrm*side*(wid+halo*2.0)/res*a.w
+a.xy+=nrm*side*w/res*a.w
+ang{}
+animation:gtEclot .9s cubic-bezier(.3,1.5,.5,1) both
+ap {}
+apple-system,"Segoe UI",Inter,sans-serif
+arc R
+arc impossible
+asmTl .tlbK
+asmTl .tlbK,#asmTl .tlbS small
+asmTl .tlbS small
+asmTl .tlbS small,#asmTl .tlbK
+asmTl .tlbS.k-move>span:first-child
+asmTl .tlbS.k-pat>span:first-child
+asmTl .tlbS.k-rel>span:first-child
+attribute float faoQ
+auto)
+axes ({})
+ax{}
+ax{}|an{}
+background:#0f4741
+background:#2a2226
+background:radial-gradient(circle at 34% 28%,#c9f7d6,#30d158 75%)
+background:radial-gradient(circle at 34% 28%,#eef5ff 0%,#c9dcf5 55%,#8fa9c9 100%)
+background:radial-gradient(circle at 34% 28%,#effbf3,#bfe6cd 60%,#7fb796 100%)
+blur(18px) saturate(.6)
+bl{}
+border-color:#ff6b5a!important
+border-left:none!important
+border-radius:0!important
+border-radius:14px!important
+border-radius:18px!important
+border-radius:999px!important
+border-right:1px solid {}!important
+c += (rpHash(fc) - 0.5) * uGrain * 0.12 * (0.35 + 0.65 * sqrt(max(l, 0.0)))
+cap .bar
+cap .n
+cap .t
+cap .y
+card .h
+card .k
+card .s
+cccatalogue,.json,application/json
+ccoutils,.json,application/json
+cf{}
+class="on
+class="{}
+cm³
+coaxial@{}
+coincident@{}
+color:#0b2747
+color:#1a0d08
+color:#64d2ff
+color:#9fd8b8
+color:#c9c1b6
+color:#d9a594
+color:#e7b875
+color:#ff8f74!important
+color:#ffb39f
+color:#ffcf85
+color:{}!important
+conceptcad,.gz,.miniFusion,.json
+conceptcad,.gz,.miniFusion,.json,.minifusion.json
+const STTRI_DESCEND={}
+const STTRI_GARDE_TXT={}
+const STTRI_MORCEAU={}
+const STTRI_POINTS={},STTRI_SEGS={},STTRI_DETAIL={},STTRI_CERCLES={},STTRI_CPTS={}
+const STTRI_PRES={}
+const {}={}
+construction)
+contour impossible
+contour {}
+corr {}
+cubic-bezier(.2,.7,.4,1)
+dN=normalize(sg*(ek-g.x*eu-g.y*ev))
+dP=eu*cu+ev*cv+ek*e+(position.x*f*eu+position.y*ev)*dexP*1.04
+data-a=annuler
+data-a=ok
+data-a=rien
+data-a=tout
+data-b={}
+data-s="{}
+define SURF_FLAKE {}
+der§{}
+diffuseColor.rgb *= 1.0 + uSfV * ( ( relFbm( vRelP * 0.14 + 3.1 ) - 0.5 ) * 0.16 + ( relNoise( vRelP * 0.6 + 9.7 ) - 0.5 ) * 0.06 )
+diffuseColor.rgb *= 1.0 - 0.6 * sfD
+dir {}
+dir{}
+disabled title="Cote encadrée : pas de tolérance
+display-mode: standalone)
+display:none!important
+dl{}
+dv{}
+dxf,application/dxf,image/vnd.dxf
+else dt=tab(int(P0.z+0.5),int(P0.w+0.5),int(P1.z+0.5),rho/P1.x,(h-P1.y)/P1.x)
+er|{}|{}
+exact OCCT
+extrusion impossible
+face ({})
+face 1
+face impossible
+face {}
+face Ø{}
+fao-in fao-num
+fao-op fao-grp
+fao-op fao-sub{}
+fao-tl-f wide
+faoToggle,#faoTreeWrap .fao-title
+faoTree .badge
+faoTree .eye,#faoTree .fao-tri
+faoTree .eye.on
+faoTree .fao-grp .gtBud,#faoTree .fao-sub .gtBud
+faoTree .fao-grp .lb,#faoTree .fao-sub .lb
+faoTree .fao-setup
+faoTree .fao-setup .gtBud
+faoTree .gtBud
+faoTree .gtBud svg
+faoTree .hbtn
+faoTree .lb,#faoTree .fao-setup>span:not(.fao-tri)
+faoTree .lb,#faoTree .fao-setup>span:not(.fao-tri):not(.gtBud)
+faoTree>.fao-grp,#faoTree>.fao-sub
+faoTree>.fao-grp::before,#faoTree>.fao-sub::before
+faoTree>.fao-setup
+faoTree>.fao-setup::after
+faoTree>.fao-setup::before
+faoTree>div
+faoTree>div.ishid .lb
+faoTree>div.isoff .gtBud,#faoTree>div.struck .gtBud
+faoTree>div.isoff .lb
+faoTree>div.isoff,#faoTree>div.struck
+faoTree>div.sel
+faoTree>div.sel .gtBud
+faoTree>div.sel .lb,#faoTree .fao-setup.sel>span:not(.fao-tri):not(.gtBud)
+faoTree>div.sel .lb,#faoTree>.fao-setup.sel>span
+faoTree>div::before
+faoTree>div:first-child::before
+faoTree>div:hover .gtBud
+faoTree>div:hover .hbtn,#faoTree .hbtn.on
+faoTree>div:nth-child(even)
+faoTree>div:nth-child(even) .gtBud
+faoTree>div:nth-child(even)::before
+faoTreeWrap .fao-cnt
+faoTreeWrap .fao-cnt::before
+faoTreeWrap .fao-cnt:hover,#faoTreeWrap .fao-cnt:focus-within
+faoTreeWrap .fao-title
+faoTreeWrap .fao-title::after
+faoTreeWrap .fao-title::before
+faoTreeWrap .gtSuite
+faoTreeWrap .gtSuite i
+faoTreeWrap .gtSuite:hover,#faoTreeWrap .gtSuite:focus-visible
+fc{}a
+fc{}b
+fc{}c
+fc{}e
+filet|{}|{}|{}
+fill-opacity=".45" stroke-dasharray="3 2
+fill-opacity=".55
+fill-opacity=".6
+fill-opacity=".8
+fill:#333
+fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.3" stroke-linejoin="round
+fill="#bfdbfe" stroke="{}" stroke-width="1.5
+fill="#fde7c2" stroke="#7a5528" stroke-width="1.1
+fill="none" stroke="#1d4ed8" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round
+fill="none" stroke="#1e88e5" stroke-width="1
+fill="none" stroke="#1e88e5" stroke-width="1.1
+fill="none" stroke="#1e88e5" stroke-width="1.2" stroke-dasharray="1.6 1.1
+fill="none" stroke="#1e88e5" stroke-width="1.3" stroke-linejoin="round
+fill="none" stroke="#1e88e5" stroke-width="1.6
+fill="none" stroke="#1e88e5" stroke-width="1.6" stroke-linejoin="round
+fill="url(#mfFcHo)" stroke="#8a5200" stroke-width="1.1
+fill="url(#mfFzHo)" stroke="#8a5200" stroke-width=".7" stroke-linejoin="round
+fill="{}" stroke="{}" stroke-width="1.1
+fill="{}" {}
+fill{}
+filter .35s ease,opacity .35s ease
+filter 1s ease,opacity 1s ease
+filter:brightness(1.35)
+filter:drop-shadow(0 0 6px {})
+fix@{}
+float aB = clamp( aG + ( 1.0 - aG ) * fG * 0.35, 0.0, 1.0 )
+float aG = diffuseColor.a
+float b=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)))
+float dd=length(m.xyz)
+float dt
+float e=texelFetch(dexT,ivec2(iu,iv+lay*nv),0)[slot
+float f=((k==1)?-1.0:1.0)*sg
+float fG = pow( 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 3.0 )
+float faoTcPix=(faoTcQ.w>0.5)?faoTcVote():faoTcId
+float hi=t
+float l=length(d)
+float metalnessFactor = uEnvMet
+float roughnessFactor = uEnvRou
+float sfW = 0.0, sfD = 0.0
+float sg=((slot&1)==1)?1.0:-1.0
+float u=dot(p,a),v=dot(p,b),w=dot(p,D)
+float w = exp(-r2 / (2.0 * uSig * uSig)) * exp(-(dot(dk, dk) + da * da) / (2.0 * uThr * uThr))
+float w=((k==0)?(1.0-t.x)*(1.0-t.y):((k==1)?t.x*(1.0-t.y):((k==2)?(1.0-t.x)*t.y:t.x*t.y)))
+font-family:"Cascadia Mono",Consolas,"JetBrains Mono",ui-monospace,monospace
+fr|{}
+fz {}
+geometry.position = - vViewPosition
+geometry.position = rmPv.xyz
+geometry.position = sdPv.xyz
+group="{}" doc="{}" attr="0" ro="0" hide="0
+gtGrp{}
+gtSuiteP i
+gtSuiteP:hover,#gtSuiteP:focus-visible
+gtSw button
+gtSw button:hover
+hbC {}
+hdr,.exr
+hsl({} 95% 60%)
+html body.ui-modern.gt-lay[data-theme="goutte"]:not(.mf-mobile)
+html body.ui-modern.mq-lay[data-theme="habitacle"]:not(.mf-mobile)
+html body.ui-modern.mq-lay[data-theme="holo"]:not(.mf-mobile)
+html body.ui-modern.mq-lay[data-theme="planvivant"]:not(.mf-mobile)
+html body[data-theme="{}"]{}
+if( uGlR > 0.5 )
+if( uSfPaint > 0.5 ) metalnessFactor = mix( metalnessFactor, 1.0, sfW )
+if(!(dot(wn,wn)>0.5))
+if(!hit)discard
+if(dt>=uTR)discard
+if(f==0)
+if(first&&tIn>0.0)sdDepth+=2e-6
+if(first==1&&tIn>0.0)
+if(first==1&&tIn>0.0)rmDepth+=2e-6
+if(h>htop+uTR)dt=rho-(P1.w>0.0?P1.w:R)
+if(rho>r)discard
+ifdef SURF_FLAKE
+ifdef SURF_WEAR
+image/svg+xml
+imp|{}|{}|{}@{}
+input,select,textarea
+input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled])
+input[type=search
+inset(0 {}% 0 0)
+int ci=(k==0||k==3)?0:(k==1?1:((k==2||k==4)?2:3))
+intersection impossible
+inv{}
+is(body[data-icons="couleur"],body[data-icons="fusion"])
+kJ/m³
+langue language english anglais français
+lib{}
+linear-gradient(135deg,#e2f7ea,#7fc9a0 55%,#4f9a74)
+linear-gradient({},{})
+live {}
+live|{}
+m.xyz*=max(0.0,1.0-(0.25+0.004*dd)/max(dd,1e-3))
+matrix({})
+matrix({}) translate({},{})
+matrix({}){}
+matrix({},0,0,{},{},{})
+matrix3d({})
+max-height:calc(100% - 150px)!important
+max-height:calc(100vh - 340px)!important
+media (orientation:landscape)
+mepClip{}
+mepCutArr{}
+mepDetailC{}
+mepDimL mepDimGhost
+mepDimL{}
+mepDimT{}
+mepEnt mepBrk
+mepEnt mepHidden
+mepEnt mepSect
+mepEnt mepSel
+mepEnt mepSharp
+mepEnt mepSkFull mepSkThin{}
+mepEnt mepSkFull{}
+mepEnt mepTangent
+mepEnt mepThread
+mepFrameTxt{}
+mepFrame{}
+mepHatch mepHatchFill
+mepLbl mepCutLbl
+mepLbl mepPli
+mepSecBtn{}
+mepSidePanel .panel-title
+mepSidePanel:hover,#mepSidePanel:focus-within
+mepSkConBg{}
+mepSkCon{}
+mepSkCst{}
+mepSkPt{}
+mepTabs .mepAdd
+mepTabs button
+mepTabs button.on
+mepTabs button:hover
+mepTabs button:not(.mepAdd)
+mepTabs button:not(.mepAdd)+button:not(.mepAdd)
+mepTabs button:not(.mepAdd)::after
+mepTabs button:not(.mepAdd)::before
+mepTabs::after
+mepTabs>.mepAdd
+mepTabs>button.on
+mepTabs>button:not(.mepAdd)
+mepTabs>span
+mepTbLine{}
+mepThr3d{}
+mepVcLine{}
+mepVcSnap{}
+mfBrTabs button.on,#viewbar button.on
+mfBrTabs,#viewbar
+mfCao mfAsmG
+mfCao mfAsmG {}
+mfCube canvas
+mfCube::after
+mfCube::before
+mfFao mfFaoMode
+mfFao mfFrais
+mfFao mfTour
+mfIcR mfFrais
+mfIconOpt{}
+mfLangueOpt{}
+mfPop button,#ctxMenu button,#ctxMenu3D button,#skCtxMenu button,#ctxPiece button
+mfPop button:hover,.mfPop button.on
+mfPop,.ddMenu,#ctxMenu,#ctxMenu3D,#skCtxMenu,#ctxPiece,.fao-ctx
+mfPosTabs button
+mfPosTabs button.on
+mfPosTabs button:hover
+mfQuick button,#mfThemeBtn
+mfQuick button:hover,#mfThemeBtn:hover
+mfQuick:hover>*{},.mfQuick:focus-within>*{}
+mfQuick:hover>.mfQsep,.mfQuick:focus-within>.mfQsep
+mfQuick>*{}
+mfQuick>[data-fi="q/redo
+mfQuick>[data-fi="q/save
+mfQuick>[data-fi="q/undo
+mfRb,.mfWs button,#mfBrTabs button,#viewbar button,.mfQuick button,#mfThemeBtn,#mfTl button,#mfTl .tlbS
+mfRb.mfOn i
+mfRb.mfOn,#mfBrTabs button.on,#viewbar button.on
+mfRb:hover i
+mfRb:hover i,.mfQuick button:hover
+mfRibbon .mfGrp
+mfRibbon .mfGrp+.mfGrp::before
+mfRibbon .mfGrpB
+mfRibbon .mfGrpT
+mfRibbon .mfGrpT::after
+mfRibbon .mfRb
+mfRibbon .mfRb i
+mfRibbon .mfRb i svg
+mfRibbon .mfRb.mfOn
+mfRibbon .mfRb:hover
+mfRibbon .mfRb:hover i svg,#mfRibbon .mfRb.mfOn i svg
+mfRibbon .mfRb:hover,#mfRibbon .mfRb.mfOn,#mfRibbon .mfRb.mfOn i
+mfRibbon,#mfBrTabs
+mfRibbon::after
+mfThemeOpt{}
+mfTl .gtNm
+mfTl .gtNm b
+mfTl .gtNm i
+mfTl .gtSuite
+mfTl .gtSuite i
+mfTl .gtSuite:hover,#mfTl .gtSuite:focus-visible
+mfTl .pvNm
+mfTl .pvNm b
+mfTl .pvNm i
+mfTl .tbNm
+mfTl .tbNm b
+mfTl .tbNm i
+mfTl .tbNm::before
+mfTl .tlbB
+mfTl .tlbC
+mfTl .tlbD
+mfTl .tlbE
+mfTl .tlbK
+mfTl .tlbM
+mfTl .tlbM .gtNm b
+mfTl .tlbM.on
+mfTl .tlbM.on::after
+mfTl .tlbM::after
+mfTl .tlbM::before
+mfTl .tlbN
+mfTl .tlbR
+mfTl .tlbR>.tlbM:nth-child(even)
+mfTl .tlbR>.tlbM:nth-child(even)::after
+mfTl .tlbR>.tlbS::before,#mfTl .tlbR>.tlbM::before
+mfTl .tlbR>.tlbS:nth-child(even)
+mfTl .tlbR>:first-child::before
+mfTl .tlbR>:nth-child(even) .w
+mfTl .tlbR>:nth-child(even)::before
+mfTl .tlbR>:nth-child(even)>span:first-child
+mfTl .tlbS
+mfTl .tlbS .pvNm
+mfTl .tlbS .w
+mfTl .tlbS.cg
+mfTl .tlbS.cg>span:first-child
+mfTl .tlbS.gtNeuf
+mfTl .tlbS.off
+mfTl .tlbS.rcand
+mfTl .tlbS.rcand>span:first-child
+mfTl .tlbS.rsrc,#mfTl .tlbS.rsrc.rcand
+mfTl .tlbS.rsrc::after
+mfTl .tlbS.rsrc>span:first-child
+mfTl .tlbS.sel
+mfTl .tlbS.sel .gtNm b
+mfTl .tlbS.sel .gtNm i
+mfTl .tlbS.sel .tbNm b
+mfTl .tlbS.sel .tbNm i
+mfTl .tlbS.sel::before
+mfTl .tlbS.sel>span:first-child
+mfTl .tlbS.sk
+mfTl .tlbS.sk .gtNm b
+mfTl .tlbS.sk .pvNm b
+mfTl .tlbS.sk .tbNm b
+mfTl .tlbS.sk::before
+mfTl .tlbS.sk>span:first-child
+mfTl .tlbS.warn
+mfTl .tlbS.warn>span:first-child
+mfTl .tlbS::after
+mfTl .tlbS::before
+mfTl .tlbS:hover
+mfTl .tlbS:hover>span:first-child
+mfTl .tlbS:last-of-type
+mfTl .tlbS>span:first-child
+mfTl::before
+mfWs button
+mfWs button.on
+mfWs button.on,#mfBrTabs button.on
+mfWs button:hover
+mfcartouche,.json,application/json
+mffDlg fao-cat
+mffDlg fao-imp
+mffDlg fao-imp fao-g3
+mfplan,.json,application/json
+midpoint@@{}
+midpoint@{}|{}
+ml{}
+mm)
+mm/s²
+mm{}
+n=fn
+no picker
+normal = normalize( normal + flR * uFlI * 0.55 )
+normalize( -rmPv.xyz )
+normalize( -sdPv.xyz )
+normalize( vViewPosition )
+not( )
+not([data-fi="q/undo"]):not([data-fi="q/redo"]):not([data-fi="q/save"])
+obl:{},{}
+offset@{}|{}|{}|{}
+off{}
+og{}
+oncircle@{}|{}
+online@{}|{}
+onspline@{}|{}
+opacity .9s ease
+opacity 1.1s ease
+opacity:.4
+opacity:.45
+opacity:.75
+orange (RAL 2004)
+out highp vec4 sdOut
+ovlTitle,.panel-title
+p=ro+rd*tStart
+padding-left:62px!important
+panel rdCard
+panel rdFoot
+pl{}
+pnl-note extUptoCible
+pnl-note holeUptoCible
+point(s)
+pointer:coarse)
+precision highp sampler2D
+precision highp sampler3D
+prefers-reduced-motion: reduce)
+prefers-reduced-motion:reduce)
+profondeur $1
+prog i
+propsWrap>.right>.panel
+propsWrap>.right>.panel .panel-title
+propsWrap>.right>.panel:hover,#propsWrap>.right>.panel:focus-within
+pvPos{}
+radial-gradient(circle at 34% 28%,#fffaf2 0%,#e9e1d5 52%,#bfb4a6 100%)
+radial-gradient(ellipse at 50% 35%,{},{})
+rdB rwGo
+rdB{}
+rdRow rdWrap
+ream|{}
+return 0.0
+return 1.0-max(relTri((w+u+v)*f*0.7071),relTri((w-u-v)*f*0.7071))
+return best
+return best<=0.0
+return clamp(c, 0.0, 1.0)
+return mix(mix(a,b,tr),mix(c,d,tr),th)
+return projectionMatrix*m
+rlRow rlIso
+rmH{}
+rmN{}
+rmW{}
+rotate(-90 {})
+rotate({})
+roughnessFactor = clamp( roughnessFactor + uSfV * ( relFbm( vRelP * 0.2 + 11.0 ) - 0.5 ) * 0.22, 0.02, 1.0 )
+roughnessFactor = min( 1.0, roughnessFactor + 0.3 * sfD )
+rp:{}|{}
+rε
+s += (texture2D(tSrc, vUv + uDir * 1.3846154) + texture2D(tSrc, vUv - uDir * 1.3846154)) * 0.3162162
+s += (texture2D(tSrc, vUv + uDir * 3.2307692) + texture2D(tSrc, vUv - uDir * 3.2307692)) * 0.0702703
+sIc{}
+sc|{}|{}|{}|{}|{}
+sd{}
+sfD = clamp( vUse.y * uSfS * ( 0.55 + 0.6 * relFbm( vRelP * 0.5 + 1.3 ) ), 0.0, 1.0 )
+sfW = smoothstep( 0.42, 0.62, vUse.x * uSfW * ( 0.45 + 0.9 * relFbm( vRelP * 1.7 + 5.3 ) ) )
+sh{}
+sk{}
+souffle{}
+stTriFilCorps()
+stdChk err
+stdChk warn
+stdChk{}
+stdFoot span
+stdHead button
+stroke-dasharray="1.4 1.1
+stroke-dasharray="2 10
+stroke-dasharray="3 2
+stroke-dasharray="6 4
+stroke-dasharray="{}
+stroke-width="1" stroke-dasharray="1.6 1.1
+stroke:#333
+stroke="#0d1014" stroke-width=".6" stroke-linejoin="round
+stroke="#15502a" stroke-width=".6" stroke-linejoin="round
+stroke="#1e88e5" stroke-width=".9" stroke-dasharray="1.6 1.2
+stroke="#1e88e5" stroke-width="1.1" stroke-dasharray="2 1.3
+stroke="#36404c" stroke-width=".7" stroke-linejoin="round
+stroke="#38506a" stroke-width=".7" stroke-linejoin="round
+stroke="#6e1d17" stroke-width=".6" stroke-linejoin="round
+stroke="#9aa5b1" stroke-width=".4
+style="color:{}
+style="opacity:.45
+surface)
+symmetric@{}|{}
+tangent2@{}
+tangent@{}|{}
+tbTable ellipse
+th{}
+title="{}
+tnode bh{}
+tnode repchild{}
+tnode tgrp{}
+tnode tjoint{}
+tnode tocc troot{}
+tnode tocc{}
+tnode tsec
+tnode tsec tstd{}
+tnode{}
+tole{}
+topbar #mfStRegen
+topbar #mfStatus
+topbar #mfTopBox
+topbar #mffName
+topbar #prodVer
+topbar .brand
+topbar .mfQuick
+topbar .mfSearch
+topbar .mfSearch input
+topbar .mfSearch:focus-within
+topbar .mfSearch:focus-within input
+topbar .mfWs
+transform:scale(1.35)
+transform="rotate({})
+translate(-100%,-50%)
+translate(-50%,-100%)
+translate(-50%,-50%)
+translate(-50%,-50%) scale({})
+translate(0,-50%)
+translate(2,2) scale(0.5)
+translate({}) rotate({})
+translate({},{})
+tree .tgroup
+tree .tnode
+tree .tnode.sel
+treeOverlay .ovlNote
+treeOverlay .ovlTitle
+treeOverlay .ovlTitle #docName
+treeOverlay .ovlTitle::before
+treeOverlay,#treeToggle,#propsToggle,#propsWrap>.right>.panel,#viewbar,#setMenu,#skSetMenu,#faoTreeWrap .fao-cnt,#faoToggle,#faoAddBar,#faoViewerBar,#mfBrTabs,#mfTl
+treeOverlay:hover,#treeOverlay:focus-within
+ttf,.otf,.ttc,.otc,font/ttf,font/otf,font/collection
+url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 30 46%27%3E%3Cpath d=%27M{} 0C{} 23 {} 23 {} 46%27 fill=%27none%27 stroke=%27%23887c70%27 stroke-width=%272.4%27 stroke-linecap=%27round%27/%3E%3C/svg%3E")
+url(#lensClip{})
+url(#mepArr)
+url(#mepArrK)
+url(#mepArrS)
+url(#mepArrSSel)
+url(#mepArrSel)
+url(#{})
+use strict
+vImpGl=impGl
+vRmPos = position
+vSdPos = position
+var doc=null,bodies
+var faoFineGeo=null,faoMeshFromBodyFine=null,faoMeshFromBodyMid=null
+var occt=null,occtReady=false,doc=null,occtMtFils=0,DEL_BIN_PATH={}
+var {}=self.__wkFaux({},false)
+var {}=self.__wkFaux({},{})
+vec3 relPerturb(vec3 surf_pos,vec3 surf_norm,vec2 dHdxy,float faceDirection)
+vec3 rmNsmooth(int i, vec2 uv, float hc, float pas)
+vec3 rpAces(vec3 c)
+vec3 rpLook(vec3 c, vec2 fc)
+vec3 rpNeutre(vec3 c)
+vec3 vEnvAces(vec3 c)
+vec3 vEnvNeutre(vec3 c)
+vec4 pull(vec3 p)
+viewbar,#setMenu
+vpwrap::after
+vpwrap::before
+w[k]=(v>0.5&&texelFetch(sdT,c,0).r>0.5)?b.x*b.y*b.z:0.0
+we|{}
+ws://127.0.0.1:47811
+xMidYMid meet
+xml version="1.0" encoding="UTF-8"?> {}
+xml version='1.0' encoding='utf-8
+{} (mm)
+{} ({} g/cm³)
+{} EQS
+{} EQS{}
+{} EV
+{} NPT
+{} axia{}
+{} cm³
+{} collision{}
+{} construction(s)
+{} contour(s){}
+{} copies = ≈{} min
+{} dm²
+{} face(s)
+{} faces
+{} face{}
+{} h (mm)
+{} h {} min
+{} instance(s)
+{} kA/m
+{} kg
+{} mepDimLost
+{} mepDimRef
+{} mepDimSel
+{} mepDimX
+{} mepGdtFill
+{} mepHovEnt
+{} mepSelEnt
+{} min{}
+{} mm
+{} mm · {}°
+{} mm ∠ {}°
+{} mm)
+{} mm{}
+{} mm{} · {} — {}
+{} mm²
+{} ms
+{} op
+{} passes
+{} point(s)
+{} radia{}
+{} sections{}
+{} tang
+{} tmatch
+{} zoom
+{} ±{}mm{}
+{} µm
+{} · {} ({} × {} mm)
+{} · {} mm
+{} · {} tris
+{} · {} · {} instance(s){}
+{} » = {} mm — {}
+{} × {} (AS568-{})
+{} — ConceptCAD
+{} — {} kg/m
+{} → face{}
+{}) mm
+{}-{} NPTF
+{}.sel::after
+{}.sel::before
+{}::after
+{}::before
+{}:hover::after,{}:hover::before
+{}:not(.gt-arbre)
+{}:not(.tb-arbre)
+{}Arc{} · R={} mm
+{}EQS
+{}Face {}
+{}Planes
+{}[data-ws="cao"]:not(.mf-sk):not([data-asm="1"])
+{}[data-ws="cao"][data-asm="1"]:not(.mf-sk)
+{}[data-ws="fao"]:not(.mf-sk)
+{}[data-ws="plan"]:not(.mf-sk)
+{}construction
+{}mm
+{}mm{}
+{}ms
+{}px
+{}|faces
+{}|filets
+{}|impGl
+{}|mReel1
+{}|recousu
+{}|sd
+{}|{}|pa{}|{}
+{}§coupe
+{}ƒx
+Ø {} mm
+Ø {} mm (R {})
+ƒx
+ƒx : {}
+ƒx : {} → {}
+ƒx {}
+Δ {} mm
+1 trous $2 $3
+Pitch
+Undo

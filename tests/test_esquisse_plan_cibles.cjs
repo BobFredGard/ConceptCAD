@@ -86,7 +86,7 @@ const {loadApp}=require('./appvm.cjs');
     // ── 5. plan médian y=30 : traversées ──
     const s2={id:'p2',name:'M',plane:'FACE',origin:[0,30,0],axU:[1,0,0],axV:[0,0,1],axN:[0,-1,0],
       entities:[],points:{},constraints:[],dims:[],seq:1,visible:true};
-    ensureSketchBasis(s2);doc.sketches=[sk,s2];
+    ensureSketchBasis(s2);doc.sketches=[sk,s2];sk.visible=false; // V1.28.0 : visible, ses traits seraient des cibles aussi (tests/browser/accroches-2d)
     occLive={shape:box(100)}; // closeSketch a rejoué le document (vide)
     _skPlCache=null;
     const T2=skPlTargets(s2);

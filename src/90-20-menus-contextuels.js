@@ -123,7 +123,7 @@ document.querySelectorAll('#ctxMenu button').forEach(b=>b.onclick=()=>{
   if(b.dataset.act==='del'){
     if(t.kind==='body'){delBody(t.id);return;} // confirme + cascade + rebuild lui-même
     if(!confirm('Supprimer ?'))return;
-    if(t.kind==='sketch'){doc.sketches=doc.sketches.filter(s=>s.id!==t.id);doc.features=doc.features.filter(f=>f.type==='loft'?!skUsedBy(f,t.id):f.sketchId!==t.id);}
+    if(t.kind==='sketch'){doc.sketches=doc.sketches.filter(s=>s.id!==t.id);doc.features=doc.features.filter(f=>f.type==='loft'?loftIds(f).indexOf(t.id)<0:f.sketchId!==t.id);}
     if(t.kind==='feature'){delFeature(doc.features.find(x=>x.id===t.id));}
     sel={kind:null,id:null};markDirty();rebuild();renderProps();
   }

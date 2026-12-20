@@ -272,7 +272,7 @@ function mfIcCss(){
   'body[data-icons="couleur"] .mfQuick button:nth-child(n+4){color:#f59e0b}',
   /* esquisse (couleur ET volume) : dessin bleu, modifications orange, cotes jaunes ; contraintes vertes (déjà) */
   CF+' #skToolbar .tool:not(.on){color:#3b9dff}',
-  CF+' #skToolbar .tool:is([data-tool="fillet"],[data-tool="chamfer"],[data-tool="offset"],[data-tool="trim"],[data-tool="project"],[data-tool="isect"]):not(.on){color:#f59e0b}',
+  CF+' #skToolbar .tool:is([data-tool="fillet"],[data-tool="chamfer"],[data-tool="offset"],[data-tool="rep"],[data-tool="trim"],[data-tool="project"],[data-tool="isect"]):not(.on){color:#f59e0b}',
   CF+' #skToolbar .tool:is([data-tool="dim"],[data-tool="hpoint"]):not(.on){color:#ef8a17}',
   CF+' #skToolbar .tool[data-tool="select"]:not(.on){color:var(--text)}',
   'body[data-theme="clair"]:is([data-icons="couleur"],[data-icons="fusion"]) #skToolbar .tool:not(.on){filter:saturate(1.2) brightness(.85)}',

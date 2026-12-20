@@ -103,6 +103,7 @@ function parHolders(){
     if((o.expr&&typeof o.expr==='object')||(o.pname&&typeof o.pname==='object'))out.push({h:o,f:f||o,kind});
     for(const k in o){if(k[0]==='_'||k==='expr'||k==='pname'||k==='exprErr')continue;const v=o[k];if(v&&typeof v==='object')fx(v,f,kind,d+1);}
   };
+  (doc.sketches||[]).forEach(s=>(s.entities||[]).forEach(e=>{if(e&&e.t==='rep')out.push({h:e,f:s,kind:'skrep'});})); // répétitions d'esquisse (50-esquisse-99)
   // valeurs rangées plus bas dans une fonction (étapes de « Déplacer un corps », placement d'un perçage…) :
   // kind vide = valeur de fonction (nom et répétitions à jour, rejeu)
   (doc.features||[]).forEach(f=>{if(!f||f.repeatId)return;
@@ -178,7 +179,7 @@ function parResolve(){
         const nm=h.pname&&h.pname[k];
         const v=nm?get(nm):parEval(ex,get);
         if(!isFinite(v))throw new Error('valeur non finie');
-        if(parHolderSet(h,k,v)){if(kind)kinds.add(kind);else{featChanged=true;f._fxDirty=1;}}
+        if(parHolderSet(h,k,v)){if(kind==='skrep'){changed.add(f);parPending.add(f);}else if(kind)kinds.add(kind);else{featChanged=true;f._fxDirty=1;}}
         if(h.exprErr)delete h.exprErr[k];
       }catch(err){h.exprErr=h.exprErr||{};h.exprErr[k]=err.message;}
     });

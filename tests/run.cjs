@@ -7,6 +7,7 @@
 //   node tests/run.cjs --verbose    affiche aussi la sortie des suites vertes
 //   TEST_JOBS=4 node tests/run.cjs  taille du pool par variable d'environnement
 const SUITES = [
+  'test_langue', // V1.32.0 : interface en anglais, quelques secondes
   "test_highlight_order",
   "test_draft_sel",
   "test_xmove",
@@ -75,6 +76,7 @@ const SUITES = [
   "test_revolve",
   "test_balayage",
   "test_lissage", // V1.19.0
+  "test_lissage_guides", // V1.26.0
   "test_maillage", // V1.22.0
   "test_repeat_balayage",
   "test_repeat_decoupe_inclinee",
@@ -412,6 +414,10 @@ const SUITES = [
   "test_composants_repetition_ajout",
   "test_symetrie_lineaire",
   "test_esquisse_texte",
+  "test_esquisse_repetition",
+  "test_esquisse3d_repetition",
+  "test_esquisse3d_suivi",
+  "test_coque_lissage",
   "test_survol_grande_face",
   "test_maillage_parallele",
   "test_points_controle_retour",

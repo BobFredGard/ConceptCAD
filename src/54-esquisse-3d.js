@@ -30,13 +30,13 @@ function e3Norm(v){
     const pts={},ids=new Set();let seq=Math.max(1,Math.floor(+s.seq)||1);
     Object.keys(s.pts).forEach(k=>{const P=s.pts[k];if(Array.isArray(P)&&P.length===3&&P.every(c=>typeof c==='number'&&isFinite(c)))pts[k]=P.slice();});
     const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>{
-      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(s.cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));return q;});
+      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(s.cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));if(s.cao&&typeof l.rep==='string'){q.rep=l.rep;q.rs=l.rs;q.rk=l.rk;}return q;});
     const ents=s.cao?(Array.isArray(s.ents)?s.ents:[]).map(e3cEntClone).filter(e=>e&&!ids.has(e.id)&&e3cEntPts(e).every(p=>pts[p])&&ids.add(e.id)):[];
     Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
     const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};
     if(isFinite(+s.ai)&&s.ai!=null)o.ai=+s.ai;
     if(s.rep)o.rep=true; // chemin copié par une répétition (75-balayage-3d)
-    if(s.cao){o.cao=true;o.ents=ents;} // esquisse du mode CAO (54-esquisse-3d-courbes)
+    if(s.cao){o.cao=true;o.ents=ents;e3rNorm(s.reps,o);e3rReps(o).forEach(r=>{const m=/(\d+)$/.exec(r.id);if(m)o.seq=Math.max(o.seq,+m[1]+1);});} // esquisse du mode CAO (54-esquisse-3d-courbes)
     // cotes et relations (54-solveur) : absentes d'un fichier V1.10.0, et gardées absentes
     const un=new Set(),id=x=>x&&typeof x.id==='string'&&!un.has(x.id)&&!ids.has(x.id)&&un.add(x.id);
     if(Array.isArray(s.rels)){
@@ -50,7 +50,7 @@ function e3Norm(v){
 }
 function e3Clean(sk){ // points que plus aucune ligne n'utilise
   if(sk.ents)e3cClean(sk);
-  const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});e3cEnts(sk).forEach(e=>e3cEntPts(e).forEach(p=>u.add(p)));
+  const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});e3cEnts(sk).forEach(e=>e3cEntPts(e).forEach(p=>u.add(p)));e3rReps(sk).forEach(r=>{if(r.p)u.add(r.p);});
   Object.keys(sk.pts).forEach(k=>{if(!u.has(k))delete sk.pts[k];});
   if(sk.rels)sk.rels=sk.rels.filter(r=>e3RefOk(sk,r)); // cotes et relations de ce qui n'est plus là
   if(sk.dims)sk.dims=sk.dims.filter(d=>e3RefOk(sk,d));
@@ -76,14 +76,18 @@ function e3DelPt(sk,id){sk.lines=sk.lines.filter(l=>l.a!==id&&l.b!==id);e3Clean(
 function e3Weld(sk){
   // après un déplacement : points confondus réunis, lignes nulles ou en double retirées
   const ids=Object.keys(sk.pts),to={};
-  ids.forEach((k,i)=>{const j=ids.slice(0,i).find(q=>!to[q]&&e3Len(e3Sub(sk.pts[q],sk.pts[k]))<=E3_TOL);if(j)to[k]=j;});
+  if(sk.reps){const A=e3rAncres(sk),C=e3rPids(sk),n=k=>A.has(k)?0:C.has(k)?1:2;ids.sort((a,b)=>n(a)-n(b));} // original, puis copie, puis le reste : ce qui touche une copie la suit
+  const G=new Map(),pas=2*E3_TOL; // grille : seuls les voisins sont comparés ; au plus ancien des points confondus
+  ids.forEach((k,i)=>{const P=sk.pts[k],n=P.map(v=>Math.floor(v/pas));let j=-1;
+    for(let x=-1;x<2;x++)for(let y=-1;y<2;y++)for(let z=-1;z<2;z++){const L=G.get((n[0]+x)+':'+(n[1]+y)+':'+(n[2]+z));if(L)L.forEach(q=>{if((j<0||q<j)&&e3Len(e3Sub(sk.pts[ids[q]],P))<=E3_TOL)j=q;});}
+    if(j>=0)to[k]=ids[j];else{const c=n.join(':');if(G.has(c))G.get(c).push(i);else G.set(c,[i]);}});
   const vus=new Set();
   sk.lines=sk.lines.filter(l=>{
     l.a=to[l.a]||l.a;l.b=to[l.b]||l.b;
     const k=[l.a,l.b].sort().join();if(l.a===l.b||vus.has(k))return false;vus.add(k);
     if(l.ax&&e3AxOf(sk.pts[l.a],sk.pts[l.b])!==l.ax)delete l.ax;
     return true;});
-  if(sk.ents)e3cWeld(sk,to);
+  if(sk.ents)e3cWeld(sk,to);e3rReps(sk).forEach(r=>{if(to[r.p])r.p=to[r.p];});
   (sk.rels||[]).concat(sk.dims||[]).forEach(x=>{['a','b','p'].forEach(k=>{if(to[x[k]])x[k]=to[x[k]];});});
   e3Clean(sk);
 }
@@ -107,26 +111,28 @@ function e3Target(sk,R,o){
      ou null, mmpx. o : {from,pl,ax,len,ang} ; len et ang : valeurs tapées, ou null ;
      sg : sens imposé sur l'axe (boutons +X, −X du téléphone) ; R.tol : accroches élargies pour le doigt ;
      still : souris immobile depuis le départ, elle ne donne pas de sens (sens positif de l'axe).
-     → {p,kind,ax?,ref?} ; kind : 'pt' 'mid' 'line' 'align' 'axis' 'free' 'typed' ; {err} si rien n'est visable. */
+     dehors(quoi,tol,same) : accroches hors de l'esquisse (mode CAO, 56-esquisse-3d-dehors) ; libre : ni axe ni alignement (trait glissé).
+     → {p,kind,ax?,ref?,nom?,tr?} ; kind : 'pt' 'mid' 'line' 'align' 'axis' 'free' 'typed' ; {err} si rien n'est visable. */
   const tk=R.tol||1; // doigt : accroches plus larges
   const from=o.from||null,F=e3Pl(o.pl),typed=o.len!=null||o.ang!=null;
   const dpx=P=>{const q=R.proj(P);return q?Math.hypot(q[0]-R.m[0],q[1]-R.m[1]):1e9;};
   const same=P=>!!from&&e3Len(e3Sub(P,from))<=E3_TOL;
-  const P0=Object.keys(sk.pts).map(k=>sk.pts[k]).concat([[0,0,0]],o.plus||[]); // plus : sommets de la pièce (mode CAO)
+  const P1=Object.keys(sk.pts).map(k=>sk.pts[k]).concat([[0,0,0]]),P0=o.plus?P1.concat(o.plus):P1,X=o.dehors||(()=>null); // plus : points sur lesquels s'aligner (mode CAO)
   const near=(list,max)=>{let b=null,bd=max;list.forEach(P=>{if(same(P))return;const d=dpx(P);if(d<bd){bd=d;b=P;}});return b;};
   const step=e3Step(R.mmpx),rnd=v=>Math.round(v/step)*step;
   let hit=null;
   if(!o.noSnap){
-    const L=sk.lines.map(l=>[sk.pts[l.a],sk.pts[l.b]]),a=near(P0,12*tk);
-    if(a)hit={p:a.slice(),kind:'pt'};
+    const L=sk.lines.map(l=>[sk.pts[l.a],sk.pts[l.b]]),a=near(P1,12*tk),xa=X('pt',12*tk,same);
+    if(xa&&(!a||dpx(xa.p)<dpx(a)-1))hit=xa;else if(a)hit={p:a.slice(),kind:'pt'};
     else{
-      const m=near(L.map(s=>s[0].map((c,i)=>(c+s[1][i])/2)),9*tk);
-      if(m)hit={p:e3Rp(m),kind:'mid'};
+      const m=near(L.map(s=>s[0].map((c,i)=>(c+s[1][i])/2)),9*tk),xm=m?null:X('mid',9*tk,same);
+      if(m)hit={p:e3Rp(m),kind:'mid'};else if(xm)hit=xm;
       else{
         // point d'une ligne : le plus proche du rayon (une ligne qui part du point de départ ne compte pas)
         const q=near(L.filter(s=>!same(s[0])&&!same(s[1])).map(s=>{const u=e3Sub(s[1],s[0]),l=e3Len(u),t=e3OnAxis(R,s[0],u.map(c=>c/l));return t==null?null:e3Mad(s[0],u,Math.max(0,Math.min(1,t/l)));}).filter(Boolean),7*tk);
         if(q)hit={p:e3Rp(q),kind:'line'};
         else if(sk.ents&&sk.ents.length)hit=e3cSnap(sk,R,same,7*tk); // courbe du mode CAO (56-esquisse-3d-cao)
+        if(!hit)hit=X('line',7*tk,same);
       }
     }
   }
@@ -150,8 +156,8 @@ function e3Target(sk,R,o){
       const W=e3Mad(R.o,R.d,t),r=e3Sub(W,C),iu=F.u.indexOf(1),iv=F.v.indexOf(1);
       let u=e3Dot(r,F.u),v=e3Dot(r,F.v),kind='free',ref=null,l=Math.hypot(u,v);
       const mk=()=>e3Mad(e3Mad(C,F.u,u),F.v,v);
-      if(from&&l>0&&Math.abs(v)<l*0.07){v=0;kind='axis';}else if(from&&l>0&&Math.abs(u)<l*0.07){u=0;kind='axis';}
-      const au=u&&iu>=0?align(mk(),iu):null,av=v&&iv>=0?align(mk(),iv):null;
+      if(o.libre);else if(from&&l>0&&Math.abs(v)<l*0.07){v=0;kind='axis';}else if(from&&l>0&&Math.abs(u)<l*0.07){u=0;kind='axis';}
+      const au=u&&iu>=0&&!o.libre?align(mk(),iu):null,av=v&&iv>=0&&!o.libre?align(mk(),iv):null;
       if(au){u=au.p[iu]-C[iu];ref=au.ref;kind='align';}else u=rnd(u);
       if(av){v=av.p[iv]-C[iv];ref=ref||av.ref;kind='align';}else v=rnd(v);
       T={p:mk(),kind};if(ref)T.ref=ref;

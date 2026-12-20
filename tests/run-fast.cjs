@@ -2,6 +2,7 @@
 // quelques parcours FAO. La suite complète reste `node tests/run.cjs`.
 // Lancées en parallèle par le même pool que la suite complète (tests/pool.cjs : -j N, --verbose).
 const SUITES = [
+  'test_langue', // V1.32.0 : interface en anglais, quelques secondes
   'test_processeurs_libres',
   'test_step_tri',
   'test_import_suppression_definitive',
@@ -132,6 +133,7 @@ const SUITES = [
   'test_fao_entree_exterieure', // V1.5.31
   'test_fao_balayage', // V1.5.32
   'test_lissage', // V1.19.0
+  'test_lissage_guides', // V1.26.0
   'test_maillage', // V1.22.0
   'test_fao_sans_details', // V1.5.33
   'test_fao_sans_poches', // V1.6.32
@@ -252,6 +254,11 @@ const SUITES = [
   'test_composants_repetition_ajout',
   'test_symetrie_lineaire',
   'test_esquisse_texte',
+  'test_esquisse_repetition',
+  'test_esquisse3d_repetition',
+  'test_esquisse3d_suivi',
+  'test_coque_lissage',
+  'test_balayage_3d', // V1.32.1 : hors de la suite rapide, une panne de la V1.28.0 n'a été vue qu'à la livraison
   'test_survol_grande_face',
   'test_maillage_parallele',
   'test_points_controle_retour',

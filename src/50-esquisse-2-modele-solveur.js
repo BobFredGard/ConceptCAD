@@ -1248,6 +1248,7 @@ function solveSketch(sk,iters,anchor){
     }
   }else solveSketch1(sk,iters,anchor);
   if((iters||120)>=100)skAngReprise(sk,iters,anchor);
+  skRepSuit(sk,iters,anchor); // V1.29.0 : les copies d'une répétition suivent leurs originaux (50-esquisse-99)
   (sk.dims||[]).forEach(d=>{if(d&&isFinite(+d.value))SK_VALS.set(d,+d.value);});
   skPtsNote(sk);
   skBonNote(sk,iters);
@@ -1363,7 +1364,7 @@ function arcAngles(sk,e){ // angles dérivés des points d'extrémité (e.pa/e.p
 function rLocked(sk,e){
   // V1.7.61 (Fred, 12/12 : esquisse cassée après un Ø changé) : une cote de RÉFÉRENCE (grise) mesure le rayon, elle ne
   // le bloque pas — l'arc de construction R11,4 coté en référence restait figé, le point posé dessus ne suivait plus.
-  return !!e.proj||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>!d.ref&&d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
+  return !!e.proj||!!e.rep||(sk.constraints||[]).some(c=>c.type==='fix'&&c.ent===e.id)||(sk.dims||[]).some(d=>!d.ref&&d.ent===e.id&&(d.type==='diameter'||d.type==='radius'));
 }
 function entLocked(sk,e,fix){
   fix=fix||skFixed(sk);

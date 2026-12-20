@@ -6,8 +6,8 @@ function skIsRepCopy(sk){
   const F=doc.features||[];
   return !!sk&&F.some(f=>f.repeatId&&skUsedBy(f,sk.id))&&!F.some(f=>!f.repeatId&&skUsedBy(f,sk.id));
 }
-// Une fonction peut porter DEUX esquisses : le balayage a son profil (sketchId) et son chemin (pathId) ; un lissage en a autant que de sections (75).
-function skUsedBy(f,id){return f.sketchId===id||f.pathId===id||(f.type==='loft'&&Array.isArray(f.secs)&&f.secs.indexOf(id)>=0);}
+// Une fonction peut porter DEUX esquisses : le balayage a son profil (sketchId) et son chemin (pathId) ; un lissage en a autant que de sections et de guides (75).
+function skUsedBy(f,id){return f.sketchId===id||f.pathId===id||(f.type==='loft'&&((f.secs||[]).indexOf(id)>=0||loftGuideIds(f).indexOf(id)>=0));}
 function repCanFeature(id){
   const f=doc.features.find(x=>x.id===id);
   if(!f)return false;
@@ -682,10 +682,11 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
       nf.pathId=pk.pts?swE3Clone(pk,i,cfg,reusePk,skMap):repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
     }
     if(f.type==='loft'){ // toutes les sections suivent la copie
-      const secs=(f.secs||[]).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk((reuse.secs||[])[k]):null;
+      const suit=lit=>lit(f).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk(lit(reuse)[k]):null;
         return !q?null:q.pts?swE3Clone(q,i,cfg,r,skMap):repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),r);});
-      if(secs.some(x=>!x))return null;
-      nf.secs=secs;
+      const secs=suit(o=>o.secs||[]),guides=suit(loftGuideIds); // sections, puis courbes guides
+      if(secs.concat(guides).some(x=>!x))return null;
+      nf.secs=secs;if(guides.length){const I=loftGuideIds(f);nf.guides=loftGuideRefs(f).map(r=>{const id=lgRefId(r);return guides[I.indexOf(id)]+r.slice(id.length);});}
     }
     if(nf.upto&&nf.upto.ex){if(featMap[nf.upto.ex])nf.upto.ex=featMap[nf.upto.ex];else nf.upto=null;}
     if(f.type==='revolve'){

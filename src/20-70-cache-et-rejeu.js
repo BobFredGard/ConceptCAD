@@ -110,14 +110,15 @@ function skSig(sk){
   const C=sk.constraints||[],D=sk.dims||[],P=sk.points||{};
   const E=(sk.entities||[]).filter(e=>!skHorsProfil(sk,e));
   const used=new Set();
-  for(const e of E){used.add(e.p1);used.add(e.p2);used.add(e.pc);used.add(e.pa);used.add(e.pb);used.add(e.p);}
+  for(const e of E){used.add(e.p1);used.add(e.p2);used.add(e.pc);used.add(e.pa);used.add(e.pb);used.add(e.p);
+    if(e.t==='spline')skSplineAllPids(sk,e).forEach(p=>used.add(p));} // points et poignées d'une spline : oubliés, la pièce ne suivait pas
   mix(E.length);mix(C.length);mix(D.length);
   const K=Object.keys(P).filter(k=>used.has(k));mix(K.length);
   for(const k of K){
     for(let i=0;i<k.length;i++)mix(k.charCodeAt(i));
     const p=P[k]||{};mix(Math.round(+p.x*1000));mix(Math.round(+p.y*1000));
   }
-  for(const e of E){mix(e.t?e.t.length:0);mix(Math.round(+e.r*1000));mix(e.p1?e.p1.length:0);mix(e.p2?e.p2.length:0);}
+  for(const e of E){mix(e.t?e.t.length:0);mix(Math.round(+e.r*1000));mix(e.p1?e.p1.length:0);mix(e.p2?e.p2.length:0);if(e.t==='spline'){mix((e.pts||[]).length);mix(e.closed?1:0);mix(e.mode==='ctrl'?1:0);}}
   for(const c of C)mix(c.type?c.type.length:0);
   return (h>>>0).toString(36);
 }
@@ -154,7 +155,7 @@ function featSig(f){
     s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+swPathSig(f.pathId); // chemin à plat ou 3D (75-balayage-3d)
   }
   if(f.type==='maille')s+='|'+mlSig(f); // Maillage (75-maillage) : sa cage fait tout le solide
-  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join(''); // Lissage (75-lissage) : toutes ses sections
+  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join('')+loftGuideRefs(f).map(r=>'|g'+r+'|'+swPathSig(lgRefId(r))).join(''); // Lissage (75-lissage) : toutes ses sections, ses guides
   if(f.type==='extrude'||f.type==='revolve'){
     s+='|'+f.sketchId;
     const sk=doc.sketches.find(x=>x.id===f.sketchId);s+='|'+(sk?skSig(sk):'?');
@@ -1440,7 +1441,7 @@ function projRefreshRerun(pass){
   try{if(typeof extUptoRelire==='function'&&extUptoRelire())ch=true;}catch(e){}
   phAdd('proj',performance.now()-_tp);
   if(!ch)return false;
-  try{if(typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();}catch(e){} // plans posés sur ce qui vient de bouger
+  try{if(typeof cgResolveAll==='function'&&cgResolveAll())resolveAllSketchHosts();e3sSuivre();}catch(e){} // plans posés sur ce qui vient de bouger
   if(sigOf()===s0){
     // Projeté recalé sans effet sur le profil : on ne rejoue pas, mais on persiste les
     // nouvelles coordonnées et on redessine l'esquisse ouverte (tracé 2D non rafraîchi).

@@ -83,8 +83,9 @@ function e3CtxAct(act,id){
 function e3Edit(label,fn){
   const s=e3Cur();if(!s)return null;
   const c=JSON.parse(JSON.stringify(s)),r=fn(c);if(!r)return null;
+  if(!e3rSuit(c))return null; // copies des répétitions (54-esquisse-3d-repetition)
   e3Weld(c);e3RefVals(c);
-  docPushUndo(label);['seq','pts','lines','ents','rels','dims'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
+  docPushUndo(label);['seq','pts','lines','ents','rels','dims','reps'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
   c3Dirty();sk3dRedessine();renderTree();renderProps();return r;
 }
 function e3Put(T){
@@ -134,7 +135,7 @@ function e3Aim(e){
   const m=e3Mode,s=e3Cur();if(!s)return {err:''};
   const len=m.from?e3Val(m.len):null,ang=m.from?e3Val(m.ang):null;
   if(Number.isNaN(len)||Number.isNaN(ang))return {err:'Longueur ou angle illisible.'};
-  return e3Target(s,e3Ray(e||m.ev||e3Mid(),m.from),{from:m.from,pl:m.pl,ax:m.ax,sg:m.sg,len,ang,still:m.still,plus:e3cSommets()});
+  const R=e3Ray(e||m.ev||e3Mid(),m.from);return e3Target(s,R,Object.assign({from:m.from,pl:m.pl,ax:m.ax,sg:m.sg,len,ang,still:m.still},e3cDehOpt(R)));
 }
 function e3PlaneAt(e){ // petit plan du repère sous la souris
   if(!e3Tri||!e3Tri.visible)return null;
@@ -147,7 +148,7 @@ function e3PlaneAt(e){ // petit plan du repère sous la souris
 function e3LineAt(s,p){ // ligne qui passe par p
   return s.lines.find(l=>{const A=s.pts[l.a],u=e3Sub(s.pts[l.b],A),L=e3Len(u),t=Math.max(0,Math.min(L,e3Dot(e3Sub(p,A),u)/L));return e3Len(e3Sub(p,e3Mad(A,u,t/L)))<1e-3;})||null;
 }
-function e3SetPl(pl){const m=e3Mode;if(!m)return;m.tool=null;m.pick=[];m.pl=pl;m.ax=null;m.T=null;e3Refresh();e3Say('Plan « '+E3_PL[pl]+' » pour les points suivants.');}
+function e3SetPl(pl){const m=e3Mode;if(!m)return;m.tool=null;m.pick=[];m.pl=pl;m.plMis=true;m.ax=null;m.T=null;e3Refresh();e3Say('Plan « '+E3_PL[pl]+' » pour les points suivants.');}
 function e3SetAx(k){const m=e3Mode;if(!m)return;if(!m.from&&!(m.cao&&m.clics.length)){e3Say('Cliquez d’abord le point de départ.');return;}m.ax=m.ax===k?null:k;m.ang='';e3Refresh();}
 /* ── souris ── */
 function e3Click(e){
@@ -189,17 +190,19 @@ function e3DragMove(e){
   if(!g.on){
     if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<=6)return;
     g.on=true;g.fr=!!m.from&&e3Len(e3Sub(m.from,g.P0))<=E3_TOL;docPushUndo('déplacement d’un point 3D');
-    e3StateOf(s);g.own=!!s.rels;e3RelsOwn(s);g.pts=JSON.stringify(s.pts);
-    if(g.cur){g.sans={pts:{},lines:[]};g.ns=true;}else g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
-    s.lines.forEach(l=>{[l.a,l.b].forEach(k=>{if(k!==g.id&&!g.cur)g.sans.pts[k]=s.pts[k];});});
+    e3StateOf(s);g.own=!!s.rels;e3RelsOwn(s);g.pts=JSON.stringify(s.pts);if(s.reps)g.all=e3rTout(s);
+    if(g.cur){g.sans={pts:{},lines:[]};g.ns=true;}else g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id&&!l.rep)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
+    s.lines.forEach(l=>{if(!l.rep)[l.a,l.b].forEach(k=>{if(k!==g.id&&!g.cur)g.sans.pts[k]=s.pts[k];});}); // une copie suit le trait glissé : pas d'accroche dessus
     e3Wipe(e3Hov);e3Hov=null;
+    if(m.cao){g.pl=e3cPlanGlisse(e,s,g.cur||g.id);e3Say('Déplacement dans le plan « '+(E3_PL[g.pl]||'de la face')+' ».');}
   }
-  const T=e3Target(g.sans,e3Ray(e,g.P0),{from:g.P0,pl:m.pl,ax:m.ax,noSnap:g.ns});if(!T.p)return;
+  const R=e3Ray(e,g.P0),T=e3Target(g.sans,R,Object.assign({from:g.P0,pl:g.pl||m.pl,ax:m.ax,noSnap:g.ns,libre:g.ns},g.ns?{}:e3cDehOpt(R)));if(!T.p)return;
   g.p=T.p;
   if(!e3Raf)e3Raf=requestAnimationFrame(()=>{e3Raf=0;if(m.drag===g)e3DragTo(s,g);sk3dRedessine();e3Refresh();});
 }
 function e3DragTo(s,g){ // le point va au plus près de la souris, les cotes et relations restent justes
-  if(!g.p)return;s.pts=JSON.parse(g.pts);if(g.cur)e3cDragCourbe(s,g.cur,g.P0,g.p);else e3DragPt(s,g.id,g.p);g.p=null;e3RefVals(s);
+  if(!g.p)return;const av=g.all&&e3rTout(s);s.pts=JSON.parse(g.pts);if(g.all)e3rRemet(s,g.all);
+  if(g.cur)e3cDragCourbe(s,g.cur,g.P0,g.p);else e3DragPt(s,g.id,g.p);g.p=null;if(g.all&&!e3rSuit(s))e3rRemet(s,av);e3RefVals(s);
   if(g.fr)e3Mode.from=s.pts[g.id].slice();
 }
 function e3DragEnd(e){
@@ -209,12 +212,12 @@ function e3DragEnd(e){
   e3DragTo(s,g);m.drag=null;
   const p0=JSON.parse(g.pts);
   if(Object.keys(p0).every(k=>s.pts[k]&&e3Len(e3Sub(p0[k],s.pts[k]))<1e-2)){ // rien n'a bougé : pas d'étape d'annulation
-    s.pts=p0;
+    s.pts=p0;if(g.all)e3rRemet(s,g.all);
     if(!g.own)delete s.rels;
     const top=docUndoStack[docUndoStack.length-1];if(top&&top.label==='déplacement d’un point 3D'){docUndoStack.pop();docBaseSync();docUndoUI();}
     e3Say(e3Len(s.pts[g.id])<=E3_TOL?'Ce point est sur l’origine : il ne bouge pas.':'Ce point est tenu par les cotes et relations : changez une cote, ou libérez la ligne dans le panneau.');
   }
-  e3Weld(s);e3RefVals(s);c3Dirty();sk3dRedessine();e3Refresh();renderTree();renderProps();
+  e3Weld(s);e3rSuit(s);e3RefVals(s);c3Dirty();sk3dRedessine();e3Refresh();renderTree();renderProps();
 }
 /* ── clavier ── */
 function e3Stop(){ // clic droit, Échap : fin de la suite de lignes en cours ; false si rien n'était en cours
@@ -283,7 +286,7 @@ function e3DrawAll(){ // appelé avec les esquisses à plat (30-marqueur-temps) 
   });
 }
 function e3Refresh(){ // points, ligne choisie, repère, barre : après chaque changement d'état
-  const m=e3Mode,s=e3Cur();if(!s)return;
+  const m=e3Mode,s=e3Cur();if(!s)return;if(!(m.drag&&m.drag.on))e3cDehVide();
   e3Wipe(e3Stat);e3Stat=new THREE.Group();e3Stat.name='e3Stat';
   const dot=(P,col,r)=>{const q=pointEcran(col,r,985);q.position.copy(e3V(P));e3Stat.add(q);};
   if(!e3PtAt(s,[0,0,0]))dot([0,0,0],0xff9f0a,5);
@@ -313,7 +316,8 @@ function e3HoverPaint(){ // ligne en cours, accroche, étiquette près de la sou
   let txt='';
   if(T&&T.p){
     e3Hov=new THREE.Group();e3Hov.name='e3Hov';
-    const snap={pt:'point',mid:'milieu',line:'sur la ligne',align:'aligné'}[T.kind]||'';
+    const snap=T.nom||{pt:'point',mid:'milieu',line:'sur la ligne',align:'aligné'}[T.kind]||'';
+    if(T.tr)sk3dTraits(e3Hov,[T.tr.L.map(e3V)],{col:0x30d158,larg:{vu:3,cache:2.5}});
     const q=pointEcran(snap&&T.kind!=='align'?0x30d158:0xffffff,snap?6:4,988);q.position.copy(e3V(T.p));e3Hov.add(q);
     if(m.from){
       sk3dTraits(e3Hov,[[e3V(m.from),e3V(T.p)]],{col:T.ax?E3_COL[T.ax]:0xff9f0a,larg:{vu:3,cache:3}});

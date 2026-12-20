@@ -34,7 +34,7 @@ function rcEnFonction(){
   try{
     return !!(e3Mode||(typeof holeFacePick!=='undefined'&&holeFacePick)||(typeof threadPick!=='undefined'&&threadPick)||
       (typeof hnPick!=='undefined'&&hnPick)||(typeof bmPick!=='undefined'&&bmPick)||(typeof c3Tool!=='undefined'&&c3Tool)||
-      (typeof parMesPick!=='undefined'&&parMesPick)||(typeof pgPick!=='undefined'&&pgPick)||
+      (typeof parMesPick!=='undefined'&&parMesPick)||(typeof pgPick!=='undefined'&&pgPick)||(typeof lgPick!=='undefined'&&lgPick)||
       (typeof extPickFace!=='undefined'&&extPickFace)||(typeof faoPlanePick!=='undefined'&&faoPlanePick)||
       (typeof faoZPlanePick!=='undefined'&&faoZPlanePick)||(typeof faoFramePick!=='undefined'&&faoFramePick)||
       (typeof faoFacingDirPick!=='undefined'&&faoFacingDirPick)||(typeof faoFacePick!=='undefined'&&faoFacePick)||

@@ -61,16 +61,17 @@ function e3Eval(sk,c,P,out){
   add(c.t==='perp'?S*k:S*(Math.acos(cs)-c.v*Math.PI/180),[[p.b,gp],[p.a,neg(gp)],[q.b,gq],[q.a,neg(gq)]]);
 }
 function e3FixedPts(sk,o){
-  const f=new Set(Object.keys(sk.pts).filter(k=>e3Len(sk.pts[k])<=E3_TOL));
+  const C=sk.reps?e3rPids(sk):null,f=new Set(Object.keys(sk.pts).filter(k=>e3Len(sk.pts[k])<=E3_TOL&&!(C&&C.has(k))));
   (o&&o.fix||[]).forEach(k=>f.add(k));(sk.rels||[]).forEach(r=>{if(r.t==='fix'&&sk.pts[r.a])f.add(r.a);});
-  if(!f.size&&!(o&&o.libre)){const k=Object.keys(sk.pts)[0];if(k)f.add(k);}
+  if(!f.size&&!(o&&o.libre)){const k=Object.keys(sk.pts).find(q=>!C||!C.has(q));if(k)f.add(k);}
+  if(C)C.forEach(k=>f.add(k)); // copies d'une répétition : leur place est calculée (54-esquisse-3d-repetition)
   return f;
 }
 function e3Solve(sk,o){
   /* amène les points là où tout est tenu. o : fix (points tenus en plus), lourd (point glissé : il cède le
-     moins), libre (pas d'attache), cons (équations en plus). → true ; sinon rien n'a bougé. */
+     moins), lourds (idem, plusieurs), libre (pas d'attache), cons (équations en plus). → true ; sinon rien n'a bougé. */
   o=o||{};
-  const C=e3Cons(sk,o).concat(o.cons||[]),fx=e3FixedPts(sk,o),P={},w=k=>fx.has(k)?0:k===o.lourd?1e-4:1;
+  const C=e3Cons(sk,o).concat(o.cons||[]),fx=e3FixedPts(sk,o),P={},w=k=>fx.has(k)?0:k===o.lourd||(o.lourds&&o.lourds.has(k))?1e-4:1;
   Object.keys(sk.pts).forEach(k=>{P[k]=sk.pts[k].slice();});
   const P0=o.ref||sk.pts;let best=1e99,dull=0;
   for(let it=0;it<80;it++){
@@ -119,7 +120,7 @@ function e3Rank(sk,C){
   return {rank:r,dof:n-r,free};
 }
 function e3State(sk){return e3Rank(sk,e3Cons(sk).concat(e3cJauge(sk)));}
-function e3Redundant(sk,c){const C=e3Cons(sk,{skip:c.id}).filter(q=>q!==c);return e3Rank(sk,C.concat([Object.assign({},c,{ref:undefined})])).rank===e3Rank(sk,C).rank;}
+function e3Redundant(sk,c){if(e3rBoucle(sk,[c.a,c.b]))return true;const C=e3Cons(sk,{skip:c.id}).filter(q=>q!==c);return e3Rank(sk,C.concat([Object.assign({},c,{ref:undefined})])).rank===e3Rank(sk,C).rank;}
 /* ── cotes ── */
 function e3Meas(sk,d){
   if(!e3RefOk(sk,d))return NaN;
@@ -204,11 +205,12 @@ function e3RelAdd(sk,t,a,b){
 }
 function e3DragPt(sk,id,P){ // point glissé : il va au plus près de P en respectant tout
   if(e3Len(sk.pts[id])<=E3_TOL)return false;
-  e3RelsOwn(sk);const ref=sk.pts;sk.pts=Object.assign({},ref,{[id]:e3Rp(P)});
+  e3RelsOwn(sk);const ref=sk.pts,avec={};e3cEnts(sk).forEach(e=>{if(e.t==='circle'&&e.c===id){const d=e3Sub(P,ref[id]);[e.a,e.b].forEach(k=>{avec[k]=e3Rp(e3cAdd(ref[k],d));});}}); // centre glissé : son cercle vient avec lui, au même rayon, comme à plat
+  sk.pts=Object.assign({},ref,avec,{[id]:e3Rp(P)});
   const only=e3FixedPts({pts:ref}).has(id);
   if(e3Solve(sk,{lourd:id,libre:only,ref})){ // les coordonnées libres tombent juste sur la souris (1300, pas 1299,98)
     const G=sk.pts,Q=G[id].map((v,i)=>Math.abs(v-P[i])<.5?P[i]:v);
-    sk.pts=Object.assign({},ref,{[id]:e3Rp(Q)});if(!e3Solve(sk,{fix:[id],ref}))sk.pts=G;
+    sk.pts=Object.assign({},ref,avec,{[id]:e3Rp(Q)});if(!e3Solve(sk,{fix:[id],ref}))sk.pts=G;
     return true;
   }
   sk.pts=ref;return false;
@@ -216,11 +218,11 @@ function e3DragPt(sk,id,P){ // point glissé : il va au plus près de P en respe
 function e3RefVals(sk){(sk.dims||[]).forEach(d=>{if(d.ref)d.v=e3R(e3Meas(sk,d));});}
 function e3FxSolve(sk){
   // valeurs changées par une formule ou par la fenêtre ƒx : le tracé suit ; impossible → la cote garde sa valeur et le dit. → true si le tracé a bougé
-  const D=(sk.dims||[]).filter(d=>!d.ref&&Math.abs(e3Meas(sk,d)-d.v)>1e-5);delete sk._fxDirty;if(!D.length)return false;
+  const D=(sk.dims||[]).filter(d=>!d.ref&&Math.abs(e3Meas(sk,d)-d.v)>1e-5);delete sk._fxDirty;if(sk.reps&&!D.length){const a=JSON.stringify([sk.pts,sk.lines,sk.ents]);e3rSuit(sk);e3Weld(sk);e3RefVals(sk);return a!==JSON.stringify([sk.pts,sk.lines,sk.ents]);}if(!D.length)return false;
   e3RelsOwn(sk);const ref=JSON.parse(JSON.stringify(sk.pts));
-  if(e3Solve(sk,{ref})){e3RefVals(sk);return true;}
+  if(e3Solve(sk,{ref})){e3rSuit(sk);e3RefVals(sk);return true;}
   D.forEach(d=>{
     const v=d.v;d.v=e3R(e3Meas(sk,d));if(Math.abs(v-d.v)<1e-5)return;
     if(!e3DimSet(sk,d.id,v)){d.exprErr=d.exprErr||{};d.exprErr.v='valeur impossible avec les autres cotes ('+(+v.toFixed(3))+')';}});
-  e3RefVals(sk);return true;
+  e3rSuit(sk);e3RefVals(sk);return true;
 }

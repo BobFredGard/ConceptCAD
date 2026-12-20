@@ -20,10 +20,10 @@ npx serve . -l 3000
 
 | Chemin | Rôle |
 |---|---|
-| `src/*.js` | **Les sources** : 287 fichiers concaténés dans l'ordre alphabétique (noyau, esquisse, fonctions 3D, assemblage, FAO découpée par domaine, mise en plan, rendu, interface téléphone `99-mobile*.js`). C'est ici qu'on travaille. |
+| `src/*.js` | **Les sources** : 296 fichiers concaténés dans l'ordre alphabétique (noyau, esquisse, fonctions 3D, assemblage, FAO découpée par domaine, mise en plan, rendu, interface téléphone `99-mobile*.js`). C'est ici qu'on travaille. |
 | `ConceptCAD.html` | **Livrable généré** par `node build.js`. On n'édite jamais son script à la main. |
 | `PostPro/` | Une fiche par machine (`siemens-630.js`, `siemens-1520.js`, `fagor-8065.js`). Nouvelle machine = copier une fiche, la modifier, `npm run build`. |
-| `tests/` | 518 suites Node lancées en parallèle (`npm run ci:full`), 338 rapides (`npm run ci`), non-régression des parcours FAO (`npm run parcours`), banc de sûreté (`npm run surete` : contrôle de la pièce, collisions, rapides dans la matière et programme final de chaque opération des exemples ; `-- --dossier <chemin>` pour d'autres pièces), tests de référence (`tests/oracle/`, [docs/oracle.md](../oracle.md)). |
+| `tests/` | 524 suites Node lancées en parallèle (`npm run ci:full`), 345 rapides (`npm run ci`), non-régression des parcours FAO (`npm run parcours`), banc de sûreté (`npm run surete` : contrôle de la pièce, collisions, rapides dans la matière et programme final de chaque opération des exemples ; `-- --dossier <chemin>` pour d'autres pièces), tests de référence (`tests/oracle/`, [docs/oracle.md](../oracle.md)). |
 | `tests/browser/` | Playwright dans un vrai Chromium : parcours critiques et Rendu (`npm run test:browser`, seul projet lancé par la CI GitHub, déclenchée à la main) et carte graphique réelle (`npm run test:gpu`, en local). |
 | `tools/` | Lint du script concaténé (`npm run lint`), serveur MCP, **captures du README** (`npm run captures`), **fichier autonome** (`npm run autonome`), **cpt** et **livraison** (`npm run cpt`, `npm run livrer`). |
 | `occt/`, `threejs/` | Noyau OpenCascade WebAssembly (`occt/v3` : OCCT 8), rendu three.js. |
@@ -52,3 +52,12 @@ Les captures du README et du manuel sont refaites par `npm run captures` (Chromi
 ---
 
 [← Scripts et pilotage par Claude (MCP)](scripts-mcp.md) · [Sommaire du manuel](README.md)
+
+## Langue de l'interface
+
+**Règle : tout doit être traduit en anglais.** Le code s'écrit en français ; chaque texte affiché, nouveau ou modifié, reçoit sa traduction dans le même travail.
+
+- Une ligne « français, tabulation, anglais » dans `src/02-langue-en.js` ; `{}` remplace une partie variable (`{1}`, `{2}` si l'anglais change l'ordre).
+- `npm run langue` liste les textes sans traduction ; `npm run ci` échoue s'il en reste.
+- Texte identique en anglais, ou interne et jamais affiché : une ligne dans `tools/langue-identiques.txt`.
+- Un mot qui se traduit autrement selon l'endroit : `LANGUE_CONTEXTE`, dans `src/02-langue.js` ; pour un cas unique, `data-en="…"` sur l'élément.

@@ -1018,9 +1018,9 @@ function projectEdgesAt(sk,x,y){
   try{
     skpItems(sk).forEach(it=>{
       it.pts.forEach(q=>{const d=Math.hypot(q.x-x,q.y-y);
-        if(d<=Math.min(tol,SK_PT))out.push({pr:{type:'point',x:q.x,y:q.y,srcName:it.S.name,skSrc:{sk:it.S.id,pt:q.pid}},d,dz:0,src:'esq',nom:it.S.name});});
+        if(d<=Math.min(tol,SK_PT))out.push({pr:{type:'point',x:q.x,y:q.y,srcName:it.S.name,skSrc:skpLien(it.S,{pt:q.pid})},d,dz:0,src:'esq',nom:it.S.name});});
       it.ents.forEach(c=>{const d=skpDistance(c.pr,x,y);
-        if(d<=tol)out.push({pr:Object.assign({},c.pr,{srcName:it.S.name,skSrc:{sk:it.S.id,ent:c.e.id}}),d,dz:0,src:'esq',nom:it.S.name});});
+        if(d<=tol)out.push({pr:Object.assign({},c.pr,{srcName:it.S.name,skSrc:skpLien(it.S,{ent:c.e.id})}),d,dz:0,src:'esq',nom:it.S.name});});
     });
   }catch(e){}
   // du plus proche au plus loin ; à égalité, l'arête du plan, puis la pièce avant les autres

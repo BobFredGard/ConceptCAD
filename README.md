@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.25.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.32.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -67,6 +67,7 @@ Autres repères :
   - **Ctrl+Z / Ctrl+Y** annule et rétablit dans tous les espaces ;
   - un **clic long** liste tout ce qui est sous la souris, même caché.
 - **Recalcul** : il se fait en arrière-plan, et la vue continue de tourner.
+- **Langue** : français ou **anglais** (bouton FR / EN en haut à droite) ;
 - **Apparence** :
   - **cinq thèmes** de couleurs ;
   - **quatre styles d'icônes** ;
@@ -78,12 +79,12 @@ Manuel : [Interface](docs/manuel/interface.md) · [Souris, clavier et doigts](do
 
 ![Espace CAO : plaque à perçages taraudés, lamés et fraisés](docs/captures/cao-percages.png)
 
-- **Esquisses** contraintes et cotées : le bandeau de choix guide le tracé, comme dans Fusion 360. On y trouve lignes, rectangles, cercles, arcs tangents, oblongs, splines et **texte** (toutes les polices).
-- **Esquisse 3D** : les outils de l'esquisse à plat, dans l'espace (V1.21.0) : lignes, arcs, cercles, **splines**, congés, contraintes (tangence, courbure, symétrie…) et cotes. Elle sert de chemin à un **balayage** ou de section à un **lissage**. En assemblage, l'outil simple pour un bâti en profilés ([voir plus bas](#esquisse-3d-et-bâtis-en-profilés)).
+- **Esquisses** contraintes et cotées : le bandeau de choix guide le tracé, comme dans Fusion 360. On y trouve lignes, rectangles, cercles, arcs tangents, oblongs, splines et **texte** (toutes les polices). Le tracé s'accroche aux **arêtes de la pièce** et aux **autres esquisses**, à plat ou 3D, sans passer par Projeter (V1.28.0). Des formes s'y **répètent** en ligne, en grille, autour d'un centre ou en miroir, et un motif se répète à son tour (V1.29.0) ; pareil dans l'**esquisse 3D**, autour d'une ligne ou de l'autre côté d'un plan (V1.30.0).
+- **Esquisse 3D** : les outils de l'esquisse à plat, dans l'espace (V1.21.0) : lignes, arcs, cercles, **splines**, congés, contraintes (tangence, courbure, symétrie…) et cotes. Elle s'accroche aux **arêtes de la pièce** et aux **autres esquisses**, et ses traits se glissent à la souris (V1.27.0). Elle sert de chemin à un **balayage** ou de section à un **lissage**. En assemblage, l'outil simple pour un bâti en profilés ([voir plus bas](#esquisse-3d-et-bâtis-en-profilés)).
 - **Maillage** (forme libre, V1.22.0) : une peau lisse tendue sur une cage de points que l'on déplace dans la vue, comme les formes de Fusion 360. Symétrie, plis vifs, coque creuse ; le résultat est un vrai solide, qui se perce et se découpe comme les autres.
 - **Paramètres et formules** (ƒx) dans tous les champs : CAO, FAO et plan.
 - **Fonctions à historique** :
-  - extrusion, révolution, balayage et lissage ;
+  - extrusion, révolution, balayage et lissage (avec courbes guides, choisies d'un clic dans la vue) ;
   - **perçages** lisses, lamés, fraisés et taraudés, aussi sur un cylindre ;
   - rainure de clavette et **gorge de joint torique** automatiques ;
   - **congés exacts**, à rayon constant ou variable, et chanfreins ; un chanfrein qui bute sur une paroi s'arrête où la **fraise à chanfreiner** se dégage, comme usiné ;

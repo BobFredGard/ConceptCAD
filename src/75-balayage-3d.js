@@ -8,10 +8,11 @@ const swE3Sig=s=>JSON.stringify([Object.keys(s.pts).sort().map(k=>[k,s.pts[k]]),
 const swPathSig=id=>{const k=doc.sketches.find(s=>s.id===id);if(k)return skSig(k);const s=swE3(id);return s?swE3Sig(s):'?';};
 const swE3User=id=>(doc.features||[]).find(f=>f&&skUsedBy(f,id))||null; // balayage (chemin) ou lissage (section)
 function swE3Utiles(d){ // esquisses 3D d'un document qui portent un balayage → [[id, empreinte]] ; null s'il n'y en a pas
-  const L=(d.esq3d||[]).filter(s=>s&&(d.features||[]).some(f=>f&&skUsedBy(f,s.id)));return L.length?L.map(s=>[s.id,swE3Sig(s)]):null;
+  const L=(d.esq3d||[]).filter(s=>s&&((d.features||[]).some(f=>f&&skUsedBy(f,s.id))||skpE3Sert(s.id,d))); // ou qu'une esquisse à plat reprend (V1.28.0)
+  return L.length?L.map(s=>[s.id,swE3Sig(s)]):null;
 }
 function swE3Suit(id){ // l'esquisse 3D id vient de changer : la pièce suit si elle porte un balayage
-  if(!swE3User(id))return false;markDirty();rebuild();return true;
+  if(!swE3User(id)&&!skpE3Sert(id))return false;markDirty();rebuild();return true;
 }
 function swE3Path(s,near){const c=e3cChaine(s,near?[near.x,near.y,near.z]:null);return c.err?c:Object.assign(c,{e3:s});}
 function swE3Start(p){ // départ en monde, comme sweepStart3
@@ -47,7 +48,7 @@ function swE3Repere(p){ // ce qui porte le profil → {n} normale d'un chemin pl
 }
 function swE3Clone(s,i,cfg,reuse,skMap){ // répétition : le chemin 3D suit la copie ; jamais montré ni proposé (rep), id gardé d'une régénération à l'autre
   if(!reuse&&skMap[s.id])return skMap[s.id];
-  const c=JSON.parse(JSON.stringify(s));c.id=reuse?reuse.id:uid('e3');c.name=s.name+' (rép '+i+')';c.rep=true;c.visible=false;c.rels=[];c.dims=[];
+  const c=JSON.parse(JSON.stringify(s));c.id=reuse?reuse.id:uid('e3');c.name=s.name+' (rép '+i+')';c.rep=true;c.visible=false;c.rels=[];c.dims=[];delete c.reps;c.lines.concat(c.ents||[]).forEach(e=>{delete e.rep;delete e.rs;delete e.rk;}); // chemin figé, recopié d'un bloc
   c.lines.forEach(l=>{delete l.ax;});e3cEnts(c).forEach(e=>{delete e.nx;});
   Object.keys(c.pts).forEach(k=>{c.pts[k]=repTransformPoint(s.pts[k],i,cfg).map(v=>+v.toFixed(6));});
   if(reuse){Object.keys(reuse).forEach(k=>delete reuse[k]);Object.assign(reuse,c);}else doc.esq3d=e3List().concat([c]);

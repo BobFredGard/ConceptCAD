@@ -18,6 +18,7 @@ function wirePick(){
       faceSelect(e,true);
       return;
     }
+    if(typeof lgPick!=='undefined'&&lgPick){const c=e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6;if(!c||lgPickAt(e))return;} // guides d'un lissage (75-lissage-guides-choix)
     if(typeof pgPick!=='undefined'&&pgPick){if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6)pgPickAt(e);return;} // répétition suivant un profil : départ (41)
     if(asmMode==='asm'){if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6)asmClick(e);return;} // vue d'assemblage (47)
     if(e.button===0&&Math.hypot(e.clientX-dx,e.clientY-dy)<=6&&typeof extProfClick==='function'&&extProfClick(e))return; // zone d'esquisse de l'extrusion (70-extrusion-profils)
@@ -61,6 +62,7 @@ function wirePick(){
    el.addEventListener('pointerleave',()=>clearHover());
    el.addEventListener('pointermove',e=>{
       if(ctrlMesureEv(e))return; // Ctrl : survol de mesure seulement (hoverMove), pas celui de la fonction ouverte
+      if(typeof lgPick!=='undefined'&&lgPick&&lgPickHover(e))return; // guides d'un lissage
       if(typeof pgPick!=='undefined'&&pgPick){pgPickHover(e);return;} // répétition suivant un profil : départ (41)
       if(!e.buttons&&typeof extProfHover==='function'&&extProfHover(e))return; // zone d'esquisse de l'extrusion
       // « jusqu'à » : une face, une arête ou un sommet d'une autre pièce s'allume au survol (48-assemblage-jusqua)
