@@ -355,7 +355,7 @@ function batOwner(){
   return asmActiveComp();
 }
 function batList(owner){return (owner?owner.occ:[]).map(o=>asmComp(o.comp)).filter((c,i,a)=>c&&c.doc&&c.doc.bati&&a.indexOf(c)===i);}
-function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
+function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc).filter(s=>!s.rep)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
 function batSkSig(sk){return asmHash(JSON.stringify(batSkSegs(sk).map(s=>s.slice(0,3).map(P=>P==='h'?P:P.map(v=>Math.round(v*1e4)/1e4||0)))));}
 function batSegs(owner,p,only){ // only : ids des seules esquisses à prendre
   if(p.src==='box')return batBoxSegs(p);

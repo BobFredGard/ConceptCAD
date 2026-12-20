@@ -459,7 +459,7 @@ function treeKindOf(id){
 function treeOrderOf(kind){
   if(kind==='sketch')return (doc.sketches||[]).filter(s=>!skIsRepCopy(s)).map(s=>s.id);
   if(kind==='cg')return (doc.cgeo||[]).filter(cgValid).filter(c=>!cgLocked(c)).map(c=>c.id);
-  if(kind==='sketch3d')return e3List().map(s=>s.id);
+  if(kind==='sketch3d')return e3Vues().map(s=>s.id);
   const B=((doc.bodies||[]).length?doc.bodies:[{id:'b1'}]).map(e=>e.id);
   const bodyOf=f=>B.indexOf(f.body)>=0?f.body:B[0];
   const out=[];

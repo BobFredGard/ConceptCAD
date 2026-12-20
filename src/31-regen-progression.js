@@ -62,7 +62,7 @@ async function regenWarmRun(why,tout){
   const upto=tlReplayCount();
   const feats=doc.features.filter(f=>f.visible!==false);
   const list=(upto==null?feats:feats.slice(0,upto)).filter(f=>!(occSkipFeat&&f.id===occSkipFeat));
-  const skName={};(doc.sketches||[]).forEach(s=>{skName[s.id]=s.name||'Esquisse';});
+  const skName={};(doc.sketches||[]).concat(e3List()).forEach(s=>{skName[s.id]=s.name||'Esquisse';});
   const skAll=new Set();list.forEach(f=>regenSketchIds(f).forEach(id=>{if(skName[id]!=null)skAll.add(id);}));
   const total=list.length+skAll.size,seenF=new Set(),seenS=new Set();
   const cols=[]; // couleurs des étapes traitées, dans l'ordre : la dernière colore la barre

@@ -322,6 +322,7 @@ const SUITES = [
   'test_bati_portes','test_bati_vitres','test_bati_options','test_bati_plateau','test_tolerie',
   'test_flexlink',
   'test_esquisse3d',
+  'test_esquisse3d_cao', // V1.21.0
   'test_export_freecad',
   'test_journal_erreurs',
   'test_engrenages',

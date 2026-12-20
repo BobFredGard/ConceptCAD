@@ -19,7 +19,7 @@ Sur un appareil tactile à petit écran, ConceptCAD passe tout seul en **interfa
 - **Esquisse** : bandeau d'outils défilant à la place de la barre d'outils, **Abandonner** et **✔ Terminer** en haut.
   - Onglet « Esquisse » du panneau pour la santé, les contraintes et les cotes.
   - Un outil de tracé **vise en glissant** (aperçu et accrochages suivent le doigt) et pose le point **au lever** ; un tap pose sur place.
-- **Esquisse 3D** (V1.12.0) : **Créer → Esquisse 3D**. Touchez l'origine, puis, au choix :
+- **Esquisse 3D** (V1.12.0) : **Créer → Esquisse 3D**. Depuis la V1.21.0, une rangée d'outils défile au doigt : arc, cercle, spline, contraintes… Touchez l'origine, puis, au choix :
   - une direction en bas (**+X**, **−X**, **+Y**…), une longueur, **Poser** ;
   - tirez depuis le bout de la ligne : le point se pose au lever, avec les accroches (points, milieux, lignes) ;
   - touchez un point déjà tracé.

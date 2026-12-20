@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.20.2';
+const APP_VER='V1.21.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12388,10 +12388,10 @@ function featSig(f){
   if(f.type==='gear')s+='|'+JSON.stringify(gearSig(f)); // Engrenage (76-engrenage) : ses réglages font tout le solide
   if(f.type==='sweep'){
     // Balayage (75-balayage) : profil ET chemin — éditer l'un ou l'autre change le solide
-    const sk=doc.sketches.find(x=>x.id===f.sketchId),pk=doc.sketches.find(x=>x.id===f.pathId);
-    s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+(pk?skSig(pk):'?');
+    const sk=doc.sketches.find(x=>x.id===f.sketchId);
+    s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+swPathSig(f.pathId); // chemin à plat ou 3D (75-balayage-3d)
   }
-  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>{const k=doc.sketches.find(x=>x.id===id);return'|'+id+'|'+(k?skSig(k):'?');}).join(''); // Lissage (75-lissage) : toutes ses sections
+  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join(''); // Lissage (75-lissage) : toutes ses sections
   if(f.type==='extrude'||f.type==='revolve'){
     s+='|'+f.sketchId;
     const sk=doc.sketches.find(x=>x.id===f.sketchId);s+='|'+(sk?skSig(sk):'?');
@@ -16378,7 +16378,7 @@ async function regenWarmRun(why,tout){
   const upto=tlReplayCount();
   const feats=doc.features.filter(f=>f.visible!==false);
   const list=(upto==null?feats:feats.slice(0,upto)).filter(f=>!(occSkipFeat&&f.id===occSkipFeat));
-  const skName={};(doc.sketches||[]).forEach(s=>{skName[s.id]=s.name||'Esquisse';});
+  const skName={};(doc.sketches||[]).concat(e3List()).forEach(s=>{skName[s.id]=s.name||'Esquisse';});
   const skAll=new Set();list.forEach(f=>regenSketchIds(f).forEach(id=>{if(skName[id]!=null)skAll.add(id);}));
   const total=list.length+skAll.size,seenF=new Set(),seenS=new Set();
   const cols=[]; // couleurs des étapes traitées, dans l'ordre : la dernière colore la barre
@@ -17870,21 +17870,21 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
   nf.visible=true;nf._src=f.id;
   const target=reuse?reuse.id:uid({xfillet:'xf',hole:'ho',xdraft:'dr',revolve:'rv',sweep:'sw',loft:'lf',xmove:'mv',xdelface:'df'}[f.type]||'ex');
   if(f.type==='extrude'||f.type==='hole'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'){ // perçage : son esquisse de centres est clonée / transformée comme un profil
-    const sk=doc.sketches.find(s=>s.id===f.sketchId);if(!sk)return null;
+    const sk=swPathSk(f.sketchId);if(!sk)return null; // à plat, ou contour 3D d'un lissage (75-balayage-3d)
     featMap[f.id]=target; // AVANT l'esquisse : l'hôte (feat) de l'esquisse se remappe sur l'instance
-    const reuseSk=reuse?doc.sketches.find(s=>s.id===reuse.sketchId):null;
-    nf.sketchId=repCloneSketch(sk,i,skMap,featMap,cfg,reuseSk);
+    const reuseSk=reuse?swPathSk(reuse.sketchId):null;
+    nf.sketchId=sk.pts?swE3Clone(sk,i,cfg,reuseSk,skMap):repCloneSketch(sk,i,skMap,featMap,cfg,reuseSk);
     if(f.type==='sweep'){
       // Le CHEMIN du balayage est lui aussi transformé : sans lui, le profil copié partirait sur
       // le chemin d'origine. S'il sert aussi de courbe guide (répétition suivant un profil), il
       // reste entier dans la copie : repCloneSketch ne doit pas y retirer la guide (path:null).
-      const pk=doc.sketches.find(s=>s.id===f.pathId);if(!pk)return null;
-      const reusePk=reuse?doc.sketches.find(s=>s.id===reuse.pathId):null;
-      nf.pathId=repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
+      const pk=swPathSk(f.pathId);if(!pk)return null;
+      const reusePk=reuse?swPathSk(reuse.pathId):null;
+      nf.pathId=pk.pts?swE3Clone(pk,i,cfg,reusePk,skMap):repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
     }
     if(f.type==='loft'){ // toutes les sections suivent la copie
-      const secs=(f.secs||[]).map((id,k)=>{const q=doc.sketches.find(s=>s.id===id);
-        return q?repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),reuse?doc.sketches.find(s=>s.id===(reuse.secs||[])[k]):null):null;});
+      const secs=(f.secs||[]).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk((reuse.secs||[])[k]):null;
+        return !q?null:q.pts?swE3Clone(q,i,cfg,r,skMap):repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),r);});
       if(secs.some(x=>!x))return null;
       nf.secs=secs;
     }
@@ -18147,6 +18147,7 @@ function repGenChildren(rp){
     if(!Object.keys(rp.bodyMap).length)delete rp.bodyMap;
   }
   return kids.length;
+  swE3Menage();
   }finally{repGenBusy=false;}
 }
 function repRemoveRepeat(rp){
@@ -18156,6 +18157,7 @@ function repRemoveRepeat(rp){
   kids.forEach(f=>featSketchIds(f).forEach(id=>{
     if(!doc.features.some(x=>skUsedBy(x,id)))doc.sketches=doc.sketches.filter(s=>s.id!==id);
   }));
+  swE3Menage();
   if(rp.bodyMap)Object.keys(rp.bodyMap).forEach(k=>repDropBody(rp.bodyMap[k])); // corps neufs des exemplaires
 }
 function repSyncForSketch(skId){
@@ -18709,7 +18711,7 @@ function treeKindOf(id){
 function treeOrderOf(kind){
   if(kind==='sketch')return (doc.sketches||[]).filter(s=>!skIsRepCopy(s)).map(s=>s.id);
   if(kind==='cg')return (doc.cgeo||[]).filter(cgValid).filter(c=>!cgLocked(c)).map(c=>c.id);
-  if(kind==='sketch3d')return e3List().map(s=>s.id);
+  if(kind==='sketch3d')return e3Vues().map(s=>s.id);
   const B=((doc.bodies||[]).length?doc.bodies:[{id:'b1'}]).map(e=>e.id);
   const bodyOf=f=>B.indexOf(f.body)>=0?f.body:B[0];
   const out=[];
@@ -19696,7 +19698,7 @@ function renderProps(){
   }
   pNote('Sélectionnez un plan / esquisse / fonction / corps dans l\'arbre.').dataset.pnlHome='1'; // panneau « vide » : se replie seul en CAO (95)
 }
-const skName=id=>(doc.sketches.find(s=>s.id===id)||{name:'?'}).name;
+const skName=id=>(swPathSk(id)||{name:'?'}).name; // à plat, ou 3D (chemin d'un balayage)
 const exName=id=>(doc.features.find(f=>f.id===id)||{name:'?'}).name;
 function bodyStyleField(id){
   // ── Couleur + transparence du CORPS : la fiche doc.bodies fait foi PARTOUT ──
@@ -19870,7 +19872,7 @@ function tlbSteps(){
     }
     S.push({kind:'sketch',id:sk.id,o:sk,key,sub:1e6+k,warn:!!lpResume(sk)}); // face ou arête perdue : double-clic = fenêtre des liens perdus (50-esquisse-97)
   });
-  e3List().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
+  e3Vues().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:swE3User(s.id)?4*at(swE3User(s.id).id)+1:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
   S.sort((a,b)=>(a.key-b.key)||(a.sub-b.sub));
   S.forEach(s=>{s.off=m>=0&&s.key>4*m;});
   return S;
@@ -20593,8 +20595,8 @@ function treePart(L){
   try{const ord={};tlbSteps().forEach((st,i)=>{if(st.kind==='sketch')ord[st.id]=i;});
     const k0=new Map(skVis.map((x,i)=>[x,i]));
     skVis.sort((a,b)=>((ord[a.id]??1e9)-(ord[b.id]??1e9))||(k0.get(a)-k0.get(b)));}catch(e){}
-  if(gfold('sk','✏️','Esquisses ('+(skVis.length+e3List().length)+')','Esquisses de la pièce',false)){
-    e3List().forEach(s=>node(e3Ic(),s.name,'sketch3d',s.id,s.visible,()=>e3Open(s.id),e3Txt(s)));
+  if(gfold('sk','✏️','Esquisses ('+(skVis.length+e3Vues().length)+')','Esquisses de la pièce',false)){
+    e3Vues().forEach(s=>node(e3Ic(),s.name,'sketch3d',s.id,s.visible,()=>e3Open(s.id),e3Txt(s)));
     skVis.forEach(s=>{const pd=lpResume(s);node(pd?'⚠':'✏️',s.name,'sketch',s.id,s.visible,()=>pd?lpOuvrir(s.id):openSketch(s.id),sketchFaceLabel(s)+' · '+s.entities.length+' traits'+(pd?' — ⚠ '+pd+' : double-clic pour les réparer (fenêtre des liens perdus)':''));});
   }
   if(tlMark!=null){
@@ -21607,6 +21609,7 @@ function docApplyFaoVis(d){
 function docSnapE3Only(d){
   try{
     if(!d||(!d.esq3d&&!doc.esq3d))return false;
+    if(JSON.stringify(swE3Utiles(d))!==JSON.stringify(swE3Utiles(doc)))return false; // elle porte un balayage (V1.21.0) : la pièce se refait
     const key=o=>{const r=Object.assign({},o);delete r.esq3d;return JSON.stringify(r,undoKeyRep);};
     return undoSame(key(d),key(docSnapObj()));
   }catch(e){return false;}
@@ -33690,7 +33693,7 @@ function batOwner(){
   return asmActiveComp();
 }
 function batList(owner){return (owner?owner.occ:[]).map(o=>asmComp(o.comp)).filter((c,i,a)=>c&&c.doc&&c.doc.bati&&a.indexOf(c)===i);}
-function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
+function batSketches(owner){return (owner.doc.sketches||[]).concat(e3List(owner.doc).filter(s=>!s.rep)).map(s=>({sk:s,n:batSkSegs(s).length})).filter(x=>x.n);}
 function batSkSig(sk){return asmHash(JSON.stringify(batSkSegs(sk).map(s=>s.slice(0,3).map(P=>P==='h'?P:P.map(v=>Math.round(v*1e4)/1e4||0)))));}
 function batSegs(owner,p,only){ // only : ids des seules esquisses à prendre
   if(p.src==='box')return batBoxSegs(p);
@@ -40628,11 +40631,11 @@ function skSplineHandles(sk,e){ // point de passage → bout de sa poignée
   return m;
 }
 function skSplineHandleLine(sk,e,pid){return (sk.entities||[]).find(l=>l&&l.t==='line'&&l.handle===e.id&&l.p1===pid)||null;}
-function bsInterpolate(Q,H,closed){
+function bsInterpolate(Q,H,closed,dd){
   // Q : points de passage [[x,y]…] ; H : bout de poignée par point ([x,y] ou null) ; closed : boucle (Q[0] n'est pas répété)
   const m=Q.length;if(m<2)return null;
   const X=closed?Q.concat([Q[0]]):Q.slice(),HH=closed?H.concat([H[0]]):H.slice(),n=X.length-1;
-  const d=[0];for(let k=1;k<=n;k++)d.push(Math.max(Math.hypot(X[k][0]-X[k-1][0],X[k][1]-X[k-1][1]),1e-6));
+  const d=[0];for(let k=1;k<=n;k++)d.push(dd?dd[k]:Math.max(Math.hypot(X[k][0]-X[k-1][0],X[k][1]-X[k-1][1]),1e-6)); // dd : cordes données (spline 3D, 54-esquisse-3d-courbes)
   const u=[0];for(let k=1;k<=n;k++)u.push(u[k-1]+d[k]);
   const deriv=k=>{ // dérivée imposée par la poignée du point k (null : pas de poignée)
     const h=HH[k];if(!h)return null;const P=X[k],vx=h[0]-P[0],vy=h[1]-P[1];
@@ -45313,7 +45316,7 @@ function parApplyAll(){
     try{if(typeof repSyncForFeature==='function'&&!f.repeatId)repSyncForFeature(f);}catch(e){}});
   // V0.95.0 : une valeur FAO ou de mise en plan liée à un paramètre a changé : brut, parcours périmés, feuille
   if(r.kinds&&r.kinds.has('fao')){try{if(typeof faoStock==='function')faoStock();}catch(e){}try{if(typeof faoChanged==='function')faoChanged();}catch(e){}}
-  try{if(e3List().filter(e3FxSolve).length){c3Dirty();sk3dRedessine();if(e3Mode)e3Refresh();}}catch(e){} // esquisses 3D : le tracé suit
+  try{const E=e3List().filter(e3FxSolve);if(E.length){c3Dirty();if(E.some(s=>swE3User(s.id)))r.featChanged=true;sk3dRedessine();if(e3Mode)e3Refresh();}}catch(e){} // esquisses 3D : le tracé suit
   if(r.kinds&&r.kinds.has('mep')){try{if(typeof window!=='undefined'&&typeof window.mepFxRedraw==='function')window.mepFxRedraw();}catch(e){}}
   return r;
 }
@@ -47251,6 +47254,674 @@ function mfScriptMenu(){
 }
 try{setTimeout(mfScriptMenu,0);setTimeout(mfScriptMenu,1500);}catch(e){}
 
+/* ═══════════════ 54-esquisse-3d-courbes.js — esquisse 3d courbes ═══════════════ */
+/* ---------- esquisse 3D du mode CAO : courbes, contraintes et cotes dans l'espace (V1.21.0) ----------
+   Fred, 20/12 : « calquer l'Esquisse 3D du mode CAO sur l'esquisse 2D actuelle avec toutes les fonctions
+   existantes mais accessibles en 3D, comme les splines et les contraintes de tangence et autres ».
+   L'outil de l'assemblage (54, 54-solveur, 55) garde ses droites ; une esquisse du mode CAO porte cao:true et
+     ents=[{id,t,…,aux?,nx?}]   tout est tenu par des POINTS, le solveur (54-solveur) ne connaît qu'eux :
+       circle {c,a,b}        centre et deux points du tour, à angle droit (ils donnent rayon et plan)
+       arc    {c,a,b,m}      centre, bouts, et m au milieu de l'arc (il dit le côté et le plan, même à 180°)
+       spline {pts,mode?:'ctrl',closed?,knots?,deg?}   points de passage, ou points de contrôle
+       pt     {a}            point de construction
+       text   {o,x,y,str,h}  texte posé sur un plan (56-esquisse-3d-formes)
+     nx : 'x' | 'y' | 'z', plan du cercle ou de l'arc tenu perpendiculaire à cet axe (comme ax pour une ligne).
+     Poignée de tangence d'une spline : ligne de construction {hd:<spline>, a:<point de passage>, b:<bout>}.
+   Relations ajoutées (sk.rels) : tan, curv {a,b,p?} · coax, eqr, col {a,b} · onc, ons {a:point,b:courbe}
+     · sym {a,b:points, m:ligne} · fix {a:point}. Cotes ajoutées : rad, dia {a} · pl {a:point,b:ligne}
+     · dx, dy, dz {a,b:points, sg} · off {a,b:traits, x} décalage (la relation off {a,b,m:<cote>,x} suit sa valeur). Les dérivées de ces équations sont numériques (différences centrées).
+   Ici tout est pur (ni écran, ni souris). */
+const E3C_REL=['tan','curv','coax','eqr','col','onc','ons','sym','fix','off'],E3C_DIM=['rad','dia','pl','dx','dy','dz','off'];
+const e3cEnts=sk=>sk&&sk.ents||[],e3cEnt=(sk,id)=>e3cEnts(sk).find(e=>e.id===id)||null;
+const e3cRond=e=>!!e&&(e.t==='circle'||e.t==='arc');
+const e3cAdd=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],e3cMid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+function e3cEntPts(e){return e.t==='circle'?[e.c,e.a,e.b]:e.t==='arc'?[e.c,e.a,e.b,e.m]:e.t==='spline'?e.pts:e.t==='text'?[e.o,e.x,e.y]:[e.a];}
+const e3cEntPtsL=e=>e.t==null?[e.a,e.b]:e3cEntPts(e); // ligne comprise
+function e3cEntClone(e){ // lecture d'un fichier : une entité valable, sinon null
+  if(!e||typeof e.id!=='string')return null;
+  const o={id:e.id,t:e.t},S=k=>typeof e[k]==='string'&&(o[k]=e[k]);
+  if(e.t==='circle'){if(!S('c')||!S('a')||!S('b'))return null;}
+  else if(e.t==='arc'){if(!S('c')||!S('a')||!S('b')||!S('m'))return null;}
+  else if(e.t==='pt'){if(!S('a'))return null;}
+  else if(e.t==='text'){if(!S('o')||!S('x')||!S('y')||typeof e.str!=='string')return null;o.str=e.str;o.h=+e.h>0?+e.h:10;S('font');}
+  else if(e.t==='spline'){
+    if(!Array.isArray(e.pts)||e.pts.length<2||!e.pts.every(p=>typeof p==='string'))return null;
+    o.pts=e.pts.slice();if(e.mode==='ctrl')o.mode='ctrl';if(e.closed)o.closed=true;
+    if(Array.isArray(e.knots)&&e.knots.every(isFinite)){o.knots=e.knots.slice();o.deg=+e.deg||3;}
+  }else return null;
+  if(e.aux)o.aux=true;if(E3_AX[e.nx])o.nx=e.nx;if(e.src&&typeof e.src==='object')o.src=JSON.parse(JSON.stringify(e.src));
+  return o;
+}
+/* ── géométrie ── P : positions (sk.pts, ou celles du solveur en cours) */
+function e3cNor(e,P){ // normale (non unitaire) ; pour un arc, le sens a → m → b tourne autour d'elle
+  return e.t==='arc'?e3Cross(e3Sub(P[e.m],P[e.a]),e3Sub(P[e.b],P[e.m])):e3Cross(e3Sub(P[e.a],P[e.c]),e3Sub(P[e.b],P[e.c]));
+}
+const e3cRay=(e,P)=>e3Len(e3Sub(P[e.a],P[e.c]));
+function e3cArcAng(e,P){ // angle parcouru par l'arc, de a à b (en radians)
+  const n=e3Unit(e3cNor(e,P)),u=e3Sub(P[e.a],P[e.c]),v=e3Cross(n,u),w=e3Sub(P[e.b],P[e.c]),t=Math.atan2(e3Dot(w,v),e3Dot(w,u));
+  return t<=1e-9?t+2*Math.PI:t;
+}
+function e3cHandles(sk,e){const m={};sk.lines.forEach(l=>{if(l.hd===e.id)m[l.a]=l.b;});return m;}
+function e3cFit(sk,e,P){
+  // B-spline 3D : même calcul que l'esquisse à plat (50-esquisse-6), coordonnées x, y puis z, mêmes nœuds
+  P=P||sk.pts;const Q=e.pts.map(k=>P[k]);if(Q.length<2||Q.some(q=>!q))return null;
+  const closed=!!e.closed&&Q.length>=3,xy=a=>a.map(q=>q&&[q[0],q[1]]),z=a=>a.map(q=>q&&[q[2],0]);
+  let A,B;
+  if(e.mode==='ctrl'){A=bsControl(xy(Q),closed,e.knots,e.deg);B=bsControl(z(Q),closed,e.knots,e.deg);}
+  else{
+    const hm=e3cHandles(sk,e),H=e.pts.map(k=>hm[k]&&P[hm[k]]||null),X=closed?Q.concat([Q[0]]):Q,d=[0];
+    for(let k=1;k<X.length;k++)d.push(Math.max(e3Len(e3Sub(X[k],X[k-1])),1e-6));
+    A=bsInterpolate(xy(Q),xy(H),closed,d);B=bsInterpolate(z(Q),z(H),closed,d);
+  }
+  return A&&B?Object.assign({},A,{P:A.P.map((q,i)=>[q[0],q[1],B.P[i][0]])}):null;
+}
+function e3cEval(f,u,nd){ // [C, C′, C″…] en u
+  const p=f.p,n=f.P.length-1,k=Math.min(nd||0,p),s=bsSpan(n,p,u,f.U),D=bsDersBasis(s,u,p,k,f.U),o=[];
+  for(let i=0;i<=(nd||0);i++){const c=[0,0,0];if(i<=k)for(let j=0;j<=p;j++){const q=f.P[s-p+j],w=D[i][j];c[0]+=w*q[0];c[1]+=w*q[1];c[2]+=w*q[2];}o.push(c);}
+  return o;
+}
+function e3cSample(f,per){
+  const K=[...new Set(f.U.filter(v=>v>=f.a-1e-12&&v<=f.b+1e-12))],o=[];if(K[0]>f.a+1e-12)K.unshift(f.a);if(K[K.length-1]<f.b-1e-12)K.push(f.b);
+  for(let i=0;i+1<K.length;i++)for(let k=i?1:0;k<=per;k++)o.push(K[i]+(K[i+1]-K[i])*k/per);
+  return o;
+}
+function e3cCurve(sk,e,P){ // courbe quelconque (ligne comprise) → {at(t) de 0 à 1, n segments pour la dessiner, closed}
+  P=P||sk.pts;
+  if(e.t==null){const A=P[e.a],u=e3Sub(P[e.b],A);return {at:t=>e3Mad(A,u,t),n:1,closed:false};}
+  if(e3cRond(e)){
+    const C=P[e.c],n=e3Unit(e3cNor(e,P)),u=e3Sub(P[e.a],C),v=e3Cross(n,u),a=e.t==='arc'?e3cArcAng(e,P):2*Math.PI;
+    return {at:t=>e3Mad(e3Mad(C,u,Math.cos(a*t)),v,Math.sin(a*t)),n:Math.max(4,Math.ceil(a/(2*Math.PI)*72)),closed:e.t==='circle'};
+  }
+  if(e.t==='spline'){const f=e3cFit(sk,e,P);if(!f)return null;return {at:t=>e3cEval(f,f.a+(f.b-f.a)*t,0)[0],n:Math.max(24,16*f.P.length),closed:!!f.closed,fit:f};}
+  return null;
+}
+function e3cPoly(sk,e,P){ // polyligne à l'écran
+  const c=e3cCurve(sk,e,P);if(!c)return [];
+  if(c.fit)return e3cSample(c.fit,14).map(u=>e3cEval(c.fit,u,0)[0]);
+  const o=[];for(let i=0;i<=c.n;i++)o.push(c.at(i/c.n));return o;
+}
+function e3cLen(sk,e){
+  if(e.t==null)return e3LineLen(sk,e);if(e.t==='arc')return e3cRay(e,sk.pts)*e3cArcAng(e,sk.pts);if(e.t==='circle')return 2*Math.PI*e3cRay(e,sk.pts);
+  const L=e3cPoly(sk,e);let t=0;for(let i=1;i<L.length;i++)t+=e3Len(e3Sub(L[i],L[i-1]));return t;
+}
+function e3cClosest(c,Q){ // paramètre du point de la courbe le plus proche de Q
+  const D=t=>{const d=e3Sub(c.at(t),Q);return e3Dot(d,d);},N=Math.max(c.n,8);let b=0,bd=D(0);
+  for(let i=1;i<=N;i++){const d=D(i/N);if(d<bd){bd=d;b=i/N;}}
+  let lo=Math.max(0,b-1/N),hi=Math.min(1,b+1/N);const g=(Math.sqrt(5)-1)/2;let x=hi-g*(hi-lo),y=lo+g*(hi-lo),dx=D(x),dy=D(y);
+  for(let i=0;i<60&&hi-lo>1e-12;i++){if(dx<dy){hi=y;y=x;dy=dx;x=hi-g*(hi-lo);dx=D(x);}else{lo=x;x=y;dx=dy;y=lo+g*(hi-lo);dy=D(y);}}
+  const t=(lo+hi)/2;return (c.closed?[t]:[t,0,1]).reduce((m,q)=>D(q)<D(m)-1e-15?q:m,t);
+}
+/* ── bouts et tangentes ── */
+function e3cGet(sk,id){return e3LineById(sk,id)||e3cEnt(sk,id);}
+function e3cEnds(e){ // points de bout d'un trait ouvert
+  return e.t==='arc'?[e.a,e.b]:e.t==='spline'?(e.closed?[]:[e.pts[0],e.pts[e.pts.length-1]]):e.t==null?[e.a,e.b]:[];
+}
+function e3cTouche(e){return e.t==='spline'&&e.mode!=='ctrl'?e.pts:e3cEnds(e);} // points où l'on sait donner la tangente
+function e3cCommun(A,B){const b=e3cTouche(B);return e3cEnds(A).find(p=>b.indexOf(p)>=0)||e3cTouche(A).find(p=>b.indexOf(p)>=0)||null;}
+function e3cTan(sk,e,p,P){ // direction (non unitaire) de la courbe au point p, et points dont elle dépend
+  if(e.t==null)return {d:e3Sub(P[e.b],P[e.a]),ids:[e.a,e.b]};
+  if(e3cRond(e))return {d:e3Cross(e3Unit(e3cNor(e,P)),e3Sub(P[p],P[e.c])),ids:e3cEntPts(e).concat([p])};
+  if(e.mode==='ctrl'){const n=e.pts.length-1,q=p===e.pts[0]?[e.pts[0],e.pts[1]]:[e.pts[n-1],e.pts[n]];return {d:e3Sub(P[q[1]],P[q[0]]),ids:q};}
+  const h=e3cHandles(sk,e)[p];if(h)return {d:e3Sub(P[h],P[p]),ids:[p,h]};
+  const f=e3cFit(sk,e,P);return {d:e3cEval(f,f.u[e.pts.indexOf(p)],1)[1],ids:e.pts.concat(Object.values(e3cHandles(sk,e)))};
+}
+function e3cKap(sk,e,p,P){ // vecteur courbure en p (vers le centre, longueur 1/R) ; ne dépend pas du sens de parcours
+  if(e.t==null)return {k:[0,0,0],ids:[]};
+  if(e3cRond(e)){const w=e3Sub(P[e.c],P[p]);return {k:e3Mul(w,1/(e3Dot(w,w)||1)),ids:[e.c,p]};}
+  const f=e3cFit(sk,e,P),i=e.pts.indexOf(p),u=e.mode==='ctrl'?(i?f.b:f.a):f.u[i],D=e3cEval(f,u,2),n2=e3Dot(D[1],D[1])||1;
+  return {k:e3Mul(e3Sub(D[2],e3Mul(D[1],e3Dot(D[2],D[1])/n2)),1/n2),ids:e.pts.concat(Object.values(e3cHandles(sk,e)))};
+}
+/* ── équations ── c → {ids, f(P) → résidus en mm (angles ramenés à 100 mm)} */
+function e3cRes(sk,c,P0){
+  const L=id=>e3LineById(sk,id),E=id=>e3cEnt(sk,id),G=id=>e3cGet(sk,id),S=100,un=e3Unit;
+  const bi=d=>e3Perp(un(d)); // deux directions perpendiculaires à d, figées pendant le calcul des dérivées
+  const ecart=(a,b,F)=>{const w=e3Sub(e3Mul(a,e3Dot(a,b)<0?-1:1),b);return F.map(n=>S*e3Dot(w,n));}; // a et b unitaires, même droite
+  const aDroite=(Q,l,P)=>{const u=un(e3Sub(P[l.b],P[l.a])),w=e3Sub(Q,P[l.a]);return e3Sub(w,e3Mul(u,e3Dot(w,u)));}; // de la droite vers Q
+  switch(c.t){
+    case 'ent':{const e=E(c.a);
+      if(e.t==='arc')return {ids:e3cEntPts(e),f:P=>{const r=e3Len(e3Sub(P[e.m],P[e.c]));
+        return [e3Len(e3Sub(P[e.a],P[e.c]))-r,e3Len(e3Sub(P[e.b],P[e.c]))-r,e3Len(e3Sub(P[e.m],P[e.a]))-e3Len(e3Sub(P[e.m],P[e.b])),e3Dot(un(e3cNor(e,P)),e3Sub(P[e.c],P[e.m]))];}};
+      if(e.t==='text')return {ids:e3cEntPts(e),f:P=>{const u=e3Sub(P[e.x],P[e.o]),v=e3Sub(P[e.y],P[e.o]);return [e3Len(u)-e.h,e3Len(v)-e.h,e3Dot(u,v)/e.h];}};
+      return {ids:e3cEntPts(e),f:P=>{const u=e3Sub(P[e.a],P[e.c]),v=e3Sub(P[e.b],P[e.c]);return [e3Len(u)-e3Len(v),e3Dot(u,v)/(e3Len(u)||1)];}};}
+    case 'jauge':{const e=E(c.a),t=un(e3Sub(P0[e.b],P0[e.c]));return {ids:[e.c,e.a],f:P=>[e3Dot(e3Sub(P[e.a],P[e.c]),t)]};} // départ du tour d'un cercle : pas compté comme un mouvement
+    case 'nx':{const e=E(c.a),k='xyz'.indexOf(c.ax);return {ids:e3cEntPts(e),f:P=>{const n=un(e3cNor(e,P));return [S*n[(k+1)%3],S*n[(k+2)%3]];}};}
+    case 'tan':{const A=G(c.a),B=G(c.b);
+      if(c.p){const F=bi(e3cTan(sk,B,c.p,P0).d);
+        return {ids:e3cTan(sk,A,c.p,P0).ids.concat(e3cTan(sk,B,c.p,P0).ids),f:P=>ecart(un(e3cTan(sk,A,c.p,P).d),un(e3cTan(sk,B,c.p,P).d),F)};}
+      if(A.t==null||B.t==null){const l=A.t==null?A:B,e=l===A?B:A;
+        return {ids:[l.a,l.b].concat(e3cEntPts(e)),f:P=>{const n=un(e3cNor(e,P));
+          return [e3Dot(e3Sub(P[l.a],P[e.c]),n),e3Dot(e3Sub(P[l.b],P[e.c]),n),e3Len(aDroite(P[e.c],l,P))-e3cRay(e,P)];}};}
+      const F=bi(e3cNor(A,P0));
+      return {ids:e3cEntPts(A).concat(e3cEntPts(B)),f:P=>{const n=un(e3cNor(A,P)),d=e3Sub(P[B.c],P[A.c]),r=e3cRay(A,P),q=e3cRay(B,P);
+        return [e3Dot(d,n)].concat(ecart(un(e3cNor(B,P)),n,F),[e3Len(d)-(c.x<0?Math.abs(r-q):r+q)]);}};}
+    case 'curv':{const A=G(c.a),B=G(c.b),sp=A.t==='spline'?A:B,i=sp.pts.indexOf(c.p),v=sp.pts[i?i-1:1];
+      const F=bi(e3cTan(sk,B,c.p,P0).d),q=e3Len(e3Sub(P0[v],P0[c.p]))**2;
+      return {ids:e3cKap(sk,A,c.p,P0).ids.concat(e3cKap(sk,B,c.p,P0).ids),f:P=>{const w=e3Sub(e3cKap(sk,A,c.p,P).k,e3cKap(sk,B,c.p,P).k);return F.map(n=>q*e3Dot(w,n));}};}
+    case 'coax':{const A=E(c.a),B=E(c.b),F=bi(e3cNor(A,P0));
+      return {ids:e3cEntPts(A).concat(e3cEntPts(B)),f:P=>{const n=un(e3cNor(A,P)),d=e3Sub(P[B.c],P[A.c]),q=e3Sub(d,e3Mul(n,e3Dot(d,n)));
+        return F.map(t=>e3Dot(q,t)).concat(ecart(un(e3cNor(B,P)),n,F));}};}
+    case 'eqr':{const A=E(c.a),B=E(c.b);return {ids:[A.a,A.c,B.a,B.c],f:P=>[e3cRay(A,P)-e3cRay(B,P)]};}
+    case 'col':{const A=L(c.a),B=L(c.b),F=bi(e3Sub(P0[A.b],P0[A.a]));
+      return {ids:[A.a,A.b,B.a,B.b],f:P=>{const o=[];[B.a,B.b].forEach(k=>{const q=aDroite(P[k],A,P);o.push(e3Dot(q,F[0]),e3Dot(q,F[1]));});return o;}};}
+    case 'onc':{const e=E(c.b);return {ids:e3cEntPts(e).concat([c.a]),f:P=>{const w=e3Sub(P[c.a],P[e.c]);return [e3Dot(w,un(e3cNor(e,P))),e3Len(w)-e3cRay(e,P)];}};}
+    case 'ons':{const e=E(c.b),cu=e3cCurve(sk,e,P0),t0=e3cClosest(cu,P0[c.a]),h=1e-4,F=bi(e3Sub(cu.at(Math.min(1,t0+h)),cu.at(Math.max(0,t0-h))));
+      const f=t0<1e-9?1:t0>1-1e-9?-1:0,T0=f&&!cu.closed?e3Unit(e3Sub(cu.at(t0+f*h),cu.at(t0))):null;if(T0&&e3Dot(e3Sub(P0[c.a],cu.at(t0)),T0)<-1e-6)F.push(T0); // au-delà d'un bout : ramené à ce bout
+      // au paramètre figé, écart perpendiculaire à la courbe : mêmes dérivées qu'au pied exact
+      return {ids:e.pts.concat(Object.values(e3cHandles(sk,e)),[c.a]),f:P=>{const w=e3Sub(P[c.a],e3cCurve(sk,e,P).at(t0));return F.map(n=>e3Dot(w,n));}};}
+    case 'sym':{const l=L(c.m),F=bi(e3Sub(P0[l.b],P0[l.a]));
+      return {ids:[c.a,c.b,l.a,l.b],f:P=>{const q=aDroite(e3cMid(P[c.a],P[c.b]),l,P);return [e3Dot(q,F[0]),e3Dot(q,F[1]),e3Dot(e3Sub(P[c.b],P[c.a]),un(e3Sub(P[l.b],P[l.a])))];}};}
+    case 'off':{const A=G(c.a),B=G(c.b),v=c.m?(sk.dims.find(q=>q.id===c.m)||{v:0}).v:c.v;
+      if(A.t==null){const F=bi(e3Sub(P0[B.b],P0[B.a]));return {ids:[A.a,A.b,B.a,B.b],f:P=>[e3Len(aDroite(P[A.a],B,P))-v].concat(ecart(un(e3Sub(P[A.b],P[A.a])),un(e3Sub(P[B.b],P[B.a])),F))};}
+      const F=bi(e3cNor(B,P0));return {ids:e3cEntPts(A).concat(e3cEntPts(B)),f:P=>[(c.x<0?-1:1)*(e3cRay(A,P)-e3cRay(B,P))-v].concat(ecart(un(e3cNor(A,P)),un(e3cNor(B,P)),F))};}
+    case 'rad':case 'dia':{const e=E(c.a),k=c.t==='dia'?2:1;return {ids:[e.a,e.c],f:P=>[k*e3cRay(e,P)-c.v]};}
+    case 'pl':{const l=L(c.b);return {ids:[c.a,l.a,l.b],f:P=>[e3Len(aDroite(P[c.a],l,P))-c.v]};}
+    case 'dx':case 'dy':case 'dz':{const k='xyz'.indexOf(c.t[1]),s=c.sg<0?-1:1;return {ids:[c.a,c.b],f:P=>[s*(P[c.b][k]-P[c.a][k])-c.v]};}
+  }
+  return null;
+}
+function e3cEvalC(sk,c,P,out){ // appelée par e3Eval (54-solveur) : résidus et dérivées numériques ; false si ce n'est pas une équation d'ici
+  const R=e3cRes(sk,c,P);if(!R)return false;
+  const r=R.f(P),g=r.map(()=>[]),h=1e-4;
+  [...new Set(R.ids)].forEach(k=>{
+    const A=P[k],J=r.map(()=>[0,0,0]);
+    for(let i=0;i<3;i++){
+      const q=A.slice();q[i]+=h;P[k]=q;const u=R.f(P),w=A.slice();w[i]-=h;P[k]=w;const v=R.f(P);
+      r.forEach((x,j)=>{J[j][i]=(u[j]-v[j])/(2*h);});
+    }
+    P[k]=A;J.forEach((v,j)=>g[j].push([k,v]));
+  });
+  r.forEach((x,j)=>out.push({r:x,g:g[j]}));return true;
+}
+function e3cCons(sk){ // ce qui fait qu'un arc reste un arc, et son plan s'il est tenu
+  const C=[];e3cEnts(sk).forEach(e=>{if(e.t!=='spline'&&e.t!=='pt')C.push({t:'ent',a:e.id});if(e.nx&&e3cRond(e))C.push({t:'nx',a:e.id,ax:e.nx});});return C;
+}
+function e3cJauge(sk){
+  const n={},u={};sk.lines.forEach(l=>{n[l.a]=n[l.b]=1;});(sk.rels||[]).concat(sk.dims||[]).forEach(r=>{n[r.a]=n[r.b]=1;});
+  e3cEnts(sk).forEach(e=>e3cEntPts(e).forEach(k=>{u[k]=(u[k]||0)+1;}));
+  return e3cEnts(sk).filter(e=>e.t==='circle'&&!n[e.a]&&!n[e.b]&&u[e.a]<2&&u[e.b]<2).map(e=>({t:'jauge',a:e.id}));
+}
+function e3cRefOk(sk,x){ // les éléments visés existent encore ; null : pas une relation d'ici
+  const P=id=>!!sk.pts[id],L=id=>!!e3LineById(sk,id),R=id=>e3cRond(e3cEnt(sk,id)),S=id=>(e3cEnt(sk,id)||{}).t==='spline';
+  switch(x.t){
+    case 'tan':case 'curv':{const A=e3cGet(sk,x.a),B=e3cGet(sk,x.b);if(!A||!B||A===B)return false;
+      const a=e=>(e3cRond(e)&&(sk.rels||[]).some(r=>r.t==='onc'&&r.a===x.p&&r.b===e.id))||e3cTouche(e).indexOf(x.p)>=0||(e.t==='circle'&&(e.a===x.p||e.b===x.p));
+      if(x.p)return P(x.p)&&a(A)&&a(B)&&(x.t==='tan'||A.t==='spline'||B.t==='spline');
+      return x.t==='tan'&&(e3cRond(A)||e3cRond(B))&&(A.t==null||e3cRond(A))&&(B.t==null||e3cRond(B));}
+    case 'coax':case 'eqr':return R(x.a)&&R(x.b)&&x.a!==x.b;
+    case 'col':return L(x.a)&&L(x.b)&&x.a!==x.b;
+    case 'onc':return P(x.a)&&R(x.b)&&e3cEntPts(e3cEnt(sk,x.b)).indexOf(x.a)<0;
+    case 'ons':return P(x.a)&&S(x.b)&&e3cEnt(sk,x.b).pts.indexOf(x.a)<0;
+    case 'sym':return P(x.a)&&P(x.b)&&x.a!==x.b&&L(x.m);
+    case 'fix':return P(x.a);
+    case 'rad':case 'dia':return R(x.a);
+    case 'off':return x.a!==x.b&&((L(x.a)&&L(x.b))||(R(x.a)&&R(x.b)))&&(!x.m||(sk.dims||[]).some(d=>d.id===x.m&&d.t==='off'));
+    case 'pl':{const l=e3LineById(sk,x.b);return P(x.a)&&!!l&&l.a!==x.a&&l.b!==x.a;}
+    case 'dx':case 'dy':case 'dz':return P(x.a)&&P(x.b)&&x.a!==x.b;
+  }
+  return null;
+}
+/* ── construire ── */
+function e3cPt(sk,P){let k=e3PtAt(sk,P);if(!k){k='p'+sk.seq++;sk.pts[k]=e3Rp(P);}return k;}
+function e3cPush(sk,e,aux){e=Object.assign({id:'e'+sk.seq++},e);if(aux)e.aux=true;(sk.ents||(sk.ents=[])).push(e);return e;}
+function e3cNx(n){const u=e3Unit(n);return ['x','y','z'].find((k,i)=>Math.abs(Math.abs(u[i])-1)<1e-9)||null;}
+function e3cRel(sk,t,a,b,o){ // relation posée à la création ; déjà là : rien
+  const R=sk.rels||(sk.rels=[]);if(R.some(r=>r.t===t&&((r.a===a&&r.b===b)||(r.a===b&&r.b===a))&&(r.p||null)===(o&&o.p||null)))return null;
+  const r=Object.assign({id:'r'+sk.seq++,t,a},b!=null?{b}:{},o||{});if(!e3RefOk(sk,r))return null;R.push(r);return r;
+}
+function e3cCircle(sk,C,n,A,aux){ // centre, normale, point du tour
+  const u=e3Sub(A,C);if(!(e3Len(u)>1e-3))return null;
+  const e=e3cPush(sk,{t:'circle',c:e3cPt(sk,C),a:e3cPt(sk,A),b:e3cPt(sk,e3cAdd(C,e3Cross(e3Unit(n),u)))},aux),k=e3cNx(n);if(k)e.nx=k;return e;
+}
+function e3cPar3(A,M,B){ // cercle par trois points : {c,n,r}, null s'ils sont alignés
+  const u=e3Sub(M,A),v=e3Sub(B,A),n=e3Cross(u,v),n2=e3Dot(n,n);if(!(n2>1e-12*e3Dot(u,u)*e3Dot(v,v))||n2===0)return null;
+  const w=e3Mul(e3cAdd(e3Mul(e3Cross(v,n),e3Dot(u,u)),e3Mul(e3Cross(n,u),e3Dot(v,v))),1/(2*n2));
+  return {c:e3cAdd(A,w),n,r:e3Len(w)};
+}
+function e3cArc(sk,A,Q,B,aux){ // arc de A à B passant par Q
+  const k=e3cPar3(A,Q,B);if(!k||k.r>1e6||k.r<1e-3)return null;
+  const n=e3Unit(k.n),u=e3Sub(A,k.c),v=e3Cross(n,u),w=e3Sub(B,k.c);let a=Math.atan2(e3Dot(w,v),e3Dot(w,u));if(a<=0)a+=2*Math.PI;
+  const M=e3Mad(e3Mad(k.c,u,Math.cos(a/2)),v,Math.sin(a/2));
+  const e=e3cPush(sk,{t:'arc',c:e3cPt(sk,k.c),a:e3cPt(sk,A),b:e3cPt(sk,B),m:e3cPt(sk,M)},aux),x=e3cNx(n);if(x)e.nx=x;return e;
+}
+function e3cArcCentre(sk,C,n,A,D,aux,sens){ // centre, départ A, arrivée dans la direction de D, dans le plan (C, n)
+  n=e3Unit(n);const r=e3Len(e3Sub(A,C)),w=e3Sub(D,C),q=e3Sub(w,e3Mul(n,e3Dot(w,n)));if(!(r>1e-3)||e3Len(q)<1e-6)return null;
+  const B=e3cAdd(C,e3Mul(e3Unit(q),r)),u=e3Sub(A,C),v=e3Mul(e3Cross(n,u),sens<0?-1:1);let a=Math.atan2(e3Dot(e3Sub(B,C),v),e3Dot(e3Sub(B,C),u));if(a<=1e-9)a+=2*Math.PI;
+  if(a>2*Math.PI-1e-6)return null;
+  return e3cArc(sk,A,e3Mad(e3Mad(C,u,Math.cos(a/2)),v,Math.sin(a/2)),B,aux);
+}
+function e3cArcTan(A,T,B){ // point milieu de l'arc qui part de A dans la direction T et arrive en B ; null si tout droit
+  const t=e3Unit(T),w=e3Sub(B,A),n=e3Sub(w,e3Mul(t,e3Dot(w,t)));if(e3Len(n)<1e-4*Math.max(1,e3Len(w)))return null;
+  const q=e3Unit(n),r=e3Dot(w,w)/(2*e3Dot(w,q)),C=e3Mad(A,q,r),u=e3Mul(q,-1),d=e3Sub(B,C);let a=Math.atan2(e3Dot(d,t),e3Dot(d,u));if(a<=0)a+=2*Math.PI;
+  return e3Mad(e3Mad(C,u,r*Math.cos(a/2)),t,r*Math.sin(a/2));
+}
+function e3cSortie(sk,e,p){ // direction qui prolonge la courbe e au-delà de son bout p
+  const d=e3Unit(e3cTan(sk,e,p,sk.pts).d);
+  if(e.t!=='spline')return p===e.a?e3Mul(d,-1):d;
+  if(e.mode!=='ctrl'&&e3cHandles(sk,e)[p])return d; // poignée de bout : déjà vers l'extérieur
+  return p===e.pts[0]?e3Mul(d,-1):d;
+}
+function e3cSpline(sk,Q,o){ // Q : positions ; o : {ctrl,closed,aux}
+  o=o||{};const pts=[];Q.forEach(q=>{const k=e3cPt(sk,q);if(pts[pts.length-1]!==k)pts.push(k);});
+  let closed=!!o.closed;if(pts.length>3&&pts[0]===pts[pts.length-1]){pts.pop();closed=true;}
+  if(pts.length<2||new Set(pts).size<pts.length)return null;
+  const e={t:'spline',pts};if(o.ctrl)e.mode='ctrl';if(closed&&pts.length>2)e.closed=true;return e3cPush(sk,e,o.aux);
+}
+function e3cPoignee(sk,e,p){ // poignée de tangence au point de passage p, créée si besoin → sa ligne ; null si la spline n'en a pas
+  const l0=sk.lines.find(q=>q.hd===e.id&&q.a===p);if(l0)return l0;
+  const i=e.pts.indexOf(p),n=e.pts.length,P=sk.pts;if(i<0||e.mode==='ctrl')return null;
+  const v=[i>0||e.closed?e.pts[(i+n-1)%n]:null,i<n-1||e.closed?e.pts[(i+1)%n]:null].filter(Boolean);
+  const L=v.reduce((t,k)=>t+e3Len(e3Sub(P[k],P[p])),0)/v.length,f=e3cFit(sk,e);let d=e3cEval(f,f.u[i],1)[1];if(!e.closed&&i===0)d=e3Mul(d,-1);
+  const b='p'+sk.seq++,l={id:'l'+sk.seq++,a:p,b,aux:true,hd:e.id};P[b]=e3Rp(e3Mad(P[p],e3Unit(d),L/3));sk.lines.push(l);return l;
+}
+function e3cPoigneeOter(sk,e,p){sk.lines=sk.lines.filter(l=>!(l.hd===e.id&&l.a===p));e3Clean(sk);}
+function e3cDel(sk,ids){ // traits et points effacés ; les poignées partent avec leur spline (e3Clean)
+  const s=new Set(ids);
+  sk.lines=sk.lines.filter(l=>!s.has(l.id)&&!s.has(l.a)&&!s.has(l.b));
+  sk.ents=e3cEnts(sk).filter(e=>{
+    if(s.has(e.id))return false;
+    if(e.t==='spline'&&!e.knots){const k=e.pts.filter(p=>!s.has(p));if(k.length<2)return false;e.pts=k;if(k.length<3)delete e.closed;return true;} // point de passage retiré : la courbe reste
+    return !e3cEntPts(e).some(p=>s.has(p));});
+  e3Clean(sk);
+}
+/* ── fermer, nettoyer (appelées par e3Clean et e3Weld) ── */
+function e3cClean(sk){
+  const S=new Map(e3cEnts(sk).map(e=>[e.id,e]));
+  sk.lines=sk.lines.filter(l=>!l.hd||(S.has(l.hd)&&S.get(l.hd).pts.indexOf(l.a)>=0));
+}
+function e3cWeld(sk,to){
+  sk.ents=e3cEnts(sk).filter(e=>{
+    ['c','a','b','m','o','x','y'].forEach(k=>{if(e[k]&&to[e[k]])e[k]=to[e[k]];});
+    if(e.pts){
+      e.pts=e.pts.map(p=>to[p]||p).filter((p,i,T)=>!i||p!==T[i-1]);if(e.closed&&e.pts[0]===e.pts[e.pts.length-1])e.pts.pop();
+      if(!e.closed&&e.pts.length>3&&e.pts[0]===e.pts[e.pts.length-1]&&!e.knots){e.pts.pop();e.closed=true;} // bouts réunis : la spline se ferme
+      return e.pts.length>=(e.closed?3:2)&&(!e.knots||e.knots.length===e.pts.length+e.deg+1);
+    }
+    const K=e3cEntPts(e);if(new Set(K).size<K.length)return false;
+    if(e.nx&&Math.abs(e3Unit(e3cNor(e,sk.pts))['xyz'.indexOf(e.nx)])<1-1e-7)delete e.nx;
+    return true;});
+}
+/* ── contraintes posées par l'utilisateur ── */
+const E3C_CON={
+  x:'Le long de X',y:'Le long de Y',z:'Le long de Z',par:'Parallèle',perp:'Perpendiculaire',col:'Colinéaire',eq:'Égal',sym:'Symétrie',fix:'Fixe',
+  tan:'Tangence',curv:'Courbure (G2)',coax:'Coaxial',coinc:'Coïncident',mid:'Milieu'};
+function e3cNature(sk,id){if(sk.pts[id])return 'pt';if(e3LineById(sk,id))return 'line';const e=e3cEnt(sk,id);return !e?null:e3cRond(e)?'rond':e.t==='spline'?'spline':'autre';}
+function e3cConBesoin(t,K){ // K : natures choisies, dans l'ordre → 'ok', 'suite' (il en manque), ou ce qu'il faut choisir
+  const n=K.length,nb=k=>K.filter(q=>q===k).length,L=nb('line'),R=nb('rond'),S=nb('spline'),P=nb('pt');
+  if(E3_AX[t])return L+R<n?'Choisissez des lignes, ou un cercle ou un arc (son axe).':n?'ok':'suite';
+  if(t==='fix')return n?'ok':'suite';
+  if(t==='par'||t==='perp'||t==='col')return L<n?'Choisissez deux lignes.':n<2?'suite':'ok';
+  if(t==='eq')return (L&&R)||S||P?'Choisissez deux lignes, ou deux cercles ou arcs.':n<2?'suite':'ok';
+  if(t==='coax')return R<n?'Choisissez deux cercles ou arcs.':n<2?'suite':'ok';
+  if(t==='tan'||t==='curv')return P?'Choisissez deux traits, pas un point.':n<2?'suite':n>2?'Choisissez deux traits.':t==='curv'&&!S?'La courbure demande au moins une spline.':L===2?'Deux droites : utilisez « Colinéaire ».':'ok';
+  if(t==='coinc'||t==='mid')return n<2?'suite':n>2?'Choisissez deux éléments.':t==='coinc'&&P?'ok':t==='mid'&&P===1&&!S?'ok':t==='mid'?'Choisissez un point, et une ligne ou un arc.':'Choisissez deux points, ou un point et un trait.';
+  if(t==='sym')return n<3?'suite':n>3||K[2]!=='line'||K[0]!==K[1]||K[0]==='spline'?'Choisissez deux points, deux lignes ou deux cercles, puis la ligne d’axe.':'ok';
+  return 'Contrainte inconnue.';
+}
+function e3cTourne(sk,e,n){ // cercle ou arc couché dans un plan perpendiculaire à n, autour de son centre
+  const P=sk.pts,m=e3Unit(e3cNor(e,P)),C=P[e.c],ax=e3Cross(m,n),s=e3Len(ax),k=e3Dot(m,n);if(s<1e-9)return;const u=e3Unit(ax);
+  e3cEntPts(e).slice(1).forEach(p=>{const w=e3Sub(P[p],C);P[p]=e3cAdd(C,e3cAdd(e3cAdd(e3Mul(w,k),e3Mul(e3Cross(u,w),s)),e3Mul(u,e3Dot(u,w)*(1-k))));});
+}
+function e3cConfondre(sk,p,q){ // q vient sur p, puis ils ne font qu'un ; → true ou message
+  if(p===q)return 'C’est déjà le même point.';
+  const cons=['dx','dy','dz'].map(t=>({t,a:p,b:q,v:0,sg:1})),ref=JSON.parse(JSON.stringify(sk.pts));
+  for(const fix of [[p],[q],[]])if(e3Solve(sk,{fix,cons,ref})){
+    const n=Object.keys(sk.pts).length;e3Weld(sk);return Object.keys(sk.pts).length<n?true:'Ces points ne peuvent pas se confondre.';}
+  return 'Impossible avec les autres cotes et contraintes.';
+}
+function e3cCon(sk,t,ids){ // ids : éléments choisis, dans l'ordre → true, ou {err} (rien n'a changé)
+  const K=ids.map(i=>e3cNature(sk,i)),b=e3cConBesoin(t,K);if(b!=='ok')return {err:b==='suite'?'Il manque un élément.':b};
+  sk.rels=sk.rels||[];sk.ents=sk.ents||[];
+  const av={};['pts','rels','lines','ents'].forEach(k=>{av[k]=JSON.stringify(sk[k]);});
+  const back=err=>{Object.keys(av).forEach(k=>{sk[k]=JSON.parse(av[k]);});return {err};},[a,c,m]=ids,E=id=>e3cGet(sk,id),P=sk.pts;
+  let neuf=0;const put=(t,a,b,o)=>{if(e3cRel(sk,t,a,b,o))neuf++;};
+  if(E3_AX[t])ids.forEach(id=>{const q=E(id),k=q.t==null?'ax':'nx',i='xyz'.indexOf(t);if(q[k]===t)return;q[k]=t;neuf++;
+    // presque perpendiculaire à l'axe voulu : d'abord tourné, sinon le calcul n'a pas de sens où aller
+    if(k==='ax'){const d=e3Sub(P[q.b],P[q.a]),L=e3Len(d);if(Math.abs(d[i])<.2*L)P[q.b]=e3Mad(P[q.a],E3_AX[t],d[i]<0?-L:L);}
+    else if(Math.abs(e3Unit(e3cNor(q,P))[i])<.2)e3cTourne(sk,q,E3_AX[t]);});
+  else if(t==='fix')ids.forEach(id=>(K[ids.indexOf(id)]==='pt'?[id]:e3cEntPtsL(E(id))).forEach(p=>{if(!sk.rels.some(q=>q.t==='fix'&&q.a===p))put('fix',p);}));
+  else if(t==='eq')ids.slice(1).forEach(id=>put(K[0]==='line'?'eq':'eqr',a,id));
+  else if(t==='par'||t==='perp'||t==='col'||t==='coax')ids.slice(1).forEach(id=>put(t,a,id));
+  else if(t==='coinc'||t==='mid'){
+    const p=K[0]==='pt'?a:c,q=p===a?c:a,kq=e3cNature(sk,q);
+    if(t==='mid'&&kq==='rond'&&E(q).t!=='arc')return {err:'Le milieu se prend sur une ligne ou un arc.'};
+    const cible=kq==='pt'?q:t==='mid'&&kq==='rond'?E(q).m:null;
+    if(cible){const r=e3cConfondre(sk,cible,p);return r===true?true:back(r);}
+    if(e3cEntPtsL(E(q)).indexOf(p)>=0)return {err:'Ce point appartient déjà à ce trait.'};
+    put(t==='mid'?'mid':kq==='line'?'on':kq==='rond'?'onc':'ons',p,q);
+  }else if(t==='sym'){
+    const l=E(m),u=e3Unit(e3Sub(P[l.b],P[l.a])),mir=p=>{const w=e3Sub(P[p],P[l.a]);return e3Sub(e3Mul(e3Mad(P[l.a],u,e3Dot(w,u)),2),P[p]);},ec=(p,q)=>e3Len(e3Sub(mir(p),P[q]));
+    let prs=[[a,c]];
+    if(K[0]==='rond'){prs=[[E(a).c,E(c).c]];put('eqr',a,c);}
+    if(K[0]==='line'){const X=E(a),Y=E(c);prs=ec(X.a,Y.a)+ec(X.b,Y.b)<=ec(X.a,Y.b)+ec(X.b,Y.a)?[[X.a,Y.a],[X.b,Y.b]]:[[X.a,Y.b],[X.b,Y.a]];}
+    prs.forEach(([p,q])=>{if(p!==q)put('sym',p,q,{m});});
+  }else{ // tangence, courbure
+    const A=E(a),B=E(c),sur=(r,e,o)=>r.t==='onc'&&r.b===e&&e3cTouche(o).indexOf(r.a)>=0,p=e3cCommun(A,B)||(sk.rels.find(r=>sur(r,a,B)||sur(r,c,A))||{}).a||null;
+    if(!p){
+      if(t==='curv'||A.t==='spline'||B.t==='spline')return {err:'Les deux traits doivent se toucher : posez d’abord « Coïncident » entre leurs bouts.'};
+      const o={};if(e3cRond(A)&&e3cRond(B)){const d=e3Len(e3Sub(P[A.c],P[B.c])),r=e3cRay(A,P),q=e3cRay(B,P);if(Math.abs(d-Math.abs(r-q))<Math.abs(d-r-q))o.x=-1;}
+      put('tan',a,c,o);
+    }else{
+      // la spline tourne sa poignée vers l'autre trait : c'est elle qui s'adapte
+      [A,B].forEach(s=>{if(s.t==='spline')e3cPoignee(sk,s,p);});
+      const s=A.t==='spline'&&A.mode!=='ctrl'&&(B.t!=='spline'||A!==E(a))?A:B.t==='spline'&&B.mode!=='ctrl'?B:A.t==='spline'&&A.mode!=='ctrl'?A:null,o=s===A?B:A;
+      if(s){
+        const l=sk.lines.find(q=>q.hd===s.id&&q.a===p),h=e3Sub(P[l.b],P[p]),bout=!s.closed&&(p===s.pts[0]||p===s.pts[s.pts.length-1]);
+        let d=e3cEnds(o).indexOf(p)>=0?e3Mul(e3cSortie(sk,o,p),-1):e3cTan(sk,o,p,P).d; // vers l'intérieur de l'autre trait = hors de la spline
+        if((!bout||e3cEnds(o).indexOf(p)<0)&&e3Dot(h,d)<0)d=e3Mul(d,-1);
+        if(!l.ax&&!(sk.dims||[]).some(q=>q.a===l.id||q.b===l.id))P[l.b]=e3Rp(e3Mad(P[p],e3Unit(d),e3Len(h)));
+      }
+      put('tan',a,c,{p});if(t==='curv')put('curv',a,c,{p});
+    }
+  }
+  if(!neuf)return back('C’est déjà le cas : rien à ajouter.');
+  const ref=JSON.parse(av.pts),T=K[0]==='pt'||E3_AX[t]?[[]]:[e3cEntPtsL(E(a)),c&&K[1]!=='pt'?e3cEntPtsL(E(c)):[],[]]; // le premier choisi sert de modèle
+  for(const fix of T)if(e3Solve(sk,{fix,ref,tourne:1}))return true;
+  return back('Impossible avec les autres cotes et contraintes.');
+}
+/* ── cotes ── */
+function e3cMeas(sk,d){return E3C_DIM.indexOf(d.t)<0?null:e3cRes(sk,Object.assign({},d,{v:0}),sk.pts).f(sk.pts)[0];} // valeur du moment ; null : pas une cote d'ici
+function e3cDimFor(sk,a,b){ // cote à poser entre a et b (b null : sur a seul) → {d} ou {err} ; null : affaire des lignes (54-solveur)
+  const ka=e3cNature(sk,a),kb=b?e3cNature(sk,b):null,E=id=>e3cEnt(sk,id);
+  if(ka==='spline'||kb==='spline')return {err:'Une spline se cote par ses points ou ses poignées.'};
+  if(!b||a===b)return ka==='rond'?{d:{t:E(a).t==='arc'?'rad':'dia',a}}:null;
+  const pa=ka==='rond'?E(a).c:a,pb=kb==='rond'?E(b).c:b; // un cercle se cote par son centre
+  if(ka==='line'&&kb==='line')return null;
+  if(ka==='line'||kb==='line'){const d={t:'pl',a:ka==='line'?pb:pa,b:ka==='line'?a:b};return e3cRefOk(sk,d)?{d}:{err:'Ce point est un bout de la ligne : pas de distance à coter.'};}
+  if(ka==='rond'||kb==='rond')return pa===pb?{err:'Même centre : pas de distance à coter.'}:{d:{t:'dist',a:pa,b:pb}};
+  return null;
+}
+function e3cDimVers(sk,id,t){ // cote entre deux points : directe, ou le long d'un axe → vrai si elle a changé
+  const d=(sk.dims||[]).find(q=>q.id===id);if(!d)return false;
+  if(d.t==='len'){const l=e3LineById(sk,d.a);d.a=l.a;d.b=l.b;d.t='dist';}
+  if(['dist','dx','dy','dz'].indexOf(d.t)<0||d.t===t)return false;
+  const k='xyz'.indexOf(t[1]),w=k<0||t==='dist'?1:sk.pts[d.b][k]-sk.pts[d.a][k];if(Math.abs(w)<1e-3)return false;
+  d.t=t;if(t==='dist')delete d.sg;else d.sg=w<0?-1:1;delete d.ref;delete d.expr;d.v=e3R(e3Meas(sk,d));if(e3Redundant(sk,d))d.ref=true;return true;
+}
+/* ── congé, chanfrein ── */
+function e3cCoupeCoin(sk,l1,l2,dist){
+  /* les deux lignes s'arrêtent à dist(angle du coin) de leur point commun ; l'ancien coin reste, en construction,
+     voir e3cCoinGarde → {A,B,T1,T2,V,V0,u,v,ang,d} ou {err} */
+  const A=e3LineById(sk,l1),B=e3LineById(sk,l2),V=A&&B&&A!==B&&!A.hd&&!B.hd&&[A.a,A.b].find(p=>p===B.a||p===B.b);if(!V)return {err:'Choisissez deux lignes qui partent du même point.'};
+  const P=sk.pts,V0=P[V].slice(),o=l=>l.a===V?l.b:l.a,u=e3Unit(e3Sub(P[o(A)],V0)),v=e3Unit(e3Sub(P[o(B)],V0)),ang=Math.acos(Math.max(-1,Math.min(1,e3Dot(u,v))));
+  if(ang<1e-3||ang>Math.PI-1e-3)return {err:'Ces deux lignes sont alignées.'};
+  const d=dist(ang);if(!(d>0)||!isFinite(d))return {err:'Valeur illisible.'};if([A,B].some(l=>e3LineLen(sk,l)<d+1e-3))return {err:'Valeur trop grande pour ces lignes.'};
+  e3RelsOwn(sk);sk.dims=sk.dims||[];
+  const mien=q=>q===A.id||q===B.id;
+  sk.rels=sk.rels.filter(r=>!(r.t==='eq'&&(mien(r.a)||mien(r.b)))); // leurs longueurs ont changé
+  sk.dims.forEach(q=>{if(q.t==='len'&&mien(q.a)){q.t='dist';q.a=o(q.a===A.id?A:B);q.b=V;}}); // la cote reste à l'ancien coin, comme à plat
+  const [T1,T2]=[[A,u],[B,v]].map(([l,w])=>{const p='p'+sk.seq++;P[p]=e3Rp(e3Mad(V0,w,d));if(l.a===V)l.a=p;else l.b=p;return p;});
+  return {A,B,T1,T2,V,V0,u,v,ang,d};
+}
+function e3cCoinGarde(sk,k){ // ancien coin gardé, point de construction sur les deux lignes prolongées : elles gardent leur direction quand la valeur change
+  const V=k.V;if(!e3cEnts(sk).some(e=>e.t==='pt'&&e.a===V))e3cPush(sk,{t:'pt',a:V},true);
+  e3cRel(sk,'on',V,k.A.id);e3cRel(sk,'on',V,k.B.id);
+}
+function e3cFillet(sk,l1,l2,r){
+  const k=e3cCoupeCoin(sk,l1,l2,a=>r/Math.tan(a/2));if(k.err)return k;
+  const e=e3cArc(sk,sk.pts[k.T1],e3Mad(k.V0,e3Unit(e3cAdd(k.u,k.v)),r/Math.sin(k.ang/2)-r),sk.pts[k.T2]);if(!e)return {err:'Congé impossible ici.'};
+  delete e.nx; // son plan vient de ses deux lignes
+  e3cCoinGarde(sk,k);e3cRel(sk,'tan',k.A.id,e.id,{p:k.T1});e3cRel(sk,'tan',k.B.id,e.id,{p:k.T2});
+  const d={id:'d'+sk.seq++,t:'rad',a:e.id,v:r};sk.dims.push(d);e3Clean(sk);return {e,d};
+}
+function e3cChamfer(sk,l1,l2,c){
+  const k=e3cCoupeCoin(sk,l1,l2,()=>c);if(k.err)return k;
+  const l=e3AddLine(sk,sk.pts[k.T1],sk.pts[k.T2]);delete l.ax;e3cCoinGarde(sk,k);
+  const D=[k.T1,k.T2].map(t=>({id:'d'+sk.seq++,t:'dist',a:k.V,b:t,v:c}));sk.dims.push(...D);e3Clean(sk);return {l,d:D[0]};
+}
+/* ── chaîne continue (chemin d'un balayage, section d'un lissage) ── */
+function e3cTraits(sk){return sk.lines.filter(l=>!l.aux&&!l.hinge).concat(e3cEnts(sk).filter(e=>!e.aux&&e.t!=='pt'&&e.t!=='text'));}
+function e3cChaine(sk,near){
+  // traits hors construction en une seule chaîne → {chain:[{e,inv}], closed, len, n, seul?} ; {err}
+  const L=e3cTraits(sk),P=sk.pts;if(!L.length)return {err:'« '+sk.name+' » est vide (aucun trait hors construction)'};
+  const boucle=e=>e.t==='circle'||(e.t==='spline'&&e.closed);
+  if(L.some(boucle))return L.length>1?{err:'un cercle ou une spline fermée doit être seul dans « '+sk.name+' »'}:{chain:[{e:L[0],inv:false}],closed:true,seul:true,len:e3cLen(sk,L[0]),n:1};
+  const deg={};L.forEach(e=>e3cEnds(e).forEach(p=>{deg[p]=(deg[p]||0)+1;}));
+  const fk=Object.keys(deg).find(p=>deg[p]>2);if(fk)return {err:'le tracé se ramifie en ('+P[fk].map(v=>(+v).toFixed(1)).join(' ; ')+') — il faut une chaîne continue, sans embranchement'};
+  const ends=Object.keys(deg).filter(p=>deg[p]===1);if(ends.length>2)return {err:'le tracé est en '+ends.length/2+' morceaux — reliez les bouts (« Coïncident ») ou passez les autres traits en construction'};
+  const closed=!ends.length,C=closed?Object.keys(deg):ends;let cur=C[0],bd=1e99;
+  if(near)C.forEach(p=>{const d=e3Len(e3Sub(P[p],near));if(d<bd-1e-9){bd=d;cur=p;}});
+  const vus=new Set(),chain=[];let len=0;
+  for(;;){const e=L.find(q=>!vus.has(q)&&e3cEnds(q).indexOf(cur)>=0);if(!e)break;vus.add(e);const [a,b]=e3cEnds(e),inv=a!==cur;chain.push({e,inv});len+=e3cLen(sk,e);cur=inv?a:b;}
+  if(vus.size<L.length)return {err:'le tracé est en plusieurs morceaux ('+(L.length-vus.size)+' trait(s) non relié(s))'};
+  return {chain,closed,len,n:L.length};
+}
+function e3cChainePoly(sk,ch){ // points le long de la chaîne
+  const o=[];ch.chain.forEach(({e,inv})=>{let L=e3cPoly(sk,e);if(inv)L=L.slice().reverse();for(let i=o.length?1:0;i<L.length;i++)o.push(L[i]);});return o;
+}
+
+/* ═══════════════ 54-esquisse-3d-formes.js — esquisse 3d formes ═══════════════ */
+/* ---------- esquisse 3D du mode CAO : formes toutes faites et retouches (V1.21.0) ----------
+   Les mêmes outils qu'à plat (rectangle, cercle, arc, oblong, polygone, spline, ajuster, décalage), posés dans
+   l'espace : N = {u,v,n} est le plan choisi sur le petit repère, ou une face de la pièce. Calcul pur ; courbes et
+   contraintes : 54-esquisse-3d-courbes ; souris, barre et panneau : 56-esquisse-3d-cao. */
+const E3C_FORMES={
+  circle:{nom:'Cercle',modes:[['centre','Centre et rayon',['le centre','un point du tour']],['2pts','2 points',['un bout du diamètre','l’autre bout']],['3pts','3 points',['le 1er point du tour','le 2e point','le 3e point']],['tangent','Tangent',['le 1er trait touché','le 2e trait touché','un 3e trait, ou le vide pour la taille']]]},
+  arc:{nom:'Arc',modes:[['3pts','3 points',['le départ','l’arrivée','un point de passage']],['centre','Centre et 2 points',['le centre','le départ','l’arrivée']],['tangent','Tangent',['le bout d’un trait','l’arrivée']]]},
+  rect:{nom:'Rectangle',modes:[['coins','2 coins',['le 1er coin','le coin opposé']],['centre','Centre et coin',['le centre','un coin']],['3pts','3 points',['un bout d’un côté','l’autre bout de ce côté','la largeur']]]},
+  slot:{nom:'Oblong',modes:[['centres','2 centres',['le 1er centre','le 2e centre','la largeur']],['bouts','2 extrémités',['un bout','l’autre bout','la largeur']],['milieu','Centre',['le milieu','un centre de demi-cercle','la largeur']]]},
+  polygon:{nom:'Polygone',modes:[['sommet','Par un sommet',['le centre','un sommet']],['cote','Par un côté',['le centre','le milieu d’un côté']]]},
+  spline:{nom:'Spline',suite:true,modes:[['fit','Points de passage',['un point de passage']],['ctrl','Points de contrôle',['un point de contrôle']]]},
+  cpoint:{nom:'Point',modes:[['pt','',['l’endroit du point']]]},
+  text:{nom:'Texte',modes:[['txt','',['le début du texte']]]}};
+const e3cMode=(t,m)=>{const F=E3C_FORMES[t];return F&&(F.modes.find(q=>q[0]===m)||F.modes[0]);};
+function e3cPlanPt(P,C,n){return e3Mad(P,n,-e3Dot(e3Sub(P,C),n));} // P ramené dans le plan (C, n)
+function e3cFinAt(sk,P){ // trait ouvert dont un bout est en P → {e,p}
+  const p=e3PtAt(sk,P);if(!p)return null;const e=sk.lines.concat(e3cEnts(sk)).filter(q=>!q.hd&&e3cEnds(q).indexOf(p)>=0).pop();return e?{e,p}:null;
+}
+function e3cTraitAt(sk,P,tol){ // trait qui passe par P (poignées exclues)
+  let b=null,bd=tol||2e-3;sk.lines.filter(l=>!l.hd).concat(e3cEnts(sk)).forEach(e=>{const c=e3cCurve(sk,e);if(!c)return;const d=e3Len(e3Sub(c.at(e3cClosest(c,P)),P));if(d<bd){bd=d;b=e;}});return b;
+}
+function e3cColle(sk,ids){ // points qui viennent d'être posés sur un trait déjà là : ils y tiennent
+  [...new Set(ids)].forEach(p=>{if(!sk.pts[p])return;
+    sk.lines.concat(e3cEnts(sk)).forEach(e=>{
+      if(e.hd||e.t==='pt'||e.t==='text'||e3cEntPtsL(e).indexOf(p)>=0)return;
+      if((sk.rels||[]).some(r=>r.a===p&&r.b===e.id&&(r.t==='on'||r.t==='mid'||r.t==='onc'||r.t==='ons')))return;
+      if(e.t==null){if(e3OnSeg(sk,p,e))e3cRel(sk,e3Len(e3Sub(e3cMid(sk.pts[e.a],sk.pts[e.b]),sk.pts[p]))<1e-4?'mid':'on',p,e.id);return;}
+      const c=e3cCurve(sk,e);if(c&&e3Len(e3Sub(c.at(e3cClosest(c,sk.pts[p])),sk.pts[p]))<1e-3)e3cRel(sk,e3cRond(e)?'onc':'ons',p,e.id);
+    });});
+}
+function e3cContour(sk,P,aux){ // polygone fermé → lignes, ou null
+  const L=P.map((q,i)=>e3AddLine(sk,q,P[(i+1)%P.length],aux));return L.some(l=>!l)?null:L;
+}
+function e3cParalCotes(sk,L){ // côtés d'un rectangle qui ne suivent pas les axes
+  if(!(L[0].ax&&L[2].ax))e3cRel(sk,'par',L[0].id,L[2].id);if(!(L[1].ax&&L[3].ax))e3cRel(sk,'par',L[1].id,L[3].id);if(!(L[0].ax&&L[1].ax))e3cRel(sk,'perp',L[0].id,L[1].id);
+}
+function e3cForme(sk,outil,mode,Q,N,o){
+  /* pose la forme dans sk ; Q : points cliqués ; o : {aux,cotes (polygone),str,h,font}
+     → {ids (traits créés), m (trait que la valeur tapée cote)} ou {err} */
+  o=o||{};const A=Q[0],B=Q[1],C=Q[2],aux=o.aux===true,n=e3Unit(N.n),err=t=>({err:t}),avant=new Set(sk.lines.concat(e3cEnts(sk)).map(e=>e.id));sk.rels=sk.rels||[];
+  const deja=Q.map(q=>e3PtAt(sk,q)),fini=(m,colle)=>{
+    e3cColle(sk,Q.filter((q,i)=>!deja[i]&&(!colle||colle.indexOf(i)>=0)).map(q=>e3PtAt(sk,q)).filter(Boolean));
+    return {ids:sk.lines.concat(e3cEnts(sk)).map(e=>e.id).filter(id=>!avant.has(id)),m:m&&m.id};};
+  if(outil==='circle'){
+    let e=null;
+    if(mode==='2pts'){const c=e3cMid(A,B);e=e3cCircle(sk,c,n,A,aux);if(e){const l=e3AddLine(sk,A,B,true);if(l)e3cRel(sk,'mid',e.c,l.id);}} // diamètre gardé en construction : il tient les deux points
+    else if(mode==='3pts'){const k=e3cPar3(A,B,C);if(!k)return err('Ces trois points sont alignés.');e=e3cCircle(sk,k.c,k.n,A,aux);if(e)[B,C].forEach(P=>{const p=e3PtAt(sk,P);if(p&&p!==e.b)e3cRel(sk,'onc',p,e.id);});}
+    else if(mode==='tangent'){
+      const T=[A,B,C].map(P=>e3cTraitAt(sk,P)),L=T.filter(Boolean);if(!T[0]||!T[1]||T[0]===T[1])return err('Cliquez d’abord deux traits différents.');
+      if(L.some(q=>q.t&&!e3cRond(q)))return err('Un cercle tangent se pose sur des lignes, des cercles ou des arcs.');
+      const nr=L.find(e3cRond),li=L.filter(q=>q.t==null);let w=nr?e3cNor(nr,sk.pts):n;
+      if(!nr&&li.length>1){const x=e3Cross(e3Sub(sk.pts[li[0].b],sk.pts[li[0].a]),e3Sub(sk.pts[li[1].b],sk.pts[li[1].a]));if(e3Len(x)>1e-6)w=x;}
+      const tr=T[2]&&T[2]!==T[0]&&T[2]!==T[1],c=tr?e3Mul(e3cAdd(e3cAdd(A,B),C),1/3):e3cPlanPt(C,A,e3Unit(w)),k=e3cCurve(sk,T[0]),r=e3Len(e3Sub(k.at(e3cClosest(k,c)),c));
+      if(r<1e-2)return err('Cliquez plus loin des traits pour donner la taille.');
+      e=e3cCircle(sk,c,w,e3Mad(c,e3Perp(e3Unit(w))[0],r),aux);const M=tr?T:T.slice(0,2);
+      M.forEach(q=>{const x={};if(e3cRond(q)){const d=e3Len(e3Sub(sk.pts[q.c],c)),R=e3cRay(q,sk.pts);if(d<R)x.x=-1;}e3cRel(sk,'tan',e.id,q.id,x);});
+      if(!e3Solve(sk,{fix:[].concat(...M.map(e3cEntPtsL))}))return err('Pas de cercle tangent ici : ces traits sont-ils dans un même plan ?');
+      return fini(e,[]);
+    }else{const P=e3cPlanPt(B,A,n);e=e3cCircle(sk,A,n,P,aux);}
+    return e?fini(e):err('Cercle trop petit.');
+  }
+  if(outil==='arc'){
+    let e=null;
+    if(mode==='centre'){e=e3cArcCentre(sk,A,n,e3cPlanPt(B,A,n),C,aux,o.sens||1);if(!e)return err('Arc impossible ici.');}
+    else if(mode==='tangent'){
+      const f=e3cFinAt(sk,A);if(!f)return err('Cliquez d’abord le bout d’un trait : l’arc part dans son prolongement.');
+      const M=e3cArcTan(A,e3cSortie(sk,f.e,f.p),B);if(!M)return err('Tout droit : pas d’arc. Cliquez à côté du prolongement.');
+      e=e3cArc(sk,A,M,B,aux);if(!e)return err('Arc impossible ici.');if(e.nx&&f.e.t!=null)delete e.nx;e3cRel(sk,'tan',f.e.id,e.id,{p:f.p});
+    }else{e=e3cArc(sk,A,C,B,aux);if(!e)return err('Ces trois points sont alignés.');return fini(e,[0,1]);}
+    return fini(e);
+  }
+  if(outil==='rect'){
+    let P;
+    if(mode==='3pts'){const u=e3Sub(B,A),t=e3Unit(u),w=e3Sub(C,A),q=e3Sub(w,e3Mul(t,e3Dot(w,t)));if(e3Len(u)<1e-3||e3Len(q)<1e-3)return err('Rectangle trop petit.');P=[A,B,e3cAdd(B,q),e3cAdd(A,q)];}
+    else{
+      const d=e3Sub(B,A),x=e3Dot(d,N.u),y=e3Dot(d,N.v);if(Math.abs(x)<1e-3||Math.abs(y)<1e-3)return err('Rectangle trop petit.');
+      const at=(a,b)=>e3Rp(e3Mad(e3Mad(A,N.u,a),N.v,b));P=mode==='centre'?[at(-x,-y),at(x,-y),at(x,y),at(-x,y)]:[A,at(x,0),at(x,y),at(0,y)];
+    }
+    const L=e3cContour(sk,P,aux);if(!L)return err('Un côté de ce rectangle existe déjà.');e3cParalCotes(sk,L);
+    if(mode==='centre'){const l=e3AddLine(sk,P[0],P[2],true);if(l){delete l.ax;e3cPush(sk,{t:'pt',a:e3cPt(sk,A)},true);e3cRel(sk,'mid',e3PtAt(sk,A),l.id);}}
+    const r=fini(L[0]);r.m2=L[1].id;return r;
+  }
+  if(outil==='slot'){
+    let P1=A,P2=B;if(mode==='milieu')P1=e3Sub(e3Mul(A,2),B);
+    const u=e3Unit(e3Sub(P2,P1)),w0=e3Cross(n,u);if(e3Len(e3Sub(P2,P1))<1e-3||e3Len(w0)<1e-3)return err('Oblong impossible dans ce plan : choisissez-en un autre.');
+    const w=e3Unit(w0),r=Math.abs(e3Dot(e3Sub(C,P1),w));if(!(r>1e-2))return err('Largeur nulle.');
+    if(mode==='bouts'){if(e3Len(e3Sub(P2,P1))<=2*r+1e-2)return err('Trop large pour cette longueur.');P1=e3Rp(e3Mad(P1,u,r));P2=e3Rp(e3Mad(P2,u,-r));}
+    const a=e3Rp(e3Mad(P1,w,r)),b=e3Rp(e3Mad(P2,w,r)),c=e3Rp(e3Mad(P2,w,-r)),d=e3Rp(e3Mad(P1,w,-r));
+    const l1=e3AddLine(sk,a,b,aux),e1=e3cArc(sk,b,e3Mad(P2,u,r),c,aux),l2=e3AddLine(sk,c,d,aux),e2=e3cArc(sk,d,e3Mad(P1,u,-r),a,aux),ax=e3AddLine(sk,P1,P2,true);
+    if(!l1||!l2||!e1||!e2)return err('Oblong impossible ici.');
+    [[l1,e1,e1.a],[l2,e1,e1.b],[l2,e2,e2.a],[l1,e2,e2.b]].forEach(([l,e,p])=>e3cRel(sk,'tan',l.id,e.id,{p}));e3cRel(sk,'eqr',e1.id,e2.id);
+    const R=fini(e1,mode==='bouts'?[]:mode==='milieu'?[1]:[0,1]);R.m2=ax&&ax.id;return R;
+  }
+  if(outil==='polygon'){
+    const k=Math.max(3,Math.min(60,Math.round(o.cotes)||6)),P=e3cPlanPt(B,A,n),d=e3Sub(P,A),r0=e3Len(d);if(r0<1e-3)return err('Polygone trop petit.');
+    const v=e3Cross(n,d),S=mode==='cote'?1/Math.cos(Math.PI/k):1,t0=mode==='cote'?-Math.PI/k:0,S0=[];
+    for(let i=0;i<k;i++){const t=t0+2*Math.PI*i/k;S0.push(e3Rp(e3Mad(e3Mad(A,d,S*Math.cos(t)),v,S*Math.sin(t))));}
+    const L=e3cContour(sk,S0,aux);if(!L)return err('Un côté de ce polygone existe déjà.');L.forEach(l=>{if(k!==4)delete l.ax;});
+    const c=e3cPush(sk,{t:'circle',c:e3cPt(sk,A),a:e3PtAt(sk,S0[0]),b:e3cPt(sk,e3cAdd(A,e3Cross(n,e3Sub(S0[0],A))))},true),x=e3cNx(n);if(x)c.nx=x;
+    L.forEach((l,i)=>{const p=e3PtAt(sk,S0[i]);if(i&&p!==c.b)e3cRel(sk,'onc',p,c.id);if(i)e3cRel(sk,'eq',L[0].id,l.id);});
+    return fini(c,[0]);
+  }
+  if(outil==='spline'){
+    const e=e3cSpline(sk,Q,{ctrl:mode==='ctrl',closed:o.closed,aux});if(!e)return err('Il faut au moins deux points différents.');
+    if(!e.closed)[e.pts[0],e.pts[e.pts.length-1]].forEach(p=>{ // partie dans le prolongement d'un trait (moins de 20°) : tangente, comme à plat
+      const s=e3Mul(e3cSortie(sk,e,p),-1),f=sk.lines.concat(e3cEnts(sk)).filter(q=>q!==e&&!q.aux&&!q.hd&&!avantNon(q)&&e3cEnds(q).indexOf(p)>=0).map(q=>[q,e3Dot(e3cSortie(sk,q,p),s)]).sort((a,b)=>b[1]-a[1])[0];
+      if(f&&f[1]>Math.cos(20*Math.PI/180))e3cCon(sk,'tan',[f[0].id,e.id]);});
+    function avantNon(q){return !avant.has(q.id);}
+    return fini(e,mode==='ctrl'?[0,Q.length-1]:null);
+  }
+  if(outil==='cpoint'){const p=e3cPt(sk,A);if(e3cEnts(sk).some(e=>e.t==='pt'&&e.a===p))return err('Il y a déjà un point ici.');return fini(e3cPush(sk,{t:'pt',a:p},true));}
+  if(outil==='text'){
+    const h=o.h>0?o.h:10,p=e3cPt(sk,A),x=e3cPt(sk,e3Mad(A,N.u,h)),y=e3cPt(sk,e3Mad(A,N.v,h));if(!String(o.str||'').trim())return err('Texte vide.');
+    const e=e3cPush(sk,{t:'text',o:p,x,y,str:String(o.str),h});if(o.font)e.font=o.font;return fini(e);
+  }
+  return err('Outil inconnu.');
+}
+/* ── croisements de deux traits dans l'espace ── → paramètres sur a */
+function e3cCroise(sk,a,b){
+  const A=e3cCurve(sk,a),B=e3cCurve(sk,b);if(!A||!B)return [];
+  const poly=c=>{const k=Math.max(1,c.n),o=[];for(let i=0;i<=k;i++)o.push(c.at(i/k));return o;},pa=poly(A),pb=poly(B),out=[];
+  const fl=L=>{let m=0;for(let i=1;i+1<L.length;i++)m=Math.max(m,e3Len(e3Sub(L[i],e3cMid(L[i-1],L[i+1]))));return m;},tol=.05+2*(fl(pa)+fl(pb));
+  const seg=(p,q,r,s)=>{ // distance de deux segments, et leurs abscisses
+    const u=e3Sub(q,p),v=e3Sub(s,r),w=e3Sub(p,r),a=e3Dot(u,u),b=e3Dot(u,v),c=e3Dot(v,v),d=e3Dot(u,w),e=e3Dot(v,w),D=a*c-b*b,cl=x=>Math.max(0,Math.min(1,x));
+    let x=D>1e-12*a*c?cl((b*e-c*d)/D):0,y=c?cl((b*x+e)/c):0;x=a?cl((b*y-d)/a):0;return [e3Len(e3Sub(e3Mad(p,u,x),e3Mad(r,v,y))),x,y];};
+  for(let i=1;i<pa.length;i++)for(let j=1;j<pb.length;j++){
+    const r=seg(pa[i-1],pa[i],pb[j-1],pb[j]);if(r[0]>tol)continue;
+    let t=(i-1+r[1])/(pa.length-1),s=(j-1+r[2])/(pb.length-1);const h=1e-6,cl=x=>Math.max(0,Math.min(1,x));
+    for(let k=0;k<30;k++){ // Gauss-Newton sur l'écart
+      const P=A.at(t),Q=B.at(s),w=e3Sub(P,Q),du=e3Mul(e3Sub(A.at(Math.min(1,t+h)),A.at(Math.max(0,t-h))),1/(Math.min(1,t+h)-Math.max(0,t-h))),dv=e3Mul(e3Sub(B.at(Math.min(1,s+h)),B.at(Math.max(0,s-h))),-1/(Math.min(1,s+h)-Math.max(0,s-h)));
+      const a11=e3Dot(du,du),a12=e3Dot(du,dv),a22=e3Dot(dv,dv),b1=-e3Dot(du,w),b2=-e3Dot(dv,w),D=a11*a22-a12*a12;if(!(D>1e-14*a11*a22))break;
+      const t1=cl(t+(b1*a22-b2*a12)/D),s1=cl(s+(a11*b2-a12*b1)/D),m=Math.abs(t1-t)+Math.abs(s1-s);t=t1;s=s1;if(m<1e-13)break;
+    }
+    if(e3Len(e3Sub(A.at(t),B.at(s)))<2e-3&&!out.some(x=>e3Len(e3Sub(A.at(x),A.at(t)))<2e-3))out.push(t);
+  }
+  return out.sort((x,y)=>x-y);
+}
+function e3cMorceau(sk,e,t){ // morceau de e sous le paramètre t : {lo,hi,tout} (paramètres ; tout : rien ne le coupe)
+  const c=e3cCurve(sk,e),L=c.at(1),Z=c.at(0),T=[];
+  sk.lines.filter(l=>!l.hd).concat(e3cEnts(sk)).forEach(o=>{if(o===e||o.t==='pt'||o.t==='text')return;e3cCroise(sk,e,o).forEach(x=>{const P=c.at(x);if(!c.closed&&(e3Len(e3Sub(P,L))<2e-3||e3Len(e3Sub(P,Z))<2e-3))return;if(!T.some(y=>e3Len(e3Sub(c.at(y),P))<2e-3))T.push(x);});});
+  T.sort((a,b)=>a-b);
+  if(c.closed){if(T.length<2)return {lo:0,hi:1,tout:true};const i=T.findIndex(x=>x>t);return i>0?{lo:T[i-1],hi:T[i]}:{lo:T[T.length-1],hi:T[0]};}
+  const lo=Math.max(0,...T.filter(x=>x<t)),hi=Math.min(1,...T.filter(x=>x>=t));return {lo,hi,tout:lo===0&&hi===1};
+}
+function e3cSousSpline(sk,e,t0,t1){ // morceau exact [t0, t1] d'une spline → entité à points de contrôle (non rangée)
+  const f=e3cFit(sk,e),u=t=>f.a+(f.b-f.a)*t,xy=bsRange(Object.assign({},f,{P:f.P.map(q=>[q[0],q[1]])}),u(t0),u(t1)),z=bsRange(Object.assign({},f,{P:f.P.map(q=>[q[2],0])}),u(t0),u(t1));
+  return {P:xy.P.map((q,i)=>[q[0],q[1],z.P[i][0]]),U:xy.U,p:xy.p||f.p};
+}
+function e3cPoseSpline(sk,g,aux){ // pôles : points propres à la courbe, sauf ses bouts
+  const n=g.P.length-1,pts=g.P.map((q,i)=>{if(i===0||i===n)return e3cPt(sk,q);const k='p'+sk.seq++;sk.pts[k]=e3Rp(q);return k;});
+  return e3cPush(sk,{t:'spline',pts,mode:'ctrl',knots:g.U.slice(),deg:g.p},aux);
+}
+function e3cTrim(sk,id,Q){ // Ajuster : le morceau cliqué s'en va, jusqu'aux traits qui le coupent
+  const e=e3cGet(sk,id);if(!e||e.hd||e.t==='pt'||e.t==='text')return {err:'Cliquez un trait.'};
+  e3RelsOwn(sk);const c=e3cCurve(sk,e),t=e3cClosest(c,Q),m=e3cMorceau(sk,e,t),P=[c.at(m.lo),c.at(m.hi)];
+  if(m.tout){e3cDel(sk,[id]);return {tout:true};}
+  const ferme=c.closed,parts=ferme?(m.lo<m.hi?[[m.hi,m.lo+1]]:[[m.hi,m.lo]]):[[0,m.lo],[m.hi,1]].filter(q=>q[1]-q[0]>1e-9),neuf=[];
+  sk.dims=(sk.dims||[]).filter(d=>!(d.t==='len'&&d.a===id));sk.rels=sk.rels.filter(r=>!((r.t==='eq'||r.t==='mid')&&(r.a===id||r.b===id)));
+  if(e.t==null){
+    const b0=e.b,pos=q=>e3cPt(sk,q);
+    if(parts[0][0]===0){e.b=pos(P[0]);neuf.push(e.b);if(parts[1]){const l={id:'l'+sk.seq++,a:pos(P[1]),b:b0};['ax','aux','hinge'].forEach(k=>{if(e[k])l[k]=e[k];});sk.lines.push(l);neuf.push(l.a);if(!e.ax)e3cRel(sk,'col',e.id,l.id);}}
+    else{e.a=pos(P[1]);neuf.push(e.a);}
+  }else if(e3cRond(e)){
+    const C=sk.pts[e.c].slice(),nx=e.nx,aux=e.aux,at=x=>c.at(x>1?x-1:x),A=parts.map(([a,b])=>[at(a),at((a+b)/2),at(b)]),N=A.map(q=>e3cArc(sk,q[0],q[1],q[2],aux)).filter(Boolean);
+    if(!N.length)return {err:'Morceau trop petit.'};
+    const g=N[0];sk.ents=sk.ents.filter(x=>x!==g);Object.keys(e).forEach(k=>{if(k!=='id')delete e[k];});Object.assign(e,g,{id},nx?{nx}:{});if(!nx)delete e.nx;e.c=e3PtAt(sk,C)||e.c;
+    if(N[1]){if(!nx)delete N[1].nx;N[1].c=e.c;e3cRel(sk,'eqr',e.id,N[1].id);}
+    P.forEach(q=>neuf.push(e3PtAt(sk,q)));
+  }else{
+    const aux=e.aux,G=ferme&&parts[0][1]>1?[[parts[0][0],1],[0,parts[0][1]-1]].filter(q=>q[1]-q[0]>1e-9):parts,S=G.map(q=>e3cSousSpline(sk,e,q[0],q[1]));
+    const b=e3cEnds(e),B=sk.rels.filter(r=>(r.t==='tan'||r.t==='curv')&&(r.a===id||r.b===id)&&b.indexOf(r.p)>=0);
+    sk.ents=sk.ents.filter(x=>x!==e);const N=S.map(g=>e3cPoseSpline(sk,g,aux));
+    B.forEach(r=>{const s=N.find(x=>e3cEnds(x).indexOf(r.p)>=0);if(s){if(r.a===id)r.a=s.id;else r.b=s.id;}});P.forEach(q=>neuf.push(e3PtAt(sk,q)));
+  }
+  e3Clean(sk);e3cColle(sk,neuf.filter(p=>p&&sk.pts[p]));return {};
+}
+/* ── décalage : tous les traits qui se suivent, dans leur plan ── */
+function e3cSuiteDe(sk,id){ // chaîne qui contient id, sans embranchement → {chain:[{e,inv}], closed}
+  const e0=e3cGet(sk,id),L=sk.lines.filter(l=>!l.hd&&!!l.aux===!!e0.aux).concat(e3cEnts(sk).filter(e=>e.t!=='pt'&&e.t!=='text'&&!!e.aux===!!e0.aux));
+  if(!e3cEnds(e0).length)return {chain:[{e:e0,inv:false}],closed:true,seul:true};
+  const ch=[{e:e0,inv:false}],vu=new Set([e0]),suiv=p=>{const V=L.filter(q=>e3cEnds(q).indexOf(p)>=0);const R=V.filter(q=>!vu.has(q));return V.length===2&&R.length===1?R[0]:null;};
+  let p=e3cEnds(e0)[1],q;while((q=suiv(p))){const b=e3cEnds(q),inv=b[0]!==p;vu.add(q);ch.push({e:q,inv});p=b[inv?0:1];}
+  const deb=e3cEnds(e0)[0],closed=ch.length>1&&p===deb;
+  if(!closed){p=deb;while((q=suiv(p))){const b=e3cEnds(q),inv=b[1]!==p;vu.add(q);ch.unshift({e:q,inv});p=b[inv?1:0];}}
+  return {chain:ch,closed};
+}
+function e3cPlanDe(sk,ch,n0){ // normale du plan de la chaîne ; null si elle n'est pas plane
+  const P=sk.pts,ids=[...new Set([].concat(...ch.map(q=>e3cEntPtsL(q.e))))],r=ch.find(q=>e3cRond(q.e));let n=r?e3cNor(r.e,P):null;const O=P[ids[0]];
+  if(!n){let bd=1e-9;ids.forEach(a=>ids.forEach(b=>{const x=e3Cross(e3Sub(P[a],O),e3Sub(P[b],O));if(e3Len(x)>bd){bd=e3Len(x);n=x;}}));
+    if(!n||bd<1e-6){const A=e3Unit(e3Sub(P[ids[1]],O)),w=e3Sub(n0,e3Mul(A,e3Dot(n0,A)));if(e3Len(w)<.1)return null;n=w;}}
+  n=e3Unit(n);return ids.every(k=>Math.abs(e3Dot(e3Sub(P[k],O),n))<1e-3)?n:null;
+}
+function e3cOffset(sk,id,d,Q,n0){ // d > 0 ; Q : point du côté voulu
+  const e0=e3cGet(sk,id);if(!e0||e0.hd||e0.t==='pt'||e0.t==='text')return {err:'Cliquez un trait.'};if(!(d>1e-3))return {err:'Distance illisible.'};
+  e3RelsOwn(sk);sk.dims=sk.dims||[];
+  const S=e3cSuiteDe(sk,id),n=e3cPlanDe(sk,S.chain,n0);if(!n)return {err:'Le décalage demande des traits dans un même plan.'};
+  const G=S.chain.map(({e,inv})=>{const c=e3cCurve(sk,e),at=t=>c.at(inv?1-t:t),h=1e-5,tg=t=>e3Unit(e3Sub(at(Math.min(1,t+h)),at(Math.max(0,t-h))));return {e,inv,at,c,tg,no:t=>e3Cross(n,tg(t))};});
+  let b=null,bd=1e99;G.forEach(g=>{const t0=e3cClosest(g.c,Q),t=g.inv?1-t0:t0,x=e3Len(e3Sub(g.at(t),Q));if(x<bd){bd=x;b=e3Dot(e3Sub(Q,g.at(t)),g.no(Math.max(.001,Math.min(.999,t))));}});
+  const s=(b>=0?1:-1)*d,N=G.length,prim=g=>{ // droite ou cercle décalé
+    if(g.e.t==null)return {p:e3Mad(g.at(0),g.no(.5),s),u:g.tg(.5)};
+    if(e3cRond(g.e)){const C=sk.pts[g.e.c],R=e3cRay(g.e,sk.pts),k=e3Dot(e3Sub(C,g.at(.5)),g.no(.5))>0?1:-1;return {c:C,r:R-k*s,k};}return null;};
+  const F=G.map(prim);if(F.some(f=>f&&f.c&&!(f.r>1e-2)))return {err:'Décalage trop grand : un arc disparaîtrait.'};
+  const joint=(i,j)=>{ // point commun des traits décalés i et j
+    const g=G[i],h=G[j],P=g.at(1),a=g.no(1),b=h.no(0),k=1+e3Dot(a,b);if(e3Dot(a,b)>1-1e-6)return e3Mad(P,a,s);
+    const f=F[i],q=F[j],pres=L=>L.filter(Boolean).sort((x,y)=>e3Len(e3Sub(x,P))-e3Len(e3Sub(y,P)))[0]||null;
+    const dc=(l,c)=>{const w=e3Sub(c.c,l.p),t=e3Dot(w,l.u),m=e3Mad(l.p,l.u,t),x=c.r*c.r-e3Dot(e3Sub(c.c,m),e3Sub(c.c,m));return x<0?null:pres([e3Mad(m,l.u,Math.sqrt(x)),e3Mad(m,l.u,-Math.sqrt(x))]);};
+    if(f&&q&&f.u&&q.u)return k<1e-3?null:e3Mad(P,e3cAdd(a,b),s/k);
+    if(f&&q&&f.u&&q.c)return dc(f,q);if(f&&q&&f.c&&q.u)return dc(q,f);
+    if(f&&q){const w=e3Sub(q.c,f.c),D=e3Len(w);if(D<1e-9)return null;const x=(D*D+f.r*f.r-q.r*q.r)/(2*D),y=f.r*f.r-x*x;if(y<0)return null;const u=e3Unit(w),v=e3Cross(n,u),m=e3Mad(f.c,u,x);return pres([e3Mad(m,v,Math.sqrt(y)),e3Mad(m,v,-Math.sqrt(y))]);}
+    return k<1e-3?null:e3Mad(P,e3cAdd(a,b),s/k);};
+  const V=[];for(let i=0;i<=N;i++){const p=S.seul?null:i===0?(S.closed?joint(N-1,0):e3Mad(G[0].at(0),G[0].no(0),s)):i===N?(S.closed?V[0]:e3Mad(G[N-1].at(1),G[N-1].no(1),s)):joint(i-1,i);if(!S.seul&&!p)return {err:'Décalage impossible ici : il ne reste pas de coin.'};V.push(p&&e3Rp(p));}
+  const aux=!!e0.aux,M=[];
+  for(let i=0;i<N;i++){const g=G[i],f=F[i];let x=null;
+    if(g.e.t==null){if(e3Dot(e3Sub(V[i+1],V[i]),g.tg(.5))<1e-3)return {err:'Décalage trop grand : un côté disparaîtrait.'};x=e3AddLine(sk,V[i],V[i+1],aux);}
+    else if(g.e.t==='circle')x=e3cCircle(sk,f.c,n,e3Mad(f.c,e3Unit(e3Sub(g.at(0),f.c)),f.r),aux);
+    else if(g.e.t==='arc'){x=e3cArcCentre(sk,f.c,n,V[i],V[i+1],aux,f.k);if(x&&!g.e.nx)delete x.nx;}
+    else{const fit=e3cFit(sk,g.e),K=S.seul?2*g.e.pts.length+2:Math.max(8,3*(fit.P.length-1)),L=[];for(let k=0;k<(S.seul?K:K+1);k++)L.push(!S.seul&&k===0?V[i]:!S.seul&&k===K?V[i+1]:e3Rp(e3Mad(g.at(k/K),g.no(Math.max(1e-4,Math.min(1-1e-4,k/K))),s)));x=e3cSpline(sk,L,{closed:S.seul,aux});}
+    if(!x)return {err:'Décalage impossible ici.'};M.push([x,g.e]);}
+  const K=M.filter(q=>q[0].t!=='spline');if(K.length){const D={id:'d'+sk.seq++,t:'off',a:K[0][0].id,b:K[0][1].id,v:e3R(d)};D.x=e3cOffSens(sk,K[0][0],K[0][1]);sk.dims.push(D);
+    K.slice(1).forEach(([x,o])=>e3cRel(sk,'off',x.id,o.id,{m:D.id,x:e3cOffSens(sk,x,o)}));return {d:D,ids:M.map(q=>q[0].id)};}
+  return {ids:M.map(q=>q[0].id)};
+}
+const e3cOffSens=(sk,a,b)=>e3cRond(a)&&e3cRay(a,sk.pts)<e3cRay(b,sk.pts)?-1:1;
+/* ── arête ou section de la pièce → trait fixe ── D : {k:'line',a,b} | {k:'circle',c,n,a} | {k:'arc',a,m,b} | {k:'pts',pts,closed} */
+function e3cFixe(sk,D,aux,src){
+  let e=null;sk.rels=sk.rels||[];
+  if(D.k==='line'){e=e3AddLine(sk,D.a,D.b,aux);}
+  else if(D.k==='circle')e=e3cCircle(sk,D.c,D.n,D.a,aux);else if(D.k==='arc')e=e3cArc(sk,D.a,D.m,D.b,aux);else e=e3cSpline(sk,D.pts,{closed:D.closed,aux});
+  if(!e)return null;if(src)e.src=src;
+  e3cEntPtsL(e).forEach(p=>{if(!sk.rels.some(r=>r.t==='fix'&&r.a===p))sk.rels.push({id:'r'+sk.seq++,t:'fix',a:p});});return e;
+}
+
 /* ═══════════════ 54-esquisse-3d-solveur.js — esquisse 3d solveur ═══════════════ */
 /* ---------- esquisse 3D : cotes et relations qui tiennent (V1.11.0) ----------
    Fred, 19/12 : « Et le même outil de cotation ». Pur (ni écran, ni souris) :
@@ -47264,7 +47935,7 @@ const e3Mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k],e3Cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[
 const e3Unit=a=>e3Mul(a,1/(e3Len(a)||1)),e3LineById=(sk,id)=>sk.lines.find(l=>l.id===id)||null;
 function e3Perp(u){const k=[0,1,2].sort((i,j)=>Math.abs(u[i])-Math.abs(u[j]))[0],e=[0,0,0];e[k]=1;const a=e3Unit(e3Cross(u,e));return [a,e3Cross(u,a)];}
 function e3RefOk(sk,x,two){ // les éléments visés existent encore
-  const L=id=>!!e3LineById(sk,id),P=id=>!!sk.pts[id];
+  const L=id=>!!e3LineById(sk,id),P=id=>!!sk.pts[id],ici=sk.cao?e3cRefOk(sk,x):null;if(ici!==null)return ici; // relations du mode CAO
   if(x.t==='len')return L(x.a);if(x.t==='dist')return P(x.a)&&P(x.b)&&x.a!==x.b;
   if(x.t==='on'||x.t==='mid')return P(x.a)&&L(x.b);return L(x.a)&&L(x.b)&&x.a!==x.b;
 }
@@ -47280,8 +47951,8 @@ function e3Attach(sk,l,mid){ // nouvelle ligne l : ses bouts sur les autres lign
     if(R.some(r=>(r.t==='on'||r.t==='mid')&&r.a===a&&r.b===b))return;
     const m=e3LineById(sk,b);if(m.ax&&sk.lines.some(q=>q.ax===m.ax&&((q.a===a&&(q.b===m.a||q.b===m.b))||(q.b===a&&(q.a===m.a||q.a===m.b)))))return; // déjà tenu par une ligne dans le même axe
     R.push({id:'r'+sk.seq++,t,a,b});};
-  [l.a,l.b].forEach(p=>sk.lines.forEach(m=>{if(m!==l&&e3OnSeg(sk,p,m))put(mid&&p===l.b&&e3Len(e3Sub(e3Mad(sk.pts[m.a],e3Sub(sk.pts[m.b],sk.pts[m.a]),.5),sk.pts[p]))<1e-3?'mid':'on',p,m.id);}));
-  Object.keys(sk.pts).forEach(p=>{if(e3OnSeg(sk,p,l))put('on',p,l.id);});
+  [l.a,l.b].forEach(p=>sk.lines.forEach(m=>{if(m!==l&&!m.hd&&e3OnSeg(sk,p,m))put(mid&&p===l.b&&e3Len(e3Sub(e3Mad(sk.pts[m.a],e3Sub(sk.pts[m.b],sk.pts[m.a]),.5),sk.pts[p]))<1e-3?'mid':'on',p,m.id);}));
+  if(!sk.cao)Object.keys(sk.pts).forEach(p=>{if(e3OnSeg(sk,p,l))put('on',p,l.id);}); // mode CAO : seuls ses bouts, comme à plat
 }
 function e3Infer(sk){const c={seq:sk.seq,pts:sk.pts,lines:sk.lines,rels:[]};sk.lines.forEach(l=>e3Attach(c,l));return c.rels;}
 function e3RelsOwn(sk){ // avant toute retouche : les relations déduites deviennent celles de l'esquisse
@@ -47289,8 +47960,8 @@ function e3RelsOwn(sk){ // avant toute retouche : les relations déduites devien
 }
 /* ── équations ── chaque ligne : {r (mm), g:[[point,[dx,dy,dz]]…]} */
 function e3Cons(sk,o){
-  const C=[];sk.lines.forEach(l=>{if(l.ax)C.push({t:'ax',a:l.id,ax:l.ax});});
-  e3RelList(sk).forEach(r=>{if(e3RefOk(sk,r))C.push(r);});
+  const C=e3cCons(sk);sk.lines.forEach(l=>{if(l.ax)C.push({t:'ax',a:l.id,ax:l.ax});});
+  e3RelList(sk).forEach(r=>{if(r.t!=='fix'&&e3RefOk(sk,r))C.push(r);});
   (sk.dims||[]).forEach(d=>{if(!d.ref&&d.id!==(o&&o.skip)&&e3RefOk(sk,d))C.push(d);});
   return C;
 }
@@ -47302,6 +47973,7 @@ function e3Eval(sk,c,P,out){
   if(c.t==='on'){const l=L(c.b),n2=e3Dot(l.u,l.u)||1,w=e3Sub(P[c.a],l.A),t=e3Dot(w,l.u)/n2;
     e3Perp(e3Unit(l.u)).forEach(n=>add(e3Dot(n,w),[[c.a,n],[l.a,e3Mul(n,t-1)],[l.b,e3Mul(n,-t)]]));return;}
   if(c.t==='mid'){const l=L(c.b);[0,1,2].forEach(i=>{const e=[0,0,0];e[i]=1;add(P[c.a][i]-l.A[i]-l.u[i]/2,[[c.a,e],[l.a,e3Mul(e,-.5)],[l.b,e3Mul(e,-.5)]]);});return;}
+  if(E3_REL_T.indexOf(c.t)<0&&E3_DIM_T.indexOf(c.t)<0){e3cEvalC(sk,c,P,out);return;} // courbes, contraintes et cotes du mode CAO
   const p=L(c.a),q=L(c.b);
   if(c.t==='eq'){const n=e3Unit(p.u),m=e3Unit(q.u);add(e3Len(p.u)-e3Len(q.u),[[p.b,n],[p.a,neg(n)],[q.b,neg(m)],[q.a,m]]);return;}
   if(c.t==='gap'){const n2=e3Dot(p.u,p.u)||1,w=e3Sub(q.A,p.A),t=e3Dot(w,p.u)/n2,v=e3Sub(w,e3Mul(p.u,t)),n=e3Unit(v);
@@ -47315,7 +47987,7 @@ function e3Eval(sk,c,P,out){
 }
 function e3FixedPts(sk,o){
   const f=new Set(Object.keys(sk.pts).filter(k=>e3Len(sk.pts[k])<=E3_TOL));
-  (o&&o.fix||[]).forEach(k=>f.add(k));
+  (o&&o.fix||[]).forEach(k=>f.add(k));(sk.rels||[]).forEach(r=>{if(r.t==='fix'&&sk.pts[r.a])f.add(r.a);});
   if(!f.size&&!(o&&o.libre)){const k=Object.keys(sk.pts)[0];if(k)f.add(k);}
   return f;
 }
@@ -47347,7 +48019,8 @@ function e3Solve(sk,o){
     Object.keys(by).forEach(k=>{const wk=w(k);by[k].forEach(([i,v])=>{P[k]=e3Mad(P[k],v,wk*y[i]);});});
   }
   // une ligne ne disparaît pas, et une ligne le long d'un axe ne se retourne pas
-  if(sk.lines.some(l=>{const n=e3Sub(P[l.b],P[l.a]);return e3Len(n)<1e-2||(l.ax&&e3Dot(n,e3Sub(P0[l.b],P0[l.a]))<=0);}))return false;
+  if(sk.lines.some(l=>{const n=e3Sub(P[l.b],P[l.a]);return e3Len(n)<1e-2||(l.ax&&!o.tourne&&e3Dot(n,e3Sub(P0[l.b],P0[l.a]))<=0);}))return false;
+  if(e3cEnts(sk).some(e=>e3cRond(e)&&!(e3cRay(e,P)>1e-2)))return false;
   Object.keys(P).forEach(k=>{sk.pts[k]=fx.has(k)?sk.pts[k]:e3Rp(P[k]);});
   return true;
 }
@@ -47370,11 +48043,12 @@ function e3Rank(sk,C){
   piv.forEach((c,i)=>{for(let k=c+1;k<n;k++)if(!isP.has(k)&&Math.abs(A[i][k])>1e-6){free.add(ids[c/3|0]);break;}});
   return {rank:r,dof:n-r,free};
 }
-function e3State(sk){return e3Rank(sk,e3Cons(sk));}
+function e3State(sk){return e3Rank(sk,e3Cons(sk).concat(e3cJauge(sk)));}
 function e3Redundant(sk,c){const C=e3Cons(sk,{skip:c.id}).filter(q=>q!==c);return e3Rank(sk,C.concat([Object.assign({},c,{ref:undefined})])).rank===e3Rank(sk,C).rank;}
 /* ── cotes ── */
 function e3Meas(sk,d){
   if(!e3RefOk(sk,d))return NaN;
+  const c=e3cMeas(sk,d);if(c!==null)return c;
   if(d.t==='len')return e3LineLen(sk,e3LineById(sk,d.a));
   if(d.t==='dist')return e3Len(e3Sub(sk.pts[d.b],sk.pts[d.a]));
   if(d.t==='gap'){const p=e3LineById(sk,d.a),q=e3LineById(sk,d.b),A=sk.pts[p.a],u=e3Unit(e3Sub(sk.pts[p.b],A)),w=e3Sub(sk.pts[q.a],A);return e3Len(e3Sub(w,e3Mul(u,e3Dot(w,u))));}
@@ -47384,8 +48058,9 @@ function e3DimNew(sk,a,b){
   /* cote entre a et b (lignes ou points ; b null : longueur de la ligne a) à sa valeur du moment.
      → {d, old?} (old : elle existait), d.ref si elle est déjà donnée par les autres ; ou {err} */
   sk.dims=sk.dims||[];e3RelsOwn(sk);
-  const la=e3LineById(sk,a),lb=b?e3LineById(sk,b):null;let d=null;
-  if(b==null||a===b){if(!la)return {err:'Cliquez deux points, une ligne ou deux lignes.'};d={t:'len',a};}
+  const la=e3LineById(sk,a),lb=b?e3LineById(sk,b):null,ici=sk.cao?e3cDimFor(sk,a,b):null;let d=null;
+  if(ici){if(ici.err)return ici;d=ici.d;}
+  else if(b==null||a===b){if(!la)return {err:'Cliquez deux points, une ligne ou deux lignes.'};d={t:'len',a};}
   else if(!la&&!lb){const l=sk.lines.find(q=>(q.a===a&&q.b===b)||(q.a===b&&q.b===a));d=l?{t:'len',a:l.id}:{t:'dist',a,b};}
   else if(!la||!lb)return {err:'Cliquez deux points, ou deux lignes.'};
   else{
@@ -47416,11 +48091,14 @@ function e3DimTidy(sk){
      la dernière posée s'en va, sinon changer l'autre serait impossible. Cotes posées à la main : gardées. */
   (sk.dims||[]).filter(d=>d.auto&&!d.expr&&!d.pname&&!d.ref).reverse().forEach(d=>{if(e3Redundant(sk,d))sk.dims=sk.dims.filter(q=>q!==d);});
 }
-function e3DimPts(sk,d){const L=id=>{const l=e3LineById(sk,id);return l?[l.a,l.b]:[];};return d.t==='len'?[[L(d.a)[0]],[L(d.a)[1]]]:d.t==='dist'?[[d.a],[d.b]]:[L(d.a),L(d.b)];}
+function e3DimPts(sk,d){const L=id=>{const l=e3LineById(sk,id);return l?[l.a,l.b]:[];};
+  if(E3C_DIM.indexOf(d.t)>=0)return d.t==='rad'||d.t==='dia'?[[e3cEnt(sk,d.a).c],[]]:d.t==='off'?[e3cEntPtsL(e3cGet(sk,d.b)),e3cEntPtsL(e3cGet(sk,d.a))]:d.t==='pl'?[L(d.b),[d.a]]:[[d.a],[d.b]];
+  return d.t==='len'?[[L(d.a)[0]],[L(d.a)[1]]]:d.t==='dist'?[[d.a],[d.b]]:[L(d.a),L(d.b)];}
 function e3SolveHold(sk,d,o){
   // ce qui bouge : d'abord le côté le moins tenu, puis l'autre, puis les deux
   const n=G=>G.reduce((t,p)=>t+sk.lines.filter(l=>l.a===p||l.b===p).length,0),G=e3DimPts(sk,d);
   const T=(d.t==='len'&&n(G[0])<n(G[1])?[G[1],G[0]]:G).concat([[]]);
+  if(d.t==='rad'||d.t==='dia'){const e=new Set(e3cEntPts(e3cEnt(sk,d.a))),v=Object.keys(sk.pts).filter(p=>!e.has(p));T.unshift(v.concat(G[0]),v);} // un rayon : le reste du tracé ne bouge pas s'il le peut
   return T.some(fix=>e3Solve(sk,Object.assign({},o,{fix})));
 }
 function e3DimSet(sk,id,v){
@@ -47485,6 +48163,8 @@ const E3_TOL=1e-4; // deux points plus proches que cela n'en font qu'un (mm)
 const E3_AX={x:[1,0,0],y:[0,1,0],z:[0,0,1]};
 const e3Sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],e3Dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const e3Mad=(a,d,t)=>[a[0]+d[0]*t,a[1]+d[1]*t,a[2]+d[2]*t],e3Len=a=>Math.hypot(a[0],a[1],a[2]);
+const e3Pl=k=>CG_O_PLANES[k]||e3PlFace||CG_O_PLANES.XY; // XY, XZ, YZ ; FACE : plan pris sur une face (56-esquisse-3d-cao)
+let e3PlFace=null;
 const e3R=v=>{const r=Math.round(v*1e6)/1e6;return r===0?0:r;},e3Rp=P=>P.map(e3R); // ni −0 ni 0,30000000000000004
 function e3List(d){d=d||doc;return d&&Array.isArray(d.esq3d)?d.esq3d:[];}
 function e3Get(id,d){return e3List(d).find(s=>s.id===id)||null;}
@@ -47503,21 +48183,27 @@ function e3Norm(v){
     const pts={},ids=new Set();let seq=Math.max(1,Math.floor(+s.seq)||1);
     Object.keys(s.pts).forEach(k=>{const P=s.pts[k];if(Array.isArray(P)&&P.length===3&&P.every(c=>typeof c==='number'&&isFinite(c)))pts[k]=P.slice();});
     const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>{
-      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;return q;});
+      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(s.cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));return q;});
+    const ents=s.cao?(Array.isArray(s.ents)?s.ents:[]).map(e3cEntClone).filter(e=>e&&!ids.has(e.id)&&e3cEntPts(e).every(p=>pts[p])&&ids.add(e.id)):[];
     Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
     const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};
     if(isFinite(+s.ai)&&s.ai!=null)o.ai=+s.ai;
+    if(s.rep)o.rep=true; // chemin copié par une répétition (75-balayage-3d)
+    if(s.cao){o.cao=true;o.ents=ents;} // esquisse du mode CAO (54-esquisse-3d-courbes)
     // cotes et relations (54-solveur) : absentes d'un fichier V1.10.0, et gardées absentes
     const un=new Set(),id=x=>x&&typeof x.id==='string'&&!un.has(x.id)&&!ids.has(x.id)&&un.add(x.id);
-    if(Array.isArray(s.rels))o.rels=s.rels.filter(r=>id(r)&&E3_REL_T.indexOf(r.t)>=0&&e3RefOk(o,r)).map(r=>({id:r.id,t:r.t,a:r.a,b:r.b}));
-    if(Array.isArray(s.dims))o.dims=s.dims.filter(d=>id(d)&&E3_DIM_T.indexOf(d.t)>=0&&e3RefOk(o,d)&&typeof d.v==='number'&&isFinite(d.v)&&d.v>0).map(d=>Object.assign({},d));
+    if(Array.isArray(s.rels)){
+      o.rels=s.rels.filter(r=>id(r)&&(E3_REL_T.indexOf(r.t)>=0||(s.cao&&E3C_REL.indexOf(r.t)>=0))).map(r=>{const q={id:r.id,t:r.t,a:r.a};['b','p','m','x'].forEach(k=>{if(r[k]!=null)q[k]=r[k];});return q;});
+      o.rels=o.rels.filter(r=>e3RefOk(o,r));}
+    if(Array.isArray(s.dims))o.dims=s.dims.filter(d=>id(d)&&(E3_DIM_T.indexOf(d.t)>=0||(s.cao&&E3C_DIM.indexOf(d.t)>=0))&&e3RefOk(o,d)&&typeof d.v==='number'&&isFinite(d.v)&&d.v>0).map(d=>Object.assign({},d));
     un.forEach(k=>{const m=/(\d+)$/.exec(k);if(m)o.seq=Math.max(o.seq,+m[1]+1);});
     e3Clean(o);out.push(o);
   });
   return out.length?out:undefined;
 }
 function e3Clean(sk){ // points que plus aucune ligne n'utilise
-  const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});
+  if(sk.ents)e3cClean(sk);
+  const u=new Set();sk.lines.forEach(l=>{u.add(l.a);u.add(l.b);});e3cEnts(sk).forEach(e=>e3cEntPts(e).forEach(p=>u.add(p)));
   Object.keys(sk.pts).forEach(k=>{if(!u.has(k))delete sk.pts[k];});
   if(sk.rels)sk.rels=sk.rels.filter(r=>e3RefOk(sk,r)); // cotes et relations de ce qui n'est plus là
   if(sk.dims)sk.dims=sk.dims.filter(d=>e3RefOk(sk,d));
@@ -47550,7 +48236,8 @@ function e3Weld(sk){
     const k=[l.a,l.b].sort().join();if(l.a===l.b||vus.has(k))return false;vus.add(k);
     if(l.ax&&e3AxOf(sk.pts[l.a],sk.pts[l.b])!==l.ax)delete l.ax;
     return true;});
-  (sk.rels||[]).concat(sk.dims||[]).forEach(x=>{['a','b'].forEach(k=>{if(to[x[k]])x[k]=to[x[k]];});});
+  if(sk.ents)e3cWeld(sk,to);
+  (sk.rels||[]).concat(sk.dims||[]).forEach(x=>{['a','b','p'].forEach(k=>{if(to[x[k]])x[k]=to[x[k]];});});
   e3Clean(sk);
 }
 function e3MovePt(sk,id,P){if(!sk.pts[id]||!P.every(isFinite))return false;sk.pts[id]=e3Rp(P);e3Weld(sk);return true;}
@@ -47558,11 +48245,11 @@ function e3LineLen(sk,l){return e3Len(e3Sub(sk.pts[l.b],sk.pts[l.a]));}
 function e3Segs(sk){return sk.lines.filter(l=>!l.aux).map(l=>[sk.pts[l.a].slice(),sk.pts[l.b].slice()].concat(l.hinge?['h',{k:sk.id+':'+l.id}]:[]));} // pour le bâti
 /* ── plan de travail : XY (dessus), XZ (face), YZ (côté), par le point de départ ── */
 function e3Dir(pl,A,B){ // longueur, et angle (0 à 360°) de la projection de AB dans le plan
-  const F=CG_O_PLANES[pl],d=e3Sub(B,A),a=Math.atan2(e3Dot(d,F.v),e3Dot(d,F.u))*180/Math.PI;
+  const F=e3Pl(pl),d=e3Sub(B,A),a=Math.atan2(e3Dot(d,F.v),e3Dot(d,F.u))*180/Math.PI;
   return {len:e3Len(d),ang:a<-1e-9?a+360:Math.max(0,a)};
 }
 function e3Polar(pl,A,len,ang){
-  const F=CG_O_PLANES[pl],r=ang*Math.PI/180;
+  const F=e3Pl(pl),r=ang*Math.PI/180;
   return e3Rp(e3Mad(e3Mad(A,F.u,len*Math.cos(r)),F.v,len*Math.sin(r)));
 }
 function e3Step(mmpx){ // pas d'arrondi d'un point posé à la souris : environ 5 pixels
@@ -47575,10 +48262,10 @@ function e3Target(sk,R,o){
      still : souris immobile depuis le départ, elle ne donne pas de sens (sens positif de l'axe).
      → {p,kind,ax?,ref?} ; kind : 'pt' 'mid' 'line' 'align' 'axis' 'free' 'typed' ; {err} si rien n'est visable. */
   const tk=R.tol||1; // doigt : accroches plus larges
-  const from=o.from||null,F=CG_O_PLANES[o.pl],typed=o.len!=null||o.ang!=null;
+  const from=o.from||null,F=e3Pl(o.pl),typed=o.len!=null||o.ang!=null;
   const dpx=P=>{const q=R.proj(P);return q?Math.hypot(q[0]-R.m[0],q[1]-R.m[1]):1e9;};
   const same=P=>!!from&&e3Len(e3Sub(P,from))<=E3_TOL;
-  const P0=Object.keys(sk.pts).map(k=>sk.pts[k]).concat([[0,0,0]]);
+  const P0=Object.keys(sk.pts).map(k=>sk.pts[k]).concat([[0,0,0]],o.plus||[]); // plus : sommets de la pièce (mode CAO)
   const near=(list,max)=>{let b=null,bd=max;list.forEach(P=>{if(same(P))return;const d=dpx(P);if(d<bd){bd=d;b=P;}});return b;};
   const step=e3Step(R.mmpx),rnd=v=>Math.round(v/step)*step;
   let hit=null;
@@ -47592,6 +48279,7 @@ function e3Target(sk,R,o){
         // point d'une ligne : le plus proche du rayon (une ligne qui part du point de départ ne compte pas)
         const q=near(L.filter(s=>!same(s[0])&&!same(s[1])).map(s=>{const u=e3Sub(s[1],s[0]),l=e3Len(u),t=e3OnAxis(R,s[0],u.map(c=>c/l));return t==null?null:e3Mad(s[0],u,Math.max(0,Math.min(1,t/l)));}).filter(Boolean),7*tk);
         if(q)hit={p:e3Rp(q),kind:'line'};
+        else if(sk.ents&&sk.ents.length)hit=e3cSnap(sk,R,same,7*tk); // courbe du mode CAO (56-esquisse-3d-cao)
       }
     }
   }
@@ -47609,14 +48297,14 @@ function e3Target(sk,R,o){
     }
   }else if(hit)T=hit;
   else{
-    const C=from||[0,0,0],dn=e3Dot(R.d,F.n),t=e3Dot(e3Sub(C,R.o),F.n)/dn;
+    const C=from||F.o||[0,0,0],dn=e3Dot(R.d,F.n),t=e3Dot(e3Sub(C,R.o),F.n)/dn;
     if(Math.abs(dn)<0.03||!isFinite(t)||t<=0)T={err:'Ce plan est vu par la tranche : tournez la vue ou choisissez un autre plan.'};
     else{
       const W=e3Mad(R.o,R.d,t),r=e3Sub(W,C),iu=F.u.indexOf(1),iv=F.v.indexOf(1);
       let u=e3Dot(r,F.u),v=e3Dot(r,F.v),kind='free',ref=null,l=Math.hypot(u,v);
       const mk=()=>e3Mad(e3Mad(C,F.u,u),F.v,v);
       if(from&&l>0&&Math.abs(v)<l*0.07){v=0;kind='axis';}else if(from&&l>0&&Math.abs(u)<l*0.07){u=0;kind='axis';}
-      const au=u?align(mk(),iu):null,av=v?align(mk(),iv):null;
+      const au=u&&iu>=0?align(mk(),iu):null,av=v&&iv>=0?align(mk(),iv):null;
       if(au){u=au.p[iu]-C[iu];ref=au.ref;kind='align';}else u=rnd(u);
       if(av){v=av.p[iv]-C[iv];ref=ref||av.ref;kind='align';}else v=rnd(v);
       T={p:mk(),kind};if(ref)T.ref=ref;
@@ -47645,7 +48333,7 @@ const E3_REL={par:'Parallèle',perp:'Perpendiculaire',eq:'Égale'};
 let e3Dims=null,e3DimInp=null,e3StMem={k:'',v:null};
 function e3StateOf(s){ // ce qui est libre ; gardé tant que le tracé ne change pas, et pendant un glisser
   if(e3Mode&&e3Mode.drag&&e3Mode.drag.on&&e3StMem.v)return e3StMem.v;
-  const k=s.id+JSON.stringify([s.pts,s.lines,s.rels,s.dims]);
+  const k=s.id+JSON.stringify([s.pts,s.lines,s.ents,s.rels,s.dims]);
   if(e3StMem.k!==k){let v;try{v=e3State(s);}catch(e){v={dof:0,free:new Set()};}e3StMem={k,v};}
   return e3StMem.v;
 }
@@ -47664,6 +48352,7 @@ function e3DimGeo(s,d){
     return {L,at:at(a/2)};
   }
   let A,B;const L=[];
+  if(E3C_DIM.indexOf(d.t)>=0)return e3cDimGeo(s,d,off,ext);
   if(d.t==='gap'){
     const p=e3LineById(s,d.a),q=e3LineById(s,d.b),u=e3Unit(e3Sub(P[p.b],P[p.a])),l=e3LineLen(s,p);
     B=mid(P[q.a],P[q.b]);const t=e3Dot(e3Sub(B,P[p.a]),u);A=e3Mad(P[p.a],u,t);
@@ -47679,7 +48368,7 @@ function e3DimGeo(s,d){
   const a=e3Mad(A,w,1),b=e3Mad(B,w,1);
   L.push([A,a],[B,b],[a,b]);return {L,at:mid(a,b)};
 }
-function e3DimTxt(d){const u=e3F(d.v)+(d.t==='ang'?'°':'');return d.ref?'('+u+')':(d.expr&&d.expr.v?'ƒx ':'')+u;}
+function e3DimTxt(d){const u=({rad:'R ',dia:'Ø ',dx:'X ',dy:'Y ',dz:'Z '}[d.t]||'')+e3F(d.v)+(d.t==='ang'?'°':'');return d.ref?'('+u+')':(d.expr&&d.expr.v?'ƒx ':'')+u;}
 /* ── dessin : traits dans la scène (groupe e3Stat), valeurs par-dessus la vue ── */
 function e3DimsDraw(g,s){
   const m=e3Mode,A=[],B=[];
@@ -47708,14 +48397,14 @@ function e3DimsTick(){ // à chaque image : les valeurs suivent la vue
 }
 function e3DimsQuit(){if(e3DimInp){const i=e3DimInp;e3DimInp=null;i.remove();}if(e3Dims)e3Dims.remove();e3Dims=null;e3StMem={k:'',v:null};}
 function e3OffAt(e,s,d){ // écart entre la ligne cotée et la souris, dans le plan de l'écran
-  const l=d.t==='len'?e3LineById(s,d.a):d.t==='dist'?d:null;if(!l)return null;
+  const l=d.t==='len'?e3LineById(s,d.a):d.t==='dist'?d:null;if(!l)return e3cOffAt(e,s,d);
   const M=e3Mul([0,1,2].map(i=>s.pts[l.a][i]+s.pts[l.b][i]),.5),R=e3Ray(e,M),c=new THREE.Vector3();camera.getWorldDirection(c);
   const n=[c.x,c.y,c.z],k=e3Dot(R.d,n);if(Math.abs(k)<1e-6)return null;
   const w=e3Sub(e3Mad(R.o,R.d,e3Dot(e3Sub(M,R.o),n)/k),M),u=e3Unit(e3Sub(s.pts[l.b],s.pts[l.a])),q=e3Sub(w,e3Mul(u,e3Dot(w,u)));
   return e3Len(q)>R.mmpx*8?e3Rp(q):null;
 }
 function e3DimHit(e){ // valeur sous la souris ; un point du tracé passe toujours avant, et rien ne gêne une ligne en cours
-  const m=e3Mode,s=e3Cur();if(!s||!e3Dims||m.from)return null;
+  const m=e3Mode,s=e3Cur();if(!s||!e3Dims||m.from||(m.cao&&m.clics.length))return null;
   if(pointEcranProche(e,Object.keys(s.pts).map(k=>e3V(s.pts[k])),10)>=0)return null;
   return [...e3Dims.children].reverse().find(t=>{if(t.style.visibility==='hidden')return false;const r=t.getBoundingClientRect();const k=e3m()?8:0;return e.clientX>=r.left-k&&e.clientX<=r.right+k&&e.clientY>=r.top-k&&e.clientY<=r.bottom+k;})||null;
 }
@@ -47762,6 +48451,7 @@ function e3DimDel(id){const m=e3Mode;m.selD=null;e3Edit('suppression d’une cot
 /* ── outils ── */
 function e3Tool(t){
   const m=e3Mode;if(!m)return;
+  if(m.cao){e3cOutil(t);return;}
   m.tool=m.tool===t?null:t;m.pick=[];m.from=m.ax=m.T=m.selL=m.selD=null;m.len=m.ang='';
   e3Refresh();renderProps();
   e3Say(!m.tool?'Cliquez un point pour en faire partir une ligne.':t==='dim'?'Cote : cliquez deux points, deux lignes, ou une ligne puis un endroit libre à côté.':E3_REL[t]+' : cliquez la ligne qui sert de modèle, puis celle qui doit suivre.');
@@ -47821,7 +48511,7 @@ const e3F=v=>String(+(+v).toFixed(2)).replace('.',',');
 const e3Say=t=>{try{faceEl.textContent=e3mTxt(t);}catch(e){}};
 const e3V=P=>new THREE.Vector3(P[0],P[1],P[2]);
 function e3Ic(){const s=typeof mfI==='function'?mfI('sketch3d',14):null;return s||'✏️';}
-function e3Txt(s){const n=s.lines.length;return 'esquisse 3D · '+n+' ligne'+(n>1?'s':'');}
+function e3Txt(s){if(s.cao)return 'esquisse 3D · '+e3cCompte(s);const n=s.lines.length;return 'esquisse 3D · '+n+' ligne'+(n>1?'s':'');}
 function e3Cur(){ // esquisse ouverte ; document remplacé ou esquisse disparue (annulation) : le tracé se ferme
   if(!e3Mode)return null;
   const s=e3Mode.doc===doc?e3Get(e3Mode.id):null;
@@ -47829,25 +48519,27 @@ function e3Cur(){ // esquisse ouverte ; document remplacé ou esquisse disparue 
   return s;
 }
 /* ── ouvrir, fermer ── */
-function e3Open(id){
-  // id : esquisse 3D à rouvrir ; null : nouvelle
+function e3Open(id,cao){
+  // id : esquisse 3D à rouvrir ; null : nouvelle ; cao : nouvelle avec tous les outils du mode CAO (56)
   if(e3Mode){if(id&&e3Mode.id===id)return true;e3Close();}
   if(skEdit){e3Say('Fermez d’abord l’esquisse.');return false;}
   if(asmMode==='asm'){e3Say('Passez d’abord en « Modéliser » pour tracer.');return false;}
   if(asmPartBusy()){e3Say('Terminez d’abord la fonction en cours.');return false;}
   let s=id?e3Get(id):null;if(id&&!s)return false;
   const fresh=!s;
-  if(fresh){docPushUndo('esquisse 3D');s=e3New(doc);s.at=cgAtNow();doc.esq3d=e3List().concat([s]);c3Dirty();}
+  if(fresh){docPushUndo('esquisse 3D');s=e3New(doc);s.at=cgAtNow();if(cao){s.cao=true;s.ents=[];s.rels=[];s.dims=[];}doc.esq3d=e3List().concat([s]);c3Dirty();}
   else if(s.visible===false){s.visible=true;c3Dirty();}
   e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,tool:null,pick:[],selD:null,T:null,selL:null,trail:[],ev:null,drag:null,sig0:batSkSig(s)};
+  if(s.cao)e3cInit(e3Mode,fresh);e3Mode.sig3=swE3Sig(s);
   sel={kind:'sketch3d',id:s.id};treeSel=[];
   try{clearHover();}catch(e){}
   e3BarMake();if(e3m())e3mOpen();renderTree();renderProps();e3Refresh();
+  if(s.cao){e3Say(fresh?'Esquisse 3D : cliquez l’origine pour commencer, ou choisissez un outil.':'« '+s.name+' » : '+e3cAide());if(!fresh)e3cRouvre();return true;}
   e3Say(fresh?'Esquisse 3D : cliquez l’origine pour commencer. La vue tourne comme d’habitude.':'« '+s.name+' » : cliquez un point pour en faire partir une ligne, ou une ligne pour la modifier.');
   return true;
 }
 function e3Quit(){ // retire tout ce que le tracé affiche, sans toucher au document
-  e3Mode=null;e3DimsQuit();e3mQuit();
+  e3Mode=null;e3DimsQuit();e3mQuit();e3cQuit();
   [e3Stat,e3Hov].forEach(e3Wipe);e3Stat=e3Hov=null;
   if(e3Tri){e3Wipe(e3Tri.userData.planeGroup);e3Wipe(e3Tri);e3Tri=null;}
   if(e3Bar)e3Bar.remove();if(e3Lab)e3Lab.remove();e3Bar=e3Lab=null;
@@ -47858,11 +48550,12 @@ function e3Close(quitte){ // quitte : on change de composant (asmLeavePart), le 
   if(!e3Mode)return;
   const m=e3Mode,s=m.doc===doc?e3Get(m.id):null;
   e3Quit();
-  if(s&&!s.lines.length){ // rien de tracé : rien de gardé, et pas d'étape d'annulation pour rien
+  if(s&&!s.lines.length&&!e3cEnts(s).length){ // rien de tracé : rien de gardé, et pas d'étape d'annulation pour rien
     e3Remove([s.id]);sel={kind:null,id:null};
     const top=docUndoStack[docUndoStack.length-1];
     if(m.fresh&&top&&top.label==='esquisse 3D'){docUndoStack.pop();docBaseSync();docUndoUI();}
     c3Dirty();e3Say('Esquisse 3D vide : rien n’est gardé.');
+  }else if(s&&s.cao){sel={kind:'sketch3d',id:s.id};e3Say('« '+s.name+' » : '+e3cCompte(s)+'.');if(m.sig3!==swE3Sig(s))swE3Suit(s.id);
   }else if(s){sel={kind:'sketch3d',id:s.id};e3Say('« '+s.name+' » : '+s.lines.length+' ligne'+(s.lines.length>1?'s':'')+'. « Bâti en profilés » pose un profilé sur chacune.');
     const C=asmActiveComp(),A=asm,ch=m.sig0!==batSkSig(s),suit=()=>{if(asm!==A)return;const t=batSuivre(C,s.id,ch,m.fresh);if(t)e3Say(t);};
     if(quitte===true)setTimeout(suit,0);else suit();
@@ -47873,9 +48566,10 @@ function e3Close(quitte){ // quitte : on change de composant (asmLeavePart), le 
 function e3Remove(ids){doc.esq3d=e3List().filter(s=>ids.indexOf(s.id)<0);if(!doc.esq3d.length)delete doc.esq3d;}
 function e3Delete(ids){
   const n=ids.map(id=>(e3Get(id)||{}).name);
-  if(!confirm('Supprimer '+n.map(x=>'« '+x+' »').join(', ')+' ?'))return;
+  const sert=ids.map(swE3User).filter(Boolean);
+  if(!confirm('Supprimer '+n.map(x=>'« '+x+' »').join(', ')+' ?'+(sert.length?'\n\n« '+sert[0].name+' » s’en sert comme chemin et ne pourra plus se faire.':'')))return;
   if(e3Mode&&ids.indexOf(e3Mode.id)>=0)e3Quit();
-  docPushUndo('suppression de '+n.join(', '));e3Remove(ids);c3Dirty();
+  docPushUndo('suppression de '+n.join(', '));e3Remove(ids);c3Dirty();if(sert.length){markDirty();rebuild();}
   treeSel=[];treeAnchor=null;sel={kind:null,id:null};
   sk3dRedessine();renderTree();renderProps();e3Say('🗑 Supprimé : '+n.join(', ')+'  —  Ctrl+Z pour annuler.');
 }
@@ -47892,7 +48586,7 @@ function e3Edit(label,fn){
   const s=e3Cur();if(!s)return null;
   const c=JSON.parse(JSON.stringify(s)),r=fn(c);if(!r)return null;
   e3Weld(c);e3RefVals(c);
-  docPushUndo(label);['seq','pts','lines','rels','dims'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
+  docPushUndo(label);['seq','pts','lines','ents','rels','dims'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
   c3Dirty();sk3dRedessine();renderTree();renderProps();return r;
 }
 function e3Put(T){
@@ -47901,7 +48595,7 @@ function e3Put(T){
   const n=s.lines.length,A=m.from,ecrit=m.len&&e3Val(m.len)!=null?String(m.len).trim():'';
   const l=e3Edit('ligne 3D',c=>{
     e3RelsOwn(c);const q=e3AddLine(c,A,T.p,m.aux);if(!q)return null;
-    e3Attach(c,q,T.kind==='mid');if(ecrit)e3DimAuto(c,q.id);e3DimTidy(c);return q;});
+    e3Attach(c,q,T.kind==='mid');if(c.cao)e3cColle(c,[q.a,q.b]);if(ecrit)e3DimAuto(c,q.id);e3DimTidy(c);return q;});
   if(l&&ecrit&&!parIsNumber(ecrit)&&e3Val(ecrit)>0){const d=s.dims.find(q=>q.t==='len'&&q.a===l.id);if(d&&!parFxSet(d,'v',ecrit).ok)delete d.expr;e3Refresh();} // formule tapée : elle reste
   if(!l){
     if(e3Len(e3Sub(A,T.p))<=1e-3){e3Say('Longueur nulle : pas de ligne.');return false;}
@@ -47942,7 +48636,7 @@ function e3Aim(e){
   const m=e3Mode,s=e3Cur();if(!s)return {err:''};
   const len=m.from?e3Val(m.len):null,ang=m.from?e3Val(m.ang):null;
   if(Number.isNaN(len)||Number.isNaN(ang))return {err:'Longueur ou angle illisible.'};
-  return e3Target(s,e3Ray(e||m.ev||e3Mid(),m.from),{from:m.from,pl:m.pl,ax:m.ax,sg:m.sg,len,ang,still:m.still});
+  return e3Target(s,e3Ray(e||m.ev||e3Mid(),m.from),{from:m.from,pl:m.pl,ax:m.ax,sg:m.sg,len,ang,still:m.still,plus:e3cSommets()});
 }
 function e3PlaneAt(e){ // petit plan du repère sous la souris
   if(!e3Tri||!e3Tri.visible)return null;
@@ -47956,18 +48650,19 @@ function e3LineAt(s,p){ // ligne qui passe par p
   return s.lines.find(l=>{const A=s.pts[l.a],u=e3Sub(s.pts[l.b],A),L=e3Len(u),t=Math.max(0,Math.min(L,e3Dot(e3Sub(p,A),u)/L));return e3Len(e3Sub(p,e3Mad(A,u,t/L)))<1e-3;})||null;
 }
 function e3SetPl(pl){const m=e3Mode;if(!m)return;m.tool=null;m.pick=[];m.pl=pl;m.ax=null;m.T=null;e3Refresh();e3Say('Plan « '+E3_PL[pl]+' » pour les points suivants.');}
-function e3SetAx(k){const m=e3Mode;if(!m)return;if(!m.from){e3Say('Cliquez d’abord le point de départ.');return;}m.ax=m.ax===k?null:k;m.ang='';e3Refresh();}
+function e3SetAx(k){const m=e3Mode;if(!m)return;if(!m.from&&!(m.cao&&m.clics.length)){e3Say('Cliquez d’abord le point de départ.');return;}m.ax=m.ax===k?null:k;m.ang='';e3Refresh();}
 /* ── souris ── */
 function e3Click(e){
   const m=e3Mode,s=e3Cur();if(!s||(m.drag&&m.drag.on))return;
   m.ev={clientX:e.clientX,clientY:e.clientY};
   const dh=e3DimHit(e);if(dh){m.pick=[];e3DimAsk(dh.dataset.id);return;}
+  if(m.cao&&e3cClick(e))return;
   if(m.tool){e3ToolClick(e);return;}
   m.selD=null;
   const T=e3Aim(e),pl=e3PlaneAt(e);
   if(pl&&T.kind!=='pt'){e3SetPl(pl);return;}
   if(m.from){e3Put(T);return;}
-  if(T.kind==='line'||T.kind==='mid'){ // 1er clic : choisir la ligne ; 2e : en faire partir une autre
+  if(!m.cao&&(T.kind==='line'||T.kind==='mid')){ // 1er clic : choisir la ligne ; 2e : en faire partir une autre
     const l=e3LineAt(s,T.p);
     if(l&&l.id!==m.selL){m.selL=l.id;e3Refresh();renderProps();e3Say('Ligne de '+e3F(e3LineLen(s,l))+' mm : sa longueur se change dans le panneau, Suppr l’efface, D pose une cote. Recliquez dessus pour en faire partir une autre.');return;}
   }else if(m.selL&&T.kind!=='pt'){m.selL=null;e3Refresh();renderProps();return;}
@@ -47984,6 +48679,7 @@ function e3Hover(e){
 function e3DragArm(e){ // appui sur un point : le glisser le déplace dans le plan choisi ; un simple clic reste un clic
   const m=e3Mode,s=e3Cur();if(!s)return false;
   const dh=e3DimHit(e);if(dh){e3DimGrab(e,dh.dataset.id);return true;}
+  if(m.cao)return e3cDragArm(e);
   if(m.tool)return false;
   const ids=Object.keys(s.pts),i=pointEcranProche(e,ids.map(k=>e3V(s.pts[k])),e3m()?24:10);if(i<0)return false;
   m.drag={id:ids[i],pid:e.pointerId,x:e.clientX,y:e.clientY,P0:s.pts[ids[i]].slice(),on:false};
@@ -47996,16 +48692,16 @@ function e3DragMove(e){
     if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<=6)return;
     g.on=true;g.fr=!!m.from&&e3Len(e3Sub(m.from,g.P0))<=E3_TOL;docPushUndo('déplacement d’un point 3D');
     e3StateOf(s);g.own=!!s.rels;e3RelsOwn(s);g.pts=JSON.stringify(s.pts);
-    g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
-    s.lines.forEach(l=>{[l.a,l.b].forEach(k=>{if(k!==g.id)g.sans.pts[k]=s.pts[k];});});
+    if(g.cur){g.sans={pts:{},lines:[]};g.ns=true;}else g.sans={pts:{},lines:s.lines.filter(l=>l.a!==g.id&&l.b!==g.id)};g.sans.lines.forEach(l=>{g.sans.pts[l.a]=s.pts[l.a];g.sans.pts[l.b]=s.pts[l.b];});
+    s.lines.forEach(l=>{[l.a,l.b].forEach(k=>{if(k!==g.id&&!g.cur)g.sans.pts[k]=s.pts[k];});});
     e3Wipe(e3Hov);e3Hov=null;
   }
-  const T=e3Target(g.sans,e3Ray(e,g.P0),{from:g.P0,pl:m.pl,ax:m.ax});if(!T.p)return;
+  const T=e3Target(g.sans,e3Ray(e,g.P0),{from:g.P0,pl:m.pl,ax:m.ax,noSnap:g.ns});if(!T.p)return;
   g.p=T.p;
   if(!e3Raf)e3Raf=requestAnimationFrame(()=>{e3Raf=0;if(m.drag===g)e3DragTo(s,g);sk3dRedessine();e3Refresh();});
 }
 function e3DragTo(s,g){ // le point va au plus près de la souris, les cotes et relations restent justes
-  if(!g.p)return;s.pts=JSON.parse(g.pts);e3DragPt(s,g.id,g.p);g.p=null;e3RefVals(s);
+  if(!g.p)return;s.pts=JSON.parse(g.pts);if(g.cur)e3cDragCourbe(s,g.cur,g.P0,g.p);else e3DragPt(s,g.id,g.p);g.p=null;e3RefVals(s);
   if(g.fr)e3Mode.from=s.pts[g.id].slice();
 }
 function e3DragEnd(e){
@@ -48025,6 +48721,7 @@ function e3DragEnd(e){
 /* ── clavier ── */
 function e3Stop(){ // clic droit, Échap : fin de la suite de lignes en cours ; false si rien n'était en cours
   const m=e3Mode;if(!m)return false;
+  if(m.cao)return e3cStop();
   if(m.tool){if(m.pick.length){m.pick=[];e3Refresh();}else e3Tool(m.tool);return true;}
   if(m.selD){m.selD=null;e3Refresh();renderProps();return true;}
   if(m.len||m.ang||m.ax){m.len=m.ang='';m.ax=null;m.sg=0;e3Blur();e3Refresh();return true;}
@@ -48032,7 +48729,7 @@ function e3Stop(){ // clic droit, Échap : fin de la suite de lignes en cours ; 
   return false;
 }
 function e3Blur(){try{const a=document.activeElement;if(a&&e3Bar&&e3Bar.contains(a))a.blur();}catch(e){}}
-function e3DelSel(){const m=e3Mode;if(m&&m.selD){e3DimDel(m.selD);return true;}if(!m||!m.selL)return false;const id=m.selL;m.selL=null;e3Edit('suppression d’une ligne 3D',c=>{e3DelLine(c,id);return true;});
+function e3DelSel(){const m=e3Mode;if(m&&m.selD){e3DimDel(m.selD);return true;}if(m&&m.cao)return e3cDelSel();if(!m||!m.selL)return false;const id=m.selL;m.selL=null;e3Edit('suppression d’une ligne 3D',c=>{e3DelLine(c,id);return true;});
   const s=e3Cur();if(s&&m.from&&!e3PtAt(s,m.from)&&e3Len(m.from)>E3_TOL)m.from=null;e3Refresh();e3Say('🗑 Ligne effacée  —  Ctrl+Z pour annuler.');return true;}
 function e3Key(e){
   const m=e3Mode;if(!m)return;
@@ -48042,6 +48739,7 @@ function e3Key(e){
   if(m.drag&&m.drag.on){e.preventDefault();e.stopPropagation();return;}
   const k=e.key,eat=()=>{e.preventDefault();e.stopImmediatePropagation();}; // D ouvrirait aussi la cote 3D de la pièce (92)
   if(k==='Escape'){eat();if(!e3Stop())e3Close();return;}
+  if(m.cao&&!(mine&&!inp&&k==='Enter')&&e3cKey(e,inp,eat))return;
   if(k==='Enter'){if(mine&&!inp)return;eat();if(m.from&&(m.len||m.ang)){if(e3Put(e3Aim()))e3Blur();}return;}
   if(/^[xyz]$/i.test(k)&&!(inp&&/[a-z_]/i.test(t.value))){eat();e3SetAx(k.toLowerCase());return;}
   if(k==='Tab'&&m.from){eat();const L=e3Bar.querySelector('[data-v=len]'),A=e3Bar.querySelector('[data-v=ang]');(document.activeElement===L?A:L).focus();return;}
@@ -48059,7 +48757,7 @@ function e3Key(e){
   // une autre commande (fonction, bâti, espace FAO ou Plan) : le tracé se ferme d'abord, ses lignes sont gardées
   document.addEventListener('click',e=>{
     if(!e3Mode)return;
-    const b=e.target&&e.target.closest&&e.target.closest('button,[data-ws]:not(body)');if(!b||(e3Bar&&e3Bar.contains(b)))return;
+    const b=e.target&&e.target.closest&&e.target.closest('button,[data-ws]:not(body)');if(!b||(e3Bar&&e3Bar.contains(b))||(e3cRub&&e3cRub.contains(b)))return;
     if((b.id&&b.id!=='btnSketch3d'&&RC_FONCTIONS.indexOf(b.id)>=0)||(b.dataset&&b.dataset.ws))e3Close();
   },true);
 })();
@@ -48082,6 +48780,7 @@ function e3DrawAll(){ // appelé avec les esquisses à plat (30-marqueur-temps) 
     sk3dTraits(g,pl(l=>!l.aux&&!l.hinge&&libre(l)),{col:0x64d2ff,larg:SK3D_FORT,fort:true});
     sk3dTraits(g,pl(l=>l.hinge),{col:0xbf5af2,larg:SK3D_FORT,fort:true,tiret:t*2,vide:t*0.8});
     sk3dTraits(g,pl(l=>l.aux),{col:0xffd60a,larg:SK3D_AIDE,tiret:t,vide:t*0.8});
+    if(s.cao)e3cDraw(g,s,st,t);
     scene.add(g);
   });
 }
@@ -48090,19 +48789,20 @@ function e3Refresh(){ // points, ligne choisie, repère, barre : après chaque c
   e3Wipe(e3Stat);e3Stat=new THREE.Group();e3Stat.name='e3Stat';
   const dot=(P,col,r)=>{const q=pointEcran(col,r,985);q.position.copy(e3V(P));e3Stat.add(q);};
   if(!e3PtAt(s,[0,0,0]))dot([0,0,0],0xff9f0a,5);
-  Object.keys(s.pts).forEach(k=>dot(s.pts[k],0x64d2ff,4));
-  m.pick=m.pick.filter(id=>s.pts[id]||e3LineById(s,id));if(m.selD&&!(s.dims||[]).some(d=>d.id===m.selD))m.selD=null;
-  [m.selL].concat(m.pick).forEach(id=>{const l=id&&e3LineById(s,id);
+  const hid=s.cao?e3cCaches(s):null;Object.keys(s.pts).forEach(k=>{if(!hid||!hid.has(k))dot(s.pts[k],0x64d2ff,4);});
+  m.pick=m.pick.filter(id=>s.pts[id]||e3cGet(s,id));if(m.selD&&!(s.dims||[]).some(d=>d.id===m.selD))m.selD=null;
+  if(m.cao)e3cMontre(e3Stat,s,dot);else [m.selL].concat(m.pick).forEach(id=>{const l=id&&e3LineById(s,id);
     if(l)sk3dTraits(e3Stat,[[e3V(s.pts[l.a]),e3V(s.pts[l.b])]],{col:0xff9f0a,larg:{vu:5,cache:4}});else if(id&&s.pts[id])dot(s.pts[id],0xff9f0a,7);});
   e3DimsDraw(e3Stat,s);
   scene.add(e3Stat);
   if(!e3Tri){e3Tri=triadMake({name:'e3Triad',px:(axHelper&&axHelper.userData.px)||100,renderOrder:992});scene.add(e3Tri);scene.add(e3Tri.userData.planeGroup);}
-  e3Tri.visible=e3Tri.userData.planeGroup.visible=!!m.from;
-  if(m.from){e3Tri.position.copy(e3V(m.from));e3Tri.userData.planeGroup.position.copy(e3Tri.position);}
+  const bout=m.from||(m.cao&&m.clics[m.clics.length-1])||null;e3Tri.visible=e3Tri.userData.planeGroup.visible=!!bout;
+  if(bout){e3Tri.position.copy(e3V(bout));e3Tri.userData.planeGroup.position.copy(e3Tri.position);}
   e3BarSync();e3HoverPaint();
 }
 function e3HoverPaint(){ // ligne en cours, accroche, étiquette près de la souris
   const m=e3Mode,s=e3Cur();if(!s)return;
+  if(m.cao&&(m.outil!=='line'||m.con||m.face)){e3cHover();return;}
   e3Wipe(e3Hov);e3Hov=null;
   if(m.drag&&m.drag.on){if(e3Lab)e3Lab.style.display='none';return;}
   const typed=!!(m.len||m.ang),pl=m.ev?e3PlaneAt(m.ev):null;
@@ -48150,9 +48850,9 @@ function e3Css(){
 function e3BarMake(){
   e3Css();
   const b=e3Bar=document.createElement('div');b.id='e3Bar';
-  if(e3m())e3mBar(b);
+  const cao=e3cOn();if(e3m())e3mBar(b);if(cao)e3cBarMake(b);
   const btn=(a,v,t,tip)=>'<button type="button" data-a="'+a+'" data-k="'+v+'" title="'+tip+'">'+t+'</button>';
-  if(!e3m())b.innerHTML='<b>Esquisse 3D</b><span class="sep"></span>'+
+  if(!e3m()&&!cao)b.innerHTML='<b>Esquisse 3D</b><span class="sep"></span>'+
     Object.keys(E3_PL).map(k=>btn('pl',k,E3_PL[k],'Plan des points suivants (aussi sur le petit repère)')).join('')+'<span class="sep"></span>'+
     ['x','y','z'].map(k=>btn('ax',k,k.toUpperCase(),'Le long de l’axe '+k.toUpperCase()+' (touche '+k.toUpperCase()+')')).join('')+'<span class="sep"></span>'+
     '<label>Longueur <input data-v="len" inputmode="decimal" autocomplete="off" title="Longueur en mm, puis Entrée"></label><label>Angle <input data-v="ang" inputmode="decimal" autocomplete="off" title="Angle dans le plan choisi, en degrés"></label><span class="sep"></span>'+
@@ -48160,10 +48860,11 @@ function e3BarMake(){
     btn('tool','dim','Cote','Cote : deux points, une ligne ou deux lignes (touche D)')+btn('tool','par','∥','Parallèle : la seconde ligne suit la première')+btn('tool','perp','⊥','Perpendiculaire : la seconde ligne suit la première')+btn('tool','eq','=','Même longueur : la seconde ligne suit la première')+'<span class="sep"></span>'+'<button type="button" class="primary" data-a="fin" title="Fermer l’esquisse 3D (Échap)">✔ Terminer</button>';
   b.addEventListener('click',e=>{
     const q=e.target.closest('button'),m=e3Mode;if(!q||!m)return;
-    const a=q.dataset.a;q.blur();
+    const a=q.dataset.a;if(!a)return;q.blur();
+    if(m.cao&&e3cAct(a,q.dataset.k))return;
     if(a==='pl')e3SetPl(q.dataset.k);else if(a==='ax')e3SetAx(q.dataset.k);else if(a==='aux'||a==='hinge')e3Kind(a==='aux'?true:'h');else if(a==='tool')e3Tool(q.dataset.k);else if(a==='fin')e3Close();else e3mAct(a,q.dataset.k);
   });
-  b.querySelectorAll('input').forEach(i=>{i._parFx=1;i.oninput=()=>{const m=e3Mode;if(!m)return;m[i.dataset.v]=i.value;if(i.dataset.v==='ang'&&i.value)m.ax=null;if(!m.from&&i.value)e3Say('Cliquez d’abord le point de départ.');e3BarSync();e3HoverPaint();};});
+  b.querySelectorAll('input').forEach(i=>{i._parFx=1;i.oninput=()=>{const m=e3Mode;if(!m)return;m[i.dataset.v]=i.value;if(i.dataset.v==='ang'&&i.value)m.ax=null;if(!m.from&&!m.cao&&i.value)e3Say('Cliquez d’abord le point de départ.');e3BarSync();e3HoverPaint();};});
   document.body.appendChild(b);
   e3Lab=document.createElement('div');e3Lab.id='e3Lab';e3Lab.style.display='none';document.body.appendChild(e3Lab);
 }
@@ -48173,8 +48874,9 @@ function e3Kind(k){ // nature des lignes suivantes : profilé, construction (tru
 }
 function e3BarSync(){
   const m=e3Mode,b=e3Bar;if(!m||!b)return;
+  if(m.cao)e3cBarSync();
   b.querySelectorAll('button[data-a]').forEach(q=>{const a=q.dataset.a,on=a==='pl'?q.dataset.k===m.pl&&!m.ax:a==='ax'?q.dataset.k===m.ax:a==='tool'?q.dataset.k===m.tool:a==='aux'?m.aux===true:a==='hinge'&&m.aux==='h';q.setAttribute('aria-pressed',on?'true':'false');});
-  b.querySelectorAll('input').forEach(i=>{if(i.value!==m[i.dataset.v])i.value=m[i.dataset.v];if(!m.from)i.placeholder='';});
+  b.querySelectorAll('input').forEach(i=>{if(!i.dataset.v)return;if(i.value!==m[i.dataset.v])i.value=m[i.dataset.v];if(!m.from)i.placeholder='';});
   if(e3m()){e3mSync();return;}
   // sous les boutons de vue, entre l'arbre et le panneau ; sur deux rangées si la place manque
   const r=renderer.domElement.getBoundingClientRect(),q=id=>{const e=document.getElementById(id),c=e&&e.getBoundingClientRect();return c&&c.width>40&&c.height>40?c:null;};
@@ -48182,7 +48884,7 @@ function e3BarSync(){
   if(A&&A.right<r.left+r.width*0.45)g=Math.max(g,A.right+10);
   if(P&&P.left>r.left+r.width*0.55)d=Math.min(d,P.left-10);
   if(d-g<320){g=r.left+10;d=r.right-10;}
-  b.style.left=g+'px';b.style.maxWidth=d-g+'px';b.style.left=g+Math.max(0,(d-g-b.offsetWidth)/2)+'px';b.style.top=r.top+56+'px';
+  b.style.left=g+'px';b.style.maxWidth=d-g+'px';b.style.left=g+Math.max(0,(d-g-b.offsetWidth)/2)+'px';b.style.top=r.top+(e3cOn()&&b.getBoundingClientRect().right>r.right-420?100:56)+'px'; // barre large du mode CAO : sous le cube de vue
 }
 function e3RenderProps(p){
   const id=e3Mode?e3Mode.id:sel.id,s=e3Get(id);if(!s)return;
@@ -48193,6 +48895,11 @@ function e3RenderProps(p){
   const chk=(v,fn)=>{const c=document.createElement('input');c.type='checkbox';c.checked=v;c.onchange=()=>fn(c.checked);return c;};
   const n=s.lines.filter(l=>!l.aux&&!l.hinge).length,nh=s.lines.filter(l=>l.hinge).length,tot=s.lines.reduce((t,l)=>t+(l.aux||l.hinge?0:e3LineLen(s,l)),0);
   p.appendChild(mk('div','pnl-h','✏️ '+s.name));
+  if(s.cao){
+    note(e3cCompte(s)+' · '+e3F(e3cTraits(s).reduce((t,e)=>t+(e.t==='text'?0:e3cLen(s,e)),0))+' mm');
+    if(e3Mode){e3cPanel(p,s,mk,note,btns,row);return;}
+    btns([['✏️ Modifier',()=>e3Open(id)],['▦ Bâti en profilés',()=>batDlg()],['🗑 Supprimer',()=>e3Delete([id]),'danger']]);row('Visible',chk(s.visible!==false,()=>e3Eye(id)));return;
+  }
   note(n+' ligne'+(n>1?'s':'')+' · '+e3F(tot/1000)+' m'+(nh?' · '+nh+' charnière'+(nh>1?'s':''):'')+(s.lines.length>n+nh?' · '+(s.lines.length-n-nh)+' de construction':''));
   if(!e3Mode){
     btns([['✏️ Modifier',()=>e3Open(id)],['▦ Bâti en profilés',()=>batDlg()],...(batList(batOwner()).length?[['🚪 Portes et vitres',()=>batOuvDlg()],['▬ Plateau',()=>batPlaDlg()]]:[]),['🗑 Supprimer',()=>e3Delete([id]),'danger']]);
@@ -48279,7 +48986,7 @@ function e3mAct(a,k){ // boutons propres au téléphone
 function e3mSync(){
   const m=e3Mode,b=e3Bar;
   b.querySelectorAll('[data-a=dir]').forEach(q=>q.setAttribute('aria-pressed',m.ax===q.dataset.k[1]&&(m.sg||1)===(q.dataset.k[0]==='-'?-1:1)?'true':'false'));
-  b.querySelector('[data-a=stop]').disabled=!(m.from||m.tool);b.querySelector('[data-a=del]').disabled=!(m.selL||m.selD);
+  b.querySelector('[data-a=stop]').disabled=!(m.from||m.tool||(m.cao&&(m.clics.length||m.con||m.pick.length)));b.querySelector('[data-a=del]').disabled=!(m.selL||m.selD||(m.cao&&m.pick.length));
   // clavier ouvert : la barre reste juste au-dessus
   const v=window.visualViewport;b.style.bottom=(v?Math.max(0,Math.round(window.innerHeight-v.height-v.offsetTop)):0)+'px';
 }
@@ -48326,6 +49033,494 @@ function e3mCancel(e){ // second doigt, appui long : le geste commencé s'arrêt
   e3HoverPaint();
 }
 function e3mTapEnd(){if(e3Mode){e3Mode.ev=null;e3HoverPaint();}} // plus de doigt : plus d'aperçu sous lui
+
+/* ═══════════════ 56-esquisse-3d-cao.js — esquisse 3d cao ═══════════════ */
+/* ---------- esquisse 3D du mode CAO : barre d'outils, souris, panneau (V1.21.0) ----------
+   Fred, 20/12 : « garder l'outil Esquisse 3D du mode Assemblage tel quel […] calquer l'Esquisse 3D du mode CAO sur
+   l'esquisse 2D actuelle ». Le tracé reste dans la vue (55) ; une esquisse cao:true passe par les fonctions e3c… d'ici :
+   même barre d'icônes qu'à plat, à la place du ruban, et une petite barre pour le plan, l'axe et les valeurs.
+   Calcul : 54-esquisse-3d-courbes (contraintes, cotes) et 54-esquisse-3d-formes (formes, ajuster, décalage).
+   État dans e3Mode : outil, modes {outil:variante}, clics [points], con (contrainte armée), pick (choisis), face (choix d'un plan). */
+let e3cRub=null;
+const E3C_RUBAN=[
+  [['select','select','Sélection','Choisir des points et des traits, les glisser (Échap)']],
+  [['line','line','Ligne','Lignes à la suite, dans l’espace'],['rect','rect','Rectangle','Rectangle dans le plan choisi'],['slot','slot','Oblong','Oblong dans le plan choisi'],['circle','circle','Cercle','Cercle'],['polygon','polygon','Polygone','Polygone régulier'],['arc','arc','Arc','Arc de cercle'],['spline','spline','Spline','Courbe libre dans l’espace : points de passage ou de contrôle'],['text','text','Texte','Texte posé sur le plan choisi'],['cpoint','cpoint','Point','Point de construction']],
+  [['project','project','Projeter','Reprendre une arête de la pièce, telle qu’elle est dans l’espace'],['isect','isect','Intersection','Coupe d’une face ou de la pièce par le plan choisi']],
+  [['dim','dim','Cote','Cote : un trait, deux points, un point et une ligne, deux lignes (touche D)']],
+  [['trim','trim','Ajuster','Enlever le morceau cliqué, jusqu’aux traits qui le coupent'],['offset','offset','Décalage','Copie parallèle de traits dans un même plan'],['chamfer','chamfer','Chanfrein','Chanfrein entre deux lignes'],['fillet','fillet','Congé','Arc tangent entre deux lignes']],
+  [['coinc','coincident','Coïncident','Deux points, ou un point sur un trait'],['x','','Suivant X','Ligne, ou axe d’un cercle, le long de X'],['y','','Suivant Y','Ligne, ou axe d’un cercle, le long de Y'],['z','','Suivant Z','Ligne, ou axe d’un cercle, le long de Z'],['par','parallel','Parallèle','Deux lignes parallèles'],['perp','perpendicular','Perpend.','Deux lignes perpendiculaires'],['col','collinear','Colinéaire','Deux lignes dans le prolongement l’une de l’autre'],['eq','equal','Égal','Même longueur, ou même rayon'],['sym','symmetric','Symétrie','Deux éléments, puis la ligne d’axe'],['fix','fix','Fixe','Bloque des points ou des traits'],['tan','tangent','Tangence','Deux traits qui se suivent sans cassure, ou une ligne et un cercle'],['curv','curvature','Courbure','Spline qui continue un trait avec la même courbure (G2)'],['coax','coaxial','Coaxial','Deux cercles ou arcs sur le même axe'],['mid','midpoint','Milieu','Point au milieu d’une ligne ou d’un arc']],
+  [['aux','construction','Constr.','Trait de construction']]];
+const E3C_CAPT={dim:1,trim:1,offset:1,fillet:1,chamfer:1,project:1,isect:1,select:1};
+function e3cInit(m,fresh){m.cao=true;m.outil=fresh?'line':'select';m.modes={arc:'3pts',circle:'centre',rect:'coins',slot:'centres',polygon:'sommet',spline:'fit'};m.clics=[];m.con=null;m.face=false;m.cotes=6;m.rayon=5;m.ecart=5;m.th=10;m.coupe='face';e3PlFace=null;}
+const e3cOn=()=>!!(e3Mode&&e3Mode.cao);
+function e3cPlan(){const F=e3Pl(e3Mode.pl);return F;}
+function e3cCaches(s){ // points de service, jamais montrés : tour d'un cercle, milieu d'un arc, repère d'un texte
+  const u=new Set(),h=new Set();s.lines.forEach(l=>{u.add(l.a);u.add(l.b);});(s.rels||[]).concat(s.dims||[]).forEach(r=>{['a','b','p'].forEach(k=>{if(r.t!=='fix'&&r[k])u.add(r[k]);});});
+  e3cEnts(s).forEach(e=>{if(e.t==='spline')e.pts.forEach((p,i)=>{if(!e.knots||!i||i===e.pts.length-1)u.add(p);else h.add(p);});else if(e.t==='arc'){[e.c,e.a,e.b].forEach(p=>u.add(p));h.add(e.m);}else if(e.t==='circle'){u.add(e.c);h.add(e.a);h.add(e.b);}else if(e.t==='text'){u.add(e.o);h.add(e.x);h.add(e.y);}else u.add(e.a);});
+  u.forEach(p=>h.delete(p));return h;
+}
+/* ── viser : point ou trait sous la souris, à l'écran ── */
+function e3cPres(R,L){ // polyligne L (monde) → {d (pixels), i, t} du plus proche de la souris
+  let b=null;const q=L.map(R.proj);
+  for(let i=1;i<L.length;i++){const A=q[i-1],B=q[i];if(!A||!B)continue;const u=[B[0]-A[0],B[1]-A[1]],l=u[0]*u[0]+u[1]*u[1],t=l?Math.max(0,Math.min(1,((R.m[0]-A[0])*u[0]+(R.m[1]-A[1])*u[1])/l)):0,d=Math.hypot(A[0]+u[0]*t-R.m[0],A[1]+u[1]*t-R.m[1]);if(!b||d<b.d)b={d,i,t};}
+  return b;
+}
+function e3cSnap(sk,R,same,tol){ // accroche d'un tracé sur une courbe (appelée par e3Target, 54)
+  let b=null,bd=tol;e3cEnts(sk).forEach(e=>{if(e.t==='pt'||e.t==='text')return;const L=e3cPoly(sk,e),k=e3cPres(R,L);if(!k||k.d>=bd)return;
+    const c=e3cCurve(sk,e),Q=e3Mad(L[k.i-1],e3Sub(L[k.i],L[k.i-1]),k.t),P=c.at(e3cClosest(c,Q));if(same(P))return;bd=k.d;b={p:e3Rp(P),kind:'line'};});
+  return b;
+}
+function e3cHit(e,o){ // o : {pt:false (traits seulement), tr:false (points seulement)} → {id,kind:'pt'|'line'|'rond'|'spline'|'text',P} ou null
+  const s=e3Cur();if(!s)return null;o=o||{};const tk=e3m()?2.2:1,R=e3Ray(e,null);
+  if(o.pt!==false){const h=e3cCaches(s),K=Object.keys(s.pts).filter(k=>!h.has(k)),i=pointEcranProche(e,K.map(k=>e3V(s.pts[k])),10*tk);if(i>=0)return {id:K[i],kind:'pt',P:s.pts[K[i]]};}
+  if(o.tr===false)return null;
+  let b=null,bd=8*tk;
+  s.lines.concat(e3cEnts(s)).forEach(q=>{if(q.t==='pt')return;const LL=q.t==='text'?e3cTxtPoly(s,q):[e3cPoly(s,q)];
+    LL.forEach(L=>{const k=e3cPres(R,L);if(k&&k.d<bd-(q.aux?1:0)){bd=k.d;b={id:q.id,kind:e3cNature(s,q.id),P:e3Mad(L[k.i-1],e3Sub(L[k.i],L[k.i-1]),k.t)};}});});
+  return b;
+}
+function e3cVise(e){ // point suivant d'une forme
+  const m=e3Mode,s=e3Cur();if(!s)return {err:''};
+  const n=m.clics.length,from=n?m.clics[n-1]:null,mo=m.modes[m.outil],L=e3Val(m.len),H=e3Val(m.ang),R=e3Ray(e||m.ev||e3Mid(),from),F=e3cPlan(),spl=m.outil==='spline';
+  if(Number.isNaN(L)||Number.isNaN(H))return {err:'Valeur illisible.'};
+  const k=m.outil==='circle'&&mo==='centre'||m.outil==='polygon'?.5:1,typ=n&&(spl||(n===1&&/^(circle|arc|slot|polygon)$/.test(m.outil))||(m.outil==='rect'&&mo==='3pts'));
+  const T=e3Target(s,R,{from,pl:m.pl,ax:m.ax,sg:m.sg,len:typ&&L!=null?L*k:null,ang:spl&&n?H:null,still:m.still,plus:e3cSommets()});
+  if(!T.p||!n)return T;
+  if(m.outil==='rect'&&mo!=='3pts'&&(L!=null||H!=null)){
+    const d=e3Sub(T.p,from),c=mo==='centre'?.5:1,u=e3Dot(d,F.u),v=e3Dot(d,F.v);return {p:e3Rp(e3Mad(e3Mad(from,F.u,L!=null?L*c*(u<0?-1:1):u),F.v,H!=null?H*c*(v<0?-1:1):v)),kind:'typed'};}
+  if(m.outil==='slot'&&n===2&&L!=null){const A=m.clics[0],w=e3Unit(e3Cross(F.n,e3Sub(from,A)));return {p:e3Rp(e3Mad(from,w,L/2)),kind:'typed'};}
+  return T;
+}
+/* ── pièce : sommets à accrocher, arêtes à reprendre ── */
+let e3cPieceMem={sh:null,A:[],S:[]};
+function e3cAretes(){
+  let sh=null;try{sh=occRefShape();}catch(e){}if(!sh){e3cPieceMem={sh:null,A:[],S:[]};return e3cPieceMem;}
+  if(e3cPieceMem.sh!==sh){
+    let A=[];try{A=nomsSurAretes(sh,occListEdges(sh));}catch(e){}
+    const S=[],vu=new Set();if(A.length<4000)A.forEach(a=>[a.pts[0],a.pts[a.pts.length-1]].forEach(P=>{const k=P.map(v=>v.toFixed(3)).join();if(!vu.has(k)){vu.add(k);S.push(e3Rp(P));}}));
+    e3cPieceMem={sh,A,S};}
+  return e3cPieceMem;
+}
+function e3cSommets(){return e3cOn()?e3cAretes().S:null;}
+function e3cAreteHit(e){ // arête de la pièce sous la souris
+  const R=e3Ray(e,null);let b=null,bd=9*(e3m()?2.2:1);e3cAretes().A.forEach(a=>{const k=e3cPres(R,a.pts);if(k&&k.d<bd){bd=k.d;b=a;}});return b;
+}
+function e3cAreteDesc(shape,src){ // arête de rang src → {k,…} (54-esquisse-3d-formes, e3cFixe)
+  const bin=[];
+  try{
+    const ex=occBinPush(bin,new occt.TopExp_Explorer_2(shape,occt.TopAbs_ShapeEnum.TopAbs_EDGE,occt.TopAbs_ShapeEnum.TopAbs_SHAPE));
+    for(let i=0;i<src&&ex.More();i++)ex.Next();if(!ex.More())return null;
+    const ad=occBinPush(bin,new occt.BRepAdaptor_Curve_2(occBinPush(bin,occEdgeCur(ex)))),u0=ad.FirstParameter(),u1=ad.LastParameter(),T=occt.GeomAbs_CurveType,ty=ad.GetType();
+    const at=t=>occAvec(ad.Value(u0+(u1-u0)*t),p=>[p.X(),p.Y(),p.Z()]),a=at(0),b=at(1),ferme=e3Len(e3Sub(a,b))<1e-6;
+    if(ty===T.GeomAbs_Line)return {k:'line',a,b};
+    if(ty===T.GeomAbs_Circle){if(!ferme)return {k:'arc',a,m:at(.5),b};const k=e3cPar3(a,at(1/3),at(2/3));return k&&{k:'circle',c:k.c,n:k.n,a};}
+    let pts=[];for(const N of [4,6,9,13,19,27,40,60]){ // points de passage jusqu'à coller à 0,002 mm
+      pts=[];for(let i=0;i<(ferme?N:N+1);i++)pts.push(at(i/N));
+      const t={pts:{},lines:[],ents:[],rels:[],seq:1},q=e3cSpline(t,pts,{closed:ferme}),c=q&&e3cCurve(t,q);if(!c)continue;
+      let m=0;for(let i=0;i<2*N&&m<=.002;i++){const P=at((i+.5)/(2*N));m=Math.max(m,e3Len(e3Sub(c.at(e3cClosest(c,P)),P)));}if(m<=.002)break;}
+    return {k:'pts',pts,closed:ferme};
+  }catch(e){return null;}finally{occDispose(bin);}
+}
+function e3cProjeter(e){
+  const a=e3cAreteHit(e);if(!a){e3Say(e3cAretes().A.length?'Cliquez une arête de la pièce.':'Pas de pièce à reprendre ici.');return;}
+  const D=e3cAreteDesc(e3cAretes().sh,a.src);let q=null;
+  if(D)e3Edit('arête projetée',c=>{q=e3cFixe(c,D,e3Mode.aux===true,a.nom?{n:a.nom}:{});return q;});
+  e3Refresh();e3Say(q?'Arête reprise : elle est fixe. « Projeter » de nouveau pour une autre, ou Échap.':'Cette arête est déjà dans l’esquisse.');
+}
+function e3cProjMaj(s){ // à la réouverture : les arêtes reprises suivent la pièce → nombre d'arêtes qui ont bougé
+  const L=s.lines.concat(e3cEnts(s)).filter(e=>e.src&&e.src.n);if(!L.length)return 0;const M=e3cAretes();if(!M.A.length)return 0;
+  let n=0;const P0=JSON.stringify(s),but=new Map(),B=[];
+  L.forEach(e=>{const a=M.A.filter(q=>JSON.stringify(q.nom)===JSON.stringify(e.src.n));if(a.length!==1)return;const D=e3cAreteDesc(M.sh,a[0].src);if(!D)return;
+    const t={pts:{},lines:[],ents:[],rels:[],seq:1},q=e3cFixe(t,D);if(!q||q.t!==e.t||(q.pts&&q.pts.length!==e.pts.length))return;
+    let K=e3cEntPtsL(e),Q=e3cEntPtsL(q).map(k=>t.pts[k]);if(e.t==null&&e3Len(e3Sub(Q[0],s.pts[K[0]]))>e3Len(e3Sub(Q[1],s.pts[K[0]])))Q=[Q[1],Q[0]];
+    let m=0;K.forEach((k,i)=>{m=Math.max(m,e3Len(e3Sub(Q[i],s.pts[k])));});if(m>=1e-4)n++;B.push([e,K,Q]);});
+  if(!n)return 0;
+  B.forEach(([e,K,Q])=>K.forEach((k,i)=>{ // point partagé avec un trait repris qui, lui, ne bouge pas pareil : chacun le sien
+    const v=but.get(k),autre=s.lines.concat(e3cEnts(s)).some(x=>x!==e&&x.src&&!B.some(b=>b[0]===x)&&e3cEntPtsL(x).indexOf(k)>=0);
+    if(e3Len(e3Sub(Q[i],s.pts[k]))<1e-4&&!v){but.set(k,s.pts[k].slice());return;}
+    if((v&&e3Len(e3Sub(v,Q[i]))>1e-4)||autre){const q='p'+s.seq++;s.pts[q]=e3Rp(Q[i]);['a','b','c','m'].forEach(f=>{if(e[f]===k)e[f]=q;});if(e.pts)e.pts=e.pts.map(x=>x===k?q:x);s.rels.push({id:'r'+s.seq++,t:'fix',a:q});}
+    else but.set(k,e3Rp(Q[i]));}));
+  const ref=Object.assign({},s.pts);but.forEach((v,k)=>{s.pts[k]=v;});
+  if(!e3Solve(s,{ref})){Object.assign(s,JSON.parse(P0));return -n;}return n;
+}
+function e3cRouvre(){ // réouverture : les arêtes reprises se recalent si la pièce a changé
+  const s=e3Cur();if(!s||!s.lines.concat(e3cEnts(s)).some(e=>e.src&&e.src.n))return;let n=0;
+  e3Edit('arêtes mises à jour',c=>{n=e3cProjMaj(c);return n>0;});if(n>0)e3Say(n+' arête'+(n>1?'s':'')+' reprise'+(n>1?'s':'')+' recalée'+(n>1?'s':'')+' sur la pièce.');else if(n<0)e3Say('⚠ La pièce a changé, mais les cotes empêchent de recaler les arêtes reprises.');
+}
+/* ── coupe de la pièce par le plan choisi ── */
+function e3cCouper(e){
+  const m=e3Mode,s=e3Cur();let sh=null,face=null;const f=pickFace(e);
+  if(!f){const h=e3cHit(e,{tr:false});if(h){m.iso=h.P.slice();e3Refresh();e3Say('Le plan de coupe passe par ce point. Cliquez maintenant '+(m.coupe==='face'?'une face.':'la pièce.'));}else e3Say('Cliquez '+(m.coupe==='face'?'une face':'la pièce')+' ; ou d’abord un point du tracé, par où passera le plan.');return;}
+  const b=bodies.find(q=>q.mesh===f.mesh);sh=selShapeDe(b);if(!sh){e3Say('Cette pièce n’a pas de forme exacte : pas d’intersection.');return;}
+  const F=e3cPlan(),o=m.iso||F.o||[0,0,0],V=a=>({x:a[0],y:a[1],z:a[2]}),B={o:V(o),u:V(F.u),v:V(F.v),n:V(F.n)};let L=[];
+  try{
+    if(m.coupe==='face'){const g=(f.mesh.geometry.userData.occGroups||[]).find(q=>f.fi>=q.start&&f.fi<q.start+q.count);face=g&&occFaceAt(sh,g.f);if(!face)throw 0;L=occIsectSection(face,B,false);}else L=occIsectSection(sh,B,false);
+  }catch(x){L=[];}finally{if(face)try{face.delete();}catch(x){}}
+  if(!L.length){e3Say('Le plan « '+(E3_PL[m.pl]||'de la face')+' » ne coupe pas '+(m.coupe==='face'?'cette face':'la pièce')+' ici. Cliquez un point du tracé pour le déplacer, ou choisissez un autre plan.');return;}
+  const W=(x,y)=>e3Mad(e3Mad(o,F.u,x),F.v,y);let n=0;
+  e3Edit('intersection',c=>{L.forEach(q=>{
+    let D=null;if(q.type==='line')D={k:'line',a:W(q.x1,q.y1),b:W(q.x2,q.y2)};
+    else if(q.type==='circle')D={k:'circle',c:W(q.cx,q.cy),n:F.n,a:W(q.cx+q.r,q.cy)};
+    else if(q.type==='arc'){const a=Math.atan2(q.y1-q.cy,q.x1-q.cx);let d=Math.atan2(q.y2-q.cy,q.x2-q.cx)-a;while(d<=0)d+=2*Math.PI;D={k:'arc',a:W(q.x1,q.y1),m:W(q.cx+q.r*Math.cos(a+d/2),q.cy+q.r*Math.sin(a+d/2)),b:W(q.x2,q.y2)};}
+    else{const K=Math.min(40,Math.max(6,q.n)),Z=q.dense,P=[];for(let i=0;i<(q.closed?K:K+1);i++)P.push(W(...Z[Math.round(i*(Z.length-1)/K)]));D={k:'pts',pts:P,closed:q.closed};}
+    if(e3cFixe(c,D,m.aux===true,{}))n++;});return n;});
+  e3Refresh();e3Say(n?n+' trait'+(n>1?'s':'')+' d’intersection posé'+(n>1?'s':'')+', fixe'+(n>1?'s':'')+'.':'Cette intersection est déjà dans l’esquisse.');
+}
+/* ── texte : contours calculés par l'esquisse à plat (50-esquisse-96), gardés en mémoire ── */
+const e3cTxtMem=new Map();let e3cTxtEn=false;
+function e3cTxtPoly(s,e){
+  const F=SK_TXT_FONTS.parsed.get(e.font||skTxt.ps);
+  if(!F){if(!e3cTxtEn){e3cTxtEn=true;skTxtEnsureFonts().then(()=>skTxtFont(SK_TXT_FONTS.byPs.has(e.font)?e.font:skTxt.ps)).then(q=>{if(q){if(e.font&&!SK_TXT_FONTS.parsed.has(e.font))SK_TXT_FONTS.parsed.set(e.font,q);sk3dRedessine();}}).catch(()=>{});}
+    const P=s.pts;return [[P[e.o],P[e.x],P[e.y],P[e.o]]];}
+  const k=(e.font||'')+'|'+e.h+'|'+e.str;let C=e3cTxtMem.get(k);
+  if(!C){C=skTxtLayout(F,{str:e.str,h:e.h}).contours.map(c=>{const o=[c.s];let cur=c.s;c.seg.forEach(g=>{const B=skTxtBz(g,cur),n=g.k==='L'?1:8;for(let i=1;i<=n;i++){const t=i/n;let Q=B;while(Q.length>1)Q=Q.slice(1).map((q,j)=>[Q[j][0]+(q[0]-Q[j][0])*t,Q[j][1]+(q[1]-Q[j][1])*t]);o.push(Q[0]);}cur=g.p;});return o;});if(e3cTxtMem.size>50)e3cTxtMem.clear();e3cTxtMem.set(k,C);}
+  const O=s.pts[e.o],u=e3Unit(e3Sub(s.pts[e.x],O)),v=e3Unit(e3Sub(s.pts[e.y],O));
+  return C.map(c=>c.map(q=>e3Mad(e3Mad(O,u,q[0]),v,q[1])));
+}
+/* ── dessin (appelé par e3DrawAll et e3Refresh, 55) ── */
+function e3cDraw(g,s,st,t){
+  const A=[],B=[],C=[];
+  e3cEnts(s).forEach(e=>{
+    if(e.t==='pt'){const P=s.pts[e.a];E3_PL&&['x','y','z'].forEach(k=>C.push([e3V(e3Mad(P,E3_AX[k],-t/2)),e3V(e3Mad(P,E3_AX[k],t/2))]));return;}
+    (e.t==='text'?e3cTxtPoly(s,e):[e3cPoly(s,e)]).forEach(L=>{if(L.length>1)(e.aux?C:st&&e3cEntPts(e).some(p=>st.free.has(p))?B:A).push(L.map(e3V));});});
+  if(A.length)sk3dTraits(g,A,{col:skStrong3D(),larg:SK3D_FORT,fort:true});
+  if(B.length)sk3dTraits(g,B,{col:0x64d2ff,larg:SK3D_FORT,fort:true});
+  if(C.length)sk3dTraits(g,C,{col:0xffd60a,larg:SK3D_AIDE,tiret:t,vide:t*0.8});
+}
+function e3cTraitPolys(s,id){const e=e3cGet(s,id);return !e||e.t==='pt'?[]:(e.t==='text'?e3cTxtPoly(s,e):[e3cPoly(s,e)]).map(L=>L.map(e3V));}
+function e3cMontre(g,s,dot){ // choix, points déjà cliqués, plan pris sur une face
+  const m=e3Mode,L=[];m.pick.forEach(id=>{if(s.pts[id])dot(s.pts[id],0xff9f0a,7);else L.push(...e3cTraitPolys(s,id));});
+  if(L.length)sk3dTraits(g,L,{col:0xff9f0a,larg:{vu:5,cache:4}});
+  m.clics.forEach(P=>dot(P,0xff9f0a,5));
+  if(m.pl==='FACE'&&e3PlFace){const F=e3PlFace,r=40*triadWpp(e3V(F.o)),q=(a,b)=>e3V(e3Mad(e3Mad(F.o,F.u,a*r),F.v,b*r));sk3dTraits(g,[[q(-1,-1),q(1,-1),q(1,1),q(-1,1),q(-1,-1)]],{col:0x30d158,larg:{vu:1.6,cache:1.2}});}
+}
+/* ── aperçu sous la souris ── */
+function e3cHover(){
+  const m=e3Mode,s=e3Cur();e3Wipe(e3Hov);e3Hov=null;if(!s)return;
+  let txt='',main=false;const g=new THREE.Group();g.name='e3Hov';const tr=(L,col,o)=>{if(L.length)sk3dTraits(g,L,Object.assign({col,larg:{vu:3,cache:2.5}},o||{}));};
+  const dot=(P,col,r)=>{const q=pointEcran(col,r,988);q.position.copy(e3V(P));g.add(q);},ev=m.ev,dh=ev?e3DimHit(ev):null;
+  const pl=ev&&m.clics.length?e3PlaneAt(ev):null;
+  Object.keys(e3Tri.userData.planes).forEach(p=>{e3Tri.userData.planes[p].material.opacity=p===m.pl&&!m.ax?0.75:p===pl?0.55:0.2;});
+  if(m.drag&&m.drag.on){if(e3Lab)e3Lab.style.display='none';return;}
+  if(dh){txt=dh._tip;main=true;}
+  else if(m.face){txt='Cliquez une face : elle donne le plan';main=true;}
+  else if(m.con||E3C_CAPT[m.outil]){
+    if(ev&&m.outil==='project'&&!m.con){const a=e3cAreteHit(ev);if(a){tr([a.pts.map(e3V)],0x30d158);txt='arête de la pièce';main=true;}}
+    else if(ev&&m.outil==='offset'&&m.pick.length){const o=e3cEcartAt(ev);if(o&&o.d>1e-3){const c=JSON.parse(JSON.stringify(s)),r=e3cOffset(c,m.pick[0],o.d,o.Q,e3cPlan().n);if(r.ids)tr([].concat(...r.ids.map(i=>e3cTraitPolys(c,i))),0x30d158);txt=r.err||e3F(o.d)+' mm';}main=true;}
+    else if(ev){const h=e3cHit(ev,{pt:!/^(trim|offset|project)$/.test(m.outil)||!!m.con});
+      if(h){main=true;if(h.kind==='pt')dot(h.P,0x30d158,7);else if(m.outil==='trim'&&!m.con){const e=e3cGet(s,h.id),c=e3cCurve(s,e);if(c){const k=e3cMorceau(s,e,e3cClosest(c,h.P)),hi=k.hi<=k.lo?k.hi+1:k.hi,L=[];for(let i=0;i<=40;i++)L.push(e3V(c.at((k.lo+(hi-k.lo)*i/40)%1.0000001)));tr([L],0xff453a,{larg:{vu:5,cache:4}});txt='à enlever';}}else tr(e3cTraitPolys(s,h.id),0x30d158);}}
+    if(!txt&&m.con)txt=E3C_CON[m.con]+' : '+e3cManque();
+  }else{ // forme en cours
+    const T=ev||m.len||m.ang?e3cVise():null;
+    if(pl&&!(T&&T.kind==='pt')){txt='Plan « '+E3_PL[pl]+' »';main=true;}
+    else if(T&&T.p){
+      const mo=e3cMode(m.outil,m.modes[m.outil]),n=m.clics.length,Q=m.clics.concat([T.p]),snap={pt:'point',mid:'milieu',line:'sur le trait',align:'aligné'}[T.kind]||'';
+      dot(T.p,snap&&T.kind!=='align'?0x30d158:0xffffff,snap?6:4);if(T.kind==='align'&&T.ref)tr([[e3V(T.ref),e3V(T.p)]],0x8e8e93,{larg:{vu:1.5,cache:1.5},tiret:8,vide:6});
+      let ok=false;
+      if(n&&(E3C_FORMES[m.outil].suite||n===mo[2].length-1)&&e3Len(e3Sub(T.p,m.clics[n-1]))>1e-3){
+        const c=/tangent/.test(mo[0])||m.outil==='spline'?JSON.parse(JSON.stringify(s)):{cao:true,pts:{},lines:[],ents:[],rels:[],dims:[],seq:1};let r=null;try{r=e3cForme(c,m.outil,mo[0],Q,e3cPlan(),{aux:m.aux===true,cotes:m.cotes});}catch(e){}
+        if(r&&r.ids){ok=true;const L=r.ids.map(i=>e3cGet(c,i)).filter(e=>e&&!e.hd);tr([].concat(...L.filter(e=>!e.aux||m.aux).map(e=>e3cTraitPolys(c,e.id))),0xff9f0a);tr([].concat(...L.filter(e=>e.aux&&!m.aux).map(e=>e3cTraitPolys(c,e.id))),0xffd60a,{larg:SK3D_AIDE,tiret:8*e3Ray(ev||e3Mid(),T.p).mmpx,vide:6*e3Ray(ev||e3Mid(),T.p).mmpx});
+          const p=e3cGet(c,r.m);if(p&&m.outil==='rect')txt=e3F(e3cLen(c,p))+' × '+e3F(e3cLen(c,e3cGet(c,r.m2)));else if(p&&e3cRond(p))txt=(p.t==='circle'?'Ø '+e3F(2*e3cRay(p,c.pts)):'R '+e3F(e3cRay(p,c.pts)))+' mm';}
+        else if(r&&r.err)txt=r.err;
+      }
+      if(n&&!ok)tr([Q.slice(-2).map(e3V)],0xff9f0a,{larg:{vu:2,cache:2}});
+      if(!txt&&n)txt=e3F(e3Len(e3Sub(T.p,m.clics[n-1])))+' mm';if(snap)txt+=(txt?' · ':'')+snap;main=T.kind==='pt';
+    }else if(T&&T.err)txt=T.err;
+  }
+  e3Hov=g;scene.add(g);
+  if(e3Lab){e3Lab.textContent=txt;e3Lab.style.display=txt&&ev?'block':'none';if(ev){e3Lab.style.left=ev.clientX+16+'px';e3Lab.style.top=ev.clientY+(e3m()?-64:18)+'px';}}
+  try{renderer.domElement.style.cursor=main?'pointer':E3C_CAPT[m.outil]&&!m.con?'default':'crosshair';}catch(e){}
+  viewWake();
+}
+/* ── outils ── */
+function e3cAide(){
+  const m=e3Mode;if(m.con)return E3C_CON[m.con]+' : '+e3cManque();
+  const F=E3C_FORMES[m.outil];
+  if(F){const mo=e3cMode(m.outil,m.modes[m.outil]),n=m.clics.length,s=m.outil==='spline';
+    return F.nom+' : cliquez '+(s&&n?'le point suivant'+(n>1?'. Clic droit ou Entrée : fin ; clic sur le 1er point : courbe fermée. Le plan peut changer d’un point à l’autre':''):mo[2][Math.min(n,mo[2].length-1)])+'.';}
+  return {select:'Cliquez des points ou des traits, puis une contrainte. Glissez un point ou un trait pour le déplacer.',line:'Ligne : cliquez le départ, puis les points suivants. Clic droit : fin.',dim:'Cote : cliquez un trait puis à côté, deux points, deux lignes, ou un point et une ligne.',
+    trim:'Ajuster : cliquez le morceau à enlever.',offset:m.pick.length?'Décalage : cliquez le côté et la distance, ou tapez-la puis Entrée.':'Décalage : cliquez un trait ; ceux qui le suivent viennent avec lui.',fillet:'Congé : cliquez un coin, ou deux lignes.',chamfer:'Chanfrein : cliquez un coin, ou deux lignes.',
+    project:'Projeter : cliquez une arête de la pièce.',isect:'Intersection : cliquez '+(m.coupe==='face'?'une face':'la pièce')+' ; un point du tracé déplace le plan de coupe.'}[m.outil]||'';
+}
+function e3cManque(){const m=e3Mode,s=e3Cur(),n=m.pick.length;if(m.con==='sym')return n<2?'choisissez '+(n?'le second élément':'deux points, deux lignes ou deux cercles')+', puis la ligne d’axe':'cliquez la ligne d’axe';
+  if(E3_AX[m.con]||m.con==='fix')return 'cliquez '+(m.con==='fix'?'les points ou les traits à bloquer':'une ligne, un cercle ou un arc');return n?'cliquez le second élément':'cliquez deux éléments ; '+(/^(tan|curv|coinc|mid)$/.test(m.con)?'le premier sert de modèle':'le premier sert de modèle');}
+function e3cOutil(t){
+  const m=e3Mode;if(!m)return;if(e3DimInp)e3DimInp.blur();
+  if(t==='aux'){const s=e3Cur(),K=m.pick.filter(id=>!s.pts[id]);
+    if(!K.length){m.aux=m.aux?false:true;e3BarSync();return;}
+    e3Edit('trait de construction',c=>{const L=K.map(i=>e3cGet(c,i)).filter(e=>e&&!e.hd&&e.t!=='pt'),on=L.some(e=>!e.aux);L.forEach(e=>{if(on)e.aux=true;else delete e.aux;});return L.length;});e3Refresh();return;}
+  if(t==='perp'||E3C_CON[t]){e3cCon2(t);return;}
+  if(m.clics.length>1&&m.outil==='spline')e3cFin();
+  const meme=m.outil===t&&!m.con;m.con=null;m.outil=meme&&t!=='line'?'select':t;
+  m.face=false;m.tool=null;m.clics=[];m.from=m.ax=m.T=m.selL=m.selD=null;m.pick=[];m.len=m.ang='';m.iso=null;if(t==='text')skTxtEnsureFonts().catch(()=>{});
+  if(t==='fillet'||t==='chamfer')m.len=e3F(m.rayon);
+  e3Refresh();renderProps();e3Say(e3cAide());
+}
+function e3cCon2(t){ // bouton d'une contrainte : sur le choix s'il suffit, sinon elle attend les clics
+  const m=e3Mode,s=e3Cur(),b=e3cConBesoin(t,m.pick.map(i=>e3cNature(s,i)));m.clics=[];m.from=null;m.face=false;
+  if(b==='ok'){e3cPoser(t);return;}
+  if(m.con===t){m.con=null;e3Refresh();e3Say(e3cAide());return;}
+  m.con=t;m.selD=null;if(b!=='suite')m.pick=[];e3Refresh();renderProps();e3Say(b!=='suite'&&b?b:e3cAide());
+}
+function e3cPoser(t){
+  const m=e3Mode,ids=m.pick.slice();let r=null;
+  const ok=e3Edit('contrainte 3D',c=>{r=e3cCon(c,t,ids);return r===true;});
+  m.pick=[];e3Refresh();renderProps();e3Say(ok?E3C_CON[t]+' : c’est tenu.':'⚠ '+(r&&r.err||'Impossible ici.'));return ok;
+}
+function e3cFin(){ // spline terminée ; false s'il n'y a rien à terminer
+  const m=e3Mode;if(m.outil!=='spline'||m.clics.length<2)return false;return e3cCreer(m.clics,{});
+}
+function e3cCreer(Q,o){
+  const m=e3Mode,mo=e3cMode(m.outil,m.modes[m.outil])[0],L=e3Val(m.len),H=e3Val(m.ang),tl=String(m.len).trim(),th=String(m.ang).trim(),pl=e3cPlan();let r=null;
+  const opt=Object.assign({aux:m.aux===true,cotes:m.cotes,sens:m.sens},o||{}),cote=[];
+  const ok=e3Edit((E3C_FORMES[m.outil].nom).toLowerCase()+' 3D',c=>{
+    r=e3cForme(c,m.outil,mo,Q,pl,opt);if(r.err)return false;
+    const cot=(id,b)=>{const d=id&&e3DimNew(c,id,b||null);if(d&&d.d&&!d.old){if(d.d.ref)c.dims=c.dims.filter(x=>x!==d.d);else return d.d.id;}return null;};
+    if(L!=null&&m.outil!=='spline'&&r.m&&!(m.outil==='slot'&&Q.length<3))cote.push([cot(r.m),tl]);
+    if(H!=null&&m.outil==='rect'&&r.m2)cote.push([cot(r.m2),th]);return true;});
+  m.clics=[];m.len=m.ang='';m.ax=null;m.ev=e3m()?null:m.ev;
+  if(ok){const s=e3Cur();cote.forEach(([id,t])=>{const d=id&&s.dims.find(q=>q.id===id);if(d&&!parIsNumber(t)){const v=d.v;if(!parFxSet(d,'v',t).ok||Math.abs(d.v-v)>1e-6){delete d.expr;d.v=v;}}});} // formule tapée gardée quand elle donne la même valeur
+  e3Refresh();e3Say(ok?e3cAide():'⚠ '+(r&&r.err||'Impossible ici.'));return !!ok;
+}
+/* ── clics ── */
+function e3cClick(e){ // true : traité ici ; false : la ligne (55)
+  const m=e3Mode,s=e3Cur();
+  if(m.face){e3cPrendFace(e);return true;}
+  if(m.con){const h=e3cHit(e);if(!h){e3Say(e3cAide());return true;}
+    const K=m.pick.concat(m.pick.indexOf(h.id)<0?[h.id]:[]),b=e3cConBesoin(m.con,K.map(i=>e3cNature(s,i)));
+    if(b==='ok'){m.pick=K;e3cPoser(m.con);}else if(b==='suite'){m.pick=K;e3Refresh();e3Say(e3cAide());}else e3Say(b);return true;}
+  switch(m.outil){
+    case 'line':return false;
+    case 'select':{const h=e3cHit(e);m.selD=null;if(!h)m.pick=[];else{const i=m.pick.indexOf(h.id);if(i<0)m.pick.push(h.id);else m.pick.splice(i,1);}e3Refresh();renderProps();return true;}
+    case 'dim':e3cCoter(e);return true;
+    case 'project':e3cProjeter(e);return true;
+    case 'isect':e3cCouper(e);return true;
+    case 'trim':{const h=e3cHit(e,{pt:false});if(!h||h.kind==='text'){e3Say('Cliquez le morceau à enlever.');return true;}let r=null;const ok=e3Edit('ajuster',c=>{r=e3cTrim(c,h.id,h.P);return !r.err;});e3Refresh();e3Say(ok?(r.tout?'Trait effacé : rien ne le coupait.':'Ajusté.')+' Cliquez un autre morceau, ou Échap.':'⚠ '+r.err);return true;}
+    case 'offset':{
+      if(!m.pick.length){const h=e3cHit(e,{pt:false});if(!h||!e3cGet(s,h.id)||h.kind==='autre'){e3Say('Cliquez un trait.');return true;}m.pick=[h.id];e3Refresh();e3Say(e3cAide());return true;}
+      e3cDecaler(e);return true;}
+    case 'fillet':case 'chamfer':{
+      const h=e3cHit(e);let K=null;
+      if(h&&h.kind==='pt'){const L=s.lines.filter(l=>!l.aux&&(l.a===h.id||l.b===h.id));if(L.length!==2){e3Say('Cliquez un coin où deux lignes se rejoignent.');return true;}K=L.map(l=>l.id);}
+      else if(h&&h.kind==='line'){if(m.pick.indexOf(h.id)<0)m.pick.push(h.id);if(m.pick.length<2){e3Refresh();e3Say('Cliquez la seconde ligne.');return true;}K=m.pick;}
+      else{e3Say(e3cAide());return true;}
+      const v=e3Val(m.len);let r=null;const ok=e3Edit(m.outil==='fillet'?'congé 3D':'chanfrein 3D',c=>{r=(m.outil==='fillet'?e3cFillet:e3cChamfer)(c,K[0],K[1],v);return !r.err;});
+      m.pick=[];if(ok)m.rayon=v;e3Refresh();e3Say(ok?(m.outil==='fillet'?'Congé R '+e3F(v):'Chanfrein '+e3F(v)+' mm')+' posé.':'⚠ '+r.err);return true;}
+  }
+  // formes
+  const T=e3cVise(e),pl=m.clics.length?e3PlaneAt(e):null;if(pl&&T.kind!=='pt'){e3SetPl(pl);return true;}
+  e3cPoint(T);return true;
+}
+function e3cPoint(T){
+  const m=e3Mode;if(!T||!T.p){e3Say(T&&T.err||'Point illisible.');return false;}
+  const mo=e3cMode(m.outil,m.modes[m.outil]),n=m.clics.length,P=T.p.slice(),eq=Q=>e3Len(e3Sub(P,Q))<=1e-3;
+  if(m.outil==='text'){const t=prompt('Texte :',m.txt||'');if(!t)return false;const h=e3Val(m.len);m.txt=t;if(h>0)m.th=h;m.len='';return e3cCreer([P],{str:t,h:m.th,font:skTxt.ps||undefined});}
+  if(m.outil==='spline'){
+    if(n&&eq(m.clics[n-1]))return e3cFin(); // double-clic : fin
+    if(n>2&&eq(m.clics[0]))return e3cCreer(m.clics,{closed:true});
+  }else if(n&&m.clics.some(eq)){e3Say('Cliquez un autre endroit.');return false;}
+  const av=m.clics.slice();m.clics.push(P);m.still=true;
+  if(m.outil!=='spline'&&m.clics.length>=mo[2].length){
+    if(!e3cCreer(m.clics,{})){m.clics=av;e3Refresh();return false;}return true;} // refusée : les points d'avant restent
+  m.ax=null;m.sg=0;if(m.outil==='spline'||m.outil!=='slot')m.len=m.ang='';if(m.outil==='slot')m.len='';
+  e3Refresh();e3Say(e3cAide());return true;
+}
+function e3cCoter(e){
+  const m=e3Mode,s=e3Cur(),h=e3cHit(e),un=m.pick[0]||null;
+  if(!un){if(!h){e3Say(e3cAide());return;}if(h.kind==='spline'||h.kind==='autre'){e3Say('Une spline se cote par ses points ou ses poignées.');return;}
+    m.pick=[h.id];e3Refresh();e3Say(h.kind==='pt'?'Cliquez un second point, ou une ligne.':h.kind==='rond'?'Cliquez à côté pour son '+(e3cEnt(s,h.id).t==='arc'?'rayon':'diamètre')+', ou un autre élément pour la distance.':'Cliquez à côté pour sa longueur, ou un autre élément.');return;}
+  if(!h&&s.pts[un]){e3Say('Cliquez un second point, ou une ligne.');return;}
+  let r=null;e3Edit('cote 3D',c=>{r=e3DimNew(c,un,h&&h.id!==un?h.id:null);if(r.err||r.old)return false;if(!h){const w=e3OffAt(e,c,r.d);if(w)r.d.off=w;}return true;});
+  m.pick=[];e3Refresh();if(r.err){e3Say(r.err);return;}e3DimAsk(r.d.id);
+}
+function e3cEcartAt(e){ // distance et côté d'un décalage sous la souris
+  const m=e3Mode,s=e3Cur(),id=m.pick[0];if(!s||!id)return null;const S=e3cSuiteDe(s,id),n=e3cPlanDe(s,S.chain,e3cPlan().n);if(!n)return {d:1,Q:[0,0,0]};
+  const O=s.pts[e3cEntPtsL(e3cGet(s,id))[0]],R=e3Ray(e,O),k=e3Dot(R.d,n);if(Math.abs(k)<.03)return null;
+  const Q=e3Mad(R.o,R.d,e3Dot(e3Sub(O,R.o),n)/k);let d=1e99;S.chain.forEach(q=>{const c=e3cCurve(s,q.e);d=Math.min(d,e3Len(e3Sub(c.at(e3cClosest(c,Q)),Q)));});
+  const v=e3Val(m.len),st=e3Step(R.mmpx);return {d:v>0?v:Math.max(st,Math.round(d/st)*st),Q};
+}
+function e3cDecaler(e){
+  const m=e3Mode,o=e3cEcartAt(e);if(!o){e3Say('Ce plan est vu par la tranche : tournez la vue.');return;}
+  let r=null;const tl=String(m.len).trim(),ok=e3Edit('décalage 3D',c=>{r=e3cOffset(c,m.pick[0],o.d,o.Q,e3cPlan().n);return !r.err;});
+  m.pick=[];m.len='';e3Refresh();if(!ok){e3Say('⚠ '+r.err);return;}e3Say('Décalage de '+e3F(o.d)+' mm.');if(r.d&&!tl)e3DimAsk(r.d.id);
+}
+function e3cPrendFace(e){
+  const m=e3Mode,f=pickFace(e),n=f&&faceNormalWorld(f.mesh,f.fi);if(!n){e3Say('Cliquez une face de la pièce.');return;}
+  const N=e3Unit([n.x,n.y,n.z]).map(v=>Math.abs(v)<1e-7?0:Math.abs(Math.abs(v)-1)<1e-7?Math.sign(v):v);
+  const r=renderer.domElement.getBoundingClientRect();rayc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);const h=rayc.intersectObject(f.mesh,false)[0];if(!h)return;
+  let u=[1,0,0];if(Math.abs(N[0])>.9)u=[0,1,0];u=e3Unit(e3Sub(u,e3Mul(N,e3Dot(u,N))));const v=e3Cross(N,u),O=[h.point.x,h.point.y,h.point.z],z=N.findIndex(q=>Math.abs(q)===1);
+  const o=z>=0?[0,1,2].map(i=>i===z?O[i]:Math.round(O[i])):O;
+  e3PlFace={o:e3Rp(o),u,v,n:N};m.pl='FACE';m.face=false;m.ax=null;e3Refresh();e3Say('Le plan est celui de cette face. '+e3cAide());
+}
+/* ── fin, clavier, effacer ── */
+function e3cStop(){ // clic droit, Échap ; false : plus rien en cours
+  const m=e3Mode;
+  if(m.face){m.face=false;e3Refresh();return true;}
+  if(m.clics.length){if(!e3cFin()){m.clics=[];m.len=m.ang='';e3Blur();e3Refresh();e3Say(e3cAide());}return true;}
+  if(m.con){m.con=null;m.pick=[];e3Refresh();e3Say(e3cAide());return true;}
+  if(m.selD||m.pick.length){m.selD=null;m.pick=[];e3Refresh();renderProps();return true;}
+  if(m.from||m.ax||(m.outil==='line'&&(m.len||m.ang))){m.from=m.T=m.ax=null;m.sg=0;m.len=m.ang='';e3Blur();e3Refresh();e3Say(e3cAide());return true;}
+  if(m.outil!=='select'){e3Blur();e3cOutil('select');return true;}
+  return false;
+}
+function e3cDelSel(){
+  const m=e3Mode,s=e3Cur();if(!m.pick.length)return false;const K=m.pick.slice();m.pick=[];
+  e3Edit('suppression 3D',c=>{const h=K.filter(i=>(e3LineById(c,i)||{}).hd),r=K.filter(i=>h.indexOf(i)<0);h.forEach(i=>{const l=e3LineById(c,i);if(l)e3cPoigneeOter(c,e3cEnt(c,l.hd),l.a);});if(r.length)e3cDel(c,r);return true;});
+  if(m.from&&!e3PtAt(s,m.from)&&e3Len(m.from)>E3_TOL)m.from=null;e3Refresh();e3Say('🗑 Effacé  —  Ctrl+Z pour annuler.');return true;
+}
+function e3cKey(e,inp,eat){ // true : touche traitée
+  const m=e3Mode,k=e.key;
+  if(k==='Enter'){
+    if(m.outil==='line')return false;eat();
+    if(m.outil==='spline'&&!m.len&&!m.ang){e3cFin();e3Blur();return true;}
+    if(m.outil==='offset'&&m.pick.length&&m.len){e3cDecaler(m.ev||e3Mid());e3Blur();return true;}
+    if(E3C_FORMES[m.outil]&&m.clics.length&&(m.len||m.ang)){if(e3cPoint(e3cVise()))e3Blur();}else if(inp)e3Blur();return true;}
+  if(k==='Tab'&&e3Bar){const L=[...e3Bar.querySelectorAll('input')].filter(i=>i.offsetParent);if(!L.length)return false;eat();L[(L.indexOf(document.activeElement)+1)%L.length].focus();return true;}
+  if(/^[xyz]$/i.test(k)&&!inp){eat();const a=k.toLowerCase();if(m.from||m.clics.length)e3SetAx(a);else if(m.pick.length)e3cCon2(a);return true;}
+  const L={a:'arc',l:'line',c:'circle',g:'polygon',r:'rect',b:'slot',s:'spline',p:'project',i:'isect',t:'trim',d:'dim',f:'fillet',o:'offset'}[k.length===1?k.toLowerCase():'']; // mêmes touches qu'à plat (99-raccourcis-esquisse)
+  if(L&&!inp&&!e.repeat){eat();if(m.outil!==L||m.con)e3cOutil(L);return true;}
+  if(!inp&&/^[0-9.,(+-]$/.test(k)&&(m.clics.length||m.pick.length)){const i=[...e3Bar.querySelectorAll('input')].find(q=>q.offsetParent);if(i){i.focus();i.select();e.stopPropagation();return true;}}
+  return false;
+}
+/* ── glisser (outil Sélection) ── */
+function e3cDragArm(e){
+  const m=e3Mode,s=e3Cur();if(m.outil!=='select'||m.con||m.face)return false;
+  const h=e3cHit(e);if(!h)return false;const q=h.kind==='pt'?null:e3cGet(s,h.id);
+  if(!q)m.drag={id:h.id,pid:e.pointerId,x:e.clientX,y:e.clientY,P0:s.pts[h.id].slice(),on:false};
+  else m.drag={id:e3cEntPtsL(q)[0],cur:q.id,pid:e.pointerId,x:e.clientX,y:e.clientY,P0:h.P.slice(),on:false};
+  return true;
+}
+function e3cDragCourbe(s,id,P0,P){ // trait tiré de P0 à P : un cercle change de rayon, le reste suit la souris
+  const e=e3cGet(s,id);if(!e)return;const ref=s.pts;
+  if(e3cRond(e)){const r=e3Len(e3Sub(P,s.pts[e.c]));if(r<.1)return;const d={id:'?',t:'rad',a:id,v:r};e3SolveHold(s,d,{cons:[d],ref:JSON.parse(JSON.stringify(ref))});return;}
+  const K=new Set(e3cEntPtsL(e));if(e.t==='spline')Object.values(e3cHandles(s,e)).forEach(p=>K.add(p));
+  const d=e3Sub(P,P0);s.pts=Object.assign({},ref);K.forEach(p=>{s.pts[p]=e3Rp(e3cAdd(ref[p],d));});
+  const f=e3FixedPts({pts:ref,rels:s.rels},{libre:1});if([...K].some(p=>f.has(p)))[...K].forEach(p=>{if(f.has(p))s.pts[p]=ref[p];});
+  if(!e3Solve(s,{ref,libre:!f.size}))s.pts=ref;
+}
+/* ── barre d'outils, petite barre, panneau ── */
+function e3cCss(){
+  if(document.getElementById('e3cCss'))return;const st=document.createElement('style');st.id='e3cCss';
+  st.textContent='body.mf-e3c #mfRibbon{display:none!important}#e3cRuban{display:flex;flex-wrap:wrap;gap:2px;align-items:stretch;margin-bottom:8px;padding:6px 10px;background:var(--surface,var(--panel,#1e1e1e));border:1px solid var(--border,#444);border-radius:var(--radius,10px);color:var(--text,#eee)}'+
+    '#e3cRuban button{display:inline-flex;flex-direction:column;align-items:center;gap:3px;min-width:38px;padding:4px 2px 3px;line-height:1;border:1px solid transparent;border-radius:7px;background:none;color:inherit;flex:none;cursor:pointer}'+
+    '#e3cRuban button:hover{background:rgba(127,127,127,.14)}#e3cRuban button[aria-pressed=true]{background:var(--primary,#0a84ff);color:#fff}#e3cRuban button[data-g=con][aria-pressed=true]{background:#30d158}'+
+    '#e3cRuban button span{font-size:.58rem;font-weight:500;white-space:nowrap;opacity:.9}#e3cRuban .sep{width:1px;align-self:stretch;margin:0 3px;background:var(--border,#444)}#e3cRuban .ax{font:700 15px/20px system-ui;height:20px}'+
+    '#e3cRuban .fin{margin-left:auto;align-self:center;padding:7px 12px;background:var(--primary,#0a84ff);color:#fff;font-size:.78rem;flex-direction:row}'+
+    '@media (max-width:1500px){#e3cRuban button span{display:none}#e3cRuban button{min-width:33px}}#e3Bar [hidden]{display:none!important}'+
+    'body.mf-mobile #e3Bar{flex-wrap:nowrap}@media (orientation:landscape){body.mf-mobile #e3Bar{flex-wrap:wrap}body.mf-mobile #e3Bar #e3cRuban{flex:1 1 100%}}body.mf-mobile #e3Bar #e3cRuban{min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;margin:0;padding:0 0 4px;border:none;background:none;-webkit-overflow-scrolling:touch}body.mf-mobile #e3cRuban button{min-width:52px;min-height:46px}body.mf-mobile #e3cRuban button span{display:block}body.mf-mobile #e3cRuban .fin{display:none}';
+  document.head.appendChild(st);
+}
+function e3cBarMake(b){ // b : la petite barre (55) ; ici son contenu, et la grande à la place du ruban
+  e3cCss();const r=e3cRub=document.createElement('div');r.id='e3cRuban';
+  r.innerHTML=E3C_RUBAN.map(g=>g.map(([k,ic,lab,tip])=>'<button type="button" data-k="'+k+'" data-g="'+(E3C_CON[k]?'con':'outil')+'" title="'+tip+'">'+(ic?skIcon(ic,20):'<b class="ax" style="color:#'+E3_COL[k].toString(16).padStart(6,'0')+'">'+k.toUpperCase()+'</b>')+'<span>'+lab+'</span></button>').join('')).join('<i class="sep"></i>')+'<button type="button" class="fin" data-k="fin">✔ Terminer</button>';
+  r.onclick=e=>{const q=e.target.closest('button');if(!q||!e3Mode)return;q.blur();if(q.dataset.k==='fin')e3Close();else e3cOutil(q.dataset.k);};
+  const B=(a,k,t,tip)=>'<button type="button" data-a="'+a+'" data-k="'+k+'" title="'+tip+'">'+t+'</button>',cotes=()=>{b.querySelector('[data-n=cotes]').oninput=e=>{const v=Math.round(+e.target.value);if(e3Mode&&v>=3&&v<=60){e3Mode.cotes=v;e3HoverPaint();}};};
+  if(e3m()){ // téléphone : une rangée d'outils qui défile, puis seulement ce qui sert à l'outil choisi
+    b.innerHTML='<div class="r" data-l="modes"><span data-z="modes" style="display:contents"></span>'+B('cfin','','Finir','Terminer la courbe')+B('cfer','','Fermer','Refermer la courbe sur son premier point')+'</div>'+
+      '<div class="r" data-l="dir">'+['x','y','z'].map(k=>B('dir','+'+k,'+'+k.toUpperCase(),'Dans le sens de '+k.toUpperCase())+B('dir','-'+k,'−'+k.toUpperCase(),'Dans le sens opposé à '+k.toUpperCase())).join('')+'</div>'+
+      '<div class="r" data-l="val"><label data-c="len"><span></span> <input data-v="len" inputmode="decimal" enterkeyhint="done" autocomplete="off"></label><label data-c="ang"><span></span> <input data-v="ang" inputmode="decimal" enterkeyhint="done" autocomplete="off"></label><label data-c="cotes">Côtés <input type="number" min="3" max="60" data-n="cotes"></label><button type="button" class="primary" data-a="put" style="flex:0 0 84px">Poser</button></div>'+
+      '<div class="r">'+Object.keys(E3_PL).map(k=>B('pl',k,E3_PL[k],'Plan des points suivants')).join('')+B('face','','Sur face','Prendre le plan d’une face de la pièce')+B('stop','','Fin','Fin du tracé, ou rien de choisi')+B('del','','🗑','Effacer ce qui est choisi')+'</div>';
+    b.insertBefore(r,b.firstChild);cotes();return;}
+  b.innerHTML='<b data-z="nom"></b><span class="sep"></span>'+Object.keys(E3_PL).map(k=>B('pl',k,E3_PL[k],'Plan des points suivants (aussi sur le petit repère)')).join('')+B('face','','Sur une face','Prendre le plan d’une face de la pièce')+'<span class="sep"></span>'+['x','y','z'].map(k=>B('ax',k,k.toUpperCase(),'Point suivant le long de l’axe '+k.toUpperCase()+' (touche '+k.toUpperCase()+')')).join('')+
+    '<span class="sep"></span><span data-z="modes" style="display:contents"></span><label data-c="len"><span></span><input data-v="len" inputmode="decimal" autocomplete="off"></label><label data-c="ang"><span></span><input data-v="ang" inputmode="decimal" autocomplete="off"></label><label data-c="cotes">Côtés <input type="number" min="3" max="60" data-n="cotes" style="width:52px"></label>'+B('cfin','','Finir','Terminer la courbe (Entrée ou clic droit)')+B('cfer','','Fermer','Refermer la courbe sur son premier point');
+  cotes();
+  const rb=document.getElementById('mfRibbon');if(rb&&document.body.classList.contains('ui-modern')&&rb.parentNode){rb.parentNode.insertBefore(r,rb.nextSibling);document.body.classList.add('mf-e3c');try{window.dispatchEvent(new Event('resize'));}catch(e){}}
+  else{const c=renderer.domElement.parentNode;c.parentNode.insertBefore(r,c);}
+}
+function e3cQuit(){if(!e3cRub)return;e3cRub.remove();e3cRub=null;e3PlFace=null;e3cPieceMem={sh:null,A:[],S:[]};document.body.classList.remove('mf-e3c');try{window.dispatchEvent(new Event('resize'));}catch(e){}}
+function e3cAct(a,k){ // boutons de la petite barre propres au mode CAO
+  const m=e3Mode;
+  if(a==='face'){m.face=!m.face;e3Refresh();if(m.face)e3Say('Cliquez une face de la pièce : elle donne le plan des points suivants.');return true;}
+  if(a==='mode'){if(m.outil==='isect')m.coupe=k;else m.modes[m.outil]=k;m.clics=[];m.len=m.ang='';e3Refresh();e3Say(e3cAide());return true;}
+  if(a==='cfin'){e3cFin();return true;}
+  if(a==='cfer'){if(m.clics.length>2)e3cCreer(m.clics,{closed:true});else e3Say('Il faut au moins trois points pour fermer la courbe.');return true;}
+  if(a==='stop'){e3cStop();return true;}
+  if(a==='dir'&&m.clics.length){const ax=k[1],sg=k[0]==='-'?-1:1,off=m.ax===ax&&m.sg===sg;m.ax=off?null:ax;m.sg=off?0:sg;m.ang='';m.ev=null;e3Refresh();if(!off&&!m.len)e3Bar.querySelector('[data-v=len]').focus();return true;}
+  if(a==='put'&&m.outil!=='line'){
+    if(m.outil==='offset'){if(m.pick.length&&m.len)e3cDecaler(m.ev||e3Mid());else e3Say(e3cAide());}
+    else if(!E3C_FORMES[m.outil]||!m.clics.length)e3Say(e3cAide());
+    else if(!m.len&&!m.ang)e3Say('Donnez une valeur, ou touchez le point suivant dans la vue.');
+    else{m.ev=null;if(e3cPoint(e3cVise()))e3Blur();}
+    return true;}
+  return false;
+}
+function e3cChamps(){ // [libellé du 1er champ, du 2e], null : champ caché
+  const m=e3Mode,n=m.clics.length,mo=m.modes[m.outil];if(m.con||m.face)return [null,null];
+  switch(m.outil){case 'line':return ['Longueur','Angle'];case 'spline':return ['Longueur','Angle'];case 'circle':return mo==='centre'?['Diamètre',null]:mo==='2pts'?['Diamètre',null]:[null,null];
+    case 'arc':return mo==='centre'&&n<2?['Rayon',null]:[null,null];case 'rect':return mo==='3pts'?['Longueur',null]:['Largeur','Hauteur'];case 'slot':return [n<2?'Entraxe':'Largeur',null];case 'polygon':return ['Diamètre',null];
+    case 'text':return ['Hauteur',null];case 'fillet':return ['Rayon',null];case 'chamfer':return ['Distance',null];case 'offset':return ['Distance',null];}
+  return [null,null];
+}
+function e3cBarSync(){
+  const m=e3Mode,b=e3Bar;if(!e3cRub)return;
+  e3cRub.querySelectorAll('button').forEach(q=>{const k=q.dataset.k;q.setAttribute('aria-pressed',(k==='aux'?m.aux===true:q.dataset.g==='con'?m.con===k:!m.con&&m.outil===k)?'true':'false');});
+  const F=E3C_FORMES[m.outil],tel=e3m(),nom=b.querySelector('[data-z=nom]'),Z=b.querySelector('[data-z=modes]'),L=m.outil==='isect'?[['face','Une face'],['corps','Toute la pièce']]:F&&F.modes.length>1?F.modes:[],cle=m.con?'':m.outil+'|'+L.length;
+  if(nom)nom.textContent=m.con?E3C_CON[m.con]:F?F.nom:(E3C_RUBAN.flat().find(q=>q[0]===m.outil)||['','','Esquisse 3D'])[2];
+  if(Z.dataset.cle!==cle){Z.dataset.cle=cle;Z.innerHTML=(m.con?[]:L).map(q=>'<button type="button" data-a="mode" data-k="'+q[0]+'">'+q[1]+'</button>').join('')+(L.length&&!m.con&&!tel?'<span class="sep"></span>':'');}
+  const cur=m.outil==='isect'?m.coupe:m.modes[m.outil];Z.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q.dataset.k===cur?'true':'false'));
+  const C=e3cChamps();['len','ang'].forEach((k,i)=>{const l=b.querySelector('[data-c='+k+']');l.hidden=!C[i];l.firstChild.textContent=C[i]||'';});
+  if(m.outil==='text')b.querySelector('[data-v=len]').placeholder=e3F(m.th);
+  const n=b.querySelector('[data-c=cotes]');n.hidden=m.outil!=='polygon'||!!m.con;const i=n.querySelector('input');if(document.activeElement!==i)i.value=m.cotes;
+  b.querySelector('[data-a=cfin]').hidden=b.querySelector('[data-a=cfer]').hidden=!(m.outil==='spline'&&m.clics.length>1);
+  if(tel){const c=(k,v)=>{b.querySelector('[data-l='+k+']').hidden=!v;};c('modes',L.length&&!m.con);c('dir',!m.con&&(m.outil==='line'||m.outil==='spline'));c('val',C[0]||C[1]);}
+  const T=b.querySelector('[data-a=face]');T.setAttribute('aria-pressed',m.face||m.pl==='FACE'?'true':'false');
+}
+const E3C_NOM={line:'Ligne',circle:'Cercle',arc:'Arc',spline:'Spline',pt:'Point de construction',text:'Texte'};
+function e3cCompte(s){const L=e3cTraits(s),n=L.length;return n+' trait'+(n>1?'s':'');}
+function e3cRelTxt(s,r,ids){
+  const N={on:'Point sur une ligne',mid:'Milieu',par:'Parallèle',perp:'Perpendiculaire',eq:'Même longueur',tan:'Tangence',curv:'Courbure (G2)',coax:'Coaxial',eqr:'Même rayon',col:'Colinéaire',onc:'Point sur un cercle',ons:'Point sur une spline',sym:'Symétrie',fix:'Fixe',off:'Décalage'};return N[r.t]||r.t;
+}
+function e3cPanel(p,s,mk,note,btns,row){ // panneau pendant le tracé
+  const m=e3Mode,n=e3StateOf(s).dof;
+  if(s.lines.length||e3cEnts(s).length)note(n?'En bleu : encore libre ('+n+' mouvement'+(n>1?'s':'')+'). En blanc : tenu.':'✓ Tout est tenu par les cotes et contraintes.');
+  const d=m.selD&&(s.dims||[]).find(q=>q.id===m.selD);
+  if(d){
+    p.appendChild(mk('div','pnl-h','Cote choisie'));
+    note(({len:'Longueur',dist:'Distance entre deux points',gap:'Écart entre deux lignes',ang:'Angle',rad:'Rayon',dia:'Diamètre',pl:'Distance d’un point à une ligne',dx:'Distance le long de X',dy:'Distance le long de Y',dz:'Distance le long de Z',off:'Décalage'}[d.t]||'Cote')+' : '+e3DimTxt(d)+(d.expr&&d.expr.v?' = '+d.expr.v:''));
+    if(d.exprErr&&d.exprErr.v)note('⚠ '+d.exprErr.v);
+    btns((d.ref?[]:[['✏️ Changer',()=>e3DimAsk(d.id)]]).concat([['🗑 Effacer la cote',()=>e3DimDel(d.id),'danger']]));
+    if(/^(len|dist|dx|dy|dz)$/.test(d.t)){note('Mesurée :');btns([['Directe','dist'],['Le long de X','dx'],['de Y','dy'],['de Z','dz']].filter(q=>q[1]!==d.t&&!(d.t==='len'&&q[1]==='dist')).map(([t,k])=>[t,()=>{const ok=e3Edit('sens d’une cote 3D',c=>e3cDimVers(c,d.id,k));e3Refresh();if(!ok)e3Say('Les deux points sont à la même hauteur dans cette direction : rien à coter.');}]));}
+    return;
+  }
+  if(!m.pick.length){note(e3cAide());if(s.lines.concat(e3cEnts(s)).some(e=>e.src&&e.src.n))btns([['↻ Mettre à jour les arêtes reprises',()=>{const N=e3Edit('arêtes mises à jour',c=>e3cProjMaj(c)>0);e3Refresh();e3Say(N?'Arêtes reprises mises à jour.':'Rien à mettre à jour.');}]]);return;}
+  const un=m.pick.length===1?m.pick[0]:null,e=un&&e3cGet(s,un);
+  p.appendChild(mk('div','pnl-h',un?(s.pts[un]?'Point':e.hd?'Poignée de tangence':E3C_NOM[e.t||'line']):m.pick.length+' éléments choisis'));
+  const champ=(lab,v,fn)=>{const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.value=e3F(v);i.onchange=()=>{const x=e3Val(i.value);if(!(x>0)||!fn(x)){e3Say('Valeur refusée : '+i.value);renderProps();return;}e3Refresh();};row(lab,i);};
+  if(un&&s.pts[un]){
+    note(s.pts[un].map((v,i)=>'XYZ'[i]+' '+e3F(v)).join('  ·  '));
+    e3cEnts(s).filter(q=>q.t==='spline'&&q.mode!=='ctrl'&&q.pts.indexOf(un)>=0).forEach(q=>{const on=s.lines.some(l=>l.hd===q.id&&l.a===un);
+      btns([[on?'Retirer la poignée de tangence':'⤢ Ajouter une poignée de tangence',()=>{e3Edit('poignée de spline',c=>{const x=e3cEnt(c,q.id);if(on)e3cPoigneeOter(c,x,un);else e3cPoignee(c,x,un);return true;});e3Refresh();if(!on)e3Say('Glissez le bout de la poignée pour orienter la courbe ; elle se cote et reçoit des contraintes.');}]]);});
+  }else if(un&&e.t==null)champ('Longueur (mm)',e3LineLen(s,e),v=>e3Edit('longueur d’une ligne 3D',c=>e3SetLen(c,un,v)));
+  else if(un&&e3cRond(e))champ(e.t==='circle'?'Diamètre (mm)':'Rayon (mm)',(e.t==='circle'?2:1)*e3cRay(e,s.pts),v=>e3Edit('rayon 3D',c=>{const q=c.dims&&c.dims.find(x=>(x.t==='rad'||x.t==='dia')&&x.a===un&&!x.ref),r=e.t==='circle'?v/2:v;if(q)return e3DimSet(c,q.id,q.t==='dia'?2*r:r);const D={id:'?',t:'rad',a:un,v:r};return e3SolveHold(c,D,{cons:[D],ref:JSON.parse(JSON.stringify(c.pts))});}));
+  else if(un&&e.t==='spline'){note('Longueur '+e3F(e3cLen(s,e))+' mm · '+(e.mode==='ctrl'?'points de contrôle':e.pts.length+' points de passage'));
+    if(!e.knots&&e.pts.length>2)btns([[e.closed?'Rouvrir la courbe':'Fermer la courbe',()=>{e3Edit('spline fermée',c=>{const q=e3cEnt(c,un);if(q.closed)delete q.closed;else q.closed=true;return true;});e3Refresh();}]]);
+    if(e.mode!=='ctrl')note('Choisissez un de ses points pour lui donner une poignée de tangence.');}
+  else if(un&&e.t==='text'){const i=document.createElement('input');i.type='text';i.value=e.str;i.onchange=()=>{if(i.value.trim())e3Edit('texte 3D',c=>{e3cEnt(c,un).str=i.value;return true;});e3Refresh();};row('Texte',i);
+    champ('Hauteur (mm)',e.h,v=>e3Edit('texte 3D',c=>{const q=e3cEnt(c,un);q.h=v;return e3Solve(c,{fix:[q.o]});}));}
+  const L=[];m.pick.forEach(id=>{const q=e3cGet(s,id),K=q?[id]:[id];if(q&&q.ax)L.push(['Suivant '+q.ax.toUpperCase(),c=>{delete e3LineById(c,id).ax;}]);if(q&&q.nx)L.push(['Plan perpendiculaire à '+q.nx.toUpperCase(),c=>{delete e3cEnt(c,id).nx;}]);
+    const P=q?e3cEntPtsL(q):[];(s.rels||[]).forEach(r=>{if(L.some(x=>x[2]===r.id))return;if(r.t==='fix'?K.indexOf(r.a)<0&&P.indexOf(r.a)<0:[r.a,r.b,r.m,r.p].every(x=>K.indexOf(x)<0)&&!(/^(on|mid|onc|ons|sym)$/.test(r.t)&&(P.indexOf(r.a)>=0||(r.t==='sym'&&P.indexOf(r.b)>=0))))return;L.push([e3cRelTxt(s,r),c=>{c.rels=c.rels.filter(x=>x.id!==r.id);},r.id]);});});
+  const fx=L.filter(x=>x[0]==='Fixe');if(fx.length>1){L.splice(0,L.length,...L.filter(x=>x[0]!=='Fixe'),['Fixe',c=>fx.forEach(x=>x[1](c)),'fix']);}
+  if(L.length){p.appendChild(mk('div','pnl-h','Contraintes'));L.forEach(([t,fn])=>{const r=mk('div','pnl-row');r.appendChild(mk('label',null,t));const b=mk('button',null,'✕');b.title='Libérer : '+t.toLowerCase();b.onclick=()=>{e3Edit('contrainte 3D libérée',c=>{e3RelsOwn(c);fn(c);return true;});e3Refresh();renderProps();};r.appendChild(b);p.appendChild(r);});}
+  btns([['🗑 Effacer',()=>e3DelSel(),'danger']]);
+}
+/* ── place des nouvelles cotes (appelée par e3DimGeo, 55-cotes) ── */
+function e3cDimGeo(s,d,off,ext){
+  const P=s.pts,L=[],un=e3Unit;
+  if(d.t==='rad'||d.t==='dia'){
+    const e=e3cEnt(s,d.a),C=P[e.c],r=e3cRay(e,P),n=un(e3cNor(e,P)),w=off?e3Sub(off,e3Mul(n,e3Dot(off,n))):null,u=w&&e3Len(w)>1e-6?un(w):un(e3Sub(e.t==='arc'?P[e.m]:e3cAdd(P[e.a],e3Sub(P[e.b],C)),C)),t=w&&e3Len(w)>1e-6?e3Len(w):r*1.15;
+    L.push([d.t==='dia'?e3Mad(C,u,-r):C,e3Mad(C,u,Math.max(t,r))]);return {L,at:e3Mad(C,u,t)};
+  }
+  if(d.t==='off'){const a=e3cGet(s,d.a),c=e3cCurve(s,a),o=e3cCurve(s,e3cGet(s,d.b)),A=c.at(.5),B=o.at(e3cClosest(o,A));L.push([A,B]);return {L,at:e3cMid(A,B)};}
+  if(d.t==='pl'){const l=e3LineById(s,d.b),u=un(e3Sub(P[l.b],P[l.a])),A=P[d.a],t=e3Dot(e3Sub(A,P[l.a]),u),B=e3Mad(P[l.a],u,t),T=e3LineLen(s,l);if(t<0)L.push([P[l.a],B]);else if(t>T)L.push([P[l.b],B]);L.push([A,B]);return {L,at:e3cMid(A,B)};}
+  const k='xyz'.indexOf(d.t[1]),A=P[d.a],B=P[d.b],u=E3_AX[d.t[1]],w=off?e3Sub(off,e3Mul(u,off[k])):e3Mul(e3Perp(u)[0],ext*.07),M=e3cAdd(e3cMid(A,B),w),a=M.slice(),b=M.slice();a[k]=A[k];b[k]=B[k];
+  L.push([A,a],[B,b],[a,b]);return {L,at:e3cMid(a,b)};
+}
+function e3cOffAt(e,s,d){ // valeur glissée : écart à garder, dans le plan du cercle ou face à l'écran
+  if(/^(rad|dia)$/.test(d.t)){const q=e3cEnt(s,d.a),C=s.pts[q.c],n=e3Unit(e3cNor(q,s.pts)),R=e3Ray(e,C),k=e3Dot(R.d,n);if(Math.abs(k)<.05)return null;const w=e3Sub(e3Mad(R.o,R.d,e3Dot(e3Sub(C,R.o),n)/k),C);return e3Len(w)>R.mmpx*8?e3Rp(w):null;}
+  if(!/^d[xyz]$/.test(d.t))return null;
+  const M=e3cMid(s.pts[d.a],s.pts[d.b]),R=e3Ray(e,M),c=new THREE.Vector3();camera.getWorldDirection(c);const n=[c.x,c.y,c.z],k=e3Dot(R.d,n);if(Math.abs(k)<1e-6)return null;
+  const w=e3Sub(e3Mad(R.o,R.d,e3Dot(e3Sub(M,R.o),n)/k),M);w['xyz'.indexOf(d.t[1])]=0;return e3Len(w)>R.mmpx*8?e3Rp(w):null;
+}
 
 /* ═══════════════ 60-trim-et-souris.js — trim et souris ═══════════════ */
 /* ----- ajuster (trim) : retire le tronçon cliqué entre intersections ----- */
@@ -51725,6 +52920,67 @@ function featGuardBox(P,cible){
   addEventListener('keydown',key,true);
 }
 
+/* ═══════════════ 75-balayage-3d.js — balayage 3d ═══════════════ */
+/* ---------- balayage le long d'une esquisse 3D (V1.21.0) ----------
+   Le chemin d'un balayage (75-balayage, f.pathId) peut être une esquisse à plat ou une esquisse 3D (54) : lignes, arcs et
+   splines bout à bout dans l'espace, ou un cercle seul. Un contour 3D fermé peut aussi être une section de lissage (75-lissage). Ici : lecture du chemin 3D, son fil exact, le repère qui porte le
+   profil, et ce qui relie l'esquisse 3D à la fonction (empreinte, rejeu, annulation). */
+const swE3=id=>id?e3List().find(s=>s.id===id)||null:null;
+const swPathSk=id=>doc.sketches.find(s=>s.id===id)||swE3(id);
+const swE3Sig=s=>JSON.stringify([Object.keys(s.pts).sort().map(k=>[k,s.pts[k]]),s.lines.map(l=>[l.a,l.b,l.aux?1:0]),e3cEnts(s)]); // ce qui change le solide
+const swPathSig=id=>{const k=doc.sketches.find(s=>s.id===id);if(k)return skSig(k);const s=swE3(id);return s?swE3Sig(s):'?';};
+const swE3User=id=>(doc.features||[]).find(f=>f&&skUsedBy(f,id))||null; // balayage (chemin) ou lissage (section)
+function swE3Utiles(d){ // esquisses 3D d'un document qui portent un balayage → [[id, empreinte]] ; null s'il n'y en a pas
+  const L=(d.esq3d||[]).filter(s=>s&&(d.features||[]).some(f=>f&&skUsedBy(f,s.id)));return L.length?L.map(s=>[s.id,swE3Sig(s)]):null;
+}
+function swE3Suit(id){ // l'esquisse 3D id vient de changer : la pièce suit si elle porte un balayage
+  if(!swE3User(id))return false;markDirty();rebuild();return true;
+}
+function swE3Path(s,near){const c=e3cChaine(s,near?[near.x,near.y,near.z]:null);return c.err?c:Object.assign(c,{e3:s});}
+function swE3Start(p){ // départ en monde, comme sweepStart3
+  const q=p.chain[0],c=e3cCurve(p.e3,q.e),h=1e-6,a=c.at(q.inv?1:0),t=e3Unit(e3Sub(c.at(q.inv?1-h:h),a));return {S:{x:a[0],y:a[1],z:a[2]},T:{x:t[0],y:t[1],z:t[2]}};
+}
+function swE3Fil(p,bins,cotes){ // fil exact, dans le sens du parcours ; cotes : reçoit ses côtés, pour le nom des faces (lissage)
+  const s=p.e3,push=x=>occBinPush(bins,x),P=a=>push(new occt.gp_Pnt_3(a[0],a[1],a[2])),mw=push(new occt.BRepBuilderAPI_MakeWire_1());
+  const courbe=c=>push(new occt.BRepBuilderAPI_MakeEdge_24(push(new occt.Handle_Geom_Curve_2(c))));
+  p.chain.forEach(({e,inv})=>{
+    const b=e3cEnds(e),A=b.length?s.pts[b[inv?1:0]]:null,B=b.length?s.pts[b[inv?0:1]]:null;let me;
+    if(e.t==null)me=push(new occt.BRepBuilderAPI_MakeEdge_3(P(A),P(B)));
+    else if(e.t==='circle'){const n=e3cNor(e,s.pts),u=e3Unit(e3Sub(s.pts[e.a],s.pts[e.c])),D=v=>push(new occt.gp_Dir_4(v[0],v[1],v[2]));
+      me=push(new occt.BRepBuilderAPI_MakeEdge_8(push(new occt.gp_Circ_2(push(new occt.gp_Ax2_2(P(s.pts[e.c]),D(n),D(u))),e3cRay(e,s.pts)))));}
+    else if(e.t==='arc'){const g=push(new occt.GC_MakeArcOfCircle_4(P(A),P(s.pts[e.m]),P(B)));if(!g.IsDone())throw new Error('arc du chemin impossible');me=courbe(g.Value().get());}
+    else{ // spline : bornée (une courbe fermée l'est aussi, à son départ), parcourue dans le sens du chemin
+      const f=e3cFit(s,e),g=e3cSousSpline(s,e,0,1);let pl=g.P,U=g.U;const p0=g.p||f.p;
+      if(e.closed)pl[pl.length-1]=pl[0].slice();else{pl[0]=s.pts[b[0]];pl[pl.length-1]=s.pts[b[1]];}
+      if(inv){const a=U[0],z=U[U.length-1];pl=pl.slice().reverse();U=U.slice().reverse().map(v=>a+z-v);}
+      const T=push(new occt.TColgp_Array1OfPnt_2(1,pl.length));pl.forEach((q,i)=>T.SetValue(i+1,P(q)));
+      const km=skBsKnotMults(U),kn=push(new occt.TColStd_Array1OfReal_2(1,km.k.length)),mu=push(new occt.TColStd_Array1OfInteger_2(1,km.k.length));
+      km.k.forEach((v,i)=>{kn.SetValue(i+1,v);mu.SetValue(i+1,km.m[i]);});me=courbe(new occt.Geom_BSplineCurve_1(T,kn,mu,p0,false));}
+    me.Build();if(!me.IsDone())throw new Error('trait du chemin impossible');
+    mw.Add_1(push(me.Edge()));if(cotes)cotes.push({e:push(mw.Edge()),id:e.id});if(!mw.IsDone())throw new Error('deux traits ne se touchent pas');
+  });
+  return push(mw.Wire());
+}
+function swE3Repere(p){ // ce qui porte le profil → {n} normale d'un chemin plan ; {discret} courbe gauche ; {} lignes et arcs
+  const L=e3cChainePoly(p.e3,p),O=L[0];let n=null,m=1e-6;
+  L.forEach(a=>L.forEach((b,j)=>{if(j%3)return;const x=e3Cross(e3Sub(a,O),e3Sub(b,O)),l=e3Len(x);if(l>m){m=l;n=x;}}));
+  const spl=p.chain.some(q=>q.e.t==='spline');if(!spl)return {};
+  if(!n)return {}; // tout droit
+  n=e3Unit(n);return L.every(a=>Math.abs(e3Dot(e3Sub(a,O),n))<1e-4)?{n}:{discret:true};
+}
+function swE3Clone(s,i,cfg,reuse,skMap){ // répétition : le chemin 3D suit la copie ; jamais montré ni proposé (rep), id gardé d'une régénération à l'autre
+  if(!reuse&&skMap[s.id])return skMap[s.id];
+  const c=JSON.parse(JSON.stringify(s));c.id=reuse?reuse.id:uid('e3');c.name=s.name+' (rép '+i+')';c.rep=true;c.visible=false;c.rels=[];c.dims=[];
+  c.lines.forEach(l=>{delete l.ax;});e3cEnts(c).forEach(e=>{delete e.nx;});
+  Object.keys(c.pts).forEach(k=>{c.pts[k]=repTransformPoint(s.pts[k],i,cfg).map(v=>+v.toFixed(6));});
+  if(reuse){Object.keys(reuse).forEach(k=>delete reuse[k]);Object.assign(reuse,c);}else doc.esq3d=e3List().concat([c]);
+  skMap[s.id]=c.id;return c.id;
+}
+function swE3Menage(){ // copies de chemins 3D dont la fonction n'est plus là
+  if(!e3List().some(s=>s.rep&&!swE3User(s.id)))return;doc.esq3d=doc.esq3d.filter(s=>!s.rep||swE3User(s.id));if(!doc.esq3d.length)delete doc.esq3d;
+}
+const e3Vues=()=>e3List().filter(s=>!s.rep); // celles de l'utilisateur
+
 /* ═══════════════ 75-balayage.js — balayage ═══════════════ */
 /* ═══════════════════════════════════════════════════════════════════════════
    BALAYAGE — un profil d'esquisse (fermé) poussé le long d'un CHEMIN dessiné dans
@@ -51762,6 +53018,7 @@ function sweepName(f){
 // → {chain, pts, closed, len, n} | {circle, closed:true, len} | {err}
 function sweepPath2D(sk,near){
   if(!sk)return{err:'esquisse du chemin introuvable'};
+  if(sk.lines&&sk.pts)return swE3Path(sk,near); // esquisse 3D (75-balayage-3d)
   const P=sk.points||{},TAU=Math.PI*2;
   const ents=(sk.entities||[]).filter(e=>e&&!skHorsProfil(sk,e)&&(e.t==='line'||e.t==='arc'||e.t==='circle'||e.t==='spline'));
   if(!ents.length)return{err:'le chemin est vide (aucune ligne, arc ni spline hors construction dans « '+sk.name+' »)'};
@@ -51828,6 +53085,7 @@ function sweepPath2D(sk,near){
 }
 // départ du chemin en MONDE : point S et tangente unitaire T (sens de parcours)
 function sweepStart3(sk,p){
+  if(p.e3)return swE3Start(p);
   const B=sketchBasis(sk);
   const to3=(x,y)=>({x:B.u.x*x+B.v.x*y,y:B.u.y*x+B.v.y*y,z:B.u.z*x+B.v.z*y});
   let s2,t2;
@@ -51864,7 +53122,7 @@ function sweepCheck(f){
   if(!sk)return{ok:false,msg:'esquisse du profil introuvable'};
   if(!f.pathId)return{ok:false,msg:'aucun chemin choisi'};
   if(f.pathId===f.sketchId)return{ok:false,msg:'le chemin doit être dans une AUTRE esquisse que le profil'};
-  const pk=doc.sketches.find(s=>s.id===f.pathId);
+  const pk=swPathSk(f.pathId);
   if(!pk)return{ok:false,msg:'esquisse du chemin introuvable'};
   const tr=skLoopTrace(sk);
   if(!tr.solids.length&&!tr.circlesOut.length)return{ok:false,msg:'profil non fermé (bouts ouverts en rouge dans l’esquisse)'};
@@ -51907,7 +53165,8 @@ function occShapeOfSweep(f){
   if(ck.warn)warns.push(ck.warn);
   // fil du chemin (ouvert ou fermé) : occWireFromChain ne lit que tr.pts et la chaîne
   let spine;
-  if(path.circle){
+  if(path.e3){try{spine=swE3Fil(path,bins);}catch(e){occDispose(bins);throw new Error(typeof e==='number'?'chemin impossible':e.message);}}
+  else if(path.circle){
     const C=pk.points[path.circle.pc],w=occW(pk,C.x,C.y),n=sketchBasis(pk).n;
     const ax=occBinPush(bins,new occt.gp_Ax2_3(occBinPush(bins,new occt.gp_Pnt_3(w[0],w[1],w[2])),occBinPush(bins,new occt.gp_Dir_4(n.x,n.y,n.z))));
     const me=occBinPush(bins,new occt.BRepBuilderAPI_MakeEdge_8(occBinPush(bins,new occt.gp_Circ_2(ax,path.circle.r))));
@@ -51921,11 +53180,13 @@ function occShapeOfSweep(f){
   const vol=s=>{let v=0;try{const G=new occt.GProp_GProps_1();occt.BRepGProp.VolumeProperties_1(s,G,false,false,false);v=G.Mass();G.delete();}catch(e){}return v;};
   // chemin à spline : binormale FIXE = normale de son esquisse (repère à rotation minimale d'une courbe plane).
   // Le Frenet corrigé ne rend jamais la main sur une B-spline (mesuré, OCCT wasm) ; le Frenet pur vrille aux inflexions.
-  const binorm=!path.circle&&path.chain.some(st=>st.ed.kind==='spline')?sketchBasis(pk).n:null;
+  const rep=path.e3?swE3Repere(path):null;
+  const binorm=rep?(rep.n?{x:rep.n[0],y:rep.n[1],z:rep.n[2]}:null):!path.circle&&path.chain.some(st=>st.ed.kind==='spline')?sketchBasis(pk).n:null;
   const cotesDe=new Map(); // fil → côtés du profil (noms des faces)
   const pipe=w=>{
     const ps=occBinPush(bins,new occt.BRepOffsetAPI_MakePipeShell(spine));
     if(binorm)ps.SetMode_3(occBinPush(bins,new occt.gp_Dir_4(binorm.x,binorm.y,binorm.z)));
+    else if(rep&&rep.discret)ps.SetDiscreteMode(); // courbe gauche : rotation minimale pas à pas
     else try{ps.SetMode_1(false);}catch(e){}
     try{ps.SetTransitionMode(occt.BRepBuilderAPI_TransitionMode.BRepBuilderAPI_RightCorner);}catch(e){}
     ps.Add_1(w,false,false);
@@ -52015,14 +53276,15 @@ function legacySweepGeos(f,warnArr){
   };
   // chemin en monde
   let P2;
-  if(path.circle){
+  if(path.e3)P2=null;
+  else if(path.circle){
     const C=pk.points[path.circle.pc],r=path.circle.r,n=Math.max(48,Math.ceil(TAU_SW*r/0.8));
     P2=[];for(let k=0;k<=n;k++){const t=TAU_SW*k/n;P2.push({x:C.x+r*Math.cos(t),y:C.y+r*Math.sin(t)});}
   }else{
     P2=sweepChainPts2D(pk,Object.assign({},pk.points,path.pts),path.chain);
     if(path.closed&&P2.length)P2.push(P2[0]);
   }
-  const Q=P2.map(p=>occW(pk,p.x,p.y));
+  const Q=P2?P2.map(p=>occW(pk,p.x,p.y)):e3cChainePoly(path.e3,path);
   if(Q.length<2)throw new Error('chemin trop court');
   const seg=[];for(let i=0;i<Q.length-1;i++)seg.push(unit(sub(Q[i+1],Q[i])));
   for(let i=seg.length-1;i>=0;i--)if(!seg[i])seg[i]=seg[i+1]||[1,0,0];
@@ -52067,8 +53329,9 @@ function legacySweepGeos(f,warnArr){
 // des AUTRES esquisses dont le chemin est lisible. Les deux valables → la fonction naît tout de
 // suite (fenêtre dynamique, OK / Annuler) ; sinon le formulaire dit ce qui manque.
 function sweepSketches(){return doc.sketches.filter(s=>!repCloneSkName(s));}
+function sweepPaths(){return sweepSketches().concat(e3Vues());} // chemins possibles : à plat, et 3D (V1.21.0)
 function sweepDefaultPath(profId){
-  const S=sweepSketches();
+  const S=sweepPaths();
   for(let i=S.length-1;i>=0;i--){
     if(S[i].id===profId)continue;
     if(sweepCheck({sketchId:profId,pathId:S[i].id}).ok)return S[i].id;
@@ -52078,7 +53341,7 @@ function sweepDefaultPath(profId){
 }
 function askSweep(presetSketchId){
   const S=sweepSketches();
-  if(S.length<2){alert('Balayage : il faut deux esquisses — le PROFIL (fermé) et le CHEMIN (lignes, arcs et splines bout à bout), sur des plans différents.');return;}
+  if(!S.length||sweepPaths().length<2){alert('Balayage : il faut deux esquisses — le PROFIL (fermé, à plat) et le CHEMIN (lignes, arcs et splines bout à bout), dans une autre esquisse, à plat ou 3D.');return;}
   let prof=presetSketchId;
   if(!prof){
     for(let i=S.length-1;i>=0&&!prof;i--){const tr=skLoopTrace(S[i]);if(tr.solids.length||tr.circlesOut.length)prof=S[i].id;}
@@ -52090,7 +53353,7 @@ function askSweep(presetSketchId){
     const nf={id:uid('sw'),type:'sweep',name:'',sketchId:prof,pathId:pathId,op:'add',visible:true};
     nf.name=sweepName(nf);
     addFeature(nf);
-    [prof,pathId].forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s&&s.visible!==false)s.visible=false;});
+    [prof,pathId].forEach(id=>{const s=swPathSk(id);if(s&&s.visible!==false)s.visible=false;});
     sel={kind:'feature',id:nf.id};
     fdynStart(nf,snap,len);
     markDirty();rebuild();renderTree();renderProps();
@@ -52103,7 +53366,7 @@ function askSweep(presetSketchId){
 }
 function sweepSkSelect(val,onSet,exclude){
   const s=document.createElement('select');
-  sweepSketches().forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name+(k.id===exclude?' (profil)':'');s.appendChild(o);});
+  (exclude!==undefined?sweepPaths():sweepSketches()).forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name+(k.id===exclude?' (profil)':'');s.appendChild(o);});
   if(!val){const o=document.createElement('option');o.value='';o.textContent='— choisir —';s.insertBefore(o,s.firstChild);}
   s.value=val||'';
   s.onchange=()=>{if(s.value)onSet(s.value);};
@@ -52144,7 +53407,7 @@ function swNewOk(){
   const nf={id:uid('sw'),type:'sweep',name:'',sketchId:swNew.sketchId,pathId:swNew.pathId,op:swNew.op,visible:true};
   nf.name=sweepName(nf);
   addFeature(nf);
-  [nf.sketchId,nf.pathId].forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s&&s.visible!==false)s.visible=false;});
+  [nf.sketchId,nf.pathId].forEach(id=>{const s=swPathSk(id);if(s&&s.visible!==false)s.visible=false;});
   swNew=null;
   ghostHide=(nf.op==='cut')?nf.id:null;
   sel={kind:'feature',id:nf.id};
@@ -52159,7 +53422,7 @@ function sweepPanel(p,f){
   if(fdyn&&fdyn.isNew){const n=document.createElement('div');n.className='pnl-note';n.textContent='Aperçu : la pièce montrée EST le résultat. Changez le profil, le chemin ou l’opération au besoin.';p.appendChild(n);}
   fdynSec(p,'Opération',extSeg([['add','➕','Plot','Ajoute de la matière'],['cut','➖','Poche','Retire de la matière']],f.op||'add',
     v=>fdynSet('opération de « '+f.name+' »',g=>{g.op=v;ghostHide=(v==='cut')?g.id:null;})));
-  const hide=id=>{const s=doc.sketches.find(x=>x.id===id);if(s&&s.visible!==false)s.visible=false;};
+  const hide=id=>{const s=swPathSk(id);if(s&&s.visible!==false)s.visible=false;};
   fdynSec(p,'Profil (fermé)',sweepSkSelect(f.sketchId,v=>fdynSet('profil de « '+f.name+' »',g=>{g.sketchId=v;hide(v);})));
   fdynSec(p,'Chemin',sweepSkSelect(f.pathId,v=>fdynSet('chemin de « '+f.name+' »',g=>{g.pathId=v;hide(v);}),f.sketchId));
   p.appendChild(sweepNote(f));
@@ -52191,6 +53454,11 @@ function loftName(f){
 }
 // Contour d'une section → {sk, tr, chain | circle} ou {err}
 function loftSection(id){
+  const e3=swE3(id);
+  if(e3){ // contour fermé d'une esquisse 3D (V1.21.0, 75-balayage-3d)
+    const c=swE3Path(e3,null);if(c.err)return{err:'section : '+c.err};if(!c.closed)return{err:'la section « '+e3.name+' » n’est pas fermée'};
+    return{sk:e3,e3:c};
+  }
   const sk=doc.sketches.find(s=>s.id===id);
   if(!sk)return{err:'esquisse d’une section introuvable'};
   const tr=skLoopTrace(sk),n=tr.solids.length+tr.circlesOut.length;
@@ -52199,6 +53467,8 @@ function loftSection(id){
     return{err:'la section « '+sk.name+' » a plusieurs contours — un seul contour fermé par section'};
   return tr.solids.length?{sk,tr,chain:tr.solids[0].chain}:{sk,tr,circle:tr.circlesOut[0]};
 }
+// points du contour en monde
+function loftPtsW(s){if(!s.e3)return loftPts2(s).map(p=>occW(s.sk,p.x,p.y));const L=e3cChainePoly(s.sk,s.e3);return e3Len(e3Sub(L[0],L[L.length-1]))<1e-6?L.slice(0,-1):L;}
 function loftPts2(s){
   if(s.circle){const C=s.sk.points[s.circle.pc],o=[];for(let k=0;k<64;k++){const t=Math.PI*2*k/64;o.push({x:C.x+s.circle.r*Math.cos(t),y:C.y+s.circle.r*Math.sin(t)});}return o;}
   const p=sweepChainPts2D(s.sk,s.tr.pts,s.chain);
@@ -52206,7 +53476,7 @@ function loftPts2(s){
   return p;
 }
 function loftCentre(s){
-  const W=loftPts2(s).map(p=>occW(s.sk,p.x,p.y)),c=[0,0,0];
+  const W=loftPtsW(s),c=[0,0,0];
   W.forEach(w=>{for(let k=0;k<3;k++)c[k]+=w[k]/W.length;});return c;
 }
 // Diagnostic commun (panneau, création, noyau) → {ok, msg, S:[sections]}
@@ -52217,7 +53487,10 @@ function loftCheck(f){
   const S=ids.map(loftSection),b=S.find(s=>s.err);
   if(b)return{ok:false,msg:b.err};
   // deux sections de suite dans le même plan : rien à tendre entre elles
+  const gauche=[S[0],S[S.length-1]].find(s=>s.e3&&!e3cPlanDe(s.sk,s.e3.chain,[0,0,1])); // les deux bouts se ferment par une face plane
+  if(gauche)return{ok:false,msg:'« '+gauche.sk.name+' » n’est pas plane : elle ne peut pas être la première ou la dernière section'};
   for(let i=1;i<S.length;i++){
+    if(S[i-1].e3||S[i].e3)continue;
     const A=sketchBasis(S[i-1].sk),B=sketchBasis(S[i].sk);
     const par=Math.abs(A.n.x*B.n.x+A.n.y*B.n.y+A.n.z*B.n.z)>1-1e-9;
     const d=Math.abs((B.o.x-A.o.x)*A.n.x+(B.o.y-A.o.y)*A.n.y+(B.o.z-A.o.z)*A.n.z);
@@ -52235,7 +53508,8 @@ function occShapeOfLoft(f){
     const ts=occBinPush(bins,new occt.BRepOffsetAPI_ThruSections(true,!!f.ruled,1e-6));
     ck.S.forEach((s,i)=>{
       let w;
-      if(s.circle){
+      if(s.e3)w=swE3Fil(s.e3,bins,i?null:cotes);
+      else if(s.circle){
         const C=s.sk.points[s.circle.pc],n=sketchBasis(s.sk).n,q=occW(s.sk,C.x,C.y);
         const ax=occBinPush(bins,new occt.gp_Ax2_3(occBinPush(bins,new occt.gp_Pnt_3(q[0],q[1],q[2])),occBinPush(bins,new occt.gp_Dir_4(n.x,n.y,n.z))));
         const me=occBinPush(bins,new occt.BRepBuilderAPI_MakeEdge_8(occBinPush(bins,new occt.gp_Circ_2(ax,s.circle.r))));
@@ -52282,7 +53556,7 @@ function legacyLoftGeos(f){
     return o;};
   const R=[];
   ck.S.forEach((s,i)=>{
-    let w=reg(loftPts2(s).map(p=>occW(s.sk,p.x,p.y)));
+    let w=reg(loftPtsW(s));
     if(i){ // sens et départ les plus proches de la section d'avant
       const c=w.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]),p0=R[i-1],c0=p0.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]);
       let best=1e300,bw=w;
@@ -52318,10 +53592,10 @@ function loftOrdre(ids){
   return o.map(x=>x.id);
 }
 function loftLibres(){
-  return sweepSketches().filter(s=>!(doc.features||[]).some(f=>skUsedBy(f,s.id))&&!loftSection(s.id).err).map(s=>s.id);
+  return sweepPaths().filter(s=>!(doc.features||[]).some(f=>skUsedBy(f,s.id))&&!loftSection(s.id).err).map(s=>s.id);
 }
 function askLoft(presetId){
-  if(sweepSketches().length<2){alert('Lissage : il faut au moins deux esquisses fermées (les SECTIONS), sur des plans différents — par exemple des plans de construction décalés.');return;}
+  if(sweepPaths().length<2){alert('Lissage : il faut au moins deux esquisses fermées (les SECTIONS), sur des plans différents — par exemple des plans de construction décalés.');return;}
   let ids=loftOrdre(loftLibres());
   if(presetId&&ids.indexOf(presetId)<0&&!loftSection(presetId).err)ids.unshift(presetId);
   lfNew={type:'loft',sketchId:ids[0]||null,secs:ids.slice(1),op:'add',ruled:false};
@@ -52340,7 +53614,7 @@ function loftSecList(f,set){
     b('✕','Retirer cette section',()=>set(ids.filter(x=>x!==id)));
     box.appendChild(r);
   });
-  const reste=sweepSketches().filter(s=>ids.indexOf(s.id)<0);
+  const reste=sweepPaths().filter(s=>ids.indexOf(s.id)<0);
   if(reste.length){
     const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter une section…</option>';
     reste.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;s.appendChild(o);});
@@ -52373,7 +53647,7 @@ function loftCreate(o){
   if(o.ruled)f.ruled=true;
   f.name=o.name||loftName(f);
   addFeature(f);
-  loftIds(f).forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s)s.visible=false;});
+  loftIds(f).forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});
   return f;
 }
 function lfNewOk(){
@@ -52394,7 +53668,7 @@ function loftPanel(p,f){
     v=>fdynSet('opération de « '+f.name+' »',g=>{g.op=v;ghostHide=v==='cut'?g.id:null;})));
   fdynSec(p,'Sections (dans l’ordre)',loftSecList(f,ids=>{
     if(ids.length<2){faceEl.textContent='Lissage : il faut au moins deux sections.';return;}
-    fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s)s.visible=false;});});}));
+    fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});});}));
   fdynSec(p,'Surface',loftRuledSel(f,v=>fdynSet('surface de « '+f.name+' »',g=>{if(v)g.ruled=true;else delete g.ruled;})));
   p.appendChild(loftNote(f));
   fdynFoot(p,f);
@@ -114355,7 +115629,7 @@ function docHashSrc(d,sansNomsHotes){
   // la clé des points de contrôle (20-70) — un _calc enregistré dans SIRAP-14-000 changeait la clé
   const stripFeat=({_mesh,_m,_perdues,_calc,_rate,...r})=>r;
   const stripCg=c=>{const o=cgClean(c);delete o.st;delete o.msg;delete o.ai;return o;};
-  return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{})},docHashCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
+  return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{}),...(swE3Utiles(d)?{e3:swE3Utiles(d)}:{})},docHashCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
 }
 // V1.6.24 : la « dernière lecture » d'une référence à un autre composant (sig de e.ext, des références
 // xf / xe : repère + empreinte du composant visé) n'entre pas dans l'empreinte. Deux pièces qui se
@@ -120612,7 +121886,7 @@ $('btnSketch').onclick=()=>{
   newSketch('XY');
 };
 // V1.13.0 (Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu de choix »)
-$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null);}; // 55
+$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null,true);}; // 55, 56 (V1.21.0 : tous les outils ; l'assemblage garde le sien)
 $('btnExtrude').onclick=()=>askExtrude(sel.kind==='sketch'?sel.id:null);
 $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFilletMode();};
 $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletMode();return;}if(filMode||filModeX)exitFilletMode(true);enterExactFilletMode(null,'chamfer');};
@@ -122196,7 +123470,7 @@ function mfFiTable(){
   F('ws/rendu','Rendu','Crée une belle image réaliste de la pièce : matière, lumière et décor.',[],LPART(),ficR(0,0,100,76,'none',0,'#1f2937')+ficBox(-13,-9,-8,3,9,12,'m')+ficBox(3,-9,-8,15,9,1,'m')+ficD('M18 12l-3-5M60 7l1-5M84 22l5-3','#fde047',2.2),null,'Le modèle','L’image réaliste');
   /* ========== CAO : esquisse et création ========== */
   F('Esquisse/Esquisse','Esquisse','Commence un dessin à plat sur un plan ou une face. C’est le point de départ de presque toute pièce.',['Choisissez un plan ou une face','Dessinez : lignes, cercles…','Validez pour revenir en 3D'],PLAN(22,-3),PLAN(22,-3)+PROF(11,-3)+PEN(66,35));
-  F('Esquisse/Esquisse 3D','Esquisse 3D','Trace des lignes dans l’espace, sans plan de départ. Chaque ligne peut devenir un profilé de bâti.',['Cliquez l’origine, puis le point suivant','Tapez la longueur ; X, Y ou Z suit un axe','Terminez, puis « Bâti en profilés »'],PLAN(20,-9),PLAN(20,-9)+ficL3([[-13,13,-9],[-13,13,9],[-13,-13,9],[13,-13,9],[13,13,9],[-13,13,9]],SK,2)+ficL3([[-13,-13,-9],[-13,-13,9]],SK,2)+ficL3([[13,-13,-9],[13,-13,9]],SK,2)+ficL3([[13,13,-9],[13,13,9]],SK,2));
+  F('Esquisse/Esquisse 3D','Esquisse 3D','Dessine dans l’espace avec les outils de l’esquisse : lignes, arcs, splines, contraintes et cotes. Sert de chemin à un balayage.',['Choisissez un outil et un plan, ou une face','Cliquez les points ; tapez les valeurs','Terminez, puis « Balayage »'],PLAN(20,-9),PLAN(20,-9)+ficL3([[-13,13,-9],[-13,13,9],[-13,-13,9],[13,-13,9],[13,13,9],[-13,13,9]],SK,2)+ficL3([[-13,-13,-9],[-13,-13,9]],SK,2)+ficL3([[13,-13,-9],[13,-13,9]],SK,2)+ficL3([[13,13,-9],[13,13,9]],SK,2));
   F('Profilés et bâtis/Esquisse 3D','Esquisse 3D','Trace des lignes dans l’espace, sans plan de départ. Chaque ligne peut devenir un profilé de bâti.',['Cliquez l’origine, puis le point suivant','Tapez la longueur ; X, Y ou Z suit un axe','Terminez, puis « Bâti en profilés »'],PLAN(20,-9),PLAN(20,-9)+ficL3([[-13,13,-9],[-13,13,9],[-13,-13,9],[13,-13,9],[13,13,9],[-13,13,9]],SK,2)+ficL3([[-13,-13,-9],[-13,-13,9]],SK,2)+ficL3([[13,-13,-9],[13,-13,9]],SK,2)+ficL3([[13,13,-9],[13,13,9]],SK,2));
   F('Créer/Extrusion','Extrusion','Donne de l’épaisseur à un dessin fermé : il monte (ou creuse) tout droit, comme une pâte qui sort d’un moule.',['Sélectionnez une esquisse fermée','Réglez la hauteur'],PLAN(22,-8)+PROF(12,-8),ficBox(-12,-12,-8,12,12,10,'b','o')+ficAr(50,31,50,8),'E');
   F('Créer/Révolution','Révolution','Fait tourner un profil autour d’un axe pour créer une forme ronde, comme un vase sur un tour de potier.',['Sélectionnez le profil','Choisissez l’axe de rotation'],ficL(38,6,38,70,'#64748b',1,'4 2 1 2')+ficD('M44 14h12c-4 14 0 30 8 42h-20z',SK,1.6,null,'#bfdbfe'),ficL(50,3,50,72,'#64748b',1,'4 2 1 2')+'<path d="M38 16C44 30 42 46 30 58A20 7 0 0 0 70 58C58 46 56 30 62 16Z" fill="url(#mfFcHb)" stroke="#1e293b" stroke-width="1.2"/><ellipse cx="50" cy="16" rx="12" ry="4.2" fill="#e3ecf5" stroke="#1e293b" stroke-width="1.2"/>'+ficD('M18 38A32 10 0 0 0 80 40',BL,1.6)+ficAr(79,43,83,35,BL,1.4),'R');

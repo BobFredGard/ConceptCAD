@@ -21,8 +21,16 @@ test('Esquisse 3D au doigt',async({page})=>{
   const nX=x=>page.evaluate(x=>Object.values(e3List()[0].pts).filter(p=>Math.abs(p[0]-x)<1e-6).length,x);
   const cam=()=>page.evaluate(()=>camera.position.toArray().map(v=>Math.round(v*10)/10));
 
-  // 1. Créer → Esquisse 3D, sans fenêtre de choix
+  // 0. Créer → Esquisse 3D, sans fenêtre de choix : l'outil complet du mode CAO (V1.21.0), sa rangée défile au doigt
   await page.locator('#mfmNavCreate').tap();await page.locator('#mfmCreate button',{hasText:/^Esquisse 3D$/}).tap();
+  expect(await page.evaluate(()=>!!e3Mode.cao)).toBe(true);await page.locator('#e3cRuban [data-k=circle]').tap();await page.waitForTimeout(200);
+  await tap([0,0,0]);await tapXY([250,300]);await page.waitForTimeout(150);await page.screenshot({path:'test-results/esq3d-tel-cao.png'});
+  // V1.21.0 : la rangée d'outils élargissait la barre, champs et boutons sortaient de l'écran
+  expect(await page.evaluate(()=>[...document.querySelectorAll('#e3Bar .r button,#e3Bar .r input')].filter(q=>q.offsetWidth&&q.getBoundingClientRect().right>innerWidth+1).length)).toBe(0);
+  expect(await page.evaluate(()=>e3List()[0].ents.map(e=>e.t))).toEqual(['circle']);
+  await page.evaluate(()=>{const id=e3List()[0].id;e3Close();e3Delete([id]);});
+  // 1. l'outil de l'assemblage
+  await page.evaluate(()=>e3Open(null));
   await page.waitForTimeout(150);await page.screenshot({path:'test-results/esq3d-tel-1.png'});
   expect((await S()).on).toBe(true);
   // tout tient dans la largeur, rien ne se recouvre

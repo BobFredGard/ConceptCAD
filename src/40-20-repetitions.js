@@ -668,21 +668,21 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
   nf.visible=true;nf._src=f.id;
   const target=reuse?reuse.id:uid({xfillet:'xf',hole:'ho',xdraft:'dr',revolve:'rv',sweep:'sw',loft:'lf',xmove:'mv',xdelface:'df'}[f.type]||'ex');
   if(f.type==='extrude'||f.type==='hole'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'){ // perçage : son esquisse de centres est clonée / transformée comme un profil
-    const sk=doc.sketches.find(s=>s.id===f.sketchId);if(!sk)return null;
+    const sk=swPathSk(f.sketchId);if(!sk)return null; // à plat, ou contour 3D d'un lissage (75-balayage-3d)
     featMap[f.id]=target; // AVANT l'esquisse : l'hôte (feat) de l'esquisse se remappe sur l'instance
-    const reuseSk=reuse?doc.sketches.find(s=>s.id===reuse.sketchId):null;
-    nf.sketchId=repCloneSketch(sk,i,skMap,featMap,cfg,reuseSk);
+    const reuseSk=reuse?swPathSk(reuse.sketchId):null;
+    nf.sketchId=sk.pts?swE3Clone(sk,i,cfg,reuseSk,skMap):repCloneSketch(sk,i,skMap,featMap,cfg,reuseSk);
     if(f.type==='sweep'){
       // Le CHEMIN du balayage est lui aussi transformé : sans lui, le profil copié partirait sur
       // le chemin d'origine. S'il sert aussi de courbe guide (répétition suivant un profil), il
       // reste entier dans la copie : repCloneSketch ne doit pas y retirer la guide (path:null).
-      const pk=doc.sketches.find(s=>s.id===f.pathId);if(!pk)return null;
-      const reusePk=reuse?doc.sketches.find(s=>s.id===reuse.pathId):null;
-      nf.pathId=repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
+      const pk=swPathSk(f.pathId);if(!pk)return null;
+      const reusePk=reuse?swPathSk(reuse.pathId):null;
+      nf.pathId=pk.pts?swE3Clone(pk,i,cfg,reusePk,skMap):repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
     }
     if(f.type==='loft'){ // toutes les sections suivent la copie
-      const secs=(f.secs||[]).map((id,k)=>{const q=doc.sketches.find(s=>s.id===id);
-        return q?repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),reuse?doc.sketches.find(s=>s.id===(reuse.secs||[])[k]):null):null;});
+      const secs=(f.secs||[]).map((id,k)=>{const q=swPathSk(id),r=reuse?swPathSk((reuse.secs||[])[k]):null;
+        return !q?null:q.pts?swE3Clone(q,i,cfg,r,skMap):repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),r);});
       if(secs.some(x=>!x))return null;
       nf.secs=secs;
     }
@@ -945,6 +945,7 @@ function repGenChildren(rp){
     if(!Object.keys(rp.bodyMap).length)delete rp.bodyMap;
   }
   return kids.length;
+  swE3Menage();
   }finally{repGenBusy=false;}
 }
 function repRemoveRepeat(rp){
@@ -954,6 +955,7 @@ function repRemoveRepeat(rp){
   kids.forEach(f=>featSketchIds(f).forEach(id=>{
     if(!doc.features.some(x=>skUsedBy(x,id)))doc.sketches=doc.sketches.filter(s=>s.id!==id);
   }));
+  swE3Menage();
   if(rp.bodyMap)Object.keys(rp.bodyMap).forEach(k=>repDropBody(rp.bodyMap[k])); // corps neufs des exemplaires
 }
 function repSyncForSketch(skId){

@@ -10,7 +10,7 @@ const e3Mul=(a,k)=>[a[0]*k,a[1]*k,a[2]*k],e3Cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[
 const e3Unit=a=>e3Mul(a,1/(e3Len(a)||1)),e3LineById=(sk,id)=>sk.lines.find(l=>l.id===id)||null;
 function e3Perp(u){const k=[0,1,2].sort((i,j)=>Math.abs(u[i])-Math.abs(u[j]))[0],e=[0,0,0];e[k]=1;const a=e3Unit(e3Cross(u,e));return [a,e3Cross(u,a)];}
 function e3RefOk(sk,x,two){ // les éléments visés existent encore
-  const L=id=>!!e3LineById(sk,id),P=id=>!!sk.pts[id];
+  const L=id=>!!e3LineById(sk,id),P=id=>!!sk.pts[id],ici=sk.cao?e3cRefOk(sk,x):null;if(ici!==null)return ici; // relations du mode CAO
   if(x.t==='len')return L(x.a);if(x.t==='dist')return P(x.a)&&P(x.b)&&x.a!==x.b;
   if(x.t==='on'||x.t==='mid')return P(x.a)&&L(x.b);return L(x.a)&&L(x.b)&&x.a!==x.b;
 }
@@ -26,8 +26,8 @@ function e3Attach(sk,l,mid){ // nouvelle ligne l : ses bouts sur les autres lign
     if(R.some(r=>(r.t==='on'||r.t==='mid')&&r.a===a&&r.b===b))return;
     const m=e3LineById(sk,b);if(m.ax&&sk.lines.some(q=>q.ax===m.ax&&((q.a===a&&(q.b===m.a||q.b===m.b))||(q.b===a&&(q.a===m.a||q.a===m.b)))))return; // déjà tenu par une ligne dans le même axe
     R.push({id:'r'+sk.seq++,t,a,b});};
-  [l.a,l.b].forEach(p=>sk.lines.forEach(m=>{if(m!==l&&e3OnSeg(sk,p,m))put(mid&&p===l.b&&e3Len(e3Sub(e3Mad(sk.pts[m.a],e3Sub(sk.pts[m.b],sk.pts[m.a]),.5),sk.pts[p]))<1e-3?'mid':'on',p,m.id);}));
-  Object.keys(sk.pts).forEach(p=>{if(e3OnSeg(sk,p,l))put('on',p,l.id);});
+  [l.a,l.b].forEach(p=>sk.lines.forEach(m=>{if(m!==l&&!m.hd&&e3OnSeg(sk,p,m))put(mid&&p===l.b&&e3Len(e3Sub(e3Mad(sk.pts[m.a],e3Sub(sk.pts[m.b],sk.pts[m.a]),.5),sk.pts[p]))<1e-3?'mid':'on',p,m.id);}));
+  if(!sk.cao)Object.keys(sk.pts).forEach(p=>{if(e3OnSeg(sk,p,l))put('on',p,l.id);}); // mode CAO : seuls ses bouts, comme à plat
 }
 function e3Infer(sk){const c={seq:sk.seq,pts:sk.pts,lines:sk.lines,rels:[]};sk.lines.forEach(l=>e3Attach(c,l));return c.rels;}
 function e3RelsOwn(sk){ // avant toute retouche : les relations déduites deviennent celles de l'esquisse
@@ -35,8 +35,8 @@ function e3RelsOwn(sk){ // avant toute retouche : les relations déduites devien
 }
 /* ── équations ── chaque ligne : {r (mm), g:[[point,[dx,dy,dz]]…]} */
 function e3Cons(sk,o){
-  const C=[];sk.lines.forEach(l=>{if(l.ax)C.push({t:'ax',a:l.id,ax:l.ax});});
-  e3RelList(sk).forEach(r=>{if(e3RefOk(sk,r))C.push(r);});
+  const C=e3cCons(sk);sk.lines.forEach(l=>{if(l.ax)C.push({t:'ax',a:l.id,ax:l.ax});});
+  e3RelList(sk).forEach(r=>{if(r.t!=='fix'&&e3RefOk(sk,r))C.push(r);});
   (sk.dims||[]).forEach(d=>{if(!d.ref&&d.id!==(o&&o.skip)&&e3RefOk(sk,d))C.push(d);});
   return C;
 }
@@ -48,6 +48,7 @@ function e3Eval(sk,c,P,out){
   if(c.t==='on'){const l=L(c.b),n2=e3Dot(l.u,l.u)||1,w=e3Sub(P[c.a],l.A),t=e3Dot(w,l.u)/n2;
     e3Perp(e3Unit(l.u)).forEach(n=>add(e3Dot(n,w),[[c.a,n],[l.a,e3Mul(n,t-1)],[l.b,e3Mul(n,-t)]]));return;}
   if(c.t==='mid'){const l=L(c.b);[0,1,2].forEach(i=>{const e=[0,0,0];e[i]=1;add(P[c.a][i]-l.A[i]-l.u[i]/2,[[c.a,e],[l.a,e3Mul(e,-.5)],[l.b,e3Mul(e,-.5)]]);});return;}
+  if(E3_REL_T.indexOf(c.t)<0&&E3_DIM_T.indexOf(c.t)<0){e3cEvalC(sk,c,P,out);return;} // courbes, contraintes et cotes du mode CAO
   const p=L(c.a),q=L(c.b);
   if(c.t==='eq'){const n=e3Unit(p.u),m=e3Unit(q.u);add(e3Len(p.u)-e3Len(q.u),[[p.b,n],[p.a,neg(n)],[q.b,neg(m)],[q.a,m]]);return;}
   if(c.t==='gap'){const n2=e3Dot(p.u,p.u)||1,w=e3Sub(q.A,p.A),t=e3Dot(w,p.u)/n2,v=e3Sub(w,e3Mul(p.u,t)),n=e3Unit(v);
@@ -61,7 +62,7 @@ function e3Eval(sk,c,P,out){
 }
 function e3FixedPts(sk,o){
   const f=new Set(Object.keys(sk.pts).filter(k=>e3Len(sk.pts[k])<=E3_TOL));
-  (o&&o.fix||[]).forEach(k=>f.add(k));
+  (o&&o.fix||[]).forEach(k=>f.add(k));(sk.rels||[]).forEach(r=>{if(r.t==='fix'&&sk.pts[r.a])f.add(r.a);});
   if(!f.size&&!(o&&o.libre)){const k=Object.keys(sk.pts)[0];if(k)f.add(k);}
   return f;
 }
@@ -93,7 +94,8 @@ function e3Solve(sk,o){
     Object.keys(by).forEach(k=>{const wk=w(k);by[k].forEach(([i,v])=>{P[k]=e3Mad(P[k],v,wk*y[i]);});});
   }
   // une ligne ne disparaît pas, et une ligne le long d'un axe ne se retourne pas
-  if(sk.lines.some(l=>{const n=e3Sub(P[l.b],P[l.a]);return e3Len(n)<1e-2||(l.ax&&e3Dot(n,e3Sub(P0[l.b],P0[l.a]))<=0);}))return false;
+  if(sk.lines.some(l=>{const n=e3Sub(P[l.b],P[l.a]);return e3Len(n)<1e-2||(l.ax&&!o.tourne&&e3Dot(n,e3Sub(P0[l.b],P0[l.a]))<=0);}))return false;
+  if(e3cEnts(sk).some(e=>e3cRond(e)&&!(e3cRay(e,P)>1e-2)))return false;
   Object.keys(P).forEach(k=>{sk.pts[k]=fx.has(k)?sk.pts[k]:e3Rp(P[k]);});
   return true;
 }
@@ -116,11 +118,12 @@ function e3Rank(sk,C){
   piv.forEach((c,i)=>{for(let k=c+1;k<n;k++)if(!isP.has(k)&&Math.abs(A[i][k])>1e-6){free.add(ids[c/3|0]);break;}});
   return {rank:r,dof:n-r,free};
 }
-function e3State(sk){return e3Rank(sk,e3Cons(sk));}
+function e3State(sk){return e3Rank(sk,e3Cons(sk).concat(e3cJauge(sk)));}
 function e3Redundant(sk,c){const C=e3Cons(sk,{skip:c.id}).filter(q=>q!==c);return e3Rank(sk,C.concat([Object.assign({},c,{ref:undefined})])).rank===e3Rank(sk,C).rank;}
 /* ── cotes ── */
 function e3Meas(sk,d){
   if(!e3RefOk(sk,d))return NaN;
+  const c=e3cMeas(sk,d);if(c!==null)return c;
   if(d.t==='len')return e3LineLen(sk,e3LineById(sk,d.a));
   if(d.t==='dist')return e3Len(e3Sub(sk.pts[d.b],sk.pts[d.a]));
   if(d.t==='gap'){const p=e3LineById(sk,d.a),q=e3LineById(sk,d.b),A=sk.pts[p.a],u=e3Unit(e3Sub(sk.pts[p.b],A)),w=e3Sub(sk.pts[q.a],A);return e3Len(e3Sub(w,e3Mul(u,e3Dot(w,u))));}
@@ -130,8 +133,9 @@ function e3DimNew(sk,a,b){
   /* cote entre a et b (lignes ou points ; b null : longueur de la ligne a) à sa valeur du moment.
      → {d, old?} (old : elle existait), d.ref si elle est déjà donnée par les autres ; ou {err} */
   sk.dims=sk.dims||[];e3RelsOwn(sk);
-  const la=e3LineById(sk,a),lb=b?e3LineById(sk,b):null;let d=null;
-  if(b==null||a===b){if(!la)return {err:'Cliquez deux points, une ligne ou deux lignes.'};d={t:'len',a};}
+  const la=e3LineById(sk,a),lb=b?e3LineById(sk,b):null,ici=sk.cao?e3cDimFor(sk,a,b):null;let d=null;
+  if(ici){if(ici.err)return ici;d=ici.d;}
+  else if(b==null||a===b){if(!la)return {err:'Cliquez deux points, une ligne ou deux lignes.'};d={t:'len',a};}
   else if(!la&&!lb){const l=sk.lines.find(q=>(q.a===a&&q.b===b)||(q.a===b&&q.b===a));d=l?{t:'len',a:l.id}:{t:'dist',a,b};}
   else if(!la||!lb)return {err:'Cliquez deux points, ou deux lignes.'};
   else{
@@ -162,11 +166,14 @@ function e3DimTidy(sk){
      la dernière posée s'en va, sinon changer l'autre serait impossible. Cotes posées à la main : gardées. */
   (sk.dims||[]).filter(d=>d.auto&&!d.expr&&!d.pname&&!d.ref).reverse().forEach(d=>{if(e3Redundant(sk,d))sk.dims=sk.dims.filter(q=>q!==d);});
 }
-function e3DimPts(sk,d){const L=id=>{const l=e3LineById(sk,id);return l?[l.a,l.b]:[];};return d.t==='len'?[[L(d.a)[0]],[L(d.a)[1]]]:d.t==='dist'?[[d.a],[d.b]]:[L(d.a),L(d.b)];}
+function e3DimPts(sk,d){const L=id=>{const l=e3LineById(sk,id);return l?[l.a,l.b]:[];};
+  if(E3C_DIM.indexOf(d.t)>=0)return d.t==='rad'||d.t==='dia'?[[e3cEnt(sk,d.a).c],[]]:d.t==='off'?[e3cEntPtsL(e3cGet(sk,d.b)),e3cEntPtsL(e3cGet(sk,d.a))]:d.t==='pl'?[L(d.b),[d.a]]:[[d.a],[d.b]];
+  return d.t==='len'?[[L(d.a)[0]],[L(d.a)[1]]]:d.t==='dist'?[[d.a],[d.b]]:[L(d.a),L(d.b)];}
 function e3SolveHold(sk,d,o){
   // ce qui bouge : d'abord le côté le moins tenu, puis l'autre, puis les deux
   const n=G=>G.reduce((t,p)=>t+sk.lines.filter(l=>l.a===p||l.b===p).length,0),G=e3DimPts(sk,d);
   const T=(d.t==='len'&&n(G[0])<n(G[1])?[G[1],G[0]]:G).concat([[]]);
+  if(d.t==='rad'||d.t==='dia'){const e=new Set(e3cEntPts(e3cEnt(sk,d.a))),v=Object.keys(sk.pts).filter(p=>!e.has(p));T.unshift(v.concat(G[0]),v);} // un rayon : le reste du tracé ne bouge pas s'il le peut
   return T.some(fix=>e3Solve(sk,Object.assign({},o,{fix})));
 }
 function e3DimSet(sk,id,v){

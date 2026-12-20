@@ -56,7 +56,7 @@ function docHashSrc(d,sansNomsHotes){
   // la clé des points de contrôle (20-70) — un _calc enregistré dans SIRAP-14-000 changeait la clé
   const stripFeat=({_mesh,_m,_perdues,_calc,_rate,...r})=>r;
   const stripCg=c=>{const o=cgClean(c);delete o.st;delete o.msg;delete o.ai;return o;};
-  return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{})},docHashCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
+  return JSON.stringify({s:d.sketches.map(stripSketch),f:(d.features||[]).filter(f=>f.type!=='import'||f.derive).map(stripFeat),t:d.tint||0,...((d.cgeo&&d.cgeo.length)?{c:d.cgeo.map(stripCg)}:{}),...(swE3Utiles(d)?{e3:swE3Utiles(d)}:{})},docHashCles); // construction : seulement si présente (empreinte des anciens documents inchangée)
 }
 // V1.6.24 : la « dernière lecture » d'une référence à un autre composant (sig de e.ext, des références
 // xf / xe : repère + empreinte du composant visé) n'entre pas dans l'empreinte. Deux pièces qui se

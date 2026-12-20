@@ -62,7 +62,7 @@ function e3mAct(a,k){ // boutons propres au téléphone
 function e3mSync(){
   const m=e3Mode,b=e3Bar;
   b.querySelectorAll('[data-a=dir]').forEach(q=>q.setAttribute('aria-pressed',m.ax===q.dataset.k[1]&&(m.sg||1)===(q.dataset.k[0]==='-'?-1:1)?'true':'false'));
-  b.querySelector('[data-a=stop]').disabled=!(m.from||m.tool);b.querySelector('[data-a=del]').disabled=!(m.selL||m.selD);
+  b.querySelector('[data-a=stop]').disabled=!(m.from||m.tool||(m.cao&&(m.clics.length||m.con||m.pick.length)));b.querySelector('[data-a=del]').disabled=!(m.selL||m.selD||(m.cao&&m.pick.length));
   // clavier ouvert : la barre reste juste au-dessus
   const v=window.visualViewport;b.style.bottom=(v?Math.max(0,Math.round(window.innerHeight-v.height-v.offsetTop)):0)+'px';
 }

@@ -249,8 +249,8 @@ function treePart(L){
   try{const ord={};tlbSteps().forEach((st,i)=>{if(st.kind==='sketch')ord[st.id]=i;});
     const k0=new Map(skVis.map((x,i)=>[x,i]));
     skVis.sort((a,b)=>((ord[a.id]??1e9)-(ord[b.id]??1e9))||(k0.get(a)-k0.get(b)));}catch(e){}
-  if(gfold('sk','✏️','Esquisses ('+(skVis.length+e3List().length)+')','Esquisses de la pièce',false)){
-    e3List().forEach(s=>node(e3Ic(),s.name,'sketch3d',s.id,s.visible,()=>e3Open(s.id),e3Txt(s)));
+  if(gfold('sk','✏️','Esquisses ('+(skVis.length+e3Vues().length)+')','Esquisses de la pièce',false)){
+    e3Vues().forEach(s=>node(e3Ic(),s.name,'sketch3d',s.id,s.visible,()=>e3Open(s.id),e3Txt(s)));
     skVis.forEach(s=>{const pd=lpResume(s);node(pd?'⚠':'✏️',s.name,'sketch',s.id,s.visible,()=>pd?lpOuvrir(s.id):openSketch(s.id),sketchFaceLabel(s)+' · '+s.entities.length+' traits'+(pd?' — ⚠ '+pd+' : double-clic pour les réparer (fenêtre des liens perdus)':''));});
   }
   if(tlMark!=null){

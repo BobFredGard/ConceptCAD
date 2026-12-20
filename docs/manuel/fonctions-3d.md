@@ -15,8 +15,8 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
   - À la création, le curseur est déjà dans **Distance**, valeur sélectionnée : on tape la valeur (par exemple `E`, `35`, Entrée) sans cliquer le champ (V1.7.66).
 - **Zones fermées** (comme Fusion 360) : en esquisse, chaque zone fermée est teintée (un contour ouvert ne l'est pas) ; dans l'extrusion, un clic sur une zone l'ajoute ou la retire — plusieurs zones pour une même extrusion, ↺ Auto pour toute la matière.
   - Un arc accroché à une arête projetée d'une autre pièce, dont le rayon diffère de quelques dix-millièmes de micron de celui de l'arc, donne un contour bien fermé : l'extrusion ne fait plus disparaître la pièce.
-- **Balayage** d'un profil le long d'une ligne, d'un arc ou d'une **spline**.
-- **Lissage** : une forme tendue entre plusieurs contours fermés (les sections) dessinés sur des plans différents.
+- **Balayage** d'un profil le long d'une ligne, d'un arc ou d'une **spline**, à plat ou dans une [esquisse 3D](esquisse.md#esquisse-3d-du-mode-cao) (V1.21.0) : tube plié dans plusieurs plans, câble, poignée. Le profil se dessine sur un plan qui coupe le départ du chemin.
+- **Lissage** : une forme tendue entre plusieurs contours fermés (les sections) dessinés sur des plans différents. Le contour fermé d'une esquisse 3D peut servir de section (V1.21.0) ; la première et la dernière doivent être planes.
   - Surface lisse, ou faces droites d'une section à la suivante ; ajout ou enlèvement de matière.
   - Les sections se rangent dans l'ordre dans le panneau ; on peut en ajouter, en retirer, les remonter.
   - Même nombre de côtés dans chaque section = chaque côté suit le sien.

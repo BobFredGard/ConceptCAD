@@ -86,7 +86,7 @@ function tlbSteps(){
     }
     S.push({kind:'sketch',id:sk.id,o:sk,key,sub:1e6+k,warn:!!lpResume(sk)}); // face ou arête perdue : double-clic = fenêtre des liens perdus (50-esquisse-97)
   });
-  e3List().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
+  e3Vues().forEach((s,k)=>S.push({kind:'sketch3d',id:s.id,o:s,key:swE3User(s.id)?4*at(swE3User(s.id).id)+1:4*cgPos(s)+3,sub:2e6+k,warn:false})); // esquisses 3D (54)
   S.sort((a,b)=>(a.key-b.key)||(a.sub-b.sub));
   S.forEach(s=>{s.off=m>=0&&s.key>4*m;});
   return S;

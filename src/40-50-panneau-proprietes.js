@@ -456,7 +456,7 @@ function renderProps(){
   }
   pNote('Sélectionnez un plan / esquisse / fonction / corps dans l\'arbre.').dataset.pnlHome='1'; // panneau « vide » : se replie seul en CAO (95)
 }
-const skName=id=>(doc.sketches.find(s=>s.id===id)||{name:'?'}).name;
+const skName=id=>(swPathSk(id)||{name:'?'}).name; // à plat, ou 3D (chemin d'un balayage)
 const exName=id=>(doc.features.find(f=>f.id===id)||{name:'?'}).name;
 function bodyStyleField(id){
   // ── Couleur + transparence du CORPS : la fiche doc.bodies fait foi PARTOUT ──

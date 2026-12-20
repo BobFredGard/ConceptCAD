@@ -150,10 +150,10 @@ function featSig(f){
   if(f.type==='gear')s+='|'+JSON.stringify(gearSig(f)); // Engrenage (76-engrenage) : ses réglages font tout le solide
   if(f.type==='sweep'){
     // Balayage (75-balayage) : profil ET chemin — éditer l'un ou l'autre change le solide
-    const sk=doc.sketches.find(x=>x.id===f.sketchId),pk=doc.sketches.find(x=>x.id===f.pathId);
-    s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+(pk?skSig(pk):'?');
+    const sk=doc.sketches.find(x=>x.id===f.sketchId);
+    s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+swPathSig(f.pathId); // chemin à plat ou 3D (75-balayage-3d)
   }
-  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>{const k=doc.sketches.find(x=>x.id===id);return'|'+id+'|'+(k?skSig(k):'?');}).join(''); // Lissage (75-lissage) : toutes ses sections
+  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>'|'+id+'|'+swPathSig(id)).join(''); // Lissage (75-lissage) : toutes ses sections
   if(f.type==='extrude'||f.type==='revolve'){
     s+='|'+f.sketchId;
     const sk=doc.sketches.find(x=>x.id===f.sketchId);s+='|'+(sk?skSig(sk):'?');

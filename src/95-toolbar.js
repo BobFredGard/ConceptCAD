@@ -114,7 +114,7 @@ $('btnSketch').onclick=()=>{
   newSketch('XY');
 };
 // V1.13.0 (Fred : « Il faudrait un icone Esquisse et un Esquisse 3D », « et pas de menu de choix »)
-$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null);}; // 55
+$('btnSketch3d').onclick=()=>{if(!e3Mode)e3Open(null,true);}; // 55, 56 (V1.21.0 : tous les outils ; l'assemblage garde le sien)
 $('btnExtrude').onclick=()=>askExtrude(sel.kind==='sketch'?sel.id:null);
 $('btnFillet').onclick=()=>{if(filMode||filModeX)exitFilletMode();else enterFilletMode();};
 $('btnChamfer').onclick=()=>{if(filModeX&&filModeX.kind==='chamfer'){exitFilletMode();return;}if(filMode||filModeX)exitFilletMode(true);enterExactFilletMode(null,'chamfer');};

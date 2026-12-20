@@ -22,6 +22,11 @@ function loftName(f){
 }
 // Contour d'une section → {sk, tr, chain | circle} ou {err}
 function loftSection(id){
+  const e3=swE3(id);
+  if(e3){ // contour fermé d'une esquisse 3D (V1.21.0, 75-balayage-3d)
+    const c=swE3Path(e3,null);if(c.err)return{err:'section : '+c.err};if(!c.closed)return{err:'la section « '+e3.name+' » n’est pas fermée'};
+    return{sk:e3,e3:c};
+  }
   const sk=doc.sketches.find(s=>s.id===id);
   if(!sk)return{err:'esquisse d’une section introuvable'};
   const tr=skLoopTrace(sk),n=tr.solids.length+tr.circlesOut.length;
@@ -30,6 +35,8 @@ function loftSection(id){
     return{err:'la section « '+sk.name+' » a plusieurs contours — un seul contour fermé par section'};
   return tr.solids.length?{sk,tr,chain:tr.solids[0].chain}:{sk,tr,circle:tr.circlesOut[0]};
 }
+// points du contour en monde
+function loftPtsW(s){if(!s.e3)return loftPts2(s).map(p=>occW(s.sk,p.x,p.y));const L=e3cChainePoly(s.sk,s.e3);return e3Len(e3Sub(L[0],L[L.length-1]))<1e-6?L.slice(0,-1):L;}
 function loftPts2(s){
   if(s.circle){const C=s.sk.points[s.circle.pc],o=[];for(let k=0;k<64;k++){const t=Math.PI*2*k/64;o.push({x:C.x+s.circle.r*Math.cos(t),y:C.y+s.circle.r*Math.sin(t)});}return o;}
   const p=sweepChainPts2D(s.sk,s.tr.pts,s.chain);
@@ -37,7 +44,7 @@ function loftPts2(s){
   return p;
 }
 function loftCentre(s){
-  const W=loftPts2(s).map(p=>occW(s.sk,p.x,p.y)),c=[0,0,0];
+  const W=loftPtsW(s),c=[0,0,0];
   W.forEach(w=>{for(let k=0;k<3;k++)c[k]+=w[k]/W.length;});return c;
 }
 // Diagnostic commun (panneau, création, noyau) → {ok, msg, S:[sections]}
@@ -48,7 +55,10 @@ function loftCheck(f){
   const S=ids.map(loftSection),b=S.find(s=>s.err);
   if(b)return{ok:false,msg:b.err};
   // deux sections de suite dans le même plan : rien à tendre entre elles
+  const gauche=[S[0],S[S.length-1]].find(s=>s.e3&&!e3cPlanDe(s.sk,s.e3.chain,[0,0,1])); // les deux bouts se ferment par une face plane
+  if(gauche)return{ok:false,msg:'« '+gauche.sk.name+' » n’est pas plane : elle ne peut pas être la première ou la dernière section'};
   for(let i=1;i<S.length;i++){
+    if(S[i-1].e3||S[i].e3)continue;
     const A=sketchBasis(S[i-1].sk),B=sketchBasis(S[i].sk);
     const par=Math.abs(A.n.x*B.n.x+A.n.y*B.n.y+A.n.z*B.n.z)>1-1e-9;
     const d=Math.abs((B.o.x-A.o.x)*A.n.x+(B.o.y-A.o.y)*A.n.y+(B.o.z-A.o.z)*A.n.z);
@@ -66,7 +76,8 @@ function occShapeOfLoft(f){
     const ts=occBinPush(bins,new occt.BRepOffsetAPI_ThruSections(true,!!f.ruled,1e-6));
     ck.S.forEach((s,i)=>{
       let w;
-      if(s.circle){
+      if(s.e3)w=swE3Fil(s.e3,bins,i?null:cotes);
+      else if(s.circle){
         const C=s.sk.points[s.circle.pc],n=sketchBasis(s.sk).n,q=occW(s.sk,C.x,C.y);
         const ax=occBinPush(bins,new occt.gp_Ax2_3(occBinPush(bins,new occt.gp_Pnt_3(q[0],q[1],q[2])),occBinPush(bins,new occt.gp_Dir_4(n.x,n.y,n.z))));
         const me=occBinPush(bins,new occt.BRepBuilderAPI_MakeEdge_8(occBinPush(bins,new occt.gp_Circ_2(ax,s.circle.r))));
@@ -113,7 +124,7 @@ function legacyLoftGeos(f){
     return o;};
   const R=[];
   ck.S.forEach((s,i)=>{
-    let w=reg(loftPts2(s).map(p=>occW(s.sk,p.x,p.y)));
+    let w=reg(loftPtsW(s));
     if(i){ // sens et départ les plus proches de la section d'avant
       const c=w.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]),p0=R[i-1],c0=p0.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]);
       let best=1e300,bw=w;
@@ -149,10 +160,10 @@ function loftOrdre(ids){
   return o.map(x=>x.id);
 }
 function loftLibres(){
-  return sweepSketches().filter(s=>!(doc.features||[]).some(f=>skUsedBy(f,s.id))&&!loftSection(s.id).err).map(s=>s.id);
+  return sweepPaths().filter(s=>!(doc.features||[]).some(f=>skUsedBy(f,s.id))&&!loftSection(s.id).err).map(s=>s.id);
 }
 function askLoft(presetId){
-  if(sweepSketches().length<2){alert('Lissage : il faut au moins deux esquisses fermées (les SECTIONS), sur des plans différents — par exemple des plans de construction décalés.');return;}
+  if(sweepPaths().length<2){alert('Lissage : il faut au moins deux esquisses fermées (les SECTIONS), sur des plans différents — par exemple des plans de construction décalés.');return;}
   let ids=loftOrdre(loftLibres());
   if(presetId&&ids.indexOf(presetId)<0&&!loftSection(presetId).err)ids.unshift(presetId);
   lfNew={type:'loft',sketchId:ids[0]||null,secs:ids.slice(1),op:'add',ruled:false};
@@ -171,7 +182,7 @@ function loftSecList(f,set){
     b('✕','Retirer cette section',()=>set(ids.filter(x=>x!==id)));
     box.appendChild(r);
   });
-  const reste=sweepSketches().filter(s=>ids.indexOf(s.id)<0);
+  const reste=sweepPaths().filter(s=>ids.indexOf(s.id)<0);
   if(reste.length){
     const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter une section…</option>';
     reste.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;s.appendChild(o);});
@@ -204,7 +215,7 @@ function loftCreate(o){
   if(o.ruled)f.ruled=true;
   f.name=o.name||loftName(f);
   addFeature(f);
-  loftIds(f).forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s)s.visible=false;});
+  loftIds(f).forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});
   return f;
 }
 function lfNewOk(){
@@ -225,7 +236,7 @@ function loftPanel(p,f){
     v=>fdynSet('opération de « '+f.name+' »',g=>{g.op=v;ghostHide=v==='cut'?g.id:null;})));
   fdynSec(p,'Sections (dans l’ordre)',loftSecList(f,ids=>{
     if(ids.length<2){faceEl.textContent='Lissage : il faut au moins deux sections.';return;}
-    fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s)s.visible=false;});});}));
+    fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=swPathSk(id);if(s)s.visible=false;});});}));
   fdynSec(p,'Surface',loftRuledSel(f,v=>fdynSet('surface de « '+f.name+' »',g=>{if(v)g.ruled=true;else delete g.ruled;})));
   p.appendChild(loftNote(f));
   fdynFoot(p,f);

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1095 versions**, de `2026-09-28b` à `V1.20.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1096 versions**, de `2026-09-28b` à `V1.21.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12938,3 +12938,15 @@ Aimants, appui long en esquisse (2) et Clavette échouaient depuis plusieurs ver
 - Projeter : depuis V1.3.30, l'appui long liste aussi les faces, après les arêtes ; l'essai contrôle les 4 arêtes, les 4 faces et leur ordre.
 - Clavette : depuis V0.76.0, la commande est dans la liste « Créer ▾ », plus dans le bandeau ; l'essai passe par cette liste.
 - Tests : tests/browser/aimants, choix-sous-clic, clavette.
+
+## V1.21.0 - Esquisse 3D du mode CAO : tous les outils, dans l'espace (20/12/2026)
+
+Fred : « J'aimerais garder l'outil Esquisse 3D du mode Assemblage telle quelle. Par contre, j'aimerais calquer l'Esquisse 3D du mode CAO sur l'esquisse 2D actuelle avec les toutes les fonctions existantes mais accessible en 3D, comme les Spline et les contraintes de tangences et autres »
+
+- Esquisse `cao:true` avec `ents` (cercle, arc, spline, point, texte) ; celles d'avant et l'outil de l'assemblage ne changent pas.
+- `54-esquisse-3d-courbes.js` : courbes, contraintes (tangence, courbure G2, coaxial, symétrie, fixe…) et cotes (rayon, diamètre, le long de X/Y/Z, point-ligne, décalage), résolues avec les lignes ; congé, chanfrein.
+- `54-esquisse-3d-formes.js` : rectangle, oblong, polygone, variantes du cercle et de l'arc, ajuster, décalage.
+- `56-esquisse-3d-cao.js` : barre d'outils de l'esquisse à plat, plan pris sur une face, arêtes reprises et coupe de la pièce, texte, panneau, téléphone.
+- `75-balayage-3d.js` : balayage le long d'une esquisse 3D (courbe gauche : repère à rotation minimale, `SetDiscreteMode`), contour 3D comme section de lissage ; empreinte, annulation, historique et répétitions suivent.
+- Centre de perçage et cotes ordonnées : non repris.
+- Tests : test_esquisse3d_cao, test_balayage_3d, tests/browser/esquisse-3d-cao.

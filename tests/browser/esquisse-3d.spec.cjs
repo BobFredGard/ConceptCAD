@@ -17,10 +17,11 @@ test('Esquisse 3D : tracer un cadre et en faire un bâti',async({page})=>{
   // 1. deux icônes, sans fenêtre de choix : « Esquisse » ouvre à plat, « Esquisse 3D » la 3D ; chacune s'allume
   const ic=n=>page.locator('#mfRibbon .mfRb[data-fi="Esquisse/'+n+'"]');
   await page.screenshot({path:'test-results/esq3d-icones.png',clip:{x:0,y:0,width:760,height:150}});
-  await ic('Esquisse 3D').click();expect((await S()).on).toBe(true);await expect(ic('Esquisse 3D')).toHaveClass(/mfOn/);
+  // (V1.21.0 : en CAO, l'icône ouvre l'outil complet, voir esquisse-3d-cao ; ici, celui de l'assemblage)
+  await page.evaluate(()=>e3Open(null));expect((await S()).on).toBe(true);await expect(ic('Esquisse 3D')).toHaveClass(/mfOn/);
   await ic('Esquisse').click();expect(await page.evaluate(()=>[!!e3Mode,!!skEdit,e3List().length])).toEqual([false,true,0]);
   await page.evaluate(()=>{$('skCancel').click();});await page.waitForFunction(()=>!skEdit);
-  await ic('Esquisse 3D').click();
+  await page.evaluate(()=>e3Open(null));
   await page.evaluate(()=>{camera.position.set(1900,-2300,1700);controls.target.set(500,300,400);controls.update();});
   await page.waitForTimeout(200);
   await click([0,0,0]);
