@@ -11,7 +11,7 @@ const {loadApp}=require('./appvm.cjs');
   vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};confirm=function(){return true;};',ctx);
   const R=String.raw`
     const out={fails:[],log:[]};const A=(c,m)=>{if(!c)out.fails.push(m);else out.log.push(m);};
-    const KS=['rexBrk','rexInb','rexArt','rexNut','rexCap','rexFoot'];
+    const KS=['rexBrk','rexInb','rexArt','rexNut','rexCap','rexFoot','rexHinge','rexHandle','rexLock'];
     // toutes les combinaisons proposées par les listes d un onglet
     const all=k=>{
       const C=stdCat(k),res=[];
@@ -86,6 +86,12 @@ const {loadApp}=require('./appvm.cjs');
       const V=[];(r[8]?[-90,-45,0,30,90]:[-90,-37,0,12.5,60,90]).forEach(a=>run(stdSpec('rexArt',{slot:String(r[2]),type:r[0],ang:String(a),cran:String(a)}),sh=>{V.push(occCoqueVolume(sh));const k=nSol(sh);if(k!==1)vb.push(r[1]+' à '+a+' : '+k+' solides');}));
       if(V.some(v=>Math.abs(v-V[0])/V[0]>1e-4))vb.push(r[1]+' : volume variable '+V.map(v=>v.toFixed(0)).join(' '));
     });
+    // ── charnières : encombrement du catalogue, axe au milieu du jeu, vis au milieu de chaque profilé (V1.14.0)
+    const hb=[];specs.rexHinge.forEach(s=>{const T=REX_HNG[s.st.type];if(!T.W)return;
+      const X=s.ops[0].loops[0].map(p=>p[0]),h=s.ops.find(o=>o.n==='Trous'),[a,b]=s.st.P.split('/');
+      if(Math.min(...X)!==-T.W[a][0]||Math.max(...X)!==T.W[b][0])hb.push(s.name+' : ailes');
+      [[a,-1],[b,1]].forEach(q=>{if(/-/.test(q[0]))return;const at=+q[0]/2+(T.jeu||REX_JEU)/2;if(!h.circ.some(c=>Math.abs(c[0]-q[1]*at)<0.11))hb.push(s.name+' : vis hors de la rainure du '+q[0]);});});
+    A(!hb.length,'9 : charnières : les vis tombent dans la rainure des deux profilés au jeu du catalogue'+(hb.length?' — '+hb.join(' ; '):''));
     A(!vb.length,'8 : noyau : '+n+' géométries rejouées, un seul solide chacune'+(vb.length?' — '+vb.slice(0,8).join(' ; '):''));
     return out;
   `;

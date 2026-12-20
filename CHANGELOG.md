@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1083 versions**, de `2026-09-28b` à `V1.13.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1084 versions**, de `2026-09-28b` à `V1.14.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12808,3 +12808,14 @@ Fred : « Donc, il n'y a aucune relation entre l'esquisse 3D et le bâti ? », p
 - Esquisse quittée en changeant de composant : le bâti suit juste après le changement.
 - Titre de l'arborescence : il gardait parfois le nom d'un profilé ; il suit le document (40-10-arbre).
 - Tests : test_bati_rexroth (23c à 23h), tests/browser/esquisse-3d et esquisse-3d-telephone.
+
+## V1.14.0 - Portes Rexroth : charnières, poignées, serrures (20/12/2026)
+
+Fred : « Oui, il faut ajouter celles de Rexroth », « idem pour les poignées de porte et autre bloquage de porte »
+
+- Trois onglets de plus dans « Profilés et accessoires » (48-composants-rexroth-portes) : Charnières (7 familles), Poignées, Serrures
+  et loqueteaux. Références et cotes du catalogue MGE 15.0, p. 8-3 à 8-25 et 9-6 à 9-8.
+- Charnière : origine sur l'axe, au milieu du jeu de 5 mm entre les deux profilés ; les vis tombent dans leurs rainures.
+- La fiche dit ce qui n'est pas coté au catalogue et donc estimé ; la visserie n'est pas dessinée.
+- Absents : profilé de charnière à couper, plaques d'adaptation et porte pliante EcoSafe.
+- Test : test_accessoires_rexroth (références, un seul solide par pièce dans le noyau, vis de charnière dans la rainure).
