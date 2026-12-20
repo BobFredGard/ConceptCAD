@@ -28,6 +28,9 @@
   - **Répétitions multiples** : avec l'outil, cliquez une copie déjà posée : tout son motif est repris. Une grille peut ainsi tourner autour d'un centre, puis passer en miroir.
   - Les copies **suivent l'original** (déplacement, cotes, congé, ajustement). Elles ne se contraignent pas et ne se glissent pas, mais on peut s'y accrocher et en partir pour coter le reste du dessin. Une cote entre l'original et sa copie mesure seulement : le pas se règle dans la répétition.
   - **Double-clic sur une copie** (ou ✎ du panneau) : régler. Dans le réglage, un clic sur une copie l'enlève, un clic sur sa trace rouge la remet. `Suppr` sur une copie enlève cet exemplaire ; supprimer l'original supprime tout. **🔓 Détacher** rend les copies indépendantes.
+
+  ![Une grille de quatre cercles répétée six fois autour du centre : aperçu orange et barre de réglages](../captures/esquisse-repetition.png)
+
 - **Clic long = choisir sous le clic** (comme Fusion) : quand plusieurs éléments se chevauchent, un appui d'une demi-seconde sans bouger ouvre la liste des points, traits et cotes sous le curseur ; le survol (ou ↑ ↓) allume l'élément, un clic sur sa ligne ou `Entrée` le sélectionne, `Échap` ferme ; `Ctrl` pendant l'appui l'ajoute à la sélection.
 - **Repères visuels** : le bouton de l'outil ou de la fonction en cours reste allumé tant qu'elle est active, dans l'esquisse comme dans le ruban. Une contrainte ou une cote cliquée dans le panneau surligne en jaune ce qu'elle vise.
 - **Projection d'arêtes** : aussi celles des autres composants. Une projetée reste fixe et ne bouge qu'avec son arête source — courbes comprises : une arête courbe projetée (bord d'un balayage) suit son arête à 0,01 mm près et s'y recale quand la pièce change ; un point rendu coïncident avec elle vient s'y coller ; ajustée, elle reste entière en construction et le tronçon gardé devient une droite posée dessus.
