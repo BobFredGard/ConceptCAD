@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1090 versions**, de `2026-09-28b` à `V1.17.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1091 versions**, de `2026-09-28b` à `V1.18.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12890,3 +12890,12 @@ Fred : « J'aimerais une catégorie d'icônes pour tout ce qui concerne les prof
 - « Esquisse 3D » y passe d'abord en « Modéliser », puis ouvre une esquisse neuve.
 - Le choix 📌 fait sur Profilés, Bâti ou Portes suit dans le nouveau groupe.
 - Tests : tests/browser/bati-categorie.
+
+## V1.18.0 - Plateau sur le dessus du bâti (20/12/2026)
+
+Fred : « Il faut ajouter une fonction "Plateau" pour dessiner un plateau automatique sur le dessus d'un bâti complet. Il faut juste pouvoir définir son épaisseur et si il déborde ou pas »
+
+- `48-composants-rexroth-bati-plateau.js` : réglages du bâti `pla`, `plaEp`, `plaDeb` ; contour extérieur des profilés du dessus (rectangle, L…), agrandi du débord ; contour convexe si le dessus est en biais.
+- Icône « Plateau » (catégorie « Profilés et bâtis »), ligne dans la fenêtre « Bâti », panneau de droite, arbre, liste de coupe.
+- Il est recalculé avec le bâti ; les caches recouverts sont retirés ; montants plus hauts que le plateau : signalés.
+- Tests : test_bati_plateau, tests/browser/bati-plateau.

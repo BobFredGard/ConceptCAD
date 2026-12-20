@@ -1349,7 +1349,7 @@ function stdCss(){
 // Normalisés. C'est pareil pour les aimants ») : chaque catégorie appartient à une FENÊTRE (grp) ;
 // une fenêtre ne montre que ses onglets, sous son titre. Même mécanique pour les trois.
 const STD_MK={rex:'Bosch Rexroth',flx:'FlexLink'}; // V1.9.2 : marques de la fenêtre des profilés (mk d'une catégorie, Rexroth par défaut)
-const STD_PROF_KEY=/^(REXROTH|REXACC|FLEXLINK|FLXACC|PANNEAU)\|/;
+const STD_PROF_KEY=/^(REXROTH|REXACC|FLEXLINK|FLXACC|PANNEAU|PLATEAU)\|/;
 function stdMkOf(k){return stdCat(k).mk||'rex';}
 const STD_GRP={std:{t:'🔩 Composants normalisés'},prof:{t:'Profilés et accessoires'},mag:{t:'🧲 Aimants'}};
 function stdGrpOf(k){return stdCat(k).grp||'std';}

@@ -43,9 +43,10 @@ function batRef(id){
   const o=asmOcc(id),t=o&&asmComp(o.comp);let h=o&&asmOccOwner(id);if(!t||!h||!h.doc)return null;
   const vitre=batEstVitre(t);let ks=null,porte=null;
   if(t.doc&&t.doc.porte)porte=o;else if(h.doc.porte){porte=asmCompOccs(h.id)[0];h=porte&&asmOccOwner(porte.id);}
-  if(porte)ks=asmComp(porte.comp).doc.porte.ks;else if(vitre&&h.doc.bati&&h.doc.bati.vk&&h.doc.bati.vk[id])ks=[h.doc.bati.vk[id]];
+  if(batEstPlateau(t)&&h.doc.bati&&h.doc.bati.occ.indexOf(id)>=0)ks=['pla']; // V1.18.0
+  else if(porte)ks=asmComp(porte.comp).doc.porte.ks;else if(vitre&&h.doc.bati&&h.doc.bati.vk&&h.doc.bati.vk[id])ks=[h.doc.bati.vk[id]];
   if(!ks||!ks.length||!h||!h.doc.bati)return null;
-  const u=asmCompOccs(h.id)[0],owner=u&&asmOccOwner(u.id);return owner?{c:h,owner,ks,porte,vitre,tr:ks[0].indexOf(':')>0}:null;
+  const u=asmCompOccs(h.id)[0],owner=u&&asmOccOwner(u.id);return owner?{c:h,owner,ks,porte,vitre,pla:ks[0]==='pla',tr:ks[0].indexOf(':')>0}:null;
 }
 function batRefaire(owner,c,p){ // le bâti, avec les réglages p, ses esquisses et elles seules
   const r=batApply(owner,p,c.id,batOuvSuit(owner,c.doc.bati));if(!r)return null;
@@ -63,7 +64,9 @@ function batChange(ref,fn){
 }
 function batSupprimer(id){
   // → true si la suppression est traitée ici : sinon la porte reviendrait à la prochaine mise à jour du bâti
-  const R=batRef(id),o=asmOcc(id);if(!R||!(R.vitre||R.porte===o))return false;
+  const R=batRef(id),o=asmOcc(id);
+  if(R&&R.pla){if(confirm('Retirer le plateau ? Ctrl+Z pour annuler.'))batChange(R,p=>{p.pla=false;});return true;}
+  if(!R||!(R.vitre||R.porte===o))return false;
   const dans=R.vitre&&R.porte;
   if(R.tr&&!dans){try{faceEl.textContent='« '+o.name+' » vient d’une droite « Charnière » de l’esquisse 3D : effacez cette droite, le bâti suivra.';}catch(e){}return true;}
   if(!confirm(dans?'Enlever la vitre de « '+R.porte.name+' »'+(batVantaux(R)>1?' (et de l’autre vantail)':'')+' ?':'Retirer « '+o.name+' » ?'+(batVantaux(R)>1?'\nLes deux portes de cette ouverture partent ensemble.':'')+' Ctrl+Z pour annuler.'))return true;
@@ -79,12 +82,13 @@ let batTout=false; // « s'applique à » : tout le bâti
 function batPanneau(p,o,cc,Note,Btns){ // → true si le panneau est complet (pas de boutons généraux)
   if(cc.doc&&cc.doc.bati){
     const L=cc.occ.map(q=>[q,batRef(q.id)]).filter(x=>x[1]);
-    Btns([['▦ Modifier le bâti…',()=>batDlgDe(cc),'primary'],['🚪 Portes et vitres…',()=>batOuvDlg()]]);
-    if(L.length){Note('Portes et vitres : un clic pour voir et changer leurs options.');
-      Btns(L.map(([q,R])=>[(R.porte?'🚪 ':'🪟 ')+q.name,()=>asmShow(asm.path.concat(o.id),'asm',q.id)]));}
+    Btns([['▦ Modifier le bâti…',()=>batDlgDe(cc),'primary'],['🚪 Portes et vitres…',()=>batOuvDlg()],['▬ Plateau…',()=>batPlaDlg(cc)]]);
+    if(L.length){Note('Portes, vitres et plateau : un clic pour voir et changer leurs options.');
+      Btns(L.map(([q,R])=>[(R.pla?'▬ ':R.porte?'🚪 ':'🪟 ')+q.name,()=>asmShow(asm.path.concat(o.id),'asm',q.id)]));}
     return false;
   }
-  const R=batRef(o.id);if(!R||!(R.vitre||R.porte===o))return false;
+  const R=batRef(o.id);if(R&&R.pla){plaPanneau(p,R,Note,Btns);return true;}
+  if(!R||!(R.vitre||R.porte===o))return false;
   const B=R.c.doc.bati.p,Q=batAvec(B,batOptCible(batP(B),R.ks[0])),flx=batFlx(Q.serie),nv=batVantaux(R);
   const sel=(k,t,op,v,fn)=>{const d=document.createElement('div');d.className='skrow';const l=document.createElement('label');l.textContent=t;l.style.flex='1';const s=document.createElement('select');s.dataset.k=k;s.style.flex='2';s.style.minWidth='0';
     op.forEach(([a,b])=>{const e=document.createElement('option');e.value=a;e.textContent=b;if(String(a)===String(v))e.selected=true;s.appendChild(e);});s.onchange=()=>fn(s.value);d.appendChild(l);d.appendChild(s);p.appendChild(d);};

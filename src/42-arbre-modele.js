@@ -449,7 +449,7 @@ function treeComps(L,P){
     stack.add(cid);
     const G0=[];c.occ.forEach(o=>{let g=G0.find(x=>x.comp===o.comp);if(!g)G0.push(g={comp:o.comp,occ:[]});g.occ.push(o);});
     // V1.3.8 : pièces normalisées (catalogue) dans un dossier 🔩 Normalisés, en fin de liste (48-assemblage-ordre)
-    const GS0=G0.filter(g=>asmCompStd(asmComp(g.comp))),G=G0.filter(g=>GS0.indexOf(g)<0);
+    const GS0=G0.filter(g=>asmCompStd(asmComp(g.comp))&&!batEstPlateau(asmComp(g.comp))),G=G0.filter(g=>GS0.indexOf(g)<0);
     const emitG=(g,lv)=>{
       if(g.occ.length<TREE_GRP_MIN){g.occ.forEach(o=>walk(o.comp,path.concat(o.id),lv));return;}
       const gk=(path.join('/')||'/')+'#'+g.comp;

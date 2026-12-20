@@ -57,7 +57,7 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
     - **Écartement** côté fermeture, ou entre deux vantaux : celui de la serrure choisie (5 mm pour « Compact » et « Multi Use », 2 pour la serrure de porte battante et le loqueteau à bille), ou votre valeur. La fermeture n'est pas posée si l'écartement est trop grand pour elle.
     - Poignée au choix ; côté extérieur ou intérieur. Autour de la porte, les équerres qui gêneraient sont remplacées par des équerres cachées dans la rainure, quand la trame en a.
     - Limites : la porte est dessinée fermée et ne s'ouvre pas ; la place de la serrure « Multi Use » dans la largeur est estimée ; pas de fermeture automatique en FlexLink (trames XF et XD : pas d'équerre cachée).
-  - **Commande Portes** (V1.16.0) : icône de la catégorie « Profilés et bâtis » (V1.17.3 : Esquisse 3D, Profilés, Bâti, Portes, visibles en « Assembler »). Les ouvertures du bâti s'entourent de bleu ; cliquez dans l'une, la porte s'y place avec ses charnières, sa fermeture et sa poignée. La droite « Charnière » reste disponible, avec le même calcul.
+  - **Commande Portes** (V1.16.0) : icône de la catégorie « Profilés et bâtis » (V1.17.3 : Esquisse 3D, Profilés, Bâti, Portes, Plateau, visibles en « Assembler »). Les ouvertures du bâti s'entourent de bleu ; cliquez dans l'une, la porte s'y place avec ses charnières, sa fermeture et sa poignée. La droite « Charnière » reste disponible, avec le même calcul.
     - Une porte (charnières à gauche ou à droite, vu de l'extérieur), deux portes **égales ou de largeurs différentes**, ou une vitre fixe sans porte.
     - Cliquez une ouverture équipée (contour vert) pour la reprendre, puis « Mettre à jour » ou « Retirer ». Ctrl+Z annule.
     - Une ouverture est un rectangle bordé de quatre profilés. Si le bâti est redimensionné, sa porte suit ; si l'ouverture disparaît, un message le dit.
@@ -75,6 +75,12 @@ Comme dans Fusion 360, **tout est composant** : le fichier est le composant raci
     - La prise dans la rainure vient du catalogue Rexroth. Elle est **estimée en FlexLink** : à vérifier avant de couper.
     - Les vitres se montent pendant l'assemblage des cadres. Pas encore de fixation sur tasseaux (Variofix, multibloc) pour un cadre déjà monté.
     - Les rainures des quatre profilés doivent être en face ; sinon la vitre n'est pas posée et un message le dit.
+  - **Plateau** (V1.18.0) : icône de la catégorie « Profilés et bâtis », ou ligne « Plateau sur le dessus » de la fenêtre « Bâti ».
+    - Deux réglages : l'**épaisseur**, et le bord **au ras du bâti** ou **débordant** tout autour (cote au choix).
+    - Il se pose sur les traverses les plus hautes et suit le contour extérieur du dessus (rectangle, L…). Si le bâti change, il suit.
+    - Cliquez-le dans l'arbre ou dans la vue pour changer ses réglages ou le retirer. Ses dimensions sont dans la liste de coupe.
+    - Il est en hêtre ; sa fixation sur le bâti n'est pas posée. Les caches qu'il recouvre sont retirés.
+    - Si des montants montent plus haut que lui, un message le dit : l'entaille reste à faire.
   - **Liste de coupe** : longueurs, angles, quantités, références, masses, taraudages ; export pour tableur (CSV).
   - **Mise à jour** : automatique quand vous fermez l'esquisse 3D dont le bâti est fait (V1.13.1). Après un changement de réglage ou d'une esquisse à plat, bouton **Mettre à jour** : les pièces ajoutées à la main restent. Un seul Ctrl+Z annule tout.
   - Limites : géométrie seulement, pas la résistance ; les lignes inclinées reçoivent des raccords articulés à leur angle (V1.9.1), ou une coupe en biais à fixer soi-même ; pas de pied automatique sous les gros montants Rexroth, ni sous les montants FlexLink de 132 et 176.

@@ -469,6 +469,7 @@ const MF_IC={
   asmMag:'<path d="M5 4h5v9a2 2 0 0 0 4 0V4h5v9a7 7 0 0 1-14 0z"/><path d="M5 8h5M14 8h5"/>',
   asmProf:'<path d="M4 4h6.5v1.6H8.8v1.2l1.6 1.4h3.2l1.6-1.4V5.6h-1.7V4H20v6.5h-1.6V8.8h-1.2l-1.4 1.6v3.2l1.4 1.6h1.2v-1.7H20V20h-6.5v-1.6h1.7v-1.2l-1.6-1.4h-3.2l-1.6 1.4v1.2h1.7V20H4v-6.5h1.6v1.7h1.2l1.4-1.6v-3.2L6.8 8.8H5.6v1.7H4z"/><circle cx="12" cy="12" r="1.7"/>',
   asmBati:'<path d="M4 8v13M15 8v13M20 4v12M4 8h11M15 8l5-4M4 8l5-4h11M4 18h11M15 18l5-4"/>',
+  asmPlateau:'<path d="M2 5.5h20v3H2zM5 8.5V20M19 8.5V20M5 15.5h14"/>',
   asmPortes:'<path d="M3 3h18v18H3zM5.5 5.5h6v13h-6zM12.5 5.5h6v13h-6zM10 11v2.5M14 11v2.5"/>',
   asmRel:'<path d="M3 5h7v14H3zM14 5h7v14h-7z"/><path d="M12 3v18" stroke-dasharray="2 2"/>',
   asmInspect:'<circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L21 21"/><path d="M7 10h6M10 7v6"/>',
@@ -569,7 +570,8 @@ function mfRibbon(){
     // V1.9.0 : profilés alu et leurs accessoires, fenêtre à part (48-composants-profiles)
     ['asmProf','Profilés',()=>prfDlg(),'Profilés aluminium Rexroth (rainures 6, 8, 10 ; trames 20 à 60) coupés à longueur, avec leur référence de commande : insérés comme composants du composant actif'],
     ['asmBati','Bâti',()=>batDlg(),'Bâti en profilés : vos lignes d’esquisse (ou un cadre donné par ses dimensions) deviennent des profilés coupés à longueur, avec équerres, pieds, caches et liste de coupe'],
-    ['asmPortes','Portes',()=>batOuvDlg(),'Portes et vitres du bâti : cliquez dans une ouverture, la porte s’y place avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, largeurs égales ou différentes, avec ou sans vitre']],'mfCao mfAsmG '+asmO);
+    ['asmPortes','Portes',()=>batOuvDlg(),'Portes et vitres du bâti : cliquez dans une ouverture, la porte s’y place avec ses charnières, sa fermeture et sa poignée. Une ou deux portes, largeurs égales ou différentes, avec ou sans vitre'],
+    ['asmPlateau','Plateau',()=>batPlaDlg(),'Plateau sur le dessus du bâti : il en suit le contour. Épaisseur, et débord ou non']],'mfCao mfAsmG '+asmO);
   // FAO : posage, opérations (mêmes fiches que la barre « + Usinage »), simulation, calcul, export
   // V1.2.7 : deux onglets, Fraisage et Tournage — chacun ne montre que ses icônes
   grp('Mode',[['mill','Fraisage',()=>mfFaoProc('fraisage'),'Fraisage : posages de fraiseuse, opérations 2D / 3D, limites','mfFaoTab'],
