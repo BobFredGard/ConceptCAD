@@ -2,6 +2,7 @@
 // quelques parcours FAO. La suite complète reste `node tests/run.cjs`.
 // Lancées en parallèle par le même pool que la suite complète (tests/pool.cjs : -j N, --verbose).
 const SUITES = [
+  'test_langue', // V1.32.0 : interface en anglais, quelques secondes
   'test_processeurs_libres',
   'test_step_tri',
   'test_import_suppression_definitive',

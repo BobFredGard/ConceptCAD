@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.31.2** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.32.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -67,6 +67,7 @@ Autres repères :
   - **Ctrl+Z / Ctrl+Y** annule et rétablit dans tous les espaces ;
   - un **clic long** liste tout ce qui est sous la souris, même caché.
 - **Recalcul** : il se fait en arrière-plan, et la vue continue de tourner.
+- **Langue** : français ou **anglais** (bouton FR / EN en haut à droite) ;
 - **Apparence** :
   - **cinq thèmes** de couleurs ;
   - **quatre styles d'icônes** ;

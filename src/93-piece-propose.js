@@ -502,8 +502,15 @@ function ppTxt(t){
   return String(t||'').replace(/[øØ⌀]/g,' diam ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/(\d),(\d)/g,'$1.$2').replace(/[×]/g,'x').replace(/\s+/g,' ').trim();
 }
+// V1.32.0 : interface en anglais → la demande s'écrit en anglais (« 4 M6 holes 10 from the edge »), ramenée aux mots lus plus bas
+const PP_EN=[[/ (\d+) (m ?\d+(?:\.\d+)?|diam \d+(?:\.\d+)?) ((?:(?:tapped|threaded|through|thru) )*)holes? /g,' $1 trous $2 $3'],[/ (?:tapped|threaded) | tap(?:s|ping)? /g,' taraudages '],[/ holes /g,' trous '],[/ hole /g,' trou '],
+  [/ (?:through|thru) (?:all )?/g,' traversants '],[/ (\d+(?:\.\d+)?) ?(?:mm )?deep /g,' profondeur $1 '],[/ depth (?:of )?/g,' profondeur '],[/ (?:at )?(\d+(?:\.\d+)?) ?(?:mm )?(?:from|off) (?:the )?(?:edges?|sides?|border) /g,' a $1 du bord '],
+  [/ fillets? | rounds? /g,' conges '],[/ chamfers? /g,' chanfreins '],[/ radius /g,' rayon '],[/ (?:inside|inner|internal|interior) /g,' interieur '],[/ (?:outside|outer|external|exterior) /g,' exterieur '],[/ corners? /g,' coins '],
+  [/ (?:centers?|centre|middle) /g,' centre '],[/ in a circle /g,' en cercle '],[/ top /g,' dessus '],[/ (?:everywhere|all) /g,' partout '],
+  [/ one /g,' un '],[/ two /g,' deux '],[/ three /g,' trois '],[/ four /g,' quatre '],[/ five /g,' cinq '],[/ seven /g,' sept '],[/ eight /g,' huit '],[/ ten /g,' dix '],[/ twelve /g,' douze ']];
+function ppAnglais(t){t=t.replace(/ (?:dia|diameter) /g,' diam ');for(const [a,b] of PP_EN)t=t.replace(a,b).replace(/ +/g,' ');return t;}
 function ppParse(text){
-  const t=' '+ppTxt(text)+' ',f=re=>{const m=t.match(re);return m?parseFloat(m[1]):null;};
+  const t0=' '+ppTxt(text)+' ',t=typeof langue!=='undefined'&&langue==='en'?ppAnglais(t0):t0,f=re=>{const m=t.match(re);return m?parseFloat(m[1]):null;};
   if(!t.trim())return {err:'Écris ce que tu veux faire.'};
   let n=f(/ (\d+) ?(?:x )?(?:trous?|percages?|taraudages?|lamages?|congés?|conges?|chanfreins?)/);
   if(n==null){const w=t.match(/ (un|une|deux|trois|quatre|cinq|six|sept|huit|dix|douze) /);if(w)n=PP_NB[w[1]];}

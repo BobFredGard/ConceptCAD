@@ -361,7 +361,7 @@ function tourOpFiche(p,setup,op,i){
   r.appendChild(faoMini('✕',function(){ setup.ops.splice(i,1); try{ sel={kind:'faoSetup',id:setup.id}; }catch(e){} },'Supprimer cette opération'));
   d.appendChild(r);
   const S=tourStock(setup), M=tourModel(setup);
-  const N=function(lab,val,fn,unit,title){ tourNumRow(d,lab,val,fn,unit,title); };
+  const N=function(lab,val,fn,unit,title){ return tourNumRow(d,lab,val,fn,unit,title); };
   if(op.type==='tour_face'){
     N('Profondeur par passe',+op.ap||1,function(v){ op.ap=Math.max(0.05,v); },'mm','Épaisseur enlevée à chaque passe de dressage');
     N('Laisse sur la face',+op.laisse||0,function(v){ op.laisse=Math.max(0,v); },'mm','Matière laissée devant Z0 pour une reprise');
@@ -404,7 +404,7 @@ function tourOpFiche(p,setup,op,i){
     d.appendChild(rs);
     if(op.src==='man'||!L.length){
       N('Ø nominal',+op.D||0,function(v){ op.D=Math.max(0,v); },'mm','Ø du filet (M10 : 10)');
-      N('Pas',+op.P||0,function(v){ op.P=Math.max(0,v); },'mm','Pas du filet');
+      N('Pas',+op.P||0,function(v){ op.P=Math.max(0,v); },'mm','Pas du filet').firstChild.dataset.en='Pitch'; // filet, pas un pas d'usinage
       N('Z de début',isFinite(+op.zA)&&op.zA!==''&&op.zA!=null?+op.zA:0,function(v){ op.zA=v; },'mm','Bout libre du filet, côté face avant');
       N('Z de fin',isFinite(+op.zB)&&op.zB!==''&&op.zB!=null?+op.zB:0,function(v){ op.zB=v; },'mm','Fin du filet, côté mandrin');
       const rl=faoRow(); rl.appendChild(tourChk('Filet à gauche',!!op.lh,function(v){ op.lh=v; },'Broche inversée')); d.appendChild(rl);

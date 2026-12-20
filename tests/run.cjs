@@ -7,6 +7,7 @@
 //   node tests/run.cjs --verbose    affiche aussi la sortie des suites vertes
 //   TEST_JOBS=4 node tests/run.cjs  taille du pool par variable d'environnement
 const SUITES = [
+  'test_langue', // V1.32.0 : interface en anglais, quelques secondes
   "test_highlight_order",
   "test_draft_sel",
   "test_xmove",

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1110 versions**, de `2026-09-28b` à `V1.31.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1111 versions**, de `2026-09-28b` à `V1.32.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13094,3 +13094,17 @@ Fred : « quand le plan change, l'esquisse 2d a suivi pas la 3d »
 - Parois plus épaisses (au-delà d'environ 1 mm sur cette pièce) : une seconde méthode double la peau face à face, puis la coupe au plan de chaque ouverture. Essayé de 0,5 à 8 mm. Si la paroi a dû être prolongée au ras d'une ouverture, un message donne l'écart (0,03 mm pour 2 mm de paroi).
 - Les faces d'une coque réparée gardent leurs noms.
 - Test : test_coque_lissage.
+
+## V1.32.0 - Interface en anglais, au choix (20/12/2026)
+
+Fred : « Faire une version Anglaise avec choix de la langue, Français par défaut », puis « tout doit être traduit en anglais »
+
+- **Bouton FR / EN** en haut à droite, à côté des couleurs (aussi dans le menu ☰ du téléphone et dans la recherche de commandes). Le changement est immédiat, sans recharger ni perdre le travail ; le choix est gardé sur le poste. Sans choix : français, quelle que soit la langue du navigateur.
+- **Toute l'interface** : menus, ruban, infobulles, panneaux, messages, boîtes de dialogue, aide, fiches, cube de vue, et les intitulés du cartouche, du tableau des révisions et de la nomenclature. Environ 11 800 textes.
+- Le code reste en français ; seul l'affichage est traduit (02-langue, dictionnaire 02-langue-en). En français, rien n'est installé : rien ne change. Le code qui relit un libellé affiché retrouve toujours le français.
+- **Les fichiers ne changent pas** : « Corps 1 » y reste « Corps 1 » et s'affiche « Body 1 ». Une même pièce s'ouvre dans les deux langues.
+- Restent tels quels : ce que l'utilisateur écrit, les textes et valeurs posés sur une planche, le G-code.
+- La demande écrite se lit aussi en anglais quand l'interface est en anglais (« 4 M6 holes 10 from the edge »).
+- **Règle** : tout texte nouveau doit avoir sa traduction. `npm run ci` échoue s'il en manque une (tools/langue-extraire).
+- Pas encore traduits : le manuel (docs/manuel) et la page 3D exportée pour le web.
+- Tests : test_langue, tests/browser/langue.
