@@ -91,7 +91,7 @@ const REP_OPS=[['join','➕ Unir','Les copies s’unissent au corps de leur sour
 function repNewBodyEmpty(rp){
   if(!repIsNewBody(rp))return false;
   const B=repExpandSources((rp.base||[]).map(id=>doc.features.find(x=>x.id===id)).filter(Boolean),new Set([rp.id]));
-  return B.length>0&&!B.some(f=>(f.type==='extrude'||f.type==='revolve'||f.type==='sweep')&&(f.op||'add')!=='cut');
+  return B.length>0&&!B.some(f=>(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft')&&(f.op||'add')!=='cut');
 }
 function repPathPickBtn(D,changed,cur){
   // 🎯 : départ choisi à la souris sur la courbe guide, dans la vue 3D (41-profil-choix-point)

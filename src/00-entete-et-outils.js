@@ -21,7 +21,7 @@
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.18.0';
+const APP_VER='V1.19.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -172,6 +172,7 @@ let viewUserMoved=false; // l'utilisateur a piloté la caméra (glisser/roulette
 let occBaseMsg='OCCT : état inconnu',occEngineMsg='—';
 function occStatus(){try{$('occtState').textContent=occBaseMsg+' · Moteur : '+occEngineMsg;}catch(e){}}
 async function occtFinishBoot(){
+  occtAttente=false;
   occtReady=!!(occt&&occt.BRepPrimAPI_MakeBox_2&&occt.BRepFilletAPI_MakeFillet);
   occBaseMsg=occtReady
     ?'OCCT : prêt — prismes exacts, booléens Fuse/Cut, congés toutes arêtes, STEP.'

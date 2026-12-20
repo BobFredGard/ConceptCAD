@@ -16,6 +16,10 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
 - **Zones fermées** (comme Fusion 360) : en esquisse, chaque zone fermée est teintée (un contour ouvert ne l'est pas) ; dans l'extrusion, un clic sur une zone l'ajoute ou la retire — plusieurs zones pour une même extrusion, ↺ Auto pour toute la matière.
   - Un arc accroché à une arête projetée d'une autre pièce, dont le rayon diffère de quelques dix-millièmes de micron de celui de l'arc, donne un contour bien fermé : l'extrusion ne fait plus disparaître la pièce.
 - **Balayage** d'un profil le long d'une ligne, d'un arc ou d'une **spline**.
+- **Lissage** : une forme tendue entre plusieurs contours fermés (les sections) dessinés sur des plans différents.
+  - Surface lisse, ou faces droites d'une section à la suivante ; ajout ou enlèvement de matière.
+  - Les sections se rangent dans l'ordre dans le panneau ; on peut en ajouter, en retirer, les remonter.
+  - Même nombre de côtés dans chaque section = chaque côté suit le sien.
 - **Perçage** simple, lamé, fraisé, **alésé** (fond plat avec ou sans perçage, ou débouchant ; classe ISO 286 : H7… ; jeu de l'avant-trou en jeu ou en Ø) ou **taraudé**, débouchant ou borgne ; fond borgne en **pointe 140°** par défaut (118°, 135°, 90° ou fond plat au choix). Fin du trou et longueur filetée **jusqu'à une face**, avec **décalage** `+1` / `-1` mm (dans un assemblage, aussi une face, une arête ou un sommet d'une autre pièce).
   - Taraudages des corps de douilles Ensat 302 aussi proposés : M4,5×0,5, M5×0,5, M6,5×0,75, M9×1, M26×1,5.
   - Filetages : **métrique ISO**, **ANSI UNC / UNF**, **gaz G, Rc et NPT**.

@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.18.0';
+const APP_VER='V1.19.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -565,6 +565,7 @@ let viewUserMoved=false; // l'utilisateur a piloté la caméra (glisser/roulette
 let occBaseMsg='OCCT : état inconnu',occEngineMsg='—';
 function occStatus(){try{$('occtState').textContent=occBaseMsg+' · Moteur : '+occEngineMsg;}catch(e){}}
 async function occtFinishBoot(){
+  occtAttente=false;
   occtReady=!!(occt&&occt.BRepPrimAPI_MakeBox_2&&occt.BRepFilletAPI_MakeFillet);
   occBaseMsg=occtReady
     ?'OCCT : prêt — prismes exacts, booléens Fuse/Cut, congés toutes arêtes, STEP.'
@@ -5283,7 +5284,7 @@ function occBodyOfFeat(f){return (f&&f.body&&doc.bodies.some(e=>e.id===f.body))?
 // V0.15.12 : DÉCOUPE MULTI-CORPS. Une découpe (poche, perçage, révolution en retrait) peut viser,
 // en plus de son corps, d'autres corps (f.cutBodies) : elle est alors rejouée dans chacun, à sa
 // place dans la timeline — comme « Objets à découper » de Fusion.
-function occIsCutFeat(f){return !!f&&(f.type==='hole'||((f.type==='extrude'||f.type==='revolve'||f.type==='sweep')&&(f.op||'add')==='cut'));}
+function occIsCutFeat(f){return !!f&&(f.type==='hole'||((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft')&&(f.op||'add')==='cut'));}
 function occCutExtraBodies(f){
   if(!occIsCutFeat(f)||!Array.isArray(f.cutBodies))return [];
   const own=occBodyOfFeat(f);
@@ -12388,6 +12389,7 @@ function featSig(f){
     const sk=doc.sketches.find(x=>x.id===f.sketchId),pk=doc.sketches.find(x=>x.id===f.pathId);
     s+='|'+f.sketchId+'|'+(sk?skSig(sk):'?')+'|pa'+f.pathId+'|'+(pk?skSig(pk):'?');
   }
+  if(f.type==='loft')s+='|'+(f.ruled?1:0)+loftIds(f).map(id=>{const k=doc.sketches.find(x=>x.id===id);return'|'+id+'|'+(k?skSig(k):'?');}).join(''); // Lissage (75-lissage) : toutes ses sections
   if(f.type==='extrude'||f.type==='revolve'){
     s+='|'+f.sketchId;
     const sk=doc.sketches.find(x=>x.id===f.sketchId);s+='|'+(sk?skSig(sk):'?');
@@ -12603,7 +12605,7 @@ function occFantomeGeo(key,mk){
 // copie avant de s'en servir.
 const occEmprunts=new WeakSet();
 // types de fonction qui ont une branche dans le rejeu d'un corps (les autres ne lisent pas le solide)
-const OCC_TYPES_REJEU={xfillet:1,xmove:1,xdelface:1,bmove:1,bscale:1,bcopy:1,bmirror:1,xsplit:1,xdraft:1,xshell:1,xthread:1,gear:1,import:1,combine:1,extrude:1,revolve:1,sweep:1,hole:1};
+const OCC_TYPES_REJEU={xfillet:1,xmove:1,xdelface:1,bmove:1,bscale:1,bcopy:1,bmirror:1,xsplit:1,xdraft:1,xshell:1,xthread:1,gear:1,import:1,combine:1,extrude:1,revolve:1,sweep:1,loft:1,hole:1};
 function occCkPrise(ck){
   if(!ck)return null;
   try{
@@ -12646,7 +12648,7 @@ function* occReplayBodyGen(bid,list){
   };
   const outilDe=(f,cle)=>{ // solide d'une extrusion, révolution, balayage ou perçage (gardé, occToolCk)
     let r=occToolCkGet(cle);
-    if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(cle,r);}
+    if(!r){r=(f.type==='revolve')?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):f.type==='loft'?occShapeOfLoft(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));occToolCkPut(cle,r);}
     return r;
   };
   let suiteF=null; // fin d'une étape, à jouer par tranches (rejeu de fond)
@@ -12656,7 +12658,7 @@ function* occReplayBodyGen(bid,list){
     // fonctions sans branche ci-dessous (répétition, retrait de corps…) : le solide n'est pas lu, pas de copie
     // idem pour une échelle / copie « nouveau corps » rejouée dans le corps SOURCE (elle n'y fait rien)
     const ailleurs=(f.type==='bscale'||f.type==='bcopy')&&(()=>{const nbs=occNewBodies(f);return !!nbs[0]&&nbs.indexOf(bid)<0;})();
-    if(result&&occEmprunts.has(result)&&OCC_TYPES_REJEU[f.type]&&!ailleurs){const outil=f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole';
+    if(result&&occEmprunts.has(result)&&OCC_TYPES_REJEU[f.type]&&!ailleurs){const outil=f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole';
       if(!occCkGet(ckKey)||(outil&&!occToolCk.has(ckKey)))aMoi();}
     if(f.type==='xfillet'){
       if(!result){msgs.push(`${f.name} : aucun volume à congédier — ignoré`);return;}
@@ -12937,7 +12939,7 @@ function* occReplayBodyGen(bid,list){
       occCkPut(ckKey,()=>occShapeCopy(result));
       return;
     }
-    if(f.type!=='extrude'&&f.type!=='revolve'&&f.type!=='sweep'&&f.type!=='hole')return; // sweep : 75-balayage ; hole : fonction Perçage (src/76), toujours une découpe
+    if(f.type!=='extrude'&&f.type!=='revolve'&&f.type!=='sweep'&&f.type!=='loft'&&f.type!=='hole')return; // sweep : 75-balayage ; hole : fonction Perçage (src/76), toujours une découpe
     // Pour une découpe « à travers tout », l'étendue se mesure sur le solide DÉJÀ reconstruit
     // (tout ce qui précède dans la timeline) — jamais sur l'affichage de l'édition précédente.
     occThroughBase=(((f.type==='extrude'&&f.through)||f.type==='hole')&&result)?result:null; // perçage : débouchant / prochaine face
@@ -12953,7 +12955,7 @@ function* occReplayBodyGen(bid,list){
       // Isolation : UNE esquisse fautive ne fait plus basculer tout le solide en maillage.
       msgs.push(`${f.name} : exclu de l'exact (${err.message})`);
       try{
-        const gl=(f.type==='revolve')?legacyRevolveGeos(f,msgs):(f.type==='sweep'?legacySweepGeos(f,msgs):(f.type==='hole'?legacyHoleGeos(f,msgs):legacyPrismGeos(f,msgs)));
+        const gl=(f.type==='revolve')?legacyRevolveGeos(f,msgs):(f.type==='sweep'?legacySweepGeos(f,msgs):f.type==='loft'?legacyLoftGeos(f):(f.type==='hole'?legacyHoleGeos(f,msgs):legacyPrismGeos(f,msgs)));
         gl.forEach(g=>ghostShapes.push({geo:g,orphan:true,inexact:f.name,fid:f.id}));
       }catch(e2){msgs.push(`${f.name} : même le maillage échoue (${e2.message})`);}
       return;
@@ -15669,7 +15671,7 @@ function tlHostFeatureOfSketch(sk){
   // Fonction « propriétaire » d'une esquisse : la première extrusion/révolution qui
   // l'utilise (ordre timeline), sinon l'hôte de face (esquisse posée sur face).
   if(!sk)return null;
-  const users=doc.features.filter(f=>((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole')&&f.sketchId===sk.id)||(f.type==='sweep'&&f.pathId===sk.id));
+  const users=doc.features.filter(f=>((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole')&&skUsedBy(f,sk.id)));
   if(users.length)return users.sort((a,b)=>doc.features.indexOf(a)-doc.features.indexOf(b))[0];
   if(sk.host&&sk.host.feat){const h=doc.features.find(f=>f.id===sk.host.feat);if(h)return h;}
   return null;
@@ -15754,6 +15756,7 @@ function rebuild(pass){
   // V1.8.10 : Ctrl+Z après une suppression définitive de pièces d'un STEP — l'import est relu depuis la bonne source
   if(!pass&&!rebuildDepth){try{if(typeof importSrcCoherent==='function')importSrcCoherent();}catch(e){}}
   if(!pass&&buildKeyUpToDate())return;
+  if(!rebuildDepth&&loftAttendNoyau()){occtRejeuRemis=true;try{faceEl.textContent='Chargement du noyau — la pièce s’affiche ensuite…';}catch(e){}return;}
   if(!pass&&!rebuildDepth&&occHas())occPileRemettre();
   // Mode « fraîcheur » : on jette les points de contrôle AVANT le rejeu, donc chaque
   // modification reconstruit le modèle depuis zéro — aucun sous-ensemble n'est réemployé
@@ -15876,12 +15879,12 @@ function rebuildInner2(projPass){
   // Phase 1 : construit chaque prisme en coordonnées monde (sans l'afficher encore)
   const jobs=[]; // {f, geos:[BufferGeometry monde], ghost?:false}
   tlActiveList().filter(f=>f.visible!==false).forEach(f=>{
-    if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole'){
+    if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole'){
       try{
-        const geos=(f.type==='revolve')?legacyRevolveGeos(f,filWarn):(f.type==='sweep'?legacySweepGeos(f,filWarn):(f.type==='hole'?legacyHoleGeos(f,filWarn):legacyPrismGeos(f,filWarn)));
+        const geos=(f.type==='revolve')?legacyRevolveGeos(f,filWarn):(f.type==='sweep'?legacySweepGeos(f,filWarn):f.type==='loft'?legacyLoftGeos(f):(f.type==='hole'?legacyHoleGeos(f,filWarn):legacyPrismGeos(f,filWarn)));
         if(geos.length)jobs.push({f,geos});
       }catch(e){
-        const quoi=(f.type==='revolve')?'révolution impossible':(f.type==='sweep'?'balayage impossible':'extrusion impossible');
+        const quoi=(f.type==='revolve')?'révolution impossible':(f.type==='sweep'?'balayage impossible':f.type==='loft'?'lissage impossible':'extrusion impossible');
         let msg=`${f.name} : ${quoi} — ${e.message}. Ouvrez l'esquisse : les bouts ouverts sont en rouge, bouton « Refermer ».`;
         faceEl.textContent+=(faceEl.textContent?'\n':'')+msg;
       }
@@ -16344,7 +16347,7 @@ function regenCol(kind,o){
   try{const k=tlbSvgKey({kind,o});if(k&&TLB_COL[k[1]])return TLB_COL[k[1]];}catch(e){}
   return kind==='sketch'?'#ff9f0a':'#64d2ff';
 }
-function regenSketchIds(f){const o=[];if(f.sketchId)o.push(f.sketchId);if(f.pathId&&f.pathId!==f.sketchId)o.push(f.pathId);return o;}
+function regenSketchIds(f){return[...new Set(featSketchIds(f))];}
 function regenWarm(why,tout){
   // Promesse → true si la préchauffe est allée au bout. La barre reste affichée (« Affichage du
   // modèle… ») pour le rejeu final : l'appelant appelle regenUiHide() après son rebuild().
@@ -17166,6 +17169,7 @@ function featIconOf(f){
   if(f.orjRing)return '⭕'; // joint torique, corps séparé (76-joint-torique)
   if(f.orj)return '◎'; // gorge de joint torique
   if(f.type==='revolve')return (f.op||'add')==='cut'?'◔':'◍';
+  if(f.type==='loft')return (f.op||'add')==='cut'?'◫':'⧗';
   if(f.type==='sweep')return (f.op||'add')==='cut'?'≋':'〰';
   if(f.type==='hole')return '⊚';
   if(f.kwKey)return '🔑'; // clavette, corps séparé (76-clavette)
@@ -17201,8 +17205,8 @@ function skIsRepCopy(sk){
   const F=doc.features||[];
   return !!sk&&F.some(f=>f.repeatId&&skUsedBy(f,sk.id))&&!F.some(f=>!f.repeatId&&skUsedBy(f,sk.id));
 }
-// Une fonction peut porter DEUX esquisses : le balayage a son profil (sketchId) et son chemin (pathId).
-function skUsedBy(f,id){return f.sketchId===id||f.pathId===id;}
+// Une fonction peut porter DEUX esquisses : le balayage a son profil (sketchId) et son chemin (pathId) ; un lissage en a autant que de sections (75).
+function skUsedBy(f,id){return f.sketchId===id||f.pathId===id||(f.type==='loft'&&Array.isArray(f.secs)&&f.secs.indexOf(id)>=0);}
 function repCanFeature(id){
   const f=doc.features.find(x=>x.id===id);
   if(!f)return false;
@@ -17213,7 +17217,7 @@ function repCanFeature(id){
   // suppression de face ; puis balayages. Restent exclues les opérations de CORPS ENTIER (coque, scission,
   // combinaison, déplacement de corps, import) : les répéter n'a pas de sens géométrique.
   if(f.type==='xfillet'&&f.mode3f)return false; // V1.3.10 : congé 3 faces, pas encore répétable (faces à transformer)
-  return ['extrude','revolve','sweep','hole','xfillet','xdraft','xmove','xdelface'].includes(f.type);
+  return ['extrude','revolve','sweep','loft','hole','xfillet','xdraft','xmove','xdelface'].includes(f.type);
 }
 // Antériorité (43) : une répétition ne répète que ce qui la PRÉCÈDE — fonctions placées avant
 // elle, ou, à la création (rp absent), avant son point d'insertion (marqueur de temps).
@@ -17230,6 +17234,7 @@ function repCanFeatureHint(f){
   if(f.type==='extrude')return((f.op||'add')==='cut'?'Découpe':'Plot')+' · '+(+f.distance||0).toFixed(2)+' mm';
   if(f.type==='revolve')return revolveName(f);
   if(f.type==='sweep')return sweepName(f);
+  if(f.type==='loft')return loftName(f);
   if(f.type==='hole'&&f.kind==='ream')return 'Perçage alésé · Ø'+holeNorm(f).reamD+' '+(f.reamTol||'H7');
   if(f.type==='hole'&&f.kind==='step')return 'Double perçage · Ø'+holeNorm(f).stD+' ↧'+holeNorm(f).stH+' + Ø'+(+f.d||0);
   if(f.type==='hole')return 'Perçage · Ø'+(+f.d||0)+(f.thread&&f.thread.size?' · taraudé '+f.thread.size+(f.thread.lh?'-LH':''):'')+(f.kind&&f.kind!=='simple'?' · '+f.kind:'');
@@ -17489,7 +17494,7 @@ function repFaceOrd(shape,face){
 }
 function repFeatPreviewGeos(f){
   const out=[];
-  if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole'){
+  if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole'){
     let ok=false;
     if(typeof occHas==='function'&&occHas()){
       let r=null;
@@ -17499,7 +17504,7 @@ function repFeatPreviewGeos(f){
       const thr0=occThroughBase;
       if(typeof occLive!=='undefined'&&occLive&&occLive.shape)occThroughBase=occLive.shape;
       try{
-        r=f.type==='revolve'?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));
+        r=f.type==='revolve'?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):f.type==='loft'?occShapeOfLoft(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));
         out.push({geo:occTessellate(r.shape,0.3,0.4),mw:null});ok=true;
       }catch(e){}
       finally{occThroughBase=thr0;}
@@ -17507,7 +17512,7 @@ function repFeatPreviewGeos(f){
     }
     if(!ok){
       try{
-        const gl=f.type==='revolve'?legacyRevolveGeos(f,[]):(f.type==='sweep'?legacySweepGeos(f,[]):(f.type==='hole'?legacyHoleGeos(f,[]):legacyPrismGeos(f,[])));
+        const gl=f.type==='revolve'?legacyRevolveGeos(f,[]):(f.type==='sweep'?legacySweepGeos(f,[]):f.type==='loft'?legacyLoftGeos(f):(f.type==='hole'?legacyHoleGeos(f,[]):legacyPrismGeos(f,[])));
         (gl||[]).forEach(g=>{if(g&&g.isBufferGeometry)out.push({geo:g,mw:null});});
       }catch(e){}
     }
@@ -17859,8 +17864,8 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
   // créer un nouveau — les fonctions qui pointent vers cette instance restent valides.
   const nf=JSON.parse(JSON.stringify(f));delete nf._m;delete nf._mesh;
   nf.visible=true;nf._src=f.id;
-  const target=reuse?reuse.id:uid({xfillet:'xf',hole:'ho',xdraft:'dr',revolve:'rv',sweep:'sw',xmove:'mv',xdelface:'df'}[f.type]||'ex');
-  if(f.type==='extrude'||f.type==='hole'||f.type==='revolve'||f.type==='sweep'){ // perçage : son esquisse de centres est clonée / transformée comme un profil
+  const target=reuse?reuse.id:uid({xfillet:'xf',hole:'ho',xdraft:'dr',revolve:'rv',sweep:'sw',loft:'lf',xmove:'mv',xdelface:'df'}[f.type]||'ex');
+  if(f.type==='extrude'||f.type==='hole'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'){ // perçage : son esquisse de centres est clonée / transformée comme un profil
     const sk=doc.sketches.find(s=>s.id===f.sketchId);if(!sk)return null;
     featMap[f.id]=target; // AVANT l'esquisse : l'hôte (feat) de l'esquisse se remappe sur l'instance
     const reuseSk=reuse?doc.sketches.find(s=>s.id===reuse.sketchId):null;
@@ -17872,6 +17877,12 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
       const pk=doc.sketches.find(s=>s.id===f.pathId);if(!pk)return null;
       const reusePk=reuse?doc.sketches.find(s=>s.id===reuse.pathId):null;
       nf.pathId=repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
+    }
+    if(f.type==='loft'){ // toutes les sections suivent la copie
+      const secs=(f.secs||[]).map((id,k)=>{const q=doc.sketches.find(s=>s.id===id);
+        return q?repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),reuse?doc.sketches.find(s=>s.id===(reuse.secs||[])[k]):null):null;});
+      if(secs.some(x=>!x))return null;
+      nf.secs=secs;
     }
     if(nf.upto&&nf.upto.ex){if(featMap[nf.upto.ex])nf.upto.ex=featMap[nf.upto.ex];else nf.upto=null;}
     if(f.type==='revolve'){
@@ -18010,7 +18021,7 @@ function repGenChildren(rp){
   const olds=doc.features.filter(f=>f.repeatId===rp.id);
   const dropSketch=cid=>{
     const f=doc.features.find(x=>x.id===cid);if(!f)return;
-    [f.sketchId,f.pathId].filter(Boolean).forEach(id=>{
+    featSketchIds(f).forEach(id=>{
       if(!doc.features.some(x=>x.id!==f.id&&skUsedBy(x,id)))doc.sketches=doc.sketches.filter(s=>s.id!==id);
     });
   };
@@ -18138,7 +18149,7 @@ function repRemoveRepeat(rp){
   if(!rp||rp.type!=='repeat')return;
   const kids=doc.features.filter(f=>f.repeatId===rp.id);
   doc.features=doc.features.filter(f=>f.id!==rp.id&&f.repeatId!==rp.id);
-  kids.forEach(f=>[f.sketchId,f.pathId].filter(Boolean).forEach(id=>{
+  kids.forEach(f=>featSketchIds(f).forEach(id=>{
     if(!doc.features.some(x=>skUsedBy(x,id)))doc.sketches=doc.sketches.filter(s=>s.id!==id);
   }));
   if(rp.bodyMap)Object.keys(rp.bodyMap).forEach(k=>repDropBody(rp.bodyMap[k])); // corps neufs des exemplaires
@@ -18257,7 +18268,7 @@ function docSanitise(){
     if(f.type!=='repeat'||f.q)return;f.q=1;
     if(f.mode==='circ'&&Math.abs(+f.angle||360)>=360-1e-9&&f.copies>=2){f.copies--;cap++;try{repGenChildren(f);}catch(e){}}
   });
-  const used=new Set(doc.features.map(f=>f.sketchId).concat(doc.features.map(f=>f.pathId)).filter(Boolean));
+  const used=new Set([].concat(...doc.features.map(featSketchIds)));
   doc.sketches=(doc.sketches||[]).filter(x=>{
     if(used.has(x.id))return true;
     if(repCloneSkName(x)){sk++;return false;}
@@ -18772,7 +18783,7 @@ function treeDeleteSel(){
   const cgIds=lot.filter(id=>(doc.cgeo||[]).some(c=>c.id===id));
   // une esquisse emporte les fonctions tracées dessus (comme le menu clic droit)
   const ids=lot.filter(id=>doc.features.some(f=>f.id===id));
-  doc.features.forEach(f=>{if(f.sketchId&&skIds.indexOf(f.sketchId)>=0&&ids.indexOf(f.id)<0)ids.push(f.id);});
+  doc.features.forEach(f=>{if((f.type==='loft'?featSketchIds(f).some(id=>skIds.indexOf(id)>=0):f.sketchId&&skIds.indexOf(f.sketchId)>=0)&&ids.indexOf(f.id)<0)ids.push(f.id);});
   const e3Ids=lot.filter(id=>e3Get(id)); // esquisses 3D
   if(!ids.length&&!skIds.length&&!cgIds.length){if(e3Ids.length)e3Delete(e3Ids);return;}
   const noms=id=>{const f=doc.features.find(x=>x.id===id)||(doc.sketches||[]).find(x=>x.id===id)||(doc.cgeo||[]).find(x=>x.id===id)||e3Get(id);return f?f.name:id;};
@@ -18905,7 +18916,7 @@ const REP_OPS=[['join','➕ Unir','Les copies s’unissent au corps de leur sour
 function repNewBodyEmpty(rp){
   if(!repIsNewBody(rp))return false;
   const B=repExpandSources((rp.base||[]).map(id=>doc.features.find(x=>x.id===id)).filter(Boolean),new Set([rp.id]));
-  return B.length>0&&!B.some(f=>(f.type==='extrude'||f.type==='revolve'||f.type==='sweep')&&(f.op||'add')!=='cut');
+  return B.length>0&&!B.some(f=>(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft')&&(f.op||'add')!=='cut');
 }
 function repPathPickBtn(D,changed,cur){
   // 🎯 : départ choisi à la souris sur la courbe guide, dans la vue 3D (41-profil-choix-point)
@@ -19407,6 +19418,7 @@ function renderProps(){
       :f.type==='hole'?'Perçage'
       :f.type==='revolve'?'Révolution'
       :f.type==='sweep'?'Balayage'
+      :f.type==='loft'?'Lissage'
       :f.type==='combine'?'Combiner'
       :f.type==='gear'?'Fonction'
       :'Import';
@@ -19630,6 +19642,7 @@ function renderProps(){
     /* — révolution — V0.8.0 : fenêtre dynamique (71-fenetre-dynamique) */
     if(f.type==='revolve'){ if(f.orj)orjPanel(p,f);else if(f.orjRing)orjRingPanel(p,f);else fdynRevolvePanel(p,f); } // joint torique : 76-joint-torique
     if(f.type==='sweep'){ sweepPanel(p,f); } // 75-balayage
+    if(f.type==='loft'){ loftPanel(p,f); } // 75-lissage
     if(f.type==='import'&&f.derive)derProps(p,f); // V0.47.0 : corps dérivé (52)
     if(f.type==='import'){ importColorsPanel(p,f,pRow,pSel,pNote); } // STEP multi-corps : couleur par pièce / occurrence (90)
     /* — extrusion — */
@@ -19843,7 +19856,7 @@ function tlbSteps(){
   (doc.sketches||[]).forEach((sk,k)=>{
     if(skIsRepCopy(sk))return; // copie d'une répétition : comme ses fonctions d'instance, hors du fil
     const h=tlHostFeatureOfSketch(sk);let key;
-    if(h&&(h.sketchId===sk.id||h.pathId===sk.id))key=4*at(h.id)+1;                                  // consommée : juste avant sa fonction
+    if(h&&skUsedBy(h,sk.id))key=4*at(h.id)+1;                                  // consommée : juste avant sa fonction
     else{
       // pas encore consommée : à sa place de création (sk.at), jamais avant ce qui la porte
       const support=sk.plane==='CG'&&sk.cg&&cgKey[sk.cg.id]!=null?cgKey[sk.cg.id]:(h?4*at(h.id)+3:null);
@@ -19939,6 +19952,7 @@ function tlbSvgKey(s){
   switch(f.type){
     case 'extrude':return ['extrude',cut?'cut':'add',cut];
     case 'revolve':return ['revolve',cut?'cut':'add',cut];
+    case 'loft':return ['loft',cut?'cut':'add',cut];
     case 'sweep':return ['sweep',cut?'cut':'add',cut];
     case 'hole':return ['hole','cut'];
     case 'xthread':return ['thread','mod'];
@@ -20127,7 +20141,7 @@ function tlbDragFeatOf(s){
   if(s.kind==='feature')return s.o.repeatId?null:s.o;
   if(s.kind!=='sketch')return null;
   let h=null;try{h=tlHostFeatureOfSketch(s.o);}catch(e){}
-  return h&&!h.repeatId&&(h.sketchId===s.id||h.pathId===s.id)?h:null;
+  return h&&!h.repeatId&&skUsedBy(h,s.id)?h:null;
 }
 function tlbDragStart(S,i,e){
   if(e.button)return;
@@ -21004,7 +21018,7 @@ function treeFeatMoveTo(id,targetId){
 // place dans l'ordre de rejeu ; une étape d'annulation. Seules les fonctions qui ne visent pas des
 // faces ou arêtes précises de leur corps : extrusion, révolution, perçage (un congé, une
 // dépouille, une coque, une répétition, une combinaison y perdraient leurs références).
-const TREE_TO_BODY=['extrude','revolve','sweep','hole'];
+const TREE_TO_BODY=['extrude','revolve','sweep','loft','hole'];
 function treeFeatToBody(id,bodyId){
   const f=doc.features.find(x=>x.id===id),b=(doc.bodies||[]).find(x=>x.id===bodyId);
   if(!f||!b||f.repeatId||f.body===bodyId)return false;
@@ -21157,7 +21171,8 @@ function antSketchUsers(F){
   // esquisse → PREMIÈRE fonction de F qui la consomme (extrusion, révolution, perçage)
   const m=new Map();
   F.forEach(f=>{if(f&&(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole')&&f.sketchId&&!m.has(f.sketchId))m.set(f.sketchId,f);
-    if(f&&f.type==='sweep'&&f.pathId&&!m.has(f.pathId))m.set(f.pathId,f);}); // chemin du balayage
+    if(f&&f.type==='sweep'&&f.pathId&&!m.has(f.pathId))m.set(f.pathId,f);
+    if(f&&f.type==='loft')featSketchIds(f).forEach(id=>{if(!m.has(id))m.set(id,f);});}); // chemin du balayage
   return m;
 }
 function antAnchorSketches(o,out,prof){
@@ -21203,7 +21218,7 @@ function antDeps(f,F,users){
   if((f.type==='xfillet'||f.type==='fillet')&&f.target)add(f.target,'fonction visée');
   if(f.upto&&f.upto.ex)add(f.upto.ex,'cible « jusqu’à »');
   // le profil et, pour un balayage, le chemin : les deux esquisses portent les mêmes liens
-  [f.sketchId,f.type==='sweep'?f.pathId:null].forEach(skId=>{
+  (f.type==='loft'?featSketchIds(f):[f.sketchId,f.type==='sweep'?f.pathId:null]).forEach(skId=>{
     if(!skId)return;
     const sk=(doc.sketches||[]).find(s=>s.id===skId);
     if(sk&&sk.host&&sk.host.feat)add(sk.host.feat,'face portant l’esquisse « '+(sk.name||sk.id)+' »');
@@ -35223,7 +35238,7 @@ function skConsumerIdx(sk){
   // l'incluait déjà, la détection ne suivait pas).
   if(!sk)return -1;
   return (doc.features||[]).filter(f=>f.visible!==false)
-    .findIndex(f=>((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole')&&f.sketchId===sk.id)||(f.type==='sweep'&&f.pathId===sk.id));
+    .findIndex(f=>((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole')&&skUsedBy(f,sk.id)));
 }
 function skFadeSaveRestore(){
   // Remet les opacités d'origine mémorisées par skApplyFade (idempotent).
@@ -36169,7 +36184,7 @@ function skBuildRefs(){
   skEdit._refs=[];skEdit._ghost=[];skEdit._refNote='';skEdit._fade=null;skAnteriorEdges=null;_skPlCache=null;skPlHover=null;_skpCache=null;
   const feats=doc.features.filter(f=>f.visible!==false);
   const idx=skConsumerIdx(skEdit);
-  const geomLater=arr=>arr.some(f=>f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='xfillet'||f.type==='fillet');
+  const geomLater=arr=>arr.some(f=>f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='xfillet'||f.type==='fillet');
   const dropGhost=()=>{ if(skAnteriorGhost){ try{scene.remove(skAnteriorGhost); skAnteriorGhost.geometry.dispose();}catch(e){} skAnteriorGhost=null; } };
   if(idx<0){
     try{
@@ -43311,9 +43326,9 @@ function skRedefStart(id){
   skRedef={id};
   let c=null;try{c=tlHostFeatureOfSketch(sk);}catch(e){}
   // l'esquisse posée sur une face, la fonction « hôte » est AVANT elle : seule la consommatrice compte
-  const users=(doc.features||[]).filter(f=>f.sketchId===sk.id||f.pathId===sk.id);
+  const users=(doc.features||[]).filter(f=>skUsedBy(f,sk.id));
   if(users.length)c=users[0];
-  if(c&&c.sketchId!==sk.id&&c.pathId!==sk.id)c=null;
+  if(c&&!skUsedBy(c,sk.id))c=null;
   if(c&&tlEditLock(c))rebuild();
   skRedefHelp();
 }
@@ -47015,6 +47030,7 @@ const MF_OPS_PIECES={
                   (+ construction:true) — coordonnées dans le plan, offset le long de sa normale
      {op:'extrude', sketch, distance, cut, symmetric, name}
      {op:'revolve', sketch, axis:'X'|'Y'|'Z', angle, cut, name}
+     {op:'loft', sketches:[ids], ruled, cut, name}       lissage entre sections, dans l'ordre
      {op:'config', name}                                 active une configuration (52)
      {op:'info'}                                         état : fonctions, paramètres, corps (volume, centre, boîte)
      {op:'undo'}
@@ -47024,7 +47040,7 @@ const MF_OPS_PIECES={
    Pilotage : le pont (🔌, menu Projet) relie la page à un serveur local (tools/mcp-conceptcad.cjs,
    serveur MCP) par WebSocket sur 127.0.0.1 — seulement quand l'utilisateur le demande. */
 // V0.94.0 : + les gestes de pièce complète de 53-scripts-pieces.js (congé, chanfrein, perçage, coque…)
-const MF_SCRIPT_OPS=['new','param','sketch','extrude','revolve','config','info','undo'].concat(Object.keys(MF_OPS_PIECES).filter(k=>k[0]!=='_'));
+const MF_SCRIPT_OPS=['new','param','sketch','extrude','revolve','loft','config','info','undo'].concat(Object.keys(MF_OPS_PIECES).filter(k=>k[0]!=='_'));
 function mfNum(v,what){const n=+v;if(!isFinite(n))throw new Error(what+' : nombre attendu ('+JSON.stringify(v)+')');return n;}
 function mfSketchFind(ref,ids){
   if(ref==null)return null;const r=String(ref);
@@ -47113,6 +47129,13 @@ function mfScriptRun(script){
         }
         sk.visible=false;addFeature(f);if(c.id!=null)ids[String(c.id)]=f.id;
         changed=true;results.push({op:c.op,id:f.id,name:f.name});return;
+      }
+      if(c.op==='loft'){ // V1.19.0 : lissage entre sections (75-lissage)
+        const S=(Array.isArray(c.sketches)?c.sketches:[]).map(r=>{const k=mfSketchFind(r,ids);if(!k)throw new Error('loft : esquisse « '+r+' » introuvable');return k.id;});
+        const o={type:'loft',sketchId:S[0],secs:S.slice(1),op:c.cut?'cut':'add',ruled:!!c.ruled,name:c.name?String(c.name):''};
+        const ck=loftCheck(o);if(!ck.ok)throw new Error('loft : '+ck.msg);
+        const f=loftCreate(o);if(c.id!=null)ids[String(c.id)]=f.id;
+        changed=true;results.push({op:'loft',id:f.id,name:f.name});return;
       }
       if(c.op==='config'){
         const C=typeof cfgOf==='function'&&cfgOf();const row=C&&C.rows.find(r=>r.name===c.name||r.id===c.name);
@@ -51319,7 +51342,7 @@ function extPickFaceCommit(e){
      · OK / ANNULER / Échap : Annuler remet le document EXACTEMENT comme à l'ouverture de la fenêtre
        (création : la fonction disparaît) et retire les étapes d'annulation prises entre-temps. */
 let fdyn=null; // session : {id, type, snap, len, isNew}
-const FDYN_TYPES={revolve:1,sweep:1,hole:1,xfillet:1};
+const FDYN_TYPES={revolve:1,sweep:1,loft:1,hole:1,xfillet:1};
 function fdynFeature(){
   if(typeof sel==='undefined'||!sel||sel.kind!=='feature')return null;
   const f=(doc.features||[]).find(x=>x&&x.id===sel.id);
@@ -51337,6 +51360,7 @@ function fdynRename(f){
     if(f.orj||f.orjRing)return; // joint torique : nom donné par orjSync
     if(f.type==='revolve')f.name=revolveName(f);
     else if(f.type==='sweep')f.name=sweepName(f);
+    else if(f.type==='loft'){if(/^Lissage (\(découpe\) )?·/.test(f.name||'Lissage ·'))f.name=loftName(f);}
     else if(f.type==='hole')f.name=holeName(f);
     else if(f.type==='xfillet')f.name=xFeatName(f);
   }catch(e){}
@@ -52134,6 +52158,240 @@ function sweepPanel(p,f){
   fdynSec(p,'Profil (fermé)',sweepSkSelect(f.sketchId,v=>fdynSet('profil de « '+f.name+' »',g=>{g.sketchId=v;hide(v);})));
   fdynSec(p,'Chemin',sweepSkSelect(f.pathId,v=>fdynSet('chemin de « '+f.name+' »',g=>{g.pathId=v;hide(v);}),f.sketchId));
   p.appendChild(sweepNote(f));
+  fdynFoot(p,f);
+}
+
+/* ═══════════════ 75-lissage.js — lissage ═══════════════ */
+/* ═══════════════════════════════════════════════════════════════════════════
+   LISSAGE (V1.19.0) — une forme tendue entre plusieurs SECTIONS : des contours fermés
+   dessinés dans des esquisses différentes, sur des plans décalés ou inclinés.
+   Cas d'école : coque, capot, carénage, trémie carré → rond, poignée.
+
+   f = {type:'loft', sketchId (1re section), secs:[esquisses suivantes, dans l'ordre], op:'add'|'cut',
+        ruled:true (faces droites d'une section à la suivante ; sinon surface lisse)}
+   Noyau : BRepOffsetAPI_ThruSections. Les sections passent par skLoopTrace comme un profil
+   d'extrusion ; CheckCompatibility accorde leur sens, leur départ et leur nombre de côtés.
+   Deux sections ayant le même nombre de côtés se répondent côté à côté.
+   Les volumes mesurés (tests/test_lissage.cjs) : tronc de pyramide et cylindre exacts.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+let lfNew=null; // lissage en cours de création (formulaire)
+
+// Toutes les esquisses consommées par une fonction : profil, chemin d'un balayage, sections d'un lissage
+function featSketchIds(f){return f?[f.sketchId,f.pathId].concat(f.type==='loft'&&Array.isArray(f.secs)?f.secs:[]).filter(Boolean):[];}
+function loftIds(f){return[f.sketchId].concat(f.secs||[]).filter(Boolean);}
+function loftName(f){
+  if(!f)return'Lissage';
+  return'Lissage '+(f.op==='cut'?'(découpe) ':'')+'· '+loftIds(f).length+' sections';
+}
+// Contour d'une section → {sk, tr, chain | circle} ou {err}
+function loftSection(id){
+  const sk=doc.sketches.find(s=>s.id===id);
+  if(!sk)return{err:'esquisse d’une section introuvable'};
+  const tr=skLoopTrace(sk),n=tr.solids.length+tr.circlesOut.length;
+  if(!n)return{err:'la section « '+sk.name+' » n’est pas fermée'};
+  if(n>1||(tr.solids[0]&&((tr.solids[0].holes||[]).length))||(tr.circleHoles||[]).length)
+    return{err:'la section « '+sk.name+' » a plusieurs contours — un seul contour fermé par section'};
+  return tr.solids.length?{sk,tr,chain:tr.solids[0].chain}:{sk,tr,circle:tr.circlesOut[0]};
+}
+function loftPts2(s){
+  if(s.circle){const C=s.sk.points[s.circle.pc],o=[];for(let k=0;k<64;k++){const t=Math.PI*2*k/64;o.push({x:C.x+s.circle.r*Math.cos(t),y:C.y+s.circle.r*Math.sin(t)});}return o;}
+  const p=sweepChainPts2D(s.sk,s.tr.pts,s.chain);
+  if(p.length>1&&Math.hypot(p[0].x-p[p.length-1].x,p[0].y-p[p.length-1].y)<1e-6)p.pop();
+  return p;
+}
+function loftCentre(s){
+  const W=loftPts2(s).map(p=>occW(s.sk,p.x,p.y)),c=[0,0,0];
+  W.forEach(w=>{for(let k=0;k<3;k++)c[k]+=w[k]/W.length;});return c;
+}
+// Diagnostic commun (panneau, création, noyau) → {ok, msg, S:[sections]}
+function loftCheck(f){
+  const ids=loftIds(f);
+  if(ids.length<2)return{ok:false,msg:'il faut au moins deux sections (deux esquisses)'};
+  if(new Set(ids).size<ids.length)return{ok:false,msg:'la même esquisse sert deux fois de section'};
+  const S=ids.map(loftSection),b=S.find(s=>s.err);
+  if(b)return{ok:false,msg:b.err};
+  // deux sections de suite dans le même plan : rien à tendre entre elles
+  for(let i=1;i<S.length;i++){
+    const A=sketchBasis(S[i-1].sk),B=sketchBasis(S[i].sk);
+    const par=Math.abs(A.n.x*B.n.x+A.n.y*B.n.y+A.n.z*B.n.z)>1-1e-9;
+    const d=Math.abs((B.o.x-A.o.x)*A.n.x+(B.o.y-A.o.y)*A.n.y+(B.o.z-A.o.z)*A.n.z);
+    if(par&&d<1e-4)return{ok:false,msg:'« '+S[i-1].sk.name+' » et « '+S[i].sk.name+' » sont dans le même plan'};
+  }
+  return{ok:true,msg:'',S};
+}
+// ── solide EXACT (noyau OCCT) ───────────────────────────────────────────────
+function occShapeOfLoft(f){
+  const ck=loftCheck(f);
+  if(!ck.ok)throw new Error(ck.msg);
+  const bins=[],warns=[],cotes=[];
+  const vol=s=>{const G=new occt.GProp_GProps_1();try{occt.BRepGProp.VolumeProperties_1(s,G,false,false,false);return G.Mass();}finally{G.delete();}};
+  try{
+    const ts=occBinPush(bins,new occt.BRepOffsetAPI_ThruSections(true,!!f.ruled,1e-6));
+    ck.S.forEach((s,i)=>{
+      let w;
+      if(s.circle){
+        const C=s.sk.points[s.circle.pc],n=sketchBasis(s.sk).n,q=occW(s.sk,C.x,C.y);
+        const ax=occBinPush(bins,new occt.gp_Ax2_3(occBinPush(bins,new occt.gp_Pnt_3(q[0],q[1],q[2])),occBinPush(bins,new occt.gp_Dir_4(n.x,n.y,n.z))));
+        const me=occBinPush(bins,new occt.BRepBuilderAPI_MakeEdge_8(occBinPush(bins,new occt.gp_Circ_2(ax,s.circle.r))));
+        me.Build();if(!me.IsDone())throw new Error('cercle de section impossible');
+        const mw=occBinPush(bins,new occt.BRepBuilderAPI_MakeWire_1());mw.Add_1(occBinPush(bins,me.Edge()));mw.Build();
+        if(!i)cotes.push({e:occBinPush(bins,mw.Edge()),id:s.circle.id});
+        w=occBinPush(bins,mw.Wire());
+      }else w=occBinPush(bins,occWireFromChain(s.sk,s.tr,s.chain,bins,0,i?null:cotes));
+      ts.AddWire(w);
+    });
+    ts.CheckCompatibility(true);
+    // Degré 3 : au degré d’office (8), la peau ondule entre des sections inégalement espacées
+    // (capot de la 4L : 1044 mm de demi-largeur au lieu de 743)
+    ts.SetMaxDegree(3);
+    ts.Build();
+    if(!ts.IsDone())throw new Error('lissage impossible entre ces sections');
+    let s=ts.Shape();
+    if(!s||s.IsNull())throw new Error('lissage vide');
+    let v=vol(s);
+    if(v<0){const r=s.Reversed();try{s.delete();}catch(e){}s=r;v=-v;}
+    if(!(v>1e-9)){try{s.delete();}catch(e){}throw new Error('lissage sans volume');}
+    nomsPrefixe(nomsPrismeFaces(ts,s,cotes),f.id);
+    const an=new occt.BRepCheck_Analyzer(s,true);
+    try{if(!an.IsValid_2())warns.push('solide douteux : la surface se recoupe entre deux sections (sections trop différentes ou trop proches ?)');}finally{an.delete();}
+    return{shape:s,bins,warnings:warns};
+  }catch(e){occDispose(bins);throw e;}
+}
+// ── noyau en cours de chargement : un modèle à lissages l’attend (le repli maillage figeait la page, V1.19.0) ──
+let occtAttente=false,occtRejeuRemis=false;
+function loftAttendNoyau(){return occtAttente&&!occHas()&&doc.features.some(f=>f.type==='loft');}
+function loftNoyauAbsent(){ // noyau non chargé : le repli maillage reprend la main
+  occtAttente=false;if(!occtRejeuRemis)return;occtRejeuRemis=false;try{builtVersion=-1;builtHash=null;rebuild();}catch(e){}
+}
+// ── repli MAILLAGE (sans noyau) : 96 points par section, faces droites de l'une à l'autre ──
+function legacyLoftGeos(f){
+  const ck=loftCheck(f);
+  if(!ck.ok)throw new Error(ck.msg);
+  const N=96,d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+  const reg=W=>{ // points à pas constant le long du contour
+    const L=[0];for(let i=0;i<W.length;i++)L.push(L[i]+d(W[i],W[(i+1)%W.length]));
+    const o=[],T=L[W.length];let j=0;
+    for(let k=0;k<N;k++){const t=T*k/N;while(j<W.length-1&&L[j+1]<t)j++;
+      const u=(t-L[j])/((L[j+1]-L[j])||1),a=W[j],b=W[(j+1)%W.length];o.push(a.map((v,i)=>v+(b[i]-v)*u));}
+    return o;};
+  const R=[];
+  ck.S.forEach((s,i)=>{
+    let w=reg(loftPts2(s).map(p=>occW(s.sk,p.x,p.y)));
+    if(i){ // sens et départ les plus proches de la section d'avant
+      const c=w.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]),p0=R[i-1],c0=p0.reduce((m,p)=>m.map((v,k)=>v+p[k]/N),[0,0,0]);
+      let best=1e300,bw=w;
+      [w,w.slice().reverse()].forEach(q=>{for(let r=0;r<N;r++){let e=0;
+        for(let k=0;k<N;k+=8){const a=q[(k+r)%N],b=p0[k];for(let x=0;x<3;x++)e+=(a[x]-c[x]-b[x]+c0[x])**2;}
+        if(e<best){best=e;bw=q.slice(r).concat(q.slice(0,r));}}});
+      w=bw;
+    }
+    R.push(w);
+  });
+  const pos=[],idx=[];
+  R.forEach(r=>r.forEach(p=>pos.push(p[0],p[1],p[2])));
+  for(let i=0;i<R.length-1;i++)for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N,c=a+N,e=b+N;idx.push(a,b,e,a,e,c);}
+  [0,R.length-1].forEach(i=>{const c=pos.length/3,m=R[i].reduce((q,p)=>q.map((v,k)=>v+p[k]/N),[0,0,0]);pos.push(m[0],m[1],m[2]);
+    for(let j=0;j<N;j++){const a=i*N+j,b=i*N+(j+1)%N;if(i)idx.push(c,a,b);else idx.push(c,b,a);}});
+  let v=0;for(let i=0;i<idx.length;i+=3){const[a,b,c]=[0,1,2].map(k=>pos.slice(3*idx[i+k],3*idx[i+k]+3));
+    v+=a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]);}
+  if(v<0)for(let i=0;i<idx.length;i+=3){const t=idx[i];idx[i]=idx[i+1];idx[i+1]=t;}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+  return[g];
+}
+// ── CRÉATION ────────────────────────────────────────────────────────────────
+// Sections proposées : les esquisses fermées que rien n'utilise encore, rangées dans l'ordre où
+// elles se suivent dans l'espace (de proche en proche, depuis un bout).
+function loftOrdre(ids){
+  const L=ids.map(id=>({id,s:loftSection(id)})).filter(o=>!o.s.err).map(o=>({id:o.id,c:loftCentre(o.s)}));
+  if(L.length<3)return L.map(o=>o.id);
+  const d=(a,b)=>Math.hypot(a.c[0]-b.c[0],a.c[1]-b.c[1],a.c[2]-b.c[2]);
+  let A=L[0],m=-1;L.forEach((a,i)=>L.forEach((b,j)=>{if(j>i&&d(a,b)>m){m=d(a,b);A=a;}}));
+  const o=[A],R=L.filter(x=>x!==A);
+  while(R.length){const p=o[o.length-1];R.sort((a,b)=>d(a,p)-d(b,p));o.push(R.shift());}
+  return o.map(x=>x.id);
+}
+function loftLibres(){
+  return sweepSketches().filter(s=>!(doc.features||[]).some(f=>skUsedBy(f,s.id))&&!loftSection(s.id).err).map(s=>s.id);
+}
+function askLoft(presetId){
+  if(sweepSketches().length<2){alert('Lissage : il faut au moins deux esquisses fermées (les SECTIONS), sur des plans différents — par exemple des plans de construction décalés.');return;}
+  let ids=loftOrdre(loftLibres());
+  if(presetId&&ids.indexOf(presetId)<0&&!loftSection(presetId).err)ids.unshift(presetId);
+  lfNew={type:'loft',sketchId:ids[0]||null,secs:ids.slice(1),op:'add',ruled:false};
+  sel={kind:null,id:null};renderNewLoft();
+  try{faceEl.textContent='Lissage : choisissez les sections dans l’ordre, puis Créer.';}catch(e){}
+}
+function loftSetIds(f,ids){f.sketchId=ids[0]||null;f.secs=ids.slice(1);}
+function loftSecList(f,set){
+  // liste ordonnée : monter, retirer, et ajouter une section
+  const box=document.createElement('div'),ids=loftIds(f);
+  ids.forEach((id,i)=>{
+    const r=document.createElement('div');r.className='pnl-row';
+    const l=document.createElement('label');l.textContent=(i+1)+'. '+skName(id);r.appendChild(l);
+    const b=(t,tt,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=t;x.title=tt;x.onclick=fn;r.appendChild(x);};
+    if(i)b('↑','Passer cette section avant la précédente',()=>{const n=ids.slice();n.splice(i-1,2,ids[i],ids[i-1]);set(n);});
+    b('✕','Retirer cette section',()=>set(ids.filter(x=>x!==id)));
+    box.appendChild(r);
+  });
+  const reste=sweepSketches().filter(s=>ids.indexOf(s.id)<0);
+  if(reste.length){
+    const s=document.createElement('select');s.innerHTML='<option value="">＋ ajouter une section…</option>';
+    reste.forEach(k=>{const o=document.createElement('option');o.value=k.id;o.textContent=k.name;s.appendChild(o);});
+    s.onchange=()=>{if(s.value)set(ids.concat(s.value));};box.appendChild(s);
+  }
+  return box;
+}
+function loftRuledSel(f,set){
+  return extSeg([['lisse','◠','Lisse','Surface continue qui passe par toutes les sections'],['droit','∧','Droit','Faces droites d’une section à la suivante']],f.ruled?'droit':'lisse',v=>set(v==='droit'));
+}
+function loftNote(f){
+  const n=document.createElement('div');n.className='pnl-note';n.style.marginTop='6px';
+  const ck=loftCheck(f);n.textContent=ck.ok?'✓ '+ck.S.length+' sections':'⚠ '+ck.msg;return n;
+}
+function renderNewLoft(){
+  if(!lfNew)return;
+  const p=$('props');p.innerHTML='';
+  const h=document.createElement('div');h.className='pnl-h';h.textContent='Lissage';p.appendChild(h);
+  fdynSec(p,'Opération',extSeg([['add','➕','Plot','Ajoute de la matière'],['cut','➖','Poche','Retire de la matière']],lfNew.op,v=>{lfNew.op=v;renderNewLoft();}));
+  fdynSec(p,'Sections (dans l’ordre)',loftSecList(lfNew,ids=>{loftSetIds(lfNew,ids);renderNewLoft();}));
+  fdynSec(p,'Surface',loftRuledSel(lfNew,v=>{lfNew.ruled=v;renderNewLoft();}));
+  p.appendChild(loftNote(lfNew));
+  const b=document.createElement('div');b.className='pnl-btns';b.style.marginTop='8px';
+  const ok=document.createElement('button');ok.className='primary';ok.textContent='✔ Créer';ok.onclick=lfNewOk;b.appendChild(ok);
+  const no=document.createElement('button');no.textContent='✖ Annuler';no.onclick=lfNewCancel;b.appendChild(no);
+  p.appendChild(b);
+}
+function loftCreate(o){
+  const f={id:uid('lf'),type:'loft',name:'',sketchId:o.sketchId,secs:(o.secs||[]).slice(),op:o.op==='cut'?'cut':'add',visible:true};
+  if(o.ruled)f.ruled=true;
+  f.name=o.name||loftName(f);
+  addFeature(f);
+  loftIds(f).forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s)s.visible=false;});
+  return f;
+}
+function lfNewOk(){
+  if(!lfNew)return;
+  const ck=loftCheck(lfNew);
+  if(!ck.ok){faceEl.textContent='Lissage : '+ck.msg;return;}
+  const f=loftCreate(lfNew);lfNew=null;
+  ghostHide=f.op==='cut'?f.id:null;
+  sel={kind:'feature',id:f.id};
+  markDirty();rebuild();renderTree();renderProps();
+  faceEl.textContent='Lissage créé : '+f.name;
+}
+function lfNewCancel(){lfNew=null;sel={kind:null,id:null};renderProps();}
+// ── PANNEAU d'un lissage existant (fenêtre dynamique : OK / Annuler) ────────
+function loftPanel(p,f){
+  fdynEnsure(f);
+  fdynSec(p,'Opération',extSeg([['add','➕','Plot','Ajoute de la matière'],['cut','➖','Poche','Retire de la matière']],f.op||'add',
+    v=>fdynSet('opération de « '+f.name+' »',g=>{g.op=v;ghostHide=v==='cut'?g.id:null;})));
+  fdynSec(p,'Sections (dans l’ordre)',loftSecList(f,ids=>{
+    if(ids.length<2){faceEl.textContent='Lissage : il faut au moins deux sections.';return;}
+    fdynSet('sections de « '+f.name+' »',g=>{loftSetIds(g,ids);ids.forEach(id=>{const s=doc.sketches.find(x=>x.id===id);if(s)s.visible=false;});});}));
+  fdynSec(p,'Surface',loftRuledSel(f,v=>fdynSet('surface de « '+f.name+' »',g=>{if(v)g.ruled=true;else delete g.ruled;})));
+  p.appendChild(loftNote(f));
   fdynFoot(p,f);
 }
 
@@ -107248,7 +107506,7 @@ function showAll2(){bodies.forEach(b=>{b.visible=true;b.mesh.visible=true;});doc
 const RC_FURTIF_MS=350;
 const RC_OK_RE=/^(?:[✔✓]\s*)?(?:OK|Appliquer|Créer|Enregistrer|Valider|Combiner)(?:\s|$)/;
 // boutons de la barre qui lancent une fonction (les thèmes et les raccourcis passent par eux : b.click())
-const RC_FONCTIONS=['btnSketch','btnSketch3d','btnExtrude','btnRevolve','btnSweep','btnHole','btnHoleNorm','btnKeyway','btnOring',
+const RC_FONCTIONS=['btnSketch','btnSketch3d','btnExtrude','btnRevolve','btnSweep','btnLoft','btnHole','btnHoleNorm','btnKeyway','btnOring',
   'btnBody','btnBodyCopy','btnFillet','btnChamfer','btnMoveFace','btnDraft','btnCoque','btnThread','btnSplit',
   'btnRepeat','btnCombine','btnBodyMove','btnBodyScale','btnBodyMirror'];
 let rcDerniere=null; // {id} bouton de fonction, ou {cg:kind} géométrie de construction (cgStart, 79)
@@ -107807,7 +108065,7 @@ document.querySelectorAll('#ctxMenu button').forEach(b=>b.onclick=()=>{
   if(b.dataset.act==='del'){
     if(t.kind==='body'){delBody(t.id);return;} // confirme + cascade + rebuild lui-même
     if(!confirm('Supprimer ?'))return;
-    if(t.kind==='sketch'){doc.sketches=doc.sketches.filter(s=>s.id!==t.id);doc.features=doc.features.filter(f=>f.sketchId!==t.id);}
+    if(t.kind==='sketch'){doc.sketches=doc.sketches.filter(s=>s.id!==t.id);doc.features=doc.features.filter(f=>f.type==='loft'?!skUsedBy(f,t.id):f.sketchId!==t.id);}
     if(t.kind==='feature'){delFeature(doc.features.find(x=>x.id===t.id));}
     sel={kind:null,id:null};markDirty();rebuild();renderProps();
   }
@@ -118598,7 +118856,7 @@ function ppMots(c,n,own){
   const w=(c.ori==='curve'&&(own||[]).some(id=>id&&ppIsHole(id)))?PP_MOTS.hole:(PP_MOTS[c.conv+' '+c.ori]||['arête','arêtes','l’arête']);
   return {one:w[0],many:w[1],le:w[2],txt:n>1?n+' '+w[1]:w[2]};
 }
-const PP_TYPE={extrude:'Extrusion',revolve:'Révolution',xfillet:'Congé',hole:'Perçage',repeat:'Répétition',shell:'Coque',sweep:'Balayage'};
+const PP_TYPE={extrude:'Extrusion',revolve:'Révolution',xfillet:'Congé',hole:'Perçage',repeat:'Répétition',shell:'Coque',sweep:'Balayage',loft:'Lissage'};
 function ppFeatName(f){
   if(!f)return 'la pièce';
   // « Découpe Esquisse 2 -6mm » → « Découpe Esquisse 2 » ; « Congé exact (4 arête(s)) » → « Congé exact »
@@ -119450,6 +119708,19 @@ ppInit();
     }
   }
 })();
+// V1.19.0 : bouton « Lissage » (75-lissage), juste après le Balayage.
+(function(){
+  if(!document.getElementById('btnLoft')){
+    const b=document.getElementById('btnSweep');
+    if(b&&b.parentNode){
+      const n=document.createElement('button');
+      n.id='btnLoft';
+      n.textContent='⧗ Lissage';
+      n.title='Lissage : une forme tendue entre plusieurs contours fermés (les sections) dessinés sur des plans différents — capot, coque, trémie carré → rond.';
+      b.parentNode.insertBefore(n,b.nextSibling);
+    }
+  }
+})();
 // 2026-10-15-012 : bouton « Perçage » (fonction 3D, src/76-percage.js), après l'Extrusion.
 (function(){
   if(!document.getElementById('btnHole')){
@@ -119514,6 +119785,7 @@ if($('btnKeyway'))$('btnKeyway').onclick=()=>kwStart();
 if($('btnOring'))$('btnOring').onclick=()=>orjStart();
 const btnRevolve=$('btnRevolve');
 if(btnRevolve)btnRevolve.onclick=()=>askRevolve(sel.kind==='sketch'?sel.id:null);
+if($('btnLoft'))$('btnLoft').onclick=()=>askLoft(sel.kind==='sketch'?sel.id:null);
 if($('btnSweep'))$('btnSweep').onclick=()=>askSweep(sel.kind==='sketch'?sel.id:null);
 $('btnSketch').onclick=()=>{
   if(skEdit||e3Mode)return;
@@ -119942,6 +120214,7 @@ function openAide(){
     ['btnExtrude','\u{1F9F1}','Extrusion (E)'],
     ['btnRevolve','\u{1F504}','Révolution (R)'],
     ['btnSweep','〰','Balayage (profil le long d’un chemin)'],
+    ['btnLoft','⧗','Lissage (forme tendue entre plusieurs sections)'],
     ['btnHole','⊚','Perçage (H)'],
     ['btnHoleNorm','⟂','Perçage normal à une face (vise le fond des trous borgnes)'],
     ['btnKeyway','\u{1F511}','Rainure de clavette automatique (arbre ou alésage)'],
@@ -120121,6 +120394,7 @@ function occtEcranDoubleClic(){
     occStatus();occtEcranDoubleClic();
     return;
   }
+  occtAttente=true;
   occtIsolerPage();
   if(window.__EMB)await window.__EMB.pret(OCCT_FILES); // fichier autonome : adresses blob à la place des fichiers
   // V0.31.2 : fenêtre de l'écran de démarrage (2 s, ou clic / Échap) — le fil reste libre pour
@@ -120152,7 +120426,7 @@ function occtEcranDoubleClic(){
     occBaseMsg=`OCCT : prêt en ${((performance.now()-t0)/1000).toFixed(0)} s — vérification…`;occStatus();
     await occtFinishBoot();
   }catch(e){
-    occtReady=false;
+    occtReady=false;loftNoyauAbsent();
     const m=String((e&&(e.message||e))||e||'?').slice(0,160);
     occBaseMsg=`OCCT : échec démarrage (${m}) — repli maillage. Vérifiez ${occtFileUrl(OCCT_FILES.wasm)} (43 Mo attendus).`;
     occStatus();
@@ -121109,6 +121383,7 @@ function mfFiTable(){
   F('Créer/Révolution','Révolution','Fait tourner un profil autour d’un axe pour créer une forme ronde, comme un vase sur un tour de potier.',['Sélectionnez le profil','Choisissez l’axe de rotation'],ficL(38,6,38,70,'#64748b',1,'4 2 1 2')+ficD('M44 14h12c-4 14 0 30 8 42h-20z',SK,1.6,null,'#bfdbfe'),ficL(50,3,50,72,'#64748b',1,'4 2 1 2')+'<path d="M38 16C44 30 42 46 30 58A20 7 0 0 0 70 58C58 46 56 30 62 16Z" fill="url(#mfFcHb)" stroke="#1e293b" stroke-width="1.2"/><ellipse cx="50" cy="16" rx="12" ry="4.2" fill="#e3ecf5" stroke="#1e293b" stroke-width="1.2"/>'+ficD('M18 38A32 10 0 0 0 80 40',BL,1.6)+ficAr(79,43,83,35,BL,1.4),'R');
   const TUBE='M16 62C34 62 34 20 62 20H84';
   F('Créer/Balayage','Balayage','Fait glisser un profil fermé le long d’un chemin : tube, main courante, rainure.',['Choisissez le profil fermé','Choisissez le chemin (une autre esquisse)'],ficD(TUBE,SK,1.5,'3 2.4')+'<ellipse cx="16" cy="62" rx="5" ry="9" fill="#ffd27a" stroke="'+OR+'" stroke-width="1.3"/>',ficD(TUBE,'#1e293b',15)+ficD(TUBE,'#a9bfd6',13)+ficD('M16 58C33 58 33 16 62 16H84','#eef3f9',2.4)+'<ellipse cx="84" cy="20" rx="4" ry="7.5" fill="url(#mfFcHo)" stroke="#8a5200" stroke-width="1.2"/>');
+  F('Créer/Lissage','Lissage','Tend une forme entre plusieurs contours fermés posés sur des plans différents : capot, coque, trémie.',['Dessinez une section par plan','Choisissez les sections dans l’ordre','Lisse ou droit, puis Créer'],'<ellipse cx="50" cy="62" rx="34" ry="10" fill="none" stroke="'+SK+'" stroke-width="1.5"/><ellipse cx="50" cy="38" rx="22" ry="7" fill="none" stroke="'+SK+'" stroke-width="1.5"/><ellipse cx="50" cy="14" rx="14" ry="4.6" fill="none" stroke="'+SK+'" stroke-width="1.5"/>','<path d="M36 14C36 34 22 44 16 62A34 10 0 0 0 84 62C78 44 64 34 64 14Z" fill="url(#mfFcHb)" stroke="#1e293b" stroke-width="1.2"/><ellipse cx="50" cy="14" rx="14" ry="4.6" fill="#e3ecf5" stroke="#1e293b" stroke-width="1.2"/>');
   const CROSS=(X,Y,Z)=>{const p=ficXY(X,Y,Z);return ficL(p[0]-4.5,p[1],p[0]+4.5,p[1],OR,1.2)+ficL(p[0],p[1]-3.2,p[0],p[1]+3.2,OR,1.2)+ficDot(p[0],p[1],1.4,OR);};
   F('Créer/Perçage','Perçage','Fait des trous propres sur les centres de perçage de l’esquisse : simple, lamé, fraisé ou taraudé.',['Placez des centres dans une esquisse et sélectionnez-la, ou cliquez un cylindre de la pièce','Cliquez Perçage','Choisissez le type de trou ; sur un cylindre, réglez sa direction et sa cote'],BK()+CROSS(-7,-7,7)+CROSS(7,7,7),BK()+ficHole(-7,-7,7,4)+ficHole(7,7,7,4),'H');
   // V0.83.0 : perçage normal à une face — un congé creux, des trous borgnes dessous, chaque trou visé à angle droit
@@ -122222,6 +122497,7 @@ const MF_IC={
   revolve:'<path d="M12 2v20" stroke-dasharray="2 2"/><ellipse cx="12" cy="13" rx="8" ry="3.2"/><path d="M17.5 8.5l2.2 2.4-3 .9"/>',
   keyway:'<rect x="2.5" y="7.5" width="19" height="10" rx="5"/><rect x="7.5" y="10" width="9" height="3.5" rx="1.75"/>',
   oring:'<ellipse cx="12" cy="12" rx="9.5" ry="5.5"/><ellipse cx="12" cy="12" rx="5.5" ry="2.6"/>',
+  loft:'<ellipse cx="12" cy="18.5" rx="8.5" ry="2.8"/><ellipse cx="12" cy="5" rx="4" ry="1.6"/><path d="M3.5 18.5c3-4 4.5-8 4.5-13.5M20.5 18.5c-3-4-4.5-8-4.5-13.5"/>',
   sweep:'<path d="M3 18c4 0 5-12 10-12h4"/><ellipse cx="18.5" cy="6" rx="1.8" ry="3.2"/><ellipse cx="4.5" cy="18" rx="1.8" ry="3.2" stroke-dasharray="2 2"/>',
   thread:'<path d="M8 3h8M8 21h8M8 3v18M16 3v18"/><path d="M8 6l8 2M8 10l8 2M8 14l8 2M8 18l8 2"/>',
   hole:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
@@ -122356,7 +122632,7 @@ let mfBuilt=false;
 function mfClick(id){mfCloseMenus();const b=document.getElementById(id);if(b){b.click();return true;}try{faceEl.textContent='Commande indisponible ici ('+id+').';}catch(e){}return false;}
 const MF_CAO=[
   ['Esquisse',[['sketch','Esquisse','btnSketch'],['sketch3d','Esquisse 3D','btnSketch3d']]],
-  ['Créer',[['extrude','Extrusion','btnExtrude'],['revolve','Révolution','btnRevolve'],['sweep','Balayage','btnSweep'],['hole','Perçage','btnHole'],['hole','Normal','btnHoleNorm'],['keyway','Clavette','btnKeyway'],['oring','Joint','btnOring'],['body','Corps','btnBody'],['copy','Copier','btnBodyCopy']]],
+  ['Créer',[['extrude','Extrusion','btnExtrude'],['revolve','Révolution','btnRevolve'],['sweep','Balayage','btnSweep'],['loft','Lissage','btnLoft'],['hole','Perçage','btnHole'],['hole','Normal','btnHoleNorm'],['keyway','Clavette','btnKeyway'],['oring','Joint','btnOring'],['body','Corps','btnBody'],['copy','Copier','btnBodyCopy']]],
   // V0.5.0 : géométrie de construction (78/79)
   ['Construire',[['cgPlane','Plan',()=>cgStart('plane'),'Plan de construction : décalé, à un angle, par 3 points, médian, normal à un axe'],
     ['cgAxis','Axe',()=>cgStart('axis'),'Axe de construction : arête, cylindre, 2 points, intersection de plans, normal à un plan'],
@@ -122600,7 +122876,7 @@ function mfRibMepSync(st){
 // que la fonction est active ». Chaque fonction a son propre état (fenêtre, saisie de faces, fonction en
 // cours de réglage) : on lit ces états et on allume le bouton correspondant. Lecture seule, toutes les
 // 250 ms (aucun branchement dans les fonctions elles-mêmes).
-const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep:'Créer/Balayage',hole:'Créer/Perçage',
+const MF_RIB_FEAT={extrude:'Créer/Extrusion',revolve:'Créer/Révolution',sweep:'Créer/Balayage',loft:'Créer/Lissage',hole:'Créer/Perçage',
   xdraft:'Modifier/Dépouille',xshell:'Modifier/Coque',xthread:'Modifier/Filetage',xsplit:'Modifier/Scinder',xmove:'Modifier/Face',
   combine:'Ensembles/Combiner',bmove:'Ensembles/Déplacer',bscale:'Ensembles/Échelle',bmirror:'Ensembles/Symétrie',bcopy:'Créer/Copier'};
 function mfRibCaoActive(){
@@ -122611,6 +122887,7 @@ function mfRibCaoActive(){
   if(g(()=>extDyn)||g(()=>extNew))on.add('Créer/Extrusion');
   if(g(()=>revNew))on.add('Créer/Révolution');
   if(g(()=>swNew))on.add('Créer/Balayage');
+  if(g(()=>lfNew))on.add('Créer/Lissage');
   if(g(()=>hnPick))on.add('Créer/Normal');
   const hp=g(()=>holeFacePick);if(hp)on.add(hp.which==='cylKw'?'Créer/Clavette':/^cylOrj/.test(hp.which)?'Créer/Joint':'Créer/Perçage');
   const cg=g(()=>cgMode),cgK={plane:'Plan',axis:'Axe',point:'Point',frame:'Repère'};
@@ -125716,7 +125993,7 @@ function viewFadeIn(){
      la caméra et la sélection, rendus tels quels à la fin. Espace CAO seulement (la FAO suit
      le solide reconstruit : on ne la promène pas dans des états intermédiaires). */
 let film=null; // état du film en cours (null = aucun)
-const FILM_KIND={extrude:'Extrusion',revolve:'Révolution',sweep:'Balayage',hole:'Perçage',fillet:'Congé',repeat:'Répétition',
+const FILM_KIND={extrude:'Extrusion',revolve:'Révolution',sweep:'Balayage',loft:'Lissage',hole:'Perçage',fillet:'Congé',repeat:'Répétition',
   combine:'Combiner',xmove:'Déplacer une face',xdelface:'Supprimer une face',xdraft:'Dépouille',xshell:'Coque',xthread:'Filetage',gear:'Engrenage',xsplit:'Scinder',bmove:'Déplacer le corps',bremove:'Retirer le corps',bscale:'Échelle',bcopy:'Copier le corps',bmirror:'Symétrie',import:'Import'};
 function filmKind(f){
   // [libellé, couleur] de la nature d'une fonction — mêmes couleurs que le bandeau (TLB_COL)
@@ -125724,7 +126001,7 @@ function filmKind(f){
   const col=(k&&TLB_COL[k[1]])||'#64d2ff';
   let l=FILM_KIND[f.type]||'Fonction';
   if(f.type==='xfillet'){let x='';try{x=xKindOf(f);}catch(e){}l=/cham/i.test(x)?'Chanfrein':'Congé';}
-  if((f.type==='extrude'||f.type==='revolve'||f.type==='sweep')&&(f.op||'add')==='cut')l='Enlèvement · '+l.toLowerCase();
+  if((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft')&&(f.op||'add')==='cut')l='Enlèvement · '+l.toLowerCase();
   if(f.type==='combine'&&f.mode==='cut')l+=' · soustraction';
   return [l,col];
 }

@@ -6,8 +6,8 @@ function skIsRepCopy(sk){
   const F=doc.features||[];
   return !!sk&&F.some(f=>f.repeatId&&skUsedBy(f,sk.id))&&!F.some(f=>!f.repeatId&&skUsedBy(f,sk.id));
 }
-// Une fonction peut porter DEUX esquisses : le balayage a son profil (sketchId) et son chemin (pathId).
-function skUsedBy(f,id){return f.sketchId===id||f.pathId===id;}
+// Une fonction peut porter DEUX esquisses : le balayage a son profil (sketchId) et son chemin (pathId) ; un lissage en a autant que de sections (75).
+function skUsedBy(f,id){return f.sketchId===id||f.pathId===id||(f.type==='loft'&&Array.isArray(f.secs)&&f.secs.indexOf(id)>=0);}
 function repCanFeature(id){
   const f=doc.features.find(x=>x.id===id);
   if(!f)return false;
@@ -18,7 +18,7 @@ function repCanFeature(id){
   // suppression de face ; puis balayages. Restent exclues les opérations de CORPS ENTIER (coque, scission,
   // combinaison, déplacement de corps, import) : les répéter n'a pas de sens géométrique.
   if(f.type==='xfillet'&&f.mode3f)return false; // V1.3.10 : congé 3 faces, pas encore répétable (faces à transformer)
-  return ['extrude','revolve','sweep','hole','xfillet','xdraft','xmove','xdelface'].includes(f.type);
+  return ['extrude','revolve','sweep','loft','hole','xfillet','xdraft','xmove','xdelface'].includes(f.type);
 }
 // Antériorité (43) : une répétition ne répète que ce qui la PRÉCÈDE — fonctions placées avant
 // elle, ou, à la création (rp absent), avant son point d'insertion (marqueur de temps).
@@ -35,6 +35,7 @@ function repCanFeatureHint(f){
   if(f.type==='extrude')return((f.op||'add')==='cut'?'Découpe':'Plot')+' · '+(+f.distance||0).toFixed(2)+' mm';
   if(f.type==='revolve')return revolveName(f);
   if(f.type==='sweep')return sweepName(f);
+  if(f.type==='loft')return loftName(f);
   if(f.type==='hole'&&f.kind==='ream')return 'Perçage alésé · Ø'+holeNorm(f).reamD+' '+(f.reamTol||'H7');
   if(f.type==='hole'&&f.kind==='step')return 'Double perçage · Ø'+holeNorm(f).stD+' ↧'+holeNorm(f).stH+' + Ø'+(+f.d||0);
   if(f.type==='hole')return 'Perçage · Ø'+(+f.d||0)+(f.thread&&f.thread.size?' · taraudé '+f.thread.size+(f.thread.lh?'-LH':''):'')+(f.kind&&f.kind!=='simple'?' · '+f.kind:'');
@@ -294,7 +295,7 @@ function repFaceOrd(shape,face){
 }
 function repFeatPreviewGeos(f){
   const out=[];
-  if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole'){
+  if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole'){
     let ok=false;
     if(typeof occHas==='function'&&occHas()){
       let r=null;
@@ -304,7 +305,7 @@ function repFeatPreviewGeos(f){
       const thr0=occThroughBase;
       if(typeof occLive!=='undefined'&&occLive&&occLive.shape)occThroughBase=occLive.shape;
       try{
-        r=f.type==='revolve'?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));
+        r=f.type==='revolve'?occShapeOfRevolve(f):(f.type==='sweep'?occShapeOfSweep(f):f.type==='loft'?occShapeOfLoft(f):(f.type==='hole'?occShapeOfHole(f):occShapeOfExtrude(f)));
         out.push({geo:occTessellate(r.shape,0.3,0.4),mw:null});ok=true;
       }catch(e){}
       finally{occThroughBase=thr0;}
@@ -312,7 +313,7 @@ function repFeatPreviewGeos(f){
     }
     if(!ok){
       try{
-        const gl=f.type==='revolve'?legacyRevolveGeos(f,[]):(f.type==='sweep'?legacySweepGeos(f,[]):(f.type==='hole'?legacyHoleGeos(f,[]):legacyPrismGeos(f,[])));
+        const gl=f.type==='revolve'?legacyRevolveGeos(f,[]):(f.type==='sweep'?legacySweepGeos(f,[]):f.type==='loft'?legacyLoftGeos(f):(f.type==='hole'?legacyHoleGeos(f,[]):legacyPrismGeos(f,[])));
         (gl||[]).forEach(g=>{if(g&&g.isBufferGeometry)out.push({geo:g,mw:null});});
       }catch(e){}
     }
@@ -664,8 +665,8 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
   // créer un nouveau — les fonctions qui pointent vers cette instance restent valides.
   const nf=JSON.parse(JSON.stringify(f));delete nf._m;delete nf._mesh;
   nf.visible=true;nf._src=f.id;
-  const target=reuse?reuse.id:uid({xfillet:'xf',hole:'ho',xdraft:'dr',revolve:'rv',sweep:'sw',xmove:'mv',xdelface:'df'}[f.type]||'ex');
-  if(f.type==='extrude'||f.type==='hole'||f.type==='revolve'||f.type==='sweep'){ // perçage : son esquisse de centres est clonée / transformée comme un profil
+  const target=reuse?reuse.id:uid({xfillet:'xf',hole:'ho',xdraft:'dr',revolve:'rv',sweep:'sw',loft:'lf',xmove:'mv',xdelface:'df'}[f.type]||'ex');
+  if(f.type==='extrude'||f.type==='hole'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'){ // perçage : son esquisse de centres est clonée / transformée comme un profil
     const sk=doc.sketches.find(s=>s.id===f.sketchId);if(!sk)return null;
     featMap[f.id]=target; // AVANT l'esquisse : l'hôte (feat) de l'esquisse se remappe sur l'instance
     const reuseSk=reuse?doc.sketches.find(s=>s.id===reuse.sketchId):null;
@@ -677,6 +678,12 @@ function repCloneFeature(f,i,skMap,featMap,cfg,reuse){
       const pk=doc.sketches.find(s=>s.id===f.pathId);if(!pk)return null;
       const reusePk=reuse?doc.sketches.find(s=>s.id===reuse.pathId):null;
       nf.pathId=repCloneSketch(pk,i,skMap,featMap,Object.assign({},cfg,{path:null}),reusePk);
+    }
+    if(f.type==='loft'){ // toutes les sections suivent la copie
+      const secs=(f.secs||[]).map((id,k)=>{const q=doc.sketches.find(s=>s.id===id);
+        return q?repCloneSketch(q,i,skMap,featMap,Object.assign({},cfg,{path:null}),reuse?doc.sketches.find(s=>s.id===(reuse.secs||[])[k]):null):null;});
+      if(secs.some(x=>!x))return null;
+      nf.secs=secs;
     }
     if(nf.upto&&nf.upto.ex){if(featMap[nf.upto.ex])nf.upto.ex=featMap[nf.upto.ex];else nf.upto=null;}
     if(f.type==='revolve'){
@@ -815,7 +822,7 @@ function repGenChildren(rp){
   const olds=doc.features.filter(f=>f.repeatId===rp.id);
   const dropSketch=cid=>{
     const f=doc.features.find(x=>x.id===cid);if(!f)return;
-    [f.sketchId,f.pathId].filter(Boolean).forEach(id=>{
+    featSketchIds(f).forEach(id=>{
       if(!doc.features.some(x=>x.id!==f.id&&skUsedBy(x,id)))doc.sketches=doc.sketches.filter(s=>s.id!==id);
     });
   };
@@ -943,7 +950,7 @@ function repRemoveRepeat(rp){
   if(!rp||rp.type!=='repeat')return;
   const kids=doc.features.filter(f=>f.repeatId===rp.id);
   doc.features=doc.features.filter(f=>f.id!==rp.id&&f.repeatId!==rp.id);
-  kids.forEach(f=>[f.sketchId,f.pathId].filter(Boolean).forEach(id=>{
+  kids.forEach(f=>featSketchIds(f).forEach(id=>{
     if(!doc.features.some(x=>skUsedBy(x,id)))doc.sketches=doc.sketches.filter(s=>s.id!==id);
   }));
   if(rp.bodyMap)Object.keys(rp.bodyMap).forEach(k=>repDropBody(rp.bodyMap[k])); // corps neufs des exemplaires

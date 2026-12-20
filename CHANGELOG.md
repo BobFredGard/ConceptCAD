@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1091 versions**, de `2026-09-28b` à `V1.18.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1092 versions**, de `2026-09-28b` à `V1.19.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12899,3 +12899,13 @@ Fred : « Il faut ajouter une fonction "Plateau" pour dessiner un plateau automa
 - Icône « Plateau » (catégorie « Profilés et bâtis »), ligne dans la fenêtre « Bâti », panneau de droite, arbre, liste de coupe.
 - Il est recalculé avec le bâti ; les caches recouverts sont retirés ; montants plus hauts que le plateau : signalés.
 - Tests : test_bati_plateau, tests/browser/bati-plateau.
+
+## V1.19.0 - Lissage entre sections
+
+Fred : « Si des fonctions n'existent pas, crées les » (dessin de la Renault 4L). Il manquait une forme tendue entre plusieurs contours.
+
+- `75-lissage.js` : fonction `loft` (BRepOffsetAPI_ThruSections), 2 sections ou plus, surface lisse ou faces droites, ajout ou découpe ; panneau, arbre, fil, répétitions, antériorité, repli maillage.
+- Icône « Lissage » (Créer), fiche, commande `loft` des scripts et du pilotage par l'IA.
+- Surface limitée au degré 3 : au degré d'office, la peau ondulait entre des sections inégalement espacées (capot de la 4L : 1044 mm au lieu de 743) et les booléens suivants prenaient 70 s au lieu de 2.
+- Page rechargée avec une pièce à lissages en brouillon : elle attend le noyau, au lieu de se figer dans le repli maillage (`loftAttendNoyau`).
+- Tests : test_lissage.

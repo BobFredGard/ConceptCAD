@@ -77,7 +77,7 @@ function tlHostFeatureOfSketch(sk){
   // Fonction « propriétaire » d'une esquisse : la première extrusion/révolution qui
   // l'utilise (ordre timeline), sinon l'hôte de face (esquisse posée sur face).
   if(!sk)return null;
-  const users=doc.features.filter(f=>((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole')&&f.sketchId===sk.id)||(f.type==='sweep'&&f.pathId===sk.id));
+  const users=doc.features.filter(f=>((f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole')&&skUsedBy(f,sk.id)));
   if(users.length)return users.sort((a,b)=>doc.features.indexOf(a)-doc.features.indexOf(b))[0];
   if(sk.host&&sk.host.feat){const h=doc.features.find(f=>f.id===sk.host.feat);if(h)return h;}
   return null;
@@ -162,6 +162,7 @@ function rebuild(pass){
   // V1.8.10 : Ctrl+Z après une suppression définitive de pièces d'un STEP — l'import est relu depuis la bonne source
   if(!pass&&!rebuildDepth){try{if(typeof importSrcCoherent==='function')importSrcCoherent();}catch(e){}}
   if(!pass&&buildKeyUpToDate())return;
+  if(!rebuildDepth&&loftAttendNoyau()){occtRejeuRemis=true;try{faceEl.textContent='Chargement du noyau — la pièce s’affiche ensuite…';}catch(e){}return;}
   if(!pass&&!rebuildDepth&&occHas())occPileRemettre();
   // Mode « fraîcheur » : on jette les points de contrôle AVANT le rejeu, donc chaque
   // modification reconstruit le modèle depuis zéro — aucun sous-ensemble n'est réemployé
@@ -284,12 +285,12 @@ function rebuildInner2(projPass){
   // Phase 1 : construit chaque prisme en coordonnées monde (sans l'afficher encore)
   const jobs=[]; // {f, geos:[BufferGeometry monde], ghost?:false}
   tlActiveList().filter(f=>f.visible!==false).forEach(f=>{
-    if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='hole'){
+    if(f.type==='extrude'||f.type==='revolve'||f.type==='sweep'||f.type==='loft'||f.type==='hole'){
       try{
-        const geos=(f.type==='revolve')?legacyRevolveGeos(f,filWarn):(f.type==='sweep'?legacySweepGeos(f,filWarn):(f.type==='hole'?legacyHoleGeos(f,filWarn):legacyPrismGeos(f,filWarn)));
+        const geos=(f.type==='revolve')?legacyRevolveGeos(f,filWarn):(f.type==='sweep'?legacySweepGeos(f,filWarn):f.type==='loft'?legacyLoftGeos(f):(f.type==='hole'?legacyHoleGeos(f,filWarn):legacyPrismGeos(f,filWarn)));
         if(geos.length)jobs.push({f,geos});
       }catch(e){
-        const quoi=(f.type==='revolve')?'révolution impossible':(f.type==='sweep'?'balayage impossible':'extrusion impossible');
+        const quoi=(f.type==='revolve')?'révolution impossible':(f.type==='sweep'?'balayage impossible':f.type==='loft'?'lissage impossible':'extrusion impossible');
         let msg=`${f.name} : ${quoi} — ${e.message}. Ouvrez l'esquisse : les bouts ouverts sont en rouge, bouton « Refermer ».`;
         faceEl.textContent+=(faceEl.textContent?'\n':'')+msg;
       }

@@ -34,7 +34,7 @@ function regenCol(kind,o){
   try{const k=tlbSvgKey({kind,o});if(k&&TLB_COL[k[1]])return TLB_COL[k[1]];}catch(e){}
   return kind==='sketch'?'#ff9f0a':'#64d2ff';
 }
-function regenSketchIds(f){const o=[];if(f.sketchId)o.push(f.sketchId);if(f.pathId&&f.pathId!==f.sketchId)o.push(f.pathId);return o;}
+function regenSketchIds(f){return[...new Set(featSketchIds(f))];}
 function regenWarm(why,tout){
   // Promesse → true si la préchauffe est allée au bout. La barre reste affichée (« Affichage du
   // modèle… ») pour le rejeu final : l'appelant appelle regenUiHide() après son rebuild().

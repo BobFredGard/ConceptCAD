@@ -27,6 +27,19 @@
     }
   }
 })();
+// V1.19.0 : bouton « Lissage » (75-lissage), juste après le Balayage.
+(function(){
+  if(!document.getElementById('btnLoft')){
+    const b=document.getElementById('btnSweep');
+    if(b&&b.parentNode){
+      const n=document.createElement('button');
+      n.id='btnLoft';
+      n.textContent='⧗ Lissage';
+      n.title='Lissage : une forme tendue entre plusieurs contours fermés (les sections) dessinés sur des plans différents — capot, coque, trémie carré → rond.';
+      b.parentNode.insertBefore(n,b.nextSibling);
+    }
+  }
+})();
 // 2026-10-15-012 : bouton « Perçage » (fonction 3D, src/76-percage.js), après l'Extrusion.
 (function(){
   if(!document.getElementById('btnHole')){
@@ -91,6 +104,7 @@ if($('btnKeyway'))$('btnKeyway').onclick=()=>kwStart();
 if($('btnOring'))$('btnOring').onclick=()=>orjStart();
 const btnRevolve=$('btnRevolve');
 if(btnRevolve)btnRevolve.onclick=()=>askRevolve(sel.kind==='sketch'?sel.id:null);
+if($('btnLoft'))$('btnLoft').onclick=()=>askLoft(sel.kind==='sketch'?sel.id:null);
 if($('btnSweep'))$('btnSweep').onclick=()=>askSweep(sel.kind==='sketch'?sel.id:null);
 $('btnSketch').onclick=()=>{
   if(skEdit||e3Mode)return;

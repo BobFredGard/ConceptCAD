@@ -140,6 +140,7 @@ Esquisses et volumes
        (un cercle à l'intérieur d'un rectangle fait un trou dans le profil)
   {"op":"extrude","sketch":"s1","distance":10,"cut":false,"symmetric":false,"name":"Plaque"}
   {"op":"revolve","sketch":"s1","axis":"Z","angle":360,"cut":false}
+  {"op":"loft","sketches":["s1","s2","s3"],"ruled":false,"cut":false}   lissage : forme tendue entre des contours fermés, dans l'ordre
 
 Voir la pièce (avant de choisir des arêtes ou des faces)
   {"op":"edges"}   arêtes numérotées : index, body, kind (line|curve), axis (X|Y|Z si droite alignée), dir, mid, start, end, length

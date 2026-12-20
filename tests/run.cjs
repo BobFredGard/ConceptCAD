@@ -74,6 +74,7 @@ const SUITES = [
   "test_undo_aller_retour",
   "test_revolve",
   "test_balayage",
+  "test_lissage", // V1.19.0
   "test_repeat_balayage",
   "test_repeat_decoupe_inclinee",
   "test_fuite_noyau",

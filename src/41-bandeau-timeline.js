@@ -77,7 +77,7 @@ function tlbSteps(){
   (doc.sketches||[]).forEach((sk,k)=>{
     if(skIsRepCopy(sk))return; // copie d'une répétition : comme ses fonctions d'instance, hors du fil
     const h=tlHostFeatureOfSketch(sk);let key;
-    if(h&&(h.sketchId===sk.id||h.pathId===sk.id))key=4*at(h.id)+1;                                  // consommée : juste avant sa fonction
+    if(h&&skUsedBy(h,sk.id))key=4*at(h.id)+1;                                  // consommée : juste avant sa fonction
     else{
       // pas encore consommée : à sa place de création (sk.at), jamais avant ce qui la porte
       const support=sk.plane==='CG'&&sk.cg&&cgKey[sk.cg.id]!=null?cgKey[sk.cg.id]:(h?4*at(h.id)+3:null);
@@ -173,6 +173,7 @@ function tlbSvgKey(s){
   switch(f.type){
     case 'extrude':return ['extrude',cut?'cut':'add',cut];
     case 'revolve':return ['revolve',cut?'cut':'add',cut];
+    case 'loft':return ['loft',cut?'cut':'add',cut];
     case 'sweep':return ['sweep',cut?'cut':'add',cut];
     case 'hole':return ['hole','cut'];
     case 'xthread':return ['thread','mod'];
@@ -361,7 +362,7 @@ function tlbDragFeatOf(s){
   if(s.kind==='feature')return s.o.repeatId?null:s.o;
   if(s.kind!=='sketch')return null;
   let h=null;try{h=tlHostFeatureOfSketch(s.o);}catch(e){}
-  return h&&!h.repeatId&&(h.sketchId===s.id||h.pathId===s.id)?h:null;
+  return h&&!h.repeatId&&skUsedBy(h,s.id)?h:null;
 }
 function tlbDragStart(S,i,e){
   if(e.button)return;

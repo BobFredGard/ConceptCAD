@@ -7,6 +7,7 @@
                   (+ construction:true) — coordonnées dans le plan, offset le long de sa normale
      {op:'extrude', sketch, distance, cut, symmetric, name}
      {op:'revolve', sketch, axis:'X'|'Y'|'Z', angle, cut, name}
+     {op:'loft', sketches:[ids], ruled, cut, name}       lissage entre sections, dans l'ordre
      {op:'config', name}                                 active une configuration (52)
      {op:'info'}                                         état : fonctions, paramètres, corps (volume, centre, boîte)
      {op:'undo'}
@@ -16,7 +17,7 @@
    Pilotage : le pont (🔌, menu Projet) relie la page à un serveur local (tools/mcp-conceptcad.cjs,
    serveur MCP) par WebSocket sur 127.0.0.1 — seulement quand l'utilisateur le demande. */
 // V0.94.0 : + les gestes de pièce complète de 53-scripts-pieces.js (congé, chanfrein, perçage, coque…)
-const MF_SCRIPT_OPS=['new','param','sketch','extrude','revolve','config','info','undo'].concat(Object.keys(MF_OPS_PIECES).filter(k=>k[0]!=='_'));
+const MF_SCRIPT_OPS=['new','param','sketch','extrude','revolve','loft','config','info','undo'].concat(Object.keys(MF_OPS_PIECES).filter(k=>k[0]!=='_'));
 function mfNum(v,what){const n=+v;if(!isFinite(n))throw new Error(what+' : nombre attendu ('+JSON.stringify(v)+')');return n;}
 function mfSketchFind(ref,ids){
   if(ref==null)return null;const r=String(ref);
@@ -105,6 +106,13 @@ function mfScriptRun(script){
         }
         sk.visible=false;addFeature(f);if(c.id!=null)ids[String(c.id)]=f.id;
         changed=true;results.push({op:c.op,id:f.id,name:f.name});return;
+      }
+      if(c.op==='loft'){ // V1.19.0 : lissage entre sections (75-lissage)
+        const S=(Array.isArray(c.sketches)?c.sketches:[]).map(r=>{const k=mfSketchFind(r,ids);if(!k)throw new Error('loft : esquisse « '+r+' » introuvable');return k.id;});
+        const o={type:'loft',sketchId:S[0],secs:S.slice(1),op:c.cut?'cut':'add',ruled:!!c.ruled,name:c.name?String(c.name):''};
+        const ck=loftCheck(o);if(!ck.ok)throw new Error('loft : '+ck.msg);
+        const f=loftCreate(o);if(c.id!=null)ids[String(c.id)]=f.id;
+        changed=true;results.push({op:'loft',id:f.id,name:f.name});return;
       }
       if(c.op==='config'){
         const C=typeof cfgOf==='function'&&cfgOf();const row=C&&C.rows.find(r=>r.name===c.name||r.id===c.name);

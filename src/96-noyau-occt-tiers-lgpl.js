@@ -85,6 +85,7 @@ function occtEcranDoubleClic(){
     occStatus();occtEcranDoubleClic();
     return;
   }
+  occtAttente=true;
   occtIsolerPage();
   if(window.__EMB)await window.__EMB.pret(OCCT_FILES); // fichier autonome : adresses blob à la place des fichiers
   // V0.31.2 : fenêtre de l'écran de démarrage (2 s, ou clic / Échap) — le fil reste libre pour
@@ -116,7 +117,7 @@ function occtEcranDoubleClic(){
     occBaseMsg=`OCCT : prêt en ${((performance.now()-t0)/1000).toFixed(0)} s — vérification…`;occStatus();
     await occtFinishBoot();
   }catch(e){
-    occtReady=false;
+    occtReady=false;loftNoyauAbsent();
     const m=String((e&&(e.message||e))||e||'?').slice(0,160);
     occBaseMsg=`OCCT : échec démarrage (${m}) — repli maillage. Vérifiez ${occtFileUrl(OCCT_FILES.wasm)} (43 Mo attendus).`;
     occStatus();

@@ -11,7 +11,7 @@
 const RC_FURTIF_MS=350;
 const RC_OK_RE=/^(?:[✔✓]\s*)?(?:OK|Appliquer|Créer|Enregistrer|Valider|Combiner)(?:\s|$)/;
 // boutons de la barre qui lancent une fonction (les thèmes et les raccourcis passent par eux : b.click())
-const RC_FONCTIONS=['btnSketch','btnSketch3d','btnExtrude','btnRevolve','btnSweep','btnHole','btnHoleNorm','btnKeyway','btnOring',
+const RC_FONCTIONS=['btnSketch','btnSketch3d','btnExtrude','btnRevolve','btnSweep','btnLoft','btnHole','btnHoleNorm','btnKeyway','btnOring',
   'btnBody','btnBodyCopy','btnFillet','btnChamfer','btnMoveFace','btnDraft','btnCoque','btnThread','btnSplit',
   'btnRepeat','btnCombine','btnBodyMove','btnBodyScale','btnBodyMirror'];
 let rcDerniere=null; // {id} bouton de fonction, ou {cg:kind} géométrie de construction (cgStart, 79)
