@@ -78,7 +78,8 @@ Historique rejouable, timeline à icônes (vert = ajout, rouge = enlèvement), m
     1. Dessinez la forme pleine, puis bouton **Tôlerie** (Modifier) ; cliquez la **face qui reste à plat**, puis les **faces à laisser ouvertes**.
     2. Réglez l'épaisseur et le rayon intérieur. L'extérieur de la pièce ne bouge pas, la matière va vers l'intérieur.
     3. ConceptCAD choisit les arêtes **pliées** (bleu) et **fendues** (orange) : un clic sur une arête l'inverse, **⇄ Autre solution** en propose une autre. **Appliquer**.
-    4. Bouton **Déplié** dans le panneau : tôle à plat, lignes de pli, angles, dimensions ; export **DXF** (calques DECOUPE, PLI_HAUT, PLI_BAS, INFOS) ou mise au plan, **seul** sur sa planche ou avec les autres vues. Le déplié est lu sur la pièce finie : un trou percé après la tôlerie y est, même en travers d'un pli.
+    4. **Dents d'assemblage** (V1.24.0, au choix) : *Entre parois et fond* ou *Sur toutes les fentes*. Les dents d'une tôle entrent dans les creux de l'autre, au ras du dehors : les deux pièces se placent seules avant soudure. Longueur et écart réglables (20 mm au départ) ; le **jeu des fentes** (0,2 mm) est laissé sur chaque flanc et au bout. Une arête pliée n'a pas de dents : cliquez-la pour la fendre.
+    5. Bouton **Déplié** dans le panneau : tôle à plat, lignes de pli, angles, dimensions ; export **DXF** (calques DECOUPE, PLI_HAUT, PLI_BAS, INFOS) ou mise au plan, **seul** sur sa planche ou avec les autres vues. Le déplié est lu sur la pièce finie : un trou percé après la tôlerie y est, même en travers d'un pli.
 
     ![Le déplié d'un bac : contour, lignes de pli et dimensions](../captures/tolerie-deplie.png)
 

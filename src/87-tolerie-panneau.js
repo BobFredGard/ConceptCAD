@@ -38,10 +38,10 @@ const tolCopie=r=>{const o=JSON.parse(JSON.stringify(r,(k,v)=>k[0]==='_'&&k!=='_
 function tolEntrer(M,f){
   // réglages du mode : ceux de la fonction, ou les derniers employés
   const d=Object.assign({},TOL_DEF,tolEntrer.der||{});
-  Object.assign(M,{kind:'tole',base:null,plies:[],fendues:[],alt:0,deja:null,thick:d.thick,ray:d.ray,jeu:d.jeu,kf:d.kf});
+  Object.assign(M,{kind:'tole',base:null,plies:[],fendues:[],alt:0,deja:null,dents:d.dents});TOL_NB.forEach(k=>{M[k]=d[k];});
   if(!f)return;
-  ['thick','ray','jeu','kf'].forEach(k=>{M[k]=tolNb(f[k],TOL_DEF[k]);});
-  parFxFrom(f,M,['thick','ray','jeu','kf']);
+  TOL_NB.forEach(k=>{M[k]=tolNb(f[k],TOL_DEF[k]);});M.dents=+f.dents||0;
+  parFxFrom(f,M,TOL_NB);
   M.base=f.base?tolCopie(f.base):null;M.faces=(f.faces||[]).map(tolCopie);
   M.plies=(f.plies||[]).map(q=>q.map(tolCopie));M.fendues=(f.fendues||[]).map(q=>q.map(tolCopie));
   M.alt=f.alt||0;M.deja=f.deja==null?null:!!f.deja;
@@ -53,13 +53,13 @@ const tolAide=()=>coqueMode.base
 function tolApercu(){
   const M=coqueMode,b=tolBodyDe(M);
   if(!M.base||!b){M._aff=null;M._prevSig=null;coquePreviewRemove();return;}
-  const cle=r=>coqueKey(r),sig=[cle(M.base),M.faces.map(cle).join(';'),M.plies.concat([['/']],M.fendues).map(q=>q.map(r=>r.pos?cle(r):r).join('~')).join(';'),M.alt,M.thick,M.ray,M.jeu,M.kf,M.deja].join('|');
+  const cle=r=>coqueKey(r),sig=[cle(M.base),M.faces.map(cle).join(';'),M.plies.concat([['/']],M.fendues).map(q=>q.map(r=>r.pos?cle(r):r).join('~')).join(';'),M.alt,M.thick,M.ray,M.jeu,M.kf,M.deja,M.dents,M.dentL,M.dentE].join('|');
   if(M._prevSig===sig&&M._sh===b.shape)return;
   M._prevSig=sig;M._sh=b.shape;
   const hs=[];let m=null,s=null;
   try{
     m=tolModele(b.shape,tolOptions(b.shape,M,hs));
-    const ref=i=>Object.assign(occFaceRef(m.T.F[i].f),{_bid:b.id}),aff=M._aff={nAlt:m.nAlt,deja:m.deja,ep:m.ep,mince:m.mince,
+    const ref=i=>Object.assign(occFaceRef(m.T.F[i].f),{_bid:b.id}),aff=M._aff={nAlt:m.nAlt,nDents:m.tel?0:m.nDents,deja:m.deja,ep:m.ep,mince:m.mince,
       liens:m.G.liens.filter(l=>l.th>1e-4).map(l=>({pli:m.arbre.includes(l),a:ref(l.a),b:ref(l.b),L:l.ea.concat(l.cy>=0?l.eb:[]).map(e=>m.T.A[e].pts)}))};
     if(m.tel)s=occShapeCopy(b.shape);else s=tolSolide(m);
     aff.n=m.arbre.filter(l=>l.th>1e-4).length;
@@ -114,13 +114,22 @@ function tolInverser(l){
 }
 function tolDire(){const A=coqueMode._aff||{};if(A.err)faceEl.textContent='Tôlerie : '+A.err+'.';else faceEl.innerHTML=tolAide();}
 /* ── panneau du mode ── */
+const TOL_NB=['thick','ray','jeu','kf','dentL','dentE'],TOL_DENTS=['Aucune','Entre parois et fond','Sur toutes les fentes'];
+const tolChampsDents=()=>[['Longueur des dents (mm)','dentL',v=>v>=5,'Longueur de dent invalide : 5 ou plus (15 à 20 le plus souvent).'],['Écart entre dents (mm)','dentE',v=>v>=5,'Écart invalide : 5 ou plus (15 à 20 le plus souvent).']];
+function tolChoixDents(p,h,fn){ // choix des dents, puis longueur et écart
+  const r=document.createElement('div'),l=document.createElement('label'),s=document.createElement('select');r.className='pnl-row';l.textContent='Dents d’assemblage';s.id='tol_dents';
+  r.title='Les bords fendus s’emboîtent : les dents de l’un entrent dans les creux de l’autre, avec le jeu des fentes tout autour. Les pièces se placent seules avant soudure.';
+  TOL_DENTS.forEach((t,i)=>{const o=document.createElement('option');o.value=i;o.textContent=t;o.selected=i===(+h.dents||0);s.appendChild(o);});
+  s.onchange=()=>fn('dents',+s.value,'Dents');r.appendChild(l);r.appendChild(s);p.appendChild(r);
+  if(+h.dents)tolChampsDents().forEach(c=>tolChamp(p,h,c,fn));
+}
 const tolChamps=deja=>[[deja?null:'Épaisseur (mm)','thick',v=>v>0,'Épaisseur invalide : plus grande que 0 (ex. 2).'],['Rayon intérieur (mm)','ray',v=>v>=0,'Rayon invalide : 0 ou plus (ex. 2).'],
   ['Jeu des fentes (mm)','jeu',v=>v>=0,'Jeu invalide : 0 ou plus (ex. 0,2).'],['Facteur K','kf',v=>v>0&&v<=1,'Facteur K invalide : entre 0 et 1 (0,44 le plus souvent).']].filter(c=>c[0]);
 function tolChamp(p,h,[lab,k,ok,msg],fn){
   const row=document.createElement('div');row.className='pnl-row';const l=document.createElement('label');l.textContent=lab;row.appendChild(l);
   if(k==='kf')row.title='Place de la ligne qui ne s’allonge pas au pliage, dans l’épaisseur : 0,44 pour la plupart des tôles pliées à la presse. Ne change que le déplié.';
-  if(k==='jeu')row.title='Écart laissé entre deux bords fendus, pour que les volets ne se touchent pas.';
-  const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.id='tol_'+k;i.value=tolFr(h[k]);parFx(i,h,k);
+  if(k==='jeu')row.title='Écart laissé entre deux bords fendus, et autour de chaque dent d’assemblage.';
+  const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.id='tol_'+k;i.value=tolFr(tolNb(h[k],TOL_DEF[k]));parFx(i,h,k);
   i.addEventListener('change',()=>{const v=parseFloat(String(i.value).replace(',','.').replace(/\s/g,''));if(!isFinite(v)||!ok(v)){i.value=tolFr(h[k]);faceEl.textContent=msg;return;}fn(k,v,lab);});
   row.appendChild(i);p.appendChild(row);
 }
@@ -139,7 +148,8 @@ function renderTolPanel(p){
     }
     if(A.mince||M.deja){const r=ligne('Pièce déjà en tôle'+(A.deja?' ('+tolFr(A.ep)+' mm)':'')),c=document.createElement('input');c.type='checkbox';c.checked=!!A.deja;c.onchange=()=>{M.deja=c.checked;tolMaj();tolDire();};r.appendChild(c);r.title='Coché : la pièce est déjà mince, on garde son épaisseur. Décoché : on la traite comme une forme pleine.';}
   }
-  tolChamps(!!A.deja).forEach(c=>tolChamp(p,M,c,(k,v)=>{M[k]=v;tolMaj();tolDire();}));
+  const pose=(k,v)=>{M[k]=v;tolMaj();tolDire();};tolChamps(!!A.deja).forEach(c=>tolChamp(p,M,c,pose));tolChoixDents(p,M,pose);
+  if(+M.dents&&M.base&&!A.err&&A.nDents!=null)mk('div','pnl-note',A.nDents?'Dents : '+A.nDents+', jeu '+tolFr(M.jeu)+' mm autour':+M.dents===1?'Pas de dents : aucune arête fendue entre le fond et une paroi (ou trop courte). Cliquez une arête bleue du fond pour la fendre.':'Pas de dents : aucune arête fendue assez longue.').id='tolDents';
   if(A.err)mk('div','pnl-note','⚠ '+A.err+'.').id='tolErr';
   else if(A.derr)mk('div','pnl-note','⚠ Déplié : '+A.derr+'.').id='tolErr';
   else if(A.d)mk('div','pnl-note','Déplié : '+tolFr(A.d.W)+' × '+tolFr(A.d.H)+' mm').id='tolFlan';
@@ -154,9 +164,9 @@ function tolAppliquer(){
   if(A.err){faceEl.textContent='Tôlerie : '+A.err+'.';return;}
   const set=f=>{
     f.kind='tole';f.base=tolCopie(M.base);f.faces=M.faces.map(tolCopie);f.plies=M.plies.map(q=>q.map(tolCopie));f.fendues=M.fendues.map(q=>q.map(tolCopie));
-    f.alt=M.alt||0;f.deja=!!A.deja;f.thick=A.deja?A.ep:+M.thick;f.ray=+M.ray;f.jeu=+M.jeu;f.kf=+M.kf;parFxCopy(M,f,['thick','ray','jeu','kf']);f.name=tolName(f);
+    f.alt=M.alt||0;f.deja=!!A.deja;f.thick=A.deja?A.ep:+M.thick;f.ray=+M.ray;f.jeu=+M.jeu;f.kf=+M.kf;f.dents=+M.dents||0;f.dentL=+M.dentL;f.dentE=+M.dentE;parFxCopy(M,f,TOL_NB);f.name=tolName(f);
   };
-  tolEntrer.der={ray:+M.ray,jeu:+M.jeu,kf:+M.kf};if(!A.deja)tolEntrer.der.thick=+M.thick;
+  tolEntrer.der={ray:+M.ray,jeu:+M.jeu,kf:+M.kf,dents:+M.dents||0,dentL:+M.dentL,dentE:+M.dentE};if(!A.deja)tolEntrer.der.thick=+M.thick;
   let f;
   if(M.editing){
     f=doc.features.find(x=>x.id===M.editing&&x.type==='xshell');
@@ -179,7 +189,8 @@ function tolProps(p,f){
   if(f._err)p.appendChild(mk('div','pnl-note','⚠ '+f._err+'.'));
   else if(f._m&&f._m.m<f._m.t)p.appendChild(mk('div','pnl-note','⚠ une face choisie n’est plus retrouvée : « Faces et arêtes » pour la reprendre.'));
   if(f.deja)p.appendChild(mk('div','pnl-note','Pièce déjà en tôle de '+tolFr(f.thick)+' mm.'));
-  tolChamps(!!f.deja).forEach(c=>tolChamp(p,f,c,(k,v,lab)=>{if(v!==+f[k])set(lab.replace(/ \(.*/,'').toLowerCase(),()=>{f[k]=v;});}));
+  const pose=(k,v,lab)=>{if(v!==+f[k])set(lab.replace(/ \(.*/,'').toLowerCase(),()=>{f[k]=v;if(k==='dents')['dentL','dentE'].forEach(q=>{f[q]=tolNb(f[q],TOL_DEF[q]);});});};
+  tolChamps(!!f.deja).forEach(c=>tolChamp(p,f,c,pose));tolChoixDents(p,f,pose);
   const b=mk('div','pnl-btns'),d=mk('button','primary','📐 Déplié'),r=mk('button',null,'Faces et arêtes');
   d.id='tolBtnDeplie';d.title='Voir la tôle à plat, l’exporter en DXF ou la mettre au plan';d.onclick=()=>tolDeplieDlg(f);
   r.title='Reprendre la face à plat, les faces ouvertes, les arêtes pliées et fendues';

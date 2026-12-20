@@ -57,7 +57,7 @@ const oublis=()=>{let n=0;for(const st of vivants.values())if(!garde(st))n++;ret
   // V1.20.0 : tôlerie, calcul + déplié, et refus (rayon trop grand)
   await tours(`const p=new occt.gp_Pnt_3(0,0,0),q=new occt.gp_Pnt_3(100,80,30),m=new occt.BRepPrimAPI_MakeBox_3(p,q),s=m.Shape();[m,p,q].forEach(o=>o.delete());
     const L=occSubShapes(s,'TopAbs_FACE').map(h=>{const r=occFaceRef(h);h.delete();return r;}),bas=L.find(r=>r.n[2]<-0.9),haut=L.find(r=>r.n[2]>0.9);
-    for(const ray of [2,2,40]){const f={type:'xshell',kind:'tole',base:bas,faces:[haut],plies:[],fendues:[],thick:2,ray,jeu:0.2,kf:0.44,deja:false},r=occApplyTole(occShapeCopy(s),f);if(!r.fatal)tolDeplier(r.shape,f);r.shape.delete();}s.delete();`);
+    for(const ray of [2,2,40]){const f={type:'xshell',kind:'tole',base:bas,faces:[haut],plies:[],fendues:[],thick:2,ray,jeu:0.2,kf:0.44,deja:false,dents:2},r=occApplyTole(occShapeCopy(s),f);if(!r.fatal)tolDeplier(r.shape,f);r.shape.delete();}s.delete();`);
   A(oublis()===0,'tôlerie et déplié : '+oublis()+' objet(s) oublié(s)'+' — '+lieux());
   // Le tas du noyau se stabilise : cache plein, plus de montée (128 → 221 Mo avant, en 60 modifications)
   await vm.runInContext(`(async()=>{const f=doc.features.filter(f=>f.type==='extrude'&&+f.distance&&!f.repeatId)[0];const d=+f.distance;

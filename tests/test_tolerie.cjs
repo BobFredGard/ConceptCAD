@@ -87,6 +87,52 @@ const {loadApp}=require('./appvm.cjs');
       // découpe à cheval sur un pli : oblong traversant fond et côté
       const t=moins(occShapeCopy(q.s),box(70,25,-1,90,45,15)),e=tolDeplier(t,fu);A(e.contours.length===2&&e.plis.length===5,'C : découpe à cheval sur un pli, '+(e.contours.length-1)+' ouverture');const av=q.d.aire-e.aire,at=20*((76-70)+BA(2,2)+(15-4));A(pres(av,at,0.1),'C : surface ouverte '+av.toFixed(2)+' (attendu '+at.toFixed(2)+')');}
   }
+  { // V1.24.0 (Fred : « 2 pliures ont une arête vive ») : coque PUIS tôlerie ; la coque arrondit d'un seul côté les angles rentrants
+    const pr=(P,h)=>{const b=[],q=tolPrisme(P.map((p,i)=>({p:[[p[0],p[1],0],[P[(i+1)%P.length][0],P[(i+1)%P.length][1],0]]})),[0,0,h],b);occDispose(b);return q;};
+    const PO=[[0,0],[45,-45],[130,-60],[300,-130],[300,0],[160,40],[110,70],[50,70]],n=PO.map((p,i)=>{const q=PO[(i+1)%PO.length],l=Math.hypot(q[0]-p[0],q[1]-p[1]);return [(q[1]-p[1])/l,-(q[0]-p[0])/l,0];});
+    const plein=pr(PO,50),cq=occApplyCoque(occShapeCopy(plein),{type:'xshell',thick:2,faces:[face(plein,Z),face(plein,X)]}).shape;
+    // chaque pli : deux cylindres de même axe, R 2 dedans et R 4 dehors
+    const rayons=s=>{const C=occSubShapes(s,'TopAbs_FACE').map(h=>{const q=occSurfDesc(h);h.delete();return q;}).filter(q=>q.k==='cy');
+      return C.map(q=>C.filter(p=>Math.abs(Math.abs(occDot3(p.a,q.a))-1)<1e-6&&Math.hypot(...occCross3(occSub3(p.p,q.p),q.a))<1e-4).map(p=>p.r.toFixed(2)).sort().join('/'));};
+    for(const [nom,nb,zb] of [['par-dessous',z,0],['par le dedans',Z,2]]){
+      const s=occShapeCopy(cq),fd=face(s,nb,zb),mur=i=>{const L=occSubShapes(s,'TopAbs_FACE').map(h=>{const r=occFaceRef(h);h.delete();return r;}).filter(r=>r&&occDot3(r.n,n[i])*(zb?-1:1)>0.9999);
+        const d=r=>Math.abs(occDot3(occSub3(r.pos,[...PO[i],0]),n[i]));return L.sort((a,b)=>zb?d(b)-d(a):d(a)-d(b)).find(r=>zb?d(r)>1&&d(r)<3:d(r)<0.1);};
+      const M=[0,1,2,4,5,6,7].map(mur),f=F(s,{base:fd,deja:null,fendues:M.slice(0,6).map(m=>[fd,m])}),r=go('coque puis tôlerie, '+nom,s,f);
+      if(r){const C=rayons(r.s);A(C.length===14&&C.every(t=>t==='2.00/4.00'),'coque puis tôlerie, '+nom+' : 7 plis, R 2 dedans et R 4 dehors partout');
+        A(r.d.plis.length===7&&r.d.plis.every(p=>pres(p.rin,2)),'coque puis tôlerie, '+nom+' : 7 plis au déplié');out.flans=(out.flans||[]).concat([[r.d.W,r.d.H,vol(r.s)]]);}
+    }
+    const [a,b]=out.flans||[];A(a&&b&&pres(a[0],b[0],0.26)&&pres(a[1],b[1],0.26),'même flan par-dessous et par le dedans, au biais du bout ouvert près ('+JSON.stringify(out.flans)+')');
+  }
+  { // V1.24.0 dents d'assemblage entre parois et fond : mesurées dans le coin de l'arête
+    const coin=(s,b)=>{const c=occCommon(s,b),n=occSubShapes(c,'TopAbs_SOLID');const r=[vol(c),n.length];n.forEach(x=>x.delete());c.delete();b.delete();return r;};
+    const s=box(0,0,0,100,80,30),fd=face(s,z),o={base:fd,faces:[face(s,Z)],fendues:[x,Y,y].map(n=>[fd,face(s,n)]),dents:1,dentL:15,dentE:18};
+    const sans=go('bac sans dents',occShapeCopy(s),F(s,Object.assign({},o,{dents:0}))),r=go('bac à dents',occShapeCopy(s),F(s,o));
+    if(r&&sans){
+      A(r.d.plis.length===sans.d.plis.length&&r.d.contours.length===1,'dents : mêmes plis, '+r.d.plis.length);
+      const b=occCoqueBBox(r.s),b0=occCoqueBBox(sans.s);A(JSON.stringify(b.map?b.map(v=>+v.toFixed(3)):b)===JSON.stringify(b0.map?b0.map(v=>+v.toFixed(3)):b0),'dents : même encombrement, au ras du dehors');
+      // arête avant (y = 0), coin de 2 × 2 sur toute la longueur : rien sans dents, dents des deux tôles avec
+      const v0=coin(sans.s,box(8,0,0,92,2,2)),v=coin(r.s,box(8,0,0,92,2,2));
+      A(v0[0]<1e-6,'sans dents : coin vide');
+      const L=v[0]/4,n=v[1];A(n>=5,'dents : '+n+' dents dans le coin, '+L.toFixed(2)+' mm pleins');
+      A(n===5&&pres(L,3*15+2*(18-0.4),0.01),'dents : 3 de 15 mm écartées de 18, 2 du fond entre elles, 0,2 de jeu sur chaque flanc');
+      // fond du creux : 0,2 sous la dent
+      const g=coin(r.s,box(45,2,0,55,2.2,2)),g1=coin(r.s,box(45,2.2,0,55,2.3,2));A(g[0]<1e-6&&pres(g1[0],10*0.1*2,1e-3),'dents : 0,2 de jeu au bout ('+g[0].toFixed(4)+' / '+g1[0].toFixed(4)+')');
+      const t=tolDxf(r.d,'B');A(/ENDSEC/.test(t)&&pres(mepDxfParse(t).bbox.w,r.d.W),'dents : DXF relu');
+      const j0=occApplyTole(occShapeCopy(s),F(s,Object.assign({},o,{jeu:0})));A(j0.fatal&&/jeu/.test(j0.warnings.join()),'dents sans jeu : refus ('+j0.warnings+')');
+    }
+    // toutes les fentes d'une boîte fermée, dents plus longues que l'arête → une seule
+    const f2=F(s,{base:fd,dents:2,dentL:20,dentE:20}),r2=go('boîte fermée, dents partout',occShapeCopy(s),f2);
+    const f3=F(s,{base:fd,faces:[face(s,Z)],fendues:o.fendues,dents:1,dentL:200,dentE:20}),r3=go('dents plus longues que l’arête',occShapeCopy(s),f3);if(r3)A(coin(r3.s,box(8,0,0,92,2,2))[0]>20,'dent trop longue : ramenée au tiers de l’arête');
+    // fond pris par-dessous ou par le dedans d'une coque : même tôle
+    const cq=occApplyCoque(occShapeCopy(s),{type:'xshell',thick:2,faces:[face(s,Z)]}).shape,k=(b,w)=>{const q=occShapeCopy(cq);const fo=F(q,Object.assign({},o,{base:b,faces:[],deja:null,fendues:w.map(m=>[b,m])}));return go('coque à dents',q,fo);};
+    const e=k(face(cq,z),[face(cq,x),face(cq,Y),face(cq,y)]),i=k(face(cq,Z,2),[face(cq,X,2),face(cq,y,-78),face(cq,Y,2)]);
+    if(e&&i&&r)A(pres(vol(e.s),vol(r.s),0.1)&&pres(vol(i.s),vol(r.s),0.1),'dents : même tôle depuis la forme pleine, la coque par-dessous et par le dedans ('+[r,e,i].map(q=>vol(q.s).toFixed(1)).join(' / ')+')');
+    // parois penchées : tronc à 60° et 120°
+    const pr=(L,v)=>{const b=[],P=L.map((p,i)=>({p:[p,L[(i+1)%L.length]]})),q=tolPrisme(P,v,b);occDispose(b);return q;};
+    const t=pr([[0,0,0],[100,0,0],[125,0,43.30127],[25,0,43.30127]],[0,90,0]),ft=face(t,z);
+    const LL=occSubShapes(t,'TopAbs_FACE').map(h=>{const r=occFaceRef(h);h.delete();return r;}),ob=LL.filter(r=>Math.abs(r.n[0])>0.5);
+    ob.forEach(w=>{const a=ob.find(q=>q!==w),q=go('dents, paroi penchée à '+(w.n[2]>0?120:60)+'°',occShapeCopy(t),F(t,{base:ft,faces:[face(t,Z),a],fendues:[[ft,w]],dents:1}));if(q){const b=occCoqueBBox(q.s);A(b[2]>-1e-3&&b[0]>-1e-3&&b[3]<125.001,'dents, paroi penchée : rien ne dépasse du fond');}});
+  }
   A(shellName({type:'xshell',kind:'tole',thick:1.5,ray:2})==='Tôlerie · ép. 1,5 mm · R 2','nom : '+shellName({type:'xshell',kind:'tole',thick:1.5,ray:2}));
   return out;`;
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx);

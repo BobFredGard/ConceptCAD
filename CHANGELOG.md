@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1099 versions**, de `2026-09-28b` à `V1.23.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1100 versions**, de `2026-09-28b` à `V1.24.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12981,3 +12981,11 @@ Fred : « Construire une version à intégrer dans un site web, vue 3D uniquemen
 - **Atelier RENDU** : « Vitrine » reprend la page 3D « Renault 4L » retenue par Fred : fond en halo (nouveau choix de fond), sans disque de sol, et ombre de contact — la pièce vue de dessous puis floutée (vContact, 98-rendu-vue), réglage « Contact », la même dans la vue 3D, l'image et la page web. Bouton « Vitrine brillante » à côté : bandes de lumière étroites et vives, miroir au sol ; on passe de l'une à l'autre sans perdre « mes réglages ».
 - **Essais à l'écran remis à jour** : parcours (surbrillance d'un simple clic, points d'accroche, glisser en mode Placer, G-code enregistré par la fenêtre du système puis par téléchargement), fichier compressé et pièce gardée suivent de nouveau l'application ; celle-ci avait raison partout. L'option de diagnostic ?sansfondmaillage est de nouveau respectée (20-75).
 - **Contrôle** : tests/browser/rendu.spec.cjs (vue 3D : Vitrine), tests/test_environnement_piece.cjs (3b) ; essayé sur l'exemple Renault 4L 1979.
+
+## V1.24.0 - Tôlerie : dents d'assemblage, rayons d'une coque (20/12/2026)
+
+Fred : « 2 pliures ont une arête vive à la place du rayon de pliage », « ajouter une option de création de "Dents" entre les parois et le fond »
+
+- Coque puis tôlerie, fond choisi par l'intérieur : la coque arrondit d'un seul côté les angles rentrants (rayon = épaisseur). Pris pour un pli déjà fait, l'arrondi donnait un rayon intérieur nul. Il est maintenant ramené à l'arête vive puis plié au rayon demandé. Les tôleries déjà faites se corrigent au recalcul.
+- Dents d'assemblage : entre parois et fond, ou sur toutes les fentes ; longueur et écart réglables, jeu des fentes sur chaque flanc et au bout, au ras du dehors, parois penchées comprises. Arête trop courte : une seule dent, du tiers.
+- Tests : test_tolerie (coque, dents mesurées dans le coin de l'arête), tests/browser/tolerie.

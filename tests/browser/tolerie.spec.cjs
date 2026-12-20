@@ -91,3 +91,45 @@ test('bac en tôle, déplié, DXF et plan',async({page})=>{
   await page.evaluate(()=>document.activeElement.blur());await page.keyboard.press('Control+z');await pret();expect((await f()).nom).toBe('Tôlerie · ép. 2 mm · R 2');
   expect(err).toEqual([]);
 });
+// V1.24.0 — dents entre parois et fond : arêtes du fond fendues au clic, réglages, déplié, réglage depuis les propriétés
+test('dents d’assemblage',async({page})=>{
+  test.setTimeout(240000);
+  const err=[];page.on('pageerror',e=>err.push(e.message));
+  await page.goto('/ConceptCAD.html');
+  await page.waitForFunction(()=>typeof occtReady!=='undefined'&&occtReady,null,{timeout:200000});
+  await page.waitForFunction(()=>!skEdit&&rebuildDepth===0);
+  const pret=()=>page.waitForFunction(()=>builtEngine==='exact'&&rebuildDepth===0&&builtVersion===_docVersion&&!!(occLive&&occLive.shape),null,{timeout:60000});
+  await page.evaluate(()=>{
+    newSketch('XY');const sk=skEdit,P=[[0,0],[200,0],[200,120],[0,120]].map(([x,y])=>addPoint(sk,x,y));
+    for(let i=0;i<4;i++)sk.entities.push({id:'L'+i,t:'line',p1:P[i],p2:P[(i+1)%4]});
+    closeSketch(true);addFeature({id:uid('ex'),type:'extrude',name:'Bloc',sketchId:sk.id,op:'add',distance:50});sel={kind:null,id:null};markDirty();rebuild();
+  });
+  await pret();
+  const vue=(x,y,z)=>page.evaluate(([x,y,z])=>{const c=controls.target;c.set(100,60,25);camera.position.set(100+x,60+y,25+z);camera.lookAt(c);controls.update&&controls.update();camera.updateMatrixWorld();},[x,y,z]);
+  const clic=async p=>{const q=await page.evaluate(p=>{camera.updateMatrixWorld();const r=renderer.domElement.getBoundingClientRect(),v=new THREE.Vector3(...p).project(camera);return{x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height};},p);await page.mouse.move(q.x,q.y);await page.mouse.click(q.x,q.y);};
+  await page.locator('#mfRibbon .mfRb[data-fi="Modifier/Tôlerie"]').click();
+  await vue(150,-230,-230);await page.waitForTimeout(400);await clic([100,60,0]);
+  await expect.poll(()=>page.evaluate(()=>!!(coqueMode&&coqueMode.base))).toBe(true);
+  await vue(150,-230,230);await page.waitForTimeout(400);await clic([100,60,50]);
+  await page.locator('#tol_dents').selectOption('1');
+  await expect(page.locator('#tolDents')).toContainText('Pas de dents');
+  const etat=()=>page.evaluate(()=>[coqueMode._aff.err||'',coqueMode._aff.derr||'',coqueMode._aff.nDents]);
+  await clic([100,0,0]); // avant fendu du fond : tenu par un côté, 5 dents de 20 tous les 20
+  expect(await etat()).toEqual(['','',5]);
+  await page.locator('#tol_dentL').fill('15');await page.locator('#tol_dentL').press('Tab');await page.locator('#tol_dentE').fill('16');await page.locator('#tol_dentE').press('Tab');
+  expect(await etat()).toEqual(['','',6]);
+  await page.locator('#tol_dentL').fill('2');await page.locator('#tol_dentL').press('Tab');await expect(page.locator('#tol_dentL')).toHaveValue('15'); // trop petit : refusé
+  await page.waitForTimeout(300);await page.screenshot({path:'test-results/dents-1.png'});
+  await page.locator('#props button.primary').click();await pret();await page.waitForTimeout(500);
+  await page.evaluate(()=>{sel={kind:'feature',id:doc.features.find(tolEst).id};renderProps();});
+  await expect(page.locator('#tol_dents')).toHaveValue('1');await page.screenshot({path:'test-results/dents-2.png'});
+  await page.locator('#tolBtnDeplie').click();await expect(page.locator('#tolDlg svg')).toBeVisible();await page.screenshot({path:'test-results/dents-3.png'});
+  await page.locator('#tolDlg button',{hasText:'Fermer'}).click();
+  const v=()=>page.evaluate(()=>{const f=doc.features.find(tolEst);return [f._err||'',f.dents,f.dentL,f.dentE,+occShapeVolume(occLive.shape).toFixed(0)];});
+  const a=await v();expect(a.slice(0,4)).toEqual(['',1,15,16]);
+  await page.locator('#tol_dents').selectOption('0');await pret();const b=await v();expect(b[1]).toBe(0);expect(a[4]).toBeGreaterThan(b[4]);
+  await page.evaluate(()=>document.activeElement.blur());await page.keyboard.press('Control+z');await pret();expect(await v()).toEqual(a);
+  // modifier la fonction retrouve les dents
+  await page.evaluate(()=>enterCoqueMode(doc.features.find(tolEst)));await expect(page.locator('#tol_dentL')).toHaveValue('15');expect((await etat())[2]).toBe(6);await page.keyboard.press('Escape');
+  expect(err).toEqual([]);
+});

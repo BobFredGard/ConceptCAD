@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.23.1';
+const APP_VER='V1.24.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -444,7 +444,7 @@ const PARCOURS_VER='2026-12-18-003';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-11-006'; // V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-20-001'; // V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -64870,10 +64870,10 @@ const tolCopie=r=>{const o=JSON.parse(JSON.stringify(r,(k,v)=>k[0]==='_'&&k!=='_
 function tolEntrer(M,f){
   // réglages du mode : ceux de la fonction, ou les derniers employés
   const d=Object.assign({},TOL_DEF,tolEntrer.der||{});
-  Object.assign(M,{kind:'tole',base:null,plies:[],fendues:[],alt:0,deja:null,thick:d.thick,ray:d.ray,jeu:d.jeu,kf:d.kf});
+  Object.assign(M,{kind:'tole',base:null,plies:[],fendues:[],alt:0,deja:null,dents:d.dents});TOL_NB.forEach(k=>{M[k]=d[k];});
   if(!f)return;
-  ['thick','ray','jeu','kf'].forEach(k=>{M[k]=tolNb(f[k],TOL_DEF[k]);});
-  parFxFrom(f,M,['thick','ray','jeu','kf']);
+  TOL_NB.forEach(k=>{M[k]=tolNb(f[k],TOL_DEF[k]);});M.dents=+f.dents||0;
+  parFxFrom(f,M,TOL_NB);
   M.base=f.base?tolCopie(f.base):null;M.faces=(f.faces||[]).map(tolCopie);
   M.plies=(f.plies||[]).map(q=>q.map(tolCopie));M.fendues=(f.fendues||[]).map(q=>q.map(tolCopie));
   M.alt=f.alt||0;M.deja=f.deja==null?null:!!f.deja;
@@ -64885,13 +64885,13 @@ const tolAide=()=>coqueMode.base
 function tolApercu(){
   const M=coqueMode,b=tolBodyDe(M);
   if(!M.base||!b){M._aff=null;M._prevSig=null;coquePreviewRemove();return;}
-  const cle=r=>coqueKey(r),sig=[cle(M.base),M.faces.map(cle).join(';'),M.plies.concat([['/']],M.fendues).map(q=>q.map(r=>r.pos?cle(r):r).join('~')).join(';'),M.alt,M.thick,M.ray,M.jeu,M.kf,M.deja].join('|');
+  const cle=r=>coqueKey(r),sig=[cle(M.base),M.faces.map(cle).join(';'),M.plies.concat([['/']],M.fendues).map(q=>q.map(r=>r.pos?cle(r):r).join('~')).join(';'),M.alt,M.thick,M.ray,M.jeu,M.kf,M.deja,M.dents,M.dentL,M.dentE].join('|');
   if(M._prevSig===sig&&M._sh===b.shape)return;
   M._prevSig=sig;M._sh=b.shape;
   const hs=[];let m=null,s=null;
   try{
     m=tolModele(b.shape,tolOptions(b.shape,M,hs));
-    const ref=i=>Object.assign(occFaceRef(m.T.F[i].f),{_bid:b.id}),aff=M._aff={nAlt:m.nAlt,deja:m.deja,ep:m.ep,mince:m.mince,
+    const ref=i=>Object.assign(occFaceRef(m.T.F[i].f),{_bid:b.id}),aff=M._aff={nAlt:m.nAlt,nDents:m.tel?0:m.nDents,deja:m.deja,ep:m.ep,mince:m.mince,
       liens:m.G.liens.filter(l=>l.th>1e-4).map(l=>({pli:m.arbre.includes(l),a:ref(l.a),b:ref(l.b),L:l.ea.concat(l.cy>=0?l.eb:[]).map(e=>m.T.A[e].pts)}))};
     if(m.tel)s=occShapeCopy(b.shape);else s=tolSolide(m);
     aff.n=m.arbre.filter(l=>l.th>1e-4).length;
@@ -64946,13 +64946,22 @@ function tolInverser(l){
 }
 function tolDire(){const A=coqueMode._aff||{};if(A.err)faceEl.textContent='Tôlerie : '+A.err+'.';else faceEl.innerHTML=tolAide();}
 /* ── panneau du mode ── */
+const TOL_NB=['thick','ray','jeu','kf','dentL','dentE'],TOL_DENTS=['Aucune','Entre parois et fond','Sur toutes les fentes'];
+const tolChampsDents=()=>[['Longueur des dents (mm)','dentL',v=>v>=5,'Longueur de dent invalide : 5 ou plus (15 à 20 le plus souvent).'],['Écart entre dents (mm)','dentE',v=>v>=5,'Écart invalide : 5 ou plus (15 à 20 le plus souvent).']];
+function tolChoixDents(p,h,fn){ // choix des dents, puis longueur et écart
+  const r=document.createElement('div'),l=document.createElement('label'),s=document.createElement('select');r.className='pnl-row';l.textContent='Dents d’assemblage';s.id='tol_dents';
+  r.title='Les bords fendus s’emboîtent : les dents de l’un entrent dans les creux de l’autre, avec le jeu des fentes tout autour. Les pièces se placent seules avant soudure.';
+  TOL_DENTS.forEach((t,i)=>{const o=document.createElement('option');o.value=i;o.textContent=t;o.selected=i===(+h.dents||0);s.appendChild(o);});
+  s.onchange=()=>fn('dents',+s.value,'Dents');r.appendChild(l);r.appendChild(s);p.appendChild(r);
+  if(+h.dents)tolChampsDents().forEach(c=>tolChamp(p,h,c,fn));
+}
 const tolChamps=deja=>[[deja?null:'Épaisseur (mm)','thick',v=>v>0,'Épaisseur invalide : plus grande que 0 (ex. 2).'],['Rayon intérieur (mm)','ray',v=>v>=0,'Rayon invalide : 0 ou plus (ex. 2).'],
   ['Jeu des fentes (mm)','jeu',v=>v>=0,'Jeu invalide : 0 ou plus (ex. 0,2).'],['Facteur K','kf',v=>v>0&&v<=1,'Facteur K invalide : entre 0 et 1 (0,44 le plus souvent).']].filter(c=>c[0]);
 function tolChamp(p,h,[lab,k,ok,msg],fn){
   const row=document.createElement('div');row.className='pnl-row';const l=document.createElement('label');l.textContent=lab;row.appendChild(l);
   if(k==='kf')row.title='Place de la ligne qui ne s’allonge pas au pliage, dans l’épaisseur : 0,44 pour la plupart des tôles pliées à la presse. Ne change que le déplié.';
-  if(k==='jeu')row.title='Écart laissé entre deux bords fendus, pour que les volets ne se touchent pas.';
-  const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.id='tol_'+k;i.value=tolFr(h[k]);parFx(i,h,k);
+  if(k==='jeu')row.title='Écart laissé entre deux bords fendus, et autour de chaque dent d’assemblage.';
+  const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.id='tol_'+k;i.value=tolFr(tolNb(h[k],TOL_DEF[k]));parFx(i,h,k);
   i.addEventListener('change',()=>{const v=parseFloat(String(i.value).replace(',','.').replace(/\s/g,''));if(!isFinite(v)||!ok(v)){i.value=tolFr(h[k]);faceEl.textContent=msg;return;}fn(k,v,lab);});
   row.appendChild(i);p.appendChild(row);
 }
@@ -64971,7 +64980,8 @@ function renderTolPanel(p){
     }
     if(A.mince||M.deja){const r=ligne('Pièce déjà en tôle'+(A.deja?' ('+tolFr(A.ep)+' mm)':'')),c=document.createElement('input');c.type='checkbox';c.checked=!!A.deja;c.onchange=()=>{M.deja=c.checked;tolMaj();tolDire();};r.appendChild(c);r.title='Coché : la pièce est déjà mince, on garde son épaisseur. Décoché : on la traite comme une forme pleine.';}
   }
-  tolChamps(!!A.deja).forEach(c=>tolChamp(p,M,c,(k,v)=>{M[k]=v;tolMaj();tolDire();}));
+  const pose=(k,v)=>{M[k]=v;tolMaj();tolDire();};tolChamps(!!A.deja).forEach(c=>tolChamp(p,M,c,pose));tolChoixDents(p,M,pose);
+  if(+M.dents&&M.base&&!A.err&&A.nDents!=null)mk('div','pnl-note',A.nDents?'Dents : '+A.nDents+', jeu '+tolFr(M.jeu)+' mm autour':+M.dents===1?'Pas de dents : aucune arête fendue entre le fond et une paroi (ou trop courte). Cliquez une arête bleue du fond pour la fendre.':'Pas de dents : aucune arête fendue assez longue.').id='tolDents';
   if(A.err)mk('div','pnl-note','⚠ '+A.err+'.').id='tolErr';
   else if(A.derr)mk('div','pnl-note','⚠ Déplié : '+A.derr+'.').id='tolErr';
   else if(A.d)mk('div','pnl-note','Déplié : '+tolFr(A.d.W)+' × '+tolFr(A.d.H)+' mm').id='tolFlan';
@@ -64986,9 +64996,9 @@ function tolAppliquer(){
   if(A.err){faceEl.textContent='Tôlerie : '+A.err+'.';return;}
   const set=f=>{
     f.kind='tole';f.base=tolCopie(M.base);f.faces=M.faces.map(tolCopie);f.plies=M.plies.map(q=>q.map(tolCopie));f.fendues=M.fendues.map(q=>q.map(tolCopie));
-    f.alt=M.alt||0;f.deja=!!A.deja;f.thick=A.deja?A.ep:+M.thick;f.ray=+M.ray;f.jeu=+M.jeu;f.kf=+M.kf;parFxCopy(M,f,['thick','ray','jeu','kf']);f.name=tolName(f);
+    f.alt=M.alt||0;f.deja=!!A.deja;f.thick=A.deja?A.ep:+M.thick;f.ray=+M.ray;f.jeu=+M.jeu;f.kf=+M.kf;f.dents=+M.dents||0;f.dentL=+M.dentL;f.dentE=+M.dentE;parFxCopy(M,f,TOL_NB);f.name=tolName(f);
   };
-  tolEntrer.der={ray:+M.ray,jeu:+M.jeu,kf:+M.kf};if(!A.deja)tolEntrer.der.thick=+M.thick;
+  tolEntrer.der={ray:+M.ray,jeu:+M.jeu,kf:+M.kf,dents:+M.dents||0,dentL:+M.dentL,dentE:+M.dentE};if(!A.deja)tolEntrer.der.thick=+M.thick;
   let f;
   if(M.editing){
     f=doc.features.find(x=>x.id===M.editing&&x.type==='xshell');
@@ -65011,7 +65021,8 @@ function tolProps(p,f){
   if(f._err)p.appendChild(mk('div','pnl-note','⚠ '+f._err+'.'));
   else if(f._m&&f._m.m<f._m.t)p.appendChild(mk('div','pnl-note','⚠ une face choisie n’est plus retrouvée : « Faces et arêtes » pour la reprendre.'));
   if(f.deja)p.appendChild(mk('div','pnl-note','Pièce déjà en tôle de '+tolFr(f.thick)+' mm.'));
-  tolChamps(!!f.deja).forEach(c=>tolChamp(p,f,c,(k,v,lab)=>{if(v!==+f[k])set(lab.replace(/ \(.*/,'').toLowerCase(),()=>{f[k]=v;});}));
+  const pose=(k,v,lab)=>{if(v!==+f[k])set(lab.replace(/ \(.*/,'').toLowerCase(),()=>{f[k]=v;if(k==='dents')['dentL','dentE'].forEach(q=>{f[q]=tolNb(f[q],TOL_DEF[q]);});});};
+  tolChamps(!!f.deja).forEach(c=>tolChamp(p,f,c,pose));tolChoixDents(p,f,pose);
   const b=mk('div','pnl-btns'),d=mk('button','primary','📐 Déplié'),r=mk('button',null,'Faces et arêtes');
   d.id='tolBtnDeplie';d.title='Voir la tôle à plat, l’exporter en DXF ou la mettre au plan';d.onclick=()=>tolDeplieDlg(f);
   r.title='Reprendre la face à plat, les faces ouvertes, les arêtes pliées et fendues';
@@ -65025,7 +65036,8 @@ function tolProps(p,f){
    obtenir des dépliés ».
    Fonction rangée comme une coque : type 'xshell', kind 'tole'. Réglages :
      base (face qui reste à plat), faces (faces ouvertes), plies / fendues (paires de faces imposées), alt (⇄),
-     thick (épaisseur), ray (rayon intérieur), jeu (fentes), kf (facteur K), deja (forme déjà en tôle).
+     thick (épaisseur), ray (rayon intérieur), jeu (fentes), kf (facteur K), deja (forme déjà en tôle),
+     dents (0 = non, 1 = entre parois et face à plat, 2 = toutes les fentes), dentL / dentE (longueur, écart).
    Calcul :
    - la PEAU = les faces planes atteintes depuis la base. Deux faces se touchent par une arête vive ou par un cylindre
      tangent aux deux (pli déjà arrondi). La matière est toujours du côté opposé à la normale.
@@ -65033,11 +65045,11 @@ function tolProps(p,f){
    - chaque face est rognée (recul du pli, recul de la fente) puis épaissie ; chaque pli est un secteur d'anneau.
    - forme déjà en tôle, plis tous arrondis : rien n'est refait, le solide est gardé tel quel.
    Le déplié (87-tolerie-deplie) relit le solide FINI avec le même graphe. */
-const TOL_DEF={thick:2,ray:2,jeu:0.2,kf:0.44};
+const TOL_DEF={thick:2,ray:2,jeu:0.2,kf:0.44,dents:0,dentL:20,dentE:20};
 const tolNb=(v,d)=>{const q=v==null||v===''?NaN:+v;return isFinite(q)?q:d;};
 const tolFr=v=>String(Math.round((+v||0)*100)/100).replace('.',',');
 function tolName(f){return 'Tôlerie · ép. '+tolFr(f.thick)+' mm · R '+tolFr(f.ray);}
-function tolSig(f){return JSON.stringify([f.thick,f.ray,f.jeu,f.deja?1:0,f.alt||0]);} // le reste passe par la fonction entière (featSig)
+function tolSig(f){return JSON.stringify([f.thick,f.ray,f.jeu,f.deja?1:0,f.alt||0].concat(f.dents?[f.dents,f.dentL,f.dentE]:[]));} // le reste passe par la fonction entière (featSig)
 const tolAdd=(a,b,k)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
 const tolNorm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
 function tolTourne(v,k,t){ // v tourné de t autour de l'axe unitaire k
@@ -65190,7 +65202,7 @@ function tolArbres(G,base,plies,fendues){
   if(vus0.size<G.faces.length)throw tolErr('une face ne tient plus à rien : gardez au moins un pli pour elle',G.faces.filter(i=>!vus0.has(i)));
   const long=libres.slice().sort((x,y)=>y.lon-x.lon),chaine=[],vu=new Set([base]);
   const va=i=>autour(i).forEach(l=>{const j=bout(l,i);if(vu.has(j))return;vu.add(j);chaine.push(l);va(j);});va(base);
-  const imposes=plies.slice().reverse().flatMap(k=>libres.filter(l=>tolCle(l.a,l.b)===k)),ronds=libres.filter(l=>l.cy>=0),out=[],deja=new Set();
+  const imposes=plies.slice().reverse().flatMap(k=>libres.filter(l=>tolCle(l.a,l.b)===k)),ronds=libres.filter(l=>l.cy>=0&&!l.faux),out=[],deja=new Set();
   [pres,long,chaine].forEach(ord=>{
     const P={},rac=i=>{while(P[i]!==undefined)i=P[i];return i;},A=[];
     imposes.concat(ronds,ord,long).forEach(l=>{const a=rac(l.a),b=rac(l.b);if(a===b)return;P[a]=b;A.push(l);});
@@ -65201,7 +65213,7 @@ function tolArbres(G,base,plies,fendues){
 
 /* ── rognage d'un contour : chaque segment recule de r[i] vers l'intérieur ── */
 function tolRogner(segs0,recul,nom){
-  const S=segs0.map((s,i)=>({e:s.e,lien:s.lien,r:recul[i]||0,p:s.p,t:s.p.length===2?'L':'P',cr:s.cr}));
+  const S=segs0.map((s,i)=>({e:s.e,lien:s.lien,joint:s.joint,r:recul[i]||0,p:s.p,t:s.p.length===2?'L':'P',cr:s.cr}));
   if(S.length<2)return segs0.map(s=>Object.assign({},s));
   S.forEach(s=>{if(s.t!=='L')return;const a=s.p[0],b=s.p[1],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;s.d=[(b[0]-a[0])/l,(b[1]-a[1])/l];s.q=[a[0]-s.d[1]*s.r,a[1]+s.d[0]*s.r];});
   const droite=(s,p)=>(p[0]-s.q[0])*-s.d[1]+(p[1]-s.q[1])*s.d[0]; // distance signée à la droite reculée (+ = dedans)
@@ -65240,7 +65252,7 @@ function tolRogner(segs0,recul,nom){
     S.forEach((s,i)=>{
       const a=J[(i+n-1)%n],b=J[i];let p=[a[1],b[0]];
       if(s.t!=='L'){const k0=lieu(s.p,a[1]),k1=s.p.length&&Math.hypot(b[0][0]-s.p[s.p.length-1][0],b[0][1]-s.p[s.p.length-1][1])<1e-9?s.p.length-1:lieu(s.p,b[0]);p=k1<=k0+1e-9?null:[a[1]].concat(s.p.filter((_,j)=>j>k0+1e-6&&j<k1-1e-6),[b[0]]);}
-      if(p)out.push({e:s.e,lien:s.lien,p,cr:s.cr,dec0:!!a[2],dec1:!!b[2]});
+      if(p)out.push({e:s.e,lien:s.lien,joint:s.joint,p,cr:s.cr,dec0:!!a[2],dec1:!!b[2]});
       if(b[2])out.push({e:0,p:[b[0],b[1]]});
     });
     return out;
@@ -65267,19 +65279,29 @@ function tolModele(shape,o){
     m.ray=Math.max(0.05*m.ep,+o.ray||0);
     const ouv=new Set((o.ouvertes||[]).map(idx).filter(i=>i>=0));
     if(ouv.has(m.base))throw tolErr('la face qui reste à plat ne peut pas être ouverte',[m.base]);
+    if(o.dents&&!(+o.jeu>=0.02))throw tolErr('les dents demandent un jeu : 0,2 mm le plus souvent');
     const G=m.G=tolGraphe(T,{base:m.base,ouvertes:ouv,ep:m.deja?m.ep:0});
+    G.liens.forEach(l=>{l.faux=tolFauxPli(l,m);});
     const paire=q=>{const a=idx(q[0]),b=idx(q[1]);return a>=0&&b>=0?tolCle(a,b):null;};
     const alts=tolArbres(G,m.base,(o.plies||[]).map(paire).filter(Boolean),new Set((o.fendues||[]).map(paire).filter(Boolean))),essais=[];
     let err=null;
-    alts.forEach(A=>{try{const r=tolConstruire(m,A,m.ray,Math.max(0,+o.jeu||0),o.kf);r.arbre=A;essais.push(r);}catch(e){if(!err)err=e;}});
+    alts.forEach(A=>{try{const r=tolConstruire(m,A,m.ray,Math.max(0,+o.jeu||0),o.kf,o);r.arbre=A;essais.push(r);}catch(e){if(!err)err=e;}});
     if(!essais.length)throw err;
     const bons=essais.filter(r=>!r.recouvre),L=bons.length?bons:essais;
     m.nAlt=L.length;Object.assign(m,L[((+(o.alt||0)%L.length)+L.length)%L.length]);
     m.fentes=G.liens.filter(l=>!m.arbre.includes(l));
-    m.tel=m.deja&&m.mince>0&&!m.fentes.length&&m.arbre.every(l=>l.cy>=0||l.th<1e-4); // déjà une vraie tôle pliée : rien à refaire
+    m.tel=m.deja&&m.mince>0&&!m.fentes.length&&m.arbre.every(l=>l.th<1e-4||(l.cy>=0&&!l.faux&&tolDeuxRayons(T,l,m.ep))); // déjà une vraie tôle pliée : rien à refaire
     return m;
   }catch(e){occDispose(bin);throw e;}
 }
+/* V1.24.0 (Fred : « 2 pliures ont une arête vive à la place du rayon ») : la coque arrondit d'un seul côté les angles
+   rentrants (rayon = épaisseur, arête vive en face). Pris pour un pli, il donnait un rayon intérieur nul : c'est en
+   fait une arête vive, remise à sa place théorique puis pliée au rayon demandé. */
+const tolFauxPli=(l,m)=>l.cy>=0&&l.conv&&l.th<3.05&&l.r<m.ep*1.02&&(m.deja||l.r>m.ep*0.98);
+const tolDeuxRayons=(T,l,ep)=>{ // l'autre côté de la tôle est-il arrondi sur le même axe ?
+  const s=T.F[l.cy].s,r=l.conv?l.r-ep:l.r+ep;
+  return r<0.02*ep||T.F.some(q=>q.s.k==='cy'&&Math.abs(q.s.r-r)<0.02*ep+1e-3&&Math.abs(occDot3(q.s.a,s.a))>0.99999&&Math.hypot(...occCross3(occSub3(q.s.p,s.p),s.a))<0.02*ep+1e-3);
+};
 function tolPlaques(m,dans){
   // contours 2D des faces (extérieur dans le sens direct), chaque segment relié à sa liaison (joint) et à son pli (lien)
   const {T,G}=m,par=new Map(),out=new Map();
@@ -65290,31 +65312,58 @@ function tolPlaques(m,dans){
       return pos===(k===0)?a:a.reverse().map(s=>Object.assign(s,{p:s.p.slice().reverse()}));
     });
     loops[0].forEach(s=>{const l=par.get(i+':'+s.e);if(!l)return;s.joint=l;s.lien=dans.has(l)?l:null;});
-    out.set(i,{i,R,brut:loops[0],trous:loops.slice(1)});
+    // bout d'un faux pli : l'arc s'en va, ses deux voisins se rejoignent au sommet (tolRogner)
+    const faux=s=>!s.joint&&s.cr&&G.liens.some(l=>l.faux&&l.cys.some(j=>T.A[s.e].faces.includes(j)));
+    out.set(i,{i,R,brut:loops[0].filter(s=>!faux(s)),trous:loops.slice(1)});
   });
   return out;
 }
-function tolConstruire(m,arbre,ray,jeu,kf){
+/* ── dents d'assemblage (V1.24.0) ──
+   Fred : « des dents entre les parois et le fond, qui permettent de positionner les 2 parties au 0,2 mm près en
+   laissant du jeu », 15 à 20 mm de long, écartées de 15 à 20 mm, réglables. Les deux bords d'une fente reculent de
+   `creux` ; les dents de l'un vont jusqu'à `bout` (au ras du dehors de l'autre) dans les creux de l'autre. Le jeu est
+   laissé sur chaque flanc et au fond des creux. */
+function tolDent(m,l,o,jeu){
+  if(!o||!o.dents||(l.cy>=0&&!l.faux)||l.th<0.69||l.th>2.45||(+o.dents===1&&l.a!==m.base&&l.b!==m.base))return null;
+  const c=Math.cos(l.th),s=Math.sin(l.th),ep=m.ep;
+  return l.conv?{bout:ep*Math.max(0,-c)/s,creux:(ep+jeu+ep*Math.max(0,-c))/s}:{bout:ep*(Math.max(0,c)-1)/s,creux:(jeu+ep*Math.max(0,c))/s};
+}
+function tolRangDents(lo,hi,o,ep,jeu){
+  // [dents de la paroi, dents du fond], centrées entre lo et hi ; trop court pour une dent entière : une seule, du tiers
+  const H=hi-lo,mg=ep+1,mini=Math.max(5,2*ep);let L=Math.max(mini,+o.dentL||TOL_DEF.dentL),E=Math.max(mini+2*jeu,+o.dentE||TOL_DEF.dentE),n=Math.floor((H-2*mg+E)/(L+E)+1e-9);
+  if(n<1){if(H/3<mini)return null;n=1;L=H/3;}
+  const u0=(lo+hi-n*L-(n-1)*E)/2,A=[],B=[];
+  for(let i=0;i<n;i++){const u=u0+i*(L+E);A.push([u,u+L]);if(i)B.push([u-E+jeu,u-jeu]);}
+  if(u0-jeu-(lo+ep)>=mini){const q=u0-lo;B.unshift([lo+ep,u0-jeu]);B.push([hi-q+jeu,hi-ep]);} // les bouts aussi, sinon un trou
+  return [A,B];
+}
+function tolPoserDents(P,s,D,h,d){ // le segment droit s du contour de P devient crénelé : chaque intervalle de D sort de h
+  const k=P.segs.indexOf(s),[a,b]=s.p,ua=occDot3(tol3(P.R,a),d),ub=occDot3(tol3(P.R,b),d),l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=[(b[1]-a[1])/l*h,-(b[0]-a[0])/l*h];
+  const at=(u,z)=>{const t=(u-ua)/(ub-ua);return [a[0]+(b[0]-a[0])*t+(z?n[0]:0),a[1]+(b[1]-a[1])*t+(z?n[1]:0)];},pts=[a];
+  (ua<ub?D:D.map(q=>[q[1],q[0]]).reverse()).forEach(([u,v])=>pts.push(at(u),at(u,1),at(v,1),at(v)));pts.push(b);
+  P.segs.splice(k,1,...pts.slice(1).map((p,i)=>({e:s.e,p:[pts[i],p]})));
+}
+function tolConstruire(m,arbre,ray,jeu,kf,o){
   const {T,ep}=m,dans=new Set(arbre),tg=l=>Math.tan(Math.min(l.th,3.05)/2),info=l=>{ // rs : rayon de la peau, sb : recul
     if(l.th<1e-4)return {rs:0,sb:0};
-    if(l.cy>=0)return {rs:l.r,sb:0};
+    if(l.cy>=0&&!l.faux)return {rs:l.r,sb:0};
     if(l.th>3.05)throw tolErr('pli trop fermé entre ces deux faces',[l.a,l.b]);
-    const rs=l.conv?ray+ep:ray;return {rs,sb:rs*tg(l)};
+    const rs=l.conv?ray+ep:ray;return {rs,sb:(rs-(l.faux?l.r:0))*tg(l)}; // faux pli : la face s'arrête déjà à r·tg du sommet
   };
   const plaques=tolPlaques(m,dans);
-  const recul=s=>{const l=s.joint;if(!l||s.libre)return 0;if(dans.has(l))return info(l).sb;return l.cy>=0?0:(l.conv?ep*tg(l):0)+jeu/2;};
+  const recul=s=>{const l=s.joint;if(!l||s.libre)return 0;if(dans.has(l))return info(l).sb;if(l.cy>=0&&!l.faux)return 0;const q=tolDent(m,l,o,jeu);return (q?q.creux:(l.conv?ep*tg(l):0)+jeu/2)-(l.faux?l.r*tg(l):0);};
   const rogne=()=>plaques.forEach(P=>{try{P.segs=tolRogner(P.brut,P.brut.map(recul),'cette face');}catch(e){if(!(e.tolFaces||[]).length)e.tolFaces=[P.i];throw e;}});
   rogne();
   const dirDe=l=>{const a=T.A[l.ea[0]].pts;return tolNorm(occSub3(a[1],a[0]));};
   const inter=(P,l,d)=>P.segs.filter(s=>s.lien===l).map(s=>{
     const [x,y]=s.p.map(p=>occDot3(tol3(P.R,p),d)),inv=x>y;let lo=Math.min(x,y),hi=Math.max(x,y);
-    if(l.cy<0){if(inv?s.dec1:s.dec0)lo+=ep;if(inv?s.dec0:s.dec1)hi-=ep;} // décrochement : dégagement d'une épaisseur, la tôle ne se déchire pas
+    if(l.cy<0||l.faux){if(inv?s.dec1:s.dec0)lo+=ep;if(inv?s.dec0:s.dec1)hi-=ep;} // décrochement : dégagement d'une épaisseur, la tôle ne se déchire pas
     return {lo,hi,s};
   });
   // volet plus étroit que la face qui le porte : le pli ne mord que sur sa largeur
   let refait=false;
   arbre.forEach(l=>{
-    if(l.cy>=0||l.th<1e-4||l.ea.length>1)return;const d=dirDe(l),seuil=info(l).sb+ep+0.01;
+    if((l.cy>=0&&!l.faux)||l.th<1e-4||l.ea.length>1)return;const d=dirDe(l),seuil=info(l).sb+ep+0.01;
     [[l.a,l.b],[l.b,l.a]].forEach(([x,y])=>{
       const P=plaques.get(x),Ix=inter(P,l,d)[0],Iy=inter(plaques.get(y),l,d)[0];if(!Ix||!Iy)return;
       const c0=Iy.lo-Ix.lo>seuil?Iy.lo-ep:-1e18,c1=Ix.hi-Iy.hi>seuil?Iy.hi+ep:1e18;if(c0<-1e17&&c1>1e17)return;
@@ -65338,7 +65387,14 @@ function tolConstruire(m,arbre,ray,jeu,kf){
     if(rin<-1e-6)throw tolErr('l’arrondi de ce pli (R '+tolFr(rs)+') est plus petit que l’épaisseur',l.cy>=0?[l.cy]:[l.a,l.b]);
     return {l,d,th:l.th,rs,rin:Math.max(0,rin),conv:l.conv,seg,pa:tol3(plaques.get(l.a).R,IA[0].s.p[0]),pb:tol3(plaques.get(l.b).R,IB[0].s.p[0])};
   });
-  const r={plaques,plis};
+  let nd=0;
+  m.G.liens.forEach(l=>{
+    const q=!dans.has(l)&&tolDent(m,l,o,jeu);if(!q)return;
+    const d=dirDe(l),[w,f]=l.a===m.base?[l.b,l.a]:[l.a,l.b],W=plaques.get(w),B=plaques.get(f),bords=P=>P.segs.filter(s=>s.joint===l&&s.p.length===2).map(s=>{const [x,y]=s.p.map(p=>occDot3(tol3(P.R,p),d));return {lo:Math.min(x,y),hi:Math.max(x,y),s,D:[]};}),IW=bords(W),IB=bords(B); // w : la paroi
+    IW.forEach(x=>IB.forEach(y=>{const t=tolRangDents(Math.max(x.lo,y.lo),Math.min(x.hi,y.hi),o,ep,jeu);if(!t)return;x.D.push(...t[0]);y.D.push(...t[1]);nd+=t[0].length;}));
+    [[W,IW],[B,IB]].forEach(([P,I])=>I.forEach(x=>{if(x.D.length)tolPoserDents(P,x.s,x.D.sort((a,b)=>a[0]-b[0]),q.creux-q.bout,d);}));
+  });
+  const r={plaques,plis,nDents:nd};
   r.poses=tolPoser(m,plaques,plis,kf);r.recouvre=tolRecouvre(r);
   return r;
 }
@@ -65406,7 +65462,7 @@ function tolPrisme(segs,v,bin){
 function tolSolide(m){
   if(m.recouvre)throw tolErr('une fois à plat, deux morceaux se recouvrent : fendez une autre arête ou laissez une face ouverte',m.recouvre);
   m.plis.forEach(p=>{ // pli arrondi d'une forme à refaire : il doit être un simple rectangle
-    if(p.l.cy<0)return;const q=m.T.F[p.l.cy];if(q.loops.length>1||q.loops[0].segs.length!==4||p.l.cys.length>1)throw tolErr('ce pli arrondi est percé ou découpé : percez-le après la tôlerie',[p.l.cy]);
+    if(p.l.cy<0||p.l.faux)return;const q=m.T.F[p.l.cy];if(q.loops.length>1||q.loops[0].segs.length!==4||p.l.cys.length>1)throw tolErr('ce pli arrondi est percé ou découpé : percez-le après la tôlerie',[p.l.cy]);
   });
   const bin=[],L=[],ep=m.ep;let vol=0;
   const garde=s=>{vol+=Math.abs(occShapeVolume(s));L.push(s);};
@@ -65436,7 +65492,7 @@ function tolSolide(m){
 function tolOptions(shape,f,hs){
   const g=r=>{if(!r)return null;let h=null;try{h=occFindFace(shape,r);}catch(e){}if(h)hs.push(h);return h;},ouvertes=(f.faces||[]).map(g),paires=L=>(L||[]).map(q=>[g(q[0]),g(q[1])]);
   return {base:g(f.base),ouvertes:ouvertes.filter(Boolean),perdues:ouvertes.filter(h=>!h).length,plies:paires(f.plies),fendues:paires(f.fendues),
-    ep:f.thick,ray:f.ray,jeu:tolNb(f.jeu,TOL_DEF.jeu),kf:tolNb(f.kf,TOL_DEF.kf),deja:f.deja,alt:f.alt||0};
+    ep:f.thick,ray:f.ray,jeu:tolNb(f.jeu,TOL_DEF.jeu),kf:tolNb(f.kf,TOL_DEF.kf),deja:f.deja,alt:f.alt||0,dents:+f.dents||0,dentL:f.dentL,dentE:f.dentE};
 }
 function occApplyTole(result,f){
   const hs=[],warnings=[];let m=null;

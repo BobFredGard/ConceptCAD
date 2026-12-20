@@ -12,7 +12,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.23.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.24.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.12.0 : l'esquisse 3D, pour tracer un bâti dans l'espace.** On trace les lignes directement en 3D, un petit repère à trois plans au bout de chaque ligne, on les cote, et chaque ligne devient un profilé Rexroth ou FlexLink, avec équerres, pieds et liste de coupe. Une cote change : le cadre suit. Sur PC comme au doigt sur téléphone ([Esquisse 3D](#esquisse-3d-et-bâtis-en-profilés)).
 
@@ -87,7 +87,7 @@ Manuel : [Interface](docs/manuel/interface.md) · [Souris, clavier et doigts](do
   - **perçages** lisses, lamés, fraisés et taraudés, aussi sur un cylindre ;
   - rainure de clavette et **gorge de joint torique** automatiques ;
   - **congés exacts**, à rayon constant ou variable, et chanfreins ; un chanfrein qui bute sur une paroi s'arrête où la **fraise à chanfreiner** se dégage, comme usiné ;
-  - **tôlerie** : la forme 3D devient une tôle pliée, avec son déplié (DXF ou vue du plan) ;
+  - **tôlerie** : la forme 3D devient une tôle pliée, avec son déplié (DXF ou vue du plan) et des dents d'assemblage en option ;
   - coque, dépouille, filetage, scission, déplacement ou suppression de faces ;
   - **répétitions** linéaires, en grille, circulaires, en symétrie ou suivant un profil.
 - **Géométrie de construction** : plans, axes, points, repères.
