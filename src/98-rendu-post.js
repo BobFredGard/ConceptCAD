@@ -66,7 +66,7 @@ const RP_FINAL=[
   '  vec3 lin = mix(a.rgb * uExpo, h.rgb, uHalo); float al = clamp(mix(a.a, h.a, uHalo), 0.0, 1.0);',
   '  vec3 col = al > 1e-4 ? rpTone(lin / al) : vec3(0.0);',
   '  if(uBg > 1.5){ vec3 c = rpLook(col, gl_FragCoord.xy); gl_FragColor = vec4(rpSrgb(c) * al, al); return; }', // fond transparent : PNG détouré, prémultiplié
-  '  vec3 bg = rpLin(uBg > 0.5 ? mix(uC2, uC1, vUv.y) : uC1);',
+  '  vec3 bg = rpLin(uBg > 0.5 ? mix(uC2, uC1, vUv.y) : uBg < -0.5 ? mix(uC1, uC2, clamp(length((vUv - vec2(0.5, 0.65)) / vec2(0.7071, 0.9192)), 0.0, 1.0)) : uC1);', // −1 : halo (ellipse claire au tiers haut)
   '  gl_FragColor = vec4(rpSrgb(rpLook(mix(bg, col, al), gl_FragCoord.xy)), 1.0); }'].join('\n');
 function rpCreate(T,r){
   const cam=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2)),sc=new T.Scene();
@@ -118,7 +118,7 @@ function rpHex(c,h){const v=parseInt(String(h).slice(1),16)||0;c.setRGB(((v>>16)
 function rpOpts(premul,den){ // réglages de l'atelier → rpRender
   const st=rd.st;
   return {premul,den:den?+st.pDen:0,halo:+st.pHalo,expo:Math.pow(2,st.ev),tone:{aces:0,doux:1,cine:2,lin:3,neutre:4}[st.tons]||0,
-    bg:st.fond==='transparent'?2:st.fond==='degrade'||st.fond==='studio'?1:0,c1:st.fc1,c2:st.fc2,
+    bg:st.fond==='transparent'?2:st.fond==='degrade'||st.fond==='studio'?1:st.fond==='halo'?-1:0,c1:st.fc1,c2:st.fc2,
     vig:+st.pVig,grain:+st.pGrain,con:+st.pCon,sat:+st.pSat,temp:+st.pTemp};
 }
 function rpDispose(P){if(!P)return;Object.values(P.rt).forEach(t=>t.dispose());['den','bright','blur','fin'].forEach(k=>P[k].dispose());P.quad.geometry.dispose();}

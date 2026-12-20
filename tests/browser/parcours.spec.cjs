@@ -293,9 +293,10 @@ test('mesure : Ctrl enfoncé = mesure en CAO, fonction ouverte, FAO et assemblag
   await page.keyboard.up('Control');
   expect(await curseur()).toBe(false);
 
-  // Sans Ctrl, le clic garde son rôle : la fonction de la face est sélectionnée
+  // Sans Ctrl, le clic garde son rôle : la fonction de la face est surlignée dans l'arbre, sans s'ouvrir (V0.88.1)
   await clic(0,0,20);
-  await page.waitForFunction(()=>sel.kind==='feature'&&selFaces.length===1,null,{timeout:30000});
+  await page.waitForFunction(()=>treeSel.length===1&&selFaces.length===1,null,{timeout:30000});
+  expect(await page.evaluate(()=>({nom:doc.features.find(f=>f.id===treeSel[0]).name,kind:sel.kind}))).toEqual({nom:'Socle',kind:null});
   await page.evaluate(()=>{sel={kind:null,id:null};treeSel=[];clearMeasure();renderTree();renderProps();});
 
   // Fonction ouverte (congé) : Ctrl+clic mesure, la fonction reste ouverte et ne reçoit rien
@@ -521,7 +522,7 @@ test('liaisons : pivot tel que construit, piloté au curseur, limites',async({pa
 test('points d’accroche : goupille posée par son axe sur le coin d’un socle, qui suit le socle',async({page})=>{
   const err=await demarrer(page);
   // Socle 40×40×20 et goupille Ø10×30 → deux composants (par script) ; l'alignement, lui, se fait
-  // à la souris : clic sur le cylindre, point du bas de l'axe, clic sur le dessus du socle, « nord-est »
+  // à la souris : clic sur le cylindre, point du bas de l'axe, clic sur le dessus du socle, coin nord-est
   await page.evaluate(()=>{
     const mkSk=(name,pts)=>{newSketch('XY');const sk=skEdit;sk.name=name;const P=pts.map(([x,y])=>addPoint(sk,x,y));
       for(let i=0;i<P.length;i++)sk.entities.push({id:'L'+i,t:'line',p1:P[i],p2:P[(i+1)%P.length]});closeSketch(true);return sk;};
@@ -549,10 +550,12 @@ test('points d’accroche : goupille posée par son axe sur le coin d’un socle
   expect(bas[2]).toBeCloseTo(0,6);
   [x,y]=await ecran(bas);await page.mouse.click(x,y);
   await page.waitForFunction(()=>asmAlign&&asmAlign.step==='dst'&&asmAlign.src&&asmAlign.src.sn&&asmAlign.src.sn.w==='a0');
-  // le dessus du socle, puis « nord-est » dans le panneau
+  // le dessus du socle, puis son coin nord-est, cliqué dans la vue (plus de boutons dans le panneau : V1.7.60)
   [x,y]=await ecran([-8,-8,20]);await page.mouse.click(x,y);
   await page.waitForFunction(()=>asmAlign&&asmAlign.face&&asmAlign.face.items.some(q=>q.w==='ne'));
-  await page.locator('#props button',{hasText:/^nord-est$/}).click();
+  await expect(page.locator('#props button',{hasText:'nord-est'})).toHaveCount(0);
+  [x,y]=await ecran([20,20,20]);await page.mouse.click(x,y);
+  await page.waitForFunction(()=>asmAlign&&asmAlign.dst&&asmAlign.dst.sn&&asmAlign.dst.sn.w==='ne');
   await page.locator('#props button',{hasText:'Valider'}).click();
   const pos=()=>page.evaluate(()=>{const o=asmRoot().occ[1],F=o.fr,at=p=>[0,1,2].map(i=>F.o[i]+F.x[i]*p[0]+F.y[i]*p[1]+F.z[i]*p[2]);
     return {bas:at([60,0,0]),haut:at([60,0,30]),st:o.st};});
@@ -635,10 +638,19 @@ test('mode Placer : la vue tourne autour de la pièce choisie ou du repère de r
     return [r.left+(q.x+1)/2*r.width,r.top+(1-q.y)/2*r.height];});
   const avant=await ecran(),cam0=await page.evaluate(()=>camera.position.toArray());
   const box=await page.evaluate(()=>{const r=renderer.domElement.getBoundingClientRect();return {x:r.left,y:r.top,width:r.width,height:r.height};});
-  await page.mouse.move(box.x+40,box.y+box.height-40);await page.mouse.down();
-  for(let i=1;i<=10;i++)await page.mouse.move(box.x+40+12*i,box.y+box.height-40-4*i);
-  await page.mouse.up();
-  await page.waitForTimeout(1500); // inertie
+  const glisser=async button=>{
+    const x0=box.x+box.width/2,y0=box.y+100;
+    expect(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)===renderer.domElement,[x0,y0]),'départ dans la vue, pas sur un panneau').toBe(true);
+    await page.mouse.move(x0,y0);await page.mouse.down({button});
+    for(let i=1;i<=10;i++)await page.mouse.move(x0+12*i,y0-4*i);
+    await page.mouse.up({button});
+    await page.waitForTimeout(1500); // inertie
+  };
+  // V1.7.44 : le clic gauche attrape les pièces et ne tourne plus la vue ; molette enfoncée = tourner
+  await glisser('left');
+  const camG=await page.evaluate(()=>camera.position.toArray());
+  expect(Math.hypot(camG[0]-cam0[0],camG[1]-cam0[1],camG[2]-cam0[2])).toBeLessThan(1e-6);
+  await glisser('middle');
   const apres=await ecran(),cam1=await page.evaluate(()=>camera.position.toArray());
   expect(Math.hypot(cam1[0]-cam0[0],cam1[1]-cam0[1],cam1[2]-cam0[2])).toBeGreaterThan(1); // la vue a tourné
   expect(Math.abs(apres[0]-avant[0])).toBeLessThan(1.5);expect(Math.abs(apres[1]-avant[1])).toBeLessThan(1.5);
@@ -749,18 +761,27 @@ test('FAO : surfaçage sur l\'Axe → parcours → G-code',async({page})=>{
   // Surfaçage = un seul niveau de coupe, à la cote Z de l'opération
   expect(par.zmax-par.zmin).toBeLessThan(1e-6);
   expect(Math.abs(par.zmin-par.zop)).toBeLessThan(1e-6);
-  // Export : vrai téléchargement du fichier G-code
+  // Export : fenêtre « Enregistrer sous » (remplacée ici par un faux fichier : Chromium sans écran ne l'affiche pas)
+  await page.evaluate(()=>{window.__ecrit=null;window.showSaveFilePicker=async o=>({name:o.suggestedName,createWritable:async()=>{let s='';
+    return {write:async c=>{s+=c;},close:async()=>{window.__ecrit={nom:o.suggestedName,code:s};}};}});});
+  await ruban(page,'G-code').click();
+  await page.waitForFunction(()=>window.__ecrit);
+  const ecrit=await page.evaluate(()=>window.__ecrit);
+  await expect.poll(()=>page.evaluate(()=>faceEl.textContent)).toContain(ecrit.nom+' enregistré (');
+  // Fenêtre refusée par le navigateur : vrai téléchargement, même programme
+  await page.evaluate(()=>{faceEl.textContent='';window.showSaveFilePicker=async()=>{throw new DOMException('refus','SecurityError');};});
   const [dl]=await Promise.all([page.waitForEvent('download'),ruban(page,'G-code').click()]);
   const fichier=path.join(test.info().outputDir,dl.suggestedFilename());
   await dl.saveAs(fichier);
   const code=fs.readFileSync(fichier,'utf8');
+  expect(dl.suggestedFilename()).toBe(ecrit.nom);expect(code).toBe(ecrit.code);
   expect(dl.suggestedFilename()).toMatch(/\.(mpf|nc|pim|txt|gcode|tap)$/i);
   expect(code).toMatch(/\bG54\b/);
   expect(code).toMatch(/^T1\b.*\n(.*\n)?M6\b/m); // appel d'outil T1 puis changement
   expect(code).toMatch(/\bM30\b|\bM02\b|\bM2\b/);
   const g1=code.split('\n').filter(l=>/\bG1\b/.test(l)).length;
   expect(g1).toBeGreaterThan(4);
-  expect(await page.evaluate(()=>faceEl.textContent)).toContain(dl.suggestedFilename()+' exporté');
+  expect(await page.evaluate(()=>faceEl.textContent)).toContain(dl.suggestedFilename()+' enregistré (');
   expect(err).toEqual([]);
 });
 

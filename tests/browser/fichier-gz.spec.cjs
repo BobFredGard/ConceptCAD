@@ -27,14 +27,20 @@ test('fichier .conceptcad : gzip à l’écriture, clair ou gzip à la lecture, 
     await mffWriteSafe(h,data,{noBak:true});
     const f=await h.getFile(),u8=new Uint8Array(await f.arrayBuffer());
     const back=await mffFileText(f);
+    // sans l'image de la pièce (pfin, V0.99.16 : solides et maillages déjà compressés) : le gain du document seul
+    const nu=JSON.parse(data),image=JSON.stringify(nu.pfin||'').length;delete nu.pfin;const txtNu=JSON.stringify(nu);
+    const h2=await dir.getFileHandle('Axe-nu.conceptcad',{create:true});await mffWriteSafe(h2,txtNu,{noBak:true});
+    const nuGz=(await h2.getFile()).size,nuClair=new Blob([txtNu]).size;
     let vide='';try{await mffWriteSafe(h,'',{noBak:true});}catch(e){vide=e.message;}
     const apres=await mffFileText(await h.getFile());
     let b64='';for(let i=0;i<u8.length;i+=0x8000)b64+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
-    return {gz:u8[0]===0x1f&&u8[1]===0x8b,taille:u8.length,clair:new Blob([data]).size,same:back===data,
+    return {image,nuGz,nuClair,gz:u8[0]===0x1f&&u8[1]===0x8b,taille:u8.length,clair:new Blob([data]).size,same:back===data,
       app:JSON.parse(back).app,vide,intact:apres===data,b64:btoa(b64)};
   });
   expect(r.gz,'écrit en gzip').toBe(true);
-  expect(r.taille,'plus petit que le texte').toBeLessThan(r.clair/2);
+  console.log('[gz] fichier '+r.taille+' / '+r.clair+' ; sans image '+r.nuGz+' / '+r.nuClair+' ; image '+r.image);
+  expect(r.taille,'plus petit que le texte').toBeLessThan(r.clair);
+  expect(r.nuGz,'document seul : moins de la moitié du texte').toBeLessThan(r.nuClair/2);
   expect(r.same,'relu à l’identique').toBe(true);
   expect(r.app).toBe('ConceptCAD');
   expect(r.vide,'contenu vide refusé').toMatch(/annulé/);

@@ -765,8 +765,8 @@ function lensRenduSync(meshes,W,H){
   try{if(typeof viewLightQ!=='undefined'&&Rd.scene.environmentRotation)Rd.scene.environmentRotation.setFromQuaternion(viewLightQ);}catch(e){}
   try{
     if(typeof viewHemi!=='undefined'&&viewHemi){Rd.hemi.color.copy(viewHemi.color);Rd.hemi.groundColor.copy(viewHemi.groundColor);
-      Rd.hemi.intensity=viewHemi.intensity;Rd.hemi.position.copy(viewHemi.position);Rd.hemi.visible=viewHemi.visible!==false;}
-    if(typeof viewKey!=='undefined'&&viewKey){Rd.key.color.copy(viewKey.color);Rd.key.intensity=viewKey.intensity;
+      Rd.hemi.intensity=(viewHemi.userData.vit||{i:viewHemi.intensity}).i;Rd.hemi.position.copy(viewHemi.position);Rd.hemi.visible=viewHemi.visible!==false;}
+    if(typeof viewKey!=='undefined'&&viewKey){Rd.key.color.copy(viewKey.color);Rd.key.intensity=(viewKey.userData.vit||{i:viewKey.intensity}).i; // la loupe garde la lampe de travail
       Rd.key.position.copy(viewKey.position);if(viewKey.target)Rd.key.target.position.copy(viewKey.target.position);Rd.key.visible=viewKey.visible!==false;}
   }catch(e){}
   const f=C.fond||['#d3d6db','#9a9fa7'],fk=f[0]+f[1];

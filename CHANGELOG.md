@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1098 versions**, de `2026-09-28b` à `V1.23.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1099 versions**, de `2026-09-28b` à `V1.23.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -12973,3 +12973,11 @@ Fred : « Construire une version à intégrer dans un site web, vue 3D uniquemen
 - Les réglages d’avant « Vitrine » sont gardés avec les autres : fermer l’atelier ou la page ne les perd pas.
 - `test_noms_partout` dépassait 10 min à cause de la Renault 4L : pièce calculée une fois de moins, et lancée à côté des autres exemples.
 - Tests : test_rendu_web, tests/browser/rendu.
+
+## V1.23.1 - Vitrine dans la vue 3D, douce ou brillante (20/12/2026)
+
+- **Demandes de Fred** : « il faut me faire une option Rendu Vitrine dans les options de rendu de la vue 3D », « le flou, je l'aime bien ainsi », « Avoir le choix des 2 c'est sympa aussi ».
+- **Vue 3D** (⚙ → Environnement) : « Vitrine (douce) », la même que dans l'atelier, et « Vitrine brillante (reflets) ». Mêmes tons (Neutral), même exposition, même lampe : les deux lampes de travail de la vue, qui brûlaient une laque blanche, cèdent la place à celle de l'atelier. Les cases Sol, Miroir et Ombre sont posées au choix de la Vitrine, restent libres, et reviennent à leur état d'avant en la quittant (gardé aussi dans le fichier). Le Rendu direct prend les mêmes tons quand l'atelier est en Vitrine.
+- **Atelier RENDU** : « Vitrine » reprend la page 3D « Renault 4L » retenue par Fred : fond en halo (nouveau choix de fond), sans disque de sol, et ombre de contact — la pièce vue de dessous puis floutée (vContact, 98-rendu-vue), réglage « Contact », la même dans la vue 3D, l'image et la page web. Bouton « Vitrine brillante » à côté : bandes de lumière étroites et vives, miroir au sol ; on passe de l'une à l'autre sans perdre « mes réglages ».
+- **Essais à l'écran remis à jour** : parcours (surbrillance d'un simple clic, points d'accroche, glisser en mode Placer, G-code enregistré par la fenêtre du système puis par téléchargement), fichier compressé et pièce gardée suivent de nouveau l'application ; celle-ci avait raison partout. L'option de diagnostic ?sansfondmaillage est de nouveau respectée (20-75).
+- **Contrôle** : tests/browser/rendu.spec.cjs (vue 3D : Vitrine), tests/test_environnement_piece.cjs (3b) ; essayé sur l'exemple Renault 4L 1979.

@@ -11,20 +11,23 @@
    - Le code de la page (rwVue) est une vraie fonction de ce fichier, recopiée telle quelle dans la page : elle ne
      peut se servir que de THREE et des morceaux que rwPage joint.
    - Aucun nom de corps, chemin ni dimension nominale dans la page : seulement le titre et les triangles. */
-const RW_VITRINE={amb:'vitrine',envRot:0,envInt:0.75,lum:0.5,douceur:8,ev:-0.3,tons:'neutre',fond:'degrade',fc1:'#f2f3f5',fc2:'#c3c7ce',
-  solOn:true,solCol:'',support:'',miroir:false,ombreOn:true,ombre:0.3,aretes:'non',ouv:0,map:0,pHalo:0,pVig:0,pGrain:0,pCon:0,pSat:0,pTemp:0};
+// V1.23.1 : lumière, fond en halo et grande ombre floue de la page « Renault 4L » que Fred a retenue
+const RW_VITRINE={amb:'vitrine',envRot:0,envInt:0.8,lum:0.35,douceur:6,ev:-0.2,tons:'neutre',fond:'halo',fc1:'#f6f7f8',fc2:'#c3c7ce',
+  solOn:false,solCol:'',support:'',miroir:false,ombreOn:true,ombre:0.2,contact:0.85,aretes:'non',ouv:0,map:0,pHalo:0,pVig:0,pGrain:0,pCon:0,pSat:0,pTemp:0};
+// V1.23.1 (Fred : « Avoir le choix des 2 ») : la même, brillante — panneaux étroits et vifs, sol qui reflète la pièce
+const RW_VITRINES={vitrine:RW_VITRINE,vitrineR:Object.assign({},RW_VITRINE,{amb:'vitrineR',envInt:1,lum:0.35,ev:-0.9,fond:'degrade',fc1:'#f2f3f5',solOn:true,contact:0.4,douceur:4,miroir:true,ombre:0.35})};
 const RW_FOCALE=45;
-function rwVitrine(){ // réglages Vitrine, ou retour à ceux d'avant, gardés avec les autres (st.avant) : fermer l'atelier ou la page ne les perd pas
+function rwVitrine(k){ // k : 'vitrine' ou 'vitrineR' ; sans k : Vitrine, ou retour à ceux d'avant, gardés avec les autres (st.avant) : fermer l'atelier ou la page ne les perd pas
   if(!rd||rd.busy)return;
-  const st=rd.st,av=st.avant,o=av||Object.assign({},RW_VITRINE,{focale:RW_FOCALE});
-  if(av)delete st.avant;
+  const st=rd.st,av=st.avant,o=av&&!k?av:Object.assign({},RW_VITRINES[k]||RW_VITRINE,{focale:RW_FOCALE});
+  if(av){if(!k)delete st.avant;} // de l'une à l'autre : les réglages d'avant restent gardés
   else{st.avant={};Object.keys(o).forEach(k=>{st.avant[k]=st[k];});}
   const f=o.focale,r=Object.assign({},o);delete r.focale;
   rdSetFocale(f);Object.assign(st,r);
   rdBuildEdges();rdRefresh('env');rdPanel();
 }
 function rwAvant(st){ // à l'ouverture : une autre pièce a ramené son environnement (VENV_DOC_KEYS) → le reste revient aussi
-  if(st.avant&&st.amb!=='vitrine'){Object.keys(st.avant).forEach(k=>{if(!VENV_DOC_KEYS.includes(k))st[k]=st.avant[k];});delete st.avant;}
+  if(st.avant&&!RW_VITRINES[st.amb]){Object.keys(st.avant).forEach(k=>{if(!VENV_DOC_KEYS.includes(k))st[k]=st.avant[k];});delete st.avant;}
   return st;
 }
 /* ── maillages ── */
@@ -86,8 +89,8 @@ async function rwModele(dire){ // pièce de l'atelier → {blob gzip, tris}
 function rwReglages(){
   const st=rd.st,d=rd.cam.position.clone().sub(rd.ctl.target).normalize();
   return {amb:st.amb==='hdri'?'clair':st.amb,rot:st.envRot,lum:st.lum*(st.amb==='noir'?0.6:1.4)*Math.PI,expo:Math.pow(2,st.ev),tons:st.tons,
-    fond:st.fond==='transparent'?'transparent':st.fond==='uni'?st.fc1:'linear-gradient('+st.fc1+','+st.fc2+')',
-    ombre:st.ombreOn?+st.ombre:0,flou:+st.douceur,fov:rdFov(st.focale),dir:[d.x,d.y,d.z]};
+    fond:st.fond==='transparent'?'transparent':st.fond==='uni'?st.fc1:st.fond==='halo'?'radial-gradient(ellipse at 50% 35%,'+st.fc1+','+st.fc2+')':'linear-gradient('+st.fc1+','+st.fc2+')',
+    ombre:st.ombreOn?+st.ombre:0,contact:st.contact>0?+st.contact:null,flou:+st.douceur,fov:rdFov(st.focale),dir:[d.x,d.y,d.z]};
 }
 /* ── la page : fonction recopiée telle quelle (THREE, relShader, rdEnvDesc et rdEnvScene joints par rwPage) ── */
 async function rwVue(C){
@@ -168,7 +171,7 @@ async function rwVue(C){
       dessous.up.set(0,1,0);dessous.position.set(centre.x,centre.y,boite.min.z-taille*0.001);dessous.lookAt(centre.x,centre.y,boite.max.z+1);dessous.updateMatrixWorld();
       const noir=new THREE.ShaderMaterial({side:THREE.DoubleSide,
         vertexShader:'varying float p;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);p=gl_Position.z*0.5+0.5;}',
-        fragmentShader:'varying float p;void main(){float a=1.0-clamp(p,0.0,1.0);gl_FragColor=vec4(0.0,0.0,0.0,a*a);}'});
+        fragmentShader:'varying float p;void main(){float q=clamp(p,0.0,1.0);gl_FragColor=vec4(0.0,0.0,0.0,1.0-q*q*q*q);}'});
       const flou=new THREE.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:{t:{value:null},d:{value:new THREE.Vector2()}},
         vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.0,1.0);}',
         fragmentShader:'varying vec2 u;uniform sampler2D t;uniform vec2 d;void main(){float a=0.0,s=0.0;for(int i=-12;i<=12;i++){float w=exp(-float(i*i)/60.0);a+=w*texture2D(t,u+d*float(i)).a;s+=w;}gl_FragColor=vec4(0.0,0.0,0.0,a/s);}'});
@@ -176,12 +179,12 @@ async function rwVue(C){
       const env=S.environment,vit=objet.children.filter(o=>o.material.transparent);
       vit.forEach(o=>{o.visible=false;});S.environment=null;S.overrideMaterial=noir;flou.blending=noir.blending=THREE.NoBlending;
       R.setRenderTarget(A);R.clear();R.render(S,dessous);S.overrideMaterial=null;S.environment=env;vit.forEach(o=>{o.visible=true;});
-      for(const pas of [0.0045,0.002]){
+      for(const pas of [0.0075,0.002]){
         flou.uniforms.t.value=A.texture;flou.uniforms.d.value.set(pas,0);R.setRenderTarget(Z);R.render(sq,cq);
         flou.uniforms.t.value=Z.texture;flou.uniforms.d.value.set(0,pas);R.setRenderTarget(A);R.render(sq,cq);
       }
       R.setRenderTarget(null);Z.dispose();
-      const contact=new THREE.Mesh(new THREE.PlaneGeometry(cote,cote),new THREE.MeshBasicMaterial({map:A.texture,transparent:true,opacity:Math.min(1,C.ombre*1.9),depthWrite:false,toneMapped:false}));
+      const contact=new THREE.Mesh(new THREE.PlaneGeometry(cote,cote),new THREE.MeshBasicMaterial({map:A.texture,transparent:true,opacity:C.contact!=null?C.contact:Math.min(1,C.ombre*1.3),depthWrite:false,toneMapped:false}));
       // la caméra de dessous voit X retourné : le plan est retourné de même, vu de dessus
       contact.scale.x=-1;contact.position.set(centre.x,centre.y,boite.min.z-taille*0.001);contact.renderOrder=-1;
       S.add(sol,contact);

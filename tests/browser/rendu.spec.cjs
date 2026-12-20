@@ -232,6 +232,33 @@ test('vue CAO : matériaux réalistes, verre clair, verre déformant',async({pag
   expect(err).toEqual([]);
 });
 
+// V1.23.1 — Vitrine dans la vue 3D : douce (sans miroir) et brillante (avec), lampe et tons de l'atelier, cases et lampes rendues en sortant
+test('vue 3D : Vitrine douce et brillante',async({page})=>{
+  const err=await demarrerAxe(page);
+  const id=await page.evaluate(()=>bodyIdOfRuntime(bodies.find(b=>!b.ghost&&b.shape)));
+  await page.locator('#btnSettings').click();
+  await page.locator('#optFloor').setChecked(false);await page.locator('#optMirror').setChecked(true);await page.locator('#optShadow').setChecked(false);
+  const etat=()=>page.evaluate(i=>{const m=bodies.find(q=>bodyIdOfRuntime(q)===i).mesh.material,v=m.userData.vEnv;
+    return {env:vEnv,sol:floorOn,mir:mirrorOn,omb:vShadowOn,hemi:+viewHemi.intensity.toFixed(3),key:+viewKey.intensity.toFixed(3),vit:v?+v.U.uEnvVit.value.toFixed(3):null};},id);
+  const avant=await etat();
+  await page.locator('#optEnv').selectOption('vitrine');
+  await page.waitForFunction(()=>vEnvS.on&&vEnvS.amb==='vitrine'&&vEnvS.mats.size>0&&viewHemi.intensity===0);
+  expect(await etat()).toEqual({env:'vitrine',sol:false,mir:false,omb:true,hemi:0,key:1.539,vit:0.871});
+  // ombre de contact : grande, floue, visible sous la pièce et nulle au bord de son plan (donc sans bord net)
+  await page.waitForFunction(()=>vEnvS.floor&&vEnvS.floor.userData.contact&&vEnvS.floor.userData.contact.plan.visible);
+  const ct=await page.evaluate(()=>{const K=vEnvS.floor.userData.contact,N=K.a.width,p=new Uint8Array(N*N*4);renderer.readRenderTargetPixels(K.a,0,0,N,N,p);
+    let m=0,bord=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++){const v=p[(y*N+x)*4+3];m=Math.max(m,v);if(!x||!y||x===N-1||y===N-1)bord=Math.max(bord,v);}return {m,bord,op:K.plan.material.opacity};});
+  expect(ct.m).toBeGreaterThan(120);expect(ct.bord).toBe(0);expect(ct.op).toBeCloseTo(0.85,3);
+  await page.locator('#optEnv').selectOption('vitrineR');
+  await page.waitForFunction(()=>vEnvS.amb==='vitrineR');
+  await expect.poll(async()=>(await etat()).vit).toBe(0.536);
+  expect(await page.evaluate(()=>[floorOn,mirrorOn,vShadowOn,document.getElementById('optMirror').checked].join())).toBe('true,true,true,true');
+  await page.locator('#optEnv').selectOption('actuel');
+  await page.waitForFunction(()=>!vEnvS.on);
+  expect(await page.evaluate(()=>!!(vEnvS.floor&&vEnvS.floor.userData.contact&&vEnvS.floor.userData.contact.plan.visible)),'ombre de contact partie').toBe(false);
+  expect(await etat(),'cases et lampes d’avant').toEqual(avant);
+  expect(err).toEqual([]);
+});
 // V1.23.0 — « Vitrine » (aller et retour) et « Exporter pour le web » : la page enregistrée est ouverte seule,
 // sans réseau, avec patine usée (attribut aUse, reliefs) et un verre ; elle dessine la pièce et tourne.
 test('atelier RENDU : Vitrine et page 3D pour un site',async({page,context})=>{
@@ -243,6 +270,8 @@ test('atelier RENDU : Vitrine et page 3D pour un site',async({page,context})=>{
   const avant=await page.evaluate(()=>JSON.stringify(rd.st));
   await page.getByRole('button',{name:'Vitrine',exact:true}).click();
   expect(await page.evaluate(()=>[rd.st.amb,rd.st.tons,rd.st.aretes,rd.st.focale].join())).toBe('vitrine,neutre,non,45');
+  await page.getByRole('button',{name:'Vitrine brillante',exact:true}).click(); // V1.23.1 : de l'une à l'autre, sans perdre les réglages d'avant
+  expect(await page.evaluate(()=>[rd.st.amb,rd.st.miroir,rd.st.tons].join())).toBe('vitrineR,true,neutre');
   await page.evaluate(()=>{rdClose();rdOpen();}); // fermer l'atelier ne perd pas les réglages d'avant
   await page.getByRole('button',{name:'Revenir à mes réglages'}).click();
   expect(await page.evaluate(()=>JSON.stringify(rd.st)),'réglages rendus').toBe(avant);
