@@ -14,7 +14,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.33.4** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.34.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.26 à V1.32 : en anglais, et des esquisses plus rapides à tracer.** Toute l'interface passe en **anglais** d'un clic, et le français reste la langue de départ. Dans l'esquisse à plat comme en 3D : **répétitions** en ligne, en grille, autour d'un centre ou en miroir, et accroches aux arêtes de la pièce et aux autres esquisses. L'esquisse 3D suit les esquisses où elle est accrochée, et le **lissage** se guide avec des courbes choisies une par une ([Esquisse](docs/manuel/esquisse.md), [Fonctions 3D](docs/manuel/fonctions-3d.md)).
 >
@@ -302,14 +302,14 @@ Les applications Windows et Mac proposent d'elles-mêmes la mise à jour quand u
 
 ## Premiers pas
 
-1. Télécharger l'exemple [Perçages.conceptcad](https://github.com/BobFredGard/ConceptCAD/raw/main/Exemples/Per%C3%A7ages.conceptcad) : une plaque usinée complète, avec sa planche.
-2. [Lancer ConceptCAD](https://bobfredgard.github.io/ConceptCAD/). Le premier lancement télécharge le noyau de calcul (≈ 43 Mo, de préférence en Wi-Fi).
-3. Ouvrir le fichier (`Ctrl+O`).
+1. [Lancer ConceptCAD](https://bobfredgard.github.io/ConceptCAD/). Le premier lancement télécharge le noyau de calcul (≈ 43 Mo, de préférence en Wi-Fi).
+2. Cliquer **Ouvrir** (`Ctrl+O`) : la fenêtre propose les pièces du dossier Exemples.
+3. Choisir **Perçages** : une plaque usinée complète, avec sa planche. Elle s'ouvre en lecture seule : on peut tout essayer, l'exemple n'est jamais modifié.
 4. Passer d'un espace à l'autre dans le bandeau du haut : **CAO**, **FAO**, **PLAN**, **RENDU**.
 5. Cliquer le nom d'un groupe du ruban (**Créer ▾**, **Opérations ▾**…) pour voir toutes ses fonctions.
 6. Modifier un paramètre (bouton **ƒx**) et regarder la pièce, les parcours et la planche suivre.
 
-D'autres projets à ouvrir sont dans le dossier [Exemples](Exemples) : Crochet, Support Pédale, Axe, Engrenages, Cavité Usinage, Malaxeur Retard, Découpe 3 tailles.
+Les autres exemples sont dans la même fenêtre : Crochet, Support Pédale, Axe, Engrenages, Cavité Usinage, Malaxeur Retard, Découpe 3 tailles, Renault 4L… Pour essayer l'import, **Importer** propose de même les fichiers STEP du dossier [Exemples](Exemples). Le bouton « Ouvrir un fichier de mon PC… » ouvre vos propres pièces.
 
 ## Le manuel
 

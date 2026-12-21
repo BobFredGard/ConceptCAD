@@ -2,6 +2,10 @@
 
 # Fichiers
 
+- **Exemples sur le site en ligne** : sur [bobfredgard.github.io/ConceptCAD](https://bobfredgard.github.io/ConceptCAD/), **Ouvrir** (`Ctrl+O`) montre d’abord les pièces du dossier Exemples, et **Importer** ses fichiers STEP. Un clic ouvre ou importe l’exemple depuis le site, sans rien télécharger soi-même.
+  - Un exemple s’ouvre **en lecture seule** : le nom en haut porte « exemple, lecture seule ». On peut le modifier pour essayer ; `Ctrl+S` demande où l’enregistrer sur le PC et ne touche jamais l’exemple.
+  - Le bouton **« Ouvrir un fichier de mon PC… »** (ou **« Importer un fichier de mon PC… »**) donne l’ouverture habituelle.
+  - La liste suit le dossier Exemples du dépôt : un fichier ajouté y apparaît à la publication suivante. Les applications Windows et Mac, le fichier autonome et NumPLans gardent l’ouverture habituelle.
 - **Import** : STEP, **IGES** (`.igs`, `.iges`) et STL.
   - À chaque import, ConceptCAD demande : **nouveau corps dans la pièce**, ou **pièce à assembler** (un composant neuf, posé à côté de ce qui existe, prêt à placer ou aligner ; Ctrl+Z l’annule). En mode Placer, « pièce à assembler » est proposé d’abord.
   - Un IGES arrive souvent en surfaces séparées : elles sont **cousues en solide** quand elles se referment ; sinon elles restent des surfaces (affichées et usinables, mais ni unies ni soustraites).

@@ -44,6 +44,8 @@ jobs:
           mkdir -p _site/occt
           cp ConceptCAD.html _site/index.html
           cp -r threejs Exemples _site/
+          # V1.34.0 : liste des exemples, que Ouvrir et Importer proposent sur le site (refuse un pointeur LFS)
+          node tools/exemples-liste.cjs _site/Exemples
           # noyaux de l'application : OCCT 8, occt/v3 (colle, .wasm, traducteur et sa table) et occt/mt (multicœur)
           cp -r occt/v3 occt/mt _site/occt/
           # le site n'envoie pas les en-têtes d'isolation : ce service worker les ajoute pour le noyau multicœur

@@ -3,6 +3,7 @@
 // Lancées en parallèle par le même pool que la suite complète (tests/pool.cjs : -j N, --verbose).
 const SUITES = [
   'test_langue', // V1.32.0 : interface en anglais, quelques secondes
+  'test_exemples_site', // V1.34.0 : Ouvrir / Importer proposent les Exemples sur le site, instantané
   'test_processeurs_libres',
   'test_step_tri',
   'test_import_suppression_definitive',

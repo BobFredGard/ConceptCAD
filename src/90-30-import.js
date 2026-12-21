@@ -81,10 +81,14 @@ function importHydrate(){
     try{if(e&&e.brep)e.brep.delete();}catch(_){} // solide exact : même vie que le mesh
   }
 }
-$('btnImport').onclick=()=>$('fileImport').click();
+// V1.34.0 : sur le site GitHub, Importer propose d'abord les STEP du dossier Exemples (97-fichiers-site-exemples)
+$('btnImport').onclick=()=>{try{if(exSiteActif()){exFenetre('import');return;}}catch(e){}$('fileImport').click();};
 $('fileImport').addEventListener('change',async e=>{
-  let f=e.target.files[0];if(!f)return;
+  const f=e.target.files[0];if(!f)return;
   e.target.value='';
+  await importFichier(f);
+});
+async function importFichier(f){
   // V1.8.7 : très gros STEP → choisir d'abord les sous-ensembles à garder (90-32-step-tri-fenetre.js)
   if(/\.ste?p$/i.test(f.name)&&f.size>=STTRI_SEUIL){f=await stTriFenetre(f);if(!f)return;}
   if(/\.(x_[tb]|xmt_txt|xmt_bin)$/i.test(f.name)){alert('Fichier Parasolid (X_T) : format fermé de Siemens, illisible par le noyau libre.\nRéexportez la pièce en STEP (ou IGES) depuis le logiciel d’origine — SolidWorks, NX, Solid Edge… savent tous le faire.');return;}
@@ -94,7 +98,7 @@ $('fileImport').addEventListener('change',async e=>{
   if(ou==='asm'){await importAsComponent(f);return;}
   if(/\.stou?l$/i.test(f.name)){await importSTL(f);}
   else{await importSTEP(f);}
-});
+}
 /* ---- V0.99.33 : à l'import, nouveau corps de la pièce ou pièce à assembler ----
    Fred : « lors de l'import, on pourrait demander si l'on veut un nouveau corps de pièce ou
    une pièce à assembler ». Pièce à assembler = un composant neuf, enfant du composant actif,

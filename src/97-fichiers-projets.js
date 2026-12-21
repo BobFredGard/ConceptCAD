@@ -10,6 +10,7 @@
 const MFF_FS=typeof window!=='undefined'&&typeof window.showOpenFilePicker==='function';
 const MFF_TYPES=[{description:'Projet ConceptCAD',accept:{'application/json':['.conceptcad','.gz','.miniFusion','.json']}}];
 let mffHandle=null,mffName='',mffSavedSig=null,mffFolder=null;
+let exOuvert=false; // V1.34.0 : pièce ouverte depuis les Exemples du site, sans fichier (97-fichiers-site-exemples)
 function mffSig(){
   // empreinte du DOCUMENT (sans la vue, la sélection ni les replis) : « modifié depuis l'enregistrement »
   try{const o=JSON.parse(serialise(false));delete o.view;delete o.sel;delete o.fold;delete o.originVis;
@@ -29,7 +30,8 @@ function mffModified(){
 function mffMark(){mffSavedSig=mffSig();mffTitle();try{pcEcrireSoon();}catch(e){}} // V0.94.6 : pièce enregistrée ou ouverte → gardée sur ce poste (20-75)
 function mffTitle(){
   try{
-    const nm=mffName||((doc&&doc.name)||'Sans titre');const mod=mffModified();
+    let nm=mffName||((doc&&doc.name)||'Sans titre');const mod=mffModified();
+    if(exOuvert&&!mffHandle)nm+=' — '+(typeof langueTxt==='function'?langueTxt('exemple, lecture seule'):'exemple, lecture seule'); // nom du fichier jamais traduit : la mention l'est ici // V1.34.0 : Ctrl+S demande où l'enregistrer sur le PC
     const el=document.getElementById('mffName');
     if(el){el.textContent=(mod?'● ':'')+nm;el.title=(mffHandle?'Fichier : '+mffHandle.name:'Pas encore de fichier sur le disque')+(mod?' — modifications non enregistrées':' — enregistré');el.classList.toggle('mod',mod);}
     document.title=(mod?'● ':'')+nm+' — ConceptCAD';
@@ -388,7 +390,7 @@ async function mffLoadText(txt,name,handle){
   const nm=mffBase(name);
   if(bundleIs(txt))await bundleRestore(txt,{name:nm});
   else{await deserialise(txt);docNomFichier(nm);rebuild();}
-  mffHandle=handle||null;fileHandle=mffHandle;mffName=nm;
+  mffHandle=handle||null;fileHandle=mffHandle;mffName=nm;exOuvert=false; // un exemple le remet juste après
   try{renderTree();renderProps();}catch(e){}
   try{showAll();}catch(e){}
   mffMark();
@@ -423,6 +425,11 @@ async function mffOpenDamaged(h,f,bad){
   return true;
 }
 async function mffOpen(){
+  // V1.34.0 : sur le site GitHub, d'abord la liste des pièces du dossier Exemples (97-fichiers-site-exemples)
+  try{if(exSiteActif()){exFenetre('ouvrir');return;}}catch(e){}
+  return mffOpenPC();
+}
+async function mffOpenPC(){
   if(!(await mffConfirmDiscard()))return;
   if(MFF_FS){
     try{
@@ -437,7 +444,7 @@ let mffPendingOpen=false;
 async function mffNew(){
   if(!(await mffConfirmDiscard()))return;
   try{if(typeof faoVw!=='undefined'&&faoVw&&typeof faoViewerOpen==='function')faoViewerOpen();}catch(e){}
-  docResetEmpty();mffHandle=null;mffName='';
+  docResetEmpty();mffHandle=null;mffName='';exOuvert=false;
   markDirty();rebuild();renderProps();try{renderTree();showAll();}catch(e){}
   mffSavedSig=null;mffTitle();
   try{faceEl.textContent='Nouveau modèle. Créez une esquisse.';}catch(e){}
