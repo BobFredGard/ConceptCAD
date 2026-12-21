@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.34.4';
+const APP_VER='V1.34.5';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -12915,6 +12915,13 @@ Ouverture de l’exemple « {} »	Opening the example “{}”
 Exemple « {} » ouvert en lecture seule : Ctrl+S l’enregistre sur votre PC	Example “{}” opened read-only: Ctrl+S saves it on your PC
 Lecture de l’exemple « {} »	Reading the example “{}”
 Import impossible : {}	Import failed: {}
+Style cartoon	Cartoon style
+Feutre noir	Black marker
+Bande dessinée	Comic book
+Pièce peinte en aplats puis repassée au feutre : feutre noir, ou bande dessinée (ombre en trame de points), sur fond clair ou sombre — environnement « Actuel »	Part painted in flat tones then outlined with a marker: black marker, or comic book (halftone-dot shading), on a light or dark background — “Current” environment
+Cartoon	Cartoon
+Feutre noir — sombre	Black marker — dark
+Bande dessinée — sombre	Comic book — dark
 `;
 
 /* ═══════════════ 02-langue-noms.js — langue noms ═══════════════ */
@@ -13474,7 +13481,7 @@ function buildScene(){
     fragmentShader:'uniform vec3 color; uniform sampler2D tDiffuse; uniform vec3 uCenter; uniform float uRadius; uniform float uDisk; uniform float uRefl; uniform float uFade; uniform float uReflK; uniform sampler2D tSup; uniform float uSup; uniform float uSupT; uniform float uSupK; uniform float uSupB; varying vec4 vUv; varying vec3 vWorld; varying vec3 vEx; varying vec3 vEy;\nvoid main(){ float d = distance(vWorld, uCenter); float a = uDisk > 0.5 ? (uFade > 0.5 ? 1.0 - smoothstep(uRadius * 1.5, uRadius * 5.0, d) : 1.0) : 0.0; vec3 refl = vec3(0.0); float ra = 0.0; float f = 0.0; if(uRefl > 0.5 && vUv.w > 1e-4){ vec2 uv = vUv.xy / vUv.w; float eg = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)); if(eg > 0.0){ vec4 r4 = vec4(0.0); if(uSupB > 0.0){ for(int i = 0; i < 12; i++){ float q = float(i) + 0.5; float t = q * 2.39996; r4 += texture2D(tDiffuse, uv + vec2(cos(t), sin(t)) * sqrt(q / 12.0) * uSupB); } r4 /= 12.0; refl = r4.a > 1e-4 ? r4.rgb / r4.a : vec3(0.0); } else { r4 = texture2D(tDiffuse, uv); refl = r4.rgb; } ra = r4.a; f = exp(-pow(d / max(uRadius * 1.15, 1e-3), 2.0) * 2.0) * 0.85 * smoothstep(0.0, 0.03, eg); } } if(uDisk > 0.5){ vec3 base = color; float k = 1.0; if(uSup > 0.5){ base = texture2D(tSup, vec2(dot(vWorld, normalize(vEx)), dot(vWorld, normalize(vEy))) / uSupT).rgb; k = uSupK; } gl_FragColor = vec4(mix(base, refl * uReflK, clamp(f * k, 0.0, 0.85) * ra), a); return; } gl_FragColor = vec4(refl, ra * clamp(f, 0.0, 0.85) * 0.55); }'});
   floorMesh=new THREE.Mesh(new THREE.CircleGeometry(400,48),fm);
   floorMesh.name='floor';floorMesh.position.z=-0.5;scene.add(floorMesh);
-  try{if(typeof mf3D==='function')mf3D(document.body.getAttribute('data-theme')||'nuit');}catch(e){} // thème (V0.2.1)
+  try{if(typeof mf3D==='function')mf3D(typeof mfThemeCur==='function'?mfThemeCur():(document.body.getAttribute('data-theme')||'nuit'));}catch(e){} // thème (V0.2.1)
   buildOriginPlanes();
   controls=new THREE.OrbitControls(camera,renderer.domElement);
   controls.enableDamping=true; controls.dampingFactor=0.08;
@@ -14393,7 +14400,9 @@ function animate(){
   try{if(typeof faoFaceHlSync==='function')faoFaceHlSync();}catch(e){} // faces bleues / rouges de l'op sélectionnée
   try{if(typeof holeThreadVisSync==='function')holeThreadVisSync();}catch(e){} // filets taraudés : cachés avec leur corps (76)
   try{if(typeof clipTick==='function')clipTick();}catch(e){} // coupe : remplissage des faces coupées (91)
+  try{if(typeof toonTick==='function')toonTick(RS);}catch(e){} // V1.35 : vue « cartoon », peinture en aplats (98-rendu-vue3-cartoon)
   renderer.render(RS,camera);
+  try{if(typeof toonRender==='function')toonRender(RS);}catch(e){} // trait de feutre
   try{if(typeof ppRender==='function')ppRender(RS);}catch(e){} // la pièce qui propose : la suite probable en fantôme (93-piece-propose)
   try{if(typeof lensRender==='function')lensRender(RS);}catch(e){} // lentilles : loupes posées sur la vue (91-lentilles)
   try{if(typeof c3Render==='function')c3Render(RS);}catch(e){} // cotes 3D posées sur la vue (92-cotes-3d)
@@ -139190,7 +139199,11 @@ function mfIcCss(){
      revenir en classique retire la classe — rien n'est déplacé ni détruit. */
 const MF_THEMES=[['nuit','Nuit (actuel)'],['graphite','Graphite'],['atelier','Atelier'],['clair','Clair'],['contraste','Contraste élevé'],
   // V1.1.6 : interfaces du futur (97-interface-themes-futur)
-  ['habitacle','Habitacle'],['holo','Table holographique'],['planvivant','Plan vivant'],['goutte','Goutte']];
+  ['habitacle','Habitacle'],['holo','Table holographique'],['planvivant','Plan vivant'],['goutte','Goutte'],
+  // V1.35 : cartoon, la pièce peinte puis repassée au feutre (97-interface-themes-cartoon)
+  ['feutre','Feutre noir'],['bd','Bande dessinée'],['feutreN','Feutre noir — sombre'],['bdN','Bande dessinée — sombre']];
+const MF_CARTOON=['feutre','bd','feutreN','bdN'],MF_CARTOON_SOMBRE=['feutreN','bdN']; // habillage : 97-interface-themes-cartoon ; vue 3D : 98-rendu-vue3-cartoon
+function mfIsCartoon(t){return MF_CARTOON.indexOf(t)>=0;}
 function mfLS(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){}return null;}
 function mfPickRow(input,text,mark,o){
   // V0.99.78 : une ligne de liste à cocher des fiches (opération, fonction, corps…) — case + texte
@@ -139208,7 +139221,8 @@ function mfPickRow(input,text,mark,o){
   return r;
 }
 const MF_3D={nuit:[0x1c1c1e,0x141519,'#141416'],graphite:[0x202124,0x17181a,'#18191b'],atelier:[0x1c1915,0x141210,'#15130f'],clair:[0xe9ecf1,0xd7dbe2,'#e4e7ec'],contraste:[0x000000,0x050505,'#000'],
-  habitacle:[0x08111f,0x07182a,'#08111f'],holo:[0x03080b,0x04161a,'#03080b'],planvivant:[0x0d2b4e,0x0b2645,'#0d2b4e'],goutte:[0x19161a,0x120f13,'#19161a']};
+  habitacle:[0x08111f,0x07182a,'#08111f'],holo:[0x03080b,0x04161a,'#03080b'],planvivant:[0x0d2b4e,0x0b2645,'#0d2b4e'],goutte:[0x19161a,0x120f13,'#19161a'],
+  feutre:[0xfdf6e3,0xe9dfc6,'#fdf6e3'],bd:[0xfff7d6,0xeadf9e,'#fff7d6'],feutreN:[0x1d1c22,0x16151a,'#1d1c22'],bdN:[0x141a30,0x0f1426,'#141a30']};
 function mf3D(t){
   // fond de la scène, sol miroir et fond du canevas assortis au thème (Clair = vue 3D claire)
   const c=MF_3D[t]||MF_3D.nuit;
@@ -139218,10 +139232,15 @@ function mf3D(t){
   // traits forts des esquisses en 3D : blanc (gris foncé en Clair)
   try{const col=typeof skStrong3D==='function'?skStrong3D():0xffffff;scene.traverse(o=>{if(o.material&&o.material.userData&&o.material.userData.skStrong)o.material.color.set(col);});}catch(e){}
 }
+// thème choisi : un thème cartoon est le thème Clair — ou Nuit pour les sombres — (data-theme) habillé par-dessus (data-cartoon)
+function mfThemeCur(){try{return document.body.getAttribute('data-cartoon')||document.body.getAttribute('data-theme')||'nuit';}catch(e){return 'nuit';}}
 function mfTheme(t){
   t=MF_THEMES.some(x=>x[0]===t)?t:'nuit';
+  const cart=typeof mfIsCartoon==='function'&&mfIsCartoon(t);
+  let prevC='';try{prevC=document.body.getAttribute('data-cartoon')||'';}catch(e){}
   try{if(typeof mfFuturCss==='function')mfFuturCss();}catch(e){} // V1.1.6 : règles des interfaces du futur
-  try{document.body.setAttribute('data-theme',t);}catch(e){}
+  try{if(cart&&typeof mfCartoonCss==='function')mfCartoonCss();}catch(e){} // V1.35 : règles des thèmes cartoon
+  try{document.body.setAttribute('data-theme',cart?(MF_CARTOON_SOMBRE.indexOf(t)>=0?'nuit':'clair'):t);if(cart)document.body.setAttribute('data-cartoon',t);else document.body.removeAttribute('data-cartoon');}catch(e){}
   mf3D(t);
   try{if(typeof mfEdgeSync==='function')mfEdgeSync();}catch(e){} // teinte des arêtes de la pièce
   try{if(typeof gtCacher==='function')gtCacher();}catch(e){} // V1.1.7 : bulle de la Goutte fermée
@@ -139231,6 +139250,8 @@ function mfTheme(t){
   try{if(typeof mfIcThemeSync==='function')mfIcThemeSync();}catch(e){} // V1.2.6 : icônes propres au thème
   try{document.querySelectorAll('.mfThemeOpt').forEach(b=>b.classList.toggle('on',b.dataset.t===t));}catch(e){}
   try{if(typeof window.mepThemeApply==='function')window.mepThemeApply();}catch(e){} // espace PLAN : fond, papier, accent
+  // V1.35 : la vue 3D suit le thème cartoon ; en le quittant, elle redevient normale
+  try{if(typeof toonChoose==='function'){if(cart)toonChoose(t);else if(prevC&&toonStyle===prevC)toonChoose('');}}catch(e){}
 }
 function mfUiMode(m){
   m='moderne'; // l'interface Classique n'est plus proposée (le DOM classique reste la base du ruban)
@@ -139518,8 +139539,9 @@ function mfTopButtons(){
   const box=document.createElement('div');box.className='mfTop';box.id='mfTopBox';
   const th=document.createElement('button');th.id='mfThemeBtn';th.innerHTML=mfI('theme',16);th.title='Couleurs et icônes de l’interface';
   const SW={nuit:['#1c1c1e','#0a84ff'],graphite:['#2e2f32','#8ab4f8'],atelier:['#2a2520','#ff9f0a'],clair:['#e9ecf1','#0a6cff'],contraste:['#000','#00a8ff'],
-    habitacle:['#0a1830','#6ff3ff'],holo:['#03100f','#38f2d0'],planvivant:['#0d2b4e','#eaf3ff'],goutte:['#2a2226','#ff7a59']};
-  th.onclick=e=>{e.stopPropagation();const cur=document.body.getAttribute('data-theme')||'nuit';
+    habitacle:['#0a1830','#6ff3ff'],holo:['#03100f','#38f2d0'],planvivant:['#0d2b4e','#eaf3ff'],goutte:['#2a2226','#ff7a59'],
+    feutre:['#fdf6e3','#151515'],bd:['#ffd60a','#e63946'],feutreN:['#1d1c22','#f4ead2'],bdN:['#141a30','#ffd60a']};
+  th.onclick=e=>{e.stopPropagation();const cur=mfThemeCur();
     const ci=document.body.getAttribute('data-icons')||'trait',IS={trait:['#9aa0a6','#9aa0a6','#9aa0a6'],couleur:['#22c55e','#3b82f6','#f59e0b'],fusion:['#a9bfd6','#f6a623','#1e88e5'],delire:['#ff5f6d','#47e891','#b06ab3']};
     const thIt=([k,l])=>({html:'<span class="mfSw" style="background:linear-gradient(135deg,'+SW[k][0]+' 55%,'+SW[k][1]+' 55%)"></span>'+l,cls:'mfThemeOpt'+(k===cur?' on':''),data:{t:k},fn:()=>mfTheme(k)});
     const fut=typeof mfIsFutur==='function'?mfIsFutur:()=>false;
@@ -139527,7 +139549,9 @@ function mfTopButtons(){
     const gtIt=cur==='goutte'&&typeof gtOn==='function'?[{html:'<span class="mfSw" style="display:inline-flex;align-items:center;justify-content:center;font-size:11px;border-color:transparent">'+(gtOn()?'☑':'☐')+'</span>Bulle d’actions près de la souris',fn:()=>gtSetOn(!gtOn())}]:[];
     // V1.1.10 : interface disposée comme sa maquette (97-interface-themes-futur, mfMaquetteOn) — à couper ou remettre
     const mqIt=typeof MF_MAQUETTE!=='undefined'&&MF_MAQUETTE.indexOf(cur)>=0?[{html:'<span class="mfSw" style="display:inline-flex;align-items:center;justify-content:center;font-size:11px;border-color:transparent">'+(mfMaquetteOn(cur)?'☑':'☐')+'</span>Disposition de la maquette',fn:()=>mfMaquetteSet(cur,!mfMaquetteOn(cur))}]:[];
-    mfPop(th,[{title:'Thème'}].concat(MF_THEMES.filter(x=>!fut(x[0])).map(thIt),[{title:'Interfaces du futur'}],MF_THEMES.filter(x=>fut(x[0])).map(thIt),gtIt,mqIt,
+    const car=typeof mfIsCartoon==='function'?mfIsCartoon:()=>false;
+    mfPop(th,[{title:'Thème'}].concat(MF_THEMES.filter(x=>!fut(x[0])&&!car(x[0])).map(thIt),[{title:'Interfaces du futur'}],MF_THEMES.filter(x=>fut(x[0])).map(thIt),gtIt,mqIt,
+      [{title:'Cartoon'}],MF_THEMES.filter(x=>car(x[0])).map(thIt),
       [{title:'Icônes'}],MF_ICSTYLES.map(([k,l])=>({html:'<span class="mfIcSw">'+IS[k].map(c=>'<i style="background:'+c+'"></i>').join('')+'</span>'+l,cls:'mfIconOpt'+(k===ci?' on':''),data:{i:k},fn:()=>mfIcons(k)}))));};
   box.appendChild(th);
   box.appendChild(mfLangueBtn());
@@ -140343,6 +140367,97 @@ function mfBuildModern(){
     mfUiMode('moderne'); // toujours, dès le 1er lancement
   }catch(e){}
 })();
+
+/* ═══════════════ 97-interface-themes-cartoon.js — interface themes cartoon ═══════════════ */
+/* ---------- Thèmes « cartoon » (V1.35, 21/12/2026) ----------
+   Fred : « un environnement de type cartoon […] comme ces voitures que l'on peint puis où l'on dessine
+   au feutre noir », puis, devant les trois essais sur le Support Pédale : « 1 et 3 ».
+     • Feutre noir     : papier crème, tout cerné d'un trait noir épais, ombres « décalées » dessinées,
+                         écriture à la main pour les titres, orange ConceptCAD pour ce qui est choisi.
+     • Bande dessinée  : jaune BD, trame de points, cases cernées de noir, titres en capitales,
+                         rouge pour ce qui est choisi, menus en bulles.
+   Puis « il faudra les mêmes mais en rendu sombre » : feutreN (papier noir, trait à la craie) et bdN
+   (nuit de BD, encre blanche, titres jaunes) — bâtis sur le thème Nuit.
+   Un thème cartoon EST le thème Clair, ou Nuit pour les sombres (body data-theme="clair" : toutes ses règles valent, esquisse,
+   FAO, mobile…) habillé par-dessus (body data-cartoon="…", mfTheme, 97-interface-moderne). La vue 3D
+   suit : même style dans 98-rendu-vue3-cartoon (toonChoose). Polices du système seulement (fichier
+   autonome hors ligne) : Segoe Print / Comic Sans MS sous Windows, Chalkboard sur Mac. */
+function mfCartoonCss(){
+  if(document.getElementById('mfCartoonCss'))return;
+  const st=document.createElement('style');st.id='mfCartoonCss';
+  const B=(t,sel,decl)=>sel.split(',').map(s=>'html body[data-cartoon="'+t+'"]'+(s.trim()?' '+s.trim():'')).join(',')+'{'+decl+'}';
+  const P='#treeOverlay,#treeToggle,#propsToggle,#propsWrap>.right>.panel,#viewbar,#setMenu,#skSetMenu,#faoTreeWrap .fao-cnt,#faoToggle,#faoAddBar,#faoViewerBar,#mfBrTabs,#mfTl';
+  const M='.mfPop,.ddMenu,#ctxMenu,#ctxMenu3D,#skCtxMenu,#ctxPiece,.fao-ctx';
+  const BTN='.mfRb,.mfWs button,#mfBrTabs button,#viewbar button,.mfQuick button,#mfThemeBtn,#mfTl button,#mfTl .tlbS';
+  const MAIN='"Comic Sans MS","Chalkboard SE","Comic Neue",system-ui,sans-serif';
+  const R=[];
+  /* ═══ Feutre noir : clair (papier crème, encre noire) et sombre (papier noir, craie) ═══ */
+  const feutre=(F,c)=>R.push(
+    B(F,'','--bg:'+c.bg+';--surface:'+c.su+';--primary:#ff8a00;--glow:rgba(255,138,0,.12);--accent:'+c.ac+';--warn:#e0a000;--text:'+c.k+';--muted:'+c.mu+';--border:'+c.k+';--topbar:'+c.top+';font-family:'+MAIN),
+    // papier : fins points de trame, comme un carnet
+    B(F,'','background-color:'+c.bg+';background-image:radial-gradient('+c.pt+' 1px,transparent 1.4px);background-size:14px 14px'),
+    B(F,'.topbar','background:'+c.top+'!important;border-bottom:3px solid '+c.k+'!important'),
+    B(F,'.topbar .brand,.ovlTitle,.panel-title,.mfGrpT','font-family:"Segoe Print","Chalkboard SE","Comic Sans MS",cursive'),
+    B(F,'.ovlTitle,.panel-title','color:'+c.k+'!important;border-bottom:2px solid '+c.k+';padding-bottom:3px'),
+    B(F,'.mfGrpT','color:'+c.mu+';letter-spacing:.02em;text-transform:none;font-size:.68rem'),
+    B(F,BTN,'border:2px solid transparent;border-radius:9px!important;color:'+c.k),
+    B(F,'.mfRb i,.mfQuick button,#viewbar button','color:'+c.k+'!important'),
+    B(F,'.mfRb:hover,#viewbar button:hover,.mfQuick button:hover','background:'+c.hv+'!important;border-color:'+c.k+'!important'),
+    B(F,'.mfRb:hover i','color:'+c.k+'!important'),
+    B(F,'.mfRb.mfOn,.mfWs button.on,#mfBrTabs button.on,#viewbar button.on,#mfTl .tlbS.sel',
+      'background:#ff8a00!important;color:#151515!important;border:2px solid '+c.k+'!important;box-shadow:2px 2px 0 '+c.sh),
+    B(F,'.mfRb.mfOn i','color:#151515!important'),
+    B(F,'.mfWs','background:'+c.su+';border:2.5px solid '+c.k+';border-radius:12px;box-shadow:3px 3px 0 '+c.sh),
+    B(F,'#mfRibbon','background:'+c.su+';border:3px solid '+c.k+';border-radius:14px;box-shadow:4px 4px 0 '+c.sh),
+    B(F,'.mfGrp','border-right:2px dashed '+c.pt),
+    B(F,P,'background:'+c.su+'!important;border:2.5px solid '+c.k+'!important;border-radius:12px!important;box-shadow:4px 4px 0 '+c.sh+'!important;color:'+c.k),
+    B(F,M,'background:'+c.su+'!important;color:'+c.k+'!important;border:2.5px solid '+c.k+'!important;border-radius:12px!important;box-shadow:5px 5px 0 '+c.sh+'!important'),
+    B(F,'.mfPop button:hover,.mfPop button.on','background:#ff8a00;color:#151515'),
+    B(F,'button,select,input','border-color:'+c.k),
+    B(F,'button.primary','background:#ff8a00!important;color:#151515!important;border:2px solid '+c.k+'!important;box-shadow:2px 2px 0 '+c.sh),
+    B(F,'#vpwrap','border:3px solid '+c.k+';border-radius:14px;box-shadow:5px 5px 0 '+c.sh+';overflow:hidden'),
+    B(F,'kbd','border:1.5px solid '+c.k+';border-radius:5px;background:'+c.su)
+  );
+  feutre('feutre',{bg:'#fbf3df',su:'#fffdf6',top:'#fff4d9',k:'#151515',mu:'#5d554a',ac:'#1f9d4c',hv:'#ffe2b8',sh:'#151515',pt:'rgba(21,21,21,.07)'});
+  feutre('feutreN',{bg:'#1d1c22',su:'#26252d',top:'#17161b',k:'#f4ead2',mu:'#b9b09e',ac:'#4ade80',hv:'#3a342a',sh:'#000',pt:'rgba(244,234,210,.08)'});
+  /* ═══ Bande dessinée : clair (jaune BD) et sombre (nuit de BD, encre blanche, titres jaunes) ═══ */
+  const bd=(D,c)=>{const TR='radial-gradient('+c.pt+' 1.1px,transparent 1.5px)';R.push(
+    B(D,'','--bg:'+c.bg+';--surface:'+c.su+';--primary:#e63946;--glow:rgba(230,57,70,.12);--accent:'+c.ac+';--warn:#f59e0b;--text:'+c.k+';--muted:'+c.mu+';--border:'+c.k+';--topbar:'+c.top+';font-family:'+MAIN),
+    B(D,'','background-color:'+c.bg+';background-image:'+TR+';background-size:8px 8px'),
+    // bandeau : tramé, gros trait
+    B(D,'.topbar','background-color:'+c.top+'!important;background-image:'+TR+'!important;background-size:6px 6px!important;border-bottom:4px solid '+c.ln+'!important'),
+    B(D,'.topbar .brand','font-family:Impact,"Arial Black",sans-serif;letter-spacing:.06em;text-transform:uppercase'),
+    B(D,'.ovlTitle,.panel-title,.mfGrpT','font-family:Impact,"Arial Black",sans-serif;text-transform:uppercase;letter-spacing:.08em'),
+    B(D,'.ovlTitle,.panel-title','color:'+c.ti+'!important;border-bottom:3px solid '+c.k+';padding-bottom:3px'),
+    B(D,'.mfGrpT','color:'+c.ti+';font-size:.62rem'),
+    B(D,BTN,'border:2.5px solid transparent;border-radius:4px!important;color:'+c.k),
+    B(D,'.mfRb i,.mfQuick button,#viewbar button','color:'+c.k+'!important'),
+    B(D,'.mfRb:hover,#viewbar button:hover,.mfQuick button:hover','background:'+c.hv+'!important;border-color:'+c.k+'!important'),
+    B(D,'.mfRb:hover i','color:'+c.k+'!important'),
+    B(D,'.mfRb.mfOn,.mfWs button.on,#mfBrTabs button.on,#viewbar button.on,#mfTl .tlbS.sel',
+      'background:#e63946!important;color:#fff!important;border:2.5px solid '+c.k+'!important;box-shadow:3px 3px 0 '+c.sh),
+    B(D,'.mfRb.mfOn i','color:#fff!important'),
+    B(D,'.mfWs','background:'+c.su+';border:3px solid '+c.k+';border-radius:4px;box-shadow:3px 3px 0 '+c.sh),
+    B(D,'#mfRibbon','background:'+c.su+';border:3.5px solid '+c.k+';border-radius:4px;box-shadow:5px 5px 0 '+c.sh),
+    B(D,'.mfGrp','border-right:3px solid '+c.k),
+    // panneaux = cases de BD
+    B(D,P,'background:'+c.su+'!important;border:3px solid '+c.k+'!important;border-radius:4px!important;box-shadow:5px 5px 0 '+c.sh+'!important;color:'+c.k),
+    // menus = bulles
+    B(D,M,'background:'+c.bu+'!important;color:'+c.k+'!important;border:3px solid '+c.k+'!important;border-radius:18px!important;box-shadow:4px 4px 0 '+c.sh+'!important'),
+    B(D,'.mfPop button:hover,.mfPop button.on','background:#e63946;color:#fff'),
+    B(D,'button,select,input','border-color:'+c.k),
+    B(D,'button.primary','background:#e63946!important;color:#fff!important;border:2.5px solid '+c.k+'!important;box-shadow:3px 3px 0 '+c.sh),
+    B(D,'#vpwrap','border:4px solid '+c.k+';border-radius:3px;box-shadow:6px 6px 0 '+c.sh+';overflow:hidden'),
+    B(D,'kbd','border:2px solid '+c.k+';border-radius:3px;background:'+c.bu)
+  );};
+  bd('bd',{bg:'#fff3b0',su:'#fffef5',bu:'#fff',top:'#ffd60a',k:'#111',ln:'#111',ti:'#111',mu:'#4b4536',ac:'#1d6fd8',hv:'#fff176',sh:'#111',pt:'rgba(17,17,17,.16)'});
+  R.push(B('bdN','.topbar .brand .cad','color:#ffd60a!important')); // « CAD » du logo : le bleu ne se lisait pas sur la nuit de BD
+  bd('bdN',{bg:'#141a30',su:'#1d2340',bu:'#232a4a',top:'#1f2747',k:'#f5f5f5',ln:'#ffd60a',ti:'#ffd60a',mu:'#aab3d0',ac:'#60a5fa',hv:'#2e3866',sh:'#000',pt:'rgba(255,255,255,.07)'});
+  st.textContent=R.join('\n');
+  document.head.appendChild(st);
+}
+// thème cartoon gardé d'une séance à l'autre : ses règles, dès que ce fichier est chargé
+try{if(document.body&&document.body.getAttribute('data-cartoon'))mfCartoonCss();}catch(e){}
 
 /* ═══════════════ 97-interface-themes-futur.js — interface themes futur ═══════════════ */
 /* ---------- Interfaces du futur : quatre thèmes de plus (V1.1.6) ----------
@@ -161137,7 +161252,7 @@ function vEnvOff(){
   vEnvS.on=false;vEnvLights(null);
   vEnvS.mats.forEach(vEnvUnpatch);vEnvS.mats.clear();
   scene.background=new THREE.Color();
-  try{mf3D(document.body.getAttribute('data-theme')||'nuit');}catch(e){} // fond et sol du thème
+  try{mf3D(mfThemeCur());}catch(e){} // fond et sol du thème
   if(vEnvS.bg){vEnvS.bg.dispose();vEnvS.bg=null;}
   if(vEnvS.rt){vEnvS.rt.dispose();vEnvS.rt=null;}vEnvS.amb=null;
   try{floorSync();}catch(e){}
@@ -161543,6 +161658,155 @@ function mReelTick(cao,envW){
     row.appendChild(lr);
     row0.parentNode.insertBefore(row,row0.nextSibling);
     mReelSet(mReelOn);
+  }catch(e){}
+})();
+
+/* ═══════════════ 98-rendu-vue3-cartoon.js — rendu vue3 cartoon ═══════════════ */
+/* Vue 3D « cartoon » (essai, 21/12/2026) : la pièce peinte en aplats (2-3 tons, un reflet blanc), puis
+   repassée au feutre — trait épais sur la silhouette et les arêtes vives, épaisseur constante au zoom.
+   Deux styles, choisis par Fred : 'feutre' (feutre noir) et 'bd' (bande dessinée, ombre en trame de points) ;
+   les thèmes d'interface du même nom (97-interface-themes-cartoon) les choisissent aussi. Seulement dans l'environnement « Actuel » de la vue (les ambiances de rendu
+   gardent leurs matières). Le trait : une seconde image de la scène (normales + profondeur) dont on cherche
+   les cassures, posée en noir par-dessus l'image normale. */
+const TOON_LIST=[['','Aucun'],['feutre','Feutre noir'],['bd','Bande dessinée'],['feutreN','Feutre noir — sombre'],['bdN','Bande dessinée — sombre']];
+const TOON_DEF={
+  feutre:{fond:'#fdf6e3',trait:[0.07,0.07,0.07],ep:3.6,peint:[1.0,0.62,0.26],tremble:0,motif:0},
+  bd:{fond:'#fff7d6',trait:[0.05,0.05,0.05],ep:3.2,peint:[1.0,0.3,0.3],tremble:0,motif:2},
+  // versions sombres (Fred : « les mêmes mais en rendu sombre ») : le contour sur le fond est clair — craie, jaune BD —,
+  // les arêtes dans la pièce restent au feutre noir
+  feutreN:{fond:'#1d1c22',trait:[0.05,0.05,0.05],sil:[0.96,0.92,0.82],ep:3.6,peint:[1.0,0.62,0.26],tremble:0,motif:0},
+  bdN:{fond:'#141a30',trait:[0.03,0.03,0.03],sil:[1.0,0.84,0.04],ep:3.2,peint:[1.0,0.3,0.3],tremble:0,motif:2}
+};
+let toonStyle='';
+try{const v=localStorage.getItem('minifusion_cartoon');if(v&&TOON_DEF[v])toonStyle=v;}catch(e){}
+try{const c=document.body.getAttribute('data-cartoon');if(c&&TOON_DEF[c])toonStyle=c;}catch(e){} // thème cartoon gardé : la vue le suit dès l'ouverture
+const toonS={mats:new Set(),rt:null,quad:null,qsc:null,qcam:null,over:null,bgOn:false};
+const TOON_U={uToonM:{value:0},uToonPeint:{value:new THREE.Color()}};
+function toonPatch(m){
+  if(!m||!m.isMeshStandardMaterial||m.userData.toon||m.userData.vEnv)return;
+  m.userData.toon={obc:m.onBeforeCompile,key:m.customProgramCacheKey};
+  m.onBeforeCompile=function(sh,r){
+    sh.uniforms.uToonM=TOON_U.uToonM;sh.uniforms.uToonPeint=TOON_U.uToonPeint;
+    sh.fragmentShader='uniform float uToonM;\nuniform vec3 uToonPeint;\n'+sh.fragmentShader.replace('#include <opaque_fragment>',
+      // couleur de la pièce : une pièce grise (couleur CAO par défaut) prend la peinture du style
+      'vec3 tB = diffuseColor.rgb; float tL = dot( tB, vec3( 0.333 ) );'+
+      'float tSat = max( max( tB.r, tB.g ), tB.b ) - min( min( tB.r, tB.g ), tB.b );'+
+      'if( tSat < 0.08 ) tB = pow( uToonPeint, vec3( 2.2 ) ); else tB = max( mix( vec3( tL ), tB, 1.35 ), 0.0 );'+
+      'vec3 tN = normalize( normal ); vec3 tLd = normalize( vec3( -0.45, 0.6, 0.75 ) );'+
+      'float tD = dot( tN, tLd );'+
+      'float tBand = tD > 0.45 ? 1.0 : ( tD > -0.05 ? 0.62 : 0.4 );'+
+      'vec3 tC = tB * tBand;'+
+      'vec3 tH = normalize( tLd + vec3( 0.0, 0.0, 1.0 ) ); float tS = pow( max( dot( tN, tH ), 0.0 ), 60.0 );'+
+      'if( tS > 0.55 ) tC = mix( tC, vec3( 1.0 ), 0.85 );'+
+      'vec2 tF = gl_FragCoord.xy;'+
+      'if( uToonM > 0.5 && uToonM < 1.5 && tBand < 0.9 ) {'+ // hachures dans l'ombre, plus serrées dans le noir
+        'float tP = tBand < 0.5 ? 5.0 : 7.0; float tq = fract( ( tF.x + tF.y ) / tP );'+
+        'if( tq < 0.28 ) tC *= 0.55; }'+
+      'if( uToonM > 1.5 && tBand < 0.9 ) {'+ // trame de points de BD
+        'vec2 tg = mod( tF, 7.0 ) - 3.5; float tR = tBand < 0.5 ? 2.4 : 1.6;'+
+        'if( length( tg ) < tR ) tC *= 0.35; }'+
+      'outgoingLight = tC + totalEmissiveRadiance;\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey=function(){return 'toon1';};
+  m.needsUpdate=true;toonS.mats.add(m);
+}
+function toonUnpatch(m){
+  const s=m&&m.userData&&m.userData.toon;if(!s)return;
+  m.onBeforeCompile=s.obc;m.customProgramCacheKey=s.key;delete m.userData.toon;m.needsUpdate=true;m.dispose();
+}
+function toonActive(){
+  try{return !!toonStyle&&(typeof vEnv==='undefined'||vEnv==='actuel')&&(typeof vCaoWs!=='function'||vCaoWs());}catch(e){return false;}
+}
+function toonChoose(k){
+  toonStyle=TOON_DEF[k]?k:'';
+  try{localStorage.setItem('minifusion_cartoon',toonStyle);}catch(e){}
+  const s=document.getElementById('optToon');if(s&&s.value!==toonStyle)s.value=toonStyle;
+  try{viewWake();}catch(e){}
+}
+function toonOff(){
+  toonS.mats.forEach(toonUnpatch);toonS.mats.clear();
+  if(toonS.bgOn){toonS.bgOn=false;try{mf3D(mfThemeCur());}catch(e){}}
+}
+function toonTick(RS){ // avant l'image : matières peintes, fond « papier »
+  if(!toonActive()){if(toonS.mats.size||toonS.bgOn)toonOff();return;}
+  const D=TOON_DEF[toonStyle];
+  TOON_U.uToonM.value=D.motif;TOON_U.uToonPeint.value.setRGB(D.peint[0],D.peint[1],D.peint[2]);
+  (bodies||[]).forEach(b=>{if(b&&!b.ghost&&b.mesh)toonPatch(b.mesh.material);});
+  try{const a=scene.getObjectByName('asmCtx');if(a)a.traverse(o=>{if(o.isMesh)toonPatch(o.material);});}catch(e){}
+  try{if(RS&&RS!==scene)RS.traverse(o=>{if(o.isMesh&&o.userData&&o.userData.rd)toonPatch(o.material);});}catch(e){}
+  const bg=new THREE.Color(D.fond);
+  if(!(RS.background&&RS.background.isColor&&RS.background.equals(bg)))RS.background=bg;
+  toonS.bgOn=true;
+  // le dessin seul : ni fines arêtes grises de la CAO, ni sol, ni ombre portée (rendus après l'image, toonRender)
+  toonS.cache=[];
+  [scene.getObjectByName('edgeOverlay'),typeof floorMesh!=='undefined'?floorMesh:null,typeof vEnvS!=='undefined'&&vEnvS?vEnvS.floor:null]
+    .forEach(o=>{if(o&&o.visible){o.visible=false;toonS.cache.push(o);}});
+}
+function toonInit(){
+  if(toonS.over)return;
+  // normale (vue) + profondeur de chaque pixel ; alpha 0 = fond
+  toonS.over=new THREE.ShaderMaterial({side:THREE.DoubleSide,
+    vertexShader:'varying vec3 vN; varying float vZ; void main(){ vec4 mv = modelViewMatrix * vec4( position, 1.0 ); vN = normalize( normalMatrix * normal ); vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+    fragmentShader:'varying vec3 vN; varying float vZ; void main(){ vec3 n = normalize( vN ); if( !gl_FrontFacing ) n = -n; gl_FragColor = vec4( n * 0.5 + 0.5, vZ ); }'});
+  toonS.quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({transparent:true,depthTest:false,depthWrite:false,
+    uniforms:{tND:{value:null},uPx:{value:new THREE.Vector2()},uEp:{value:3},uCol:{value:new THREE.Vector3()},uSil:{value:new THREE.Vector3()},uTr:{value:0}},
+    vertexShader:'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }',
+    fragmentShader:[
+      'uniform sampler2D tND; uniform vec2 uPx; uniform float uEp; uniform vec3 uCol; uniform vec3 uSil; uniform float uTr; varying vec2 vU;',
+      'float h( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }',
+      'float nz( vec2 p ){ vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );',
+      '  return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }',
+      'float ed( vec2 uv, vec4 c ){ float e = 0.0;',
+      '  for( int i = 0; i < 8; i++ ){ float a = float( i ) * 0.7853982; vec4 s = texture2D( tND, uv + vec2( cos( a ), sin( a ) ) * uPx * uEp );',
+      '    if( ( c.a > 0.0 ) != ( s.a > 0.0 ) ) { e = 2.0; break; }', // silhouette (sur le fond)
+      '    if( c.a > 0.0 ){ float dz = abs( s.a - c.a ) / max( c.a, 1e-3 ); if( dz > 0.04 ) e = max( e, 1.0 );', // bord qui passe devant
+      '      vec3 n0 = c.rgb * 2.0 - 1.0, n1 = s.rgb * 2.0 - 1.0; if( dot( n0, n1 ) < 0.82 ) e = max( e, 1.0 ); } } return e; }', // arête vive
+      'void main(){ vec2 uv = vU;',
+      '  if( uTr > 0.5 ) uv += ( vec2( nz( gl_FragCoord.xy * 0.03 ), nz( gl_FragCoord.yx * 0.03 + 7.0 ) ) - 0.5 ) * uPx * 2.5;', // trait qui tremble un peu
+      '  vec4 c = texture2D( tND, uv ); float e = ed( uv, c );',
+      '  if( e < 0.5 ) discard; gl_FragColor = vec4( e > 1.5 ? uSil : uCol, 1.0 ); }'].join('\n')}));
+  toonS.quad.frustumCulled=false;
+  toonS.qsc=new THREE.Scene();toonS.qsc.add(toonS.quad);toonS.qcam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+}
+function toonRender(RS){ // après l'image : le trait de feutre
+  if(!toonActive())return;
+  try{toonTrait(RS);}finally{(toonS.cache||[]).forEach(o=>{o.visible=true;});toonS.cache=null;}
+}
+function toonTrait(RS){
+  toonInit();
+  const D=TOON_DEF[toonStyle],sz=renderer.getDrawingBufferSize(new THREE.Vector2());
+  if(!toonS.rt||toonS.rt.width!==sz.x||toonS.rt.height!==sz.y){
+    if(toonS.rt)toonS.rt.dispose();
+    toonS.rt=new THREE.WebGLRenderTarget(sz.x,sz.y,{type:THREE.HalfFloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+  }
+  // seuls les solides : traits, aides, sol, esquisses et transparents cachés
+  const hid=[];
+  RS.traverse(o=>{if(!o.visible||o===RS)return;
+    if(o.isLine||o.isLineSegments||o.isPoints||o.isSprite||(o.userData&&(o.userData.triad||o.userData.noMirror))||o===floorMesh||
+      (o.material&&(o.material.isShaderMaterial||o.material.depthTest===false||(o.material.transparent&&o.material.opacity<0.6)))){o.visible=false;hid.push(o);}});
+  const bg=RS.background,ca=renderer.getClearAlpha(),cc=renderer.getClearColor(new THREE.Color()),ac=renderer.autoClear;
+  RS.background=null;RS.overrideMaterial=toonS.over;
+  renderer.setRenderTarget(toonS.rt);renderer.setClearColor(0x000000,0);renderer.clear();renderer.render(RS,camera);
+  RS.overrideMaterial=null;RS.background=bg;renderer.setClearColor(cc,ca);
+  for(const o of hid)o.visible=true;
+  renderer.setRenderTarget(null);
+  const U=toonS.quad.material.uniforms,pr=renderer.getPixelRatio();
+  U.tND.value=toonS.rt.texture;U.uPx.value.set(1/sz.x,1/sz.y);U.uEp.value=D.ep*pr;U.uCol.value.set(D.trait[0],D.trait[1],D.trait[2]);const S=D.sil||D.trait;U.uSil.value.set(S[0],S[1],S[2]);U.uTr.value=D.tremble;
+  renderer.autoClear=false;renderer.render(toonS.qsc,toonS.qcam);renderer.autoClear=ac;
+}
+(function(){
+  // ⚙ Réglages de visualisation : liste « Style cartoon », sous « Environnement »
+  try{
+    const env=document.getElementById('optEnv'),row0=env&&env.closest('.setRow');
+    if(!row0||document.getElementById('optToon'))return;
+    const row=document.createElement('div');row.className='setRow';
+    const lab=document.createElement('label');lab.textContent='Style cartoon ';
+    const s=document.createElement('select');s.id='optToon';
+    s.title='Pièce peinte en aplats puis repassée au feutre : feutre noir, ou bande dessinée (ombre en trame de points), sur fond clair ou sombre — environnement « Actuel »';
+    TOON_LIST.forEach(([k,t])=>{const o=document.createElement('option');o.value=k;o.textContent=t;if(k===toonStyle)o.selected=true;s.appendChild(o);});
+    s.onchange=()=>toonChoose(s.value);
+    lab.appendChild(s);row.appendChild(lab);
+    row0.parentNode.insertBefore(row,row0.nextSibling);
   }catch(e){}
 })();
 
@@ -163328,7 +163592,7 @@ function mfmMenu(anchor){
   if(navigator.share)L.push(it('Partager / envoyer…',()=>mfmShare()));
   L.push({title:'Exporter'},it('STL',()=>mfClick('btnExportStl')),it('STEP',()=>mfClick('btnExportStep')));
   L.push({title:'Affichage'});
-  MF_THEMES.forEach(([k,l])=>L.push({html:l,cls:'mfThemeOpt'+((document.body.getAttribute('data-theme')||'nuit')===k?' on':''),fn:()=>mfTheme(k)}));
+  MF_THEMES.forEach(([k,l])=>L.push({html:l,cls:'mfThemeOpt'+(mfThemeCur()===k?' on':''),fn:()=>mfTheme(k)}));
   L.push({title:'Langue / Language'});
   LANGUES.forEach(([k,l])=>L.push({html:l,cls:'mfLangueOpt'+(langue===k?' on':''),fn:()=>langueChoisir(k)}));
   L.push({title:'Interface'},it('Interface bureau',()=>{mfLS('minifusion_mobile','off');location.reload();}));

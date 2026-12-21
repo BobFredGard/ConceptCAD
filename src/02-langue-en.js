@@ -11844,4 +11844,11 @@ Ouverture de l’exemple « {} »	Opening the example “{}”
 Exemple « {} » ouvert en lecture seule : Ctrl+S l’enregistre sur votre PC	Example “{}” opened read-only: Ctrl+S saves it on your PC
 Lecture de l’exemple « {} »	Reading the example “{}”
 Import impossible : {}	Import failed: {}
+Style cartoon	Cartoon style
+Feutre noir	Black marker
+Bande dessinée	Comic book
+Pièce peinte en aplats puis repassée au feutre : feutre noir, ou bande dessinée (ombre en trame de points), sur fond clair ou sombre — environnement « Actuel »	Part painted in flat tones then outlined with a marker: black marker, or comic book (halftone-dot shading), on a light or dark background — “Current” environment
+Cartoon	Cartoon
+Feutre noir — sombre	Black marker — dark
+Bande dessinée — sombre	Comic book — dark
 `;

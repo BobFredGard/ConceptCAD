@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1123 versions**, de `2026-09-28b` à `V1.34.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1124 versions**, de `2026-09-28b` à `V1.34.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13212,3 +13212,12 @@ Fred : « oui supprime les installateurs. On peut garder les 5 derniers à chaqu
 - Correctif : nouvelle étape « menage » à la fin de « livre » (`tools/releases-menage.cjs`) : les Releases au-delà des 5 plus récentes sont supprimées, installateurs compris. Les tags sont tous gardés, la Release « latest » et la version livrée ne partent jamais. Un échec du ménage est signalé sans défaire la livraison.
 - Fait une première fois à la main après la livraison de V1.34.3 (40 anciennes Releases supprimées).
 - Test : test_livraison (6 contrôles ajoutés). Fichiers : tools/releases-menage.cjs, tools/livrer.cjs, manuel Développement.
+
+## V1.34.5 - Thèmes cartoon : la pièce peinte puis repassée au feutre (21/12/2026)
+
+Fred : « un environnement de type cartoon […] comme ces voitures que l'on peint puis où l'on dessine au feutre noir », puis « 1 et 3 », « il faudra les mêmes mais en rendu sombre ».
+
+- Vue 3D (`src/98-rendu-vue3-cartoon.js`) : peinture en 2-3 aplats avec un reflet blanc ; trait de feutre d'épaisseur constante (silhouette, arêtes vives, bords qui passent devant) cherché dans une seconde image normales + profondeur. Bande dessinée : ombre en trame de points. Versions sombres : tour de la pièce à la craie ou en jaune, arêtes intérieures en noir. Fines arêtes grises, sol et ombre portée cachés. Seulement dans l'environnement « Actuel ».
+- Interface (`src/97-interface-themes-cartoon.js`) : thèmes Feutre noir, Bande dessinée et leurs versions sombres (menu 🎨 › Cartoon). Un thème cartoon est le thème Clair (ou Nuit) habillé par-dessus (`data-cartoon`), et la vue 3D prend le style assorti (`mfThemeCur`, `mfIsCartoon`). En Bande dessinée sombre, le « CAD » du logo passe en jaune.
+- Liste « Style cartoon » dans ⚙ Réglages de vue. Textes traduits en anglais.
+- Test : test_interface_moderne (13 thèmes). Fichiers : 10-scene-3d, 97-interface-moderne, 97-interface-themes-cartoon, 98-rendu-vue, 98-rendu-vue3-cartoon, 99-mobile, 02-langue-en, manuel Interface, README.

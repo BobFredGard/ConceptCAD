@@ -22,7 +22,7 @@ const r=vm.runInContext(`(function(){const o=[];
 
   return o;})()`,ctx);
 A(r[0],'fonctions thème / interface / espaces / recherche présentes');
-A(r[1]==='nuit,graphite,atelier,clair,contraste,habitacle,holo,planvivant,goutte','9 thèmes (5 + 4 interfaces du futur, V1.1.6) : '+r[1]);
+A(r[1]==='nuit,graphite,atelier,clair,contraste,habitacle,holo,planvivant,goutte,feutre,bd,feutreN,bdN','13 thèmes (5 + 4 interfaces du futur, V1.1.6 + 4 cartoon, V1.35) : '+r[1]);
 A(r[2]==='atelier'&&r[3]==='nuit','thème mémorisé ; thème inconnu → Nuit (actuel)');
 A(r[4]==='moderne'&&r[5]==='moderne','interface : Moderne seule (la demande « classique » reste en moderne)');
 // V1.1.6 : interfaces du futur (97-interface-themes-futur) — règles de chaque thème, arêtes teintées
