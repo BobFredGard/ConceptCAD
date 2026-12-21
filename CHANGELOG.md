@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1117 versions**, de `2026-09-28b` à `V1.33.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1118 versions**, de `2026-09-28b` à `V1.33.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13156,3 +13156,10 @@ Fred : « dès qu'il y a des renforts, tu n'arrives pas à finir dans le mouveme
 - SIRAP-14-002, 3 premiers niveaux : les creux des renforts sont faits par les anneaux ; 213 → 198 rapides, 74 → 67 remontées.
 - Toute l'opération (D20 R2) : aucune entaille ; durée estimée 75,2 → 70,0 min, 326 → 257 remontées (autant que le Trochoïdal habituel).
 - Fichier : 88-fao-90-ebauche3d.
+
+## V1.33.4 - Trochoïdal « paroi finie au passage » validé (21/12/2026)
+
+Fred : « Je garde les 2 options, livre »
+
+- Le choix n'est plus marqué « (essai) » dans la liste Mode de l'Ébauche 3D ; le Trochoïdal habituel reste à côté.
+- Fichiers : 88-fao-80-interface, 02-langue-en, manuel FAO, README.
