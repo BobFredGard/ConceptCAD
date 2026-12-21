@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1114 versions**, de `2026-09-28b` à `V1.33.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1115 versions**, de `2026-09-28b` à `V1.33.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13130,3 +13130,12 @@ Fred : « Dans Fusion, la 1ère passe, la plus profonde, celle qui débourre la 
 - Les mini-passes ne changent pas : après le niveau, la fraise remonte d'un cran pour les marches de la paroi.
 - Mesures : poche 60 × 40, Ø10 — même matière enlevée, jamais sous la surépaisseur ; en bidirectionnel, 287 → 152 remontées. MERLIN-45-001 (Ø6) : aucune entaille, mais 17,2 → 20,3 min (paroi longée en plus, bandes étroites autour de la pièce).
 - Fichiers : 88-fao-90-ebauche3d (faoSpiralLevel), 88-fao-80-interface, 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-83-menu-anime (animation sans tour final), 02-langue-en. Test : test_fao_paroi_passage.
+
+## V1.33.1 - Paroi finie au passage : aussi avec une fraise torique (21/12/2026)
+
+Fred, sur SIRAP-14-002 : « Je ne vois pas de différences ! », « la 1ère passe ne suit pas les bords ! », « Mon idée est de finir des bouts de parois dans le mouvement trochoïdal »
+
+- Avec une fraise torique (D20 R2), la paroi au contact réel de l'outil passe 1 à 2,5 mm plus loin que le bout des demi-anneaux ; elle n'était cherchée qu'à 0,3 mm : aucun bout de paroi n'était fini dans le mouvement, et le tour final restait. Elle est maintenant cherchée jusqu'à 15 % du Ø (3 mm au plus), le trait d'accès contrôlé sur l'outil réel.
+- SIRAP-14-002, niveau −6 : les bouts de paroi sont finis par chaque demi-anneau, côté par côté ; ne restent pour la fin que les coins arrondis que les anneaux ne longent pas.
+- Contrôle de la pièce sur toute l'opération : aucune entaille. Durée estimée 65,3 → 72,8 min (paroi longée en plus).
+- Fichier : 88-fao-90-ebauche3d.

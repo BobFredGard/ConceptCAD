@@ -1290,9 +1290,13 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
     for(let w=(ch.closed?-1:0);w<=(ch.closed?1:0);w++)for(let j=0;j<=m;j++){const v=c[j]+w*L,t=(v-sa)/d;if(d!==0&&t>1e-9&&t<1-1e-9)q.push([t,v]);}
     q.sort(function(a,b){return a[0]-b[0];});
     const out=q.map(function(e){return pdAt(ch,e[1]);});out.push(pdAt(ch,sa+d));return out;};
-  // point (x,y) sur une chaîne de paroi (à 0,3 mm près) : {ch, s}
+  // point (x,y) sur une chaîne de paroi : {ch, s, d}. V1.33.1 (SIRAP-14-002, Fred : « Je ne vois pas
+  // de différences ! ») : avec une fraise torique, la paroi suivie (contact réel de l'outil) passe
+  // 1 à 2,5 mm plus loin que le bout des arcs (cylindre) — cherchée jusqu'à 15 % du Ø (3 mm au
+  // plus), le trait d'accès contrôlé sur l'outil réel (linkOK)
+  const pdTol=Math.max(0.3,Math.min(3,D*0.15));
   const pdProj=function(x,y){
-    let bc=null,bs=0,bd=0.3;
+    let bc=null,bs=0,bd=pdTol;
     for(let ci=0;ci<rem.length;ci++){const ch=rem[ci],bb=ch.bb;
       if(ch.fr)continue; // le cadre du brut (dans l'air) reste à la passe de faces, d'un tenant
       if(bb&&(x<bb[0]-bd||x>bb[2]+bd||y<bb[1]-bd||y>bb[3]+bd))continue;
@@ -1301,7 +1305,8 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
         let t=L2>0?((x-a[0])*dx+(y-a[1])*dy)/L2:0;if(t<0)t=0;else if(t>1)t=1;
         const d=Math.hypot(x-(a[0]+t*dx),y-(a[1]+t*dy));
         if(d<bd){bd=d;bc=ch;bs=c[i]+t*(c[i+1]-c[i]);}}}
-    return bc?{ch:bc,s:bs}:null;};
+    if(bc&&bd>0.3){const q=pdAt(bc,bs);if(!linkOK(x,y,q[0],q[1]))return null;}
+    return bc?{ch:bc,s:bs,d:bd}:null;};
   // COIN que le demi-anneau coupe en travers (de son départ S à son arrivée E, la paroi s'éloigne
   // du centre puis revient, sans dépasser l'anneau suivant) : aucun anneau n'y passera — la paroi
   // y est suivie tout de suite, de S à E (même sens que l'arc), puis la fraise revient à S en
@@ -1351,6 +1356,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
     }
     if(!out.length||Math.abs(s-bs)<0.2)return null;
     (bc._cov||(bc._cov=[])).push([Math.min(bs,s),Math.max(bs,s)]);
+    if(pj.d>0.05)out.unshift(pdAt(bc,bs)); // accès à la paroi depuis le bout de l'arc
     // points alignés retirés (pas de 0,25 mm le long d'une paroi droite)
     const q=[out[0]];
     for(let i=1;i<out.length-1;i++){const a=q[q.length-1],b=out[i],e=out[i+1],dx=e[0]-a[0],dy=e[1]-a[1],Le=Math.hypot(dx,dy);
@@ -1457,7 +1463,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
         // sinon : retour à la cote le long de la paroi qu'elle vient de longer, jusqu'au bout de
         // l'arc, si le départ suivant est alors à portée d'un glissement (passe voisine)
         if(!pdJ&&pdLast&&atCut){const B=pdAt(pdLast.ch,pdLast.s0),F=P[0];
-          if(linkNear(B[0],B[1],F[1],F[2])&&segClear(B[0],B[1],F[1],F[2])){const wp=pdPath(pdLast.ch,pdLast.s,pdLast.s0);
+          if(linkNear(B[0],B[1],F[1],F[2])&&linkOK(B[0],B[1],F[1],F[2])){const wp=pdPath(pdLast.ch,pdLast.s,pdLast.s0);
             if(wp){wp.forEach(function(q){pushCut(q[0],q[1]);});const Q=moves[moves.length-1];px=Q.x;py=Q.y;prevIn=true;}}}
         pdLast=null;}
       for(let i=0;i<best.pts.length&&ag++<500000;i++){
