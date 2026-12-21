@@ -14,9 +14,11 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.32.2** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.33.4** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.26 à V1.32 : en anglais, et des esquisses plus rapides à tracer.** Toute l'interface passe en **anglais** d'un clic, et le français reste la langue de départ. Dans l'esquisse à plat comme en 3D : **répétitions** en ligne, en grille, autour d'un centre ou en miroir, et accroches aux arêtes de la pièce et aux autres esquisses. L'esquisse 3D suit les esquisses où elle est accrochée, et le **lissage** se guide avec des courbes choisies une par une ([Esquisse](docs/manuel/esquisse.md), [Fonctions 3D](docs/manuel/fonctions-3d.md)).
+>
+> **V1.33 : Ébauche 3D, Trochoïdal « paroi finie au passage »** — comme dans Fusion, chaque passe qui débourre finit la paroi qu'elle touche, sans tour complet à la fin du niveau ([FAO](docs/manuel/fao.md)).
 
 > **V1.14 à V1.25 : tôlerie, formes libres, portes et page 3D.** La forme 3D devient une **tôle pliée** avec son déplié, un **lissage** relie plusieurs sections, un **maillage** donne des formes libres. Le bâti en profilés reçoit ses **portes**, ses **vitres** et son plateau. Au RENDU : la **Vitrine** et la **page 3D** à poser sur un site ([Tôlerie](#tôlerie-et-dépliés), [Fonctions 3D](docs/manuel/fonctions-3d.md), [RENDU](docs/manuel/rendu.md)).
 

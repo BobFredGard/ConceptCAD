@@ -141,6 +141,7 @@ const SUITES = [
   "test_fao_escargot",
   "test_fao_escargot_ilots",
   "test_fao_escargot_une_entree",
+  "test_fao_paroi_passage",
   "test_fao_contours",
   "test_fao_brut_restant",
   "test_fao_brut_restant_25d",

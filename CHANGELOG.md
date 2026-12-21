@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1113 versions**, de `2026-09-28b` à `V1.32.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1118 versions**, de `2026-09-28b` à `V1.33.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13119,3 +13119,47 @@ Fred : « Faire une version Anglaise avec choix de la langue, Français par déf
 - **Les noms fabriqués par l'application sont traduits en entier**, dans l'arbre comme dans les messages : « Perçage Taraudé M6 débouchant tout ×4 » s'affiche « Hole tapped M6 through all ×4 ». Avant, ils restaient à moitié en français.
 - **Les noms donnés par l'utilisateur ne sont plus abîmés** (« Levier de vitesses » devenait « Levier of vitesses »). Seuls des noms de pièces courants, reconnus en entier, sont traduits : « Plaque de base » s'affiche « Base plate » (Fred : « Base Plate c'est mieux nom? »). Le fichier garde toujours le nom d'origine.
 - Nouveau fichier source 02-langue-noms ; test_langue complété.
+
+## V1.33.0 - Ébauche 3D : Trochoïdal, paroi finie au passage, variante à l'essai (21/12/2026)
+
+Fred : « Dans Fusion, la 1ère passe, la plus profonde, celle qui débourre la matière, vient finir la paroi directement, elle ne fait pas le tour complet avant de remonter d'un pas pour faire le reste », « Finie au décalage souhaité ! »
+
+- **Nouveau choix dans Mode de vidage : « Trochoïdal · paroi finie au passage (essai) »**, le temps que Fred le valide. Le Trochoïdal habituel ne change pas.
+- Chaque demi-anneau va jusqu'à la paroi (son bout est cherché exactement, plus à un pas près), puis la **longe aussitôt** vers le centre, jusqu'à l'anneau d'avant, à la surépaisseur **Parois** choisie. La paroi est finie pendant le débourrage ; **plus de tour complet** à la fin du niveau, seuls les bouts qu'aucun anneau n'a pu longer sont repris.
+- Un coin que le demi-anneau coupe en travers est suivi tout de suite, le long des deux parois. Après avoir longé une paroi, la fraise glisse à la cote sur ce qu'elle vient de faire pour rejoindre l'anneau suivant, au lieu de remonter.
+- Les mini-passes ne changent pas : après le niveau, la fraise remonte d'un cran pour les marches de la paroi.
+- Mesures : poche 60 × 40, Ø10 — même matière enlevée, jamais sous la surépaisseur ; en bidirectionnel, 287 → 152 remontées. MERLIN-45-001 (Ø6) : aucune entaille, mais 17,2 → 20,3 min (paroi longée en plus, bandes étroites autour de la pièce).
+- Fichiers : 88-fao-90-ebauche3d (faoSpiralLevel), 88-fao-80-interface, 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-83-menu-anime (animation sans tour final), 02-langue-en. Test : test_fao_paroi_passage.
+
+## V1.33.1 - Paroi finie au passage : aussi avec une fraise torique (21/12/2026)
+
+Fred, sur SIRAP-14-002 : « Je ne vois pas de différences ! », « la 1ère passe ne suit pas les bords ! », « Mon idée est de finir des bouts de parois dans le mouvement trochoïdal »
+
+- Avec une fraise torique (D20 R2), la paroi au contact réel de l'outil passe 1 à 2,5 mm plus loin que le bout des demi-anneaux ; elle n'était cherchée qu'à 0,3 mm : aucun bout de paroi n'était fini dans le mouvement, et le tour final restait. Elle est maintenant cherchée jusqu'à 15 % du Ø (3 mm au plus), le trait d'accès contrôlé sur l'outil réel.
+- SIRAP-14-002, niveau −6 : les bouts de paroi sont finis par chaque demi-anneau, côté par côté ; ne restent pour la fin que les coins arrondis que les anneaux ne longent pas.
+- Contrôle de la pièce sur toute l'opération : aucune entaille. Durée estimée 65,3 → 72,8 min (paroi longée en plus).
+- Fichier : 88-fao-90-ebauche3d.
+
+## V1.33.2 - Paroi finie au passage : aussi du côté où l'anneau entre (21/12/2026)
+
+Fred, sur SIRAP-14-002 (simulation) : « tu finis les parois en sorties mais pas en entrées ! »
+
+- Côté entrée du demi-anneau, la descente en rampe se faisait le long de la paroi : elle la laissait en escalier, jamais reprise à la cote. L'entrée se fait maintenant au départ de l'arc, puis la paroi est longée à la cote vers le centre et la fraise revient dessus avant de suivre l'arc.
+- SIRAP-14-002 (D20 R2) : contrôle de la pièce sur toute l'opération, aucune entaille ; durée estimée 72,8 → 75,2 min.
+- Fichier : 88-fao-90-ebauche3d.
+
+## V1.33.3 - Paroi finie au passage : aussi le long des renforts (21/12/2026)
+
+Fred : « dès qu'il y a des renforts, tu n'arrives pas à finir dans le mouvement ? »
+
+- Le long d'une paroi, la marche s'arrêtait dès que la paroi s'écartait du centre (creux d'un renfort) : le reste partait à la passe de fin de niveau. Elle continue maintenant tant que la paroi reste dans la bande de l'anneau suivant (rayon + pas, comme pour les coins).
+- SIRAP-14-002, 3 premiers niveaux : les creux des renforts sont faits par les anneaux ; 213 → 198 rapides, 74 → 67 remontées.
+- Toute l'opération (D20 R2) : aucune entaille ; durée estimée 75,2 → 70,0 min, 326 → 257 remontées (autant que le Trochoïdal habituel).
+- Fichier : 88-fao-90-ebauche3d.
+
+## V1.33.4 - Trochoïdal « paroi finie au passage » validé (21/12/2026)
+
+Fred : « Je garde les 2 options, livre »
+
+- Le choix n'est plus marqué « (essai) » dans la liste Mode de l'Ébauche 3D ; le Trochoïdal habituel reste à côté.
+- Fichiers : 88-fao-80-interface, 02-langue-en, manuel FAO, README.

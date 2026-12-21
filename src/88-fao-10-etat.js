@@ -269,6 +269,8 @@ function faoSanitiseOps(s){
       if(op.mode!=='anneaux'&&op.mode!=='contours')op.mode='escargot';
       // V0.97.0 : une seule entrée (Escargot seulement ; absent = anneaux habituels)
       if(op.uneEntree&&op.mode==='anneaux')op.uneEntree=true; else delete op.uneEntree;
+      // V1.33.0 : Trochoïdal « paroi finie au passage » (absent = Trochoïdal habituel)
+      if(op.paroiPassage&&op.mode==='escargot')op.paroiPassage=true; else delete op.paroiPassage;
       delete op.entree;
       }
     // 2026-10-08-003 : sens de passe — seuls 'avalant' et 'bidir' survivent,

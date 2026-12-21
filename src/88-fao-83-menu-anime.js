@@ -88,7 +88,7 @@ function faoAnimPaths(mode){
       }
     }
     add(faoAnimNear([[14,14],[146,14],[146,86],[14,86],[14,14]],last),'cut'); // tour de finition le long des parois
-  }else if(mode==='escargot'){ // Trochoïdal : spirale centrale puis demi-anneaux gauche, puis droite
+  }else if(mode==='escargot'||mode==='paroi'){ // Trochoïdal : spirale centrale puis demi-anneaux gauche, puis droite
     const cx=80,cy=50,lim=function(q){ return [Math.max(14,Math.min(146,q[0])),Math.max(14,Math.min(86,q[1]))]; };
     add([[cx,cy]],'helix');
     add(faoAnimSpiral(cx,cy,30,3,-Math.PI/2-6*Math.PI),'cut'); // finit en haut : départ des demi-anneaux
@@ -100,7 +100,8 @@ function faoAnimPaths(mode){
         add(P,'cut');
       }
     });
-    add(faoAnimNear([[14,14],[146,14],[146,86],[14,86],[14,14]],last),'cut'); // passe finale le long des faces
+    // V1.33.0 : paroi finie au passage — les demi-anneaux longent déjà la paroi (lim), pas de tour final
+    if(mode==='escargot')add(faoAnimNear([[14,14],[146,14],[146,86],[14,86],[14,14]],last),'cut'); // passe finale le long des faces
   }else{
     const D=faoAnimDist(true);
     const lv=[]; for(let l=34;l>=4;l-=6)lv.push(l);
@@ -131,7 +132,7 @@ function faoAnimSvg(mode){
   const el=function(t,a){ const e=document.createElementNS(NS,t); Object.keys(a).forEach(function(k){ e.setAttribute(k,a[k]); }); svg.appendChild(e); return e; };
   const Z=FAO_ANIM_ZONE, I=FAO_ANIM_ISLE;
   el('rect',{x:Z.x0,y:Z.y0,width:Z.x1-Z.x0,height:Z.y1-Z.y0,rx:2,'class':'fao-anim-zone'});
-if(['escargot','cuve','cercles','boucles'].indexOf(mode)<0)el('circle',{cx:I.x,cy:I.y,r:I.r,'class':'fao-anim-isle'});
+if(['escargot','paroi','cuve','cercles','boucles'].indexOf(mode)<0)el('circle',{cx:I.x,cy:I.y,r:I.r,'class':'fao-anim-isle'});
   const parts=faoAnimPaths(mode);
   const pd=function(p){ return 'M'+p.map(function(q){ return q[0].toFixed(1)+' '+q[1].toFixed(1); }).join('L'); };
   const total=parts.reduce(function(s,c){ return s+(c.k==='helix'?14:faoAnimLen(c.p)); },0);
