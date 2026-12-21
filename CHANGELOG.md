@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1115 versions**, de `2026-09-28b` à `V1.33.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1116 versions**, de `2026-09-28b` à `V1.33.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13138,4 +13138,12 @@ Fred, sur SIRAP-14-002 : « Je ne vois pas de différences ! », « la 1ère pas
 - Avec une fraise torique (D20 R2), la paroi au contact réel de l'outil passe 1 à 2,5 mm plus loin que le bout des demi-anneaux ; elle n'était cherchée qu'à 0,3 mm : aucun bout de paroi n'était fini dans le mouvement, et le tour final restait. Elle est maintenant cherchée jusqu'à 15 % du Ø (3 mm au plus), le trait d'accès contrôlé sur l'outil réel.
 - SIRAP-14-002, niveau −6 : les bouts de paroi sont finis par chaque demi-anneau, côté par côté ; ne restent pour la fin que les coins arrondis que les anneaux ne longent pas.
 - Contrôle de la pièce sur toute l'opération : aucune entaille. Durée estimée 65,3 → 72,8 min (paroi longée en plus).
+- Fichier : 88-fao-90-ebauche3d.
+
+## V1.33.2 - Paroi finie au passage : aussi du côté où l'anneau entre (21/12/2026)
+
+Fred, sur SIRAP-14-002 (simulation) : « tu finis les parois en sorties mais pas en entrées ! »
+
+- Côté entrée du demi-anneau, la descente en rampe se faisait le long de la paroi : elle la laissait en escalier, jamais reprise à la cote. L'entrée se fait maintenant au départ de l'arc, puis la paroi est longée à la cote vers le centre et la fraise revient dessus avant de suivre l'arc.
+- SIRAP-14-002 (D20 R2) : contrôle de la pièce sur toute l'opération, aucune entaille ; durée estimée 72,8 → 75,2 min.
 - Fichier : 88-fao-90-ebauche3d.

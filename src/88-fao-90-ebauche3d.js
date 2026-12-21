@@ -1445,14 +1445,14 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
       const sg=best.rev?-1:1,R=best.R;
       // V1.33.0 : paroi finie au passage — bouts exacts, puis la paroi longée (avant et après l'arc),
       // à la cote de la laisse radiale (chaînes décalées de r = rayon + Parois)
-      let pdIn=null,pdOut=null,pdJ=false;
+      let pdIn=null,pdOut=null,pdJ=false,wIn=null;
       if(parD){const P=best.pts.slice(),Rlo=R-2*pitch,mk=function(p){return [Math.atan2(p[1]-cy,p[0]-cx),p[0],p[1],true,1];};
         // coin coupé en travers par l'arc : paroi suivie de S à E, retour à S, puis l'arc
         if(best.oS&&best.oE){const c0=pdCross(R,P[0][0],best.oS[0]),c1=pdCross(R,P[P.length-1][0],best.oE[0]);
           const K=pdCorner(c0,c1,R,side);
           if(K){const seq=[c0].concat(K.map(mk),K.slice(0,-1).reverse().map(mk),[c0]);for(let q=seq.length-1;q>=0;q--)P.unshift(seq[q]);}}
         if(best.oS){const c0=pdCross(R,P[0][0],best.oS[0]);P.unshift(c0);
-          const w=pdWalk(c0[1],c0[2],Rlo,side);if(w){for(let q=0;q<w.length;q++)P.unshift(mk(w[q]));pdIn={ch:w.ch,s:w.s};}}
+          const w=pdWalk(c0[1],c0[2],Rlo,side);if(w){wIn=w;pdIn={ch:w.ch,s:w.s};}}
         if(best.oE){const c1=pdCross(R,P[P.length-1][0],best.oE[0]);P.push(c1);
           const w=pdWalk(c1[1],c1[2],Rlo,side);if(w){for(let q=0;q<w.length;q++)P.push(mk(w[q]));pdOut={ch:w.ch,s:w.s,s0:w.s0};}}
         best.pts=P;
@@ -1460,6 +1460,14 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
         // long de la paroi déjà longée jusqu'au départ de celui-ci (au lieu de remonter)
         if(pdLast&&pdIn&&pdLast.ch===pdIn.ch&&atCut){const wp=pdPath(pdIn.ch,pdLast.s,pdIn.s);
           if(wp){wp.forEach(function(q){pushCut(q[0],q[1]);});const Q=moves[moves.length-1];px=Q.x;py=Q.y;prevIn=true;pdJ=true;}}
+        // V1.33.2 (Fred : « tu finis les parois en sorties mais pas en entrées ! ») : arrivée à la cote
+        // par la paroi d'avant → la paroi d'entrée est longée vers l'arc ; sinon l'entrée (plongée,
+        // rampe) se fait au départ de l'arc, puis la paroi d'entrée est longée À LA COTE vers le
+        // centre et la fraise revient dessus jusqu'au départ — avant, la rampe descendait le long de
+        // la paroi et la laissait en escalier
+        if(wIn){const K=wIn.map(mk);
+          if(pdJ){for(let q=0;q<K.length;q++)P.unshift(K[q]);}
+          else{const c0=P[0],seq=[c0].concat(K,K.slice(0,-1).reverse());for(let q=seq.length-1;q>=0;q--)P.unshift(seq[q]);}}
         // sinon : retour à la cote le long de la paroi qu'elle vient de longer, jusqu'au bout de
         // l'arc, si le départ suivant est alors à portée d'un glissement (passe voisine)
         if(!pdJ&&pdLast&&atCut){const B=pdAt(pdLast.ch,pdLast.s0),F=P[0];
