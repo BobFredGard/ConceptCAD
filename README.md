@@ -14,7 +14,7 @@ Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de
 
 ![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
-Version actuelle : **V1.34.2** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.34.3** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.26 à V1.32 : en anglais, et des esquisses plus rapides à tracer.** Toute l'interface passe en **anglais** d'un clic, et le français reste la langue de départ. Dans l'esquisse à plat comme en 3D : **répétitions** en ligne, en grille, autour d'un centre ou en miroir, et accroches aux arêtes de la pièce et aux autres esquisses. L'esquisse 3D suit les esquisses où elle est accrochée, et le **lissage** se guide avec des courbes choisies une par une ([Esquisse](docs/manuel/esquisse.md), [Fonctions 3D](docs/manuel/fonctions-3d.md)).
 >
@@ -329,7 +329,8 @@ Les autres exemples sont dans la même fenêtre : Crochet, Support Pédale, Axe,
 
 ## Licences
 
-- Code : **ISC** (voir `package.json`).
+- Code : **gratuit, mais vente et usage commercial seulement avec l'accord de l'auteur** — licence [PolyForm Noncommercial 1.0.0](LICENSE.md). Usage personnel, apprentissage, essais, écoles, associations : libres. Pour un usage commercial, contactez l'auteur par GitHub.
+- Depuis le 21/12/2026, cette licence vaut pour **toutes les versions**, anciennes comprises ; la licence ISC des versions précédentes ne vaut que pour les copies obtenues avant cette date.
 - `threejs/` : three.js 0.187 (empaqueté en script classique par `tools/three-entree.mjs`) et OrbitControls sous **MIT**, CSG.js.
 - `threejs/rendu-rayons.js` : three.js (même version, copie isolée), three-mesh-bvh, three-gpu-pathtracer et fflate, sous **MIT**.
 - `occt/` : OpenCascade Technology sous **LGPL**.
