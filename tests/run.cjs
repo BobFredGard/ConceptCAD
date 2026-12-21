@@ -445,6 +445,7 @@ const SUITES = [
   "test_mesure_plan_construction",
   "test_mesure_rayon_conge",
   "test_liens_perdus",
+  "test_projetee_place_esquisse",
   "test_composants_aretes_occ",
   "test_assemblage_step_projection",
   "test_import_asm_edition",

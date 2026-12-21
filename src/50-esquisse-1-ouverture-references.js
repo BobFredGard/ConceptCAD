@@ -333,6 +333,48 @@ function projEdgesFor(sk){
   if(pk!=null&&edges){if(key==='live')try{Object.defineProperty(edges,'_sh',{value:LS,configurable:true});}catch(e){}_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
   return edges;
 }
+/* V1.34.2 : ARÊTE PROJETÉE PUIS SUPPRIMÉE PLUS LOIN (Fred, 21/12, « STEP Test » : « l'esquisse 2 est faite avant
+   la suppression du trou et de ses arêtes qui ont servi à positionner un point de perçage. Comme l'esquisse est
+   faite avant, elle ne devrait pas être rouge quand je supprime après ses arêtes guides »). Une esquisse pas
+   encore consommée voit le solide fini, une esquisse consommée celui d'avant sa fonction : une arête supprimée
+   APRÈS la place où l'esquisse a été créée (sk.at) disparaissait de ce qu'elle voit, la projetée se raccrochait
+   « à la plus proche » (⚠ à vérifier). Comme Fusion, l'arête est cherchée là où l'esquisse est née, mais
+   seulement quand le solide vu ne l'a plus : rien ne change pour les esquisses dont les arêtes existent. */
+function skPlaceIdx(sk){
+  // → nombre de fonctions visibles rejouées avant la place de création de l'esquisse, si ce solide est plus
+  // ancien que celui qu'elle voit ; sinon -1
+  if(!sk||sk.at===undefined||typeof cgUpto!=='function')return -1;
+  let a=-1;try{a=cgUpto(sk);}catch(e){return -1;}
+  if(!(a>0))return -1;
+  let c=-1;try{c=skConsumerIdx(sk);}catch(e){c=-1;}
+  const vu=c>=0?c:(doc.features||[]).filter(f=>f.visible!==false).length;
+  return a<vu?a:-1;
+}
+function projEdgesPlace(sk){
+  // arêtes du solide à la place de création de l'esquisse (mêmes caches que projEdgesFor), ou null
+  const a=skPlaceIdx(sk);
+  if(a<0||!(typeof occHas==='function'&&occHas()))return null;
+  const key='f'+a;
+  if(_projEdgeCache&&_projEdgeCache.has(key))return _projEdgeCache.get(key);
+  const pk=projPrefixSig(a);
+  if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}
+  let edges=null,FR=null;
+  try{FR=occFinalShapeRef(a);if(FR&&FR.shape){edges=nomsSurAretes(FR.shape,occListEdges(FR.shape));try{occFacesBordees(FR.shape,edges);}catch(e){}}}catch(e){edges=null;}
+  finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
+  if(_projEdgeCache)_projEdgeCache.set(key,edges);
+  if(pk!=null&&edges){_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
+  return edges;
+}
+function projSourceAnterieure(sk,e){
+  // → arêtes de la place de création si l'arête source (par son nom) n'est plus dans le solide vu mais y est ;
+  // sinon undefined (le solide vu, comme avant)
+  if(!e||!e.srcNom||e.ext)return undefined;
+  if(skPlaceIdx(sk)<0)return undefined;
+  let ed=null;try{ed=projEdgesFor(sk);}catch(x){ed=null;}
+  if(ed&&nomsTrouveArete(ed,e.srcNom,e.srcMid)>=0)return undefined;
+  let P=null;try{P=projEdgesPlace(sk);}catch(x){P=null;}
+  return P&&nomsTrouveArete(P,e.srcNom,e.srcMid)>=0?P:undefined;
+}
 // FACE PORTEUSE NOMMÉE (V0.94.4) : une esquisse posée sur une face qui ne vient pas d'une extrusion
 // (barquette importée puis soustraite, corps dérivé, combinaison…) n'avait aucun hôte : son plan
 // restait figé et l'arbre n'en disait rien (« l'esquisse a perdu sa face »). Elle retient
@@ -667,7 +709,7 @@ function updateAssociativeProjections1(sk){
       if(!EO){lpNoteExt(sk,e,false);continue;} // V0.99.82 : instance disparue → ⚠ Liens perdus (50-esquisse-97)
       lpNoteExt(sk,e,true);
       const sg=asmSkExtSig(e.ext);if(sg!=null)e.ext.sig=sg;
-    }
+    }else EO=projSourceAnterieure(sk,e); // V1.34.2 : arête supprimée après la place de l'esquisse
     if(e.t==='line'){
       const A=sk.points[e.p1], B=sk.points[e.p2]; if(!A||!B) continue;
       const mx=(A.x+B.x)/2, my=(A.y+B.y)/2;

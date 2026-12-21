@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1120 versions**, de `2026-09-28b` à `V1.34.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1121 versions**, de `2026-09-28b` à `V1.34.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13183,3 +13183,14 @@ Fred a réenregistré Renault 4L 1979 et Support Pédale, et ne garde que 3 STEP
 - 8 tests lisaient des STEP du dossier Exemples (MERLIN-37-000, Cavité Usinage, RETARD) : ils lisent maintenant des copies figées dans tests/fixtures. La publication s'était arrêtée sur 6 d'entre eux.
 - test_ouverture_deterministe lit une copie figée de l'ancien Support Pédale (tests/fixtures/support-pedale-exemple.conceptcad).
 - Sur le site, Importer propose les 3 STEP gardés.
+
+## V1.34.2 - Esquisse faite avant une suppression : plus rouge ; points de perçage visibles en 3D (21/12/2026)
+
+Fred, « STEP Test » : « l'esquisse 2 est faite avant la suppression du trou et de ses arêtes qui ont servi à positionner un point de perçage […] elle ne devrait pas être rouge quand je supprime après ses arêtes guides », « le point de perçage dans l'esquisse n'est pas visible dans le 3D ».
+
+- Cause : une esquisse non consommée voit le solide fini (consommée : celui d'avant sa fonction). Le trou supprimé après elle n'y était plus ; la projetée se raccrochait à l'arête ronde la plus proche (un autre trou), le centre de perçage partait avec elle, ⚠ « à vérifier ».
+- Correctif : quand le nom de l'arête source manque au solide vu, il est cherché dans le solide à la place où l'esquisse a été créée (`sk.at`, `skPlaceIdx`, `projEdgesPlace`, `projSourceAnterieure`). Les esquisses dont les arêtes existent ne changent pas. Une projetée déjà raccrochée ailleurs revient sur son arête. Vaut aussi quand un perçage placé plus loin consomme l'esquisse.
+- Les points d'une esquisse visible (centres de perçage, points) sont dessinés dans la vue 3D, taille fixe, devant la pièce (`sk3dPoints`).
+- FORMES_VER changé : la pièce gardée sur le poste gardait l'ancien avertissement.
+- Vérifié sur STEP Test : Esquisse 2 sans ⚠, cercle et centre revenus sur le trou supprimé (7 ; −19,5, R 5,6).
+- Test : test_projetee_place_esquisse (11 contrôles). Fichiers : 50-esquisse-1, 30-marqueur-temps, 00-entete, manuel Esquisse.
