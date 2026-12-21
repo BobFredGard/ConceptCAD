@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1121 versions**, de `2026-09-28b` à `V1.34.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1122 versions**, de `2026-09-28b` à `V1.34.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13194,3 +13194,12 @@ Fred, « STEP Test » : « l'esquisse 2 est faite avant la suppression du trou e
 - FORMES_VER changé : la pièce gardée sur le poste gardait l'ancien avertissement.
 - Vérifié sur STEP Test : Esquisse 2 sans ⚠, cercle et centre revenus sur le trou supprimé (7 ; −19,5, R 5,6).
 - Test : test_projetee_place_esquisse (11 contrôles). Fichiers : 50-esquisse-1, 30-marqueur-temps, 00-entete, manuel Esquisse.
+
+## V1.34.3 - Licence : gratuit, mais pas de vente sans l'accord de l'auteur (21/12/2026)
+
+Fred : « mon logiciel est gratuit, mais y a-t-il une clause pour dire qu'on ne peut pas le vendre sans mon accord ? », « tu ne peux pas changer sur tous les tags ? », « allez, les 13 OK ».
+
+- Cause : le code était sous licence ISC (ligne de `package.json`), qui permet à chacun de vendre ConceptCAD.
+- Correctif : licence PolyForm Noncommercial 1.0.0 dans `LICENSE.md`, avec un résumé en français et en anglais ; `package.json` et la section Licences du README suivent.
+- La mention couvre toutes les versions, anciennes comprises, à partir du 21/12/2026. Les tags ne sont pas réécrits (mises à jour des applis, copies déjà distribuées).
+- OpenCascade (LGPL) et three.js (MIT) gardent leur licence.
