@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1122 versions**, de `2026-09-28b` à `V1.34.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1123 versions**, de `2026-09-28b` à `V1.34.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13203,3 +13203,12 @@ Fred : « mon logiciel est gratuit, mais y a-t-il une clause pour dire qu'on ne 
 - Correctif : licence PolyForm Noncommercial 1.0.0 dans `LICENSE.md`, avec un résumé en français et en anglais ; `package.json` et la section Licences du README suivent.
 - La mention couvre toutes les versions, anciennes comprises, à partir du 21/12/2026. Les tags ne sont pas réécrits (mises à jour des applis, copies déjà distribuées).
 - OpenCascade (LGPL) et three.js (MIT) gardent leur licence.
+
+## V1.34.4 - Releases : seules les 5 plus récentes restent en ligne (21/12/2026)
+
+Fred : « oui supprime les installateurs. On peut garder les 5 derniers à chaque fois ! »
+
+- Cause : 45 Releases en ligne, chacune avec ses installateurs Windows et Mac.
+- Correctif : nouvelle étape « menage » à la fin de « livre » (`tools/releases-menage.cjs`) : les Releases au-delà des 5 plus récentes sont supprimées, installateurs compris. Les tags sont tous gardés, la Release « latest » et la version livrée ne partent jamais. Un échec du ménage est signalé sans défaire la livraison.
+- Fait une première fois à la main après la livraison de V1.34.3 (40 anciennes Releases supprimées).
+- Test : test_livraison (6 contrôles ajoutés). Fichiers : tools/releases-menage.cjs, tools/livrer.cjs, manuel Développement.

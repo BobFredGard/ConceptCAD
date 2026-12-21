@@ -23,6 +23,21 @@ A(O.avecPied(n1.notes) === n1.notes && O.avecPied('Texte simple').endsWith('d\'e
 A(O.court('a '.repeat(100), 20).length <= 20 && O.court('court') === 'court', 'titres longs raccourcis');
 A(O.appVer("const APP_VER='V0.99.11';") === 'V0.99.11', 'APP_VER lu');
 
+console.log('=== Ménage des Releases : 5 gardées, tags jamais supprimés (Fred, 21/12/2026) ===');
+{
+  const M = require('../tools/releases-menage.cjs');
+  const rel = (t, d, l) => ({ tagName: t, publishedAt: '2026-12-' + d + 'T10:00:00Z', isLatest: !!l });
+  const liste = [rel('V1.1', '01'), rel('V1.7', '07'), rel('V1.3', '03'), rel('V1.8', '08', true), rel('V1.2', '02'), rel('V1.6', '06'), rel('V1.5', '05'), rel('V1.4', '04')];
+  A(M.GARDER === 5 && M.aSupprimer(liste).join() === 'V1.3,V1.2,V1.1', 'au-delà des 5 plus récentes (par date) : ' + M.aSupprimer(liste));
+  A(M.aSupprimer(liste.slice(0, 4)).length === 0, '5 Releases ou moins : rien à supprimer');
+  A(!M.aSupprimer([rel('V2', '01', true), rel('V3', '09')], 1).includes('V2'), 'la Release « latest » n\'est jamais supprimée');
+  A(!M.aSupprimer([rel('V2', '01'), rel('V3', '09')], 1, 'V2').includes('V2'), 'la version qu\'on vient de livrer n\'est jamais supprimée');
+  const S = fs.readFileSync(path.join(__dirname, '..', 'tools', 'releases-menage.cjs'), 'utf8');
+  A(!/cleanup-tag/.test(S.replace(/\/\/.*$/mg, '')), 'suppression sans --cleanup-tag : les tags restent');
+  const L0 = fs.readFileSync(path.join(__dirname, '..', 'tools', 'livrer.cjs'), 'utf8');
+  A(/'verif', 'menage'\]/.test(L0) && /releases-menage\.cjs'\)\.menage\(\{ courante: ctx\.V/.test(L0), 'livrer.cjs fait le ménage après la vérification en ligne');
+}
+
 console.log('=== tools/livrer.cjs : le code contrôlé est figé (V1.1.8) ===');
 // 27/11 : un cpt (V1.1.6) pendant les tests de la livraison de V1.1.5 → tag V1.1.5 posé sur la tête de main (code V1.1.6)
 const L = fs.readFileSync(path.join(__dirname, '..', 'tools', 'livrer.cjs'), 'utf8');
