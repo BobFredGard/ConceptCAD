@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.33.2';
+const APP_VER='V1.33.3';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -97297,7 +97297,10 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
       const p=pdAt(bc,s2),d=dC(p);
       if((p[0]-cx)*side<-1e-9)break;
       if(zoneAt&&!zoneAt(p[0],p[1]))break;
-      if(d>prevD+1e-4)break; // pied de la paroi passé : le reste est à l'autre bout
+      // V1.33.3 (Fred : « dès qu'il y a des renforts, tu n'arrives pas à finir dans le mouvement ») :
+      // une paroi qui s'écarte du centre (creux, renfort) n'arrête plus la marche tant qu'elle reste
+      // dans la bande de l'anneau suivant (≤ R + pas, comme les coins) — avant : arrêt au 1er recul
+      if(d>Rlo+3*pitch+0.01)break;
       out.push(p);s=s2;prevD=d;
       if(d<=Rlo||pdCovAt(bc,s2))break; // jusqu'à la paroi déjà longée par un anneau d'avant
     }

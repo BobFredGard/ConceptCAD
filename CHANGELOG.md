@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1116 versions**, de `2026-09-28b` à `V1.33.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1117 versions**, de `2026-09-28b` à `V1.33.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13146,4 +13146,13 @@ Fred, sur SIRAP-14-002 (simulation) : « tu finis les parois en sorties mais pas
 
 - Côté entrée du demi-anneau, la descente en rampe se faisait le long de la paroi : elle la laissait en escalier, jamais reprise à la cote. L'entrée se fait maintenant au départ de l'arc, puis la paroi est longée à la cote vers le centre et la fraise revient dessus avant de suivre l'arc.
 - SIRAP-14-002 (D20 R2) : contrôle de la pièce sur toute l'opération, aucune entaille ; durée estimée 72,8 → 75,2 min.
+- Fichier : 88-fao-90-ebauche3d.
+
+## V1.33.3 - Paroi finie au passage : aussi le long des renforts (21/12/2026)
+
+Fred : « dès qu'il y a des renforts, tu n'arrives pas à finir dans le mouvement ? »
+
+- Le long d'une paroi, la marche s'arrêtait dès que la paroi s'écartait du centre (creux d'un renfort) : le reste partait à la passe de fin de niveau. Elle continue maintenant tant que la paroi reste dans la bande de l'anneau suivant (rayon + pas, comme pour les coins).
+- SIRAP-14-002, 3 premiers niveaux : les creux des renforts sont faits par les anneaux ; 213 → 198 rapides, 74 → 67 remontées.
+- Toute l'opération (D20 R2) : aucune entaille ; durée estimée 75,2 → 70,0 min, 326 → 257 remontées (autant que le Trochoïdal habituel).
 - Fichier : 88-fao-90-ebauche3d.
