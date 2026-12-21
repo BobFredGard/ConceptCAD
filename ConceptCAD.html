@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.34.1';
+const APP_VER='V1.34.2';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -444,7 +444,7 @@ const PARCOURS_VER='2026-12-18-003';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-20-005'; // V1.31.2 : coque des peaux lisses (lissage et congés) — V1.31.0 : lissage guidé, peau plus près des guides aux deux bouts — V1.25.1 : toutes les dents de tôlerie rentrées — V1.25.0 : dents de tôlerie tout le long du bord, retrait de soudure — V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-21-001'; // V1.34.2 : projetée cherchée à la place de son esquisse quand son arête est supprimée plus loin — V1.31.2 : coque des peaux lisses (lissage et congés) — V1.31.0 : lissage guidé, peau plus près des guides aux deux bouts — V1.25.1 : toutes les dents de tôlerie rentrées — V1.25.0 : dents de tôlerie tout le long du bord, retrait de soudure — V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -28328,8 +28328,38 @@ function drawSketchHelpers(){
     sk3dTraits(grp,forts,{col:skStrong3D(),larg:SK3D_FORT,fort:true});
     sk3dTraits(grp,aides,{col:0xffd60a,larg:SK3D_AIDE,tiret:dsh,vide:dsh*0.8});
     sk3dTraits(grp,axes,{col:0xff9f0a,larg:SK3D_AIDE,tiret:dsh*3,vide:dsh*0.9});
+    sk3dPoints(grp,sk,to3);
     scene.add(grp);
   });
+}
+/* V1.34.2 (Fred, 21/12 : « le point de perçage dans l'esquisse n'est pas visible dans le 3D. J'aimerais qu'il le
+   soit le temps de s'en servir pour le perçage ») : les points (✕) d'une esquisse visible sont dessinés dans la vue
+   3D comme dans l'esquisse — centre de perçage = cercle + croix orange, point ordinaire = petite croix. Taille fixe
+   à l'écran, toujours devant. Le perçage cache son esquisse (76) : le point disparaît avec elle. */
+const _sk3dPtTex={};
+function sk3dPtTexture(trou,col){
+  const k=(trou?'t':'p')+col;if(_sk3dPtTex[k])return _sk3dPtTex[k];
+  const c=document.createElement('canvas');c.width=c.height=64;
+  const x=c.getContext&&c.getContext('2d');if(!x)return null;
+  x.strokeStyle='#'+(col>>>0).toString(16).padStart(6,'0');x.lineCap='round';
+  if(trou){x.lineWidth=5;x.beginPath();x.arc(32,32,18,0,Math.PI*2);x.stroke();x.lineWidth=3.5;x.beginPath();x.moveTo(2,32);x.lineTo(62,32);x.moveTo(32,2);x.lineTo(32,62);x.stroke();}
+  else{x.lineWidth=6;x.beginPath();x.moveTo(14,32);x.lineTo(50,32);x.moveTo(32,14);x.lineTo(32,50);x.stroke();}
+  return _sk3dPtTex[k]=new THREE.CanvasTexture(c);
+}
+function sk3dPoints(grp,sk,to3){
+  try{
+    const P=sk.points||{},T=[],N=[];
+    (sk.entities||[]).forEach(e=>{if(!e||e.t!=='cpoint')return;const Q=P[e.p];if(!Q)return;(e.hole?T:N).push(to3(Q.x,Q.y));});
+    const add=(L,trou,col,taille)=>{
+      if(!L.length)return;
+      const tex=sk3dPtTexture(trou,col);if(!tex)return;
+      const g=new THREE.BufferGeometry().setFromPoints(L);
+      const m=new THREE.Points(g,new THREE.PointsMaterial({map:tex,size:taille,sizeAttenuation:false,transparent:true,depthTest:false,depthWrite:false,alphaTest:0.05}));
+      m.renderOrder=993;m.frustumCulled=false;m.raycast=()=>{};grp.add(m);
+    };
+    add(T,true,0xffb340,26);
+    add(N,false,skStrong3D(),16);
+  }catch(e){}
 }
 
 /* ═══════════════ 30-traits-esquisse-3d.js — traits esquisse 3d ═══════════════ */
@@ -47755,6 +47785,48 @@ function projEdgesFor(sk){
   if(pk!=null&&edges){if(key==='live')try{Object.defineProperty(edges,'_sh',{value:LS,configurable:true});}catch(e){}_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
   return edges;
 }
+/* V1.34.2 : ARÊTE PROJETÉE PUIS SUPPRIMÉE PLUS LOIN (Fred, 21/12, « STEP Test » : « l'esquisse 2 est faite avant
+   la suppression du trou et de ses arêtes qui ont servi à positionner un point de perçage. Comme l'esquisse est
+   faite avant, elle ne devrait pas être rouge quand je supprime après ses arêtes guides »). Une esquisse pas
+   encore consommée voit le solide fini, une esquisse consommée celui d'avant sa fonction : une arête supprimée
+   APRÈS la place où l'esquisse a été créée (sk.at) disparaissait de ce qu'elle voit, la projetée se raccrochait
+   « à la plus proche » (⚠ à vérifier). Comme Fusion, l'arête est cherchée là où l'esquisse est née, mais
+   seulement quand le solide vu ne l'a plus : rien ne change pour les esquisses dont les arêtes existent. */
+function skPlaceIdx(sk){
+  // → nombre de fonctions visibles rejouées avant la place de création de l'esquisse, si ce solide est plus
+  // ancien que celui qu'elle voit ; sinon -1
+  if(!sk||sk.at===undefined||typeof cgUpto!=='function')return -1;
+  let a=-1;try{a=cgUpto(sk);}catch(e){return -1;}
+  if(!(a>0))return -1;
+  let c=-1;try{c=skConsumerIdx(sk);}catch(e){c=-1;}
+  const vu=c>=0?c:(doc.features||[]).filter(f=>f.visible!==false).length;
+  return a<vu?a:-1;
+}
+function projEdgesPlace(sk){
+  // arêtes du solide à la place de création de l'esquisse (mêmes caches que projEdgesFor), ou null
+  const a=skPlaceIdx(sk);
+  if(a<0||!(typeof occHas==='function'&&occHas()))return null;
+  const key='f'+a;
+  if(_projEdgeCache&&_projEdgeCache.has(key))return _projEdgeCache.get(key);
+  const pk=projPrefixSig(a);
+  if(pk!=null&&_projEdgePersist.has(pk)){const ed=_projEdgePersist.get(pk);if(_projEdgeCache)_projEdgeCache.set(key,ed);return ed;}
+  let edges=null,FR=null;
+  try{FR=occFinalShapeRef(a);if(FR&&FR.shape){edges=nomsSurAretes(FR.shape,occListEdges(FR.shape));try{occFacesBordees(FR.shape,edges);}catch(e){}}}catch(e){edges=null;}
+  finally{if(FR){try{occCleanup(FR,null);}catch(e){}}}
+  if(_projEdgeCache)_projEdgeCache.set(key,edges);
+  if(pk!=null&&edges){_projEdgePersist.set(pk,edges);while(_projEdgePersist.size>24)_projEdgePersist.delete(_projEdgePersist.keys().next().value);}
+  return edges;
+}
+function projSourceAnterieure(sk,e){
+  // → arêtes de la place de création si l'arête source (par son nom) n'est plus dans le solide vu mais y est ;
+  // sinon undefined (le solide vu, comme avant)
+  if(!e||!e.srcNom||e.ext)return undefined;
+  if(skPlaceIdx(sk)<0)return undefined;
+  let ed=null;try{ed=projEdgesFor(sk);}catch(x){ed=null;}
+  if(ed&&nomsTrouveArete(ed,e.srcNom,e.srcMid)>=0)return undefined;
+  let P=null;try{P=projEdgesPlace(sk);}catch(x){P=null;}
+  return P&&nomsTrouveArete(P,e.srcNom,e.srcMid)>=0?P:undefined;
+}
 // FACE PORTEUSE NOMMÉE (V0.94.4) : une esquisse posée sur une face qui ne vient pas d'une extrusion
 // (barquette importée puis soustraite, corps dérivé, combinaison…) n'avait aucun hôte : son plan
 // restait figé et l'arbre n'en disait rien (« l'esquisse a perdu sa face »). Elle retient
@@ -48089,7 +48161,7 @@ function updateAssociativeProjections1(sk){
       if(!EO){lpNoteExt(sk,e,false);continue;} // V0.99.82 : instance disparue → ⚠ Liens perdus (50-esquisse-97)
       lpNoteExt(sk,e,true);
       const sg=asmSkExtSig(e.ext);if(sg!=null)e.ext.sig=sg;
-    }
+    }else EO=projSourceAnterieure(sk,e); // V1.34.2 : arête supprimée après la place de l'esquisse
     if(e.t==='line'){
       const A=sk.points[e.p1], B=sk.points[e.p2]; if(!A||!B) continue;
       const mx=(A.x+B.x)/2, my=(A.y+B.y)/2;

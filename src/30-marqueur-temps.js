@@ -425,7 +425,37 @@ function drawSketchHelpers(){
     sk3dTraits(grp,forts,{col:skStrong3D(),larg:SK3D_FORT,fort:true});
     sk3dTraits(grp,aides,{col:0xffd60a,larg:SK3D_AIDE,tiret:dsh,vide:dsh*0.8});
     sk3dTraits(grp,axes,{col:0xff9f0a,larg:SK3D_AIDE,tiret:dsh*3,vide:dsh*0.9});
+    sk3dPoints(grp,sk,to3);
     scene.add(grp);
   });
+}
+/* V1.34.2 (Fred, 21/12 : « le point de perçage dans l'esquisse n'est pas visible dans le 3D. J'aimerais qu'il le
+   soit le temps de s'en servir pour le perçage ») : les points (✕) d'une esquisse visible sont dessinés dans la vue
+   3D comme dans l'esquisse — centre de perçage = cercle + croix orange, point ordinaire = petite croix. Taille fixe
+   à l'écran, toujours devant. Le perçage cache son esquisse (76) : le point disparaît avec elle. */
+const _sk3dPtTex={};
+function sk3dPtTexture(trou,col){
+  const k=(trou?'t':'p')+col;if(_sk3dPtTex[k])return _sk3dPtTex[k];
+  const c=document.createElement('canvas');c.width=c.height=64;
+  const x=c.getContext&&c.getContext('2d');if(!x)return null;
+  x.strokeStyle='#'+(col>>>0).toString(16).padStart(6,'0');x.lineCap='round';
+  if(trou){x.lineWidth=5;x.beginPath();x.arc(32,32,18,0,Math.PI*2);x.stroke();x.lineWidth=3.5;x.beginPath();x.moveTo(2,32);x.lineTo(62,32);x.moveTo(32,2);x.lineTo(32,62);x.stroke();}
+  else{x.lineWidth=6;x.beginPath();x.moveTo(14,32);x.lineTo(50,32);x.moveTo(32,14);x.lineTo(32,50);x.stroke();}
+  return _sk3dPtTex[k]=new THREE.CanvasTexture(c);
+}
+function sk3dPoints(grp,sk,to3){
+  try{
+    const P=sk.points||{},T=[],N=[];
+    (sk.entities||[]).forEach(e=>{if(!e||e.t!=='cpoint')return;const Q=P[e.p];if(!Q)return;(e.hole?T:N).push(to3(Q.x,Q.y));});
+    const add=(L,trou,col,taille)=>{
+      if(!L.length)return;
+      const tex=sk3dPtTexture(trou,col);if(!tex)return;
+      const g=new THREE.BufferGeometry().setFromPoints(L);
+      const m=new THREE.Points(g,new THREE.PointsMaterial({map:tex,size:taille,sizeAttenuation:false,transparent:true,depthTest:false,depthWrite:false,alphaTest:0.05}));
+      m.renderOrder=993;m.frustumCulled=false;m.raycast=()=>{};grp.add(m);
+    };
+    add(T,true,0xffb340,26);
+    add(N,false,skStrong3D(),16);
+  }catch(e){}
 }
 
