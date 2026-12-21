@@ -51,7 +51,7 @@ class Worker{
   const {ctx,sandbox}=loadApp();
   sandbox.__realOcct=real;sandbox.Worker=Worker;sandbox.Blob=Blob;sandbox.URL=URLs;sandbox.__stats=stats;
   require('./noyau.cjs').brancherFichiers(sandbox,ctx);
-  sandbox.__cavite=(()=>{const b=fs.readFileSync(path.join(ROOT,'Exemples','Cavité Usinage.step'));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);})();
+  sandbox.__cavite=(()=>{const b=fs.readFileSync(path.join(ROOT,'tests','fixtures','Cavité Usinage.step'));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);})();
   vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};window.confirm=function(){return true;};',ctx);
   sandbox.__step=vm.runInContext(`(function(){
     const b=new occt.BRepPrimAPI_MakeBox_2(new occt.gp_Pnt_3(0,0,0),100,60,40).Shape();

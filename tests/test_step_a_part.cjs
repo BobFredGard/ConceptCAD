@@ -11,7 +11,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   fs.readFileSync(process.env.APP_FILE||path.join(__dirname,'..','ConceptCAD.html'),'utf8').replace(/<script[^>]*>([\s\S]*?)<\/script>/g,(m,s)=>{if(s.length>1e5&&s.includes('21-apercu-conge-calcul.js'))script=s;});
   for(const nom of ['MERLIN-37-000.step','Cavité Usinage.step']){
     const {ctx,sandbox}=loadApp();sandbox.__realOcct=real;sandbox.__T=script;
-    sandbox.__b=new Uint8Array(fs.readFileSync(path.join(__dirname,'..','Exemples',nom)));
+    sandbox.__b=new Uint8Array(fs.readFileSync(path.join(__dirname,'fixtures',nom)));
     const src=vm.runInContext('apWkSource(__T)',ctx);
     let recu=null;
     const sb={console,performance,URL,Date,setTimeout,clearTimeout,Math,JSON,WebAssembly,__real:real,postMessage:m=>{recu=m;}};sb.self=sb;

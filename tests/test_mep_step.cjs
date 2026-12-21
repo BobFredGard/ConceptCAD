@@ -8,7 +8,7 @@ const {loadApp}=require('./appvm.cjs');
 let ko=0;
 const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m);};
 (async()=>{
-  const STEP=path.join(ROOT,'Exemples','RETARD.step');
+  const STEP=path.join(ROOT,'tests','fixtures','RETARD.step');
   if(!fs.existsSync(STEP)){console.log('  (RETARD.step absent — test ignoré)');console.log('OK');process.exit(0);}
   const real=await require('./noyau.cjs').charger();
   const {ctx,sandbox}=loadApp();

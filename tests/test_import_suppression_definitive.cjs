@@ -13,7 +13,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
 (async()=>{
   const real=await require('./noyau.cjs').charger();
   const {ctx,sandbox}=loadApp();sandbox.__realOcct=real;
-  sandbox.__b=new Uint8Array(fs.readFileSync(process.env.STEP_FICHIER||path.join(__dirname,'..','Exemples','MERLIN-37-000.step'))); // STEP_FICHIER : essai sur un autre STEP
+  sandbox.__b=new Uint8Array(fs.readFileSync(process.env.STEP_FICHIER||path.join(__dirname,'fixtures','MERLIN-37-000.step'))); // STEP_FICHIER : essai sur un autre STEP
   if(sandbox.__b.length<2000){console.log('MERLIN-37-000.step absent (pointeur LFS : git lfs checkout)');process.exit(1);}
   vm.runInContext('occt=__realOcct;occtReady=true;',ctx);
   // maillages réels (le harnais n'a qu'un THREE de façade) : la voie sans relecture filtre les triangles
