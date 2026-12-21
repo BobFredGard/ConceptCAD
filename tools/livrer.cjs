@@ -7,7 +7,8 @@
 // Étapes, dans l'ordre (les attentes se recouvrent : le Mac se fabrique chez GitHub pendant Windows) :
 //   controle    branche main, rien hors commit, main distant contenu dans le local, outils présents ;
 //               le code contrôlé est figé (commit de main à cet instant) pour toutes les étapes suivantes
-//   tests       npm run ci:full (rouge = rien n'est publié) ; main qui a bougé pendant les tests = arrêt
+//   tests       npm run ci:full, puis les essais dans un vrai navigateur (tools/essais-navigateur.cjs, V1.35.0) ;
+//               rouge = rien n'est publié ; main qui a bougé pendant les tests = arrêt
 //   git         push du code contrôlé sur main, tag annoté de la version sur lui, push du tag seul (il déclenche le site)
 //   mac-lancer  code contrôlé fusionné dans la branche de l'application, poussé, fabrication du DMG lancée
 //   windows     node tauri/construire-windows.cjs (installateur signé + latest.json)
@@ -16,6 +17,7 @@
 //   mac         attente du DMG, node tauri/mac/publier-maj.cjs
 //   release     release GitHub V0.x.y avec les 5 fichiers de publication
 //   verif       latest.json en ligne = cette version, installateurs téléchargeables
+//   menage      seules les 5 Releases les plus récentes restent, tags tous gardés (tools/releases-menage.cjs, Fred 21/12/2026)
 // V1.1.8 (27/11) : un cpt d'une autre session a avancé main pendant les tests de la livraison de V1.1.5 ; le tag V1.1.5
 // a été posé sur la tête de main (code V1.1.6) et la livraison s'est arrêtée à mac-lancer. Désormais le code contrôlé
 // est figé (ctx.sha), et tools/cpt.cjs n'avance plus main pendant une livraison (verrou commun, O.livraisonEnCours).
@@ -24,7 +26,7 @@ const fs = require('fs'), path = require('path'), os = require('os'), crypto = r
 const O = require('./livraison-outils.cjs');
 const { git, lancer, arret } = O;
 
-const ETAPES = ['controle', 'tests', 'git', 'mac-lancer', 'windows', 'site', 'autonome', 'mac', 'release', 'verif'];
+const ETAPES = ['controle', 'tests', 'git', 'mac-lancer', 'windows', 'site', 'autonome', 'mac', 'release', 'verif', 'menage'];
 const DEPOT = 'BobFredGard/ConceptCAD';
 const SITE = 'https://bobfredgard.github.io/ConceptCAD/';
 const DROPBOX = 'S:/Dropbox/ConceptCAD/ConceptCAD-autonome.html';
@@ -105,6 +107,8 @@ const FAIRE = {
 
   async tests() {
     lancer('npm', ['run', 'ci:full'], { cwd: ctx.racine, inherit: true });
+    // V1.35.0 : essais à la souris et au clavier dans un vrai navigateur — ils ne tournaient jamais tout seuls
+    lancer('node', ['tools/essais-navigateur.cjs'], { cwd: ctx.racine, inherit: true });
     // les tests tournent dans le dépôt principal : si main a bougé, ils ont vu un autre code (en partie au moins)
     const m = git(['rev-parse', 'main'], ctx.racine);
     if (m !== ctx.sha) arret('main a bougé pendant les tests (' + ctx.sha.slice(0, 9) + ' → ' + m.slice(0, 9) + ', ' + O.versionPaquet(ctx.racine)
@@ -213,6 +217,15 @@ const FAIRE = {
       if (!r.ok) arret(n + ' : téléchargement public impossible (' + r.status + ')');
     }
     console.log('✓ mises à jour en ligne : les applications installées passeront en ' + ctx.V);
+  },
+
+  // Ménage : un échec ici ne défait pas la livraison (déjà en ligne), il est seulement signalé.
+  async menage() {
+    try {
+      const r = require('./releases-menage.cjs').menage({ courante: ctx.V, cwd: ctx.racine });
+      console.log('✓ Releases : ' + (r.parties.length ? r.parties.length + ' anciennes supprimées (' + r.parties.join(', ') + ')' : 'rien à supprimer') + ', tags gardés');
+      if (r.ratees.length) console.warn('⚠ Releases non supprimées : ' + r.ratees.join(', '));
+    } catch (e) { console.warn('⚠ ménage des Releases impossible : ' + e.message.split('\n')[0]); }
   },
 };
 

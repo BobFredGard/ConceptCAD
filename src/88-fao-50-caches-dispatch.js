@@ -221,6 +221,14 @@ function faoOpMovesKey(op,job){
     // V0.99.97 : contour sur profil — même entrée à chaque niveau, la fraise reste en bas entre
     // les niveaux, approche droit sur la vraie entrée (seuls ces contours sont à refaire)
     if(op&&faoContourProfil(op))dep=['entree-niveaux-v1',dep]; // V1.0.0 : passage entre niveaux dans le vide
+    // V1.35.0 : Trochoïdal / Poche à îlots — brut plus haut que l'opération, sans surfaçage actif avant :
+    // la première entrée part du brut (faoBrutDessus). Marque absente sinon : les parcours calculés
+    // avec un surfaçage avant, ou sur un brut à hauteur, gardent leur clé (PARCOURS_VER inchangé).
+    if(op&&(op.type==='troch'||op.type==='pocketisl')&&faoBrutDessus(op,job)>+op.ztop+0.01)dep=['depuis-brut',dep];
+    // V1.35.0 : finition de l'ébauche / des parois — la longueur de coupe de la fraise retire des tours
+    // de paroi (faoFinSansRedite, finLc). Saisie sur la fiche, elle entre dans la clé ; non saisie, elle
+    // se déduit du Ø (déjà dans la clé) : rien n'est ajouté, ces parcours gardent leur clé.
+    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op))){ const tl=faoToolById(job,op.toolId),lc=tl?+tl.lc:NaN; if(isFinite(lc)&&lc>0)dep=['lc',lc,dep]; }
     let body='0'; // hors ebauche 3D/geofinition : aucun dependence au solide
     if(faoMeshOp(op)){
       // V1.5.33 : l'opération Chanfrein lit la vraie pièce (posage « sans perçages ni chanfreins »)

@@ -66,7 +66,7 @@ function buildScene(){
     fragmentShader:'uniform vec3 color; uniform sampler2D tDiffuse; uniform vec3 uCenter; uniform float uRadius; uniform float uDisk; uniform float uRefl; uniform float uFade; uniform float uReflK; uniform sampler2D tSup; uniform float uSup; uniform float uSupT; uniform float uSupK; uniform float uSupB; varying vec4 vUv; varying vec3 vWorld; varying vec3 vEx; varying vec3 vEy;\nvoid main(){ float d = distance(vWorld, uCenter); float a = uDisk > 0.5 ? (uFade > 0.5 ? 1.0 - smoothstep(uRadius * 1.5, uRadius * 5.0, d) : 1.0) : 0.0; vec3 refl = vec3(0.0); float ra = 0.0; float f = 0.0; if(uRefl > 0.5 && vUv.w > 1e-4){ vec2 uv = vUv.xy / vUv.w; float eg = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)); if(eg > 0.0){ vec4 r4 = vec4(0.0); if(uSupB > 0.0){ for(int i = 0; i < 12; i++){ float q = float(i) + 0.5; float t = q * 2.39996; r4 += texture2D(tDiffuse, uv + vec2(cos(t), sin(t)) * sqrt(q / 12.0) * uSupB); } r4 /= 12.0; refl = r4.a > 1e-4 ? r4.rgb / r4.a : vec3(0.0); } else { r4 = texture2D(tDiffuse, uv); refl = r4.rgb; } ra = r4.a; f = exp(-pow(d / max(uRadius * 1.15, 1e-3), 2.0) * 2.0) * 0.85 * smoothstep(0.0, 0.03, eg); } } if(uDisk > 0.5){ vec3 base = color; float k = 1.0; if(uSup > 0.5){ base = texture2D(tSup, vec2(dot(vWorld, normalize(vEx)), dot(vWorld, normalize(vEy))) / uSupT).rgb; k = uSupK; } gl_FragColor = vec4(mix(base, refl * uReflK, clamp(f * k, 0.0, 0.85) * ra), a); return; } gl_FragColor = vec4(refl, ra * clamp(f, 0.0, 0.85) * 0.55); }'});
   floorMesh=new THREE.Mesh(new THREE.CircleGeometry(400,48),fm);
   floorMesh.name='floor';floorMesh.position.z=-0.5;scene.add(floorMesh);
-  try{if(typeof mf3D==='function')mf3D(document.body.getAttribute('data-theme')||'nuit');}catch(e){} // thème (V0.2.1)
+  try{if(typeof mf3D==='function')mf3D(typeof mfThemeCur==='function'?mfThemeCur():(document.body.getAttribute('data-theme')||'nuit'));}catch(e){} // thème (V0.2.1)
   buildOriginPlanes();
   controls=new THREE.OrbitControls(camera,renderer.domElement);
   controls.enableDamping=true; controls.dampingFactor=0.08;
@@ -985,7 +985,9 @@ function animate(){
   try{if(typeof faoFaceHlSync==='function')faoFaceHlSync();}catch(e){} // faces bleues / rouges de l'op sélectionnée
   try{if(typeof holeThreadVisSync==='function')holeThreadVisSync();}catch(e){} // filets taraudés : cachés avec leur corps (76)
   try{if(typeof clipTick==='function')clipTick();}catch(e){} // coupe : remplissage des faces coupées (91)
+  try{if(typeof toonTick==='function')toonTick(RS);}catch(e){} // V1.35 : vue « cartoon », peinture en aplats (98-rendu-vue3-cartoon)
   renderer.render(RS,camera);
+  try{if(typeof toonRender==='function')toonRender(RS);}catch(e){} // trait de feutre
   try{if(typeof ppRender==='function')ppRender(RS);}catch(e){} // la pièce qui propose : la suite probable en fantôme (93-piece-propose)
   try{if(typeof lensRender==='function')lensRender(RS);}catch(e){} // lentilles : loupes posées sur la vue (91-lentilles)
   try{if(typeof c3Render==='function')c3Render(RS);}catch(e){} // cotes 3D posées sur la vue (92-cotes-3d)

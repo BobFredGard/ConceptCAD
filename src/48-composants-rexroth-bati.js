@@ -74,6 +74,16 @@ function batNorm(b){
   if(b.vk&&typeof b.vk==='object'&&!Array.isArray(b.vk)){r.vk={};Object.keys(b.vk).forEach(k=>{if(typeof b.vk[k]==='string')r.vk[k]=b.vk[k];});} // vk : vitre fixe → son ouverture (V1.17.0)
   return r;
 }
+function batOccRemap(d,M){
+  // V1.35.0 : identifiants d'occurrences renouvelés (fichier inséré, composant lié) — le bâti et ses portes
+  // désignent leurs pièces par ces identifiants (bati.occ, bati.vk, porte.occ) : ils suivent. Avant, ils
+  // gardaient ceux du fichier : le bâti ne reconnaissait plus rien et reposait tout à la mise à jour.
+  // Objets neufs : le document d'origine n'est pas touché.
+  if(!d||typeof M!=='function')return;
+  if(d.bati&&typeof d.bati==='object'){const b=Object.assign({},d.bati);if(Array.isArray(b.occ))b.occ=b.occ.map(M);
+    if(b.vk&&typeof b.vk==='object'){const v={};Object.keys(b.vk).forEach(k=>{v[M(k)]=b.vk[k];});b.vk=v;}d.bati=b;}
+  if(d.porte&&typeof d.porte==='object'&&Array.isArray(d.porte.occ))d.porte=Object.assign({},d.porte,{occ:d.porte.occ.map(M)});
+}
 function batBrkTypes(serie){ // équerres d'une seule rangée qui tiennent sur la largeur d'une trame
   const [slot,R]=serie.split('-');
   if(batFlx(serie))return FLX.filter(r=>r[0]==='BRK'&&r[1]===slot&&r[6].bat).map(r=>r[2]);
@@ -399,16 +409,26 @@ function batApply(owner,o,cid,suit){
   const mine=new Set(was0),pool=new Map(),keep=c.occ.filter(q=>!mine.has(q.id));
   c.occ.forEach(q=>{if(mine.has(q.id)){if(!pool.has(q.comp))pool.set(q.comp,[]);pool.get(q.comp).push(q);}});
   c.occ=keep;
-  parts.forEach(q=>{
+  const W=parts.map(q=>{
     let t=byKey.get(q.sp.key);
     if(!t){t={id:uid('cp'),kind:'comp',name:q.sp.name,doc:stdDoc(q.sp),occ:[],link:null};if(L)t.of=L.id;asm.comps.push(t);byKey.set(q.sp.key,t);}
-    const was=(pool.get(t.id)||[]).shift(),oc=was||asmNewOccObj(t.id,asmOccName(t.id));
-    oc.fr=asmRound(I?asmCompose(I,q.fr):q.fr);oc.fixed=true;c.occ.push(oc);ids.push(oc.id); // fixées : le bâti se déplace en bloc
-    if(q.key)vk[oc.id]=q.key;
+    return {q,t,fr:asmRound(I?asmCompose(I,q.fr):q.fr)};
   });
-  pool.forEach(a=>a.forEach(q=>{try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(q.id);}catch(e){}}));
+  // V1.35.0 : chaque pièce reprend d'abord l'occurrence qui était DÉJÀ à sa place (ce qui est aligné dessus
+  // reste où il est) ; le reste dans l'ordre, comme avant. Reprises dans l'ordre seul, un étage ajouté
+  // décalait toutes les occurrences : la traverse du haut devenait celle de l'étage.
+  const ou=f=>[f.o,f.x,f.y,f.z].map(v=>v.map(n=>Math.round(n*1e4)/1e4||0).join()).join(';');
+  W.forEach(w=>{const a=pool.get(w.t.id);if(!a)return;const s=ou(w.fr),i=a.findIndex(o=>o.fr&&ou(o.fr)===s);if(i>=0)w.oc=a.splice(i,1)[0];});
+  W.forEach(w=>{
+    const oc=w.oc||(pool.get(w.t.id)||[]).shift()||asmNewOccObj(w.t.id,asmOccName(w.t.id));
+    oc.fr=w.fr;oc.fixed=true;c.occ.push(oc);ids.push(oc.id); // fixées : le bâti se déplace en bloc
+    if(w.q.key)vk[oc.id]=w.q.key;
+  });
+  // V1.35.0 : une porte qui reste garde ses relations (elle est remise plus bas) — avant, chaque mise à jour
+  // effaçait tout ce qui passait par une porte
+  pool.forEach(a=>a.forEach(q=>{if(garde.has(q.id))return;try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(q.id);}catch(e){}}));
   };
-  const no=new Set(calc.doors.map(d=>d.no));
+  const no=new Set(calc.doors.map(d=>d.no)),garde=new Set(calc.doors.map(d=>dOcc.get(d.k)).filter(Boolean).map(q=>q.id)); // portes qui restent
   pose(c,ids,B.occ,calc.parts.filter(q=>!no.has(q.no)),null);
   // V1.17.0 (Fred, 20/12 : « voir les portes dans l'assemblage ainsi que les vitres ») : un sous-ensemble par porte
   calc.doors.forEach(d=>{

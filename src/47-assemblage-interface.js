@@ -828,6 +828,7 @@ async function asmInsertText(txt,name){
   const neufs=t.comps.map(c=>{
     const nm=c.id===t.root?base:c.name;c.doc.name=nm;
     const M=id=>om[id]||id;
+    batOccRemap(c.doc,M); // V1.35.0 : le bâti et ses portes suivent leurs pièces (48-composants-rexroth-bati)
     return {id:cm[c.id],kind:'comp',name:nm,doc:c.doc,link:null,occ:c.occ.map(o=>Object.assign({},o,{id:om[o.id],comp:cm[o.comp],
       align:asmAlignRemap(o.align,M),
       pat:asmPatOccRemap(o.pat,M),cons:asmConsRemap(o.cons,M)})),pats:asmPatRemap(c.pats,M)}; // répétitions (48) : sources et instances renommées

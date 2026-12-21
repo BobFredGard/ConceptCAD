@@ -239,7 +239,7 @@ function vEnvOff(){
   vEnvS.on=false;vEnvLights(null);
   vEnvS.mats.forEach(vEnvUnpatch);vEnvS.mats.clear();
   scene.background=new THREE.Color();
-  try{mf3D(document.body.getAttribute('data-theme')||'nuit');}catch(e){} // fond et sol du thème
+  try{mf3D(mfThemeCur());}catch(e){} // fond et sol du thème
   if(vEnvS.bg){vEnvS.bg.dispose();vEnvS.bg=null;}
   if(vEnvS.rt){vEnvS.rt.dispose();vEnvS.rt=null;}vEnvS.amb=null;
   try{floorSync();}catch(e){}

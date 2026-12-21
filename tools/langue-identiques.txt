@@ -1358,3 +1358,18 @@ xml version='1.0' encoding='utf-8
 1 trous $2 $3
 Pitch
 Undo
+html body[data-cartoon="{}"]{}
+Comic Sans MS","Chalkboard SE","Comic Neue",system-ui,sans-serif
+topbar .brand,.ovlTitle,.panel-title,.mfGrpT
+font-family:"Segoe Print","Chalkboard SE","Comic Sans MS",cursive
+mfRb i,.mfQuick button,#viewbar button
+mfRb:hover,#viewbar button:hover,.mfQuick button:hover
+mfRb.mfOn,.mfWs button.on,#mfBrTabs button.on,#viewbar button.on,#mfTl .tlbS.sel
+button,select,input
+ovlTitle,.panel-title,.mfGrpT
+color:#fff!important
+border-right:3px solid {}
+color:#151515!important
+border-right:2px dashed {}
+topbar .brand .cad
+color:#ffd60a!important

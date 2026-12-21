@@ -41,8 +41,11 @@ function e3Norm(v){
     const un=new Set(),id=x=>x&&typeof x.id==='string'&&!un.has(x.id)&&!ids.has(x.id)&&un.add(x.id);
     if(Array.isArray(s.rels)){
       o.rels=s.rels.filter(r=>id(r)&&(E3_REL_T.indexOf(r.t)>=0||(s.cao&&E3C_REL.indexOf(r.t)>=0))).map(r=>{const q={id:r.id,t:r.t,a:r.a};['b','p','m','x'].forEach(k=>{if(r[k]!=null)q[k]=r[k];});return q;});
-      o.rels=o.rels.filter(r=>e3RefOk(o,r));}
+    }
     if(Array.isArray(s.dims))o.dims=s.dims.filter(d=>id(d)&&(E3_DIM_T.indexOf(d.t)>=0||(s.cao&&E3C_DIM.indexOf(d.t)>=0))&&e3RefOk(o,d)&&typeof d.v==='number'&&isFinite(d.v)&&d.v>0).map(d=>Object.assign({},d));
+    // V1.35.0 : relations contrôlées APRÈS les cotes — celles d'un décalage en chaîne renvoient à leur cote ;
+    // contrôlées avant, elles étaient jetées à chaque ouverture (la cote ne pilotait plus que le premier trait)
+    if(o.rels)o.rels=o.rels.filter(r=>e3RefOk(o,r));
     un.forEach(k=>{const m=/(\d+)$/.exec(k);if(m)o.seq=Math.max(o.seq,+m[1]+1);});
     e3Clean(o);out.push(o);
   });

@@ -219,7 +219,7 @@ function mfmMenu(anchor){
   if(navigator.share)L.push(it('Partager / envoyer…',()=>mfmShare()));
   L.push({title:'Exporter'},it('STL',()=>mfClick('btnExportStl')),it('STEP',()=>mfClick('btnExportStep')));
   L.push({title:'Affichage'});
-  MF_THEMES.forEach(([k,l])=>L.push({html:l,cls:'mfThemeOpt'+((document.body.getAttribute('data-theme')||'nuit')===k?' on':''),fn:()=>mfTheme(k)}));
+  MF_THEMES.forEach(([k,l])=>L.push({html:l,cls:'mfThemeOpt'+(mfThemeCur()===k?' on':''),fn:()=>mfTheme(k)}));
   L.push({title:'Langue / Language'});
   LANGUES.forEach(([k,l])=>L.push({html:l,cls:'mfLangueOpt'+(langue===k?' on':''),fn:()=>langueChoisir(k)}));
   L.push({title:'Interface'},it('Interface bureau',()=>{mfLS('minifusion_mobile','off');location.reload();}));

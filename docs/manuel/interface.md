@@ -40,6 +40,12 @@ Quatre espaces dans le bandeau supérieur : **CAO**, **FAO**, **PLAN** et **REND
 
 - **Apparence** (menu 🎨) :
   - **cinq thèmes** : Nuit, Graphite, Atelier, Clair, Contraste élevé ;
+  - **quatre thèmes cartoon** (V1.34.5, partie « Cartoon » du même menu) : la pièce est peinte en aplats puis repassée au feutre, et toute l'application est habillée assortie (traits épais, ombres dessinées, écriture à la main) :
+    - **Feutre noir** : papier crème, tout cerné d'encre noire, orange pour ce qui est choisi ;
+    - **Bande dessinée** : jaune BD tramé, cases cernées de noir, titres en capitales, menus en bulles ; l'ombre de la pièce est une trame de points ;
+    - **Feutre noir — sombre** et **Bande dessinée — sombre** : les mêmes sur fond noir ; le tour de la pièce est tracé à la craie (ou en jaune BD), les arêtes intérieures restent au feutre noir.
+
+    Le style de la pièce seul se choisit aussi dans ⚙ Réglages de vue, liste **Style cartoon** (environnement « Actuel ») ; une pièce grise y prend la peinture du style.
   - **quatre interfaces du futur** (partie « Interfaces du futur » du même menu) : c'est l'allure de toute l'application qui change, vue 3D comprise ; chacune a aussi **sa propre disposition**, celle de sa maquette (menu 🎨 › *Disposition de la maquette* décochée : disposition habituelle, couleurs gardées ; pour la Goutte, c'est la bulle qui la porte) :
     - **Habitacle** : poste de pilotage bleu nuit, traits cyan lumineux, coins de visée sur la vue. Il a **sa propre disposition**, celle de sa maquette :
       - une **visière** suspendue en haut : bandeau et ruban réunis au milieu ; les commandes deviennent des **pods** carrés (l'icône seule, le nom au survol), séparés par groupe d'un point lumineux ; **▾** à droite de chaque groupe ouvre toujours sa liste complète, avec les raccourcis ;

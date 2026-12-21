@@ -65,6 +65,21 @@ function faoHoleMax(op){
   if(!op||op.holeMax===undefined||op.holeMax===null||op.holeMax==='')return 10;
   const v=+op.holeMax;return (isFinite(v)&&v>0)?v:0;
 }
+/* ----- V1.35.0 : DESSUS DU BRUT à la première entrée d'une opération de zone (Trochoïdal, Poche à
+   îlots) — s'il dépasse le haut de l'opération et qu'aucun surfaçage actif ne passe avant, la fraise
+   part du brut (jamais de rapide dans la matière). Une seule règle pour le calcul ET pour la clé du
+   parcours (faoOpMovesKey) : avant, la clé l'ignorait — surfaçage décoché ou supprimé, l'ancien
+   parcours restait servi sans ⚠ et sa descente rapide s'arrêtait dans le brut non surfacé
+   (passe de vérification du 21/12/2026). */
+function faoBrutDessus(op,job){
+  let z=+op.ztop;
+  try{
+    const s=job&&job.stock,ops=(job&&job.ops)||[],i=ops.indexOf(op);
+    const surf=ops.slice(0,Math.max(0,i)).some(function(q){return q&&q.on!==false&&q.type==='facing';});
+    if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)z=+s.z1;
+  }catch(e){}
+  return z;
+}
 function faoRestBase(job){ return (job&&job.__opJob)?Object.getPrototypeOf(job):job; }
 function faoRestPrev(P,op){
   // Entrées de la séquence (faoOpsSeq) placées avant `op` dans la liste du posage

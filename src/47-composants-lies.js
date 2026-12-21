@@ -33,14 +33,14 @@ function asmSubtreeObj(L){
   // Le composant lié et ses sous-composants, tels qu'ils s'écrivent dans leur fichier source
   // (identifiants de la source, racine au premier niveau)
   const inv=asmLinkInv(L),I=id=>inv[id]||id;
-  const top=serialiseObj(L.doc,false);top.name=L.name;
+  const top=serialiseObj(L.doc,false);top.name=L.name;batOccRemap(top,I); // V1.35.0 : bâti écrit avec les identifiants de la source
   const mem=asmLinkMembers(L);
   if(mem.length>1||L.occ.length){
     const occ=o=>{const s={id:I(o.id),comp:I(o.comp),name:o.name,fr:o.fr,fixed:!!o.fixed,visible:o.visible!==false,
       align:asmAlignRemap(o.align,I)};
       if(o.pat)s.pat=asmPatOccRemap(o.pat,I);if(o.cons)s.cons=asmConsRemap(o.cons,I);return s;}; // instance de répétition (48)
     top.asm={v:2,name:L.name,root:I(L.id),active:I(L.id),path:[],mode:'part',
-      comps:mem.map(c=>({id:I(c.id),kind:'comp',name:c.name,doc:c===L?null:serialiseObj(c.doc,false),occ:c.occ.map(occ),link:c===L?null:asmLinkSerial(c.link),
+      comps:mem.map(c=>({id:I(c.id),kind:'comp',name:c.name,doc:c===L?null:(d=>{batOccRemap(d,I);return d;})(serialiseObj(c.doc,false)),occ:c.occ.map(occ),link:c===L?null:asmLinkSerial(c.link),
         of:c.of&&c.of!==L.id?I(c.of):undefined,pats:asmPatRemap(asmPatSerial(c),I)}))};
   }
   return top;
@@ -91,6 +91,7 @@ async function asmLinkLoad(L,txt){
   const mp=c=>{const p=asmPatRemap(c.pats,M);return p&&p.length?p:undefined;}; // répétitions (48)
   const keep=new Set();
   t.comps.forEach(c=>{
+    batOccRemap(c.doc,M); // V1.35.0 : identifiants renouvelés (même fichier lié deux fois) — le bâti suit ses pièces
     if(c.id===t.root){
       // la racine de la source = le composant lié (même objet : il peut être le composant actif)
       const nd=JSON.parse(JSON.stringify(serialiseObj(c.doc,false)));

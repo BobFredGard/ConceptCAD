@@ -1,79 +1,8 @@
 {
- "Perçages.conceptcad › POSAGE1 › 7. Perçage (op_13_mvjrbphp)": {
-  "type": "drill",
-  "outil": "Foret D5",
-  "ms": 6939,
-  "resume": {
-   "n": 16,
-   "coupe": 98,
-   "rapide": 342,
-   "nRap": 11,
-   "remontees": 4,
-   "zMin": -2.502,
-   "zMax": -2.502,
-   "minutes": 0.17,
-   "niveaux": {}
-  }
- },
- "Cavité Usinage.conceptcad › CAVIT_TEST › 1. Surfaçage (op_33_mv9vmyye)": {
-  "type": "facing",
-  "outil": "Fraise D20",
-  "ms": 7056,
-  "resume": {
-   "n": 177,
-   "coupe": 11946.4,
-   "rapide": 33.3,
-   "nRap": 2,
-   "remontees": 1,
-   "zMin": 50,
-   "zMax": 56.667,
-   "minutes": 3.99,
-   "niveaux": {
-    "56.667": 3980,
-    "53.333": 3980,
-    "50.000": 3980
-   }
-  }
- },
- "Perçages.conceptcad › POSAGE1 › 10. Perçage (op_3_mvnrwbxv)": {
-  "type": "drill",
-  "outil": "Foret D4.2",
-  "ms": 6997,
-  "resume": {
-   "n": 8,
-   "coupe": 38.5,
-   "rapide": 135.5,
-   "nRap": 5,
-   "remontees": 0,
-   "zMin": 10,
-   "zMax": 10,
-   "minutes": 0.07,
-   "niveaux": {}
-  }
- },
- "Perçages.conceptcad › POSAGE1 › 1. Surfaçage (op_5_mvjcidjk)": {
-  "type": "facing",
-  "outil": "Torique D25 R2",
-  "ms": 6947,
-  "resume": {
-   "n": 47,
-   "coupe": 1828.1,
-   "rapide": 17.5,
-   "nRap": 2,
-   "remontees": 1,
-   "zMin": 20,
-   "zMax": 22.5,
-   "minutes": 1.53,
-   "niveaux": {
-    "22.500": 913,
-    "20.000": 913
-   }
-  }
- },
  "Perçages.conceptcad › POSAGE1 › 6. Perçage (op_12_mvjrbpho)": {
   "type": "drill",
   "outil": "Foret à centrer D10",
-  "ms": 6927,
+  "ms": 6329,
   "resume": {
    "n": 16,
    "coupe": 20.8,
@@ -86,26 +15,26 @@
    "niveaux": {}
   }
  },
- "Perçages.conceptcad › POSAGE1 › 8. Perçage (op_14_mvjrbphp)": {
+ "Perçages.conceptcad › POSAGE1 › 9. Perçage (op_2_mvnrwbxu)": {
   "type": "drill",
-  "outil": "Taraud M6",
-  "ms": 7019,
+  "outil": "Foret à centrer D10",
+  "ms": 6529,
   "resume": {
-   "n": 20,
-   "coupe": 176,
-   "rapide": 244,
-   "nRap": 11,
-   "remontees": 4,
-   "zMin": 0,
-   "zMax": 22,
-   "minutes": 0.21,
+   "n": 8,
+   "coupe": 9.4,
+   "rapide": 106.4,
+   "nRap": 5,
+   "remontees": 0,
+   "zMin": 10,
+   "zMax": 10,
+   "minutes": 0.04,
    "niveaux": {}
   }
  },
  "Perçages.conceptcad › POSAGE1 › 5. Perçage (op_10_mvjrbe4p)": {
   "type": "drill",
   "outil": "Fraise D6",
-  "ms": 7095,
+  "ms": 6580,
   "resume": {
    "n": 330,
    "coupe": 1216.7,
@@ -120,26 +49,28 @@
    }
   }
  },
- "Perçages.conceptcad › POSAGE1 › 9. Perçage (op_2_mvnrwbxu)": {
+ "Perçages.conceptcad › POSAGE1 › 11. Perçage (op_4_mvnrwbxw)": {
   "type": "drill",
-  "outil": "Foret à centrer D10",
-  "ms": 7058,
+  "outil": "Taraud M5",
+  "ms": 6707,
   "resume": {
-   "n": 8,
-   "coupe": 9.4,
-   "rapide": 106.4,
+   "n": 10,
+   "coupe": 62.4,
+   "rapide": 97,
    "nRap": 5,
    "remontees": 0,
    "zMin": 10,
    "zMax": 10,
-   "minutes": 0.04,
-   "niveaux": {}
+   "minutes": 0.08,
+   "niveaux": {
+    "10.000": 31
+   }
   }
  },
  "Perçages.conceptcad › POSAGE1 › 3. Perçage (op_7_mvjrb2sl)": {
   "type": "drill",
   "outil": "Foret à centrer D10",
-  "ms": 7110,
+  "ms": 6698,
   "resume": {
    "n": 24,
    "coupe": 33,
@@ -155,7 +86,7 @@
  "Perçages.conceptcad › POSAGE1 › 4. Perçage (op_8_mvjrb2sl)": {
   "type": "drill",
   "outil": "Foret D6.6",
-  "ms": 7206,
+  "ms": 6726,
   "resume": {
    "n": 24,
    "coupe": 173.9,
@@ -168,49 +99,58 @@
    "niveaux": {}
   }
  },
- "Perçages.conceptcad › POSAGE1 › 11. Perçage (op_4_mvnrwbxw)": {
+ "Perçages.conceptcad › POSAGE1 › 7. Perçage (op_13_mvjrbphp)": {
   "type": "drill",
-  "outil": "Taraud M5",
-  "ms": 7439,
+  "outil": "Foret D5",
+  "ms": 6621,
   "resume": {
-   "n": 10,
-   "coupe": 62.4,
-   "rapide": 97,
+   "n": 16,
+   "coupe": 98,
+   "rapide": 342,
+   "nRap": 11,
+   "remontees": 4,
+   "zMin": -2.502,
+   "zMax": -2.502,
+   "minutes": 0.17,
+   "niveaux": {}
+  }
+ },
+ "Perçages.conceptcad › POSAGE1 › 8. Perçage (op_14_mvjrbphp)": {
+  "type": "drill",
+  "outil": "Taraud M6",
+  "ms": 6682,
+  "resume": {
+   "n": 20,
+   "coupe": 176,
+   "rapide": 244,
+   "nRap": 11,
+   "remontees": 4,
+   "zMin": 0,
+   "zMax": 22,
+   "minutes": 0.21,
+   "niveaux": {}
+  }
+ },
+ "Perçages.conceptcad › POSAGE1 › 10. Perçage (op_3_mvnrwbxv)": {
+  "type": "drill",
+  "outil": "Foret D4.2",
+  "ms": 6724,
+  "resume": {
+   "n": 8,
+   "coupe": 37.5,
+   "rapide": 134.5,
    "nRap": 5,
    "remontees": 0,
    "zMin": 10,
    "zMax": 10,
-   "minutes": 0.08,
-   "niveaux": {
-    "10.000": 31
-   }
-  }
- },
- "Perçages.conceptcad › POSAGE1 › 2. Contour (op_6_mvjcpb4f)": {
-  "type": "contour",
-  "outil": "Fraise D10",
-  "ms": 7551,
-  "resume": {
-   "n": 117,
-   "coupe": 3589.4,
-   "rapide": 50,
-   "nRap": 5,
-   "remontees": 1,
-   "zMin": 0,
-   "zMax": 15,
-   "minutes": 3.01,
-   "niveaux": {
-    "15.000": 800,
-    "10.000": 800,
-    "5.000": 800,
-    "0.000": 1178
-   }
+   "minutes": 0.07,
+   "niveaux": {}
   }
  },
  "Perçages.conceptcad › POSAGE1 › 13. Chanfrein (op_2_mvo2kuqf)": {
   "type": "chamfer",
   "outil": "Foret à centrer D10",
-  "ms": 7563,
+  "ms": 6942,
   "resume": {
    "n": 206,
    "coupe": 102.4,
@@ -229,50 +169,127 @@
  "Perçages.conceptcad › POSAGE1 › 12. Ébauche 3D (op_2_mvnu3k2a)": {
   "type": "rough3d",
   "outil": "Fraise D6",
-  "ms": 7673,
+  "ms": 7049,
   "resume": {
-   "n": 1551,
-   "coupe": 1040,
-   "rapide": 191.1,
+   "n": 1547,
+   "coupe": 1028.7,
+   "rapide": 178.1,
    "nRap": 25,
-   "remontees": 4,
+   "remontees": 3,
    "zMin": 6.75,
    "zMax": 13.25,
-   "minutes": 0.94,
+   "minutes": 0.93,
    "niveaux": {
     "13.250": 26,
     "12.750": 105,
     "12.283": 47,
     "7.717": 47,
-    "7.250": 104,
-    "6.750": 39
+    "7.250": 105,
+    "6.750": 26
    }
   }
  },
- "Poche et Contour.conceptcad › POSAGE1 › 1. Surfaçage (op_3_mv7upzw4)": {
+ "Perçages.conceptcad › POSAGE1 › 1. Surfaçage (op_5_mvjcidjk)": {
   "type": "facing",
   "outil": "Torique D25 R2",
-  "ms": 2113,
+  "ms": 7305,
   "resume": {
-   "n": 81,
-   "coupe": 3866.7,
-   "rapide": 16.7,
+   "n": 39,
+   "coupe": 1534.7,
+   "rapide": 17.5,
    "nRap": 2,
    "remontees": 1,
-   "zMin": 30,
-   "zMax": 33.333,
-   "minutes": 3.23,
+   "zMin": 20,
+   "zMax": 22.5,
+   "minutes": 1.29,
    "niveaux": {
-    "33.333": 1288,
-    "31.667": 1288,
-    "30.000": 1288
+    "22.500": 766,
+    "20.000": 766
+   }
+  }
+ },
+ "Perçages.conceptcad › POSAGE1 › 2. Contour (op_6_mvjcpb4f)": {
+  "type": "contour",
+  "outil": "Fraise D10",
+  "ms": 7603,
+  "resume": {
+   "n": 117,
+   "coupe": 3589.4,
+   "rapide": 50,
+   "nRap": 5,
+   "remontees": 1,
+   "zMin": 0,
+   "zMax": 15,
+   "minutes": 3.01,
+   "niveaux": {
+    "15.000": 800,
+    "10.000": 800,
+    "5.000": 800,
+    "0.000": 1178
+   }
+  }
+ },
+ "Cavité Test.conceptcad › POSAGE1 › 1. Surfaçage (op_4_mvqryqye)": {
+  "type": "facing",
+  "outil": "Torique D20 R2",
+  "ms": 8126,
+  "resume": {
+   "n": 63,
+   "coupe": 3161.2,
+   "rapide": 17.5,
+   "nRap": 2,
+   "remontees": 1,
+   "zMin": 40,
+   "zMax": 42.5,
+   "minutes": 2.64,
+   "niveaux": {
+    "42.500": 1579,
+    "40.000": 1579
+   }
+  }
+ },
+ "Cavité Usinage.conceptcad › CAVIT_TEST › 1. Surfaçage (op_33_mv9vmyye)": {
+  "type": "facing",
+  "outil": "Fraise D20",
+  "ms": 9049,
+  "resume": {
+   "n": 157,
+   "coupe": 10617.9,
+   "rapide": 33.3,
+   "nRap": 2,
+   "remontees": 1,
+   "zMin": 50,
+   "zMax": 56.667,
+   "minutes": 3.55,
+   "niveaux": {
+    "56.667": 3714,
+    "53.333": 3448,
+    "50.000": 3448
+   }
+  }
+ },
+ "Découpe 3 tailles.conceptcad › POSAGE1 › 2. Découpe 3 tailles (c2)": {
+  "type": "slotcut",
+  "outil": "3 tailles D25 x 3",
+  "ms": 2378,
+  "resume": {
+   "n": 14,
+   "coupe": 172,
+   "rapide": 87,
+   "nRap": 5,
+   "remontees": 2,
+   "zMin": 12,
+   "zMax": 12,
+   "minutes": 0.17,
+   "niveaux": {
+    "12.000": 170
    }
   }
  },
  "Découpe 3 tailles.conceptcad › POSAGE1 › 1. Contour (c1)": {
   "type": "contour",
   "outil": "Fraise D10",
-  "ms": 2316,
+  "ms": 2534,
   "resume": {
    "n": 199,
    "coupe": 3050.5,
@@ -289,28 +306,29 @@
    }
   }
  },
- "Découpe 3 tailles.conceptcad › POSAGE1 › 2. Découpe 3 tailles (c2)": {
-  "type": "slotcut",
-  "outil": "3 tailles D25 x 3",
-  "ms": 2279,
+ "Poche et Contour.conceptcad › POSAGE1 › 4. Surfaçage (op_3_mvbd93sk)": {
+  "type": "facing",
+  "outil": "Fraise D10",
+  "ms": 2689,
   "resume": {
-   "n": 14,
-   "coupe": 172,
-   "rapide": 87,
-   "nRap": 5,
-   "remontees": 2,
-   "zMin": 12,
-   "zMax": 12,
-   "minutes": 0.17,
+   "n": 41,
+   "coupe": 2839.1,
+   "rapide": 24.1,
+   "nRap": 2,
+   "remontees": 1,
+   "zMin": 5.429,
+   "zMax": 107.071,
+   "minutes": 2.37,
    "niveaux": {
-    "12.000": 170
+    "107.071": 54,
+    "5.429": 54
    }
   }
  },
  "Rainure 3 tailles.conceptcad › POSAGE1 › 2. Contour (c2)": {
   "type": "contour",
   "outil": "3 tailles D25 x 3",
-  "ms": 2374,
+  "ms": 2553,
   "resume": {
    "n": 15,
    "coupe": 200.2,
@@ -328,7 +346,7 @@
  "Rainure 3 tailles.conceptcad › POSAGE1 › 1. Contour (c1)": {
   "type": "contour",
   "outil": "Fraise D10",
-  "ms": 2441,
+  "ms": 2594,
   "resume": {
    "n": 157,
    "coupe": 2706.3,
@@ -345,48 +363,30 @@
    }
   }
  },
- "Poche et Contour.conceptcad › POSAGE1 › 4. Surfaçage (op_3_mvbd93sk)": {
+ "Poche et Contour.conceptcad › POSAGE1 › 1. Surfaçage (op_3_mv7upzw4)": {
   "type": "facing",
-  "outil": "Fraise D10",
-  "ms": 2567,
+  "outil": "Torique D25 R2",
+  "ms": 2580,
   "resume": {
-   "n": 43,
-   "coupe": 2984.9,
-   "rapide": 24.1,
+   "n": 69,
+   "coupe": 3324.6,
+   "rapide": 16.7,
    "nRap": 2,
    "remontees": 1,
-   "zMin": 5.429,
-   "zMax": 107.071,
-   "minutes": 2.5,
+   "zMin": 30,
+   "zMax": 33.333,
+   "minutes": 2.78,
    "niveaux": {
-    "107.071": 54,
-    "5.429": 56
-   }
-  }
- },
- "Cavité Test.conceptcad › POSAGE1 › 1. Surfaçage (op_4_mvqryqye)": {
-  "type": "facing",
-  "outil": "Torique D20 R2",
-  "ms": 9658,
-  "resume": {
-   "n": 63,
-   "coupe": 3161.2,
-   "rapide": 17.5,
-   "nRap": 2,
-   "remontees": 1,
-   "zMin": 40,
-   "zMax": 42.5,
-   "minutes": 2.64,
-   "niveaux": {
-    "42.500": 1579,
-    "40.000": 1579
+    "33.333": 1107,
+    "31.667": 1107,
+    "30.000": 1107
    }
   }
  },
  "Poche et Contour.conceptcad › POSAGE1 › 2. Contour (op_3_mv81m3qf)": {
   "type": "contour",
   "outil": "Fraise D10",
-  "ms": 2533,
+  "ms": 2764,
   "resume": {
    "n": 39,
    "coupe": 1508.7,
@@ -404,36 +404,36 @@
  "Poche et Contour.conceptcad › POSAGE1 › 3. Poche (op_4_mv81nm4j)": {
   "type": "pocket",
   "outil": "Fraise D10",
-  "ms": 2672,
+  "ms": 3076,
   "resume": {
-   "n": 3465,
-   "coupe": 5467.6,
-   "rapide": 2157.8,
-   "nRap": 83,
-   "remontees": 42,
+   "n": 3515,
+   "coupe": 5523.7,
+   "rapide": 2070.5,
+   "nRap": 81,
+   "remontees": 41,
    "zMin": 24,
    "zMax": 32,
-   "minutes": 5.1,
+   "minutes": 5.13,
    "niveaux": {
-    "28.000": 1600,
+    "28.000": 1615,
     "26.000": 1615,
-    "24.000": 1714
+    "24.000": 1713
    }
   }
  },
  "Perçages.conceptcad › POSAGE1 › 14. Ébauche 3D (op_2_mvo4kwaj)": {
   "type": "rough3d",
   "outil": "Fraise D6",
-  "ms": 10487,
+  "ms": 10222,
   "resume": {
-   "n": 1884,
-   "coupe": 1027.6,
-   "rapide": 352.2,
+   "n": 1782,
+   "coupe": 1020.2,
+   "rapide": 316.7,
    "nRap": 48,
    "remontees": 8,
    "zMin": 8.5,
    "zMax": 11.5,
-   "minutes": 0.99,
+   "minutes": 0.98,
    "niveaux": {
     "11.500": 49,
     "11.000": 193,
@@ -443,26 +443,139 @@
    }
   }
  },
- "Malaxeur Retard.conceptcad › POSAGE1 › 2. Géodésique (op_2_mvibf0gg)": {
-  "type": "geodesic",
-  "outil": "Boule D30",
-  "ms": 23766,
+ "Malaxeur Retard.conceptcad › POSAGE1 › 1. Ébauche 3D (op_3_mvia0l7l)": {
+  "type": "rough3d",
+  "outil": "Torique D20 R2",
+  "ms": 81812,
   "resume": {
-   "n": 38330,
-   "coupe": 32391.7,
-   "rapide": 2318.1,
-   "nRap": 113,
-   "remontees": 38,
-   "zMin": -28.419,
-   "zMax": 64.701,
-   "minutes": 27.61,
-   "niveaux": {}
+   "n": 28714,
+   "coupe": 35942.5,
+   "rapide": 43859,
+   "nRap": 2025,
+   "remontees": 631,
+   "zMin": -22.5,
+   "zMax": 64.579,
+   "minutes": 41.54,
+   "niveaux": {
+    "61.000": 1383,
+    "60.250": 120,
+    "59.500": 107,
+    "58.750": 104,
+    "58.000": 1090,
+    "57.250": 104,
+    "56.500": 105,
+    "55.750": 105,
+    "55.000": 986,
+    "54.250": 106,
+    "53.500": 106,
+    "52.750": 106,
+    "52.000": 981,
+    "51.250": 107,
+    "50.500": 107,
+    "49.750": 108,
+    "49.000": 937,
+    "48.250": 108,
+    "47.500": 108,
+    "46.750": 108,
+    "46.000": 923,
+    "45.250": 108,
+    "44.500": 108,
+    "43.750": 108,
+    "43.000": 909,
+    "42.250": 109,
+    "41.500": 109,
+    "40.750": 109,
+    "40.000": 915,
+    "39.250": 109,
+    "38.500": 109,
+    "37.750": 109,
+    "37.000": 877,
+    "36.250": 110,
+    "35.500": 110,
+    "34.750": 110,
+    "34.000": 881,
+    "33.250": 110,
+    "32.500": 110,
+    "31.750": 110,
+    "31.000": 893,
+    "30.250": 110,
+    "29.500": 111,
+    "28.750": 111,
+    "28.000": 809,
+    "27.250": 118,
+    "26.500": 124,
+    "25.750": 126,
+    "25.000": 723,
+    "24.250": 125,
+    "23.500": 125,
+    "22.750": 125,
+    "22.000": 561,
+    "21.250": 124,
+    "20.500": 123,
+    "19.750": 123,
+    "19.000": 675,
+    "18.250": 125,
+    "17.500": 128,
+    "16.750": 128,
+    "16.000": 614,
+    "15.250": 126,
+    "14.500": 127,
+    "13.750": 126,
+    "13.000": 546,
+    "12.250": 125,
+    "11.500": 124,
+    "10.750": 124,
+    "10.000": 549,
+    "9.250": 123,
+    "8.500": 123,
+    "7.750": 122,
+    "7.000": 458,
+    "6.250": 120,
+    "5.500": 120,
+    "4.750": 119,
+    "4.000": 422,
+    "3.250": 119,
+    "2.500": 119,
+    "1.750": 118,
+    "1.000": 381,
+    "0.250": 118,
+    "-0.500": 117,
+    "-1.250": 117,
+    "-2.000": 250,
+    "-2.750": 115,
+    "-3.500": 116,
+    "-4.250": 114,
+    "-5.000": 302,
+    "-5.750": 114,
+    "-6.500": 114,
+    "-7.250": 113,
+    "-8.000": 271,
+    "-8.750": 112,
+    "-9.500": 112,
+    "-10.250": 112,
+    "-11.000": 205,
+    "-11.750": 112,
+    "-12.500": 111,
+    "-13.250": 112,
+    "-14.000": 235,
+    "-14.750": 111,
+    "-15.500": 111,
+    "-16.250": 109,
+    "-17.000": 152,
+    "-17.750": 109,
+    "-18.500": 107,
+    "-19.250": 106,
+    "-20.000": 207,
+    "-20.833": 105,
+    "-21.667": 105,
+    "-22.500": 208
+   }
   }
  },
  "Cavité Test.conceptcad › POSAGE1 › 2. Ébauche 3D (op_5_mvqs3025)": {
   "type": "rough3d",
   "outil": "Torique D20 R2",
-  "ms": 40383,
+  "ms": 107001,
   "resume": {
    "n": 24253,
    "coupe": 19028.5,
@@ -510,54 +623,70 @@
    }
   }
  },
- "Cavité Usinage.conceptcad › CAVIT_TEST › 3. Finition (op_3_mv4wo41j)": {
+ "Malaxeur Retard.conceptcad › POSAGE1 › 2. Géodésique (op_2_mvibf0gg)": {
+  "type": "geodesic",
+  "outil": "Boule D30",
+  "ms": 119363,
+  "resume": {
+   "n": 38330,
+   "coupe": 32391.7,
+   "rapide": 2318.1,
+   "nRap": 113,
+   "remontees": 38,
+   "zMin": -28.419,
+   "zMax": 64.701,
+   "minutes": 27.61,
+   "niveaux": {}
+  }
+ },
+ "Cavité Usinage.conceptcad › CAVIT_TEST › 3. Finition 3D (op_3_mv4wo41j)": {
   "type": "geofinish",
   "outil": "Boule D6",
-  "ms": 41082,
+  "ms": 127614,
   "resume": {
-   "n": 94880,
-   "coupe": 74872.8,
-   "rapide": 977.2,
-   "nRap": 71,
-   "remontees": 24,
+   "n": 94693,
+   "coupe": 74828.8,
+   "rapide": 937.5,
+   "nRap": 59,
+   "remontees": 20,
    "zMin": 20,
    "zMax": 54.8,
-   "minutes": 37.73,
+   "minutes": 37.68,
    "niveaux": {
     "50.000": 229,
     "49.818": 154,
     "49.056": 154,
-    "20.000": 7469
+    "20.000": 7452
    }
   }
  },
- "Cavité Test.conceptcad › POSAGE1 › 3. Finition (op_3_mvqu822f)": {
+ "Cavité Test.conceptcad › POSAGE1 › 3. Finition 3D (op_3_mvqu822f)": {
   "type": "geofinish",
   "outil": "Boule D6",
-  "ms": 55024,
+  "ms": 133217,
   "resume": {
-   "n": 93855,
-   "coupe": 67857.2,
-   "rapide": 34.9,
-   "nRap": 2,
-   "remontees": 1,
+   "n": 97929,
+   "coupe": 68350.4,
+   "rapide": 832.3,
+   "nRap": 95,
+   "remontees": 32,
    "zMin": 15,
    "zMax": 44.8,
-   "minutes": 56.56,
+   "minutes": 57.26,
    "niveaux": {
     "39.990": 199,
     "39.907": 199,
-    "15.000": 16694
+    "15.000": 16940
    }
   }
  },
  "Cavité Usinage.conceptcad › CAVIT_TEST › 2. Ébauche 3D (op_3_muyajzho)": {
   "type": "rough3d",
   "outil": "Torique D25 R2",
-  "ms": 62472,
+  "ms": 167240,
   "resume": {
-   "n": 41165,
-   "coupe": 35592.3,
+   "n": 40990,
+   "coupe": 35592.2,
    "rapide": 5674.7,
    "nRap": 572,
    "remontees": 196,
@@ -605,139 +734,10 @@
    }
   }
  },
- "Malaxeur Retard.conceptcad › POSAGE1 › 1. Ébauche 3D (op_3_mvia0l7l)": {
-  "type": "rough3d",
-  "outil": "Torique D20 R2",
-  "ms": 68764,
-  "resume": {
-   "n": 28734,
-   "coupe": 35891.6,
-   "rapide": 43855.9,
-   "nRap": 2025,
-   "remontees": 631,
-   "zMin": -22.5,
-   "zMax": 64.579,
-   "minutes": 41.49,
-   "niveaux": {
-    "61.000": 1382,
-    "60.250": 120,
-    "59.500": 107,
-    "58.750": 104,
-    "58.000": 1090,
-    "57.250": 104,
-    "56.500": 105,
-    "55.750": 105,
-    "55.000": 985,
-    "54.250": 106,
-    "53.500": 106,
-    "52.750": 106,
-    "52.000": 974,
-    "51.250": 107,
-    "50.500": 107,
-    "49.750": 108,
-    "49.000": 936,
-    "48.250": 108,
-    "47.500": 108,
-    "46.750": 108,
-    "46.000": 922,
-    "45.250": 108,
-    "44.500": 108,
-    "43.750": 108,
-    "43.000": 908,
-    "42.250": 109,
-    "41.500": 109,
-    "40.750": 109,
-    "40.000": 915,
-    "39.250": 109,
-    "38.500": 109,
-    "37.750": 109,
-    "37.000": 876,
-    "36.250": 110,
-    "35.500": 110,
-    "34.750": 110,
-    "34.000": 880,
-    "33.250": 110,
-    "32.500": 110,
-    "31.750": 110,
-    "31.000": 893,
-    "30.250": 110,
-    "29.500": 111,
-    "28.750": 111,
-    "28.000": 809,
-    "27.250": 118,
-    "26.500": 124,
-    "25.750": 126,
-    "25.000": 723,
-    "24.250": 125,
-    "23.500": 125,
-    "22.750": 125,
-    "22.000": 558,
-    "21.250": 124,
-    "20.500": 123,
-    "19.750": 123,
-    "19.000": 666,
-    "18.250": 125,
-    "17.500": 128,
-    "16.750": 128,
-    "16.000": 613,
-    "15.250": 126,
-    "14.500": 127,
-    "13.750": 126,
-    "13.000": 544,
-    "12.250": 125,
-    "11.500": 124,
-    "10.750": 124,
-    "10.000": 544,
-    "9.250": 123,
-    "8.500": 123,
-    "7.750": 122,
-    "7.000": 456,
-    "6.250": 120,
-    "5.500": 120,
-    "4.750": 119,
-    "4.000": 419,
-    "3.250": 119,
-    "2.500": 119,
-    "1.750": 118,
-    "1.000": 380,
-    "0.250": 118,
-    "-0.500": 117,
-    "-1.250": 117,
-    "-2.000": 248,
-    "-2.750": 115,
-    "-3.500": 116,
-    "-4.250": 114,
-    "-5.000": 295,
-    "-5.750": 114,
-    "-6.500": 114,
-    "-7.250": 113,
-    "-8.000": 271,
-    "-8.750": 112,
-    "-9.500": 112,
-    "-10.250": 112,
-    "-11.000": 202,
-    "-11.750": 112,
-    "-12.500": 111,
-    "-13.250": 112,
-    "-14.000": 235,
-    "-14.750": 111,
-    "-15.500": 111,
-    "-16.250": 109,
-    "-17.000": 150,
-    "-17.750": 109,
-    "-18.500": 107,
-    "-19.250": 106,
-    "-20.000": 207,
-    "-20.833": 105,
-    "-21.667": 105,
-    "-22.500": 208
-   }
-  }
- },
  "Cavité Test.conceptcad › POSAGE1 › 4. Contour (op_6_mvr0jnwn)": {
   "type": "contour",
   "outil": "Fraise D10",
-  "ms": 89945,
+  "ms": 223734,
   "resume": {
    "n": 69,
    "coupe": 2526.7,

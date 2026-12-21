@@ -840,12 +840,7 @@ function faoTrochMoves(op,job,base){
     Z.loop=[[+s.x0,+s.y0],[+s.x1,+s.y0],[+s.x1,+s.y1],[+s.x0,+s.y1]];Z.side='center';Z.extra=0;}
   const RA=faoRA(op);
   const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,faoToolById(job,op.toolId))/2:0;
-  let brutTop=+op.ztop;
-  try{
-    const s=job&&job.stock,ops=(job&&job.ops)||[],i=ops.indexOf(op);
-    const surf=ops.slice(0,Math.max(0,i)).some(function(q){return q&&q.on!==false&&q.type==='facing';});
-    if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)brutTop=+s.z1;
-  }catch(e){}
+  const brutTop=faoBrutDessus(op,job); // V1.35.0 : même règle que la clé du parcours (src/88-fao-57-brut-restant.js)
   let F=null;try{ F=faoFrame(job); }catch(e){ F=null; }
   // brut restant : ce que les opérations précédentes ont déjà enlevé est du vide (entrée, boucles évitées)
   let rest=null;
