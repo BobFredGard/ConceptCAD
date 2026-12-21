@@ -79,6 +79,7 @@ const SUITES = [
   "test_lissage", // V1.19.0
   "test_lissage_guides", // V1.26.0
   "test_maillage", // V1.22.0
+  "test_maillage_renault", // V1.35.1 : caisse de la Renault 4L (paroi de 26 mm) — solide valide, 6 pièces
   "test_repeat_balayage",
   "test_repeat_decoupe_inclinee",
   "test_fuite_noyau",

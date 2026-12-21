@@ -75,6 +75,31 @@ const {loadApp}=require('./appvm.cjs');
     // document enregistré puis rouvert entre-temps : l'identité est dans le document
     const j=JSON.parse(JSON.stringify(sh.dims));sh.dims=j;
     Object.assign(P,{W:180,M:50,cx:100,H:80,T:30});faire();voir('rouvert, encoche retirée, tout réduit',att());
+    // ── V1.35.1 : plaque à 4 rainures identiques, cotes du bord gauche aux 2 flancs de la rainure 3. La
+    //    rainure 3 est supprimée : le noyau donne ses numéros de traits à la rainure 4. Les cotes gardent
+    //    leur valeur et passent « perdues » — avant, celle du flanc droit lisait la rainure 4 (108, en noir) ──
+    sh.dims.length=0;v.axes=[];
+    const plaque=sans=>{
+      doc.cgeo=[];doc.sketches=[poly('q0',[[0,0],[130,0],[130,30],[0,30]])];
+      doc.features=[{id:'g0',type:'extrude',name:'Plaque',sketchId:'q0',op:'add',distance:5,visible:true}];
+      [10,40,70,100].forEach((x,i)=>{
+        if(i===sans)return;
+        doc.sketches.push(poly('q'+(i+1),[[x,5],[x+8,5],[x+8,25],[x,25]]));
+        doc.features.push({id:'g'+(i+1),type:'extrude',name:'Rainure '+(i+1),sketchId:'q'+(i+1),op:'cut',distance:200,mid:true,visible:true});
+      });
+      markDirty();rebuild();
+    };
+    plaque(-1);
+    const Lx=c=>els().findIndex(e=>e.t==='L'&&Math.abs(e.x1-e.x2)<1e-6&&Math.abs(e.x1-c)<1e-4);
+    A([0,70,78].every(c=>Lx(c)>=0),'4 rainures : bord gauche et flancs de la rainure 3 dans la vue');
+    if(r.fails.length)return r;
+    D('G',{kind:'dist',orient:'h',a:pt(Lx(0),.5),b:pt(Lx(70),.5)});
+    D('Dr',{kind:'dist',orient:'h',a:pt(Lx(0),.5),b:pt(Lx(78),.5)});
+    const perdue=id=>T.dimLost(sh.dims.find(d=>d.id===id));
+    A(N(M('G'),70)&&N(M('Dr'),78)&&!perdue('G')&&!perdue('Dr'),'4 rainures : bord → flancs de la rainure 3 = 70 et 78, accrochées');
+    plaque(2);
+    A(N(M('G'),70)&&N(M('Dr'),78),'rainure 3 supprimée : les cotes gardent 70 et 78, pas la rainure 4 ('+M('G')+', '+M('Dr')+')');
+    A(perdue('G')&&perdue('Dr'),'rainure 3 supprimée : les 2 cotes sont « perdues » (orange)');
     return r;
   })()`,ctx);
   console.log('=== PLAN : les cotes suivent une vraie pièce ===');

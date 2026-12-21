@@ -64,6 +64,10 @@ const vm=require('vm');
     "const g2=faoToolDims({d:6,lc:12,lsm:30});",
     "A(g2.lc.v===12&&!g2.lc.def&&g2.lsm.v===30&&g2.dq.v===6,'6b : valeurs saisies prioritaires');",
     "A(/<svg/.test(faoToolSvg({d:10,kind:'bull',cornerR:2,flutes:3})),'6c : schéma coté de l\\u2019outil');",
+    // V1.35.1 : un foret (ou un alésoir) sans queue saisie a une queue de son Ø, pas la queue standard au-dessus (fausse alerte « queue dans la matière »)
+    "const gd=faoToolDims({d:6.6,kind:'drill'}),gr=faoToolDims({d:5,kind:'ream'}),gf=faoToolDims({d:6.6,kind:'flat'}),gq=faoToolDims({d:6.6,kind:'drill',dq:8});",
+    "A(gd.dq.v===6.6&&gr.dq.v===5&&gf.dq.v===8&&gq.dq.v===8,'6d : foret Ø6,6 sans queue saisie : queue Ø'+gd.dq.v+' (alésoir Ø5 : '+gr.dq.v+' ; fraise Ø6,6 : '+gf.dq.v+' ; saisie : '+gq.dq.v+')');",
+    "A(gd.lc.v===52.8&&gd.lsm.v>gd.lc.v&&gr.lc.v===12.5&&faoToolDims({d:6.6,kind:'drill',lc:20}).lc.v===20,'6e : foret sans longueur saisie : goujures de 8 × Ø (série courante), '+gd.lc.v+' mm, sous mandrin '+gd.lsm.v+' ; alésoir inchangé ('+gr.lc.v+')');",
     // ── 7. portée : profondeur usinée vs longueurs
     "const _ms=faoMovesStat,_st=faoStock;faoStock=function(){return {x0:0,y0:0,z0:-30,x1:100,y1:80,z1:25};};",
     "const GG={lc:{v:25},lDeg:{v:30},lsm:{v:40},dq:{v:10},dDeg:{v:9}};",

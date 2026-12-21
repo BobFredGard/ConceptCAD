@@ -283,7 +283,9 @@ function faoSdFaire(b,m){
       if(v>1e-3){
         const u=new occt.BRepAlgoAPI_Fuse_3(S,P);info.bins.push(u);
         if(!u.IsDone())throw new Error('union');
-        const us=occShapeCopy(u.Shape());
+        // V1.35.1 : la forme rendue par la fusion est une copie du noyau, à libérer (elle restait en vie à chaque fois)
+        const uf=u.Shape();info.bins.push(uf);
+        const us=occShapeCopy(uf);
         if(!us)throw new Error('union');
         info.bins.push(S);S=us;info.fusion=true;
       }
@@ -409,7 +411,8 @@ function faoSdBoucher(S,D,prefixes){
     if(tool!==cyl[0])bin.push(tool);
     const u=new occt.BRepAlgoAPI_Fuse_3(S,tool);bin.push(u);
     if(!u.IsDone())throw new Error('union');
-    let r=occShapeCopy(u.Shape());
+    const uf=u.Shape();bin.push(uf); // V1.35.1 : copie du noyau à libérer, comme les autres (oubliée jusque-là)
+    let r=occShapeCopy(uf);
     if(!r)throw new Error('union');
     r=occUnify(r);
     return {shape:r,n:L.length};

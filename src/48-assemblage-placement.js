@@ -110,7 +110,7 @@ function asmGizmoDown(e){
   if(asmMovable(o))asmMoveRefOf(o); // position de départ des champs Distance / Angle
   if(gz.kind==='move')asmDrag.t0=asmAxisParam(ray,O,a);
   else{const p=asmPlaneHit(ray,O,a);asmDrag.p0=p?p.sub(O):null;}
-  asmPush((gz.dof?'piloter « ':gz.kind==='move'?'déplacer « ':'tourner « ')+o.name+' »');
+  asmDrag.redo=asmGestePush((gz.dof?'piloter « ':gz.kind==='move'?'déplacer « ':'tourner « ')+o.name+' »'); // V1.35.1 : un simple clic ne fait plus perdre ce qu'on pouvait rétablir
   try{controls.enabled=false;}catch(err){}
   window.addEventListener('pointermove',asmGizmoMove,true);
   window.addEventListener('pointerup',asmGizmoUp,true);
@@ -153,7 +153,7 @@ function asmGizmoUp(){
   // simple clic, ou geste revenu au point de départ : pas d'étape d'annulation
   const o=asmOcc(D.occ);
   const same=o&&JSON.stringify(o.fr)===JSON.stringify(D.fr0)&&(!D.dof||JSON.stringify((o.align&&o.align.q)||{})===JSON.stringify(D.q0||{}));
-  if(!D.moved||same){asmUndoStack.pop();try{asmDraw();}catch(e){}return;}
+  if(!D.moved||same){asmGesteRendu(D.redo);try{asmDraw();}catch(e){}return;}
   // pièce libre : les champs Distance / Angle du panneau suivent le geste
   if(o&&!D.dof&&asmMovable(o)&&!(Array.isArray(o.cons)&&o.cons.length)){const M=asmMoveRefOf(o);const k=D.kind==='move'?D.ax:3+D.ax,v=D.kind==='move'?D.d:D.sd;if(isFinite(v))M.v[k]=+(M.v[k]+v).toFixed(9);}
   try{asmDraw();}catch(e){} // lignes de champ de plusieurs aimants : pleine finesse une fois posé (48-aimants-interface)

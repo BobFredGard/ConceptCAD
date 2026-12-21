@@ -85,12 +85,15 @@ function faoToolDims(t){
   const thm=!!(t&&t.kind==='thmill'); // V1.3.34 : fraise à fileter — Lc = rangées × pas, col plus fin
   const num=function(k,def){ const v=t&&+t[k]; return (isFinite(v)&&v>0)?{v:v,def:false}:{v:def,def:true}; };
   const tp=ctr?faoToolTipProfile(t):null;
-  const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):(thm?faoR1(Math.max(0.5,faoThMillRows(t)*((+t.p>0)?+t.p:1))):faoR1(Math.max(D*2.5,3)))));
+  const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):(thm?faoR1(Math.max(0.5,faoThMillRows(t)*((+t.p>0)?+t.p:1))):faoR1(Math.max(D*((t&&t.kind==='drill')?8:2.5),3))))); // V1.35.1 : foret — goujures de 8 × Ø (série courante), pas les 2,5 × Ø d'une fraise
   const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):(thm?faoR1(D*0.75):D));
   const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):(thm?faoR1(Math.max(lc.v+1,D*3)):lc.v));
   const QS=[6,8,10,12,16,20,25,32]; // queues standard (mm)
   const dB=sl?dDeg.v:D; // queue d'une 3 tailles : au moins le col, pas le disque
-  const dq=num('dq',ctr?D:(QS.find(function(q){return q>=dB;})||Math.ceil(dB)));
+  // V1.35.1 : foret et alésoir — queue cylindrique du Ø de l'outil (la queue standard au-dessus, Ø8 pour un foret Ø6,6,
+  // faisait signaler « queue dans la matière » tout trou plus profond que 2,5 × Ø)
+  const fq=!!(t&&(t.kind==='drill'||t.kind==='ream'));
+  const dq=num('dq',(ctr||fq)?D:(QS.find(function(q){return q>=dB;})||Math.ceil(dB)));
   const lsm=num('lsm',sl?faoR1(lDeg.v+Math.max(15,dq.v*1.5)):faoR1(Math.max(lDeg.v+Math.max(8,D),D*3.5)));
   const lt=num('lt',faoR1(Math.max(lsm.v+Math.max(25,dq.v*2.5),50)));
   const dPo=num('dPo',faoR1(dq.v+Math.max(12,dq.v)));

@@ -80,6 +80,7 @@ function importHydrate(){
     try{if(e&&e._faoGeoFine&&e._faoGeoFine.dispose)e._faoGeoFine.dispose();}catch(_){}
     try{if(e&&e.brep)e.brep.delete();}catch(_){} // solide exact : même vie que le mesh
   }
+  try{importSrcMenage(vivant);}catch(_){} // V1.35.1 : tables gardées et octets des sources que plus rien ne cite
 }
 // V1.34.0 : sur le site GitHub, Importer propose d'abord les STEP du dossier Exemples (97-fichiers-site-exemples)
 $('btnImport').onclick=()=>{try{if(exSiteActif()){exFenetre('import');return;}}catch(e){}$('fileImport').click();};
@@ -169,16 +170,65 @@ function importB64ToU8(b64){
   return u;
 }
 async function importSrcPut(key,u8){
-  importSrc.set(key,u8);
-  try{await idbSet(key,u8);}catch(e){} // F5 / autosave : relu depuis l'IndexedDB
+  importSrc.set(key,u8);importSrcVues.delete(key); // V1.35.1 : posée (de nouveau) : gardée tant qu'un document ne l'a pas citée
+  try{await idbSet(key,u8);importSrcSures.add(key);}catch(e){} // F5 / autosave : relu depuis l'IndexedDB
 }
 async function importSrcGet(key){
   if(importSrc.has(key))return importSrc.get(key);
   try{
     const v=await idbGet(key);
-    if(v){const u=(v instanceof Uint8Array)?v:new Uint8Array(v.buffer||v);importSrc.set(key,u);return u;}
+    if(v){const u=(v instanceof Uint8Array)?v:new Uint8Array(v.buffer||v);importSrc.set(key,u);importSrcSures.add(key);return u;}
   }catch(e){}
   return null;
+}
+/* V1.35.1 : MÉMOIRE RENDUE. importSrc n'était vidée nulle part, ni les tables gardées pour Ctrl+Z / Ctrl+Y d'une
+   suppression définitive ou d'un sous-composant (importDefPile, 90-34) : chaque STEP importé ou réécrit, son solide
+   du noyau et ses maillages restaient jusqu'au rechargement de la page (STEP de 55 à 300 Mo : plusieurs fois sa taille).
+   À chaque rejeu (importHydrate), ce que plus rien ne cite — ni un document ouvert, ni un composant, ni une pile
+   d'annulation — est rendu : tables libérées (forme du noyau, maillages), octets retirés de la mémoire. Prudences :
+   - seulement une source déjà VUE citée par un document (importSrcVues) : posée mais pas encore citée (ouverture
+     en cours, pièce dérivée, lien), elle reste ;
+   - seulement si sa copie du poste est sûre (importSrcSures : IndexedDB écrite ou relue) : importSrcGet la rend
+     encore. La copie du poste, elle, n'est pas effacée (brouillon du redémarrage, autre onglet). */
+const importSrcVues=new Set(),importSrcSures=new Set(),importSrcPileCles=new WeakMap();
+function importSrcCitees(piles){
+  // Clés de source citées par les documents ouverts ; piles : + tout ce qu'Annuler / Rétablir peut rendre
+  // (piles du document, de chaque composant — c._rt —, de l'assemblage et ses composants retirés)
+  const S=new Set(),RE=/impsrc:[0-9a-z]+_[0-9]+/g;
+  const deDoc=d=>(d&&d.features||[]).forEach(f=>{if(f&&f.src&&typeof f.src.key==='string')S.add(f.src.key);});
+  const texte=(e,t)=>{let K=importSrcPileCles.get(e);if(!K){K=[];t.forEach(s=>{if(typeof s==='string')K.push(...(s.match(RE)||[]));});importSrcPileCles.set(e,K);}K.forEach(k=>S.add(k));}; // lu une fois par étape
+  const pile=p=>(Array.isArray(p)?p:[]).forEach(e=>{if(e&&typeof e==='object')texte(e,[e.snap]);});
+  const vus=new Set(),comp=c=>{if(!c||vus.has(c))return;vus.add(c);deDoc(c.doc);if(piles&&c._rt){pile(c._rt.undo);pile(c._rt.redo);}};
+  try{deDoc(doc);}catch(e){}
+  try{if(typeof asm!=='undefined'&&asm)asm.comps.forEach(comp);}catch(e){}
+  if(!piles)return S;
+  try{pile(docUndoStack);pile(docRedoStack);}catch(e){}
+  try{[asmUndoStack,asmRedoStack].forEach(p=>p.forEach(e=>{const s=e&&e.snap;if(!s||typeof s!=='object')return;
+    (s.comps||[]).forEach(comp);texte(e,Object.keys(s.docs||{}).map(k=>s.docs[k]));}));}catch(e){}
+  return S;
+}
+function importSrcMenage(vivant){
+  // vivant : identifiants des fonctions import des documents ouverts (importHydrate). → nombre de tables et de sources rendues
+  const C=importSrcCitees(false);let aVoir=false;
+  importSrcVues.forEach(k=>{if(!C.has(k))aVoir=true;});
+  importDefPile.forEach((m,id)=>{if(vivant&&!vivant.has(id))aVoir=true;m.forEach((e,k)=>{if(!C.has(k))aVoir=true;});});
+  C.forEach(k=>importSrcVues.add(k));
+  if(!aVoir)return 0; // cas courant : rien à chercher dans les piles
+  const A=importSrcCitees(true),tenues=new Set(importGeom.values());let n=0;
+  importDefPile.forEach((m,id)=>{
+    const partie=!!vivant&&!vivant.has(id)&&!importIdStillReachable(id); // sa fonction n'existe plus nulle part
+    m.forEach((e,k)=>{if(!partie&&A.has(k))return;
+      // encore en place (même fichier rouvert sur une autre source : importSrcCoherent la remplace au rejeu) : au passage suivant
+      if(e&&tenues.has(e))return;
+      m.delete(k);n++;if(!e)return;
+      try{if(e.mesh&&e.mesh.geometry)e.mesh.geometry.dispose();}catch(_){}
+      try{if(e.faoGeo&&e.faoGeo.dispose)e.faoGeo.dispose();}catch(_){}
+      try{if(e._faoGeoFine&&e._faoGeoFine.dispose)e._faoGeoFine.dispose();}catch(_){}
+      try{if(e.brep&&!e.brep.isDeleted())e.brep.delete();}catch(_){} // déjà libérée avec sa fonction par importHydrate : rien
+    });
+    if(!m.size)importDefPile.delete(id);});
+  importSrcVues.forEach(k=>{if(A.has(k)||!importSrcSures.has(k))return;importSrcVues.delete(k);if(importSrc.delete(k))n++;});
+  return n;
 }
 function importPlaceholder(name){
   // Fonction import d'un ancien fichier, restée sans géométrie : même nom → on s'y
@@ -954,16 +1004,24 @@ function importFeatFind(fid){
   }}catch(e){}
   return null;
 }
-function importFeatEdit(fid,label,fn,vue){
+function importFeatEdit(fid,label,fn,vue,docs){
   // Modifie la fonction import fid (fn(f)), là où elle est, avec la bonne annulation
+  // V1.35.1 — docs : composants dont fn modifie AUSSI le document (noms de faces traduits, 90-34) : une seule étape,
+  // celle de l'assemblage (46, documents nommés), que Ctrl+Z en mode pièce prend quand elle est la plus récente.
   const R=importFeatFind(fid);if(!R)return false;
+  const A=docs&&docs.length&&typeof asm!=='undefined'&&asm?docs:null;
+  if(A)try{docCheckpoint();}catch(e){} // une modification en attente reste SA propre étape, avant celle-ci
   if(!R.c){
-    docPushUndo(label);fn(R.f);
+    const moi=A?asmActiveComp():null; // le composant dont `doc` est le document
+    if(moi)asmPush(label,[moi.id].concat(A));else docPushUndo(label);
+    fn(R.f);
     // vue (V1.6.14) : retouche d'affichage seul d'un STEP seulement déplacé — sur place, sans rejeu
-    if(vue&&((typeof occRigidRefresh==='function'&&occRigidRefresh(R.f))||importGrosRefresh(R.f))){builtHash=null;markDirty();try{asmOwnRefresh();}catch(e){}}
+    if(vue&&((typeof occRigidRefresh==='function'&&occRigidRefresh(R.f))||importGrosRefresh(R.f))){builtHash=null;importVueDirty();try{asmOwnRefresh();}catch(e){}}
     else{markDirty();builtVersion=-1;builtHash=null;rebuild();}
+    if(moi)try{docBaseSync();docUndoUI();}catch(e){} // étape déjà prise : le filet (45) n'en ajoute pas une seconde
   }else{
-    asmPush(label,[R.c.id]);fn(R.f);
+    asmPush(label,A?[R.c.id].concat(A):[R.c.id]);fn(R.f);
+    if(A)try{docBaseSync();}catch(e){} // le document actif peut être de ceux-là
     // V1.8.32 : couleur, matériau, transparence → l'image est repeinte, sans rejeu (47-assemblage-repeindre)
     if(vue&&typeof asmSnapRepeindre==='function'&&asmSnapRepeindre(R.c,fid)){try{asmNotify();}catch(e){}try{renderTree();renderProps();}catch(e){}return true;}
     R.c._stale=true; // image du composant à refaire (47) — arêtes et faces exactes reprises (affichage seul)
@@ -978,6 +1036,14 @@ function importFeatEdit(fid,label,fn,vue){
   }
   try{renderTree();renderProps();}catch(e){}
   return true;
+}
+function importVueDirty(){
+  // V1.35.1 : œil, couleur, matière ou transparence d'une pièce retouchés SUR PLACE, sans rejeu. Le document change
+  // (●, annulation, enregistrement) mais pas la pièce : les fonctions import sont hors de l'empreinte. markDirty seul
+  // laissait buildKeyUpToDate() faux jusqu'au prochain vrai rejeu : l'enregistrement partait sans l'image de la pièce
+  // (20-75, pcVersFichier) et « la pièce qui propose » se taisait (93). Même remède que les cotes 3D : c3Dirty (92)
+  // garde la pièce « à jour » si elle l'était et si son empreinte n'a pas bougé.
+  if(typeof c3Dirty==='function')c3Dirty();else markDirty();
 }
 function importDelOf(f){return new Set(f&&Array.isArray(f.delOcc)?f.delOcc:[]);}
 function importDelSet(fid,occ,del){
@@ -1005,11 +1071,11 @@ function importHideSet(f,occ,hide){
       try{buildEdgeOverlay();}catch(e){}
       try{asmOwnRefresh();}catch(e){}
       builtHash=null; // vue retouchée sans rejeu : le prochain rejeu (Ctrl+Z…) ne doit pas se croire à jour
-      markDirty();renderTree();return;}
+      importVueDirty();renderTree();return;}
     markDirty();builtVersion=-1;builtHash=null;rebuild();renderTree();return;}
   try{importHideApply(f);importGlassKids(f,f._mesh&&f._mesh.material);}catch(e){} // V1.6.13 : + pièces en transparence
   try{if(bodyVisSig()!==edgeOverlayVisSig)buildEdgeOverlay();}catch(e){} // V0.23.8 : leurs arêtes suivent
-  markDirty();renderTree();
+  importVueDirty();renderTree();
 }
 function importTreeRows(L,f,T,lvl,opt){
   // Lignes de l'arborescence d'un STEP sous sa fonction (42, featNode) — ou, opt.asm (V1.3.40),

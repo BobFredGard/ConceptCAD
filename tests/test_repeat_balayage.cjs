@@ -92,6 +92,29 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
     const nAv=doc.sketches.length;docSanitise();out.sani=doc.sketches.length===nAv;out.recharge=mesure();
     // 13) aperçu rouge : le volume balayé
     try{out.apercu=repFeatPreviewGeos(doc.features.find(f=>f.id==='sw_s')).length;}catch(e){out.apercu='ERR '+e.message;}
+    // 14) V1.35.1 : chemin en ESQUISSE 3D (75-balayage-3d), balayage répété 4 fois. Les copies du chemin (rep) ne se
+    // voient nulle part — ni dans l'arbre en Assembler, ni dans le contenu en lecture seule d'un composant — et
+    // partent avec leur copie quand la quantité baisse.
+    doc.sketches=[];doc.features=[];doc.esq3d=[];doc.cgeo=[];doc.bodies=[];occCkClear();tlMark=null;
+    const s3={id:'e3_src',name:'Chemin 3D',visible:true,cao:true,pts:{},lines:[],ents:[],rels:[],dims:[],seq:1};doc.esq3d.push(s3);
+    e3AddLine(s3,[0,0,0],[30,0,0]);e3AddLine(s3,[30,0,0],[30,0,40]);
+    const p3=mk('sk_p3',[0,1,0],[0,0,1],[1,0,0],[0,0,0]);p3.points.c={x:0,y:0};p3.entities.push({id:'C3',t:'circle',pc:'c',r:3});doc.sketches.push(p3);
+    doc.features=[{id:'sw_3',type:'sweep',name:'Balayage 3D',sketchId:'sk_p3',pathId:'e3_src',op:'add',visible:true}];
+    const rp3={id:'rp3',type:'repeat',name:'R3',q:1,base:['sw_3'],children:[],visible:true,mode:'lin',copies:3,dist:50,axis:'Y'};
+    doc.features.push(rp3);repGenChildren(rp3);
+    const k3=doc.features.filter(f=>f.repeatId===rp3.id),c3=()=>e3List().filter(s=>s.rep);
+    out.e3={copies:c3().length,cachees:c3().every(s=>s.visible===false),valides:k3.length===3&&k3.every(k=>sweepCheck(k).ok),
+      chemins:new Set(k3.map(k=>k.pathId)).size,noms:c3().map(s=>s.name).join(' | ')};
+    const plat=L=>JSON.stringify(L,(k,v)=>typeof v==='function'?undefined:v);
+    const vues=t=>({src:/Chemin 3D/.test(t.replace(/Chemin 3D \(rép \d+\)/g,'')),rep:(t.match(/\(rép \d+\)/g)||[]).length,n:(/Esquisses <span[^>]*>\((\d+)\)/.exec(t)||[])[1]||null});
+    {const L=[];treeCompContent(L,{path:['oc_x']},{name:'Tube',doc},0);out.e3.lecture=vues(plat(L));}
+    {const a0=asm,m0=asmMode;asm=null;
+      try{asmEnsure();asmNewComp('Autre');asmMode='asm';out.e3.asm=vues(plat(treeModel()));}
+      catch(e){out.e3.asm={err:String(e&&e.message||e)};}
+      finally{asmMode=m0;asm=a0;}}
+    rp3.copies=1;repGenChildren(rp3);
+    out.e3.reduc={e3:e3List().length,orphelines:c3().filter(s=>!swE3User(s.id)).length,plat:doc.sketches.length,kids:doc.features.filter(f=>f.repeatId===rp3.id).length};
+    repRemoveRepeat(rp3);out.e3.suppr=e3List().map(s=>s.id).join();
     return out;`;
   const o=await vm.runInContext('(async()=>{'+body+'})()',ctx);
   const near=(a,b)=>a!=null&&Math.abs(a-b)<=1e-3*Math.max(1,Math.abs(b));
@@ -123,6 +146,11 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
   A(o.cut.une>100&&near(o.cut.deux,2*o.cut.une),'découpe répétée : '+o.cut.deux+' enlevés = 2 × '+o.cut.une);
   A(o.sani&&near(o.recharge.v,30000),'fichier rechargé : esquisses conservées, volume '+o.recharge.v);
   A(typeof o.apercu==='number'&&o.apercu>=1,'aperçu rouge : volume balayé affiché ('+o.apercu+')');
+  A(o.e3.copies===3&&o.e3.chemins===3&&o.e3.cachees&&o.e3.valides,'chemin en esquisse 3D répété ×4 : 3 copies du chemin, cachées, balayages valides ('+o.e3.noms+')');
+  A(o.e3.lecture.src&&o.e3.lecture.rep===0&&o.e3.lecture.n==='2','contenu d’un composant en lecture seule : le chemin 3D d’origine seulement (copies montrées : '+o.e3.lecture.rep+', « Esquisses ('+o.e3.lecture.n+') », attendu 2)');
+  A(o.e3.asm&&!o.e3.asm.err&&o.e3.asm.src&&o.e3.asm.rep===0,'arbre en Assembler : le chemin 3D d’origine seulement (copies montrées : '+(o.e3.asm.err||o.e3.asm.rep)+')');
+  A(o.e3.reduc.kids===1&&o.e3.reduc.e3===2&&o.e3.reduc.orphelines===0&&o.e3.reduc.plat===2,'quantité réduite à 2 : les copies de chemin 3D retirées partent ('+o.e3.reduc.e3+' esquisses 3D restantes, attendu 2 ; '+o.e3.reduc.orphelines+' sans fonction ; '+o.e3.reduc.plat+' esquisses à plat, attendu 2)');
+  A(o.e3.suppr==='e3_src','répétition supprimée : reste le chemin 3D d’origine ('+o.e3.suppr+')');
   if(ko){console.log('\n*** '+ko+' PROBLEME(S) ***');process.exit(1);}
   console.log('\n*** TOUT PASSE ***');
 })().catch(e=>{console.log('FATAL',String((e&&e.stack)||e).slice(0,1200));process.exit(1);});

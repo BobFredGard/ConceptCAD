@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.35.0';
+const APP_VER='V1.35.1';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -444,7 +444,7 @@ const PARCOURS_VER='2026-12-18-003';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-21-001'; // V1.34.2 : projetée cherchée à la place de son esquisse quand son arête est supprimée plus loin — V1.31.2 : coque des peaux lisses (lissage et congés) — V1.31.0 : lissage guidé, peau plus près des guides aux deux bouts — V1.25.1 : toutes les dents de tôlerie rentrées — V1.25.0 : dents de tôlerie tout le long du bord, retrait de soudure — V1.24.0 : tôlerie d'une coque, plis à arête vive corrigés — V1.7.53 : faces déjà supprimées avant, plus cherchées ailleurs — V1.4.1 : sortie de fraise refaite sans le bout bouché quand le chanfrein du noyau résiste aux booléens, arrêt à 0,05 mm de la paroi — V1.4.0 : cylindres empilés recollés seulement bordés sur tout leur tour (occPlaneSeams) — V1.3.51 : sortie de fraise allégée (bouts en une fois) — V1.3.50 : chanfrein arrêté avant une paroi (occChanfreinSortie) — V1.3.49 : chaînes de congés/chanfreins l'une après l'autre (occFilletSeq), projetée revenue de sa jumelle (projJumelleRepare) — avant : V1.3.9 congé tangent à une face arrondie
+const FORMES_VER='2026-12-21-002'; // V1.35.1 : coque du Maillage à l'épaisseur demandée, congé d'une grosse pièce validé après l'aperçu = rejeu direct, pli de tôle à 180°
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -2211,6 +2211,10 @@ Fait partie d'un composant lié	Part of a linked component
 Position : {} · Z : {}	Position: {} · Z: {}
 Occurrence	Instance
 Lecture impossible : {}	Read impossible: {}
+Tri impossible : {}. Le fichier entier peut quand même être importé ({}) : la lecture sera longue	Sorting impossible: {}. The whole file can still be imported ({}): reading will take a long time
+Importer tout le fichier	Import the whole file
+{} arête(s) choisie(s) à la main introuvable(s) sur la pièce courante	{} hand-picked edge(s) not found on the current part
+une pièce n’est plus retrouvée, la tôle a été modifiée après la tôlerie : le déplié serait incomplet	a part can no longer be found, the sheet was changed after the sheet metal feature: the flat pattern would be incomplete
 Fichier illisible	Unreadable file
 Ce n'est pas un projet ConceptCAD	This is not a ConceptCAD project
 Ce fichier semble déjà présent dans l'assemblage (mêmes fonctions). Le réinsérer crée un composant INDÉPENDANT, dont les parcours FAO partagent leur cache avec l'autre. Pour répéter le même composant, utilisez plutôt « Occurrence ». Insérer quand même	This file already seems to be in the assembly (same features). Reinserting it creates an INDEPENDENT component, whose CAM toolpaths share their cache with the other one. To repeat the same component, use “Instance” instead. Insert anyway
@@ -12565,6 +12569,7 @@ Choisissez la zone dans l'onglet Géométrie (Zone : chaîne d'arêtes du bord d
 Aucune boucle : pas assez de place autour de la fraise Ø{} (il faut au moins {} mm de large) — prendre une fraise plus petite	No loop: not enough room around the Ø{} cutter (at least {} mm wide needed) — use a smaller cutter
 Fraise Ø{} à plus de 70 % de la largeur à ouvrir : les copeaux s'évacuent mal. Conseillé : une fraise de 50 à 70 % de la largeur de la rainure	Ø{} cutter over 70% of the width to open: chips evacuate poorly. Recommended: a cutter 50 to 70% of the slot width
 Matière que les boucles n'ont pas atteinte (coins serrés) : {} mm² — une reprise en « brut restant » avec une fraise plus petite la trouvera	Material the loops did not reach (tight corners): {} mm² — a “rest stock” operation with a smaller cutter will find it
+Calcul arrêté après 2 minutes : le parcours peut être incomplet. Réduisez la zone ou augmentez la prise de côté, puis régénérez	Calculation stopped after 2 minutes: the toolpath may be incomplete. Reduce the area or increase the stepover, then regenerate
 Le nom de l'assemblage « {} » ne commence pas par « {} » : rien n'est copié. Indiquer le début de son nom, ou laisser vide pour garder les mêmes noms	The assembly name “{}” does not start with “{}”: nothing is copied. Enter the start of its name, or leave empty to keep the same names
 Ces fichiers sont les originaux : ils ne seront pas remplacés. • {} Choisir un autre dossier, ou indiquer un nouveau début de nom (« {} » → autre nom)	These files are the originals: they will not be replaced. • {} Choose another folder, or enter a new name prefix (“{}” → other name)
 Document réparé : {} instance(s) en double, {} instance(s) orpheline(s), {} esquisse(s) d'instance abandonnée(s), {} répétition(s) plafonnée(s) à {} copies	Document repaired: {} duplicate instance(s), {} orphan instance(s), {} abandoned instance sketch(es), {} pattern(s) capped at {} copies
@@ -13451,6 +13456,8 @@ function buildScene(){
   camera.position.set(90,-90,90);
   renderer=new THREE.WebGLRenderer({canvas:$('viewport'),antialias:true,powerPreference:'high-performance'}); // V0.8.8 : carte graphique dédiée (NVIDIA) plutôt que l'intégrée sur un portable hybride
   renderer.localClippingEnabled=true;
+  // V1.35.1 : carte graphique rendue après une perte — inscrit APRÈS le moteur, donc appelé après lui (98-rendu-vue)
+  try{$('viewport').addEventListener('webglcontextrestored',()=>{try{vEnvCarteRendue();}catch(e){}});}catch(e){}
   try{
     const dpr=(typeof window!=='undefined'&&window.devicePixelRatio)||1;
     renderer.setPixelRatio(Math.min(2,Math.max(1.25,dpr))); // arêtes nettes sur écran HiDPI
@@ -19174,6 +19181,9 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     try{if(d)d.delete();}catch(e){}
     if(!occCoqueValide(s)){try{s.delete();}catch(e){}s=null;parJonction=false;}
   }
+  // V1.35.1 : lot seul rendu avec sa plaque de jonction — le calcul complet aurait essayé « tout droit + bouts
+  // nets » ci-dessus (V1.7.35) et peut rendre un autre solide : c'est dit à l'appelant (20-60, aperçu rapide)
+  if(s&&bilan&&opts.lot&&parJonction)bilan.plaque=true;
   if(s)return s;
   if(opts&&opts.lot)return null; // lot seul (reprise NURBS, voir occFilletNurbs)
   let cur=base,done=0;
@@ -23313,7 +23323,9 @@ function occApplyXFillets(base,xfils){
   // V1.7.39 : aperçu d'une grosse pièce — la reprise NURBS (10 à 26 s sur Carter Droit) n'est tentée qu'à la
   // validation ; une chaîne de plus de 2 arêtes n'est essayée qu'en une passe (7 à 25 s arête par arête)
   let grosse=false;if(occApercuEnCours&&!rN){const F=occSubShapes(base,'TopAbs_FACE');grosse=F.length>OCC_LOCAL_FACES;occDispose(F);}
-  const court=grosse&&js.length>2&&!single;
+  // V1.35.1 : pas de passe unique quand le résultat est destiné au rejeu (rejeu de fond, occApercuPourRejeu) : elle
+  // peut garder une plaque de jonction que le rejeu direct remplace par des bouts nets — deux solides pour un document
+  const court=grosse&&js.length>2&&!single&&!occApercuPourRejeu;
   // V1.7.71 (Fred, MERLIN-43-004) : rayon plus large que la face voisine (bande) — tangent à l'autre face, fini sur
   // l'arête d'en face de la bande (20-63), arête vive ou dans l'angle. Essayé AVANT le noyau : au-dessus de la largeur
   // de la bande, le congé du noyau déborde sur la face suivante (R4 dans l'angle de MERLIN : +142 mm³ au lieu de 136).
@@ -23449,7 +23461,9 @@ function occApplyXFillets(base,xfils){
   if(manque.length)warns.push(`${lab} NON FAIT sur ${manque.length}/${js.length} arête(s), près de `+manque.slice(0,4).map(nomsPos).join(' ; ')+pourquoi);
   if(chamfer){let q=null;try{q=occChanfreinSortie(base,s,js,xfils,warns);}catch(e){q=null;}if(q&&q!==s){try{s.delete();}catch(e){}s=q;}}
   try{base.delete();}catch(e){}
-  return{shape:s,warnings:warns};
+  // V1.35.1 : aperçu rapide resté sur la plaque de jonction (bouts nets non essayés) → rapide : bon à montrer,
+  // jamais repris à la validation (20-70), qui refait le calcul complet
+  return court&&bilan.plaque?{shape:s,warnings:warns,rapide:true}:{shape:s,warnings:warns};
 }
 // V1.3.50 : CHANFREIN QUI BUTE SUR UNE PAROI → SORTIE DE FRAISE (Fred, 04/12, MERLIN-45-001 : « ces chanfreins qui
 // viennent mourir sur une face verticale. C'est in-usinable avec une fraise à chanfreiner. Du coup, et si on sortait
@@ -24644,6 +24658,7 @@ function occCkClear(){
   occCk=[];occCkWarn={};occCkEdges={};occCkDelM={};
   occToolCk.forEach(o=>{try{o.shape.delete();}catch(e){}try{if(o.thr)o.thr.delete();}catch(e){}});occToolCk=new Map();
   try{occFantomeMemo.forEach(o=>{try{o.dispose&&o.dispose();}catch(e){}});occFantomeMemo=new Map();}catch(e){}
+  try{apWkFondNon.clear();}catch(e){} // V1.35.1 : refus du calcul à part (21) oubliés avec les points de contrôle qu'ils visent
 }
 function skSig(sk){
   // Signature numerique d'une esquisse : base (position + axes), points, entites,
@@ -24801,6 +24816,11 @@ function featSig(f){
    identifiant ni noms). Une seule place ; la moindre différence = calcul normal. */
 let occApercuMemo=null; // {cle, shape, warnings, champs}
 let occApercuEnCours=false; // calcul d'aperçu : un refus n'est pas suivi de la recherche d'un rayon qui passe (20-60)
+// V1.35.1 : le congé validé était différent selon le chemin. L'aperçu d'une grosse pièce prend un raccourci (20-60 :
+// une seule passe, plaque de jonction gardée) ; son résultat était repris à « OK » et par les rejeux de fond, alors
+// que le rejeu direct pose des bouts nets (V1.7.35). Remède : ce résultat-là est marqué « rapide » et n'est plus
+// repris ; un calcul fait à part POUR le rejeu (rejeu de fond, 21) ne prend pas le raccourci.
+let occApercuPourRejeu=false;
 function occApercuCanon(v){
   if(Array.isArray(v))return v.map(occApercuCanon);
   if(v&&typeof v==='object'){const o={};Object.keys(v).sort().forEach(k=>{o[k]=occApercuCanon(v[k]);});return o;}
@@ -24814,31 +24834,34 @@ function occApercuSig(f){
 function occApercuOublie(){if(occApercuMemo){try{occApercuMemo.shape.delete();}catch(e){}occApercuMemo=null;}}
 const OCC_APERCU_CHAMPS=['_m','_miss','_err','_adj','_rate'];
 function occApercuChamps(f){
-  // ce que le calcul écrit sur la fonction (arêtes recalées, ancres, bilans)
-  const c={edges:(f.edges||[]).map(e=>e?JSON.parse(JSON.stringify({pos:e.pos,len:e.len,anchor:e.anchor})):null)};
+  // ce que le calcul écrit sur la fonction (arêtes recalées, ancres, noms, bilans)
+  // V1.35.1 : le nom de l'arête (se.nom, 20-60) n'était pas rapporté : un congé validé après son aperçu restait
+  // sans référence durable et se cherchait par ancre et position, comme dans un vieux document. Il revient ici.
+  const c={edges:(f.edges||[]).map(e=>e?JSON.parse(JSON.stringify({pos:e.pos,len:e.len,anchor:e.anchor,nom:e.nom})):null)};
   OCC_APERCU_CHAMPS.forEach(k=>{if(f[k]!==undefined)c[k]=JSON.parse(JSON.stringify(f[k]));});
   return c;
 }
 function occApercuPoseChamps(f,c){
-  (f.edges||[]).forEach((e,i)=>{const q=c.edges[i];if(e&&q)['pos','len','anchor'].forEach(k=>{if(q[k]!==undefined&&q[k]!==null)e[k]=JSON.parse(JSON.stringify(q[k]));});});
+  (f.edges||[]).forEach((e,i)=>{const q=c.edges[i];if(e&&q)['pos','len','anchor','nom'].forEach(k=>{if(q[k]!==undefined&&q[k]!==null)e[k]=JSON.parse(JSON.stringify(q[k]));});});
   OCC_APERCU_CHAMPS.forEach(k=>{if(c[k]!==undefined)f[k]=JSON.parse(JSON.stringify(c[k]));else delete f[k];});
 }
-function occApercuCalcule(cleEntree,f){
+function occApercuCalcule(cleEntree,f,pourRejeu){
   // f (hors document) calculée comme au rejeu, depuis le point de contrôle cleEntree.
   // → {shape (à libérer par l'appelant) | null, warnings, err} ; null : pas de point de contrôle, calcul impossible
+  // pourRejeu (V1.35.1) : résultat destiné à être repris par un rejeu de fond → calcul complet, sans raccourci
   const ck=cleEntree?occCkGet(cleEntree):null;if(!ck)return null;
   const cle=cleEntree+'§'+occApercuSig(f);
-  if(occApercuMemo&&occApercuMemo.cle===cle){const g=occShapeCopy(occApercuMemo.shape);if(g)return {shape:g,warnings:occApercuMemo.warnings.slice(),err:null};}
+  if(occApercuMemo&&occApercuMemo.cle===cle&&!(pourRejeu&&occApercuMemo.rapide)){const g=occShapeCopy(occApercuMemo.shape);if(g)return {shape:g,warnings:occApercuMemo.warnings.slice(),err:null};}
   const pertes=NOMS_PERTES;NOMS_PERTES=[];
   let r=null,cp=null;
   try{
     cp=nomsPartage(ck,occShapeCopy(ck));if(!cp)return null;
-    occApercuEnCours=true;
-    try{r=occApplyXFillets(cp,[f]);}finally{occApercuEnCours=false;}
+    occApercuEnCours=true;occApercuPourRejeu=!!pourRejeu;
+    try{r=occApplyXFillets(cp,[f]);}finally{occApercuEnCours=false;occApercuPourRejeu=false;}
     if(!r||!r.shape||r.shape===cp){return {shape:null,warnings:(r&&r.warnings)||[],err:f._err||null};}
     // V1.7.40 : les noms qui manquent sont complétés à la reprise (OK), pas pendant l'aperçu (0,75 s sur Carter Droit)
     // noms perdus pendant le calcul : le rejeu les dira, rien n'est gardé
-    if(!NOMS_PERTES.length){occApercuOublie();const g=nomsPartage(r.shape,occShapeCopy(r.shape));if(g)occApercuMemo={cle,shape:g,warnings:r.warnings.slice(),champs:occApercuChamps(f)};}
+    if(!NOMS_PERTES.length){occApercuOublie();const g=nomsPartage(r.shape,occShapeCopy(r.shape));if(g){occApercuMemo={cle,shape:g,warnings:r.warnings.slice(),champs:occApercuChamps(f)};if(r.rapide)occApercuMemo.rapide=true;}}
     return {shape:r.shape,warnings:r.warnings,err:null};
   }catch(e){return null;}
   finally{NOMS_PERTES=pertes;if(cp&&(!r||r.shape===cp)){try{cp.delete();}catch(e){}}}
@@ -24988,13 +25011,16 @@ function* occReplayBodyGen(bid,list){
         try{result.delete();}catch(e){}result=cpX;
         const w=occCkWarn[ckKey];if(w&&w.length)msgs.push(...w.map(x=>`${f.name} : ${x}`));
         const sv=occCkEdges[ckKey];
-        if(sv&&Array.isArray(f.edges)&&sv.length===f.edges.length)f.edges.forEach((e,i)=>{if(e&&sv[i]){if(sv[i].pos)e.pos=sv[i].pos.slice();if(sv[i].len!=null)e.len=sv[i].len;}});
+        // V1.35.1 : le nom de l'arête revient aussi (seulement s'il manque, comme au calcul) — dans le navigateur le
+        // congé est calculé sur une copie du document (recalcul de fond, 31) et le vrai document ne passe qu'ici
+        if(sv&&Array.isArray(f.edges)&&sv.length===f.edges.length)f.edges.forEach((e,i)=>{if(e&&sv[i]){if(sv[i].pos)e.pos=sv[i].pos.slice();if(sv[i].len!=null)e.len=sv[i].len;if(sv[i].nom&&!e.nom)e.nom=sv[i].nom;}});
         if(sv&&sv.rate)f._rate=JSON.parse(JSON.stringify(sv.rate));else delete f._rate;
         return;
       }
       // V1.7.39 : même fonction, même entrée que l'aperçu qui vient d'être montré → son résultat
       const cA=ckPre+'§'+occApercuSig(f);
-      const mA=occApercuMemo&&occApercuMemo.cle===cA?occApercuMemo:typeof apWkFondPrend==='function'?apWkFondPrend(cA):null; // V1.7.48 : ou calculé à part pour ce rejeu de fond
+      // V1.35.1 : un aperçu « rapide » (plaque gardée, bouts nets non essayés) n'est pas repris : calcul complet
+      const mA=occApercuMemo&&occApercuMemo.cle===cA&&!occApercuMemo.rapide?occApercuMemo:typeof apWkFondPrend==='function'?apWkFondPrend(cA):null; // V1.7.48 : ou calculé à part pour ce rejeu de fond
       const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
       let r;
       if(mA){if(mA===occApercuMemo)occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
@@ -25014,7 +25040,7 @@ function* occReplayBodyGen(bid,list){
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       const finX=()=>{
         if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
-        occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
+        occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null,nom:e.nom||null}:null); // V1.35.1 : nom
         if(f._rate)occCkEdges[ckKey].rate=JSON.parse(JSON.stringify(f._rate));
         occCkPut(ckKey,()=>occShapeCopy(result));
       };
@@ -25170,6 +25196,10 @@ function* occReplayBodyGen(bid,list){
       }
       const snapC=nomsInstantane(result); // recette BSpline, réparation : pas d'historique
       const r=occApplyCoque(result,f);
+      // V1.35.1 : la tôlerie note sur la fonction ce que son calcul a trouvé (_base, _pieces, _ep, _err) : son empreinte change.
+      // Point de contrôle rangé sous l'empreinte d'après, comme les congés (V0.89.2) — sinon le rejeu suivant refaisait la tôlerie
+      // et tout l'aval, et un solide repris plus tard pouvait l'être avec les notes d'un autre (déplié sans ses parois).
+      {const sigS=ckPre+featSig(f)+';';if(sigS!==ckKey)ckKey=sigS;}
       nomsCompleter(r.shape,null,snapC);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
@@ -27002,13 +27032,14 @@ function apWkMain(){
         return;
       }
       const f=m.f;
-      const R=occApercuCalcule(m.sig,f);
+      const R=occApercuCalcule(m.sig,f,!!m.fond); // V1.35.1 : rejeu de fond → calcul complet (20-70)
       if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
       if(!R)throw new Error('calcul impossible');
       const r={t:'fin',n:m.n,cle:m.sig+'§'+m.fs,warnings:R.warnings||[],err:R.err||null,ms:Date.now()-t0};
       if(R.shape){
         if(!occApercuMemo)throw new Error('noms perdus'); // le rejeu les dira : calcul sur la page
         r.champs=occApercuMemo.champs;
+        r.rapide=!!occApercuMemo.rapide; // V1.35.1 : aperçu rapide, à ne pas reprendre à la validation
         r.noms=NOMS_TABLES.get(occApercuMemo.shape)||null;
         r.brep=occBinWrite(occApercuMemo.shape);
         try{R.shape.delete();}catch(e){}
@@ -27097,7 +27128,8 @@ function apWkFondDemande(sig,f,shape){
   try{
     if(occCkGet(sig+featSig(f)+';'))return false;
     const fs=occApercuSig(f),cle=sig+'§'+fs;
-    if(apWkSur.has(cle)||apWkFondNon.has(cle)||apWkFondRes.has(cle)||(occApercuMemo&&occApercuMemo.cle===cle))return false;
+    // V1.35.1 : un aperçu « rapide » ne vaut pas résultat → le calcul complet est demandé au worker
+    if(apWkSur.has(cle)||apWkFondNon.has(cle)||apWkFondRes.has(cle)||(occApercuMemo&&occApercuMemo.cle===cle&&!occApercuMemo.rapide))return false;
     if(!(apWkFond&&apWkFond.cle===cle)){
       if(!occCkGet(sig)||!apWkPossible(shape))return false;
       if(apWk&&apWk.job&&apWk.job.fond){const u=apWkAttente;apWkArret();apWkAttente=u;} // demande d'avant, plus utile
@@ -27132,7 +27164,8 @@ function apWkFondCoupe(sig,ck,f,shape,outil){
 function apWkFondPrend(cle){const m=apWkFondRes.get(cle);if(m)apWkFondRes.delete(cle);return m||null;}
 function apWkFondFini(cle,m){
   if(apWkFond&&apWkFond.cle===cle)apWkFond=null;
-  if(!m){apWkFondNon.add(cle);return;}
+  // V1.35.1 : ces clés (toute l'empreinte du début du fil) s'entassaient pour la session ; pas plus que de points de contrôle
+  if(!m){apWkFondNon.add(cle);while(apWkFondNon.size>occCkMax())apWkFondNon.delete(apWkFondNon.values().next().value);return;}
   apWkFondRes.set(cle,m);
   while(apWkFondRes.size>2){const k=apWkFondRes.keys().next().value;try{apWkFondRes.get(k).shape.delete();}catch(e){}apWkFondRes.delete(k);}
 }
@@ -27233,7 +27266,7 @@ function apWkMsg(me,m){
       if(!s)apWkSur.add(cle);
       else{
         if(m.noms)NOMS_TABLES.set(s,m.noms);
-        occApercuOublie();occApercuMemo={cle,shape:s,warnings:m.warnings,champs:m.champs};
+        occApercuOublie();occApercuMemo={cle,shape:s,warnings:m.warnings,champs:m.champs};if(m.rapide)occApercuMemo.rapide=true;
         apWkVue=m.vue?Object.assign({cle},m.vue):null;
       }
     }else apWkEchec={cle,warnings:m.warnings,err:m.err};
@@ -30495,8 +30528,10 @@ function repGenChildren(rp){
     Object.keys(rp.bodyMap).forEach(k=>{const b=rp.bodyMap[k];if(usedBodies.has(b))return;delete rp.bodyMap[k];repDropBody(b);});
     if(!Object.keys(rp.bodyMap).length)delete rp.bodyMap;
   }
-  return kids.length;
+  // V1.35.1 : placé après le « return », ce ménage n'était jamais fait — les copies de chemin 3D d'un exemplaire
+  // retiré (quantité réduite, case enlevée) restaient dans le fichier ; dropSketch ne traite que les esquisses à plat
   swE3Menage();
+  return kids.length;
   }finally{repGenBusy=false;}
 }
 function repRemoveRepeat(rp){
@@ -32845,7 +32880,9 @@ function treePlacer(){
     one(null,on,'<span class="pdot" style="background:#fff;box-shadow:0 0 0 2px #1c1c1e inset"></span>','Repère du composant : cible d’un alignement · clic = la vue tourne autour');
     (c.doc.cgeo||[]).forEach(k=>{if(k&&k.kind==='frame')one(k.id,k.name,'<span>⌖</span>','Repère de construction du composant : cible d’un alignement · clic = la vue tourne autour');});
   }
-  e3List(c.doc).forEach(s=>treeEsq3dRow(L,s,asm.path.slice(),0)); // V1.12.1 : le squelette du bâti reste visible en Assembler
+  // V1.35.1 : sans les copies d'une répétition (rep) — elles étaient listées « … (rép 1) » et le double-clic menait à
+  // leur édition (e3Open ne les refuse pas) ; l'arbre de la pièce (e3Vues) ne les a jamais montrées
+  e3List(c.doc).filter(s=>!s.rep).forEach(s=>treeEsq3dRow(L,s,asm.path.slice(),0)); // V1.12.1 : le squelette du bâti reste visible en Assembler
   // V1.8.19 : pièce restée seule dans un STEP du composant lui-même (le corps du vérin, son piston sorti) — 90-35
   if(typeof importPieceSeuleRow==='function')(c.doc.features||[]).forEach(f=>{if(f&&f.type==='import')importPieceSeuleRow(L,f,0,asm.path.slice());});
   if(!c.occ.length)L.push({lvl:0,cls:'tnode',html:'<span class="nm" style="color:var(--muted)">Aucun composant : « Nouveau composant » ou « Insérer ».</span>'});
@@ -33301,7 +33338,7 @@ function treeCompContent(L,inst,c,lv){
   if(CG.length)ro(0,'📐','Construction','('+CG.length+')',true);
   const F=D.features||[];
   const sks=(D.sketches||[]).filter(s=>!(F.some(f=>f.repeatId&&skUsedBy(f,s.id))&&!F.some(f=>!f.repeatId&&skUsedBy(f,s.id))));
-  const e3=e3List(D);
+  const e3=e3List(D).filter(s=>!s.rep); // V1.35.1 : sans les copies d'une répétition, comme les esquisses à plat ci-dessus
   if(sks.length+e3.length){ro(0,'✏️','Esquisses','('+(sks.length+e3.length)+')',true);e3.forEach(s=>treeEsq3dRow(L,s,inst.path,lv+1));sks.forEach(s=>ro(1,'✏️',s.name));}
   const B=(D.bodies||[]).length?D.bodies:[{id:'b1',name:'Corps 1'}];
   const ids=B.map(b=>b.id),bOf=f=>ids.indexOf(f.body)>=0?f.body:ids[0];
@@ -34641,6 +34678,10 @@ function asmPush(label,docIds){
   while(asmUndoStack.length>ASM_UNDO_MAX)asmUndoStack.shift();
   asmRedoStack.length=0;
 }
+// V1.35.1 : un geste (attraper, manipulateur) prend son étape au départ, ce qui vide la pile du rétablir ; abandonné ou sans effet,
+// seule son étape était retirée et Ctrl+Y ne rendait plus rien. asmGestePush garde cette pile, asmGesteRendu la remet avec le retrait.
+function asmGestePush(label){const r=asmRedoStack.slice();asmPush(label);return r;}
+function asmGesteRendu(r){asmUndoStack.pop();if(r&&r.length&&!asmRedoStack.length)asmRedoStack.push(...r);}
 function asmUndoFirst(redo){
   // Mode pièce : la dernière opération est-elle une opération d'assemblage qui a modifié ce
   // document ? (sinon Ctrl+Z reste l'annulation du document)
@@ -38980,9 +39021,9 @@ function asmGrabStart(D){
   let S=asmGrabOpen(h.occ,h.P);
   if(S.non!==undefined){if(S.non)asmGrabSay(S.non);return false;}
   if(asmAnim)asmAnimStop();
-  asmPush('déplacer « '+S.o.name+' »');
+  D.redo=asmGestePush('déplacer « '+S.o.name+' »'); // V1.35.1 : ce qu'on pouvait rétablir revient si le geste est abandonné ou sans effet
   S=asmGrabOpen(h.occ,h.P); // asmPush a pu remettre l'état réel (marqueur de l'historique, 48-assemblage-historique)
-  if(S.non!==undefined){asmUndoStack.pop();asmGrabSay(S.non);return false;}
+  if(S.non!==undefined){asmGesteRendu(D.redo);asmGrabSay(S.non);return false;}
   D.occ=h.occ;D.M=S.M;D.gL=S.gL;D.Lr=S.Lr;D.P=h.P;D.ph=asmGrabPhoto(S.M.owner);
   D.fr0=S.o.fr;D.libre=asmGrabKind(S.o)==='free';
   if(D.libre)asmMoveRefOf(S.o); // champs Distance du panneau
@@ -39045,7 +39086,7 @@ function asmGrabEnd(annuler){
   try{controls.enabled=D.ctl!==false;renderer.domElement.style.cursor='';}catch(e){}
   if(annuler)asmGrabRetour(D.ph);
   if(annuler||!asmGrabDiffere(D.ph)){ // rien n'a bougé : pas d'étape d'annulation
-    asmUndoStack.pop();
+    asmGesteRendu(D.redo);
     try{asmDraw();renderTree();renderProps();docUndoUI();}catch(e){}
     if(annuler)asmGrabSay('Déplacement annulé.');
     return;
@@ -40179,7 +40220,7 @@ function asmGizmoDown(e){
   if(asmMovable(o))asmMoveRefOf(o); // position de départ des champs Distance / Angle
   if(gz.kind==='move')asmDrag.t0=asmAxisParam(ray,O,a);
   else{const p=asmPlaneHit(ray,O,a);asmDrag.p0=p?p.sub(O):null;}
-  asmPush((gz.dof?'piloter « ':gz.kind==='move'?'déplacer « ':'tourner « ')+o.name+' »');
+  asmDrag.redo=asmGestePush((gz.dof?'piloter « ':gz.kind==='move'?'déplacer « ':'tourner « ')+o.name+' »'); // V1.35.1 : un simple clic ne fait plus perdre ce qu'on pouvait rétablir
   try{controls.enabled=false;}catch(err){}
   window.addEventListener('pointermove',asmGizmoMove,true);
   window.addEventListener('pointerup',asmGizmoUp,true);
@@ -40222,7 +40263,7 @@ function asmGizmoUp(){
   // simple clic, ou geste revenu au point de départ : pas d'étape d'annulation
   const o=asmOcc(D.occ);
   const same=o&&JSON.stringify(o.fr)===JSON.stringify(D.fr0)&&(!D.dof||JSON.stringify((o.align&&o.align.q)||{})===JSON.stringify(D.q0||{}));
-  if(!D.moved||same){asmUndoStack.pop();try{asmDraw();}catch(e){}return;}
+  if(!D.moved||same){asmGesteRendu(D.redo);try{asmDraw();}catch(e){}return;}
   // pièce libre : les champs Distance / Angle du panneau suivent le geste
   if(o&&!D.dof&&asmMovable(o)&&!(Array.isArray(o.cons)&&o.cons.length)){const M=asmMoveRefOf(o);const k=D.kind==='move'?D.ax:3+D.ax,v=D.kind==='move'?D.d:D.sd;if(isFinite(v))M.v[k]=+(M.v[k]+v).toFixed(9);}
   try{asmDraw();}catch(e){} // lignes de champ de plusieurs aimants : pleine finesse une fois posé (48-aimants-interface)
@@ -60938,7 +60979,9 @@ function e3rSync(sk){
         else if(e.t==='pt'){n.t='pt';n.a=pt(e.a);if(n.a===e.a)return;}
         else if(e.t==='text'){Object.assign(n,{t:'text',o:pt(e.o),x:pt(e.x,true),y:pt(e.y,true),str:e.str,h:e.h});if(e.font)n.font=e.font;}
         else if(e.t==='spline'){ // forme exacte : mêmes pôles, mêmes nœuds (poignées comprises)
-          n.t='spline';n.mode='ctrl';
+          // V1.35.1 : clés posées dans l'ordre de la relecture (e3cEntClone : t, pts, mode) ; « mode » avant « pts » changeait l'empreinte
+          // du tracé (swE3Sig, donc celle du document et la clé du balayage) à la réouverture, puis encore à la première retouche
+          n.t='spline';n.pts=null;n.mode='ctrl';
           if(e.mode==='ctrl'){const m=e.pts.length-1;n.pts=e.pts.map((p,i)=>pt(p,!!e.knots&&i>0&&i<m));if(e.closed)n.closed=true;if(e.knots){n.knots=e.knots.slice();n.deg=e.deg;}}
           else{const f=e3cFit(sk,e);if(!f)return;const m=f.P.length-1;n.pts=f.P.map((q,i)=>i===0?pt(e.pts[0]):i===m?pt(e.closed?e.pts[0]:e.pts[e.pts.length-1]):pose(e.id+'#'+i,q,true));n.knots=f.U.slice();n.deg=f.p;}
         }else return;
@@ -61612,7 +61655,7 @@ function e3Open(id,cao){
   if(fresh){docPushUndo('esquisse 3D');s=e3New(doc);s.at=cgAtNow();if(cao){s.cao=true;s.ents=[];s.rels=[];s.dims=[];}doc.esq3d=e3List().concat([s]);c3Dirty();}
   else if(s.visible===false){s.visible=true;c3Dirty();}
   e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,tool:null,pick:[],selD:null,T:null,selL:null,trail:[],ev:null,drag:null,sig0:batSkSig(s)};
-  if(s.cao)e3cInit(e3Mode,fresh);e3Mode.sig3=swE3Sig(s);
+  if(s.cao){e3cInit(e3Mode,fresh);e3sNote(s);}e3Mode.sig3=swE3Sig(s);
   sel={kind:'sketch3d',id:s.id};treeSel=[];
   try{clearHover();}catch(e){}
   e3BarMake();if(e3m())e3mOpen();renderTree();renderProps();e3Refresh();
@@ -63016,6 +63059,10 @@ function e3sSuivre(){ // à chaque rejeu, une fois les esquisses à plat en plac
   });
   E3S_MEM.set(doc,N);return ch;
 }
+function e3sNote(s){ // V1.35.1 : esquisse 3D rouverte : sa place de départ en mémoire (une annulation sans rejeu la laissait fausse), pour que ce qui y est accroché suive quand on la quitte
+  let M=E3S_MEM.get(doc);if(!M)E3S_MEM.set(doc,M={P:new Map(),S:{}});
+  e3sPoints3(s).forEach(([k,p])=>M.P.set(k,p));M.S[s.id]=swE3Sig(s);
+}
 function e3sHerite(c){const M=E3S_MEM.get(doc);if(M)E3S_MEM.set(c,{P:new Map(M.P),S:Object.assign({},M.S)});return c;} // copie du document (rejeu de fond)
 
 /* ═══════════════ 60-trim-et-souris.js — trim et souris ═══════════════ */
@@ -63831,6 +63878,9 @@ svg.addEventListener('pointerdown',e=>{
   if(skTool==='trim'){
     const ent=nearestEntity(sk,wx,wy,SK_PICKX,true);
     if(!ent){skStatus('Ajuster : cliquez un tronçon de ligne, d’arc, de cercle ou de spline près d’une intersection.');return;}
+    // V1.35.1 : copie d'une répétition — refusée (trimEntity ne touche à rien, il rend la raison) AVANT de prendre l'étape
+    // d'annulation : elle restait vide, le Ctrl+Z suivant ne faisait rien et ce qu'on pouvait rétablir était perdu
+    if(ent.rep){skStatus(trimEntity(sk,ent,wx,wy));return;}
     skPushUndo();const av=skRepIds(sk);skStatus(trimEntity(sk,ent,wx,wy));skRepAdopte(sk,[ent.id],av);afterEdit();return;
   }
   if(skTool==='rep'){skRepClick(sk,wx,wy);return;} // Répétition (50-esquisse-99)
@@ -66441,7 +66491,18 @@ function swE3Utiles(d){ // esquisses 3D d'un document qui portent un balayage �
   return L.length?L.map(s=>[s.id,swE3Sig(s)]):null;
 }
 function swE3Suit(id){ // l'esquisse 3D id vient de changer : la pièce suit si elle porte un balayage
-  if(!swE3User(id)&&!skpE3Sert(id))return false;markDirty();rebuild();return true;
+  // V1.35.1 : le suivi (e3sSuivre) ne tournait qu'au rejeu : sans balayage dessus, l'esquisse 3D accrochée à celle-ci restait en place
+  // (pour de bon si on enregistrait avant). Il tourne dès qu'on la quitte ; la pièce se refait si une esquisse qui a suivi la porte.
+  // Il fait partie de la retouche (docBaseSync) : relevé à part par le filet de l'annulation, le premier Ctrl+Z ne ramenait que l'esquisse qui a suivi.
+  let net=false; // rien d'autre n'attend d'être relevé : le suivi (et la pièce refaite) peut rejoindre l'état de référence
+  if(!swE3User(id)&&!skpE3Sert(id)){
+    const u=JSON.stringify(swE3Utiles(doc));let suivi=false;
+    try{docCheckpoint();net=docSnap()===docBase;}catch(e){} // ce qui attendait encore devient d'abord sa propre étape
+    try{suivi=e3sSuivre();}catch(e){}
+    if(!suivi)return false;
+    if(u===JSON.stringify(swE3Utiles(doc))){if(net)try{docBaseSync();}catch(e){}c3Dirty();return false;}
+  }
+  markDirty();rebuild();if(net)try{docBaseSync();}catch(e){}return true;
 }
 function swE3Path(s,near){const c=e3cChaine(s,near?[near.x,near.y,near.z]:null);return c.err?c:Object.assign(c,{e3:s});}
 function swE3Start(p){ // départ en monde, comme sweepStart3
@@ -67830,20 +67891,56 @@ function mlAffinee(f,dec){
   if(!M.P.length||!M.F.length)throw new Error('la cage est vide');
   mlTopo(M.P,M.F);
   if(mlVolume(M.P,M.F)<0)M.F=M.F.map(q=>q.slice().reverse());
-  if(dec)M.P=mlDecale(M.P,M.F,dec);
   if(f.passe)M=mlPasse(M);
   let niv=mlNiv(f);if(!niv&&M.F.some(q=>q.length!==4))niv=1;
   if(M.F.reduce((s,q)=>s+q.length,0)/4*Math.pow(4,niv)>ML_FACES_MAX)throw new Error('cage trop fine pour ce niveau de lissage (plus de '+ML_FACES_MAX+' carreaux)');
   for(let i=0;i<niv;i++)M=mlSubdiv(M);
+  if(dec)M=mlDecale(M,dec);
   return M;
 }
-// Cage décalée vers l'intérieur de d (le long des normales moyennes) : paroi d'une coque
-function mlDecale(P,F,d){
-  const N=P.map(()=>[0,0,0]);
-  F.forEach(q=>{const n=[0,0,0],m=q.length;
-    for(let i=0;i<m;i++){const a=P[q[i]],b=P[q[(i+1)%m]];n[0]+=(a[1]-b[1])*(a[2]+b[2]);n[1]+=(a[2]-b[2])*(a[0]+b[0]);n[2]+=(a[0]-b[0])*(a[1]+b[1]);}
-    const l=Math.hypot(n[0],n[1],n[2])||1;q.forEach(v=>{N[v][0]+=n[0]/l;N[v][1]+=n[1]/l;N[v][2]+=n[2]/l;});});
-  return P.map((p,i)=>{const n=N[i],l=Math.hypot(n[0],n[1],n[2])||1;return[p[0]-n[0]/l*d,p[1]-n[1]/l*d,p[2]-n[2]/l*d];});
+// Cage (affinée, à quatre côtés) dont la peau est celle de M rentrée de d : paroi d'une coque.
+// V1.35.1 : la cage brute reculait de d le long de la moyenne des normales de ses faces — paroi de 0,58 d aux coins vifs,
+// de 0,5 à 0,8 d sur une forme lissée. C'est maintenant la PEAU qui recule de d, perpendiculairement à elle-même, en chaque
+// point de la cage affinée (à un pli : de d de chaque côté du pli) ; la cage rendue est celle dont la peau passe par ces points.
+const ML_COIN=[[0,1,5,4],[3,7,6,2],[15,14,10,11],[12,8,9,13]]; // par coin de carreau : le coin, le bord vers le point suivant, l'intérieur, le bord vers le précédent
+function mlDecale(M,d){
+  const{P,F,K}=M,E=mlTopo(P,F),VF=mlVoisins(P,F,K).VF,Q=mlCarreaux(M),C=[],X=[],XM=[];
+  P.forEach((p,v)=>{
+    const L=VF[v],x=[0,0,0],xm=[0,0,0];let c=p;
+    if(L.length){
+      c=Q[L[0][0]][ML_COIN[L[0][1]][0]];
+      // normale de la peau au coin de chaque carreau ; les carreaux qu'aucun pli ne sépare forment un même côté
+      const g=L.map((y,i)=>i),top=i=>{while(g[i]!==i)i=g[i];return i;};
+      const N=L.map((y,i)=>{const q=F[y[0]],k=ML_COIN[y[1]],R=[1,2,3].map(j=>{const t=Q[y[0]][k[j]];return[t[0]-c[0],t[1]-c[1],t[2]-c[2]];}),n=[0,0,0];
+        [q[(y[1]+1)%4],q[(y[1]+3)%4]].forEach(w=>{const e=mlCle(v,w);if(K.has(e))return;const o=E.get(e).f,j=L.findIndex(z=>z[0]===(o[0]===y[0]?o[1]:o[0]));if(j>=0)g[top(i)]=top(j);});
+        for(let j=0;j<2;j++){const a=R[j],b=R[j+1];n[0]+=a[1]*b[2]-a[2]*b[1];n[1]+=a[2]*b[0]-a[0]*b[2];n[2]+=a[0]*b[1]-a[1]*b[0];}
+        const l=Math.hypot(n[0],n[1],n[2]);if(l>1e-12)for(let j=0;j<3;j++)xm[j]-=n[j]/l;
+        return n;});
+      const lx=Math.hypot(xm[0],xm[1],xm[2]);for(let j=0;j<3;j++)xm[j]=lx>1e-9?d*xm[j]/lx:0; // recul de d le long de la normale moyenne
+      const S=new Map();L.forEach((y,i)=>{const t=top(i),s=S.get(t)||[0,0,0];s[0]+=N[i][0];s[1]+=N[i][1];s[2]+=N[i][2];S.set(t,s);});
+      const U=[],m=[0,0,0];S.forEach(n=>{const l=Math.hypot(n[0],n[1],n[2]);if(l>1e-12){const u=[n[0]/l,n[1]/l,n[2]/l];U.push(u);m[0]+=u[0];m[1]+=u[1];m[2]+=u[2];}});
+      const lm=Math.hypot(m[0],m[1],m[2]);
+      if(U.length&&lm>1e-9){ // le plus court déplacement qui recule chaque côté de d : exact pour un ou deux côtés, affiné pas à pas au-delà
+        const cs=Math.max(.25,U.reduce((t,n)=>t+(n[0]*m[0]+n[1]*m[1]+n[2]*m[2])/lm,0)/U.length);
+        for(let k=0;k<3;k++)x[k]=-d*m[k]/lm/cs;
+        if(U.length>2)for(let it=0;it<40;it++)U.forEach(n=>{const r=-d-(n[0]*x[0]+n[1]*x[1]+n[2]*x[2]);x[0]+=r*n[0];x[1]+=r*n[1];x[2]+=r*n[2];});
+      }
+    }
+    C.push(c);X.push(x);XM.push(xm);
+  });
+  // V1.35.1 : détail plus fin que la paroi (nervure, bord mince) — ses faces, une fois rentrées, se retournent, d'autant plus que le
+  // recul est exact (caisse de la Renault 4L d'exemple : découpes non valides). Là et sur les faces voisines, le recul revient à d le
+  // long de la normale moyenne, comme avant. Plus de la moitié des points dans ce cas : la forme entière est plus mince que la paroi.
+  const nf=A=>q=>{const n=[0,0,0];q.forEach((v,i)=>{const a=A(v),b=A(q[(i+1)%q.length]);n[0]+=(a[1]-b[1])*(a[2]+b[2]);n[1]+=(a[2]-b[2])*(a[0]+b[0]);n[2]+=(a[0]-b[0])*(a[1]+b[1]);});return n;};
+  const n0=F.map(nf(v=>C[v])),retournes=()=>{const B=new Set(),n1=nf(v=>[C[v][0]+X[v][0],C[v][1]+X[v][1],C[v][2]+X[v][2]]);
+    F.forEach((q,i)=>{const n=n1(q);if(n[0]*n0[i][0]+n[1]*n0[i][1]+n[2]*n0[i][2]<=0)q.forEach(v=>B.add(v));});return B;};
+  let B=retournes();
+  if(B.size*2>P.length)throw new Error('épaisseur trop forte');
+  for(let it=0;it<8&&B.size;it++){let n=0;F.forEach(q=>{if(q.some(v=>B.has(v)))q.forEach(v=>{if(X[v]!==XM[v]){X[v]=XM[v];n++;}});});if(!n)break;B=retournes();}
+  const T=P.map((p,v)=>[C[v][0]+X[v][0],C[v][1]+X[v][1],C[v][2]+X[v][2]]),P0=P.map((p,v)=>[p[0]+X[v][0],p[1]+X[v][1],p[2]+X[v][2]]);
+  const R=mlPasse({P:T,F,K},P0);
+  if(!(mlVolume(R.P,F)>0))throw new Error('épaisseur trop forte'); // paroi plus épaisse que la forme : le dedans se retourne
+  return R;
 }
 // Carreaux : 16 points de Bézier par face (rangée par rangée), bords communs aux voisins
 function mlCoins(P,F,VF,VK){ // points intérieurs de chaque face, et point de la PEAU sous chaque point de la cage
@@ -67857,12 +67954,16 @@ function mlCoins(P,F,VF,VK){ // points intérieurs de chaque face, et point de l
   return{B,C};
 }
 // « La peau passe par les points » : cage corrigée pas à pas jusqu'à ce que la peau touche chaque point donné
-function mlPasse(M){
-  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=T.map(p=>p.slice());
+// V1.35.1 : P0 = cage de départ (paroi d'une coque, mlDecale) ; on s'arrête alors dès que l'écart ne se réduit plus
+function mlPasse(M,P0){
+  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=(P0||T).map(p=>p.slice()),e0=Infinity;
   for(let it=0;it<60;it++){
     const C=mlCoins(P,F,VF,VK).C;let e=0;
-    P=P.map((p,i)=>{const d=[T[i][0]-C[i][0],T[i][1]-C[i][1],T[i][2]-C[i][2]];e=Math.max(e,Math.abs(d[0]),Math.abs(d[1]),Math.abs(d[2]));return[p[0]+d[0],p[1]+d[1],p[2]+d[2]];});
+    const D=P.map((p,i)=>{const d=[T[i][0]-C[i][0],T[i][1]-C[i][1],T[i][2]-C[i][2]];e=Math.max(e,Math.abs(d[0]),Math.abs(d[1]),Math.abs(d[2]));return d;});
+    if(P0&&e>.98*e0)break;
+    P=P.map((p,i)=>[p[0]+D[i][0],p[1]+D[i][1],p[2]+D[i][2]]);
     if(e<1e-4)break;
+    e0=e;
   }
   return{P,F,K};
 }
@@ -68046,8 +68147,11 @@ function mlNewOk(){
   faceEl.textContent='Maillage créé : '+f.name+' — cliquez un point de la cage et faites-le glisser.';
 }
 // Affiner la cage : chaque face devient quatre faces, la forme reste la même
+// V1.35.1 : peau qui PASSE par les points — la cage brute affinée a ses points rentrés, et la peau passait ensuite par eux
+// (la forme rétrécissait). On affine la cage corrigée (mlPasse), et les nouveaux points sont ceux de la peau.
 function mlCageAffinee(f){
-  const M=mlSubdiv(mlCage(Object.assign({},f,{niv:0}))),ax=mlAxe(f.sym);
+  let M=mlCage(Object.assign({},f,{niv:0}));const ax=mlAxe(f.sym);
+  if(f.passe){M=mlSubdiv(mlPasse(M));const V=mlVoisins(M.P,M.F,M.K);M.P=mlCoins(M.P,M.F,V.VF,V.VK).C;}else M=mlSubdiv(M);
   if(ax<0)return{pts:M.P,faces:M.F,plis:Array.from(M.K).map(k=>k.split('_').map(Number))};
   const moy=q=>q.reduce((s,v)=>s+M.P[v][ax],0)/q.length,map=new Map(),pts=[];
   const id=v=>{let i=map.get(v);if(i==null){i=pts.length;map.set(v,i);const p=M.P[v].slice();if(Math.abs(p[ax])<1e-6)p[ax]=0;pts.push(p);}return i;};
@@ -78709,13 +78813,20 @@ function tolDeplier(shape,f){
     const surPlan=(b,dp,L)=>b&&grande((L||pl).filter(q=>occDot3(q.n,b.n)>0.9999&&Math.abs(occDot3(occSub3(q.loops[0].segs[0].p[0],b.pos),b.n))<dp));
     const B=surPlan(f._base,0.01)||surPlan(f.base,0.01)||surPlan(f.base,1e9)||grande(pl);
     if(!B)throw tolErr('aucune face plane');
-    m.ep=(f.deja&&!f.detache&&tolEpaisseur(T,B))||+f.thick;
+    // V1.35.1 : fond détaché d'une pièce déjà en tôle — l'épaisseur n'est pas relue sur les pièces séparées, et f.thick est celle
+    // du jour de la validation : coque d'avant passée de 2 à 3 mm, déplié fait à 2. On prend celle du dernier rejeu (f._ep).
+    m.ep=(f.deja&&!f.detache&&tolEpaisseur(T,B))||+f._ep||+f.thick;
     const R=f._pieces||[];
     if(R.length<2)return tolDeplierPiece(m,B.i,f);
     const S=occSubShapes(shape,'TopAbs_SOLID').map(s=>{bin.push(s);const L=occSubShapes(s,'TopAbs_FACE');L.forEach(h=>bin.push(h));return pl.filter(q=>L.some(h=>h.IsSame(q.f)));}).filter(L=>L.length);
     if(S.length<R.length)throw tolErr('des pièces séparées ont été réunies après la tôlerie : dépliez avant de les souder');
     const reste=S.filter(L=>!L.includes(B)),P=[tolDeplierPiece(m,B.i,f)];
-    R.slice(1).forEach(r=>{let b=null,k=-1;reste.forEach((L,i)=>{const q=surPlan(r,0.01,L);if(q&&(!b||aire(q)>aire(b))){b=q;k=i;}});if(b){reste.splice(k,1);P.push(tolDeplierPiece(m,b.i,f));}});
+    // V1.35.1 : une pièce dont la face repère n'est plus à sa place (corps déplacé, face retaillée après la tôlerie) était laissée
+    // de côté sans rien dire. S'il reste juste autant de pièces que de repères perdus, ce sont elles (dépliées depuis leur plus
+    // grande face) ; sinon on ne sait plus laquelle est laquelle : refus dit, jamais un déplié incomplet.
+    const Q=R.slice(1).map(r=>{let b=null,k=-1;reste.forEach((L,i)=>{const q=surPlan(r,0.01,L);if(q&&(!b||aire(q)>aire(b))){b=q;k=i;}});if(b)reste.splice(k,1);return b;}),perdues=Q.filter(b=>!b).length;
+    if(perdues&&reste.length!==perdues)throw tolErr('une pièce n’est plus retrouvée, la tôle a été modifiée après la tôlerie : le déplié serait incomplet');
+    Q.forEach(b=>P.push(tolDeplierPiece(m,(b||grande(reste.shift())).i,f)));
     const n=P.length-1;P.forEach((p,i)=>{p.nom=!i?'Fond':n>1?'Parois '+i:'Parois';});
     return tolRanger(P);
   }finally{occDispose(bin);}
@@ -78745,7 +78856,7 @@ function tolDeplierPiece(m0,base,f){
   plis.forEach(p=>{
     if(!p.th)return;
     const c=T.F[p.l.cy],ax=p.d,BA=p.plat.BA,communes=new Set(p.l.ea.concat(p.l.eb)),n0=T.F[p.de].n.map(x=>p.conv?x:-x),n1=T.F[p.vers].n.map(x=>p.conv?x:-x);
-    const ec=s=>Math.hypot(...occSub3(tolTourne(n0,ax,s*p.th),n1)),sg=ec(1)<ec(-1)?1:-1,e1=occCross3(ax,n0);
+    const sg=tolSensPli(T,p.l,n0,n1,ax,p.th),e1=occCross3(ax,n0);
     const pt=q=>{const w=occSub3(q,c.s.p);let a=sg*Math.atan2(occDot3(w,e1),occDot3(w,n0));if(a<-0.01)a+=2*Math.PI;return [occDot3(q,ax),a/p.th*BA];};
     const tours=p.l.cys.flatMap(j=>T.F[j].loops).map(L=>L.segs.map(s=>({e:s.e,p:s.p.map(pt)})));
     tours.forEach(L=>L.forEach(s=>{if(!communes.has(s.e))S.push({p:tolDroit(s.p.map(([u,w])=>tolSurPli(p,u,w)))});}));
@@ -78845,7 +78956,7 @@ function tolDeplieDe(f){
 }
 const tolPiece=(d,pc)=>pc&&d.pieces?d.pieces[pc-1]||null:d; // pc : 0 = tout, 1… = une pièce
 const tolTrous=d=>d.contours.length-(d.pieces?d.pieces.length:1),tolFlan=d=>(d.pieces||[d]).map(p=>(p.nom?p.nom+' ':'')+tolFr(p.W)+' × '+tolFr(p.H)).join(' · ')+' mm';
-const tolNomFichier=(f,nom)=>((typeof bmBodyName==='function'&&(doc.bodies||[]).length>1?(doc.name||'piece')+'_'+bmBodyName(occBodyOfFeat(f)):doc.name)||'piece').replace(/[^\w.-]+/g,'_')+(nom?'_'+nom.replace(/\s+/g,''):'')+'_deplie_ep'+String(+f.thick||0).replace('.','_');
+const tolNomFichier=(f,nom,ep)=>((typeof bmBodyName==='function'&&(doc.bodies||[]).length>1?(doc.name||'piece')+'_'+bmBodyName(occBodyOfFeat(f)):doc.name)||'piece').replace(/[^\w.-]+/g,'_')+(nom?'_'+nom.replace(/\s+/g,''):'')+'_deplie_ep'+String(+ep||+f.thick||0).replace('.','_'); // V1.35.1 : ep = épaisseur du déplié
 function tolSvg(d){
   const F=v=>String(Math.round(v*1e3)/1e3),Y=y=>d.H-y,mg=Math.max(d.W,d.H)*0.07+2,t=Math.max(d.W,d.H)/48,P=p=>F(p[0])+' '+F(Y(p[1]));
   const ch=d.contours.map(L=>L.map((e,i)=>{const q=e.t==='L'?[e.a,e.b]:e.p;return (i?'':'M'+P(q[0]))+q.slice(1).map(p=>'L'+P(p)).join('');}).join('')+'Z').join('');
@@ -78882,7 +78993,7 @@ function tolDeplieDlg(f,pc){
   const B=(t,fn,c)=>{const b=document.createElement('button');b.textContent=t;if(c)b.className=c;b.onclick=fn;bt.appendChild(b);return b;};
   if(d){
     B('⬇ DXF',()=>{
-      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tolDxf(d,(doc.name||'')+(nom?' '+nom:''))],{type:'application/dxf'}));a.download=tolNomFichier(f,nom)+'.dxf';
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tolDxf(d,(doc.name||'')+(nom?' '+nom:''))],{type:'application/dxf'}));a.download=tolNomFichier(f,nom,d.ep)+'.dxf';
       document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},400);faceEl.textContent='Déplié exporté : '+a.download+'.';
     },'primary').title='Fichier pour la découpe : contour, trous et lignes de pli sur des calques séparés';
     if(typeof window.mepAddDeplie==='function'){
@@ -79100,7 +79211,7 @@ function tolProps(p,f){
   p.appendChild(mk('div','pnl-h','📐 Tôlerie'));
   if(f._err)p.appendChild(mk('div','pnl-note','⚠ '+f._err+'.'));
   else if(f._m&&f._m.m<f._m.t)p.appendChild(mk('div','pnl-note','⚠ une face choisie n’est plus retrouvée : « Faces et arêtes » pour la reprendre.'));
-  if(f.deja)p.appendChild(mk('div','pnl-note','Pièce déjà en tôle de '+tolFr(f.thick)+' mm.'));
+  if(f.deja)p.appendChild(mk('div','pnl-note','Pièce déjà en tôle de '+tolFr(f._ep||f.thick)+' mm.'));
   const pose=(k,v,lab)=>{if(f[k]==null||v!==+f[k])set(lab.replace(/ \(.*/,'').toLowerCase(),()=>{f[k]=v;if(k==='dents')['dentL','dentE'].forEach(q=>{f[q]=tolNb(f[q],TOL_DEF[q]);});});};
   tolChamps(!!f.deja).forEach(c=>tolChamp(p,f,c,pose));tolChoixPieces(p,f,(k,v)=>set(k==='detache'?'fond':'parois',()=>{f[k]=v;if(k==='detache'&&v&&!+f.dents){f.dents=1;['dentL','dentE'].forEach(q=>{f[q]=tolNb(f[q],TOL_DEF[q]);});}}));tolChoixDents(p,f,pose);
   const b=mk('div','pnl-btns'),d=mk('button','primary','📐 Déplié'),r=mk('button',null,'Faces et arêtes');
@@ -79138,6 +79249,16 @@ const tolNorm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[
 function tolTourne(v,k,t){ // v tourné de t autour de l'axe unitaire k
   const c=Math.cos(t),s=Math.sin(t),x=occCross3(k,v),d=occDot3(k,v)*(1-c);
   return [v[0]*c+x[0]*s+k[0]*d,v[1]*c+x[1]*s+k[1]*d,v[2]*c+x[2]*s+k[2]*d];
+}
+function tolSensPli(T,l,n0,n1,ax,th){ // +1 si n0 tourné de +th autour de ax donne n1 (n0, n1 : normales des deux faces, tournées vers le dehors du pli)
+  // V1.35.1 : à 180° les deux sens donnent la même normale d'arrivée — le choix se jouait sur un arrondi de calcul (trou du pli mal placé
+  // au déplié, pièce refaite refusée, selon la place de la pièce). Le sens se lit alors sur la face ronde du pli, toute du même côté de n0.
+  if(th>3.05&&l.cy>=0){
+    const o=T.F[l.cy].s.p,e1=occCross3(ax,n0);let s=0;
+    (l.cys||[l.cy]).forEach(j=>T.F[j].loops.forEach(L=>L.segs.forEach(g=>g.p.forEach(q=>{s+=occDot3(occSub3(q,o),e1);}))));
+    if(Math.abs(s)>1e-9)return s>0?1:-1;
+  }
+  const ec=s=>Math.hypot(...occSub3(tolTourne(n0,ax,s*th),n1));return ec(1)<ec(-1)?1:-1;
 }
 function tolErr(msg,faces){const e=new Error(msg);e.tolFaces=faces||[];return e;}
 
@@ -79601,7 +79722,7 @@ function tolSolide(m){
     });
     m.plis.forEach(p=>{
       if(!p.th)return;
-      const na=m.T.F[p.l.a].n,nb=m.T.F[p.l.b].n,c=p.conv?-1:1,rb=p.conv?p.rs-ep:p.rs+ep,d=p.d,ec=s=>Math.hypot(...occSub3(tolTourne(na,d,s*p.th),nb)),sg=ec(1)<ec(-1)?1:-1;
+      const na=m.T.F[p.l.a].n,nb=m.T.F[p.l.b].n,c=p.conv?-1:1,rb=p.conv?p.rs-ep:p.rs+ep,d=p.d,sg=tolSensPli(m.T,p.l,na.map(x=>-c*x),nb.map(x=>-c*x),d,p.th);
       p.seg.forEach(s=>{
         const C=tolAdd(tolAdd(p.pa,d,s.lo-occDot3(p.pa,d)),na,c*p.rs),pt=(r,k)=>r<1e-6?C:tolAdd(C,tolTourne(na,d,sg*p.th*k),-c*r),arc=(r,k0,k1)=>({arc:true,p:[k0,(k0+k1)/2,k1].map(k=>pt(r,k))});
         const prof=[arc(p.rs,0,1),{p:[pt(p.rs,1),pt(rb,1)]}];if(rb>1e-6)prof.push(arc(rb,1,0));prof.push({p:[pt(rb,0),pt(p.rs,0)]});
@@ -79617,25 +79738,28 @@ function tolSolide(m){
 
 /* ── rejeu (occApplyCoque, 20-10) : {shape,warnings[,fatal]} ; l'entrée est libérée si le solide change ── */
 function tolOptions(shape,f,hs){
-  const g=r=>{if(!r)return null;let h=null;try{h=occFindFace(shape,r);}catch(e){}if(h)hs.push(h);return h;},ouvertes=(f.faces||[]).map(g),paires=L=>(L||[]).map(q=>[g(q[0]),g(q[1])]);
-  return {base:g(f.base),ouvertes:ouvertes.filter(Boolean),perdues:ouvertes.filter(h=>!h).length,plies:paires(f.plies),fendues:paires(f.fendues),
+  const g=r=>{if(!r)return null;let h=null;try{h=occFindFace(shape,r);}catch(e){}if(h)hs.push(h);return h;},ouvertes=(f.faces||[]).map(g),paires=L=>(L||[]).map(q=>[g(q[0]),g(q[1])]),plies=paires(f.plies),fendues=paires(f.fendues);
+  // V1.35.1 : aretesPerdues = plis et fentes choisis à la main dont une face n'est plus retrouvée (tolModele les écarte : ils étaient abandonnés sans rien dire)
+  return {base:g(f.base),ouvertes:ouvertes.filter(Boolean),perdues:ouvertes.filter(h=>!h).length,plies,fendues,aretesPerdues:plies.concat(fendues).filter(q=>!q[0]||!q[1]).length,
     ep:f.thick,ray:f.ray,jeu:tolNb(f.jeu,TOL_DEF.jeu),kf:tolNb(f.kf,TOL_DEF.kf),deja:f.deja,alt:f.alt||0,dents:+f.dents||0,dentL:f.dentL,dentE:f.dentE,dentR:f.dentR,detache:!!f.detache,morceaux:+f.morceaux||1};
 }
 function occApplyTole(result,f){
   const hs=[],warnings=[];let m=null;
   try{
-    const o=tolOptions(result,f,hs),t=(f.faces||[]).length+1;
-    f._m={m:t-o.perdues-(o.base?0:1),t};
+    const o=tolOptions(result,f,hs),t=(f.faces||[]).length+1+o.plies.length+o.fendues.length;
+    f._m={m:t-o.perdues-(o.base?0:1)-o.aretesPerdues,t};
     if(o.perdues)warnings.push(o.perdues+' face(s) ouverte(s) introuvable(s) sur la pièce courante');
+    if(o.aretesPerdues)warnings.push(o.aretesPerdues+' arête(s) choisie(s) à la main introuvable(s) sur la pièce courante');
     m=tolModele(result,o);
     f._base=occFaceRef(o.base); // place du jour de la face à plat, pour le déplié
+    f._ep=m.ep; // V1.35.1 : épaisseur du jour (pièce déjà en tôle : remesurée à chaque rejeu, f.thick date de la validation), pour le déplié
     const s=m.tel?result:tolSolide(m);
     if(!m.tel&&m.racines.length>1)f._pieces=m.racines.map(i=>({pos:occFaceRef(m.T.F[i].f).pos,n:m.T.F[i].n}));else delete f._pieces; // une face de chaque pièce, pour le déplié
     delete f._err;
     if(s!==result)occFree(result);
     return {shape:s,warnings};
   }catch(e){
-    f._err=(e&&e.message)||String(e);
+    f._err=(e&&e.message)||String(e);delete f._ep;
     return {shape:result,warnings:['tôlerie impossible — '+f._err],fatal:true};
   }finally{hs.forEach(occFree);if(m)occDispose(m.bin);}
 }
@@ -82764,7 +82888,8 @@ function faoOpSig(op){
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
   if(op&&op.type==='chamfer'&&op.auto)o._chaV=2;
   // V1.7.4 : retours dans le vide étiquetés (Trochoïdal) — seules ces opérations sont à régénérer
-  if(op&&op.type==='troch')o._trV=2;
+  // V1.35.1 : retours à l'avance de coupe là où la fraise toucherait encore de la matière — idem (3)
+  if(op&&op.type==='troch')o._trV=3;
   return o;
 }
 let faoMovesFpMap=null;
@@ -89833,10 +89958,15 @@ function faoCollAt(g,up,x,y,z){
   }
   return best;
 }
-function faoCollCutAt(g,r,cr,x,y,z){
+function faoCollCutAt(g,r,cr,x,y,z,tp){
   // V1.5.31 — RAPIDE dans la matière : la partie coupante elle-même (disque, bout torique ou boule)
   // passe sous la matière qui reste à cet instant. Mailles prises franchement sous la fraise
   // (rayon − 0,75 pas, la carte arrondit les bords) ; signalé au-delà de 0,2 mm.
+  // V1.35.1 : outil à pointe (foret, foret à pointer ou à centrer, fraise à chanfreiner, alésoir) — le bout
+  // suit le profil de la pointe (tp), comme la taille (faoMatterCarveSeg0). Pris pour un fond plat, un foret
+  // qui remontait en rapide de son propre trou était signalé « dans la matière » à chaque trou (exemple
+  // « Perçages » : 3,25 mm sur le pointage, 1,5 mm sur le foret).
+  const TP=(tp&&tp.length>1)?tp:null;
   const p=g.pas,R=r-0.75*p; if(!(R>0))return null;
   const i0=Math.max(0,Math.floor((x-R-g.ox)/p)),i1=Math.min(g.nx-1,Math.floor((x+R-g.ox)/p));
   const j0=Math.max(0,Math.floor((y-R-g.oy)/p)),j1=Math.min(g.ny-1,Math.floor((y+R-g.oy)/p));
@@ -89848,7 +89978,7 @@ function faoCollCutAt(g,r,cr,x,y,z){
       const dx=g.ox+(i+0.5)*p-x, rho=Math.sqrt(dx*dx+dy*dy);
       if(rho>R)continue;
       const top=g.h[j*g.nx+i]; if(top<=g.oz)continue;
-      const u=rho-(r-c), zt=z+(c>0&&u>0?c-Math.sqrt(Math.max(0,c*c-u*u)):0);
+      const u=rho-(r-c), zt=z+(TP?faoTipZAt(TP,rho):(c>0&&u>0?c-Math.sqrt(Math.max(0,c*c-u*u)):0));
       const d=top-zt;
       if(d>0.2&&(!best||d>best.d))best={d:d,part:'cut'};
     }
@@ -89912,7 +90042,7 @@ function faoCollisionCheck(setup,seq){
     if(c.r&&!ax&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
       const nc=Math.max(1,Math.ceil(L/Math.max(0.25,g.pas*0.5)));
       for(let s=1;s<=nc;s++){const f=s/nc,Q={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
-        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z);if(hc){note(i,f,Q,hc,false);break;}}
+        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc){note(i,f,Q,hc,false);break;}}
     }
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
     const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);
@@ -112666,12 +112796,15 @@ function faoToolDims(t){
   const thm=!!(t&&t.kind==='thmill'); // V1.3.34 : fraise à fileter — Lc = rangées × pas, col plus fin
   const num=function(k,def){ const v=t&&+t[k]; return (isFinite(v)&&v>0)?{v:v,def:false}:{v:def,def:true}; };
   const tp=ctr?faoToolTipProfile(t):null;
-  const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):(thm?faoR1(Math.max(0.5,faoThMillRows(t)*((+t.p>0)?+t.p:1))):faoR1(Math.max(D*2.5,3)))));
+  const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):(thm?faoR1(Math.max(0.5,faoThMillRows(t)*((+t.p>0)?+t.p:1))):faoR1(Math.max(D*((t&&t.kind==='drill')?8:2.5),3))))); // V1.35.1 : foret — goujures de 8 × Ø (série courante), pas les 2,5 × Ø d'une fraise
   const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):(thm?faoR1(D*0.75):D));
   const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):(thm?faoR1(Math.max(lc.v+1,D*3)):lc.v));
   const QS=[6,8,10,12,16,20,25,32]; // queues standard (mm)
   const dB=sl?dDeg.v:D; // queue d'une 3 tailles : au moins le col, pas le disque
-  const dq=num('dq',ctr?D:(QS.find(function(q){return q>=dB;})||Math.ceil(dB)));
+  // V1.35.1 : foret et alésoir — queue cylindrique du Ø de l'outil (la queue standard au-dessus, Ø8 pour un foret Ø6,6,
+  // faisait signaler « queue dans la matière » tout trou plus profond que 2,5 × Ø)
+  const fq=!!(t&&(t.kind==='drill'||t.kind==='ream'));
+  const dq=num('dq',(ctr||fq)?D:(QS.find(function(q){return q>=dB;})||Math.ceil(dB)));
   const lsm=num('lsm',sl?faoR1(lDeg.v+Math.max(15,dq.v*1.5)):faoR1(Math.max(lDeg.v+Math.max(8,D),D*3.5)));
   const lt=num('lt',faoR1(Math.max(lsm.v+Math.max(25,dq.v*2.5),50)));
   const dPo=num('dPo',faoR1(dq.v+Math.max(12,dq.v)));
@@ -118845,7 +118978,9 @@ function faoSdFaire(b,m){
       if(v>1e-3){
         const u=new occt.BRepAlgoAPI_Fuse_3(S,P);info.bins.push(u);
         if(!u.IsDone())throw new Error('union');
-        const us=occShapeCopy(u.Shape());
+        // V1.35.1 : la forme rendue par la fusion est une copie du noyau, à libérer (elle restait en vie à chaque fois)
+        const uf=u.Shape();info.bins.push(uf);
+        const us=occShapeCopy(uf);
         if(!us)throw new Error('union');
         info.bins.push(S);S=us;info.fusion=true;
       }
@@ -118971,7 +119106,8 @@ function faoSdBoucher(S,D,prefixes){
     if(tool!==cyl[0])bin.push(tool);
     const u=new occt.BRepAlgoAPI_Fuse_3(S,tool);bin.push(u);
     if(!u.IsDone())throw new Error('union');
-    let r=occShapeCopy(u.Shape());
+    const uf=u.Shape();bin.push(uf); // V1.35.1 : copie du noyau à libérer, comme les autres (oubliée jusque-là)
+    let r=occShapeCopy(uf);
     if(!r)throw new Error('union');
     r=occUnify(r);
     return {shape:r,n:L.length};
@@ -122200,6 +122336,8 @@ function faoTrCfg(op,D,H){
   return R0;
 }
 /* ---------- le calcul ---------- */
+// V1.35.1 : horloge de la limite de temps du calcul (2 minutes) — à part, pour pouvoir l'éprouver
+function faoTrHorloge(){ return Date.now(); }
 function faoGenTroch(mesh,o){ const it=faoGenTrochIt(mesh,o);let r=it.next();while(!r.done)r=it.next();return r.value; }
 function* faoGenTrochIt(mesh,o){
   // o : toolD, secu (plan de retrait, absolu), ztop, zbot, radial, axial, loop (zone, repère du posage),
@@ -122207,7 +122345,7 @@ function* faoGenTrochIt(mesh,o){
   //     stockBox (boîte du brut : dehors = vide), rest ({raw(x,y), ign} : brut restant), depart
   o=o||{};
   const moves=[];
-  const t0=Date.now();
+  const t0=Date.now(),h0=faoTrHorloge();
   const diag={tr:1,levels:0,zs:[],loops:0,runs:0,helix:0,hors:0,lifts:0,stay:0,fins:0,exact:0,reste:0,
     etroit:0,noZone:0,noRoom:0,grid:0,pasMax:0,ms:0};
   try{moves.diag=diag;}catch(e){}
@@ -122263,8 +122401,53 @@ function* faoGenTrochIt(mesh,o){
   if(rest)diag.rest1=1;
   const sb=o.stockBox||null;
   let cur=null;
+  /* V1.35.1 — MATIÈRE RÉELLE du niveau en cours (Mt, maille par maille : 1 = matière), taillée par chaque trajet
+     de coupe fait à la cote du niveau. La carte du « vidé » (K) dit où plus aucune passe n'est utile : elle compte
+     comme faits la bande d'un pas derrière chaque passe et les restes trop minces pour valoir un trait de plus.
+     Les retours « dans le vide » s'y fiaient : la fraise traversait jusqu'à 0,6 mm de matière à pleine profondeur,
+     en rapide ou à l'avance de liaison. Un retour ne garde son étiquette que là où Mt est libre (goTo). */
+  let Mt=null,zMt=0,mtX=1e9,mtY=1e9;
+  const mtDisque=function(x,y){
+    if(Math.abs(x-mtX)<0.2*g&&Math.abs(y-mtY)<0.2*g)return;mtX=x;mtY=y;
+    const n=Math.ceil(r/g)+1,cj=Math.floor((y-G.Y0)/g),r2=r*r;
+    for(let j=Math.max(0,cj-n);j<=Math.min(ny-1,cj+n);j++){const dy=G.Y0+(j+0.5)*g-y,h=r2-dy*dy;if(h<0)continue;const s=Math.sqrt(h);
+      const i0=Math.max(0,Math.ceil((x-s-G.X0)/g-0.5)),i1=Math.min(nx-1,Math.floor((x+s-G.X0)/g-0.5));
+      if(i1>=i0)Mt.fill(0,j*nx+i0,j*nx+i1+1);}
+  };
+  // (un disque tous les 2 mailles le long du trajet : la crête laissée entre deux disques fait pas²/8r, quelques µm)
+  const mtTaille=function(a,m){
+    if(m.arc){
+      const cx=a.x+m.arc.i,cy=a.y+m.arc.j,rr=Math.hypot(m.arc.i,m.arc.j);
+      let a0=Math.atan2(a.y-cy,a.x-cx),a1=Math.atan2(m.y-cy,m.x-cx);
+      if(m.arc.cw){while(a1>=a0-1e-9)a1-=2*Math.PI;}else{while(a1<=a0+1e-9)a1+=2*Math.PI;}
+      const n=Math.max(2,Math.ceil(Math.abs(a1-a0)*rr/(2*g)));
+      for(let k=0;k<=n;k++){const t=a0+(a1-a0)*k/n;mtDisque(cx+rr*Math.cos(t),cy+rr*Math.sin(t));}
+    }else{
+      const L=Math.hypot(m.x-a.x,m.y-a.y),n=Math.max(1,Math.ceil(L/(2*g)));
+      for(let k=0;k<=n;k++)mtDisque(a.x+(m.x-a.x)*k/n,a.y+(m.y-a.y)*k/n);
+    }
+  };
+  // la fraise centrée en (x, y) ne touche-t-elle plus rien ? (mailles franchement sous elle : rayon − une demi-maille,
+  // soit 0,2 mm au plus — le seuil du contrôle « rapide dans la matière » de la simulation)
+  const mtLibre=function(x,y){
+    if(!Mt)return true;
+    const rl=r-0.5*g;if(!(rl>0))return true;
+    const n=Math.ceil(rl/g)+1,ci=Math.floor((x-G.X0)/g),cj=Math.floor((y-G.Y0)/g),r2=rl*rl;
+    for(let j=Math.max(0,cj-n);j<=Math.min(ny-1,cj+n);j++){const dy=G.Y0+(j+0.5)*g-y,h=r2-dy*dy;if(h<0)continue;const s=Math.sqrt(h);
+      const i0=Math.max(0,Math.ceil((x-s-G.X0)/g-0.5)),i1=Math.min(nx-1,Math.floor((x+s-G.X0)/g-0.5));
+      for(let i=i0;i<=i1;i++)if(Mt[j*nx+i])return false;}
+    return true;
+  };
+  // part du trajet droit a → b faite sans rien toucher, depuis a (1 = tout le trajet)
+  const mtLibreJusqua=function(ax,ay,bx,by){
+    const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.ceil(L/g));
+    for(let k=0;k<=n;k++){if(!mtLibre(ax+(bx-ax)*k/n,ay+(by-ay)*k/n))return Math.max(0,(k-1)/n);}
+    return 1;
+  };
   const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);
-    if(cur&&!m.arc&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;moves.push(m);cur=m;};
+    if(cur&&!m.arc&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;
+    if(Mt&&cur&&!m.r&&Math.abs(m.z-zMt)<1e-6&&Math.abs(cur.z-zMt)<1e-6)mtTaille(cur,m);
+    moves.push(m);cur=m;};
   const centers=[],cKey=new Set();
   const addCenter=function(x,y,ex){const k=Math.round(x*1e4)+','+Math.round(y*1e4);if(cKey.has(k))return;cKey.add(k);centers.push(ex?{x:x,y:y,ex:1}:{x:x,y:y});};
   const horsBrut=function(x,y){ // distance d'un point hors de la grille au brut (0 : on ne sait pas, matière)
@@ -122302,6 +122485,7 @@ function* faoGenTrochIt(mesh,o){
       else if(sb)St[k]=(x>+sb.x0-0.5*g&&x<+sb.x1+0.5*g&&y>+sb.y0-0.5*g&&y<+sb.y1+0.5*g)?1:0;
       else St[k]=1;}}
     const eS=faoPiEdt(St,nx,ny,1);
+    Mt=St.slice();zMt=rnd(z);mtX=1e9;mtY=1e9; // V1.35.1 : matière réelle de ce niveau (voir push)
     // --- centres admis : A (zone, à « fin » des parois) + E (dehors, dans le vide : déplacements seulement)
     const A=new Uint8Array(N),E=new Uint8Array(N),ZB=new Uint8Array(N),pm=new Float32Array(N);
     let nA=0;
@@ -122407,7 +122591,19 @@ function* faoGenTrochIt(mesh,o){
     const goTo=function(bx,by,premier){
       if(cur&&!cur.r&&Math.abs(cur.z-z)<1e-6){
         const via=route(cur.x,cur.y,bx,by);
-        if(via){via.forEach(function(q){push(Object.assign({r:0,x:q[0],y:q[1],z:z},vide));});if(via.length)diag.stay++;return;}
+        if(via){
+          // V1.35.1 : la partie du retour où la fraise toucherait encore de la matière (reste mince compté comme
+          // vidé, bord d'une passe) se fait à l'avance de coupe — même trajet, plus de rapide ni de liaison dedans
+          let px=cur.x,py=cur.y;
+          via.forEach(function(q){
+            const t=mtLibreJusqua(px,py,q[0],q[1]);
+            if(t>=1-1e-9)push(Object.assign({r:0,x:q[0],y:q[1],z:z},vide));
+            else{
+              if(t>1e-6)push(Object.assign({r:0,x:px+(q[0]-px)*t,y:py+(q[1]-py)*t,z:z},vide));
+              push({r:0,x:q[0],y:q[1],z:z});diag.contact=(diag.contact||0)+1;
+            }
+            px=q[0];py=q[1];});
+          if(via.length)diag.stay++;return;}
       }
       if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
       push({r:1,x:bx,y:by,z:secu});
@@ -122867,7 +123063,9 @@ function* faoGenTrochIt(mesh,o){
         for(;tours<2000;tours++){
           // lignes guides à 0,9 rayon du vidé ; s'il ne reste que des bandes minces, de plus en plus près
           if(!(pass(0.9)||pass(0.5)||pass(0.2)||pass(0.03)))break;
-          if(Date.now()-t0>120000)break;}
+          // V1.35.1 : arrêt par la limite de temps noté (diag.temps) — la fiche l'annonce : le parcours peut être
+          // incomplet, et il dépend alors de la vitesse du poste (avant : arrêt en silence)
+          if(faoTrHorloge()-h0>120000){diag.temps=1;break;}}
       }
       const k0=helixPick();
       if(k0<0||!helixAt(k0))break;
@@ -123112,6 +123310,7 @@ function faoTrochRows(d,setup,op){
     else if(!gd.loops)warn('Aucune boucle : pas assez de place autour de la fraise Ø'+D+' (il faut au moins '+(+(D+2*Math.max(C.pas,0.06*D)+2*(C.finPass?C.fin:0)).toFixed(2))+' mm de large) — prendre une fraise plus petite.');
     else if(gd.etroit)warn('Fraise Ø'+D+' à plus de 70 % de la largeur à ouvrir : les copeaux s’évacuent mal. Conseillé : une fraise de 50 à 70 % de la largeur de la rainure.');
     if(gd.reste>0.5)warn('Matière que les boucles n’ont pas atteinte (coins serrés) : '+gd.reste+' mm² — une reprise en « brut restant » avec une fraise plus petite la trouvera.');
+    if(gd.temps)warn('Calcul arrêté après 2 minutes : le parcours peut être incomplet. Réduisez la zone ou augmentez la prise de côté, puis régénérez.');
   }
 }
 
@@ -125499,6 +125698,7 @@ function importHydrate(){
     try{if(e&&e._faoGeoFine&&e._faoGeoFine.dispose)e._faoGeoFine.dispose();}catch(_){}
     try{if(e&&e.brep)e.brep.delete();}catch(_){} // solide exact : même vie que le mesh
   }
+  try{importSrcMenage(vivant);}catch(_){} // V1.35.1 : tables gardées et octets des sources que plus rien ne cite
 }
 // V1.34.0 : sur le site GitHub, Importer propose d'abord les STEP du dossier Exemples (97-fichiers-site-exemples)
 $('btnImport').onclick=()=>{try{if(exSiteActif()){exFenetre('import');return;}}catch(e){}$('fileImport').click();};
@@ -125588,16 +125788,65 @@ function importB64ToU8(b64){
   return u;
 }
 async function importSrcPut(key,u8){
-  importSrc.set(key,u8);
-  try{await idbSet(key,u8);}catch(e){} // F5 / autosave : relu depuis l'IndexedDB
+  importSrc.set(key,u8);importSrcVues.delete(key); // V1.35.1 : posée (de nouveau) : gardée tant qu'un document ne l'a pas citée
+  try{await idbSet(key,u8);importSrcSures.add(key);}catch(e){} // F5 / autosave : relu depuis l'IndexedDB
 }
 async function importSrcGet(key){
   if(importSrc.has(key))return importSrc.get(key);
   try{
     const v=await idbGet(key);
-    if(v){const u=(v instanceof Uint8Array)?v:new Uint8Array(v.buffer||v);importSrc.set(key,u);return u;}
+    if(v){const u=(v instanceof Uint8Array)?v:new Uint8Array(v.buffer||v);importSrc.set(key,u);importSrcSures.add(key);return u;}
   }catch(e){}
   return null;
+}
+/* V1.35.1 : MÉMOIRE RENDUE. importSrc n'était vidée nulle part, ni les tables gardées pour Ctrl+Z / Ctrl+Y d'une
+   suppression définitive ou d'un sous-composant (importDefPile, 90-34) : chaque STEP importé ou réécrit, son solide
+   du noyau et ses maillages restaient jusqu'au rechargement de la page (STEP de 55 à 300 Mo : plusieurs fois sa taille).
+   À chaque rejeu (importHydrate), ce que plus rien ne cite — ni un document ouvert, ni un composant, ni une pile
+   d'annulation — est rendu : tables libérées (forme du noyau, maillages), octets retirés de la mémoire. Prudences :
+   - seulement une source déjà VUE citée par un document (importSrcVues) : posée mais pas encore citée (ouverture
+     en cours, pièce dérivée, lien), elle reste ;
+   - seulement si sa copie du poste est sûre (importSrcSures : IndexedDB écrite ou relue) : importSrcGet la rend
+     encore. La copie du poste, elle, n'est pas effacée (brouillon du redémarrage, autre onglet). */
+const importSrcVues=new Set(),importSrcSures=new Set(),importSrcPileCles=new WeakMap();
+function importSrcCitees(piles){
+  // Clés de source citées par les documents ouverts ; piles : + tout ce qu'Annuler / Rétablir peut rendre
+  // (piles du document, de chaque composant — c._rt —, de l'assemblage et ses composants retirés)
+  const S=new Set(),RE=/impsrc:[0-9a-z]+_[0-9]+/g;
+  const deDoc=d=>(d&&d.features||[]).forEach(f=>{if(f&&f.src&&typeof f.src.key==='string')S.add(f.src.key);});
+  const texte=(e,t)=>{let K=importSrcPileCles.get(e);if(!K){K=[];t.forEach(s=>{if(typeof s==='string')K.push(...(s.match(RE)||[]));});importSrcPileCles.set(e,K);}K.forEach(k=>S.add(k));}; // lu une fois par étape
+  const pile=p=>(Array.isArray(p)?p:[]).forEach(e=>{if(e&&typeof e==='object')texte(e,[e.snap]);});
+  const vus=new Set(),comp=c=>{if(!c||vus.has(c))return;vus.add(c);deDoc(c.doc);if(piles&&c._rt){pile(c._rt.undo);pile(c._rt.redo);}};
+  try{deDoc(doc);}catch(e){}
+  try{if(typeof asm!=='undefined'&&asm)asm.comps.forEach(comp);}catch(e){}
+  if(!piles)return S;
+  try{pile(docUndoStack);pile(docRedoStack);}catch(e){}
+  try{[asmUndoStack,asmRedoStack].forEach(p=>p.forEach(e=>{const s=e&&e.snap;if(!s||typeof s!=='object')return;
+    (s.comps||[]).forEach(comp);texte(e,Object.keys(s.docs||{}).map(k=>s.docs[k]));}));}catch(e){}
+  return S;
+}
+function importSrcMenage(vivant){
+  // vivant : identifiants des fonctions import des documents ouverts (importHydrate). → nombre de tables et de sources rendues
+  const C=importSrcCitees(false);let aVoir=false;
+  importSrcVues.forEach(k=>{if(!C.has(k))aVoir=true;});
+  importDefPile.forEach((m,id)=>{if(vivant&&!vivant.has(id))aVoir=true;m.forEach((e,k)=>{if(!C.has(k))aVoir=true;});});
+  C.forEach(k=>importSrcVues.add(k));
+  if(!aVoir)return 0; // cas courant : rien à chercher dans les piles
+  const A=importSrcCitees(true),tenues=new Set(importGeom.values());let n=0;
+  importDefPile.forEach((m,id)=>{
+    const partie=!!vivant&&!vivant.has(id)&&!importIdStillReachable(id); // sa fonction n'existe plus nulle part
+    m.forEach((e,k)=>{if(!partie&&A.has(k))return;
+      // encore en place (même fichier rouvert sur une autre source : importSrcCoherent la remplace au rejeu) : au passage suivant
+      if(e&&tenues.has(e))return;
+      m.delete(k);n++;if(!e)return;
+      try{if(e.mesh&&e.mesh.geometry)e.mesh.geometry.dispose();}catch(_){}
+      try{if(e.faoGeo&&e.faoGeo.dispose)e.faoGeo.dispose();}catch(_){}
+      try{if(e._faoGeoFine&&e._faoGeoFine.dispose)e._faoGeoFine.dispose();}catch(_){}
+      try{if(e.brep&&!e.brep.isDeleted())e.brep.delete();}catch(_){} // déjà libérée avec sa fonction par importHydrate : rien
+    });
+    if(!m.size)importDefPile.delete(id);});
+  importSrcVues.forEach(k=>{if(A.has(k)||!importSrcSures.has(k))return;importSrcVues.delete(k);if(importSrc.delete(k))n++;});
+  return n;
 }
 function importPlaceholder(name){
   // Fonction import d'un ancien fichier, restée sans géométrie : même nom → on s'y
@@ -126373,16 +126622,24 @@ function importFeatFind(fid){
   }}catch(e){}
   return null;
 }
-function importFeatEdit(fid,label,fn,vue){
+function importFeatEdit(fid,label,fn,vue,docs){
   // Modifie la fonction import fid (fn(f)), là où elle est, avec la bonne annulation
+  // V1.35.1 — docs : composants dont fn modifie AUSSI le document (noms de faces traduits, 90-34) : une seule étape,
+  // celle de l'assemblage (46, documents nommés), que Ctrl+Z en mode pièce prend quand elle est la plus récente.
   const R=importFeatFind(fid);if(!R)return false;
+  const A=docs&&docs.length&&typeof asm!=='undefined'&&asm?docs:null;
+  if(A)try{docCheckpoint();}catch(e){} // une modification en attente reste SA propre étape, avant celle-ci
   if(!R.c){
-    docPushUndo(label);fn(R.f);
+    const moi=A?asmActiveComp():null; // le composant dont `doc` est le document
+    if(moi)asmPush(label,[moi.id].concat(A));else docPushUndo(label);
+    fn(R.f);
     // vue (V1.6.14) : retouche d'affichage seul d'un STEP seulement déplacé — sur place, sans rejeu
-    if(vue&&((typeof occRigidRefresh==='function'&&occRigidRefresh(R.f))||importGrosRefresh(R.f))){builtHash=null;markDirty();try{asmOwnRefresh();}catch(e){}}
+    if(vue&&((typeof occRigidRefresh==='function'&&occRigidRefresh(R.f))||importGrosRefresh(R.f))){builtHash=null;importVueDirty();try{asmOwnRefresh();}catch(e){}}
     else{markDirty();builtVersion=-1;builtHash=null;rebuild();}
+    if(moi)try{docBaseSync();docUndoUI();}catch(e){} // étape déjà prise : le filet (45) n'en ajoute pas une seconde
   }else{
-    asmPush(label,[R.c.id]);fn(R.f);
+    asmPush(label,A?[R.c.id].concat(A):[R.c.id]);fn(R.f);
+    if(A)try{docBaseSync();}catch(e){} // le document actif peut être de ceux-là
     // V1.8.32 : couleur, matériau, transparence → l'image est repeinte, sans rejeu (47-assemblage-repeindre)
     if(vue&&typeof asmSnapRepeindre==='function'&&asmSnapRepeindre(R.c,fid)){try{asmNotify();}catch(e){}try{renderTree();renderProps();}catch(e){}return true;}
     R.c._stale=true; // image du composant à refaire (47) — arêtes et faces exactes reprises (affichage seul)
@@ -126397,6 +126654,14 @@ function importFeatEdit(fid,label,fn,vue){
   }
   try{renderTree();renderProps();}catch(e){}
   return true;
+}
+function importVueDirty(){
+  // V1.35.1 : œil, couleur, matière ou transparence d'une pièce retouchés SUR PLACE, sans rejeu. Le document change
+  // (●, annulation, enregistrement) mais pas la pièce : les fonctions import sont hors de l'empreinte. markDirty seul
+  // laissait buildKeyUpToDate() faux jusqu'au prochain vrai rejeu : l'enregistrement partait sans l'image de la pièce
+  // (20-75, pcVersFichier) et « la pièce qui propose » se taisait (93). Même remède que les cotes 3D : c3Dirty (92)
+  // garde la pièce « à jour » si elle l'était et si son empreinte n'a pas bougé.
+  if(typeof c3Dirty==='function')c3Dirty();else markDirty();
 }
 function importDelOf(f){return new Set(f&&Array.isArray(f.delOcc)?f.delOcc:[]);}
 function importDelSet(fid,occ,del){
@@ -126424,11 +126689,11 @@ function importHideSet(f,occ,hide){
       try{buildEdgeOverlay();}catch(e){}
       try{asmOwnRefresh();}catch(e){}
       builtHash=null; // vue retouchée sans rejeu : le prochain rejeu (Ctrl+Z…) ne doit pas se croire à jour
-      markDirty();renderTree();return;}
+      importVueDirty();renderTree();return;}
     markDirty();builtVersion=-1;builtHash=null;rebuild();renderTree();return;}
   try{importHideApply(f);importGlassKids(f,f._mesh&&f._mesh.material);}catch(e){} // V1.6.13 : + pièces en transparence
   try{if(bodyVisSig()!==edgeOverlayVisSig)buildEdgeOverlay();}catch(e){} // V0.23.8 : leurs arêtes suivent
-  markDirty();renderTree();
+  importVueDirty();renderTree();
 }
 function importTreeRows(L,f,T,lvl,opt){
   // Lignes de l'arborescence d'un STEP sous sa fonction (42, featNode) — ou, opt.asm (V1.3.40),
@@ -128078,7 +128343,8 @@ function stTriFenetre(file){
       if(!url)return null;
       const w=new Worker(url);let pret=null,n=0;const att=new Map();
       const pretP=new Promise((ok,ko)=>{pret={ok,ko};});
-      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error('noyau arrêté');pret.ko(er);att.forEach(a=>a.ko(er));att.clear();noyau=null;};
+      // V1.35.1 : noyau en panne — oublié (noyau=null) sans être arrêté : son fil et sa mémoire restaient jusqu'à la fermeture de la page
+      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error('noyau arrêté');pret.ko(er);att.forEach(a=>a.ko(er));att.clear();try{w.terminate();}catch(e){}noyau=null;};
       w.onmessage=ev=>{const m=ev.data||{};
         if(m.t==='pret'){pret.ok();return;}
         if(m.t==='ko'&&!att.size){pret.ko(new Error(m.err));return;}
@@ -128208,7 +128474,13 @@ function stTriFenetre(file){
       info.textContent=R.pieces+' pièces posées, '+N.size+' pièces et sous-ensembles différents. Cochez ce que vous voulez garder.';
       barre.hidden=true;outils.hidden=false;arbreEl.hidden=false;
       dessiner();estimer();maquette();
-    }).catch(e=>{if(fini)return;barre.hidden=true;info.textContent='Lecture impossible : '+e.message;});
+    }).catch(e=>{if(fini)return;barre.hidden=true;
+      // V1.35.1 : arborescence non reconnue (sous-type de PRODUCT_DEFINITION, fichier sans ensembles…) — il ne restait
+      // qu'« Annuler » : ce STEP ne pouvait plus être importé du tout. Jusqu'à STTRI_MAX, le fichier entier reste importable.
+      if(file.size<=STTRI_MAX){
+        info.textContent='Tri impossible : '+e.message+'. Le fichier entier peut quand même être importé ('+stTriMo(file.size)+') : la lecture sera longue.';
+        bOk.textContent='Importer tout le fichier';bOk.disabled=false;bOk.onclick=()=>fermer(file);
+      }else info.textContent='Lecture impossible : '+e.message;});
   });
 }
 
@@ -128693,6 +128965,8 @@ function importDefEntree(e,P,cles,u8n){
   finally{retirees.forEach(r=>{try{r.delete();}catch(e){}});if(!ok&&sh)try{sh.delete();}catch(e){}}
 }
 // Tables gardées pour Ctrl+Z / Ctrl+Y sans relecture : id de fonction → (clé de source → table)
+// V1.35.1 : elle n'était jamais vidée (formes du noyau et maillages gardés toute la session) — une table dont plus
+// aucun document ni aucune pile d'annulation ne cite la clé est libérée au rejeu suivant (importSrcMenage, 90-30)
 const importDefPile=new Map();
 function importDefEmpiler(id,key,entry){
   let m=importDefPile.get(id);if(!m)importDefPile.set(id,m=new Map());
@@ -128751,14 +129025,24 @@ async function importSupprimerDefinitif(fid,occ){
     N=await importDefPreparer(u8,e,cles,P);if(!N)throw new Error('il ne resterait aucune pièce');
     let restent=0;P.forEach(i=>{if(N.C.nouv[i]>=0)restent++;});
     if(restent===P.size)throw new Error('ces pièces ne peuvent pas être retirées seules du fichier (sous-ensemble posé ailleurs en entier)');
+    // V1.35.1 : réécriture longue, et un autre fichier ouvert (ou un Ctrl+Z) avant la fin — le résultat était posé sans
+    // revérifier, dans le mauvais document. Même garde que le sous-composant (90-35), avant et après la dernière attente.
+    const meme=()=>{const vu=importFeatFind(fid);return !!vu&&vu.f===f&&vu.d===R.d&&importGeom.get(fid)===e;};
+    if(!meme())throw new Error('la pièce a changé pendant le calcul');
     await importSrcPut(N.key,N.u8);
+    if(!meme())throw new Error('la pièce a changé pendant le calcul');
     importDefEmpiler(f.id,f.src.key,e);importDefEmpiler(f.id,N.key,N.e); // Ctrl+Z / Ctrl+Y sans relecture
     // prochaine ouverture : solide et maillages repris du poste (comme après une lecture de plus de 3 s) —
     // capturés maintenant, avant que l'affichage ne replie les pièces masquées
     if(N.rapide)try{importGeoGarder(N.key,N.e,Infinity);}catch(err){}
     // V1.8.17 : noms de faces cités par les fonctions suivantes (rang dans le STEP) : ceux des faces gardées ont changé de rang
-    const tr=importDefNomsDans(R.d,fid,null)?importDefNoms(fid,e.brep,[{fid,nouv:N.C.nouv}]):null;
-    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{importDefPoser(R.d,g,e,N,P);if(tr)importDefNomsDans(R.d,fid,tr);});
+    // V1.35.1 : les AUTRES composants les citent aussi (plan de construction, « jusqu'à » sur une face de ce STEP : 46,
+    // retrouvée par le nom d'abord) — seul le document de l'import était traduit, leur référence partait sur une autre
+    // face. Traduits de même, comme pour le sous-composant (90-35), dans la même étape d'annulation (importFeatEdit).
+    let cites=[];try{if(typeof asm!=='undefined'&&asm){asmSync();cites=asm.comps.filter(c=>c&&c.doc&&c.doc!==R.d&&importDefNomsDans(c.doc,fid,null));}}catch(err){cites=[];}
+    const tr=(cites.length||importDefNomsDans(R.d,fid,null))?importDefNoms(fid,e.brep,[{fid,nouv:N.C.nouv}]):null;
+    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{importDefPoser(R.d,g,e,N,P);
+      if(tr){importDefNomsDans(R.d,fid,tr);cites.forEach(c=>importDefNomsDans(c.doc,fid,tr));}},false,cites.map(c=>c.id));
     ok=true;
     dire('✂ '+(P.size-restent)+' pièce(s) retirée(s) définitivement de « '+f.name+' » — STEP '+stTriMo(u8.length)+' → '+stTriMo(N.u8.length)
       +(restent?' ; '+restent+' restée(s) supprimée(s) temporairement (posées ailleurs en entier)':'')+'  —  Ctrl+Z pour annuler.');
@@ -147944,6 +148228,12 @@ function filmFrame(){
     if(edit&&(!v||v==='—'))return'{'+(e.f==='perso'?(e.lab||'CHAMP'):e.f==='rev'?e.k+(+e.r+1):(MEP_TB_FIELDS[e.f]||{}).lab||e.f)+'}';
     return e.nd&&v==='—'?'':v; // nd : case laissée vide plutôt que « — »
   }
+  /* V1.35.1 : en anglais, le texte libre et les valeurs du cartouche affichées en maigre étaient traduits
+     (« Annulé » → « Undone », jusque dans le PDF) : ils portent la classe des intitulés. Seul un titre de case
+     écrit par l'application dans le cartouche (« MATIÈRE », « DESSINÉ PAR »…) est un intitulé ; tout autre texte
+     est celui du dessinateur : posé avec data-langue="non", que le traducteur de la page ne touche jamais. */
+  const MEP_TB_TITRES=new Set(Object.keys(MEP_TB_FIELDS).filter(k=>k!=='txt').map(k=>MEP_TB_FIELDS[k].lab));
+  function mepSkTexteSaisi(e,val,mode){return !(e.f==='txt'&&mode!=='sheet'&&MEP_TB_TITRES.has(String(val).trim()));}
   function mepDrawSkCtx(mk,sh,ctx,mode){
     // mode : 'sheet' (esquisse de planche), 'tb' (cartouche affiché), 'tbEdit' (cartouche en édition)
     const sk=ctx.sk;if(!sk)return;
@@ -147974,10 +148264,11 @@ function filmFrame(){
         mkE('path',lineAt(e,{d:'M'+x1+','+y1+' A'+e.r+','+e.r+' 0 '+(da>Math.PI?1:0)+' 1 '+x2+','+y2,fill:'none'}));}
       else if(e.t==='text'){const P0=sk.pts[e.p];if(!P0)return;const p=S(P0);
         let val=String(mepSkTextValue(sh,e,editing)||'');if(!val)return;
+        const saisi=mepSkTexteSaisi(e,val,mode);
         if(+e.mw>0){const nmax=Math.max(2,Math.floor(+e.mw/((+e.h||3.5)*0.56)));if(val.length>nmax)val=val.slice(0,nmax-1)+'…';}
-        const t=mk('text',{x:p.x,y:p.y,class:(e.st==='val'?'mepTitleVal':'mepTitleText')+(e.col?' mepUc':'')+(sel.has('e:'+e.id)&&editing?' mepSkSelT':''),
+        const t=mk('text',Object.assign({x:p.x,y:p.y,class:(e.st==='val'?'mepTitleVal':'mepTitleText')+(e.col?' mepUc':'')+(sel.has('e:'+e.id)&&editing?' mepSkSelT':''),
           style:'font-size:'+(+e.h||3.5)+'px'+(e.b?';font-weight:700':'')+(e.al&&e.al!=='start'?';text-anchor:'+e.al:'')+(e.col?';fill:'+e.col:'')+
-            (e.wm?';opacity:'+Math.max(0.03,Math.min(1,+e.op||0.22))+';letter-spacing:.06em;font-weight:800':'')});
+            (e.wm?';opacity:'+Math.max(0.03,Math.min(1,+e.op||0.22))+';letter-spacing:.06em;font-weight:800':'')},saisi?{'data-langue':'non'}:null));
         if(e.wm)t.classList.add('mepWm');
         if(+e.rot)t.setAttribute('transform','rotate('+(-e.rot)+' '+p.x+' '+p.y+')'); // degrés, sens trigo (Y papier vers le bas)
         const rows=e.wm?mepWmLines(val):null; // filigrane sur plusieurs rangées : une ligne par rangée, bloc centré
@@ -149222,6 +149513,7 @@ function filmFrame(){
     mepSvgEl.addEventListener('contextmenu',mepOnContext);
     window.addEventListener('keydown',mepOnKey,true);
     window.addEventListener('resize',()=>{try{mepRender();}catch(e){}});
+    window.addEventListener('conceptcad-langue',()=>{try{mepRender();}catch(e){}}); // V1.35.1 : titres de vue (COUPE, DÉTAIL) écrits dans la langue choisie
   }
   function mepBuildToolbar(){
     /* la barre d'outils interne est retirée : ruban (bandeau) + panneau latéral suffisent */
@@ -149591,7 +149883,7 @@ function filmFrame(){
           // lettre posée sur la flèche, côté extérieur
           const hot=mepSt.cutHov&&mepSt.cutHov.vid===v.id&&mepSt.cutHov.end===E.end;
           mk('line',{x1:E.tail.x,y1:E.tail.y,x2:E.M.x,y2:E.M.y,class:'mepCutArr'+(hot?' mepCutHot':''),'marker-end':'url(#mepArrK)'});
-          if(v.label)mk('text',{x:E.lbl.x,y:E.lbl.y+MEP_TEXT_STYLE.lblH/2,class:'mepLbl mepCutLbl','text-anchor':'middle'}).textContent=v.label;
+          if(v.label)mk('text',{x:E.lbl.x,y:E.lbl.y+MEP_TEXT_STYLE.lblH/2,class:'mepLbl mepCutLbl','text-anchor':'middle','data-langue':'non'}).textContent=v.label; // V1.35.1 : libellé du dessinateur, jamais traduit
         });
       }
     }
@@ -149609,7 +149901,7 @@ function filmFrame(){
         if(D.lead)mk('line',{x1:D.lead[0].x,y1:D.lead[0].y,x2:D.lead[1].x,y2:D.lead[1].y,class:'mepDetailC'});
         if(D.L){
           if(hot==='lbl')mk('rect',{x:D.L.x-D.L.w/2-1,y:D.L.y-D.L.h/2-1,width:D.L.w+2,height:D.L.h+2.2,class:'mepTtlHov'});
-          mk('text',{x:D.L.x,y:D.L.y+D.L.h/2,class:'mepLbl','text-anchor':'middle'}).textContent=v.label;
+          mk('text',{x:D.L.x,y:D.L.y+D.L.h/2,class:'mepLbl','text-anchor':'middle','data-langue':'non'}).textContent=v.label;
         }
       }
     }
@@ -149617,7 +149909,7 @@ function filmFrame(){
          if(tg){
            if(mepSt.ttlHov===v.id||(mepSt.pick&&mepSt.pick.kind==='ttlDrag'&&mepSt.pick.vid===v.id))
              mk('rect',{x:tg.x-tg.w/2-1,y:tg.y-tg.h-1,width:tg.w+2,height:tg.h+2.2,class:'mepTtlHov'});
-           mk('text',{x:tg.x,y:tg.y,class:'mepLbl','text-anchor':'middle'}).textContent=tg.txt;
+           mk('text',{x:tg.x,y:tg.y,class:'mepLbl','text-anchor':'middle','data-langue':'non'}).textContent=tg.txt;
          }}
   }
   /* bouts de la ligne de coupe (sur la vue mère) : trait fort, flèche, lettre.
@@ -149850,12 +150142,16 @@ function filmFrame(){
   }
   /* titre de vue (COUPE A-A, DÉTAIL B…) : centré sur l'axe vertical de la vue (milieu de
      son encombrement), dessous ou dessus ; seul l'écart se règle à la souris (v.ttl). */
+  /* V1.35.1 : en anglais, le libellé tapé par le dessinateur était traduit avec l'intitulé (coupe nommée « Dessus » :
+     « SECTION Top-Top », jusque dans le PDF). L'intitulé seul suit la langue, ici ; le libellé y est remis tel quel
+     et le texte est posé avec data-langue="non" ; la planche se redessine au changement de langue (mepBuildUI). */
   function mepViewTitleText(v){
     if(!v.label)return '';
-    if(v.kind==='section')return 'COUPE '+v.label+'-'+v.label;
+    const L='\uE000',T=s=>(typeof langueTxt==='function'?langueTxt(s):s).split(L).join(v.label); // L : place du libellé
+    if(v.kind==='section')return T('COUPE '+L+'-'+L);
     if(v.kind==='detail'){
       const s=mepScaleText(v.scale);
-      return 'DÉTAIL '+v.label+' ('+s+')';
+      return T('DÉTAIL '+L+' ('+s+')');
     }
     if(v.kind==='aux')return v.label;
     return ''; // vues standard et projetées : pas de nom sur la planche (2026-10-30)
@@ -150258,7 +150554,10 @@ function filmFrame(){
       // 2026-12-07 (Fred, MERLIN-45-007 : « juste la hauteur de la 1ère extrusion ») : arête déplacée de
       // plus que le suivi n'accepte (tête montée de 10 mm) — l'entité au même rang, de même nature,
       // parallèle et de même longueur, est la même arête déplacée
-      if(!e&&cur&&cur.t==='L'&&(!s.k||!cur.k||s.k===cur.k)){
+      // V1.35.1 : seulement sans rang noté (plan d'avant V1.7.51). Avec un rang (s.rg), mepSuiviParRang a déjà
+      // répondu : mêmes traits → arête trouvée ; sinon les numéros ont glissé et ce trait est une AUTRE arête
+      // (rainure supprimée : la cote passait sur la rainure jumelle, valeur fausse en noir) → cote perdue
+      if(!e&&!s.rg&&cur&&cur.t==='L'&&(!s.k||!cur.k||s.k===cur.k)){
         const sx=s.x2-s.x1,sy=s.y2-s.y1,sl=Math.hypot(sx,sy),cx=cur.x2-cur.x1,cy=cur.y2-cur.y1,cl=Math.hypot(cx,cy);
         if(sl>1e-9&&cl>1e-9&&Math.abs(sx*cy-sy*cx)/(sl*cl)<0.035&&Math.abs(cl-sl)<=Math.max(0.01,0.02*sl))e=cur;
       }
@@ -154877,14 +155176,18 @@ function filmFrame(){
   function mepDimGripStart(sh,P){
     const G=mepDimGripAt(sh,P);if(!G)return false;
     const d=G.d,end=G.g.end;
+    // V1.35.1 : orient, par, off et la place des deux bouts sont gardés aussi. L'aperçu pose le bout sur la vraie cote
+    // et le dessin en fait une cote entre parallèles (mepDistParallele) : lâchée dans le vide, elle le restait
     mepSt.pick={kind:'dimEnd',id:d.id,end,px0:P.px,py0:P.py,moved:false,
-      orig:{a:d.a,b:d.b,o:d.o,pts:d.pts&&d.pts.slice(),holeFid:d.holeFid}}; // les objets eux-mêmes (ordonnées : a = b = o)
+      orig:{a:d.a,b:d.b,o:d.o,pts:d.pts&&d.pts.slice(),holeFid:d.holeFid, // les objets eux-mêmes (ordonnées : a = b = o)
+        orient:d.orient,par:d.par,off:d.off,xy:[d.a,d.b].map(q=>q&&[q,q.x,q.y])}};
     mepStatus('Glissez ce bout sur une arête, un cercle ou un axe : la cote s’y raccroche. Lâché ailleurs : rien ne change.');
     mepRender();
     return true;
   }
   function mepDimGripRestore(d,o){
-    ['a','b','o','pts','holeFid'].forEach(k=>{if(o[k]===undefined)delete d[k];else d[k]=k==='pts'?o.pts.slice():o[k];});
+    ['a','b','o','pts','holeFid','orient','par','off'].forEach(k=>{if(o[k]===undefined)delete d[k];else d[k]=k==='pts'?o.pts.slice():o[k];});
+    o.xy.forEach(c=>{if(c){c[0].x=c[1];c[0].y=c[2];}});
   }
   /* le point visé convient-il à ce bout ? {apply(d)} ou {err} */
   function mepDimGripCible(sh,d,end,P){
@@ -158905,6 +159208,7 @@ function filmFrame(){
     // 2026-10-22-012 : les poignées d'axe (interface) ne sortent jamais
     try{clone.querySelectorAll('.mepAxisHandle,.mepAxisSrc,.mepDimGrip').forEach(e=>e.parentNode&&e.parentNode.removeChild(e));}catch(e){} // + halo des traits d'origine (2026-11-26)
     try{clone.querySelectorAll('.mepDimLost').forEach(e=>e.classList.remove('mepDimLost'));}catch(e){} // cote à revoir : repère d'écran (V1.8.17)
+    try{clone.querySelectorAll('[data-langue]').forEach(e=>e.removeAttribute('data-langue'));}catch(e){} // V1.35.1 : repère « texte du dessinateur » (traduction à l'écran), inutile dans le fichier
     const st=clone.style,set=(k,v)=>{try{st.setProperty(k,v);}catch(e){st[k]=v;}};
     if(bw){
       try{st.removeProperty('--mepDimCol');}catch(e){delete st['--mepDimCol'];}
@@ -159431,6 +159735,7 @@ function filmFrame(){
       fmt:mepFmtNum,
       geo:view=>mepGeoOf(view),dropHidden:els=>mepDropHiddenUnder(els),geoClear:()=>mepGeoCache.clear(),locCurve:p=>mepLocCurve(p),clipSegPoly:(a,b,c,d,P,k)=>mepClipSegPoly(a,b,c,d,P,k),dxfView:(txt,name)=>{const r=mepDxfParse(txt);const v=mepAddView({kind:'dxf',vk:'',label:'',dxf:mepDxfData(r,name||'t',1),mode:'wire'});v._dims=mepDxfDims(mepSheet(),v,r);return v;},dimMeasure:d=>mepDimMeasure(mepSheet(),d),dimLost:d=>mepDimLost(d),dimGrips:d=>mepDimGrips(mepSheet(),d),gripStart:P=>mepDimGripStart(mepSheet(),P),gripMove:P=>mepDimGripMove(mepSheet(),P),gripUp:()=>mepDimGripUp(mepSheet()),ptRefresh:(v,q,pr)=>mepPtRefresh(mepSheet(),v,q,pr),dimPts:d=>mepDimPtsRefresh(mepSheet(),d),ordClick:(P,ax,ref)=>mepOrdClick(mepSheet(),P,ax,ref),skAddPt:pt=>mepSkAddPt(mepSheet(),pt),skHit:P=>mepSkHit(mepSheet(),P),skDraw:mk=>{const sh=mepSheet();mepDrawSkCtx(mk,sh,mepSkCtx(sh,false),'sheet');},ordSetRef:(d,i,on)=>mepOrdSetRef(mepSheet(),d,i,on),pt:P=>mepPt(P),ordEnd:()=>{mepSt.ord=null;},ctxAt:ev=>{try{if(mepCtxEl&&Array.isArray(mepCtxEl.children))mepCtxEl.children.length=0;}catch(e){}const E=Object.assign({preventDefault(){},clientX:10,clientY:10},ev||{});if(E.P){const r=mepSvgEl.getBoundingClientRect(),vb=mepSvgViewBox(),s=Math.min((r.width||1)/vb.width,(r.height||1)/vb.height)||1;E.clientX=r.left+((r.width||0)-vb.width*s)/2+(E.P.x-vb.x)*s;E.clientY=r.top+((r.height||0)-vb.height*s)/2+(E.P.y-vb.y)*s;}mepOnContext(E);return mepCtxEl&&mepCtxEl.style.display!=='none'?Array.from(mepCtxEl.children).map(c=>String(c.textContent).trim()):[];},ctxPick:lab=>{const b=mepCtxEl&&Array.from(mepCtxEl.children).find(c=>String(c.textContent).replace(/^✓/,'').trim()===lab);if(b&&b.onclick){b.onclick();return true;}return false;},key:k=>mepOnKey({key:k,target:{tagName:'DIV'},preventDefault(){},stopPropagation(){}}),drawSnapHov:mk=>mepDrawSnapHov(mk),snapHover:P=>{const sh=mepSheet();if(mepSnapModeHover(sh,P))mepRender();return mepSt.snapHov;},ordPick:(d,i)=>{mepSt.selDim=d?d.id:null;mepSt.ordPt=d?{id:d.id,i}:null;},selDim:id=>{mepSt.selDim=id;},holeTolText:(t,tol,on)=>mepTolMarks(mepHoleTolText(t,tol,on)),holeDias:t=>mepHoleDias(t).map(x=>x.line),dimText:d=>mepDimText(d,mepDimMeasure(mepSheet(),d)),ordPtAt:(d,P)=>mepOrdPtAt(mepSheet(),d,P),ordDelPt:(d,i)=>mepOrdDelPt(mepSheet(),d,i),ordValue:(d,p)=>mepOrdValue(d,p),drawDim:(mk,d)=>mepDrawDim(mk,d,mepSheet()),dimPressDbl:(P,ev)=>mepDimPressDbl(mepSheet(),P,ev||{}),dimAlignTo:(ref,ids)=>mepDimAlignTo(mepSheet(),ref,ids),eqFind:d=>mepEqFind(mepSheet(),d),dimDragStart:(P,d)=>mepDimDragStart(mepSheet(),P,d,{}),gdtStack:d=>mepGdtStack(mepSheet(),d),perspCam:v=>mepPerspCam(v),threadEls:(v,c)=>mepThreadEls(v,c),xThreadEls:(v,els)=>mepXThreadEls(v,els||[]),dimThread:d=>mepDimThreadOf(mepSheet(),d),geomKey:()=>mepGeomKey(),oblShear:(sh,v)=>mepOblShear(sh,v),
       imgRect:(view,img)=>mepImg3dRect(view,img),
+      drawView:(mk,view)=>mepDrawView(mk,view,mepSheet()), // V1.35.1 : textes d'une vue tels qu'ils sont posés (test_langue)
       shadeTri:(view,A,B,C,col,op)=>mepShadeTri(view,A,B,C,col,op),
       shadeFaces:view=>mepShadedFaces(view),
       shadeLights:view=>mepShadeLights(view),
@@ -161343,6 +161648,16 @@ function vContact(r,S,meshes,fl,c,U,R,zc){ // zc : hauteur du sol le long de U, 
 }
 function vContactOp(fl,v){const K=fl&&fl.userData.contact;if(K){K.plan.visible=v>0;K.plan.material.opacity=Math.min(1,v);}}
 function vContactFree(fl){const K=fl&&fl.userData.contact;if(!K)return;[K.a,K.b,K.noir,K.flou,K.quad.geometry,K.plan.geometry,K.plan.material].forEach(x=>x.dispose());fl.remove(K.plan);delete fl.userData.contact;}
+/* V1.35.1 — carte graphique perdue puis rendue (pilote relancé, veille) : three.js refait ce qui a des données côté
+   programme, pas les images CALCULÉES sur la carte et gardées derrière « rien n'a changé » : carte d'ombre, ombre de
+   contact, reflets d'ambiance. Le sol restait sans ombre (ou noirci) et les reflets éteints jusqu'à ce qu'une pièce
+   bouge. Les trois clés sont oubliées : tout se refait à l'image suivante. */
+function vEnvCarteRendue(){
+  vEnvS.shSig=null;try{renderer.shadowMap.needsUpdate=true;}catch(e){}
+  try{vContactFree(vEnvS.floor);}catch(e){}
+  if(vEnvS.on){vEnvS.amb=null;try{vEnvOn();}catch(e){}}
+  try{viewWake();}catch(e){}
+}
 /* ── ombre portée (case « Ombre », tous les environnements de l'espace CAO) ──
    Lampe d'OMBRE seulement (intensité 0 : l'éclairage reste celui de la vue) + plan qui la reçoit. */
 let vShadowOn=true;

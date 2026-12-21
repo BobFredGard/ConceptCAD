@@ -155,6 +155,26 @@ const {loadApp}=require('./appvm.cjs');
      const dg=M('DIAG'),att=Math.hypot(eW.x2-e0.x1,eW.y2-e0.y1);
      A(N(dg,att)&&Dg.orient==='a','cote coin à coin en diagonale gardée : '+dg.toFixed(3)+' (attendu '+att.toFixed(3)+')');
     }
+    // V1.35.1 : glisser un bout puis le lâcher dans le vide ne change RIEN. Cote oblique, un bout sur l'axe du
+    // perçage 1, l'autre à un coin de la plaque ; le bout glissé survole l'axe du perçage 2 (parallèle) : l'aperçu
+    // en faisait une cote horizontale (orient, par, décalage) et elle le restait, valeur changée, sans étape d'annulation.
+    if(T.gripStart){
+      T.geoClear();
+      const so=sol(),e=els()[so],xc=Math.max(e.x1,e.x2),y0=-P.E/2;
+      const d=D('OBL',{kind:'dist',orient:'a',a:{x:P.x1,y:y0,hint:{t:'seg',i:ax(P.x1)}},b:{x:xc,y:0,hint:{t:'seg',i:so}}});
+      const m0=M('OBL');T.selDim('OBL');
+      const gb=T.dimGrips(d).find(x=>x.end==='b'),h0=JSON.stringify(d);
+      A(!!gb&&N(m0,Math.hypot(xc-P.x1,y0))&&d.orient==='a'&&!d.par,'cote oblique, axe du perçage 1 → coin de la plaque : '+m0.toFixed(3));
+      if(gb){
+        const S=(x,y,k)=>({x:v.x+x*v.scale,y:v.y+y*v.scale,px:k,py:k});
+        T.gripStart({x:gb.x,y:gb.y,px:0,py:0});T.gripMove(S(P.x2,y0+3,40));
+        A(d.orient==='h'&&!!d.par,'aperçu au-dessus de l’axe du perçage 2 : cote horizontale entre les deux axes ('+d.orient+')');
+        T.gripMove(S(P.W/2,-200,80));T.gripUp();
+        const h1=JSON.stringify(d);
+        A(h1===h0,'bout lâché dans le vide : la cote est exactement comme avant'+(h1===h0?'':' — '+h1+' au lieu de '+h0));
+        A(N(M('OBL'),m0),'bout lâché dans le vide : même valeur ('+M('OBL').toFixed(3)+', avant '+m0.toFixed(3)+')');
+      }
+    }
     return r;
   })()`,ctx);
   console.log('=== PLAN : les cotes posées sur des traits d’axe suivent la pièce ===');

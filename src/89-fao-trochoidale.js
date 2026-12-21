@@ -59,6 +59,8 @@ function faoTrCfg(op,D,H){
   return R0;
 }
 /* ---------- le calcul ---------- */
+// V1.35.1 : horloge de la limite de temps du calcul (2 minutes) — à part, pour pouvoir l'éprouver
+function faoTrHorloge(){ return Date.now(); }
 function faoGenTroch(mesh,o){ const it=faoGenTrochIt(mesh,o);let r=it.next();while(!r.done)r=it.next();return r.value; }
 function* faoGenTrochIt(mesh,o){
   // o : toolD, secu (plan de retrait, absolu), ztop, zbot, radial, axial, loop (zone, repère du posage),
@@ -66,7 +68,7 @@ function* faoGenTrochIt(mesh,o){
   //     stockBox (boîte du brut : dehors = vide), rest ({raw(x,y), ign} : brut restant), depart
   o=o||{};
   const moves=[];
-  const t0=Date.now();
+  const t0=Date.now(),h0=faoTrHorloge();
   const diag={tr:1,levels:0,zs:[],loops:0,runs:0,helix:0,hors:0,lifts:0,stay:0,fins:0,exact:0,reste:0,
     etroit:0,noZone:0,noRoom:0,grid:0,pasMax:0,ms:0};
   try{moves.diag=diag;}catch(e){}
@@ -122,8 +124,53 @@ function* faoGenTrochIt(mesh,o){
   if(rest)diag.rest1=1;
   const sb=o.stockBox||null;
   let cur=null;
+  /* V1.35.1 — MATIÈRE RÉELLE du niveau en cours (Mt, maille par maille : 1 = matière), taillée par chaque trajet
+     de coupe fait à la cote du niveau. La carte du « vidé » (K) dit où plus aucune passe n'est utile : elle compte
+     comme faits la bande d'un pas derrière chaque passe et les restes trop minces pour valoir un trait de plus.
+     Les retours « dans le vide » s'y fiaient : la fraise traversait jusqu'à 0,6 mm de matière à pleine profondeur,
+     en rapide ou à l'avance de liaison. Un retour ne garde son étiquette que là où Mt est libre (goTo). */
+  let Mt=null,zMt=0,mtX=1e9,mtY=1e9;
+  const mtDisque=function(x,y){
+    if(Math.abs(x-mtX)<0.2*g&&Math.abs(y-mtY)<0.2*g)return;mtX=x;mtY=y;
+    const n=Math.ceil(r/g)+1,cj=Math.floor((y-G.Y0)/g),r2=r*r;
+    for(let j=Math.max(0,cj-n);j<=Math.min(ny-1,cj+n);j++){const dy=G.Y0+(j+0.5)*g-y,h=r2-dy*dy;if(h<0)continue;const s=Math.sqrt(h);
+      const i0=Math.max(0,Math.ceil((x-s-G.X0)/g-0.5)),i1=Math.min(nx-1,Math.floor((x+s-G.X0)/g-0.5));
+      if(i1>=i0)Mt.fill(0,j*nx+i0,j*nx+i1+1);}
+  };
+  // (un disque tous les 2 mailles le long du trajet : la crête laissée entre deux disques fait pas²/8r, quelques µm)
+  const mtTaille=function(a,m){
+    if(m.arc){
+      const cx=a.x+m.arc.i,cy=a.y+m.arc.j,rr=Math.hypot(m.arc.i,m.arc.j);
+      let a0=Math.atan2(a.y-cy,a.x-cx),a1=Math.atan2(m.y-cy,m.x-cx);
+      if(m.arc.cw){while(a1>=a0-1e-9)a1-=2*Math.PI;}else{while(a1<=a0+1e-9)a1+=2*Math.PI;}
+      const n=Math.max(2,Math.ceil(Math.abs(a1-a0)*rr/(2*g)));
+      for(let k=0;k<=n;k++){const t=a0+(a1-a0)*k/n;mtDisque(cx+rr*Math.cos(t),cy+rr*Math.sin(t));}
+    }else{
+      const L=Math.hypot(m.x-a.x,m.y-a.y),n=Math.max(1,Math.ceil(L/(2*g)));
+      for(let k=0;k<=n;k++)mtDisque(a.x+(m.x-a.x)*k/n,a.y+(m.y-a.y)*k/n);
+    }
+  };
+  // la fraise centrée en (x, y) ne touche-t-elle plus rien ? (mailles franchement sous elle : rayon − une demi-maille,
+  // soit 0,2 mm au plus — le seuil du contrôle « rapide dans la matière » de la simulation)
+  const mtLibre=function(x,y){
+    if(!Mt)return true;
+    const rl=r-0.5*g;if(!(rl>0))return true;
+    const n=Math.ceil(rl/g)+1,ci=Math.floor((x-G.X0)/g),cj=Math.floor((y-G.Y0)/g),r2=rl*rl;
+    for(let j=Math.max(0,cj-n);j<=Math.min(ny-1,cj+n);j++){const dy=G.Y0+(j+0.5)*g-y,h=r2-dy*dy;if(h<0)continue;const s=Math.sqrt(h);
+      const i0=Math.max(0,Math.ceil((x-s-G.X0)/g-0.5)),i1=Math.min(nx-1,Math.floor((x+s-G.X0)/g-0.5));
+      for(let i=i0;i<=i1;i++)if(Mt[j*nx+i])return false;}
+    return true;
+  };
+  // part du trajet droit a → b faite sans rien toucher, depuis a (1 = tout le trajet)
+  const mtLibreJusqua=function(ax,ay,bx,by){
+    const L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.ceil(L/g));
+    for(let k=0;k<=n;k++){if(!mtLibre(ax+(bx-ax)*k/n,ay+(by-ay)*k/n))return Math.max(0,(k-1)/n);}
+    return 1;
+  };
   const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);
-    if(cur&&!m.arc&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;moves.push(m);cur=m;};
+    if(cur&&!m.arc&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;
+    if(Mt&&cur&&!m.r&&Math.abs(m.z-zMt)<1e-6&&Math.abs(cur.z-zMt)<1e-6)mtTaille(cur,m);
+    moves.push(m);cur=m;};
   const centers=[],cKey=new Set();
   const addCenter=function(x,y,ex){const k=Math.round(x*1e4)+','+Math.round(y*1e4);if(cKey.has(k))return;cKey.add(k);centers.push(ex?{x:x,y:y,ex:1}:{x:x,y:y});};
   const horsBrut=function(x,y){ // distance d'un point hors de la grille au brut (0 : on ne sait pas, matière)
@@ -161,6 +208,7 @@ function* faoGenTrochIt(mesh,o){
       else if(sb)St[k]=(x>+sb.x0-0.5*g&&x<+sb.x1+0.5*g&&y>+sb.y0-0.5*g&&y<+sb.y1+0.5*g)?1:0;
       else St[k]=1;}}
     const eS=faoPiEdt(St,nx,ny,1);
+    Mt=St.slice();zMt=rnd(z);mtX=1e9;mtY=1e9; // V1.35.1 : matière réelle de ce niveau (voir push)
     // --- centres admis : A (zone, à « fin » des parois) + E (dehors, dans le vide : déplacements seulement)
     const A=new Uint8Array(N),E=new Uint8Array(N),ZB=new Uint8Array(N),pm=new Float32Array(N);
     let nA=0;
@@ -266,7 +314,19 @@ function* faoGenTrochIt(mesh,o){
     const goTo=function(bx,by,premier){
       if(cur&&!cur.r&&Math.abs(cur.z-z)<1e-6){
         const via=route(cur.x,cur.y,bx,by);
-        if(via){via.forEach(function(q){push(Object.assign({r:0,x:q[0],y:q[1],z:z},vide));});if(via.length)diag.stay++;return;}
+        if(via){
+          // V1.35.1 : la partie du retour où la fraise toucherait encore de la matière (reste mince compté comme
+          // vidé, bord d'une passe) se fait à l'avance de coupe — même trajet, plus de rapide ni de liaison dedans
+          let px=cur.x,py=cur.y;
+          via.forEach(function(q){
+            const t=mtLibreJusqua(px,py,q[0],q[1]);
+            if(t>=1-1e-9)push(Object.assign({r:0,x:q[0],y:q[1],z:z},vide));
+            else{
+              if(t>1e-6)push(Object.assign({r:0,x:px+(q[0]-px)*t,y:py+(q[1]-py)*t,z:z},vide));
+              push({r:0,x:q[0],y:q[1],z:z});diag.contact=(diag.contact||0)+1;
+            }
+            px=q[0];py=q[1];});
+          if(via.length)diag.stay++;return;}
       }
       if(cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;}
       push({r:1,x:bx,y:by,z:secu});
@@ -726,7 +786,9 @@ function* faoGenTrochIt(mesh,o){
         for(;tours<2000;tours++){
           // lignes guides à 0,9 rayon du vidé ; s'il ne reste que des bandes minces, de plus en plus près
           if(!(pass(0.9)||pass(0.5)||pass(0.2)||pass(0.03)))break;
-          if(Date.now()-t0>120000)break;}
+          // V1.35.1 : arrêt par la limite de temps noté (diag.temps) — la fiche l'annonce : le parcours peut être
+          // incomplet, et il dépend alors de la vitesse du poste (avant : arrêt en silence)
+          if(faoTrHorloge()-h0>120000){diag.temps=1;break;}}
       }
       const k0=helixPick();
       if(k0<0||!helixAt(k0))break;
@@ -971,5 +1033,6 @@ function faoTrochRows(d,setup,op){
     else if(!gd.loops)warn('Aucune boucle : pas assez de place autour de la fraise Ø'+D+' (il faut au moins '+(+(D+2*Math.max(C.pas,0.06*D)+2*(C.finPass?C.fin:0)).toFixed(2))+' mm de large) — prendre une fraise plus petite.');
     else if(gd.etroit)warn('Fraise Ø'+D+' à plus de 70 % de la largeur à ouvrir : les copeaux s’évacuent mal. Conseillé : une fraise de 50 à 70 % de la largeur de la rainure.');
     if(gd.reste>0.5)warn('Matière que les boucles n’ont pas atteinte (coins serrés) : '+gd.reste+' mm² — une reprise en « brut restant » avec une fraise plus petite la trouvera.');
+    if(gd.temps)warn('Calcul arrêté après 2 minutes : le parcours peut être incomplet. Réduisez la zone ou augmentez la prise de côté, puis régénérez.');
   }
 }

@@ -94,7 +94,9 @@ function e3rSync(sk){
         else if(e.t==='pt'){n.t='pt';n.a=pt(e.a);if(n.a===e.a)return;}
         else if(e.t==='text'){Object.assign(n,{t:'text',o:pt(e.o),x:pt(e.x,true),y:pt(e.y,true),str:e.str,h:e.h});if(e.font)n.font=e.font;}
         else if(e.t==='spline'){ // forme exacte : mêmes pôles, mêmes nœuds (poignées comprises)
-          n.t='spline';n.mode='ctrl';
+          // V1.35.1 : clés posées dans l'ordre de la relecture (e3cEntClone : t, pts, mode) ; « mode » avant « pts » changeait l'empreinte
+          // du tracé (swE3Sig, donc celle du document et la clé du balayage) à la réouverture, puis encore à la première retouche
+          n.t='spline';n.pts=null;n.mode='ctrl';
           if(e.mode==='ctrl'){const m=e.pts.length-1;n.pts=e.pts.map((p,i)=>pt(p,!!e.knots&&i>0&&i<m));if(e.closed)n.closed=true;if(e.knots){n.knots=e.knots.slice();n.deg=e.deg;}}
           else{const f=e3cFit(sk,e);if(!f)return;const m=f.P.length-1;n.pts=f.P.map((q,i)=>i===0?pt(e.pts[0]):i===m?pt(e.closed?e.pts[0]:e.pts[e.pts.length-1]):pose(e.id+'#'+i,q,true));n.knots=f.U.slice();n.deg=f.p;}
         }else return;

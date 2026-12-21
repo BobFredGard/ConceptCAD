@@ -54,7 +54,8 @@ function faoOpSig(op){
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
   if(op&&op.type==='chamfer'&&op.auto)o._chaV=2;
   // V1.7.4 : retours dans le vide étiquetés (Trochoïdal) — seules ces opérations sont à régénérer
-  if(op&&op.type==='troch')o._trV=2;
+  // V1.35.1 : retours à l'avance de coupe là où la fraise toucherait encore de la matière — idem (3)
+  if(op&&op.type==='troch')o._trV=3;
   return o;
 }
 let faoMovesFpMap=null;

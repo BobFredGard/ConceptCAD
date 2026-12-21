@@ -90,6 +90,29 @@ const vm=require('vm');
     att(b1.mat==='acier'&&c1.doc.rendu&&c1._stale===true,'12d : vis déjà dans l’assemblage, sans matériau : chromée aussi');
     b1.mat='chrome';delete c1.doc.rendu;stdAddOcc(sp,Rt.id);att(b1.mat==='acier'&&c1.doc.rendu.corps.b1.mat==='chrome','12d2 : vis insérée en V1.7.44 : remise en acier');
     b1.mat=undefined;b1.color=0xff0000;delete c1.doc.rendu;stdAddOcc(sp,Rt.id);att(b1.mat===undefined&&b1.color===0xff0000,'12e : couleur choisie respectée');
+    // 13. V1.35.1 : un geste annulé (Échap) ou sans effet laisse ce qu'on pouvait rétablir. Avant : l'étape prise au départ du
+    // geste vidait la pile du rétablir, et l'abandon du geste ne retirait que cette étape : Ctrl+Y ne rendait plus rien.
+    asmMode='asm';const piles=()=>asmUndoStack.length+' à annuler, '+asmRedoStack.length+' à rétablir',Lo=()=>asmOcc(L.id),DEUX='0 à annuler, 2 à rétablir';
+    const depart=()=>{asmUndoStack.length=0;asmRedoStack.length=0;Lo().fr=FR([10,0,0]);asmPush('a');Lo().fr=FR([20,0,0]);asmPush('b');Lo().fr=FR([30,0,0]);asmUndo();asmUndo();}; // deux déplacements, annulés tous les deux
+    depart();att(piles()===DEUX&&ok(Lo().fr.o,[10,0,0]),'13 : deux déplacements annulés : '+piles());
+    camera.getWorldDirection=v=>{v.x=0;v.y=0;v.z=-1;return v;};controls={enabled:true};asmSelId=L.id; // ce que la vue donne dans la page
+    asmGrabHit=()=>({occ:L.id,P:[12,3,0]}); // la pièce sous le clic
+    const geste=fin=>{asmGrabArm({pointerId:1,clientX:0,clientY:0,pointerType:'mouse'});const D=asmGrab;D.on=asmGrabStart(D)===true;
+      if(fin.T)asmGrabTo(D,Object.assign({T:fin.T},vue));const p=Lo().fr.o.slice();asmGrabEnd(!!fin.echap);return p;};
+    const p13=geste({T:[42,-17,0],echap:true});
+    att(ok(p13,[40,-20,0])&&ok(Lo().fr.o,[10,0,0])&&piles()===DEUX,'13b : pièce glissée puis Échap : elle revient, et il reste '+piles());
+    depart();geste({});att(piles()===DEUX,'13c : pièce attrapée puis lâchée sans avoir bougé : '+piles());
+    // simple clic sur une flèche du manipulateur
+    depart();const rd0=renderer,rc0=rayc,ry0=asmRay,gz0=asmGz;
+    renderer={domElement:{}};rayc={ray:{copy(){}},intersectObjects:h=>h.map(m=>({object:m}))};asmRay=()=>({origin:new THREE.Vector3(0,0,100),direction:new THREE.Vector3(0,0,-1)});
+    asmGz={updateMatrixWorld(){},traverse(f){f({isMesh:true,userData:{gz:{kind:'move',ax:0}}});}};
+    asmGizmoDown({button:0,target:renderer.domElement,clientX:0,clientY:0,preventDefault(){},stopPropagation(){}});const pris=!!asmDrag;asmGizmoUp();
+    renderer=rd0;rayc=rc0;asmRay=ry0;asmGz=gz0;
+    att(pris&&piles()===DEUX,'13d : simple clic sur le manipulateur ('+(pris?'pris':'PAS PRIS')+') : '+piles());
+    asmRedo();asmRedo();att(ok(Lo().fr.o,[30,0,0])&&piles()==='2 à annuler, 0 à rétablir','13e : Ctrl+Y deux fois : les deux déplacements reviennent (X = '+Lo().fr.o[0]+', '+piles()+')');
+    // un geste qui déplace vraiment reste une modification : il vide ce qu'on pouvait rétablir
+    asmUndo();geste({T:[42,-17,0]});att(piles()==='2 à annuler, 0 à rétablir'&&ok(Lo().fr.o,[50,-20,0]),'13f : pièce vraiment déplacée : une étape de plus, plus rien à rétablir ('+piles()+')');
+    asmMode='part';
     ({P,ATT});
   `;
   const r=await vm.runInContext('(async()=>{'+R.replace('({P,ATT});','return {P,ATT};')+'})()',ctx);

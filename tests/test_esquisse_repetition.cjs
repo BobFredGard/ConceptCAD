@@ -110,6 +110,24 @@ const R=function(){
     att(n()===1&&skUndoStack.length===av,'dernière copie : clic refusé, aucune étape d’annulation vide ('+av+' → '+skUndoStack.length+')');
     skRepOk();
   }
+  // V1.35.1 : « Ajuster » cliqué sur une copie — refusé AVANT de prendre une étape d'annulation. Avant : l'étape était prise
+  // puis la coupe refusée ; le Ctrl+Z suivant ne faisait rien, et ce qu'on pouvait rétablir était perdu. Vrais clics.
+  {
+    sk=neuf({a:{x:0,y:0},b:{x:20,y:0},u:{x:10,y:-5},v:{x:10,y:25}},[{id:'l1',t:'line',p1:'a',p2:'b'},{id:'lv',t:'line',p1:'u',p2:'v'}]);
+    const q=rep(sk,{mode:'lin',src:['l1'],copies:1,dist:10,ang:90}),lig=()=>sk.entities.filter(x=>x.t==='line').length; // la copie est en y = 10, coupée en x = 10 par le trait vertical
+    skView.cx=10;skView.cy=10;skView.s=4;skUpdateTols();
+    const C=(wx,wy)=>{const r=svg.getBoundingClientRect(),p=w2s(wx,wy);return [r.left+p[0],r.top+p[1]];};
+    const E=(t,p,ex)=>Object.assign({type:t,button:0,buttons:0,shiftKey:false,ctrlKey:false,altKey:false,metaKey:false,detail:1,pointerId:1,clientX:p[0],clientY:p[1],preventDefault(){},stopPropagation(){}},ex||{});
+    const clic=(x,y)=>{svg.dispatchEvent(E('pointermove',C(x,y)));svg.dispatchEvent(E('pointerdown',C(x,y),{buttons:1}));svg.dispatchEvent(E('pointerup',C(x,y)));};
+    skUndoStack.length=0;skRedoStack.length=0;
+    skPushUndo();sk.points.w={x:40,y:40};sk.points.w2={x:50,y:40};sk.entities.push({id:'lw',t:'line',p1:'w',p2:'w2'});afterEdit();skUndoTrans(); // un trait posé puis annulé : une étape à rétablir
+    const u0=skUndoStack.length,r0=skRedoStack.length,n0=lig();
+    skTool='trim';clic(15,10);
+    att(cop(sk,skRepRec(sk,q.id)).length===1&&lig()===n0&&/Copie d’une répétition/.test(skMsg),'Ajuster sur une copie : refusé, avec la raison (« '+skMsg+' »)');
+    att(skUndoStack.length===u0&&skRedoStack.length===r0&&r0===1,'… sans étape d’annulation vide ('+u0+' → '+skUndoStack.length+'), et ce qui pouvait être rétabli le reste ('+r0+' → '+skRedoStack.length+')');
+    clic(15,0);skTool='select';
+    att(skUndoStack.length===u0+1&&pres(Math.max(sk.points[entById(sk,'l1').p1].x,sk.points[entById(sk,'l1').p2].x),10),'Ajuster sur l’original : il est coupé, avec son étape ('+u0+' → '+skUndoStack.length+')');
+  }
   if(ATT.length){P.push('ECHECS ('+ATT.length+') :');ATT.forEach(m=>P.push('  ✗ '+m));}else P.push('TOUT EST CONFORME');
   return P.join('\n');
 };

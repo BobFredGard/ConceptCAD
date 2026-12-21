@@ -117,13 +117,14 @@ function apWkMain(){
         return;
       }
       const f=m.f;
-      const R=occApercuCalcule(m.sig,f);
+      const R=occApercuCalcule(m.sig,f,!!m.fond); // V1.35.1 : rejeu de fond → calcul complet (20-70)
       if(self.__wkPiege)throw new Error('piège '+self.__wkPiege);
       if(!R)throw new Error('calcul impossible');
       const r={t:'fin',n:m.n,cle:m.sig+'§'+m.fs,warnings:R.warnings||[],err:R.err||null,ms:Date.now()-t0};
       if(R.shape){
         if(!occApercuMemo)throw new Error('noms perdus'); // le rejeu les dira : calcul sur la page
         r.champs=occApercuMemo.champs;
+        r.rapide=!!occApercuMemo.rapide; // V1.35.1 : aperçu rapide, à ne pas reprendre à la validation
         r.noms=NOMS_TABLES.get(occApercuMemo.shape)||null;
         r.brep=occBinWrite(occApercuMemo.shape);
         try{R.shape.delete();}catch(e){}
@@ -212,7 +213,8 @@ function apWkFondDemande(sig,f,shape){
   try{
     if(occCkGet(sig+featSig(f)+';'))return false;
     const fs=occApercuSig(f),cle=sig+'§'+fs;
-    if(apWkSur.has(cle)||apWkFondNon.has(cle)||apWkFondRes.has(cle)||(occApercuMemo&&occApercuMemo.cle===cle))return false;
+    // V1.35.1 : un aperçu « rapide » ne vaut pas résultat → le calcul complet est demandé au worker
+    if(apWkSur.has(cle)||apWkFondNon.has(cle)||apWkFondRes.has(cle)||(occApercuMemo&&occApercuMemo.cle===cle&&!occApercuMemo.rapide))return false;
     if(!(apWkFond&&apWkFond.cle===cle)){
       if(!occCkGet(sig)||!apWkPossible(shape))return false;
       if(apWk&&apWk.job&&apWk.job.fond){const u=apWkAttente;apWkArret();apWkAttente=u;} // demande d'avant, plus utile
@@ -247,7 +249,8 @@ function apWkFondCoupe(sig,ck,f,shape,outil){
 function apWkFondPrend(cle){const m=apWkFondRes.get(cle);if(m)apWkFondRes.delete(cle);return m||null;}
 function apWkFondFini(cle,m){
   if(apWkFond&&apWkFond.cle===cle)apWkFond=null;
-  if(!m){apWkFondNon.add(cle);return;}
+  // V1.35.1 : ces clés (toute l'empreinte du début du fil) s'entassaient pour la session ; pas plus que de points de contrôle
+  if(!m){apWkFondNon.add(cle);while(apWkFondNon.size>occCkMax())apWkFondNon.delete(apWkFondNon.values().next().value);return;}
   apWkFondRes.set(cle,m);
   while(apWkFondRes.size>2){const k=apWkFondRes.keys().next().value;try{apWkFondRes.get(k).shape.delete();}catch(e){}apWkFondRes.delete(k);}
 }
@@ -348,7 +351,7 @@ function apWkMsg(me,m){
       if(!s)apWkSur.add(cle);
       else{
         if(m.noms)NOMS_TABLES.set(s,m.noms);
-        occApercuOublie();occApercuMemo={cle,shape:s,warnings:m.warnings,champs:m.champs};
+        occApercuOublie();occApercuMemo={cle,shape:s,warnings:m.warnings,champs:m.champs};if(m.rapide)occApercuMemo.rapide=true;
         apWkVue=m.vue?Object.assign({cle},m.vue):null;
       }
     }else apWkEchec={cle,warnings:m.warnings,err:m.err};

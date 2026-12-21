@@ -157,13 +157,85 @@ const {loadApp}=require('./appvm.cjs');
       // coupe imposée au clic : la pièce se coupe là, et seulement là
       const c=occShapeCopy(cq),c1=face(c,X,-72),c2=face(c,[0,1,0],-48),ff=F(c,{base:face(c,Z,2),deja:null,dents:1,detache:1,morceaux:2,fendues:[[c1,c2]]}),rr=go('coupe choisie',c,ff);
       if(rr)A(rr.d.pieces.length===3&&Math.min(rr.d.pieces[1].plis.length,rr.d.pieces[2].plis.length)===2&&Math.max(rr.d.pieces[1].plis.length,rr.d.pieces[2].plis.length)===3,'coupe choisie : '+rr.d.pieces.slice(1).map(p=>p.plis.length+' plis').join(' + '));
+      // V1.35.1 : coupe choisie dont une des deux faces n'est plus retrouvée : la tôle se fait (plis choisis automatiquement), et la fonction le signale
+      { const cp=occShapeCopy(cq),perdue={pos:[500,500,500],dim:[1,1,1],n:[0.6,0,0.8]},fp=F(cp,{base:face(cp,Z,2),deja:null,dents:1,detache:1,morceaux:2,fendues:[[face(cp,X,-72),perdue]],plies:[[perdue,face(cp,[0,1,0],-48)]]}),rp=occApplyTole(cp,fp);
+        A(!rp.fatal&&fp._m&&fp._m.t===3&&fp._m.m===1&&rp.warnings.some(w=>/2 arête.*introuvable/.test(w)),'coupe et pli choisis dont une face est perdue : signalés, la tôle est faite ('+JSON.stringify(fp._m)+' ; '+(rp.warnings.join(' | ')||'aucun avertissement')+')');
+        A(ff._m&&ff._m.t===2&&ff._m.m===2,'coupe choisie retrouvée : rien à signaler ('+JSON.stringify(ff._m)+')'); }
       // trou percé après dans une paroi : dans le bon déplié
       const h=moins(occShapeCopy(e.s),cyl([100,-40,18],[0,1,0],4,20)),dh=tolDeplier(h,e.f);A(dh.pieces.filter(p=>p.contours.length===2).length===1&&dh.pieces[0].contours.length===1,'trou percé après : sur une seule des parois');
+    }
+    { // V1.35.1 : tôlerie « déjà en tôle » à fond détaché, validée sur une coque de 2 mm ; la coque passe à 3 mm : le déplié suit la pièce
+      const c3=occApplyCoque(occShapeCopy(plein),{type:'xshell',thick:3,faces:[face(plein,Z),face(plein,X)]}).shape,o3={base:face(c3,Z,3),deja:true,dents:1,dentL:15,dentE:15,detache:1};
+      const av=go('coque passée à 3 mm sous une tôlerie de 2',occShapeCopy(c3),F(c3,Object.assign({},o3,{thick:2}))),neuf=go('la même tôlerie, recréée à 3 mm',occShapeCopy(c3),F(c3,Object.assign({},o3,{thick:3})));
+      if(av&&neuf){const t=d=>(d.pieces||[d]).map(p=>p.W.toFixed(3)+' × '+p.H.toFixed(3)).join(' + ');
+        A(pres(vol(av.s),vol(neuf.s),0.01)&&av.d.ep===3&&t(av.d)===t(neuf.d)&&/Ep\. 3 mm/.test(tolDxf(av.d,'F')),'fond détaché, coque passée de 2 à 3 mm : déplié à l’épaisseur de la pièce (ép. '+av.d.ep+', '+t(av.d)+' ; recréée : ép. '+neuf.d.ep+', '+t(neuf.d)+')');}
     }
     const bx=box(0,0,0,100,80,30),fb=face(bx,z);
     for(const n of [1,2,4]){const r=go('bac, fond détaché, parois en '+n,occShapeCopy(bx),F(bx,{base:fb,faces:[face(bx,Z)],detache:1,morceaux:n,dents:2,dentL:15,dentE:15}));if(r)A(r.d.pieces.length===n+1&&r.d.plis.length===4-n,'bac : fond + '+n+' paroi(s), '+r.d.plis.length+' plis');}
   }
+  { // V1.35.1 : pièces qui ne sont plus à leur place sur la pièce finie (« Déplacer un corps » après la tôlerie) : jamais un déplié incomplet sans rien dire
+    const bx=box(0,0,0,100,80,30),fq=F(bx,{base:face(bx,z),faces:[face(bx,Z)],detache:1,morceaux:2,dents:2,dentL:15,dentE:15}),q=go('bac en 3 pièces',occShapeCopy(bx),fq);
+    if(q){const t=d=>(d.pieces||[d]).map(p=>p.W.toFixed(2)+' × '+p.H.toFixed(2)).sort().join(' + '),mv=occApplyBodyMove(occShapeCopy(q.s),{steps:[{k:'t',v:[7,-3,2]}]}).shape;
+      let dm=null,em='';try{dm=tolDeplier(mv,fq);}catch(e){em=e.message;}
+      A(dm&&dm.pieces&&dm.pieces.length===3&&t(dm)===t(q.d),'corps déplacé après la tôlerie : les 3 pièces sont au déplié ('+(dm?t(dm):em)+' ; avant le déplacement : '+t(q.d)+')');
+      // déplacées ET recoupées en plus de pièces que prévu : on ne sait plus laquelle est laquelle → refus dit
+      const cp=moins(mv,box(50,-10,-10,50.5,100,40));let d2=null,e2='';try{d2=tolDeplier(cp,fq);}catch(e){e2=e.message;}
+      A(!d2&&/retrouv/.test(e2),'pièces déplacées puis recoupées : '+(d2?'déplié à '+(d2.pieces||[d2]).length+' pièce(s), sans rien dire':'refus ('+e2+')'));cp.delete();}
+    bx.delete();
+  }
+  { // V1.35.1 : pli à 180° (U à fond rond déjà en tôle : ép. 2, R int. 8, ailes de 20 et de 30). Les normales des deux ailes sont opposées
+    // quel que soit le sens du pli : le sens se jouait sur un arrondi de calcul, selon la place de la pièce. Quatre places, deux ailes de départ.
+    const prof=(segs,B,L)=>{const b=[],to=p=>[0,1,2].map(i=>B.o[i]+B.u[i]*p[0]+B.w[i]*p[1]),q=tolPrisme(segs.map(s=>({p:s.p.map(to),arc:!!s.arc})),B.v.map(x=>x*L),b);occDispose(b);return q;};
+    const bu=tolNorm([1,1,0]),bw=tolNorm([-1,1,1]),bases={'X-Z':{o:[0,0,0],u:X,w:Z,v:Y},'X-Z retourné':{o:[0,0,0],u:X,w:Z,v:y},'Y-X':{o:[3,5,7],u:Y,w:X,v:Z},'de biais':{o:[1,2,3],u:bu,w:bw,v:tolNorm(occCross3(bu,bw))}};
+    // grande face plane d'une aile, vue du dehors (c = -1 : aile de 20, c = 1 : aile de 30)
+    const aile=(s,B,c)=>{let b=null,a0=0;occSubShapes(s,'TopAbs_FACE').forEach(h=>{const r=occFaceRef(h),q=occSurfDesc(h);h.delete();if(q.k!=='pl'||!r||occDot3(r.n,B.u.map(x=>x*c))<0.999||(occDot3(occSub3(r.pos,B.o),B.u)<0)!==(c<0))return;const d=r.dim.slice().sort((p,q)=>q-p),a=d[0]*d[1];if(a>a0){a0=a;b=r;}});return b;};
+    const dev=Math.PI*(8+0.44*2),fond=[{p:[[-10,30],[-10,10]]},{arc:1,p:[[-10,10],[0,0],[10,10]]}],dedans=[{p:[[8,40],[8,10]]},{arc:1,p:[[8,10],[0,2],[-8,10]]},{p:[[-8,10],[-8,30]]},{p:[[-8,30],[-10,30]]}];
+    const U=fond.concat([{p:[[10,10],[10,40]]},{p:[[10,40],[8,40]]}],dedans),UV=fond.concat([{p:[[10,10],[10,38]]},{p:[[10,38],[25,38]]},{p:[[25,38],[25,40]]},{p:[[25,40],[8,40]]}],dedans);
+    const bad=[],bad2=[],vu=[],vu2=[];
+    for(const k in bases)for(const c of [-1,1]){const B=bases[k],nom=k+', aile de '+(c<0?20:30);
+      { // 1) trou Ø 6 percé dans le fond rond, à 45° du côté de l'aile de 20 : à plat, son centre est à 20 + un quart du développé du bout de cette aile
+        const s=moins(prof(U,B,50),cyl([0,1,2].map(i=>B.o[i]+B.w[i]*10+B.v[i]*15),tolNorm([0,1,2].map(i=>-B.u[i]-B.w[i])),3,14)),f=F(s,{base:aile(s,B,c),deja:null}),r=occApplyTole(s,f);let t='';
+        try{if(r.fatal)t='refus — '+f._err;else{const d=tolDeplier(r.shape,f),long=Math.max(d.W,d.H),iy=d.H>d.W?1:0;
+          if(!pres(long,50+dev)||!pres(Math.min(d.W,d.H),50)||d.contours.length!==2)t='flan '+d.W.toFixed(2)+' × '+d.H.toFixed(2)+', '+(d.contours.length-1)+' trou(s)';
+          else{let lo=1e9,hi=-1e9;d.contours[1].forEach(e=>(e.p||[e.a,e.b]).forEach(q=>{lo=Math.min(lo,q[iy]);hi=Math.max(hi,q[iy]);}));const m=(lo+hi)/2,bout=Math.min(m,long-m);vu.push(bout.toFixed(2));if(!pres(bout,20+dev/4,0.05))t='trou à '+bout.toFixed(2)+' mm du bout';}}}catch(e){t='erreur — '+e.message;}
+        if(t)bad.push(nom+' : '+t);r.shape.delete();
+      }
+      { // 2) même U avec un retour à angle vif en haut de l'aile de 30 : la pièce est refaite (rayon au pli vif), son pli à 180° avec
+        const s=prof(UV,B,50),f=F(s,{base:aile(s,B,c),deja:true}),r=occApplyTole(s,f);let t='';
+        try{if(r.fatal)t='refus — '+f._err;else{const v=vol(r.shape),v0=(Math.PI*(100-64)/2+(20+26+13)*2+Math.PI/4*(16-4))*50,d=tolDeplier(r.shape,f),long=Math.max(d.W,d.H),L0=20+dev+26+BA(2,2)+13;vu2.push(v.toFixed(1)+' / '+long.toFixed(3));
+          if(!occCoqueValide(r.shape)||!pres(v,v0,0.5)||!pres(long,L0)||d.plis.length!==2)t='volume '+v.toFixed(1)+' (attendu '+v0.toFixed(1)+'), flan de '+long.toFixed(3)+' (attendu '+L0.toFixed(3)+'), '+d.plis.length+' pli(s)';}}catch(e){t='erreur — '+e.message;}
+        if(t)bad2.push(nom+' : '+t);r.shape.delete();
+      }
+    }
+    A(!bad.length,'pli à 180° percé, 4 places × 2 ailes de départ : trou à '+(20+dev/4).toFixed(2)+' mm du bout de l’aile de 20 '+(bad.length?'— FAUX pour '+bad.length+' sur 8 : '+bad.join(' | '):'('+vu.join(', ')+')'));
+    A(!bad2.length,'pli à 180° d’une pièce refaite, 4 places × 2 ailes de départ : même tôle '+(bad2.length?'— FAUX pour '+bad2.length+' sur 8 : '+bad2.join(' | '):'(volume / flan : '+vu2.join(', ')+')'));
+  }
   A(shellName({type:'xshell',kind:'tole',thick:1.5,ray:2})==='Tôlerie · ép. 1,5 mm · R 2','nom : '+shellName({type:'xshell',kind:'tole',thick:1.5,ray:2}));
+  { // V1.35.1 : la tôlerie dans un vrai rejeu (points de contrôle, src/20-70) — elle n'est pas refaite sans raison, et ce que son
+    // calcul note sur la fonction pour le déplié (_base, _pieces, _ep) reste celui du solide affiché
+    let n=0;const calcul=occApplyTole;occApplyTole=function(r,f){n++;return calcul(r,f);}; // compte les vrais calculs de la tôlerie
+    const rejeu=()=>{const R=occFinalShape(null);return {R,s:R.shape,v:R.shape?vol(R.shape):0};},fini=o=>{if(o.s)occCleanup(o.R,null);};
+    const bac=()=>{mfScriptRun([{op:'new',name:'t'},{op:'sketch',id:'s',plane:'XY',shapes:[{rect:[0,0,100,80]}]},{op:'extrude',sketch:'s',distance:30}]);markDirty();rebuild();return rejeu();};
+    const FD=o=>F(null,Object.assign({id:uid('sh'),visible:true},o));
+    try{
+      { // forme pleine : bac 100 × 80 × 30, dessus ouvert ; trois rejeux de suite sans rien changer
+        let o=bac();const f=FD({base:face(o.s,z),faces:[face(o.s,Z)]});fini(o);addFeature(f);markDirty();
+        const C=[],V=[];for(let i=0;i<3;i++){n=0;o=rejeu();C.push(n);V.push(Math.round(o.v));fini(o);}
+        A(V[0]>30000&&V[0]<40000&&V[1]===V[0]&&V[2]===V[0]&&!f._err,'rejeu : bac en tôle rejoué trois fois, même solide ('+V.join(', ')+')');
+        A(C.join()==='1,0,0','rejeu : sans changement, la tôlerie est calculée une seule fois (calculs par rejeu : '+C.join(', ')+')');
+      }
+      { // coque de 2 mm, puis tôlerie « déjà en tôle » à fond détaché ; l'épaisseur de la coque change, revient, change encore (Ctrl+Z, Ctrl+Y)
+        let o=bac();const cq={id:uid('sh'),type:'xshell',visible:true,thick:2,faces:[face(o.s,Z)]};fini(o);addFeature(cq);markDirty();
+        o=rejeu();const f=FD({base:face(o.s,Z,2),deja:true,thick:2,detache:1,dents:1,dentL:15,dentE:15});fini(o);addFeature(f);markDirty();
+        const tour=ep=>{cq.thick=ep;markDirty();n=0;const o=rejeu();let d=null,e='';try{d=tolDeplier(o.s,f);}catch(x){e=x.message;}
+          const r={n,ep:d?d.ep:e,p:d?(d.pieces||[d]).map(p=>p.W.toFixed(2)+' × '+p.H.toFixed(2)).join(' + '):e,np:d&&d.pieces?d.pieces.length:0};fini(o);return r;};
+        const a=tour(2),b=tour(3),c=tour(2),d=tour(3),e=tour(3),dit=r=>'ép. '+r.ep+' : '+r.p;
+        A(a.ep===2&&a.np===2&&b.ep===3&&b.np===2&&b.p!==a.p,'rejeu : coque de 2 puis de 3 mm, le déplié suit ('+dit(a)+' ; '+dit(b)+')');
+        A(c.ep===2&&c.p===a.p&&d.ep===3&&d.p===b.p,'rejeu : épaisseur revenue à 2 puis remise à 3, chaque fois le déplié du solide affiché, fond et parois ('+dit(c)+' ; '+dit(d)+')');
+        A(e.n===0&&e.p===b.p,'rejeu : le suivant sans changement n’a rien à refaire ('+e.n+' calcul)');
+      }
+    }finally{occApplyTole=calcul;}
+  }
   return out;`;
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx);
   console.log('=== Tôlerie ===');

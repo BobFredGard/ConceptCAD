@@ -328,7 +328,8 @@ function stTriFenetre(file){
       if(!url)return null;
       const w=new Worker(url);let pret=null,n=0;const att=new Map();
       const pretP=new Promise((ok,ko)=>{pret={ok,ko};});
-      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error('noyau arrêté');pret.ko(er);att.forEach(a=>a.ko(er));att.clear();noyau=null;};
+      // V1.35.1 : noyau en panne — oublié (noyau=null) sans être arrêté : son fil et sa mémoire restaient jusqu'à la fermeture de la page
+      w.onerror=ev=>{try{ev.preventDefault();}catch(e){}const er=new Error('noyau arrêté');pret.ko(er);att.forEach(a=>a.ko(er));att.clear();try{w.terminate();}catch(e){}noyau=null;};
       w.onmessage=ev=>{const m=ev.data||{};
         if(m.t==='pret'){pret.ok();return;}
         if(m.t==='ko'&&!att.size){pret.ko(new Error(m.err));return;}
@@ -458,6 +459,12 @@ function stTriFenetre(file){
       info.textContent=R.pieces+' pièces posées, '+N.size+' pièces et sous-ensembles différents. Cochez ce que vous voulez garder.';
       barre.hidden=true;outils.hidden=false;arbreEl.hidden=false;
       dessiner();estimer();maquette();
-    }).catch(e=>{if(fini)return;barre.hidden=true;info.textContent='Lecture impossible : '+e.message;});
+    }).catch(e=>{if(fini)return;barre.hidden=true;
+      // V1.35.1 : arborescence non reconnue (sous-type de PRODUCT_DEFINITION, fichier sans ensembles…) — il ne restait
+      // qu'« Annuler » : ce STEP ne pouvait plus être importé du tout. Jusqu'à STTRI_MAX, le fichier entier reste importable.
+      if(file.size<=STTRI_MAX){
+        info.textContent='Tri impossible : '+e.message+'. Le fichier entier peut quand même être importé ('+stTriMo(file.size)+') : la lecture sera longue.';
+        bOk.textContent='Importer tout le fichier';bOk.disabled=false;bOk.onclick=()=>fermer(file);
+      }else info.textContent='Lecture impossible : '+e.message;});
   });
 }

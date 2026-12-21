@@ -31,6 +31,8 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
       this.set=this.setHex;this.getHex=()=>this.h;this.copy=c=>{this.h=c.h;return this;};this.clone=()=>new THREE.Color(this.h);this.lerp=()=>this;this.multiplyScalar=()=>this;this.convertSRGBToLinear=()=>this;this.offsetHSL=()=>this;this.getHSL=()=>({h:0,s:0,l:0});this.getHexString=()=>this.h.toString(16);};`,ctx);
   const r=JSON.parse(await vm.runInContext(`(async()=>{
     const o={},E=occt.TopAbs_ShapeEnum,J=JSON.stringify;
+    // V1.35.1 : le poste (IndexedDB) remplacé par une table — avec une copie rangée, les sources que plus rien ne cite quittent la mémoire
+    {const mem=new Map();idbGet=async k=>mem.get(k);idbSet=async(k,v)=>{mem.set(k,v);};}
     const boiteDe=sh=>{const b=new occt.Bnd_Box_1();occt.BRepBndLib.Add(sh,b,false);const a=b.CornerMin(),c=b.CornerMax();
       const v=[a.X(),a.Y(),a.Z(),c.X(),c.Y(),c.Z()].map(x=>(Math.round(x*100)/100+0).toFixed(2)).join(',');b.delete();return v;};
     // boîtes des pièces d'un import, dans l'ordre de ses occurrences
@@ -84,18 +86,22 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
       o.un.faces=asmSnapGeomOf(c).faces.length;
     }
     // ── 2. annuler / rétablir
+    let cles2=[];
     if(R){
-      const gid=imp(R.comp).id;
+      const gid=imp(R.comp).id;cles2=[imp(R.owner).src.key,imp(R.comp).src.key];
+      const nPile=()=>{let n=0;importDefPile.forEach(m=>{n+=m.size;});return n;},enMem=()=>cles2.concat(cle0).every(k=>importSrc.has(k));
       asmUndo();importHydrate();
       const f1=doc.features.find(x=>x.id===fid);
-      o.z={comps:asm.comps.length,cle:f1&&f1.src.key===cle0,pieces:f1&&J(pieces(fid))===J(B0),occ:asm.comps[0].occ.length};
+      o.z={comps:asm.comps.length,cle:f1&&f1.src.key===cle0,pieces:f1&&J(pieces(fid))===J(B0),occ:asm.comps[0].occ.length,mem:enMem()&&nPile()===2};
       rebuild();importHydrate();
       asmRedo();importHydrate();
       const c=asm.comps.find(x=>x.name==='Tige'),P=asm.comps.find(x=>x!==c);
-      o.y={comps:asm.comps.length,geo:!!(c&&importGeom.get(gid)&&importGeom.get(gid).brep),sortie:!!c&&J(vues(c))===J([B0[1]]),reste:J(vues(P))===J([B0[0]])};
+      o.y={comps:asm.comps.length,geo:!!(c&&importGeom.get(gid)&&importGeom.get(gid).brep),sortie:!!c&&J(vues(c))===J([B0[1]]),reste:J(vues(P))===J([B0[0]]),mem:enMem()&&nPile()===2};
     }
     // ── 3. relations d'un assemblage, 4. noms de faces
     f=await neuf(deux,'Vérin');asmEnsure();
+    // V1.35.1 : document remplacé — les tables gardées pour Ctrl+Z / Ctrl+Y et les octets des deux STEP réécrits sont rendus
+    importHydrate();o.mem={pile:importDefPile.size,src:cles2.map(k=>importSrc.has(k)),neuf:importSrc.has(f.src.key)};
     {
       const C=asmActiveComp();
       // deux autres composants (blocs vides) : leurs relations visent le vérin, dans un ensemble neuf
@@ -210,6 +216,40 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
      const vol=()=>{markDirty();rebuild();const FR=occFinalShape(null),L=FR.perBody.map(p=>({v:occCoqueVolume(p.shape),n:importStepOcc(p.shape,true).nOcc,noms:((nomsDe(p.shape)||{}).f||[]).slice()}));occCleanup(FR,null);return L[0];};
      const a=vol();f.delOcc=[1];const b=vol();delete f.delOcc;const c=vol();
      o.rejeu={n:[a.n,b.n,c.n],v:[a.v,b.v,c.v],noms:b.noms.length>0&&b.noms.length<a.noms.length&&b.noms.every(x=>x&&a.noms.includes(x)),retour:J(a)===J(c)};}
+    // ── 9. V1.35.1 : suppression définitive dans un assemblage — un AUTRE composant vise des faces du STEP (plan de
+    //    construction, « jusqu'à » : référence « xf », 46, retrouvée par le NOM d'abord). Les rangs changent : avant, seul
+    //    le document de l'import était traduit, la référence de l'autre composant partait sur une autre face.
+    //    Sur le grand STEP : une petite pièce retirée décale le rang de centaines de faces (sur le STEP de deux pièces,
+    //    les rangs décalés tombent tous au-delà de la dernière face : la référence se rattrape par sa place).
+    f=await neuf(tout,'Ensemble');asmEnsure();
+    {
+      const C=asmActiveComp(),fid9=f.id,cle9=f.src.key,n9=pieces(fid9).length;
+      const top={id:uid('cp'),kind:'comp',name:'Ensemble',doc:asmEmptyDoc('Ensemble'),occ:[],link:null};asm.comps.push(top);asm.root=top.id;
+      const oc=asmNewOccObj(C.id,'Ensemble:1');top.occ.push(oc);
+      const bl={id:uid('cp'),kind:'comp',name:'Bloc',doc:asmEmptyDoc('Bloc'),occ:[],link:null};asm.comps.push(bl);
+      const ob=asmNewOccObj(bl.id,'Bloc:1');top.occ.push(ob);asm.path=[oc.id];asm.active=C.id;
+      // une fonction après l'import : le corps passe par le noyau, ses faces portent leur nom de rang (« im_…/~k »)
+      doc.features.push({id:uid('bs'),type:'bscale',name:'Échelle',visible:true,body:f.body,f:1});
+      markDirty();rebuild();
+      const lieu=F=>J(F.plane?{plane:F.plane}:{axis:F.axis});
+      // faces des pièces gardées (toutes sauf la pièce 0), une sur cinq : le bloc les vise, chacune par son nom et sa place
+      const lieux=g=>{const s=importOccShape(importGeom.get(fid9).brep,g),L=new Set(asmSkFacesDe(s,[],4000).map(lieu));try{s.delete();}catch(err){}return L;};
+      const G0=lieux(i=>i!==0),G1=lieux(i=>i===0);
+      const refs=(asmSkCaptureFaces()||[]).filter(F=>F.nom&&G0.has(lieu(F))&&!G1.has(lieu(F))).filter((F,k)=>k%5===0).map(F=>({k:'xf',ctx:[ob.id],path:[oc.id],ref:F.ref,nom:F.nom,loc:JSON.parse(lieu(F)),name:'Face',sig:null}));
+      bl.doc.cgeo=[{id:'cgT',name:'Plan',refs}];
+      const noms0=refs.map(r=>r.nom),nomsLa=()=>bl.doc.cgeo[0].refs.map(r=>r.nom);
+      // chaque référence retrouve-t-elle SA face (même plan, même axe) dans le composant tel qu'il est maintenant ?
+      const juste=()=>{const Fs=asmSkCaptureFaces()||[];return nomsLa().map((n,i)=>{const r=bl.doc.cgeo[0].refs[i],x=asmXfFind(Fs,r);return !!x&&lieu(x)===J(r.loc);});};
+      const j0=juste();__al.length=0;docCheckpoint();const a0=asmUndoStack.length,d0=docUndoStack.length;
+      const z=await importSupprimerDefinitif(fid9,[0]);
+      const j1=juste();docCheckpoint(); // fin de geste : le filet de l'annulation (45) ne doit pas ajouter d'étape
+      o.autre={ok:z===true,al:[...__al],n:refs.length,noms:noms0.every(n=>n.startsWith(fid9+'/~')),avant:j0.every(Boolean),juste:j1.filter(Boolean).length,bouge:J(nomsLa())!==J(noms0),pieces:pieces(fid9).length===n9-1,etapes:[asmUndoStack.length-a0,docUndoStack.length-d0]};
+      // Ctrl+Z : le STEP entier et les noms d'avant, dans les deux documents, en UNE étape ; Ctrl+Y : de nouveau traduits
+      docUndo();importHydrate();
+      o.autre.z={cle:doc.features[0].src.key===cle9,pieces:pieces(fid9).length===n9,noms:J(nomsLa())===J(noms0),juste:juste().every(Boolean)};
+      docRedo();importHydrate();
+      o.autre.y={cle:doc.features[0].src.key!==cle9,pieces:pieces(fid9).length===n9-1,juste:juste().every(Boolean)};
+    }
     return J(o);})()`,ctx));
   console.log('     '+JSON.stringify(Object.assign({},r,{noms:(r.noms||[]).length})));
   const u=r.un||{},z=r.z||{},y=r.y||{},R=r.rel||{},c=r.cinq||{},d=r.def||{};
@@ -221,6 +261,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   ok(u.mode==='asm'&&u.faces>0&&u.sel&&u.pile===1,'mode Assembler, faces à viser ('+u.faces+'), une seule étape d’annulation');
   ok(z.comps===1&&z.cle&&z.pieces&&z.occ===0,'Ctrl+Z : les deux pièces de nouveau dans le STEP');
   ok(y.comps===2&&y.geo&&y.sortie&&y.reste,'Ctrl+Y : le sous-composant revient avec sa géométrie');
+  {const m=r.mem||{};ok(z.mem&&y.mem&&m.pile===0&&(m.src||[]).length===2&&m.src.every(x=>x===false)&&m.neuf,'V1.35.1 — mémoire : tout reste tant que Ctrl+Z / Ctrl+Y peuvent le rendre ; document remplacé : tables et octets des STEP réécrits rendus '+JSON.stringify([z.mem,y.mem,m]));}
   ok(R.k1&&R.k3&&R.al&&R.k5,'relations et position posées sur la pièce sortie : elles la suivent');
   ok(R.k2&&R.k4,'relations posées sur le reste : inchangées');
   ok(R.owner&&R.chemin&&R.frere,'on arrive dans l’instance d’où vient la pièce');
@@ -238,6 +279,11 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   ok(d.ok&&d.un&&d.prop&&d.coul&&d.noms,'suppression définitive d’une pièce sur deux : l’autre reste, même couleur, mêmes faces '+(d.al||[]).join(' ; '));
   const j=r.rejeu||{};
   ok(j.n&&j.n.join()==='2,1,2'&&j.v[1]<j.v[0]-1&&j.noms&&j.retour,'pièce supprimée puis une fonction : elle ne revient pas dans le solide, les autres faces gardent leur nom ('+JSON.stringify(j.n)+')');
+  {const a=r.autre||{},z9=a.z||{},y9=a.y||{};
+    ok(a.ok&&a.n>=20&&a.noms&&a.avant&&a.pieces,'V1.35.1 — suppression définitive dans un assemblage : '+a.n+' faces du STEP visées par un autre composant, la pièce retirée '+(a.al||[]).join(' ; '));
+    ok(a.juste===a.n&&a.bouge,'… chaque référence de l’autre composant retrouve SA face (noms traduits là aussi) : '+a.juste+' / '+a.n);
+    ok(z9.cle&&z9.pieces&&z9.noms&&z9.juste&&(a.etapes||[]).join()==='1,0','… Ctrl+Z, une seule étape ('+(a.etapes||[]).join(' + ')+') : le STEP entier et les noms d’avant dans les deux documents '+JSON.stringify(z9));
+    ok(y9.cle&&y9.pieces&&y9.juste,'… Ctrl+Y : de nouveau retirée, références justes '+JSON.stringify(y9));}
   console.log(ko?'*** ÉCHECS ***':'*** TOUT PASSE ***');
   process.exit(ko?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});

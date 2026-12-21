@@ -147,7 +147,9 @@ function treePlacer(){
     one(null,on,'<span class="pdot" style="background:#fff;box-shadow:0 0 0 2px #1c1c1e inset"></span>','Repère du composant : cible d’un alignement · clic = la vue tourne autour');
     (c.doc.cgeo||[]).forEach(k=>{if(k&&k.kind==='frame')one(k.id,k.name,'<span>⌖</span>','Repère de construction du composant : cible d’un alignement · clic = la vue tourne autour');});
   }
-  e3List(c.doc).forEach(s=>treeEsq3dRow(L,s,asm.path.slice(),0)); // V1.12.1 : le squelette du bâti reste visible en Assembler
+  // V1.35.1 : sans les copies d'une répétition (rep) — elles étaient listées « … (rép 1) » et le double-clic menait à
+  // leur édition (e3Open ne les refuse pas) ; l'arbre de la pièce (e3Vues) ne les a jamais montrées
+  e3List(c.doc).filter(s=>!s.rep).forEach(s=>treeEsq3dRow(L,s,asm.path.slice(),0)); // V1.12.1 : le squelette du bâti reste visible en Assembler
   // V1.8.19 : pièce restée seule dans un STEP du composant lui-même (le corps du vérin, son piston sorti) — 90-35
   if(typeof importPieceSeuleRow==='function')(c.doc.features||[]).forEach(f=>{if(f&&f.type==='import')importPieceSeuleRow(L,f,0,asm.path.slice());});
   if(!c.occ.length)L.push({lvl:0,cls:'tnode',html:'<span class="nm" style="color:var(--muted)">Aucun composant : « Nouveau composant » ou « Insérer ».</span>'});
@@ -603,7 +605,7 @@ function treeCompContent(L,inst,c,lv){
   if(CG.length)ro(0,'📐','Construction','('+CG.length+')',true);
   const F=D.features||[];
   const sks=(D.sketches||[]).filter(s=>!(F.some(f=>f.repeatId&&skUsedBy(f,s.id))&&!F.some(f=>!f.repeatId&&skUsedBy(f,s.id))));
-  const e3=e3List(D);
+  const e3=e3List(D).filter(s=>!s.rep); // V1.35.1 : sans les copies d'une répétition, comme les esquisses à plat ci-dessus
   if(sks.length+e3.length){ro(0,'✏️','Esquisses','('+(sks.length+e3.length)+')',true);e3.forEach(s=>treeEsq3dRow(L,s,inst.path,lv+1));sks.forEach(s=>ro(1,'✏️',s.name));}
   const B=(D.bodies||[]).length?D.bodies:[{id:'b1',name:'Corps 1'}];
   const ids=B.map(b=>b.id),bOf=f=>ids.indexOf(f.body)>=0?f.body:ids[0];

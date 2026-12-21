@@ -586,7 +586,9 @@ function occApplyXFillets(base,xfils){
   // V1.7.39 : aperçu d'une grosse pièce — la reprise NURBS (10 à 26 s sur Carter Droit) n'est tentée qu'à la
   // validation ; une chaîne de plus de 2 arêtes n'est essayée qu'en une passe (7 à 25 s arête par arête)
   let grosse=false;if(occApercuEnCours&&!rN){const F=occSubShapes(base,'TopAbs_FACE');grosse=F.length>OCC_LOCAL_FACES;occDispose(F);}
-  const court=grosse&&js.length>2&&!single;
+  // V1.35.1 : pas de passe unique quand le résultat est destiné au rejeu (rejeu de fond, occApercuPourRejeu) : elle
+  // peut garder une plaque de jonction que le rejeu direct remplace par des bouts nets — deux solides pour un document
+  const court=grosse&&js.length>2&&!single&&!occApercuPourRejeu;
   // V1.7.71 (Fred, MERLIN-43-004) : rayon plus large que la face voisine (bande) — tangent à l'autre face, fini sur
   // l'arête d'en face de la bande (20-63), arête vive ou dans l'angle. Essayé AVANT le noyau : au-dessus de la largeur
   // de la bande, le congé du noyau déborde sur la face suivante (R4 dans l'angle de MERLIN : +142 mm³ au lieu de 136).
@@ -722,7 +724,9 @@ function occApplyXFillets(base,xfils){
   if(manque.length)warns.push(`${lab} NON FAIT sur ${manque.length}/${js.length} arête(s), près de `+manque.slice(0,4).map(nomsPos).join(' ; ')+pourquoi);
   if(chamfer){let q=null;try{q=occChanfreinSortie(base,s,js,xfils,warns);}catch(e){q=null;}if(q&&q!==s){try{s.delete();}catch(e){}s=q;}}
   try{base.delete();}catch(e){}
-  return{shape:s,warnings:warns};
+  // V1.35.1 : aperçu rapide resté sur la plaque de jonction (bouts nets non essayés) → rapide : bon à montrer,
+  // jamais repris à la validation (20-70), qui refait le calcul complet
+  return court&&bilan.plaque?{shape:s,warnings:warns,rapide:true}:{shape:s,warnings:warns};
 }
 // V1.3.50 : CHANFREIN QUI BUTE SUR UNE PAROI → SORTIE DE FRAISE (Fred, 04/12, MERLIN-45-001 : « ces chanfreins qui
 // viennent mourir sur une face verticale. C'est in-usinable avec une fraise à chanfreiner. Du coup, et si on sortait

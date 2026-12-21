@@ -67,6 +67,7 @@
     mepSvgEl.addEventListener('contextmenu',mepOnContext);
     window.addEventListener('keydown',mepOnKey,true);
     window.addEventListener('resize',()=>{try{mepRender();}catch(e){}});
+    window.addEventListener('conceptcad-langue',()=>{try{mepRender();}catch(e){}}); // V1.35.1 : titres de vue (COUPE, DÉTAIL) écrits dans la langue choisie
   }
   function mepBuildToolbar(){
     /* la barre d'outils interne est retirée : ruban (bandeau) + panneau latéral suffisent */
@@ -436,7 +437,7 @@
           // lettre posée sur la flèche, côté extérieur
           const hot=mepSt.cutHov&&mepSt.cutHov.vid===v.id&&mepSt.cutHov.end===E.end;
           mk('line',{x1:E.tail.x,y1:E.tail.y,x2:E.M.x,y2:E.M.y,class:'mepCutArr'+(hot?' mepCutHot':''),'marker-end':'url(#mepArrK)'});
-          if(v.label)mk('text',{x:E.lbl.x,y:E.lbl.y+MEP_TEXT_STYLE.lblH/2,class:'mepLbl mepCutLbl','text-anchor':'middle'}).textContent=v.label;
+          if(v.label)mk('text',{x:E.lbl.x,y:E.lbl.y+MEP_TEXT_STYLE.lblH/2,class:'mepLbl mepCutLbl','text-anchor':'middle','data-langue':'non'}).textContent=v.label; // V1.35.1 : libellé du dessinateur, jamais traduit
         });
       }
     }
@@ -454,7 +455,7 @@
         if(D.lead)mk('line',{x1:D.lead[0].x,y1:D.lead[0].y,x2:D.lead[1].x,y2:D.lead[1].y,class:'mepDetailC'});
         if(D.L){
           if(hot==='lbl')mk('rect',{x:D.L.x-D.L.w/2-1,y:D.L.y-D.L.h/2-1,width:D.L.w+2,height:D.L.h+2.2,class:'mepTtlHov'});
-          mk('text',{x:D.L.x,y:D.L.y+D.L.h/2,class:'mepLbl','text-anchor':'middle'}).textContent=v.label;
+          mk('text',{x:D.L.x,y:D.L.y+D.L.h/2,class:'mepLbl','text-anchor':'middle','data-langue':'non'}).textContent=v.label;
         }
       }
     }
@@ -462,7 +463,7 @@
          if(tg){
            if(mepSt.ttlHov===v.id||(mepSt.pick&&mepSt.pick.kind==='ttlDrag'&&mepSt.pick.vid===v.id))
              mk('rect',{x:tg.x-tg.w/2-1,y:tg.y-tg.h-1,width:tg.w+2,height:tg.h+2.2,class:'mepTtlHov'});
-           mk('text',{x:tg.x,y:tg.y,class:'mepLbl','text-anchor':'middle'}).textContent=tg.txt;
+           mk('text',{x:tg.x,y:tg.y,class:'mepLbl','text-anchor':'middle','data-langue':'non'}).textContent=tg.txt;
          }}
   }
   /* bouts de la ligne de coupe (sur la vue mère) : trait fort, flèche, lettre.
@@ -695,12 +696,16 @@
   }
   /* titre de vue (COUPE A-A, DÉTAIL B…) : centré sur l'axe vertical de la vue (milieu de
      son encombrement), dessous ou dessus ; seul l'écart se règle à la souris (v.ttl). */
+  /* V1.35.1 : en anglais, le libellé tapé par le dessinateur était traduit avec l'intitulé (coupe nommée « Dessus » :
+     « SECTION Top-Top », jusque dans le PDF). L'intitulé seul suit la langue, ici ; le libellé y est remis tel quel
+     et le texte est posé avec data-langue="non" ; la planche se redessine au changement de langue (mepBuildUI). */
   function mepViewTitleText(v){
     if(!v.label)return '';
-    if(v.kind==='section')return 'COUPE '+v.label+'-'+v.label;
+    const L='\uE000',T=s=>(typeof langueTxt==='function'?langueTxt(s):s).split(L).join(v.label); // L : place du libellé
+    if(v.kind==='section')return T('COUPE '+L+'-'+L);
     if(v.kind==='detail'){
       const s=mepScaleText(v.scale);
-      return 'DÉTAIL '+v.label+' ('+s+')';
+      return T('DÉTAIL '+L+' ('+s+')');
     }
     if(v.kind==='aux')return v.label;
     return ''; // vues standard et projetées : pas de nom sur la planche (2026-10-30)

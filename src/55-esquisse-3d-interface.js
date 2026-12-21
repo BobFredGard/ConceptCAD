@@ -28,7 +28,7 @@ function e3Open(id,cao){
   if(fresh){docPushUndo('esquisse 3D');s=e3New(doc);s.at=cgAtNow();if(cao){s.cao=true;s.ents=[];s.rels=[];s.dims=[];}doc.esq3d=e3List().concat([s]);c3Dirty();}
   else if(s.visible===false){s.visible=true;c3Dirty();}
   e3Mode={doc,id:s.id,fresh,pl:'XY',from:null,ax:null,len:'',ang:'',aux:false,tool:null,pick:[],selD:null,T:null,selL:null,trail:[],ev:null,drag:null,sig0:batSkSig(s)};
-  if(s.cao)e3cInit(e3Mode,fresh);e3Mode.sig3=swE3Sig(s);
+  if(s.cao){e3cInit(e3Mode,fresh);e3sNote(s);}e3Mode.sig3=swE3Sig(s);
   sel={kind:'sketch3d',id:s.id};treeSel=[];
   try{clearHover();}catch(e){}
   e3BarMake();if(e3m())e3mOpen();renderTree();renderProps();e3Refresh();

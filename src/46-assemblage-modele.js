@@ -486,6 +486,10 @@ function asmPush(label,docIds){
   while(asmUndoStack.length>ASM_UNDO_MAX)asmUndoStack.shift();
   asmRedoStack.length=0;
 }
+// V1.35.1 : un geste (attraper, manipulateur) prend son étape au départ, ce qui vide la pile du rétablir ; abandonné ou sans effet,
+// seule son étape était retirée et Ctrl+Y ne rendait plus rien. asmGestePush garde cette pile, asmGesteRendu la remet avec le retrait.
+function asmGestePush(label){const r=asmRedoStack.slice();asmPush(label);return r;}
+function asmGesteRendu(r){asmUndoStack.pop();if(r&&r.length&&!asmRedoStack.length)asmRedoStack.push(...r);}
 function asmUndoFirst(redo){
   // Mode pièce : la dernière opération est-elle une opération d'assemblage qui a modifié ce
   // document ? (sinon Ctrl+Z reste l'annulation du document)

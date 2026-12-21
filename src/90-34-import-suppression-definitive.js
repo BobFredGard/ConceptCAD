@@ -206,6 +206,8 @@ function importDefEntree(e,P,cles,u8n){
   finally{retirees.forEach(r=>{try{r.delete();}catch(e){}});if(!ok&&sh)try{sh.delete();}catch(e){}}
 }
 // Tables gardées pour Ctrl+Z / Ctrl+Y sans relecture : id de fonction → (clé de source → table)
+// V1.35.1 : elle n'était jamais vidée (formes du noyau et maillages gardés toute la session) — une table dont plus
+// aucun document ni aucune pile d'annulation ne cite la clé est libérée au rejeu suivant (importSrcMenage, 90-30)
 const importDefPile=new Map();
 function importDefEmpiler(id,key,entry){
   let m=importDefPile.get(id);if(!m)importDefPile.set(id,m=new Map());
@@ -264,14 +266,24 @@ async function importSupprimerDefinitif(fid,occ){
     N=await importDefPreparer(u8,e,cles,P);if(!N)throw new Error('il ne resterait aucune pièce');
     let restent=0;P.forEach(i=>{if(N.C.nouv[i]>=0)restent++;});
     if(restent===P.size)throw new Error('ces pièces ne peuvent pas être retirées seules du fichier (sous-ensemble posé ailleurs en entier)');
+    // V1.35.1 : réécriture longue, et un autre fichier ouvert (ou un Ctrl+Z) avant la fin — le résultat était posé sans
+    // revérifier, dans le mauvais document. Même garde que le sous-composant (90-35), avant et après la dernière attente.
+    const meme=()=>{const vu=importFeatFind(fid);return !!vu&&vu.f===f&&vu.d===R.d&&importGeom.get(fid)===e;};
+    if(!meme())throw new Error('la pièce a changé pendant le calcul');
     await importSrcPut(N.key,N.u8);
+    if(!meme())throw new Error('la pièce a changé pendant le calcul');
     importDefEmpiler(f.id,f.src.key,e);importDefEmpiler(f.id,N.key,N.e); // Ctrl+Z / Ctrl+Y sans relecture
     // prochaine ouverture : solide et maillages repris du poste (comme après une lecture de plus de 3 s) —
     // capturés maintenant, avant que l'affichage ne replie les pièces masquées
     if(N.rapide)try{importGeoGarder(N.key,N.e,Infinity);}catch(err){}
     // V1.8.17 : noms de faces cités par les fonctions suivantes (rang dans le STEP) : ceux des faces gardées ont changé de rang
-    const tr=importDefNomsDans(R.d,fid,null)?importDefNoms(fid,e.brep,[{fid,nouv:N.C.nouv}]):null;
-    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{importDefPoser(R.d,g,e,N,P);if(tr)importDefNomsDans(R.d,fid,tr);});
+    // V1.35.1 : les AUTRES composants les citent aussi (plan de construction, « jusqu'à » sur une face de ce STEP : 46,
+    // retrouvée par le nom d'abord) — seul le document de l'import était traduit, leur référence partait sur une autre
+    // face. Traduits de même, comme pour le sous-composant (90-35), dans la même étape d'annulation (importFeatEdit).
+    let cites=[];try{if(typeof asm!=='undefined'&&asm){asmSync();cites=asm.comps.filter(c=>c&&c.doc&&c.doc!==R.d&&importDefNomsDans(c.doc,fid,null));}}catch(err){cites=[];}
+    const tr=(cites.length||importDefNomsDans(R.d,fid,null))?importDefNoms(fid,e.brep,[{fid,nouv:N.C.nouv}]):null;
+    importFeatEdit(fid,'suppression définitive de pièces de « '+f.name+' »',g=>{importDefPoser(R.d,g,e,N,P);
+      if(tr){importDefNomsDans(R.d,fid,tr);cites.forEach(c=>importDefNomsDans(c.doc,fid,tr));}},false,cites.map(c=>c.id));
     ok=true;
     dire('✂ '+(P.size-restent)+' pièce(s) retirée(s) définitivement de « '+f.name+' » — STEP '+stTriMo(u8.length)+' → '+stTriMo(N.u8.length)
       +(restent?' ; '+restent+' restée(s) supprimée(s) temporairement (posées ailleurs en entier)':'')+'  —  Ctrl+Z pour annuler.');

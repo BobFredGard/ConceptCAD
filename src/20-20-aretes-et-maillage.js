@@ -1025,6 +1025,9 @@ function occFilletRun(base,jobs,warns,chamfer,opts){
     try{if(d)d.delete();}catch(e){}
     if(!occCoqueValide(s)){try{s.delete();}catch(e){}s=null;parJonction=false;}
   }
+  // V1.35.1 : lot seul rendu avec sa plaque de jonction — le calcul complet aurait essayé « tout droit + bouts
+  // nets » ci-dessus (V1.7.35) et peut rendre un autre solide : c'est dit à l'appelant (20-60, aperçu rapide)
+  if(s&&bilan&&opts.lot&&parJonction)bilan.plaque=true;
   if(s)return s;
   if(opts&&opts.lot)return null; // lot seul (reprise NURBS, voir occFilletNurbs)
   let cur=base,done=0;
