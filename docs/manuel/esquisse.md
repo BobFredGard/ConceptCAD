@@ -27,7 +27,7 @@
   - **Linéaire** : direction horizontale, verticale, à un angle ou celle d'un trait ; **+ 2ᵉ direction** pour une grille. **Circulaire** : autour de l'origine ou d'un centre choisi (🎯), 360° = tour complet réparti. **Symétrie** : axe vertical, horizontal ou trait choisi ; un demi-contour appuyé sur l'axe donne un seul contour fermé. La quantité compte l'original, et les champs acceptent les formules ƒx.
   - **Répétitions multiples** : avec l'outil, cliquez une copie déjà posée : tout son motif est repris. Une grille peut ainsi tourner autour d'un centre, puis passer en miroir.
   - Les copies **suivent l'original** (déplacement, cotes, congé, ajustement). Elles ne se contraignent pas et ne se glissent pas, mais on peut s'y accrocher et en partir pour coter le reste du dessin. Une cote entre l'original et sa copie mesure seulement : le pas se règle dans la répétition.
-  - **Double-clic sur une copie** (ou ✎ du panneau) : régler. Dans le réglage, un clic sur une copie l'enlève, un clic sur sa trace rouge la remet. `Suppr` sur une copie enlève cet exemplaire ; supprimer l'original supprime tout. **🔓 Détacher** rend les copies indépendantes.
+  - **Double-clic sur une copie** (ou ✎ du panneau) : régler. Dans le réglage, un clic sur une copie l'enlève, un clic sur sa trace rouge la remet. `Ctrl+Z` défait un réglage à la fois (V1.35.0). `Suppr` sur une copie enlève cet exemplaire ; supprimer l'original supprime tout. **🔓 Détacher** rend les copies indépendantes.
 
   ![Une grille de quatre cercles répétée six fois autour du centre : aperçu orange et barre de réglages](../captures/esquisse-repetition.png)
 
@@ -100,6 +100,8 @@ V1.21.0. L'icône **Esquisse 3D** du mode CAO ouvre les outils de l'esquisse à 
 - **Contraintes** : choisissez les éléments puis la contrainte, ou l'inverse. Coïncident, suivant X, Y ou Z, parallèle, perpendiculaire, colinéaire, égal, symétrie, fixe, **tangence**, **courbure**, coaxial, milieu. Elles tiennent entre deux plans différents. Le panneau du trait choisi les montre ; la croix libère.
 - **Cotes** (`D`) : longueur, distance (directe ou le long de X, Y, Z), point à ligne, écart, angle, rayon, diamètre, décalage. Formules ƒx comme partout.
 - **Retoucher** : ajuster, décalage (traits d'un même plan), congé, chanfrein. Outil **Sélection** : glissez un point ou un trait.
+  - La cote d'un **décalage** pilote toute la chaîne décalée, y compris après enregistrement et réouverture (V1.35.0).
+  - Un point **Fixe 🔒** ne se glisse pas : retirez « Fixe » pour le déplacer (V1.35.0).
 - **Déplacer un trait** (V1.27.0) : glissez une ligne, une spline, un arc ou un cercle, il se déplace en entier comme dans l'esquisse à plat. Cela marche aussi avec un outil de tracé, tant que rien n'est commencé.
   - Le déplacement se fait dans le plan que vous avez choisi ; sinon dans celui de la forme, ou celui que l'on voit le mieux. Le bandeau dit lequel.
   - Contraintes et cotes tiennent. Un cercle dont le centre est fixe change de rayon.

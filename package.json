@@ -1,6 +1,6 @@
 {
   "name": "fusion2",
-  "version": "1.34.5",
+  "version": "1.35.0",
   "description": "ConceptCAD (ex-MiniFusion) — CAO paramétrique, FAO et mise en plan dans un seul fichier HTML",
   "scripts": {
     "start": "npx serve . -l 3000 -c tools/serve.json",
@@ -10,6 +10,7 @@
     "test:fast": "node tests/run-fast.cjs",
     "test:cible": "node tests/run-cible.cjs --complete",
     "test:browser": "playwright test -c tests/browser/playwright.config.cjs",
+    "test:browser:livre": "node tools/essais-navigateur.cjs",
     "test:gpu": "playwright test -c tests/browser/playwright.config.cjs --project=gpu",
     "oracle": "node tests/test_oracle.cjs --ecrire",
     "parcours": "node tests/parcours/run.cjs",

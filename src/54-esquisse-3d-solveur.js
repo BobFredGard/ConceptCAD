@@ -60,6 +60,7 @@ function e3Eval(sk,c,P,out){
   const gp=e3Mul(e3Sub(uq,e3Mul(up,k)),s*f/lp),gq=e3Mul(e3Sub(up,e3Mul(uq,k)),s*f/lq);
   add(c.t==='perp'?S*k:S*(Math.acos(cs)-c.v*Math.PI/180),[[p.b,gp],[p.a,neg(gp)],[q.b,gq],[q.a,neg(gq)]]);
 }
+function e3PtFixe(sk,id){return (sk.rels||[]).some(r=>r.t==='fix'&&r.a===id);} // point tenu par une relation « Fixe »
 function e3FixedPts(sk,o){
   const C=sk.reps?e3rPids(sk):null,f=new Set(Object.keys(sk.pts).filter(k=>e3Len(sk.pts[k])<=E3_TOL&&!(C&&C.has(k))));
   (o&&o.fix||[]).forEach(k=>f.add(k));(sk.rels||[]).forEach(r=>{if(r.t==='fix'&&sk.pts[r.a])f.add(r.a);});
@@ -204,7 +205,7 @@ function e3RelAdd(sk,t,a,b){
   sk.rels.pop();sk.pts=JSON.parse(P0);return {err:'Impossible avec les autres cotes et relations.'};
 }
 function e3DragPt(sk,id,P){ // point glissé : il va au plus près de P en respectant tout
-  if(e3Len(sk.pts[id])<=E3_TOL)return false;
+  if(e3Len(sk.pts[id])<=E3_TOL||e3PtFixe(sk,id))return false; // origine, point « Fixe » (V1.35.0 : il suivait la souris, bouts d'une arête reprise compris)
   e3RelsOwn(sk);const ref=sk.pts,avec={};e3cEnts(sk).forEach(e=>{if(e.t==='circle'&&e.c===id){const d=e3Sub(P,ref[id]);[e.a,e.b].forEach(k=>{avec[k]=e3Rp(e3cAdd(ref[k],d));});}}); // centre glissé : son cercle vient avec lui, au même rayon, comme à plat
   sk.pts=Object.assign({},ref,avec,{[id]:e3Rp(P)});
   const only=e3FixedPts({pts:ref}).has(id);

@@ -38,6 +38,19 @@ console.log('=== Ménage des Releases : 5 gardées, tags jamais supprimés (Fred
   A(/'verif', 'menage'\]/.test(L0) && /releases-menage\.cjs'\)\.menage\(\{ courante: ctx\.V/.test(L0), 'livrer.cjs fait le ménage après la vérification en ligne');
 }
 
+console.log('=== Essais dans un vrai navigateur à la livraison (V1.35.0, passe de vérification du 21/12/2026) ===');
+{
+  // avant : ni le cpt ni le « livre » ne les lançaient ; un essai y échouait une fois sur deux sans que personne le voie
+  let N = null; try { N = require('../tools/essais-navigateur.cjs'); } catch (e) {}
+  A(!!N && N.commande(4).join(' ') === 'playwright test -c tests/browser/playwright.config.cjs --workers 4', 'tous les essais, 4 pages à la fois');
+  A(!!N && N.commande(1, ['--last-failed']).slice(-3).join(' ') === '--workers 1 --last-failed', 'essais rouges rejoués seuls, un à la fois, avant d\'arrêter');
+  const L1 = fs.readFileSync(path.join(__dirname, '..', 'tools', 'livrer.cjs'), 'utf8');
+  const i = L1.indexOf("'ci:full'"), j = L1.lastIndexOf('essais-navigateur.cjs'), k = L1.indexOf('async git()');
+  A(i > 0 && j > i && j < k, 'livrer.cjs : essais navigateur après la suite complète, avant toute publication');
+  const P = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  A(/essais-navigateur\.cjs/.test(P.scripts['test:browser:livre'] || ''), 'npm run test:browser:livre lance la même chose à la main');
+}
+
 console.log('=== tools/livrer.cjs : le code contrôlé est figé (V1.1.8) ===');
 // 27/11 : un cpt (V1.1.6) pendant les tests de la livraison de V1.1.5 → tag V1.1.5 posé sur la tête de main (code V1.1.6)
 const L = fs.readFileSync(path.join(__dirname, '..', 'tools', 'livrer.cjs'), 'utf8');

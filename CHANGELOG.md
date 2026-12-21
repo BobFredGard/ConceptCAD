@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1124 versions**, de `2026-09-28b` à `V1.34.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1125 versions**, de `2026-09-28b` à `V1.35.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13221,3 +13221,19 @@ Fred : « un environnement de type cartoon […] comme ces voitures que l'on pei
 - Interface (`src/97-interface-themes-cartoon.js`) : thèmes Feutre noir, Bande dessinée et leurs versions sombres (menu 🎨 › Cartoon). Un thème cartoon est le thème Clair (ou Nuit) habillé par-dessus (`data-cartoon`), et la vue 3D prend le style assorti (`mfThemeCur`, `mfIsCartoon`). En Bande dessinée sombre, le « CAD » du logo passe en jaune.
 - Liste « Style cartoon » dans ⚙ Réglages de vue. Textes traduits en anglais.
 - Test : test_interface_moderne (13 thèmes). Fichiers : 10-scene-3d, 97-interface-moderne, 97-interface-themes-cartoon, 98-rendu-vue, 98-rendu-vue3-cartoon, 99-mobile, 02-langue-en, manuel Interface, README.
+
+## V1.35.0 - Grande passe de vérification : sept défauts corrigés, filets de sécurité resserrés (21/12/2026)
+
+Fred : « Fait une grosse passe sur l'application pour vérifier que tout va bien ou bien si il faut intervenir », « Oui, corrige ».
+
+- Usinage, Trochoïdal et Poche à îlots : le parcours n'était pas marqué « à régénérer » quand le surfaçage placé avant était décoché ou retiré ; l'ancien parcours descendait en rapide jusqu'au dessus de la pièce, dans la matière non surfacée. Cause : la hauteur de départ (dessus du brut s'il n'y a pas de surfaçage avant) n'entrait pas dans l'empreinte du parcours. Correctif : `faoBrutDessus` (une seule règle pour le calcul et l'empreinte), marqueur dans `faoOpMovesKey`.
+- Usinage, finitions de paroi et finition par la fraise d'ébauche : pas marquées « à régénérer » quand la longueur de coupe de la fraise changeait. Correctif : la longueur de coupe saisie entre dans leur empreinte.
+- Les autres empreintes ne changent pas. Seuls les parcours concernés (brut au-dessus de la pièce sans surfaçage avant ; fraise avec longueur de coupe saisie) montrent ⚠ une fois.
+- Esquisse 3D, décalage : après enregistrement et réouverture, la cote ne pilotait plus que le premier trait. Cause : à la relecture, les relations de décalage étaient triées avant que les cotes soient relues, donc jetées. Correctif : `e3Norm` trie après. Un fichier déjà rouvert puis réenregistré a perdu ces liens : le décalage est à refaire.
+- Esquisse 3D, point « Fixe » : il se laissait glisser. Correctif : `e3PtFixe`, refus dans `e3DragPt` et `e3cDragArm`, avec le message « Point fixé 🔒 ».
+- Bâti inséré depuis un fichier : à la première mise à jour, toutes ses pièces étaient posées une seconde fois (140 au lieu de 70). Cause : l'insertion renumérote les occurrences, pas la liste que le bâti garde de ses pièces. Correctif : `batOccRemap`, à l'insertion, au rechargement d'un composant lié et à la conversion en sous-assemblage.
+- Mise à jour du bâti : les relations posées sur une porte gardée étaient effacées ; quand un étage s'ajoutait, les pièces alignées changeaient de traverse (16 gardées, 16 déplacées à tort). Correctif dans `batApply` : chaque pièce reprend d'abord l'occurrence qui est déjà à sa place, les occurrences des portes gardées ne sont pas supprimées.
+- Répétition dans l'esquisse : deux réglages faits à moins de 0,3 s d'écart partaient ensemble au premier Ctrl+Z (trouvé par les essais navigateur : repetition-2d rouge une fois sur deux depuis des semaines). Cause : une seule étape d'annulation par séance de réglage, les suivantes ne venant que du filet différé. Correctif : `skRepPush` pose une étape par réglage, aucune étape vide.
+- Filets : cinq suites qui ne tournaient jamais sont inscrites (`test_fao_rampe_tour`, `test_mep_cote_centres` et les trois nouvelles) ; « livre » lance les 106 essais navigateur après la suite complète (`tools/essais-navigateur.cjs`, `npm run test:browser:livre`) ; référence des parcours refaite (elle datait du 25/11 : 12 opérations sur 31 avaient bougé, par les changements demandés depuis — surfaçage limité à la matière enlevée, perçage à la pointe, ébauche 3D sans passe à vide) ; `npm run parcours` : 31/31.
+- Laissé ouvert : Finition 3D de « Cavité Test », 1 → 32 remontées depuis le 25/11 (rapides 35 → 832 mm, temps +1,2 %), version d'origine non recherchée ; `npm run surete` signale dans l'exemple « Perçages » des forets en rapide dans la matière (jusqu'à 3,25 mm) et dans « Malaxeur Retard » un rapide à 0,28 mm (déjà connu le 05/12).
+- Tests : test_fao_cle_dependances, test_esquisse3d_relecture, test_bati_insertion (nouveaux), test_esquisse_repetition, test_livraison. Fichiers : 88-fao-50, 88-fao-57, 89-fao-trochoidale, 89-fao-poche-ilots, 54-esquisse-3d, 54-esquisse-3d-solveur, 56-esquisse-3d-cao, 48-composants-rexroth-bati, 47-assemblage-interface, 47-composants-lies, 50-esquisse-99-repetition, tools/livrer.cjs, manuel Usinage, Esquisse, Assemblage, Développement.

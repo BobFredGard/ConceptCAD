@@ -1478,12 +1478,7 @@ function faoPocketIslMoves(op,job,base){
   const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,faoToolById(job,op.toolId))/2:0;
   // dessus du brut : s'il dépasse le haut de l'opération et qu'aucun surfaçage ne passe avant,
   // la première entrée part du brut (jamais de rapide dans la matière)
-  let brutTop=+op.ztop;
-  try{
-    const s=job&&job.stock,ops=(job&&job.ops)||[],i=ops.indexOf(op);
-    const surf=ops.slice(0,Math.max(0,i)).some(function(q){return q&&q.on!==false&&q.type==='facing';});
-    if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)brutTop=+s.z1;
-  }catch(e){}
+  const brutTop=faoBrutDessus(op,job); // V1.35.0 : même règle que la clé du parcours (src/88-fao-57-brut-restant.js)
   let F=null;try{ F=faoFrame(job); }catch(e){ F=null; }
   // V1.5.13 : brut restant — carte de la matière laissée par les opérations précédentes
   let rest=null;

@@ -239,7 +239,16 @@ function skRepChange(){ // un réglage a changé
   if(skRep.ed){solveSketch(sk);skRefreshHealth();if(!skRepRec(sk,skRep.ed)){skRepFin();return;}skRep.r=skRepRec(sk,skRep.ed);}
   skRepBar();drawSketch2D();skStatus(skRepMsg());
 }
-function skRepPush(){if(skRep.ed&&!skRep.pushed){skPushUndo();skRep.pushed=true;}}
+/* V1.35.0 : une étape d'annulation par RÉGLAGE. k = champ où l'on tape (une seule étape tant qu'on reste dans ce
+   champ) ; sans k = geste entier (clic sur une copie, liste, bouton) : toujours une étape. Avant : une seule étape
+   pour toute la séance de réglage ; les suivantes ne venaient que du filet de l'annulation (45-annuler-document),
+   0,3 s après chaque geste — deux réglages plus rapprochés partaient ensemble au premier Ctrl+Z. */
+function skRepPush(k){
+  if(!skRep.ed||(k&&skRep.pushed===k))return;
+  const top=skUndoStack[skUndoStack.length-1];
+  if(!(top&&JSON.stringify(top)===skSnapStr()))skPushUndo(); // rien n'a changé depuis l'étape d'avant : pas d'étape vide
+  skRep.pushed=k||true;
+}
 function skRepClick(sk,wx,wy){
   const r=skRep.r;if(!r)return;
   if(skRep.pick){
@@ -257,9 +266,9 @@ function skRepClick(sk,wx,wy){
     skRep.pick=null;skRepBar(true);skRepChange();return;
   }
   const e=nearestEntity(sk,wx,wy,SK_PICK),k=r.mode==='mir'||(e&&!(skRep.ed&&e.rep===skRep.ed))?null:skRepCopieSous(sk,wx,wy);
-  if(k){skRepPush();const S=(r.skip||[]).map(String);r.skip=S.indexOf(k)>=0?S.filter(x=>x!==k):S.concat(k);
-    if(skRepPv(sk)&&r.skip.length>=skRepPv(sk).n){r.skip=S;skStatus('C’est la dernière copie : supprimez plutôt la répétition.');return;}
-    skRepChange();return;}
+  if(k){const S=(r.skip||[]).map(String),N=S.indexOf(k)>=0?S.filter(x=>x!==k):S.concat(k),pv=skRepPv(sk);
+    if(pv&&N.length>=pv.n){skStatus('C’est la dernière copie : supprimez plutôt la répétition.');return;} // refusé avant toute étape d'annulation
+    skRepPush();r.skip=N;skRepChange();return;}
   const ids=skRepIdsSous(sk,wx,wy);if(!ids){skStatus(skRepMsg());return;}
   if(skRep.ed&&ids.some(i=>skRepTient(sk,i,skRep.ed))){skStatus('Cette forme vient déjà de cette répétition : elle ne peut pas en être la source.');return;}
   if(skRep.ed&&ids.length>=r.src.length&&r.src.every(i=>ids.indexOf(i)>=0)&&ids.every(i=>r.src.indexOf(i)>=0)){skStatus('Il faut au moins une forme à répéter.');return;}
@@ -330,7 +339,7 @@ function skRepBar(neuf){
     const btn=(k,t,tip,fn,act)=>{const c=document.createElement('button');c.type='button';c.dataset.k=k;c.textContent=t;c.title=tip;if(act!=null){c.setAttribute('aria-pressed',act?'true':'false');if(act){c.style.background='var(--accent,#2f7ff0)';c.style.color='#fff';}}c.addEventListener('click',fn);return put(c);};
     const lab=(t,tip,el)=>{const l=document.createElement('label');l.style.cssText='display:flex;align-items:center;gap:4px';l.title=tip;l.appendChild(document.createTextNode(t));l.appendChild(el);put(l);return el;};
     const num=(k,t,tip,ok)=>{const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.dataset.k=k;i.style.width='56px';i.value=skRepNb(parHolderVal(r,k));parFx(i,r,k,{keep:1});
-      const pose=()=>{const v=parseFloat(String(i.value).replace(',','.'));if(!isFinite(v)||!ok(v))return;const a=r[parHolderKey(k)];if(a===(PAR_QTY[k]?repMaxCopies(Math.round(v)-1):v))return;skRepPush();skRep.auto=false;try{parHolderSet(r,k,v);}catch(e){return;}skRepChange();};
+      const pose=()=>{const v=parseFloat(String(i.value).replace(',','.'));if(!isFinite(v)||!ok(v))return;const a=r[parHolderKey(k)];if(a===(PAR_QTY[k]?repMaxCopies(Math.round(v)-1):v))return;skRepPush(k);skRep.auto=false;try{parHolderSet(r,k,v);}catch(e){return;}skRepChange();};
       i.addEventListener('input',()=>{if(parIsNumber(i.value))pose();});i.addEventListener('change',pose);
       i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();pose();if(r.exprErr&&r.exprErr[k])return;i.blur();skRepOk();}else if(e.key==='Escape'){e.preventDefault();i.blur();if(!skRepEchap())skEscapeToSelect();}});
       return lab(t,tip,i);};

@@ -183,6 +183,8 @@
   - Les répétitions sont respectées : une opération répétée garde toutes ses copies à la suite ; à outil égal, l'ordre de la liste.
   - La fiche affiche l'ordre réel, par exemple « T2 (1, 3 ×2) → T1 (2 ×2, 5) — 1 changement d'outil au lieu de 3 », et prévient quand des opérations changent de place.
   - Le *Brut restant* suit cet ordre : changer d'ordre met les reprises « à régénérer ».
+  - **Trochoïdal et Poche à îlots** partent du dessus du brut tant qu'aucun surfaçage actif n'est placé avant eux : décocher, retirer ou déplacer ce surfaçage les met « à régénérer » (V1.35.0).
+  - **Longueur de coupe (Lc) de la fraise** : la changer met « à régénérer » les finitions de paroi et la finition par la fraise d'ébauche, qui en dépendent (V1.35.0).
   - L'arbre l'indique sur la ligne du posage (« · par outil », « · par n° d'outil »).
 - **Temps estimé** (bas de la fiche du posage) : chaque copie d'une répétition est comptée, par exemple « 4 op (20 avec les répétitions) · … ≈ 327.8 min ». Dans la fiche d'une opération répétée : « ≈ 0.4 min × 6 copies = ≈ 2.7 min ».
 - **Copier / coller** (`Ctrl+C` / `Ctrl+V`) une ou plusieurs opérations, ou un posage complet.

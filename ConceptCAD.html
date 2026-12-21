@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.34.5';
+const APP_VER='V1.35.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -36429,6 +36429,7 @@ async function asmInsertText(txt,name){
   const neufs=t.comps.map(c=>{
     const nm=c.id===t.root?base:c.name;c.doc.name=nm;
     const M=id=>om[id]||id;
+    batOccRemap(c.doc,M); // V1.35.0 : le bâti et ses portes suivent leurs pièces (48-composants-rexroth-bati)
     return {id:cm[c.id],kind:'comp',name:nm,doc:c.doc,link:null,occ:c.occ.map(o=>Object.assign({},o,{id:om[o.id],comp:cm[o.comp],
       align:asmAlignRemap(o.align,M),
       pat:asmPatOccRemap(o.pat,M),cons:asmConsRemap(o.cons,M)})),pats:asmPatRemap(c.pats,M)}; // répétitions (48) : sources et instances renommées
@@ -36869,14 +36870,14 @@ function asmSubtreeObj(L){
   // Le composant lié et ses sous-composants, tels qu'ils s'écrivent dans leur fichier source
   // (identifiants de la source, racine au premier niveau)
   const inv=asmLinkInv(L),I=id=>inv[id]||id;
-  const top=serialiseObj(L.doc,false);top.name=L.name;
+  const top=serialiseObj(L.doc,false);top.name=L.name;batOccRemap(top,I); // V1.35.0 : bâti écrit avec les identifiants de la source
   const mem=asmLinkMembers(L);
   if(mem.length>1||L.occ.length){
     const occ=o=>{const s={id:I(o.id),comp:I(o.comp),name:o.name,fr:o.fr,fixed:!!o.fixed,visible:o.visible!==false,
       align:asmAlignRemap(o.align,I)};
       if(o.pat)s.pat=asmPatOccRemap(o.pat,I);if(o.cons)s.cons=asmConsRemap(o.cons,I);return s;}; // instance de répétition (48)
     top.asm={v:2,name:L.name,root:I(L.id),active:I(L.id),path:[],mode:'part',
-      comps:mem.map(c=>({id:I(c.id),kind:'comp',name:c.name,doc:c===L?null:serialiseObj(c.doc,false),occ:c.occ.map(occ),link:c===L?null:asmLinkSerial(c.link),
+      comps:mem.map(c=>({id:I(c.id),kind:'comp',name:c.name,doc:c===L?null:(d=>{batOccRemap(d,I);return d;})(serialiseObj(c.doc,false)),occ:c.occ.map(occ),link:c===L?null:asmLinkSerial(c.link),
         of:c.of&&c.of!==L.id?I(c.of):undefined,pats:asmPatRemap(asmPatSerial(c),I)}))};
   }
   return top;
@@ -36927,6 +36928,7 @@ async function asmLinkLoad(L,txt){
   const mp=c=>{const p=asmPatRemap(c.pats,M);return p&&p.length?p:undefined;}; // répétitions (48)
   const keep=new Set();
   t.comps.forEach(c=>{
+    batOccRemap(c.doc,M); // V1.35.0 : identifiants renouvelés (même fichier lié deux fois) — le bâti suit ses pièces
     if(c.id===t.root){
       // la racine de la source = le composant lié (même objet : il peut être le composant actif)
       const nd=JSON.parse(JSON.stringify(serialiseObj(c.doc,false)));
@@ -45764,6 +45766,16 @@ function batNorm(b){
   if(b.vk&&typeof b.vk==='object'&&!Array.isArray(b.vk)){r.vk={};Object.keys(b.vk).forEach(k=>{if(typeof b.vk[k]==='string')r.vk[k]=b.vk[k];});} // vk : vitre fixe → son ouverture (V1.17.0)
   return r;
 }
+function batOccRemap(d,M){
+  // V1.35.0 : identifiants d'occurrences renouvelés (fichier inséré, composant lié) — le bâti et ses portes
+  // désignent leurs pièces par ces identifiants (bati.occ, bati.vk, porte.occ) : ils suivent. Avant, ils
+  // gardaient ceux du fichier : le bâti ne reconnaissait plus rien et reposait tout à la mise à jour.
+  // Objets neufs : le document d'origine n'est pas touché.
+  if(!d||typeof M!=='function')return;
+  if(d.bati&&typeof d.bati==='object'){const b=Object.assign({},d.bati);if(Array.isArray(b.occ))b.occ=b.occ.map(M);
+    if(b.vk&&typeof b.vk==='object'){const v={};Object.keys(b.vk).forEach(k=>{v[M(k)]=b.vk[k];});b.vk=v;}d.bati=b;}
+  if(d.porte&&typeof d.porte==='object'&&Array.isArray(d.porte.occ))d.porte=Object.assign({},d.porte,{occ:d.porte.occ.map(M)});
+}
 function batBrkTypes(serie){ // équerres d'une seule rangée qui tiennent sur la largeur d'une trame
   const [slot,R]=serie.split('-');
   if(batFlx(serie))return FLX.filter(r=>r[0]==='BRK'&&r[1]===slot&&r[6].bat).map(r=>r[2]);
@@ -46089,16 +46101,26 @@ function batApply(owner,o,cid,suit){
   const mine=new Set(was0),pool=new Map(),keep=c.occ.filter(q=>!mine.has(q.id));
   c.occ.forEach(q=>{if(mine.has(q.id)){if(!pool.has(q.comp))pool.set(q.comp,[]);pool.get(q.comp).push(q);}});
   c.occ=keep;
-  parts.forEach(q=>{
+  const W=parts.map(q=>{
     let t=byKey.get(q.sp.key);
     if(!t){t={id:uid('cp'),kind:'comp',name:q.sp.name,doc:stdDoc(q.sp),occ:[],link:null};if(L)t.of=L.id;asm.comps.push(t);byKey.set(q.sp.key,t);}
-    const was=(pool.get(t.id)||[]).shift(),oc=was||asmNewOccObj(t.id,asmOccName(t.id));
-    oc.fr=asmRound(I?asmCompose(I,q.fr):q.fr);oc.fixed=true;c.occ.push(oc);ids.push(oc.id); // fixées : le bâti se déplace en bloc
-    if(q.key)vk[oc.id]=q.key;
+    return {q,t,fr:asmRound(I?asmCompose(I,q.fr):q.fr)};
   });
-  pool.forEach(a=>a.forEach(q=>{try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(q.id);}catch(e){}}));
+  // V1.35.0 : chaque pièce reprend d'abord l'occurrence qui était DÉJÀ à sa place (ce qui est aligné dessus
+  // reste où il est) ; le reste dans l'ordre, comme avant. Reprises dans l'ordre seul, un étage ajouté
+  // décalait toutes les occurrences : la traverse du haut devenait celle de l'étage.
+  const ou=f=>[f.o,f.x,f.y,f.z].map(v=>v.map(n=>Math.round(n*1e4)/1e4||0).join()).join(';');
+  W.forEach(w=>{const a=pool.get(w.t.id);if(!a)return;const s=ou(w.fr),i=a.findIndex(o=>o.fr&&ou(o.fr)===s);if(i>=0)w.oc=a.splice(i,1)[0];});
+  W.forEach(w=>{
+    const oc=w.oc||(pool.get(w.t.id)||[]).shift()||asmNewOccObj(w.t.id,asmOccName(w.t.id));
+    oc.fr=w.fr;oc.fixed=true;c.occ.push(oc);ids.push(oc.id); // fixées : le bâti se déplace en bloc
+    if(w.q.key)vk[oc.id]=w.q.key;
+  });
+  // V1.35.0 : une porte qui reste garde ses relations (elle est remise plus bas) — avant, chaque mise à jour
+  // effaçait tout ce qui passait par une porte
+  pool.forEach(a=>a.forEach(q=>{if(garde.has(q.id))return;try{if(typeof asmConsOnDelete==='function')asmConsOnDelete(q.id);}catch(e){}}));
   };
-  const no=new Set(calc.doors.map(d=>d.no));
+  const no=new Set(calc.doors.map(d=>d.no)),garde=new Set(calc.doors.map(d=>dOcc.get(d.k)).filter(Boolean).map(q=>q.id)); // portes qui restent
   pose(c,ids,B.occ,calc.parts.filter(q=>!no.has(q.no)),null);
   // V1.17.0 (Fred, 20/12 : « voir les portes dans l'assemblage ainsi que les vitres ») : un sous-ensemble par porte
   calc.doors.forEach(d=>{
@@ -57577,7 +57599,16 @@ function skRepChange(){ // un réglage a changé
   if(skRep.ed){solveSketch(sk);skRefreshHealth();if(!skRepRec(sk,skRep.ed)){skRepFin();return;}skRep.r=skRepRec(sk,skRep.ed);}
   skRepBar();drawSketch2D();skStatus(skRepMsg());
 }
-function skRepPush(){if(skRep.ed&&!skRep.pushed){skPushUndo();skRep.pushed=true;}}
+/* V1.35.0 : une étape d'annulation par RÉGLAGE. k = champ où l'on tape (une seule étape tant qu'on reste dans ce
+   champ) ; sans k = geste entier (clic sur une copie, liste, bouton) : toujours une étape. Avant : une seule étape
+   pour toute la séance de réglage ; les suivantes ne venaient que du filet de l'annulation (45-annuler-document),
+   0,3 s après chaque geste — deux réglages plus rapprochés partaient ensemble au premier Ctrl+Z. */
+function skRepPush(k){
+  if(!skRep.ed||(k&&skRep.pushed===k))return;
+  const top=skUndoStack[skUndoStack.length-1];
+  if(!(top&&JSON.stringify(top)===skSnapStr()))skPushUndo(); // rien n'a changé depuis l'étape d'avant : pas d'étape vide
+  skRep.pushed=k||true;
+}
 function skRepClick(sk,wx,wy){
   const r=skRep.r;if(!r)return;
   if(skRep.pick){
@@ -57595,9 +57626,9 @@ function skRepClick(sk,wx,wy){
     skRep.pick=null;skRepBar(true);skRepChange();return;
   }
   const e=nearestEntity(sk,wx,wy,SK_PICK),k=r.mode==='mir'||(e&&!(skRep.ed&&e.rep===skRep.ed))?null:skRepCopieSous(sk,wx,wy);
-  if(k){skRepPush();const S=(r.skip||[]).map(String);r.skip=S.indexOf(k)>=0?S.filter(x=>x!==k):S.concat(k);
-    if(skRepPv(sk)&&r.skip.length>=skRepPv(sk).n){r.skip=S;skStatus('C’est la dernière copie : supprimez plutôt la répétition.');return;}
-    skRepChange();return;}
+  if(k){const S=(r.skip||[]).map(String),N=S.indexOf(k)>=0?S.filter(x=>x!==k):S.concat(k),pv=skRepPv(sk);
+    if(pv&&N.length>=pv.n){skStatus('C’est la dernière copie : supprimez plutôt la répétition.');return;} // refusé avant toute étape d'annulation
+    skRepPush();r.skip=N;skRepChange();return;}
   const ids=skRepIdsSous(sk,wx,wy);if(!ids){skStatus(skRepMsg());return;}
   if(skRep.ed&&ids.some(i=>skRepTient(sk,i,skRep.ed))){skStatus('Cette forme vient déjà de cette répétition : elle ne peut pas en être la source.');return;}
   if(skRep.ed&&ids.length>=r.src.length&&r.src.every(i=>ids.indexOf(i)>=0)&&ids.every(i=>r.src.indexOf(i)>=0)){skStatus('Il faut au moins une forme à répéter.');return;}
@@ -57668,7 +57699,7 @@ function skRepBar(neuf){
     const btn=(k,t,tip,fn,act)=>{const c=document.createElement('button');c.type='button';c.dataset.k=k;c.textContent=t;c.title=tip;if(act!=null){c.setAttribute('aria-pressed',act?'true':'false');if(act){c.style.background='var(--accent,#2f7ff0)';c.style.color='#fff';}}c.addEventListener('click',fn);return put(c);};
     const lab=(t,tip,el)=>{const l=document.createElement('label');l.style.cssText='display:flex;align-items:center;gap:4px';l.title=tip;l.appendChild(document.createTextNode(t));l.appendChild(el);put(l);return el;};
     const num=(k,t,tip,ok)=>{const i=document.createElement('input');i.type='text';i.inputMode='decimal';i.dataset.k=k;i.style.width='56px';i.value=skRepNb(parHolderVal(r,k));parFx(i,r,k,{keep:1});
-      const pose=()=>{const v=parseFloat(String(i.value).replace(',','.'));if(!isFinite(v)||!ok(v))return;const a=r[parHolderKey(k)];if(a===(PAR_QTY[k]?repMaxCopies(Math.round(v)-1):v))return;skRepPush();skRep.auto=false;try{parHolderSet(r,k,v);}catch(e){return;}skRepChange();};
+      const pose=()=>{const v=parseFloat(String(i.value).replace(',','.'));if(!isFinite(v)||!ok(v))return;const a=r[parHolderKey(k)];if(a===(PAR_QTY[k]?repMaxCopies(Math.round(v)-1):v))return;skRepPush(k);skRep.auto=false;try{parHolderSet(r,k,v);}catch(e){return;}skRepChange();};
       i.addEventListener('input',()=>{if(parIsNumber(i.value))pose();});i.addEventListener('change',pose);
       i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();pose();if(r.exprErr&&r.exprErr[k])return;i.blur();skRepOk();}else if(e.key==='Escape'){e.preventDefault();i.blur();if(!skRepEchap())skEscapeToSelect();}});
       return lab(t,tip,i);};
@@ -61024,6 +61055,7 @@ function e3Eval(sk,c,P,out){
   const gp=e3Mul(e3Sub(uq,e3Mul(up,k)),s*f/lp),gq=e3Mul(e3Sub(up,e3Mul(uq,k)),s*f/lq);
   add(c.t==='perp'?S*k:S*(Math.acos(cs)-c.v*Math.PI/180),[[p.b,gp],[p.a,neg(gp)],[q.b,gq],[q.a,neg(gq)]]);
 }
+function e3PtFixe(sk,id){return (sk.rels||[]).some(r=>r.t==='fix'&&r.a===id);} // point tenu par une relation « Fixe »
 function e3FixedPts(sk,o){
   const C=sk.reps?e3rPids(sk):null,f=new Set(Object.keys(sk.pts).filter(k=>e3Len(sk.pts[k])<=E3_TOL&&!(C&&C.has(k))));
   (o&&o.fix||[]).forEach(k=>f.add(k));(sk.rels||[]).forEach(r=>{if(r.t==='fix'&&sk.pts[r.a])f.add(r.a);});
@@ -61168,7 +61200,7 @@ function e3RelAdd(sk,t,a,b){
   sk.rels.pop();sk.pts=JSON.parse(P0);return {err:'Impossible avec les autres cotes et relations.'};
 }
 function e3DragPt(sk,id,P){ // point glissé : il va au plus près de P en respectant tout
-  if(e3Len(sk.pts[id])<=E3_TOL)return false;
+  if(e3Len(sk.pts[id])<=E3_TOL||e3PtFixe(sk,id))return false; // origine, point « Fixe » (V1.35.0 : il suivait la souris, bouts d'une arête reprise compris)
   e3RelsOwn(sk);const ref=sk.pts,avec={};e3cEnts(sk).forEach(e=>{if(e.t==='circle'&&e.c===id){const d=e3Sub(P,ref[id]);[e.a,e.b].forEach(k=>{avec[k]=e3Rp(e3cAdd(ref[k],d));});}}); // centre glissé : son cercle vient avec lui, au même rayon, comme à plat
   sk.pts=Object.assign({},ref,avec,{[id]:e3Rp(P)});
   const only=e3FixedPts({pts:ref}).has(id);
@@ -61235,8 +61267,11 @@ function e3Norm(v){
     const un=new Set(),id=x=>x&&typeof x.id==='string'&&!un.has(x.id)&&!ids.has(x.id)&&un.add(x.id);
     if(Array.isArray(s.rels)){
       o.rels=s.rels.filter(r=>id(r)&&(E3_REL_T.indexOf(r.t)>=0||(s.cao&&E3C_REL.indexOf(r.t)>=0))).map(r=>{const q={id:r.id,t:r.t,a:r.a};['b','p','m','x'].forEach(k=>{if(r[k]!=null)q[k]=r[k];});return q;});
-      o.rels=o.rels.filter(r=>e3RefOk(o,r));}
+    }
     if(Array.isArray(s.dims))o.dims=s.dims.filter(d=>id(d)&&(E3_DIM_T.indexOf(d.t)>=0||(s.cao&&E3C_DIM.indexOf(d.t)>=0))&&e3RefOk(o,d)&&typeof d.v==='number'&&isFinite(d.v)&&d.v>0).map(d=>Object.assign({},d));
+    // V1.35.0 : relations contrôlées APRÈS les cotes — celles d'un décalage en chaîne renvoient à leur cote ;
+    // contrôlées avant, elles étaient jetées à chaque ouverture (la cote ne pilotait plus que le premier trait)
+    if(o.rels)o.rels=o.rels.filter(r=>e3RefOk(o,r));
     un.forEach(k=>{const m=/(\d+)$/.exec(k);if(m)o.seq=Math.max(o.seq,+m[1]+1);});
     e3Clean(o);out.push(o);
   });
@@ -62428,6 +62463,7 @@ function e3cKey(e,inp,eat){ // true : touche traitée
 function e3cDragArm(e){
   const m=e3Mode,s=e3Cur();if(!(m.outil==='select'||((m.outil==='line'||E3C_FORMES[m.outil])&&!m.from&&!m.clics.length))||m.con||m.face)return false; // aussi avec un outil de tracé, tant que rien n'est commencé
   const h=e3cHit(e);if(!h)return false;const q=h.kind==='pt'?null:e3cGet(s,h.id);if(e3rDe(s,h.id)){if(m.outil==='select')e3Say('Copie d’une répétition : elle suit l’original. Double-clic pour la régler, Suppr pour enlever cet exemplaire.');return false;}
+  if(!q&&e3PtFixe(s,h.id)){if(m.outil==='select')e3Say('Point fixé 🔒 — retirez « Fixe » pour le déplacer');return false;} // V1.35.0 : plus d'étape d'annulation pour rien
   if(!q)m.drag={id:h.id,pid:e.pointerId,x:e.clientX,y:e.clientY,P0:s.pts[h.id].slice(),on:false};
   else m.drag={id:e3cEntPtsL(q)[0],cur:q.id,pid:e.pointerId,x:e.clientX,y:e.clientY,P0:h.P.slice(),on:false};
   return true;
@@ -82895,6 +82931,14 @@ function faoOpMovesKey(op,job){
     // V0.99.97 : contour sur profil — même entrée à chaque niveau, la fraise reste en bas entre
     // les niveaux, approche droit sur la vraie entrée (seuls ces contours sont à refaire)
     if(op&&faoContourProfil(op))dep=['entree-niveaux-v1',dep]; // V1.0.0 : passage entre niveaux dans le vide
+    // V1.35.0 : Trochoïdal / Poche à îlots — brut plus haut que l'opération, sans surfaçage actif avant :
+    // la première entrée part du brut (faoBrutDessus). Marque absente sinon : les parcours calculés
+    // avec un surfaçage avant, ou sur un brut à hauteur, gardent leur clé (PARCOURS_VER inchangé).
+    if(op&&(op.type==='troch'||op.type==='pocketisl')&&faoBrutDessus(op,job)>+op.ztop+0.01)dep=['depuis-brut',dep];
+    // V1.35.0 : finition de l'ébauche / des parois — la longueur de coupe de la fraise retire des tours
+    // de paroi (faoFinSansRedite, finLc). Saisie sur la fiche, elle entre dans la clé ; non saisie, elle
+    // se déduit du Ø (déjà dans la clé) : rien n'est ajouté, ces parcours gardent leur clé.
+    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op))){ const tl=faoToolById(job,op.toolId),lc=tl?+tl.lc:NaN; if(isFinite(lc)&&lc>0)dep=['lc',lc,dep]; }
     let body='0'; // hors ebauche 3D/geofinition : aucun dependence au solide
     if(faoMeshOp(op)){
       // V1.5.33 : l'opération Chanfrein lit la vraie pièce (posage « sans perçages ni chanfreins »)
@@ -84420,6 +84464,21 @@ function faoFinAir(op,job,D){
 function faoHoleMax(op){
   if(!op||op.holeMax===undefined||op.holeMax===null||op.holeMax==='')return 10;
   const v=+op.holeMax;return (isFinite(v)&&v>0)?v:0;
+}
+/* ----- V1.35.0 : DESSUS DU BRUT à la première entrée d'une opération de zone (Trochoïdal, Poche à
+   îlots) — s'il dépasse le haut de l'opération et qu'aucun surfaçage actif ne passe avant, la fraise
+   part du brut (jamais de rapide dans la matière). Une seule règle pour le calcul ET pour la clé du
+   parcours (faoOpMovesKey) : avant, la clé l'ignorait — surfaçage décoché ou supprimé, l'ancien
+   parcours restait servi sans ⚠ et sa descente rapide s'arrêtait dans le brut non surfacé
+   (passe de vérification du 21/12/2026). */
+function faoBrutDessus(op,job){
+  let z=+op.ztop;
+  try{
+    const s=job&&job.stock,ops=(job&&job.ops)||[],i=ops.indexOf(op);
+    const surf=ops.slice(0,Math.max(0,i)).some(function(q){return q&&q.on!==false&&q.type==='facing';});
+    if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)z=+s.z1;
+  }catch(e){}
+  return z;
 }
 function faoRestBase(job){ return (job&&job.__opJob)?Object.getPrototypeOf(job):job; }
 function faoRestPrev(P,op){
@@ -116688,12 +116747,7 @@ function faoPocketIslMoves(op,job,base){
   const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,faoToolById(job,op.toolId))/2:0;
   // dessus du brut : s'il dépasse le haut de l'opération et qu'aucun surfaçage ne passe avant,
   // la première entrée part du brut (jamais de rapide dans la matière)
-  let brutTop=+op.ztop;
-  try{
-    const s=job&&job.stock,ops=(job&&job.ops)||[],i=ops.indexOf(op);
-    const surf=ops.slice(0,Math.max(0,i)).some(function(q){return q&&q.on!==false&&q.type==='facing';});
-    if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)brutTop=+s.z1;
-  }catch(e){}
+  const brutTop=faoBrutDessus(op,job); // V1.35.0 : même règle que la clé du parcours (src/88-fao-57-brut-restant.js)
   let F=null;try{ F=faoFrame(job); }catch(e){ F=null; }
   // V1.5.13 : brut restant — carte de la matière laissée par les opérations précédentes
   let rest=null;
@@ -122927,12 +122981,7 @@ function faoTrochMoves(op,job,base){
     Z.loop=[[+s.x0,+s.y0],[+s.x1,+s.y0],[+s.x1,+s.y1],[+s.x0,+s.y1]];Z.side='center';Z.extra=0;}
   const RA=faoRA(op);
   const CC=(typeof faoOpCoteCor==='function')?faoOpCoteCor(op,faoToolById(job,op.toolId))/2:0;
-  let brutTop=+op.ztop;
-  try{
-    const s=job&&job.stock,ops=(job&&job.ops)||[],i=ops.indexOf(op);
-    const surf=ops.slice(0,Math.max(0,i)).some(function(q){return q&&q.on!==false&&q.type==='facing';});
-    if(s&&isFinite(+s.z1)&&+s.z1>+op.ztop+0.01&&!surf)brutTop=+s.z1;
-  }catch(e){}
+  const brutTop=faoBrutDessus(op,job); // V1.35.0 : même règle que la clé du parcours (src/88-fao-57-brut-restant.js)
   let F=null;try{ F=faoFrame(job); }catch(e){ F=null; }
   // brut restant : ce que les opérations précédentes ont déjà enlevé est du vide (entrée, boucles évitées)
   let rest=null;

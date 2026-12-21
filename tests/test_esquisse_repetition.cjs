@@ -87,6 +87,29 @@ const R=function(){
   skRepOk();att(cop(sk,skRepRecs(sk)[0]).length===8&&!sk.entities.some(x=>x.rep==='_rep'),'validée : 2 copies du rectangle');
   skRepClick(sk,20,0);att(skRep.r.src.join()===skRepRecs(sk)[0].id,'clic sur une copie posée : tout le motif est pris');
   skRep.r.mode='mir';skRep.r.ax='x';skRepOk();att(cop(sk,skRepRecs(sk)[1]).length===9,'motif en miroir ('+cop(sk,skRepRecs(sk)[1]).length+' traits ; ceux posés sur l’axe ne doublent pas)');
+  // V1.35.0 : réglage d'une répétition posée — une étape d'annulation PAR RÉGLAGE, même faits coup sur coup.
+  // Avant : une seule étape pour toute la séance ; les suivantes ne venaient que du filet de l'annulation, 0,3 s
+  // après chaque geste — deux réglages plus rapprochés partaient ensemble au premier Ctrl+Z (essai navigateur
+  // repetition-2d rouge une fois sur deux).
+  {
+    sk=neuf({c:{x:30,y:10}},[{id:'e1',t:'circle',pc:'c',r:3}]);
+    const q=rep(sk,{mode:'lin',src:['e1'],copies:3,dist:12.5,ang:0}),n=()=>new Set(cop(sk,skRepRec(sk,q.id)).map(x=>x.rk)).size,pas=()=>skRepRec(sk,q.id).dist;
+    skUndoStack.length=0;skRedoStack.length=0;
+    att(skRepEdit(sk,q.id)&&n()===3&&pas()===12.5,'réglage ouvert : 3 copies au pas de 12,5');
+    const champ=(k,v)=>{skRepPush(k);skRep.auto=false;parHolderSet(skRep.r,k,v);skRepChange();}; // ce que fait un champ de la barre à chaque frappe
+    champ('dist',1);champ('dist',15); // « 1 » puis « 15 » tapés dans le même champ
+    skRepClick(sk,63,10); // clic sur le trait de la 2ᵉ copie (cercle de rayon 3 centré en 60) : enlevée
+    att(n()===2&&pas()===15,'pas à 15, puis une copie enlevée ('+n()+' copies, pas '+pas()+')');
+    skRepOk();
+    skUndoTrans();att(n()===3&&pas()===15,'1er Ctrl+Z : la copie revient, le pas reste à 15 ('+n()+' copies, pas '+pas()+')');
+    skUndoTrans();att(n()===3&&pas()===12.5,'2ᵉ Ctrl+Z : le pas revient à 12,5 d’un coup, sans passer par 1 (pas '+pas()+')');
+    att(skUndoStack.length===0,'plus rien à annuler ('+skUndoStack.length+' étape(s) en trop)');
+    skRedoTrans();skRedoTrans();att(n()===2&&pas()===15,'Ctrl+Y deux fois : tout est refait');
+    // clic refusé (dernière copie) : aucune étape vide
+    skUndoStack.length=0;skRepEdit(sk,q.id);skRepClick(sk,48,10);const av=skUndoStack.length;skRepClick(sk,78,10);
+    att(n()===1&&skUndoStack.length===av,'dernière copie : clic refusé, aucune étape d’annulation vide ('+av+' → '+skUndoStack.length+')');
+    skRepOk();
+  }
   if(ATT.length){P.push('ECHECS ('+ATT.length+') :');ATT.forEach(m=>P.push('  ✗ '+m));}else P.push('TOUT EST CONFORME');
   return P.join('\n');
 };
