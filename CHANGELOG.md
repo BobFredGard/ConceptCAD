@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1118 versions**, de `2026-09-28b` à `V1.33.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1120 versions**, de `2026-09-28b` à `V1.34.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13163,3 +13163,23 @@ Fred : « Je garde les 2 options, livre »
 
 - Le choix n'est plus marqué « (essai) » dans la liste Mode de l'Ébauche 3D ; le Trochoïdal habituel reste à côté.
 - Fichiers : 88-fao-80-interface, 02-langue-en, manuel FAO, README.
+
+## V1.34.0 - Site en ligne : Ouvrir et Importer proposent les Exemples (21/12/2026)
+
+Fred : « Pour la version web de github, pourrait-on faire en sorte que l'ouverture pointe vers les fichiers du répertoire Exemples de github en lecture seule? », puis « pareil pour l'import de step pour tester »
+
+- Sur le site GitHub, **Ouvrir** (bouton, menu, Ctrl+O) montre d'abord la liste des pièces du dossier Exemples, avec leur taille ; un clic ouvre la pièce depuis le site.
+- **Importer** montre de même les STEP du dossier Exemples ; un clic suit l'import habituel (nouveau corps ou pièce à assembler).
+- Lecture seule : la pièce n'a pas de fichier, le nom en haut dit « exemple, lecture seule », Ctrl+S demande où l'enregistrer sur le PC.
+- Un bouton garde l'ouverture ou l'import d'un fichier du PC. Applications Windows/Mac, fichier autonome et NumPLans : rien ne change. En local : ajouter `?exemples` à l'adresse.
+- La liste (`Exemples/liste.json`) est refaite à chaque publication du site ; elle refuse un pointeur Git LFS à la place d'un exemple.
+- Fenêtre traduite en anglais (tailles en KB/MB) ; les noms des fichiers ne sont pas traduits.
+- Test : test_exemples_site (18 contrôles). Fichiers : 97-fichiers-site-exemples (nouveau), 97-fichiers-projets, 90-30-import, 02-langue-en, tools/exemples-liste, pages.yml, README, manuel Fichiers.
+
+## V1.34.1 - Tests indépendants du dossier Exemples (21/12/2026)
+
+Fred a réenregistré Renault 4L 1979 et Support Pédale, et ne garde que 3 STEP dans Exemples (Perçages, Support Pédale, MERLIN-37-000) : « garde ainsi », « mets en 2 ou 3 ».
+
+- 8 tests lisaient des STEP du dossier Exemples (MERLIN-37-000, Cavité Usinage, RETARD) : ils lisent maintenant des copies figées dans tests/fixtures. La publication s'était arrêtée sur 6 d'entre eux.
+- test_ouverture_deterministe lit une copie figée de l'ancien Support Pédale (tests/fixtures/support-pedale-exemple.conceptcad).
+- Sur le site, Importer propose les 3 STEP gardés.

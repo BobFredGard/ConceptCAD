@@ -12,7 +12,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
 (async()=>{
   const real=await require('./noyau.cjs').charger();
   const {ctx,sandbox}=loadApp();sandbox.__realOcct=real;sandbox.TextDecoder=TextDecoder;sandbox.TextEncoder=TextEncoder;
-  sandbox.__b=new Uint8Array(fs.readFileSync(path.join(__dirname,'..','Exemples','MERLIN-37-000.step')));
+  sandbox.__b=new Uint8Array(fs.readFileSync(path.join(__dirname,'fixtures','MERLIN-37-000.step')));
   if(sandbox.__b.length<2000){console.log('MERLIN-37-000.step absent (pointeur LFS : git lfs checkout)');process.exit(1);}
   sandbox.__d=process.env.STEP_DEUX?new Uint8Array(fs.readFileSync(process.env.STEP_DEUX)):null; // STEP_DEUX : essai sur un autre STEP de deux pièces
   sandbox.__dire=m=>console.log('     '+m);

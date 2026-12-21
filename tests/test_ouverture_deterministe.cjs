@@ -13,7 +13,7 @@ const ROOT=path.join(__dirname,'..');
 const {loadApp}=require('./appvm.cjs');
 let ko=0;
 const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m);};
-const pedale=require('./lire-projet.cjs')(path.join(ROOT,'Exemples','Support Pédale Déportée R1200RT 2011.conceptcad'));
+const pedale=require('./lire-projet.cjs')(path.join(ROOT,'tests','fixtures','support-pedale-exemple.conceptcad'));
 const malaxeur=require('./lire-projet.cjs')(path.join(ROOT,'Exemples','Malaxeur Retard.conceptcad'));
 const crochet=require('./lire-projet.cjs')(path.join(ROOT,'Exemples','Crochet.conceptcad'));
 (async()=>{

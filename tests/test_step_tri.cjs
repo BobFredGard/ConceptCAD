@@ -16,7 +16,7 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
 // le module comme dans la page : même domaine JS (pas de vm : 10× plus lent sur les gros tableaux)
 const M=new Function(fs.readFileSync(path.join(ROOT,'src/90-31-step-tri.js'),'utf8')
   +';return{I:stTriIndexer,S:stTriSelection,X:stTriExtraire,E:stTriElaguerTexte,Q:stTriMaquette,F:stTriFilDeFer,D:stTriDetail};')();
-const F=path.join(ROOT,'Exemples','MERLIN-37-000.step');
+const F=path.join(ROOT,'tests','fixtures','MERLIN-37-000.step');
 (async()=>{
   const buf=fs.readFileSync(F);
   if(buf.length<2000||/^version https:\/\/git-lfs/.test(buf.slice(0,100).toString())){console.log('  (MERLIN-37-000.step absent : pointeur LFS — git lfs checkout)');process.exit(1);}

@@ -11827,4 +11827,21 @@ en cercle	in a circle
 Profilés et bâtis/{}	Profiles and frames/{}
 {} arêtes choisies	{} edges selected
 {} arête choisie	{} edge selected
+exemple, lecture seule	example, read-only
+le site a répondu {}	the site answered {}
+Importer un exemple	Import an example
+Ouvrir un exemple	Open an example
+Fichiers STEP du dossier Exemples de ConceptCAD, pour essayer l’import	STEP files from the ConceptCAD Examples folder, to try importing
+Pièces du dossier Exemples de ConceptCAD, en lecture seule : vous pouvez les modifier pour essayer, Ctrl+S les enregistre sur votre PC	Parts from the ConceptCAD Examples folder, read-only: you can change them to try things out, Ctrl+S saves them on your PC
+Importer un fichier de mon PC	Import a file from my PC
+Ouvrir un fichier de mon PC	Open a file from my PC
+Lecture de la liste des exemples	Reading the list of examples
+Aucun exemple de ce genre sur le site	No example of this kind on the site
+La liste des exemples est introuvable sur le site	The list of examples cannot be found on the site
+Clic : importer	Click: import
+Clic : ouvrir	Click: open
+Ouverture de l’exemple « {} »	Opening the example “{}”
+Exemple « {} » ouvert en lecture seule : Ctrl+S l’enregistre sur votre PC	Example “{}” opened read-only: Ctrl+S saves it on your PC
+Lecture de l’exemple « {} »	Reading the example “{}”
+Import impossible : {}	Import failed: {}
 `;

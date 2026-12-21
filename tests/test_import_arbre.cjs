@@ -26,7 +26,7 @@ const A=(c,m)=>{if(!c){ko++;console.log('  ✗ '+m);}else console.log('  ✓ '+m
   A(s[3]==='','argument non chaîne → vide');
 
   // ── B. fichier réel ──
-  const F=path.join(ROOT,'Exemples','MERLIN-37-000.step');
+  const F=path.join(ROOT,'tests','fixtures','MERLIN-37-000.step');
   const buf=fs.existsSync(F)?fs.readFileSync(F):null;
   if(!buf||buf.slice(0,40).toString().indexOf('git-lfs')>=0)console.log('  (MERLIN-37-000.step absent ou pointeur LFS : partie B sautée — `git lfs checkout`)');
   else{
