@@ -189,6 +189,7 @@ const SUITES = [
   "test_fao_balayage",
   "test_fao_slice_hit_index",
   "test_fao_pupitre",
+  "test_fao_pupitre_siemens",
   "test_fao_sans_details",
   "test_fao_sans_poches",
   "test_fao_trous_step",
@@ -411,6 +412,7 @@ const SUITES = [
   "test_assemblage_nom_fichier",
   "test_export_dossier",
   "test_livraison",
+  "test_reprise_livraison", // livraison reprise : seulement les essais rouges ou modifiés
   "test_derivee",
   "test_mini_liste_parametres",
   "test_soustraction_faces_tangentes",
@@ -535,4 +537,10 @@ const SUITES = [
 ];
 // liste reprise par tests/run-cible.cjs (tri des suites touchées) : lancée seulement en direct
 module.exports = { SUITES, TIMEOUT: 20 * 60 * 1000 };
-if (require.main === module) require('./pool.cjs').pool(SUITES, { titre: 'SUITE', timeout: 20 * 60 * 1000 });
+if (require.main === module) {
+  const R = require('./reprise.cjs').ouvrir(); // livraison reprise après un échec : les suites déjà vertes ne sont pas relancées
+  const aFaire = R ? SUITES.filter(s => !R.dejaVert(s)) : SUITES;
+  if (aFaire.length < SUITES.length) console.log('Reprise : ' + (SUITES.length - aFaire.length) + ' suites déjà vertes sur ce même code, ' + aFaire.length + ' à lancer');
+  if (!aFaire.length) console.log('SUITE: ' + SUITES.length + '/' + SUITES.length + ' OK (déjà vertes)');
+  else require('./pool.cjs').pool(aFaire, { titre: 'SUITE', timeout: 20 * 60 * 1000, surVert: R && R.noter });
+}

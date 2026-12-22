@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1142 versions**, de `2026-09-28b` à `V1.36.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1145 versions**, de `2026-09-28b` à `V1.37.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13435,3 +13435,34 @@ Fred, après la V1.35.15 : « Oui, vas-y » pour les attentes autour de l'ébauc
 - **Corrige ce qui a été écrit en V1.35.15** : les « 13 s d'attente » n'en étaient pas. 5 s ne se paient qu'au premier calcul après l'ouverture (maillages de calcul préparés par le worker du noyau) ; il n'y a pas 3 s de démarrage du worker, c'était le recalcul des candidats.
 - **Reste** : 80 à 90 % des candidats sont à plus de 0,001 mm sous le maximum et ne servent pas ; les écarter demande une borne d'erreur par élément sur la carte (tolérance fixe de 0,02 mm aujourd'hui, `FAO_GPU_EPS`), non tenté : le résultat ne serait plus garanti identique sans analyse.
 - Fichiers : 88-fao-59-carte-graphique.
+
+## V1.37.0 - Pupitre Siemens 840D simulé
+
+Fred : « Simulation pupitre Fagor et Siemens » ; après le Fagor : « Tu as fini Fagor ou il te reste des choses à faire avant d'attaquer Siemens ? », « oui ».
+
+- **Lecteur 840D** (`pupLireSiemens`, 89-fao-pupitre-12-siemens) : adresses « X=10+R50 », IC( ) et AC( ), CR=, paramètres R et variables DEF, CYCLE81 / 82 / 83 / 84 / 85 / 86 / 89 seuls ou répétés par MCALL (écriture ConceptCAD et écriture des posts Fusion 630 / 1520), étiquettes, GOTOF / GOTOB, IF, WHILE, FOR, LOOP, REPEAT, TRANS, SUPA, MSG assemblé par `<<`. Tout mot inconnu est signalé.
+- **Pièges propres au Siemens** : déplacement avec D0, déplacement SUPA en X Y sans remontée, descente en biais au retour d'une position machine, plans d'un cycle dans le mauvais ordre, brut du WORKPIECE différent de celui du posage.
+- **Machine commune** (`pupMachine`) sortie du lecteur Fagor : mouvements, arcs, états, arrêts partagés ; résultats Fagor identiques (8 programmes comparés à la version d'avant).
+- **Écran** : le pupitre suit la machine du posage, ou le langage reconnu du fichier ouvert (`pupLangage`) ; couleurs, molette 0 à 120 % et paramètres R au Siemens. Aspect provisoire : fait sans photo de l'écran allumé.
+- **Limites** : plan incliné (CYCLE800 avec angles, axes A B C) dit mais ni montré ni contrôlé ; sous-programmes absents du fichier.
+- **Trouvé, non modifié** : au Siemens 5 axes, après le dégagement SUPA et le CYCLE800 à plat, le premier rapide d'un fraisage descend en X Y Z dans le même bloc (l'approche en deux temps de V0.99.10 ne sert qu'aux perçages et aux plans inclinés). L'arrivée reste au plan de dégagement. Le pupitre le signale.
+- Tests : test_fao_pupitre_siemens (46 contrôles), test_fao_mesure_fond (programmes Siemens à deux corrections relus). Aucun parcours, aucun programme exporté ne change.
+- Fichiers : 89-fao-pupitre-10-lecteur, 89-fao-pupitre-12-siemens, 89-fao-pupitre-20-controle, 89-fao-pupitre-30-interface, 97-interface-moderne, 97-interface-fiches-dessins, 02-langue-en.
+
+## V1.37.1 - Siemens : approche en deux temps après chaque changement d'outil
+
+Fred, sur l'approche en biais trouvée par le pupitre : « Tu penses qu'il y a un risque de collision XYZ ensemble? », puis « Oui en 2 temps alors! ».
+
+- **Cause** : après le dégagement machine (SUPA Z600, puis X) et le CYCLE800, l'approche en deux temps de V0.99.10 ne servait qu'aux plans inclinés. À plat, un fraisage descendait en X Y Z dans le même bloc ; un perçage descendait en Z, puis traversait en X Y au plan de sécurité. Risque avec une bride ou un étau plus haut que ce plan, pas avec la pièce.
+- **Correctif** (`faoPost`) : X Y d'abord, à la hauteur de la remontée machine, puis Z seul jusqu'au plan de sécurité, en fraisage comme en perçage. Fagor et TRAORI inchangés. Parcours inchangés, `CACHE_VER` aussi.
+- **Pupitre** : la traversée en X Y après une descente en Z est signalée aussi.
+- Tests : test_fao_pupitre_siemens (approche contrôlée après chaque outil, 630 et 1520).
+- Fichiers : 88-fao-60-postprocesseurs, 89-fao-pupitre-12-siemens, 02-langue-en.
+
+## V1.37.2 - Livraison : après un test en échec, seul ce test est relancé (22/12/2026)
+
+Fred, pendant la livraison de V1.36.1 : « pourquoi ne pas reprendre que le test qui plante au lieu de tous !? », « il faut le faire car c'est une perte de temps si cela n'impacte rien d'autre ».
+
+- **Cause** : `npm run livrer` relancé après un essai rouge refaisait les 541 suites (9 min) et tous les essais navigateur (13 min), même quand seul le fichier de l'essai avait changé.
+- **Correctif** (`tests/reprise.cjs`) : la livraison note chaque suite verte avec l'empreinte du code. Relancée, elle ne refait que les suites rouges, celles dont le fichier a changé et celles qui les nomment ; côté navigateur, les essais restés rouges et les fichiers d'essai modifiés. Le moindre autre fichier modifié (application, document, aide des tests), ou 24 h passées : tout est refait. `--tout` force tout. Hors livraison (`npm test`, `npm run ci`), rien ne change.
+- **Test** : `test_reprise_livraison`, les vrais lanceurs sur un dépôt jetable avec un faux Playwright. L'application ne change pas.

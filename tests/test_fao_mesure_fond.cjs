@@ -70,11 +70,11 @@ const vm=require('vm');
           s.ops=[op];faoSanitiseOps(s);s.ops.forEach(function(q){q.stale=false;faoOpMoves(q,s);});
           const nom=K[0]+' '+o[0]+' '+o[1],R=(o[0]==='T2'?4:6)/2,fag=o[1]==='fagor8065',vM=fag?'P150':'R50',vF=fag?'P151':'R51';
           const post=faoPost(s,o[1]),code=post.code;
-          if(fag){ // V1.36.0 : le pupitre simulé comprend ce programme en entier, et la correction du fond tapée à l'arrêt
-            const s0=pupLire(code,pupOptions(s)),bas=function(r){return Math.min.apply(null,r.P.filter(function(p){return !p.r;}).map(function(p){return p.z;}));};
+          { // V1.36.0, Siemens V1.37.0 : le pupitre simulé comprend ce programme en entier, et la correction du fond tapée à l'arrêt
+            const lit=fag?pupLire:pupLireSiemens,s0=lit(code,pupOptions(s)),bas=function(r){return Math.min.apply(null,r.P.filter(function(p){return !p.r;}).map(function(p){return p.z;}));};
             A(!s0.soucis.length&&s0.fin==='M30'&&s0.arrets.length>=2,nom+' : relu par le pupitre, '+s0.arrets.length+' arrêts '+JSON.stringify(s0.soucis.slice(0,3)));
-            const s1=pupLire(code,Object.assign(pupOptions(s),{saisies:{[s0.arrets[0].n]:{P151:0.1}}}));
-            A(!s1.soucis.length&&Math.abs(bas(s0)-bas(s1)-0.1)<1e-6,nom+' : pupitre, P151 = 0,1 → fond 0,1 plus bas');
+            const s1=lit(code,Object.assign(pupOptions(s),{saisies:{[s0.arrets[0].n]:{[fag?'P151':'R51']:0.1}}}));
+            A(!s1.soucis.length&&Math.abs(bas(s0)-bas(s1)-0.1)<1e-6,nom+' : pupitre, '+(fag?'P151':'R51')+' = 0,1 → fond 0,1 plus bas');
           }
           A(!post.warns.length&&(code.match(new RegExp('^(N\\\\d+ )?'+vM+'=0$','mg'))||[]).length===1&&(code.match(new RegExp('^(N\\\\d+ )?'+vF+'=0$','mg'))||[]).length===1,nom+' : deux variables, remises à zéro une fois ('+post.warns.join(' | ')+')');
           const jM=code.indexOf('PAR PAROI)'),jF=code.indexOf('AU FOND)');

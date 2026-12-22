@@ -38,7 +38,7 @@ un fichier retouché à la main ou venu de Fusion.
 
 ## Hors de cette étape
 
-Siemens (écran à photographier allumé), 3+2, tour, étau et brides, clavier, correcteur de rayon G41 / G42
+Siemens (fait en V1.37.0, aspect de l'écran à revoir avec une photo allumée), 3+2, tour, étau et brides, clavier, correcteur de rayon G41 / G42
 calculé (signalé seulement).
 
 ## Construction

@@ -11962,6 +11962,60 @@ G{} : code inconnu du pupitre	G{}: code unknown to the panel
 M{} : fonction propre à la machine, pas simulée	M{}: machine-specific function, not simulated
 Axe {} commandé : cette machine a trois axes, le mouvement n’est pas simulé	Axis {} commanded: this machine has three axes, the move is not simulated
 Paramètre pas compris : P{}	Parameter not understood: P{}
+Pupitre simulé Fagor 8065 ou Siemens 840D : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine	Simulated Fagor 8065 or Siemens 840D panel: plays the real program line by line (the setup’s, or a file) and reports problems before the machine does
+Joue le vrai programme Fagor ou Siemens ligne par ligne, comme sur la machine, et signale les soucis avant de lancer	Plays the real Fagor or Siemens program line by line, as on the machine, and reports problems before you start
+Déplacement avec D0 : la longueur de l’outil n’est pas prise en compte (il manque D1)	Move with D0: the tool length is not taken into account (D1 is missing)
+Hélice à plusieurs tours (TURN) : un seul tour est simulé	Multi-turn helix (TURN): only one turn is simulated
+arc par un point	arc through a point
+angle de droite	line angle
+coordonnées polaires	polar coordinates
+position fixe	fixed position
+décalage programmé	programmed offset
+approche douce	soft approach
+arc par son angle	arc by its angle
+taraudage avec compensation	tapping with compensating chuck
+Cycle de perçage sans position X Y connue	Drilling cycle without a known X Y position
+{} : plan de retour, plan de référence ou profondeur absent	{}: return plane, reference plane or depth missing
+{} : plans dans le mauvais ordre (retour, référence, fond) — la machine s’arrête en alarme	{}: planes in the wrong order (return, reference, bottom) — the machine stops with an alarm
+{} : première profondeur nulle	{}: first depth is zero
+CYCLE84 sans pas de filetage	CYCLE84 without a thread pitch
+CYCLE84 avec brise-copeaux : simulé en une seule passe	CYCLE84 with chip breaking: simulated in one pass
+CYCLE800 avec un décalage d’origine : pas encore simulé, la suite peut différer de la machine	CYCLE800 with an origin shift: not simulated yet, what follows may differ from the machine
+Plan incliné (CYCLE800) : pas encore simulé, le trajet n’est ni montré ni contrôlé jusqu’au retour à plat	Tilted plane (CYCLE800): not simulated yet, the path is neither shown nor checked until it returns to flat
+Sous-programme {} : absent de ce fichier, pas simulé — la suite peut différer de la machine	Subprogram {}: not in this file, not simulated — what follows may differ from the machine
+{} ({}) : pas encore simulé, la suite peut différer de la machine	{} ({}): not simulated yet, what follows may differ from the machine
+G500 : origine pièce annulée, les cotes partent de l’origine de base de la machine	G500: part origin cancelled, coordinates start from the machine’s base origin
+Programme en pouces ({})	Program in inches ({})
+G96 : vitesse de coupe constante, pas simulée	G96: constant cutting speed, not simulated
+{} : code inconnu du pupitre	{}: code unknown to the panel
+Axe {} incliné : pas encore simulé, le trajet n’est ni montré ni contrôlé jusqu’au retour à plat	Axis {} tilted: not simulated yet, the path is neither shown nor checked until it returns to flat
+H{} : fonction propre à la machine, pas simulée	H{}: machine-specific function, not simulated
+{} : autre broche, pas simulée	{}: other spindle, not simulated
+Axe {} : pas simulé	Axis {}: not simulated
+Parenthèse pas fermée : {}	Unclosed parenthesis: {}
+TRAORI : les mouvements sont montrés outil vertical	TRAORI: moves are shown with a vertical tool
+Variable de la machine {} : inconnue du pupitre	Machine variable {}: unknown to the panel
+Décalage {} : pris en compte ; l’écran montre les cotes depuis l’origine pièce	{} offset: taken into account; the screen shows coordinates from the part origin
+G4 sans durée (F ou S)	G4 without a duration (F or S)
+Déplacement machine en X Y (SUPA) sans remontée : la fraise est encore à Z{}, sous le dessus du brut	Machine move in X Y (SUPA) without retracting: the cutter is still at Z{}, below the top of the stock
+Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau	Z descent in the same block as X Y, coming back from a machine position (SUPA): the cutter arrives at an angle, watch the clamps and the vice
+Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau	Crossing in X Y after the Z descent, coming back from a machine position (SUPA): watch the clamps and the vice
+Mot K sans effet dans un arc du plan G17	Word K has no effect in a G17 arc
+Saut vers {} : étiquette introuvable	Jump to {}: label not found
+IF sans ENDIF	IF without ENDIF
+ELSE sans ENDIF	ELSE without ENDIF
+WHILE sans ENDWHILE	WHILE without ENDWHILE
+Boucle FOR pas comprise : {}	FOR loop not understood: {}
+Répétition d’une partie du programme (REPEAT étiquette) : pas simulée	Program section repeat (REPEAT label): not simulated
+Déclaration DEF pas comprise : {}	DEF declaration not understood: {}
+{} : pas simulé, la suite peut différer de la machine	{}: not simulated, what follows may differ from the machine
+Programme Siemens, mais ce posage est réglé sur une machine Fagor	Siemens program, but this setup is set to a Fagor machine
+Programme Fagor, mais ce posage est réglé sur une machine Siemens	Fagor program, but this setup is set to a Siemens machine
+Le brut écrit dans le programme n’est pas celui du posage (écart {} mm) : le contrôle prend celui du posage	The stock written in the program is not the setup’s (difference {} mm): the check uses the setup’s
+Paramètres R	R parameters
+Ouvrir un programme Fagor ou Siemens du disque (Fusion, retouché à la main…)	Open a Fagor or Siemens program from disk (Fusion, edited by hand…)
+Paramètres du programme (P du Fagor, R du Siemens), modifiables à un arrêt M00 ou M01	Program parameters (P on Fagor, R on Siemens), editable at an M00 or M01 stop
+Cotes machine (SUPA) : la fraise est montrée au-dessus de la pièce, sa vraie position n’est pas connue	Machine coordinates (SUPA): the cutter is shown above the part, its real position is not known
 Mot {} : inconnu du pupitre	Word {}: unknown to the panel
 M06 sans numéro d’outil T	M06 without a T tool number
 G4 sans durée K	G4 without a K duration
@@ -11969,7 +12023,6 @@ Réglage R ou Q du cycle G{} : pas simulé	R or Q setting of cycle G{}: not simu
 Position machine (G53) : la fraise est montrée au-dessus de la pièce	Machine position (G53): the cutter is shown above the part
 Mot {} sans effet dans un déplacement droit	Word {} has no effect in a straight move
 Le programme se termine sans M30	The program ends without M30
-Ce programme ressemble à du Siemens : ce pupitre lit le langage Fagor	This program looks like Siemens: this panel reads the Fagor language
 Pas de brut dans ce posage : les rapides et les collisions ne sont pas contrôlés	No stock in this setup: rapids and collisions are not checked
 Outil T{} absent des outils du posage : simulé comme une fraise de 10 mm	Tool T{} is not in the setup’s tools: simulated as a 10 mm cutter
 L’outil passe {} mm sous le brut : attention à la table ou à l’étau	The tool goes {} mm below the stock: watch the table or the vice
@@ -11980,7 +12033,6 @@ Collision : le porte-outil entre de {} mm dans la matière	Collision: the tool h
 Collision : la queue de l’outil entre de {} mm dans la matière	Collision: the tool shank goes {} mm into the material
 Contrôle dans la matière impossible : {}	Material check impossible: {}
 Pupitre : seul le fraisage est simulé pour l’instant. Choisissez un posage de fraisage	Control panel: only milling is simulated for now. Choose a milling setup
-Ce posage est réglé sur « {} ». Le pupitre Siemens n’est pas encore fait : choisissez la machine Fagor 8065 dans la fiche du posage, ou ouvrez un programme Fagor (F2)	This setup is set to “{}”. The Siemens panel is not made yet: choose the Fagor 8065 machine in the setup sheet, or open a Fagor program (F2)
 Les parcours ne sont plus à jour : cliquez « Tout régénérer », puis F1	The toolpaths are out of date: click “Regenerate all”, then F1
 Aucune opération active dans ce posage : ajoutez-en une, ou ouvrez un programme (F2)	No active operation in this setup: add one, or open a program (F2)
 Écriture du programme	Writing the program
@@ -12025,11 +12077,9 @@ Marche / arrêt	Start / stop
 Programme du posage	Setup program
 Écrit et charge le programme du posage courant	Writes and loads the current setup’s program
 Ouvrir un fichier	Open a file
-Ouvrir un programme Fagor du disque (Fusion, retouché à la main…)	Open a Fagor program from disk (Fusion, edited by hand…)
 Soucis	Problems
 Liste des soucis trouvés : un clic amène la machine juste avant	List of problems found: a click takes the machine to just before
 Paramètres P	P parameters
-Paramètres P du programme, modifiables à un arrêt M00 ou M01	The program’s P parameters, editable at an M00 or M01 stop
 Courses	Travels
 Courses de la machine, pour signaler les dépassements	Machine travels, to report overruns
 Montrer ou cacher la pièce finie dans la vue 3D	Show or hide the finished part in the 3D view
@@ -12061,7 +12111,6 @@ Position machine de l’origine pièce (G54), si vous la connaissez : contrôle 
 Origine X	X origin
 Origine Y	Y origin
 Pupitre	Control panel
-Pupitre simulé Fagor 8065 : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine	Simulated Fagor 8065 panel: plays the real program line by line (the setup’s, or a file) and reports problems before the machine does
 Le premier déplacement est en avance : point de départ inconnu	The first move is a feed move: unknown start point
 Arc dans le plan G{} : non simulé, tracé en ligne droite	Arc in plane G{}: not simulated, drawn as a straight line
 Arc sans point de départ connu	Arc without a known start point
@@ -12116,7 +12165,6 @@ Coupe avec une vitesse de broche nulle (S)	Cutting with zero spindle speed (S)
 Correcteur de rayon G{} : trajet montré comme programmé, sans la correction de la table d’outils	Radius compensation G{}: path shown as programmed, without the tool table correction
 Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue	X Y move before any Z value: the start height is unknown
 Instruction $ {} : pas simulée, la suite peut différer de la machine	Instruction $ {}: not simulated, what follows may differ from the machine
-Pupitre Fagor simulé	Simulated Fagor panel
 Joue le vrai programme ligne par ligne, comme sur la machine, et signale les soucis avant de lancer	Plays the real program line by line, as on the machine, and reports problems before you start
 F1 : programme du posage, F2 : un fichier	F1: the setup’s program, F2: a file
 Bouton vert : départ	Green button: start

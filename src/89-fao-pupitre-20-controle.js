@@ -18,6 +18,10 @@ function pupReglagesGarde(r){ pupRegl=r; try{ localStorage.setItem(PUP_REGL_CLE,
 function pupOutil(setup,num){
   const ts=(setup&&setup.tools)||[];
   for(let i=0;i<ts.length;i++)if(ts[i]&&+ts[i].num===+num)return ts[i];
+  if(typeof num==='string'){ // Siemens : T="NOM DE L’OUTIL"
+    const n=num.trim().toUpperCase();
+    for(let i=0;i<ts.length;i++)if(ts[i]&&n&&String(ts[i].name||'').trim().toUpperCase()===n)return ts[i];
+  }
   return null;
 }
 function pupOptions(setup,saisies){
@@ -68,9 +72,14 @@ function pupSoucisTrajet(R,q,setup,regl){
   // soucis visibles sans rejouer la matière : outil absent du posage, fond du brut, courses
   const L=[],O=faoOriginPoint(setup),s=faoStock(),vus={};
   const mm=function(v){ return pupFr(v,2); };
-  if(/\bCYCLE8\d|\bMCALL\b|\bSTOPRE\b|_MPF|\bTRAORI\b/.test(R.lignes.slice(0,400).join('\n')))
-    L.push({ln:0,g:'err',k:'langage',x:'Ce programme ressemble à du Siemens : ce pupitre lit le langage Fagor',n:1,p:0});
+  const cnP=pupMachineCn(setup);
+  if(R.cn&&R.cn!==cnP)L.push({ln:0,g:'att',k:'langage',n:1,p:0,x:R.cn==='siemens'?'Programme Siemens, mais ce posage est réglé sur une machine Fagor':'Programme Fagor, mais ce posage est réglé sur une machine Siemens'});
   if(!faoStockValid(s))L.push({ln:0,g:'att',k:'brut',x:'Pas de brut dans ce posage : les rapides et les collisions ne sont pas contrôlés',n:1,p:0});
+  if(R.brut&&faoStockValid(s)){ // Siemens : brut décrit dans le programme (WORKPIECE), comparé à celui du posage
+    let e=0; ['x0','y0','z0','x1','y1','z1'].forEach(function(k){ e=Math.max(e,Math.abs(R.brut[k]+O['xyz'.indexOf(k[0])]-s[k])); });
+    if(e>0.1)L.push({ln:Math.max(0,R.lignes.findIndex(function(l){ return /WORKPIECE/i.test(l); })),g:'att',k:'brut',n:1,p:0,
+      x:'Le brut écrit dans le programme n’est pas celui du posage (écart '+mm(e)+' mm) : le contrôle prend celui du posage'});
+  }
   const fond=new Map();
   R.P.forEach(function(p,i){
     if(p.t!==null&&!vus[p.t]){ vus[p.t]=1;

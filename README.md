@@ -15,9 +15,13 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.36.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.37.2** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
-> **V1.36.0 : pupitre Fagor simulé** — FAO → **Pupitre** : l'écran et les boutons du Fagor 8065 à côté de la pièce. Il joue **le vrai programme, ligne par ligne**, celui de ConceptCAD ou un fichier du disque, et signale les soucis avant la machine : rapide dans la matière, broche arrêtée, outil absent, code inconnu, course dépassée ([FAO](docs/manuel/fao.md#pupitre-fagor-simulé)).
+> **V1.37.1 : approche plus sûre au Siemens** — après chaque changement d'outil, la fraise se place en X Y tout en haut, puis descend droit en Z au plan de sécurité, en fraisage comme en perçage.
+>
+> **V1.37.0 : pupitre Siemens simulé** — sur un posage Siemens, FAO → **Pupitre** ouvre un écran 840D : programmes de ConceptCAD et de Fusion, paramètres R modifiables à l'arrêt, et des pièges propres au Siemens signalés, comme une longueur d'outil oubliée (D0) ([FAO](docs/manuel/fao.md#pupitre-simulé-fagor-et-siemens)).
+>
+> **V1.36.0 : pupitre Fagor simulé** — FAO → **Pupitre** : l'écran et les boutons du Fagor 8065 à côté de la pièce. Il joue **le vrai programme, ligne par ligne**, celui de ConceptCAD ou un fichier du disque, et signale les soucis avant la machine : rapide dans la matière, broche arrêtée, outil absent, code inconnu, course dépassée ([FAO](docs/manuel/fao.md#pupitre-simulé-fagor-et-siemens)).
 >
 > **V1.35.14 : mesurer et corriger, sur les parois et sur le fond** — au Contour, au Trochoïdal, à l'Ébauche 3D et à la Poche adaptative : après la première passe de finition, **le programme s'arrête**, vous mesurez, vous entrez l'écart dans une variable de la machine, et les passes suivantes en tiennent compte. **Une variable pour les parois, une autre pour le fond**. Et le dernier tour de la **Poche adaptative** finit bien toute la paroi ([FAO](docs/manuel/fao.md)).
 >

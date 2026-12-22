@@ -266,15 +266,17 @@
 
 [← Assemblage](assemblage.md) · [Sommaire du manuel](README.md) · [PLAN →](plan.md)
 
-## Pupitre Fagor simulé
+## Pupitre simulé (Fagor et Siemens)
 
-FAO → Simulation → **Pupitre** (V1.36.0). L'écran et le panneau du Fagor 8065 s'ouvrent à côté de la pièce et jouent **le vrai programme, ligne par ligne**. Le posage doit être en fraisage 3 axes.
+FAO → Simulation → **Pupitre** (V1.36.0, Siemens V1.37.0). L'écran et le panneau du **Fagor 8065** ou du **Siemens 840D**, selon la machine du posage, s'ouvrent à côté de la pièce et jouent **le vrai programme, ligne par ligne**. Le posage doit être en fraisage 3 axes.
 
-- **F1** charge le programme du posage (machine Fagor) ; **F2** ouvre un programme Fagor du disque, ou glissez le fichier sur le pupitre.
-- **I** (vert) démarre, **O** (rouge) arrête, **RESET** revient au début, **SINGLE** ou **F7** s'arrête après chaque bloc. La molette « Avance » va de 0 à 200 % ; les rapides ne dépassent pas 100 %. « Simulation ×… » accélère la lecture : ce réglage n'existe pas sur la machine.
-- **M01** allumé : le programme s'arrête aux M01. À un arrêt, **F4** change un paramètre (la correction P150 du contrôle de cote, par exemple) et la suite en tient compte.
+- **F1** charge le programme du posage ; **F2** ouvre un programme du disque, ou glissez le fichier sur le pupitre. Le langage est reconnu tout seul : un programme Siemens ouvert sur un posage Fagor (ou l'inverse) est lu, et signalé.
+- **I** (vert) démarre, **O** (rouge) arrête, **RESET** revient au début, **SINGLE** ou **F7** s'arrête après chaque bloc. La molette « Avance » va de 0 à 200 % (Fagor) ou 120 % (Siemens) ; les rapides ne dépassent pas 100 %. « Simulation ×… » accélère la lecture : ce réglage n'existe pas sur la machine.
+- **M01** allumé : le programme s'arrête aux M01. À un arrêt, **F4** change un paramètre (la correction P150 du Fagor ou R50 du Siemens, par exemple) et la suite en tient compte.
 - **F3** liste les soucis ; un clic amène la machine juste avant. La machine s'arrête d'elle-même sur les soucis graves ; le bouton vert repart.
 - **F5** : courses de la machine. Tant qu'elles ne sont pas renseignées, elles ne sont pas contrôlées, et la liste des soucis le dit.
 - À l'arrêt, la molette de la souris parcourt le programme.
+
+- **Siemens** : paramètres R, cycles CYCLE81 à 86 et 89 (seuls ou répétés par MCALL), étiquettes, sauts et boucles, programmes de ConceptCAD et de Fusion. Signalés en plus : déplacement avec **D0** (longueur d'outil oubliée), déplacement machine en X Y sans remontée, retour en biais depuis une position machine, brut du programme différent de celui du posage. **Pas encore simulé** : plan incliné (CYCLE800 avec angles, axes A B C) — le trajet n'est alors ni montré ni contrôlé, et le pupitre le dit ; sous-programmes absents du fichier.
 
 **Non contrôlés** : étau, brides, table, correcteurs de la machine. Le temps est une estimation. Le premier passage à vide sur la machine reste indispensable.
