@@ -11957,4 +11957,168 @@ Plus grande correction acceptée, en plus ou en moins (mm). Au-delà, le program
 Parois : variable {} de la machine, en mm par paroi. + enlève plus de matière, − en laisse. La 1re passe laisse {} mm sur la paroi	Walls: machine variable {}, in mm per wall. + removes more material, − leaves some. The 1st pass leaves {} mm on the wall
 Fond : variable {} de la machine, en mm en Z. + descend plus bas, − reste plus haut. La 1re passe laisse {} mm au fond	Floor: machine variable {}, in mm in Z. + goes lower, − stays higher. The 1st pass leaves {} mm on the floor
 Correction gardée : remettez la variable à zéro à la main quand vous changez de fraise ou de pièce	Correction kept: reset the variable to zero by hand when you change the cutter or the part
+G{} ({}) : pas encore simulé, la suite peut différer de la machine	G{} ({}): not simulated yet, what follows may differ from the machine
+G{} : code inconnu du pupitre	G{}: code unknown to the panel
+M{} : fonction propre à la machine, pas simulée	M{}: machine-specific function, not simulated
+Axe {} commandé : cette machine a trois axes, le mouvement n’est pas simulé	Axis {} commanded: this machine has three axes, the move is not simulated
+Paramètre pas compris : P{}	Parameter not understood: P{}
+Mot {} : inconnu du pupitre	Word {}: unknown to the panel
+M06 sans numéro d’outil T	M06 without a T tool number
+G4 sans durée K	G4 without a K duration
+Réglage R ou Q du cycle G{} : pas simulé	R or Q setting of cycle G{}: not simulated
+Position machine (G53) : la fraise est montrée au-dessus de la pièce	Machine position (G53): the cutter is shown above the part
+Mot {} sans effet dans un déplacement droit	Word {} has no effect in a straight move
+Le programme se termine sans M30	The program ends without M30
+Ce programme ressemble à du Siemens : ce pupitre lit le langage Fagor	This program looks like Siemens: this panel reads the Fagor language
+Pas de brut dans ce posage : les rapides et les collisions ne sont pas contrôlés	No stock in this setup: rapids and collisions are not checked
+Outil T{} absent des outils du posage : simulé comme une fraise de 10 mm	Tool T{} is not in the setup’s tools: simulated as a 10 mm cutter
+L’outil passe {} mm sous le brut : attention à la table ou à l’étau	The tool goes {} mm below the stock: watch the table or the vice
+Course {} dépassée de {} mm	{} travel exceeded by {} mm
+Course {} trop courte : le programme demande {} mm, la machine en a {}	{} travel too short: the program needs {} mm, the machine has {}
+Rapide dans la matière : la fraise y entre de {} mm en G0	Rapid into material: the cutter goes {} mm deep in G0
+Collision : le porte-outil entre de {} mm dans la matière	Collision: the tool holder goes {} mm into the material
+Collision : la queue de l’outil entre de {} mm dans la matière	Collision: the tool shank goes {} mm into the material
+Contrôle dans la matière impossible : {}	Material check impossible: {}
+Pupitre : seul le fraisage est simulé pour l’instant. Choisissez un posage de fraisage	Control panel: only milling is simulated for now. Choose a milling setup
+Ce posage est réglé sur « {} ». Le pupitre Siemens n’est pas encore fait : choisissez la machine Fagor 8065 dans la fiche du posage, ou ouvrez un programme Fagor (F2)	This setup is set to “{}”. The Siemens panel is not made yet: choose the Fagor 8065 machine in the setup sheet, or open a Fagor program (F2)
+Les parcours ne sont plus à jour : cliquez « Tout régénérer », puis F1	The toolpaths are out of date: click “Regenerate all”, then F1
+Aucune opération active dans ce posage : ajoutez-en une, ou ouvrez un programme (F2)	No active operation in this setup: add one, or open a program (F2)
+Écriture du programme	Writing the program
+Programme impossible à écrire : {}	The program cannot be written: {}
+Programme illisible : {}	Unreadable program: {}
+Aucun déplacement dans ce programme	No move in this program
+Fichier illisible : {}	Unreadable file: {}
+PRÊT	READY
+EN EXÉCUTION	RUNNING
+ARRÊTÉ	STOPPED
+BLOC TERMINÉ	BLOCK DONE
+ARRÊT PROGRAMME	PROGRAM STOP
+TERMINÉ	FINISHED
+SOUCI	PROBLEM
+ATTEND UNE CORRECTION	WAITING FOR A CORRECTION
+ARRÊT D’URGENCE	EMERGENCY STOP
+Pupitre simulé	Simulated control panel
+Fermer le pupitre (Échap)	Close the panel (Esc)
+Molette : parcourir le programme à l’arrêt	Wheel: scroll through the program while stopped
+Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée	Time estimated from the programmed feeds: machine acceleration is not computed
+Arrêt optionnel : allumé, le programme s’arrête aux M01	Optional stop: when lit, the program stops at each M01
+S’arrêter après chaque bloc	Stop after each block
+Broche : −10 %	Spindle: −10%
+Broche à 100 %	Spindle at 100%
+Broche : +10 %	Spindle: +10%
+Avance en %	Feed in %
+Vitesse de la simulation	Simulation speed
+Accélère la simulation : ce réglage n’existe pas sur la machine	Speeds up the simulation: this setting does not exist on the machine
+Retour au début du programme, brut remis en entier	Back to the start of the program, stock made whole again
+Départ du programme	Program start
+Arrêt du programme	Program stop
+Arrêt d’urgence ; cliquer de nouveau pour le relâcher	Emergency stop; click again to release it
+Commande	Command
+Actuel	Actual
+Reste	To go
+F réel	F actual
+S réel	S actual
+Total estimé	Estimated total
+Broche	Spindle
+Avance	Feed
+Marche / arrêt	Start / stop
+Programme du posage	Setup program
+Écrit et charge le programme du posage courant	Writes and loads the current setup’s program
+Ouvrir un fichier	Open a file
+Ouvrir un programme Fagor du disque (Fusion, retouché à la main…)	Open a Fagor program from disk (Fusion, edited by hand…)
+Soucis	Problems
+Liste des soucis trouvés : un clic amène la machine juste avant	List of problems found: a click takes the machine to just before
+Paramètres P	P parameters
+Paramètres P du programme, modifiables à un arrêt M00 ou M01	The program’s P parameters, editable at an M00 or M01 stop
+Courses	Travels
+Courses de la machine, pour signaler les dépassements	Machine travels, to report overruns
+Montrer ou cacher la pièce finie dans la vue 3D	Show or hide the finished part in the 3D view
+Bloc par bloc	Single block
+La machine attend une correction : changez le paramètre (F4), puis marche	The machine is waiting for a correction: change the parameter (F4), then start
+Arrêt d’urgence : RESET pour repartir du début	Emergency stop: RESET to restart from the beginning
+Arrêt programmé : bouton vert pour repartir	Programmed stop: green button to continue
+Contrôle {} %	Checking {}%
+Aucun souci	No problem
+Aucun programme chargé	No program loaded
+Aucun souci trouvé dans ce programme	No problem found in this program
+Contrôle en cours	Checking
+{} soucis	{} problems
+{} souci	{} problem
+Amener la machine juste avant	Take the machine to just before
+Ligne {}	Line {}
+Seuls les 300 premiers soucis sont montrés	Only the first 300 problems are shown
+Courses X, Y et Z contrôlées	X, Y and Z travels checked
+Courses non contrôlées sur tous les axes : renseignez-les avec F5	Travels not checked on every axis: fill them in with F5
+Non contrôlés : étau, brides, table et correcteurs de la machine. Le premier passage à vide reste indispensable	Not checked: vice, clamps, table and machine offsets. A first dry run is still essential
+Tapez la valeur, puis Entrée : la suite du programme en tient compte	Type the value, then Enter: the rest of the program uses it
+Les paramètres se changent pendant un arrêt M00 ou M01 du programme	Parameters are changed during an M00 or M01 stop of the program
+Aucun paramètre connu avant le premier arrêt du programme	No parameter known before the first program stop
+Le programme n’a pas commencé	The program has not started
+Limites des axes, en cotes machine (mm). Elles restent sur ce poste	Axis limits, in machine coordinates (mm). They stay on this computer
+{} mini	{} min
+{} maxi	{} max
+Position machine de l’origine pièce (G54), si vous la connaissez : contrôle exact en X et Y. Sans elle, et toujours en Z, seule la longueur totale du trajet est comparée à la course	Machine position of the part origin (G54), if you know it: exact check in X and Y. Without it, and always in Z, only the total length of the travel is compared
+Origine X	X origin
+Origine Y	Y origin
+Pupitre	Control panel
+Pupitre simulé Fagor 8065 : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine	Simulated Fagor 8065 panel: plays the real program line by line (the setup’s, or a file) and reports problems before the machine does
+Le premier déplacement est en avance : point de départ inconnu	The first move is a feed move: unknown start point
+Arc dans le plan G{} : non simulé, tracé en ligne droite	Arc in plane G{}: not simulated, drawn as a straight line
+Arc sans point de départ connu	Arc without a known start point
+Arc impossible : le rayon R est trop petit pour rejoindre le point d’arrivée (ou départ et arrivée confondus)	Impossible arc: radius R is too small to reach the end point (or start and end are the same)
+Arc sans centre I J ni rayon R	Arc without an I J centre or R radius
+Hélice à plusieurs tours (pas K) : un seul tour est simulé	Multi-turn helix (pitch K): only one turn is simulated
+Arc de rayon nul	Zero-radius arc
+Arc faux : {} mm de rayon au départ, {} mm à l’arrivée	Wrong arc: {} mm radius at the start, {} mm at the end
+Cycle G{} sans profondeur I	Cycle G{} without an I depth
+Programme arrêté : la boucle ne finit pas	Program stopped: the loop never ends
+Bloc optionnel « / » : exécuté ici ; sur la machine, il dépend de la touche de saut de bloc	Optional block “/”: executed here; on the machine it depends on the block skip key
+Instruction #{} : pas simulée	Instruction #{}: not simulated
+Condition pas comprise : {}	Condition not understood: {}
+WHILE sans $ENDWHILE	WHILE without $ENDWHILE
+La machine attend une correction ici : les valeurs actuelles ne la laissent pas continuer	The machine is waiting for a correction here: the current values do not let it continue
+IF sans $ENDIF	IF without $ENDIF
+ELSE sans $ENDIF	ELSE without $ENDIF
+Calcul pas compris : {}	Calculation not understood: {}
+Texte pas compris : {}	Text not understood: {}
+Valeur pas comprise : {}	Value not understood: {}
+Plusieurs origines ({}) : toutes montrées sur la même pièce	Several origins ({}): all shown on the same part
+Programme en pouces (G70)	Program in inches (G70)
+G82 : perçage à pas variable sur la 8065, simulé en une seule passe	G82: variable-peck drilling on the 8065, simulated in a single pass
+souci {}	problem {}
+arc tangent	tangent arc
+arc par trois points	three-point arc
+miroir en X	X mirror
+miroir en Y	Y mirror
+miroir en Z	Z mirror
+origine polaire	polar origin
+arrondi d’angle	corner rounding
+entrée tangente	tangential entry
+sortie tangente	tangential exit
+chanfrein d’angle	corner chamfer
+rotation du repère	coordinate rotation
+recherche des origines	reference search
+présélection d’origine	origin preset
+avance en temps	time-based feed
+activation du correcteur	offset activation
+cycle d’alésage	boring cycle
+cycle de poche rectangulaire	rectangular pocket cycle
+cycle de poche circulaire	circular pocket cycle
+perçage multiple	multiple drilling
+cycle de fraisage de trou	hole milling cycle
+cycle de filetage	threading cycle
+centre d’arc absolu	absolute arc centre
+Avance par tour (G95) sans vitesse de broche	Feed per revolution (G95) without spindle speed
+Déplacement en avance sans F : la machine s’arrête en alarme	Feed move without F: the machine stops with an alarm
+Coupe sans outil appelé (T… M06)	Cutting without a called tool (T… M06)
+Coupe broche arrêtée : il manque M03 (ou M04)	Cutting with the spindle stopped: M03 (or M04) is missing
+Coupe avec une vitesse de broche nulle (S)	Cutting with zero spindle speed (S)
+Correcteur de rayon G{} : trajet montré comme programmé, sans la correction de la table d’outils	Radius compensation G{}: path shown as programmed, without the tool table correction
+Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue	X Y move before any Z value: the start height is unknown
+Instruction $ {} : pas simulée, la suite peut différer de la machine	Instruction $ {}: not simulated, what follows may differ from the machine
+Pupitre Fagor simulé	Simulated Fagor panel
+Joue le vrai programme ligne par ligne, comme sur la machine, et signale les soucis avant de lancer	Plays the real program line by line, as on the machine, and reports problems before you start
+F1 : programme du posage, F2 : un fichier	F1: the setup’s program, F2: a file
+Bouton vert : départ	Green button: start
+Joué à l’écran	Played on screen
 `;

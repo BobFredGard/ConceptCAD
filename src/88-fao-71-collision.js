@@ -201,6 +201,11 @@ function faoCollAtAx(g,up,P,A){
   return best;
 }
 function faoCollisionCheck(setup,seq){
+  const I=faoCollisionIt(setup,seq); let k=I.next(); while(!k.done)k=I.next(); return k.value;
+}
+function* faoCollisionIt(setup,seq){
+  // V1.36.0 : le même contrôle, qui rend la main tous les 1 000 segments (pupitre : un programme de 150 000
+  // lignes prend plusieurs secondes, l'écran doit rester vivant). Rend la part déjà faite, de 0 à 1.
   // Rejoue tout le posage ; renvoie {hits:[…par opération…], n, ms, approx}.
   // hits[k] = {op, idx (rang dans le posage), part, d (interférence maxi, mm), n (pas en collision),
   //            x,y,z,t (premier contact : pointe outil et instant de la simulation), rapid, approx}
@@ -214,16 +219,18 @@ function faoCollisionCheck(setup,seq){
   const ops=(setup.ops||[]);
   const byOp=new Map(),byCut=new Map(); // rapides de la fraise dans la matière : contact à part (V1.5.31)
   const note=function(i,f,P,hit,approx){
-    const op=b.po[i+1],M=hit.part==='cut'?byCut:byOp;
-    let h=M.get(op);
+    // b.gr (pupitre, V1.36.0) : un contact par LIGNE du programme au lieu d'un par opération
+    const op=b.po[i+1],M=hit.part==='cut'?byCut:byOp,cle=b.gr?b.gr[i+1]:op;
+    let h=M.get(cle);
     if(!h){ h={op:op,idx:ops.indexOf(op),part:hit.part,d:0,n:0,x:P.x,y:P.y,z:P.z,
-      t:b.times[i]+(b.times[i+1]-b.times[i])*f,rapid:!!b.pts[i+1].r,approx:!!approx,tool:b.tl[i+1]}; M.set(op,h); res.hits.push(h); }
+      t:b.times[i]+(b.times[i+1]-b.times[i])*f,rapid:!!b.pts[i+1].r,approx:!!approx,tool:b.tl[i+1]}; M.set(cle,h); res.hits.push(h); }
     h.n++; res.n++;
     if(hit.d>h.d){ h.d=hit.d; h.part=hit.part; }
     if(approx)res.approx=true;
   };
   const step=Math.max(1,g.pas);
   for(let i=0;i+1<b.pts.length;i++){
+    if(i%1000===999)yield i/b.pts.length;
     const a=b.pts[i],c=b.pts[i+1];
     const up=upOf(b.tl[i+1]);
     const ax=c.ax||null;
@@ -231,10 +238,15 @@ function faoCollisionCheck(setup,seq){
     const n=Math.max(1,Math.ceil(L/step));
     const r=((isFinite(b.dd[i+1])&&b.dd[i+1]>0)?b.dd[i+1]:10)/2;
     // V1.5.31 : rapide de la partie coupante dans la matière (casse d'outil) — hors 3 tailles et inclinées
-    if(c.r&&!ax&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
+    // pupitre : une remontée droite n'entre jamais plus dans la matière (suite d'un rapide déjà signalé)
+    const monte=b.gr&&c.x===a.x&&c.y===a.y&&c.z>=a.z;
+    if(c.r&&!ax&&!monte&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
       const nc=Math.max(1,Math.ceil(L/Math.max(0.25,g.pas*0.5)));
+      let h1=null; // pupitre : tout le rapide est lu, pour donner sa vraie profondeur
       for(let s=1;s<=nc;s++){const f=s/nc,Q={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
-        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc){note(i,f,Q,hc,false);break;}}
+        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc&&!b.gr){note(i,f,Q,hc,false);break;}
+        if(hc){ if(!h1)h1={f:f,Q:Q,d:hc.d}; else h1.d=Math.max(h1.d,hc.d); }}
+      if(h1)note(i,h1.f,h1.Q,{d:h1.d,part:'cut'},false);
     }
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
     const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);

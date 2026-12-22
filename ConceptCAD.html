@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.35.15';
+const APP_VER='V1.36.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13028,6 +13028,170 @@ Plus grande correction acceptée, en plus ou en moins (mm). Au-delà, le program
 Parois : variable {} de la machine, en mm par paroi. + enlève plus de matière, − en laisse. La 1re passe laisse {} mm sur la paroi	Walls: machine variable {}, in mm per wall. + removes more material, − leaves some. The 1st pass leaves {} mm on the wall
 Fond : variable {} de la machine, en mm en Z. + descend plus bas, − reste plus haut. La 1re passe laisse {} mm au fond	Floor: machine variable {}, in mm in Z. + goes lower, − stays higher. The 1st pass leaves {} mm on the floor
 Correction gardée : remettez la variable à zéro à la main quand vous changez de fraise ou de pièce	Correction kept: reset the variable to zero by hand when you change the cutter or the part
+G{} ({}) : pas encore simulé, la suite peut différer de la machine	G{} ({}): not simulated yet, what follows may differ from the machine
+G{} : code inconnu du pupitre	G{}: code unknown to the panel
+M{} : fonction propre à la machine, pas simulée	M{}: machine-specific function, not simulated
+Axe {} commandé : cette machine a trois axes, le mouvement n’est pas simulé	Axis {} commanded: this machine has three axes, the move is not simulated
+Paramètre pas compris : P{}	Parameter not understood: P{}
+Mot {} : inconnu du pupitre	Word {}: unknown to the panel
+M06 sans numéro d’outil T	M06 without a T tool number
+G4 sans durée K	G4 without a K duration
+Réglage R ou Q du cycle G{} : pas simulé	R or Q setting of cycle G{}: not simulated
+Position machine (G53) : la fraise est montrée au-dessus de la pièce	Machine position (G53): the cutter is shown above the part
+Mot {} sans effet dans un déplacement droit	Word {} has no effect in a straight move
+Le programme se termine sans M30	The program ends without M30
+Ce programme ressemble à du Siemens : ce pupitre lit le langage Fagor	This program looks like Siemens: this panel reads the Fagor language
+Pas de brut dans ce posage : les rapides et les collisions ne sont pas contrôlés	No stock in this setup: rapids and collisions are not checked
+Outil T{} absent des outils du posage : simulé comme une fraise de 10 mm	Tool T{} is not in the setup’s tools: simulated as a 10 mm cutter
+L’outil passe {} mm sous le brut : attention à la table ou à l’étau	The tool goes {} mm below the stock: watch the table or the vice
+Course {} dépassée de {} mm	{} travel exceeded by {} mm
+Course {} trop courte : le programme demande {} mm, la machine en a {}	{} travel too short: the program needs {} mm, the machine has {}
+Rapide dans la matière : la fraise y entre de {} mm en G0	Rapid into material: the cutter goes {} mm deep in G0
+Collision : le porte-outil entre de {} mm dans la matière	Collision: the tool holder goes {} mm into the material
+Collision : la queue de l’outil entre de {} mm dans la matière	Collision: the tool shank goes {} mm into the material
+Contrôle dans la matière impossible : {}	Material check impossible: {}
+Pupitre : seul le fraisage est simulé pour l’instant. Choisissez un posage de fraisage	Control panel: only milling is simulated for now. Choose a milling setup
+Ce posage est réglé sur « {} ». Le pupitre Siemens n’est pas encore fait : choisissez la machine Fagor 8065 dans la fiche du posage, ou ouvrez un programme Fagor (F2)	This setup is set to “{}”. The Siemens panel is not made yet: choose the Fagor 8065 machine in the setup sheet, or open a Fagor program (F2)
+Les parcours ne sont plus à jour : cliquez « Tout régénérer », puis F1	The toolpaths are out of date: click “Regenerate all”, then F1
+Aucune opération active dans ce posage : ajoutez-en une, ou ouvrez un programme (F2)	No active operation in this setup: add one, or open a program (F2)
+Écriture du programme	Writing the program
+Programme impossible à écrire : {}	The program cannot be written: {}
+Programme illisible : {}	Unreadable program: {}
+Aucun déplacement dans ce programme	No move in this program
+Fichier illisible : {}	Unreadable file: {}
+PRÊT	READY
+EN EXÉCUTION	RUNNING
+ARRÊTÉ	STOPPED
+BLOC TERMINÉ	BLOCK DONE
+ARRÊT PROGRAMME	PROGRAM STOP
+TERMINÉ	FINISHED
+SOUCI	PROBLEM
+ATTEND UNE CORRECTION	WAITING FOR A CORRECTION
+ARRÊT D’URGENCE	EMERGENCY STOP
+Pupitre simulé	Simulated control panel
+Fermer le pupitre (Échap)	Close the panel (Esc)
+Molette : parcourir le programme à l’arrêt	Wheel: scroll through the program while stopped
+Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée	Time estimated from the programmed feeds: machine acceleration is not computed
+Arrêt optionnel : allumé, le programme s’arrête aux M01	Optional stop: when lit, the program stops at each M01
+S’arrêter après chaque bloc	Stop after each block
+Broche : −10 %	Spindle: −10%
+Broche à 100 %	Spindle at 100%
+Broche : +10 %	Spindle: +10%
+Avance en %	Feed in %
+Vitesse de la simulation	Simulation speed
+Accélère la simulation : ce réglage n’existe pas sur la machine	Speeds up the simulation: this setting does not exist on the machine
+Retour au début du programme, brut remis en entier	Back to the start of the program, stock made whole again
+Départ du programme	Program start
+Arrêt du programme	Program stop
+Arrêt d’urgence ; cliquer de nouveau pour le relâcher	Emergency stop; click again to release it
+Commande	Command
+Actuel	Actual
+Reste	To go
+F réel	F actual
+S réel	S actual
+Total estimé	Estimated total
+Broche	Spindle
+Avance	Feed
+Marche / arrêt	Start / stop
+Programme du posage	Setup program
+Écrit et charge le programme du posage courant	Writes and loads the current setup’s program
+Ouvrir un fichier	Open a file
+Ouvrir un programme Fagor du disque (Fusion, retouché à la main…)	Open a Fagor program from disk (Fusion, edited by hand…)
+Soucis	Problems
+Liste des soucis trouvés : un clic amène la machine juste avant	List of problems found: a click takes the machine to just before
+Paramètres P	P parameters
+Paramètres P du programme, modifiables à un arrêt M00 ou M01	The program’s P parameters, editable at an M00 or M01 stop
+Courses	Travels
+Courses de la machine, pour signaler les dépassements	Machine travels, to report overruns
+Montrer ou cacher la pièce finie dans la vue 3D	Show or hide the finished part in the 3D view
+Bloc par bloc	Single block
+La machine attend une correction : changez le paramètre (F4), puis marche	The machine is waiting for a correction: change the parameter (F4), then start
+Arrêt d’urgence : RESET pour repartir du début	Emergency stop: RESET to restart from the beginning
+Arrêt programmé : bouton vert pour repartir	Programmed stop: green button to continue
+Contrôle {} %	Checking {}%
+Aucun souci	No problem
+Aucun programme chargé	No program loaded
+Aucun souci trouvé dans ce programme	No problem found in this program
+Contrôle en cours	Checking
+{} soucis	{} problems
+{} souci	{} problem
+Amener la machine juste avant	Take the machine to just before
+Ligne {}	Line {}
+Seuls les 300 premiers soucis sont montrés	Only the first 300 problems are shown
+Courses X, Y et Z contrôlées	X, Y and Z travels checked
+Courses non contrôlées sur tous les axes : renseignez-les avec F5	Travels not checked on every axis: fill them in with F5
+Non contrôlés : étau, brides, table et correcteurs de la machine. Le premier passage à vide reste indispensable	Not checked: vice, clamps, table and machine offsets. A first dry run is still essential
+Tapez la valeur, puis Entrée : la suite du programme en tient compte	Type the value, then Enter: the rest of the program uses it
+Les paramètres se changent pendant un arrêt M00 ou M01 du programme	Parameters are changed during an M00 or M01 stop of the program
+Aucun paramètre connu avant le premier arrêt du programme	No parameter known before the first program stop
+Le programme n’a pas commencé	The program has not started
+Limites des axes, en cotes machine (mm). Elles restent sur ce poste	Axis limits, in machine coordinates (mm). They stay on this computer
+{} mini	{} min
+{} maxi	{} max
+Position machine de l’origine pièce (G54), si vous la connaissez : contrôle exact en X et Y. Sans elle, et toujours en Z, seule la longueur totale du trajet est comparée à la course	Machine position of the part origin (G54), if you know it: exact check in X and Y. Without it, and always in Z, only the total length of the travel is compared
+Origine X	X origin
+Origine Y	Y origin
+Pupitre	Control panel
+Pupitre simulé Fagor 8065 : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine	Simulated Fagor 8065 panel: plays the real program line by line (the setup’s, or a file) and reports problems before the machine does
+Le premier déplacement est en avance : point de départ inconnu	The first move is a feed move: unknown start point
+Arc dans le plan G{} : non simulé, tracé en ligne droite	Arc in plane G{}: not simulated, drawn as a straight line
+Arc sans point de départ connu	Arc without a known start point
+Arc impossible : le rayon R est trop petit pour rejoindre le point d’arrivée (ou départ et arrivée confondus)	Impossible arc: radius R is too small to reach the end point (or start and end are the same)
+Arc sans centre I J ni rayon R	Arc without an I J centre or R radius
+Hélice à plusieurs tours (pas K) : un seul tour est simulé	Multi-turn helix (pitch K): only one turn is simulated
+Arc de rayon nul	Zero-radius arc
+Arc faux : {} mm de rayon au départ, {} mm à l’arrivée	Wrong arc: {} mm radius at the start, {} mm at the end
+Cycle G{} sans profondeur I	Cycle G{} without an I depth
+Programme arrêté : la boucle ne finit pas	Program stopped: the loop never ends
+Bloc optionnel « / » : exécuté ici ; sur la machine, il dépend de la touche de saut de bloc	Optional block “/”: executed here; on the machine it depends on the block skip key
+Instruction #{} : pas simulée	Instruction #{}: not simulated
+Condition pas comprise : {}	Condition not understood: {}
+WHILE sans $ENDWHILE	WHILE without $ENDWHILE
+La machine attend une correction ici : les valeurs actuelles ne la laissent pas continuer	The machine is waiting for a correction here: the current values do not let it continue
+IF sans $ENDIF	IF without $ENDIF
+ELSE sans $ENDIF	ELSE without $ENDIF
+Calcul pas compris : {}	Calculation not understood: {}
+Texte pas compris : {}	Text not understood: {}
+Valeur pas comprise : {}	Value not understood: {}
+Plusieurs origines ({}) : toutes montrées sur la même pièce	Several origins ({}): all shown on the same part
+Programme en pouces (G70)	Program in inches (G70)
+G82 : perçage à pas variable sur la 8065, simulé en une seule passe	G82: variable-peck drilling on the 8065, simulated in a single pass
+souci {}	problem {}
+arc tangent	tangent arc
+arc par trois points	three-point arc
+miroir en X	X mirror
+miroir en Y	Y mirror
+miroir en Z	Z mirror
+origine polaire	polar origin
+arrondi d’angle	corner rounding
+entrée tangente	tangential entry
+sortie tangente	tangential exit
+chanfrein d’angle	corner chamfer
+rotation du repère	coordinate rotation
+recherche des origines	reference search
+présélection d’origine	origin preset
+avance en temps	time-based feed
+activation du correcteur	offset activation
+cycle d’alésage	boring cycle
+cycle de poche rectangulaire	rectangular pocket cycle
+cycle de poche circulaire	circular pocket cycle
+perçage multiple	multiple drilling
+cycle de fraisage de trou	hole milling cycle
+cycle de filetage	threading cycle
+centre d’arc absolu	absolute arc centre
+Avance par tour (G95) sans vitesse de broche	Feed per revolution (G95) without spindle speed
+Déplacement en avance sans F : la machine s’arrête en alarme	Feed move without F: the machine stops with an alarm
+Coupe sans outil appelé (T… M06)	Cutting without a called tool (T… M06)
+Coupe broche arrêtée : il manque M03 (ou M04)	Cutting with the spindle stopped: M03 (or M04) is missing
+Coupe avec une vitesse de broche nulle (S)	Cutting with zero spindle speed (S)
+Correcteur de rayon G{} : trajet montré comme programmé, sans la correction de la table d’outils	Radius compensation G{}: path shown as programmed, without the tool table correction
+Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue	X Y move before any Z value: the start height is unknown
+Instruction $ {} : pas simulée, la suite peut différer de la machine	Instruction $ {}: not simulated, what follows may differ from the machine
+Pupitre Fagor simulé	Simulated Fagor panel
+Joue le vrai programme ligne par ligne, comme sur la machine, et signale les soucis avant de lancer	Plays the real program line by line, as on the machine, and reports problems before you start
+F1 : programme du posage, F2 : un fichier	F1: the setup’s program, F2: a file
+Bouton vert : départ	Green button: start
+Joué à l’écran	Played on screen
 `;
 
 /* ═══════════════ 02-langue-noms.js — langue noms ═══════════════ */
@@ -90101,15 +90265,16 @@ function faoViewerDetailSet(v){
   faoViewerMsg('FAO : finesse du détail = '+['bas','normal','haut'][n]+
     ' (grille '+faoDetailCfg[n].B+' colonnes, outil '+faoDetailCfg[n].lathe+' segments).');
 }
-function faoViewerOpen(){
+function faoViewerOpen(seq){
+  // seq : séquence venue d'ailleurs (pupitre simulé, V1.36.0 : programme relu), au format de faoViewerBuild
   if(faoVw)return true;
   try{
-    const b=faoViewerBuild(faoSetup());
+    const b=seq||faoViewerBuild(faoSetup());
     if(!b.pts.length||!(b.T>0)){
       faoViewerMsg('FAO : aucune trajectoire à jouer — vérifiez le brut et activez au moins une opération.');
       return false; // aucune opération jouable (jamais silencieux)
     }
-    const vw={tl:b.tl, po:b.po, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
+    const vw={pup:!!seq, tl:b.tl, po:b.po, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
       playing:false, speed:faoViewerSpeedPick(), prevVis:true, body:null, tool:null, toolBody:null,
       toolHold:null, toolSpin:null, toolSig:null, line:null, stock:null, toolH:30, _last:0, _looping:false,
       exact:faoViewerExact,
@@ -90163,6 +90328,7 @@ function faoViewerClose(){
   // Sortie du mode lecture : ENLEVE l'outil, le brut, la matière, ré-affiche les traces.
   const vw=faoVw;
   faoVw=null;
+  if(vw&&vw.pup){ try{ pupVueFermee(); }catch(e){} }
   if(vw){
     try{ if(faoPrevGroup)faoPrevGroup.visible=(faoPrevOn!==false); }catch(e){}
     try{ faoViewerCollClear(vw); }catch(e){}
@@ -90212,6 +90378,12 @@ async function faoViewerToggleSansGel(){
   if(faoVw||faoViewerAttente)return faoVw?faoViewerToggle():false;
   faoViewerAttente=true;
   try{
+    await faoViewerPreparer(true);
+    return faoViewerToggle();
+  }finally{ faoViewerAttente=false; faoSeqPre=null; }
+}
+async function faoViewerPreparer(avecSeq){
+    // parcours manquants calculés sur d'autres cœurs (lecture « Usinage » et pupitre simulé)
     try{
       let k=0;
       while(typeof faoRegenAttente!=='undefined'&&faoRegenAttente&&k++<2400){
@@ -90228,11 +90400,9 @@ async function faoViewerToggleSansGel(){
         });
       }
       let pre=null;
-      if(typeof faoWkSeq==='function'){ try{ pre=await faoWkSeq(job,function(){ return false; }); }catch(e){ pre=null; } }
+      if(avecSeq&&typeof faoWkSeq==='function'){ try{ pre=await faoWkSeq(job,function(){ return false; }); }catch(e){ pre=null; } }
       if(pre)faoSeqPre={job:job,res:pre};
     }catch(e){}
-    return faoViewerToggle();
-  }finally{ faoViewerAttente=false; faoSeqPre=null; }
 }
 function faoViewerPlay(){
   const vw=faoVw; if(!vw)return false;
@@ -90391,7 +90561,7 @@ function faoViewerSpeedPick(){
 function faoViewerBarUpdate(){
   try{
     if(!faoVwBar)return;
-    if(!faoVw){ faoVwBar.style.display='none'; return; }
+    if(!faoVw||faoVw.pup){ faoVwBar.style.display='none'; return; } // pupitre : ses propres commandes
     faoVwBar.style.display='flex';
     if(faoVwBarT){
       const pct=faoVw.T>0?Math.round(100*faoVw.t/faoVw.T):100;
@@ -90604,6 +90774,11 @@ function faoCollAtAx(g,up,P,A){
   return best;
 }
 function faoCollisionCheck(setup,seq){
+  const I=faoCollisionIt(setup,seq); let k=I.next(); while(!k.done)k=I.next(); return k.value;
+}
+function* faoCollisionIt(setup,seq){
+  // V1.36.0 : le même contrôle, qui rend la main tous les 1 000 segments (pupitre : un programme de 150 000
+  // lignes prend plusieurs secondes, l'écran doit rester vivant). Rend la part déjà faite, de 0 à 1.
   // Rejoue tout le posage ; renvoie {hits:[…par opération…], n, ms, approx}.
   // hits[k] = {op, idx (rang dans le posage), part, d (interférence maxi, mm), n (pas en collision),
   //            x,y,z,t (premier contact : pointe outil et instant de la simulation), rapid, approx}
@@ -90617,16 +90792,18 @@ function faoCollisionCheck(setup,seq){
   const ops=(setup.ops||[]);
   const byOp=new Map(),byCut=new Map(); // rapides de la fraise dans la matière : contact à part (V1.5.31)
   const note=function(i,f,P,hit,approx){
-    const op=b.po[i+1],M=hit.part==='cut'?byCut:byOp;
-    let h=M.get(op);
+    // b.gr (pupitre, V1.36.0) : un contact par LIGNE du programme au lieu d'un par opération
+    const op=b.po[i+1],M=hit.part==='cut'?byCut:byOp,cle=b.gr?b.gr[i+1]:op;
+    let h=M.get(cle);
     if(!h){ h={op:op,idx:ops.indexOf(op),part:hit.part,d:0,n:0,x:P.x,y:P.y,z:P.z,
-      t:b.times[i]+(b.times[i+1]-b.times[i])*f,rapid:!!b.pts[i+1].r,approx:!!approx,tool:b.tl[i+1]}; M.set(op,h); res.hits.push(h); }
+      t:b.times[i]+(b.times[i+1]-b.times[i])*f,rapid:!!b.pts[i+1].r,approx:!!approx,tool:b.tl[i+1]}; M.set(cle,h); res.hits.push(h); }
     h.n++; res.n++;
     if(hit.d>h.d){ h.d=hit.d; h.part=hit.part; }
     if(approx)res.approx=true;
   };
   const step=Math.max(1,g.pas);
   for(let i=0;i+1<b.pts.length;i++){
+    if(i%1000===999)yield i/b.pts.length;
     const a=b.pts[i],c=b.pts[i+1];
     const up=upOf(b.tl[i+1]);
     const ax=c.ax||null;
@@ -90634,10 +90811,15 @@ function faoCollisionCheck(setup,seq){
     const n=Math.max(1,Math.ceil(L/step));
     const r=((isFinite(b.dd[i+1])&&b.dd[i+1]>0)?b.dd[i+1]:10)/2;
     // V1.5.31 : rapide de la partie coupante dans la matière (casse d'outil) — hors 3 tailles et inclinées
-    if(c.r&&!ax&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
+    // pupitre : une remontée droite n'entre jamais plus dans la matière (suite d'un rapide déjà signalé)
+    const monte=b.gr&&c.x===a.x&&c.y===a.y&&c.z>=a.z;
+    if(c.r&&!ax&&!monte&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
       const nc=Math.max(1,Math.ceil(L/Math.max(0.25,g.pas*0.5)));
+      let h1=null; // pupitre : tout le rapide est lu, pour donner sa vraie profondeur
       for(let s=1;s<=nc;s++){const f=s/nc,Q={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
-        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc){note(i,f,Q,hc,false);break;}}
+        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc&&!b.gr){note(i,f,Q,hc,false);break;}
+        if(hc){ if(!h1)h1={f:f,Q:Q,d:hc.d}; else h1.d=Math.max(h1.d,hc.d); }}
+      if(h1)note(i,h1.f,h1.Q,{d:h1.d,part:'cut'},false);
     }
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
     const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);
@@ -119217,6 +119399,943 @@ function faoMatterCarveTilt(g,a,b,r,ax,outCols,tp){
   return out;
 }
 
+/* ═══════════════ 89-fao-pupitre-10-lecteur.js — fao pupitre 10 lecteur ═══════════════ */
+/* ============ PUPITRE SIMULÉ (1/3) : lecteur de programme Fagor 8065 (V1.36.0) ============
+   Fred : « Simulation pupitre Fagor et Siemens », « Pour simuler l'usinage et voir les soucis ».
+
+   La simulation « Usinage » joue les parcours calculés ; le pupitre joue LE TEXTE du programme : ce que la
+   machine recevra, y compris un fichier retouché à la main ou venu de Fusion. Ce fichier lit et exécute ce
+   texte, sans écran ni posage (coordonnées du programme, en mm).
+
+   pupLire(texte, opt) → {lignes, P, bl, etats, soucis, fin, arrets}
+     P   : points {x, y, z, r (rapide), ln (ligne), t (n° d'outil), f (mm/min), dw (attente sur place, en s)}
+     bl  : blocs EXÉCUTÉS, dans l'ordre (une ligne de boucle $WHILE y revient autant de fois) :
+           {ln, p (dernier point une fois le bloc fini, −1 = aucun), e (rang de l'état), s (arrêt : 'M0' | 'M1' | 'M30')}
+     etats : états affichés à l'écran (T, D, S, sens de broche, F, arrosage, fonctions G, message)
+     soucis: {ln, g ('err' | 'att'), k (famille), x (texte), n (combien de fois), p (point)}
+   opt.saisies : {rang de l'arrêt : {P150: 0.05}} — paramètres tapés par l'opérateur à cet arrêt.
+   Règle : un code que le lecteur ne connaît pas est TOUJOURS signalé, jamais ignoré en silence. */
+const PUP_MAX_BLOCS=3000000; // garde-fou d'une boucle qui ne finit pas
+// fonctions G sans effet sur le trajet affiché (coins, lissage, accélérations, compensations de longueur…)
+const PUP_G_NEUTRES={5:1,7:1,40:1,43:1,44:1,50:1,60:1,61:1,71:1,94:1,97:1,108:1,109:1,115:1,116:1,117:1,130:1,131:1,132:1,133:1,
+  134:1,135:1,151:1,152:1,170:1,171:1,192:1,193:1,196:1,197:1,262:1,264:1,265:1,266:1,500:1,501:1};
+// fonctions G connues qui changent le trajet et que le pupitre ne sait pas encore jouer
+const PUP_G_NON={8:'arc tangent',9:'arc par trois points',10:'miroir',11:'miroir en X',12:'miroir en Y',13:'miroir en Z',14:'miroir',
+  30:'origine polaire',33:'filetage',36:'arrondi d’angle',37:'entrée tangente',38:'sortie tangente',39:'chanfrein d’angle',63:'taraudage',
+  72:'facteur d’échelle',73:'rotation du repère',74:'recherche des origines',92:'présélection d’origine',93:'avance en temps',
+  100:'palpage',136:'transition',137:'transition',138:'activation du correcteur',139:'activation du correcteur',
+  86:'cycle d’alésage',87:'cycle de poche rectangulaire',88:'cycle de poche circulaire',89:'cycle d’alésage',
+  160:'perçage multiple',161:'perçage multiple',162:'perçage multiple',163:'perçage multiple',164:'perçage multiple',165:'perçage multiple',
+  210:'cycle de fraisage de trou',211:'cycle de filetage',212:'cycle de filetage',261:'centre d’arc absolu'};
+const PUP_FONCS={ABS:Math.abs,SQRT:Math.sqrt,INT:Math.trunc,ROUND:Math.round,
+  SIN:function(a){return Math.sin(a*Math.PI/180);},COS:function(a){return Math.cos(a*Math.PI/180);},TAN:function(a){return Math.tan(a*Math.PI/180);},
+  ASIN:function(a){return Math.asin(a)*180/Math.PI;},ACOS:function(a){return Math.acos(a)*180/Math.PI;},ATAN:function(a){return Math.atan(a)*180/Math.PI;}};
+function pupCalc(txt,vars){
+  // Expression Fagor : nombres, paramètres P…, + − * /, comparaisons, fonctions, [ ] ou ( ). null = pas comprise.
+  // Un paramètre jamais écrit vaut 0.
+  const T=String(txt).toUpperCase().match(/\d+\.?\d*|\.\d+|<>|==|<=|>=|&&|\|\||[A-Z]+|[-+*/<>()[\]]|\S/g)||[];
+  let i=0,faux=false;
+  const val=function(){
+    const t=T[i++];
+    if(t===undefined){ faux=true; return 0; }
+    if(t==='-')return -val();
+    if(t==='+')return val();
+    if(t==='['||t==='('){ const v=ou(); const f=T[i++]; if(f!==(t==='['?']':')'))faux=true; return v; }
+    if(/^[\d.]/.test(t))return +t;
+    if(t==='P'){
+      let n;
+      if(T[i]==='['){ i++; n=ou(); if(T[i++]!==']')faux=true; }
+      else if(/^\d+$/.test(T[i]||''))n=+T[i++];
+      else{ faux=true; return 0; }
+      const k='P'+n;
+      return isFinite(+vars[k])?+vars[k]:0;
+    }
+    if(PUP_FONCS[t]&&(T[i]==='['||T[i]==='('))return PUP_FONCS[t](val());
+    faux=true; return 0;
+  };
+  const prod=function(){ let v=val(); while(T[i]==='*'||T[i]==='/'){ const o=T[i++],b=val(); v=o==='*'?v*b:v/b; } return v; };
+  const som=function(){ let v=prod(); while(T[i]==='+'||T[i]==='-'){ const o=T[i++],b=prod(); v=o==='+'?v+b:v-b; } return v; };
+  const cmp=function(){ let v=som();
+    while(/^(<>|==|<=|>=|<|>)$/.test(T[i]||'')){ const o=T[i++],b=som();
+      v=(o==='<>'?v!==b:o==='=='?v===b:o==='<='?v<=b:o==='>='?v>=b:o==='<'?v<b:v>b)?1:0; }
+    return v; };
+  const et=function(){ let v=cmp(); while(T[i]==='&&'){ i++; const b=cmp(); v=(v&&b)?1:0; } return v; };
+  const ou=function(){ let v=et(); while(T[i]==='||'){ i++; const b=et(); v=(v||b)?1:0; } return v; };
+  const r=ou();
+  return (faux||i<T.length||!isFinite(r))?null:r;
+}
+function pupMots(s){
+  // Mots d'un bloc : [[lettre, texte de la valeur]…] ; un reste non lu sort en ['?', texte].
+  const M=[],n=s.length; let i=0;
+  while(i<n){
+    const c=s.charCodeAt(i);
+    if(c===32||c===9){ i++; continue; }
+    const L=s[i].toUpperCase();
+    if(L<'A'||L>'Z'){ M.push(['?',s.slice(i).trim()]); break; }
+    let j=i+1; while(j<n&&(s[j]===' '||s[j]==='='))j++;
+    if(s[j]==='['){
+      let p=0,k=j; for(;k<n;k++){ if(s[k]==='[')p++; else if(s[k]===']'&&--p===0)break; }
+      if(k>=n){ M.push(['?',s.slice(i).trim()]); break; }
+      M.push([L,s.slice(j,k+1)]); i=k+1; continue;
+    }
+    let k=j; if(s[k]==='-'||s[k]==='+')k++;
+    const d=k; while(k<n&&((s[k]>='0'&&s[k]<='9')||s[k]==='.'))k++;
+    if(k===d){ M.push(['?',s.slice(i).trim()]); break; }
+    M.push([L,s.slice(j,k)]); i=k;
+  }
+  return M;
+}
+function pupNettoie(l){
+  // Commentaires retirés : ( … ) et ; … — jamais dans le texte entre guillemets d'un #MSG["…"]
+  if(l.indexOf('(')<0&&l.indexOf(';')<0)return l.trim();
+  let o='',q=false,p=0;
+  for(let i=0;i<l.length;i++){
+    const c=l[i];
+    if(c==='"'&&!p)q=!q;
+    if(!q){
+      if(c==='('){ p++; continue; }
+      if(c===')'&&p){ p--; continue; }
+      if(c===';'&&!p)break;
+    }
+    if(!p)o+=c;
+  }
+  return o.trim();
+}
+function pupCentre(a,b,m){
+  // Centre {i, j} d'un arc donné par son rayon R (R négatif : le grand arc) ; null = rayon trop petit
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),R=Math.abs(m.R);
+  if(!(d>1e-9)||d/2>R+0.002)return null;
+  const h=Math.sqrt(Math.max(0,R*R-d*d/4)),s=((m.cw?1:-1)*(m.R<0?-1:1));
+  return {i:dx/2+s*h*dy/d,j:dy/2-s*h*dx/d};
+}
+function pupLire(texte,opt){
+  opt=opt||{};
+  const lignes=String(texte||'').replace(/^\uFEFF/,'').split(/\r\n|\n|\r/);
+  while(lignes.length&&!lignes[lignes.length-1].trim())lignes.pop();
+  const P=[],bl=[],etats=[],soucis=[],vus=new Map(),arrets=[];
+  const saisies=opt.saisies||{};
+  const vars=Object.create(null);
+  // état de la machine
+  let x=null,y=null,z=null,mode=0,abs=true,pouce=1,F=0,fTour=false,S=0,sens=0,T=null,Tpret=null,D=0,arros=false,hsc=false;
+  let plan=17,wcs='G54',cyc=null,retour98=true,corr=40,msg='',fin=null,ln=0,arretN=0;
+  const zHaut=isFinite(+opt.zHaut)?+opt.zHaut:200;
+  const wcsVus={};
+  const note=function(g,k,x2,cle){
+    // même souci répété : compté sur sa première ligne, la liste reste lisible
+    const c=k+'|'+(cle===undefined?x2:cle),o=vus.get(c);
+    if(o){ o.n++; return; }
+    const s={ln:ln,g:g,k:k,x:x2,n:1,p:P.length}; vus.set(c,s); soucis.push(s);
+  };
+  let sigE='',iE=-1;
+  const etat=function(){
+    const s=[T,D,S,sens,F,arros,hsc,mode,abs,plan,wcs,corr,cyc?cyc.g:0,fTour,msg].join('|');
+    if(s!==sigE){ sigE=s; iE=etats.length;
+      etats.push({T:T,D:D,S:S,sens:sens,F:F,arros:arros,hsc:hsc,msg:msg,
+        G:['G'+(cyc?cyc.g:mode),'G'+plan,wcs,abs?'G90':'G91'].concat(corr!==40?['G'+corr]:[]).concat(fTour?['G95']:[]).concat(hsc?['HSC']:[]),
+        M:[sens===1?'M3':sens===-1?'M4':'M5'].concat(arros?['M8']:[])}); }
+    return iE;
+  };
+  let attente=0;
+  // a : point ajouté par le pupitre (changement d'outil, G53), pas une cote du programme
+  const pt=function(r,f,a){ P.push({x:x,y:y,z:z,r:r?1:0,ln:ln,t:T,f:r?0:f,dw:attente,a:a?1:0}); attente=0; };
+  const pause=function(s2){ // attente sur place (temporisation, changement d'outil) ; position encore inconnue : comptée au premier point
+    if(!(s2>0))return;
+    if(!P.length||x===null||y===null||z===null){ attente+=s2; return; }
+    P.push(Object.assign({},P[P.length-1],{ln:ln,t:T,r:0,dw:s2,a:1}));
+  };
+  const avance=function(){ return fTour?F*S:F; };
+  const coupe=function(){
+    // contrôles d'un mouvement en avance
+    if(!(avance()>0))note('err','avance',fTour&&F>0?'Avance par tour (G95) sans vitesse de broche':'Déplacement en avance sans F : la machine s’arrête en alarme','f');
+    if(T===null)note('err','outil','Coupe sans outil appelé (T… M06)','t');
+    if(!sens)note('err','broche','Coupe broche arrêtée : il manque M03 (ou M04)','b'+T);
+    else if(!(S>0))note('err','broche','Coupe avec une vitesse de broche nulle (S)','s'+T);
+    if(corr!==40)note('att','correcteur','Correcteur de rayon G'+corr+' : trajet montré comme programmé, sans la correction de la table d’outils','g');
+  };
+  const va=function(X,Y,Z,r){
+    // déplacement droit ; les axes encore inconnus prennent la cote d'arrivée (aucun trajet inventé)
+    const nx=X===null?x:X,ny=Y===null?y:Y; let nz=Z===null?z:Z;
+    const pos=x!==null&&y!==null&&z!==null;
+    x=nx; y=ny; z=nz;
+    if(x===null||y===null)return;
+    if(z===null){ z=zHaut; note('att','position','Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue','z'); }
+    if(!pos){ pt(1,0); if(!r)note('att','position','Le premier déplacement est en avance : point de départ inconnu','d'); if(!r)coupe(); return; }
+    if(!r)coupe();
+    pt(r,avance());
+  };
+  const arc=function(cw,X,Y,Z,I,J,R,K){
+    if(plan!==17){ note('err','arc','Arc dans le plan G'+plan+' : non simulé, tracé en ligne droite','pl'); va(X,Y,Z,false); return; }
+    if(x===null||y===null||z===null){ note('err','arc','Arc sans point de départ connu','dep'); va(X,Y,Z,false); return; }
+    const a={x:x,y:y,z:z},b={x:X===null?x:X,y:Y===null?y:Y,z:Z===null?z:Z};
+    let c=null;
+    if(R!==null){ c=pupCentre(a,b,{R:R,cw:cw}); if(!c)note('err','arc','Arc impossible : le rayon R est trop petit pour rejoindre le point d’arrivée (ou départ et arrivée confondus)','r'); }
+    else if(I!==null||J!==null)c={i:I||0,j:J||0};
+    else note('err','arc','Arc sans centre I J ni rayon R','c');
+    if(K!==null)note('att','arc','Hélice à plusieurs tours (pas K) : un seul tour est simulé','k');
+    if(c){
+      const r0=Math.hypot(c.i,c.j),r1=Math.hypot(b.x-a.x-c.i,b.y-a.y-c.j);
+      if(!(r0>1e-6)){ note('err','arc','Arc de rayon nul','n'); c=null; }
+      else if(Math.abs(r0-r1)>0.01)note('err','arc','Arc faux : '+pupFr(r0)+' mm de rayon au départ, '+pupFr(r1)+' mm à l’arrivée','e');
+    }
+    if(!c){ va(X,Y,Z,false); return; }
+    coupe();
+    const q=faoArcSegs(a,{x:b.x,y:b.y,z:b.z,arc:{i:c.i,j:c.j,cw:cw}}),f=avance();
+    for(let k=0;k<q.length-1;k++){ x=q[k][0]; y=q[k][1]; z=q[k][2]; pt(0,f); }
+    x=b.x; y=b.y; z=b.z; pt(0,f); // arrivée exacte
+  };
+  const percer=function(X,Y){
+    // un trou du cycle modal : approche au plan de départ, plan de référence, course, retour (G98 / G99)
+    const C=cyc; if(X===null&&Y===null&&C.fait)return;
+    const z0=z===null?zHaut:C.z0;
+    C.fait=true;
+    va(X,Y,null,true);
+    const zr=C.Z===null?z0:C.Z;
+    if(C.I===null){ note('err','cycle','Cycle G'+C.g+' sans profondeur I','i'); return; }
+    va(null,null,zr,true);
+    if(C.g===83){
+      const n=Math.max(1,Math.round(C.J===null?1:C.J)),pas=-Math.abs(C.I);
+      let zz=zr;
+      for(let k=0;k<n;k++){
+        if(k){ va(null,null,zr,true); va(null,null,Math.min(zr,zz+1),true); }
+        zz+=pas; va(null,null,zz,false);
+      }
+      pause(C.K);
+      va(null,null,zr,true);
+    }else{
+      va(null,null,abs?C.I:zr+C.I,false);
+      pause(C.K);
+      const lent=C.g===84||C.g===85;
+      if(C.g===84)sens=-sens;
+      va(null,null,zr,!lent);
+      if(C.g===84)sens=-sens;
+    }
+    if(retour98&&z0>zr+1e-9)va(null,null,z0,true);
+  };
+  const boucles=[]; // $WHILE : {deb, tours, sig}
+  const sigVars=function(){ return Object.keys(vars).map(function(k){ return k+vars[k]; }).join(); };
+  const fermeture=function(i,ouvre,ferme){ // ligne du $ENDWHILE / $ENDIF (ou $ELSE) qui va avec
+    let p=0;
+    for(let k=i+1;k<lignes.length;k++){
+      const s=lignes[k].toUpperCase();
+      if(s.indexOf('$')<0)continue;
+      if(ouvre.test(s))p++;
+      else if(ferme.test(s)){ if(!p)return k; if(!/\$ELSE/.test(s))p--; }
+    }
+    return -1;
+  };
+  let i=0;
+  for(;i<lignes.length&&fin===null;i++){
+    ln=i;
+    if(bl.length>PUP_MAX_BLOCS){ note('err','boucle','Programme arrêté : la boucle ne finit pas','m'); fin='boucle'; break; }
+    let s=pupNettoie(lignes[i]);
+    if(!s||s[0]==='%')continue;
+    if(s[0]==='/'){ note('att','saut','Bloc optionnel « / » : exécuté ici ; sur la machine, il dépend de la touche de saut de bloc','s'); s=s.replace(/^\/\d*\s*/,''); }
+    const N=/^N\s*\d+\s*:?\s*/i.exec(s); if(N)s=s.slice(N[0].length);
+    if(!s)continue;
+    let arret='',pasFini=false;
+    if(s[0]==='#'){
+      const m=/^#\s*([A-Z]+)\s*(.*)$/i.exec(s),k=m?m[1].toUpperCase():'';
+      if(k==='MSG'){ const t=/"([^"]*)"/.exec(s); msg=t?t[1]:''; }
+      else if(k==='HSC')hsc=!/OFF/i.test(m[2]);
+      else if(k!=='FLUSH'&&k!=='WARNING'&&k!=='SLOPE')note('att','inconnu','Instruction #'+(k||s.slice(1,12))+' : pas simulée','#'+k);
+    }else if(s[0]==='$'){
+      const m=/^\$\s*([A-Z]+)\s*(.*)$/i.exec(s),k=m?m[1].toUpperCase():'',reste=m?m[2]:'';
+      if(k==='WHILE'||k==='IF'){
+        const v=pupCalc(reste,vars);
+        if(v===null)note('err','inconnu','Condition pas comprise : '+s.slice(0,60));
+        if(k==='WHILE'){
+          const f=fermeture(i,/\$\s*WHILE/,/\$\s*ENDWHILE/);
+          if(f<0){ note('err','boucle','$WHILE sans $ENDWHILE'); }
+          else if(!v){ while(boucles.length&&boucles[boucles.length-1].deb===i)boucles.pop(); i=f; }
+          else{
+            const B=boucles[boucles.length-1],sig=sigVars();
+            if(B&&B.deb===i){
+              if(B.sig===sig&&++B.tours>1){ note('att','boucle','La machine attend une correction ici : les valeurs actuelles ne la laissent pas continuer','w'+i); fin='attente'; }
+              B.sig=sig;
+            }else boucles.push({deb:i,tours:0,sig:sig});
+          }
+        }else if(!v){
+          const f=fermeture(i,/\$\s*IF/,/\$\s*(ENDIF|ELSE)/);
+          if(f<0)note('err','boucle','$IF sans $ENDIF'); else i=f;
+        }
+      }else if(k==='ELSE'){ const f=fermeture(i,/\$\s*IF/,/\$\s*ENDIF/); if(f<0)note('err','boucle','$ELSE sans $ENDIF'); else i=f; }
+      else if(k==='ENDWHILE'){ const B=boucles[boucles.length-1]; if(B)i=B.deb-1; }
+      else if(k!=='ENDIF')note('err','inconnu','Instruction $'+k+' : pas simulée, la suite peut différer de la machine','$'+k);
+    }else if(/^P\s*(\d+|\[)/i.test(s)&&/^P\s*(\d+|\[[^\]]*\])\s*=[^=]/i.test(s)){
+      s.split(',').forEach(function(a){
+        const m=/^\s*P\s*(\d+|\[[^\]]*\])\s*=(.*)$/i.exec(a),v=m?pupCalc(m[2],vars):null,n=m?pupCalc(m[1],vars):null;
+        if(v===null||n===null)note('err','inconnu','Calcul pas compris : '+a.trim().slice(0,60)); else vars['P'+n]=v;
+      });
+    }else{
+      // bloc ISO : tous ses mots sont lus d'abord, puis exécutés dans l'ordre de la machine
+      const M=pupMots(s); let A=null,mvt=false,g53=false,tempo=false,nouvCyc=0,m6=false,mAvant=[],mApres=[];
+      const V={};
+      for(let q=0;q<M.length;q++){
+        const L=M[q][0],tx=M[q][1];
+        if(L==='?'){ note('err','inconnu','Texte pas compris : '+tx.slice(0,60)); continue; }
+        const v=tx[0]==='['?pupCalc(tx,vars):+tx;
+        if(v===null||!isFinite(v)){ note('err','inconnu','Valeur pas comprise : '+L+tx.slice(0,60)); continue; }
+        if(L==='G'){
+          if(v===0||v===1||v===2||v===3){ mode=v; cyc=null; }
+          else if(v===4)tempo=true;
+          else if(v===17||v===18||v===19)plan=v;
+          else if(v===53)g53=true;
+          else if((v>=54&&v<=59)||v===159){ wcs='G'+v; wcsVus[wcs]=1;
+            if(Object.keys(wcsVus).length>1)note('att','origine','Plusieurs origines ('+Object.keys(wcsVus).join(', ')+') : toutes montrées sur la même pièce','w'); }
+          else if(v===70){ pouce=25.4; note('att','unite','Programme en pouces (G70)','p'); }
+          else if(v===71)pouce=1;
+          else if(v===80)cyc=null;
+          else if(v===81||v===83||v===84||v===85)nouvCyc=v;
+          else if(v===82){ nouvCyc=81; note('att','cycle','G82 : perçage à pas variable sur la 8065, simulé en une seule passe','82'); }
+          else if(v===90)abs=true; else if(v===91)abs=false;
+          else if(v===94)fTour=false; else if(v===95)fTour=true;
+          else if(v===98)retour98=true; else if(v===99)retour98=false;
+          else if(v===40||v===41||v===42)corr=v;
+          else if(v===500)hsc=false; else if(v===501)hsc=true;
+          else if(PUP_G_NON[v])note('err','inconnu','G'+v+' ('+PUP_G_NON[v]+') : pas encore simulé, la suite peut différer de la machine','g'+v);
+          else if(!PUP_G_NEUTRES[v])note('att','inconnu','G'+v+' : code inconnu du pupitre','g'+v);
+          if(v===501){ V.$hsc=1; }
+        }else if(L==='M'){
+          if(V.$hsc)continue; // G501 A… E… J… M1 : ce M1 est un réglage du lissage, pas un arrêt
+          if(v===6)m6=true;
+          else if(v===3||v===4)mAvant.push(v);
+          else if(v===0||v===1||v===2||v===30||v===5||v===9)mApres.push(v);
+          else if(v===7||v===8)arros=true;
+          else if(v===19)sens=0;
+          else if(!(v>=41&&v<=44))note('att','machine','M'+v+' : fonction propre à la machine, pas simulée','m'+v);
+        }else if(L==='F')F=v*pouce;
+        else if(L==='S')S=Math.abs(v);
+        else if(L==='T')Tpret=v;
+        else if(L==='D')D=v;
+        else if(L==='X'||L==='Y'||L==='Z'){ V[L]=v*pouce; mvt=true; }
+        else if(L==='I'||L==='J'||L==='R'||L==='K'||L==='Q')V[L]=v;
+        else if(L==='A'||L==='B'||L==='C'||L==='U'||L==='V'||L==='W'){ if(!V.$hsc)note('err','axe','Axe '+L+' commandé : cette machine a trois axes, le mouvement n’est pas simulé','a'+L); }
+        else if(L==='P')note('err','inconnu','Paramètre pas compris : P'+tx.slice(0,40));
+        else if(!(V.$hsc&&(L==='E')))note('att','inconnu','Mot '+L+tx.slice(0,20)+' : inconnu du pupitre','mot'+L);
+      }
+      mAvant.forEach(function(v){ sens=v===3?1:-1; });
+      if(m6){
+        if(Tpret===null)note('att','outil','M06 sans numéro d’outil T','m6');
+        else T=Tpret;
+        sens=0; cyc=null; mAvant.forEach(function(v){ sens=v===3?1:-1; });
+        // la machine part changer l'outil : la fraise est montrée au-dessus, X Y gardés
+        if(x!==null&&y!==null){ const h=Math.max(zHaut,z===null?-1/0:z); z=h; pt(1,0,1); }else z=null;
+        pause(+opt.chgt);
+      }
+      if(V.$hsc){ /* A E J : réglages du lissage */ }
+      else if(tempo){ const k=V.K!==undefined?V.K:0; if(k>0)pause(k); else note('att','inconnu','G4 sans durée K','g4'); }
+      else{
+        A=function(l,c){ return V[l]===undefined?null:(abs?V[l]:(c===null?0:c)+V[l]); };
+        if((nouvCyc||cyc)&&(V.Q!==undefined||(V.R!==undefined&&(nouvCyc||cyc.g)!==84)))note('att','cycle','Réglage R ou Q du cycle G'+(nouvCyc||cyc.g)+' : pas simulé','rq');
+        if(g53){
+          note('att','position','Position machine (G53) : la fraise est montrée au-dessus de la pièce','53');
+          if(V.Z!==undefined&&x!==null&&y!==null){ z=Math.max(zHaut,z===null?-1/0:z); pt(1,0,1); }
+        }else if(nouvCyc||cyc){
+          if(nouvCyc){
+            // plan de départ : hauteur de l'outil au moment où le cycle commence
+            const u=function(l){ return V[l]===undefined?null:V[l]; };
+            cyc={g:nouvCyc,z0:z===null?zHaut:z,Z:V.Z===undefined?null:A('Z',z),I:u('I')===null?null:u('I')*pouce,J:u('J'),K:u('K')||0,fait:false};
+            etat(); percer(A('X',x),A('Y',y));
+          }else if(V.X!==undefined||V.Y!==undefined||V.Z!==undefined||V.I!==undefined){
+            if(V.Z!==undefined)cyc.Z=A('Z',z); if(V.I!==undefined)cyc.I=V.I*pouce; if(V.J!==undefined)cyc.J=V.J; if(V.K!==undefined)cyc.K=V.K;
+            if(V.X!==undefined||V.Y!==undefined)percer(A('X',x),A('Y',y));
+          }
+        }else if(mvt||V.I!==undefined||V.J!==undefined){
+          if(mode<2)['I','J','K','R','Q'].forEach(function(l){ if(V[l]!==undefined)note('att','inconnu','Mot '+l+' sans effet dans un déplacement droit','mot'+l); });
+          if(mode===2||mode===3)arc(mode===2,A('X',x),A('Y',y),A('Z',z),
+            V.I===undefined?null:V.I*pouce,V.J===undefined?null:V.J*pouce,V.R===undefined?null:V.R*pouce,V.K===undefined?null:V.K*pouce);
+          else if(mvt)va(A('X',x),A('Y',y),A('Z',z),mode===0);
+        }
+      }
+      mApres.forEach(function(v){
+        if(v===5)sens=0; else if(v===9)arros=false;
+        else if(v===0)arret='M0'; else if(v===1)arret='M1';
+        else{ arret='M30'; pasFini=true; }
+      });
+    }
+    bl.push({ln:ln,p:P.length-1,e:etat(),s:arret});
+    if(arret==='M0'||arret==='M1'){
+      const n=arretN++,vs={};
+      Object.keys(vars).forEach(function(k){ vs[k]=vars[k]; });
+      arrets.push({n:n,b:bl.length-1,ln:ln,m:arret,vars:vs});
+      const q=saisies[n]; if(q)Object.keys(q).forEach(function(k){ vars[k]=+q[k]||0; });
+    }
+    if(pasFini){ sens=0; arros=false; fin='M30'; }
+  }
+  if(fin===null){ ln=Math.max(0,lignes.length-1); if(P.length)note('att','fin','Le programme se termine sans M30','fin'); }
+  return {lignes:lignes,P:P,bl:bl,etats:etats,soucis:soucis,fin:fin,arrets:arrets,vars:vars};
+}
+function pupFr(v,d){ return String(+(+v).toFixed(d===undefined?3:d)).replace('.',','); }
+
+/* ═══════════════ 89-fao-pupitre-20-controle.js — fao pupitre 20 controle ═══════════════ */
+/* ============ PUPITRE SIMULÉ (2/3) : le programme lu, au format de la simulation, et ses soucis (V1.36.0) ============
+   pupSequence rend les mêmes tableaux que faoViewerBuild (pts, dd, kt, cr, tp, times, lens, T, tl, po) : la
+   simulation 3D (faoViewerOpen) et le contrôle des collisions (faoCollisionCheck) les prennent tels quels.
+   Coordonnées du programme + origine du posage = repère de la simulation.
+   Lecture seule : aucun parcours, aucune clé de cache, aucun programme exporté n'est touché. */
+const PUP_REGL_CLE='minifusion_pupitre';
+let pupRegl=null; // courses de la machine {x:[min,max], y:[…], z:[…], o:[X,Y] position machine de l'origine pièce}, null = non renseigné
+function pupReglages(){
+  if(pupRegl)return pupRegl;
+  let r=null; try{ r=JSON.parse(localStorage.getItem(PUP_REGL_CLE)||'null'); }catch(e){}
+  const n=function(v){ return v===null||v===undefined||v===''||!isFinite(+v)?null:+v; };
+  const p=function(a){ return Array.isArray(a)?[n(a[0]),n(a[1])]:[null,null]; };
+  r=r||{};
+  pupRegl={x:p(r.x),y:p(r.y),z:p(r.z),o:p(r.o)};
+  return pupRegl;
+}
+function pupReglagesGarde(r){ pupRegl=r; try{ localStorage.setItem(PUP_REGL_CLE,JSON.stringify(r)); }catch(e){} }
+function pupOutil(setup,num){
+  const ts=(setup&&setup.tools)||[];
+  for(let i=0;i<ts.length;i++)if(ts[i]&&+ts[i].num===+num)return ts[i];
+  return null;
+}
+function pupOptions(setup,saisies){
+  // hauteur montrée quand la machine part changer d'outil : 100 mm au-dessus du brut
+  const s=faoStock(),O=faoOriginPoint(setup);
+  return {zHaut:(faoStockValid(s)?+s.z1-O[2]:0)+100,chgt:isFinite(+setup.toolChg)&&+setup.toolChg>=0?+setup.toolChg:30,saisies:saisies||{}};
+}
+function pupSequence(R,setup){
+  const O=faoOriginPoint(setup),n=R.P.length,vR=faoRapide(setup);
+  const q={pts:new Array(n),dd:new Array(n),kt:new Array(n),cr:new Array(n),tp:new Array(n),tl:new Array(n),po:new Array(n),
+    times:new Float64Array(n),lens:new Float64Array(n),T:0,ln:new Int32Array(n)};
+  q.gr=q.ln; // contrôle de la matière : un contact par ligne du programme
+  const fiche=new Map();
+  const F=function(t){
+    let f=fiche.get(t); if(f)return f;
+    const o=pupOutil(setup,t);
+    f={o:o,d:o?faoToolBodyD(o):10,k:(o&&o.kind)||'flat',cr:o?faoToolEffCr(o):0,tp:o?(faoToolTipProfile(o)||faoToolSlotTp(o)||faoToolThTp(o)):null};
+    fiche.set(t,f); return f;
+  };
+  let t=0,len=0,i=0,pv=null,sec=null,sCle='';
+  R.bl.forEach(function(b){
+    const E=R.etats[b.e],cle=E.T+'|'+E.msg;
+    if(cle!==sCle){ sCle=cle; sec={type:'pupitre',name:E.msg||(E.T===null?'':'T'+E.T)}; } // une « opération » = même outil, même message
+    for(;i<=b.p;i++){
+      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:null};
+      if(pv){
+        const L=Math.hypot(c.x-pv.x,c.y-pv.y,c.z-pv.z),v=p.r?vR:p.f;
+        t+=L/((v>0?v:600)/60); len+=L;
+      }
+      t+=p.dw||0;
+      q.pts[i]=c; q.dd[i]=f.d; q.kt[i]=f.k; q.cr[i]=f.cr; q.tp[i]=f.tp; q.tl[i]=f.o; q.po[i]=sec;
+      q.times[i]=t; q.lens[i]=len; q.ln[i]=p.ln; pv=c;
+    }
+  });
+  q.T=t;
+  // instant de fin de chaque bloc exécuté (jamais avant celui du bloc précédent)
+  q.tb=new Float64Array(R.bl.length);
+  R.bl.forEach(function(b,k){ q.tb[k]=b.p>=0?q.times[b.p]:0; });
+  return q;
+}
+function pupPointA(q,t){
+  // rang du point visé à l'instant t (premier point atteint à t ou après)
+  let a=0,b=q.times.length-1;
+  while(a<b){ const m=(a+b)>>1; if(q.times[m]<t-1e-9)a=m+1; else b=m; }
+  return a;
+}
+function pupSoucisTrajet(R,q,setup,regl){
+  // soucis visibles sans rejouer la matière : outil absent du posage, fond du brut, courses
+  const L=[],O=faoOriginPoint(setup),s=faoStock(),vus={};
+  const mm=function(v){ return pupFr(v,2); };
+  if(/\bCYCLE8\d|\bMCALL\b|\bSTOPRE\b|_MPF|\bTRAORI\b/.test(R.lignes.slice(0,400).join('\n')))
+    L.push({ln:0,g:'err',k:'langage',x:'Ce programme ressemble à du Siemens : ce pupitre lit le langage Fagor',n:1,p:0});
+  if(!faoStockValid(s))L.push({ln:0,g:'att',k:'brut',x:'Pas de brut dans ce posage : les rapides et les collisions ne sont pas contrôlés',n:1,p:0});
+  const fond=new Map();
+  R.P.forEach(function(p,i){
+    if(p.t!==null&&!vus[p.t]){ vus[p.t]=1;
+      if(!pupOutil(setup,p.t))L.push({ln:p.ln,g:'err',k:'outil',x:'Outil T'+p.t+' absent des outils du posage : simulé comme une fraise de 10 mm',n:1,p:i}); }
+    if(!p.r&&faoStockValid(s)&&p.z+O[2]<+s.z0-0.01){
+      const o=fond.get(q.po[i]),d=+s.z0-p.z-O[2];
+      if(!o)fond.set(q.po[i],{ln:p.ln,p:i,d:d,n:1}); else{ o.n++; o.d=Math.max(o.d,d); }
+    }
+  });
+  fond.forEach(function(o){ L.push({ln:o.ln,g:'att',k:'fond',x:'L’outil passe '+mm(o.d)+' mm sous le brut : attention à la table ou à l’étau',n:o.n,p:o.p}); });
+  // courses : l'étendue suffit à prouver un dépassement ; avec la position de l'origine pièce, contrôle exact en X et Y
+  const G=regl||pupReglages();
+  ['x','y','z'].forEach(function(a,ia){
+    const m0=G[a][0],m1=G[a][1]; if(m0===null||m1===null||!(m1>m0))return;
+    let lo=-1,hi=-1; const org=ia<2?G.o[ia]:null; let hors=null,nb=0;
+    R.P.forEach(function(p,i){ if(p.a)return;
+      if(lo<0||p[a]<R.P[lo][a])lo=i; if(hi<0||p[a]>R.P[hi][a])hi=i;
+      if(org!==null){ const v=org+p[a],d=v<m0?m0-v:v>m1?v-m1:0; if(d>1e-6){ nb++; if(!hors)hors={i:i,d:d}; else hors.d=Math.max(hors.d,d); } }
+    });
+    if(lo<0)return;
+    const et=R.P[hi][a]-R.P[lo][a];
+    if(hors)L.push({ln:R.P[hors.i].ln,g:'err',k:'course',x:'Course '+a.toUpperCase()+' dépassée de '+mm(hors.d)+' mm',n:nb,p:hors.i});
+    else if(et>m1-m0+1e-6)L.push({ln:R.P[Math.max(lo,hi)].ln,g:'err',k:'course',x:'Course '+a.toUpperCase()+' trop courte : le programme demande '+mm(et)+' mm, la machine en a '+mm(m1-m0),n:1,p:Math.max(lo,hi)});
+  });
+  return L;
+}
+function pupSoucisMatiere(q,setup){
+  // le programme est rejoué dans la matière : rapides dans le brut, porte-outil et queue
+  return q.pts.length<2?[]:pupSoucisContacts(faoCollisionCheck(setup,q).hits,q);
+}
+function pupSoucisContacts(hits,q){
+  // chaque rapide a son souci ; le porte-outil qui frotte sur des lignes qui se suivent n'en fait qu'un
+  const L=[],G=[];
+  hits.forEach(function(h){
+    const i=pupPointA(q,h.t),ln=q.ln[i],g=h.part==='cut'?null:G.filter(function(x){ return x.part===h.part&&ln>=x.ln&&ln<=x.fin+3; })[0];
+    if(g){ g.fin=Math.max(g.fin,ln); g.n++; g.d=Math.max(g.d,h.d); return; }
+    G.push({part:h.part,d:h.d,n:1,t:h.t,i:i,ln:ln,fin:ln});
+  });
+  G.forEach(function(h){
+    const i=h.i,d=pupFr(h.d,1);
+    L.push({ln:q.ln[i],g:'err',k:h.part==='cut'?'rapide':'collision',n:h.n,p:i,t:h.t,
+      x:h.part==='cut'?'Rapide dans la matière : la fraise y entre de '+d+' mm en G0'
+        :h.part==='holder'?'Collision : le porte-outil entre de '+d+' mm dans la matière'
+        :'Collision : la queue de l’outil entre de '+d+' mm dans la matière'});
+  });
+  return L;
+}
+function pupTri(L){
+  return L.sort(function(a,b){ return a.ln-b.ln||(a.g===b.g?0:a.g==='err'?-1:1); });
+}
+function pupCoursesConnues(G){
+  G=G||pupReglages();
+  return ['x','y','z'].filter(function(a){ return G[a][0]!==null&&G[a][1]!==null&&G[a][1]>G[a][0]; });
+}
+
+/* ═══════════════ 89-fao-pupitre-30-interface.js — fao pupitre 30 interface ═══════════════ */
+/* ============ PUPITRE SIMULÉ (3/3) : écran et panneau du Fagor 8065 (V1.36.0) ============
+   D'après la photo du pupitre de Fred (22/12/2026) : bandeau jaune-vert, lignes du programme avec celle en cours
+   en jaune, Commande / Actuel / Reste, T D S F, touches F1 à F7 ; panneau : avance 0 à 200 %, broche − / +,
+   M01, SINGLE, RESET, marche, arrêt, arrêt d'urgence. Choix de Fred : écran et panneau, pièce en 3D à côté.
+   La pièce en 3D est la simulation existante (faoViewerOpen) à qui l'on donne la séquence relue (pupSequence).
+   Le temps avance bloc par bloc (pupAvance) : arrêts M00 / M01, bloc à bloc et soucis tombent à la fin du bloc. */
+const PUP_AV=[0,2,4,10,20,30,40,50,60,70,80,90,100,110,120,130,140,150,160,170,180,190,200];
+const PUP_NL=11; // lignes de programme à l'écran
+let pup=null,pupEl=null,pupR=null;
+function pupNouveau(setup){
+  return {setup:setup,nom:'',texte:'',R:null,q:null,O:[0,0,0],saisies:{},k:0,t:0,marche:false,etat:'pret',single:false,m01:true,
+    av:100,br:100,vit:1,soucis:[],ctl:null,def:0,vue:'prog',arret:-1,passes:new Set(),jeton:0,alarme:null,info:'',last:0};
+}
+/* ----- marche du programme (sans écran : tests) ----- */
+function pupCharger(p,texte,nom){
+  // nouveau programme : relu en entier, retour au début
+  p.texte=String(texte||''); p.nom=nom||p.nom; p.saisies={};
+  pupRelire(p);
+  p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.arret=-1; p.alarme=null; p.passes=new Set(); p.def=0;
+}
+function pupRelire(p){
+  p.O=faoOriginPoint(p.setup);
+  p.R=pupLire(p.texte,pupOptions(p.setup,p.saisies));
+  p.q=pupSequence(p.R,p.setup);
+  p.soucis=pupTri(p.R.soucis.concat(pupSoucisTrajet(p.R,p.q,p.setup)));
+  pupPlaces(p);
+}
+function pupPlaces(p){
+  // bloc où chaque souci se produit : celui qui contient son point, sinon le premier bloc de sa ligne
+  const B=p.R.bl; p.halte=new Map();
+  const parLigne=new Map(); B.forEach(function(b,k){ if(!parLigne.has(b.ln))parLigne.set(b.ln,k); });
+  p.soucis.forEach(function(s){
+    let a=0,b=B.length-1;
+    while(a<b){ const m=(a+b)>>1; if(B[m].p<s.p)a=m+1; else b=m; }
+    s.b=(B[a]&&B[a].ln===s.ln)?a:(parLigne.has(s.ln)?parLigne.get(s.ln):Math.max(0,a));
+    if(s.g==='err'&&!p.halte.has(s.b))p.halte.set(s.b,s);
+  });
+}
+function pupMarche(p){
+  // bouton vert
+  if(!p.R||!p.R.bl.length)return false;
+  if(p.etat==='urgence')return false; // RESET d'abord, comme sur la machine
+  if(p.etat==='attente')return false; // il faut corriger le paramètre
+  if(p.etat==='fin'){ p.k=0; p.t=0; p.passes=new Set(); p.retour=true; }
+  p.marche=true; p.etat='marche'; p.alarme=null; p.def=0; p.arret=-1;
+  return true;
+}
+function pupArret(p,etat){ p.marche=false; p.etat=etat; }
+function pupPoint(p,t){
+  // position à l'instant t, en cotes du programme : {i (point visé), x, y, z}
+  const q=p.q; if(!q||!q.pts.length)return null;
+  const i=pupPointA(q,t),b=q.pts[i],a=i?q.pts[i-1]:b,t0=i?q.times[i-1]:0,t1=q.times[i];
+  const f=t1>t0?Math.max(0,Math.min(1,(t-t0)/(t1-t0))):1;
+  return {i:i,x:a.x+(b.x-a.x)*f-p.O[0],y:a.y+(b.y-a.y)*f-p.O[1],z:a.z+(b.z-a.z)*f-p.O[2]};
+}
+function pupAvance(p,dt){
+  // avance de dt secondes réelles ; s'arrête à la fin d'un bloc s'il le faut. Rend true si quelque chose a bougé.
+  if(!p.marche||!p.R)return false;
+  const B=p.R.bl,q=p.q,n=q.pts.length;
+  let reste=Math.max(0,+dt||0)*(p.vit||1),garde=0;
+  while(p.k<B.length&&garde++<200000){
+    const b=B[p.k],tb=q.tb[p.k];
+    if(tb>p.t+1e-9){
+      // la molette agit sur l'avance ; les rapides ne dépassent pas 100 %, une temporisation n'en dépend pas
+      const pt=n?q.pts[Math.min(n-1,pupPointA(q,p.t+1e-7))]:null,ib=pt?pupPointA(q,p.t+1e-7):0;
+      const at=p.R.P[ib]&&p.R.P[ib].dw>0,v=at?1:(pt&&pt.r?Math.min(100,p.av):p.av)/100;
+      if(!(v>0)||reste<=1e-12)return true;
+      const cible=Math.min(tb,q.times[ib]>p.t?q.times[ib]:tb),d=(cible-p.t)/v;
+      if(d>reste+1e-12){ p.t+=reste*v; return true; }
+      p.t=cible; reste-=d;
+      if(p.t<tb-1e-9)continue;
+    }
+    p.k++;
+    const s=p.halte.get(p.k-1);
+    if(s&&!p.passes.has(p.k-1)){ p.passes.add(p.k-1); p.alarme=s; pupArret(p,'alarme'); }
+    if(b.s==='M30'){ pupArret(p,'fin'); return true; }
+    if(b.s==='M0'||(b.s==='M1'&&p.m01)){
+      const a=p.R.arrets.filter(function(x){ return x.b===p.k-1; })[0];
+      p.arret=a?a.n:-1; pupArret(p,'m0'); return true;
+    }
+    if(!p.marche)return true;
+    if(p.single){ pupArret(p,'bloc'); return true; }
+  }
+  if(p.k>=B.length)pupArret(p,p.R.fin==='attente'?'attente':'fin');
+  return true;
+}
+function pupReset(p){ p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.alarme=null; p.arret=-1; p.passes=new Set(); p.def=0;
+  if(Object.keys(p.saisies).length){ p.saisies={}; pupRelire(p); p.relu=true; } }
+function pupAller(p,s){
+  // juste avant le souci s
+  p.marche=false; p.k=s.b; p.t=s.t!==undefined?Math.min(s.t,p.q.T):(s.b>0?p.q.tb[s.b-1]:0);
+  p.passes.add(s.b); p.alarme=s; p.etat='alarme'; p.def=0; p.arret=-1;
+}
+function pupSaisir(p,nom,val){
+  // paramètre tapé à l'arrêt : la suite du programme est relue avec sa valeur ; le début ne change pas
+  if(p.etat!=='m0'&&p.etat!=='attente')return false;
+  const a=p.etat==='attente'?p.R.arrets[p.R.arrets.length-1]:p.R.arrets.filter(function(x){ return x.n===p.arret; })[0];
+  if(!a||!isFinite(+val))return false;
+  Object.keys(p.saisies).forEach(function(n){ if(+n>a.n)delete p.saisies[n]; });
+  p.saisies[a.n]=Object.assign({},p.saisies[a.n]); p.saisies[a.n][nom]=+val;
+  const k=p.etat==='attente'?a.b+1:p.k;
+  pupRelire(p);
+  p.k=k; p.t=k>0?p.q.tb[k-1]:0; p.arret=a.n; p.etat='m0'; p.relu=true;
+  return true;
+}
+function pupParams(p){
+  // paramètres connus à l'instant présent (dernier arrêt atteint, saisies comprises)
+  if(!p.R)return {};
+  const A=p.R.arrets.filter(function(a){ return a.b<p.k; }),a=A[A.length-1];
+  return a?Object.assign({},a.vars,p.saisies[a.n]||{}):{};
+}
+/* ----- contrôle dans la matière, par petites tranches : l'écran reste vivant ----- */
+async function pupControler(p){
+  const j=++p.jeton; p.ctl=0;
+  try{
+    if(p.q.pts.length>1){
+      const I=faoCollisionIt(p.setup,p.q); let r=I.next(),t0=Date.now();
+      while(!r.done){
+        if(Date.now()-t0>14){ p.ctl=r.value||0; if(p===pup)pupMaj(); await new Promise(function(f){ setTimeout(f,0); }); if(j!==p.jeton)return; t0=Date.now(); }
+        r=I.next();
+      }
+      if(j!==p.jeton)return;
+      p.soucis=pupTri(p.soucis.concat(pupSoucisContacts(r.value.hits,p.q)));
+      pupPlaces(p);
+    }
+    p.ctl=1;
+  }catch(e){
+    if(j!==p.jeton)return;
+    p.ctl=1; p.soucis.push({ln:0,g:'err',k:'controle',x:'Contrôle dans la matière impossible : '+((e&&e.message)||e),n:1,p:0,b:0});
+  }
+  if(p===pup){ pupListe(); pupMaj(); }
+}
+/* ----- ouverture, fermeture, vue 3D ----- */
+let pupAttente=false;
+function pupBascule(){ if(pup)pupFermer(); else pupOuvrir(); }
+async function pupOuvrir(){
+  if(pup||pupAttente)return;
+  const setup=faoSetup();
+  if(!setup)return;
+  if(setup.proc==='tour'){ faoViewerMsg('Pupitre : seul le fraisage est simulé pour l’instant. Choisissez un posage de fraisage.'); return; }
+  pupAttente=true;
+  try{
+    if(faoVw)faoViewerClose();
+    pup=pupNouveau(setup);
+    pupMonter();
+    await pupProgrammePosage();
+  }finally{ pupAttente=false; }
+}
+function pupFermer(){
+  if(!pup)return;
+  pup.jeton++; pup.marche=false; pup=null;
+  try{ if(faoVw&&faoVw.pup)faoViewerClose(); }catch(e){}
+  try{ document.body.classList.remove('pup-on'); if(pupEl)pupEl.remove(); }catch(e){}
+  pupEl=null; pupR=null;
+  try{ window.dispatchEvent(new Event('resize')); }catch(e){}
+}
+let pupVueRefait=false;
+function pupVueFermee(){ if(!pupVueRefait)pupFermer(); } // simulation fermée d'ailleurs (Échap, changement d'espace, autre document)
+async function pupProgrammePosage(){
+  const p=pup,post=FAO_POSTS[p.setup.machine||p.setup.post];
+  if(post&&post.kind!=='fagor'){
+    pupInfo('Ce posage est réglé sur « '+post.label+' ». Le pupitre Siemens n’est pas encore fait : choisissez la machine Fagor 8065 dans la fiche du posage, ou ouvrez un programme Fagor (F2).');
+    return;
+  }
+  if(faoPrevStale){ pupInfo('Les parcours ne sont plus à jour : cliquez « Tout régénérer », puis F1.'); return; }
+  if(!faoSetupActiveOps(p.setup).length){ pupInfo('Aucune opération active dans ce posage : ajoutez-en une, ou ouvrez un programme (F2).'); return; }
+  pupInfo('Écriture du programme…');
+  await faoViewerPreparer(false);
+  if(pup!==p)return;
+  let r=null; try{ r=faoPost(p.setup); }catch(e){ pupInfo('Programme impossible à écrire : '+((e&&e.message)||e)); return; }
+  pupInstaller(r.code,faoProgName(p.setup.name)+'.'+r.ext);
+}
+function pupInstaller(texte,nom){
+  const p=pup; if(!p)return;
+  p.info=''; p.vue='prog';
+  try{ pupCharger(p,texte,nom); }catch(e){ pupInfo('Programme illisible : '+((e&&e.message)||e)); return; }
+  if(!p.R.P.length)p.info='Aucun déplacement dans ce programme.';
+  pupVueRefaire(); pupListe(); pupMaj(true);
+  pupControler(p);
+}
+function pupVueRefaire(){
+  // la simulation 3D prend la séquence relue, et la matière est rejouée jusqu'à l'instant présent
+  pupVueRefait=true;
+  try{
+    if(faoVw)faoViewerClose();
+    if(pup&&pup.q&&pup.q.pts.length>1&&pup.q.T>0&&faoViewerOpen(pup.q))pupVue();
+  }finally{ pupVueRefait=false; }
+}
+function pupVue(){
+  const vw=faoVw,p=pup; if(!vw||!vw.pup||!p)return;
+  if(p.t<vw.t-1e-9)faoViewerStop(); // retour en arrière : la matière repart du brut
+  vw.t=Math.min(p.t,vw.T);
+  faoViewerApply();
+}
+function pupBoucle(now){
+  const p=pup; if(!p||!p.marche)return;
+  const dt=p.last?Math.min(0.25,(now-p.last)/1000):0; p.last=now;
+  const E=p.R.etats[(p.R.bl[Math.min(p.k,p.R.bl.length-1)]||{}).e];
+  try{ if(faoVw&&faoVw.toolSpin&&E&&E.sens)faoVw.toolSpin.rotation.y-=dt*10*E.sens; }catch(e){}
+  pupAvance(p,dt); pupVue(); pupMaj();
+  if(p.marche)requestAnimationFrame(pupBoucle);
+}
+/* ----- commandes ----- */
+function pupCmd(c){
+  const p=pup; if(!p)return;
+  if(c==='marche'){
+    const deja=p.marche;
+    if(pupMarche(p)){ if(p.vue!=='prog'){ p.vue='prog'; pupListe(); } if(!deja){ p.last=0; if(p.retour){ p.retour=false; pupVue(); } requestAnimationFrame(pupBoucle); } }
+  }else if(c==='arret'){ if(p.marche)pupArret(p,'arret'); }
+  else if(c==='reset'){ pupReset(p); if(p.relu){ p.relu=false; pupVueRefaire(); pupControler(p); } else pupVue(); pupListe(); }
+  else if(c==='urgence'){ if(p.etat==='urgence')pupReset(p); else pupArret(p,'urgence'); pupVue(); }
+  else if(c==='single')p.single=!p.single;
+  else if(c==='m01')p.m01=!p.m01;
+  else if(c==='br-'||c==='br+'||c==='br0')p.br=c==='br0'?100:Math.max(50,Math.min(120,p.br+(c==='br+'?10:-10)));
+  else if(c==='f1')pupProgrammePosage();
+  else if(c==='f2')pupR.fichier.click();
+  else if(c==='f3'||c==='f4'||c==='f5'){ const v={f3:'soucis',f4:'param',f5:'courses'}[c]; p.vue=p.vue===v?'prog':v; pupListe(); }
+  else if(c==='f6'){ try{ faoVwHideBody=!faoVwHideBody; faoViewerPieceBodyApply(); }catch(e){} }
+  else if(c==='fermer'){ pupFermer(); return; }
+  pupMaj(true);
+}
+function pupFichier(f){
+  if(!f)return;
+  f.text().then(function(t){ if(pup)pupInstaller(t,f.name); },function(){ pupInfo('Fichier illisible : '+f.name); });
+}
+/* ----- écran ----- */
+const PUP_ETATS={pret:'PRÊT',marche:'EN EXÉCUTION',arret:'ARRÊTÉ',bloc:'BLOC TERMINÉ',m0:'ARRÊT PROGRAMME',fin:'TERMINÉ',alarme:'SOUCI',attente:'ATTEND UNE CORRECTION',urgence:'ARRÊT D’URGENCE'};
+const PUP_CSS=`
+#pupWrap{flex:0 0 clamp(430px,38vw,620px);display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;padding:10px;border-radius:12px;background:#22313a;border:1px solid #0d151a;color:#eef2f4;font:13px/1.35 "Segoe UI",Arial,sans-serif;box-sizing:border-box}
+#pupWrap *{box-sizing:border-box}
+#pupWrap button{font:inherit;cursor:pointer;margin:0;min-width:0;min-height:0;box-shadow:none;text-transform:none;letter-spacing:0}
+#pupWrap button:focus-visible,#pupWrap input:focus-visible,#pupWrap [tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+#pupWrap .tete{display:flex;align-items:center;gap:10px;font-weight:600}
+#pupWrap .tete span{flex:1}
+#pupWrap .tete button{background:transparent;border:1px solid #60727c;border-radius:6px;color:#eef2f4;padding:3px 10px}
+#pupWrap .ecran{background:#0a0a0c;border:10px solid #17191c;border-radius:8px;display:flex;flex-direction:column;flex:1 1 auto;min-height:330px}
+#pupWrap .bandeau{display:flex;align-items:center;gap:8px;background:#c3cf17;color:#11150a;padding:5px 8px;font-weight:600}
+#pupWrap .bandeau .nom{flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pupWrap .bandeau.rouge{background:#c62828;color:#fff}
+#pupWrap .msg{background:#4b9fae;color:#fff;text-align:center;padding:2px 8px;min-height:22px;overflow-wrap:anywhere}
+#pupWrap .milieu{display:flex;flex:1;min-height:0}
+#pupWrap .gauche{flex:1.65;min-width:0;display:flex;flex-direction:column}
+#pupWrap .droite{flex:1;min-width:0;background:#a68a9b;color:#fff;display:flex;flex-direction:column}
+#pupWrap .droite>div{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.55);display:grid;grid-template-columns:auto 1fr auto;gap:1px 8px;font-variant-numeric:tabular-nums;color:#1b1218}
+#pupWrap .droite>div b{font-weight:600;text-align:right}
+#pupWrap .droite>.gm{background:#0a0a0c;color:#fff;display:block;min-height:52px}
+#pupWrap .lignes{flex:1;min-height:0;overflow:hidden;font:13px/1.55 Consolas,"Cascadia Mono",monospace;color:#fff;white-space:pre}
+#pupWrap .lignes div{padding:0 6px;overflow:hidden;text-overflow:ellipsis;min-height:20px}
+#pupWrap .lignes .cours{background:#ffd400;color:#1a1500}
+#pupWrap .lignes .err{box-shadow:inset 4px 0 #ff4d4d}
+#pupWrap .lignes .att{box-shadow:inset 4px 0 #ffb020}
+#pupWrap .nl{background:#6b5562;color:#fff;padding:2px 6px}
+#pupWrap .axes{display:grid;grid-template-columns:34px repeat(3,1fr);gap:5px 6px;padding:6px;color:#fff200;font-size:clamp(14px,1.25vw,19px);font-variant-numeric:tabular-nums;text-align:right;align-items:center}
+#pupWrap .axes i{font-style:normal;font-size:12px}
+#pupWrap .axes u{text-decoration:none;background:#ffee00;color:#222;text-align:center;border-radius:2px}
+#pupWrap .panneau{flex:1;overflow:auto;padding:8px;background:#0f1a20;color:#eef2f4;min-height:0}
+#pupWrap .panneau p{margin:0 0 8px}
+#pupWrap .souci{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;width:100%;text-align:left;background:#1b2a32;border:1px solid #33464f;border-left:4px solid #ffb020;border-radius:5px;color:#fff;padding:6px 8px;margin:0 0 6px!important;white-space:normal}
+#pupWrap .souci.err{border-left-color:#ff4d4d}
+#pupWrap .souci:hover{background:#25383f}
+#pupWrap .souci small{grid-column:2;color:#b9c7ce;font:12px Consolas,monospace;overflow-wrap:anywhere}
+#pupWrap .panneau label{display:inline-flex;gap:6px;align-items:center;margin:0 10px 6px 0}
+#pupWrap .panneau input{width:90px;background:#fff;color:#111;border:1px solid #60727c;border-radius:4px;padding:3px 6px;font:inherit}
+#pupWrap .touches{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:#cfe4f5}
+#pupWrap .touches button{background:#1d6fb8;color:#fff;border:0;border-radius:0;padding:4px 3px;font-size:11.5px;line-height:1.2;min-height:46px;white-space:normal}
+#pupWrap .touches button:hover{background:#2a82d1}
+#pupWrap .touches button b{display:block;font-size:10.5px;opacity:.85;font-weight:400}
+#pupWrap .touches button.on{background:#0c3f6e;box-shadow:inset 0 -3px #ffd400}
+#pupWrap .touches button.rouge{background:#b3261e}
+#pupWrap .bas{display:flex;flex-wrap:wrap;gap:10px 8px;align-items:center;justify-content:space-between;background:#1b1d20;border-radius:8px;padding:10px}
+#pupWrap .bloc{display:grid;gap:5px;justify-items:center;font-size:11.5px;color:#d5dade}
+#pupWrap .rang{display:flex;gap:6px}
+#pupWrap .k{background:#e6e2d8;color:#1c1c1c;border:1px solid #000;border-radius:4px;min-width:46px!important;height:36px;padding:0 8px;font-size:11.5px;font-weight:600}
+#pupWrap .k:hover{background:#fff}
+#pupWrap .k.on{background:#52e06a;box-shadow:0 0 8px #37d957}
+#pupWrap .k.vert{background:#18a538;color:#fff;min-width:50px!important}
+#pupWrap .k.rouge{background:#d13a34;color:#fff;min-width:50px!important}
+#pupWrap .k.vert.on{background:#2ff060;color:#05230c}
+#pupWrap .au{width:62px!important;height:62px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff6a6a,#c4141f 70%);border:7px solid #f3cf00;color:#fff;font-size:10px;font-weight:700;padding:0}
+#pupWrap .au.on{transform:scale(.9);filter:brightness(.75)}
+#pupWrap .mol{width:92px;height:92px;touch-action:none;cursor:grab;display:block;border-radius:50%}
+#pupWrap .bas input[type=range]{width:92px;accent-color:#ffd400}
+body.pup-on #propsWrap,body.pup-on #faoAddBar,body.pup-on #treeWrap{display:none!important}
+@media(max-width:900px){.layout:has(#pupWrap){flex-direction:column}#pupWrap{flex:1 1 60%}}
+`;
+function pupMonter(){
+  if(!document.getElementById('pupCss')){ const s=document.createElement('style'); s.id='pupCss'; s.textContent=PUP_CSS; document.head.appendChild(s); }
+  const d=document.createElement('section'); d.id='pupWrap'; d.setAttribute('aria-label','Pupitre simulé');
+  d.innerHTML='<div class="tete"><span data-langue="non">FAGOR 8065</span><em>Pupitre simulé</em><button data-c="fermer" title="Fermer le pupitre (Échap)">✕ Fermer</button></div>'
+   +'<div class="ecran"><div class="bandeau" data-r="bandeau"><span data-r="etat"></span><span class="nom" data-r="nom" data-langue="non"></span><span data-r="part"></span></div>'
+   +'<div class="msg" data-r="msg" role="status"></div>'
+   +'<div class="milieu"><div class="gauche"><div class="lignes" data-r="lignes" data-langue="non" title="Molette : parcourir le programme à l’arrêt"></div><div class="panneau" data-r="panneau" hidden></div>'
+   +'<div class="nl">Ligne : <span data-r="nl"></span></div>'
+   +'<div class="axes" data-r="axes"><i></i><i>Commande</i><i>Actuel</i><i>Reste</i>'
+   +['X','Y','Z'].map(function(a){ return '<u data-langue="non">'+a+'</u><span data-r="c'+a+'"></span><span data-r="a'+a+'"></span><span data-r="r'+a+'"></span>'; }).join('')+'</div></div>'
+   +'<div class="droite"><div class="gm" data-r="gm" data-langue="non"></div>'
+   +'<div><span>T</span><b data-r="T"></b><span data-r="D"></span><span>L</span><b data-r="L"></b><span>mm</span><span>R</span><b data-r="Ro"></b><span>mm</span></div>'
+   +'<div><span>F réel</span><b data-r="Fr"></b><span>mm/min</span><span>F prog</span><b data-r="F"></b><span>mm/min</span><span></span><b data-r="av"></b><span>%</span></div>'
+   +'<div><span>S réel</span><b data-r="Sr"></b><span>tr/min</span><span>S prog</span><b data-r="S"></b><span>tr/min</span><span></span><b data-r="br"></b><span>%</span></div>'
+   +'<div title="Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée"><span>Temps</span><b data-r="tps"></b><span></span><span>Total estimé</span><b data-r="tot"></b><span></span></div></div></div>'
+   +'<div class="touches">'+[['f1','Programme du posage','Écrit et charge le programme du posage courant'],['f2','Ouvrir un fichier','Ouvrir un programme Fagor du disque (Fusion, retouché à la main…)'],['f3','Soucis','Liste des soucis trouvés : un clic amène la machine juste avant'],
+     ['f4','Paramètres P','Paramètres P du programme, modifiables à un arrêt M00 ou M01'],['f5','Courses','Courses de la machine, pour signaler les dépassements'],['f6','Pièce finie','Montrer ou cacher la pièce finie dans la vue 3D'],['single','Bloc par bloc','S’arrêter après chaque bloc']]
+     .map(function(f,i){ return '<button data-c="'+f[0]+'" title="'+f[2]+'"><b data-langue="non">F'+(i+1)+'</b><span>'+f[1]+'</span></button>'; }).join('')+'</div></div>'
+   +'<div class="bas"><div class="bloc"><div class="rang"><button class="k" data-c="m01" data-langue="non" title="Arrêt optionnel : allumé, le programme s’arrête aux M01">M01</button><button class="k" data-c="single" data-langue="non" title="S’arrêter après chaque bloc">SINGLE</button></div>'
+   +'<div class="rang"><button class="k" data-c="br-" title="Broche : −10 %">−</button><button class="k" data-c="br0" title="Broche à 100 %" data-r="brk"></button><button class="k" data-c="br+" title="Broche : +10 %">+</button></div><span>Broche</span></div>'
+   +'<div class="bloc"><svg class="mol" data-r="mol" viewBox="-50 -50 100 100" tabindex="0" role="slider" aria-label="Avance en %" aria-valuemin="0" aria-valuemax="200"></svg><span>Avance <span data-r="avk"></span></span></div>'
+   +'<div class="bloc"><input type="range" min="0" max="7" step="1" value="0" data-r="vit" aria-label="Vitesse de la simulation"><span title="Accélère la simulation : ce réglage n’existe pas sur la machine">Simulation <span data-r="vitk"></span></span><button class="k" data-c="reset" data-langue="non" title="Retour au début du programme, brut remis en entier">RESET</button></div>'
+   +'<div class="bloc"><div class="rang"><button class="k vert" data-c="marche" title="Départ du programme" aria-label="Départ du programme">I</button><button class="k rouge" data-c="arret" title="Arrêt du programme" aria-label="Arrêt du programme">O</button></div><span>Marche / arrêt</span></div>'
+   +'<button class="au" data-c="urgence" title="Arrêt d’urgence ; cliquer de nouveau pour le relâcher">STOP</button></div>'
+   +'<input type="file" data-r="fichier" accept=".nc,.txt,.cnc,.pim,.tap,.mpf,.iso" hidden>';
+  const lay=document.querySelector('.layout'); lay.insertBefore(d,lay.firstChild);
+  pupEl=d; pupR={}; d.querySelectorAll('[data-r]').forEach(function(e){ pupR[e.dataset.r]=e; });
+  document.body.classList.add('pup-on');
+  d.addEventListener('click',function(e){ const b=e.target.closest&&e.target.closest('[data-c]'); if(b)pupCmd(b.dataset.c); });
+  // Échap ferme (écoute de la simulation) ; les autres touches ne partent pas dans les raccourcis de l'application
+  d.addEventListener('keydown',function(e){ if(e.key==='Escape'){ if(!faoVw)pupFermer(); } else e.stopPropagation(); });
+  pupR.fichier.onchange=function(){ pupFichier(pupR.fichier.files[0]); pupR.fichier.value=''; };
+  d.addEventListener('dragover',function(e){ e.preventDefault(); e.stopPropagation(); });
+  d.addEventListener('drop',function(e){ e.preventDefault(); e.stopPropagation(); if(e.dataTransfer)pupFichier(e.dataTransfer.files[0]); });
+  pupR.lignes.addEventListener('wheel',function(e){ if(!pup||pup.marche||!pup.R)return; e.preventDefault(); pup.def+=(e.deltaY>0?3:-3); pupMaj(true); },{passive:false});
+  pupR.vit.oninput=function(){ if(pup){ pup.vit=[1,2,5,10,20,50,100,500][+pupR.vit.value]||1; pupMaj(true); } };
+  pupMolette();
+  try{ window.dispatchEvent(new Event('resize')); }catch(e){}
+  pupMaj(true);
+}
+function pupAngle(i){ return -140+280*i/(PUP_AV.length-1); }
+function pupMolette(){
+  const s=pupR.mol,cr=function(i,r){ const a=pupAngle(i)*Math.PI/180; return [r*Math.sin(a),-r*Math.cos(a)]; };
+  s.innerHTML='<circle r="49" fill="#0d0e10" stroke="#777"/>'+PUP_AV.map(function(v,i){ const a=cr(i,37); return (i%2===0||v===100)?'<text x="'+a[0].toFixed(1)+'" y="'+(a[1]+2.5).toFixed(1)+'" font-size="7.5" fill="#fff" text-anchor="middle">'+v+'</text>':''; }).join('')
+    +'<g data-m><circle r="22" fill="#2b2d31" stroke="#666"/><path d="M-3 -10L0 -27L3 -10Z" fill="#fff"/></g>';
+  const mets=function(i){ if(!pup)return; pup.av=PUP_AV[Math.max(0,Math.min(PUP_AV.length-1,i))]; pupMaj(true); };
+  const vise=function(e){ const b=s.getBoundingClientRect(); let a=Math.atan2(e.clientX-b.left-b.width/2,-(e.clientY-b.top-b.height/2))*180/Math.PI;
+    a=Math.max(-140,Math.min(140,a)); mets(Math.round((a+140)/280*(PUP_AV.length-1))); };
+  s.addEventListener('pointerdown',function(e){ try{ s.setPointerCapture(e.pointerId); }catch(x){} s._d=1; vise(e); });
+  s.addEventListener('pointermove',function(e){ if(s._d)vise(e); });
+  ['pointerup','pointercancel'].forEach(function(t){ s.addEventListener(t,function(){ s._d=0; }); });
+  s.addEventListener('wheel',function(e){ e.preventDefault(); if(pup)mets(PUP_AV.indexOf(pup.av)+(e.deltaY<0?1:-1)); },{passive:false});
+  s.addEventListener('keydown',function(e){ const k={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key]; if(k&&pup){ e.preventDefault(); mets(PUP_AV.indexOf(pup.av)+k); } });
+}
+function pupInfo(t){ if(!pup)return; pup.info=t; pupMaj(true); }
+function pupTxt(r,t){ const e=pupR[r]; if(e&&e._t!==t){ e._t=t; e.textContent=t; } }
+function pupTemps(s){ s=Math.max(0,Math.floor(+s||0)); const d=function(v){ return (v<10?'0':'')+v; }; return Math.floor(s/3600)+':'+d(Math.floor(s/60)%60)+':'+d(s%60); }
+function pupMessage(p){
+  // ligne de message de l'écran : ce que l'opérateur doit savoir maintenant
+  if(p.info)return p.info;
+  if(p.etat==='alarme'&&p.alarme)return '⚠ '+p.alarme.x;
+  if(p.etat==='attente')return 'La machine attend une correction : changez le paramètre (F4), puis marche';
+  if(p.etat==='urgence')return 'Arrêt d’urgence : RESET pour repartir du début';
+  const b=p.R&&p.R.bl[Math.max(0,Math.min(p.etat==='m0'?p.k-1:p.k,p.R.bl.length-1))];
+  const m=b?p.R.etats[b.e].msg:'';
+  return m||(p.etat==='m0'?'Arrêt programmé : bouton vert pour repartir':'');
+}
+function pupMaj(tout){
+  const p=pup; if(!p||!pupR)return;
+  const R=p.R,B=R?R.bl:[],k=p.etat==='alarme'&&p.alarme?p.alarme.b:Math.min(p.etat==='m0'?Math.max(0,p.k-1):p.k,B.length-1),b=B[k]; // arrêté : la ligne fautive, ou le M00 / M01
+  pupTxt('etat',PUP_ETATS[p.etat]||''); pupTxt('nom',p.nom||'');
+  pupTxt('msg',pupMessage(p));
+  const rouge=p.etat==='alarme'||p.etat==='urgence'||p.etat==='attente';
+  if(pupR.bandeau._r!==rouge){ pupR.bandeau._r=rouge; pupR.bandeau.classList.toggle('rouge',rouge); }
+  const T=p.q?p.q.T:0; pupTxt('part',T>0?Math.floor(100*p.t/T)+' %':'');
+  pupTxt('tps',pupTemps(p.t)); pupTxt('tot',pupTemps(T));
+  if(b){
+    // état affiché : celui du bloc en cours, une fois ses mots lus
+    const E=R.etats[b.e],q=pupPoint(p,p.t),pt=q?R.P[q.i]:null,c=b.p>=0?R.P[b.p]:null,f=function(v){ return v===undefined?'':(Math.abs(v)<0.0005?0:v).toFixed(3); };
+    ['X','Y','Z'].forEach(function(A){ const a=A.toLowerCase(); pupTxt('c'+A,c?f(c[a]):'—'); pupTxt('a'+A,c&&q?f(q[a]):'—'); pupTxt('r'+A,c&&q?f(c[a]-q[a]):'—'); });
+    pupTxt('nl',(b.ln+1)+' / '+R.lignes.length);
+    pupTxt('gm',E.M.join(' ')+'\n'+E.G.join(' '));
+    const o=E.T===null?null:pupOutil(p.setup,E.T); let L='';
+    if(o)try{ L=faoToolUpper(o,faoHolderById(p.setup,o.holderId)).top.toFixed(3); }catch(e){}
+    pupTxt('T',E.T===null?'—':String(E.T)); pupTxt('D','D '+E.D); pupTxt('L',L||'—'); pupTxt('Ro',o?((+o.d||0)/2).toFixed(3):'—');
+    const vr=!p.marche||!pt||pt.dw?0:pt.r?faoRapide(p.setup)*Math.min(100,p.av)/100:pt.f*p.av/100;
+    pupTxt('Fr',vr.toFixed(1)); pupTxt('F',(+E.F||0).toFixed(1)); pupTxt('av',String(p.av));
+    pupTxt('Sr',(E.sens?E.S*p.br/100:0).toFixed(0)); pupTxt('S',(+E.S||0).toFixed(0)); pupTxt('br',String(p.br));
+    if(p.vue==='prog')pupLignes(p,b.ln);
+  }
+  if(!tout&&p._ctl===p.ctl&&p._mar===p.marche)return;
+  p._ctl=p.ctl; p._mar=p.marche;
+  const on=function(c,v){ pupEl.querySelectorAll('[data-c="'+c+'"]').forEach(function(e){ e.classList.toggle('on',!!v); if(c==='m01'||c==='single')e.setAttribute('aria-pressed',v?'true':'false'); }); };
+  on('m01',p.m01); on('single',p.single); on('marche',p.marche); on('urgence',p.etat==='urgence');
+  on('f3',p.vue==='soucis'); on('f4',p.vue==='param'); on('f5',p.vue==='courses'); on('f6',!faoVwHideBody);
+  pupTxt('avk',p.av+' %'); pupTxt('brk',p.br+' %'); pupTxt('vitk','×'+p.vit);
+  const g=pupR.mol.querySelector('[data-m]'); if(g)g.setAttribute('transform','rotate('+pupAngle(PUP_AV.indexOf(p.av)).toFixed(1)+')');
+  pupR.mol.setAttribute('aria-valuenow',p.av);
+  const f3=pupEl.querySelector('.touches [data-c="f3"]'),nb=p.soucis.length,err=p.soucis.some(function(s){ return s.g==='err'; });
+  f3.lastChild.textContent=!R?'Soucis':p.ctl!==null&&p.ctl<1?'Contrôle '+Math.round(100*p.ctl)+' %':nb?nb+(nb>1?' soucis':' souci'):'Aucun souci';
+  f3.classList.toggle('rouge',!!R&&err);
+}
+function pupLignes(p,ln){
+  const N=p.R.lignes.length,max=Math.max(0,N-PUP_NL);
+  let deb=Math.max(0,Math.min(max,ln-5+p.def)); p.def=deb-Math.max(0,Math.min(max,ln-5));
+  const cle=deb+'|'+ln+'|'+p.soucis.length+'|'+p.jeton,el=pupR.lignes; if(el._k===cle)return; el._k=cle;
+  if(!p._sl||p._slN!==p.soucis){ p._sl=new Map(); p._slN=p.soucis; p.soucis.forEach(function(s){ if(p._sl.get(s.ln)!=='err')p._sl.set(s.ln,s.g); }); }
+  while(el.children.length<PUP_NL)el.appendChild(document.createElement('div'));
+  for(let i=0;i<PUP_NL;i++){ const n=deb+i,d=el.children[i]; d.textContent=n<N?p.R.lignes[n]:''; d.className=(n===ln?'cours ':'')+(p._sl.get(n)||''); }
+}
+function pupListe(){
+  // panneaux F3, F4, F5 à la place des lignes du programme
+  const p=pup; if(!p||!pupR)return;
+  const el=pupR.panneau,prog=p.vue==='prog'; el.hidden=prog; pupR.lignes.style.display=prog?'':'none'; pupR.lignes._k='';
+  if(prog)return;
+  el.textContent='';
+  const ajoute=function(tag,t,cls){ const e=document.createElement(tag); if(t)e.textContent=t; if(cls)e.className=cls; el.appendChild(e); return e; };
+  if(p.vue==='soucis'){
+    const cc=pupCoursesConnues();
+    if(!p.R)ajoute('p','Aucun programme chargé.');
+    else if(!p.soucis.length)ajoute('p',p.ctl===1?'Aucun souci trouvé dans ce programme.':'Contrôle en cours…');
+    p.soucis.slice(0,300).forEach(function(s){
+      const b=ajoute('button','','souci '+s.g); b.title='Amener la machine juste avant';
+      const n=document.createElement('b'); n.textContent='Ligne '+(s.ln+1); b.appendChild(n);
+      const x=document.createElement('span'); x.textContent=s.x+(s.n>1?' (×'+s.n+')':''); b.appendChild(x);
+      const l=document.createElement('small'); l.dataset.langue='non'; l.textContent=(p.R.lignes[s.ln]||'').slice(0,90); b.appendChild(l);
+      b.onclick=function(){ pupAller(p,s); p.vue='prog'; pupListe(); pupVue(); pupMaj(true); };
+    });
+    if(p.soucis.length>300)ajoute('p','Seuls les 300 premiers soucis sont montrés.');
+    if(p.R)ajoute('p',cc.length===3?'Courses X, Y et Z contrôlées.':'Courses non contrôlées sur tous les axes : renseignez-les avec F5.');
+    if(p.R)ajoute('p','Non contrôlés : étau, brides, table et correcteurs de la machine. Le premier passage à vide reste indispensable.');
+  }else if(p.vue==='param'){
+    const V=pupParams(p),N=Object.keys(V),peut=p.etat==='m0'||p.etat==='attente';
+    ajoute('p',peut?'Tapez la valeur, puis Entrée : la suite du programme en tient compte.':'Les paramètres se changent pendant un arrêt M00 ou M01 du programme.');
+    if(!N.length)ajoute('p',p.k?'Aucun paramètre connu avant le premier arrêt du programme.':'Le programme n’a pas commencé.');
+    N.forEach(function(k){
+      const l=ajoute('label'),s=document.createElement('span'),i=document.createElement('input'); s.textContent=k; s.dataset.langue='non';
+      i.type='text'; i.inputMode='decimal'; i.value=String(V[k]); i.disabled=!peut; i.setAttribute('aria-label',k); l.appendChild(s); l.appendChild(i);
+      i.onchange=function(){ const v=parseFloat(i.value.replace(',','.'));
+        if(isFinite(v)&&pupSaisir(p,k,v)){ p.relu=false; pupVueRefaire(); pupControler(p); pupListe(); pupMaj(true); } else i.value=String(V[k]); };
+    });
+  }else{
+    const G=pupReglages(); let pretes=null;
+    ajoute('p','Limites des axes, en cotes machine (mm). Elles restent sur ce poste.');
+    const champ=function(par,t,tab,i){ const l=document.createElement('label'),s=document.createElement('span'),e=document.createElement('input'); s.textContent=t; e.type='text'; e.inputMode='decimal'; e.value=tab[i]===null?'':String(tab[i]);
+      e.onchange=function(){ const v=parseFloat(e.value.replace(',','.')); tab[i]=isFinite(v)?v:null; e.value=tab[i]===null?'':String(tab[i]); pupReglagesGarde(G);
+        if(p.R){ clearTimeout(pretes); pretes=setTimeout(function(){ if(pup!==p)return; p.soucis=pupTri(p.R.soucis.concat(pupSoucisTrajet(p.R,p.q,p.setup))); pupPlaces(p); pupControler(p); pupMaj(true); },200); } };
+      l.appendChild(s); l.appendChild(e); par.appendChild(l); };
+    ['x','y','z'].forEach(function(a){ const d=ajoute('div'); champ(d,a.toUpperCase()+' mini',G[a],0); champ(d,a.toUpperCase()+' maxi',G[a],1); });
+    ajoute('p','Position machine de l’origine pièce (G54), si vous la connaissez : contrôle exact en X et Y. Sans elle, et toujours en Z, seule la longueur totale du trajet est comparée à la course.');
+    const d=ajoute('div'); champ(d,'Origine X',G.o,0); champ(d,'Origine Y',G.o,1);
+  }
+}
+
 /* ═══════════════ 89-fao-repetition.js — fao repetition ═══════════════ */
 // V0.95.3 — FAO : RÉPÉTITION d'opérations (comme le « Motif » de Fusion 360).
 // Une opération { type:'pattern' } du posage reprend des opérations SOURCES
@@ -140047,6 +141166,9 @@ function mfFiTable(){
   const PATH=()=>ficD('M14 58H44V44H74V30',BL,1.8);
   const RAP=()=>ficD('M74 30L84 12H26L14 58',RE,1.2,'3 2');
   F('Simulation/Rapides','Déplacements rapides','Montre, atténue ou masque les trajets rouges : ceux où l’outil se déplace sans couper.',['Trois états : tous, fondus, masqués'],PATH()+RAP(),PATH(),null,'Avec les rapides','Masqués');
+  // V1.36.0 : pupitre simulé (src/89-fao-pupitre-30-interface.js)
+  F('Simulation/Pupitre','Pupitre Fagor simulé','Joue le vrai programme ligne par ligne, comme sur la machine, et signale les soucis avant de lancer.',['F1 : programme du posage, F2 : un fichier','Bouton vert : départ','Échap pour sortir'],DOC(34,14,'.NC',OR),
+    ficR(16,8,68,42,'#111827',1.6,'#0b1220')+ficR(20,13,36,5,'none',0,'#94a3b8')+ficR(20,22,60,6,'none',0,'#ffd400')+ficR(20,32,44,5,'none',0,'#94a3b8')+ficR(16,53,68,13,'#111827',1.2,'#4b5563')+ficDot(28,59.5,4,GR)+ficDot(42,59.5,4,RE)+CHK(82,14),null,'Le programme','Joué à l’écran');
   F('Calcul/Régénérer','Tout régénérer','Recalcule les parcours d’outil de tous les posages non gelés d’après la pièce actuelle et les réaffiche.',[],'<g opacity=".45">'+PATH()+'</g>'+ficT(82,20,'⚠',11,'#d97706'),PATH()+CHK(82,18),null,'Parcours à refaire','Parcours à jour');
   F('Export/G-code','G-code','Écrit le programme que la machine va lire : Siemens 840D ou Fagor 8065.',[],PATH(),DOC(34,14,'.MPF',OR)+ficT(40,58,'G1 X12',5,'#334155','start'),null,'Le parcours','Le programme');
   /* ========== PLAN ========== */
@@ -140514,6 +141636,8 @@ const MF_ICF={
     '<path d="M12 7.4c.5 0 .95.27 1.2.7l3.85 6.85c.5.9-.15 2-1.2 2H8.15c-1.05 0-1.7-1.1-1.2-2L10.8 8.1c.25-.43.7-.7 1.2-.7z" fill="none" stroke="#1e88e5" stroke-width="1.3"/><path d="M12 11.2l1.9 3.4h-3.8z" fill="#1e88e5" fill-opacity=".55" stroke="#1e88e5" stroke-width=".8"/>',
   play:'<circle cx="12" cy="12" r="9.5" fill="url(#mfFzVg)" stroke="#166534" stroke-width=".8"/><path d="M9.5 7.2l7.3 4.8-7.3 4.8z" fill="#fff"/>',
   rapid:'<path d="M13.5 1.5L4.5 13.5h6.2L9 22.5l10-13h-6.4z" fill="url(#mfFzVy)" stroke="#92400e" stroke-width=".9" stroke-linejoin="round"/>',
+  pupitre:'<rect x="3" y="2" width="18" height="13" rx="1.5" fill="#374151" stroke="#111827" stroke-width=".8"/><rect x="5" y="4" width="14" height="9" fill="#0b1220"/><path d="M6.5 6h8M6.5 11h6" stroke="#fff" stroke-width="1.1"/><path d="M5 8.5h14" stroke="#ffd400" stroke-width="1.8"/>'+
+    '<path d="M2.5 16.5h19l.8 5H1.7z" fill="#4b5563" stroke="#111827" stroke-width=".8"/><circle cx="18.3" cy="19" r="1.5" fill="#dc2626"/><rect x="5" y="18" width="3" height="2" fill="#22c55e"/><circle cx="12.5" cy="19" r="1.4" fill="#d1d5db"/>',
   regen:'<path d="M19.5 10.5A7.8 7.8 0 0 0 6 6.2L4.4 7.8" fill="none" stroke="#16a34a" stroke-width="2.6" stroke-linecap="round"/><path d="M3 3.5v6h6z" fill="#16a34a"/>'+
     '<path d="M4.5 13.5A7.8 7.8 0 0 0 18 17.8l1.6-1.6" fill="none" stroke="#1e88e5" stroke-width="2.6" stroke-linecap="round"/><path d="M21 20.5v-6h-6z" fill="#1e88e5"/>',
   gcode:FZ_DOC+'<rect x="6.6" y="8" width="11.3" height="3.2" fill="#1e88e5"/><path d="M8 14h2.5M11.5 14h5M8 16.6h2.5M11.5 16.6h3.5M8 19.2h2.5M11.5 19.2h4.5" stroke-width="1.2" stroke-linecap="round" stroke="#f59e0b"/><path d="M8 14h2.5M8 16.6h2.5M8 19.2h2.5" stroke="#1e88e5" stroke-width="1.2" stroke-linecap="round"/>'
@@ -141099,6 +142223,7 @@ const MF_IC={
   geodesic:'<path d="M12 3.2c.95 0 1.8.5 2.3 1.35l6.35 11.15c.95 1.7-.25 3.8-2.2 3.8H5.55c-1.95 0-3.15-2.1-2.2-3.8L9.7 4.55C10.2 3.7 11.05 3.2 12 3.2z"/><path d="M12 7.4c.5 0 .95.27 1.2.7l3.85 6.85c.5.9-.15 2-1.2 2H8.15c-1.05 0-1.7-1.1-1.2-2L10.8 8.1c.25-.43.7-.7 1.2-.7z" stroke="#0a84ff"/><path d="M12 11.2l1.9 3.4h-3.8z" stroke="#0a84ff" fill="#0a84ff" fill-opacity=".35"/>',
   play:'<path d="M7 4l13 8-13 8z"/>',
   rapid:'<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  pupitre:'<path d="M4 3h16v11H4z"/><path d="M7 6.5h6M7 9h9M7 11.5h4"/><path d="M3 17h18v4H3z"/><circle cx="17" cy="19" r=".8"/><path d="M6 19h5"/>',
   regen:'<path d="M20 11a8 8 0 0 0-14-5l-2 2M4 13a8 8 0 0 0 14 5l2-2"/><path d="M4 4v4h4M20 20v-4h-4"/>',
   gcode:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 13h6M9 16h4"/>',
   recent:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -141289,7 +142414,8 @@ function mfRibbon(){
   // V1.5.7 (Fred : « un bouton Gamme Auto, Fraisage Auto […] peut-être une nouvelle catégorie ») : src/89-fao-gamme-3d.js
   grp('Automatique',[['rough3d','Fraisage auto',()=>mfFaoAdd('gamme3d','Fraisage auto'),'Fraisage automatique : ébauche, reprise, finition 3D et finition des parois de toute la pièce, un outil dédié à chacune (choisi ou créé dans la fenêtre). Les perçages ont leur propre gamme.'],
     ['chamfer','Chanfreins auto',()=>mfFaoAdd('chamfauto','Chanfreins auto'),'Chanfreins automatiques : chanfreins dessinés sur la pièce (ConceptCAD ou STEP) et ébavurage des arêtes vives visibles d’en haut, enchaînés zone par zone ; fraise à chanfreiner reprise ou créée.']],'mfFao mfFrais');
-  grp('Simulation',[['play','Usinage','faoVwBtn',null,'mfIcG'],['rapid','Rapides','faoRapBtn']],'mfFao');
+  grp('Simulation',[['play','Usinage','faoVwBtn',null,'mfIcG'],['rapid','Rapides','faoRapBtn'],
+    ['pupitre','Pupitre',()=>{try{pupBascule();}catch(e){}},'Pupitre simulé Fagor 8065 : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine','mfFrais']],'mfFao');
   grp('Calcul',[['regen','Régénérer','faoGenBtn','Tout régénérer','mfIcR']],'mfFao');
   grp('Export',[['gcode','G-code','faoExportBtn',null,'mfIcB']],'mfFao');
   // PLAN : ruban dédié (icônes PLAN + actions mepSetTool/mep*)

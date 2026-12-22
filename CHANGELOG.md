@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1140 versions**, de `2026-09-28b` à `V1.35.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1141 versions**, de `2026-09-28b` à `V1.36.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13414,3 +13414,13 @@ Fred, après la V1.35.13 : « Oui, vas-y » pour le partage de l'ébauche entre 
 - **Résultat**, « Tout régénérer » depuis la V1.35.12, tous parcours identiques (8 et 5 parcours comparés) : grande pièce à fraise torique 100 → 47 s ; pièce à fraise plate 29 → 22 s. Ébauche seule : torique 74 → 20 s, plate 38 → 24 s dans un seul calcul et 17 → 12 s par couches. Pas de changement de `CACHE_VER`.
 - **Non expliqué** : un essai, fait pendant que les tests d'une autre session chargeaient la machine et avec une profondeur de passe changée par le banc de mesure, a rendu un parcours différent (719 mouvements au lieu de 313). Refait quatre fois au calme (ancien et nouveau programme, avec et sans carte graphique) : toujours 313.
 - Fichiers : 88-fao-58-multicoeur, 88-fao-90-ebauche3d ; test_fao_slice_hit_index (intervalles), test_fao_budget_workers (couches selon la fraise).
+
+## V1.36.0 - Pupitre Fagor 8065 simulé : le vrai programme joué ligne par ligne, soucis signalés avant la machine (22/12/2026)
+Demandes de Fred : « te serais t-i possible de me faire un simultateur de pupitre ? », « Pour simuler l'usinage et voir les soucis », « Oui, vas-y » (écran et panneau, pièce en 3D à côté, Fagor d'abord).
+- **Besoin** : la simulation « Usinage » joue les parcours calculés, pas le programme. Une erreur du programme écrit, une retouche à la main ou un fichier venu d'ailleurs ne se voyaient que sur la machine.
+- **Réalisation** : bouton **Pupitre** (FAO, Simulation). Le texte du programme est relu en entier (G0 à G3, cycles G81 à G83, paramètres P, `$WHILE` / `$IF`, `#MSG`, M00 / M01, G4, HSC) puis donné à la simulation 3D existante. Écran : lignes, Commande / Actuel / Reste, T, F, S, message. Panneau : avance 0 à 200 %, broche, M01, SINGLE, RESET, marche, arrêt, arrêt d'urgence. À un M00 ou M01, un paramètre P (correction P150) se change et la suite en tient compte.
+- **Soucis signalés**, avec leur ligne : rapide dans la matière, porte-outil ou queue en collision, coupe broche arrêtée / sans avance / sans outil, outil absent du posage, code ou mot inconnu (jamais ignoré en silence), passage sous le brut, courses dépassées (si elles sont renseignées), M30 absent. La machine s'arrête sur les soucis graves.
+- **Contrôle de la matière** : `faoCollisionCheck` ne garde qu'un contact par opération, à sa première profondeur. Au premier essai, un second rapide de 40 mm dans le brut passait donc inaperçu. Pour le pupitre, un contact par ligne et la profondeur la plus grande ; le bouton « Collisions » de la simulation est inchangé. Le contrôle se fait par tranches (`faoCollisionIt`), l'écran reste vivant.
+- **Limites** : fraisage 3 axes Fagor seulement ; étau, brides, table et correcteurs de la machine non contrôlés ; temps estimé sans accélérations. Siemens, 3+2 et tour : plus tard.
+- Aucun parcours ni programme exporté ne change ; pas de changement de `CACHE_VER`.
+- Fichiers : 89-fao-pupitre-10-lecteur, 89-fao-pupitre-20-controle, 89-fao-pupitre-30-interface, 88-fao-70-simulation, 88-fao-71-collision, 97-interface-moderne, 97-interface-icones ; test_fao_pupitre.

@@ -265,3 +265,16 @@
 ---
 
 [← Assemblage](assemblage.md) · [Sommaire du manuel](README.md) · [PLAN →](plan.md)
+
+## Pupitre Fagor simulé
+
+FAO → Simulation → **Pupitre** (V1.36.0). L'écran et le panneau du Fagor 8065 s'ouvrent à côté de la pièce et jouent **le vrai programme, ligne par ligne**. Le posage doit être en fraisage 3 axes.
+
+- **F1** charge le programme du posage (machine Fagor) ; **F2** ouvre un programme Fagor du disque, ou glissez le fichier sur le pupitre.
+- **I** (vert) démarre, **O** (rouge) arrête, **RESET** revient au début, **SINGLE** ou **F7** s'arrête après chaque bloc. La molette « Avance » va de 0 à 200 % ; les rapides ne dépassent pas 100 %. « Simulation ×… » accélère la lecture : ce réglage n'existe pas sur la machine.
+- **M01** allumé : le programme s'arrête aux M01. À un arrêt, **F4** change un paramètre (la correction P150 du contrôle de cote, par exemple) et la suite en tient compte.
+- **F3** liste les soucis ; un clic amène la machine juste avant. La machine s'arrête d'elle-même sur les soucis graves ; le bouton vert repart.
+- **F5** : courses de la machine. Tant qu'elles ne sont pas renseignées, elles ne sont pas contrôlées, et la liste des soucis le dit.
+- À l'arrêt, la molette de la souris parcourt le programme.
+
+**Non contrôlés** : étau, brides, table, correcteurs de la machine. Le temps est une estimation. Le premier passage à vide sur la machine reste indispensable.

@@ -256,6 +256,9 @@ function mfFiTable(){
   const PATH=()=>ficD('M14 58H44V44H74V30',BL,1.8);
   const RAP=()=>ficD('M74 30L84 12H26L14 58',RE,1.2,'3 2');
   F('Simulation/Rapides','Déplacements rapides','Montre, atténue ou masque les trajets rouges : ceux où l’outil se déplace sans couper.',['Trois états : tous, fondus, masqués'],PATH()+RAP(),PATH(),null,'Avec les rapides','Masqués');
+  // V1.36.0 : pupitre simulé (src/89-fao-pupitre-30-interface.js)
+  F('Simulation/Pupitre','Pupitre Fagor simulé','Joue le vrai programme ligne par ligne, comme sur la machine, et signale les soucis avant de lancer.',['F1 : programme du posage, F2 : un fichier','Bouton vert : départ','Échap pour sortir'],DOC(34,14,'.NC',OR),
+    ficR(16,8,68,42,'#111827',1.6,'#0b1220')+ficR(20,13,36,5,'none',0,'#94a3b8')+ficR(20,22,60,6,'none',0,'#ffd400')+ficR(20,32,44,5,'none',0,'#94a3b8')+ficR(16,53,68,13,'#111827',1.2,'#4b5563')+ficDot(28,59.5,4,GR)+ficDot(42,59.5,4,RE)+CHK(82,14),null,'Le programme','Joué à l’écran');
   F('Calcul/Régénérer','Tout régénérer','Recalcule les parcours d’outil de tous les posages non gelés d’après la pièce actuelle et les réaffiche.',[],'<g opacity=".45">'+PATH()+'</g>'+ficT(82,20,'⚠',11,'#d97706'),PATH()+CHK(82,18),null,'Parcours à refaire','Parcours à jour');
   F('Export/G-code','G-code','Écrit le programme que la machine va lire : Siemens 840D ou Fagor 8065.',[],PATH(),DOC(34,14,'.MPF',OR)+ficT(40,58,'G1 X12',5,'#334155','start'),null,'Le parcours','Le programme');
   /* ========== PLAN ========== */

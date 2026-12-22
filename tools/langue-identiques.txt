@@ -1394,3 +1394,9 @@ MSG("MESURER (RESTE {}) - CORRECTION {}="<<{}
 CONTROLE DE COTE : {} = correction {}, + = enlever plus, maxi {} - {}
 du fond, en mm en Z
 de la derniere passe, en mm par paroi
+FAGOR 8065
+SINGLE
+RESET
+STOP
+F prog
+mot{}
