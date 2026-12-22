@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1137 versions**, de `2026-09-28b` à `V1.35.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1138 versions**, de `2026-09-28b` à `V1.35.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13379,3 +13379,14 @@ Fred : « ce n'est pas logique et tous les menus ne se ressemblent pas », « To
 - « Matière à laisser » est dans l'onglet Matière partout.
 - Opérations existantes : parcours inchangés. Celles dont la finition se faisait au fil de l'ébauche le signalent dans l'onglet, et passent à la nouvelle manière dès qu'un réglage y est changé. Contrôle de cote de la V1.35.10 : à régénérer.
 - Fichiers : 89-fao-finition-onglet (nouveau), 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-80-interface, 88-fao-90-ebauche3d, 89-fao-contour, 89-fao-trochoidale ; test_fao_finition_onglet.
+
+## V1.35.13 - Ébauche 3D : calcul deux fois plus court (22/12/2026)
+
+Fred : « FAO : Ébauche 3D -> dans Fusion 360 : elle est faite sur 24 cœurs du processeur ! Comment font-ils ? », puis « Lance la mesure » et « Oui, vas-y ».
+
+- **Mesure** (grande pièce, 6 niveaux, 24 cœurs) : l'ébauche 3D répartie par couches prenait 65 à 74 s pour 1,5 cœur occupé en moyenne, contre 43 s dans un seul cœur. La moitié du temps (30 s) était l'assemblage final, sur un seul cœur.
+- **Cause** : 22 des 30 s d'assemblage, et 14 s de la première couche, dans `faoSliceHit`. La hauteur de matière sous un déplacement rapide (`pathMatTop` → `faoHelixSpot`) demande « le disque touche-t-il la section ? » des centaines de milliers de fois à la même section, et chaque réponse relisait tous ses segments.
+- **Correctif** : index par section (grille pour la distance, bandes en Y pour la parité), bâti à la 6e question posée au même tableau, refait si le tableau change de longueur. Les mêmes expressions sont évaluées, sur les seuls segments qui peuvent compter : réponse identique. L'ancienne lecture complète reste (`faoSliceHit0`) pour les petites sections et les valeurs non finies.
+- **Résultat**, même pièce : ébauche répartie 74 → 38 s (assemblage 30 → 6 s, première couche 28 → 13 s), un seul cœur 43 → 20 s ; parcours identique mouvement pour mouvement (85 113 mouvements, même empreinte avant et après). Pas de changement de `CACHE_VER`.
+- **Reste** : sur cette pièce le calcul dans un seul cœur est encore plus court que la répartition par couches (20 s contre 38) : les couches ne partent que 2 ou 3 à la fois et refont chacune un parcours que l'assemblage recalcule.
+- Fichiers : 88-fao-90-ebauche3d ; test_fao_slice_hit_index (mêmes réponses que la lecture complète sur des sections tirées au hasard, défectueuses, agrandies ; vitesse).

@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.35.12';
+const APP_VER='V1.35.13';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -96891,7 +96891,7 @@ function faoSliceZCached(mesh,z){
   faoSliceCache.map[k]=s;
   return s;
 }
-function faoSliceHit(segs,cx,cy,clear){
+function faoSliceHit0(segs,cx,cy,clear){
   // Le disque de dégagement [clear] autour du point touche-t-il la section ?
   for(let i=0;i<segs.length;i++){
     const s=segs[i];
@@ -96905,6 +96905,98 @@ function faoSliceHit(segs,cx,cy,clear){
     const yy=cy+[0,1e-4,-1e-4,3e-4][essai],Y=faoScanY(yy);let n=0;left=0;
     for(let i=0;i<segs.length;i++){
       const s=segs[i];
+      if(faoScanCut(s[1],s[3],Y)){n++;if(faoScanX(s[0],s[1],s[2],s[3],yy)<cx-1e-9)left++;}
+    }
+    if(!(n%2))break;
+  }
+  return (left%2)===1;
+}
+/* ----- V1.35.13 : index de faoSliceHit -----
+   Fred (22/12, « dans Fusion l'ébauche 3D est faite sur 24 cœurs ») : mesure sur une grande pièce,
+   22 s des 30 s d'assemblage de l'ébauche 3D se passaient ici. La hauteur de matière sous un
+   rapide (pathMatTop → faoHelixSpot) pose la question des centaines de milliers de fois à la même
+   section, et chaque réponse relisait TOUS ses segments.
+   Même réponse, au bit près : les mêmes expressions sont évaluées, mais seulement sur les
+   segments qui peuvent compter — cases d'une grille pour la distance, bandes en Y pour la parité
+   (bornes élargies : le tri ne décide rien, il écarte ce qui ne peut pas répondre oui).
+   L'index n'est bâti qu'à la 6e question posée au même tableau (les sections de passage n'en
+   paient pas le prix) et refait si le tableau a changé de longueur. */
+const faoSliceHitCache=(typeof WeakMap!=='undefined')?new WeakMap():null;
+const FAO_SLICE_HIT_MIN=48,FAO_SLICE_HIT_APRES=5;
+function faoSliceHitIdx(segs){
+  const N=segs.length;
+  let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
+  for(let i=0;i<N;i++){
+    const s=segs[i],ax=s[0],ay=s[1],bx=s[2],by=s[3];
+    if(!(isFinite(ax)&&isFinite(ay)&&isFinite(bx)&&isFinite(by)))return null;
+    if(ax<x0)x0=ax; if(bx<x0)x0=bx; if(ax>x1)x1=ax; if(bx>x1)x1=bx;
+    if(ay<y0)y0=ay; if(by<y0)y0=by; if(ay>y1)y1=ay; if(by>y1)y1=by;
+  }
+  const m=1e-5; // marge des bornes : bien plus que les arrondis (1e-6 du balayage, 1e-9 des distances)
+  x0-=m; y0-=m; x1+=m; y1+=m;
+  const W=x1-x0,H=y1-y0;
+  let c=Math.sqrt(W*H/N)*1.5;
+  if(!(c>0.25))c=0.25;
+  while((W/c+1)*(H/c+1)>4*N+64)c*=1.5;
+  const nx=Math.floor(W/c)+1,ny=Math.floor(H/c)+1;
+  // deux passes : compte puis remplissage (cases : boîte du segment ; bandes : étendue en Y)
+  const cDeb=new Int32Array(nx*ny+1),rDeb=new Int32Array(ny+1);
+  const bornes=new Int32Array(N*4);
+  for(let i=0;i<N;i++){
+    const s=segs[i];
+    let i0=Math.floor((Math.min(s[0],s[2])-m-x0)/c),i1=Math.floor((Math.max(s[0],s[2])+m-x0)/c);
+    let j0=Math.floor((Math.min(s[1],s[3])-m-y0)/c),j1=Math.floor((Math.max(s[1],s[3])+m-y0)/c);
+    if(i0<0)i0=0; if(i1>nx-1)i1=nx-1; if(j0<0)j0=0; if(j1>ny-1)j1=ny-1;
+    bornes[4*i]=i0; bornes[4*i+1]=i1; bornes[4*i+2]=j0; bornes[4*i+3]=j1;
+    for(let j=j0;j<=j1;j++){ rDeb[j+1]++; for(let k=i0;k<=i1;k++)cDeb[j*nx+k+1]++; }
+  }
+  for(let k=0;k<nx*ny;k++)cDeb[k+1]+=cDeb[k];
+  for(let j=0;j<ny;j++)rDeb[j+1]+=rDeb[j];
+  const cSeg=new Int32Array(cDeb[nx*ny]),rSeg=new Int32Array(rDeb[ny]);
+  const cPos=cDeb.slice(0,nx*ny),rPos=rDeb.slice(0,ny);
+  for(let i=0;i<N;i++){
+    const i0=bornes[4*i],i1=bornes[4*i+1],j0=bornes[4*i+2],j1=bornes[4*i+3];
+    for(let j=j0;j<=j1;j++){ rSeg[rPos[j]++]=i; for(let k=i0;k<=i1;k++)cSeg[cPos[j*nx+k]++]=i; }
+  }
+  return {N:N,x0:x0,y0:y0,c:c,nx:nx,ny:ny,cDeb:cDeb,cSeg:cSeg,rDeb:rDeb,rSeg:rSeg};
+}
+function faoSliceHit(segs,cx,cy,clear){
+  // Le disque de dégagement [clear] autour du point touche-t-il la section ?
+  const N=segs.length;
+  if(!faoSliceHitCache||N<FAO_SLICE_HIT_MIN||!isFinite(cx)||!isFinite(cy))return faoSliceHit0(segs,cx,cy,clear);
+  let I=faoSliceHitCache.get(segs);
+  if(I===undefined||(I!==null&&typeof I==='object'&&I.N!==N)){ I=1; faoSliceHitCache.set(segs,I); return faoSliceHit0(segs,cx,cy,clear); }
+  if(typeof I==='number'){
+    if(I<FAO_SLICE_HIT_APRES){ faoSliceHitCache.set(segs,I+1); return faoSliceHit0(segs,cx,cy,clear); }
+    I=faoSliceHitIdx(segs); faoSliceHitCache.set(segs,I);
+  }
+  if(I===null)return faoSliceHit0(segs,cx,cy,clear);
+  const c=I.c,nx=I.nx,ny=I.ny;
+  if(clear>0){ // sinon aucune distance n'est « < clear »
+    if(!isFinite(clear))return faoSliceHit0(segs,cx,cy,clear);
+    let i0=Math.floor((cx-clear-1e-6-I.x0)/c),i1=Math.floor((cx+clear+1e-6-I.x0)/c);
+    let j0=Math.floor((cy-clear-1e-6-I.y0)/c),j1=Math.floor((cy+clear+1e-6-I.y0)/c);
+    if(i0<0)i0=0; if(i1>nx-1)i1=nx-1; if(j0<0)j0=0; if(j1>ny-1)j1=ny-1;
+    if((i1-i0+1)*(j1-j0+1)>4096)return faoSliceHit0(segs,cx,cy,clear); // disque énorme : autant tout lire
+    const cDeb=I.cDeb,cSeg=I.cSeg;
+    for(let j=j0;j<=j1;j++)for(let k=i0;k<=i1;k++){
+      for(let q=cDeb[j*nx+k],fin=cDeb[j*nx+k+1];q<fin;q++){
+        const s=segs[cSeg[q]];
+        const dx=s[2]-s[0], dy=s[3]-s[1], l2=dx*dx+dy*dy;
+        let t=l2>1e-12?((cx-s[0])*dx+(cy-s[1])*dy)/l2:0;
+        t=Math.max(0,Math.min(1,t));
+        if(Math.hypot(cx-(s[0]+dx*t),cy-(s[1]+dy*t))<clear)return true;
+      }
+    }
+  }
+  const rDeb=I.rDeb,rSeg=I.rSeg;
+  let left=0;
+  for(let essai=0;essai<4;essai++){ // V1.5.32 : balayage robuste, reprise à côté si impair
+    const yy=cy+[0,1e-4,-1e-4,3e-4][essai],Y=faoScanY(yy);let n=0;left=0;
+    let j=Math.floor((yy-I.y0)/c);
+    if(j<0)j=0; else if(j>ny-1)j=ny-1;
+    for(let q=rDeb[j],fin=rDeb[j+1];q<fin;q++){
+      const s=segs[rSeg[q]];
       if(faoScanCut(s[1],s[3],Y)){n++;if(faoScanX(s[0],s[1],s[2],s[3],yy)<cx-1e-9)left++;}
     }
     if(!(n%2))break;
