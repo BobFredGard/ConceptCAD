@@ -9,7 +9,12 @@
 //  4. la paroi est faite PENDANT le niveau : les passes collées à la paroi ne sont plus toutes
 //     à la fin (le Trochoïdal habituel les fait toutes dans le dernier quart) ;
 //  5. bidirectionnel : moins de remontées que le Trochoïdal habituel (glissement le long de la paroi) ;
-//  6. fiche : le choix « paroi » pose op.paroiPassage, le nettoyage le retire hors Trochoïdal.
+//  6. fiche : le choix « paroi » pose op.paroiPassage, le nettoyage le retire hors Trochoïdal ;
+//  7. V1.35.4 (Fred : « attaquer l'usinage par la paroi puis le trochoïdal, puis la paroi […] tu pars à
+//     l'envers puis tu attaques le trochoïdal. Il faudrait que tout se fasse dans le même mouvement ! ») :
+//     en avalant, la fraise entre au bout de la paroi et la longe vers l'arc — plus d'aller-retour sur la
+//     paroi d'entrée (demi-tours sur place : 182 avant, 39 après ; il reste les coins), et jamais de
+//     descente en coupe le long de la paroi.
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
 (async()=>{
@@ -40,6 +45,10 @@ const vm=require('vm');
     "  for(let q=1;q<pts.length;q++){const A=pts[q-1],B=pts[q],n=Math.ceil(Math.hypot(B[0]-A[0],B[1]-A[1])/0.1)+1;for(let s=0;s<=n;s++)st(A[0]+(B[0]-A[0])*s/n,A[1]+(B[1]-A[1])*s/n);}}",
     " let miss=0;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const px=10+i*g,py=10+j*g;if(Math.min(px-10,70-px,py-10,50-py)>0.55&&!cov[j*nx+i])miss++;}",
     " return miss;};",
+    // demi-tours sur place à plat (deux traits droits de sens opposés) ; descentes en coupe collées à la paroi
+    "const demi=mv=>{let n=0;for(let i=2;i<mv.length;i++){const a=mv[i-2],b=mv[i-1],c=mv[i];if(b.r||c.r||b.arc||c.arc||a.z!==b.z||b.z!==c.z)continue;",
+    " const ux=b.x-a.x,uy=b.y-a.y,vx=c.x-b.x,vy=c.y-b.y,lu=Math.hypot(ux,uy),lv=Math.hypot(vx,vy);if(lu<0.2||lv<0.2)continue;if((ux*vx+uy*vy)/(lu*lv)<-0.98)n++;}return n;};",
+    "const rampe=mv=>{let n=0;for(let i=1;i<mv.length;i++){const a=mv[i-1],b=mv[i];if(!b.r&&b.z<a.z-1e-6&&Math.hypot(b.x-a.x,b.y-a.y)>0.2&&inP(b)&&dW(b)<=5.6&&inP(a)&&dW(a)<=5.6)n++;}return n;};",
     "const rem=mv=>{let n=0;for(let i=1;i<mv.length;i++)if(mv[i].r&&mv[i].z>mv[i-1].z+0.5)n++;return n;};",
     // part des passes collées à la paroi (≤ laisse + 0,1) faites dans le dernier quart du niveau z
     "const fin=function(mv,z){const L=mv.filter(m=>!m.r&&Math.abs(m.z-z)<1e-6&&inP(m));const w=[];L.forEach((m,k)=>{if(dW(m)<=5.6)w.push(k);});",
@@ -55,6 +64,8 @@ const vm=require('vm');
     "  const fA=fin(A,14),fC=fin(C,14);",
     "  att(fA>0.9,sens+' : Trochoïdal habituel, paroi faite à la fin ('+Math.round(fA*100)+' % dans le dernier quart)');",
     "  att(fC<0.5,sens+' : paroi faite pendant le niveau ('+Math.round(fC*100)+' % dans le dernier quart, < 50 %)');",
+    "  if(sens==='avalant'){att(demi(C)<=60,'avalant : entrée par la paroi, sans aller-retour ('+demi(C)+' demi-tours sur place, <= 60)');p('avalant : demi-tours sur place '+demi(C));}",
+    "  att(rampe(C)===0,sens+' : aucune descente en coupe le long d’une paroi ('+rampe(C)+')');",
     "  if(sens==='bidir')att(rem(C)<rem(A),'bidir : moins de remontées ('+rem(C)+' < '+rem(A)+')');",
     "  p(sens+' : remontées '+rem(A)+' -> '+rem(C)+' | paroi dans le dernier quart '+Math.round(fA*100)+' % -> '+Math.round(fC*100)+' % | laisse '+wMin.toFixed(3));",
     "}",

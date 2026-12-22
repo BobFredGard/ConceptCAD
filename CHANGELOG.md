@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1128 versions**, de `2026-09-28b` à `V1.35.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1129 versions**, de `2026-09-28b` à `V1.35.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13275,3 +13275,14 @@ Fred : « Il faut penser à mettre à jour le Readme et à chaque fois! ».
 - README : paragraphe « V1.34 et V1.35 » dans la vitrine (thèmes cartoon, grande passe de vérification).
 - Manuel : Fonctions 3D (coque du Maillage, tôlerie et déplié), Plan (cote perdue, textes non traduits), Fichiers (gros STEP), Rendu (Vitrine après une sortie de veille).
 - Aucun changement du programme.
+
+## V1.35.4 - Trochoïdal « paroi finie au passage » : paroi, arc, paroi d'un seul trait (22/12/2026)
+
+Fred : « Il faudrait, pour ne pas perdre de temps, attaquer l'usinage par la paroi puis le trochoïdal, puis la paroi. En général, tu pars à l'envers puis tu attaque le trochoïdal. Il faudrait que tout se fasse dans le même mouvement ! »
+
+- **Ébauche 3D, Trochoïdal · paroi finie au passage** : la fraise entre maintenant au bout de la paroi d'entrée (côté déjà vidé), la longe vers l'arc, fait l'arc, puis longe la paroi de sortie. Avant, elle entrait au départ de l'arc, partait à l'envers sur la paroi, revenait dessus, puis prenait l'arc.
+- Elle ne se pose au bout de la paroi que dans le vide (plongée à plat à côté, ou glissement depuis la passe voisine) : jamais de descente en coupe le long de la paroi. Sinon, l'ancien aller-retour reste.
+- Poche d'essai 60 × 40, Ø10, en avalant : demi-tours sur place 182 → 39 (il reste les coins), longueur en coupe −8 %, même matière enlevée, laisse aux parois inchangée. En bidirectionnel la fraise enchaînait déjà les parois : longueur en coupe −4 %.
+- SIRAP-14-002 (fraise torique Ø20 R2, avalant) : 70,0 → 68,7 min, coupe 75,4 → 73,8 m, demi-tours sur place 227 → 123, 257 remontées inchangées, contrôle de la pièce : aucune entaille.
+- Seules les ébauches réglées sur ce mode sont à régénérer ; les autres parcours ne changent pas. Le Trochoïdal habituel ne change pas.
+- Fichiers : 88-fao-90-ebauche3d, 88-fao-50-caches-dispatch, 88-fao-80-interface, 02-langue-en ; test_fao_paroi_passage ; manuel FAO, README.

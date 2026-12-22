@@ -1448,7 +1448,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
       const sg=best.rev?-1:1,R=best.R;
       // V1.33.0 : paroi finie au passage — bouts exacts, puis la paroi longée (avant et après l'arc),
       // à la cote de la laisse radiale (chaînes décalées de r = rayon + Parois)
-      let pdIn=null,pdOut=null,pdJ=false,wIn=null;
+      let pdIn=null,pdOut=null,pdJ=false,wIn=null,pdW=false;
       if(parD){const P=best.pts.slice(),Rlo=R-2*pitch,mk=function(p){return [Math.atan2(p[1]-cy,p[0]-cx),p[0],p[1],true,1];};
         // coin coupé en travers par l'arc : paroi suivie de S à E, retour à S, puis l'arc
         if(best.oS&&best.oE){const c0=pdCross(R,P[0][0],best.oS[0]),c1=pdCross(R,P[P.length-1][0],best.oE[0]);
@@ -1468,11 +1468,29 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
         // rampe) se fait au départ de l'arc, puis la paroi d'entrée est longée À LA COTE vers le
         // centre et la fraise revient dessus jusqu'au départ — avant, la rampe descendait le long de
         // la paroi et la laissait en escalier
+        // V1.35.4 (Fred : « attaquer l'usinage par la paroi puis le trochoïdal, puis la paroi […] tu pars
+        // à l'envers puis tu attaques le trochoïdal. Il faudrait que tout se fasse dans le même
+        // mouvement ! ») : la fraise entre au BOUT de la paroi d'entrée (côté centre, déjà vidé par
+        // les anneaux d'avant), la longe vers l'arc, fait l'arc, puis longe la paroi de sortie — un
+        // seul trait, plus d'aller-retour. Seulement si elle peut s'y poser dans le vide (plongée à
+        // plat à côté, ou glissement depuis la passe voisine) : jamais de rampe le long de la paroi.
         if(wIn){const K=wIn.map(mk);
+          if(!pdJ){const W=K[K.length-1],wx=W[1],wy=W[2],dWc=Math.hypot(wx-cx,wy-cy);
+            if(!(faoEntryCur&&faoEntryCur.mode==='helix')){const tL=[pitch+0.3,2*pitch,3*pitch];
+              const tryQ=function(qx,qy){if(inside(qx,qy)&&plungeOK(qx,qy)&&segClear(qx,qy,wx,wy)){pdJ=true;best.rIn0=[qx,qy];}};
+              // vers le centre d'abord (côté vidé), puis tout autour (paroi extérieure : le centre est derrière la pièce)
+              for(let ti=0;ti<tL.length&&!pdJ;ti++){const t=tL[ti];if(t>dWc+1e-9)break;
+                tryQ(cx+(dWc-t)*Math.cos(W[0]),cy+(dWc-t)*Math.sin(W[0]));}
+              for(let ti=0;ti<2&&!pdJ;ti++)for(let a=1;a<12&&!pdJ;a++){const an=W[0]+Math.PI+(a%2?1:-1)*Math.ceil(a/2)*Math.PI/6;
+                tryQ(wx+tL[ti]*Math.cos(an),wy+tL[ti]*Math.sin(an));}}
+            if(!pdJ&&!pdLast&&atCut&&prevIn&&linkNear(px,py,wx,wy)&&segClear(px,py,wx,wy))pdJ=true;
+            if(!pdJ&&plungeOK(wx,wy))pdJ=true; // bout de paroi déjà dans le vide (air, ou balayé) : plongée à plat dessus
+            if(pdJ)pdW=true;}
           if(pdJ){for(let q=0;q<K.length;q++)P.unshift(K[q]);}
           else{const c0=P[0],seq=[c0].concat(K,K.slice(0,-1).reverse());for(let q=seq.length-1;q>=0;q--)P.unshift(seq[q]);}}
         // sinon : retour à la cote le long de la paroi qu'elle vient de longer, jusqu'au bout de
         // l'arc, si le départ suivant est alors à portée d'un glissement (passe voisine)
+        if(pdW)pdJ=false; // entrée normale (plongée dans le vide ou glissement), au bout de la paroi
         if(!pdJ&&pdLast&&atCut){const B=pdAt(pdLast.ch,pdLast.s0),F=P[0];
           if(linkNear(B[0],B[1],F[1],F[2])&&linkOK(B[0],B[1],F[1],F[2])){const wp=pdPath(pdLast.ch,pdLast.s,pdLast.s0);
             if(wp){wp.forEach(function(q){pushCut(q[0],q[1]);});const Q=moves[moves.length-1];px=Q.x;py=Q.y;prevIn=true;}}}
@@ -1493,6 +1511,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
             // juste en deçà de l'arc d'avant (0,3 mm : sur l'arc même, l'arrondi des
             // coordonnées fait refuser la plongée) — un trait court, d'un pas
             const tL=[pitch+0.3,2*pitch,3*pitch];
+            if(best.rIn0)rIn=best.rIn0; // V1.35.4 : départ au bout d'une paroi, point de plongée déjà choisi
             for(let ti=0;ti<tL.length&&!rIn;ti++){const t=tL[ti];if(t>R+1e-9)break;
               const qx=cx+(R-t)*Math.cos(th),qy=cy+(R-t)*Math.sin(th);
               if(inside(qx,qy)&&plungeOK(qx,qy)&&segClear(qx,qy,x,y))rIn=[qx,qy];

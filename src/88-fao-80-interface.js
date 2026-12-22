@@ -1779,7 +1779,7 @@ function faoOpCardElement(setup,op,i){
         'la dernière passe de chaque niveau suit les faces du solide (au contact réel de l’outil torique ou boule).'],
       // V1.33.0 (Fred, 21/12 : « Dans Fusion, la 1ère passe […] vient finir la paroi directement ») : variante à valider
       ['paroi','Trochoïdal · paroi finie au passage','Comme le Trochoïdal, mais chaque demi-anneau qui touche une paroi la longe aussitôt, à la surépaisseur Parois : '+
-        'la paroi est finie pendant le débourrage, sans tour complet à la fin du niveau. Seuls les bouts de paroi qu’aucun anneau n’a pu longer sont repris à la fin. Les mini-passes ne changent pas.'],
+        'la paroi est finie pendant le débourrage, sans tour complet à la fin du niveau. La fraise attaque par la paroi, fait l’arc, puis longe l’autre paroi, d’un seul trait. Seuls les bouts de paroi qu’aucun anneau n’a pu longer sont repris à la fin. Les mini-passes ne changent pas.'],
       // V0.98.0 : CONTOURS — une seule descente en spirale, puis passes parallèles
       // aux îlots et aux parois, pilotées par la matière réellement restante
       ['contours','Contours · une entrée, suit les îlots','Une seule descente par niveau, en hélice au centre (aucune si la zone donne sur le vide : entrée à plat par l’extérieur), spirale pour ouvrir, '+
