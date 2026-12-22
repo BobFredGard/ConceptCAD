@@ -629,7 +629,7 @@ function mfRibbon(){
   grp('Automatique',[['rough3d','Fraisage auto',()=>mfFaoAdd('gamme3d','Fraisage auto'),'Fraisage automatique : ébauche, reprise, finition 3D et finition des parois de toute la pièce, un outil dédié à chacune (choisi ou créé dans la fenêtre). Les perçages ont leur propre gamme.'],
     ['chamfer','Chanfreins auto',()=>mfFaoAdd('chamfauto','Chanfreins auto'),'Chanfreins automatiques : chanfreins dessinés sur la pièce (ConceptCAD ou STEP) et ébavurage des arêtes vives visibles d’en haut, enchaînés zone par zone ; fraise à chanfreiner reprise ou créée.']],'mfFao mfFrais');
   grp('Simulation',[['play','Usinage','faoVwBtn',null,'mfIcG'],['rapid','Rapides','faoRapBtn'],
-    ['pupitre','Pupitre',()=>{try{pupBascule();}catch(e){}},'Pupitre simulé Fagor 8065 : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine','mfFrais']],'mfFao');
+    ['pupitre','Pupitre',()=>{try{pupBascule();}catch(e){}},'Pupitre simulé Fagor 8065 ou Siemens 840D : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine','mfFrais']],'mfFao');
   grp('Calcul',[['regen','Régénérer','faoGenBtn','Tout régénérer','mfIcR']],'mfFao');
   grp('Export',[['gcode','G-code','faoExportBtn',null,'mfIcB']],'mfFao');
   // PLAN : ruban dédié (icônes PLAN + actions mepSetTool/mep*)

@@ -1,4 +1,4 @@
-/* ============ PUPITRE SIMULÉ (1/3) : lecteur de programme Fagor 8065 (V1.36.0) ============
+/* ============ PUPITRE SIMULÉ : la machine, et le lecteur de programme Fagor 8065 (V1.36.0) ============
    Fred : « Simulation pupitre Fagor et Siemens », « Pour simuler l'usinage et voir les soucis ».
 
    La simulation « Usinage » joue les parcours calculés ; le pupitre joue LE TEXTE du programme : ce que la
@@ -106,70 +106,71 @@ function pupCentre(a,b,m){
   const h=Math.sqrt(Math.max(0,R*R-d*d/4)),s=((m.cw?1:-1)*(m.R<0?-1:1));
   return {i:dx/2+s*h*dy/d,j:dy/2-s*h*dx/d};
 }
-function pupLire(texte,opt){
-  opt=opt||{};
+function pupMachine(texte,opt){
+  // état de la machine et mouvements, communs aux deux langages (Fagor ici, Siemens : 89-fao-pupitre-12-siemens.js)
   const lignes=String(texte||'').replace(/^\uFEFF/,'').split(/\r\n|\n|\r/);
   while(lignes.length&&!lignes[lignes.length-1].trim())lignes.pop();
   const P=[],bl=[],etats=[],soucis=[],vus=new Map(),arrets=[];
   const saisies=opt.saisies||{};
   const vars=Object.create(null);
-  // état de la machine
-  let x=null,y=null,z=null,mode=0,abs=true,pouce=1,F=0,fTour=false,S=0,sens=0,T=null,Tpret=null,D=0,arros=false,hsc=false;
-  let plan=17,wcs='G54',cyc=null,retour98=true,corr=40,msg='',fin=null,ln=0,arretN=0;
+  const mc={x:null,y:null,z:null,mode:0,abs:true,pouce:1,F:0,fTour:false,S:0,sens:0,T:null,Tpret:null,D:0,arros:false,hsc:false,
+    plan:17,wcs:'G54',cyc:null,retour98:true,corr:40,msg:'',fin:null,ln:0,arretN:0,
+    hscNom:'HSC',incl:false,d0:false}; // incl : plan incliné, trajet non montré ; d0 : longueur d'outil annulée (Siemens)
   const zHaut=isFinite(+opt.zHaut)?+opt.zHaut:200;
   const wcsVus={};
   const note=function(g,k,x2,cle){
     // même souci répété : compté sur sa première ligne, la liste reste lisible
     const c=k+'|'+(cle===undefined?x2:cle),o=vus.get(c);
     if(o){ o.n++; return; }
-    const s={ln:ln,g:g,k:k,x:x2,n:1,p:P.length}; vus.set(c,s); soucis.push(s);
+    const s={ln:mc.ln,g:g,k:k,x:x2,n:1,p:P.length}; vus.set(c,s); soucis.push(s);
   };
   let sigE='',iE=-1;
   const etat=function(){
-    const s=[T,D,S,sens,F,arros,hsc,mode,abs,plan,wcs,corr,cyc?cyc.g:0,fTour,msg].join('|');
+    const s=[mc.T,mc.D,mc.S,mc.sens,mc.F,mc.arros,mc.hsc,mc.mode,mc.abs,mc.plan,mc.wcs,mc.corr,mc.cyc?mc.cyc.g:0,mc.fTour,mc.msg].join('|');
     if(s!==sigE){ sigE=s; iE=etats.length;
-      etats.push({T:T,D:D,S:S,sens:sens,F:F,arros:arros,hsc:hsc,msg:msg,
-        G:['G'+(cyc?cyc.g:mode),'G'+plan,wcs,abs?'G90':'G91'].concat(corr!==40?['G'+corr]:[]).concat(fTour?['G95']:[]).concat(hsc?['HSC']:[]),
-        M:[sens===1?'M3':sens===-1?'M4':'M5'].concat(arros?['M8']:[])}); }
+      etats.push({T:mc.T,D:mc.D,S:mc.S,sens:mc.sens,F:mc.F,arros:mc.arros,hsc:mc.hsc,msg:mc.msg,
+        G:['G'+(mc.cyc?mc.cyc.g:mc.mode),'G'+mc.plan,mc.wcs,mc.abs?'G90':'G91'].concat(mc.corr!==40?['G'+mc.corr]:[]).concat(mc.fTour?['G95']:[]).concat(mc.hsc?[mc.hscNom]:[]),
+        M:[mc.sens===1?'M3':mc.sens===-1?'M4':'M5'].concat(mc.arros?['M8']:[])}); }
     return iE;
   };
   let attente=0;
   // a : point ajouté par le pupitre (changement d'outil, G53), pas une cote du programme
-  const pt=function(r,f,a){ P.push({x:x,y:y,z:z,r:r?1:0,ln:ln,t:T,f:r?0:f,dw:attente,a:a?1:0}); attente=0; };
+  const pt=function(r,f,a){ if(mc.incl)return; P.push({x:mc.x,y:mc.y,z:mc.z,r:r?1:0,ln:mc.ln,t:mc.T,f:r?0:f,dw:attente,a:a?1:0}); attente=0; };
   const pause=function(s2){ // attente sur place (temporisation, changement d'outil) ; position encore inconnue : comptée au premier point
-    if(!(s2>0))return;
-    if(!P.length||x===null||y===null||z===null){ attente+=s2; return; }
-    P.push(Object.assign({},P[P.length-1],{ln:ln,t:T,r:0,dw:s2,a:1}));
+    if(!(s2>0)||mc.incl)return;
+    if(!P.length||mc.x===null||mc.y===null||mc.z===null){ attente+=s2; return; }
+    P.push(Object.assign({},P[P.length-1],{ln:mc.ln,t:mc.T,r:0,dw:s2,a:1}));
   };
-  const avance=function(){ return fTour?F*S:F; };
+  const avance=function(){ return mc.fTour?mc.F*mc.S:mc.F; };
   const coupe=function(){
     // contrôles d'un mouvement en avance
-    if(!(avance()>0))note('err','avance',fTour&&F>0?'Avance par tour (G95) sans vitesse de broche':'Déplacement en avance sans F : la machine s’arrête en alarme','f');
-    if(T===null)note('err','outil','Coupe sans outil appelé (T… M06)','t');
-    if(!sens)note('err','broche','Coupe broche arrêtée : il manque M03 (ou M04)','b'+T);
-    else if(!(S>0))note('err','broche','Coupe avec une vitesse de broche nulle (S)','s'+T);
-    if(corr!==40)note('att','correcteur','Correcteur de rayon G'+corr+' : trajet montré comme programmé, sans la correction de la table d’outils','g');
+    if(!(avance()>0))note('err','avance',mc.fTour&&mc.F>0?'Avance par tour (G95) sans vitesse de broche':'Déplacement en avance sans F : la machine s’arrête en alarme','f');
+    if(mc.T===null)note('err','outil','Coupe sans outil appelé (T… M06)','t');
+    if(!mc.sens)note('err','broche','Coupe broche arrêtée : il manque M03 (ou M04)','b'+mc.T);
+    else if(!(mc.S>0))note('err','broche','Coupe avec une vitesse de broche nulle (S)','s'+mc.T);
+    if(mc.corr!==40)note('att','correcteur','Correcteur de rayon G'+mc.corr+' : trajet montré comme programmé, sans la correction de la table d’outils','g');
   };
   const va=function(X,Y,Z,r){
+    if(mc.d0)note('err','correcteur','Déplacement avec D0 : la longueur de l’outil n’est pas prise en compte (il manque D1)','d0');
     // déplacement droit ; les axes encore inconnus prennent la cote d'arrivée (aucun trajet inventé)
-    const nx=X===null?x:X,ny=Y===null?y:Y; let nz=Z===null?z:Z;
-    const pos=x!==null&&y!==null&&z!==null;
-    x=nx; y=ny; z=nz;
-    if(x===null||y===null)return;
-    if(z===null){ z=zHaut; note('att','position','Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue','z'); }
+    const nx=X===null?mc.x:X,ny=Y===null?mc.y:Y; let nz=Z===null?mc.z:Z;
+    const pos=mc.x!==null&&mc.y!==null&&mc.z!==null;
+    mc.x=nx; mc.y=ny; mc.z=nz;
+    if(mc.x===null||mc.y===null)return;
+    if(mc.z===null){ mc.z=zHaut; note('att','position','Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue','z'); }
     if(!pos){ pt(1,0); if(!r)note('att','position','Le premier déplacement est en avance : point de départ inconnu','d'); if(!r)coupe(); return; }
     if(!r)coupe();
     pt(r,avance());
   };
-  const arc=function(cw,X,Y,Z,I,J,R,K){
-    if(plan!==17){ note('err','arc','Arc dans le plan G'+plan+' : non simulé, tracé en ligne droite','pl'); va(X,Y,Z,false); return; }
-    if(x===null||y===null||z===null){ note('err','arc','Arc sans point de départ connu','dep'); va(X,Y,Z,false); return; }
-    const a={x:x,y:y,z:z},b={x:X===null?x:X,y:Y===null?y:Y,z:Z===null?z:Z};
+  const arc=function(cw,X,Y,Z,I,J,R,K){ // K : pas (Fagor), tours en plus (Siemens, TURN)
+    if(mc.plan!==17){ note('err','arc','Arc dans le plan G'+mc.plan+' : non simulé, tracé en ligne droite','pl'); va(X,Y,Z,false); return; }
+    if(mc.x===null||mc.y===null||mc.z===null){ note('err','arc','Arc sans point de départ connu','dep'); va(X,Y,Z,false); return; }
+    const a={x:mc.x,y:mc.y,z:mc.z},b={x:X===null?mc.x:X,y:Y===null?mc.y:Y,z:Z===null?mc.z:Z};
     let c=null;
     if(R!==null){ c=pupCentre(a,b,{R:R,cw:cw}); if(!c)note('err','arc','Arc impossible : le rayon R est trop petit pour rejoindre le point d’arrivée (ou départ et arrivée confondus)','r'); }
     else if(I!==null||J!==null)c={i:I||0,j:J||0};
     else note('err','arc','Arc sans centre I J ni rayon R','c');
-    if(K!==null)note('att','arc','Hélice à plusieurs tours (pas K) : un seul tour est simulé','k');
+    if(K!==null)note('att','arc',mc.siemens?'Hélice à plusieurs tours (TURN) : un seul tour est simulé':'Hélice à plusieurs tours (pas K) : un seul tour est simulé','k');
     if(c){
       const r0=Math.hypot(c.i,c.j),r1=Math.hypot(b.x-a.x-c.i,b.y-a.y-c.j);
       if(!(r0>1e-6)){ note('err','arc','Arc de rayon nul','n'); c=null; }
@@ -178,13 +179,48 @@ function pupLire(texte,opt){
     if(!c){ va(X,Y,Z,false); return; }
     coupe();
     const q=faoArcSegs(a,{x:b.x,y:b.y,z:b.z,arc:{i:c.i,j:c.j,cw:cw}}),f=avance();
-    for(let k=0;k<q.length-1;k++){ x=q[k][0]; y=q[k][1]; z=q[k][2]; pt(0,f); }
-    x=b.x; y=b.y; z=b.z; pt(0,f); // arrivée exacte
+    for(let k=0;k<q.length-1;k++){ mc.x=q[k][0]; mc.y=q[k][1]; mc.z=q[k][2]; pt(0,f); }
+    mc.x=b.x; mc.y=b.y; mc.z=b.z; pt(0,f); // arrivée exacte
   };
+  const origine=function(w){
+    mc.wcs=w; wcsVus[w]=1;
+    if(Object.keys(wcsVus).length>1)note('att','origine','Plusieurs origines ('+Object.keys(wcsVus).join(', ')+') : toutes montrées sur la même pièce','w');
+  };
+  const haut=function(){ // la machine monte (changement d'outil, cote machine) : la fraise est montrée au-dessus, X Y gardés
+    if(mc.x!==null&&mc.y!==null){ mc.z=Math.max(zHaut,mc.z===null?-1/0:mc.z); pt(1,0,1); return true; }
+    return false;
+  };
+  const sigVars=function(){ return Object.keys(vars).map(function(k){ return k+vars[k]; }).join(); };
+  const finBloc=function(arret,fini){
+    // bloc exécuté ; à un arrêt, les valeurs tapées par l'opérateur prennent effet
+    bl.push({ln:mc.ln,p:P.length-1,e:etat(),s:arret});
+    if(arret==='M0'||arret==='M1'){
+      const n=mc.arretN++,vs={};
+      Object.keys(vars).forEach(function(k){ vs[k]=vars[k]; });
+      arrets.push({n:n,b:bl.length-1,ln:mc.ln,m:arret,vars:vs});
+      const q=saisies[n]; if(q)Object.keys(q).forEach(function(k){ vars[k]=+q[k]||0; });
+    }
+    if(fini){ mc.sens=0; mc.arros=false; mc.fin='M30'; }
+  };
+  const trop=function(){ // garde-fou d'une boucle qui ne finit pas
+    if(bl.length<=PUP_MAX_BLOCS)return false;
+    note('err','boucle','Programme arrêté : la boucle ne finit pas','m'); mc.fin='boucle'; return true;
+  };
+  const rend=function(){
+    if(mc.fin===null){ mc.ln=Math.max(0,lignes.length-1); if(P.length)note('att','fin','Le programme se termine sans M30','fin'); }
+    return {cn:mc.siemens?'siemens':'fagor',lignes:lignes,P:P,bl:bl,etats:etats,soucis:soucis,fin:mc.fin,arrets:arrets,vars:vars};
+  };
+  return Object.assign(mc,{lignes:lignes,P:P,bl:bl,arrets:arrets,vars:vars,zHaut:zHaut,note:note,etat:etat,pt:pt,pause:pause,coupe:coupe,va:va,arc:arc,
+    origine:origine,haut:haut,sigVars:sigVars,finBloc:finBloc,trop:trop,rend:rend});
+}
+function pupLire(texte,opt){
+  opt=opt||{};
+  const mc=pupMachine(texte,opt),lignes=mc.lignes,vars=mc.vars,zHaut=mc.zHaut;
+  const note=mc.note,etat=mc.etat,pause=mc.pause,va=mc.va,arc=mc.arc,sigVars=mc.sigVars;
   const percer=function(X,Y){
     // un trou du cycle modal : approche au plan de départ, plan de référence, course, retour (G98 / G99)
-    const C=cyc; if(X===null&&Y===null&&C.fait)return;
-    const z0=z===null?zHaut:C.z0;
+    const C=mc.cyc; if(X===null&&Y===null&&C.fait)return;
+    const z0=mc.z===null?zHaut:C.z0;
     C.fait=true;
     va(X,Y,null,true);
     const zr=C.Z===null?z0:C.Z;
@@ -200,17 +236,16 @@ function pupLire(texte,opt){
       pause(C.K);
       va(null,null,zr,true);
     }else{
-      va(null,null,abs?C.I:zr+C.I,false);
+      va(null,null,mc.abs?C.I:zr+C.I,false);
       pause(C.K);
       const lent=C.g===84||C.g===85;
-      if(C.g===84)sens=-sens;
+      if(C.g===84)mc.sens=-mc.sens;
       va(null,null,zr,!lent);
-      if(C.g===84)sens=-sens;
+      if(C.g===84)mc.sens=-mc.sens;
     }
-    if(retour98&&z0>zr+1e-9)va(null,null,z0,true);
+    if(mc.retour98&&z0>zr+1e-9)va(null,null,z0,true);
   };
   const boucles=[]; // $WHILE : {deb, tours, sig}
-  const sigVars=function(){ return Object.keys(vars).map(function(k){ return k+vars[k]; }).join(); };
   const fermeture=function(i,ouvre,ferme){ // ligne du $ENDWHILE / $ENDIF (ou $ELSE) qui va avec
     let p=0;
     for(let k=i+1;k<lignes.length;k++){
@@ -222,9 +257,9 @@ function pupLire(texte,opt){
     return -1;
   };
   let i=0;
-  for(;i<lignes.length&&fin===null;i++){
-    ln=i;
-    if(bl.length>PUP_MAX_BLOCS){ note('err','boucle','Programme arrêté : la boucle ne finit pas','m'); fin='boucle'; break; }
+  for(;i<lignes.length&&mc.fin===null;i++){
+    mc.ln=i;
+    if(mc.trop())break;
     let s=pupNettoie(lignes[i]);
     if(!s||s[0]==='%')continue;
     if(s[0]==='/'){ note('att','saut','Bloc optionnel « / » : exécuté ici ; sur la machine, il dépend de la touche de saut de bloc','s'); s=s.replace(/^\/\d*\s*/,''); }
@@ -233,8 +268,8 @@ function pupLire(texte,opt){
     let arret='',pasFini=false;
     if(s[0]==='#'){
       const m=/^#\s*([A-Z]+)\s*(.*)$/i.exec(s),k=m?m[1].toUpperCase():'';
-      if(k==='MSG'){ const t=/"([^"]*)"/.exec(s); msg=t?t[1]:''; }
-      else if(k==='HSC')hsc=!/OFF/i.test(m[2]);
+      if(k==='MSG'){ const t=/"([^"]*)"/.exec(s); mc.msg=t?t[1]:''; }
+      else if(k==='HSC')mc.hsc=!/OFF/i.test(m[2]);
       else if(k!=='FLUSH'&&k!=='WARNING'&&k!=='SLOPE')note('att','inconnu','Instruction #'+(k||s.slice(1,12))+' : pas simulée','#'+k);
     }else if(s[0]==='$'){
       const m=/^\$\s*([A-Z]+)\s*(.*)$/i.exec(s),k=m?m[1].toUpperCase():'',reste=m?m[2]:'';
@@ -248,7 +283,7 @@ function pupLire(texte,opt){
           else{
             const B=boucles[boucles.length-1],sig=sigVars();
             if(B&&B.deb===i){
-              if(B.sig===sig&&++B.tours>1){ note('att','boucle','La machine attend une correction ici : les valeurs actuelles ne la laissent pas continuer','w'+i); fin='attente'; }
+              if(B.sig===sig&&++B.tours>1){ note('att','boucle','La machine attend une correction ici : les valeurs actuelles ne la laissent pas continuer','w'+i); mc.fin='attente'; }
               B.sig=sig;
             }else boucles.push({deb:i,tours:0,sig:sig});
           }
@@ -274,22 +309,21 @@ function pupLire(texte,opt){
         const v=tx[0]==='['?pupCalc(tx,vars):+tx;
         if(v===null||!isFinite(v)){ note('err','inconnu','Valeur pas comprise : '+L+tx.slice(0,60)); continue; }
         if(L==='G'){
-          if(v===0||v===1||v===2||v===3){ mode=v; cyc=null; }
+          if(v===0||v===1||v===2||v===3){ mc.mode=v; mc.cyc=null; }
           else if(v===4)tempo=true;
-          else if(v===17||v===18||v===19)plan=v;
+          else if(v===17||v===18||v===19)mc.plan=v;
           else if(v===53)g53=true;
-          else if((v>=54&&v<=59)||v===159){ wcs='G'+v; wcsVus[wcs]=1;
-            if(Object.keys(wcsVus).length>1)note('att','origine','Plusieurs origines ('+Object.keys(wcsVus).join(', ')+') : toutes montrées sur la même pièce','w'); }
-          else if(v===70){ pouce=25.4; note('att','unite','Programme en pouces (G70)','p'); }
-          else if(v===71)pouce=1;
-          else if(v===80)cyc=null;
+          else if((v>=54&&v<=59)||v===159)mc.origine('G'+v);
+          else if(v===70){ mc.pouce=25.4; note('att','unite','Programme en pouces (G70)','p'); }
+          else if(v===71)mc.pouce=1;
+          else if(v===80)mc.cyc=null;
           else if(v===81||v===83||v===84||v===85)nouvCyc=v;
           else if(v===82){ nouvCyc=81; note('att','cycle','G82 : perçage à pas variable sur la 8065, simulé en une seule passe','82'); }
-          else if(v===90)abs=true; else if(v===91)abs=false;
-          else if(v===94)fTour=false; else if(v===95)fTour=true;
-          else if(v===98)retour98=true; else if(v===99)retour98=false;
-          else if(v===40||v===41||v===42)corr=v;
-          else if(v===500)hsc=false; else if(v===501)hsc=true;
+          else if(v===90)mc.abs=true; else if(v===91)mc.abs=false;
+          else if(v===94)mc.fTour=false; else if(v===95)mc.fTour=true;
+          else if(v===98)mc.retour98=true; else if(v===99)mc.retour98=false;
+          else if(v===40||v===41||v===42)mc.corr=v;
+          else if(v===500)mc.hsc=false; else if(v===501)mc.hsc=true;
           else if(PUP_G_NON[v])note('err','inconnu','G'+v+' ('+PUP_G_NON[v]+') : pas encore simulé, la suite peut différer de la machine','g'+v);
           else if(!PUP_G_NEUTRES[v])note('att','inconnu','G'+v+' : code inconnu du pupitre','g'+v);
           if(v===501){ V.$hsc=1; }
@@ -298,69 +332,61 @@ function pupLire(texte,opt){
           if(v===6)m6=true;
           else if(v===3||v===4)mAvant.push(v);
           else if(v===0||v===1||v===2||v===30||v===5||v===9)mApres.push(v);
-          else if(v===7||v===8)arros=true;
-          else if(v===19)sens=0;
+          else if(v===7||v===8)mc.arros=true;
+          else if(v===19)mc.sens=0;
           else if(!(v>=41&&v<=44))note('att','machine','M'+v+' : fonction propre à la machine, pas simulée','m'+v);
-        }else if(L==='F')F=v*pouce;
-        else if(L==='S')S=Math.abs(v);
-        else if(L==='T')Tpret=v;
-        else if(L==='D')D=v;
-        else if(L==='X'||L==='Y'||L==='Z'){ V[L]=v*pouce; mvt=true; }
+        }else if(L==='F')mc.F=v*mc.pouce;
+        else if(L==='S')mc.S=Math.abs(v);
+        else if(L==='T')mc.Tpret=v;
+        else if(L==='D')mc.D=v;
+        else if(L==='X'||L==='Y'||L==='Z'){ V[L]=v*mc.pouce; mvt=true; }
         else if(L==='I'||L==='J'||L==='R'||L==='K'||L==='Q')V[L]=v;
         else if(L==='A'||L==='B'||L==='C'||L==='U'||L==='V'||L==='W'){ if(!V.$hsc)note('err','axe','Axe '+L+' commandé : cette machine a trois axes, le mouvement n’est pas simulé','a'+L); }
         else if(L==='P')note('err','inconnu','Paramètre pas compris : P'+tx.slice(0,40));
         else if(!(V.$hsc&&(L==='E')))note('att','inconnu','Mot '+L+tx.slice(0,20)+' : inconnu du pupitre','mot'+L);
       }
-      mAvant.forEach(function(v){ sens=v===3?1:-1; });
+      mAvant.forEach(function(v){ mc.sens=v===3?1:-1; });
       if(m6){
-        if(Tpret===null)note('att','outil','M06 sans numéro d’outil T','m6');
-        else T=Tpret;
-        sens=0; cyc=null; mAvant.forEach(function(v){ sens=v===3?1:-1; });
+        if(mc.Tpret===null)note('att','outil','M06 sans numéro d’outil T','m6');
+        else mc.T=mc.Tpret;
+        mc.sens=0; mc.cyc=null; mAvant.forEach(function(v){ mc.sens=v===3?1:-1; });
         // la machine part changer l'outil : la fraise est montrée au-dessus, X Y gardés
-        if(x!==null&&y!==null){ const h=Math.max(zHaut,z===null?-1/0:z); z=h; pt(1,0,1); }else z=null;
+        if(!mc.haut())mc.z=null;
         pause(+opt.chgt);
       }
       if(V.$hsc){ /* A E J : réglages du lissage */ }
       else if(tempo){ const k=V.K!==undefined?V.K:0; if(k>0)pause(k); else note('att','inconnu','G4 sans durée K','g4'); }
       else{
-        A=function(l,c){ return V[l]===undefined?null:(abs?V[l]:(c===null?0:c)+V[l]); };
-        if((nouvCyc||cyc)&&(V.Q!==undefined||(V.R!==undefined&&(nouvCyc||cyc.g)!==84)))note('att','cycle','Réglage R ou Q du cycle G'+(nouvCyc||cyc.g)+' : pas simulé','rq');
+        A=function(l,c){ return V[l]===undefined?null:(mc.abs?V[l]:(c===null?0:c)+V[l]); };
+        if((nouvCyc||mc.cyc)&&(V.Q!==undefined||(V.R!==undefined&&(nouvCyc||mc.cyc.g)!==84)))note('att','cycle','Réglage R ou Q du cycle G'+(nouvCyc||mc.cyc.g)+' : pas simulé','rq');
         if(g53){
           note('att','position','Position machine (G53) : la fraise est montrée au-dessus de la pièce','53');
-          if(V.Z!==undefined&&x!==null&&y!==null){ z=Math.max(zHaut,z===null?-1/0:z); pt(1,0,1); }
-        }else if(nouvCyc||cyc){
+          if(V.Z!==undefined)mc.haut();
+        }else if(nouvCyc||mc.cyc){
           if(nouvCyc){
             // plan de départ : hauteur de l'outil au moment où le cycle commence
             const u=function(l){ return V[l]===undefined?null:V[l]; };
-            cyc={g:nouvCyc,z0:z===null?zHaut:z,Z:V.Z===undefined?null:A('Z',z),I:u('I')===null?null:u('I')*pouce,J:u('J'),K:u('K')||0,fait:false};
-            etat(); percer(A('X',x),A('Y',y));
+            mc.cyc={g:nouvCyc,z0:mc.z===null?zHaut:mc.z,Z:V.Z===undefined?null:A('Z',mc.z),I:u('I')===null?null:u('I')*mc.pouce,J:u('J'),K:u('K')||0,fait:false};
+            etat(); percer(A('X',mc.x),A('Y',mc.y));
           }else if(V.X!==undefined||V.Y!==undefined||V.Z!==undefined||V.I!==undefined){
-            if(V.Z!==undefined)cyc.Z=A('Z',z); if(V.I!==undefined)cyc.I=V.I*pouce; if(V.J!==undefined)cyc.J=V.J; if(V.K!==undefined)cyc.K=V.K;
-            if(V.X!==undefined||V.Y!==undefined)percer(A('X',x),A('Y',y));
+            if(V.Z!==undefined)mc.cyc.Z=A('Z',mc.z); if(V.I!==undefined)mc.cyc.I=V.I*mc.pouce; if(V.J!==undefined)mc.cyc.J=V.J; if(V.K!==undefined)mc.cyc.K=V.K;
+            if(V.X!==undefined||V.Y!==undefined)percer(A('X',mc.x),A('Y',mc.y));
           }
         }else if(mvt||V.I!==undefined||V.J!==undefined){
-          if(mode<2)['I','J','K','R','Q'].forEach(function(l){ if(V[l]!==undefined)note('att','inconnu','Mot '+l+' sans effet dans un déplacement droit','mot'+l); });
-          if(mode===2||mode===3)arc(mode===2,A('X',x),A('Y',y),A('Z',z),
-            V.I===undefined?null:V.I*pouce,V.J===undefined?null:V.J*pouce,V.R===undefined?null:V.R*pouce,V.K===undefined?null:V.K*pouce);
-          else if(mvt)va(A('X',x),A('Y',y),A('Z',z),mode===0);
+          if(mc.mode<2)['I','J','K','R','Q'].forEach(function(l){ if(V[l]!==undefined)note('att','inconnu','Mot '+l+' sans effet dans un déplacement droit','mot'+l); });
+          if(mc.mode===2||mc.mode===3)arc(mc.mode===2,A('X',mc.x),A('Y',mc.y),A('Z',mc.z),
+            V.I===undefined?null:V.I*mc.pouce,V.J===undefined?null:V.J*mc.pouce,V.R===undefined?null:V.R*mc.pouce,V.K===undefined?null:V.K*mc.pouce);
+          else if(mvt)va(A('X',mc.x),A('Y',mc.y),A('Z',mc.z),mc.mode===0);
         }
       }
       mApres.forEach(function(v){
-        if(v===5)sens=0; else if(v===9)arros=false;
+        if(v===5)mc.sens=0; else if(v===9)mc.arros=false;
         else if(v===0)arret='M0'; else if(v===1)arret='M1';
         else{ arret='M30'; pasFini=true; }
       });
     }
-    bl.push({ln:ln,p:P.length-1,e:etat(),s:arret});
-    if(arret==='M0'||arret==='M1'){
-      const n=arretN++,vs={};
-      Object.keys(vars).forEach(function(k){ vs[k]=vars[k]; });
-      arrets.push({n:n,b:bl.length-1,ln:ln,m:arret,vars:vs});
-      const q=saisies[n]; if(q)Object.keys(q).forEach(function(k){ vars[k]=+q[k]||0; });
-    }
-    if(pasFini){ sens=0; arros=false; fin='M30'; }
+    mc.finBloc(arret,pasFini);
   }
-  if(fin===null){ ln=Math.max(0,lignes.length-1); if(P.length)note('att','fin','Le programme se termine sans M30','fin'); }
-  return {lignes:lignes,P:P,bl:bl,etats:etats,soucis:soucis,fin:fin,arrets:arrets,vars:vars};
+  return mc.rend();
 }
 function pupFr(v,d){ return String(+(+v).toFixed(d===undefined?3:d)).replace('.',','); }
