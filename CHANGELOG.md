@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1149 versions**, de `2026-09-28b` à `V1.38.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1150 versions**, de `2026-09-28b` à `V1.38.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 **1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
@@ -13513,3 +13513,11 @@ Fred : « on fait les install sous mac toujours ? », « mon mac ? », puis « n
 - **tools/livrer.cjs** : étape mac-lancer, la fabrication part sur le Mac mini pendant que le PC fait Windows, le site et le fichier autonome ; étape mac, elle est attendue puis posée et signée sur le PC (la clé secrète ne va pas sur le Mac). Mac mini injoignable ou en échec : secours chez GitHub (application-mac.yml), comme avant.
 - **Limite** : sur le Mac mini l'application n'est pas lancée pour vérification (pas d'écran par SSH), contrairement au passage GitHub.
 - L'application ne change pas. Fichiers : tools/mac-mini.cjs, tools/livrer.cjs ; test_mac_mini.
+
+## V1.38.4 - Ébauche 3D répartie : arcs faussés dans un morceau de niveau (22/12/2026)
+
+Trouvé par la suite complète de la livraison (test_fao_multicoeur), avant toute publication de la V1.38.2.
+
+- **Cause** : le morceau de parcours rendu par une couche (V1.38.2) partageait ses arcs avec le parcours que ce worker continuait de retoucher (arrondis, découpes) ; le centre d'un arc pouvait donc arriver faux à l'assemblage (fraise plate, 1 mouvement sur 1022 dans l'exemple du test).
+- **Correction** : les mouvements d'un morceau sont copiés arc compris, à l'enregistrement comme à la reprise (`nivCopie`). Parcours de nouveau identiques au calcul dans un seul worker.
+- Fichiers : 88-fao-90-ebauche3d ; test_fao_multicoeur (inchangé, c'est lui qui l'a vu).

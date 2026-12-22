@@ -3540,6 +3540,8 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // Hauteur du rapide entre la fin d'un niveau (q) et le début du suivant (p, niveau L) : matière de
   // la pièce sous le disque le long du trajet + 5 mm (faoHelixSpot, comme pathMatTop de faoSpiralLevel),
   // au moins la liaison basse du niveau, au plus le plan de sécurité ; hors zone de l'opération : sécurité.
+  // copie d'un mouvement, arc compris : la suite du calcul retouche les arcs sur place (arrondis, découpes)
+  const nivCopie=function(m){const c=Object.assign({},m);if(c.arc&&typeof c.arc==='object')c.arc=Object.assign({},c.arc);return c;};
   const niveauRaccordZ=function(q,p,L){
     try{
       const zs=zCalc(L.z),rL=D/2+(L.radial||0),tv=o.remPlan?secu:Math.min(secu,L.top+5);
@@ -3570,7 +3572,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     const hold=indep?moves.splice(0):null,cA0=chunkAt.length;
     if(indep)chunkAt[cA0-1]=0;
     try{
-      if(pret){for(let i=0;i<pret.length;i++)moves.push(Object.assign({},pret[i]));continue;}
+      if(pret){for(let i=0;i<pret.length;i++)moves.push(nivCopie(pret[i]));continue;}
     // Entrée depuis z+pas (rainure du dessus déjà ouverte, descente en avance
     // plongée) : l'hélice ne refait jamais toute la hauteur depuis la sécu.
     const zFrom=Math.min(secu,L.z+ap);
@@ -3683,7 +3685,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
       }
     }
     }finally{
-      if(kN&&faoNivPart){const src=[];for(let i=0;i<moves.length;i++)if(moves[i]!==depMk)src.push(Object.assign({},moves[i]));faoGeoMemo.set(kN,src);}
+      if(kN&&faoNivPart){const src=[];for(let i=0;i<moves.length;i++)if(moves[i]!==depMk)src.push(nivCopie(moves[i]));faoGeoMemo.set(kN,src);}
       if(indep){
         const lvl=moves.splice(0);
         const q=hold[hold.length-1];

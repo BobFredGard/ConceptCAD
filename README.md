@@ -15,11 +15,11 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.38.3** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.38.4** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.38.3 : application Mac fabriquée sur notre Mac** — la livraison ne dépend plus de la file d'attente de GitHub ; l'application elle-même ne change pas.
 >
-> **V1.38.2 : ébauche 3D, un cœur par niveau** — avec une fraise torique ou boule en Escargot, chaque niveau est calculé par un cœur différent : 20 à 30 % de temps en moins, même parcours ([FAO](docs/manuel/fao.md)).
+> **V1.38.2 et V1.38.4 : ébauche 3D, un cœur par niveau** — avec une fraise torique ou boule en Escargot, chaque niveau est calculé par un cœur différent : 20 à 30 % de temps en moins, même parcours ([FAO](docs/manuel/fao.md)).
 >
 > **V1.38.1 : approche plus sûre en incliné** — au Siemens 3+2, après un pivotement du plateau, la fraise va droit au-dessus de l'entrée au lieu de repasser par la fin de l'opération précédente.
 >
