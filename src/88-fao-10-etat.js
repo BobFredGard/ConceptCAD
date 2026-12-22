@@ -238,9 +238,10 @@ function faoSanitiseOps(s){
       if(op.c3d)op.c3d=true; else delete op.c3d; // V0.26.4 : parcours 3D (absent = plan)
     }else ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','penteTour','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     if(!(op.type==='contour'&&op.strat==='profil'))delete op.sautVide;
+    if(!faoSeulOps(op)||(op.seul!=='eb'&&op.seul!=='fin'))delete op.seul; // V1.35.11 : ébauche uniquement / finition uniquement
     // V1.35.10 : contrôle de cote — au contour sur profil seulement ; réglages absents = valeurs proposées
     if(!(op.type==='contour'&&op.strat==='profil')||!op.ctrl){ delete op.ctrl; delete op.ctrlStop; delete op.ctrlVar; delete op.ctrlMax; delete op.ctrlKeep; if(!op.finDe)delete op.ctrlE; }
-    else{ op.ctrl=true; if(op.ctrlStop!=='m1')delete op.ctrlStop; if(!op.ctrlKeep)delete op.ctrlKeep; else op.ctrlKeep=true; }
+    else{ op.ctrl=true; if(op.ctrlStop!=='m0')delete op.ctrlStop; if(!op.ctrlKeep)delete op.ctrlKeep; else op.ctrlKeep=true; }
     if(op.type==='rough3d'||faoPocketAdapt(op)){const mp=+op.minipasses;op.minipasses=isFinite(mp)&&mp>0?Math.min(50,Math.round(mp)):0;
       // V0.38.0 : mini-passes « seulement sur les pentes » — absent = partout
       // (documents existants : ni champ ni changement de clé)
@@ -345,7 +346,7 @@ function faoSanitiseOps(s){
    de plus. Recopiée à chaque faoRoot : ses réglages ne se changent que dans l'ébauche. */
 const FAO_FIN_GARDE={id:1,on:1,toolId:1,finDe:1,finFond:1,finTool:1,cut:1,stale:1,geoDiag:1,restDiag:1,
   expr:1,pname:1,exprErr:1,hidden:1,nom:1,name:1};
-const FAO_FIN_SANS=['finitParois','finitN','finitProf','finitFond','minipassesMode','marcheMaxi','brut','restIgn','restMarge','laisse','geoBlocked'];
+const FAO_FIN_SANS=['seul','finitParois','finitN','finitProf','finitFond','minipassesMode','marcheMaxi','brut','restIgn','restMarge','laisse','geoBlocked'];
 /* CONTOUR (profil d'arêtes) + FRAISE DE FINITION (onglet Finition de la fiche) : même principe.
    Passe de finition active = op.fin > 0 (surépaisseur laissée par l'ébauche). Sans op.finTool :
    la même fraise fait la finition en fin d'opération (comme avant). Avec : le contour s'arrête à
@@ -364,6 +365,20 @@ function faoCtrlLibre(s,op){
   const pris={};((s&&s.ops)||[]).forEach(function(o){ if(o&&o!==op&&!o.finDe&&o.ctrl)pris[faoCtrlIdx(o)]=1; });
   let n=1;while(pris[n]&&n<40)n++;
   return n;
+}
+/* V1.35.11 — ÉBAUCHE UNIQUEMENT / FINITION UNIQUEMENT (Fred, 22/12 : « dans tous les onglets Finition, 2 cases à
+   cocher […] l'une annule l'autre […] pouvoir faire l'ébauche ou que la finition », « aucune des 2 cases cochée,
+   l'ébauche se fait puis la finition »). op.seul = 'eb' | 'fin' (absent = tout), sur le Contour (profil), le
+   Trochoïdal et l'Ébauche 3D. Avec une fraise de finition (opération liée) : l'une des deux opérations sort de
+   la séquence (faoOpsSeq) — l'autre garde son parcours, rien à régénérer. Même fraise : le calcul ne sort que
+   la partie voulue (88-fao-50, 89-fao-trochoidale). Quand tout se fait, un arrêt optionnel M1 sépare
+   l'ébauche de la finition dans le programme (88-fao-60). */
+function faoSeulOps(op){ return !!op&&!op.finDe&&(faoContourProfil(op)||op.type==='troch'||op.type==='rough3d'); }
+function faoSeul(op){ return (faoSeulOps(op)&&(op.seul==='eb'||op.seul==='fin'))?op.seul:''; }
+function faoSeulSaute(job,op){
+  if(!op)return false;
+  if(op.finDe){ const P=((job&&job.ops)||[]).find(function(q){ return q&&q.id===op.finDe; }); return !!P&&faoSeul(P)==='eb'; }
+  return faoSeul(op)==='fin'&&faoFinPere(op);
 }
 function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&op.finTool&&+op.fin>0); }
 /* V1.35.9 — TROCHOÏDAL + FRAISE DE FINITION (onglet Finition de la fiche) : même principe. Il y a une finition

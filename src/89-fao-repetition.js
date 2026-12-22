@@ -280,7 +280,7 @@ function faoOpsSeq(job){
         if(vus.indexOf(src)<0&&vus.length<64)dev(top,src,L,vus.concat([src]));
         return;
       }
-      if(src.on===false)return;
+      if(src.on===false||faoSeulSaute(job,src))return;
       // repère propre (3+2) : copies géométriques impossibles → copies sans déplacement seules
       const M=src.frame?L.filter(function(x){ return !faoXfGeo(x); }):L;
       M.forEach(function(xf,k){ out.push({op:src,xf:xf,pat:top,k:k,n:M.length}); });
@@ -290,6 +290,7 @@ function faoOpsSeq(job){
     if(!op||op.on===false)return;
     if(faoPatternOwner(job,op))return;
     if(faoIsPattern(op)){ dev(op,op,[null],[op]); return; }
+    if(faoSeulSaute(job,op))return; // V1.35.11 : ébauche uniquement / finition uniquement
     out.push({op:op,xf:null});
   });
   return faoSeqOrder(job,out);

@@ -214,7 +214,7 @@ function faoCtrlPlan(moves,prev0,lim){
 function faoCtrlArret(post,V,lim,stop,op,job,n){
   // lignes de l'arrêt : message, arrêt, relecture de la variable, limite (arrêt redemandé hors limite)
   const fag=post.kind==='fagor', L=String(+(+lim).toFixed(3)), e=String(+faoCtrlE(op).toFixed(3));
-  const m1=stop==='m1';
+  const m1=stop!=='m0'; // V1.35.11 : M1 (arrêt optionnel) par défaut, M0 sur demande
   if(fag){
     return ['#MSG["MESURER (RESTE '+e+' PAR PAROI) - CORRECTION '+V+' : + = ENLEVER PLUS"]',
       m1?'M01':'M00',
@@ -371,7 +371,7 @@ function faoPost(job,postId){
   {
     const vus={};
     (job.ops||[]).forEach(function(o){
-      if(!o||o.on===false||!faoCtrlOn(o)||faoContourFinAutre(o))return;
+      if(!o||o.on===false||!faoCtrlOn(o)||faoContourFinAutre(o)||faoSeul(o)==='eb'||faoSeulSaute(job,o))return;
       const V=faoCtrlVarNom(post,o);
       if(vus[V]){ if(vus[V]!==o.id)warns.push('Contrôle de cote : la variable '+V+' sert à deux opérations — donnez un numéro différent à chacune'); return; }
       vus[V]=o.id||1;
@@ -409,7 +409,11 @@ function faoPost(job,postId){
     if(gi>0){ nc(CO.off);
       if(hscCur){ nc('G500'); hscCur=null; } // post Fusion : HSC coupé avant le dégagement du changement d'outil
       if(c800&&swUsed&&swCur!=='0,0,0')faoPostLines(post.swivelRetract,{}).forEach(nc); // plan incliné : retrait machine
-      else nc('G0 Z'+faoFmtXYZ(retrPrev-oz)); }
+      else nc('G0 Z'+faoFmtXYZ(retrPrev-oz));
+      // V1.35.11 : arrêt optionnel M1 entre l'ébauche et sa finition à la fraise de finition (avant le changement d'outil)
+      const q0=(g.blocks[0]||{}).op;
+      if(q0&&q0.finDe){ cmt('ARRET OPTIONNEL AVANT LA FINITION'); faoPostLines(post.spindleStop||(fag?'M05':'M5'),{}).forEach(nc); nc(fag?'M01':'M1'); }
+    }
     if(c800)swCur=null; // V0.89.0 : plan recommandé après CHAQUE changement d'outil, à plat compris (post Fusion)
     fCur=null;
     retrPrev=retrCur;
@@ -444,6 +448,18 @@ function faoPost(job,postId){
           if(hW)nc(hW);
           hscCur=hW;
         }
+      }
+      // V1.35.11 : finition liée faite avec la même fraise que ce qui précède — arrêt optionnel M1 avant elle
+      if(bInG>0&&b.op&&b.op.finDe&&!(b.k>0)){
+        cmt('ARRET OPTIONNEL AVANT LA FINITION');
+        const zr=Math.max(faoClearAbs(b.op,job),prev?+prev.z:-1/0);
+        if(prev&&+prev.z<zr-1e-9){ nc('G0 Z'+faoFmtXYZ(zr-OZ)); prev={x:prev.x,y:prev.y,z:zr}; }
+        if(cool)nc(CO.off);
+        faoPostLines(post.spindleStop||(fag?'M05':'M5'),{}).forEach(nc);
+        nc(fag?'M01':'M1');
+        faoPostLines(post.spindle,{S:sCur}).forEach(nc);
+        if(cool)nc(cool);
+        fCur=null;
       }
       bInG++;
       cmt(faoOpLabel(b.op,job)+(b.n>1?(' - copie '+(b.k+1)+'/'+b.n+(b.xf?' ('+b.xf.lab+')':'')):''));
@@ -647,18 +663,37 @@ function faoPost(job,postId){
         ctStop=sq.moves.findIndex(function(q){ return !q.r&&(q.ctl===2||q.ctl===-2); });
         while(ctStop>0&&sq.moves[ctStop-1].r)ctStop--;
       }
+      // pause : remontée au dégagement, arrosage et broche arrêtés, lignes de l'arrêt, puis tout repart
+      const pause=function(lignes){
+        const zr=Math.max(faoClearAbs(b.op,job),prev?+prev.z:-1/0);
+        if(prev&&+prev.z<zr-1e-9){ nc('G0 Z'+faoFmtXYZ(zr-oz)); prev={x:prev.x,y:prev.y,z:zr}; }
+        if(hscCur)nc('G500');
+        if(cool)nc(CO.off);
+        faoPostLines(post.spindleStop||(fag?'M05':'M5'),{}).forEach(nc);
+        lignes.forEach(nc);
+        faoPostLines(post.spindle,{S:sCur}).forEach(nc);
+        if(cool)nc(cool);
+        if(hscCur)nc(hscCur);
+        fCur=null;
+      };
+      // V1.35.11 : arrêt optionnel M1 entre l'ébauche et la finition faite par la même fraise (mouvements m.fi :
+      // tour de finition du contour, finition à part du trochoïdal) — pas avec le contrôle de cote, qui a son arrêt
+      let m1Stop=-1;
+      if(!CV&&b.op&&!b.op.finDe){
+        const jf=sq.moves.findIndex(function(q){ return !q.r&&q.fi; });
+        if(jf>0&&sq.moves.slice(0,jf).some(function(q){ return !q.r; })){ m1Stop=jf; while(m1Stop>0&&sq.moves[m1Stop-1].r)m1Stop--; }
+      }
       sq.moves.forEach(function(m0,mi){
-        if(mi===ctStop){
-          const zr=Math.max(faoClearAbs(b.op,job),prev?+prev.z:-1/0);
-          if(prev&&+prev.z<zr-1e-9){ nc('G0 Z'+faoFmtXYZ(zr-oz)); prev={x:prev.x,y:prev.y,z:zr}; }
-          if(hscCur)nc('G500');
-          if(cool)nc(CO.off);
-          faoPostLines(post.spindleStop||(fag?'M05':'M5'),{}).forEach(nc);
-          faoCtrlArret(post,CV,faoCtrlMax(b.op),b.op.ctrlStop,b.op,job,++ctrlN).forEach(nc);
-          faoPostLines(post.spindle,{S:sCur}).forEach(nc);
-          if(cool)nc(cool);
-          if(hscCur)nc(hscCur);
-          fCur=null;
+        if(mi===ctStop)pause(faoCtrlArret(post,CV,faoCtrlMax(b.op),b.op.ctrlStop,b.op,job,++ctrlN));
+        if(mi===m1Stop){
+          const p0=prev;
+          cmt('ARRET OPTIONNEL AVANT LA FINITION');
+          pause([fag?'M01':'M1']);
+          if(!m0.r&&p0&&prev&&+p0.z<+prev.z-1e-9){ // finition enchaînée sans rapide : retour au point quitté, la fin en avance
+            if(+p0.z+1<+prev.z-1e-9)nc('G0 Z'+faoFmtXYZ(+p0.z+1-oz));
+            nc('G1 Z'+faoFmtXYZ(+p0.z-oz)+fw(FP));
+            prev=p0;
+          }
         }
         // V1.3.18 : correcteur d'outil (alésage fraisé) — G41 / G40 et point programmé
         const m=faoCompProg(m0,prev), CW=m0.cmp?m0.cmp+' ':'';

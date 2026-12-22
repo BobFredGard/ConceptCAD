@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1135 versions**, de `2026-09-28b` à `V1.35.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1136 versions**, de `2026-09-28b` à `V1.35.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13356,3 +13356,15 @@ Fred : « Est-il possible d'arrêter un programme à des moments précis ? », �
 - Les contours sans cette case ne changent pas : rien à régénérer.
 - Écriture vérifiée dans les manuels (Siemens 840D sl Fundamentals / Job Planning 03/2013, Fagor 8065 Programming Ref. 2102) ; pas encore essayée sur machine.
 - Fichiers : 89-fao-contour, 88-fao-60-postprocesseurs, 88-fao-10-etat, 88-fao-50-caches-dispatch, 89-fao-repetition, PostPro (ctrlVar0, spindleStop) ; test_fao_contour_controle ; manuel FAO, README.
+
+## V1.35.11 - Onglets Finition : « Ébauche uniquement », « Finition uniquement », arrêt M1 entre les deux (22/12/2026)
+
+Fred : « M0 -> Case à cocher », « M1 par défaut », « j'aimerais ajouter dans tous les onglets Finition, 2 cases à cocher : Ebauche uniquement, Finition uniquement, l'une annule l'autre ; l'idée est de pouvoir faire l'ébauche ou que la finition », puis « le M1 est toujours actif, puisqu'il faut le déclencher manuellement ; aucune des 2 cases cochée, l'ébauche se fait puis la finition ».
+
+- **Deux cases dans l'onglet Finition du Contour, du Trochoïdal et de l'Ébauche 3D** : *Ébauche uniquement* et *Finition uniquement* ; cocher l'une décoche l'autre. Aucune : l'ébauche se fait, puis la finition, comme avant.
+- **Avec une fraise de finition** (opération liée) : l'une des deux opérations sort simplement du programme, de l'aperçu et de la simulation ; aucun parcours à régénérer.
+- **Avec la même fraise** : Contour et Trochoïdal ne calculent que la partie voulue. Ébauche 3D : *Ébauche uniquement* retire « Finir parois » et « Finir le fond » ; *Finition uniquement* demande une fraise de finition (ce peut être la même fraise), la case est grisée sinon.
+- **Arrêt optionnel M1 entre l'ébauche et la finition**, toujours écrit quand les deux se font : avant le changement d'outil de la finition liée, ou, avec la même fraise, après une remontée (arrosage et broche coupés, puis relancés). Il n'agit que si « arrêt optionnel » est enclenché au pupitre. Avec la même fraise, il est écrit pour le tour de finition du Contour et la finition à part du Trochoïdal (fond, paliers) ; pas pour l'Ébauche 3D ni la finition du Trochoïdal faite niveau par niveau, où ébauche et finition sont mêlées.
+- **Contrôle de cote** : l'arrêt est un **M1 par défaut** ; une case **M0 (arrêt à chaque pièce)** remplace la liste.
+- Un contour ou un trochoïdal calculé avant cette version reçoit son M1 après régénération ; rien d'autre ne change dans leurs parcours.
+- Fichiers : 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-60-postprocesseurs, 89-fao-contour, 89-fao-trochoidale, 89-fao-repetition, 88-fao-80-interface ; test_fao_finition_seule, test_fao_contour_controle ; manuel FAO, README.

@@ -11903,4 +11903,14 @@ correction gardée	correction kept
 Garder la correction d’une pièce à l’autre	Keep the correction from one part to the next
 Variable {} de la machine, en mm par paroi : + enlève plus de matière, − en laisse. Le premier tour laisse {} mm sur la paroi ; le dernier en enlève autant, plus la correction	Machine variable {}, in mm per wall: + removes more material, − leaves some. The first lap leaves {} mm on the wall; the last removes as much, plus the correction
 Correction gardée : remettez {} à zéro à la main quand vous changez de fraise ou de pièce	Correction kept: reset {} to zero by hand when you change cutter or part
+Décoché : arrêt optionnel M1 — la machine ne s’arrête que si « arrêt optionnel » est enclenché au pupitre (première pièce, puis de temps en temps). Coché : M0 — le programme s’arrête à chaque pièce	Unticked: optional stop M1 — the machine only stops when “optional stop” is switched on at the control panel (first part, then now and then). Ticked: M0 — the program stops at every part
+arrêt M0	M0 stop
+M0 (arrêt à chaque pièce)	M0 (stop at every part)
+Ébauche uniquement	Roughing only
+Le programme ne fait que l’ébauche : elle s’arrête à la surépaisseur, la finition n’est pas écrite. Décocher les deux cases : l’ébauche se fait, puis la finition	The program only does the roughing: it stops at the stock allowance, the finishing is not written. Untick both boxes: roughing is done, then finishing
+Finition uniquement	Finishing only
+Le programme ne fait que la finition (l’ébauche a déjà été faite). Décocher les deux cases : l’ébauche se fait, puis la finition	The program only does the finishing (the roughing has already been done). Untick both boxes: roughing is done, then finishing
+Finition uniquement : choisissez d’abord une fraise de finition (ce peut être la même fraise)	Finishing only: first choose a finishing cutter (it can be the same cutter)
+Aucune des deux : l’ébauche se fait, puis la finition. Un arrêt optionnel M1 les sépare dans le programme (il n’agit que si « arrêt optionnel » est enclenché au pupitre)	Neither: roughing is done, then finishing. An optional stop M1 separates them in the program (it only acts when “optional stop” is switched on at the control panel)
+Hors du programme : « Ébauche uniquement » ou « Finition uniquement » est cochée dans l’onglet Finition	Left out of the program: “Roughing only” or “Finishing only” is ticked in the Finishing tab
 `;

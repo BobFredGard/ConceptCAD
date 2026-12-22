@@ -201,7 +201,9 @@ function* faoGenTrochIt(mesh,o){
   const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);
     if(cur&&!m.arc&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;
     if(Mt&&cur&&!m.r&&Math.abs(m.z-zMt)<1e-6&&Math.abs(cur.z-zMt)<1e-6)mtTaille(cur,m);
+    if(fiCur&&!m.r)m.fi=1;
     moves.push(m);cur=m;};
+  let fiCur=0; // V1.35.11 : mouvements de la finition faite à part (arrêt optionnel M1 avant, dans le programme)
   const centers=[],cKey=new Set();
   const addCenter=function(x,y,ex){const k=Math.round(x*1e4)+','+Math.round(y*1e4);if(cKey.has(k))return;cKey.add(k);centers.push(ex?{x:x,y:y,ex:1}:{x:x,y:y});};
   const horsBrut=function(x,y){ // distance d'un point hors de la grille au brut (0 : on ne sait pas, matière)
@@ -217,6 +219,7 @@ function* faoGenTrochIt(mesh,o){
   let etroit=0;
   for(let pi=0;pi<phases.length;pi++){
     const ph=phases[pi],z=ph.z,li=ph.rough?pi:-1;
+    fiCur=(!ph.rough&&!finSeul)?1:0;
     const zm=(!ph.rough||li===0)?Math.max(brutTop,ztop):levels[li-1]; // dessus de la matière de cette passe
     const zApp=Math.min(secu,Math.max(z,zm)+1);
     // --- la pièce à ce niveau : section exacte (noyau), sinon section du maillage ; + îlot à protéger
@@ -1045,7 +1048,9 @@ function faoTrochMoves(op,job,base){
   const tl=faoToolById(job,op.toolId);
   const plat=(tl&&tl.kind==='ball')?0:D-2*Math.min(D/2,Math.max(0,(tl&&tl.kind==='bull')?(+tl.cornerR||0):0));
   const mv=faoGenTroch(am&&am.mesh,{toolD:D,secu:base.secu,ztop:+op.ztop,zbot:+op.zbot,
-    finSeul:!!op.finDe,finAutre:faoTrochFinAutre(op),eb:op.finDe?faoTrochEb(op,job):null,plat:plat,
+    // V1.35.11 : ébauche uniquement / finition uniquement avec la même fraise
+    finSeul:!!op.finDe||(faoSeul(op)==='fin'&&!faoTrochFinAutre(op)),finAutre:faoTrochFinAutre(op)||faoSeul(op)==='eb',
+    eb:op.finDe?faoTrochEb(op,job):((faoSeul(op)==='fin'&&!faoTrochFinAutre(op))?faoTrochEbDe(op,job):null),plat:plat,
     radial:RA.radial-CC,axial:RA.axial,loop:Z.loop,side:Z.side,extra:Z.extra,isl:Z.isl,
     cfg:faoTrCfg(op,D,+op.ztop-+op.zbot),shapes:faoPiShapes(job),frame:F,brutTop:brutTop,depart:faoOpDepart(op),rest:rest,
     stockBox:(job&&job.stock&&faoStockValid(job.stock)&&faoStockShape(job)==='box'&&!op.frame)?job.stock:null});
@@ -1054,7 +1059,9 @@ function faoTrochMoves(op,job,base){
 }
 // Fraise et réglages des boucles, vus par l'opération liée de finition : {D, radial, pas, fin}
 function faoTrochEb(op,job){
-  const P=((job&&job.ops)||[]).find(function(q){return q&&q.id===op.finDe;});
+  return faoTrochEbDe(((job&&job.ops)||[]).find(function(q){return q&&q.id===op.finDe;}),job);
+}
+function faoTrochEbDe(P,job){
   if(!P)return null;
   const t=faoToolById(job,P.toolId);
   const D=(typeof faoOpToolD==='function')?faoOpToolD(P,t):((t&&+t.d>0)?+t.d:10);
@@ -1178,6 +1185,7 @@ function faoTrochRows(d,setup,op){
       (C.fond>0?'Les boucles s’arrêtent à l’épaisseur laissée au fond ; cette fraise fait ensuite le fond : opération suivante de la liste.':
         'Les boucles s’arrêtent à l’épaisseur laissée aux parois ; cette fraise fait ensuite les parois : opération suivante de la liste.')));
   }
+  if(C.finPass||C.fond>0)faoSeulRows(d,setup,op); // V1.35.11 : ébauche uniquement / finition uniquement
   const r3=faoRow();
   r3.appendChild(faoLab('Reste à la fin · Parois'));r3.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1,'Surépaisseur laissée sur les parois à la fin de l’opération, finition comprise (mm). 0 = parois à la cote.'));
   r3.appendChild(faoLab('Fond'));r3.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,'Surépaisseur laissée au fond à la fin de l’opération, finition comprise (mm). 0 = fond à la cote.'));

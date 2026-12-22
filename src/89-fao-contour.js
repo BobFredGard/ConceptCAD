@@ -99,7 +99,7 @@ function faoGenContourProfil(mesh,loop0,o){
   const ctlE=(o.ctrl&&isFinite(+o.ctrlE)&&+o.ctrlE>0)?+o.ctrlE:0;
   const ctlSeul=ctlE>0&&!!o.ctrlSeul&&!(fin>0);
   const ctlFin=ctlE>0&&fin>0&&!o.finAutre;
-  let tagCur=0;
+  let tagCur=0,fiCur=0; // fiCur (V1.35.11) : tour de finition — arrêt optionnel M1 avant, dans le programme
   const offs=[];for(let k=nR-1;k>=0;k--)offs.push(dFin+fin+k*aeR+(ctlSeul?ctlE:0));
   // sens : avalant = matière à DROITE de l'avance (broche M3, G41)
   const climb=o.sens!=='opp';
@@ -143,7 +143,7 @@ function faoGenContourProfil(mesh,loop0,o){
   const zClear=Math.min(secu,Math.max(ztop,zbot)+2);
   const rnd=function(v){return Math.round(v*10000)/10000;};
   let cur=null,runEnd=null;
-  const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);if(tagCur&&!m.r)m.ctl=tagCur;moves.push(m);cur=m;};
+  const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);if(tagCur&&!m.r)m.ctl=tagCur;if(fiCur&&!m.r)m.fi=1;moves.push(m);cur=m;};
   // côté libre d'un point de passe (normale vers l'extérieur de la matière)
   // t = tangente unitaire de l'avance ; avalant : matière à droite, libre à gauche
   const freeN=function(t){ return climb?[-t[1],t[0]]:[t[1],-t[0]]; };
@@ -310,12 +310,13 @@ function faoGenContourProfil(mesh,loop0,o){
   if((fin>0&&!o.finAutre)||ctlSeul){
     const zf=zbot+RA.axial;
     if(ctlFin){ // passe de mesure : approche par le dégagement (jamais enchaînée au niveau d'avant)
-      runEnd=null;tagCur=1;
+      runEnd=null;tagCur=1;fiCur=1;
       passAt(dFin+ctlE).forEach(function(run){emitRun(run,zf,dFin+ctlE);});
     }
     if(ctlFin||ctlSeul){ runEnd=null;tagCur=climb?2:-2;diag.ctrl={e:ctlE}; } // remontée : arrêt du programme ici
+    if(!ctlSeul&&!o.ctrlSeul)fiCur=1;
     passAt(dFin).forEach(function(run){emitRun(run,zf,dFin);});
-    tagCur=0;
+    tagCur=0;fiCur=0;
   }
   if(cur)push({r:1,x:cur.x,y:cur.y,z:secu});
   return moves;
@@ -556,6 +557,7 @@ function faoContourRows(d,setup,op){
       if(op.finTool)d.appendChild(faoHelp('Un tour à pleine hauteur avec cette fraise : opération suivante de la liste.'));
     }
     if(!slot)faoCtrlRows(d,setup,op); // V1.35.10 : contrôle de cote avant la dernière passe
+    if(!slot)faoSeulRows(d,setup,op); // V1.35.11
   }
   d.appendChild(faoH('Côté et sens'));
   const rS=faoRow();
@@ -659,11 +661,12 @@ function faoCtrlRows(d,setup,op){
   const V=faoCtrlVarNom(post,op);
   const e=String(+((+op.fin)/2).toFixed(3)).replace('.',',');
   const r1=faoRow();
-  r1.appendChild(faoLab('Arrêt'));
-  r1.appendChild(faoSel([
-    ['m0','Toujours (M0)','Le programme s’arrête à chaque pièce.'],
-    ['m1','Si demandé (M1)','Le programme ne s’arrête que si « arrêt optionnel » est enclenché au pupitre : première pièce, puis de temps en temps.']],
-    op.ctrlStop==='m1'?'m1':'m0',function(v){ if(v==='m1')op.ctrlStop='m1'; else delete op.ctrlStop; },'Arrêt du programme avant le dernier tour.'));
+  const c0=document.createElement('input'); c0.type='checkbox'; c0.checked=op.ctrlStop==='m0';
+  c0.title='Décoché : arrêt optionnel M1 — la machine ne s’arrête que si « arrêt optionnel » est enclenché au pupitre (première pièce, puis de temps en temps). '+
+    'Coché : M0 — le programme s’arrête à chaque pièce.';
+  c0.onchange=function(){ faoSnapshot('arrêt M0'); if(c0.checked)op.ctrlStop='m0'; else delete op.ctrlStop; faoChanged(); };
+  r1.appendChild(c0);
+  r1.appendChild(faoLab('M0 (arrêt à chaque pièce)'));
   r1.appendChild(faoLab('correction n°'));
   r1.appendChild(faoNum(faoCtrlIdx(op),function(v){ op.ctrlVar=Math.max(1,Math.min(40,Math.round(v)||1)); },36,1,
     'Rang de la variable de correction : chaque opération contrôlée du programme a le sien. La variable de la machine est rappelée dessous.'));
@@ -682,4 +685,23 @@ function faoCtrlRows(d,setup,op){
   d.appendChild(r2);
   d.appendChild(faoHelp('Variable '+V+' de la machine, en mm par paroi : + enlève plus de matière, − en laisse. Le premier tour laisse '+e+' mm sur la paroi ; le dernier en enlève autant, plus la correction.'));
   if(op.ctrlKeep)d.appendChild(faoHelp('Correction gardée : remettez '+V+' à zéro à la main quand vous changez de fraise ou de pièce.'));
+}
+// V1.35.11 : cases « Ébauche uniquement » / « Finition uniquement » des onglets Finition (Contour, Trochoïdal,
+// Ébauche 3D) — l'une annule l'autre ; aucune = ébauche puis finition (src/88-fao-10-etat.js faoSeul)
+function faoSeulRows(d,setup,op,finPossible){
+  const su=faoSeul(op);
+  const r=faoRow();
+  const mk=function(val,lab,tip,off){
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=su===val; cb.title=tip;
+    if(off){ cb.disabled=true; cb.title=off; }
+    cb.onchange=function(){ faoSnapshot(lab.toLowerCase());
+      if(cb.checked)op.seul=val; else delete op.seul;
+      faoFinSync(setup); faoChanged(); };
+    r.appendChild(cb); r.appendChild(faoLab(lab));
+  };
+  mk('eb','Ébauche uniquement','Le programme ne fait que l’ébauche : elle s’arrête à la surépaisseur, la finition n’est pas écrite. Décocher les deux cases : l’ébauche se fait, puis la finition.');
+  mk('fin','Finition uniquement','Le programme ne fait que la finition (l’ébauche a déjà été faite). Décocher les deux cases : l’ébauche se fait, puis la finition.',
+    finPossible===false?'Finition uniquement : choisissez d’abord une fraise de finition (ce peut être la même fraise).':null);
+  d.appendChild(r);
+  if(!su)d.appendChild(faoHelp('Aucune des deux : l’ébauche se fait, puis la finition. Un arrêt optionnel M1 les sépare dans le programme (il n’agit que si « arrêt optionnel » est enclenché au pupitre).'));
 }

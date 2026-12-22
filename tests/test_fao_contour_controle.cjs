@@ -53,7 +53,13 @@ const vm=require('vm');
       const i1=m1.indexOf(p1[p1.length-1]),i2=m1.indexOf(p2[0]);
       A(i2>i1+1&&m1.slice(i1+1,i2).every(function(m){return m.r;}),'remontée entre les deux passes');
       A(p2[0].ctl===2,'avalant : matière à droite (ctl 2)');
-      // --- 3. programme Siemens
+      // --- 3. programme Siemens (case M0 cochée : arrêt à chaque pièce)
+      const gd=faoPost(s).code;
+      A(/^M1$/m.test(gd)&&!/^M0$/m.test(gd.split('CTRL1:')[0]),'par défaut : arrêt optionnel M1');
+      const c0=all(fiche(c)).find(function(n){return n.tagName==='INPUT'&&n.type==='checkbox'&&/M0/.test(n.title||'');});
+      A(!!c0&&!c0.checked,'fiche : case M0 présente, décochée');
+      c0.checked=true;c0.onchange();
+      A(c.ctrlStop==='m0','case M0 cochée');
       const gs=faoPost(s),G=gs.code.split('\\n');
       const at=function(re,from){for(let i=from||0;i<G.length;i++)if(re.test(G[i]))return i;return -1;};
       const iZ=at(/^R50=0$/),iM5=at(/^M5$/),iM0=at(/^M0$/),iSt=at(/^STOPRE$/,iM0),iIf=at(/^IF ABS\\(R50\\)<=0\\.3 GOTOF CTRL1OK$/),iOk=at(/^CTRL1OK:$/),iS=at(/^S\\d+ M3$/,iOk);
@@ -105,11 +111,11 @@ const vm=require('vm');
       A(Math.abs(h0.min-3)<0.003&&Math.abs(hP.min-2.95)<0.003&&hP.arcErr<0.003,'Fagor : P150 = 0 → cote, +0,05 → 0,05 de plus ('+h0.min.toFixed(4)+' '+hP.min.toFixed(4)+')');
       // --- 5. correction gardée, arrêt optionnel, clé de parcours
       const kA=faoOpMovesKey(c,s);
-      c.ctrlKeep=true;c.ctrlStop='m1';c.ctrlVar=3;c.ctrlMax=0.5;faoSanitiseOps(s);
+      c.ctrlKeep=true;delete c.ctrlStop;c.ctrlVar=3;c.ctrlMax=0.5;faoSanitiseOps(s);
       const gk=faoPost(s).code;
       A(!/^R52=0$/m.test(gk)&&/VALEUR GARDEE/.test(gk)&&/^M1$/m.test(gk)&&/IF ABS\\(R52\\)<=0\\.5 GOTOF/.test(gk),'gardée : R52 jamais remise à zéro, M1, limite 0,5');
       A(faoOpMovesKey(c,s)===kA,'arrêt, numéro, limite, « garder » : parcours inchangé (rien à régénérer)');
-      delete c.ctrlKeep;delete c.ctrlStop;delete c.ctrlMax;c.ctrlVar=1;
+      delete c.ctrlKeep;c.ctrlStop='m0';delete c.ctrlMax;c.ctrlVar=1;
       // --- 6. autre fraise de finition
       c.finTool='T2';faoFinSync(s);faoSanitiseOps(s);
       const f=s.ops[1];

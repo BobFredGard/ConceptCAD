@@ -15,9 +15,9 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.35.10** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.35.11** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
-> **V1.35.10 : Contour, contrôle de cote** — la finition en deux tours : après le premier, **le programme s'arrête**, vous mesurez, vous entrez l'écart dans **une variable de la machine** (R50 Siemens, P150 Fagor), et le dernier tour se fait avec cette correction ; elle peut être gardée pour une série de pièces ([FAO](docs/manuel/fao.md)).
+> **V1.35.10 et V1.35.11 : contrôle de cote, ébauche ou finition seule** — Contour : la finition en deux tours ; après le premier, **le programme s'arrête** (M1, ou M0 au choix), vous mesurez, vous entrez l'écart dans **une variable de la machine** (R50 Siemens, P150 Fagor), et le dernier tour se fait avec cette correction, qui peut être gardée pour une série. Onglets Finition du Contour, du Trochoïdal et de l'Ébauche 3D : cases **Ébauche uniquement** / **Finition uniquement**, et un **arrêt optionnel M1** entre les deux quand tout se fait ([FAO](docs/manuel/fao.md)).
 >
 > **V1.35.9 : Trochoïdal, onglet Finition** — parois en un ou plusieurs tours, **fond repris à la cote**, paliers en Z, et une **fraise de finition** au choix (opération « Finition du trochoïdal » juste après) ([FAO](docs/manuel/fao.md)).
 >

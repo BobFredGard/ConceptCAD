@@ -981,6 +981,8 @@ function faoRenderTree(){
           +(off?' isoff':'')+(hid?' ishid':'')+(struck?' struck':'');
         d.title='Clic = fiche dans le panneau droit · double-clic sur le nom = renommer · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
           +(hid?' — traces masquées dans la 3D (opération toujours active)':'');
+        // V1.35.11 : « Ébauche uniquement » / « Finition uniquement » — l'opération écartée reste dans la liste, estompée
+        if(!off&&faoSeulSaute(s,op)){ d.style.opacity='0.55'; d.title='Hors du programme : « Ébauche uniquement » ou « Finition uniquement » est cochée dans l’onglet Finition.'; }
         const eye=document.createElement('span');
         eye.textContent=off?'○':'●';
         eye.className='eye '+(off?'off':'on');
@@ -1925,6 +1927,7 @@ function faoOpCardElement(setup,op,i){
         (faoRA(op).axial>1e-9?' + le fond (Fond = '+faoRA(op).axial+' mm laissé)':' (fond à 0 : parois seules)')+
         ' — opération suivante de la liste.'));
     }
+    if(op.type==='rough3d'&&(op.finitParois||op.finitFond||op.finTool))faoSeulRows(d,setup,op,!!op.finTool); // V1.35.11 : ébauche uniquement / finition uniquement
     // 2026-10-07-002 : PROFONDEURS DE FINITION — la « dernière passe » ne
     // racle la colonne que sur la hauteur de DENT ; mur > dent = N cotes
     // (haut-bas)/N vers le haut. 1 par defaut = comportement unique (documents
