@@ -259,6 +259,7 @@ const SUITES = [
   'test_mac_mini', // application Mac fabriquée sur le Mac mini, GitHub en secours
   'test_fao_apercu_apres_modif', // réglage modifié : panneau d'abord, tracés redessinés ensuite
   'test_fao_quatre_points', // vérification du 22/12 : les quatre points réglés
+  'test_fao_poche_ilots_finition', // onglet Finition de la poche à îlots
   'test_derivee',
   'test_mini_liste_parametres',
   'test_soustraction_faces_tangentes',

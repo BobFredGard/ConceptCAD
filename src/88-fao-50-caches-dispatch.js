@@ -44,13 +44,14 @@ function faoOpSig(op){
   if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
   if(faoContourFinAutre(op))o._finAutre=1; // contour : la finition part dans l'opération liée (autre fraise)
   if(faoTrochFinAutre(op))o._finAutre=1; // V1.35.9 : trochoïdal, idem
+  if(faoPocketIslFinAutre(op))o._finAutre=1; // V1.39.0 : poche à îlots, idem
   if(faoFinPere(op)){ delete o.ctrl; delete o.ctrlF; } // V1.35.14 : mesure faite par l'opération liée
   // V1.38.9 : sauf réglage d'avant resté dans le fichier (parois ou fond finis par la fraise d'ébauche) : là le parcours en dépend
   if(faoFinPere(op)&&!(op.finitParois||op.finitFond))delete o.seul; // V1.35.11 : avec une fraise de finition, « uniquement » ne change que la séquence
   // V1.38.9 : finition 3D avec mesure du fond — la correction maxi sert à repérer les pieds de paroi (faoCtrlEtiquettes3D)
   if(op&&op.finDe&&faoFin3D(op)&&faoCtrlFOn(op)&&Math.abs(faoCtrlMax(op)-0.3)>1e-9)o._ctrlMax=faoCtrlMax(op);
   // V1.35.12 : passes de finition faites par l'opération liée : hors de la clé de l'ébauche
-  if(op&&!op.finDe&&(faoFin3D(op)||faoContourFinAutre(op)))['finMurN','finFondN','finMurs','finFd','finMeme','finPaliers'].forEach(function(k){ delete o[k]; });
+  if(op&&!op.finDe&&(faoFin3D(op)||faoContourFinAutre(op)||faoPocketIslFinAutre(op)))['finMurN','finFondN','finMurs','finFd','finMeme','finPaliers'].forEach(function(k){ delete o[k]; });
   if(op&&!op.finDe&&!faoParoisOn(op)&&!faoContourProfil(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —

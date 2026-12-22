@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1156 versions**, de `2026-09-28b` à `V1.38.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1157 versions**, de `2026-09-28b` à `V1.39.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13581,3 +13581,15 @@ Fred : « mets à jour le Readme, surtout la partie avec les versions cachées, 
 - Sous « Version actuelle », le README ne montre plus que la nouveauté la plus récente ; les douze autres sont passées en tête de « Nouveautés des versions précédentes » (à déplier), dans le même ordre.
 - **Automatique** : `node build.js` le refait à chaque fabrication (`rangerReadme`, tools/docs-version.cjs) — il suffit d'écrire la nouveauté du jour en haut ; `node build.js --check` (donc `npm run ci`) refuse un README où il en reste plusieurs.
 - L'application ne change pas. test_docs_version (7 contrôles de plus).
+
+## V1.39.0 - Poche à îlots : onglet Finition (22/12/2026)
+
+Fred : « Les poches à îlots mériteraient bien leur onglet Finition… », puis « Oui ». Le même onglet que le Contour, le Trochoïdal et l'Ébauche 3D (« Tous les onglets Finition doivent avoir le même visage »).
+
+- **Parois** et **Fond**, en nombre de passes × épaisseur. Le vidage laisse de lui-même le total (parois, îlots, fond et paliers) ; le fond est ensuite repris à la cote sur toute la poche et sur chaque palier, puis les parois et les îlots sont finis par des tours, zone par zone, en autant de paliers en Z que demandé.
+- **Fraise de finition** : la même, ou une autre — opération liée « Finition de la poche à îlots », juste après, avec changement d'outil. **Ébauche puis finition / Ébauche seule / Finition seule**, arrêt optionnel M1 entre les deux.
+- **Mesure après la 1re passe**, parois et fond : arrêt, variable de correction au pupitre, dernière passe corrigée (mêmes règles que le Contour).
+- Comment : le calcul de la poche est rejoué sur ce que l'étape d'avant a laissé (`o.deja`), en « tours seuls » pour les parois (`o.tours`) ; les entrées du fond partent 1 mm au-dessus de la matière restante, celles des tours descendent dans le vidé. Réglages : ceux du Contour (`fin`, `finMurN`, `finFondEp`, `finFondN`, `finPaliers`, `finTool`).
+- **Rien ne change pour une poche déjà réglée** : sans case cochée dans l'onglet, le parcours est le même au mouvement près, sa clé aussi (rien à régénérer).
+- Limite connue : dans un angle très fermé (paroi et palier à moins d'un diamètre), la descente d'un tour de finition peut se faire tout près de la paroi, en avance d'entrée.
+- Fichiers : 89-fao-poche-ilots, 88-fao-10-etat, 88-fao-50-caches-dispatch, 89-fao-finition-onglet, 88-fao-80-interface, 02-langue-en ; test_fao_poche_ilots_finition (33 contrôles).

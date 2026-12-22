@@ -1579,14 +1579,14 @@ function faoFinCardElement(setup,op,i){
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
   const P=(setup.ops||[]).find(function(o){ return o&&o.id===op.finDe; });
-  const ct=op.type==='contour',tr=op.type==='troch';
+  const ct=op.type==='contour',tr=op.type==='troch',pIl=op.type==='pocketisl'; // V1.39.0 : poche à îlots
   const r=faoRow();
   const tt=document.createElement('span');
   tt.className='fao-opnum';
   tt.textContent=(i+1)+'. ↳ '+faoOpShortLabel(op); // V1.5.20 : nom choisi
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P){ P.finTool=v; delete P.finMeme; } op.toolId=v; delete op.cut; faoFinSync(setup); },
-    ct?'Fraise de finition du contour':(tr?'Fraise de finition du trochoïdal':'Fraise de finition de l’ébauche 3D')));
+    ct?'Fraise de finition du contour':pIl?'Fraise de finition de la poche à îlots':(tr?'Fraise de finition du trochoïdal':'Fraise de finition de l’ébauche 3D')));
   if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
   else if(op.stale===true){
     const w=document.createElement('span');
@@ -1596,7 +1596,7 @@ function faoFinCardElement(setup,op,i){
     w.onclick=function(){ faoRegenOpStream(setup.id,op.id); };
     r.appendChild(w);
   }
-  r.appendChild(faoMini('✕',function(){ if(P){ delete P.finTool; delete P.finMeme; } faoFinSync(setup); },ct?'Retirer cette opération : la finition se fait avec la fraise du contour':tr?'Retirer cette opération : la finition se fait avec la fraise du trochoïdal':'Retirer la finition de l’ébauche (plus de fraise de finition)'));
+  r.appendChild(faoMini('✕',function(){ if(P){ delete P.finTool; delete P.finMeme; } faoFinSync(setup); },ct?'Retirer cette opération : la finition se fait avec la fraise du contour':pIl?'Retirer cette opération : la finition se fait avec la fraise de la poche':tr?'Retirer cette opération : la finition se fait avec la fraise du trochoïdal':'Retirer la finition de l’ébauche (plus de fraise de finition)'));
   d.appendChild(r);
   d.appendChild(faoOpNomRow(op)); // V1.5.20
   const pi=P?(setup.ops.indexOf(P)+1):0;

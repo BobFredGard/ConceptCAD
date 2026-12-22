@@ -11861,6 +11861,9 @@ Finition du trochoïdal	Trochoidal finishing
 Finition du trochoïdal {} -> {}	Trochoidal finishing {} -> {}
 Fraise de finition du trochoïdal	Trochoidal finishing cutter
 Retirer cette opération : la finition se fait avec la fraise du trochoïdal	Remove this operation: finishing is done with the trochoidal cutter
+Finition de la poche à îlots {} -> {}	Island pocket finishing {} -> {}
+Fraise de finition de la poche à îlots	Island pocket finishing cutter
+Retirer cette opération : la finition se fait avec la fraise de la poche	Remove this operation: finishing is done with the pocket cutter
 Faite après le trochoïdal{}, avec cette fraise : le fond à sa cote, par des tours qui s'élargissent du milieu vers les parois, puis les parois à la cote ({} tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition	Done after the trochoidal{}, with this cutter: the floor to size, by turns widening from the middle to the walls, then the walls to size ({} turn(s)). Zone, heights, stock to leave: set in the trochoidal, Finishing tab
 Faite après le trochoïdal{}, avec cette fraise : le fond à sa cote, par des tours qui s'élargissent du milieu vers les parois. Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition	Done after the trochoidal{}, with this cutter: the floor to size, by turns widening from the middle to the walls. Zone, heights, stock to leave: set in the trochoidal, Finishing tab
 Faite après le trochoïdal{}, avec cette fraise : les parois à la cote ({} tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition	Done after the trochoidal{}, with this cutter: the walls to size ({} turn(s)). Zone, heights, stock to leave: set in the trochoidal, Finishing tab
