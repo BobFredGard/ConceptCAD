@@ -528,8 +528,9 @@ function faoPost(job,postId){
         // V0.61.0 : approche du premier trou par le dégagement, comme toute opération
         if(prev&&!toB&&DC.holes&&DC.holes.length){
           const zA=faoClearAbs(b.op,job);
-          nc('G0 Z'+faoFmtXYZ(Math.max(zA,+prev.z)-oz));
-          nc('G0 X'+faoFmtXYZ(+DC.holes[0].x-ox)+' Y'+faoFmtXYZ(+DC.holes[0].y-oy));
+          const zD='Z'+faoFmtXYZ(Math.max(zA,+prev.z)-oz),xD='X'+faoFmtXYZ(+DC.holes[0].x-ox),yD='Y'+faoFmtXYZ(+DC.holes[0].y-oy);
+          if(swJust)g0(xD,yD,zD); // V1.37.1 : après le dégagement machine, X Y en haut puis Z, jamais de traversée au plan de sécurité
+          else{ nc('G0 '+zD); nc('G0 '+xD+' '+yD); }
         }
         if(fag&&tapLH)nc('M04');
         (DC.holes||[]).forEach(function(H){
@@ -713,7 +714,8 @@ function faoPost(job,postId){
         // V0.61.0 : rapides déjà normalisés par faoSeqSafe (dégagement + liaisons).
         const X=KE?faoCtrlMot('X',m.x-ox,KE.k[0],CV,fag):'X'+faoFmtXYZ(m.x-ox), Y=KE?faoCtrlMot('Y',m.y-oy,KE.k[1],CV,fag):'Y'+faoFmtXYZ(m.y-oy);
         const Zv=function(z){ return (CF&&m0.ctz===2)?faoCtrlMot('Z',z-oz,-1,CF,fag):'Z'+faoFmtXYZ(z-oz); }, Z=Zv(m.z); // + = plus profond
-        if(m.r){ nc('G0 '+X+' '+Y+' '+Z); first=true; }
+        if(!m.r)swJust=false;
+        if(m.r){ g0(X,Y,Z); first=true; } // V1.37.1 : après le dégagement machine, X Y en haut puis Z (Fred : « Oui en 2 temps alors ! »)
         else if(m.g0){ nc('G0 '+X+' '+Y+' '+Z); first=false; } // V1.7.4 : retour en rapide au fond (pas de plongée après)
         else if(m.lk){ nc('G1 '+X+' '+Y+' '+Z+fw(FL)); first=false; }
         else if(m.arc&&KE&&KE.lin){ // arc dont les bouts ne restent pas sur un même cercle une fois décalés : en cordes

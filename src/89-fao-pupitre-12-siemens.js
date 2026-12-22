@@ -351,6 +351,8 @@ function pupLireSiemens(texte,opt){
         if(xMach&&(X!==null||Y!==null)){
           if(mc.mode===0&&Z!==null&&mc.z!==null&&Z<mc.z-1e-6&&!mc.incl)
             note('att','position','Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau','biais');
+          else if(mc.mode===0&&Z===null&&mc.z!==null&&mc.z<zHaut-1e-6&&!mc.incl)
+            note('att','position','Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau','biais2');
           xMach=false;
         }
         va(X,Y,Z,mc.mode===0);

@@ -62,6 +62,7 @@ const r=vm.runInContext(`(function(){
   R=L(T+'G0 X0 Y0 Z100','G0 SUPA Z600 D0','G0 X5 Y5 Z2','M30'); A(ks(R,'correcteur')==='6','D1 oublié après SUPA … D0 '+sk(R));
   R=L(T+'G0 X0 Y0 Z100','G1 Z-3 F100','G0 SUPA X-200','M30'); A(ks(R,'position')==='6','SUPA X sans remonter '+sk(R));
   R=L(T+'G0 X0 Y0 Z100','G0 SUPA Z600','G0 SUPA X-200','G0 X5 Y5 Z2','M30'); A(ks(R,'position')==='7','retour en biais depuis une position machine '+sk(R));
+  R=L(T+'G0 X0 Y0 Z100','G0 SUPA Z600','G0 SUPA X-200','G0 Z2','G0 X5 Y5','M30'); A(ks(R,'position')==='8','traversée en bas depuis une position machine '+sk(R));
   R=L(T+'G0 X0 Y0 Z100','CYCLE800(1,"TABLE",0,27,0,0,0,0,30,0,0,0,0,1,,1)','G0 X50 Y50 Z-40','CYCLE800(1,"TABLE",0,27,0,0,0,0,0,0,0,0,0,1,,1)','G0 X1','M30');
   A(ks(R,'plan')==='5'&&!R.P.some(p=>p.x===50)&&fin(R).x===1,'plan incliné : dit, et trajet non inventé '+sk(R));
   // 3. programme de ConceptCAD relu, contre le programme Fagor du même posage
@@ -76,6 +77,9 @@ const r=vm.runInContext(`(function(){
   ['siemens630','siemens1520'].forEach(m=>{
     S.machine=m; const code=faoPost(S).code; R=pupLireSiemens(code,pupOptions(S)); const q=pupSequence(R,S);
     A(!R.soucis.length&&R.fin==='M30'&&R.cn==='siemens',m+' : programme ConceptCAD entièrement compris '+sk(R));
+    // V1.37.1 : après chaque dégagement machine + CYCLE800, X Y d'abord (en haut), puis Z seul
+    const Lc=code.split('\\n'),iC=Lc.map((l,i)=>/^CYCLE800/.test(l)&&i>12&&!/^(G0 SUPA|M)/.test(Lc[i+1]||'M')?i:-1).filter(i=>i>=0); // (après chaque outil)
+    A(iC.length>=2&&iC.every(i=>/^G0 X\\S+ Y\\S+( F\\S+)?$/.test(Lc[i+1])&&/^G0 Z\\S+$/.test(Lc[i+2])),m+' : approche en deux temps après chaque changement d’outil, '+iC.length+' fois');
     const po=R=>coupe(R).filter(p=>p.t===S.tools[0].num);
     A(po(R).length>20&&proche(po(R),po(Rf))&&proche(po(Rf),po(R)),m+' : poche identique au programme Fagor ('+po(R).length+' points)');
     A([[10,10,25],[90,10,25],[10,70,30]].every(h=>pr(Math.min(...coupe(R).filter(p=>pr(p.x+faoOriginPoint(S)[0],h[0])&&pr(p.y+faoOriginPoint(S)[1],h[1])).map(p=>p.z)),Math.min(...coupe(Rf).filter(p=>pr(p.x+faoOriginPoint(S)[0],h[0])&&pr(p.y+faoOriginPoint(S)[1],h[1])).map(p=>p.z)))),m+' : perçages au même fond que le Fagor');

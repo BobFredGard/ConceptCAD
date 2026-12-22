@@ -11999,6 +11999,7 @@ Décalage {} : pris en compte ; l’écran montre les cotes depuis l’origine p
 G4 sans durée (F ou S)	G4 without a duration (F or S)
 Déplacement machine en X Y (SUPA) sans remontée : la fraise est encore à Z{}, sous le dessus du brut	Machine move in X Y (SUPA) without retracting: the cutter is still at Z{}, below the top of the stock
 Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau	Z descent in the same block as X Y, coming back from a machine position (SUPA): the cutter arrives at an angle, watch the clamps and the vice
+Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau	Crossing in X Y after the Z descent, coming back from a machine position (SUPA): watch the clamps and the vice
 Mot K sans effet dans un arc du plan G17	Word K has no effect in a G17 arc
 Saut vers {} : étiquette introuvable	Jump to {}: label not found
 IF sans ENDIF	IF without ENDIF

@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.37.0';
+const APP_VER='V1.37.1';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13070,6 +13070,7 @@ Décalage {} : pris en compte ; l’écran montre les cotes depuis l’origine p
 G4 sans durée (F ou S)	G4 without a duration (F or S)
 Déplacement machine en X Y (SUPA) sans remontée : la fraise est encore à Z{}, sous le dessus du brut	Machine move in X Y (SUPA) without retracting: the cutter is still at Z{}, below the top of the stock
 Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau	Z descent in the same block as X Y, coming back from a machine position (SUPA): the cutter arrives at an angle, watch the clamps and the vice
+Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau	Crossing in X Y after the Z descent, coming back from a machine position (SUPA): watch the clamps and the vice
 Mot K sans effet dans un arc du plan G17	Word K has no effect in a G17 arc
 Saut vers {} : étiquette introuvable	Jump to {}: label not found
 IF sans ENDIF	IF without ENDIF
@@ -87915,8 +87916,9 @@ function faoPost(job,postId){
         // V0.61.0 : approche du premier trou par le dégagement, comme toute opération
         if(prev&&!toB&&DC.holes&&DC.holes.length){
           const zA=faoClearAbs(b.op,job);
-          nc('G0 Z'+faoFmtXYZ(Math.max(zA,+prev.z)-oz));
-          nc('G0 X'+faoFmtXYZ(+DC.holes[0].x-ox)+' Y'+faoFmtXYZ(+DC.holes[0].y-oy));
+          const zD='Z'+faoFmtXYZ(Math.max(zA,+prev.z)-oz),xD='X'+faoFmtXYZ(+DC.holes[0].x-ox),yD='Y'+faoFmtXYZ(+DC.holes[0].y-oy);
+          if(swJust)g0(xD,yD,zD); // V1.37.1 : après le dégagement machine, X Y en haut puis Z, jamais de traversée au plan de sécurité
+          else{ nc('G0 '+zD); nc('G0 '+xD+' '+yD); }
         }
         if(fag&&tapLH)nc('M04');
         (DC.holes||[]).forEach(function(H){
@@ -88100,7 +88102,8 @@ function faoPost(job,postId){
         // V0.61.0 : rapides déjà normalisés par faoSeqSafe (dégagement + liaisons).
         const X=KE?faoCtrlMot('X',m.x-ox,KE.k[0],CV,fag):'X'+faoFmtXYZ(m.x-ox), Y=KE?faoCtrlMot('Y',m.y-oy,KE.k[1],CV,fag):'Y'+faoFmtXYZ(m.y-oy);
         const Zv=function(z){ return (CF&&m0.ctz===2)?faoCtrlMot('Z',z-oz,-1,CF,fag):'Z'+faoFmtXYZ(z-oz); }, Z=Zv(m.z); // + = plus profond
-        if(m.r){ nc('G0 '+X+' '+Y+' '+Z); first=true; }
+        if(!m.r)swJust=false;
+        if(m.r){ g0(X,Y,Z); first=true; } // V1.37.1 : après le dégagement machine, X Y en haut puis Z (Fred : « Oui en 2 temps alors ! »)
         else if(m.g0){ nc('G0 '+X+' '+Y+' '+Z); first=false; } // V1.7.4 : retour en rapide au fond (pas de plongée après)
         else if(m.lk){ nc('G1 '+X+' '+Y+' '+Z+fw(FL)); first=false; }
         else if(m.arc&&KE&&KE.lin){ // arc dont les bouts ne restent pas sur un même cercle une fois décalés : en cordes
@@ -120216,6 +120219,8 @@ function pupLireSiemens(texte,opt){
         if(xMach&&(X!==null||Y!==null)){
           if(mc.mode===0&&Z!==null&&mc.z!==null&&Z<mc.z-1e-6&&!mc.incl)
             note('att','position','Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau','biais');
+          else if(mc.mode===0&&Z===null&&mc.z!==null&&mc.z<zHaut-1e-6&&!mc.incl)
+            note('att','position','Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau','biais2');
           xMach=false;
         }
         va(X,Y,Z,mc.mode===0);

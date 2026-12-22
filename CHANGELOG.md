@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1143 versions**, de `2026-09-28b` à `V1.37.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1144 versions**, de `2026-09-28b` à `V1.37.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13448,3 +13448,13 @@ Fred : « Simulation pupitre Fagor et Siemens » ; après le Fagor : « Tu as fi
 - **Trouvé, non modifié** : au Siemens 5 axes, après le dégagement SUPA et le CYCLE800 à plat, le premier rapide d'un fraisage descend en X Y Z dans le même bloc (l'approche en deux temps de V0.99.10 ne sert qu'aux perçages et aux plans inclinés). L'arrivée reste au plan de dégagement. Le pupitre le signale.
 - Tests : test_fao_pupitre_siemens (46 contrôles), test_fao_mesure_fond (programmes Siemens à deux corrections relus). Aucun parcours, aucun programme exporté ne change.
 - Fichiers : 89-fao-pupitre-10-lecteur, 89-fao-pupitre-12-siemens, 89-fao-pupitre-20-controle, 89-fao-pupitre-30-interface, 97-interface-moderne, 97-interface-fiches-dessins, 02-langue-en.
+
+## V1.37.1 - Siemens : approche en deux temps après chaque changement d'outil
+
+Fred, sur l'approche en biais trouvée par le pupitre : « Tu penses qu'il y a un risque de collision XYZ ensemble? », puis « Oui en 2 temps alors! ».
+
+- **Cause** : après le dégagement machine (SUPA Z600, puis X) et le CYCLE800, l'approche en deux temps de V0.99.10 ne servait qu'aux plans inclinés. À plat, un fraisage descendait en X Y Z dans le même bloc ; un perçage descendait en Z, puis traversait en X Y au plan de sécurité. Risque avec une bride ou un étau plus haut que ce plan, pas avec la pièce.
+- **Correctif** (`faoPost`) : X Y d'abord, à la hauteur de la remontée machine, puis Z seul jusqu'au plan de sécurité, en fraisage comme en perçage. Fagor et TRAORI inchangés. Parcours inchangés, `CACHE_VER` aussi.
+- **Pupitre** : la traversée en X Y après une descente en Z est signalée aussi.
+- Tests : test_fao_pupitre_siemens (approche contrôlée après chaque outil, 630 et 1520).
+- Fichiers : 88-fao-60-postprocesseurs, 89-fao-pupitre-12-siemens, 02-langue-en.
