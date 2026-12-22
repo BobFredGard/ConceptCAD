@@ -614,6 +614,18 @@ function faoPost(job,postId){
         }
         return;
       }
+      // V1.38.1 : après un pivotement ou un changement d'outil (dégagement machine, swJust), l'approche va droit
+      // au-dessus de l'entrée. La séquence repasse par la fin de l'opération précédente, au dégagement du POSAGE :
+      // vue du plan incliné, cette hauteur peut être dans la pièce. Départ = dernier des premiers rapides
+      // au-dessus du plan de retrait de l'opération, selon SON Z ; aucun assez haut : rien n'est sauté.
+      let iDeb=0;
+      if(swJust&&b.op){
+        const zH=toB?Math.max(faoClearAbs(b.op,joB),faoRetractAbs(b.op,joB)):faoClearAbs(b.op,job);
+        for(let i=0;i<sq.moves.length&&sq.moves[i]&&sq.moves[i].r;i++){
+          const q=sq.moves[i],z=toB?faoToF(frB,faoToW(frB.P,[+q.x,+q.y,+q.z]))[2]:+q.z;
+          if(z>=zH-1e-6)iDeb=i;
+        }
+      }
       let first=true;
       if(toB&&!ctrlIncl&&b.op&&(faoCtrlOn(b.op)||faoCtrlFOn(b.op))&&sq.moves.some(function(m){ return m.ctl===2||m.ctl===-2||m.ctz===2; })){
         ctrlIncl=true;
@@ -645,7 +657,8 @@ function faoPost(job,postId){
         };
         let buf=null;
         const flush=function(){ if(buf){ const q=buf; buf=null; q.forEach(emit); } };
-        sq.moves.forEach(function(m){
+        sq.moves.forEach(function(m,mi){
+          if(mi<iDeb)return;
           const A=(typeof faoArcOf!=='undefined')?faoArcOf.get(m):null;
           if(!A||(buf&&buf.src!==A.src))flush();
           if(!A){ emit(m); return; }
@@ -708,6 +721,7 @@ function faoPost(job,postId){
             prev=p0;
           }
         }
+        if(mi<iDeb)return;
         // V1.3.18 : correcteur d'outil (alésage fraisé) — G41 / G40 et point programmé
         const m=faoCompProg(m0,prev), CW=m0.cmp?m0.cmp+' ':'';
         const KE=CV?CT.get(m0):null;

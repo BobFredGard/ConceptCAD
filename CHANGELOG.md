@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1146 versions**, de `2026-09-28b` à `V1.38.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1147 versions**, de `2026-09-28b` à `V1.38.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13475,6 +13475,16 @@ Fred, à la proposition d'attaquer les plans inclinés dans le pupitre Siemens :
 - **Contrôle** (`faoCollPlans`, 88-fao-71-collision) : au pupitre, une carte de matière par orientation, toutes contrôlées ; un contact est vérifié contre le brut et ce que les autres orientations ont déjà enlevé. Rapides de la fraise compris. Sans plan incliné, contrôle inchangé ; bouton « Collisions » de la simulation inchangé.
 - **Signalé en plus** : plateau tourné sans remonter la fraise, _DIR 0, courses non contrôlées en incliné.
 - **Limites** : matière montrée pour trois orientations inclinées au plus (limite de la simulation) ; plateau, étau et tête non contrôlés.
-- **Trouvé, non modifié** : en 3+2, après le pivotement, le programme passe d'abord par la fin de l'opération précédente, au plan de dégagement du posage. Si ce plan est plus haut que le retrait mais plus bas que le rayon de la fraise, elle entre dans la pièce en rapide. Rien avec 100 mm (valeur par défaut). Le pupitre le signale.
+- **Trouvé, non modifié** : en 3+2, après le pivotement, le programme passe d'abord par la fin de l'opération précédente, au plan de dégagement du posage. Si ce plan est plus haut que le retrait mais plus bas que le rayon de la fraise, elle entre dans la pièce en rapide. Rien avec 100 mm (valeur par défaut). Le pupitre le signale. Corrigé en V1.38.1.
 - Tests : test_fao_pupitre_siemens (63 contrôles ; programme à cinq orientations relu, écart au parcours d'origine sous 0,003 mm).
 - Fichiers : 88-fao-71-collision, 88-fao-77-matiere-cartes, 89-fao-pupitre-10-lecteur, 89-fao-pupitre-12-siemens, 89-fao-pupitre-20-controle, 89-fao-pupitre-30-interface, 02-langue-en.
+
+## V1.38.1 - Siemens 3+2 : approche directe après un pivotement
+
+Fred, à la proposition de supprimer ce passage dans les programmes inclinés Siemens : « oui ».
+
+- **Cause** : après le pivotement, le programme reprenait la séquence des rapides, qui repasse d'abord par la fin de l'opération précédente, au dégagement du posage. Vue du plan incliné, cette hauteur peut être dans la pièce (fraise Ø20, retrait 5 mm, dégagement 8 mm : 62 mm en rapide dans la matière).
+- **Correctif** (`faoPost`, 88-fao-60-postprocesseurs) : le dégagement machine a déjà mis la fraise en haut ; elle va donc en X Y au-dessus de l'entrée, puis descend seule en Z au plan de retrait de l'opération. Vaut aussi pour le retour à plat.
+- **Inchangé** : passes, avances, parcours, aperçu et simulation ; programmes Fagor et programmes à plat identiques ligne à ligne ; 3+2 en TRAORI non concerné. L'aperçu de ConceptCAD montre encore l'ancien passage en rapide, le pupitre montre le vrai programme.
+- Tests : test_fao_pupitre_siemens (dégagements 3, 8 et 100 mm, faces à 90° et à 45°, retour à plat, ancien défaut retrouvé sans le correctif).
+- Fichiers : 88-fao-60-postprocesseurs.

@@ -122,6 +122,19 @@ const r=vm.runInContext(`(function(){
     const pq=pupNouveau(S); pupCharger(pq,cd,'c.mpf'); const j=pq.R.P.findIndex(p=>p.pl&&!p.r),b=pupPoint(pq,pq.q.times[j]),pj=pupPlanDe(pq.R.plans[pq.R.P[j].pl],pq.R.P[j]);
     A(Math.hypot(b.x-pj.x,b.y-pj.y,b.z-pj.z)<1e-6&&new RegExp('X'+pj.x.toFixed(3)).test(pq.R.lignes[pq.R.P[j].ln]),'écran : cotes du plan incliné, celles du programme');
   }
+  // 3d. V1.38.1 : après un pivotement, la fraise va droit au-dessus de l'entrée, jamais par la fin de l'opération précédente
+  { const fc=(id,fr,z)=>{ const o=faoOpDefaults('facing'); o.id=id; o.toolId='T1'; if(fr){ o.frame=fr; delete o.z; } else o.z=z; return o; };
+    S.tools[0].d=20; S.tools[0].cutLen=60; S.ops=[{id:'p',type:'pocket',toolId:'T1',x0:20,y0:20,x1:80,y1:60,ztop:40,zbot:30,ap:5,ae:8},fc('b',{z:'+X',x:'+Y'}),fc('g',null,36),fc('c',{z:'-Y',x:'+X'}),fc('h',{z:'+Z',x:'+X',rx:45})]; faoSanitiseOps(S);
+    const src=faoPost.toString(),avant=eval('('+src.replace('iDeb=i;',';')+')'),G=x=>x.split('\\n').filter(l=>/^(G[123]|CYCLE8[1-5]\\()/.test(l)).join();
+    const so=x=>{ const R=pupLireSiemens(x,pupOptions(S)); return R.soucis.concat(pupSoucisMatiere(pupSequence(R,S),S)); };
+    A(src.split('iDeb=i;').length===2,'3+2 : approche directe repérée dans le post');
+    [3,8,100].forEach(c=>{ S.planes={clear:{ref:'brutHaut',dz:c},retr:{ref:'brutHaut',dz:Math.min(c,5)}}; const a=avant(S).code,b=faoPost(S).code,L=b.split('\\n'),s=so(b);
+      const iC=L.map((l,i)=>/^CYCLE800/.test(l)&&/^G0 X/.test(L[i+1])?i:-1).filter(i=>i>=0),xy=l=>(l.match(/X\\S+ Y\\S+/)||[''])[0];
+      A(iC.length===5&&iC.every(i=>{ const g=L.findIndex((l,j)=>j>i&&/^G1 /.test(l)); return L.slice(i+1,g).every(l=>/^G0 Z/.test(l)||xy(l)===xy(L[g])); }),'3+2, dégagement '+c+' mm : après chaque pivotement, droit au-dessus de l’entrée ('+iC.length+' fois)');
+      A(a!==b&&G(a)===G(b)&&!s.length,'3+2, dégagement '+c+' mm : coupes inchangées, aucun souci '+JSON.stringify(s.slice(0,2)));
+      if(c===8)A(so(a).some(x=>x.k==='rapide'),'3+2, dégagement 8 mm : l’ancien passage entrait bien dans la pièce en rapide'); });
+    S.ops=[fc('a',null,38),S.ops[0]]; faoSanitiseOps(S); A(avant(S).code===faoPost(S).code,'à plat : programme inchangé'); delete S.planes;
+  }
   // 4. langage reconnu, pupitre qui suit
   A(pupLangage(code)==='siemens'&&pupLangage('N10 G71 G90\\nN15 #MSG["A"]\\nN20 G98 G81 X1 Y1 Z2 I-5')==='fagor'&&pupLangage('G0 X1')==='','langage reconnu');
   const P=pupNouveau(S); A(P.cn==='siemens','posage Siemens : pupitre Siemens');
