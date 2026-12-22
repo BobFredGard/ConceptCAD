@@ -46,7 +46,7 @@ function versMac(source, cmd, delai) {
     let err = ''; s.stderr.on('data', d => { err += d; });
     const t = setTimeout(() => { s.kill(); ko(new Echec('envoi au Mac mini trop long')); }, delai);
     s.on('error', e => { clearTimeout(t); ko(new Echec('Mac mini injoignable : ' + e.message)); });
-    s.on('close', c => { clearTimeout(t); c === 0 ? ok() : ko(new Echec('envoi au Mac mini refusé : ' + err.trim().slice(-300))); });
+    s.on('close', c => { clearTimeout(t); c === 0 ? ok() : ko(new Echec('envoi au Mac mini refusé (ssh ' + c + ') : ' + err.trim().slice(-300))); });
     s.stdin.on('error', () => {});
     source.on('error', e => ko(new Echec('lecture impossible : ' + e.message)));
     source.pipe(s.stdin);
@@ -59,8 +59,12 @@ function duMac(distant, local, delai) {
     let err = ''; s.stderr.on('data', d => { err += d; });
     const t = setTimeout(() => { s.kill(); ko(new Echec('retour du Mac mini trop long')); }, delai);
     s.stdout.pipe(f);
+    let code = null, ecrit = false;
+    const fin = () => { if (code === null || !ecrit) return; clearTimeout(t); code === 0 ? ok() : ko(new Echec('retour refusé (ssh ' + code + ') : ' + err.trim().slice(-300))); };
     s.on('error', e => { clearTimeout(t); ko(new Echec('Mac mini injoignable : ' + e.message)); });
-    f.on('close', () => { clearTimeout(t); s.exitCode === 0 || s.exitCode === null ? ok() : ko(new Echec('retour refusé : ' + err.trim().slice(-300))); });
+    f.on('error', e => { clearTimeout(t); s.kill(); ko(new Echec('écriture impossible : ' + e.message)); });
+    s.on('close', c => { code = c === null ? -1 : c; fin(); });
+    f.on('close', () => { ecrit = true; fin(); });
   });
 }
 
@@ -91,8 +95,20 @@ async function fabriquer(appli) {
   try {
     // dossier remis à neuf, « target » gardé (compilation reprise là où elle en était)
     mac('mkdir -p ' + FAB + '/tauri/src-tauri/target; rm -rf ' + OUTILS + '/cible; mv ' + FAB + '/tauri/src-tauri/target ' + OUTILS + '/cible; rm -rf ' + FAB + ' ' + SORTIE + '; mkdir -p ' + FAB + ' ' + SORTIE);
-    const arch = spawn('git', ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'archive', sha].concat(CONTENU), { cwd: appli, stdio: ['ignore', 'pipe', 'inherit'] });
-    await versMac(arch.stdout, 'tar xf - -C ' + FAB, 10 * 60000);
+    const envoyer = async () => {
+      const arch = spawn('git', ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', 'archive', sha].concat(CONTENU), { cwd: appli, stdio: ['ignore', 'pipe', 'inherit'] });
+      const finGit = new Promise(r => { arch.on('close', r); arch.on('error', () => r(-1)); });
+      await versMac(arch.stdout, 'tar xf - -C ' + FAB, 10 * 60000);
+      const c = await finGit;
+      if (c !== 0) echec('git archive en échec (' + c + ') : code envoyé incomplet');
+    };
+    try { await envoyer(); }
+    catch (e) {
+      if (!(e instanceof Echec)) throw e;
+      console.log('Mac mini : ' + e.message + ' — second essai');
+      mac('rm -rf ' + FAB + ' && mkdir -p ' + FAB);
+      await envoyer();
+    }
     for (const n of noyaux) await versMac(fs.createReadStream(path.join(appli, n)), 'cat > ' + FAB + '/' + n, 10 * 60000);
     const somme = mac('cd ' + FAB + ' && shasum -a 256 ' + noyaux.join(' '));
     for (const n of noyaux) if (!somme.includes(sha256(path.join(appli, n)))) echec('noyau abîmé pendant l\'envoi : ' + n);

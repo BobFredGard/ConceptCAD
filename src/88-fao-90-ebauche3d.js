@@ -3496,6 +3496,12 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // (inchangé), passe AJOUTÉE au contact exact de l'outil réel là où la
   // fraise droite du calcul restait à distance des faces inclinées.
   const rcT=o.kind==='ball'?D/2:(o.kind==='bull'?Math.min(D/2,+o.cornerR||0):0);
+  // V1.38.7 : niveaux indépendants seulement là où ils ont été mesurés identiques — fraise torique ou boule, Escargot,
+  // ébauche (jamais une finition : sa carte de matière restante vient de l'ébauche entière, et son raccord entre
+  // niveaux doit monter au plan de sécurité), sans brut restant ni « sans passe à vide »
+  const nivIndepOK=!!(FAO_NIV_INDEP&&!rem&&!sv&&o.mode==='escargot'&&!o.finSeul&&rcT>1e-3);
+  // clé d'un morceau de niveau : le niveau ET tous les réglages simples du calcul (un morceau d'un autre réglage n'est jamais repris)
+  const nivCle=(function(){const t=[ztop,zbot];Object.keys(o).sort().forEach(function(k){const v=o[k];if(v===null||typeof v==='number'||typeof v==='string'||typeof v==='boolean')t.push(k+'='+v);});return '|'+t.join(';');})();
   const bullC=(rcT>1e-3&&typeof faoBullRingSetup==='function')?{}:null;
   const bullCtx=function(lai){const k=(+lai||0).toFixed(4);if(!bullC[k]){bullC[k]=faoBullRingSetup(M,BB,D,rcT,+lai||0,o.zoneAt);bullC[k].stockTop=stockTopF;bullC[k].zoneSafe=o.zoneSafe||null;bullC[k].remAt=rem?rem.blockedAt:null;bullC[k].brutTop=o.brutTop;bullC[k].zTop=zt;}return bullC[k];};
   const bullLink=1.5*(esc?Math.max(0.5,ae):Math.max(0.5,Math.min(ae,D*0.25)));
@@ -3509,7 +3515,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // essai WebGPU (V1.8.39 repris) : grilles de la passe torique remplies d'avance par la carte graphique, pour
   // chaque laisse qui servira (niveaux, mini-passes, finition des parois)
   // tous les niveaux déjà calculés par les couches : ni grilles ni points de coupe à préparer ici
-  const tousPrets=!!(FAO_NIV_INDEP&&!rem&&!sv&&esc&&!faoNivPart&&faoGeoMemo&&plan.length&&plan.every(function(L,li){return faoGeoMemo.has('N|'+li);}));
+  const tousPrets=!!(nivIndepOK&&!faoNivPart&&faoGeoMemo&&plan.length&&plan.every(function(L,li){return !L.fin&&faoGeoMemo.has('N|'+li+nivCle);}));
   if(bullC&&!tousPrets){
     // (même valeur que l'appel qui suivra : le contexte est rangé sous laisse.toFixed(4))
     const ks=new Map(),add=function(v){const k=(+v||0).toFixed(4);if(!ks.has(k))ks.set(k,v);};
@@ -3565,9 +3571,9 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     chunkAt.push(moves.length);
     // V0.99.72 : calcul réparti — ce worker ne remplit la mémoire des parois que de SES couches
     if(faoNivPart&&(li%faoNivPart.n)!==faoNivPart.i)continue;
-    const indepOK=FAO_NIV_INDEP&&!rem&&!sv&&esc,indep=indepOK&&li>0; // conventionnel : inchangé (passes toriques ajoutées à la fin)
+    const indepOK=nivIndepOK&&!L.fin,indep=indepOK&&li>0;
     // morceau du niveau : rangé par le worker de la couche ('N|niveau'), repris tel quel par l'assemblage
-    const kN=(indepOK&&faoGeoMemo)?'N|'+li:null;
+    const kN=(indepOK&&faoGeoMemo)?'N|'+li+nivCle:null;
     const pret=(kN&&!faoNivPart)?faoGeoMemo.get(kN):null;
     const hold=indep?moves.splice(0):null,cA0=chunkAt.length;
     if(indep)chunkAt[cA0-1]=0;

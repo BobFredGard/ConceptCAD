@@ -40,6 +40,7 @@ const vm=require('vm');
     const nvE=function(t,plus){ return faoWkNivNb(Object.assign({id:'x',type:'rough3d',ap:1,ztop:20,zbot:0,toolId:t,mode:'escargot'},plus||{}),jobT); };
     att(nvE('TT')===8&&nvE('TB')===8,'escargot torique / boule : '+nvE('TT')+' / '+nvE('TB'));
     att(nvE('TT',{mode:'anneaux'})===0&&nvE('TT',{finSeul:true})===0&&nvE('TT',{protect:['f1']})===0,'anneaux, finition seule, faces protégées : un seul calcul');
+    att(nvE('TT',{brut:'restant'})===0,'brut restant : un seul calcul (V1.38.7)');
     FAO_NIV_INDEP=false; att(nvE('TT')===0,'niveaux enchaînés : un seul calcul'); FAO_NIV_INDEP=true;
     att(faoWkPoids({type:'rough3d',toolId:'TT'},jobT,[],{n:8,i:0})===FAO_WK_POIDS.niveau&&faoWkPoids({type:'rough3d',toolId:'TP'},jobT,[],{n:8,i:0})===FAO_WK_POIDS.couche,'poids par couche : niveau (torique) / couche (plate)');
     // poids : type de calcul + 4 × maillages envoyés (3 Mo ici)

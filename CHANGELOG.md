@@ -8,7 +8,9 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1152 versions**, de `2026-09-28b` à `V1.38.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1153 versions**, de `2026-09-28b` à `V1.38.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+
+**1151 versions**, de `2026-09-28b` à `V1.38.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 **1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
@@ -13540,3 +13542,14 @@ Fred : « Simulation, je n'arrive pas à faire la différence dans les traits de
 - Corrigé au passage : à grande vitesse, le trait de la simulation coupait les coins (point raccourci jamais remis à sa place).
 - Dessin seulement : parcours, programmes et numéros de cache inchangés. Tournage : pas de flèches.
 - Fichiers : 88-fao-62-fleches (nouveau), 88-fao-60-postprocesseurs, 88-fao-61-survol, 88-fao-70-simulation ; test_fao_fleches.
+
+## V1.38.7 - Vérification du jour : niveaux indépendants resserrés, onglet Finition qui répond tout de suite (22/12/2026)
+
+Fred : « Tu feras une grosse passe/vérif sur tout ce qui a été fait aujourd'hui pour ne rien louper de grave », puis « l'onglet Finition, en général, long quand on clique sur Parois ou fond, les infos mettent du temps à apparaître ». Quatre relectures indépendantes (ébauche 3D multicœur, programmes Siemens / Fagor et pupitres, onglets Finition et Trochoïdal, outils de livraison), chaque constat vérifié avant correction.
+
+- **Défaut de V1.38.2 à V1.38.4, corrigé** : les niveaux indépendants s'appliquaient aussi aux finitions liées et aux fraises plates, jamais mesurées. Sur une finition, le rapide entre deux niveaux ne remontait plus au plan de sécurité dès que le trajet croisait la pièce : il passait à 5 mm au-dessus de la pièce, sans compter la matière laissée par l'ébauche ; et en calcul réparti la carte de matière restante d'une couche était bâtie sur une ébauche partielle. Désormais `nivIndepOK` : ébauche seulement, fraise torique ou boule, Escargot, sans brut restant ; tout le reste revient au calcul d'avant V1.38.2. **Une finition liée à une ébauche 3D calculée en V1.38.2 à V1.38.4 est à régénérer.**
+- Morceaux de niveau : clé par niveau ET par réglage (`nivCle`), un morceau d'un autre réglage n'est jamais repris ; fraise torique avec brut restant : un seul calcul (`faoWkNivNb`) ; carte graphique : place des candidats bornée aussi par la taille d'un tampon lié.
+- **Onglet Finition (et tout réglage d'usinage)** : chaque modification redessinait tous les tracés du posage avant de rafraîchir le panneau (0,3 s mesurés sur une grande pièce à 17 opérations, pour 7 ms de panneau). Le panneau s'affiche d'abord (25 à 35 ms), les tracés sont redessinés à l'image suivante, et seulement s'ils ont changé (`faoPrevApresModif`).
+- **Livraison** : envoi au Mac mini réessayé une fois (vu le 22/12 : premier envoi refusé sans message), code de sortie de git archive et de ssh contrôlés, suivi de la fabrication lancée à part par numéro de processus ET heure.
+- **Relevé, non corrigé (à décider par Fred)** : début d'un programme Siemens en plan incliné, descente en Z seule au plan de dégagement avant le premier changement d'outil (ancien) ; contrôle de cote d'un contour fermé, correction négative : point de plongée à la cote nominale dans l'angle de départ ; ancienne Ébauche 3D avec fraise de finition ET finition des parois par la fraise d'ébauche : « Ébauche uniquement » hors de la clé de parcours ; correction maxi hors de la clé.
+- Fichiers : 88-fao-90-ebauche3d, 88-fao-58-multicoeur, 88-fao-59-carte-graphique, 88-fao-80-interface, tools/mac-mini.cjs, tools/livrer.cjs ; test_fao_ebauche_couches, test_fao_budget_workers, test_fao_apercu_apres_modif.

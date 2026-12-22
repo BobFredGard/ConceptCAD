@@ -15,8 +15,10 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.38.6** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.38.7** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
+> **V1.38.7 : les réglages d'usinage répondent tout de suite** — dans l'onglet Finition comme ailleurs, le panneau s'affiche avant le redessin des tracés. Correction d'un défaut des V1.38.2 à V1.38.4 : une finition liée à une ébauche 3D calculée avec ces versions est à régénérer.
+>
 > **V1.38.6 : flèches d'entrée et de sortie sur les parcours** — une flèche 3D vers le bas sur chaque approche et plongée, vers le haut sur chaque remontée, de la couleur de son trait ; dans la simulation, chaque trait a une couleur nette ([FAO](docs/manuel/fao.md#simulation-32-et-g-code)).
 >
 > **V1.38.5 : touche M01 comme sur la machine** — aux pupitres Fagor et Siemens, l'arrêt optionnel est éteint au premier usage, puis votre choix est gardé ; un M01 passé sans arrêt est signalé à l'écran ([FAO](docs/manuel/fao.md#pupitre-simulé-fagor-et-siemens)).

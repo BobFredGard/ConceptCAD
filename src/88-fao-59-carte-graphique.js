@@ -708,6 +708,8 @@ async function faoGpuDropRun(d,req){
   if(!S.capVu)S.capVu={};
   let capMax=1<<26;
   try{ const lm=+d.limits.maxBufferSize; if(lm>0)capMax=Math.min(capMax,Math.floor(lm/12)); }catch(e){}
+  // V1.38.7 : et par la taille d'un tampon lié au calcul (plus petite sur les cartes modestes)
+  try{ const lb=+d.limits.maxStorageBufferBindingSize; if(lb>0)capMax=Math.min(capMax,Math.floor(lb/12)); }catch(e){}
   if(S.capVu[capCle]>cap)cap=Math.min(Math.ceil(S.capVu[capCle]*1.25),Math.max(cap,capMax));
   let bCand=d.createBuffer({size:cap*12,usage:U.STORAGE|U.COPY_SRC});
   const x0=pm?bx0:req.x0-S.cx,y0=pm?by0:req.y0-S.cy;
