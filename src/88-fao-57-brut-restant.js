@@ -429,6 +429,23 @@ function faoRestEngFn(M,tool,D,ign){
             if(h[j*nx+i]>z+env(d)+ign)return true;}}}}
     return false;};
 }
+/* V1.35.2 (Fred, 22/12/2026 : « oui ») — GÉODÉSIQUE : la descente en rapide avant une passe s'arrêtait 0,5 mm
+   au-dessus de la pièce FINIE, sans compter la matière laissée par les opérations d'avant : le flanc de la boule
+   y entrait en rapide (« Malaxeur Retard » : ≈ 1 mm). Chaque descente verticale en rapide suivie d'une avance
+   s'arrête maintenant 0,5 mm au-dessus de la matière restante sous la fraise (carte du brut restant, forme de
+   l'outil) ; le mouvement suivant, déjà à l'avance d'entrée, finit la descente. Rien dessous : rien ne change. */
+function faoPlongeesSurBrut(mv,M,tool,D){
+  if(!Array.isArray(mv)||mv.length<3||!M||!M.grid)return mv;
+  const eng=faoRestEngFn(M,tool,D,0.05);
+  for(let k=1;k+1<mv.length;k++){
+    const a=mv[k-1],b=mv[k],c=mv[k+1];
+    if(!b.r||c.r||b.ax||!(b.z<a.z-1e-6)||Math.abs(b.x-a.x)>1e-6||Math.abs(b.y-a.y)>1e-6)continue;
+    if(!eng(b.x,b.y,b.z))continue;
+    let z=b.z;while(z<a.z&&eng(b.x,b.y,z))z+=0.25;
+    b.z=Math.min(+a.z,Math.round((z+0.5)*1000)/1000);
+  }
+  return mv;
+}
 function faoRestFinish(mv,M,tool,D,ign,marge,secu){
   if(!Array.isArray(mv)||mv.length<2||!M||!M.grid)return mv;
   const p=M.grid.p,eng=faoRestEngFn(M,tool,D,ign);

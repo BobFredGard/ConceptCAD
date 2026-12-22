@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1126 versions**, de `2026-09-28b` à `V1.35.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1127 versions**, de `2026-09-28b` à `V1.35.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13259,3 +13259,11 @@ Fred : « Oui, continue ».
 - Pas un défaut : Finition 3D de « Cavité Test », 1 → 34 remontées : V1.7.7 (courbes de reprise dans les petites nervures) et V1.7.14 (passe crayon), demandées le 08/12 ; temps +1,2 %.
 - Laissé ouvert : « Malaxeur Retard », géodésique — la descente en rapide avant la première passe s'arrête 0,5 mm au-dessus de la pièce finie, sans compter la matière laissée par l'ébauche (flanc de la boule ≈ 1 mm dedans) ; brut « résultat d'un posage » plus grossier sans carte graphique sous la même empreinte (toujours côté matière) ; autres ordres de clés d'esquisse 3D (cercle ou spline de construction), `circWire` du balayage (3 objets du noyau par calcul), trois autres gestes d'assemblage « étape prise puis retirée ».
 - Tests : test_maillage_renault (nouveau, inscrit), test_fao_trochoidale, test_fao_collision, test_fao_outils, test_fuite_noyau, test_esquisse3d_suivi, test_esquisse3d_repetition, test_esquisse_repetition, test_assemblage_attraper, test_bati_insertion, test_balayage_3d, test_apercu_repris, test_conge_jonction, test_repeat_balayage, test_import_suppression_definitive, test_import_sous_composant, test_import_edition_verre, test_step_tri, test_langue, test_mep_cotes_suivi, test_mep_suivi_reel, test_mep_cote_paralleles, test_mep_suivi_axes, test_maillage, test_tolerie ; essai navigateur rendu (Vitrine après perte de la carte graphique).
+
+## V1.35.2 - Géodésique : la descente en rapide s'arrête au-dessus de la matière laissée (22/12/2026)
+
+Fred : « oui » (à « Voulez-vous que je corrige la descente en rapide de l'opération géodésique ? »).
+
+- Avant chaque passe, le rapide descendait jusqu'à 0,5 mm au-dessus de la pièce finie, sans compter la matière laissée par l'ébauche : le flanc de la boule y entrait en rapide (« Malaxeur Retard » : ≈ 1 mm, signalé par `npm run surete` depuis le 05/12). Correctif : `faoPlongeesSurBrut` (88-fao-57) arrête chaque descente verticale en rapide 0,5 mm au-dessus de la matière restante sous la fraise (carte du brut restant, forme de l'outil) ; le mouvement suivant, déjà à l'avance d'entrée, finit la descente. Les passes ne changent pas.
+- La géodésique dépend donc des opérations d'avant, même hors « brut restant » : marqueur `plongee-brut` dans sa clé, ces opérations montrent ⚠ une fois.
+- Tests : test_fao_plongee_brut (nouveau, inscrit). Fichiers : 88-fao-57-brut-restant, 88-fao-50-caches-dispatch, manuel Usinage.

@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.35.1';
+const APP_VER='V1.35.2';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -83060,6 +83060,9 @@ function faoOpMovesKey(op,job){
     // la première entrée part du brut (faoBrutDessus). Marque absente sinon : les parcours calculés
     // avec un surfaçage avant, ou sur un brut à hauteur, gardent leur clé (PARCOURS_VER inchangé).
     if(op&&(op.type==='troch'||op.type==='pocketisl')&&faoBrutDessus(op,job)>+op.ztop+0.01)dep=['depuis-brut',dep];
+    // V1.35.2 : géodésique — ses descentes en rapide s'arrêtent au-dessus de la matière laissée par les opérations
+    // d'avant (faoPlongeesSurBrut) : elle en dépend même hors « brut restant ». Seules ces opérations sont à refaire.
+    if(op&&op.type==='geodesic'){ let rd=null; if(!faoRestOn(op)){ try{ rd=faoRestDep(op,job); }catch(e){ rd=null; } } dep=['plongee-brut',rd,dep]; }
     // V1.35.0 : finition de l'ébauche / des parois — la longueur de coupe de la fraise retire des tours
     // de paroi (faoFinSansRedite, finLc). Saisie sur la fiche, elle entre dans la clé ; non saisie, elle
     // se déduit du Ø (déjà dans la clé) : rien n'est ajouté, ces parcours gardent leur clé.
@@ -83815,6 +83818,8 @@ function* faoOpMovesIt0(op,job){
       try{ if(mv&&mv.diag)op.geoDiag=mv.diag; else delete op.geoDiag; }catch(e){}
       // V0.99.2 : brut restant — seules les passes qui enlèvent encore de la matière (+ marge)
       if(faoRestOn(op)&&mv&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool,secu);
+      // V1.35.2 : descentes en rapide arrêtées au-dessus de la matière laissée par les opérations d'avant
+      if(mv&&mv.length){ let Mb=null; try{ Mb=faoRestMap(op,job,D,0); }catch(e){ Mb=null; } if(Mb)mv=faoPlongeesSurBrut(mv,Mb,tool,D); }
     }else{ try{ op.geoDiag={nofaces:!drive?1:0}; }catch(e){} }
   }
   // V1.3.35 : poche et contour rectangulaires — départ choisi : demi-tour vers le coin le plus proche
@@ -84953,6 +84958,23 @@ function faoRestEngFn(M,tool,D,ign){
             const d=Math.hypot(cx,cy);if(d>R)continue;
             if(h[j*nx+i]>z+env(d)+ign)return true;}}}}
     return false;};
+}
+/* V1.35.2 (Fred, 22/12/2026 : « oui ») — GÉODÉSIQUE : la descente en rapide avant une passe s'arrêtait 0,5 mm
+   au-dessus de la pièce FINIE, sans compter la matière laissée par les opérations d'avant : le flanc de la boule
+   y entrait en rapide (« Malaxeur Retard » : ≈ 1 mm). Chaque descente verticale en rapide suivie d'une avance
+   s'arrête maintenant 0,5 mm au-dessus de la matière restante sous la fraise (carte du brut restant, forme de
+   l'outil) ; le mouvement suivant, déjà à l'avance d'entrée, finit la descente. Rien dessous : rien ne change. */
+function faoPlongeesSurBrut(mv,M,tool,D){
+  if(!Array.isArray(mv)||mv.length<3||!M||!M.grid)return mv;
+  const eng=faoRestEngFn(M,tool,D,0.05);
+  for(let k=1;k+1<mv.length;k++){
+    const a=mv[k-1],b=mv[k],c=mv[k+1];
+    if(!b.r||c.r||b.ax||!(b.z<a.z-1e-6)||Math.abs(b.x-a.x)>1e-6||Math.abs(b.y-a.y)>1e-6)continue;
+    if(!eng(b.x,b.y,b.z))continue;
+    let z=b.z;while(z<a.z&&eng(b.x,b.y,z))z+=0.25;
+    b.z=Math.min(+a.z,Math.round((z+0.5)*1000)/1000);
+  }
+  return mv;
 }
 function faoRestFinish(mv,M,tool,D,ign,marge,secu){
   if(!Array.isArray(mv)||mv.length<2||!M||!M.grid)return mv;
