@@ -102,6 +102,8 @@ function faoGenContourProfil(mesh,loop0,o){
   const nInt=function(v,hi){ v=Math.round(+v); return isFinite(v)&&v>=1?Math.min(hi,v):1; };
   const finN=Math.max(ctl?2:1,nInt(o.finN,9)),finPal=nInt(o.finPal,50),fondN=nInt(o.fondN,9);
   const fondE=(isFinite(+o.fond)&&+o.fond>0&&ztop>zbot+RA.axial+ +o.fond+1e-3)?+o.fond:0;
+  const ctlF=!!o.ctrlF&&fondE>0&&!o.finAutre; // V1.35.14 : mesure du fond — m.ctz = 1 (passe de mesure), 2 (cote corrigée en Z)
+  let tagZ=0;
   let tagCur=0,fiCur=0; // fiCur (V1.35.11) : tour de finition — arrêt optionnel M1 avant, dans le programme
   const offs=[];for(let k=nR-1;k>=0;k--)offs.push(dFin+fin+k*aeR);
   // sens : avalant = matière à DROITE de l'avance (broche M3, G41)
@@ -146,7 +148,7 @@ function faoGenContourProfil(mesh,loop0,o){
   const zClear=Math.min(secu,Math.max(ztop,zbot)+2);
   const rnd=function(v){return Math.round(v*10000)/10000;};
   let cur=null,runEnd=null;
-  const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);if(tagCur&&!m.r)m.ctl=tagCur;if(fiCur&&!m.r)m.fi=1;moves.push(m);cur=m;};
+  const push=function(m){m.x=rnd(m.x);m.y=rnd(m.y);m.z=rnd(m.z);if(tagCur&&!m.r)m.ctl=tagCur;if(tagZ&&m.z<ztop-1e-6)m.ctz=tagZ;if(fiCur&&!m.r)m.fi=1;moves.push(m);cur=m;};
   // côté libre d'un point de passe (normale vers l'extérieur de la matière)
   // t = tangente unitaire de l'avance ; avalant : matière à droite, libre à gauche
   const freeN=function(t){ return climb?[-t[1],t[0]]:[t[1],-t[0]]; };
@@ -318,19 +320,21 @@ function faoGenContourProfil(mesh,loop0,o){
       const larg=Math.max(0,(isFinite(+o.bande)&&+o.bande>0?+o.bande:D+(nR-1)*aeR)-D),nq=Math.ceil(larg/(0.6*plat)-1e-9);
       for(let j=1;j<=fondN;j++){
         const zj=zf+fondE*(fondN-j)/fondN;
+        if(ctlF){ runEnd=null; tagZ=j===1?1:2; }
         for(let q=nq;q>=0;q--){ const dq=dIn+(nq?larg*q/nq:0); passAt(dq).forEach(function(run){emitRun(run,zj,dq);}); }
       }
       diag.fond={ep:fondE,n:fondN};
+      if(ctlF){ runEnd=null; tagZ=0; }
     }
     if(fin>0||(finSeul&&o.finMurs!==false))for(let i=1;i<=finN;i++){
       const di=dFin+fin*(finN-i)/finN;
       // contrôle de cote : chaque passe part du dégagement (le programme s'arrête après la première)
       if(ctl){ runEnd=null; tagCur=i===1?1:(climb?2:-2); }
       const runs=passAt(di);
-      for(let p=1;p<=finPal;p++){ const zp=ztop-(ztop-zf)*p/finPal; runs.forEach(function(run){emitRun(run,p===finPal?zf:zp,di);}); }
+      for(let p=1;p<=finPal;p++){ const zp=ztop-(ztop-zf)*p/finPal; if(ctlF)tagZ=p===finPal?2:0; runs.forEach(function(run){emitRun(run,p===finPal?zf:zp,di);}); } // le pied des parois suit le fond corrigé
     }
     if(ctl)diag.ctrl={e:+(fin*(finN-1)/finN).toFixed(6),n:finN};
-    tagCur=0;fiCur=0;
+    tagCur=0;tagZ=0;fiCur=0;
   }
   if(cur)push({r:1,x:cur.x,y:cur.y,z:secu});
   return moves;
@@ -384,7 +388,7 @@ function faoContourTrimAir(mv,mat,D){
     if(mv[i].r||i===0){out.push(mv[i]);i++;continue;}
     let j=i;while(j<mv.length&&!mv[j].r)j++;
     // V1.35.10 : passes du contrôle de cote (mesure et dernière passe) — gardées entières
-    {let ct=false;for(let k=i;k<j&&!ct;k++)if(mv[k].ctl)ct=true;
+    {let ct=false;for(let k=i;k<j&&!ct;k++)if(mv[k].ctl||mv[k].ctz)ct=true;
       if(ct){for(let k=i;k<j;k++)out.push(mv[k]);i=j;continue;}}
     // chaîne : départ mv[i-1], coupes mv[i..j-1] ; échantillons {x,y,z,d,k,end}
     const S=[];let cum=0;
@@ -629,46 +633,57 @@ function faoContourRows(d,setup,op){
 }
 // V1.35.10 : CONTRÔLE DE COTE — réglages dans l'onglet Finition du contour (src/88-fao-10-etat.js faoCtrlOn,
 // 88-fao-60-postprocesseurs.js pour le programme)
-function faoCtrlRows(d,setup,op){
-  const on=!!op.ctrl;
-  const r=faoRow();
+function faoCtrlCase(d,setup,op,bloc){ // V1.35.14 : une case par bloc (Parois, Fond)
+  const f=bloc==='fond',on=!!(f?op.ctrlF:op.ctrl),r=faoRow();
   const lb=document.createElement('label'); lb.className='fao-check';
   const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=on;
-  cb.title='Contrôle de cote : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : '+
+  cb.title=(f?'Contrôle du fond':'Contrôle de cote')+' : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : '+
     'vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — les passes suivantes se font avec cette correction.';
   cb.onchange=function(){ faoSnapshot('contrôle de cote');
-    if(cb.checked){ op.ctrl=true; op.ctrlVar=faoCtrlLibre(setup,op); } else delete op.ctrl;
+    if(cb.checked){
+      const n=Math.max(2,faoFinCfg(op)[bloc].n); // au moins 2 passes ; le total laissé par l'ébauche ne change pas
+      op[f?'ctrlFVar':'ctrlVar']=faoCtrlLibre(setup,op,bloc); op[f?'ctrlF':'ctrl']=true;
+      faoFinRegle(op,bloc,{n:n});
+    } else delete op[f?'ctrlF':'ctrl'];
     faoFinSync(setup); faoChanged(); };
   lb.title=cb.title; lb.appendChild(cb); { const s=document.createElement('span'); s.textContent='Mesure après la 1re passe'; lb.appendChild(s); }
   r.appendChild(lb);
+  if(on){
+    r.appendChild(faoLab('correction n°'));
+    const i=faoNum(faoCtrlIdx(op,bloc),function(v){ op[f?'ctrlFVar':'ctrlVar']=Math.max(1,Math.min(40,Math.round(v)||1)); },36,1,
+      'Rang de la variable de correction : chaque mesure du programme a la sienne. La variable de la machine est rappelée dessous.');
+    i.style.cssText+=';width:40px;min-width:0;flex:none;'; r.appendChild(i);
+  }
   d.appendChild(r);
-  if(!on)return;
+}
+// Arrêt de mesure : réglages communs aux parois et au fond, montrés dès qu'une des deux cases est cochée
+function faoCtrlRows(d,setup,op){
+  const cM=faoCtrlOn(op),cF=faoCtrlFOn(op);
+  if(!cM&&!cF)return;
   const post=FAO_POSTS[setup.machine||setup.post]||FAO_POSTS.siemens630||{};
-  const V=faoCtrlVarNom(post,op);
-  const e=String(+faoCtrlE(op).toFixed(3)).replace('.',',');
+  const fr=function(v){ return String(+(+v).toFixed(3)).replace('.',','); };
+  const caseA=function(r,on,lab,tip,fn){
+    const l=document.createElement('label'); l.className='fao-check'; l.title=tip;
+    const c=document.createElement('input'); c.type='checkbox'; c.checked=!!on; c.title=tip;
+    c.onchange=function(){ faoSnapshot(lab); fn(c.checked); faoChanged(); };
+    const s=document.createElement('span'); s.textContent=lab; l.appendChild(c); l.appendChild(s); r.appendChild(l);
+  };
   const r1=faoRow();
-  const c0=document.createElement('input'); c0.type='checkbox'; c0.checked=op.ctrlStop==='m0';
-  c0.title='Décoché : arrêt optionnel M1 — la machine ne s’arrête que si « arrêt optionnel » est enclenché au pupitre (première pièce, puis de temps en temps). '+
-    'Coché : M0 — le programme s’arrête à chaque pièce.';
-  c0.onchange=function(){ faoSnapshot('arrêt M0'); if(c0.checked)op.ctrlStop='m0'; else delete op.ctrlStop; faoChanged(); };
-  r1.appendChild(c0);
-  r1.appendChild(faoLab('M0 (arrêt à chaque pièce)'));
-  r1.appendChild(faoLab('correction n°'));
-  r1.appendChild(faoNum(faoCtrlIdx(op),function(v){ op.ctrlVar=Math.max(1,Math.min(40,Math.round(v)||1)); },36,1,
-    'Rang de la variable de correction : chaque opération contrôlée du programme a le sien. La variable de la machine est rappelée dessous.'));
+  r1.appendChild(faoLab('Arrêt de mesure'));
+  caseA(r1,op.ctrlStop==='m0','M0 (arrêt à chaque pièce)','Décoché : arrêt optionnel M1 — la machine ne s’arrête que si « arrêt optionnel » est enclenché au pupitre (première pièce, puis de temps en temps). '+
+    'Coché : M0 — le programme s’arrête à chaque pièce.',function(v){ if(v)op.ctrlStop='m0'; else delete op.ctrlStop; });
   d.appendChild(r1);
   const r2=faoRow();
   r2.appendChild(faoLab('correction maxi'));
-  r2.appendChild(faoNum(faoCtrlMax(op),function(v){ if(isFinite(v)&&v>0)op.ctrlMax=Math.max(0.01,Math.min(2,v)); else delete op.ctrlMax; },44,0.05,
-    'Plus grande correction acceptée, en plus ou en moins (mm par paroi). Au-delà, le programme s’arrête de nouveau et demande de corriger la variable : une faute de frappe ne part jamais dans la pièce.'));
-  const ck=document.createElement('input'); ck.type='checkbox'; ck.checked=!!op.ctrlKeep;
-  ck.title='Série de pièces identiques : la variable n’est pas remise à zéro au début du programme, la correction de la pièce précédente sert à la suivante. '+
-    'Décoché : chaque lancement repart de zéro.';
-  ck.onchange=function(){ faoSnapshot('correction gardée');
-    if(ck.checked)op.ctrlKeep=true; else delete op.ctrlKeep; faoChanged(); };
-  r2.appendChild(ck);
-  r2.appendChild(faoLab('Garder la correction d’une pièce à l’autre'));
+  const mx=faoNum(faoCtrlMax(op),function(v){ if(isFinite(v)&&v>0)op.ctrlMax=Math.max(0.01,Math.min(2,v)); else delete op.ctrlMax; },44,0.05,
+    'Plus grande correction acceptée, en plus ou en moins (mm). Au-delà, le programme s’arrête de nouveau et demande de corriger la variable : une faute de frappe ne part jamais dans la pièce.');
+  mx.style.cssText+=';width:56px;min-width:0;flex:none;'; r2.appendChild(mx);
   d.appendChild(r2);
-  d.appendChild(faoHelp('Variable '+V+' de la machine, en mm par paroi : + enlève plus de matière, − en laisse. La 1re passe laisse '+e+' mm sur la paroi ; la suite en enlève autant, plus la correction.'));
-  if(op.ctrlKeep)d.appendChild(faoHelp('Correction gardée : remettez '+V+' à zéro à la main quand vous changez de fraise ou de pièce.'));
+  const r3=faoRow();
+  caseA(r3,op.ctrlKeep,'Garder la correction d’une pièce à l’autre','Série de pièces identiques : la variable n’est pas remise à zéro au début du programme, la correction de la pièce précédente sert à la suivante. '+
+    'Décoché : chaque lancement repart de zéro.',function(v){ if(v)op.ctrlKeep=true; else delete op.ctrlKeep; });
+  d.appendChild(r3);
+  if(cM)d.appendChild(faoHelp('Parois : variable '+faoCtrlVarNom(post,op)+' de la machine, en mm par paroi. + enlève plus de matière, − en laisse. La 1re passe laisse '+fr(faoCtrlE(op))+' mm sur la paroi.'));
+  if(cF)d.appendChild(faoHelp('Fond : variable '+faoCtrlVarNom(post,op,'fond')+' de la machine, en mm en Z. + descend plus bas, − reste plus haut. La 1re passe laisse '+fr(faoCtrlFE(op))+' mm au fond.'));
+  if(op.ctrlKeep)d.appendChild(faoHelp('Correction gardée : remettez la variable à zéro à la main quand vous changez de fraise ou de pièce.'));
 }

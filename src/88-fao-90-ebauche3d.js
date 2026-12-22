@@ -4581,9 +4581,97 @@ function faoFinAligne(q,p,m){
   if(!(l>1e-9)||ax*(m.x-p.x)+ay*(m.y-p.y)<=0)return false;
   return Math.abs(ax*by-ay*bx)/l<1e-5;
 }
+/* V1.35.14 : bord choisi = paroi à finir (limite « à l'intérieur ») — le tour à la cote est PILE sur la limite et l'arrondi
+   de calcul en coupait les deux tiers (Poche adaptative). 0,01 mm de jeu ; la pièce reste gardée par son modèle. */
+function faoFinLimJeu(op){
+  const L=op&&op.limit;
+  if(!(op&&op.finDe&&faoFin3D(op)&&L&&(L.mode==='chain'||L.mode==='sketch')&&L.side==='in'))return op;
+  return Object.assign({},op,{limit:Object.assign({},L,{extra:(isFinite(+L.extra)?+L.extra:0)+0.01})});
+}
+/* V1.35.14 — MESURE (op.ctrl parois, op.ctrlF fond) : étiquettes posées sur le parcours fini, après les recoupes de
+   zone et le contrôle de la pièce, d'après le rang de passe (m.fpp) ; un morceau recréé par une recoupe, sans rang,
+   prend celui de la coupe d'avant (sinon d'après). Parois : m.ctl = 1 (mesure), 2 (corrigées) avec m.ctk = [kx,ky],
+   déplacement du point par mm de correction ; fond : m.ctz = 1, puis 2 ; le pied des parois et les descentes, dès qu'ils
+   sont à moins de la correction maxi d'un fond, suivent sa correction. */
+function faoCtrlEtiquettes3D(mv,op){
+  const cM=faoCtrlOn(op),cF=faoCtrlFOn(op);
+  if(!(cM||cF)||!Array.isArray(mv))return mv;
+  let d=null;
+  for(let i=0;i<mv.length;i++){ if(mv[i].fpp)d=mv[i].fpp; else if(d&&!mv[i].r)mv[i].fpp=d; }
+  d=null;for(let i=mv.length-1;i>=0;i--){ if(mv[i].fpp)d=mv[i].fpp; else if(d)mv[i].fpp=d; }
+  const nF=faoFinNE(op,'fond'),zs=new Set(),top=+op.ztop,jeu=faoCtrlMax(op)+0.05;
+  if(cF)mv.forEach(function(m){ if(!m.r&&!m.ent&&m.fpp==='f'+nF)zs.add(Math.round(m.z*1000)); });
+  const pres=[...zs].map(function(z){ return z/1000; });
+  mv.forEach(function(m){
+    const f=String(m.fpp||''),n=+f.slice(1);
+    if(cM&&f.charAt(0)==='m'&&!m.r)m.ctl=n===1?1:2;
+    if(cF&&f.charAt(0)==='f'&&m.z<top-1e-6)m.ctz=n===1?1:2;
+    if(cF&&f.charAt(0)==='m'&&!m.r&&pres.some(function(z){ return m.z>z-1e-3&&m.z<z+jeu; }))m.ctz=2;
+  });
+  if(cM)faoCtrlCotes3D(mv,op);
+  return mv;
+}
+/* Côté de la matière : le tour des parois peut être fait de morceaux, dans les deux sens, avec des rampes en aller-retour —
+   le sens d'avance ne le donne pas. La passe de mesure, qui passe plus loin de la paroi, le donne : la matière est à
+   l'opposé. En chaque point, la correction est la bissectrice des parois qui s'y touchent. */
+function faoCtrlCotes3D(mv,op){
+  const nM=faoFinNE(op,'murs'),tot=faoCtrlE(op),pas=nM>1?tot/(nM-1):0; if(!(pas>0))return;
+  const G=2,pol=function(a,b){ // déplacement → segments droits
+    if(!b.arc)return [[+a.x,+a.y,+b.x,+b.y]];
+    const cx=+a.x+ +b.arc.i,cy=+a.y+ +b.arc.j,r=Math.hypot(+b.arc.i,+b.arc.j),a0=Math.atan2(a.y-cy,a.x-cx); let sw=Math.atan2(b.y-cy,b.x-cx)-a0;
+    if(b.arc.cw){ while(sw>=-1e-9)sw-=2*Math.PI; } else while(sw<=1e-9)sw+=2*Math.PI;
+    const n=Math.max(2,Math.ceil(Math.abs(sw)/0.1)),o=[]; let x=+a.x,y=+a.y;
+    for(let q=1;q<=n;q++){ const u=q===n?+b.x:cx+r*Math.cos(a0+sw*q/n),v=q===n?+b.y:cy+r*Math.sin(a0+sw*q/n); o.push([x,y,u,v]); x=u; y=v; }
+    return o; };
+  const range=function(T,S){ const L=Math.hypot(S[2]-S[0],S[3]-S[1]),n=Math.max(1,Math.ceil(L/(G/2))); let av='';
+    for(let q=0;q<=n;q++){ const k=Math.floor((S[0]+(S[2]-S[0])*q/n)/G)+','+Math.floor((S[1]+(S[3]-S[1])*q/n)/G); if(k===av)continue; av=k; let A=T.get(k); if(!A){ A=[]; T.set(k,A); } A.push(S); } };
+  const autour=function(T,x,y,fn){ const i=Math.floor(x/G),j=Math.floor(y/G); for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){ const A=T.get((i+a)+','+(j+b)); if(A)for(let q=0;q<A.length;q++)if(fn(A[q]))return true; } return false; };
+  const dist=function(S,x,y){ const dx=S[2]-S[0],dy=S[3]-S[1],l=dx*dx+dy*dy,t=l>1e-12?Math.max(0,Math.min(1,((x-S[0])*dx+(y-S[1])*dy)/l)):0; return Math.hypot(x-S[0]-t*dx,y-S[1]-t*dy); };
+  // index par passe et par cote : contours à plat (hors entrées) ; par passe seule : tout
+  const idx=function(p){ const Z=new Map(),tout=new Map(),deja=new Set();
+    for(let i=1;i<mv.length;i++){ const a=mv[i-1],b=mv[i]; if(b.r||b.fpp!==p||Math.hypot(b.x-a.x,b.y-a.y)<1e-6&&!b.arc)continue;
+      const plat=Math.abs(a.z-b.z)<1e-6,z=Math.round(b.z*1000);
+      pol(a,b).forEach(function(S){ S.z=z; if(plat){ if(!Z.has(z))Z.set(z,new Map()); range(Z.get(z),S); }
+        const k=S.map(function(v){ return Math.round(v*1000); }).join(); if(!deja.has(k)){ deja.add(k); range(tout,S); } }); }
+    return {Z:Z,tout:tout}; };
+  const M1=idx('m1');
+  for(let n=2;n<=nM;n++){
+    const I=idx('m'+n),e=pas*(n-1),tol=Math.min(0.02,0.25*e);
+    const cote=function(S){ // normale vers la matière d'un segment, ou null
+      if(S.n!==undefined)return S.n;
+      const dx=S[2]-S[0],dy=S[3]-S[1],l=Math.hypot(dx,dy); if(l<1e-6)return S.n=null;
+      const nx=-dy/l,ny=dx/l; let g=0,h=0; // passe de mesure à gauche / à droite, à e
+      const T=M1.Z.get(S.z);
+      [0.5,0.25,0.75,0.1,0.9].forEach(function(t){ const x=S[0]+dx*t,y=S[1]+dy*t;
+        [T,M1.tout].some(function(U){ if(!U)return false;
+          const a=autour(U,x+nx*e,y+ny*e,function(q){ return dist(q,x+nx*e,y+ny*e)<tol; }),b=autour(U,x-nx*e,y-ny*e,function(q){ return dist(q,x-nx*e,y-ny*e)<tol; });
+          if(a===b)return false; if(a)g++; else h++; return true; }); });
+      return S.n=g===h?null:(g>h?[-nx,-ny]:[nx,ny]); };
+    const cache=new Map();
+    const kEn=function(x,y,z){ const c=x.toFixed(3)+','+y.toFixed(3)+','+z; if(cache.has(c))return cache.get(c);
+      let r=null;
+      [I.Z.get(z),I.tout].some(function(U){ if(!U)return false; const N=[];
+        autour(U,x,y,function(S){ if(dist(S,x,y)<0.01){ const q=cote(S); if(q&&!N.some(function(w){ return w[0]*q[0]+w[1]*q[1]>0.99999; }))N.push(q); } return false; });
+        if(!N.length)return false;
+        let a=N[0],b=N[0],m=2; for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){ const s=N[i][0]*N[j][0]+N[i][1]*N[j][1]; if(s<m){ m=s; a=N[i]; b=N[j]; } }
+        const s=1+a[0]*b[0]+a[1]*b[1]; r=s<0.08?null:[(a[0]+b[0])/s,(a[1]+b[1])/s]; return !!r; });
+      cache.set(c,r); return r; };
+    let zf=null; const but=new Array(mv.length); // rampe : cote du tour où elle mène
+    for(let i=mv.length-1;i>0;i--){ const m=mv[i]; if(m.fpp!=='m'+n){ zf=null; continue; } if(!m.r&&Math.abs(m.z-mv[i-1].z)<1e-6&&!m.ent)zf=Math.round(m.z*1000); but[i]=zf===null?Math.round(m.z*1000):zf; }
+    let i=0;
+    while(i<mv.length){ // morceau par morceau : un point loin de toute paroi (accostage, dégagement) suit son voisin
+      if(mv[i].r||mv[i].fpp!=='m'+n){ i++; continue; }
+      let j=i; while(j<mv.length&&!mv[j].r&&mv[j].fpp==='m'+n)j++;
+      const dep=i?mv[i-1]:mv[i],K=[kEn(+dep.x,+dep.y,but[i])]; for(let q=i;q<j;q++)K.push(kEn(+mv[q].x,+mv[q].y,but[q]));
+      const F=K.map(function(k,q){ if(k)return k; for(let w=1;w<K.length;w++){ if(K[q-w])return K[q-w]; if(K[q+w])return K[q+w]; } return [0,0]; });
+      for(let q=i;q<j;q++){ mv[q].ctk=F[q-i+1]; if(q===i)mv[q].cts=F[0]; }
+      i=j;
+    }
+  }
+}
 function* faoFin3DIt(op,M,BB,zt,zb,o){
   if(!(op&&op.finDe&&op.finR!==undefined))return yield* faoGenRough3DIt(M,BB,zt,zb,o);
-  const R=Math.max(0,+op.finR||0),A=Math.max(0,+op.finA||0),nM=faoFinN(op.finMurN),nF=faoFinN(op.finFondN),L=[];
+  const R=Math.max(0,+op.finR||0),A=Math.max(0,+op.finA||0),nM=faoFinNE(op,'murs'),nF=faoFinNE(op,'fond'),L=[];
   if(A>1e-9)for(let j=1;j<=nF;j++)L.push(['f'+j,{radial:R,finFond:true,finFondSeul:true,finDz:A*(nF-j)/nF}]);
   if(op.finMurs!==false)for(let k=1;k<=nM;k++)L.push(['m'+k,{radial:R*(nM-k)/nM,finFond:false}]);
   const out=[];
@@ -4594,6 +4682,8 @@ function* faoFin3DIt(op,M,BB,zt,zb,o){
     if(d&&!d.r)out.push({r:1,x:d.x,y:d.y,z:o.secu});
     const deb=out.length;
     for(let k=0;k<mv.length;k++){
+      // piqûre isolée (descente et remontée au même point, sans avance) : rien à finir, et elle marquait un coin à la cote
+      if(!mv[k].r&&k&&mv[k-1].r&&(k+1>=mv.length||mv[k+1].r)&&Math.hypot(mv[k].x-mv[k-1].x,mv[k].y-mv[k-1].y)<1e-3)continue;
       const m=mv[k],p=out[out.length-1],q=out[out.length-2];
       m.fpp=L[i][0];
       // le tri des tours (faoFinSansRedite) laisse un point tous les 0,25 mm sur les droites : bouts alignés regroupés

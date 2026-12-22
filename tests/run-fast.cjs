@@ -155,7 +155,7 @@ const SUITES = [
   'test_fao_contour_vide',
   'test_fao_contour_finition',
   'test_fao_contour_controle',
-  'test_fao_finition_seule','test_fao_finition_onglet',
+  'test_fao_finition_seule','test_fao_finition_onglet','test_fao_mesure_fond',
   'test_simulation_rendu',
   'test_simulation_cartes',
   'test_fao_chanfrein',

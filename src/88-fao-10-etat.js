@@ -243,8 +243,13 @@ function faoSanitiseOps(s){
     faoFinNettoie(op); // V1.35.12 : passes et épaisseurs de la finition
     if(!faoSeulOps(op)||(op.seul!=='eb'&&op.seul!=='fin'))delete op.seul; // V1.35.11 : ébauche uniquement / finition uniquement
     // V1.35.10 : contrôle de cote — au contour sur profil seulement ; réglages absents = valeurs proposées
-    if(!(op.type==='contour'&&op.strat==='profil')||!op.ctrl){ delete op.ctrl; delete op.ctrlStop; delete op.ctrlVar; delete op.ctrlMax; delete op.ctrlKeep; if(!op.finDe)delete op.ctrlE; }
-    else{ op.ctrl=true; if(op.ctrlStop!=='m0')delete op.ctrlStop; if(!op.ctrlKeep)delete op.ctrlKeep; else op.ctrlKeep=true; }
+    // V1.35.14 : parois (ctrl) et fond (ctrlF), dans toutes les opérations qui ont l'onglet Finition
+    const cOk=faoCtrlOps(op);
+    if(cOk&&op.ctrl)op.ctrl=true; else{ delete op.ctrl; delete op.ctrlVar; delete op.ctrlE; }
+    if(cOk&&op.ctrlF)op.ctrlF=true; else{ delete op.ctrlF; delete op.ctrlFVar; delete op.ctrlFE; }
+    if(!op.finDe){ delete op.ctrlE; delete op.ctrlFE; }
+    if(!op.ctrl&&!op.ctrlF){ delete op.ctrlStop; delete op.ctrlMax; delete op.ctrlKeep; }
+    else{ if(op.ctrlStop!=='m0')delete op.ctrlStop; if(!op.ctrlKeep)delete op.ctrlKeep; else op.ctrlKeep=true; }
     if(op.type==='rough3d'||faoPocketAdapt(op)){const mp=+op.minipasses;op.minipasses=isFinite(mp)&&mp>0?Math.min(50,Math.round(mp)):0;
       // V0.38.0 : mini-passes « seulement sur les pentes » — absent = partout
       // (documents existants : ni champ ni changement de clé)
@@ -359,14 +364,39 @@ const FAO_FIN_GARDE_CT=Object.assign({},FAO_FIN_GARDE,{dCor:1,coteCor:1});
 // V1.35.10 : CONTRÔLE DE COTE du contour (op.ctrl) — passe de mesure, arrêt du programme, dernière passe
 // corrigée par une variable de la CN. Actif seulement avec la passe de finition. Voir 89-fao-contour.js
 // (les deux passes) et 88-fao-60-postprocesseurs.js (arrêt, variable).
-function faoCtrlOn(op){ return !!(op&&faoContourProfil(op)&&op.ctrl&&(op.finDe?+op.ctrlE>0:+op.fin>0)); }
-// V1.35.12 : N passes d'épaisseur égale ; la première est celle de mesure, elle laisse les N − 1 autres (2 au moins)
-function faoCtrlE(op){ if(!faoCtrlOn(op))return 0; if(op.finDe)return +op.ctrlE; const n=Math.max(2,faoFinN(op.finMurN)); return +((+op.fin)*(n-1)/n).toFixed(6); }
+/* V1.35.14 : mesure sur les parois (op.ctrl) ET sur le fond (op.ctrlF), au Contour, au Trochoïdal, à l'Ébauche 3D et
+   à la Poche adaptative ; chacune a sa variable (op.ctrlVar, op.ctrlFVar). Une finition d'avant, mêlée à l'ébauche
+   (faoFinCfg .vieux), n'a pas de mesure. Opération liée : ctrlE / ctrlFE = ce que laisse la passe de mesure. */
+function faoCtrlOps(op){ return !!op&&(faoContourProfil(op)||op.type==='troch'||faoFin3D(op)); }
+function faoCtrlOnB(op,bloc){
+  const f=bloc==='fond';
+  if(!op||!(f?op.ctrlF:op.ctrl)||!faoCtrlOps(op))return false;
+  if(op.finDe)return +(f?op.ctrlFE:op.ctrlE)>0;
+  const c=faoFinCfg(op),b=c[f?'fond':'murs'];
+  return !c.vieux&&b.on&&b.tot>0;
+}
+function faoCtrlOn(op){ return faoCtrlOnB(op,'murs'); }
+function faoCtrlFOn(op){ return faoCtrlOnB(op,'fond'); }
+// N passes d'épaisseur égale ; la première est celle de mesure, elle laisse les N − 1 autres (2 au moins)
+function faoCtrlEB(op,bloc){
+  if(!faoCtrlOnB(op,bloc))return 0;
+  if(op.finDe)return +(bloc==='fond'?op.ctrlFE:op.ctrlE);
+  const b=faoFinCfg(op)[bloc]; return +(b.tot*(b.n-1)/b.n).toFixed(6);
+}
+function faoCtrlE(op){ return faoCtrlEB(op,'murs'); }
+function faoCtrlFE(op){ return faoCtrlEB(op,'fond'); }
+// nombre de passes d'un bloc : au moins 2 avec la mesure
+function faoFinNE(op,bloc){
+  const f=bloc==='fond',k=op.type==='troch'?(f?'trFondN':'trFinN'):(f?'finFondN':'finMurN');
+  return Math.max((f?op.ctrlF:op.ctrl)?2:1,faoFinN(op[k]));
+}
 function faoCtrlMax(op){ const v=+(op&&op.ctrlMax); return isFinite(v)&&v>0?Math.max(0.01,Math.min(2,v)):0.3; }
-function faoCtrlIdx(op){ const v=Math.round(+(op&&op.ctrlVar)); return isFinite(v)&&v>=1?Math.min(40,v):1; }
-function faoCtrlLibre(s,op){
+function faoCtrlIdx(op,bloc){ const v=Math.round(+(op&&(bloc==='fond'?op.ctrlFVar:op.ctrlVar))); return isFinite(v)&&v>=1?Math.min(40,v):1; }
+function faoCtrlLibre(s,op,bloc){
   // plus petit numéro de correction libre du posage (chaque opération contrôlée garde le sien)
-  const pris={};((s&&s.ops)||[]).forEach(function(o){ if(o&&o!==op&&!o.finDe&&o.ctrl)pris[faoCtrlIdx(o)]=1; });
+  const pris={};((s&&s.ops)||[]).forEach(function(o){ if(!o||o.finDe)return;
+    if(o.ctrl&&!(o===op&&bloc!=='fond'))pris[faoCtrlIdx(o)]=1;
+    if(o.ctrlF&&!(o===op&&bloc==='fond'))pris[faoCtrlIdx(o,'fond')]=1; });
   let n=1;while(pris[n]&&n<40)n++;
   return n;
 }
@@ -392,14 +422,14 @@ function faoFinN(v){ v=Math.round(+v); return isFinite(v)&&v>=1?Math.min(9,v):1;
 function faoFinCfg(op){
   const pos=function(v){ v=+v; return isFinite(v)&&v>0?v:0; };
   const pal=function(v){ v=Math.round(+v); return isFinite(v)&&v>=1?Math.min(50,v):0; };
-  if(faoContourProfil(op))return {murs:{on:pos(op.fin)>0,n:faoFinN(op.finMurN),tot:pos(op.fin)},
-    fond:{on:pos(op.finFondEp)>0,n:faoFinN(op.finFondN),tot:pos(op.finFondEp)},pal:pal(op.finPaliers)||1,vieux:false};
+  if(faoContourProfil(op))return {murs:{on:pos(op.fin)>0,n:faoFinNE(op,'murs'),tot:pos(op.fin)},
+    fond:{on:pos(op.finFondEp)>0,n:faoFinNE(op,'fond'),tot:pos(op.finFondEp)},pal:pal(op.finPaliers)||1,vieux:false};
   if(op.type==='troch'){ const f=op.trFin===undefined?0.2:pos(op.trFin),m=op.trFinition!==false;
-    return {murs:{on:m,n:faoFinN(op.trFinN),tot:f},fond:{on:pos(op.trFond)>0,n:faoFinN(op.trFondN),tot:pos(op.trFond)},pal:pal(op.trFinPal),
+    return {murs:{on:m,n:faoFinNE(op,'murs'),tot:f},fond:{on:pos(op.trFond)>0,n:faoFinNE(op,'fond'),tot:pos(op.trFond)},pal:pal(op.trFinPal),
       vieux:m&&!op.finTool&&!op.trFinApres&&!(pos(op.trFond)>0)&&!pal(op.trFinPal)}; }
   const RA=faoRA(op),lie=!!op.finTool||!!op.finMeme;
-  if(lie)return {murs:{on:op.finMurs!==false,n:faoFinN(op.finMurN),tot:pos(RA.radial)},
-    fond:{on:op.finFd!==false&&pos(RA.axial)>1e-9,n:faoFinN(op.finFondN),tot:pos(RA.axial)},pal:pal(op.finPaliers)||1,vieux:false};
+  if(lie)return {murs:{on:op.finMurs!==false,n:faoFinNE(op,'murs'),tot:pos(RA.radial)},
+    fond:{on:op.finFd!==false&&pos(RA.axial)>1e-9,n:faoFinNE(op,'fond'),tot:pos(RA.axial)},pal:pal(op.finPaliers)||1,vieux:false};
   return {murs:{on:!!op.finitParois,n:faoFinN(op.finitN),tot:pos(RA.radial)},fond:{on:!!op.finitFond&&pos(RA.axial)>1e-9,n:1,tot:pos(RA.axial)},
     pal:op.finitParois?faoFinN(op.finitProf):1,vieux:!!(op.finitParois||op.finitFond)};
 }
@@ -423,6 +453,7 @@ function faoFinRegle(op,bloc,v){
     const d=faoFinCfg(op);
     if(!d.murs.on&&!d.fond.on)['finTool','finMeme','finMurs','finFd','finMurN','finFondN','finPaliers','finTrous'].forEach(function(k){ delete op[k]; });
   }
+  if(!b.on){ if(bloc==='murs')delete op.ctrl; else delete op.ctrlF; }
   const g=faoFinCfg(op); if(!g.murs.on&&!g.fond.on)delete op.seul; // plus rien à finir : le choix disparaît avec
 }
 // Ébauche 3D : réglage d'avant (finition mêlée à l'ébauche) ou aucune finition → opération liée, même fraise
@@ -492,7 +523,6 @@ function faoFinSync(s){
         if(F.murs.n>1||F.fond.on||P.ctrl)C.finTot=F.murs.tot;
         if(F.fond.on){ C.finBande=+(Dp+(Math.max(1,Math.min(20,Math.round(+P.nR)||1))-1)*ae).toFixed(4); if(!F.murs.on)C.finMurs=false; }
       }
-      if(P.ctrl)C.ctrlE=faoCtrlE(P); else delete C.ctrlE; // V1.35.10 : contrôle de cote — la passe de mesure laisse la moitié
       delete C.descente; delete C.penteTour; delete C.finFond;
     }else if(tr){ // mêmes réglages que le Trochoïdal : zone, hauteurs, surépaisseurs finales, tours, paliers, fond
       delete C.finFond; delete C.depart;
@@ -506,6 +536,8 @@ function faoFinSync(s){
       C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;
     }
     FAO_FIN_SANS.forEach(function(k){ delete C[k]; });
+    if(faoCtrlOn(P))C.ctrlE=faoCtrlE(P); else{ delete C.ctrlE; delete C.ctrl; } // V1.35.10 / 13 : ce que laisse la passe de mesure
+    if(faoCtrlFOn(P))C.ctrlFE=faoCtrlFE(P); else{ delete C.ctrlFE; delete C.ctrlF; }
     if(ops[i+1]!==C){
       const j=ops.indexOf(C);
       if(j>=0){ ops.splice(j,1); if(j<i)i--; }

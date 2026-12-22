@@ -14,7 +14,7 @@ function faoOpMovesStore(op,key,mv){
 }
 function faoOpSig(op){
   const o={};
-  const skip={name:1,hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,garde:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1,ctrlStop:1,ctrlVar:1,ctrlMax:1,ctrlKeep:1}; // ctrl… : arrêt, variable et limite du contrôle de cote (V1.35.10) — écrits par le programme, aucun effet sur le tracé // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
+  const skip={name:1,hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,garde:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1,ctrlStop:1,ctrlVar:1,ctrlFVar:1,ctrlMax:1,ctrlKeep:1}; // ctrl… : arrêt, variable et limite du contrôle de cote (V1.35.10) — écrits par le programme, aucun effet sur le tracé // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
   try{
     for(const k in op){
       if(!Object.prototype.hasOwnProperty.call(op,k)||skip[k])continue;
@@ -44,6 +44,7 @@ function faoOpSig(op){
   if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
   if(faoContourFinAutre(op))o._finAutre=1; // contour : la finition part dans l'opération liée (autre fraise)
   if(faoTrochFinAutre(op))o._finAutre=1; // V1.35.9 : trochoïdal, idem
+  if(faoFinPere(op)){ delete o.ctrl; delete o.ctrlF; } // V1.35.14 : mesure faite par l'opération liée
   if(faoFinPere(op))delete o.seul; // V1.35.11 : avec une fraise de finition, « uniquement » ne change que la séquence
   // V1.35.12 : passes de finition faites par l'opération liée : hors de la clé de l'ébauche
   if(op&&!op.finDe&&(faoFin3D(op)||faoContourFinAutre(op)))['finMurN','finFondN','finMurs','finFd','finMeme','finPaliers'].forEach(function(k){ delete o[k]; });
@@ -788,13 +789,13 @@ function* faoOpMovesIt0(op,job){
       const su=faoSeul(op),suF=su==='fin'&&!faoContourFinAutre(op)&&(+op.fin>0||+op.finFondEp>0);
       const finT=op.finDe?(+op.finTot||0):(+op.fin||0),tlC=faoToolById(job,op.toolId); // V1.35.12 : passes des parois et du fond
       mv=faoGenContourProfil(am&&am.mesh,L.loop,Object.assign({},base,{
-        ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:finT,finN:op.finMurN,finPal:op.finPaliers,finMurs:op.finDe?op.finMurs!==false:finT>0,
-        fond:op.finFondEp,fondN:op.finFondN,bande:op.finBande,finSeul:!!op.finDe||suF,
+        ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:finT,finN:faoFinNE(op,'murs'),finPal:op.finPaliers,finMurs:op.finDe?op.finMurs!==false:finT>0,
+        fond:op.finFondEp,fondN:faoFinNE(op,'fond'),bande:op.finBande,finSeul:!!op.finDe||suF,
         plat:(tlC&&tlC.kind==='ball')?0:D-2*Math.min(D/2,Math.max(0,(tlC&&tlC.kind==='bull')?(+tlC.cornerR||0):0)),
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
         descente:op.descente,penteTour:op.penteTour,finAutre:faoContourFinAutre(op)||su==='eb',cote:CC,depart:faoOpDepart(op),
-        ctrl:faoCtrlOn(op)&&su!=='eb'})); // V1.35.10 : contrôle de cote
+        ctrl:faoCtrlOn(op)&&su!=='eb',ctrlF:faoCtrlFOn(op)&&su!=='eb'})); // V1.35.10 : contrôle de cote
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière
@@ -837,7 +838,7 @@ function* faoOpMovesIt0(op,job){
     // Fix 2 (2026-10-10-001) : la limite d'op (lim/lim2) est injectée EN
     // GÉNÉRATION — le clip final restait en filet et jetait 43 % des points
     // générés sur la pièce réelle (61 276 moves + 9,2 s de clipPoly).
-    const zctx=faoZoneCtx(op,job);
+    const zctx=faoZoneCtx(faoFinLimJeu(op),job);
     // Poche adaptative SANS bord sélectionné : rien (jamais tout le brut).
     const pkNoGeo=faoPocketAdapt(op)&&!(zctx&&zctx.chain);
     const RS=(am&&am.mesh&&!pkNoGeo)?faoRoughStock(op,job,D,RA.radial):{top:null,raw:null};
@@ -1009,7 +1010,7 @@ function* faoOpMovesIt0(op,job){
     mv=faoMovesRectDepart(mv,faoOpDepart(op),(+op.x0+ +op.x1)/2,(+op.y0+ +op.y1)/2,true);
   // Limite : rect (Liang-Barsky rapide) ou chaîne d'arêtes (clip impair).
   // Phase suivante : chaîne d'arêtes multiples, faces.
-  const lim=op.limit;
+  const lim=faoFinLimJeu(op).limit;
   // 2026-10-08-003 : zone intérieure (îlot) — clip en COMPLÉMENT, après
   // l'extérieur (les deux se composent en intersection).
   const lim2=op.limit2;
@@ -1049,7 +1050,7 @@ function* faoOpMovesIt0(op,job){
   // EN DERNIER (faoRoundMoves crée ses arcs APRÈS le clip — un arrondi pouvait
   // dépasser la frontière). Les rapides, eux, traversent librement.
   // 2026-10-08-003 : l'îlot intérieur compte comme une zone (ctx composé).
-  if((lim||lim2)&&mv.length&&!zoneDone)mv=faoZoneCuts(mv,op,job,secu);
+  if((lim||lim2)&&mv.length&&!zoneDone)mv=faoZoneCuts(mv,faoFinLimJeu(op),job,secu);
   if(op&&op.type==='rough3d'&&mv.length)
     mv=faoFastDrops(mv,D,tool.kind==='ball'?D/2:Math.min(D/2,Math.max(0,+tool.cornerR||0)),
       (job&&job.stock&&faoStockValid&&faoStockValid(job.stock))?job.stock:null);
@@ -1061,6 +1062,7 @@ function* faoOpMovesIt0(op,job){
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
   // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
   if(mv.length)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
+  if(mv.length&&op&&op.finDe&&faoFin3D(op))faoCtrlEtiquettes3D(mv,op); // V1.35.14 : après toutes les recoupes
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture
   if(op){ try{ op.stale=false; }catch(e){} } // generation fraiche

@@ -50,10 +50,11 @@ function faoTrCfg(op,D,H){
     // V1.35.9 (Fred, 22/12 : « Trochoïdal -> ajout onglet Finition et tout ce qui va avec, nouvelle fraise ou pas,
     // surépaisseur etc... », « Fond aussi ») : nombre de tours des parois, paliers en Z de la finition (0 = proposé),
     // épaisseur laissée au fond par les boucles (0 = fond fait par les boucles) et pas des tours du fond
-    finN:(op&&isFinite(+op.trFinN)&&+op.trFinN>=1)?Math.round(Math.min(9,+op.trFinN)):1,
+    finN:op?faoFinNE({type:'troch',trFinN:op.trFinN,ctrl:op.ctrl},'murs'):1,
+    ctrlM:!!(op&&op.ctrl),ctrlF:!!(op&&op.ctrlF), // V1.35.14 : mesure après la 1re passe (parois, fond)
     finPal:(op&&isFinite(+op.trFinPal)&&+op.trFinPal>=1)?Math.round(Math.min(50,+op.trFinPal)):0,
     fond:num(op&&op.trFond,0,0,5),
-    fondN:(op&&isFinite(+op.trFondN)&&+op.trFondN>=1)?Math.round(Math.min(9,+op.trFondN)):1, // V1.35.12 : passes du fond
+    fondN:op?faoFinNE({type:'troch',trFondN:op.trFondN,ctrlF:op.ctrlF},'fond'):1, // V1.35.12 : passes du fond
     apres:!!(op&&op.trFinApres), // V1.35.12 : finition après toutes les boucles
     fondPas:(op&&isFinite(+op.trFondPas)&&+op.trFondPas>0)?Math.max(0.05*d,+op.trFondPas):0,
     tour:(op&&isFinite(+op.penteTour)&&+op.penteTour>0)?Math.max(0.01,Math.min(100,+op.penteTour)):faoPasTourAuto(d),
@@ -98,7 +99,8 @@ function* faoGenTrochIt(mesh,o){
   const zbot=zbot0+axial;
   if(ztop<=zbot+1e-6)return moves;
   const fondEp=(C.fond>0&&ztop>zbot+C.fond+1e-3)?C.fond:0;
-  const apres=finSeul||finAutre||fondEp>0||C.finPal>0||(C.apres&&C.finPass);
+  const apres=finSeul||finAutre||fondEp>0||C.finPal>0||((C.apres||C.ctrlM)&&C.finPass);
+  const ctM=!!C.ctrlM&&fin>0&&!finAutre,ctF=!!C.ctrlF&&fondEp>0&&!finAutre;
   const ebD=eb?+eb.D:D,ebR=ebD/2,ebRad=eb&&isFinite(+eb.radial)?Math.max(0,+eb.radial):radial,ebW=eb&&+eb.pas>0?+eb.pas:w;
   const plat=Math.max(0.2*D,Math.min(D,isFinite(+o.plat)?+o.plat:D)); // Ø du plat de la fraise (torique : Ø − 2 rayons de coin)
   const fondPas=Math.max(0.05*D,Math.min(0.9*plat,C.fondPas>0?C.fondPas:0.6*plat));
@@ -139,10 +141,13 @@ function* faoGenTrochIt(mesh,o){
   const phases=[],finZs=[];
   if(!finSeul)levels.forEach(function(z){phases.push({z:z,rough:1});});
   if(apres&&!finAutre){
-    if(fondEp>0){const nF=Math.max(1,C.fondN||1);for(let j=1;j<=nF;j++)phases.push({z:zbot+fondEp*(nF-j)/nF,fond:1,ep:fondEp/nF,der:j===nF});}
+    if(fondEp>0){const nF=Math.max(1,C.fondN||1);for(let j=1;j<=nF;j++)phases.push({z:zbot+fondEp*(nF-j)/nF,fond:1,ep:fondEp/nF,der:j===nF,leve:ctF,tz:ctF?(j===1?1:2):0});}
     if(C.finPass||finSeul&&fin>0){
       const nP=C.finPal>0?C.finPal:(finSeul?Math.max(1,Math.ceil((ztop-zbot)/(2*D)-1e-9)):levels.length);
-      for(let i=1;i<=nP;i++){const zp=ztop-(ztop-zbot)*i/nP;phases.push({z:zp,mur:1});finZs.push(zp);}
+      // V1.35.14 : avec la mesure, une passe entière (tous ses paliers) avant la suivante — l'arrêt est entre les deux
+      const pas=ctM?C.finN:1;
+      for(let q=1;q<=pas;q++)for(let i=1;i<=nP;i++){const zp=ztop-(ztop-zbot)*i/nP;
+        phases.push({z:zp,mur:1,q:ctM?q:0,leve:ctM&&i===1||ctF&&q===1&&i===1,tc:ctM?(q===1?1:(ccw?2:-2)):0,tz:ctF&&i===nP?2:0});if(q===1)finZs.push(zp);}
     }
   }
   if(apres){diag.apres=1;diag.fonds=0;if(finSeul)diag.finSeul=1;}
@@ -204,7 +209,10 @@ function* faoGenTrochIt(mesh,o){
     if(cur&&!m.arc&&cur.r===m.r&&!!cur.ent===!!m.ent&&cur.x===m.x&&cur.y===m.y&&cur.z===m.z)return;
     if(Mt&&cur&&!m.r&&Math.abs(m.z-zMt)<1e-6&&Math.abs(cur.z-zMt)<1e-6)mtTaille(cur,m);
     if(fiCur&&!m.r)m.fi=1;
+    if(tagC&&!m.r){m.ctl=tagC;if(horsParoi)m.ctn=1;} // ctn : accostage, dégagement, déplacement — pas une paroi
+    if(tagZ&&m.z<ztop-1e-6)m.ctz=tagZ;
     moves.push(m);cur=m;};
+  let tagC=0,tagZ=0,horsParoi=1; // V1.35.14 : mesure (m.ctl, m.ctz : 88-fao-60-postprocesseurs.js)
   let fiCur=0; // V1.35.11 : mouvements de la finition faite à part (arrêt optionnel M1 avant, dans le programme)
   const centers=[],cKey=new Set();
   const addCenter=function(x,y,ex){const k=Math.round(x*1e4)+','+Math.round(y*1e4);if(cKey.has(k))return;cKey.add(k);centers.push(ex?{x:x,y:y,ex:1}:{x:x,y:y});};
@@ -224,6 +232,9 @@ function* faoGenTrochIt(mesh,o){
     fiCur=(!ph.rough&&!finSeul)?1:0;
     const zm=(!ph.rough||li===0)?Math.max(brutTop,ztop):levels[li-1]; // dessus de la matière de cette passe
     const zApp=Math.min(secu,Math.max(z,zm)+1);
+    tagC=0;tagZ=0;
+    if(ph.leve&&cur&&cur.z<secu-1e-9){push({r:1,x:cur.x,y:cur.y,z:secu});diag.lifts++;} // l'arrêt de mesure se fait dégagé
+    tagC=ph.tc||0;tagZ=ph.tz||0;
     // --- la pièce à ce niveau : section exacte (noyau), sinon section du maillage ; + îlot à protéger
     const zs=z+0.005;
     let prims=null,exact=false;
@@ -916,13 +927,14 @@ function* faoGenTrochIt(mesh,o){
           if(!a)continue;
         }
         goTo(a[0],a[1],!cur&&!!ph.rough);
-        P.forEach(function(q){push({r:0,x:q[0],y:q[1],z:z});});
+        P.forEach(function(q,i){horsParoi=i?0:1;push({r:0,x:q[0],y:q[1],z:z});});
         if(F.closed&&P.length>2){ // petit recouvrement
           let left=Math.min(1,0.1*D),k=1,ax=P[0][0],ay=P[0][1];
           while(left>1e-6&&k<P.length){const bx=P[k][0],by=P[k][1],l=Math.hypot(bx-ax,by-ay);
             if(l<=left){push({r:0,x:bx,y:by,z:z});left-=l;ax=bx;ay=by;k++;}
             else{const u=left/l;ax+=(bx-ax)*u;ay+=(by-ay)*u;push({r:0,x:ax,y:ay,z:z});left=0;}}
         }
+        horsParoi=1;
         // dégagement côté vidé avant de repartir
         const e=inside([[cur.x-(P[P.length-1][0]-P[P.length-2][0]),cur.y-(P[P.length-1][1]-P[P.length-2][1])],[cur.x,cur.y],[cur.x+(P[P.length-1][0]-P[P.length-2][0]),cur.y+(P[P.length-1][1]-P[P.length-2][1])]],1);
         if(e)push({r:0,x:e[0],y:e[1],z:z});
@@ -1005,11 +1017,12 @@ function* faoGenTrochIt(mesh,o){
         if(ph.der&&!(C.finPass||finSeul&&fin>0))tourParois(0);
       }
     }
-    if(ph.mur)toursParois();
+    if(ph.mur){if(ph.q)tourParois(fin*(C.finN-ph.q)/C.finN);else toursParois();}
     // ce que la fraise n'a pas pu vider dans la zone (coins plus serrés que la plus petite boucle)
     if(ph.rough&&li===levels.length-1){let nb=0;for(let k=0;k<N;k++)if(A[k]&&!K[k]&&!E[k]&&rhoG[k]>=rhoMin)nb++;diag.reste=Math.round(nb*g*g*10)/10;}
     yield moves;
   }
+  tagC=0;tagZ=0;
   diag.etroit=etroit;
   if(cur&&cur.z<secu-1e-9)push({r:1,x:cur.x,y:cur.y,z:secu});
   // arcs G2 / G3 de l'hélice et du tour de finition (centres connus) ; les boucles sont déjà des arcs

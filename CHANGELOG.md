@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1138 versions**, de `2026-09-28b` à `V1.35.13` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1139 versions**, de `2026-09-28b` à `V1.35.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13390,3 +13390,15 @@ Fred : « FAO : Ébauche 3D -> dans Fusion 360 : elle est faite sur 24 cœurs du
 - **Résultat**, même pièce : ébauche répartie 74 → 38 s (assemblage 30 → 6 s, première couche 28 → 13 s), un seul cœur 43 → 20 s ; parcours identique mouvement pour mouvement (85 113 mouvements, même empreinte avant et après). Pas de changement de `CACHE_VER`.
 - **Reste** : sur cette pièce le calcul dans un seul cœur est encore plus court que la répartition par couches (20 s contre 38) : les couches ne partent que 2 ou 3 à la fois et refont chacune un parcours que l'assemblage recalcule.
 - Fichiers : 88-fao-90-ebauche3d ; test_fao_slice_hit_index (mêmes réponses que la lecture complète sur des sections tirées au hasard, défectueuses, agrandies ; vitesse).
+
+## V1.35.14 - Mesure et correction sur le fond, et dans toutes les opérations (22/12/2026)
+
+Fred : « ou faire une finition avec M1 ou M0 activé, du coup, il me faut minimum 2 passes : 1 pour la mesure, 1 ou x pour la finition une fois corrigée » ; maquette validée, 2e partie.
+
+- **Mesure après la 1re passe** : une case dans le bloc **Parois** et une dans le bloc **Fond**, au Contour, au Trochoïdal, à l'Ébauche 3D et à la Poche adaptative. Elle impose 2 passes au moins ; toutes les passes d'après suivent la correction.
+- **Une variable pour les parois, une autre pour le fond** (Siemens R50, R51… ; Fagor P150, P151…). Au fond, + descend plus bas ; le pied des parois suit le fond corrigé.
+- M1 / M0, correction maxi et « garder la correction » sont communs aux deux.
+- Trochoïdal : avec la mesure, une passe entière (tous ses paliers) avant la suivante.
+- **Corrigé, Poche adaptative** : le dernier tour des parois de la finition n'en parcourait qu'un tiers environ sur la poche d'essai — il tombe pile sur le bord choisi, qui sert de limite, et l'arrondi de calcul le coupait. **Recalculez ces finitions** si elles ont été faites avant.
+- Ébauche 3D et Poche adaptative : plus de piqûre isolée dans un coin pendant les passes de parois ; le côté de la matière est lu sur la géométrie (le tour peut être fait de morceaux dans les deux sens).
+- Fichiers : 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-60-postprocesseurs, 88-fao-90-ebauche3d, 89-fao-contour, 89-fao-trochoidale, 89-fao-finition-onglet ; test_fao_mesure_fond.

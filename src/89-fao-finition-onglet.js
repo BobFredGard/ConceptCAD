@@ -8,7 +8,7 @@
    ================================================================ */
 function faoFinitionRows(d,setup,op){
   const tool=faoToolById(setup,op.toolId),slot=faoToolIsSlot(tool),ct=faoContourProfil(op),tr=op.type==='troch',t3=faoFin3D(op);
-  const F=faoFinCfg(op),actif=F.murs.on||F.fond.on,mes=!slot&&ct;
+  const F=faoFinCfg(op),actif=F.murs.on||F.fond.on,mes=!slot;
   const fr=function(v){ return String(+(+v).toFixed(3)).replace('.',','); };
   const maj=function(){ faoFinSync(setup); faoChanged(); };
   const check=function(row,on,lab,tip,fn,type,nom){
@@ -40,8 +40,8 @@ function faoFinitionRows(d,setup,op){
   }
   // --- parois, fond : passes × épaisseur
   const bloc=function(k,lab,tip,nMin){
-    const B=F[k],r=faoRow(),n=slot?1:Math.max(nMin,B.n);
-    check(r,B.on,lab,tip,function(v){ faoFinRegle(op,k,{on:v}); if(k==='murs'&&!v)delete op.ctrl; });
+    const B=F[k],r=faoRow(),n=slot?1:B.n;
+    check(r,B.on,lab,tip,function(v){ faoFinRegle(op,k,{on:v}); });
     if(B.on){
       const ep=B.tot/n;
       if(slot)meta(r,'1 passe de');
@@ -56,7 +56,7 @@ function faoFinitionRows(d,setup,op){
     }
     d.appendChild(r);
   };
-  bloc('murs','Parois','Finir les parois : des tours à la cote, après l’ébauche. Décochée : l’ébauche va jusqu’à la cote.',op.ctrl&&mes?2:1);
+  bloc('murs','Parois','Finir les parois : des tours à la cote, après l’ébauche. Décochée : l’ébauche va jusqu’à la cote.',op.ctrl&&mes?2:1); // (mesure : au moins 2 passes)
   if(F.murs.on&&!slot){
     const r=faoRow(); r.appendChild(faoLab('Paliers en Z'));
     r.appendChild(court(faoNum(F.pal,function(v){ v=Math.max(0,Math.min(50,Math.round(v)||0));
@@ -70,9 +70,9 @@ function faoFinitionRows(d,setup,op){
       function(v){ faoFinNeuf(op,F); if(v)delete op.finTrous; else op.finTrous=false; });
     d.appendChild(r);
   }
-  if(mes&&F.murs.on)faoCtrlRows(d,setup,op);
+  if(mes&&F.murs.on)faoCtrlCase(d,setup,op,'murs');
   if(!slot)bloc('fond','Fond',tr||t3?'Finir le fond : il est repris à la cote après l’ébauche, avant les parois. Décochée : l’ébauche va jusqu’au fond.':
-    'Finir le fond : la fraise reprend le fond à la cote sur toute la largeur ébauchée le long du profil, avant les parois. Décochée : l’ébauche va jusqu’au Bas.',1);
+    'Finir le fond : la fraise reprend le fond à la cote sur toute la largeur ébauchée le long du profil, avant les parois. Décochée : l’ébauche va jusqu’au Bas.',op.ctrlF?2:1);
   if(tr&&F.fond.on){
     const D=tool&&+tool.d>0?+tool.d:10,C=faoTrCfg(op,D,+op.ztop-+op.zbot),tf=(op.finTool&&faoToolById(setup,op.finTool))||tool,Df=(tf&&+tf.d>0)?+tf.d:D;
     const pl=Math.max(0.2*Df,(tf&&tf.kind==='ball')?0:Df-2*Math.min(Df/2,Math.max(0,(tf&&tf.kind==='bull')?(+tf.cornerR||0):0)));
@@ -81,12 +81,14 @@ function faoFinitionRows(d,setup,op){
       'Écart entre deux tours de la finition du fond (mm). Proposé : 60 % du plat de la fraise qui fait la finition ; jamais plus de 90 %. 0 ou vide = valeur proposée.'));
     d.appendChild(r);
   }
+  if(mes&&F.fond.on)faoCtrlCase(d,setup,op,'fond');
+  if(mes)faoCtrlRows(d,setup,op);
   if(F.vieux)d.appendChild(faoHelp('Opération réglée avec une version d’avant : la finition est faite au fil de l’ébauche, sans arrêt M1 entre les deux. Dès que vous changez un réglage ici, elle se fait après toute l’ébauche.'));
 }
 // Résumé des passes, pour la fiche de l'opération liée
 function faoFinResume(P){
   const F=faoFinCfg(P),fr=function(v){ return String(+(+v).toFixed(3)).replace('.',','); };
   const t=function(B){ return B.n+(B.n>1?' passes de ':' passe de ')+fr(B.tot/B.n)+' mm'; };
-  const m=Object.assign({},F.murs); if(faoCtrlOn(P))m.n=Math.max(2,m.n);
+  const m=F.murs;
   return (F.fond.on?'fond, '+t(F.fond):'')+(F.fond.on&&F.murs.on?' ; ':'')+(F.murs.on?'parois, '+(m.tot>0?t(m):'un tour à la cote'):'');
 }

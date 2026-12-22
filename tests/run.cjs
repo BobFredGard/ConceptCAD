@@ -165,7 +165,7 @@ const SUITES = [
   "test_fao_contour_vide",
   "test_fao_contour_finition",
   "test_fao_contour_controle",
-  "test_fao_finition_seule","test_fao_finition_onglet",
+  "test_fao_finition_seule","test_fao_finition_onglet","test_fao_mesure_fond",
   "test_fao_survol",
   "test_fao_torique",
   "test_fao_fiche_onglets",

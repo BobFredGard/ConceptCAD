@@ -11946,4 +11946,15 @@ fond, {}	floor, {}
 parois, {}	walls, {}
 un tour à la cote	one lap to size
 Hors du programme : « Ébauche seule » ou « Finition seule » est choisi dans l’onglet Finition	Left out of the program: “Roughing only” or “Finishing only” is selected in the Finishing tab
+Contrôle de cote : la variable {} sert deux fois — donnez un numéro différent à chaque correction	Size check: variable {} is used twice — give each correction a different number
+Contrôle de cote : pas écrit pour une opération en plan incliné — les passes de finition s’enchaînent sans arrêt ni variable	Size check: not written for an operation on a tilted plane — the finishing passes follow on with no stop and no variable
+{} : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — les passes suivantes se font avec cette correction	{}: at least two passes. After the first one, the cutter retracts, the spindle stops and the program waits: you measure the part, enter the difference in a machine variable, then press Cycle start — the next passes are cut with that correction
+Contrôle du fond	Floor check
+Contrôle de cote	Size check
+Rang de la variable de correction : chaque mesure du programme a la sienne. La variable de la machine est rappelée dessous	Number of the correction variable: each measurement in the program has its own. The machine variable is shown below
+Arrêt de mesure	Measuring stop
+Plus grande correction acceptée, en plus ou en moins (mm). Au-delà, le programme s’arrête de nouveau et demande de corriger la variable : une faute de frappe ne part jamais dans la pièce	Largest correction accepted, plus or minus (mm). Beyond it, the program stops again and asks you to fix the variable: a typing mistake never reaches the part
+Parois : variable {} de la machine, en mm par paroi. + enlève plus de matière, − en laisse. La 1re passe laisse {} mm sur la paroi	Walls: machine variable {}, in mm per wall. + removes more material, − leaves some. The 1st pass leaves {} mm on the wall
+Fond : variable {} de la machine, en mm en Z. + descend plus bas, − reste plus haut. La 1re passe laisse {} mm au fond	Floor: machine variable {}, in mm in Z. + goes lower, − stays higher. The 1st pass leaves {} mm on the floor
+Correction gardée : remettez la variable à zéro à la main quand vous changez de fraise ou de pièce	Correction kept: reset the variable to zero by hand when you change the cutter or the part
 `;

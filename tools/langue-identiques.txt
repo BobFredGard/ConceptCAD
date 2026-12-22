@@ -1387,3 +1387,10 @@ GOTOB CTRL{}
 CTRL{}OK
 MSG()
 ARRET OPTIONNEL AVANT LA FINITION
+AU FOND
+PAR PAROI
+MSG["MESURER (RESTE {}) - CORRECTION {} : + = ENLEVER PLUS
+MSG("MESURER (RESTE {}) - CORRECTION {}="<<{}
+CONTROLE DE COTE : {} = correction {}, + = enlever plus, maxi {} - {}
+du fond, en mm en Z
+de la derniere passe, en mm par paroi
