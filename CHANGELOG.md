@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1141 versions**, de `2026-09-28b` à `V1.36.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1142 versions**, de `2026-09-28b` à `V1.36.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13424,3 +13424,14 @@ Demandes de Fred : « te serais t-i possible de me faire un simultateur de pupit
 - **Limites** : fraisage 3 axes Fagor seulement ; étau, brides, table et correcteurs de la machine non contrôlés ; temps estimé sans accélérations. Siemens, 3+2 et tour : plus tard.
 - Aucun parcours ni programme exporté ne change ; pas de changement de `CACHE_VER`.
 - Fichiers : 89-fao-pupitre-10-lecteur, 89-fao-pupitre-20-controle, 89-fao-pupitre-30-interface, 88-fao-70-simulation, 88-fao-71-collision, 97-interface-moderne, 97-interface-icones ; test_fao_pupitre.
+
+## V1.36.1 - Ébauche 3D à fraise torique : moins d'attente autour de la carte graphique (22/12/2026)
+
+Fred, après la V1.35.15 : « Oui, vas-y » pour les attentes autour de l'ébauche 3D.
+
+- **Mesure** (grande pièce, fraise torique, un recalcul de l'ébauche seule : 13,4 s) : 14 demandes à la carte graphique, 4,3 s d'attente ; 2,5 s pour recalculer en double précision ses candidats ; 6 s de calcul ensuite. La carte rend 60 à 1 000 candidats par point (6 à 24 millions par demande, 70 à 290 Mo) : la place prévue (6 par point) ne suffisait jamais, la phase 1 était faite deux fois à chaque demande, et la réponse était recopiée vers le worker.
+- **Correctif** (`faoGpuDropRun`, `faoGpuPourWorker`) : place des candidats retenue d'une demande à la suivante (`S.capVu`, bornée par la carte) — la phase 1 n'est plus refaite ; réponse donnée au worker par transfert, sans copie. Mêmes candidats, mêmes cotes.
+- **Résultat** : recalcul de l'ébauche seule 13,4 → 12,0 s ; « Tout régénérer » 45,7 → 44,8 s sur la grande pièce, 11,5 → 10,9 s sur une autre ; fraise plate : inchangé. Parcours identiques sur quatre pièces (20 parcours comparés). Pas de changement de `CACHE_VER`.
+- **Corrige ce qui a été écrit en V1.35.15** : les « 13 s d'attente » n'en étaient pas. 5 s ne se paient qu'au premier calcul après l'ouverture (maillages de calcul préparés par le worker du noyau) ; il n'y a pas 3 s de démarrage du worker, c'était le recalcul des candidats.
+- **Reste** : 80 à 90 % des candidats sont à plus de 0,001 mm sous le maximum et ne servent pas ; les écarter demande une borne d'erreur par élément sur la carte (tolérance fixe de 0,02 mm aujourd'hui, `FAO_GPU_EPS`), non tenté : le résultat ne serait plus garanti identique sans analyse.
+- Fichiers : 88-fao-59-carte-graphique.
