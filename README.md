@@ -6,13 +6,14 @@
 
 [![▶ Lancer ConceptCAD dans le navigateur](https://img.shields.io/badge/%E2%96%B6%20Lancer%20ConceptCAD-dans%20le%20navigateur-2ea44f?style=for-the-badge)](https://bobfredgard.github.io/ConceptCAD/)
 
+*Plusieurs thèmes au choix*
+<img width="3840" height="3240" alt="1" src="https://github.com/user-attachments/assets/e00ddd64-ab90-471a-9af4-16695fe8a17c" />
+
 [![⬇ Version autonome, sans Internet](https://img.shields.io/badge/%E2%AC%87%20Version%20autonome-sans%20Internet-1f6feb?style=for-the-badge)](https://www.dropbox.com/scl/fi/sne7f5a9y8dr659b2xrow/ConceptCAD-autonome.html?rlkey=fgd0w1r5816ake50vxtd4fnuj&dl=0)
 [![⬇ Application Windows](https://img.shields.io/badge/%E2%AC%87%20Application-Windows-1f6feb?style=for-the-badge)](https://github.com/BobFredGard/ConceptCAD/releases/latest/download/ConceptCAD-Windows-setup.exe)
 [![⬇ Application Mac](https://img.shields.io/badge/%E2%AC%87%20Application-Mac-1f6feb?style=for-the-badge)](https://github.com/BobFredGard/ConceptCAD/releases/latest/download/ConceptCAD-Mac.dmg)
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
-
-![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
 
 Version actuelle : **V1.35.6** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 

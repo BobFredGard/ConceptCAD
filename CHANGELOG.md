@@ -13308,4 +13308,5 @@ Fred : « Cette partie sur le Readme est trop volumineuse, peut-on mettre la der
 
 - README : seul le dernier bloc de nouveautés reste affiché sous « Version actuelle » ; les blocs des versions précédentes (V1.33 à V1.0.0) sont dans un volet « Nouveautés des versions précédentes » à déplier.
 - Règle pour la suite : un nouveau bloc se place au-dessus du volet, et celui qu'il remplace descend en tête du volet.
+- Retouches de Fred sur GitHub reprises (image « Plusieurs thèmes au choix », image de la pédale retirée) ; le bouton « Lancer ConceptCAD dans le navigateur », parti dans la retouche, est remis (Fred : « je pense avoir enlevé la version en Ligne »).
 - Aucun changement du programme.
