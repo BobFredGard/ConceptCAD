@@ -5,18 +5,21 @@
 //   node tools/livrer.cjs --depuis <étape>    reprise après un échec corrigé (les contrôles sont refaits)
 //   --tout                                    refait tous les tests, même ceux déjà verts sur ce code
 //   --notes <fichier> --titre "<titre>"       notes et titre de la release (sinon : titres du CHANGELOG)
-// Étapes, dans l'ordre (les attentes se recouvrent : le Mac se fabrique chez GitHub pendant Windows) :
+// Étapes, dans l'ordre (les attentes se recouvrent : le Mac se fabrique sur le Mac mini pendant Windows) :
 //   controle    branche main, rien hors commit, main distant contenu dans le local, outils présents ;
 //               le code contrôlé est figé (commit de main à cet instant) pour toutes les étapes suivantes
 //   tests       npm run ci:full, puis les essais dans un vrai navigateur (tools/essais-navigateur.cjs, V1.35.0) ;
 //               rouge = rien n'est publié ; relancée, la livraison ne refait que les essais
 //               rouges ou modifiés si l'application n'a pas changé (tests/reprise.cjs) ; main qui a bougé pendant les tests = arrêt
 //   git         push du code contrôlé sur main, tag annoté de la version sur lui, push du tag seul (il déclenche le site)
-//   mac-lancer  code contrôlé fusionné dans la branche de l'application, poussé, fabrication du DMG lancée
+//   mac-lancer  code contrôlé fusionné dans la branche de l'application, poussé, fabrication de l'application Mac
+//               lancée sur le Mac mini de Fred (tools/mac-mini.cjs ; Fred, 22/12/2026 : « mon mac mini est toujours
+//               allumé, donc il devient le principal ») ; Mac mini injoignable : fabrication lancée chez GitHub
 //   windows     node tauri/construire-windows.cjs (installateur signé + latest.json)
 //   site        passage Pages du tag ; en échec (fréquent, erreur GitHub) : secours --ref main, 3 fois
 //   autonome    ConceptCAD-autonome.html refait, copié sur S:\Dropbox\ConceptCAD (même lien public)
-//   mac         attente du DMG, node tauri/mac/publier-maj.cjs
+//   mac         attente du Mac mini, puis tools/mac-mini.cjs --poser ; en échec : secours chez GitHub
+//               (application-mac.yml, 45 min au plus), puis node tauri/mac/publier-maj.cjs
 //   release     release GitHub V0.x.y avec les 5 fichiers de publication
 //   verif       latest.json en ligne = cette version, installateurs téléchargeables
 //   menage      seules les 5 Releases les plus récentes restent, tags tous gardés (tools/releases-menage.cjs, Fred 21/12/2026)
@@ -26,6 +29,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const O = require('./livraison-outils.cjs');
+const MINI = require('./mac-mini.cjs');
 const { git, lancer, arret } = O;
 
 const ETAPES = ['controle', 'tests', 'git', 'mac-lancer', 'windows', 'site', 'autonome', 'mac', 'release', 'verif', 'menage'];
@@ -64,6 +68,21 @@ async function finRun(id, delai) {
   }
 }
 const sha256 = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+// Fabrication sur le Mac mini lancée à part par mac-lancer : son journal, et si elle tourne encore.
+const miniJournal = () => path.join(git(['rev-parse', '--absolute-git-dir'], ctx.racine), 'conceptcad-mac-mini.log');
+function miniEnCours() {
+  try { process.kill(+fs.readFileSync(miniJournal() + '.pid', 'utf8'), 0); return true; } catch (e) { return false; }
+}
+const miniFin = () => { try { return '\n' + fs.readFileSync(miniJournal(), 'utf8').trim().split(/\r?\n/).slice(-3).join('\n'); } catch (e) { return ''; } };
+// Passage GitHub de l'application Mac pour ce commit : celui qui existe (en cours ou réussi), sinon un nouveau.
+async function githubMacLancer(sha) {
+  const bon = r => r.headSha === sha && (r.status !== 'completed' || r.conclusion === 'success');
+  let run = await trouverRun('application-mac.yml', bon, 0);
+  if (run) { console.log('✓ fabrication du DMG déjà lancée chez GitHub'); return run; }
+  gh(['workflow', 'run', 'application-mac.yml', '--ref', O.BRANCHE_APPLI]);
+  console.log('✓ fabrication du DMG lancée chez GitHub');
+  return trouverRun('application-mac.yml', bon, 3 * 60000);
+}
 
 const FAIRE = {
   async controle() {
@@ -139,11 +158,20 @@ const FAIRE = {
     if (O.versionPaquet(W) !== V) arret('la branche de l\'application n\'est pas en ' + V + ' mais en ' + O.versionPaquet(W) + ' (version plus récente déjà fusionnée ?)');
     git(['push', '-q', 'origin', O.BRANCHE_APPLI], W);
     const sha = git(['rev-parse', 'HEAD'], W);
+    // Mac mini d'abord : fabrication lancée à part, elle avance pendant Windows, le site et le fichier autonome
+    if (MINI.pret(W, sha)) { console.log('✓ application Mac déjà fabriquée sur le Mac mini'); return; }
+    if (lancer('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', MINI.HOTE, 'true'], { ok: true }) !== null) {
+      const journal = fs.openSync(miniJournal(), 'w');
+      const p = require('child_process').spawn(process.execPath, [path.join(__dirname, 'mac-mini.cjs'), W],
+        { detached: true, stdio: ['ignore', journal, journal], windowsHide: true });
+      p.unref();
+      fs.writeFileSync(miniJournal() + '.pid', String(p.pid));
+      console.log('✓ fabrication de l\'application Mac lancée sur le Mac mini (journal : ' + miniJournal() + ')');
+      return;
+    }
+    console.log('⚠ Mac mini injoignable (' + MINI.HOTE + ') : fabrication chez GitHub');
     await pause(15000); // un push qui touche tauri/** lance déjà le passage
-    if (!await trouverRun('application-mac.yml', r => r.headSha === sha, 0)) {
-      gh(['workflow', 'run', 'application-mac.yml', '--ref', O.BRANCHE_APPLI]);
-      console.log('✓ fabrication du DMG lancée chez GitHub');
-    } else console.log('✓ fabrication du DMG déjà lancée par le push');
+    await githubMacLancer(sha);
   },
 
   async windows() { lancer('node', ['tauri/construire-windows.cjs'], { cwd: ctx.appli, inherit: true }); },
@@ -181,12 +209,21 @@ const FAIRE = {
   },
 
   async mac() {
-    const sha = git(['rev-parse', 'HEAD'], ctx.appli);
-    const run = await trouverRun('application-mac.yml', r => r.headSha === sha, 3 * 60000);
-    if (!run) arret('aucun passage « Application Mac » pour ' + sha.slice(0, 9) + ' : relancer --depuis mac-lancer');
+    const W = ctx.appli, sha = git(['rev-parse', 'HEAD'], W);
+    // 1. le Mac mini : fabrication lancée par mac-lancer (attendue 35 min au plus), sinon faite ici
+    for (const fin = Date.now() + 35 * 60000; !MINI.pret(W, sha) && miniEnCours() && Date.now() < fin;) await pause(10000);
+    if (!MINI.pret(W, sha) && !miniEnCours()) {
+      try { await MINI.fabriquer(W); }
+      catch (e) { if (!(e instanceof MINI.Echec)) throw e; console.log('⚠ Mac mini : ' + e.message + miniFin()); }
+    }
+    if (MINI.pret(W, sha)) { MINI.poser(W); return; }
+    // 2. secours : le Mac de GitHub
+    console.log('Application Mac : secours chez GitHub (application-mac.yml)');
+    const run = await githubMacLancer(sha);
+    if (!run) arret('aucun passage « Application Mac » pour ' + sha.slice(0, 9) + ' : relancer --depuis mac');
     const fin = run.conclusion === 'success' ? 'success' : await finRun(run.databaseId, 45 * 60000);
-    if (fin !== 'success') arret('DMG : passage ' + run.databaseId + ' en « ' + fin + ' » — gh run rerun ' + run.databaseId + ', puis --depuis mac');
-    lancer('node', ['tauri/mac/publier-maj.cjs'], { cwd: ctx.appli, inherit: true });
+    if (fin !== 'success') arret('DMG : Mac mini en échec, et passage GitHub ' + run.databaseId + ' en « ' + fin + ' » — relancer --depuis mac');
+    lancer('node', ['tauri/mac/publier-maj.cjs'], { cwd: W, inherit: true });
   },
 
   async release() {

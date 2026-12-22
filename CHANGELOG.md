@@ -8,7 +8,11 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1147 versions**, de `2026-09-28b` à `V1.38.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1149 versions**, de `2026-09-28b` à `V1.38.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+
+**1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+
+**1147 versions**, de `2026-09-28b` à `V1.37.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13488,3 +13492,24 @@ Fred, à la proposition de supprimer ce passage dans les programmes inclinés Si
 - **Inchangé** : passes, avances, parcours, aperçu et simulation ; programmes Fagor et programmes à plat identiques ligne à ligne ; 3+2 en TRAORI non concerné. L'aperçu de ConceptCAD montre encore l'ancien passage en rapide, le pupitre montre le vrai programme.
 - Tests : test_fao_pupitre_siemens (dégagements 3, 8 et 100 mm, faces à 90° et à 45°, retour à plat, ancien défaut retrouvé sans le correctif).
 - Fichiers : 88-fao-60-postprocesseurs.
+
+## V1.38.2 - Ébauche 3D à fraise torique : chaque niveau calculé par un cœur (22/12/2026)
+
+Fred : « par rapport au comportement de Fusion360, tu ne sais pas faire mieux ? C'est vraiment flagrant, les 24 cœurs sont utilisés ensemble entre 75 % et 85 % chacun ! », puis « Oui » au chantier.
+
+- **Mesure de l'ancien partage par couches** (retiré des fraises toriques en V1.35.15) : chaque couche recalculait la préparation commune et faisait la queue devant la carte graphique (une seule file), trois couches seulement partaient ensemble (budget mémoire), et le dernier worker recalculait tout le parcours (6 s sur 12).
+- **Niveaux indépendants** (`FAO_NIV_INDEP`, Escargot, sans brut restant ni « sans passe à vide ») : chaque niveau est calculé comme s'il était le premier, puis raccordé au précédent par un rapide à la hauteur de la matière le long du trajet + 5 mm (`niveauRaccordZ`, même règle que la liaison basse d'un niveau). Même calcul dans un seul worker, en Node et réparti.
+- **Réparti** : chaque couche rend son morceau de parcours fini (`'N|niveau'` dans `faoGeoMemo`) ; l'assemblage les met bout à bout, ordonne les régions et fait le contrôle de la pièce. Les couches calculent sans la carte graphique (elle ne sert plus qu'au contrôle final) et ne font plus ce contrôle elles-mêmes. Poids mémoire d'un niveau : 250 Mo + maillages (mesuré : 250 à 345 Mo par worker), pour que six niveaux partent ensemble.
+- **Résultat**, machine au calme, recalcul de l'ébauche seule, parcours IDENTIQUES à l'ancien (même empreinte, y compris à 29 niveaux et 399 585 mouvements) : grande pièce 12,5 → 10,3 s (6 cœurs au travail) ; deux autres pièces 4,6 → 3,3 s et 2,5 → 1,9 s (6 à 8 cœurs). Pas de changement de `CACHE_VER`.
+- **Limites** : le niveau le plus long fixe la durée (8,7 s sur la grande pièce, les autres 5,5 s) ; chaque worker reconstruit ses tables de descente d'outil (2 s) ; au premier calcul après l'ouverture, les noyaux du PLAN tiennent la mémoire et le sixième niveau attend (14 s). Fraise plate en Anneaux / Contours, brut restant, faces protégées, finition seule : comme avant. Le raccord entre niveaux peut différer de l'ancien sur une pièce où la liaison basse passait à 5 mm au-dessus de la bande sans obstacle (jamais plus bas qu'avant).
+- Corrigé au passage : les couches d'un calcul réparti (fraise plate comprise) faisaient chacune le contrôle de la pièce sur un parcours jeté ensuite.
+- Fichiers : 88-fao-90-ebauche3d, 88-fao-58-multicoeur, 88-fao-50-caches-dispatch ; test_fao_budget_workers.
+
+## V1.38.3 - Livraison : l'application Mac fabriquée sur le Mac mini de Fred (22/12/2026)
+
+Fred : « on fait les install sous mac toujours ? », « mon mac ? », puis « non, mon mac mini est toujours allumé, donc il devient le principal ». Le même jour, la fabrication chez GitHub est restée deux fois en file d'attente (aucun Mac libre) et bloquait la livraison.
+
+- **tools/mac-mini.cjs** : depuis le PC, par SSH, envoie le commit de la branche de l'application (git archive, noyaux à part, empreintes contrôlées), compile sur le Mac mini (dossier de compilation gardé), contrôle le résultat (deux puces Apple et Intel, signature, version, programme présent dans l'archive de mise à jour) et rapporte le DMG et la mise à jour. Une seule fabrication à la fois (verrou sur le Mac). Mesuré : 3,3 min, envoi compris.
+- **tools/livrer.cjs** : étape mac-lancer, la fabrication part sur le Mac mini pendant que le PC fait Windows, le site et le fichier autonome ; étape mac, elle est attendue puis posée et signée sur le PC (la clé secrète ne va pas sur le Mac). Mac mini injoignable ou en échec : secours chez GitHub (application-mac.yml), comme avant.
+- **Limite** : sur le Mac mini l'application n'est pas lancée pour vérification (pas d'écran par SSH), contrairement au passage GitHub.
+- L'application ne change pas. Fichiers : tools/mac-mini.cjs, tools/livrer.cjs ; test_mac_mini.

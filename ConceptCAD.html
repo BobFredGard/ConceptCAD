@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.38.1';
+const APP_VER='V1.38.3';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -84402,7 +84402,8 @@ function* faoOpMovesIt0(op,job){
   if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
   // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
-  if(mv.length)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
+  // (couche d'un calcul réparti : son parcours n'est pas gardé, le contrôle est fait par l'assemblage)
+  if(mv.length&&!faoNivPart)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
   if(mv.length&&op&&op.finDe&&faoFin3D(op))faoCtrlEtiquettes3D(mv,op); // V1.35.14 : après toutes les recoupes
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture
@@ -85812,7 +85813,7 @@ function faoWkPrincipal(){
       return;
     }
     if(m.t!=='job')return;
-    if(m.nogpu)faoGpuOff=true; // ?nogpu de la page, ou carte absente : JavaScript aussi ici
+    if(m.nogpu||(m.niv&&typeof FAO_NIV_INDEP!=='undefined'&&FAO_NIV_INDEP))faoGpuOff=true; // ?nogpu de la page, carte absente, ou couche (la carte est une file unique) : JavaScript ici
     else faoGpuRelaisOn=true; // la page seule parle à la carte
     try{
       const job=poser(m);
@@ -85850,7 +85851,11 @@ function faoWkPrincipal(){
       }
       self.__wkArme=false;
       if(self.__wkPiege)throw new Error('[multicœur] '+self.__wkPiege+' indisponible');
-      if(faoNivPart){ self.postMessage({t:'memo',opId:m.opId,entries:Array.from(faoGeoMemo)}); return; }
+      if(faoNivPart){
+        let E=Array.from(faoGeoMemo);
+        const N=E.filter(function(e){ return typeof e[0]==='string'&&e[0].slice(0,2)==='N|'; });
+        if(N.length)E=N; // morceaux finis : le reste de la mémoire ne servira pas à l'assemblage
+        self.postMessage({t:'memo',opId:m.opId,entries:E}); return; }
       if(!capte)throw new Error('aucun parcours rangé');
       // Champs de l'opération écrits par le calcul (diagnostic de la fiche…)
       const champs={};
@@ -86023,7 +86028,16 @@ function faoWkNivNb(op,job){
   // même ébauche avec une fraise plate gagne au contraire à être répartie (24 → 12 s, 7 → 5,5 s) :
   // le travail est alors dans les niveaux. FAO_WK_COUCHES_TORIQUE remet l'ancien partage (essais).
   if(!FAO_WK_COUCHES_TORIQUE){
-    try{ if(faoToolEffCr(faoToolById(job,op.toolId))>1e-3)return 0; }catch(e){}
+    try{
+      if(faoToolEffCr(faoToolById(job,op.toolId))>1e-3){
+        // niveaux indépendants (FAO_NIV_INDEP) : chaque couche rend son morceau de parcours fini, calculé
+        // sans la carte graphique — seulement là où aucun état ne passe d'un niveau à l'autre
+        if(!(typeof FAO_NIV_INDEP!=='undefined'&&FAO_NIV_INDEP))return 0;
+        if(op.mode!=='escargot'||op.finSeul||op.finDe)return 0;
+        if(Array.isArray(op.protect)&&op.protect.length)return 0;
+        if(faoStockBodyId(job)!=null)return 0;
+      }
+    }catch(e){ return 0; }
   }
   const c=faoWkNbCoeurs();
   if(c<3)return 0;
@@ -86081,9 +86095,13 @@ function faoWkNbCoeurs(){
    seul le nombre de calculs simultanés baisse quand la mémoire manque.
    Poids mesurés sur STEP.conceptcad (pointe du tas, Node) : couche d'ébauche 3D 410 à 590 Mo,
    ébauche entière 1,1 à 1,4 Go, finition 65 à 140 Mo. */
-const FAO_WK_POIDS={rough3d:900,couche:600,geofinish:300,geodesic:200,defaut:300};
+// niveau : couche d'une ébauche à fraise torique ou boule, niveaux indépendants (V1.38.2) — calcul sans
+// carte graphique, un morceau de parcours rendu. Mesuré sur une grande pièce, six couches ensemble :
+// 250 à 345 Mo de tas par worker, maillages compris (ajoutés plus bas).
+const FAO_WK_POIDS={rough3d:900,couche:600,niveau:250,geofinish:300,geodesic:200,defaut:300};
 function faoWkPoids(op,job,corps,niv){
   let p=niv?FAO_WK_POIDS.couche:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut);
+  try{ if(niv&&faoToolEffCr(faoToolById(job,op.toolId))>1e-3)p=FAO_WK_POIDS.niveau; }catch(e){}
   // maillages envoyés à CE worker (faoWkCorpsPour) : copiés, puis remis en points et
   // triangles là-bas (≈ 4 fois la taille des tableaux plats)
   try{
@@ -100158,6 +100176,13 @@ function faoLoopAxis(loop){
 // identique) : tests, G-code, estimation et le rendu canonique l'utilisent.
 // V0.99.72 : {n, i} pendant un calcul réparti par couches (worker : couches li % n === i seulement)
 let faoNivPart=null;
+// V1.38.2 (Fred, 22/12 : « par rapport au comportement de Fusion360, tu ne sais pas faire mieux ? […] les 24
+// cœurs sont utilisés ensemble entre 75 % et 85 % chacun », puis « Oui ») : niveaux INDÉPENDANTS, en Escargot
+// sans brut restant — chaque niveau est calculé comme s'il était le premier (il ne lit plus la fin du
+// précédent), puis raccordé au précédent par un rapide bas (niveauRaccordZ). Chaque couche d'un calcul
+// réparti rend donc son morceau de parcours fini ('N|niveau' dans faoGeoMemo) : l'assemblage ne recalcule
+// plus rien. Parcours identiques à l'ancien enchaînement sur les pièces mesurées. false : ancien calcul.
+let FAO_NIV_INDEP=true;
 // V1.5.3 (Fred, 04/12, MERLIN-45-001 : « Pour la finition, il me faut éviter les trous et n'usiner
 // que les parois ou contour, îlots compris », puis « c'est ignorer les trous tout simplement ») :
 // TROUS de la pièce = contours ROND de ses sections (sommets à distance constante du milieu, à 3 %
@@ -100598,7 +100623,9 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   const chunkAt=[]; // 2026-10-22-001 : début de chaque niveau dans moves (ordre par région)
   // essai WebGPU (V1.8.39 repris) : grilles de la passe torique remplies d'avance par la carte graphique, pour
   // chaque laisse qui servira (niveaux, mini-passes, finition des parois)
-  if(bullC){
+  // tous les niveaux déjà calculés par les couches : ni grilles ni points de coupe à préparer ici
+  const tousPrets=!!(FAO_NIV_INDEP&&!rem&&!sv&&esc&&!faoNivPart&&faoGeoMemo&&plan.length&&plan.every(function(L,li){return faoGeoMemo.has('N|'+li);}));
+  if(bullC&&!tousPrets){
     // (même valeur que l'appel qui suivra : le contexte est rangé sous laisse.toFixed(4))
     const ks=new Map(),add=function(v){const k=(+v||0).toFixed(4);if(!ks.has(k))ks.set(k,v);};
     plan.forEach(function(L){add(L.radial||0);});
@@ -100625,11 +100652,40 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     }
     for(const e of zq.values())yield* faoBullRingPrefetch(bullCtx(e.v),e.zs);
   }
+  // Hauteur du rapide entre la fin d'un niveau (q) et le début du suivant (p, niveau L) : matière de
+  // la pièce sous le disque le long du trajet + 5 mm (faoHelixSpot, comme pathMatTop de faoSpiralLevel),
+  // au moins la liaison basse du niveau, au plus le plan de sécurité ; hors zone de l'opération : sécurité.
+  const niveauRaccordZ=function(q,p,L){
+    try{
+      const zs=zCalc(L.z),rL=D/2+(L.radial||0),tv=o.remPlan?secu:Math.min(secu,L.top+5);
+      if(!(tv<secu-1e-9))return secu;
+      const planes=faoShadowPlanes(M,zs,Math.max(zt,isFinite(+o.brutTop)?+o.brutTop:zs));
+      if(!planes||!planes.length)return secu;
+      const dx=p.x-q.x,dy=p.y-q.y,n=Math.min(512,Math.max(1,Math.ceil(Math.sqrt(dx*dx+dy*dy)/2)));
+      let top=zs+2;
+      for(let i=0;i<=n;i++){
+        const t=i/n,x=q.x+dx*t,y=q.y+dy*t;
+        if(o.zoneAt&&!o.zoneAt(x,y))return secu;
+        const sp=faoHelixSpot(M,x,y,0,rL+1,zs,o.brutTop,planes);
+        if(!(sp<=secu))return secu;
+        if(sp>top)top=sp;
+      }
+      return Math.max(tv,Math.min(secu,top+3));
+    }catch(e){ return secu; }
+  };
   for(let li=0;li<plan.length;li++){
     const L=plan[li];
     chunkAt.push(moves.length);
     // V0.99.72 : calcul réparti — ce worker ne remplit la mémoire des parois que de SES couches
     if(faoNivPart&&(li%faoNivPart.n)!==faoNivPart.i)continue;
+    const indepOK=FAO_NIV_INDEP&&!rem&&!sv&&esc,indep=indepOK&&li>0; // conventionnel : inchangé (passes toriques ajoutées à la fin)
+    // morceau du niveau : rangé par le worker de la couche ('N|niveau'), repris tel quel par l'assemblage
+    const kN=(indepOK&&faoGeoMemo)?'N|'+li:null;
+    const pret=(kN&&!faoNivPart)?faoGeoMemo.get(kN):null;
+    const hold=indep?moves.splice(0):null,cA0=chunkAt.length;
+    if(indep)chunkAt[cA0-1]=0;
+    try{
+      if(pret){for(let i=0;i<pret.length;i++)moves.push(Object.assign({},pret[i]));continue;}
     // Entrée depuis z+pas (rainure du dessus déjà ouverte, descente en avance
     // plongée) : l'hélice ne refait jamais toute la hauteur depuis la sécu.
     const zFrom=Math.min(secu,L.z+ap);
@@ -100739,6 +100795,28 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
           aCote(m0j,zsj,zj);
           yield frameYield(); // dessin progressif 005 : finition k
         }
+      }
+    }
+    }finally{
+      if(kN&&faoNivPart){const src=[];for(let i=0;i<moves.length;i++)if(moves[i]!==depMk)src.push(Object.assign({},moves[i]));faoGeoMemo.set(kN,src);}
+      if(indep){
+        const lvl=moves.splice(0);
+        const q=hold[hold.length-1];
+        if(q&&lvl.length){
+          // raccord : rapide à la hauteur de la matière le long du trajet (+5 mm), comme la liaison
+          // basse d'un niveau (gotoXY) — seulement si le morceau commence par une descente sur place
+          let zJ=secu;const a=lvl[0],b=lvl[1];
+          if(a.r&&Math.abs(a.z-secu)<1e-9&&b&&Math.abs(b.x-a.x)<1e-9&&Math.abs(b.y-a.y)<1e-9){
+            zJ=Math.max(niveauRaccordZ(q,a,L),q.z);
+            if(!(b.z<=zJ+1e-9)||!(zJ<secu))zJ=secu;
+          }
+          if(Math.abs(q.z-zJ)>1e-9)hold.push({r:1,x:q.x,y:q.y,z:zJ});
+          if(zJ<secu)a.z=zJ;
+        }
+        const dec=hold.length;
+        for(let i=0;i<hold.length;i++)moves.push(hold[i]);
+        for(let i=0;i<lvl.length;i++)moves.push(lvl[i]);
+        for(let i=cA0-1;i<chunkAt.length;i++)chunkAt[i]+=dec;
       }
     }
   }

@@ -256,6 +256,7 @@ const SUITES = [
   'test_export_dossier',
   'test_livraison',
   'test_reprise_livraison', // livraison reprise : seulement les essais rouges ou modifiés
+  'test_mac_mini', // application Mac fabriquée sur le Mac mini, GitHub en secours
   'test_derivee',
   'test_mini_liste_parametres',
   'test_soustraction_faces_tangentes',
