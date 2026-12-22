@@ -35,7 +35,11 @@ const vm=require('vm');
     "const stepIn=all(c5).find(n=>n.tagName==='INPUT'&&/fao-num/.test(n.className||'')&&/Écart entre deux passes/.test(n.title||''));",
     "att(stepIn&&stepIn.value==='1','valeur affichée arrondie (vu '+(stepIn&&stepIn.value)+')');",
     "att(all(R3.c).some(n=>n.className==='fao-lab'&&n.textContent==='Descente ap'),'libellé en clair : Descente ap');",
-    "att(all(PK.c).some(n=>n.className==='fao-lab'&&n.textContent==='Finir le fond'),'poche : case « Finir le fond » (onglet Matière)');",
+    "const cases=function(c,o){const i=names(c).split('|').indexOf(o),pn=panes(c)[i];return pn?all(pn).filter(n=>n.className==='fao-check'&&n.children.some(q=>q.type==='checkbox')).map(n=>n.children[1].textContent):[];};",
+    // V1.35.12 : « Finir le fond » est devenue la case « Fond » de l'onglet Finition, commun à toutes les opérations
+    "const fPK=cases(PK.c,'Finition'),fCT=cases(CT.c,'Finition');",
+    "att(fPK.includes('Parois')&&fPK.includes('Fond'),'poche : cases Parois et Fond (onglet Finition) ('+fPK.join('|')+')');",
+    "att(fCT.includes('Parois')&&fCT.includes('Fond'),'contour : cases Parois et Fond (onglet Finition) ('+fCT.join('|')+')');",
     "if(ATT.length){p('');p('ECHECS ('+ATT.length+') :');ATT.forEach(function(m){p('  x '+m);});}",
     "else p('TOUT EST CONFORME');",
     "return {txt:P.join(String.fromCharCode(10)),ko:ATT.length};"
