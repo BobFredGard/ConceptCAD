@@ -26,6 +26,16 @@ function tolTourne(v,k,t){ // v tourné de t autour de l'axe unitaire k
   const c=Math.cos(t),s=Math.sin(t),x=occCross3(k,v),d=occDot3(k,v)*(1-c);
   return [v[0]*c+x[0]*s+k[0]*d,v[1]*c+x[1]*s+k[1]*d,v[2]*c+x[2]*s+k[2]*d];
 }
+function tolSensPli(T,l,n0,n1,ax,th){ // +1 si n0 tourné de +th autour de ax donne n1 (n0, n1 : normales des deux faces, tournées vers le dehors du pli)
+  // V1.35.1 : à 180° les deux sens donnent la même normale d'arrivée — le choix se jouait sur un arrondi de calcul (trou du pli mal placé
+  // au déplié, pièce refaite refusée, selon la place de la pièce). Le sens se lit alors sur la face ronde du pli, toute du même côté de n0.
+  if(th>3.05&&l.cy>=0){
+    const o=T.F[l.cy].s.p,e1=occCross3(ax,n0);let s=0;
+    (l.cys||[l.cy]).forEach(j=>T.F[j].loops.forEach(L=>L.segs.forEach(g=>g.p.forEach(q=>{s+=occDot3(occSub3(q,o),e1);}))));
+    if(Math.abs(s)>1e-9)return s>0?1:-1;
+  }
+  const ec=s=>Math.hypot(...occSub3(tolTourne(n0,ax,s*th),n1));return ec(1)<ec(-1)?1:-1;
+}
 function tolErr(msg,faces){const e=new Error(msg);e.tolFaces=faces||[];return e;}
 
 /* ── lecture du solide : faces, contours ordonnés, arêtes partagées ── */
@@ -488,7 +498,7 @@ function tolSolide(m){
     });
     m.plis.forEach(p=>{
       if(!p.th)return;
-      const na=m.T.F[p.l.a].n,nb=m.T.F[p.l.b].n,c=p.conv?-1:1,rb=p.conv?p.rs-ep:p.rs+ep,d=p.d,ec=s=>Math.hypot(...occSub3(tolTourne(na,d,s*p.th),nb)),sg=ec(1)<ec(-1)?1:-1;
+      const na=m.T.F[p.l.a].n,nb=m.T.F[p.l.b].n,c=p.conv?-1:1,rb=p.conv?p.rs-ep:p.rs+ep,d=p.d,sg=tolSensPli(m.T,p.l,na.map(x=>-c*x),nb.map(x=>-c*x),d,p.th);
       p.seg.forEach(s=>{
         const C=tolAdd(tolAdd(p.pa,d,s.lo-occDot3(p.pa,d)),na,c*p.rs),pt=(r,k)=>r<1e-6?C:tolAdd(C,tolTourne(na,d,sg*p.th*k),-c*r),arc=(r,k0,k1)=>({arc:true,p:[k0,(k0+k1)/2,k1].map(k=>pt(r,k))});
         const prof=[arc(p.rs,0,1),{p:[pt(p.rs,1),pt(rb,1)]}];if(rb>1e-6)prof.push(arc(rb,1,0));prof.push({p:[pt(rb,0),pt(p.rs,0)]});
@@ -504,25 +514,28 @@ function tolSolide(m){
 
 /* ── rejeu (occApplyCoque, 20-10) : {shape,warnings[,fatal]} ; l'entrée est libérée si le solide change ── */
 function tolOptions(shape,f,hs){
-  const g=r=>{if(!r)return null;let h=null;try{h=occFindFace(shape,r);}catch(e){}if(h)hs.push(h);return h;},ouvertes=(f.faces||[]).map(g),paires=L=>(L||[]).map(q=>[g(q[0]),g(q[1])]);
-  return {base:g(f.base),ouvertes:ouvertes.filter(Boolean),perdues:ouvertes.filter(h=>!h).length,plies:paires(f.plies),fendues:paires(f.fendues),
+  const g=r=>{if(!r)return null;let h=null;try{h=occFindFace(shape,r);}catch(e){}if(h)hs.push(h);return h;},ouvertes=(f.faces||[]).map(g),paires=L=>(L||[]).map(q=>[g(q[0]),g(q[1])]),plies=paires(f.plies),fendues=paires(f.fendues);
+  // V1.35.1 : aretesPerdues = plis et fentes choisis à la main dont une face n'est plus retrouvée (tolModele les écarte : ils étaient abandonnés sans rien dire)
+  return {base:g(f.base),ouvertes:ouvertes.filter(Boolean),perdues:ouvertes.filter(h=>!h).length,plies,fendues,aretesPerdues:plies.concat(fendues).filter(q=>!q[0]||!q[1]).length,
     ep:f.thick,ray:f.ray,jeu:tolNb(f.jeu,TOL_DEF.jeu),kf:tolNb(f.kf,TOL_DEF.kf),deja:f.deja,alt:f.alt||0,dents:+f.dents||0,dentL:f.dentL,dentE:f.dentE,dentR:f.dentR,detache:!!f.detache,morceaux:+f.morceaux||1};
 }
 function occApplyTole(result,f){
   const hs=[],warnings=[];let m=null;
   try{
-    const o=tolOptions(result,f,hs),t=(f.faces||[]).length+1;
-    f._m={m:t-o.perdues-(o.base?0:1),t};
+    const o=tolOptions(result,f,hs),t=(f.faces||[]).length+1+o.plies.length+o.fendues.length;
+    f._m={m:t-o.perdues-(o.base?0:1)-o.aretesPerdues,t};
     if(o.perdues)warnings.push(o.perdues+' face(s) ouverte(s) introuvable(s) sur la pièce courante');
+    if(o.aretesPerdues)warnings.push(o.aretesPerdues+' arête(s) choisie(s) à la main introuvable(s) sur la pièce courante');
     m=tolModele(result,o);
     f._base=occFaceRef(o.base); // place du jour de la face à plat, pour le déplié
+    f._ep=m.ep; // V1.35.1 : épaisseur du jour (pièce déjà en tôle : remesurée à chaque rejeu, f.thick date de la validation), pour le déplié
     const s=m.tel?result:tolSolide(m);
     if(!m.tel&&m.racines.length>1)f._pieces=m.racines.map(i=>({pos:occFaceRef(m.T.F[i].f).pos,n:m.T.F[i].n}));else delete f._pieces; // une face de chaque pièce, pour le déplié
     delete f._err;
     if(s!==result)occFree(result);
     return {shape:s,warnings};
   }catch(e){
-    f._err=(e&&e.message)||String(e);
+    f._err=(e&&e.message)||String(e);delete f._ep;
     return {shape:result,warnings:['tôlerie impossible — '+f._err],fatal:true};
   }finally{hs.forEach(occFree);if(m)occDispose(m.bin);}
 }

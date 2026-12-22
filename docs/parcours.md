@@ -1,6 +1,6 @@
 # Parcours de référence
 
-Résumé chiffré de chaque opération active des exemples, recalculée par `npm run parcours` (noyau OCCT réel, maillage FAO du solide exact). Généré par `npm run parcours -- --ecrire` le 2026-12-21 ; source : `tests/parcours/reference.json`.
+Résumé chiffré de chaque opération active des exemples, recalculée par `npm run parcours` (noyau OCCT réel, maillage FAO du solide exact). Généré par `npm run parcours -- --ecrire` le 2026-12-22 ; source : `tests/parcours/reference.json`.
 
 | Opération | Mouvements | Coupe (m) | Rapides (m) | Remontées | Z mini | Z maxi | Temps (min) | Niveaux |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -14,7 +14,7 @@ Résumé chiffré de chaque opération active des exemples, recalculée par `npm
 | Découpe 3 tailles.conceptcad › POSAGE1 › 1. Contour (c1) | 199 | 3,05 | 1,16 | 18 | 5 | 15 | 2,81 | 3 |
 | Découpe 3 tailles.conceptcad › POSAGE1 › 2. Découpe 3 tailles (c2) | 14 | 0,17 | 0,09 | 2 | 12 | 12 | 0,17 | 1 |
 | Malaxeur Retard.conceptcad › POSAGE1 › 1. Ébauche 3D (op_3_mvia0l7l) | 28 714 | 35,94 | 43,86 | 631 | -22,5 | 64,579 | 41,54 | 112 |
-| Malaxeur Retard.conceptcad › POSAGE1 › 2. Géodésique (op_2_mvibf0gg) | 38 330 | 32,39 | 2,32 | 38 | -28,419 | 64,701 | 27,61 | 0 |
+| Malaxeur Retard.conceptcad › POSAGE1 › 2. Géodésique (op_2_mvibf0gg) | 38 330 | 32,4 | 2,31 | 38 | -28,419 | 64,701 | 27,62 | 0 |
 | Perçages.conceptcad › POSAGE1 › 1. Surfaçage (op_5_mvjcidjk) | 39 | 1,53 | 0,02 | 1 | 20 | 22,5 | 1,29 | 2 |
 | Perçages.conceptcad › POSAGE1 › 10. Perçage (op_3_mvnrwbxv) | 8 | 0,04 | 0,13 | 0 | 10 | 10 | 0,07 | 0 |
 | Perçages.conceptcad › POSAGE1 › 11. Perçage (op_4_mvnrwbxw) | 10 | 0,06 | 0,1 | 0 | 10 | 10 | 0,08 | 1 |

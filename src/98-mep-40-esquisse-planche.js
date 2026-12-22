@@ -497,6 +497,12 @@
     if(edit&&(!v||v==='—'))return'{'+(e.f==='perso'?(e.lab||'CHAMP'):e.f==='rev'?e.k+(+e.r+1):(MEP_TB_FIELDS[e.f]||{}).lab||e.f)+'}';
     return e.nd&&v==='—'?'':v; // nd : case laissée vide plutôt que « — »
   }
+  /* V1.35.1 : en anglais, le texte libre et les valeurs du cartouche affichées en maigre étaient traduits
+     (« Annulé » → « Undone », jusque dans le PDF) : ils portent la classe des intitulés. Seul un titre de case
+     écrit par l'application dans le cartouche (« MATIÈRE », « DESSINÉ PAR »…) est un intitulé ; tout autre texte
+     est celui du dessinateur : posé avec data-langue="non", que le traducteur de la page ne touche jamais. */
+  const MEP_TB_TITRES=new Set(Object.keys(MEP_TB_FIELDS).filter(k=>k!=='txt').map(k=>MEP_TB_FIELDS[k].lab));
+  function mepSkTexteSaisi(e,val,mode){return !(e.f==='txt'&&mode!=='sheet'&&MEP_TB_TITRES.has(String(val).trim()));}
   function mepDrawSkCtx(mk,sh,ctx,mode){
     // mode : 'sheet' (esquisse de planche), 'tb' (cartouche affiché), 'tbEdit' (cartouche en édition)
     const sk=ctx.sk;if(!sk)return;
@@ -527,10 +533,11 @@
         mkE('path',lineAt(e,{d:'M'+x1+','+y1+' A'+e.r+','+e.r+' 0 '+(da>Math.PI?1:0)+' 1 '+x2+','+y2,fill:'none'}));}
       else if(e.t==='text'){const P0=sk.pts[e.p];if(!P0)return;const p=S(P0);
         let val=String(mepSkTextValue(sh,e,editing)||'');if(!val)return;
+        const saisi=mepSkTexteSaisi(e,val,mode);
         if(+e.mw>0){const nmax=Math.max(2,Math.floor(+e.mw/((+e.h||3.5)*0.56)));if(val.length>nmax)val=val.slice(0,nmax-1)+'…';}
-        const t=mk('text',{x:p.x,y:p.y,class:(e.st==='val'?'mepTitleVal':'mepTitleText')+(e.col?' mepUc':'')+(sel.has('e:'+e.id)&&editing?' mepSkSelT':''),
+        const t=mk('text',Object.assign({x:p.x,y:p.y,class:(e.st==='val'?'mepTitleVal':'mepTitleText')+(e.col?' mepUc':'')+(sel.has('e:'+e.id)&&editing?' mepSkSelT':''),
           style:'font-size:'+(+e.h||3.5)+'px'+(e.b?';font-weight:700':'')+(e.al&&e.al!=='start'?';text-anchor:'+e.al:'')+(e.col?';fill:'+e.col:'')+
-            (e.wm?';opacity:'+Math.max(0.03,Math.min(1,+e.op||0.22))+';letter-spacing:.06em;font-weight:800':'')});
+            (e.wm?';opacity:'+Math.max(0.03,Math.min(1,+e.op||0.22))+';letter-spacing:.06em;font-weight:800':'')},saisi?{'data-langue':'non'}:null));
         if(e.wm)t.classList.add('mepWm');
         if(+e.rot)t.setAttribute('transform','rotate('+(-e.rot)+' '+p.x+' '+p.y+')'); // degrés, sens trigo (Y papier vers le bas)
         const rows=e.wm?mepWmLines(val):null; // filigrane sur plusieurs rangées : une ligne par rangée, bloc centré

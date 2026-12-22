@@ -36,6 +36,8 @@ function buildScene(){
   camera.position.set(90,-90,90);
   renderer=new THREE.WebGLRenderer({canvas:$('viewport'),antialias:true,powerPreference:'high-performance'}); // V0.8.8 : carte graphique dédiée (NVIDIA) plutôt que l'intégrée sur un portable hybride
   renderer.localClippingEnabled=true;
+  // V1.35.1 : carte graphique rendue après une perte — inscrit APRÈS le moteur, donc appelé après lui (98-rendu-vue)
+  try{$('viewport').addEventListener('webglcontextrestored',()=>{try{vEnvCarteRendue();}catch(e){}});}catch(e){}
   try{
     const dpr=(typeof window!=='undefined'&&window.devicePixelRatio)||1;
     renderer.setPixelRatio(Math.min(2,Math.max(1.25,dpr))); // arêtes nettes sur écran HiDPI

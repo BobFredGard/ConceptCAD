@@ -1,8 +1,12 @@
 // V1.21.0 : balayage le long d'une esquisse 3D (src/75-balayage-3d.js), noyau OCCT réel. Volume = section × longueur.
-const vm=require('vm');const {loadApp}=require('./appvm.cjs');
+const vm=require('vm');
+// V1.35.1 : objets du noyau suivis de leur création à leur libération (comme test_fuite_noyau), le temps du dernier cas seulement
+const vivants=new Map();let actif=false;
+globalThis.FinalizationRegistry=class{register(o,i,j){if(actif)vivants.set(j,new Error().stack);}unregister(j){vivants.delete(j);}};
+const {loadApp}=require('./appvm.cjs');
 let ko=0;const A=(c,m)=>{if(!c)ko++;console.log((c?'  ✓ ':'  ✗ ')+m);};
 (async()=>{
-  const real=await require('./noyau.cjs').charger(),{ctx,sandbox}=loadApp();sandbox.__realOcct=real;vm.runInContext('occt=__realOcct;occtReady=true;',ctx);
+  const real=await require('./noyau.cjs').charger({colle:s=>s.replace(/[\w$]+\.Eb&&([\w$]+)\.register\(/,'$1.register(')}),{ctx,sandbox}=loadApp();sandbox.__realOcct=real;vm.runInContext('occt=__realOcct;occtReady=true;',ctx);
   sandbox.dit=m=>process.env.VOIR&&console.log('   …'+m);
   const o=await vm.runInContext(`(async()=>{
     const out={};let k=0;const reset=()=>{doc.sketches=[];doc.features=[];doc.esq3d=[];occCkClear();};
@@ -53,5 +57,13 @@ let ko=0;const A=(c,m)=>{if(!c)ko++;console.log((c?'  ✓ ':'  ✗ ')+m);};
   A(JSON.stringify(o.rep)==='[true,true,1,true]'&&JSON.stringify(o.rep2)==='[true,60,2]'&&o.rep3===1,'répétition : le chemin 3D est copié, mis à jour puis retiré '+JSON.stringify([o.rep,o.rep2,o.rep3]));
   A(Math.abs(o.l1.v-16000)<1e-3&&o.l1.m===1&&o.l2.v>16000&&!o.l2.w.length&&o.l3.v>16000&&/plane/.test(o.l4.err)&&o.l5===4,'lissage entre contours 3D '+JSON.stringify([o.l1.v,o.l2.v||o.l2.err,o.l3.v||o.l3.err,o.l4.err,o.l5]));
   A(o.relu===true&&o.relu2,'fichier relu à l’identique '+(o.relu===true?'':o.relu));
+  // V1.35.1 : fil d'un chemin 3D à deux arcs fait 20 fois : aucun objet du noyau ne reste. Garde-fou, pas une correction : avec OCCT 8 les
+  // poignées sont transparentes (g.Value(), .get() et Handle_Geom_Curve_2 rendent le même objet), l'arc part donc avec le bac de swE3Fil.
+  actif=true;const t=new real.gp_Pnt_1(),vu=vivants.size===1;t.delete();const rendu=vivants.size===0;
+  const arcs=vm.runInContext(`(()=>{doc.sketches=[];doc.features=[];doc.esq3d=[];const s={id:'ef',name:'F',visible:true,cao:true,pts:{},lines:[],ents:[],rels:[],dims:[],seq:1};doc.esq3d.push(s);
+    const a=e3AddLine(s,[0,0,0],[50,0,0]),b=e3AddLine(s,[50,0,0],[50,40,0]),c=e3AddLine(s,[50,40,0],[50,40,30]);e3cFillet(s,a.id,b.id,12);e3cFillet(s,b.id,c.id,10);
+    const p=swE3Path(s,null);for(let i=0;i<20;i++){const bins=[];swE3Fil(p,bins);occDispose(bins);}return p.chain.filter(q=>q.e.t==='arc').length;})()`,ctx);
+  actif=false;const reste=[...vivants.values()].filter(st=>/ConceptCAD\.html/.test(st)).length;
+  A(vu&&rendu&&arcs===2&&reste===0,'fil d’un chemin à '+arcs+' arcs fait 20 fois : '+reste+' objet(s) du noyau oublié(s) (mouchard '+(vu&&rendu?'actif':'AVEUGLE')+')');
   process.exit(ko?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});

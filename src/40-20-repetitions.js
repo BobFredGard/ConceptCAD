@@ -946,8 +946,10 @@ function repGenChildren(rp){
     Object.keys(rp.bodyMap).forEach(k=>{const b=rp.bodyMap[k];if(usedBodies.has(b))return;delete rp.bodyMap[k];repDropBody(b);});
     if(!Object.keys(rp.bodyMap).length)delete rp.bodyMap;
   }
-  return kids.length;
+  // V1.35.1 : placé après le « return », ce ménage n'était jamais fait — les copies de chemin 3D d'un exemplaire
+  // retiré (quantité réduite, case enlevée) restaient dans le fichier ; dropSketch ne traite que les esquisses à plat
   swE3Menage();
+  return kids.length;
   }finally{repGenBusy=false;}
 }
 function repRemoveRepeat(rp){

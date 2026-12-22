@@ -259,6 +259,24 @@ test('vue 3D : Vitrine douce et brillante',async({page})=>{
   expect(await etat(),'cases et lampes d’avant').toEqual(avant);
   expect(err).toEqual([]);
 });
+// V1.35.1 — carte graphique perdue puis rendue (pilote relancé, mise en veille) : three.js refait ce qui a des
+// données côté programme, pas les images calculées sur la carte (ombre de contact, carte d'ombre, reflets),
+// gardées derrière « rien n'a changé » — l'ombre de contact restait vide jusqu'à ce qu'une pièce bouge.
+test('vue 3D : Vitrine après perte de la carte graphique',async({page})=>{
+  const err=await demarrerAxe(page);
+  await page.locator('#btnSettings').click();
+  await page.locator('#optEnv').selectOption('vitrine');
+  await page.waitForFunction(()=>vEnvS.on&&vEnvS.floor&&vEnvS.floor.userData.contact&&vEnvS.floor.userData.contact.plan.visible);
+  const ombre=()=>page.evaluate(()=>{const K=vEnvS.floor&&vEnvS.floor.userData.contact;if(!K)return -1;const N=K.a.width,p=new Uint8Array(N*N*4);renderer.readRenderTargetPixels(K.a,0,0,N,N,p);
+    let m=0;for(let i=3;i<p.length;i+=4)m=Math.max(m,p[i]);return m;});
+  expect(await ombre()).toBeGreaterThan(120);
+  await page.evaluate(()=>{window.__perte=renderer.getContext().getExtension('WEBGL_lose_context');window.__perte.loseContext();});
+  await page.waitForFunction(()=>renderer.getContext().isContextLost());
+  await page.evaluate(()=>window.__perte.restoreContext());
+  await page.waitForFunction(()=>!renderer.getContext().isContextLost());
+  await expect.poll(ombre,{timeout:20000,message:'ombre de contact refaite après la perte'}).toBeGreaterThan(120);
+  expect(err.filter(t=>!/CONTEXT_LOST|context lost/i.test(t))).toEqual([]);
+});
 // V1.23.0 — « Vitrine » (aller et retour) et « Exporter pour le web » : la page enregistrée est ouverte seule,
 // sans réseau, avec patine usée (attribut aUse, reliefs) et un verre ; elle dessine la pièce et tourne.
 test('atelier RENDU : Vitrine et page 3D pour un site',async({page,context})=>{

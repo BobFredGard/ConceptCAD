@@ -15,7 +15,7 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   const {ctx,sandbox}=loadApp();sandbox.__realOcct=real;
   sandbox.__b=new Uint8Array(fs.readFileSync(process.env.STEP_FICHIER||path.join(__dirname,'fixtures','MERLIN-37-000.step'))); // STEP_FICHIER : essai sur un autre STEP
   if(sandbox.__b.length<2000){console.log('MERLIN-37-000.step absent (pointeur LFS : git lfs checkout)');process.exit(1);}
-  vm.runInContext('occt=__realOcct;occtReady=true;',ctx);
+  vm.runInContext('occt=__realOcct;occtReady=true;var __al=[];window.alert=alert=function(m){__al.push(String(m));};window.confirm=confirm=function(){return true;};asmDraw=asmFit=function(){};',ctx);
   // maillages réels (le harnais n'a qu'un THREE de façade) : la voie sans relecture filtre les triangles
   vm.runInContext(`
     THREE.BufferAttribute=function(a,n){this.array=a;this.itemSize=n;this.count=a.length/n;this.clone=()=>new THREE.BufferAttribute(a.slice(),n);};
@@ -85,13 +85,94 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
         okr=nA>0&&dA===0&&JSON.stringify(Br)===JSON.stringify(Bx)&&nt(Rx.entry.faoGeo)===nt(ex.faoGeo)&&Rx.entry.mesh.geometry.userData.impOcc.nOcc===Ox.nOcc;}
       o.rapide=(o.rapide||"")+(okr?"✓":"✗");if(!okr&&!o.dr){o.dr={R:!!Rx,why:importDefRaison,c:Rx&&[Rx.cles2.length,cx.length,Rx.cles2.slice(0,4),cx.slice(0,4)],fao:Rx&&[nt(Rx.entry.faoGeo),nt(ex.faoGeo)]};}if(Rx)try{Rx.entry.brep.delete();}catch(err){}
       if(!okx)(o.detail=o.detail||[]).push({n:X.n,cles:X.o.map(i=>cles[i]),perdues:Cx.perdues.map(i=>cles[i]),restent:[...Px].filter(i=>Cx.nouv[i]>=0).map(i=>cles[i]),bouge:cles.map((k,i)=>!Px.has(i)&&Cx.nouv[i]>=0&&B0[i]!==Bx[Cx.nouv[i]]?[k,B0[i],Bx[Cx.nouv[i]]]:null).filter(Boolean)});try{ex.brep.delete();}catch(err){}}
+    // 4c) V1.35.1 (revue : « sur la voie rapide, le STEP réécrit n'est jamais relu par le noyau ») — ce qui est AFFICHÉ
+    //     sans relecture contre le fichier relu, FACE PAR FACE : même nombre de pièces et de faces, chaque face dans la
+    //     même pièce (rang), à la même place (boîte du maillage à 0,02 mm). Les deux côtés d'un partage en sous-composant
+    //     (un ensemble / tout sauf lui, une pièce / tout sauf elle) et un sous-ensemble vidé de ses enfants qui garde ses
+    //     solides propres (ses repères de pose deviennent orphelins : 90-31).
+    {const parFace=g=>{const U=g.userData||{},p=U.impPos0||g.attributes.position.array,R=[];
+        (U.occGroups||[]).forEach(r=>{const b=R[r.f]||(R[r.f]=[1e9,1e9,1e9,-1e9,-1e9,-1e9]);
+          for(let k=r.start*9,z=(r.start+r.count)*9;k<z;k++){const j=k%3;if(p[k]<b[j])b[j]=p[k];if(p[k]>b[3+j])b[3+j]=p[k];}});return R;};
+      const tout=[...Array(o.n).keys()],sauf=A=>new Set(tout.filter(i=>!A.has(i)));
+      const L=[['tout sauf le plus gros sous-ensemble',sauf(P)],['une pièce',new Set([p1])],['tout sauf une pièce',sauf(new Set([p1]))]];
+      {const pref=new Set();cles.forEach(k=>{const q=k.split('/');for(let j=2;j<q.length;j++)pref.add(q.slice(0,j).join('/'));});
+        pref.forEach(Q=>{const pr=tout.filter(i=>cles[i].startsWith(Q+'/p')),en=tout.filter(i=>cles[i].startsWith(Q+'/#'));
+          if(pr.length&&en.length)L.push(['enfants de '+Q+' retirés, solides propres gardés',new Set(en)]);});}
+      o.aff=[];
+      for(const [nom,Px] of L){
+        const Fx=await importDefFichier(u8,cles,Px),Rx=Fx?importDefEntree(e,Px,cles,Fx.u8):null,ex=Fx?importStepBuild(Fx.u8):null;
+        const c={nom,rapide:!!Rx};o.aff.push(c);
+        if(Rx&&ex){const a=parFace(Rx.entry.mesh.geometry),z=parFace(ex.mesh.geometry),Oa=importDefOcc(Rx.entry),Oz=importDefOcc(ex);let ec=0;
+          c.faces=[a.length,z.length];c.pieces=[Oa?Oa.nOcc:1,Oz?Oz.nOcc:1];
+          c.rang=!!Oa===!!Oz&&(!Oa||(Oa.faceOcc.length===Oz.faceOcc.length&&Array.from(Oa.faceOcc).every((v,k)=>v===Oz.faceOcc[k])));
+          if(a.length===z.length)a.forEach((v,k)=>{for(let q=0;q<6;q++)ec=Math.max(ec,Math.abs(v[q]-z[k][q]));});else ec=-1;
+          c.ecart=+ec.toFixed(4);}
+        if(Rx)try{Rx.entry.brep.delete();}catch(err){}
+        if(ex)try{ex.brep.delete();}catch(err){}}}
     // 5) cohérence après Ctrl+Z
     const fid='imTest';importGeom.set(fid,{srcKey:'impsrc:nouveau',brep:null});
     const fx={id:fid,type:'import',src:{fmt:'step',key:'impsrc:ancien'},_mesh:{}};doc.features.push(fx);
+    const irp0=importRestorePending;
     let relu=0;importRestorePending=()=>{relu++;return Promise.resolve(0);};
     o.coh=importSrcCoherent()===1&&!importGeom.has(fid)&&fx._mesh===null;
     importGeom.set(fid,{srcKey:'impsrc:ancien',brep:null});o.coh2=importSrcCoherent()===0;
     await new Promise(r=>setTimeout(r,5));o.relu2=relu===1;
+    // 6) V1.35.1 : mémoire rendue — la commande entière, puis Ctrl+Z / Ctrl+Y, puis une entrée devenue inatteignable,
+    //    puis le document remplacé. Le poste (IndexedDB) est remplacé par une table : la copie rangée y reste.
+    importGeom.delete(fid);importRestorePending=irp0;
+    const mem=new Map(),gI=idbGet,sI=idbSet;idbGet=async k=>mem.get(k);idbSet=async(k,v)=>{mem.set(k,v);};
+    const vide=()=>{docResetEmpty();docUndoStack.length=0;docRedoStack.length=0;markDirty();rebuild();importHydrate();};
+    const neuf=async()=>{vide();__al.length=0;const x=importStepBuild(u8);importAttach('Ensemble','step',u8,x,'Ensemble.step');
+      await new Promise(r=>setTimeout(r,5));return doc.features[0];}; // 5 ms : la copie du poste est écrite
+    const nPile=()=>{let n=0;importDefPile.forEach(m=>{n+=m.size;});return n;};
+    const mort=x=>{try{return !!x.brep.isDeleted();}catch(err){return 'err';}};
+    try{
+      let f6=await neuf();const id6=f6.id,k0=f6.src.key;
+      const okd=await importSupprimerDefinitif(id6,S.o);
+      const k1=doc.features[0].src.key,M6=importDefPile.get(id6),eA=M6&&M6.get(k0),eB=M6&&M6.get(k1);
+      o.m1={ok:okd===true,al:[...__al],cles:k1!==k0,pile:nPile(),src:importSrc.has(k0)&&importSrc.has(k1),table:importGeom.get(id6)===eB};
+      // Ctrl+Z / Ctrl+Y : servis par les tables gardées, sans relecture
+      let rel6=0;importRestorePending=function(){rel6++;return irp0.apply(this,arguments);};
+      docUndo();importHydrate();const z1=doc.features[0].src.key===k0&&importGeom.get(id6)===eA&&!mort(eA)&&!mort(eB);
+      docRedo();importHydrate();const y1=doc.features[0].src.key===k1&&importGeom.get(id6)===eB&&!mort(eA)&&!mort(eB);
+      await new Promise(r=>setTimeout(r,5));
+      o.m2={z:z1,y:y1,relu:rel6,pile:nPile(),src:importSrc.has(k0)&&importSrc.has(k1)};
+      // entrée que ni Annuler ni Rétablir n'atteint plus : Ctrl+Z, puis une autre modification (« rétablir » est vidé)
+      docUndo();docPushUndo('autre');doc.features[0].name='Ensemble bis';markDirty();rebuild();importHydrate();
+      o.m3={pile:nPile(),garde:!!importDefPile.get(id6)&&importDefPile.get(id6).has(k0),A:mort(eA),B:mort(eB),k0:importSrc.has(k0),k1:importSrc.has(k1),table:importGeom.get(id6)===eA};
+      // le même fichier rouvert sans avoir enregistré une 2e suppression : même identifiant de fonction, source d'avant —
+      // la table en place est d'abord remplacée (importSrcCoherent), puis libérée ; elle ne reste nulle part
+      {const avant=docSnap(),ok2=await importSupprimerDefinitif(id6,S.o),k2=doc.features[0].src.key,eC=importGeom.get(id6);
+        docResetEmpty();const d=JSON.parse(avant);Object.keys(d).forEach(k=>{doc[k]=d[k];});docUndoStack.length=0;docRedoStack.length=0;
+        markDirty();importHydrate();rebuild();importHydrate();
+        o.m3b={ok:ok2===true&&k2!==k0&&eC!==eA,table:importGeom.get(id6)===eA,A:mort(eA),C:mort(eC),pile:nPile(),k2:importSrc.has(k2),cle:doc.features[0].src.key===k0};}
+      // document remplacé (ouverture d'un autre fichier : espace vidé, piles d'annulation vidées)
+      vide();
+      o.m4={pile:importDefPile.size,A:mort(eA),k0:importSrc.has(k0),k1:importSrc.has(k1),table:importGeom.size};
+      // la copie du poste reste : la source se relit encore
+      const rl=await importSrcGet(k0);o.m5=!!rl&&rl.length===u8.length;
+      // garde-fous : une source posée mais pas encore citée par un document (ouverture en cours) n'est pas retirée…
+      vide();await importSrcPut('impsrc:attente_3',new Uint8Array(3));importHydrate();rebuild();importHydrate();
+      o.m6=importSrc.has('impsrc:attente_3');importSrc.delete('impsrc:attente_3');
+      // … ni une source sans copie sûre sur le poste (écriture refusée : la mémoire est alors la seule copie)
+      idbSet=async()=>{throw new Error('plein');};mem.clear();
+      f6=await neuf();const k7=f6.src.key;vide();
+      o.m7=importSrc.has(k7);importSrc.delete(k7);
+      // 7) V1.35.1 : le document change PENDANT la réécriture (le même fichier est rouvert avant la fin : même
+      //    identifiant de fonction, autre document) → rien n'est posé, ni dans l'ancien ni dans le nouveau
+      idbGet=async k=>mem.get(k);idbSet=async(k,v)=>{mem.set(k,v);};
+      f6=await neuf();const id8=f6.id,k8=f6.src.key,prep=importDefPreparer;let autre=null;
+      importDefPreparer=async function(){const N=await prep.apply(this,arguments);
+        const g=JSON.parse(JSON.stringify(f6,(k,v)=>k&&k[0]==='_'?undefined:v)),e8=importStepBuild(u8);e8.srcKey=k8;
+        docResetEmpty();docUndoStack.length=0;docRedoStack.length=0;doc.features.push(g);importGeom.set(g.id,e8);g._mesh=e8.mesh;autre={g,e8,N};
+        return N;};
+      __al.length=0;let z8=null;
+      try{z8=await importSupprimerDefinitif(id8,S.o);}finally{importDefPreparer=prep;}
+      o.g={z:z8,posee:!!autre&&doc.features[0]===autre.g&&autre.g.src.key===k8&&!autre.g.srcV&&!autre.g.delOcc&&importGeom.get(id8)===autre.e8,
+        al:[...__al],pile:nPile(),annul:docUndoStack.length,libre:!!autre&&!!autre.N&&mort(autre.N.e)};
+      vide();
+    }catch(err){o.m6e=String((err&&err.stack)||err).slice(0,600);}
+    finally{idbGet=gI;idbSet=sI;importRestorePending=irp0;}
     return JSON.stringify(o);})()`,ctx));
   console.log('     '+JSON.stringify(r));
   ok(r.cles,'chaque occurrence a sa place dans le fichier ('+r.n+')');
@@ -103,6 +184,20 @@ let ko=0;const ok=(c,m)=>{if(!c)ko++;console.log((c?'ok   ':'ÉCHEC ')+m);};
   ok(r.tous.length>=2&&r.tous.every(Boolean),'chaque sous-ensemble retiré tour à tour : le reste en place, formes propres d’un ensemble laissées ('+r.tous.map(x=>x?'✓':'✗').join('')+')');
   ok(/^✓+$/.test(r.rapide||''),'sans relecture : même résultat que le fichier relu (places, boîtes, triangles, arêtes et leurs pièces), pour chaque sous-ensemble ('+r.rapide+' ; arêtes comparées/écarts '+(r.ar||[]).join(' ')+')');
   ok(r.coh&&r.coh2&&r.relu2,'Ctrl+Z : l’import revenu à son ancienne source est relu');
+  // V1.35.1 : mémoire rendue
+  const m1=r.m1||{},m2=r.m2||{},m3=r.m3||{},m4=r.m4||{};
+  if(r.m6e)console.log('     ERREUR partie 6 : '+r.m6e);
+  ok(m1.ok&&m1.cles&&m1.pile===2&&m1.src&&m1.table,'commande entière : STEP réécrit, deux tables gardées pour Ctrl+Z / Ctrl+Y '+JSON.stringify(m1));
+  ok(m2.z&&m2.y&&m2.relu===0&&m2.pile===2&&m2.src,'Ctrl+Z puis Ctrl+Y : tables reprises sans relecture, rien de libéré '+JSON.stringify(m2));
+  ok(m3.pile===1&&m3.garde&&m3.A===false&&m3.B===true&&m3.k0&&!m3.k1&&m3.table,'entrée que ni Annuler ni Rétablir n’atteint plus : sa forme du noyau libérée, ses octets rendus, l’autre intacte '+JSON.stringify(m3));
+  {const b=r.m3b||{};ok(b.ok&&b.cle&&b.table&&b.A===false&&b.C===true&&b.pile===1&&!b.k2,'même fichier rouvert sans enregistrer la suppression : la table d’avant reprise, celle de la suppression libérée '+JSON.stringify(b));}
+  ok(m4.pile===0&&m4.A===true&&!m4.k0&&!m4.k1&&m4.table===0,'document remplacé : plus aucune table gardée, formes du noyau libérées, octets des sources rendus '+JSON.stringify(m4));
+  ok(r.m5===true,'la copie rangée sur le poste reste : la source se relit encore');
+  {const A=r.aff||[],R=A.filter(c=>c.rapide);
+    ok(A.length>=3&&R.length>=3&&R.every(c=>c.faces[0]===c.faces[1]&&c.pieces[0]===c.pieces[1]&&c.rang&&c.ecart>=0&&c.ecart<0.02),
+      'V1.35.1 — affiché sans relecture = fichier réécrit relu par le noyau, face par face ('+A.map(c=>c.nom+' : '+(c.rapide?c.pieces[0]+' pièce(s), '+c.faces[0]+' faces, écart '+c.ecart+' mm'+(c.rang?'':', RANGS DIFFÉRENTS'):'relu de toute façon')).join(' ; ')+')');}
+  {const g=r.g||{};ok(g.z===false&&g.posee&&g.pile===0&&g.annul===0&&g.libre===true&&(g.al||[]).some(m=>/changé pendant/.test(m)),'document changé pendant la réécriture : rien n’est posé (ni fonction, ni table, ni étape d’annulation), l’utilisateur est prévenu '+JSON.stringify(g));}
+  ok(r.m6===true&&r.m7===true,'garde-fous : source posée mais pas encore citée, ou sans copie sûre sur le poste : gardée en mémoire ('+r.m6+', '+r.m7+')');
   console.log(ko?'*** ÉCHECS ***':'*** TOUT PASSE ***');
   process.exit(ko?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});

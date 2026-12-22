@@ -189,6 +189,55 @@ const R=String.raw`
     bodies=[];att(importGrosRefresh(f)===false,'F17 : pas de corps bâti sur ce STEP : l’appelant rejoue');
     if(sGF)occImportGrosF=sGF;importStepOcc=sSO;delete f.occGl;impGrosOccMemo.clear();
   }
+  // ── G. V1.35.1 : œil, couleur, transparence d'une pièce du STEP retouchés SUR PLACE, sans rejeu — la pièce doit
+  //    rester « à jour » (buildKeyUpToDate) : le document change, pas le solide (les imports sont hors de l'empreinte).
+  //    markDirty seul la laissait périmée jusqu'au prochain rejeu : enregistrement sans l'image de la pièce (20-75,
+  //    pcVersFichier), « la pièce qui propose » muette (93). Même remède que les cotes 3D (c3Dirty, 92). ──
+  {
+    const sRT=renderTree,sRP=renderProps,sBE=buildEdgeOverlay,sAO=asmOwnRefresh,sR=rebuild,sRE=rebuildEdit;
+    renderTree=renderProps=buildEdgeOverlay=asmOwnRefresh=function(){};
+    let nRejeu=0;rebuild=rebuildEdit=function(){nRejeu++;};
+    // fin de rejeu : affichage valide pour l'état courant, empreinte de la pièce notée (buildDone → c3AfterBuild), image possible
+    const aJour=()=>{builtVersion=_docVersion;builtTl=tlMark;builtSkip=occSkipFeat;builtStep=occStepForce;c3AfterBuild();pcDernier={ver:_docVersion};};
+    const etat=()=>buildKeyUpToDate()&&pcDernier.ver===_docVersion;
+    docUndoStack.length=0;docRedoStack.length=0;delete f.hidOcc;delete f.occGl;delete f.occCol;pose();
+    // G1 : STEP affiché par son propre maillage
+    bodies=[{id:f.id,name:'STEP',kind:'import',ref:f.id,bodyId:'b1',visible:true,mesh:me}];
+    aJour();const v0=_docVersion;
+    att(etat(),'G0 : après un rejeu, la pièce est à jour');
+    importHideSet(f,[1],true);
+    att(f.hidOcc&&f.hidOcc.join()==='1'&&plat(1)&&plat(2)&&!plat(0)&&_docVersion>v0&&docUndoStack.length===1&&nRejeu===0,'G1 : œil d’une pièce : cachée sur place, document modifié (annulable), aucun rejeu');
+    att(etat(),'G2 : … et la pièce reste à jour (elle ne l’était plus : image absente à l’enregistrement)');
+    importHideSet(f,[1],false);
+    att(!f.hidOcc&&!plat(1)&&etat()&&nRejeu===0,'G3 : la remontrer : pareil');
+    // G4 : gros STEP suivi d'une fonction (le corps affiché est le solide remaillé : importGrosRefresh)
+    {const PB=new Float32Array([0,0,0, 1,0,0, 0,1,0,  5,0,0, 6,0,0, 5,1,0,  5,0,1, 6,0,1, 5,1,1]);
+      const gb=geoAttr({attributes:{position:{array:PB,needsUpdate:false}},index:null,
+        userData:{occGroups:[{f:0,start:0,count:1},{f:1,start:1,count:2}],impOcc:{nOcc:2,faceOcc:Int32Array.from([0,1])},impBody:{fid:f.id}}});
+      const host={geometry:gb,userData:{},children:[],material:{vertexColors:false,userData:{}},add(k){this.children.push(k);},remove(k){const i=this.children.indexOf(k);if(i>=0)this.children.splice(i,1);},
+        matrixWorld:{elements:[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]},updateMatrixWorld(){}};
+      const platB=t=>{const b=t*9;return PB[b]===PB[b+3]&&PB[b]===PB[b+6]&&PB[b+1]===PB[b+4]&&PB[b+1]===PB[b+7]&&PB[b+2]===PB[b+5]&&PB[b+2]===PB[b+8];};
+      bodies=[{id:'b1',bodyId:'b1',kind:'body',visible:true,mesh:host}];
+      aJour();
+      importHideSet(f,[0],true);
+      att(platB(0)&&!platB(1)&&nRejeu===0&&etat(),'G4 : gros STEP suivi d’une fonction : pièce cachée sur le corps, sans rejeu, la pièce reste à jour');
+      // couleur / transparence d'une pièce (importFeatEdit « vue »)
+      const okE=importFeatEdit(f.id,'transparence d’une pièce',x=>{x.occGl={1:0.4};},true);
+      att(okE===true&&f.occGl&&nRejeu===0&&etat(),'G5 : transparence d’une pièce (retouche de vue) : sans rejeu, la pièce reste à jour');
+      // pièce qui n'était PAS à jour (modification en attente de calcul) : la retouche de vue ne la déclare pas à jour
+      markDirty();
+      importHideSet(f,[0],false);
+      att(!buildKeyUpToDate(),'G6 : pièce déjà périmée avant la retouche : elle le reste (le rejeu attendu aura lieu)');
+      // une vraie modification (pièce supprimée du solide) rejoue toujours
+      aJour();const n0=nRejeu;importDelSet(f.id,[0],true);
+      att(nRejeu===n0+1&&!buildKeyUpToDate(),'G7 : supprimer une pièce (le solide change) : rejeu demandé, comme avant');
+      // Ctrl+Z d'une retouche de vue : le document revient, le rejeu a lieu
+      delete f.delOcc;aJour();importHideSet(f,[1],true);const n1=nRejeu,v1=_docVersion;
+      docUndo();
+      att(_docVersion>v1&&nRejeu>n1&&!buildKeyUpToDate()&&!(doc.features.find(x=>x.id===f.id)||{}).hidOcc,'G8 : Ctrl+Z de la retouche : document rendu, rejeu demandé');
+    }
+    renderTree=sRT;renderProps=sRP;buildEdgeOverlay=sBE;asmOwnRefresh=sAO;rebuild=sR;rebuildEdit=sRE;bodies=[];
+  }
   return {ATT,OK};
 `;
 const o=vm.runInContext('(function(){'+R+'})()',ctx);

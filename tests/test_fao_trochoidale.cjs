@@ -61,7 +61,7 @@ const vm=require('vm');
         for(let j=cj-n;j<=cj+n;j++){if(j<0||j>=ny)continue;const dy=Y0+(j+0.5)*g-y;for(let i=ci-n;i<=ci+n;i++){if(i<0||i>=nx)continue;
           if(!S[j*nx+i])continue;const dx=X0+(i+0.5)*g-x,d=Math.hypot(dx,dy);if(d<best)best=d;}}
         return best;};
-      const R={loops:0,pire:0,bas:0,rayonFaux:0,zFaux:0,plongee:0,ray:0,rayPire:0};
+      const R={loops:0,pire:0,bas:0,rayonFaux:0,zFaux:0,plongee:0,ray:0,rayPire:0,vide:0,videPire:0};
       let p=null;
       for(let q=0;q<mv.length;q++){const m=mv[q];
         if(!p){p=m;continue;}
@@ -84,6 +84,14 @@ const vm=require('vm');
           if(!(prev.arc&&prev.arc.troch)){R.loops++;
             if(check){const lim=r0-pas+r-0.45; // 0,45 : maille de la carte + maille du plan des boucles
               if(lim>0){const d=nearMat(cx,cy,lim);if(d<lim){R.bas++;if(lim-d>R.pire)R.pire=lim-d;}}}}
+        }
+        // V1.35.1 : retour « dans le vide » (liaison, coupe ou rapide G0) — la fraise ne doit rien y enlever :
+        // matière sous le disque de la fraise, au-delà de la précision des cartes (0,25 mm)
+        if(!m.r&&!m.arc&&(m.g0||m.lk||m.tr)){
+          const L=Math.hypot(m.x-p.x,m.y-p.y),n=Math.max(1,Math.ceil(L/0.2));let pire=0,px=0,py=0;
+          for(let k=0;k<=n;k++){const x=p.x+(m.x-p.x)*k/n,y=p.y+(m.y-p.y)*k/n,d=nearMat(x,y,r);
+            if(d<r&&r-d>pire){pire=r-d;px=x;py=y;}}
+          if(pire>0.25){R.vide++;if(pire>R.videPire){R.videPire=+pire.toFixed(2);R.videAt=[q,+px.toFixed(2),+py.toFixed(2)];}}
         }
         // descente verticale en avance dans la matière ?
         if(coupe&&Math.hypot(m.x-p.x,m.y-p.y)<1e-6&&m.z<p.z-1e-6){if(nearMat(m.x,m.y,r-0.3)<r-0.3)R.plongee++;}
@@ -199,6 +207,19 @@ const vm=require('vm');
       const sp=faoSegSplit(CV),sr=faoSegSplit(RR);
       att(sp.lk.length/6===q.liaison[0]&&sr.rap.length>sp.rap.length&&!sr.lk.length,'3c : aperçu : retours à l’avance de liaison dans leur couleur, en rapide avec les rapides ('+(sp.lk.length/6)+', '+(sr.rap.length/6)+')');
       att(faoTrFLiaison({},null)>0&&faoTrFLiaison({trFLiaison:3500},null)===3500,'3c : avance de liaison proposée, ou saisie');}
+    // V1.35.1 : un retour « dans le vide » ne traverse jamais un reste de matière. Les petits restes laissés exprès
+    // (trop minces pour valoir un trait de plus) comptaient comme vidés : la fraise y passait à pleine profondeur,
+    // en rapide ou à l'avance de liaison (jusqu'à 0,6 mm de matière sur ces poches).
+    {const ST=cut(cut(box(0,0,0,80,40,20),box(10,14,ZB,70,26,21)),box(25,6,ZB,55,34,21)),MT2=tess(ST),
+        LT=[[10,14],[25,14],[25,6],[55,6],[55,14],[70,14],[70,26],[55,26],[55,34],[25,34],[25,26],[10,26]],LP=[[15,5],[65,5],[65,35],[15,35]];
+      [['poche 50 × 30, fond de cuve, retours en rapide',SL,ML,LP,{trRetour:'rapide'}],
+       ['poche 50 × 30, grands cercles, retours en rapide',SL,ML,LP,{trForme:'cercles',trRetour:'rapide'}],
+       ['rainure élargie en T, fond de cuve, retours à l’avance de liaison',ST,MT2,LT,{}],
+       ['rainure élargie en T, grands cercles, retours en rapide',ST,MT2,LT,{trForme:'cercles',trRetour:'rapide'}]].forEach(function(c){
+        const mv=run(c[1],c[2],c[3],c[4]),s=sim(mv,[0,0,80,40],false),dd=mv.diag||{};
+        P.push('retours, '+c[0]+' : '+JSON.stringify({passes:dd.loops,traits:dd.runs,remontees:dd.lifts,auFond:dd.stay,dansMatiere:s.vide,pire:s.videPire,en:s.videAt||null}));
+        att(dd.loops>40&&s.vide===0,'3f : '+c[0]+' : aucun retour dans la matière ('+s.vide+' retour(s), jusqu’à '+s.videPire+' mm, en '+JSON.stringify(s.videAt||null)+')');
+      });}
     P.push('fond de cuve : '+JSON.stringify(dV)+' '+JSON.stringify(sV));
     att(dV.helix===1&&dV.cuves>=10,'3c : fond de cuve : des passes aplaties ('+dV.cuves+')');
     // une passe aplatie = petit rayon, grand rayon (en deux arcs), petit rayon : 2 rayons égaux aux bouts, un grand au milieu
@@ -274,6 +295,23 @@ const vm=require('vm');
       att(mvD.some(function(m){return m.arc&&m.arc.troch;}),'aiguillage : les boucles restent des arcs après les contrôles');
       const d=document.createElement('div');faoTrochRows(d,job,op);
       att(d.children.length>=8,'fiche : rangées présentes ('+d.children.length+')');
+      // ---- 4b. V1.35.1 : limite de temps (2 minutes de calcul) — un calcul qu'elle arrête le dit, sur la fiche aussi.
+      // Avant : le parcours s'arrêtait en silence, plus ou moins tôt selon la vitesse du poste.
+      const texte=function(e){let s=String(e.textContent||'');(e.children||[]).forEach(function(c){s+=' '+texte(c);});return s;};
+      att(!dC.temps&&!/arrêté après 2 minutes/.test(texte(d)),'4b : calcul normal : aucun arrêt par la limite de temps');
+      att(typeof faoTrHorloge==='function','4b : horloge du calcul remplaçable (faoTrHorloge)');
+      if(typeof faoTrHorloge==='function'){
+        const keepH=faoTrHorloge;let hh=0;
+        try{
+          faoTrHorloge=function(){hh+=200000;return hh;}; // poste très lent : 200 s entre deux lectures
+          const Cl=run(SL,ML,[[15,5],[65,5],[65,35],[15,35]],{trForme:'boucles'}),dL=Cl.diag||{};
+          att(dL.temps===1,'4b : poche large sur un poste très lent : arrêt par la limite de temps noté ('+JSON.stringify({temps:dL.temps,loops:dL.loops,runs:dL.runs})+')');
+          att(dL.loops<dC.loops||dL.helix>dC.helix,'4b : (le parcours arrêté diffère bien du parcours complet : '+dL.loops+' / '+dC.loops+' passes, '+dL.helix+' / '+dC.helix+' hélices)');
+          const opL=JSON.parse(JSON.stringify(op));opL.stale=false;opL.geoDiag=dL;
+          const d2=document.createElement('div');faoTrochRows(d2,job,opL);
+          att(/arrêté après 2 minutes/.test(texte(d2)),'4b : la fiche avertit que le calcul a été arrêté');
+        }finally{faoTrHorloge=keepH;}
+      }
       // ---- 5. brut restant
       // a) une poche à îlots placée après, en brut restant : la carte voit la rainure vidée jusqu'au fond
       const op2=faoOpDefaults('pocketisl');op2.limit=JSON.parse(JSON.stringify(op.limit));op2.ztop=20;op2.zbot=ZB;op2.brut='restant';op2.toolId='T9';

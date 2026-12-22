@@ -93,6 +93,7 @@ function occCkClear(){
   occCk=[];occCkWarn={};occCkEdges={};occCkDelM={};
   occToolCk.forEach(o=>{try{o.shape.delete();}catch(e){}try{if(o.thr)o.thr.delete();}catch(e){}});occToolCk=new Map();
   try{occFantomeMemo.forEach(o=>{try{o.dispose&&o.dispose();}catch(e){}});occFantomeMemo=new Map();}catch(e){}
+  try{apWkFondNon.clear();}catch(e){} // V1.35.1 : refus du calcul à part (21) oubliés avec les points de contrôle qu'ils visent
 }
 function skSig(sk){
   // Signature numerique d'une esquisse : base (position + axes), points, entites,
@@ -250,6 +251,11 @@ function featSig(f){
    identifiant ni noms). Une seule place ; la moindre différence = calcul normal. */
 let occApercuMemo=null; // {cle, shape, warnings, champs}
 let occApercuEnCours=false; // calcul d'aperçu : un refus n'est pas suivi de la recherche d'un rayon qui passe (20-60)
+// V1.35.1 : le congé validé était différent selon le chemin. L'aperçu d'une grosse pièce prend un raccourci (20-60 :
+// une seule passe, plaque de jonction gardée) ; son résultat était repris à « OK » et par les rejeux de fond, alors
+// que le rejeu direct pose des bouts nets (V1.7.35). Remède : ce résultat-là est marqué « rapide » et n'est plus
+// repris ; un calcul fait à part POUR le rejeu (rejeu de fond, 21) ne prend pas le raccourci.
+let occApercuPourRejeu=false;
 function occApercuCanon(v){
   if(Array.isArray(v))return v.map(occApercuCanon);
   if(v&&typeof v==='object'){const o={};Object.keys(v).sort().forEach(k=>{o[k]=occApercuCanon(v[k]);});return o;}
@@ -263,31 +269,34 @@ function occApercuSig(f){
 function occApercuOublie(){if(occApercuMemo){try{occApercuMemo.shape.delete();}catch(e){}occApercuMemo=null;}}
 const OCC_APERCU_CHAMPS=['_m','_miss','_err','_adj','_rate'];
 function occApercuChamps(f){
-  // ce que le calcul écrit sur la fonction (arêtes recalées, ancres, bilans)
-  const c={edges:(f.edges||[]).map(e=>e?JSON.parse(JSON.stringify({pos:e.pos,len:e.len,anchor:e.anchor})):null)};
+  // ce que le calcul écrit sur la fonction (arêtes recalées, ancres, noms, bilans)
+  // V1.35.1 : le nom de l'arête (se.nom, 20-60) n'était pas rapporté : un congé validé après son aperçu restait
+  // sans référence durable et se cherchait par ancre et position, comme dans un vieux document. Il revient ici.
+  const c={edges:(f.edges||[]).map(e=>e?JSON.parse(JSON.stringify({pos:e.pos,len:e.len,anchor:e.anchor,nom:e.nom})):null)};
   OCC_APERCU_CHAMPS.forEach(k=>{if(f[k]!==undefined)c[k]=JSON.parse(JSON.stringify(f[k]));});
   return c;
 }
 function occApercuPoseChamps(f,c){
-  (f.edges||[]).forEach((e,i)=>{const q=c.edges[i];if(e&&q)['pos','len','anchor'].forEach(k=>{if(q[k]!==undefined&&q[k]!==null)e[k]=JSON.parse(JSON.stringify(q[k]));});});
+  (f.edges||[]).forEach((e,i)=>{const q=c.edges[i];if(e&&q)['pos','len','anchor','nom'].forEach(k=>{if(q[k]!==undefined&&q[k]!==null)e[k]=JSON.parse(JSON.stringify(q[k]));});});
   OCC_APERCU_CHAMPS.forEach(k=>{if(c[k]!==undefined)f[k]=JSON.parse(JSON.stringify(c[k]));else delete f[k];});
 }
-function occApercuCalcule(cleEntree,f){
+function occApercuCalcule(cleEntree,f,pourRejeu){
   // f (hors document) calculée comme au rejeu, depuis le point de contrôle cleEntree.
   // → {shape (à libérer par l'appelant) | null, warnings, err} ; null : pas de point de contrôle, calcul impossible
+  // pourRejeu (V1.35.1) : résultat destiné à être repris par un rejeu de fond → calcul complet, sans raccourci
   const ck=cleEntree?occCkGet(cleEntree):null;if(!ck)return null;
   const cle=cleEntree+'§'+occApercuSig(f);
-  if(occApercuMemo&&occApercuMemo.cle===cle){const g=occShapeCopy(occApercuMemo.shape);if(g)return {shape:g,warnings:occApercuMemo.warnings.slice(),err:null};}
+  if(occApercuMemo&&occApercuMemo.cle===cle&&!(pourRejeu&&occApercuMemo.rapide)){const g=occShapeCopy(occApercuMemo.shape);if(g)return {shape:g,warnings:occApercuMemo.warnings.slice(),err:null};}
   const pertes=NOMS_PERTES;NOMS_PERTES=[];
   let r=null,cp=null;
   try{
     cp=nomsPartage(ck,occShapeCopy(ck));if(!cp)return null;
-    occApercuEnCours=true;
-    try{r=occApplyXFillets(cp,[f]);}finally{occApercuEnCours=false;}
+    occApercuEnCours=true;occApercuPourRejeu=!!pourRejeu;
+    try{r=occApplyXFillets(cp,[f]);}finally{occApercuEnCours=false;occApercuPourRejeu=false;}
     if(!r||!r.shape||r.shape===cp){return {shape:null,warnings:(r&&r.warnings)||[],err:f._err||null};}
     // V1.7.40 : les noms qui manquent sont complétés à la reprise (OK), pas pendant l'aperçu (0,75 s sur Carter Droit)
     // noms perdus pendant le calcul : le rejeu les dira, rien n'est gardé
-    if(!NOMS_PERTES.length){occApercuOublie();const g=nomsPartage(r.shape,occShapeCopy(r.shape));if(g)occApercuMemo={cle,shape:g,warnings:r.warnings.slice(),champs:occApercuChamps(f)};}
+    if(!NOMS_PERTES.length){occApercuOublie();const g=nomsPartage(r.shape,occShapeCopy(r.shape));if(g){occApercuMemo={cle,shape:g,warnings:r.warnings.slice(),champs:occApercuChamps(f)};if(r.rapide)occApercuMemo.rapide=true;}}
     return {shape:r.shape,warnings:r.warnings,err:null};
   }catch(e){return null;}
   finally{NOMS_PERTES=pertes;if(cp&&(!r||r.shape===cp)){try{cp.delete();}catch(e){}}}
@@ -437,13 +446,16 @@ function* occReplayBodyGen(bid,list){
         try{result.delete();}catch(e){}result=cpX;
         const w=occCkWarn[ckKey];if(w&&w.length)msgs.push(...w.map(x=>`${f.name} : ${x}`));
         const sv=occCkEdges[ckKey];
-        if(sv&&Array.isArray(f.edges)&&sv.length===f.edges.length)f.edges.forEach((e,i)=>{if(e&&sv[i]){if(sv[i].pos)e.pos=sv[i].pos.slice();if(sv[i].len!=null)e.len=sv[i].len;}});
+        // V1.35.1 : le nom de l'arête revient aussi (seulement s'il manque, comme au calcul) — dans le navigateur le
+        // congé est calculé sur une copie du document (recalcul de fond, 31) et le vrai document ne passe qu'ici
+        if(sv&&Array.isArray(f.edges)&&sv.length===f.edges.length)f.edges.forEach((e,i)=>{if(e&&sv[i]){if(sv[i].pos)e.pos=sv[i].pos.slice();if(sv[i].len!=null)e.len=sv[i].len;if(sv[i].nom&&!e.nom)e.nom=sv[i].nom;}});
         if(sv&&sv.rate)f._rate=JSON.parse(JSON.stringify(sv.rate));else delete f._rate;
         return;
       }
       // V1.7.39 : même fonction, même entrée que l'aperçu qui vient d'être montré → son résultat
       const cA=ckPre+'§'+occApercuSig(f);
-      const mA=occApercuMemo&&occApercuMemo.cle===cA?occApercuMemo:typeof apWkFondPrend==='function'?apWkFondPrend(cA):null; // V1.7.48 : ou calculé à part pour ce rejeu de fond
+      // V1.35.1 : un aperçu « rapide » (plaque gardée, bouts nets non essayés) n'est pas repris : calcul complet
+      const mA=occApercuMemo&&occApercuMemo.cle===cA&&!occApercuMemo.rapide?occApercuMemo:typeof apWkFondPrend==='function'?apWkFondPrend(cA):null; // V1.7.48 : ou calculé à part pour ce rejeu de fond
       const snapX=nomsInstantane(result); // reprise NURBS : pas d'historique du noyau
       let r;
       if(mA){if(mA===occApercuMemo)occApercuMemo=null;occApercuPoseChamps(f,mA.champs);try{result.delete();}catch(e){}r={shape:mA.shape,warnings:mA.warnings};}
@@ -463,7 +475,7 @@ function* occReplayBodyGen(bid,list){
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       const finX=()=>{
         if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];
-        occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null}:null);
+        occCkEdges[ckKey]=(f.edges||[]).map(e=>e?{pos:Array.isArray(e.pos)?e.pos.slice():null,len:e.len!=null?e.len:null,nom:e.nom||null}:null); // V1.35.1 : nom
         if(f._rate)occCkEdges[ckKey].rate=JSON.parse(JSON.stringify(f._rate));
         occCkPut(ckKey,()=>occShapeCopy(result));
       };
@@ -619,6 +631,10 @@ function* occReplayBodyGen(bid,list){
       }
       const snapC=nomsInstantane(result); // recette BSpline, réparation : pas d'historique
       const r=occApplyCoque(result,f);
+      // V1.35.1 : la tôlerie note sur la fonction ce que son calcul a trouvé (_base, _pieces, _ep, _err) : son empreinte change.
+      // Point de contrôle rangé sous l'empreinte d'après, comme les congés (V0.89.2) — sinon le rejeu suivant refaisait la tôlerie
+      // et tout l'aval, et un solide repris plus tard pouvait l'être avec les notes d'un autre (déplié sans ses parois).
+      {const sigS=ckPre+featSig(f)+';';if(sigS!==ckKey)ckKey=sigS;}
       nomsCompleter(r.shape,null,snapC);
       result=r.shape;msgs.push(...r.warnings.map(w=>`${f.name} : ${w}`));
       if(r.warnings.length)occCkWarn[ckKey]=r.warnings.slice();else delete occCkWarn[ckKey];

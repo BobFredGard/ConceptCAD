@@ -201,7 +201,7 @@ function tolProps(p,f){
   p.appendChild(mk('div','pnl-h','📐 Tôlerie'));
   if(f._err)p.appendChild(mk('div','pnl-note','⚠ '+f._err+'.'));
   else if(f._m&&f._m.m<f._m.t)p.appendChild(mk('div','pnl-note','⚠ une face choisie n’est plus retrouvée : « Faces et arêtes » pour la reprendre.'));
-  if(f.deja)p.appendChild(mk('div','pnl-note','Pièce déjà en tôle de '+tolFr(f.thick)+' mm.'));
+  if(f.deja)p.appendChild(mk('div','pnl-note','Pièce déjà en tôle de '+tolFr(f._ep||f.thick)+' mm.'));
   const pose=(k,v,lab)=>{if(f[k]==null||v!==+f[k])set(lab.replace(/ \(.*/,'').toLowerCase(),()=>{f[k]=v;if(k==='dents')['dentL','dentE'].forEach(q=>{f[q]=tolNb(f[q],TOL_DEF[q]);});});};
   tolChamps(!!f.deja).forEach(c=>tolChamp(p,f,c,pose));tolChoixPieces(p,f,(k,v)=>set(k==='detache'?'fond':'parois',()=>{f[k]=v;if(k==='detache'&&v&&!+f.dents){f.dents=1;['dentL','dentE'].forEach(q=>{f[q]=tolNb(f[q],TOL_DEF[q]);});}}));tolChoixDents(p,f,pose);
   const b=mk('div','pnl-btns'),d=mk('button','primary','📐 Déplié'),r=mk('button',null,'Faces et arêtes');

@@ -60,6 +60,43 @@ const out=vm.runInContext(`(function(){
   // maillage d'ouverture (non exact) : rien ne bouge
   T.setViewGeo(v,{src:'mesh',els:geo(30).els});
   A(Math.abs(M('dW')-12)<1e-6,'géométrie de maillage : pas de re-ancrage ('+M('dW')+')');
+  // ── V1.35.1 : plaque à 4 rainures identiques, cote du bord gauche à la rainure 3. La rainure 3 est
+  //    supprimée : les traits de la rainure 4 prennent ses numéros. La cote ne doit pas passer sur la
+  //    rainure 4 (100 au lieu de 70, en noir) : elle garde 70 et devient « perdue » (orange). ──
+  sh.dims.length=0;
+  const plaque=(sans,dx)=>{
+    const els=[{t:'L',x1:0,y1:0,x2:130,y2:0,k:'sharp'},{t:'L',x1:130,y1:0,x2:130,y2:30,k:'sharp'},
+      {t:'L',x1:130,y1:30,x2:0,y2:30,k:'sharp'},{t:'L',x1:0,y1:30,x2:0,y2:0,k:'sharp'}]; // 3 : bord gauche
+    [10,40,70,100].forEach((x0,i)=>{
+      if(i===sans)return;
+      const x=x0+(i===2?(dx||0):0);
+      els.push({t:'L',x1:x,y1:5,x2:x,y2:25,k:'sharp'},{t:'L',x1:x,y1:25,x2:x+8,y2:25,k:'sharp'},
+        {t:'L',x1:x+8,y1:25,x2:x+8,y2:5,k:'sharp'},{t:'L',x1:x+8,y1:5,x2:x,y2:5,k:'sharp'});
+    });
+    return{src:'OCCT HLR',els};
+  };
+  T.setViewGeo(v,plaque(-1));
+  const gp=T.geo(v),sp=i=>T.entSig(gp.els[i]);
+  // a) cote entre 2 arêtes sélectionnées : bord gauche (3) et flanc gauche de la rainure 3 (12)
+  T.setEntSel([{vid:v.id,i:3,t:'L',sig:sp(3),lx:0,ly:15},{vid:v.id,i:12,t:'L',sig:sp(12),lx:70,ly:15}]);
+  const dr=T.dimDraftFromSel();dr.id='dR';delete dr.__ghost;delete dr.__sel;dr.off=-12;sh.dims.push(dr);
+  // b) cote X par 2 points accrochés aux mêmes arêtes
+  sh.dims.push({id:'dQ',kind:'dist',vid:v.id,vid2:null,a:{x:0,y:15,hint:{t:'seg',i:3}},b:{x:70,y:15,hint:{t:'seg',i:12}},off:-20,orient:'h',tol:null});
+  const perdue=id=>T.dimLost(sh.dims.find(d=>d.id===id));
+  A(Math.abs(M('dR')-70)<1e-6&&Math.abs(M('dQ')-70)<1e-6,'4 rainures : bord → rainure 3 = 70 ('+M('dR')+', '+M('dQ')+')');
+  A(!perdue('dR')&&!perdue('dQ'),'4 rainures : cotes accrochées (pas en orange)');
+  // la rainure 3 a seulement bougé (même suite de traits) : la cote la suit, même de loin
+  T.setViewGeo(v,plaque(-1,15));
+  A(Math.abs(M('dR')-85)<1e-6&&Math.abs(M('dQ')-85)<1e-6,'rainure 3 déplacée de 15 mm : la cote suit (85) : '+M('dR')+', '+M('dQ'));
+  A(!perdue('dR')&&!perdue('dQ'),'rainure 3 déplacée : toujours accrochée');
+  T.setViewGeo(v,plaque(-1));
+  A(Math.abs(M('dR')-70)<1e-6&&Math.abs(M('dQ')-70)<1e-6,'rainure 3 revenue : 70 ('+M('dR')+', '+M('dQ')+')');
+  // la rainure 3 est supprimée : la rainure 4 a pris ses numéros
+  T.setViewGeo(v,plaque(2));
+  A(Math.abs(M('dR')-70)<1e-6,'rainure 3 supprimée : la cote entre arêtes garde 70, pas la rainure 4 (100) : '+M('dR'));
+  A(Math.abs(M('dQ')-70)<1e-6,'rainure 3 supprimée : la cote par points garde 70, pas la rainure 4 (100) : '+M('dQ'));
+  A(perdue('dR'),'rainure 3 supprimée : la cote entre arêtes est « perdue » (orange)');
+  A(perdue('dQ'),'rainure 3 supprimée : la cote par points est « perdue » (orange)');
   return r;
 })()`,ctx);
 console.log('=== PLAN : les cotes suivent la géométrie après une modification 3D ===');

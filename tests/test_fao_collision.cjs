@@ -80,6 +80,21 @@ const vm=require('vm');
     "const g10=faoCollGrid(faoStock(),S);for(let y=20;y<=60;y+=4)faoCollCarve(g10,20,y,10,80,y,10,5,0,null);",
     "let okb=true;for(let bj=0;bj<g10.bny;bj++)for(let bi=0;bi<g10.bnx;bi++){let m=-Infinity;for(let j=bj*8;j<Math.min(g10.ny,bj*8+8);j++)for(let i=bi*8;i<Math.min(g10.nx,bi*8+8);i++)m=Math.max(m,g10.h[j*g10.nx+i]);if(g10.bm[bj*g10.bnx+bi]!==m)okb=false;}",
     "A(okb,'10c : après la taille, maximum de chaque bloc exact');",
+    // ── 11. V1.35.1 : foret qui remonte en rapide de son trou — sa pointe est un cône, pas un fond plat
+    // (exemple « Perçages » : « fraise en rapide dans la matière » sur chaque pointage et chaque trou borgne)
+    "S.tools.push({id:'P10',num:20,name:'Pointeur D10',kind:'spot',d:10,flutes:2,vc:60,fz:0.03,ang:90,lc:20,lsm:40},{id:'F8',num:21,name:'Foret D8',kind:'drill',d:8,flutes:2,vc:80,fz:0.05,ang:118,lc:60,dq:8,lsm:80});",
+    "const perce=(id,tool,zbot,ztop)=>({id:id,on:true,toolId:tool,type:'drill',pts:[[30,30],[60,40]],ztop:ztop==null?40:ztop,zbot:zbot});",
+    "S.ops=[perce('dP','P10',36.5),perce('dF','F8',15)];faoSanitiseOps(S);",
+    "r=faoCollisionCheck(S);const cut11=r.hits.filter(h=>h.part==='cut');",
+    "A(r.pts>8&&cut11.length===0,'11a : pointage 90° puis foret 118° dans le plein, remontées en rapide : aucun « rapide dans la matière » ('+cut11.map(h=>'n° '+(h.idx+1)+' '+h.d.toFixed(2)+' mm').join(', ')+')');",
+    "A(r.hits.length===0,'11b : ni queue ni porte-outil : '+faoCollText(r,S).slice(0,120));",
+    // le vrai danger reste signalé : départ du trou donné 8 mm sous le dessus du brut → descente rapide dans le plein
+    "S.ops=[perce('dX','F8',15,32)];faoSanitiseOps(S);",
+    "r=faoCollisionCheck(S);const cutX=r.hits.filter(h=>h.part==='cut');",
+    "A(cutX.length===1&&cutX[0].rapid===true&&cutX[0].z>38&&cutX[0].z<40&&cutX[0].n===2,'11c : foret envoyé en rapide sous le dessus du brut : toujours signalé, à l’entrée dans la matière et une fois par trou (Z '+(cutX[0]?cutX[0].z.toFixed(2)+', '+cutX[0].n+' pas':'rien')+')');",
+    "const g11=faoCollGrid(faoStock(),S),tp8=faoToolTipProfile(faoToolById(S,'F8'));",
+    "faoCollCarve(g11,50,40,20,50,40,20,4,0,tp8);",
+    "A(faoCollCutAt(g11,4,0,50,40,20,tp8)===null&&faoCollCutAt(g11,4,0,50,40,18,tp8)!==null,'11d : pointe posée dans son empreinte : rien ; 2 mm plus bas : dans la matière');",
     "return out;"
   ].join('\n');
   const o=await vm.runInContext('(async()=>{'+R+'})()',ctx,{filename:'fao_collision.js'});

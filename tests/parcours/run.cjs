@@ -148,7 +148,7 @@ function ecrireDoc(res) {
       if (s.garde && (s.garde.n || s.garde.nr)) q.push((s.garde.signale ? 'entre dans la pièce (signalé) : ' : 'retiré par le contrôle : ') +
         s.garde.n + ' coupe(s), ' + s.garde.nr + ' rapide(s), jusqu’à ' + s.garde.d + ' mm' + (s.garde.at ? ' en ' + s.garde.at.join(' / ') : ''));
       (s.coll || []).forEach(h => q.push('collision op ' + h.idx + ' (' + h.type + ', ' + h.outil + ') : ' + ({ cut: 'fraise en rapide', holder: 'porte-outil', shank: 'queue' }[h.part] || h.part) +
-        ' dans la matière de ' + h.d + ' mm, ' + h.n + ' pas, en ' + h.at.join(' / ')));
+        ' dans la matière de ' + h.d + ' mm, ' + h.n + ' pas, en ' + h.at.join(' / ') + (h.approx ? ' (outil incliné : contrôle indicatif, à confirmer)' : '')));
       (s.seq || []).forEach(h => q.push(h.err ? 'contrôle final : erreur ' + h.err : 'programme final, op ' + h.idx + ' (' + h.type + (h.copie ? ', copie' : '') + ') : ' +
         h.n + ' coupe(s), ' + h.nr + ' rapide(s)/liaison(s) dans la pièce, jusqu’à ' + h.d + ' mm' + (h.at ? ' en ' + h.at.join(' / ') : '')));
       if (s.nan) q.push(s.nan + ' point(s) non fini(s)');

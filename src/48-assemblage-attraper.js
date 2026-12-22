@@ -249,9 +249,9 @@ function asmGrabStart(D){
   let S=asmGrabOpen(h.occ,h.P);
   if(S.non!==undefined){if(S.non)asmGrabSay(S.non);return false;}
   if(asmAnim)asmAnimStop();
-  asmPush('déplacer « '+S.o.name+' »');
+  D.redo=asmGestePush('déplacer « '+S.o.name+' »'); // V1.35.1 : ce qu'on pouvait rétablir revient si le geste est abandonné ou sans effet
   S=asmGrabOpen(h.occ,h.P); // asmPush a pu remettre l'état réel (marqueur de l'historique, 48-assemblage-historique)
-  if(S.non!==undefined){asmUndoStack.pop();asmGrabSay(S.non);return false;}
+  if(S.non!==undefined){asmGesteRendu(D.redo);asmGrabSay(S.non);return false;}
   D.occ=h.occ;D.M=S.M;D.gL=S.gL;D.Lr=S.Lr;D.P=h.P;D.ph=asmGrabPhoto(S.M.owner);
   D.fr0=S.o.fr;D.libre=asmGrabKind(S.o)==='free';
   if(D.libre)asmMoveRefOf(S.o); // champs Distance du panneau
@@ -314,7 +314,7 @@ function asmGrabEnd(annuler){
   try{controls.enabled=D.ctl!==false;renderer.domElement.style.cursor='';}catch(e){}
   if(annuler)asmGrabRetour(D.ph);
   if(annuler||!asmGrabDiffere(D.ph)){ // rien n'a bougé : pas d'étape d'annulation
-    asmUndoStack.pop();
+    asmGesteRendu(D.redo);
     try{asmDraw();renderTree();renderProps();docUndoUI();}catch(e){}
     if(annuler)asmGrabSay('Déplacement annulé.');
     return;

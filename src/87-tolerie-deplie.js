@@ -13,13 +13,20 @@ function tolDeplier(shape,f){
     const surPlan=(b,dp,L)=>b&&grande((L||pl).filter(q=>occDot3(q.n,b.n)>0.9999&&Math.abs(occDot3(occSub3(q.loops[0].segs[0].p[0],b.pos),b.n))<dp));
     const B=surPlan(f._base,0.01)||surPlan(f.base,0.01)||surPlan(f.base,1e9)||grande(pl);
     if(!B)throw tolErr('aucune face plane');
-    m.ep=(f.deja&&!f.detache&&tolEpaisseur(T,B))||+f.thick;
+    // V1.35.1 : fond détaché d'une pièce déjà en tôle — l'épaisseur n'est pas relue sur les pièces séparées, et f.thick est celle
+    // du jour de la validation : coque d'avant passée de 2 à 3 mm, déplié fait à 2. On prend celle du dernier rejeu (f._ep).
+    m.ep=(f.deja&&!f.detache&&tolEpaisseur(T,B))||+f._ep||+f.thick;
     const R=f._pieces||[];
     if(R.length<2)return tolDeplierPiece(m,B.i,f);
     const S=occSubShapes(shape,'TopAbs_SOLID').map(s=>{bin.push(s);const L=occSubShapes(s,'TopAbs_FACE');L.forEach(h=>bin.push(h));return pl.filter(q=>L.some(h=>h.IsSame(q.f)));}).filter(L=>L.length);
     if(S.length<R.length)throw tolErr('des pièces séparées ont été réunies après la tôlerie : dépliez avant de les souder');
     const reste=S.filter(L=>!L.includes(B)),P=[tolDeplierPiece(m,B.i,f)];
-    R.slice(1).forEach(r=>{let b=null,k=-1;reste.forEach((L,i)=>{const q=surPlan(r,0.01,L);if(q&&(!b||aire(q)>aire(b))){b=q;k=i;}});if(b){reste.splice(k,1);P.push(tolDeplierPiece(m,b.i,f));}});
+    // V1.35.1 : une pièce dont la face repère n'est plus à sa place (corps déplacé, face retaillée après la tôlerie) était laissée
+    // de côté sans rien dire. S'il reste juste autant de pièces que de repères perdus, ce sont elles (dépliées depuis leur plus
+    // grande face) ; sinon on ne sait plus laquelle est laquelle : refus dit, jamais un déplié incomplet.
+    const Q=R.slice(1).map(r=>{let b=null,k=-1;reste.forEach((L,i)=>{const q=surPlan(r,0.01,L);if(q&&(!b||aire(q)>aire(b))){b=q;k=i;}});if(b)reste.splice(k,1);return b;}),perdues=Q.filter(b=>!b).length;
+    if(perdues&&reste.length!==perdues)throw tolErr('une pièce n’est plus retrouvée, la tôle a été modifiée après la tôlerie : le déplié serait incomplet');
+    Q.forEach(b=>P.push(tolDeplierPiece(m,(b||grande(reste.shift())).i,f)));
     const n=P.length-1;P.forEach((p,i)=>{p.nom=!i?'Fond':n>1?'Parois '+i:'Parois';});
     return tolRanger(P);
   }finally{occDispose(bin);}
@@ -49,7 +56,7 @@ function tolDeplierPiece(m0,base,f){
   plis.forEach(p=>{
     if(!p.th)return;
     const c=T.F[p.l.cy],ax=p.d,BA=p.plat.BA,communes=new Set(p.l.ea.concat(p.l.eb)),n0=T.F[p.de].n.map(x=>p.conv?x:-x),n1=T.F[p.vers].n.map(x=>p.conv?x:-x);
-    const ec=s=>Math.hypot(...occSub3(tolTourne(n0,ax,s*p.th),n1)),sg=ec(1)<ec(-1)?1:-1,e1=occCross3(ax,n0);
+    const sg=tolSensPli(T,p.l,n0,n1,ax,p.th),e1=occCross3(ax,n0);
     const pt=q=>{const w=occSub3(q,c.s.p);let a=sg*Math.atan2(occDot3(w,e1),occDot3(w,n0));if(a<-0.01)a+=2*Math.PI;return [occDot3(q,ax),a/p.th*BA];};
     const tours=p.l.cys.flatMap(j=>T.F[j].loops).map(L=>L.segs.map(s=>({e:s.e,p:s.p.map(pt)})));
     tours.forEach(L=>L.forEach(s=>{if(!communes.has(s.e))S.push({p:tolDroit(s.p.map(([u,w])=>tolSurPli(p,u,w)))});}));
@@ -149,7 +156,7 @@ function tolDeplieDe(f){
 }
 const tolPiece=(d,pc)=>pc&&d.pieces?d.pieces[pc-1]||null:d; // pc : 0 = tout, 1… = une pièce
 const tolTrous=d=>d.contours.length-(d.pieces?d.pieces.length:1),tolFlan=d=>(d.pieces||[d]).map(p=>(p.nom?p.nom+' ':'')+tolFr(p.W)+' × '+tolFr(p.H)).join(' · ')+' mm';
-const tolNomFichier=(f,nom)=>((typeof bmBodyName==='function'&&(doc.bodies||[]).length>1?(doc.name||'piece')+'_'+bmBodyName(occBodyOfFeat(f)):doc.name)||'piece').replace(/[^\w.-]+/g,'_')+(nom?'_'+nom.replace(/\s+/g,''):'')+'_deplie_ep'+String(+f.thick||0).replace('.','_');
+const tolNomFichier=(f,nom,ep)=>((typeof bmBodyName==='function'&&(doc.bodies||[]).length>1?(doc.name||'piece')+'_'+bmBodyName(occBodyOfFeat(f)):doc.name)||'piece').replace(/[^\w.-]+/g,'_')+(nom?'_'+nom.replace(/\s+/g,''):'')+'_deplie_ep'+String(+ep||+f.thick||0).replace('.','_'); // V1.35.1 : ep = épaisseur du déplié
 function tolSvg(d){
   const F=v=>String(Math.round(v*1e3)/1e3),Y=y=>d.H-y,mg=Math.max(d.W,d.H)*0.07+2,t=Math.max(d.W,d.H)/48,P=p=>F(p[0])+' '+F(Y(p[1]));
   const ch=d.contours.map(L=>L.map((e,i)=>{const q=e.t==='L'?[e.a,e.b]:e.p;return (i?'':'M'+P(q[0]))+q.slice(1).map(p=>'L'+P(p)).join('');}).join('')+'Z').join('');
@@ -186,7 +193,7 @@ function tolDeplieDlg(f,pc){
   const B=(t,fn,c)=>{const b=document.createElement('button');b.textContent=t;if(c)b.className=c;b.onclick=fn;bt.appendChild(b);return b;};
   if(d){
     B('⬇ DXF',()=>{
-      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tolDxf(d,(doc.name||'')+(nom?' '+nom:''))],{type:'application/dxf'}));a.download=tolNomFichier(f,nom)+'.dxf';
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([tolDxf(d,(doc.name||'')+(nom?' '+nom:''))],{type:'application/dxf'}));a.download=tolNomFichier(f,nom,d.ep)+'.dxf';
       document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},400);faceEl.textContent='Déplié exporté : '+a.download+'.';
     },'primary').title='Fichier pour la découpe : contour, trous et lignes de pli sur des calques séparés';
     if(typeof window.mepAddDeplie==='function'){

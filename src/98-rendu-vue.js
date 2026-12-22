@@ -281,6 +281,16 @@ function vContact(r,S,meshes,fl,c,U,R,zc){ // zc : hauteur du sol le long de U, 
 }
 function vContactOp(fl,v){const K=fl&&fl.userData.contact;if(K){K.plan.visible=v>0;K.plan.material.opacity=Math.min(1,v);}}
 function vContactFree(fl){const K=fl&&fl.userData.contact;if(!K)return;[K.a,K.b,K.noir,K.flou,K.quad.geometry,K.plan.geometry,K.plan.material].forEach(x=>x.dispose());fl.remove(K.plan);delete fl.userData.contact;}
+/* V1.35.1 — carte graphique perdue puis rendue (pilote relancé, veille) : three.js refait ce qui a des données côté
+   programme, pas les images CALCULÉES sur la carte et gardées derrière « rien n'a changé » : carte d'ombre, ombre de
+   contact, reflets d'ambiance. Le sol restait sans ombre (ou noirci) et les reflets éteints jusqu'à ce qu'une pièce
+   bouge. Les trois clés sont oubliées : tout se refait à l'image suivante. */
+function vEnvCarteRendue(){
+  vEnvS.shSig=null;try{renderer.shadowMap.needsUpdate=true;}catch(e){}
+  try{vContactFree(vEnvS.floor);}catch(e){}
+  if(vEnvS.on){vEnvS.amb=null;try{vEnvOn();}catch(e){}}
+  try{viewWake();}catch(e){}
+}
 /* ── ombre portée (case « Ombre », tous les environnements de l'espace CAO) ──
    Lampe d'OMBRE seulement (intensité 0 : l'éclairage reste celui de la vue) + plan qui la reçoit. */
 let vShadowOn=true;

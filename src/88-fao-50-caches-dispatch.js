@@ -54,7 +54,8 @@ function faoOpSig(op){
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
   if(op&&op.type==='chamfer'&&op.auto)o._chaV=2;
   // V1.7.4 : retours dans le vide étiquetés (Trochoïdal) — seules ces opérations sont à régénérer
-  if(op&&op.type==='troch')o._trV=2;
+  // V1.35.1 : retours à l'avance de coupe là où la fraise toucherait encore de la matière — idem (3)
+  if(op&&op.type==='troch')o._trV=3;
   return o;
 }
 let faoMovesFpMap=null;
@@ -225,6 +226,9 @@ function faoOpMovesKey(op,job){
     // la première entrée part du brut (faoBrutDessus). Marque absente sinon : les parcours calculés
     // avec un surfaçage avant, ou sur un brut à hauteur, gardent leur clé (PARCOURS_VER inchangé).
     if(op&&(op.type==='troch'||op.type==='pocketisl')&&faoBrutDessus(op,job)>+op.ztop+0.01)dep=['depuis-brut',dep];
+    // V1.35.2 : géodésique — ses descentes en rapide s'arrêtent au-dessus de la matière laissée par les opérations
+    // d'avant (faoPlongeesSurBrut) : elle en dépend même hors « brut restant ». Seules ces opérations sont à refaire.
+    if(op&&op.type==='geodesic'){ let rd=null; if(!faoRestOn(op)){ try{ rd=faoRestDep(op,job); }catch(e){ rd=null; } } dep=['plongee-brut',rd,dep]; }
     // V1.35.0 : finition de l'ébauche / des parois — la longueur de coupe de la fraise retire des tours
     // de paroi (faoFinSansRedite, finLc). Saisie sur la fiche, elle entre dans la clé ; non saisie, elle
     // se déduit du Ø (déjà dans la clé) : rien n'est ajouté, ces parcours gardent leur clé.
@@ -980,6 +984,8 @@ function* faoOpMovesIt0(op,job){
       try{ if(mv&&mv.diag)op.geoDiag=mv.diag; else delete op.geoDiag; }catch(e){}
       // V0.99.2 : brut restant — seules les passes qui enlèvent encore de la matière (+ marge)
       if(faoRestOn(op)&&mv&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool,secu);
+      // V1.35.2 : descentes en rapide arrêtées au-dessus de la matière laissée par les opérations d'avant
+      if(mv&&mv.length){ let Mb=null; try{ Mb=faoRestMap(op,job,D,0); }catch(e){ Mb=null; } if(Mb)mv=faoPlongeesSurBrut(mv,Mb,tool,D); }
     }else{ try{ op.geoDiag={nofaces:!drive?1:0}; }catch(e){} }
   }
   // V1.3.35 : poche et contour rectangulaires — départ choisi : demi-tour vers le coin le plus proche

@@ -84,7 +84,7 @@ const [fichier, setupId, opId] = process.argv.slice(2);
       const R=faoCollisionCheck(job);
       let GS=[];try{GS=faoGardeSeq(job,faoSeqSafe(job)).map(function(h){return {idx:h.idx+1,type:h.op.type,copie:h.copie,n:h.n,nr:h.nr,d:h.d,at:h.at};});}catch(e){GS=[{err:String(e)}];}
       return {type:'posage',outil:'',ms:Date.now()-t1,resume:{n:R.pts},coll:R.hits.map(function(h){return {idx:h.idx+1,type:h.op&&h.op.type,part:h.part,
-        d:Math.round(h.d*100)/100,n:h.n,at:[h.x,h.y,h.z].map(function(v){return Math.round(v*100)/100;}),rapid:h.rapid,outil:h.tool&&(h.tool.name||h.tool.id)};}),seq:GS};
+        d:Math.round(h.d*100)/100,n:h.n,at:[h.x,h.y,h.z].map(function(v){return Math.round(v*100)/100;}),rapid:h.rapid,approx:h.approx?1:0,outil:h.tool&&(h.tool.name||h.tool.id)};}),seq:GS};
     }
     const op=(job.ops||[]).find(o=>o.id===__ids[1]);
     if(!op)return {err:'opération introuvable'};

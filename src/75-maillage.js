@@ -95,20 +95,56 @@ function mlAffinee(f,dec){
   if(!M.P.length||!M.F.length)throw new Error('la cage est vide');
   mlTopo(M.P,M.F);
   if(mlVolume(M.P,M.F)<0)M.F=M.F.map(q=>q.slice().reverse());
-  if(dec)M.P=mlDecale(M.P,M.F,dec);
   if(f.passe)M=mlPasse(M);
   let niv=mlNiv(f);if(!niv&&M.F.some(q=>q.length!==4))niv=1;
   if(M.F.reduce((s,q)=>s+q.length,0)/4*Math.pow(4,niv)>ML_FACES_MAX)throw new Error('cage trop fine pour ce niveau de lissage (plus de '+ML_FACES_MAX+' carreaux)');
   for(let i=0;i<niv;i++)M=mlSubdiv(M);
+  if(dec)M=mlDecale(M,dec);
   return M;
 }
-// Cage décalée vers l'intérieur de d (le long des normales moyennes) : paroi d'une coque
-function mlDecale(P,F,d){
-  const N=P.map(()=>[0,0,0]);
-  F.forEach(q=>{const n=[0,0,0],m=q.length;
-    for(let i=0;i<m;i++){const a=P[q[i]],b=P[q[(i+1)%m]];n[0]+=(a[1]-b[1])*(a[2]+b[2]);n[1]+=(a[2]-b[2])*(a[0]+b[0]);n[2]+=(a[0]-b[0])*(a[1]+b[1]);}
-    const l=Math.hypot(n[0],n[1],n[2])||1;q.forEach(v=>{N[v][0]+=n[0]/l;N[v][1]+=n[1]/l;N[v][2]+=n[2]/l;});});
-  return P.map((p,i)=>{const n=N[i],l=Math.hypot(n[0],n[1],n[2])||1;return[p[0]-n[0]/l*d,p[1]-n[1]/l*d,p[2]-n[2]/l*d];});
+// Cage (affinée, à quatre côtés) dont la peau est celle de M rentrée de d : paroi d'une coque.
+// V1.35.1 : la cage brute reculait de d le long de la moyenne des normales de ses faces — paroi de 0,58 d aux coins vifs,
+// de 0,5 à 0,8 d sur une forme lissée. C'est maintenant la PEAU qui recule de d, perpendiculairement à elle-même, en chaque
+// point de la cage affinée (à un pli : de d de chaque côté du pli) ; la cage rendue est celle dont la peau passe par ces points.
+const ML_COIN=[[0,1,5,4],[3,7,6,2],[15,14,10,11],[12,8,9,13]]; // par coin de carreau : le coin, le bord vers le point suivant, l'intérieur, le bord vers le précédent
+function mlDecale(M,d){
+  const{P,F,K}=M,E=mlTopo(P,F),VF=mlVoisins(P,F,K).VF,Q=mlCarreaux(M),C=[],X=[],XM=[];
+  P.forEach((p,v)=>{
+    const L=VF[v],x=[0,0,0],xm=[0,0,0];let c=p;
+    if(L.length){
+      c=Q[L[0][0]][ML_COIN[L[0][1]][0]];
+      // normale de la peau au coin de chaque carreau ; les carreaux qu'aucun pli ne sépare forment un même côté
+      const g=L.map((y,i)=>i),top=i=>{while(g[i]!==i)i=g[i];return i;};
+      const N=L.map((y,i)=>{const q=F[y[0]],k=ML_COIN[y[1]],R=[1,2,3].map(j=>{const t=Q[y[0]][k[j]];return[t[0]-c[0],t[1]-c[1],t[2]-c[2]];}),n=[0,0,0];
+        [q[(y[1]+1)%4],q[(y[1]+3)%4]].forEach(w=>{const e=mlCle(v,w);if(K.has(e))return;const o=E.get(e).f,j=L.findIndex(z=>z[0]===(o[0]===y[0]?o[1]:o[0]));if(j>=0)g[top(i)]=top(j);});
+        for(let j=0;j<2;j++){const a=R[j],b=R[j+1];n[0]+=a[1]*b[2]-a[2]*b[1];n[1]+=a[2]*b[0]-a[0]*b[2];n[2]+=a[0]*b[1]-a[1]*b[0];}
+        const l=Math.hypot(n[0],n[1],n[2]);if(l>1e-12)for(let j=0;j<3;j++)xm[j]-=n[j]/l;
+        return n;});
+      const lx=Math.hypot(xm[0],xm[1],xm[2]);for(let j=0;j<3;j++)xm[j]=lx>1e-9?d*xm[j]/lx:0; // recul de d le long de la normale moyenne
+      const S=new Map();L.forEach((y,i)=>{const t=top(i),s=S.get(t)||[0,0,0];s[0]+=N[i][0];s[1]+=N[i][1];s[2]+=N[i][2];S.set(t,s);});
+      const U=[],m=[0,0,0];S.forEach(n=>{const l=Math.hypot(n[0],n[1],n[2]);if(l>1e-12){const u=[n[0]/l,n[1]/l,n[2]/l];U.push(u);m[0]+=u[0];m[1]+=u[1];m[2]+=u[2];}});
+      const lm=Math.hypot(m[0],m[1],m[2]);
+      if(U.length&&lm>1e-9){ // le plus court déplacement qui recule chaque côté de d : exact pour un ou deux côtés, affiné pas à pas au-delà
+        const cs=Math.max(.25,U.reduce((t,n)=>t+(n[0]*m[0]+n[1]*m[1]+n[2]*m[2])/lm,0)/U.length);
+        for(let k=0;k<3;k++)x[k]=-d*m[k]/lm/cs;
+        if(U.length>2)for(let it=0;it<40;it++)U.forEach(n=>{const r=-d-(n[0]*x[0]+n[1]*x[1]+n[2]*x[2]);x[0]+=r*n[0];x[1]+=r*n[1];x[2]+=r*n[2];});
+      }
+    }
+    C.push(c);X.push(x);XM.push(xm);
+  });
+  // V1.35.1 : détail plus fin que la paroi (nervure, bord mince) — ses faces, une fois rentrées, se retournent, d'autant plus que le
+  // recul est exact (caisse de la Renault 4L d'exemple : découpes non valides). Là et sur les faces voisines, le recul revient à d le
+  // long de la normale moyenne, comme avant. Plus de la moitié des points dans ce cas : la forme entière est plus mince que la paroi.
+  const nf=A=>q=>{const n=[0,0,0];q.forEach((v,i)=>{const a=A(v),b=A(q[(i+1)%q.length]);n[0]+=(a[1]-b[1])*(a[2]+b[2]);n[1]+=(a[2]-b[2])*(a[0]+b[0]);n[2]+=(a[0]-b[0])*(a[1]+b[1]);});return n;};
+  const n0=F.map(nf(v=>C[v])),retournes=()=>{const B=new Set(),n1=nf(v=>[C[v][0]+X[v][0],C[v][1]+X[v][1],C[v][2]+X[v][2]]);
+    F.forEach((q,i)=>{const n=n1(q);if(n[0]*n0[i][0]+n[1]*n0[i][1]+n[2]*n0[i][2]<=0)q.forEach(v=>B.add(v));});return B;};
+  let B=retournes();
+  if(B.size*2>P.length)throw new Error('épaisseur trop forte');
+  for(let it=0;it<8&&B.size;it++){let n=0;F.forEach(q=>{if(q.some(v=>B.has(v)))q.forEach(v=>{if(X[v]!==XM[v]){X[v]=XM[v];n++;}});});if(!n)break;B=retournes();}
+  const T=P.map((p,v)=>[C[v][0]+X[v][0],C[v][1]+X[v][1],C[v][2]+X[v][2]]),P0=P.map((p,v)=>[p[0]+X[v][0],p[1]+X[v][1],p[2]+X[v][2]]);
+  const R=mlPasse({P:T,F,K},P0);
+  if(!(mlVolume(R.P,F)>0))throw new Error('épaisseur trop forte'); // paroi plus épaisse que la forme : le dedans se retourne
+  return R;
 }
 // Carreaux : 16 points de Bézier par face (rangée par rangée), bords communs aux voisins
 function mlCoins(P,F,VF,VK){ // points intérieurs de chaque face, et point de la PEAU sous chaque point de la cage
@@ -122,12 +158,16 @@ function mlCoins(P,F,VF,VK){ // points intérieurs de chaque face, et point de l
   return{B,C};
 }
 // « La peau passe par les points » : cage corrigée pas à pas jusqu'à ce que la peau touche chaque point donné
-function mlPasse(M){
-  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=T.map(p=>p.slice());
+// V1.35.1 : P0 = cage de départ (paroi d'une coque, mlDecale) ; on s'arrête alors dès que l'écart ne se réduit plus
+function mlPasse(M,P0){
+  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=(P0||T).map(p=>p.slice()),e0=Infinity;
   for(let it=0;it<60;it++){
     const C=mlCoins(P,F,VF,VK).C;let e=0;
-    P=P.map((p,i)=>{const d=[T[i][0]-C[i][0],T[i][1]-C[i][1],T[i][2]-C[i][2]];e=Math.max(e,Math.abs(d[0]),Math.abs(d[1]),Math.abs(d[2]));return[p[0]+d[0],p[1]+d[1],p[2]+d[2]];});
+    const D=P.map((p,i)=>{const d=[T[i][0]-C[i][0],T[i][1]-C[i][1],T[i][2]-C[i][2]];e=Math.max(e,Math.abs(d[0]),Math.abs(d[1]),Math.abs(d[2]));return d;});
+    if(P0&&e>.98*e0)break;
+    P=P.map((p,i)=>[p[0]+D[i][0],p[1]+D[i][1],p[2]+D[i][2]]);
     if(e<1e-4)break;
+    e0=e;
   }
   return{P,F,K};
 }
@@ -311,8 +351,11 @@ function mlNewOk(){
   faceEl.textContent='Maillage créé : '+f.name+' — cliquez un point de la cage et faites-le glisser.';
 }
 // Affiner la cage : chaque face devient quatre faces, la forme reste la même
+// V1.35.1 : peau qui PASSE par les points — la cage brute affinée a ses points rentrés, et la peau passait ensuite par eux
+// (la forme rétrécissait). On affine la cage corrigée (mlPasse), et les nouveaux points sont ceux de la peau.
 function mlCageAffinee(f){
-  const M=mlSubdiv(mlCage(Object.assign({},f,{niv:0}))),ax=mlAxe(f.sym);
+  let M=mlCage(Object.assign({},f,{niv:0}));const ax=mlAxe(f.sym);
+  if(f.passe){M=mlSubdiv(mlPasse(M));const V=mlVoisins(M.P,M.F,M.K);M.P=mlCoins(M.P,M.F,V.VF,V.VK).C;}else M=mlSubdiv(M);
   if(ax<0)return{pts:M.P,faces:M.F,plis:Array.from(M.K).map(k=>k.split('_').map(Number))};
   const moy=q=>q.reduce((s,v)=>s+M.P[v][ax],0)/q.length,map=new Map(),pts=[];
   const id=v=>{let i=map.get(v);if(i==null){i=pts.length;map.set(v,i);const p=M.P[v].slice();if(Math.abs(p[ax])<1e-6)p[ax]=0;pts.push(p);}return i;};

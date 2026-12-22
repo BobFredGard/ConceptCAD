@@ -41,6 +41,10 @@ const R=function(){
   const mi=rep(s,{mode:'mir',src:SRC,pl:'XZ'}),M=P=>[P[0],-P[1],P[2]];m=0;cop(s,mi).forEach(k=>{m=Math.max(m,ecart(s,e3cEnt(s,k.rs),k,M));});
   att(cop(s,mi).length===4&&m<1e-4,'les mêmes de l’autre côté du plan de face : écart '+m.toExponential(1)+' mm');
   s.pts[ax.b]=[0,0,20];suit(s);const k1=cop(s,c).find(k=>k.rs===ci.id&&k.rk==='1');att(Math.abs(s.pts[k1.c][2]-s.pts[ci.c][2])<1e-5,'l’axe redressé entraîne le motif');
+  // V1.35.1 : fichier relu, puis première retouche : l'empreinte du tracé (celle du document et la clé du balayage la prennent) ne change pas
+  const sg=swE3Sig(s),relu=e3Norm(JSON.parse(JSON.stringify([s])))[0],sg1=swE3Sig(relu);suit(relu);const sg2=swE3Sig(relu);
+  const cles=x=>x.ents.filter(e=>e.t==='spline'&&e.rep).map(e=>Object.keys(e).join()).filter((v,i,L)=>L.indexOf(v)===i).join(' | ');
+  att(sg1===sg&&sg2===sg,'splines répétées : même empreinte une fois le fichier relu ('+(sg1===sg)+'), puis à la première retouche ('+(sg2===sg)+') ; clés avant : '+cles(s)+' ; relues : '+cles(e3Norm(JSON.parse(JSON.stringify([s])))[0]));
 
   // demi-contour appuyé sur le plan de symétrie : une seule chaîne fermée
   s=neuf();const D=[[0,0,0],[20,0,0],[20,0,10],[0,0,15]];const H=[0,1,2].map(i=>e3AddLine(s,D[i],D[i+1]));

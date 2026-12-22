@@ -44,6 +44,25 @@ const eg=(p,q,t)=>!!p&&p.every((v,i)=>Math.abs(v-q[i])<(t||1e-5));
     const t=n('t',{},[]);e3cFixe(t,{k:'line',a:[-18,-18,60],b:[18,-18,60]},false,{sk:'b',e:'l0'});doc.esq3d=[t];rj();doc.cgeo[0].p.d=75;rj();out.repris=Object.values(e3Get('t').pts).map(p=>p[2]);
     // cotes qui l'empêchent : l'esquisse reste entière, et c'est dit
     const k=n('k',{a:[18,18,75],b:[52,30,0]},[{id:'1',a:'a',b:'b'}]);k.dims=[{id:'d1',t:'len',a:'1',v:e3Len(e3Sub(k.pts.a,k.pts.b))}];doc.esq3d=[k];rj();doc.cgeo[0].p.d=95;rj();out.ko=[c(e3Get('k').pts.a),faceEl.textContent];
+    // V1.35.1 : on quitte une esquisse 3D retouchée : celle qui y est accrochée suit tout de suite, sans rejeu demandé ici
+    mfScriptRun([{op:'new',name:'q'}]);e3BarMake=()=>{};e3Refresh=()=>{}; // la barre d'outils et le dessin du tracé n'existent pas sans navigateur
+    doc.esq3d=[n('A',{a:[0,0,40],b:[40,0,40]},[{id:'1',a:'a',b:'b'}]),n('B',{a:[40,0,0],b:[40,0,40]},[{id:'1',a:'a',b:'b'}])];e3cCon(e3Get('B'),'fix',['a']);rj();
+    const rb0=rebuild;let nr=0;rebuild=function(){nr++;return rb0.apply(this,arguments);};
+    // docCheckpoint : le filet de l'annulation, qui passe 0,3 s après chaque geste dans la page
+    const retouche=P=>{const ok=e3Open('A');docPushUndo('déplacement d’un point 3D');e3Get('A').pts.b=P;c3Dirty();docCheckpoint();e3Close();docCheckpoint();return ok;};
+    docCheckpoint();const u0=docUndoStack.length;
+    out.q1=[retouche([40,0,60]),c(e3Get('B').pts),nr,docUndoStack.length-u0];
+    // annulation (esquisses 3D seules : la pièce n'est pas rejouée), puis autre retouche : elle suit encore
+    docUndo();out.q2=[c(e3Get('A').pts.b),c(e3Get('B').pts.b),nr];
+    retouche([40,0,70]);out.q3=[c(e3Get('B').pts),nr];
+    // l'esquisse accrochée est le chemin d'un balayage : la pièce se refait à la nouvelle longueur
+    const pr={id:'pr',name:'P',plane:'FACE',origin:[40,0,0],axU:[1,0,0],axV:[0,1,0],axN:[0,0,1],points:{c:{x:0,y:0}},entities:[{id:'C',t:'circle',pc:'c',r:5}],constraints:[],dims:[],visible:true};
+    doc.sketches.push(pr);doc.features=[{id:'sw1',type:'sweep',name:'Bal',sketchId:'pr',pathId:'B',op:'add',visible:true}];rj();out.q4=[v(),nr];
+    docCheckpoint();const u1=docUndoStack.length;
+    retouche([40,0,90]);out.q5=[c(e3Get('B').pts.b),v(),nr];
+    // la pièce refaite ne fait pas une étape de plus : un seul Ctrl+Z ramène les deux esquisses et la pièce
+    out.q6=[docUndoStack.length-u1];docUndo();out.q6.push(c(e3Get('A').pts.b),c(e3Get('B').pts.b),v());
+    rebuild=rb0;
     return JSON.stringify(out);
   }.toString()+')()',ctx));
   A(o.stable&&o.hash.join()==='true,0','sans changement rien ne bouge, rien de plus dans le fichier');
@@ -64,5 +83,11 @@ const eg=(p,q,t)=>!!p&&p.every((v,i)=>Math.abs(v-q[i])<(t||1e-5));
   A(eg(z.a,[70,70,50])&&eg(z.b,[70,90,50]),'non accrochée : rien ne bouge');
   A(o.repris.every(v=>Math.abs(v-75)<1e-5),'trait repris recalé au rejeu : '+o.repris);
   A(eg(o.ko[0],[18,18,75])&&/ne peut pas suivre/.test(o.ko[1]),'cote bloquante : '+o.ko);
+  A(o.q1[0]===true&&eg(o.q1[1].b,[40,0,60])&&eg(o.q1[1].a,[40,0,0])&&o.q1[2]===0,'esquisse 3D retouchée puis quittée : celle qui y est accrochée suit tout de suite, pièce non rejouée : '+JSON.stringify(o.q1));
+  A(o.q1[3]===1&&eg(o.q2[0],[40,0,40])&&eg(o.q2[1],[40,0,40])&&o.q2[2]===0,'une seule étape d’annulation ('+o.q1[3]+') : Ctrl+Z ramène les deux esquisses ensemble : '+JSON.stringify(o.q2));
+  A(eg(o.q3[0].b,[40,0,70])&&o.q3[1]===0,'annulée puis retouchée autrement : elle suit encore : '+JSON.stringify(o.q3));
+  const pi=Math.PI;
+  A(!o.q4[0][0]&&Math.abs(o.q4[0][1]-25*pi*70)<1&&eg(o.q5[0],[40,0,90])&&!o.q5[1][0]&&Math.abs(o.q5[1][1]-25*pi*90)<1&&o.q5[2]>o.q4[1],'elle porte un balayage : la pièce se refait à la nouvelle longueur : '+JSON.stringify([o.q4,o.q5]));
+  A(o.q6[0]===1&&eg(o.q6[1],[40,0,70])&&eg(o.q6[2],[40,0,70])&&!o.q6[3][0]&&Math.abs(o.q6[3][1]-25*pi*70)<1,'… en une seule étape d’annulation ('+o.q6[0]+') : Ctrl+Z ramène les deux esquisses et la pièce : '+JSON.stringify(o.q6.slice(1)));
   console.log(ko?'✗ '+ko+' échec(s)':'✓ suivi des esquisses 3D : tout est bon');process.exit(ko?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});

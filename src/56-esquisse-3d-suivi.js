@@ -97,4 +97,8 @@ function e3sSuivre(){ // à chaque rejeu, une fois les esquisses à plat en plac
   });
   E3S_MEM.set(doc,N);return ch;
 }
+function e3sNote(s){ // V1.35.1 : esquisse 3D rouverte : sa place de départ en mémoire (une annulation sans rejeu la laissait fausse), pour que ce qui y est accroché suive quand on la quitte
+  let M=E3S_MEM.get(doc);if(!M)E3S_MEM.set(doc,M={P:new Map(),S:{}});
+  e3sPoints3(s).forEach(([k,p])=>M.P.set(k,p));M.S[s.id]=swE3Sig(s);
+}
 function e3sHerite(c){const M=E3S_MEM.get(doc);if(M)E3S_MEM.set(c,{P:new Map(M.P),S:Object.assign({},M.S)});return c;} // copie du document (rejeu de fond)

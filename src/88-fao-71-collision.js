@@ -150,10 +150,15 @@ function faoCollAt(g,up,x,y,z){
   }
   return best;
 }
-function faoCollCutAt(g,r,cr,x,y,z){
+function faoCollCutAt(g,r,cr,x,y,z,tp){
   // V1.5.31 — RAPIDE dans la matière : la partie coupante elle-même (disque, bout torique ou boule)
   // passe sous la matière qui reste à cet instant. Mailles prises franchement sous la fraise
   // (rayon − 0,75 pas, la carte arrondit les bords) ; signalé au-delà de 0,2 mm.
+  // V1.35.1 : outil à pointe (foret, foret à pointer ou à centrer, fraise à chanfreiner, alésoir) — le bout
+  // suit le profil de la pointe (tp), comme la taille (faoMatterCarveSeg0). Pris pour un fond plat, un foret
+  // qui remontait en rapide de son propre trou était signalé « dans la matière » à chaque trou (exemple
+  // « Perçages » : 3,25 mm sur le pointage, 1,5 mm sur le foret).
+  const TP=(tp&&tp.length>1)?tp:null;
   const p=g.pas,R=r-0.75*p; if(!(R>0))return null;
   const i0=Math.max(0,Math.floor((x-R-g.ox)/p)),i1=Math.min(g.nx-1,Math.floor((x+R-g.ox)/p));
   const j0=Math.max(0,Math.floor((y-R-g.oy)/p)),j1=Math.min(g.ny-1,Math.floor((y+R-g.oy)/p));
@@ -165,7 +170,7 @@ function faoCollCutAt(g,r,cr,x,y,z){
       const dx=g.ox+(i+0.5)*p-x, rho=Math.sqrt(dx*dx+dy*dy);
       if(rho>R)continue;
       const top=g.h[j*g.nx+i]; if(top<=g.oz)continue;
-      const u=rho-(r-c), zt=z+(c>0&&u>0?c-Math.sqrt(Math.max(0,c*c-u*u)):0);
+      const u=rho-(r-c), zt=z+(TP?faoTipZAt(TP,rho):(c>0&&u>0?c-Math.sqrt(Math.max(0,c*c-u*u)):0));
       const d=top-zt;
       if(d>0.2&&(!best||d>best.d))best={d:d,part:'cut'};
     }
@@ -229,7 +234,7 @@ function faoCollisionCheck(setup,seq){
     if(c.r&&!ax&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
       const nc=Math.max(1,Math.ceil(L/Math.max(0.25,g.pas*0.5)));
       for(let s=1;s<=nc;s++){const f=s/nc,Q={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
-        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z);if(hc){note(i,f,Q,hc,false);break;}}
+        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc){note(i,f,Q,hc,false);break;}}
     }
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
     const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);

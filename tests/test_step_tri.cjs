@@ -8,6 +8,8 @@
 //  5) un nœud coché à sa place (chemin) ne fait pas venir ses copies posées ailleurs ;
 //  6) élagage d'une liste : la référence qui suit la liste reste (bogue trouvé en écrivant le module).
 //  7) maquette de la fenêtre (V1.8.9, arêtes V1.8.14) : points, fil de fer et détail SUR la vraie forme du noyau, budgets, chemins, extrait d'un nœud.
+//  8) la fenêtre elle-même (90-32, V1.35.1), sur une page de façade : arborescence non reconnue → le fichier entier reste importable ;
+//     noyau de la « vraie forme » tombé en panne → son fil est arrêté.
 'use strict';
 const fs=require('fs'),path=require('path');
 const ROOT=path.join(__dirname,'..');
@@ -129,6 +131,50 @@ const F=path.join(ROOT,'tests','fixtures','MERLIN-37-000.step');
     for(let i=Q.off[o];i<Q.off[o+1];i++){n0++;const x=Q.pos[i*3],y=Q.pos[i*3+1],z=Q.pos[i*3+2];
       if(!b0.some(b=>x>=b[0]-tol&&y>=b[1]-tol&&z>=b[2]-tol&&x<=b[3]+tol&&y<=b[4]+tol&&z<=b[5]+tol))hors0++;}}
   A(n0>0&&hors0===0,'vraie forme au clic : l’extrait de « '+T.noeuds.get(g0[0]).nom+' » tombe sur ses '+n0+' points ('+hors0+' hors)');
+  // ── 8) V1.35.1 : la fenêtre (90-32). Page de façade : chaque nœud accepte tout (appendChild, classList…) ; le fil de
+  //    calcul se replie sur la page (pas de Worker pour lui), le noyau de la vraie forme est un faux Worker qu'on fait tomber.
+  {
+    const noeud=()=>{const o={hidden:false,disabled:false,textContent:'',className:'',innerHTML:'',value:'',_q:new Map()};
+      return new Proxy(o,{get(t,k){
+        if(k in t)return t[k];
+        if(k==='querySelector')return s=>{if(!t._q.has(s)){const n=noeud();t._q.set(s,n);
+          // bouton écrit « disabled » dans le HTML de la fenêtre : il l'est
+          const m=/^\[data-a=(\w+)\]$/.exec(s);if(m&&new RegExp('data-a="'+m[1]+'"[^>]*\\bdisabled').test(t.innerHTML))n.disabled=true;}
+          return t._q.get(s);};
+        if(k==='querySelectorAll')return()=>[];
+        if(k==='classList')return t.classList={add(){},remove(){},toggle(){},contains(){return false;}};
+        if(k==='style'||k==='dataset')return t[k]={};
+        if(k==='firstChild')return t.firstChild=noeud();
+        if(typeof k==='symbol'||k==='then')return undefined;
+        return function(){};
+      },set(t,k,v){t[k]=v;return true;}});};
+    const crees=[],noyaux=[],dialogue=()=>crees.filter(n=>n.className==='mffDlg sttri').pop();
+    class FauxWorker{constructor(url){if(url!=='noyau:')throw new Error('pas de fil ici');this.arrete=0;noyaux.push(this);}postMessage(){}terminate(){this.arrete++;}}
+    const page={body:noeud(),head:noeud(),getElementById:()=>null,createElement:()=>{const n=noeud();crees.push(n);return n;},createDocumentFragment:()=>noeud(),addEventListener(){},removeEventListener(){}};
+    const vueFacade=()=>new Proxy({},{get:(t,k)=>k==='then'?undefined:function(){}});
+    const srcF=['src/90-31-step-tri.js','src/90-32-step-tri-fenetre.js'].map(x=>fs.readFileSync(path.join(ROOT,x),'utf8')).join('\n');
+    const fen=new Function('document','Worker','URL','Blob','File','localStorage','stTriVue','THREE','apWkUrl','apWkBoot',srcF+';return stTriFenetre;')
+      (page,FauxWorker,{createObjectURL:()=>'blob:fil'},Blob,class{},{getItem:()=>null,setItem(){}},vueFacade,{},()=>'noyau:',()=>({t:'boot'}));
+    const jusqua=async(c,ms)=>{const t0=Date.now();while(!c()&&Date.now()-t0<ms)await new Promise(r=>setTimeout(r,25));return !!c();};
+    const fichier=(b,nom)=>({name:nom,size:b.length,lire:async(a,z)=>new Uint8Array(b.buffer,b.byteOffset+a,z-a)});
+    const pannes=[];process.on('unhandledRejection',e=>{pannes.push(String(e&&e.message||e));}); // promesse du noyau rejetée sans lecteur : la page l'ignore aussi
+    // a) arborescence non reconnue : mêmes pièces, mais des PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS (AP214) — le noyau les lit
+    const b2=Buffer.from(buf.toString('latin1').replace(/=(\s*)PRODUCT_DEFINITION(\s*)\(([^;]*)\)\s*;/g,(x,a,b,c)=>'='+a+'PRODUCT_DEFINITION_WITH_ASSOCIATED_DOCUMENTS'+b+'('+c+',());'),'latin1');
+    const f2=fichier(b2,'machine.step');
+    A((await M.I(f2)).arbre.racines.length===0&&egal(lire(new Uint8Array(b2)),plein),'fenêtre : STEP à l’arborescence non reconnue (0 racine), que le noyau lit pourtant en entier ('+plein.length+' solides, mêmes places)');let rendu='(en attente)';fen(f2).then(v=>{rendu=v;});
+    await jusqua(()=>{const d=dialogue();return d&&/impossible/i.test(d.querySelector('.sttriInfo').textContent);},20000);
+    {const d=dialogue(),bOk=d.querySelector('[data-a=ok]');
+      if(!bOk.disabled&&typeof bOk.onclick==='function')bOk.onclick();
+      await jusqua(()=>rendu!=='(en attente)',300);
+      A(rendu===f2,'fenêtre : arborescence non reconnue → le fichier entier reste importable (bouton « '+bOk.textContent+' » '+(bOk.disabled?'éteint':'allumé')+' ; « '+d.querySelector('.sttriInfo').textContent+' »)');
+      if(rendu==='(en attente)')d.querySelector('[data-a=annuler]').onclick();}
+    // b) fichier reconnu : la maquette, puis le noyau de la vraie forme (mis en route 1,5 s après) — il tombe en panne
+    const f1=fichier(buf,'MERLIN-37-000.step');let rendu1='(en attente)';fen(f1).then(v=>{rendu1=v;});
+    const lance=await jusqua(()=>noyaux.length>0,30000);
+    if(lance){try{noyaux[0].onerror({preventDefault(){},message:'panne'});}catch(e){}await new Promise(r=>setTimeout(r,30));}
+    dialogue().querySelector('[data-a=annuler]').onclick();await jusqua(()=>rendu1!=='(en attente)',300);
+    A(lance&&noyaux[0].arrete>=1&&rendu1===null,'fenêtre : noyau de la vraie forme tombé en panne → son fil est arrêté (terminate : '+(lance?noyaux[0].arrete:'noyau jamais lancé')+' fois, fenêtre fermée comprise)');
+  }
   console.log(ko?'ÉCHEC test_step_tri : '+ko:'OK test_step_tri');
   process.exit(ko?1:0);
 })().catch(e=>{console.error(e);process.exit(1);});

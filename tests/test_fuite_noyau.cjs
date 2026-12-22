@@ -89,6 +89,19 @@ const oublis=()=>{let n=0;for(const st of vivants.values())if(!garde(st))n++;ret
     globalThis.__apresCh=__compte();`);
   {const av=vm.runInContext('__avantCh',ctx),ap=vm.runInContext('__apresCh',ctx);
     A(vm.runInContext('__okCh',ctx)&&ap-av<=2,'chanfrein « sortie de fraise » : '+(ap-av)+' objet(s) oublié(s) par calcul — '+lieux());}
+  // V1.35.1 : copie de la pièce « sans perçages » (faoSdBoucher) — la forme rendue par la fusion était copiée
+  // puis oubliée : une forme entière restait en vie à chaque reconstruction de la copie. Bloc percé de part en part.
+  await tours(String.raw`const p=new occt.gp_Pnt_3(0,0,0),q=new occt.gp_Pnt_3(60,40,20),mb=new occt.BRepPrimAPI_MakeBox_3(p,q),bloc=mb.Shape();
+    const o=new occt.gp_Pnt_3(30,20,-5),dz=new occt.gp_Dir_4(0,0,1),ax=new occt.gp_Ax2_3(o,dz),mc=new occt.BRepPrimAPI_MakeCylinder_3(ax,4,30),cy=mc.Shape();
+    const cu=new occt.BRepAlgoAPI_Cut_3(bloc,cy),perce=cu.Shape();[mb,p,q,o,dz,ax,mc,cy,bloc,cu].forEach(x=>x.delete());
+    globalThis.__avantSd=__compte();
+    const B=faoSdBoucher(perce,20,null);
+    globalThis.__nSd=B?B.n:-1;globalThis.__volSd=B&&B.shape?occShapeVolume(B.shape):0;
+    if(B&&B.shape)B.shape.delete();
+    globalThis.__apresSd=__compte();perce.delete();`);
+  {const av=vm.runInContext('__avantSd',ctx),ap=vm.runInContext('__apresSd',ctx),n=vm.runInContext('__nSd',ctx),v=vm.runInContext('__volSd',ctx);
+    A(n===1&&Math.abs(v-48000)<1,'copie « sans perçages » : le trou est bouché ('+n+' trou, volume '+v.toFixed(0)+' mm³)');
+    A(ap-av===0,'copie « sans perçages » : '+(ap-av)+' objet(s) oublié(s) par reconstruction — '+lieux());}
   // Append rend une copie, oubliée partout jusqu'en V0.65 : passer par occAjoute (mémoire mesurée dans test_barquette_120)
   const nus=fs.readdirSync(path.join(ROOT,'src')).filter(f=>/\.js$/.test(f)).flatMap(f=>fs.readFileSync(path.join(ROOT,'src',f),'utf8').split('\n').filter(l=>/\.Append(_\d)?\(/.test(l)&&!/function occAjoute/.test(l)).map(l=>f+' : '+l.trim().slice(0,80)));
   A(!nus.length,'aucun ajout direct à une liste du noyau'+(nus.length?' — '+nus.join(' | '):''));

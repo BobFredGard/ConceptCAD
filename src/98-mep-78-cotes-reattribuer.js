@@ -42,14 +42,18 @@
   function mepDimGripStart(sh,P){
     const G=mepDimGripAt(sh,P);if(!G)return false;
     const d=G.d,end=G.g.end;
+    // V1.35.1 : orient, par, off et la place des deux bouts sont gardés aussi. L'aperçu pose le bout sur la vraie cote
+    // et le dessin en fait une cote entre parallèles (mepDistParallele) : lâchée dans le vide, elle le restait
     mepSt.pick={kind:'dimEnd',id:d.id,end,px0:P.px,py0:P.py,moved:false,
-      orig:{a:d.a,b:d.b,o:d.o,pts:d.pts&&d.pts.slice(),holeFid:d.holeFid}}; // les objets eux-mêmes (ordonnées : a = b = o)
+      orig:{a:d.a,b:d.b,o:d.o,pts:d.pts&&d.pts.slice(),holeFid:d.holeFid, // les objets eux-mêmes (ordonnées : a = b = o)
+        orient:d.orient,par:d.par,off:d.off,xy:[d.a,d.b].map(q=>q&&[q,q.x,q.y])}};
     mepStatus('Glissez ce bout sur une arête, un cercle ou un axe : la cote s’y raccroche. Lâché ailleurs : rien ne change.');
     mepRender();
     return true;
   }
   function mepDimGripRestore(d,o){
-    ['a','b','o','pts','holeFid'].forEach(k=>{if(o[k]===undefined)delete d[k];else d[k]=k==='pts'?o.pts.slice():o[k];});
+    ['a','b','o','pts','holeFid','orient','par','off'].forEach(k=>{if(o[k]===undefined)delete d[k];else d[k]=k==='pts'?o.pts.slice():o[k];});
+    o.xy.forEach(c=>{if(c){c[0].x=c[1];c[0].y=c[2];}});
   }
   /* le point visé convient-il à ce bout ? {apply(d)} ou {err} */
   function mepDimGripCible(sh,d,end,P){

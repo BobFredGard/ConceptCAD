@@ -12,7 +12,18 @@ function swE3Utiles(d){ // esquisses 3D d'un document qui portent un balayage �
   return L.length?L.map(s=>[s.id,swE3Sig(s)]):null;
 }
 function swE3Suit(id){ // l'esquisse 3D id vient de changer : la pièce suit si elle porte un balayage
-  if(!swE3User(id)&&!skpE3Sert(id))return false;markDirty();rebuild();return true;
+  // V1.35.1 : le suivi (e3sSuivre) ne tournait qu'au rejeu : sans balayage dessus, l'esquisse 3D accrochée à celle-ci restait en place
+  // (pour de bon si on enregistrait avant). Il tourne dès qu'on la quitte ; la pièce se refait si une esquisse qui a suivi la porte.
+  // Il fait partie de la retouche (docBaseSync) : relevé à part par le filet de l'annulation, le premier Ctrl+Z ne ramenait que l'esquisse qui a suivi.
+  let net=false; // rien d'autre n'attend d'être relevé : le suivi (et la pièce refaite) peut rejoindre l'état de référence
+  if(!swE3User(id)&&!skpE3Sert(id)){
+    const u=JSON.stringify(swE3Utiles(doc));let suivi=false;
+    try{docCheckpoint();net=docSnap()===docBase;}catch(e){} // ce qui attendait encore devient d'abord sa propre étape
+    try{suivi=e3sSuivre();}catch(e){}
+    if(!suivi)return false;
+    if(u===JSON.stringify(swE3Utiles(doc))){if(net)try{docBaseSync();}catch(e){}c3Dirty();return false;}
+  }
+  markDirty();rebuild();if(net)try{docBaseSync();}catch(e){}return true;
 }
 function swE3Path(s,near){const c=e3cChaine(s,near?[near.x,near.y,near.z]:null);return c.err?c:Object.assign(c,{e3:s});}
 function swE3Start(p){ // départ en monde, comme sweepStart3

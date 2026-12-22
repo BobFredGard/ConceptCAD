@@ -810,6 +810,9 @@ svg.addEventListener('pointerdown',e=>{
   if(skTool==='trim'){
     const ent=nearestEntity(sk,wx,wy,SK_PICKX,true);
     if(!ent){skStatus('Ajuster : cliquez un tronçon de ligne, d’arc, de cercle ou de spline près d’une intersection.');return;}
+    // V1.35.1 : copie d'une répétition — refusée (trimEntity ne touche à rien, il rend la raison) AVANT de prendre l'étape
+    // d'annulation : elle restait vide, le Ctrl+Z suivant ne faisait rien et ce qu'on pouvait rétablir était perdu
+    if(ent.rep){skStatus(trimEntity(sk,ent,wx,wy));return;}
     skPushUndo();const av=skRepIds(sk);skStatus(trimEntity(sk,ent,wx,wy));skRepAdopte(sk,[ent.id],av);afterEdit();return;
   }
   if(skTool==='rep'){skRepClick(sk,wx,wy);return;} // Répétition (50-esquisse-99)

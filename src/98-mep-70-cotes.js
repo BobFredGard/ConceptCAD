@@ -142,7 +142,10 @@
       // 2026-12-07 (Fred, MERLIN-45-007 : « juste la hauteur de la 1ère extrusion ») : arête déplacée de
       // plus que le suivi n'accepte (tête montée de 10 mm) — l'entité au même rang, de même nature,
       // parallèle et de même longueur, est la même arête déplacée
-      if(!e&&cur&&cur.t==='L'&&(!s.k||!cur.k||s.k===cur.k)){
+      // V1.35.1 : seulement sans rang noté (plan d'avant V1.7.51). Avec un rang (s.rg), mepSuiviParRang a déjà
+      // répondu : mêmes traits → arête trouvée ; sinon les numéros ont glissé et ce trait est une AUTRE arête
+      // (rainure supprimée : la cote passait sur la rainure jumelle, valeur fausse en noir) → cote perdue
+      if(!e&&!s.rg&&cur&&cur.t==='L'&&(!s.k||!cur.k||s.k===cur.k)){
         const sx=s.x2-s.x1,sy=s.y2-s.y1,sl=Math.hypot(sx,sy),cx=cur.x2-cur.x1,cy=cur.y2-cur.y1,cl=Math.hypot(cx,cy);
         if(sl>1e-9&&cl>1e-9&&Math.abs(sx*cy-sy*cx)/(sl*cl)<0.035&&Math.abs(cl-sl)<=Math.max(0.01,0.02*sl))e=cur;
       }

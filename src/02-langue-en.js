@@ -1140,6 +1140,10 @@ Fait partie d'un composant lié	Part of a linked component
 Position : {} · Z : {}	Position: {} · Z: {}
 Occurrence	Instance
 Lecture impossible : {}	Read impossible: {}
+Tri impossible : {}. Le fichier entier peut quand même être importé ({}) : la lecture sera longue	Sorting impossible: {}. The whole file can still be imported ({}): reading will take a long time
+Importer tout le fichier	Import the whole file
+{} arête(s) choisie(s) à la main introuvable(s) sur la pièce courante	{} hand-picked edge(s) not found on the current part
+une pièce n’est plus retrouvée, la tôle a été modifiée après la tôlerie : le déplié serait incomplet	a part can no longer be found, the sheet was changed after the sheet metal feature: the flat pattern would be incomplete
 Fichier illisible	Unreadable file
 Ce n'est pas un projet ConceptCAD	This is not a ConceptCAD project
 Ce fichier semble déjà présent dans l'assemblage (mêmes fonctions). Le réinsérer crée un composant INDÉPENDANT, dont les parcours FAO partagent leur cache avec l'autre. Pour répéter le même composant, utilisez plutôt « Occurrence ». Insérer quand même	This file already seems to be in the assembly (same features). Reinserting it creates an INDEPENDENT component, whose CAM toolpaths share their cache with the other one. To repeat the same component, use “Instance” instead. Insert anyway
@@ -11494,6 +11498,7 @@ Choisissez la zone dans l'onglet Géométrie (Zone : chaîne d'arêtes du bord d
 Aucune boucle : pas assez de place autour de la fraise Ø{} (il faut au moins {} mm de large) — prendre une fraise plus petite	No loop: not enough room around the Ø{} cutter (at least {} mm wide needed) — use a smaller cutter
 Fraise Ø{} à plus de 70 % de la largeur à ouvrir : les copeaux s'évacuent mal. Conseillé : une fraise de 50 à 70 % de la largeur de la rainure	Ø{} cutter over 70% of the width to open: chips evacuate poorly. Recommended: a cutter 50 to 70% of the slot width
 Matière que les boucles n'ont pas atteinte (coins serrés) : {} mm² — une reprise en « brut restant » avec une fraise plus petite la trouvera	Material the loops did not reach (tight corners): {} mm² — a “rest stock” operation with a smaller cutter will find it
+Calcul arrêté après 2 minutes : le parcours peut être incomplet. Réduisez la zone ou augmentez la prise de côté, puis régénérez	Calculation stopped after 2 minutes: the toolpath may be incomplete. Reduce the area or increase the stepover, then regenerate
 Le nom de l'assemblage « {} » ne commence pas par « {} » : rien n'est copié. Indiquer le début de son nom, ou laisser vide pour garder les mêmes noms	The assembly name “{}” does not start with “{}”: nothing is copied. Enter the start of its name, or leave empty to keep the same names
 Ces fichiers sont les originaux : ils ne seront pas remplacés. • {} Choisir un autre dossier, ou indiquer un nouveau début de nom (« {} » → autre nom)	These files are the originals: they will not be replaced. • {} Choose another folder, or enter a new name prefix (“{}” → other name)
 Document réparé : {} instance(s) en double, {} instance(s) orpheline(s), {} esquisse(s) d'instance abandonnée(s), {} répétition(s) plafonnée(s) à {} copies	Document repaired: {} duplicate instance(s), {} orphan instance(s), {} abandoned instance sketch(es), {} pattern(s) capped at {} copies
