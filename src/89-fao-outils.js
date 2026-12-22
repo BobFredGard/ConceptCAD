@@ -86,8 +86,12 @@ function faoToolDims(t){
   const num=function(k,def){ const v=t&&+t[k]; return (isFinite(v)&&v>0)?{v:v,def:false}:{v:def,def:true}; };
   const tp=ctr?faoToolTipProfile(t):null;
   const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):(thm?faoR1(Math.max(0.5,faoThMillRows(t)*((+t.p>0)?+t.p:1))):faoR1(Math.max(D*((t&&t.kind==='drill')?8:2.5),3))))); // V1.35.1 : foret — goujures de 8 × Ø (série courante), pas les 2,5 × Ø d'une fraise
-  const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):(thm?faoR1(D*0.75):D));
-  const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):(thm?faoR1(Math.max(lc.v+1,D*3)):lc.v));
+  // V1.35.5 : taraud sans dimensions saisies — col dégagé plus fin que l'avant-trou sur 4 × Ø, comme un taraud à queue renforcée
+  // (M5 : filets 12,5, col Ø3,8 jusqu'à 20, queue Ø6) ; avec le col au Ø du taraud, la queue Ø6 était signalée « dans la matière »
+  // dès que le filetage dépassait 2,5 × Ø (exemple « Perçages », taraudage M5 de 13,6 mm)
+  const tap=!!(t&&t.kind==='tap');
+  const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):((thm||tap)?faoR1(D*0.75):D));
+  const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):(thm?faoR1(Math.max(lc.v+1,D*3)):(tap?faoR1(Math.max(lc.v+1,D*4)):lc.v)));
   const QS=[6,8,10,12,16,20,25,32]; // queues standard (mm)
   const dB=sl?dDeg.v:D; // queue d'une 3 tailles : au moins le col, pas le disque
   // V1.35.1 : foret et alésoir — queue cylindrique du Ø de l'outil (la queue standard au-dessus, Ø8 pour un foret Ø6,6,

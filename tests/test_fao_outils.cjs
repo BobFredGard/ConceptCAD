@@ -68,6 +68,7 @@ const vm=require('vm');
     "const gd=faoToolDims({d:6.6,kind:'drill'}),gr=faoToolDims({d:5,kind:'ream'}),gf=faoToolDims({d:6.6,kind:'flat'}),gq=faoToolDims({d:6.6,kind:'drill',dq:8});",
     "A(gd.dq.v===6.6&&gr.dq.v===5&&gf.dq.v===8&&gq.dq.v===8,'6d : foret Ø6,6 sans queue saisie : queue Ø'+gd.dq.v+' (alésoir Ø5 : '+gr.dq.v+' ; fraise Ø6,6 : '+gf.dq.v+' ; saisie : '+gq.dq.v+')');",
     "A(gd.lc.v===52.8&&gd.lsm.v>gd.lc.v&&gr.lc.v===12.5&&faoToolDims({d:6.6,kind:'drill',lc:20}).lc.v===20,'6e : foret sans longueur saisie : goujures de 8 × Ø (série courante), '+gd.lc.v+' mm, sous mandrin '+gd.lsm.v+' ; alésoir inchangé ('+gr.lc.v+')');",
+    "{const gt=faoToolDims({d:5,kind:'tap',size:'M5',p:0.8}),gs=faoToolDims({d:5,kind:'tap',dDeg:5,lDeg:13});A(gt.dq.v===6&&gt.dDeg.v<4.2&&gt.lDeg.v>=20&&gt.lsm.v>gt.lDeg.v&&gs.dDeg.v===5&&gs.lDeg.v===13,'6f : taraud M5 sans dimensions saisies : col dégagé Ø'+gt.dDeg.v+' sur '+gt.lDeg.v+' mm (comme un vrai taraud à queue renforcée), queue Ø'+gt.dq.v+' ; saisies gardées');}",
     // ── 7. portée : profondeur usinée vs longueurs
     "const _ms=faoMovesStat,_st=faoStock;faoStock=function(){return {x0:0,y0:0,z0:-30,x1:100,y1:80,z1:25};};",
     "const GG={lc:{v:25},lDeg:{v:30},lsm:{v:40},dq:{v:10},dDeg:{v:9}};",

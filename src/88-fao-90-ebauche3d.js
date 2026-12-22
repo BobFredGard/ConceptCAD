@@ -1276,16 +1276,16 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
   // la paroi depuis (x,y), vers le centre, jusqu'au rayon Rlo (anneau d'avant), sans passer le
   // plan médian ni sortir de la zone ; null si aucune chaîne de paroi ne passe là
   // abscisse s d'une chaîne déjà longée ?
-  const pdCovAt=function(ch,s){if(!ch._cov)return false;const L=pdCum(ch)[ch._cum.length-1];
-    for(let i=0;i<ch._cov.length;i++){const v=ch._cov[i];
+  const pdCovAt=function(ch,s,ex){if(!ch._cov)return false;const L=pdCum(ch)[ch._cum.length-1];
+    for(let i=0;i<ch._cov.length;i++){const v=ch._cov[i];if(ex!==undefined&&v[2]===ex)continue;
       for(let w=(ch.closed?-1:0);w<=(ch.closed?1:0);w++){const t=s+w*L;if(t>=v[0]-0.05&&t<=v[1]+0.05)return true;}}
     return false;};
   // glissement à la cote le long d'une paroi déjà longée, de sa à sb (sens le plus court) ; null sinon
-  const pdPath=function(ch,sa,sb){const c=pdCum(ch),L=c[c.length-1];let d=sb-sa;
+  const pdPath=function(ch,sa,sb,ex){const c=pdCum(ch),L=c[c.length-1];let d=sb-sa;
     if(ch.closed){d=((d%L)+L)%L;if(d>L/2)d-=L;}
     if(Math.abs(d)>4*D+4*pitch)return null;
     const n=Math.max(1,Math.ceil(Math.abs(d)/0.25));
-    for(let k=0;k<=n;k++)if(!pdCovAt(ch,sa+d*k/n))return null;
+    for(let k=0;k<=n;k++)if(!pdCovAt(ch,sa+d*k/n,ex))return null;
     const q=[];const m=c.length-1;
     for(let w=(ch.closed?-1:0);w<=(ch.closed?1:0);w++)for(let j=0;j<=m;j++){const v=c[j]+w*L,t=(v-sa)/d;if(d!==0&&t>1e-9&&t<1-1e-9)q.push([t,v]);}
     q.sort(function(a,b){return a[0]-b[0];});
@@ -1329,7 +1329,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
       for(let w=(ch.closed?-1:0);w<=(ch.closed?1:0);w++)for(let j=0;j<=m;j++){const v=c[j]+w*L,t=(v-a.s)/dd;if(t>1e-9&&t<1-1e-9)q.push([t,v]);}
       q.sort(function(u,v){return u[0]-v[0];});
       const out=q.map(function(e){return pdAt(ch,e[1]);});out.push(pdAt(ch,a.s+dd));
-      (ch._cov||(ch._cov=[])).push([Math.min(a.s,a.s+dd),Math.max(a.s,a.s+dd)]);
+      (ch._cov||(ch._cov=[])).push([Math.min(a.s,a.s+dd),Math.max(a.s,a.s+dd),pdGen]);
       return out;}
     return null;};
   const pdWalk=function(x,y,Rlo,side){
@@ -1358,7 +1358,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
       if(d<=Rlo||pdCovAt(bc,s2))break; // jusqu'à la paroi déjà longée par un anneau d'avant
     }
     if(!out.length||Math.abs(s-bs)<0.2)return null;
-    (bc._cov||(bc._cov=[])).push([Math.min(bs,s),Math.max(bs,s)]);
+    (bc._cov||(bc._cov=[])).push([Math.min(bs,s),Math.max(bs,s),pdGen]);
     if(pj.d>0.05)out.unshift(pdAt(bc,bs)); // accès à la paroi depuis le bout de l'arc
     // points alignés retirés (pas de 0,25 mm le long d'une paroi droite)
     const q=[out[0]];
@@ -1369,6 +1369,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
     return q;
   };
   let pdLast=null; // bout de la dernière paroi longée (la fraise y est restée)
+  let pdGen=0; // n° du morceau en cours : ses propres parois (pas encore usinées) ne comptent pas comme « déjà longées »
   // fin du niveau : les morceaux de paroi longés sortent des chaînes de faces — la passe de faces
   // ne fait plus que ce qu'aucun anneau n'a longé
   const pdSplit=function(){
@@ -1448,31 +1449,57 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
       const sg=best.rev?-1:1,R=best.R;
       // V1.33.0 : paroi finie au passage — bouts exacts, puis la paroi longée (avant et après l'arc),
       // à la cote de la laisse radiale (chaînes décalées de r = rayon + Parois)
-      let pdIn=null,pdOut=null,pdJ=false,wIn=null;
+      let pdIn=null,pdOut=null,pdJ=false,wIn=null,pdW=false,pdCoin=false;pdGen++;
       if(parD){const P=best.pts.slice(),Rlo=R-2*pitch,mk=function(p){return [Math.atan2(p[1]-cy,p[0]-cx),p[0],p[1],true,1];};
         // coin coupé en travers par l'arc : paroi suivie de S à E, retour à S, puis l'arc
         if(best.oS&&best.oE){const c0=pdCross(R,P[0][0],best.oS[0]),c1=pdCross(R,P[P.length-1][0],best.oE[0]);
           const K=pdCorner(c0,c1,R,side);
-          if(K){const seq=[c0].concat(K.map(mk),K.slice(0,-1).reverse().map(mk),[c0]);for(let q=seq.length-1;q>=0;q--)P.unshift(seq[q]);}}
-        if(best.oS){const c0=pdCross(R,P[0][0],best.oS[0]);P.unshift(c0);
+          // V1.35.7 (Fred : « Traite les coins ») : la paroi du coin REMPLACE l'arc — une fois le coin
+          // longé de S à E, l'arc ne coupait plus que du vide (pas ≤ rayon : tout ce qu'il enlève est
+          // déjà pris par l'anneau d'avant ou par la paroi), et la fraise revenait à S pour le faire.
+          // Un seul trait S → paroi → E, même sens, même charge qu'avant. Pas > rayon : ancien trajet.
+          if(K&&pitch<=D/2+1e-9){P.length=0;P.push(c0);K.forEach(function(q){P.push(mk(q));});P.push(c1);pdCoin=true;}
+          else if(K){const seq=[c0].concat(K.map(mk),K.slice(0,-1).reverse().map(mk),[c0]);for(let q=seq.length-1;q>=0;q--)P.unshift(seq[q]);}}
+        if(best.oS){const c0=pdCoin?P[0]:pdCross(R,P[0][0],best.oS[0]);if(!pdCoin)P.unshift(c0);
           const w=pdWalk(c0[1],c0[2],Rlo,side);if(w){wIn=w;pdIn={ch:w.ch,s:w.s};}}
-        if(best.oE){const c1=pdCross(R,P[P.length-1][0],best.oE[0]);P.push(c1);
+        if(best.oE){const c1=pdCoin?P[P.length-1]:pdCross(R,P[P.length-1][0],best.oE[0]);if(!pdCoin)P.push(c1);
           const w=pdWalk(c1[1],c1[2],Rlo,side);if(w){for(let q=0;q<w.length;q++)P.push(mk(w[q]));pdOut={ch:w.ch,s:w.s,s0:w.s0};}}
         best.pts=P;
         // la fraise est restée sur la paroi au bout du morceau d'avant : elle glisse à la cote le
         // long de la paroi déjà longée jusqu'au départ de celui-ci (au lieu de remonter)
-        if(pdLast&&pdIn&&pdLast.ch===pdIn.ch&&atCut){const wp=pdPath(pdIn.ch,pdLast.s,pdIn.s);
+        // V1.35.7 : seulement sur de la paroi RÉELLEMENT longée — avant, le coin et la paroi d'entrée du
+        // morceau lui-même comptaient déjà : la fraise traversait le coin à l'envers, en pleine matière,
+        // jusqu'au bout de la paroi d'entrée, puis revenait le refaire dans le bon sens
+        if(pdLast&&pdIn&&pdLast.ch===pdIn.ch&&atCut){const wp=pdPath(pdIn.ch,pdLast.s,pdIn.s,pdGen);
           if(wp){wp.forEach(function(q){pushCut(q[0],q[1]);});const Q=moves[moves.length-1];px=Q.x;py=Q.y;prevIn=true;pdJ=true;}}
         // V1.33.2 (Fred : « tu finis les parois en sorties mais pas en entrées ! ») : arrivée à la cote
         // par la paroi d'avant → la paroi d'entrée est longée vers l'arc ; sinon l'entrée (plongée,
         // rampe) se fait au départ de l'arc, puis la paroi d'entrée est longée À LA COTE vers le
         // centre et la fraise revient dessus jusqu'au départ — avant, la rampe descendait le long de
         // la paroi et la laissait en escalier
+        // V1.35.4 (Fred : « attaquer l'usinage par la paroi puis le trochoïdal, puis la paroi […] tu pars
+        // à l'envers puis tu attaques le trochoïdal. Il faudrait que tout se fasse dans le même
+        // mouvement ! ») : la fraise entre au BOUT de la paroi d'entrée (côté centre, déjà vidé par
+        // les anneaux d'avant), la longe vers l'arc, fait l'arc, puis longe la paroi de sortie — un
+        // seul trait, plus d'aller-retour. Seulement si elle peut s'y poser dans le vide (plongée à
+        // plat à côté, ou glissement depuis la passe voisine) : jamais de rampe le long de la paroi.
         if(wIn){const K=wIn.map(mk);
+          if(!pdJ){const W=K[K.length-1],wx=W[1],wy=W[2],dWc=Math.hypot(wx-cx,wy-cy);
+            if(!(faoEntryCur&&faoEntryCur.mode==='helix')){const tL=[pitch+0.3,2*pitch,3*pitch];
+              const tryQ=function(qx,qy){if(inside(qx,qy)&&plungeOK(qx,qy)&&segClear(qx,qy,wx,wy)){pdJ=true;best.rIn0=[qx,qy];}};
+              // vers le centre d'abord (côté vidé), puis tout autour (paroi extérieure : le centre est derrière la pièce)
+              for(let ti=0;ti<tL.length&&!pdJ;ti++){const t=tL[ti];if(t>dWc+1e-9)break;
+                tryQ(cx+(dWc-t)*Math.cos(W[0]),cy+(dWc-t)*Math.sin(W[0]));}
+              for(let ti=0;ti<2&&!pdJ;ti++)for(let a=1;a<12&&!pdJ;a++){const an=W[0]+Math.PI+(a%2?1:-1)*Math.ceil(a/2)*Math.PI/6;
+                tryQ(wx+tL[ti]*Math.cos(an),wy+tL[ti]*Math.sin(an));}}
+            if(!pdJ&&!pdLast&&atCut&&prevIn&&linkNear(px,py,wx,wy)&&segClear(px,py,wx,wy))pdJ=true;
+            if(!pdJ&&plungeOK(wx,wy))pdJ=true; // bout de paroi déjà dans le vide (air, ou balayé) : plongée à plat dessus
+            if(pdJ)pdW=true;}
           if(pdJ){for(let q=0;q<K.length;q++)P.unshift(K[q]);}
           else{const c0=P[0],seq=[c0].concat(K,K.slice(0,-1).reverse());for(let q=seq.length-1;q>=0;q--)P.unshift(seq[q]);}}
         // sinon : retour à la cote le long de la paroi qu'elle vient de longer, jusqu'au bout de
         // l'arc, si le départ suivant est alors à portée d'un glissement (passe voisine)
+        if(pdW)pdJ=false; // entrée normale (plongée dans le vide ou glissement), au bout de la paroi
         if(!pdJ&&pdLast&&atCut){const B=pdAt(pdLast.ch,pdLast.s0),F=P[0];
           if(linkNear(B[0],B[1],F[1],F[2])&&linkOK(B[0],B[1],F[1],F[2])){const wp=pdPath(pdLast.ch,pdLast.s,pdLast.s0);
             if(wp){wp.forEach(function(q){pushCut(q[0],q[1]);});const Q=moves[moves.length-1];px=Q.x;py=Q.y;prevIn=true;}}}
@@ -1493,6 +1520,7 @@ function faoSpiralLevel(mesh,B,z,D,r,secu,zFrom,ae,entryMode,brutTop,zt,moves,op
             // juste en deçà de l'arc d'avant (0,3 mm : sur l'arc même, l'arrondi des
             // coordonnées fait refuser la plongée) — un trait court, d'un pas
             const tL=[pitch+0.3,2*pitch,3*pitch];
+            if(best.rIn0)rIn=best.rIn0; // V1.35.4 : départ au bout d'une paroi, point de plongée déjà choisi
             for(let ti=0;ti<tL.length&&!rIn;ti++){const t=tL[ti];if(t>R+1e-9)break;
               const qx=cx+(R-t)*Math.cos(th),qy=cy+(R-t)*Math.sin(th);
               if(inside(qx,qy)&&plungeOK(qx,qy)&&segClear(qx,qy,x,y))rIn=[qx,qy];

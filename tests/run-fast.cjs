@@ -120,6 +120,7 @@ const SUITES = [
   'test_fao_correction_cote', // V1.3.19
   'test_fao_poche_ilots', // V1.3.21
   'test_fao_trochoidale', // V1.6.31
+  'test_fao_trochoidale_finition', // V1.35.9
   'test_fao_plongee_brut', // V1.35.2
   'test_fao_cle_dependances','test_esquisse3d_relecture','test_bati_insertion', // V1.35.0 : passe de vérification du 21/12
   'test_fao_rampe_tour','test_mep_cote_centres', // V1.35.0 : écrites en V0.99.88 et V0.96.4, jamais inscrites — elles ne tournaient pas

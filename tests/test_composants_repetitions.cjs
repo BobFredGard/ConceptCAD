@@ -141,6 +141,27 @@ const vm=require('vm');
     docResetEmpty();LIM=1e9;
     att(autosaveWrite()==='ls'&&!('minifusion_auto_idb' in LS)&&LS.minifusion_auto,'petit document : stockage local, marque IndexedDB retirée');
     att(await draftRestore()===LS.minifusion_auto,'restauration : le brouillon local');
+    // ── V1.35.5 : ouvrir une répétition puis l'abandonner (ou la fermer sans rien changer) ne fait pas perdre ce qu'on pouvait rétablir ──
+    {
+      asmMode='asm';asmPatEd=null;
+      const nb=()=>asmUndoStack.length+' à annuler, '+asmRedoStack.length+' à rétablir';
+      const nw=asmNewComp('Ecrou'),oW=nw.occ;
+      const depart=()=>{asmPatEd=null;asmUndoStack.length=0;asmRedoStack.length=0;oWc().fr={o:[1,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1]};asmPush('a');oWc().fr={o:[2,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1]};asmPush('b');oWc().fr={o:[3,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1]};asmUndo();asmUndo();};
+      const oWc=()=>asmOcc(oW.id);
+      depart();att(nb()==='0 à annuler, 2 à rétablir','départ du banc Rétablir : '+nb());
+      const np=(asmRoot().pats||[]).length;
+      att(!!asmPatStart([oW.id],'lin'),'répétition ouverte');asmPatCancel();
+      att(nb()==='0 à annuler, 2 à rétablir','répétition ouverte puis Échap : '+nb());
+      att((asmRoot().pats||[]).length===np,'répétition abandonnée : aucune répétition ne reste');
+      const pg=asmPatStart([oW.id],'lin');asmPatOk();const pid=pg.id;depart();att(!!(asmRoot().pats||[]).find(q=>q.id===pid),'la répétition du banc existe encore après le départ');
+      asmPatEdit(asmRoot().id,pid);asmPatOk();
+      att(nb()==='0 à annuler, 2 à rétablir','répétition rouverte puis OK sans rien changer : '+nb());
+      depart();asmPatEdit(asmRoot().id,pid);asmPatCancel();
+      att(nb()==='0 à annuler, 2 à rétablir','répétition rouverte puis Échap : '+nb());
+      depart();asmPatEdit(asmRoot().id,pid);asmPatSet(q=>{q.dist=(q.dist||10)+1;});asmPatOk();
+      att(nb()==='1 à annuler, 0 à rétablir','répétition vraiment changée : une étape, plus rien à rétablir — '+nb());
+      asmUndo();
+    }
     if(ATT.length){p('ECHECS ('+ATT.length+') :');ATT.forEach(m=>p('  x '+m));}
     else p('TOUT EST CONFORME');
     return P.join(String.fromCharCode(10));

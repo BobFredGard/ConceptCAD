@@ -409,7 +409,13 @@ function fondFinir(sync){
   try{if(regenUi&&regenUi.libre)regenUiHide();}catch(e){}
   const selG=!sync&&typeof delSelPhoto==='function'?delSelPhoto():null; // V1.7.53 : faces choisies pendant le calcul
   try{if(!filModeX&&xPrevBody)xPrevRemove();}catch(e){} // V1.7.54 : aperçu d'un congé validé, gardé jusqu'ici
+  // V1.35.5 : ce que ce rejeu écrit dans le document (projections recalées…) rejoint l'état de référence de l'annulation. Le filet
+  // (45, 300 ms après le geste) avait déjà pris l'étape de la modification, bien avant la fin du calcul de fond : ces écritures
+  // tardives devenaient une 2e étape « modification », et le premier Ctrl+Z semblait ne rien faire.
+  let absorbe=false;
+  if(!sync){try{if(typeof docUndoBusy==='function'&&!docUndoBusy()){docCheckpoint();absorbe=docBase!=null&&docBaseDoc===doc&&docBaseStack===docUndoStack;}}catch(e){}}
   try{rebuild();}catch(e){}
+  if(absorbe){try{const cur=docSnap();if(cur!=null&&cur!==docBase&&docBaseDoc===doc&&docBaseStack===docUndoStack&&!docUndoBusy())docBaseSync(cur);}catch(e){}}
   const L=fondApres.splice(0);
   L.forEach(fn=>{try{fn();}catch(e){}});
   if(!sync){

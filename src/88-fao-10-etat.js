@@ -225,6 +225,10 @@ function faoSanitiseOps(s){
       ['trPas','trRb','trPasMax','trPasMin'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>0))delete op[k];});
       if('trFin' in op&&!(isFinite(+op.trFin)&&+op.trFin>=0))delete op.trFin;
       if(op.trFinition!==false)delete op.trFinition;
+      // V1.35.9 : onglet Finition — tours des parois, paliers en Z, fond laissé par les boucles, pas du fond
+      if('trFinN' in op&&!(isFinite(+op.trFinN)&&Math.round(+op.trFinN)>1))delete op.trFinN;
+      if('trFinPal' in op&&!(isFinite(+op.trFinPal)&&+op.trFinPal>=1))delete op.trFinPal;
+      ['trFond','trFondPas'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>0))delete op[k];});
       if(op.trForme!=='boucles'&&op.trForme!=='cercles')delete op.trForme; // absent = fond de cuve
       ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     }else if(op.type==='chamfer'){ // V0.7.9 : chanfrein — côté, entrées, recouvrement, largeur, décalage de pointe
@@ -346,16 +350,20 @@ const FAO_FIN_SANS=['finitParois','finitN','finitProf','finitFond','minipassesMo
    (dCor, coteCor) lui sont propres : ce sont elles qui règlent la cote finie. */
 const FAO_FIN_GARDE_CT=Object.assign({},FAO_FIN_GARDE,{dCor:1,coteCor:1});
 function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&op.finTool&&+op.fin>0); }
-function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(op.type==='rough3d'||faoContourFinAutre(op)); }
-function faoFinLiee(op){ return !!op&&!!op.finDe&&(op.type==='rough3d'||op.type==='contour'); }
+/* V1.35.9 — TROCHOÏDAL + FRAISE DE FINITION (onglet Finition de la fiche) : même principe. Il y a une finition
+   dès que les parois sont à finir (op.trFinition, absent = oui) ou le fond (op.trFond > 0). Avec op.finTool,
+   les boucles s'arrêtent aux surépaisseurs et l'opération liée fait le fond puis les parois (o.finSeul). */
+function faoTrochFinAutre(op){ return !!(op&&op.type==='troch'&&!op.finDe&&op.finTool&&(op.trFinition!==false||+op.trFond>0)); }
+function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(op.type==='rough3d'||faoContourFinAutre(op)||faoTrochFinAutre(op)); }
+function faoFinLiee(op){ return !!op&&!!op.finDe&&(op.type==='rough3d'||op.type==='contour'||op.type==='troch'); }
 function faoFinSync(s){
   const ops=s&&s.ops;
   if(!Array.isArray(ops)||!ops.length)return;
   const tools={};(s.tools||[]).forEach(function(t){ if(t&&t.id)tools[t.id]=t; });
   const byId={};ops.forEach(function(o){ if(o&&o.id)byId[o.id]=o; });
   const lie={};
-  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((C.type!=='rough3d'&&!faoContourProfil(C))||C.finDe||!tools[C.finTool]||
-    (faoContourProfil(C)&&(C.finTool===C.toolId||faoToolIsSlot(tools[C.finTool])||faoToolIsSlot(tools[C.toolId])))))delete C.finTool; });
+  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((C.type!=='rough3d'&&C.type!=='troch'&&!faoContourProfil(C))||C.finDe||!tools[C.finTool]||
+    ((faoContourProfil(C)||C.type==='troch')&&(C.finTool===C.toolId||faoToolIsSlot(tools[C.finTool])||faoToolIsSlot(tools[C.toolId])))))delete C.finTool; });
   for(let i=0;i<ops.length;i++){
     const C=ops[i];
     if(!C)continue;
@@ -368,15 +376,17 @@ function faoFinSync(s){
   for(let i=0;i<ops.length;i++){
     const P=ops[i];
     if(!faoFinPere(P))continue;
-    const ct=P.type==='contour',garde=ct?FAO_FIN_GARDE_CT:FAO_FIN_GARDE;
+    const ct=P.type==='contour',tr=P.type==='troch',garde=(ct||tr)?FAO_FIN_GARDE_CT:FAO_FIN_GARDE;
     let C=lie[P.id];
-    if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; if(ct&&P.coteCor)C.coteCor=P.coteCor; } // cote déjà corrigée : reprise
+    if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; if((ct||tr)&&P.coteCor)C.coteCor=P.coteCor; } // cote déjà corrigée : reprise
     for(const k in C)if(Object.prototype.hasOwnProperty.call(C,k)&&!garde[k]&&!Object.prototype.hasOwnProperty.call(P,k))delete C[k];
     for(const k in P)if(Object.prototype.hasOwnProperty.call(P,k)&&!garde[k]&&k.charAt(0)!=='_')C[k]=P[k];
     C.type=P.type; C.toolId=P.finTool; C.on=P.on!==false;
     if(ct){ // un seul tour, à pleine hauteur ; « Matière à laisser » reste celle du contour
       C.fin=0; C.nR=1; C.ap=1000;
       delete C.descente; delete C.penteTour; delete C.finFond;
+    }else if(tr){ // mêmes réglages que le Trochoïdal : zone, hauteurs, surépaisseurs finales, tours, paliers, fond
+      delete C.finFond; delete C.depart;
     }else{
       if(faoRA(P).axial>1e-9)C.finFond=true; else delete C.finFond;
       C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1128 versions**, de `2026-09-28b` à `V1.35.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1134 versions**, de `2026-09-28b` à `V1.35.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13275,3 +13275,71 @@ Fred : « Il faut penser à mettre à jour le Readme et à chaque fois! ».
 - README : paragraphe « V1.34 et V1.35 » dans la vitrine (thèmes cartoon, grande passe de vérification).
 - Manuel : Fonctions 3D (coque du Maillage, tôlerie et déplié), Plan (cote perdue, textes non traduits), Fichiers (gros STEP), Rendu (Vitrine après une sortie de veille).
 - Aucun changement du programme.
+
+## V1.35.4 - Trochoïdal « paroi finie au passage » : paroi, arc, paroi d'un seul trait (22/12/2026)
+
+Fred : « Il faudrait, pour ne pas perdre de temps, attaquer l'usinage par la paroi puis le trochoïdal, puis la paroi. En général, tu pars à l'envers puis tu attaque le trochoïdal. Il faudrait que tout se fasse dans le même mouvement ! »
+
+- **Ébauche 3D, Trochoïdal · paroi finie au passage** : la fraise entre maintenant au bout de la paroi d'entrée (côté déjà vidé), la longe vers l'arc, fait l'arc, puis longe la paroi de sortie. Avant, elle entrait au départ de l'arc, partait à l'envers sur la paroi, revenait dessus, puis prenait l'arc.
+- Elle ne se pose au bout de la paroi que dans le vide (plongée à plat à côté, ou glissement depuis la passe voisine) : jamais de descente en coupe le long de la paroi. Sinon, l'ancien aller-retour reste.
+- Poche d'essai 60 × 40, Ø10, en avalant : demi-tours sur place 182 → 39 (il reste les coins), longueur en coupe −8 %, même matière enlevée, laisse aux parois inchangée. En bidirectionnel la fraise enchaînait déjà les parois : longueur en coupe −4 %.
+- SIRAP-14-002 (fraise torique Ø20 R2, avalant) : 70,0 → 68,7 min, coupe 75,4 → 73,8 m, demi-tours sur place 227 → 123, 257 remontées inchangées, contrôle de la pièce : aucune entaille.
+- Seules les ébauches réglées sur ce mode sont à régénérer ; les autres parcours ne changent pas. Le Trochoïdal habituel ne change pas.
+- Fichiers : 88-fao-90-ebauche3d, 88-fao-50-caches-dispatch, 88-fao-80-interface, 02-langue-en ; test_fao_paroi_passage ; manuel FAO, README.
+
+## V1.35.5 - Grande passe de vérification, fin : les petits points laissés ouverts (22/12/2026)
+
+Fred : « Oui, corrige ».
+
+- Annuler, grosse pièce : après une modification de paramètre recalculée en fond (31, `rebuildEdit`), le premier Ctrl+Z n'annulait que les projections réécrites à la fin du calcul ; il fallait appuyer deux fois. Cause : le filet d'annulation prend l'étape 300 ms après le geste, le calcul de fond écrit dans le document bien après. Correctif : `fondFinir` relève l'étape en attente puis fait rejoindre à l'état de référence ce que son rejeu écrit. Trouvé en cherchant pourquoi l'essai navigateur modif-barre échouait sous charge.
+- Essai navigateur modif-barre : il modifiait le paramètre avant la fin de l'ouverture (sous charge, le recalcul d'ouverture n'avait pas commencé après 2 s) ; il attend maintenant la pièce à jour et contrôle le chemin réel (recalcul de fond : bandeau vu, écran vivant, une seule étape d'annulation). 8 sur 8 à quatre pages, 2 échecs sur 6 avant.
+- Assemblage : une répétition ouverte puis abandonnée (Échap), rouverte puis fermée sans rien changer, ou un lien refusé, ne font plus perdre ce que Ctrl+Y pouvait rétablir (`asmGestePush` / `asmGesteRendu`, comme attraper en V1.35.1).
+- Esquisse 3D : « construction », axe ou charnière posés après la création d'un trait, d'un cercle ou d'une spline ajoutaient leur clé en dernier ; relu, le fichier les range autrement et l'empreinte du document changeait à la réouverture (un recalcul de trop). `e3Edit` remet l'ordre du fichier à chaque modification (`e3Ordre`, `e3LineClone`).
+- Balayage d'un profil rond : trois objets du noyau (arête, arête du fil, fil) restaient en mémoire à chaque calcul ; ils sont rendus avec le reste.
+- Maillage, « la peau passe par les points » : 60 tours d'ajustement ne suffisaient pas sur une cage allongée ou irrégulière (peau jusqu'à 0,09 mm des points) ; jusqu'à 400 tours, arrêt si l'écart repart à la hausse, meilleure cage rendue. `FORMES_VER` 2026-12-22-001 : les pièces gardées sont recalculées une fois à la première ouverture.
+- Tôlerie : un chant (l'épaisseur de la tôle) cliqué comme face à plat d'une pièce déjà en tôle donnait « pas la place de plier cette face » ; message clair : « cette face est un chant (l'épaisseur de la tôle) : cliquez une grande face de la pièce » (`tolBaseChant` ; une boîte pleine posée sur un petit côté reste acceptée). Traduit.
+- Usinage : un taraud sans dimensions saisies avait un col du Ø du taraud sur 2,5 × Ø puis la queue standard au-dessus (M5 : Ø6), signalée « dans la matière » dès que le filetage dépassait 12,5 mm. Il a la forme d'un taraud à queue renforcée : col de 0,75 × Ø jusqu'à 4 × Ø. `npm run surete` : exemple « Perçages » 15 sur 15, plus aucune alerte sur les exemples.
+- Tests : test_composants_repetitions, test_esquisse3d_relecture, test_maillage, test_tolerie, test_fao_outils ; essai navigateur modif-barre.
+- Laissé ouvert : brut « résultat d'un posage » plus grossier sans carte graphique sous la même empreinte (toujours côté matière).
+
+## V1.35.6 - README : anciennes nouveautés repliées derrière une flèche (22/12/2026)
+
+Fred : « Cette partie sur le Readme est trop volumineuse, peut-on mettre la dernière modif et les autres cachées avec une flèche pour les faire apparaitre? »
+
+- README : seul le dernier bloc de nouveautés reste affiché sous « Version actuelle » ; les blocs des versions précédentes (V1.33 à V1.0.0) sont dans un volet « Nouveautés des versions précédentes » à déplier.
+- Règle pour la suite : un nouveau bloc se place au-dessus du volet, et celui qu'il remplace descend en tête du volet.
+- Retouches de Fred sur GitHub reprises (image « Plusieurs thèmes au choix », image de la pédale retirée) ; le bouton « Lancer ConceptCAD dans le navigateur », parti dans la retouche, est remis (Fred : « je pense avoir enlevé la version en Ligne »).
+- Aucun changement du programme.
+
+## V1.35.7 - Trochoïdal « paroi finie au passage » : les coins d'un seul trait (22/12/2026)
+
+Fred : « Traite les coins ».
+
+- **Coin coupé en travers par un arc** : la fraise suit la paroi du coin une seule fois, du départ à l'arrivée, et continue. Avant, elle suivait la paroi, revenait à son départ, puis refaisait l'arc — qui ne coupait plus que du vide. Même sens et même charge qu'avant ; si le pas dépasse le rayon de la fraise, l'ancien trajet reste.
+- **Arrivée au coin** : la fraise ne glisse plus que sur de la paroi réellement longée. Avant, le coin et la paroi d'entrée du morceau à venir comptaient déjà comme faits : elle traversait le coin à l'envers, en pleine matière, jusqu'au bout de la paroi d'entrée, puis revenait le refaire dans le bon sens. Maintenant elle remonte, se pose au bout de la paroi d'entrée et fait paroi, coin, paroi d'un trait.
+- Poche d'essai 60 × 40, Ø10, en avalant : demi-tours sur place 39 → 0, longueur en coupe 13 182 → 13 063 mm, remontées 297 → 310, même matière enlevée, laisse inchangée. Bidirectionnel : demi-tours 148 → 135, remontées inchangées (152).
+- SIRAP-14-002 (fraise torique Ø20 R2, avalant) : 68,7 → 67,9 min, coupe 73,8 → 72,4 m, demi-tours sur place 123 → 90, remontées 257 → 277, contrôle de la pièce : aucune entaille.
+- Seules les ébauches réglées sur ce mode sont à régénérer ; les autres parcours ne changent pas.
+- Fichiers : 88-fao-90-ebauche3d, 88-fao-50-caches-dispatch ; test_fao_paroi_passage ; manuel FAO, README.
+
+## V1.35.8 - Essai de la suppression de face au worker : face rapide à l'étape 4 (22/12/2026)
+
+Deux livraisons arrêtées le 22/12 par test_suppression_face_worker (ci:full 533/534), verte seule.
+
+- Cause : l'étape 4 (« worker relancé, face ordinaire ») supprimait la face de rang 0 de Cavité Usinage, qui demande 7 à 8 s de noyau, à la limite des 8 s par essai (`DEL_ESSAI_S`). Sous la charge de ci:full, le calcul du worker ou celui de référence dépassait la limite, et les deux résultats ne se ressemblaient plus (113 faces contre 112).
+- Correctif (essai seulement) : l'étape 4 supprime le 2e cylindre (0,5 s). Mesuré : cylindres de rang 2, 3, 6, 7 en 0,4 à 0,6 s.
+- Aucun changement du programme.
+
+## V1.35.9 - Trochoïdal : onglet Finition (parois, fond, fraise de finition) (22/12/2026)
+
+Fred : « FAO : Trochoïdal -> ajout onglet Finition et tout ce qui va avec, nouvelle fraise ou pas, surépaisseur etc... », puis « Fond aussi ».
+
+- Avant : la fiche n'avait que la case « Finir les parois » et « Laissé par les boucles », au milieu de l'onglet Passes ; un seul tour, toujours avec la fraise des boucles, et rien pour le fond.
+- Onglet **Finition** de la fiche Trochoïdal : finir les parois (épaisseur laissée, nombre de tours, paliers en Z), finir le fond (épaisseur laissée, pas des tours), fraise de finition (même fraise ou une autre), surépaisseurs qui restent à la fin (parois, fond).
+- Fond : les boucles s'arrêtent au-dessus du fond ; il est repris à la cote par des tours qui s'élargissent du milieu vers les parois, avec une descente en pente le long du premier tour (jamais de plongée droite), puis les parois sont finies.
+- Autre fraise : les boucles s'arrêtent aux épaisseurs laissées et une opération « Finition du trochoïdal » est tenue juste après (changement d'outil, vitesses et temps à elle), comme la « Finition du contour ». Elle déduit ce qui est déjà vidé de la fraise et des réglages des boucles, sans les recalculer.
+- Dès que le fond est à finir, que des paliers sont saisis ou qu'une autre fraise est choisie : toutes les boucles d'abord, la finition ensuite. Sinon, comme avant : un tour après chaque passe en Z des boucles.
+- Les Trochoïdaux existants gardent leur parcours à l'identique (comparé au bit près, ancien fichier contre nouveau) : rien à régénérer, PARCOURS_VER inchangé.
+- Textes traduits en anglais.
+- Test : test_fao_trochoidale_finition (matière simulée en hauteur : poche finie fond et parois, aucune plongée droite, aucun rapide dans la matière, pièce intacte ; même fraise, autre fraise plus petite ou plus grosse, rainure qui traverse le brut ; opération liée, clé, fiche), inscrit dans run.cjs et run-fast.cjs.
+- Fichiers : 89-fao-trochoidale, 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-80-interface, 02-langue-en ; manuel FAO, README.

@@ -20,6 +20,17 @@ function e3New(d){
   L.forEach(s=>{n=Math.max(n,+(/^e3_(\d+)$/.exec(s.id)||[0,0])[1]);k=Math.max(k,+(/^Esquisse 3D (\d+)$/.exec(s.name)||[0,0])[1]);});
   return {id:'e3_'+(n+1),name:'Esquisse 3D '+(k+1),visible:true,at:null,seq:1,pts:{},lines:[]};
 }
+function e3LineClone(l,cao){ // un trait, clés dans l'ordre du fichier relu
+  const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));if(cao&&typeof l.rep==='string'){q.rep=l.rep;q.rs=l.rs;q.rk=l.rk;}return q;
+}
+// V1.35.5 : « construction », axe ou charnière posés après la création ajoutaient leur clé en dernier ; relu, le fichier les range
+// autrement et l'empreinte du document changeait à la réouverture (un recalcul de trop). e3Edit remet l'ordre du fichier à chaque modification.
+function e3Ordre(s){
+  if(!s||!Array.isArray(s.lines))return s;
+  s.lines=s.lines.map(l=>e3LineClone(l,s.cao));
+  if(s.cao&&Array.isArray(s.ents))s.ents=s.ents.map(e=>e3cEntClone(e)||e);
+  return s;
+}
 function e3Norm(v){
   // lecture d'un fichier : ce qui est abîmé est écarté ; rien de valable = pas de clé (fichier inchangé)
   if(!Array.isArray(v))return undefined;
@@ -29,8 +40,7 @@ function e3Norm(v){
     vus.add(s.id);
     const pts={},ids=new Set();let seq=Math.max(1,Math.floor(+s.seq)||1);
     Object.keys(s.pts).forEach(k=>{const P=s.pts[k];if(Array.isArray(P)&&P.length===3&&P.every(c=>typeof c==='number'&&isFinite(c)))pts[k]=P.slice();});
-    const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>{
-      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(s.cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));if(s.cao&&typeof l.rep==='string'){q.rep=l.rep;q.rs=l.rs;q.rk=l.rk;}return q;});
+    const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>e3LineClone(l,s.cao));
     const ents=s.cao?(Array.isArray(s.ents)?s.ents:[]).map(e3cEntClone).filter(e=>e&&!ids.has(e.id)&&e3cEntPts(e).every(p=>pts[p])&&ids.add(e.id)):[];
     Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
     const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};

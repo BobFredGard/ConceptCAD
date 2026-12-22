@@ -118,11 +118,14 @@ class Worker{
       out.t3.fini=await attendre(()=>!delWkPending()&&!s.d._calc,240000);
       out.t3.total=Date.now()-t0;out.t3.m=s.d._m;out.t3.apres=corps();out.t3.msgFin=String(faceEl.textContent||'');
       out.t3.stop=__stats.terminated;
-      // ── 4. après l'arrêt : un nouveau worker supprime une face ordinaire (rang 0) ──
+      // ── 4. après l'arrêt : un nouveau worker supprime une face ordinaire (2e cylindre) ──
       DEL_WK_DELAI=60000;
       doc.features=doc.features.filter(x=>x.type==='import');markDirty();rebuild();
-      out.ref4=synchrone(imp,0);
-      const s4=suppr(imp,0);
+      // V1.35.8 : 2e cylindre (0,5 s). La face de rang 0 demandait 7 à 8 s, à la limite des 8 s du noyau (DEL_ESSAI_S) :
+      // sous la charge de ci:full, l'un des deux calculs dépassait et l'essai échouait (2 livraisons arrêtées le 22/12).
+      let k4=-1,n4=0;for(let i=0;i<imp.n&&k4<0;i++){const fc=occFaceAt(imp.ent.brep,i);if(occSurfKind(fc)==='Cylinder'&&++n4===2)k4=i;fc.delete();}
+      out.ref4=synchrone(imp,k4);
+      const s4=suppr(imp,k4);
       out.t4={ms:s4.ms,calc:!!s4.d._calc};
       out.t4.fini=await attendre(()=>!delWkPending()&&!s4.d._calc,180000);
       out.t4.apres=corps();out.t4.m=s4.d._m;out.t4.created=__stats.created;

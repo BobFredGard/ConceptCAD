@@ -14,6 +14,7 @@ Ce qu'il faut savoir :
 
 - **Chaque cote lit sa valeur sur la pièce**, jamais une copie : si la pièce change, la cote change avec elle.
 - **Elle pilote** ce qui l'a faite : double-clic sur la valeur, on tape un autre nombre, un paramètre ou une formule, la pièce suit (voir *Changer une valeur*). La cote modifie pour cela la cote d'esquisse ou le réglage de la fonction.
+  - Sur une grosse pièce, le recalcul se fait en fond, l'ancienne pièce restant affichée ; un seul `Ctrl+Z` annule ensuite la modification (V1.35.5 : il en fallait deux).
 - **Entre parenthèses**, « (60°) », c'est une cote **de référence** : elle renseigne mais ne pilote rien (rien ne la fait bouger, ou elle découle d'un autre réglage — l'angle entre 6 trous sur un tour complet vient du nombre de trous). **Encadrée**, « [Ø80] », c'est une cote théoriquement exacte (ISO 1101), posée par la *Localisation ISO*.
 - Une cote d'esquisse n'est reprise que si la pièce mesure exactement la même valeur ; **rien n'est posé deux fois** pour le même réglage.
 - Les cotes se placent **à côté de leurs faces**, couchées le long des axes de la pièce ; on les glisse ensuite où l'on veut (elles restent accrochées à leurs faces).

@@ -21,7 +21,7 @@
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.35.3';
+const APP_VER='V1.35.9';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -51,7 +51,7 @@ const PARCOURS_VER='2026-12-18-003';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-21-002'; // V1.35.1 : coque du Maillage à l'épaisseur demandée, congé d'une grosse pièce validé après l'aperçu = rejeu direct, pli de tôle à 180°
+const FORMES_VER='2026-12-22-001'; // V1.35.5 : Maillage « passe par les points » ajusté jusqu'au bout ; V1.35.1 : coque du Maillage à l'épaisseur demandée, congé d'une grosse pièce validé après l'aperçu = rejeu direct, pli de tôle à 180°
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
