@@ -15,7 +15,7 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.37.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.37.2** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.37.1 : approche plus sûre au Siemens** — après chaque changement d'outil, la fraise se place en X Y tout en haut, puis descend droit en Z au plan de sécurité, en fraisage comme en perçage.
 >

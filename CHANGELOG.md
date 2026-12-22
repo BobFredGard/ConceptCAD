@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1144 versions**, de `2026-09-28b` à `V1.37.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1145 versions**, de `2026-09-28b` à `V1.37.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13458,3 +13458,11 @@ Fred, sur l'approche en biais trouvée par le pupitre : « Tu penses qu'il y a u
 - **Pupitre** : la traversée en X Y après une descente en Z est signalée aussi.
 - Tests : test_fao_pupitre_siemens (approche contrôlée après chaque outil, 630 et 1520).
 - Fichiers : 88-fao-60-postprocesseurs, 89-fao-pupitre-12-siemens, 02-langue-en.
+
+## V1.37.2 - Livraison : après un test en échec, seul ce test est relancé (22/12/2026)
+
+Fred, pendant la livraison de V1.36.1 : « pourquoi ne pas reprendre que le test qui plante au lieu de tous !? », « il faut le faire car c'est une perte de temps si cela n'impacte rien d'autre ».
+
+- **Cause** : `npm run livrer` relancé après un essai rouge refaisait les 541 suites (9 min) et tous les essais navigateur (13 min), même quand seul le fichier de l'essai avait changé.
+- **Correctif** (`tests/reprise.cjs`) : la livraison note chaque suite verte avec l'empreinte du code. Relancée, elle ne refait que les suites rouges, celles dont le fichier a changé et celles qui les nomment ; côté navigateur, les essais restés rouges et les fichiers d'essai modifiés. Le moindre autre fichier modifié (application, document, aide des tests), ou 24 h passées : tout est refait. `--tout` force tout. Hors livraison (`npm test`, `npm run ci`), rien ne change.
+- **Test** : `test_reprise_livraison`, les vrais lanceurs sur un dépôt jetable avec un faux Playwright. L'application ne change pas.

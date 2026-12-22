@@ -49,7 +49,8 @@ const DUREES = path.join(__dirname, '.durees.json');
 const sec = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
 
 // SUITES : noms (avec « :partie » éventuel) ; titre : préfixe de la ligne finale (« SUITE », « SUITE RAPIDE »)
-async function pool(SUITES, { titre, timeout }) {
+// surVert(suite) : appelé dès qu'une suite entière est verte (reprise d'une livraison, tests/reprise.cjs)
+async function pool(SUITES, { titre, timeout, surVert }) {
   const argv = process.argv.slice(2);
   const VERBOSE = argv.includes('--verbose');
   // CARTE DES TESTS (tests/carte.cjs) : chaque suite note les lignes de src/ qu'elle exécute,
@@ -164,6 +165,7 @@ async function pool(SUITES, { titre, timeout }) {
         res[e] = { vert, ms, eq: ms / w.vit, P: w.P, coupe };
         enCours.delete(e);
         if (couv) try { noter(s, e, couv, vert && !coupe); } catch (err) { console.log('(relevé de ' + e + ' perdu : ' + err.message + ')'); }
+        if (surVert && (tachesDe[s] || []).length && tachesDe[s].every(t => res[t] && res[t].vert && !res[t].coupe)) try { surVert(s); } catch (err) { console.log('(reprise non notée pour ' + s + ' : ' + err.message + ')'); }
         w.libre = Date.now();
         fini++;
         if (!vert || VERBOSE) {

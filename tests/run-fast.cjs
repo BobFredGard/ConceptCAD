@@ -255,6 +255,7 @@ const SUITES = [
   'test_assemblage_nom_fichier',
   'test_export_dossier',
   'test_livraison',
+  'test_reprise_livraison', // livraison reprise : seulement les essais rouges ou modifiés
   'test_derivee',
   'test_mini_liste_parametres',
   'test_soustraction_faces_tangentes',

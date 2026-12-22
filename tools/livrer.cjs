@@ -3,12 +3,14 @@
 //   node tools/livrer.cjs                     dans le dépôt principal D:\ConceptCAD (branche main)
 //   node tools/livrer.cjs --essai             contrôles et aperçu des notes : rien n'est changé
 //   node tools/livrer.cjs --depuis <étape>    reprise après un échec corrigé (les contrôles sont refaits)
+//   --tout                                    refait tous les tests, même ceux déjà verts sur ce code
 //   --notes <fichier> --titre "<titre>"       notes et titre de la release (sinon : titres du CHANGELOG)
 // Étapes, dans l'ordre (les attentes se recouvrent : le Mac se fabrique chez GitHub pendant Windows) :
 //   controle    branche main, rien hors commit, main distant contenu dans le local, outils présents ;
 //               le code contrôlé est figé (commit de main à cet instant) pour toutes les étapes suivantes
 //   tests       npm run ci:full, puis les essais dans un vrai navigateur (tools/essais-navigateur.cjs, V1.35.0) ;
-//               rouge = rien n'est publié ; main qui a bougé pendant les tests = arrêt
+//               rouge = rien n'est publié ; relancée, la livraison ne refait que les essais
+//               rouges ou modifiés si l'application n'a pas changé (tests/reprise.cjs) ; main qui a bougé pendant les tests = arrêt
 //   git         push du code contrôlé sur main, tag annoté de la version sur lui, push du tag seul (il déclenche le site)
 //   mac-lancer  code contrôlé fusionné dans la branche de l'application, poussé, fabrication du DMG lancée
 //   windows     node tauri/construire-windows.cjs (installateur signé + latest.json)
@@ -106,9 +108,12 @@ const FAIRE = {
   },
 
   async tests() {
-    lancer('npm', ['run', 'ci:full'], { cwd: ctx.racine, inherit: true });
+    const memo = path.join(path.dirname(O.verrouLivraison(ctx.racine)), 'conceptcad-essais-livraison.json');
+    if (argv.includes('--tout')) fs.rmSync(memo, { force: true });
+    const env = { TEST_REPRISE: memo };
+    lancer('npm', ['run', 'ci:full'], { cwd: ctx.racine, inherit: true, env });
     // V1.35.0 : essais à la souris et au clavier dans un vrai navigateur — ils ne tournaient jamais tout seuls
-    lancer('node', ['tools/essais-navigateur.cjs'], { cwd: ctx.racine, inherit: true });
+    lancer('node', ['tools/essais-navigateur.cjs'], { cwd: ctx.racine, inherit: true, env });
     // les tests tournent dans le dépôt principal : si main a bougé, ils ont vu un autre code (en partie au moins)
     const m = git(['rev-parse', 'main'], ctx.racine);
     if (m !== ctx.sha) arret('main a bougé pendant les tests (' + ctx.sha.slice(0, 9) + ' → ' + m.slice(0, 9) + ', ' + O.versionPaquet(ctx.racine)
