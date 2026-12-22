@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.37.2';
+const APP_VER='V1.38.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13051,8 +13051,6 @@ Cycle de perçage sans position X Y connue	Drilling cycle without a known X Y po
 {} : première profondeur nulle	{}: first depth is zero
 CYCLE84 sans pas de filetage	CYCLE84 without a thread pitch
 CYCLE84 avec brise-copeaux : simulé en une seule passe	CYCLE84 with chip breaking: simulated in one pass
-CYCLE800 avec un décalage d’origine : pas encore simulé, la suite peut différer de la machine	CYCLE800 with an origin shift: not simulated yet, what follows may differ from the machine
-Plan incliné (CYCLE800) : pas encore simulé, le trajet n’est ni montré ni contrôlé jusqu’au retour à plat	Tilted plane (CYCLE800): not simulated yet, the path is neither shown nor checked until it returns to flat
 Sous-programme {} : absent de ce fichier, pas simulé — la suite peut différer de la machine	Subprogram {}: not in this file, not simulated — what follows may differ from the machine
 {} ({}) : pas encore simulé, la suite peut différer de la machine	{} ({}): not simulated yet, what follows may differ from the machine
 G500 : origine pièce annulée, les cotes partent de l’origine de base de la machine	G500: part origin cancelled, coordinates start from the machine’s base origin
@@ -13071,6 +13069,12 @@ G4 sans durée (F ou S)	G4 without a duration (F or S)
 Déplacement machine en X Y (SUPA) sans remontée : la fraise est encore à Z{}, sous le dessus du brut	Machine move in X Y (SUPA) without retracting: the cutter is still at Z{}, below the top of the stock
 Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau	Z descent in the same block as X Y, coming back from a machine position (SUPA): the cutter arrives at an angle, watch the clamps and the vice
 Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau	Crossing in X Y after the Z descent, coming back from a machine position (SUPA): watch the clamps and the vice
+CYCLE800 en mode {} : écriture des angles pas encore simulée, le trajet n’est ni montré ni contrôlé jusqu’au prochain plan	CYCLE800 in mode {}: this way of writing the angles is not simulated yet, the path is neither shown nor checked until the next plane
+CYCLE800 avec _DIR 0 : le plateau ne tourne pas, il manque −1 ou 1	CYCLE800 with _DIR 0: the table does not turn, −1 or 1 is missing
+Pivotement du plateau (CYCLE800) sans remonter la fraise : elle est à Z{}, la pièce ou le bridage peuvent la toucher	Table swivel (CYCLE800) without retracting the cutter: it is at Z{}, the part or the clamping may hit it
+Courses non contrôlées sur les plans inclinés : les axes de la machine n’y suivent plus X Y Z	Travels not checked on tilted planes: the machine axes no longer follow X Y Z there
+Plans inclinés : la pièce reste fixe à l’écran et la fraise s’incline ; sur la machine, c’est le plateau qui tourne	Tilted planes: the part stays still on screen and the cutter tilts; on the machine, the table turns
+Plus de trois orientations inclinées : la matière enlevée n’est montrée que pour les trois premières. Le contrôle, lui, les prend toutes	More than three tilted orientations: removed material is shown only for the first three. The check covers all of them
 Mot K sans effet dans un arc du plan G17	Word K has no effect in a G17 arc
 Saut vers {} : étiquette introuvable	Jump to {}: label not found
 IF sans ENDIF	IF without ENDIF
@@ -90658,7 +90662,7 @@ function faoViewerBarUpdate(){
    Rapides compris : un porte-outil qui traverse la matière en rapide est une collision.
    OPÉRATIONS INCLINÉES (3+2) — elles ne taillent pas cette carte (elle ne décrit que le
    dessus, vu selon le Z du posage) : leur contrôle se fait par points sur le contour du
-   porte-outil et reste indicatif (« à confirmer »).
+   porte-outil et reste indicatif (« à confirmer »). Au pupitre, elles sont contrôlées comme à plat (faoCollPlans).
    Lecture seule : aucun parcours, aucune clé de cache, aucun G-code n'est touché. */
 const FAO_COLL_TOL=0.05; // mm — interférence en dessous de laquelle on ne signale rien
 function faoToolUpper(t,holder){
@@ -90845,6 +90849,68 @@ function faoCollAtAx(g,up,P,A){
   }
   return best;
 }
+/* ----- V1.38.0 : plans inclinés contrôlés pour de vrai (pupitre) -----
+   Une carte de hauteurs par orientation d'outil, comme la simulation (src/88-fao-77) : l'outil y est vertical, il y
+   taille et s'y contrôle comme à plat. La matière est ce qui reste sous TOUTES les cartes : la carte de l'orientation
+   dit vite « rien » (elle n'oublie jamais de matière) ; un contact y est vérifié contre le brut et les autres cartes. */
+function faoCollPlans(g){ return {g:g,list:[g],byKey:{}}; }
+function faoCollPlanDe(Q,ax){
+  const k=faoMapKey(ax); let m=Q.byKey[k]; if(m)return m;
+  const g=Q.g,F=faoMapFrame(ax),B=[[g.ox,g.sx1],[g.oy,g.sy1],[g.oz,g.sz1]],lo=[1/0,1/0,1/0],hi=[-1/0,-1/0,-1/0],D=[F.U,F.V,F.A];
+  B[0].forEach(function(x){ B[1].forEach(function(y){ B[2].forEach(function(z){ D.forEach(function(d,i){ const v=x*d[0]+y*d[1]+z*d[2]; lo[i]=Math.min(lo[i],v); hi[i]=Math.max(hi[i],v); }); }); }); });
+  const p=Math.max(0.5,Math.sqrt((hi[0]-lo[0])*(hi[1]-lo[1])/60000)),nx=Math.max(1,Math.ceil((hi[0]-lo[0])/p)),ny=Math.max(1,Math.ceil((hi[1]-lo[1])/p)),nc=nx*ny;
+  const h=new Float32Array(nc),bas=lo[2]-1; // bas : colonne vide
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    // où la colonne sort de la boîte du brut
+    const u=lo[0]+(i+0.5)*p,v=lo[1]+(j+0.5)*p; let t0=-1/0,t1=1/0;
+    for(let k2=0;k2<3;k2++){ const o=u*F.U[k2]+v*F.V[k2],d=F.A[k2];
+      if(Math.abs(d)<1e-9){ if(o<B[k2][0]||o>B[k2][1])t1=-1/0; }
+      else{ const a=(B[k2][0]-o)/d,b=(B[k2][1]-o)/d; t0=Math.max(t0,Math.min(a,b)); t1=Math.min(t1,Math.max(a,b)); } }
+    h[j*nx+i]=t1>t0?t1:bas;
+  }
+  m={pas:p,pz:hi[2]-bas,nx:nx,ny:ny,nz:1,n:nc,ox:lo[0],oy:lo[1],oz:bas,alive:new Uint8Array(nc),h:h,nrm:null,wn:null,sx1:hi[0],sy1:hi[1],sz1:hi[2],full:hi[2],A:F.A,U:F.U,V:F.V};
+  faoCollBmBuild(m); Q.byKey[k]=m; Q.list.push(m); return m;
+}
+function faoCollLoc(m,P){ // repère du posage → repère de la carte
+  return m.A?{x:P.x*m.U[0]+P.y*m.U[1]+P.z*m.U[2],y:P.x*m.V[0]+P.y*m.V[1]+P.z*m.V[2],z:P.x*m.A[0]+P.y*m.A[1]+P.z*m.A[2]}:P;
+}
+function faoCollGlo(m,P){
+  return m.A?{x:P.x*m.U[0]+P.y*m.V[0]+P.z*m.A[0],y:P.x*m.U[1]+P.y*m.V[1]+P.z*m.A[1],z:P.x*m.U[2]+P.y*m.V[2]+P.z*m.A[2]}:P;
+}
+function faoCollBout(r,cr,tp){ // profil du bout de la fraise : cote depuis la pointe au rayon rho (comme faoCollCutAt)
+  const c=Math.min(Math.max(+cr||0,0),r),T=(tp&&tp.length>1)?tp:null;
+  return function(rho){ const u=rho-(r-c); return T?faoTipZAt(T,rho):(c>0&&u>0?c-Math.sqrt(Math.max(0,c*c-u*u)):0); };
+}
+function faoCollReste(Q,m,x,y,z){
+  // le point (repère de la carte m) est-il encore dans la matière pour le brut et les autres cartes ?
+  // Une autre carte taillée ne compte que si ses voisines à une maille le disent aussi : ses bords sont en escalier.
+  const P=faoCollGlo(m,{x:x,y:y,z:z}),g=Q.g;
+  if(P.x<g.ox||P.x>g.sx1||P.y<g.oy||P.y>g.sy1||P.z<g.oz||P.z>g.sz1)return false;
+  for(let k=0;k<Q.list.length;k++){
+    const c=Q.list[k]; if(c===m||(k&&!c.taille))continue; // jamais taillée : c'est la boîte, déjà vue
+    const L=faoCollLoc(c,P),e=c.taille?c.pas:0;
+    for(let q=0;q<(e?5:1);q++){
+      const i=Math.floor((L.x+(q===1?e:q===2?-e:0)-c.ox)/c.pas),j=Math.floor((L.y+(q===3?e:q===4?-e:0)-c.oy)/c.pas);
+      if(i<0||j<0||i>=c.nx||j>=c.ny){ if(q)continue; return false; }
+      if(L.z>c.h[j*c.nx+i]-1e-4)return false;
+    }
+  }
+  return true;
+}
+function faoCollVrai(Q,m,hit,x,y,z,r0,r1,prof,seuil){
+  // contact annoncé par la carte m seule : plus grande interférence avec la matière qui reste vraiment, ou null
+  if(!hit||(Q.list.length===1&&!m.A))return hit;
+  const p=m.pas,i0=Math.max(0,Math.floor((x-r1-m.ox)/p)),i1=Math.min(m.nx-1,Math.floor((x+r1-m.ox)/p));
+  const j0=Math.max(0,Math.floor((y-r1-m.oy)/p)),j1=Math.min(m.ny-1,Math.floor((y+r1-m.oy)/p));
+  let best=null;
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const u=m.ox+(i+0.5)*p,v=m.oy+(j+0.5)*p,rho=Math.hypot(u-x,v-y); if(rho>r1||rho<=r0)continue;
+    const top=m.h[j*m.nx+i]; if(top<=m.oz)continue;
+    const zr=prof(rho),bas=z+zr,mini=best?best.d:seuil;
+    for(let w=top-1e-3;w-bas>mini;w-=p)if(faoCollReste(Q,m,u,v,w)){ best={d:w-bas,zr:zr}; break; }
+  }
+  return best?{d:best.d,part:hit.part==='cut'?'cut':best.zr>=prof.zHold-1e-6?'holder':'shank'}:null;
+}
 function faoCollisionCheck(setup,seq){
   const I=faoCollisionIt(setup,seq); let k=I.next(); while(!k.done)k=I.next(); return k.value;
 }
@@ -90874,40 +90940,49 @@ function* faoCollisionIt(setup,seq){
     if(approx)res.approx=true;
   };
   const step=Math.max(1,g.pas);
+  // pupitre : cartes par orientation dès qu'un point est incliné ; sinon rien ne change
+  const Q=b.gr&&b.pts.some(function(p){ return p.ax&&!p.pv; })?faoCollPlans(g):null;
+  const profs=new Map(),profDe=function(up){ let f=profs.get(up); if(!f){ f=function(rho){ return faoUpperZAt(up,rho); }; f.zHold=up.zHold; profs.set(up,f); } return f; };
   for(let i=0;i+1<b.pts.length;i++){
     if(i%1000===999)yield i/b.pts.length;
-    const a=b.pts[i],c=b.pts[i+1];
+    let a=b.pts[i],c=b.pts[i+1],ax=c.ax||null;
     const up=upOf(b.tl[i+1]);
-    const ax=c.ax||null;
+    if(Q&&c.pv)continue; // le plateau tourne, fraise dégagée
+    const m=Q&&ax?faoCollPlanDe(Q,ax):g;
+    if(m!==g){ const A=faoCollLoc(m,a),C=faoCollLoc(m,c); a={x:A.x,y:A.y,z:A.z}; c={x:C.x,y:C.y,z:C.z,r:c.r}; ax=null; }
+    const vrai=function(h,P){ return !Q||!h?h:faoCollVrai(Q,m,h,P.x,P.y,P.z,up.rCut+m.pas,up.rMax,profDe(up),FAO_COLL_TOL); };
     const L=Math.hypot(c.x-a.x,c.y-a.y,c.z-a.z);
     const n=Math.max(1,Math.ceil(L/step));
     const r=((isFinite(b.dd[i+1])&&b.dd[i+1]>0)?b.dd[i+1]:10)/2;
     // V1.5.31 : rapide de la partie coupante dans la matière (casse d'outil) — hors 3 tailles et inclinées
     // pupitre : une remontée droite n'entre jamais plus dans la matière (suite d'un rapide déjà signalé)
-    const monte=b.gr&&c.x===a.x&&c.y===a.y&&c.z>=a.z;
-    if(c.r&&!ax&&!monte&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
-      const nc=Math.max(1,Math.ceil(L/Math.max(0.25,g.pas*0.5)));
+    const monte=b.gr&&(m===g?c.x===a.x&&c.y===a.y:Math.abs(c.x-a.x)+Math.abs(c.y-a.y)<1e-6)&&c.z>=a.z;
+    if(c.r&&!ax&&!monte&&Math.min(a.z,c.z)<m.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
+      const nc=Math.max(1,Math.ceil(L/Math.max(0.25,m.pas*0.5)));
       let h1=null; // pupitre : tout le rapide est lu, pour donner sa vraie profondeur
-      for(let s=1;s<=nc;s++){const f=s/nc,Q={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
-        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc&&!b.gr){note(i,f,Q,hc,false);break;}
-        if(hc){ if(!h1)h1={f:f,Q:Q,d:hc.d}; else h1.d=Math.max(h1.d,hc.d); }}
-      if(h1)note(i,h1.f,h1.Q,{d:h1.d,part:'cut'},false);
+      for(let s=1;s<=nc;s++){const f=s/nc,W={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
+        let hc=faoCollCutAt(m,r,b.cr[i+1]||0,W.x,W.y,W.z,b.tp[i+1]);
+        if(hc&&Q)hc=faoCollVrai(Q,m,hc,W.x,W.y,W.z,-1,r-1.5*m.pas,faoCollBout(r,b.cr[i+1]||0,b.tp[i+1]),0.2);
+        if(hc&&!b.gr){note(i,f,W,hc,false);break;}
+        if(hc){ if(!h1)h1={f:f,Q:W,d:hc.d}; else h1.d=Math.max(h1.d,hc.d); }}
+      if(h1)note(i,h1.f,faoCollGlo(m,h1.Q),{d:h1.d,part:'cut'},false);
     }
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
-    const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);
+    const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=m.full);
+    if(!c.r&&!ax)m.taille=true;
     if(far||ax){
-      if(!c.r&&!ax)faoCollCarve(g,a.x,a.y,a.z,c.x,c.y,c.z,r,b.cr[i+1]||0,b.tp[i+1]);
+      if(!c.r&&!ax)faoCollCarve(m,a.x,a.y,a.z,c.x,c.y,c.z,r,b.cr[i+1]||0,b.tp[i+1]);
       if(!ax||!up)continue;
     }
     for(let s=0;s<n;s++){
       const f0=s/n,f1=(s+1)/n;
       const P={x:a.x+(c.x-a.x)*f0,y:a.y+(c.y-a.y)*f0,z:a.z+(c.z-a.z)*f0};
-      const Q={x:a.x+(c.x-a.x)*f1,y:a.y+(c.y-a.y)*f1,z:a.z+(c.z-a.z)*f1};
-      if(ax){ const hx=faoCollAtAx(g,up,Q,ax); if(hx)note(i,f1,Q,hx,true); continue; }
+      const W={x:a.x+(c.x-a.x)*f1,y:a.y+(c.y-a.y)*f1,z:a.z+(c.z-a.z)*f1};
+      if(ax){ const hx=faoCollAtAx(g,up,W,ax); if(hx)note(i,f1,W,hx,true); continue; }
       // le porte-outil arrive AVANT la fraise sur la matière qui est devant : contrôle, puis taille
-      const h0=(s===0)?faoCollAt(g,up,P.x,P.y,P.z):null; if(h0)note(i,f0,P,h0,false);
-      if(!c.r)faoCollCarve(g,P.x,P.y,P.z,Q.x,Q.y,Q.z,r,b.cr[i+1]||0,b.tp[i+1]);
-      const h1=faoCollAt(g,up,Q.x,Q.y,Q.z); if(h1)note(i,f1,Q,h1,false);
+      const h0=(s===0)?vrai(faoCollAt(m,up,P.x,P.y,P.z),P):null; if(h0)note(i,f0,faoCollGlo(m,P),h0,false);
+      if(!c.r)faoCollCarve(m,P.x,P.y,P.z,W.x,W.y,W.z,r,b.cr[i+1]||0,b.tp[i+1]);
+      const h1=vrai(faoCollAt(m,up,W.x,W.y,W.z),W); if(h1)note(i,f1,faoCollGlo(m,W),h1,false);
     }
   }
   res.ms=Date.now()-t0;
@@ -91866,7 +91941,7 @@ const FAO_RM_MAX=4;
 function faoMapsAxes(pts){
   // orientations distinctes (axe outil, repère posage) des points inclinés du parcours
   const out=[],seen=new Set();
-  (pts||[]).forEach(function(p){const a=p&&p.ax;if(!a)return;
+  (pts||[]).forEach(function(p){const a=p&&p.ax;if(!a||p.pv)return; // pv : pivotement du plateau (pupitre), rien n'est taillé
     const k=a.map(function(v){return Math.round(v*1000)/1000;}).join(',');if(seen.has(k))return;seen.add(k);out.push(a.slice());});
   return out;
 }
@@ -119481,6 +119556,8 @@ function faoMatterCarveTilt(g,a,b,r,ax,outCols,tp){
 
    pupLire(texte, opt) → {lignes, P, bl, etats, soucis, fin, arrets}
      P   : points {x, y, z, r (rapide), ln (ligne), t (n° d'outil), f (mm/min), dw (attente sur place, en s)}
+           plan incliné (Siemens, V1.38.0) : x y z restent dans le repère de la pièce ; ax = axe de l'outil,
+           pl = rang du plan dans R.plans, pv = pivotement du plateau (pas un trajet d'usinage)
      bl  : blocs EXÉCUTÉS, dans l'ordre (une ligne de boucle $WHILE y revient autant de fois) :
            {ln, p (dernier point une fois le bloc fini, −1 = aucun), e (rang de l'état), s (arrêt : 'M0' | 'M1' | 'M30')}
      etats : états affichés à l'écran (T, D, S, sens de broche, F, arrosage, fonctions G, message)
@@ -119580,6 +119657,14 @@ function pupCentre(a,b,m){
   const h=Math.sqrt(Math.max(0,R*R-d*d/4)),s=((m.cw?1:-1)*(m.R<0?-1:1));
   return {i:dx/2+s*h*dy/d,j:dy/2-s*h*dx/d};
 }
+function pupPlanVers(F,p){ // cotes du plan incliné → repère de la pièce (F null : à plat)
+  return F?{x:F.o[0]+p.x*F.X[0]+p.y*F.Y[0]+p.z*F.Z[0],y:F.o[1]+p.x*F.X[1]+p.y*F.Y[1]+p.z*F.Z[1],z:F.o[2]+p.x*F.X[2]+p.y*F.Y[2]+p.z*F.Z[2]}:p;
+}
+function pupPlanDe(F,p){ // repère de la pièce → cotes du plan incliné, celles que montre l'écran de la machine
+  if(!F)return p;
+  const v=[p.x-F.o[0],p.y-F.o[1],p.z-F.o[2]],m=function(A){ return v[0]*A[0]+v[1]*A[1]+v[2]*A[2]; };
+  return {x:m(F.X),y:m(F.Y),z:m(F.Z)};
+}
 function pupMachine(texte,opt){
   // état de la machine et mouvements, communs aux deux langages (Fagor ici, Siemens : 89-fao-pupitre-12-siemens.js)
   const lignes=String(texte||'').replace(/^\uFEFF/,'').split(/\r\n|\n|\r/);
@@ -119589,8 +119674,9 @@ function pupMachine(texte,opt){
   const vars=Object.create(null);
   const mc={x:null,y:null,z:null,mode:0,abs:true,pouce:1,F:0,fTour:false,S:0,sens:0,T:null,Tpret:null,D:0,arros:false,hsc:false,
     plan:17,wcs:'G54',cyc:null,retour98:true,corr:40,msg:'',fin:null,ln:0,arretN:0,
-    hscNom:'HSC',incl:false,d0:false}; // incl : plan incliné, trajet non montré ; d0 : longueur d'outil annulée (Siemens)
-  const zHaut=isFinite(+opt.zHaut)?+opt.zHaut:200;
+    hscNom:'HSC',incl:false,d0:false,plan3:0,pivot:false,enHaut:false}; // incl : plan incliné, trajet non montré ; d0 : longueur d'outil annulée (Siemens)
+  mc.zHaut=isFinite(+opt.zHaut)?+opt.zHaut:200; // hauteur montrée « tout en haut », au-dessus du brut vu dans le plan courant
+  const plans=[null]; // plans inclinés rencontrés : {X, Y, Z (axes), o (origine)} dans le repère de la pièce ; 0 = à plat
   const wcsVus={};
   const note=function(g,k,x2,cle){
     // même souci répété : compté sur sa première ligne, la liste reste lisible
@@ -119600,20 +119686,45 @@ function pupMachine(texte,opt){
   };
   let sigE='',iE=-1;
   const etat=function(){
-    const s=[mc.T,mc.D,mc.S,mc.sens,mc.F,mc.arros,mc.hsc,mc.mode,mc.abs,mc.plan,mc.wcs,mc.corr,mc.cyc?mc.cyc.g:0,mc.fTour,mc.msg].join('|');
+    const s=[mc.T,mc.D,mc.S,mc.sens,mc.F,mc.arros,mc.hsc,mc.mode,mc.abs,mc.plan,mc.wcs,mc.corr,mc.cyc?mc.cyc.g:0,mc.fTour,mc.plan3,mc.msg].join('|');
     if(s!==sigE){ sigE=s; iE=etats.length;
       etats.push({T:mc.T,D:mc.D,S:mc.S,sens:mc.sens,F:mc.F,arros:mc.arros,hsc:mc.hsc,msg:mc.msg,
-        G:['G'+(mc.cyc?mc.cyc.g:mc.mode),'G'+mc.plan,mc.wcs,mc.abs?'G90':'G91'].concat(mc.corr!==40?['G'+mc.corr]:[]).concat(mc.fTour?['G95']:[]).concat(mc.hsc?[mc.hscNom]:[]),
+        G:['G'+(mc.cyc?mc.cyc.g:mc.mode),'G'+mc.plan,mc.wcs,mc.abs?'G90':'G91'].concat(mc.corr!==40?['G'+mc.corr]:[]).concat(mc.fTour?['G95']:[]).concat(mc.hsc?[mc.hscNom]:[]).concat(mc.plan3?['CYCLE800']:[]),
         M:[mc.sens===1?'M3':mc.sens===-1?'M4':'M5'].concat(mc.arros?['M8']:[])}); }
     return iE;
   };
   let attente=0;
   // a : point ajouté par le pupitre (changement d'outil, G53), pas une cote du programme
-  const pt=function(r,f,a){ if(mc.incl)return; P.push({x:mc.x,y:mc.y,z:mc.z,r:r?1:0,ln:mc.ln,t:mc.T,f:r?0:f,dw:attente,a:a?1:0}); attente=0; };
+  const pt=function(r,f,a){
+    if(mc.incl)return;
+    const p={x:mc.x,y:mc.y,z:mc.z,r:r?1:0,ln:mc.ln,t:mc.T,f:r?0:f,dw:attente,a:a?1:0}; attente=0;
+    if(mc.plan3){ const F=plans[mc.plan3],v=pupPlanVers(F,p); p.x=v.x; p.y=v.y; p.z=v.z; p.pl=mc.plan3; if(F.Z[2]<0.99999)p.ax=F.Z; }
+    if(mc.pivot){ mc.pivot=false; pivote(p); }
+    P.push(p);
+  };
+  const pivote=function(p){
+    // le plateau tourne : vu de la pièce, c'est la fraise qui tourne autour d'elle, au large du brut
+    const q=P[P.length-1]; if(!q)return;
+    const a=q.ax||[0,0,1],b=p.ax||[0,0,1],cs=Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])),w=Math.acos(cs);
+    if(w<1e-4)return;
+    p.pv=1; const B=opt.boite; if(!B)return;
+    const C=[(B.x0+B.x1)/2,(B.y0+B.y1)/2,(B.z0+B.z1)/2],R=Math.hypot(B.x1-B.x0,B.y1-B.y0,B.z1-B.z0)/2+60;
+    let e=[b[0]-cs*a[0],b[1]-cs*a[1],b[2]-cs*a[2]],l=Math.hypot(e[0],e[1],e[2]);
+    if(l<1e-6){ e=Math.abs(a[0])<0.9?[0,-a[2],a[1]]:[-a[2],0,a[0]]; l=Math.hypot(e[0],e[1],e[2]); } // demi-tour complet
+    e=e.map(function(v){ return v/l; });
+    const n=Math.max(3,Math.ceil(w/(Math.PI/24)));
+    for(let k=1;k<n;k++){
+      const s=k/n,c=Math.cos(w*s),d=Math.sin(w*s),A=[0,1,2].map(function(i){ return a[i]*c+e[i]*d; });
+      const g=['x','y','z'].map(function(m,i){ return q[m]+(p[m]-q[m])*s-C[i]; });
+      const h=Math.max(0,R*Math.min(1,4*Math.min(s,1-s))-(g[0]*A[0]+g[1]*A[1]+g[2]*A[2])); // au moins hors du brut, le long de l'outil
+      P.push({x:g[0]+C[0]+A[0]*h,y:g[1]+C[1]+A[1]*h,z:g[2]+C[2]+A[2]*h,r:1,ln:p.ln,t:p.t,f:0,dw:k===1?p.dw:0,a:1,ax:A,pl:p.pl,pv:1});
+    }
+    p.dw=0;
+  };
   const pause=function(s2){ // attente sur place (temporisation, changement d'outil) ; position encore inconnue : comptée au premier point
     if(!(s2>0)||mc.incl)return;
     if(!P.length||mc.x===null||mc.y===null||mc.z===null){ attente+=s2; return; }
-    P.push(Object.assign({},P[P.length-1],{ln:mc.ln,t:mc.T,r:0,dw:s2,a:1}));
+    P.push(Object.assign({},P[P.length-1],{ln:mc.ln,t:mc.T,r:0,dw:s2,a:1,pv:0}));
   };
   const avance=function(){ return mc.fTour?mc.F*mc.S:mc.F; };
   const coupe=function(){
@@ -119629,9 +119740,10 @@ function pupMachine(texte,opt){
     // déplacement droit ; les axes encore inconnus prennent la cote d'arrivée (aucun trajet inventé)
     const nx=X===null?mc.x:X,ny=Y===null?mc.y:Y; let nz=Z===null?mc.z:Z;
     const pos=mc.x!==null&&mc.y!==null&&mc.z!==null;
-    mc.x=nx; mc.y=ny; mc.z=nz;
+    const z0=mc.z; mc.x=nx; mc.y=ny; mc.z=nz; mc.enHaut=false;
     if(mc.x===null||mc.y===null)return;
-    if(mc.z===null){ mc.z=zHaut; note('att','position','Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue','z'); }
+    if(mc.z===null){ mc.z=mc.zHaut; note('att','position','Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue','z'); }
+    if(!pos&&mc.pivot&&z0!==null&&z0>mc.z){ const z=mc.z; mc.z=z0; pt(1,0); mc.z=z; pt(r,avance()); if(!r)coupe(); return; } // après un pivotement : la descente est montrée et contrôlée
     if(!pos){ pt(1,0); if(!r)note('att','position','Le premier déplacement est en avance : point de départ inconnu','d'); if(!r)coupe(); return; }
     if(!r)coupe();
     pt(r,avance());
@@ -119661,7 +119773,8 @@ function pupMachine(texte,opt){
     if(Object.keys(wcsVus).length>1)note('att','origine','Plusieurs origines ('+Object.keys(wcsVus).join(', ')+') : toutes montrées sur la même pièce','w');
   };
   const haut=function(){ // la machine monte (changement d'outil, cote machine) : la fraise est montrée au-dessus, X Y gardés
-    if(mc.x!==null&&mc.y!==null){ mc.z=Math.max(zHaut,mc.z===null?-1/0:mc.z); pt(1,0,1); return true; }
+    mc.enHaut=true;
+    if(mc.x!==null&&mc.y!==null){ mc.z=Math.max(mc.zHaut,mc.z===null?-1/0:mc.z); pt(1,0,1); return true; }
     return false;
   };
   const sigVars=function(){ return Object.keys(vars).map(function(k){ return k+vars[k]; }).join(); };
@@ -119682,9 +119795,9 @@ function pupMachine(texte,opt){
   };
   const rend=function(){
     if(mc.fin===null){ mc.ln=Math.max(0,lignes.length-1); if(P.length)note('att','fin','Le programme se termine sans M30','fin'); }
-    return {cn:mc.siemens?'siemens':'fagor',lignes:lignes,P:P,bl:bl,etats:etats,soucis:soucis,fin:mc.fin,arrets:arrets,vars:vars};
+    return {cn:mc.siemens?'siemens':'fagor',lignes:lignes,P:P,bl:bl,etats:etats,soucis:soucis,fin:mc.fin,arrets:arrets,vars:vars,plans:plans};
   };
-  return Object.assign(mc,{lignes:lignes,P:P,bl:bl,arrets:arrets,vars:vars,zHaut:zHaut,note:note,etat:etat,pt:pt,pause:pause,coupe:coupe,va:va,arc:arc,
+  return Object.assign(mc,{lignes:lignes,P:P,bl:bl,arrets:arrets,vars:vars,plans:plans,note:note,etat:etat,pt:pt,pause:pause,coupe:coupe,va:va,arc:arc,
     origine:origine,haut:haut,sigVars:sigVars,finBloc:finBloc,trop:trop,rend:rend});
 }
 function pupLire(texte,opt){
@@ -119950,7 +120063,7 @@ function pupsMessage(t,vars){
 }
 function pupLireSiemens(texte,opt){
   opt=opt||{};
-  const mc=pupMachine(texte,opt),lignes=mc.lignes,vars=mc.vars,zHaut=mc.zHaut,note=mc.note,va=mc.va,pause=mc.pause;
+  const mc=pupMachine(texte,opt),lignes=mc.lignes,vars=mc.vars,note=mc.note,va=mc.va,pause=mc.pause;
   mc.siemens=true; mc.hscNom='CYCLE832';
   let dec=[0,0,0],modal=null,xMach=false,etiq=null,brut=null,struct=null;
   const AX=['X','Y','Z'];
@@ -119994,7 +120107,56 @@ function pupLireSiemens(texte,opt){
   /* ----- mouvements ----- */
   const incline=function(v){ // plan incliné (CYCLE800, axes A B C) : trajet non montré jusqu'au retour à plat
     if(v&&!mc.incl){ mc.incl=true; }
-    else if(!v&&mc.incl){ mc.incl=false; const p=mc.P[mc.P.length-1]; mc.x=p?p.x:null; mc.y=p?p.y:null; mc.z=p?zHaut:null; }
+    else if(!v&&mc.incl){ mc.incl=false; const p=mc.P[mc.P.length-1],q=p&&!p.pl&&!mc.plan3; mc.x=q?p.x:null; mc.y=q?p.y:null; mc.z=p?mc.zHaut:null; }
+  };
+  /* ----- plan incliné du CYCLE800 (V1.38.0) -----
+     CYCLE800(FR, TC, ST, MODE, X0, Y0, Z0, A, B, C, X1, Y1, Z1, DIR, …) : décalage X0 Y0 Z0, trois rotations l'une après
+     l'autre autour des axes tournés, puis décalage X1 Y1 Z1. MODE dit l'axe de chaque angle, deux bits par angle
+     (1 = X, 2 = Y, 3 = Z) : 27 = Z, Y, X (ConceptCAD et posts Fusion), 57 = X, Y, Z. ST = 1 : ajouté au plan courant. */
+  let base={X:[1,0,0],Y:[0,1,0],Z:[0,0,1],o:[0,0,0]};
+  const zHaut0=mc.zHaut;
+  const tourne=function(F,ax,deg){ // F tourné de deg autour de SON axe ax
+    const c=PUP_FONCS.COS(deg),s=PUP_FONCS.SIN(deg),L=['X','Y','Z'],u=F[L[(ax+1)%3]],v=F[L[(ax+2)%3]],G={o:F.o};
+    G[L[ax]]=F[L[ax]];
+    G[L[(ax+1)%3]]=u.map(function(x,k){ return x*c+v[k]*s; }); G[L[(ax+2)%3]]=v.map(function(x,k){ return x*c-u[k]*s; });
+    return G;
+  };
+  const decale=function(F,d){ return {X:F.X,Y:F.Y,Z:F.Z,o:F.o.map(function(v,k){ return v+d[0]*F.X[k]+d[1]*F.Y[k]+d[2]*F.Z[k]; })}; };
+  const pareil=function(A,B){ return ['X','Y','Z','o'].every(function(k){ return A[k].every(function(v,i){ return Math.abs(v-B[k][i])<(k==='o'?1e-6:1e-7); }); }); };
+  const PLAT={X:[1,0,0],Y:[0,1,0],Z:[0,0,1],o:[0,0,0]};
+  const incliner=function(a){
+    // rend false si l'écriture n'est pas comprise (signalée par l'appelant)
+    const v=function(k){ return num(a,k)||0; };
+    let F=PLAT;
+    if(a.length){
+      const mode=v(3),ang=[v(7),v(8),v(9)];
+      if(Math.floor(v(2))%10===1)F=base;
+      F=decale(F,[v(4)*mc.pouce,v(5)*mc.pouce,v(6)*mc.pouce]);
+      for(let k=0;k<3;k++){ if(Math.abs(ang[k])<1e-9)continue;
+        const ax=(mode>>(2*k))&3; if(mode>>6||!ax)return false;
+        F=tourne(F,ax-1,ang[k]); }
+      F=decale(F,[v(10)*mc.pouce,v(11)*mc.pouce,v(12)*mc.pouce]);
+    }
+    if(pareil(F,base)){ return true; }
+    const axeChange=['X','Z'].some(function(l){ return F[l].some(function(z,k){ return Math.abs(z-base[l][k])>1e-6; }); });
+    const ici=!axeChange&&mc.x!==null&&mc.y!==null&&mc.z!==null?pupPlanDe(F,pupPlanVers(base,mc)):null; // seule l'origine change : la fraise ne bouge pas
+    if(axeChange){
+      if(a[13]!==undefined&&a[13]!==''&&v(13)===0)note('att','plan','CYCLE800 avec _DIR 0 : le plateau ne tourne pas, il manque −1 ou 1','dir');
+      // FR (1er argument) de 1 à 5 : le cycle dégage lui-même la fraise avant de tourner
+      if(!(v(0)>=1&&v(0)<=5)&&!mc.enHaut&&mc.z!==null&&!mc.incl&&isFinite(+opt.zHaut)&&mc.z<mc.zHaut-1e-6)
+        note(mc.z<mc.zHaut-100-1e-6?'err':'att','position','Pivotement du plateau (CYCLE800) sans remonter la fraise : elle est à Z'+pupFr(mc.z)+', la pièce ou le bridage peuvent la toucher','piv');
+    }
+    base=F;
+    let i=pareil(F,PLAT)?0:mc.plans.findIndex(function(p){ return p&&pareil(p,F); });
+    if(i<0){ i=mc.plans.length; mc.plans.push(F); }
+    mc.plan3=i;
+    // tout en haut dans ce plan : 100 mm au-dessus du coin du brut le plus haut le long de l'outil
+    const B=opt.boite; mc.zHaut=zHaut0;
+    if(i&&B){ let m=-1/0; [B.x0,B.x1].forEach(function(x){ [B.y0,B.y1].forEach(function(y){ [B.z0,B.z1].forEach(function(z){ m=Math.max(m,pupPlanDe(F,{x:x,y:y,z:z}).z); }); }); }); mc.zHaut=m+100; }
+    // les cotes X Y de la fraise dans le nouveau plan ne sont pas connues : elles viendront du prochain déplacement
+    if(ici){ mc.x=ici.x; mc.y=ici.y; mc.z=ici.z; return true; }
+    mc.x=null; mc.y=null; mc.z=mc.zHaut; mc.pivot=axeChange; mc.enHaut=true; xMach=true;
+    return true;
   };
   const num=function(a,k){ // argument numérique k d'un cycle : null = laissé vide
     if(a[k]===undefined||a[k]==='')return null;
@@ -120065,11 +120227,9 @@ function pupLireSiemens(texte,opt){
     const m=/^CYCLE(\d+)$/.exec(nom),n=m?+m[1]:0;
     if(n===81||n===82||n===83||n===84||n===85||n===86||n===89){ if(sm)modal={n:n,a:a}; else cycle({n:n,a:a}); return true; }
     if(n===800){
-      const v=[7,8,9].map(function(k){ return num(a,k)||0; }),o=[4,5,6,10,11,12].some(function(k){ return Math.abs(num(a,k)||0)>1e-9; });
-      const pente=a.length>0&&v.some(function(x){ return Math.abs(x)>1e-9; });
-      if(o)note('err','plan','CYCLE800 avec un décalage d’origine : pas encore simulé, la suite peut différer de la machine','800o');
-      if(pente)note('err','plan','Plan incliné (CYCLE800) : pas encore simulé, le trajet n’est ni montré ni contrôlé jusqu’au retour à plat','800');
-      incline(pente); return true;
+      if(incliner(a)){ incline(false); return true; }
+      note('err','plan','CYCLE800 en mode '+a[3]+' : écriture des angles pas encore simulée, le trajet n’est ni montré ni contrôlé jusqu’au prochain plan','800');
+      incline(true); return true;
     }
     if(n===832){ const t=a.length?num(a,0):0; mc.hsc=t>0; return true; }
     if(nom==='MSG'){ mc.msg=pupsMessage(a.join(','),vars); return true; }
@@ -120191,7 +120351,7 @@ function pupLireSiemens(texte,opt){
       if(mc.Tpret===null)note('att','outil','M06 sans numéro d’outil T','m6'); else mc.T=mc.Tpret;
       mc.sens=0; mAvant.forEach(function(v){ mc.sens=v===3?1:-1; });
       if(dNeuf===null)mc.d0=false; // nouvel outil : son arête D1
-      if(!mc.haut())mc.z=zHaut; // en haut, X Y pas encore connus
+      if(!mc.haut())mc.z=mc.zHaut; // en haut, X Y pas encore connus
       pause(+opt.chgt);
     }
     appels.forEach(function(f){ if(!sm||!modal)f(); });
@@ -120202,9 +120362,9 @@ function pupLireSiemens(texte,opt){
     if(g4){ const d=f4!==null?f4:s4!==null&&mc.S>0?s4*60/mc.S:0; if(d>0)pause(d); else note('att','inconnu','G4 sans durée (F ou S)','g4'); }
     else if(supa){
       // cote machine : la hauteur de la pièce dans la machine n'est pas connue, la fraise est montrée au-dessus
-      if((V.X!==undefined||V.Y!==undefined)&&V.Z===undefined&&mc.z!==null&&!mc.incl&&isFinite(+opt.zHaut)&&mc.z<zHaut-100-1e-6)
+      if((V.X!==undefined||V.Y!==undefined)&&V.Z===undefined&&mc.z!==null&&!mc.incl&&isFinite(+opt.zHaut)&&mc.z<mc.zHaut-100-1e-6)
         note('err','position','Déplacement machine en X Y (SUPA) sans remontée : la fraise est encore à Z'+pupFr(mc.z)+', sous le dessus du brut','sxy');
-      if(V.Z!==undefined&&!mc.incl&&!mc.haut())mc.z=zHaut;
+      if(V.Z!==undefined&&!mc.incl&&!mc.haut())mc.z=mc.zHaut;
       if(V.X!==undefined||V.Y!==undefined)xMach=true;
     }else if(mvt||((V.I!==undefined||V.J!==undefined)&&(mc.mode===2||mc.mode===3))){
       const A=function(l){ // cote d'arrivée : absolue (G90, AC) ou ajoutée (G91, IC) ; null = axe non écrit
@@ -120219,7 +120379,7 @@ function pupLireSiemens(texte,opt){
         if(xMach&&(X!==null||Y!==null)){
           if(mc.mode===0&&Z!==null&&mc.z!==null&&Z<mc.z-1e-6&&!mc.incl)
             note('att','position','Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau','biais');
-          else if(mc.mode===0&&Z===null&&mc.z!==null&&mc.z<zHaut-1e-6&&!mc.incl)
+          else if(mc.mode===0&&Z===null&&mc.z!==null&&mc.z<mc.zHaut-1e-6&&!mc.incl)
             note('att','position','Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau','biais2');
           xMach=false;
         }
@@ -120338,7 +120498,8 @@ function pupOutil(setup,num){
 function pupOptions(setup,saisies){
   // hauteur montrée quand la machine part changer d'outil : 100 mm au-dessus du brut
   const s=faoStock(),O=faoOriginPoint(setup);
-  return {zHaut:(faoStockValid(s)?+s.z1-O[2]:0)+100,chgt:isFinite(+setup.toolChg)&&+setup.toolChg>=0?+setup.toolChg:30,saisies:saisies||{}};
+  const boite=faoStockValid(s)?{x0:+s.x0-O[0],x1:+s.x1-O[0],y0:+s.y0-O[1],y1:+s.y1-O[1],z0:+s.z0-O[2],z1:+s.z1-O[2]}:null; // brut, dans le repère du programme
+  return {boite:boite,zHaut:(faoStockValid(s)?+s.z1-O[2]:0)+100,chgt:isFinite(+setup.toolChg)&&+setup.toolChg>=0?+setup.toolChg:30,saisies:saisies||{}};
 }
 function pupSequence(R,setup){
   const O=faoOriginPoint(setup),n=R.P.length,vR=faoRapide(setup);
@@ -120357,7 +120518,7 @@ function pupSequence(R,setup){
     const E=R.etats[b.e],cle=E.T+'|'+E.msg;
     if(cle!==sCle){ sCle=cle; sec={type:'pupitre',name:E.msg||(E.T===null?'':'T'+E.T)}; } // une « opération » = même outil, même message
     for(;i<=b.p;i++){
-      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:null};
+      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:p.ax||null,pv:p.pv||0};
       if(pv){
         const L=Math.hypot(c.x-pv.x,c.y-pv.y,c.z-pv.z),v=p.r?vR:p.f;
         t+=L/((v>0?v:600)/60); len+=L;
@@ -120405,8 +120566,10 @@ function pupSoucisTrajet(R,q,setup,regl){
   const G=regl||pupReglages();
   ['x','y','z'].forEach(function(a,ia){
     const m0=G[a][0],m1=G[a][1]; if(m0===null||m1===null||!(m1>m0))return;
+    if(R.P.some(function(p){ return p.pl; })&&!L.some(function(o){ return o.k==='course'&&o.g==='att'; }))
+      L.push({ln:R.P.filter(function(p){ return p.pl; })[0].ln,g:'att',k:'course',x:'Courses non contrôlées sur les plans inclinés : les axes de la machine n’y suivent plus X Y Z',n:1,p:R.P.findIndex(function(p){ return p.pl; })});
     let lo=-1,hi=-1; const org=ia<2?G.o[ia]:null; let hors=null,nb=0;
-    R.P.forEach(function(p,i){ if(p.a)return;
+    R.P.forEach(function(p,i){ if(p.a||p.pl)return;
       if(lo<0||p[a]<R.P[lo][a])lo=i; if(hi<0||p[a]>R.P[hi][a])hi=i;
       if(org!==null){ const v=org+p[a],d=v<m0?m0-v:v>m1?v-m1:0; if(d>1e-6){ nb++; if(!hors)hors={i:i,d:d}; else hors.d=Math.max(hors.d,d); } }
     });
@@ -120507,7 +120670,8 @@ function pupPoint(p,t){
   const q=p.q; if(!q||!q.pts.length)return null;
   const i=pupPointA(q,t),b=q.pts[i],a=i?q.pts[i-1]:b,t0=i?q.times[i-1]:0,t1=q.times[i];
   const f=t1>t0?Math.max(0,Math.min(1,(t-t0)/(t1-t0))):1;
-  return {i:i,x:a.x+(b.x-a.x)*f-p.O[0],y:a.y+(b.y-a.y)*f-p.O[1],z:a.z+(b.z-a.z)*f-p.O[2]};
+  // plan incliné : cotes dans ce plan, comme l'écran de la machine
+  return Object.assign({i:i},pupPlanDe(p.R.plans[p.R.P[i].pl||0],{x:a.x+(b.x-a.x)*f-p.O[0],y:a.y+(b.y-a.y)*f-p.O[1],z:a.z+(b.z-a.z)*f-p.O[2]}));
 }
 function pupAvance(p,dt){
   // avance de dt secondes réelles ; s'arrête à la fin d'un bloc s'il le faut. Rend true si quelque chose a bougé.
@@ -120845,7 +121009,7 @@ function pupMaj(tout){
   pupTxt('tps',pupTemps(p.t)); pupTxt('tot',pupTemps(T));
   if(b){
     // état affiché : celui du bloc en cours, une fois ses mots lus
-    const E=R.etats[b.e],q=pupPoint(p,p.t),pt=q?R.P[q.i]:null,c=b.p>=0?R.P[b.p]:null,f=function(v){ return v===undefined?'':(Math.abs(v)<0.0005?0:v).toFixed(3); };
+    const E=R.etats[b.e],q=pupPoint(p,p.t),pt=q?R.P[q.i]:null,c=b.p>=0?pupPlanDe(R.plans[R.P[b.p].pl||0],R.P[b.p]):null,f=function(v){ return v===undefined?'':(Math.abs(v)<0.0005?0:v).toFixed(3); };
     ['X','Y','Z'].forEach(function(A){ const a=A.toLowerCase(); pupTxt('c'+A,c?f(c[a]):'—'); pupTxt('a'+A,c&&q?f(q[a]):'—'); pupTxt('r'+A,c&&q?f(c[a]-q[a]):'—'); });
     pupTxt('nl',(b.ln+1)+' / '+R.lignes.length);
     pupTxt('gm',E.M.join(' ')+'\n'+E.G.join(' '));
@@ -120899,6 +121063,8 @@ function pupListe(){
     if(p.R)ajoute('p',cc.length===3?'Courses X, Y et Z contrôlées.':'Courses non contrôlées sur tous les axes : renseignez-les avec F5.');
     if(p.R)ajoute('p','Non contrôlés : étau, brides, table et correcteurs de la machine. Le premier passage à vide reste indispensable.');
     if(p.R&&p.cn==='siemens')ajoute('p','Cotes machine (SUPA) : la fraise est montrée au-dessus de la pièce, sa vraie position n’est pas connue.');
+    if(p.R&&p.R.plans.length>1)ajoute('p','Plans inclinés : la pièce reste fixe à l’écran et la fraise s’incline ; sur la machine, c’est le plateau qui tourne.');
+    if(p.q&&faoMapsAxes(p.q.pts).length>=FAO_RM_MAX)ajoute('p','Plus de trois orientations inclinées : la matière enlevée n’est montrée que pour les trois premières. Le contrôle, lui, les prend toutes.');
   }else if(p.vue==='param'){
     const V=pupParams(p),N=Object.keys(V),peut=p.etat==='m0'||p.etat==='attente';
     ajoute('p',peut?'Tapez la valeur, puis Entrée : la suite du programme en tient compte.':'Les paramètres se changent pendant un arrêt M00 ou M01 du programme.');

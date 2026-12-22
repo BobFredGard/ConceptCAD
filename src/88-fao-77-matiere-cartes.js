@@ -16,7 +16,7 @@ const FAO_RM_MAX=4;
 function faoMapsAxes(pts){
   // orientations distinctes (axe outil, repère posage) des points inclinés du parcours
   const out=[],seen=new Set();
-  (pts||[]).forEach(function(p){const a=p&&p.ax;if(!a)return;
+  (pts||[]).forEach(function(p){const a=p&&p.ax;if(!a||p.pv)return; // pv : pivotement du plateau (pupitre), rien n'est taillé
     const k=a.map(function(v){return Math.round(v*1000)/1000;}).join(',');if(seen.has(k))return;seen.add(k);out.push(a.slice());});
   return out;
 }

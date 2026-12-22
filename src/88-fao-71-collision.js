@@ -13,7 +13,7 @@
    Rapides compris : un porte-outil qui traverse la matière en rapide est une collision.
    OPÉRATIONS INCLINÉES (3+2) — elles ne taillent pas cette carte (elle ne décrit que le
    dessus, vu selon le Z du posage) : leur contrôle se fait par points sur le contour du
-   porte-outil et reste indicatif (« à confirmer »).
+   porte-outil et reste indicatif (« à confirmer »). Au pupitre, elles sont contrôlées comme à plat (faoCollPlans).
    Lecture seule : aucun parcours, aucune clé de cache, aucun G-code n'est touché. */
 const FAO_COLL_TOL=0.05; // mm — interférence en dessous de laquelle on ne signale rien
 function faoToolUpper(t,holder){
@@ -200,6 +200,68 @@ function faoCollAtAx(g,up,P,A){
   }
   return best;
 }
+/* ----- V1.38.0 : plans inclinés contrôlés pour de vrai (pupitre) -----
+   Une carte de hauteurs par orientation d'outil, comme la simulation (src/88-fao-77) : l'outil y est vertical, il y
+   taille et s'y contrôle comme à plat. La matière est ce qui reste sous TOUTES les cartes : la carte de l'orientation
+   dit vite « rien » (elle n'oublie jamais de matière) ; un contact y est vérifié contre le brut et les autres cartes. */
+function faoCollPlans(g){ return {g:g,list:[g],byKey:{}}; }
+function faoCollPlanDe(Q,ax){
+  const k=faoMapKey(ax); let m=Q.byKey[k]; if(m)return m;
+  const g=Q.g,F=faoMapFrame(ax),B=[[g.ox,g.sx1],[g.oy,g.sy1],[g.oz,g.sz1]],lo=[1/0,1/0,1/0],hi=[-1/0,-1/0,-1/0],D=[F.U,F.V,F.A];
+  B[0].forEach(function(x){ B[1].forEach(function(y){ B[2].forEach(function(z){ D.forEach(function(d,i){ const v=x*d[0]+y*d[1]+z*d[2]; lo[i]=Math.min(lo[i],v); hi[i]=Math.max(hi[i],v); }); }); }); });
+  const p=Math.max(0.5,Math.sqrt((hi[0]-lo[0])*(hi[1]-lo[1])/60000)),nx=Math.max(1,Math.ceil((hi[0]-lo[0])/p)),ny=Math.max(1,Math.ceil((hi[1]-lo[1])/p)),nc=nx*ny;
+  const h=new Float32Array(nc),bas=lo[2]-1; // bas : colonne vide
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    // où la colonne sort de la boîte du brut
+    const u=lo[0]+(i+0.5)*p,v=lo[1]+(j+0.5)*p; let t0=-1/0,t1=1/0;
+    for(let k2=0;k2<3;k2++){ const o=u*F.U[k2]+v*F.V[k2],d=F.A[k2];
+      if(Math.abs(d)<1e-9){ if(o<B[k2][0]||o>B[k2][1])t1=-1/0; }
+      else{ const a=(B[k2][0]-o)/d,b=(B[k2][1]-o)/d; t0=Math.max(t0,Math.min(a,b)); t1=Math.min(t1,Math.max(a,b)); } }
+    h[j*nx+i]=t1>t0?t1:bas;
+  }
+  m={pas:p,pz:hi[2]-bas,nx:nx,ny:ny,nz:1,n:nc,ox:lo[0],oy:lo[1],oz:bas,alive:new Uint8Array(nc),h:h,nrm:null,wn:null,sx1:hi[0],sy1:hi[1],sz1:hi[2],full:hi[2],A:F.A,U:F.U,V:F.V};
+  faoCollBmBuild(m); Q.byKey[k]=m; Q.list.push(m); return m;
+}
+function faoCollLoc(m,P){ // repère du posage → repère de la carte
+  return m.A?{x:P.x*m.U[0]+P.y*m.U[1]+P.z*m.U[2],y:P.x*m.V[0]+P.y*m.V[1]+P.z*m.V[2],z:P.x*m.A[0]+P.y*m.A[1]+P.z*m.A[2]}:P;
+}
+function faoCollGlo(m,P){
+  return m.A?{x:P.x*m.U[0]+P.y*m.V[0]+P.z*m.A[0],y:P.x*m.U[1]+P.y*m.V[1]+P.z*m.A[1],z:P.x*m.U[2]+P.y*m.V[2]+P.z*m.A[2]}:P;
+}
+function faoCollBout(r,cr,tp){ // profil du bout de la fraise : cote depuis la pointe au rayon rho (comme faoCollCutAt)
+  const c=Math.min(Math.max(+cr||0,0),r),T=(tp&&tp.length>1)?tp:null;
+  return function(rho){ const u=rho-(r-c); return T?faoTipZAt(T,rho):(c>0&&u>0?c-Math.sqrt(Math.max(0,c*c-u*u)):0); };
+}
+function faoCollReste(Q,m,x,y,z){
+  // le point (repère de la carte m) est-il encore dans la matière pour le brut et les autres cartes ?
+  // Une autre carte taillée ne compte que si ses voisines à une maille le disent aussi : ses bords sont en escalier.
+  const P=faoCollGlo(m,{x:x,y:y,z:z}),g=Q.g;
+  if(P.x<g.ox||P.x>g.sx1||P.y<g.oy||P.y>g.sy1||P.z<g.oz||P.z>g.sz1)return false;
+  for(let k=0;k<Q.list.length;k++){
+    const c=Q.list[k]; if(c===m||(k&&!c.taille))continue; // jamais taillée : c'est la boîte, déjà vue
+    const L=faoCollLoc(c,P),e=c.taille?c.pas:0;
+    for(let q=0;q<(e?5:1);q++){
+      const i=Math.floor((L.x+(q===1?e:q===2?-e:0)-c.ox)/c.pas),j=Math.floor((L.y+(q===3?e:q===4?-e:0)-c.oy)/c.pas);
+      if(i<0||j<0||i>=c.nx||j>=c.ny){ if(q)continue; return false; }
+      if(L.z>c.h[j*c.nx+i]-1e-4)return false;
+    }
+  }
+  return true;
+}
+function faoCollVrai(Q,m,hit,x,y,z,r0,r1,prof,seuil){
+  // contact annoncé par la carte m seule : plus grande interférence avec la matière qui reste vraiment, ou null
+  if(!hit||(Q.list.length===1&&!m.A))return hit;
+  const p=m.pas,i0=Math.max(0,Math.floor((x-r1-m.ox)/p)),i1=Math.min(m.nx-1,Math.floor((x+r1-m.ox)/p));
+  const j0=Math.max(0,Math.floor((y-r1-m.oy)/p)),j1=Math.min(m.ny-1,Math.floor((y+r1-m.oy)/p));
+  let best=null;
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    const u=m.ox+(i+0.5)*p,v=m.oy+(j+0.5)*p,rho=Math.hypot(u-x,v-y); if(rho>r1||rho<=r0)continue;
+    const top=m.h[j*m.nx+i]; if(top<=m.oz)continue;
+    const zr=prof(rho),bas=z+zr,mini=best?best.d:seuil;
+    for(let w=top-1e-3;w-bas>mini;w-=p)if(faoCollReste(Q,m,u,v,w)){ best={d:w-bas,zr:zr}; break; }
+  }
+  return best?{d:best.d,part:hit.part==='cut'?'cut':best.zr>=prof.zHold-1e-6?'holder':'shank'}:null;
+}
 function faoCollisionCheck(setup,seq){
   const I=faoCollisionIt(setup,seq); let k=I.next(); while(!k.done)k=I.next(); return k.value;
 }
@@ -229,40 +291,49 @@ function* faoCollisionIt(setup,seq){
     if(approx)res.approx=true;
   };
   const step=Math.max(1,g.pas);
+  // pupitre : cartes par orientation dès qu'un point est incliné ; sinon rien ne change
+  const Q=b.gr&&b.pts.some(function(p){ return p.ax&&!p.pv; })?faoCollPlans(g):null;
+  const profs=new Map(),profDe=function(up){ let f=profs.get(up); if(!f){ f=function(rho){ return faoUpperZAt(up,rho); }; f.zHold=up.zHold; profs.set(up,f); } return f; };
   for(let i=0;i+1<b.pts.length;i++){
     if(i%1000===999)yield i/b.pts.length;
-    const a=b.pts[i],c=b.pts[i+1];
+    let a=b.pts[i],c=b.pts[i+1],ax=c.ax||null;
     const up=upOf(b.tl[i+1]);
-    const ax=c.ax||null;
+    if(Q&&c.pv)continue; // le plateau tourne, fraise dégagée
+    const m=Q&&ax?faoCollPlanDe(Q,ax):g;
+    if(m!==g){ const A=faoCollLoc(m,a),C=faoCollLoc(m,c); a={x:A.x,y:A.y,z:A.z}; c={x:C.x,y:C.y,z:C.z,r:c.r}; ax=null; }
+    const vrai=function(h,P){ return !Q||!h?h:faoCollVrai(Q,m,h,P.x,P.y,P.z,up.rCut+m.pas,up.rMax,profDe(up),FAO_COLL_TOL); };
     const L=Math.hypot(c.x-a.x,c.y-a.y,c.z-a.z);
     const n=Math.max(1,Math.ceil(L/step));
     const r=((isFinite(b.dd[i+1])&&b.dd[i+1]>0)?b.dd[i+1]:10)/2;
     // V1.5.31 : rapide de la partie coupante dans la matière (casse d'outil) — hors 3 tailles et inclinées
     // pupitre : une remontée droite n'entre jamais plus dans la matière (suite d'un rapide déjà signalé)
-    const monte=b.gr&&c.x===a.x&&c.y===a.y&&c.z>=a.z;
-    if(c.r&&!ax&&!monte&&Math.min(a.z,c.z)<g.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
-      const nc=Math.max(1,Math.ceil(L/Math.max(0.25,g.pas*0.5)));
+    const monte=b.gr&&(m===g?c.x===a.x&&c.y===a.y:Math.abs(c.x-a.x)+Math.abs(c.y-a.y)<1e-6)&&c.z>=a.z;
+    if(c.r&&!ax&&!monte&&Math.min(a.z,c.z)<m.full-0.2&&!(b.tp[i+1]&&b.tp[i+1].slot)){
+      const nc=Math.max(1,Math.ceil(L/Math.max(0.25,m.pas*0.5)));
       let h1=null; // pupitre : tout le rapide est lu, pour donner sa vraie profondeur
-      for(let s=1;s<=nc;s++){const f=s/nc,Q={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
-        const hc=faoCollCutAt(g,r,b.cr[i+1]||0,Q.x,Q.y,Q.z,b.tp[i+1]);if(hc&&!b.gr){note(i,f,Q,hc,false);break;}
-        if(hc){ if(!h1)h1={f:f,Q:Q,d:hc.d}; else h1.d=Math.max(h1.d,hc.d); }}
-      if(h1)note(i,h1.f,h1.Q,{d:h1.d,part:'cut'},false);
+      for(let s=1;s<=nc;s++){const f=s/nc,W={x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f,z:a.z+(c.z-a.z)*f};
+        let hc=faoCollCutAt(m,r,b.cr[i+1]||0,W.x,W.y,W.z,b.tp[i+1]);
+        if(hc&&Q)hc=faoCollVrai(Q,m,hc,W.x,W.y,W.z,-1,r-1.5*m.pas,faoCollBout(r,b.cr[i+1]||0,b.tp[i+1]),0.2);
+        if(hc&&!b.gr){note(i,f,W,hc,false);break;}
+        if(hc){ if(!h1)h1={f:f,Q:W,d:hc.d}; else h1.d=Math.max(h1.d,hc.d); }}
+      if(h1)note(i,h1.f,faoCollGlo(m,h1.Q),{d:h1.d,part:'cut'},false);
     }
     // tout le segment au-dessus du brut : rien à contrôler (la taille se fait d'un seul coup)
-    const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=g.full);
+    const far=!up||(!ax&&Math.min(a.z,c.z)+up.pts[0][1]>=m.full);
+    if(!c.r&&!ax)m.taille=true;
     if(far||ax){
-      if(!c.r&&!ax)faoCollCarve(g,a.x,a.y,a.z,c.x,c.y,c.z,r,b.cr[i+1]||0,b.tp[i+1]);
+      if(!c.r&&!ax)faoCollCarve(m,a.x,a.y,a.z,c.x,c.y,c.z,r,b.cr[i+1]||0,b.tp[i+1]);
       if(!ax||!up)continue;
     }
     for(let s=0;s<n;s++){
       const f0=s/n,f1=(s+1)/n;
       const P={x:a.x+(c.x-a.x)*f0,y:a.y+(c.y-a.y)*f0,z:a.z+(c.z-a.z)*f0};
-      const Q={x:a.x+(c.x-a.x)*f1,y:a.y+(c.y-a.y)*f1,z:a.z+(c.z-a.z)*f1};
-      if(ax){ const hx=faoCollAtAx(g,up,Q,ax); if(hx)note(i,f1,Q,hx,true); continue; }
+      const W={x:a.x+(c.x-a.x)*f1,y:a.y+(c.y-a.y)*f1,z:a.z+(c.z-a.z)*f1};
+      if(ax){ const hx=faoCollAtAx(g,up,W,ax); if(hx)note(i,f1,W,hx,true); continue; }
       // le porte-outil arrive AVANT la fraise sur la matière qui est devant : contrôle, puis taille
-      const h0=(s===0)?faoCollAt(g,up,P.x,P.y,P.z):null; if(h0)note(i,f0,P,h0,false);
-      if(!c.r)faoCollCarve(g,P.x,P.y,P.z,Q.x,Q.y,Q.z,r,b.cr[i+1]||0,b.tp[i+1]);
-      const h1=faoCollAt(g,up,Q.x,Q.y,Q.z); if(h1)note(i,f1,Q,h1,false);
+      const h0=(s===0)?vrai(faoCollAt(m,up,P.x,P.y,P.z),P):null; if(h0)note(i,f0,faoCollGlo(m,P),h0,false);
+      if(!c.r)faoCollCarve(m,P.x,P.y,P.z,W.x,W.y,W.z,r,b.cr[i+1]||0,b.tp[i+1]);
+      const h1=vrai(faoCollAt(m,up,W.x,W.y,W.z),W); if(h1)note(i,f1,faoCollGlo(m,W),h1,false);
     }
   }
   res.ms=Date.now()-t0;

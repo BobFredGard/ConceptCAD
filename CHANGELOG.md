@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1145 versions**, de `2026-09-28b` à `V1.37.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1146 versions**, de `2026-09-28b` à `V1.38.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13466,3 +13466,15 @@ Fred, pendant la livraison de V1.36.1 : « pourquoi ne pas reprendre que le test
 - **Cause** : `npm run livrer` relancé après un essai rouge refaisait les 541 suites (9 min) et tous les essais navigateur (13 min), même quand seul le fichier de l'essai avait changé.
 - **Correctif** (`tests/reprise.cjs`) : la livraison note chaque suite verte avec l'empreinte du code. Relancée, elle ne refait que les suites rouges, celles dont le fichier a changé et celles qui les nomment ; côté navigateur, les essais restés rouges et les fichiers d'essai modifiés. Le moindre autre fichier modifié (application, document, aide des tests), ou 24 h passées : tout est refait. `--tout` force tout. Hors livraison (`npm test`, `npm run ci`), rien ne change.
 - **Test** : `test_reprise_livraison`, les vrais lanceurs sur un dépôt jetable avec un faux Playwright. L'application ne change pas.
+
+## V1.38.0 - Pupitre Siemens : plans inclinés (3+2)
+
+Fred, à la proposition d'attaquer les plans inclinés dans le pupitre Siemens : « Oui ».
+
+- **Lecteur** : CYCLE800 joué (angles axe par axe selon MODE, décalages avant et après rotation, plan ajouté ST = 1, retour à plat) ; les points restent dans le repère de la pièce avec l'axe de l'outil, l'écran montre les cotes du plan incliné. Pivotement montré autour de la pièce. Autres écritures des angles, axes A B C et TRAORI : dits, pas simulés.
+- **Contrôle** (`faoCollPlans`, 88-fao-71-collision) : au pupitre, une carte de matière par orientation, toutes contrôlées ; un contact est vérifié contre le brut et ce que les autres orientations ont déjà enlevé. Rapides de la fraise compris. Sans plan incliné, contrôle inchangé ; bouton « Collisions » de la simulation inchangé.
+- **Signalé en plus** : plateau tourné sans remonter la fraise, _DIR 0, courses non contrôlées en incliné.
+- **Limites** : matière montrée pour trois orientations inclinées au plus (limite de la simulation) ; plateau, étau et tête non contrôlés.
+- **Trouvé, non modifié** : en 3+2, après le pivotement, le programme passe d'abord par la fin de l'opération précédente, au plan de dégagement du posage. Si ce plan est plus haut que le retrait mais plus bas que le rayon de la fraise, elle entre dans la pièce en rapide. Rien avec 100 mm (valeur par défaut). Le pupitre le signale.
+- Tests : test_fao_pupitre_siemens (63 contrôles ; programme à cinq orientations relu, écart au parcours d'origine sous 0,003 mm).
+- Fichiers : 88-fao-71-collision, 88-fao-77-matiere-cartes, 89-fao-pupitre-10-lecteur, 89-fao-pupitre-12-siemens, 89-fao-pupitre-20-controle, 89-fao-pupitre-30-interface, 02-langue-en.

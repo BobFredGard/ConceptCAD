@@ -11980,8 +11980,6 @@ Cycle de perçage sans position X Y connue	Drilling cycle without a known X Y po
 {} : première profondeur nulle	{}: first depth is zero
 CYCLE84 sans pas de filetage	CYCLE84 without a thread pitch
 CYCLE84 avec brise-copeaux : simulé en une seule passe	CYCLE84 with chip breaking: simulated in one pass
-CYCLE800 avec un décalage d’origine : pas encore simulé, la suite peut différer de la machine	CYCLE800 with an origin shift: not simulated yet, what follows may differ from the machine
-Plan incliné (CYCLE800) : pas encore simulé, le trajet n’est ni montré ni contrôlé jusqu’au retour à plat	Tilted plane (CYCLE800): not simulated yet, the path is neither shown nor checked until it returns to flat
 Sous-programme {} : absent de ce fichier, pas simulé — la suite peut différer de la machine	Subprogram {}: not in this file, not simulated — what follows may differ from the machine
 {} ({}) : pas encore simulé, la suite peut différer de la machine	{} ({}): not simulated yet, what follows may differ from the machine
 G500 : origine pièce annulée, les cotes partent de l’origine de base de la machine	G500: part origin cancelled, coordinates start from the machine’s base origin
@@ -12000,6 +11998,12 @@ G4 sans durée (F ou S)	G4 without a duration (F or S)
 Déplacement machine en X Y (SUPA) sans remontée : la fraise est encore à Z{}, sous le dessus du brut	Machine move in X Y (SUPA) without retracting: the cutter is still at Z{}, below the top of the stock
 Descente en Z dans le même bloc que X Y, en revenant d’une position machine (SUPA) : la fraise arrive en biais, attention aux brides et à l’étau	Z descent in the same block as X Y, coming back from a machine position (SUPA): the cutter arrives at an angle, watch the clamps and the vice
 Traversée en X Y après la descente en Z, en revenant d’une position machine (SUPA) : attention aux brides et à l’étau	Crossing in X Y after the Z descent, coming back from a machine position (SUPA): watch the clamps and the vice
+CYCLE800 en mode {} : écriture des angles pas encore simulée, le trajet n’est ni montré ni contrôlé jusqu’au prochain plan	CYCLE800 in mode {}: this way of writing the angles is not simulated yet, the path is neither shown nor checked until the next plane
+CYCLE800 avec _DIR 0 : le plateau ne tourne pas, il manque −1 ou 1	CYCLE800 with _DIR 0: the table does not turn, −1 or 1 is missing
+Pivotement du plateau (CYCLE800) sans remonter la fraise : elle est à Z{}, la pièce ou le bridage peuvent la toucher	Table swivel (CYCLE800) without retracting the cutter: it is at Z{}, the part or the clamping may hit it
+Courses non contrôlées sur les plans inclinés : les axes de la machine n’y suivent plus X Y Z	Travels not checked on tilted planes: the machine axes no longer follow X Y Z there
+Plans inclinés : la pièce reste fixe à l’écran et la fraise s’incline ; sur la machine, c’est le plateau qui tourne	Tilted planes: the part stays still on screen and the cutter tilts; on the machine, the table turns
+Plus de trois orientations inclinées : la matière enlevée n’est montrée que pour les trois premières. Le contrôle, lui, les prend toutes	More than three tilted orientations: removed material is shown only for the first three. The check covers all of them
 Mot K sans effet dans un arc du plan G17	Word K has no effect in a G17 arc
 Saut vers {} : étiquette introuvable	Jump to {}: label not found
 IF sans ENDIF	IF without ENDIF
