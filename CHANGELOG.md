@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1127 versions**, de `2026-09-28b` à `V1.35.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1128 versions**, de `2026-09-28b` à `V1.35.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13267,3 +13267,11 @@ Fred : « oui » (à « Voulez-vous que je corrige la descente en rapide de l'op
 - Avant chaque passe, le rapide descendait jusqu'à 0,5 mm au-dessus de la pièce finie, sans compter la matière laissée par l'ébauche : le flanc de la boule y entrait en rapide (« Malaxeur Retard » : ≈ 1 mm, signalé par `npm run surete` depuis le 05/12). Correctif : `faoPlongeesSurBrut` (88-fao-57) arrête chaque descente verticale en rapide 0,5 mm au-dessus de la matière restante sous la fraise (carte du brut restant, forme de l'outil) ; le mouvement suivant, déjà à l'avance d'entrée, finit la descente. Les passes ne changent pas.
 - La géodésique dépend donc des opérations d'avant, même hors « brut restant » : marqueur `plongee-brut` dans sa clé, ces opérations montrent ⚠ une fois.
 - Tests : test_fao_plongee_brut (nouveau, inscrit). Fichiers : 88-fao-57-brut-restant, 88-fao-50-caches-dispatch, manuel Usinage.
+
+## V1.35.3 - README et manuel à jour pour V1.34 et V1.35 (22/12/2026)
+
+Fred : « Il faut penser à mettre à jour le Readme et à chaque fois! ».
+
+- README : paragraphe « V1.34 et V1.35 » dans la vitrine (thèmes cartoon, grande passe de vérification).
+- Manuel : Fonctions 3D (coque du Maillage, tôlerie et déplié), Plan (cote perdue, textes non traduits), Fichiers (gros STEP), Rendu (Vitrine après une sortie de veille).
+- Aucun changement du programme.

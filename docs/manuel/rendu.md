@@ -4,6 +4,7 @@
 
 Une image soignée de la pièce ou de l'assemblage, en **1920×1080 ou 4K**, enregistrée en PNG. L'atelier a sa propre scène : la vue CAO n'est jamais touchée. Ses réglages servent aussi au **rendu direct** de la vue CAO / FAO.
 - **Vitrine** (bouton en haut du panneau) : une vue de catalogue en un clic — lumière douce, fond clair en halo, grande ombre floue au sol, sans arêtes. Le réglage **Contact** (Fond et sol) dose cette ombre floue. **Vitrine brillante**, à côté : la même avec des reflets nets sur la pièce et son reflet au sol. **Revenir à mes réglages** rend les vôtres. Les deux existent aussi dans la vue 3D : ⚙ Réglages de vue, liste Environnement.
+  - Après une sortie de veille ou un pilote graphique relancé, ombres et reflets se refont d'eux-mêmes (V1.35.1).
 - **Deux moteurs**, tous deux sur la carte graphique :
   - **Rapide** : l'image s'affine passe après passe, quelques secondes ;
   - **Lancer de rayons** (three-gpu-pathtracer) : lumière renvoyée, reflets entre pièces, vrai verre ; 128, 512 ou 2048 échantillons pour l'image finale, chargé seulement quand on le choisit.
