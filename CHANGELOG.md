@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1157 versions**, de `2026-09-28b` à `V1.39.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1158 versions**, de `2026-09-28b` à `V1.39.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13593,3 +13593,14 @@ Fred : « Les poches à îlots mériteraient bien leur onglet Finition… », pu
 - **Rien ne change pour une poche déjà réglée** : sans case cochée dans l'onglet, le parcours est le même au mouvement près, sa clé aussi (rien à régénérer).
 - Limite connue : dans un angle très fermé (paroi et palier à moins d'un diamètre), la descente d'un tour de finition peut se faire tout près de la paroi, en avance d'entrée.
 - Fichiers : 89-fao-poche-ilots, 88-fao-10-etat, 88-fao-50-caches-dispatch, 89-fao-finition-onglet, 88-fao-80-interface, 02-langue-en ; test_fao_poche_ilots_finition (33 contrôles).
+
+## V1.39.1 - Finition 3D : des aides légères, prêtes en même temps que le chef (23/12/2026)
+
+Fred : « Il faut aussi faire une passe multiprocesseur sur la Finition 3D car ce que l'on a fait sur l'Ébauche 3D est très efficace ! », « Essaie d'appliquer la même méthode si possible ! ».
+
+- **Cause** : dans la finition en équipe, chaque cœur « aide » refaisait toute la préparation du chef (grille demandée à la carte graphique l'une après l'autre, zone du brut restant, champs, passes) : 7 s sur une grande pièce. En brut restant elle attendait en plus la fin de l'ébauche ; elle arrivait donc à mi-parcours, et pesait autant que le chef en mémoire (510 Mo), ce qui limitait leur nombre.
+- **Correctif** : une aide ne bâtit plus que sa préparation des descentes ; tout le reste (grille, trous bouchés, zone du brut restant, champs des restes, passes à poser) lui vient du chef, par la page. Elle n'attend plus l'ébauche et ne reçoit plus les parcours précédents. Elle pèse 170 Mo au lieu de 510 : jusqu'à 7 aides (5 avant), comptées à leur vrai poids dans le budget mémoire de l'onglet. Une aide n'est plus lancée quand le chef a déjà distribué plus de 40 % des passes. La préparation des descentes range ses listes dans un seul tableau (même ordre).
+- **Parcours identique au bit près**, avec ou sans aides ; clé inchangée, rien à régénérer.
+- **Mesures** (PC fixe 24 fils, mêmes parcours) : sur une grande pièce en brut restant, finition recalculée seule 19,1 à 20,2 s → 15,0 à 15,5 s (36 s avec un seul cœur) ; posage entier 36,0 s → 31,7 à 32,0 s. Sur une pièce moyenne : 5,8 à 6,5 s → 3,8 s (6,7 s avec un seul cœur).
+- **Limites** : la préparation du chef (5 s sur la grande pièce), l'assemblage final (2 s) et le contrôle de la pièce par la carte (2 s) restent sur un seul cœur ; 11 aides ont été essayées, sans gain. Non mesuré sur le portable (16 Go).
+- Fichiers : 89-fao-cretes, 88-fao-58-multicoeur ; test_fao_equipe (8 cas « aides légères » : aides perdues, en retard, brut restant, trou bouché, état refusé…).

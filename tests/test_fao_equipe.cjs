@@ -23,7 +23,7 @@ const vm=require('vm');
     att(dg.vRonds>0,'la pièce doit avoir des V arrondis (passes reprises par le chef)');
     const equipe=function(aides,o){ // coroutines servies par les vraies fonctions de la page
       o=o||{};const E=faoWkEquipe(),tous=[];
-      const cree=function(chef){const me={chef:chef,it:faoGenScallopIt(mesh,opt()),n:0,rep:undefined,attend:false,lots:0,vivant:true};
+      const cree=function(chef){const me={chef:chef,it:faoGenScallopIt(mesh,(o.opt||opt)()),n:0,rep:undefined,attend:false,lots:0,vivant:true};
         me.w={postMessage:function(m){me.rep=copie(m);me.attend=false;}};tous.push(me);return me;};
       const chef=cree(true);for(let i=0;i<aides;i++)cree(false);
       let r=null,tour=0;
@@ -33,19 +33,21 @@ const vm=require('vm');
         tous.forEach(function(me,k){
           if(r||!me.vivant||me.attend)return;
           if(!me.chef&&o.tard&&chef.lots<o.tard)return;
-          faoScEquipe={chef:me.chef};bouge=true;
+          faoScEquipe=o.leger?{chef:me.chef,leger:true}:{chef:me.chef};bouge=true;
           const rep=me.rep;me.rep=undefined;
           const x=me.it.next(rep);faoScEquipe=null;
           if(x.done){if(me.chef)r=x.value;else me.vivant=false;return;}
           const q=x.value&&x.value.faoEquipe;if(!q)return;
           if(!me.chef&&o.autre)q.sig='autre';
           if(q.q==='lot')me.lots++;
+          if(q.q==='etat')me.etats=(me.etats||0)+1;
+          if(q.q==='pose'&&o.sansEtat)q.etat=null;
           if(!me.chef&&o.meurt&&me.lots>o.meurt){me.vivant=false;E.tenus.delete(me.w);faoWkEquipeVoir(E);return;}
           me.attend=true;faoWkEquipeRecu(E,me.w,copie(q));
         });
         if(!bouge&&!r)throw new Error('équipe bloquée : plus personne ne travaille');
       }
-      return {mv:r,lots:tous.map(function(m){return m.lots;})};
+      return {mv:r,lots:tous.map(function(m){return m.lots;}),etats:tous.reduce(function(a,m){return a+(m.etats||0);},0)};
     };
     [['chef seul',0],['3 aides',3],['aides perdues en route',3,{meurt:2}],['aides en retard',2,{tard:4}],['aides préparées autrement',2,{autre:1}]].forEach(function(c){
       const r=equipe(c[1],c[2]),d=r.mv.diag;
@@ -53,6 +55,22 @@ const vm=require('vm');
       att(ok,c[0]+' : parcours différent');
       att((d.vRonds||0)===(dg.vRonds||0)&&(d.coudes||0)===(dg.coudes||0)&&(d.crayons||0)===(dg.crayons||0)&&(d.tips||0)===(dg.tips||0),c[0]+' : diagnostic différent');
     });
+    // V1.39.1 : AIDES LÉGÈRES — l'aide ne fait que la grille, le chef lui passe sa préparation (zone du brut restant comprise)
+    {const optR=function(){const q=opt();q.restEng=function(x,y,z){return (x-20)*(x-20)+(y-10)*(y-10)<90||x>36;};q.restMarge=1;return q;};
+      const optL=function(){const q=opt();q.zoneAt=function(x,y){return x>3&&x<45&&y>3&&y<45;};return q;};
+      const optH=function(){const q=optL();q.zbot=1.5;q.holeMax=20;return q;}; // creux du fond bouché (« Ignorer les trous »)
+      const sR=faoGenScallop(mesh,optR()),refR=net(sR),sL=faoGenScallop(mesh,optL()),refL=net(sL),sH=faoGenScallop(mesh,optH()),refH=net(sH);
+      att(sH.diag.holes>0&&refH!==refL,'référence à trou bouché : '+sH.diag.holes+' trou(s)');
+      att(sR.length>200&&refR!==ref&&sR.diag.restEng>0,'référence en brut restant trop courte');
+      p('brut restant seul : '+sR.length+' points ; grande zone seule : '+sL.length+' points, '+(sL.diag.seam||0)+' couture(s), '+(sL.diag.rest||0)+' lentille(s)');
+      [['légères : 3 aides',3,{leger:1},ref],['légères : aides perdues en route',3,{leger:1,meurt:2},ref],['légères : aides en retard',2,{leger:1,tard:4},ref],
+       ['légères : brut restant, 4 aides',4,{leger:1,opt:optR},refR],['légères : grande zone, 3 aides',3,{leger:1,opt:optL},refL],['légères : trou bouché, 3 aides',3,{leger:1,opt:optH},refH],['légères : état refusé par le chef',3,{leger:1,sansEtat:1},ref],['légères : chef seul',0,{leger:1},ref]].forEach(function(c){
+        const r=equipe(c[1],c[2]);const ok=net(r.mv)===c[3];p(c[0]+' : '+(ok?'identique':'DIFFÉRENT')+', paquets '+r.lots.join('/')+', états demandés '+r.etats);
+        att(ok,c[0]+' : parcours différent');
+        att(r.etats===c[1]||c[2].tard,c[0]+' : chaque aide demande l’état du chef ('+r.etats+')');
+        if(!c[2].meurt&&!c[2].tard&&!c[2].sansEtat)att(r.lots.slice(1).every(function(n){return n>1;}),c[0]+' : chaque aide a travaillé ('+r.lots.join('/')+')');
+        if(c[2].sansEtat)att(r.lots.slice(1).every(function(n){return n===0;}),c[0]+' : sans état, les aides s’arrêtent');
+      });}
     // ---- répartition : ébauche puis finition en brut restant
     const warn=console.warn;console.warn=function(){};
     faoWkUrl=function(){return 'blob:essai';};faoWkAccepte=function(){return true;};

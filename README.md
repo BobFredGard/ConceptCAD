@@ -15,13 +15,15 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.39.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.39.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
-> **V1.39.0 : onglet Finition pour la poche à îlots** — parois et fond en nombre de passes × épaisseur, fraise de finition, mesure avant la dernière passe, ébauche seule ou finition seule : le même onglet que le Contour, le Trochoïdal et l'Ébauche 3D.
+> **V1.39.1 : Finition 3D plus rapide sur plusieurs cœurs** — les cœurs qui aident reçoivent la préparation du premier au lieu de la refaire : ils sont prêts en même temps que lui, pèsent trois fois moins en mémoire et sont jusqu'à sept. Sur une grande pièce, la finition passe de 20 s à 15 s ; sur une pièce moyenne, de 6 s à 4 s. Le parcours est strictement le même.
 
 <details>
 <summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
 
+> **V1.39.0 : onglet Finition pour la poche à îlots** — parois et fond en nombre de passes × épaisseur, fraise de finition, mesure avant la dernière passe, ébauche seule ou finition seule : le même onglet que le Contour, le Trochoïdal et l'Ébauche 3D.
+>
 > **V1.38.9 : programme Siemens et contrôle de cote** — en plan incliné, la broche ne redescend plus au début du programme avant le premier outil ; la correction mesurée suit bien les deux parois de l'angle de départ d'un contour fermé.
 >
 > **V1.38.6 et V1.38.8 : flèches d'entrée et de sortie sur les parcours** — deux flèches 3D par opération : vers le bas quand l'outil descend au début, vers le haut quand il la quitte, de la couleur de leur trait ; dans la simulation, chaque trait a une couleur nette ([FAO](docs/manuel/fao.md#simulation-32-et-g-code)).

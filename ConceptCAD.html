@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.39.0';
+const APP_VER='V1.39.1';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -85856,7 +85856,7 @@ function faoWkPrincipal(){
         }
         if(a&&a.faoEquipe){
           const rep=await new Promise(function(res){ equipeAtt=res; self.postMessage({t:'equipe',opId:m.opId,req:a.faoEquipe}); });
-          if(!m.equipe.chef&&!(rep.lot&&rep.lot.length)){ self.__wkArme=false; self.postMessage({t:'equipefin',opId:m.opId}); return; }
+          if(!m.equipe.chef&&!(a.faoEquipe.q==='etat'?rep.etat:(rep.lot&&rep.lot.length))){ self.__wkArme=false; self.postMessage({t:'equipefin',opId:m.opId}); return; }
           r=it.next(rep); continue;
         }
         if(Array.isArray(a)&&a.length>n&&m.flux){
@@ -86068,12 +86068,21 @@ function faoWkNivNb(op,job){
    cœur (33 s sur SIRAP-14-002, dont 25 à poser les passes sur la surface). Le chef et ses aides font
    la même préparation, puis demandent à la page le paquet de passes suivant dès qu'ils ont fini le
    leur ; le chef assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part. */
-const FAO_WK_AIDES=5; // au plus, en plus du chef
+const FAO_WK_AIDES=7; // au plus, en plus du chef (V1.39.1 : 5 avant ; 11 essayé sur une grande pièce : pas plus rapide, 12 cœurs occupés)
 function faoWkAidesNb(op){
   if(!op||op.type!=='geofinish'||op.traj!=='scallop')return 0;
   return Math.max(0,Math.min(FAO_WK_AIDES,faoWkNbCoeurs()-1));
 }
-function faoWkEquipe(){ return {sig:null,file:[],poids:[],lot:0,tenus:new Map(),res:[],chef:null,fermer:[],fini:false}; }
+function faoWkEquipe(){ return {sig:null,file:[],poids:[],lot:0,tenus:new Map(),res:[],chef:null,fermer:[],fini:false,etat:undefined,attEtat:[]}; }
+function faoWkEquipeUtile(E){
+  // V1.39.1 : une aide de plus sert-elle encore ? Elle met plusieurs secondes à se préparer : lancée quand le chef a
+  // déjà distribué une bonne part des passes, elle arrivait après la fin (et occupait la carte pendant le contrôle).
+  if(!E||E.fini)return false;
+  if(E.sig===null)return true; // le chef prépare encore
+  let tout=0,reste=0;
+  E.poids.forEach(function(p){ tout+=p; }); E.file.forEach(function(i){ reste+=E.poids[i]; });
+  return reste>0.6*tout;
+}
 function faoWkEquipeRep(w,r){ try{ w.postMessage(Object.assign({t:'equipeRes'},r)); }catch(e){} }
 function faoWkEquipeVoir(E){
   // le chef attend que tout ce qui est distribué soit rendu (ou perdu)
@@ -86082,6 +86091,9 @@ function faoWkEquipeVoir(E){
   faoWkEquipeRep(w,{res:R});
 }
 function faoWkEquipeRecu(E,w,q){
+  // V1.39.1 : aides légères — le chef pose son état (préparation faite), les aides l'attendent
+  if(q.q==='pose'){ E.etat=q.etat||null; const A=E.attEtat; E.attEtat=[]; A.forEach(function(x){ faoWkEquipeRep(x,{etat:E.etat}); }); faoWkEquipeRep(w,{ok:1}); return; }
+  if(q.q==='etat'){ if(E.etat!==undefined)faoWkEquipeRep(w,{etat:E.etat}); else E.attEtat.push(w); return; }
   if(E.sig===null){
     E.sig=q.sig; E.poids=q.poids||[];
     E.file=E.poids.map(function(p,i){ return i; }).sort(function(a,b){ return E.poids[b]-E.poids[a]||a-b; });
@@ -86115,9 +86127,12 @@ function faoWkNbCoeurs(){
 // niveau : couche d'une ébauche à fraise torique ou boule, niveaux indépendants (V1.38.2) — calcul sans
 // carte graphique, un morceau de parcours rendu. Mesuré sur une grande pièce, six couches ensemble :
 // 250 à 345 Mo de tas par worker, maillages compris (ajoutés plus bas).
-const FAO_WK_POIDS={rough3d:900,couche:600,niveau:250,geofinish:300,geodesic:200,defaut:300};
-function faoWkPoids(op,job,corps,niv){
-  let p=niv?FAO_WK_POIDS.couche:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut);
+// aide : aide légère d'une finition en équipe (V1.39.1) — elle ne garde ni les champs, ni les triangles de la grille, ni les
+// passes en objets, et ses listes de descente tiennent dans un seul tableau, hors du tas. Mesuré sur une grande pièce :
+// 170 Mo de tas en pointe, maillages compris (510 avant, chef 580).
+const FAO_WK_POIDS={rough3d:900,couche:600,niveau:250,geofinish:300,aide:130,geodesic:200,defaut:300};
+function faoWkPoids(op,job,corps,niv,aide){
+  let p=niv?FAO_WK_POIDS.couche:(aide?FAO_WK_POIDS.aide:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut));
   try{ if(niv&&faoToolEffCr(faoToolById(job,op.toolId))>1e-3)p=FAO_WK_POIDS.niveau; }catch(e){}
   // maillages envoyés à CE worker (faoWkCorpsPour) : copiés, puis remis en points et
   // triangles là-bas (≈ 4 fois la taille des tableaux plats)
@@ -86307,7 +86322,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       sous.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,t.niv)); });
       file.forEach(function(o){ if(!pret(o)&&!faoWkAidesNb(o))return;
         const n=couches.get(o)||1,q=faoWkPoids(o,job,corps,n>1?{n:n,i:0}:null); for(let k=0;k<n;k++)L.push(q); });
-      aides.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,null)); });
+      aides.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,null,true)); });
       return L.slice(0,nb-enCours).reduce(function(a,b){ return a+b; },0);
     };
     const suite=function(){
@@ -86329,6 +86344,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         if(sous.length)t=sous[0];
         else if((fi=file.findIndex(pret))<0){
           if(!enCours)break;
+          while(aides.length&&!faoWkEquipeUtile(aides[0].equipe))aides.shift(); // V1.39.1 : trop tard pour servir
           if(aides.length)t=aides[0];
           else{
             const k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); });
@@ -86337,7 +86353,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
           }
           // en avance : garder un cœur et la place de l'ébauche qui doit encore s'assembler
           if(!pret(t.op)){
-            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null)>budget)break;
+            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null,!!t.aide)>budget)break;
             t.avance=true;
           }
         }
@@ -86354,7 +86370,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         }
         // V0.99.79 : mémoire partagée par tous les workers de la page — on attend qu'un
         // worker finisse plutôt que de dépasser le budget (le premier part toujours)
-        const p=faoWkPoids(t.op,job,corps,t.niv);
+        const p=faoWkPoids(t.op,job,corps,t.niv,!!t.aide);
         if(enCours>0&&charge+p>budget){ if(!t.avance&&!t.aide&&reprendre())continue; break; }
         if(t.aide)aides.shift(); else if(fi<0)sous.shift(); else file.splice(fi,1);
         if(!t.aide&&!t.niv){
@@ -86457,7 +86473,9 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       };
       let prec=null;
       const LP=faoWkPrecOps(op,job);
-      if(t.avance&&!pret(op)){
+      // V1.39.1 : une aide légère ne lit pas les parcours des précédentes (le chef lui passe la zone du brut restant)
+      if(t.aide){ /* ni attente, ni parcours joints */ }
+      else if(t.avance&&!pret(op)){
         avances.add({t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }});
         t.attend=true;
       }else if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
@@ -86465,7 +86483,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         if(!prec){ clore(); return; } // une précédente manque : calcul normal
       }
       try{
-        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
+        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend,leger:true}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
       }catch(e){
         try{ console.warn('[FAO multicœur] envoi impossible : '+((e&&e.message)||e)+' — calcul normal'); }catch(e2){}
         clore();
@@ -108988,18 +109006,28 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
   const nE=LE.n/8,nF=LF.n/13;
   const EA=LE.fin(),FA=LF.fin();
   // listes par cellule (boîte XY élargie de la portée outil), triées Z max ↓
+  // V1.39.1 : mêmes listes, bâties à plat (une préparation par worker d'une finition en équipe : 2,7 s chacune sur une
+  // grande pièce) — comptage, un seul tableau pour toutes les cellules, tri sur les cotes relevées une fois. L'ordre est
+  // celui d'avant : Z max décroissant, à cote égale l'ordre d'arrivée (numéro croissant).
   const build=function(count,bbox,ztOf){
-    const lists=new Array(nx*ny);
+    const nc=nx*ny,deb=new Int32Array(nc+1),R=new Int32Array(count*4),zt=new Float64Array(count);
     for(let id=0;id<count;id++){
       const bb=bbox(id);
       const i0=Math.max(0,Math.floor((bb[0]-reach-ox)/cs)),i1=Math.min(nx-1,Math.floor((bb[1]+reach-ox)/cs));
       const j0=Math.max(0,Math.floor((bb[2]-reach-oy)/cs)),j1=Math.min(ny-1,Math.floor((bb[3]+reach-oy)/cs));
-      for(let jj=j0;jj<=j1;jj++)for(let ii=i0;ii<=i1;ii++){const k=jj*nx+ii;(lists[k]||(lists[k]=[])).push(id);}
+      R[4*id]=i0;R[4*id+1]=i1;R[4*id+2]=j0;R[4*id+3]=j1;zt[id]=ztOf(id);
+      for(let jj=j0;jj<=j1;jj++)for(let ii=i0;ii<=i1;ii++)deb[jj*nx+ii+1]++;
     }
-    const out=new Array(nx*ny);
-    for(let k=0;k<lists.length;k++)if(lists[k]){
-      lists[k].sort(function(p,q){return ztOf(q)-ztOf(p);});
-      out[k]=Int32Array.from(lists[k]);
+    for(let k=0;k<nc;k++)deb[k+1]+=deb[k];
+    const ids=new Int32Array(deb[nc]),pos=deb.slice(0,nc);
+    for(let id=0;id<count;id++){const i0=R[4*id],i1=R[4*id+1],j1=R[4*id+3];
+      for(let jj=R[4*id+2];jj<=j1;jj++)for(let ii=i0;ii<=i1;ii++)ids[pos[jj*nx+ii]++]=id;}
+    const cmp=function(p,q){return zt[q]-zt[p]||p-q;};
+    const out=new Array(nc);
+    for(let k=0;k<nc;k++){const a=deb[k],b=deb[k+1];if(b<=a)continue;
+      const s=ids.subarray(a,b);
+      if(b-a>1){let trie=true;for(let q=a+1;q<b;q++)if(zt[ids[q]]>zt[ids[q-1]]){trie=false;break;}if(!trie)s.sort(cmp);}
+      out[k]=s;
     }
     return out;
   };
@@ -109478,8 +109506,17 @@ function* faoGenScallopIt(mesh,o){
   }
   const nx=Math.max(2,Math.ceil((bx1-bx0)/g)+1),ny=Math.max(2,Math.ceil((by1-by0)/g)+1);
   const nv=nx*ny;
+  /* V1.39.1 — AIDE LÉGÈRE (Fred, 22/12 : « une passe multiprocesseur sur la Finition 3D », « la même méthode » que l'ébauche) :
+     une aide refaisait toute la préparation du chef (7 s sur une grande pièce, brut restant compris : elle attendait l'ébauche
+     et arrivait à mi-parcours ; chacune redemandait aussi la même grille à la carte graphique, l'une après l'autre, le chef
+     dans la file). Elle ne bâtit plus que la préparation des descentes ; tout le reste — grille, trous bouchés, zone du brut
+     restant, champs des restes, passes à poser — lui vient du chef, par la page (src/88-fao-58, q 'pose' / 'etat'). Même
+     pose, même achèvement : parcours identique au bit près. */
+  const LEGER=!!(faoScEquipe&&!faoScEquipe.chef&&faoScEquipe.leger);
+  let etat=null,restF=null,restTh=0,plugF=null;
+  if(LEGER){const r=yield {faoEquipe:{q:'etat'}};etat=r&&r.etat;if(!etat||etat.nx!==nx||etat.ny!==ny||etat.g!==g||etat.bx0!==bx0||etat.by0!==by0)return moves;}
   const zin=new Uint8Array(nv);
-  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=bx0+i*g,y=by0+j*g;zin[j*nx+i]=(!zoneAt||zoneAt(x,y))?1:0;}
+  if(!LEGER)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const x=bx0+i*g,y=by0+j*g;zin[j*nx+i]=(!zoneAt||zoneAt(x,y))?1:0;}
   const V=new Array(nv);
   const inside=new Uint8Array(nv);
   // V1.8.37 : laisse négative — la pointe descend de |L| sous la surface : fenêtre Z décalée d'autant
@@ -109487,8 +109524,9 @@ function* faoGenScallopIt(mesh,o){
   const inWin=function(z){return z>-1/0&&z>=zbW&&z<=ztW;};
   // Essai carte graphique : grille entière descendue par la carte (mêmes cotes, src/88-fao-59) ;
   // laisse négative (outil réduit, V1.8.37) : JavaScript seul
-  const zg=(L>=0)?(yield* faoGpuAsk({kind:'drop',mesh:mesh,tool:kind,D:D,r:Rc,L:L,x0:bx0,y0:by0,g:g,nx:nx,ny:ny})):null;
-  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+  const zg=(L>=0&&!LEGER)?(yield* faoGpuAsk({kind:'drop',mesh:mesh,tool:kind,D:D,r:Rc,L:L,x0:bx0,y0:by0,g:g,nx:nx,ny:ny})):null;
+  if(LEGER){const Z=etat.Vz;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i;V[k]=[bx0+i*g,by0+j*g,Z[k]];}}
+  else for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
     const k=j*nx+i,x=bx0+i*g,y=by0+j*g;
     // descente seulement dans la zone et sur un anneau d'un nœud autour
     let need=zin[k];
@@ -109502,7 +109540,7 @@ function* faoGenScallopIt(mesh,o){
   // zone sous le bas de la fenêtre, entourés de nœuds dans la fenêtre) de Ø au plus o.holeMax
   // est bouché à la cote la plus haute de son pourtour : ni front, ni anneaux autour, la boule
   // passe par-dessus sans y plonger (descente outil = max(descente réelle, bouchon)).
-  if(isFinite(+o.holeMax)&&+o.holeMax>0){
+  if(!LEGER&&isFinite(+o.holeMax)&&+o.holeMax>0){
     const hm=+o.holeMax,seen=new Uint8Array(nv),plug=new Float32Array(nv).fill(NaN);
     let nPlug=0;
     for(let s0=0;s0<nv;s0++){
@@ -109522,17 +109560,19 @@ function* faoGenScallopIt(mesh,o){
       nPlug++;
     }
     diag.holes=nPlug;
-    if(nPlug){
-      const tip0=drop.tip;
-      drop.tip=function(x,y){
-        const t=tip0(x,y);
-        const fi=(x-bx0)/g,fj=(y-by0)/g,i=Math.floor(fi),j=Math.floor(fj);
-        let p=-1/0;
-        for(let dj=0;dj<=1;dj++)for(let di=0;di<=1;di++){const ii=i+di,jj=j+dj;
-          if(ii<0||jj<0||ii>=nx||jj>=ny)continue;const v=plug[jj*nx+ii];if(v>p)p=v;}
-        return p>t?p:t;
-      };
-    }
+    if(nPlug)plugF=plug;
+  }
+  if(LEGER&&etat.plug)plugF=etat.plug;
+  if(plugF){const plug=plugF; // descente outil = max(descente réelle, bouchon)
+    const tip0=drop.tip;
+    drop.tip=function(x,y){
+      const t=tip0(x,y);
+      const fi=(x-bx0)/g,fj=(y-by0)/g,i=Math.floor(fi),j=Math.floor(fj);
+      let p=-1/0;
+      for(let dj=0;dj<=1;dj++)for(let di=0;di<=1;di++){const ii=i+di,jj=j+dj;
+        if(ii<0||jj<0||ii>=nx||jj>=ny)continue;const v=plug[jj*nx+ii];if(v>p)p=v;}
+      return p>t?p:t;
+    };
   }
   // V0.99.5 (Fred) : brut restant = LIMITE INTÉRIEURE — la zone est réduite,
   // avant tout calcul, aux nœuds où l'outil enlève encore de la matière (o.restEng) et à
@@ -109540,12 +109580,12 @@ function* faoGenScallopIt(mesh,o){
   // au lieu d'être découpées après coup (une remontée à chaque traversée).
   // (Un rectangle arrondi par zone a été essayé : un seul grand rectangle sur SIRAP-14-002,
   // 69 m de coupe et 58 min au lieu de 49 m et 41 min — non retenu.)
-  if(typeof o.restPret==='function'){
+  if(!LEGER&&typeof o.restPret==='function'){
     // précédentes pas encore finies (worker lancé en avance) : attendre leurs parcours
     if(faoScEquipe&&faoScEquipe.attend)yield {faoEquipe:{q:'prec'}};
     const z=o.restPret();o=Object.assign({},o,{restEng:z?z.eng:null,restMarge:z?z.marge:0});
   }
-  if(typeof o.restEng==='function'){
+  if(!LEGER&&typeof o.restEng==='function'){
     const mg=Math.max(0,isFinite(+o.restMarge)?+o.restMarge:1);
     // lissage (Fred) : fermeture de rayon cl (zones voisines réunies, creux comblés), puis
     // flou gaussien σ de la frontière ; seuil abaissé de 0,6 σ pour ne pas rogner les bosses
@@ -109559,7 +109599,6 @@ function* faoGenScallopIt(mesh,o){
         for(let di=-w;di<=w;di++){const ii=i+di;if(ii<0||ii>=nx)continue;
           const d=g*Math.hypot(di,dj);const q=jj*nx+ii;if(d<dist[q])dist[q]=d;}}
     }
-    let restAt=null;
     {
       // V1.8.43 (Fred, 18/12 : « Pourquoi, uniquement ici, la boule se dégage de l'arête? », « Des
       // vagues dans le rayon ») : le dehors de la limite (ou de la fenêtre Z) compte comme zone dans
@@ -109590,18 +109629,29 @@ function* faoGenScallopIt(mesh,o){
         for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){let v=0;for(let q=-W;q<=W;q++){const jj=Math.min(ny-1,Math.max(0,j+q));v+=T2[jj*nx+i]*wt[q+W];}F[j*nx+i]=v;}
       }
       const th=-0.6*sg;
-      restAt=function(x,y){
-        const fi=(x-bx0)/g,fj=(y-by0)/g,i=Math.floor(fi),j=Math.floor(fj);
-        if(i<0||j<0||i>=nx-1||j>=ny-1)return false;
-        const u=fi-i,v=fj-j,k=j*nx+i;
-        const f=(F[k]*(1-u)+F[k+1]*u)*(1-v)+(F[k+nx]*(1-u)+F[k+nx+1]*u)*v;
-        return f>=th;};
+      restF=F;restTh=th;
       for(let k=0;k<nv;k++)if(inside[k]&&!(F[k]>=th))inside[k]=0;
     }
     diag.restEng=nEng;
+  }
+  if(LEGER){inside.set(etat.inside);restF=etat.restF||null;restTh=+etat.restTh||0;}
+  if(restF){ // limite intérieure du brut restant : le champ du chef
+    const F=restF,th=restTh;
+    const restAt=function(x,y){
+      const fi=(x-bx0)/g,fj=(y-by0)/g,i=Math.floor(fi),j=Math.floor(fj);
+      if(i<0||j<0||i>=nx-1||j>=ny-1)return false;
+      const u=fi-i,v=fj-j,k=j*nx+i;
+      const f=(F[k]*(1-u)+F[k+1]*u)*(1-v)+(F[k+nx]*(1-u)+F[k+nx+1]*u)*v;
+      return f>=th;};
     const zPrev=zoneAt;
     zoneAt=function(x,y){return (!zPrev||zPrev(x,y))&&restAt(x,y);};
   }
+  const zAt=function(x,y){return drop.tip(x,y);};
+  const fin2=!(o.finFusion===0||o.finFusion==='0');
+  let FsRest=null; // champs des restes (d_k − couvert_k), pour les pointes
+  const loops=[]; // {g groupe, lvl niveau, iso, pts:[points de contact], closed, rest?}
+  let couture=false;
+  if(!LEGER){ // ---- préparation du chef (sections 2 à 5) : une aide légère reçoit son résultat
   // triangles : cellules dont les 4 nœuds ont une cote (diagonales alternées)
   const T=[];
   for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
@@ -109610,7 +109660,6 @@ function* faoGenScallopIt(mesh,o){
     if(((i+j)&1)===0){T.push([a,b,d]);T.push([a,d,c]);}
     else{T.push([a,b,c]);T.push([b,d,c]);}
   }
-  const zAt=function(x,y){return drop.tip(x,y);};
   const UP=[0,0,1];
   const N=new Array(nv);for(let i=0;i<nv;i++)N[i]=UP;
   diag.tris=T.length;
@@ -109718,7 +109767,6 @@ function* faoGenScallopIt(mesh,o){
   const lisR=faoScLissage(o);let lisNb=null,lisNbo=null;
   // V0.99.20 (Fred, comparaison avec Fusion 360) : finition « 2 » par
   // défaut — passes lissées en 3D, couture à deux fronts. o.finFusion===0 : parcours d'avant.
-  const fin2=!(o.finFusion===0||o.finFusion==='0');
   diag.lissage=lisR||undefined;
   for(let fi=0;fi<fronts.length;fi++){
     const f=fronts[fi];
@@ -109763,8 +109811,6 @@ function* faoGenScallopIt(mesh,o){
   // --- 4. anneaux par front -------------------------------------------------
   const margin=step*0.5;
   const covered=new Array(fronts.length).fill(-1); // niveau couvert (mm)
-  let FsRest=null; // champs des restes (d_k − couvert_k), pour les pointes
-  const loops=[]; // {g groupe, lvl niveau, iso, pts:[points de contact], closed, rest?}
   const interp=function(F,pt){const fa=F[pt.a],fb=F[pt.b];
     if(!(fa<1/0)||!(fb<1/0))return 1/0;
     return fa+(fb-fa)*pt.t;};
@@ -109812,7 +109858,7 @@ function* faoGenScallopIt(mesh,o){
   // --- 5. zones restantes : lentilles concentriques ----------------------
   // V0.99.20 : à deux fronts, COUTURE façon Fusion (anneaux coupés + passage sur la ligne
   // de rencontre) au lieu des lentilles et de leurs pointes aller-retour
-  const couture=fin2&&fronts.length===2;
+  couture=fin2&&fronts.length===2;
   {
     const dL=new Float64Array(nv).fill(1/0);
     let any=false;
@@ -109961,6 +110007,18 @@ function* faoGenScallopIt(mesh,o){
       }
     }
   }
+  } // ---- fin de la préparation du chef
+  let pLeger=null; // aide légère : points des passes du chef, en tableaux (remis en objets passe par passe, à la pose)
+  if(LEGER){
+    const M=etat.loops;pLeger={ab:M.ab,xyz:M.xyz,deb:[],n:[]};let k=0;
+    M.meta.forEach(function(m){const lp=Object.assign({},m);delete lp.n;lp.pts=null;loops.push(lp);pLeger.deb.push(k);pLeger.n.push(m.n);k+=m.n;});
+    FsRest=etat.FsRest||null;couture=!!etat.couture;
+  }
+  const ptsLeger=function(ix){ // points de contact de la passe ix (nœuds a, b de la grille et position)
+    const ab=pLeger.ab,xyz=pLeger.xyz,n=pLeger.n[ix],pts=new Array(n);
+    for(let q=0,k=pLeger.deb[ix];q<n;q++,k++)pts[q]={a:ab[2*k],b:ab[2*k+1],p:[xyz[3*k],xyz[3*k+1],xyz[3*k+2]]};
+    return pts;
+  };
   // --- 6. positions outil -------------------------------------------------
   // Point d'iso (sur la surface outil interpolée) → position outil : Z =
   // descente outil exacte au XY du point (la corde de grille passe sous une
@@ -110658,13 +110716,25 @@ function* faoGenScallopIt(mesh,o){
   const ajoute=function(d){for(const k in d)diag[k]=(diag[k]||0)+d[k];};
   const nPasses=loops.length;
   if(faoScEquipe&&nPasses>3){
+    if(faoScEquipe.chef&&faoScEquipe.leger){ // V1.39.1 : état pour les aides légères (tableaux : copie rapide)
+      let n=0,ok=true;loops.forEach(function(lp){n+=lp.pts.length;});
+      const ab=new Int32Array(2*n),xyz=new Float64Array(3*n),meta=[];let k=0;
+      loops.forEach(function(lp){const m=Object.assign({},lp);delete m.pts;m.n=lp.pts.length;meta.push(m);
+        lp.pts.forEach(function(q){if(!(Number.isInteger(q.a)&&Number.isInteger(q.b)&&q.p))ok=false;else{ab[2*k]=q.a;ab[2*k+1]=q.b;xyz[3*k]=q.p[0];xyz[3*k+1]=q.p[1];xyz[3*k+2]=q.p[2];}k++;});});
+      const Vz=new Float64Array(nv);for(let q=0;q<nv;q++)Vz[q]=V[q][2];
+      yield {faoEquipe:{q:'pose',etat:ok?{nx:nx,ny:ny,g:g,bx0:bx0,by0:by0,Vz:Vz,plug:plugF,inside:inside,restF:restF,restTh:restTh,FsRest:FsRest,couture:couture,loops:{meta:meta,ab:ab,xyz:xyz}}:null}};
+    }
     const unPaquet=function(ix){
       if(ix===nPasses){crayons();const c=loops.splice(nPasses),n=diag.crayons;delete diag.crayons;return {ix:ix,cr:c,n:n};}
-      const lp=loops[ix],A=compte(function(){return pose(lp);}),B=compte(function(){return acheve(A.r,lp);});
+      const lp=loops[ix];if(pLeger)lp.pts=ptsLeger(ix);
+      const A=compte(function(){return pose(lp);}),B=compte(function(){return acheve(A.r,lp);});
+      if(pLeger)lp.pts=null;
       return {ix:ix,P:A.r,dP:A.d,P2:B.r.P,tp:B.r.tp,dC:B.d};
     };
-    let som=0,nPts=0;loops.forEach(function(lp){lp.pts.forEach(function(q){som+=q.p[0]*1.7+q.p[1]*2.3+q.p[2];});nPts+=lp.pts.length;});
-    const sig=nPasses+'|'+nPts+'|'+som,poids=loops.map(function(lp){return lp.pts.length;});
+    let som=0,nPts=0;
+    if(pLeger){const X=pLeger.xyz;nPts=X.length/3;for(let k=0;k<nPts;k++)som+=X[3*k]*1.7+X[3*k+1]*2.3+X[3*k+2];} // même somme, dans le même ordre
+    else loops.forEach(function(lp){lp.pts.forEach(function(q){som+=q.p[0]*1.7+q.p[1]*2.3+q.p[2];});nPts+=lp.pts.length;});
+    const sig=nPasses+'|'+nPts+'|'+som,poids=pLeger?pLeger.n.slice():loops.map(function(lp){return lp.pts.length;});
     poids.push(Math.round(nPts*0.1)); // passe crayon
     faits=new Map();let rendu=[];
     for(;;){
