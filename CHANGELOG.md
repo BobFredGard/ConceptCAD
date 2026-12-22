@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1132 versions**, de `2026-09-28b` à `V1.35.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1133 versions**, de `2026-09-28b` à `V1.35.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13321,3 +13321,11 @@ Fred : « Traite les coins ».
 - SIRAP-14-002 (fraise torique Ø20 R2, avalant) : 68,7 → 67,9 min, coupe 73,8 → 72,4 m, demi-tours sur place 123 → 90, remontées 257 → 277, contrôle de la pièce : aucune entaille.
 - Seules les ébauches réglées sur ce mode sont à régénérer ; les autres parcours ne changent pas.
 - Fichiers : 88-fao-90-ebauche3d, 88-fao-50-caches-dispatch ; test_fao_paroi_passage ; manuel FAO, README.
+
+## V1.35.8 - Essai de la suppression de face au worker : face rapide à l'étape 4 (22/12/2026)
+
+Deux livraisons arrêtées le 22/12 par test_suppression_face_worker (ci:full 533/534), verte seule.
+
+- Cause : l'étape 4 (« worker relancé, face ordinaire ») supprimait la face de rang 0 de Cavité Usinage, qui demande 7 à 8 s de noyau, à la limite des 8 s par essai (`DEL_ESSAI_S`). Sous la charge de ci:full, le calcul du worker ou celui de référence dépassait la limite, et les deux résultats ne se ressemblaient plus (113 faces contre 112).
+- Correctif (essai seulement) : l'étape 4 supprime le 2e cylindre (0,5 s). Mesuré : cylindres de rang 2, 3, 6, 7 en 0,4 à 0,6 s.
+- Aucun changement du programme.

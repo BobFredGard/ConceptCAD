@@ -15,7 +15,7 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.35.7** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.35.8** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.35.7 : Trochoïdal « paroi finie au passage » d'un seul trait, coins compris** — la fraise attaque par la paroi, fait l'arc, puis longe l'autre paroi, sans revenir sur ses pas ; dans un coin, elle suit la paroi une seule fois ([FAO](docs/manuel/fao.md)).
 >
