@@ -138,6 +138,8 @@ function faoXfMoves(mv,xf){
     // V1.3.18 : correcteur d'outil — écart programmé tourné ; un miroir inverse le sens : G41 ↔ G42
     if(m.pgd){ const dx=+m.pgd[0]||0, dy=+m.pgd[1]||0; q.pgd=[xf.a*dx+xf.b*dy, xf.c*dx+xf.d*dy]; }
     if(m.cmp&&xf.mir)q.cmp=m.cmp==='G41'?'G42':(m.cmp==='G42'?'G41':m.cmp);
+    ['ctk','cts'].forEach(function(c){ const v=m[c]; if(v)q[c]=[xf.a*v[0]+xf.b*v[1],xf.c*v[0]+xf.d*v[1]]; }); // V1.35.14 : correction tournée avec la pièce
+    if(xf.mir&&(m.ctl===2||m.ctl===-2))q.ctl=-m.ctl; // V1.35.10 : contrôle de cote — un miroir change le côté de la matière
     return q;
   });
 }
@@ -279,7 +281,7 @@ function faoOpsSeq(job){
         if(vus.indexOf(src)<0&&vus.length<64)dev(top,src,L,vus.concat([src]));
         return;
       }
-      if(src.on===false)return;
+      if(src.on===false||faoSeulSaute(job,src))return;
       // repère propre (3+2) : copies géométriques impossibles → copies sans déplacement seules
       const M=src.frame?L.filter(function(x){ return !faoXfGeo(x); }):L;
       M.forEach(function(xf,k){ out.push({op:src,xf:xf,pat:top,k:k,n:M.length}); });
@@ -289,6 +291,7 @@ function faoOpsSeq(job){
     if(!op||op.on===false)return;
     if(faoPatternOwner(job,op))return;
     if(faoIsPattern(op)){ dev(op,op,[null],[op]); return; }
+    if(faoSeulSaute(job,op))return; // V1.35.11 : ébauche uniquement / finition uniquement
     out.push({op:op,xf:null});
   });
   return faoSeqOrder(job,out);

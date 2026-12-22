@@ -1201,15 +1201,16 @@ function faoViewerDetailSet(v){
   faoViewerMsg('FAO : finesse du détail = '+['bas','normal','haut'][n]+
     ' (grille '+faoDetailCfg[n].B+' colonnes, outil '+faoDetailCfg[n].lathe+' segments).');
 }
-function faoViewerOpen(){
+function faoViewerOpen(seq){
+  // seq : séquence venue d'ailleurs (pupitre simulé, V1.36.0 : programme relu), au format de faoViewerBuild
   if(faoVw)return true;
   try{
-    const b=faoViewerBuild(faoSetup());
+    const b=seq||faoViewerBuild(faoSetup());
     if(!b.pts.length||!(b.T>0)){
       faoViewerMsg('FAO : aucune trajectoire à jouer — vérifiez le brut et activez au moins une opération.');
       return false; // aucune opération jouable (jamais silencieux)
     }
-    const vw={tl:b.tl, po:b.po, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
+    const vw={pup:!!seq, tl:b.tl, po:b.po, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
       playing:false, speed:faoViewerSpeedPick(), prevVis:true, body:null, tool:null, toolBody:null,
       toolHold:null, toolSpin:null, toolSig:null, line:null, stock:null, toolH:30, _last:0, _looping:false,
       exact:faoViewerExact,
@@ -1263,6 +1264,7 @@ function faoViewerClose(){
   // Sortie du mode lecture : ENLEVE l'outil, le brut, la matière, ré-affiche les traces.
   const vw=faoVw;
   faoVw=null;
+  if(vw&&vw.pup){ try{ pupVueFermee(); }catch(e){} }
   if(vw){
     try{ if(faoPrevGroup)faoPrevGroup.visible=(faoPrevOn!==false); }catch(e){}
     try{ faoViewerCollClear(vw); }catch(e){}
@@ -1312,6 +1314,12 @@ async function faoViewerToggleSansGel(){
   if(faoVw||faoViewerAttente)return faoVw?faoViewerToggle():false;
   faoViewerAttente=true;
   try{
+    await faoViewerPreparer(true);
+    return faoViewerToggle();
+  }finally{ faoViewerAttente=false; faoSeqPre=null; }
+}
+async function faoViewerPreparer(avecSeq){
+    // parcours manquants calculés sur d'autres cœurs (lecture « Usinage » et pupitre simulé)
     try{
       let k=0;
       while(typeof faoRegenAttente!=='undefined'&&faoRegenAttente&&k++<2400){
@@ -1328,11 +1336,9 @@ async function faoViewerToggleSansGel(){
         });
       }
       let pre=null;
-      if(typeof faoWkSeq==='function'){ try{ pre=await faoWkSeq(job,function(){ return false; }); }catch(e){ pre=null; } }
+      if(avecSeq&&typeof faoWkSeq==='function'){ try{ pre=await faoWkSeq(job,function(){ return false; }); }catch(e){ pre=null; } }
       if(pre)faoSeqPre={job:job,res:pre};
     }catch(e){}
-    return faoViewerToggle();
-  }finally{ faoViewerAttente=false; faoSeqPre=null; }
 }
 function faoViewerPlay(){
   const vw=faoVw; if(!vw)return false;
@@ -1491,7 +1497,7 @@ function faoViewerSpeedPick(){
 function faoViewerBarUpdate(){
   try{
     if(!faoVwBar)return;
-    if(!faoVw){ faoVwBar.style.display='none'; return; }
+    if(!faoVw||faoVw.pup){ faoVwBar.style.display='none'; return; } // pupitre : ses propres commandes
     faoVwBar.style.display='flex';
     if(faoVwBarT){
       const pct=faoVw.T>0?Math.round(100*faoVw.t/faoVw.T):100;

@@ -163,6 +163,33 @@ function faoSliceZ(mesh,z){
   return segs;
 }
 function faoScanIntervals(segs,y){
+  // V1.35.15 : mêmes intervalles que faoScanIntervals0 (lecture complète, ci-dessous), mais les
+  // croisements ne sont cherchés que dans la bande en Y de la ligne (index de faoSliceHit). Mesure
+  // sur une pièce à poches adaptatives : 13 s des 36 s de l'ébauche 3D se passaient ici, chaque
+  // ligne de balayage relisant tous les segments de la section. Les abscisses sont triées ensuite :
+  // l'ordre de lecture ne compte pas.
+  const I=isFinite(y)?faoSliceHitIdxPour(segs):null;
+  if(!I)return faoScanIntervals0(segs,y);
+  const rDeb=I.rDeb,rSeg=I.rSeg,ny=I.ny;
+  let yy=y,xs=[];
+  for(let essai=0;essai<4;essai++){
+    yy=y+[0,1e-4,-1e-4,3e-4][essai];xs=[];const Y=faoScanY(yy);
+    let j=Math.floor((yy-I.y0)/I.c);
+    if(j<0)j=0; else if(j>ny-1)j=ny-1;
+    for(let q=rDeb[j],fin=rDeb[j+1];q<fin;q++){
+      const s=segs[rSeg[q]];
+      if(faoScanCut(s[1],s[3],Y))xs.push(faoScanX(s[0],s[1],s[2],s[3],yy));
+    }
+    if(!(xs.length%2))break;
+  }
+  xs.sort(function(a,b){return a-b;});
+  const out=[];
+  for(let i=0;i+1<xs.length;i+=2){
+    if(xs[i+1]-xs[i]>1e-7)out.push([xs[i],xs[i+1]]);
+  }
+  return out;
+}
+function faoScanIntervals0(segs,y){
   // Ligne Y -> intervalles matière [xa,xb] (règle impair, tol 1e-7).
   // Décalage epsilon : une ligne passant EXACTEMENT par des sommets de section
   // compterait chaque contact double et annulerait les paires (cas systématique
@@ -207,7 +234,7 @@ function faoSliceZCached(mesh,z){
   faoSliceCache.map[k]=s;
   return s;
 }
-function faoSliceHit(segs,cx,cy,clear){
+function faoSliceHit0(segs,cx,cy,clear){
   // Le disque de dégagement [clear] autour du point touche-t-il la section ?
   for(let i=0;i<segs.length;i++){
     const s=segs[i];
@@ -221,6 +248,104 @@ function faoSliceHit(segs,cx,cy,clear){
     const yy=cy+[0,1e-4,-1e-4,3e-4][essai],Y=faoScanY(yy);let n=0;left=0;
     for(let i=0;i<segs.length;i++){
       const s=segs[i];
+      if(faoScanCut(s[1],s[3],Y)){n++;if(faoScanX(s[0],s[1],s[2],s[3],yy)<cx-1e-9)left++;}
+    }
+    if(!(n%2))break;
+  }
+  return (left%2)===1;
+}
+/* ----- V1.35.13 : index de faoSliceHit -----
+   Fred (22/12, « dans Fusion l'ébauche 3D est faite sur 24 cœurs ») : mesure sur une grande pièce,
+   22 s des 30 s d'assemblage de l'ébauche 3D se passaient ici. La hauteur de matière sous un
+   rapide (pathMatTop → faoHelixSpot) pose la question des centaines de milliers de fois à la même
+   section, et chaque réponse relisait TOUS ses segments.
+   Même réponse, au bit près : les mêmes expressions sont évaluées, mais seulement sur les
+   segments qui peuvent compter — cases d'une grille pour la distance, bandes en Y pour la parité
+   (bornes élargies : le tri ne décide rien, il écarte ce qui ne peut pas répondre oui).
+   L'index n'est bâti qu'à la 6e question posée au même tableau (les sections de passage n'en
+   paient pas le prix) et refait si le tableau a changé de longueur. */
+const faoSliceHitCache=(typeof WeakMap!=='undefined')?new WeakMap():null;
+const FAO_SLICE_HIT_MIN=48,FAO_SLICE_HIT_APRES=5;
+function faoSliceHitIdx(segs){
+  const N=segs.length;
+  let x0=1/0,y0=1/0,x1=-1/0,y1=-1/0;
+  for(let i=0;i<N;i++){
+    const s=segs[i],ax=s[0],ay=s[1],bx=s[2],by=s[3];
+    if(!(isFinite(ax)&&isFinite(ay)&&isFinite(bx)&&isFinite(by)))return null;
+    if(ax<x0)x0=ax; if(bx<x0)x0=bx; if(ax>x1)x1=ax; if(bx>x1)x1=bx;
+    if(ay<y0)y0=ay; if(by<y0)y0=by; if(ay>y1)y1=ay; if(by>y1)y1=by;
+  }
+  const m=1e-5; // marge des bornes : bien plus que les arrondis (1e-6 du balayage, 1e-9 des distances)
+  x0-=m; y0-=m; x1+=m; y1+=m;
+  const W=x1-x0,H=y1-y0;
+  let c=Math.sqrt(W*H/N)*1.5;
+  if(!(c>0.25))c=0.25;
+  while((W/c+1)*(H/c+1)>4*N+64)c*=1.5;
+  const nx=Math.floor(W/c)+1,ny=Math.floor(H/c)+1;
+  // deux passes : compte puis remplissage (cases : boîte du segment ; bandes : étendue en Y)
+  const cDeb=new Int32Array(nx*ny+1),rDeb=new Int32Array(ny+1);
+  const bornes=new Int32Array(N*4);
+  for(let i=0;i<N;i++){
+    const s=segs[i];
+    let i0=Math.floor((Math.min(s[0],s[2])-m-x0)/c),i1=Math.floor((Math.max(s[0],s[2])+m-x0)/c);
+    let j0=Math.floor((Math.min(s[1],s[3])-m-y0)/c),j1=Math.floor((Math.max(s[1],s[3])+m-y0)/c);
+    if(i0<0)i0=0; if(i1>nx-1)i1=nx-1; if(j0<0)j0=0; if(j1>ny-1)j1=ny-1;
+    bornes[4*i]=i0; bornes[4*i+1]=i1; bornes[4*i+2]=j0; bornes[4*i+3]=j1;
+    for(let j=j0;j<=j1;j++){ rDeb[j+1]++; for(let k=i0;k<=i1;k++)cDeb[j*nx+k+1]++; }
+  }
+  for(let k=0;k<nx*ny;k++)cDeb[k+1]+=cDeb[k];
+  for(let j=0;j<ny;j++)rDeb[j+1]+=rDeb[j];
+  const cSeg=new Int32Array(cDeb[nx*ny]),rSeg=new Int32Array(rDeb[ny]);
+  const cPos=cDeb.slice(0,nx*ny),rPos=rDeb.slice(0,ny);
+  for(let i=0;i<N;i++){
+    const i0=bornes[4*i],i1=bornes[4*i+1],j0=bornes[4*i+2],j1=bornes[4*i+3];
+    for(let j=j0;j<=j1;j++){ rSeg[rPos[j]++]=i; for(let k=i0;k<=i1;k++)cSeg[cPos[j*nx+k]++]=i; }
+  }
+  return {N:N,x0:x0,y0:y0,c:c,nx:nx,ny:ny,cDeb:cDeb,cSeg:cSeg,rDeb:rDeb,rSeg:rSeg};
+}
+function faoSliceHitIdxPour(segs){
+  // Index du tableau, ou null tant qu'il ne sert pas : petite section, premières questions,
+  // valeurs non finies. Partagé par faoSliceHit et faoScanIntervals (V1.35.15).
+  const N=segs.length;
+  if(!faoSliceHitCache||N<FAO_SLICE_HIT_MIN)return null;
+  let I=faoSliceHitCache.get(segs);
+  if(I===undefined||(I!==null&&typeof I==='object'&&I.N!==N)){ faoSliceHitCache.set(segs,1); return null; }
+  if(typeof I==='number'){
+    if(I<FAO_SLICE_HIT_APRES){ faoSliceHitCache.set(segs,I+1); return null; }
+    I=faoSliceHitIdx(segs); faoSliceHitCache.set(segs,I);
+  }
+  return I;
+}
+function faoSliceHit(segs,cx,cy,clear){
+  // Le disque de dégagement [clear] autour du point touche-t-il la section ?
+  const I=(isFinite(cx)&&isFinite(cy))?faoSliceHitIdxPour(segs):null;
+  if(!I)return faoSliceHit0(segs,cx,cy,clear);
+  const c=I.c,nx=I.nx,ny=I.ny;
+  if(clear>0){ // sinon aucune distance n'est « < clear »
+    if(!isFinite(clear))return faoSliceHit0(segs,cx,cy,clear);
+    let i0=Math.floor((cx-clear-1e-6-I.x0)/c),i1=Math.floor((cx+clear+1e-6-I.x0)/c);
+    let j0=Math.floor((cy-clear-1e-6-I.y0)/c),j1=Math.floor((cy+clear+1e-6-I.y0)/c);
+    if(i0<0)i0=0; if(i1>nx-1)i1=nx-1; if(j0<0)j0=0; if(j1>ny-1)j1=ny-1;
+    if((i1-i0+1)*(j1-j0+1)>4096)return faoSliceHit0(segs,cx,cy,clear); // disque énorme : autant tout lire
+    const cDeb=I.cDeb,cSeg=I.cSeg;
+    for(let j=j0;j<=j1;j++)for(let k=i0;k<=i1;k++){
+      for(let q=cDeb[j*nx+k],fin=cDeb[j*nx+k+1];q<fin;q++){
+        const s=segs[cSeg[q]];
+        const dx=s[2]-s[0], dy=s[3]-s[1], l2=dx*dx+dy*dy;
+        let t=l2>1e-12?((cx-s[0])*dx+(cy-s[1])*dy)/l2:0;
+        t=Math.max(0,Math.min(1,t));
+        if(Math.hypot(cx-(s[0]+dx*t),cy-(s[1]+dy*t))<clear)return true;
+      }
+    }
+  }
+  const rDeb=I.rDeb,rSeg=I.rSeg;
+  let left=0;
+  for(let essai=0;essai<4;essai++){ // V1.5.32 : balayage robuste, reprise à côté si impair
+    const yy=cy+[0,1e-4,-1e-4,3e-4][essai],Y=faoScanY(yy);let n=0;left=0;
+    let j=Math.floor((yy-I.y0)/c);
+    if(j<0)j=0; else if(j>ny-1)j=ny-1;
+    for(let q=rDeb[j],fin=rDeb[j+1];q<fin;q++){
+      const s=segs[rSeg[q]];
       if(faoScanCut(s[1],s[3],Y)){n++;if(faoScanX(s[0],s[1],s[2],s[3],yy)<cx-1e-9)left++;}
     }
     if(!(n%2))break;
@@ -2979,7 +3104,8 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   const secu=isFinite(+o.secu)?+o.secu:(+zbot+5);
   const zt=+ztop; // le brut au-dessus de la pièce se surfaçe (niveaux vides) :
   // jamais de clamp au sommet pièce, sinon le dessus du brut serait oublié.
-  const zBot=+zbot+RA.axial;
+  const axF=(o.finSeul&&isFinite(+o.finAx)&&+o.finAx>0)?+o.finAx:0; // V1.35.12 : matière laissée au fond, finition des parois seules
+  const zBot=+zbot+RA.axial+axF;
   const ap=isFinite(+o.ap)&&+o.ap>0?+o.ap:2;
   const ae=isFinite(+o.ae)&&+o.ae>0?+o.ae:D*0.6;
   const entryMode=o.entry||'auto';
@@ -3189,12 +3315,13 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // passe suit les parois. Chaque arrêt entre depuis l'arrêt du dessus (déjà vidé).
   if(o.finSeul){
     const r3=function(v){return Math.round(v*1000)/1000;};
+    const dzF=isFinite(+o.finDz)&&+o.finDz>0?+o.finDz:0; // V1.35.12 : passe de fond intermédiaire (au-dessus de la cote)
     let stops=[];
     for(let i=0;i<floorsUp.length;i++){
       const f=floorsUp[i];
       if(f<+zbot-1e-9||f>=zt-1e-9)continue;
       if(typeof o.zoneAt==='function'&&!faoFloorInZone(M,f,o.zoneAt,D/2))continue;
-      stops.push({z:r3(f),f:f});
+      stops.push({z:r3(f+axF),f:f});
     }
     if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
     stops=sansBasColle(stops);
@@ -3207,6 +3334,10 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     for(let i=0;i<stops.length;i++){
       const S=stops[i];
       if(!(S.z<z-1e-3))continue;
+      if(o.finFondSeul){ // V1.35.12 : passes du fond à part — les fonds seulement, aucun tour ailleurs
+        if(S.f!==null&&S.f+dzF<z-1e-3&&faoFloorInZone(M,S.f,o.zoneAt)){plan.push({z:r3(S.f+dzF),radial:rad,top:z,fin:1,fond:1});z=S.z;}
+        continue;
+      }
       // paroi trop basse pour être partagée (pas de moins de 0,5 mm) : une seule passe
       if((z-S.z)/NP>=0.5)for(let k=1;k<NP;k++)plan.push({z:r3(z-(z-S.z)*k/NP),radial:rad,top:z-(z-S.z)*(k-1)/NP,fin:1,fond:0,pal:1});
       plan.push({z:S.z,radial:rad,top:(NP>1&&(z-S.z)/NP>=0.5)?z-(z-S.z)*(NP-1)/NP:z,fin:1,fond:(S.f!==null&&o.finFond&&faoFloorInZone(M,S.f,o.zoneAt))?1:0});
@@ -4467,6 +4598,130 @@ function faoYCands(mesh,planes,z,zt,y,r,ivs){
   const out=[];
   for(let i=0;i<cross.length;i++){
     if(!out.length||out[out.length-1]!==cross[i])out.push(cross[i]);
+  }
+  return out;
+}
+/* V1.35.12 — PASSES DE FINITION DE L'ÉBAUCHE 3D (opération liée, faoFinSync). Une passe des parois (et du fond) :
+   le calcul d'avant, en une fois. Plusieurs passes, ou fond seul (op.finR : épaisseur laissée aux parois, op.finA :
+   au fond) : les passes du fond, à la surépaisseur des parois, puis les tours des parois, chacun d'épaisseur égale ;
+   chaque passe est un calcul complet de la finition seule, qui part du plan de retrait et y revient. m.fpp : rang de
+   la passe ('f1', 'f2'… fond ; 'm1', 'm2'… parois). */
+// p est sur la droite q → m, dans le même sens, à la même cote : coupes simples seulement (ni rapide, ni arc, ni entrée)
+function faoFinAligne(q,p,m){
+  if(!q||m.r||p.r||q.r||m.arc||p.arc||m.ent||p.ent||m.tr||p.tr||m.lk||p.lk||m.stay||p.stay)return false;
+  if(Math.abs(m.z-p.z)>1e-9||Math.abs(p.z-q.z)>1e-9)return false;
+  const ax=p.x-q.x,ay=p.y-q.y,bx=m.x-q.x,by=m.y-q.y,l=Math.hypot(bx,by);
+  if(!(l>1e-9)||ax*(m.x-p.x)+ay*(m.y-p.y)<=0)return false;
+  return Math.abs(ax*by-ay*bx)/l<1e-5;
+}
+/* V1.35.14 : bord choisi = paroi à finir (limite « à l'intérieur ») — le tour à la cote est PILE sur la limite et l'arrondi
+   de calcul en coupait les deux tiers (Poche adaptative). 0,01 mm de jeu ; la pièce reste gardée par son modèle. */
+function faoFinLimJeu(op){
+  const L=op&&op.limit;
+  if(!(op&&op.finDe&&faoFin3D(op)&&L&&(L.mode==='chain'||L.mode==='sketch')&&L.side==='in'))return op;
+  return Object.assign({},op,{limit:Object.assign({},L,{extra:(isFinite(+L.extra)?+L.extra:0)+0.01})});
+}
+/* V1.35.14 — MESURE (op.ctrl parois, op.ctrlF fond) : étiquettes posées sur le parcours fini, après les recoupes de
+   zone et le contrôle de la pièce, d'après le rang de passe (m.fpp) ; un morceau recréé par une recoupe, sans rang,
+   prend celui de la coupe d'avant (sinon d'après). Parois : m.ctl = 1 (mesure), 2 (corrigées) avec m.ctk = [kx,ky],
+   déplacement du point par mm de correction ; fond : m.ctz = 1, puis 2 ; le pied des parois et les descentes, dès qu'ils
+   sont à moins de la correction maxi d'un fond, suivent sa correction. */
+function faoCtrlEtiquettes3D(mv,op){
+  const cM=faoCtrlOn(op),cF=faoCtrlFOn(op);
+  if(!(cM||cF)||!Array.isArray(mv))return mv;
+  let d=null;
+  for(let i=0;i<mv.length;i++){ if(mv[i].fpp)d=mv[i].fpp; else if(d&&!mv[i].r)mv[i].fpp=d; }
+  d=null;for(let i=mv.length-1;i>=0;i--){ if(mv[i].fpp)d=mv[i].fpp; else if(d)mv[i].fpp=d; }
+  const nF=faoFinNE(op,'fond'),zs=new Set(),top=+op.ztop,jeu=faoCtrlMax(op)+0.05;
+  if(cF)mv.forEach(function(m){ if(!m.r&&!m.ent&&m.fpp==='f'+nF)zs.add(Math.round(m.z*1000)); });
+  const pres=[...zs].map(function(z){ return z/1000; });
+  mv.forEach(function(m){
+    const f=String(m.fpp||''),n=+f.slice(1);
+    if(cM&&f.charAt(0)==='m'&&!m.r)m.ctl=n===1?1:2;
+    if(cF&&f.charAt(0)==='f'&&m.z<top-1e-6)m.ctz=n===1?1:2;
+    if(cF&&f.charAt(0)==='m'&&!m.r&&pres.some(function(z){ return m.z>z-1e-3&&m.z<z+jeu; }))m.ctz=2;
+  });
+  if(cM)faoCtrlCotes3D(mv,op);
+  return mv;
+}
+/* Côté de la matière : le tour des parois peut être fait de morceaux, dans les deux sens, avec des rampes en aller-retour —
+   le sens d'avance ne le donne pas. La passe de mesure, qui passe plus loin de la paroi, le donne : la matière est à
+   l'opposé. En chaque point, la correction est la bissectrice des parois qui s'y touchent. */
+function faoCtrlCotes3D(mv,op){
+  const nM=faoFinNE(op,'murs'),tot=faoCtrlE(op),pas=nM>1?tot/(nM-1):0; if(!(pas>0))return;
+  const G=2,pol=function(a,b){ // déplacement → segments droits
+    if(!b.arc)return [[+a.x,+a.y,+b.x,+b.y]];
+    const cx=+a.x+ +b.arc.i,cy=+a.y+ +b.arc.j,r=Math.hypot(+b.arc.i,+b.arc.j),a0=Math.atan2(a.y-cy,a.x-cx); let sw=Math.atan2(b.y-cy,b.x-cx)-a0;
+    if(b.arc.cw){ while(sw>=-1e-9)sw-=2*Math.PI; } else while(sw<=1e-9)sw+=2*Math.PI;
+    const n=Math.max(2,Math.ceil(Math.abs(sw)/0.1)),o=[]; let x=+a.x,y=+a.y;
+    for(let q=1;q<=n;q++){ const u=q===n?+b.x:cx+r*Math.cos(a0+sw*q/n),v=q===n?+b.y:cy+r*Math.sin(a0+sw*q/n); o.push([x,y,u,v]); x=u; y=v; }
+    return o; };
+  const range=function(T,S){ const L=Math.hypot(S[2]-S[0],S[3]-S[1]),n=Math.max(1,Math.ceil(L/(G/2))); let av='';
+    for(let q=0;q<=n;q++){ const k=Math.floor((S[0]+(S[2]-S[0])*q/n)/G)+','+Math.floor((S[1]+(S[3]-S[1])*q/n)/G); if(k===av)continue; av=k; let A=T.get(k); if(!A){ A=[]; T.set(k,A); } A.push(S); } };
+  const autour=function(T,x,y,fn){ const i=Math.floor(x/G),j=Math.floor(y/G); for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){ const A=T.get((i+a)+','+(j+b)); if(A)for(let q=0;q<A.length;q++)if(fn(A[q]))return true; } return false; };
+  const dist=function(S,x,y){ const dx=S[2]-S[0],dy=S[3]-S[1],l=dx*dx+dy*dy,t=l>1e-12?Math.max(0,Math.min(1,((x-S[0])*dx+(y-S[1])*dy)/l)):0; return Math.hypot(x-S[0]-t*dx,y-S[1]-t*dy); };
+  // index par passe et par cote : contours à plat (hors entrées) ; par passe seule : tout
+  const idx=function(p){ const Z=new Map(),tout=new Map(),deja=new Set();
+    for(let i=1;i<mv.length;i++){ const a=mv[i-1],b=mv[i]; if(b.r||b.fpp!==p||Math.hypot(b.x-a.x,b.y-a.y)<1e-6&&!b.arc)continue;
+      const plat=Math.abs(a.z-b.z)<1e-6,z=Math.round(b.z*1000);
+      pol(a,b).forEach(function(S){ S.z=z; if(plat){ if(!Z.has(z))Z.set(z,new Map()); range(Z.get(z),S); }
+        const k=S.map(function(v){ return Math.round(v*1000); }).join(); if(!deja.has(k)){ deja.add(k); range(tout,S); } }); }
+    return {Z:Z,tout:tout}; };
+  const M1=idx('m1');
+  for(let n=2;n<=nM;n++){
+    const I=idx('m'+n),e=pas*(n-1),tol=Math.min(0.02,0.25*e);
+    const cote=function(S){ // normale vers la matière d'un segment, ou null
+      if(S.n!==undefined)return S.n;
+      const dx=S[2]-S[0],dy=S[3]-S[1],l=Math.hypot(dx,dy); if(l<1e-6)return S.n=null;
+      const nx=-dy/l,ny=dx/l; let g=0,h=0; // passe de mesure à gauche / à droite, à e
+      const T=M1.Z.get(S.z);
+      [0.5,0.25,0.75,0.1,0.9].forEach(function(t){ const x=S[0]+dx*t,y=S[1]+dy*t;
+        [T,M1.tout].some(function(U){ if(!U)return false;
+          const a=autour(U,x+nx*e,y+ny*e,function(q){ return dist(q,x+nx*e,y+ny*e)<tol; }),b=autour(U,x-nx*e,y-ny*e,function(q){ return dist(q,x-nx*e,y-ny*e)<tol; });
+          if(a===b)return false; if(a)g++; else h++; return true; }); });
+      return S.n=g===h?null:(g>h?[-nx,-ny]:[nx,ny]); };
+    const cache=new Map();
+    const kEn=function(x,y,z){ const c=x.toFixed(3)+','+y.toFixed(3)+','+z; if(cache.has(c))return cache.get(c);
+      let r=null;
+      [I.Z.get(z),I.tout].some(function(U){ if(!U)return false; const N=[];
+        autour(U,x,y,function(S){ if(dist(S,x,y)<0.01){ const q=cote(S); if(q&&!N.some(function(w){ return w[0]*q[0]+w[1]*q[1]>0.99999; }))N.push(q); } return false; });
+        if(!N.length)return false;
+        let a=N[0],b=N[0],m=2; for(let i=0;i<N.length;i++)for(let j=i+1;j<N.length;j++){ const s=N[i][0]*N[j][0]+N[i][1]*N[j][1]; if(s<m){ m=s; a=N[i]; b=N[j]; } }
+        const s=1+a[0]*b[0]+a[1]*b[1]; r=s<0.08?null:[(a[0]+b[0])/s,(a[1]+b[1])/s]; return !!r; });
+      cache.set(c,r); return r; };
+    let zf=null; const but=new Array(mv.length); // rampe : cote du tour où elle mène
+    for(let i=mv.length-1;i>0;i--){ const m=mv[i]; if(m.fpp!=='m'+n){ zf=null; continue; } if(!m.r&&Math.abs(m.z-mv[i-1].z)<1e-6&&!m.ent)zf=Math.round(m.z*1000); but[i]=zf===null?Math.round(m.z*1000):zf; }
+    let i=0;
+    while(i<mv.length){ // morceau par morceau : un point loin de toute paroi (accostage, dégagement) suit son voisin
+      if(mv[i].r||mv[i].fpp!=='m'+n){ i++; continue; }
+      let j=i; while(j<mv.length&&!mv[j].r&&mv[j].fpp==='m'+n)j++;
+      const dep=i?mv[i-1]:mv[i],K=[kEn(+dep.x,+dep.y,but[i])]; for(let q=i;q<j;q++)K.push(kEn(+mv[q].x,+mv[q].y,but[q]));
+      const F=K.map(function(k,q){ if(k)return k; for(let w=1;w<K.length;w++){ if(K[q-w])return K[q-w]; if(K[q+w])return K[q+w]; } return [0,0]; });
+      for(let q=i;q<j;q++){ mv[q].ctk=F[q-i+1]; if(q===i)mv[q].cts=F[0]; }
+      i=j;
+    }
+  }
+}
+function* faoFin3DIt(op,M,BB,zt,zb,o){
+  if(!(op&&op.finDe&&op.finR!==undefined))return yield* faoGenRough3DIt(M,BB,zt,zb,o);
+  const R=Math.max(0,+op.finR||0),A=Math.max(0,+op.finA||0),nM=faoFinNE(op,'murs'),nF=faoFinNE(op,'fond'),L=[];
+  if(A>1e-9)for(let j=1;j<=nF;j++)L.push(['f'+j,{radial:R,finFond:true,finFondSeul:true,finDz:A*(nF-j)/nF}]);
+  if(op.finMurs!==false)for(let k=1;k<=nM;k++)L.push(['m'+k,{radial:R*(nM-k)/nM,finFond:false}]);
+  const out=[];
+  for(let i=0;i<L.length;i++){
+    const mv=yield* faoGenRough3DIt(M,BB,zt,zb,Object.assign({},o,L[i][1]));
+    if(!mv||!mv.some(function(m){return !m.r;}))continue;
+    const d=out[out.length-1];
+    if(d&&!d.r)out.push({r:1,x:d.x,y:d.y,z:o.secu});
+    const deb=out.length;
+    for(let k=0;k<mv.length;k++){
+      // piqûre isolée (descente et remontée au même point, sans avance) : rien à finir, et elle marquait un coin à la cote
+      if(!mv[k].r&&k&&mv[k-1].r&&(k+1>=mv.length||mv[k+1].r)&&Math.hypot(mv[k].x-mv[k-1].x,mv[k].y-mv[k-1].y)<1e-3)continue;
+      const m=mv[k],p=out[out.length-1],q=out[out.length-2];
+      m.fpp=L[i][0];
+      // le tri des tours (faoFinSansRedite) laisse un point tous les 0,25 mm sur les droites : bouts alignés regroupés
+      if(out.length-deb>=2&&faoFinAligne(q,p,m))out[out.length-1]=m; else out.push(m);
+    }
   }
   return out;
 }

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1134 versions**, de `2026-09-28b` à `V1.35.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1142 versions**, de `2026-09-28b` à `V1.36.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13343,3 +13343,95 @@ Fred : « FAO : Trochoïdal -> ajout onglet Finition et tout ce qui va avec, nou
 - Textes traduits en anglais.
 - Test : test_fao_trochoidale_finition (matière simulée en hauteur : poche finie fond et parois, aucune plongée droite, aucun rapide dans la matière, pièce intacte ; même fraise, autre fraise plus petite ou plus grosse, rainure qui traverse le brut ; opération liée, clé, fiche), inscrit dans run.cjs et run-fast.cjs.
 - Fichiers : 89-fao-trochoidale, 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-80-interface, 02-langue-en ; manuel FAO, README.
+
+## V1.35.10 - Contour : contrôle de cote, arrêt du programme et dernier tour corrigé par une variable (22/12/2026)
+
+Fred : « Est-il possible d'arrêter un programme à des moments précis ? », « d'utiliser des variables ? », puis « je fais une ébauche et à la fin, je lance une finition, une 1ère passe, j'arrête le cycle, je mesure la cote, j'ajoute ou retranche une valeur dans une variable qui impactera la dernière passe », « si je veux garder la modif valable pour des pièces identiques », « je vais prendre l'option Variable ».
+
+- **Contour, onglet Finition : case « Contrôle de cote avant le dernier tour ».** La finition se fait en deux tours égaux ; entre les deux, la fraise remonte, l'arrosage et la broche s'arrêtent, un message s'affiche et le programme attend (M0, ou M1 au choix). Après la mesure, l'écart est entré dans une variable de la machine (R50 sur Siemens, P150 sur Fagor), en mm par paroi, + = enlever plus. Départ cycle : la broche repart, le dernier tour suit la correction.
+- **La variable est dans les coordonnées du dernier tour** (`X=27.000+R50`, `X[27.000+P150]`, arcs compris), chaque point décalé perpendiculairement à la paroi ; aux angles vifs, le long de la bissectrice. Pas de G41 : le rayon de la table d'outils ne joue pas.
+- **Garde-fou** : au-delà de la correction maxi (0,3 mm, réglable), le programme s'arrête de nouveau et redemande la valeur. La variable est relue après l'arrêt (STOPRE, #FLUSH).
+- **Série** : case « Garder la correction d'une pièce à l'autre » ; la variable n'est alors plus remise à zéro en tête de programme.
+- Avec une fraise de finition différente, le contrôle se fait dans l'opération « Finition du contour ». Un miroir de répétition garde le bon côté. Plan incliné : pas encore écrit, avertissement à l'export.
+- Les contours sans cette case ne changent pas : rien à régénérer.
+- Écriture vérifiée dans les manuels (Siemens 840D sl Fundamentals / Job Planning 03/2013, Fagor 8065 Programming Ref. 2102) ; pas encore essayée sur machine.
+- Fichiers : 89-fao-contour, 88-fao-60-postprocesseurs, 88-fao-10-etat, 88-fao-50-caches-dispatch, 89-fao-repetition, PostPro (ctrlVar0, spindleStop) ; test_fao_contour_controle ; manuel FAO, README.
+
+## V1.35.11 - Onglets Finition : « Ébauche uniquement », « Finition uniquement », arrêt M1 entre les deux (22/12/2026)
+
+Fred : « M0 -> Case à cocher », « M1 par défaut », « j'aimerais ajouter dans tous les onglets Finition, 2 cases à cocher : Ebauche uniquement, Finition uniquement, l'une annule l'autre ; l'idée est de pouvoir faire l'ébauche ou que la finition », puis « le M1 est toujours actif, puisqu'il faut le déclencher manuellement ; aucune des 2 cases cochée, l'ébauche se fait puis la finition ».
+
+- **Deux cases dans l'onglet Finition du Contour, du Trochoïdal et de l'Ébauche 3D** : *Ébauche uniquement* et *Finition uniquement* ; cocher l'une décoche l'autre. Aucune : l'ébauche se fait, puis la finition, comme avant.
+- **Avec une fraise de finition** (opération liée) : l'une des deux opérations sort simplement du programme, de l'aperçu et de la simulation ; aucun parcours à régénérer.
+- **Avec la même fraise** : Contour et Trochoïdal ne calculent que la partie voulue. Ébauche 3D : *Ébauche uniquement* retire « Finir parois » et « Finir le fond » ; *Finition uniquement* demande une fraise de finition (ce peut être la même fraise), la case est grisée sinon.
+- **Arrêt optionnel M1 entre l'ébauche et la finition**, toujours écrit quand les deux se font : avant le changement d'outil de la finition liée, ou, avec la même fraise, après une remontée (arrosage et broche coupés, puis relancés). Il n'agit que si « arrêt optionnel » est enclenché au pupitre. Avec la même fraise, il est écrit pour le tour de finition du Contour et la finition à part du Trochoïdal (fond, paliers) ; pas pour l'Ébauche 3D ni la finition du Trochoïdal faite niveau par niveau, où ébauche et finition sont mêlées.
+- **Contrôle de cote** : l'arrêt est un **M1 par défaut** ; une case **M0 (arrêt à chaque pièce)** remplace la liste.
+- Un contour ou un trochoïdal calculé avant cette version reçoit son M1 après régénération ; rien d'autre ne change dans leurs parcours.
+- Fichiers : 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-60-postprocesseurs, 89-fao-contour, 89-fao-trochoidale, 89-fao-repetition, 88-fao-80-interface ; test_fao_finition_seule, test_fao_contour_controle ; manuel FAO, README.
+
+## V1.35.12 - Un seul onglet Finition pour toutes les opérations (22/12/2026)
+
+Fred : « ce n'est pas logique et tous les menus ne se ressemblent pas », « Tous les onglets Finition doivent avoir le même "visage" », « faire une finition à l'aveugle en définissant le nb de passe et l'épaisseur par passe, fond et parois » ; maquette validée.
+
+- **Même onglet Finition** pour le Contour, le Trochoïdal, l'Ébauche 3D et la Poche adaptative : *Ébauche puis finition / Ébauche seule / Finition seule*, la fraise de finition (*Même fraise* ou une autre), puis un bloc **Parois** et un bloc **Fond**.
+- **Nombre de passes × épaisseur par passe**, séparément pour les parois et pour le fond ; l'ébauche laisse d'elle-même le total. Paliers en Z pour les parois, partout.
+- **Contour** : le fond peut être fini (reprise sur toute la largeur ébauchée). **Trochoïdal** : le fond en plusieurs passes. **Ébauche 3D** : plusieurs passes des parois et du fond, même fraise ou une autre ; la finition est toujours l'opération suivante de la liste, donc toujours séparable et précédée de son M1.
+- « Matière à laisser » est dans l'onglet Matière partout.
+- Opérations existantes : parcours inchangés. Celles dont la finition se faisait au fil de l'ébauche le signalent dans l'onglet, et passent à la nouvelle manière dès qu'un réglage y est changé. Contrôle de cote de la V1.35.10 : à régénérer.
+- Fichiers : 89-fao-finition-onglet (nouveau), 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-80-interface, 88-fao-90-ebauche3d, 89-fao-contour, 89-fao-trochoidale ; test_fao_finition_onglet.
+
+## V1.35.13 - Ébauche 3D : calcul deux fois plus court (22/12/2026)
+
+Fred : « FAO : Ébauche 3D -> dans Fusion 360 : elle est faite sur 24 cœurs du processeur ! Comment font-ils ? », puis « Lance la mesure » et « Oui, vas-y ».
+
+- **Mesure** (grande pièce, 6 niveaux, 24 cœurs) : l'ébauche 3D répartie par couches prenait 65 à 74 s pour 1,5 cœur occupé en moyenne, contre 43 s dans un seul cœur. La moitié du temps (30 s) était l'assemblage final, sur un seul cœur.
+- **Cause** : 22 des 30 s d'assemblage, et 14 s de la première couche, dans `faoSliceHit`. La hauteur de matière sous un déplacement rapide (`pathMatTop` → `faoHelixSpot`) demande « le disque touche-t-il la section ? » des centaines de milliers de fois à la même section, et chaque réponse relisait tous ses segments.
+- **Correctif** : index par section (grille pour la distance, bandes en Y pour la parité), bâti à la 6e question posée au même tableau, refait si le tableau change de longueur. Les mêmes expressions sont évaluées, sur les seuls segments qui peuvent compter : réponse identique. L'ancienne lecture complète reste (`faoSliceHit0`) pour les petites sections et les valeurs non finies.
+- **Résultat**, même pièce : ébauche répartie 74 → 38 s (assemblage 30 → 6 s, première couche 28 → 13 s), un seul cœur 43 → 20 s ; parcours identique mouvement pour mouvement (85 113 mouvements, même empreinte avant et après). Pas de changement de `CACHE_VER`.
+- **Reste** : sur cette pièce le calcul dans un seul cœur est encore plus court que la répartition par couches (20 s contre 38) : les couches ne partent que 2 ou 3 à la fois et refont chacune un parcours que l'assemblage recalcule.
+- Fichiers : 88-fao-90-ebauche3d ; test_fao_slice_hit_index (mêmes réponses que la lecture complète sur des sections tirées au hasard, défectueuses, agrandies ; vitesse).
+
+## V1.35.14 - Mesure et correction sur le fond, et dans toutes les opérations (22/12/2026)
+
+Fred : « ou faire une finition avec M1 ou M0 activé, du coup, il me faut minimum 2 passes : 1 pour la mesure, 1 ou x pour la finition une fois corrigée » ; maquette validée, 2e partie.
+
+- **Mesure après la 1re passe** : une case dans le bloc **Parois** et une dans le bloc **Fond**, au Contour, au Trochoïdal, à l'Ébauche 3D et à la Poche adaptative. Elle impose 2 passes au moins ; toutes les passes d'après suivent la correction.
+- **Une variable pour les parois, une autre pour le fond** (Siemens R50, R51… ; Fagor P150, P151…). Au fond, + descend plus bas ; le pied des parois suit le fond corrigé.
+- M1 / M0, correction maxi et « garder la correction » sont communs aux deux.
+- Trochoïdal : avec la mesure, une passe entière (tous ses paliers) avant la suivante.
+- **Corrigé, Poche adaptative** : le dernier tour des parois de la finition n'en parcourait qu'un tiers environ sur la poche d'essai — il tombe pile sur le bord choisi, qui sert de limite, et l'arrondi de calcul le coupait. **Recalculez ces finitions** si elles ont été faites avant.
+- Ébauche 3D et Poche adaptative : plus de piqûre isolée dans un coin pendant les passes de parois ; le côté de la matière est lu sur la géométrie (le tour peut être fait de morceaux dans les deux sens).
+- Fichiers : 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-60-postprocesseurs, 88-fao-90-ebauche3d, 89-fao-contour, 89-fao-trochoidale, 89-fao-finition-onglet ; test_fao_mesure_fond.
+
+## V1.35.15 - Ébauche 3D : « Tout régénérer » deux fois plus court, couches seulement quand elles rapportent (22/12/2026)
+
+Fred, après la V1.35.13 : « Oui, vas-y » pour le partage de l'ébauche entre les cœurs.
+
+- **Mesure**, cinq ébauches 3D de quatre pièces, machine au calme, un seul calcul contre le partage par couches (parcours identiques des deux façons) : fraise torique 20 s contre 37, 7 contre 13, 4 contre 10 ; fraise plate 24 s contre 12, 20 contre 11. Ni le nombre de niveaux (6 ou 29) ni le mode (escargot, anneaux) ne changent le sens ; la fraise, si : la même ébauche passée de torique à plate gagne à être répartie (7,3 → 5,5 s), et de plate à torique y perd (5,2 → 8,0 s).
+- **Cause** : avec une fraise torique ou boule, chaque couche refait toute la préparation commune (surface d'outil, descentes sur le brut, appels à la carte graphique) pour un seul niveau, et l'assemblage ne va pas plus vite qu'un calcul entier. Avec une fraise plate, le travail est dans les niveaux.
+- **Correctif 1** (`faoWkNivNb`) : fraise torique ou boule → un seul calcul ; fraise plate → couches, comme avant. `FAO_WK_COUCHES_TORIQUE` remet l'ancien partage pour un essai.
+- **Correctif 2** (`faoScanIntervals`) : les intervalles de matière d'une ligne de balayage ne relisent plus toute la section, seulement la bande en Y de la ligne (index de la V1.35.13, partagé : `faoSliceHitIdxPour`). Sur une pièce à fraise plate, 13 s des 36 s de l'ébauche étaient là. Mêmes intervalles : les abscisses sont triées après lecture. Lecture complète gardée (`faoScanIntervals0`).
+- **Résultat**, « Tout régénérer » depuis la V1.35.12, tous parcours identiques (8 et 5 parcours comparés) : grande pièce à fraise torique 100 → 47 s ; pièce à fraise plate 29 → 22 s. Ébauche seule : torique 74 → 20 s, plate 38 → 24 s dans un seul calcul et 17 → 12 s par couches. Pas de changement de `CACHE_VER`.
+- **Non expliqué** : un essai, fait pendant que les tests d'une autre session chargeaient la machine et avec une profondeur de passe changée par le banc de mesure, a rendu un parcours différent (719 mouvements au lieu de 313). Refait quatre fois au calme (ancien et nouveau programme, avec et sans carte graphique) : toujours 313.
+- Fichiers : 88-fao-58-multicoeur, 88-fao-90-ebauche3d ; test_fao_slice_hit_index (intervalles), test_fao_budget_workers (couches selon la fraise).
+
+## V1.36.0 - Pupitre Fagor 8065 simulé : le vrai programme joué ligne par ligne, soucis signalés avant la machine (22/12/2026)
+Demandes de Fred : « te serais t-i possible de me faire un simultateur de pupitre ? », « Pour simuler l'usinage et voir les soucis », « Oui, vas-y » (écran et panneau, pièce en 3D à côté, Fagor d'abord).
+- **Besoin** : la simulation « Usinage » joue les parcours calculés, pas le programme. Une erreur du programme écrit, une retouche à la main ou un fichier venu d'ailleurs ne se voyaient que sur la machine.
+- **Réalisation** : bouton **Pupitre** (FAO, Simulation). Le texte du programme est relu en entier (G0 à G3, cycles G81 à G83, paramètres P, `$WHILE` / `$IF`, `#MSG`, M00 / M01, G4, HSC) puis donné à la simulation 3D existante. Écran : lignes, Commande / Actuel / Reste, T, F, S, message. Panneau : avance 0 à 200 %, broche, M01, SINGLE, RESET, marche, arrêt, arrêt d'urgence. À un M00 ou M01, un paramètre P (correction P150) se change et la suite en tient compte.
+- **Soucis signalés**, avec leur ligne : rapide dans la matière, porte-outil ou queue en collision, coupe broche arrêtée / sans avance / sans outil, outil absent du posage, code ou mot inconnu (jamais ignoré en silence), passage sous le brut, courses dépassées (si elles sont renseignées), M30 absent. La machine s'arrête sur les soucis graves.
+- **Contrôle de la matière** : `faoCollisionCheck` ne garde qu'un contact par opération, à sa première profondeur. Au premier essai, un second rapide de 40 mm dans le brut passait donc inaperçu. Pour le pupitre, un contact par ligne et la profondeur la plus grande ; le bouton « Collisions » de la simulation est inchangé. Le contrôle se fait par tranches (`faoCollisionIt`), l'écran reste vivant.
+- **Limites** : fraisage 3 axes Fagor seulement ; étau, brides, table et correcteurs de la machine non contrôlés ; temps estimé sans accélérations. Siemens, 3+2 et tour : plus tard.
+- Aucun parcours ni programme exporté ne change ; pas de changement de `CACHE_VER`.
+- Fichiers : 89-fao-pupitre-10-lecteur, 89-fao-pupitre-20-controle, 89-fao-pupitre-30-interface, 88-fao-70-simulation, 88-fao-71-collision, 97-interface-moderne, 97-interface-icones ; test_fao_pupitre.
+
+## V1.36.1 - Ébauche 3D à fraise torique : moins d'attente autour de la carte graphique (22/12/2026)
+
+Fred, après la V1.35.15 : « Oui, vas-y » pour les attentes autour de l'ébauche 3D.
+
+- **Mesure** (grande pièce, fraise torique, un recalcul de l'ébauche seule : 13,4 s) : 14 demandes à la carte graphique, 4,3 s d'attente ; 2,5 s pour recalculer en double précision ses candidats ; 6 s de calcul ensuite. La carte rend 60 à 1 000 candidats par point (6 à 24 millions par demande, 70 à 290 Mo) : la place prévue (6 par point) ne suffisait jamais, la phase 1 était faite deux fois à chaque demande, et la réponse était recopiée vers le worker.
+- **Correctif** (`faoGpuDropRun`, `faoGpuPourWorker`) : place des candidats retenue d'une demande à la suivante (`S.capVu`, bornée par la carte) — la phase 1 n'est plus refaite ; réponse donnée au worker par transfert, sans copie. Mêmes candidats, mêmes cotes.
+- **Résultat** : recalcul de l'ébauche seule 13,4 → 12,0 s ; « Tout régénérer » 45,7 → 44,8 s sur la grande pièce, 11,5 → 10,9 s sur une autre ; fraise plate : inchangé. Parcours identiques sur quatre pièces (20 parcours comparés). Pas de changement de `CACHE_VER`.
+- **Corrige ce qui a été écrit en V1.35.15** : les « 13 s d'attente » n'en étaient pas. 5 s ne se paient qu'au premier calcul après l'ouverture (maillages de calcul préparés par le worker du noyau) ; il n'y a pas 3 s de démarrage du worker, c'était le recalcul des candidats.
+- **Reste** : 80 à 90 % des candidats sont à plus de 0,001 mm sous le maximum et ne servent pas ; les écarter demande une borne d'erreur par élément sur la carte (tolérance fixe de 0,02 mm aujourd'hui, `FAO_GPU_EPS`), non tenté : le résultat ne serait plus garanti identique sans analyse.
+- Fichiers : 88-fao-59-carte-graphique.

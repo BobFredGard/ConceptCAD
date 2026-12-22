@@ -223,7 +223,7 @@ const vm=require('vm');
       const titres=(d.children||[]).filter(function(c){return c.className==='fao-h';}).map(function(c){return c.textContent;});
       att(titres.indexOf('Finition (mm)')>=0&&faoTabOf('Finition (mm)')==='Finition','6 : la fiche a une section Finition, rangée dans l’onglet Finition ('+JSON.stringify(titres)+')');
       const tx=texte(d);
-      att(/Fraise de finition/.test(tx)&&/Laissé par les boucles/.test(tx)&&/Paliers en Z/.test(tx)&&/Tours/.test(tx),'6 : la fiche propose tours, paliers, épaisseur laissée et fraise de finition');
+      att(/Fraise de finition/.test(tx)&&/l’ébauche laisse 0,2/.test(tx)&&/Paliers en Z/.test(tx)&&/Parois/.test(tx)&&/Fond/.test(tx),'6 : la fiche propose passes, paliers, épaisseur laissée et fraise de finition');
     }finally{bodies=keepB;faoActiveMesh=keepAM;}
     return {P,ATT};
   })()`,ctx);

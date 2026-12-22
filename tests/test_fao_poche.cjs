@@ -76,7 +76,7 @@ const vm=require('vm');
     "  att(zl['28.00']&&zl['26.00']&&zl['24.00'],'épaulement 26 ('+(md||'conv')+') : niveaux 28 / 26 / 24 usinés, fond compris (vu '+Object.keys(zl).join(' ')+')');}",
     // 2026-10-15-001 : FINIR LE FOND — Fond 0,5 : sans la case, le fond reste à 24,5 ;
     // avec, passe à 24 exact (parois finies à cette hauteur), pas de passe sur l'épaulement 26
-    "for(const ff of [false,true]){const of=faoOpDefaults('pocket');of.id='pf'+ff;of.toolId='TP';of.limit={mode:'chain',loop:loop,closed:true,nEdges:4,tangent:true,side:'in',extra:0};of.ztop=30;of.zbot=24;of.ap=2;of.axial=0.5;of.radial=0.3;of.mode='escargot';if(ff)of.finitFond=true;faoSanitiseOps({ops:[of]});",
+    "for(const ff of [false,true]){const of=faoOpDefaults('pocket');of.id='pf'+ff;of.toolId='TP';of.limit={mode:'chain',loop:loop,closed:true,nEdges:4,tangent:true,side:'in',extra:0};of.ztop=30;of.zbot=24;of.ap=2;of.axial=0.5;of.radial=0.3;of.mode='escargot';delete of.finMeme;delete of.finFd;of.finitParois=true;of.finitN=1;of.finitProf=1;if(ff)of.finitFond=true; /* réglage d'avant V1.35.12 */ faoSanitiseOps({ops:[of]});",
     "  const mf=faoOpMoves(of,job);const zc={};mf.filter(m=>!m.r&&!m.ent).forEach(m=>{const k=m.z.toFixed(2);zc[k]=(zc[k]||0)+1;});const zf={};for(const k in zc)if(zc[k]>10)zf[k]=1; /* niveaux réels (> 10 coupes) */",
     "  if(!ff)att(!zf['24.00']&&zf['24.50'],'Fond 0,5 sans « Finir le fond » : fond laissé à 24,5 ('+Object.keys(zf).join(' ')+')');",
     // V0.96.5 : l'épaulement 26 est hors de portée (poche x 20..80, y 15..45 ; épaulement à 12 mm) :
@@ -99,7 +99,7 @@ const vm=require('vm');
     // --- 5. défauts, sanitise, libellé, signature
     "const df=faoOpDefaults('pocket');",
     "att(df.strat==='adaptive'&&df.limit&&df.limit.mode==='chain'&&df.limit.side==='in','défauts poche : adaptative, bord en chaîne, outil dedans');",
-    "att(df.finitParois===true&&df.sens==='avalant','défauts poche : finition des parois + avalant');",
+    "att(df.finMeme===true&&faoFinCfg(df).murs.on&&!faoFinCfg(df).fond.on&&df.sens==='avalant','défauts poche : finition des parois + avalant');",
     "const sA={id:'a',type:'pocket',strat:'adaptive',sens:'avalant',minipasses:3},sB={id:'b',type:'pocket',strat:'bidon',sens:'avalant'},sC={id:'c',type:'contour',strat:'adaptive'};",
     "faoSanitiseOps({ops:[sA,sB,sC]});",
     "att(sA.strat==='adaptive'&&sA.sens==='avalant'&&sA.minipasses===3,'sanitise : poche adaptative garde strat/sens/mini-passes');",
@@ -110,7 +110,7 @@ const vm=require('vm');
     "const all=function(root){const out=[];(function w(n){out.push(n);(n.children||[]).forEach(w);})(root);return out;};",
     "let card=null;try{card=faoOpCardElement(faoSetup(),faoOpDefaults('pocket'),0);}catch(e){att(false,'fiche poche : exception '+e.message);}",
     "const txt=card?all(card).map(n=>String(n.textContent||'')).join('|'):'';",
-    "att(card&&/Bord de la poche/.test(txt)&&/Sélectionner le bord/.test(txt)&&/Finir parois/.test(txt),'fiche poche : bord + réglages de l ébauche');",
+    "att(card&&/Bord de la poche/.test(txt)&&/Sélectionner le bord/.test(txt)&&/Ébauche puis finition/.test(txt)&&/Parois/.test(txt),'fiche poche : bord + réglages de l ébauche');",
     "att(card&&!all(card).some(n=>n.tagName==='SELECT'&&/Tout usiner/.test(String(n.textContent||''))),'fiche poche : pas de sélecteur de zone générique');",
     "if(ATT.length){p('');p('ECHECS ('+ATT.length+') :');ATT.forEach(function(m){p('  x '+m);});}",
     "else p('TOUT EST CONFORME');",

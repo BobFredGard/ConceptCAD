@@ -35,7 +35,7 @@ const vm=require('vm');
       const jeu=function(op,D,zz){let b=1/0;coupes(op).forEach(function(m){if(m.x<30&&m.y>=20&&m.y<=40&&(zz==null||Math.abs(m.z-zz)<1e-6))b=Math.min(b,30-m.x-D/2);});return b;};
       const cotes=function(op){const o={};coupes(op).forEach(function(m){o[m.z.toFixed(2)]=1;});return Object.keys(o);};
       const fiche=function(op){return faoOpCardElement(s,op,s.ops.indexOf(op));};
-      const cas=function(){return all(fiche(c)).find(function(n){return n.tagName==='INPUT'&&n.type==='checkbox'&&/Passe de finition/.test(n.title||'');});};
+      const cas=function(){return all(fiche(c)).find(function(n){return n.tagName==='INPUT'&&n.type==='checkbox'&&/Finir les parois/.test(n.title||'');});};
       const sel=function(){return all(fiche(c)).find(function(n){return /select/i.test(n.tagName||'')&&/Fraise de finition/.test(n.title||'');});};
       // --- 1. case et même fraise
       let k=cas();A(!!k&&!k.checked&&!sel(),'sans finition : case décochée, pas de choix de fraise');

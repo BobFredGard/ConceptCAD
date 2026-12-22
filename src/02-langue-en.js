@@ -11882,4 +11882,243 @@ Reste à la fin · Parois	Left at the end · Walls
 Surépaisseur laissée sur les parois à la fin de l'opération, finition comprise (mm). 0 = parois à la cote	Stock left on the walls at the end of the operation, finishing included (mm). 0 = walls to size
 Surépaisseur laissée au fond à la fin de l'opération, finition comprise (mm). 0 = fond à la cote	Stock left on the floor at the end of the operation, finishing included (mm). 0 = floor to size
 {} tour(s) de finition du fond	{} floor finishing turn(s)
+Contrôle de cote : la variable {} sert à deux opérations — donnez un numéro différent à chacune	Dimension check: variable {} is used by two operations — give each a different number
+CONTROLE DE COTE : {} = correction de la derniere passe, en mm par paroi, + = enlever plus, maxi {} - {}	DIMENSION CHECK: {} = last pass correction, in mm per wall, + = remove more, max {} - {}
+VALEUR GARDEE, non remise a zero	VALUE KEPT, not reset to zero
+Contrôle de cote : pas écrit pour une opération en plan incliné — les deux passes de finition s’enchaînent sans arrêt ni variable	Dimension check: not written for an operation in a tilted plane — the two finishing passes follow each other with no stop and no variable
+Contrôle de cote : la finition se fait en deux tours égaux. Après le premier, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — le dernier tour se fait avec cette correction	Dimension check: finishing is done in two equal laps. After the first, the cutter lifts, the spindle stops and the program waits: you measure the part, enter the deviation in a machine variable, then Cycle start — the last lap runs with that correction
+contrôle de cote	dimension check
+Contrôle de cote avant le dernier tour	Dimension check before the last lap
+Toujours (M0)	Always (M0)
+Le programme s’arrête à chaque pièce	The program stops at every part
+Si demandé (M1)	On request (M1)
+Le programme ne s’arrête que si « arrêt optionnel » est enclenché au pupitre : première pièce, puis de temps en temps	The program stops only if “optional stop” is switched on at the panel: first part, then now and then
+Arrêt du programme avant le dernier tour	Program stop before the last lap
+correction n°	correction no.
+Rang de la variable de correction : chaque opération contrôlée du programme a le sien. La variable de la machine est rappelée dessous	Rank of the correction variable: each checked operation of the program has its own. The machine variable is shown below
+correction maxi	max correction
+Plus grande correction acceptée, en plus ou en moins (mm par paroi). Au-delà, le programme s’arrête de nouveau et demande de corriger la variable : une faute de frappe ne part jamais dans la pièce	Largest accepted correction, plus or minus (mm per wall). Beyond it, the program stops again and asks to correct the variable: a typing mistake never goes into the part
+Série de pièces identiques : la variable n’est pas remise à zéro au début du programme, la correction de la pièce précédente sert à la suivante. Décoché : chaque lancement repart de zéro	Batch of identical parts: the variable is not reset to zero at program start, the previous part’s correction is used for the next one. Unticked: every run starts from zero
+correction gardée	correction kept
+Garder la correction d’une pièce à l’autre	Keep the correction from one part to the next
+Variable {} de la machine, en mm par paroi : + enlève plus de matière, − en laisse. Le premier tour laisse {} mm sur la paroi ; le dernier en enlève autant, plus la correction	Machine variable {}, in mm per wall: + removes more material, − leaves some. The first lap leaves {} mm on the wall; the last removes as much, plus the correction
+Correction gardée : remettez {} à zéro à la main quand vous changez de fraise ou de pièce	Correction kept: reset {} to zero by hand when you change cutter or part
+Décoché : arrêt optionnel M1 — la machine ne s’arrête que si « arrêt optionnel » est enclenché au pupitre (première pièce, puis de temps en temps). Coché : M0 — le programme s’arrête à chaque pièce	Unticked: optional stop M1 — the machine only stops when “optional stop” is switched on at the control panel (first part, then now and then). Ticked: M0 — the program stops at every part
+arrêt M0	M0 stop
+M0 (arrêt à chaque pièce)	M0 (stop at every part)
+Ébauche uniquement	Roughing only
+Le programme ne fait que l’ébauche : elle s’arrête à la surépaisseur, la finition n’est pas écrite. Décocher les deux cases : l’ébauche se fait, puis la finition	The program only does the roughing: it stops at the stock allowance, the finishing is not written. Untick both boxes: roughing is done, then finishing
+Finition uniquement	Finishing only
+Le programme ne fait que la finition (l’ébauche a déjà été faite). Décocher les deux cases : l’ébauche se fait, puis la finition	The program only does the finishing (the roughing has already been done). Untick both boxes: roughing is done, then finishing
+Finition uniquement : choisissez d’abord une fraise de finition (ce peut être la même fraise)	Finishing only: first choose a finishing cutter (it can be the same cutter)
+Aucune des deux : l’ébauche se fait, puis la finition. Un arrêt optionnel M1 les sépare dans le programme (il n’agit que si « arrêt optionnel » est enclenché au pupitre)	Neither: roughing is done, then finishing. An optional stop M1 separates them in the program (it only acts when “optional stop” is switched on at the control panel)
+Hors du programme : « Ébauche uniquement » ou « Finition uniquement » est cochée dans l’onglet Finition	Left out of the program: “Roughing only” or “Finishing only” is ticked in the Finishing tab
+Finition de la poche {} -> {}	Pocket finishing {} -> {}
+Finition de la poche	Pocket finishing
+Ce que fait le programme, la fraise de finition, puis les passes des parois et du fond : l’ébauche laisse d’elle-même leur épaisseur	What the program does, the finishing cutter, then the wall and floor passes: roughing leaves their thickness by itself
+Faite après l’opération{}. Zone, hauteurs, passes et épaisseurs se règlent dans cette opération, onglet Finition	Done after operation{}. Area, heights, passes and thicknesses are set in that operation, Finishing tab
+réglé dans Finition	set in Finishing
+Surépaisseur sur les côtés : l’ébauche s’arrête à cette distance des parois	Allowance on the sides: roughing stops at this distance from the walls
+Contrôle de cote : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — les passes suivantes se font avec cette correction	Size check: at least two passes. After the first, the cutter retracts, the spindle stops and the program waits: you measure the part, enter the deviation in a machine variable, then Cycle start — the following passes use this correction
+Mesure après la 1re passe	Measure after the 1st pass
+Variable {} de la machine, en mm par paroi : + enlève plus de matière, − en laisse. La 1re passe laisse {} mm sur la paroi ; la suite en enlève autant, plus la correction	Machine variable {}, in mm per wall: + removes more material, − leaves some. The 1st pass leaves {} mm on the wall; the rest removes as much, plus the correction
+Ébauche puis finition	Roughing then finishing
+Le programme fait l’ébauche, puis la finition. Un arrêt optionnel M1 les sépare : il n’agit que si « arrêt optionnel » est enclenché au pupitre	The program does roughing, then finishing. An optional stop M1 separates them: it only acts when “optional stop” is switched on at the control panel
+Ébauche seule	Roughing only
+Le programme ne fait que l’ébauche : elle laisse l’épaisseur de la finition, qui n’est pas écrite	The program only does roughing: it leaves the finishing thickness, and finishing is not written
+Finition seule	Finishing only
+Le programme ne fait que la finition : l’ébauche a déjà été faite	The program only does finishing: roughing has already been done
+Fraise de finition. Une autre fraise : la finition est l’opération suivante de la liste, avec un changement d’outil. Même fraise : pas de changement d’outil	Finishing cutter. Another cutter: finishing is the next operation in the list, with a tool change. Same cutter: no tool change
+1 passe de	1 pass of
+Nombre de passes de finition, toutes de la même épaisseur ; la dernière est à la cote	Number of finishing passes, all of the same thickness; the last one is to size
+passes de	passes of
+passe de	pass of
+Épaisseur enlevée à chaque passe (mm). L’ébauche laisse d’elle-même le total : nombre de passes × épaisseur	Thickness removed by each pass (mm). Roughing leaves the total by itself: number of passes × thickness
+l’ébauche laisse {}	roughing leaves {}
+Finir les parois : des tours à la cote, après l’ébauche. Décochée : l’ébauche va jusqu’à la cote	Finish the walls: laps to size, after roughing. Unticked: roughing goes to size
+Chaque passe des parois est faite en autant de hauteurs : 1 = un tour à pleine hauteur, 2 = mi-hauteur puis le fond…{}	Each wall pass is done at that many heights: 1 = one lap at full height, 2 = mid-height then the bottom…{}
+0 = valeur proposée : comme les boucles ; avec une autre fraise, 2 × son Ø au plus	0 = suggested value: same as the loops; with another cutter, at most 2 × its Ø
+Les trous ronds sont ignorés : seulement les parois, le contour et les îlots. Décochée : la fraise fait aussi le tour des trous	Round holes are ignored: only the walls, the contour and the islands. Unticked: the cutter also goes around the holes
+Finir le fond : il est repris à la cote après l’ébauche, avant les parois. Décochée : l’ébauche va jusqu’au fond	Finish the floor: it is taken to size after roughing, before the walls. Unticked: roughing goes down to the floor
+Finir le fond : la fraise reprend le fond à la cote sur toute la largeur ébauchée le long du profil, avant les parois. Décochée : l’ébauche va jusqu’au Bas	Finish the floor: the cutter takes the floor to size over the whole roughed width along the profile, before the walls. Unticked: roughing goes down to the Bottom
+Opération réglée avec une version d’avant : la finition est faite au fil de l’ébauche, sans arrêt M1 entre les deux. Dès que vous changez un réglage ici, elle se fait après toute l’ébauche	Operation set with an earlier version: finishing is done along with roughing, with no M1 stop between them. As soon as you change a setting here, it is done after all the roughing
+fond, {}	floor, {}
+parois, {}	walls, {}
+un tour à la cote	one lap to size
+Hors du programme : « Ébauche seule » ou « Finition seule » est choisi dans l’onglet Finition	Left out of the program: “Roughing only” or “Finishing only” is selected in the Finishing tab
+Contrôle de cote : la variable {} sert deux fois — donnez un numéro différent à chaque correction	Size check: variable {} is used twice — give each correction a different number
+Contrôle de cote : pas écrit pour une opération en plan incliné — les passes de finition s’enchaînent sans arrêt ni variable	Size check: not written for an operation on a tilted plane — the finishing passes follow on with no stop and no variable
+{} : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — les passes suivantes se font avec cette correction	{}: at least two passes. After the first one, the cutter retracts, the spindle stops and the program waits: you measure the part, enter the difference in a machine variable, then press Cycle start — the next passes are cut with that correction
+Contrôle du fond	Floor check
+Contrôle de cote	Size check
+Rang de la variable de correction : chaque mesure du programme a la sienne. La variable de la machine est rappelée dessous	Number of the correction variable: each measurement in the program has its own. The machine variable is shown below
+Arrêt de mesure	Measuring stop
+Plus grande correction acceptée, en plus ou en moins (mm). Au-delà, le programme s’arrête de nouveau et demande de corriger la variable : une faute de frappe ne part jamais dans la pièce	Largest correction accepted, plus or minus (mm). Beyond it, the program stops again and asks you to fix the variable: a typing mistake never reaches the part
+Parois : variable {} de la machine, en mm par paroi. + enlève plus de matière, − en laisse. La 1re passe laisse {} mm sur la paroi	Walls: machine variable {}, in mm per wall. + removes more material, − leaves some. The 1st pass leaves {} mm on the wall
+Fond : variable {} de la machine, en mm en Z. + descend plus bas, − reste plus haut. La 1re passe laisse {} mm au fond	Floor: machine variable {}, in mm in Z. + goes lower, − stays higher. The 1st pass leaves {} mm on the floor
+Correction gardée : remettez la variable à zéro à la main quand vous changez de fraise ou de pièce	Correction kept: reset the variable to zero by hand when you change the cutter or the part
+G{} ({}) : pas encore simulé, la suite peut différer de la machine	G{} ({}): not simulated yet, what follows may differ from the machine
+G{} : code inconnu du pupitre	G{}: code unknown to the panel
+M{} : fonction propre à la machine, pas simulée	M{}: machine-specific function, not simulated
+Axe {} commandé : cette machine a trois axes, le mouvement n’est pas simulé	Axis {} commanded: this machine has three axes, the move is not simulated
+Paramètre pas compris : P{}	Parameter not understood: P{}
+Mot {} : inconnu du pupitre	Word {}: unknown to the panel
+M06 sans numéro d’outil T	M06 without a T tool number
+G4 sans durée K	G4 without a K duration
+Réglage R ou Q du cycle G{} : pas simulé	R or Q setting of cycle G{}: not simulated
+Position machine (G53) : la fraise est montrée au-dessus de la pièce	Machine position (G53): the cutter is shown above the part
+Mot {} sans effet dans un déplacement droit	Word {} has no effect in a straight move
+Le programme se termine sans M30	The program ends without M30
+Ce programme ressemble à du Siemens : ce pupitre lit le langage Fagor	This program looks like Siemens: this panel reads the Fagor language
+Pas de brut dans ce posage : les rapides et les collisions ne sont pas contrôlés	No stock in this setup: rapids and collisions are not checked
+Outil T{} absent des outils du posage : simulé comme une fraise de 10 mm	Tool T{} is not in the setup’s tools: simulated as a 10 mm cutter
+L’outil passe {} mm sous le brut : attention à la table ou à l’étau	The tool goes {} mm below the stock: watch the table or the vice
+Course {} dépassée de {} mm	{} travel exceeded by {} mm
+Course {} trop courte : le programme demande {} mm, la machine en a {}	{} travel too short: the program needs {} mm, the machine has {}
+Rapide dans la matière : la fraise y entre de {} mm en G0	Rapid into material: the cutter goes {} mm deep in G0
+Collision : le porte-outil entre de {} mm dans la matière	Collision: the tool holder goes {} mm into the material
+Collision : la queue de l’outil entre de {} mm dans la matière	Collision: the tool shank goes {} mm into the material
+Contrôle dans la matière impossible : {}	Material check impossible: {}
+Pupitre : seul le fraisage est simulé pour l’instant. Choisissez un posage de fraisage	Control panel: only milling is simulated for now. Choose a milling setup
+Ce posage est réglé sur « {} ». Le pupitre Siemens n’est pas encore fait : choisissez la machine Fagor 8065 dans la fiche du posage, ou ouvrez un programme Fagor (F2)	This setup is set to “{}”. The Siemens panel is not made yet: choose the Fagor 8065 machine in the setup sheet, or open a Fagor program (F2)
+Les parcours ne sont plus à jour : cliquez « Tout régénérer », puis F1	The toolpaths are out of date: click “Regenerate all”, then F1
+Aucune opération active dans ce posage : ajoutez-en une, ou ouvrez un programme (F2)	No active operation in this setup: add one, or open a program (F2)
+Écriture du programme	Writing the program
+Programme impossible à écrire : {}	The program cannot be written: {}
+Programme illisible : {}	Unreadable program: {}
+Aucun déplacement dans ce programme	No move in this program
+Fichier illisible : {}	Unreadable file: {}
+PRÊT	READY
+EN EXÉCUTION	RUNNING
+ARRÊTÉ	STOPPED
+BLOC TERMINÉ	BLOCK DONE
+ARRÊT PROGRAMME	PROGRAM STOP
+TERMINÉ	FINISHED
+SOUCI	PROBLEM
+ATTEND UNE CORRECTION	WAITING FOR A CORRECTION
+ARRÊT D’URGENCE	EMERGENCY STOP
+Pupitre simulé	Simulated control panel
+Fermer le pupitre (Échap)	Close the panel (Esc)
+Molette : parcourir le programme à l’arrêt	Wheel: scroll through the program while stopped
+Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée	Time estimated from the programmed feeds: machine acceleration is not computed
+Arrêt optionnel : allumé, le programme s’arrête aux M01	Optional stop: when lit, the program stops at each M01
+S’arrêter après chaque bloc	Stop after each block
+Broche : −10 %	Spindle: −10%
+Broche à 100 %	Spindle at 100%
+Broche : +10 %	Spindle: +10%
+Avance en %	Feed in %
+Vitesse de la simulation	Simulation speed
+Accélère la simulation : ce réglage n’existe pas sur la machine	Speeds up the simulation: this setting does not exist on the machine
+Retour au début du programme, brut remis en entier	Back to the start of the program, stock made whole again
+Départ du programme	Program start
+Arrêt du programme	Program stop
+Arrêt d’urgence ; cliquer de nouveau pour le relâcher	Emergency stop; click again to release it
+Commande	Command
+Actuel	Actual
+Reste	To go
+F réel	F actual
+S réel	S actual
+Total estimé	Estimated total
+Broche	Spindle
+Avance	Feed
+Marche / arrêt	Start / stop
+Programme du posage	Setup program
+Écrit et charge le programme du posage courant	Writes and loads the current setup’s program
+Ouvrir un fichier	Open a file
+Ouvrir un programme Fagor du disque (Fusion, retouché à la main…)	Open a Fagor program from disk (Fusion, edited by hand…)
+Soucis	Problems
+Liste des soucis trouvés : un clic amène la machine juste avant	List of problems found: a click takes the machine to just before
+Paramètres P	P parameters
+Paramètres P du programme, modifiables à un arrêt M00 ou M01	The program’s P parameters, editable at an M00 or M01 stop
+Courses	Travels
+Courses de la machine, pour signaler les dépassements	Machine travels, to report overruns
+Montrer ou cacher la pièce finie dans la vue 3D	Show or hide the finished part in the 3D view
+Bloc par bloc	Single block
+La machine attend une correction : changez le paramètre (F4), puis marche	The machine is waiting for a correction: change the parameter (F4), then start
+Arrêt d’urgence : RESET pour repartir du début	Emergency stop: RESET to restart from the beginning
+Arrêt programmé : bouton vert pour repartir	Programmed stop: green button to continue
+Contrôle {} %	Checking {}%
+Aucun souci	No problem
+Aucun programme chargé	No program loaded
+Aucun souci trouvé dans ce programme	No problem found in this program
+Contrôle en cours	Checking
+{} soucis	{} problems
+{} souci	{} problem
+Amener la machine juste avant	Take the machine to just before
+Ligne {}	Line {}
+Seuls les 300 premiers soucis sont montrés	Only the first 300 problems are shown
+Courses X, Y et Z contrôlées	X, Y and Z travels checked
+Courses non contrôlées sur tous les axes : renseignez-les avec F5	Travels not checked on every axis: fill them in with F5
+Non contrôlés : étau, brides, table et correcteurs de la machine. Le premier passage à vide reste indispensable	Not checked: vice, clamps, table and machine offsets. A first dry run is still essential
+Tapez la valeur, puis Entrée : la suite du programme en tient compte	Type the value, then Enter: the rest of the program uses it
+Les paramètres se changent pendant un arrêt M00 ou M01 du programme	Parameters are changed during an M00 or M01 stop of the program
+Aucun paramètre connu avant le premier arrêt du programme	No parameter known before the first program stop
+Le programme n’a pas commencé	The program has not started
+Limites des axes, en cotes machine (mm). Elles restent sur ce poste	Axis limits, in machine coordinates (mm). They stay on this computer
+{} mini	{} min
+{} maxi	{} max
+Position machine de l’origine pièce (G54), si vous la connaissez : contrôle exact en X et Y. Sans elle, et toujours en Z, seule la longueur totale du trajet est comparée à la course	Machine position of the part origin (G54), if you know it: exact check in X and Y. Without it, and always in Z, only the total length of the travel is compared
+Origine X	X origin
+Origine Y	Y origin
+Pupitre	Control panel
+Pupitre simulé Fagor 8065 : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine	Simulated Fagor 8065 panel: plays the real program line by line (the setup’s, or a file) and reports problems before the machine does
+Le premier déplacement est en avance : point de départ inconnu	The first move is a feed move: unknown start point
+Arc dans le plan G{} : non simulé, tracé en ligne droite	Arc in plane G{}: not simulated, drawn as a straight line
+Arc sans point de départ connu	Arc without a known start point
+Arc impossible : le rayon R est trop petit pour rejoindre le point d’arrivée (ou départ et arrivée confondus)	Impossible arc: radius R is too small to reach the end point (or start and end are the same)
+Arc sans centre I J ni rayon R	Arc without an I J centre or R radius
+Hélice à plusieurs tours (pas K) : un seul tour est simulé	Multi-turn helix (pitch K): only one turn is simulated
+Arc de rayon nul	Zero-radius arc
+Arc faux : {} mm de rayon au départ, {} mm à l’arrivée	Wrong arc: {} mm radius at the start, {} mm at the end
+Cycle G{} sans profondeur I	Cycle G{} without an I depth
+Programme arrêté : la boucle ne finit pas	Program stopped: the loop never ends
+Bloc optionnel « / » : exécuté ici ; sur la machine, il dépend de la touche de saut de bloc	Optional block “/”: executed here; on the machine it depends on the block skip key
+Instruction #{} : pas simulée	Instruction #{}: not simulated
+Condition pas comprise : {}	Condition not understood: {}
+WHILE sans $ENDWHILE	WHILE without $ENDWHILE
+La machine attend une correction ici : les valeurs actuelles ne la laissent pas continuer	The machine is waiting for a correction here: the current values do not let it continue
+IF sans $ENDIF	IF without $ENDIF
+ELSE sans $ENDIF	ELSE without $ENDIF
+Calcul pas compris : {}	Calculation not understood: {}
+Texte pas compris : {}	Text not understood: {}
+Valeur pas comprise : {}	Value not understood: {}
+Plusieurs origines ({}) : toutes montrées sur la même pièce	Several origins ({}): all shown on the same part
+Programme en pouces (G70)	Program in inches (G70)
+G82 : perçage à pas variable sur la 8065, simulé en une seule passe	G82: variable-peck drilling on the 8065, simulated in a single pass
+souci {}	problem {}
+arc tangent	tangent arc
+arc par trois points	three-point arc
+miroir en X	X mirror
+miroir en Y	Y mirror
+miroir en Z	Z mirror
+origine polaire	polar origin
+arrondi d’angle	corner rounding
+entrée tangente	tangential entry
+sortie tangente	tangential exit
+chanfrein d’angle	corner chamfer
+rotation du repère	coordinate rotation
+recherche des origines	reference search
+présélection d’origine	origin preset
+avance en temps	time-based feed
+activation du correcteur	offset activation
+cycle d’alésage	boring cycle
+cycle de poche rectangulaire	rectangular pocket cycle
+cycle de poche circulaire	circular pocket cycle
+perçage multiple	multiple drilling
+cycle de fraisage de trou	hole milling cycle
+cycle de filetage	threading cycle
+centre d’arc absolu	absolute arc centre
+Avance par tour (G95) sans vitesse de broche	Feed per revolution (G95) without spindle speed
+Déplacement en avance sans F : la machine s’arrête en alarme	Feed move without F: the machine stops with an alarm
+Coupe sans outil appelé (T… M06)	Cutting without a called tool (T… M06)
+Coupe broche arrêtée : il manque M03 (ou M04)	Cutting with the spindle stopped: M03 (or M04) is missing
+Coupe avec une vitesse de broche nulle (S)	Cutting with zero spindle speed (S)
+Correcteur de rayon G{} : trajet montré comme programmé, sans la correction de la table d’outils	Radius compensation G{}: path shown as programmed, without the tool table correction
+Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue	X Y move before any Z value: the start height is unknown
+Instruction $ {} : pas simulée, la suite peut différer de la machine	Instruction $ {}: not simulated, what follows may differ from the machine
+Pupitre Fagor simulé	Simulated Fagor panel
+Joue le vrai programme ligne par ligne, comme sur la machine, et signale les soucis avant de lancer	Plays the real program line by line, as on the machine, and reports problems before you start
+F1 : programme du posage, F2 : un fichier	F1: the setup’s program, F2: a file
+Bouton vert : départ	Green button: start
+Joué à l’écran	Played on screen
 `;

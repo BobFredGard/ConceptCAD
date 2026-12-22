@@ -15,17 +15,27 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.35.9** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.36.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
-> **V1.35.9 : Trochoïdal, onglet Finition** — parois en un ou plusieurs tours, **fond repris à la cote**, paliers en Z, et une **fraise de finition** au choix (opération « Finition du trochoïdal » juste après) ([FAO](docs/manuel/fao.md)).
+> **V1.36.0 : pupitre Fagor simulé** — FAO → **Pupitre** : l'écran et les boutons du Fagor 8065 à côté de la pièce. Il joue **le vrai programme, ligne par ligne**, celui de ConceptCAD ou un fichier du disque, et signale les soucis avant la machine : rapide dans la matière, broche arrêtée, outil absent, code inconnu, course dépassée ([FAO](docs/manuel/fao.md#pupitre-fagor-simulé)).
 >
-> **V1.35.7 : Trochoïdal « paroi finie au passage » d'un seul trait, coins compris** — la fraise attaque par la paroi, fait l'arc, puis longe l'autre paroi, sans revenir sur ses pas ; dans un coin, elle suit la paroi une seule fois ([FAO](docs/manuel/fao.md)).
+> **V1.35.14 : mesurer et corriger, sur les parois et sur le fond** — au Contour, au Trochoïdal, à l'Ébauche 3D et à la Poche adaptative : après la première passe de finition, **le programme s'arrête**, vous mesurez, vous entrez l'écart dans une variable de la machine, et les passes suivantes en tiennent compte. **Une variable pour les parois, une autre pour le fond**. Et le dernier tour de la **Poche adaptative** finit bien toute la paroi ([FAO](docs/manuel/fao.md)).
+>
+> **V1.35.13 et V1.35.15 : ébauche 3D deux fois plus courte à calculer** — « Tout régénérer » sur une grande pièce : 100 → 47 s, avec exactement les mêmes parcours ([FAO](docs/manuel/fao.md)).
+>
+> **V1.35.12 : un seul onglet Finition** — le même pour le Contour, le Trochoïdal, l'Ébauche 3D et la Poche adaptative : ébauche puis finition, ou l'une des deux ; la fraise de finition ; puis **les parois et le fond, chacun avec son nombre de passes et l'épaisseur par passe**. L'ébauche laisse d'elle-même ce qu'il faut ([FAO](docs/manuel/fao.md)).
 >
 > **V1.34 et V1.35 : thèmes cartoon et grande passe de vérification.** Deux thèmes **cartoon** (Feutre noir, Bande dessinée), clairs ou sombres. Puis une passe complète sur l'application : usinage plus sûr (plus de rapide dans la matière en **Trochoïdal** et en **Géodésique**, contrôle des collisions juste pour les forets), **coque de Maillage** à la bonne épaisseur, **déplié de tôle** fiable, cotes de plan qui ne changent plus d'arête, mémoire des gros STEP rendue. **V1.35.5** finit la liste : un seul `Ctrl+Z` après une modification de paramètre sur une grosse pièce, `Ctrl+Y` gardé après une répétition d'assemblage abandonnée, peau du Maillage qui touche vraiment ses points, message clair quand on clique un chant en tôlerie, taraud dessiné comme un vrai taraud ([Nouveautés](CHANGELOG.md)).
 
 <details>
 <summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
 
+> **V1.35.10 et V1.35.11 : contrôle de cote, ébauche ou finition seule** — Contour : la finition en deux tours ; après le premier, **le programme s'arrête** (M1, ou M0 au choix), vous mesurez, vous entrez l'écart dans **une variable de la machine** (R50 Siemens, P150 Fagor), et le dernier tour se fait avec cette correction, qui peut être gardée pour une série. Onglets Finition du Contour, du Trochoïdal et de l'Ébauche 3D : choix **Ébauche seule** / **Finition seule**, et un **arrêt optionnel M1** entre les deux quand tout se fait ([FAO](docs/manuel/fao.md)).
+>
+> **V1.35.9 : Trochoïdal, onglet Finition** — parois en un ou plusieurs tours, **fond repris à la cote**, paliers en Z, et une **fraise de finition** au choix (opération « Finition du trochoïdal » juste après) ([FAO](docs/manuel/fao.md)).
+>
+> **V1.35.7 : Trochoïdal « paroi finie au passage » d'un seul trait, coins compris** — la fraise attaque par la paroi, fait l'arc, puis longe l'autre paroi, sans revenir sur ses pas ; dans un coin, elle suit la paroi une seule fois ([FAO](docs/manuel/fao.md)).
+>
 > **V1.26 à V1.32 : en anglais, et des esquisses plus rapides à tracer.** Toute l'interface passe en **anglais** d'un clic, et le français reste la langue de départ. Dans l'esquisse à plat comme en 3D : **répétitions** en ligne, en grille, autour d'un centre ou en miroir, et accroches aux arêtes de la pièce et aux autres esquisses. L'esquisse 3D suit les esquisses où elle est accrochée, et le **lissage** se guide avec des courbes choisies une par une ([Esquisse](docs/manuel/esquisse.md), [Fonctions 3D](docs/manuel/fonctions-3d.md)).
 >
 > **V1.33 : Ébauche 3D, Trochoïdal « paroi finie au passage »** — comme dans Fusion, chaque passe qui débourre finit la paroi qu'elle touche, sans tour complet à la fin du niveau ([FAO](docs/manuel/fao.md)).

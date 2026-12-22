@@ -115,32 +115,26 @@ const vm=require('vm');
     const txt=function(root){return all(root).map(function(n){return String(n.textContent||'');}).join('|');};
     const findBox=function(root){return all(root).filter(function(n){
       return /input/i.test(n.tagName||'')&&n.type==='checkbox'&&/Finir les parois/.test(String(n.title||''));})[0];};
-    const findNum=function(root){return all(root).filter(function(n){
-      return /input/i.test(n.tagName||'')&&/fao-num/.test(n.className||'')&&/Nombre de contours de finition/.test(String(n.title||''));})[0];};
-    const helpOf=function(root){return all(root).filter(function(n){
-      return n.className==='fao-help'&&String(n.textContent||'').indexOf('Finition : ')===0;})[0];};
+    const findNum=function(root,re){return all(root).filter(function(n){
+      return /input/i.test(n.tagName||'')&&/fao-num/.test(n.className||'')&&(re||/Nombre de passes de finition/).test(String(n.title||''));})[0];};
     const us=faoSetup();
     const uo={id:'ufi1',on:true,toolId:us.tools[0].id,type:'rough3d',
       ztop:10,zbot:0,ap:1.5,ae:2,radial:0.5,axial:0};
     us.ops.push(uo);
     const cA=faoOpCardElement(us,uo,0);
     const bx=findBox(cA), nA=findNum(cA);
-    A(txt(cA).indexOf('Finir parois')>=0&&!!bx,'fiche : libelle « Finir parois » + case presents');
-    A(!!nA&&nA.disabled===true&&!helpOf(cA),'fiche OFF : N passes grises, aide absente ('+(nA?'ok':'num introuvable')+')');
+    A(txt(cA).indexOf('Parois')>=0&&!!bx&&!bx.checked,'fiche : case « Parois » presente, decochee');
+    A(!nA,'fiche OFF : pas de nombre de passes');
     bx.checked=true; bx.onchange();
-    A(uo.finitParois===true&&uo.finitN===1,'cochage : finitParois=true, finitN=1 (defaut)');
-    const cB=faoOpCardElement(us,uo,0);
-    const nB=findNum(cB), hB=helpOf(cB);
-    A(!!nB&&nB.disabled===false,'fiche ON : N passes reglables (disabled='+(nB?nB.disabled:'num introuvable')+')');
-    A(!!hB&&hB.textContent.indexOf('Finition : 1 contour')===0,'fiche ON : aide 1 passe ('+(hB?hB.textContent.slice(0,40):'aucune')+')');
+    A(uo.finMeme===true&&uo.radial===0.5&&us.ops[us.ops.indexOf(uo)+1].finDe==='ufi1','cochage : operation liee, epaisseur 0,5 gardee');
+    const nB=findNum(faoOpCardElement(us,uo,0));
+    A(!!nB&&String(nB.value)==='1','fiche ON : 1 passe par defaut');
     nB.value='3'; nB.onchange();
-    const hC=helpOf(faoOpCardElement(us,uo,0));
-    A(uo.finitN===3&&!!hC&&hC.textContent.indexOf('Finition : 3 contour')===0,'edition N=3 : champ + aide suivent ('+uo.finitN+')');
-    const cD=faoOpCardElement(us,uo,0), bD=findBox(cD), nD=findNum(cD);
+    A(uo.finMurN===3&&Math.abs(uo.radial-1.5)<1e-9,'3 passes : meme epaisseur par passe, l’ebauche laisse 1,5 ('+uo.radial+')');
+    const bD=findBox(faoOpCardElement(us,uo,0));
     bD.checked=false; bD.onchange();
-    const cE=faoOpCardElement(us,uo,0);
-    A(uo.finitParois===undefined&&uo.finitN===undefined,'decochage : champs supprimes (sig pristine)');
-    A(!helpOf(cE)&&findNum(cE).disabled===true,'fiche apres decochage : aide retiree, N grises');
+    A(uo.finMeme===undefined&&uo.finMurN===undefined&&uo.finTool===undefined&&uo.radial===0&&!us.ops.some(function(o){return o.finDe==='ufi1';}),'decochage : reglages et operation liee retires');
+    A(!findNum(faoOpCardElement(us,uo,0)),'fiche apres decochage : nombre de passes retire');
     const uoS={id:'ufi2',on:true,toolId:us.tools[0].id,type:'rough3d',
       ztop:10,zbot:0,ap:1.5,radial:0.5,axial:0,finitParois:true,finitN:'x'};
     us.ops.push(uoS); faoSanitiseOps(us);
@@ -191,14 +185,14 @@ const vm=require('vm');
     const p3=minParZ(gen(5,0.5,0,{finitParois:true,finitN:1,finitProf:3}));
     A(p3[6.667]>=24.999&&p3[6.667]<=25.01&&p3[8.333]>=24.999&&p3[8.333]<=25.01,
       '3 profondeurs : cotes 6,667 et 8,333 au contact ('+(p3[6.667]!==undefined?p3[6.667].toFixed(3):'absent')+', '+(p3[8.333]!==undefined?p3[8.333].toFixed(3):'absent')+')');
-    // Fiche : champ Profondeurs (grise OFF, reglable ON)
-    const findProf=function(root){return all(root).filter(function(n){
-      return /input/i.test(n.tagName||'')&&/fao-num/.test(n.className||'')&&/Profondeurs de finition/.test(String(n.title||''));})[0];};
-    const cF=faoOpCardElement(us,uo,0), zpF=findProf(cF);
-    A(!!zpF&&zpF.disabled===true,'fiche OFF : champ Profondeurs present + grise');
+    // Fiche : paliers en Z (absent OFF, reglable ON)
+    const reP=/Chaque passe des parois/;
+    const cF=faoOpCardElement(us,uo,0);
+    A(!findNum(cF,reP),'fiche OFF : pas de paliers');
     findBox(cF).checked=true; findBox(cF).onchange();
-    const cH=faoOpCardElement(us,uo,0), zpH=findProf(cH);
-    A(!!zpH&&zpH.disabled===false,'fiche ON : Profondeurs reglable (disabled='+(zpH?zpH.disabled:'introuvable')+')');
+    const zpH=findNum(faoOpCardElement(us,uo,0),reP);
+    if(zpH){zpH.value='2';zpH.onchange();}
+    A(!!zpH&&uo.finPaliers===2,'fiche ON : paliers en Z reglables');
 
     return P;
   })()`,ctx);

@@ -228,6 +228,8 @@ function faoSanitiseOps(s){
       // V1.35.9 : onglet Finition — tours des parois, paliers en Z, fond laissé par les boucles, pas du fond
       if('trFinN' in op&&!(isFinite(+op.trFinN)&&Math.round(+op.trFinN)>1))delete op.trFinN;
       if('trFinPal' in op&&!(isFinite(+op.trFinPal)&&+op.trFinPal>=1))delete op.trFinPal;
+      if('trFondN' in op&&!(isFinite(+op.trFondN)&&Math.round(+op.trFondN)>1))delete op.trFondN; // V1.35.12 : passes du fond
+      if(op.trFinApres!==true)delete op.trFinApres; // V1.35.12 : finition après toutes les boucles (absent = après chaque niveau)
       ['trFond','trFondPas'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>0))delete op[k];});
       if(op.trForme!=='boucles'&&op.trForme!=='cercles')delete op.trForme; // absent = fond de cuve
       ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
@@ -238,6 +240,16 @@ function faoSanitiseOps(s){
       if(op.c3d)op.c3d=true; else delete op.c3d; // V0.26.4 : parcours 3D (absent = plan)
     }else ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','penteTour','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     if(!(op.type==='contour'&&op.strat==='profil'))delete op.sautVide;
+    faoFinNettoie(op); // V1.35.12 : passes et épaisseurs de la finition
+    if(!faoSeulOps(op)||(op.seul!=='eb'&&op.seul!=='fin'))delete op.seul; // V1.35.11 : ébauche uniquement / finition uniquement
+    // V1.35.10 : contrôle de cote — au contour sur profil seulement ; réglages absents = valeurs proposées
+    // V1.35.14 : parois (ctrl) et fond (ctrlF), dans toutes les opérations qui ont l'onglet Finition
+    const cOk=faoCtrlOps(op);
+    if(cOk&&op.ctrl)op.ctrl=true; else{ delete op.ctrl; delete op.ctrlVar; delete op.ctrlE; }
+    if(cOk&&op.ctrlF)op.ctrlF=true; else{ delete op.ctrlF; delete op.ctrlFVar; delete op.ctrlFE; }
+    if(!op.finDe){ delete op.ctrlE; delete op.ctrlFE; }
+    if(!op.ctrl&&!op.ctrlF){ delete op.ctrlStop; delete op.ctrlMax; delete op.ctrlKeep; }
+    else{ if(op.ctrlStop!=='m0')delete op.ctrlStop; if(!op.ctrlKeep)delete op.ctrlKeep; else op.ctrlKeep=true; }
     if(op.type==='rough3d'||faoPocketAdapt(op)){const mp=+op.minipasses;op.minipasses=isFinite(mp)&&mp>0?Math.min(50,Math.round(mp)):0;
       // V0.38.0 : mini-passes « seulement sur les pentes » — absent = partout
       // (documents existants : ni champ ni changement de clé)
@@ -340,29 +352,150 @@ function faoSanitiseOps(s){
    le fond à sa cote si l'ébauche en a laissé (op.finFond). Opération réelle de la liste :
    G-code (changement d'outil), aperçu, simulation, temps, brut restant la voient sans rien
    de plus. Recopiée à chaque faoRoot : ses réglages ne se changent que dans l'ébauche. */
-const FAO_FIN_GARDE={id:1,on:1,toolId:1,finDe:1,finFond:1,finTool:1,cut:1,stale:1,geoDiag:1,restDiag:1,
+const FAO_FIN_GARDE={finR:1,finA:1,finAx:1,finTot:1,finBande:1,id:1,on:1,toolId:1,finDe:1,finFond:1,finTool:1,cut:1,stale:1,geoDiag:1,restDiag:1,
   expr:1,pname:1,exprErr:1,hidden:1,nom:1,name:1};
-const FAO_FIN_SANS=['finitParois','finitN','finitProf','finitFond','minipassesMode','marcheMaxi','brut','restIgn','restMarge','laisse','geoBlocked'];
+const FAO_FIN_SANS=['seul','finMeme','finFd','trFinApres','finitParois','finitN','finitProf','finitFond','minipassesMode','marcheMaxi','brut','restIgn','restMarge','laisse','geoBlocked'];
 /* CONTOUR (profil d'arêtes) + FRAISE DE FINITION (onglet Finition de la fiche) : même principe.
    Passe de finition active = op.fin > 0 (surépaisseur laissée par l'ébauche). Sans op.finTool :
    la même fraise fait la finition en fin d'opération (comme avant). Avec : le contour s'arrête à
    la surépaisseur et l'opération liée fait UN tour à pleine hauteur, à la cote. Ses corrections
    (dCor, coteCor) lui sont propres : ce sont elles qui règlent la cote finie. */
 const FAO_FIN_GARDE_CT=Object.assign({},FAO_FIN_GARDE,{dCor:1,coteCor:1});
-function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&op.finTool&&+op.fin>0); }
+// V1.35.10 : CONTRÔLE DE COTE du contour (op.ctrl) — passe de mesure, arrêt du programme, dernière passe
+// corrigée par une variable de la CN. Actif seulement avec la passe de finition. Voir 89-fao-contour.js
+// (les deux passes) et 88-fao-60-postprocesseurs.js (arrêt, variable).
+/* V1.35.14 : mesure sur les parois (op.ctrl) ET sur le fond (op.ctrlF), au Contour, au Trochoïdal, à l'Ébauche 3D et
+   à la Poche adaptative ; chacune a sa variable (op.ctrlVar, op.ctrlFVar). Une finition d'avant, mêlée à l'ébauche
+   (faoFinCfg .vieux), n'a pas de mesure. Opération liée : ctrlE / ctrlFE = ce que laisse la passe de mesure. */
+function faoCtrlOps(op){ return !!op&&(faoContourProfil(op)||op.type==='troch'||faoFin3D(op)); }
+function faoCtrlOnB(op,bloc){
+  const f=bloc==='fond';
+  if(!op||!(f?op.ctrlF:op.ctrl)||!faoCtrlOps(op))return false;
+  if(op.finDe)return +(f?op.ctrlFE:op.ctrlE)>0;
+  const c=faoFinCfg(op),b=c[f?'fond':'murs'];
+  return !c.vieux&&b.on&&b.tot>0;
+}
+function faoCtrlOn(op){ return faoCtrlOnB(op,'murs'); }
+function faoCtrlFOn(op){ return faoCtrlOnB(op,'fond'); }
+// N passes d'épaisseur égale ; la première est celle de mesure, elle laisse les N − 1 autres (2 au moins)
+function faoCtrlEB(op,bloc){
+  if(!faoCtrlOnB(op,bloc))return 0;
+  if(op.finDe)return +(bloc==='fond'?op.ctrlFE:op.ctrlE);
+  const b=faoFinCfg(op)[bloc]; return +(b.tot*(b.n-1)/b.n).toFixed(6);
+}
+function faoCtrlE(op){ return faoCtrlEB(op,'murs'); }
+function faoCtrlFE(op){ return faoCtrlEB(op,'fond'); }
+// nombre de passes d'un bloc : au moins 2 avec la mesure
+function faoFinNE(op,bloc){
+  const f=bloc==='fond',k=op.type==='troch'?(f?'trFondN':'trFinN'):(f?'finFondN':'finMurN');
+  return Math.max((f?op.ctrlF:op.ctrl)?2:1,faoFinN(op[k]));
+}
+function faoCtrlMax(op){ const v=+(op&&op.ctrlMax); return isFinite(v)&&v>0?Math.max(0.01,Math.min(2,v)):0.3; }
+function faoCtrlIdx(op,bloc){ const v=Math.round(+(op&&(bloc==='fond'?op.ctrlFVar:op.ctrlVar))); return isFinite(v)&&v>=1?Math.min(40,v):1; }
+function faoCtrlLibre(s,op,bloc){
+  // plus petit numéro de correction libre du posage (chaque opération contrôlée garde le sien)
+  const pris={};((s&&s.ops)||[]).forEach(function(o){ if(!o||o.finDe)return;
+    if(o.ctrl&&!(o===op&&bloc!=='fond'))pris[faoCtrlIdx(o)]=1;
+    if(o.ctrlF&&!(o===op&&bloc==='fond'))pris[faoCtrlIdx(o,'fond')]=1; });
+  let n=1;while(pris[n]&&n<40)n++;
+  return n;
+}
+/* V1.35.11 — ÉBAUCHE UNIQUEMENT / FINITION UNIQUEMENT (Fred, 22/12 : « dans tous les onglets Finition, 2 cases à
+   cocher […] l'une annule l'autre […] pouvoir faire l'ébauche ou que la finition », « aucune des 2 cases cochée,
+   l'ébauche se fait puis la finition »). op.seul = 'eb' | 'fin' (absent = tout), sur le Contour (profil), le
+   Trochoïdal et l'Ébauche 3D. Avec une fraise de finition (opération liée) : l'une des deux opérations sort de
+   la séquence (faoOpsSeq) — l'autre garde son parcours, rien à régénérer. Même fraise : le calcul ne sort que
+   la partie voulue (88-fao-50, 89-fao-trochoidale). Quand tout se fait, un arrêt optionnel M1 sépare
+   l'ébauche de la finition dans le programme (88-fao-60). */
+function faoSeulOps(op){ return !!op&&!op.finDe&&(faoContourProfil(op)||op.type==='troch'||faoFin3D(op)); }
+/* V1.35.12 — ONGLET FINITION UNIQUE (Fred, 22/12 : « Tous les onglets Finition doivent avoir le même visage » ;
+   « faire une finition à l'aveugle en définissant le nb de passe et l'épaisseur par passe, fond et parois » ;
+   un réglage pour chacun). faoFinCfg lit, quelle que soit l'opération, ce que montre l'onglet :
+   {murs:{on,n,tot}, fond:{on,n,tot}, pal, vieux} — tot = épaisseur laissée par l'ébauche = n × épaisseur par passe.
+     Contour      : fin, finMurN, finPaliers · finFondEp, finFondN
+     Trochoïdal   : trFin (trFinition false = non), trFinN, trFinPal · trFond, trFondN · trFinApres
+     Ébauche 3D (et poche adaptative) : radial, finMurN, finPaliers · axial, finFondN ; toujours une opération liée :
+       finTool, ou finMeme (même fraise) ; finMurs false / finFd false = parois / fond non finis.
+   vieux : réglage d'avant (finition mêlée à l'ébauche, niveau par niveau) — parcours inchangé tant qu'on n'y touche pas. */
+function faoFin3D(op){ return !!op&&(op.type==='rough3d'||(typeof faoPocketAdapt==='function'&&faoPocketAdapt(op))); }
+function faoFinN(v){ v=Math.round(+v); return isFinite(v)&&v>=1?Math.min(9,v):1; }
+function faoFinCfg(op){
+  const pos=function(v){ v=+v; return isFinite(v)&&v>0?v:0; };
+  const pal=function(v){ v=Math.round(+v); return isFinite(v)&&v>=1?Math.min(50,v):0; };
+  if(faoContourProfil(op))return {murs:{on:pos(op.fin)>0,n:faoFinNE(op,'murs'),tot:pos(op.fin)},
+    fond:{on:pos(op.finFondEp)>0,n:faoFinNE(op,'fond'),tot:pos(op.finFondEp)},pal:pal(op.finPaliers)||1,vieux:false};
+  if(op.type==='troch'){ const f=op.trFin===undefined?0.2:pos(op.trFin),m=op.trFinition!==false;
+    return {murs:{on:m,n:faoFinNE(op,'murs'),tot:f},fond:{on:pos(op.trFond)>0,n:faoFinNE(op,'fond'),tot:pos(op.trFond)},pal:pal(op.trFinPal),
+      vieux:m&&!op.finTool&&!op.trFinApres&&!(pos(op.trFond)>0)&&!pal(op.trFinPal)}; }
+  const RA=faoRA(op),lie=!!op.finTool||!!op.finMeme;
+  if(lie)return {murs:{on:op.finMurs!==false,n:faoFinNE(op,'murs'),tot:pos(RA.radial)},
+    fond:{on:op.finFd!==false&&pos(RA.axial)>1e-9,n:faoFinNE(op,'fond'),tot:pos(RA.axial)},pal:pal(op.finPaliers)||1,vieux:false};
+  return {murs:{on:!!op.finitParois,n:faoFinN(op.finitN),tot:pos(RA.radial)},fond:{on:!!op.finitFond&&pos(RA.axial)>1e-9,n:1,tot:pos(RA.axial)},
+    pal:op.finitParois?faoFinN(op.finitProf):1,vieux:!!(op.finitParois||op.finitFond)};
+}
+// Réglage d'un des blocs de l'onglet : bloc 'murs' | 'fond', v {on, n, tot} (chaque clé facultative)
+function faoFinRegle(op,bloc,v){
+  const c=faoFinCfg(op),b=Object.assign({},c[bloc],v),sansFx=function(k){ if(op.expr)delete op.expr[k]; if(op.pname)delete op.pname[k]; };
+  if(v.on===true&&!(b.tot>0))b.tot=bloc==='murs'?0.2:0.1;
+  const tot=b.on?Math.max(0.001,Math.min(5,+(+b.tot).toFixed(4))):0,n=faoFinN(b.n);
+  const met=function(k,x,ok){ if(ok)op[k]=x; else delete op[k]; };
+  if(faoContourProfil(op)){
+    if(bloc==='murs'){ op.fin=tot; sansFx('fin'); met('finMurN',n,n>1); }
+    else{ met('finFondEp',tot,tot>0); met('finFondN',n,tot>0&&n>1); }
+  }else if(op.type==='troch'){
+    op.trFinApres=true;
+    if(bloc==='murs'){ if(b.on){ delete op.trFinition; if(v.tot!==undefined||v.on!==undefined){ op.trFin=tot; sansFx('trFin'); } met('trFinN',n,n>1); } else op.trFinition=false; }
+    else{ met('trFond',tot,tot>0); sansFx('trFond'); met('trFondN',n,tot>0&&n>1); if(!(tot>0)){ delete op.trFondPas; sansFx('trFondPas'); } }
+  }else{
+    faoFinNeuf(op,c);
+    if(bloc==='murs'){ op.radial=tot; sansFx('radial'); met('finMurN',n,b.on&&n>1); if(b.on)delete op.finMurs; else op.finMurs=false; }
+    else{ op.axial=tot; sansFx('axial'); met('finFondN',n,b.on&&n>1); if(b.on)delete op.finFd; else op.finFd=false; }
+    const d=faoFinCfg(op);
+    if(!d.murs.on&&!d.fond.on)['finTool','finMeme','finMurs','finFd','finMurN','finFondN','finPaliers','finTrous'].forEach(function(k){ delete op[k]; });
+  }
+  if(!b.on){ if(bloc==='murs')delete op.ctrl; else delete op.ctrlF; }
+  const g=faoFinCfg(op); if(!g.murs.on&&!g.fond.on)delete op.seul; // plus rien à finir : le choix disparaît avec
+}
+// Ébauche 3D : réglage d'avant (finition mêlée à l'ébauche) ou aucune finition → opération liée, même fraise
+function faoFinNeuf(op,c){
+  if(op.finTool||op.finMeme)return;
+  op.finMeme=true;
+  if(!c.murs.on)op.finMurs=false; else if(c.murs.n>1)op.finMurN=c.murs.n;
+  if(!c.fond.on)op.finFd=false;
+  if(c.pal>1)op.finPaliers=c.pal;
+  ['finitParois','finitN','finitProf','finitFond'].forEach(function(k){ delete op[k]; });
+}
+function faoFinNettoie(op){
+  const ct=faoContourProfil(op),t3=faoFin3D(op);
+  ['finMurN','finFondN'].forEach(function(k){ if(k in op&&(!(ct||t3)||faoFinN(op[k])<2))delete op[k]; });
+  if('finFondEp' in op&&!(ct&&isFinite(+op.finFondEp)&&+op.finFondEp>0))delete op.finFondEp;
+  if(!t3||op.finMurs!==false){ if(!(ct&&op.finDe))delete op.finMurs; }
+  if(!t3||op.finFd!==false)delete op.finFd;
+  if(!t3||op.finDe||op.finMeme!==true)delete op.finMeme;
+  if(ct&&'finPaliers' in op&&!(Math.round(+op.finPaliers)>1))delete op.finPaliers;
+  if(!op.finDe)['finR','finA','finAx','finTot','finBande'].forEach(function(k){ delete op[k]; });
+}
+function faoSeul(op){ return (faoSeulOps(op)&&(op.seul==='eb'||op.seul==='fin'))?op.seul:''; }
+function faoSeulSaute(job,op){
+  if(!op)return false;
+  if(op.finDe){ const P=((job&&job.ops)||[]).find(function(q){ return q&&q.id===op.finDe; }); return !!P&&faoSeul(P)==='eb'; }
+  return faoSeul(op)==='fin'&&faoFinPere(op);
+}
+function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&op.finTool&&(+op.fin>0||+op.finFondEp>0)); }
 /* V1.35.9 — TROCHOÏDAL + FRAISE DE FINITION (onglet Finition de la fiche) : même principe. Il y a une finition
    dès que les parois sont à finir (op.trFinition, absent = oui) ou le fond (op.trFond > 0). Avec op.finTool,
    les boucles s'arrêtent aux surépaisseurs et l'opération liée fait le fond puis les parois (o.finSeul). */
 function faoTrochFinAutre(op){ return !!(op&&op.type==='troch'&&!op.finDe&&op.finTool&&(op.trFinition!==false||+op.trFond>0)); }
-function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(op.type==='rough3d'||faoContourFinAutre(op)||faoTrochFinAutre(op)); }
-function faoFinLiee(op){ return !!op&&!!op.finDe&&(op.type==='rough3d'||op.type==='contour'||op.type==='troch'); }
+function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(faoFin3D(op)||faoContourFinAutre(op)||faoTrochFinAutre(op)); }
+function faoFinLiee(op){ return !!op&&!!op.finDe&&(faoFin3D(op)||op.type==='contour'||op.type==='troch'); }
 function faoFinSync(s){
   const ops=s&&s.ops;
   if(!Array.isArray(ops)||!ops.length)return;
   const tools={};(s.tools||[]).forEach(function(t){ if(t&&t.id)tools[t.id]=t; });
   const byId={};ops.forEach(function(o){ if(o&&o.id)byId[o.id]=o; });
   const lie={};
-  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((C.type!=='rough3d'&&C.type!=='troch'&&!faoContourProfil(C))||C.finDe||!tools[C.finTool]||
+  ops.forEach(function(C){ if(C&&!C.finDe&&C.finMeme&&faoFin3D(C))C.finTool=C.toolId; }); // V1.35.12 : même fraise que l'ébauche, elle la suit
+  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((!faoFin3D(C)&&C.type!=='troch'&&!faoContourProfil(C))||C.finDe||!tools[C.finTool]||
     ((faoContourProfil(C)||C.type==='troch')&&(C.finTool===C.toolId||faoToolIsSlot(tools[C.finTool])||faoToolIsSlot(tools[C.toolId])))))delete C.finTool; });
   for(let i=0;i<ops.length;i++){
     const C=ops[i];
@@ -384,14 +517,27 @@ function faoFinSync(s){
     C.type=P.type; C.toolId=P.finTool; C.on=P.on!==false;
     if(ct){ // un seul tour, à pleine hauteur ; « Matière à laisser » reste celle du contour
       C.fin=0; C.nR=1; C.ap=1000;
+      { // V1.35.12 : plusieurs passes, fond : épaisseurs et largeur ébauchée (sinon : un seul tour, comme avant)
+        const F=faoFinCfg(P),tp=tools[P.toolId],Dp=tp&&+tp.d>0?+tp.d:10,ae=isFinite(+P.ae)&&+P.ae>0?+P.ae:Dp*0.4;
+        delete C.finTot; delete C.finBande; delete C.finMurs;
+        if(F.murs.n>1||F.fond.on||P.ctrl)C.finTot=F.murs.tot;
+        if(F.fond.on){ C.finBande=+(Dp+(Math.max(1,Math.min(20,Math.round(+P.nR)||1))-1)*ae).toFixed(4); if(!F.murs.on)C.finMurs=false; }
+      }
       delete C.descente; delete C.penteTour; delete C.finFond;
     }else if(tr){ // mêmes réglages que le Trochoïdal : zone, hauteurs, surépaisseurs finales, tours, paliers, fond
       delete C.finFond; delete C.depart;
     }else{
-      if(faoRA(P).axial>1e-9)C.finFond=true; else delete C.finFond;
+      const F=faoFinCfg(P);
+      if(F.fond.on)C.finFond=true; else delete C.finFond;
+      // V1.35.12 : plusieurs passes, ou fond seul : épaisseurs laissées par l'ébauche (faoFin3DIt) ; sinon comme avant
+      if(!F.murs.on||F.murs.n>1||(F.fond.on&&F.fond.n>1)){ C.finR=F.murs.tot; C.finA=F.fond.on?F.fond.tot:0; } else{ delete C.finR; delete C.finA; }
+      // fond non fini mais laissé par l'ébauche : les tours des parois s'arrêtent au-dessus de cette matière
+      if(P.finFd===false&&faoRA(P).axial>1e-9)C.finAx=faoRA(P).axial; else delete C.finAx;
       C.radial=0; C.axial=0; C.minipasses=0; C.arrondi=0;
     }
     FAO_FIN_SANS.forEach(function(k){ delete C[k]; });
+    if(faoCtrlOn(P))C.ctrlE=faoCtrlE(P); else{ delete C.ctrlE; delete C.ctrl; } // V1.35.10 / 13 : ce que laisse la passe de mesure
+    if(faoCtrlFOn(P))C.ctrlFE=faoCtrlFE(P); else{ delete C.ctrlFE; delete C.ctrlF; }
     if(ops[i+1]!==C){
       const j=ops.indexOf(C);
       if(j>=0){ ops.splice(j,1); if(j<i)i--; }

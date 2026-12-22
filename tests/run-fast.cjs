@@ -138,6 +138,8 @@ const SUITES = [
   'test_fao_garde_piece', // V1.5.29
   'test_fao_entree_exterieure', // V1.5.31
   'test_fao_balayage', // V1.5.32
+  'test_fao_slice_hit_index', // V1.35.13
+  'test_fao_pupitre', // V1.36.0
   'test_lissage', // V1.19.0
   'test_lissage_guides', // V1.26.0
   'test_maillage', // V1.22.0
@@ -153,6 +155,8 @@ const SUITES = [
   'test_fao_contour', // V1.0.1 : rapides, n'étaient que dans run.cjs (angle mort de npm run ci au « livre » de V1.0.0)
   'test_fao_contour_vide',
   'test_fao_contour_finition',
+  'test_fao_contour_controle',
+  'test_fao_finition_seule','test_fao_finition_onglet','test_fao_mesure_fond',
   'test_simulation_rendu',
   'test_simulation_cartes',
   'test_fao_chanfrein',

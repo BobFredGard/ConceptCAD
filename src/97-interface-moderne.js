@@ -437,6 +437,7 @@ const MF_IC={
   geodesic:'<path d="M12 3.2c.95 0 1.8.5 2.3 1.35l6.35 11.15c.95 1.7-.25 3.8-2.2 3.8H5.55c-1.95 0-3.15-2.1-2.2-3.8L9.7 4.55C10.2 3.7 11.05 3.2 12 3.2z"/><path d="M12 7.4c.5 0 .95.27 1.2.7l3.85 6.85c.5.9-.15 2-1.2 2H8.15c-1.05 0-1.7-1.1-1.2-2L10.8 8.1c.25-.43.7-.7 1.2-.7z" stroke="#0a84ff"/><path d="M12 11.2l1.9 3.4h-3.8z" stroke="#0a84ff" fill="#0a84ff" fill-opacity=".35"/>',
   play:'<path d="M7 4l13 8-13 8z"/>',
   rapid:'<path d="M13 2L5 13h6l-1 9 8-12h-6z"/>',
+  pupitre:'<path d="M4 3h16v11H4z"/><path d="M7 6.5h6M7 9h9M7 11.5h4"/><path d="M3 17h18v4H3z"/><circle cx="17" cy="19" r=".8"/><path d="M6 19h5"/>',
   regen:'<path d="M20 11a8 8 0 0 0-14-5l-2 2M4 13a8 8 0 0 0 14 5l2-2"/><path d="M4 4v4h4M20 20v-4h-4"/>',
   gcode:'<path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 13h6M9 16h4"/>',
   recent:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -627,7 +628,8 @@ function mfRibbon(){
   // V1.5.7 (Fred : « un bouton Gamme Auto, Fraisage Auto […] peut-être une nouvelle catégorie ») : src/89-fao-gamme-3d.js
   grp('Automatique',[['rough3d','Fraisage auto',()=>mfFaoAdd('gamme3d','Fraisage auto'),'Fraisage automatique : ébauche, reprise, finition 3D et finition des parois de toute la pièce, un outil dédié à chacune (choisi ou créé dans la fenêtre). Les perçages ont leur propre gamme.'],
     ['chamfer','Chanfreins auto',()=>mfFaoAdd('chamfauto','Chanfreins auto'),'Chanfreins automatiques : chanfreins dessinés sur la pièce (ConceptCAD ou STEP) et ébavurage des arêtes vives visibles d’en haut, enchaînés zone par zone ; fraise à chanfreiner reprise ou créée.']],'mfFao mfFrais');
-  grp('Simulation',[['play','Usinage','faoVwBtn',null,'mfIcG'],['rapid','Rapides','faoRapBtn']],'mfFao');
+  grp('Simulation',[['play','Usinage','faoVwBtn',null,'mfIcG'],['rapid','Rapides','faoRapBtn'],
+    ['pupitre','Pupitre',()=>{try{pupBascule();}catch(e){}},'Pupitre simulé Fagor 8065 : joue le vrai programme ligne par ligne (celui du posage, ou un fichier) et signale les soucis avant la machine','mfFrais']],'mfFao');
   grp('Calcul',[['regen','Régénérer','faoGenBtn','Tout régénérer','mfIcR']],'mfFao');
   grp('Export',[['gcode','G-code','faoExportBtn',null,'mfIcB']],'mfFao');
   // PLAN : ruban dédié (icônes PLAN + actions mepSetTool/mep*)

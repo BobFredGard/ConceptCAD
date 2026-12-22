@@ -440,7 +440,7 @@ function faoZoneServe(ch,op,job,secu){
   // Lecture d'un tracé en cache : la purge des excursions est appliquée UNE fois
   // puis rangée dans l'entrée mémoire — pas de rejeu, clé de cache inchangée.
   if(!ch||!Array.isArray(ch.mv))return ch?ch.mv:null;
-  const ctx=faoZoneCtx(op,job);
+  const ctx=faoZoneCtx(faoFinLimJeu(op),job);
   if(!ctx)return ch.mv;
   const mv=faoZoneStrip(ch.mv,ctx,secu,job);
   if(mv!==ch.mv)ch.mv=mv;

@@ -154,7 +154,18 @@ function faoGpuPourWorker(w,m){
     if(!M){ try{ w.postMessage({t:'gpuRes',id:m.id,manque:1}); }catch(e){} return; }
     req.mesh=M;
   }
-  const rendre=function(res){ try{ w.postMessage({t:'gpuRes',id:m.id,res:res,non:faoGpuMaybe()?0:1}); }catch(e){} };
+  // V1.36.1 : la réponse est DONNÉE au worker (transfert), pas recopiée — les candidats d'une passe
+  // torique pèsent 70 à 290 Mo par demande sur une grande pièce. La page ne s'en sert plus après.
+  const rendre=function(res){
+    const msg={t:'gpuRes',id:m.id,res:res,non:faoGpuMaybe()?0:1};
+    let tr=[];
+    try{
+      const v=res&&res.value,a=v&&v.brut?v.C:v;
+      if(a&&a.buffer instanceof ArrayBuffer&&a.byteOffset===0&&a.byteLength===a.buffer.byteLength&&a.byteLength>65536)tr=[a.buffer];
+    }catch(e){ tr=[]; }
+    try{ w.postMessage(msg,tr); }
+    catch(e){ if(tr.length){ try{ w.postMessage(msg); }catch(e2){} } }
+  };
   if(!faoGpuMaybe()){ rendre(null); return; }
   if(req.kind==='drop'||req.kind==='torus')req.brut=true;
   faoGpuServeFile(req).then(rendre,function(){ rendre(null); });
@@ -688,6 +699,16 @@ async function faoGpuDropRun(d,req){
   const bCnt=d.createBuffer({size:16,usage:U.STORAGE|U.COPY_DST|U.COPY_SRC});bufs.push(bCnt);
   let bClm=d.createBuffer({size:n*4,usage:U.STORAGE});
   let cap=Math.max(1<<16,Math.min(6*n,(1<<24)));
+  // V1.36.1 : place des candidats retenue d'une demande à la suivante (même pièce, même genre de
+  // descente). Mesuré sur une grande pièce : 60 à 1 000 candidats par point, la place prévue (6 par
+  // point) ne suffisait jamais et la phase 1 était faite deux fois à chaque demande. Les candidats
+  // sont les mêmes (la phase 1 ne dépend pas de la place tant qu'elle suffit) ; s'il en vient
+  // davantage, elle est refaite comme avant.
+  const capCle=req.kind+'|'+(req.tool||'')+'|'+(pm?1:0);
+  if(!S.capVu)S.capVu={};
+  let capMax=1<<26;
+  try{ const lm=+d.limits.maxBufferSize; if(lm>0)capMax=Math.min(capMax,Math.floor(lm/12)); }catch(e){}
+  if(S.capVu[capCle]>cap)cap=Math.min(Math.ceil(S.capVu[capCle]*1.25),Math.max(cap,capMax));
   let bCand=d.createBuffer({size:cap*12,usage:U.STORAGE|U.COPY_SRC});
   const x0=pm?bx0:req.x0-S.cx,y0=pm?by0:req.y0-S.cy;
   const GX=pm?bnx:req.nx,GY=pm?bny:req.ny,GG=pm?bg:req.g;
@@ -733,6 +754,7 @@ async function faoGpuDropRun(d,req){
       nc=(await readU32(bCnt,16))[0];
       if(nc>cap)return null;
     }
+    S.capVu[capCle]=nc;
     const C=nc?await readU32(bCand,nc*12):new Uint32Array(0);
     if(pm)for(let q=0;q<nc;q++)C[3*q]=ord[C[3*q]]; // rang d'origine du point
     // relais d'un worker : candidats rendus bruts, recalculés par le worker (pas sur la page)

@@ -56,7 +56,7 @@ function faoParoisOn(op){ return !!op&&op.type==='geofinish'&&op.traj==='parois'
 // V1.5.3 : finition de l'ébauche — dessus réel de la matière laissée par les opérations
 // précédentes (l'ébauche comprise) : les entrées descendent dans le vide, à côté de la paroi
 function faoFinAir(op,job,D){
-  if(!op||!((op.type==='rough3d'&&op.finDe)||faoParoisOn(op)))return null;
+  if(!op||!((faoFin3D(op)&&op.finDe)||faoParoisOn(op)))return null;
   let R=null;
   try{ R=faoRestMap(op,job,D,0); }catch(e){ R=null; }
   return R&&typeof R.raw==='function'?R.raw:null;
