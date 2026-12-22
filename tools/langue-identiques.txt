@@ -1373,3 +1373,16 @@ color:#151515!important
 border-right:2px dashed {}
 topbar .brand .cad
 color:#ffd60a!important
+MSG["MESURER (RESTE {} PAR PAROI) - CORRECTION {} : + = ENLEVER PLUS
+FLUSH
+WHILE ABS[{}] > {}
+MSG["{} HORS LIMITE (MAXI {}) - CORRIGER PUIS DEPART CYCLE
+ENDWHILE
+MSG("MESURER (RESTE {} PAR PAROI) - CORRECTION {}="<<{}
+STOPRE
+CTRL{}
+IF ABS({})<={} GOTOF CTRL{}OK
+MSG("{} HORS LIMITE (MAXI {}) - CORRIGER PUIS DEPART CYCLE")
+GOTOB CTRL{}
+CTRL{}OK
+MSG()

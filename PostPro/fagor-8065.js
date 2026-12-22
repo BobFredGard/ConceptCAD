@@ -17,6 +17,8 @@ faoMachine({
   coolant: { flood: 'M08', through: 'M08', off: 'M09' },  // arrosage, centre outil, arrêt
   toolChange: ['T{T} D1 M06'],   // changement d'outil (une ligne par élément)
   spindle: 'S{S} M03',           // mise en rotation
+  spindleStop: 'M05',            // arrêt de broche (contrôle de cote : avant l'arrêt du programme)
+  ctrlVar0: 150,                 // contrôle de cote : premier paramètre P de correction (P150, P151… ; paramètres globaux P100 à P299)
   end: ['G0 Z{ZRETR}', '#MSG[""]', 'M30'],  // fin : après l'arrêt d'arrosage (efface le message opération)
   hsc: 'auto',                   // HSC G501 / G500 : 'auto' (Automatique) ou 'off' (Arrêt) ; le posage peut le changer
   hscAccel: 60                   // accélération de lissage A du G501 (%, 30 à 200)

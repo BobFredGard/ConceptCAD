@@ -14,7 +14,7 @@ function faoOpMovesStore(op,key,mv){
 }
 function faoOpSig(op){
   const o={};
-  const skip={name:1,hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,garde:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1}; // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
+  const skip={name:1,hidden:1,on:1,geoBlocked:1,geoDiag:1,restDiag:1,garde:1,stale:1,cut:1,tangent:1,expr:1,pname:1,exprErr:1,finTool:1,ctrlStop:1,ctrlVar:1,ctrlMax:1,ctrlKeep:1}; // ctrl… : arrêt, variable et limite du contrôle de cote (V1.35.10) — écrits par le programme, aucun effet sur le tracé // finTool : outil de l'opération liée (V1.5.1), sans effet sur l'ébauche // expr / pname : formules ƒx (V0.95.0) — seule la valeur compte // cut : vitesses/avances (2026-10-15-010) — aucun effet sur le tracé ; tangent : aide à la saisie des faces (2026-10-21-003)
   try{
     for(const k in op){
       if(!Object.prototype.hasOwnProperty.call(op,k)||skip[k])continue;
@@ -785,7 +785,8 @@ function* faoOpMovesIt0(op,job){
         ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:op.fin,
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
-        descente:op.descente,penteTour:op.penteTour,finAutre:faoContourFinAutre(op),cote:CC,depart:faoOpDepart(op)}));
+        descente:op.descente,penteTour:op.penteTour,finAutre:faoContourFinAutre(op),cote:CC,depart:faoOpDepart(op),
+        ctrl:faoCtrlOn(op),ctrlE:faoCtrlE(op),ctrlSeul:!!op.finDe})); // V1.35.10 : contrôle de cote
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière

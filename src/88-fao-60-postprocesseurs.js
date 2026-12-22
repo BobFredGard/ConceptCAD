@@ -6,10 +6,10 @@
 const FAO_POSTS={};
 const FAO_POST_DEF={
   siemens:{ext:'mpf',axes:5,numbers:null,coolant:{flood:'M7',through:'M8',off:'M9'},
-    toolChange:['T{T} D1','M6'],spindle:'S{S} M3',end:['G0 SUPA Z600 D0','M30'],
+    toolChange:['T{T} D1','M6'],spindle:'S{S} M3',spindleStop:'M5',ctrlVar0:50,end:['G0 SUPA Z600 D0','M30'],
     swivel:'cycle800',swivelData:'TABLE',swivelRetract:['G0 SUPA Z600 D0','D1']},
   fagor:{ext:'nc',axes:3,numbers:{start:10,step:5},coolant:{flood:'M08',through:'M08',off:'M09'},
-    toolChange:['T{T} D1 M06'],spindle:'S{S} M03',end:['G0 Z{ZRETR}','#MSG[""]','M30']}
+    toolChange:['T{T} D1 M06'],spindle:'S{S} M03',spindleStop:'M05',ctrlVar0:150,end:['G0 Z{ZRETR}','#MSG[""]','M30']}
 };
 function faoMachine(def){
   if(!def||!def.id)return;
@@ -89,6 +89,154 @@ function faoCompProg(m,prev){
   }
   if(m&&m.pgd)return Object.assign({},m,{x:+m.x+(+m.pgd[0]||0),y:+m.y+(+m.pgd[1]||0)});
   return m;
+}
+/* ----- V1.35.10 : CONTRÔLE DE COTE — arrêt du programme et dernière passe corrigée par une variable -----
+   Fred : « je fais une ébauche et à la fin, je lance une finition, une 1ère passe, j'arrête le cycle,
+   je mesure la cote, j'ajoute ou retranche une valeur dans une variable qui impactera la dernière
+   passe » ; « je vais prendre l'option Variable ».
+   Le contour sort sa finition en deux tours (89-fao-contour.js) : passe de mesure (m.ctl = 1), remontée,
+   dernière passe (m.ctl = ±2). Ici, à la remontée : arrosage et broche arrêtés, message, arrêt (M0 ou
+   M1), relecture forcée de la variable, puis la dernière passe écrite avec la variable DANS ses
+   coordonnées : chaque point est décalé vers la matière de « variable × k » (k = normale à la paroi ;
+   à un angle, la bissectrice allongée ; entrée et sortie déplacées d'un bloc). Aucun correcteur de rayon
+   (G41) : le rayon de la table d'outils ne joue pas, la variable seule décide.
+   Variable : paramètre R du Siemens, paramètre P du Fagor ; numéro = base de la fiche machine (ctrlVar0)
+   + rang de l'opération (op.ctrlVar). + = enlever plus de matière (mm par paroi). Hors de ± la limite
+   (op.ctrlMax, 0,3 mm), le programme s'arrête de nouveau et redemande : jamais de passe lancée avec
+   une valeur aberrante. op.ctrlKeep : la variable n'est PAS remise à zéro en tête de programme (série). */
+function faoCtrlVarNom(post,op){
+  const fag=post&&post.kind==='fagor';
+  const b=Math.round(+(post&&post.ctrlVar0));
+  return (fag?'P':'R')+((isFinite(b)&&b>=0?b:(fag?150:50))+faoCtrlIdx(op)-1);
+}
+function faoCtrlMot(lettre,val,coef,V,fag){
+  // mot d'axe « valeur + coefficient × variable » ; coefficient nul : mot ordinaire
+  const a=faoFmtXYZ(val), c=Math.round((+coef||0)*10000)/10000;
+  if(!c)return lettre+a;
+  const t=(c<0?'-':'+')+(Math.abs(c)===1?'':Math.abs(c)+'*')+V;
+  return fag?(lettre+'['+a+t+']'):(lettre+'='+a+t);
+}
+function faoCtrlPlan(moves,prev0,lim){
+  // Map mouvement → {k:[kx,ky] décalage de son point d'arrivée par mm de correction,
+  //                  ks:[kx,ky] décalage de son point de départ, kc : décalage du centre d'un arc,
+  //                  lin:[{x,y,z,k}] arc rendu en cordes (ses deux bouts ne restent pas sur un même cercle)}
+  const K=new Map();
+  if(!Array.isArray(moves))return K;
+  const est=function(m){ return !!m&&!m.r&&(m.ctl===2||m.ctl===-2); };
+  let i=0;
+  while(i<moves.length){
+    if(!est(moves[i])){ i++; continue; }
+    let j=i; while(j<moves.length&&est(moves[j]))j++;
+    const P0=i>0?moves[i-1]:prev0;
+    if(!P0){ i=j; continue; }
+    const s=moves[i].ctl>0?1:-1, n=j-i;
+    const pts=[P0]; for(let q=i;q<j;q++)pts.push(moves[q]);
+    const nrm=function(t){ return s>0?[t[1],-t[0]]:[-t[1],t[0]]; }; // vers la matière
+    // segments 1..n : normales au départ (nA) et à l'arrivée (nB) ; null = sans longueur dans le plan
+    const seg=[null];
+    for(let q=1;q<=n;q++){
+      const A=pts[q-1],B=pts[q],m=B;
+      if(m.arc){
+        const cx=+A.x+(+m.arc.i||0),cy=+A.y+(+m.arc.j||0);
+        const tg=function(p){ const rx=+p.x-cx,ry=+p.y-cy,l=Math.hypot(rx,ry)||1; return m.arc.cw?[ry/l,-rx/l]:[-ry/l,rx/l]; };
+        seg.push({nA:nrm(tg(A)),nB:nrm(tg(B)),body:!m.ent,arc:{cx:cx,cy:cy}});
+      }else{
+        const dx=+B.x-A.x,dy=+B.y-A.y,l=Math.hypot(dx,dy);
+        if(l<1e-7){ seg.push(null); continue; }
+        const nn=nrm([dx/l,dy/l]);
+        seg.push({nA:nn,nB:nn,body:!m.ent});
+      }
+    }
+    const kv=new Array(n+1).fill(null);
+    for(let v=0;v<=n;v++){
+      let a=null,b=null;
+      for(let q=v;q>=1&&!a;q--)if(seg[q])a=seg[q];
+      for(let q=v+1;q<=n&&!b;q++)if(seg[q])b=seg[q];
+      const na=a&&a.body?a.nB:null, nb=b&&b.body?b.nA:null;
+      if(na&&nb){
+        const d=1+na[0]*nb[0]+na[1]*nb[1];
+        if(d<0.08)kv[v]=na; // demi-tour : pas de bissectrice
+        else kv[v]=[(na[0]+nb[0])/d,(na[1]+nb[1])/d];
+      }else if(nb)kv[v]=nb; else if(na)kv[v]=na;
+    }
+    // entrées et sorties : déplacées d'un bloc avec le bout de paroi qu'elles touchent
+    let v=0;
+    while(v<=n){
+      if(kv[v]){ v++; continue; }
+      let e=v; while(e<=n&&!kv[e])e++;
+      const kA=v>0?kv[v-1]:null, kB=e<=n?kv[e]:null;
+      let f=e; // premier sommet rattaché au morceau suivant
+      if(kA&&kB){ f=e; for(let q=v;q<=e;q++){ const m=pts[q]; if(m&&m.stay){ f=q; break; } } }
+      else if(!kA)f=v;
+      for(let q=v;q<e;q++)kv[q]=(q>=f?kB:kA)||[0,0];
+      v=e;
+    }
+    for(let q=1;q<=n;q++){
+      const m=pts[q],E={k:kv[q],ks:kv[q-1]};
+      if(m.arc&&seg[q]&&seg[q].arc){
+        const cx=seg[q].arc.cx,cy=seg[q].arc.cy,A=pts[q-1];
+        let bad=false;
+        // paroi : centre de l'arc inchangé (le rayon suit la correction) ; entrée ou sortie déplacée d'un bloc : centre déplacé avec elle
+        const kc=(!seg[q].body&&Math.hypot(E.k[0]-E.ks[0],E.k[1]-E.ks[1])<1e-9)?E.k:[0,0];
+        E.kc=kc;
+        [lim,-lim].forEach(function(d){
+          const rs=Math.hypot(+A.x+d*E.ks[0]-cx-d*kc[0],+A.y+d*E.ks[1]-cy-d*kc[1]), re=Math.hypot(+m.x+d*E.k[0]-cx-d*kc[0],+m.y+d*E.k[1]-cy-d*kc[1]);
+          if(Math.abs(rs-re)>0.002)bad=true;
+        });
+        if(bad){
+          const r=Math.hypot(+A.x-cx,+A.y-cy);
+          const a0=Math.atan2(+A.y-cy,+A.x-cx); let sw=Math.atan2(+m.y-cy,+m.x-cx)-a0;
+          if(m.arc.cw){ while(sw>=-1e-9)sw-=2*Math.PI; } else { while(sw<=1e-9)sw+=2*Math.PI; }
+          const pas=2*Math.acos(Math.max(-1,Math.min(1,1-0.002/Math.max(r,0.01))));
+          const nc=Math.max(2,Math.min(180,Math.ceil(Math.abs(sw)/Math.max(pas,1e-3))));
+          const lin=[];
+          for(let c=1;c<=nc;c++){
+            const t=c/nc,a=a0+sw*t;
+            let k;
+            if(c===nc)k=E.k;
+            else if(seg[q].body){ const rx=Math.cos(a),ry=Math.sin(a); k=nrm(m.arc.cw?[ry,-rx]:[-ry,rx]); }
+            else k=[E.ks[0]+(E.k[0]-E.ks[0])*t,E.ks[1]+(E.k[1]-E.ks[1])*t];
+            lin.push(c===nc?{x:+m.x,y:+m.y,z:+m.z,k:k}:{x:cx+r*Math.cos(a),y:cy+r*Math.sin(a),z:+A.z+(+m.z-A.z)*t,k:k});
+          }
+          E.lin=lin;
+        }
+      }
+      K.set(m,E);
+    }
+    // rapides au-dessus du départ (avant) et de l'arrivée (après) : même décalage
+    for(let q=i-1;q>=0&&moves[q].r&&Math.hypot(moves[q].x-P0.x,moves[q].y-P0.y)<1e-6;q--)K.set(moves[q],{k:kv[0],ks:kv[0]});
+    const PN=pts[n];
+    for(let q=j;q<moves.length&&moves[q].r&&Math.hypot(moves[q].x-PN.x,moves[q].y-PN.y)<1e-6;q++)K.set(moves[q],{k:kv[n],ks:kv[n]});
+    i=j;
+  }
+  return K;
+}
+function faoCtrlArret(post,V,lim,stop,op,job,n){
+  // lignes de l'arrêt : message, arrêt, relecture de la variable, limite (arrêt redemandé hors limite)
+  const fag=post.kind==='fagor', L=String(+(+lim).toFixed(3)), e=String(+faoCtrlE(op).toFixed(3));
+  const m1=stop==='m1';
+  if(fag){
+    return ['#MSG["MESURER (RESTE '+e+' PAR PAROI) - CORRECTION '+V+' : + = ENLEVER PLUS"]',
+      m1?'M01':'M00',
+      '#FLUSH',
+      '$WHILE ABS['+V+'] > '+L,
+      '#MSG["'+V+' HORS LIMITE (MAXI '+L+') - CORRIGER PUIS DEPART CYCLE"]',
+      'M00',
+      '#FLUSH',
+      '$ENDWHILE',
+      '#MSG["'+faoOpAscii(faoOpLabel(op,job))+'"]'];
+  }
+  return ['MSG("MESURER (RESTE '+e+' PAR PAROI) - CORRECTION '+V+'="<<'+V+'<<" : + = ENLEVER PLUS")',
+    m1?'M1':'M0',
+    'STOPRE',
+    'CTRL'+n+':',
+    'IF ABS('+V+')<='+L+' GOTOF CTRL'+n+'OK',
+    'MSG("'+V+' HORS LIMITE (MAXI '+L+') - CORRIGER PUIS DEPART CYCLE")',
+    'M0',
+    'STOPRE',
+    'GOTOB CTRL'+n,
+    'CTRL'+n+'OK:',
+    'MSG()'];
 }
 /* ----- cycle de perçage dialecte (P1-a) -----
    Mêmes valeurs que le déroulé G0/G1 (retrait = plan d'usinage de l'opération
@@ -217,6 +365,21 @@ function faoPost(job,postId){
   // V0.89.0 : comme le post Fusion (onSection, 1re opération) : plan de travail remis à plat en début de
   // programme (_DIR 0), la table ne reste jamais inclinée d'un programme précédent
   if(c800){ faoPostLines(post.swivelRetract,{}).forEach(nc); nc(faoCycle800(post,{a:0,b:0,c:0},0)); }
+  // V1.35.10 : contrôle de cote — variables de correction annoncées en tête ; remises à zéro, sauf
+  // « correction gardée » (série de pièces identiques : la valeur de la pièce précédente sert encore)
+  let ctrlN=0, ctrlIncl=false;
+  {
+    const vus={};
+    (job.ops||[]).forEach(function(o){
+      if(!o||o.on===false||!faoCtrlOn(o)||faoContourFinAutre(o))return;
+      const V=faoCtrlVarNom(post,o);
+      if(vus[V]){ if(vus[V]!==o.id)warns.push('Contrôle de cote : la variable '+V+' sert à deux opérations — donnez un numéro différent à chacune'); return; }
+      vus[V]=o.id||1;
+      cmt('CONTROLE DE COTE : '+V+' = correction de la derniere passe, en mm par paroi, + = enlever plus, maxi '+String(+faoCtrlMax(o).toFixed(3))+
+        ' - '+faoOpAscii(faoOpLabel(o,job))+(o.ctrlKeep?' - VALEUR GARDEE, non remise a zero':''));
+      if(!o.ctrlKeep)nc(V+'=0');
+    });
+  }
   nc('G0 Z'+faoFmtXYZ(safe-oz)); // plan de sécurité : Z seul avant tout déplacement XY
   let qi=0, prev=null, wcsCur=wcs;
   // 2026-10-16-020 : orientation 3+2 PAR OPÉRATION (repère propre de l'opération) ;
@@ -429,6 +592,10 @@ function faoPost(job,postId){
         return;
       }
       let first=true;
+      if(toB&&!ctrlIncl&&b.op&&faoCtrlOn(b.op)&&sq.moves.some(function(m){ return m.ctl===2||m.ctl===-2; })){
+        ctrlIncl=true;
+        warns.push('Contrôle de cote : pas écrit pour une opération en plan incliné — les deux passes de finition s’enchaînent sans arrêt ni variable');
+      }
       if(toB){
         // CYCLE800 : mouvements ramenés dans le plan incliné ; un arc de l'opération (linéarisé
         // dans le posage) redevient un seul G2/G3 quand tous ses segments sont là, dans l'ordre
@@ -471,14 +638,44 @@ function faoPost(job,postId){
         flush();
         return;
       }
-      sq.moves.forEach(function(m0){
+      // V1.35.10 : contrôle de cote — décalage de chaque point de la dernière passe, et place de l'arrêt
+      // (au premier rapide qui mène à la dernière passe : la fraise remonte d'abord au dégagement)
+      const CT=(b.op&&faoCtrlOn(b.op))?faoCtrlPlan(sq.moves,prev,faoCtrlMax(b.op)):null;
+      const CV=(CT&&CT.size)?faoCtrlVarNom(post,b.op):null;
+      let ctStop=-1;
+      if(CV){
+        ctStop=sq.moves.findIndex(function(q){ return !q.r&&(q.ctl===2||q.ctl===-2); });
+        while(ctStop>0&&sq.moves[ctStop-1].r)ctStop--;
+      }
+      sq.moves.forEach(function(m0,mi){
+        if(mi===ctStop){
+          const zr=Math.max(faoClearAbs(b.op,job),prev?+prev.z:-1/0);
+          if(prev&&+prev.z<zr-1e-9){ nc('G0 Z'+faoFmtXYZ(zr-oz)); prev={x:prev.x,y:prev.y,z:zr}; }
+          if(hscCur)nc('G500');
+          if(cool)nc(CO.off);
+          faoPostLines(post.spindleStop||(fag?'M05':'M5'),{}).forEach(nc);
+          faoCtrlArret(post,CV,faoCtrlMax(b.op),b.op.ctrlStop,b.op,job,++ctrlN).forEach(nc);
+          faoPostLines(post.spindle,{S:sCur}).forEach(nc);
+          if(cool)nc(cool);
+          if(hscCur)nc(hscCur);
+          fCur=null;
+        }
         // V1.3.18 : correcteur d'outil (alésage fraisé) — G41 / G40 et point programmé
         const m=faoCompProg(m0,prev), CW=m0.cmp?m0.cmp+' ':'';
+        const KE=CV?CT.get(m0):null;
         // V0.61.0 : rapides déjà normalisés par faoSeqSafe (dégagement + liaisons).
-        const X='X'+faoFmtXYZ(m.x-ox), Y='Y'+faoFmtXYZ(m.y-oy), Z='Z'+faoFmtXYZ(m.z-oz);
+        const X=KE?faoCtrlMot('X',m.x-ox,KE.k[0],CV,fag):'X'+faoFmtXYZ(m.x-ox), Y=KE?faoCtrlMot('Y',m.y-oy,KE.k[1],CV,fag):'Y'+faoFmtXYZ(m.y-oy), Z='Z'+faoFmtXYZ(m.z-oz);
         if(m.r){ nc('G0 '+X+' '+Y+' '+Z); first=true; }
         else if(m.g0){ nc('G0 '+X+' '+Y+' '+Z); first=false; } // V1.7.4 : retour en rapide au fond (pas de plongée après)
         else if(m.lk){ nc('G1 '+X+' '+Y+' '+Z+fw(FL)); first=false; }
+        else if(m.arc&&KE&&KE.lin){ // arc dont les bouts ne restent pas sur un même cercle une fois décalés : en cordes
+          KE.lin.forEach(function(q){ nc('G1 '+faoCtrlMot('X',q.x-ox,q.k[0],CV,fag)+' '+faoCtrlMot('Y',q.y-oy,q.k[1],CV,fag)+' Z'+faoFmtXYZ(q.z-oz)+fw(m.ent?FE:F)); });
+          first=false;
+        }
+        else if(m.arc&&KE){ // centre inchangé : I J suivent le départ décalé
+          nc((m.arc.cw?'G2 ':'G3 ')+X+' '+Y+' '+Z+' '+faoCtrlMot('I',m.arc.i,KE.kc[0]-KE.ks[0],CV,fag)+' '+faoCtrlMot('J',m.arc.j,KE.kc[1]-KE.ks[1],CV,fag)+fw(m.ent?FE:F));
+          first=false;
+        }
         else if(m.arc){ nc(faoArcWords(m,ox,oy,oz)+fw(m.ent?FE:F)); first=false; }
         else if(CW){ nc(CW+'G1 '+X+' '+Y+' '+Z+fw(F)); first=false; }
         else{

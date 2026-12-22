@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1134 versions**, de `2026-09-28b` à `V1.35.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1135 versions**, de `2026-09-28b` à `V1.35.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13343,3 +13343,16 @@ Fred : « FAO : Trochoïdal -> ajout onglet Finition et tout ce qui va avec, nou
 - Textes traduits en anglais.
 - Test : test_fao_trochoidale_finition (matière simulée en hauteur : poche finie fond et parois, aucune plongée droite, aucun rapide dans la matière, pièce intacte ; même fraise, autre fraise plus petite ou plus grosse, rainure qui traverse le brut ; opération liée, clé, fiche), inscrit dans run.cjs et run-fast.cjs.
 - Fichiers : 89-fao-trochoidale, 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-80-interface, 02-langue-en ; manuel FAO, README.
+
+## V1.35.10 - Contour : contrôle de cote, arrêt du programme et dernier tour corrigé par une variable (22/12/2026)
+
+Fred : « Est-il possible d'arrêter un programme à des moments précis ? », « d'utiliser des variables ? », puis « je fais une ébauche et à la fin, je lance une finition, une 1ère passe, j'arrête le cycle, je mesure la cote, j'ajoute ou retranche une valeur dans une variable qui impactera la dernière passe », « si je veux garder la modif valable pour des pièces identiques », « je vais prendre l'option Variable ».
+
+- **Contour, onglet Finition : case « Contrôle de cote avant le dernier tour ».** La finition se fait en deux tours égaux ; entre les deux, la fraise remonte, l'arrosage et la broche s'arrêtent, un message s'affiche et le programme attend (M0, ou M1 au choix). Après la mesure, l'écart est entré dans une variable de la machine (R50 sur Siemens, P150 sur Fagor), en mm par paroi, + = enlever plus. Départ cycle : la broche repart, le dernier tour suit la correction.
+- **La variable est dans les coordonnées du dernier tour** (`X=27.000+R50`, `X[27.000+P150]`, arcs compris), chaque point décalé perpendiculairement à la paroi ; aux angles vifs, le long de la bissectrice. Pas de G41 : le rayon de la table d'outils ne joue pas.
+- **Garde-fou** : au-delà de la correction maxi (0,3 mm, réglable), le programme s'arrête de nouveau et redemande la valeur. La variable est relue après l'arrêt (STOPRE, #FLUSH).
+- **Série** : case « Garder la correction d'une pièce à l'autre » ; la variable n'est alors plus remise à zéro en tête de programme.
+- Avec une fraise de finition différente, le contrôle se fait dans l'opération « Finition du contour ». Un miroir de répétition garde le bon côté. Plan incliné : pas encore écrit, avertissement à l'export.
+- Les contours sans cette case ne changent pas : rien à régénérer.
+- Écriture vérifiée dans les manuels (Siemens 840D sl Fundamentals / Job Planning 03/2013, Fagor 8065 Programming Ref. 2102) ; pas encore essayée sur machine.
+- Fichiers : 89-fao-contour, 88-fao-60-postprocesseurs, 88-fao-10-etat, 88-fao-50-caches-dispatch, 89-fao-repetition, PostPro (ctrlVar0, spindleStop) ; test_fao_contour_controle ; manuel FAO, README.

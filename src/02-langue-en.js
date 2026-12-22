@@ -11882,4 +11882,25 @@ Reste à la fin · Parois	Left at the end · Walls
 Surépaisseur laissée sur les parois à la fin de l'opération, finition comprise (mm). 0 = parois à la cote	Stock left on the walls at the end of the operation, finishing included (mm). 0 = walls to size
 Surépaisseur laissée au fond à la fin de l'opération, finition comprise (mm). 0 = fond à la cote	Stock left on the floor at the end of the operation, finishing included (mm). 0 = floor to size
 {} tour(s) de finition du fond	{} floor finishing turn(s)
+Contrôle de cote : la variable {} sert à deux opérations — donnez un numéro différent à chacune	Dimension check: variable {} is used by two operations — give each a different number
+CONTROLE DE COTE : {} = correction de la derniere passe, en mm par paroi, + = enlever plus, maxi {} - {}	DIMENSION CHECK: {} = last pass correction, in mm per wall, + = remove more, max {} - {}
+VALEUR GARDEE, non remise a zero	VALUE KEPT, not reset to zero
+Contrôle de cote : pas écrit pour une opération en plan incliné — les deux passes de finition s’enchaînent sans arrêt ni variable	Dimension check: not written for an operation in a tilted plane — the two finishing passes follow each other with no stop and no variable
+Contrôle de cote : la finition se fait en deux tours égaux. Après le premier, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — le dernier tour se fait avec cette correction	Dimension check: finishing is done in two equal laps. After the first, the cutter lifts, the spindle stops and the program waits: you measure the part, enter the deviation in a machine variable, then Cycle start — the last lap runs with that correction
+contrôle de cote	dimension check
+Contrôle de cote avant le dernier tour	Dimension check before the last lap
+Toujours (M0)	Always (M0)
+Le programme s’arrête à chaque pièce	The program stops at every part
+Si demandé (M1)	On request (M1)
+Le programme ne s’arrête que si « arrêt optionnel » est enclenché au pupitre : première pièce, puis de temps en temps	The program stops only if “optional stop” is switched on at the panel: first part, then now and then
+Arrêt du programme avant le dernier tour	Program stop before the last lap
+correction n°	correction no.
+Rang de la variable de correction : chaque opération contrôlée du programme a le sien. La variable de la machine est rappelée dessous	Rank of the correction variable: each checked operation of the program has its own. The machine variable is shown below
+correction maxi	max correction
+Plus grande correction acceptée, en plus ou en moins (mm par paroi). Au-delà, le programme s’arrête de nouveau et demande de corriger la variable : une faute de frappe ne part jamais dans la pièce	Largest accepted correction, plus or minus (mm per wall). Beyond it, the program stops again and asks to correct the variable: a typing mistake never goes into the part
+Série de pièces identiques : la variable n’est pas remise à zéro au début du programme, la correction de la pièce précédente sert à la suivante. Décoché : chaque lancement repart de zéro	Batch of identical parts: the variable is not reset to zero at program start, the previous part’s correction is used for the next one. Unticked: every run starts from zero
+correction gardée	correction kept
+Garder la correction d’une pièce à l’autre	Keep the correction from one part to the next
+Variable {} de la machine, en mm par paroi : + enlève plus de matière, − en laisse. Le premier tour laisse {} mm sur la paroi ; le dernier en enlève autant, plus la correction	Machine variable {}, in mm per wall: + removes more material, − leaves some. The first lap leaves {} mm on the wall; the last removes as much, plus the correction
+Correction gardée : remettez {} à zéro à la main quand vous changez de fraise ou de pièce	Correction kept: reset {} to zero by hand when you change cutter or part
 `;

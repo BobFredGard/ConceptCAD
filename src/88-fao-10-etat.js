@@ -238,6 +238,9 @@ function faoSanitiseOps(s){
       if(op.c3d)op.c3d=true; else delete op.c3d; // V0.26.4 : parcours 3D (absent = plan)
     }else ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','penteTour','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     if(!(op.type==='contour'&&op.strat==='profil'))delete op.sautVide;
+    // V1.35.10 : contrôle de cote — au contour sur profil seulement ; réglages absents = valeurs proposées
+    if(!(op.type==='contour'&&op.strat==='profil')||!op.ctrl){ delete op.ctrl; delete op.ctrlStop; delete op.ctrlVar; delete op.ctrlMax; delete op.ctrlKeep; if(!op.finDe)delete op.ctrlE; }
+    else{ op.ctrl=true; if(op.ctrlStop!=='m1')delete op.ctrlStop; if(!op.ctrlKeep)delete op.ctrlKeep; else op.ctrlKeep=true; }
     if(op.type==='rough3d'||faoPocketAdapt(op)){const mp=+op.minipasses;op.minipasses=isFinite(mp)&&mp>0?Math.min(50,Math.round(mp)):0;
       // V0.38.0 : mini-passes « seulement sur les pentes » — absent = partout
       // (documents existants : ni champ ni changement de clé)
@@ -349,6 +352,19 @@ const FAO_FIN_SANS=['finitParois','finitN','finitProf','finitFond','minipassesMo
    la surépaisseur et l'opération liée fait UN tour à pleine hauteur, à la cote. Ses corrections
    (dCor, coteCor) lui sont propres : ce sont elles qui règlent la cote finie. */
 const FAO_FIN_GARDE_CT=Object.assign({},FAO_FIN_GARDE,{dCor:1,coteCor:1});
+// V1.35.10 : CONTRÔLE DE COTE du contour (op.ctrl) — passe de mesure, arrêt du programme, dernière passe
+// corrigée par une variable de la CN. Actif seulement avec la passe de finition. Voir 89-fao-contour.js
+// (les deux passes) et 88-fao-60-postprocesseurs.js (arrêt, variable).
+function faoCtrlOn(op){ return !!(op&&faoContourProfil(op)&&op.ctrl&&(op.finDe?+op.ctrlE>0:+op.fin>0)); }
+function faoCtrlE(op){ return !faoCtrlOn(op)?0:(op.finDe?+op.ctrlE:(+op.fin)/2); }
+function faoCtrlMax(op){ const v=+(op&&op.ctrlMax); return isFinite(v)&&v>0?Math.max(0.01,Math.min(2,v)):0.3; }
+function faoCtrlIdx(op){ const v=Math.round(+(op&&op.ctrlVar)); return isFinite(v)&&v>=1?Math.min(40,v):1; }
+function faoCtrlLibre(s,op){
+  // plus petit numéro de correction libre du posage (chaque opération contrôlée garde le sien)
+  const pris={};((s&&s.ops)||[]).forEach(function(o){ if(o&&o!==op&&!o.finDe&&o.ctrl)pris[faoCtrlIdx(o)]=1; });
+  let n=1;while(pris[n]&&n<40)n++;
+  return n;
+}
 function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&op.finTool&&+op.fin>0); }
 /* V1.35.9 — TROCHOÏDAL + FRAISE DE FINITION (onglet Finition de la fiche) : même principe. Il y a une finition
    dès que les parois sont à finir (op.trFinition, absent = oui) ou le fond (op.trFond > 0). Avec op.finTool,
@@ -384,6 +400,7 @@ function faoFinSync(s){
     C.type=P.type; C.toolId=P.finTool; C.on=P.on!==false;
     if(ct){ // un seul tour, à pleine hauteur ; « Matière à laisser » reste celle du contour
       C.fin=0; C.nR=1; C.ap=1000;
+      if(P.ctrl)C.ctrlE=(+P.fin)/2; else delete C.ctrlE; // V1.35.10 : contrôle de cote — la passe de mesure laisse la moitié
       delete C.descente; delete C.penteTour; delete C.finFond;
     }else if(tr){ // mêmes réglages que le Trochoïdal : zone, hauteurs, surépaisseurs finales, tours, paliers, fond
       delete C.finFond; delete C.depart;

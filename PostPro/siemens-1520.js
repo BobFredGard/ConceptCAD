@@ -21,5 +21,7 @@ faoMachine({
   coolant: { flood: 'M7', through: 'M8', off: 'M9' },   // arrosage, centre outil, arrêt
   toolChange: ['T{T} D1', 'M6'],  // changement d'outil (une ligne par élément)
   spindle: 'S{S} M3',            // mise en rotation
+  spindleStop: 'M5',             // arrêt de broche (contrôle de cote : avant l'arrêt du programme)
+  ctrlVar0: 50,                  // contrôle de cote : premier paramètre R de correction (R50, R51…)
   end: ['G0 SUPA Z600 D0', 'G0 SUPA X-430', 'M30']   // fin : après l'arrêt d'arrosage
 });
