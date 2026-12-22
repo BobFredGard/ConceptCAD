@@ -71,7 +71,12 @@ const sha256 = f => crypto.createHash('sha256').update(fs.readFileSync(f)).diges
 // Fabrication sur le Mac mini lancée à part par mac-lancer : son journal, et si elle tourne encore.
 const miniJournal = () => path.join(git(['rev-parse', '--absolute-git-dir'], ctx.racine), 'conceptcad-mac-mini.log');
 function miniEnCours() {
-  try { process.kill(+fs.readFileSync(miniJournal() + '.pid', 'utf8'), 0); return true; } catch (e) { return false; }
+  // numéro du processus et heure de lancement : au-delà de 45 min ce n'est plus lui (numéro repris par un autre programme)
+  try {
+    const [pid, quand] = fs.readFileSync(miniJournal() + '.pid', 'utf8').split(' ');
+    if (!(Date.now() - +quand < 45 * 60000)) return false;
+    process.kill(+pid, 0); return true;
+  } catch (e) { return false; }
 }
 const miniFin = () => { try { return '\n' + fs.readFileSync(miniJournal(), 'utf8').trim().split(/\r?\n/).slice(-3).join('\n'); } catch (e) { return ''; } };
 // Passage GitHub de l'application Mac pour ce commit : celui qui existe (en cours ou réussi), sinon un nouveau.
@@ -160,12 +165,14 @@ const FAIRE = {
     const sha = git(['rev-parse', 'HEAD'], W);
     // Mac mini d'abord : fabrication lancée à part, elle avance pendant Windows, le site et le fichier autonome
     if (MINI.pret(W, sha)) { console.log('✓ application Mac déjà fabriquée sur le Mac mini'); return; }
+    if (miniEnCours()) { console.log('✓ fabrication de l\'application Mac déjà en cours sur le Mac mini'); return; }
+    fs.rmSync(miniJournal() + '.pid', { force: true }); // numéro d'une ancienne fabrication : il peut être repris par un autre programme
     if (lancer('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', MINI.HOTE, 'true'], { ok: true }) !== null) {
       const journal = fs.openSync(miniJournal(), 'w');
       const p = require('child_process').spawn(process.execPath, [path.join(__dirname, 'mac-mini.cjs'), W],
         { detached: true, stdio: ['ignore', journal, journal], windowsHide: true });
       p.unref();
-      fs.writeFileSync(miniJournal() + '.pid', String(p.pid));
+      fs.writeFileSync(miniJournal() + '.pid', p.pid + ' ' + Date.now());
       console.log('✓ fabrication de l\'application Mac lancée sur le Mac mini (journal : ' + miniJournal() + ')');
       return;
     }

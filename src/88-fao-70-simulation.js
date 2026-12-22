@@ -238,12 +238,16 @@ function faoViewerApply(){
       const pos=vw.line.geometry&&vw.line.geometry.attributes&&vw.line.geometry.attributes.position;
       const arr=pos&&pos.array;
       if(arr&&arr.length>0&&arr.length>=6){
+        // V1.38.6 : le point raccourci à l'image d'avant reprend sa place (sinon le trait coupait les coins)
+        const c=vw.lineCut; if(c>0&&c<vw.pts.length){ arr[3*c]=vw.pts[c].x; arr[3*c+1]=vw.pts[c].y; arr[3*c+2]=vw.pts[c].z; }
+        vw.lineCut=i+1;
         arr[3*i]=vw.pts[i].x; arr[3*i+1]=vw.pts[i].y; arr[3*i+2]=vw.pts[i].z;
         if(i+1<vw.pts.length){ arr[3*i+3]=p.x; arr[3*i+4]=p.y; arr[3*i+5]=p.z; }
         pos.needsUpdate=true;
         vw.line.geometry.setDrawRange(from,vw.drawn);
       }
     }catch(e){}
+    try{ faoViewerFlechesSuit(vw,from,p); }catch(e){}
   }
   try{ faoViewerMatterStep(vw,p); }catch(e){} // matière usinée qui disparaît
 }
@@ -434,7 +438,7 @@ function faoViewerLineCreate(vw){
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));
     g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));
-    const l=new THREE.Line(g,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.95}));
+    const l=new THREE.Line(g,faoViewerLineNet(new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.95})));
     l.name='faoViewerLine'; l.raycast=function(){};
     return l;
   }catch(e){ return null; }
@@ -1239,6 +1243,7 @@ function faoViewerOpen(seq){
       if(vw.tool)faoAdd3D(vw.tool);
     }catch(e){}
     try{ vw.line=faoViewerLineCreate(vw); if(vw.line)faoAdd3D(vw.line); }catch(e){}
+    try{ vw.fleches=faoViewerFlechesCreate(vw); if(vw.fleches)faoAdd3D(vw.fleches); }catch(e){} // V1.38.6
     // 4) matière usinée : surface Z-map pleine (colonnes jointives, un seul mesh)
     try{ faoViewerMatterEnable(vw); }catch(e){}
     // 5) barre transporteur ▶ ⏸ ⏹ ✕ + matière
@@ -1276,6 +1281,7 @@ function faoViewerClose(){
     try{ if(vw.stock)faoDel3D(vw.stock); }catch(e){}
     try{ if(vw.tool)faoDel3D(vw.tool); }catch(e){}
     try{ if(vw.line)faoDel3D(vw.line); }catch(e){}
+    try{ if(vw.fleches){ faoDel3D(vw.fleches); vw.fleches.children.forEach(function(m){ m.geometry.dispose(); m.material.dispose(); }); } }catch(e){}
   }
   try{ if(faoVwBar)faoVwBar.style.display='none'; }catch(e){}
   try{ faoTcLegendHide(); }catch(e){}

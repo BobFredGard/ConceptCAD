@@ -30,7 +30,9 @@ const out=vm.runInContext(`(function(){
   const base={ap:7,ae:5,toolD:10,kind:'bull',cornerR:2,radial:0.3,axial:0.1,secu:30,sens:'avalant',minipasses:2};
   const zone=function(x,y){return x<12;};
   const cas=[['conventionnel',base],['anneaux',Object.assign({},base,{mode:'anneaux'})],['opposition',Object.assign({},base,{mode:'anneaux',sens:'opposition'})],
-    ['zone',Object.assign({},base,{mode:'anneaux',zoneAt:zone})]];
+    ['zone',Object.assign({},base,{mode:'anneaux',zoneAt:zone})],
+    // V1.38.2 / V1.38.7 : Escargot à fraise torique = niveaux indépendants, chaque couche rend son morceau de parcours
+    ['escargot',Object.assign({},base,{mode:'escargot'})],['escargot zone',Object.assign({},base,{mode:'escargot',zoneAt:zone})]];
   const L=[];
   cas.forEach(function(c){
     const seul=lance(c[1],null,null);
@@ -38,10 +40,13 @@ const out=vm.runInContext(`(function(){
     const fin=lance(c[1],null,memo);
     att(JSON.parse(seul.mv).length>50,c[0]+' : parcours vide');
     att(fin.mv===seul.mv,c[0]+' : parcours différent avec la mémoire des couches');
+    const esc=/^escargot/.test(c[0]),morceaux=memo.filter(function(e){return e[0][0]==='N';}).length;
+    att(esc?morceaux>=2:morceaux===0,c[0]+' : morceaux de niveau rendus par les couches ('+morceaux+')');
+    if(esc){FAO_NIV_INDEP=false;const avant=lance(c[1],null,null).mv;FAO_NIV_INDEP=true;att(avant===seul.mv,c[0]+' : parcours différent des niveaux enchaînés');}
     att(seul.d>0&&fin.d===0,c[0]+' : la carte est encore sollicitée à l\\'assemblage ('+seul.d+' → '+fin.d+')');
     // grilles perdues (première couche en échec) : redemandées, même parcours
     const sans=lance(c[1],null,memo.filter(function(e){return e[0][0]!=='G';}));
-    att(sans.mv===seul.mv&&sans.d>0,c[0]+' : grilles perdues');
+    att(sans.mv===seul.mv&&(esc||sans.d>0),c[0]+' : grilles perdues');
     // une seule couche rendue : le reste est recalculé
     const une=lance(c[1],null,lance(c[1],{n:3,i:1},null).memo);
     att(une.mv===seul.mv,c[0]+' : une seule couche rendue');
@@ -53,6 +58,11 @@ const out=vm.runInContext(`(function(){
     const autre=Object.assign({},c[1],{radial:0.5});
     att(lance(autre,null,memo).mv===lance(autre,null,null).mv,c[0]+' : mémoire d\\'une autre surépaisseur reprise');
     L.push(c[0]+' '+JSON.parse(seul.mv).length+' mouvements, demandes '+seul.d+' → '+fin.d);
+  });
+  // V1.38.7 : fraise plate et finition seule ne passent jamais par les morceaux de niveau (trouvé par la relecture du 22/12)
+  [['plate',Object.assign({},base,{mode:'escargot',kind:'flat',cornerR:0})],['finition seule',Object.assign({},base,{mode:'escargot',finSeul:true})]].forEach(function(c){
+    let m=[];try{m=lance(c[1],{n:3,i:1},null).memo||[];}catch(e){att(false,c[0]+' : '+e.message);}
+    att(!m.some(function(e){return e[0][0]==='N';}),c[0]+' : morceau de niveau rendu à tort');
   });
   return L.join('\\n')+'\\n'+(n-KO.length)+'/'+n+(KO.length?'\\n  KO '+KO.join('\\n  KO '):'');
 })()`,ctx);

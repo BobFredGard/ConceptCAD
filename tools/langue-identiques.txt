@@ -1412,3 +1412,8 @@ ENDFOR
 UNTIL
 REPEAT
 SINUMERIK 840D
+float mm=2.0*abs(q.w)/(projectionMatrix[1][1]*res.y)
+float s=min(kat.x,px*mm)
+mat3 M=mat3(u,v,w)
+{}Shader
+flat varying

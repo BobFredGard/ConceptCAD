@@ -240,6 +240,9 @@
 ## Simulation, 3+2 et G-code
 
 - **Parcours à l'écran** : rapides et remontées bien visibles, et distincts des passes d'usinage.
+- **Flèches d'entrée et de sortie** (V1.38.8) : **deux flèches 3D par opération**, une vers le **bas** quand l'outil descend au début, une vers le **haut** quand il quitte l'opération, de la couleur de leur trait. Rien entre les deux.
+  - Jaune vers le bas : approche rapide. Verte vers le bas : plongée, rampe ou hélice. Magenta vers le haut : remontée.
+  - Visibles sur le parcours, au survol d'une opération et pendant la simulation ; en incliné (3+2), elles suivent l'axe de l'outil.
 - **Afficher / masquer un parcours** : instantané, même sur une grosse pièce ; Ctrl+Z le rétablit sans recalculer.
 - **Survol d'une opération dans l'arbre** : l'opération est montrée seule en couleurs, même masquée ; les autres passent en gris pâle le temps du survol.
   - Coupe bleue, **entrée** verte (rampe, hélice, plongée), **sortie** orange, liaison au contact bleu clair, rapides jaunes et remontées magenta en pointillés.
@@ -273,7 +276,7 @@ FAO → Simulation → **Pupitre** (V1.36.0, Siemens V1.37.0). L'écran et le pa
 
 - **F1** charge le programme du posage ; **F2** ouvre un programme du disque, ou glissez le fichier sur le pupitre. Le langage est reconnu tout seul : un programme Siemens ouvert sur un posage Fagor (ou l'inverse) est lu, et signalé.
 - **I** (vert) démarre, **O** (rouge) arrête, **RESET** revient au début, **SINGLE** ou **F7** s'arrête après chaque bloc. La molette « Avance » va de 0 à 200 % (Fagor) ou 120 % (Siemens) ; les rapides ne dépassent pas 100 %. « Simulation ×… » accélère la lecture : ce réglage n'existe pas sur la machine.
-- **M01** allumé : le programme s'arrête aux M01. À un arrêt, **F4** change un paramètre (la correction P150 du Fagor ou R50 du Siemens, par exemple) et la suite en tient compte.
+- **M01** : touche **éteinte** au premier usage (V1.38.5), puis votre dernier choix est gardé. Allumée, le programme s'arrête aux M01 ; éteinte, il les passe et l'écran le dit (« M01 passé sans arrêt »). Sur la vraie machine aussi, c'est l'opérateur qui active l'arrêt optionnel : le programme ne peut pas le faire, et sans lui la dernière passe part sans laisser mesurer. **M00** arrête toujours. À un arrêt, **F4** change un paramètre (la correction P150 du Fagor ou R50 du Siemens, par exemple) et la suite en tient compte.
 - **F3** liste les soucis ; un clic amène la machine juste avant. La machine s'arrête d'elle-même sur les soucis graves ; le bouton vert repart.
 - **F5** : courses de la machine. Tant qu'elles ne sont pas renseignées, elles ne sont pas contrôlées, et la liste des soucis le dit.
 - À l'arrêt, la molette de la souris parcourt le programme.

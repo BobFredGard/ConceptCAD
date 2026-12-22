@@ -401,6 +401,7 @@ function faoWkNivNb(op,job){
         if(op.mode!=='escargot'||op.finSeul||op.finDe)return 0;
         if(Array.isArray(op.protect)&&op.protect.length)return 0;
         if(faoStockBodyId(job)!=null)return 0;
+        if(typeof faoRestOn==='function'&&faoRestOn(op))return 0; // V1.38.7 : brut restant = niveaux enchaînés
       }
     }catch(e){ return 0; }
   }

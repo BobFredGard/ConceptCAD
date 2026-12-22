@@ -128,6 +128,14 @@ function faoSurvolGroupe(e){
   add(acc.rap,FAO_COL_RAPIDE,2,true);
   add(acc.ret,FAO_COL_REMONTEE,2,true);
   add(acc.lk,FAO_COL_LIAISON,2.5);
+  // V1.38.6 : flèches d'entrée et de sortie, aux couleurs du survol (sortie orange)
+  try{
+    (e.src||[]).forEach(function(s){
+      const b=s&&s.b; if(!b||!b.moves||!b.moves.length)return;
+      const R=faoFlechesOp(b.op,faoSetupOfOp(b.op)||faoDoc(),b.tail?b.moves.concat(b.tail):b.moves,s.clip,FAO_SURVOL.sor);
+      faoFlechesAjoute(g,R.F,R.maxi).forEach(function(m){ m.renderOrder=5; });
+    });
+  }catch(err){}
   g.userData.cats=cats;
   return g;
 }

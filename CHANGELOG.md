@@ -8,7 +8,11 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1150 versions**, de `2026-09-28b` à `V1.38.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1156 versions**, de `2026-09-28b` à `V1.38.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+
+
+
+**1151 versions**, de `2026-09-28b` à `V1.38.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 **1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
@@ -13521,3 +13525,59 @@ Trouvé par la suite complète de la livraison (test_fao_multicoeur), avant tout
 - **Cause** : le morceau de parcours rendu par une couche (V1.38.2) partageait ses arcs avec le parcours que ce worker continuait de retoucher (arrondis, découpes) ; le centre d'un arc pouvait donc arriver faux à l'assemblage (fraise plate, 1 mouvement sur 1022 dans l'exemple du test).
 - **Correction** : les mouvements d'un morceau sont copiés arc compris, à l'enregistrement comme à la reprise (`nivCopie`). Parcours de nouveau identiques au calcul dans un seul worker.
 - Fichiers : 88-fao-90-ebauche3d ; test_fao_multicoeur (inchangé, c'est lui qui l'a vu).
+
+## V1.38.5 - Pupitres simulés : touche M01 éteinte au départ (22/12/2026)
+
+Fred : « Dans les simulateurs, le M01 est toujours actif. C'est le GCode qui l'active? », puis « OK ».
+
+- **Cause** : la touche M01 était allumée à chaque ouverture du pupitre. Sur la machine, c'est l'opérateur qui l'active : le simulateur cachait le cas où la dernière passe part sans laisser mesurer.
+- **Touche M01** : éteinte au premier usage, puis dernier choix gardé sur le poste, pour le Fagor et le Siemens.
+- **M01 passé sans arrêt** : l'écran le dit, avec le numéro de ligne, pendant 8 secondes. M00 arrête toujours.
+- Aucun parcours ni programme exporté changé. Fichiers : 89-fao-pupitre-30-interface, 02-langue-en ; test_fao_pupitre.
+
+## V1.38.6 - Parcours FAO : flèches 3D d'entrée et de sortie (22/12/2026)
+
+Fred : « Simulation, je n'arrive pas à faire la différence dans les traits de parcours entre la plongée, l'approche rapide et tous les autres. Peux-tu faire quelque chose d'explicite en ajoutant au trajets d'entrées un flèche 3D vers le bas et en sorties vers le haut de la même couleur que leurs traits respectifs? »
+
+- **Flèches 3D** : une par descente (approche rapide jaune, plongée / rampe / hélice verte) et une par montée (remontée magenta, dégagement en avance de la couleur de son trait), au milieu du trait. Le sens suit l'axe de l'outil (3+2 compris). Taille constante à l'écran, bornée en mm vue de loin. Dans l'aperçu, au survol de l'arbre (sortie orange) et dans la simulation, où elles suivent le bout de trait derrière la fraise. Le bouton « Rapides » estompe ou masque aussi celles des rapides. Débourrages d'un perçage et passes serrées : une seule flèche par endroit ; les passes d'une finition 3D n'en ont pas.
+- **Cause de la confusion** : dans la simulation, la couleur était fondue d'un point au suivant, une plongée après un rapide virait du jaune au vert. Chaque segment a maintenant une seule couleur, nette.
+- Corrigé au passage : à grande vitesse, le trait de la simulation coupait les coins (point raccourci jamais remis à sa place).
+- Dessin seulement : parcours, programmes et numéros de cache inchangés. Tournage : pas de flèches.
+- Fichiers : 88-fao-62-fleches (nouveau), 88-fao-60-postprocesseurs, 88-fao-61-survol, 88-fao-70-simulation ; test_fao_fleches.
+
+## V1.38.7 - Vérification du jour : niveaux indépendants resserrés, onglet Finition qui répond tout de suite (22/12/2026)
+
+Fred : « Tu feras une grosse passe/vérif sur tout ce qui a été fait aujourd'hui pour ne rien louper de grave », puis « l'onglet Finition, en général, long quand on clique sur Parois ou fond, les infos mettent du temps à apparaître ». Quatre relectures indépendantes (ébauche 3D multicœur, programmes Siemens / Fagor et pupitres, onglets Finition et Trochoïdal, outils de livraison), chaque constat vérifié avant correction.
+
+- **Défaut de V1.38.2 à V1.38.4, corrigé** : les niveaux indépendants s'appliquaient aussi aux finitions liées et aux fraises plates, jamais mesurées. Sur une finition, le rapide entre deux niveaux ne remontait plus au plan de sécurité dès que le trajet croisait la pièce : il passait à 5 mm au-dessus de la pièce, sans compter la matière laissée par l'ébauche ; et en calcul réparti la carte de matière restante d'une couche était bâtie sur une ébauche partielle. Désormais `nivIndepOK` : ébauche seulement, fraise torique ou boule, Escargot, sans brut restant ; tout le reste revient au calcul d'avant V1.38.2. **Une finition liée à une ébauche 3D calculée en V1.38.2 à V1.38.4 est à régénérer.**
+- Morceaux de niveau : clé par niveau ET par réglage (`nivCle`), un morceau d'un autre réglage n'est jamais repris ; fraise torique avec brut restant : un seul calcul (`faoWkNivNb`) ; carte graphique : place des candidats bornée aussi par la taille d'un tampon lié.
+- **Onglet Finition (et tout réglage d'usinage)** : chaque modification redessinait tous les tracés du posage avant de rafraîchir le panneau (0,3 s mesurés sur une grande pièce à 17 opérations, pour 7 ms de panneau). Le panneau s'affiche d'abord (25 à 35 ms), les tracés sont redessinés à l'image suivante, et seulement s'ils ont changé (`faoPrevApresModif`).
+- **Livraison** : envoi au Mac mini réessayé une fois (vu le 22/12 : premier envoi refusé sans message), code de sortie de git archive et de ssh contrôlés, suivi de la fabrication lancée à part par numéro de processus ET heure.
+- **Relevé, non corrigé (à décider par Fred)** : début d'un programme Siemens en plan incliné, descente en Z seule au plan de dégagement avant le premier changement d'outil (ancien) ; contrôle de cote d'un contour fermé, correction négative : point de plongée à la cote nominale dans l'angle de départ ; ancienne Ébauche 3D avec fraise de finition ET finition des parois par la fraise d'ébauche : « Ébauche uniquement » hors de la clé de parcours ; correction maxi hors de la clé.
+- Fichiers : 88-fao-90-ebauche3d, 88-fao-58-multicoeur, 88-fao-59-carte-graphique, 88-fao-80-interface, tools/mac-mini.cjs, tools/livrer.cjs ; test_fao_ebauche_couches, test_fao_budget_workers, test_fao_apercu_apres_modif.
+
+## V1.38.8 - Parcours FAO : deux flèches par opération (22/12/2026)
+
+Fred : « Il y a trop de flèche, en fait, je veut juste une flèche quand l'outil descend au début de l'opération et quand il quitte l'opération, pas entre !!! »
+
+- **Deux flèches par opération** : la première descente d'avant la coupe et la dernière remontée d'après la coupe, de la couleur de leur trait. Plus rien aux entrées, remontées et débourrages intermédiaires. Même règle dans l'aperçu, au survol et dans la simulation ; chaque copie d'une répétition a ses deux flèches.
+- Dessin seulement : aucun parcours ni programme changé.
+- Fichiers : 88-fao-62-fleches ; test_fao_fleches.
+
+## V1.38.9 - Les quatre points de la vérification réglés (22/12/2026)
+
+Fred : « Maintenant, on règle les 4 points plus haut ». Un test rouge d'abord pour chacun (test_fao_quatre_points).
+
+- **Programme Siemens en CYCLE800 : plus de descente en Z seul au début.** Après le dégagement machine et la remise à plat du plan, une ligne `G0 Z` (plan de sécurité) faisait redescendre la broche à l'endroit du dégagement, avec l'outil encore en place, avant le premier changement d'outil. Elle n'est plus écrite sur les machines à CYCLE800 ; la première approche de chaque outil reste en deux temps (X Y en haut, puis Z). Machines sans CYCLE800 : ligne de sécurité gardée. **Le programme exporté change (une ligne en moins en tête).**
+- **Contrôle de cote d'un tour fermé qui démarre dans un angle** : le point de départ et le point d'arrivée, qui sont le même angle, n'étaient corrigés que selon une des deux parois. Avec une correction négative (enlever moins), la plongée se faisait à la cote nominale de la paroi voisine : marque de la valeur de la correction. Ils suivent maintenant la bissectrice des deux parois, comme les autres angles (`faoCtrlPlan`). Aucun parcours à régénérer : seul le programme exporté change.
+- **Ancienne Ébauche 3D ayant une fraise de finition ET la finition des parois par la fraise d'ébauche** : « Ébauche uniquement » change maintenant la clé du parcours (il pouvait resservir avec les tours de paroi) ; dès qu'on touche l'onglet Finition, l'ancien réglage qu'il ne montre pas est retiré (il revenait quand on décochait Parois et Fond).
+- **Correction maxi** : pour une finition 3D avec mesure du fond, la changer périme le parcours (elle sert à repérer les pieds de paroi). Valeur d'origine 0,3 : rien à régénérer.
+- Fichiers : 88-fao-60-postprocesseurs, 88-fao-50-caches-dispatch, 88-fao-10-etat ; test_fao_quatre_points.
+
+## V1.38.10 - README : une seule nouveauté visible, les autres repliées toutes seules (22/12/2026)
+
+Fred : « mets à jour le Readme, surtout la partie avec les versions cachées, il ne doit rester que la dernière version et les autres sont automatiquement rangées dans la partie cachée ouvrable ».
+
+- Sous « Version actuelle », le README ne montre plus que la nouveauté la plus récente ; les douze autres sont passées en tête de « Nouveautés des versions précédentes » (à déplier), dans le même ordre.
+- **Automatique** : `node build.js` le refait à chaque fabrication (`rangerReadme`, tools/docs-version.cjs) — il suffit d'écrire la nouveauté du jour en haut ; `node build.js --check` (donc `npm run ci`) refuse un README où il en reste plusieurs.
+- L'application ne change pas. test_docs_version (7 contrôles de plus).

@@ -12057,7 +12057,8 @@ Pupitre simulé	Simulated control panel
 Fermer le pupitre (Échap)	Close the panel (Esc)
 Molette : parcourir le programme à l’arrêt	Wheel: scroll through the program while stopped
 Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée	Time estimated from the programmed feeds: machine acceleration is not computed
-Arrêt optionnel : allumé, le programme s’arrête aux M01	Optional stop: when lit, the program stops at each M01
+Arrêt optionnel : allumé, le programme s’arrête aux M01 ; éteint, il les passe sans s’arrêter	Optional stop: when lit, the program stops at each M01; when off, it runs through them without stopping
+M01 passé sans arrêt (ligne {}) : touche M01 éteinte	M01 passed without stopping (line {}): M01 key is off
 S’arrêter après chaque bloc	Stop after each block
 Broche : −10 %	Spindle: −10%
 Broche à 100 %	Spindle at 100%

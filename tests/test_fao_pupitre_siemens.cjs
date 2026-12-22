@@ -139,6 +139,8 @@ const r=vm.runInContext(`(function(){
   A(pupLangage(code)==='siemens'&&pupLangage('N10 G71 G90\\nN15 #MSG["A"]\\nN20 G98 G81 X1 Y1 Z2 I-5')==='fagor'&&pupLangage('G0 X1')==='','langage reconnu');
   const P=pupNouveau(S); A(P.cn==='siemens','posage Siemens : pupitre Siemens');
   pupCharger(P,T+C,'a.mpf'); P.vit=1e6; const va=()=>{for(let i=0;i<50&&P.marche;i++)pupAvance(P,1);return P.etat;};
+  A(P.m01===false&&pupMarche(P)&&va()==='fin'&&/M01 passé sans arrêt/.test(pupMessage(P)),'touche M01 éteinte au départ : M1 passé sans arrêt, et dit');
+  pupReset(P); P.m01=true;
   A(pupMarche(P)&&va()==='m0'&&pupSaisir(P,'R50','0.2')&&pupParams(P).R50===0.2&&pupMarche(P)&&va()==='fin'&&pr(pupPoint(P,P.t).x,10.2),'pupitre : arrêt M1, R50 = 0,2, reprise jusqu’à la fin');
   P.av=100; pupCharger(P,'T1 D1 M06\\n#MSG["A"]\\nP150=0\\nG0 X0 Y0 Z5\\nM30','b.nc');
   A(P.cn==='fagor'&&P.soucis.some(s=>s.k==='langage'),'programme Fagor sur un posage Siemens : lu, et dit');

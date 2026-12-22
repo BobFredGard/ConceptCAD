@@ -12,8 +12,12 @@ const PUP_CN={
 };
 const PUP_NL=11; // lignes de programme à l'écran
 let pup=null,pupEl=null,pupR=null;
+/* Touche M01 (V1.38.5) : éteinte au premier usage, comme une machine où personne ne l'a activée, puis dernier choix gardé. */
+const PUP_M01_CLE='minifusion_pupitre_m01',PUP_M01_DUREE=8; // s réelles d'affichage du message « M01 passé sans arrêt »
+function pupM01Garde(){ try{ return localStorage.getItem(PUP_M01_CLE)==='1'; }catch(e){ return false; } }
+function pupM01Regle(p,v){ p.m01=!!v; try{ localStorage.setItem(PUP_M01_CLE,v?'1':'0'); }catch(e){} }
 function pupNouveau(setup){
-  return {setup:setup,cn:pupMachineCn(setup),nom:'',texte:'',R:null,q:null,O:[0,0,0],saisies:{},k:0,t:0,marche:false,etat:'pret',single:false,m01:true,
+  return {setup:setup,cn:pupMachineCn(setup),nom:'',texte:'',R:null,q:null,O:[0,0,0],saisies:{},k:0,t:0,marche:false,etat:'pret',single:false,m01:pupM01Garde(),saut:0,sautLn:-1,
     av:100,br:100,vit:1,soucis:[],ctl:null,def:0,vue:'prog',arret:-1,passes:new Set(),jeton:0,alarme:null,info:'',last:0};
 }
 /* ----- marche du programme (sans écran : tests) ----- */
@@ -23,7 +27,7 @@ function pupCharger(p,texte,nom){
   p.cn=pupLangage(p.texte)||pupMachineCn(p.setup);
   if(PUP_CN[p.cn].av.indexOf(p.av)<0)p.av=100;
   pupRelire(p);
-  p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.arret=-1; p.alarme=null; p.passes=new Set(); p.def=0;
+  p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.arret=-1; p.alarme=null; p.passes=new Set(); p.def=0; p.saut=0;
 }
 function pupRelire(p){
   p.O=faoOriginPoint(p.setup);
@@ -48,7 +52,7 @@ function pupMarche(p){
   if(!p.R||!p.R.bl.length)return false;
   if(p.etat==='urgence')return false; // RESET d'abord, comme sur la machine
   if(p.etat==='attente')return false; // il faut corriger le paramètre
-  if(p.etat==='fin'){ p.k=0; p.t=0; p.passes=new Set(); p.retour=true; }
+  if(p.etat==='fin'){ p.k=0; p.t=0; p.passes=new Set(); p.saut=0; p.retour=true; }
   p.marche=true; p.etat='marche'; p.alarme=null; p.def=0; p.arret=-1;
   return true;
 }
@@ -66,6 +70,7 @@ function pupAvance(p,dt){
   if(!p.marche||!p.R)return false;
   const B=p.R.bl,q=p.q,n=q.pts.length;
   let reste=Math.max(0,+dt||0)*(p.vit||1),garde=0;
+  if(p.saut>0)p.saut=Math.max(0,p.saut-Math.max(0,+dt||0));
   while(p.k<B.length&&garde++<200000){
     const b=B[p.k],tb=q.tb[p.k];
     if(tb>p.t+1e-9){
@@ -86,18 +91,19 @@ function pupAvance(p,dt){
       const a=p.R.arrets.filter(function(x){ return x.b===p.k-1; })[0];
       p.arret=a?a.n:-1; pupArret(p,'m0'); return true;
     }
+    if(b.s==='M1'){ p.saut=PUP_M01_DUREE; p.sautLn=b.ln; } // touche éteinte : passé sans arrêt, et on le dit
     if(!p.marche)return true;
     if(p.single){ pupArret(p,'bloc'); return true; }
   }
   if(p.k>=B.length)pupArret(p,p.R.fin==='attente'?'attente':'fin');
   return true;
 }
-function pupReset(p){ p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.alarme=null; p.arret=-1; p.passes=new Set(); p.def=0;
+function pupReset(p){ p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.alarme=null; p.arret=-1; p.passes=new Set(); p.def=0; p.saut=0;
   if(Object.keys(p.saisies).length){ p.saisies={}; pupRelire(p); p.relu=true; } }
 function pupAller(p,s){
   // juste avant le souci s
   p.marche=false; p.k=s.b; p.t=s.t!==undefined?Math.min(s.t,p.q.T):(s.b>0?p.q.tb[s.b-1]:0);
-  p.passes.add(s.b); p.alarme=s; p.etat='alarme'; p.def=0; p.arret=-1;
+  p.passes.add(s.b); p.alarme=s; p.etat='alarme'; p.def=0; p.arret=-1; p.saut=0;
 }
 function pupSaisir(p,nom,val){
   // paramètre tapé à l'arrêt : la suite du programme est relue avec sa valeur ; le début ne change pas
@@ -214,7 +220,7 @@ function pupCmd(c){
   else if(c==='reset'){ pupReset(p); if(p.relu){ p.relu=false; pupVueRefaire(); pupControler(p); } else pupVue(); pupListe(); }
   else if(c==='urgence'){ if(p.etat==='urgence')pupReset(p); else pupArret(p,'urgence'); pupVue(); }
   else if(c==='single')p.single=!p.single;
-  else if(c==='m01')p.m01=!p.m01;
+  else if(c==='m01')pupM01Regle(p,!p.m01);
   else if(c==='br-'||c==='br+'||c==='br0')p.br=c==='br0'?100:Math.max(50,Math.min(120,p.br+(c==='br+'?10:-10)));
   else if(c==='f1')pupProgrammePosage();
   else if(c==='f2')pupR.fichier.click();
@@ -323,7 +329,7 @@ function pupMonter(){
    +'<div class="touches">'+[['f1','Programme du posage','Écrit et charge le programme du posage courant'],['f2','Ouvrir un fichier','Ouvrir un programme Fagor ou Siemens du disque (Fusion, retouché à la main…)'],['f3','Soucis','Liste des soucis trouvés : un clic amène la machine juste avant'],
      ['f4','Paramètres P','Paramètres du programme (P du Fagor, R du Siemens), modifiables à un arrêt M00 ou M01'],['f5','Courses','Courses de la machine, pour signaler les dépassements'],['f6','Pièce finie','Montrer ou cacher la pièce finie dans la vue 3D'],['single','Bloc par bloc','S’arrêter après chaque bloc']]
      .map(function(f,i){ return '<button data-c="'+f[0]+'" title="'+f[2]+'"><b data-langue="non">F'+(i+1)+'</b><span>'+f[1]+'</span></button>'; }).join('')+'</div></div>'
-   +'<div class="bas"><div class="bloc"><div class="rang"><button class="k" data-c="m01" data-langue="non" title="Arrêt optionnel : allumé, le programme s’arrête aux M01">M01</button><button class="k" data-c="single" data-langue="non" title="S’arrêter après chaque bloc">SINGLE</button></div>'
+   +'<div class="bas"><div class="bloc"><div class="rang"><button class="k" data-c="m01" data-langue="non" title="Arrêt optionnel : allumé, le programme s’arrête aux M01 ; éteint, il les passe sans s’arrêter">M01</button><button class="k" data-c="single" data-langue="non" title="S’arrêter après chaque bloc">SINGLE</button></div>'
    +'<div class="rang"><button class="k" data-c="br-" title="Broche : −10 %">−</button><button class="k" data-c="br0" title="Broche à 100 %" data-r="brk"></button><button class="k" data-c="br+" title="Broche : +10 %">+</button></div><span>Broche</span></div>'
    +'<div class="bloc"><svg class="mol" data-r="mol" viewBox="-50 -50 100 100" tabindex="0" role="slider" aria-label="Avance en %" aria-valuemin="0"></svg><span>Avance <span data-r="avk"></span></span></div>'
    +'<div class="bloc"><input type="range" min="0" max="7" step="1" value="0" data-r="vit" aria-label="Vitesse de la simulation"><span title="Accélère la simulation : ce réglage n’existe pas sur la machine">Simulation <span data-r="vitk"></span></span><button class="k" data-c="reset" data-langue="non" title="Retour au début du programme, brut remis en entier">RESET</button></div>'
@@ -382,6 +388,7 @@ function pupMessage(p){
   if(p.etat==='alarme'&&p.alarme)return '⚠ '+p.alarme.x;
   if(p.etat==='attente')return 'La machine attend une correction : changez le paramètre (F4), puis marche';
   if(p.etat==='urgence')return 'Arrêt d’urgence : RESET pour repartir du début';
+  if(p.saut>0&&p.etat!=='m0')return 'M01 passé sans arrêt (ligne '+(p.sautLn+1)+') : touche M01 éteinte';
   const b=p.R&&p.R.bl[Math.max(0,Math.min(p.etat==='m0'?p.k-1:p.k,p.R.bl.length-1))];
   const m=b?p.R.etats[b.e].msg:'';
   return m||(p.etat==='m0'?'Arrêt programmé : bouton vert pour repartir':'');

@@ -525,13 +525,37 @@ function faoChanged(){
   if(attend)faoPrevWanted='full';
   else faoStaleScan();            // 1) qui doit être regeneré -> icônes !
   faoTouch();
-  if(!attend)faoRefreshPreview(); // 2) redraw : sert l'ancien trace pour les perimes
+  if(!attend)faoPrevApresModif(); // 2) redraw : sert l'ancien trace pour les perimes
   // V0.99.46 : périmé seulement si un parcours manque vraiment (avant : TOUJOURS, d'où
   // « ⚠ Tout régénérer » et export bloqué après un gel, un ●/○, un renommage…)
   faoPrevStale=attend?true:!faoPrevAllReady();
   faoRefreshFaoUI();
   faoStaleUI();
   try{ if(typeof faoDrillVolSync==='function')faoDrillVolSync(); }catch(e){} // V1.3.47 : réglages du perçage → volume redessiné
+}
+/* V1.38.7 (Fred, 22/12 : « l'onglet Finition […] quand on clique sur Parois ou Fond, les infos mettent du temps à
+   apparaître ») : chaque réglage modifié redessinait TOUS les parcours du posage avant de rafraîchir le panneau
+   (0,3 s mesurés sur une grande pièce à 17 opérations, pour 7 ms de panneau). Désormais :
+   - dessin encore juste (mêmes opérations, mêmes parcours en mémoire : faoPrevSig) → rien n'est redessiné ;
+   - sinon le panneau s'affiche d'abord, les tracés sont redessinés juste après (une image plus tard).
+   Sans écran (tests Node, onglet caché : pas d'image à attendre) le dessin reste immédiat. */
+let faoPrevApresT=0;
+function faoPrevApresModif(){
+  let job=null; try{ job=faoDoc(); }catch(e){}
+  try{ if(faoPrevGroup&&faoPrevSig&&faoPrevSigSame(faoPrevSig,faoPrevSigNow(job)))return; }catch(e){}
+  let ecran=false;
+  try{ ecran=typeof requestAnimationFrame==='function'&&typeof document!=='undefined'&&document.visibilityState==='visible'&&!(job&&job.proc==='tour'); }catch(e){}
+  if(!ecran){ faoRefreshPreview(); return; }
+  const moi=++faoPrevApresT;
+  requestAnimationFrame(function(){ setTimeout(function(){
+    if(moi!==faoPrevApresT)return; // une modification plus récente s'en charge
+    try{
+      if(faoMovesPending()){ faoPrevWanted='full'; return; }
+      faoRefreshPreview();
+      faoPrevStale=!faoPrevAllReady();
+      faoStaleUI();
+    }catch(e){}
+  },0); });
 }
 function faoPrevAllReady(){
   // Vrai si chaque opération active des posages non gelés (ce que l'export écrit) a son

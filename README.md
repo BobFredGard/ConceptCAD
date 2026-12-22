@@ -15,8 +15,19 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.38.4** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.38.10** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
+> **V1.38.9 : programme Siemens et contrôle de cote** — en plan incliné, la broche ne redescend plus au début du programme avant le premier outil ; la correction mesurée suit bien les deux parois de l'angle de départ d'un contour fermé.
+
+<details>
+<summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
+
+> **V1.38.6 et V1.38.8 : flèches d'entrée et de sortie sur les parcours** — deux flèches 3D par opération : vers le bas quand l'outil descend au début, vers le haut quand il la quitte, de la couleur de leur trait ; dans la simulation, chaque trait a une couleur nette ([FAO](docs/manuel/fao.md#simulation-32-et-g-code)).
+>
+> **V1.38.7 : les réglages d'usinage répondent tout de suite** — dans l'onglet Finition comme ailleurs, le panneau s'affiche avant le redessin des tracés. Correction d'un défaut des V1.38.2 à V1.38.4 : une finition liée à une ébauche 3D calculée avec ces versions est à régénérer.
+>
+> **V1.38.5 : touche M01 comme sur la machine** — aux pupitres Fagor et Siemens, l'arrêt optionnel est éteint au premier usage, puis votre choix est gardé ; un M01 passé sans arrêt est signalé à l'écran ([FAO](docs/manuel/fao.md#pupitre-simulé-fagor-et-siemens)).
+>
 > **V1.38.3 : application Mac fabriquée sur notre Mac** — la livraison ne dépend plus de la file d'attente de GitHub ; l'application elle-même ne change pas.
 >
 > **V1.38.2 et V1.38.4 : ébauche 3D, un cœur par niveau** — avec une fraise torique ou boule en Escargot, chaque niveau est calculé par un cœur différent : 20 à 30 % de temps en moins, même parcours ([FAO](docs/manuel/fao.md)).
@@ -36,10 +47,7 @@ Version actuelle : **V1.38.4** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/m
 > **V1.35.12 : un seul onglet Finition** — le même pour le Contour, le Trochoïdal, l'Ébauche 3D et la Poche adaptative : ébauche puis finition, ou l'une des deux ; la fraise de finition ; puis **les parois et le fond, chacun avec son nombre de passes et l'épaisseur par passe**. L'ébauche laisse d'elle-même ce qu'il faut ([FAO](docs/manuel/fao.md)).
 >
 > **V1.34 et V1.35 : thèmes cartoon et grande passe de vérification.** Deux thèmes **cartoon** (Feutre noir, Bande dessinée), clairs ou sombres. Puis une passe complète sur l'application : usinage plus sûr (plus de rapide dans la matière en **Trochoïdal** et en **Géodésique**, contrôle des collisions juste pour les forets), **coque de Maillage** à la bonne épaisseur, **déplié de tôle** fiable, cotes de plan qui ne changent plus d'arête, mémoire des gros STEP rendue. **V1.35.5** finit la liste : un seul `Ctrl+Z` après une modification de paramètre sur une grosse pièce, `Ctrl+Y` gardé après une répétition d'assemblage abandonnée, peau du Maillage qui touche vraiment ses points, message clair quand on clique un chant en tôlerie, taraud dessiné comme un vrai taraud ([Nouveautés](CHANGELOG.md)).
-
-<details>
-<summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
-
+>
 > **V1.35.13 et V1.35.15 : ébauche 3D deux fois plus courte à calculer** — « Tout régénérer » sur une grande pièce : 100 → 47 s, avec exactement les mêmes parcours ([FAO](docs/manuel/fao.md)).
 >
 > **V1.35.10 et V1.35.11 : contrôle de cote, ébauche ou finition seule** — Contour : la finition en deux tours ; après le premier, **le programme s'arrête** (M1, ou M0 au choix), vous mesurez, vous entrez l'écart dans **une variable de la machine** (R50 Siemens, P150 Fagor), et le dernier tour se fait avec cette correction, qui peut être gardée pour une série. Onglets Finition du Contour, du Trochoïdal et de l'Ébauche 3D : choix **Ébauche seule** / **Finition seule**, et un **arrêt optionnel M1** entre les deux quand tout se fait ([FAO](docs/manuel/fao.md)).

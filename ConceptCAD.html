@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.38.4';
+const APP_VER='V1.38.10';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13128,7 +13128,8 @@ Pupitre simulé	Simulated control panel
 Fermer le pupitre (Échap)	Close the panel (Esc)
 Molette : parcourir le programme à l’arrêt	Wheel: scroll through the program while stopped
 Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée	Time estimated from the programmed feeds: machine acceleration is not computed
-Arrêt optionnel : allumé, le programme s’arrête aux M01	Optional stop: when lit, the program stops at each M01
+Arrêt optionnel : allumé, le programme s’arrête aux M01 ; éteint, il les passe sans s’arrêter	Optional stop: when lit, the program stops at each M01; when off, it runs through them without stopping
+M01 passé sans arrêt (ligne {}) : touche M01 éteinte	M01 passed without stopping (line {}): M01 key is off
 S’arrêter après chaque bloc	Stop after each block
 Broche : −10 %	Spindle: −10%
 Broche à 100 %	Spindle at 100%
@@ -80873,7 +80874,9 @@ function faoFinRegle(op,bloc,v){
 }
 // Ébauche 3D : réglage d'avant (finition mêlée à l'ébauche) ou aucune finition → opération liée, même fraise
 function faoFinNeuf(op,c){
-  if(op.finTool||op.finMeme)return;
+  // V1.38.9 : fichier d'avant qui a une fraise de finition ET l'ancienne finition par la fraise d'ébauche — l'onglet ne montre
+  // que la première ; dès qu'on y touche, l'ancien réglage caché s'en va (il revenait tout seul quand on décochait tout)
+  if(op.finTool||op.finMeme){ ['finitParois','finitN','finitProf','finitFond'].forEach(function(k){ delete op[k]; }); return; }
   op.finMeme=true;
   if(!c.murs.on)op.finMurs=false; else if(c.murs.n>1)op.finMurN=c.murs.n;
   if(!c.fond.on)op.finFd=false;
@@ -83386,7 +83389,10 @@ function faoOpSig(op){
   if(faoContourFinAutre(op))o._finAutre=1; // contour : la finition part dans l'opération liée (autre fraise)
   if(faoTrochFinAutre(op))o._finAutre=1; // V1.35.9 : trochoïdal, idem
   if(faoFinPere(op)){ delete o.ctrl; delete o.ctrlF; } // V1.35.14 : mesure faite par l'opération liée
-  if(faoFinPere(op))delete o.seul; // V1.35.11 : avec une fraise de finition, « uniquement » ne change que la séquence
+  // V1.38.9 : sauf réglage d'avant resté dans le fichier (parois ou fond finis par la fraise d'ébauche) : là le parcours en dépend
+  if(faoFinPere(op)&&!(op.finitParois||op.finitFond))delete o.seul; // V1.35.11 : avec une fraise de finition, « uniquement » ne change que la séquence
+  // V1.38.9 : finition 3D avec mesure du fond — la correction maxi sert à repérer les pieds de paroi (faoCtrlEtiquettes3D)
+  if(op&&op.finDe&&faoFin3D(op)&&faoCtrlFOn(op)&&Math.abs(faoCtrlMax(op)-0.3)>1e-9)o._ctrlMax=faoCtrlMax(op);
   // V1.35.12 : passes de finition faites par l'opération liée : hors de la clé de l'ébauche
   if(op&&!op.finDe&&(faoFin3D(op)||faoContourFinAutre(op)))['finMurN','finFondN','finMurs','finFd','finMeme','finPaliers'].forEach(function(k){ delete o[k]; });
   if(op&&!op.finDe&&!faoParoisOn(op)&&!faoContourProfil(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
@@ -86036,6 +86042,7 @@ function faoWkNivNb(op,job){
         if(op.mode!=='escargot'||op.finSeul||op.finDe)return 0;
         if(Array.isArray(op.protect)&&op.protect.length)return 0;
         if(faoStockBodyId(job)!=null)return 0;
+        if(typeof faoRestOn==='function'&&faoRestOn(op))return 0; // V1.38.7 : brut restant = niveaux enchaînés
       }
     }catch(e){ return 0; }
   }
@@ -87270,6 +87277,8 @@ async function faoGpuDropRun(d,req){
   if(!S.capVu)S.capVu={};
   let capMax=1<<26;
   try{ const lm=+d.limits.maxBufferSize; if(lm>0)capMax=Math.min(capMax,Math.floor(lm/12)); }catch(e){}
+  // V1.38.7 : et par la taille d'un tampon lié au calcul (plus petite sur les cartes modestes)
+  try{ const lb=+d.limits.maxStorageBufferBindingSize; if(lb>0)capMax=Math.min(capMax,Math.floor(lb/12)); }catch(e){}
   if(S.capVu[capCle]>cap)cap=Math.min(Math.ceil(S.capVu[capCle]*1.25),Math.max(cap,capMax));
   let bCand=d.createBuffer({size:cap*12,usage:U.STORAGE|U.COPY_SRC});
   const x0=pm?bx0:req.x0-S.cx,y0=pm?by0:req.y0-S.cy;
@@ -87570,6 +87579,23 @@ function faoCtrlPlan(moves,prev0,lim){
         else kv[v]=[(na[0]+nb[0])/d,(na[1]+nb[1])/d];
       }else if(nb)kv[v]=nb; else if(na)kv[v]=na;
     }
+    // V1.38.9 : tour FERMÉ qui démarre dans un angle — le départ et l'arrivée sont le même point, entre la dernière
+    // paroi et la première : bissectrice des deux, comme tout autre angle (avant : départ corrigé selon la première
+    // paroi seulement → plongée à la cote nominale de la paroi voisine, marque de la valeur d'une correction négative)
+    {
+      let qa=0,qb=0;
+      for(let q=1;q<=n&&!qa;q++)if(seg[q]&&seg[q].body)qa=q;
+      for(let q=n;q>=1&&!qb;q--)if(seg[q]&&seg[q].body)qb=q;
+      const libre=function(a,b){ for(let q=a;q<=b;q++)if(seg[q])return false; return true; }; // aucun déplacement dans le plan
+      if(qa&&qb>qa&&libre(1,qa-1)&&libre(qb+1,n)&&Math.hypot(+pts[qa-1].x-pts[qb].x,+pts[qa-1].y-pts[qb].y)<1e-6){
+        const na=seg[qb].nB,nb=seg[qa].nA,d=1+na[0]*nb[0]+na[1]*nb[1];
+        if(d>=0.08){
+          const bis=[(na[0]+nb[0])/d,(na[1]+nb[1])/d];
+          for(let q=0;q<qa;q++)kv[q]=bis;
+          for(let q=qb;q<=n;q++)kv[q]=bis;
+        }
+      }
+    }
     // entrées et sorties : déplacées d'un bloc avec le bout de paroi qu'elles touchent
     let v=0;
     while(v<=n){
@@ -87796,7 +87822,11 @@ function faoPost(job,postId){
      });
     });
   }
-  nc('G0 Z'+faoFmtXYZ(safe-oz)); // plan de sécurité : Z seul avant tout déplacement XY
+  // V1.38.9 (vérification du 22/12, Fred : « on règle les 4 points ») : en CYCLE800 la broche vient d'être dégagée en haut
+  // (retrait machine de la fiche) ; cette ligne la faisait REDESCENDRE en Z seul au plan de sécurité, à l'endroit du
+  // dégagement, avec l'outil encore en broche, avant le premier changement d'outil. La première approche de chaque
+  // outil se fait déjà en deux temps (X Y en haut, puis Z).
+  if(!c800)nc('G0 Z'+faoFmtXYZ(safe-oz)); // plan de sécurité : Z seul avant tout déplacement XY
   let qi=0, prev=null, wcsCur=wcs;
   // 2026-10-16-020 : orientation 3+2 PAR OPÉRATION (repère propre de l'opération) ;
   // l'ancien 3+2 du posage reste l'orientation par défaut.
@@ -88303,6 +88333,7 @@ function faoPrevOpBuild(op,group){
   const parts=e.parts; e.parts=[];
   for(let i=0;i<parts.length;i++){
     try{ faoPrevAdd(g,faoSegSplit(parts[i].mv,parts[i].clip)); }catch(err){}
+    faoPrevFleches(g,op,faoDoc(),parts[i].mv,parts[i].clip); // V1.38.6 : flèches d'entrée / sortie
   }
   return g;
 }
@@ -88511,6 +88542,7 @@ function faoRefreshPreview(mode){
       total+=b.moves.length;
       // faoSegSplit borne la coupe à la zone et laisse les G0 traverser librement.
       try{ faoPrevAdd(faoPrevOpGroup(op,faoPrevGroup),faoSegSplit(mv,clip)); }catch(e2){}
+      faoPrevFleches(faoPrevOpGroup(op,faoPrevGroup),op,job,mv,clip); // V1.38.6 : flèches d'entrée / sortie
     });
     faoPrevSig=faoPrevSigNow(job); // après la séquence : elle a pu mailler un corps (faoBodyGen)
     faoAdd3D(faoPrevGroup);
@@ -89035,6 +89067,14 @@ function faoSurvolGroupe(e){
   add(acc.rap,FAO_COL_RAPIDE,2,true);
   add(acc.ret,FAO_COL_REMONTEE,2,true);
   add(acc.lk,FAO_COL_LIAISON,2.5);
+  // V1.38.6 : flèches d'entrée et de sortie, aux couleurs du survol (sortie orange)
+  try{
+    (e.src||[]).forEach(function(s){
+      const b=s&&s.b; if(!b||!b.moves||!b.moves.length)return;
+      const R=faoFlechesOp(b.op,faoSetupOfOp(b.op)||faoDoc(),b.tail?b.moves.concat(b.tail):b.moves,s.clip,FAO_SURVOL.sor);
+      faoFlechesAjoute(g,R.F,R.maxi).forEach(function(m){ m.renderOrder=5; });
+    });
+  }catch(err){}
   g.userData.cats=cats;
   return g;
 }
@@ -89167,6 +89207,240 @@ function faoSurvolLegende(op,cats){
     document.body.appendChild(d);
     return d;
   }catch(e){ return null; }
+}
+
+/* ═══════════════ 88-fao-62-fleches.js — fao 62 fleches ═══════════════ */
+/* ----- V1.38.6 (demande de Fred) : FLÈCHES 3D d'entrée et de sortie sur les parcours -----
+   « Je n'arrive pas à faire la différence dans les traits de parcours entre la plongée,
+   l'approche rapide et tous les autres […] une flèche 3D vers le bas et en sorties vers le
+   haut de la même couleur que leurs traits respectifs. »
+   - vers le BAS : approche rapide qui descend (jaune), plongée / rampe / hélice (verte) ;
+   - vers le HAUT : remontée rapide (magenta), dégagement en avance (couleur de son trait).
+   « Bas » et « haut » suivent l'axe de l'outil (opérations inclinées 3+2 comprises).
+   Deux par opération : à la descente du début et à la remontée de la fin (V1.38.8), au milieu du trait. Taille constante à l'écran,
+   bornée en mm pour ne pas couvrir la pièce vue de loin. Aperçu, survol de l'arbre et
+   simulation (la flèche y suit le bout de trait gardé derrière la fraise).
+   Dessin seulement : aucun parcours ni programme n'en dépend. */
+const FAO_FLECHE_PX=30;   // longueur à l'écran (px CSS)
+const FAO_COL_ENTREE=0x30d158, FAO_COL_COUPE=0x2f80ff;
+
+function faoFlechesPoints(moves){
+  // Mouvements -> points, arcs développés (même règle que faoSegSplit).
+  const P=[]; let prev=null;
+  moves.forEach(function(m){
+    if(prev&&m.arc&&!prev.r){
+      faoArcSegs(prev,m).forEach(function(q){ P.push({x:q[0],y:q[1],z:q[2],r:m.r,ent:m.ent,g0:m.g0,lk:m.lk,tr:m.tr,stay:m.stay}); });
+      // bout exact de l'arc : à un arrondi près, la remontée qui suit ne serait plus « verticale » (couleur du trait)
+      const f=P[P.length-1]; f.x=m.x; f.y=m.y; f.z=m.z;
+    }else P.push(m);
+    prev=m;
+  });
+  return P;
+}
+function faoFlechesListe(P,o){
+  /* Pur (sans scène). P : points {x,y,z,r,ent,g0,lk,tr,ax?} ; le segment i va de P[i-1] à P[i].
+     o : {axe:[x,y,z]|null, clip, sor:couleur des sorties|undefined,
+          lens:longueurs cumulées (simulation : une longueur nulle = saut entre opérations)}
+     Toutes les descentes et montées, dans l'ordre ; faoFlechesBouts ne garde que les deux bouts.
+     -> [{i, j (segments i à j-1), p:[x,y,z], d:[x,y,z] (sens de la flèche), s (1 monte, -1 descend), h (mm montés ou descendus), col, at}] */
+  o=o||{};
+  const out=[], n=P.length, S=new Array(n), EPS=1e-6;
+  for(let i=1;i<n;i++){
+    const a=P[i-1], b=P[i], A=b.ax||o.axe||[0,0,1];
+    const dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z, L=Math.hypot(dx,dy,dz);
+    if(o.lens&&L>EPS&&!(o.lens[i]>o.lens[i-1])){ S[i]={k:'saut'}; continue; }
+    const dh=dx*A[0]+dy*A[1]+dz*A[2], lat=Math.sqrt(Math.max(0,L*L-dh*dh));
+    const droit=lat<1e-5&&Math.abs(dh)>EPS, vz=Math.abs(dx)<1e-9&&Math.abs(dy)<1e-9;
+    // couleur : exactement celle du trait (faoSegSplit / faoViewerLineCreate)
+    let k, col, s=0;
+    if(b.r||b.g0||b.lk){
+      k='libre';
+      col=(b.r&&vz&&dz>1e-9)?FAO_COL_REMONTEE:((b.r||b.g0)?FAO_COL_RAPIDE:FAO_COL_LIAISON);
+      if(Math.abs(dh)>=lat&&Math.abs(dh)>EPS)s=dh>0?1:-1; // rapide franchement montant ou descendant
+    }else if(b.ent||(vz&&dz<-1e-9&&!b.tr)){ k='ent'; col=FAO_COL_ENTREE; }
+    else if(b.tr||b.stay){ k='lia'; col=FAO_COL_ENTREE; }
+    else{ k='cut'; col=FAO_COL_COUPE; if(droit)s=dh>0?1:-1; }
+    S[i]={k:k,col:col,s:s,dh:dh,L:L,A:A};
+  }
+  const libre=function(i){ return i<1||i>=n||S[i].k==='libre'||S[i].k==='saut'; };
+  const poser=function(i,j,s,h,col){ // segments i..j-1, sens s
+    // à mi-HAUTEUR (pas à mi-longueur : le tour à plat d'une hélice la ferait descendre au fond)
+    let r=h/2, q=i; while(q<j-1&&r>S[q].dh*s){ r-=S[q].dh*s; q++; }
+    const a=P[q-1], b=P[q], f=S[q].dh*s>0?Math.min(1,Math.max(0,r/(S[q].dh*s))):0, A=S[q].A;
+    const p=[a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f];
+    if(o.clip&&S[q].k!=='libre'){ // trait coupé par la zone de l'opération : pas de flèche seule
+      let vu=false;
+      o.clip(p[0],p[1],p[2],b.x,b.y,b.z,function(){ vu=true; });
+      if(!vu)return;
+    }
+    out.push({i:i,j:j,p:p,d:[A[0]*s,A[1]*s,A[2]*s],s:s,h:h,col:col,at:o.lens?o.lens[q-1]+f*(o.lens[q]-o.lens[q-1]):0});
+  };
+  for(let i=1;i<n;){
+    const T=S[i];
+    let j=i+1;
+    if(T.k==='ent'){ // plongée, rampe, hélice : la suite entière compte pour une entrée (ou une sortie)
+      let h=T.dh;
+      while(j<n&&S[j].k==='ent'){ h+=S[j].dh; j++; }
+      if(Math.abs(h)>=0.05){
+        let q=j; while(q<n&&S[q].k==='cut'&&S[q].s>0)q++;
+        const sortie=i>1&&S[i-1].k==='cut'&&(q>=n||S[q].k!=='cut');
+        poser(i,j,h>0?1:-1,Math.abs(h),sortie&&o.sor!==undefined?o.sor:T.col);
+      }
+    }else if(T.s&&(T.k==='libre'||(T.k==='cut'&&T.s>0))){
+      let h=T.dh;
+      while(j<n&&S[j].k===T.k&&S[j].s===T.s&&S[j].col===T.col){ h+=S[j].dh; j++; }
+      // montée en avance : un dégagement seulement si un rapide suit (sinon c'est une passe)
+      if(Math.abs(h)>=0.05&&(T.k==='libre'||libre(j)))poser(i,j,T.s,Math.abs(h),T.col);
+    }
+    i=j;
+  }
+  out.segs=S;
+  return out;
+}
+function faoFlechesMax(P){
+  // Longueur maximale d'une flèche (mm) : 4 % de l'encombrement du parcours, entre 3 et 25 mm.
+  let x0=1/0,y0=1/0,z0=1/0,x1=-1/0,y1=-1/0,z1=-1/0;
+  P.forEach(function(p){
+    if(p.x<x0)x0=p.x; if(p.x>x1)x1=p.x; if(p.y<y0)y0=p.y; if(p.y>y1)y1=p.y; if(p.z<z0)z0=p.z; if(p.z>z1)z1=p.z;
+  });
+  return isFinite(x0)?Math.max(3,Math.min(25,Math.hypot(x1-x0,y1-y0,z1-z0)*0.04)):8;
+}
+function faoFlechesBouts(F,opDe){
+  /* V1.38.8 (Fred : « juste une flèche quand l'outil descend au début de l'opération et quand il
+     quitte l'opération, pas entre ») : par opération, la première descente d'avant la coupe et la
+     dernière montée d'après. opDe(i) : opération du point i (simulation, tout le posage à la suite). */
+  const S=F.segs, n=S.length, out=[]; let k=0;
+  for(let a=1;a<n;){
+    let b=a+1; // segments a..b-1 : une exécution d'une opération
+    while(b<n&&S[b].k!=='saut'&&(!opDe||opDe(b)===opDe(a)))b++;
+    let c0=b, c1=a-1;
+    for(let i=a;i<b;i++)if(S[i].k==='cut'){ if(c0===b)c0=i; c1=i; }
+    let bas=null, haut=null;
+    for(;k<F.length&&F[k].i<b;k++){
+      const f=F[k];
+      if(f.s<0){ if(!bas&&f.i<=c0)bas=f; haut=null; }       // redescend : ce n'était pas la sortie
+      else haut=f.j>c1?f:null;
+    }
+    if(bas)out.push(bas);
+    if(haut)out.push(haut);
+    a=b;
+  }
+  return out;
+}
+function faoFlecheForme(){
+  // Flèche unité le long de +Z, de -0,5 à 0,5 : tige puis pointe -> {pos, nrm} (triangles).
+  const pos=[], nrm=[], N=12, R=0.25, r=0.075, zc=0;
+  const tri=function(a,b,c,na,nb,nc){ pos.push.apply(pos,a.concat(b,c)); nrm.push.apply(nrm,na.concat(nb,nc)); };
+  for(let i=0;i<N;i++){
+    const t0=i/N*2*Math.PI, t1=(i+1)/N*2*Math.PI, tm=(t0+t1)/2;
+    const c0=Math.cos(t0),s0=Math.sin(t0),c1=Math.cos(t1),s1=Math.sin(t1),B=[0,0,-1];
+    const cn=function(t){ const l=Math.hypot(0.5,R); return [Math.cos(t)*0.5/l,Math.sin(t)*0.5/l,R/l]; };
+    tri([R*c0,R*s0,zc],[R*c1,R*s1,zc],[0,0,0.5],cn(t0),cn(t1),cn(tm));  // pointe
+    tri([0,0,zc],[R*c1,R*s1,zc],[R*c0,R*s0,zc],B,B,B);                  // dessous de la pointe
+    tri([r*c0,r*s0,-0.5],[r*c1,r*s1,-0.5],[r*c1,r*s1,zc],[c0,s0,0],[c1,s1,0],[c1,s1,0]); // tige
+    tri([r*c0,r*s0,-0.5],[r*c1,r*s1,zc],[r*c0,r*s0,zc],[c0,s0,0],[c1,s1,0],[c0,s0,0]);
+    tri([0,0,-0.5],[r*c1,r*s1,-0.5],[r*c0,r*s0,-0.5],B,B,B);            // bout de la tige
+  }
+  return {pos:pos,nrm:nrm};
+}
+function faoFlechesMesh(F,col,maxi,alpha){
+  // Toutes les flèches d'une couleur en un seul objet (une forme, répétée par la carte graphique).
+  const n=F.length, U=faoFlecheForme();
+  const g=new THREE.InstancedBufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(U.pos),3));
+  g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(U.nrm),3));
+  const c=new Float32Array(n*3), d=new Float32Array(n*3), k=new Float32Array(n*3), box=new THREE.Box3();
+  F.forEach(function(f,i){
+    c.set(f.p,i*3); d.set(f.d,i*3);
+    k[i*3]=Math.min(maxi,Math.max(f.h,maxi*0.45)); k[i*3+1]=f.at; k[i*3+2]=f.h*f.s; // petite plongée : petite flèche
+    box.expandByPoint(new THREE.Vector3(f.p[0],f.p[1],f.p[2]));
+  });
+  g.setAttribute('ctr',new THREE.InstancedBufferAttribute(c,3));
+  g.setAttribute('dir',new THREE.InstancedBufferAttribute(d,3));
+  g.setAttribute('kat',new THREE.InstancedBufferAttribute(k,3));
+  g.instanceCount=n;
+  g.boundingBox=box; g.boundingSphere=box.getBoundingSphere(new THREE.Sphere()); // la forme unité, elle, est à l'origine
+  const res=new THREE.Vector2(1000,1000), fondu=alpha!==undefined&&alpha<1;
+  const mat=new THREE.ShaderMaterial({
+    uniforms:{col:{value:new THREE.Color(col)},op:{value:fondu?alpha:1},px:{value:FAO_FLECHE_PX},res:{value:res},
+      lo:{value:-1e30},hi:{value:1e30}}, // simulation : longueurs de parcours entre lesquelles la flèche se voit
+    vertexShader:[
+      'attribute vec3 ctr; attribute vec3 dir; attribute vec3 kat;',
+      'uniform vec2 res; uniform float px; uniform float lo; uniform float hi; varying float vL;',
+      'void main(){',
+      '  vec4 c=modelViewMatrix*vec4(ctr,1.0); vec4 q=projectionMatrix*c;',
+      '  float mm=2.0*abs(q.w)/(projectionMatrix[1][1]*res.y);', // mm par pixel à cette distance
+      '  float s=min(kat.x,px*mm);',
+      '  vec3 w=normalize(dir);',
+      '  vec3 o=ctr+w*sign(kat.z)*max(0.0,(s-abs(kat.z))*0.5);', // plus longue que son trait : elle dépasse en haut, jamais dans la matière
+      '  vec3 u=normalize(cross(abs(w.x)>0.8?vec3(0.0,1.0,0.0):vec3(1.0,0.0,0.0),w)); vec3 v=cross(w,u);',
+      '  mat3 M=mat3(u,v,w);',
+      '  vec3 nv=normalize(mat3(modelViewMatrix)*(M*normal));',
+      '  vL=0.62+0.38*max(0.0,dot(nv,normalize(vec3(0.35,0.55,0.75))));',
+      '  gl_Position=projectionMatrix*modelViewMatrix*vec4(o+M*(position*s),1.0);',
+      '  if(kat.y<lo||kat.y>hi)gl_Position=vec4(2.0,2.0,2.0,1.0);', // hors du bout de trait affiché
+      '}'].join(String.fromCharCode(10)),
+    fragmentShader:'uniform vec3 col; uniform float op; varying float vL; void main(){ gl_FragColor=vec4(col*vL,op); }',
+    transparent:fondu,depthWrite:!fondu,side:THREE.DoubleSide
+  });
+  const m=new THREE.Mesh(g,mat);
+  m.name='faoFleches'; m.frustumCulled=false; m.raycast=function(){};
+  m.onBeforeRender=function(rd){ try{ rd.getDrawingBufferSize(res); res.divideScalar(rd.getPixelRatio()||1); }catch(e){} };
+  return m;
+}
+function faoFlechesAjoute(group,F,maxi,alphaDe){
+  // Un objet par couleur. alphaDe(col) : opacité, ou null pour ne pas dessiner cette couleur.
+  const par=new Map(), objs=[];
+  F.forEach(function(f){ if(!par.has(f.col))par.set(f.col,[]); par.get(f.col).push(f); });
+  par.forEach(function(L,col){
+    const a=alphaDe?alphaDe(col):undefined;
+    if(a===null)return;
+    try{ const m=faoFlechesMesh(L,col,maxi,a); group.add(m); objs.push(m); }catch(e){}
+  });
+  return objs;
+}
+function faoFlechesOp(op,job,moves,clip,sor){
+  // Flèches d'une opération (aperçu, survol) -> {F, maxi}
+  const P=faoFlechesPoints(moves), maxi=faoFlechesMax(P);
+  let axe=null; try{ const fr=faoOpFrame(job,op); axe=fr?fr.rel.Z.slice():null; }catch(e){}
+  return {F:faoFlechesBouts(faoFlechesListe(P,{axe:axe,clip:clip,sor:sor})),maxi:maxi};
+}
+function faoPrevFleches(group,op,job,moves,clip){
+  // Aperçu : le bouton « Rapides » estompe ou masque aussi les flèches des rapides.
+  try{
+    const R=faoFlechesOp(op,job,moves,clip);
+    return faoFlechesAjoute(group,R.F,R.maxi,function(col){
+      if(col!==FAO_COL_RAPIDE&&col!==FAO_COL_REMONTEE)return undefined;
+      return faoViewerRap==='masque'?null:(faoViewerRap==='fondu'?0.08:undefined);
+    });
+  }catch(e){ return []; }
+}
+function faoViewerFlechesCreate(vw){
+  // Simulation : toutes les flèches du posage, montrées au fur et à mesure (faoViewerFlechesSuit).
+  try{
+    const F=faoFlechesBouts(faoFlechesListe(vw.pts,{lens:vw.lens}),function(i){ return vw.po&&vw.po[i]; });
+    if(!F.length)return null;
+    const g=new THREE.Group(); g.name='faoViewerFleches';
+    faoFlechesAjoute(g,F,faoFlechesMax(vw.pts));
+    return g;
+  }catch(e){ return null; }
+}
+function faoViewerFlechesSuit(vw,from,p){
+  // Même fenêtre que le trait : du point `from` à la position p de la fraise.
+  const g=vw&&vw.fleches; if(!g||!vw.lens||!vw.lens.length)return;
+  const n=vw.lens.length, a=vw.lens[p.i], b=vw.lens[Math.min(n-1,p.i+1)], hi=a+(b-a)*(p.f||0), lo=vw.lens[from]||0;
+  g.children.forEach(function(m){ const u=m.material&&m.material.uniforms; if(u&&u.lo){ u.lo.value=lo; u.hi.value=hi; } });
+}
+function faoViewerLineNet(mat){
+  // Trait de la simulation : chaque segment d'UNE seule couleur, celle de sa destination. Avant,
+  // la couleur était fondue d'un point au suivant : une plongée après un rapide virait du jaune au vert.
+  mat.onBeforeCompile=function(sh){
+    ['vertex','fragment'].forEach(function(k){
+      const c=THREE.ShaderChunk['color_pars_'+k];
+      sh[k+'Shader']=sh[k+'Shader'].replace('#include <color_pars_'+k+'>',c.replace(/varying /g,'flat varying '));
+    });
+  };
+  return mat;
 }
 
 /* ═══════════════ 88-fao-70-simulation.js — fao 70 simulation ═══════════════ */
@@ -89410,12 +89684,16 @@ function faoViewerApply(){
       const pos=vw.line.geometry&&vw.line.geometry.attributes&&vw.line.geometry.attributes.position;
       const arr=pos&&pos.array;
       if(arr&&arr.length>0&&arr.length>=6){
+        // V1.38.6 : le point raccourci à l'image d'avant reprend sa place (sinon le trait coupait les coins)
+        const c=vw.lineCut; if(c>0&&c<vw.pts.length){ arr[3*c]=vw.pts[c].x; arr[3*c+1]=vw.pts[c].y; arr[3*c+2]=vw.pts[c].z; }
+        vw.lineCut=i+1;
         arr[3*i]=vw.pts[i].x; arr[3*i+1]=vw.pts[i].y; arr[3*i+2]=vw.pts[i].z;
         if(i+1<vw.pts.length){ arr[3*i+3]=p.x; arr[3*i+4]=p.y; arr[3*i+5]=p.z; }
         pos.needsUpdate=true;
         vw.line.geometry.setDrawRange(from,vw.drawn);
       }
     }catch(e){}
+    try{ faoViewerFlechesSuit(vw,from,p); }catch(e){}
   }
   try{ faoViewerMatterStep(vw,p); }catch(e){} // matière usinée qui disparaît
 }
@@ -89606,7 +89884,7 @@ function faoViewerLineCreate(vw){
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));
     g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));
-    const l=new THREE.Line(g,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.95}));
+    const l=new THREE.Line(g,faoViewerLineNet(new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.95})));
     l.name='faoViewerLine'; l.raycast=function(){};
     return l;
   }catch(e){ return null; }
@@ -90411,6 +90689,7 @@ function faoViewerOpen(seq){
       if(vw.tool)faoAdd3D(vw.tool);
     }catch(e){}
     try{ vw.line=faoViewerLineCreate(vw); if(vw.line)faoAdd3D(vw.line); }catch(e){}
+    try{ vw.fleches=faoViewerFlechesCreate(vw); if(vw.fleches)faoAdd3D(vw.fleches); }catch(e){} // V1.38.6
     // 4) matière usinée : surface Z-map pleine (colonnes jointives, un seul mesh)
     try{ faoViewerMatterEnable(vw); }catch(e){}
     // 5) barre transporteur ▶ ⏸ ⏹ ✕ + matière
@@ -90448,6 +90727,7 @@ function faoViewerClose(){
     try{ if(vw.stock)faoDel3D(vw.stock); }catch(e){}
     try{ if(vw.tool)faoDel3D(vw.tool); }catch(e){}
     try{ if(vw.line)faoDel3D(vw.line); }catch(e){}
+    try{ if(vw.fleches){ faoDel3D(vw.fleches); vw.fleches.children.forEach(function(m){ m.geometry.dispose(); m.material.dispose(); }); } }catch(e){}
   }
   try{ if(faoVwBar)faoVwBar.style.display='none'; }catch(e){}
   try{ faoTcLegendHide(); }catch(e){}
@@ -94014,13 +94294,37 @@ function faoChanged(){
   if(attend)faoPrevWanted='full';
   else faoStaleScan();            // 1) qui doit être regeneré -> icônes !
   faoTouch();
-  if(!attend)faoRefreshPreview(); // 2) redraw : sert l'ancien trace pour les perimes
+  if(!attend)faoPrevApresModif(); // 2) redraw : sert l'ancien trace pour les perimes
   // V0.99.46 : périmé seulement si un parcours manque vraiment (avant : TOUJOURS, d'où
   // « ⚠ Tout régénérer » et export bloqué après un gel, un ●/○, un renommage…)
   faoPrevStale=attend?true:!faoPrevAllReady();
   faoRefreshFaoUI();
   faoStaleUI();
   try{ if(typeof faoDrillVolSync==='function')faoDrillVolSync(); }catch(e){} // V1.3.47 : réglages du perçage → volume redessiné
+}
+/* V1.38.7 (Fred, 22/12 : « l'onglet Finition […] quand on clique sur Parois ou Fond, les infos mettent du temps à
+   apparaître ») : chaque réglage modifié redessinait TOUS les parcours du posage avant de rafraîchir le panneau
+   (0,3 s mesurés sur une grande pièce à 17 opérations, pour 7 ms de panneau). Désormais :
+   - dessin encore juste (mêmes opérations, mêmes parcours en mémoire : faoPrevSig) → rien n'est redessiné ;
+   - sinon le panneau s'affiche d'abord, les tracés sont redessinés juste après (une image plus tard).
+   Sans écran (tests Node, onglet caché : pas d'image à attendre) le dessin reste immédiat. */
+let faoPrevApresT=0;
+function faoPrevApresModif(){
+  let job=null; try{ job=faoDoc(); }catch(e){}
+  try{ if(faoPrevGroup&&faoPrevSig&&faoPrevSigSame(faoPrevSig,faoPrevSigNow(job)))return; }catch(e){}
+  let ecran=false;
+  try{ ecran=typeof requestAnimationFrame==='function'&&typeof document!=='undefined'&&document.visibilityState==='visible'&&!(job&&job.proc==='tour'); }catch(e){}
+  if(!ecran){ faoRefreshPreview(); return; }
+  const moi=++faoPrevApresT;
+  requestAnimationFrame(function(){ setTimeout(function(){
+    if(moi!==faoPrevApresT)return; // une modification plus récente s'en charge
+    try{
+      if(faoMovesPending()){ faoPrevWanted='full'; return; }
+      faoRefreshPreview();
+      faoPrevStale=!faoPrevAllReady();
+      faoStaleUI();
+    }catch(e){}
+  },0); });
 }
 function faoPrevAllReady(){
   // Vrai si chaque opération active des posages non gelés (ce que l'export écrit) a son
@@ -100611,6 +100915,12 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // (inchangé), passe AJOUTÉE au contact exact de l'outil réel là où la
   // fraise droite du calcul restait à distance des faces inclinées.
   const rcT=o.kind==='ball'?D/2:(o.kind==='bull'?Math.min(D/2,+o.cornerR||0):0);
+  // V1.38.7 : niveaux indépendants seulement là où ils ont été mesurés identiques — fraise torique ou boule, Escargot,
+  // ébauche (jamais une finition : sa carte de matière restante vient de l'ébauche entière, et son raccord entre
+  // niveaux doit monter au plan de sécurité), sans brut restant ni « sans passe à vide »
+  const nivIndepOK=!!(FAO_NIV_INDEP&&!rem&&!sv&&o.mode==='escargot'&&!o.finSeul&&rcT>1e-3);
+  // clé d'un morceau de niveau : le niveau ET tous les réglages simples du calcul (un morceau d'un autre réglage n'est jamais repris)
+  const nivCle=(function(){const t=[ztop,zbot];Object.keys(o).sort().forEach(function(k){const v=o[k];if(v===null||typeof v==='number'||typeof v==='string'||typeof v==='boolean')t.push(k+'='+v);});return '|'+t.join(';');})();
   const bullC=(rcT>1e-3&&typeof faoBullRingSetup==='function')?{}:null;
   const bullCtx=function(lai){const k=(+lai||0).toFixed(4);if(!bullC[k]){bullC[k]=faoBullRingSetup(M,BB,D,rcT,+lai||0,o.zoneAt);bullC[k].stockTop=stockTopF;bullC[k].zoneSafe=o.zoneSafe||null;bullC[k].remAt=rem?rem.blockedAt:null;bullC[k].brutTop=o.brutTop;bullC[k].zTop=zt;}return bullC[k];};
   const bullLink=1.5*(esc?Math.max(0.5,ae):Math.max(0.5,Math.min(ae,D*0.25)));
@@ -100624,7 +100934,7 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // essai WebGPU (V1.8.39 repris) : grilles de la passe torique remplies d'avance par la carte graphique, pour
   // chaque laisse qui servira (niveaux, mini-passes, finition des parois)
   // tous les niveaux déjà calculés par les couches : ni grilles ni points de coupe à préparer ici
-  const tousPrets=!!(FAO_NIV_INDEP&&!rem&&!sv&&esc&&!faoNivPart&&faoGeoMemo&&plan.length&&plan.every(function(L,li){return faoGeoMemo.has('N|'+li);}));
+  const tousPrets=!!(nivIndepOK&&!faoNivPart&&faoGeoMemo&&plan.length&&plan.every(function(L,li){return !L.fin&&faoGeoMemo.has('N|'+li+nivCle);}));
   if(bullC&&!tousPrets){
     // (même valeur que l'appel qui suivra : le contexte est rangé sous laisse.toFixed(4))
     const ks=new Map(),add=function(v){const k=(+v||0).toFixed(4);if(!ks.has(k))ks.set(k,v);};
@@ -100680,9 +100990,9 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     chunkAt.push(moves.length);
     // V0.99.72 : calcul réparti — ce worker ne remplit la mémoire des parois que de SES couches
     if(faoNivPart&&(li%faoNivPart.n)!==faoNivPart.i)continue;
-    const indepOK=FAO_NIV_INDEP&&!rem&&!sv&&esc,indep=indepOK&&li>0; // conventionnel : inchangé (passes toriques ajoutées à la fin)
+    const indepOK=nivIndepOK&&!L.fin,indep=indepOK&&li>0;
     // morceau du niveau : rangé par le worker de la couche ('N|niveau'), repris tel quel par l'assemblage
-    const kN=(indepOK&&faoGeoMemo)?'N|'+li:null;
+    const kN=(indepOK&&faoGeoMemo)?'N|'+li+nivCle:null;
     const pret=(kN&&!faoNivPart)?faoGeoMemo.get(kN):null;
     const hold=indep?moves.splice(0):null,cA0=chunkAt.length;
     if(indep)chunkAt[cA0-1]=0;
@@ -120718,8 +121028,12 @@ const PUP_CN={
 };
 const PUP_NL=11; // lignes de programme à l'écran
 let pup=null,pupEl=null,pupR=null;
+/* Touche M01 (V1.38.5) : éteinte au premier usage, comme une machine où personne ne l'a activée, puis dernier choix gardé. */
+const PUP_M01_CLE='minifusion_pupitre_m01',PUP_M01_DUREE=8; // s réelles d'affichage du message « M01 passé sans arrêt »
+function pupM01Garde(){ try{ return localStorage.getItem(PUP_M01_CLE)==='1'; }catch(e){ return false; } }
+function pupM01Regle(p,v){ p.m01=!!v; try{ localStorage.setItem(PUP_M01_CLE,v?'1':'0'); }catch(e){} }
 function pupNouveau(setup){
-  return {setup:setup,cn:pupMachineCn(setup),nom:'',texte:'',R:null,q:null,O:[0,0,0],saisies:{},k:0,t:0,marche:false,etat:'pret',single:false,m01:true,
+  return {setup:setup,cn:pupMachineCn(setup),nom:'',texte:'',R:null,q:null,O:[0,0,0],saisies:{},k:0,t:0,marche:false,etat:'pret',single:false,m01:pupM01Garde(),saut:0,sautLn:-1,
     av:100,br:100,vit:1,soucis:[],ctl:null,def:0,vue:'prog',arret:-1,passes:new Set(),jeton:0,alarme:null,info:'',last:0};
 }
 /* ----- marche du programme (sans écran : tests) ----- */
@@ -120729,7 +121043,7 @@ function pupCharger(p,texte,nom){
   p.cn=pupLangage(p.texte)||pupMachineCn(p.setup);
   if(PUP_CN[p.cn].av.indexOf(p.av)<0)p.av=100;
   pupRelire(p);
-  p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.arret=-1; p.alarme=null; p.passes=new Set(); p.def=0;
+  p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.arret=-1; p.alarme=null; p.passes=new Set(); p.def=0; p.saut=0;
 }
 function pupRelire(p){
   p.O=faoOriginPoint(p.setup);
@@ -120754,7 +121068,7 @@ function pupMarche(p){
   if(!p.R||!p.R.bl.length)return false;
   if(p.etat==='urgence')return false; // RESET d'abord, comme sur la machine
   if(p.etat==='attente')return false; // il faut corriger le paramètre
-  if(p.etat==='fin'){ p.k=0; p.t=0; p.passes=new Set(); p.retour=true; }
+  if(p.etat==='fin'){ p.k=0; p.t=0; p.passes=new Set(); p.saut=0; p.retour=true; }
   p.marche=true; p.etat='marche'; p.alarme=null; p.def=0; p.arret=-1;
   return true;
 }
@@ -120772,6 +121086,7 @@ function pupAvance(p,dt){
   if(!p.marche||!p.R)return false;
   const B=p.R.bl,q=p.q,n=q.pts.length;
   let reste=Math.max(0,+dt||0)*(p.vit||1),garde=0;
+  if(p.saut>0)p.saut=Math.max(0,p.saut-Math.max(0,+dt||0));
   while(p.k<B.length&&garde++<200000){
     const b=B[p.k],tb=q.tb[p.k];
     if(tb>p.t+1e-9){
@@ -120792,18 +121107,19 @@ function pupAvance(p,dt){
       const a=p.R.arrets.filter(function(x){ return x.b===p.k-1; })[0];
       p.arret=a?a.n:-1; pupArret(p,'m0'); return true;
     }
+    if(b.s==='M1'){ p.saut=PUP_M01_DUREE; p.sautLn=b.ln; } // touche éteinte : passé sans arrêt, et on le dit
     if(!p.marche)return true;
     if(p.single){ pupArret(p,'bloc'); return true; }
   }
   if(p.k>=B.length)pupArret(p,p.R.fin==='attente'?'attente':'fin');
   return true;
 }
-function pupReset(p){ p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.alarme=null; p.arret=-1; p.passes=new Set(); p.def=0;
+function pupReset(p){ p.k=0; p.t=0; p.marche=false; p.etat='pret'; p.alarme=null; p.arret=-1; p.passes=new Set(); p.def=0; p.saut=0;
   if(Object.keys(p.saisies).length){ p.saisies={}; pupRelire(p); p.relu=true; } }
 function pupAller(p,s){
   // juste avant le souci s
   p.marche=false; p.k=s.b; p.t=s.t!==undefined?Math.min(s.t,p.q.T):(s.b>0?p.q.tb[s.b-1]:0);
-  p.passes.add(s.b); p.alarme=s; p.etat='alarme'; p.def=0; p.arret=-1;
+  p.passes.add(s.b); p.alarme=s; p.etat='alarme'; p.def=0; p.arret=-1; p.saut=0;
 }
 function pupSaisir(p,nom,val){
   // paramètre tapé à l'arrêt : la suite du programme est relue avec sa valeur ; le début ne change pas
@@ -120920,7 +121236,7 @@ function pupCmd(c){
   else if(c==='reset'){ pupReset(p); if(p.relu){ p.relu=false; pupVueRefaire(); pupControler(p); } else pupVue(); pupListe(); }
   else if(c==='urgence'){ if(p.etat==='urgence')pupReset(p); else pupArret(p,'urgence'); pupVue(); }
   else if(c==='single')p.single=!p.single;
-  else if(c==='m01')p.m01=!p.m01;
+  else if(c==='m01')pupM01Regle(p,!p.m01);
   else if(c==='br-'||c==='br+'||c==='br0')p.br=c==='br0'?100:Math.max(50,Math.min(120,p.br+(c==='br+'?10:-10)));
   else if(c==='f1')pupProgrammePosage();
   else if(c==='f2')pupR.fichier.click();
@@ -121029,7 +121345,7 @@ function pupMonter(){
    +'<div class="touches">'+[['f1','Programme du posage','Écrit et charge le programme du posage courant'],['f2','Ouvrir un fichier','Ouvrir un programme Fagor ou Siemens du disque (Fusion, retouché à la main…)'],['f3','Soucis','Liste des soucis trouvés : un clic amène la machine juste avant'],
      ['f4','Paramètres P','Paramètres du programme (P du Fagor, R du Siemens), modifiables à un arrêt M00 ou M01'],['f5','Courses','Courses de la machine, pour signaler les dépassements'],['f6','Pièce finie','Montrer ou cacher la pièce finie dans la vue 3D'],['single','Bloc par bloc','S’arrêter après chaque bloc']]
      .map(function(f,i){ return '<button data-c="'+f[0]+'" title="'+f[2]+'"><b data-langue="non">F'+(i+1)+'</b><span>'+f[1]+'</span></button>'; }).join('')+'</div></div>'
-   +'<div class="bas"><div class="bloc"><div class="rang"><button class="k" data-c="m01" data-langue="non" title="Arrêt optionnel : allumé, le programme s’arrête aux M01">M01</button><button class="k" data-c="single" data-langue="non" title="S’arrêter après chaque bloc">SINGLE</button></div>'
+   +'<div class="bas"><div class="bloc"><div class="rang"><button class="k" data-c="m01" data-langue="non" title="Arrêt optionnel : allumé, le programme s’arrête aux M01 ; éteint, il les passe sans s’arrêter">M01</button><button class="k" data-c="single" data-langue="non" title="S’arrêter après chaque bloc">SINGLE</button></div>'
    +'<div class="rang"><button class="k" data-c="br-" title="Broche : −10 %">−</button><button class="k" data-c="br0" title="Broche à 100 %" data-r="brk"></button><button class="k" data-c="br+" title="Broche : +10 %">+</button></div><span>Broche</span></div>'
    +'<div class="bloc"><svg class="mol" data-r="mol" viewBox="-50 -50 100 100" tabindex="0" role="slider" aria-label="Avance en %" aria-valuemin="0"></svg><span>Avance <span data-r="avk"></span></span></div>'
    +'<div class="bloc"><input type="range" min="0" max="7" step="1" value="0" data-r="vit" aria-label="Vitesse de la simulation"><span title="Accélère la simulation : ce réglage n’existe pas sur la machine">Simulation <span data-r="vitk"></span></span><button class="k" data-c="reset" data-langue="non" title="Retour au début du programme, brut remis en entier">RESET</button></div>'
@@ -121088,6 +121404,7 @@ function pupMessage(p){
   if(p.etat==='alarme'&&p.alarme)return '⚠ '+p.alarme.x;
   if(p.etat==='attente')return 'La machine attend une correction : changez le paramètre (F4), puis marche';
   if(p.etat==='urgence')return 'Arrêt d’urgence : RESET pour repartir du début';
+  if(p.saut>0&&p.etat!=='m0')return 'M01 passé sans arrêt (ligne '+(p.sautLn+1)+') : touche M01 éteinte';
   const b=p.R&&p.R.bl[Math.max(0,Math.min(p.etat==='m0'?p.k-1:p.k,p.R.bl.length-1))];
   const m=b?p.R.etats[b.e].msg:'';
   return m||(p.etat==='m0'?'Arrêt programmé : bouton vert pour repartir':'');
