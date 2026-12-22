@@ -36,6 +36,12 @@ const vm=require('vm');
     const nv=function(t){ return faoWkNivNb({id:'x',type:'rough3d',ap:1,ztop:20,zbot:0,toolId:t},jobT); };
     att(nv('TP')===8&&nv('TT')===0&&nv('TB')===0&&nv('T0')===8,'couches par fraise : plate '+nv('TP')+', torique '+nv('TT')+', boule '+nv('TB')+', torique de rayon nul '+nv('T0'));
     FAO_WK_COUCHES_TORIQUE=true; att(nv('TT')===8,'ancien partage remis : torique '+nv('TT')); FAO_WK_COUCHES_TORIQUE=false;
+    // V1.38.2 : niveaux indépendants — torique ou boule en Escargot sans brut restant ni faces protégées : couches, au poids « niveau »
+    const nvE=function(t,plus){ return faoWkNivNb(Object.assign({id:'x',type:'rough3d',ap:1,ztop:20,zbot:0,toolId:t,mode:'escargot'},plus||{}),jobT); };
+    att(nvE('TT')===8&&nvE('TB')===8,'escargot torique / boule : '+nvE('TT')+' / '+nvE('TB'));
+    att(nvE('TT',{mode:'anneaux'})===0&&nvE('TT',{finSeul:true})===0&&nvE('TT',{protect:['f1']})===0,'anneaux, finition seule, faces protégées : un seul calcul');
+    FAO_NIV_INDEP=false; att(nvE('TT')===0,'niveaux enchaînés : un seul calcul'); FAO_NIV_INDEP=true;
+    att(faoWkPoids({type:'rough3d',toolId:'TT'},jobT,[],{n:8,i:0})===FAO_WK_POIDS.niveau&&faoWkPoids({type:'rough3d',toolId:'TP'},jobT,[],{n:8,i:0})===FAO_WK_POIDS.couche,'poids par couche : niveau (torique) / couche (plate)');
     // poids : type de calcul + 4 × maillages envoyés (3 Mo ici)
     const pR=faoWkPoids(job.ops[0],job,CORPS),pC=faoWkPoids(job.ops[0],job,CORPS,{n:8,i:0}),pF=faoWkPoids(job.ops[2],job,CORPS);
     att(pR===FAO_WK_POIDS.rough3d+12&&pC===FAO_WK_POIDS.couche+12&&pF===FAO_WK_POIDS.geofinish+12,'poids ébauche '+pR+', couche '+pC+', finition '+pF);

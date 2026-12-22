@@ -1061,7 +1061,8 @@ function* faoOpMovesIt0(op,job){
   if(faoRestOn(op)&&faoRestPost(op)&&mv.length)mv=faoRestFinishOp(mv,op,job,D,tool||{d:D,kind:'flat'},secu);
   if(mv.length)mv=faoWallsApply(mv,op,job,D,secu);
   // V1.5.29 : contrôle de la pièce — aucune coupe ni aucun rapide dans la pièce (src/88-fao-72-garde-piece.js)
-  if(mv.length)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
+  // (couche d'un calcul réparti : son parcours n'est pas gardé, le contrôle est fait par l'assemblage)
+  if(mv.length&&!faoNivPart)mv=yield* faoGardeOpIt(mv,op,job,D,tool,secu); // essai WebGPU : la carte peut y répondre
   if(mv.length&&op&&op.finDe&&faoFin3D(op))faoCtrlEtiquettes3D(mv,op); // V1.35.14 : après toutes les recoupes
   if(ck!==null)faoOpMovesStore(op,ck,mv);
   if(ck!==null)faoMovesSave(job,op,ck,mv); // persistance : prochaine ouverture = lecture

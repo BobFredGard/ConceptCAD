@@ -178,7 +178,7 @@ function faoWkPrincipal(){
       return;
     }
     if(m.t!=='job')return;
-    if(m.nogpu)faoGpuOff=true; // ?nogpu de la page, ou carte absente : JavaScript aussi ici
+    if(m.nogpu||(m.niv&&typeof FAO_NIV_INDEP!=='undefined'&&FAO_NIV_INDEP))faoGpuOff=true; // ?nogpu de la page, carte absente, ou couche (la carte est une file unique) : JavaScript ici
     else faoGpuRelaisOn=true; // la page seule parle à la carte
     try{
       const job=poser(m);
@@ -216,7 +216,11 @@ function faoWkPrincipal(){
       }
       self.__wkArme=false;
       if(self.__wkPiege)throw new Error('[multicœur] '+self.__wkPiege+' indisponible');
-      if(faoNivPart){ self.postMessage({t:'memo',opId:m.opId,entries:Array.from(faoGeoMemo)}); return; }
+      if(faoNivPart){
+        let E=Array.from(faoGeoMemo);
+        const N=E.filter(function(e){ return typeof e[0]==='string'&&e[0].slice(0,2)==='N|'; });
+        if(N.length)E=N; // morceaux finis : le reste de la mémoire ne servira pas à l'assemblage
+        self.postMessage({t:'memo',opId:m.opId,entries:E}); return; }
       if(!capte)throw new Error('aucun parcours rangé');
       // Champs de l'opération écrits par le calcul (diagnostic de la fiche…)
       const champs={};
@@ -389,7 +393,16 @@ function faoWkNivNb(op,job){
   // même ébauche avec une fraise plate gagne au contraire à être répartie (24 → 12 s, 7 → 5,5 s) :
   // le travail est alors dans les niveaux. FAO_WK_COUCHES_TORIQUE remet l'ancien partage (essais).
   if(!FAO_WK_COUCHES_TORIQUE){
-    try{ if(faoToolEffCr(faoToolById(job,op.toolId))>1e-3)return 0; }catch(e){}
+    try{
+      if(faoToolEffCr(faoToolById(job,op.toolId))>1e-3){
+        // niveaux indépendants (FAO_NIV_INDEP) : chaque couche rend son morceau de parcours fini, calculé
+        // sans la carte graphique — seulement là où aucun état ne passe d'un niveau à l'autre
+        if(!(typeof FAO_NIV_INDEP!=='undefined'&&FAO_NIV_INDEP))return 0;
+        if(op.mode!=='escargot'||op.finSeul||op.finDe)return 0;
+        if(Array.isArray(op.protect)&&op.protect.length)return 0;
+        if(faoStockBodyId(job)!=null)return 0;
+      }
+    }catch(e){ return 0; }
   }
   const c=faoWkNbCoeurs();
   if(c<3)return 0;
@@ -447,9 +460,13 @@ function faoWkNbCoeurs(){
    seul le nombre de calculs simultanés baisse quand la mémoire manque.
    Poids mesurés sur STEP.conceptcad (pointe du tas, Node) : couche d'ébauche 3D 410 à 590 Mo,
    ébauche entière 1,1 à 1,4 Go, finition 65 à 140 Mo. */
-const FAO_WK_POIDS={rough3d:900,couche:600,geofinish:300,geodesic:200,defaut:300};
+// niveau : couche d'une ébauche à fraise torique ou boule, niveaux indépendants (V1.38.2) — calcul sans
+// carte graphique, un morceau de parcours rendu. Mesuré sur une grande pièce, six couches ensemble :
+// 250 à 345 Mo de tas par worker, maillages compris (ajoutés plus bas).
+const FAO_WK_POIDS={rough3d:900,couche:600,niveau:250,geofinish:300,geodesic:200,defaut:300};
 function faoWkPoids(op,job,corps,niv){
   let p=niv?FAO_WK_POIDS.couche:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut);
+  try{ if(niv&&faoToolEffCr(faoToolById(job,op.toolId))>1e-3)p=FAO_WK_POIDS.niveau; }catch(e){}
   // maillages envoyés à CE worker (faoWkCorpsPour) : copiés, puis remis en points et
   // triangles là-bas (≈ 4 fois la taille des tableaux plats)
   try{
