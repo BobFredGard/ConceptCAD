@@ -12,8 +12,6 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-![Support de pédale déportée R1200RT en alu anodisé rouge sur béton, lancer de rayons de l'atelier RENDU (2048 échantillons)](docs/captures/rendu-pedale.jpg)
-
 Version actuelle : **V1.35.3** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.34 et V1.35 : thèmes cartoon et grande passe de vérification.** Deux thèmes **cartoon** (Feutre noir, Bande dessinée), clairs ou sombres. Puis une passe complète sur l'application : usinage plus sûr (plus de rapide dans la matière en **Trochoïdal** et en **Géodésique**, contrôle des collisions juste pour les forets), **coque de Maillage** à la bonne épaisseur, **déplié de tôle** fiable, cotes de plan qui ne changent plus d'arête, mémoire des gros STEP rendue ([Nouveautés](CHANGELOG.md)).
