@@ -194,7 +194,7 @@ function faoOpMovesKey(op,job){
     if(op&&op.type==='rough3d'&&(op.mode==='escargot'||op.mode==='anneaux'||op.mode==='contours'))dep=['rampe-reprise',dep];
     // V1.35.4 : paroi finie au passage — entrée par le bout de la paroi (paroi, arc, paroi d'un trait) :
     // seules ces ébauches sont à refaire (PARCOURS_VER inchangé)
-    if(op&&op.type==='rough3d'&&op.paroiPassage)dep=['paroi-entree',dep];
+    if(op&&op.type==='rough3d'&&op.paroiPassage)dep=['paroi-coin',dep];
     // V0.99.72 : « Finir une région avant la suivante » dans une zone — une coupe hors zone ne relie
     // plus les poches (faoRegionOrder) : seules ces ébauches sont à refaire (CACHE_VER inchangé)
     if(op&&op.type==='rough3d'&&op.parRegion&&(op.limit||op.limit2))dep=['region-zone',dep];

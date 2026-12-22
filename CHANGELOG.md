@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1131 versions**, de `2026-09-28b` à `V1.35.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1132 versions**, de `2026-09-28b` à `V1.35.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13310,3 +13310,14 @@ Fred : « Cette partie sur le Readme est trop volumineuse, peut-on mettre la der
 - Règle pour la suite : un nouveau bloc se place au-dessus du volet, et celui qu'il remplace descend en tête du volet.
 - Retouches de Fred sur GitHub reprises (image « Plusieurs thèmes au choix », image de la pédale retirée) ; le bouton « Lancer ConceptCAD dans le navigateur », parti dans la retouche, est remis (Fred : « je pense avoir enlevé la version en Ligne »).
 - Aucun changement du programme.
+
+## V1.35.7 - Trochoïdal « paroi finie au passage » : les coins d'un seul trait (22/12/2026)
+
+Fred : « Traite les coins ».
+
+- **Coin coupé en travers par un arc** : la fraise suit la paroi du coin une seule fois, du départ à l'arrivée, et continue. Avant, elle suivait la paroi, revenait à son départ, puis refaisait l'arc — qui ne coupait plus que du vide. Même sens et même charge qu'avant ; si le pas dépasse le rayon de la fraise, l'ancien trajet reste.
+- **Arrivée au coin** : la fraise ne glisse plus que sur de la paroi réellement longée. Avant, le coin et la paroi d'entrée du morceau à venir comptaient déjà comme faits : elle traversait le coin à l'envers, en pleine matière, jusqu'au bout de la paroi d'entrée, puis revenait le refaire dans le bon sens. Maintenant elle remonte, se pose au bout de la paroi d'entrée et fait paroi, coin, paroi d'un trait.
+- Poche d'essai 60 × 40, Ø10, en avalant : demi-tours sur place 39 → 0, longueur en coupe 13 182 → 13 063 mm, remontées 297 → 310, même matière enlevée, laisse inchangée. Bidirectionnel : demi-tours 148 → 135, remontées inchangées (152).
+- SIRAP-14-002 (fraise torique Ø20 R2, avalant) : 68,7 → 67,9 min, coupe 73,8 → 72,4 m, demi-tours sur place 123 → 90, remontées 257 → 277, contrôle de la pièce : aucune entaille.
+- Seules les ébauches réglées sur ce mode sont à régénérer ; les autres parcours ne changent pas.
+- Fichiers : 88-fao-90-ebauche3d, 88-fao-50-caches-dispatch ; test_fao_paroi_passage ; manuel FAO, README.

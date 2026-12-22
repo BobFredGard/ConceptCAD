@@ -15,6 +15,9 @@
 //     en avalant, la fraise entre au bout de la paroi et la longe vers l'arc — plus d'aller-retour sur la
 //     paroi d'entrée (demi-tours sur place : 182 avant, 39 après ; il reste les coins), et jamais de
 //     descente en coupe le long de la paroi.
+//  8. V1.35.7 (Fred : « Traite les coins ») : la paroi du coin remplace l'arc (plus de retour au départ
+//     du coin), et la fraise ne traverse plus le coin à l'envers pour rejoindre le morceau suivant :
+//     plus aucun demi-tour sur place en avalant (39 avant, 0 après).
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
 (async()=>{
@@ -64,7 +67,7 @@ const vm=require('vm');
     "  const fA=fin(A,14),fC=fin(C,14);",
     "  att(fA>0.9,sens+' : Trochoïdal habituel, paroi faite à la fin ('+Math.round(fA*100)+' % dans le dernier quart)');",
     "  att(fC<0.5,sens+' : paroi faite pendant le niveau ('+Math.round(fC*100)+' % dans le dernier quart, < 50 %)');",
-    "  if(sens==='avalant'){att(demi(C)<=60,'avalant : entrée par la paroi, sans aller-retour ('+demi(C)+' demi-tours sur place, <= 60)');p('avalant : demi-tours sur place '+demi(C));}",
+    "  if(sens==='avalant'){att(demi(C)<=5,'avalant : entrée par la paroi et coins d’un seul trait, sans aller-retour ('+demi(C)+' demi-tours sur place, <= 5)');p('avalant : demi-tours sur place '+demi(C));}",
     "  att(rampe(C)===0,sens+' : aucune descente en coupe le long d’une paroi ('+rampe(C)+')');",
     "  if(sens==='bidir')att(rem(C)<rem(A),'bidir : moins de remontées ('+rem(C)+' < '+rem(A)+')');",
     "  p(sens+' : remontées '+rem(A)+' -> '+rem(C)+' | paroi dans le dernier quart '+Math.round(fA*100)+' % -> '+Math.round(fC*100)+' % | laisse '+wMin.toFixed(3));",
