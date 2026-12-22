@@ -58,7 +58,8 @@ function pupPoint(p,t){
   const q=p.q; if(!q||!q.pts.length)return null;
   const i=pupPointA(q,t),b=q.pts[i],a=i?q.pts[i-1]:b,t0=i?q.times[i-1]:0,t1=q.times[i];
   const f=t1>t0?Math.max(0,Math.min(1,(t-t0)/(t1-t0))):1;
-  return {i:i,x:a.x+(b.x-a.x)*f-p.O[0],y:a.y+(b.y-a.y)*f-p.O[1],z:a.z+(b.z-a.z)*f-p.O[2]};
+  // plan incliné : cotes dans ce plan, comme l'écran de la machine
+  return Object.assign({i:i},pupPlanDe(p.R.plans[p.R.P[i].pl||0],{x:a.x+(b.x-a.x)*f-p.O[0],y:a.y+(b.y-a.y)*f-p.O[1],z:a.z+(b.z-a.z)*f-p.O[2]}));
 }
 function pupAvance(p,dt){
   // avance de dt secondes réelles ; s'arrête à la fin d'un bloc s'il le faut. Rend true si quelque chose a bougé.
@@ -396,7 +397,7 @@ function pupMaj(tout){
   pupTxt('tps',pupTemps(p.t)); pupTxt('tot',pupTemps(T));
   if(b){
     // état affiché : celui du bloc en cours, une fois ses mots lus
-    const E=R.etats[b.e],q=pupPoint(p,p.t),pt=q?R.P[q.i]:null,c=b.p>=0?R.P[b.p]:null,f=function(v){ return v===undefined?'':(Math.abs(v)<0.0005?0:v).toFixed(3); };
+    const E=R.etats[b.e],q=pupPoint(p,p.t),pt=q?R.P[q.i]:null,c=b.p>=0?pupPlanDe(R.plans[R.P[b.p].pl||0],R.P[b.p]):null,f=function(v){ return v===undefined?'':(Math.abs(v)<0.0005?0:v).toFixed(3); };
     ['X','Y','Z'].forEach(function(A){ const a=A.toLowerCase(); pupTxt('c'+A,c?f(c[a]):'—'); pupTxt('a'+A,c&&q?f(q[a]):'—'); pupTxt('r'+A,c&&q?f(c[a]-q[a]):'—'); });
     pupTxt('nl',(b.ln+1)+' / '+R.lignes.length);
     pupTxt('gm',E.M.join(' ')+'\n'+E.G.join(' '));
@@ -450,6 +451,8 @@ function pupListe(){
     if(p.R)ajoute('p',cc.length===3?'Courses X, Y et Z contrôlées.':'Courses non contrôlées sur tous les axes : renseignez-les avec F5.');
     if(p.R)ajoute('p','Non contrôlés : étau, brides, table et correcteurs de la machine. Le premier passage à vide reste indispensable.');
     if(p.R&&p.cn==='siemens')ajoute('p','Cotes machine (SUPA) : la fraise est montrée au-dessus de la pièce, sa vraie position n’est pas connue.');
+    if(p.R&&p.R.plans.length>1)ajoute('p','Plans inclinés : la pièce reste fixe à l’écran et la fraise s’incline ; sur la machine, c’est le plateau qui tourne.');
+    if(p.q&&faoMapsAxes(p.q.pts).length>=FAO_RM_MAX)ajoute('p','Plus de trois orientations inclinées : la matière enlevée n’est montrée que pour les trois premières. Le contrôle, lui, les prend toutes.');
   }else if(p.vue==='param'){
     const V=pupParams(p),N=Object.keys(V),peut=p.etat==='m0'||p.etat==='attente';
     ajoute('p',peut?'Tapez la valeur, puis Entrée : la suite du programme en tient compte.':'Les paramètres se changent pendant un arrêt M00 ou M01 du programme.');

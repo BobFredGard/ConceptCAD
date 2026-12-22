@@ -27,7 +27,8 @@ function pupOutil(setup,num){
 function pupOptions(setup,saisies){
   // hauteur montrée quand la machine part changer d'outil : 100 mm au-dessus du brut
   const s=faoStock(),O=faoOriginPoint(setup);
-  return {zHaut:(faoStockValid(s)?+s.z1-O[2]:0)+100,chgt:isFinite(+setup.toolChg)&&+setup.toolChg>=0?+setup.toolChg:30,saisies:saisies||{}};
+  const boite=faoStockValid(s)?{x0:+s.x0-O[0],x1:+s.x1-O[0],y0:+s.y0-O[1],y1:+s.y1-O[1],z0:+s.z0-O[2],z1:+s.z1-O[2]}:null; // brut, dans le repère du programme
+  return {boite:boite,zHaut:(faoStockValid(s)?+s.z1-O[2]:0)+100,chgt:isFinite(+setup.toolChg)&&+setup.toolChg>=0?+setup.toolChg:30,saisies:saisies||{}};
 }
 function pupSequence(R,setup){
   const O=faoOriginPoint(setup),n=R.P.length,vR=faoRapide(setup);
@@ -46,7 +47,7 @@ function pupSequence(R,setup){
     const E=R.etats[b.e],cle=E.T+'|'+E.msg;
     if(cle!==sCle){ sCle=cle; sec={type:'pupitre',name:E.msg||(E.T===null?'':'T'+E.T)}; } // une « opération » = même outil, même message
     for(;i<=b.p;i++){
-      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:null};
+      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:p.ax||null,pv:p.pv||0};
       if(pv){
         const L=Math.hypot(c.x-pv.x,c.y-pv.y,c.z-pv.z),v=p.r?vR:p.f;
         t+=L/((v>0?v:600)/60); len+=L;
@@ -94,8 +95,10 @@ function pupSoucisTrajet(R,q,setup,regl){
   const G=regl||pupReglages();
   ['x','y','z'].forEach(function(a,ia){
     const m0=G[a][0],m1=G[a][1]; if(m0===null||m1===null||!(m1>m0))return;
+    if(R.P.some(function(p){ return p.pl; })&&!L.some(function(o){ return o.k==='course'&&o.g==='att'; }))
+      L.push({ln:R.P.filter(function(p){ return p.pl; })[0].ln,g:'att',k:'course',x:'Courses non contrôlées sur les plans inclinés : les axes de la machine n’y suivent plus X Y Z',n:1,p:R.P.findIndex(function(p){ return p.pl; })});
     let lo=-1,hi=-1; const org=ia<2?G.o[ia]:null; let hors=null,nb=0;
-    R.P.forEach(function(p,i){ if(p.a)return;
+    R.P.forEach(function(p,i){ if(p.a||p.pl)return;
       if(lo<0||p[a]<R.P[lo][a])lo=i; if(hi<0||p[a]>R.P[hi][a])hi=i;
       if(org!==null){ const v=org+p[a],d=v<m0?m0-v:v>m1?v-m1:0; if(d>1e-6){ nb++; if(!hors)hors={i:i,d:d}; else hors.d=Math.max(hors.d,d); } }
     });

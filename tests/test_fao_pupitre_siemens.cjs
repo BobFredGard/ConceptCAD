@@ -64,7 +64,18 @@ const r=vm.runInContext(`(function(){
   R=L(T+'G0 X0 Y0 Z100','G0 SUPA Z600','G0 SUPA X-200','G0 X5 Y5 Z2','M30'); A(ks(R,'position')==='7','retour en biais depuis une position machine '+sk(R));
   R=L(T+'G0 X0 Y0 Z100','G0 SUPA Z600','G0 SUPA X-200','G0 Z2','G0 X5 Y5','M30'); A(ks(R,'position')==='8','traversée en bas depuis une position machine '+sk(R));
   R=L(T+'G0 X0 Y0 Z100','CYCLE800(1,"TABLE",0,27,0,0,0,0,30,0,0,0,0,1,,1)','G0 X50 Y50 Z-40','CYCLE800(1,"TABLE",0,27,0,0,0,0,0,0,0,0,0,1,,1)','G0 X1','M30');
-  A(ks(R,'plan')==='5'&&!R.P.some(p=>p.x===50)&&fin(R).x===1,'plan incliné : dit, et trajet non inventé '+sk(R));
+  A(ks(R,'plan')===''&&R.plans.length===2&&!R.P.some(p=>p.x===50),'plan incliné : compris, cotes tournées dans le repère de la pièce '+sk(R));
+  R=L(T+'G0 X0 Y0 Z100','CYCLE800(1,"TABLE",0,192,0,0,0,10,20,0,0,0,0,1,,1)','G0 X50 Y50 Z-40','CYCLE800()','G0 X1 Y1','M30');
+  A(ks(R,'plan')==='5'&&!R.P.some(p=>p.x===50)&&fin(R).x===1,'CYCLE800 en angles machine directs : dit, et trajet non inventé '+sk(R));
+  // 3b. plans inclinés (V1.38.0)
+  const p3=(R,x,y,z)=>R.P.some(p=>Math.hypot(p.x-x,p.y-y,p.z-z)<1e-6);
+  const cy=(m,a,b,c,o,o2,st)=>'CYCLE800(0,"TABLE",'+(st||0)+','+m+','+(o||'0,0,0')+','+[a,b,c].join()+','+(o2||'0,0,0')+',1,,1)';
+  R=L(T+'G0 X0 Y0 Z140',cy(57,0,90,0),'G0 X1 Y2 Z3','M30'); A(p3(R,3,2,-1)&&fin(R).ax.map(v=>Math.round(v*1e6)/1e6).join()==='1,0,0','MODE 57, B 90 : l’outil vient de +X '+JSON.stringify(fin(R)));
+  R=L(T+'G0 X0 Y0 Z140',cy(27,90,0,90),'G0 X1 Y2 Z3','M30'); A(p3(R,3,1,2),'MODE 27, C 90 puis A 90 : face +X '+JSON.stringify(fin(R)));
+  R=L(T+'G0 X0 Y0 Z140',cy(57,90,0,0,'10,20,30','1,0,0'),'G0 X1 Y2 Z3','M30'); A(p3(R,12,17,32),'décalages avant et après rotation '+JSON.stringify(fin(R)));
+  R=L(T+'G0 X0 Y0 Z140',cy(57,30,0,0),cy(57,60,0,0,'','',1),'G0 X1 Y2 Z3','M30'); A(p3(R,1,-3,2),'plan ajouté au précédent (ST 1) : 30° + 60°');
+  R=L(T+'G0 X0 Y0 Z100','G1 Z-3 F100',cy(57,0,30,0),'M30'); A(ks(R,'position')==='6','plateau tourné, fraise encore en bas '+sk(R));
+  R=L(T+'G0 X0 Y0 Z100','G1 Z-3 F100','G0 SUPA Z600',cy(57,0,30,0),'G0 X5 Y5 Z2','M30'); A(ks(R,'position')==='8','retour en biais après un pivotement '+sk(R));
   // 3. programme de ConceptCAD relu, contre le programme Fagor du même posage
   const S=faoSetup(),job=faoDefaultJob(); const vide={x:[null,null],y:[null,null],z:[null,null],o:[null,null]};
   S.stock={x0:0,y0:0,z0:0,x1:100,y1:80,z1:40};S.stockSrc='manual';S.tools=job.tools;S.holders=[];
@@ -89,6 +100,41 @@ const r=vm.runInContext(`(function(){
   });
   const code=faoPost(S).code;
   S.stock.z1=45; A(pupSoucisTrajet(pupLireSiemens(code,pupOptions(S)),pupSequence(pupLireSiemens(code,pupOptions(S)),S),S,vide).some(s=>s.k==='brut'),'brut du programme différent de celui du posage : dit'); S.stock.z1=40;
+  // 3c. programme 3+2 de ConceptCAD : cinq faces, relu dans le repère de la pièce, contre les parcours eux-mêmes
+  { const V={x0:0,y0:0,z0:0,x1:100,y1:80,z1:40}; S.stock=Object.assign({},V); S.machine='siemens630';
+    const poche=(id,fr)=>{ const o=faoOpDefaults('facing'); o.id=id; o.toolId='T1'; if(fr){ o.frame=fr; delete o.z; } return o; };
+    S.ops=[poche('f0',null),poche('f1',{z:'+X',x:'+Y'}),poche('f2',{z:'-Y',x:'+X'}),poche('f3',{z:'-X',x:'-Y'}),poche('f4',{z:'+Y',x:'-X'})]; S.ops[0].z=38;
+    S.tools[0].cutLen=30;
+    const cd=faoPost(S).code; R=pupLireSiemens(cd,pupOptions(S)); const q=pupSequence(R,S),V0=faoViewerBuild(S);
+    A(!R.soucis.length&&R.plans.length===5,'3+2 : cinq orientations comprises '+R.plans.length+' '+sk(R));
+    const cle=p=>(p.ax||[0,0,1]).map(v=>Math.round(v*1000)).join(),cp=(b)=>b.pts.filter((p,i)=>!p.r&&!(b===q&&R.P[i].a));
+    const pres=(a,b)=>{ const M={}; b.forEach(p=>(M[cle(p)]=M[cle(p)]||[]).push(p)); return a.reduce((m,p)=>Math.max(m,Math.min(...(M[cle(p)]||[{x:1e9,y:0,z:0}]).map(k=>Math.hypot(p.x-k.x,p.y-k.y,p.z-k.z)))),0); };
+    const e1=pres(cp(q),cp(V0)),e2=pres(cp(V0),cp(q)); A(cp(q).length>20&&e1<0.003&&e2<0.003,'3+2 : trajet et axe d’outil identiques aux parcours (écarts '+e1.toFixed(4)+' et '+e2.toFixed(4)+' mm, '+cp(q).length+' points)');
+    const so=pupSoucisTrajet(R,q,S,vide).concat(pupSoucisMatiere(q,S)); A(!so.length,'3+2 : programme sain, aucun souci '+JSON.stringify(so.slice(0,4)));
+    const hors=q.pts.filter((p,i)=>p.pv&&i&&p.x>1&&p.x<99&&p.y>1&&p.y<79&&p.z>1&&p.z<39).length; A(q.pts.some(p=>p.pv)&&!hors,'pivotement montré autour de la pièce, jamais au travers');
+    const M=cd.split('\\n'),i1=M.findIndex(l=>/CYCLE800.*,90\\.000,0\\.000,90\\.000/.test(l)),k=M.findIndex((l,i)=>i>i1&&/^G1 /.test(l))-1;
+    const M2=M.slice(); M2[k]='G0 X40.000 Y-20.000 Z70.000'; const s2=pupSoucisMatiere(pupSequence(pupLireSiemens(M2.join('\\n'),pupOptions(S)),S),S);
+    A(i1>0&&s2.some(s=>s.k==='rapide'&&s.ln===k)&&s2.every(s=>s.ln>=k),'3+2 : descente rapide trop basse sur la face +X, trouvée à sa ligne '+JSON.stringify([M.slice(i1,k+4),s2.slice(0,3)]));
+    // la matière déjà enlevée par une autre orientation n'est plus là
+    const F=(z,fin)=>['T1 D1','M6','S8000 M3','G0 X0 Y0 Z100'].concat(z,['G0 SUPA Z600',cy(27,90,0,90),'G0 X40 Y-7'],fin,['M30']).join('\\n'),O=faoOriginPoint(S);
+    const res=t=>pupSoucisMatiere(pupSequence(pupLireSiemens(t,pupOptions(S)),S),S),surf=[]; for(let y=-4;y<=84;y+=4)surf.push('G0 X60 Y'+y+' Z20','G1 Z-20 F500','G1 X110','G0 Z20');
+    const vid=res(F(surf,['G0 Z80'])),ple=res(F([],['G0 Z80'])); A(O.join()==='0,0,40'&&!vid.some(s=>s.k==='rapide')&&ple.some(s=>s.k==='rapide'),'matière enlevée par le dessus : le rapide de côté n’y touche plus '+JSON.stringify([O,vid.slice(0,2),ple.slice(0,2)]));
+    const pq=pupNouveau(S); pupCharger(pq,cd,'c.mpf'); const j=pq.R.P.findIndex(p=>p.pl&&!p.r),b=pupPoint(pq,pq.q.times[j]),pj=pupPlanDe(pq.R.plans[pq.R.P[j].pl],pq.R.P[j]);
+    A(Math.hypot(b.x-pj.x,b.y-pj.y,b.z-pj.z)<1e-6&&new RegExp('X'+pj.x.toFixed(3)).test(pq.R.lignes[pq.R.P[j].ln]),'écran : cotes du plan incliné, celles du programme');
+  }
+  // 3d. V1.38.1 : après un pivotement, la fraise va droit au-dessus de l'entrée, jamais par la fin de l'opération précédente
+  { const fc=(id,fr,z)=>{ const o=faoOpDefaults('facing'); o.id=id; o.toolId='T1'; if(fr){ o.frame=fr; delete o.z; } else o.z=z; return o; };
+    S.tools[0].d=20; S.tools[0].cutLen=60; S.ops=[{id:'p',type:'pocket',toolId:'T1',x0:20,y0:20,x1:80,y1:60,ztop:40,zbot:30,ap:5,ae:8},fc('b',{z:'+X',x:'+Y'}),fc('g',null,36),fc('c',{z:'-Y',x:'+X'}),fc('h',{z:'+Z',x:'+X',rx:45})]; faoSanitiseOps(S);
+    const src=faoPost.toString(),avant=eval('('+src.replace('iDeb=i;',';')+')'),G=x=>x.split('\\n').filter(l=>/^(G[123]|CYCLE8[1-5]\\()/.test(l)).join();
+    const so=x=>{ const R=pupLireSiemens(x,pupOptions(S)); return R.soucis.concat(pupSoucisMatiere(pupSequence(R,S),S)); };
+    A(src.split('iDeb=i;').length===2,'3+2 : approche directe repérée dans le post');
+    [3,8,100].forEach(c=>{ S.planes={clear:{ref:'brutHaut',dz:c},retr:{ref:'brutHaut',dz:Math.min(c,5)}}; const a=avant(S).code,b=faoPost(S).code,L=b.split('\\n'),s=so(b);
+      const iC=L.map((l,i)=>/^CYCLE800/.test(l)&&/^G0 X/.test(L[i+1])?i:-1).filter(i=>i>=0),xy=l=>(l.match(/X\\S+ Y\\S+/)||[''])[0];
+      A(iC.length===5&&iC.every(i=>{ const g=L.findIndex((l,j)=>j>i&&/^G1 /.test(l)); return L.slice(i+1,g).every(l=>/^G0 Z/.test(l)||xy(l)===xy(L[g])); }),'3+2, dégagement '+c+' mm : après chaque pivotement, droit au-dessus de l’entrée ('+iC.length+' fois)');
+      A(a!==b&&G(a)===G(b)&&!s.length,'3+2, dégagement '+c+' mm : coupes inchangées, aucun souci '+JSON.stringify(s.slice(0,2)));
+      if(c===8)A(so(a).some(x=>x.k==='rapide'),'3+2, dégagement 8 mm : l’ancien passage entrait bien dans la pièce en rapide'); });
+    S.ops=[fc('a',null,38),S.ops[0]]; faoSanitiseOps(S); A(avant(S).code===faoPost(S).code,'à plat : programme inchangé'); delete S.planes;
+  }
   // 4. langage reconnu, pupitre qui suit
   A(pupLangage(code)==='siemens'&&pupLangage('N10 G71 G90\\nN15 #MSG["A"]\\nN20 G98 G81 X1 Y1 Z2 I-5')==='fagor'&&pupLangage('G0 X1')==='','langage reconnu');
   const P=pupNouveau(S); A(P.cn==='siemens','posage Siemens : pupitre Siemens');

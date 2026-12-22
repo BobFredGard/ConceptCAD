@@ -7,6 +7,8 @@
 
    pupLire(texte, opt) → {lignes, P, bl, etats, soucis, fin, arrets}
      P   : points {x, y, z, r (rapide), ln (ligne), t (n° d'outil), f (mm/min), dw (attente sur place, en s)}
+           plan incliné (Siemens, V1.38.0) : x y z restent dans le repère de la pièce ; ax = axe de l'outil,
+           pl = rang du plan dans R.plans, pv = pivotement du plateau (pas un trajet d'usinage)
      bl  : blocs EXÉCUTÉS, dans l'ordre (une ligne de boucle $WHILE y revient autant de fois) :
            {ln, p (dernier point une fois le bloc fini, −1 = aucun), e (rang de l'état), s (arrêt : 'M0' | 'M1' | 'M30')}
      etats : états affichés à l'écran (T, D, S, sens de broche, F, arrosage, fonctions G, message)
@@ -106,6 +108,14 @@ function pupCentre(a,b,m){
   const h=Math.sqrt(Math.max(0,R*R-d*d/4)),s=((m.cw?1:-1)*(m.R<0?-1:1));
   return {i:dx/2+s*h*dy/d,j:dy/2-s*h*dx/d};
 }
+function pupPlanVers(F,p){ // cotes du plan incliné → repère de la pièce (F null : à plat)
+  return F?{x:F.o[0]+p.x*F.X[0]+p.y*F.Y[0]+p.z*F.Z[0],y:F.o[1]+p.x*F.X[1]+p.y*F.Y[1]+p.z*F.Z[1],z:F.o[2]+p.x*F.X[2]+p.y*F.Y[2]+p.z*F.Z[2]}:p;
+}
+function pupPlanDe(F,p){ // repère de la pièce → cotes du plan incliné, celles que montre l'écran de la machine
+  if(!F)return p;
+  const v=[p.x-F.o[0],p.y-F.o[1],p.z-F.o[2]],m=function(A){ return v[0]*A[0]+v[1]*A[1]+v[2]*A[2]; };
+  return {x:m(F.X),y:m(F.Y),z:m(F.Z)};
+}
 function pupMachine(texte,opt){
   // état de la machine et mouvements, communs aux deux langages (Fagor ici, Siemens : 89-fao-pupitre-12-siemens.js)
   const lignes=String(texte||'').replace(/^\uFEFF/,'').split(/\r\n|\n|\r/);
@@ -115,8 +125,9 @@ function pupMachine(texte,opt){
   const vars=Object.create(null);
   const mc={x:null,y:null,z:null,mode:0,abs:true,pouce:1,F:0,fTour:false,S:0,sens:0,T:null,Tpret:null,D:0,arros:false,hsc:false,
     plan:17,wcs:'G54',cyc:null,retour98:true,corr:40,msg:'',fin:null,ln:0,arretN:0,
-    hscNom:'HSC',incl:false,d0:false}; // incl : plan incliné, trajet non montré ; d0 : longueur d'outil annulée (Siemens)
-  const zHaut=isFinite(+opt.zHaut)?+opt.zHaut:200;
+    hscNom:'HSC',incl:false,d0:false,plan3:0,pivot:false,enHaut:false}; // incl : plan incliné, trajet non montré ; d0 : longueur d'outil annulée (Siemens)
+  mc.zHaut=isFinite(+opt.zHaut)?+opt.zHaut:200; // hauteur montrée « tout en haut », au-dessus du brut vu dans le plan courant
+  const plans=[null]; // plans inclinés rencontrés : {X, Y, Z (axes), o (origine)} dans le repère de la pièce ; 0 = à plat
   const wcsVus={};
   const note=function(g,k,x2,cle){
     // même souci répété : compté sur sa première ligne, la liste reste lisible
@@ -126,20 +137,45 @@ function pupMachine(texte,opt){
   };
   let sigE='',iE=-1;
   const etat=function(){
-    const s=[mc.T,mc.D,mc.S,mc.sens,mc.F,mc.arros,mc.hsc,mc.mode,mc.abs,mc.plan,mc.wcs,mc.corr,mc.cyc?mc.cyc.g:0,mc.fTour,mc.msg].join('|');
+    const s=[mc.T,mc.D,mc.S,mc.sens,mc.F,mc.arros,mc.hsc,mc.mode,mc.abs,mc.plan,mc.wcs,mc.corr,mc.cyc?mc.cyc.g:0,mc.fTour,mc.plan3,mc.msg].join('|');
     if(s!==sigE){ sigE=s; iE=etats.length;
       etats.push({T:mc.T,D:mc.D,S:mc.S,sens:mc.sens,F:mc.F,arros:mc.arros,hsc:mc.hsc,msg:mc.msg,
-        G:['G'+(mc.cyc?mc.cyc.g:mc.mode),'G'+mc.plan,mc.wcs,mc.abs?'G90':'G91'].concat(mc.corr!==40?['G'+mc.corr]:[]).concat(mc.fTour?['G95']:[]).concat(mc.hsc?[mc.hscNom]:[]),
+        G:['G'+(mc.cyc?mc.cyc.g:mc.mode),'G'+mc.plan,mc.wcs,mc.abs?'G90':'G91'].concat(mc.corr!==40?['G'+mc.corr]:[]).concat(mc.fTour?['G95']:[]).concat(mc.hsc?[mc.hscNom]:[]).concat(mc.plan3?['CYCLE800']:[]),
         M:[mc.sens===1?'M3':mc.sens===-1?'M4':'M5'].concat(mc.arros?['M8']:[])}); }
     return iE;
   };
   let attente=0;
   // a : point ajouté par le pupitre (changement d'outil, G53), pas une cote du programme
-  const pt=function(r,f,a){ if(mc.incl)return; P.push({x:mc.x,y:mc.y,z:mc.z,r:r?1:0,ln:mc.ln,t:mc.T,f:r?0:f,dw:attente,a:a?1:0}); attente=0; };
+  const pt=function(r,f,a){
+    if(mc.incl)return;
+    const p={x:mc.x,y:mc.y,z:mc.z,r:r?1:0,ln:mc.ln,t:mc.T,f:r?0:f,dw:attente,a:a?1:0}; attente=0;
+    if(mc.plan3){ const F=plans[mc.plan3],v=pupPlanVers(F,p); p.x=v.x; p.y=v.y; p.z=v.z; p.pl=mc.plan3; if(F.Z[2]<0.99999)p.ax=F.Z; }
+    if(mc.pivot){ mc.pivot=false; pivote(p); }
+    P.push(p);
+  };
+  const pivote=function(p){
+    // le plateau tourne : vu de la pièce, c'est la fraise qui tourne autour d'elle, au large du brut
+    const q=P[P.length-1]; if(!q)return;
+    const a=q.ax||[0,0,1],b=p.ax||[0,0,1],cs=Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])),w=Math.acos(cs);
+    if(w<1e-4)return;
+    p.pv=1; const B=opt.boite; if(!B)return;
+    const C=[(B.x0+B.x1)/2,(B.y0+B.y1)/2,(B.z0+B.z1)/2],R=Math.hypot(B.x1-B.x0,B.y1-B.y0,B.z1-B.z0)/2+60;
+    let e=[b[0]-cs*a[0],b[1]-cs*a[1],b[2]-cs*a[2]],l=Math.hypot(e[0],e[1],e[2]);
+    if(l<1e-6){ e=Math.abs(a[0])<0.9?[0,-a[2],a[1]]:[-a[2],0,a[0]]; l=Math.hypot(e[0],e[1],e[2]); } // demi-tour complet
+    e=e.map(function(v){ return v/l; });
+    const n=Math.max(3,Math.ceil(w/(Math.PI/24)));
+    for(let k=1;k<n;k++){
+      const s=k/n,c=Math.cos(w*s),d=Math.sin(w*s),A=[0,1,2].map(function(i){ return a[i]*c+e[i]*d; });
+      const g=['x','y','z'].map(function(m,i){ return q[m]+(p[m]-q[m])*s-C[i]; });
+      const h=Math.max(0,R*Math.min(1,4*Math.min(s,1-s))-(g[0]*A[0]+g[1]*A[1]+g[2]*A[2])); // au moins hors du brut, le long de l'outil
+      P.push({x:g[0]+C[0]+A[0]*h,y:g[1]+C[1]+A[1]*h,z:g[2]+C[2]+A[2]*h,r:1,ln:p.ln,t:p.t,f:0,dw:k===1?p.dw:0,a:1,ax:A,pl:p.pl,pv:1});
+    }
+    p.dw=0;
+  };
   const pause=function(s2){ // attente sur place (temporisation, changement d'outil) ; position encore inconnue : comptée au premier point
     if(!(s2>0)||mc.incl)return;
     if(!P.length||mc.x===null||mc.y===null||mc.z===null){ attente+=s2; return; }
-    P.push(Object.assign({},P[P.length-1],{ln:mc.ln,t:mc.T,r:0,dw:s2,a:1}));
+    P.push(Object.assign({},P[P.length-1],{ln:mc.ln,t:mc.T,r:0,dw:s2,a:1,pv:0}));
   };
   const avance=function(){ return mc.fTour?mc.F*mc.S:mc.F; };
   const coupe=function(){
@@ -155,9 +191,10 @@ function pupMachine(texte,opt){
     // déplacement droit ; les axes encore inconnus prennent la cote d'arrivée (aucun trajet inventé)
     const nx=X===null?mc.x:X,ny=Y===null?mc.y:Y; let nz=Z===null?mc.z:Z;
     const pos=mc.x!==null&&mc.y!==null&&mc.z!==null;
-    mc.x=nx; mc.y=ny; mc.z=nz;
+    const z0=mc.z; mc.x=nx; mc.y=ny; mc.z=nz; mc.enHaut=false;
     if(mc.x===null||mc.y===null)return;
-    if(mc.z===null){ mc.z=zHaut; note('att','position','Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue','z'); }
+    if(mc.z===null){ mc.z=mc.zHaut; note('att','position','Déplacement en X Y avant toute cote Z : la hauteur de départ n’est pas connue','z'); }
+    if(!pos&&mc.pivot&&z0!==null&&z0>mc.z){ const z=mc.z; mc.z=z0; pt(1,0); mc.z=z; pt(r,avance()); if(!r)coupe(); return; } // après un pivotement : la descente est montrée et contrôlée
     if(!pos){ pt(1,0); if(!r)note('att','position','Le premier déplacement est en avance : point de départ inconnu','d'); if(!r)coupe(); return; }
     if(!r)coupe();
     pt(r,avance());
@@ -187,7 +224,8 @@ function pupMachine(texte,opt){
     if(Object.keys(wcsVus).length>1)note('att','origine','Plusieurs origines ('+Object.keys(wcsVus).join(', ')+') : toutes montrées sur la même pièce','w');
   };
   const haut=function(){ // la machine monte (changement d'outil, cote machine) : la fraise est montrée au-dessus, X Y gardés
-    if(mc.x!==null&&mc.y!==null){ mc.z=Math.max(zHaut,mc.z===null?-1/0:mc.z); pt(1,0,1); return true; }
+    mc.enHaut=true;
+    if(mc.x!==null&&mc.y!==null){ mc.z=Math.max(mc.zHaut,mc.z===null?-1/0:mc.z); pt(1,0,1); return true; }
     return false;
   };
   const sigVars=function(){ return Object.keys(vars).map(function(k){ return k+vars[k]; }).join(); };
@@ -208,9 +246,9 @@ function pupMachine(texte,opt){
   };
   const rend=function(){
     if(mc.fin===null){ mc.ln=Math.max(0,lignes.length-1); if(P.length)note('att','fin','Le programme se termine sans M30','fin'); }
-    return {cn:mc.siemens?'siemens':'fagor',lignes:lignes,P:P,bl:bl,etats:etats,soucis:soucis,fin:mc.fin,arrets:arrets,vars:vars};
+    return {cn:mc.siemens?'siemens':'fagor',lignes:lignes,P:P,bl:bl,etats:etats,soucis:soucis,fin:mc.fin,arrets:arrets,vars:vars,plans:plans};
   };
-  return Object.assign(mc,{lignes:lignes,P:P,bl:bl,arrets:arrets,vars:vars,zHaut:zHaut,note:note,etat:etat,pt:pt,pause:pause,coupe:coupe,va:va,arc:arc,
+  return Object.assign(mc,{lignes:lignes,P:P,bl:bl,arrets:arrets,vars:vars,plans:plans,note:note,etat:etat,pt:pt,pause:pause,coupe:coupe,va:va,arc:arc,
     origine:origine,haut:haut,sigVars:sigVars,finBloc:finBloc,trop:trop,rend:rend});
 }
 function pupLire(texte,opt){
