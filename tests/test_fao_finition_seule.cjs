@@ -65,14 +65,15 @@ const vm=require('vm');
       // --- 2. la fiche
       const all=function(root){const out=[];(function w(n){out.push(n);(n.children||[]).forEach(w);})(root);return out;};
       const fiche=function(op){return faoOpCardElement(s,op,s.ops.indexOf(op));};
-      const cases=function(op){const L=all(fiche(op)).filter(function(n){return n.tagName==='INPUT'&&n.type==='checkbox';});
-        return {eb:L.find(function(n){return /ne fait que l’ébauche/.test(n.title||'');}),fin:L.find(function(n){return /ne fait que la finition|Finition uniquement/.test(n.title||'');})};};
+      const cases=function(op){const L=all(fiche(op)).filter(function(n){return n.tagName==='INPUT'&&n.type==='radio';});
+        const q=function(re){return L.find(function(n){return re.test(n.title||'');});};
+        return {tout:q(/puis la finition/),eb:q(/ne fait que l’ébauche/),fin:q(/ne fait que la finition/)};};
       let K=cases(c);
-      A(!!K.eb&&!!K.fin&&!K.eb.checked&&K.fin.checked,'fiche du contour : deux cases, « Finition uniquement » cochée');
+      A(!!K.eb&&!!K.fin&&!K.eb.checked&&K.fin.checked,'fiche du contour : trois choix, « Finition seule » coché');
       K.eb.checked=true;K.eb.onchange();K=cases(c);
-      A(c.seul==='eb'&&K.eb.checked&&!K.fin.checked,'cocher « Ébauche uniquement » décoche l’autre');
-      K.eb.checked=false;K.eb.onchange();K=cases(c);
-      A(c.seul===undefined&&!K.eb.checked&&!K.fin.checked,'décochée : plus aucune case');
+      A(c.seul==='eb'&&K.eb.checked&&!K.fin.checked,'« Ébauche seule » : un seul choix à la fois');
+      K.tout.checked=true;K.tout.onchange();K=cases(c);
+      A(c.seul===undefined&&K.tout.checked&&!K.eb.checked&&!K.fin.checked,'« Ébauche puis finition » : réglage par défaut');
       // --- 3. autre fraise
       c.finTool='T2';faoSanitiseOps(s);
       const L=s.ops.find(function(o){return o.finDe==='c1';});
@@ -117,8 +118,10 @@ const vm=require('vm');
       const cut=function(L){return L.filter(function(m){return !m.r;}).length;};
       const a1=cut(mv(e));e.seul='eb';faoSanitiseOps(s);const a2=cut(mv(e));
       A(a2>0&&a2<a1,'ébauche 3D, « Finir parois » + ébauche uniquement : la finition des parois est retirée ('+a2+' < '+a1+')');
-      K=cases(e);A(!!K.eb&&!!K.fin&&K.fin.disabled===true,'ébauche 3D sans fraise de finition : « Finition uniquement » grisée');
-      e.seul='fin';faoSanitiseOps(s);A(seq()==='e1','sans fraise de finition, « finition uniquement » ne retire rien');
+      e.seul='fin';faoSanitiseOps(s);A(seq()==='e1','réglage d’avant, « finition uniquement » ne retire rien');
+      delete e.seul;K=cases(e);K.fin.checked=true;K.fin.onchange();faoSanitiseOps(s);
+      const E4=s.ops.find(function(o){return o.finDe==='e1';});
+      A(!!E4&&e.finMeme===true&&!e.finitParois&&E4.toolId==='T1'&&seq()===E4.id,'réglage d’avant : « Finition seule » passe à la nouvelle manière et ne garde que la finition ('+seq()+')');
       // --- 6. Trochoïdal, calcul direct
       const box=function(x0,y0,z0,x1,y1,z1){return new occt.BRepPrimAPI_MakeBox_3(new occt.gp_Pnt_3(x0,y0,z0),new occt.gp_Pnt_3(x1,y1,z1)).Shape();};
       const cu=new occt.BRepAlgoAPI_Cut_3(box(0,0,0,80,40,20),box(15,5,10,65,35,21));cu.Build();const S=cu.Shape();

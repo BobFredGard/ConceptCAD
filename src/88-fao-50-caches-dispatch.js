@@ -45,7 +45,9 @@ function faoOpSig(op){
   if(faoContourFinAutre(op))o._finAutre=1; // contour : la finition part dans l'opération liée (autre fraise)
   if(faoTrochFinAutre(op))o._finAutre=1; // V1.35.9 : trochoïdal, idem
   if(faoFinPere(op))delete o.seul; // V1.35.11 : avec une fraise de finition, « uniquement » ne change que la séquence
-  if(op&&!op.finDe&&!faoParoisOn(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
+  // V1.35.12 : passes de finition faites par l'opération liée : hors de la clé de l'ébauche
+  if(op&&!op.finDe&&(faoFin3D(op)||faoContourFinAutre(op)))['finMurN','finFondN','finMurs','finFd','finMeme','finPaliers'].forEach(function(k){ delete o[k]; });
+  if(op&&!op.finDe&&!faoParoisOn(op)&&!faoContourProfil(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
   // seules ces opérations sont à régénérer (CACHE_VER inchangé)
@@ -213,10 +215,10 @@ function faoOpMovesKey(op,job){
     // V0.99.86 : découpe 3 tailles — entrée et sortie contrôlées sur la matière restante
     if(faoSlotCut(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=['decoupe3t',rd]; }
     // V1.5.3 : finition de l'ébauche — entrées dans la matière déjà enlevée (opérations précédentes)
-    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op))){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['finAir',rd,dep]:['finAir',rd]; }
+    if(op&&((faoFin3D(op)&&op.finDe)||faoParoisOn(op))){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['finAir',rd,dep]:['finAir',rd]; }
     // V1.5.26 : finition des parois — seulement le long des parois verticales (faoFinParoiFn) :
     // seules ces finitions sont à refaire (CACHE_VER inchangé)
-    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op)))dep=['paroi-verticale',dep];
+    if(op&&((faoFin3D(op)&&op.finDe)||faoParoisOn(op)))dep=['paroi-verticale',dep];
     // V0.99.0 : BRUT RESTANT — l'ébauche dépend des parcours des opérations qui la précèdent
     if(faoRestOn(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['restant',rd,dep]:['restant',rd];
       // V0.99.5 : crêtes constantes en brut restant = zone intérieure (plus de découpe après)
@@ -239,7 +241,7 @@ function faoOpMovesKey(op,job){
     // V1.35.0 : finition de l'ébauche / des parois — la longueur de coupe de la fraise retire des tours
     // de paroi (faoFinSansRedite, finLc). Saisie sur la fiche, elle entre dans la clé ; non saisie, elle
     // se déduit du Ø (déjà dans la clé) : rien n'est ajouté, ces parcours gardent leur clé.
-    if(op&&((op.type==='rough3d'&&op.finDe)||faoParoisOn(op))){ const tl=faoToolById(job,op.toolId),lc=tl?+tl.lc:NaN; if(isFinite(lc)&&lc>0)dep=['lc',lc,dep]; }
+    if(op&&((faoFin3D(op)&&op.finDe)||faoParoisOn(op))){ const tl=faoToolById(job,op.toolId),lc=tl?+tl.lc:NaN; if(isFinite(lc)&&lc>0)dep=['lc',lc,dep]; }
     let body='0'; // hors ebauche 3D/geofinition : aucun dependence au solide
     if(faoMeshOp(op)){
       // V1.5.33 : l'opération Chanfrein lit la vraie pièce (posage « sans perçages ni chanfreins »)
@@ -783,19 +785,22 @@ function* faoOpMovesIt0(op,job){
     }
     else if(L&&(L.mode==='chain'||L.mode==='sketch')&&(L.loop||[]).length>=3){
       // V1.35.11 : ébauche uniquement (pas de tour de finition) / finition uniquement (ce seul tour, à pleine hauteur)
-      const su=faoSeul(op),suF=su==='fin'&&!faoContourFinAutre(op)&&+op.fin>0;
+      const su=faoSeul(op),suF=su==='fin'&&!faoContourFinAutre(op)&&(+op.fin>0||+op.finFondEp>0);
+      const finT=op.finDe?(+op.finTot||0):(+op.fin||0),tlC=faoToolById(job,op.toolId); // V1.35.12 : passes des parois et du fond
       mv=faoGenContourProfil(am&&am.mesh,L.loop,Object.assign({},base,{
-        ztop:+op.ztop,zbot:+op.zbot,ap:suF?1000:+op.ap,ae:op.ae,nR:suF?1:op.nR,fin:suF?0:op.fin,
+        ztop:+op.ztop,zbot:+op.zbot,ap:+op.ap,ae:op.ae,nR:op.nR,fin:finT,finN:op.finMurN,finPal:op.finPaliers,finMurs:op.finDe?op.finMurs!==false:finT>0,
+        fond:op.finFondEp,fondN:op.finFondN,bande:op.finBande,finSeul:!!op.finDe||suF,
+        plat:(tlC&&tlC.kind==='ball')?0:D-2*Math.min(D/2,Math.max(0,(tlC&&tlC.kind==='bull')?(+tlC.cornerR||0):0)),
         radial:RA.radial,axial:RA.axial,side:op.cside,sens:op.sens==='opp'?'opp':'climb',
         leadR:op.leadR,overlap:op.overlap,tabN:op.tabN,tabW:op.tabW,tabH:op.tabH,
-        descente:suF?undefined:op.descente,penteTour:op.penteTour,finAutre:faoContourFinAutre(op)||su==='eb',cote:CC,depart:faoOpDepart(op),
-        ctrl:faoCtrlOn(op)&&su!=='eb',ctrlE:faoCtrlE(op),ctrlSeul:!!op.finDe||suF})); // V1.35.10 : contrôle de cote
+        descente:op.descente,penteTour:op.penteTour,finAutre:faoContourFinAutre(op)||su==='eb',cote:CC,depart:faoOpDepart(op),
+        ctrl:faoCtrlOn(op)&&su!=='eb'})); // V1.35.10 : contrôle de cote
       const arcC=mv&&mv.arcC; // V0.99.96 : centres des arcs (congés, coins, entrées)
       // V0.99.18 : fraise dans le vide (hors brut, ou matière déjà enlevée par les opérations
       // précédentes) -> rapide jusqu'au prochain point d'entrée en matière
       if(faoContourVideOn(op)&&mv&&mv.length){
         const dg=mv.diag;
-        try{ const mat=faoContourMatFn(op,job,D,RA.radial,isFinite(+op.fin)?+op.fin:0);
+        try{ const mat=faoContourMatFn(op,job,D,RA.radial,finT);
           if(mat){ mv=faoContourTrimAir(mv,mat,D); if(dg){ dg.vide=mv.vide; mv.diag=dg; } } }catch(e){}
       }
       // V0.99.96 : congés en G2 / G3 (src/89-fao-arcs.js), après le saut du vide (qui découpe en droites)
@@ -836,7 +841,7 @@ function* faoOpMovesIt0(op,job){
     // Poche adaptative SANS bord sélectionné : rien (jamais tout le brut).
     const pkNoGeo=faoPocketAdapt(op)&&!(zctx&&zctx.chain);
     const RS=(am&&am.mesh&&!pkNoGeo)?faoRoughStock(op,job,D,RA.radial):{top:null,raw:null};
-    if(am&&am.mesh&&!pkNoGeo)mv=yield* faoGenRough3DIt(am.mesh,am.box,+op.ztop,+op.zbot,
+    if(am&&am.mesh&&!pkNoGeo)mv=yield* faoFin3DIt(op,am.mesh,am.box,+op.ztop,+op.zbot,
       {ap:par?Math.max(1,D):+op.ap,ae:isFinite(+op.ae)?+op.ae:D*0.6,toolD:D,
        // 2026-10-14-007 : forme de l'outil (passe torique)
        kind:(faoToolById(job,op.toolId)||{}).kind,cornerR:(faoToolById(job,op.toolId)||{}).cornerR,
@@ -847,7 +852,7 @@ function* faoOpMovesIt0(op,job){
        finitParois:!!op.finitParois&&faoSeul(op)!=='eb',finitN:op.finitN,finitProf:op.finitProf,
        finitFond:!!op.finitFond&&faoSeul(op)!=='eb', // V1.35.11 : ébauche uniquement
        // V1.5.1 : finition de l'ébauche à la fraise de finition (opération liée, faoFinSync)
-       finSeul:(op.type==='rough3d'&&!!op.finDe)||par,finFond:!!op.finFond&&(!par||!faoRestOn(op)),finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finLc:(function(){try{const t=faoToolById(job,op.toolId);return t?faoToolDims(t).lc.v:null;}catch(e){return null;}})(),finAirAt:faoFinAir(op,job,D),
+       finSeul:(faoFin3D(op)&&!!op.finDe)||par,finFond:!!op.finFond&&(!par||!faoRestOn(op)),finTrous:faoFinTrous(op),finPaliers:op.finPaliers,finAx:op.finDe?op.finAx:0,finLc:(function(){try{const t=faoToolById(job,op.toolId);return t?faoToolDims(t).lc.v:null;}catch(e){return null;}})(),finAirAt:faoFinAir(op,job,D),
         // 2026-10-08-004 : entrée CIRC par défaut (doc sans champ = arc
         // tangent, repli hélice/rampe si pas d'ancre ; 'auto' = legacy).
         entry:op.entry||'circ',entryR:op.entryR,brutTop:brutTop,secu:secu,

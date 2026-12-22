@@ -291,7 +291,7 @@ const vm=require('vm');
     let R5=null;
     try{
       const mvD=faoOpMoves(op,job);
-      att(mvD&&mvD.length>200&&op.geoDiag&&op.geoDiag.tr&&op.geoDiag.exact===1&&op.geoDiag.loops>40,'aiguillage : parcours par faoOpMoves, section exacte ('+JSON.stringify(op.geoDiag)+')');
+      att(mvD&&mvD.length>200&&op.geoDiag&&op.geoDiag.tr&&op.geoDiag.exact>=1&&op.geoDiag.loops>40,'aiguillage : parcours par faoOpMoves, section exacte ('+JSON.stringify(op.geoDiag)+')');
       att(mvD.some(function(m){return m.arc&&m.arc.troch;}),'aiguillage : les boucles restent des arcs après les contrôles');
       const d=document.createElement('div');faoTrochRows(d,job,op);
       att(d.children.length>=8,'fiche : rangées présentes ('+d.children.length+')');

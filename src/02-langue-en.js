@@ -11913,4 +11913,37 @@ Le programme ne fait que la finition (l’ébauche a déjà été faite). Décoc
 Finition uniquement : choisissez d’abord une fraise de finition (ce peut être la même fraise)	Finishing only: first choose a finishing cutter (it can be the same cutter)
 Aucune des deux : l’ébauche se fait, puis la finition. Un arrêt optionnel M1 les sépare dans le programme (il n’agit que si « arrêt optionnel » est enclenché au pupitre)	Neither: roughing is done, then finishing. An optional stop M1 separates them in the program (it only acts when “optional stop” is switched on at the control panel)
 Hors du programme : « Ébauche uniquement » ou « Finition uniquement » est cochée dans l’onglet Finition	Left out of the program: “Roughing only” or “Finishing only” is ticked in the Finishing tab
+Finition de la poche {} -> {}	Pocket finishing {} -> {}
+Finition de la poche	Pocket finishing
+Ce que fait le programme, la fraise de finition, puis les passes des parois et du fond : l’ébauche laisse d’elle-même leur épaisseur	What the program does, the finishing cutter, then the wall and floor passes: roughing leaves their thickness by itself
+Faite après l’opération{}. Zone, hauteurs, passes et épaisseurs se règlent dans cette opération, onglet Finition	Done after operation{}. Area, heights, passes and thicknesses are set in that operation, Finishing tab
+réglé dans Finition	set in Finishing
+Surépaisseur sur les côtés : l’ébauche s’arrête à cette distance des parois	Allowance on the sides: roughing stops at this distance from the walls
+Contrôle de cote : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — les passes suivantes se font avec cette correction	Size check: at least two passes. After the first, the cutter retracts, the spindle stops and the program waits: you measure the part, enter the deviation in a machine variable, then Cycle start — the following passes use this correction
+Mesure après la 1re passe	Measure after the 1st pass
+Variable {} de la machine, en mm par paroi : + enlève plus de matière, − en laisse. La 1re passe laisse {} mm sur la paroi ; la suite en enlève autant, plus la correction	Machine variable {}, in mm per wall: + removes more material, − leaves some. The 1st pass leaves {} mm on the wall; the rest removes as much, plus the correction
+Ébauche puis finition	Roughing then finishing
+Le programme fait l’ébauche, puis la finition. Un arrêt optionnel M1 les sépare : il n’agit que si « arrêt optionnel » est enclenché au pupitre	The program does roughing, then finishing. An optional stop M1 separates them: it only acts when “optional stop” is switched on at the control panel
+Ébauche seule	Roughing only
+Le programme ne fait que l’ébauche : elle laisse l’épaisseur de la finition, qui n’est pas écrite	The program only does roughing: it leaves the finishing thickness, and finishing is not written
+Finition seule	Finishing only
+Le programme ne fait que la finition : l’ébauche a déjà été faite	The program only does finishing: roughing has already been done
+Fraise de finition. Une autre fraise : la finition est l’opération suivante de la liste, avec un changement d’outil. Même fraise : pas de changement d’outil	Finishing cutter. Another cutter: finishing is the next operation in the list, with a tool change. Same cutter: no tool change
+1 passe de	1 pass of
+Nombre de passes de finition, toutes de la même épaisseur ; la dernière est à la cote	Number of finishing passes, all of the same thickness; the last one is to size
+passes de	passes of
+passe de	pass of
+Épaisseur enlevée à chaque passe (mm). L’ébauche laisse d’elle-même le total : nombre de passes × épaisseur	Thickness removed by each pass (mm). Roughing leaves the total by itself: number of passes × thickness
+l’ébauche laisse {}	roughing leaves {}
+Finir les parois : des tours à la cote, après l’ébauche. Décochée : l’ébauche va jusqu’à la cote	Finish the walls: laps to size, after roughing. Unticked: roughing goes to size
+Chaque passe des parois est faite en autant de hauteurs : 1 = un tour à pleine hauteur, 2 = mi-hauteur puis le fond…{}	Each wall pass is done at that many heights: 1 = one lap at full height, 2 = mid-height then the bottom…{}
+0 = valeur proposée : comme les boucles ; avec une autre fraise, 2 × son Ø au plus	0 = suggested value: same as the loops; with another cutter, at most 2 × its Ø
+Les trous ronds sont ignorés : seulement les parois, le contour et les îlots. Décochée : la fraise fait aussi le tour des trous	Round holes are ignored: only the walls, the contour and the islands. Unticked: the cutter also goes around the holes
+Finir le fond : il est repris à la cote après l’ébauche, avant les parois. Décochée : l’ébauche va jusqu’au fond	Finish the floor: it is taken to size after roughing, before the walls. Unticked: roughing goes down to the floor
+Finir le fond : la fraise reprend le fond à la cote sur toute la largeur ébauchée le long du profil, avant les parois. Décochée : l’ébauche va jusqu’au Bas	Finish the floor: the cutter takes the floor to size over the whole roughed width along the profile, before the walls. Unticked: roughing goes down to the Bottom
+Opération réglée avec une version d’avant : la finition est faite au fil de l’ébauche, sans arrêt M1 entre les deux. Dès que vous changez un réglage ici, elle se fait après toute l’ébauche	Operation set with an earlier version: finishing is done along with roughing, with no M1 stop between them. As soon as you change a setting here, it is done after all the roughing
+fond, {}	floor, {}
+parois, {}	walls, {}
+un tour à la cote	one lap to size
+Hors du programme : « Ébauche seule » ou « Finition seule » est choisi dans l’onglet Finition	Left out of the program: “Roughing only” or “Finishing only” is selected in the Finishing tab
 `;

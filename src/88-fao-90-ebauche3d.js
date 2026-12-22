@@ -2979,7 +2979,8 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   const secu=isFinite(+o.secu)?+o.secu:(+zbot+5);
   const zt=+ztop; // le brut au-dessus de la pièce se surfaçe (niveaux vides) :
   // jamais de clamp au sommet pièce, sinon le dessus du brut serait oublié.
-  const zBot=+zbot+RA.axial;
+  const axF=(o.finSeul&&isFinite(+o.finAx)&&+o.finAx>0)?+o.finAx:0; // V1.35.12 : matière laissée au fond, finition des parois seules
+  const zBot=+zbot+RA.axial+axF;
   const ap=isFinite(+o.ap)&&+o.ap>0?+o.ap:2;
   const ae=isFinite(+o.ae)&&+o.ae>0?+o.ae:D*0.6;
   const entryMode=o.entry||'auto';
@@ -3189,12 +3190,13 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
   // passe suit les parois. Chaque arrêt entre depuis l'arrêt du dessus (déjà vidé).
   if(o.finSeul){
     const r3=function(v){return Math.round(v*1000)/1000;};
+    const dzF=isFinite(+o.finDz)&&+o.finDz>0?+o.finDz:0; // V1.35.12 : passe de fond intermédiaire (au-dessus de la cote)
     let stops=[];
     for(let i=0;i<floorsUp.length;i++){
       const f=floorsUp[i];
       if(f<+zbot-1e-9||f>=zt-1e-9)continue;
       if(typeof o.zoneAt==='function'&&!faoFloorInZone(M,f,o.zoneAt,D/2))continue;
-      stops.push({z:r3(f),f:f});
+      stops.push({z:r3(f+axF),f:f});
     }
     if(isFinite(zBot))stops.push({z:r3(zBot),f:null});
     stops=sansBasColle(stops);
@@ -3207,6 +3209,10 @@ function* faoGenRough3DIt(mesh,box,ztop,zbot,o){
     for(let i=0;i<stops.length;i++){
       const S=stops[i];
       if(!(S.z<z-1e-3))continue;
+      if(o.finFondSeul){ // V1.35.12 : passes du fond à part — les fonds seulement, aucun tour ailleurs
+        if(S.f!==null&&S.f+dzF<z-1e-3&&faoFloorInZone(M,S.f,o.zoneAt)){plan.push({z:r3(S.f+dzF),radial:rad,top:z,fin:1,fond:1});z=S.z;}
+        continue;
+      }
       // paroi trop basse pour être partagée (pas de moins de 0,5 mm) : une seule passe
       if((z-S.z)/NP>=0.5)for(let k=1;k<NP;k++)plan.push({z:r3(z-(z-S.z)*k/NP),radial:rad,top:z-(z-S.z)*(k-1)/NP,fin:1,fond:0,pal:1});
       plan.push({z:S.z,radial:rad,top:(NP>1&&(z-S.z)/NP>=0.5)?z-(z-S.z)*(NP-1)/NP:z,fin:1,fond:(S.f!==null&&o.finFond&&faoFloorInZone(M,S.f,o.zoneAt))?1:0});
@@ -4467,6 +4473,40 @@ function faoYCands(mesh,planes,z,zt,y,r,ivs){
   const out=[];
   for(let i=0;i<cross.length;i++){
     if(!out.length||out[out.length-1]!==cross[i])out.push(cross[i]);
+  }
+  return out;
+}
+/* V1.35.12 — PASSES DE FINITION DE L'ÉBAUCHE 3D (opération liée, faoFinSync). Une passe des parois (et du fond) :
+   le calcul d'avant, en une fois. Plusieurs passes, ou fond seul (op.finR : épaisseur laissée aux parois, op.finA :
+   au fond) : les passes du fond, à la surépaisseur des parois, puis les tours des parois, chacun d'épaisseur égale ;
+   chaque passe est un calcul complet de la finition seule, qui part du plan de retrait et y revient. m.fpp : rang de
+   la passe ('f1', 'f2'… fond ; 'm1', 'm2'… parois). */
+// p est sur la droite q → m, dans le même sens, à la même cote : coupes simples seulement (ni rapide, ni arc, ni entrée)
+function faoFinAligne(q,p,m){
+  if(!q||m.r||p.r||q.r||m.arc||p.arc||m.ent||p.ent||m.tr||p.tr||m.lk||p.lk||m.stay||p.stay)return false;
+  if(Math.abs(m.z-p.z)>1e-9||Math.abs(p.z-q.z)>1e-9)return false;
+  const ax=p.x-q.x,ay=p.y-q.y,bx=m.x-q.x,by=m.y-q.y,l=Math.hypot(bx,by);
+  if(!(l>1e-9)||ax*(m.x-p.x)+ay*(m.y-p.y)<=0)return false;
+  return Math.abs(ax*by-ay*bx)/l<1e-5;
+}
+function* faoFin3DIt(op,M,BB,zt,zb,o){
+  if(!(op&&op.finDe&&op.finR!==undefined))return yield* faoGenRough3DIt(M,BB,zt,zb,o);
+  const R=Math.max(0,+op.finR||0),A=Math.max(0,+op.finA||0),nM=faoFinN(op.finMurN),nF=faoFinN(op.finFondN),L=[];
+  if(A>1e-9)for(let j=1;j<=nF;j++)L.push(['f'+j,{radial:R,finFond:true,finFondSeul:true,finDz:A*(nF-j)/nF}]);
+  if(op.finMurs!==false)for(let k=1;k<=nM;k++)L.push(['m'+k,{radial:R*(nM-k)/nM,finFond:false}]);
+  const out=[];
+  for(let i=0;i<L.length;i++){
+    const mv=yield* faoGenRough3DIt(M,BB,zt,zb,Object.assign({},o,L[i][1]));
+    if(!mv||!mv.some(function(m){return !m.r;}))continue;
+    const d=out[out.length-1];
+    if(d&&!d.r)out.push({r:1,x:d.x,y:d.y,z:o.secu});
+    const deb=out.length;
+    for(let k=0;k<mv.length;k++){
+      const m=mv[k],p=out[out.length-1],q=out[out.length-2];
+      m.fpp=L[i][0];
+      // le tri des tours (faoFinSansRedite) laisse un point tous les 0,25 mm sur les droites : bouts alignés regroupés
+      if(out.length-deb>=2&&faoFinAligne(q,p,m))out[out.length-1]=m; else out.push(m);
+    }
   }
   return out;
 }

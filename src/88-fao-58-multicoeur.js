@@ -379,6 +379,7 @@ function faoWkPrec(op,job){
 function faoWkNivNb(op,job){
   // V0.99.72 : workers de couches pour une ébauche 3D (0 : calcul d'un seul tenant)
   if(!op||op.type!=='rough3d')return 0;
+  if(op.finDe&&op.finR!==undefined)return 0; // V1.35.12 : plusieurs passes de finition = plusieurs calculs à la suite (faoFin3DIt)
   const c=faoWkNbCoeurs();
   if(c<3)return 0;
   const ap=+op.ap,H=(+op.ztop)-(+op.zbot);

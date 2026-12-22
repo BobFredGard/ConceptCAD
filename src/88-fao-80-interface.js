@@ -87,7 +87,7 @@ function faoOpDefaults(type){
     // bord = chaîne d'arêtes à sélectionner (outil entier dans la poche)
     limit:{mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'in',extra:0},
     ztop:s.z1, zbot:s.z0, ap:+Math.max(1,D).toFixed(2), ae:+(D*0.2).toFixed(2),
-    radial:0.3, axial:0.2, finitParois:true, finitN:1, finitProf:1,
+    radial:0.3, axial:0.2, finMeme:true, finFd:false, // V1.35.12 : finition des parois après l'ébauche, même fraise
     entry:'circ', sens:'avalant', arrondi:0, mode:'escargot'});
   if(type==='contour')return Object.assign({},base,{type:'contour',strat:'profil',
     // profil = chaîne d'arêtes (bas de la paroi) ; côté auto, avalant
@@ -164,7 +164,7 @@ function faoOpDefaults(type){
     const ft=fl.find(function(t){return +t.d===8;})||fl[0];
     return Object.assign({},base,{type:'troch',toolId:ft?ft.id:base.toolId,
       limit:{mode:'chain',loop:[],closed:false,nEdges:0,tangent:true,side:'center',extra:0},
-      ztop:s.z1, zbot:s.z0, radial:0, axial:0, sens:'avalant'});
+      ztop:s.z1, zbot:s.z0, radial:0, axial:0, sens:'avalant', trFinApres:true}); // V1.35.12 : finition après toutes les boucles
   }
   if(['facing','pocket','contour','drill','rough3d','geofinish','geodesic'].indexOf(type)<0)return null;
   return Object.assign({},base,{type:type});
@@ -982,7 +982,7 @@ function faoRenderTree(){
         d.title='Clic = fiche dans le panneau droit · double-clic sur le nom = renommer · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
           +(hid?' — traces masquées dans la 3D (opération toujours active)':'');
         // V1.35.11 : « Ébauche uniquement » / « Finition uniquement » — l'opération écartée reste dans la liste, estompée
-        if(!off&&faoSeulSaute(s,op)){ d.style.opacity='0.55'; d.title='Hors du programme : « Ébauche uniquement » ou « Finition uniquement » est cochée dans l’onglet Finition.'; }
+        if(!off&&faoSeulSaute(s,op)){ d.style.opacity='0.55'; d.title='Hors du programme : « Ébauche seule » ou « Finition seule » est choisi dans l’onglet Finition.'; }
         const eye=document.createElement('span');
         eye.textContent=off?'○':'●';
         eye.className='eye '+(off?'off':'on');
@@ -1107,6 +1107,7 @@ function faoOpAutoLabel(op){
   if(typeof tourOpIs==='function'&&tourOpIs(op))return tourOpLabel(op);
   const n={facing:'Surfaçage',pocket:'Poche',chamfer:'Chanfrein',contour:'Contour',slotcut:'Découpe 3 tailles',pocketisl:'Poche à îlots',troch:'Trochoïdal',drill:'Perçage',
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'}[op.type]||op.type;
+  if(op.type==='pocket'&&op.finDe)return 'Finition de la poche'; // V1.35.12
   if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
   if(op.type==='contour'&&op.finDe)return 'Finition du contour'; // liée à un Contour
   if(op.type==='troch'&&op.finDe)return 'Finition du trochoïdal'; // V1.35.9 : liée à un Trochoïdal
@@ -1433,7 +1434,7 @@ const FAO_TAB_HELP={
   'Zone':'Où usiner : tout le brut, un rectangle, des arêtes du modèle ou une esquisse — et ce qu’il faut épargner.',
   'Hauteurs':'Dégagement, Retrait, puis Haut et Bas de la zone usinée : chacun depuis le brut, le modèle ou une face cliquée, plus un décalage.',
   'Passes':'Descente par niveau, pas latéral et manière de vider.',
-  'Finition':'Finition des parois et du fond, et la fraise qui la fait.',
+  'Finition':'Ce que fait le programme, la fraise de finition, puis les passes des parois et du fond : l’ébauche laisse d’elle-même leur épaisseur.',
   'Entrées':'Comment l’outil entre dans la matière.',
   'Matière':'Surépaisseur laissée pour l’opération suivante (mm) ; ébauche 3D, finition et géodésique : brut de départ (celui du posage, ou le brut restant après les opérations précédentes).',
   'Attaches':'Ponts de matière pour tenir la pièce en détourage traversant.'};
@@ -1560,7 +1561,7 @@ function faoFinCardElement(setup,op,i){
   tt.className='fao-opnum';
   tt.textContent=(i+1)+'. ↳ '+faoOpShortLabel(op); // V1.5.20 : nom choisi
   r.appendChild(tt);
-  r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P)P.finTool=v; op.toolId=v; delete op.cut; faoFinSync(setup); },
+  r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P){ P.finTool=v; delete P.finMeme; } op.toolId=v; delete op.cut; faoFinSync(setup); },
     ct?'Fraise de finition du contour':(tr?'Fraise de finition du trochoïdal':'Fraise de finition de l’ébauche 3D')));
   if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
   else if(op.stale===true){
@@ -1571,20 +1572,11 @@ function faoFinCardElement(setup,op,i){
     w.onclick=function(){ faoRegenOpStream(setup.id,op.id); };
     r.appendChild(w);
   }
-  r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },ct?'Retirer cette opération : la finition se fait avec la fraise du contour':tr?'Retirer cette opération : la finition se fait avec la fraise du trochoïdal':'Retirer la finition de l’ébauche (plus de fraise de finition)'));
+  r.appendChild(faoMini('✕',function(){ if(P){ delete P.finTool; delete P.finMeme; } faoFinSync(setup); },ct?'Retirer cette opération : la finition se fait avec la fraise du contour':tr?'Retirer cette opération : la finition se fait avec la fraise du trochoïdal':'Retirer la finition de l’ébauche (plus de fraise de finition)'));
   d.appendChild(r);
   d.appendChild(faoOpNomRow(op)); // V1.5.20
   const pi=P?(setup.ops.indexOf(P)+1):0;
-  if(ct)d.appendChild(faoHelp('Faite après le contour'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour à pleine hauteur, qui enlève la surépaisseur'+
-    (P&&+P.fin>0?' de '+String(+P.fin).replace('.',',')+' mm':'')+'. Profil, hauteurs, entrées : se règlent dans le contour.'));
-  else if(tr){const Ct=faoTrCfg(P||op,10,+op.ztop-+op.zbot);
-    const np=pi?' n° '+pi:'';
-    if(Ct.fond>0&&Ct.finPass)d.appendChild(faoHelp('Faite après le trochoïdal'+np+', avec cette fraise : le fond à sa cote, par des tours qui s’élargissent du milieu vers les parois, puis les parois à la cote ('+Ct.finN+' tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition.'));
-    else if(Ct.fond>0)d.appendChild(faoHelp('Faite après le trochoïdal'+np+', avec cette fraise : le fond à sa cote, par des tours qui s’élargissent du milieu vers les parois. Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition.'));
-    else d.appendChild(faoHelp('Faite après le trochoïdal'+np+', avec cette fraise : les parois à la cote ('+Ct.finN+' tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition.'));}
-  else d.appendChild(faoHelp('Faite après l’ébauche'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour des parois à chaque fond'+
-    (op.finFond?', et le fond à sa cote (l’ébauche en a laissé)':' (fond déjà usiné à la cote par l’ébauche)')+
-    ', matière laissée 0. Zone, hauteurs, entrées : ceux de l’ébauche — se règlent dans l’ébauche.'));
+  d.appendChild(faoHelp('Faite après l’opération'+(pi?' n° '+pi:'')+(P?' : '+faoFinResume(P):'')+'. Zone, hauteurs, passes et épaisseurs se règlent dans cette opération, onglet Finition.'));
   try{ d.appendChild(faoOpToolSection(setup,op)); }catch(e){}
   const sf=faoOpCutting(op,setup);
   const rr=faoRow();
@@ -1859,93 +1851,17 @@ function faoOpCardElement(setup,op,i){
     }
     d.appendChild(faoHelp(
       'ae = '+(aeNow/toolD).toFixed(2)+'×Ø, ap = '+(apNow/toolD).toFixed(2)+'×Ø (outil Ø '+toolD+').'));
+    faoFinitionRows(d,setup,op); // V1.35.12 : onglet commun, src/89-fao-finition-onglet.js
     d.appendChild(faoH('Matière à laisser (mm)'));
-    const rR=faoRow();
-    rR.appendChild(faoLab('Parois')); rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1,
-      'Surépaisseur sur les côtés : l’ébauche s’arrête à cette distance des parois (la finition l’enlèvera).'));
-    rR.appendChild(faoLab('Fond')); rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,
+    const rR=faoRow(),cF=faoFinCfg(op);
+    rR.appendChild(faoLab('Parois'));
+    const parFin=function(){ const s=document.createElement('span'); s.className='fao-meta'; s.textContent='réglé dans Finition'; return s; };
+    if(cF.murs.on)rR.appendChild(parFin()); else rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1,
+      'Surépaisseur sur les côtés : l’ébauche s’arrête à cette distance des parois.'));
+    rR.appendChild(faoLab('Fond'));
+    if(cF.fond.on)rR.appendChild(parFin()); else rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,
       'Surépaisseur sur le fond : l’ébauche s’arrête à cette hauteur au-dessus du fond.'));
     d.appendChild(rR);
-    d.appendChild(faoH('Finition')); // onglet Finition (comme le Contour) : parois, fond, fraise de finition
-    // 2026-10-07-001 : FINITION DES PAROIS — N contours « Parois » → 0 par
-    // niveau. Case OFF par défaut : aucun document existant ne bouge ; tant que
-    // la case est cochée, le sig de l'op change → parcours périmé → rejeu.
-    const rFi=faoRow();
-    const cbFi=document.createElement('input'); cbFi.type='checkbox'; cbFi.checked=!!op.finitParois;
-    cbFi.title='Finir les parois : sur la dernière passe en profondeur, N contours enlèvent la matière laissée « Parois » jusqu’à 0 (dernier à la cote théorique). Décochée = ébauche seule.';
-    cbFi.onchange=function(){ faoSnapshot('finir les parois');
-      if(cbFi.checked){ op.finitParois=true; if(!isFinite(+op.finitN))op.finitN=1;
-        if(!isFinite(+op.finitProf))op.finitProf=1; }
-      else{ delete op.finitParois; delete op.finitN; delete op.finitProf; }
-      faoChanged(); };
-    rFi.appendChild(cbFi);
-    rFi.appendChild(faoLab('Finir parois'));
-    const numFi=faoNumFx(op,'finitN',isFinite(+op.finitN)?Math.round(+op.finitN):1,function(v){
-      op.finitN=Math.max(1,Math.min(9,Math.round(v)));},36,1,
-      'Passes de finition des parois : de « Parois » à 0, réparties régulièrement (1 = directement à 0).');
-    numFi.disabled=!op.finitParois;
-    numFi.title='Nombre de contours de finition — cochez « Finir parois » pour le régler.';
-    rFi.appendChild(numFi);
-    rFi.appendChild(faoLab('passes'));
-    d.appendChild(rFi);
-    // 2026-10-15-001 : FINIR LE FOND — avec une surépaisseur « Fond » > 0, une
-    // passe à la cote exacte du fond enlève la laisse ; la finition des parois
-    // (dernière passe latérale) se fait à cette même hauteur.
-    const rFf=faoRow();
-    const cbFf=document.createElement('input'); cbFf.type='checkbox'; cbFf.checked=!!op.finitFond;
-    cbFf.title='Finir le fond : avec une surépaisseur « Fond » > 0, une dernière passe à la cote exacte du fond enlève la laisse (et la finition des parois se fait à cette hauteur). Sans effet si Fond = 0.';
-    cbFf.onchange=function(){ faoSnapshot('finir le fond');
-      if(cbFf.checked)op.finitFond=true; else delete op.finitFond;
-      faoChanged(); };
-    rFf.appendChild(cbFf);
-    rFf.appendChild(faoLab('Finir le fond'));
-    d.appendChild(rFf);
-    // V1.5.1 : FRAISE DE FINITION — après toute l'ébauche, une finition liée avec cette fraise
-    // (faoFinSync) : un tour des parois à chaque fond, le fond si l'ébauche en a laissé.
-    if(op.type==='rough3d'){
-      const rFt=faoRow();
-      rFt.appendChild(faoLab('Fraise de finition'));
-      rFt.appendChild(faoSel([['','Aucune']].concat(faoToolOpts(setup)),op.finTool||'',function(v){
-        if(v)op.finTool=v; else delete op.finTool; faoFinSync(setup); },
-        'Fraise de finition : après toute l’ébauche, elle fait un seul tour des parois à chaque fond (matière laissée 0), et le fond si « Fond » > 0. Aucune = ébauche seule.'));
-      d.appendChild(rFt);
-      if(op.finTool){ // V1.5.3 : trous ignorés par la finition (absent = oui)
-        const rTr=faoRow();
-        const cbT=document.createElement('input'); cbT.type='checkbox'; cbT.checked=faoFinTrous(op);
-        cbT.title='La finition ne fait pas le tour des trous (cavités rondes) : seulement les parois, le contour et les îlots. Décochée : elle fait aussi le tour des trous.';
-        cbT.onchange=function(){ faoSnapshot('finition : ignorer les trous');
-          if(cbT.checked)delete op.finTrous; else op.finTrous=false; faoFinSync(setup); faoChanged(); };
-        rTr.appendChild(cbT);
-        rTr.appendChild(faoLab('Finition : ignorer les trous'));
-        // V1.5.4 : paliers en Z de la finition (1 = une passe au fond de chaque paroi)
-        rTr.appendChild(faoLab('Paliers en Z'));
-        rTr.appendChild(faoNum(Math.max(1,Math.round(+op.finPaliers)||1),function(v){ v=Math.max(1,Math.min(50,Math.round(v)||1)); if(v>1)op.finPaliers=v; else delete op.finPaliers; faoFinSync(setup); },40,1,
-          'Nombre de passes en Z sur la hauteur de chaque paroi : 1 = une seule passe au fond, 2 = deux passes (mi-hauteur puis fond)…'));
-        d.appendChild(rTr);
-      }
-      if(op.finTool)d.appendChild(faoHelp('Finition après l’ébauche avec cette fraise : un tour des parois à chaque fond'+
-        (faoRA(op).axial>1e-9?' + le fond (Fond = '+faoRA(op).axial+' mm laissé)':' (fond à 0 : parois seules)')+
-        ' — opération suivante de la liste.'));
-    }
-    if(op.type==='rough3d'&&(op.finitParois||op.finitFond||op.finTool))faoSeulRows(d,setup,op,!!op.finTool); // V1.35.11 : ébauche uniquement / finition uniquement
-    // 2026-10-07-002 : PROFONDEURS DE FINITION — la « dernière passe » ne
-    // racle la colonne que sur la hauteur de DENT ; mur > dent = N cotes
-    // (haut-bas)/N vers le haut. 1 par defaut = comportement unique (documents
-    // existants inchangés). Grise tant que Finir parois est décochée.
-    const rZp=faoRow();
-    rZp.appendChild(faoLab('Profondeurs'));
-    const numZp=faoNumFx(op,'finitProf',isFinite(+op.finitProf)?Math.round(+op.finitProf):1,function(v){
-      op.finitProf=Math.max(1,Math.min(9,Math.round(v)));},36,1,
-      'Profondeurs de finition : 1 = dernière passe seule (fraise à dent haute), N = la séquence se répète vers le haut, écartés de hauteur du mur / N (dent ≥ écart).');
-    numZp.disabled=!op.finitParois;
-    rZp.appendChild(numZp);
-    rZp.appendChild(faoLab('cotes'));
-    d.appendChild(rZp);
-    const npz=isFinite(+op.finitProf)?Math.max(1,Math.min(9,Math.round(+op.finitProf))):1;
-    if(op.finitParois)d.appendChild(faoHelp(
-      'Finition : '+Math.round(op.finitN)+' contour(s) × '+npz+' profondeur(s) sur la DERNIÈRE passe en profondeur '+
-      '(écart = hauteur du mur / '+npz+' — dent ≥ écart ; 1 = la dent couvre le mur seule) — '+
-      Math.round(op.finitN)+'×'+npz+'× plus de calcul de région sur ces cotes seulement.'));
     d.appendChild(faoH('Trajectoire'));
     // 2026-10-22-001 : FINIR UNE RÉGION AVANT L'AUTRE — dès que la zone se
     // sépare en régions indépendantes, chacune est finie jusqu'en bas avant la

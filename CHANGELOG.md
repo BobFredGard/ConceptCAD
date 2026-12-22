@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1136 versions**, de `2026-09-28b` à `V1.35.11` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1137 versions**, de `2026-09-28b` à `V1.35.12` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13368,3 +13368,14 @@ Fred : « M0 -> Case à cocher », « M1 par défaut », « j'aimerais ajouter d
 - **Contrôle de cote** : l'arrêt est un **M1 par défaut** ; une case **M0 (arrêt à chaque pièce)** remplace la liste.
 - Un contour ou un trochoïdal calculé avant cette version reçoit son M1 après régénération ; rien d'autre ne change dans leurs parcours.
 - Fichiers : 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-60-postprocesseurs, 89-fao-contour, 89-fao-trochoidale, 89-fao-repetition, 88-fao-80-interface ; test_fao_finition_seule, test_fao_contour_controle ; manuel FAO, README.
+
+## V1.35.12 - Un seul onglet Finition pour toutes les opérations (22/12/2026)
+
+Fred : « ce n'est pas logique et tous les menus ne se ressemblent pas », « Tous les onglets Finition doivent avoir le même "visage" », « faire une finition à l'aveugle en définissant le nb de passe et l'épaisseur par passe, fond et parois » ; maquette validée.
+
+- **Même onglet Finition** pour le Contour, le Trochoïdal, l'Ébauche 3D et la Poche adaptative : *Ébauche puis finition / Ébauche seule / Finition seule*, la fraise de finition (*Même fraise* ou une autre), puis un bloc **Parois** et un bloc **Fond**.
+- **Nombre de passes × épaisseur par passe**, séparément pour les parois et pour le fond ; l'ébauche laisse d'elle-même le total. Paliers en Z pour les parois, partout.
+- **Contour** : le fond peut être fini (reprise sur toute la largeur ébauchée). **Trochoïdal** : le fond en plusieurs passes. **Ébauche 3D** : plusieurs passes des parois et du fond, même fraise ou une autre ; la finition est toujours l'opération suivante de la liste, donc toujours séparable et précédée de son M1.
+- « Matière à laisser » est dans l'onglet Matière partout.
+- Opérations existantes : parcours inchangés. Celles dont la finition se faisait au fil de l'ébauche le signalent dans l'onglet, et passent à la nouvelle manière dès qu'un réglage y est changé. Contrôle de cote de la V1.35.10 : à régénérer.
+- Fichiers : 89-fao-finition-onglet (nouveau), 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-80-interface, 88-fao-90-ebauche3d, 89-fao-contour, 89-fao-trochoidale ; test_fao_finition_onglet.
