@@ -38,6 +38,9 @@ const pres=(a,b,t)=>Math.abs(a-b)<=(t||1e-6)*Math.abs(b);
       for(let i=0;i<I.length;i+=3){let d=1e9;for(let j=0;j<O.length;j+=3){const x=O[j]-I[i],y=O[j+1]-I[i+1],z=O[j+2]-I[i+2],q=x*x+y*y+z*z;if(q<d)d=q;}d=Math.sqrt(d);if(d<mn)mn=d;if(d>mx)mx=d;}return[mn,mx];};
     out.coqDoux=paroi(Object.assign({niv:2,ep:2},B),32);
     out.coqBoite=paroi(Object.assign({niv:1,ep:2},mlBoite({L:120,l:80,h:50,nx:2,ny:2,nz:1})),40);
+    // V1.35.5 : forme allongée et irrégulière, « passe par les points » — la peau touche vraiment chaque point (0,09 mm d'écart avant)
+    {const f=mlBoite({L:60,l:40,h:30,nx:6,ny:1,nz:1});let g=7;const rnd=()=>{g=(g*16807)%2147483647;return g/2147483647-.5;};f.pts=f.pts.map(p=>p.map(c=>c+rnd()*10));f.passe=true;
+      let M=mlCage(f);if(mlVolume(M.P,M.F)<0)M.F=M.F.map(q=>q.slice().reverse());const R=mlPasse(M),V=mlVoisins(M.P,M.F,M.K),C=mlCoins(R.P,M.F,V.VF,V.VK).C;let e=0;M.P.forEach((t,i)=>{for(let k=0;k<3;k++)e=Math.max(e,Math.abs(t[k]-C[i][k]));});out.passeLong=e;}
     out.coqPasse=paroi(Object.assign({niv:2,ep:2,passe:true},mlBoite({L:60,l:40,h:30,nx:2,ny:2,nz:1})),40);
     out.bloc=go([{op:'sketch',id:'z',plane:'XY',offset:-20,shapes:[{rect:[-30,-30,30,30]}]},{op:'extrude',sketch:'z',distance:40},{op:'mesh',box:cube,level:1,cut:true}]);
     out.cut=occIsCutFeat(doc.features[1]);
@@ -74,6 +77,7 @@ const pres=(a,b,t)=>Math.abs(a-b)<=(t||1e-6)*Math.abs(b);
   A(o.coqTrop.ok&&pres(o.coqTrop.v,8000,1e-6)&&(o.coqTrop.m||[]).some(m=>/épaisseur trop forte/.test(m)),'coque de 12 mm d’un cube de 20 : forme laissée pleine et c’est dit (volume '+(o.coqTrop.v&&o.coqTrop.v.toFixed(1))+' ; '+(o.coqTrop.m||o.coqTrop.err||'')+')');
   A(o.coqDoux[0]>1.9&&o.coqDoux[1]<2.1,'coque de 2 mm d’un galet (cube lissé) : paroi de '+o.coqDoux[0].toFixed(2)+' à '+o.coqDoux[1].toFixed(2)+' mm, mesurée de la peau du dedans à celle du dehors');
   A(o.coqBoite[0]>1.85&&o.coqBoite[1]<2.15,'coque de 2 mm de la boîte de départ (120 × 80 × 50) : paroi de '+o.coqBoite[0].toFixed(2)+' à '+o.coqBoite[1].toFixed(2)+' mm');
+  A(o.passeLong<1e-3,'« passe par les points », barre fine irrégulière : peau à '+o.passeLong.toFixed(4)+' mm des points');
   A(o.coqPasse[0]>1.85&&o.coqPasse[1]<2.15,'coque de 2 mm, peau qui passe par les points : paroi de '+o.coqPasse[0].toFixed(2)+' à '+o.coqPasse[1].toFixed(2)+' mm');
   A(o.bloc.ok&&o.cut&&pres(o.bloc.v,60*60*40-o.un.v,1e-4),'découpe d’un bloc par un maillage ('+Math.round(o.bloc.v)+')');
   A(o.pli.ok&&o.sansPli.ok&&o.pli.v>o.sansPli.v*1.01,'un pli vif change la forme, qui reste valide ('+Math.round(o.pli.v)+' > '+Math.round(o.sansPli.v)+')');

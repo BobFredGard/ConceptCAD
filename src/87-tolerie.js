@@ -94,6 +94,19 @@ function tolEpaisseur(T,b){
   T.F.forEach(q=>{if(!q.n||occDot3(q.n,b.n)>-0.9999)return;const d=-occDot3(occSub3(q.loops[0].segs[0].p[0],b.loops[0].segs[0].p[0]),b.n);if(d>0.05&&Math.abs(d-moy)<ec){ec=Math.abs(d-moy);best=d;}});
   return best&&moy/best>0.72&&moy/best<1.1?Math.round(best*1e4)/1e4:0;
 }
+// V1.35.5 : la face choisie « à plat » n'est-elle que l'épaisseur d'une pièce déjà en tôle (un chant) ? Elle tient alors tout entière
+// dans l'épaisseur e d'une grande face perpendiculaire, et elle est longue (plus de 8 e : une boîte pleine posée sur un côté ne l'est pas).
+function tolBaseChant(T,b){
+  let lg=0;const P=[];b.loops.forEach(l=>l.segs.forEach(s=>s.p.forEach(p=>P.push(p))));
+  for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++)lg=Math.max(lg,Math.hypot(...occSub3(P[i],P[j])));
+  for(const g of T.F){
+    if(g===b||!g.n||g.s.k!=='pl'||Math.abs(occDot3(g.n,b.n))>0.02)continue;
+    const e=tolEpaisseur(T,g);if(!(e>0)||lg<8*e)continue;
+    const o=g.loops[0].segs[0].p[0];
+    if(P.every(p=>{const d=-occDot3(occSub3(p,o),g.n);return d>-1e-3&&d<e*1.02+1e-3;}))return e;
+  }
+  return 0;
+}
 function tolEstChant(T,q,g,ek,ep){
   // g, voisine de q par l'arête ek, n'est-elle que l'épaisseur de la tôle (chant) ?
   const o=q.loops[0].segs[0].p[0],prof=p=>-occDot3(occSub3(p,o),q.n);
@@ -267,6 +280,7 @@ function tolModele(shape,o){
     if(m.base<0)throw tolErr('la face qui reste à plat n’est pas retrouvée : cliquez-la à nouveau');
     if(T.F[m.base].s.k!=='pl')throw tolErr('la face qui reste à plat doit être plane',[m.base]);
     m.mince=tolEpaisseur(T,T.F[m.base]);
+    if(!m.mince&&o.deja!==false&&tolBaseChant(T,T.F[m.base]))throw tolErr('cette face est un chant (l’épaisseur de la tôle) : cliquez une grande face de la pièce',[m.base]);
     m.deja=o.deja==null?m.mince>0:!!o.deja;
     m.ep=m.deja?(m.mince||+o.ep):+o.ep;
     if(!(m.ep>0))throw tolErr('épaisseur nulle');

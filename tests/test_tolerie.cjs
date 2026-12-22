@@ -51,6 +51,12 @@ const {loadApp}=require('./appvm.cjs');
     const f5=F(cp,{base:face(cp,z),faces:[c],ray:30}),r5=occApplyTole(occShapeCopy(cp),f5);A(r5.fatal&&/rayon/.test(f5._err),'rayon trop grand : refus ('+f5._err+')');
     const f6=F(cp,{base:face(cp,z),faces:[c],ray:30}),e6=(()=>{try{tolModele(cp,tolOptions(cp,f6,[]));}catch(e){return e;}})();A(e6&&e6.tolFaces.length>0,'refus : la face en cause est donnée');
   }
+  { // V1.35.5 : chant choisi comme face à plat d'une pièce déjà en tôle — refus dit (avant : pièce prise pour une forme pleine)
+    const s=plus(box(0,0,0,100,60,3),box(0,0,0,3,60,40)),f=F(s,{base:face(s,X),thick:3,ray:3,deja:null}),r=occApplyTole(s,f);
+    A(!!r.fatal&&/chant/.test((r.warnings||[]).join()),'chant choisi comme face à plat : refusé avec un message — '+(r.fatal?(r.warnings||[]).join():'tôle faite, volume '+vol(r.shape).toFixed(0)));
+    // témoins : une boîte pleine posée sur un petit côté reste acceptée, et la grande face de l'équerre aussi
+    const b=box(0,0,0,100,100,20),fb=F(b,{base:face(b,x),faces:[face(b,X)]}),rb=occApplyTole(b,fb);A(!rb.fatal,'boîte pleine 100 × 100 × 20 posée sur un côté : toujours acceptée'+(rb.fatal?' — '+rb.warnings.join():''));
+  }
   { // équerre déjà mince à angles vifs, volet plus étroit que la semelle
     let s=plus(box(0,0,0,100,60,3),box(30,0,0,70,3,40));const f=F(s,{base:face(s,z),thick:3,ray:3,deja:null}),r=go('équerre à volet étroit',s,f);
     if(r){const H=(60-6)+BA(3,3)+(40-6);A(r.d.plis.length===1&&pres(r.d.plis[0].lon,40,0.02),'équerre : un pli de 40 mm ('+(r.d.plis[0]||{}).lon+')');A(pres(r.d.W,100)&&pres(r.d.H,H),'équerre : flan '+r.d.W.toFixed(3)+' × '+r.d.H.toFixed(3)+' (attendu 100 × '+H.toFixed(3)+')');

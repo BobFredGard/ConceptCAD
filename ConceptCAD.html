@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.35.4';
+const APP_VER='V1.35.5';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -444,7 +444,7 @@ const PARCOURS_VER='2026-12-18-003';
    Filet si le tampon est oublié : le rejeu de fond qui suit une pièce relue (pcChauffer) compare
    son solide à celui qui est affiché (faces, arêtes, volume) ; au moindre écart, la pièce gardée
    est jetée et la pièce recalculée (pcVerifie, 20-75). */
-const FORMES_VER='2026-12-21-002'; // V1.35.1 : coque du Maillage à l'épaisseur demandée, congé d'une grosse pièce validé après l'aperçu = rejeu direct, pli de tôle à 180°
+const FORMES_VER='2026-12-22-001'; // V1.35.5 : Maillage « passe par les points » ajusté jusqu'au bout ; V1.35.1 : coque du Maillage à l'épaisseur demandée, congé d'une grosse pièce validé après l'aperçu = rejeu direct, pli de tôle à 180°
 function cacheVerOK(v){
   // 2026-11-13-001 (V0.96.5) : ébauche 3D — un fond hors de la limite de
   // l'opération (hors de portée de l'outil) n'est plus un arrêt de descente :
@@ -6840,6 +6840,7 @@ pas la place de plier {} : réduisez le rayon ou l'épaisseur	no room to bend {}
 contour trop petit pour ce pli : réduisez le rayon ou l'épaisseur	outline too small for this bend: reduce the radius or the thickness
 la face qui reste à plat n'est pas retrouvée : cliquez-la à nouveau	the face that stays flat is not found: click it again
 la face qui reste à plat doit être plane	the face that stays flat must be planar
+cette face est un chant (l'épaisseur de la tôle) : cliquez une grande face de la pièce	this face is an edge face (the sheet thickness): click a large face of the part
 épaisseur nulle	zero thickness
 la face qui reste à plat ne peut pas être ouverte	the face that stays flat cannot be open
 les dents demandent un jeu : 0,2 mm le plus souvent	the tabs need a clearance: 0.2 mm most often
@@ -29104,7 +29105,13 @@ function fondFinir(sync){
   try{if(regenUi&&regenUi.libre)regenUiHide();}catch(e){}
   const selG=!sync&&typeof delSelPhoto==='function'?delSelPhoto():null; // V1.7.53 : faces choisies pendant le calcul
   try{if(!filModeX&&xPrevBody)xPrevRemove();}catch(e){} // V1.7.54 : aperçu d'un congé validé, gardé jusqu'ici
+  // V1.35.5 : ce que ce rejeu écrit dans le document (projections recalées…) rejoint l'état de référence de l'annulation. Le filet
+  // (45, 300 ms après le geste) avait déjà pris l'étape de la modification, bien avant la fin du calcul de fond : ces écritures
+  // tardives devenaient une 2e étape « modification », et le premier Ctrl+Z semblait ne rien faire.
+  let absorbe=false;
+  if(!sync){try{if(typeof docUndoBusy==='function'&&!docUndoBusy()){docCheckpoint();absorbe=docBase!=null&&docBaseDoc===doc&&docBaseStack===docUndoStack;}}catch(e){}}
   try{rebuild();}catch(e){}
+  if(absorbe){try{const cur=docSnap();if(cur!=null&&cur!==docBase&&docBaseDoc===doc&&docBaseStack===docUndoStack&&!docUndoBusy())docBaseSync(cur);}catch(e){}}
   const L=fondApres.splice(0);
   L.forEach(fn=>{try{fn();}catch(e){}});
   if(!sync){
@@ -34680,7 +34687,7 @@ function asmPush(label,docIds){
 }
 // V1.35.1 : un geste (attraper, manipulateur) prend son étape au départ, ce qui vide la pile du rétablir ; abandonné ou sans effet,
 // seule son étape était retirée et Ctrl+Y ne rendait plus rien. asmGestePush garde cette pile, asmGesteRendu la remet avec le retrait.
-function asmGestePush(label){const r=asmRedoStack.slice();asmPush(label);return r;}
+function asmGestePush(label,docIds){const r=asmRedoStack.slice();asmPush(label,docIds);return r;}
 function asmGesteRendu(r){asmUndoStack.pop();if(r&&r.length&&!asmRedoStack.length)asmRedoStack.push(...r);}
 function asmUndoFirst(redo){
   // Mode pièce : la dernière opération est-elle une opération d'assemblage qui a modifié ce
@@ -37194,12 +37201,12 @@ async function asmLinkInsert(h,txt,name){
   }
   const ref=await asmLinkRef(h);
   const base=mffBase(name);
-  asmPush('lier « '+base+' »',[owner.id]);
+  const redoLien=asmGestePush('lier « '+base+' »',[owner.id]); // V1.35.5 : lien refusé → le rétablir d'avant revient
   const L={id:uid('cp'),kind:'comp',name:base,doc:asmEmptyDoc(base),occ:[],link:{rel:ref.rel,key:ref.key,name,sig:'',base:'',map:{},srcRoot:null}};
   {const P=asmLinkOwner(owner);if(P)L.of=P.id;}
   asm.comps.push(L);
   try{await asmLinkLoad(L,txt);}
-  catch(e){asm.comps=asm.comps.filter(c=>c!==L&&c.of!==L.id);asmUndoStack.pop();alert('Lien impossible : '+(e&&e.message||e));return null;}
+  catch(e){asm.comps=asm.comps.filter(c=>c!==L&&c.of!==L.id);asmGesteRendu(redoLien);alert('Lien impossible : '+(e&&e.message||e));return null;}
   let dx=0;try{const box=new THREE.Box3();asmSceneGet().getObjectByName('asmOcc').traverse(m=>{if(m.isMesh)box.expandByObject(m);});if(!box.isEmpty())dx=box.max.x+20;}catch(e){}
   const o=asmNewOccObj(L.id,base+':1',{o:[dx,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1]});owner.occ.push(o);
   try{await asmCacheFill(asmLinkMembers(L));}catch(e){}
@@ -41620,9 +41627,9 @@ function asmPatStart(ids,type){
   ids=(ids||[]).filter(id=>owner.occ.some(o=>o.id===id&&!o.pat));
   if(!ids.length){try{faceEl.textContent='Répétition : sélectionnez d’abord une ou plusieurs occurrences (une instance de répétition ne se répète pas : modifiez sa répétition).';}catch(e){}return false;}
   try{asmMeasStop(true);}catch(e){}
-  asmPush('répétition');
-  const p=asmPatNew(owner,ids,type);if(!p){asmUndoStack.pop();return false;}
-  asmPatEd={owner:owner.id,pat:p.id,before:null};
+  const redo=asmGestePush('répétition'); // V1.35.5 : ce qu'on pouvait rétablir revient si la répétition est abandonnée
+  const p=asmPatNew(owner,ids,type);if(!p){asmGesteRendu(redo);return false;}
+  asmPatEd={owner:owner.id,pat:p.id,before:null,redo};
   asmResolve();asmNotify();
   try{faceEl.textContent='Répétition de '+ids.length+' occurrence(s) : type, direction, quantité et pas dans le panneau (aperçu en direct) · ✓ OK pour garder · Échap pour annuler.';}catch(e){}
   return p;
@@ -41642,8 +41649,8 @@ function asmRibbonPattern(){
 function asmPatEdit(ownerId,pid){
   const o=asmComp(ownerId),p=o&&(o.pats||[]).find(q=>q.id===pid);if(!p)return false;
   try{asmMeasStop(true);}catch(e){}
-  asmPush('modifier « '+(p.name||'répétition')+' »');
-  asmPatEd={owner:o.id,pat:p.id,before:JSON.stringify(o.pats)};
+  const redo=asmGestePush('modifier « '+(p.name||'répétition')+' »');
+  asmPatEd={owner:o.id,pat:p.id,before:JSON.stringify(o.pats),redo};
   if(p.src.length){asmLot=p.src.slice();asmSelId=p.src[p.src.length-1];} // sources en surbrillance (V0.95.4)
   try{asmDraw();renderTree();renderProps();}catch(e){}
   return true;
@@ -41670,14 +41677,14 @@ function asmPatSet(fn){
 function asmPatOk(){
   try{pgPickStop();}catch(e){}
   const E=asmPatEd,o=E&&asmComp(E.owner);asmPatEd=null;
-  if(E&&E.before!=null&&o&&JSON.stringify(o.pats)===E.before)asmUndoStack.pop(); // rien changé : pas d'étape
+  if(E&&E.before!=null&&o&&JSON.stringify(o.pats)===E.before)asmGesteRendu(E.redo); // rien changé : pas d'étape, et le rétablir d'avant revient (V1.35.5)
   try{renderTree();renderProps();}catch(e){}
 }
 function asmPatCancel(){
   try{pgPickStop();}catch(e){}
   if(!asmPatEd)return;
-  asmPatEd=null;
-  if(asmUndo())asmRedoStack.pop(); // l'état d'avant l'édition, sans rien à rétablir
+  const redo=asmPatEd.redo;asmPatEd=null;
+  if(asmUndo()){asmRedoStack.pop();if(redo&&redo.length&&!asmRedoStack.length)asmRedoStack.push(...redo);} // l'état d'avant l'édition ; ce qu'on pouvait rétablir avant revient (V1.35.5)
   asmNotify();
   try{faceEl.textContent='Répétition annulée.';}catch(e){}
 }
@@ -61289,6 +61296,17 @@ function e3New(d){
   L.forEach(s=>{n=Math.max(n,+(/^e3_(\d+)$/.exec(s.id)||[0,0])[1]);k=Math.max(k,+(/^Esquisse 3D (\d+)$/.exec(s.name)||[0,0])[1]);});
   return {id:'e3_'+(n+1),name:'Esquisse 3D '+(k+1),visible:true,at:null,seq:1,pts:{},lines:[]};
 }
+function e3LineClone(l,cao){ // un trait, clés dans l'ordre du fichier relu
+  const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));if(cao&&typeof l.rep==='string'){q.rep=l.rep;q.rs=l.rs;q.rk=l.rk;}return q;
+}
+// V1.35.5 : « construction », axe ou charnière posés après la création ajoutaient leur clé en dernier ; relu, le fichier les range
+// autrement et l'empreinte du document changeait à la réouverture (un recalcul de trop). e3Edit remet l'ordre du fichier à chaque modification.
+function e3Ordre(s){
+  if(!s||!Array.isArray(s.lines))return s;
+  s.lines=s.lines.map(l=>e3LineClone(l,s.cao));
+  if(s.cao&&Array.isArray(s.ents))s.ents=s.ents.map(e=>e3cEntClone(e)||e);
+  return s;
+}
 function e3Norm(v){
   // lecture d'un fichier : ce qui est abîmé est écarté ; rien de valable = pas de clé (fichier inchangé)
   if(!Array.isArray(v))return undefined;
@@ -61298,8 +61316,7 @@ function e3Norm(v){
     vus.add(s.id);
     const pts={},ids=new Set();let seq=Math.max(1,Math.floor(+s.seq)||1);
     Object.keys(s.pts).forEach(k=>{const P=s.pts[k];if(Array.isArray(P)&&P.length===3&&P.every(c=>typeof c==='number'&&isFinite(c)))pts[k]=P.slice();});
-    const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>{
-      const q={id:l.id,a:l.a,b:l.b};if(l.aux)q.aux=true;else if(l.hinge)q.hinge=true;if(E3_AX[l.ax])q.ax=l.ax;if(typeof l.hd==='string')q.hd=l.hd;if(s.cao&&l.src&&typeof l.src==='object')q.src=JSON.parse(JSON.stringify(l.src));if(s.cao&&typeof l.rep==='string'){q.rep=l.rep;q.rs=l.rs;q.rk=l.rk;}return q;});
+    const lines=s.lines.filter(l=>l&&typeof l.id==='string'&&!ids.has(l.id)&&pts[l.a]&&pts[l.b]&&l.a!==l.b&&ids.add(l.id)).map(l=>e3LineClone(l,s.cao));
     const ents=s.cao?(Array.isArray(s.ents)?s.ents:[]).map(e3cEntClone).filter(e=>e&&!ids.has(e.id)&&e3cEntPts(e).every(p=>pts[p])&&ids.add(e.id)):[];
     Object.keys(pts).concat([...ids]).forEach(k=>{const m=/(\d+)$/.exec(k);if(m)seq=Math.max(seq,+m[1]+1);});
     const o={id:s.id,name:String(s.name||'Esquisse 3D'),visible:s.visible!==false,at:typeof s.at==='string'?s.at:null,seq,pts,lines};
@@ -61711,7 +61728,7 @@ function e3Edit(label,fn){
   const s=e3Cur();if(!s)return null;
   const c=JSON.parse(JSON.stringify(s)),r=fn(c);if(!r)return null;
   if(!e3rSuit(c))return null; // copies des répétitions (54-esquisse-3d-repetition)
-  e3Weld(c);e3RefVals(c);
+  e3Weld(c);e3RefVals(c);e3Ordre(c);
   docPushUndo(label);['seq','pts','lines','ents','rels','dims','reps'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
   c3Dirty();sk3dRedessine();renderTree();renderProps();return r;
 }
@@ -66775,8 +66792,8 @@ function occShapeOfSweep(f){
     const ax=occBinPush(bins,new occt.gp_Ax2_3(occBinPush(bins,new occt.gp_Pnt_3(w[0],w[1],w[2])),occBinPush(bins,new occt.gp_Dir_4(n.x,n.y,n.z))));
     const me=occBinPush(bins,new occt.BRepBuilderAPI_MakeEdge_8(occBinPush(bins,new occt.gp_Circ_2(ax,c.r))));
     me.Build();if(!me.IsDone())throw new Error('cercle du profil impossible');
-    const mw=occBinPush(bins,new occt.BRepBuilderAPI_MakeWire_1());mw.Add_1(me.Edge());const eC=mw.Edge();mw.Build();
-    const fil=mw.Wire();cotesDe.set(fil,[{e:eC,id:c.id}]);
+    const mw=occBinPush(bins,new occt.BRepBuilderAPI_MakeWire_1());mw.Add_1(occBinPush(bins,me.Edge()));const eC=occBinPush(bins,mw.Edge());mw.Build(); // V1.35.5 : ces trois copies du noyau restaient en mémoire à chaque calcul
+    const fil=occBinPush(bins,mw.Wire());cotesDe.set(fil,[{e:eC,id:c.id}]);
     return fil;
   };
   let shape=null;
@@ -67956,11 +67973,15 @@ function mlCoins(P,F,VF,VK){ // points intérieurs de chaque face, et point de l
 // « La peau passe par les points » : cage corrigée pas à pas jusqu'à ce que la peau touche chaque point donné
 // V1.35.1 : P0 = cage de départ (paroi d'une coque, mlDecale) ; on s'arrête alors dès que l'écart ne se réduit plus
 function mlPasse(M,P0){
-  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=(P0||T).map(p=>p.slice()),e0=Infinity;
-  for(let it=0;it<60;it++){
+  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=(P0||T).map(p=>p.slice()),e0=Infinity,eB=Infinity,PB=P;
+  // V1.35.5 : 60 tours ne suffisaient pas sur une cage allongée ou irrégulière (peau jusqu'à 0,09 mm des points) : jusqu'à 400 tours,
+  // la meilleure cage rencontrée est rendue, et on s'arrête si l'écart repart nettement à la hausse
+  for(let it=0;it<400;it++){
     const C=mlCoins(P,F,VF,VK).C;let e=0;
     const D=P.map((p,i)=>{const d=[T[i][0]-C[i][0],T[i][1]-C[i][1],T[i][2]-C[i][2]];e=Math.max(e,Math.abs(d[0]),Math.abs(d[1]),Math.abs(d[2]));return d;});
+    if(e<eB){eB=e;PB=P;}
     if(P0&&e>.98*e0)break;
+    if(e>4*eB){P=PB;break;}
     P=P.map((p,i)=>[p[0]+D[i][0],p[1]+D[i][1],p[2]+D[i][2]]);
     if(e<1e-4)break;
     e0=e;
@@ -79318,6 +79339,19 @@ function tolEpaisseur(T,b){
   T.F.forEach(q=>{if(!q.n||occDot3(q.n,b.n)>-0.9999)return;const d=-occDot3(occSub3(q.loops[0].segs[0].p[0],b.loops[0].segs[0].p[0]),b.n);if(d>0.05&&Math.abs(d-moy)<ec){ec=Math.abs(d-moy);best=d;}});
   return best&&moy/best>0.72&&moy/best<1.1?Math.round(best*1e4)/1e4:0;
 }
+// V1.35.5 : la face choisie « à plat » n'est-elle que l'épaisseur d'une pièce déjà en tôle (un chant) ? Elle tient alors tout entière
+// dans l'épaisseur e d'une grande face perpendiculaire, et elle est longue (plus de 8 e : une boîte pleine posée sur un côté ne l'est pas).
+function tolBaseChant(T,b){
+  let lg=0;const P=[];b.loops.forEach(l=>l.segs.forEach(s=>s.p.forEach(p=>P.push(p))));
+  for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++)lg=Math.max(lg,Math.hypot(...occSub3(P[i],P[j])));
+  for(const g of T.F){
+    if(g===b||!g.n||g.s.k!=='pl'||Math.abs(occDot3(g.n,b.n))>0.02)continue;
+    const e=tolEpaisseur(T,g);if(!(e>0)||lg<8*e)continue;
+    const o=g.loops[0].segs[0].p[0];
+    if(P.every(p=>{const d=-occDot3(occSub3(p,o),g.n);return d>-1e-3&&d<e*1.02+1e-3;}))return e;
+  }
+  return 0;
+}
 function tolEstChant(T,q,g,ek,ep){
   // g, voisine de q par l'arête ek, n'est-elle que l'épaisseur de la tôle (chant) ?
   const o=q.loops[0].segs[0].p[0],prof=p=>-occDot3(occSub3(p,o),q.n);
@@ -79491,6 +79525,7 @@ function tolModele(shape,o){
     if(m.base<0)throw tolErr('la face qui reste à plat n’est pas retrouvée : cliquez-la à nouveau');
     if(T.F[m.base].s.k!=='pl')throw tolErr('la face qui reste à plat doit être plane',[m.base]);
     m.mince=tolEpaisseur(T,T.F[m.base]);
+    if(!m.mince&&o.deja!==false&&tolBaseChant(T,T.F[m.base]))throw tolErr('cette face est un chant (l’épaisseur de la tôle) : cliquez une grande face de la pièce',[m.base]);
     m.deja=o.deja==null?m.mince>0:!!o.deja;
     m.ep=m.deja?(m.mince||+o.ep):+o.ep;
     if(!(m.ep>0))throw tolErr('épaisseur nulle');
@@ -112841,8 +112876,12 @@ function faoToolDims(t){
   const num=function(k,def){ const v=t&&+t[k]; return (isFinite(v)&&v>0)?{v:v,def:false}:{v:def,def:true}; };
   const tp=ctr?faoToolTipProfile(t):null;
   const lc=num('lc',ctr?faoR1(tp[tp.length-1][1]+D*0.4):(sl?faoR1(Math.max(1,D*0.12)):(thm?faoR1(Math.max(0.5,faoThMillRows(t)*((+t.p>0)?+t.p:1))):faoR1(Math.max(D*((t&&t.kind==='drill')?8:2.5),3))))); // V1.35.1 : foret — goujures de 8 × Ø (série courante), pas les 2,5 × Ø d'une fraise
-  const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):(thm?faoR1(D*0.75):D));
-  const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):(thm?faoR1(Math.max(lc.v+1,D*3)):lc.v));
+  // V1.35.5 : taraud sans dimensions saisies — col dégagé plus fin que l'avant-trou sur 4 × Ø, comme un taraud à queue renforcée
+  // (M5 : filets 12,5, col Ø3,8 jusqu'à 20, queue Ø6) ; avec le col au Ø du taraud, la queue Ø6 était signalée « dans la matière »
+  // dès que le filetage dépassait 2,5 × Ø (exemple « Perçages », taraudage M5 de 13,6 mm)
+  const tap=!!(t&&t.kind==='tap');
+  const dDeg=num('dDeg',sl?faoR1(Math.max(1,D*0.4)):((thm||tap)?faoR1(D*0.75):D));
+  const lDeg=num('lDeg',sl?faoR1(lc.v+Math.max(5,D*0.6)):(thm?faoR1(Math.max(lc.v+1,D*3)):(tap?faoR1(Math.max(lc.v+1,D*4)):lc.v)));
   const QS=[6,8,10,12,16,20,25,32]; // queues standard (mm)
   const dB=sl?dDeg.v:D; // queue d'une 3 tailles : au moins le col, pas le disque
   // V1.35.1 : foret et alésoir — queue cylindrique du Ø de l'outil (la queue standard au-dessus, Ø8 pour un foret Ø6,6,

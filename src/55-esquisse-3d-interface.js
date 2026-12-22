@@ -84,7 +84,7 @@ function e3Edit(label,fn){
   const s=e3Cur();if(!s)return null;
   const c=JSON.parse(JSON.stringify(s)),r=fn(c);if(!r)return null;
   if(!e3rSuit(c))return null; // copies des répétitions (54-esquisse-3d-repetition)
-  e3Weld(c);e3RefVals(c);
+  e3Weld(c);e3RefVals(c);e3Ordre(c);
   docPushUndo(label);['seq','pts','lines','ents','rels','dims','reps'].forEach(k=>{if(c[k]!==undefined)s[k]=c[k];else delete s[k];});
   c3Dirty();sk3dRedessine();renderTree();renderProps();return r;
 }

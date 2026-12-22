@@ -242,9 +242,9 @@ function asmPatStart(ids,type){
   ids=(ids||[]).filter(id=>owner.occ.some(o=>o.id===id&&!o.pat));
   if(!ids.length){try{faceEl.textContent='Répétition : sélectionnez d’abord une ou plusieurs occurrences (une instance de répétition ne se répète pas : modifiez sa répétition).';}catch(e){}return false;}
   try{asmMeasStop(true);}catch(e){}
-  asmPush('répétition');
-  const p=asmPatNew(owner,ids,type);if(!p){asmUndoStack.pop();return false;}
-  asmPatEd={owner:owner.id,pat:p.id,before:null};
+  const redo=asmGestePush('répétition'); // V1.35.5 : ce qu'on pouvait rétablir revient si la répétition est abandonnée
+  const p=asmPatNew(owner,ids,type);if(!p){asmGesteRendu(redo);return false;}
+  asmPatEd={owner:owner.id,pat:p.id,before:null,redo};
   asmResolve();asmNotify();
   try{faceEl.textContent='Répétition de '+ids.length+' occurrence(s) : type, direction, quantité et pas dans le panneau (aperçu en direct) · ✓ OK pour garder · Échap pour annuler.';}catch(e){}
   return p;
@@ -264,8 +264,8 @@ function asmRibbonPattern(){
 function asmPatEdit(ownerId,pid){
   const o=asmComp(ownerId),p=o&&(o.pats||[]).find(q=>q.id===pid);if(!p)return false;
   try{asmMeasStop(true);}catch(e){}
-  asmPush('modifier « '+(p.name||'répétition')+' »');
-  asmPatEd={owner:o.id,pat:p.id,before:JSON.stringify(o.pats)};
+  const redo=asmGestePush('modifier « '+(p.name||'répétition')+' »');
+  asmPatEd={owner:o.id,pat:p.id,before:JSON.stringify(o.pats),redo};
   if(p.src.length){asmLot=p.src.slice();asmSelId=p.src[p.src.length-1];} // sources en surbrillance (V0.95.4)
   try{asmDraw();renderTree();renderProps();}catch(e){}
   return true;
@@ -292,14 +292,14 @@ function asmPatSet(fn){
 function asmPatOk(){
   try{pgPickStop();}catch(e){}
   const E=asmPatEd,o=E&&asmComp(E.owner);asmPatEd=null;
-  if(E&&E.before!=null&&o&&JSON.stringify(o.pats)===E.before)asmUndoStack.pop(); // rien changé : pas d'étape
+  if(E&&E.before!=null&&o&&JSON.stringify(o.pats)===E.before)asmGesteRendu(E.redo); // rien changé : pas d'étape, et le rétablir d'avant revient (V1.35.5)
   try{renderTree();renderProps();}catch(e){}
 }
 function asmPatCancel(){
   try{pgPickStop();}catch(e){}
   if(!asmPatEd)return;
-  asmPatEd=null;
-  if(asmUndo())asmRedoStack.pop(); // l'état d'avant l'édition, sans rien à rétablir
+  const redo=asmPatEd.redo;asmPatEd=null;
+  if(asmUndo()){asmRedoStack.pop();if(redo&&redo.length&&!asmRedoStack.length)asmRedoStack.push(...redo);} // l'état d'avant l'édition ; ce qu'on pouvait rétablir avant revient (V1.35.5)
   asmNotify();
   try{faceEl.textContent='Répétition annulée.';}catch(e){}
 }

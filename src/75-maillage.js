@@ -160,11 +160,15 @@ function mlCoins(P,F,VF,VK){ // points intérieurs de chaque face, et point de l
 // « La peau passe par les points » : cage corrigée pas à pas jusqu'à ce que la peau touche chaque point donné
 // V1.35.1 : P0 = cage de départ (paroi d'une coque, mlDecale) ; on s'arrête alors dès que l'écart ne se réduit plus
 function mlPasse(M,P0){
-  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=(P0||T).map(p=>p.slice()),e0=Infinity;
-  for(let it=0;it<60;it++){
+  const{F,K}=M,T=M.P,{VF,VK}=mlVoisins(T,F,K);let P=(P0||T).map(p=>p.slice()),e0=Infinity,eB=Infinity,PB=P;
+  // V1.35.5 : 60 tours ne suffisaient pas sur une cage allongée ou irrégulière (peau jusqu'à 0,09 mm des points) : jusqu'à 400 tours,
+  // la meilleure cage rencontrée est rendue, et on s'arrête si l'écart repart nettement à la hausse
+  for(let it=0;it<400;it++){
     const C=mlCoins(P,F,VF,VK).C;let e=0;
     const D=P.map((p,i)=>{const d=[T[i][0]-C[i][0],T[i][1]-C[i][1],T[i][2]-C[i][2]];e=Math.max(e,Math.abs(d[0]),Math.abs(d[1]),Math.abs(d[2]));return d;});
+    if(e<eB){eB=e;PB=P;}
     if(P0&&e>.98*e0)break;
+    if(e>4*eB){P=PB;break;}
     P=P.map((p,i)=>[p[0]+D[i][0],p[1]+D[i][1],p[2]+D[i][2]]);
     if(e<1e-4)break;
     e0=e;

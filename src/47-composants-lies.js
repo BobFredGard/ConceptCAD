@@ -316,12 +316,12 @@ async function asmLinkInsert(h,txt,name){
   }
   const ref=await asmLinkRef(h);
   const base=mffBase(name);
-  asmPush('lier « '+base+' »',[owner.id]);
+  const redoLien=asmGestePush('lier « '+base+' »',[owner.id]); // V1.35.5 : lien refusé → le rétablir d'avant revient
   const L={id:uid('cp'),kind:'comp',name:base,doc:asmEmptyDoc(base),occ:[],link:{rel:ref.rel,key:ref.key,name,sig:'',base:'',map:{},srcRoot:null}};
   {const P=asmLinkOwner(owner);if(P)L.of=P.id;}
   asm.comps.push(L);
   try{await asmLinkLoad(L,txt);}
-  catch(e){asm.comps=asm.comps.filter(c=>c!==L&&c.of!==L.id);asmUndoStack.pop();alert('Lien impossible : '+(e&&e.message||e));return null;}
+  catch(e){asm.comps=asm.comps.filter(c=>c!==L&&c.of!==L.id);asmGesteRendu(redoLien);alert('Lien impossible : '+(e&&e.message||e));return null;}
   let dx=0;try{const box=new THREE.Box3();asmSceneGet().getObjectByName('asmOcc').traverse(m=>{if(m.isMesh)box.expandByObject(m);});if(!box.isEmpty())dx=box.max.x+20;}catch(e){}
   const o=asmNewOccObj(L.id,base+':1',{o:[dx,0,0],x:[1,0,0],y:[0,1,0],z:[0,0,1]});owner.occ.push(o);
   try{await asmCacheFill(asmLinkMembers(L));}catch(e){}

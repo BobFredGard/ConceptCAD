@@ -5769,6 +5769,7 @@ pas la place de plier {} : réduisez le rayon ou l'épaisseur	no room to bend {}
 contour trop petit pour ce pli : réduisez le rayon ou l'épaisseur	outline too small for this bend: reduce the radius or the thickness
 la face qui reste à plat n'est pas retrouvée : cliquez-la à nouveau	the face that stays flat is not found: click it again
 la face qui reste à plat doit être plane	the face that stays flat must be planar
+cette face est un chant (l'épaisseur de la tôle) : cliquez une grande face de la pièce	this face is an edge face (the sheet thickness): click a large face of the part
 épaisseur nulle	zero thickness
 la face qui reste à plat ne peut pas être ouverte	the face that stays flat cannot be open
 les dents demandent un jeu : 0,2 mm le plus souvent	the tabs need a clearance: 0.2 mm most often

@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1129 versions**, de `2026-09-28b` à `V1.35.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1130 versions**, de `2026-09-28b` à `V1.35.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13286,3 +13286,18 @@ Fred : « Il faudrait, pour ne pas perdre de temps, attaquer l'usinage par la pa
 - SIRAP-14-002 (fraise torique Ø20 R2, avalant) : 70,0 → 68,7 min, coupe 75,4 → 73,8 m, demi-tours sur place 227 → 123, 257 remontées inchangées, contrôle de la pièce : aucune entaille.
 - Seules les ébauches réglées sur ce mode sont à régénérer ; les autres parcours ne changent pas. Le Trochoïdal habituel ne change pas.
 - Fichiers : 88-fao-90-ebauche3d, 88-fao-50-caches-dispatch, 88-fao-80-interface, 02-langue-en ; test_fao_paroi_passage ; manuel FAO, README.
+
+## V1.35.5 - Grande passe de vérification, fin : les petits points laissés ouverts (22/12/2026)
+
+Fred : « Oui, corrige ».
+
+- Annuler, grosse pièce : après une modification de paramètre recalculée en fond (31, `rebuildEdit`), le premier Ctrl+Z n'annulait que les projections réécrites à la fin du calcul ; il fallait appuyer deux fois. Cause : le filet d'annulation prend l'étape 300 ms après le geste, le calcul de fond écrit dans le document bien après. Correctif : `fondFinir` relève l'étape en attente puis fait rejoindre à l'état de référence ce que son rejeu écrit. Trouvé en cherchant pourquoi l'essai navigateur modif-barre échouait sous charge.
+- Essai navigateur modif-barre : il modifiait le paramètre avant la fin de l'ouverture (sous charge, le recalcul d'ouverture n'avait pas commencé après 2 s) ; il attend maintenant la pièce à jour et contrôle le chemin réel (recalcul de fond : bandeau vu, écran vivant, une seule étape d'annulation). 8 sur 8 à quatre pages, 2 échecs sur 6 avant.
+- Assemblage : une répétition ouverte puis abandonnée (Échap), rouverte puis fermée sans rien changer, ou un lien refusé, ne font plus perdre ce que Ctrl+Y pouvait rétablir (`asmGestePush` / `asmGesteRendu`, comme attraper en V1.35.1).
+- Esquisse 3D : « construction », axe ou charnière posés après la création d'un trait, d'un cercle ou d'une spline ajoutaient leur clé en dernier ; relu, le fichier les range autrement et l'empreinte du document changeait à la réouverture (un recalcul de trop). `e3Edit` remet l'ordre du fichier à chaque modification (`e3Ordre`, `e3LineClone`).
+- Balayage d'un profil rond : trois objets du noyau (arête, arête du fil, fil) restaient en mémoire à chaque calcul ; ils sont rendus avec le reste.
+- Maillage, « la peau passe par les points » : 60 tours d'ajustement ne suffisaient pas sur une cage allongée ou irrégulière (peau jusqu'à 0,09 mm des points) ; jusqu'à 400 tours, arrêt si l'écart repart à la hausse, meilleure cage rendue. `FORMES_VER` 2026-12-22-001 : les pièces gardées sont recalculées une fois à la première ouverture.
+- Tôlerie : un chant (l'épaisseur de la tôle) cliqué comme face à plat d'une pièce déjà en tôle donnait « pas la place de plier cette face » ; message clair : « cette face est un chant (l'épaisseur de la tôle) : cliquez une grande face de la pièce » (`tolBaseChant` ; une boîte pleine posée sur un petit côté reste acceptée). Traduit.
+- Usinage : un taraud sans dimensions saisies avait un col du Ø du taraud sur 2,5 × Ø puis la queue standard au-dessus (M5 : Ø6), signalée « dans la matière » dès que le filetage dépassait 12,5 mm. Il a la forme d'un taraud à queue renforcée : col de 0,75 × Ø jusqu'à 4 × Ø. `npm run surete` : exemple « Perçages » 15 sur 15, plus aucune alerte sur les exemples.
+- Tests : test_composants_repetitions, test_esquisse3d_relecture, test_maillage, test_tolerie, test_fao_outils ; essai navigateur modif-barre.
+- Laissé ouvert : brut « résultat d'un posage » plus grossier sans carte graphique sous la même empreinte (toujours côté matière).

@@ -223,8 +223,8 @@ function occShapeOfSweep(f){
     const ax=occBinPush(bins,new occt.gp_Ax2_3(occBinPush(bins,new occt.gp_Pnt_3(w[0],w[1],w[2])),occBinPush(bins,new occt.gp_Dir_4(n.x,n.y,n.z))));
     const me=occBinPush(bins,new occt.BRepBuilderAPI_MakeEdge_8(occBinPush(bins,new occt.gp_Circ_2(ax,c.r))));
     me.Build();if(!me.IsDone())throw new Error('cercle du profil impossible');
-    const mw=occBinPush(bins,new occt.BRepBuilderAPI_MakeWire_1());mw.Add_1(me.Edge());const eC=mw.Edge();mw.Build();
-    const fil=mw.Wire();cotesDe.set(fil,[{e:eC,id:c.id}]);
+    const mw=occBinPush(bins,new occt.BRepBuilderAPI_MakeWire_1());mw.Add_1(occBinPush(bins,me.Edge()));const eC=occBinPush(bins,mw.Edge());mw.Build(); // V1.35.5 : ces trois copies du noyau restaient en mémoire à chaque calcul
+    const fil=occBinPush(bins,mw.Wire());cotesDe.set(fil,[{e:eC,id:c.id}]);
     return fil;
   };
   let shape=null;
