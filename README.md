@@ -4,7 +4,7 @@
 
 *Also in English: click the **FR / EN** button at the top right of the app.*
 
-[![▶ Lancer ConceptCAD dans le navigateur](https://img.shields.io/badge/%E2%96%B6%20Lancer%20ConceptCAD-dans%20le%20navigateur-2ea44f?style=for-the-badge)](https://bobfredgard.github.io/ConceptCAD/)
+<img width="3840" height="3240" alt="1" src="https://github.com/user-attachments/assets/e00ddd64-ab90-471a-9af4-16695fe8a17c" />
 
 [![⬇ Version autonome, sans Internet](https://img.shields.io/badge/%E2%AC%87%20Version%20autonome-sans%20Internet-1f6feb?style=for-the-badge)](https://www.dropbox.com/scl/fi/sne7f5a9y8dr659b2xrow/ConceptCAD-autonome.html?rlkey=fgd0w1r5816ake50vxtd4fnuj&dl=0)
 [![⬇ Application Windows](https://img.shields.io/badge/%E2%AC%87%20Application-Windows-1f6feb?style=for-the-badge)](https://github.com/BobFredGard/ConceptCAD/releases/latest/download/ConceptCAD-Windows-setup.exe)
