@@ -43,6 +43,7 @@ function faoOpSig(op){
   // seules les ébauches qui en ont (Fond 0, finir le fond, finition liée) sont à régénérer
   if(op&&op.type==='rough3d'&&(op.finDe||op.finitFond||!(faoRA(op).axial>1e-9)))o._fondV=1;
   if(faoContourFinAutre(op))o._finAutre=1; // contour : la finition part dans l'opération liée (autre fraise)
+  if(faoTrochFinAutre(op))o._finAutre=1; // V1.35.9 : trochoïdal, idem
   if(op&&!op.finDe&&!faoParoisOn(op)){ delete o.finTrous; delete o.finPaliers; } // V1.5.3 / V1.5.4 : réglages de la finition seulement
   if(Array.isArray(op&&op.protect)&&op.protect.length)o._redV=3; // 2026-10-22-006 : volume « devant » borné (peau du corps-brut, hauteur de la face)
   // V0.99.20 : finition en crêtes constantes refaite (lissage 3D, couture façon Fusion) —
@@ -229,6 +230,8 @@ function faoOpMovesKey(op,job){
     // la première entrée part du brut (faoBrutDessus). Marque absente sinon : les parcours calculés
     // avec un surfaçage avant, ou sur un brut à hauteur, gardent leur clé (PARCOURS_VER inchangé).
     if(op&&(op.type==='troch'||op.type==='pocketisl')&&faoBrutDessus(op,job)>+op.ztop+0.01)dep=['depuis-brut',dep];
+    // V1.35.9 : finition du trochoïdal par une autre fraise — dépend de la fraise des boucles (ce qu'elles ont vidé)
+    if(op&&op.type==='troch'&&op.finDe){ const e=faoTrochEb(op,job); dep=['troch-fin',e?[e.D,e.radial,e.pas,e.fin]:0,dep]; }
     // V1.35.2 : géodésique — ses descentes en rapide s'arrêtent au-dessus de la matière laissée par les opérations
     // d'avant (faoPlongeesSurBrut) : elle en dépend même hors « brut restant ». Seules ces opérations sont à refaire.
     if(op&&op.type==='geodesic'){ let rd=null; if(!faoRestOn(op)){ try{ rd=faoRestDep(op,job); }catch(e){ rd=null; } } dep=['plongee-brut',rd,dep]; }

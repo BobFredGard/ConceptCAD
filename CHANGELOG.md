@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1133 versions**, de `2026-09-28b` à `V1.35.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1134 versions**, de `2026-09-28b` à `V1.35.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13329,3 +13329,17 @@ Deux livraisons arrêtées le 22/12 par test_suppression_face_worker (ci:full 53
 - Cause : l'étape 4 (« worker relancé, face ordinaire ») supprimait la face de rang 0 de Cavité Usinage, qui demande 7 à 8 s de noyau, à la limite des 8 s par essai (`DEL_ESSAI_S`). Sous la charge de ci:full, le calcul du worker ou celui de référence dépassait la limite, et les deux résultats ne se ressemblaient plus (113 faces contre 112).
 - Correctif (essai seulement) : l'étape 4 supprime le 2e cylindre (0,5 s). Mesuré : cylindres de rang 2, 3, 6, 7 en 0,4 à 0,6 s.
 - Aucun changement du programme.
+
+## V1.35.9 - Trochoïdal : onglet Finition (parois, fond, fraise de finition) (22/12/2026)
+
+Fred : « FAO : Trochoïdal -> ajout onglet Finition et tout ce qui va avec, nouvelle fraise ou pas, surépaisseur etc... », puis « Fond aussi ».
+
+- Avant : la fiche n'avait que la case « Finir les parois » et « Laissé par les boucles », au milieu de l'onglet Passes ; un seul tour, toujours avec la fraise des boucles, et rien pour le fond.
+- Onglet **Finition** de la fiche Trochoïdal : finir les parois (épaisseur laissée, nombre de tours, paliers en Z), finir le fond (épaisseur laissée, pas des tours), fraise de finition (même fraise ou une autre), surépaisseurs qui restent à la fin (parois, fond).
+- Fond : les boucles s'arrêtent au-dessus du fond ; il est repris à la cote par des tours qui s'élargissent du milieu vers les parois, avec une descente en pente le long du premier tour (jamais de plongée droite), puis les parois sont finies.
+- Autre fraise : les boucles s'arrêtent aux épaisseurs laissées et une opération « Finition du trochoïdal » est tenue juste après (changement d'outil, vitesses et temps à elle), comme la « Finition du contour ». Elle déduit ce qui est déjà vidé de la fraise et des réglages des boucles, sans les recalculer.
+- Dès que le fond est à finir, que des paliers sont saisis ou qu'une autre fraise est choisie : toutes les boucles d'abord, la finition ensuite. Sinon, comme avant : un tour après chaque passe en Z des boucles.
+- Les Trochoïdaux existants gardent leur parcours à l'identique (comparé au bit près, ancien fichier contre nouveau) : rien à régénérer, PARCOURS_VER inchangé.
+- Textes traduits en anglais.
+- Test : test_fao_trochoidale_finition (matière simulée en hauteur : poche finie fond et parois, aucune plongée droite, aucun rapide dans la matière, pièce intacte ; même fraise, autre fraise plus petite ou plus grosse, rainure qui traverse le brut ; opération liée, clé, fiche), inscrit dans run.cjs et run-fast.cjs.
+- Fichiers : 89-fao-trochoidale, 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-80-interface, 02-langue-en ; manuel FAO, README.

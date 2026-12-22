@@ -6146,7 +6146,7 @@ Outil de l'opération, vitesse de rotation et avances. Grisé = valeur de la fic
 Où usiner : tout le brut, un rectangle, des arêtes du modèle ou une esquisse — et ce qu'il faut épargner	Where to machine: the whole stock, a rectangle, model edges or a sketch — and what to spare
 Dégagement, Retrait, puis Haut et Bas de la zone usinée : chacun depuis le brut, le modèle ou une face cliquée, plus un décalage	Clearance, Retract, then Top and Bottom of the machined zone: each from the stock, the model or a clicked face, plus an offset
 Descente par niveau, pas latéral et manière de vider	Stepdown per level, stepover and how to clear
-Finition des parois (et du fond en ébauche 3D), et la fraise qui la fait	Finishing of the walls (and of the floor in 3D roughing), and the cutter that does it
+Finition des parois et du fond, et la fraise qui la fait	Finishing of the walls and of the floor, and the cutter that does it
 Comment l'outil entre dans la matière	How the tool enters the material
 Surépaisseur laissée pour l'opération suivante (mm) ; ébauche 3D, finition et géodésique : brut de départ (celui du posage, ou le brut restant après les opérations précédentes)	Stock to leave for the next operation (mm); 3D roughing, finishing and geodesic: starting stock (the setup stock, or the rest stock after the previous operations)
 Ponts de matière pour tenir la pièce en détourage traversant	Material bridges to hold the part in through cutting
@@ -11857,4 +11857,29 @@ Pièce peinte en aplats puis repassée au feutre : feutre noir, ou bande dessin�
 Cartoon	Cartoon
 Feutre noir — sombre	Black marker — dark
 Bande dessinée — sombre	Comic book — dark
+Finition du trochoïdal	Trochoidal finishing
+Finition du trochoïdal {} -> {}	Trochoidal finishing {} -> {}
+Fraise de finition du trochoïdal	Trochoidal finishing cutter
+Retirer cette opération : la finition se fait avec la fraise du trochoïdal	Remove this operation: finishing is done with the trochoidal cutter
+Faite après le trochoïdal{}, avec cette fraise : le fond à sa cote, par des tours qui s'élargissent du milieu vers les parois, puis les parois à la cote ({} tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition	Done after the trochoidal{}, with this cutter: the floor to size, by turns widening from the middle to the walls, then the walls to size ({} turn(s)). Zone, heights, stock to leave: set in the trochoidal, Finishing tab
+Faite après le trochoïdal{}, avec cette fraise : le fond à sa cote, par des tours qui s'élargissent du milieu vers les parois. Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition	Done after the trochoidal{}, with this cutter: the floor to size, by turns widening from the middle to the walls. Zone, heights, stock to leave: set in the trochoidal, Finishing tab
+Faite après le trochoïdal{}, avec cette fraise : les parois à la cote ({} tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition	Done after the trochoidal{}, with this cutter: the walls to size ({} turn(s)). Zone, heights, stock to leave: set in the trochoidal, Finishing tab
+Après les boucles, un tour le long des parois à la cote : il efface les petites crêtes laissées entre deux boucles. Décochée : les boucles vont jusqu'à la cote (crêtes laissées)	After the loops, one turn along the walls to size: it removes the small scallops left between two loops. Unchecked: the loops go to size (scallops left)
+Tours	Turns
+Nombre de tours de finition des parois : l'épaisseur laissée par les boucles est partagée entre eux, le dernier est à la cote. 1 = un seul tour	Number of wall finishing turns: the stock left by the loops is shared between them, the last one is to size. 1 = a single turn
+Nombre de passes en Z de la finition des parois, entre le Haut et le Bas : 1 = un tour à pleine hauteur, 2 = mi-hauteur puis le fond… 0 ou vide = valeur proposée : après chaque passe en Z des boucles ; avec une autre fraise, 2 × son Ø au plus par palier. Une valeur saisie : toutes les boucles d'abord, la finition ensuite	Number of Z passes of the wall finishing, between Top and Bottom: 1 = one full-height turn, 2 = mid-height then the floor… 0 or empty = suggested value: after each Z pass of the loops; with another cutter, at most 2 × its Ø per step. With a value entered: all the loops first, finishing afterwards
+proposé : 2 × Ø au plus	suggested: 2 × Ø at most
+proposé : comme les boucles	suggested: same as the loops
+Les boucles s'arrêtent un peu au-dessus du fond ; la finition le reprend ensuite à la cote, par des tours qui s'élargissent du milieu vers les parois, avant de finir les parois. Décochée : les boucles vont jusqu'au fond	The loops stop slightly above the floor; finishing then takes it to size, by turns widening from the middle to the walls, before finishing the walls. Unchecked: the loops go down to the floor
+Épaisseur que les boucles laissent au fond (mm) : la finition du fond l'enlève. 0 = le fond est fait par les boucles	Stock the loops leave on the floor (mm): floor finishing removes it. 0 = the floor is done by the loops
+Pas du fond	Floor stepover
+Écart entre deux tours de la finition du fond (mm). Proposé : 60 % du plat de la fraise qui fait la finition ; jamais plus de 90 %. 0 ou vide = valeur proposée	Distance between two turns of the floor finishing (mm). Suggested: 60 % of the flat of the finishing cutter; never more than 90 %. 0 or empty = suggested value
+Fraise de finition : une autre fraise fait la finition dans une opération « Finition du trochoïdal », juste après celle-ci (changement d'outil). Même fraise : la finition se fait dans cette opération	Finishing cutter: another cutter does the finishing in a “Trochoidal finishing” operation, right after this one (tool change). Same cutter: finishing is done in this operation
+Les boucles s'arrêtent aux épaisseurs laissées ; cette fraise fait ensuite le fond, puis les parois : opération suivante de la liste	The loops stop at the stock left; this cutter then does the floor, then the walls: next operation in the list
+Les boucles s'arrêtent à l'épaisseur laissée au fond ; cette fraise fait ensuite le fond : opération suivante de la liste	The loops stop at the stock left on the floor; this cutter then does the floor: next operation in the list
+Les boucles s'arrêtent à l'épaisseur laissée aux parois ; cette fraise fait ensuite les parois : opération suivante de la liste	The loops stop at the stock left on the walls; this cutter then does the walls: next operation in the list
+Reste à la fin · Parois	Left at the end · Walls
+Surépaisseur laissée sur les parois à la fin de l'opération, finition comprise (mm). 0 = parois à la cote	Stock left on the walls at the end of the operation, finishing included (mm). 0 = walls to size
+Surépaisseur laissée au fond à la fin de l'opération, finition comprise (mm). 0 = fond à la cote	Stock left on the floor at the end of the operation, finishing included (mm). 0 = floor to size
+{} tour(s) de finition du fond	{} floor finishing turn(s)
 `;

@@ -1107,6 +1107,7 @@ function faoOpAutoLabel(op){
     rough3d:'Ébauche 3D',geofinish:'Finition 3D',geodesic:'Géodésique'}[op.type]||op.type;
   if(op.type==='rough3d'&&op.finDe)return 'Finition de l’ébauche'; // V1.5.1 : opération liée
   if(op.type==='contour'&&op.finDe)return 'Finition du contour'; // liée à un Contour
+  if(op.type==='troch'&&op.finDe)return 'Finition du trochoïdal'; // V1.35.9 : liée à un Trochoïdal
   if(op.type==='chamfer'&&op.auto)return op.chaModele===false?'Ébavurage':'Chanfreins auto'; // V1.6.3
   if(op.g3&&FAO_G3_NOMS[op.g3]&&op.type===(op.g3==='eb'||op.g3==='rep'?'rough3d':'geofinish'))return FAO_G3_NOMS[op.g3]; // V1.5.7 : gamme 3D
   if(op.type==='geofinish'&&op.traj==='parois')return 'Finition parois'; // V1.5.26
@@ -1430,7 +1431,7 @@ const FAO_TAB_HELP={
   'Zone':'Où usiner : tout le brut, un rectangle, des arêtes du modèle ou une esquisse — et ce qu’il faut épargner.',
   'Hauteurs':'Dégagement, Retrait, puis Haut et Bas de la zone usinée : chacun depuis le brut, le modèle ou une face cliquée, plus un décalage.',
   'Passes':'Descente par niveau, pas latéral et manière de vider.',
-  'Finition':'Finition des parois (et du fond en ébauche 3D), et la fraise qui la fait.',
+  'Finition':'Finition des parois et du fond, et la fraise qui la fait.',
   'Entrées':'Comment l’outil entre dans la matière.',
   'Matière':'Surépaisseur laissée pour l’opération suivante (mm) ; ébauche 3D, finition et géodésique : brut de départ (celui du posage, ou le brut restant après les opérations précédentes).',
   'Attaches':'Ponts de matière pour tenir la pièce en détourage traversant.'};
@@ -1551,14 +1552,14 @@ function faoFinCardElement(setup,op,i){
   const d=faoCard();
   if(op.on===false)d.style.opacity='0.55';
   const P=(setup.ops||[]).find(function(o){ return o&&o.id===op.finDe; });
-  const ct=op.type==='contour';
+  const ct=op.type==='contour',tr=op.type==='troch';
   const r=faoRow();
   const tt=document.createElement('span');
   tt.className='fao-opnum';
   tt.textContent=(i+1)+'. ↳ '+faoOpShortLabel(op); // V1.5.20 : nom choisi
   r.appendChild(tt);
   r.appendChild(faoSel(faoToolOpts(setup),op.toolId,function(v){ if(P)P.finTool=v; op.toolId=v; delete op.cut; faoFinSync(setup); },
-    ct?'Fraise de finition du contour':'Fraise de finition de l’ébauche 3D'));
+    ct?'Fraise de finition du contour':(tr?'Fraise de finition du trochoïdal':'Fraise de finition de l’ébauche 3D')));
   if(faoEnCours(op))r.appendChild(faoHorlogeEl('Parcours de cette opération en cours de calcul…')); // V1.5.2
   else if(op.stale===true){
     const w=document.createElement('span');
@@ -1568,12 +1569,17 @@ function faoFinCardElement(setup,op,i){
     w.onclick=function(){ faoRegenOpStream(setup.id,op.id); };
     r.appendChild(w);
   }
-  r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },ct?'Retirer cette opération : la finition se fait avec la fraise du contour':'Retirer la finition de l’ébauche (plus de fraise de finition)'));
+  r.appendChild(faoMini('✕',function(){ if(P)delete P.finTool; faoFinSync(setup); },ct?'Retirer cette opération : la finition se fait avec la fraise du contour':tr?'Retirer cette opération : la finition se fait avec la fraise du trochoïdal':'Retirer la finition de l’ébauche (plus de fraise de finition)'));
   d.appendChild(r);
   d.appendChild(faoOpNomRow(op)); // V1.5.20
   const pi=P?(setup.ops.indexOf(P)+1):0;
   if(ct)d.appendChild(faoHelp('Faite après le contour'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour à pleine hauteur, qui enlève la surépaisseur'+
     (P&&+P.fin>0?' de '+String(+P.fin).replace('.',',')+' mm':'')+'. Profil, hauteurs, entrées : se règlent dans le contour.'));
+  else if(tr){const Ct=faoTrCfg(P||op,10,+op.ztop-+op.zbot);
+    const np=pi?' n° '+pi:'';
+    if(Ct.fond>0&&Ct.finPass)d.appendChild(faoHelp('Faite après le trochoïdal'+np+', avec cette fraise : le fond à sa cote, par des tours qui s’élargissent du milieu vers les parois, puis les parois à la cote ('+Ct.finN+' tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition.'));
+    else if(Ct.fond>0)d.appendChild(faoHelp('Faite après le trochoïdal'+np+', avec cette fraise : le fond à sa cote, par des tours qui s’élargissent du milieu vers les parois. Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition.'));
+    else d.appendChild(faoHelp('Faite après le trochoïdal'+np+', avec cette fraise : les parois à la cote ('+Ct.finN+' tour(s)). Zone, hauteurs, surépaisseurs : se règlent dans le trochoïdal, onglet Finition.'));}
   else d.appendChild(faoHelp('Faite après l’ébauche'+(pi?' n° '+pi:'')+', avec cette fraise : un seul tour des parois à chaque fond'+
     (op.finFond?', et le fond à sa cote (l’ébauche en a laissé)':' (fond déjà usiné à la cote par l’ébauche)')+
     ', matière laissée 0. Zone, hauteurs, entrées : ceux de l’ébauche — se règlent dans l’ébauche.'));
