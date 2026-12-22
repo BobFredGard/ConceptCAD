@@ -6,7 +6,9 @@
 //  2. section défectueuse (bords qui se rejoignent à 1e-7 près, segments nuls, horizontaux) : même réponse ;
 //  3. l'index n'est bâti qu'après quelques questions au même tableau, et refait si le tableau grandit ;
 //  4. petite section, valeurs non finies : lecture complète, même réponse ;
-//  5. l'index répond bien plus vite sur une grande section (garde-fou large : 5 fois).
+//  5. l'index répond bien plus vite sur une grande section (garde-fou large : 5 fois) ;
+//  6. V1.35.15 — faoScanIntervals (intervalles de matière d'une ligne) : mêmes intervalles, au nombre près, que
+//     la lecture complète (faoScanIntervals0), lignes quelconques, sur un sommet, hors de la section, non finies.
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
 const {ctx}=loadApp();
@@ -95,7 +97,45 @@ const r=vm.runInContext(`(function(){
     att(a===b,'5 : '+a+' oui en lecture complète, '+b+' avec l’index');
     att(gain>5,'5 : index seulement '+gain.toFixed(1)+' fois plus rapide ('+t0+' ms contre '+t1.toFixed(1)+' ms)');
   }
-  return {ATT:ATT,gain:gain};
+  // 6. intervalles d'une ligne de balayage
+  let gainI=0;
+  {
+    const memes=function(segs,nom,ys){
+      let n=0;
+      ys.forEach(function(y){
+        const a=JSON.stringify(faoScanIntervals(segs,y)),b=JSON.stringify(faoScanIntervals0(segs,y));
+        if(b!=='[]')n++;
+        att(a===b,nom+' : ligne y = '+y+' : index '+a.slice(0,80)+', lecture complète '+b.slice(0,80));
+      });
+      return n;
+    };
+    for(let essai=0;essai<4;essai++){
+      const L=[boucle(0,0,80+20*rnd(),400+Math.floor(900*rnd()),0.08)];
+      for(let k=0;k<5;k++)L.push(boucle(-40+80*rnd(),-40+80*rnd(),3+6*rnd(),60,0.05));
+      L.push([[100,-20],[160,-20],[160,20],[100,20]]);
+      const segs=segsDe(L),ys=[];
+      for(let k=0;k<600;k++)ys.push(-130+260*rnd());
+      for(let k=0;k<200;k++){const s=segs[Math.floor(rnd()*segs.length)];ys.push(s[1]);ys.push(s[1]+1e-7*(rnd()-0.5));}
+      ys.push(-20,20,-500,500,0);
+      const n=memes(segs,'6 : section '+essai,ys);
+      att(n>300,'6 : essai sans intérêt ('+n+' lignes avec matière)');
+      att(typeof faoSliceHitCache.get(segs)==='object','6 : index absent après '+ys.length+' lignes');
+    }
+    const e1=5+0.5e-7,e2=5+1.5e-7;
+    const segs=[[0,0,10,0],[10,0,10,e1],[10,e2,10,10],[10,10,0,10],[0,10,0,e2],[0,e1,0,0]];
+    for(let k=0;k<80;k++){const x=20+k,y=3+0.1*k;segs.push([x,y,x,y]);segs.push([x,y,x+0.5,y]);segs.push([x,y,x+0.5,y+0.4]);segs.push([x+0.5,y+0.4,x,y]);}
+    memes(segs,'6 : section défectueuse',[5,e1,e2,5+1e-7,5-1e-7,0,10,2.5,3,3.1,3.4,7.05,11.3,-1,NaN,1/0,-1/0]);
+    const I=faoScanIntervals(segs,5);
+    att(I.length===1&&Math.abs(I[0][0])<1e-6&&Math.abs(I[0][1]-10)<1e-6,'6 : intervalles à y = 5 : '+JSON.stringify(I));
+    const G=segsDe([boucle(0,0,150,12000,0.05)]),Q=[];for(let k=0;k<1500;k++)Q.push(-160+320*rnd());
+    for(let k=0;k<10;k++)faoScanIntervals(G,0);
+    let t=Date.now();for(let k=0;k<Q.length;k++)faoScanIntervals0(G,Q[k]);
+    const t0=Date.now()-t;t=Date.now();
+    for(let tour=0;tour<20;tour++)for(let k=0;k<Q.length;k++)faoScanIntervals(G,Q[k]);
+    const t1=(Date.now()-t)/20;gainI=t0/Math.max(t1,0.01);
+    att(gainI>5,'6 : index seulement '+gainI.toFixed(1)+' fois plus rapide ('+t0+' ms contre '+t1.toFixed(1)+' ms)');
+  }
+  return {ATT:ATT,gain:gain,gainI:gainI};
 })()`,ctx);
 if(r.ATT.length){console.log('KO :\n - '+r.ATT.join('\n - '));process.exit(1);}
-console.log('OK index de faoSliceHit (mêmes réponses que la lecture complète ; '+Math.round(r.gain)+' fois plus rapide sur une grande section)');
+console.log('OK index de faoSliceHit et de faoScanIntervals (mêmes réponses que la lecture complète ; '+Math.round(r.gain)+' et '+Math.round(r.gainI)+' fois plus rapide sur une grande section)');

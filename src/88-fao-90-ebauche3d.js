@@ -163,6 +163,33 @@ function faoSliceZ(mesh,z){
   return segs;
 }
 function faoScanIntervals(segs,y){
+  // V1.35.15 : mêmes intervalles que faoScanIntervals0 (lecture complète, ci-dessous), mais les
+  // croisements ne sont cherchés que dans la bande en Y de la ligne (index de faoSliceHit). Mesure
+  // sur une pièce à poches adaptatives : 13 s des 36 s de l'ébauche 3D se passaient ici, chaque
+  // ligne de balayage relisant tous les segments de la section. Les abscisses sont triées ensuite :
+  // l'ordre de lecture ne compte pas.
+  const I=isFinite(y)?faoSliceHitIdxPour(segs):null;
+  if(!I)return faoScanIntervals0(segs,y);
+  const rDeb=I.rDeb,rSeg=I.rSeg,ny=I.ny;
+  let yy=y,xs=[];
+  for(let essai=0;essai<4;essai++){
+    yy=y+[0,1e-4,-1e-4,3e-4][essai];xs=[];const Y=faoScanY(yy);
+    let j=Math.floor((yy-I.y0)/I.c);
+    if(j<0)j=0; else if(j>ny-1)j=ny-1;
+    for(let q=rDeb[j],fin=rDeb[j+1];q<fin;q++){
+      const s=segs[rSeg[q]];
+      if(faoScanCut(s[1],s[3],Y))xs.push(faoScanX(s[0],s[1],s[2],s[3],yy));
+    }
+    if(!(xs.length%2))break;
+  }
+  xs.sort(function(a,b){return a-b;});
+  const out=[];
+  for(let i=0;i+1<xs.length;i+=2){
+    if(xs[i+1]-xs[i]>1e-7)out.push([xs[i],xs[i+1]]);
+  }
+  return out;
+}
+function faoScanIntervals0(segs,y){
   // Ligne Y -> intervalles matière [xa,xb] (règle impair, tol 1e-7).
   // Décalage epsilon : une ligne passant EXACTEMENT par des sommets de section
   // compterait chaque contact double et annulerait les paires (cas systématique
@@ -276,17 +303,23 @@ function faoSliceHitIdx(segs){
   }
   return {N:N,x0:x0,y0:y0,c:c,nx:nx,ny:ny,cDeb:cDeb,cSeg:cSeg,rDeb:rDeb,rSeg:rSeg};
 }
-function faoSliceHit(segs,cx,cy,clear){
-  // Le disque de dégagement [clear] autour du point touche-t-il la section ?
+function faoSliceHitIdxPour(segs){
+  // Index du tableau, ou null tant qu'il ne sert pas : petite section, premières questions,
+  // valeurs non finies. Partagé par faoSliceHit et faoScanIntervals (V1.35.15).
   const N=segs.length;
-  if(!faoSliceHitCache||N<FAO_SLICE_HIT_MIN||!isFinite(cx)||!isFinite(cy))return faoSliceHit0(segs,cx,cy,clear);
+  if(!faoSliceHitCache||N<FAO_SLICE_HIT_MIN)return null;
   let I=faoSliceHitCache.get(segs);
-  if(I===undefined||(I!==null&&typeof I==='object'&&I.N!==N)){ I=1; faoSliceHitCache.set(segs,I); return faoSliceHit0(segs,cx,cy,clear); }
+  if(I===undefined||(I!==null&&typeof I==='object'&&I.N!==N)){ faoSliceHitCache.set(segs,1); return null; }
   if(typeof I==='number'){
-    if(I<FAO_SLICE_HIT_APRES){ faoSliceHitCache.set(segs,I+1); return faoSliceHit0(segs,cx,cy,clear); }
+    if(I<FAO_SLICE_HIT_APRES){ faoSliceHitCache.set(segs,I+1); return null; }
     I=faoSliceHitIdx(segs); faoSliceHitCache.set(segs,I);
   }
-  if(I===null)return faoSliceHit0(segs,cx,cy,clear);
+  return I;
+}
+function faoSliceHit(segs,cx,cy,clear){
+  // Le disque de dégagement [clear] autour du point touche-t-il la section ?
+  const I=(isFinite(cx)&&isFinite(cy))?faoSliceHitIdxPour(segs):null;
+  if(!I)return faoSliceHit0(segs,cx,cy,clear);
   const c=I.c,nx=I.nx,ny=I.ny;
   if(clear>0){ // sinon aucune distance n'est « < clear »
     if(!isFinite(clear))return faoSliceHit0(segs,cx,cy,clear);

@@ -15,11 +15,11 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.35.14** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.35.15** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.35.14 : mesurer et corriger, sur les parois et sur le fond** — au Contour, au Trochoïdal, à l'Ébauche 3D et à la Poche adaptative : après la première passe de finition, **le programme s'arrête**, vous mesurez, vous entrez l'écart dans une variable de la machine, et les passes suivantes en tiennent compte. **Une variable pour les parois, une autre pour le fond**. Et le dernier tour de la **Poche adaptative** finit bien toute la paroi ([FAO](docs/manuel/fao.md)).
 >
-> **V1.35.13 : ébauche 3D deux fois plus courte à calculer** — sur une grande pièce, 74 → 38 s, avec exactement le même parcours ([FAO](docs/manuel/fao.md)).
+> **V1.35.13 et V1.35.15 : ébauche 3D deux fois plus courte à calculer** — « Tout régénérer » sur une grande pièce : 100 → 47 s, avec exactement les mêmes parcours ([FAO](docs/manuel/fao.md)).
 >
 > **V1.35.12 : un seul onglet Finition** — le même pour le Contour, le Trochoïdal, l'Ébauche 3D et la Poche adaptative : ébauche puis finition, ou l'une des deux ; la fraise de finition ; puis **les parois et le fond, chacun avec son nombre de passes et l'épaisseur par passe**. L'ébauche laisse d'elle-même ce qu'il faut ([FAO](docs/manuel/fao.md)).
 >

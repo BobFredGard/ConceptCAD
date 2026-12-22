@@ -376,10 +376,21 @@ function faoWkPrec(op,job){
   }
   return r;
 }
+let FAO_WK_COUCHES_TORIQUE=false;
 function faoWkNivNb(op,job){
   // V0.99.72 : workers de couches pour une ébauche 3D (0 : calcul d'un seul tenant)
   if(!op||op.type!=='rough3d')return 0;
   if(op.finDe&&op.finR!==undefined)return 0; // V1.35.12 : plusieurs passes de finition = plusieurs calculs à la suite (faoFin3DIt)
+  // V1.35.15 (Fred, 22/12 : « dans Fusion l'ébauche 3D est faite sur 24 cœurs », puis « Oui, vas-y »
+  // pour le partage entre les cœurs) : fraise torique ou boule → un seul calcul. Mesuré sur cinq
+  // ébauches, parcours identiques des deux façons : avec ces fraises chaque couche refait toute la
+  // préparation commune (surface d'outil, descentes sur le brut) pour un seul niveau, et le calcul
+  // d'un seul tenant est 1,5 à 2 fois plus court (20 s contre 37, 7 contre 13, 4 contre 10). La
+  // même ébauche avec une fraise plate gagne au contraire à être répartie (24 → 12 s, 7 → 5,5 s) :
+  // le travail est alors dans les niveaux. FAO_WK_COUCHES_TORIQUE remet l'ancien partage (essais).
+  if(!FAO_WK_COUCHES_TORIQUE){
+    try{ if(faoToolEffCr(faoToolById(job,op.toolId))>1e-3)return 0; }catch(e){}
+  }
   const c=faoWkNbCoeurs();
   if(c<3)return 0;
   const ap=+op.ap,H=(+op.ztop)-(+op.zbot);

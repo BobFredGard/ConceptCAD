@@ -31,6 +31,11 @@ const vm=require('vm');
     job.ops=[ebauche('r1'),ebauche('r2'),finition('f1'),finition('f2'),finition('f3')];
     const nC=faoWkNivNb(job.ops[0],job);
     att(nC===8,'ébauche 3D découpée en 8 couches sur 24 cœurs : '+nC);
+    // V1.35.15 : fraise torique ou boule → un seul calcul (les couches y font perdre du temps) ; fraise plate → couches
+    const jobT={id:'s2',tools:[{id:'TP',kind:'flat',d:10,cornerR:0},{id:'TT',kind:'bull',d:20,cornerR:2},{id:'TB',kind:'ball',d:6},{id:'T0',kind:'bull',d:20,cornerR:0}]};
+    const nv=function(t){ return faoWkNivNb({id:'x',type:'rough3d',ap:1,ztop:20,zbot:0,toolId:t},jobT); };
+    att(nv('TP')===8&&nv('TT')===0&&nv('TB')===0&&nv('T0')===8,'couches par fraise : plate '+nv('TP')+', torique '+nv('TT')+', boule '+nv('TB')+', torique de rayon nul '+nv('T0'));
+    FAO_WK_COUCHES_TORIQUE=true; att(nv('TT')===8,'ancien partage remis : torique '+nv('TT')); FAO_WK_COUCHES_TORIQUE=false;
     // poids : type de calcul + 4 × maillages envoyés (3 Mo ici)
     const pR=faoWkPoids(job.ops[0],job,CORPS),pC=faoWkPoids(job.ops[0],job,CORPS,{n:8,i:0}),pF=faoWkPoids(job.ops[2],job,CORPS);
     att(pR===FAO_WK_POIDS.rough3d+12&&pC===FAO_WK_POIDS.couche+12&&pF===FAO_WK_POIDS.geofinish+12,'poids ébauche '+pR+', couche '+pC+', finition '+pF);

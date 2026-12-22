@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1139 versions**, de `2026-09-28b` à `V1.35.14` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1140 versions**, de `2026-09-28b` à `V1.35.15` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13402,3 +13402,15 @@ Fred : « ou faire une finition avec M1 ou M0 activé, du coup, il me faut minim
 - **Corrigé, Poche adaptative** : le dernier tour des parois de la finition n'en parcourait qu'un tiers environ sur la poche d'essai — il tombe pile sur le bord choisi, qui sert de limite, et l'arrondi de calcul le coupait. **Recalculez ces finitions** si elles ont été faites avant.
 - Ébauche 3D et Poche adaptative : plus de piqûre isolée dans un coin pendant les passes de parois ; le côté de la matière est lu sur la géométrie (le tour peut être fait de morceaux dans les deux sens).
 - Fichiers : 88-fao-10-etat, 88-fao-50-caches-dispatch, 88-fao-60-postprocesseurs, 88-fao-90-ebauche3d, 89-fao-contour, 89-fao-trochoidale, 89-fao-finition-onglet ; test_fao_mesure_fond.
+
+## V1.35.15 - Ébauche 3D : « Tout régénérer » deux fois plus court, couches seulement quand elles rapportent (22/12/2026)
+
+Fred, après la V1.35.13 : « Oui, vas-y » pour le partage de l'ébauche entre les cœurs.
+
+- **Mesure**, cinq ébauches 3D de quatre pièces, machine au calme, un seul calcul contre le partage par couches (parcours identiques des deux façons) : fraise torique 20 s contre 37, 7 contre 13, 4 contre 10 ; fraise plate 24 s contre 12, 20 contre 11. Ni le nombre de niveaux (6 ou 29) ni le mode (escargot, anneaux) ne changent le sens ; la fraise, si : la même ébauche passée de torique à plate gagne à être répartie (7,3 → 5,5 s), et de plate à torique y perd (5,2 → 8,0 s).
+- **Cause** : avec une fraise torique ou boule, chaque couche refait toute la préparation commune (surface d'outil, descentes sur le brut, appels à la carte graphique) pour un seul niveau, et l'assemblage ne va pas plus vite qu'un calcul entier. Avec une fraise plate, le travail est dans les niveaux.
+- **Correctif 1** (`faoWkNivNb`) : fraise torique ou boule → un seul calcul ; fraise plate → couches, comme avant. `FAO_WK_COUCHES_TORIQUE` remet l'ancien partage pour un essai.
+- **Correctif 2** (`faoScanIntervals`) : les intervalles de matière d'une ligne de balayage ne relisent plus toute la section, seulement la bande en Y de la ligne (index de la V1.35.13, partagé : `faoSliceHitIdxPour`). Sur une pièce à fraise plate, 13 s des 36 s de l'ébauche étaient là. Mêmes intervalles : les abscisses sont triées après lecture. Lecture complète gardée (`faoScanIntervals0`).
+- **Résultat**, « Tout régénérer » depuis la V1.35.12, tous parcours identiques (8 et 5 parcours comparés) : grande pièce à fraise torique 100 → 47 s ; pièce à fraise plate 29 → 22 s. Ébauche seule : torique 74 → 20 s, plate 38 → 24 s dans un seul calcul et 17 → 12 s par couches. Pas de changement de `CACHE_VER`.
+- **Non expliqué** : un essai, fait pendant que les tests d'une autre session chargeaient la machine et avec une profondeur de passe changée par le banc de mesure, a rendu un parcours différent (719 mouvements au lieu de 313). Refait quatre fois au calme (ancien et nouveau programme, avec et sans carte graphique) : toujours 313.
+- Fichiers : 88-fao-58-multicoeur, 88-fao-90-ebauche3d ; test_fao_slice_hit_index (intervalles), test_fao_budget_workers (couches selon la fraise).
