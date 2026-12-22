@@ -415,6 +415,7 @@ const SUITES = [
   "test_reprise_livraison", // livraison reprise : seulement les essais rouges ou modifiés
   "test_mac_mini", // application Mac fabriquée sur le Mac mini, GitHub en secours
   "test_fao_apercu_apres_modif", // réglage modifié : panneau d'abord, tracés redessinés ensuite et seulement s'ils ont changé
+  "test_fao_quatre_points", // vérification du 22/12 : début de programme CYCLE800, angle de départ corrigé, ancienne ébauche, correction maxi
   "test_derivee",
   "test_mini_liste_parametres",
   "test_soustraction_faces_tangentes",

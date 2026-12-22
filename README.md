@@ -15,8 +15,10 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.38.8** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.38.9** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
+> **V1.38.9 : programme Siemens et contrôle de cote** — en plan incliné, la broche ne redescend plus au début du programme avant le premier outil ; la correction mesurée suit bien les deux parois de l'angle de départ d'un contour fermé.
+>
 > **V1.38.6 et V1.38.8 : flèches d'entrée et de sortie sur les parcours** — deux flèches 3D par opération : vers le bas quand l'outil descend au début, vers le haut quand il la quitte, de la couleur de leur trait ; dans la simulation, chaque trait a une couleur nette ([FAO](docs/manuel/fao.md#simulation-32-et-g-code)).
 >
 > **V1.38.7 : les réglages d'usinage répondent tout de suite** — dans l'onglet Finition comme ailleurs, le panneau s'affiche avant le redessin des tracés. Correction d'un défaut des V1.38.2 à V1.38.4 : une finition liée à une ébauche 3D calculée avec ces versions est à régénérer.

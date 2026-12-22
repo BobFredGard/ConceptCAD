@@ -458,7 +458,9 @@ function faoFinRegle(op,bloc,v){
 }
 // Ébauche 3D : réglage d'avant (finition mêlée à l'ébauche) ou aucune finition → opération liée, même fraise
 function faoFinNeuf(op,c){
-  if(op.finTool||op.finMeme)return;
+  // V1.38.9 : fichier d'avant qui a une fraise de finition ET l'ancienne finition par la fraise d'ébauche — l'onglet ne montre
+  // que la première ; dès qu'on y touche, l'ancien réglage caché s'en va (il revenait tout seul quand on décochait tout)
+  if(op.finTool||op.finMeme){ ['finitParois','finitN','finitProf','finitFond'].forEach(function(k){ delete op[k]; }); return; }
   op.finMeme=true;
   if(!c.murs.on)op.finMurs=false; else if(c.murs.n>1)op.finMurN=c.murs.n;
   if(!c.fond.on)op.finFd=false;

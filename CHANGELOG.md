@@ -8,7 +8,11 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1154 versions**, de `2026-09-28b` à `V1.38.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1155 versions**, de `2026-09-28b` à `V1.38.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+
+
+
+**1151 versions**, de `2026-09-28b` à `V1.38.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 **1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
@@ -13559,3 +13563,13 @@ Fred : « Il y a trop de flèche, en fait, je veut juste une flèche quand l'out
 - **Deux flèches par opération** : la première descente d'avant la coupe et la dernière remontée d'après la coupe, de la couleur de leur trait. Plus rien aux entrées, remontées et débourrages intermédiaires. Même règle dans l'aperçu, au survol et dans la simulation ; chaque copie d'une répétition a ses deux flèches.
 - Dessin seulement : aucun parcours ni programme changé.
 - Fichiers : 88-fao-62-fleches ; test_fao_fleches.
+
+## V1.38.9 - Les quatre points de la vérification réglés (22/12/2026)
+
+Fred : « Maintenant, on règle les 4 points plus haut ». Un test rouge d'abord pour chacun (test_fao_quatre_points).
+
+- **Programme Siemens en CYCLE800 : plus de descente en Z seul au début.** Après le dégagement machine et la remise à plat du plan, une ligne `G0 Z` (plan de sécurité) faisait redescendre la broche à l'endroit du dégagement, avec l'outil encore en place, avant le premier changement d'outil. Elle n'est plus écrite sur les machines à CYCLE800 ; la première approche de chaque outil reste en deux temps (X Y en haut, puis Z). Machines sans CYCLE800 : ligne de sécurité gardée. **Le programme exporté change (une ligne en moins en tête).**
+- **Contrôle de cote d'un tour fermé qui démarre dans un angle** : le point de départ et le point d'arrivée, qui sont le même angle, n'étaient corrigés que selon une des deux parois. Avec une correction négative (enlever moins), la plongée se faisait à la cote nominale de la paroi voisine : marque de la valeur de la correction. Ils suivent maintenant la bissectrice des deux parois, comme les autres angles (`faoCtrlPlan`). Aucun parcours à régénérer : seul le programme exporté change.
+- **Ancienne Ébauche 3D ayant une fraise de finition ET la finition des parois par la fraise d'ébauche** : « Ébauche uniquement » change maintenant la clé du parcours (il pouvait resservir avec les tours de paroi) ; dès qu'on touche l'onglet Finition, l'ancien réglage qu'il ne montre pas est retiré (il revenait quand on décochait Parois et Fond).
+- **Correction maxi** : pour une finition 3D avec mesure du fond, la changer périme le parcours (elle sert à repérer les pieds de paroi). Valeur d'origine 0,3 : rien à régénérer.
+- Fichiers : 88-fao-60-postprocesseurs, 88-fao-50-caches-dispatch, 88-fao-10-etat ; test_fao_quatre_points.

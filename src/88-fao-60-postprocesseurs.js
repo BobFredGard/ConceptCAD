@@ -160,6 +160,23 @@ function faoCtrlPlan(moves,prev0,lim){
         else kv[v]=[(na[0]+nb[0])/d,(na[1]+nb[1])/d];
       }else if(nb)kv[v]=nb; else if(na)kv[v]=na;
     }
+    // V1.38.9 : tour FERMÉ qui démarre dans un angle — le départ et l'arrivée sont le même point, entre la dernière
+    // paroi et la première : bissectrice des deux, comme tout autre angle (avant : départ corrigé selon la première
+    // paroi seulement → plongée à la cote nominale de la paroi voisine, marque de la valeur d'une correction négative)
+    {
+      let qa=0,qb=0;
+      for(let q=1;q<=n&&!qa;q++)if(seg[q]&&seg[q].body)qa=q;
+      for(let q=n;q>=1&&!qb;q--)if(seg[q]&&seg[q].body)qb=q;
+      const libre=function(a,b){ for(let q=a;q<=b;q++)if(seg[q])return false; return true; }; // aucun déplacement dans le plan
+      if(qa&&qb>qa&&libre(1,qa-1)&&libre(qb+1,n)&&Math.hypot(+pts[qa-1].x-pts[qb].x,+pts[qa-1].y-pts[qb].y)<1e-6){
+        const na=seg[qb].nB,nb=seg[qa].nA,d=1+na[0]*nb[0]+na[1]*nb[1];
+        if(d>=0.08){
+          const bis=[(na[0]+nb[0])/d,(na[1]+nb[1])/d];
+          for(let q=0;q<qa;q++)kv[q]=bis;
+          for(let q=qb;q<=n;q++)kv[q]=bis;
+        }
+      }
+    }
     // entrées et sorties : déplacées d'un bloc avec le bout de paroi qu'elles touchent
     let v=0;
     while(v<=n){
@@ -386,7 +403,11 @@ function faoPost(job,postId){
      });
     });
   }
-  nc('G0 Z'+faoFmtXYZ(safe-oz)); // plan de sécurité : Z seul avant tout déplacement XY
+  // V1.38.9 (vérification du 22/12, Fred : « on règle les 4 points ») : en CYCLE800 la broche vient d'être dégagée en haut
+  // (retrait machine de la fiche) ; cette ligne la faisait REDESCENDRE en Z seul au plan de sécurité, à l'endroit du
+  // dégagement, avec l'outil encore en broche, avant le premier changement d'outil. La première approche de chaque
+  // outil se fait déjà en deux temps (X Y en haut, puis Z).
+  if(!c800)nc('G0 Z'+faoFmtXYZ(safe-oz)); // plan de sécurité : Z seul avant tout déplacement XY
   let qi=0, prev=null, wcsCur=wcs;
   // 2026-10-16-020 : orientation 3+2 PAR OPÉRATION (repère propre de l'opération) ;
   // l'ancien 3+2 du posage reste l'orientation par défaut.
