@@ -1,6 +1,6 @@
 // FAO — FLÈCHES d'entrée et de sortie des parcours (V1.38.6, src/88-fao-62-fleches.js).
 // 1. suite écrite à la main : une flèche par descente / montée, bon sens, couleur du trait ;
-// 2. débourrages, finition 3D, zone, sortie orange du survol, axe incliné ;
+// 2. deux flèches seulement par opération (début, fin), zone, sortie orange du survol, axe incliné ;
 // 3. simulation : flèches repérées par la longueur parcourue, fenêtre du trait.
 const {loadApp}=require('./appvm.cjs');
 const vm=require('vm');
@@ -30,10 +30,6 @@ const vm=require('vm');
     "att(dit(faoFlechesListe(faoFlechesPoints(Q),{}))==='haut:magenta'&&faoSegSplit(Q,null).ret.length===6,'remontée après un arc : magenta');",
     "const Z=faoFlechesListe([{r:1,x:0,y:0,z:9},{r:0,ent:1,x:5,y:0,z:0},{r:0,ent:1,x:80,y:0,z:0},{r:0,x:90,y:0,z:0}],{});",
     "att(Z.length===1&&Z[0].p[2]===4.5,'flèche à mi-hauteur, même avec un long bout à plat (vu '+Z[0].p+')');",
-    // passe de finition 3D sur une paroi droite : ni entrée ni sortie
-    "const G=[{r:0,x:0,y:0,z:10},{r:0,x:5,y:0,z:10},{r:0,x:5,y:0,z:0},{r:0,x:9,y:0,z:0},{r:0,x:9,y:0,z:10},{r:0,x:14,y:0,z:10}];",
-    "att(faoFlechesListe(G,{surf:true}).length===0,'finition 3D : pas de flèche dans une passe');",
-    "att(dit(faoFlechesListe(G,{}))==='bas:vert','contour par niveaux : plongée fléchée');",
     // sortie du survol (orange) en montant
     "const O=faoFlechesListe([{r:0,x:0,y:0,z:0},{r:0,x:9,y:0,z:0},{r:0,ent:1,x:10,y:1,z:2},{r:1,x:10,y:1,z:9}],{sor:0xff9f0a});",
     "att(O.length===2&&O[0].col===0xff9f0a&&O[0].d[2]===1,'survol : sortie orange vers le haut');",
@@ -42,16 +38,22 @@ const vm=require('vm');
     // axe incliné : « bas » suit l'outil
     "const I=faoFlechesListe([{r:1,x:30,y:0,z:0},{r:1,x:5,y:0,z:0},{r:0,ent:1,x:-1,y:0,z:0},{r:0,x:-1,y:9,z:0},{r:1,x:30,y:9,z:0}],{axe:[1,0,0]});",
     "att(I.length===3&&I[0].d[0]===-1&&I[1].d[0]===-1&&I[2].d[0]===1,'3+2 : sens le long de l\\'outil');",
-    // débourrages : flèches superposées réduites à une par couleur et par sens
-    "const D=[{r:1,x:0,y:0,z:5}];for(let z=1;z<=6;z++){D.push({r:0,x:0,y:0,z:-z});D.push({r:1,x:0,y:0,z:5});D.push({r:1,x:0,y:0,z:-z+0.5});}",
-    "const DL=faoFlechesListe(D,{}),DT=faoFlechesTri(DL,25);",
-    "att(DL.length>12&&DT.length<=6,'débourrages : '+DL.length+' -> '+DT.length);",
+    // une flèche à la descente du début, une à la remontée de la fin, rien entre les deux
+    "const E=L=>dit(faoFlechesBouts(faoFlechesListe(L,{})));",
+    "att(E(P)==='bas:jaune haut:magenta','opération : '+E(P));",
+    "const FB=faoFlechesBouts(F);att(FB[0]===F[0]&&FB[1]===F[6],'la première descente et la dernière montée');",
+    "const D=[{r:1,x:0,y:0,z:5}];for(let z=1;z<=6;z++){D.push({r:0,x:0,y:0,z:-z});D.push({r:1,x:0,y:0,z:5});}",
+    "att(E(D)==='bas:vert haut:magenta','perçage débourré : '+E(D));",
+    "att(E(P.slice(2))==='haut:magenta','départ dans la coupe : pas de descente fléchée ('+E(P.slice(2))+')');",
+    "att(E(P.slice(0,11))==='bas:jaune','fin dans la coupe : pas de montée fléchée ('+E(P.slice(0,11))+')');",
     // simulation
     "const lens=[0];for(let i=1;i<P.length;i++)lens.push(lens[i-1]+Math.hypot(P[i].x-P[i-1].x,P[i].y-P[i-1].y,P[i].z-P[i-1].z));",
     "const S=faoFlechesListe(P,{lens});",
     "att(S.length===7&&S[0].at===22.5&&S.every((f,i)=>!i||f.at>S[i-1].at),'simulation : rangées dans l\\'ordre du parcours');",
     "const saut=lens.slice();for(let i=5;i<saut.length;i++)saut[i]-=20;",
     "att(faoFlechesListe(P,{lens:saut}).length===7,'saut entre deux opérations sans effet sur les flèches');",
+    "const po=P.map((q,i)=>i<5?1:2),SB=faoFlechesBouts(S,i=>po[i]);",
+    "att(dit(SB)==='bas:jaune haut:magenta bas:jaune haut:magenta','simulation : deux flèches par opération ('+dit(SB)+')');",
     "const u={lo:{value:0},hi:{value:0}};",
     "faoViewerFlechesSuit({lens,fleches:{children:[{material:{uniforms:u}}]}},1,{i:2,f:0.5});",
     "att(u.lo.value===45&&u.hi.value===62,'simulation : même fenêtre que le trait (vu '+u.lo.value+' à '+u.hi.value+')');",

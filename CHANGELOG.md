@@ -8,9 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1153 versions**, de `2026-09-28b` à `V1.38.7` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
-
-**1151 versions**, de `2026-09-28b` à `V1.38.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1154 versions**, de `2026-09-28b` à `V1.38.8` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 **1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
@@ -13553,3 +13551,11 @@ Fred : « Tu feras une grosse passe/vérif sur tout ce qui a été fait aujourd'
 - **Livraison** : envoi au Mac mini réessayé une fois (vu le 22/12 : premier envoi refusé sans message), code de sortie de git archive et de ssh contrôlés, suivi de la fabrication lancée à part par numéro de processus ET heure.
 - **Relevé, non corrigé (à décider par Fred)** : début d'un programme Siemens en plan incliné, descente en Z seule au plan de dégagement avant le premier changement d'outil (ancien) ; contrôle de cote d'un contour fermé, correction négative : point de plongée à la cote nominale dans l'angle de départ ; ancienne Ébauche 3D avec fraise de finition ET finition des parois par la fraise d'ébauche : « Ébauche uniquement » hors de la clé de parcours ; correction maxi hors de la clé.
 - Fichiers : 88-fao-90-ebauche3d, 88-fao-58-multicoeur, 88-fao-59-carte-graphique, 88-fao-80-interface, tools/mac-mini.cjs, tools/livrer.cjs ; test_fao_ebauche_couches, test_fao_budget_workers, test_fao_apercu_apres_modif.
+
+## V1.38.8 - Parcours FAO : deux flèches par opération (22/12/2026)
+
+Fred : « Il y a trop de flèche, en fait, je veut juste une flèche quand l'outil descend au début de l'opération et quand il quitte l'opération, pas entre !!! »
+
+- **Deux flèches par opération** : la première descente d'avant la coupe et la dernière remontée d'après la coupe, de la couleur de leur trait. Plus rien aux entrées, remontées et débourrages intermédiaires. Même règle dans l'aperçu, au survol et dans la simulation ; chaque copie d'une répétition a ses deux flèches.
+- Dessin seulement : aucun parcours ni programme changé.
+- Fichiers : 88-fao-62-fleches ; test_fao_fleches.

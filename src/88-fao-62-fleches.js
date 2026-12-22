@@ -5,7 +5,7 @@
    - vers le BAS : approche rapide qui descend (jaune), plongée / rampe / hélice (verte) ;
    - vers le HAUT : remontée rapide (magenta), dégagement en avance (couleur de son trait).
    « Bas » et « haut » suivent l'axe de l'outil (opérations inclinées 3+2 comprises).
-   Une flèche par descente ou montée, au milieu de son trait. Taille constante à l'écran,
+   Deux par opération : à la descente du début et à la remontée de la fin (V1.38.8), au milieu du trait. Taille constante à l'écran,
    bornée en mm pour ne pas couvrir la pièce vue de loin. Aperçu, survol de l'arbre et
    simulation (la flèche y suit le bout de trait gardé derrière la fraise).
    Dessin seulement : aucun parcours ni programme n'en dépend. */
@@ -27,9 +27,10 @@ function faoFlechesPoints(moves){
 }
 function faoFlechesListe(P,o){
   /* Pur (sans scène). P : points {x,y,z,r,ent,g0,lk,tr,ax?} ; le segment i va de P[i-1] à P[i].
-     o : {axe:[x,y,z]|null, clip, sor:couleur des sorties|undefined, surf:finition 3D (bool ou i=>bool),
+     o : {axe:[x,y,z]|null, clip, sor:couleur des sorties|undefined,
           lens:longueurs cumulées (simulation : une longueur nulle = saut entre opérations)}
-     -> [{p:[x,y,z], d:[x,y,z] (sens de la flèche), s (1 monte, -1 descend), h (mm montés ou descendus), col, at}] */
+     Toutes les descentes et montées, dans l'ordre ; faoFlechesBouts ne garde que les deux bouts.
+     -> [{i, j (segments i à j-1), p:[x,y,z], d:[x,y,z] (sens de la flèche), s (1 monte, -1 descend), h (mm montés ou descendus), col, at}] */
   o=o||{};
   const out=[], n=P.length, S=new Array(n), EPS=1e-6;
   for(let i=1;i<n;i++){
@@ -47,9 +48,8 @@ function faoFlechesListe(P,o){
     }else if(b.ent||(vz&&dz<-1e-9&&!b.tr)){ k='ent'; col=FAO_COL_ENTREE; }
     else if(b.tr||b.stay){ k='lia'; col=FAO_COL_ENTREE; }
     else{ k='cut'; col=FAO_COL_COUPE; if(droit)s=dh>0?1:-1; }
-    S[i]={k:k,col:col,s:s,dh:dh,L:L,A:A,lab:!!b.ent};
+    S[i]={k:k,col:col,s:s,dh:dh,L:L,A:A};
   }
-  const surf=function(i){ return typeof o.surf==='function'?o.surf(i):!!o.surf; };
   const libre=function(i){ return i<1||i>=n||S[i].k==='libre'||S[i].k==='saut'; };
   const poser=function(i,j,s,h,col){ // segments i..j-1, sens s
     // à mi-HAUTEUR (pas à mi-longueur : le tour à plat d'une hélice la ferait descendre au fond)
@@ -61,16 +61,15 @@ function faoFlechesListe(P,o){
       o.clip(p[0],p[1],p[2],b.x,b.y,b.z,function(){ vu=true; });
       if(!vu)return;
     }
-    out.push({p:p,d:[A[0]*s,A[1]*s,A[2]*s],s:s,h:h,col:col,at:o.lens?o.lens[q-1]+f*(o.lens[q]-o.lens[q-1]):0});
+    out.push({i:i,j:j,p:p,d:[A[0]*s,A[1]*s,A[2]*s],s:s,h:h,col:col,at:o.lens?o.lens[q-1]+f*(o.lens[q]-o.lens[q-1]):0});
   };
   for(let i=1;i<n;){
     const T=S[i];
     let j=i+1;
     if(T.k==='ent'){ // plongée, rampe, hélice : la suite entière compte pour une entrée (ou une sortie)
-      let h=T.dh, lab=T.lab;
-      while(j<n&&S[j].k==='ent'){ h+=S[j].dh; lab=lab||S[j].lab; j++; }
-      // finition 3D : une passe qui descend le long d'une paroi droite n'est pas une entrée
-      if(Math.abs(h)>=0.05&&(lab||!surf(i)||libre(i-1))){
+      let h=T.dh;
+      while(j<n&&S[j].k==='ent'){ h+=S[j].dh; j++; }
+      if(Math.abs(h)>=0.05){
         let q=j; while(q<n&&S[q].k==='cut'&&S[q].s>0)q++;
         const sortie=i>1&&S[i-1].k==='cut'&&(q>=n||S[q].k!=='cut');
         poser(i,j,h>0?1:-1,Math.abs(h),sortie&&o.sor!==undefined?o.sor:T.col);
@@ -83,6 +82,7 @@ function faoFlechesListe(P,o){
     }
     i=j;
   }
+  out.segs=S;
   return out;
 }
 function faoFlechesMax(P){
@@ -93,15 +93,27 @@ function faoFlechesMax(P){
   });
   return isFinite(x0)?Math.max(3,Math.min(25,Math.hypot(x1-x0,y1-y0,z1-z0)*0.04)):8;
 }
-function faoFlechesTri(F,maxi){
-  // Flèches de même couleur et même sens au même endroit (débourrages d'un perçage, passes
-  // voisines d'une finition) : une seule gardée, la plus longue descente ou montée.
-  const vu=new Set(), c=Math.max(1e-3,maxi*0.75);
-  return F.slice().sort(function(a,b){ return b.h-a.h; }).filter(function(f){
-    const k=f.col+'|'+f.d.map(Math.round).join()+'|'+f.p.map(function(v){ return Math.round(v/c); }).join();
-    if(vu.has(k))return false;
-    vu.add(k); return true;
-  });
+function faoFlechesBouts(F,opDe){
+  /* V1.38.8 (Fred : « juste une flèche quand l'outil descend au début de l'opération et quand il
+     quitte l'opération, pas entre ») : par opération, la première descente d'avant la coupe et la
+     dernière montée d'après. opDe(i) : opération du point i (simulation, tout le posage à la suite). */
+  const S=F.segs, n=S.length, out=[]; let k=0;
+  for(let a=1;a<n;){
+    let b=a+1; // segments a..b-1 : une exécution d'une opération
+    while(b<n&&S[b].k!=='saut'&&(!opDe||opDe(b)===opDe(a)))b++;
+    let c0=b, c1=a-1;
+    for(let i=a;i<b;i++)if(S[i].k==='cut'){ if(c0===b)c0=i; c1=i; }
+    let bas=null, haut=null;
+    for(;k<F.length&&F[k].i<b;k++){
+      const f=F[k];
+      if(f.s<0){ if(!bas&&f.i<=c0)bas=f; haut=null; }       // redescend : ce n'était pas la sortie
+      else haut=f.j>c1?f:null;
+    }
+    if(bas)out.push(bas);
+    if(haut)out.push(haut);
+    a=b;
+  }
+  return out;
 }
 function faoFlecheForme(){
   // Flèche unité le long de +Z, de -0,5 à 0,5 : tige puis pointe -> {pos, nrm} (triangles).
@@ -179,10 +191,8 @@ function faoFlechesOp(op,job,moves,clip,sor){
   // Flèches d'une opération (aperçu, survol) -> {F, maxi}
   const P=faoFlechesPoints(moves), maxi=faoFlechesMax(P);
   let axe=null; try{ const fr=faoOpFrame(job,op); axe=fr?fr.rel.Z.slice():null; }catch(e){}
-  const F=faoFlechesListe(P,{axe:axe,clip:clip,sor:sor,surf:faoFlechesSurf(op)});
-  return {F:faoFlechesTri(F,maxi),maxi:maxi};
+  return {F:faoFlechesBouts(faoFlechesListe(P,{axe:axe,clip:clip,sor:sor})),maxi:maxi};
 }
-function faoFlechesSurf(op){ return !!op&&(op.type==='geofinish'||op.type==='geodesic'); }
 function faoPrevFleches(group,op,job,moves,clip){
   // Aperçu : le bouton « Rapides » estompe ou masque aussi les flèches des rapides.
   try{
@@ -196,7 +206,7 @@ function faoPrevFleches(group,op,job,moves,clip){
 function faoViewerFlechesCreate(vw){
   // Simulation : toutes les flèches du posage, montrées au fur et à mesure (faoViewerFlechesSuit).
   try{
-    const F=faoFlechesListe(vw.pts,{lens:vw.lens,surf:function(i){ return faoFlechesSurf(vw.po&&vw.po[i]); }});
+    const F=faoFlechesBouts(faoFlechesListe(vw.pts,{lens:vw.lens}),function(i){ return vw.po&&vw.po[i]; });
     if(!F.length)return null;
     const g=new THREE.Group(); g.name='faoViewerFleches';
     faoFlechesAjoute(g,F,faoFlechesMax(vw.pts));
