@@ -15,10 +15,13 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.38.9** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.38.10** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
 > **V1.38.9 : programme Siemens et contrôle de cote** — en plan incliné, la broche ne redescend plus au début du programme avant le premier outil ; la correction mesurée suit bien les deux parois de l'angle de départ d'un contour fermé.
->
+
+<details>
+<summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
+
 > **V1.38.6 et V1.38.8 : flèches d'entrée et de sortie sur les parcours** — deux flèches 3D par opération : vers le bas quand l'outil descend au début, vers le haut quand il la quitte, de la couleur de leur trait ; dans la simulation, chaque trait a une couleur nette ([FAO](docs/manuel/fao.md#simulation-32-et-g-code)).
 >
 > **V1.38.7 : les réglages d'usinage répondent tout de suite** — dans l'onglet Finition comme ailleurs, le panneau s'affiche avant le redessin des tracés. Correction d'un défaut des V1.38.2 à V1.38.4 : une finition liée à une ébauche 3D calculée avec ces versions est à régénérer.
@@ -42,10 +45,7 @@ Version actuelle : **V1.38.9** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/m
 > **V1.35.14 : mesurer et corriger, sur les parois et sur le fond** — au Contour, au Trochoïdal, à l'Ébauche 3D et à la Poche adaptative : après la première passe de finition, **le programme s'arrête**, vous mesurez, vous entrez l'écart dans une variable de la machine, et les passes suivantes en tiennent compte. **Une variable pour les parois, une autre pour le fond**. Et le dernier tour de la **Poche adaptative** finit bien toute la paroi ([FAO](docs/manuel/fao.md)).
 >
 > **V1.35.12 : un seul onglet Finition** — le même pour le Contour, le Trochoïdal, l'Ébauche 3D et la Poche adaptative : ébauche puis finition, ou l'une des deux ; la fraise de finition ; puis **les parois et le fond, chacun avec son nombre de passes et l'épaisseur par passe**. L'ébauche laisse d'elle-même ce qu'il faut ([FAO](docs/manuel/fao.md)).
-
-<details>
-<summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
-
+>
 > **V1.34 et V1.35 : thèmes cartoon et grande passe de vérification.** Deux thèmes **cartoon** (Feutre noir, Bande dessinée), clairs ou sombres. Puis une passe complète sur l'application : usinage plus sûr (plus de rapide dans la matière en **Trochoïdal** et en **Géodésique**, contrôle des collisions juste pour les forets), **coque de Maillage** à la bonne épaisseur, **déplié de tôle** fiable, cotes de plan qui ne changent plus d'arête, mémoire des gros STEP rendue. **V1.35.5** finit la liste : un seul `Ctrl+Z` après une modification de paramètre sur une grosse pièce, `Ctrl+Y` gardé après une répétition d'assemblage abandonnée, peau du Maillage qui touche vraiment ses points, message clair quand on clique un chant en tôlerie, taraud dessiné comme un vrai taraud ([Nouveautés](CHANGELOG.md)).
 >
 > **V1.35.13 et V1.35.15 : ébauche 3D deux fois plus courte à calculer** — « Tout régénérer » sur une grande pièce : 100 → 47 s, avec exactement les mêmes parcours ([FAO](docs/manuel/fao.md)).

@@ -36,6 +36,31 @@ function regles(){
     ['CHANGELOG.md',/(, de `[^`]+` à `)V[\d.]+(`)/,'$1'+v+'$2','dernière version du CHANGELOG'],
   ];
 }
+/* V1.38.10 (Fred, 22/12/2026 : « il ne doit rester que la dernière version et les autres sont automatiquement rangées
+   dans la partie cachée ouvrable ») : sous « Version actuelle », le README ne montre qu'UNE nouveauté, la première
+   (la plus récente) ; les autres passent en tête de la partie repliée « Nouveautés des versions précédentes », dans
+   le même ordre. Fait à chaque node build.js : il suffit d'écrire la nouveauté du jour en haut.
+   Rend le texte rangé, ou null si le README n'a pas la forme attendue. */
+function rangerReadme(t){
+  const nl=t.includes('\r\n')?'\r\n':'\n',L=t.split(nl);
+  const iV=L.findIndex(l=>/^Version actuelle : \*\*V/.test(l));
+  const iD=L.findIndex((l,i)=>i>iV&&/^<details>/.test(l));
+  if(iV<0||iD<0||!/^<summary>/.test(L[iD+1]||''))return null;
+  // nouveautés visibles : chacune commence par « > **V », et va jusqu'à la suivante
+  const blocs=[];let cur=null;
+  for(let i=iV+1;i<iD;i++){
+    if(/^> \*\*V\d/.test(L[i])){ cur=[L[i]]; blocs.push(cur); }
+    else if(cur&&/^>/.test(L[i]))cur.push(L[i]);
+    else if(L[i].trim()!==''){ return null; } // autre chose qu'une nouveauté entre les deux : on ne touche à rien
+    else cur=null;
+  }
+  blocs.forEach(b=>{ while(b.length>1&&/^>\s*$/.test(b[b.length-1]))b.pop(); });
+  if(blocs.length<2)return t;
+  const coller=B=>B.reduce((a,b,i)=>a.concat(i?['>']:[],b),[]);
+  let j=iD+2; while(j<L.length&&L[j].trim()==='')j++;
+  const suite=/^> /.test(L[j]||'')?['>']:[''];
+  return L.slice(0,iV+1).concat([''],blocs[0],[''],L.slice(iD,iD+2),[''],coller(blocs.slice(1)),suite,L.slice(j)).join(nl);
+}
 // Retourne {retards:[…], erreurs:[…]} ; ecrire=true met les fichiers à jour.
 function synchroniser(ecrire){
   const retards=[],erreurs=[],textes={};
@@ -49,10 +74,15 @@ function synchroniser(ecrire){
       if(n!==t)retards.push(nom);
       textes[f]=n;
     });
+    {
+      const r=rangerReadme(textes['README.md']);
+      if(r===null)erreurs.push('README : liste des nouveautés introuvable (« Version actuelle », puis <details> et <summary>)');
+      else if(r!==textes['README.md']){ retards.push('anciennes nouveautés du README repliées'); textes['README.md']=r; }
+    }
     const titre=new RegExp('^## '+v.replace(/\./g,'\\.')+' - ','m');
     if(!titre.test(textes['CHANGELOG.md']))erreurs.push('aucune entrée « ## '+v+' - … » dans CHANGELOG.md');
   }catch(e){erreurs.push(e.message);}
   if(ecrire&&!erreurs.length)Object.keys(textes).forEach(f=>{if(textes[f]!==lire(f))fs.writeFileSync(path.join(ROOT,f),textes[f],'utf8');});
   return {version:v,retards,erreurs};
 }
-module.exports={synchroniser,appVer,nbVersions};
+module.exports={synchroniser,appVer,nbVersions,rangerReadme};

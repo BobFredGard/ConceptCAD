@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1155 versions**, de `2026-09-28b` à `V1.38.9` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1156 versions**, de `2026-09-28b` à `V1.38.10` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13573,3 +13573,11 @@ Fred : « Maintenant, on règle les 4 points plus haut ». Un test rouge d'abord
 - **Ancienne Ébauche 3D ayant une fraise de finition ET la finition des parois par la fraise d'ébauche** : « Ébauche uniquement » change maintenant la clé du parcours (il pouvait resservir avec les tours de paroi) ; dès qu'on touche l'onglet Finition, l'ancien réglage qu'il ne montre pas est retiré (il revenait quand on décochait Parois et Fond).
 - **Correction maxi** : pour une finition 3D avec mesure du fond, la changer périme le parcours (elle sert à repérer les pieds de paroi). Valeur d'origine 0,3 : rien à régénérer.
 - Fichiers : 88-fao-60-postprocesseurs, 88-fao-50-caches-dispatch, 88-fao-10-etat ; test_fao_quatre_points.
+
+## V1.38.10 - README : une seule nouveauté visible, les autres repliées toutes seules (22/12/2026)
+
+Fred : « mets à jour le Readme, surtout la partie avec les versions cachées, il ne doit rester que la dernière version et les autres sont automatiquement rangées dans la partie cachée ouvrable ».
+
+- Sous « Version actuelle », le README ne montre plus que la nouveauté la plus récente ; les douze autres sont passées en tête de « Nouveautés des versions précédentes » (à déplier), dans le même ordre.
+- **Automatique** : `node build.js` le refait à chaque fabrication (`rangerReadme`, tools/docs-version.cjs) — il suffit d'écrire la nouveauté du jour en haut ; `node build.js --check` (donc `npm run ci`) refuse un README où il en reste plusieurs.
+- L'application ne change pas. test_docs_version (7 contrôles de plus).
