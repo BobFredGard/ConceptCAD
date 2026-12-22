@@ -893,6 +893,7 @@ function faoPrevOpBuild(op,group){
   const parts=e.parts; e.parts=[];
   for(let i=0;i<parts.length;i++){
     try{ faoPrevAdd(g,faoSegSplit(parts[i].mv,parts[i].clip)); }catch(err){}
+    faoPrevFleches(g,op,faoDoc(),parts[i].mv,parts[i].clip); // V1.38.6 : flèches d'entrée / sortie
   }
   return g;
 }
@@ -1101,6 +1102,7 @@ function faoRefreshPreview(mode){
       total+=b.moves.length;
       // faoSegSplit borne la coupe à la zone et laisse les G0 traverser librement.
       try{ faoPrevAdd(faoPrevOpGroup(op,faoPrevGroup),faoSegSplit(mv,clip)); }catch(e2){}
+      faoPrevFleches(faoPrevOpGroup(op,faoPrevGroup),op,job,mv,clip); // V1.38.6 : flèches d'entrée / sortie
     });
     faoPrevSig=faoPrevSigNow(job); // après la séquence : elle a pu mailler un corps (faoBodyGen)
     faoAdd3D(faoPrevGroup);

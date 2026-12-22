@@ -52,7 +52,7 @@ const SUITES = [
   'test_fao_escargot_une_entree',
   'test_fao_paroi_passage',
   'test_fao_contours',
-  'test_fao_survol',
+  'test_fao_survol', 'test_fao_fleches',
   'test_fao_3tailles',
   'test_fao_decoupe_3tailles',
   'test_fao_brut_restant',

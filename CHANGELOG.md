@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1151 versions**, de `2026-09-28b` à `V1.38.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1152 versions**, de `2026-09-28b` à `V1.38.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 **1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
@@ -13530,3 +13530,13 @@ Fred : « Dans les simulateurs, le M01 est toujours actif. C'est le GCode qui l'
 - **Touche M01** : éteinte au premier usage, puis dernier choix gardé sur le poste, pour le Fagor et le Siemens.
 - **M01 passé sans arrêt** : l'écran le dit, avec le numéro de ligne, pendant 8 secondes. M00 arrête toujours.
 - Aucun parcours ni programme exporté changé. Fichiers : 89-fao-pupitre-30-interface, 02-langue-en ; test_fao_pupitre.
+
+## V1.38.6 - Parcours FAO : flèches 3D d'entrée et de sortie (22/12/2026)
+
+Fred : « Simulation, je n'arrive pas à faire la différence dans les traits de parcours entre la plongée, l'approche rapide et tous les autres. Peux-tu faire quelque chose d'explicite en ajoutant au trajets d'entrées un flèche 3D vers le bas et en sorties vers le haut de la même couleur que leurs traits respectifs? »
+
+- **Flèches 3D** : une par descente (approche rapide jaune, plongée / rampe / hélice verte) et une par montée (remontée magenta, dégagement en avance de la couleur de son trait), au milieu du trait. Le sens suit l'axe de l'outil (3+2 compris). Taille constante à l'écran, bornée en mm vue de loin. Dans l'aperçu, au survol de l'arbre (sortie orange) et dans la simulation, où elles suivent le bout de trait derrière la fraise. Le bouton « Rapides » estompe ou masque aussi celles des rapides. Débourrages d'un perçage et passes serrées : une seule flèche par endroit ; les passes d'une finition 3D n'en ont pas.
+- **Cause de la confusion** : dans la simulation, la couleur était fondue d'un point au suivant, une plongée après un rapide virait du jaune au vert. Chaque segment a maintenant une seule couleur, nette.
+- Corrigé au passage : à grande vitesse, le trait de la simulation coupait les coins (point raccourci jamais remis à sa place).
+- Dessin seulement : parcours, programmes et numéros de cache inchangés. Tournage : pas de flèches.
+- Fichiers : 88-fao-62-fleches (nouveau), 88-fao-60-postprocesseurs, 88-fao-61-survol, 88-fao-70-simulation ; test_fao_fleches.

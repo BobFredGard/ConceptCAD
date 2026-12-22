@@ -240,6 +240,9 @@
 ## Simulation, 3+2 et G-code
 
 - **Parcours à l'écran** : rapides et remontées bien visibles, et distincts des passes d'usinage.
+- **Flèches d'entrée et de sortie** (V1.38.6) : une flèche 3D vers le **bas** sur chaque descente, vers le **haut** sur chaque remontée, de la couleur de son trait.
+  - Jaune vers le bas : approche rapide. Verte vers le bas : plongée, rampe ou hélice. Magenta vers le haut : remontée.
+  - Visibles sur le parcours, au survol d'une opération et pendant la simulation ; en incliné (3+2), elles suivent l'axe de l'outil.
 - **Afficher / masquer un parcours** : instantané, même sur une grosse pièce ; Ctrl+Z le rétablit sans recalculer.
 - **Survol d'une opération dans l'arbre** : l'opération est montrée seule en couleurs, même masquée ; les autres passent en gris pâle le temps du survol.
   - Coupe bleue, **entrée** verte (rampe, hélice, plongée), **sortie** orange, liaison au contact bleu clair, rapides jaunes et remontées magenta en pointillés.
