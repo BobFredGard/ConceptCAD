@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1130 versions**, de `2026-09-28b` à `V1.35.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1131 versions**, de `2026-09-28b` à `V1.35.6` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 comme dans le fichier d'origine.
 
 ---
@@ -13301,3 +13301,11 @@ Fred : « Oui, corrige ».
 - Usinage : un taraud sans dimensions saisies avait un col du Ø du taraud sur 2,5 × Ø puis la queue standard au-dessus (M5 : Ø6), signalée « dans la matière » dès que le filetage dépassait 12,5 mm. Il a la forme d'un taraud à queue renforcée : col de 0,75 × Ø jusqu'à 4 × Ø. `npm run surete` : exemple « Perçages » 15 sur 15, plus aucune alerte sur les exemples.
 - Tests : test_composants_repetitions, test_esquisse3d_relecture, test_maillage, test_tolerie, test_fao_outils ; essai navigateur modif-barre.
 - Laissé ouvert : brut « résultat d'un posage » plus grossier sans carte graphique sous la même empreinte (toujours côté matière).
+
+## V1.35.6 - README : anciennes nouveautés repliées derrière une flèche (22/12/2026)
+
+Fred : « Cette partie sur le Readme est trop volumineuse, peut-on mettre la dernière modif et les autres cachées avec une flèche pour les faire apparaitre? »
+
+- README : seul le dernier bloc de nouveautés reste affiché sous « Version actuelle » ; les blocs des versions précédentes (V1.33 à V1.0.0) sont dans un volet « Nouveautés des versions précédentes » à déplier.
+- Règle pour la suite : un nouveau bloc se place au-dessus du volet, et celui qu'il remplace descend en tête du volet.
+- Aucun changement du programme.
