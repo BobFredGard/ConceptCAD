@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1150 versions**, de `2026-09-28b` à `V1.38.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1151 versions**, de `2026-09-28b` à `V1.38.5` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 **1146 versions**, de `2026-09-28b` à `V1.37.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
@@ -13521,3 +13521,12 @@ Trouvé par la suite complète de la livraison (test_fao_multicoeur), avant tout
 - **Cause** : le morceau de parcours rendu par une couche (V1.38.2) partageait ses arcs avec le parcours que ce worker continuait de retoucher (arrondis, découpes) ; le centre d'un arc pouvait donc arriver faux à l'assemblage (fraise plate, 1 mouvement sur 1022 dans l'exemple du test).
 - **Correction** : les mouvements d'un morceau sont copiés arc compris, à l'enregistrement comme à la reprise (`nivCopie`). Parcours de nouveau identiques au calcul dans un seul worker.
 - Fichiers : 88-fao-90-ebauche3d ; test_fao_multicoeur (inchangé, c'est lui qui l'a vu).
+
+## V1.38.5 - Pupitres simulés : touche M01 éteinte au départ (22/12/2026)
+
+Fred : « Dans les simulateurs, le M01 est toujours actif. C'est le GCode qui l'active? », puis « OK ».
+
+- **Cause** : la touche M01 était allumée à chaque ouverture du pupitre. Sur la machine, c'est l'opérateur qui l'active : le simulateur cachait le cas où la dernière passe part sans laisser mesurer.
+- **Touche M01** : éteinte au premier usage, puis dernier choix gardé sur le poste, pour le Fagor et le Siemens.
+- **M01 passé sans arrêt** : l'écran le dit, avec le numéro de ligne, pendant 8 secondes. M00 arrête toujours.
+- Aucun parcours ni programme exporté changé. Fichiers : 89-fao-pupitre-30-interface, 02-langue-en ; test_fao_pupitre.

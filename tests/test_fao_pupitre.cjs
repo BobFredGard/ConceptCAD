@@ -106,6 +106,14 @@ const r=vm.runInContext(`(function(){
   A(pupMarche(P)&&va()==='m0'&&P.R.lignes[P.R.bl[P.k-1].ln]==='M00'&&pr(pupPoint(P,P.t).y,0.2),'repart jusqu’au M00, à Y0,2');
   A(pupMarche(P)&&va()==='fin'&&pr(P.t,P.q.T),'M30 : terminé');
   pupReset(P);P.m01=false;A(P.R.P.some(p=>pr(p.y,0))&&pupMarche(P)&&va()==='m0'&&P.R.lignes[P.R.bl[P.k-1].ln]==='M00','RESET : correction oubliée ; M01 éteint : pas d’arrêt');
+  // V1.38.5 : touche M01 éteinte au premier usage, dernier choix gardé, passage signalé
+  pupReset(P);pupMarche(P);pupAvance(P,1);A(P.etat==='m0'&&P.saut>0&&!/passé sans arrêt/.test(pupMessage(P)),'au M00, le message de l’arrêt passe devant');
+  P.etat='marche';A(/M01 passé sans arrêt \\(ligne 6\\)/.test(pupMessage(P)),'M01 passé sans arrêt : dit, avec sa ligne');
+  P.marche=true;P.av=0;for(let i=0;i<9;i++)pupAvance(P,1);A(!/passé sans arrêt/.test(pupMessage(P)),'le message s’efface');P.av=100;
+  pupReset(P);P.m01=true;pupMarche(P);va();A(P.saut===0,'M01 allumé : pas de message');P.m01=false;
+  {const G=globalThis,av=G.localStorage,M={};G.localStorage={getItem:k=>k in M?M[k]:null,setItem:(k,v)=>{M[k]=String(v);}};
+   const n0=pupNouveau(S).m01;pupM01Regle(P,true);const n1=pupNouveau(S).m01;pupM01Regle(P,false);const n2=pupNouveau(S).m01;G.localStorage=av;
+   A(n0===false&&n1===true&&n2===false,'M01 éteint au premier usage, puis dernier choix gardé');}
   pupReset(P);P.single=true;P.k=0;pupMarche(P);va();const k1=P.k;pupMarche(P);va();A(k1===1&&P.k===2&&P.etat==='bloc','bloc par bloc');
   pupReset(P);P.single=false;P.vit=1;P.k=4;P.t=P.q.tb[3];P.av=0;P.marche=true;const ta=P.t;pupAvance(P,1);A(P.t===ta,'avance à 0 % : rien ne bouge');
   P.k=4;P.t=P.q.tb[3];P.av=50;pupAvance(P,1);A(pr(P.t-P.q.tb[3],0.5),'avance à 50 % : moitié moins vite');
