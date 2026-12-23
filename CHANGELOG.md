@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1158 versions**, de `2026-09-28b` à `V1.39.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1162 versions**, de `2026-09-28b` à `V1.41.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13604,3 +13604,46 @@ Fred : « Il faut aussi faire une passe multiprocesseur sur la Finition 3D car c
 - **Mesures** (PC fixe 24 fils, mêmes parcours) : sur une grande pièce en brut restant, finition recalculée seule 19,1 à 20,2 s → 15,0 à 15,5 s (36 s avec un seul cœur) ; posage entier 36,0 s → 31,7 à 32,0 s. Sur une pièce moyenne : 5,8 à 6,5 s → 3,8 s (6,7 s avec un seul cœur).
 - **Limites** : la préparation du chef (5 s sur la grande pièce), l'assemblage final (2 s) et le contrôle de la pièce par la carte (2 s) restent sur un seul cœur ; 11 aides ont été essayées, sans gain. Non mesuré sur le portable (16 Go).
 - Fichiers : 89-fao-cretes, 88-fao-58-multicoeur ; test_fao_equipe (8 cas « aides légères » : aides perdues, en retard, brut restant, trou bouché, état refusé…).
+
+## V1.40.0 - Temps d'usinage réel : rayons ralentis, avance progressive ; opération en cours dans l'arbre (23/12/2026)
+
+Fred : « appliquer une décote à la vitesse réelle dans les rayons et pour les accélérations qui n'ont pas le temps de prendre leur vitesse car un nouveau rayon approche […] 50 % pour la vitesse des rayons et une accélération graduelle sur 30 mm », « mettre en surbrillance l'opération qui est en cours dans l'arbre ».
+
+- **Rayons à 50 % de l'avance** (G2 / G3, ou courbe en petits segments, jusqu'à 500 mm de rayon) ; **reprise sur 30 mm** à accélération constante, et ralentissement sur 30 mm avant le rayon suivant. Angle vif, demi-tour, début et fin de passe : comme un rayon. Perçages et plongées droites : avance programmée.
+- **Un seul calcul** pour les fiches, la simulation et le pupitre ; avant, la simulation et le pupitre ne comptaient même pas l'accélération des rapides. « F réel » du pupitre montre l'avance réduite.
+- **Réglages** du posage, onglet Temps : « Avance en rayon » et « Reprise après rayon ». Hors de la clé des parcours : rien à régénérer, programmes identiques.
+- **Mesure** (Exemples/Cavité Usinage) : surfaçage 3,5 → 4,0 min, ébauche 3D 10,8 → 17,1, finition 3D 37,7 → 63,0. Pas encore comparé à un temps relevé sur machine.
+- **Opération en cours** surlignée en orange dans l'arbre : ▶ Usinage, simulation de tournage, pupitre (retrouvée par les commentaires du programme ; un programme venu d'ailleurs n'allume rien).
+- **Limites** : le tournage garde son ancien calcul de temps ; les fiches et la simulation comptent encore les plongées en pente à l'avance de coupe (le pupitre lit la vraie avance du programme).
+- Fichiers : 88-fao-63-temps (neuf), 88-fao-50-caches-dispatch, 88-fao-70-simulation, 88-fao-80-interface, 88-fao-00-entete, 89-fao-pupitre-10, -20, -30, 89-fao-tour-40, 02-langue-en ; test_fao_temps_reel (30 contrôles).
+
+## V1.40.1 - Ouverture d'une grande pièce : 4 Go de mémoire en moins (23/12/2026)
+
+Fred : « dès que je démarre [une grande pièce], je charge près de 5 Go en mémoire […] puis je retombe à 2 environ. C'est normal ? », « si on ne perd pas de temps, oui ».
+
+- **Cause** : la recherche des trous débouchants (perçages « trous du modèle ») partageait ses points à raison de 6 par cœur : 16 cœurs pour 144 points sur une grande pièce, chacun avec son noyau et sa copie de la pièce (4,8 Go en tout) pour 0,3 s de tests, puis gardés 60 s au repos.
+- **Correctif** : au moins 60 points par cœur (3 cœurs dans ce cas) ; ces cœurs sont rendus après 12 s quand ils n'ont calculé aucune vue du PLAN (60 s sinon, comme avant).
+- **Mesures** (PC fixe, navigateur seul, même pièce) : pointe à l'ouverture 8,2 Go → 4,3 Go, retour vers 2,5 Go en 25 s au lieu de 70 s ; pièce prête en 32 s avant comme après. Recherche des trous seule, cœurs à démarrer compris : 2, 4 ou 8 cœurs 0,8 s, 16 cœurs 1 à 3 s. Trous trouvés identiques (144, dont 142 débouchants).
+- Rien ne change pour les parcours ni pour les vues du PLAN. Non mesuré sur le portable.
+- Fichiers : 89-fao-percage, 21-vues-plan-calcul ; test_fao_trous_multicoeur.
+
+## V1.40.2 - Temps d'usinage : hélices et spirales gardent l'avance indiquée (23/12/2026)
+
+Fred : « lors d'hélices ou spirales continues, on doit garder la vitesse indiquée, "Avance en rayon" est juste pour simuler le ralentissement que font les machines à l'approche d'un rayon après une longue courbe ou ligne droite », « "Reprise après rayon" est toujours valable quel que soit le type de passe avant ».
+
+- **Avance en rayon** : ne vaut plus pour toute la courbe, mais à son entrée, après une droite ou une courbe nettement plus large (courbure plus de 2,5 fois plus serrée que juste avant, ou courbe qui change de côté). Une hélice ou une spirale continue garde l'avance indiquée, en G2 / G3 comme en petits segments.
+- **Reprise après rayon** : toujours sur 30 mm après chaque ralentissement, que la passe d'avant soit une droite, une hélice ou une spirale. Elle commence dès l'entrée du rayon.
+- Inchangé : angles vifs, demi-tours, début et fin de passe ralentis ; perçages et plongées droites à l'avance programmée ; parcours et programmes identiques.
+- **Mesure** (Exemples/Cavité Usinage) : surfaçage 3,5 min à pleine avance, 4,0 en V1.40.0, 3,8 ici ; ébauche 3D 10,8 / 17,1 / 16,0 ; finition 3D 37,7 / 63,0 / 53,1. Ce qui reste vient surtout des coins de poche après une ligne droite. Pas encore comparé à un temps relevé sur machine.
+- Fichiers : 88-fao-63-temps, 88-fao-80-interface, 02-langue-en ; test_fao_temps_reel (47 contrôles).
+
+## V1.41.0 - Finition 3D jusqu'à l'arête, décalages sans finition (23/12/2026)
+
+Fred : « Ébauche 3D : si pas de finition, je veux quand même pouvoir mettre un décalage sur les parois et sur le fond si nécessaire », « si ils sont activés dans l'onglet Finition, on reprend les mêmes valeurs », « Finition 3D : manque usinages sur une arête ! ».
+
+- **Arête manquée, cause** : en brut restant, la carte de la matière est lue au centre de mailles de 0,75 mm (boule D6). L'ébauche laisse 0,5 mm contre une paroi verticale : selon le calage, cette languette tombait entre deux centres. Vue d'un côté de la pièce, pas de l'autre : la finition s'arrêtait jusqu'à 5,8 mm avant l'arête, sur un seul côté (sur une paroi d'essai, languette manquée pour 6 positions sur 15).
+- **Correctif** : les mailles du bord d'un plat (le dessus saute d'une maille à l'autre) sont retaillées au pas de 0,15 mm, avec les mêmes parcours et la même forme d'outil (faoRestFins). Une paroi déjà à la cote ne déclenche rien. Vaut pour les finitions 3D, géodésiques et des parois, le surfaçage, la poche, le contour et le chanfrein en « brut restant » : ces opérations seules sont à régénérer.
+- **Mesure** (grande pièce, 980 points le long de l'arête) : 252 points à plus de 0,15 mm de la première passe, 5,82 mm au pire → aucun, 0,12 mm au pire ; coupe 132,5 → 135,8 m. Finition et contours suivants recalculés : 34,4 s avant, 34,9 s après (même banc).
+- **Onglet Finition** : case Parois ou Fond décochée, un champ « laisser … mm » règle le décalage. Case cochée : la valeur est reprise comme épaisseur de finition, et « Matière à laisser » (onglet Matière de l'Ébauche 3D et de la Poche adaptative) montre et modifie la même valeur.
+- **Limite** : une languette de moins de 0,2 mm environ peut encore échapper à la carte.
+- Fichiers : 88-fao-57-brut-restant, 88-fao-50-caches-dispatch, 88-fao-80-interface, 89-fao-finition-onglet, 02-langue-en ; test_fao_languettes (8 contrôles), test_fao_finition_onglet.

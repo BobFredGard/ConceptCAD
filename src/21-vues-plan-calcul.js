@@ -14,6 +14,10 @@
 const HLR_WK_MAX=16;
 const HLR_WK_DELAI=600000; // ms : au-delà, le worker est arrêté et la vue calculée par la page
 const HLR_WK_REPOS=60000;  // ms sans travail avant d'arrêter les workers (mémoire rendue)
+// V1.40.1 : repos court quand ces workers n'ont servi à aucune vue du PLAN (trous de la FAO à l'ouverture d'une pièce) :
+// rien n'annonce un autre calcul, et chacun garde son noyau et la pièce (≈ 300 Mo).
+const HLR_WK_REPOS_COURT=12000; // une ouverture cherche les trous deux fois à 8 s d'écart : les mêmes workers resservent
+let hlrWkVues=false; // une vue a été calculée par les workers en place
 let hlrWkOff=false;        // ?mono, ou démarrage impossible
 try{ hlrWkOff=/[?&]mono\b/.test(String(location.search||'')); }catch(e){}
 let hlrWks=[];             // {w, ready, job, timer, boot}
@@ -87,6 +91,7 @@ function hlrWkStop(me){
   try{clearTimeout(me.timer);clearTimeout(me.boot);}catch(e){}
   try{me.w.terminate();}catch(e){}
   hlrWks=hlrWks.filter(x=>x!==me);
+  if(!hlrWks.length)hlrWkVues=false;
 }
 // V1.8.38 : workers au repos arrêtés quand la FAO a besoin de leur mémoire (faoWkPlace) —
 // chacun garde son noyau (≈ 300 Mo) : sur SIRAP-14-002, 16 noyaux au repos juste après
@@ -134,7 +139,7 @@ function hlrWkPump(){
   hlrWks.forEach(me=>{
     if(!me.ready||me.job||!hlrWkQ.length)return;
     const j=hlrWkQ.shift();
-    me.job=j;
+    me.job=j;if(!j.msg)hlrWkVues=true;
     me.timer=setTimeout(()=>{if(me.job===j){hlrWkStop(me);hlrWkRendre(j,null);hlrWkPump();}},HLR_WK_DELAI);
     // copié : le même solide sert à plusieurs vues (ou à plusieurs paquets de points)
     me.w.postMessage(j.msg?Object.assign({t:'job',id:j.key},j.msg):{t:'job',kind:'hlr',id:j.key,brep:j.brep,axes:j.axes,cats:j.cats});
@@ -144,7 +149,7 @@ function hlrWkPump(){
   for(let k=hlrWkQ.length-libres;k>0&&hlrWks.length<hlrWkNb();k--){
     try{hlrWkBoot();}catch(e){hlrWkOff=(e&&e.message)||String(e);hlrWkQ.splice(0).forEach(q=>hlrWkRendre(q,null));return;}
   }
-  if(!hlrWkQ.length&&!hlrWks.some(me=>me.job))hlrWkReposT=setTimeout(()=>{if(!hlrWkQ.length&&!hlrWks.some(me=>me.job))hlrWks.slice().forEach(hlrWkStop);},HLR_WK_REPOS);
+  if(!hlrWkQ.length&&!hlrWks.some(me=>me.job))hlrWkReposT=setTimeout(()=>{if(!hlrWkQ.length&&!hlrWks.some(me=>me.job))hlrWks.slice().forEach(hlrWkStop);},hlrWkVues?HLR_WK_REPOS:HLR_WK_REPOS_COURT);
 }
 function occHlrWk(brep,axes,cats){
   // brep : solide (ou composé) en BRep binaire ; axes : [regard, axe u] ; cats : [[type, visible]…]

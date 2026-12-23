@@ -91,6 +91,9 @@ class Worker{
       A(w.regle===false,quand+' : la FAO attend les perçages (faoSolidSettled faux pendant le calcul)');
       A(w.apres===true,quand+' : puis la FAO repart (faoSolidSettled vrai)');
       A(w.dernier&&w.dernier.ok,quand+' : tous les paquets rendus par les workers');
+      // V1.40.1 : pas plus d'un cœur par 60 points (16 noyaux chargés pour 144 points sur une grande pièce), repos court ensuite
+      A(w.dernier&&w.dernier.paquets<=Math.max(1,Math.ceil(w.dernier.pts/60))+1,quand+' : au plus un cœur par 60 points ('+(w.dernier&&w.dernier.paquets)+' paquet(s) pour '+(w.dernier&&w.dernier.pts)+' points)');
+      A(vm.runInContext('FAO_TROUS_WK_PTS===60&&HLR_WK_REPOS_COURT<HLR_WK_REPOS&&hlrWkVues===false',ctx),quand+' : aucune vue du PLAN calculée → repos court des workers');
       A(w.ops===r.ops,quand+' : trous de chaque perçage identiques au calcul sur la page');
       A(w.memo===r.memo,quand+' : trous reconnus (débouchants compris) identiques, repère par repère');
       if(w.memo!==r.memo){

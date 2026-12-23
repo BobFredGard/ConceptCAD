@@ -131,6 +131,7 @@ const SUITES = [
   'test_fao_laisse_negative', // V1.8.37
   'test_fao_torique_fond', // V1.8.42
   'test_fao_finition_arete', // V1.8.43
+  'test_fao_languettes', // V1.41.0
   'test_fao_ebauche_sans_vide', // V1.5.27
   'test_fao_ebauche_bas_colle', // V1.7.6
   'test_fao_parcours_surete', // V1.6.8
@@ -141,6 +142,7 @@ const SUITES = [
   'test_fao_slice_hit_index', // V1.35.13
   'test_fao_pupitre', // V1.36.0
   'test_fao_pupitre_siemens', // V1.37.0
+  'test_fao_temps_reel', // V1.40.0
   'test_lissage', // V1.19.0
   'test_lissage_guides', // V1.26.0
   'test_maillage', // V1.22.0

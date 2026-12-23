@@ -53,6 +53,15 @@ function faoFinitionRows(d,setup,op){
       r.appendChild(court(faoNum(+ep.toFixed(4),function(v){ if(!(v>0))return; faoFinRegle(op,k,{n:n,tot:n*v}); faoFinSync(setup); },48,0.05,
         'Épaisseur enlevée à chaque passe (mm). L’ébauche laisse d’elle-même le total : nombre de passes × épaisseur.'),56));
       meta(r,'l’ébauche laisse '+fr(B.tot));
+    }else{
+      /* V1.41.0 (Fred, 23/12 : « si pas de finition, je veux quand même pouvoir mettre un décalage sur les parois et sur le
+         fond si nécessaire ») : la même valeur que « Matière à laisser ». Cocher la case la reprend comme épaisseur de finition. */
+      const c=k==='murs'?'radial':'axial',lm=op.type==='contour'?faoLaisseMinOp(setup,op,'2d'):0;
+      meta(r,'laisser');
+      r.appendChild(court(faoNumFx(op,c,faoRA(op)[c],function(v){ op[c]=Math.max(lm,v); faoFinSync(setup); },48,0.1,
+        k==='murs'?'Décalage sur les parois sans passe de finition (mm) : épaisseur laissée sur la pièce, 0 = à la cote. Même valeur que « Matière à laisser ».'
+          :'Décalage sur le fond sans passe de finition (mm) : épaisseur laissée sur la pièce, 0 = à la cote. Même valeur que « Matière à laisser ».'),56));
+      meta(r,'mm');
     }
     d.appendChild(r);
   };

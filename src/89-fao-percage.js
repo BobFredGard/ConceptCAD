@@ -419,6 +419,7 @@ function faoDrillResolve(op){
    reste sur la page (quelques ms) ; seuls ces points partent sur les workers (21-vues-plan-calcul), en
    paquets, le solide envoyé en BRep binaire exact. Tant qu'ils calculent, la FAO attend (faoSolidSettled) :
    aucune génération sur une liste de trous périmée. ?mono, pas de worker, peu de points : comme avant. */
+let FAO_TROUS_WK_PTS=60;   // points par cœur, au moins (V1.40.1)
 let FAO_TROUS_WK_MIN=24;   // points à tester en dessous desquels la page les teste elle-même (démarrage ~1 s)
 let faoTrousAttente=0;     // détections en cours sur les workers
 let faoTrousN=0;           // numéro de la dernière détection lancée
@@ -464,7 +465,9 @@ function faoDrillReplayWk(){
     return false;
   }
   // paquets : un par cœur disponible, au plus, et pas moins de 6 points chacun
-  const nW=Math.max(1,Math.min(hlrWkNb(),Math.ceil(nPts/6)));
+  // V1.40.1 : au moins FAO_TROUS_WK_PTS points par cœur. Avant : 6, donc 16 cœurs pour 144 points sur une grande pièce —
+  // 16 noyaux chargés (4,8 Go) pour 0,3 s de tests. Mesuré, workers à démarrer compris : 2, 4 ou 8 cœurs 0,8 s ; 16 cœurs 1 à 3 s.
+  const nW=Math.max(1,Math.min(hlrWkNb(),Math.ceil(nPts/FAO_TROUS_WK_PTS)));
   const paquets=[];
   travaux.forEach(function(t){
     const parSolide=new Map();

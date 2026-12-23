@@ -11920,7 +11920,10 @@ Finition de la poche {} -> {}	Pocket finishing {} -> {}
 Finition de la poche	Pocket finishing
 Ce que fait le programme, la fraise de finition, puis les passes des parois et du fond : l’ébauche laisse d’elle-même leur épaisseur	What the program does, the finishing cutter, then the wall and floor passes: roughing leaves their thickness by itself
 Faite après l’opération{}. Zone, hauteurs, passes et épaisseurs se règlent dans cette opération, onglet Finition	Done after operation{}. Area, heights, passes and thicknesses are set in that operation, Finishing tab
-réglé dans Finition	set in Finishing
+Même valeur que dans l’onglet Finition : ce que l’ébauche laisse, enlevé ensuite par la finition	Same value as in the Finishing tab: what roughing leaves, then removed by finishing
+Décalage sur les parois sans passe de finition (mm) : épaisseur laissée sur la pièce, 0 = à la cote. Même valeur que « Matière à laisser »	Wall offset without a finishing pass (mm): thickness left on the part, 0 = to size. Same value as “Stock to leave”
+Décalage sur le fond sans passe de finition (mm) : épaisseur laissée sur la pièce, 0 = à la cote. Même valeur que « Matière à laisser »	Floor offset without a finishing pass (mm): thickness left on the part, 0 = to size. Same value as “Stock to leave”
+laisser	leave
 Surépaisseur sur les côtés : l’ébauche s’arrête à cette distance des parois	Allowance on the sides: roughing stops at this distance from the walls
 Contrôle de cote : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — les passes suivantes se font avec cette correction	Size check: at least two passes. After the first, the cutter retracts, the spindle stops and the program waits: you measure the part, enter the deviation in a machine variable, then Cycle start — the following passes use this correction
 Mesure après la 1re passe	Measure after the 1st pass
@@ -12059,7 +12062,11 @@ ARRÊT D’URGENCE	EMERGENCY STOP
 Pupitre simulé	Simulated control panel
 Fermer le pupitre (Échap)	Close the panel (Esc)
 Molette : parcourir le programme à l’arrêt	Wheel: scroll through the program while stopped
-Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée	Time estimated from the programmed feeds: machine acceleration is not computed
+Temps estimé : avance réduite dans les rayons et accélération progressive (réglages du posage, onglet Temps)	Estimated time: feed reduced in radii and progressive acceleration (setup settings, Time tab)
+Avance en rayon	Feed in radii
+Reprise après rayon	Recovery after radius
+Vitesse réelle à l'entrée d'un rayon ou dans un angle, après une droite ou une longue courbe, en % de l'avance programmée. Une hélice ou une spirale continue garde l'avance indiquée. Sert seulement au temps estimé et à la simulation : le programme ne change pas. 100 = aucun ralentissement	Actual speed at the start of a radius or in a corner, after a straight or a long curve, as % of the programmed feed. A continuous helix or spiral keeps the programmed feed. Only used for the estimated time and the simulation: the program does not change. 100 = no slowdown
+Distance (mm) pour retrouver la pleine avance après un rayon, et pour ralentir avant le suivant. Sert seulement au temps estimé et à la simulation. 0 = immédiat	Distance (mm) to regain full feed after a radius, and to slow down before the next one. Only used for the estimated time and the simulation. 0 = immediate
 Arrêt optionnel : allumé, le programme s’arrête aux M01 ; éteint, il les passe sans s’arrêter	Optional stop: when lit, the program stops at each M01; when off, it runs through them without stopping
 M01 passé sans arrêt (ligne {}) : touche M01 éteinte	M01 passed without stopping (line {}): M01 key is off
 S’arrêter après chaque bloc	Stop after each block

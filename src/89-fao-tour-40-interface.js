@@ -709,7 +709,7 @@ function tourSimOpen(){
   }catch(e){ faoViewerMsg('Simulation tour : '+((e&&e.message)||e)); return false; }
 }
 function tourSimClose(){
-  const sm=tourSim; tourSim=null;
+  const sm=tourSim; tourSim=null; faoArbreCours(null);
   if(!sm)return;
   sm.playing=false;
   try{ if(sm.grp){ faoDel3D(sm.grp); sm.grp.traverse(function(o){ if(o.geometry)o.geometry.dispose(); }); } }catch(e){}
@@ -770,6 +770,7 @@ function tourSimBarSync(sm,P){
   try{
     if(tourSimBar._sp)tourSimBar._sp.value=String(sm.speed);
     tourSimBar._rg.value=String(Math.round(1000*sm.t/Math.max(1e-9,sm.T)));
+    faoArbreCours(P&&P.op); // V1.40.0 : surlignée dans l'arbre
     tourSimBar._lb.textContent=tourSimFmt(sm.t)+' / '+tourSimFmt(sm.T)+(P?(' · '+tourOpLabel(P.op)+' T'+P.t.num+' · X'+tourFmt(2*P.x)+' Z'+tourFmt(P.z)):'')
       +(sm.crash?(' · ⚠ '+sm.crash+' rapide'+(sm.crash>1?'s':'')+' dans la matière'):'');
   }catch(e){}

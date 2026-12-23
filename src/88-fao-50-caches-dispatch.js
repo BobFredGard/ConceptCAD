@@ -152,6 +152,7 @@ function faoOpMovesKey(op,job){
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
       if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins'||k==='sansPoches'||k==='poches'||k==='sansTrousD')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
+      if(k==='rayonPct'||k==='accDist')continue; // V1.40.0 : estimation du temps seulement (src/88-fao-63-temps.js)
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)
       if(k==='toolOrder')continue; // V0.99.76 : ordre d'usinage — seules les opérations qui lisent les précédentes en dépendent (ci-dessous)
@@ -227,7 +228,9 @@ function faoOpMovesKey(op,job){
     // V0.99.0 : BRUT RESTANT — l'ébauche dépend des parcours des opérations qui la précèdent
     if(faoRestOn(op)){ const rd=faoRestDep(op,job); if(rd===null)return null; dep=dep?['restant',rd,dep]:['restant',rd];
       // V0.99.5 : crêtes constantes en brut restant = zone intérieure (plus de découpe après)
-      if(op.type==='geofinish'&&op.traj==='scallop')dep=['restant-zone',dep]; }
+      if(op.type==='geofinish'&&op.traj==='scallop')dep=['restant-zone',dep];
+      // V1.41.0 : languettes plus minces qu'une maille vues au pied des parois (faoRestFins) — seules ces opérations sont à refaire
+      if(faoRestFin(op)||faoRestPost(op))dep=['languettes',dep]; }
     // V0.99.96 : profils (contour, chanfrein, contour 3 tailles) — congés en G2 / G3 : seules ces
     // opérations sont à refaire (CACHE_VER inchangé)
     if(op&&(faoContourProfil(op)||op.type==='chamfer'))dep=['arcs-g2g3',dep];
@@ -935,7 +938,7 @@ function* faoOpMovesIt0(op,job){
       const zoneReste=function(){
         try{ const M=faoRestMap(op,job,D,0);
           if(M){ const ign=Math.max(faoRestIgnore(op),0.25*M.pas);
-            RZ={eng:faoRestEngFn(M,tool,D,ign),marge:faoRestMarge(op),diag:{n:M.n,tilt:M.tilt,ms:M.ms,pas:+M.pas.toFixed(3),garde:100,ign:+ign.toFixed(3),zone:1}}; }
+            RZ={eng:faoRestEngFn(M,tool,D,ign,true),marge:faoRestMarge(op),diag:{n:M.n,tilt:M.tilt,ms:M.ms,pas:+M.pas.toFixed(3),garde:100,ign:+ign.toFixed(3),zone:1}}; }
         }catch(e){ RZ=null; }
         return RZ;
       };

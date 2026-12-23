@@ -215,9 +215,10 @@ function pupMachine(texte,opt){
     }
     if(!c){ va(X,Y,Z,false); return; }
     coupe();
-    const q=faoArcSegs(a,{x:b.x,y:b.y,z:b.z,arc:{i:c.i,j:c.j,cw:cw}}),f=avance();
+    const q=faoArcSegs(a,{x:b.x,y:b.y,z:b.z,arc:{i:c.i,j:c.j,cw:cw}}),f=avance(),n0=P.length;
     for(let k=0;k<q.length-1;k++){ mc.x=q[k][0]; mc.y=q[k][1]; mc.z=q[k][2]; pt(0,f); }
     mc.x=b.x; mc.y=b.y; mc.z=b.z; pt(0,f); // arrivée exacte
+    for(let k=n0;k<P.length;k++)P[k].ar=Math.hypot(c.i,c.j); // temps réel : rayon ralenti
   };
   const origine=function(w){
     mc.wcs=w; wcsVus[w]=1;
