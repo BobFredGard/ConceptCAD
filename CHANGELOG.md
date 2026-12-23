@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1163 versions**, de `2026-09-28b` à `V1.41.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1164 versions**, de `2026-09-28b` à `V1.41.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13659,3 +13659,12 @@ Fred : « Que reste-t-il à faire ? », « Oui, vas-y », « sur PCF, je ne vois
 - **Parcours** : les 8 parcours du posage identiques avant et après, à chacun des cinq essais ; exemples du dépôt 31 sur 31 identiques à la référence.
 - **Limites** : pas mesuré sur le portable. Un contour n'est lancé en avance que s'il reste un cœur et de la mémoire ; sinon il attend comme avant. Deux contours de fraises différentes ont chacun leur carte.
 - Fichiers : 88-fao-57-brut-restant, 88-fao-58-multicoeur, 89-fao-cretes ; test_fao_carte_avance (18 contrôles).
+
+## V1.41.2 - Chronomètre des régénérations FAO (23/12/2026)
+
+Fred : « Tu peux ajouter un chronomètre à chaque déclenchement de régénération ? Globale ou unitaire ».
+
+- **Ajout** : à la fin de « Tout régénérer » et de la régénération d'une seule opération (triangle ⚠), la ligne d'état en bas de l'écran donne la durée, du clic au tracé final : « FAO : tout régénéré en 34,5 s, 366422 points de parcours », « FAO : « Finition 3D » régénérée en 14,6 s, … ». Au-delà d'une minute : « 1 min 03 s ». La dernière durée reste lisible dans faoChronoDernier.
+- **Pourquoi** : le chrono à la main de Fred sur la V1.41.1 (34,55 s) ne montrait pas le gain annoncé. Remesuré avec son fichier du jour, fenêtre visible, trois versions d'avant et la nouvelle à la suite : V1.40.1 39,9 et 40,5 s, V1.40.2 39,9 et 39,2 s, V1.41.0 41,2 et 43,6 s, V1.41.1 34,9 et 34,3 s. Le gain de la V1.41.1 est donc là sur ce fichier ; la mesure d'avant de Fred (34 s) datait d'un état plus ancien du fichier, que je ne peux pas rejouer.
+- Aucun parcours ni programme changé.
+- Fichiers : 88-fao-60-postprocesseurs, 88-fao-80-interface, 02-langue-en ; test_fao_chrono.

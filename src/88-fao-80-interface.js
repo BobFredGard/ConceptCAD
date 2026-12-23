@@ -439,6 +439,7 @@ async function faoRegenOpStream(setupId,opId){
   if(s!==job||o.hidden===true||!faoPrevOn||!faoMeshOp(o)
     ||typeof THREE==='undefined'||typeof scene==='undefined'||!scene)return faoRegenOp(setupId,opId);
   const tok=++faoStreamTok;
+  const tChrono=performance.now();
   o.stale=false;             // débloque le recalcul (clé ≠ cache)
   // V0.99.71 : état relevé AVANT de masquer (relevé après, il valait toujours true : l'opération
   // restait masquée, et le ⚠ suivant prenait le chemin synchrone qui fige l'affichage — constat de Fred)
@@ -484,7 +485,8 @@ async function faoRegenOpStream(setupId,opId){
   faoRefreshPreview();       // canonique : cette op est fraîche, les autres servent l'ancien tracé
   if(faoStaleCount()===0)faoPrevStale=false;
   faoRefreshFaoUI();
-  dit('FAO : « '+faoOpShortLabel(o)+' » régénérée, '+n+' points de parcours.');
+  const dChrono=performance.now()-tChrono; faoChronoDernier={quoi:o.id,s:dChrono/1000};
+  dit('FAO : « '+faoOpShortLabel(o)+' » régénérée en '+faoChronoTxt(dChrono)+', '+n+' points de parcours.');
   return n;
 }
 function faoStaleUI(){

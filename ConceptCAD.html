@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.41.1';
+const APP_VER='V1.41.2';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -7079,6 +7079,9 @@ Aucune opération active avant celle-ci dans le posage : le brut restant est le 
 FAO : génération de « {} »	CAM: generating “{}”
 FAO : génération de « {} » sur un autre cœur	CAM: generating “{}” on another core
 FAO : « {} » régénérée, {} points de parcours	CAM: “{}” regenerated, {} toolpath points
+FAO : « {} » régénérée en {}, {} points de parcours	CAM: “{}” regenerated in {}, {} toolpath points
+FAO : tout régénéré en {}, {} points de parcours	CAM: all regenerated in {}, {} toolpath points
+{} min {} s	{} min {} s
 {} Tout régénérer{}	{} Regenerate all{}
 Tout régénérer	Regenerate all
 {}Ce bouton régénère toutes les opérations des posages non gelés puis ré-affiche les traces (les traces masquées ligne par ligne le RESTENT)	{}This button regenerates all operations of the unfrozen setups, then shows the traces again (traces hidden line by line STAY hidden)
@@ -88922,6 +88925,16 @@ function faoPreviewGenerate(){
   return n;
 }
 
+/* V1.41.2 (demande de Fred : « ajouter un chronomètre à chaque déclenchement de régénération,
+   globale ou unitaire ») : durée écrite dans la ligne d'état, du clic au tracé final à l'écran. */
+let faoChronoDernier=null; // {quoi:'tout'|id d'opération, s:secondes} : dernière régénération mesurée
+function faoChronoTxt(ms){
+  const s=Math.max(0,ms)/1000;
+  if(s<60)return (s<10?s.toFixed(2):s.toFixed(1)).replace('.',',')+' s';
+  const m=Math.floor(s/60),r=Math.floor(s-m*60);
+  return m+' min '+(r<10?'0':'')+r+' s';
+}
+
 /* ----- dessin PROGRESSIF (2026-10-09-005) : les courbes apparaissent pendant
    la génération au lieu d'un écran figé de ~60 s. Même séquence que
    faoPreviewGenerate (purge -> calcul -> rendu canonique final), mais chaque
@@ -89030,6 +89043,7 @@ async function faoPreviewGenerateAsync(){
   // apparaissent au fur et à mesure. Utilisée UNIQUEMENT par le bouton
   // « Tout régénérer » (l'ancien chemin synchrone reste en place pour
   // faoRegenFlush, l'ouverture de document et les tests).
+  const tChrono=performance.now();
   faoPrevOn=true;
   if(!faoSolidSettled()){
     // Generer maintenant produirait une trajectoire (et une cle) sur le MAILLAGE DE
@@ -89049,7 +89063,8 @@ async function faoPreviewGenerateAsync(){
   if(n<0)return 0; // supersede : un autre rafraîchissement a déjà peint
   faoTouch();
   faoPrevStale=faoStaleCount()>0; faoStaleUI();
-  try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent='FAO : '+n+' points de parcours.'+(n?'':' Aucune trajectoire.'); }catch(e){}
+  const dChrono=performance.now()-tChrono; faoChronoDernier={quoi:'tout',s:dChrono/1000};
+  try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent=n?('FAO : tout régénéré en '+faoChronoTxt(dChrono)+', '+n+' points de parcours.'):('FAO : '+n+' points de parcours.'+(n?'':' Aucune trajectoire.')); }catch(e){}
   return n;
 }
 
@@ -94642,6 +94657,7 @@ async function faoRegenOpStream(setupId,opId){
   if(s!==job||o.hidden===true||!faoPrevOn||!faoMeshOp(o)
     ||typeof THREE==='undefined'||typeof scene==='undefined'||!scene)return faoRegenOp(setupId,opId);
   const tok=++faoStreamTok;
+  const tChrono=performance.now();
   o.stale=false;             // débloque le recalcul (clé ≠ cache)
   // V0.99.71 : état relevé AVANT de masquer (relevé après, il valait toujours true : l'opération
   // restait masquée, et le ⚠ suivant prenait le chemin synchrone qui fige l'affichage — constat de Fred)
@@ -94687,7 +94703,8 @@ async function faoRegenOpStream(setupId,opId){
   faoRefreshPreview();       // canonique : cette op est fraîche, les autres servent l'ancien tracé
   if(faoStaleCount()===0)faoPrevStale=false;
   faoRefreshFaoUI();
-  dit('FAO : « '+faoOpShortLabel(o)+' » régénérée, '+n+' points de parcours.');
+  const dChrono=performance.now()-tChrono; faoChronoDernier={quoi:o.id,s:dChrono/1000};
+  dit('FAO : « '+faoOpShortLabel(o)+' » régénérée en '+faoChronoTxt(dChrono)+', '+n+' points de parcours.');
   return n;
 }
 function faoStaleUI(){

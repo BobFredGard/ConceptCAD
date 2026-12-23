@@ -68,6 +68,7 @@ const SUITES = [
   'test_mep_multicoeur',
   'test_fao_trous_multicoeur',
   'test_fao_carte_avance',
+  'test_fao_chrono',
   'test_mep_cachees_assemblage',
   'test_conge_tangent',
   'test_conge_ramene',
