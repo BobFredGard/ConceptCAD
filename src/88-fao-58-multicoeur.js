@@ -205,7 +205,7 @@ function faoWkPrincipal(){
         }
         if(a&&a.faoEquipe){
           const rep=await new Promise(function(res){ equipeAtt=res; self.postMessage({t:'equipe',opId:m.opId,req:a.faoEquipe}); });
-          if(!m.equipe.chef&&!(rep.lot&&rep.lot.length)){ self.__wkArme=false; self.postMessage({t:'equipefin',opId:m.opId}); return; }
+          if(!m.equipe.chef&&!(a.faoEquipe.q==='etat'?rep.etat:(rep.lot&&rep.lot.length))){ self.__wkArme=false; self.postMessage({t:'equipefin',opId:m.opId}); return; }
           r=it.next(rep); continue;
         }
         if(Array.isArray(a)&&a.length>n&&m.flux){
@@ -417,12 +417,21 @@ function faoWkNivNb(op,job){
    cœur (33 s sur SIRAP-14-002, dont 25 à poser les passes sur la surface). Le chef et ses aides font
    la même préparation, puis demandent à la page le paquet de passes suivant dès qu'ils ont fini le
    leur ; le chef assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part. */
-const FAO_WK_AIDES=5; // au plus, en plus du chef
+const FAO_WK_AIDES=7; // au plus, en plus du chef (V1.39.1 : 5 avant ; 11 essayé sur une grande pièce : pas plus rapide, 12 cœurs occupés)
 function faoWkAidesNb(op){
   if(!op||op.type!=='geofinish'||op.traj!=='scallop')return 0;
   return Math.max(0,Math.min(FAO_WK_AIDES,faoWkNbCoeurs()-1));
 }
-function faoWkEquipe(){ return {sig:null,file:[],poids:[],lot:0,tenus:new Map(),res:[],chef:null,fermer:[],fini:false}; }
+function faoWkEquipe(){ return {sig:null,file:[],poids:[],lot:0,tenus:new Map(),res:[],chef:null,fermer:[],fini:false,etat:undefined,attEtat:[]}; }
+function faoWkEquipeUtile(E){
+  // V1.39.1 : une aide de plus sert-elle encore ? Elle met plusieurs secondes à se préparer : lancée quand le chef a
+  // déjà distribué une bonne part des passes, elle arrivait après la fin (et occupait la carte pendant le contrôle).
+  if(!E||E.fini)return false;
+  if(E.sig===null)return true; // le chef prépare encore
+  let tout=0,reste=0;
+  E.poids.forEach(function(p){ tout+=p; }); E.file.forEach(function(i){ reste+=E.poids[i]; });
+  return reste>0.6*tout;
+}
 function faoWkEquipeRep(w,r){ try{ w.postMessage(Object.assign({t:'equipeRes'},r)); }catch(e){} }
 function faoWkEquipeVoir(E){
   // le chef attend que tout ce qui est distribué soit rendu (ou perdu)
@@ -431,6 +440,9 @@ function faoWkEquipeVoir(E){
   faoWkEquipeRep(w,{res:R});
 }
 function faoWkEquipeRecu(E,w,q){
+  // V1.39.1 : aides légères — le chef pose son état (préparation faite), les aides l'attendent
+  if(q.q==='pose'){ E.etat=q.etat||null; const A=E.attEtat; E.attEtat=[]; A.forEach(function(x){ faoWkEquipeRep(x,{etat:E.etat}); }); faoWkEquipeRep(w,{ok:1}); return; }
+  if(q.q==='etat'){ if(E.etat!==undefined)faoWkEquipeRep(w,{etat:E.etat}); else E.attEtat.push(w); return; }
   if(E.sig===null){
     E.sig=q.sig; E.poids=q.poids||[];
     E.file=E.poids.map(function(p,i){ return i; }).sort(function(a,b){ return E.poids[b]-E.poids[a]||a-b; });
@@ -464,9 +476,12 @@ function faoWkNbCoeurs(){
 // niveau : couche d'une ébauche à fraise torique ou boule, niveaux indépendants (V1.38.2) — calcul sans
 // carte graphique, un morceau de parcours rendu. Mesuré sur une grande pièce, six couches ensemble :
 // 250 à 345 Mo de tas par worker, maillages compris (ajoutés plus bas).
-const FAO_WK_POIDS={rough3d:900,couche:600,niveau:250,geofinish:300,geodesic:200,defaut:300};
-function faoWkPoids(op,job,corps,niv){
-  let p=niv?FAO_WK_POIDS.couche:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut);
+// aide : aide légère d'une finition en équipe (V1.39.1) — elle ne garde ni les champs, ni les triangles de la grille, ni les
+// passes en objets, et ses listes de descente tiennent dans un seul tableau, hors du tas. Mesuré sur une grande pièce :
+// 170 Mo de tas en pointe, maillages compris (510 avant, chef 580).
+const FAO_WK_POIDS={rough3d:900,couche:600,niveau:250,geofinish:300,aide:130,geodesic:200,defaut:300};
+function faoWkPoids(op,job,corps,niv,aide){
+  let p=niv?FAO_WK_POIDS.couche:(aide?FAO_WK_POIDS.aide:(FAO_WK_POIDS[op&&op.type]||FAO_WK_POIDS.defaut));
   try{ if(niv&&faoToolEffCr(faoToolById(job,op.toolId))>1e-3)p=FAO_WK_POIDS.niveau; }catch(e){}
   // maillages envoyés à CE worker (faoWkCorpsPour) : copiés, puis remis en points et
   // triangles là-bas (≈ 4 fois la taille des tableaux plats)
@@ -656,7 +671,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       sous.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,t.niv)); });
       file.forEach(function(o){ if(!pret(o)&&!faoWkAidesNb(o))return;
         const n=couches.get(o)||1,q=faoWkPoids(o,job,corps,n>1?{n:n,i:0}:null); for(let k=0;k<n;k++)L.push(q); });
-      aides.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,null)); });
+      aides.forEach(function(t){ L.push(faoWkPoids(t.op,job,corps,null,true)); });
       return L.slice(0,nb-enCours).reduce(function(a,b){ return a+b; },0);
     };
     const suite=function(){
@@ -678,6 +693,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         if(sous.length)t=sous[0];
         else if((fi=file.findIndex(pret))<0){
           if(!enCours)break;
+          while(aides.length&&!faoWkEquipeUtile(aides[0].equipe))aides.shift(); // V1.39.1 : trop tard pour servir
           if(aides.length)t=aides[0];
           else{
             const k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); });
@@ -686,7 +702,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
           }
           // en avance : garder un cœur et la place de l'ébauche qui doit encore s'assembler
           if(!pret(t.op)){
-            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null)>budget)break;
+            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null,!!t.aide)>budget)break;
             t.avance=true;
           }
         }
@@ -703,7 +719,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         }
         // V0.99.79 : mémoire partagée par tous les workers de la page — on attend qu'un
         // worker finisse plutôt que de dépasser le budget (le premier part toujours)
-        const p=faoWkPoids(t.op,job,corps,t.niv);
+        const p=faoWkPoids(t.op,job,corps,t.niv,!!t.aide);
         if(enCours>0&&charge+p>budget){ if(!t.avance&&!t.aide&&reprendre())continue; break; }
         if(t.aide)aides.shift(); else if(fi<0)sous.shift(); else file.splice(fi,1);
         if(!t.aide&&!t.niv){
@@ -806,7 +822,9 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       };
       let prec=null;
       const LP=faoWkPrecOps(op,job);
-      if(t.avance&&!pret(op)){
+      // V1.39.1 : une aide légère ne lit pas les parcours des précédentes (le chef lui passe la zone du brut restant)
+      if(t.aide){ /* ni attente, ni parcours joints */ }
+      else if(t.avance&&!pret(op)){
         avances.add({t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }});
         t.attend=true;
       }else if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
@@ -814,7 +832,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         if(!prec){ clore(); return; } // une précédente manque : calcul normal
       }
       try{
-        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
+        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend,leger:true}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
       }catch(e){
         try{ console.warn('[FAO multicœur] envoi impossible : '+((e&&e.message)||e)+' — calcul normal'); }catch(e2){}
         clore();

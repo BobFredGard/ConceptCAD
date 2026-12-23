@@ -212,13 +212,14 @@ function faoSanitiseOps(s){
       if(!(isFinite(+op.penteTour)&&+op.penteTour>0))delete op.penteTour;
       ['nZ','nC'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>=1))delete op[k];});
       ['ae','aeC','piFin','trousMax'].forEach(function(k){if(k in op&&!(isFinite(+op[k])&&+op[k]>=0))delete op[k];});
+      if('fin' in op&&!(isFinite(+op.fin)&&+op.fin>0))delete op.fin; // V1.39.0 : onglet Finition (épaisseur des parois)
       if(op.piDir!=='X'&&op.piDir!=='Y')delete op.piDir;
       if(op.piZig!=='uni')delete op.piZig;
       if(op.paliers!==false)delete op.paliers;
       if(op.piReste!==false)delete op.piReste;
       if(op.piVirages!==true)delete op.piVirages; // V1.3.23 : finir les virages (absent = non)
       if(op.piMode!=='droites')delete op.piMode; // V1.3.24 : vidage (absent = suivre les parois)
-      ['cside','nR','fin','leadR','overlap','tabN','tabW','tabH','descente','pente','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
+      ['cside','nR','leadR','overlap','tabN','tabW','tabH','descente','pente','c3d','slotH','slotDz','slotDr','cutDir','cutSide','slotLin','slotLout','slotLead','slotThru'].forEach(function(k){delete op[k];});
     }else if(op.type==='troch'){ // V1.6.34 : trochoïdal (src/89-fao-trochoidale.js)
       if(!(isFinite(+op.penteTour)&&+op.penteTour>0))delete op.penteTour;
       if('nZ' in op&&!(isFinite(+op.nZ)&&+op.nZ>=1))delete op.nZ;
@@ -367,7 +368,7 @@ const FAO_FIN_GARDE_CT=Object.assign({},FAO_FIN_GARDE,{dCor:1,coteCor:1});
 /* V1.35.14 : mesure sur les parois (op.ctrl) ET sur le fond (op.ctrlF), au Contour, au Trochoïdal, à l'Ébauche 3D et
    à la Poche adaptative ; chacune a sa variable (op.ctrlVar, op.ctrlFVar). Une finition d'avant, mêlée à l'ébauche
    (faoFinCfg .vieux), n'a pas de mesure. Opération liée : ctrlE / ctrlFE = ce que laisse la passe de mesure. */
-function faoCtrlOps(op){ return !!op&&(faoContourProfil(op)||op.type==='troch'||faoFin3D(op)); }
+function faoCtrlOps(op){ return !!op&&(faoContourProfil(op)||op.type==='troch'||faoFin3D(op)||faoPocketIsl(op)); }
 function faoCtrlOnB(op,bloc){
   const f=bloc==='fond';
   if(!op||!(f?op.ctrlF:op.ctrl)||!faoCtrlOps(op))return false;
@@ -407,7 +408,7 @@ function faoCtrlLibre(s,op,bloc){
    la séquence (faoOpsSeq) — l'autre garde son parcours, rien à régénérer. Même fraise : le calcul ne sort que
    la partie voulue (88-fao-50, 89-fao-trochoidale). Quand tout se fait, un arrêt optionnel M1 sépare
    l'ébauche de la finition dans le programme (88-fao-60). */
-function faoSeulOps(op){ return !!op&&!op.finDe&&(faoContourProfil(op)||op.type==='troch'||faoFin3D(op)); }
+function faoSeulOps(op){ return !!op&&!op.finDe&&(faoContourProfil(op)||op.type==='troch'||faoFin3D(op)||faoPocketIsl(op)); }
 /* V1.35.12 — ONGLET FINITION UNIQUE (Fred, 22/12 : « Tous les onglets Finition doivent avoir le même visage » ;
    « faire une finition à l'aveugle en définissant le nb de passe et l'épaisseur par passe, fond et parois » ;
    un réglage pour chacun). faoFinCfg lit, quelle que soit l'opération, ce que montre l'onglet :
@@ -422,7 +423,8 @@ function faoFinN(v){ v=Math.round(+v); return isFinite(v)&&v>=1?Math.min(9,v):1;
 function faoFinCfg(op){
   const pos=function(v){ v=+v; return isFinite(v)&&v>0?v:0; };
   const pal=function(v){ v=Math.round(+v); return isFinite(v)&&v>=1?Math.min(50,v):0; };
-  if(faoContourProfil(op))return {murs:{on:pos(op.fin)>0,n:faoFinNE(op,'murs'),tot:pos(op.fin)},
+  // V1.39.0 : Poche à îlots — mêmes réglages que le Contour (op.fin, finMurN, finFondEp, finFondN, finPaliers)
+  if(faoContourProfil(op)||faoPocketIsl(op))return {murs:{on:pos(op.fin)>0,n:faoFinNE(op,'murs'),tot:pos(op.fin)},
     fond:{on:pos(op.finFondEp)>0,n:faoFinNE(op,'fond'),tot:pos(op.finFondEp)},pal:pal(op.finPaliers)||1,vieux:false};
   if(op.type==='troch'){ const f=op.trFin===undefined?0.2:pos(op.trFin),m=op.trFinition!==false;
     return {murs:{on:m,n:faoFinNE(op,'murs'),tot:f},fond:{on:pos(op.trFond)>0,n:faoFinNE(op,'fond'),tot:pos(op.trFond)},pal:pal(op.trFinPal),
@@ -439,8 +441,8 @@ function faoFinRegle(op,bloc,v){
   if(v.on===true&&!(b.tot>0))b.tot=bloc==='murs'?0.2:0.1;
   const tot=b.on?Math.max(0.001,Math.min(5,+(+b.tot).toFixed(4))):0,n=faoFinN(b.n);
   const met=function(k,x,ok){ if(ok)op[k]=x; else delete op[k]; };
-  if(faoContourProfil(op)){
-    if(bloc==='murs'){ op.fin=tot; sansFx('fin'); met('finMurN',n,n>1); }
+  if(faoContourProfil(op)||faoPocketIsl(op)){
+    if(bloc==='murs'){ if(faoPocketIsl(op)){ met('fin',tot,tot>0); sansFx('fin'); met('finMurN',n,tot>0&&n>1); } else{ op.fin=tot; sansFx('fin'); met('finMurN',n,n>1); } }
     else{ met('finFondEp',tot,tot>0); met('finFondN',n,tot>0&&n>1); }
   }else if(op.type==='troch'){
     op.trFinApres=true;
@@ -468,7 +470,7 @@ function faoFinNeuf(op,c){
   ['finitParois','finitN','finitProf','finitFond'].forEach(function(k){ delete op[k]; });
 }
 function faoFinNettoie(op){
-  const ct=faoContourProfil(op),t3=faoFin3D(op);
+  const ct=faoContourProfil(op)||faoPocketIsl(op),t3=faoFin3D(op); // V1.39.0 : Poche à îlots, mêmes réglages que le Contour
   ['finMurN','finFondN'].forEach(function(k){ if(k in op&&(!(ct||t3)||faoFinN(op[k])<2))delete op[k]; });
   if('finFondEp' in op&&!(ct&&isFinite(+op.finFondEp)&&+op.finFondEp>0))delete op.finFondEp;
   if(!t3||op.finMurs!==false){ if(!(ct&&op.finDe))delete op.finMurs; }
@@ -488,8 +490,12 @@ function faoContourFinAutre(op){ return !!(op&&faoContourProfil(op)&&!op.finDe&&
    dès que les parois sont à finir (op.trFinition, absent = oui) ou le fond (op.trFond > 0). Avec op.finTool,
    les boucles s'arrêtent aux surépaisseurs et l'opération liée fait le fond puis les parois (o.finSeul). */
 function faoTrochFinAutre(op){ return !!(op&&op.type==='troch'&&!op.finDe&&op.finTool&&(op.trFinition!==false||+op.trFond>0)); }
-function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(faoFin3D(op)||faoContourFinAutre(op)||faoTrochFinAutre(op)); }
-function faoFinLiee(op){ return !!op&&!!op.finDe&&(faoFin3D(op)||op.type==='contour'||op.type==='troch'); }
+/* V1.39.0 — POCHE À ÎLOTS + ONGLET FINITION (Fred, 22/12 : « Les poches à îlots mériteraient bien leur onglet
+   Finition », « Oui ») : mêmes réglages que le Contour. Le vidage laisse le total des parois (op.fin) et du fond
+   (op.finFondEp) ; les passes de finition suivent, par la même fraise ou par l'opération liée (op.finTool). */
+function faoPocketIslFinAutre(op){ return !!(op&&faoPocketIsl(op)&&!op.finDe&&op.finTool&&(+op.fin>0||+op.finFondEp>0)); }
+function faoFinPere(op){ return !!op&&!op.finDe&&!!op.finTool&&(faoFin3D(op)||faoContourFinAutre(op)||faoTrochFinAutre(op)||faoPocketIslFinAutre(op)); }
+function faoFinLiee(op){ return !!op&&!!op.finDe&&(faoFin3D(op)||op.type==='contour'||op.type==='troch'||op.type==='pocketisl'); }
 function faoFinSync(s){
   const ops=s&&s.ops;
   if(!Array.isArray(ops)||!ops.length)return;
@@ -497,8 +503,8 @@ function faoFinSync(s){
   const byId={};ops.forEach(function(o){ if(o&&o.id)byId[o.id]=o; });
   const lie={};
   ops.forEach(function(C){ if(C&&!C.finDe&&C.finMeme&&faoFin3D(C))C.finTool=C.toolId; }); // V1.35.12 : même fraise que l'ébauche, elle la suit
-  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((!faoFin3D(C)&&C.type!=='troch'&&!faoContourProfil(C))||C.finDe||!tools[C.finTool]||
-    ((faoContourProfil(C)||C.type==='troch')&&(C.finTool===C.toolId||faoToolIsSlot(tools[C.finTool])||faoToolIsSlot(tools[C.toolId])))))delete C.finTool; });
+  ops.forEach(function(C){ if(C&&C.finTool!==undefined&&((!faoFin3D(C)&&C.type!=='troch'&&!faoContourProfil(C)&&!faoPocketIsl(C))||C.finDe||!tools[C.finTool]||
+    ((faoContourProfil(C)||C.type==='troch'||faoPocketIsl(C))&&(C.finTool===C.toolId||faoToolIsSlot(tools[C.finTool])||faoToolIsSlot(tools[C.toolId])))))delete C.finTool; });
   for(let i=0;i<ops.length;i++){
     const C=ops[i];
     if(!C)continue;
@@ -511,7 +517,7 @@ function faoFinSync(s){
   for(let i=0;i<ops.length;i++){
     const P=ops[i];
     if(!faoFinPere(P))continue;
-    const ct=P.type==='contour',tr=P.type==='troch',garde=(ct||tr)?FAO_FIN_GARDE_CT:FAO_FIN_GARDE;
+    const ct=P.type==='contour',tr=P.type==='troch',pi=P.type==='pocketisl',garde=(ct||tr||pi)?FAO_FIN_GARDE_CT:FAO_FIN_GARDE;
     let C=lie[P.id];
     if(!C){ C={id:faoNewId('op'),finDe:P.id}; lie[P.id]=C; if((ct||tr)&&P.coteCor)C.coteCor=P.coteCor; } // cote déjà corrigée : reprise
     for(const k in C)if(Object.prototype.hasOwnProperty.call(C,k)&&!garde[k]&&!Object.prototype.hasOwnProperty.call(P,k))delete C[k];
@@ -526,7 +532,7 @@ function faoFinSync(s){
         if(F.fond.on){ C.finBande=+(Dp+(Math.max(1,Math.min(20,Math.round(+P.nR)||1))-1)*ae).toFixed(4); if(!F.murs.on)C.finMurs=false; }
       }
       delete C.descente; delete C.penteTour; delete C.finFond;
-    }else if(tr){ // mêmes réglages que le Trochoïdal : zone, hauteurs, surépaisseurs finales, tours, paliers, fond
+    }else if(tr||pi){ // mêmes réglages que le Trochoïdal (ou la Poche à îlots) : zone, hauteurs, surépaisseurs finales, tours, paliers, fond
       delete C.finFond; delete C.depart;
     }else{
       const F=faoFinCfg(P);

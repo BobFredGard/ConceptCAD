@@ -7,7 +7,7 @@
    laisse d'elle-même le total. Réglages : faoFinCfg / faoFinRegle (src/88-fao-10-etat.js).
    ================================================================ */
 function faoFinitionRows(d,setup,op){
-  const tool=faoToolById(setup,op.toolId),slot=faoToolIsSlot(tool),ct=faoContourProfil(op),tr=op.type==='troch',t3=faoFin3D(op);
+  const tool=faoToolById(setup,op.toolId),slot=faoToolIsSlot(tool),ct=faoContourProfil(op),tr=op.type==='troch',t3=faoFin3D(op),pi=faoPocketIsl(op);
   const F=faoFinCfg(op),actif=F.murs.on||F.fond.on,mes=!slot;
   const fr=function(v){ return String(+(+v).toFixed(3)).replace('.',','); };
   const maj=function(){ faoFinSync(setup); faoChanged(); };
@@ -71,7 +71,7 @@ function faoFinitionRows(d,setup,op){
     d.appendChild(r);
   }
   if(mes&&F.murs.on)faoCtrlCase(d,setup,op,'murs');
-  if(!slot)bloc('fond','Fond',tr||t3?'Finir le fond : il est repris à la cote après l’ébauche, avant les parois. Décochée : l’ébauche va jusqu’au fond.':
+  if(!slot)bloc('fond','Fond',tr||t3||pi?'Finir le fond : il est repris à la cote après l’ébauche, avant les parois. Décochée : l’ébauche va jusqu’au fond.':
     'Finir le fond : la fraise reprend le fond à la cote sur toute la largeur ébauchée le long du profil, avant les parois. Décochée : l’ébauche va jusqu’au Bas.',op.ctrlF?2:1);
   if(tr&&F.fond.on){
     const D=tool&&+tool.d>0?+tool.d:10,C=faoTrCfg(op,D,+op.ztop-+op.zbot),tf=(op.finTool&&faoToolById(setup,op.finTool))||tool,Df=(tf&&+tf.d>0)?+tf.d:D;
