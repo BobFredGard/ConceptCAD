@@ -863,6 +863,7 @@ function mfWs(w){
   const changed=prev!==w;
   if(changed&&(prev==='cao'||prev==='fao'))mfWsSel[prev]=mfSpaceSelSnap();
   try{document.body.setAttribute('data-ws',w);}catch(e){}
+  try{if(w==='fao'&&typeof faoMaillagesAvance==='function')faoMaillagesAvance();}catch(e){} // V1.41.3 : maillages de la FAO préparés d'avance
   mfLS('minifusion_ws',w);
   document.querySelectorAll('[data-mfws]').forEach(b=>b.classList.toggle('on',b.dataset.mfws===w));
   // 2026-10-22-002 : la simulation d'usinage masque les corps 3D tant qu'elle est ouverte —

@@ -554,7 +554,9 @@ try{
     window.addEventListener('keydown',pcMain,true);
   }
 }catch(e){}
-function pcCalme(){return !pcMainBas&&performance.now()-pcMainT>PC_CALME;}
+// V1.41.3 : pas pendant une régénération FAO sur les cœurs — ce rejeu de fond occupait la page 5 à 10 s, et les
+// cœurs attendaient ses réponses (1re régénération après l'ouverture : 37,5 s, les suivantes 31 s chez Fred)
+function pcCalme(){return !pcMainBas&&performance.now()-pcMainT>PC_CALME&&!(typeof faoWkActifs!=='undefined'&&faoWkActifs&&faoWkActifs.length>0)&&!(typeof faoRegenAttente!=='undefined'&&faoRegenAttente);}
 /* ── après une pièce servie : points de contrôle remplis en fond ── */
 function pcApresServi(){
   try{faceEl.textContent=(faceEl.textContent?faceEl.textContent+'\n':'')+'Pièce relue telle qu’elle était (rien n’a changé depuis la dernière fois).';}catch(e){}

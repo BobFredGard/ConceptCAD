@@ -567,6 +567,38 @@ function faoWkPlace(pris0,besoin){
   }catch(e){}
 }
 
+/* V1.41.3 (Fred : 1re régénération 37,5 s, les suivantes 31 s) : les maillages fin et intermédiaire de la pièce
+   étaient demandés au premier « Tout régénérer » (5 à 6 s d'attente avant le départ du premier cœur). Ils sont
+   préparés dès l'entrée dans l'atelier FAO, par le worker du noyau (l'écran reste libre), pour le posage affiché
+   et seulement si ses opérations les lisent. Mêmes fonctions, mêmes maillages : rien ne change dans les parcours. */
+let faoMaillagesAvT=null,faoMaillagesAvNb=0;
+function faoMaillagesAvance(){
+  try{
+    if(faoWkOff||typeof faoFineGeoAsync!=='function'||typeof document==='undefined')return;
+    if(faoMaillagesAvT)clearTimeout(faoMaillagesAvT);
+    faoMaillagesAvT=setTimeout(async function(){
+      faoMaillagesAvT=null;
+      try{
+        if(document.body.getAttribute('data-ws')!=='fao')return;
+        if(!faoSolidSettled()||faoWkActifs.length)return;
+        const job=faoDoc();
+        if(!job||job.proc==='tour')return;
+        const L=((job.ops)||[]).filter(function(o){ return o&&o.on!==false&&faoWkAccepte(o,job); });
+        let fin=false,mid=false;
+        L.forEach(function(o){ const q=faoWkBesoin(o,job); fin=fin||q.fin; mid=mid||q.mid; });
+        if(!fin&&!mid)return;
+        const B=(bodies||[]).filter(function(b){ return !!b; });
+        for(let i=0;i<B.length;i++){
+          const b=faoCorpsPour(job,B[i]);
+          if(mid)await faoMidGeoAsync(b).catch(function(){ return null; });
+          if(fin)await faoFineGeoAsync(b).catch(function(){ return null; });
+        }
+        faoMaillagesAvNb++;
+      }catch(e){}
+    },1500);
+  }catch(e){}
+}
+
 // ----- répartition -----
 async function faoWkRemplir(job,ops,estCaduc,surFlux,surAvance){
   // V0.99.48 : maillages fin et intermédiaire préparés d'abord par le worker du noyau
@@ -601,6 +633,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     }catch(e){ return fini(0); }
     let corps=null,donnees=null;
     const cles=new Map();
+    const surPage=[]; // V1.41.3 : précédentes que les workers ne font pas, calculées sur la page APRÈS le départ des workers
     try{
       // Clés d'abord : elles alignent aussi Haut/Bas de l'opération (faoHtsSync)
       liste=liste.filter(function(o){
@@ -613,15 +646,18 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         return true;
       });
       if(!liste.length)return fini(0);
-      // Brut restant, contour dans le vide : les précédentes que les workers ne font pas (2.5D : courtes)
-      // sont calculées ici d'abord ; leurs parcours partiront avec l'opération.
+      // Brut restant, contour dans le vide : les précédentes que les workers ne font pas (2.5D) sont calculées
+      // sur la page ; leurs parcours partiront avec l'opération.
+      // V1.41.3 (Fred : 1re régénération 37,5 s, les suivantes 31 s) : plus AVANT le départ des workers. Une poche
+      // à îlots y relisait les arêtes du solide (4 s à la 1re régénération) pendant que tous les cœurs attendaient.
+      // Elles sont calculées une à une après le lancement (pageSuite) ; les opérations qui en dépendent les attendent.
       liste.forEach(function(o){
         const L=faoWkPrecOps(o,job)||[];
         L.forEach(function(q){
-          if(liste.indexOf(q)>=0)return;
+          if(liste.indexOf(q)>=0||surPage.indexOf(q)>=0)return;
           try{
             const k=faoOpMovesKey(q,job),h=faoOpMovesHit(q);
-            if(k!==null&&!(h&&h.key===k)){ if(q.stale===true)q.stale=false; faoOpMoves(q,job); }
+            if(k!==null&&!(h&&h.key===k))surPage.push(q);
           }catch(e){}
         });
       });
@@ -642,7 +678,33 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     // V0.99.46 : une opération en brut restant attend les précédentes confiées aux workers
     const faites=new Set(),ratees=new Set();
     const attend=new Map();
-    liste.forEach(function(o){ attend.set(o,(faoWkPrecOps(o,job)||[]).filter(function(q){ return liste.indexOf(q)>=0; })); });
+    liste.forEach(function(o){ attend.set(o,(faoWkPrecOps(o,job)||[]).filter(function(q){ return liste.indexOf(q)>=0||surPage.indexOf(q)>=0; })); });
+    // V1.41.3 : précédentes calculées sur la page, une par tour de boucle, dès que LEURS précédentes confiées aux
+    // workers sont finies (même calcul qu'avant, faoOpMoves ; seul le moment change)
+    let pageRestant=surPage.length,pagePrevue=false;
+    const pageSuite=function(){
+      if(stop||pagePrevue||!pageRestant)return;
+      const q=surPage.find(function(x){
+        if(faites.has(x)||ratees.has(x))return false;
+        return (faoWkPrecOps(x,job)||[]).every(function(p){ return liste.indexOf(p)<0||faites.has(p)||ratees.has(p); });
+      });
+      if(!q)return;
+      pagePrevue=true;
+      setTimeout(function(){
+        pagePrevue=false;
+        if(stop)return;
+        let ok=false;
+        try{
+          if(q.stale===true)q.stale=false;
+          faoOpMoves(q,job);
+          const k=faoOpMovesKey(q,job),h=faoOpMovesHit(q);
+          ok=k!==null&&!!h&&h.key===k;
+        }catch(e){}
+        if(ok)faites.add(q); else ratees.add(q);
+        pageRestant--;
+        suite();
+      },0);
+    };
     const pret=function(o){ return (attend.get(o)||[]).every(function(q){ return faites.has(q); }); };
     const perdue=function(o){ return (attend.get(o)||[]).some(function(q){ return ratees.has(q); }); };
     const aides=[]; // V1.8.40 : aides des finitions en équipe, lancées en dernier
@@ -715,6 +777,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     };
     const suite=function(){
       if(stop)return;
+      pageSuite();
       avancer();
       if(estCaduc()){
         stop=true;
@@ -770,6 +833,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         t.poids=p;
         lancer(t);
       }
+      if(!enCours&&pageRestant>0&&!estCaduc())return; // V1.41.3 : la page calcule encore une précédente, pageSuite relancera
       if(!enCours){
         while(sous.length){ const t=sous.shift(); finies++; if(!t.niv)ratees.add(t.op); else if(++t.agg.fin===t.agg.n)ratees.add(t.op); }
         // rien en cours et plus rien de prêt : ce qui reste repasse au calcul normal

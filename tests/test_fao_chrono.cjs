@@ -11,12 +11,12 @@ const r=vm.runInContext(`(function(){
   A(faoChronoTxt(-5)==='0,00 s','durée négative ramenée à zéro');
   A(typeof faoChronoDernier!=='undefined','faoChronoDernier existe');
   const src=String(faoPreviewGenerateAsync)+String(faoRegenOpStream);
-  A(/tout régénéré en /.test(src)&&/régénérée en /.test(src),'les deux régénérations écrivent leur durée');
+  A(/points de parcours, tout régénéré en /.test(src)&&/régénérée en /.test(src),'les deux régénérations écrivent leur durée');
   return out;
 })()`,ctx);
 const fs=require('fs'),path=require('path');
 const en=fs.readFileSync(path.join(__dirname,'..','src','02-langue-en.js'),'utf8');
-r.push((/FAO : tout régénéré en \{\}, \{\} points de parcours\t/.test(en)?'OK   ':'ECHEC')+' : traduction de la régénération globale');
+r.push((/FAO : \{\} points de parcours, tout régénéré en \{\}\t/.test(en)?'OK   ':'ECHEC')+' : traduction de la régénération globale');
 r.push((/FAO : « \{\} » régénérée en \{\}, \{\} points de parcours\t/.test(en)?'OK   ':'ECHEC')+' : traduction de la régénération d’une opération');
 r.forEach(l=>console.log(l));
 const ko=r.filter(l=>/^ECHEC/.test(l)).length;

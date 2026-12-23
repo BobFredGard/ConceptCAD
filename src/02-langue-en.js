@@ -6009,7 +6009,7 @@ FAO : génération de « {} »	CAM: generating “{}”
 FAO : génération de « {} » sur un autre cœur	CAM: generating “{}” on another core
 FAO : « {} » régénérée, {} points de parcours	CAM: “{}” regenerated, {} toolpath points
 FAO : « {} » régénérée en {}, {} points de parcours	CAM: “{}” regenerated in {}, {} toolpath points
-FAO : tout régénéré en {}, {} points de parcours	CAM: all regenerated in {}, {} toolpath points
+FAO : {} points de parcours, tout régénéré en {}	CAM: {} toolpath points, all regenerated in {}
 {} min {} s	{} min {} s
 {} Tout régénérer{}	{} Regenerate all{}
 Tout régénérer	Regenerate all

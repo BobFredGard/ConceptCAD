@@ -1388,6 +1388,6 @@ async function faoPreviewGenerateAsync(){
   faoTouch();
   faoPrevStale=faoStaleCount()>0; faoStaleUI();
   const dChrono=performance.now()-tChrono; faoChronoDernier={quoi:'tout',s:dChrono/1000};
-  try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent=n?('FAO : tout régénéré en '+faoChronoTxt(dChrono)+', '+n+' points de parcours.'):('FAO : '+n+' points de parcours.'+(n?'':' Aucune trajectoire.')); }catch(e){}
+  try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent=n?('FAO : '+n+' points de parcours, tout régénéré en '+faoChronoTxt(dChrono)+'.'):('FAO : '+n+' points de parcours.'+(n?'':' Aucune trajectoire.')); }catch(e){}
   return n;
 }

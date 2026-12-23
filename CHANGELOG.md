@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1164 versions**, de `2026-09-28b` à `V1.41.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1165 versions**, de `2026-09-28b` à `V1.41.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13668,3 +13668,17 @@ Fred : « Tu peux ajouter un chronomètre à chaque déclenchement de régénér
 - **Pourquoi** : le chrono à la main de Fred sur la V1.41.1 (34,55 s) ne montrait pas le gain annoncé. Remesuré avec son fichier du jour, fenêtre visible, trois versions d'avant et la nouvelle à la suite : V1.40.1 39,9 et 40,5 s, V1.40.2 39,9 et 39,2 s, V1.41.0 41,2 et 43,6 s, V1.41.1 34,9 et 34,3 s. Le gain de la V1.41.1 est donc là sur ce fichier ; la mesure d'avant de Fred (34 s) datait d'un état plus ancien du fichier, que je ne peux pas rejouer.
 - Aucun parcours ni programme changé.
 - Fichiers : 88-fao-60-postprocesseurs, 88-fao-80-interface, 02-langue-en ; test_fao_chrono.
+
+## V1.41.3 - Première régénération FAO aussi courte que les suivantes (23/12/2026)
+
+Fred, chronomètre de la V1.41.2 sur le PC fixe, trois « Tout régénérer » à la suite : « 1er → 37"5, 2nd → 31"0, 3ème → 31"4 ». Et : « en V1.41.0, j'avais obtenu le même temps que pour la V1.41.1 » : ses deux mesures n'étaient pas du même rang, la première après un rechargement de la page.
+
+- **Cause principale** : les maillages fin et intermédiaire de la pièce n'étaient demandés qu'au premier « Tout régénérer ». Le worker du noyau les calculait pendant 5 à 6 s, et aucun cœur de la FAO ne partait avant (premier calcul lancé à 8,3 s, contre 1,5 s aux régénérations suivantes).
+- **Correctif** : ces maillages sont préparés dès l'entrée dans l'atelier FAO, et quand le solide exact arrive si l'atelier est déjà ouvert (faoMaillagesAvance), pour le posage affiché et seulement si ses opérations les lisent. Même worker, mêmes fonctions, mêmes maillages.
+- **Opérations calculées sur la page** : une opération 2,5D dont le parcours sert au brut restant d'une autre (ici une poche à îlots avant un contour « Rapide dans le vide ») était calculée avant le départ des cœurs : 4 s d'attente à la première régénération. Elle est calculée après leur lancement ; les opérations qui en dépendent l'attendent, les autres tournent.
+- **Rejeu de fond de la pièce** (préparation de la première modification) : mis en pause pendant une régénération FAO. Il occupait la page et retardait les réponses des cœurs.
+- **Mesure** (grande pièce, fichier du jour de Fred, atelier FAO ouvert, tracés affichés, vrai bouton, trois régénérations à la suite) : V1.41.2 33,3 / 28,7 / 28,9 s ; V1.41.3 27,5 / 31,4 / 27,1, puis 27,7 / 32,2 / 27,3 et 27,9 / 30,6 / 29,7 s. La première gagne 5 à 6 s. La deuxième, relancée 4 s après la première, perd 2 à 3 s : le rejeu de fond mis en pause reprend à ce moment-là, une seule fois.
+- **Parcours** : les 8 parcours de la grande pièce identiques à ceux de la V1.41.1 ; exemples 31 sur 31 identiques.
+- **Message du chronomètre** : « FAO : 366422 points de parcours, tout régénéré en 34,5 s. » — le nombre de points revient en tête. La forme de la V1.41.2 (« tout régénéré en … » d'abord) faisait échouer cinq essais navigateur qui attendent ce début de phrase ; ils n'avaient pas été relancés pour la V1.41.2.
+- **Limites** : pas mesuré chez Fred ni sur le portable ; le banc reste 2 à 4 s plus court que son PC dans NumPlans. Si l'on clique « Tout régénérer » dans les secondes qui suivent l'entrée en FAO, les maillages ne sont pas encore prêts et l'attente reste. Pas de test automatique propre à cet ordre de lancement : couvert par les comparaisons de parcours ci-dessus et les essais navigateur.
+- Fichiers : 88-fao-58-multicoeur, 88-fao-50-caches-dispatch, 20-75-piece-gardee, 97-interface-moderne.
