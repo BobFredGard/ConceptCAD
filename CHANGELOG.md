@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1162 versions**, de `2026-09-28b` à `V1.41.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1163 versions**, de `2026-09-28b` à `V1.41.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13647,3 +13647,15 @@ Fred : « Ébauche 3D : si pas de finition, je veux quand même pouvoir mettre u
 - **Onglet Finition** : case Parois ou Fond décochée, un champ « laisser … mm » règle le décalage. Case cochée : la valeur est reprise comme épaisseur de finition, et « Matière à laisser » (onglet Matière de l'Ébauche 3D et de la Poche adaptative) montre et modifie la même valeur.
 - **Limite** : une languette de moins de 0,2 mm environ peut encore échapper à la carte.
 - Fichiers : 88-fao-57-brut-restant, 88-fao-50-caches-dispatch, 88-fao-80-interface, 89-fao-finition-onglet, 02-langue-en ; test_fao_languettes (8 contrôles), test_fao_finition_onglet.
+
+## V1.41.1 - « Tout régénérer » plus court : contours lancés en avance, finition 3D allégée (23/12/2026)
+
+Fred : « Que reste-t-il à faire ? », « Oui, vas-y », « sur PCF, je ne vois que 8 cœurs perfos qui travaillent vraiment ».
+
+- **Contours après la finition, cause** : un contour « Rapide dans le vide » rejoue tous les parcours d'avant dans sa carte de matière. Sur une grande pièce, les deux contours qui suivent la Finition 3D y passaient 2 s sur 2,4 chacun, l'un après l'autre, tous les autres cœurs à l'arrêt.
+- **Correctif** : un tel contour est lancé pendant que les opérations précédentes calculent encore, après les aides de la finition et s'il reste de la mémoire. Il rejoue chaque parcours dans sa carte dès qu'il est fini (faoRestAvance) ; quand le dernier arrive, il ne reste que lui à rejouer. La carte est la même, octet par octet, que celle refaite d'un coup : même grille de départ, mêmes parcours dans le même ordre ; si la liste ou un parcours a changé entre-temps, la carte avancée ne sert pas. Sans repère propre (3+2).
+- **Finition 3D** : l'allègement des points d'une passe (Douglas-Peucker) n'appelle plus la fonction de distance lente que pour les points qui peuvent être les plus éloignés ; les listes de la préparation des descentes sont triées une fois pour toute la pièce au lieu d'une cellule sur deux (préparation 2,7 → 0,3 s par cœur). Jusqu'à 11 cœurs d'aide au lieu de 7, selon la mémoire libre.
+- **Mesure** (grande pièce, 24 fils, navigateur seul, avant / après alternés) : « Tout régénérer » 40,5 → 32,8 s et 37,2 → 28,9 s machine au calme ; 39,7 → 33,1, 41,8 → 36,3 et 38,8 → 34,6 s pendant qu'un autre calcul tournait. Les deux contours se terminent 1,2 s après la finition au lieu de 4,8 s. Finition recalculée seule : 17,4 → 14,6 s.
+- **Parcours** : les 8 parcours du posage identiques avant et après, à chacun des cinq essais ; exemples du dépôt 31 sur 31 identiques à la référence.
+- **Limites** : pas mesuré sur le portable. Un contour n'est lancé en avance que s'il reste un cœur et de la mémoire ; sinon il attend comme avant. Deux contours de fraises différentes ont chacun leur carte.
+- Fichiers : 88-fao-57-brut-restant, 88-fao-58-multicoeur, 89-fao-cretes ; test_fao_carte_avance (18 contrôles).

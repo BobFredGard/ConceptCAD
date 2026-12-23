@@ -151,11 +151,13 @@ function faoWkPrincipal(){
   };
   let precVenu=null,precAtt=null; // lancé en avance : parcours des précédentes, envoyés dès qu'ils sont finis
   let equipeAtt=null; // V1.8.40 : réponse attendue de la page (paquet de passes)
+  let plusFile=[],plusAtt=null; // V1.41.1 : contour lancé en avance — parcours des précédentes, envoyés un à un
   self.onmessage=async function(ev){
     const m=ev.data||{};
     if(m.t==='gpuRes'){ faoGpuRelaisRecu(m); return; }
     if(m.t==='prec'){ precVenu=m; if(precAtt){ const f=precAtt; precAtt=null; f(); } return; }
     if(m.t==='equipeRes'){ const f=equipeAtt; equipeAtt=null; if(f)f(m); return; }
+    if(m.t==='precPlus'){ plusFile.push(m); if(plusAtt){ const f=plusAtt; plusAtt=null; f(); } return; }
     if(m.t==='seq'){
       // V0.99.48 : séquence du posage (liaisons, retrait minimum) — faoSeqSafe, comme la page
       try{
@@ -184,6 +186,19 @@ function faoWkPrincipal(){
       const job=poser(m);
       const op=job&&(job.ops||[]).find(function(o){return o.id===m.opId;});
       if(!op)throw new Error('opération introuvable');
+      /* V1.41.1 — CONTOUR EN AVANCE (Fred, 23/12 : « Que reste-t-il à faire ? », « Oui, vas-y ») : sur une grande pièce,
+         les deux contours « Rapide dans le vide » qui suivent la Finition 3D passaient 2 s sur 2,4 chacun à rejouer les
+         parcours d'avant dans leur carte de matière, l'un après l'autre, tous les autres cœurs à l'arrêt. Lancé pendant
+         que les précédentes calculent, le worker rejoue dans sa carte chaque parcours dès qu'il est fini (faoRestAvance,
+         src/88-fao-57) ; à la fin il ne reste que le dernier. Même carte, même parcours. */
+      faoRestRepriseOn=true; faoRestReprise=null;
+      if(m.avance&&!m.equipe){
+        for(let fini=false;!fini;){
+          try{ faoRestAvance(op,job); }catch(e){}
+          if(!plusFile.length)await new Promise(function(res){ plusAtt=res; });
+          while(plusFile.length){ const x=plusFile.shift(); prec=Object.assign(prec||{},x.prec||{}); if(x.fin)fini=true; }
+        }
+      }
       const avant={};
       for(const k in op)avant[k]=JSON.stringify(op[k]);
       // V0.99.72 : ébauche 3D répartie par couches — m.niv : ne calculer que SES couches et
@@ -417,7 +432,7 @@ function faoWkNivNb(op,job){
    cœur (33 s sur SIRAP-14-002, dont 25 à poser les passes sur la surface). Le chef et ses aides font
    la même préparation, puis demandent à la page le paquet de passes suivant dès qu'ils ont fini le
    leur ; le chef assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part. */
-const FAO_WK_AIDES=7; // au plus, en plus du chef (V1.39.1 : 5 avant ; 11 essayé sur une grande pièce : pas plus rapide, 12 cœurs occupés)
+const FAO_WK_AIDES=11; // au plus, en plus du chef (V1.39.1 : 7 ; V1.41.1 : 11 — grande pièce, 24 fils : finition 15,2 → 14,2 s, 15 aides : pas mieux)
 function faoWkAidesNb(op){
   if(!op||op.type!=='geofinish'||op.traj!=='scallop')return 0;
   return Math.max(0,Math.min(FAO_WK_AIDES,faoWkNbCoeurs()-1));
@@ -651,9 +666,33 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     // déclencher ») : une finition en équipe part AVANT la fin de ses précédentes s'il reste des cœurs
     // et de la place. Elle prépare la surface d'outil, puis attend leurs parcours ({t:'prec'}).
     const avances=new Set(); // chefs et aides en attente : {t, w, annuler}
+    // V1.41.1 : contour lancé en avance — ses précédentes À JOUR partent une à une, dès qu'elles sont finies
+    const aJour=function(q){
+      if(liste.indexOf(q)>=0)return faites.has(q);
+      try{ const k=faoOpMovesKey(q,job),h=faoOpMovesHit(q); return k!==null&&!!h&&!!h.mv&&h.key===k; }catch(e){ return false; }
+    };
+    const precPretes=function(o){
+      const r={};
+      (faoWkPrecOps(o,job)||[]).forEach(function(q){ if(!q.id||!aJour(q))return; const h=faoOpMovesHit(q); if(h&&h.mv)r[q.id]=h.mv; });
+      return r;
+    };
+    const carteAvance=function(o){
+      return typeof faoContourVideOn==='function'&&faoContourVideOn(o)&&!couches.has(o)&&!faoWkAidesNb(o)&&(attend.get(o)||[]).length>0;
+    };
     const avancer=function(){
       avances.forEach(function(A){
         const o=A.t.op;
+        if(A.t.carteAv){
+          if(perdue(o))return;
+          const pr=pret(o);
+          let p=null;
+          if(pr){ p=faoWkPrec(o,job); avances.delete(A); if(!p){ A.annuler(); return; } }
+          else p=precPretes(o);
+          const plus={};let n=0;
+          for(const id in p)if(!A.envoyes.has(id)){ plus[id]=p[id]; A.envoyes.add(id); n++; }
+          if(n||pr){ try{ A.w.postMessage({t:'precPlus',prec:plus,fin:pr}); }catch(e){ if(!pr)avances.delete(A); A.annuler(); } }
+          return;
+        }
         if(perdue(o)||!pret(o))return;
         const p=faoWkPrec(o,job); avances.delete(A);
         if(!p){ A.annuler(); return; }
@@ -696,13 +735,15 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
           while(aides.length&&!faoWkEquipeUtile(aides[0].equipe))aides.shift(); // V1.39.1 : trop tard pour servir
           if(aides.length)t=aides[0];
           else{
-            const k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); });
+            let k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); }),cav=false;
+            if(k<0){ k=file.findIndex(function(o){ return carteAvance(o)&&!perdue(o); }); cav=k>=0; } // V1.41.1 : contour en avance, après les aides
             if(k<0)break;
-            fi=k; t={op:file[k]};
+            fi=k; t={op:file[k]}; if(cav)t.carteAv=true;
           }
           // en avance : garder un cœur et la place de l'ébauche qui doit encore s'assembler
           if(!pret(t.op)){
-            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null,!!t.aide)>budget)break;
+            const reserve=(t.carteAv&&!liste.some(function(o){ return o.type==='rough3d'&&!faites.has(o)&&!ratees.has(o); }))?0:FAO_WK_POIDS.rough3d;
+            if(enCours+1>=nb||charge+reserve+faoWkPoids(t.op,job,corps,null,!!t.aide)>budget)break;
             t.avance=true;
           }
         }
@@ -825,14 +866,16 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       // V1.39.1 : une aide légère ne lit pas les parcours des précédentes (le chef lui passe la zone du brut restant)
       if(t.aide){ /* ni attente, ni parcours joints */ }
       else if(t.avance&&!pret(op)){
-        avances.add({t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }});
+        const A={t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }};
+        if(t.carteAv){ prec=precPretes(op); A.envoyes=new Set(Object.keys(prec)); }
+        avances.add(A);
         t.attend=true;
       }else if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
         prec=faoWkPrec(op,job);
         if(!prec){ clore(); return; } // une précédente manque : calcul normal
       }
       try{
-        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend,leger:true}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
+        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend,leger:true}:null,avance:!!(t.carteAv&&t.attend),flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
       }catch(e){
         try{ console.warn('[FAO multicœur] envoi impossible : '+((e&&e.message)||e)+' — calcul normal'); }catch(e2){}
         clore();

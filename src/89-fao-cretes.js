@@ -221,16 +221,15 @@ function faoScDropper0(mesh,kind,D,cornerR,laisse,nsRing){
       for(let jj=j0;jj<=j1;jj++)for(let ii=i0;ii<=i1;ii++)deb[jj*nx+ii+1]++;
     }
     for(let k=0;k<nc;k++)deb[k+1]+=deb[k];
-    const ids=new Int32Array(deb[nc]),pos=deb.slice(0,nc);
-    for(let id=0;id<count;id++){const i0=R[4*id],i1=R[4*id+1],j1=R[4*id+3];
+    // V1.41.1 : UN tri de tous les éléments (Z max décroissant, puis numéro), rangés ensuite dans cet ordre — chaque
+    // cellule se trouve triée sans tri à elle (une cellule sur deux en demandait un) : mêmes listes
+    const ids=new Int32Array(deb[nc]),pos=deb.slice(0,nc),ordre=new Int32Array(count);
+    for(let id=0;id<count;id++)ordre[id]=id;
+    ordre.sort(function(p,q){return zt[q]-zt[p]||p-q;});
+    for(let r=0;r<count;r++){const id=ordre[r],i0=R[4*id],i1=R[4*id+1],j1=R[4*id+3];
       for(let jj=R[4*id+2];jj<=j1;jj++)for(let ii=i0;ii<=i1;ii++)ids[pos[jj*nx+ii]++]=id;}
-    const cmp=function(p,q){return zt[q]-zt[p]||p-q;};
     const out=new Array(nc);
-    for(let k=0;k<nc;k++){const a=deb[k],b=deb[k+1];if(b<=a)continue;
-      const s=ids.subarray(a,b);
-      if(b-a>1){let trie=true;for(let q=a+1;q<b;q++)if(zt[ids[q]]>zt[ids[q-1]]){trie=false;break;}if(!trie)s.sort(cmp);}
-      out[k]=s;
-    }
+    for(let k=0;k<nc;k++){const a=deb[k],b=deb[k+1];if(b>a)out[k]=ids.subarray(a,b);}
     return out;
   };
   const vIds=[];for(let i=0;i<Vm.length;i++)if(usedV[i])vIds.push(i);
@@ -1253,11 +1252,15 @@ function* faoGenScallopIt(mesh,o){
       if(b<=a+1)continue;
       const A=P[a],B=P[b];
       const ex=B.x-A.x,ey=B.y-A.y,ez=B.z-A.z,l2=ex*ex+ey*ey+ez*ez;
-      let dm=-1,im=-1;
+      // V1.41.1 : Math.hypot (lent) seulement pour un point qui peut dépasser le plus éloigné trouvé — les autres sont
+      // écartés sur le carré de leur distance, avec une marge mille fois plus large que l'arrondi : même point retenu
+      let dm=-1,im=-1,d2m=-1;
       for(let i=a+1;i<b;i++){const p=P[i];
         let u=l2>0?((p.x-A.x)*ex+(p.y-A.y)*ey+(p.z-A.z)*ez)/l2:0;if(u<0)u=0;else if(u>1)u=1;
-        const d=Math.hypot(A.x+ex*u-p.x,A.y+ey*u-p.y,A.z+ez*u-p.z);
-        if(d>dm){dm=d;im=i;}}
+        const qx=A.x+ex*u-p.x,qy=A.y+ey*u-p.y,qz=A.z+ez*u-p.z;
+        if(qx*qx+qy*qy+qz*qz<d2m)continue;
+        const d=Math.hypot(qx,qy,qz);
+        if(d>dm){dm=d;im=i;d2m=d*d*(1-1e-12);}}
       if(dm>tol){keep[im]=1;st.push([a,im],[im,b]);}
     }
     const out=[];for(let i=0;i<P.length;i++)if(keep[i])out.push(P[i]);
