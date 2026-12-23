@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1165 versions**, de `2026-09-28b` à `V1.41.3` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1166 versions**, de `2026-09-28b` à `V1.41.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13682,3 +13682,16 @@ Fred, chronomètre de la V1.41.2 sur le PC fixe, trois « Tout régénérer » �
 - **Message du chronomètre** : « FAO : 366422 points de parcours, tout régénéré en 34,5 s. » — le nombre de points revient en tête. La forme de la V1.41.2 (« tout régénéré en … » d'abord) faisait échouer cinq essais navigateur qui attendent ce début de phrase ; ils n'avaient pas été relancés pour la V1.41.2.
 - **Limites** : pas mesuré chez Fred ni sur le portable ; le banc reste 2 à 4 s plus court que son PC dans NumPlans. Si l'on clique « Tout régénérer » dans les secondes qui suivent l'entrée en FAO, les maillages ne sont pas encore prêts et l'attente reste. Pas de test automatique propre à cet ordre de lancement : couvert par les comparaisons de parcours ci-dessus et les essais navigateur.
 - Fichiers : 88-fao-58-multicoeur, 88-fao-50-caches-dispatch, 20-75-piece-gardee, 97-interface-moderne.
+
+## V1.41.4 - Pièce préparée pour la FAO dès l'ouverture (23/12/2026)
+
+Fred, V1.41.3 sur le PC fixe : première régénération « 34.2 » en cliquant « entre 5 et 10 » secondes après l'entrée en FAO, la suivante « 30.1 », et « 30.2 après 30s d'attente ».
+
+- **Cause** : la préparation des maillages (V1.41.3) ne démarrait qu'à l'entrée dans l'atelier FAO, 1,5 s plus tard, et dure 5 à 6 s : un clic dans les dix premières secondes tombait avant la fin.
+- **Correctif** : elle démarre dès que la pièce ouverte a son solide exact, quel que soit l'atelier, si le posage affiché a des opérations qui lisent ces maillages (3 s après ; 0,3 s après l'entrée en FAO si elle n'est pas faite). Un clic pendant la préparation attend la même préparation, sans la refaire.
+- **Message** : quand elle se termine dans l'atelier FAO, la ligne d'état écrit « FAO : pièce prête pour le calcul des parcours (5,4 s). ».
+- **Mesuré par Fred** (PC fixe, NumPlans) : V1.41.2 37,5 s la première, 31 s les suivantes ; V1.41.3 30,2 s dès la première quand la préparation est finie.
+- **Pas en même temps que le PLAN** : la préparation attend que les vues du PLAN aient fini de se calculer (un cœur et un noyau de moins à l'ouverture). test_mep_multicoeur ne la compte pas parmi les calculs de vues.
+- **Banc** (grande pièce, fenêtre visible) : préparation finie 11 à 13 s après l'affichage de la pièce, sans entrer en FAO ; « Tout régénérer » lancé 1,5 s après l'entrée en FAO : 27,8 et 28,9 s dès la première fois.
+- Aucun parcours changé. Une pièce sans opération de finition ni d'ébauche 3D ne prépare rien.
+- Fichiers : 88-fao-58-multicoeur, 02-langue-en.

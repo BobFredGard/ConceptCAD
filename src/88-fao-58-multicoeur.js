@@ -571,7 +571,7 @@ function faoWkPlace(pris0,besoin){
    étaient demandés au premier « Tout régénérer » (5 à 6 s d'attente avant le départ du premier cœur). Ils sont
    préparés dès l'entrée dans l'atelier FAO, par le worker du noyau (l'écran reste libre), pour le posage affiché
    et seulement si ses opérations les lisent. Mêmes fonctions, mêmes maillages : rien ne change dans les parcours. */
-let faoMaillagesAvT=null,faoMaillagesAvNb=0;
+let faoMaillagesAvT=null,faoMaillagesAvNb=0,faoMaillagesAvEssais=0;
 function faoMaillagesAvance(){
   try{
     if(faoWkOff||typeof faoFineGeoAsync!=='function'||typeof document==='undefined')return;
@@ -579,8 +579,10 @@ function faoMaillagesAvance(){
     faoMaillagesAvT=setTimeout(async function(){
       faoMaillagesAvT=null;
       try{
-        if(document.body.getAttribute('data-ws')!=='fao')return;
         if(!faoSolidSettled()||faoWkActifs.length)return;
+        // V1.41.4 : jamais en même temps que les vues du PLAN (un cœur et un noyau de plus à l'ouverture) : on repasse
+        try{ if(typeof hlrWks!=='undefined'&&hlrWks.some(function(w){ return w&&w.job; })){ if(++faoMaillagesAvEssais<240)faoMaillagesAvance(); return; } }catch(e){}
+        faoMaillagesAvEssais=0;
         const job=faoDoc();
         if(!job||job.proc==='tour')return;
         const L=((job.ops)||[]).filter(function(o){ return o&&o.on!==false&&faoWkAccepte(o,job); });
@@ -588,15 +590,27 @@ function faoMaillagesAvance(){
         L.forEach(function(o){ const q=faoWkBesoin(o,job); fin=fin||q.fin; mid=mid||q.mid; });
         if(!fin&&!mid)return;
         const B=(bodies||[]).filter(function(b){ return !!b; });
+        const tM=performance.now();let nM=0;
         for(let i=0;i<B.length;i++){
           const b=faoCorpsPour(job,B[i]);
-          if(mid)await faoMidGeoAsync(b).catch(function(){ return null; });
-          if(fin)await faoFineGeoAsync(b).catch(function(){ return null; });
+          if(mid&&!faoGeoPret(b,'_faoGeoMid')){ nM++; await faoMidGeoAsync(b).catch(function(){ return null; }); }
+          if(fin&&!faoGeoPret(b,'_faoGeoFine')){ nM++; await faoFineGeoAsync(b).catch(function(){ return null; }); }
         }
         faoMaillagesAvNb++;
+        // V1.41.4 : un mot quand c'est prêt (atelier FAO affiché, rien en cours) — Fred cliquait 5 à 10 s après l'entrée
+        try{
+          if(nM&&document.body.getAttribute('data-ws')==='fao'&&!faoWkActifs.length&&!(typeof faoRegenAttente!=='undefined'&&faoRegenAttente)&&typeof faceEl!=='undefined'&&faceEl)
+            faceEl.textContent='FAO : pièce prête pour le calcul des parcours ('+faoChronoTxt(performance.now()-tM)+').';
+        }catch(e){}
       }catch(e){}
-    },1500);
+    },(typeof document!=='undefined'&&document.body&&document.body.getAttribute('data-ws')==='fao')?300:3000); // V1.41.4 : dès l'ouverture de la pièce aussi, un peu plus tard hors de l'atelier FAO
   }catch(e){}
+}
+function faoGeoPret(b,champ){ // maillage déjà gardé sur le corps ?
+  try{
+    if(b&&b.kind==='import'){ const e=importGeom.get(b.id); return !!(e&&e[champ]); }
+    return !!(b&&b[champ]);
+  }catch(e){ return false; }
 }
 
 // ----- répartition -----

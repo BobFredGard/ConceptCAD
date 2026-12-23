@@ -6011,6 +6011,7 @@ FAO : « {} » régénérée, {} points de parcours	CAM: “{}” regenerated, {
 FAO : « {} » régénérée en {}, {} points de parcours	CAM: “{}” regenerated in {}, {} toolpath points
 FAO : {} points de parcours, tout régénéré en {}	CAM: {} toolpath points, all regenerated in {}
 {} min {} s	{} min {} s
+FAO : pièce prête pour le calcul des parcours ({})	CAM: part ready for toolpath calculation ({})
 {} Tout régénérer{}	{} Regenerate all{}
 Tout régénérer	Regenerate all
 {}Ce bouton régénère toutes les opérations des posages non gelés puis ré-affiche les traces (les traces masquées ligne par ligne le RESTENT)	{}This button regenerates all operations of the unfrozen setups, then shows the traces again (traces hidden line by line STAY hidden)

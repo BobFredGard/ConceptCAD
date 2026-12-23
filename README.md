@@ -15,13 +15,15 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.41.3** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.41.4** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
-> **V1.41.3 : première régénération FAO plus courte** — après l'ouverture d'une pièce, le premier « Tout régénérer » attendait 5 à 6 s la préparation de la pièce avant de lancer ses calculs. Cette préparation se fait maintenant dès l'entrée dans l'atelier FAO. Les parcours sont les mêmes.
+> **V1.41.4 : pièce préparée pour la FAO dès l'ouverture** — la préparation qui retardait le premier « Tout régénérer » démarre dès l'ouverture de la pièce, et la ligne d'état annonce « pièce prête pour le calcul des parcours ».
 
 <details>
 <summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
 
+> **V1.41.3 : première régénération FAO plus courte** — après l'ouverture d'une pièce, le premier « Tout régénérer » attendait 5 à 6 s la préparation de la pièce avant de lancer ses calculs. Cette préparation se fait maintenant dès l'entrée dans l'atelier FAO. Les parcours sont les mêmes.
+>
 > **V1.41.2 : chronomètre des régénérations FAO** — après « Tout régénérer » ou la régénération d'une seule opération, la ligne d'état en bas de l'écran affiche le temps passé, du clic au tracé final.
 >
 > **V1.41.1 : « Tout régénérer » plus court sur les grandes pièces** — les contours qui suivent une Finition 3D préparent leur calcul pendant qu'elle tourne encore, au lieu d'attendre qu'elle ait fini ; la Finition 3D elle-même se calcule plus vite et occupe plus de cœurs. Sur une grande pièce : environ 38 → 31 s. Les parcours sont strictement les mêmes, rien à régénérer.

@@ -51,7 +51,8 @@ class Worker{
     sandbox.navigator.hardwareConcurrency=6; // V1.8.6 : 6 cœurs − 2 laissés libres − fil principal = 3 workers (comme avant sur 4)
     sandbox.__realOcct=real;sandbox.Worker=Worker;sandbox.Blob=Blob;sandbox.URL=URLs;
     require('./noyau.cjs').brancherFichiers(sandbox,ctx);
-    vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};window.confirm=function(){return true;};',ctx);
+    // V1.41.4 : la préparation des maillages de la FAO (worker du noyau, faoMaillagesAvance) n'est pas un calcul de vue : hors du compte
+    vm.runInContext('occt=__realOcct;occtReady=true;window.alert=function(){};window.confirm=function(){return true;};faoMaillagesAvance=function(){};',ctx);
     const j0=stats.jobs;stats.maxActifs=0;
     const o=await vm.runInContext(`(async()=>{
       const sleep=ms=>new Promise(r=>setTimeout(r,ms));
