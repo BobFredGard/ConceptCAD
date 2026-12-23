@@ -89,6 +89,24 @@ const vm=require('vm');
       A(R[2].n<60&&R[3].n<60,'ébauche 3D : pas de points en trop sur les droites ('+R[2].n+', '+R[3].n+')');
       faoFinRegle(e,'murs',{on:false});faoSanitiseOps(s);f=liee(e);L=mv(f).filter(function(m){return !m.r&&!m.ent&&inP(m);});
       A(L.length>0&&L.every(function(m){return m.fpp.charAt(0)==='f';})&&/ fond$| fond /.test(faoOpLabel(f)),'ébauche 3D : fond seul ('+faoOpLabel(f)+')');
+      // --- 4 bis. V1.41.0 (Fred, 23/12) : décalage sans finition, et même valeur dans les deux onglets quand elle est active
+      {
+        const q=pose(neuf('rough3d','d1'));q.ap=5;q.ae=3;faoSanitiseOps(s);
+        const champ=function(titre){return all(faoOpCardElement(s,q,s.ops.indexOf(q))).find(function(n){return n.tagName==='INPUT'&&String(n.title||'').indexOf(titre)===0;});};
+        const mur=champ('Décalage sur les parois sans passe'),fo=champ('Décalage sur le fond sans passe');
+        A(!!mur&&!!fo,'finition décochée : un décalage pour les parois, un pour le fond');
+        mur.value='0.4';mur.onchange&&mur.onchange();champ('Décalage sur le fond sans passe').value;const f2=champ('Décalage sur le fond sans passe');f2.value='0.2';f2.onchange&&f2.onchange();
+        A(q.radial===0.4&&q.axial===0.2&&!liee(q)&&!faoFinCfg(q).murs.on,'décalages saisis : '+q.radial+' et '+q.axial+', sans opération de finition');
+        const mq=mv(q).filter(function(m){return !m.r&&!m.ent&&inP(m);});
+        A(mq.length>0&&Math.abs(Math.min.apply(null,mq.map(function(m){return m.z;}))-5.2)<1e-6&&Math.min.apply(null,mq.map(function(m){return m.x;}))>=23.38,'ébauche : 0,4 laissé aux parois, 0,2 au fond');
+        faoFinRegle(q,'murs',{on:true});faoSanitiseOps(s);
+        A(faoFinCfg(q).murs.tot===0.4,'finition cochée : elle reprend le décalage (0,4)');
+        const mm=champ('Même valeur que dans l');
+        A(!!mm&&+String(mm.value).replace(',','.')===0.4,'onglet Matière : même valeur affichée ('+(mm&&mm.value)+')');
+        mm.value='0.6';mm.onchange&&mm.onchange();
+        A(q.radial===0.6&&faoFinCfg(q).murs.on&&faoFinCfg(q).murs.tot===0.6,'changée dans Matière : changée dans Finition');
+        A(q.axial===0.2&&!faoFinCfg(q).fond.on,'fond non coché : son décalage reste');
+      }
       // --- 5. Poche adaptative neuve : parois finies après l'ébauche, fond laissé (0,2) jamais entamé
       const p=pose(neuf('pocket','p1',loopP,'in'));p.ap=5;faoSanitiseOps(s);f=liee(p);
       A(!!f&&f.type==='pocket'&&f.toolId==='T1'&&s.ops.length===2,'poche neuve : finition liée, même fraise');

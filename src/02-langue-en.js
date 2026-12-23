@@ -11920,7 +11920,10 @@ Finition de la poche {} -> {}	Pocket finishing {} -> {}
 Finition de la poche	Pocket finishing
 Ce que fait le programme, la fraise de finition, puis les passes des parois et du fond : l’ébauche laisse d’elle-même leur épaisseur	What the program does, the finishing cutter, then the wall and floor passes: roughing leaves their thickness by itself
 Faite après l’opération{}. Zone, hauteurs, passes et épaisseurs se règlent dans cette opération, onglet Finition	Done after operation{}. Area, heights, passes and thicknesses are set in that operation, Finishing tab
-réglé dans Finition	set in Finishing
+Même valeur que dans l’onglet Finition : ce que l’ébauche laisse, enlevé ensuite par la finition	Same value as in the Finishing tab: what roughing leaves, then removed by finishing
+Décalage sur les parois sans passe de finition (mm) : épaisseur laissée sur la pièce, 0 = à la cote. Même valeur que « Matière à laisser »	Wall offset without a finishing pass (mm): thickness left on the part, 0 = to size. Same value as “Stock to leave”
+Décalage sur le fond sans passe de finition (mm) : épaisseur laissée sur la pièce, 0 = à la cote. Même valeur que « Matière à laisser »	Floor offset without a finishing pass (mm): thickness left on the part, 0 = to size. Same value as “Stock to leave”
+laisser	leave
 Surépaisseur sur les côtés : l’ébauche s’arrête à cette distance des parois	Allowance on the sides: roughing stops at this distance from the walls
 Contrôle de cote : au moins deux passes. Après la première, la fraise remonte, la broche s’arrête et le programme attend : vous mesurez la pièce, vous entrez l’écart dans une variable de la machine, puis Départ cycle — les passes suivantes se font avec cette correction	Size check: at least two passes. After the first, the cutter retracts, the spindle stops and the program waits: you measure the part, enter the deviation in a machine variable, then Cycle start — the following passes use this correction
 Mesure après la 1re passe	Measure after the 1st pass

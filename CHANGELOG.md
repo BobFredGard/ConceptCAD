@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1161 versions**, de `2026-09-28b` à `V1.40.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1162 versions**, de `2026-09-28b` à `V1.41.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13636,3 +13636,14 @@ Fred : « lors d'hélices ou spirales continues, on doit garder la vitesse indiq
 - Inchangé : angles vifs, demi-tours, début et fin de passe ralentis ; perçages et plongées droites à l'avance programmée ; parcours et programmes identiques.
 - **Mesure** (Exemples/Cavité Usinage) : surfaçage 3,5 min à pleine avance, 4,0 en V1.40.0, 3,8 ici ; ébauche 3D 10,8 / 17,1 / 16,0 ; finition 3D 37,7 / 63,0 / 53,1. Ce qui reste vient surtout des coins de poche après une ligne droite. Pas encore comparé à un temps relevé sur machine.
 - Fichiers : 88-fao-63-temps, 88-fao-80-interface, 02-langue-en ; test_fao_temps_reel (47 contrôles).
+
+## V1.41.0 - Finition 3D jusqu'à l'arête, décalages sans finition (23/12/2026)
+
+Fred : « Ébauche 3D : si pas de finition, je veux quand même pouvoir mettre un décalage sur les parois et sur le fond si nécessaire », « si ils sont activés dans l'onglet Finition, on reprend les mêmes valeurs », « Finition 3D : manque usinages sur une arête ! ».
+
+- **Arête manquée, cause** : en brut restant, la carte de la matière est lue au centre de mailles de 0,75 mm (boule D6). L'ébauche laisse 0,5 mm contre une paroi verticale : selon le calage, cette languette tombait entre deux centres. Vue d'un côté de la pièce, pas de l'autre : la finition s'arrêtait jusqu'à 5,8 mm avant l'arête, sur un seul côté (sur une paroi d'essai, languette manquée pour 6 positions sur 15).
+- **Correctif** : les mailles du bord d'un plat (le dessus saute d'une maille à l'autre) sont retaillées au pas de 0,15 mm, avec les mêmes parcours et la même forme d'outil (faoRestFins). Une paroi déjà à la cote ne déclenche rien. Vaut pour les finitions 3D, géodésiques et des parois, le surfaçage, la poche, le contour et le chanfrein en « brut restant » : ces opérations seules sont à régénérer.
+- **Mesure** (grande pièce, 980 points le long de l'arête) : 252 points à plus de 0,15 mm de la première passe, 5,82 mm au pire → aucun, 0,12 mm au pire ; coupe 132,5 → 135,8 m. Finition et contours suivants recalculés : 34,4 s avant, 34,9 s après (même banc).
+- **Onglet Finition** : case Parois ou Fond décochée, un champ « laisser … mm » règle le décalage. Case cochée : la valeur est reprise comme épaisseur de finition, et « Matière à laisser » (onglet Matière de l'Ébauche 3D et de la Poche adaptative) montre et modifie la même valeur.
+- **Limite** : une languette de moins de 0,2 mm environ peut encore échapper à la carte.
+- Fichiers : 88-fao-57-brut-restant, 88-fao-50-caches-dispatch, 88-fao-80-interface, 89-fao-finition-onglet, 02-langue-en ; test_fao_languettes (8 contrôles), test_fao_finition_onglet.

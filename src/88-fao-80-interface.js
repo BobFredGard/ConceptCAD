@@ -1881,11 +1881,14 @@ function faoOpCardElement(setup,op,i){
     d.appendChild(faoH('Matière à laisser (mm)'));
     const rR=faoRow(),cF=faoFinCfg(op);
     rR.appendChild(faoLab('Parois'));
-    const parFin=function(){ const s=document.createElement('span'); s.className='fao-meta'; s.textContent='réglé dans Finition'; return s; };
-    if(cF.murs.on)rR.appendChild(parFin()); else rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1,
+    // V1.41.0 (Fred : « si ils sont activés dans l'onglet Finition, on reprend les mêmes valeurs ») : une seule valeur, visible
+    // et modifiable aux deux endroits — l'épaisseur que l'ébauche laisse à la finition
+    const parFin=function(k){ return faoNum(+(+cF[k].tot).toFixed(4),function(v){ if(!(v>0))return; faoFinRegle(op,k,{tot:v}); faoFinSync(setup); },44,0.1,
+      'Même valeur que dans l’onglet Finition : ce que l’ébauche laisse, enlevé ensuite par la finition.'); };
+    if(cF.murs.on)rR.appendChild(parFin('murs')); else rR.appendChild(faoNumFx(op,'radial',faoRA(op).radial,function(v){op.radial=Math.max(0,v);},44,0.1,
       'Surépaisseur sur les côtés : l’ébauche s’arrête à cette distance des parois.'));
     rR.appendChild(faoLab('Fond'));
-    if(cF.fond.on)rR.appendChild(parFin()); else rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,
+    if(cF.fond.on)rR.appendChild(parFin('fond')); else rR.appendChild(faoNumFx(op,'axial',faoRA(op).axial,function(v){op.axial=Math.max(0,v);},44,0.1,
       'Surépaisseur sur le fond : l’ébauche s’arrête à cette hauteur au-dessus du fond.'));
     d.appendChild(rR);
     d.appendChild(faoH('Trajectoire'));

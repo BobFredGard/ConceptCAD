@@ -165,6 +165,100 @@ function faoRestDilate(h,nx,ny,R,p){
   }
   return out;
 }
+function faoRestCoupes(mv,cut){
+  // cut(a,b) pour chaque segment en avance d'un parcours, arcs subdivisés
+  let pv=null;
+  for(let i=0;i<mv.length;i++){
+    const m=mv[i];if(!m||!isFinite(+m.x))continue;
+    const b=[+m.x,+m.y,+m.z];
+    if(pv&&!m.r){
+      let last=pv;
+      if(m.arc){ try{ (faoArcSegs({x:pv[0],y:pv[1],z:pv[2]},m)||[]).forEach(function(c){ cut(last,c); last=c; }); }catch(e){} }
+      cut(last,b);
+    }
+    pv=b;
+  }
+}
+/* ----- V1.41.0 : CARREAUX FINS AU PIED DES PAROIS (Fred, 23/12 : « manque usinages sur une arête ! »).
+   Une ébauche qui laisse 0,5 mm sur une paroi verticale y laisse une languette de 0,5 mm ; la carte
+   n'est lue qu'au centre de ses mailles (0,75 mm pour une boule D6) : selon le calage, la languette
+   tombait entre deux centres — vue d'un côté de la pièce, pas de l'autre, et la finition s'arrêtait
+   loin de l'arête de ce côté. La carte entière au pas fin coûterait 25 fois plus : seules les mailles du
+   BORD D'UN PLAT (le dessus saute d'une maille à l'autre, plat du côté haut : une languette a la cote du
+   plat qu'elle prolonge) sont retaillées, au pas de FAO_REST_FIN mm, avec les mêmes parcours et la même
+   forme d'outil. */
+const FAO_REST_FIN=0.15;  // mm — pas des carreaux fins
+const FAO_REST_SAUT=0.3;  // mm — saut de hauteur entre deux mailles qui fait un pied de paroi
+const FAO_REST_CARREAU=1; // mailles de côté
+function faoRestFins(o){
+  const G=o.grid,h=G.h,nx=G.nx,ny=G.ny,p=G.p,s=o.s,B=FAO_REST_CARREAU;
+  const k=Math.ceil(p/FAO_REST_FIN-1e-9),nbx=Math.ceil(nx/B),nby=Math.ceil(ny/B);
+  const out={n:0,nbx:nbx,nby:nby,bw:B*p,tuiles:new Array(nbx*nby).fill(null)};
+  if(k<2)return out; // carte déjà assez fine
+  const dans=function(i,j){const x=G.x0+(i+0.5)*p,y=G.y0+(j+0.5)*p;return x>=+s.x0&&x<=+s.x1&&y>=+s.y0&&y<=+s.y1;};
+  const val=function(i,j){const v=h[j*nx+i];return v>-1/0?v:o.z0;};
+  const pose=function(i,j){
+    const bi=i/B|0,bj=j/B|0,q=bj*nbx+bi;if(out.tuiles[q])return;
+    const n=B*k,pf=p/k,ox=G.x0+bi*B*p,oy=G.y0+bj*B*p,hf=new Float32Array(n*n);
+    for(let b=0;b<n;b++)for(let a=0;a<n;a++){const x=ox+(a+0.5)*pf,y=oy+(b+0.5)*pf;
+      hf[b*n+a]=(x>=+s.x0&&x<=+s.x1&&y>=+s.y0&&y<=+s.y1)?o.boxTop(x,y):o.z0;}
+    out.tuiles[q]={hi:o.z1,g:{pas:pf,pz:Math.max(1e-3,o.z1-o.z0),nx:n,ny:n,nz:1,n:n*n,ox:ox,oy:oy,oz:o.z0,alive:new Uint8Array(n*n),
+      h:hf,nrm:null,wn:null,sx1:ox+n*pf,sy1:oy+n*pf,sz1:o.z1,full:o.z1}};
+    out.n++;
+  };
+  // de la maille (i,j), plus haute, à sa voisine (di,dj) : saut, et plat derrière elle (deux mailles)
+  const saut=function(i,j,di,dj){
+    const a=val(i,j);
+    if(!(a-val(i+di,j+dj)>FAO_REST_SAUT)||!dans(i,j)||!dans(i+di,j+dj))return;
+    if(Math.abs(a-val(i-di,j-dj))>0.02&&dans(i-di,j-dj))return;
+    if(Math.abs(a-val(i-2*di,j-2*dj))>0.02&&dans(i-2*di,j-2*dj))return;
+    pose(i,j);pose(i+di,j+dj);
+  };
+  for(let j=2;j<ny-3;j++)for(let i=2;i<nx-3;i++){saut(i,j,1,0);saut(i,j,-1,0);saut(i,j,0,1);saut(i,j,0,-1);}
+  if(!out.n)return out;
+  // carreaux de chaque rangée, de gauche à droite : un segment ne lit que ceux de sa boîte
+  const rang=[];for(let j=0;j<nby;j++){const L=[];for(let i=0;i<nbx;i++)if(out.tuiles[j*nbx+i])L.push(i);rang.push(L);}
+  o.droites.forEach(function(D){
+    const r=D.r,CR=(isFinite(+D.cr)&&+D.cr>0)?Math.min(+D.cr,r):0,rc=r-CR,r2=r*r,rc2=CR>0?rc*rc:1/0;
+    faoRestCoupes(D.mv,function(a,b){
+      const A=o.toO(a),Q=o.toO(b),zb=Math.min(A[2],Q[2]);
+      const i0=Math.max(0,Math.floor((Math.min(A[0],Q[0])-r-G.x0)/out.bw)),i1=Math.min(nbx-1,Math.floor((Math.max(A[0],Q[0])+r-G.x0)/out.bw));
+      const j0=Math.max(0,Math.floor((Math.min(A[1],Q[1])-r-G.y0)/out.bw)),j1=Math.min(nby-1,Math.floor((Math.max(A[1],Q[1])+r-G.y0)/out.bw));
+      for(let j=j0;j<=j1;j++){const L=rang[j];for(let q0=0;q0<L.length;q0++){
+        const i=L[q0];if(i<i0)continue;if(i>i1)break;
+        const T=out.tuiles[j*nbx+i];if(T.hi<=zb)continue; // carreau déjà plus bas partout
+        const cx=G.x0+(i+0.5)*out.bw,cy=G.y0+(j+0.5)*out.bw,ex=Q[0]-A[0],ey=Q[1]-A[1],l2=ex*ex+ey*ey;
+        let t=l2>0?((cx-A[0])*ex+(cy-A[1])*ey)/l2:0;t=t<0?0:(t>1?1:t);
+        if(Math.hypot(cx-A[0]-ex*t,cy-A[1]-ey*t)>r+0.71*out.bw)continue; // hors de portée
+        const g=T.g,H=g.h;let m=-1/0;
+        if(D.tp||Math.abs(Q[2]-A[2])>FAO_CARVE_DZ){
+          faoMatterCarveSeg(g,A[0],A[1],A[2],Q[0],Q[1],Q[2],r,null,D.cr,D.tp);
+          for(let q=0;q<H.length;q++)if(H[q]>m)m=H[q];
+        }else{ // à plat (presque tout) : même taille que faoMatterCarveSeg0, sans ses préparatifs par appel
+          const zc=Math.max(zb,g.oz),n=g.nx;
+          for(let b2=0;b2<n;b2++){const py=g.oy+(b2+0.5)*g.pas;
+            for(let a2=0;a2<n;a2++){const c=b2*n+a2,v=H[c];
+              if(v>zc){
+                const px=g.ox+(a2+0.5)*g.pas;
+                let w=l2>0?((px-A[0])*ex+(py-A[1])*ey)/l2:0;w=w<0?0:(w>1?1:w);
+                const ux=px-A[0]-ex*w,uy=py-A[1]-ey*w,d2=ux*ux+uy*uy;
+                if(d2<=r2){let z=zc;
+                  if(d2>rc2){const e=Math.sqrt(d2)-rc;z=Math.max(g.oz,zb+CR-Math.sqrt(Math.max(0,CR*CR-e*e)));}
+                  if(z<v)H[c]=z;}
+              }
+              if(H[c]>m)m=H[c];}}
+        }
+        T.hi=m;
+      }}
+    });
+  });
+  out.tuiles.forEach(function(T){if(!T)return;const g=T.g,H=g.h;let m=-1/0;
+    for(let b=0;b<g.ny;b++)for(let a=0;a<g.nx;a++){const c=b*g.nx+a;let z=H[c];
+      if(o.compose)z=o.compose(g.ox+(a+0.5)*g.pas,g.oy+(b+0.5)*g.pas,z);
+      H[c]=z>o.z0+1e-6?z:-1/0;if(H[c]>m)m=H[c];}
+    T.hi=m;});
+  return out;
+}
 let faoRestMemo=null; // WeakMap op -> {key, map} (même clé = même carte)
 function faoRestMap(op,job,D,radial){
   // Carte du brut restant dans le repère de CALCUL de l'opération (job = posage, ou posage
@@ -213,6 +307,7 @@ function faoRestMap(op,job,D,radial){
     h:h,nrm:null,wn:null,sx1:X0+nx*p,sy1:Y0+ny*p,sz1:z1,full:z1};
   const L=faoRestPrevMat(P,op);
   let nOps=0,nTilt=0;
+  const droites=[]; // opérations précédentes de même axe : retaillées dans les carreaux fins (faoRestFins)
   const O0=toO([0,0,0]);
   // 3+2 : une carte par AUTRE orientation d'outil, dans son propre repère (U, V, A) — l'outil
   // y est vertical et taille exactement comme ici (src/88-fao-77-matiere-cartes.js). La
@@ -251,6 +346,7 @@ function faoRestMap(op,job,D,radial){
     const same=A[2]>1-1e-6;
     nOps++;if(!same)nTilt++;
     const T=same?null:mapFor(A);
+    if(same)droites.push({mv:mv,r:r,cr:cr,tp:tp});
     const cut=function(a,b){
       let pa=toO(a),pb=toO(b);
       if(same){ faoMatterCarveSeg(g,pa[0],pa[1],pa[2],pb[0],pb[1],pb[2],r,null,cr,tp); return; }
@@ -258,21 +354,12 @@ function faoRestMap(op,job,D,radial){
       pa=to(pa);pb=to(pb);
       faoMatterCarveSeg(T.g,pa[0],pa[1],pa[2],pb[0],pb[1],pb[2],r,null,cr,tp);
     };
-    let pv=null;
-    for(let i=0;i<mv.length;i++){
-      const m=mv[i];if(!m||!isFinite(+m.x))continue;
-      const b=[+m.x,+m.y,+m.z];
-      if(pv&&!m.r){
-        let last=pv;
-        if(m.arc){ try{ (faoArcSegs({x:pv[0],y:pv[1],z:pv[2]},m)||[]).forEach(function(c){ cut(last,c); last=c; }); }catch(e){} }
-        cut(last,b);
-      }
-      pv=b;
-    }
+    faoRestCoupes(mv,cut);
   });
   // intersection avec les cartes 3+2 : dessus = plus haut point de la colonne encore dans
   // la matière de chaque carte (pas d'une maille, puis dichotomie)
   const TL=Object.keys(tilted).map(function(k){return tilted[k];});
+  let compose=null; // dessus z de la colonne (x,y) ramené dans les cartes 3+2
   if(TL.length){
     const inside=function(x,y,z){
       for(let n=0;n<TL.length;n++){const F=TL[n].F,G=TL[n].g;
@@ -281,16 +368,15 @@ function faoRestMap(op,job,D,radial){
         if(i<0||j<0||i>=G.nx||j>=G.ny)continue;
         if(w>G.h[j*G.nx+i]+1e-6)return false;}
       return true;};
-    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-      const c=j*nx+i;let z=h[c];if(!(z>z0+1e-6))continue;
-      const x=X0+(i+0.5)*p,y=Y0+(j+0.5)*p;
-      if(inside(x,y,z))continue;
+    compose=function(x,y,z){
+      if(!(z>z0+1e-6)||inside(x,y,z))return z;
       let hi=z;z-=p;
       while(z>z0&&!inside(x,y,z)){hi=z;z-=p;}
-      if(!(z>z0)){h[c]=z0;continue;}
+      if(!(z>z0))return z0;
       let lo=z;for(let k=0;k<8;k++){const m=(lo+hi)/2;if(inside(x,y,m))lo=m;else hi=m;}
-      h[c]=lo;
-    }
+      return lo;
+    };
+    for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const c=j*nx+i;h[c]=compose(X0+(i+0.5)*p,Y0+(j+0.5)*p,h[c]);}
   }
   // colonne vidée jusqu'au bas du brut = pas de matière
   for(let k=0;k<nc;k++)if(!(h[k]>z0+1e-6))h[k]=-1/0;
@@ -302,6 +388,9 @@ function faoRestMap(op,job,D,radial){
     if(i<0||j<0||i>=nx||j>=ny)return -1/0;return A[j*nx+i];};};
   const map={top:look(dil),raw:look(h),n:nOps,tilt:nTilt,ms:Date.now()-t0,pas:p,ign:e,
     grid:{h:h,nx:nx,ny:ny,x0:X0,y0:Y0,p:p}};
+  // carreaux fins au pied des parois : bâtis à la première demande (faoRestEngFn, fin)
+  let fins=null;
+  map.fins=function(){ if(!fins)fins=faoRestFins({grid:map.grid,s:s,z0:z0,z1:z1,boxTop:boxTop,droites:droites,toO:toO,compose:compose}); return fins; };
   if(key!==null){ try{ if(!faoRestMemo)faoRestMemo=new WeakMap(); faoRestMemo.set(op,{key:key,map:map}); }catch(e){} }
   return map;
 }
@@ -405,7 +494,8 @@ function faoRestEnvFn(tool,D){
   const r0=R-rc;
   return function(d){ if(d<=r0)return 0; const u=Math.min(rc,d-r0); return rc-Math.sqrt(Math.max(0,rc*rc-u*u)); };
 }
-function faoRestEngFn(M,tool,D,ign){
+function faoRestEngFn(M,tool,D,ign,fin){
+  // fin (V1.41.0) : lire aussi les carreaux fins du pied des parois (languette plus mince qu'une maille)
   // l'outil posé (pointe x,y,z) enlève-t-il plus de ign de matière restante ?
   const G=M.grid,h=G.h,nx=G.nx,ny=G.ny,p=G.p,R=D/2,env=faoRestEnvFn(tool,D);
   // V0.99.2 : maximum de la carte par bloc de B×B mailles — un bloc dont le plus haut point
@@ -414,6 +504,21 @@ function faoRestEngFn(M,tool,D,ign){
   const B=4,nbx=Math.ceil(nx/B),nby=Math.ceil(ny/B),bm=new Float32Array(nbx*nby).fill(-1/0);
   for(let j=0;j<ny;j++){const bj=(j/B|0)*nbx;for(let i=0;i<nx;i++){const v=h[j*nx+i],k=bj+(i/B|0);if(v>bm[k])bm[k]=v;}}
   const bw=B*p;
+  const FT=(fin&&typeof M.fins==='function')?M.fins():null;
+  // le dernier 0,05 mm du disque n'est pas lu : écart de corde d'une paroi déjà finie, pas une languette
+  const Rf=R-0.05;
+  const engFin=function(x,y,z){
+    const bw2=FT.bw,i0=Math.max(0,Math.floor((x-R-G.x0)/bw2)),i1=Math.min(FT.nbx-1,Math.floor((x+R-G.x0)/bw2));
+    const j0=Math.max(0,Math.floor((y-R-G.y0)/bw2)),j1=Math.min(FT.nby-1,Math.floor((y+R-G.y0)/bw2));
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+      const T=FT.tuiles[j*FT.nbx+i];if(!T||!(T.hi>z+ign))continue;
+      const g=T.g,H=g.h,n=g.nx,pf=g.pas;
+      const a0=Math.max(0,Math.floor((x-R-g.ox)/pf)),a1=Math.min(n-1,Math.floor((x+R-g.ox)/pf));
+      const b0=Math.max(0,Math.floor((y-R-g.oy)/pf)),b1=Math.min(n-1,Math.floor((y+R-g.oy)/pf));
+      for(let b=b0;b<=b1;b++){const cy=g.oy+(b+0.5)*pf-y;
+        for(let a=a0;a<=a1;a++){const v=H[b*n+a];if(!(v>z+ign))continue;
+          const d=Math.hypot(g.ox+(a+0.5)*pf-x,cy);if(d<=Rf&&v>z+env(d)+ign)return true;}}}
+    return false;};
   // l'outil posé (pointe x,y,z) enlève-t-il plus de ign de matière restante ?
   return function(x,y,z){
     const bi0=Math.max(0,Math.floor((x-R-G.x0)/bw)),bi1=Math.min(nbx-1,Math.floor((x+R-G.x0)/bw));
@@ -427,7 +532,7 @@ function faoRestEngFn(M,tool,D,ign){
           for(let i=bi*B;i<i1;i++){const cx=G.x0+(i+0.5)*p-x;
             const d=Math.hypot(cx,cy);if(d>R)continue;
             if(h[j*nx+i]>z+env(d)+ign)return true;}}}}
-    return false;};
+    return FT&&FT.n?engFin(x,y,z):false;};
 }
 /* V1.35.2 (Fred, 22/12/2026 : « oui ») — GÉODÉSIQUE : la descente en rapide avant une passe s'arrêtait 0,5 mm
    au-dessus de la pièce FINIE, sans compter la matière laissée par les opérations d'avant : le flanc de la boule
@@ -448,7 +553,7 @@ function faoPlongeesSurBrut(mv,M,tool,D){
 }
 function faoRestFinish(mv,M,tool,D,ign,marge,secu){
   if(!Array.isArray(mv)||mv.length<2||!M||!M.grid)return mv;
-  const p=M.grid.p,eng=faoRestEngFn(M,tool,D,ign);
+  const p=M.grid.p,eng=faoRestEngFn(M,tool,D,ign,true);
   const gapMin=Math.max(2,D);
   const isCut=function(m){return !!m&&!m.r&&!m.ent;};
   const segsOf=function(i,j){ // tronçons de coupe (hors entrées) de la chaîne mv[i..j-1]
