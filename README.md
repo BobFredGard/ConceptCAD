@@ -15,13 +15,15 @@
 
 Ou installez-le depuis le site, dans Chrome ou Edge : icône d’installation de la barre du haut (ou de la barre d’adresse). Il a sa fenêtre et son icône, et il marche sans Internet ([Démarrage](docs/manuel/demarrage.md#installer-depuis-le-site)).
 
-Version actuelle : **V1.40.0** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
+Version actuelle : **V1.40.1** · [Nouveautés](CHANGELOG.md) · [Manuel](docs/manuel/README.md) · [Exemples](Exemples)
 
-> **V1.40.0 : temps d'usinage plus proche de la réalité, opération en cours éclairée** — l'estimation, la simulation et le pupitre ralentissent maintenant l'avance de moitié dans les rayons et la font remonter progressivement sur 30 mm (deux réglages dans l'onglet Temps du posage). Pendant la simulation, l'opération en cours est surlignée en orange dans l'arbre. Les programmes ne changent pas.
+> **V1.40.1 : ouverture d'une grande pièce moins gourmande** — la recherche des trous à percer ne réveille plus seize cœurs pour un tiers de seconde de calcul : la pointe de mémoire à l'ouverture passe de 8 Go à 4 Go sur une grande pièce, sans rien perdre en temps.
 
 <details>
 <summary><b>Nouveautés des versions précédentes</b> (cliquer pour déplier)</summary>
 
+> **V1.40.0 : temps d'usinage plus proche de la réalité, opération en cours éclairée** — l'estimation, la simulation et le pupitre ralentissent maintenant l'avance de moitié dans les rayons et la font remonter progressivement sur 30 mm (deux réglages dans l'onglet Temps du posage). Pendant la simulation, l'opération en cours est surlignée en orange dans l'arbre. Les programmes ne changent pas.
+>
 > **V1.39.1 : Finition 3D plus rapide sur plusieurs cœurs** — les cœurs qui aident reçoivent la préparation du premier au lieu de la refaire : ils sont prêts en même temps que lui, pèsent trois fois moins en mémoire et sont jusqu'à sept. Sur une grande pièce, la finition passe de 20 s à 15 s ; sur une pièce moyenne, de 6 s à 4 s. Le parcours est strictement le même.
 >
 > **V1.39.0 : onglet Finition pour la poche à îlots** — parois et fond en nombre de passes × épaisseur, fraise de finition, mesure avant la dernière passe, ébauche seule ou finition seule : le même onglet que le Contour, le Trochoïdal et l'Ébauche 3D.

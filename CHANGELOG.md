@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1159 versions**, de `2026-09-28b` à `V1.40.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1160 versions**, de `2026-09-28b` à `V1.40.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13616,3 +13616,13 @@ Fred : « appliquer une décote à la vitesse réelle dans les rayons et pour le
 - **Opération en cours** surlignée en orange dans l'arbre : ▶ Usinage, simulation de tournage, pupitre (retrouvée par les commentaires du programme ; un programme venu d'ailleurs n'allume rien).
 - **Limites** : le tournage garde son ancien calcul de temps ; les fiches et la simulation comptent encore les plongées en pente à l'avance de coupe (le pupitre lit la vraie avance du programme).
 - Fichiers : 88-fao-63-temps (neuf), 88-fao-50-caches-dispatch, 88-fao-70-simulation, 88-fao-80-interface, 88-fao-00-entete, 89-fao-pupitre-10, -20, -30, 89-fao-tour-40, 02-langue-en ; test_fao_temps_reel (30 contrôles).
+
+## V1.40.1 - Ouverture d'une grande pièce : 4 Go de mémoire en moins (23/12/2026)
+
+Fred : « dès que je démarre [une grande pièce], je charge près de 5 Go en mémoire […] puis je retombe à 2 environ. C'est normal ? », « si on ne perd pas de temps, oui ».
+
+- **Cause** : la recherche des trous débouchants (perçages « trous du modèle ») partageait ses points à raison de 6 par cœur : 16 cœurs pour 144 points sur une grande pièce, chacun avec son noyau et sa copie de la pièce (4,8 Go en tout) pour 0,3 s de tests, puis gardés 60 s au repos.
+- **Correctif** : au moins 60 points par cœur (3 cœurs dans ce cas) ; ces cœurs sont rendus après 12 s quand ils n'ont calculé aucune vue du PLAN (60 s sinon, comme avant).
+- **Mesures** (PC fixe, navigateur seul, même pièce) : pointe à l'ouverture 8,2 Go → 4,3 Go, retour vers 2,5 Go en 25 s au lieu de 70 s ; pièce prête en 32 s avant comme après. Recherche des trous seule, cœurs à démarrer compris : 2, 4 ou 8 cœurs 0,8 s, 16 cœurs 1 à 3 s. Trous trouvés identiques (144, dont 142 débouchants).
+- Rien ne change pour les parcours ni pour les vues du PLAN. Non mesuré sur le portable.
+- Fichiers : 89-fao-percage, 21-vues-plan-calcul ; test_fao_trous_multicoeur.
