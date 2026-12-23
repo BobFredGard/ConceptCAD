@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1158 versions**, de `2026-09-28b` à `V1.39.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1159 versions**, de `2026-09-28b` à `V1.40.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13604,3 +13604,15 @@ Fred : « Il faut aussi faire une passe multiprocesseur sur la Finition 3D car c
 - **Mesures** (PC fixe 24 fils, mêmes parcours) : sur une grande pièce en brut restant, finition recalculée seule 19,1 à 20,2 s → 15,0 à 15,5 s (36 s avec un seul cœur) ; posage entier 36,0 s → 31,7 à 32,0 s. Sur une pièce moyenne : 5,8 à 6,5 s → 3,8 s (6,7 s avec un seul cœur).
 - **Limites** : la préparation du chef (5 s sur la grande pièce), l'assemblage final (2 s) et le contrôle de la pièce par la carte (2 s) restent sur un seul cœur ; 11 aides ont été essayées, sans gain. Non mesuré sur le portable (16 Go).
 - Fichiers : 89-fao-cretes, 88-fao-58-multicoeur ; test_fao_equipe (8 cas « aides légères » : aides perdues, en retard, brut restant, trou bouché, état refusé…).
+
+## V1.40.0 - Temps d'usinage réel : rayons ralentis, avance progressive ; opération en cours dans l'arbre (23/12/2026)
+
+Fred : « appliquer une décote à la vitesse réelle dans les rayons et pour les accélérations qui n'ont pas le temps de prendre leur vitesse car un nouveau rayon approche […] 50 % pour la vitesse des rayons et une accélération graduelle sur 30 mm », « mettre en surbrillance l'opération qui est en cours dans l'arbre ».
+
+- **Rayons à 50 % de l'avance** (G2 / G3, ou courbe en petits segments, jusqu'à 500 mm de rayon) ; **reprise sur 30 mm** à accélération constante, et ralentissement sur 30 mm avant le rayon suivant. Angle vif, demi-tour, début et fin de passe : comme un rayon. Perçages et plongées droites : avance programmée.
+- **Un seul calcul** pour les fiches, la simulation et le pupitre ; avant, la simulation et le pupitre ne comptaient même pas l'accélération des rapides. « F réel » du pupitre montre l'avance réduite.
+- **Réglages** du posage, onglet Temps : « Avance en rayon » et « Reprise après rayon ». Hors de la clé des parcours : rien à régénérer, programmes identiques.
+- **Mesure** (Exemples/Cavité Usinage) : surfaçage 3,5 → 4,0 min, ébauche 3D 10,8 → 17,1, finition 3D 37,7 → 63,0. Pas encore comparé à un temps relevé sur machine.
+- **Opération en cours** surlignée en orange dans l'arbre : ▶ Usinage, simulation de tournage, pupitre (retrouvée par les commentaires du programme ; un programme venu d'ailleurs n'allume rien).
+- **Limites** : le tournage garde son ancien calcul de temps ; les fiches et la simulation comptent encore les plongées en pente à l'avance de coupe (le pupitre lit la vraie avance du programme).
+- Fichiers : 88-fao-63-temps (neuf), 88-fao-50-caches-dispatch, 88-fao-70-simulation, 88-fao-80-interface, 88-fao-00-entete, 89-fao-pupitre-10, -20, -30, 89-fao-tour-40, 02-langue-en ; test_fao_temps_reel (30 contrôles).

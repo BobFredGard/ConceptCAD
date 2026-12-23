@@ -190,6 +190,7 @@ const SUITES = [
   "test_fao_slice_hit_index",
   "test_fao_pupitre",
   "test_fao_pupitre_siemens",
+  "test_fao_temps_reel",
   "test_fao_sans_details",
   "test_fao_sans_poches",
   "test_fao_trous_step",

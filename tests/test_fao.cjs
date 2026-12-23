@@ -941,7 +941,7 @@ const vm=require('vm');
     // cote exacte du fond en 0/0 : fond intérieur + bande ≈ 15.
     "doc.fao={setups:[Object.assign(faoDefaultSetup(),{name:'V016G',stock:{x0:0,y0:0,z0:0,x1:100,y1:80,z1:25},ops:[{id:'v16g',on:true,toolId:'T6',type:'pocket',x0:10,y0:10,x1:90,y1:70,ztop:25,zbot:15,ap:5,radial:0,axial:0}]} )],activeSetupId:null};",
     "faoVw=null;faoPrevOn=true;att(faoViewerStart()===true,'016g : viewer demarre');",
-    "faoViewerAdvance(30);",
+    "faoViewerAdvance(faoVw.T);", // V1.40.0 : poche entière (30 s ne suffisent plus, rayons ralentis)
     "const gk16=faoVw.matterGrid,Hk16=faoVw.mTops,xk16=function(i){return gk16.ox+(i+0.5)*gk16.pas;},yk16=function(j){return gk16.oy+(j+0.5)*gk16.pas;};",
     "let mxk16=-1e9,lxk16='';for(let j=0;j<gk16.ny;j++)for(let i=0;i<gk16.nx;i++){const X=xk16(i),Y=yk16(j);if(X<25||X>75||Y<20||Y>60)continue;const h=Hk16[j*gk16.nx+i];if(h>mxk16){mxk16=h;lxk16='('+X.toFixed(1)+','+Y.toFixed(1)+')';}}",
     "att(mxk16<15.02,'016g gap carve : fond interieur + bande entree = '+mxk16.toFixed(3)+' <= 15.02 '+lxk16);",

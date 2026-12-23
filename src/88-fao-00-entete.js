@@ -229,6 +229,9 @@ const faoRapideMin=30;
       +'.fao-op.survol{box-shadow:inset 3px 0 0 #2f80ff}'
       +'.fao-op.survol:not(.sel){background:rgba(47,128,255,.22)}'
       +'.fao-op.ishid.survol{opacity:.9}'
+      /* V1.40.0 : opération en cours pendant la simulation ou le pupitre (src/88-fao-63) */
+      +'.fao-op.encours{background:rgba(255,138,0,.34)!important;box-shadow:inset 4px 0 0 #ff8a00,inset 0 0 0 1px rgba(255,138,0,.75)!important;opacity:1!important}'
+      +'.fao-op.encours .lb{font-weight:700}'
       +'.fao-survol-leg{position:fixed;z-index:40;pointer-events:none;background:rgba(16,20,26,.88);'
       +'border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:7px 11px;color:#e8ecf1;'
       +'font-size:.74rem;box-shadow:0 4px 18px rgba(0,0,0,.4)}'

@@ -43,20 +43,23 @@ function pupSequence(R,setup){
     fiche.set(t,f); return f;
   };
   let t=0,len=0,i=0,pv=null,sec=null,sCle='';
+  const Ls=new Float64Array(n),Vs=new Float64Array(n); // V1.40.0 : temps réel (src/88-fao-63-temps.js)
   R.bl.forEach(function(b){
     const E=R.etats[b.e],cle=E.T+'|'+E.msg;
     if(cle!==sCle){ sCle=cle; sec={type:'pupitre',name:E.msg||(E.T===null?'':'T'+E.T)}; } // une « opération » = même outil, même message
     for(;i<=b.p;i++){
-      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:p.ax||null,pv:p.pv||0};
+      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:p.ax||null,pv:p.pv||0,ar:p.ar||0,dw:p.dw||0};
       if(pv){
         const L=Math.hypot(c.x-pv.x,c.y-pv.y,c.z-pv.z),v=p.r?vR:p.f;
-        t+=L/((v>0?v:600)/60); len+=L;
+        Ls[i]=L; Vs[i]=v>0?v:600; len+=L;
       }
-      t+=p.dw||0;
       q.pts[i]=c; q.dd[i]=f.d; q.kt[i]=f.k; q.cr[i]=f.cr; q.tp[i]=f.tp; q.tl[i]=f.o; q.po[i]=sec;
-      q.times[i]=t; q.lens[i]=len; q.ln[i]=p.ln; pv=c;
+      q.lens[i]=len; q.ln[i]=p.ln; pv=c;
     }
   });
+  const dt=faoTempsTrajet(q.pts,Ls,Vs,faoTempsReglage(setup));
+  q.vr=new Float64Array(n); // avance réelle moyenne du déplacement (mm/min)
+  for(i=0;i<n;i++){ t+=dt[i]+(R.P[i].dw||0); q.times[i]=t; q.vr[i]=dt[i]>0?Ls[i]*60/dt[i]:0; }
   q.T=t;
   // instant de fin de chaque bloc exécuté (jamais avant celui du bloc précédent)
   q.tb=new Float64Array(R.bl.length);

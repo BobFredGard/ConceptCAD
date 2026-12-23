@@ -33,6 +33,7 @@ function pupRelire(p){
   p.O=faoOriginPoint(p.setup);
   p.R=pupLireCn(p.texte,pupOptions(p.setup,p.saisies),p.cn);
   p.q=pupSequence(p.R,p.setup);
+  try{ const L=faoProgOps(p.texte,p.setup); p.q.opl=p.R.P.map(function(a){ return L[a.ln]||null; }); }catch(e){ p.q.opl=null; } // opération surlignée dans l'arbre
   p.soucis=pupTri(p.R.soucis.concat(pupSoucisTrajet(p.R,p.q,p.setup)));
   pupPlaces(p);
 }
@@ -325,7 +326,7 @@ function pupMonter(){
    +'<div><span>T</span><b data-r="T"></b><span data-r="D"></span><span>L</span><b data-r="L"></b><span>mm</span><span>R</span><b data-r="Ro"></b><span>mm</span></div>'
    +'<div><span>F réel</span><b data-r="Fr"></b><span>mm/min</span><span>F prog</span><b data-r="F"></b><span>mm/min</span><span></span><b data-r="av"></b><span>%</span></div>'
    +'<div><span>S réel</span><b data-r="Sr"></b><span>tr/min</span><span>S prog</span><b data-r="S"></b><span>tr/min</span><span></span><b data-r="br"></b><span>%</span></div>'
-   +'<div title="Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée"><span>Temps</span><b data-r="tps"></b><span></span><span>Total estimé</span><b data-r="tot"></b><span></span></div></div></div>'
+   +'<div title="Temps estimé : avance réduite dans les rayons et accélération progressive (réglages du posage, onglet Temps)"><span>Temps</span><b data-r="tps"></b><span></span><span>Total estimé</span><b data-r="tot"></b><span></span></div></div></div>'
    +'<div class="touches">'+[['f1','Programme du posage','Écrit et charge le programme du posage courant'],['f2','Ouvrir un fichier','Ouvrir un programme Fagor ou Siemens du disque (Fusion, retouché à la main…)'],['f3','Soucis','Liste des soucis trouvés : un clic amène la machine juste avant'],
      ['f4','Paramètres P','Paramètres du programme (P du Fagor, R du Siemens), modifiables à un arrêt M00 ou M01'],['f5','Courses','Courses de la machine, pour signaler les dépassements'],['f6','Pièce finie','Montrer ou cacher la pièce finie dans la vue 3D'],['single','Bloc par bloc','S’arrêter après chaque bloc']]
      .map(function(f,i){ return '<button data-c="'+f[0]+'" title="'+f[2]+'"><b data-langue="non">F'+(i+1)+'</b><span>'+f[1]+'</span></button>'; }).join('')+'</div></div>'
@@ -411,7 +412,7 @@ function pupMaj(tout){
     const o=E.T===null?null:pupOutil(p.setup,E.T); let L='';
     if(o)try{ L=faoToolUpper(o,faoHolderById(p.setup,o.holderId)).top.toFixed(3); }catch(e){}
     pupTxt('T',E.T===null?'—':String(E.T)); pupTxt('D','D '+E.D); pupTxt('L',L||'—'); pupTxt('Ro',o?((+o.d||0)/2).toFixed(3):'—');
-    const vr=!p.marche||!pt||pt.dw?0:pt.r?faoRapide(p.setup)*Math.min(100,p.av)/100:pt.f*p.av/100;
+    const vr=!p.marche||!pt||pt.dw?0:pt.r?faoRapide(p.setup)*Math.min(100,p.av)/100:(p.q.vr[q.i]||pt.f)*p.av/100;
     pupTxt('Fr',vr.toFixed(1)); pupTxt('F',(+E.F||0).toFixed(1)); pupTxt('av',String(p.av));
     pupTxt('Sr',(E.sens?E.S*p.br/100:0).toFixed(0)); pupTxt('S',(+E.S||0).toFixed(0)); pupTxt('br',String(p.br));
     if(p.vue==='prog')pupLignes(p,b.ln);

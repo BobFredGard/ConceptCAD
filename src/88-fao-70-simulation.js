@@ -121,13 +121,13 @@ function faoViewerBuild(setup){
           const SA=faoArcSegs(pv,m);
           // 2026-10-08-005 : un arc développé d'entrée (ent) garde l'étiquette
           // sur ses échantillons — le tracé bleu suit l'arc entier.
-          if(SA&&SA.length){ SA.forEach(function(q){ ext.push({x:q[0],y:q[1],z:q[2],r:0,ent:m.ent?1:0}); }); dev=true; }
+          if(SA&&SA.length){ const R=Math.hypot(m.arc.i,m.arc.j); SA.forEach(function(q){ ext.push({x:q[0],y:q[1],z:q[2],r:0,ent:m.ent?1:0,lk:m.lk?1:0,ar:R}); }); dev=true; }
         }catch(e){}
       }
       // Un arc développé ne repousse PAS son move original : ce doublon `.arc` ferait
       // recalculer faoSegLen depuis le bout du développé (i/j relatifs au VRAI départ →
       // centre faux → angle ≈ 2π → temps fictif = gel de ~3-5 s après chaque arc).
-      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0,g0:m.g0?1:0,lk:m.lk?1:0}:m);
+      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0,g0:m.g0?1:0,lk:m.lk?1:0,ar:Math.hypot(m.arc.i,m.arc.j)}:m);
       pv=m;
     });
     // 2026-10-16-021 : axe outil de l'opération (repère propre 3+2), en repère posage — null = vertical
@@ -150,9 +150,13 @@ function faoViewerBuild(setup){
   const tl=[], po=[]; // V0.91.0 : fiche outil et opération de chaque point (porte-outil réel, collisions)
   const pts=[], dd=[], kt=[], cr=[], tps=[], times=[], lens=[]; // times[i] = temps cumulé EN ARRIVANT au point i
   let total=0, cum=0; // cum = longueur cumulée (fenêtre de trace qui suit la fraise)
+  const regl=faoTempsReglage(setup), vRap=faoRapide(setup); // V1.40.0 : rayons ralentis, accélération progressive
   chunks.forEach(function(C){
     let prev=null;
-    C.ext.forEach(function(m){
+    const Ls=C.ext.map(function(m,i){ return i?faoSegLen(C.ext[i-1],m):0; });
+    const Vs=C.ext.map(function(m){ const v=(m.r||m.g0)?vRap:(m.lk?C.fl:C.f); return isFinite(v)&&v>0?v:600; }); // V1.7.4 : retours dans le vide
+    const Ts=faoTempsTrajet(C.ax?C.ext.map(function(m){ return {x:+m.x||0,y:+m.y||0,z:+m.z||0,r:m.r,g0:m.g0,ar:m.ar,ax:C.ax}; }):C.ext,Ls,Vs,regl);
+    C.ext.forEach(function(m,i){
       pts.push({x:+m.x||0, y:+m.y||0, z:+m.z||0, r:m.r?1:0, ent:m.ent?1:0, g0:m.g0?1:0, lk:m.lk?1:0, tr:m.tr?1:0, ax:C.ax||null});
       dd.push(C.d);
       kt.push(C.kind||'flat');
@@ -160,10 +164,8 @@ function faoViewerBuild(setup){
       tps.push(C.tp||null);
       tl.push(C.tool); po.push(C.op);
       if(prev){
-        const len=faoSegLen(prev,m);
-        const v=(m.r||m.g0)?faoRapide(setup):(m.lk?C.fl:C.f); // V1.7.4 : retours dans le vide
-        total+=len/((isFinite(v)&&v>0?v:600)/60);
-        cum+=len;
+        total+=Ts[i];
+        cum+=Ls[i];
       }
       times.push(total);
       lens.push(cum);
@@ -203,6 +205,7 @@ function faoViewerApply(){
   const vw=faoVw; if(!vw)return;
   const p=faoViewerSeek(vw,vw.t);
   if(!p)return;
+  faoViewerOpCours(vw,Math.min(p.i+1,vw.pts.length-1)); // V1.40.0 : surlignée dans l'arbre
   vw.drawn=Math.min(p.i+2,vw.pts.length); // points atteints (la fenêtre le resserre plus bas)
   if(vw.tool){
     // 2026-10-13-006 : les points chemin sont la POINTE outil (tip) — le corps
@@ -1214,7 +1217,7 @@ function faoViewerOpen(seq){
       faoViewerMsg('FAO : aucune trajectoire à jouer — vérifiez le brut et activez au moins une opération.');
       return false; // aucune opération jouable (jamais silencieux)
     }
-    const vw={pup:!!seq, tl:b.tl, po:b.po, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
+    const vw={pup:!!seq, tl:b.tl, po:b.po, opl:b.opl||null, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
       playing:false, speed:faoViewerSpeedPick(), prevVis:true, body:null, tool:null, toolBody:null,
       toolHold:null, toolSpin:null, toolSig:null, line:null, stock:null, toolH:30, _last:0, _looping:false,
       exact:faoViewerExact,
@@ -1269,6 +1272,7 @@ function faoViewerClose(){
   // Sortie du mode lecture : ENLEVE l'outil, le brut, la matière, ré-affiche les traces.
   const vw=faoVw;
   faoVw=null;
+  faoArbreCours(null);
   if(vw&&vw.pup){ try{ pupVueFermee(); }catch(e){} }
   if(vw){
     try{ if(faoPrevGroup)faoPrevGroup.visible=(faoPrevOn!==false); }catch(e){}

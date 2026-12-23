@@ -152,6 +152,7 @@ function faoOpMovesKey(op,job){
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
       if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins'||k==='sansPoches'||k==='poches'||k==='sansTrousD')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
+      if(k==='rayonPct'||k==='accDist')continue; // V1.40.0 : estimation du temps seulement (src/88-fao-63-temps.js)
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)
       if(k==='toolOrder')continue; // V0.99.76 : ordre d'usinage — seules les opérations qui lisent les précédentes en dépendent (ci-dessous)

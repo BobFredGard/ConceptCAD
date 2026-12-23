@@ -414,7 +414,7 @@ input[type=range]{accent-color:var(--primary);width:100%}
  * peut changer sans rien casser. CACHE_VER (moteur de géométrie) et PARCOURS_VER (parcours FAO) restent indépendants.
  */
 
-const APP_VER='V1.39.1';
+const APP_VER='V1.40.0';
 try{console.log('[ConceptCAD] version '+APP_VER);}catch(e){}
 try{var mfSv=document.getElementById('mfSplashVer');if(mfSv)mfSv.textContent=APP_VER;}catch(e){} // écran de démarrage
 
@@ -13130,7 +13130,11 @@ ARRÊT D’URGENCE	EMERGENCY STOP
 Pupitre simulé	Simulated control panel
 Fermer le pupitre (Échap)	Close the panel (Esc)
 Molette : parcourir le programme à l’arrêt	Wheel: scroll through the program while stopped
-Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée	Time estimated from the programmed feeds: machine acceleration is not computed
+Temps estimé : avance réduite dans les rayons et accélération progressive (réglages du posage, onglet Temps)	Estimated time: feed reduced in radii and progressive acceleration (setup settings, Time tab)
+Avance en rayon	Feed in radii
+Reprise après rayon	Recovery after radius
+Vitesse réelle dans les rayons et les angles, en % de l'avance programmée. Sert seulement au temps estimé et à la simulation : le programme ne change pas. 100 = aucun ralentissement	Actual speed in radii and corners, as % of the programmed feed. Only used for the estimated time and the simulation: the program does not change. 100 = no slowdown
+Distance (mm) pour retrouver la pleine avance après un rayon, et pour ralentir avant le suivant. Sert seulement au temps estimé et à la simulation. 0 = immédiat	Distance (mm) to regain full feed after a radius, and to slow down before the next one. Only used for the estimated time and the simulation. 0 = immediate
 Arrêt optionnel : allumé, le programme s’arrête aux M01 ; éteint, il les passe sans s’arrêter	Optional stop: when lit, the program stops at each M01; when off, it runs through them without stopping
 M01 passé sans arrêt (ligne {}) : touche M01 éteinte	M01 passed without stopping (line {}): M01 key is off
 S’arrêter après chaque bloc	Stop after each block
@@ -80351,6 +80355,9 @@ const faoRapideMin=30;
       +'.fao-op.survol{box-shadow:inset 3px 0 0 #2f80ff}'
       +'.fao-op.survol:not(.sel){background:rgba(47,128,255,.22)}'
       +'.fao-op.ishid.survol{opacity:.9}'
+      /* V1.40.0 : opération en cours pendant la simulation ou le pupitre (src/88-fao-63) */
+      +'.fao-op.encours{background:rgba(255,138,0,.34)!important;box-shadow:inset 4px 0 0 #ff8a00,inset 0 0 0 1px rgba(255,138,0,.75)!important;opacity:1!important}'
+      +'.fao-op.encours .lb{font-weight:700}'
       +'.fao-survol-leg{position:fixed;z-index:40;pointer-events:none;background:rgba(16,20,26,.88);'
       +'border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:7px 11px;color:#e8ecf1;'
       +'font-size:.74rem;box-shadow:0 4px 18px rgba(0,0,0,.4)}'
@@ -83505,6 +83512,7 @@ function faoOpMovesKey(op,job){
       if(k==='name'||k==='id')continue; // libelle / identifiant : jamais une trajectoire
       if(k==='sansDetails'||k==='sansPercages'||k==='sansChanfreins'||k==='sansPoches'||k==='poches'||k==='sansTrousD')continue; // V1.5.33 : dans l'empreinte du solide (faoSetupFp) — seules les opérations qui lisent le modèle changent
       if(k==='liftMin')continue; // V0.61.0 : appliqué après le calcul (faoOpLinks), aucun parcours à refaire
+      if(k==='rayonPct'||k==='accDist')continue; // V1.40.0 : estimation du temps seulement (src/88-fao-63-temps.js)
       if(k==='holeInfo')continue; // nature des trous d'un STEP (taraudé…) : aucun effet sur les tracés
       if(k==='struck'||k==='struckOn')continue; // V0.99.40 : posage gelé — aucun tracé ne change (gel = triangles partout, avant)
       if(k==='toolOrder')continue; // V0.99.76 : ordre d'usinage — seules les opérations qui lisent les précédentes en dépendent (ci-dessous)
@@ -89471,6 +89479,159 @@ function faoViewerLineNet(mat){
   return mat;
 }
 
+/* ═══════════════ 88-fao-63-temps.js — fao 63 temps ═══════════════ */
+/* ================================================================
+   FAO : TEMPS D'USINAGE RÉEL (V1.40.0) et OPÉRATION EN COURS DANS L'ARBRE
+   ----------------------------------------------------------------
+   Demande de Fred (23/12/2026) : « appliquer une décote à la vitesse réelle dans les rayons et pour
+   les accélérations qui n'ont pas le temps de prendre leur vitesse car un nouveau rayon approche […]
+   50 % pour la vitesse des rayons et une accélération graduelle sur 30 mm ».
+   Un seul calcul pour l'estimation des fiches, la simulation et le pupitre :
+   - dans un rayon (G2 / G3, ou courbe faite de petits segments) de 500 mm au plus : avance × 50 % ;
+   - un angle vif, un demi-tour, l'entrée et la sortie d'une passe comptent comme un rayon ;
+   - entre deux, l'avance remonte de 50 à 100 % à accélération constante sur 30 mm, et redescend sur
+     30 mm avant le rayon suivant : moins de 60 mm entre deux rayons = pleine avance jamais atteinte ;
+   - perçages et plongées droites (le long de l'outil, après ou avant un rapide) : avance programmée ;
+   - rapides : d/v + v/A (accélération du posage), triangle quand ils sont trop courts.
+   Les parcours et les programmes ne dépendent pas de ces réglages (hors de faoOpMovesKey).
+   ================================================================ */
+const FAO_TPS_RMAX=500;             // mm — au-delà, une courbe se parcourt comme une droite
+const FAO_TPS_VIF=15*Math.PI/180;   // un changement de direction plus fort = angle vif
+const FAO_TPS_BASE=1;               // mm — direction mesurée sur cette longueur au moins (points arrondis au µm)
+function faoRayonPct(job){ const v=job?+job.rayonPct:NaN; return isFinite(v)&&v>0?Math.max(5,Math.min(100,v)):50; }
+function faoAccDist(job){ const v=job&&job.accDist!==null&&job.accDist!==''?+job.accDist:NaN; return isFinite(v)&&v>=0?Math.min(1000,v):30; }
+function faoTempsReglage(job){ return {f:faoRayonPct(job)/100,D:faoAccDist(job),A:faoAccel(job)}; }
+function faoTempsRapide(L,v,A){
+  // secondes ; v en mm/s : trapèze, ou triangle si la pleine vitesse n'est pas atteinte
+  return L<=1e-9?0:(L<v*v/A?2*Math.sqrt(L/A):L/v+v/A);
+}
+function faoTempsSegment(L,v0,v1,V,a){
+  // secondes : part à v0, arrive à v1, ne dépasse pas V (mm/s), accélération a (mm/s²)
+  const vp=Math.min(V,Math.sqrt(Math.max(0,(v0*v0+v1*v1)/2+a*L)));
+  if(vp<Math.max(v0,v1)*(1-1e-9))return 2*L/(v0+v1); // arrondis : jamais atteint par faoTempsTrajet
+  return (2*vp-v0-v1)/a+Math.max(0,L-(2*vp*vp-v0*v0-v1*v1)/(2*a))/vp;
+}
+function faoTempsTrajet(P,L,V,o){
+  // P : points {x,y,z, r ou g0 (rapide), ar (rayon de l'arc qui y arrive), ax (axe outil), dw, pv} ;
+  // L[i], V[i] : longueur (mm) et avance (mm/min) du segment qui arrive en i ; o : faoTempsReglage.
+  // Rend la durée (s) de chaque segment.
+  const n=P.length,T=new Float64Array(n),f=o.f,plat=f>=1||!(o.D>0);
+  const rap=function(i){ return P[i].r||P[i].g0; };
+  for(let i=1;i<n;){
+    if(rap(i)){ T[i]=P[i].pv?L[i]/(V[i]/60):faoTempsRapide(L[i],V[i]/60,o.A); i++; continue; }
+    // suite de coupes sans rapide ni arrêt ; les points confondus ne comptent pas
+    const S=[]; let k=i;
+    for(;k<n&&!rap(k)&&!(k>i&&P[k-1].dw>0);k++)if(L[k]>1e-9)S.push(k);
+    const m=S.length; let a=0,b=m;
+    if(m){
+      const D=new Float64Array(3*m);
+      for(let j=0;j<m;j++){
+        const p=P[S[j]-1],q=P[S[j]],dx=q.x-p.x,dy=q.y-p.y,dz=q.z-p.z,d=Math.hypot(dx,dy,dz)||1;
+        D[3*j]=dx/d; D[3*j+1]=dy/d; D[3*j+2]=dz/d;
+      }
+      const axial=function(j){ const A=P[S[j]].ax; return !(P[S[j]].ar>0)&&Math.abs(A?D[3*j]*A[0]+D[3*j+1]*A[1]+D[3*j+2]*A[2]:D[3*j+2])>0.99999; };
+      while(a<m&&axial(a)){ T[S[a]]=L[S[a]]*60/V[S[a]]; a++; }
+      while(b>a&&axial(b-1)){ b--; T[S[b]]=L[S[b]]*60/V[S[b]]; }
+      const direction=function(j,pas){ // direction moyenne sur 1 mm au moins, et sa longueur
+        let l=0,x=0,y=0,z=0;
+        for(;j>=a&&j<b&&l<FAO_TPS_BASE;j+=pas){ const w=L[S[j]]; l+=w; x+=D[3*j]*w; y+=D[3*j+1]*w; z+=D[3*j+2]*w; }
+        return [x,y,z,l];
+      };
+      const nb=b-a,vb=new Float64Array(nb+1),vs=new Float64Array(nb),ac=new Float64Array(nb);
+      for(let j=0;j<nb;j++){
+        const s=S[a+j],v=V[s]/60,ar=P[s].ar;
+        vs[j]=ar>0&&ar<=FAO_TPS_RMAX?v*f:v; ac[j]=plat?0:(1-f*f)*v*v/(2*o.D);
+      }
+      if(plat){ for(let j=0;j<nb;j++)T[S[a+j]]=L[S[a+j]]/vs[j]; }
+      else if(nb){
+        vb[0]=V[S[a]]/60*f; vb[nb]=V[S[b-1]]/60*f;
+        for(let j=1;j<nb;j++){
+          const A=direction(a+j-1,-1),B=direction(a+j,1);
+          const cx=A[1]*B[2]-A[2]*B[1],cy=A[2]*B[0]-A[0]*B[2],cz=A[0]*B[1]-A[1]*B[0];
+          const th=Math.atan2(Math.hypot(cx,cy,cz),A[0]*B[0]+A[1]*B[1]+A[2]*B[2]);
+          const lent=th>FAO_TPS_VIF||(th>1e-9&&Math.min(A[3],B[3])/th<=FAO_TPS_RMAX);
+          const v=Math.min(V[S[a+j-1]],V[S[a+j]])/60;
+          vb[j]=Math.min(lent?v*f:v,vs[j-1],vs[j]);
+        }
+        for(let j=0;j<nb;j++)vb[j+1]=Math.min(vb[j+1],Math.sqrt(vb[j]*vb[j]+2*ac[j]*L[S[a+j]]));
+        for(let j=nb-1;j>=0;j--)vb[j]=Math.min(vb[j],Math.sqrt(vb[j+1]*vb[j+1]+2*ac[j]*L[S[a+j]]));
+        for(let j=0;j<nb;j++)T[S[a+j]]=faoTempsSegment(L[S[a+j]],vb[j],vb[j+1],vs[j],ac[j]);
+      }
+    }
+    i=k;
+  }
+  return T;
+}
+function faoTempsMoves(moves,fCut,fLien,fRap,o){
+  // minutes d'une opération : arcs développés comme dans la simulation
+  const P=[],L=[],V=[]; let pv=null;
+  const pt=function(x,y,z,m,l,ar){ P.push({x:x,y:y,z:z,r:m.r?1:0,g0:m.g0?1:0,ar:ar}); L.push(l); V.push(m.r||m.g0?fRap:m.lk?fLien:fCut); };
+  (moves||[]).forEach(function(m){
+    if(pv&&m.arc&&!m.r){
+      const q=faoArcSegs(pv,m),l=faoSegLen(pv,m);
+      if(q&&q.length){ const R=Math.hypot(m.arc.i,m.arc.j); q.forEach(function(c){ pt(c[0],c[1],c[2],m,l/q.length,R); }); pv=m; return; }
+    }
+    pt(+m.x||0,+m.y||0,+m.z||0,m,pv?faoSegLen(pv,m):0,0); pv=m;
+  });
+  let t=0; faoTempsTrajet(P,L,V,o).forEach(function(d){ t+=d; });
+  return t/60;
+}
+const faoTempsMemo=new WeakMap(); // parcours → dernier temps calculé (300 000 points : une demi-seconde, redemandée à chaque fiche)
+function faoTempsOp(op,setup,mv,sf,fRap){
+  // estimation d'une opération : {cut, rap, nr, tmin}, temps réel compris
+  const e=faoEstimate(mv,sf.f,fRap,faoAccel(setup));
+  const fc=isFinite(+sf.f)&&+sf.f>0?+sf.f:1200,fr=isFinite(+fRap)&&+fRap>0?+fRap:5000;
+  const fl=op&&op.type==='troch'&&typeof faoTrFLiaison==='function'?faoTrFLiaison(op,setup):fc;
+  const o=faoTempsReglage(setup),cle=[mv.length,e.cut,e.rap,fc,fl,fr,o.f,o.D,o.A].join('|');
+  let g=faoTempsMemo.get(mv);
+  if(!g||g.cle!==cle){ g={cle:cle,t:faoTempsMoves(mv,fc,fl>0?fl:fc,fr,o)}; faoTempsMemo.set(mv,g); }
+  e.tmin=g.t;
+  return e;
+}
+/* ----- opération en cours, surlignée dans l'arbre pendant la simulation -----
+   Demande de Fred (23/12/2026) : « mettre en surbrillance l'opération qui est en cours dans l'arbre ». */
+let faoOpCours=null;
+function faoArbreCours(op){
+  // op : opération usinée à cet instant, null = aucune. Appelée à chaque image : ne fait rien si elle n'a pas changé.
+  op=op&&op.id?op:null;
+  if(op===faoOpCours)return;
+  faoOpCours=op; faoArbreCoursPose(true);
+}
+function faoArbreCoursPose(suivre){
+  try{
+    const tr=document.getElementById('faoTree'); if(!tr)return;
+    Array.prototype.forEach.call(tr.children,function(d){
+      const on=!!(faoOpCours&&d._faoOp===faoOpCours.id);
+      if(d.classList.contains('encours')!==on)d.classList.toggle('encours',on);
+      if(on&&suivre)try{ d.scrollIntoView({block:'nearest'}); }catch(e){}
+    });
+  }catch(e){}
+}
+function faoViewerOpCours(vw,i){
+  // opération du point visé : celle du parcours, ou celle retrouvée dans le programme relu par le pupitre
+  const o=vw?(vw.opl?vw.opl[i]:(vw.pup?null:vw.po&&vw.po[i])):null;
+  faoArbreCours(o||null);
+}
+function faoProgOps(texte,setup){
+  // programme écrit par ConceptCAD : chaque opération y est annoncée par son commentaire, dans l'ordre.
+  // Rend l'opération de chaque ligne (null avant la première, ou si le programme vient d'ailleurs).
+  let seq=[]; try{ seq=faoOpsSeq(setup); }catch(e){}
+  const net=function(s){ return faoOpAscii(s).replace(/\s+/g,' ').trim(); };
+  const noms=new Map(); seq.forEach(function(E){ const c=net(faoOpLabel(E.op,setup)); if(!noms.has(c))noms.set(c,[]); const l=noms.get(c); if(l.indexOf(E.op)<0)l.push(E.op); });
+  let cours=null,rang=-1;
+  return String(texte||'').split(/\r?\n/).map(function(l){
+    const m=/^\s*(?:N\d+\s*)?(?:;\s*(.*)|\(\s*(.*?)\s*\)\s*)$/.exec(l);
+    if(m){
+      const c=net((m[1]||m[2]||'').replace(/ - copie \d+\/\d+.*$/,'')),L=noms.get(c);
+      if(L){ // deux opérations au même libellé : la suivante dans l'ordre d'usinage
+        let k=-1; for(let j=rang+1;j<seq.length&&k<0;j++)if(L.indexOf(seq[j].op)>=0)k=j;
+        if(k<0)cours=L[0]; else{ rang=k; cours=seq[k].op; }
+      }
+    }
+    return cours;
+  });
+}
+
 /* ═══════════════ 88-fao-70-simulation.js — fao 70 simulation ═══════════════ */
 /* ================= viewer d'usinage (brut + outil, ▶ lecture / ⏸ pause / ⏹ stop) =================
    Cache les traces, fait apparaître la boîte du brut (+ le corps-brut masqué s'il y en a un),
@@ -89595,13 +89756,13 @@ function faoViewerBuild(setup){
           const SA=faoArcSegs(pv,m);
           // 2026-10-08-005 : un arc développé d'entrée (ent) garde l'étiquette
           // sur ses échantillons — le tracé bleu suit l'arc entier.
-          if(SA&&SA.length){ SA.forEach(function(q){ ext.push({x:q[0],y:q[1],z:q[2],r:0,ent:m.ent?1:0}); }); dev=true; }
+          if(SA&&SA.length){ const R=Math.hypot(m.arc.i,m.arc.j); SA.forEach(function(q){ ext.push({x:q[0],y:q[1],z:q[2],r:0,ent:m.ent?1:0,lk:m.lk?1:0,ar:R}); }); dev=true; }
         }catch(e){}
       }
       // Un arc développé ne repousse PAS son move original : ce doublon `.arc` ferait
       // recalculer faoSegLen depuis le bout du développé (i/j relatifs au VRAI départ →
       // centre faux → angle ≈ 2π → temps fictif = gel de ~3-5 s après chaque arc).
-      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0,g0:m.g0?1:0,lk:m.lk?1:0}:m);
+      ext.push(dev?{x:m.x,y:m.y,z:m.z,r:m.r?1:0,ent:m.ent?1:0,g0:m.g0?1:0,lk:m.lk?1:0,ar:Math.hypot(m.arc.i,m.arc.j)}:m);
       pv=m;
     });
     // 2026-10-16-021 : axe outil de l'opération (repère propre 3+2), en repère posage — null = vertical
@@ -89624,9 +89785,13 @@ function faoViewerBuild(setup){
   const tl=[], po=[]; // V0.91.0 : fiche outil et opération de chaque point (porte-outil réel, collisions)
   const pts=[], dd=[], kt=[], cr=[], tps=[], times=[], lens=[]; // times[i] = temps cumulé EN ARRIVANT au point i
   let total=0, cum=0; // cum = longueur cumulée (fenêtre de trace qui suit la fraise)
+  const regl=faoTempsReglage(setup), vRap=faoRapide(setup); // V1.40.0 : rayons ralentis, accélération progressive
   chunks.forEach(function(C){
     let prev=null;
-    C.ext.forEach(function(m){
+    const Ls=C.ext.map(function(m,i){ return i?faoSegLen(C.ext[i-1],m):0; });
+    const Vs=C.ext.map(function(m){ const v=(m.r||m.g0)?vRap:(m.lk?C.fl:C.f); return isFinite(v)&&v>0?v:600; }); // V1.7.4 : retours dans le vide
+    const Ts=faoTempsTrajet(C.ax?C.ext.map(function(m){ return {x:+m.x||0,y:+m.y||0,z:+m.z||0,r:m.r,g0:m.g0,ar:m.ar,ax:C.ax}; }):C.ext,Ls,Vs,regl);
+    C.ext.forEach(function(m,i){
       pts.push({x:+m.x||0, y:+m.y||0, z:+m.z||0, r:m.r?1:0, ent:m.ent?1:0, g0:m.g0?1:0, lk:m.lk?1:0, tr:m.tr?1:0, ax:C.ax||null});
       dd.push(C.d);
       kt.push(C.kind||'flat');
@@ -89634,10 +89799,8 @@ function faoViewerBuild(setup){
       tps.push(C.tp||null);
       tl.push(C.tool); po.push(C.op);
       if(prev){
-        const len=faoSegLen(prev,m);
-        const v=(m.r||m.g0)?faoRapide(setup):(m.lk?C.fl:C.f); // V1.7.4 : retours dans le vide
-        total+=len/((isFinite(v)&&v>0?v:600)/60);
-        cum+=len;
+        total+=Ts[i];
+        cum+=Ls[i];
       }
       times.push(total);
       lens.push(cum);
@@ -89677,6 +89840,7 @@ function faoViewerApply(){
   const vw=faoVw; if(!vw)return;
   const p=faoViewerSeek(vw,vw.t);
   if(!p)return;
+  faoViewerOpCours(vw,Math.min(p.i+1,vw.pts.length-1)); // V1.40.0 : surlignée dans l'arbre
   vw.drawn=Math.min(p.i+2,vw.pts.length); // points atteints (la fenêtre le resserre plus bas)
   if(vw.tool){
     // 2026-10-13-006 : les points chemin sont la POINTE outil (tip) — le corps
@@ -90688,7 +90852,7 @@ function faoViewerOpen(seq){
       faoViewerMsg('FAO : aucune trajectoire à jouer — vérifiez le brut et activez au moins une opération.');
       return false; // aucune opération jouable (jamais silencieux)
     }
-    const vw={pup:!!seq, tl:b.tl, po:b.po, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
+    const vw={pup:!!seq, tl:b.tl, po:b.po, opl:b.opl||null, upSig:null, coll:null, collMarks:null, collNext:0, pts:b.pts, dd:b.dd, kt:b.kt, cr:b.cr, tp:b.tp, times:b.times, lens:b.lens, T:b.T, t:0, idx:0, drawn:0,
       playing:false, speed:faoViewerSpeedPick(), prevVis:true, body:null, tool:null, toolBody:null,
       toolHold:null, toolSpin:null, toolSig:null, line:null, stock:null, toolH:30, _last:0, _looping:false,
       exact:faoViewerExact,
@@ -90743,6 +90907,7 @@ function faoViewerClose(){
   // Sortie du mode lecture : ENLEVE l'outil, le brut, la matière, ré-affiche les traces.
   const vw=faoVw;
   faoVw=null;
+  faoArbreCours(null);
   if(vw&&vw.pup){ try{ pupVueFermee(); }catch(e){} }
   if(vw){
     try{ if(faoPrevGroup)faoPrevGroup.visible=(faoPrevOn!==false); }catch(e){}
@@ -94798,6 +94963,7 @@ function faoRenderTree(){
         const hid=op.hidden===true;
         const off=op.on===false;
         const d=document.createElement('div');
+        d._faoOp=op.id; // V1.40.0 : opération en cours de simulation (faoArbreCours)
         d.className='fao-op'+(isSel('faoOp',op.id)||faoMultiHas(s.id,op.id)?' sel':'')
           +(off?' isoff':'')+(hid?' ishid':'')+(struck?' struck':'');
         d.title='Clic = fiche dans le panneau droit · double-clic sur le nom = renommer · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
@@ -94876,6 +95042,7 @@ function faoRenderTree(){
       });
     });
   }catch(e){}
+  if(faoOpCours)faoArbreCoursPose(false);
   try{ faoWalls3D(); }catch(e){} // V0.23.20 : corps et esquisses FAO dans la vue
   try{ if(typeof mfFaoArbreSync==='function')mfFaoArbreSync(tree); }catch(e){} // V1.1.13 : habillage des interfaces du futur (97-interface-themes-futur)
 }
@@ -95405,7 +95572,7 @@ function faoFinCardElement(setup,op,i){
   rs.className='fao-meta';
   const mv=faoMovesStat(op,setup);
   if(!mv)rs.textContent='S'+sf.s+' F'+sf.f+(faoMovesPending()?' · chargement du parcours…':' · pas de parcours en mémoire — « Tout régénérer »');
-  else{ const ee=faoEstimate(mv,sf.f,faoRapide(setup),faoAccel(setup));
+  else{ const ee=faoTempsOp(op,setup,mv,sf,sf.rapid);
     rs.textContent='S'+sf.s+' F'+sf.f+' · '+mv.length+' pts · ≈'+ee.tmin.toFixed(1)+' min'; }
   rr.appendChild(rs);
   d.appendChild(rr);
@@ -96096,7 +96263,7 @@ function faoOpCardElement(setup,op,i){
       rs.textContent='S'+sf.s+' F'+sf.f+' · pas de parcours en mémoire — « Tout régénérer »';
     }
   }else{
-    const ee=faoEstimate(mv,sf.f,faoRapide(setup),faoAccel(setup));
+    const ee=faoTempsOp(op,setup,mv,sf,sf.rapid);
     // V0.99.77 : opération répétée — temps d'une copie × nombre de copies usinées
     const kc=(function(){ try{ return faoOpsSeq(setup).filter(function(E){ return E.op===op; }).length; }catch(e){ return 1; } })();
     rs.textContent='S'+sf.s+' F'+sf.f+' · '+mv.length+' pts · ≈'+ee.tmin.toFixed(1)+' min'
@@ -96543,6 +96710,17 @@ function faoSetupFiche(p,setup){
   rA.appendChild(faoLab('s'));
   p.appendChild(rV);
   p.appendChild(rA);
+  // V1.40.0 (Fred) : temps réel — rayons ralentis, reprise progressive de l'avance
+  const rR=faoRow();
+  rR.appendChild(faoLab('Avance en rayon'));
+  rR.appendChild(faoNumFx(setup,'rayonPct',faoRayonPct(setup),function(v){ setup.rayonPct=Math.max(5,Math.min(100,v)); },
+    44,5,"Vitesse réelle dans les rayons et les angles, en % de l'avance programmée. Sert seulement au temps estimé et à la simulation : le programme ne change pas. 100 = aucun ralentissement."));
+  rR.appendChild(faoLab('% de F'));
+  rR.appendChild(faoLab('Reprise après rayon'));
+  rR.appendChild(faoNumFx(setup,'accDist',faoAccDist(setup),function(v){ setup.accDist=Math.max(0,v); },
+    44,5,"Distance (mm) pour retrouver la pleine avance après un rayon, et pour ralentir avant le suivant. Sert seulement au temps estimé et à la simulation. 0 = immédiat."));
+  rR.appendChild(faoLab('mm'));
+  p.appendChild(rR);
   // La fiche reste LA configuration du posage. Les usinages, l'export, les
   // outils, + Posage, ▶ Usinage et « Tout régénérer » vivent dans l'arbre FAO
   // (faoInitUI) : on ne promène plus la même action à deux endroits.
@@ -96621,7 +96799,7 @@ function faoStats(job){
     const sf=faoOpCutting(op,job); // avance + rapide de CETTE opération
     const mv=faoMovesStat(op,job); // lecture d'abord : une stats ne recalcule rien
     if(!mv){ if(faoMovesPending())wait=true; else missing++; return; }
-    const e=faoEstimate(mv,sf.f,sf.rapid,faoAccel(job));
+    const e=faoTempsOp(op,job,mv,sf,sf.rapid);
     cut+=e.cut*k; rap+=e.rap*k; tm+=e.tmin*k; n++; nc+=k;
   });
   if(wait)return {n:0, copies:0, cut:0, rap:0, groups:0, tchg:0, tmin:0, pending:true};
@@ -120297,9 +120475,10 @@ function pupMachine(texte,opt){
     }
     if(!c){ va(X,Y,Z,false); return; }
     coupe();
-    const q=faoArcSegs(a,{x:b.x,y:b.y,z:b.z,arc:{i:c.i,j:c.j,cw:cw}}),f=avance();
+    const q=faoArcSegs(a,{x:b.x,y:b.y,z:b.z,arc:{i:c.i,j:c.j,cw:cw}}),f=avance(),n0=P.length;
     for(let k=0;k<q.length-1;k++){ mc.x=q[k][0]; mc.y=q[k][1]; mc.z=q[k][2]; pt(0,f); }
     mc.x=b.x; mc.y=b.y; mc.z=b.z; pt(0,f); // arrivée exacte
+    for(let k=n0;k<P.length;k++)P[k].ar=Math.hypot(c.i,c.j); // temps réel : rayon ralenti
   };
   const origine=function(w){
     mc.wcs=w; wcsVus[w]=1;
@@ -121047,20 +121226,23 @@ function pupSequence(R,setup){
     fiche.set(t,f); return f;
   };
   let t=0,len=0,i=0,pv=null,sec=null,sCle='';
+  const Ls=new Float64Array(n),Vs=new Float64Array(n); // V1.40.0 : temps réel (src/88-fao-63-temps.js)
   R.bl.forEach(function(b){
     const E=R.etats[b.e],cle=E.T+'|'+E.msg;
     if(cle!==sCle){ sCle=cle; sec={type:'pupitre',name:E.msg||(E.T===null?'':'T'+E.T)}; } // une « opération » = même outil, même message
     for(;i<=b.p;i++){
-      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:p.ax||null,pv:p.pv||0};
+      const p=R.P[i],f=F(p.t),c={x:p.x+O[0],y:p.y+O[1],z:p.z+O[2],r:p.r,ent:0,g0:0,lk:0,tr:0,ax:p.ax||null,pv:p.pv||0,ar:p.ar||0,dw:p.dw||0};
       if(pv){
         const L=Math.hypot(c.x-pv.x,c.y-pv.y,c.z-pv.z),v=p.r?vR:p.f;
-        t+=L/((v>0?v:600)/60); len+=L;
+        Ls[i]=L; Vs[i]=v>0?v:600; len+=L;
       }
-      t+=p.dw||0;
       q.pts[i]=c; q.dd[i]=f.d; q.kt[i]=f.k; q.cr[i]=f.cr; q.tp[i]=f.tp; q.tl[i]=f.o; q.po[i]=sec;
-      q.times[i]=t; q.lens[i]=len; q.ln[i]=p.ln; pv=c;
+      q.lens[i]=len; q.ln[i]=p.ln; pv=c;
     }
   });
+  const dt=faoTempsTrajet(q.pts,Ls,Vs,faoTempsReglage(setup));
+  q.vr=new Float64Array(n); // avance réelle moyenne du déplacement (mm/min)
+  for(i=0;i<n;i++){ t+=dt[i]+(R.P[i].dw||0); q.times[i]=t; q.vr[i]=dt[i]>0?Ls[i]*60/dt[i]:0; }
   q.T=t;
   // instant de fin de chaque bloc exécuté (jamais avant celui du bloc précédent)
   q.tb=new Float64Array(R.bl.length);
@@ -121178,6 +121360,7 @@ function pupRelire(p){
   p.O=faoOriginPoint(p.setup);
   p.R=pupLireCn(p.texte,pupOptions(p.setup,p.saisies),p.cn);
   p.q=pupSequence(p.R,p.setup);
+  try{ const L=faoProgOps(p.texte,p.setup); p.q.opl=p.R.P.map(function(a){ return L[a.ln]||null; }); }catch(e){ p.q.opl=null; } // opération surlignée dans l'arbre
   p.soucis=pupTri(p.R.soucis.concat(pupSoucisTrajet(p.R,p.q,p.setup)));
   pupPlaces(p);
 }
@@ -121470,7 +121653,7 @@ function pupMonter(){
    +'<div><span>T</span><b data-r="T"></b><span data-r="D"></span><span>L</span><b data-r="L"></b><span>mm</span><span>R</span><b data-r="Ro"></b><span>mm</span></div>'
    +'<div><span>F réel</span><b data-r="Fr"></b><span>mm/min</span><span>F prog</span><b data-r="F"></b><span>mm/min</span><span></span><b data-r="av"></b><span>%</span></div>'
    +'<div><span>S réel</span><b data-r="Sr"></b><span>tr/min</span><span>S prog</span><b data-r="S"></b><span>tr/min</span><span></span><b data-r="br"></b><span>%</span></div>'
-   +'<div title="Temps estimé avec les avances programmées : l’accélération de la machine n’est pas calculée"><span>Temps</span><b data-r="tps"></b><span></span><span>Total estimé</span><b data-r="tot"></b><span></span></div></div></div>'
+   +'<div title="Temps estimé : avance réduite dans les rayons et accélération progressive (réglages du posage, onglet Temps)"><span>Temps</span><b data-r="tps"></b><span></span><span>Total estimé</span><b data-r="tot"></b><span></span></div></div></div>'
    +'<div class="touches">'+[['f1','Programme du posage','Écrit et charge le programme du posage courant'],['f2','Ouvrir un fichier','Ouvrir un programme Fagor ou Siemens du disque (Fusion, retouché à la main…)'],['f3','Soucis','Liste des soucis trouvés : un clic amène la machine juste avant'],
      ['f4','Paramètres P','Paramètres du programme (P du Fagor, R du Siemens), modifiables à un arrêt M00 ou M01'],['f5','Courses','Courses de la machine, pour signaler les dépassements'],['f6','Pièce finie','Montrer ou cacher la pièce finie dans la vue 3D'],['single','Bloc par bloc','S’arrêter après chaque bloc']]
      .map(function(f,i){ return '<button data-c="'+f[0]+'" title="'+f[2]+'"><b data-langue="non">F'+(i+1)+'</b><span>'+f[1]+'</span></button>'; }).join('')+'</div></div>'
@@ -121556,7 +121739,7 @@ function pupMaj(tout){
     const o=E.T===null?null:pupOutil(p.setup,E.T); let L='';
     if(o)try{ L=faoToolUpper(o,faoHolderById(p.setup,o.holderId)).top.toFixed(3); }catch(e){}
     pupTxt('T',E.T===null?'—':String(E.T)); pupTxt('D','D '+E.D); pupTxt('L',L||'—'); pupTxt('Ro',o?((+o.d||0)/2).toFixed(3):'—');
-    const vr=!p.marche||!pt||pt.dw?0:pt.r?faoRapide(p.setup)*Math.min(100,p.av)/100:pt.f*p.av/100;
+    const vr=!p.marche||!pt||pt.dw?0:pt.r?faoRapide(p.setup)*Math.min(100,p.av)/100:(p.q.vr[q.i]||pt.f)*p.av/100;
     pupTxt('Fr',vr.toFixed(1)); pupTxt('F',(+E.F||0).toFixed(1)); pupTxt('av',String(p.av));
     pupTxt('Sr',(E.sens?E.S*p.br/100:0).toFixed(0)); pupTxt('S',(+E.S||0).toFixed(0)); pupTxt('br',String(p.br));
     if(p.vue==='prog')pupLignes(p,b.ln);
@@ -125594,7 +125777,7 @@ function tourSimOpen(){
   }catch(e){ faoViewerMsg('Simulation tour : '+((e&&e.message)||e)); return false; }
 }
 function tourSimClose(){
-  const sm=tourSim; tourSim=null;
+  const sm=tourSim; tourSim=null; faoArbreCours(null);
   if(!sm)return;
   sm.playing=false;
   try{ if(sm.grp){ faoDel3D(sm.grp); sm.grp.traverse(function(o){ if(o.geometry)o.geometry.dispose(); }); } }catch(e){}
@@ -125655,6 +125838,7 @@ function tourSimBarSync(sm,P){
   try{
     if(tourSimBar._sp)tourSimBar._sp.value=String(sm.speed);
     tourSimBar._rg.value=String(Math.round(1000*sm.t/Math.max(1e-9,sm.T)));
+    faoArbreCours(P&&P.op); // V1.40.0 : surlignée dans l'arbre
     tourSimBar._lb.textContent=tourSimFmt(sm.t)+' / '+tourSimFmt(sm.T)+(P?(' · '+tourOpLabel(P.op)+' T'+P.t.num+' · X'+tourFmt(2*P.x)+' Z'+tourFmt(P.z)):'')
       +(sm.crash?(' · ⚠ '+sm.crash+' rapide'+(sm.crash>1?'s':'')+' dans la matière'):'');
   }catch(e){}

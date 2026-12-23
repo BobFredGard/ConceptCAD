@@ -141,6 +141,7 @@ const SUITES = [
   'test_fao_slice_hit_index', // V1.35.13
   'test_fao_pupitre', // V1.36.0
   'test_fao_pupitre_siemens', // V1.37.0
+  'test_fao_temps_reel', // V1.40.0
   'test_lissage', // V1.19.0
   'test_lissage_guides', // V1.26.0
   'test_maillage', // V1.22.0

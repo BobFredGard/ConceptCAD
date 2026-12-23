@@ -1001,6 +1001,7 @@ function faoRenderTree(){
         const hid=op.hidden===true;
         const off=op.on===false;
         const d=document.createElement('div');
+        d._faoOp=op.id; // V1.40.0 : opération en cours de simulation (faoArbreCours)
         d.className='fao-op'+(isSel('faoOp',op.id)||faoMultiHas(s.id,op.id)?' sel':'')
           +(off?' isoff':'')+(hid?' ishid':'')+(struck?' struck':'');
         d.title='Clic = fiche dans le panneau droit · double-clic sur le nom = renommer · Ctrl+clic / Maj+clic = plusieurs opérations (Ctrl+C / Ctrl+V, Suppr = supprimer, Ctrl+Z = rétablir)'
@@ -1079,6 +1080,7 @@ function faoRenderTree(){
       });
     });
   }catch(e){}
+  if(faoOpCours)faoArbreCoursPose(false);
   try{ faoWalls3D(); }catch(e){} // V0.23.20 : corps et esquisses FAO dans la vue
   try{ if(typeof mfFaoArbreSync==='function')mfFaoArbreSync(tree); }catch(e){} // V1.1.13 : habillage des interfaces du futur (97-interface-themes-futur)
 }
@@ -1608,7 +1610,7 @@ function faoFinCardElement(setup,op,i){
   rs.className='fao-meta';
   const mv=faoMovesStat(op,setup);
   if(!mv)rs.textContent='S'+sf.s+' F'+sf.f+(faoMovesPending()?' · chargement du parcours…':' · pas de parcours en mémoire — « Tout régénérer »');
-  else{ const ee=faoEstimate(mv,sf.f,faoRapide(setup),faoAccel(setup));
+  else{ const ee=faoTempsOp(op,setup,mv,sf,sf.rapid);
     rs.textContent='S'+sf.s+' F'+sf.f+' · '+mv.length+' pts · ≈'+ee.tmin.toFixed(1)+' min'; }
   rr.appendChild(rs);
   d.appendChild(rr);
@@ -2299,7 +2301,7 @@ function faoOpCardElement(setup,op,i){
       rs.textContent='S'+sf.s+' F'+sf.f+' · pas de parcours en mémoire — « Tout régénérer »';
     }
   }else{
-    const ee=faoEstimate(mv,sf.f,faoRapide(setup),faoAccel(setup));
+    const ee=faoTempsOp(op,setup,mv,sf,sf.rapid);
     // V0.99.77 : opération répétée — temps d'une copie × nombre de copies usinées
     const kc=(function(){ try{ return faoOpsSeq(setup).filter(function(E){ return E.op===op; }).length; }catch(e){ return 1; } })();
     rs.textContent='S'+sf.s+' F'+sf.f+' · '+mv.length+' pts · ≈'+ee.tmin.toFixed(1)+' min'
@@ -2746,6 +2748,17 @@ function faoSetupFiche(p,setup){
   rA.appendChild(faoLab('s'));
   p.appendChild(rV);
   p.appendChild(rA);
+  // V1.40.0 (Fred) : temps réel — rayons ralentis, reprise progressive de l'avance
+  const rR=faoRow();
+  rR.appendChild(faoLab('Avance en rayon'));
+  rR.appendChild(faoNumFx(setup,'rayonPct',faoRayonPct(setup),function(v){ setup.rayonPct=Math.max(5,Math.min(100,v)); },
+    44,5,"Vitesse réelle dans les rayons et les angles, en % de l'avance programmée. Sert seulement au temps estimé et à la simulation : le programme ne change pas. 100 = aucun ralentissement."));
+  rR.appendChild(faoLab('% de F'));
+  rR.appendChild(faoLab('Reprise après rayon'));
+  rR.appendChild(faoNumFx(setup,'accDist',faoAccDist(setup),function(v){ setup.accDist=Math.max(0,v); },
+    44,5,"Distance (mm) pour retrouver la pleine avance après un rayon, et pour ralentir avant le suivant. Sert seulement au temps estimé et à la simulation. 0 = immédiat."));
+  rR.appendChild(faoLab('mm'));
+  p.appendChild(rR);
   // La fiche reste LA configuration du posage. Les usinages, l'export, les
   // outils, + Posage, ▶ Usinage et « Tout régénérer » vivent dans l'arbre FAO
   // (faoInitUI) : on ne promène plus la même action à deux endroits.
@@ -2824,7 +2837,7 @@ function faoStats(job){
     const sf=faoOpCutting(op,job); // avance + rapide de CETTE opération
     const mv=faoMovesStat(op,job); // lecture d'abord : une stats ne recalcule rien
     if(!mv){ if(faoMovesPending())wait=true; else missing++; return; }
-    const e=faoEstimate(mv,sf.f,sf.rapid,faoAccel(job));
+    const e=faoTempsOp(op,job,mv,sf,sf.rapid);
     cut+=e.cut*k; rap+=e.rap*k; tm+=e.tmin*k; n++; nc+=k;
   });
   if(wait)return {n:0, copies:0, cut:0, rap:0, groups:0, tchg:0, tmin:0, pending:true};
