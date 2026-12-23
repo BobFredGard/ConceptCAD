@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1160 versions**, de `2026-09-28b` à `V1.40.1` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1161 versions**, de `2026-09-28b` à `V1.40.2` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13626,3 +13626,13 @@ Fred : « dès que je démarre [une grande pièce], je charge près de 5 Go en m
 - **Mesures** (PC fixe, navigateur seul, même pièce) : pointe à l'ouverture 8,2 Go → 4,3 Go, retour vers 2,5 Go en 25 s au lieu de 70 s ; pièce prête en 32 s avant comme après. Recherche des trous seule, cœurs à démarrer compris : 2, 4 ou 8 cœurs 0,8 s, 16 cœurs 1 à 3 s. Trous trouvés identiques (144, dont 142 débouchants).
 - Rien ne change pour les parcours ni pour les vues du PLAN. Non mesuré sur le portable.
 - Fichiers : 89-fao-percage, 21-vues-plan-calcul ; test_fao_trous_multicoeur.
+
+## V1.40.2 - Temps d'usinage : hélices et spirales gardent l'avance indiquée (23/12/2026)
+
+Fred : « lors d'hélices ou spirales continues, on doit garder la vitesse indiquée, "Avance en rayon" est juste pour simuler le ralentissement que font les machines à l'approche d'un rayon après une longue courbe ou ligne droite », « "Reprise après rayon" est toujours valable quel que soit le type de passe avant ».
+
+- **Avance en rayon** : ne vaut plus pour toute la courbe, mais à son entrée, après une droite ou une courbe nettement plus large (courbure plus de 2,5 fois plus serrée que juste avant, ou courbe qui change de côté). Une hélice ou une spirale continue garde l'avance indiquée, en G2 / G3 comme en petits segments.
+- **Reprise après rayon** : toujours sur 30 mm après chaque ralentissement, que la passe d'avant soit une droite, une hélice ou une spirale. Elle commence dès l'entrée du rayon.
+- Inchangé : angles vifs, demi-tours, début et fin de passe ralentis ; perçages et plongées droites à l'avance programmée ; parcours et programmes identiques.
+- **Mesure** (Exemples/Cavité Usinage) : surfaçage 3,5 min à pleine avance, 4,0 en V1.40.0, 3,8 ici ; ébauche 3D 10,8 / 17,1 / 16,0 ; finition 3D 37,7 / 63,0 / 53,1. Ce qui reste vient surtout des coins de poche après une ligne droite. Pas encore comparé à un temps relevé sur machine.
+- Fichiers : 88-fao-63-temps, 88-fao-80-interface, 02-langue-en ; test_fao_temps_reel (47 contrôles).

@@ -2752,7 +2752,7 @@ function faoSetupFiche(p,setup){
   const rR=faoRow();
   rR.appendChild(faoLab('Avance en rayon'));
   rR.appendChild(faoNumFx(setup,'rayonPct',faoRayonPct(setup),function(v){ setup.rayonPct=Math.max(5,Math.min(100,v)); },
-    44,5,"Vitesse réelle dans les rayons et les angles, en % de l'avance programmée. Sert seulement au temps estimé et à la simulation : le programme ne change pas. 100 = aucun ralentissement."));
+    44,5,"Vitesse réelle à l'entrée d'un rayon ou dans un angle, après une droite ou une longue courbe, en % de l'avance programmée. Une hélice ou une spirale continue garde l'avance indiquée. Sert seulement au temps estimé et à la simulation : le programme ne change pas. 100 = aucun ralentissement."));
   rR.appendChild(faoLab('% de F'));
   rR.appendChild(faoLab('Reprise après rayon'));
   rR.appendChild(faoNumFx(setup,'accDist',faoAccDist(setup),function(v){ setup.accDist=Math.max(0,v); },

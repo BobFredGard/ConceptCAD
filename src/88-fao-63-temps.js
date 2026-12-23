@@ -5,16 +5,22 @@
    les accélérations qui n'ont pas le temps de prendre leur vitesse car un nouveau rayon approche […]
    50 % pour la vitesse des rayons et une accélération graduelle sur 30 mm ».
    Un seul calcul pour l'estimation des fiches, la simulation et le pupitre :
-   - dans un rayon (G2 / G3, ou courbe faite de petits segments) de 500 mm au plus : avance × 50 % ;
-   - un angle vif, un demi-tour, l'entrée et la sortie d'une passe comptent comme un rayon ;
+   - à l'ENTRÉE d'un rayon (500 mm au plus, G2 / G3 ou petits segments) : avance × 50 % ;
+   - un angle vif, un demi-tour, l'entrée et la sortie d'une passe comptent comme une entrée de rayon ;
    - entre deux, l'avance remonte de 50 à 100 % à accélération constante sur 30 mm, et redescend sur
-     30 mm avant le rayon suivant : moins de 60 mm entre deux rayons = pleine avance jamais atteinte ;
+     30 mm avant l'entrée suivante : moins de 60 mm entre deux = pleine avance jamais atteinte ;
+   - V1.40.2 (Fred : « lors d'hélices ou spirales continues, on doit garder la vitesse indiquée […]
+     juste pour simuler le ralentissement […] à l'approche d'un rayon après une longue courbe ou ligne
+     droite ») : une courbe qui continue ne ralentit pas. Entrée de rayon = la courbure devient plus de
+     2,5 fois plus serrée que sur les 6 mm d'avant, ou change de côté ; l'avance remonte DANS la courbe ;
    - perçages et plongées droites (le long de l'outil, après ou avant un rapide) : avance programmée ;
    - rapides : d/v + v/A (accélération du posage), triangle quand ils sont trop courts.
    Les parcours et les programmes ne dépendent pas de ces réglages (hors de faoOpMovesKey).
    ================================================================ */
 const FAO_TPS_RMAX=500;             // mm — au-delà, une courbe se parcourt comme une droite
 const FAO_TPS_VIF=15*Math.PI/180;   // un changement de direction plus fort = angle vif
+const FAO_TPS_APP=6;                // mm — approche regardée avant un point : déjà dans la même courbe ?
+const FAO_TPS_SERRE=2.5;            // courbure multipliée par plus que cela = nouveau rayon
 const FAO_TPS_BASE=1;               // mm — direction mesurée sur cette longueur au moins (points arrondis au µm)
 function faoRayonPct(job){ const v=job?+job.rayonPct:NaN; return isFinite(v)&&v>0?Math.max(5,Math.min(100,v)):50; }
 function faoAccDist(job){ const v=job&&job.accDist!==null&&job.accDist!==''?+job.accDist:NaN; return isFinite(v)&&v>=0?Math.min(1000,v):30; }
@@ -57,19 +63,36 @@ function faoTempsTrajet(P,L,V,o){
       };
       const nb=b-a,vb=new Float64Array(nb+1),vs=new Float64Array(nb),ac=new Float64Array(nb);
       for(let j=0;j<nb;j++){
-        const s=S[a+j],v=V[s]/60,ar=P[s].ar;
-        vs[j]=ar>0&&ar<=FAO_TPS_RMAX?v*f:v; ac[j]=plat?0:(1-f*f)*v*v/(2*o.D);
+        const v=V[S[a+j]]/60;
+        vs[j]=v; ac[j]=plat?0:(1-f*f)*v*v/(2*o.D);
       }
       if(plat){ for(let j=0;j<nb;j++)T[S[a+j]]=L[S[a+j]]/vs[j]; }
       else if(nb){
         vb[0]=V[S[a]]/60*f; vb[nb]=V[S[b-1]]/60*f;
+        const K=new Float64Array(3*nb+3),kn=new Float64Array(nb+1),entree=new Uint8Array(nb+1); // courbure en chaque point : axe × 1/R, et sa valeur
         for(let j=1;j<nb;j++){
           const A=direction(a+j-1,-1),B=direction(a+j,1);
           const cx=A[1]*B[2]-A[2]*B[1],cy=A[2]*B[0]-A[0]*B[2],cz=A[0]*B[1]-A[1]*B[0];
           const th=Math.atan2(Math.hypot(cx,cy,cz),A[0]*B[0]+A[1]*B[1]+A[2]*B[2]);
-          const lent=th>FAO_TPS_VIF||(th>1e-9&&Math.min(A[3],B[3])/th<=FAO_TPS_RMAX);
+          const sn=Math.hypot(cx,cy,cz),kc=th/Math.max(1e-9,Math.min(A[3],B[3]));
+          if(sn>0){ K[3*j]=cx/sn*kc; K[3*j+1]=cy/sn*kc; K[3*j+2]=cz/sn*kc; kn[j]=kc; }
+          // 0,004 rad : sous ce seuil, ce peut être l'arrondi des points au µm
+          let lent=th>FAO_TPS_VIF||(th>4e-3&&kc*FAO_TPS_RMAX>=1);
+          if(lent){
+            const u=3*(a+j-1),w=3*(a+j),brut=D[u]*D[w]+D[u+1]*D[w+1]+D[u+2]*D[w+2];
+            // plus de 30° entre deux segments : un vrai angle. Sinon, même courbe juste avant = rien de nouveau
+            // (les points à moins de 3 mm, ou le point juste avant, voient déjà le rayon qui arrive : pas comparés)
+            if(brut>0.866)for(let i2=j-1,l=0,vu=false;i2>=0;i2--){
+              l+=L[S[a+i2]]; if(l>(vu?FAO_TPS_APP:Math.max(FAO_TPS_APP,2*o.D)))break;
+              const pres=i2===j-1||l<3*FAO_TPS_BASE;
+              if(!i2||(pres&&entree[i2])){ lent=false; break; } // début de la passe, ou même entrée : déjà ralenti
+              if(pres)continue; vu=true;
+              if(kn[i2]*FAO_TPS_SERRE>=kc&&K[3*i2]*K[3*j]+K[3*i2+1]*K[3*j+1]+K[3*i2+2]*K[3*j+2]>0){ lent=false; break; }
+            }
+            if(lent&&brut>0.866)entree[j]=1;
+          }
           const v=Math.min(V[S[a+j-1]],V[S[a+j]])/60;
-          vb[j]=Math.min(lent?v*f:v,vs[j-1],vs[j]);
+          vb[j]=lent?v*f:v;
         }
         for(let j=0;j<nb;j++)vb[j+1]=Math.min(vb[j+1],Math.sqrt(vb[j]*vb[j]+2*ac[j]*L[S[a+j]]));
         for(let j=nb-1;j>=0;j--)vb[j]=Math.min(vb[j],Math.sqrt(vb[j+1]*vb[j+1]+2*ac[j]*L[S[a+j]]));
