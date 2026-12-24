@@ -1249,6 +1249,16 @@ function faoPreviewGenerate(){
   return n;
 }
 
+/* V1.41.2 (demande de Fred : « ajouter un chronomètre à chaque déclenchement de régénération,
+   globale ou unitaire ») : durée écrite dans la ligne d'état, du clic au tracé final à l'écran. */
+let faoChronoDernier=null; // {quoi:'tout'|id d'opération, s:secondes} : dernière régénération mesurée
+function faoChronoTxt(ms){
+  const s=Math.max(0,ms)/1000;
+  if(s<60)return (s<10?s.toFixed(2):s.toFixed(1)).replace('.',',')+' s';
+  const m=Math.floor(s/60),r=Math.floor(s-m*60);
+  return m+' min '+(r<10?'0':'')+r+' s';
+}
+
 /* ----- dessin PROGRESSIF (2026-10-09-005) : les courbes apparaissent pendant
    la génération au lieu d'un écran figé de ~60 s. Même séquence que
    faoPreviewGenerate (purge -> calcul -> rendu canonique final), mais chaque
@@ -1357,6 +1367,7 @@ async function faoPreviewGenerateAsync(){
   // apparaissent au fur et à mesure. Utilisée UNIQUEMENT par le bouton
   // « Tout régénérer » (l'ancien chemin synchrone reste en place pour
   // faoRegenFlush, l'ouverture de document et les tests).
+  const tChrono=performance.now();
   faoPrevOn=true;
   if(!faoSolidSettled()){
     // Generer maintenant produirait une trajectoire (et une cle) sur le MAILLAGE DE
@@ -1376,6 +1387,7 @@ async function faoPreviewGenerateAsync(){
   if(n<0)return 0; // supersede : un autre rafraîchissement a déjà peint
   faoTouch();
   faoPrevStale=faoStaleCount()>0; faoStaleUI();
-  try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent='FAO : '+n+' points de parcours.'+(n?'':' Aucune trajectoire.'); }catch(e){}
+  const dChrono=performance.now()-tChrono; faoChronoDernier={quoi:'tout',s:dChrono/1000};
+  try{ if(typeof faceEl!=='undefined'&&faceEl)faceEl.textContent=n?('FAO : '+n+' points de parcours, tout régénéré en '+faoChronoTxt(dChrono)+'.'):('FAO : '+n+' points de parcours.'+(n?'':' Aucune trajectoire.')); }catch(e){}
   return n;
 }

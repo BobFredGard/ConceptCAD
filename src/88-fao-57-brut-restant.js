@@ -260,6 +260,32 @@ function faoRestFins(o){
   return out;
 }
 let faoRestMemo=null; // WeakMap op -> {key, map} (même clé = même carte)
+/* V1.41.1 — CARTE REPRISE (Fred, 23/12 : « Que reste-t-il à faire ? », « Oui, vas-y »). Sur une grande pièce, deux contours
+   « Rapide dans le vide » à la suite rejouaient chacun TOUS les parcours d'avant dans leur carte de matière (2 s sur 2,4 s
+   par contour, dans deux workers l'un après l'autre) : le second refaisait la carte du premier, plus un parcours. La carte
+   est maintenant gardée telle qu'elle est juste après le rejeu (hauteurs, colonnes retaillées, colonnes vivantes), avec la
+   liste de ce qui y a été rejoué ; un calcul qui commence par la même liste, sur la même grille, la reprend et ne rejoue
+   que la suite. Même grille de départ, mêmes parcours dans le même ordre : carte identique au bit près.
+   Seulement dans un worker (faoRestRepriseOn), pour un contour lancé EN AVANCE (src/88-fao-58) : pendant que les
+   opérations précédentes calculent encore, il rejoue dans sa carte chaque parcours dès qu'il est fini (faoRestAvance :
+   la liste s'arrête à la première opération sans parcours) ; le vrai calcul reprend cette carte. Sans 3+2. */
+let faoRestRepriseOn=false,faoRestReprise=null,faoRestRepriseNb=0,faoRestPartiel=false;
+function faoRestAvance(op,job){
+  // carte de matière de `op` avancée avec les parcours déjà reçus ; ne rend rien, ne range que la carte gardée
+  if(!faoRestRepriseOn||!op||!job||faoOpFrame(job,op))return;
+  const D=faoOpToolD(op,faoToolById(job,op.toolId));
+  if(!(D>0))return;
+  faoRestPartiel=true;
+  try{ faoRestMap(op,job,D,0); }finally{ faoRestPartiel=false; }
+}
+function faoRestSomme(mv){
+  // empreinte de ce que le rejeu lit d'un parcours : points, rapides, arcs
+  let s=0;
+  for(let i=0;i<mv.length;i++){const m=mv[i];if(!m)continue;
+    s+=(+m.x)*1.7+(+m.y)*2.3+(+m.z)+(m.r?0.5:0);
+    if(m.arc)s+=(+m.arc.i||0)*3.1+(+m.arc.j||0)*4.3+(m.arc.cw?0.25:0.125)+(+m.arc.r||0)*5.9;}
+  return s;
+}
 function faoRestMap(op,job,D,radial){
   // Carte du brut restant dans le repère de CALCUL de l'opération (job = posage, ou posage
   // vu par l'opération en 3+2). Renvoie {top(x,y) dilaté, raw(x,y), n, tilt, ms, pas} ou null.
@@ -269,7 +295,7 @@ function faoRestMap(op,job,D,radial){
   if(!P||!faoStockValid(s))return null;
   let key=null;
   try{ key=JSON.stringify([faoRestDep(op,job),s,D,job.frame||null]); }catch(e){ key=null; }
-  if(key!==null){ try{ const m=faoRestMemo&&faoRestMemo.get(op); if(m&&m.key===key)return m.map; }catch(e){} }
+  if(key!==null&&!faoRestPartiel){ try{ const m=faoRestMemo&&faoRestMemo.get(op); if(m&&m.key===key)return m.map; }catch(e){} }
   const fr=(job.__opJob===op)?faoOpFrame(P,op):null;
   const toO=fr?function(p){return faoToF(fr,faoToW(fr.P,p));}:function(p){return p;};
   // grille : la boîte du brut (repère de calcul) + une marge d'un Ø d'outil
@@ -329,8 +355,16 @@ function faoRestMap(op,job,D,radial){
       h:hm,nrm:null,wn:null,sx1:u0+mx*pq,sy1:v0+my*pq,sz1:w1,full:w1}};
     return tilted[k];
   };
+  // V1.41.1 : carte reprise — d'abord la liste de ce qui est à rejouer, puis le rejeu ; le début de la liste
+  // déjà rejoué dans une carte gardée (même grille, mêmes parcours dans le même ordre) n'est pas refait
+  const suivi=faoRestRepriseOn&&!fr?[]:null;
+  let gk=null;
+  if(suivi){ try{ gk=JSON.stringify([s,D,job.frame||null,p,nx,ny,X0,Y0]); }catch(e){ gk=null; } }
+  const aTailler=[];
+  let arret=false; // en avance : la liste s'arrête à la première précédente sans parcours
   L.forEach(function(E){
     const q=E.op;
+    if(faoRestPartiel){ if(arret)return; const hq=faoOpMovesHit(q); if(!(hq&&hq.mv)){ arret=true; return; } }
     const t=faoToolById(P,q.toolId);if(!t)return;
     if(faoToolIsSlot(t))return; // V0.99.85 : rainure de 3 tailles sous la matière — le dessus ne change pas
     const r=faoToolBodyD(t)/2;if(!(r>0))return;
@@ -347,6 +381,24 @@ function faoRestMap(op,job,D,radial){
     nOps++;if(!same)nTilt++;
     const T=same?null:mapFor(A);
     if(same)droites.push({mv:mv,r:r,cr:cr,tp:tp});
+    if(suivi){
+      let moi=null; // null : pas de reprise possible à partir d'ici (autre axe d'outil)
+      try{ if(same&&q.id)moi={id:q.id,sig:JSON.stringify([r,cr,tp||null,E.xf||null]),n:mv.length,som:faoRestSomme(mv)}; }catch(e){ moi=null; }
+      suivi.push(moi);
+    }
+    aTailler.push({mv:mv,r:r,cr:cr,tp:tp,same:same,T:T});
+  });
+  let repris=0;
+  {
+    const R=faoRestReprise;
+    if(suivi&&R&&gk!==null&&R.gk===gk&&R.h.length===nc&&R.ops.length&&R.ops.length<=suivi.length&&
+       R.ops.every(function(o,i){ const m=suivi[i]; return !!m&&o.id===m.id&&o.sig===m.sig&&o.n===m.n&&o.som===m.som; })){
+      h.set(R.h); g.hc=R.hc.slice(); g.alive.set(R.alive); repris=R.ops.length; faoRestRepriseNb++;
+    }
+  }
+  aTailler.forEach(function(C,rang){
+    if(rang<repris)return;
+    const mv=C.mv,r=C.r,cr=C.cr,tp=C.tp,same=C.same,T=C.T;
     const cut=function(a,b){
       let pa=toO(a),pb=toO(b);
       if(same){ faoMatterCarveSeg(g,pa[0],pa[1],pa[2],pb[0],pb[1],pb[2],r,null,cr,tp); return; }
@@ -356,6 +408,14 @@ function faoRestMap(op,job,D,radial){
     };
     faoRestCoupes(mv,cut);
   });
+  if(repris&&!faoRestPartiel)faoRestReprise=null; // la carte gardée a servi : rendue
+  // en avance : carte gardée pour la suite, telle qu'elle est après le rejeu, avant toute retouche
+  if(faoRestPartiel&&suivi&&gk!==null&&suivi.length>repris&&suivi.every(function(o){return !!o;})){
+    let hc=g.hc;
+    if(!hc){ hc=new Uint8Array(nc); for(let k=0;k<nc;k++)hc[k]=(h[k]<g.full)?1:0; } // comme à la première taille (faoMatterCarveSeg0)
+    faoRestReprise={gk:gk,ops:suivi,h:h.slice(),hc:hc.slice(),alive:g.alive.slice()};
+  }
+  if(faoRestPartiel)return null;
   // intersection avec les cartes 3+2 : dessus = plus haut point de la colonne encore dans
   // la matière de chaque carte (pas d'une maille, puis dichotomie)
   const TL=Object.keys(tilted).map(function(k){return tilted[k];});

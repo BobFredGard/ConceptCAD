@@ -8,7 +8,7 @@ sont sorties le 2026-09-30j.
 Code dans `src/` · livrable `fusion_mvp.html` (généré par `build.js`) · architecture et
 garde-fous en tête de `src/00-entete-et-outils.js`.
 
-**1162 versions**, de `2026-09-28b` à `V1.41.0` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
+**1166 versions**, de `2026-09-28b` à `V1.41.4` (numéro daté jusqu'à `2026-10-16-021`, puis numéro des tags) — la plus récente en bas,
 
 
 
@@ -13647,3 +13647,51 @@ Fred : « Ébauche 3D : si pas de finition, je veux quand même pouvoir mettre u
 - **Onglet Finition** : case Parois ou Fond décochée, un champ « laisser … mm » règle le décalage. Case cochée : la valeur est reprise comme épaisseur de finition, et « Matière à laisser » (onglet Matière de l'Ébauche 3D et de la Poche adaptative) montre et modifie la même valeur.
 - **Limite** : une languette de moins de 0,2 mm environ peut encore échapper à la carte.
 - Fichiers : 88-fao-57-brut-restant, 88-fao-50-caches-dispatch, 88-fao-80-interface, 89-fao-finition-onglet, 02-langue-en ; test_fao_languettes (8 contrôles), test_fao_finition_onglet.
+
+## V1.41.1 - « Tout régénérer » plus court : contours lancés en avance, finition 3D allégée (23/12/2026)
+
+Fred : « Que reste-t-il à faire ? », « Oui, vas-y », « sur PCF, je ne vois que 8 cœurs perfos qui travaillent vraiment ».
+
+- **Contours après la finition, cause** : un contour « Rapide dans le vide » rejoue tous les parcours d'avant dans sa carte de matière. Sur une grande pièce, les deux contours qui suivent la Finition 3D y passaient 2 s sur 2,4 chacun, l'un après l'autre, tous les autres cœurs à l'arrêt.
+- **Correctif** : un tel contour est lancé pendant que les opérations précédentes calculent encore, après les aides de la finition et s'il reste de la mémoire. Il rejoue chaque parcours dans sa carte dès qu'il est fini (faoRestAvance) ; quand le dernier arrive, il ne reste que lui à rejouer. La carte est la même, octet par octet, que celle refaite d'un coup : même grille de départ, mêmes parcours dans le même ordre ; si la liste ou un parcours a changé entre-temps, la carte avancée ne sert pas. Sans repère propre (3+2).
+- **Finition 3D** : l'allègement des points d'une passe (Douglas-Peucker) n'appelle plus la fonction de distance lente que pour les points qui peuvent être les plus éloignés ; les listes de la préparation des descentes sont triées une fois pour toute la pièce au lieu d'une cellule sur deux (préparation 2,7 → 0,3 s par cœur). Jusqu'à 11 cœurs d'aide au lieu de 7, selon la mémoire libre.
+- **Mesure** (grande pièce, 24 fils, navigateur seul, avant / après alternés) : « Tout régénérer » 40,5 → 32,8 s et 37,2 → 28,9 s machine au calme ; 39,7 → 33,1, 41,8 → 36,3 et 38,8 → 34,6 s pendant qu'un autre calcul tournait. Les deux contours se terminent 1,2 s après la finition au lieu de 4,8 s. Finition recalculée seule : 17,4 → 14,6 s.
+- **Parcours** : les 8 parcours du posage identiques avant et après, à chacun des cinq essais ; exemples du dépôt 31 sur 31 identiques à la référence.
+- **Limites** : pas mesuré sur le portable. Un contour n'est lancé en avance que s'il reste un cœur et de la mémoire ; sinon il attend comme avant. Deux contours de fraises différentes ont chacun leur carte.
+- Fichiers : 88-fao-57-brut-restant, 88-fao-58-multicoeur, 89-fao-cretes ; test_fao_carte_avance (18 contrôles).
+
+## V1.41.2 - Chronomètre des régénérations FAO (23/12/2026)
+
+Fred : « Tu peux ajouter un chronomètre à chaque déclenchement de régénération ? Globale ou unitaire ».
+
+- **Ajout** : à la fin de « Tout régénérer » et de la régénération d'une seule opération (triangle ⚠), la ligne d'état en bas de l'écran donne la durée, du clic au tracé final : « FAO : tout régénéré en 34,5 s, 366422 points de parcours », « FAO : « Finition 3D » régénérée en 14,6 s, … ». Au-delà d'une minute : « 1 min 03 s ». La dernière durée reste lisible dans faoChronoDernier.
+- **Pourquoi** : le chrono à la main de Fred sur la V1.41.1 (34,55 s) ne montrait pas le gain annoncé. Remesuré avec son fichier du jour, fenêtre visible, trois versions d'avant et la nouvelle à la suite : V1.40.1 39,9 et 40,5 s, V1.40.2 39,9 et 39,2 s, V1.41.0 41,2 et 43,6 s, V1.41.1 34,9 et 34,3 s. Le gain de la V1.41.1 est donc là sur ce fichier ; la mesure d'avant de Fred (34 s) datait d'un état plus ancien du fichier, que je ne peux pas rejouer.
+- Aucun parcours ni programme changé.
+- Fichiers : 88-fao-60-postprocesseurs, 88-fao-80-interface, 02-langue-en ; test_fao_chrono.
+
+## V1.41.3 - Première régénération FAO aussi courte que les suivantes (23/12/2026)
+
+Fred, chronomètre de la V1.41.2 sur le PC fixe, trois « Tout régénérer » à la suite : « 1er → 37"5, 2nd → 31"0, 3ème → 31"4 ». Et : « en V1.41.0, j'avais obtenu le même temps que pour la V1.41.1 » : ses deux mesures n'étaient pas du même rang, la première après un rechargement de la page.
+
+- **Cause principale** : les maillages fin et intermédiaire de la pièce n'étaient demandés qu'au premier « Tout régénérer ». Le worker du noyau les calculait pendant 5 à 6 s, et aucun cœur de la FAO ne partait avant (premier calcul lancé à 8,3 s, contre 1,5 s aux régénérations suivantes).
+- **Correctif** : ces maillages sont préparés dès l'entrée dans l'atelier FAO, et quand le solide exact arrive si l'atelier est déjà ouvert (faoMaillagesAvance), pour le posage affiché et seulement si ses opérations les lisent. Même worker, mêmes fonctions, mêmes maillages.
+- **Opérations calculées sur la page** : une opération 2,5D dont le parcours sert au brut restant d'une autre (ici une poche à îlots avant un contour « Rapide dans le vide ») était calculée avant le départ des cœurs : 4 s d'attente à la première régénération. Elle est calculée après leur lancement ; les opérations qui en dépendent l'attendent, les autres tournent.
+- **Rejeu de fond de la pièce** (préparation de la première modification) : mis en pause pendant une régénération FAO. Il occupait la page et retardait les réponses des cœurs.
+- **Mesure** (grande pièce, fichier du jour de Fred, atelier FAO ouvert, tracés affichés, vrai bouton, trois régénérations à la suite) : V1.41.2 33,3 / 28,7 / 28,9 s ; V1.41.3 27,5 / 31,4 / 27,1, puis 27,7 / 32,2 / 27,3 et 27,9 / 30,6 / 29,7 s. La première gagne 5 à 6 s. La deuxième, relancée 4 s après la première, perd 2 à 3 s : le rejeu de fond mis en pause reprend à ce moment-là, une seule fois.
+- **Parcours** : les 8 parcours de la grande pièce identiques à ceux de la V1.41.1 ; exemples 31 sur 31 identiques.
+- **Message du chronomètre** : « FAO : 366422 points de parcours, tout régénéré en 34,5 s. » — le nombre de points revient en tête. La forme de la V1.41.2 (« tout régénéré en … » d'abord) faisait échouer cinq essais navigateur qui attendent ce début de phrase ; ils n'avaient pas été relancés pour la V1.41.2.
+- **Limites** : pas mesuré chez Fred ni sur le portable ; le banc reste 2 à 4 s plus court que son PC dans NumPlans. Si l'on clique « Tout régénérer » dans les secondes qui suivent l'entrée en FAO, les maillages ne sont pas encore prêts et l'attente reste. Pas de test automatique propre à cet ordre de lancement : couvert par les comparaisons de parcours ci-dessus et les essais navigateur.
+- Fichiers : 88-fao-58-multicoeur, 88-fao-50-caches-dispatch, 20-75-piece-gardee, 97-interface-moderne.
+
+## V1.41.4 - Pièce préparée pour la FAO dès l'ouverture (23/12/2026)
+
+Fred, V1.41.3 sur le PC fixe : première régénération « 34.2 » en cliquant « entre 5 et 10 » secondes après l'entrée en FAO, la suivante « 30.1 », et « 30.2 après 30s d'attente ».
+
+- **Cause** : la préparation des maillages (V1.41.3) ne démarrait qu'à l'entrée dans l'atelier FAO, 1,5 s plus tard, et dure 5 à 6 s : un clic dans les dix premières secondes tombait avant la fin.
+- **Correctif** : elle démarre dès que la pièce ouverte a son solide exact, quel que soit l'atelier, si le posage affiché a des opérations qui lisent ces maillages (3 s après ; 0,3 s après l'entrée en FAO si elle n'est pas faite). Un clic pendant la préparation attend la même préparation, sans la refaire.
+- **Message** : quand elle se termine dans l'atelier FAO, la ligne d'état écrit « FAO : pièce prête pour le calcul des parcours (5,4 s). ».
+- **Mesuré par Fred** (PC fixe, NumPlans) : V1.41.2 37,5 s la première, 31 s les suivantes ; V1.41.3 30,2 s dès la première quand la préparation est finie.
+- **Pas en même temps que le PLAN** : la préparation attend que les vues du PLAN aient fini de se calculer (un cœur et un noyau de moins à l'ouverture). test_mep_multicoeur ne la compte pas parmi les calculs de vues.
+- **Banc** (grande pièce, fenêtre visible) : préparation finie 11 à 13 s après l'affichage de la pièce, sans entrer en FAO ; « Tout régénérer » lancé 1,5 s après l'entrée en FAO : 27,8 et 28,9 s dès la première fois.
+- Aucun parcours changé. Une pièce sans opération de finition ni d'ébauche 3D ne prépare rien.
+- Fichiers : 88-fao-58-multicoeur, 02-langue-en.

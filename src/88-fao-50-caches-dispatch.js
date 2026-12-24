@@ -413,6 +413,7 @@ function faoSolidSettled(){
 let faoRegenWhenSettled=false; // « Tout régénérer » pressé pendant le rejeu
 function faoRegenFlush(){
   try{
+    try{ if(!faoRegenWhenSettled&&typeof faoMaillagesAvance==='function')faoMaillagesAvance(); }catch(e){} // V1.41.3
     if(!faoRegenWhenSettled)return;
     if(!faoSolidSettled())return;
     faoRegenWhenSettled=false;

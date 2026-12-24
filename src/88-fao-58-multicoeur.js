@@ -151,11 +151,13 @@ function faoWkPrincipal(){
   };
   let precVenu=null,precAtt=null; // lancé en avance : parcours des précédentes, envoyés dès qu'ils sont finis
   let equipeAtt=null; // V1.8.40 : réponse attendue de la page (paquet de passes)
+  let plusFile=[],plusAtt=null; // V1.41.1 : contour lancé en avance — parcours des précédentes, envoyés un à un
   self.onmessage=async function(ev){
     const m=ev.data||{};
     if(m.t==='gpuRes'){ faoGpuRelaisRecu(m); return; }
     if(m.t==='prec'){ precVenu=m; if(precAtt){ const f=precAtt; precAtt=null; f(); } return; }
     if(m.t==='equipeRes'){ const f=equipeAtt; equipeAtt=null; if(f)f(m); return; }
+    if(m.t==='precPlus'){ plusFile.push(m); if(plusAtt){ const f=plusAtt; plusAtt=null; f(); } return; }
     if(m.t==='seq'){
       // V0.99.48 : séquence du posage (liaisons, retrait minimum) — faoSeqSafe, comme la page
       try{
@@ -184,6 +186,19 @@ function faoWkPrincipal(){
       const job=poser(m);
       const op=job&&(job.ops||[]).find(function(o){return o.id===m.opId;});
       if(!op)throw new Error('opération introuvable');
+      /* V1.41.1 — CONTOUR EN AVANCE (Fred, 23/12 : « Que reste-t-il à faire ? », « Oui, vas-y ») : sur une grande pièce,
+         les deux contours « Rapide dans le vide » qui suivent la Finition 3D passaient 2 s sur 2,4 chacun à rejouer les
+         parcours d'avant dans leur carte de matière, l'un après l'autre, tous les autres cœurs à l'arrêt. Lancé pendant
+         que les précédentes calculent, le worker rejoue dans sa carte chaque parcours dès qu'il est fini (faoRestAvance,
+         src/88-fao-57) ; à la fin il ne reste que le dernier. Même carte, même parcours. */
+      faoRestRepriseOn=true; faoRestReprise=null;
+      if(m.avance&&!m.equipe){
+        for(let fini=false;!fini;){
+          try{ faoRestAvance(op,job); }catch(e){}
+          if(!plusFile.length)await new Promise(function(res){ plusAtt=res; });
+          while(plusFile.length){ const x=plusFile.shift(); prec=Object.assign(prec||{},x.prec||{}); if(x.fin)fini=true; }
+        }
+      }
       const avant={};
       for(const k in op)avant[k]=JSON.stringify(op[k]);
       // V0.99.72 : ébauche 3D répartie par couches — m.niv : ne calculer que SES couches et
@@ -417,7 +432,7 @@ function faoWkNivNb(op,job){
    cœur (33 s sur SIRAP-14-002, dont 25 à poser les passes sur la surface). Le chef et ses aides font
    la même préparation, puis demandent à la page le paquet de passes suivant dès qu'ils ont fini le
    leur ; le chef assemble. Aide perdue, en retard ou jamais lancée : le chef fait sa part. */
-const FAO_WK_AIDES=7; // au plus, en plus du chef (V1.39.1 : 5 avant ; 11 essayé sur une grande pièce : pas plus rapide, 12 cœurs occupés)
+const FAO_WK_AIDES=11; // au plus, en plus du chef (V1.39.1 : 7 ; V1.41.1 : 11 — grande pièce, 24 fils : finition 15,2 → 14,2 s, 15 aides : pas mieux)
 function faoWkAidesNb(op){
   if(!op||op.type!=='geofinish'||op.traj!=='scallop')return 0;
   return Math.max(0,Math.min(FAO_WK_AIDES,faoWkNbCoeurs()-1));
@@ -552,6 +567,52 @@ function faoWkPlace(pris0,besoin){
   }catch(e){}
 }
 
+/* V1.41.3 (Fred : 1re régénération 37,5 s, les suivantes 31 s) : les maillages fin et intermédiaire de la pièce
+   étaient demandés au premier « Tout régénérer » (5 à 6 s d'attente avant le départ du premier cœur). Ils sont
+   préparés dès l'entrée dans l'atelier FAO, par le worker du noyau (l'écran reste libre), pour le posage affiché
+   et seulement si ses opérations les lisent. Mêmes fonctions, mêmes maillages : rien ne change dans les parcours. */
+let faoMaillagesAvT=null,faoMaillagesAvNb=0,faoMaillagesAvEssais=0;
+function faoMaillagesAvance(){
+  try{
+    if(faoWkOff||typeof faoFineGeoAsync!=='function'||typeof document==='undefined')return;
+    if(faoMaillagesAvT)clearTimeout(faoMaillagesAvT);
+    faoMaillagesAvT=setTimeout(async function(){
+      faoMaillagesAvT=null;
+      try{
+        if(!faoSolidSettled()||faoWkActifs.length)return;
+        // V1.41.4 : jamais en même temps que les vues du PLAN (un cœur et un noyau de plus à l'ouverture) : on repasse
+        try{ if(typeof hlrWks!=='undefined'&&hlrWks.some(function(w){ return w&&w.job; })){ if(++faoMaillagesAvEssais<240)faoMaillagesAvance(); return; } }catch(e){}
+        faoMaillagesAvEssais=0;
+        const job=faoDoc();
+        if(!job||job.proc==='tour')return;
+        const L=((job.ops)||[]).filter(function(o){ return o&&o.on!==false&&faoWkAccepte(o,job); });
+        let fin=false,mid=false;
+        L.forEach(function(o){ const q=faoWkBesoin(o,job); fin=fin||q.fin; mid=mid||q.mid; });
+        if(!fin&&!mid)return;
+        const B=(bodies||[]).filter(function(b){ return !!b; });
+        const tM=performance.now();let nM=0;
+        for(let i=0;i<B.length;i++){
+          const b=faoCorpsPour(job,B[i]);
+          if(mid&&!faoGeoPret(b,'_faoGeoMid')){ nM++; await faoMidGeoAsync(b).catch(function(){ return null; }); }
+          if(fin&&!faoGeoPret(b,'_faoGeoFine')){ nM++; await faoFineGeoAsync(b).catch(function(){ return null; }); }
+        }
+        faoMaillagesAvNb++;
+        // V1.41.4 : un mot quand c'est prêt (atelier FAO affiché, rien en cours) — Fred cliquait 5 à 10 s après l'entrée
+        try{
+          if(nM&&document.body.getAttribute('data-ws')==='fao'&&!faoWkActifs.length&&!(typeof faoRegenAttente!=='undefined'&&faoRegenAttente)&&typeof faceEl!=='undefined'&&faceEl)
+            faceEl.textContent='FAO : pièce prête pour le calcul des parcours ('+faoChronoTxt(performance.now()-tM)+').';
+        }catch(e){}
+      }catch(e){}
+    },(typeof document!=='undefined'&&document.body&&document.body.getAttribute('data-ws')==='fao')?300:3000); // V1.41.4 : dès l'ouverture de la pièce aussi, un peu plus tard hors de l'atelier FAO
+  }catch(e){}
+}
+function faoGeoPret(b,champ){ // maillage déjà gardé sur le corps ?
+  try{
+    if(b&&b.kind==='import'){ const e=importGeom.get(b.id); return !!(e&&e[champ]); }
+    return !!(b&&b[champ]);
+  }catch(e){ return false; }
+}
+
 // ----- répartition -----
 async function faoWkRemplir(job,ops,estCaduc,surFlux,surAvance){
   // V0.99.48 : maillages fin et intermédiaire préparés d'abord par le worker du noyau
@@ -586,6 +647,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     }catch(e){ return fini(0); }
     let corps=null,donnees=null;
     const cles=new Map();
+    const surPage=[]; // V1.41.3 : précédentes que les workers ne font pas, calculées sur la page APRÈS le départ des workers
     try{
       // Clés d'abord : elles alignent aussi Haut/Bas de l'opération (faoHtsSync)
       liste=liste.filter(function(o){
@@ -598,15 +660,18 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         return true;
       });
       if(!liste.length)return fini(0);
-      // Brut restant, contour dans le vide : les précédentes que les workers ne font pas (2.5D : courtes)
-      // sont calculées ici d'abord ; leurs parcours partiront avec l'opération.
+      // Brut restant, contour dans le vide : les précédentes que les workers ne font pas (2.5D) sont calculées
+      // sur la page ; leurs parcours partiront avec l'opération.
+      // V1.41.3 (Fred : 1re régénération 37,5 s, les suivantes 31 s) : plus AVANT le départ des workers. Une poche
+      // à îlots y relisait les arêtes du solide (4 s à la 1re régénération) pendant que tous les cœurs attendaient.
+      // Elles sont calculées une à une après le lancement (pageSuite) ; les opérations qui en dépendent les attendent.
       liste.forEach(function(o){
         const L=faoWkPrecOps(o,job)||[];
         L.forEach(function(q){
-          if(liste.indexOf(q)>=0)return;
+          if(liste.indexOf(q)>=0||surPage.indexOf(q)>=0)return;
           try{
             const k=faoOpMovesKey(q,job),h=faoOpMovesHit(q);
-            if(k!==null&&!(h&&h.key===k)){ if(q.stale===true)q.stale=false; faoOpMoves(q,job); }
+            if(k!==null&&!(h&&h.key===k))surPage.push(q);
           }catch(e){}
         });
       });
@@ -627,7 +692,33 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     // V0.99.46 : une opération en brut restant attend les précédentes confiées aux workers
     const faites=new Set(),ratees=new Set();
     const attend=new Map();
-    liste.forEach(function(o){ attend.set(o,(faoWkPrecOps(o,job)||[]).filter(function(q){ return liste.indexOf(q)>=0; })); });
+    liste.forEach(function(o){ attend.set(o,(faoWkPrecOps(o,job)||[]).filter(function(q){ return liste.indexOf(q)>=0||surPage.indexOf(q)>=0; })); });
+    // V1.41.3 : précédentes calculées sur la page, une par tour de boucle, dès que LEURS précédentes confiées aux
+    // workers sont finies (même calcul qu'avant, faoOpMoves ; seul le moment change)
+    let pageRestant=surPage.length,pagePrevue=false;
+    const pageSuite=function(){
+      if(stop||pagePrevue||!pageRestant)return;
+      const q=surPage.find(function(x){
+        if(faites.has(x)||ratees.has(x))return false;
+        return (faoWkPrecOps(x,job)||[]).every(function(p){ return liste.indexOf(p)<0||faites.has(p)||ratees.has(p); });
+      });
+      if(!q)return;
+      pagePrevue=true;
+      setTimeout(function(){
+        pagePrevue=false;
+        if(stop)return;
+        let ok=false;
+        try{
+          if(q.stale===true)q.stale=false;
+          faoOpMoves(q,job);
+          const k=faoOpMovesKey(q,job),h=faoOpMovesHit(q);
+          ok=k!==null&&!!h&&h.key===k;
+        }catch(e){}
+        if(ok)faites.add(q); else ratees.add(q);
+        pageRestant--;
+        suite();
+      },0);
+    };
     const pret=function(o){ return (attend.get(o)||[]).every(function(q){ return faites.has(q); }); };
     const perdue=function(o){ return (attend.get(o)||[]).some(function(q){ return ratees.has(q); }); };
     const aides=[]; // V1.8.40 : aides des finitions en équipe, lancées en dernier
@@ -651,9 +742,33 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     // déclencher ») : une finition en équipe part AVANT la fin de ses précédentes s'il reste des cœurs
     // et de la place. Elle prépare la surface d'outil, puis attend leurs parcours ({t:'prec'}).
     const avances=new Set(); // chefs et aides en attente : {t, w, annuler}
+    // V1.41.1 : contour lancé en avance — ses précédentes À JOUR partent une à une, dès qu'elles sont finies
+    const aJour=function(q){
+      if(liste.indexOf(q)>=0)return faites.has(q);
+      try{ const k=faoOpMovesKey(q,job),h=faoOpMovesHit(q); return k!==null&&!!h&&!!h.mv&&h.key===k; }catch(e){ return false; }
+    };
+    const precPretes=function(o){
+      const r={};
+      (faoWkPrecOps(o,job)||[]).forEach(function(q){ if(!q.id||!aJour(q))return; const h=faoOpMovesHit(q); if(h&&h.mv)r[q.id]=h.mv; });
+      return r;
+    };
+    const carteAvance=function(o){
+      return typeof faoContourVideOn==='function'&&faoContourVideOn(o)&&!couches.has(o)&&!faoWkAidesNb(o)&&(attend.get(o)||[]).length>0;
+    };
     const avancer=function(){
       avances.forEach(function(A){
         const o=A.t.op;
+        if(A.t.carteAv){
+          if(perdue(o))return;
+          const pr=pret(o);
+          let p=null;
+          if(pr){ p=faoWkPrec(o,job); avances.delete(A); if(!p){ A.annuler(); return; } }
+          else p=precPretes(o);
+          const plus={};let n=0;
+          for(const id in p)if(!A.envoyes.has(id)){ plus[id]=p[id]; A.envoyes.add(id); n++; }
+          if(n||pr){ try{ A.w.postMessage({t:'precPlus',prec:plus,fin:pr}); }catch(e){ if(!pr)avances.delete(A); A.annuler(); } }
+          return;
+        }
         if(perdue(o)||!pret(o))return;
         const p=faoWkPrec(o,job); avances.delete(A);
         if(!p){ A.annuler(); return; }
@@ -676,6 +791,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
     };
     const suite=function(){
       if(stop)return;
+      pageSuite();
       avancer();
       if(estCaduc()){
         stop=true;
@@ -696,13 +812,15 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
           while(aides.length&&!faoWkEquipeUtile(aides[0].equipe))aides.shift(); // V1.39.1 : trop tard pour servir
           if(aides.length)t=aides[0];
           else{
-            const k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); });
+            let k=file.findIndex(function(o){ return faoWkAidesNb(o)>0&&!perdue(o); }),cav=false;
+            if(k<0){ k=file.findIndex(function(o){ return carteAvance(o)&&!perdue(o); }); cav=k>=0; } // V1.41.1 : contour en avance, après les aides
             if(k<0)break;
-            fi=k; t={op:file[k]};
+            fi=k; t={op:file[k]}; if(cav)t.carteAv=true;
           }
           // en avance : garder un cœur et la place de l'ébauche qui doit encore s'assembler
           if(!pret(t.op)){
-            if(enCours+1>=nb||charge+FAO_WK_POIDS.rough3d+faoWkPoids(t.op,job,corps,null,!!t.aide)>budget)break;
+            const reserve=(t.carteAv&&!liste.some(function(o){ return o.type==='rough3d'&&!faites.has(o)&&!ratees.has(o); }))?0:FAO_WK_POIDS.rough3d;
+            if(enCours+1>=nb||charge+reserve+faoWkPoids(t.op,job,corps,null,!!t.aide)>budget)break;
             t.avance=true;
           }
         }
@@ -729,6 +847,7 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
         t.poids=p;
         lancer(t);
       }
+      if(!enCours&&pageRestant>0&&!estCaduc())return; // V1.41.3 : la page calcule encore une précédente, pageSuite relancera
       if(!enCours){
         while(sous.length){ const t=sous.shift(); finies++; if(!t.niv)ratees.add(t.op); else if(++t.agg.fin===t.agg.n)ratees.add(t.op); }
         // rien en cours et plus rien de prêt : ce qui reste repasse au calcul normal
@@ -825,14 +944,16 @@ function faoWkRemplir0(job,ops,estCaduc,surFlux,surAvance){
       // V1.39.1 : une aide légère ne lit pas les parcours des précédentes (le chef lui passe la zone du brut restant)
       if(t.aide){ /* ni attente, ni parcours joints */ }
       else if(t.avance&&!pret(op)){
-        avances.add({t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }});
+        const A={t:t,w:w,annuler:function(garder){ rendue=!!garder; clore(); }};
+        if(t.carteAv){ prec=precPretes(op); A.envoyes=new Set(Object.keys(prec)); }
+        avances.add(A);
         t.attend=true;
       }else if(LP===null||LP.length){ // brut restant, contour « Rapide dans le vide » (V0.99.48)
         prec=faoWkPrec(op,job);
         if(!prec){ clore(); return; } // une précédente manque : calcul normal
       }
       try{
-        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend,leger:true}:null,flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
+        w.postMessage({t:'job',setupId:job.id,opId:op.id,niv:t.niv||null,memo:t.memo||null,equipe:t.equipe?{chef:!t.aide,attend:!!t.attend,leger:true}:null,avance:!!(t.carteAv&&t.attend),flux:!!surFlux&&op.hidden!==true&&!t.niv&&!t.aide,doc:donnees,corps:faoWkCorpsPour(corps,op,job),boites:faoWkBoites(job,op),prec:prec,nogpu:faoGpuOff||faoGpuBroken});
       }catch(e){
         try{ console.warn('[FAO multicœur] envoi impossible : '+((e&&e.message)||e)+' — calcul normal'); }catch(e2){}
         clore();

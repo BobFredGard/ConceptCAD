@@ -73,6 +73,8 @@ const SUITES = [
   "test_mep_vitesse",
   "test_mep_multicoeur",
   "test_fao_trous_multicoeur",
+  "test_fao_carte_avance",
+  "test_fao_chrono",
   "test_undo_aller_retour",
   "test_revolve",
   "test_balayage",
